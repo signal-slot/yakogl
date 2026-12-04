@@ -2742,6 +2742,12 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_rt.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_rt
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_rt.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_array_rt
+# A native 3D look-up of a perspective varying takes the exact per-pixel plane
+# gradients of u, v and w (pvr_proj_lod; family pvr-3d-projected-lod,
+# texture.mipmap.3d.projected): the six gradient words run in the byte model.
+# Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_3d_proj_lod.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_3d_proj_lod
 # A GL_RGB10_A2 renderbuffer on the PowerVR is the 10/10/10/2 surface: its
 # sizes, the clear and draw handed over, the read-back round trip.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgb10a2_rb.rs)" \

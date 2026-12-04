@@ -13,6 +13,14 @@
 //! is two 2D `smp` past that limit. The default is not changed here: each
 //! compile sets the switch (`pvr_set_native_3d`) and puts the default back.
 //!
+//! The 48 holds for the nearest and linear min filters, whose sampler-state
+//! variant has no mipmap filter (`LodKey::mip_free`), so the TPU's own level
+//! is kept. With a mipmap min filter the native 3D look-up of a smooth
+//! varying takes exact plane gradients (`pvr_proj_lod`, family
+//! pvr-3d-projected-lod, tests/pvr_3d_proj_lod.rs): 77 groups, still one 3D
+//! `smp`. #1285's cost is dEQP's check on the A53
+//! (docs/notes/pvr-3d-mipmap-hang.md), not the program's length.
+//!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_groups
 //! ```
@@ -23,8 +31,11 @@ use yakogl::shaderc::online::powervr::isa::ops_for;
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::{lower, store};
 
-/// The most groups one program of rows 22-38 may take with native 3D on.
+/// The most groups one program of rows 22-38 may take with native 3D on
+/// and a min filter with no mipmap.
 const MAX_GROUPS: usize = 48;
+/// ... and with a mipmap min filter: the plane gradients of u, v and w.
+const MAX_GROUPS_GRADIENTS: usize = 77;
 
 /// The compiler keeps its output in one arena and the switch is process-wide:
 /// one compile at a time.
@@ -46,15 +57,20 @@ fn deqp_fragment(lookup: &str) -> String {
 }
 
 /// (instruction groups, `smp` count, `dmn` of each `smp`) of the program.
-fn shape(src: &str, native_3d: bool) -> (usize, Vec<u32>) {
+/// `mip_free`: compiled as the sampler-state variant of a sampler (unit 0)
+/// with no mipmap filter.
+fn shape(src: &str, native_3d: bool, mip_free: bool) -> (usize, Vec<u32>) {
+    use yakogl::shaderc::{set_compile_lod_key, LodKey};
     let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
-    struct Default;
+    struct Default(LodKey);
     impl Drop for Default {
         fn drop(&mut self) {
             yakogl::shaderc::pvr_set_native_3d(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT);
+            set_compile_lod_key(self.0);
         }
     }
-    let _d = Default;
+    let old = set_compile_lod_key(LodKey { mip_free: u32::from(mip_free), ..LodKey::NONE });
+    let _d = Default(old);
     yakogl::shaderc::pvr_set_native_3d(i32::from(native_3d));
     store::with_scratch(|a| {
         let _keep = store::begin_keep().expect("keep");
@@ -91,27 +107,28 @@ fn dmn_3d() -> u32 {
 
 /// The representative programs, one sampler3D and no 2D sampler each: the
 /// nearest/linear cases and the mipmap min-filter cases (the same text; the
-/// filter differs only in sampler state, which the compile does not see).
-const CASES: &[(&str, &str)] = &[
-    ("nearest / linear", "texture(u_sampler, v_texCoord)"),
-    ("nearest_mipmap_* / linear_mipmap_*", "texture(u_sampler, v_texCoord)"),
+/// filter reaches the compile only as the sampler-state variant's
+/// `mip_free` bit), with the most groups each may take.
+const CASES: &[(&str, &str, bool, usize)] = &[
+    ("nearest / linear", "texture(u_sampler, v_texCoord)", true, MAX_GROUPS),
+    ("nearest_mipmap_* / linear_mipmap_*", "texture(u_sampler, v_texCoord)", false, MAX_GROUPS_GRADIENTS),
 ];
 
 #[test]
 fn native_3d_programs_are_one_3d_smp_in_at_most_48_groups() {
     let want = dmn_3d();
-    for (name, lookup) in CASES {
-        let (groups, dmns) = shape(&deqp_fragment(lookup), true);
+    for &(name, lookup, mip_free, limit) in CASES {
+        let (groups, dmns) = shape(&deqp_fragment(lookup), true, mip_free);
         assert_eq!(dmns, vec![want], "{name}: one smp with dmn 3d");
         eprintln!("{name}: native 3D, {groups} groups");
-        assert!(groups <= MAX_GROUPS, "{name}: {groups} groups, limit {MAX_GROUPS}");
+        assert!(groups <= limit, "{name}: {groups} groups, limit {limit}");
     }
 }
 
 #[test]
 fn off_it_is_the_grid_of_slices_two_2d_smp() {
     let want = dmn_3d();
-    let (groups, dmns) = shape(&deqp_fragment("texture(u_sampler, v_texCoord)"), false);
+    let (groups, dmns) = shape(&deqp_fragment("texture(u_sampler, v_texCoord)"), false, false);
     eprintln!("grid of slices: {groups} groups, {} smp", dmns.len());
     assert_eq!(dmns.len(), 2, "two 2D samples on the grid");
     assert!(dmns.iter().all(|d| *d != want));

@@ -196,6 +196,11 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
     let n = match dim {
         ir::TexDim::D2 if mode >= 1 => 2,
         ir::TexDim::Cube if mode >= 2 && crate::shaderc::native_cube_enabled() => 3,
+        /* the TPU's own volume (`pvr_native_3d`): u, v and w each from its
+         * plane, as for the cube (texture.mipmap.3d.projected, family
+         * pvr-3d-projected-lod). The grid of slices has no gradient form
+         * for its two-slice mix and keeps the implicit level. */
+        ir::TexDim::D3 if mode >= 2 && crate::shaderc::native_3d_enabled() => 3,
         _ => return None,
     };
     if m.stage != SHC_STAGE_FRAGMENT {
@@ -1537,6 +1542,14 @@ impl<'a> Sel<'a> {
                 let (mode, level) = match lod {
                     ir::TexLod::Grad { ddx, ddy } => {
                         self.explicit_gradients(ddx, ddy, 3)?;
+                        (SmpLod::Gradients, None)
+                    }
+                    /* an implicit level of a perspective varying: the exact
+                     * per-pixel gradients of u, v and w from their planes
+                     * (`pvr_proj_lod`), in the layout `textureGrad` above
+                     * emits, as the native cube's (`gradients_for`) */
+                    ir::TexLod::Implicit if self.gradients_for(op).is_some() => {
+                        self.plane_gradients(coord, 3)?;
                         (SmpLod::Gradients, None)
                     }
                     other => self.smp_level(other)?,

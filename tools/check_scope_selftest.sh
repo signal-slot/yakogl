@@ -897,6 +897,8 @@ out=$(plan tests/pvr_msaa_rb.rs)
 expect "msaa: pvr_msaa_rb reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_msaa_rb.rs\)$' "$out"
 out=$(plan tests/es3_pvr_3d_rt.rs)
 expect "pvr: es3_pvr_3d_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_3d_rt.rs\)$' "$out"
+out=$(plan tests/pvr_3d_proj_lod.rs)
+expect "pvr: pvr_3d_proj_lod reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_3d_proj_lod.rs\)$' "$out"
 out=$(plan tests/pvr_array_rt.rs)
 expect "pvr: pvr_array_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_array_rt.rs\)$' "$out"
 out=$(plan tests/pvr_rgba32f_rt.rs)
