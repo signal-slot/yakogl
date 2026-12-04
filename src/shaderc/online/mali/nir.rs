@@ -3037,7 +3037,7 @@ fn lane(w: &Walk<'_>, s: ir::Src, i: usize) -> Val {
 /// it `ffma(y, fneg(ffloor(fmul(x, frcp(y)))), x)`
 /// (builtin_call.rs, "mod"), `srcs` `[y, fneg(..), x]`, the same `x` and
 /// `y` (value and swizzle) inside as outside.
-fn is_fmod(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
+pub(super) fn is_fmod(m: &Module<'_>, srcs: &[ir::Src; 3]) -> bool {
     let alu = |src: ir::Src, op: AluOp| match m.def(src.val) {
         Some(IrOp::Alu(o, s)) if *o == op => Some(*s),
         _ => None,
@@ -11851,6 +11851,15 @@ fn walk<'s>(
     shrink(&mut vs, m)?;
     move_members16(&mut vs);
     opt_move(&mut vs, scratch)?;
+    /* a fragment expression the link moved in (`nir_opt_varyings`) is
+     * cloned before the link's own `nir_opt_move` run (bifrost_nir.c:889),
+     * so the loads it reads move twice: two attribute loads that share it
+     * as their first user swap at each run and keep their order
+     * (deqp_mixprec3_hp2_sum's moved `in0 + in1`: `a_in0`'s `.v3` load,
+     * then `a_in1`'s, then the `FADD.f32`) */
+    if !moved.is_empty() {
+        opt_move(&mut vs, scratch)?;
+    }
     /* each compare stands before its first user (`nir_move_comparisons`,
      * bifrost_nir.c:375-381, run on every stage): a flattened `if`'s
      * before its first select (vsarith_188_predif's `FCMP_OR.f32.lt.m1`

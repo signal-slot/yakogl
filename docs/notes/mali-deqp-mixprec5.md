@@ -115,3 +115,32 @@ Still refused among the shapes this item was given: `refract_vec2`,
 `swz41` (LOAD, another site: the vertex store of a lane only an unselected
 lane reads), and the mixcol `hp_param`, `int_uniform_struct` (MIX),
 `ck_rnd_other`, `lz_rnd` (ColourForm) and `f2i_dead` (one FAU word).
+
+## Lowered (plan #402 item `lower-fraglane`)
+
+`mod_vec2_float` is byte-equal (`MATCHED`). `mod`'s `ffma` (the front
+end's `ffma(y, fneg(ffloor(x * frcp(y))), x)`, nir.rs `is_fmod`) is now
+taken into the highp island of nir_fs.rs `walk_nodes`. It is emitted with
+Mesa's negation on the first factor, `FMA.f32 r1, r0.neg, r4^, r1^`.
+Before, the `ffma` stood outside the island (`hp32_op`), and a pair of
+fp16 `ffloor` reached the colour (ColourForm). The same arm also makes
+arith `op_common_mod_fs_highp` and highpfs `hp_mod_vec3` and
+`hp_mod_vec3_float` byte-equal. Only `mod`'s `ffma` is taken: adding
+`ffma` to `hp32_op` as a whole moves `refract_vec2` to the Arithmetic text.
+
+`refract_vec2` is still refused with the gl_FragColor lane text. Its fp32
+island needs four things the fp16 refract path already has
+(`bcsel_const_ops`, `refract_ffma`):
+
+- `sqrt` as `FRSQ.f32` then `FRCP.f32`;
+- Mesa's `eta * (eta * b)` order;
+- `k < 0.0` as `FCMP_OR.f32` and `CSEL.u32`;
+- the colour's `* 0.5 + 0.5` kept out of the highp select, so that it
+  narrows (`FADD.f32 .h0`), then `MKVEC`, then `FMA.v2f16`.
+
+Moves: mixprec5 `mod_vec2_float`, mixprec3 `hp2_sum`, arith
+`op_common_mod_fs_highp`, highpfs `hp_mod_vec3` and `hp_mod_vec3_float`
+are byte-equal. intvalvs `rnd75` is still refused with the gl_FragColor
+lane text. It needs a fragment-side `vs_chain_step` (the nested
+`bcsel(|u - k| < 0.05, ..., 0)` chain as one fp16 tree, then `MUX.v2i16`),
+a lowering of its own. HOST-ONLY; nothing ran on the board.
