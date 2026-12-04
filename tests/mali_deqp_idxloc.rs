@@ -34,8 +34,6 @@ mod mali_ref;
 /// `MaliError::LoopMediump`.
 const LOOP_MEDIUMP: &str =
     "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)";
-/// `MaliError::LoopVertex`.
-const LOOP_VERTEX: &str = "a loop in a vertex shader";
 
 /// The arithmetic refusal of a fragment shader.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
@@ -71,7 +69,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("vs_mat2_dl_d", CONST_PRODUCT),
     ("vs_tmp_vec2_dl_sl", CONST_PRODUCT),
     ("vs_var_float_dl_s", CONST_PRODUCT),
-    ("vs_vec3_dl_component", LOOP_VERTEX),
 ];
 
 /// References whose pair compiles and matches Mesa's words byte for byte
@@ -113,9 +110,13 @@ fn compares() {
     }
 }
 
-/// References that compile at the tip with other words than Mesa's: none.
-/// Not refused, so not in [`REFUSALS`].
-const DIFFERS: &[&str] = &[];
+/// References that compile at the tip with other words than Mesa's. Not
+/// refused, so not in [`REFUSALS`]. `vs_vec3_dl_component` (plan #402
+/// `lower-vsloop4`, the VL4-D form of `docs/notes/mali-deqp-vsloop4.md`):
+/// Mesa's instructions with the kept-loop cap's (`vs.varying` 36 words
+/// ours, 33 Mesa's), some of them in another order, as
+/// `deqp_vsloop4_idx_vec3_dl_direct`.
+const DIFFERS: &[&str] = &["vs_vec3_dl_component"];
 
 #[test]
 fn differences_pinned() {

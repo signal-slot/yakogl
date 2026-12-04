@@ -3941,6 +3941,9 @@ fn vs_alu16(
         vs.note_user(Prod::Identity);
         return Ok(());
     }
+    if vs_alu16_by_source(vs, op, &x, width, out)? {
+        return Ok(());
+    }
     for k in (0..width).step_by(2) {
         let (p, q) = (x[0][k], x[0][k + 1]);
         let (c, d) = (x[1][k], x[1][k + 1]);
@@ -3980,6 +3983,161 @@ fn vs_alu16(
         }
     }
     Ok(())
+}
+
+/// [`vs_alu16`] of a vec3 or vec4 whose lanes are the halves of carried
+/// 16-bit values (a kept loop's pairs and a vec3's lone half,
+/// [`vs_kept_begin`]) under a swizzle that crosses them, against one
+/// constant: `nir_lower_alu_width` cuts an aligned pair whose two lanes are
+/// not one two-lane value's into its lanes (`alu_is_swizzled_in_bounds`),
+/// and `nir_opt_vectorize` joins two lanes of one value, the joined
+/// operation where the earlier one stood, a lane alone its own 16-bit
+/// operation (deqp_vsloop4_idx_vec4_dl_static's `coords.yzwx * 0.5`: Mesa's
+/// NIR `fmul %9.yx`, then `fmul %10` of z, w; _vec3_dl_direct's
+/// `coords.yzx`: `fmul %10.yx`, then z alone `fmul %11`). False for any other
+/// operation, which [`vs_alu16`] builds by aligned pairs.
+fn vs_alu16_by_source(
+    vs: &mut Nir<'_>,
+    op: Alu,
+    x: &[[Val; 4]; 2],
+    width: usize,
+    out: &mut [Val; 4],
+) -> Result<bool, MaliError> {
+    let u = Val::Undef;
+    if width < 3 {
+        return Ok(false);
+    }
+    let Val::Const(c) = x[1][0] else { return Ok(false) };
+    if (0..width).any(|i| x[1][i] != Val::Const(c)) {
+        return Ok(false);
+    }
+    let mut node = [0u16; 4];
+    for i in 0..width {
+        match x[0][i] {
+            Val::Lane(n, _) if vs_is_f16(vs, x[0][i]) && matches!(vs.nodes[n as usize].kind, Kind::Phi) => node[i] = n,
+            _ => return Ok(false),
+        }
+    }
+    /* only a swizzle that crosses: an aligned pair of two values' lanes */
+    let crossed = (0..width / 2).any(|k| node[2 * k] != node[2 * k + 1] || x[0][2 * k] != Val::Lane(node[2 * k], 0));
+    if !crossed {
+        return Ok(false);
+    }
+    let kk = Val::Const(half(c)?);
+    let mut done = [false; 4];
+    for i in 0..width {
+        if done[i] {
+            continue;
+        }
+        /* the later lane of the same value joins lane `i`, the joined
+         * operation where the earlier one stood (Mesa's NIR of
+         * deqp_vsloop4_idx_vec4_dl_static: `fmul %9.yx` before `fmul %10`) */
+        match (i + 1..width).find(|&j| node[j] == node[i]) {
+            Some(j) => {
+                let v = vs_vec16(vs, x[0][i], x[0][j])?;
+                let n = vs_node16(vs, op, [v, kk, u])?;
+                out[i] = Val::Lane(n, 0);
+                out[j] = Val::Lane(n, 1);
+                done[j] = true;
+            }
+            None => {
+                let n = vs_node16w(vs, op, [x[0][i], kk, u], 1)?;
+                out[i] = Val::Lane(n, 0);
+            }
+        }
+        done[i] = true;
+    }
+    Ok(done[..width].iter().all(|&d| d))
+}
+
+/// The front end's run-time lane read of an fp16 vector (`lower.rs`
+/// `vector_lane_select`: `bcsel(i == 0, v.x, bcsel(i == 1, v.y, ..))`,
+/// whose outermost select this is: `c` the compare with 0, `t` lane 0, `e`
+/// the rest of the chain) as Mesa's `nir_vector_extract` builds it,
+/// `_nir_select_from_array_helper`'s bisection of the index with `ilt`
+/// (nir_builder.c), the upper half first: deqp_vsloop4_idx_vec3_dl_dynsub's
+/// `tmp[ui_zero]`, `ICMP_OR.s32.lt.m1 r1, u5.w1, 0x3020100.b2, r0` and
+/// `MUX.v2i16 r1, r3.h00, r2.h11, r1^.h00`, then the compare with 1 and
+/// `MUX.v2i16 r1, r1^.h00, r2.h00, r4^.h00`. None for any other select.
+fn vs_bisect16(vs: &mut Nir<'_>, c: Val, t: Val, e: Val) -> Result<Option<Val>, MaliError> {
+    let eq = |vs: &Nir<'_>, c: Val| match c {
+        Val::Lane(n, 0) => match vs.nodes[n as usize] {
+            NirNode {
+                kind: Kind::Alu(Alu::Icmp(Cmpf::Eq)),
+                src: [i, Val::Const(k), Val::Undef],
+                bits: 32,
+                width: 1,
+            } => Some((i, k)),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some((i, 0)) = eq(vs, c) else { return Ok(None) };
+    if matches!(i, Val::Const(_)) {
+        return Ok(None);
+    }
+    let mut lanes = [Val::Undef; 4];
+    lanes[0] = t;
+    let mut n = 1;
+    let mut rest = e;
+    loop {
+        let next = match rest {
+            Val::Lane(m, 0) => match vs.nodes[m as usize] {
+                NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, t, e], bits: 16, width: 1 } => match eq(vs, c) {
+                    Some((j, k)) if j == i && k as usize == n => Some((t, e)),
+                    _ => None,
+                },
+                _ => None,
+            },
+            _ => None,
+        };
+        match next {
+            Some((t, e)) if n < 3 => {
+                lanes[n] = t;
+                n += 1;
+                rest = e;
+            }
+            _ => break,
+        }
+    }
+    lanes[n] = rest;
+    n += 1;
+    /* lanes 0 .. n - 1 of one vector: its pairs' halves in order (a kept
+     * loop's carried pairs and a vec3's lone half), so no other select
+     * (a lane write's `bcsel(i == 0, x, v.x)`) is taken */
+    let of_vector = (0..n).all(|j| match lanes[j] {
+        Val::Lane(m, c) => {
+            let first = if j < 2 { lanes[0] } else { lanes[2] };
+            vs_is_f16(vs, lanes[j])
+                && usize::from(c) == j % 2
+                && matches!(first, Val::Lane(f, 0) if f == m)
+                && (j % 2 == 0 || vs.nodes[m as usize].width == 2)
+        }
+        _ => false,
+    });
+    if n < 2 || !of_vector || (n > 2 && lanes[2] == lanes[0]) {
+        return Ok(None);
+    }
+    fn half(vs: &mut Nir<'_>, i: Val, lanes: &[Val], start: usize, end: usize) -> Result<Val, MaliError> {
+        if end - start == 1 {
+            return Ok(lanes[start]);
+        }
+        let mid = start + (end - start) / 2;
+        let hi = half(vs, i, lanes, mid, end)?;
+        let lo = half(vs, i, lanes, start, mid)?;
+        let c = vs.alu(Alu::Icmp(Cmpf::Lt), i, Val::Const(mid as u32), Val::Undef)?;
+        let nd = NirNode { kind: Kind::Alu(Alu::Bcsel), src: [c, lo, hi], bits: 16, width: 1 };
+        Ok(Val::Lane(vs.push_node(nd)?, 0))
+    }
+    Ok(Some(half(vs, i, &lanes, 0, n)?))
+}
+
+/// An fp16 value the vertex walk computed or carried ([`vs_is_f16`]), not
+/// an fp16 uniform's lane, whose selects keep their own forms
+/// (deqp_t3gap_vsunif_nested_struct_array_dynidx).
+fn vs_is_f16_value(vs: &Nir<'_>, v: Val) -> bool {
+    vs_is_f16(vs, v)
+        && !matches!(v, Val::Lane(n, _) if matches!(vs.nodes[n as usize].kind, Kind::Uniform { .. } | Kind::UniformIdx { .. }))
 }
 
 /// The 16-bit form of an operand lane of a mediump operation over fp16
@@ -4950,6 +5108,9 @@ fn vs_alu16u(
     if let Some(k) = vs_identity16(op, &x, width) {
         out[..width].copy_from_slice(&x[1 - k][..width]);
         vs.note_user(Prod::Identity);
+        return Ok(());
+    }
+    if matches!(op, Alu::Fmul | Alu::Fadd) && vs_alu16_by_source(vs, op, &[x[0], x[1]], width, out)? {
         return Ok(());
     }
     /* a struct member's narrowed word less 0.0 is the word (the identity
@@ -8142,6 +8303,52 @@ enum VsLoop {
     Kept,
 }
 
+/// The two 16-bit selects `v0` and `v1` of one lane write into a carried
+/// pair (`bcsel(i == 0, x, p.x)`, `bcsel(i == 1, x, p.y)`: the front end's
+/// run-time lane write, [`vs_kept_begin`]'s undefined pair) as one
+/// two-lane select, as `nir_opt_vectorize` joins them (bi_vectorize_filter:
+/// two lanes at 16 bits): the masks' `vec2` (`MKVEC.v2i16 r3, r3^.h0,
+/// r4^.h0`), the value read in both lanes (`r0.h00`), the pair whole
+/// (deqp_vsloop4_idx_vec2_dl_static: `MUX.v2i16 r1, r1^, r0.h00, r3^`). The
+/// new nodes stand where the later select stood. Any other pair is returned
+/// as it is.
+fn vs_pair_bcsel16(vs: &mut Nir<'_>, v0: Val, v1: Val) -> Result<(Val, Val), MaliError> {
+    let sel = |vs: &Nir<'_>, v: Val| match v {
+        Val::Lane(n, 0) => match vs.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::Bcsel), src, bits: 16, width: 1 } => Some((n, src)),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (Some((n0, s0)), Some((n1, s1))) = (sel(vs, v0), sel(vs, v1)) else { return Ok((v0, v1)) };
+    let (Val::Lane(p, 0), Val::Lane(q, 1)) = (s0[2], s1[2]) else { return Ok((v0, v1)) };
+    if p != q || s0[1] != s1[1] || vs.nodes[p as usize].width != 2 || vs.nodes[p as usize].bits != 16 {
+        return Ok((v0, v1));
+    }
+    let Val::Lane(x, c) = s0[1] else { return Ok((v0, v1)) };
+    if !vs_is_icmp32(vs, s0[0]) || !vs_is_icmp32(vs, s1[0]) {
+        return Ok((v0, v1));
+    }
+    let at = |vs: &Nir<'_>, id: u16| vs.order[..vs.len].iter().position(|&o| o == id);
+    let (Some(k0), Some(k1)) = (at(vs, n0), at(vs, n1)) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let k = k0.max(k1);
+    let u = Val::Undef;
+    let mask =
+        vs.insert_before(k, NirNode { kind: Kind::Alu(Alu::Vec2), src: [s0[0], s1[0], u], bits: 16, width: 2 })?;
+    let bc = vs.insert_before(
+        k + 1,
+        NirNode { kind: Kind::Alu(Alu::Vec2), src: [Val::Lane(x, c), Val::Lane(x, c), u], bits: 16, width: 2 },
+    )?;
+    let nd = NirNode {
+        kind: Kind::Alu(Alu::Bcsel),
+        src: [Val::Lane(mask, 0), Val::Lane(bc, 0), Val::Lane(p, 0)],
+        bits: 16,
+        width: 2,
+    };
+    let id = vs.insert_before(k + 2, nd)?;
+    Ok((Val::Lane(id, 0), Val::Lane(id, 1)))
+}
+
 /// The halves `v0` and `v1` as the pair a kept loop's phi takes from the
 /// latch ([`vs_kept_end`]): the two-lane node they are, else their `vec2`
 /// put at `at` in the order (the place after the body's last store to
@@ -8185,6 +8392,8 @@ fn reads_local(m: &Module<'_>, nodes: &[IrNode], l: usize) -> bool {
 /// The flag on a [`KeptLoop`] phi's lane: the phi is a 16-bit pair of
 /// lanes `c` and `c + 1`.
 const VS_PAIR: u8 = 0x80;
+/// With [`VS_PAIR`]: the phi is one 16-bit half, a vec3's lone lane `c`.
+const VS_LONE: u8 = 0x40;
 
 /// A vertex loop Mesa keeps ([`vs_kept_begin`]).
 #[derive(Clone, Copy)]
@@ -8280,17 +8489,30 @@ fn vs_kept_begin(
     for (l, &mask) in masks.iter().enumerate() {
         let float = m.locals.get(l).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32);
         let runtime = (0..4).any(|c| mask & (1 << c) != 0 && matches!(locals[l][c], Val::Lane(..)));
-        if mask != 0 && float && runtime && m.local_prec_of(ir::LocalId(l as u32)) == Prec::Medium {
+        /* a mediump vector the body reads before it stores it, undefined
+         * before the loop (dEQP's `mediump vecN tmp; for (..) tmp[i] = ..`,
+         * the lane ladder of [`lower`]'s run-time lane write): Mesa carries
+         * it as fp16 pairs from an undefined start, which is 0
+         * (deqp_vsloop4_idx_vec2_dl_static: `IADD_IMM.i32 r1, 0x0, #0x0`) */
+        let undef_read = (0..4).all(|c| mask & (1 << c) == 0 || locals[l][c] == Val::Undef)
+            && (0..4).any(|c| mask & (1 << c) != 0 && !super::nir_fs::declared_in(m, nodes, l, c));
+        let comps = m.locals.get(l).map_or(4, |d| d.ty.comps);
+        if mask != 0 && float && (runtime || undef_read) && m.local_prec_of(ir::LocalId(l as u32)) == Prec::Medium {
             /* every aligned pair the body stores whole, each lane a 32-bit
-             * value before the loop: no other form has a reference */
+             * value before the loop (or every lane undefined): no other
+             * form has a reference; a vec3's lone third lane is one 16-bit
+             * half (deqp_vsloop4_idx_vec3_dl_direct: `FADD.f32 r1.h0, r2^,
+             * 0x0.neg`, `U16_TO_U32` at the latch) */
             for c in (0..4).step_by(2) {
                 let pm = (mask >> c) & 3;
                 if pm == 0 {
                     continue;
                 }
-                let ok = pm == 3
-                    && [locals[l][c], locals[l][c + 1]].iter().all(|v| match *v {
+                let whole = pm == 3 || (pm == 1 && c == 2 && comps == 3);
+                let ok = whole
+                    && (0..if pm == 3 { 2usize } else { 1 }).all(|k| match locals[l][c + k] {
                         Val::Lane(n, _) => vs.nodes[n as usize].bits == 32,
+                        Val::Undef => undef_read,
                         _ => false,
                     });
                 if !ok {
@@ -8377,14 +8599,30 @@ fn vs_kept_begin(
                 if s.nphi == s.phis.len() {
                     return Err(MaliError::LoopVertex);
                 }
-                let src = [locals[l][c], locals[l][c + 1], Val::Undef];
-                let w = vs.push_node(NirNode { kind: Kind::Alu(Alu::F2f16), src, bits: 16, width: 2 })?;
-                vs.block[w as usize] = pre;
-                let src = [Val::Lane(w, 0), Val::Undef, Val::Undef];
-                let id = vs.push_node(NirNode { kind: Kind::Phi, src, bits: 16, width: 2 })?;
+                let lone = masks[l] & (2 << c) == 0;
+                let width = if lone { 1 } else { 2 };
+                let start = if locals[l][c] == Val::Undef {
+                    Val::Const(0)
+                } else {
+                    /* a vec3's lone lane: narrowed alone, the load cut at
+                     * the lane ([`SCALAR_F2F16`]; deqp_vsloop4_idx_vec3_dl_direct's
+                     * `LD_ATTR_IMM.v3`) */
+                    let src = if lone {
+                        [locals[l][c], Val::Undef, SCALAR_F2F16]
+                    } else {
+                        [locals[l][c], locals[l][c + 1], Val::Undef]
+                    };
+                    let w = vs.push_node(NirNode { kind: Kind::Alu(Alu::F2f16), src, bits: 16, width })?;
+                    vs.block[w as usize] = pre;
+                    Val::Lane(w, 0)
+                };
+                let src = [start, Val::Undef, Val::Undef];
+                let id = vs.push_node(NirNode { kind: Kind::Phi, src, bits: 16, width })?;
                 locals[l][c] = Val::Lane(id, 0);
-                locals[l][c + 1] = Val::Lane(id, 1);
-                s.phis[s.nphi] = (id, l as u16, c as u8 | VS_PAIR);
+                if !lone {
+                    locals[l][c + 1] = Val::Lane(id, 1);
+                }
+                s.phis[s.nphi] = (id, l as u16, c as u8 | VS_PAIR | if lone { VS_LONE } else { 0 });
                 s.nphi += 1;
             }
             continue;
@@ -8419,8 +8657,17 @@ fn vs_kept_begin(
              * tmp[i]`) has no vertex reference of this form and keeps its
              * fp32 phi */
             let float = m.locals.get(l).is_some_and(|d| d.ty.scalar == ir::ScalarType::F32);
+            /* or in a loop whose body reads a local that holds fp16 lanes
+             * (an earlier kept loop's pairs, a narrowed product): the sum of
+             * deqp_varylink2_loop_bcast's and deqp_vsloop4_idx_vec2_dl_dl's
+             * second loop, `res += tmp[i]`, `IADD_IMM.i32 r1, 0x0, #0x0` and
+             * `FADD.v2f16 r1, r1^.h00, r3^.h00` */
+            let reads16 = (0..m.locals.len().min(MAX_LOCALS))
+                .any(|l2| reads_local(m, nodes, l2) && locals[l2].iter().any(|&v| vs_is_f16(vs, v)));
             let (v, bits) = match v {
-                Val::Const(k) if any_pair && float && m.local_prec_of(ir::LocalId(l as u32)) == Prec::Medium => {
+                Val::Const(k)
+                    if (any_pair || reads16) && float && m.local_prec_of(ir::LocalId(l as u32)) == Prec::Medium =>
+                {
                     (Val::Const(u32::from(crate::shaderc::online::mesa_fold::f32_to_f16(f32::from_bits(k)))), 16)
                 }
                 _ => (v, bits),
@@ -8546,12 +8793,16 @@ fn vs_kept_end(
     }
     /* a pair's `vec2` at the latch, the later pair's first
      * (deqp_loops_vs_for_uni: `MKVEC.v2i16 r1, r3.h1, r0.h0` of `res.zw`
-     * before `res.xy`'s, as the fragment walk's `walk_kept_loop`) */
-    for &(id, l, c) in s.phis[..s.nphi].iter().rev() {
+     * before `res.xy`'s, as the fragment walk's `walk_kept_loop`); a vec3's
+     * lone half after the pairs (deqp_vsloop4_idx_vec3_dl_direct: Mesa's
+     * `vec2 %25.x, %26`, then `mov %25.y`) */
+    let order = s.phis[..s.nphi].iter().rev().filter(|p| p.2 & VS_LONE == 0);
+    for &(id, l, c) in order.chain(s.phis[..s.nphi].iter().filter(|p| p.2 & VS_LONE != 0)) {
         if c & VS_PAIR == 0 {
             continue;
         }
-        let c = usize::from(c & !VS_PAIR);
+        let lone = c & VS_LONE != 0;
+        let c = usize::from(c & !(VS_PAIR | VS_LONE));
         /* a lane a highp local took from the pair and gave back unchanged
          * (an inlined `inout` parameter, deqp_vsloop3_*_function_call_inout's
          * `coords = coords.yzwx`): `f2f16(f2f32(x))` is `x` for an fp16 `x`
@@ -8567,11 +8818,49 @@ fn vs_kept_end(
             },
             _ => v,
         };
+        if lone {
+            let v0 = unwiden(locals[l as usize][c]);
+            if v0 == Val::Lane(id, 0) || !vs_is_f16(vs, v0) {
+                return Err(MaliError::LoopVertex);
+            }
+            /* the high half of a two-lane value: moved to a register of
+             * its own, the half zero-extended (deqp_vsloop4_idx_vec3_dl_direct:
+             * `U16_TO_U32 r1, r5^.h1` of `coords.yzx * 0.5`'s x) */
+            let v0 = match v0 {
+                Val::Lane(n, 1) if vs.nodes[n as usize].width == 2 => {
+                    let nd = NirNode {
+                        kind: Kind::Alu(Alu::Vec2),
+                        src: [v0, Val::Const(0), Val::Undef],
+                        bits: 16,
+                        width: 2,
+                    };
+                    Val::Lane(vs.push_node(nd)?, 0)
+                }
+                v => v,
+            };
+            vs.nodes[id as usize].src[1] = v0;
+            continue;
+        }
         let (v0, v1) = (unwiden(locals[l as usize][c]), unwiden(locals[l as usize][c + 1]));
+        let (v0, v1) = vs_pair_bcsel16(vs, v0, v1)?;
         if (v0, v1) == (Val::Lane(id, 0), Val::Lane(id, 1)) || !vs_is_f16(vs, v0) || !vs_is_f16(vs, v1) {
             return Err(MaliError::LoopVertex);
         }
-        let at = s.pair_at[..s.npair].iter().find(|p| p.0 == l).map_or(u16::MAX, |p| p.1);
+        /* the halves of two arithmetic results ([`vs_alu16_by_source`]'s
+         * split of a crossed swizzle): `nir_opt_vectorize` joins the
+         * loop's 16-bit phis, so their `vec2` stands at the end of the latch,
+         * after the counter's step (Mesa's NIR of
+         * deqp_vsloop4_idx_vec3_dl_direct: `iadd %12, 1`, then `vec2 %25.x,
+         * %26`) */
+        let arith = |v: Val| match v {
+            Val::Lane(n, _) => matches!(vs.nodes[n as usize].kind, Kind::Alu(a) if a != Alu::Vec2 && a != Alu::Bcsel),
+            _ => false,
+        };
+        let split = matches!((v0, v1), (Val::Lane(a, _), Val::Lane(b, _)) if a != b) && arith(v0) && arith(v1);
+        let at = match s.pair_at[..s.npair].iter().find(|p| p.0 == l) {
+            Some(p) if !split => p.1,
+            _ => u16::MAX,
+        };
         let len = vs.len;
         vs.nodes[id as usize].src[1] = vs_latch_vec16(vs, v0, v1, usize::from(at))?;
         /* a `vec2` put at `at`: what stands there moves one on, and the
@@ -10555,6 +10844,20 @@ fn walk<'s>(
                             if let Some(c) = const_dot(n, va, vb)? {
                                 vs.note_user(Prod::Folded);
                                 c
+                            } else if (0..n).all(|i| lb[i] == Val::Const(F32_ONE) && vs_is_f16(&vs, la[i]))
+                                && vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium
+                            {
+                                /* a mediump `dot(v, vec3(1.0))` of fp16
+                                 * lanes: `fdot`'s products by 1.0 dropped,
+                                 * the sums at 16 bits from the last lane
+                                 * (deqp_vsloop4_idx_vec3_dl_direct:
+                                 * `FADD.v2f16 r0, r2.h11, r3^.h00`, then
+                                 * `FADD.v2f16 r0, r2^.h00, r0^.h00`) */
+                                let mut acc = la[n - 1];
+                                for i in (0..n - 1).rev() {
+                                    acc = Val::Lane(vs_node16w(&mut vs, Alu::Fadd, [la[i], acc, Val::Undef], 1)?, 0);
+                                }
+                                acc
                             } else if let Some(d) = vs_dot_factored(&mut vs, m, w, &s, n)? {
                                 d
                             } else {
@@ -10629,6 +10932,28 @@ fn walk<'s>(
                         }
                         AluOp::Bcsel if x(1) == Val::Const(F32_ONE) && x(2) == Val::Const(F32_ZERO) => {
                             vs.alu(Alu::B2f, x(0), Val::Undef, Val::Undef)?
+                        }
+                        /* two fp16 halves on a 32-bit compare's mask (a
+                         * run-time lane write of a carried pair,
+                         * deqp_vsloop4_*: `MUX.v2i16 r1, r1^, r0.h00, r3^`):
+                         * a 16-bit select, as [`vs_join`]'s */
+                        AluOp::Bcsel
+                            if vs_is_icmp32(&vs, x(0))
+                                && vs_lane16(&vs, x(1), false).is_some_and(|v| vs_is_f16_value(&vs, v))
+                                && vs_lane16(&vs, x(2), false).is_some_and(|v| vs_is_f16_value(&vs, v)) =>
+                        {
+                            let (t, e) = (
+                                vs_lane16(&vs, x(1), false).unwrap_or(Val::Undef),
+                                vs_lane16(&vs, x(2), false).unwrap_or(Val::Undef),
+                            );
+                            match vs_bisect16(&mut vs, x(0), t, e)? {
+                                Some(v) => v,
+                                None => {
+                                    let nd =
+                                        NirNode { kind: Kind::Alu(Alu::Bcsel), src: [x(0), t, e], bits: 16, width: 1 };
+                                    Val::Lane(vs.push_node(nd)?, 0)
+                                }
+                            }
                         }
                         AluOp::Bcsel => vs.alu(Alu::Bcsel, x(0), x(1), x(2))?,
                         /* the clamps of vsarith_182_fsat and _fsatfolded
@@ -11191,6 +11516,30 @@ fn walk<'s>(
                 if let Some(t) = varying_origins.get_mut(loc as usize) {
                     for (i, t) in t.iter_mut().enumerate() {
                         *t = origin(origins, src, i);
+                        /* a lane of no vector operation that is an fp16
+                         * value widened at the store: lower_precision's
+                         * `f2f32` of the whole mediump vector, whose
+                         * components the link keys apart
+                         * (deqp_varylink2_loop_bcast,
+                         * deqp_vsloop4_idx_vec2_dl_static: `vec3(res)`
+                         * stored three times, `VAR0.xyz`) */
+                        if *t == 0 {
+                            let v = lane(w, src, i);
+                            /* (a lane of uniforms alone the link merges
+                             * and propagates as it is:
+                             * deqp_posvary_flat_lane_vec4_v86) */
+                            let widened = match v {
+                                Val::Lane(n, _) if !vs.reads_attribute(n) => false,
+                                Val::Lane(n, _) => match vs.nodes[n as usize] {
+                                    NirNode { kind: Kind::Alu(Alu::F2f32), src: [x, ..], .. } => vs_is_f16(&vs, x),
+                                    _ => vs_is_f16(&vs, v),
+                                },
+                                _ => false,
+                            };
+                            if widened {
+                                *t = (1 + 4 * id.0 as usize + i).min(u16::MAX as usize) as u16;
+                            }
+                        }
                     }
                 }
             }
@@ -11844,6 +12193,7 @@ fn walk<'s>(
         matches!(vs.nodes[id as usize].kind, Kind::Alu(Alu::Inot))
             && !vs.uses(id).all(|(u, _)| vs.nodes[u as usize].bits == 16)
     })?;
+    vs_mask_compares(&mut vs);
     Ok(vs)
 }
 
@@ -12459,6 +12809,60 @@ impl Nir<'_> {
 
     fn live_in_order(&self, id: u16) -> bool {
         self.order[..self.len].contains(&id)
+    }
+}
+
+/// The two 32-bit compares of a lane write's mask `vec2`
+/// ([`vs_pair_bcsel16`]) into a vec3 or vec4 right before it, the higher
+/// lane's first, as Mesa's NIR has them (deqp_vsloop4_idx_vec3_dl_direct:
+/// `ieq_pan %12, 1`, then `ieq_pan %12, 0`, their `i2i16`s, `vec2 %17,
+/// %18`; _vec4_dl_static: `ieq 1`, `ieq 0`, then `ieq 3`, `ieq 2`). A
+/// vec2's stay lower lane first (_vec2_dl_static: `ieq 0`, `ieq 1`): the
+/// write is a vec3 or vec4 when another lane's equality compare of the same
+/// index stands in the program. A compare another node reads stays where
+/// it is.
+fn vs_mask_compares(vs: &mut Nir<'_>) {
+    let mut k = 0;
+    while k < vs.len {
+        let id = vs.order[k];
+        let nd = vs.nodes[id as usize];
+        k += 1;
+        let (Val::Lane(lo, 0), Val::Lane(hi, 0)) = (nd.src[0], nd.src[1]) else { continue };
+        if nd.kind != Kind::Alu(Alu::Vec2)
+            || nd.bits != 16
+            || lo == hi
+            || !vs_is_icmp32(vs, nd.src[0])
+            || !vs_is_icmp32(vs, nd.src[1])
+            || [lo, hi].iter().any(|&c| vs.uses(c).any(|(u, _)| u != id))
+        {
+            continue;
+        }
+        let index = vs.nodes[lo as usize].src[0];
+        let wide = vs.order[..vs.len].iter().any(|&o| {
+            o != lo
+                && o != hi
+                && vs_is_icmp32(vs, Val::Lane(o, 0))
+                && matches!(vs.nodes[o as usize], NirNode { kind: Kind::Alu(Alu::Icmp(Cmpf::Eq)), src: [i, Val::Const(_), _], .. } if i == index)
+        });
+        if !wide {
+            continue;
+        }
+        let at = |vs: &Nir<'_>, c: u16| vs.order[..vs.len].iter().position(|&o| o == c);
+        let (Some(pl), Some(ph)) = (at(vs, lo), at(vs, hi)) else { continue };
+        /* the nodes from the earlier compare to the `vec2`, the two
+         * compares taken out and put last, `hi` first */
+        let start = pl.min(ph);
+        let end = k - 1;
+        let mut w = start;
+        for q in start..end {
+            let o = vs.order[q];
+            if o != lo && o != hi {
+                vs.order[w] = o;
+                w += 1;
+            }
+        }
+        vs.order[w] = hi;
+        vs.order[w + 1] = lo;
     }
 }
 
