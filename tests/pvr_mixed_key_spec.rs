@@ -6,8 +6,9 @@
 //! of section 2.2, and the register rule of section 3. It is checked
 //! against the note's worked keys, against `pvr::mrt_layout::layout` (the
 //! merged placement) for the worked mixes and every 1-4 target list over the
-//! note's classes (the fourth from RC14's fourth draw buffer; the key itself
-//! stays two or three slots), and against the existing key shapes of section
+//! note's classes (the fourth from RC14's fourth draw buffer, whose slot
+//! the key carries at [26:30], section 2.2; item fix-mixkey4 of plan
+//! #388), and against the existing key shapes of section
 //! 2.3 for collisions. Where the note and `mrt_layout` disagree the test asserts
 //! mrt_layout's placement. Host only, no GPU.
 //!
@@ -120,7 +121,9 @@ fn model_layout(t: &[Class]) -> Option<(Vec<u8>, u8)> {
 /// buffers. The count of spilled targets, or `None` when no end-of-tile
 /// program was captured for it; the lists of up to three targets all have
 /// one (`eot2_tb1`: two targets, the last spilled; `eot3_tb`: three, the
-/// last; `eot3_tb12`: three, the last two).
+/// last; `eot3_tb12`: three, the last two). Of four targets only the last
+/// spills through the mixed key (`eot4_tb`; item fix-mixkey4 of plan #388,
+/// dEQP fragment_out.random.67 and .96).
 fn model_spill(t: &[Class]) -> Option<u8> {
     let (mut next, mut spilled) = (0u8, 0u8);
     for &c in t {
@@ -132,13 +135,13 @@ fn model_spill(t: &[Class]) -> Option<u8> {
             spilled += 1;
         }
     }
-    matches!((t.len(), spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2)).then_some(spilled)
+    matches!((t.len(), spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2) | (4, 1)).then_some(spilled)
 }
 
 /// Section 2.2's mixed key, or `None` when the list is not a mix
 /// (conditions 3-5 of the note; condition 5 with the spill, [`model_spill`]).
 fn encode(t: &[Class]) -> Option<u32> {
-    if !(2..=3).contains(&t.len()) {
+    if !(2..=4).contains(&t.len()) {
         return None;
     }
     if t.iter().all(|&c| c == t[0]) && t[0] != Rgb10a2 {
@@ -147,9 +150,18 @@ fn encode(t: &[Class]) -> Option<u32> {
     model_spill(t)?;
     let mut key = 1u32 << 25;
     for (i, &c) in t.iter().enumerate() {
-        key |= slot_code(c) << (10 + 5 * i);
+        key |= slot_code(c) << slot_shift(i);
     }
     Some(key)
+}
+
+/// Where slot `i` sits: 10 + 5 i below the tag, slot 3 at 26 above it.
+fn slot_shift(i: usize) -> u32 {
+    if i < 3 {
+        10 + 5 * i as u32
+    } else {
+        26
+    }
 }
 
 #[test]
@@ -211,7 +223,10 @@ fn none_where_the_note_says_none() {
     assert_eq!(encode(&[RG32I, RG32I, RG32I]), None, "one layout everywhere");
     assert!(encode(&[Rgba8, RGBA32UI]).is_some(), "five registers: the second target in a tile buffer");
     assert_eq!(encode(&[]), None);
-    assert_eq!(encode(&[R32UI, Rgba8, Rgba8, Rgba8]), None, "four targets");
+    assert!(encode(&[R32UI, Rgba8, Rgba8, Rgba8]).is_some(), "four targets in the four registers");
+    assert!(encode(&[R32UI, Rgba8, Rgba8, Rgba16f]).is_some(), "four targets, the last in a tile buffer");
+    assert_eq!(encode(&[Rgba16f, Rgba16f, R32UI, Rgba8]), None, "four targets, two past the four registers");
+    assert_eq!(encode(&[R32UI, Rgba8, Rgba8, Rgba8, R32I]), None, "five targets");
 }
 
 /// Every list of 1..=max classes over the note's classes.
@@ -296,6 +311,15 @@ fn mixed_keys_collide_with_no_existing_tag() {
         // never 0 (no variant), and bit 25 set
         assert_eq!(k & 1 << 25, 1 << 25, "{t:?}");
     }
+    /* four slots: slot 3 at [26:30] is the only change, and [0:9] stays
+     * clear, bit 25 set, bit 31 clear, so no existing shape is reached */
+    for t in lists(4).into_iter().filter(|t| t.len() == 4) {
+        let Some(k) = encode(&t) else { continue };
+        assert_eq!(k & 0x3ff, 0, "{t:?}");
+        assert_eq!(k >> 31, 0, "{t:?}");
+        assert_eq!(k & 1 << 25, 1 << 25, "{t:?}");
+        assert_ne!((k >> 26) & 0x1f, 0, "{t:?}");
+    }
     let count = keys.len();
     assert!(count > 100, "{count} mixed lists");
     // the encoding is injective: distinct lists give distinct keys
@@ -340,7 +364,7 @@ fn loose_target(t: u32) -> bool {
 }
 
 fn loose_mixed(key: u32) -> bool {
-    (0..3).any(|i| (key >> (10 + 5 * i)) & 0x1f == LOOSE_CODE)
+    (0..4).any(|i| (key >> slot_shift(i)) & 0x1f == LOOSE_CODE)
 }
 
 /// Per-target keys: the dword count of every class, and `None` for values
@@ -373,13 +397,13 @@ fn target_key_dwords_match_the_model() {
     }
 }
 
-/// For every list of 1..=3 targets: the layout, the mixed key and the
+/// For every list of 1..=4 targets: the layout, the mixed key and the
 /// decoded list agree with the model, and `None` agrees with `None`.
 #[test]
 fn production_agrees_with_the_model_for_every_list() {
     use yakogl::target_key::*;
     let mut mixed = 0;
-    for t in lists(3) {
+    for t in lists(4) {
         let k = keys(&t);
         match model_layout(&t) {
             Some((start, span)) => {
@@ -416,9 +440,12 @@ fn production_refuses_what_the_model_refuses() {
     assert_eq!(shc_blend_key_mixed(&keys(&[Rgba8, Rgba16f, R32f, R16f])), None);
     assert_eq!(shc_blend_key_mixed(&keys(&[R32UI, R32UI])), None);
     assert!(shc_blend_key_mixed(&keys(&[Rgba8, RGBA32UI])).is_some(), "the RGBA32UI target spills");
-    assert_eq!(shc_blend_key_mixed(&keys(&[R32UI, Rgba8, Rgba8, Rgba8])), None);
+    assert!(shc_blend_key_mixed(&keys(&[R32UI, Rgba8, Rgba8, Rgba8])).is_some(), "four in the registers");
+    assert!(shc_blend_key_mixed(&keys(&[R32UI, Rgba8, Rgba8, Rgba16f])).is_some(), "the last of four spills");
+    assert_eq!(shc_blend_key_mixed(&keys(&[Rgba16f, Rgba16f, R32UI, Rgba8])), None, "two of four past them");
     assert_eq!(shc_mixed_out_layout(&[]), None);
-    assert_eq!(shc_mixed_out_layout(&keys(&[Rgba8; 4])), None);
+    assert_eq!(shc_mixed_out_layout(&keys(&[Rgba8; 4])), Some(([0, 1, 2, 3], 4)));
+    assert_eq!(shc_mixed_out_layout(&keys(&[Rgba8; 5])), None);
     // an invalid per-target key anywhere
     assert_eq!(shc_blend_key_mixed(&[0, 0x5]), None);
     assert_eq!(shc_blend_key_mixed(&[target_key(R32UI), 0x1_0000]), None);
@@ -427,7 +454,7 @@ fn production_refuses_what_the_model_refuses() {
         assert_eq!(shc_blend_key_mixed_targets(k), None, "{k:#x}");
         assert!(!shc_blend_key_is_mixed(k), "{k:#x}");
     }
-    let mut all: Vec<u32> = lists(3).iter().filter_map(|t| encode(t)).collect();
+    let mut all: std::collections::BTreeSet<u32> = lists(4).iter().filter_map(|t| encode(t)).collect();
     all.extend(srgb_lists().iter().filter_map(|t| encode_srgb(t)));
     for &key in &all {
         assert_eq!(key & SHC_BLEND_KEY_MIXED_TAG, SHC_BLEND_KEY_MIXED_TAG);
@@ -442,6 +469,12 @@ fn production_refuses_what_the_model_refuses() {
     for a in 0u32..0x20 {
         for b in 0u32..0x20 {
             let key = SHC_BLEND_KEY_MIXED_TAG | a << 10 | b << 15;
+            if loose_mixed(key) {
+                continue;
+            }
+            assert_eq!(shc_blend_key_is_mixed(key), all.contains(&key), "{key:#x}");
+            /* the same pair in slots 2 and 3, after two RGBA8 targets */
+            let key = SHC_BLEND_KEY_MIXED_TAG | 0x10 << 10 | 0x10 << 15 | a << 20 | b << 26;
             if loose_mixed(key) {
                 continue;
             }
@@ -546,13 +579,13 @@ fn encode_srgb(t: &[Option<Class>]) -> Option<u32> {
     if !t.iter().flatten().any(|&c| is_int(c)) {
         return encode(&placed);
     }
-    if !(2..=3).contains(&t.len()) {
+    if !(2..=4).contains(&t.len()) {
         return None;
     }
     model_spill(&placed)?;
     let mut key = 1u32 << 25;
     for (i, c) in t.iter().enumerate() {
-        key |= c.map_or(SRGB_CODE, slot_code) << (10 + 5 * i);
+        key |= c.map_or(SRGB_CODE, slot_code) << slot_shift(i);
     }
     Some(key)
 }
@@ -561,7 +594,7 @@ fn srgb_keys(t: &[Option<Class>]) -> Vec<u32> {
     t.iter().map(|c| c.map_or(SRGB_KEY, target_key)).collect()
 }
 
-/// Every list of two or three slots over the note's classes and the sRGB
+/// Every list of two to four slots over the note's classes and the sRGB
 /// slot that holds an sRGB slot.
 fn srgb_lists() -> Vec<Vec<Option<Class>>> {
     let mut cs: Vec<Option<Class>> = classes().into_iter().map(Some).collect();
@@ -572,6 +605,9 @@ fn srgb_lists() -> Vec<Vec<Option<Class>>> {
             out.push(vec![a, b]);
             for &c in &cs {
                 out.push(vec![a, b, c]);
+                for &d in &cs {
+                    out.push(vec![a, b, c, d]);
+                }
             }
         }
     }

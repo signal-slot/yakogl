@@ -2383,6 +2383,14 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_rgba32f_pvr.rs)" \
 # of the channels the format lacks. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_fbo_channels.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_fbo_channels
+# Four-target mixed render-target lists on the PowerVR (#313, dEQP-GLES3
+# fragment_out.random.24, .67, .94, .96): the 32-bit mixed key carries slot 3
+# at [26:30], every four-target mix encodes and decodes, and the four seeds'
+# attachment shapes draw through the GL core with no GL error. Its cfg needs
+# test-knobs, so no whole-suite row runs it; every #[test] must pass.
+tests_row pvr_multi_key_mix4
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_multi_key_mix4.rs, every declared test)" \
+  knobs_file_tests pvr_multi_key_mix4 "$KNOBS_POWERVR_CONFIG"
 scope v3d
 # The V3D samples the ES 3.0 storage classes (formats-v3d): each class's
 # texture shader state record (packed by the real driver/src/v3d/v3d_tex.c)

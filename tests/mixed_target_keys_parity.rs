@@ -162,7 +162,7 @@ fn surf(f: u32) -> u8 {
     }
 }
 
-type GlKeys = (Option<([u32; 3], usize)>, Option<u32>);
+type GlKeys = (Option<([u32; yakogl::target_key::SHC_MIXED_MAX_TARGETS], usize)>, Option<u32>);
 
 /// The GL side: an FBO with a renderbuffer of `formats[i]` at attachment `i`
 /// (`GL_NONE`: none), every present one a draw buffer, and the keys of it.
