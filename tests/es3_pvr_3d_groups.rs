@@ -46,16 +46,18 @@ fn deqp_fragment(lookup: &str) -> String {
 }
 
 /// (instruction groups, `smp` count, `dmn` of each `smp`) of the program.
-fn shape(src: &str, native_3d: bool) -> (usize, Vec<u32>) {
+fn shape(src: &str, native_3d: bool, proj_lod: i32) -> (usize, Vec<u32>) {
     let _g = COMPILING.lock().unwrap_or_else(|e| e.into_inner());
     struct Default;
     impl Drop for Default {
         fn drop(&mut self) {
             yakogl::shaderc::pvr_set_native_3d(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT);
+            yakogl::shaderc::pvr_set_proj_lod(yakogl::shaderc::PVR_PROJ_LOD_DEFAULT);
         }
     }
     let _d = Default;
     yakogl::shaderc::pvr_set_native_3d(i32::from(native_3d));
+    yakogl::shaderc::pvr_set_proj_lod(proj_lod);
     store::with_scratch(|a| {
         let _keep = store::begin_keep().expect("keep");
         let text = a.alloc_str(src).unwrap();
@@ -101,7 +103,7 @@ const CASES: &[(&str, &str)] = &[
 fn native_3d_programs_are_one_3d_smp_in_at_most_48_groups() {
     let want = dmn_3d();
     for (name, lookup) in CASES {
-        let (groups, dmns) = shape(&deqp_fragment(lookup), true);
+        let (groups, dmns) = shape(&deqp_fragment(lookup), true, 0);
         assert_eq!(dmns, vec![want], "{name}: one smp with dmn 3d");
         eprintln!("{name}: native 3D, {groups} groups");
         assert!(groups <= MAX_GROUPS, "{name}: {groups} groups, limit {MAX_GROUPS}");
@@ -111,9 +113,22 @@ fn native_3d_programs_are_one_3d_smp_in_at_most_48_groups() {
 #[test]
 fn off_it_is_the_grid_of_slices_two_2d_smp() {
     let want = dmn_3d();
-    let (groups, dmns) = shape(&deqp_fragment("texture(u_sampler, v_texCoord)"), false);
+    let (groups, dmns) = shape(&deqp_fragment("texture(u_sampler, v_texCoord)"), false, 0);
     eprintln!("grid of slices: {groups} groups, {} smp", dmns.len());
     assert_eq!(dmns.len(), 2, "two 2D samples on the grid");
     assert!(dmns.iter().all(|d| *d != want));
     assert!(groups > MAX_GROUPS, "the grid is far past the limit ({groups} groups)");
+}
+
+/// With `pvr_proj_lod` at its default (2) a native volume of a varying takes
+/// the exact plane gradients (tests/pvr_proj_lod_3d.rs): still one 3D `smp`,
+/// more groups than the 48 above. Measured, and bounded here so a change
+/// shows; a program whose vertex shader writes a constant W compiles without
+/// the gradients (`set_fs_w_constant`) and is the 48-group one.
+#[test]
+fn with_plane_gradients_it_is_still_one_3d_smp() {
+    let (groups, dmns) = shape(&deqp_fragment("texture(u_sampler, v_texCoord)"), true, 2);
+    eprintln!("native 3D with plane gradients: {groups} groups");
+    assert_eq!(dmns, vec![dmn_3d()]);
+    assert!(groups > MAX_GROUPS && groups <= 96, "{groups} groups");
 }

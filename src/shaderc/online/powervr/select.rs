@@ -196,6 +196,9 @@ pub fn gradients_for(m: &ir::Module<'_>, op: &ir::Op) -> Option<u32> {
     let n = match dim {
         ir::TexDim::D2 if mode >= 1 => 2,
         ir::TexDim::Cube if mode >= 2 && crate::shaderc::native_cube_enabled() => 3,
+        /* a native volume: pco's three-coordinate `smp`, so the same exact
+         * planes; the grid of slices keeps the TPU's level */
+        ir::TexDim::D3 if mode >= 2 && crate::shaderc::native_3d_enabled() => 3,
         _ => return None,
     };
     if m.stage != SHC_STAGE_FRAGMENT {
@@ -1534,13 +1537,17 @@ impl<'a> Sel<'a> {
                 offset,
             } if crate::shaderc::native_3d_enabled() => {
                 let [u, v, w] = self.tex_coords(coord, 3, proj)?;
-                let (mode, level) = match lod {
+                let (mut mode, level) = match lod {
                     ir::TexLod::Grad { ddx, ddy } => {
                         self.explicit_gradients(ddx, ddy, 3)?;
                         (SmpLod::Gradients, None)
                     }
                     other => self.smp_level(other)?,
                 };
+                if mode != SmpLod::Gradients && self.gradients_for(op).is_some() {
+                    self.plane_gradients(coord, 3)?;
+                    mode = SmpLod::Gradients;
+                }
                 let offset = offset.map(|[du, dv, dw]| super::sel::lookup_word_3d(du, dv, dw));
                 self.emit(SelGroup { op: SelOp::SampleZ { vol: true }, ty: OpType::F32, dst: None, srcs: [Some(w), None, None] })?;
                 self.emit(SelGroup {
