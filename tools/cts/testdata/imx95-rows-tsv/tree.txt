@@ -1,0 +1,57 @@
+# Fixture: rows of tools/cts/mali-gles2-tree.txt (labels, sizes), each filter cut to its first pattern.
+# image T6S1R01: 224
+dEQP-GLES2.functional.attribute_location.*
+# image T6S1R02: 264
+dEQP-GLES2.functional.clipping.triangle_vertex.clip_three.*
+# image T6S1R03: 349
+dEQP-GLES2.functional.clipping.triangle_vertex.clip_two.*
+# image T6S1R04: 101
+dEQP-GLES2.functional.draw.*
+# image T6S1R05: 390
+dEQP-GLES2.functional.fbo.api.*
+# image T6S1R06: 319
+dEQP-GLES2.functional.fbo.render.*
+# image T6S1R07: 89
+dEQP-GLES2.functional.flush_finish.*
+# image T6S1R08: 1
+dEQP-GLES2.functional.multisampled_render_to_texture.*
+# image T6S1R09: 357
+dEQP-GLES2.functional.negative_api.*
+# image T6S1R10: 396
+dEQP-GLES2.functional.state_query.*
+# image T6S1R11: 40
+dEQP-GLES2.functional.texture.completeness.*
+# image T6S1R12: 248
+dEQP-GLES2.functional.texture.filtering.*
+# image T6S1R13: 36
+dEQP-GLES2.functional.texture.format.*
+# image T6S1R14: 112
+dEQP-GLES2.functional.texture.mipmap.*
+# image T6S1R15: 74
+dEQP-GLES2.functional.texture.size.*
+# image T6S1R16: 192
+dEQP-GLES2.functional.texture.specification.*
+# image T6S1R17: 90
+dEQP-GLES2.functional.texture.vertex.*
+# image T6S1R18: 15
+dEQP-GLES2.functional.texture.wrap.*
+# image T6S1R19: 343
+dEQP-GLES2.functional.uniform_api.info_query.*
+# image T6S1R20: 336
+dEQP-GLES2.functional.uniform_api.value.assigned.by_pointer.*
+# image T6S1R21: 294
+dEQP-GLES2.functional.uniform_api.value.assigned.by_value.*
+# image T6S1R22: 294
+dEQP-GLES2.functional.uniform_api.value.initial.*
+# image T6S1R23: 203
+dEQP-GLES2.functional.vertex_arrays.multiple_attributes.*
+# image T6S1R24: 374
+dEQP-GLES2.functional.vertex_arrays.single_attribute.*
+# image T6S4R01: 395
+dEQP-GLES2.functional.shaders.algorithm.*
+# image T6S4R02: 365
+dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.*
+# image T6S4R03: 378
+dEQP-GLES2.functional.shaders.conversions.vector_combine.*
+# image T6S4R04: 292
+dEQP-GLES2.functional.shaders.discard.*

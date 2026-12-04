@@ -149,10 +149,10 @@ malformed "unknown imx95 result" 'a.b\tPass\tpass\n' "line 1: imx95_result 'pass
 malformed "empty case" '\tPass\tFail\n' 'line 1: empty case name'
 malformed "bad line after good ones" 'a.b\tPass\tFail\na.c\tPass\n' 'line 2:'
 
-# The shipped case list: 638 distinct cases (S1a's and those of sessions S1b,
+# A copy of the shipped case list (testdata/imx95-g310-cause/commits.tsv): 638 distinct cases (S1a's and those of sessions S1b,
 # S2, S3a, S3b and S4), every line three fields, each case a compiler-commit for a
 # Fail-to-Pass pair.
-cc="$here/imx95-g310-cause-commits.tsv"
+cc="$here/testdata/imx95-g310-cause/commits.tsv"
 grep -v '^#' "$cc" | cut -f1 | sort -u | awk -v OFS='\t' '{print $0, "Fail", "Pass"}' > "$t/cc.in"
 python3 -I "$tool" --commit-cases "$cc" "$t/cc.in" > "$t/cc.out" 2>&1
 cc_rc=$?
