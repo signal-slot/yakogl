@@ -57,7 +57,9 @@ All six were refused when drawn. The state now (plan #402 item
 `lower-mixprec5`, section "Lowered" below): `lt_vec3`, `mulasg_vec3_float`
 and `div_vec2_float` byte-equal; `refract_vec2` and `mod_vec2_float` refused
 "a gl_FragColor lane other than the varying's own lane or a constant";
-`length_vec3` refused MIX. `refusals_pinned` holds the texts.
+`length_vec3` refused MIX until plan #377's lower-mixprec2-4c (f74f4ae66),
+byte-equal since (section "length_vec3" below). `refusals_pinned` holds the
+texts of the two still refused.
 
 ## Shapes left without a reference (cap of six reached)
 
@@ -117,3 +119,23 @@ Still refused among the shapes this item was given: `refract_vec2`,
 `swz41` (LOAD, another site: the vertex store of a lane only an unselected
 lane reads), and the mixcol `hp_param`, `int_uniform_struct` (MIX),
 `ck_rnd_other`, `lz_rnd` (ColourForm) and `f2i_dead` (one FAU word).
+
+## `length_vec3` and varyload `swz41` (plan #402 item `lower-mixlen`)
+
+Both are byte-equal at 3e5216d1b, through `tests/mali_ref`, un-ignored and
+in `MATCHED` of their tests; neither needed a change of its own in this item.
+
+* `length_vec3` (MIX): the `sqrt` inside `length` of the highp varying was
+  built as fp16 work in the mediump shader. f74f4ae66 (plan #377
+  lower-mixprec2-4c, M2-4c) put `AluOp::Fsqrt` into nir_fs.rs `hp32_op`, so
+  the sum of squares and its `sqrt` stay fp32 (`FRSQ.f32` then `FRCP.f32`)
+  and convert to fp16 once, where the mediump colour stores it, as Mesa
+  does.
+* varyload `swz41` (LOAD): see `docs/notes/mali-deqp-varyload.md` section 5.
+
+Plan #402's proto-mixlen prototyped the same two fixes before those commits
+landed (its diff, not committed, also had a link-side
+`unread_lane_stores`); the tip reached the same words another way, so its
+diff is not applied. Still refused here: `refract_vec2`, `mod_vec2_float`
+(gl_FragColor lane, plan #402 lower-fraglane). HOST-ONLY; nothing ran on the
+board.
