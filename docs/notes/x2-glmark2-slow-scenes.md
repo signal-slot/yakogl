@@ -1007,3 +1007,49 @@ Left for session A to be green:
 2. A `verdict=done` for each run, and the PERF pages: both need ssh after
    the reset, which a lent machine does not get. A farm node whose key the
    board keeps runs the whole run sheet in one session.
+
+## Stop, 2026-12-04 (plan #355, item x2-session-a-c): no jump made, session A not run again
+
+**Written stop: no new measurement. This lent machine cannot build an
+armadillo_x2 image (it has no Zephyr workspace, no west and no Zephyr SDK:
+`ZEPHYR_WS` is unset and the dependency cache holds no Zephyr tree). A jump
+from a lent machine also cannot end `verdict=done`: the board drops the
+lent key at the reset (the 2026-12-01 and 2026-12-02 turns above).**
+
+These are checks on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in
+for the Verdin iMX8MP. Nothing in this section is a row of
+`tools/cts/RESULTS.md`.
+
+- Step 0, reachability: ssh to the leased X2 works from this worker.
+  `tools/board.sh x2 status` (read only, no jump) printed `board lease:
+  none`, uptime 15568 s, runlevel `default`, `kexec_loaded 0`,
+  `kexec_crash_loaded 0`, crash window `268435456`, no container. The board
+  is free and was left as found. The console was not opened, and nothing was
+  typed on it.
+- origin/main tip at the stop: `b00b303b`. The integration tip was `83e724b3`.
+- Previous turns already measured these (console readings, no `verdict=done`):
+  terrain at `72972ba4` (2026-11-27, 247.588 ms), and terrain, shadow and
+  refract with `gc_tiled_rt` off and on at `5ebda616` (2026-12-01/02, the
+  table "Session A table at `5ebda616`" above). This turn has nothing new to
+  add to them.
+- No image was built and no jump was made, so this turn has no verdict line:
+  `verdict= stop: not run (no Zephyr workspace or SDK on the lent machine; one not_back jump a turn at most)`.
+
+| commit | gc_tiled_rt | scene | ms a frame | verdict line | record words |
+|---|---|---|---|---|---|
+| 72972ba4 | - | terrain | - (console of 2026-11-27: 247.588) | verdict= stop: not run (no image could be built here) | - |
+| 72972ba4 | - | shadow | - | verdict= stop: not run (same cause) | - |
+| 72972ba4 | - | refract | - | verdict= stop: not run (same cause) | - |
+| b00b303b | gc_tiled_rt off | terrain, shadow, refract | - (at `5ebda616`: 153.335, 33.328, 46.586) | verdict= stop: not run (same cause) | - |
+| b00b303b | gc_tiled_rt on | terrain, shadow, refract | - (at `5ebda616`: 153.261, 33.327, 46.520) | verdict= stop: not run (same cause) | - |
+
+The `gc_tiled_rt` cause and its gain or loss per scene are unchanged from
+the `5ebda616` table. Terrain is -0.074 ms, which is inside the 0.1 to 0.25 ms
+spread between repeated runs. Shadow is -0.001 ms and refract is -0.066 ms:
+the knob takes no draw in either scene.
+
+What session A still needs: a worker that has the Zephyr workspace and SDK
+(`tools/setup-gate-host.sh --check`), so that it can build the images, and a
+key that the board keeps across the reset (a farm node), so that a run can
+end `verdict=done`. Then shadow and refract at `72972ba4` and gl_test 3, 44
+and 169 with the knob on can run.
