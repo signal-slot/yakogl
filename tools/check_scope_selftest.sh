@@ -869,6 +869,8 @@ out=$(plan tests/es3_msaa_gl_formats.rs)
 expect "msaa: es3_msaa_gl_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_formats.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_iformat.rs)
 expect "msaa: es3_msaa_gl_iformat reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_iformat.rs\)$' "$out"
+out=$(plan tests/es3_msaa_gl_int_formats.rs)
+expect "msaa: es3_msaa_gl_int_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_int_formats.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_life.rs)
 expect "msaa: es3_msaa_gl_life reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_life.rs\)$' "$out"
 out=$(plan tests/es3_msaa_gl_mrt.rs)
