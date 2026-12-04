@@ -4,6 +4,7 @@
 //! through the native array (`gl::native_array`, `pvr_native_array`, on by
 //! default since 02c5c9af), pinned layer by layer and level by level
 //! (dEQP-GLES3 `texture.specification.basic_teximage3d.*_2d_array` 57x44x5,
+//! `texture.filtering.2d_array.sizes.3x7x5_*_mipmap_linear`,
 //! `texstorage3d.format.*_2d_array` 57x44x5, `texstorage3d.size.
 //! 2d_array_57x63x5_2_levels`, `texsubimage3d_depth.*_2d_array`; cause K4 of
 //! docs/es3/texture-failure-map.md 2.2.1) beside a power-of-two control
@@ -28,10 +29,14 @@
 //! The layout the model walks is Mesa 26.2.1 pvr's for a twiddled image
 //! (`pvr_image.c`, not vendored; the rules gl/native_array.rs cites): the
 //! physical extent is the API extent rounded up to a power of two per
-//! axis, level l is u_minify(physical, l) per axis in twiddled order (y the
-//! low bit, the longer axis' remaining bits linear above the interleave),
-//! the levels follow each other from the layer's start, and layer k starts
-//! k layer strides from texaddr. A NEAREST_MIPMAP_NEAREST look-up at an
+//! axis, level l takes u_minify(physical, l) per axis, the levels follow
+//! each other from the layer's start, and layer k starts k layer strides
+//! from texaddr. Inside its level, a texel sits in twiddled order (y the low
+//! bit, the longer axis' remaining bits linear above the interleave) over
+//! the level's OWN extent, u_minify(API extent, l) rounded up to a power of
+//! two per axis, which is narrower than the physical level when halving a
+//! NPOT side lost a bit (57x44's level 4: 3x2, twiddled over 4x2 in a 4x4
+//! level). A NEAREST_MIPMAP_NEAREST look-up at an
 //! integer LOD L reads level min(L, maxlod, num_mip_levels - 1), or level
 //! 0 without mipmaps_present.
 //!
@@ -51,6 +56,14 @@
 //! stacked-array program (`pvr_native_array` off) samples level 0 alone
 //! (gl/draw.rs), as its power-of-two-stepped walk of the stacked image
 //! cannot find the packed levels (`a_stacked_array_program_samples_level_0_alone`).
+//!
+//! The copy then still twiddled a level over level 0's physical extent
+//! halved, and this model walked the same order, so the two agreed on a
+//! wrong placement (family pvr-npot-array-level-twiddle: 3x7x5's level 1 and
+//! 57x44's level 4 on the AM62P). gl/native_array.rs now twiddles each level
+//! over its own extent rounded up, and
+//! `npot_array_levels_are_twiddled_over_their_own_size` pins the byte
+//! offsets from hand-written tables, not from either walk.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_array_chain
@@ -449,11 +462,14 @@ impl Words {
         ((lod * 64).clamp(self.minlod, self.maxlod) / 64).min(self.num_mip_levels.max(1) - 1)
     }
 
-    /// The address of texel (x, y) of level `l` of `layer`.
+    /// The address of texel (x, y) of level `l` of `layer`: the level's
+    /// offset in the physical chain, the texel twiddled over the level's own
+    /// extent rounded up to a power of two.
     fn texel_addr(&self, layer: u32, l: u32, x: u32, y: u32) -> u64 {
         let (pw, ph) = self.phys();
         let before: u32 = (0..l).map(|k| (pw >> k).max(1) * (ph >> k).max(1)).sum();
-        let at = before + twiddle(x, y, (pw >> l).max(1), (ph >> l).max(1));
+        let (lw, lh) = gl_size(self.width, self.height, l);
+        let at = before + twiddle(x, y, lw.next_power_of_two(), lh.next_power_of_two());
         self.texaddr + u64::from(layer) * u64::from(self.layer) + u64::from(at) * BPP as u64
     }
 }
@@ -575,6 +591,9 @@ fn the_model_walks_mesas_twiddled_chain() {
     assert_eq!((ws.phys(), ws.layer), ((64, 64), 24576));
     assert_eq!(ws.texel_addr(0, 1, 0, 0), 0x1000 + 64 * 64 * 4);
     assert_eq!(ws.texel_addr(2, 5, 0, 0), 0x1000 + 2 * 24576 + (4096 + 1024 + 256 + 64 + 16) * 4);
+    /* level 4 is 3x2, twiddled over 4x2 (not the 4x4 physical level):
+     * (2, 1) is the sixth texel */
+    assert_eq!(ws.texel_addr(0, 4, 2, 1), 0x1000 + (4096 + 1024 + 256 + 64 + 5) * 4);
     assert_eq!((ws.level_at(3), ws.level_at(9)), (3, 5), "clamped to maxlod");
     assert_eq!(Words { mipmaps_present: false, ..ws }.level_at(3), 0);
 }
@@ -701,5 +720,74 @@ fn a_stacked_array_program_samples_level_0_alone() {
                 }
             }
         });
+    }
+}
+
+/* ---- each NPOT level twiddled over its own extent -------------------------------- */
+
+/// The texel index of each (level, x, y) inside one layer of the copy,
+/// written out by hand from Mesa's order (each level at its offset in the
+/// physical chain, its texels twiddled over the level's own extent rounded
+/// up to a power of two per axis: y the low bit, x the next, the longer
+/// axis' remaining bits linear above), never from a twiddle function.
+///
+/// 3x7: physical 4x8, levels 4x8 (32 texels), 2x4 (8), 1x2, 1x1.
+/// - level 0 is 3x7 over 4x8: two interleaved bit pairs, then y >> 2 at
+///   bit 4;
+/// - level 1 is 1x3 over 1x4: y linear (over the physical 2x4 it would be
+///   0, 1, 4: y's bit 1 above the x bit);
+/// - level 2 is 1x1 at 32 + 8.
+const ORDER_3X7: [(u32, u32, u32, u32); 9] = [
+    (0, 0, 0, 0),
+    (0, 1, 0, 2),
+    (0, 2, 1, 9),
+    (0, 0, 4, 16),
+    (0, 2, 6, 28),
+    (1, 0, 0, 32),
+    (1, 0, 1, 33),
+    (1, 0, 2, 34),
+    (2, 0, 0, 40),
+];
+
+/// 57x44: physical 64x64; levels 4096, 1024, 256, 64, 16, 4 texels, so
+/// level 4 starts at 5440. Level 4 is 3x2, twiddled over 4x2 (over the
+/// physical 4x4, (2, 0) and (2, 1) would sit at 8 and 9); level 5 (1x1) at
+/// 5456. Level 3 is 7x5 over 8x8, as the physical level.
+const ORDER_57X44: [(u32, u32, u32, u32); 9] = [
+    (3, 6, 4, 4096 + 1024 + 256 + 0b11_10_00),
+    (4, 0, 0, 5440),
+    (4, 0, 1, 5441),
+    (4, 1, 0, 5442),
+    (4, 1, 1, 5443),
+    (4, 2, 0, 5444),
+    (4, 2, 1, 5445),
+    (5, 0, 0, 5456),
+    (0, 1, 1, 3),
+];
+
+/// The bytes of each NPOT level of every layer sit at the hand-written
+/// texel index of `ORDER_3X7` / `ORDER_57X44`: the dEQP 3x7x5 array (3
+/// levels) and the 57x44x5 one (6). Failed while the copy twiddled level l
+/// over level 0's physical extent halved.
+#[test]
+fn npot_array_levels_are_twiddled_over_their_own_size() {
+    for spec in SPECS {
+        for (w, h, layers, levels, order) in [(3, 7, 5, 3, &ORDER_3X7), (57, 44, 5, 6, &ORDER_57X44)] {
+            on_powervr(|| {
+                let (b, ws) = bound(w, h, layers, levels, spec);
+                let what = format!("{spec:?} {w}x{h}x{layers} x{levels}");
+                assert_eq!((b.mip_filter, b.mip_levels as u32), (1, levels), "{what}: the chain is bound");
+                for k in 0..layers {
+                    for &(l, x, y, i) in order.iter() {
+                        let a = ws.texaddr + u64::from(k) * u64::from(ws.layer) + u64::from(i) * BPP as u64;
+                        assert_eq!(
+                            read(&b, a),
+                            value(k, l, x, y),
+                            "{what}: layer {k} level {l} ({x}, {y}) at texel {i}"
+                        );
+                    }
+                }
+            });
+        }
     }
 }
