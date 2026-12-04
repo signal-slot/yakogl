@@ -9,7 +9,7 @@
 # rows 1-4: build ab961f4e, run 2026-12-03
 # rows 5-6: build 5b557b96, run 2026-12-04
 # rows 7-9: build ab961f4e, run 2026-12-03
-# rows 10-10: build b25997e4, run 2026-11-22
+# rows 10-10: build 5b557b96, run 2026-12-04
 # rows 11-19: build b25997e4, run 2026-11-27
 # rows 20-20: build ab961f4e, run 2026-12-03
 # rows 21-21: build b25997e4, run 2026-11-27
@@ -852,20 +852,6 @@ Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
 Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdx.texture.basic.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdx.texture.basic.vec2_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdx.texture.msaa4.vec2_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdy.texture.basic.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdy.texture.basic.vec2_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdy.texture.float_fastest.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdy.texture.float_nicest.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.dfdy.texture.msaa4.vec2_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.fwidth.texture.basic.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.fwidth.texture.basic.vec2_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.float_highp	Fail	gl-rgba32f-stored-as-halves
-Fail	dEQP-GLES3.functional.shaders.derivate.fwidth.texture.msaa4.vec2_highp	Fail	gl-rgba32f-stored-as-halves
 Fail	dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic	Fail	pvr-fragdepth-olchk
 Fail	dEQP-GLES3.functional.shaders.fragdepth.compare.dynamic_conditional_write	Fail	pvr-fragdepth-olchk
 Fail	dEQP-GLES3.functional.shaders.fragdepth.compare.fragcoord_z	Fail	pvr-fragdepth-olchk
