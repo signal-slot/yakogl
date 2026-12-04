@@ -105,7 +105,7 @@ format can be a colour attachment (`attachment_storage`,
 | RGBA16F | RGBA16F (`texture.rs:5756`) | RGBA16F | drawn (`framebuffer.rs:531`) |
 | R32F | R32F (`texture.rs:5759`) | R32F (`framebuffer.rs:723`) | drawn (`framebuffer.rs:533`); M1 |
 | RG32F, RGB32F | RGBA32F (`es3_formats.rs:119-120`, `F32_ST` `:82`) | n/a: `is_color_format` lacks them, `GL_INVALID_ENUM` (`framebuffer.rs:2571`) | n/a: texture is not a render class, incomplete |
-| RGBA32F | RGBA16F, stored as halves (`texture.rs:5757`, `rgba32f` flag `:5869`); M6 | n/a, as RG32F | n/a: judged as `GL_RGBA32F`, not renderable (`framebuffer.rs:526-530`) |
+| RGBA32F | RGBA32F since fix-tex-spec (`texture.rs` `rgba32f_own_class`; halves before); M6 | n/a, as RG32F | n/a: judged as `GL_RGBA32F`, not renderable (`framebuffer.rs:526-530`) |
 | R11F_G11F_B10F | R11G11B10F (`es3_formats.rs:100-108`) | n/a (not a colour-renderable name here; Mesa has a row, M5) | n/a |
 | RGB9_E5 | RGB9E5 (`es3_formats.rs:109-117`) | n/a (not renderable in ES 3.0 either) | n/a |
 | R8_SNORM, RG8_SNORM, RGB8_SNORM, RGBA8_SNORM | RGBA8_SNORM (`es3_formats.rs:96-99`, `SNORM_ST` `:80`) | n/a (not renderable) | n/a |
@@ -204,7 +204,7 @@ format: `R "a 2D array or 3D texture is not sampled yet"`
 | R16F | R16F (`texture.rs:230`) | `X001` | 16 | sampler2D | R16F `X001` 16 (`:90`) | equal |
 | RGBA16F (RG16F, RGB16F, RGBA16F) | RGBA16F (`texture.rs:234`) | XYZW | 16 | sampler2D | RGBA16F `XYZW` 16 (`:100`); RG16F `XY01` (`:95`) | same samples; M4 |
 | R32F (R32F; the GL core's depth textures) | R32F (`texture.rs:205-206`) | `X001`, or `XXX1` for a depth texture | 32 | sampler2D | R32F `X001` 32 (`:91`) | equal |
-| RGBA32F (RG32F, RGB32F) | RGBA32F (`texture.rs:235`) | XYZW | 32 | sampler2D, NEAREST (`f32_texels`) | RGBA32F `XYZW` 32 (`:101`), RG32F `XY01` (`:96`) | same samples; GL_RGBA32F does not reach this class: M6 |
+| RGBA32F (RG32F, RGB32F) | RGBA32F (`texture.rs:235`) | XYZW | 32 | sampler2D, NEAREST (`f32_texels`) | RGBA32F `XYZW` 32 (`:101`), RG32F `XY01` (`:96`) | same samples; GL_RGBA32F reaches this class since fix-tex-spec: M6 |
 | R11G11B10F (R11F_G11F_B10F) | R11F_G11F_B10F (`texture.rs:232`) | XYZ1 | 16 | sampler2D | `XYZ1` 16 (`:146`) | equal |
 | RGB9E5 (RGB9_E5) | RGB9_E5 (`texture.rs:233`) | XYZ1 | 16 | sampler2D | `XYZ1` 16 (`:147`) | equal |
 | RGB10A2 (RGB10_A2) | RGB10_A2 (`texture.rs:236`) | XYZW | 16 | sampler2D; own class since `03f4bbd9` | `XYZW` 16 (`:71`) | equal. Stale text: `texture.rs:139-141` and `backend.rs:231-242` still say the class stays in RGBA8, S1 |
@@ -256,13 +256,16 @@ same samples through `XYZW`.
   `:101`) have rows in Mesa; the GL core has no surface for them
   (`framebuffer.rs:602-634`). They are `EXT_color_buffer_float` formats, not
   ES 3.0 core ones.
-- **M6 GL_RGBA32F is held as halves although the V3D samples RGBA32F.**
-  `sized_format` maps `GL_RGBA32F` to the RGBA16F class
-  (`texture.rs:5757`); `RG32F` and `RGB32F` reach the RGBA32F class through
-  `es3_formats` (`:119-120`). A `GL_RGBA32F` texture on the V3D loses 13
-  mantissa bits and the range above 65504, where Mesa's
-  R32G32B32A32_FLOAT is RGBA32F 32-bit (`:101`) and the TMU row and the
-  `ret32` plumbing exist here already.
+- **M6 GL_RGBA32F was held as halves although the V3D samples RGBA32F
+  (closed).** `sized_format` mapped `GL_RGBA32F` to the RGBA16F class, so a
+  `GL_RGBA32F` texture on the V3D lost 13 mantissa bits and the range above
+  65504 (dEQP fills it with +-1e5: the Pi 4's 25 texture.format.sized and
+  texture.specification rgba32f Fails at 87881c78). Since plan #428's
+  fix-tex-spec the V3D opts into `rgba32f_own_class` (`texture.rs`), as the
+  GC7000UL and the PowerVR do: `GL_RGBA32F` is the RGBA32F class, 32-bit
+  return, NEAREST only, as Mesa's R32G32B32A32_FLOAT (`:101`);
+  tests/es3_tex_spec_pi4_v3d.rs pins the texels and the TMU state. HOST-ONLY
+  until a board run.
 - **M7 R32I/UI and RG32I/UI use the four-channel class.** Classes 26-29 exist
   in the GL core (`backend.rs:147-150`) and Mesa has R32 / RG32 rows
   (`:132-135`) with return size 32; the V3D mask omits them

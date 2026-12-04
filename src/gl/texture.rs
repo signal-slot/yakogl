@@ -6736,18 +6736,21 @@ static TEST_RGBA32F_OWN_CLASS: core::sync::atomic::AtomicBool = core::sync::atom
 /// and RG32F / RGB32F take the class there too (es3_formats `F32_ST`). The
 /// PowerVR opts in as well (its TPU samples the class as R32G32B32A32_FLOAT;
 /// dEQP fills float textures with values beyond the half maximum 65504, as
-/// the V3D's cdb74fd2 did for it). The V3D samples the class but keeps
-/// GL_RGBA32F as halves, byte for byte as before, except where GL_EXT_color_buffer_float
-/// makes GL_RGBA32F colour-renderable (`framebuffer::ext_float_color_renderable`):
-/// a render target of the name holds 32-bit floats, so the texture is
-/// stored as the RGBA32F surface it is drawn as. The Mali samples no class
-/// of its own yet. Never under `report-es2`, which keeps its answers.
+/// the V3D's cdb74fd2 did for it). So does the V3D (its TMU samples the
+/// class as RGBA32F at the 32-bit output, as it does RG32F and RGB32F): held
+/// as halves, the 25 Pi 4 GL_RGBA32F rows of dEQP-GLES3 texture.format.sized
+/// and texture.specification stored infinities (plan #428, fix-tex-spec,
+/// tests/es3_tex_spec_pi4_v3d.rs). Elsewhere GL_EXT_color_buffer_float
+/// making GL_RGBA32F colour-renderable (`framebuffer::ext_float_color_renderable`)
+/// opts in too: a render target of the name holds 32-bit floats, so the
+/// texture is stored as the RGBA32F surface it is drawn as. The Mali samples
+/// no class of its own yet. Never under `report-es2`, which keeps its answers.
 fn rgba32f_own_class() -> bool {
     let renderable = framebuffer::ext_float_color_renderable(GL_RGBA32F);
     #[cfg(not(test))]
-    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr")) || renderable;
+    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d")) || renderable;
     #[cfg(test)]
-    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr"))
+    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d"))
         || renderable
         || TEST_RGBA32F_OWN_CLASS.load(core::sync::atomic::Ordering::Relaxed);
     !crate::REPORT_ES2 && opted_in && backend::sampled_texfmts() & backend::gles_texfmt_bit(GLES_TEXFMT_RGBA32F) != 0
@@ -12472,7 +12475,8 @@ mod tests {
         let gl = TestGl::new(4, 4);
         /* the GC build as it is (its mask holds the class); any other build
          * through the hooks */
-        let _own = (!cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr"))).then(|| OwnClass::set(true, true));
+        let _own = (!cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d")))
+            .then(|| OwnClass::set(true, true));
         for (ifmt, format, comps) in [(GL_RGBA32F, GL_RGBA, 4), (GL_RGB32F, GL_RGB, 3), (GL_RG32F, GL_RG, 2)] {
             /* glTexImage2D: the floats as given, 16 bytes a texel */
             let name = new_tex();
@@ -12539,14 +12543,15 @@ mod tests {
             let half = if ifmt == GL_RGBA32F { float_to_half } else { es3_formats::f32_to_half };
             widened(&wide_floats(comps), comps).into_iter().flat_map(|f| half(f).to_ne_bytes()).collect()
         };
-        /* this build as it is, on a back end other than the GC: GL_RGBA32F
-         * is halves (they do not opt in); then the GC's choice with the
-         * class out of the mask, where the three names are halves alike */
-        let cases: &[(bool, Option<bool>)] = if cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr")) {
-            &[(true, Some(false))]
-        } else {
-            &[(false, None), (true, Some(false))]
-        };
+        /* this build as it is, on a back end that does not opt in (the
+         * Mali): GL_RGBA32F is halves; then the GC's choice with the class
+         * out of the mask, where the three names are halves alike */
+        let cases: &[(bool, Option<bool>)] =
+            if cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d")) {
+                &[(true, Some(false))]
+            } else {
+                &[(false, None), (true, Some(false))]
+            };
         for &(own, sampled) in cases {
             let _own = sampled.map(|s| OwnClass::set(own, s));
             let names: &[(GLenum, GLenum, usize)] = if sampled.is_some() {
