@@ -2105,6 +2105,23 @@ check "pi5 dEQP image ending DONE: verdict=done, result legacy:v3d_deqp_DONE" sa
 check "pi5 dEQP image ending INCOMPLETE: verdict=failed, named" says pi5 "$S/pi5/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE"
 check "pi5 dEQP image ending STOPPED: verdict=failed, named" says pi5 "$S/pi5/deqpSTOPPED/20261127-1200-deqpSTOPPED-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_STOPPED"
 check "pi5 dEQP console with no end line: no_end_line" says pi5 "$S/pi5/deqpNONE/20261127-1200-deqpNONE-0123abcd" "verdict=no_end_line"
+# a GM (glmark2) row of a pi5 tree: the dry run takes the 288 MiB image, prints the
+# glmark2 end rule (the score line, 720 s / 480 s), and a run's done rule is the
+# GLMARK2 record the image prints beside its score line (as the Pi 4's)
+printf 'gm\t%s\n' "$S/img/pi5-288.bin" > "$S/pi5-gm-table.txt"
+out=$(dry pi5 tree "$S/pi5-gm-table.txt" "$S/pi5-gm-tree" 2>&1); rc=$?
+check "pi5 tree dry run, a GM row: rc 0, the glmark2 end rule (score line, <= 720 s, 480 s back), no refusal" \
+    eval '[ "$rc" = 0 ] && grep -q "glmark2: score \[0-9\]+: )" <<<"$out" && grep -q "<= 720 s; then" <<<"$out" && grep -q "(<= 480 s more)" <<<"$out" && ! grep -q "does not fit\|REFUSED" <<<"$out"'
+d="$S/pi5/gmrec/20261204-1200-gm-0123abcd"
+mkrun "$d" board=pi5 boot=tryboot name=gm probe=0 back=1 t_reboot=100 t_back=700
+printf '12:00:00 glmark2: score 201: 29 scenes ran, 0 failed, 4 unsupported (33 list entries)\n12:00:00 yk-record: 594b1201 000000c9 011d0004 03200258\n' > "$d/console.txt"
+check "pi5 GM row with its passing GLMARK2 record: verdict=done, unsupported=4 beside it" says pi5 "$d" "verdict=done .*result=record:GLMARK2 .* unsupported=4"
+printf '12:00:00 glmark2: score 201: 29 scenes ran, 1 failed, 3 unsupported (33 list entries)\n12:00:00 yk-record: 594b1201 000000c9 021d0003 03200258\n' > "$d/console.txt"
+check "pi5 GM row with a failing GLMARK2 record: verdict=failed" says pi5 "$d" "verdict=failed .*result=record:GLMARK2"
+d="$S/pi5/gmnorec/20261204-1200-gm-0123abcd"
+mkrun "$d" board=pi5 boot=tryboot name=gm probe=0 back=1 t_reboot=100 t_back=700
+printf '12:00:00 glmark2: score 201: 29 scenes ran, 0 failed, 4 unsupported (33 list entries)\n' > "$d/console.txt"
+check "pi5 GM row with a score line and no record: not done (no_end_line, as the Pi 4: only the record is the verdict)" says pi5 "$d" "verdict=no_end_line"
 echo "== 3i2b. Pi 4 dEQP tree image: DONE is done, INCOMPLETE and STOPPED are failed, named"
 for e in DONE INCOMPLETE STOPPED; do
     d="$S/pi4/deqp$e/20261127-1200-deqp$e-0123abcd"
