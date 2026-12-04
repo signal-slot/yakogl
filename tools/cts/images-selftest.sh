@@ -621,7 +621,9 @@ done
 # no board), needed_deps asks the Pi 5 the Pi 4's entries, ms4 and gles3 are
 # refused, and common-images.sh builds rpi_5 with no arm of its own.
 out=$(nd rpi_5 deqp pi5); check "pi5 deqp needs DEQP_WORK" "DEQP_WORK" "$out"; absent "pi5 deqp does not need IMX8MP_OUT" "IMX8MP_OUT" "$out"
-out=$(nd rpi_5 common pi5); check "pi5 common needs GLMARK2_SRC" "GLMARK2_SRC" "$out"; absent "pi5 common does not need DEQP_WORK" "DEQP_WORK" "$out"
+out=$(nd rpi_5 common pi5); absent "pi5 common (GM a gap) does not need GLMARK2_SRC" "GLMARK2_SRC" "$out"; absent "pi5 common does not need DEQP_WORK" "DEQP_WORK" "$out"
+check "pi5 common needs ZEPHYR_WS" "ZEPHYR_WS" "$out"
+out=$(PI5_COMMON_GM=1 nd rpi_5 common pi5); check "pi5 common with PI5_COMMON_GM=1 needs GLMARK2_SRC" "GLMARK2_SRC" "$out"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 deqp 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "pi5 deqp dry run: rc 0" || bad "pi5 deqp dry run: rc=$rc: $out"
 check "pi5 deqp dry run: the builder" "tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt build/deqp/pi5-" "$out"
@@ -634,10 +636,21 @@ for l in $want; do n=$((n + 1)); grep -q "^  $l dEQP-GLES2" <<< "$out" || miss="
 absent "pi5 deqp dry run: no pi4 tree" "pi4-full-tree" "$out"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "pi5 common dry run: rc 0" || bad "pi5 common dry run: rc=$rc: $out"
-check "pi5 common dry run: the builder" "tools/cts/cts-common.sh pi5 build build/common/pi5-" "$out"
-check "pi5 common dry run: glmark2 for rpi_5" "GM glmark2 -b rpi_5 " "$out"
-check "pi5 common dry run: gl_test for rpi_5" "GT gl_test -b rpi_5 " "$out"
-check "pi5 common dry run: the runner" "tools/board.sh pi5 tree tools/cts/common-tree.txt" "$out"
+check "pi5 common dry run: the builder, GT alone" "tools/cts/cts-common.sh pi5 build build/common/pi5-$(git -C "$REPO_ROOT" rev-parse --short=8 HEAD) GT" "$out"
+check "pi5 common dry run: gl_test for rpi_5, -Werror (the board71 build line)" "GT gl_test -b rpi_5 -DYAKOGL_DIR=$REPO_ROOT -DYAKOGL_WERROR=ON" "$out"
+absent "pi5 common dry run: no glmark2 image" "GM glmark2" "$out"
+check "pi5 common dry run: GM is a named gap" "pi5 common: gap: GM (glmark2) is not built or run" "$out"
+check "pi5 common dry run: the gap names its cause" "GL_OES_depth24" "$out"
+check "pi5 common dry run: the run takes GT's row only" "env TREE_ROWS=1 tools/cts/cts-common.sh pi5 run build/common/pi5-" "$out"
+check "pi5 common dry run: the runner" "tools/board.sh pi5 tree tools/cts/common-tree.txt records/pi5/common-" "$out"
+out=$(cd "$REPO_ROOT" && PI5_COMMON_GM=1 BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "pi5 common PI5_COMMON_GM=1 dry run: rc 0" || bad "pi5 common PI5_COMMON_GM=1 dry run: rc=$rc: $out"
+check "pi5 common PI5_COMMON_GM=1: glmark2 for rpi_5, -Werror" "GM glmark2 -b rpi_5 -DYAKOGL_DIR=$REPO_ROOT -DYAKOGL_WERROR=ON -DGLMARK2_SRC=" "$out"
+check "pi5 common PI5_COMMON_GM=1: gl_test too" "GT gl_test -b rpi_5 " "$out"
+absent "pi5 common PI5_COMMON_GM=1: no gap line" "gap: GM" "$out"
+check "pi5 common PI5_COMMON_GM=1: every row runs" "env TREE_ROWS= tools/cts/cts-common.sh pi5 run" "$out"
+out=$(cd "$REPO_ROOT" && PI5_COMMON_GM=2 BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
+[ "$rc" = 2 ] && ok "pi5 common PI5_COMMON_GM=2 refused (rc 2)" || bad "pi5 common PI5_COMMON_GM=2: rc=$rc: $out"
 for t in "pi5 ms4" "pi5 gles3"; do
     out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh $t 2>&1); rc=$?
     [ "$rc" = 2 ] && ok "$t refused (rc 2)" || bad "$t: rc=$rc: $out"
@@ -646,6 +659,15 @@ out=$("$REPO_ROOT/tools/cts/cts-common.sh" --dry-run pi5 build "$T/pi5c" GT 2>&1
 [ "$rc" = 0 ] && ok "cts-common.sh --dry-run pi5 build: rc 0" || bad "cts-common.sh pi5 build: rc=$rc: $out"
 check "cts-common.sh pi5 build: one gl_test image for rpi_5" "GT gl_test -b rpi_5" "$out"
 absent "cts-common.sh pi5 build: no glmark2 row when only GT is named" "GM glmark2" "$out"
+# cts-common.sh run with TREE_ROWS asks only those rows' .built (it stops
+# before board.sh when one is missing, so nothing is run here)
+mkdir -p "$T/pi5r"
+out=$(TREE_ROWS=1 "$REPO_ROOT/tools/cts/cts-common.sh" pi5 run "$T/pi5r" "$T/pi5r-out" 2>&1); rc=$?
+[ "$rc" = 2 ] && ok "cts-common.sh pi5 run TREE_ROWS=1 without images: rc 2" || bad "cts-common.sh pi5 run TREE_ROWS=1: rc=$rc: $out"
+check "cts-common.sh pi5 run TREE_ROWS=1: asks for GT's image" "no $T/pi5r/GT.built" "$out"
+absent "cts-common.sh pi5 run TREE_ROWS=1: does not ask for GM's" "GM.built" "$out"
+out=$("$REPO_ROOT/tools/cts/cts-common.sh" pi5 run "$T/pi5r" "$T/pi5r-out" 2>&1)
+check "cts-common.sh pi5 run, every row: asks for GM's image first" "no $T/pi5r/GM.built" "$out"
 
 # board-stage.sh stm32mp257f-dk deqp: the whole GLES2 table as one image, build
 # only. No DEQP_STAGE1 entry (the DK's stage 1 is DEQP_STAGE1_DK, checked by the

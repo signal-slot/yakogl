@@ -21,7 +21,9 @@
 # run      runs the images through `tools/board.sh <board> tree` (resumable: a
 #          row with a finished run of the same image is skipped; BOARD_HOST and
 #          the rest from the environment, tools/board.sh's header), then the
-#          tally below over <outdir>. --dry-run is board.sh's: every command
+#          tally below over <outdir>. With TREE_ROWS (board.sh's, rows of
+#          common-tree.txt counted from 0) only those rows run, and only
+#          their <LABEL>.built must exist (board-stage.sh pi5 common: GT). --dry-run is board.sh's: every command
 #          printed, nothing done, no tally.
 # tally    tools/cts/common-tally.py over <outdir>: per row the record words,
 #          board.sh's verdict (recomputed from the files), the glmark2 score
@@ -47,6 +49,17 @@ board=$1 verb=$2
 case "$board" in am62p | pi4 | pi5 | imx8mp) ;; *) die "board must be am62p, pi4, pi5 or imx8mp, not '$board'" ;; esac
 [ -f "$TABLE" ] || die "no $TABLE"
 
+in_rows() { # in_rows INDEX SPEC: SPEC like 0,2-3 (empty: every row), tools/board.sh's rule
+    local i=$1 spec=${2:-} part a b parts=()
+    [ -z "$spec" ] && return 0
+    IFS=, read -ra parts <<<"$spec"
+    for part in "${parts[@]}"; do
+        a=${part%-*}; b=${part#*-}
+        [ "$i" -ge "$a" ] && [ "$i" -le "$b" ] && return 0
+    done
+    return 1
+}
+
 tally() { # tally OUTDIR [PREV]
     local prev=()
     [ -n "${2:-}" ] && prev=(--prev "$2")
@@ -64,8 +77,13 @@ run)
     img=$3 out=$4 prev=${5:-}
     [ -z "$prev" ] || [ -d "$prev" ] || die "no earlier outdir $prev"
     if [ ${#DRY[@]} -eq 0 ]; then
+        # TREE_ROWS (board.sh's, rows counted from 0): only those rows' images are needed
+        i=0
         for l in $(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "$TABLE"); do
-            [ -f "$img/$l.built" ] || die "no $img/$l.built: run '$0 $board build $img' first"
+            if in_rows "$i" "${TREE_ROWS:-}"; then
+                [ -f "$img/$l.built" ] || die "no $img/$l.built: run '$0 $board build $img $l' first"
+            fi
+            i=$((i + 1))
         done
     fi
     env -u TREE_PREV -u TREE_IMAGE TREE_IMAGE_DIR="$img" "$REPO/tools/board.sh" "${DRY[@]}" "$board" tree "$TABLE" "$out"

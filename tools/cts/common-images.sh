@@ -51,7 +51,10 @@
 #   imx8mp  CONFIG_GC_BOARD_WDOG_SELF_ARM=y ("gc_wdog_arm: armed"; selected by
 #           the board layer, not by gl_test)
 #   pi4, pi5  nothing ("board: PM watchdog resets", rpi_wdog.c, always built;
-#           the Pi 5's gl_test case list is V3D_GL_TEST_CASES, as the Pi 4's)
+#           the Pi 5's gl_test case list is V3D_GL_TEST_CASES, as the Pi 4's).
+#           pi5 adds -DYAKOGL_WERROR=ON to every row: the build line of the
+#           board71 gl_test record (west build -p always -b rpi_5 ...
+#           -DYAKOGL_WERROR=ON; the 7.1 table, gpu-v3d71, is the board conf's)
 # An image that has neither its board's arm line nor the board layer's
 # ("board: watchdog armed", tools/board.sh NEW_MARKER) is reported rc=no_marker:
 # board.sh would refuse it at the board. On the AM62P and the Pi 4 an image
@@ -129,7 +132,9 @@ pi4)
     MARKER='board: PM watchdog resets' ;;
 pi5)
     ZBOARD=rpi_5
-    ARM=()
+    # the board71 gl_test record's build line (cf5b732e1): -Werror; gpu-v3d71
+    # (CONFIG_YAKOGL_GPU_V3D71) comes from the samples' boards/rpi_5.conf
+    ARM=(-DYAKOGL_WERROR=ON)
     MARKER='board: PM watchdog resets' ;;   # rpi_wdog.c, shared with the Pi 4
 *) die "board must be am62p, pi4, pi5 or imx8mp, not '$BOARD'" ;;
 esac
