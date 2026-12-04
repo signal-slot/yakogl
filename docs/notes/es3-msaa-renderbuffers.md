@@ -1265,10 +1265,7 @@ core, all four back ends behind `msaa-fbo`, the host tests (the coverage
 section above) and three HOST-ONLY dEQP reruns ((d2), (d4), (d5)). **No board
 run yet, and nothing here has been verified on a board.** Every back-end result
 is a host test or a HOST-ONLY dEQP rerun: the host OSAL keeps the command
-stream and reads back black, so no pixel verdict exists yet. The table and the
-lists below were written at `f354a5bff` (2026-11-30); where they say open,
-running or in review, the plan's item list and the ignored-tests table above
-are the authority. The four board
+stream and reads back black, so no pixel verdict exists yet. The four board
 checks are issue drafts and `gl_test` case 223 `msaarbo` (`080b6f9ee`, built,
 not run).
 
@@ -1282,36 +1279,43 @@ through `src/gl/msaa.rs` (`2830b218`, `f3ed1fea`); real renderbuffer counts,
 (`2a28f9928`), RGB8/RGBA4 destinations and the sRGB rule (`fbab5ac5e`); an
 undrawn depth/stencil destination cleared first (`c04d3fdef`); the shared
 sample store (`d560e7495`); the stand-in test files `tests/es3_msaa_gl*.rs`.
-Open: sample counts for a back end whose `max_samples` is below 4
-(`gl-msaa-clamp-below`, running); the 4x FBO size when attachments differ
-(`gl-msaa-mixed-size-fix`, in review); SRGB8_ALPHA8 red/blue swap on BGRA
-targets (`gl-msaa-srgb-swap`); target identity for a renderbuffer deleted
-while attached (`gl-msaa-life-targets`, in review).
+Also landed: the 4x FBO size and resolve clip of a framebuffer whose
+attachments differ in size (`5de1f2168`); the SRGB8_ALPHA8 red/blue swap on
+BGRA render targets (`1a3d6a910`); the tests of target identity for a
+renderbuffer deleted, respecified and re-attached (`0b9d63dda`, `e688d561c`,
+`e12269125`). Sample counts for a back end whose `max_samples` is below 4
+are not planned: that work was closed by a person, and counts below 4 keep
+today's behaviour (the `es3_msaa_gl_counts*.rs` ignored tests pin it). What
+is left in the GL core is the known defects pinned by `#[ignore]`d tests
+(table above).
 
 | part | PowerVR | V3D | GC7000UL | Mali |
 |---|---|---|---|---|
 | `max_samples` 4 under `msaa-fbo` | landed `5cb8731df` (feature split; 4x renderbuffers `d5231f8aa`) | landed `7f72cb46b` (also ES 2 refuses `glRenderbufferStorageMultisample`) | landed `f4959d173` | landed `6a5a1c132` |
-| 4x draw | landed `5cb8731df`; 4x SPM load shaders `b35f8f5cd` | landed `7f72cb46b` on the job builder `4bcb55c3f`; several colour targets (`es3_msaa_v3d_mrt.rs`) | landed `f4959d173`; reload on redraw | landed `6a5a1c132`, one colour target; several at 4x open: `mali-msaa-mrt` |
+| 4x draw | landed `5cb8731df`; 4x SPM load shaders `b35f8f5cd` | landed `7f72cb46b` on the job builder `4bcb55c3f`; several colour targets (`es3_msaa_v3d_mrt.rs`) | landed `f4959d173`; reload on redraw | landed `6a5a1c132`, one colour target; several colour targets at 4x `585fae5f0` |
 | colour resolve | landed `5cb8731df` | landed `7f72cb46b` | landed `f4959d173` (RS resolve at job end) | landed `6a5a1c132` (AVERAGE) |
-| depth/stencil resolve | landed: `006e44a35`, `976310792`; the never-drawn destination `pvr-ds-undrawn` (done, merged) | `582b201c4` ds_write/stencil_resolve landed; **open**: no sample-0 store of a 4x depth/stencil target (found by `v3d-msaa-ds-size-tests`, src/v3d belongs to plan #330) | read of sample 0 `20d1abf78`, `ds_write` `64117b9d3`; **open**: depth plane between 1x and 4x surfaces, `gc-ds-scale-convert` (in review) | Z/S write-back keeps sample 0 `00b3776d8`; **open**: `stencil_resolve`, `ds_write`, blit refusal pins: `mali-ds-write` (todo) |
-| size padding | 119x131 and 40x40 pinned by `es3_msaa_pvr_sizes.rs` (`9e129629a`) | pinned by `es3_msaa_v3d_sizes.rs` | landed `4b1326495` (any size, resolved over the padded rectangle); `es3_msaa_gc_pad.rs` `cb4150afb`; its gate row: `gc-pad-gate-row` | pinned by `es3_msaa_mali_sizes.rs` (`309a5270c`) |
-| target keying on `GlesDraw` `target_id`/`target_gen` | via the GL core's draw identity | landed `7f72cb46b` | landed `d5b23257c` | **open**: still keyed on the colour target address; `mali-msaa-key` (in review) |
+| depth/stencil resolve | landed: `006e44a35`, `976310792`; the never-drawn destination needed no code change | `582b201c4` ds_write/stencil_resolve landed; **open**: no sample-0 store of a 4x depth/stencil target (found by `v3d-msaa-ds-size-tests`, src/v3d belongs to plan #330) | read of sample 0 `20d1abf78`, `ds_write` `64117b9d3`, a plane between 1x and 4x surfaces `5ebda6168`, depth writes and parked clears at scale 2 `e9c82bcb5` | Z/S write-back keeps sample 0 `00b3776d8`; `stencil_resolve` and `ds_write`, blit refusal pins flipped `e95dff970` |
+| size padding | 119x131 and 40x40 pinned by `es3_msaa_pvr_sizes.rs` (`9e129629a`) | pinned by `es3_msaa_v3d_sizes.rs` | landed `4b1326495` (any size, resolved over the padded rectangle); `es3_msaa_gc_pad.rs` `cb4150afb` | pinned by `es3_msaa_mali_sizes.rs` (`309a5270c`) |
+| target keying on `GlesDraw` `target_id`/`target_gen` | via the GL core's draw identity | landed `7f72cb46b` | landed `d5b23257c` | landed `6e0753f43` (slot freed in `mali_attachment_gone`) |
 
 **Open on every back end.**
 
-- The host dEQP rerun (d2) is landed (`f354a5bff`); a second rerun after the
-  depth/stencil and GC size fixes: `deqp-rerun2` (todo). (h)'s v3d column is
-  superseded by (d2): `fbo.msaa` 0/39/31, `fbo_max_samples` 6/10,
-  `rbo_multisample_max` 5/5/2.
-- V3D alpha-to-coverage draw refusal: new work for plan #330; with `msaa-fbo`
-  the V3D fails 4 `fbo_max_samples` rows on the Pi 4 or reTerminal too, and
-  probably the same 4 of `fbo_4_samples`. It belongs in the RC8 row.
-- Gate rows: `msaa-gl-gate-rows2` to `msaa-gl-gate-rows8`, `msaa-fbo-gate-row`
-  and `msaa-image-rows` (the `gl_test` image rows with `msaa-fbo.conf`);
-  the `MSAA_FBO=1` board image switch: `msaa-board-image-switch`.
-- The capability is 0 in a default build on every back end; turning it on in a
-  board image waits for the board sessions (AM62P #313, Pi 4 #320, i.MX8MP
-  #316; the i.MX8MP checks run on the Armadillo-X2) and the issue drafts of
-  `board-issue-drafts`. The RC8 row of `docs/es3-cts-failures.md` and the
-  `max_samples` text of `docs/es3/backend-caps.md` stay drafts until plan #330
-  releases those files.
+- Host dEQP: reruns (d2), (d4) and (d5) are HOST-ONLY. (d5), at `45cc999e7`,
+  is unchanged from (d4); on v3d the only meaningful Fail is the 4
+  alpha-to-coverage cases. (h)'s v3d column is superseded by (d2). A new
+  rerun follows only a change that moves a count.
+- V3D alpha-to-coverage draw refusal (`es3_msaa_v3d_coverage.rs`, ignored):
+  work for plan #330; with `msaa-fbo` the V3D fails 4 `fbo_max_samples` rows
+  and probably the same 4 of `fbo_4_samples`. It belongs in the RC8 row.
+- Gate rows: the newer `tests/es3_msaa_*.rs` files that `tools/check.sh`
+  does not yet run, the `gl_test` image rows with `msaa-fbo.conf` and the
+  `MSAA_FBO=1` board image switch are not landed.
+- Board runs of the three multisample groups: AM62P (#313), Pi 4 (#320) and
+  i.MX8MP (#316; this run happens on the Armadillo-X2, same SoC and GPU, and
+  its record must say it was measured on the X2). The capability is 0 in a
+  default build on every back end; turning it on in a board image waits for
+  those runs and the board issue drafts. The RC8 row of
+  `docs/es3-cts-failures.md` and the `max_samples` text of
+  `docs/es3/backend-caps.md` stay drafts until plan #330 releases those
+  files.
+- The known defects pinned by `#[ignore]`d tests (table above).
