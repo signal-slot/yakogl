@@ -73,7 +73,7 @@ static LOG: Mutex<Vec<String>> = Mutex::new(Vec::new());
 type Bindings = (Vec<V3dJobTmu>, Vec<V3dJobTmu>);
 static DRAWS: Mutex<Vec<Bindings>> = Mutex::new(Vec::new());
 
-fn log_lines() -> Vec<String> {
+pub fn log_lines() -> Vec<String> {
     LOG.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
@@ -423,7 +423,7 @@ static ONCE: Once = Once::new();
 /// The one context and back end of the module; the tests take turns and
 /// each starts with nothing recorded and nothing pending. The lock also
 /// serialises the interpreter's own compiles with the GL core's.
-fn rig() -> MutexGuard<'static, ()> {
+pub fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the module.
@@ -489,7 +489,7 @@ fn depth32(type_: u8, layers: u16) -> GlesTextureBind {
 }
 
 /// The error flag, drained: the first error since the last call.
-fn err() -> GLenum {
+pub fn err() -> GLenum {
     // SAFETY: plain GL calls.
     unsafe {
         let e = glGetError();
@@ -514,12 +514,12 @@ fn shader(ty: GLenum, text: &str) -> GLuint {
 }
 
 /// The plain vertex shader of the fragment cases.
-const VS: &str = "#version 300 es\nlayout(location = 0) in highp vec4 a_pos;\nout highp vec4 v;\n\
+pub const VS: &str = "#version 300 es\nlayout(location = 0) in highp vec4 a_pos;\nout highp vec4 v;\n\
                   void main() { v = a_pos; gl_Position = a_pos; }\n";
 
 /// The fragment shader of a fragment case: `s`'s level-0 size in red and
 /// green.
-fn size_fs(sampler: &str) -> String {
+pub fn size_fs(sampler: &str) -> String {
     format!(
         "#version 300 es\nprecision highp float;\nuniform highp {sampler} s;\nin highp vec4 v;\nout vec4 o;\n\
          void main() {{ o = vec4(vec2(textureSize(s, 0)), 0.0, 1.0); }}\n"
@@ -528,17 +528,17 @@ fn size_fs(sampler: &str) -> String {
 
 /// The vertex shader of a vertex case: `s`'s level-0 size into a varying,
 /// and the fragment shader that writes it.
-fn size_vs(sampler: &str) -> String {
+pub fn size_vs(sampler: &str) -> String {
     format!(
         "#version 300 es\nlayout(location = 0) in highp vec4 a_pos;\nuniform highp {sampler} s;\n\
          out highp vec4 v;\nvoid main() {{ v = vec4(vec2(textureSize(s, 0)), 0.0, 1.0); gl_Position = a_pos; }}\n"
     )
 }
-const PASS_FS: &str =
+pub const PASS_FS: &str =
     "#version 300 es\nprecision highp float;\nin highp vec4 v;\nout vec4 o;\nvoid main() { o = v; }\n";
 
 /// Make `vs` + `fs` the current program, its sampler `s` on unit 0.
-fn program(vs: &str, fs: &str) -> GLuint {
+pub fn program(vs: &str, fs: &str) -> GLuint {
     let (v, f) = (shader(GL_VERTEX_SHADER, vs), shader(GL_FRAGMENT_SHADER, fs));
     // SAFETY: plain GL calls; NUL-terminated names.
     unsafe {
@@ -560,7 +560,7 @@ fn program(vs: &str, fs: &str) -> GLuint {
 /// A GL_DEPTH_COMPONENT32F texture on unit 0 as dEQP's texturesize cases
 /// make it: 2D `w` x `h`, or a cube of `w` x `w` faces; NEAREST, one level,
 /// GL_COMPARE_REF_TO_TEXTURE.
-fn depth_texture(target: GLenum, w: usize, h: usize) -> GLuint {
+pub fn depth_texture(target: GLenum, w: usize, h: usize) -> GLuint {
     let texels: Vec<f32> = (0..w * h).map(|i| i as f32 / (w * h) as f32).collect();
     let mut t = 0;
     // SAFETY: plain GL calls; the texels outlive the upload.
@@ -606,7 +606,7 @@ fn depth_texture(target: GLenum, w: usize, h: usize) -> GLuint {
 
 /// A full-screen triangle into the default framebuffer: the GL error it
 /// raises.
-fn draw_triangle() -> GLenum {
+pub fn draw_triangle() -> GLenum {
     static TRI: [f32; 12] = [-1.0, -1.0, 0.0, 1.0, 3.0, -1.0, 0.0, 1.0, -1.0, 3.0, 0.0, 1.0];
     // SAFETY: TRI is static and outlives the draw.
     unsafe {
@@ -620,7 +620,7 @@ fn draw_triangle() -> GLenum {
 
 /// The one draw the job builder was handed since `rig`, once the job is
 /// done: its FS and its VS sampler bindings.
-fn the_draw() -> (Vec<V3dJobTmu>, Vec<V3dJobTmu>) {
+pub fn the_draw() -> (Vec<V3dJobTmu>, Vec<V3dJobTmu>) {
     // SAFETY: plain GL call.
     unsafe { glFinish() };
     let d = draws();
