@@ -6836,26 +6836,46 @@ pub(super) fn live_values<'s>(
             }
         }
     }
-    let unread = |i: usize| match m.instrs.get(i) {
-        Some(&ir::Op::StoreLocal { local, index: None, write_mask, .. }) => {
-            read.get(local.0 as usize).is_some_and(|&r| r != 0 && r & write_mask == 0)
-        }
-        _ => false,
+    /* a store after every load of its local in program order, in no loop
+     * (`nir_lower_vars_to_ssa` gives it no use; deqp_fsint3_rnd_cond76's
+     * `a = g - ..` after `gl_FragColor = (a)`) */
+    let late = scratch.alloc_filled(m.instrs.len(), false).ok()?;
+    late_stores(m, scratch, late)?;
+    let unread = |i: usize| {
+        late.get(i).copied().unwrap_or(false)
+            || match m.instrs.get(i) {
+                Some(&ir::Op::StoreLocal { local, index: None, write_mask, .. }) => {
+                    read.get(local.0 as usize).is_some_and(|&r| r != 0 && r & write_mask == 0)
+                }
+                _ => false,
+            }
     };
     /* each round but the last finds one replaced store or more */
     for _ in 0..=m.instrs.len() {
         for ((l, op), r) in live.iter_mut().zip(m.instrs).zip(replaced.iter()) {
             *l = !*r && (matches!(op, ir::Op::StoreOutput { .. }) || (discards && matches!(op, ir::Op::Discard)));
         }
-        for n in m.nodes {
-            if let Node::If { cond, .. } = n {
-                if let Some(l) = live.get_mut(cond.val.0 as usize) {
-                    *l = true;
+        /* an `if` seeds its condition only when something in it is live
+         * or it holds a jump or a discard (`nir_opt_dead_cf` removes it
+         * otherwise: deqp_fsint3_rnd_cond76's `vec2(q, float(p)) ==
+         * vec2(l, o)`), to a fixed point */
+        live_local.fill(false);
+        loop {
+            super::mark_reads(m, live, live_local, |i| replaced[i] || folded(i) || unread(i));
+            let mut grew = false;
+            for n in m.nodes {
+                if let Node::If { cond, then_, else_ } = *n {
+                    let keep = |r: ir::Range| if_keeps(m, m.nodes_of(r), live, replaced, &unread);
+                    if live.get(cond.val.0 as usize) == Some(&false) && (keep(then_) || keep(else_)) {
+                        live[cond.val.0 as usize] = true;
+                        grew = true;
+                    }
                 }
             }
+            if !grew {
+                break;
+            }
         }
-        live_local.fill(false);
-        super::mark_reads(m, live, live_local, |i| replaced[i] || folded(i) || unread(i));
         /* a replaced store is marked with its local's other stores and
          * read nothing (the `folded` closure above): it is no store */
         for (l, r) in live.iter_mut().zip(replaced.iter()) {
@@ -6869,6 +6889,86 @@ pub(super) fn live_values<'s>(
         }
     }
     Some(live)
+}
+
+/// Whether `nodes` (an `if`'s side) hold a live instruction, a jump, a
+/// discard or a loop: such an `if` stays after `nir_opt_dead_cf`.
+fn if_keeps(m: &Module<'_>, nodes: &[Node], live: &[bool], replaced: &[bool], unread: &dyn Fn(usize) -> bool) -> bool {
+    nodes.iter().any(|n| match *n {
+        Node::Instr(id) => {
+            let i = id.0 as usize;
+            matches!(m.instr(id), Some(ir::Op::Discard))
+                || (live.get(i) == Some(&true) && !replaced.get(i).copied().unwrap_or(false) && !unread(i))
+        }
+        Node::If { then_, else_, .. } => {
+            if_keeps(m, m.nodes_of(then_), live, replaced, unread)
+                || if_keeps(m, m.nodes_of(else_), live, replaced, unread)
+        }
+        Node::Loop { .. } | Node::Break | Node::Continue | Node::Return => true,
+    })
+}
+
+/// Marks in `late` each `StoreLocal` of module `m` (no indexed one) that
+/// stands after every load of its local in program order and in no loop:
+/// nothing reads what it stores. `None` when `scratch` is full.
+fn late_stores(m: &Module<'_>, scratch: &Arena<'_>, late: &mut [bool]) -> Option<()> {
+    /* each instruction's place in program order, (as a store, as a load):
+     * an instruction in a loop is at its outermost loop's start as a store
+     * and at its end as a load */
+    let place = scratch.alloc_filled(m.instrs.len(), (0u32, 0u32)).ok()?;
+    fn count(m: &Module<'_>, nodes: &[Node]) -> u32 {
+        nodes
+            .iter()
+            .map(|n| match *n {
+                Node::Instr(_) => 1,
+                Node::If { then_, else_, .. } => count(m, m.nodes_of(then_)) + count(m, m.nodes_of(else_)),
+                Node::Loop { body } => count(m, m.nodes_of(body)),
+                _ => 0,
+            })
+            .sum()
+    }
+    fn walk(m: &Module<'_>, nodes: &[Node], at: &mut u32, lp: Option<(u32, u32)>, place: &mut [(u32, u32)]) {
+        for n in nodes {
+            match *n {
+                Node::Instr(id) => {
+                    *at += 1;
+                    if let Some(p) = place.get_mut(id.0 as usize) {
+                        *p = lp.unwrap_or((*at, *at));
+                    }
+                }
+                Node::If { then_, else_, .. } => {
+                    walk(m, m.nodes_of(then_), at, lp, place);
+                    walk(m, m.nodes_of(else_), at, lp, place);
+                }
+                Node::Loop { body } => {
+                    let span = (*at + 1, *at + count(m, m.nodes_of(body)));
+                    walk(m, m.nodes_of(body), at, lp.or(Some(span)), place);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut at = 0;
+    walk(m, m.nodes_of(m.body), &mut at, None, place);
+    let last = scratch.alloc_filled(m.locals.len(), None::<u32>).ok()?;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if let ir::Op::LoadLocal { local, .. } = *op {
+            if let Some(l) = last.get_mut(local.0 as usize) {
+                *l = Some(l.unwrap_or(0).max(place[i].1));
+            }
+        }
+    }
+    for (i, op) in m.instrs.iter().enumerate() {
+        if let ir::Op::StoreLocal { local, index: None, .. } = *op {
+            /* a local never loaded keeps its stores as they were */
+            if let Some(Some(l)) = last.get(local.0 as usize) {
+                if place[i].0 > *l {
+                    late[i] = true;
+                }
+            }
+        }
+    }
+    Some(())
 }
 
 /// Marks in `replaced` each store among `main`'s own statements (module
@@ -7629,6 +7729,13 @@ fn walk_if16(
                 (Val::Const(0), Val::Const(u32::MAX)) if !cmp16 => not(f, cond)?,
                 (Val::Const(u32::MAX), e) if e == cond && !cmp16 => cond,
                 (t, Val::Const(0)) if t == cond && !cmp16 => cond,
+                /* `a && b` of two fp16 compares' masks, the front end's
+                 * `if (a) t = b;` over `t = a`: `bcsel(a, b, a)` is `iand(a,
+                 * b)` (nir_opt_algebraic.py; deqp_fsint3_seqstmt's `RES = RES
+                 * && isOk(out1, ..)`, `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00,
+                 * r1^`), and `a || b`'s `bcsel(a, a, b)` `ior(a, b)` */
+                (t, e) if cmp16 && e == cond && f.mask16(t) => f.logic_masks(Alu::Iand, cond, t, join)?,
+                (t, e) if cmp16 && t == cond && f.mask16(e) => f.logic_masks(Alu::Ior, cond, e, join)?,
                 (t, e) => sel(f, t, e)?,
             };
         }
@@ -8535,6 +8642,7 @@ fn walk_nodes(
             Node::Instr(id) => id,
             /* a `return` that ends `main` is the end of the program */
             Node::Return if top && k + 1 == nodes.len() => continue,
+            Node::If { cond, .. } if f.ir_live.get(cond.val.0 as usize) == Some(&false) => continue,
             Node::If { cond, then_, else_ } => {
                 let c = vals.get(cond.val.0 as usize).map_or(Val::Undef, |v| v[cond.swizzle[0] as usize & 3]);
                 /* the join's place: the instruction after the `if`, or the
@@ -20014,10 +20122,23 @@ fn vectorize16(f: &mut Fs<'_>) -> Result<(), MaliError> {
         }
         pairs[1].is_some()
     };
+    /* a scalar select of 1.0 and 0.0 is `b2f16` by then (`bcsel(a, 1.0,
+     * 0.0)`, nir_opt_algebraic.py), another operation than a select: the
+     * two stay apart (deqp_fsint3_seqstmt's `out0 = 1.0, out1 = 0.0` under
+     * `if`: `MUX.v2i16 r1, 0x3C000000.h11, 0x0, r0.h00` of `out1`, `out0`'s
+     * `MUX.v2i16 r0, 0x0, 0x3C000000.h11, r0^.h00` later). A lane of a
+     * local vector's select ([`Fs::vsel`]) is Mesa's vector `bcsel` */
+    let b2f = |f: &Fs<'_>, a: usize| {
+        matches!(
+            f.nir.nodes[a],
+            NirNode { kind: Kind::Alu(Alu::Bcsel), src: [_, Val::Const(F32_ONE), Val::Const(0)], .. }
+        ) && !f.is_vsel(Val::Lane(a as u16, 0))
+    };
     let same = |f: &Fs<'_>, a: usize, b: usize| {
         let (x, y) = (f.nir.nodes[a], f.nir.nodes[b]);
         let Kind::Alu(op) = x.kind else { return false };
         x.kind == y.kind
+            && b2f(f, a) == b2f(f, b)
             && (0..op.arity()).all(|s| lane_key(f, x.src[s]) == lane_key(f, y.src[s]))
             && !fused(f, a, b)
             && !wide_varying(f, a)
