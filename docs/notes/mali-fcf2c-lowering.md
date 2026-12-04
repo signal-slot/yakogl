@@ -704,3 +704,104 @@ shader has the step's shape.
 **F2C-7, first refusal at the tip (2):**
 
 - `shaders.constant_expressions.operators.{math_int_fragment,math_ivec_fragment}`
+
+## 10. What landed (plan #387 item `mali-train-5d`)
+
+One row per step; each commit's message has the step's dEQP groups and
+forecast. "Byte-equal" is `tests/mali_ref`'s compare with the Mesa 26.2.1
+reference. Section 10.1 is the measure the tree order of F2C-1 stands on.
+
+| Step | Landed | References now byte-equal | Left refused |
+|---|---|---|---|
+| F2C-1 | yes, in `nir_fs.rs`. (a, b) `Fs::chain_fold` (from `Fs::op`'s `fmul(b2f(a), b)` arm, the varying kept: the shader object and the `_both` programs) and `Fs::chain_product` (the walk's compare-product arm, once the link folded the varying to 1.0: `Fs::link_one`, the chain started at the identity product, `Fs::chain_start`) keep the chain's masks in source order (`Fs::sel_chain`, `MAX_SEL_CHAIN` chains of `MAX_SEL_LEAVES` = 5 links) and build the whole tree again at each link: `Fs::chain_mask`, one `flt(fmax tree, 0.05)` in the association of 10.1. A link is `Fs::chain_leaf`: `abs(u - K) < k` of a float uniform (bare `fabs(u)` when `K` is 0.0, else `fabs(fadd(u, -K))`) or a `vec4`'s tree of four such lanes, every link of one kind and one bound. (c) Nothing new: the linked `_fragment` program is `bool_colour`'s route, the `_both` one the pair graph's `Bcsel` arm. (d) `mates` shares two uniform lanes only when they are components of one load: the elements of a float array are each a load of its own. Also `load`: a one-component varying load has no `SPLIT` (Mesa's `MOV.i32` there is copy-propagated before `bi_pressure_schedule`), so the scheduler takes the load before the compare as Mesa's does (`FCMP_OR`, `LD_VAR_BUF_IMM`, `FADD.f32 .h0`, `MUX`) | `fcf2c`: `arr_float_initial_fs`, `arr_vec4_fs`; `fclane`: `bcast_compare_array`; `unif2`: `vs_mediump_array`; `uniarray`: `api_float` | a chain of more than five links, of mixed kinds or bounds, or whose link is none of `chain_leaf`'s (a struct member's `F2f16(W)`: F2C-3; a `mat4`'s columns: F2C-2; texels: F2C-4; an int or bool mask: F2C-5) keeps its nested selects and the old text |
+| F2C-4 | yes: `Fs::chain_leaf` takes a link whose four lanes are a look-up's fp16 texels (`fabs(fadd(t, -K))`, or `fabs(t)` where `K` is 0.0), a kind of its own, plain 2D look-ups only (a chain of `vec4` uniforms and look-ups mixed, or of a cube map's look-ups, `deqp_texcoord_uapi_struct_cube`, stays refused with its text). The tree is F2C-1's; the look-ups stand where the walk has them, each before its element's tree, which is Mesa's order with the tree right (9.3's "placement" was the throwaway fold's wrong association). Measured as 10.1: constructed `sampler2D u_var[N]` programs, `N` = 1 to 4, `_fragment` and `_both` (the `_both` vertex look-ups are train 5h-v's TV1), and `N` = 3 with a 0.0 lane: all ten byte-equal | `fcf2c`: `arr_sampler2d_fs` | none of the step |
+| F2C-2 | in part, the arrays compared with 0.0 ("initial"): `Fs::cmp_product` gives each product a level (`Fs::cmp_level`: 1 a product of compares, 2 a product of those; `MAX_CMP_CHAIN` 64, a `mat4` array of three is 45 products) and a product of products times one more product folds as the chain of compares does one level down, `iand(iand(c3, c2), iand(c0, c1))`: a `mat4` is `fmax(fmax(c3, c2), fmax(c0, c1))` of its columns' trees. The join of the first two columns stands where the last column's tree ends (its node's origin and place in `Nir::order` moved there, with the shorter chain's nodes that still read it). `Fs::chain_leaf` takes such an element as a link (kind 4) only when every `K` is 0.0. Measured as 10.1 (10.2) | `fcf2c`: `arr_mat4_initial_fs` | `fsunif` `arr_mat4` (the assigned array): same text as before, by `chain_leaf`'s gate. Without the gate it stops at `FragmentTooLarge` (NT1), and one assigned element alone already compiles to other words than Mesa's (10.2), so NT1 alone would not make it byte-equal. `fsunif3` `random_80` (a chain of `mat3`, `mat3`, `mat2`, `vec2`, `mat3` links): with every tree taken as a link it compiles to 39 words against Mesa's 41, so links other than `chain_leaf`'s stay refused |
+| F2C-5 | in part, in `nir_fs.rs`: the measured arrangements of masks (10.3). `Fs::mix_product` (from `Fs::op` and the walk's two product arms) takes a product of dEQP's check whose masks are 16-bit compares and 32-bit booleans both, reads the masks in source order out of the product so far (`Fs::mix_parts`: a select chain, a product of booleans, a select of the lane, an earlier mixed product) and builds the one mask Mesa's rules leave: pairs from the top, the later mask first, each `iand` where its later mask was multiplied in, the pairs paired in turn, an odd mask at the bottom last (`Fs::mix_and`: a 32-bit mask first widens the other, `S16_TO_S32` right before the `LSHIFT_AND.i32`; a 16-bit mask first keeps `LSHIFT_AND.v2i16`). `Fs::mask_op`: `iand(ieq(a, 0), ieq(b, 0))` is `ieq(umax(a, b), 0)` (`CSEL.u32.gt`). The colour: `b2f` of the mask (`MUX.v2i16 0, 1.0, m.h00`) when the link folded the varying, else the 16-bit select of the varying's lane narrowed alone (`FADD.f32 r1.h0`, `MUX.v2i16 r0, 0x0, r1^.h00, r0^.h00`; `bool_colour`, `select_highp`'s store). `resized_and_order` puts the `inot` of a `bvec == bvec(false)` after a compare the move pass brought to the same `iand`. `Fs::mix_measured` refuses (the colour's text, at the store) every product of mixed masks outside 10.3's arrangements | `multi_basic_fs`, `random_42`; `deqp_fclane_bcast_compare_float`, `deqp_fsunif2_multi_basic_array`, `deqp_unitype_fsmulti`, `deqp_intvalvs_rnd90` | `deqp_fsunif3_random_34` (a `mat3` with constants as the odd bottom mask: Mesa's tree of that `mat3` is another one there, 51 words against 47) and every arrangement not in 10.3 keep the colour's text; `deqp_fsunif2_multi_nested` and `deqp_fsunif3_random_31` read struct members (F2C-3, fsunires FR5-FR7): `multi_nested` now stops at the FsUniform text. `deqp_fsunif2_random_13`, `deqp_fsunif3_random_81` and `deqp_newtext_ftl_random20` were refused for the pair graph's 255 operations and are now refused with the colour's text, at the store, before the graph is filled |
+| F2C-7 | yes: `Fs::idiv` folds a quotient of two integer constants (C's truncating division, as GLSL folds the constant expression and nir_opt_constant_folding an `idiv` of constants before `nir_lower_idiv`); the rest of the expression was folded already (`nir::fold_int`), so the lane is `b2f(ieq(7, W))`, a colour `bool_colour` took before. It needed neither `mesa_fold.rs` nor F2C-5's arm | `const_math_int_fs`; `deqp_fclane_bcast_const` | none of the step (a zero divisor and `INT_MIN / -1` are refused with the integer text: no reference) |
+| F2C-6 | in part: one bool word's `== false` beside one float compare. That factor is `bcsel(b, 0.0, x)` in Mesa's NIR (a select with its sides swapped), and `bcsel(a, b, bcsel(c, d, b))` is `bcsel(iand(c, inot(a)), d, b)`: the compare is the first source of a 16-bit `iand` whichever factor comes first, the `inot` right before it (`LSHIFT_OR.i32 r1, 0x0, 0x0.b00, u3.w0.not`, `FCMP_OR.v2f16.lt.m1`, `LSHIFT_AND.v2i16 r0, r0^.h00, 0x0.b00, r1^`). `Fs::mix_product` builds it for exactly two masks (24 constructed programs, both orders, `_fragment` and `_both`, all byte-equal); with more masks the word's select pairs by other rules (with a `bvec == false` below it the two merge into one `inot(ior(..))`, `random_50`), not modelled: no such product is built | `random_19` | `random_47`, `random_50`, `random_89`, `deqp_fsunif3_random_{4,9,62}`: three and more masks with a bool word's `== false`, `bvec` logic beside several compares, struct members (`random_89`, `random_62`): the colour's text, as before |
+| F2C-3 | not in this train: no reference of it was made byte-equal. The `_fragment` references stop at the FsUniform text (fsunires FR5-FR7, no owner), the `_both` ones need the struct members' pair narrowing (`V2F32_TO_V2F16` of two member words, `MKVEC.v2i16 a.h1, b.h0`) and a measured tree order for a new link kind of `Fs::chain_leaf`; not started | | all of its references |
+
+### 10.1 The tree order, measured (F2C-1)
+
+Mesa 26.2.1's G610 drm-shim (`tools/mali/drm_shim_ref.sh run .. --prim
+triangles --uniform-values`, `pan_ref_diff.py extract --draw`) on
+constructed pairs of dEQP's shape, `result = v_vtxOut; result *=
+compare_T(u_var[i], K_i);` for `i` in `0..N`, `gl_FragColor = vec4(result,
+result, result, 1.0)`: `float u_var[N]` with every `K` 0.0 ("initial") and
+with distinct `K` ("assigned"), `vec4 u_var[N]` the same two ways, each as
+a `_fragment` program (the vertex shader writes `v_vtxOut = 1.0`) and as a
+`_both` program (the vertex shader runs the same chain), `N` = 1 to 5 (40
+programs), and the float ones as `_fragment` for `N` = 6 to 9. The probes
+are not in the tree; the five references above are the `N` = 3 ones of
+them. `eI` is element `I`'s operand (`fabs(..)` or the `vec4`'s tree).
+
+| elements | N = 2 | N = 3 | N = 4 | N = 5 |
+|---|---|---|---|---|
+| float, `K` = 0.0 | `fmax(e1, e0)` | `fmax(fmax(e1, e0), e2)` | `fmax(fmax(e3, e2), fmax(e1, e0))` | `fmax(fmax(fmax(e3, e2), fmax(e1, e0)), e4)` |
+| float, other `K`; `vec4`, any `K` | `fmax(e1, e0)` | `fmax(fmax(e2, e1), e0)` | `fmax(fmax(e3, e2), fmax(e1, e0))` | `fmax(fmax(fmax(e4, e3), fmax(e2, e1)), e0)` |
+
+The same tree in the `_fragment` and the `_both` program (the link's 1.0
+arrives after the shader object's rules made the tree). With these trees
+all 40 programs compile byte-equal, fragment program and FAU (the `_both`
+float programs of one element differ in their **vertex** program only, the
+vertex mediump compare, not this family). Past five elements the rule
+changes (`N` = 6, `K` = 0.0: `fmax(fmax(fmax(e5, e4), fmax(e3, e2)),
+fmax(e1, e0))`; `N` = 7: `fmax(fmax(fmax(e5, e4), fmax(e3, e2)),
+fmax(fmax(e1, e0), e6))`; assigned `N` = 7 pairs `(e2, e1)` and joins `e0`
+before the other pairs): not lowered, dEQP's arrays have three elements.
+
+### 10.2 `mat4` arrays, measured (F2C-2)
+
+The same constructed programs with `mat4 u_var[N]` and `compare_mat4`:
+
+| program | N = 1 | N = 2 | N = 3 |
+|---|---|---|---|
+| `K` = 0.0, `_fragment` | byte-equal | byte-equal | byte-equal (the reference) |
+| `K` = 0.0, `_both` | byte-equal | byte-equal | byte-equal |
+| other `K`, `_fragment` | differs, 30 words against 32 | (refused, the gate) | (refused; `FragmentTooLarge` without the gate) |
+| other `K`, `_both` | byte-equal | (refused, the gate) | (refused; `FragmentTooLarge` without the gate) |
+
+The one assigned element that differs (`N` = 1, `_fragment`, no chain: it
+compiled before this train too) has Mesa's tree and other placements:
+Mesa makes the sums of two columns (`FADD_IMM.v2f16` x4) before their
+`FMAX`es and starts with columns 0 and 1 where the walk starts with column
+2. That is the next step for the assigned `mat4` arrays (12 cases), with
+NT1; `chain_leaf` keeps their chain refused until then.
+
+
+### 10.3 Products of mixed masks, measured (F2C-5)
+
+Constructed programs in dEQP's form (`result = v_vtxOut; result *=
+compare_T(u_varN, K); ..`, the vertex shader storing 1.0 or a uniform), drawn
+on the same Mesa 26.2.1 drm-shim (G610) as 10.1 and compared byte for byte
+through `tests/mali_ref`; 160 programs, `_fragment` and `_both` of each list
+of factors. What Mesa does, in every one of them: the masks pair from the
+last factor down (`iand(m3, m2)`, `iand(m1, m0)`), the later mask the first
+source, each pair where its later factor stands; the pairs then pair in the
+order they were made; an odd mask at the bottom joins last. The width is the
+first source's (`pan_nir_lower_bool_to_bitsize`): a 32-bit mask first, the
+16-bit one is widened right before the `iand`; a 16-bit mask first, the
+`iand` is `LSHIFT_AND.v2i16`. With the varying kept the select is 16 bits
+wide, of the lane narrowed alone.
+
+The arrangements `Fs::mix_measured` lets through are those every measured
+program of which is byte-equal, both variants:
+
+| Masks, in source order | Measured |
+|---|---|
+| one compare of a `float`, `vec2`, `vec3`, `vec4`, `mat2` or `mat3` (any constants) or of a `mat4` with zeros, and one int or bool mask, either order | about 30 programs |
+| `float`, int mask, `mat3`, bool mask (dEQP's `multiple_basic`) | the references `multi_basic_fs`, `deqp_fclane_bcast_compare_float`, `deqp_unitype_fsmulti`; 6 programs (initial and assigned values, a `bvec` of mixed trues) |
+| three `float`s, then six int and bool masks (`multiple_basic_array`) | `deqp_fsunif2_multi_basic_array`; 6 programs |
+| int mask, `mat4` with zeros, int mask | `random_42`; 6 programs |
+| `vec3` with constants, then two int or bool masks | `deqp_vsuniarr2_bvec3_part` only (plan #377 lower-vsuniarr2-rest) |
+| two `mat2` and a `mat3` with zeros, then an int or bool mask | `deqp_vsuniarr2_mat2_struct` only (plan #377 lower-vsuniarr2-rest) |
+
+An int or bool mask is a compare or the logic of compares and words
+(`ivec ==`, `bvec ==` of two or more lanes, `int ==`); one bool uniform's
+word alone (`bool == true`) is not let through (its programs differ in the
+FAU's order). Not let through, because some measured program differs: three
+masks in other arrangements (a `mat3` or `mat4` with constants at the bottom
+is another tree; two float compares side by side merge into one `fmax` tree
+whose order was not modelled), four and more masks outside the two dEQP
+shapes. 53 of the 160 programs are byte-equal, the other 107 are refused
+with the colour's text; none compiles to other words.

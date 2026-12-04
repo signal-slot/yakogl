@@ -105,7 +105,9 @@
 #                 fetched from snapshot.debian.org, sha256-checked)
 #   BUILD         build tree (default <repo>/build/cts/mali-glmark2)
 #   JOBS          parallel compile jobs (default nproc)
-#   MALI_GLMARK2_MAIN_REF   the main ref HEAD must be on (default origin/main)
+#   MALI_GLMARK2_MAIN_REF   the main ref HEAD must be on (default: the first of
+#                           origin/main, refs/connected/origin/remotes/origin/main,
+#                           refs/connected/origin/heads/main that resolves)
 #   MALI_GLMARK2_REPO       the yakogl checkout built (default this script's)
 #   READELF       readelf for --check (default the toolchain's, else readelf)
 # <deps> is the dependency layout, tools/cts/deps-env.sh --layout.
@@ -292,7 +294,18 @@ fi
 
 # --- 0. the arguments and the commit ------------------------------------------
 REPO=${MALI_GLMARK2_REPO:-$(cd "$HERE/../.." && pwd)}
-MAIN_REF=${MALI_GLMARK2_MAIN_REF:-origin/main}
+# The main ref: MALI_GLMARK2_MAIN_REF, else the first that resolves (a connected
+# task clone has no origin/main, only read-only copies under refs/connected/origin/).
+MAIN_REF=${MALI_GLMARK2_MAIN_REF:-}
+if [ -z "$MAIN_REF" ]; then
+	MAIN_REF=origin/main
+	for r in origin/main refs/connected/origin/remotes/origin/main refs/connected/origin/heads/main; do
+		if git -C "$REPO" rev-parse --verify -q "$r^{commit}" > /dev/null; then MAIN_REF=$r; break; fi
+	done
+fi
+if git -C "$REPO" rev-parse --verify -q "$MAIN_REF^{commit}" > /dev/null; then
+	echo "$me: main ref $MAIN_REF = $(git -C "$REPO" rev-parse "$MAIN_REF^{commit}")"
+fi
 if [ -e "$out" ] && [ -n "$(ls -A "$out" 2>/dev/null)" ]; then
 	echo "$me: $out exists and is not empty (a build tree is never overwritten)" >&2
 	exit 1
@@ -306,7 +319,7 @@ fi
 head=$(git -C "$REPO" rev-parse --verify HEAD)
 refuse=
 if ! git -C "$REPO" rev-parse --verify -q "$MAIN_REF^{commit}" > /dev/null; then
-	refuse="the main ref $MAIN_REF does not resolve in $REPO (git fetch origin, or MALI_GLMARK2_MAIN_REF=<ref>)"
+	refuse="the main ref $MAIN_REF does not resolve in $REPO (none of origin/main, refs/connected/origin/remotes/origin/main, refs/connected/origin/heads/main resolves; git fetch origin, or set MALI_GLMARK2_MAIN_REF=<ref>)"
 elif ! git -C "$REPO" merge-base --is-ancestor "$head" "$MAIN_REF"; then
 	refuse="HEAD $head is not on $MAIN_REF: a record is built from one main commit"
 elif [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]; then

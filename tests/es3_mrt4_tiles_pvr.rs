@@ -871,10 +871,10 @@ fn check_frame(f: &Frame, w: u32, h: u32, what: &str) {
     let k = &f.kicks[0];
     assert_eq!((k.width, k.height, k.frag.num_rt), (w, h, 4), "{what} {w}x{h}");
     let pitch = (w + 1) & !1;
-    for rt in 0..4 {
-        let (p, mx, my) = decode_pbe(k.frag.pbe_word[rt]);
+    for (rt, word) in k.frag.pbe_word.iter().enumerate().take(4) {
+        let (p, mx, my) = decode_pbe(*word);
         assert_eq!((p, mx, my), (pitch, w - 1, h - 1), "{what} {w}x{h}: render target {rt}'s pitch and clip");
-        assert_eq!((k.frag.pbe_word[rt][0] >> 32) & 3, 0, "{what} {w}x{h}: render target {rt} is linear");
+        assert_eq!((word[0] >> 32) & 3, 0, "{what} {w}x{h}: render target {rt} is linear");
     }
     assert_eq!(f.eot.len(), 1, "{what} {w}x{h}");
     let (pairs, words) = &f.eot[0];

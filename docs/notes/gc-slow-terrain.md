@@ -610,3 +610,32 @@ table above and in `x2-glmark2-slow-scenes.md`. Pointers, not copies.
   the lent key is lost at the reset) and gl_test 3, 44 and 169 were not run,
   so session A is not green. The terrain frame is the GPU's fragment shading
   (about 122 ms of 153); the knob does not move it.
+
+## gc_tiled_chain on the host
+
+Host counts of one warm terrain frame (`Lag` counts; the `Done` run differs
+only in the waits), read from the test pins. Knob `gc_tiled_chain` landed in
+`8ba73f258` (W11, "vivante: W11, a tiled mip chain behind knob
+gc_tiled_chain (default off)"). Chain-test columns have `gc_tiled_rt` and
+`gc_tiled_sample` on (`tests/gc_scene_kicks_chain.rs:5-7`).
+
+| count | `gc_tiled_rt` off (`gc_scene_kicks_tiled.rs:245`) | chain off (`gc_scene_kicks_chain.rs:90`) | chain on (`gc_scene_kicks_chain.rs:92`) |
+|---|---:|---:|---:|
+| kicks | 11 | 11 | 11 |
+| waits outside the swap | 11 | 11 | 11 |
+| RS tile-in | 2 | 3 | 2 |
+| RS copy back | 0 | 2 | **0** |
+| RS other | 9 | 9 | 9 |
+| draws | 51 | 51 | 51 |
+| draws, tiled shadow | 0 | 2 | 2 |
+| draws, early depth | 0 | 2 | 2 |
+
+With C5 (`gc_chain_open_kick`) on, chain on is 1 kick, 0 waits outside the
+swap, 1 in the swap, RS tile-in 2, copy back 0 (`gc_scene_kicks_chain.rs:93`);
+chain off with C5 on keeps 2 copy backs (`gc_scene_kicks_chain.rs:91`). Counts
+of the other columns: `gc_scene_kicks_tiled.rs:246` (`gc_tiled_rt` on).
+
+What the knob changes for terrain: its 2 RS copy backs, the ends of the two
+tiled colour shadows' spans, go away, because the shadow's storage is then
+sampled in place and no copy back is owed
+(`gc_scene_kicks_chain.rs:10-13`). Everything else in the frame stays.

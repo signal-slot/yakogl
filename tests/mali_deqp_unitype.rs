@@ -17,12 +17,6 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// A gl_FragColor lane written from something else: where `fsmulti`'s
-/// colour stands once its uniforms are taken (its float, ivec3, mat3 and
-/// bvec2 compares in one product, the varying a constant the link
-/// propagates).
-const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-
 /// The references the lowering makes byte-equal (`vsstruct_partial` and
 /// `vsstruct_rip` since plan #377's lower-intval-1 took the `isOk` result in
 /// the fragment colour, `bool_colour`; `fsmat4_mediump` since its constop
@@ -42,6 +36,7 @@ const FRAGCOLOR_LANE: &str = "a gl_FragColor lane other than the varying's own l
 /// word, `vs_pair16`) and `vsmat3_light` (a struct array element's member
 /// precision, mod.rs `uniform_precision`).
 const MATCHED: &[&str] = &[
+    "fsmulti",
     "vsmat2_highp",
     "vsmat3_highp",
     "fshighp_color",
@@ -75,7 +70,7 @@ const DIFFERS: &[&str] = &[];
 
 /// Every refused reference with its refusal, without the `Valhall: `
 /// prefix and the ` is not lowered yet` suffix.
-const REFUSED: &[(&str, &str)] = &[("fsmulti", FRAGCOLOR_LANE)];
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
@@ -212,8 +207,10 @@ fn fsivec4() {
     mali_ref::assert_matches("deqp_unitype_fsivec4");
 }
 
+/// Its float, ivec3, mat3 and bvec2 compares in one product, the varying a
+/// constant the link propagates: byte-equal since plan #387 mali-train-5d,
+/// step F2C-5 (nir_fs.rs `Fs::mix_product`).
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant, lowered by lower-intval"]
 fn fsmulti() {
     mali_ref::assert_matches("deqp_unitype_fsmulti");
 }

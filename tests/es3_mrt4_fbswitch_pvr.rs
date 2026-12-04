@@ -738,11 +738,11 @@ fn check_sequence(f: &Frame) {
         assert_eq!(f.eot[i].0, 4, "pass {i} ({w:?}): EOT pairs");
         assert!(f.eot[i].1[2 * n as usize..].iter().all(|w| *w == 0), "pass {i} ({w:?}): no emit past target {n}");
         assert!(f.eot[i].1[..2 * n as usize].iter().any(|w| *w != 0));
-        for rt in 0..4 {
+        for (rt, word) in k.pbe_word.iter().enumerate().take(4) {
             if (rt as u32) < n {
-                assert_ne!(k.pbe_word[rt], [0, 0], "pass {i} ({w:?}): PBE word {rt}");
+                assert_ne!(*word, [0, 0], "pass {i} ({w:?}): PBE word {rt}");
             } else {
-                assert_eq!(k.pbe_word[rt], [0, 0], "pass {i} ({w:?}): no PBE word {rt}");
+                assert_eq!(*word, [0, 0], "pass {i} ({w:?}): no PBE word {rt}");
             }
         }
     }

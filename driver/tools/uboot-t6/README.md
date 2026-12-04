@@ -252,10 +252,39 @@ What it guarantees:
 - It takes the board lock (`../kexec-zephyr/board_lock.sh`) and refuses, never
   waits, when another runner holds it.
 - The QoS words are read only if `PWR_GATE` shows PD_GPU on, and `pmic dump`
-  only if `dm tree` shows the PMIC already probed.
+  only if `dm tree` shows the PMIC already probed (and so never when
+  `dm tree` is skipped).
 - The self-test (`prompt-reads.py --self-test`, a fake board on a pty, no
   hardware) runs before the board is touched and in the gate
   (`../kexec-zephyr/board_lock_selftest.sh`).
+
+Read order (`prompt-reads.py plan`; the same on the lease route's `next`,
+[lease-route.md](lease-route.md)): `version` first, then every `md.l` word the
+hand-over rests on (PMU, CRU, WDT0 gate and reset words, UART2), then the
+`md.l` words that depend on those answers (WDT0's control and identity words
+if its gates read open, the GPU QoS words if PD_GPU reads on), then the small
+facts (`bdinfo`, `wdt list`, `mmc list`, `mmc dev 0`, `mmc info`, `mmc part`,
+`ext4ls` of `/` and `/boot`, `help` last), and `reset`. A stall of the
+network serial adapter after a large answer (issue #11874) costs the
+answers after it, so the required words never wait behind one.
+
+`printenv`, `clk dump` and `dm tree` are the bounded large-output set. They
+are never offered unless `T6_READS_LARGE=last`, and then they come last,
+after every `md.l` read and before `reset` (then the `pmic` reads that
+`dm tree` decides). `T6_READS_LARGE=skip` leaves them out, with no `pmic`
+command. `skip` is the default of `next` and `record` (the lease route);
+`run` defaults to `last`. Give `next` and `record` the same value for one
+session: a transcript that already entered one of them is walked as `last`
+whatever the variable says. Any other value is a usage error (exit 2).
+`answers.txt` names the mode in a `#` line.
+
+On the lease route a total answer-byte budget applies, `T6_READS_BUDGET`
+(default 6000, `0` none; `run` has none), because both stalls (s1d in
+`dm tree`, s1e in `printenv`) came after the console had carried 11 kB or
+more. Once it is passed, stderr prints `answer-byte budget N passed ... end
+the reads here`, `next` offers no further large or optional command (only
+`md.l` words still owed) and prints `reset`, and the session goes straight to
+the probes: do not type the skipped commands by hand.
 
 The record is `record.txt`, `uart.log`, `typed.log` and `answers.txt` under
 `$T6_RECORD_DIR/<date>-t6-uboot-reads`. `printenv` prints the board's MAC

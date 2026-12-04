@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+The vertex shader of dEQP-GLES2.functional.shaders.indexing.uniform_array.vec3_dynamic_loop_read_vertex as dEQP-GLES2 writes it, rebuilt from the sibling references (deqp_loops2_fs_idx_uni_vec3/deqp_res_runtime_index_float_dyn_vs) and es2fShaderIndexingTests.cpp createUniformArrayCase (dEQP-GLES2.functional.shaders.indexing.uniform_array.vec3_dynamic_loop_read_vertex pair).
