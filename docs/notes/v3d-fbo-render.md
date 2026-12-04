@@ -247,6 +247,22 @@ them, are expected to pass on the next FB4 run.
 After D1 these rows meet the next sets: the 24 `tex2darray` / `tex3d` rows
 fall into E3 (D2) and the 14 `resize` / `recreate_color` rows into E4b.
 
+**The sampled alpha (87881c78, FB3).** With D1 on the board, 48 of these
+rows still failed: `fbo.color.{tex2d,texcube,tex2darray,tex3d}` of the
+twelve formats, "Image comparison failed", while `clear` and
+`repeated_clear.{blit,sample}.tex2d` of the same formats passed. A clear
+writes 0, 0, 1 into the absent channels; a draw does not, because the write
+mask keeps them, so a texture made with `glTexImage*(..., NULL)` and drawn
+into keeps the upload's 0 in its alpha lane, and the TMU read the wide
+store's identity swizzle (r, 0, 0, 0) where ES 3.0 gives (r, 0, 0, 1). The
+TEXTURE_SHADER_STATE of a four-channel integer class whose bind has
+`no_alpha` now takes Swizzle A = One (`int_store_swizzle`,
+`src/v3d/texture.rs`), as Mesa's R8I .. RG32UI rows do and as the PowerVR
+does (`int_store_alpha`, 83f267dd). Green and blue stay the store's: the
+mask keeps the upload's or the clear's 0 there. Pinned by
+`tests/es3_fbo_color_pi4_v3d.rs` (the packed record of each of the 48
+cases); host only, no board run yet.
+
 ## 4. D2. Sampling a 2D-array or 3D texture (E3, 34 rows now; 24 more behind D1)
 
 **What fails.** The framebuffer of a layer or a slice is complete and the

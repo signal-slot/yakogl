@@ -764,3 +764,28 @@ refuse elsewhere:
 - **Byte-equal, 2 cases:** the mediump and lowp uniform mat3.
 
 Sub-shapes B and C have no study yet.
+
+## `texture_lanes`: two texels of different words (`lower-texlanes`, 2026-12-03)
+
+The misc shape `texture_lanes` (`MaliError::TexLanes`) refused three dEQP
+cases at one site, the texel arm of `vectorise` (`nir_fs.rs`). The
+references are plan #387's `deqp_newtext_texlanes_{tex44,tex55,struct_sampler_nested}`
+(`tests/mali_deqp_newtext.rs`, NT4 of `mali-newtext-lowering.md`).
+
+Lowered (2, byte-equal): `shaders.random.texture.fragment.44` (`.qspt`) and
+`.55` (`.sqtp`). Two texels of one fp16 look-up from its two words, one a
+first half and one a second, are each a lane alone (`Leaf::TexLane`), and
+the colour word is their `Leaf::Pack`: Mesa's `MKVEC.v2i16 r2, r1.h1, r0.h0`
+and `MKVEC.v2i16 r1, r1^.h0, r0^.h1`. Two first or two second halves
+(`.xzyw`) and one texel twice have no reference and stay refused. No
+glmark2 verdict moved.
+
+Still pinned (1): `shaders.struct.uniform.sampler_nested_fragment`. Its
+second colour word is a texel beside `float(s.c)`, a lane that is no texel
+(Mesa: `S32_TO_F32 r2, u3.w1`, `FADD.f32 r2.h0, r2, 0x0.neg`, then
+`MKVEC.v2i16 r1, r1^.h0, r2^.h0`), so it stays `TexLanes`. Admitting that
+pair in the same arm moves the refusal to `FragColorLane` (the converted
+integer uniform has no lane leaf beside a texel), and behind it the
+computed coordinate's fp32 struct members pair out of order
+(`V2F32_TO_V2F16 r1, u2.w1, u2.w0`), which `wide_uniform` refuses as
+`FsUniform`. Neither step has a lowering yet.

@@ -14,6 +14,12 @@
 //! the loops are unrolled with their jumps, each jump's condition folded
 //! in each pass, and the loop with no effect is removed.
 //!
+//! The G310 shapes at the bottom (`G310_SHAPES`) are not byte-equal yet and
+//! share the one `#[ignore]`d `g310_shapes_compare`: `Tip::Refused` ones are
+//! refused (their exact refusal is held by `refusals_pinned`), `Tip::Compiled`
+//! ones compile and differ from Mesa only by the cap's words (a tolerant
+//! compare in `g310_shapes_pinned`), `Tip::RefusedOrMatched` ones are either.
+//!
 //! Every reference is drawn once on Mesa's drm-shim (`tools/mali/deqp_ref.sh
 //! --instrument shim`, `--uniform-values`). Mesa leaves no loop in any of
 //! them (shaderdb "0 loops" in all three programs): the constant-bound ones
@@ -94,6 +100,14 @@ fn refusals_pinned() {
     let changed: Vec<String> = REFUSED
         .iter()
         .filter_map(|(name, text)| mali_ref::refusal_change(&format!("deqp_vsloop_{name}"), text))
+        .chain(G310_SHAPES.iter().filter_map(|&(name, _, tip)| match tip {
+            // The #[ignore]d `g310_shapes_compare` covers these: each one's
+            // exact live refusal is held here.
+            Tip::Refused(t) => mali_ref::refusal_change(&format!("deqp_vsloop_{name}"), t),
+            // Compiled (the cap's words) and RefusedOrMatched ones are held
+            // by `g310_shapes_pinned`.
+            _ => None,
+        }))
         .collect();
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }

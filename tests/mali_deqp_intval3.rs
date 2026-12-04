@@ -66,12 +66,19 @@ const LOWERED: &[&str] = &[
      * fmul(b, #c))` reassociated on the pair (nir_opt_algebraic.py:2406,
      * nir_fs.rs `walk_nodes`) */
     "rsg_swizzle12_fs",
+    /* plan #402 item lower-fsint3: `RES && isOk(..)`'s `bcsel(a, b, a)`
+     * as the masks' `iand`, the two outputs' selects apart */
+    "cond_compound_fs",
 ];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* past the `&&` (lower-fsint3): `in0 - 2.0*in0 < 0.0` is Mesa's
+     * `in0 < in0 + in0` (`FADD.v2f16 r1, r0.h00, r0.h00`, `FCMP_OR.v2f16.lt
+     * r1, r0.h00, r1^.h00`), not lowered */
+    "cond_complex_fs",
+];
 
-const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 /// `rsg_cond12_fs` past its `-1` (report-draft-2): the `if` on it.
 const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 /// Past the integer values: `rsg_exp76_fs`'s `exp2` (its dead
@@ -86,10 +93,6 @@ const FRAGCOLOR: &str =
 /// Every ignored reference with its whole `MaliError` message (all 22 were
 /// the integer/boolean text at `3497799a`).
 const REFUSED: &[(&str, &str)] = &[
-    /* past its `&&` (report-draft-2) and the `if` on it (BOOL_AND's
-     * `walk_if16`): `b2f` of `RES && isOk(..)`'s select of two masks */
-    ("cond_complex_fs", INT_VALUE),
-    ("cond_compound_fs", INT_VALUE),
     ("idx_tmp_vec3_dynwrite_fs", ARITH),
     /* the sequence's first operand is dead: the colour's lanes next */
     ("opfs_sequence_bool_vec2_mediump", FRAGCOLOR),
@@ -134,7 +137,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// `shaders.conditionals.if.complex_condition_fragment`: `false || a && b`
 /// of two fp16 compares, `LSHIFT_AND.v2i16`, the `if` as `MUX.v2i16`.
 #[test]
-#[ignore = "refused: an integer or boolean value (`RES && isOk(..)` past the `if`); pinned by refusals_pinned"]
+#[ignore = "differs: `a - 2.0 * a < 0.0` is Mesa's `a < a + a`; pinned by refusals_pinned"]
 fn cond_complex_fs() {
     mali_ref::assert_matches("deqp_intval3_cond_complex_fs");
 }
@@ -142,7 +145,6 @@ fn cond_complex_fs() {
 /// `shaders.conditionals.if.compound_statement_fragment`: a one-armed `if`
 /// on an fp16 compare writing two outputs, `RES && isOk(...)`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn cond_compound_fs() {
     mali_ref::assert_matches("deqp_intval3_cond_compound_fs");
 }

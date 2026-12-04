@@ -223,8 +223,9 @@ fi
 # the retry of a cut download, the nanopc_t6 set's MALI_DEQP_TOOLCHAIN, the
 # MP2_QEMU entry's --check line and pinned sources, and the HOST_DEQP_CTS
 # entry's board sets, pin and target patch, the two dEQP-GLES2 corpora of the
-# V3D 7.1 corpus rows). Its count has a floor like images-selftest's.
-DEPS_SELFTEST_CHECKS=78
+# V3D 7.1 corpus rows, the MESA_ETNA_TREE note line of --check, the same
+# text with and without a tree). Its count has a floor like images-selftest's.
+DEPS_SELFTEST_CHECKS=80
 echo
 echo "== 20b. deps-selftest.sh: deps.toml, deps-env.sh --check / --build"
 dout=$("$HERE/deps-selftest.sh" 2>&1)
