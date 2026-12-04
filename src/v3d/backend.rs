@@ -215,6 +215,11 @@ struct TexKey {
     /// the same storage packs its own record. The texels do not depend on
     /// it: a kept copy is keyed by [`TexKey::image`], which leaves it 0.
     base_level: u8,
+    /// The record's TMU type (`texture::tmu_format`): the same R32F depth
+    /// texels are R32F with the compare off and DEPTH_COMP32F with it on
+    /// (`texture::depth_type`), two records. The texels do not depend on
+    /// it: [`TexKey::image`] leaves it 0.
+    tmu_type: u32,
 }
 
 impl TexKey {
@@ -230,6 +235,7 @@ impl TexKey {
         type_: 0,
         depth_id: 0,
         base_level: 0,
+        tmu_type: 0,
     };
 
     fn of(b: &GlesTextureBind) -> TexKey {
@@ -245,13 +251,14 @@ impl TexKey {
             type_: b.type_,
             depth_id: b.depth_id,
             base_level: b.base_level,
+            tmu_type: texture::tmu_format(b).0,
         }
     }
 
     /// The key of the tiled image alone (a kept copy, `tiled_copy`): the
     /// record's base level is not part of the texels.
     fn image(self) -> TexKey {
-        TexKey { base_level: 0, ..self }
+        TexKey { base_level: 0, tmu_type: 0, ..self }
     }
 }
 
@@ -6249,7 +6256,10 @@ fn black_typed_state(g: &mut V3dState, b: &GlesTextureBind, ret32: bool) -> Resu
     let (off, stand_in) = if cube { (BLACK_CUBE_OFF, black_cube_binding()) } else { (0, black_binding()) };
     let layout =
         texture::layout(&stand_in).ok_or(Attempt::Refused("the incomplete texture's stand-in has no layout"))?;
-    let (type_, _) = texture::tmu_format(&GlesTextureBind { format: b.format, ..stand_in });
+    /* the binding's compare too: a shadow look-up's R32F class is the depth
+     * type DEPTH_COMP32F (`texture::depth_type`), and a DREF write on an
+     * R32F record does not compare */
+    let (type_, _) = texture::tmu_format(&GlesTextureBind { format: b.format, compare_op: b.compare_op, ..stand_in });
     let st = V3dTexState {
         type_,
         swizzle: [V3D_SWIZZLE_ZERO, V3D_SWIZZLE_ZERO, V3D_SWIZZLE_ZERO, V3D_SWIZZLE_ONE],
