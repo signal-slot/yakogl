@@ -16,7 +16,7 @@ scope: v3d
 paths: mali_*
 scope: mali
 
-paths: gc_* es3_fragdepth_gc* es3_half_float_rt_gc* es3_half_float_mrt_gc*
+paths: gc_* es3_fragdepth_gc* es3_half_float_rt_gc* es3_half_float_mrt_gc* es3_shadow_gc* es3_texfn_grad_gc* es3_texfn_proj_gc* es3_texfn_offset_gc*
 scope: vivante
 
 # gl_FragDepth's shape test pins its verdicts on both GPUs
