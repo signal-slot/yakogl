@@ -1112,27 +1112,27 @@ Mustpass list: 42,810 cases. Images report ES 3.0 (`REPORT_ES2` off).
 `usamp`, 202 `blitconv`, 203 `tfcap`, 204 `srgb` and 205 `mappbo` all pass, 0
 resets.
 
-**Pi 4, whole tree** on `b1b5b845` (`b1b5b8456ec69247c64d1bd07e42461266dc5136`; origin/main, tryboot, console
-through the UART bridge in `$BOARD_UART`; `tools/cts/pi4-gles3-tree.txt`, 131 rows: the 91
-images, re-split where dEQP aborted or overran and cut after its abort trigger; recipe
-`docs/es3/board-recipe-pi4.md`), 2026-11-25: 131 of 131 images run, 42,810 mustpass
-cases (each counted once, under the label the tree gives it): 36,031 Pass / 2,683 Fail /
-2,199 NotSupported / 46 other (QualityWarning, ResourceError) / 1,851 without a result
-(the case never began), 0 GPU recoveries, 0 hung jobs, 0 resets; the consoles took
-35 min 09 s of dEQP time in all (`tools/cts/pi4-console-scan.py`). Not final: nine
-images still hold cases that never began, because dEQP aborts on a refused draw and one
-more cut moves only 1 to 21 cases per board cycle: S03a (1,140 cases, the V3D tile-memory
-refusal), S07 (1), T14aa (15, out of GPU memory for a tiled copy at
-`texture.units.8_units.only_cube.3`), T17aaaa (67, an ETC2 texel format the V3D does not
-sample), TF1aaaa and TF1baaa (175 each, the transform-feedback job builder refuses
-`lines.highp_mat4x3`), TF2aaaa (93), TF2baa (135) and TF2caa (50). They wait for the V3D
-fixes on main (plan #184). Records:
-`tools/cts/log/2026-11-pi4-gles3-b1b5b845-{rows00-15,rows16-30,rows31-45,rows46-60,rows61-75,rows76-90,s32c,aborts,aborts2}/`
-(S32c re-split into S32c1-S32c4 in `-s32c`, the S32c console of rows46-60 is superseded;
-T14a, T17a, TF1a, TF1b, TF2a, TF2b and TF2c are cut after their triggers in `-aborts2`).
-Every case that is not Pass: `docs/es3/pi4-gles3-fails.tsv` (6,779 rows). Not run on this
-commit: the ES 2.0 regression rows and the ES 3.0 gl_test cases. Remaining: the V3D fixes
-for the nine images, and a rerun of the images that plan #184's V3D work changes.
+**Pi 4, whole tree**, 151 of 151 images (`tools/cts/pi4-gles3-tree.txt`; recipe
+`docs/es3/board-recipe-pi4.md`; origin/main, tryboot, console through the UART bridge in
+`$BOARD_UART`; `docs/es3/pi4-gles3-fails.tsv`, commit `959fccb8a`): each case's result is
+from its newest run, at `02a2ed23` (20 images), `87881c78` (76) and `b1b5b845` only (55;
+2026-11-25, 131 rows, 35 min 09 s of dEQP time, 0 GPU recoveries, 0 hung jobs, 0 resets).
+42,810 mustpass cases, every one with a result: 39,519 Pass / 1,399 Fail /
+1,877 NotSupported / 4 QualityWarning / 11 ResourceError / 0 without a result. Of the
+1,877 NotSupported, 1,824 are allowed by ES 3.0 (ASTC 1,274, float render targets 334,
+indexed draw buffers 89, sRGB R8/RG8 64, samples above 4 18, no multisample default
+framebuffer 16, program binaries 14, separate depth and stencil 12, multiview 3) and 53
+are real gaps (RC8, plan #339). All 1,399 Fails and 11 ResourceErrors are open: no family
+is known to be fixed on main since its run (a host fix is not a board flip). 122 Fails
+are RC8 (plan #339), 6 are RC14 (plan #368); the largest of the rest are `texture.shadow`
+432 (RC5), `shaders.texture_functions` 294, `fbo.render` 275, `shaders.builtin_functions`
+54, `fbo.color` 50. Per family: `tools/cts/pi4-gles3-families.txt`,
+`docs/es3/pi4-gles3-notpass.tsv` (3,301 rows) and the 'Pi 4 (V3D) failures by cause
+family' section of `docs/es3-cts-failures.md`. Records:
+`tools/cts/log/2026-11-pi4-gles3-*/`. Not run on these commits: the ES 2.0 regression rows
+and the ES 3.0 gl_test cases. Next: the host fixes of plan #428 (HOST-ONLY, one per
+family), then a board rerun of the images they change on the reTerminal (CM4, same
+BCM2711 / V3D 4.2, to be said in the record) once plan #427's runner is on main.
 
 **Host, ES 3.0 back-end capability (HOST-ONLY, no GPU result)**: the GC7000UL
 samples eight more storage classes in the library (`541975a2`; descriptor

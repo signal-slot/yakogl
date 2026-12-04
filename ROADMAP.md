@@ -179,13 +179,22 @@ On the boards (`tools/cts/RESULTS.md`, "ES 3.0"):
   `ffee428a` (on the board at `be84094b`, 2026-10-25), and the tree is now
   31 images, 5 of them run since. Images 20 and 21 hang the GPU in
   `texture.filtering.3d` (#1285).
-- Raspberry Pi 4: the whole tree (131 rows, the 91 images re-split where dEQP
-  aborted and cut after its abort triggers) at `b1b5b845` (2026-11-25): 42,810 cases,
-  36,031 pass / 2,683 fail / 2,199 NotSupported / 46 other / 1,851 without a result,
-  0 GPU recoveries (#1261). The 1,851 are cases that never began in nine images dEQP
-  still aborts on a refused draw (S03a, S07, T14aa, T17aaaa, TF1aaaa, TF1baaa,
-  TF2aaaa, TF2baa, TF2caa); they wait for plan #184's V3D fixes, whose images
-  need a rerun.
+- Raspberry Pi 4: the whole tree, 151 of 151 images, at `02a2ed23` (20 images),
+  `87881c78` (76) and `b1b5b845` only (55) (`docs/es3/pi4-gles3-fails.tsv`): 42,810
+  cases, every one with a result: 39,519 pass / 1,399 fail / 1,877 NotSupported /
+  4 QualityWarning / 11 ResourceError / 0 without a result. Of the 1,877
+  NotSupported, 1,824 are allowed by ES 3.0 (ASTC, float render targets, indexed
+  draw buffers, sRGB R8/RG8, samples above 4, no multisample default
+  framebuffer, program binaries, separate depth and stencil, multiview) and 53 are
+  real gaps (RC8, plan #339). All 1,399 Fails and the 11 ResourceErrors are
+  open: no family is known to be fixed on main (122 Fails are RC8, plan #339;
+  6 are RC14, plan #368; the rest are the families of plan #428 step 2, the
+  largest `texture.shadow` 432, `texture_functions` 294, `fbo.render` 275).
+  Split per family: `tools/cts/pi4-gles3-families.txt`,
+  `docs/es3/pi4-gles3-notpass.tsv`, section 'Pi 4 (V3D) failures by cause family' of
+  `docs/es3-cts-failures.md`. Next: plan #428's host fixes, then a board rerun
+  of the changed images on the reTerminal (CM4, same BCM2711 / V3D 4.2) once plan
+  #427's runner is on main.
 - i.MX8MP: not run on the board yet (#24); the recipe
   (`docs/es3/board-recipe-imx8mp.md`) and the preflight
   (`tools/cts/imx8mp-gles3-preflight.sh`) are in the tree.
