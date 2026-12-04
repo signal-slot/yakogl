@@ -15,6 +15,26 @@
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk deqp     the STM32MP257F-DK's dEQP-GLES2 tree image (build only)
+#   tools/cts/board-stage.sh pi5 common   the Raspberry Pi 5's gl_test image (GT), built and run
+#   tools/cts/board-stage.sh pi5 deqp     the Pi 5's dEQP-GLES2 images (tools/cts/pi5-full-tree.txt), built and run
+#
+# The Pi 5 (V3D 7.1, rpi_5, the gpu-v3d71 table its boards/rpi_5.conf selects)
+# is staged as the Pi 4 is: tryboot (no BOARD_BOOT, no clear_stale_once), the
+# lease target:rpi5 (RESOURCE_RPI5_SSH) and target:rpi5-console
+# (RESOURCE_RPI5_CONSOLE_HOST/_PORT), no BOARD_HDMI_TIMINGS (board.sh pi5 has
+# no panel). `common` builds GT with tools/cts/cts-common.sh pi5 (the board71
+# gl_test build line: rpi_5, -DYAKOGL_WERROR=ON) and runs it with TREE_ROWS
+# set to GT's row of common-tree.txt. GM (glmark2) is a named gap: the stage
+# prints why it is neither built nor run (its --off-screen canvas cannot start
+# on a report-es2 build, and the 7.1 table samples no texture yet;
+# docs/notes/rpi5-deqp-glmark2.md section 7, item 5). PI5_COMMON_GM=1 builds
+# and runs GM beside GT (needs GLMARK2_SRC), for the session that lifts the
+# gap. common-tally.py has no pi5 arm: the records are the result.
+# `deqp` builds the images of tools/cts/pi5-full-tree.txt with
+# tools/cts/pi5-deqp-images.sh (deqp-tree-images.sh's rpi_5 arm; stage 1:
+# DEQP_WORK of the rpi_5 layout) into build/deqp/pi5-<sha8> and runs them with
+# `tools/board.sh pi5 tree` into records/pi5/deqp-<sha8>. ms4 and gles3 are
+# refused (exit 2).
 #
 # The STM32MP257F-DK (the name tools/board-stm32mp2.sh prints in its verdict
 # line) is staged as builds only, as x2 is: no board command, no BOARD_HOST,
@@ -133,7 +153,7 @@
 #
 # The board, from the environment (a farm stage gets it from its leases):
 #   BOARD_HOST   user@host of the board's Linux; else RESOURCE_<B>_SSH, the
-#                stage's lease of target:<b> (B = AM62P, IMX8MP, RPI4)
+#                stage's lease of target:<b> (B = AM62P, IMX8MP, RPI4, RPI5)
 #   BOARD_UART   host:port of the console's serial bridge (AM62P, Pi 4); else
 #                RESOURCE_<B>_CONSOLE_HOST:RESOURCE_<B>_CONSOLE_PORT, the
 #                lease of target:<b>-console
@@ -214,7 +234,8 @@ clear_stale_once() {
 # one per line. Read from what the builders take from the environment:
 #   every image   the west workspace (cts-build-zephyr.sh, common-images.sh)
 #   common        the glmark2 source (common-images.sh, and board x2's glmark2 image; not the DK:
-#                 glmark2 has no image for either, they build gl_test alone)
+#                 glmark2 has no image for either, they build gl_test alone; not
+#                 pi5 unless PI5_COMMON_GM=1: GM is its named gap)
 #   am62p         the PowerVR firmware header (copied below, never committed)
 #   imx8mp        IMX8MP_OUT, the image directory of imx8mp-env.sh (board x2
 #                 uses the same layout: its images go to $IMX8MP_OUT/x2/; not
@@ -226,7 +247,8 @@ clear_stale_once() {
 needed_deps() {
     local layout=$1 what=$2 board=${3:-}
     printf '%s\n' ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR
-    [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
+    [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] &&
+        { [ "$board" != pi5 ] || [ "${PI5_COMMON_GM:-0}" = 1 ]; } && echo GLMARK2_SRC
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
     if [ "$what" != common ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
@@ -303,6 +325,7 @@ if [ "$board" = stm32mp257f-dk ]; then
 fi
 case "$what" in common | deqp) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
+    [ "$board" = pi5 ] && die "$what is not staged for the pi5: only 'common' (gl_test; glmark2 a named gap) and 'deqp' (tools/cts/pi5-full-tree.txt)"
     [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || die "$what is the AM62P's tree only" ;; *) usage ;; esac
 
 # dry run: name the directory a killed run's stale once-*.bin are looked for,
@@ -392,19 +415,43 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
     fi
 fi
 
+# pi5 common: the labels and rows of common-tree.txt it builds and runs. GT
+# alone unless PI5_COMMON_GM=1; GM is then a named gap, printed by
+# pi5_gm_gap in the dry run and the real run alike (never a silent skip).
+if [ "$board" = pi5 ] && [ "$what" = common ]; then
+    case "${PI5_COMMON_GM:-0}" in 0 | 1) ;; *) die "PI5_COMMON_GM must be 0 or 1, not '$PI5_COMMON_GM'" ;; esac
+    PI5_LABELS=() PI5_ROWS= i=0
+    for l in $(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' tools/cts/common-tree.txt); do
+        if [ "$l" != GM ] || [ "${PI5_COMMON_GM:-0}" = 1 ]; then
+            PI5_LABELS+=("$l") PI5_ROWS=${PI5_ROWS:+$PI5_ROWS,}$i
+        fi
+        i=$((i + 1))
+    done
+    [ ${#PI5_LABELS[@]} -gt 0 ] || die "tools/cts/common-tree.txt has no row the pi5 stage builds"
+    [ "${PI5_COMMON_GM:-0}" = 1 ] && PI5_ROWS=   # every row: board.sh's own TREE_ROWS unset
+fi
+pi5_gm_gap() {
+    if [ "${PI5_COMMON_GM:-0}" = 1 ]; then
+        echo "board-stage.sh: pi5 common: GM (glmark2) is built and run (PI5_COMMON_GM=1)"
+    else
+        echo "board-stage.sh: pi5 common: gap: GM (glmark2) is not built or run: its rpi_5 image links -Werror, but its --off-screen canvas cannot start on a report-es2 build (no GL_OES_depth24: DepthFormat GL_NONE) and the 7.1 table samples no texture yet (P10); docs/notes/rpi5-deqp-glmark2.md section 7, item 5. PI5_COMMON_GM=1 builds and runs it"
+    fi
+}
+
 # pi5: its dry run lists the images and the board.sh commands before the
 # layout is read (as the x2 one below): nothing is built, no board is touched,
-# no deps needed. common is the glmark2 and gl_test images of
-# tools/cts/common-tree.txt, deqp the dEQP-GLES2 images of
+# no deps needed. common is the gl_test image of tools/cts/common-tree.txt
+# (and glmark2 with PI5_COMMON_GM=1), deqp the dEQP-GLES2 images of
 # tools/cts/pi5-full-tree.txt (stage 1: DEQP_WORK of the rpi_5 layout).
 if [ "$board" = pi5 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh: pi5 $what at $H8 (dry run: nothing is built or run)"
     case "$what" in
     common)
-        echo "board-stage.sh\$ tools/cts/cts-common.sh pi5 build build/common/pi5-$H8"
-        tools/cts/cts-common.sh --dry-run pi5 build "build/common/pi5-$H8" | sed 's/^/  /' || exit $?
-        echo "board-stage.sh\$ tools/cts/cts-common.sh pi5 run build/common/pi5-$H8 records/pi5/common-$H8"
-        echo "  -> tools/board.sh pi5 tree tools/cts/common-tree.txt (the tally is not run: common-tally.py has no pi5 arm)" ;;
+        pi5_gm_gap
+        echo "board-stage.sh\$ tools/cts/cts-common.sh pi5 build build/common/pi5-$H8 ${PI5_LABELS[*]}"
+        tools/cts/cts-common.sh --dry-run pi5 build "build/common/pi5-$H8" "${PI5_LABELS[@]}" | sed 's/^/  /' || exit $?
+        echo "board-stage.sh\$ env TREE_ROWS=$PI5_ROWS tools/cts/cts-common.sh pi5 run build/common/pi5-$H8 records/pi5/common-$H8"
+        echo "  -> TREE_ROWS=$PI5_ROWS TREE_IMAGE_DIR=build/common/pi5-$H8 tools/board.sh pi5 tree tools/cts/common-tree.txt records/pi5/common-$H8 (rows: ${PI5_LABELS[*]}; the tally is not run: common-tally.py has no pi5 arm)" ;;
     deqp)
         echo "board-stage.sh\$ tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt build/deqp/pi5-$H8"
         tools/cts/pi5-deqp-images.sh --dry-run tools/cts/pi5-full-tree.txt "build/deqp/pi5-$H8" | sed 's/^/  /' || exit $?
@@ -597,6 +644,14 @@ common)
         grep -aqF 'gc_wdog_arm: armed' "$gm/zephyr/zephyr.bin" ||
             die "X2 glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it): $gm/zephyr/zephyr.bin" 1
         echo "board-stage.sh: X2 image: $gm/zephyr/zephyr.bin"
+    elif [ "$board" = pi5 ]; then
+        # GT (GM only with PI5_COMMON_GM=1, else its gap is named); the run
+        # takes only the built rows (TREE_ROWS, empty: every row)
+        pi5_gm_gap
+        run tools/cts/cts-common.sh pi5 build "build/common/pi5-$H8" "${PI5_LABELS[@]}" || die "common build failed" 1
+        run env "TREE_ROWS=$PI5_ROWS" tools/cts/cts-common.sh pi5 run "build/common/pi5-$H8" "records/pi5/common-$H8" || die "common run failed" 1
+        dated_record "records/pi5/common-$H8" || die "dated record of records/pi5/common-$H8 failed" 1
+        [ "${PI5_COMMON_GM:-0}" = 1 ] || pi5_gm_gap
     else
         run tools/cts/cts-common.sh "$board" build "build/common/$board-$H8" || die "common build failed" 1
         run tools/cts/cts-common.sh "$board" run "build/common/$board-$H8" "records/$board/common-$H8" || die "common run failed" 1
