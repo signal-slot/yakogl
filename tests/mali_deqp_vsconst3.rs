@@ -5,18 +5,19 @@
 //! `docs/notes/mali-deqp-vsconst3.md`) against the Mali online compiler: the
 //! vertex-shader shapes of the refusal "a constant operation on or to a value
 //! that is not a finite normal float" that no earlier reference draws at the
-//! tip. The reference is refused, so its test is `#[ignore]`d with the
-//! refusal; `refusals_pinned` runs now and holds its text, so a lowering must
-//! move the pin (and remove the `#[ignore]`).
+//! tip. The reference was refused (`log(vec2(63, 355))`'s padding lanes
+//! folded to -inf); since `lower-vsconst3` it is byte-equal, so `MATCHED`
+//! lists it and `REFUSED` is empty.
 //!
-//! HOST-ONLY at `8ebe4fc8e` (`tools/mali/deqp-host-measure.sh` over the cases
-//! of `tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055/refusals.tsv`):
-//! 8 cases first refuse with this text, 7 of them in the fragment shader
-//! (not this item) and one in the vertex shader.
+//! HOST-ONLY at `8ebe4fc8e`, before the lowering
+//! (`tools/mali/deqp-host-measure.sh` over the cases of
+//! `tools/cts/log/2026-11-24-t6-gles2-S{1..4}-8ff01055/refusals.tsv`): 8 cases
+//! first refused with this text, 7 of them in the fragment shader (not this
+//! test) and one in the vertex shader.
 //!
 //! | shape | reference here | cases, HOST-ONLY | board |
 //! |---|---|---|---|
-//! | VC3-A random program mixing `log2`/`log`/`exp` of constants with integer constant folding (`random_mixed`) | `random_vertex56` | `shaders.random.all_features.vertex.56` (1) | 1 Fail (arithmetic) |
+//! | VC3-A random program mixing `log2`/`log`/`exp` of constants with integer constant folding (`random_mixed`) | `random_vertex56` (byte-equal) | `shaders.random.all_features.vertex.56` (1) | 1 Fail (arithmetic) at `8ff01055` |
 //!
 //! The sources are verbatim from the host run's `.qpa` (VK-GL-CTS 93bca01).
 //!
@@ -26,11 +27,14 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// `MaliError::ConstantFold`.
-const CONST_FOLD: &str = "Valhall: a constant operation on or to a value that is not a finite normal float";
+/// The references the compiler makes byte-equal: `random_vertex56` since
+/// the libm fold of a lane past `log(vec2(63, 355))`'s two (the constant's
+/// padding lane 0, `log2(0)` = -inf) computes nothing (nir.rs, glsl.rs
+/// `Shape::lanes`).
+const MATCHED: &[&str] = &["random_vertex56"];
 
-/// Every reference with its refusal at the tip (all refused).
-const REFUSED: &[(&str, &str)] = &[("random_vertex56", CONST_FOLD)];
+/// Every refused reference with its refusal. None.
+const REFUSED: &[(&str, &str)] = &[];
 
 #[test]
 fn refusals_pinned() {
@@ -43,7 +47,8 @@ fn refusals_pinned() {
         })
         .collect();
     on_disk.sort();
-    let mut listed: Vec<String> = REFUSED.iter().map(|(n, _)| n.to_string()).collect();
+    let mut listed: Vec<String> =
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsconst3_* reference has a test and a pin");
     let changed: Vec<String> = REFUSED
@@ -54,7 +59,6 @@ fn refusals_pinned() {
 }
 
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float (VC3-A: dEQP random all_features vertex.56), mali-deqp-vsconst3.md"]
 fn random_vertex56() {
     mali_ref::assert_matches("deqp_vsconst3_random_vertex56");
 }

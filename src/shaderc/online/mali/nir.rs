@@ -11085,11 +11085,23 @@ fn walk<'s>(
                             let (f, p, q) =
                                 super::nir_fs::libm_call(m, a, &s, w.vals, l).ok_or(MaliError::ConstantFold)?;
                             let r = crate::shaderc::online::mesa_fold::fold_glsl(f, p, q).to_bits();
-                            if !plain(r) {
+                            /* a lane past the call's exact width
+                             * ([`ir::Module::lanes_of`]): the front end
+                             * records a built-in of a constant `vec2` or
+                             * `vec3` four lanes wide (`comps`) and the
+                             * constant's padding lanes are 0, so `log2` or
+                             * `log` of them is -inf. Mesa's call has the
+                             * argument's width and computes nothing for the
+                             * lane (deqp_vsconst3_random_vertex56's `log(vec2(63,
+                             * 355))`) */
+                            if !plain(r) && m.lanes_of(ValueId(id.0)).is_some_and(|n| l >= usize::from(n)) {
+                                Val::Undef
+                            } else if !plain(r) {
                                 return Err(MaliError::ConstantFold);
+                            } else {
+                                vs.note_user(Prod::Folded);
+                                Val::Const(r)
                             }
-                            vs.note_user(Prod::Folded);
-                            Val::Const(r)
                         }
                         /* another operation of constant lanes: the folds
                          * `fold::fold_float` makes exactly (`sign`, an
