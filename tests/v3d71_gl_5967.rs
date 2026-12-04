@@ -10,8 +10,11 @@
 //! (tests/v3d71_gl_table.rs, tests/v3d71_case59_draws.rs). This file checks
 //! what only the board's shape reaches: 59 and 67 run after the other cases on
 //! one context, with the kept D24S8 buffers the table holds per
-//! `GlesDraw::ds_id` (table71.rs `ds_place`, `ZS_BUFS` slots, never freed
-//! before shutdown). Each case gives the same jobs as on a context of its
+//! `GlesDraw::ds_id` (table71.rs `ds_place`, `ZS_BUFS` slots; a buffer is freed
+//! when the core calls `attachment_gone` for its object, hooked at
+//! table71.rs:2893, and all of them when the context is destroyed,
+//! `shutdown` -> `free_all`, table71.rs:827 and :702-712; tests/v3d71_gl_zs_free.rs).
+//! This file's cases delete nothing, so here they stay held. Each case gives the same jobs as on a context of its
 //! own, and neither 59 nor 67 meets the read-lost stencil refusal.
 //!
 //! The cases' GL calls and the rig are tests/v3d71_table_cases.rs's, included
@@ -60,7 +63,8 @@ unsafe fn passes_here(n: u32, case: CaseFn, jobs: usize) {
 
 /// 59 and 67 again after the whole list, on the same context: the kept
 /// buffers of the first run (a context still holding them: no renderbuffer was
-/// deleted) leave the second run its slots. (The list alone on one context is
+/// deleted, so `attachment_gone` frees nothing) leave the second run its
+/// slots; the table holds at most `ZS_BUFS` such buffers at once. (The list alone on one context is
 /// tests/v3d71_table_cases.rs's `the_six_cases_in_the_boards_order_are_all_recorded`.)
 #[test]
 fn cases_59_and_67_pass_again_after_the_list_on_the_same_context() {
