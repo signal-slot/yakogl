@@ -14,7 +14,7 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(dirname "$(dirname "$HERE")")"
 FILL="$HERE/imx8mp-glmark2-lookedat-fill.py"
-NOTE="$ROOT/docs/notes/imx8mp-glmark2-pictures-by-eye.md"
+NOTE="$HERE/testdata/imx8mp-glmark2-lookedat-fill/note.md"  # fixture, not the live docs/notes note
 [ -f "$FILL" ] || { echo "no $FILL" >&2; exit 2; }
 [ -f "$NOTE" ] || { echo "no $NOTE" >&2; exit 2; }
 T="$(mktemp -d "$TMPDIR/lookedat.XXXXXX")" || exit 2
