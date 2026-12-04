@@ -58,12 +58,14 @@ const EQUAL: &str = "(compiles byte-equal)";
 /// other outcomes the unlanded results of other items give it.
 const REFUSED: &[(&str, &str, &[&str])] = &[
     ("bcd_cond_vertex_8", TEXT_ALG, &[]),
-    ("cfd_allfeat_fragment_40", TEXT_CF, &[]),
+    /* past `fold_rcp16`'s zero (plan #377 lower-rcp16-zero: the half
+     * reciprocal of 0.0 is an infinity), at the fragment `atan` */
+    ("cfd_allfeat_fragment_40", TEXT_ARITH, &[]),
     /* past the constant fold since plan #402's lower-mixprec3, at the
      * mixed-precision refusal; lower-vsconst 2c0c6596 (vsconst step D)
      * folds the highp tree at fp32 */
     ("cfd_div_highp_mat4", TEXT_MIX, &[EQUAL]),
-    ("cfd_trig_fragment_3", TEXT_CF, &[TEXT_ARITH]),
+    ("cfd_trig_fragment_3", TEXT_ARITH, &[]),
     ("n3_allfeat_vertex_87", TEXT_NZ, &[]),
     /* past the -0.0 once its dead `if`s are gone (cfdead.rs): the kept `if` */
     ("n3_cond_combined_10", TEXT_CONTROL, &[]),
@@ -84,8 +86,6 @@ const REFUSED: &[(&str, &str, &[&str])] = &[
     ("sf_mul_uniform_lowp_mat4", TEXT_FSUNIF, &[]),
 ];
 
-const TEXT_CF: &str =
-    "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
 const TEXT_CONTROL: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 const TEXT_NZ: &str = "Valhall: a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet";
 const TEXT_ALG: &str = "Valhall: a shape Mesa's algebraic rules rewrite without a reference (max(x, 0.0), clamp(x, -1.0, 1.0), a negated float(bool) in a product) is not lowered yet";

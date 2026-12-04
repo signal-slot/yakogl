@@ -27,11 +27,14 @@
 mod mali_ref;
 
 /// The refusals of the references here, without the `Valhall: ` prefix and
-/// the ` is not lowered yet` suffix.
-const NONFINITE: &str = "a constant operation on or to a value that is not a finite normal float";
-
-/// `rcp0_atan_uniform` since its first two `gl_FragColor` stores are
-/// replaced (nir_fs.rs `live_values`): the last store's `atan` of a uniform.
+/// the ` is not lowered yet` suffix. `rcp0_atan_zero` and
+/// `rcp0_atan_vec4_lanes` were refused with "a constant operation on or to a
+/// value that is not a finite normal float" until plan #377
+/// lower-rcp16-zero (`fold_rcp16` of a zero half is its infinity); they stop
+/// at the fragment `atan` now, of the other lanes or of the zero lane Mesa
+/// keeps vectorised (FAU `7c00`, a run-time `CSEL`). `rcp0_atan_uniform`
+/// since its first two `gl_FragColor` stores are replaced (nir_fs.rs
+/// `live_values`): the last store's `atan` of a uniform.
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 
 /// The references the compiler makes byte-equal. None yet.
@@ -39,7 +42,7 @@ const MATCHED: &[&str] = &[];
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] =
-    &[("rcp0_atan_zero", NONFINITE), ("rcp0_atan_vec4_lanes", NONFINITE), ("rcp0_atan_uniform", ARITH)];
+    &[("rcp0_atan_zero", ARITH), ("rcp0_atan_vec4_lanes", ARITH), ("rcp0_atan_uniform", ARITH)];
 
 #[test]
 fn refusals_pinned() {
@@ -64,17 +67,18 @@ fn refusals_pinned() {
 }
 
 /// `atan(0.0)` alone in a mediump colour lane: a 16-bit `frcp` of 0.0 reaches
-/// `fold_rcp16`, which refuses it. `atan(0.5)`, `atan(2.0)` and `asin` of
+/// `fold_rcp16`, which folds it to an infinity (it refused it before plan
+/// #377 lower-rcp16-zero). `atan(0.5)`, `atan(2.0)` and `asin` of
 /// the same lanes do not reach it.
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float (the fp16 rcp(0) of an atan of 0.0, nir_fs.rs:1400)"]
+#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the fragment atan, past the fp16 rcp(0) fold)"]
 fn rcp0_atan_zero() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_zero");
 }
 
 /// `atan(vec4(0.3, 0.0, -6.0, 0.0))`: the zero lanes beside non-zero ones.
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float (the fp16 rcp(0) of an atan of 0.0, nir_fs.rs:1400)"]
+#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (the fragment atan, past the fp16 rcp(0) fold)"]
 fn rcp0_atan_vec4_lanes() {
     mali_ref::assert_matches("deqp_vsconst2_rcp0_atan_vec4_lanes");
 }

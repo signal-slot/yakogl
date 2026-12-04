@@ -964,6 +964,29 @@ highp shader") and the "inexact fp16 rcp" wording in
 stale. The message strings stay as they are because
 `mali-family-refusals.txt` pins them.
 
+### 12.1 The fp16 reciprocal of ±0.0 (lower-rcp16-zero)
+
+**Item lower-rcp16-zero, plan #377** (the rcp16 part of lower-constfold-rest,
+with spike-res7's patch). `fold_rcp16` (`nir_fs.rs`) refused a zero half
+with `ConstantFold`. It now returns the infinity of the zero's sign (the
+fp32 bits `0x7f800000` / `0xff800000`), as IEEE half division and Mesa's
+`nir_opt_constant_folding` do. The `frcp(0.0)` comes from `atan`'s range
+reduction of a constant 0.0 lane in a mediump fragment shader: constop
+`random_mixed`, 7 cases at `14e7a742` (`shaders.random.all_features.fragment.40`,
+`shaders.random.trigonometric.fragment.{3,10,41,54,56,85}`). Every one of
+them now stops at the fragment `atan`, plan #367's fragment ARITH (arith
+step 7), and no other reference, pin or glmark2 verdict moves. A consumer
+that needs a normal half still refuses the infinity (`f16_exact`), so
+`tests/mali_const_rcp16.rs`'s `1.0 / 0.0` stays refused. Mesa keeps the zero
+lane vectorised, with the FAU half infinity `7c00` and a run-time `CSEL`, so
+the `atan` lowering must not fold that lane away; until it lands none of the
+seven is byte-equal. Pins moved: `tests/mali_deqp_constres.rs`
+(`cfd_trig_fragment_3`, `cfd_allfeat_fragment_40`) and
+`tests/mali_deqp_vsconst2.rs` (`rcp0_atan_zero`, `rcp0_atan_vec4_lanes`) to
+the ARITH text. `tests/mali_deqp_constop_rcp16.rs` byte-compares the three
+`deqp_cfold2_*_rcp16` references and pins the five `rcp(0)` references at
+ARITH.
+
 ## 13. atan2 of constants (lower-constfold-transc, at b0bf7175)
 
 **Item lower-constfold-transc, plan #377** (the transcendental part of the
