@@ -33,10 +33,12 @@
 # (am62p, imx8mp, x2, nanopc-t6; driver/tools/kexec-zephyr). A kexec-dev run is a development
 # run: its verdict line says DEV and it is never a row (a bootloader boot is
 # the bar). x2 is the Armadillo-X2 (the i.MX8MP's GPU under Armadillo Base OS):
-# it has kexec-dev only, so every x2 run is a development run; root logs in
-# (no sudo), the loader and the record tool are copied to a tmpfs by each run,
-# and the record is LPGPR1..3 read through /dev/mem ("The Armadillo-X2" in
-# driver/tools/kexec-zephyr/README.md).
+# kexec-dev is its default backend (a development run); BOARD_BOOT=uboot-mmc
+# is the Verdin's one-shot from the eMMC through Atmark's U-Boot (probe, run,
+# tree, default <image> <1-9>, nodefault; "the Armadillo-X2 from U-Boot" near
+# the end of this file). Root logs in (no sudo), the record tool is copied
+# to a tmpfs by each run, and the record is LPGPR1..3 read through /dev/mem
+# ("The Armadillo-X2" in driver/tools/kexec-zephyr/README.md).
 # nanopc-t6 is the NanoPC-T6 (RK3588, Mali-G610) under Armbian: it has
 # kexec-dev only, and its run is its own runner's,
 # driver/tools/kexec-zephyr/nanopc-t6.sh --go (kexec_t6, below; --go --crash,
@@ -620,11 +622,15 @@ imx95)
     ;;
 x2)
     # The Armadillo-X2: the same SoC and GPU as the Verdin i.MX8MP, under
-    # Armadillo Base OS. Only the crash-route kexec has run on it, so it has no
-    # boot loader backend and every run is a development run (the direct boot
-    # is an unrun plan: docs/notes/x2-direct-boot.md).
-    BOOTS="kexec-dev"
-    NB_MMC=-
+    # Armadillo Base OS. kexec-dev (the default) is a development run;
+    # uboot-mmc is the Verdin's one-shot from the eMMC through Atmark's U-Boot
+    # (docs/notes/x2-uboot-boot.md; "the Armadillo-X2 from U-Boot" below).
+    # The direct boot is an unrun plan: docs/notes/x2-direct-boot.md.
+    BOOTS="kexec-dev uboot-mmc"
+    # the eMMC is U-Boot's mmc 2, Linux's mmcblk2; /var/tmp is the btrfs
+    # subvolume /tmp of partition 5 ("app"), which U-Boot reads with the
+    # generic load (there is no btrfs ext4load)
+    NB_MMC=2:5; MMC_PART=/dev/mmcblk2p5; NB_LOAD=load
     # driver/boards/atmark/armadillo_x2 a53_ddr_section: 256 MiB at 0x60000000,
     # the kernel's crashkernel=256M@0x60000000 reservation
     YAKO_ADDR=0x60000000; LOAD_END=0x70000000
@@ -698,6 +704,17 @@ if [ "$BOARD" = imx95 ] && [ "$BOOT" = uboot-mmc ]; then
     case "$VERB" in
     install | uninstall | disarm | default | nodefault | tree)
         echo "board.sh imx95: '$VERB' is refused with BOARD_BOOT=uboot-mmc: the route is typed at U-Boot's prompt (tools/imx95_uboot_console.py) and stores nothing, no hook and no boot command; a leftover once-*.bin under /var/yakogl is removed by hand" >&2
+        exit 2
+        ;;
+    esac
+fi
+# x2: the permanent boot is U-Boot's, and kexec-dev (x2's default backend)
+# has no boot loader behind it: default and nodefault need BOARD_BOOT=uboot-mmc;
+# stage is the crash route's step list up to the jump, kexec-dev only
+if [ "$BOARD" = x2 ]; then
+    case "$BOOT:$VERB" in
+    uboot-mmc:stage | kexec-dev:default | kexec-dev:nodefault)
+        echo "board.sh x2: '$VERB' is not a $BOOT verb (default and nodefault: BOARD_BOOT=uboot-mmc; stage: kexec-dev)" >&2
         exit 2
         ;;
     esac
@@ -1532,6 +1549,7 @@ verdict_line() {
     case "$BOARD:$boot" in
     imx8mp:uboot-tftp | imx95:uboot-tftp) V_LINE+=" tftp=$tftp uptime=${up:-?}s" ;;
     imx8mp:uboot-mmc | imx95:uboot-mmc) V_LINE+=" uptime=${up:-?}s" ;;
+    x2:uboot-mmc) V_LINE+=" uptime=${up:-?}s" ;;
     esac
     if [ "$ROW" = DEV ]; then V_LINE+=" (kexec-dev: a development run, never a row)"; fi
     V_SCAN=$scan
@@ -2290,7 +2308,7 @@ mmc_where() {
         fi
     fi
     bget m "${mk}set -- \$(findmnt -n -v -o SOURCE,TARGET,FSROOT -T $at) && echo \$(readlink -f \$1) \$2 \$3" \
-        "$MMC_PART $(if [ "$STAGE_BOOT" = 1 ]; then echo '/boot /'; elif [ "$BOARD" = imx95 ]; then echo '/ /'; else echo '/var /ostree/deploy/torizon/var'; fi)" || die "cannot read the mount of $at on the board"
+        "$MMC_PART $(if [ "$STAGE_BOOT" = 1 ]; then echo '/boot /'; elif [ "$BOARD" = imx95 ]; then echo '/ /'; elif [ "$BOARD" = x2 ]; then echo '/var/tmp /tmp'; else echo '/var /ostree/deploy/torizon/var'; fi)" || die "cannot read the mount of $at on the board"
     read -r src tgt root <<<"$m"
     [ "$src" = "$MMC_PART" ] ||
         die "$at is on '$src', not $MMC_PART (U-Boot's mmc $NB_MMC): U-Boot would not find the image there (nothing was written)"
@@ -2389,9 +2407,9 @@ run_uboot() {
     # a TFTP-only variable on the eMMC path, as on a board)
     # the i.MX8MP captures the console only when BOARD_UART is set (opt-in)
     UCAP=0
-    case "$BOARD" in imx8mp | imx95) [ -n "${BOARD_UART:-}" ] && UCAP=1 ;; esac
+    case "$BOARD" in imx8mp | imx95 | x2) [ -n "${BOARD_UART:-}" ] && UCAP=1 ;; esac
     if [ "$DRY" = 1 ]; then
-        case "$BOARD" in imx8mp | imx95) ;; *) BOARD_UART=${BOARD_UART:-BRIDGE:PORT} ;; esac
+        case "$BOARD" in imx8mp | imx95 | x2) ;; *) BOARD_UART=${BOARD_UART:-BRIDGE:PORT} ;; esac
         if [ "$BOOT" = uboot-tftp ]; then
             NETBOOT_SERVER=${NETBOOT_SERVER:-HOST_IP}
             NETBOOT_TFTP_ROOT=${NETBOOT_TFTP_ROOT:-/TFTP_ROOT}; NETBOOT_TFTP_LOG=${NETBOOT_TFTP_LOG:-/TFTP_LOG}
@@ -2445,6 +2463,8 @@ run_uboot() {
     take_lock
     bget st 'systemctl is-system-running --wait >/dev/null 2>&1; cat /proc/uptime' || die "the board's Linux does not answer"
     common_prechecks
+    # x2: no update on trial, the env saved and every UNDO line printed before any change
+    [ "$BOARD" = x2 ] && x2_uboot_prechecks "$file"
     if [ "$BOARD" = imx8mp ]; then
         bget kx 'cat /sys/kernel/kexec_loaded /sys/kernel/kexec_crash_loaded   # both must be 0' $'0\n0'
         kx=${kx//$'\n'/}
@@ -2477,6 +2497,8 @@ run_uboot() {
     #    i.MX 95's in the BBM GPRs
     [ "$BOARD" = imx8mp ] && snvs_clear
     [ "$REC_SINK" = bbm ] && bbm_clear
+    # x2: LPGPR1..3 through the record tool in the tmpfs (LPGPR0 kept)
+    [ "$BOARD" = x2 ] && { x2_stage_tools snvs_lpgpr; lpgpr_clear; }
 
     # From here on any exit runs uboot_on_exit: it disarms an armed env and
     # removes an eMMC copy whose boot never came (MMC_STAGED, REBOOTED).
@@ -2552,6 +2574,7 @@ run_uboot() {
             printf 'yako_once=%s\nyako_src=mmc\nyako_file=%s\n' "$TOKEN" "$UB_DIR/$file" > "$TMP/arm"
         fi
         if [ "$src" = net ]; then arm_undo yako_once yako_src yako_file yako_server; else arm_undo yako_once yako_src yako_file; fi
+        [ "$BOARD" = x2 ] && x2_hook_says "$UB_DIR/$file"
         if [ "$DRY" = 0 ]; then ARMED=1; fi
         setenv_script "$TMP/arm" || die "fw_setenv (arm) failed" 5
         if [ "$DRY" = 0 ]; then
@@ -2580,6 +2603,7 @@ run_uboot() {
             b "sudo -n od -A n -t x4 $NV"
         fi
         [ "$REC_SINK" = bbm ] && bbm_sh read
+        [ "$BOARD" = x2 ] && { x2_stage_tools snvs_lpgpr; b "$X2_DIR/snvs_lpgpr   # LPGPR1..3 into <rundir>/snvs.txt"; }
         if [ "$BOARD" != am62p ] && [ "$src" = net ]; then
             echo "DRY host\$ grep ' file=$file ' $NETBOOT_TFTP_LOG > <rundir>/tftp.txt"
         fi
@@ -2627,8 +2651,11 @@ run_uboot() {
         fi
     fi
     [ -n "$rcc" ] && meta rc_cycle "$rcc"
+    [ "$BOARD" = x2 ] && [ "$rcc" = 5 ] && x2_needs_person
     stop_cap
-    if [ "$BOARD" = imx8mp ] || [ "$BOARD" = imx95 ]; then
+    if [ "$BOARD" = x2 ]; then
+        x2_uboot_record
+    elif [ "$BOARD" = imx8mp ] || [ "$BOARD" = imx95 ]; then
         if [ "$src" = net ]; then
             grep -F " file=$file " "$NETBOOT_TFTP_LOG" > "$RD/tftp.txt" 2>/dev/null
             [ -s "$RD/tftp.txt" ] || rm -f "$RD/tftp.txt"
@@ -3660,6 +3687,7 @@ uboot_default() {
     else
         b 'sudo -n fw_printenv   # the install must match the library; yako_once must be absent'
     fi
+    [ "$BOARD" = x2 ] && x2_uboot_prechecks default.bin yako_default yako_default_left
     mmc_where
     mmc_stage default.bin
     {
@@ -3758,6 +3786,7 @@ cmd_default() {
         case "$BOARD:$BOOTS_N" in
         pi4:forever | pi5:forever | am62p:forever | imx8mp:forever | imx95:forever) ;;
         pi4:* | pi5:*) die "$BOARD: the firmware has no boot count: 'forever' only, with a person (docs/standalone-boot.md)" 2 ;;
+        x2:forever) die "x2: no 'forever': the X2 has no remote power control and its U-Boot prompt is reached only through the console; give a boot count (1-9)" 2 ;;
         *:[1-9]) ;;
         *) die "boots must be 1-9 or forever, not '$BOOTS_N'" 2 ;;
         esac
@@ -4202,6 +4231,171 @@ cmd_diff() {
     python3 "$HERE/cts/deqp-uart-tally.py" --mustpass "${BOARD_MUSTPASS:-$HERE/cts/gles2-mustpass.txt}" --baseline "$base" "${cb[@]}" |
         sed "s|against $base|of $b against $a|"
 }
+
+# ---- the Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) ---------------------------
+# The Verdin i.MX8MP's one-shot from the eMMC (run_uboot, uboot_default,
+# uboot_nodefault, cmd_setup and tools/uboot-netboot-lib.sh), with the X2's
+# values (docs/notes/x2-uboot-boot.md):
+#  - the image is staged as /var/tmp/yakogl/<file> (findmnt: /dev/mmcblk2p5,
+#    FSROOT /tmp, btrfs) and U-Boot reads it as
+#    "load mmc 2:5 0x60000000 /tmp/yakogl/<file>", then
+#    "dcache off; icache off; go 0x60000000"; the image's WDOG1 (10 s) brings
+#    the board back to Armadillo Base OS by its reset;
+#  - root logs in and there is no sudo, and OpenRC has no systemctl: every
+#    shared function that names "sudo -n " or systemctl is redefined from its
+#    own text without the prefix, with ABOS's "reboot" and without systemd's
+#    is-system-running wait, so the shared paths stay the only ones;
+#  - the hook keeps ABOS's update logic intact: the library's strings with
+#    two changes put in (x2_derive refuses to run when the library's text has
+#    moved): the one-shot and the default act only while upgrade_available
+#    is 0 (no update on trial), and each of the hook's saveenv calls is preceded by
+#    "setenv bootcount" (bootcount_inc has put bootcount=1 into the RAM env;
+#    the rollback's own step), so the stored env stays as ABOS keeps it.
+#    altbootcmd, bootlimit, upgrade_available, LPGPR0, the boot partitions'
+#    loader and swupdate are never written;
+#  - before the first change of a run, probe or default: upgrade_available
+#    must read 0 and /etc/fw_env.config must name an eMMC boot partition, the
+#    whole env is saved (fw_printenv; a run's into its run directory as
+#    env-before.txt, default's into records/x2/netboot, mode 600) and the
+#    UNDO lines (the fw_setenv calls that restore the variables, the rm of the
+#    staged file) are printed; install and uninstall print the UNDO of their
+#    one write the same way;
+#  - the image must carry "gc_wdog_arm: armed" (NETBOOT_NO_WATCHDOG does not
+#    apply: the X2 has no remote power control) and end, its file and its
+#    image_size alike, below 0x70000000;
+#  - the record is LPGPR1..3 (snvs_lpgpr, as kexec-dev's), BOARD_UART the
+#    optional console (a TCP serial bridge's host:port, or rfc2217://); a board
+#    that does not come back within RUN_BOUND is NEEDS-PERSON, never retried.
+if [ "$BOARD" = x2 ] && [ "$BOOT" = uboot-mmc ]; then
+    STAGE_DIR=/var/tmp/yakogl
+    for x2_f in $(declare -F | awk '{ print $3 }'); do
+        x2_body=$(declare -f "$x2_f")
+        case $x2_body in
+        *'sudo -n '* | *'systemctl '*)
+            eval "$(sed 's/sudo -n //g; s/systemctl reboot/reboot/g; s/systemctl is-system-running --wait >\/dev\/null 2>&1; //g' <<<"$x2_body")" ;;
+        esac
+    done
+    unset x2_f x2_body
+
+    # x2_derive VAR OLD NEW: OLD, which must be in the library's string VAR, becomes NEW
+    x2_derive() {
+        local v=${!1}
+        [[ $v == *"$2"* ]] ||
+            { echo "board.sh x2: tools/uboot-netboot-lib.sh's $1 no longer has '$2': the X2's guard cannot be put in (nothing was done)" >&2; exit 2; }
+        printf -v "$1" '%s' "${v//"$2"/"$3"}"
+    }
+    # shellcheck disable=SC2016  # U-Boot's ${...}, expanded at boot
+    {
+        x2_derive YAKO_HOOK \
+            'if saveenv; then echo yakogl-netboot: cleared; run yako_${yako_src}; else echo yakogl-netboot: saveenv failed, booting Linux; fi;' \
+            'if test "${upgrade_available}" = 0; then setenv bootcount; if saveenv; then echo yakogl-netboot: cleared; run yako_${yako_src}; else echo yakogl-netboot: saveenv failed, booting Linux; fi; else echo yakogl-netboot: upgrade pending, booting Linux; saveenv; fi;'
+        x2_derive YAKO_HOOK 'then run yako_dflt; fi' 'then if test "${upgrade_available}" = 0; then run yako_dflt; fi; fi'
+        x2_derive YAKO_DFLT 'if saveenv; then echo yakogl-netboot: default' 'setenv bootcount; if saveenv; then echo yakogl-netboot: default'
+        x2_derive YAKO_DFLT 'setenv yako_default_left; saveenv;' 'setenv yako_default_left; setenv bootcount; saveenv;'
+    }
+
+    # the image: the watchdog marker always, and its end below LOAD_END
+    eval "x2_check_image_shared() $(declare -f check_image | sed 1d)"
+    check_image() {
+        local end
+        grep -aqF "$MARKER" "$1" 2>/dev/null ||
+            die "REFUSED: $1 does not contain \"$MARKER\": it would not arm WDOG1, and the X2 has no remote power control (NETBOOT_NO_WATCHDOG does not apply to x2 uboot-mmc)"
+        x2_check_image_shared "$1"
+        end=$((YAKO_ADDR + (footprint > IMG_SIZE ? footprint : IMG_SIZE)))
+        [ "$end" -lt $((LOAD_END)) ] ||
+            die "REFUSED: $1 ends at $(printf 0x%x "$end") (file $IMG_SIZE bytes, image_size $footprint from $YAKO_ADDR): it must end below $LOAD_END"
+    }
+
+    # install, uninstall and nodefault: their one write's UNDO line first (each
+    # variable's value now, or its removal when it has none; a dry run reads
+    # nothing, so bootcmd shows a placeholder and never a bare removal)
+    case "$VERB" in
+    install | uninstall | nodefault)
+        eval "x2_setenv_script_shared() $(declare -f setenv_script | sed 1d)"
+        setenv_script() {
+            local v old u=
+            for v in $(cut -d= -f1 "$1"); do
+                bget old "fw_printenv -n $v 2>/dev/null" ''
+                if [ "$DRY" = 1 ] && [ "$v" = bootcmd ]; then
+                    u+="; fw_setenv bootcmd '<the bootcmd read from the board>'"
+                elif [ -n "$old" ]; then u+="; fw_setenv $v $(printf %q "$old")"; else u+="; fw_setenv $v"; fi
+            done
+            echo "UNDO: ${u#; }"
+            x2_setenv_script_shared "$1"
+        }
+        ;;
+    esac
+
+    # x2_env_backup: the whole env before the first change, mode 600 (MACs and
+    # serial numbers; a run directory's copy is redacted with the rest)
+    x2_env_backup() {
+        local dir=${RD:-} bak
+        if [ -z "$dir" ] || [ "$dir" = "$TMP" ]; then
+            dir=${NETBOOT_BACKUP_DIR:-$(cd "$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)/$NB_RECORDS}
+            bak=$dir/env-before-$VERB-$(date +%Y%m%d-%H%M%S).txt
+        else
+            bak=$dir/env-before.txt
+        fi
+        if [ "$DRY" = 1 ]; then
+            b 'fw_printenv'
+            echo "BACKUP: the env (fw_printenv) into $bak"
+            return 0
+        fi
+        mkdir -p "$dir" && install -m 600 /dev/null "$bak" || die "cannot create $bak (nothing was written)"
+        b 'fw_printenv' > "$bak" || die "cannot read the env (nothing was written)"
+        grep -q '^bootcmd=' "$bak" || die "the env read has no bootcmd ($bak): refusing to build on it (nothing was written)"
+        echo "BACKUP: the env (fw_printenv, $(wc -l < "$bak") lines) into $bak"
+        meta env_backup "$bak"
+    }
+
+    # x2_uboot_prechecks FILE VAR...: no update on trial, the env where this
+    # runner knows it, the env saved, then the UNDO of VAR... (the run's arm,
+    # default's pair) and of the staged FILE (not for a probe: nothing staged)
+    x2_uboot_prechecks() {
+        local file=$1 ua cfg
+        shift
+        [ $# -gt 0 ] || set -- yako_once yako_src yako_file
+        bget ua 'fw_printenv -n upgrade_available 2>/dev/null   # must be 0: no Armadillo Base OS update on trial' 0
+        [ "$ua" = 0 ] ||
+            die "upgrade_available is '$ua', not 0: an Armadillo Base OS update is on trial, and a boot ending in the image's watchdog reset would count against it (bootcount, rollback). Nothing was written"
+        bget cfg 'cat /etc/fw_env.config   # the env copies: an eMMC boot partition' '/dev/mmcblk2boot1 0x3fe000 0x2000'
+        grep -qE '^[[:space:]]*/dev/mmcblk2boot[01][[:space:]]' <<<"$cfg" ||
+            die "/etc/fw_env.config names no eMMC boot partition: not the env this runner knows. Nothing was written"
+        meta fw_env_config "$(grep -E '^[[:space:]]*/dev/' <<<"$cfg" | paste -sd';' -)"
+        x2_env_backup
+        arm_undo "$@"
+        [ "${PROBE:-0}" = 1 ] || echo "UNDO: rm -f $STAGE_DIR/$file $STAGE_DIR/$file.part"
+    }
+
+    # x2_hook_says UFILE: what U-Boot runs at the next boot (yako_mmc written out)
+    x2_hook_says() {
+        local m=${YAKO_MMC//'${yako_addr}'/$YAKO_ADDR}
+        m=${m//'${yako_file}'/$1}
+        note "U-Boot at the next boot: $m"
+    }
+
+    # x2_needs_person: no remote power control, so no retry
+    x2_needs_person() {
+        meta needs_person "Linux did not come back within RUN_BOUND=$RUN_BOUND s; the X2 has no remote power control"
+        note "NEEDS-PERSON: Linux did not come back within $RUN_BOUND s and the X2 has no remote power control: a person must power-cycle it. Do not retry." >&2
+    }
+
+    # x2_uboot_record: after the cycle, LPGPR1..3 into snvs.txt (the tool again:
+    # /tmp went with the reboot), the console, and U-Boot's watchdog line
+    x2_uboot_record() {
+        local rec wdt
+        if [ "${rcc:-}" != 5 ]; then
+            x2_stage_tools snvs_lpgpr
+            rec=$(lpgpr_read)
+            [ -n "$rec" ] && echo "$rec" > "$RD/$REC_FILE"
+        fi
+        if [ "$UCAP" = 1 ] && uart_is_bridge; then console_from_ts; fi
+        if [ -s "$RD/console.txt" ]; then
+            wdt=$(grep -m1 -o 'WDT: *Started.*' "$RD/console.txt")
+            meta uboot_wdt "${wdt:-absent (no 'WDT: Started' line in the console)}"
+        fi
+    }
+fi
 
 case "$VERB" in
 status) cmd_status ;;

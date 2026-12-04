@@ -93,6 +93,16 @@
 #    file held before the capture and names the path nowhere; the dry run
 #    opens no bridge or device; a busy bridge's refusal names the file mode
 #    (pi5 only). BOARD_BUILD_DIR gives a copied image its build ids.
+# 8. The Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc), under --dry-run:
+#    probe, run, default and tree print the env backup (fw_printenv) and the
+#    UNDO lines before any change, after reading upgrade_available (must be 0)
+#    and /etc/fw_env.config; the hook loads with
+#    "load mmc 2:5 0x60000000 /tmp/yakogl/<file>" and starts with
+#    "go 0x60000000" (the file staged in /var/tmp/yakogl); install writes the
+#    library's strings with the X2's guard (upgrade_available, setenv bootcount
+#    before the hook's saveenv); an image without gc_wdog_arm is refused
+#    (NETBOOT_NO_WATCHDOG=1 too), and one ending at 0x70000000; nodefault
+#    removes the default in one write; no sudo, no systemctl.
 # Prints "board_selftest: N checks, F failed"; exit 0 only when F is 0 and
 # every check written in this file ran: each "check" and "same" call notes the
 # line it was called from, and at the end every line of this file that starts
@@ -1259,13 +1269,12 @@ rc=$?
 check "an image past the RAM window: rc 3" eval '[ "$rc" = 3 ] && grep -q "does not fit" <<<"$out"'
 out=$(BOARD_BOOT=kexec-dev dry pi4 status 2>&1)
 check "pi4 has no kexec-dev: rc 2" [ $? = 2 ]
-for boot in uboot-tftp uboot-mmc; do
-    out=$(BOARD_BOOT=$boot dry x2 status 2>&1)
-    check "x2 has no $boot: rc 2" [ $? = 2 ]
-done
+out=$(BOARD_BOOT=uboot-tftp dry x2 status 2>&1)
+check "x2 has no uboot-tftp: rc 2" [ $? = 2 ]
 out=$(dry x2 default "$S/img/x2.bin" 2 2>&1)
 rc=$?
-check "x2 default: rc 2 (no boot loader backend), nothing done" eval '[ "$rc" = 2 ] && ! grep -q "^DRY" <<<"$out"'
+check "x2 default under kexec-dev (x2's default backend): rc 2, BOARD_BOOT=uboot-mmc named, nothing done" \
+    eval '[ "$rc" = 2 ] && grep -q "BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
 for boot in uboot-tftp uboot-mmc tryboot; do
     out=$(BOARD_BOOT=$boot dry nanopc-t6 status 2>&1)
     check "nanopc-t6 has no $boot: rc 2" [ $? = 2 ]
@@ -1282,7 +1291,7 @@ out=$(dry nanopc-t6 run "$S/img/t6-big.bin" "$S/logs" 2>&1)
 rc=$?
 check "nanopc-t6 run of an image past the 256 MiB window at 0x10000000: rc 3" eval '[ "$rc" = 3 ] && grep -q "does not fit" <<<"$out"'
 out=$(dry x2 nodefault 2>&1)
-check "x2 nodefault: rc 2" [ $? = 2 ]
+check "x2 nodefault under kexec-dev: rc 2" [ $? = 2 ]
 out=$(TREE_IMAGE=$S/img/pi4.bin dry pi4 tree "$S/am.txt" "$S/tree" 2>&1)
 check "pi4 tree with TREE_IMAGE (a board without a selector): rc 2" [ $? = 2 ]
 out=$(dry rpi5 status 2>&1)
@@ -2769,6 +2778,102 @@ check "pi5 file-mode run: firmware put back (no tryboot.txt, no staged image), n
     eval '[ -z "$(ls -A "$S/p5b/fw")" ] && ! grep -q "^unknown" "$S/p5b/log" && ! grep -q "am62p_netboot_uart\|stty" "$S/p5.out"'
 check "pi5 file-mode run: neither the console file's path, the host nor the user in the output or the record" \
     eval '! grep -rqF "$S/pi5con" "$S/p5.out" "$P5_RD" && ! grep -rq "pi5-fake\|tester@" "$S/p5.out" "$P5_RD"'
+
+echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"
+# its own stubs: any of them running is a failure of --dry-run
+mkdir -p "$S/x2u/stub"
+for c in ssh scp curl ping fuser flock stty sudo kexec; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/x2u/touched"\nexit 99\n' "$c" "$S" > "$S/x2u/stub/$c"
+    chmod +x "$S/x2u/stub/$c"
+done
+x2u() { PATH="$S/x2u/stub:$PATH" BOARD_BOOT=uboot-mmc "$B" --dry-run x2 "$@"; }
+# x2u_before OUT A B: the first line matching A comes before the first matching B
+x2u_before() {
+    local a b
+    a=$(grep -nE -- "$2" <<<"$1" | head -1 | cut -d: -f1)
+    b=$(grep -nE -- "$3" <<<"$1" | head -1 | cut -d: -f1)
+    [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]
+}
+# what changes the board: a directory or a copy, the record's write, an env write, the reboot
+# (the host's own run directory is not the board's)
+x2u_change='^DRY board\$ .*(mkdir |snvs_lpgpr write|fw_setenv|cat > |reboot)|^DRY host\$ .*scp '
+out=$(x2u probe "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc probe: rc 0, the env backup (fw_printenv into the run directory) and the UNDO of the arm before any change" \
+    eval '[ "$rc" = 0 ] && grep -q "^DRY board\$ fw_printenv$" <<<"$out" && grep -q "^BACKUP: .*/env-before.txt$" <<<"$out" &&
+          x2u_before "$out" "^BACKUP: " "$x2u_change" &&
+          x2u_before "$out" "^UNDO: fw_setenv yako_once; fw_setenv yako_src; fw_setenv yako_file$" "$x2u_change"'
+check "x2 uboot-mmc probe: refuses unless upgrade_available is 0 and reads /etc/fw_env.config, both before the backup" \
+    eval 'x2u_before "$out" "fw_printenv -n upgrade_available" "^BACKUP: " && x2u_before "$out" "cat /etc/fw_env.config" "^BACKUP: "'
+check "x2 uboot-mmc probe: armed (yako_once=probe-...), nothing staged, ABOS's reboot, no sudo and no systemctl" \
+    eval 'grep -q "^    yako_once=probe-" <<<"$out" && ! grep -q "cat > " <<<"$out" && grep -q "^DRY board\$ sync; reboot$" <<<"$out" &&
+          ! grep -q "sudo\|systemctl" <<<"$out"'
+mkimg "$S/img/x2-below.bin" $((0x10000000 - 4096)) 'gc_wdog_arm: armed'
+out=$(x2u run "$S/img/x2.bin" "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc run: rc 0, the hook loads it with 'load mmc 2:5 0x60000000 /tmp/yakogl/<file>' and starts it with go 0x60000000" \
+    eval '[ "$rc" = 0 ] && grep -qE "U-Boot at the next boot: if load mmc 2:5 0x60000000 /tmp/yakogl/once-x2-[0-9a-f]{16}-[0-9]+\.bin; then echo yakogl-netboot: go 0x60000000; dcache off; icache off; go 0x60000000; fi" <<<"$out"'
+check "x2 uboot-mmc run: staged in /var/tmp/yakogl (findmnt: /dev/mmcblk2p5, FSROOT /tmp), read back, armed with the file as U-Boot names it, removed after" \
+    eval 'grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T /var/tmp/yakogl" <<<"$out" && grep -q "cat > /var/tmp/yakogl/once-x2-.*\.bin\.part" <<<"$out" &&
+          grep -q "drop_caches.*sha256sum /var/tmp/yakogl/once-x2-" <<<"$out" && grep -q "^    yako_src=mmc$" <<<"$out" &&
+          grep -q "^    yako_file=/tmp/yakogl/once-x2-.*\.bin$" <<<"$out" && grep -q "^DRY board\$ rm -f /var/tmp/yakogl/once-x2-" <<<"$out"'
+check "x2 uboot-mmc run: the backup and the UNDO lines (env and staged file) before any change; the record through snvs_lpgpr, LPGPR0 kept; a row" \
+    eval 'x2u_before "$out" "^BACKUP: " "$x2u_change" && x2u_before "$out" "^UNDO: fw_setenv yako_once" "$x2u_change" &&
+          x2u_before "$out" "^UNDO: rm -f /var/tmp/yakogl/once-x2-" "$x2u_change" &&
+          grep -q "snvs_lpgpr write <LPGPR0 as read>" <<<"$out" && grep -q "boot uboot-mmc (row)" <<<"$out" && ! grep -q "sudo\|systemctl\|kexec_zephyr" <<<"$out"'
+out=$(x2u run "$S/img/nomarker.bin" "$S/x2u/logs" 2>&1; echo "rc=$?"; NETBOOT_NO_WATCHDOG=1 x2u run "$S/img/nomarker.bin" "$S/x2u/logs" 2>&1; echo "rc=$?")
+check "x2 uboot-mmc run of an image without gc_wdog_arm: rc 3, REFUSED, NETBOOT_NO_WATCHDOG=1 too, no board command" \
+    eval '[ "$(grep -c "^rc=3$" <<<"$out")" = 2 ] && [ "$(grep -c "REFUSED: .*gc_wdog_arm: armed" <<<"$out")" = 2 ] && ! grep -q "^DRY board" <<<"$out"'
+mkimg "$S/img/x2-end.bin" $((0x10000000)) 'gc_wdog_arm: armed'
+out=$(x2u run "$S/img/x2-end.bin" "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc run of an image ending at 0x70000000: rc 3, REFUSED, no board command" \
+    eval '[ "$rc" = 3 ] && grep -q "REFUSED: .*ends at 0x70000000" <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+out=$(x2u run "$S/img/x2-below.bin" "$S/x2u/logs" 2>&1)
+check "x2 uboot-mmc run of an image ending 4 KiB below 0x70000000: rc 0" [ $? = 0 ]
+out=$(x2u install 2>&1)
+check "x2 uboot-mmc install: yako_mmc is 'load mmc 2:5', yako_addr 0x60000000; the UNDO of every variable (bootcmd as read, never a bare removal) before the write" \
+    eval 'grep -qF "    yako_mmc=if load mmc 2:5 \${yako_addr} \${yako_file}; then echo yakogl-netboot: go \${yako_addr}; dcache off; icache off; go \${yako_addr}; fi" <<<"$out" &&
+          grep -q "^    yako_addr=0x60000000$" <<<"$out" && x2u_before "$out" "^UNDO: " "fw_setenv -s" &&
+          grep "^UNDO: " <<<"$out" | grep -qF "fw_setenv bootcmd '"'"'<the bootcmd read from the board>'"'"'" &&
+          grep "^UNDO: " <<<"$out" | grep -q "fw_setenv yako_hook" && ! grep -q "sudo" <<<"$out"'
+x2u_hook=$(sed -n 's/^    yako_hook=//p' <<<"$out")
+x2u_dflt=$(sed -n 's/^    yako_dflt=//p' <<<"$out")
+check "x2 uboot-mmc install: the one-shot and the default act only while upgrade_available is 0; every saveenv of the hook's own boots follows setenv bootcount" \
+    eval 'grep -qF "setenv yako_once; if test \"\${upgrade_available}\" = 0; then setenv bootcount; if saveenv; then echo yakogl-netboot: cleared; run yako_\${yako_src};" <<<"$x2u_hook" &&
+          grep -qF "else echo yakogl-netboot: upgrade pending, booting Linux; saveenv; fi;" <<<"$x2u_hook" &&
+          grep -qF "if test -n \"\${yako_default}\"; then if test \"\${upgrade_available}\" = 0; then run yako_dflt; fi; fi" <<<"$x2u_hook" &&
+          [ "$(grep -o "saveenv;" <<<"$x2u_dflt" | wc -l)" = 2 ] && [ "$(grep -o "setenv bootcount; [a-z ]*saveenv" <<<"$x2u_dflt" | wc -l)" = 2 ] &&
+          ! grep -q "altbootcmd\|bootlimit\|upgrade_available=\|partconf\|mmcblk2boot\|0x30370090" <<<"$out"'
+out=$(x2u nodefault 2>&1)
+rc=$?
+check "x2 uboot-mmc nodefault: rc 0, its UNDO first, yako_default and its count removed in one write and read back, default.bin removed from /var/tmp/yakogl" \
+    eval '[ "$rc" = 0 ] && x2u_before "$out" "^UNDO: fw_setenv yako_default; fw_setenv yako_default_left$" "fw_setenv -s" &&
+          grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=$" && grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default_left=$" &&
+          grep -q "fw_printenv -n yako_default" <<<"$out" && grep -q "^DRY board\$ rm -f /var/tmp/yakogl/default.bin$" <<<"$out" && ! grep -q "sudo" <<<"$out"'
+out=$(x2u default "$S/img/x2.bin" 2 2>&1)
+rc=$?
+check "x2 uboot-mmc default 2: rc 0, backup and UNDO before any change, staged as /var/tmp/yakogl/default.bin, yako_default=/tmp/yakogl/default.bin and its count in one write, no reboot" \
+    eval '[ "$rc" = 0 ] && x2u_before "$out" "^BACKUP: .*/env-before-default-" "$x2u_change" &&
+          x2u_before "$out" "^UNDO: fw_setenv yako_default; fw_setenv yako_default_left$" "$x2u_change" &&
+          grep -q "cat > /var/tmp/yakogl/default.bin.part" <<<"$out" &&
+          grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=/tmp/yakogl/default.bin$" &&
+          grep -A3 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default_left=2$" && ! grep -q "^DRY board.*reboot\|sudo" <<<"$out"'
+out=$(BOARD_PERSON_PRESENT=1 x2u default "$S/img/x2.bin" forever 2>&1)
+rc=$?
+check "x2 uboot-mmc default forever: rc 2 even with a person (no remote power control), nothing done" eval '[ "$rc" = 2 ] && ! grep -q "^DRY" <<<"$out"'
+out=$(x2u stage "$S/img/x2.bin" "$S/x2u/logs" 2>&1)
+check "x2 uboot-mmc stage: rc 2 (the crash route's verb)" [ $? = 2 ]
+out=$(TREE_IMAGE=$S/img/x2.bin x2u tree "$S/am.txt" "$S/x2u/tree" 2>&1)
+rc=$?
+check "x2 uboot-mmc tree (one image, selector): rc 0, each row a U-Boot one-shot with its selector in LPGPR2, the final line names tally" \
+    eval '[ "$rc" = 0 ] && [ "$(grep -c "^DRY board\$ sync; reboot$" <<<"$out")" = 2 ] &&
+          grep -q "0x00000000 0x53450000 0x00000000" <<<"$out" && grep -q "0x00000000 0x53450001 0x00000000" <<<"$out" &&
+          grep -q "tally" <<<"$(tail -1 <<<"$out")" && ! grep -q "kexec_zephyr\|sudo" <<<"$out"'
+out=$(x2u status 2>&1)
+check "x2 uboot-mmc status: the hook's variables and the staging directory's mount" \
+    eval 'grep -q "fw_printenv bootcmd bootdelay yako_hook" <<<"$out" && grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T /var/tmp" <<<"$out"'
+check "x2 uboot-mmc dry runs: nothing written on the host, no stub ran" eval '[ ! -e "$S/x2u/logs" ] && [ ! -e "$S/x2u/tree" ] && [ ! -s "$S/x2u/touched" ]'
 
 # every check written above ran (the header says why): the call lines of this
 # file against the lines noted by check and same
