@@ -561,8 +561,8 @@ fn observe(src: &Fbo) -> (GLint, GLenum, Option<u8>, GLenum, Vec<[u8; 4]>) {
 
 const OFF: [[u8; 4]; 64] = [[0; 4]; 64];
 
-/// Re-storing 4x -> 1x -> 4x: after each step the renderbuffer reports its
-/// samples, the FBO stays complete, the next draw has the matching count and
+// Re-storing 4x -> 1x -> 4x: after each step the renderbuffer reports its
+// samples, the FBO stays complete, the next draw has the matching count and
 
 /// The count the implementation keeps for a request of `n` samples on RGBA8.
 fn kept(n: GLsizei) -> GLint {
