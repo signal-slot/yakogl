@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): TexVertex, TexKind and FragCoordMediump refusals, the dEQP shapes against Mesa 26.2.1
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item `texmisc-ref` (ROADMAP stage 5, issue #7). It covers three
 refusal texts that had no owner and no reference set at the tip
 (`docs/notes/mali-deqp-families.md` section 18.2, rows 20, 23 and 24):

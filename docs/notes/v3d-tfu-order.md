@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: how render and TFU jobs are ordered, and a `glGenerateMipmap` without the CPU wait
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `eac6c257`, `c6f17516`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study for the Pi 4 item "v3d-tfu-mipmap-nowait". Read at main `eac6c257`
 (line numbers below are that tree's). Nothing here is measured on the
 board; where the board decides, the text says so.

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP (Armadillo-X2, Vivante GC7000UL): the 33 glmark2-es2 pictures, looked at by eye
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `96ef88ed`, `8e7a41e7`, `ef854f6b`, `dff39330`, `0d21ab47`, `a8fdc9f0`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **12 of 33 scenes looked at, all measured on the Armadillo-X2: rows 1, 23,
 24 and 25 (build, terrain, shadow and refract) right from the frame dump, on
 2026-11-28 from the origin/main commit `92344e4d` (the UART route is

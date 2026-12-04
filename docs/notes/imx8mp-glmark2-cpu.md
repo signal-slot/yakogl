@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP glmark2: CPU time of the GL calls on the GC7000 host build
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3adf39e3`, `c6f17516`, `b4e5f46e`, `4b057224`, `22c527cb`, `5ed9e1c2`, `55b7486c`, `a917d123`, `dc033dc44`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The i.MX8MP glmark2 score is 42 (`tools/cts/RESULTS.md`, "Common set"). Until
 now only the frame floor (`docs/notes/imx8mp-frame-floor.md`: a VSYNC wait
 under every show) was looked at as a cause. This note is the host profile of

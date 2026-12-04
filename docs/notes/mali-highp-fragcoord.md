@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Valhall fragment stage: highp fp32 arithmetic (S2) and gl_FragCoord (S4)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `fc2f48f3a`, `da18ff68`, `2db7bfbd`, `b75d518c`, `cb33efd5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-10-20, tip `fc2f48f3a`. Plan #152 item `notes-highp-fragcoord`, for
 issue #31 (`gh` was not readable from the worker; the scope is
 `driver/docs/nanopc-t6-mali.md`, "The general lowering (approved 2026-10-19)",

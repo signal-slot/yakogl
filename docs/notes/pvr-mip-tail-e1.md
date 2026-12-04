@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: E1, the tail route to fewer PowerVR mipmap kicks, as a host-run patch and a board procedure
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `78f49122d7fb`, `bfcc2479c85b`, `01aa62a069bb`, `2e8c31daf6b2`, `103ceb20`, `392a80c0`, `22c527cb`, `6a7021ec`, `8463b33c`, `9efb338c`, `8463b33cd`, `aea7d38e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Written 2026-11-07 at main `ea371491` (line numbers are that commit's). This
 is experiment E1 of `pvr-mip-fewer-kicks.md`: its route 1, the "tail route"
 (rank 1 there). That note's own "E1" is the board read-back of the ALU

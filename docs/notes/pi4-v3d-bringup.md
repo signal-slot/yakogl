@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # YakoGL on the Raspberry Pi 4 (V3D 4.2): backend plan
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `2226a853`, `e5f0a69`, `af17c0c8`, `29460f96`, `a87ed25c`, `75de220a`, `2e759bf7`, `657eb8cb`, `10c11d0a`, `cde8e306`, `858cee53`, `8ac1c8d1`, `3c94ad9d`, `468fbcfc`, `d66ae677`, `c553a814`, `4e94e5d4`, `2b800d49`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: finished record, moved here from the driver docs on 2026-10-11. M1 to M6 passed on the board on 2026-09-24. The design facts that are still true are driver/docs/rpi4-v3d.md; how an image boots is docs/standalone-boot.md, Raspberry Pi 4.
 
 Status: started 2026-09-23. Board: **Raspberry Pi 4 Model B, 8 GB** (bootloader 2226a853,
@@ -361,7 +363,7 @@ succeeds either way).
 - `driver/src/v3d/v3d_hw.c`, `v3d.h`, `v3d_regs.h`: M1 power-on and identity,
   M2 page table and MMU, M3 bin/render submit and a polled wait with four distinct
   outcomes. `tools/v3d/hw_mock_test.c`: 38 of 38 checks against a register model.
-- `driver/samples/zephyr/v3d_clear/`: M1..M4 in one Zephyr image for `rpi_4b`
+- `driver/samples/zephyr/v3d_clear/` (not in the tree: removed or never committed): M1..M4 in one Zephyr image for `rpi_4b`
   (Zephyr 4.4.1 workspace, SDK 1.0.1). It asks the firmware for a 1280x720
   framebuffer through the property mailbox (`driver/zephyr/lib/board/rpi4/rpi_mbox.c`), prints to the top
   half (`driver/zephyr/lib/board/rpi4/fbcon.c`, the panel console's font), powers the V3D, maps its buffers
@@ -378,7 +380,7 @@ succeeds either way).
   before. `cl_golden`: 720,024 of 720,024 cases equal Mesa's packers.
   `frame_check --triangle`: clif decodes the whole frame at six sizes, with the
   census, every record field against v3d_shc's JSON, the QPU words and the
-  uniforms. `driver/samples/zephyr/v3d_triangle/` draws
+  uniforms. `driver/samples/zephyr/v3d_triangle/` (not in the tree: removed or never committed) draws
   `passthrough.vert` + `interp_color.frag` (code from v3d_shc, which is the
   reference instrument here, not a product table) and reads every pixel back;
   its checker has a host test (`host/tri_check_test.c`, 8 cases, 6 wrong

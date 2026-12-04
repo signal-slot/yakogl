@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall v10): the dEQP-GLES2 loop refusals, Mesa 26.2.1's loops, and a two-step lowering plan
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5bb4c7e8`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #377, item study-loops (issue #20; stage 5, issue #7). A study:
 nothing under `src/` or `tools/` changed and no reference was made. It
 covers four refusal texts of section M of `docs/es2-cts-failures.md`, the

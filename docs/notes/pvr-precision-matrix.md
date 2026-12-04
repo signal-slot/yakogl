@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the 144 matrix `builtin_functions.precision` not-pass lines (SH-PREC-MAT)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `5bcab1fc2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #400, item `design-matprec`. This note gives the cause and the fix design.
 It builds on the host triage of item `triage-matprec` (which left a report but
 no file) and on items `tri-matqw`, `matqw-uscexec` and `modf-mrt-locate`.
@@ -271,7 +273,7 @@ Whoever merges it must confirm that against the then-current main.
 vectors. `tests/es3_pvr_int_mixed_gl.rs` covers three RG32UI. Neither runs the
 90 dEQP programs of G2-G4 themselves.
 
-**New, `tests/pvr_mat23_precision.rs`:** the G2-G4 counterpart of
+**New, `tests/pvr_mat23_precision.rs` (not in the tree: removed or never committed):** the G2-G4 counterpart of
 `tests/pvr_mat4_precision.rs`. Feature set
 `host-test,gpu-powervr,shaderc-online`, not `report-es2`. It generates the 90
 executor programs the way `pvr_mat4_precision.rs` generates the 54:

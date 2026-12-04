@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: Toradex Luna SL1680 (Synaptics SL1680, PowerVR GE9920)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `16f46a4d`, `8e5a5ff4`, `4f069ab1`, `add26c03`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-29, main `d207ede5`. Host research only: no file under `src/`
 or `tools/` changed, no board run, no board in the lab.
 

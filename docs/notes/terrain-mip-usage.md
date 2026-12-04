@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # glmark2 terrain: which mipmap chains it rebuilds each frame, and which levels it samples
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `6a7021ec`, `c4af4917`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study, no code change (plan #329, item `terrain-mip-usage`; #1209 for the
 Pi 4, #1199 for the AM62P). Written 2026-11-07. `src/`, `driver/` and
 `docs/notes/` are the same at the main tip `e3b6f1e9` and at the tree this was

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4 terrain: where the ~9.6 ms that is not GPU work goes (host study)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item `pi4-terrain-cpu-left` (#1209). Host only, no board, no code
 change. Measured at main `975a6792` (the integration tip the item started
 from; `git fetch origin` is not possible here). glmark2 is `22c527cb`

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1: the clear-only frame, packet by packet, and the 7.1 tile sizes
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e`, `5a496fd5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Raspberry Pi 5 port (#7), item H5 of `pre-study-rpi5.md` (the 7.1 frame
 builder) and the first clear on the board (M1 to M4). This note is the
 specification `driver/src/v3d/v3d_frame.c` is changed to at 7.1, and the

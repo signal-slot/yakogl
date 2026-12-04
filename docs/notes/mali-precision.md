@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Valhall precision: Mesa's width rule, a precision per IR value, and the case notes (19, 82, 84, 119)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `906f36822`, `916266f9`, `4cc04c80`, `3c003948`, `3b808081`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Parts A to E are the design: how Mesa 26.2.1 decides the width (16 or 32
 bits) of every value of a panfrost (Valhall) shader, what our front end and
 Mali back end know of it today, the change that makes the precision of every

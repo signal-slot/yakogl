@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the eight `deqp_vsuniarr2_*` references (vertex-shader uniform arrays, the `random` shapes)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `2bd8e747`, `c60dc60d`, `2a662a66`, `c8e5c8e5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: study** (plan #402, item `note-vsuniarr2`; issue #20). HOST-ONLY: no
 compiler change, nothing ran on the NanoPC-T6. The references are
 `tools/mali/testdata/deqp_vsuniarr2_*` (plan item `ref-vsuniarr2b`, commit

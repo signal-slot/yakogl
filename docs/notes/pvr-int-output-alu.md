@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR online selector: a colour output narrower than a vec4 from an ALU result
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `89c06d85`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #338, item `pvr-int-out-note`. The fix is commit `89c06d85` (integration
 branch; the same change is `3efd7b30` in the history this note was written
 from, message "pvr online: a colour output narrower than a vec4 from an ALU

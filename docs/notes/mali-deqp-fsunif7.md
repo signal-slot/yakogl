@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): mediump fragment-shader uniform shapes not covered by deqp_fsunif5 or deqp_fsunif6
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `40d05e7d`, `93bca01`, `3c2db3eb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: study** (plan #402, item `ref-fsunif7`; issue #20). Nothing under
 `src/` changed. The references are `tools/mali/testdata/deqp_fsunif7_*`,
 pinned by `tests/mali_deqp_fsunif7.rs`. Everything here was measured

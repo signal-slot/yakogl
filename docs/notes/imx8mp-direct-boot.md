@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Direct boot on the Verdin iMX8M Plus: Zephyr in place of U-Boot proper
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `af17c0c8`, `f9789f29`, `20e4e9d8`, `d76ee42c`, `f5960887`, `2cdd15dc`, `3d1463e2`, `dc608ada`, `5206c9c6`, `3d9ded7f`, `adf4b94`, `cfc7c618`, `ce1b8c59`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Goal (2026-10-21, the owner): the board powers on into Zephyr and the Slint
 cluster (route 3, the M7 with it) with no U-Boot proper and no Linux,
 as fast as the chain allows; the owner's wish is 100 ms from power-on to the

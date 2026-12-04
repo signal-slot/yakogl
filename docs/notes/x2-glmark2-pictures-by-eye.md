@@ -3,6 +3,8 @@
 
 # Armadillo-X2 (i.MX8MP, GC7000UL): the 33 glmark2-es2 pictures, looked at by eye
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0d21ab47`, `bc43ea09`, `a8fdc9f0`, `4ba42a28`, `c5f10ea9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Pointer, 2026-12-02.** The stop record below is history; two of its conclusions are superseded. The owner's rule of 2026-11-27 runs i.MX8MP board work on the Armadillo-X2, recorded rows included, each saying it was measured on the X2, so "Which board this is" (an X2 verdict is never a stage-2 or RESULTS.md row) no longer holds. The slint-launcher container that blocked the jump is handled by `X2_STOP_CONTAINERS=1`, the default of `tools/cts/imx8mp-glmark2-dumps.sh` for the X2. The 33 verdicts live in [`imx8mp-glmark2-pictures-by-eye.md`](imx8mp-glmark2-pictures-by-eye.md), which the X2 now feeds (c1749711 looked at rows 1, 23, 24 and 25 there). No new verdicts are written in this file.
 
 This was to be the X2's contribution to "Pictures by eye" (ROADMAP stage 2

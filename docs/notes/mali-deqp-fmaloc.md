@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): FMA, LOCALS and texture coordinate refusals, the dEQP shapes against Mesa 26.2.1
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item `fmaloc-ref` (ROADMAP stage 5, issue #7). It covers the four
 refusal texts that plan #367 held through glmark2 shapes only. Before this
 item, none of their dEQP-GLES2 shapes had a Mesa reference

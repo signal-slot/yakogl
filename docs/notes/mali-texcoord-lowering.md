@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the "texture coordinate" refusal of the G310 run, its forms, Mesa's words and the lowering order (design)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design, no code.** Plan #387, item `texcoord-design`. Nothing under `src/` changed. The
 new references are `tools/mali/testdata/deqp_texcoord_*` (15 pairs), pinned by
 `tests/mali_deqp_texcoord.rs`. They fill the gaps that the earlier design leaves:

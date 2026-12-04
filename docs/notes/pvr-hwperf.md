@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR HWPerf: how the firmware's own timestamps would split a kick's ~0.9 ms
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6c5b8a70`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study, no code. Plan #329, #1199. `am62p-slow-terrain.md` ('What a mip-level
 kick pays whatever its size', 'Open') finds that a queued mip kick costs about
 1.1 ms, of which the GPU is busy about 0.19 ms and the host about 5 us; about

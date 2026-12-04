@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: shadow (depth-compare) look-ups as Mesa's etnaviv does them
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca0186`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design note of plan #310, item gc-sampler-note (part 2; part 1 is
 `gc-texture-swizzle-wrap.md`). `GlesTextureBind::compare_op`
 (`src/backend.rs:895`) carries a shadow look-up's compare function from the GL

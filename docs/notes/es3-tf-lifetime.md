@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # A buffer deleted while an unbound transform feedback object attaches it
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `653fe45d`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design, no code. Cause of `dEQP-GLES3.functional.lifetime.attach.deleted_output.buffer_transform_feedback`
 ("Writing to container with deleted attachment modified a new object"), a
 Fail on the AM62P (`docs/es3/am62p-gles3-notpass.tsv`) and the Pi 4

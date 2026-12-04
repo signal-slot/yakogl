@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P terrain: the HWRT and kick-ring holds in the PowerVR mipmap chain
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d3b8d4b2`, `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Written 2026-11-07 from the code at `d83e25b5`. The files cited are
 byte-identical at main `723a75c8`, so the line numbers hold for both. No code
 change and no board run. This is the lead that `pvr-tq-mipmap.md` ("What the

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP: how 33 glmark2 scenes and the cluster frame rate reach the host
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d9e098cf`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design only (2026-10-17). It settles the design half of items 3 and 4 of
 `docs/notes/stage2-bench-gap.md` ("Work that closes stage 2"); no code
 changed. The implementation is the held item `imx8mp-gm-record`, told what
@@ -235,7 +237,7 @@ and is not carried), so `yakogl-tools record` prints the same
   record mean "ran these scenes"; nothing reads it. Entry numbers in the
   `glmark2-mem:` lines and the GL error tags are the cut list's; they are
   console-only and the i.MX8MP has none.
-- **cluster** (`driver/samples/zephyr/cluster/src/main.c`, `main`, after the
+- **cluster** (`driver/samples/zephyr/cluster/src/main.c` (not in the tree: removed or never committed), `main`, after the
   PROBES and CHECK records): if `board_selector()` is `GM_SEL | 3 << 6`,
   store RATE last with `rec.app[1]`, `rec.app[2]` and
   `size_word(WIN_W, WIN_H)`, tag = the run's `status`. On a failed run the

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: does glmark2 terrain wait on stale "rendered into" marks? (AM62P)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study, no code change. Question of plan #329 (issue #1199): `v3d-terrain-copies.md`
 ("The finding", design 1) says a texture created in a slot that an earlier
 FBO texture freed inherits that texture's `TARGET_USE` mark

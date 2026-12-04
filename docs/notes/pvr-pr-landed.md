@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The partial render, parts 1 and 4: what has landed
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d320c8a5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Host-only reading, no code, 2026-10-30 (plan #148 item pr-landed-note, issue
 #3). It records what the code does at the integration tip (e9e1600a) so the
 audit of parts 1 and 4 (pr-parts14-audit, whose report is not in the tree)

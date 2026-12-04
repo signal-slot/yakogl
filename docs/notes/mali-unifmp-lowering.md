@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): lowering the mediump fragment-shader uniform refusal (`FsUniform`) to Mesa's words
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`, `224cc3f7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design** (plan #387, item `unifmp-design`). Nothing under `src/`
 changed. The references are `tools/mali/testdata/deqp_unifmp_*` (12 pairs),
 pinned by `tests/mali_deqp_unifmp.rs` (feature set

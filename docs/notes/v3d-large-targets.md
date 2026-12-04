@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D targets up to 4096: the cause of the Pi 4 precision-group abort and the fix
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `6d5e59d6`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Issue #1261. The V3D back end takes render targets up to 4096 pixels a side
 (`MAX_TARGET`, `src/v3d/backend.rs` line 440), the size the GL core reports
 for `GL_MAX_RENDERBUFFER_SIZE`, `GL_MAX_TEXTURE_SIZE` and

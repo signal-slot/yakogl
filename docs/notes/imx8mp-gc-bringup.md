@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # YakoGL on the i.MX8MP (Vivante GC7000UL): backend plan
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `525b2d2`, `99092c7`, `0c0a029`, `03ca1e8`, `facd514`, `627900e`, `adf7731`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: finished record, moved here from the driver docs on 2026-10-11. M1 to M5 ran on the board on 2026-09-20 and the back end draws since. The C kernel side and the gclab harness it names are deleted. The kernel side is driver/docs/vivante-kernel-rust.md; the back end is src/vivante/VIVANTE_NOTES.md.
 
 Note 2026-10-03: the C kernel side named below (`gc_bringup.c`, `gc_hw.c`,
@@ -109,7 +111,7 @@ has fewer planes: the safety layer may have to be composited by the A53 instead.
    clone at Zephyr's pinned revision). Console is UART3 (Verdin UART_1), the image
    loads at 0x42000000, the GPU carveout is 64 MiB at 0x58000000 (above OP-TEE at
    0x56000000, below the M7's DDR at 0x80000000: check against `/proc/iomem` on the
-   real board first). `src/vivante/gc_bringup.c` is M1 (GPC power-up of GPUMIX and
+   real board first). `src/vivante/gc_bringup.c` (not in the tree: removed or never committed) is M1 (GPC power-up of GPUMIX and
    GPU3D, CCM roots and gates, identity registers, etnaviv's reset sequence for a
    core with the secure AHB) behind `CONFIG_YAKOGL_DRV_GPU_VIVANTE` and the `vivante,gc`
    binding; `samples/zephyr/gc_identify` runs it, services WDOG1 for a bounded
@@ -119,7 +121,7 @@ has fewer planes: the safety layer may have to be composited by the A53 instead.
    leaves WDOG1 armed, whether the GPC handshake needs the ack wait Linux skips,
    the Ethernet interface names for the kexec link-down (`eth0`, `end0` are already
    on the list).
-4. *(written 2026-09-20, not run)* M2..M5. `src/vivante/gc_hw.c` and
+4. *(written 2026-09-20, not run)* M2..M5. `src/vivante/gc_hw.c` (not in the tree: removed or never committed) and
    `gc_mmu.c` are the hardware init, the MMU v2 page tables behind the
    secure-AHB page-table-array indirection, the interrupt and the 30 events;
    `gc_cmd.c` and `gc_cmdbuf.c` the command writers and the front-end ring,
@@ -242,10 +244,10 @@ gl_triangle_user: PASS (0 failing checks)
 
 | where | what |
 | --- | --- |
-| `tools/gclab/` | the module: `gc_mod.c` (platform glue), `gc_chardev.c` (`/dev/gcgpu`), `shim/gc_compat.h` (Zephyr APIs on kernel ones), `Kbuild` |
-| `tools/gclab/gcgpu_uapi.h` | the ABI, deliberately the same shape as `pvrgpu_uapi.h`; its header names the three places the two differ and why |
-| `src/osal/gcgpu.c` (yakogl) | the userspace OSAL: ioctl + one mmap of the carveout |
-| `tools/gclab/user/build.sh` | cross-builds the two libraries and the test program |
+| `tools/gclab/` (not in the tree: removed or never committed) | the module: `gc_mod.c` (platform glue), `gc_chardev.c` (`/dev/gcgpu`), `shim/gc_compat.h` (Zephyr APIs on kernel ones), `Kbuild` |
+| `tools/gclab/gcgpu_uapi.h` (not in the tree: removed or never committed) | the ABI, deliberately the same shape as `pvrgpu_uapi.h`; its header names the three places the two differ and why |
+| `src/osal/gcgpu.c` (not in the tree: removed or never committed) (yakogl) | the userspace OSAL: ioctl + one mmap of the carveout |
+| `tools/gclab/user/build.sh` (not in the tree: removed or never committed) | cross-builds the two libraries and the test program |
 
 `src/vivante/` is unchanged Zephyr driver code, compiled a second time. Two
 narrow `#ifndef GC_LINUX_MODULE` fences carry the difference: under Linux the
@@ -338,10 +340,10 @@ nothing, both fixed:
 
 ### gl_test in userspace, 2026-09-22, and what the failures are
 
-`driver/tools/pvrlab/user/gl_test_user.c` runs the same
+`driver/tools/pvrlab/user/gl_test_user.c` (not in the tree: removed or never committed) runs the same
 `driver/tools/pvrlab/gl_test.c` the Zephyr sample runs, as a process — both
 shared with the AM62P, and built for this board by
-`driver/tools/gclab/user/build.sh` (there is no `gl_test_user.c` under
+`driver/tools/gclab/user/build.sh` (not in the tree: removed or never committed) (there is no `gl_test_user.c` under
 `gclab/user/`; it holds only `build.sh` and `clear_probe.c`). Two modes, and the
 comparison between them is
 the point: **one process per case** (a hung case then costs one line of the
@@ -489,7 +491,7 @@ allocator under the GPU broke nothing.
 **The kernel tree is a prerequisite nobody had on this host.** The module needs
 `6.6.142-7.7.0` with modversions, so a mismatched build will not load. That
 makes it a **hard gate on any change under `driver/src/vivante/` or
-`driver/tools/gclab/`**: without the tree those sources cannot be rebuilt at
+`driver/tools/gclab/` (not in the tree: removed or never committed)**: without the tree those sources cannot be rebuilt at
 all -- only the userspace side -- so such a change cannot reach the board and
 cannot be measured.
 It lives at one absolute path, **`build/imx8mp-ktree/`** under the repository root

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D tiled copies: which path of Mesa's tiling they take, and what the utile fast path would save
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a0f75ca3`, `eaf94822`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Read at main `a0f75ca3`. A study: no driver change. The host profile in
 `docs/notes/pi4-glmark2-cpu.md` puts about 13 ms a frame (refract), 5 ms
 (shadow) and 5 ms (terrain) in `v3d_move_pixels_general_percpp`, Mesa's

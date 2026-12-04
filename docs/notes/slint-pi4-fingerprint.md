@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Slint on the Pi 4: the 312b / 0xe7113010 picture (stage-2 gap item 8)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d64e995b`, `79c73ea2`, `c854e0ae`, `5f8fff01`, `c6f17516`, `ee66f914`, `2c951bcf`, `0247ac66`, `499b946e`, `33a0f264`, `7bf47fe9`, `dd28726c`, `f511a720`, `f1367c9a`, `8662e5b2`, `1eb9783d`, `d4a8aee4`, `c6c6b673`, `e90dd520`, `a8fdc9f0`, `5ba988ee`, `c95547a1`, `9b6391b1`, `fcd95dcf`, `ef2fad0b`, `4c9d2bfe4`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Question: the Pi 4 Slint run of `d64e995b` (board session `pi4-common-int`,
 merged as `79c73ea2`) gave p2 `0862`, crc16 `312b` and window fingerprint
 `0xe7113010`; the reference is p2 `0842`, crc16 `c592`, `0xfaa46995`. Is that

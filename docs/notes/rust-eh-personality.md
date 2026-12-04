@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # `rust_eh_personality` across rustc nightlies, and where yakogl resolves it
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5d8fec066`, `f46ec5218`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 A host link of a yakogl Rust staticlib needs a definition of the Rust EH
 personality routine, and since the rustc 1.101 nightlies the name to define
 is not `rust_eh_personality` any more. This note says why the reference

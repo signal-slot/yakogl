@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the vertex-shader non-finite constant refusal at the tip, and its Mesa 26.2.1 reference
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: study** (plan #402, item `ref-vsconst-next`; issue #20). Nothing under
 `src/` changed. The reference is `tools/mali/testdata/deqp_vsconst3_random_vertex56`,
 pinned by `tests/mali_deqp_vsconst3.rs`. Measured HOST-ONLY at the tip

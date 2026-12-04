@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: the online prefilter program stops the first cube-face draw
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `fbfbca3e`, `930e24a9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 2026-10-22, host only. Branch `work/pvr-fragment-tail` (`fbfbca3e`). The
 investigation changed nothing under `src/` and used no board; the H1 guard
 (last section) is host-verified only. Issue #1635.

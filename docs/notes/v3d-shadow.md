@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 4.2: shadow look-ups (sampler compare and compiler)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design, for item `v3d-qpu-shadow`. Today the V3D online compiler refuses every
 shadow look-up by name (`src/shaderc/online/v3d/prepare.rs:1335-1337`,
 `NotYet("a shadow look-up")`), although the GL core already hands the compare

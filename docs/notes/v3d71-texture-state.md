@@ -137,7 +137,7 @@ conversion (26).
 * No GL path writes DIM query or write conversion (`textureSize` is a
   uniform of `texuni71`'s size words, not a TMU query, `texglue71.rs:645-650`).
   The host test of the word a GL-core draw writes against Mesa's 7.1
-  reference is the open item `tmucfg71` (`tests/v3d71_tmu_cfg2.rs`).
+  reference is the open item `tmucfg71` (`tests/v3d71_tmu_cfg2.rs` (not in the tree: removed or never committed)).
 
 ## 5. `srgb_decode` (EXT_texture_sRGB_decode)
 

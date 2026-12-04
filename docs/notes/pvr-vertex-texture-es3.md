@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the 89 dEQP-GLES3 texture.vertex fails (T-VERTEX), host cause
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #400, item cause-vertex. Host-only work at the integration tip
 `ad2b6cc9`: no board run and no source change. The fails are from row 40
 of `tools/cts/am62p-gles3-tree.txt` (the specification + swizzle + units +

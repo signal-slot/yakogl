@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): vertex-shader uniform-type shapes no reference covers
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #402 item `ref-vsunif3`. Refusal: vertex shader "a uniform other than a
 float, vec2, vec3, vec4 or mat4" (371 Fail at `8ff01055`, 362 at `37305608`).
 Existing references: `deqp_vsunif_*`, `deqp_unitype_*`, `deqp_unif2_*`,

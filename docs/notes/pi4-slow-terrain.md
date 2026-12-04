@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4 terrain: where the 161.8 ms frame went, what is left (host breakdown, board runs)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c4af4917`, `22c527cb`, `33a0f264`, `9b6b99d1`, `6c5b8a70`, `fc6f17b0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 ## Current state (2026-11-27)
 
 Terrain is no longer a slow scene on the Pi 4: it runs at **31.899 ms a

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): a second look-up, textureSize, 3D and 2D-array look-ups
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c47e81bd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #153, item `texmore2` (retry of `study-texmore`); issue #32/#31
 follow-ups for gl_test cases 2, 46, 48 and 206. This note is a reading of Mesa
 26.2.1's panfrost source (`MESA_PAN_TREE`, citations `M:<path under src/>:<line>`)

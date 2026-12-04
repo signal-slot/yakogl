@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the transfer queue for the PowerVR mipmap chain (path A, a study)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Written 2026-11-07 from the code at main `aaf8e53e` (line numbers are that
 commit's) and the vendored headers, read only. No code and no board run.
 It answers the "path A" row of `am62p-pvr-mipmap-kicks.md` ("The paths",

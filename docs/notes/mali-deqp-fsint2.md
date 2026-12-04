@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the five `deqp_fsint2_*` references (fragment-shader integer/boolean values)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #402 item `note-fsint2`. A study note, no compiler change.
 It names the shapes of the five references that `ref-fsint2` merged under
 `tools/mali/testdata/deqp_fsint2_*`, pinned by `tests/mali_deqp_fsint2.rs`.

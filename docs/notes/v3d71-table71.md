@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1 table: how `yakogl_backend_v3d71` maps the GL core onto fill71
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `47b2fcad`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design note of ROADMAP stage 5, step P9 (the Pi 5's first gl_test cases 5,
 58, 59, 66, 67 and 102). It fixes how the 7.1 GL table, the
 `YakoglBackend` called `yakogl_backend_v3d71`, turns the GL core's

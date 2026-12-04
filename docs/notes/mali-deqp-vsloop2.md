@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the dEQP-GLES2 vertex-shader loops that Mesa keeps
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0`, `63c6418d`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #402 items `ref-vsloop2` (the references, sections 1-4) and
 `lower-vsloop2` (the lowering, section 5; issue #20, ROADMAP stage 5). The
 refusal is

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): `Defect(IrIndex)` in dEQP-GLES2: shapes, sites, root causes, Mesa references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #387 item `irindex-ref` (issue #7, ROADMAP stage 5): the
 reference-and-triage half of `irindex-fix`. No compiler change. Every case
 count in this note comes from `deqp-gles2` run on a host against the Mali

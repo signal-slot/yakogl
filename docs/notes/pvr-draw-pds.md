@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: the kick-USC and coefficient PDS programs once per frame and program
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e951696`, `5f2a40938`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Fix F4 of [gl-draw-fixed-cost.md](gl-draw-fixed-cost.md) ("Ranked fixes"),
 in `record_draw` (`src/pvr/backend.rs`). Before: 41e951696; after:
 5f2a40938.

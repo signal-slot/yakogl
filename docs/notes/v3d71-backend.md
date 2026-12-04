@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The V3D 7.1 back end (Raspberry Pi 5): design
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c47e81bd`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #365, item `design-note`: item P8 of `docs/notes/pre-study-rpi5.md`
 (section 8), the online compiler back end for V3D 7.1, on the host only. This
 note is the design. It changes no code. It fixes the file names, types and
@@ -997,7 +999,7 @@ host-test,gpu-v3d,shaderc-online,no-shader-table`. The corpora marked
   (`Chain(VaryingWithoutVertexOutput)`, `MISMATCH`); GL's link fails them
   too, and Mesa's 7.1 table has exactly 24 rows refused, every one a
   `link: FS input ... has no VS output` message. They are printed, not
-  listed. `tools/shaders/known-uncompilable-v3d71-glmark2.txt` is absent: no
+  listed. `tools/shaders/known-uncompilable-v3d71-glmark2.txt` (not in the tree: removed or never committed) is absent: no
   pair is refused.
 - **dEQP-GLES2 library**: the expect-pass, `version 100` programs of
   VK-GL-CTS 93bca01 `data/gles2/shaders`; Mesa's table has 1778 programs as

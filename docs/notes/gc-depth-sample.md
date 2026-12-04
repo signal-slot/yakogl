@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: can the texture unit sample the D24S8 depth surface?
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c8ce6c8bdfbb`, `dead0002`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:906`)
 turns the depth surface into R32F texels on the CPU, behind a `finish()`, once
 a frame in glmark2 `shadow` and `refract` (`docs/notes/gc-depth-resolve.md`,

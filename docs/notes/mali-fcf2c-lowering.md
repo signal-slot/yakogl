@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): step FC-F2C, the `gl_FragColor` lanes that are the float of a compare: shapes, Mesa references, lowering steps
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`, `27ae27ae`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY design.** Plan #387 items `fcf2c-refs` (sections 1-8) and
 `fcf2c-steps` (section 9: the step text, re-measured at main `901d277b7`)
 (issue #7, ROADMAP stage 5). No change under `src/` is part of it. It gives step **FC-F2C** of

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: STM32MP257F-DK (VeriSilicon Vivante GPU) before the board arrives
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `720c8224`, `65ba8f34ec886ec72b2c07ddc8cf3d815c32869d`, `548f960c059bc4b9165cb69895fd67551f6061ca`, `0063536697f1`, `384fb3e0`, `a8cfe406`, `29611595b9dc`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-06, main `1673798c`. Fourth pass (third pass below). The first two passes (`720c8224`
 and the second, main `6a9fe4c0`, both 2026-10-28) were host research before
 the board arrived; the board is on the bench now. This pass applies the

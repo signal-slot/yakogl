@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: where glmark2 terrain's 83 ms frame goes (host and code breakdown)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`, `22c527cb`, `074492c5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329 item am62p-breakdown, issue #1199. Written 2026-11-07 from main
 `4370107f` and checked at `aaf8e53e`, which changes none of the code cited
 (line numbers are both commits'). Host runs and code reading

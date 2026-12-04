@@ -3,6 +3,8 @@
 
 # dEQP-GLES2 mixed-precision references, set 6 (`deqp_mixprec6_*`)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #402 item `ref-mixprec6`. Test: `tests/mali_deqp_mixprec6.rs`.
 
 ## Method

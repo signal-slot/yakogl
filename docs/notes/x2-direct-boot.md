@@ -2,11 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Direct boot on the Armadillo-X2: Zephyr as TF-A's BL33
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d1002041`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The Armadillo-X2 powers on into a Zephyr image, with no Linux and no kexec:
 Zephyr takes the place of U-Boot proper as TF-A's BL33. The target is about
 0.5 s from power-on to the first frame.
 
-Status (2026-10-11): an unrun plan, moved from `docs/direct-boot.md`. The
+Status (2026-10-11): an unrun plan, moved from `docs/direct-boot.md` (not in the tree: removed or never committed). The
 Armadillo-X2 is not one of the three boards of `README.md`, and
 `tools/cts/RESULTS.md` (the direct-boot rows) has it as NOT RUN. The board
 variant, the flash tool and the sample configuration it describes are in the

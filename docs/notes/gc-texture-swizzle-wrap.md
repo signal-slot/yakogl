@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: texture swizzle and wrap R as Mesa's etnaviv sets them
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca0186`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design note of plan #310, item gc-sampler-note (part 1; part 2 is
 `gc-shadow-compare.md`). The GC7000UL back end (`src/vivante`) ignores two
 pieces of ES 3.0 sampler state that the GL core already hands it in

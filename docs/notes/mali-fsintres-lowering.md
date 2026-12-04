@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): fsintres, the fragment integer/boolean residue, a lowering design
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `e8327e42`, `93bca01`, `81b3ce19`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item `fsintres-design`. **HOST-ONLY**: design and Mesa references only.
 No change to the compiler, and nothing was run on a board. Earlier trains lowered
 most of "an integer or boolean value" in the fragment walk

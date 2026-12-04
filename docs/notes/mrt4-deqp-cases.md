@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # RC14: the dEQP-GLES3 cases a draw-target count of 4 should change
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The expected-flip list for the board runs that set `DRAW_TARGETS` to 4 on the
 Pi 4 (V3D 4.2) and the AM62P (PowerVR BXS-4-64). It is a list, not a session
 record. Design: `docs/notes/mrt4-v3d-pvr.md` (section 4.4 is the probe).

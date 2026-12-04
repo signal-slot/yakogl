@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the small unowned dEQP-GLES2 refusal texts at `7b540fee` (references)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `e02af218`, `93bca01861b0e3ef3c387027a9791e6d065f900c`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: references, no compiler change** (plan #387, item `misc2-ref`;
 issues #7, #20). This note covers the ten small refusal texts of
 `mali-deqp-families.md` section 18.2 that no plan #387 item names as its

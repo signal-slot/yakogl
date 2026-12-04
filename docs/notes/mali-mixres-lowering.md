@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the MixedPrecision residue at 0179615c, case by case, and its steps (HOST-ONLY design)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `81b3ce1937caaeb46633326367e34bb4a469de73`, `2c0c659632fea5cffe35f036fe964a897c3b8065`, `81b3ce19`, `2c0c6596`, `3f9a40cc`, `3c0037fe`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item mixres-refs. This is a design note: nothing under `src/`
 changes. It adds 26 Mesa 26.2.1 references
 (`tools/mali/testdata/deqp_mixres_*`), pinned by `tests/mali_deqp_mixres.rs`,

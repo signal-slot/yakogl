@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: three mip levels a render for the PowerVR mipmap chain (design of candidate 2)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`, `074492c5`, `8b837abd`, `76ef6dac`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329 item pvr-mip-three-levels-design, issue #1199. Written 2026-11-07
 at main `0afc6847`. Every line number is that commit's. Since `4370107f` and
 `ea371491`, the commits of `am62p-slow-terrain.md` and `pvr-mip-tail-e1.md`,

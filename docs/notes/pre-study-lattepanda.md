@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: LattePanda (Intel integrated graphics)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d06ce6f1eb5eeffd4ebcfde345dc34a98131d106`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-12-03, main `f47c42e559`. Host research only: no file under `src/`
 or `tools/` changed, no board run, no board yet.
 
@@ -226,7 +228,7 @@ Sizes are against the done ports (`tools/cts/STATUS.md`, `CHANGELOG.md`).
 | 1 | x86-64 build of the driver module, OSAL and gate rows; Zephyr board definition from `intel_adl_crb` | new kind of work; no earlier port did it |
 | 2 | Host reference tool from Mesa's Intel compiler, and its gate row | as `pan_shc` |
 | 3 | `src/intel` power-up, page tables, one engine by execlists, one clear | as the "first light" of Mali / PowerVR |
-| 4 | Online back end `src/shaderc/online/intel`: instruction tables, register allocation | the largest item, as on every port |
+| 4 | Online back end `src/shaderc/online/intel` (not in the tree: removed or never committed): instruction tables, register allocation | the largest item, as on every port |
 | 5 | Frame: 3D state from `gen120.xml`, vertex fetch, textures, blend, depth | comparable to `src/mali/frame*.rs` |
 | 6 | Display plane | smaller than the Vivante or PowerVR display bring-up if question 3 is yes |
 | 7 | `gl_test` sweep, glmark2, dEQP-GLES2 on the board | as on the three ports at 0 failures |

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the residue of VaryingDuplicate, AttributeNumbering and LinkedVertexNotLowered
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `8180095c`, `cbb6b45b`, `2c0c6596`, `e8327e42`, `81b3ce19`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item varydupres-refs (ROADMAP stage 5, issue #7). Section 19.1 of
 `docs/notes/mali-deqp-families.md` (tip `e9033663`) counts three small texts
 with no item: `VaryingDuplicate` 50, `AttributeNumbering` 12 and

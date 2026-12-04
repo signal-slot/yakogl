@@ -66,7 +66,7 @@ comment at `pvr_fw_boot.c:584-592`).
 
 ## What the firmware image shows
 
-Studied on the host from the gitignored blob `driver/src/fw/pvr_fw_blob.h`
+Studied on the host from the gitignored blob `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed)
 (local copies and scripts: `build/fwprobe/`, gitignored scratch). The
 image is TI and Imagination property: no byte of it, no disassembly of
 it, is committed. The 32-bit decode below is exact; compressed forms

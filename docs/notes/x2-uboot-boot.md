@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Armadillo-X2: booting Zephyr from the eMMC through Atmark's U-Boot
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `dead0002`, `52bf7388`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #424, issue #23138, item A. This note covers what Atmark's U-Boot
 2020.04-at30 offers a one-boot hook on the Armadillo-X2. The hook is the
 Verdin iMX8M Plus form of `docs/standalone-boot.md` (`BOARD_BOOT=uboot-mmc`,

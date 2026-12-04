@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: the lazy raster store of a sampled render target, and every CPU reader it must serve
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `b9130d64`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design and test map for "Ranked fix proposals" 1 of `v3d-sampled-copies.md`
 (item v3d-lazy-raster-guard), read at main `b9130d64`. The change is made
 (item v3d-lazy-raster); "As built" at the end says how it differs from the

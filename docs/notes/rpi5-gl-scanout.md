@@ -467,7 +467,7 @@ must name `fmt=XBGR8888` after G1 (today's prints `fmt=XRGB8888`,
   (`driver/zephyr/lib/board/test/hvs6_dlist_write_mock.c`,
   `tools/v3d/check71.d/hvs6_dlist_write.sh`). Depends on nothing, not even
   P9. Plan item g1-xbgr.
-- **G2 — probe skeleton (needs P9).** New `tools/probes/rpi_5/rpi5_gl_scanout/`
+- **G2 — probe skeleton (needs P9).** New `tools/probes/rpi_5/rpi5_gl_scanout/` (not in the tree: removed or never committed)
   (main.c; prj.conf with the watchdog and `CONFIG_CACHE_MANAGEMENT` as
   `tools/probes/rpi_5/rpi5_scanout32/prj.conf:6-11`; CMakeLists; the s32
   overlay): the two buffers with guard rows, `gpu_map`, the sizes from

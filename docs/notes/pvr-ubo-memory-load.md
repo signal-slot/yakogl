@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR uniform blocks read by `ld` from memory
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `add6432`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-16, tip `b72adb59`. Plan #378 item `design-note`. This note is
 docs only: no code was changed and nothing was run (no `PCO_SHC`, no board).
 Mesa is the 26.2.1 tree (`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`, MIT; the

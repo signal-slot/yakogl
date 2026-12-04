@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the eleven `deqp_vsuniarr3_*` references (partly read plain matrix arrays)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: study, partly lowered** (plan #402, items `ref-vsuniarr3` and
 `lower-vsuniarr3`; issue #20). HOST-ONLY: nothing ran on the NanoPC-T6.
 Test: `tests/mali_deqp_vsuniarr3.rs`. Section 7 is the lowering.

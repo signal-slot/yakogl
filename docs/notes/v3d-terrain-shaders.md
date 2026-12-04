@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 4.2: glmark2 terrain's shaders, our counts against Mesa's, and a per-job render model
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `8c866224`, `bbba1ac2`, `4d266cda`, `bdfd8dd6`, `e043e1e8`, `895a73bc`, `d697bb50`, `c549a79a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item v3d-terrain-shader-study (#1209; ROADMAP.md stage 2, "Slow
 scenes"). `v3d-terrain-gpu.md` ("What was not done") says that no V3D
 instruction count of terrain's shaders exists. This note gives those counts

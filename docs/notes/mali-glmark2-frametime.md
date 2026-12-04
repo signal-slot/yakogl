@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): what glmark2's FrameTime measures on the panthor-gles pbuffer
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-08. Plan #332 item `frametime-note`, for the first glmark2-es2
 record of the NanoPC-T6 (issue #20, `driver/docs/nanopc-t6-mali.md`). It is a
 reading of the code, host research only: no board run, no file outside this

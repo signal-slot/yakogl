@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2 `varyload`: the 50 `fragment varying load or conversion` cases at 8ff01055
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-25. Plan #402 item `ref-varyload` (stage 5, issue #20, NanoPC-T6
 Mali-G610). It adds eight references (`tools/mali/testdata/deqp_varyload_*`,
 Mesa 26.2.1 drm-shim, GPU g610) and `tests/mali_deqp_varyload.rs`. It changes

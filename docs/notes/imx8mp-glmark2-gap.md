@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP glmark2: why terrain reads 250 ms and shadow/refract 500 ms a frame on the board against 1 to 2 ms of host CPU
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e95169`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 A desk study (2026-10-21, main `41e95169`; line numbers are that commit's).
 Nothing ran on a board and no code changed. Every millisecond below is an
 **estimate from the repository's own numbers**, not a board reading: the

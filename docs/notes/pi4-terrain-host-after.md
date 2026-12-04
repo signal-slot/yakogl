@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4 terrain: host counts around the render-into mark fix
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c4af4917`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item `pi4-terrain-host-after` (#1209). Host only, nothing ran on
 a board. The fix is `c6b16f71` (`gl: clear a texture slot's render-into mark
 when the slot is freed`, `src/gl/framebuffer.rs`); the commit before it is

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: `&&` of two compares in a mediump fragment shader (plan #367 lower-train-2, step BOOL_AND)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 glmark2 shadow fs `cf4b` tests `ShadowCoord.w > 0.0 && light_distance <
 sc_perspective.z` and picks the shadow factor 0.5 or 1.0 from that test.
 In a mediump shader, an `iand` of two 16-bit compare masks fell through

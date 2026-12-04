@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 3.0 `draw.random`: the 14 AM62P failures
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `6c9606f6`, `cd738b1a`, `24fbdcd6`, `925dbca9`, `96810ab2`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Cause analysis, no code. On the AM62P whole tree at `ad2b5ed`
 (`docs/es3/am62p-gles3-notpass.tsv`), `dEQP-GLES3.functional.draw.random.`
 {19, 36, 42, 71, 93, 94, 151, 167, 186, 202, 204, 207, 208} fail "Image

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the 188 dEQP-GLES3 shaders.texture_functions fails (SH-TEXFN), sub-causes and fix designs
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #400, item design-texfn. This is host-only reading at the integration tip
 `5f781c49` (2026-11-28). There was no board run and no source change. Every
 `file:line` below refers to that tree unless another commit is named.
@@ -327,7 +329,7 @@ not verified"):
 - The per-level twiddle of a POT volume is not in doubt here: dEQP's
   volumes are 64x32x32, POT.
 
-**Host test to add** (`tests/pvr_texfn_3d_default.rs`; features
+**Host test to add** (`tests/pvr_texfn_3d_default.rs` (not in the tree: removed or never committed); features
 `host-test,gpu-powervr,shaderc-online`). It uses the GL-API harness of
 `tests/pvr_native3d_sampler_words.rs`: a stand-in back end that packs the
 bind with `pvr::backend::texture_descriptor`. The switch stays at its

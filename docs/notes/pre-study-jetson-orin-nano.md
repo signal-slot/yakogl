@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: NVIDIA Jetson Orin Nano (Tegra234, GA10B)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `65ba8f34ec886ec72b2c07ddc8cf3d815c32869d`, `21d928824dc7ca3dc17603a53b11edc6641ace2d`, `65ba8f34`, `21d92882`, `6e071c0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-10-28, main `788d5ae7`; the `nvgpu` route and the firmware licence
 added 2026-12-03, main `27e620ab54`. Host research only: no file under `src/`
 or `tools/` changed, no board run, no board yet.
@@ -237,7 +239,7 @@ Agreement" and prints it. What that text says for this port:
 - 2.9: the software must not be used in a way that makes it subject to an
   open-source licence. So the files are never committed and never built into
   an Apache-2.0 artefact as source; they are supplied by the user from
-  NVIDIA's package and loaded at run time, as `driver/src/fw/pvr_fw_blob.h`
+  NVIDIA's package and loaded at run time, as `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed)
   is kept out of the tree for the PowerVR.
 - 2.10: not tested or certified by NVIDIA for critical applications; the
   text names automotive products among them. This is a disclaimer, not a
@@ -494,7 +496,7 @@ the done ports (`tools/cts/STATUS.md`, `CHANGELOG.md`).
 | 2 | Boot route and a loadable image (UEFI or U-Boot) | as the netboot / direct-boot notes; the unknown is the vendor chain |
 | 3 | `src/nvidia` power-up, firmware boot (ACR, PMU, FECS/GPCCS), channel, memory, one clear, after `nvgpu`'s `common/` and `hal/` behind our own OS layer | larger than the "first light" of Mali / PowerVR: the secure firmware boot and the GPFIFO setup are the new risks |
 | 4 | NAK-based reference tool and host row (section 5, item 1) | as `pan_shc` |
-| 5 | Online back end `src/shaderc/online/nvidia`: ISA tables, register allocation, scoreboards, SPH | the largest item; the Mali back end's per-feature notes (`docs/notes/mali-*.md`, over 30 files) show the long tail |
+| 5 | Online back end `src/shaderc/online/nvidia` (not in the tree: removed or never committed): ISA tables, register allocation, scoreboards, SPH | the largest item; the Mali back end's per-feature notes (`docs/notes/mali-*.md`, over 30 files) show the long tail |
 | 6 | Frame: 3D class state, vertex fetch, textures (TIC/TSC), blend, depth | comparable to `src/mali/frame*.rs` |
 | 7 | Display scan-out | UNREAD; may be as large as the Vivante or PowerVR display bring-up |
 | 8 | `gl_test` sweep, glmark2, dEQP-GLES2 on the board | the dEQP stage reached 0 failures on the three ports by the same route |

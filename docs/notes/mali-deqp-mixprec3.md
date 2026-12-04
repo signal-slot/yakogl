@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2 `mixprec3`: FS mixed precision and fragment varying loads at 8ff01055
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `f8138baa`, `1b1c1828`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-24. Plan #402 item `ref-mixprec3` (stage 5, issue #20, NanoPC-T6
 Mali-G610) added the references and the test; section 5 is the lowering
 that item `lower-mixprec3` made from them. The

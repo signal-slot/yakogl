@@ -300,7 +300,7 @@ All of them run with
 unless the item says otherwise.
 
 1. **Raw-32F pack compiles** (`src/shaderc/online/powervr` unit test, or a
-   new `tests/pvr_color_buffer_float.rs`). An `out highp vec4` and an
+   new `tests/pvr_color_buffer_float.rs` (not in the tree: removed or never committed)). An `out highp vec4` and an
    `out highp vec2`, compiled under the U32x4 and U32x2 integer keys, give
    exactly 4 and 2 pixel-output moves of the colour registers, with no
    conversion instruction. This is the open question of section 2.
@@ -321,7 +321,7 @@ unless the item says otherwise.
      and an R11F_G11F_B10F frame get (P4).
    `src/pvr/backend_csbgen_tests.rs:225-241` (`PBE_PACKMODE_F32` as the
    default float arm) must learn the new arms.
-3. **GL draw through the mock back end** (`tests/pvr_color_buffer_float.rs`,
+3. **GL draw through the mock back end** (`tests/pvr_color_buffer_float.rs` (not in the tree: removed or never committed),
    new, modelled on `tests/es3_color_buffer_float_v3d.rs`):
    - the extension is listed;
    - for each of R32F, RG32F (renderbuffer, and texture in the RGBA32F

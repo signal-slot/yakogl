@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): fragment-shader integer/boolean refusals at `8ff01055`: shapes and Mesa references
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `c47e81bd`, `93bca01861b0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **HOST-ONLY.** Plan #402 item `ref-fsint` (issue #20, ROADMAP stage 5). This
 is a study with references. It makes no compiler change. The case lists and
 board statuses come from the NanoPC-T6 slices

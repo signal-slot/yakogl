@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: the 7 `qualification_order.variables.valid` fails (S-E) are a repeated output write over the constant registers
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #400, item `cause-centroid`. Read-only: no code changes here. It gives
 the cause of the seven AM62P (PowerVR BXS-4-64) dEQP-GLES3 Fail lines that
 `tools/cts/am62p-notpass-causes.py` files under **S-E** ("centroid scalar

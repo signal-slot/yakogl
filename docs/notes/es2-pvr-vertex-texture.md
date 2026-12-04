@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the 45 dEQP-GLES2 texture.vertex.2d failures (host diagnosis)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `225d1ec8b`, `01a12a3d`, `40dd2107`, `89d518ee`, `dcaafa41`, `d60b9d76`, `ab43a20c5`, `7af5e841`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-10-12): finished record; the fix proposed below was not
 taken.** Re-landed from integration (`225d1ec8b`, ccfarm
 `01a12a3d-3d08-71f6-915b-e03cdf1dcc78`). Main reached the same cause and

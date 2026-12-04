@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: a shadow look-up that compares per texel (PCF) — 2D, 2D arrays, mipmap filters, mirrored repeat and cubes
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d7b2cf8b`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design as built, plan #325 items `pcf-mip` (`919db72b`), `pcf-cube`
 (`43af85d7`) and this note (`docs-rt-rows`), over the first arm
 (`d7b2cf8b`). Written 2026-11-18 on the integration tip `56bed483`. It

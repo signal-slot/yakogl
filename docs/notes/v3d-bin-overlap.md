@@ -44,7 +44,7 @@ source tree here; only the packet XML under `third_party/mesa-26.2.1` was read.
 5. **(e) Files and owners:**
    - `src/osal/zephyr_v3d.c` (no plan named as its holder).
    - `src/v3d/backend.rs` and `src/v3d/kick.rs` (plan #308).
-   - `driver/src/v3d/v3d_kick.h` and `v3d_hw.c` only if their shared
+   - `src/v3d/v3d_kick.h` and `v3d_hw.c` only if their shared
      definitions change (plan #321).
    - `driver/samples/zephyr/glmark2/src/main.cpp` to print `bin` and `prep`
      (plan #328).
@@ -420,7 +420,7 @@ each `glmark2-jobs` entry. Then read frame 10 of terrain:
 | `src/osal/zephyr_v3d.c` | two-stage in-flight records, the ISR's FLDONE rule, per-job overflow shares, `start_job` split into bin and render, the fence order of (c) 5, ring stamps | not in any plan's list in the plan text; plan #321 holds `driver/src/v3d/**` and `driver/zephyr/lib/board/**`, not `src/osal` |
 | `src/osal/zephyr_v3d.h` | ring struct field (FLDONE-to-render wait), if added | same as above |
 | `src/v3d/backend.rs` | second tile area (alloc at `:6399-6412`), per-job choice written into the kick (`:3384-3391`) and the RCL (`:2704`), the overlap bit from the job's shaders | **plan #308** (`src/v3d/**`) |
-| `src/v3d/kick.rs`, `driver/src/v3d/v3d_kick.h` | the flag in `pad` | #308 (Rust side); **plan #321** (`driver/src/v3d/**`) for the C header |
+| `src/v3d/kick.rs`, `src/v3d/v3d_kick.h` | the flag in `pad` | #308 (Rust side); **plan #321** (`driver/src/v3d/**`) for the C header |
 | `driver/src/v3d/v3d_hw.c` | none needed: `v3d_submit_bin` and `v3d_submit_render` take addresses already (`:401-430`) | #321 |
 | `driver/samples/zephyr/glmark2/src/main.cpp` | `bin` and `prep` in `print_jobs` (the confirming print; can land first, alone) | **plan #328** (`driver/samples/zephyr/glmark2/**`) |
 | `zephyr/Kconfig` | the overflow split or a block count per area (`:272-280`) | not named in the plan text |

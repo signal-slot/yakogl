@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2: the vertex uniform-array refusal, the residue after unif2 M1 (vsunifarr-design)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `224cc3f7`, `93bca01`, `c47e81bd`, `2a662a66`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item `vsunifarr-design`: a design and Mesa references, no compiler
 change. Nothing under `src/` changed and no board ran. The references are
 `tools/mali/testdata/deqp_vsuarr_*`, pinned by `tests/mali_deqp_vsuarr.rs`.

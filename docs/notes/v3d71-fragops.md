@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The V3D 7.1 fragment-op draw state, as Mesa's v3d driver emits it
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design input behind refs71b (the Mesa 7.1 reference dumps, `9e8c8fc9`) and
 compose71d (the composition into the 7.1 back end: `src/v3d/draw71.rs`,
 `glue71.rs`, `fill71.rs`, `table71.rs` and the C job builder
@@ -369,10 +371,10 @@ adds the test that pins it against the dump. Each new pin is a new
 |---|---|---|
 | `tests/v3d71_job71_cfgbits.rs` | the C job's `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG`, `COLOR_WRITE_MASKS`, `STENCIL_CFG` and `DEPTH_OFFSET` at every draw of `gl_blend`, `gl_blendsub`, `gl_depthfunc`, `gl_depthfuncs` and `gl_stencilops` through glue71 and fill71, with job71_fixed's harness. It is the state-level pin of G1 (fixed at `a6719ad9b`): it checks the depth write mask the C builder reads; the packet bytes the C job emits are pinned by `tests/v3d71_cjob_fragstate.rs` | no new reference |
 | `tests/v3d71_cjob_fragstate.rs` | the bytes the C job writes for `CFG_BITS`, `BLEND_ENABLES`, `BLEND_CFG` and `COLOR_WRITE_MASKS` at one draw, decoded from the binning list and compared with Mesa's dumps or draw71's packed bytes: `gl_defaults`, `depth_less`, `depth_equal`, `blend_src_alpha_one_minus_src_alpha`, `color_mask_red_alpha`. It is the byte pin of G1 (fixed at `a6719ad9b`); G2 to G5, G7 and G8 are not asserted | no new reference |
-| `tests/v3d71_blend_dstalpha.rs` | R-b's factors through glue71 and fill71; R-a's two packets once the C builder writes them (an `#[ignore]` gap test until then) | R-a, R-b |
-| `tests/v3d71_depthoffset.rs` | R-c's `DEPTH_OFFSET` (f187 units and factor, `limit` 0) and the point and line `CFG_BITS` bits (G4), with draw71 and the C job side by side | R-c |
-| `tests/v3d71_blendcolor.rs` | R-d's per-draw `BLEND_CONSTANT_COLOR` from the C job, and glue71's clamp (G5) | R-d |
-| `tests/v3d71_cfgbits_gles.rs` | `Z Clipping mode` 1, `Z Clamp` 0, `Depth Bounds` 0, `Line Rasterization` 0, provoking vertex 0 in every draw of every `tools/v3d/pi5/gl_*.clif` (a guard for G6) | none |
+| `tests/v3d71_blend_dstalpha.rs` (not in the tree: removed or never committed) | R-b's factors through glue71 and fill71; R-a's two packets once the C builder writes them (an `#[ignore]` gap test until then) | R-a, R-b |
+| `tests/v3d71_depthoffset.rs` (not in the tree: removed or never committed) | R-c's `DEPTH_OFFSET` (f187 units and factor, `limit` 0) and the point and line `CFG_BITS` bits (G4), with draw71 and the C job side by side | R-c |
+| `tests/v3d71_blendcolor.rs` (not in the tree: removed or never committed) | R-d's per-draw `BLEND_CONSTANT_COLOR` from the C job, and glue71's clamp (G5) | R-d |
+| `tests/v3d71_cfgbits_gles.rs` (not in the tree: removed or never committed) | `Z Clipping mode` 1, `Z Clamp` 0, `Depth Bounds` 0, `Line Rasterization` 0, provoking vertex 0 in every draw of every `tools/v3d/pi5/gl_*.clif` (a guard for G6) | none |
 
 ## 5. Not decided here (decisions for the owner or a later item)
 

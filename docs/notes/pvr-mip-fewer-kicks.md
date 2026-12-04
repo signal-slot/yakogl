@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: GPU-render-only ways to make the PowerVR mipmap chain in fewer kicks (a study)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`, `d3b8d4b2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Written 2026-11-07 from the code at `d83e25b5` (line numbers are that
 commit's) and the vendored headers, read only. No code changed and no board
 was run. Two routes are out of scope and are not repeated here: path A, the

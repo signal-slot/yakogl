@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4: the `fbo.blit.*` not-pass rows, their causes, and what a V3D-side blit would fix
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `925dbca9`, `da14d65e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Research for plan #330, item v3d-fbo-blit-note. Read at main `434d2695`. No
 code was changed and nothing ran on a board. Every statement marked **[inferred]**
 comes from reading the code against the dEQP source, not from a Pi 4 message:

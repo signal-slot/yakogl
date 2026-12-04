@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali Valhall: a vertex-stage look-up at a coordinate with a constant lane
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `200f180f`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Case 149 `vsunits` (sixteen vertex samplers, #32; issue #33) refuses with
 `MaliError::TexVertexConstant` ("a vertex shader look-up at a coordinate with
 a constant lane (a shape no reference draws) is not lowered yet"). This note

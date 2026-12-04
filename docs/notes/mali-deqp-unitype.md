@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): dEQP-GLES2 uniform type and precision refusals
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0`, `2a662a66`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #377 item `study-unitype` (issue #20, stage 5 of issue #7). This is a
 study only. It changes no code and records no reference. It takes three
 compile refusals from the whole-tree NanoPC-T6 run at `37305608`

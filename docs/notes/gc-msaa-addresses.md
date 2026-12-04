@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # gc-msaa-addresses: case 16's 4x stream against Mesa's etnaviv (issue #4)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ab43a20c5`, `e3efeaad`, `aed962e2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date: 2026-10-12. Host only; no board run was made for this record.
 
 ## Question

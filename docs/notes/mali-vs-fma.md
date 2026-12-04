@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the vertex fused multiply-add (`ffma`) the vertex walk refuses
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The vertex half of `notes/mali-alu-ops.md`'s `ffma` row, for the glmark2
 vertex shaders that `src/shaderc/online/mali/nir.rs` refuses with
 `MaliError::FusedMultiplyAdd` (#33, plan #336 `ana-vsfma`). Written from the

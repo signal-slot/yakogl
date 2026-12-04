@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: the display path, LTDC to HDMI (P8 groundwork)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0063536697f1`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status (2026-11-12): a host study from ST's sources; nothing here has run
 on the board.** It is the design note a later port (roadmap P8, pre-study Q7,
 issues #1281 and #7) relies on: what the path is made of, which register
