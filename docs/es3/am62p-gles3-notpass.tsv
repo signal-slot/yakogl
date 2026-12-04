@@ -17,8 +17,7 @@
 # rows 40-40: build df957890, run 2026-12-01
 # rows 41-41: build 5b557b96, run 2026-12-04
 # rows 42-42: build b25997e4, run 2026-11-28
-# rows 43-44: build 77956ef0, run 2026-12-04
-# rows 45-45: build b25997e4, run 2026-11-28
+# rows 43-45: build 77956ef0, run 2026-12-04
 # 4th column: the cause family (docs/es3-cts-failures.md, 'AM62P failures by cause
 # family'); 'legit-notsupported-*' is a NotSupported that ES 3.0 allows.
 NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245	legit-notsupported-draw-buffers-indexed
