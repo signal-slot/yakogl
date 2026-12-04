@@ -411,40 +411,67 @@ Written at `a54d9357`. Every figure is a host count or cited from a note;
 ### What landed
 
 - `9cdeff6d` (W1-W5: `src/vivante/tiled_rt.rs`, `early_z.rs`) behind the knob
-  `gc_tiled_rt`, default off (`src/vivante/backend.rs:455`); `342c286a` and
-  `ad0e070e` after it (see `gc-slow-terrain.md`, same section).
-- `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene.
-- Plan #328's wide depth-resolve loads are in `src/vivante/ds_cache.rs:742-777`
+  `gc_tiled_rt`, default off (`gc_debug_tiled_rt`, `src/vivante/backend.rs:483`);
+  `342c286a` and `ad0e070e` after it (see `gc-slow-terrain.md`, same
+  section). Since then: W12a's no-colour arm (`backend::depth_only_tiled`,
+  `44d81e41f`; test `36d69654f`), and the knobs `gc_tiled_sample` (W10),
+  `gc_chain_open_kick` (C5) and `gc_tiled_chain` (W11), all default off.
+  Their host counts are in the section "gc_tiled_chain on the host" below
+  and in `gc-slow-host-counts.md`, "Knob combinations".
+- `tests/gc_scene_kicks_tiled.rs` counts knob off and on per scene (header
+  table); `tests/gc_scene_kicks_chain.rs` adds the chain columns.
+- Plan #328's wide depth-resolve loads are in `src/vivante/ds_cache.rs:1230-1260`
   (`resolve_row`, `as_chunks::<4>` with `from_ne_bytes`). The 350 to 1000 ms
   of cause 1 above was estimated for the byte loads before them; the host
   cannot say what remains. That is the first X2 number to read.
 
 ### The measured cause, as the host gives it
 
-- **The knob takes refract's passes and shadow's colour passes not at all; shadow's
-  depth-only pass takes W12a's no-colour arm.** `tiled_rt_spec`
-  (`src/vivante/backend.rs:736-750`) and `tiled_rt.rs:140-147` accept a
-  4-byte colour target with the depth test on; refract's passes (1600x1200)
-  render with a depth **texture**, which `ds_cache::pe_private`
-  (`src/vivante/ds_cache.rs:263-270`) refuses. Shadow's depth-only pass has no
-  colour target and gets a super-tiled depth surface with early depth
-  (`backend::depth_only_tiled`, commit `44d81e41f`): 1 draw with early depth and
-  no RS copy, pinned by `tests/gc_scene_kicks_tiled.rs` (header and the
-  depth-only test, commit `36d69654f`).
-- **Counts, a frame, knob off and on, identical** (`:26-42`, `Lag`): shadow
-  2 kicks, 1 wait outside the swap, 1 CPU depth resolve, RS other 3, 3 draws;
-  refract 3 kicks, 1 wait, 1 resolve, RS other 4, 12 draws; RS tile-in, copy
-  back and early-depth draws 0 in both. The ceilings are 3 and 4 kicks
-  (`:80-87`).
+- **With the knob on, refract's passes are not taken; shadow's depth-only
+  pass is.** Earlier text of this section said the knob took neither
+  scene's passes; that held until W12a's no-colour arm (`44d81e41f`) and is
+  stated as the header of `tests/gc_scene_kicks_tiled.rs` states it now.
+  `tiled_rt_spec` (`src/vivante/backend.rs:993-1011`) and
+  `tiled_rt::spec_of` (`src/vivante/tiled_rt.rs:156`) accept a 4-byte colour
+  target with the depth test on; refract's 1600x1200 pass has a colour
+  target and a depth **texture**, which `ds_cache::pe_private`
+  (`src/vivante/ds_cache.rs:273-280`) refuses, and it is not a depth-only
+  pass, so its stream is the knob-off one in count. Shadow's depth pass has
+  no colour target, so it is not a colour shadow at all; it is the no-colour
+  arm (`backend::depth_only_tiled`, `backend.rs:1020`): a 32-bit TILED
+  depth-only surface, super-tiled under SINGLE_BUFFER(2), with early depth.
+  It is pinned as 1 draw with a tiled shadow and 1 with early depth, with no
+  RS tile-in or copy back (`shadow_depth_only_pass_takes_the_tiled_arm`
+  and `shadow_with_gc_tiled_rt_on_beside_off`,
+  `tests/gc_scene_kicks_tiled.rs`; the window's two draws stay linear).
+  The depth texture is then sampled from the surface in place (dtpu mode 4,
+  `depth_sample::tiled_view_binding`). The RS resolve of the tiled colour
+  targets the first version of this bullet had in mind belongs to terrain
+  only (2 tile-in and 2 copy backs there).
+- **Counts, a frame, `Lag`, knob off and on, the same in kicks and RS jobs**
+  (`tests/gc_scene_kicks_tiled.rs` header table, `:35-48`): shadow 2 kicks,
+  RS other 3, 3 draws, RS tile-in and copy back 0; refract 3 kicks, RS other
+  4, 12 draws. What moves is shadow's draws with a tiled shadow and with early
+  depth, 0 to 1 each; refract 0 to 0. The ceilings are 3 and 4 kicks
+  (`OFF_SHADOW_LAG` and `OFF_REFRACT_LAG`, `:100-107`). The older counts of this section
+  (1 wait and 1 CPU depth resolve in each scene) are mode 0's; under the
+  depth-sample product default (dtpu mode 4) the pins are 0 CPU depth
+  resolves (shadow: 0 waits outside the swap, 1 in it; refract: 2 outside, 1
+  in it), the same knob off and on. The chain, C5 and `gc_tiled_sample` change
+  neither scene's shadow counts and only C5 moves refract (3 kicks to 2);
+  see "gc_tiled_chain on the host" below, not repeated here.
 - **What dominates stays:** the CPU depth resolve of a 1600x1200 depth
-  texture (cause 1, above; 1.92 M texels), and the GPU work of 10 to 25 ms
-  (shadow) and 15 to 40 ms (refract), neither moved by W4/W5. The lever is
-  depth-sample-gc (`gc-depth-sample-wire.md`; `gc-depth-sample.md`).
+  texture where the dtpu default is off (cause 1, above; 1.92 M texels), and
+  the GPU work of 10 to 25 ms (shadow) and 15 to 40 ms (refract), which
+  neither W4/W5 nor the no-colour arm moved on the board (session A section
+  below). The lever is depth-sample-gc (`gc-depth-sample-wire.md`;
+  `gc-depth-sample.md`).
 
 ### Predicted gain
 
-`gc-slow-host-counts.md:541-601`: **0 ms** for both. Even if early depth took
-the depth pass, the cited range is 0 to 1 ms (shadow) and 0 to 2 ms
+`gc-slow-host-counts.md`, "Shadow" and "Refract" under "Predicted effect of
+gc_tiled_rt": **0 ms** for both. Early depth does take shadow's depth pass
+with the knob on; the cited range is 0 to 1 ms (shadow) and 0 to 2 ms
 (refract). Reading rule: a difference within the spread of repeated runs is
 the prediction; a slowdown of 0.2 to 1 ms (800x600) or 1 to 4 ms (1600x1200)
 a job would be a tiled shadow the host does not show.
@@ -687,3 +714,45 @@ console figures above and in `x2-glmark2-slow-scenes.md`.
   (shadow) and 45.4 of 46.5 ms (refract). Shadow's 33.3 ms is two 60 Hz periods.
 - **Verdict.** No run ended `verdict=done` and gl_test 3, 44 and 169 were not
   run: session A is not green, and the figures are not judged.
+
+## gc_tiled_chain on the host (W11, `8ba73f258`)
+
+`gc_tiled_chain` (W11, a tiled mip chain for sampled textures, default off)
+landed in `8ba73f258`. Its host counts are pinned in
+`tests/gc_scene_kicks_chain.rs`. Both of that file's columns, "chain off" and
+"chain on", already have `gc_tiled_rt` and `gc_tiled_sample` on
+(`tests/gc_scene_kicks_chain.rs:5-8`, `:30-35`), so its "chain off" column is
+not `gc_tiled_rt`'s off column. `Lag` counts, `Done` in brackets (kicks,
+waits outside the swap, waits in the swap):
+
+| scene | chain off and on, C5 off | chain off and on, C5 on | RS tile-in / copy back / other, draws, tiled shadow, early depth |
+|---|---|---|---|
+| shadow | 2, 0, 1 (`Done` 2, 0, 0) | the same | 0 / 0 / 3, 3, 1, 1 |
+| refract | 3, 2, 1 (`Done` 3, 0, 0) | 2, 0, 1 (`Done` 2, 0, 0) | 0 / 0 / 4, 12, 0, 0 |
+
+Lines: shadow `tests/gc_scene_kicks_chain.rs:102-104` (counts) and `:109-112` (the
+four columns); refract `:120-122` (counts) and `:127-130` (the four
+columns), C5 off at `:127` and `:129`, C5 on at `:128` and `:130`.
+
+Beside them, `tests/gc_scene_kicks_tiled.rs` pins `gc_tiled_rt` off and on:
+shadow off 2 kicks, 0 waits, 1 swap wait, stream 0 / 0 / 3, 3 draws, 0 tiled,
+0 early depth (`:273`); on the same with 1 tiled-shadow draw and 1 early-depth
+draw (`:274`); with `gc_tiled_sample` on the same as on (`:275`). Refract off,
+on and on with sample: 3 kicks, 2 waits outside the swap, 1 in it, stream
+0 / 0 / 4, 12 draws, 0 tiled, 0 early depth (`:297-299`). So the chain
+columns equal the `gc_tiled_rt`-on pins (shadow `:274`, refract `:298`)
+count for count; only C5 moves refract (to 2 kicks and no wait outside the
+swap, `tests/gc_scene_kicks_tiled.rs:300`).
+
+What the knob changes, in the test headers' words:
+
+- **shadow:** "the chain changes nothing (no chain of a shadowed texture); the
+  depth-only pass is tiled with early depth in every column"
+  (`tests/gc_scene_kicks_chain.rs:98-99`).
+- **refract:** "the chain changes nothing; only C5 does (3 kicks to 2)"
+  (`tests/gc_scene_kicks_chain.rs:117`); the file header says the same for
+  both scenes, "Shadow and refract do not move" (`:15`).
+
+The only scene the chain moves is terrain (its 2 RS copy backs go,
+`tests/gc_scene_kicks_chain.rs:12-15`, `:92-93`); see `gc-slow-terrain.md`.
+These are host counts; no X2 millisecond exists for the chain.

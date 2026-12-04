@@ -7812,6 +7812,67 @@ struct VsState {
     varyings: [Option<[Val; 4]>; MAX_VARYINGS],
 }
 
+/// The walk's live state ([`walk`]): its locals (in the scratch arena) and
+/// its outputs. [`VsState`] is 16 kB at [`MAX_LOCALS`], so the walk saves
+/// and restores it in place, through these, rather than in temporaries on
+/// its own frame (clippy's `large_unopt_stack_frames`).
+struct VsLive<'a> {
+    locals: &'a mut [[Val; 4]; MAX_LOCALS],
+    position: &'a mut Option<[Val; 4]>,
+    point_size: &'a mut Option<Val>,
+    varyings: &'a mut [Option<[Val; 4]>; MAX_VARYINGS],
+}
+
+impl VsLive<'_> {
+    /// Copies the live state into `s`.
+    fn save(&self, s: &mut VsState) {
+        s.locals.copy_from_slice(&self.locals[..]);
+        s.position = *self.position;
+        s.point_size = *self.point_size;
+        s.varyings.copy_from_slice(&self.varyings[..]);
+    }
+
+    /// Makes `s` the live state.
+    fn restore(&mut self, s: &VsState) {
+        self.locals.copy_from_slice(&s.locals);
+        *self.position = s.position;
+        *self.point_size = s.point_size;
+        self.varyings.copy_from_slice(&s.varyings);
+    }
+}
+
+/// The [`VsIf`] of an `if` the walk enters, on condition `cond`, made in
+/// its arena slot: no then side yet, no operations walked. Its `pre` is
+/// for the caller to fill ([`VsLive::save`]).
+fn vs_if_slot(slot: &mut Option<VsIf>, cond: Val) -> &mut VsIf {
+    let f = slot.get_or_insert_with(|| VsIf {
+        cond,
+        pre: VsState {
+            locals: [[Val::Undef; 4]; MAX_LOCALS],
+            position: None,
+            point_size: None,
+            varyings: [None; MAX_VARYINGS],
+        },
+        then: None,
+        alu: [0; 2],
+    });
+    f.cond = cond;
+    f.then = None;
+    f.alu = [0; 2];
+    f
+}
+
+/// An empty [`VsState`], built in the arena slot it fills (never on the
+/// walk's frame).
+fn vs_state_slot(slot: &mut Option<VsState>) -> &mut VsState {
+    slot.get_or_insert_with(|| VsState {
+        locals: [[Val::Undef; 4]; MAX_LOCALS],
+        position: None,
+        point_size: None,
+        varyings: [None; MAX_VARYINGS],
+    })
+}
+
 /// The join of a flattened `if` (`nir_opt_peephole_select`): a value both
 /// sides leave equal is kept, another is `bcsel(c, then, else)`, the
 /// `CSEL.u32.eq` of va_lower_isel (vsarith_188_predif: one per differing
@@ -9223,6 +9284,9 @@ fn walk<'s>(
      * stack threshold) a flattened `if` ([`vs_steps`]): its condition, the state before it
      * and its then side's; `phis`, the varying lanes it wrote ([`vs_join`]) */
     let ifs = scratch.alloc_filled(VS_IF_DEPTH, None::<VsIf>).map_err(|_| MaliError::OutOfScratch)?;
+    /* the else side's state as an `if` is joined ([`vs_join`]), in the
+     * arena for the same reason */
+    let join = &mut scratch.alloc_filled(1, None::<VsState>).map_err(|_| MaliError::OutOfScratch)?[0];
     let mut nifs = 0usize;
     let mut phis = 0u64;
     /* the constant lanes of a mediump vector stored beside computed ones,
@@ -9603,34 +9667,50 @@ fn walk<'s>(
             Step::If(c) => {
                 /* a 16-bit mask as its 32-bit `i2i32` ([`vs_widen`]) */
                 let cond = vs_widen(&mut vs, lane(w, c, 0))?;
-                let f = ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?;
-                *f = Some(VsIf {
-                    cond,
-                    pre: VsState { locals: *w.locals, position, point_size, varyings },
-                    then: None,
-                    alu: [0; 2],
-                });
+                let f = vs_if_slot(ifs.get_mut(nifs).ok_or(MaliError::ControlFlow)?, cond);
+                let live = VsLive {
+                    locals: w.locals,
+                    position: &mut position,
+                    point_size: &mut point_size,
+                    varyings: &mut varyings,
+                };
+                live.save(&mut f.pre);
                 nifs += 1;
                 continue;
             }
             Step::Else => {
                 let f = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                f.then = Some(VsState { locals: *w.locals, position, point_size, varyings });
-                let p = f.pre;
-                (*w.locals, position, point_size, varyings) = (p.locals, p.position, p.point_size, p.varyings);
+                let mut live = VsLive {
+                    locals: w.locals,
+                    position: &mut position,
+                    point_size: &mut point_size,
+                    varyings: &mut varyings,
+                };
+                live.save(vs_state_slot(&mut f.then));
+                live.restore(&f.pre);
                 continue;
             }
             Step::EndIf => {
                 nifs = nifs.checked_sub(1).ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let f = ifs[nifs].take().ok_or(MaliError::Defect(Defect::IrIndex))?;
-                let (p, t) = (&f.pre, f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?);
-                let mut e = VsState { locals: *w.locals, position, point_size, varyings };
+                /* the `if` left stays in its slot (the next `if` at this
+                 * depth remakes it, [`vs_if_slot`]); those around it are
+                 * `around` */
+                let (around, rest) = ifs.split_at_mut(nifs);
+                let f = rest.first_mut().and_then(Option::as_mut).ok_or(MaliError::Defect(Defect::IrIndex))?;
+                let t = f.then.as_ref().ok_or(MaliError::Defect(Defect::IrIndex))?;
+                /* the live state is the else side's */
+                let mut live = VsLive {
+                    locals: w.locals,
+                    position: &mut position,
+                    point_size: &mut point_size,
+                    varyings: &mut varyings,
+                };
                 /* the operations this `if` leaves in its parent's side */
                 let left = match f.cond {
                     /* a folded condition: the side it picks */
                     Val::Const(c) => {
                         if c != 0 {
-                            e = *t;
+                            live.restore(t);
                         }
                         f.alu[usize::from(c == 0)]
                     }
@@ -9644,9 +9724,11 @@ fn walk<'s>(
                         /* one under another kept `if`: its selects are
                          * noted, and refused at the end of the walk when an
                          * output reads one (`nested`, below) */
-                        let under = ifs[..nifs].iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
+                        let under = around.iter().flatten().any(|o| !matches!(o.cond, Val::Const(_)));
                         let first = vs.n;
-                        vs_join(&mut vs, f.cond, p, t, &mut e, &mut phis)?;
+                        let e = vs_state_slot(join);
+                        live.save(e);
+                        vs_join(&mut vs, f.cond, &f.pre, t, e, &mut phis)?;
                         if under && vs.n > first {
                             *nested.get_mut(nnested).ok_or(MaliError::ControlFlow)? = (first as u16, vs.n as u16);
                             nnested += 1;
@@ -9658,18 +9740,18 @@ fn walk<'s>(
                         if let Some(kl) = kept_loop.as_mut().filter(|kl| kl.next != Val::Undef) {
                             let n = kl.npair;
                             for q in kl.pair_at[..n].iter_mut() {
-                                if e.locals[usize::from(q.0)] != p.locals[usize::from(q.0)] {
+                                if e.locals[usize::from(q.0)] != f.pre.locals[usize::from(q.0)] {
                                     q.1 = vs.len as u16;
                                 }
                             }
                         }
+                        live.restore(e);
                         f.alu[0] + f.alu[1] + 1
                     }
                 };
-                if let Some(o) = nifs.checked_sub(1).and_then(|i| ifs[i].as_mut()) {
+                if let Some(o) = around.last_mut().and_then(Option::as_mut) {
                     o.alu[usize::from(o.then.is_some())] += left;
                 }
-                (*w.locals, position, point_size, varyings) = (e.locals, e.position, e.point_size, e.varyings);
                 continue;
             }
         };
