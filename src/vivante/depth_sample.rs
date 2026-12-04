@@ -200,6 +200,20 @@ pub fn gc_depth_sampled(id: u32, w: u32, h: u32) -> bool {
 /// docs/notes/gc-depth-sample-wire.md). NEVER (op 0) and ALWAYS (op 7) give a
 /// constant whatever the depth, so they take the view; so does a binding with
 /// compare_op 0 that was built from `GlesTextureBind::ZERO`.
+///
+/// The compare is done in the texture engine (`texture::samp_ctrl0_word`,
+/// docs/notes/gc-shadow-compare.md 4.1), on the D24X8 view as Mesa's route
+/// does for fixed-point depth, and the refusal still stands for that route:
+/// what is short is the view's bits, not the place of the compare. Verdict
+/// code 3 has the X2's D24X8 view answer with 16 of the 24 bits; nothing
+/// measured says the TE's compare unit reads more than its filter returns,
+/// and a 24-bit texture's compare needs the 24 (dEQP's texture.shadow
+/// counts the format's bits). A DEPTH_COMPONENT16 texture would need only
+/// 16, but its binding cannot say so: every depth texture is the R32F class
+/// with bit 3 set, so lifting the refusal for 16 bits needs the depth's
+/// bit count from src/gl (#397's compare-aware answer would also keep such a
+/// reader on the CPU resolve instead of refusing the draw). NEVER and ALWAYS
+/// take the view with the compare bits on (their result is the constant).
 pub fn exact_depth_reader(t: &GlesTextureBind) -> bool {
     t.compare_op & 16 == 0 && !matches!(t.compare_op & 7, 0 | 7)
 }
