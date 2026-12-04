@@ -21,8 +21,10 @@
 //! at src/gl/draw.rs:5147 and per target by `per_target_masks`, draw.rs:2747;
 //! `int_clear_channels`, draw.rs:2977, for clears). `state.rs` never sees the
 //! format's channels, so these tests, which feed `state.rs` the untrimmed GL
-//! mask, still pin the V3D side as taking only alpha out. Renderbuffers and
-//! R8/RG8/RGB8/R16F/RG16F... textures are not trimmed by the GL core.
+//! mask, still pin the V3D side as taking only alpha out. R8, RG8 and RG16F
+//! textures are trimmed by the GL core too on the V3D build
+//! (`narrow_color_channels`, tests/es3_fbo_render_pi4_v3d.rs); renderbuffers
+//! and RGB8/R16F/RGB16F... textures are not.
 //!
 //! Two kinds of test. The plain ones pin today's behaviour: the V3D takes
 //! only alpha out of the write mask (`st.colormask &= 0x7` when the target
