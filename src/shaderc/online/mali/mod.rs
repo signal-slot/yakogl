@@ -1503,14 +1503,19 @@ fn is_float_uniform(gl_type: u16) -> bool {
 /// `FADD.f32 r0.h0, u2.w0, 0x0.neg` and `FADD.f32 r1.h0, u2.w1, 0x0.neg`).
 /// The routes of a colour of booleans and of integers' floats pair them
 /// anyway: a value Mesa's, words not. A built-in's members (`gl_DepthRange`)
-/// are not a struct uniform's here.
-fn reads_member_words_apart(m: &ir_mod::Module<'_>, f: &nir_fs::Fs<'_>) -> bool {
+/// are not a struct uniform's here, nor a bool or bvec member's words: Mesa
+/// reads each one whole as an operand of the `LSHIFT_AND/OR.i32` chains,
+/// with no narrowing to pair (deqp_fsunif5_struct_in_array_fs; a `bvec4`,
+/// 0x8B59, is no float either, which [`is_float_uniform`]'s range misses).
+/// With `bools` they count as before (`Fs::bool_words_apart`).
+fn reads_member_words_apart(m: &ir_mod::Module<'_>, f: &nir_fs::Fs<'_>, bools: bool) -> bool {
     let member = |d: u16| {
         m.uniforms.iter().any(|u| {
             u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
                 && u.name.contains('.')
                 && !u.name.starts_with("gl_")
                 && is_float_uniform(u.gl_type)
+                && (bools || !matches!(u.gl_type, 0x8B56..=0x8B59))
                 && d >= u.dword_off
                 && d < u.dword_off + u.dwords.max(1)
         })
@@ -1853,7 +1858,8 @@ fn compile_stage<'s>(
              * (`FsPrecision::fp32_uniforms`), not fp16 halves the code would
              * read as fp32 words (linkage.uniform_struct) */
             let highp = |name: &str| fp32(name);
-            let member = if reads_member_words_apart(m, &f) { Err(MaliError::FsUniform) } else { Ok(()) };
+            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
+            f.bool_words_apart = reads_member_words_apart(m, &f, true);
             member
                 .and_then(|()| nir_fs::convert_inputs16(&mut f, matrix_inputs(m)))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
@@ -1864,7 +1870,7 @@ fn compile_stage<'s>(
              * operator suite, deqp_intval_opfs_add_int_mediump): a highp
              * shader's program; the block as the walk reads it, as above */
             let highp = |name: &str| fp32(name);
-            let member = if reads_member_words_apart(m, &f) { Err(MaliError::FsUniform) } else { Ok(()) };
+            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
             member
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))

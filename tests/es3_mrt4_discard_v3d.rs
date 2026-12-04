@@ -162,8 +162,8 @@ fn conditional_discard_keeps_clear_in_discarded_pixels_on_all_four_targets() {
     }
     // pixel result per target: written where the flag is set, cleared else
     for rt in 0..4 {
-        for l in 0..LANES {
-            let drawn = r.msf[l] != 0;
+        for (l, &msf) in r.msf.iter().enumerate() {
+            let drawn = msf != 0;
             assert_eq!(drawn, l >= 8, "RT {rt} lane {l}");
         }
     }

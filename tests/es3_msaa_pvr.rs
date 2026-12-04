@@ -31,9 +31,9 @@
 //!   which sample is sample 0 on the BXS-4-64 are BOARD-UNVERIFIED (note (e)
 //!   open point 6).
 //!
-//! The one test still `#[ignore]`d needs the GL core's draw identity
-//! (`GlesDraw::target_id`/`target_gen`, item v3d-msaa-fbo) before the
-//! PowerVR's sample store (`MsStore`) can be keyed by it.
+//! No test is `#[ignore]`d: the PowerVR's sample store (`MsStores`, keyed by
+//! the GL core's `GlesDraw::target_id`/`target_gen`, tests/es3_msaa_pvr_store_keys.rs)
+//! drops a re-specified renderbuffer's samples.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_msaa_pvr
@@ -1328,7 +1328,6 @@ fn depth_resolve_keeps_sample_zero() {
 /// and a resolve before any draw shows nothing of the edge drawn before.
 #[cfg(feature = "msaa-fbo")]
 #[test]
-#[ignore = "note (b)5-6 + (c1): needs the GL core's draw identity GlesDraw::target_id/target_gen (item v3d-msaa-fbo, not on the tip), then the PowerVR's MsStore re-keyed by (target_id, target_gen) through src/msaa_store.rs; today it is keyed by target_gpu/w/h/format"]
 fn no_stale_samples_after_a_same_size_respecification() {
     let _g = context();
     let fbo = framebuffer(4, false).expect("4 samples are legal storage");

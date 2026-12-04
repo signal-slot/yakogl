@@ -1454,7 +1454,7 @@ mod tests {
     #[test]
     fn wire_post_ring_holds_64_kicks_and_each_task_joins_its_own() {
         use super::super::kick_times::POST_RING;
-        assert!(POST_RING >= 64);
+        const _: () = assert!(POST_RING >= 64);
         let mut r = render();
         for seq in 1..=64u32 {
             r.post_ring.record(seq, 5000 + 1000 * u64::from(seq) - 10);

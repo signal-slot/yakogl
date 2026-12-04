@@ -420,3 +420,85 @@ should quote their own `deqp-host-measure.sh --filter shaders.matrix` count.
 - `linked_vertex_layout` (`#[ignore]`): the measure of 10.1 for the 17
   references of `LINKED`; FC-R4e/f and trains 5b and 5f run it to show the
   `mat2`/`mat3` packing did not move.
+
+### 10.7 What landed (item `mali-train-5d`)
+
+- **FC-R4d**: landed with fclres step FC-R6 (one commit, one arm of
+  `vectorise`: the colour's second word a lane of the first word's pair and
+  the constant alpha, drawn as the pair conversion's half beside the
+  constant's). `vdup_mat2_vec2_uni_hp` is byte-equal and in `LOWERED`; its
+  row left `STEPS`.
+- **FC-R4a**: landed for five of its six references, in `nir_fs.rs` only
+  (no vertex word moved). Four rules, each read from the references:
+  1. `vectorise` (`column_lanes`): the colour's first word, a lane of each
+     of two columns' operation (two IR instructions of two lanes on a
+     matrix varying's lanes), is the `vec2` of the halves of each column's
+     own operation, built by `lane_tree`; a column's negation is its own
+     pair operation (`FADD.v2f16 r2, r0.neg, 0x0.neg`), read by the word,
+     while the scalar sum of the other lanes keeps the negations as source
+     modifiers.
+  2. `scalar_pair` takes `ffma` trees: the two dot products of `vec2 *
+     mat2` are each one lane.
+  3. `mates` shares two lanes of a matrix varying only in one aligned pair
+     of its packed components (`alu_srcs_equal`'s `swizzle[0] & ~1`), so
+     the y lanes of two columns (lanes 1 and 3) are two operations. Other
+     loads keep the by-load rule their references pin (tightening it for
+     every load moves `deqp_varyload_basic33` and `deqp_varyres_rnd_swz47`,
+     tried here).
+  4. `select` puts a load of a slot that holds matrix lanes first, in slot
+     order (the matrix's `f2fmp` stands where `main` starts): `vec2_mat2_mul_lp`
+     loads the matrix (0x0) before `v_coords` (0x10).
+
+  Byte-equal: `mat2_float_add_mp`, `mat2_float_mul_lp`, `mat2_mat2_div_lp`,
+  `mat2_neg_mp`, `vec2_mat2_mul_lp`; fclres `mat2_add_mp` and
+  `vec2_mat2_mul_mp` (its draw without `--mat-columns` does not differ);
+  `deqp_cfdead_rl_mat2_sub`; `deqp_res_algebraic_rewrite_div_dynamic_lowp_mat2`
+  and its shape pair; and `mat3_float_mul_mp` of FC-R4b (rule 3 alone).
+  `deqp_constres_sf_mul_dynamic_mediump_mat2` compiled with a byte-equal
+  fragment program and differed in `vs.varying` only, the reference's missing
+  `--mat-columns` (section 8): the train drew it again with `--mat-columns`
+  (section 9's commands on a Mesa 26.2.1 drm-shim build, which reproduce
+  `deqp_fcr4_mat2_float_mul_lp.expect.json` byte for byte; only `vs.varying`
+  moved, 20 to 21 words, the float attribute's own `LD_ATTR_IMM`), and it is
+  byte-equal in every region (`tests/mali_deqp_constres.rs` `LOWERED`).
+  `deqp_highpfs_m4_mul_float` moved from `Defect(LaneCycle)` to
+  the operand-form text (rule 3).
+  **Left refused: `mat2_postinc_lp`** (and with it the pre/post increment
+  and decrement cases): Mesa converts column 1 before column 0, adds 1.0 to
+  each column pair, and adds the two colour vectors as words (`FADD.v2f16
+  r2, r3^, r2^` of `MKVEC.v2i16 r3, r3^.h0, u2.w0.h0` and `U16_TO_U32 r2,
+  r4^.h0`); the operand pair `(v_mat2[0][0], v_mat2[1][0])` of that vector
+  sum still stops at `vectorise`'s two-lanes-of-one-load refusal. `STEPS`
+  keeps it under FC-R4a.
+- **FC-R4b**: landed for the `mat3` beside a `float` or a `vec3` (four of
+  its seven references), in `nir_fs.rs` only:
+  1. `Fs::pair_lane`: a `vec3` operation of the colour's own product chain
+     on a matrix varying's column has no fourth lane (the front end makes
+     it four wide, the last undefined), so x and y are one pair operation
+     and z its own;
+  2. `select` orders such operations of one key by IR instruction
+     (`Pairs::org`, `column_origin`), each instruction's pair then its lane,
+     as `nir_lower_alu_width` leaves them (`mat3_vec3_mul_mp`);
+  3. `scalar_pair` takes a dot product's chain of three lanes
+     (`dot_chain`: two `ffma`s of one instruction are no vector lanes), so
+     `vec3 * mat3` is three chains of one lane each;
+  4. `conversion_order`: a slot with matrix lanes is converted at its
+     load, not at each variable's first reader (`vec3_mat3_mul_mp`'s third
+     slot);
+  5. `divided_pair` takes the factored sum of the columns by a divisor's
+     reciprocal (`mat3_float_div_lp`).
+
+  Byte-equal: `mat3_float_div_lp`, `mat3_vec3_mul_mp`, `vec3_mat3_mul_mp`
+  (and `mat3_float_mul_mp` since FC-R4a);
+  `deqp_constres_sf_div_dynamic_mediump_mat3`.
+  **Left refused, same text: `mat3_mat3_mul_mp`, `mat3_mat3_mul_lp`,
+  `mat3_mulassign_mp`.** With rule 1 widened to their chains they compile
+  to 36 words against Mesa's 32: Mesa fuses the sum of the three columns
+  into the chains (each later column's first product is an `FMA.v2f16`
+  whose addend is the sum so far: `FMA.v2f16 r6, r5, u2.w0.h11, r6^`), and
+  the walk keeps three chains and two `FADD.v2f16`. That needs the
+  reassociation of a sum of `ffma` chains in the walk (`Fs::reassoc_last`'s
+  rule over a whole chain), not a colour arm; rule 1 is limited to the
+  colour's own chain so they stay refused. The `mat4` control
+  `vec4_mat4_mul_mp` has the same fusion over two dot products of four
+  lanes (`dot_chain` takes three lanes only) and stays refused too.

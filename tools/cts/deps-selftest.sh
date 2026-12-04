@@ -52,6 +52,12 @@ check "--check accepts the layout itself as a marker" "ok       GLSL2USC_CACHE  
 absent "--check without a board has no board entry" DEQP_WORK "$out"
 check "--check has the Mali firmware entry" "missing  MALI_CSFFW  $L/mali-csffw/mali_csffw.bin" "$out"
 check "--check has the rustup target entry" "RUST_TARGET_AARCH64_LINUX  $(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/lib" "$out"
+etna_line=$(printf '%s\n' "$out" | grep ' MESA_ETNA_TREE ')
+check "--check names MESA_ETNA_TREE (outside deps.toml)" "note     MESA_ETNA_TREE  outside deps.toml, not counted here: $L/mesa-etna-26.2.1/mesa-26.2.1, built by tools/vivante/mesa-etna-build.sh" "$etna_line"
+# the line does not follow the tree's state (check.sh's test cache key reads it)
+mkdir -p "$L/mesa-etna-26.2.1"; : > "$L/mesa-etna-26.2.1/mesa-etna-build.done"
+[ "$("$ENV_SH" --check 2>&1 | grep ' MESA_ETNA_TREE ')" = "$etna_line" ] && ok "--check's MESA_ETNA_TREE line is the same with a tree directory" || bad "--check's MESA_ETNA_TREE line changed with the tree directory"
+rm -rf "$L/mesa-etna-26.2.1"
 
 out=$("$ENV_SH" 2>&1)
 check "env prints a name" "ZEPHYR_WS=$L/zephyr-ws" "$out"
