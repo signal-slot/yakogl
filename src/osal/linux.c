@@ -11,7 +11,9 @@
  * A YAKOGL_GPU_V3D build (the Raspberry Pi 4) models the board's GPU memory
  * instead of the per-heap bump below: one carve-out of a size given at run
  * time, the Zephyr V3D OSAL's own allocator and free rule over it, and its
- * GPU address layout (the section "the V3D" below).
+ * GPU address layout (the section "the V3D" below). A YAKOGL_GPU_V3D71 build
+ * (the Raspberry Pi 5's 7.1 table, the top-level CMake's YAKOGL_GPU=v3d71)
+ * is the same model and also gives the Pi 5's hub identity.
  */
 
 #include <stdint.h>
@@ -527,7 +529,10 @@ static void l_reg_write(uint32_t off, uint32_t v) { (void)off; (void)v; }
  *   map_phys   a window at a fresh GPU VA past the carve-out, its CPU view
  *              the host address (the "physical" address a host window gives)
  *   query      the VPM the programs are linked for, and the settings the
- *              Zephyr OSAL answers from Kconfig, from the environment here
+ *              Zephyr OSAL answers from Kconfig, from the environment here;
+ *              in a YAKOGL_GPU_V3D71 build also the hub identity the 7.1
+ *              table checks at init (OSAL_QUERY_V3D_HUB_IDENT): the Pi 5's
+ *              words (V3D71_HUB_IDENT1, V3D71_HUB_IDENT3)
  *   TFU        with YAKOGL_V3D_TFU=1, the TFU jobs the backend submits
  *              (OSAL_QUERY_V3D_TFU_RUN, and OSAL_QUERY_V3D_TFU_QUEUE, whose
  *              job's predecessor has always completed here, so it runs at
@@ -561,6 +566,11 @@ static void l_reg_write(uint32_t off, uint32_t v) { (void)off; (void)v; }
 #define V3D_VA_SPACE       0x20000000u
 #define V3D_PT_BYTES       ((V3D_VA_SPACE / PAGE) * 4u)
 #define V3D_OVERFLOW_BLOCK (256u * 1024u)
+#if defined(YAKOGL_GPU_V3D71)
+/* The Pi 5's HUB_IDENT1 and HUB_IDENT3 (OSAL_QUERY_V3D_HUB_IDENT) */
+#define V3D71_HUB_IDENT1   0x00081117u
+#define V3D71_HUB_IDENT3   0x00020a10u
+#endif
 /* The VPM the online compiler links every program for
  * (src/shaderc/online/codegen.rs V3D_VPM_BYTES): the BCM2711's, which the
  * Zephyr OSAL reads from IDENT1. The backend refuses to start on another. */
@@ -1184,6 +1194,19 @@ static int l_query(uint32_t what, void *out, size_t out_sz)
 		if (out_sz != sizeof(struct osal_v3d_tfu))
 			return -22;
 		return tfu_query(out);
+#if defined(YAKOGL_GPU_V3D71)
+	case OSAL_QUERY_V3D_HUB_IDENT:
+		/* out = { HUB_IDENT1, HUB_IDENT3 }, as zephyr_v3d71.c answers from
+		 * the registers: the words the Pi 5 (BCM2712 D0) reads, TVER 7 REV 1
+		 * (V3D 7.1) and IPREV 10, compat_rev 2 (7.1.10; tools/probes/rpi_5/
+		 * rpi5_cube_ours/README.md, "On the board"). The 4.2 build has no
+		 * hub identity to give (-ENOTSUP from timing_query). */
+		if (out_sz != 2 * sizeof(uint32_t))
+			return -22;
+		((uint32_t *)out)[0] = V3D71_HUB_IDENT1;
+		((uint32_t *)out)[1] = V3D71_HUB_IDENT3;
+		return 0;
+#endif
 	case OSAL_QUERY_V3D_TFU_QUEUE: {
 		/* every submit completed inside submit(): the job the TFU job runs
 		 * after is done, so it runs now, as the board runs one queued with

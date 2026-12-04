@@ -64,6 +64,8 @@ generated parts of `FINDINGS.md` and `FINDINGS-v3d.md`. Arguments: `run.sh <GLMA
 [vivante] [v3d] [mali]`; the Mali is not in the default three and is named
 to run (`run.sh "$GLMARK2_SRC" build/glmark2-mali mali`), which rewrites the
 generated part of `FINDINGS-mali-allscenes.md`. Environment: `GM2_FRAMES` (frames per entry, default 3),
+`GM2_OFFSCREEN=1` (every entry with glmark2's `--off-screen`, as the Pi 5
+image runs it; default windowed),
 `GM2_SIZE` (default `800x600`, glmark2's default and the boards'),
 `GM2_WRITE=0` (leave the findings files alone), `GM2_JOBS`, `GM2_TIMEOUT` (seconds per
 entry, default 600), `GM2_KICKS=1` (PowerVR: a `gm2: draw <n> fb <fb> kick <k>
@@ -97,6 +99,30 @@ YAKOGL_V3D_CARVEOUT_BYTES=50331648 GM2_WRITE=0 \
 
 The values a run used are in `out/v3d-settings.txt` and in the GPU memory
 section of `FINDINGS-v3d.md`.
+
+### The V3D 7.1
+
+`v3d71` is the Raspberry Pi 5's table (`docs/notes/v3d71-gl-table.md`) on the
+same host model of the V3D. It is not in the default three and is named to
+run:
+
+```sh
+GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-v3d71 v3d71
+```
+
+The library is the top-level CMake's `-DYAKOGL_GPU=v3d71`: cargo's
+`gpu-v3d71` (which implies `gpu-v3d`), the 7.1 job builder `v3d_job71.c` and
+the frame builder at `V3D_CL_VER=71`, and `YAKOGL_GPU_V3D71`, with which
+`src/osal/linux.c` answers `OSAL_QUERY_V3D_HUB_IDENT` with the Pi 5's words
+(`HUB_IDENT1 0x00081117`, `HUB_IDENT3 0x00020a10`: V3D 7.1.10). The
+settings are the Pi 5 glmark2 image's (`boards/rpi_5.conf`, its
+`CONFIG_YAKOGL_V3D_*` lines) where the environment does not set them, none of
+the Pi 4's; the values used are in `out/v3d71-settings.txt`. The report is
+printed only: there is no findings file for it (the Pi 5's results are in
+`docs/notes/rpi5-deqp-glmark2.md`, section 7). A windowed run's surface is
+the host's XRGB8888 window, which the 7.1 table refuses to clear or draw
+into until it writes the R/B swap; `GM2_OFFSCREEN=1` runs as the board image
+does.
 
 ### The GC7000's carve-out
 
