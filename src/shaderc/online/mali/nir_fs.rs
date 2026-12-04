@@ -1919,6 +1919,10 @@ pub struct Fs<'s> {
     /// multiplied its factor in).
     mix_at: [[u16; MAX_MIX_LEAVES]; MAX_MIX_CHAIN],
     nmix_chain: usize,
+    /// The shader reads bool or bvec struct member words that are not next
+    /// to each other (`mod.rs` `reads_member_words_apart`, its bools
+    /// counted): [`word_not_order`] refuses its De Morgan pairs.
+    pub bool_words_apart: bool,
     pub prods: u128,
     /// The texture look-ups the shader makes, in the walk's order (an
     /// unrolled loop's once per pass). Each node is 16 bits wide
@@ -3830,7 +3834,14 @@ impl<'s> Fs<'s> {
         ats[..first.n].copy_from_slice(&first.at[..first.n]);
         ats[first.n..n].copy_from_slice(&second.at[..second.n]);
         let wide = l[..n].iter().filter(|&&m| self.mask16(m)).count();
-        if wide == 0 || wide == n {
+        /* or 32-bit booleans alone times a varying's lane the link keeps
+         * (the vertex shader's product of its own compares: the varying
+         * is no 1.0), whose leaves pair as [`Fs::bool_product`]'s and
+         * whose select is the 16-bit one below
+         * (deqp_fsunif5_struct_in_array_both: `FADD.f32 r1.h0, r1^, 0x0.neg`,
+         * `MUX.v2i16 r0, 0x0, r1^.h00, r0^.h00`) */
+        let bools = wide == 0 && base != one;
+        if (wide == 0 && !bools) || wide == n {
             return Ok(None);
         }
         /* one bool word's `inot` (`compare_bool(u, false)`): `bcsel(b, 0.0,
@@ -3842,7 +3853,7 @@ impl<'s> Fs<'s> {
          * r0^.h00, 0x0.b00, r1^`). With more masks it pairs otherwise
          * (note section 10): no such product is built */
         let word_not = |f: &Self, m: Val| matches!(f.alu_of(m), Some((Alu::Inot, [w, ..])) if f.alu_of(w).is_none());
-        if l[..n].iter().any(|&m| word_not(self, m)) {
+        if !bools && l[..n].iter().any(|&m| word_not(self, m)) {
             if n != 2 {
                 return Ok(None);
             }
@@ -3860,7 +3871,11 @@ impl<'s> Fs<'s> {
             let mut k = 0;
             let mut i = len;
             while i >= 2 {
-                next[k] = self.mix_and(l[i - 1], l[i - 2], ats[i - 1] as usize)?;
+                let (a, b) = match (bools && word_not(self, l[i - 1]), word_not(self, l[i - 2])) {
+                    (true, false) => (l[i - 2], l[i - 1]),
+                    _ => (l[i - 1], l[i - 2]),
+                };
+                next[k] = self.mix_and(a, b, ats[i - 1] as usize)?;
                 next_at[k] = ats[i - 1];
                 k += 1;
                 i -= 2;
@@ -4006,13 +4021,17 @@ impl<'s> Fs<'s> {
 
     /// The product of two 32-bit booleans' floats `x` and `y` (each a
     /// `b2f`, or such a product): the float of the `iand` of their masks
-    /// (nir_opt_algebraic.py:1679), the leaves in source order put in a
-    /// balanced tree, each range's later half the first operand. Measured
-    /// (dEQP's `result *= compare(..)` chains): three leaves are
-    /// `iand(iand(m2, m1), m0)` (deqp_fsunif_arr_ivec4), eight
-    /// `iand(iand(iand(m7, m6), iand(m5, m4)), iand(iand(m3, m2), iand(m1,
-    /// m0)))` (deqp_fsunif_struct_int_ivec4). The trees of the shorter
-    /// products the walk made before are left to the dead code.
+    /// (nir_opt_algebraic.py:1679), the leaves in source order paired in
+    /// [`Fs::mix_product`]'s rounds: each round pairs from the top, the
+    /// later leaf the first operand, and the one left over at the bottom
+    /// joins the next. Measured (dEQP's `result *= compare(..)` chains):
+    /// three leaves are `iand(iand(m2, m1), m0)` (deqp_fsunif_arr_ivec4),
+    /// six `iand(iand(iand(m5, m4), iand(m3, m2)), iand(m1, m0))`
+    /// (deqp_fsunif5_struct_in_array_fs), eight `iand(iand(iand(m7, m6),
+    /// iand(m5, m4)), iand(iand(m3, m2), iand(m1, m0)))`
+    /// (deqp_fsunif_struct_int_ivec4), nine the same with `m0` joined last
+    /// (deqp_fsunif5_nested_fs). The trees of the shorter products the walk
+    /// made before are left to the dead code.
     fn bool_product(&mut self, x: Val, y: Val, at: usize) -> Result<Val, MaliError> {
         let u = Val::Undef;
         let mut leaves = [u; MAX_BOOL_LEAVES];
@@ -4032,16 +4051,39 @@ impl<'s> Fs<'s> {
             };
             self.bool_leaves(factors[i], &mut leaves, &mut n)?;
         }
-        fn tree(f: &mut Fs<'_>, l: &[Val], at: usize) -> Result<Val, MaliError> {
-            if l.len() == 1 {
-                return Ok(l[0]);
+        /* the rounds of [`Fs::mix_product`]: each pairs from the top, the
+         * one left over at the bottom joins the next round's bottom */
+        let mut len = n;
+        while len > 1 {
+            let mut next = [u; MAX_BOOL_LEAVES];
+            let mut k = 0;
+            let mut i = len;
+            while i >= 2 {
+                /* the later leaf first, unless it is a bool word's `inot`
+                 * beside another mask (deqp_fsunif5_nested_fs:
+                 * `LSHIFT_AND.i32 r2, r2^, 0x0.b00, r3^` of the bvec4's
+                 * words and `u4.w1.not`; [`Fs::mix_product`] the same) */
+                let word_not =
+                    |f: &Self, m: Val| matches!(f.alu_of(m), Some((Alu::Inot, [w, ..])) if f.alu_of(w).is_none());
+                let (a, b) = match (word_not(self, leaves[i - 1]), word_not(self, leaves[i - 2])) {
+                    (true, false) => (leaves[i - 2], leaves[i - 1]),
+                    _ => (leaves[i - 1], leaves[i - 2]),
+                };
+                next[k] = self.op32(Alu::Iand, [a, b, u], at)?;
+                k += 1;
+                i -= 2;
             }
-            let mid = l.len() / 2;
-            let hi = tree(f, &l[mid..], at)?;
-            let lo = tree(f, &l[..mid], at)?;
-            f.op32(Alu::Iand, [hi, lo, Val::Undef], at)
+            if i == 1 {
+                next[k] = leaves[0];
+                k += 1;
+            }
+            /* `next` is top first; the next round reads bottom first */
+            for j in 0..k {
+                leaves[j] = next[k - 1 - j];
+            }
+            len = k;
         }
-        let mask = tree(self, &leaves[..n], at)?;
+        let mask = leaves[0];
         let r = self.op32(Alu::B2f, [mask, u, u], at)?;
         if self.nbool_chain < MAX_CMP_CHAIN && !self.bool_chain[..self.nbool_chain].iter().any(|e| e.0 == r) {
             self.bool_chain[self.nbool_chain] = (r, factors[0], factors[1]);
@@ -7010,6 +7052,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         mix_chain: [(Val::Undef, Val::Undef, [Val::Undef; MAX_MIX_LEAVES], 0); MAX_MIX_CHAIN],
         mix_at: [[0; MAX_MIX_LEAVES]; MAX_MIX_CHAIN],
         nmix_chain: 0,
+        bool_words_apart: false,
         prods: 0,
         look_ups: [TexLookup::NONE; MAX_LOOK_UPS],
         nlook: 0,
@@ -18755,6 +18798,69 @@ fn resized_and_order(f: &mut Fs<'_>) {
     }
 }
 
+/// A colour of booleans ([`bool_colour`]): the `inot` of a bool uniform's
+/// word (a `bool == false` of dEQP's uniform check) stands right before
+/// the one `iand` that reads it. The walk made it at the compare and
+/// [`Fs::bool_product`] reused it, but Mesa's rules make it anew where
+/// they pair it, so the pressure scheduler meets each pair's leaves
+/// together and keeps the order (deqp_fsunif5_struct_in_array_fs:
+/// `LSHIFT_OR.i32 r2, 0x0, 0x0.b00, u5.w0.not`, then `LSHIFT_AND.i32 r1,
+/// r1^, 0x0.b00, r2^` after the bvec4's four words).
+fn word_not_order(f: &mut Fs<'_>) -> Result<(), MaliError> {
+    let len = f.nir.len;
+    /* an `iand` of two `inot`s is Mesa's `inot(ior(a, b))` (De Morgan,
+     * nir_opt_algebraic.py:1783): every member compared with `false`
+     * (deqp_fsunif5_array_in_struct_initial, one `ior` chain of the words
+     * and a select with its sides swapped), not built here. Only where
+     * the bool member words apart were the refusal before (the programs
+     * that compiled with the `iand`s of `inot`s still do) */
+    let inot = |v: Val| matches!(v, Val::Lane(x, _) if matches!(f.nir.nodes[x as usize].kind, Kind::Alu(Alu::Inot)));
+    if f.bool_words_apart
+        && f.nir.order[..len].iter().any(|&id| {
+        matches!(f.nir.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, src: [a, b, _], .. } if inot(a) && inot(b))
+    }) {
+        return Err(MaliError::FsUniform);
+    }
+    let mut k = 0;
+    while k < len {
+        let n = f.nir.order[k];
+        let NirNode { kind: Kind::Alu(Alu::Inot), bits: 32, src: [Val::Lane(w, _), ..], .. } = f.nir.nodes[n as usize]
+        else {
+            k += 1;
+            continue;
+        };
+        if !matches!(f.nir.nodes[w as usize].kind, Kind::Uniform { .. }) {
+            k += 1;
+            continue;
+        }
+        let reads = |id: u16| f.nir.nodes[id as usize].src.iter().any(|v| matches!(*v, Val::Lane(x, _) if x == n));
+        let mut readers = f.nir.order[k + 1..len].iter().filter(|&&id| reads(id));
+        let (Some(&r), None) = (readers.next(), readers.next()) else {
+            k += 1;
+            continue;
+        };
+        if !matches!(f.nir.nodes[r as usize], NirNode { kind: Kind::Alu(Alu::Iand), bits: 32, .. }) {
+            k += 1;
+            continue;
+        }
+        let Some(at) = f.nir.order[..len].iter().position(|&x| x == r) else { break };
+        f.origin[n as usize] = f.origin[r as usize];
+        /* (two such `inot`s of one `iand` stand together before it) */
+        let between = |id: u16| {
+            matches!(f.nir.nodes[id as usize], NirNode { kind: Kind::Alu(Alu::Inot), src: [Val::Lane(w, _), ..], .. }
+                if matches!(f.nir.nodes[w as usize].kind, Kind::Uniform { .. }))
+                && f.nir.nodes[r as usize].src.iter().any(|v| matches!(*v, Val::Lane(x, _) if x == id))
+        };
+        if at > k + 1 && !f.nir.order[k + 1..at].iter().all(|&id| between(id)) {
+            f.nir.order.copy_within(k + 1..at, k);
+            f.nir.order[at - 1] = n;
+        } else {
+            k += 1;
+        }
+    }
+    Ok(())
+}
+
 /// The mediump shader `f` reduces fp16 compares' masks with `any` or `all`
 /// ([`Fs::mask_op`]): 16-bit `ior` / `iand` nodes, which [`select_highp`]
 /// selects as `LSHIFT_OR.v2i16` / `LSHIFT_AND.v2i16` after the compares
@@ -20905,6 +21011,9 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
         nir::move_compares(&mut f.nir, scratch, ints)?;
         nir::move_compares(&mut f.nir, scratch, ints)?;
         resized_and_order(f);
+    }
+    if bool_colour(f) {
+        word_not_order(f)?;
     }
     clamp_forms(&f.nir)?;
     shrink_uniforms(f);
