@@ -749,6 +749,7 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
         st.alpha_dst = f(d.blend_dst_alpha)?;
     }
     st.colormask = if d.color_write { (d.color_mask & 0xf) as u32 } else { 0 };
+    let app_mask = st.colormask;
     /* A format with no alpha (GL_RGB, GL_RGB565) is stored as RGBA8 and reads
      * alpha 1 (ES 2.0 4.3.1); the GL core samples and reads that storage
      * as RGBA8, so the stored alpha must BE 1. The job loads it as 1
@@ -770,6 +771,16 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
         st.rt_colormask = (1..GLES_MAX_TARGETS)
             .map(|k| u32::from(d.target_color_mask[k] & 0xf) << (4 * (k - 1)))
             .fold(0, |a, m| a | m);
+    } else if st.colormask != app_mask && d.num_targets >= 2 {
+        /* The alpha rule above is target 0's: `target_alpha_bits` is its
+         * width, not the other targets'. Without a mask of their own
+         * COLOR_WRITE_MASKS gives RT 1..3 RT 0's nibble (v3d_job.c), so an
+         * RG32I or RG8I target 0 used to take the alpha writes of an RGBA
+         * target 1..3 away too (dEQP-GLES3 fragment_out.random.11, 27, 31,
+         * 43, 64: "Image comparison failed" on the Pi 4). RT 1..3 keep the
+         * application's mask, as the per-target masks above do. */
+        st.rt_colormask_own = true;
+        st.rt_colormask = (1..GLES_MAX_TARGETS).fold(0, |a, k| a | app_mask << (4 * (k - 1)));
     }
     rt_masks(d, &mut st);
     st.blend_color_f16 = d.blend_color.map(f32_to_f16);
