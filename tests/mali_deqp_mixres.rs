@@ -55,8 +55,16 @@ use Outcome::{Differs, Lowered, Refused};
 const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_bin_eq_vec3", Refused(MIX), &[Lowered]),
     ("hp_cos", Refused(MIX), &[]),
-    ("hp_distance", Refused(MIX), &[]),
-    ("hp_fract_vec3", Refused(MIX), &[]),
+    /* compiles since plan #377 lower-mixprec2-4c (M2-4c), other words:
+     * Mesa's fragment program is `|in1 - in0|` (`sqrt(d * d)` folded to
+     * `fabs`, `FADD.f32 r0.h0, r0^.abs, 0x0.neg`) where ours keeps `FMA`,
+     * `FRSQ`, `FRCP`, and Mesa's vertex program stores only the one
+     * difference lane (5 `vs.varying` words, ours 21) */
+    ("hp_distance", Differs, &[]),
+    /* compiles since plan #377 lower-mixprec2-4c (M2-4c), Mesa's words in
+     * another order: Mesa's `fract` lanes of `v_in0.zxy` go r0, r2, r1, ours
+     * r2, r0, r1 (the swizzle's order) */
+    ("hp_fract_vec3", Differs, &[]),
     ("hp_inout_param", Lowered, &[]),
     ("hp_log", Refused(MIX), &[]),
     ("hp_log2", Refused(MIX), &[]),
@@ -76,8 +84,10 @@ const PINS: &[(&str, Outcome, &[Outcome])] = &[
     ("hp_seq_bvec4", Lowered, &[]),
     ("hp_seq_vec4", Lowered, &[]),
     ("hp_sin", Refused(MIX), &[]),
-    ("hp_sqrt_float", Refused(MIX), &[]),
-    ("hp_sqrt_vec4", Refused(MIX), &[]),
+    /* byte-equal since plan #377 lower-mixprec2-4c (M2-4c: `sqrt` of a
+     * highp varying stays fp32, every lane's `FRSQ.f32` then `FRCP.f32`) */
+    ("hp_sqrt_float", Lowered, &[]),
+    ("hp_sqrt_vec4", Lowered, &[]),
     /* plan #377 item lower-intval-fs-rest */
     ("hp_step", Lowered, &[]),
     ("hp_tan", Refused(MIX), &[]),
@@ -141,7 +151,7 @@ fn hp_cos() {
 /// step M2-4c): the fragment `FADD.f32` and `|x|`; Mesa's vertex program
 /// is 5 `vs.varying` words.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn hp_distance() {
     mali_ref::assert_matches("deqp_mixres_hp_distance");
 }
@@ -149,7 +159,7 @@ fn hp_distance() {
 /// `fract(in0)` of a highp vec3 (`operator.common_functions.fract.highp_vec3_fragment`,
 /// step M2-4c): `FROUND.f32.rtn` and `FADD.f32` per lane.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn hp_fract_vec3() {
     mali_ref::assert_matches("deqp_mixres_hp_fract_vec3");
 }
@@ -274,14 +284,12 @@ fn hp_sin() {
 /// `sqrt(in0)` of a highp float (`operator.exponential.sqrt.highp_float_fragment`,
 /// step M2-4c): `FRSQ.f32`, `FRCP.f32`, one narrowing.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sqrt_float() {
     mali_ref::assert_matches("deqp_mixres_hp_sqrt_float");
 }
 
 /// `sqrt(in0)` of a highp vec4 (`operator.exponential.sqrt.highp_vec4_fragment`, step M2-4c).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_sqrt_vec4() {
     mali_ref::assert_matches("deqp_mixres_hp_sqrt_vec4");
 }

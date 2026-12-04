@@ -720,6 +720,53 @@ refused (measured by spike-uniarr-dynloop on pair texts rebuilt from the
 existing references; this item did not measure them again). They need the same rule in the vertex walk's kept-loop path
 (nir.rs), and none of them has a reference yet.
 
+## 16. The fragment chains of `bvec3_part` and `mat2_struct` (lower-vsuniarr2-rest)
+
+HOST-ONLY: the bytes were compared with the Mesa 26.2.1 drm-shim
+references. No board ran them.
+
+- **The shape.** Both vertex shaders compile since plan #387 IVS3. The
+  pair then stopped at the fragment shader's `result *= compare_X(..)`
+  chain: 16-bit compares (`compare_vec3`; two `compare_mat2` and a
+  `compare_mat3`) and then 32-bit `bvec` masks, with the varying kept.
+- **What took it.** Plan #387 F2C-5's `Fs::mix_product` builds this
+  product already. It pairs the masks from the top, the later mask first,
+  and a 32-bit mask first widens the other (`S16_TO_S32`, `LSHIFT_AND.i32`).
+  Then comes the 16-bit select of the narrowed lane (`FADD.f32 r1.h0`,
+  `MUX.v2i16`). `Fs::mix_measured` refused both arrangements only because
+  they were not among the measured ones (docs/notes/mali-fcf2c-lowering.md
+  10.3). It now lets through two more:
+  - a `vec3` compare with constants, then two int or bool masks
+    (`bvec3_part`: `iand(iand(b3, b1), widened(vec3))`);
+  - two `mat2` and a `mat3` compared with zeros, then an int or bool mask
+    (`mat2_struct`: `iand(iand(b, widened(mat3)), widened(fmax(mat2[2],
+    mat2[0])))`; the `mat3`'s columns are `fmax(c2, fmax(c0, c1))`, F2C-2's
+    level rule).
+  Each is measured on its one reference, so the gate matches its lane
+  counts and zeros exactly.
+- **Test values.** `mat2_struct` was drawn with its struct members set, so
+  its test compares through `mali_ref::differences_members(.., true)`,
+  local to `tests/mali_deqp_vsuniarr2.rs`.
+
+Byte-equal now and un-ignored: `vsuniarr2 bvec3_part` and `mat2_struct`.
+No other pin moved: every `tests/mali_deqp_*.rs`, `mali_glmark2_corpus` (the
+fixture and `tools/mali/corpus-verdicts.txt` are unchanged) and `--lib
+shaderc::online::mali` pass.
+
+An earlier attempt at this item (branch of task 01a23cd7, not landed) built
+the same words through `Fs::lane_select_product` and a `cmp_joined` column
+rule. Main's F2C-5 and F2C-2 landed in the meantime and cover both, so only
+the arrangement gate is left from it.
+
+Still pinned in `tests/mali_deqp_vsuniarr2.rs`:
+
+- `struct_nested`: 'an integer or boolean value', from the vertex shader.
+  `Nir::members16` keeps the boolean worklist model away from a chain that
+  reads a struct's `mat3` member, whose narrowing here is not Mesa's.
+- `ivec3_part` (`DIFFERS`): Mesa loads the varying first
+  (`LD_VAR_BUF_IMM`, `FADD.f32 .h0`) and then compares the uniform words.
+  Ours compares them before the load.
+
 ## Open
 
 - ~~The exact generated GLSL of A-F is not read~~. The `indexing` and

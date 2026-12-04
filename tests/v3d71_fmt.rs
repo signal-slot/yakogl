@@ -18,10 +18,11 @@
 //!   source) equal the 7.1 table's except where Mesa's table differs.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test --test v3d71_fmt
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d71_fmt
 //! ```
-//! (the module and this test use no crate feature; any set that builds the
-//! tests runs it.)
+//! (the module and this test use no crate feature, but the crate must build:
+//! that is check.sh's V3D_CONFIG, the V3D 4.2 set `gpu-v3d` (S42); the bare
+//! `host-test` set does not build the library.)
 #[path = "../src/v3d/format71.rs"]
 // the view helpers (view_swizzle71, sample_row71, record_bits71) are
 // tests/v3d71_texfix.rs's, unused here

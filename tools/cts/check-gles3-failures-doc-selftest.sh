@@ -4,7 +4,9 @@
 # Selftest of check-gles3-failures-doc.py: a passing doc, a wrong count, a
 # missing family, a family with no rows, an absent section (exit 2), and
 # today's docs/es3-cts-failures.md (exit 0: its AM62P family table, added in
-# c35b3702, agrees with the triage).
+# c35b3702, agrees with the triage). --write: a wrong count, a wrong total
+# and a row of a family with no rows are brought to the triage and nothing
+# else changes; a family with no table row stays an error.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/check-gles3-failures-doc.py"
@@ -50,6 +52,35 @@ run extra 1 "'FAM-c' names a family with no rows"
 run nosite 1 "has no file:line site"
 run noissue 1 "has no #NNN"
 run absent 2 "section '## AM62P failures by cause family' is absent"
+
+grep -q -- "--write" "$tmp/out" && fail "absent: the hint names --write for a table that is absent"
+run count 1 "check-gles3-failures-doc.py --write"
+
+# --write: counts, total and rows of families with no rows; the rest byte for byte
+mk fix "| FAM-a | 3 | \`src/x.rs:1\` | #1 |
+$B
+| FAM-c | 1 | \`src/z.rs:3\` | #3 |
+| total | 1,234 | | |"
+mk fixed "| FAM-a | 2 | \`src/x.rs:1\` | #1 |
+$B
+| total | 3 | | |"
+rc=0
+python3 -I "$chk" --write "$tmp/fix.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || rc=$?
+[ "$rc" = 0 ] || { cat "$tmp/out" >&2; fail "--write: exit $rc"; }
+grep -q -- "--write: 2 count(s) changed, 1 row(s) of families with no rows removed" "$tmp/out" ||
+  { cat "$tmp/out" >&2; fail "--write: what it changed"; }
+cmp -s "$tmp/fix.md" "$tmp/fixed.md" || { diff "$tmp/fix.md" "$tmp/fixed.md" >&2; fail "--write: the table it left"; }
+# a table that agrees is not rewritten
+cp "$tmp/pass.md" "$tmp/same.md"
+python3 -I "$chk" --write "$tmp/same.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || fail "--write on a passing doc"
+cmp -s "$tmp/same.md" "$tmp/pass.md" || fail "--write changed a table that agreed"
+grep -q -- "--write: 0 count(s) changed, 0 row(s)" "$tmp/out" || fail "--write on a passing doc: its line"
+# a family with rows and no table row: --write cannot write its prose
+cp "$tmp/missing.md" "$tmp/miss2.md"
+rc=0
+python3 -I "$chk" --write "$tmp/miss2.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || rc=$?
+[ "$rc" = 1 ] && grep -q "family 'FAM-b' (1 rows) is missing" "$tmp/out" ||
+  { cat "$tmp/out" >&2; fail "--write: a missing family stays an error (exit $rc)"; }
 
 rc=0
 python3 -I "$chk" "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/am62p-gles3-notpass.tsv" \

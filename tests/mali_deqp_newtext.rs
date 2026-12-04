@@ -61,24 +61,21 @@ const LOWERED: &[&str] = &[
      * (nir_fs.rs `vectorise`'s texel arm) */
     "texlanes_tex44",
     "texlanes_tex55",
+    /* plan #402 lower-fsint3: a store after every load of its local is no
+     * store (nir_fs.rs `late_stores`), so `d = gl_FragColor` reads no
+     * `e` and the link places `c` at offset 0 (`link_*17`); `a = c.s *
+     * ..` after the last read of `a` (`lanecycle_tex83`) */
+    "lanecycle_tex83",
+    "link_cmp17",
+    "link_conv17",
+    "link_swz17",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-/// `lanecycle_tex83` since plan #402's fix-irindex (it was
-/// `Defect(LaneCycle)`): the computed lane beside a folded constant is built
-/// alone (nir_fs.rs `lane_tree`), Mesa keeps the pair's product.
-const DIFFERS: &[&str] = &["lanecycle_tex83", "link_cond47"];
+const DIFFERS: &[&str] = &["link_cond47"];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
-
-/// The link's refusal (`link.rs` `MALI_LAYOUTS_DIFFER`) as `compile_pair`
-/// returns it; the varying it names follows.
-macro_rules! link {
-    () => {
-        "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet"
-    };
-}
 
 /// Every ignored reference with its whole refusal (a `MaliError` message, or
 /// the link's line with the varying it names).
@@ -94,9 +91,6 @@ const REFUSED: &[(&str, &str)] = &[
      * shader is behind it */
     ("ftl_struct_in_array_both", TEXT_FTL),
     ("ftl_struct_in_array_fs", TEXT_FTL),
-    ("link_cmp17", concat!(link!(), " ('c')")),
-    ("link_conv17", concat!(link!(), " ('c')")),
-    ("link_swz17", concat!(link!(), " ('c')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
     /* still TexLanes after plan #377 lower-texlanes: its word is a texel
@@ -220,7 +214,6 @@ fn ftl_struct_in_array_fs() {
 /// `shaders.random.texture.fragment.83`: the `lane_tree`/`vectorise` cycle
 /// (fix C of `docs/notes/mali-deqp-defects.md`) beside a look-up.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn lanecycle_tex83() {
     assert_matches("lanecycle_tex83");
 }
@@ -246,7 +239,6 @@ fn link_bexpr9() {
 
 /// `shaders.random.comparison_ops.fragment.17`: `e` dead, `c` at offset 0.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cmp17() {
     assert_matches("link_cmp17");
 }
@@ -278,7 +270,6 @@ fn link_cond47() {
 
 /// `shaders.random.scalar_conversion.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv17() {
     assert_matches("link_conv17");
 }
@@ -304,7 +295,6 @@ fn link_seq_side_highp_vec4() {
 
 /// `shaders.random.swizzle.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_swz17() {
     assert_matches("link_swz17");
 }
