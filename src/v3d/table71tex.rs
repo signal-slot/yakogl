@@ -30,9 +30,10 @@
 //!
 //! # Mip chains (P10, `IOC`)
 //!
-//! `glGenerateMipmap` on a 2D RGBA8 texture (the GL core's offer,
+//! `glGenerateMipmap` on a 2D or cube RGBA8 texture (the GL core's offer,
 //! `YakoglBackend::generate_mipmap`) makes a copy of level 0 with room for
-//! the chain and has the TFU write levels 1.. into it: `mip71::plan`'s
+//! the chain and has the TFU write levels 1.. into it, a cube one job a
+//! face at the face's `layer_stride` offset: `mip71::plan`'s
 //! `V3dTfu71Args`, packed by `v3d_tfu71_pack` (driver/src/v3d/v3d_tfu71.c,
 //! the `IOC` word Mesa's 7.1 `gl_mipgen` job has) and run by the OSAL's
 //! `osal_v3d71_tfu` (src/osal/zephyr_v3d71.h), which waits for it. The
@@ -334,11 +335,13 @@ impl Textures {
         // SAFETY: the copy's own memory; the TFU job that wrote it has
         // completed (osal_v3d71_tfu waits).
         unsafe { osal::cache_invd(c.mem.cpu, c.mem.size) };
-        for level in 1..c.key.levels {
-            // SAFETY: `src` is the storage the copy was made from, still
-            // allocated (`released` drops the flag before it goes), holding
-            // every level of the key.
-            unsafe { move_level(&c.key, &c.layout, c.mem.cpu as *mut u8, c.src, level, 0, false) };
+        for layer in 0..c.layout.layers {
+            for level in 1..c.key.levels {
+                // SAFETY: `src` is the storage the copy was made from, still
+                // allocated (`released` drops the flag before it goes),
+                // holding every level of every layer of the key.
+                unsafe { move_level(&c.key, &c.layout, c.mem.cpu as *mut u8, c.src, level, layer, false) };
+            }
         }
         c.chain = false;
     }
@@ -403,9 +406,16 @@ impl Textures {
         if let Some(j) = chain_from {
             let old = &mut self.copies[j];
             let below = layout.slices[0].offset as usize;
-            // SAFETY: both copies have this layout; levels 1.. are the bytes
-            // below level 0 (`texture71::layout`), one layer.
-            unsafe { core::ptr::copy_nonoverlapping(old.mem.cpu as *const u8, image, below) };
+            for layer in 0..layout.layers {
+                let at = (layout.layer_stride * layer) as usize;
+                // SAFETY: both copies have this layout; a layer's levels 1..
+                // are the bytes below its level 0 (`texture71::layout`), the
+                // layers (a cube's faces) `layer_stride` apart.
+                unsafe {
+                    let old_at = (old.mem.cpu as *const u8).add(at);
+                    core::ptr::copy_nonoverlapping(old_at, image.add(at), below);
+                }
+            }
             old.chain = false;
             old.dead = true;
             chain = true;
@@ -542,10 +552,11 @@ impl Textures {
         }
     }
 
-    /// `glGenerateMipmap` of the 2D texture `b` with a chain of `levels`
-    /// levels: 1 when the TFU made it in a copy, 0 when the GL core filters
-    /// (logged by name). The caller has emptied its queue and waited for
-    /// the job in flight.
+    /// `glGenerateMipmap` of the 2D or cube texture `b` with a chain of
+    /// `levels` levels: 1 when the TFU made it in a copy (a cube: one job a
+    /// face, each at the face's `layer_stride` offset, `mip71::plan`), 0
+    /// when the GL core filters (logged by name). The caller has emptied its
+    /// queue and waited for the job in flight.
     pub fn generate(&mut self, b: &GlesTextureBind, levels: u32, ver: u32, iprev: u32) -> i32 {
         match self.try_generate(b, levels, ver, iprev) {
             Ok(answer) => answer,
@@ -560,7 +571,18 @@ impl Textures {
         if b.cpu.is_null() {
             return Err(REF_NO_CPU.into());
         }
-        let mut t = texglue71::GlTexBind71::tex2d(b.format, b.width, b.height, levels, 0);
+        let cube = b.type_ == GLES_TEXTYPE_CUBE;
+        if cube && (b.layers != 6 || b.width != b.height) {
+            return Err(format!(
+                "a cube map's bind is {}x{} with {} layers, not six square faces",
+                b.width, b.height, b.layers
+            ));
+        }
+        let mut t = if cube {
+            texglue71::GlTexBind71::cube(b.format, b.width, levels, 0)
+        } else {
+            texglue71::GlTexBind71::tex2d(b.format, b.width, b.height, levels, 0)
+        };
         t.base_level = u32::from(b.base_level);
         t.no_alpha = b.no_alpha != 0;
         t.bgra = b.bgra != 0;
@@ -580,7 +602,7 @@ impl Textures {
             width: b.width,
             height: b.height,
             levels,
-            layers: 1,
+            layers: t.layers,
             type_: b.type_,
             format: b.format,
             content_gen: b.content_gen,
