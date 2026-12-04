@@ -186,9 +186,48 @@ adapter and is not measured).
 
 ### Route finding: camera
 
-Not yet established (the camera-probe item). To fill in: whether the camera
-frames the Verdin's panel, the corners, the rotation to pass, the fill, whether
-`calibrate_camera` holds, and what a glmark2 scene looks like through it.
+Established on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), not on the Verdin
+iMX8MP, which is away: every observation below was made on the X2, through
+its NanoKVM (the `x2-display` target, whole-frame screenshots at 1920x1080 of
+the X2's HDMI output), in a board session on 2026-12-03 that captured glmark2
+scene 2. The tailvision camera of the photograph route was not used, and
+nothing here says whether it can frame the Verdin's panel: the Verdin's panel
+is not measured. The KVM takes the camera's place as the screen route for the
+X2.
+
+- **Framing.** The glmark2 window sits at (0, 0) of the 1920x1080 frame,
+  unscaled at 800x600, rotation 0: no corners to find, no perspective
+  correction, no rotation to pass, and nothing like `calibrate_camera` to hold.
+  The fill is 800x600 of 1920x1080 (the top-left corner); the rest of the frame
+  is black, as the X2's scanout leaves it (the window is a view into a larger
+  buffer, `docs/notes/x2-lcdif-1080.md`).
+- **Stable.** The content is stable between captures: successive screenshots
+  of the same scene show the same picture.
+- **When the picture appears.** About 85 s after the jump into the image. A
+  capture taken earlier shows Linux's console or a black frame, not the scene;
+  the dump route's own timing is in the UART section above.
+- **How the scene looks.** Through the KVM it is the scene's pixels without
+  camera blur or colour shift, but the HDMI encoder and the KVM's JPEG
+  compression sit between them and the buffer. A capture is therefore judged by
+  content only (shapes, colours, texture, lighting, the right scene) and
+  written `seen without a value`: it carries no crc, no probes and no pixel
+  comparison.
+- **The tool's state.** The fix has landed in the current tree:
+  `tools/cts/glmark2-photo-probes.py --frame x2-kvm` takes an X2 NanoKVM
+  capture (JPEG or PNG) as a 1920x1080 whole frame, crops the window at
+  (0, 0, 800, 600) and checks that everything outside it is black
+  (`OUTSIDE_LEVEL` 40, so the KVM's limited-range black and JPEG noise pass).
+  Until that fix it refused every NanoKVM capture, and
+  `--kvm --rect 0,0,800,600` was the read that worked; that stays valid as the
+  manual route (`--kvm` finds the 4:3 window by itself, `--rect` overrides it).
+  The check of the outside area guards against a shifted window or a desktop
+  behind the scene.
+- **Which route the verdict rows use.** The UART frame dumps are primary: a
+  row's verdict rests on `dump` (decoded, crc-checked, compared with llvmpipe).
+  A KVM capture is a cross-check of what the panel shows; it supports a row,
+  and a row with only a capture is `seen without a value`
+  (route `photograph`, or `photograph+probes` when the same boot's
+  `glmark2-picture:` line is at hand).
 
 ## Verdicts
 
