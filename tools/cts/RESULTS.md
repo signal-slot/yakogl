@@ -80,7 +80,7 @@ is from the two-row set.
 
 | Board | glmark2-es2 | gl_test | GPU resets |
 |---|---|---|---:|
-| AM62P | 489, 33 scenes, 0 failed, 0 unsupported, 0 GL errors, 0 out-of-memory scenes; main `0ee17984`, 2026-11-27 (`records/am62p/20261127-0501-glmark2-0ee17984/`; GM `verdict=done`, resets 0, record words `594b1201,fc3f01e9,6184003f,00258320`); **terrain 79.97 ms a frame (13 FPS), shadow 10.58 ms (95 FPS), refract 34.91 ms (29 FPS)** (slow-scene times recorded, not judged: #1199, #1006, #1198); pictures against `tools/cts/glmark2-pictures.txt` column `am62p`: 33 scenes, match 27, mismatch 6; terrain picture mismatch (probe c 80 off, tr 11 off, br 21 off; mean 119 129 44 against 120 129 44, not black), refract picture mismatch (probe c 91 off; four corners black as in the reference; mean 24 19 32 against 23 18 30); on the camera (tailvision-am62p) terrain and refract look like the host reference; the other mismatches are desktop blur, two buffer map scenes and jellyfish; GT gl_test 50 of 50 | 50 of 50 (GT `20261201-2004-GT-9f81e5ae`, 0 failed, 0 timed out); gl_test default list with the partial-render knob off against on at `5f8b8dc9`, 2026-12-01 (`tools/cts/log/2026-11-pr-regress/` `gltest-off.log`, `gltest-on.log`): 50 of 50 off, 50 of 50 on, 0 cases differ, both `verdict=done` | 0 (knob off and on) |
+| AM62P | 489, 33 scenes, 0 failed, 0 unsupported, 0 GL errors, 0 out-of-memory scenes; main `61b58efb`, 2026-12-03 (`records/am62p/20261203-0927-glmark2-61b58efb/`; GM `verdict=done`, resets 0); **terrain 79.95 ms a frame, shadow 10.58 ms, refract 34.91 ms** (slow-scene times recorded, not judged: #1199, #1006, #1198); pictures against `tools/cts/glmark2-pictures.txt` column `am62p`, checked by value (not by eye through the camera at this commit): 33 scenes, match 27, mismatch 6; the 6 are scenes that move, their means within 3 levels of the reference; terrain and refract not black; GT gl_test 50 of 50 | 50 of 50 at `61b58efb` (same session, 0 failed); earlier: gl_test default list with the partial-render knob off against on at `5f8b8dc9`, 2026-12-01 (`tools/cts/log/2026-11-pr-regress/` `gltest-off.log`, `gltest-on.log`): 50 of 50 off, 50 of 50 on, 0 cases differ, both `verdict=done` | 0 |
 | i.MX8MP | 42, 33 scenes, 0 failed, 0 GL errors (#814 fixed by #922); main `445c5653`, 2026-10-20, 1 screen buffer (the default); re-run from main `a917d123` (holds the GC mipmap offer `dc033dc44`, #1106) the same day: score 42 (`records/imx8mp/common-a917d123`, GM `verdict=done`, words `fc3f002a`); re-run from main `f87dde43` on 2026-11-07 (`tools/cts/board-stage.sh imx8mp common`, `uboot-mmc`, `records/imx8mp/common-f87dde43/`): score 42, 33 scenes, 0 failed, 0 GL errors, words `fc3f002a` again, gl_test 49 of 49 run, case 16 skipped, both rows `verdict=done`, resets absent (no per-scene record: the board has no console); per-scene record `records/imx8mp/20261020-2100-glmark2-a917d123/` (66 boots, ms a frame = 1000 / the integer FPS): **terrain 250 ms (4 FPS), shadow 500 ms (2 FPS), refract 500 ms (2 FPS)**, the other 30 scenes 16.95 to 35.71 ms; 1934.56 ms summed (1932.65 at `445c5653`), so the offer moved no scene at this resolution; all 33 pictures match the `imx8mp` column, none black, terrain and refract means equal to the `445c5653` ones (not looked at by eye); per-scene FPS and picture values from the SNVS record (below: terrain 4, shadow 2, refract 2 FPS), pictures in `tools/cts/glmark2-pictures.txt` column `imx8mp` (33 from this run, none black, not looked at by eye); 49 at 3 buffers, 46 at 2 (`bebce725`, below) | 49 of 49 run, case 16 skipped (#4); cases 10 and 17 nondeterministic (#5, #3: 11 boots of `work/egl-double-buffer`'s code, case 17 failed 3, case 10 failed 1; main `0247ac665`, 10 boots: case 17 failed 3, case 10 failed 3, case 44 once) | 0 where counted |
 | Pi 4 | 195, 33 scenes, 0 failed, 0 unsupported, 0 GL errors, 0 out-of-memory scenes; main `0ee17984`, 2026-11-26 (`records/pi4/20261126-2107-glmark2-0ee17984/`; GM `verdict=done`, resets 0, record words `594b1201,fc3f00c3,6184003f,00258320`); **terrain 34.79 ms a frame (29 FPS), shadow 7.37 ms (136 FPS), refract 17.28 ms (58 FPS)** (slow-scene times recorded, not judged); pictures against `tools/cts/glmark2-pictures.txt` column `pi4`: 33 scenes, match 29, mismatch 4; terrain picture mismatch (probe c 575c0f vs 4e5411 (off 9); probe tr 799025 vs 6d841f (off 12); probe bl 5c6918 vs 737d1b (off 23); probe br 789625 vs 637f12 (off 23)), refract picture mismatch (probe c 5c386c vs 5a4eb6 (off 74)); the other two mismatches are desktop blur (probe tr off 62) and jellyfish (probe c off 51); the pi4 column is a regression baseline from 445c5653, never checked by eye; no frame dumps (#1209 for terrain) | 13 of 13 (`e555875f`, GT `verdict=done`, resets 0) | 0 |
 | NanoPC-T6 (Mali) | no score (1 of 33 scenes has an FPS), 33 of 33 scenes ran, 32 failed, 80 GL error lines, 0 out of GPU memory; main `a57d8104`, 2026-11-11 (the same outcome as the first record, main `da65355e` 2026-11-10), on the board's own Armbian trixie (kernel 6.18.55-current-rockchip64, panthor), `tools/cts/mali-glmark2-session.sh` over the `tools/cts/mali-glmark2-build.sh` tree (`dev=no`; one glmark2-es2 process a scene, 800x600 on an EGL pbuffer of the `tools/mali/panthor-gles` pair, libGLESv2.so.2 sha256 `283d99138184a8692cb09a24f194d2dc3b01bc43f43e63947bba1ee8a3383583`); **desktop shadow 0.96 ms a frame (1042 FPS), picture match; 31 scenes refused at `glCompileShader` by the online compiler (plan #309, #33); terrain aborts in glmark2 itself after its refusals**; per scene under "Mali: NanoPC-T6 ... glmark2-es2" below | see "Mali: NanoPC-T6 (RK3588, Valhall v10, panthor), gl_test sweep" | 0 (0 panthor kernel lines in every scene; same boot_id before and after; /boot and loaded modules unchanged, U-Boot env not compared: no fw_printenv on the board) |
@@ -626,105 +626,105 @@ What these runs do not show:
 
 ### Mali: Verdin iMX95 glmark2-es2 (800x600 on the X12 panel)
 
-glmark2-es2 (`driver/samples/zephyr/glmark2`, `verdin_imx95/mimx9596/a55`) from
-main `e9ba85af`, 2026-12-02 (glmark2 upstream `22c527cb`), the rerun after the
-display down returned 0. Each image was staged on the eMMC's root file system
-(sha256 checked on the board after dropping the page cache) and started by
-U-Boot through the one-shot hook (`fw_setenv yako_file …; fw_setenv yako_once
-…`, `yako_src=mmc`), as the dEQP rows below document; `bootcmd` and the boot
-partitions were not written, and after the runs `yako_once` is empty again and
-`yako_file` is back to `row.bin`. `tools/board.sh` did not drive the runs.
-Run 1 used the default 33 entries (image sha256 `155f351163eaf1b5`). Run 2
+glmark2-es2 (`driver/samples/zephyr/glmark2`, `verdin_imx95/mimx9596/a55`, its
+`boards/verdin_imx95_mimx9596_a55.conf`, the panel on) from main `45cc999e`,
+2026-12-03 23:48 JST (glmark2 upstream `22c527cb`, CSF firmware sha256
+`a27847ea11f8efb3`), no source or conf change. Each image was staged on the
+eMMC's root file system (sha256 checked on the board after dropping the page
+cache) and started by U-Boot through the one-shot hook (`fw_setenv yako_file
+…; fw_setenv yako_once 1`, `yako_src=mmc`: `ext4load mmc 0:2` and `go`), as
+the dEQP rows below document; `bootcmd` and the boot partitions were not
+written, and after the runs `yako_once` is empty and `yako_file` is back to
+`row.bin`. `tools/board.sh` did not drive the runs. Run 1 used the default 33
+entries (image sha256
+`954dcaeed17865f228623fc3fab9ab10ed79991ce16c2e069d348fbaacad0ceb`). Run 2
 used the default list without terrain, set at build time by
-`CONFIG_GLMARK2_ARGS` through an extra conf file outside the tree (image
-`38bf5221542405c1`). Run 3 held three scenes long enough for the camera
-(shadow and bump normals 40 s, pulsar 30 s; image `a60fe0b6175b30a3`) and
-ended `glmark2: score 34: 3 scenes ran, 0 failed`, `glmark2: PASS`.
+`CONFIG_GLMARK2_ARGS` in an extra conf file outside the tree (`-DEXTRA_CONF_FILE`,
+copied into the record; image sha256
+`6d614d76efb49b53eecd7fc02264bed1414b4929ff1c704df02e9a70e6d79965`).
 
-**Score 45**, from run 2, and it covers **32 scenes, not 33**: 26 ran, 6
+**Score 46**, from run 2, and it covers **32 scenes, not 33**: 27 ran, 5
 failed (refused at glCompileShader), 0 unsupported, 0 GPU resets, 0 GL errors
-recorded. The console then printed `glmark2: FAIL rc=-5` (the failed scenes),
-`verdin_imx95: display down: 0 after 0 flip(s)` after `FrameGen0 stopped after
-0 us (1 polls): FGENSTS 0`, then `board: run over: PSCI SYSTEM_RESET at
-306477 ms` (306 s of the image's 1200 s). Against the first run (main
-`92344e4d`, 2026-11-28, score 46, 23 ran and 9 refused): three scenes run now
-that were refused then — bump normals (51 FPS), shadow (3 FPS) and loop
-fragment-uniform=true (51 FPS) — the shared Mali compiler work since then;
-the score sits one lower because shadow's 3 FPS pulls the mean down; and the
-display down returns 0 instead of -116. The six refusals are phong, cel, bump
-height, ideas, jellyfish and refract.
+recorded, 0 draws refused. The console then printed `glmark2: FAIL rc=-5`
+(the failed scenes), `verdin_imx95: display down: 0 after 0 flip(s)` after
+`FrameGen0 stopped after 10400 us (105 polls): FGENSTS 0`, then `board: run
+over: PSCI SYSTEM_RESET at 316462 ms` (316 s of the image's 1200 s). Against
+the run at main `e9ba85af` (2026-12-02, score 45, 26 ran and 6 refused):
+jellyfish now runs (51 FPS) and shadow runs at 48 FPS instead of 3 (the slow
+`textures` step of #23453 is gone: 27 us a frame), both from the shared Mali
+compiler and back-end work since then. The five refusals are phong, cel, bump
+height, ideas and refract. Scenes 1-22 gave the same figures in both runs.
 
-Terrain is left out of the total because it still has no end line: its
-shaders are refused at glCompileShader, and then glmark2 takes a NULL data
-abort in `Mesh::render_vbo` (mesh.cpp:575, called from
-terrain-renderer.cpp:54) after eight GL errors 0x501; the image halts and
-WDOG3 resets the board (run 1 died there with `E: >>> ZEPHYR FATAL ERROR 0:
-CPU exception on CPU 0`). The default 33-scene list therefore never prints a
-score. Terrain's row below comes from run 1; scenes 1-23 gave the same
-figures in both runs. The NanoPC-T6's Linux run aborts in terrain the same
-way. Shadow now runs but at 3 FPS (335 ms of each 357 ms frame in glmark2's
-`textures` step, the picture correct): issue #23453.
+Terrain is left out of the total because it still has no end line (run 1):
+three of its fragment shaders are refused at glCompileShader, glmark2 raises
+16 GL errors 0x501 in glGetAttribLocation/glGetUniformLocation, then takes a
+NULL data abort (FAR 0) in `Mesh::render_vbo` (mesh.cpp:575, called from
+terrain-renderer.cpp:54; addr2line on the image's `zephyr.elf`),
+`ZEPHYR FATAL ERROR 0: CPU exception on CPU 0`, the image halts and WDOG3
+resets the board (U-Boot: `LM Boot reason: fccu`); Linux came back. The
+default 33-scene list therefore never prints a score. The NanoPC-T6's Linux
+run aborts in terrain the same way.
 
 The light scenes stay capped at 51 FPS (about 19.6 ms a frame, the panel's
-flip rate): the score is limited by the display, not the GPU. The camera (15
-pictures, judged by eye) shows all of them correct: build (horse), texture
-(crate), bump high-poly and bump normals (lit asteroid, normal-map detail),
-effect2d (blurred Linaro logo), pulsar (colour-graded quads), desktop shadow
-(Tux windows with shadows), shadow (cat with its shadow cast), buffer (waving
-grid), conditionals (rotating grid), function and loop (patterned grids). The
-refused ideas and terrain left the last buffer frame on the panel. The
-shading scenes have no camera picture (the camera returns a frame 20-30 s
-after it is asked for, and the frame asked for during shading showed the bump
-asteroid): their console picture probes show a blue-lit model, not black.
-Colours cannot be judged from the stills (exposure, reflections on the panel
-glass). The console still prints `E: invalid file name!!` (unexplained, an
-observation). The refusal reasons are the online compiler's, the shared Mali
-compiler work's, not new defects.
+flip rate): the score is limited by the display, not the GPU. The camera (28
+pictures, judged by eye) has at least one picture of every scene that draws,
+all correct, none black or torn: build (horse), texture (crate), shading
+gouraud and blinn-phong-inf (the blue-lit cat, smooth and with a specular
+highlight: the first camera pictures of the shading scenes), bump high-poly
+and normals (lit asteroid, normal-map detail), effect2d (Linaro logo as edges,
+then blurred), pulsar (colour-graded quads), desktop blur and shadow (Tux
+windows over a blurred background, with drop shadows), buffer (waving grid),
+jellyfish (on its blue gradient, the last frame held on the panel after
+terrain halted run 1), shadow (horse with its shadow on the floor),
+conditionals, function and loop (rotating patterned planes). Colours cannot
+be judged from the stills (exposure, reflections on the panel glass). The
+console still prints `E: invalid file name!!` (unexplained, an observation).
+The refusal reasons are the online compiler's, the shared Mali compiler
+work's, not new defects.
 
-Record `records/verdin-imx95/20261202-1336-glmark2-e9ba85af` (the consoles'
-verbatim excerpts `console-run1/2/3-excerpt.txt`, the image hashes
-`images.sha256`; the pictures in the sibling `.camera/` directory). The
-serial bridge restarted its buffer between runs 2 and 3 and the raw consoles
-of those two runs were lost; the excerpts are lines copied verbatim during
-the runs with the gaps marked. Run 3 was read whole. The first run's record
-is `records/verdin-imx95/20261128-0813-glmark2-92344e4d`.
+Record `records/verdin-imx95/20261203-1448-glmark2-45cc999e` (both consoles
+whole from U-Boot to the end, `images.sha256`, the run 2 conf; the pictures
+and their scene log in the sibling `.camera/` directory), redacted
+(`tools/cts/imx95-redact-check.py --check`: clean). The earlier runs' records
+are `records/verdin-imx95/20261202-1336-glmark2-e9ba85af` and
+`records/verdin-imx95/20261128-0813-glmark2-92344e4d`.
 
 | # | Scene | Verdin iMX95 | NanoPC-T6 (#33, 11-11) |
 | ---: | --- | --- | --- |
-| 1 | `[build] use-vbo=false` | 39 FPS | refused |
-| 2 | `[build] use-vbo=true` | 51 FPS | refused |
-| 3 | `[texture] texture-filter=nearest` | 51 FPS | refused |
-| 4 | `[texture] texture-filter=linear` | 51 FPS | refused |
-| 5 | `[texture] texture-filter=mipmap` | 51 FPS | refused |
-| 6 | `[shading] shading=gouraud` | 51 FPS | refused |
-| 7 | `[shading] shading=blinn-phong-inf` | 51 FPS | refused |
+| 1 | `[build] use-vbo=false` | 39 FPS (25.756 ms) | refused |
+| 2 | `[build] use-vbo=true` | 51 FPS (19.658 ms) | refused |
+| 3 | `[texture] texture-filter=nearest` | 51 FPS (19.796 ms) | refused |
+| 4 | `[texture] texture-filter=linear` | 51 FPS (19.791 ms) | refused |
+| 5 | `[texture] texture-filter=mipmap` | 51 FPS (19.780 ms) | refused |
+| 6 | `[shading] shading=gouraud` | 51 FPS (19.703 ms) | refused |
+| 7 | `[shading] shading=blinn-phong-inf` | 51 FPS (19.697 ms) | refused |
 | 8 | `[shading] shading=phong` | refused: FS operand form (a lane alone first in a sum, a uniform first) | refused |
 | 9 | `[shading] shading=cel` | refused: FS operand form (a lane alone first in a sum, a uniform first) | refused |
-| 10 | `[bump] bump-render=high-poly` | 51 FPS | refused |
-| 11 | `[bump] bump-render=normals` | 51 FPS (newly runs) | refused |
+| 10 | `[bump] bump-render=high-poly` | 51 FPS (19.765 ms) | refused |
+| 11 | `[bump] bump-render=normals` | 51 FPS (19.684 ms) | refused |
 | 12 | `[bump] bump-render=height` | refused: FS texture look-up beside another | refused |
-| 13 | `[effect2d] kernel=0,1,0;1,-4,1;0,1,0;` | 51 FPS | refused |
-| 14 | `[effect2d] kernel=1,1,1,1,1;…` | 51 FPS | refused |
-| 15 | `[pulsar] light=false:quads=5:texture=false` | 51 FPS | refused |
-| 16 | `[desktop] …effect=blur…` | 45 FPS | refused |
-| 17 | `[desktop] effect=shadow:windows=4` | 46 FPS | 1042 (the only T6 scene that ran) |
-| 18 | `[buffer] …map:interleave=false` | 29 FPS | refused |
-| 19 | `[buffer] …subdata:interleave=false` | 34 FPS | refused |
-| 20 | `[buffer] …map:interleave=true` | 31 FPS | refused |
+| 13 | `[effect2d] kernel=0,1,0;1,-4,1;0,1,0;` | 51 FPS (19.700 ms) | refused |
+| 14 | `[effect2d] kernel=1,1,1,1,1;…` | 51 FPS (19.673 ms) | refused |
+| 15 | `[pulsar] light=false:quads=5:texture=false` | 51 FPS (19.928 ms) | refused |
+| 16 | `[desktop] …effect=blur…` | 45 FPS (22.566 ms) | refused |
+| 17 | `[desktop] effect=shadow:windows=4` | 46 FPS (22.195 ms) | 1042 (the only T6 scene that ran) |
+| 18 | `[buffer] …map:interleave=false` | 29 FPS (34.737 ms) | refused |
+| 19 | `[buffer] …subdata:interleave=false` | 34 FPS (29.807 ms) | refused |
+| 20 | `[buffer] …map:interleave=true` | 31 FPS (33.145 ms) | refused |
 | 21 | `[ideas] speed=duration` | refused: FS operand form | refused |
-| 22 | `[jellyfish] <default>` | refused: VS algebraic shape (max/clamp/negated float(bool)) | refused |
-| 23 | `[terrain] <default>` | no frame time: refused at glCompileShader (FS arithmetic other than + - *, then texture look-up beside another, several shaders), GL error 0x501 x8, then a NULL data abort in glmark2 `Mesh::render_vbo` (mesh.cpp:575 from terrain-renderer.cpp:54), no end line, image down, WDOG3 reset (run 1: `ZEPHYR FATAL ERROR 0: CPU exception on CPU 0`) | refused, then glmark2 abort |
-| 24 | `[shadow] <default>` | 3 FPS (newly runs; 335 ms a frame in `textures`, #23453) | refused |
+| 22 | `[jellyfish] <default>` | 51 FPS (19.746 ms; newly runs, refused at `e9ba85af`) | refused |
+| 23 | `[terrain] <default>` | no frame time: refused at glCompileShader (FS arithmetic other than + - *, then FS texture look-up beside another in two shaders), GL error 0x501 x16, then a NULL data abort in glmark2 `Mesh::render_vbo` (mesh.cpp:575 from terrain-renderer.cpp:54), no end line, image halted, WDOG3 reset (run 1) | refused, then glmark2 abort |
+| 24 | `[shadow] <default>` | 48 FPS (20.913 ms; 3 FPS at `e9ba85af`, #23453) | refused |
 | 25 | `[refract] <default>` | refused: FS texture look-up beside another | refused |
-| 26 | `[conditionals] fragment-steps=0:vertex-steps=0` | 51 FPS | refused |
-| 27 | `[conditionals] fragment-steps=5:vertex-steps=0` | 51 FPS | refused |
-| 28 | `[conditionals] fragment-steps=0:vertex-steps=5` | 51 FPS | refused |
-| 29 | `[function] fragment-complexity=low:fragment-steps=5` | 51 FPS | refused |
-| 30 | `[function] fragment-complexity=medium:fragment-steps=5` | 51 FPS | refused |
-| 31 | `[loop] fragment-loop=false:…` | 51 FPS | refused |
-| 32 | `[loop] fragment-uniform=false:…` | 51 FPS | refused |
-| 33 | `[loop] fragment-uniform=true:…` | 51 FPS (newly runs) | refused |
-| | **Total** | **45** at `e9ba85af` (32 scenes, run 2: 26 ran, 6 refused; terrain left out; 46 at `92344e4d`) | no score (one scene with a frame rate) |
+| 26 | `[conditionals] fragment-steps=0:vertex-steps=0` | 51 FPS (19.657 ms) | refused |
+| 27 | `[conditionals] fragment-steps=5:vertex-steps=0` | 51 FPS (19.627 ms) | refused |
+| 28 | `[conditionals] fragment-steps=0:vertex-steps=5` | 51 FPS (19.656 ms) | refused |
+| 29 | `[function] fragment-complexity=low:fragment-steps=5` | 51 FPS (19.637 ms) | refused |
+| 30 | `[function] fragment-complexity=medium:fragment-steps=5` | 51 FPS (19.627 ms) | refused |
+| 31 | `[loop] fragment-loop=false:…` | 51 FPS (19.639 ms) | refused |
+| 32 | `[loop] fragment-uniform=false:…` | 51 FPS (19.641 ms) | refused |
+| 33 | `[loop] fragment-uniform=true:…` | 51 FPS (19.630 ms) | refused |
+| | **Total** | **46** at `45cc999e` (32 scenes, run 2: 27 ran, 5 refused; terrain left out; 45 at `e9ba85af`, 46 at `92344e4d`) | no score (one scene with a frame rate) |
 
 The module's own Linux and U-Boot, read on the first run's night, 2026-11-28
 (read only): the stock Linux drives the G310 with `mali_kbase` r50p0

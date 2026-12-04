@@ -1,0 +1,10 @@
+12:00:01 *** Booting Zephyr OS build deadbeef ***
+12:00:02 deqp: case filter 'dEQP-GLES3.functional.rt.*'
+12:00:03 Test case 'dEQP-GLES3.functional.rt.a'..
+12:00:03 deqp: Pass dEQP-GLES3.functional.rt.a
+12:00:04 Test case 'dEQP-GLES3.functional.rt.b'..
+12:00:04 yakogl/v3d: draw refused: a texel format the V3D does not sample (ETC2)
+12:00:04 deqp: ResourceError dEQP-GLES3.functional.rt.b
+12:00:09 board: PM watchdog resets the SoC
+12:00:40 [    0.000000] Linux version 6.6.0 (cm4)
+12:00:41 reterminal login:

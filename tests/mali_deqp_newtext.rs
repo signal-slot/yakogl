@@ -56,44 +56,48 @@ const LOWERED: &[&str] = &[
     /* plan #387 mali-train-5e (VR2): a store of local lanes nothing reads
      * is no store, so the link reads no `g` (nir_fs.rs `live_values`) */
     "link_cond41",
+    /* plan #377 lower-texlanes (NT4): two texels of one fp16 look-up from
+     * different words are each a lane, the word their `MKVEC.v2i16`
+     * (nir_fs.rs `vectorise`'s texel arm) */
+    "texlanes_tex44",
+    "texlanes_tex55",
+    /* plan #402 lower-fsint3: a store after every load of its local is no
+     * store (nir_fs.rs `late_stores`), so `d = gl_FragColor` reads no
+     * `e` and the link places `c` at offset 0 (`link_*17`); `a = c.s *
+     * ..` after the last read of `a` (`lanecycle_tex83`) */
+    "lanecycle_tex83",
+    "link_cmp17",
+    "link_conv17",
+    "link_swz17",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-/// `lanecycle_tex83` since plan #402's fix-irindex (it was
-/// `Defect(LaneCycle)`): the computed lane beside a folded constant is built
-/// alone (nir_fs.rs `lane_tree`), Mesa keeps the pair's product.
-const DIFFERS: &[&str] = &["lanecycle_tex83", "link_cond47"];
+const DIFFERS: &[&str] = &["link_cond47"];
 
 /// The references drawn with every uniform 0 (`deqp_ref.sh --zero-uniforms`).
 const ZERO_UNIFORMS: &[&str] = &["texlanes_struct_sampler_nested", "values_random79"];
-
-/// The link's refusal (`link.rs` `MALI_LAYOUTS_DIFFER`) as `compile_pair`
-/// returns it; the varying it names follows.
-macro_rules! link {
-    () => {
-        "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet"
-    };
-}
 
 /// Every ignored reference with its whole refusal (a `MaliError` message, or
 /// the link's line with the varying it names).
 const REFUSED: &[(&str, &str)] = &[
     ("fp16_sub_highp_mat3", TEXT_FP16),
     ("ftl_nested_initial", TEXT_FTL),
-    ("ftl_random20", TEXT_FTL),
+    /* a product of mixed masks in no measured arrangement (plan #387
+     * mali-train-5d, F2C-5's nir_fs.rs `Fs::mix_measured`), refused before
+     * the pair graph is filled (it was `TEXT_FTL`) */
+    ("ftl_random20", TEXT_COLOUR),
     /* its fragment shader is FragmentTooLarge again on main 9e57f08c
      * (before this lowering too); the IntValue of the relinked vertex
      * shader is behind it */
     ("ftl_struct_in_array_both", TEXT_FTL),
     ("ftl_struct_in_array_fs", TEXT_FTL),
-    ("link_cmp17", concat!(link!(), " ('c')")),
-    ("link_conv17", concat!(link!(), " ('c')")),
-    ("link_swz17", concat!(link!(), " ('c')")),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
+    /* still TexLanes after plan #377 lower-texlanes: its word is a texel
+     * beside `float(s.c)`, a lane that is no texel (Mesa's `S32_TO_F32`
+     * then `MKVEC.v2i16 r1, r1^.h0, r2^.h0`); behind it the computed
+     * coordinate's struct members paired out of order are FsUniform */
     ("texlanes_struct_sampler_nested", TEXT_TEXLANES),
-    ("texlanes_tex44", TEXT_TEXLANES),
-    ("texlanes_tex55", TEXT_TEXLANES),
     ("ubo_light_10omni", TEXT_UBO),
     ("ubo_light_12omni", TEXT_UBO),
     ("ubo_light_14omni", TEXT_UBO),
@@ -104,6 +108,8 @@ const REFUSED: &[(&str, &str)] = &[
 ];
 
 const TEXT_FP16: &str = "Valhall: a constant fp16 does not hold (past its normal range, or a highp colour or point size constant not exactly) is not lowered yet";
+const TEXT_COLOUR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 const TEXT_FTL: &str =
     "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
 const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
@@ -208,7 +214,6 @@ fn ftl_struct_in_array_fs() {
 /// `shaders.random.texture.fragment.83`: the `lane_tree`/`vectorise` cycle
 /// (fix C of `docs/notes/mali-deqp-defects.md`) beside a look-up.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
 fn lanecycle_tex83() {
     assert_matches("lanecycle_tex83");
 }
@@ -234,7 +239,6 @@ fn link_bexpr9() {
 
 /// `shaders.random.comparison_ops.fragment.17`: `e` dead, `c` at offset 0.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_cmp17() {
     assert_matches("link_cmp17");
 }
@@ -266,7 +270,6 @@ fn link_cond47() {
 
 /// `shaders.random.scalar_conversion.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_conv17() {
     assert_matches("link_conv17");
 }
@@ -292,7 +295,6 @@ fn link_seq_side_highp_vec4() {
 
 /// `shaders.random.swizzle.fragment.17`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn link_swz17() {
     assert_matches("link_swz17");
 }
@@ -330,14 +332,12 @@ fn texlanes_struct_sampler_nested() {
 /// `shaders.random.texture.fragment.44`: `texture2D(a, b).qspt`, Mesa's
 /// `MKVEC.v2i16` of the halves.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn texlanes_tex44() {
     assert_matches("texlanes_tex44");
 }
 
 /// `shaders.random.texture.fragment.55`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn texlanes_tex55() {
     assert_matches("texlanes_tex55");
 }

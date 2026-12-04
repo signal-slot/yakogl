@@ -7,7 +7,12 @@
 
 Read-only. The input is what tools/cts/pi4-console-scan.py reads (the
 <LABEL>.console.txt files of a tools/cts/log/<date>-pi4-gles3-*/ session, with
-or without time stamps; a directory names its *.console.txt by name). On the
+or without time stamps; a directory names its *.console.txt by name). The
+reTerminal (CM4, same SoC and GPU) writes the same shape under
+<date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB/: its consoles are the farm's
+reterminal-console copied to a file (CRLF, HH:MM:SS stamps as tools/board.sh
+writes them, the Linux boot after the watchdog reset at the end); the other
+files of such a directory (console.txt, *.console.raw) are not read. On the
 Pi 4 a dEQP-GLES3 image stops at the first draw the V3D back end refuses
 (dEQP takes the GL_OUT_OF_MEMORY as a ResourceError and aborts the run), so
 the rest of the label never begins and the label is re-split at that case

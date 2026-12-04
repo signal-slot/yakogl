@@ -27,22 +27,47 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_fcf2c_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    /* Plan #387 mali-train-5d, step F2C-1: the chain of selects of dEQP's
+     * uniform check, `result *= compare(u_var[i], K)` over the elements of
+     * a `float` or `vec4` array, folded to one compare of one `fmax` tree
+     * in Mesa's association (nir_fs.rs `Fs::chain_fold`, `chain_product`,
+     * `chain_mask`). */
+    "arr_float_initial_fs",
+    "arr_vec4_fs",
+    /* Plan #387 mali-train-5d, step F2C-4: the same chain over the texels
+     * of a `sampler2D` array's look-ups (`Fs::chain_leaf`'s texel kind). */
+    "arr_sampler2d_fs",
+    /* Plan #387 mali-train-5d, step F2C-2: a `mat4`'s four columns joined
+     * as Mesa's rules meet them, `fmax(fmax(c3, c2), fmax(c0, c1))`
+     * (`Fs::cmp_product`'s chain one level up), and the chain over the
+     * array's elements; the elements compared with 0.0 only. */
+    "arr_mat4_initial_fs",
+    /* Plan #387 mali-train-5d, step F2C-5: a product whose masks are
+     * 16-bit compares and 32-bit booleans both, one mask in the pairing
+     * Mesa's rules leave (nir_fs.rs `Fs::mix_product`), an `ivec ==
+     * ivec(0)` as `umax` (`Fs::mask_op`); the arrangements of
+     * `Fs::mix_measured` only. */
+    "multi_basic_fs",
+    "random_42",
+    /* Plan #387 mali-train-5d, step F2C-7: a quotient of two integer
+     * constants is folded before `nir_lower_idiv`'s sequence (nir_fs.rs
+     * `Fs::idiv`), so the constant expression is one constant and the
+     * colour the float of one integer compare. */
+    "const_math_int_fs",
+    /* Plan #387 mali-train-5d, step F2C-6 (in part): one bool word's `==
+     * false` beside one float compare, the compare the first source of a
+     * 16-bit `iand` whichever factor comes first (nir_fs.rs
+     * `Fs::mix_product`). */
+    "random_19",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("arr_float_initial_fs", TEXT_LANE),
-    ("arr_mat4_initial_fs", TEXT_LANE),
-    ("arr_sampler2d_fs", TEXT_LANE),
-    ("arr_vec4_fs", TEXT_LANE),
-    ("const_math_int_fs", TEXT_LANE),
-    ("multi_basic_fs", TEXT_LANE),
     ("nested_float_vec4_fs", TEXT_LANE),
-    ("random_19", TEXT_LANE),
-    ("random_42", TEXT_LANE),
     ("random_47", TEXT_LANE),
     ("random_50", TEXT_LANE),
     ("random_89", TEXT_LANE),
@@ -76,42 +101,36 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// F2C-1: uniform_api.value.initial.render.basic_array.float_fragment: `float u_var[3]` against 0.0, the chain of three `abs(u) < 0.05` folded to one `FMAX` tree and `FCMP_OR.v2f16.lt.f1`, then the broadcast colour.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn arr_float_initial_fs() {
     mali_ref::assert_matches("deqp_fcf2c_arr_float_initial_fs");
 }
 
 /// F2C-2: uniform_api.value.initial.render.basic_array.mat4_fragment: `mat4 u_var[3]`, Mesa's column-pair `FMAX` order over 48 lanes.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn arr_mat4_initial_fs() {
     mali_ref::assert_matches("deqp_fcf2c_arr_mat4_initial_fs");
 }
 
 /// F2C-4: uniform_api.value.assigned.by_pointer.render.basic_array.sampler2D_fragment: three `TEX_SINGLE` look-ups compared lane by lane, the texel `FMAX` trees, one compare.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn arr_sampler2d_fs() {
     mali_ref::assert_matches("deqp_fcf2c_arr_sampler2d_fs");
 }
 
 /// F2C-1: uniform_api.value.assigned.by_value.render.basic_array.vec4_fragment: `vec4 u_var[3]`, three `FMAX` reductions of `FADD_IMM.v2f16` pairs, one compare.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn arr_vec4_fs() {
     mali_ref::assert_matches("deqp_fcf2c_arr_vec4_fs");
 }
 
 /// F2C-7: shaders.constant_expressions.operators.math_int_fragment: an integer constant expression Mesa folds to one constant (`ICMP_OR.u32.eq.m1 r0, 0x7060504.b3, u2.w0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn const_math_int_fs() {
     mali_ref::assert_matches("deqp_fcf2c_const_math_int_fs");
 }
 
 /// F2C-5: uniform_api.value.assigned.by_pointer.render.multiple_basic.fragment: float, int and bool uniforms: `ICMP_OR`/`ICMP_AND.u32`, `CSEL.u32.gt`, `FCMP_OR.v2f16.lt.m1` widened by `S16_TO_S32`, `LSHIFT_AND.i32`, `MUX.v2i16`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn multi_basic_fs() {
     mali_ref::assert_matches("deqp_fcf2c_multi_basic_fs");
 }
@@ -125,14 +144,12 @@ fn nested_float_vec4_fs() {
 
 /// F2C-6: uniform_api.random.19: a bool uniform beside a float compare: `LSHIFT_OR.i32 .not`, `LSHIFT_AND.v2i16`, `MUX.v2i16`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn random_19() {
     mali_ref::assert_matches("deqp_fcf2c_random_19");
 }
 
 /// F2C-5: uniform_api.random.42: `ivec2`/`ivec3` equalities to zero (`CSEL.u32.gt` maxima, `ICMP_OR.u32.eq.m1`) and a `mat4` element chain.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn random_42() {
     mali_ref::assert_matches("deqp_fcf2c_random_42");
 }

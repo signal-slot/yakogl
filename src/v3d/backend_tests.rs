@@ -7704,14 +7704,17 @@ fn a_texture_larger_than_the_arena_is_sampled_from_its_kept_copy() {
         "the numbers: {logs:?}"
     );
     drop(rig);
-    /* the default budget (no answer): the same stamped texture is refused */
+    /* the default budget (no answer): the same stamped texture is over the
+     * budget and the arena, so it is kept alone beyond the budget (the Pi 4's
+     * texture.size 2048x2048 cases, tests/es3_tex_size_pi4_v3d.rs) */
     let rig = Rig::new();
     rig.init();
     assert_eq!(g().tiled_budget, DEFAULT_TILED_BUDGET);
     let mut t = texture(0, 2048, 1024, 1);
     t.content_gen = 62;
-    assert_eq!(draw(&sampling(&rig, t)), -ENOTSUP);
-    assert_eq!(rig.logs_with("a texture larger than the tiled-copy budget"), 1);
+    assert_eq!(draw(&sampling(&rig, t)), 0, "{:?}", rig.gl.logs());
+    assert_eq!(tiled().0, 1, "kept alone beyond the budget");
+    assert_eq!(rig.logs_with("a texture larger than the tiled-copy budget"), 0);
 }
 
 /// The backend tells the OSAL when it opens a job (1) and when none is open
