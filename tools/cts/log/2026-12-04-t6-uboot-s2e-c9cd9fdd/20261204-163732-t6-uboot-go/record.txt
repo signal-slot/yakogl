@@ -1,0 +1,9 @@
+probe gl_test, image gl_test.bin (5296856 bytes, crc32 3a92d3b0), built at c9cd9fdd2 (origin/main); try 1 of at most 2
+lease route (driver/tools/uboot-t6/lease-route.md), T6_HAND none
+16:37:32 UTC systemctl reboot; <start> 0
+step 3 block 1: serial_expect 'uclasses' since 0 (120 s cap) ended with the lease tool's own error "The operation timed out." (no matched/timeout reply); the three ctrl-u went out at offset 5859
+the stream had stopped at offset 5859, right after U-Boot proper's "Model: FriendlyElec NanoPC-T6" line (before relocation; no "Core: ... uclasses", no autoboot line, no kernel output ever arrived)
+step 3.2 block 2: serial_expect 'uclasses' since 5859 again ended with "The operation timed out."; ctrl-u x3 at 5859/5860/5860; the stream returned only 3 BEL bytes (0x07) at 5859-5861, Linux's answer to the ctrl-u
+boot_id over ssh at 16:39:52: new (Linux up 2 min). Outcome: code 4, autoboot missed, Linux booted; the U-Boot and kernel boot output was lost in the adapter stream (issue #11874/#11686 kind)
+after the run: a line written to the board's <uart> over ssh arrived at 5862-5879: the stream passes bytes again
+offsets: uclasses match none; autoboot line none; prompt none; Starting kernel not seen
