@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Self-test of glmark2-pictures-column.py on a copy of the real table under $TMPDIR with a
+# Self-test of glmark2-pictures-column.py on a fixture copy (testdata/glmark2-pictures-column/) of the table under $TMPDIR with a
 # synthetic console (glmark2-picture: lines in the format common-tally.py parses).
 # Host only; no board. Exit 0 when every check passes.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool=$here/glmark2-pictures-column.py
-table=$here/glmark2-pictures.txt
+table=$here/testdata/glmark2-pictures-column/glmark2-pictures.txt
 work=$(mktemp -d "${TMPDIR:-/var/tmp}/pcol.XXXXXX") || exit 2
 trap 'rm -rf "$work"' EXIT
 fail=0
@@ -40,7 +40,7 @@ awk -F' [|] ' '$1=="am62p"{print $2 "|" $3}' "$table" > "$work/v2"
 if cmp -s "$work/v1" "$work/v2"; then ok "new values are the console's"; else bad "new values differ from the console"; fi
 if grep -q "^# imx8mp: $hdr\$" "$work/new.txt"; then ok "header replaced"; else bad "header not replaced"; fi
 if py "$work/new.txt" imx8mp --check > /dev/null 2>&1; then ok "--check on the new table"; else bad "--check on the new table"; fi
-if py "$table" imx8mp --check > /dev/null 2>&1; then ok "--check on the real table"; else bad "--check on the real table"; fi
+if py "$table" imx8mp --check > /dev/null 2>&1; then ok "--check on the fixture table"; else bad "--check on the fixture table"; fi
 
 # --in-place gives the same bytes as --out
 cp "$work/t.txt" "$work/ip.txt"
@@ -101,7 +101,7 @@ else bad "c3 and c4 on the scratch copy"; fi
 # a table whose column has a /dev/tty line fails --check
 awk -F' [|] ' 'BEGIN{OFS=" | "} $1=="imx8mp" && !d {$3=$3 " /dev/ttyS0"; d=1} {print}' "$table" > "$work/leak.txt"
 refused "--check on a leaking table" "$work/leak.txt" imx8mp --check
-if cmp -s "$table" "$work/t.txt"; then ok "real table untouched"; else bad "real table changed"; fi
+if cmp -s "$table" "$work/t.txt"; then ok "fixture table untouched"; else bad "fixture table changed"; fi
 
 if [ "$fail" = 0 ]; then echo "glmark2-pictures-column-selftest: all ok"; else echo "glmark2-pictures-column-selftest: FAILED"; fi
 exit "$fail"
