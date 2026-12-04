@@ -45,10 +45,13 @@ Every directory below holds a slice; each is named here and no other exists.
   `2026-10-27-frameboard`, `2026-10-28-boardref`, `2026-10-28-final`,
   `2026-10-28-mid`, `2026-10-28-splitref`, `2026-10-28-tip`,
   `2026-11-01-final3`, `2026-11-02-pr-217probe`, `2026-11-07-t6-step4a`.
-- AM62P gl_test ES 3.0: `2026-12-am62p-gles3-78a736df`.
-- AM62P partial-render negatives: `2026-10-31-pr-negative`,
-  `2026-10-31-pr-neg175`.
-- Pi 4 dEQP-GLES3: `2026-10-31-pi4-gles3-a`, `2026-11-pi4-gles3-b`,
+- AM62P gl_test ES 3.0: `2026-12-am62p-gles3-5b557b96`,
+  `2026-12-am62p-gles3-78a736df`.
+- AM62P partial-render negatives and the main-tip probes of cases 217 and
+  175: `2026-10-31-pr-negative`, `2026-10-31-pr-neg175`, `2026-11-pr-217`,
+  `2026-11-pr-regress`.
+- Pi 4 dEQP-GLES3: `2026-10-31-pi4-gles3-a`, `2026-11-pi4-gles3-02a2ed23-aborts-b`,
+  `2026-11-pi4-gles3-b`,
   `2026-11-pi4-gles3-c`, `2026-11-17-pi4-gles3-351fb70d-rerun`,
   `2026-11-18-pi4-gles3-ac2fe51f-map`, `2026-11-20-pi4-gles3-21730230-S03-S08`,
   `2026-11-pi4-gles3-625b9f5c-aborts2`, `2026-11-pi4-gles3-87881c78-aborts-a`,
@@ -62,9 +65,16 @@ Every directory below holds a slice; each is named here and no other exists.
 - Pi 4 ES 2.0 and gl_test: `2026-11-pi4-es2-b1b5b845`,
   `2026-11-pi4-es2-fad0558a`, `2026-11-pi4-gltest`,
   `2026-11-pi4-gltest-87881c78`.
-- i.MX8MP dEQP-GLES3: `2026-11-imx8mp-gles3-9bc82915-rows01-13`,
+- i.MX8MP dEQP-GLES3: `2026-11-16-imx8mp-gles3-05769bf2-rows35-51`,
+  `2026-11-imx8mp-gles3-9bc82915-rows01-13`,
+  `2026-11-imx8mp-gles3-9bc82915-rows14-16`,
   `2026-11-imx8mp-gles3-9bc82915-rows17-34`,
-  `2026-11-imx8mp-gles3-9bc82915-rows35-51`.
+  `2026-11-imx8mp-gles3-9bc82915-rows35-51`,
+  `2026-11-imx8mp-gles3-9bc82915-rows129-133`,
+  `2026-11-imx8mp-gles3-x2-05769bf2-rows01-13`,
+  `2026-11-imx8mp-gles3-x2-05769bf2-rows35-51` (the two `x2` slices were
+  measured on the Armadillo-X2).
+- Host harness, V3D: `2026-12-host-v3d-fbo-int-rg`.
 - MP2: `2026-11-mp2-gles2-p9`, `2026-11-mp2-gltest-p9`.
 - NanoPC-T6 (`t6-gles2` slices are described in their own section below):
   `2026-11-12-t6-gles2-S1-a50d87b5`, `2026-11-12-t6-gles2-S1b-a50d87b5`,
@@ -78,7 +88,8 @@ Every directory below holds a slice; each is named here and no other exists.
   `2026-11-26-t6-gles2-R406-c8fbf34e`, `2026-11-25-t6-glmark2-038b7d7d`,
   `2026-11-25-t6-glmark2-22c5fc5f`, `2026-11-25-t6-uboot-65af54b5`,
   `2026-11-26-t6-sweep-d9efa418`, `2026-11-t6-sweep-1a22bd38`,
-  `2026-11-t6-sweep336`, `2026-11-t6-uboot-s1-cbb55860`.
+  `2026-11-t6-sweep336`, `2026-11-t6-uboot-s1-cbb55860`,
+  `2026-11-30-t6-uboot-s1d-7f8ef00e`, `2026-12-01-t6-uboot-s1e-95f312f6`.
 - i.MX95 (`imx95-gles2`, same files as the `t6-gles2` slices):
   `2026-11-24-imx95-gles2-S1a-e63ab28e`, `2026-11-24-imx95-gles2-S1b-e63ab28e`,
   `2026-11-24-imx95-gles2-S2-e63ab28e`, `2026-11-24-imx95-gles2-S3a-e63ab28e`,
