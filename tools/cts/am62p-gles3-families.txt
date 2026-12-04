@@ -12,12 +12,19 @@
 # and pinned on the host, awaiting the board rerun. No rule is a guess: a
 # group no document names is 'uninvestigated-<group>'.
 #
+# ---- precision matrix (matrixcompmult, outerproduct, transpose) ----
+# Rows 7-9 rerun on ab961f4e (after 4b809e3a8): 162 cases, mat2 passes, the other
+# 144 Fail "Shader output 0 is outside acceptable range" (inv-mat4-prec). mat4,
+# mat4x2, mat4x3 keep the family of their 54 rows already in the TSV (the
+# four-output draw, pvr-draw-targets-3); mat2x3, mat2x4, mat3, mat3x2, mat3x4 (90,
+# QualityWarning on b25997e4) are the integer outputs past four registers
+# (docs/notes/pvr-precision-matrix.md 3.1, groups G2-G4).
+pvr-draw-targets-3	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*mat4*	outside acceptable range|ompilation failed
+pvr-int-outputs-past-4-regs	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*	outside acceptable range|low-quality
 # ---- NoResult (the case never ran) ----
-# image 7's ResourceError on a large draw; passes since ffee428a (RC16).
-# Its mat4/mat4x2/mat4x3 matrixcompmult/outerproduct/transpose cases are meant
-# to fail later with the tile-buffer spill family below (inv-matprec); on the
-# ad2b5ed list they never ran, so they stay here.
-tilebuf-spill-int-targets	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.*mat4*,dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.*mat4*	.
+# image 7's ResourceError on a large draw (RC16); passes since ffee428a. The
+# other precision rows: the matrix rows with a result have their rules above,
+# so they never reach this one.
 RC16-resourceerror-image7	dEQP-GLES3.functional.shaders.builtin_functions.precision.*
 # the 11 texture.filtering.3d cases that did not start: the watchdog of #1285.
 #1285-watchdog	dEQP-GLES3.functional.texture.filtering.3d.*	^$
@@ -62,6 +69,11 @@ uninvestigated-shaders-qualification-order	dEQP-GLES3.functional.shaders.qualifi
 metamorphic-bubblesort-nondeterministic	dEQP-GLES3.functional.shaders.metamorphic.*
 RC13-compile	dEQP-GLES3.functional.shaders.*	ompile|link
 # ---- fragment_out ----
+# random seeds refused with GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810
+# (the error of the rgb10_a2 array.fixed rows, which are RC7-srgb below): the
+# integer mix of the mixed key
+# (per seed unproven; seeds with a family in the TSV keep it).
+pvr-int-mix-past-4-regs	dEQP-GLES3.functional.fragment_out.random.*	GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810
 RC7-srgb	dEQP-GLES3.functional.fragment_out.*.fixed.*
 RC1-int-mix	dEQP-GLES3.functional.fragment_out.*.int.*,dEQP-GLES3.functional.fragment_out.*.uint.*
 RC1-float-target	dEQP-GLES3.functional.fragment_out.*.float.*
@@ -70,6 +82,7 @@ RC14-mrt	dEQP-GLES3.functional.fragment_out.random.*
 RC7-srgb	dEQP-GLES3.*srgb8_alpha8*
 RC17-fbo-completeness	dEQP-GLES3.functional.fbo.completeness.*
 RC8-blit-msaa	dEQP-GLES3.functional.fbo.blit.*,dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.multisample.*,dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.*
+pvr-msaa-ds-resolve-blit	dEQP-GLES3.functional.fbo.invalidate.*.unbind_blit_msaa_*
 RC1-int-mix	dEQP-GLES3.functional.fbo.color.*,dEQP-GLES3.functional.fbo.render.*,dEQP-GLES3.functional.fbo.invalidate.*,dEQP-GLES3.functional.fbo.depth.*
 # ---- texture ----
 RC15-3d	dEQP-GLES3.functional.texture.mipmap.3d.*,dEQP-GLES3.functional.texture.vertex.3d.*

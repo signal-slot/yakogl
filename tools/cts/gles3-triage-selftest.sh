@@ -187,4 +187,29 @@ grep -q "$(printf 'random.8\tFramebuffer.*\tlegit-notsupported-pvr-output-budget
 grep -q "$(printf 'random.9\tFramebuffer not supported\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: other seed"
 grep -q "$(printf 'random.24\tImage comparison failed\tRC14-mrt$')" "$tmp/ob4.tsv" || fail "output budget: Fail seed 24 keeps RC14-mrt"
 
+# 8. rows 7-9 reruns (ab961f4e): a precision matrix case with a result is never RC16.
+P=dEQP-GLES3.functional.shaders.builtin_functions.precision
+M='Shader output 0 is outside acceptable range'
+{ printf '# h\n'
+  printf 'Fail\t%s.transpose.highp_fragment.mat3\t%s\n' "$P" "$M"
+  printf 'Fail\t%s.outerproduct.lowp_vertex.mat2x4\t%s\n' "$P" "$M"
+  printf 'Fail\t%s.matrixcompmult.mediump_fragment.mat3x2\t%s\n' "$P" "$M"
+  printf 'Fail\t%s.transpose.highp_fragment.mat4x3\t%s\n' "$P" "$M"
+  printf 'NoResult\t%s.sinh.highp_fragment.vec2\t\n' "$P"
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4\tglDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810\n'
+  printf 'Fail\tdEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth\tImage comparison failed\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.random.27\tglDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810\n'
+} >"$tmp/r79.tsv"
+python3 -I "$tri" "$tmp/r79.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r79o.tsv"
+grep -q RC16 <(grep -v NoResult "$tmp/r79o.tsv" | grep -v '^#') && fail "rows 7-9: a case with a result maps to RC16"
+fam() { awk -F'\t' -v c="$1" '$2==c {print $4}' "$tmp/r79o.tsv"; }
+[ "$(fam $P.transpose.highp_fragment.mat3)" = pvr-int-outputs-past-4-regs ] || fail "rows 7-9: mat3 transpose"
+[ "$(fam $P.outerproduct.lowp_vertex.mat2x4)" = pvr-int-outputs-past-4-regs ] || fail "rows 7-9: mat2x4 outerproduct"
+[ "$(fam $P.matrixcompmult.mediump_fragment.mat3x2)" = pvr-int-outputs-past-4-regs ] || fail "rows 7-9: mat3x2 matrixcompmult"
+[ "$(fam $P.transpose.highp_fragment.mat4x3)" = pvr-draw-targets-3 ] || fail "rows 7-9: mat4x3 transpose"
+[ "$(fam $P.sinh.highp_fragment.vec2)" = RC16-resourceerror-image7 ] || fail "rows 7-9: NoResult keeps RC16"
+[ "$(fam dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4)" = RC7-srgb ] || fail "rows 1-4: rgb10_a2 refusal stays RC7-srgb"
+[ "$(fam dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth)" = pvr-msaa-ds-resolve-blit ] || fail "rows 1-4: msaa depth resolve"
+[ "$(fam dEQP-GLES3.functional.fragment_out.random.27)" = pvr-int-mix-past-4-regs ] || fail "rows 1-4: random INVALID_OPERATION"
+
 echo "gles3-triage-selftest: ok"
