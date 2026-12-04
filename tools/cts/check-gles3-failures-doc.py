@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Check the AM62P family table of docs/es3-cts-failures.md against the triage totals.
+"""Check the AM62P and Pi 4 family tables of docs/es3-cts-failures.md against the triage totals.
 
-  check-gles3-failures-doc.py [--write] [DOC.md NOTPASS.tsv FAMILIES.txt]
+  check-gles3-failures-doc.py [--write] [--pi4] [DOC.md NOTPASS.tsv FAMILIES.txt]
 
-With no arguments the three defaults below are used (paths from the repo root
-this script sits in).
+With no arguments the AM62P and then the Pi 4 section are checked with the
+defaults below (paths from the repo root this script sits in; the exit code is
+the larger of the two). With --pi4 and no files only the Pi 4 section
+('## Pi 4 (V3D) failures by cause family', docs/es3/pi4-gles3-notpass.tsv,
+tools/cts/pi4-gles3-families.txt) is checked. With three files the AM62P
+heading is used, or the Pi 4 heading with --pi4; the table shape is the same.
 
 --write first brings the table to the triage totals, then checks it: each
 family row's Count becomes the triage count, a row of a family with no rows is
@@ -51,9 +55,6 @@ import os
 import re
 import sys
 
-HEADING = "## AM62P failures by cause family"
-
-
 def load_triage():
     here = os.path.dirname(os.path.abspath(__file__))
     spec = importlib.util.spec_from_file_location(
@@ -63,12 +64,12 @@ def load_triage():
     return mod
 
 
-def section(doc):
+def section(doc, heading):
     out, on = [], False
     with open(doc, encoding="utf-8") as f:
         lines = f.read().split("\n")
     for ln in lines:
-        if ln.rstrip() == HEADING:
+        if ln.rstrip() == heading:
             on = True
             continue
         if on and ln.startswith("## "):
@@ -103,7 +104,7 @@ SITE_RE = re.compile(r"[\w./+-]+\.\w+:\d+")
 ISSUE_RE = re.compile(r"#\d+")
 
 
-def write_counts(doc, want, total):
+def write_counts(doc, want, total, heading):
     """Rewrite the Count cells of the section's table in DOC.md from `want`
     ({family: rows}) and `total`; drop the rows of families with no rows.
     Returns (counts changed, rows removed)."""
@@ -111,7 +112,7 @@ def write_counts(doc, want, total):
         lines = f.read().split("\n")
     out, on, header, changed, removed = [], False, False, 0, 0
     for ln in lines:
-        if ln.rstrip() == HEADING:
+        if ln.rstrip() == heading:
             on = True
         elif on and ln.startswith("## "):
             on = False
@@ -148,46 +149,39 @@ def write_counts(doc, want, total):
     return changed, removed
 
 
-def main():
-    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    args = sys.argv[1:]
-    write = bool(args) and args[0] == "--write"
-    if write:
-        args = args[1:]
-    if not args:
-        doc = os.path.join(root, "docs/es3-cts-failures.md")
-        tsv = os.path.join(root, "docs/es3/am62p-gles3-notpass.tsv")
-        fam = os.path.join(root, "tools/cts/am62p-gles3-families.txt")
-    elif len(args) == 3:
-        doc, tsv, fam = args
-    else:
-        print("usage: check-gles3-failures-doc.py [--write] [DOC.md NOTPASS.tsv FAMILIES.txt]",
-              file=sys.stderr)
-        return 2
+SECTIONS = {
+    "am62p": ("## AM62P failures by cause family",
+              "docs/es3/am62p-gles3-notpass.tsv", "tools/cts/am62p-gles3-families.txt"),
+    "pi4": ("## Pi 4 (V3D) failures by cause family",
+            "docs/es3/pi4-gles3-notpass.tsv", "tools/cts/pi4-gles3-families.txt"),
+}
+
+
+def check(heading, doc, tsv, fam, write):
     try:
         tri = load_triage()
-        sec = section(doc)
+        sec = section(doc, heading)
         rules = tri.parse_families(fam)
         rows = tri.parse_notpass(tsv)
     except OSError as e:
         print(f"check-gles3-failures-doc: {e}", file=sys.stderr)
         return 2
     if sec is None:
-        print(f"check-gles3-failures-doc: {doc}: section '{HEADING}' is absent",
+        print(f"check-gles3-failures-doc: {doc}: section '{heading}' is absent",
               file=sys.stderr)
         return 2
     table = table_rows(sec)
     if table is None:
-        print(f"check-gles3-failures-doc: {doc}: section '{HEADING}' has no "
+        print(f"check-gles3-failures-doc: {doc}: section '{heading}' has no "
               "'| Family | Count | Sites | Issue |' table", file=sys.stderr)
         return 2
 
     want = collections.Counter(r[3] or tri.family_of(rules, r[1], r[2]) for r in rows)
     if write:
-        changed, removed = write_counts(doc, want, len(rows))
+        changed, removed = write_counts(doc, want, len(rows), heading)
         print(f"check-gles3-failures-doc: --write: {changed} count(s) changed, "
               f"{removed} row(s) of families with no rows removed")
-        table = table_rows(section(doc))
+        table = table_rows(section(doc, heading))
     errs, seen, total_row, got_sum = [], set(), None, 0
     for famid, cnt, sites, issue in table:
         famid = famid.strip("`").strip()
@@ -232,6 +226,32 @@ def main():
         return 1
     print(f"check-gles3-failures-doc: ok, {len(want)} families, {len(rows)} rows")
     return 0
+
+
+def main():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    args = sys.argv[1:]
+    write = bool(args) and args[0] == "--write"
+    if write:
+        args = args[1:]
+    which = "am62p"
+    if args and args[0] == "--pi4":
+        which = "pi4"
+        args = args[1:]
+    if not args:
+        doc = os.path.join(root, "docs/es3-cts-failures.md")
+        names = list(SECTIONS) if which == "am62p" else ["pi4"]
+        rc = 0
+        for name in names:
+            heading, tsv, fam = SECTIONS[name]
+            rc = max(rc, check(heading, doc, os.path.join(root, tsv),
+                               os.path.join(root, fam), write))
+        return rc
+    if len(args) != 3:
+        print("usage: check-gles3-failures-doc.py [--write] [--pi4] [DOC.md NOTPASS.tsv FAMILIES.txt]",
+              file=sys.stderr)
+        return 2
+    return check(SECTIONS[which][0], args[0], args[1], args[2], write)
 
 
 if __name__ == "__main__":

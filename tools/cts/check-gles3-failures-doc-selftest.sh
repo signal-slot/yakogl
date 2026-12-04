@@ -6,7 +6,9 @@
 # today's docs/es3-cts-failures.md (exit 0: its AM62P family table, added in
 # c35b3702, agrees with the triage). --write: a wrong count, a wrong total
 # and a row of a family with no rows are brought to the triage and nothing
-# else changes; a family with no table row stays an error.
+# else changes; a family with no table row stays an error. --pi4: the same
+# checks on the '## Pi 4 (V3D) failures by cause family' section (a Pi 4 table
+# does not satisfy the AM62P check and the reverse), and today's Pi 4 table.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/check-gles3-failures-doc.py"
@@ -87,6 +89,33 @@ python3 -I "$chk" "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/a
   "$here/am62p-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
 if [ "$rc" != 0 ] || ! grep -q "^check-gles3-failures-doc: ok, " "$tmp/out"; then
   cat "$tmp/out" >&2; fail "current doc: exit $rc"
+fi
+# --pi4: the Pi 4 section, with its own heading
+{ printf '## Pi 4 (V3D) failures by cause family\n\n| Family | Count | Sites | Issue |\n|---|---:|---|---|\n%s\n%s\n\n## Next\n' "$A" "$B"; } >"$tmp/pi4.md"
+rc=0
+python3 -I "$chk" --pi4 "$tmp/pi4.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || rc=$?
+[ "$rc" = 0 ] && grep -q "ok, 2 families, 3 rows" "$tmp/out" || { cat "$tmp/out" >&2; fail "--pi4: passing doc (exit $rc)"; }
+sed 's/| 2 |/| 5 |/' "$tmp/pi4.md" >"$tmp/pi4bad.md"
+rc=0
+python3 -I "$chk" --pi4 "$tmp/pi4bad.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || rc=$?
+[ "$rc" = 1 ] && grep -q "table says 5, triage counts 2" "$tmp/out" || { cat "$tmp/out" >&2; fail "--pi4: wrong count (exit $rc)"; }
+# the AM62P heading is absent from a Pi 4-only doc, and the Pi 4 heading from an AM62P-only doc
+rc=0
+python3 -I "$chk" "$tmp/pi4.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || rc=$?
+[ "$rc" = 2 ] && grep -q "section '## AM62P failures by cause family' is absent" "$tmp/out" || { cat "$tmp/out" >&2; fail "--pi4: AM62P check on a Pi 4 doc (exit $rc)"; }
+rc=0
+python3 -I "$chk" --pi4 "$tmp/pass.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || rc=$?
+[ "$rc" = 2 ] && grep -q "section '## Pi 4 (V3D) failures by cause family' is absent" "$tmp/out" || { cat "$tmp/out" >&2; fail "--pi4: Pi 4 check on an AM62P doc (exit $rc)"; }
+# --pi4 --write
+sed 's/| 2 |/| 9 |/' "$tmp/pi4.md" >"$tmp/pi4w.md"
+python3 -I "$chk" --write --pi4 "$tmp/pi4w.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; fail "--pi4 --write"; }
+cmp -s "$tmp/pi4w.md" "$tmp/pi4.md" || fail "--pi4 --write: the table it left"
+# today's Pi 4 table agrees with the triage
+rc=0
+python3 -I "$chk" --pi4 "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/pi4-gles3-notpass.tsv" \
+  "$here/pi4-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
+if [ "$rc" != 0 ] || ! grep -q "^check-gles3-failures-doc: ok, " "$tmp/out"; then
+  cat "$tmp/out" >&2; fail "current doc, Pi 4 table: exit $rc"
 fi
 # no arguments: the defaults run and print a verdict (0, 1 or 2, never a crash)
 rc=0

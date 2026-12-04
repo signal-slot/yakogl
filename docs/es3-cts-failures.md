@@ -25,35 +25,22 @@ accepts (9 rows), and 25 are fixed after `b25997e4` waiting for their rerun,
 in review or open (1,242 rows: 1,236 Fail, 6 QualityWarning). Native 3D textures and native 2D arrays were both off by default at
 `b25997e4`; those two defaults alone decide 770 Fail rows.
 
-**Pi 4**: 21 of the 91 images of `tools/cts/pi4-gles3-tree.txt`, in two
-runs. Rows 0-8 (`A1` `B1` `C1` `D1` `FB1`-`FB4` `FO1`) on `925dbca9` (4,917
-cases, 4,917 with a result: 3,943 pass / 643 fail / 331 NotSupported, 0
-resets; `96810ab2`, `tools/cts/RESULTS.md`). Rows 9-20 (`FO2`-`FO6` `FR1`
-`FR2` `LT` `M1` `PR` `R1` `SQ`) on `0ff58329`, run 2026-11-01 (5,749 cases:
-5,343 pass / 97 fail / 204 NotSupported / 4 QualityWarning / 2 ResourceError,
-99 without a result; `tools/cts/log/2026-10-31-pi4-gles3-a/`, the tsv rows
-added by `9738207a`). Every case that is not Pass:
-`docs/es3/pi4-gles3-fails.tsv` (1,380 rows: 740 Fail / 535 NotSupported /
-99 NoResult / 4 QualityWarning / 2 ResourceError). FO6 stopped at
-`fragment_ops.scissor.clear_int_buffer` and M1 at
-`pbo.renderbuffer.rg16i_clears`: 99 mustpass cases never began (37 and 62,
-the NoResult rows). Both stops are a scissored or masked colour clear of
-several colour attachments, refused by name until `7fa02269` made it one
-quad (`src/v3d/clear_mrt.rs`, `docs/notes/v3d-mrt-clear.md`); the rerun of
-FO6 and M1 waits on the first Pi 4 session on a main that carries it. By
-subgroup: `fbo` 867 (`render` 305, `color` 206, `blit` 194, `msaa` 66,
-`completeness` 45, `invalidate` 38, `depth` 10, `multiview` 3; 255
-NotSupported), `fragment_out` 158 (`array` 60, `random` 50, `basic` 48; 115
-NotSupported), `draw_buffers_indexed` 76 (NotSupported), `multisample` 52
-(`fbo_4_samples`, `fbo_8_samples` and `default_framebuffer` 16 each
-NotSupported, `fbo_max_samples` 4 Fail), the two stopped images 103
-(`fragment_ops` 38, `pbo.renderbuffer` 45, `polygon_offset` 20: the 99
-NoResult, 2 NotSupported, 2 ResourceError), `state_query` 35,
-`attribute_location.mixed_max_attributes` 20 (the compiler refuses the
-vertex shader), `rasterization` 18, `shader_api.program_binary` 14
-(NotSupported), `samplers` 14 (3D, Fail; host `functional.samplers` 42 / 42 pass on the three GPUs at `26d1c4a2`, HOST-ONLY), `negative_api` 11,
-`implementation_limits` 11 and `lifetime.attach` 1. Rows 21-90 of the tree,
-the ES2 regression rows and the gles2 stage 1 have not run.
+**Pi 4**, whole tree (all 151 of 151 images of `tools/cts/pi4-gles3-tree.txt`)
+at three mains: 20 images at `02a2ed23`, 76 at `87881c78`, 55 at `b1b5b845`
+only (not rerun); 42,810 cases, every one with a result (0 NoResult):
+**1,399 Fail / 1,877 NotSupported / 4 QualityWarning / 11 ResourceError**, the
+rest Pass. Every case that is not Pass, with its console record:
+`docs/es3/pi4-gles3-fails.tsv` (`959fccb8a`); with its first board message and
+its cause family: `docs/es3/pi4-gles3-notpass.tsv` (3,291 rows in 42 families,
+[Pi 4 (V3D) failures by cause family](#pi-4-v3d-failures-by-cause-family)).
+Split: 1,824 NotSupported are ES 3.0 allowances (ASTC 1,274, float render
+targets 334, extension names 156, optional features 60), 4 QualityWarning are
+accepted by dEQP; 816 rows (805 Fail, 11 ResourceError) are fixed on the host
+since the run and wait for a board rerun (HOST-ONLY until then); 466 Fail are
+open with a fix in review (`texture.shadow` 432, `texture.specification` and
+`texture.format` 25, `texture.units` 9); 181 belong to other plans (#339 RC8,
+175; #368 RC14, 6). Earlier states of this paragraph (21 of 91 images, 1,380
+rows at `925dbca9` and `0ff58329`) are superseded by the tsv.
 
 **Host (HOST-ONLY: API and compile verdicts, never pictures)**: per group on
 the three GPUs at `26d1c4a2` (42,810 cases each): `docs/es3/host-gles3-tip.tsv`;
@@ -187,6 +174,86 @@ result have one since its rerun on `df957890` (118 pass, 56 fail: `RC15-3d`). Ag
 image-7 ResourceError rows (RC16) and the 11 `texture.filtering.3d` watchdog
 rows of #1285 all have a result now; each 3D `linear_mipmap_linear` case run
 alone in its image finishes in 157-286 s, under the 600 s watchdog.
+
+## Pi 4 (V3D) failures by cause family
+
+Every row of `docs/es3/pi4-gles3-notpass.tsv` (whole tree: 151 of 151 images
+at `02a2ed23`, `87881c78` and `b1b5b845`, 42,810 cases all with a result, the
+rows of `docs/es3/pi4-gles3-fails.tsv` from `959fccb8a`) carries its family
+in the 4th column; `python3 tools/cts/gles3-triage.py
+docs/es3/pi4-gles3-notpass.tsv --check` prints the counts below and
+`tools/cts/check-gles3-failures-doc.py` compares them with this table (it
+checks the AM62P table and this one; `--pi4` checks this one alone, and with
+`--write` it first sets the Count column and the total from the TSV). The TSV
+has 3,291 rows; the tree has 3,291 not-Pass cases (the 3,294 lines of
+`pi4-gles3-fails.tsv` are three header lines and those rows). Sites: the
+outcomes, the layer (**V3D** = `src/v3d/**` and `src/shaderc/online/v3d/**`;
+**shared** = `src/gl/**` and the other shared files), the `file:line` at the
+tip of this commit that decides the outcome (for a family fixed since the run:
+the site the fix changed), and what it does there. Issue: the issue or owning
+plan (#339 RC8, #368 RC14, plan #428 otherwise) and the state: allowed by ES
+3.0, open, or fixed after the run with its commit. A row 'fixed after the run'
+is a host fix or a host test (HOST-ONLY, never a board verdict); the Pi 4
+board rerun of its images (on the reTerminal, a second BCM2711 / V3D 4.2
+machine, said in its record) is pending.
+
+| Family | Count | Sites | Issue |
+|---|---:|---|---|
+| `ns-allowed-astc-not-required-es30` | 1,274 | NS 1,274; shared; `src/gl/texture.rs:3755`: `stored_compressed_formats` lists no ASTC format; GL_KHR_texture_compression_astc_ldr is not an ES 3.0 requirement (`texture.wrap.astc_*` 1,008, `texture.compressed.astc` 266) | plan #428; allowed by ES 3.0; fix none |
+| `RC5-shadow` | 432 | Fail 432; V3D; `src/v3d/backend.rs:6068`: `sampler_for` packs the binding's compare op (`455c3bb5`); the shadow rows ran at 87881c78 in T08 and T09, all 432 Fail (per case not proven; RC5) | plan #428; open; fix in review (fix-shadow, host); board rerun pending |
+| `ns-allowed-float-render-target` | 334 | NS 334; shared; `src/backend.rs:622`: `color_buffer_float_capable` is false on the V3D, so R32F, RG32F, RGBA32F, R11F_G11F_B10F (and RGBA16F multisample) render targets answer 'Format not supported'; GL_EXT_color_buffer_float is not an ES 3.0 requirement (`fbo.msaa` and `fbo.color`/`fragment_out` float rows) | plan #428; allowed by ES 3.0; fix none |
+| `v3d-texfunc-compile` | 260 | Fail 260; V3D; `src/shaderc/online/v3d/select.rs:2363`: `select_fragment`, 'Compile failed' of the `shaders.texture_functions` programs at the run; at the tip `tests/es3_texfunc_v3d.rs` builds all 294 on the V3D compiler | plan #428; fixed after the run: host test `ed5ce952c`, HOST-ONLY; board rerun pending |
+| `v3d-fbo-render-color` | 251 | Fail 251; V3D (and shared); `src/gl/framebuffer.rs:984`, `src/gl/draw.rs:3110`: a texture of r8, rg8 or rg16f was drawn and cleared with channels it does not have (`fbo.render.*` F2); a fresh FBO drew to every attachment (`3076827c4`) | plan #428; fixed after the run: `d3c73be59`, `3076827c4`, `tests/es3_fbo_render_pi4_v3d.rs`, HOST-ONLY; board rerun pending |
+| `ns-allowed-ext-draw-buffers-indexed` | 89 | NS 89; shared; `src/gl/state.rs:133`: GL_EXT_draw_buffers_indexed and GL_KHR_blend_equation_advanced are not in the extension list; not ES 3.0 | plan #428; allowed by ES 3.0; fix none |
+| `RC8-derivate-msaa` | 70 | Fail 70; V3D; `src/v3d/backend.rs:7561`: `max_samples` 4 only behind `msaa-fbo`; `shaders.derivate` draws a 4-sample renderbuffer (RC8) | #339; owned by plan #339 (RC8); fix not here |
+| `ns-allowed-ext-texture-srgb-r8-rg8` | 64 | NS 64; shared; `src/gl/state.rs:133`: GL_EXT_texture_sRGB_R8 and _RG8 are not claimed; not ES 3.0 | plan #428; allowed by ES 3.0; fix none |
+| `v3d-builtin-compile` | 54 | Fail 54; V3D; `src/shaderc/online/v3d/select.rs:2363`: `select_fragment`, the `builtin_functions.precision` mat4 programs at the run; at the tip `tests/es3_builtin_prec_v3d.rs` builds them | plan #428; fixed after the run: host test `2f731a9b7`, HOST-ONLY; board rerun pending |
+| `v3d-fbo-color-image` | 53 | Fail 53; V3D; `src/v3d/texture.rs:556`: `tmu_format` sampled R and RG integer textures with alpha 0 (`fbo.color` 50, `fbo.blit` 3) | plan #428; fixed after the run: `f24b0b6ff`, `tests/es3_fbo_color_pi4_v3d.rs`, HOST-ONLY; board rerun pending |
+| `RC8-msaa-fail` | 50 | Fail 50; V3D; `src/v3d/backend.rs:7561`: 4-sample renderbuffer rows of `fbo.msaa`, `multisample.fbo_max_samples`, `rasterization.fbo.rbo_multisample_max`, `fbo.invalidate.*.unbind_blit_msaa_*`, two `negative_api` rows (RC8) | #339; owned by plan #339 (RC8); fix not here |
+| `RC8-ns-gap-max-samples` | 41 | NS 41; V3D; `src/v3d/backend.rs:7561`: the board image has no `msaa-fbo`, GL_MAX_SAMPLES 1, so 'Maximum sample count' / 'Unsupported number of samples' (`fbo.msaa.{2,4}_samples`, `multisample.fbo_{4,8}_samples`, `fbo.completeness.samples`); a real gap, not an ES 3.0 allowance (ES 3.0 needs 4) | #339; owned by plan #339 (RC8); open |
+| `v3d-texfunc-texturesize` | 34 | Fail 34; V3D; `src/shaderc/online/v3d/select.rs:2363`: `texture_functions.texturesize` programs at the run; pinned at the tip by `tests/es3_texfunc_v3d.rs` | plan #428; fixed after the run: host test `ed5ce952c`, HOST-ONLY; board rerun pending |
+| `v3d-texture-mipmap` | 28 | Fail 28; V3D; `src/v3d/texture.rs:674`: `sampler` did not carry GL_TEXTURE_MIN_LOD / MAX_LOD | plan #428; fixed after the run: `5a06b43dc`, `tests/es3_tex_mipmap_pi4_v3d.rs`, HOST-ONLY; board rerun pending |
+| `v3d-fragout-random-compile` | 26 | Fail 26; V3D; `src/v3d/state.rs:749`: `job_state`, 'Compile failed' of the four-target random draws (per case not proven; the four-target MRT part is plan #368's) | plan #428; fixed after the run (outside MRT4): host `f137d383a`, `tests/es3_fragout_random_v3d.rs`, HOST-ONLY; board rerun pending; MRT4 #368 |
+| `v3d-fbo-render-depth-stencil` | 24 | Fail 24; V3D (and shared); `src/gl/framebuffer.rs:984`: `fbo.render.{recreate_depth_stencil,shared_depth_stencil,stencil_clear}` image failures, in the fbo.render item's host test | plan #428; fixed after the run: `d3c73be59`, `tests/es3_fbo_render_pi4_v3d.rs`, HOST-ONLY; board rerun pending |
+| `ns-allowed-samples-above-4` | 18 | NS 18; V3D; `src/v3d/backend.rs:7561`: 8 samples exceed `max_samples` 4 (`fbo.msaa.8_samples`) | plan #428; allowed by ES 3.0; fix none |
+| `RC10-state-query-integers` | 17 | Fail 17; shared; `src/gl/state.rs:1522`: integer state-query rows (limits and defaults the V3D answered differently from dEQP) | plan #428; fixed after the run: `2ba95b4a3`, HOST-ONLY; board rerun pending |
+| `v3d-texture-specification` | 17 | Fail 17; V3D; `src/v3d/texture.rs:556`: `texture.specification` image failures (per case not proven) | plan #428; open; fix in review (fix-tex-spec, host) |
+| `ns-allowed-default-fb-no-multisample` | 16 | NS 16; shared; `src/gl/egl.rs:1052`: the dEQP image has no 4x EGL config ('No multisample buffers'); ES 3.0 does not require one | plan #428; allowed by ES 3.0; fix none |
+| `v3d-compile-small-fragdepth` | 15 | Fail 15; V3D; `src/shaderc/online/v3d/select.rs:2363`: `shaders.fragdepth` compile at the run | plan #428; fixed after the run: host test `b33c46ee7` (`tests/es3_small_compile_v3d.rs`), HOST-ONLY; board rerun pending |
+| `v3d-compile-small-samplers-3d` | 14 | Fail 14; V3D; `src/shaderc/online/v3d/select.rs:2363`: `samplers.*_3d` compile at the run | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
+| `ns-allowed-program-binary-no-formats` | 14 | NS 14; shared; `src/gl/program.rs:3308`: no program binary format exists (GL_NUM_PROGRAM_BINARY_FORMATS 0); ES 3.0 allows it | plan #428; allowed by ES 3.0; fix none |
+| `ns-allowed-separate-depth-stencil` | 12 | NS 12; shared; `src/gl/framebuffer.rs:993`: separate depth and stencil images are GL_FRAMEBUFFER_UNSUPPORTED, as ES 3.0 4.4.4.2 allows | plan #428; allowed by ES 3.0; fix none |
+| `RC8-ns-gap-rasterization-4x-rbo` | 12 | NS 12; V3D; `src/v3d/backend.rs:7561`: `rasterization.fbo.rbo_multisample_4` needs a 4-sample renderbuffer (RC8) | #339; owned by plan #339 (RC8); open |
+| `v3d-texture-units` | 9 | Fail 9; V3D; `src/v3d/texture.rs:556`: `texture.units` image failures (per case not proven) | plan #428; open; fix in review (fix-tex-units, host) |
+| `RC2-format-rgba32f` | 8 | Fail 8; V3D; `src/v3d/texture.rs:556`: `texture.format.*` image failures of the RGBA32F family (RC2) | plan #428; open; fix in review (fix-tex-spec, host) |
+| `v3d-compile-small-ubo` | 7 | Fail 7; V3D; `src/shaderc/online/v3d/select.rs:2363`: `ubo` and `shaders.uniform_block` compile at the run | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
+| `RC14-limit-max-draw-buffers` | 6 | Fail 6; V3D; `src/backend.rs:912`: `DRAW_TARGETS` 3 on the V3D, so GL_MAX_DRAW_BUFFERS and GL_MAX_COLOR_ATTACHMENTS answer 3, ES 3.0's minimum is 4 (RC14) | #368; owned by plan #368 (RC14); fix not here |
+| `v3d-texture-size` | 6 | Fail 6; V3D; `src/v3d/backend.rs:5017`: `tiled_copy`, a 2048x2048 texture over the tiled-copy budget | plan #428; fixed after the run: `a50e70535`, `tests/es3_tex_size_pi4_v3d.rs`, HOST-ONLY; board rerun pending |
+| `v3d-fragout-random-image` | 5 | Fail 5; V3D; `src/v3d/state.rs:771`: `job_state`, attachment 0's alpha rule masked RT 1..3's colour (per case not proven) | plan #428; fixed after the run (outside MRT4): `f137d383a`, HOST-ONLY; board rerun pending; MRT4 #368 |
+| `G8-negative-api` | 5 | Fail 5; shared; `src/gl/es3.rs:1353`: the non-MSAA `negative_api` rows' GL errors | plan #428; fixed after the run: host test `7ec3c7cac` (`tests/es3_gl_api_rest_v3d.rs`), HOST-ONLY; board rerun pending |
+| `v3d-oom-builtin-highp-fragment` | 5 | ResourceError 5; V3D; `src/v3d/backend.rs:523`: GL_OUT_OF_MEMORY in the builtin precision draws, a refused draw | plan #428; fixed after the run: host test `e87ea9fcf`, HOST-ONLY; board rerun pending |
+| `qw-line-interp-projected` | 4 | QW 4; V3D; `src/v3d/backend.rs:6068`: `rasterization` lines with projected coordinates, interpolation off by a tolerable amount; dEQP accepts | plan #428; accepted by dEQP; fix none |
+| `v3d-oom-texturesize` | 4 | ResourceError 4; V3D; `src/v3d/backend.rs:523`: TexStorageXD GL_OUT_OF_MEMORY in the shadow textureSize cases, `080240bc7`'s refused draw | plan #428; fixed after the run: host test `414ec897a`, HOST-ONLY; board rerun pending |
+| `ns-allowed-ext-multiview` | 3 | NS 3; shared; `src/gl/state.rs:133`: GL_OVR_multiview not claimed; not ES 3.0 | plan #428; allowed by ES 3.0; fix none |
+| `RC10-state-query-misc` | 3 | Fail 3; shared; `src/gl/state.rs:1522`: `state_query` rows outside `integers` | plan #428; fixed after the run: `2ba95b4a3`, HOST-ONLY; board rerun pending |
+| `RC3-transform-feedback-oom` | 2 | ResourceError 2; V3D; `src/v3d/backend.rs:1602`: GL_OUT_OF_MEMORY on interleaved highp lines (RC3) | plan #428; fixed after the run: host test `7c275bc00`, HOST-ONLY; board rerun pending |
+| `RC8-limit-query-max-samples` | 2 | Fail 2; V3D; `src/v3d/backend.rs:7563`: GL_MAX_SAMPLES answers 1 without `msaa-fbo` (RC8) | #339; owned by plan #339 (RC8); fix not here |
+| `RC3-transform-feedback-lifetime` | 1 | Fail 1; shared; `src/gl/es3.rs:1353`: `lifetime.attach` | plan #428; fixed after the run: host test `7ec3c7cac`, HOST-ONLY; board rerun pending |
+| `v3d-compile-small-metamorphic` | 1 | Fail 1; V3D; `src/shaderc/online/v3d/select.rs:2363`: `shaders.metamorphic` compile | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
+| `v3d-compile-small-uniform-api` | 1 | Fail 1; V3D; `src/shaderc/online/v3d/select.rs:2363`: `uniform_api` compile | plan #428; fixed after the run: host test `b33c46ee7`, HOST-ONLY; board rerun pending |
+| total | 3,291 | | |
+
+By outcome: Fail 1,399, NotSupported 1,877, QualityWarning 4, ResourceError 11, no result 0.
+By state: allowed NotSupported 1,824 in 9 `ns-allowed-*` families (ES 3.0
+does not require them; the ASTC family is `texture.wrap.astc_*` 1,008 and
+`texture.compressed.astc` 266) and 4 QualityWarning rows dEQP accepts; fixed
+after the run, board rerun pending 816 rows (805 Fail, 11 ResourceError) in
+22 families; open, fix in review 466 Fail (`RC5-shadow` 432,
+`v3d-texture-specification` 17, `v3d-texture-units` 9, `RC2-format-rgba32f`
+8); owned by other plans 181 rows: plan #339 (RC8) 175 (122 Fail, 53
+NotSupported real gaps: no 4-sample renderbuffer on the board image), plan
+#368 (RC14) 6 Fail. The MRT4 part of `fragment_out.random` is #368's and the
+TSV does not tell it apart (per case not proven).
 
 ## GC7000UL (i.MX8MP) failures by group, 48 of 133 entries at `9bc82915`
 
@@ -542,7 +609,7 @@ The online compiler takes the shadow, projective and 3D bias forms; the 2D
 and cube shadow cases pass or warn (180 QualityWarning). Since the AM62P run (`ad2b5ed`): every shadow look-up form compiles and a
 LINEAR sampler over one level compares per texel (`d7b2cf8b`, host). Left: the
 108 `texture.shadow.2d_array` failures (RC6) are host-done: mipmap PCF and mirrored-repeat weights (`919db72b`), cube PCF (`43af85d7`). The PowerVR host has no shadow gap left; the `texture.shadow.{2d,2d_array,cube}` rows are board pending (AM62P rerun).
-V3D: the draw-time sampler compare is done on the host (`455c3bb5`, pinned by `84d8c388`: `sampler_for` packs with the binding's compare op through `v3d_tex_pack_sampler_compare` and keys its cache on the compare function, `src/v3d/backend_tests.rs`); not done: the reference clamp for a fixed-point depth texture (`docs/notes/v3d-shadow.md` (d)); the Pi 4 run is pending: the shadow rows of `tools/cts/pi4-gles3-tree.txt` (36 draw cases under 42 names) rerun later. GC7000UL: its compiler still refuses the shadow look-up (`docs/notes/gc-shadow-compare.md`); host dEQP at `26d1c4a2`, HOST-ONLY: all 432 `texture.shadow` cases on `GPU=vivante` answer "Failed to compile shader program" (`docs/es3/host-gles3-notpass.tsv`, RC5, unowned).
+V3D: the draw-time sampler compare is done on the host (`455c3bb5`, pinned by `84d8c388`: `sampler_for` packs with the binding's compare op through `v3d_tex_pack_sampler_compare` and keys its cache on the compare function, `src/v3d/backend_tests.rs`); not done: the reference clamp for a fixed-point depth texture (`docs/notes/v3d-shadow.md` (d)); the shadow rows have run on the Pi 4 at `87881c78` (images T08, T09): all 432 `texture.shadow` cases Fail (`RC5-shadow` of the Pi 4 family table; host fix in review, board rerun pending). GC7000UL: its compiler still refuses the shadow look-up (`docs/notes/gc-shadow-compare.md`); host dEQP at `26d1c4a2`, HOST-ONLY: all 432 `texture.shadow` cases on `GPU=vivante` answer "Failed to compile shader program" (`docs/es3/host-gles3-notpass.tsv`, RC5, unowned).
 
 ### RC6. 2D-array textures sampled as one tall image (PowerVR)
 
