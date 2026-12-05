@@ -1,0 +1,12 @@
+precision mediump float;
+varying vec4 vp;
+varying vec3 vn;
+void main()
+{
+    vec3 n = normalize(vn);
+    vec3 l = normalize(vec3(0.0, 1.0, 0.0) - vp.xyz / vp.w);
+    vec3 r = reflect(-l, n);
+    float s = max(0.0, r.z);
+    float d = max(0.0, dot(n, l));
+    gl_FragColor = vec4(0.8, 0.8, 0.8, 1.0) * s + vec4(0.02, 0.02, 0.02, 1.0) + vec4(0.0, 0.0, 0.8, 1.0) * d;
+}
