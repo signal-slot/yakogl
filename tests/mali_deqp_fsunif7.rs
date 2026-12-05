@@ -5,9 +5,11 @@
 //! `docs/notes/mali-deqp-fsunif7.md`) against the Mali online compiler: the
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
 //! FsUniform`) that neither `deqp_fsunif5` nor `deqp_fsunif6` (nor an older
-//! reference) covers. None is taken by a lowering yet: every reference is
-//! `#[ignore]`d, and `refusals_pinned` runs now and holds each one's exact
-//! refusal text (the fragment shader's), so a lowering must move its pin.
+//! reference) covers. Plan #377 item `lower-res3-select` made G4 and G8
+//! byte-equal (`MATCHED`, `docs/notes/mali-deqp-misc.md`); every other
+//! reference is `#[ignore]`d, and `refusals_pinned` runs now and holds each
+//! one's exact refusal text (the fragment shader's), so a lowering must move
+//! its pin.
 //!
 //! HOST-ONLY at 6bcdc354: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of the slices
@@ -50,8 +52,13 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal (none yet).
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal.
+const MATCHED: &[&str] = &[
+    /* lower-res3-select: a product of two `vec2`s beside constants, one of
+     * a uniform's half, the second factor's `MKVEC` made first */
+    "mul_mk_bexpr80",
+    "mul_lane_sconv76",
+];
 
 /// The refusal of every refused one, without the `Valhall: ` prefix and the
 /// ` is not lowered yet` suffix.
@@ -62,11 +69,9 @@ const REFUSED: &[(&str, &str)] = &[
     ("mul_const_bexpr26", FS_UNIFORM),
     ("add_const_sconv34", FS_UNIFORM),
     ("initial_multi_nested_fs", FS_UNIFORM),
-    ("mul_mk_bexpr80", FS_UNIFORM),
     ("add_lane_cond78", FS_UNIFORM),
     ("add_pack_bexpr34", FS_UNIFORM),
     ("mul_tree_bexpr24", FS_UNIFORM),
-    ("mul_lane_sconv76", FS_UNIFORM),
 ];
 
 #[test]
@@ -122,7 +127,6 @@ fn initial_multi_nested_fs() {
 /// G4: a uniform's half times a converted lane (`Mk`); stands for
 /// `basic_expression.*.80`, `conditionals.*.55` (4 cases).
 #[test]
-#[ignore = "refused: FsUniform (half times a converted lane, nir_fs.rs:17374)"]
 fn mul_mk_bexpr80() {
     mali_ref::assert_matches("deqp_fsunif7_mul_mk_bexpr80");
 }
@@ -156,7 +160,6 @@ fn mul_tree_bexpr24() {
 /// G8: a lane or a varying pair times a uniform's half, the half second;
 /// stands for `scalar_conversion.*.76`, `swizzle.fragment.30` (3 cases).
 #[test]
-#[ignore = "refused: FsUniform (lane times the half, nir_fs.rs:17374)"]
 fn mul_lane_sconv76() {
     mali_ref::assert_matches("deqp_fsunif7_mul_lane_sconv76");
 }

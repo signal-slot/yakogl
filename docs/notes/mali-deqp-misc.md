@@ -767,6 +767,73 @@ refuse elsewhere:
 
 Sub-shapes B and C have no study yet.
 
+## The `FsUniform` guards in `select` and `vectorise` (`lower-res3-select`, 2026-12-04)
+
+Plan #377 item `lower-res3-select` (after `spike-res3-sites` and
+`spike-res3-refs`). At `ec802a81` every `deqp_*` reference in
+`tools/mali/testdata` (1,883) went through `mali_ref::compile_pair` in a
+scratch copy where each of these `MaliError::FsUniform` returns printed its
+line (the last printed is the site). The sites, by line at `ec802a81`:
+
+| Site | Guard | References refused there |
+|---|---|--:|
+| `nir_fs.rs:17416` | `select`: `fr1 && !drawn`, an operation on a `vec2` of a uniform's half and a constant (`Pairs::half_const`) not drawn | 11 |
+| `nir_fs.rs:17434` | `select`: `!drawn`, a `vec2` of a uniform's half and a lane (`Pairs::half_lane`) not drawn | 3 |
+| `nir_fs.rs:17437` | `select`: `fr1 && f.hp_at_fp16` | 0 (first site) |
+| `nir_fs.rs:14898` | `vectorise`: two halves of different words, not two one-component loads | 11 |
+
+- **:17416:** `deqp_fsunif4_{s3_conv_fs_4,s3_interaction_30,s5_expr_fs_74,s5_expr_fs_97}`,
+  `deqp_fsunif6_rsg_basic_expr14`, `deqp_fsunif7_{add_const_sconv34,add_lane_cond78,mul_const_bexpr26,mul_lane_sconv76,mul_mk_bexpr80,mul_tree_bexpr24}`.
+- **:17434:** `deqp_fsunif4_s5_conv_fs_63`, `deqp_fsunif7_add_pack_bexpr34`, `deqp_unif2_fs_other`.
+- **:14898:** `deqp_constres_sf_mul_uniform_lowp_mat4`, `deqp_fsunif5_mat4_div_float`,
+  `deqp_fsunif6_{mat2_add_float_lowp,mat2_sub_float,mat4_mul_float}`, `deqp_fsunif_mat2_mul_mat2`,
+  `deqp_fsunires_{mat2_add_float,mat4_compmult_dyn,rsg_cond61,vec3_mat3_mul}`, `deqp_unifmp_vec4_mat4_mul`
+  (the matrix halves of `mali-fsunires-lowering.md` FR4).
+
+**Lowered (2, byte-equal, `tests/mali_deqp_fsunif7.rs`):** a product of two
+`vec2`s, each beside a constant (`Leaf::Mk` or `Leaf::Lane`), one of them a
+uniform's half: `mul_lane_sconv76` (G8, `vec2(d, 0.5) * vec2(d, 1.0)`) and
+`mul_mk_bexpr80` (G4, `vec2(0.75, a) * vec2(i, -0.25)` beside `vec2(b,
+-1.25) * vec2(b, -0.0)`). Two changes in `nir_fs.rs`:
+- `select`: the `:17416` guard draws such a product (`mk_product`), and
+  `Mk` at `MulB` is admitted when every `vec2` second in a product is one of
+  them and one of them reads a uniform's half (`mk_products`).
+- `op`: the order of the two `MKVEC`s. Mesa's pre-RA scheduler
+  (`bi_pressure_schedule.c`) works bottom up and takes the first head of
+  lowest pressure, so with equal pressure the first factor's `MKVEC` is
+  taken first and stands last: the second factor's is made first. That
+  holds when both read a register or neither does. One of a uniform's half
+  alone, beside one that reads a varying's lane, frees a register and stands
+  last, so the factors keep their order (bexpr80's second word). The rule is
+  not general. `deqp_fsunif6_rsg_basic_expr14`'s `vec2(i, -0.125) *
+  vec2(-1.75, i)` reads one register in both and keeps the factors' order in
+  Mesa. It is still refused at :17416.
+
+No other reference moved, of the 1,883 `deqp_*` (byte-equal stayed
+byte-equal, refused stayed refused) and of the 781 others in
+`tools/mali/testdata`. The glmark2 verdicts did not move. The dEQP cases
+these stand for (fsunif7's table at `6bcdc354`): G4 4
+(`basic_expression.*.80`, `conditionals.*.55`) and G8 3
+(`scalar_conversion.*.76`, `swizzle.fragment.30`). This item did not
+re-measure them on the host.
+
+**What is next behind each guard** (scratch copy, each guard turned off):
+- **Behind :17416:**
+  - `FsOperandForm`: `s3_interaction_30`, `rsg_basic_expr14`, `add_const_sconv34`, `add_lane_cond78`,
+    `mul_const_bexpr26`, `mul_tree_bexpr24`.
+  - `:17434`: `s5_expr_fs_74`, `s5_expr_fs_97`.
+  - `:17437` (`hp_at_fp16`): `s3_conv_fs_4`.
+- **With :17434 and the operand check also off:**
+  - **Words differ:**
+    - `add_const_sconv34`, `add_lane_cond78`: the words' order and the varyings' conversion order.
+    - `mul_tree_bexpr24`: the negated constant's FAU word against our `.neg`, and the conversion order.
+    - `rsg_basic_expr14`: the `MKVEC` order above.
+    - `s5_conv_fs_63`: Mesa makes the other word's `V2F32_TO_V2F16` before the `MKVEC`.
+    - `s5_expr_fs_74`: the constant pair inline (`IADD_IMM.i32`), not a FAU word.
+  - **Refused (`FragColorLane`):** `s3_interaction_30`, `mul_const_bexpr26`, `add_pack_bexpr34`, `s5_expr_fs_97`,
+    `unif2_fs_other`.
+- **:14898** is not lowered here. It is FR4's rebuild of the pair graph.
+
 ## `texture_lanes`: two texels of different words (`lower-texlanes`, 2026-12-03)
 
 The misc shape `texture_lanes` (`MaliError::TexLanes`) refused three dEQP
