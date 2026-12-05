@@ -80,7 +80,7 @@ use super::nir_builder::scalar_chase_movs;
 use super::opt_sink::move_options as mv;
 use super::opt_varyings;
 use super::{
-    io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
+    deref, io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa,
     metadata, mode, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf,
     opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize, opt_loop,
@@ -256,7 +256,7 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         progress |= run.pass(sh, "nir_split_array_vars", |sh| split_vars::split_array_vars(sh, mode::FUNCTION_TEMP))?;
         progress |=
             run.pass(sh, "nir_shrink_vec_array_vars", |sh| split_vars::shrink_vec_array_vars(sh, mode::FUNCTION_TEMP))?;
-        progress |= run.guard(sh, "nir_opt_deref", no_array_deref)?;
+        progress |= run.pass(sh, "nir_opt_deref", deref::opt_deref)?;
         progress |= run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
         progress |= run.guard(sh, "nir_lower_wrmasks", contiguous_write_masks)?;
         if allow_copies {
@@ -3061,8 +3061,8 @@ impl main {{
             let e = b.sh.deref_array_create(d, k).unwrap();
             b.insert(e).unwrap();
             assert_eq!(
-                no_array_deref(sh, "nir_opt_deref"),
-                refused("nir_opt_deref", "a deref of an array or matrix element")
+                no_array_deref(sh, "nir_lower_indirect_derefs_to_if_else_trees"),
+                refused("nir_lower_indirect_derefs_to_if_else_trees", "a deref of an array or matrix element")
             );
         });
         with_shader(&mut |sh| {
