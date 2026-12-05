@@ -21,7 +21,7 @@
 //! and has passed [`super::verify`]. Anything the chain does not build yet is
 //! refused by name ([`V3dError::NotYet`]), never emitted wrong.
 
-use super::alloc::{allocate_from, rf_end, AllocError, Rule, ACCS, RF_FIRST, RF_FIRST_NO_PAYLOAD};
+use super::alloc::{allocate_from, rf_end, AllocError, Allocation, Rule, ACCS, RF_FIRST, RF_FIRST_NO_PAYLOAD};
 use super::encode::{encode_program, ProgramEncodeError};
 use super::isa::Instr;
 use super::prepare::{fragment_inputs, prepare_fragment_with, prepare_vertex_with, PrepError, SOp};
@@ -264,10 +264,21 @@ fn under_pressure<'a>(
     single_seg: bool,
     a: &Arena<'a>,
 ) -> Result<(Selected<'a>, (Code<'a>, u32)), V3dError> {
+    let mark = a.used();
     for &pr in stages {
-        let sel = select(pr)?;
+        let mut sel = select(pr)?;
+        /* the selection's own tables go back: only its list is read */
+        // SAFETY: `sel.ops` is all the selection made that is read again.
+        sel.ops = unsafe { a.keep_only(mark, sel.ops) };
         match build(&sel, single_seg && starts_in_last_section(&sel), a) {
-            Err(V3dError::NotYet(w)) if w == DOES_NOT_FIT => continue,
+            Err(V3dError::NotYet(w)) if w == DOES_NOT_FIT => {
+                /* this level's selection and its walks are dropped: the
+                 * next level selects again from the prepared program,
+                 * which is below `mark` */
+                // SAFETY: nothing made at this level is read again.
+                unsafe { a.reset_to(mark) };
+                continue;
+            }
             r => return Ok((sel, r?)),
         }
     }
@@ -527,21 +538,53 @@ enum Walked<'a> {
 /// the shortest is named: under [`Rule::PLAIN`] as the chain always chose
 /// it (by length alone, an error an error), under another rule among the
 /// packings that verify, an error ending the walk with what it has.
+/// `f`'s list, and nothing else `f` left in the scratch: its working
+/// tables are given back (Arena::keep_only). Each step of a [`walk`] keeps
+/// its order or allocation and no more, so a long program's walk takes a
+/// list per step rather than every table of every step (dEQP-GLES3
+/// uniform_api.random.83's vertex shader, 8,025 operations, about 4 MB of
+/// tables otherwise).
+fn kept<'a, T: Copy, E>(a: &Arena<'a>, f: impl FnOnce(&Arena<'a>) -> Result<&'a [T], E>) -> Result<&'a [T], E> {
+    let mark = a.used();
+    match f(a) {
+        // SAFETY: `f`'s other allocations are its own tables, read by no
+        // one after it returns.
+        Ok(s) => Ok(unsafe { a.keep_only(mark, s) }),
+        Err(e) => {
+            // SAFETY: a refused pass leaves nothing anyone reads.
+            unsafe { a.reset_to(mark) };
+            Err(e)
+        }
+    }
+}
+
+/// [`allocate_from`] for `way`, keeping only its registers ([`kept`]).
+fn allocated<'a>(sel: &Selected<'_>, way: Way, a: &Arena<'a>) -> Result<Allocation<'a>, AllocError> {
+    let mut end = 0;
+    let reg = kept(a, |a| {
+        allocate_from(sel, way.threads, way.rule, way.rf_first, a).map(|al| {
+            end = al.rf_end;
+            al.reg
+        })
+    })?;
+    Ok(Allocation { reg, rf_end: end })
+}
+
 fn walk<'a>(sel: &Selected<'_>, way: Way, only: Option<u32>, a: &Arena<'a>) -> Result<Walked<'a>, V3dError> {
     let strict = way.rule == Rule::PLAIN;
     let mut best: Option<(u32, usize)> = None;
     let mut cur = *sel;
     if way.before != 0 {
-        cur = Selected { ops: super::order::reorder_before(sel, way.before, a)?, ..*sel };
+        cur = Selected { ops: kept(a, |a| super::order::reorder_before(sel, way.before, a))?, ..*sel };
     }
-    let mut al = allocate_from(&cur, way.threads, way.rule, way.rf_first, a)?;
+    let mut al = allocated(&cur, way, a)?;
     let steps = if super::order::on() { 2 + 2 * way.rounds } else { 1 };
     for step in 0..steps {
         let r: Result<(), V3dError> = (|| {
             if step % 2 == 1 {
-                cur = Selected { ops: super::order::reorder(&cur, &al, a)?, ..*sel };
+                cur = Selected { ops: kept(a, |a| super::order::reorder(&cur, &al, a))?, ..*sel };
             } else if step > 0 {
-                al = allocate_from(&cur, way.threads, way.rule, way.rf_first, a)?;
+                al = allocated(&cur, way, a)?;
             }
             Ok(())
         })();
@@ -758,7 +801,6 @@ pub fn compile_program_rt<'a>(
     }
 
     let vsp = prepare_vertex_with(vs, wanted, vs_trips, vs_key.cube_noseam, a)?;
-    let csp = prepare_vertex_with(vs, &[], vs_trips, vs_key.cube_noseam, a)?;
 
     /* The attribute records: every attribute the vertex shader reads, in
      * ascending location (the coordinate shader reads a subset). */
@@ -803,6 +845,11 @@ pub fn compile_program_rt<'a>(
     /* both with the vertex key (ret32, fixed_depth): the driver loads one set of
      * texture records for the vertex and the coordinate shader */
     let (vsel, vs_code) = vertex(&vsp, records, false, vs_key, a)?;
+    /* The coordinate shader is prepared once the vertex shader is built:
+     * the vertex shader's walks then run with one prepared program below
+     * them, not two (dEQP-GLES3 uniform_api.random.83: 600 KB). Nothing
+     * else changes: each is prepared from `vs` alone. */
+    let csp = prepare_vertex_with(vs, &[], vs_trips, vs_key.cube_noseam, a)?;
     let (csel, cs_code) = vertex(&csp, records, true, vs_key, a)?;
 
     let slots = a.alloc_filled(inputs.len(), (0u8, 0u8))?;
