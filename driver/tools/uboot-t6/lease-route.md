@@ -57,6 +57,33 @@ stat -c %s <img>/<name>.bin
 python3 -I -c 'import sys,zlib;print("%08x"%zlib.crc32(open(sys.argv[1],"rb").read()))' <img>/<name>.bin
 ```
 
+## Waiting on the line: 25 s per expect
+
+The lease's `serial_expect` does not wait to the cap its argument names:
+the tool fails on its own with `The operation timed out.` well before its
+120 s (seen in uboot-s2e). Every `serial_expect` on this route therefore
+waits at most 25 s and is repeated -- `since` at the last `next_offset`,
+every read saved as usual -- until the total this file states for that
+wait is spent. The totals below do not change, only the pieces: the 240 s
+autoboot wait is a round of 25 s expects, and the `<N>` plus 180 s login
+wait a loop of them. If the tool fails twice within one wait, the
+connection has lost its stream: "One run per console connection after a
+loss", and step 4a for what to write down.
+
+## One run per console connection after a loss
+
+The lease keeps one connection to the adapter, and once that connection
+has lost bytes it stays silent (issue #11874; the stalls of uboot-s1e and
+uboot-s2e were that, not the board). Once a loss has been seen anywhere in
+the session -- step 2.0's token did not come back, a stall of step 4a, a
+run that ended 13 -- the session's runs move to a new console connection
+(a new lease), and each connection made after a loss carries one run: if
+that run loses bytes too, stop and report; do not churn through leases. In
+particular code 4 whose boot output was lost (the stream was already gone,
+not the key) and code 13 end the item where they stand: the retry and the
+next image run on a new lease, never on the connection that lost the
+bytes.
+
 ## Board limits
 
 - Only `/boot/yakogl` is staged, and only through `stage.sh`. Never write
@@ -71,10 +98,14 @@ python3 -I -c 'import sys,zlib;print("%08x"%zlib.crc32(open(sys.argv[1],"rb").re
 - No kernel module is loaded or unloaded. Tailscale and sshd are left
   alone.
 - One reboot (`systemctl reboot`) per run. Nothing reboots, resets or
-  power-cycles the board otherwise.
+  power-cycles the board otherwise. The one exception is the farm's
+  power-cycle resource for a stuck board ("Recovering a stuck board"):
+  freeing the board is not a run and never a retry.
 - A stuck board is reported, not retried. A board that is not back in
-  Linux ("needs a person" below) stays as it is. Do not write to the line
-  again, do not reboot it again, do not undo the staging. Report it.
+  Linux ("needs a person" below) stays as it is, or is freed once by the
+  power-cycle resource when that resource is leased ("Recovering a stuck
+  board"). Otherwise: do not write to the line again, do not reboot it
+  again, do not undo the staging. Report it.
 - A session stops at its first failure. Record the cause; do not try the
   next image.
 
@@ -98,7 +129,9 @@ opens the line the lease holds. If the uboot-t6 tools changed, run
 With `T6_HAND=none`, nobody can cut the power. A run that ends at the
 prompt (code 5) or with a started image that never returns (code 10) then
 holds the board until someone arrives. This is the reason for the "needs a
-person" rule.
+person" rule. The farm's power-cycle device for the T6 (resource
+`power-nanopc-t6`, its tools offered while the board is leased) is the
+other hand when it is there: see "Recovering a stuck board".
 
 ### 1. Stage, after the `/boot` fingerprint check
 
@@ -130,6 +163,31 @@ address, window, `T6:G` line, the staged copy's sha256) and prints `the
 image ends by <N> s after go at the latest`. Keep `<N>`: it is step 5's
 wait for the image. If the dry run refuses (exit 3), do not run the image.
 
+### 2.0. Stream check before every reboot
+
+Before step 2 of every run -- the session's first, a retry, every next
+image -- prove that the lease's connection still carries bytes, so no
+reboot is aimed at a connection that has already gone silent. As
+`console-check.sh` does, write one token line to the board's console
+device over ssh and expect it on the line:
+
+```sh
+token=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')          # 16 hex digits
+ssh "$BOARD_HOST" "printf '\r\n#### lease-check $token\r\n' >/dev/ttyS2"
+```
+
+Nothing runs from that line: `####` starts a comment at the root shell
+Armbian logs in on this UART, which is the same form `console-check.sh`
+writes. Then `serial_expect` the token (the random part, not the
+`#### lease-check` prefix), `since` at the last `next_offset`, 10 s.
+
+- The token arrives: the connection carries bytes. Go on to step 2.
+- It does not: stop before the reboot. The connection lost its stream, not
+  the board: it stayed in Armbian and needs no person. Run step 7's undo,
+  report the cause (issue #11874), and the next attempt runs on a new
+  console connection (a new lease), as "One run per console connection
+  after a loss" says.
+
 ### 2. Note the offset, then reboot
 
 1. `serial_status`: note its offset as `<start>`. Save every later
@@ -158,7 +216,7 @@ after relocation, and U-Boot keeps it in the UART until it looks for a key.
 
    | # | Call | Arguments |
    |---|---|---|
-   | a | `serial_expect` | pattern `uclasses`, `since` `<start>`, the 120 s cap |
+   | a | `serial_expect` | pattern `uclasses`, `since` `<start>`, 25 s |
    | b | `serial_write` | `^U` with `escape`, `newline:"none"` |
    | c | `serial_write` | `^U` with `escape`, `newline:"none"` |
    | d | `serial_write` | `^U` with `escape`, `newline:"none"` |
@@ -172,9 +230,10 @@ after relocation, and U-Boot keeps it in the UART until it looks for a key.
    0x15, do not send another key in its place: stop and report it (a
    space or any printable key left over would stand before the first
    command's echo).
-2. If a timed out (no `uclasses` within its 120 s), b to d went out anyway,
-   and that is harmless (below). Send the same block again with `since` at
-   a's `next_offset`. Stop after 240 s in all (the wrappers' `boot_wait`).
+2. If a timed out (no `uclasses` within its 25 s), b to d went out anyway,
+   and that is harmless (below). Send the same block again, `since` at the
+   last `next_offset`: every round is one `serial_expect` of 25 s plus the
+   three ctrl-u. Stop after 240 s in all (the wrappers' `boot_wait`).
 3. Then `serial_expect` with pattern `=> `, `since` at a's match offset
    (or a's `next_offset`), and read on as in step 4.1.
 4. Note in `<rec>/record.txt` the stream offsets of the `uclasses` match,
@@ -248,7 +307,11 @@ Results:
   that is run's exit 4. Write nothing more. Wait for Linux as in step 5,
   then unstage (step 7), stage again (step 1) and retry the run from
   step 2 **at most once**, with this same block. A second miss stops the
-  session. Report both runs' offsets (3.4) and the farm need of the
+  session. When instead no boot bytes at all came while waiting (no
+  `uclasses`, no autoboot line, no `Starting kernel`: the stream went
+  silent, not the key missed), this is code 4 with lost boot output --
+  "One run per console connection after a loss" ends the item here, and
+  the retry runs on a new lease, never on this connection. Report both runs' offsets (3.4) and the farm need of the
   report's "expect-and-write" issue: a lease call that writes a byte
   on a pattern, without a model turn between them.
 
@@ -368,7 +431,8 @@ At 1500000 baud even `dm tree`'s answer takes well under a second.
    every later read under `<raw>/reattach/`, not `<raw>`, so the gap
    never enters a transcript. `serial_read` from `<re>` for 10 s.
 5. Send one ctrl-c (`^C` with `escape`, `newline:"none"`), the key of
-   step 4.4.4, and `serial_expect` `=> ` from `<re>`, 30 s. At U-Boot's
+   step 4.4.4, and `serial_expect` `=> ` from `<re>`, 30 s in all (each
+   expect at most 25 s). At U-Boot's
    prompt it prints `<INTERRUPT>` and a fresh `=> `.
    - No fresh `=> `: the board's state is unknown. It needs a person; stop.
    - A fresh `=> `: U-Boot still answers. Make the transcript from the
@@ -401,9 +465,10 @@ line, whatever comes. The image owns the UART, then Armbian does. The image
 returns by PSCI SYSTEM_RESET or by WDT0, and U-Boot's `bootflow scan -lb`
 boots Armbian by itself.
 
-1. `serial_expect` with pattern `login:`, looped at its 120 s cap with
-   `since` at the last `next_offset`. Wait up to `<N>` (step 1) plus 180 s
-   after `go`, or 180 s after `reset`. After `go`, `## Starting
+1. `serial_expect` with pattern `login:`, each expect at most 25 s
+   ("Waiting on the line"), `since` at the last `next_offset`. Wait up to
+   `<N>` (step 1) plus 180 s after `go`, or 180 s after `reset`, in all.
+   After `go`, `## Starting
    application` must appear first; without it the run is code 9. Save
    every read under `<raw>` as before.
 2. `ssh "$BOARD_HOST" cat /proc/sys/kernel/random/boot_id` and compare the
@@ -415,6 +480,10 @@ boots Armbian by itself.
    - No login on the UART and no new boot_id: the board needs a person.
      That is code 6 after `reset` and code 10 after a started image.
      Report it and do not retry.
+
+   Keep the outcome (new or not, never the value): it is what step 6
+   passes to `prompt-go.py judge` as `--linux-back`, and step 6 passes
+   that flag only when a new boot_id was seen.
 
 ### 6. Record, judge, summarise, redact, copy
 
@@ -429,7 +498,8 @@ Then, into `<rec>`:
 
 ```sh
 python3 -I driver/tools/uboot-t6/prompt-reads.py record <raw>/full.txt <rec>                                  # a reads run
-python3 -I driver/tools/uboot-t6/prompt-go.py judge <raw>/full.txt <rec> <name>.bin <size> <crc> <probe>       # a go run
+python3 -I driver/tools/uboot-t6/prompt-go.py judge <raw>/full.txt <rec> <name>.bin <size> <crc> <probe>        # a go run
+#   append --linux-back to the judge line only when step 5.2 saw a new boot_id
 ```
 
 `prompt-reads.py record` writes `answers.txt` and `uart.log` (whose first
@@ -440,13 +510,26 @@ answer was an error (written as read); 5 the plan stopped before `reset`;
 
 `prompt-go.py judge` writes `answers.txt`, `image.log`, `verdict.txt` and
 `uart.log` as run does. It uses run's exit codes, as far as the transcript
-shows them; see the table below.
+shows them; see the table below. With `--linux-back` (step 5.2 saw a new
+boot_id) it knows that a capture ending without the probe's end line and
+without a login lost its bytes rather than lost the image: each expected
+line not seen is `unread`, not `missing`, `verdict.txt` ends `VERDICT
+<probe> UNREAD (console lost N bytes after go)` and judge exits 13 -- not
+a verdict. A line that was seen and fails keeps `VERDICT <probe> FAIL` and
+exit 11. Without the flag the same capture stays exit 10, as before.
+`prompt-reads.py record` has no such flag: a reads run is judged as
+before.
 
-If step 5.2 found a new boot_id but the transcript has no login, the
-record's 6 or 10 means "no login on the UART" only. Report it the way
-`prompt-lib.sh` does: Linux is back (README, "When the UART stream stops").
-Write the boot_id check's outcome (new or not, never the value) into
-`<rec>/record.txt` by hand.
+If step 5.2 found a new boot_id but the transcript has no login, a 6 or a
+10 from these tools means "no login on the UART" only, and a go run judged
+with `--linux-back` is not 10 for lost bytes: UNREAD (13) when the image's
+output was lost, 11 when a line seen failed. A go run whose `verdict.txt`
+still ends `VERDICT <probe> PASS` with no login exits 10 from judge; with
+a new boot_id the route reports it as 0 (PASS, Linux back), the way
+`prompt-go.sh` maps it. Reads runs keep their 6. In every such case report
+the run the way `prompt-lib.sh` does: Linux is back (README, "When the
+UART stream stops"). Write the boot_id check's outcome (new or not, never
+the value) into `<rec>/record.txt` by hand.
 
 Then follow README steps 6, 7, 11 and 12:
 
@@ -474,7 +557,10 @@ leaves it at all.
 dEQP rows: `tools/cts/t6-uboot-rows.sh` opens the line itself and cannot
 run on this route. Run each row by steps 1 to 7, with `<probe>` set to
 `deqp` and `<name>` to `<LABEL>.bin`, and only after `gl_test` passed. A
-row's 0 or 11 lets the next row run; any other code stops the session.
+row's 0 or 11 lets the next row run; 13 (UNREAD: the row ran, Linux came
+back, its output was lost -- not a verdict) stops the session and the row
+is not run again on that console connection; any other code stops the
+session as before.
 Then compare the outcomes with `python3 -I
 tools/cts/t6-uboot-deqp-compare.py --uboot <rec>... --armbian
 tools/cts/log/2026-11-24-t6-gles2-S?-8ff01055` (README step 9), before
@@ -502,7 +588,7 @@ agent reaches by these steps. Each has one meaning, as in `README.md`
 | Code | Meaning | Next |
 |---|---|---|
 | 0 | the plan done or verdict PASS, Armbian back | next image |
-| 4 | autoboot missed, Linux booted | step 7, retry once (step 3); a second 4 stops the session |
+| 4 | autoboot missed, Linux booted | step 7, retry once (step 3); a second 4 stops the session; with the boot output lost, no retry on this connection (one run per connection) |
 | 5 | stopped at the U-Boot prompt (echo never matched 3 times, no answer, prompt lost) | needs a person |
 | 5, Linux back | a go run whose dropped line was followed by `reset` (step 4.4.4), new boot_id | stop the session, step 7 |
 | 5, stall | the stream stopped (step 4a); `record.txt` says whether `reset` was typed after the reattach and whether Linux is back | Linux back: stop the session, step 7; otherwise needs a person |
@@ -513,9 +599,12 @@ agent reaches by these steps. Each has one meaning, as in `README.md`
 | 10 | the image started, no sign of Linux | needs a person |
 | 11 | verdict FAIL, Armbian back | record the cause; a dEQP row goes on, otherwise stop |
 | 12 | no autoboot line; nothing but step 3's ctrl-u written | stop, report |
+| 13 | the image started, Linux is back by boot_id, and its output was not captured: `VERDICT <probe> UNREAD` (step 6's `--linux-back`); not a verdict, no line seen failed | stop the session and run step 7's undo; the next run needs a new console connection (a new lease) |
 
 The wrappers' 1, 2, 3, 40 and 41 do not occur here: their checks are
-steps 0, 1 and 5.2.
+steps 0, 1 and 5.2. A stuck board (5, or 6, 9, 10 or 12 with no new
+boot_id after step 5's wait) with the farm's power-cycle resource leased
+is freed as "Recovering a stuck board" describes; that is not a retry.
 
 ## Needs a person
 
@@ -536,7 +625,33 @@ When that happens:
 
 1. Stop writing.
 2. Do not reboot, reset or retry, and do not undo the staging.
-3. Report the record directory's name, the code, the last console lines
+3. If the run ends stuck (5, or 6, 9, 10 or 12 with no new boot_id after
+   step 5's wait) and the farm's power-cycle resource for the T6 is
+   leased, free the board as "Recovering a stuck board" describes. That
+   is the only case in which this route touches the board's power.
+4. Report the record directory's name, the code, the last console lines
    (redacted) and `T6_HAND`'s status (`none` or set; never its value).
 
 A stuck board is reported, never retried.
+
+## Recovering a stuck board
+
+The farm's power-cycle device for the T6 (resource `power-nanopc-t6`, its
+tools offered while the board is leased) is used only to free a board
+that cannot be left where it is: after exit 5 (the board sits at the
+U-Boot prompt), or after exit 6, 9, 10 or 12 with no new boot_id once
+step 5's wait has run out. It is never a retry of the run and never a
+shortcut around a console loss ("One run per console connection after a
+loss"): cut power once, and only to bring the board back to Armbian.
+After the power cycle:
+
+1. Wait over ssh for a new boot_id. No U-Boot command is typed, nothing
+   is written to the line.
+2. Run step 7's undo.
+3. Keep the session stopped, as the exit code says. The next run, from
+   any item, happens on a new console connection (a new lease).
+
+Write the power cycle and its outcome (the code, the new boot_id: new or
+not, never the value) into `<rec>/record.txt` by hand. Without that
+resource leased, "needs a person" stands as written: report and do not
+touch.

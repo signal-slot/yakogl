@@ -107,7 +107,7 @@ first stop code: record its cause, do not retry it.
 | 2 | `BOARD_HOST=... T6_UART=... driver/tools/uboot-t6/console-check.sh` | 0 | 1 tool failed; 2 usage; 3 board over ssh; 4 `/dev/ttyS2` not at 1500000; 5 local tty unusable; 6 adapter slot busy; 7 RFC 2217 session not opened; 8 adapter did not confirm 1500000 (tool exit 42); 9 no byte read; 10 bytes read, not the line |
 | 3 | `BOARD_HOST=... T6_RECORD_DIR=... driver/tools/uboot-t6/stage.sh stage <dir>/<probe>.bin` | 0 | 1 the copy or a stock file differs; 2 usage or missing tool; 3 refused, nothing written |
 | 4 | `BOARD_HOST=... T6_HAND=... T6_RECORD_DIR=... T6_UART=... driver/tools/uboot-t6/prompt-reads.sh --go` | 0 | 12 no autoboot line, nothing written; 4 autoboot missed, Linux booted; 5 stopped at the prompt, power cut needed; 6 `reset` entered, no sign of Linux; 7 a command made U-Boot reset the board; 1 board not back in Armbian; 2 usage; 3 refused, board not rebooted; 40 RFC 2217 session or line not set; 41 RFC 2217 tool failed in the run |
-| 5 | `BOARD_HOST=... T6_HAND=... T6_RECORD_DIR=... T6_UART=... driver/tools/uboot-t6/prompt-go.sh <dir>/<probe>.bin <probe> --go` | 0 verdict PASS, Armbian back | 12, 4, 5, 6, 7 as step 4; 8 an answer differed, no `go`, Armbian back; 9 `go` not answered; 10 image started, no sign of Linux, needs a person; 11 verdict FAIL, Armbian back; 1, 2, 3, 40, 41 as step 4 |
+| 5 | `BOARD_HOST=... T6_HAND=... T6_RECORD_DIR=... T6_UART=... driver/tools/uboot-t6/prompt-go.sh <dir>/<probe>.bin <probe> --go` | 0 verdict PASS, Armbian back | 12, 4, 5, 6, 7 as step 4; 8 an answer differed, no `go`, Armbian back; 9 `go` not answered; 10 image started, no sign of Linux, needs a person; 11 verdict FAIL, Armbian back; 13 the image started, Linux is back by boot_id, its output was not captured (UNREAD, not a verdict): stop, the next run needs a new console connection; 1, 2, 3, 40, 41 as step 4 |
 | 6 | `T6_ROUTE=uboot driver/tools/kexec-zephyr/t6-verdict.sh <probe> <record>/image.log` | 0 PASS | 1 FAIL (n of m lines not ok); 2 usage |
 | 7 | `python3 -I tools/cts/t6-uboot-handover-summary.py <reads-record> <t6_gpu-record> [<t6_cold-record>]` | 0 | 2 usage; 3 an address in the input; 4 a record unreadable |
 | 8 | `tools/cts/t6-uboot-rows.sh <image-dir> <out-dir> <LABEL>... --go` | 0 | 2 usage or a refused label or image, nothing run; 3 stopped at a prompt-go code other than 0 or 11 (named in `rows.tsv`) |
@@ -456,7 +456,10 @@ command made U-Boot reset the board; 8 an answer differed: no `go`, `reset`
 entered, Armbian back; 9 `go` not answered (no "## Starting application");
 10 the image started, and no sign of Linux: the board needs a hand; 11 the
 verdict FAIL, Armbian back (for `gl_test` also a case failed or timed out,
-for `deqp` no `deqp: done:` or no `deqp: summary:` line). "No sign of Linux" is no login on the UART and
+for `deqp` no `deqp: done:` or no `deqp: summary:` line); 13 the image
+started, Linux is back by boot_id (the UART's BACK sign, or ssh), and the
+image's output was not captured: the verdict is UNREAD, not FAIL and not
+PASS (no line seen failed; see "When the UART stream stops"). "No sign of Linux" is no login on the UART and
 no new boot_id over ssh ("When the UART stream stops"). `prompt-go.sh` adds
 1 the board did not come back into Armbian otherwise, 2 usage, 3 refused before anything changed (only that: the board
 was not rebooted), and with an RFC 2217 address 40 (the line could not be
@@ -515,10 +518,28 @@ the runner asks the board over ssh, as it does after every run
 (`prompt-lib.sh`, `exit_when_back`):
 
 - Armbian answers with a new boot_id: Linux is back. The exit is the code of
-  the login seen (`prompt-go.sh`: 6 becomes 8, and 10 becomes 0 or 11 by the
-  verdict; `prompt-reads.sh`: 6 becomes 0), and `record.txt` says so.
+  the login seen (`prompt-go.sh`: 6 becomes 8, and 10 becomes 0, 13 or 11 by
+  the verdict; `prompt-reads.sh`: 6 becomes 0), and `record.txt` says so.
 - No answer within 180 s: no sign of Linux. 6 or 10 stays the exit, and the
   board needs `T6_HAND`.
+
+When Linux is back by boot_id and the capture lost the image's output after
+`go`, the missing output is not scored as a failure. `prompt-go.py judge
+... --linux-back` (and `run`, on the runner's BACK sign) scores each
+expected line not seen as `unread`, not `missing`: `verdict.txt` ends
+`VERDICT <probe> UNREAD (console lost N bytes after go)` and the run exits
+13, which is not a verdict; a line that was seen and failed keeps FAIL (11)
+as before. The lease route passes `--linux-back` to `judge` only when it
+saw a new boot_id ([lease-route.md](lease-route.md), step 6).
+
+Two rules keep a run off a connection that has already lost bytes. Before
+every reboot on the lease route, a token line is written to the board's
+console device over ssh and must come back on the line within 10 s, as
+`console-check.sh` does (lease-route.md, step 2.0); if it does not, the run
+stops before the reboot while the board is still in Armbian and needs no
+person. And once a loss has been seen, one run per console connection:
+code 4 with the boot output lost, or code 13, ends the item there, and the
+retry runs on a new lease.
 
 The tools do not wait their whole time for a login that cannot come (issue
 #11943: the run of record `20261124-185856-t6-uboot-go` ended 574 s after
