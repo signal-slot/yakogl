@@ -5,7 +5,7 @@
 #   tools/cts/one-commit-rehearsal-selftest.sh
 #
 # Rehearses the one-commit glmark2 docs edit (#1196) on synthetic records:
-# copies the six real doc files and tools/website-check.sh (one-commit-docs.py
+# copies the six fixture doc files (testdata/one-commit-rehearsal/) and the real tools/website-check.sh (one-commit-docs.py
 # edits its registry too) to a temporary tree, builds three synthetic
 # common records (am62p, pi4, imx8mp) at HEAD's sha8 with common-row.py's
 # synth(), runs one-commit-docs.py --root on the copy, then
@@ -18,7 +18,8 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-FILES="README.md tools/cts/RESULTS.md tools/cts/STATUS.md website/data.js docs/release/checklist.md ROADMAP.md tools/website-check.sh"
+FX=$HERE/testdata/one-commit-rehearsal
+FILES="README.md tools/cts/RESULTS.md tools/cts/STATUS.md website/data.js docs/release/checklist.md ROADMAP.md"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/one-commit-rehearsal.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -26,12 +27,16 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 SHA8=$(git -C "$REPO" rev-parse --short=8 HEAD)
 
-# (1) the seven real files, copied
+# (1) the six documents from testdata/one-commit-rehearsal (fixtures, not
+# today's committed files) and the real tools/website-check.sh (a script under
+# test: one-commit-docs.py edits its registry)
 TREE=$TMP/tree
 for f in $FILES; do
     mkdir -p "$TREE/$(dirname "$f")"
-    cp "$REPO/$f" "$TREE/$f"
+    cp "$FX/$f" "$TREE/$f"
 done
+mkdir -p "$TREE/tools"
+cp "$REPO/tools/website-check.sh" "$TREE/tools/website-check.sh"
 
 # (2) three synthetic records at HEAD's sha8, each with its dated copy to cite
 BOARDS="am62p pi4 imx8mp"
@@ -54,7 +59,7 @@ python3 -I "$HERE/one-commit-docs.py" --root "$TREE" \
     --am62p "$REC_am62p" --pi4 "$REC_pi4" --imx8mp "$REC_imx8mp" \
     --cite-am62p "$CITE_am62p" --cite-pi4 "$CITE_pi4" --cite-imx8mp "$CITE_imx8mp" \
     >"$TMP/docs.out" 2>&1 || { cat "$TMP/docs.out" >&2; fail "one-commit-docs.py exited non-zero"; }
-cmp -s "$TREE/README.md" "$REPO/README.md" && fail "README.md was not edited"
+cmp -s "$TREE/README.md" "$FX/README.md" && fail "README.md was not edited"
 
 # (4) the record checker on the edited copy
 python3 -I "$HERE/readme-glmark2-check.py" \
