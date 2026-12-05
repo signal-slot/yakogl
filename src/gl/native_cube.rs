@@ -227,18 +227,26 @@ pub fn copy_from(t: &GlTexture, target_kick: u32, single: bool, base: u32) -> Op
     let (cache, tick) = unsafe { (CACHE.get(), TICK.get()) };
     *tick = tick.wrapping_add(1);
 
-    let hit = cache.iter().position(|e| e.src_gpu == t.mem.gpu && e.src_size == t.mem.size && !e.mem.impl_.is_null());
+    /* a copy is found by its texels AND its level range (one level or the
+     * chain, and which level): a draw at another range gets its own copy
+     * and never rewrites the one an earlier draw of the frame still reads.
+     * dEQP-GLES3 texture.mipmap.cube.max_level.linear_linear draws a cell
+     * with the whole chain, then one at GL_TEXTURE_MAX_LEVEL 0 (a one-level
+     * copy) with no flush between: found by its texels alone, the second
+     * draw rewrote the first cell's copy in place before the frame ran, and
+     * the first cell sampled the one-level faces. */
+    let hit = cache.iter().position(|e| {
+        e.src_gpu == t.mem.gpu
+            && e.src_size == t.mem.size
+            && e.single == single
+            && e.base == base
+            && !e.mem.impl_.is_null()
+    });
     if let Some(i) = hit {
         let e = &mut cache[i];
         e.used = *tick;
         /* a stamp of 0 is storage an EGLImage shares: never trusted */
-        if t.content_gen != 0
-            && e.stamp == t.content_gen
-            && e.target_kick == target_kick
-            && e.bytes == bytes
-            && e.single == single
-            && e.base == base
-        {
+        if t.content_gen != 0 && e.stamp == t.content_gen && e.target_kick == target_kick && e.bytes == bytes {
             return Some((e.mem.gpu, bytes));
         }
     }
