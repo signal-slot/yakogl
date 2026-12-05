@@ -906,5 +906,9 @@ out=$(plan tests/pvr_rgba32f_rt.rs)
 expect "pvr: pvr_rgba32f_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_rgba32f_rt.rs\)$' "$out"
 out=$(plan tests/pvr_npot_cube.rs)
 expect "pvr: pvr_npot_cube reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_npot_cube.rs\)$' "$out"
+out=$(plan tests/es3_pvr_modf.rs)
+expect "pvr: es3_pvr_modf reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_modf.rs\)$' "$out"
+out=$(plan tests/es3_srgb.rs)
+expect "pvr: es3_srgb reaches its PowerVR row" '^plan  test    host-test,gpu-powervr \(tests/es3_srgb.rs\)$' "$out"
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
