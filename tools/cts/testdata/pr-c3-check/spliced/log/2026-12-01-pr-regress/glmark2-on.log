@@ -1,0 +1,5 @@
+12:00:01 [shadow] <default>: FPS: 96
+12:00:02 [terrain] <default>:W: render: fence 110421 (frame fence) not moved at 20 ms, re-posted 1 kick(s) (1 so far) site=frame set last_posted=110424
+12:00:04  FPS: 14 FrameTime: 70.1 ms
+glmark2: score 101
+[00:09:00.000,000] <inf> yakogl: render freelists: 2 grow requests; GPU recoveries 0 (HWR counter 0)

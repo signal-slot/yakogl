@@ -41,9 +41,15 @@
 //! 32x32; with a 128-bpp one among them, 16x16.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_four_rt_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_four_rt_v3d
 //! ```
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "shaderc-online",
+    feature = "gpu-v3d",
+    not(feature = "report-es2"),
+    feature = "test-knobs"
+))]
 
 mod gl_api {
     use core::ffi::{c_char, c_int, c_void, CStr};
@@ -483,7 +489,7 @@ mod gl_api {
             while glGetError() != GL_NO_ERROR {}
         }
         seen(|s| *s = Seen::default());
-        yakogl::backend::HOST_DRAW_TARGETS.store(0, core::sync::atomic::Ordering::Relaxed);
+        yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
         g
     }
 
@@ -655,13 +661,13 @@ mod gl_api {
     /// What `GLES_MAX_TARGETS` leaves of the build's own limit: the stand-in
     /// count is off.
     fn as_built() {
-        yakogl::backend::HOST_DRAW_TARGETS.store(0, core::sync::atomic::Ordering::Relaxed);
+        yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
     }
 
     /// A back end that writes `n` targets in one draw
     /// (`backend::HOST_DRAW_TARGETS`): what DRAW_TARGETS = n would be.
     fn stand_in(n: u8) {
-        yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+        yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
     }
 
     const RGBA8: GLenum = GL_RGBA8;

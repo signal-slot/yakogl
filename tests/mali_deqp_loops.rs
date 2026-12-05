@@ -13,7 +13,11 @@
 //! refusal (the vertex shader's when it refuses, else the fragment shader's).
 //! The mediump kept loops of `fs_for_uni`, `fs_while_uni`, `fs_dowhile_uni`,
 //! `fs_cond_break`, `fs_cond_continue`, `fs_double_continue`, `fs_mixed` and
-//! `fs_inf_break` compile (note section 10): each is a compile check here.
+//! `fs_inf_break` compile (note section 10), as do `fs_select` and
+//! `fs_float_uni` (section 13): each is a compile check here. So are the
+//! vertex kept loops `vs_for_uni`, `vs_vector`, `vs_select`,
+//! `vs_dowhile_uni` and `vs_float_uni` (spike-vsloop-rest: `res` carried
+//! as 16-bit pairs in the varying program).
 //! A kept-loop reference carries the pass counter in its words, which the
 //! shared compare does not edit: its lowering compares it with `CapEdit` in
 //! `src/shaderc/online/mali/tests.rs` and turns its test here into a compile
@@ -75,10 +79,13 @@ fn fs_dowhile_uni() {
     compiles("deqp_loops_fs_dowhile_uni");
 }
 
+/// Compiles (the fp16 float counter, one 16-bit phi of one lane, its head
+/// test `FCMP_OR.v2f16`). A kept loop: its words are Mesa's with the loop
+/// cap's, compared in `src/shaderc/online/mali/tests.rs`
+/// `deqp_loops_fs_float_uni_is_mesa_26_2_1_with_the_loop_cap`.
 #[test]
-#[ignore = "refused: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) (its fp16 float counter, a lone 16-bit lane carried: no `U16_TO_U32` copy row yet), lowered by lower-loops-1"]
 fn fs_float_uni() {
-    mali_ref::assert_matches("deqp_loops_fs_float_uni");
+    compiles("deqp_loops_fs_float_uni");
 }
 
 /// Compiles (step 1b: the mediump kept loop). A kept loop: its words are Mesa's with
@@ -133,10 +140,13 @@ fn fs_mixed() {
     compiles("deqp_loops_fs_mixed");
 }
 
+/// Compiles (fs_for_uni's loop, its bound `ub_true ? ui_three : 0` a
+/// `CSEL.u32.eq` on the bool uniform's word). A kept loop: its words are
+/// Mesa's with the loop cap's, compared in `src/shaderc/online/mali/tests.rs`
+/// `deqp_loops_fs_select_is_mesa_26_2_1_with_the_loop_cap`.
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) (the `ub_true ? N : 0` bound's select of the bool uniform), then lower-loops-1"]
 fn fs_select() {
-    mali_ref::assert_matches("deqp_loops_fs_select");
+    compiles("deqp_loops_fs_select");
 }
 
 /// Byte-equal: the loop goes as Mesa's `wrapper_unroll` drops it, its one
@@ -169,16 +179,22 @@ fn vs_dowhile_const() {
     mali_ref::assert_matches("deqp_loops_vs_dowhile_const");
 }
 
+/// Compiles (the vertex kept loop's fp16 pairs, Mesa's do-while: the pairs'
+/// `vec2`s after the head test). A kept loop: its words are Mesa's with the
+/// loop cap's, compared in `src/shaderc/online/mali/tests.rs`
+/// `deqp_loops_vs_dowhile_uni_is_mesa_26_2_1_with_the_loop_cap`.
 #[test]
-#[ignore = "refused: a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member, the mediump int uniform of the loop's bound (the kept vertex loop of plan #367 lower-int-loops reads a highp one), then lower-loops-2"]
 fn vs_dowhile_uni() {
-    mali_ref::assert_matches("deqp_loops_vs_dowhile_uni");
+    compiles("deqp_loops_vs_dowhile_uni");
 }
 
+/// Compiles (the vertex kept loop's fp16 pairs and the fp32 counter's
+/// `FCMP_OR.f32` head). A kept loop: its words are Mesa's with the loop cap's,
+/// compared in `src/shaderc/online/mali/tests.rs`
+/// `deqp_loops_vs_float_uni_is_mesa_26_2_1_with_the_loop_cap`.
 #[test]
-#[ignore = "refused: a loop in a vertex shader, lowered by lower-loops-2"]
 fn vs_float_uni() {
-    mali_ref::assert_matches("deqp_loops_vs_float_uni");
+    compiles("deqp_loops_vs_float_uni");
 }
 
 /// Unrolled as Mesa unrolls it (plan #367 lower-int-loops: the vertex
@@ -188,20 +204,23 @@ fn vs_for_const() {
     mali_ref::assert_matches("deqp_loops_vs_for_const");
 }
 
+/// Compiles (the vertex kept loop: `res` carried as two 16-bit `vec2` phis in
+/// the varying program). A kept loop: its words are Mesa's with the loop cap's,
+/// compared in `src/shaderc/online/mali/tests.rs`
+/// `deqp_loops_vs_for_uni_is_mesa_26_2_1_with_the_loop_cap`.
 #[test]
-#[ignore = "refused: a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member, the mediump int uniform of the loop's bound (the kept vertex loop of plan #367 lower-int-loops reads a highp one), then lower-loops-2"]
 fn vs_for_uni() {
-    mali_ref::assert_matches("deqp_loops_vs_for_uni");
+    compiles("deqp_loops_vs_for_uni");
 }
 
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float, the vertex twin's of the array rule (`fs_idx_dyn_is_its_constant_bound_twin`; the constop family), then byte-equal"]
+#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold, the vertex twin's of the array rule (`fs_idx_dyn_is_its_constant_bound_twin`; its counter's integer constants fold, ConstantFold step A)"]
 fn vs_idx_dyn() {
     mali_ref::assert_matches("deqp_loops_vs_idx_dyn");
 }
 
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float, after the vertex unroll of plan #367 lower-int-loops, then lower-loops-1"]
+#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (its unrolled counter's integer constants fold, ConstantFold step A)"]
 fn vs_idx_static() {
     mali_ref::assert_matches("deqp_loops_vs_idx_static");
 }
@@ -214,16 +233,22 @@ fn vs_nested_const() {
     mali_ref::assert_matches("deqp_loops_vs_nested_const");
 }
 
+/// Compiles (the vertex kept loop, its bound the `CSEL.u32` on the bool
+/// uniform's word). A kept loop: its words are Mesa's with the loop cap's,
+/// compared in `src/shaderc/online/mali/tests.rs`
+/// `deqp_loops_vs_select_is_mesa_26_2_1_with_the_loop_cap`.
 #[test]
-#[ignore = "refused: a uniform other than a float, vec2, vec3, vec4 or mat4 (the bool uniform of the bound's select), then lower-loops-2"]
 fn vs_select() {
-    mali_ref::assert_matches("deqp_loops_vs_select");
+    compiles("deqp_loops_vs_select");
 }
 
+/// Compiles (the vertex kept loop, the `ivec4` counter one scalar phi). A kept
+/// loop: its words are Mesa's with the loop cap's, compared in
+/// `src/shaderc/online/mali/tests.rs`
+/// `deqp_loops_vs_vector_is_mesa_26_2_1_with_the_loop_cap`.
 #[test]
-#[ignore = "refused: a uniform other than a float, vec2, vec3, vec4 or mat4, the unitype family's first, then lower-loops-2"]
 fn vs_vector() {
-    mali_ref::assert_matches("deqp_loops_vs_vector");
+    compiles("deqp_loops_vs_vector");
 }
 
 /// Unrolled as Mesa unrolls it (plan #367 lower-int-loops: the vertex
@@ -245,16 +270,9 @@ fn compiles(name: &str) {
 /// The first refusal of each reference at the tip, without the "Valhall: "
 /// prefix and the " is not lowered yet" suffix.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_loops_fs_float_uni", "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)"),
-    ("deqp_loops_fs_select", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("deqp_loops_fs_vec_dyn", "a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside,"),
-    ("deqp_loops_vs_dowhile_uni", "a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member,"),
-    ("deqp_loops_vs_float_uni", "a loop in a vertex shader"),
-    ("deqp_loops_vs_for_uni", "a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member,"),
-    ("deqp_loops_vs_idx_dyn", "a constant operation on or to a value that is not a finite normal float"),
-    ("deqp_loops_vs_idx_static", "a constant operation on or to a value that is not a finite normal float"),
-    ("deqp_loops_vs_select", "a uniform other than a float, vec2, vec3, vec4 or mat4"),
-    ("deqp_loops_vs_vector", "a uniform other than a float, vec2, vec3, vec4 or mat4"),
+    ("deqp_loops_vs_idx_dyn", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
+    ("deqp_loops_vs_idx_static", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
 ];
 
 #[test]

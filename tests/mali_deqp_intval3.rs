@@ -11,9 +11,15 @@
 //! --uniform-values` on Mesa 26.2.1's G610 drm-shim; the command is in the
 //! note), the pair verbatim from the case's `.qpa`.
 //!
-//! At the tip every reference is refused with exactly the integer/boolean
-//! text, so each byte-compare is `#[ignore]`d and `refusals_pinned` holds the
-//! refusal ([`REFUSED`]). The lowering step that lifts one moves it to
+//! `rsg_sconv55_fs` is byte-equal since its dead `bvec4` local is left out
+//! of the walk (`nir_fs.rs` `ir_live`); the [`LOWERED`] rest since the
+//! intval-rest steps (M1, plan #367's `&&` of a shared first operand, then
+//! report-draft-2's `||`, `inot` of
+//! `fneu`, an int's `-1` and `* -1`, `bool(uniform float)`). Every other
+//! reference is refused, so
+//! its byte-compare is `#[ignore]`d and `refusals_pinned` holds the refusal
+//! ([`REFUSED`]): the integer/boolean text, or for two the next one past
+//! their dead int and bool values. The lowering step that lifts one moves it to
 //! [`LOWERED`] (byte-equal) or [`DIFFERS`] (compiles with other words than
 //! Mesa's) in the same commit, drops its `#[ignore]` and updates the note.
 //! `references_parse` checks every file: the pair is there, each region's
@@ -24,7 +30,9 @@
 //! of their result from Mesa's link (a constant varying moved into the
 //! fragment shader's FAU, or every varying dead): `mali_ref` runs the GL
 //! core's link, which may not reach the same program (`tests/mali_ref`'s
-//! module comment). They are pinned like the rest until a lowering says.
+//! module comment). They are pinned like the rest until a lowering says;
+//! `reslib_const_int_vs` is byte-equal through that link since plan #377
+//! item lower-intval-fs-rest.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intval3
@@ -34,38 +42,68 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_intval3_` prefix: each has a byte-compare test below.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "opfs_logical_and_bool",
+    "opfs_not_equal_int_highp",
+    "opfs_notequal_ivec3_mediump",
+    "reslib_func_bool_fs",
+    "reslib_inout_int_fs",
+    "reslib_int_to_bool_fs",
+    "reslib_ivec4_to_bvec4_fs",
+    "rsg_sconv55_fs",
+    /* plan #402 item lower-fsint: `iadd(x, -1)` of a run-time int */
+    "opfs_post_decrement_effect_ivec2_highp",
+    "opfs_pre_decrement_result_int_mediump",
+    /* plan #377 item report-draft-2: `bool(uniform float)` */
+    "rsg_sconv72_fs",
+    /* plan #377 item lower-intval-fs-rest: the highp `step`'s fp32
+     * compares into the mediump colour, and `isOk` of the link's constant
+     * varying (one constant in opposite places of `FCMP_AND`) */
+    "opfs_step_vec3_highp",
+    "reslib_const_int_vs",
+    /* plan #387 mali-train-fsunires, step FR1: `vec2(b, -3.5)` of a uniform
+     * half and a constant first in a sum, and the other word's `fmul(#a,
+     * fmul(b, #c))` reassociated on the pair (nir_opt_algebraic.py:2406,
+     * nir_fs.rs `walk_nodes`) */
+    "rsg_swizzle12_fs",
+    /* plan #402 item lower-fsint3: `RES && isOk(..)`'s `bcsel(a, b, a)`
+     * as the masks' `iand`, the two outputs' selects apart */
+    "cond_compound_fs",
+];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* past the `&&` (lower-fsint3): `in0 - 2.0*in0 < 0.0` is Mesa's
+     * `in0 < in0 + in0` (`FADD.v2f16 r1, r0.h00, r0.h00`, `FCMP_OR.v2f16.lt
+     * r1, r0.h00, r1^.h00`), not lowered */
+    "cond_complex_fs",
+];
 
-const INT_VALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
+/// `rsg_cond12_fs` past its `-1` (report-draft-2): the `if` on it.
+const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
+/// Past the integer values: `rsg_exp76_fs`'s `exp2` (its dead
+/// `int(varying)`, plan #402 item lower-fsint) and the dynamic write's
+/// selects (`idx_tmp_vec3_dynwrite_fs`, plan #377 item report-draft-2).
+const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
+/// The later refusals of the references whose int and bool values are all
+/// dead (`nir_fs.rs` `ir_live`).
+const FRAGCOLOR: &str =
+    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
 
-/// Every ignored reference with its whole `MaliError` message (all 22 are
+/// Every ignored reference with its whole `MaliError` message (all 22 were
 /// the integer/boolean text at `3497799a`).
 const REFUSED: &[(&str, &str)] = &[
-    ("cond_complex_fs", INT_VALUE),
-    ("cond_compound_fs", INT_VALUE),
-    ("idx_tmp_vec3_dynwrite_fs", INT_VALUE),
-    ("opfs_logical_and_bool", INT_VALUE),
-    ("opfs_not_equal_int_highp", INT_VALUE),
-    ("opfs_notequal_ivec3_mediump", INT_VALUE),
-    ("opfs_post_decrement_effect_ivec2_highp", INT_VALUE),
-    ("opfs_pre_decrement_result_int_mediump", INT_VALUE),
-    ("opfs_sequence_bool_vec2_mediump", INT_VALUE),
-    ("opfs_step_float_vec2_mediump", INT_VALUE),
-    ("opfs_step_vec3_highp", INT_VALUE),
-    ("reslib_const_int_vs", INT_VALUE),
-    ("reslib_func_bool_fs", INT_VALUE),
-    ("reslib_inout_int_fs", INT_VALUE),
-    ("reslib_int_to_bool_fs", INT_VALUE),
-    ("reslib_ivec4_to_bvec4_fs", INT_VALUE),
-    ("rsg_cond12_fs", INT_VALUE),
-    ("rsg_condcomb80_fs", INT_VALUE),
-    ("rsg_exp76_fs", INT_VALUE),
-    ("rsg_sconv55_fs", INT_VALUE),
-    ("rsg_sconv72_fs", INT_VALUE),
-    ("rsg_swizzle12_fs", INT_VALUE),
+    ("idx_tmp_vec3_dynwrite_fs", ARITH),
+    /* the sequence's first operand is dead: the colour's lanes next */
+    ("opfs_sequence_bool_vec2_mediump", FRAGCOLOR),
+    /* past the `b2f` by a constant (plan #402 item lower-fsint): the
+     * colour's lanes next */
+    ("opfs_step_float_vec2_mediump", FRAGCOLOR),
+    ("rsg_cond12_fs", CONTROL_FLOW),
+    /* its `if` on `d != d` folds to its untaken side (cfdead.rs): the
+     * colour's lanes next */
+    ("rsg_condcomb80_fs", FRAGCOLOR),
+    ("rsg_exp76_fs", ARITH),
 ];
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
@@ -99,7 +137,7 @@ const FS_WORDS: &[(&str, usize)] = &[
 /// `shaders.conditionals.if.complex_condition_fragment`: `false || a && b`
 /// of two fp16 compares, `LSHIFT_AND.v2i16`, the `if` as `MUX.v2i16`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "differs: `a - 2.0 * a < 0.0` is Mesa's `a < a + a`; pinned by refusals_pinned"]
 fn cond_complex_fs() {
     mali_ref::assert_matches("deqp_intval3_cond_complex_fs");
 }
@@ -107,7 +145,6 @@ fn cond_complex_fs() {
 /// `shaders.conditionals.if.compound_statement_fragment`: a one-armed `if`
 /// on an fp16 compare writing two outputs, `RES && isOk(...)`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn cond_compound_fs() {
     mali_ref::assert_matches("deqp_intval3_cond_compound_fs");
 }
@@ -116,15 +153,16 @@ fn cond_compound_fs() {
 /// local array written at `uniform int` indices, `ICMP_OR.s32.lt` against
 /// the lane constants and a `MUX`/`CSEL` select per element.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: fragment arithmetic (past its integer values); pinned by refusals_pinned"]
 fn idx_tmp_vec3_dynwrite_fs() {
     mali_ref::assert_matches("deqp_intval3_idx_tmp_vec3_dynwrite_fs");
 }
 
 /// `shaders.operator.binary_operator.logical_and.bool_fragment`: `&&` of two
-/// `> 0.0` compares is `FMIN.v2f16` and one `FCMP_OR.v2f16.lt.f1`.
+/// `> 0.0` compares is `FMIN.v2f16` and one `FCMP_OR.v2f16.lt.f1`
+/// (`iand(flt(a, b), flt(a, c))`, nir_opt_algebraic.py:1157; `nir_fs.rs`
+/// `and_masks`, plan #367 lower-train-2 INT_VALUE ideas).
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn opfs_logical_and_bool() {
     mali_ref::assert_matches("deqp_intval3_opfs_logical_and_bool");
 }
@@ -132,7 +170,6 @@ fn opfs_logical_and_bool() {
 /// `shaders.operator.binary_operator.not_equal.highp_int_fragment`:
 /// `ICMP_OR.u32.ne.m1` of two run-time ints.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn opfs_not_equal_int_highp() {
     mali_ref::assert_matches("deqp_intval3_opfs_not_equal_int_highp");
 }
@@ -140,7 +177,6 @@ fn opfs_not_equal_int_highp() {
 /// `shaders.operator.int_compare.notEqual.mediump_ivec3_fragment`:
 /// `notEqual` per lane, `vec3(bvec3)` as `MUX.v2i16`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn opfs_notequal_ivec3_mediump() {
     mali_ref::assert_matches("deqp_intval3_opfs_notequal_ivec3_mediump");
 }
@@ -148,7 +184,6 @@ fn opfs_notequal_ivec3_mediump() {
 /// `shaders.operator.unary_operator.post_decrement_effect.highp_ivec2_fragment`:
 /// `res--` is `IADD_IMM.i32 #0xFFFFFFFF` per lane.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn opfs_post_decrement_effect_ivec2_highp() {
     mali_ref::assert_matches("deqp_intval3_opfs_post_decrement_effect_ivec2_highp");
 }
@@ -156,7 +191,6 @@ fn opfs_post_decrement_effect_ivec2_highp() {
 /// `shaders.operator.unary_operator.pre_decrement_result.mediump_int_fragment`:
 /// `--in0` of a mediump int.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn opfs_pre_decrement_result_int_mediump() {
     mali_ref::assert_matches("deqp_intval3_opfs_pre_decrement_result_int_mediump");
 }
@@ -164,23 +198,25 @@ fn opfs_pre_decrement_result_int_mediump() {
 /// `shaders.operator.sequence.no_side_effects.mediump_bool_vec2_fragment`:
 /// `vec2(bool)` as an fp16 `.f1` compare, `F16_TO_S32` and `S32_TO_F32`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn opfs_sequence_bool_vec2_mediump() {
     mali_ref::assert_matches("deqp_intval3_opfs_sequence_bool_vec2_mediump");
 }
 
 /// `shaders.operator.common_functions.step.mediump_float_vec2_fragment`:
-/// `step` is `FCMP_OR.v2f16.ge.f1` (a 1.0/0.0 result).
+/// `step` is `FCMP_OR.v2f16.ge.f1` (a 1.0/0.0 result): Mesa pairs the two
+/// lanes' compares (`v_in0.z` in both, `v_in1.yx` one aligned pair), which
+/// the colour's pair graph does not draw (`nir_fs.rs` `fp16_cmp_pairs`).
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant; pinned by refusals_pinned"]
 fn opfs_step_float_vec2_mediump() {
     mali_ref::assert_matches("deqp_intval3_opfs_step_float_vec2_mediump");
 }
 
 /// `shaders.operator.common_functions.step.highp_vec3_fragment`: `step` at
-/// highp is `FCMP_OR.f32.ge.m1` and a `MUX.v2i16` to 1.0/0.0.
+/// highp is `FCMP_OR.f32.ge.m1` and a `MUX.v2i16` to 1.0/0.0; the link
+/// keeps the varyings' lanes read (`.v3` stores, a `.v2` load first).
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn opfs_step_vec3_highp() {
     mali_ref::assert_matches("deqp_intval3_opfs_step_vec3_highp");
 }
@@ -188,7 +224,6 @@ fn opfs_step_vec3_highp() {
 /// `shaders.constants.int_0_vertex`: the int `isOk` of a constant varying,
 /// which Mesa's link moves into the FAU (no varying program).
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_const_int_vs() {
     mali_ref::assert_matches("deqp_intval3_reslib_const_int_vs");
 }
@@ -196,7 +231,6 @@ fn reslib_const_int_vs() {
 /// `shaders.functions.datatypes.bool_bool_fragment`: `!bool(v)` is
 /// `FCMP_OR.v2f16.eq`, compared with a `uniform bool` by `ICMP_OR.v2u16.eq`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_func_bool_fs() {
     mali_ref::assert_matches("deqp_intval3_reslib_func_bool_fs");
 }
@@ -204,7 +238,6 @@ fn reslib_func_bool_fs() {
 /// `shaders.functions.qualifiers.inout_int_fragment`: an `inout int`
 /// negated, `ISUB.s32 0, x`, compared with a `uniform int`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_inout_int_fs() {
     mali_ref::assert_matches("deqp_intval3_reslib_inout_int_fs");
 }
@@ -212,7 +245,6 @@ fn reslib_inout_int_fs() {
 /// `shaders.conversions.scalar_to_scalar.int_to_bool_fragment`: `bool(int)`
 /// is `ICMP_OR.u32.ne 0`, compared with a `uniform bool` word.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_int_to_bool_fs() {
     mali_ref::assert_matches("deqp_intval3_reslib_int_to_bool_fs");
 }
@@ -220,7 +252,6 @@ fn reslib_int_to_bool_fs() {
 /// `shaders.conversions.vector_to_vector.ivec4_to_bvec4_fragment`: four
 /// `bool(int)` compared with a `uniform bvec4`, `ICMP_AND` and `LSHIFT_AND`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn reslib_ivec4_to_bvec4_fs() {
     mali_ref::assert_matches("deqp_intval3_reslib_ivec4_to_bvec4_fs");
 }
@@ -228,7 +259,7 @@ fn reslib_ivec4_to_bvec4_fs() {
 /// `shaders.random.conditionals.fragment.12`: an `if` on `ivec2` uniform
 /// arithmetic `!=`, `ICMP_OR.u32.ne` chained and `CSEL.u32.eq` per lane.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: control flow (the `if` on the ivec2 `!=`); pinned by refusals_pinned"]
 fn rsg_cond12_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_cond12_fs");
 }
@@ -236,7 +267,7 @@ fn rsg_cond12_fs() {
 /// `shaders.random.conditionals.combined.80`: `d != d` of a `uniform ivec4`
 /// folds to false; the colour is the FAU's constants.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: a gl_FragColor lane (past the `if` on `d != d`, folded by cfdead.rs); pinned by refusals_pinned"]
 fn rsg_condcomb80_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_condcomb80_fs");
 }
@@ -244,7 +275,7 @@ fn rsg_condcomb80_fs() {
 /// `shaders.random.exponential.fragment.76`: a dead `int(varying)` and
 /// `exp2(float(uniform int))` as `LDEXP.f32 1.0, u`.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
+#[ignore = "refused: arithmetic other than +, -, * and abs (the exp2); pinned by refusals_pinned"]
 fn rsg_exp76_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_exp76_fs");
 }
@@ -252,7 +283,6 @@ fn rsg_exp76_fs() {
 /// `shaders.random.scalar_conversion.fragment.55`: `vec4(..., uniform int)`
 /// is `S32_TO_F32` of the FAU word; the `bvec4` local is dead.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn rsg_sconv55_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_sconv55_fs");
 }
@@ -260,15 +290,14 @@ fn rsg_sconv55_fs() {
 /// `shaders.random.scalar_conversion.fragment.72`: `vec4(bool(uniform
 /// float), ...)` is `FCMP_OR.v2f16.ne.f1` of the FAU word.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn rsg_sconv72_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_sconv72_fs");
 }
 
 /// `shaders.random.swizzle.fragment.12`: every int and bool value is a dead
-/// global or folds; no integer op is left.
+/// global or folds; no integer op is left. Byte-equal since step FR1 of
+/// docs/notes/mali-fsunires-lowering.md.
 #[test]
-#[ignore = "refused: an integer or boolean value; pinned by refusals_pinned"]
 fn rsg_swizzle12_fs() {
     mali_ref::assert_matches("deqp_intval3_rsg_swizzle12_fs");
 }

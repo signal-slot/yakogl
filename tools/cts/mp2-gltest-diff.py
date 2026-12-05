@@ -9,6 +9,10 @@
 RESULT is a DK gl_test UART log or a result list parsed from one. Read:
   "gl_test: case N <name>: PASS|FAIL|TIMEOUT|SKIP[ (why)]"   (runner verdict line)
   "gl_test: case N skipped[: why]"                            (a walk's skip)
+  "gl_test: case N <name>: <text> SKIP <text>"                (a case that skips
+        itself and says so, as case 16: "1x half done; SKIP the 4x half"; it
+        returns -3, the tally counts a skip, and no verdict line follows. Only
+        where the case has no PASS/FAIL/TIMEOUT/SKIP verdict line of its own)
   "N PASS|FAIL|TIMEOUT|SKIP"                                  (a result list)
 Several inputs are merged, the last line of a case wins. A UART timestamp
 prefix is ignored.
@@ -38,6 +42,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 VERDICT = re.compile(r"gl_test: case (\d+) \S+: (PASS|FAIL|TIMEOUT|SKIP)\b")
+SELF_SKIP = re.compile(r"gl_test: case (\d+) \S+: .*\bSKIP\b")
 SKIPPED = re.compile(r"gl_test: case (\d+) skipped\b")
 LIST = re.compile(r"^\s*(\d+)\s+(PASS|FAIL|TIMEOUT|SKIP)\s*$")
 FAILS = ("FAIL", "TIMEOUT")
@@ -50,10 +55,19 @@ def read(path):
 
 def scan(text):
     got = {}
+    weak = set()  # cases whose entry is only a self-skip line
     for l in text.splitlines():
         m = VERDICT.search(l) or LIST.match(l)
         if m:
             got[int(m.group(1))] = m.group(2)
+            weak.discard(int(m.group(1)))
+            continue
+        m = SELF_SKIP.search(l)
+        if m:
+            c = int(m.group(1))
+            if c not in got or c in weak:
+                got[c] = "SKIP"
+                weak.add(c)
             continue
         m = SKIPPED.search(l)
         if m:
@@ -69,14 +83,27 @@ def set_order(src):
 
 
 def baseline(text):
-    """(skipped, flaky) of the i.MX8MP row's gl_test cell."""
+    """(skipped, flaky) of the i.MX8MP row's gl_test cell: the cell under the
+    table header's "gl_test" column; a table with no such header falls back to
+    the row's first cell that reads 'N of N run, case N skipped'."""
     cell = None
+    col = None  # the gl_test column of the table the row is in
+    pat = re.compile(r"\d+ of \d+ run, case \d+ skipped")
     for l in text.splitlines():
+        if l.startswith("|") and "gl_test" in l and not l.startswith("| i.MX8MP"):
+            heads = [h.strip() for h in l.strip().strip("|").split("|")]
+            if "gl_test" in heads:
+                col = heads.index("gl_test")
+                continue
         if l.startswith("| i.MX8MP"):
-            for c in l.split("|")[2:]:
-                if re.search(r"\d+ of \d+ run, case \d+ skipped", c):
-                    cell = c
-                    break
+            cells = l.strip().strip("|").split("|")
+            # the column the table header names gl_test: another cell of the
+            # row (the glmark2 one) may quote "49 of 49 run, case 16 skipped"
+            # for its own re-run and carry no "nondeterministic"
+            if col is not None and col < len(cells) and pat.search(cells[col]):
+                cell = cells[col]
+            elif col is None:
+                cell = next((c for c in cells[1:] if pat.search(c)), None)
         if cell:
             break
     if cell is None:

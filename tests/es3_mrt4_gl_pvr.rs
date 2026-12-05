@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! ES 3.0 four draw buffers (docs/es3-cts-failures.md RC14), the GL core with
-//! the REAL PowerVR back end (`yakogl_backend_pvr`) on a host platform, under
-//! the four-target stand-in `backend::HOST_DRAW_TARGETS` = 4. The PowerVR
-//! build's own count (`backend::DRAW_TARGETS`) is 3; the stand-in lets the GL
-//! core answer 4 so the back end's half can be built against a test that
+//! the REAL PowerVR back end (`yakogl_backend_pvr`) on a host platform, at
+//! four draw targets (the test knob `pvr_debug_set_draw_targets(4)`). The knob lets the GL core
+//! answer any count so the back end's half can be built against a test that
 //! already holds.
 //!
 //! Pinned, and what must stay true when the back end draws four targets:
 //!
 //! - GL_MAX_DRAW_BUFFERS and GL_MAX_COLOR_ATTACHMENTS answer 4 under the
-//!   stand-in and 3 without it;
+//!   knob and 3 without it;
 //! - GL_COLOR_ATTACHMENT3 attaches, the framebuffer with four RGBA8
 //!   attachments is complete, glDrawBuffers takes four entries;
 //! - a glClear and a four-output draw on four RGBA8 attachments do not
@@ -18,17 +17,18 @@
 //!   happens is the named assertion `FOUR_TARGET_DRAW_TODAY` (tests
 //!   `four_target_clear_today` and `four_target_draw_today`). Since item
 //!   pvr-backend (plan #368) the back end draws four targets under the
-//!   stand-in: both kick with `num_rt` 4.
+//!   knob: both kick with `num_rt` 4.
 //!
 //! No GPU: the platform's submit counts the kick and the generators of
 //! driver/src/pvr are stood in for (as tests/depth_resolve_pvr_backend.rs).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_gl_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_gl_pvr
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -39,7 +39,6 @@
 #![allow(clippy::too_many_arguments)]
 
 use core::ffi::{c_char, c_void, CStr};
-use core::sync::atomic::Ordering;
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, Once};
 
@@ -499,21 +498,21 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// Holds the file's lock; puts the stand-in back to 0 (the build's own
+/// Holds the file's lock; puts the knob back to 0 (the build's own
 /// count) when a test ends, passed or not.
 struct Rig(#[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+        yakogl::pvr::debug::pvr_debug_set_draw_targets(0);
     }
 }
 
 /// The one context and back end of the file; the tests take turns. The
-/// stand-in claims `targets` colour targets (0: the build's own count).
+/// knob claims `targets` colour targets (0: the build's own count).
 fn rig(targets: u8) -> Rig {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(targets));
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {
@@ -598,14 +597,19 @@ const ATT: [GLenum; 4] = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_A
 
 /* ---- the queries and the state --------------------------------------------------- */
 
-/// The count is the stand-in's under it and the build's own (3) without.
+/// The count is the knob's under it and the build's own without: the
+/// PowerVR build answers four (`backend::DRAW_TARGETS`), and the knob set
+/// to three still answers three.
 #[test]
-fn the_limits_are_four_under_the_stand_in_and_three_without() {
+fn the_limits_are_the_stand_ins_and_four_without() {
     let _r = rig(4);
     assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(4));
     assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), Ok(4));
-    backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
-    assert_eq!(backend::DRAW_TARGETS, 3, "the PowerVR build answers three until a board run flips it");
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(0);
+    assert_eq!(backend::DRAW_TARGETS, 4, "the PowerVR build answers four in the ES 3.0 report");
+    assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(4));
+    assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), Ok(4));
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
     assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(3));
     assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), Ok(3));
 }
@@ -636,12 +640,12 @@ fn attachment_3_and_four_draw_buffers_are_accepted() {
     }
     release(fb, &rbs);
 
-    /* without the stand-in there is no point 3 */
-    backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+    /* at three draw targets (the knob at 3) there is no point 3 */
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(3);
     let (fb, rbs) = framebuffer(3);
     // SAFETY: plain GL call.
     unsafe { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT3, GL_RENDERBUFFER, rbs[0]) };
-    assert_ne!(err(), GL_NO_ERROR, "a three-target build has no attachment point 3");
+    assert_ne!(err(), GL_NO_ERROR, "a three-target back end has no attachment point 3");
     release(fb, &rbs);
 }
 
@@ -662,7 +666,7 @@ enum Outcome {
 /// Both reach the back end and kick with all four attachments: item
 /// pvr-backend (plan #368) made the back end keep as many targets as the
 /// driver's end-of-tile program moves (`pvr::backend::eot_four_rt`, four
-/// under the stand-in; `PVR_BACKEND_MAX_RT` = `PVR_RENDER_MAX_RT`). Before
+/// under the knob; `PVR_BACKEND_MAX_RT` = `PVR_RENDER_MAX_RT`). Before
 /// it, both kicked with `num_rt` 3: the target list was clamped to three and
 /// attachment 3 dropped without a GL error.
 const FOUR_TARGET_DRAW_TODAY: (Outcome, Outcome) = (Outcome::Kicked { num_rt: 4 }, Outcome::Kicked { num_rt: 4 });

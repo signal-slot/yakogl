@@ -1,0 +1,171 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# board-stage-dryrun-selftest.sh -- BOARD_STAGE_DRY_RUN=1 of tools/cts/board-stage.sh
+# prints what the real run does and does nothing real. No board, no images, no
+# deps layout: the stage runs in a scratch git repository whose board.sh,
+# deps-env.sh, image builders, lossy check and ssh are stubs that log each call.
+# The image listing is the real am62p-deqp-images.sh --dry-run (pure: it reads
+# the table and the mustpass list).
+#
+#   bash tools/cts/board-stage-dryrun-selftest.sh
+#
+# Checks:
+#   1. am62p gles3 dry run (TREE_ROWS, RUN_BOUND, RETURN_BOUND,
+#      DEQP_PVR_NATIVE_3D=1): no stub is called, nothing is written; the
+#      board.sh line carries the bounds, BOARD_MUSTPASS, TREE_ROWS and the -n3d1
+#      directory; the image listing is scoped to the mustpass and its labels are
+#      the img<N>-<TREE_TAG> board.sh resolves under TREE_IMAGE_DIR.
+#   2. the real run with the same environment prints the same command lines and
+#      calls the image builder and board.sh with exactly that environment.
+#   3. the real run without bounds or BOARD_MUSTPASS gives board.sh 900, 240
+#      and the GLES3 list; a caller's values are kept.
+#   4. a bad TREE_ROWS fails the dry run (the build would refuse it).
+#   5. the dry runs of the other sets (am62p common/deqp/ms4, imx8mp, pi4) stop
+#      before the layout, the firmware copy, ssh and any build.
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/../.." && pwd)
+SCR=$(mktemp -d "${TMPDIR:-$REPO/build}/board-stage-dryrun.XXXXXX") || exit 2
+trap 'rm -rf "$SCR"' EXIT
+fails=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fails=$((fails + 1)); }
+check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
+
+# the scratch repository: the stage, the real tables and listing, stubs
+R=$SCR/repo STUB=$SCR/bin LOG=$SCR/calls.log
+mkdir -p "$R/tools/cts" "$STUB" "$SCR/work-gles3/build/modules/gles3" "$SCR/work/build"
+: > "$SCR/work-gles3/build/modules/gles3/libdeqp-gles3-package.a"
+: > "$SCR/fwblob.h"
+cp "$HERE/board-stage.sh" "$R/tools/cts/"
+cp "$HERE/am62p-deqp-images.sh" "$R/tools/cts/am62p-deqp-images.real.sh"
+for f in am62p-gles3-tree.txt gles3-mustpass.txt am62p-full-tree.txt am62p-ms4-tree.txt; do
+    cp "$HERE/$f" "$R/tools/cts/"
+done
+stub() { # stub PATH NAME: a script that logs its name, the environment it was given and its arguments
+    cat > "$1" <<EOF
+#!/bin/bash
+{ printf '%s' "$2"
+  for v in DEQP_MODULE YAKOGL_MSAA_FBO DEQP_PVR_NATIVE_3D DEQP_PVR_NATIVE_ARRAY DEQP_PVR_INSTANCE_DIVISOR DEQP_WORK TREE_ROWS \\
+      BOARD_BOOT BOARD_MUSTPASS RUN_BOUND RETURN_BOUND TREE_IMAGE_DIR TREE_TAG; do
+      [ -z "\${!v+x}" ] || printf ' %s=%s' "\$v" "\${!v}"
+  done
+  printf ' --'; printf ' %s' "\$@"; echo; } >> "$LOG"
+EOF
+    chmod +x "$1"
+}
+stub "$R/tools/board.sh" board.sh
+stub "$R/tools/cts/cts-common.sh" cts-common.sh
+stub "$R/tools/cts/imx8mp-deqp-build.sh" imx8mp-deqp-build.sh
+stub "$R/tools/cts/pi4-deqp-images.sh" pi4-deqp-images.sh
+stub "$STUB/ssh" ssh
+stub "$R/tools/cts/am62p-deqp-images.build.sh" am62p-deqp-images.sh
+# the image builder: --dry-run is the real listing, a build is the stub
+cat > "$R/tools/cts/am62p-deqp-images.sh" <<'EOF'
+#!/bin/bash
+d=$(dirname "$0")
+[ "${1:-}" = --dry-run ] && exec "$d/am62p-deqp-images.real.sh" "$@"
+exec "$d/am62p-deqp-images.build.sh" "$@"
+EOF
+# the layout: complete, so a stage that goes past the dry run would go on
+cat > "$R/tools/cts/deps-env.sh" <<EOF
+#!/bin/bash
+echo "deps-env.sh \$*" >> "$LOG"
+[ "\$1" = --check ] && exit 0
+printf '%s\n' "ZEPHYR_WS=$SCR/ws" "WEST_VENV=" "ZEPHYR_SDK_INSTALL_DIR=$SCR/sdk" "DEQP_WORK=$SCR/work" \\
+    "PVR_FW_BLOB=$SCR/fwblob.h" "GLMARK2_SRC=$SCR/glmark2" "IMX8MP_OUT=$SCR/imx8mp" "DEQP_STAGE1=$SCR/s1"
+EOF
+printf '#!/usr/bin/env python3\n' > "$R/tools/cts/board-stage-lossy.py"
+chmod +x "$R/tools/cts/"*.sh
+(cd "$R" && git init -q && git add -A && git -c user.name=selftest -c user.email=selftest@invalid commit -qm scratch) || exit 2
+H8=$(git -C "$R" rev-parse --short=8 HEAD)
+
+# stage ENV... BOARD SET: run board-stage.sh BOARD SET in the scratch repository
+# with only ENV (and the stubs first on PATH); output to $OUT, exit status to $RC
+stage() {
+    local env=("${@:1:$#-2}") args=("${@: -2}")
+    : > "$LOG"
+    OUT=$(cd "$R" && env -i PATH="$STUB:$PATH" HOME="$SCR" TMPDIR="$SCR" "${env[@]}" bash tools/cts/board-stage.sh "${args[@]}" 2>&1)
+    RC=$?
+}
+# called NAME ARGS VAR=VAL...: the stub NAME was called once with ARGS and saw every VAR=VAL
+called() {
+    local name=$1 args=$2 line kv; shift 2
+    [ "$(grep -c "^$name " "$LOG")" = 1 ] || { echo "  $name called $(grep -c "^$name " "$LOG") times"; return 1; }
+    line=$(grep "^$name " "$LOG")
+    [ "${line##* -- }" = "$args" ] || { echo "  $line"; return 1; }
+    for kv in "$@"; do
+        [[ " ${line% -- *} " == *" $kv "* ]] || { echo "  no $kv in: $line"; return 1; }
+    done
+}
+cmdlines() { grep '^board-stage.sh\$ ' <<< "$1" | sed 's/DEQP_WORK=[^ ]*/DEQP_WORK=<w>/'; }
+ENV3=(TREE_ROWS=39-45 RUN_BOUND=900 RETURN_BOUND=240 DEQP_PVR_NATIVE_3D=1)
+BOARD=(BOARD_HOST=selftest@board.invalid BOARD_UART=bridge.invalid:0 GLES3_WORK="$SCR/work-gles3")
+DIR=build/deqp/am62p-gles3-$H8-n3d1
+
+# 1. the gles3 dry run
+stage BOARD_STAGE_DRY_RUN=1 "${ENV3[@]}" "${BOARD[@]}" am62p gles3
+DRY=$OUT
+check "1 gles3 dry run exits 0" '[ "$RC" = 0 ]'
+check "1 gles3 dry run calls no stub (board.sh, ssh, deps-env.sh, builders)" '[ ! -s "$LOG" ]'
+check "1 gles3 dry run writes nothing (build/, records/, driver/)" '[ ! -e "$R/build" ] && [ ! -e "$R/records" ] && [ ! -e "$R/driver" ]'
+check "1 board.sh line carries uboot-mmc, the GLES3 mustpass, the bounds, the -n3d1 directory, the tag and the rows" \
+    'grep -qxF "board-stage.sh\$ BOARD_BOOT=uboot-mmc BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt RUN_BOUND=900 RETURN_BOUND=240 TREE_IMAGE_DIR=$DIR TREE_TAG=$H8 TREE_ROWS=39-45 tools/board.sh am62p tree tools/cts/am62p-gles3-tree.txt records/am62p/deqp-gles3-$H8-n3d1" <<< "$DRY"'
+check "1 image line carries gles3, the native-3D arm, the rows and the resume redirect" \
+    'grep -qxF "board-stage.sh\$ DEQP_MODULE=gles3 YAKOGL_MSAA_FBO= DEQP_PVR_NATIVE_3D=1 DEQP_PVR_INSTANCE_DIVISOR= TREE_ROWS=39-45 DEQP_WORK=$SCR/work-gles3 tools/cts/am62p-deqp-images.sh tools/cts/am62p-gles3-tree.txt $DIR $H8 >> $DIR/build.out" <<< "$DRY"'
+listing=$(grep -E '^  [0-9]+ img' <<< "$DRY")
+check "1 listing has the 7 images of rows 39-45, each scoped to the mustpass" \
+    '[ "$(grep -c . <<< "$listing")" = 7 ] && [ "$(grep -c "\[mustpass: [0-9]* cases\]$" <<< "$listing")" = 7 ]'
+check "1 listed labels are img<N>-<TREE_TAG> of rows 39-45 (what board.sh finds under the -n3d1 directory)" \
+    '[ "$(awk "{print \$1, \$2}" <<< "$listing" | paste -sd" ")" = "$(for n in $(seq 40 46); do printf "%s img%s-%s\n" $n $n $H8; done | paste -sd" ")" ]'
+check "1 dry run names the bounds and the mustpass" 'grep -qxF "run bound: 900 s  return bound: 240 s  mustpass: tools/cts/gles3-mustpass.txt" <<< "$DRY"'
+
+# 2. the real run with the same environment
+stage "${ENV3[@]}" "${BOARD[@]}" am62p gles3
+check "2 real run exits 0 (stubbed)" '[ "$RC" = 0 ] || { echo "$OUT"; false; }'
+check "2 real run prints the dry run's command lines" '[ "$(cmdlines "$OUT")" = "$(cmdlines "$DRY")" ] || { diff <(cmdlines "$DRY") <(cmdlines "$OUT"); false; }'
+check "2 image builder gets gles3, native 3D 1, the rows and the gles3 stage 1" \
+    'called am62p-deqp-images.sh "tools/cts/am62p-gles3-tree.txt $DIR $H8" DEQP_MODULE=gles3 DEQP_PVR_NATIVE_3D=1 TREE_ROWS=39-45 DEQP_WORK=$SCR/work-gles3'
+check "2 board.sh gets uboot-mmc, the bounds, the GLES3 mustpass, the -n3d1 directory, the tag and the rows" \
+    'called board.sh "am62p tree tools/cts/am62p-gles3-tree.txt records/am62p/deqp-gles3-$H8-n3d1" BOARD_BOOT=uboot-mmc BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt RUN_BOUND=900 RETURN_BOUND=240 TREE_IMAGE_DIR=$DIR TREE_TAG=$H8 TREE_ROWS=39-45 DEQP_PVR_NATIVE_3D=1'
+check "2 stage-notes.txt keeps the bounds and the mustpass" \
+    'grep -qxF "RUN_BOUND=900 RETURN_BOUND=240 BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt" "$R/records/am62p/deqp-gles3-$H8-n3d1/stage-notes.txt"'
+rm -rf "$R/build" "$R/records" "$R/driver"
+
+# 3. defaults and the caller's values
+stage "${BOARD[@]}" am62p gles3
+check "3 without bounds or BOARD_MUSTPASS board.sh gets 900, 240 and the GLES3 list" \
+    'grep -q "^board.sh .*BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt RUN_BOUND=900 RETURN_BOUND=240 TREE_IMAGE_DIR=build/deqp/am62p-gles3-$H8 TREE_TAG=$H8 -- am62p tree" "$LOG"'
+rm -rf "$R/build" "$R/records" "$R/driver"
+stage "${BOARD[@]}" RUN_BOUND=1000 RETURN_BOUND=300 BOARD_MUSTPASS=other.txt am62p gles3
+check "3 the caller's bounds and BOARD_MUSTPASS are kept" \
+    'grep -q "^board.sh .*BOARD_MUSTPASS=other.txt RUN_BOUND=1000 RETURN_BOUND=300 TREE_IMAGE_DIR=" "$LOG"'
+rm -rf "$R/build" "$R/records" "$R/driver"
+
+# 4. a bad row spec fails the dry run
+stage BOARD_STAGE_DRY_RUN=1 TREE_ROWS=x am62p gles3
+check "4 TREE_ROWS=x fails the dry run" '[ "$RC" != 0 ] && grep -q "not like 3,5-9" <<< "$OUT"'
+
+# 4b. the native-array arm: named, passed and printed; unset changes nothing
+stage BOARD_STAGE_DRY_RUN=1 TREE_ROWS=39-45 DEQP_PVR_NATIVE_3D=1 DEQP_PVR_NATIVE_ARRAY=1 DEQP_PVR_INSTANCE_DIVISOR=1 "${BOARD[@]}" am62p gles3
+check "4b native-array dry run prints the arm and the -n3d1-narr1-idiv1 directory" \
+    '[ "$RC" = 0 ] && grep -qxF "native array: 1" <<< "$OUT" && grep -qF "DEQP_PVR_NATIVE_ARRAY=1 TREE_ROWS=39-45" <<< "$OUT" && grep -qF "records/am62p/deqp-gles3-$H8-n3d1-narr1-idiv1" <<< "$OUT"'
+stage BOARD_STAGE_DRY_RUN=1 DEQP_PVR_NATIVE_ARRAY=2 "${BOARD[@]}" am62p gles3
+check "4b DEQP_PVR_NATIVE_ARRAY=2 is refused" '[ "$RC" != 0 ] && grep -q "must be 0 or 1" <<< "$OUT"'
+stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" am62p gles3
+check "4b unset: no native-array word anywhere in the dry run" '[ "$RC" = 0 ] && ! grep -qi "narr\|native.array" <<< "$OUT"'
+
+# 5. the other sets' dry runs stop before anything real
+for bw in "am62p common" "am62p deqp" "am62p ms4" "imx8mp common" "imx8mp deqp" "pi4 common" "pi4 deqp"; do
+    # shellcheck disable=SC2086
+    stage BOARD_STAGE_DRY_RUN=1 "${BOARD[@]}" BOARD_HDMI_TIMINGS="1 2 3" $bw
+    check "5 $bw dry run exits 0, calls no stub and writes nothing" \
+        '[ "$RC" = 0 ] && [ ! -s "$LOG" ] && [ ! -e "$R/driver" ] && [ ! -e "$R/build" ] && [ ! -e "$R/records" ] || { echo "$OUT"; cat "$LOG"; false; }'
+    check "5 $bw dry run prints its commands" 'grep -q "^board-stage.sh\\$ " <<< "$OUT"'
+done
+
+if [ "$fails" = 0 ]; then echo "board-stage-dryrun-selftest: all ok"; exit 0; fi
+echo "board-stage-dryrun-selftest: $fails failed"
+exit 1

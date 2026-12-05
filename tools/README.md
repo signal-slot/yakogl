@@ -146,8 +146,9 @@ step 6 of the precompiled tier turns on.
 
 Beside the rows the table carries every link the generator made, by record key
 (`SHC_PRECOMPILED_LINKS`: the verdict a link takes without the front end), every
-row's sampler-state sensitivity (what a program's first draw asks), and the
-toolchain mark as constants (`SHC_PRECOMPILED_GPU`, `_ES2`, `_TOOLCHAIN`).
+row's sampler-state sensitivity and, in a GC7000 table, its 128-bit plane
+sensitivity (what a program's first draw asks: `SHC_PRECOMPILED_SENSITIVITY`,
+`SHC_PRECOMPILED_WIDE128`), and the toolchain mark as constants (`SHC_PRECOMPILED_GPU`, `_ES2`, `_TOOLCHAIN`).
 
 ## The precompiled tier
 
@@ -159,7 +160,7 @@ of the compiler's entry points (compile, a blend variant, a link's substitution,
 the vertex shader laid out at link, a sampler-state variant): the keep cache,
 then the table, by the same record key and stage and blend key, then the
 compiler. A hit runs no compile; a link the table recorded takes its verdict
-from it and a row's sensitivity is read, not computed, so a program made only of
+from it and a row's sensitivities are read, not computed, so a program made only of
 rows runs the compiler not once (`shc_precompiled_hits()` against
 `shc_online_compiler_runs()`; on the host the gl_test_es100 app's 100 PowerVR
 programs replay with 0 runs, against 3240 without the table). The table is
@@ -348,11 +349,13 @@ options may be abbreviated.
 
 | Var | Default | Meaning |
 |---|---|---|
-| `PCO_SHC` | `../scratchpad/.../pco_shc` (relative to the repository) | pco_shc binary |
+| `PCO_SHC` | the first existing of a short built-in list of candidate paths, the first being `../scratchpad/mesa-build/mesa-26.2.1/build/src/imagination/vulkan/pco_shc` (relative to the repository) | pco_shc binary |
 | `GLSLANG` | `glslangValidator` (PATH) | GLSL→SPIR-V compiler |
 | `GLSL2USC_CACHE` | unset | directory caching the compiler's output, keyed by the compiled text, stage, variant, the pco_shc binary (size, mtime) and the `PCO_DEBUG` it runs under (`--pco-debug`'s or the environment's; only when set). Writes are not atomic: an interrupted run leaves zero-length entries the next run serves as shaders with no code — delete the directory after a kill |
 | `GLSL2USC_KEEP` | unset | keep the temporary directories; if it names a directory, the rewritten GLSL (`.es100to450.glsl`) and the metadata (`.meta.txt`) are written there |
 | `GLSL2USC_UNROLL` | unset | unroll `for` loops over uniform arrays (the old text; a different table key) |
+| `GLSL2USC_OPT` | unset | run glslang's SPIR-V optimiser before pco_shc (unset, empty and `0` are off) |
+| `GLSL2USC_NEW_REFERENCE` | unset | allow `glsl2usc` to write a table whose content id differs from the committed reference (any value but empty and `0`) |
 | `YAKOGL_TOOLS` | unset | `glsl2usc.sh`: a prebuilt `yakogl-tools` instead of `cargo run` |
 | `GLSL2USC_OUT` | unset | `glsl2usc.sh`: write the table here and stop, leaving `src/` alone (the reproduction `tools/check.sh` compares with the committed table) |
 
@@ -747,11 +750,58 @@ in QEMU, a skip line where QEMU is absent), and
 `python3 -I tools/uboot_env_mp2_selftest.py` (the DK's environment layout
 against `uboot_env.py`).
 
+## mp2_tftp_preflight.sh — can this host serve the DK's TFTP route on UDP 69
+
+`tools/mp2_tftp_preflight.sh` answers that for the `uboot-tftp` route of the
+section above: ST's U-Boot ignores `tftpdstp`, so the server must own UDP port
+69 (`docs/notes/stm32mp257f-dk-uboot-boot.md`), and serving port 69 must work
+without root. It reports `net.ipv4.ip_unprivileged_port_start`, binds UDP 69
+once with an unprivileged `python3 -I` socket (released at once), and — when
+the bind worked — starts `tools/tftp_oneshot.py` on port 69 over a one-file
+directory and fetches that file with a localhost client before stopping the
+server. Last line `mp2_tftp_preflight: ready` (exit 0) or
+`mp2_tftp_preflight: not ready: <why>` (exit 1). It never changes a sysctl or
+the firewall and never calls sudo; the firewall cannot be read without root,
+so it leaves to the operator that the host's UDP 69 and ephemeral data ports
+pass to the board. `tools/mp2_tftp_preflight_selftest.sh` checks both verdicts
+through the overrides `MP2_PREFLIGHT_SYSCTL=<number|unreadable>`,
+`MP2_PREFLIGHT_BIND=ok|fail` and `MP2_PREFLIGHT_SERVE=ok|fail`, without
+binding anything itself. No board.
+
+## mp2_dt_overlap_check.py — memory claimed twice across devicetree files
+
+`python3 -I tools/mp2_dt_overlap_check.py [--range NAME=ADDR:SIZE]...
+FILE.dts|.dtsi|.overlay ...` merges the files in the order given as the
+devicetree compiler merges a board with its overlays (a quoted `#include` that
+resolves next to its file is read first, once; `&label { }` and `&{/path} { }`
+merge into the node they name, a node no file defines getting an empty node; a
+later `reg` replaces an earlier one; one built `zephyr.dts` works as the input
+too), and collects the memory regions they claim: a child of a
+reserved-memory node, a node with `device_type = "memory"`, a child of a memory
+node (the image's own section), any other node whose name or label contains
+`carveout` or `carve-out`/`carve_out`, and each `--range` (hex or decimal
+`ADDR:SIZE`, e.g. the DK's go window `--range go=0xa0000000:0x10000000`).
+`reg` is read by the parent's `#address-cells` / `#size-cells` (dtc's default
+2/1; 1/1 when the parent sets neither and the reg only fits that). An ancestor
+and its descendant are never a pair; a reserved or carveout region lying
+inside System RAM is how reserved memory is declared, so memory is compared
+only with memory, and an extra with reserved, carveout and other extras
+(against the image section or System RAM it would always match: the image is
+the window). It prints `overlap: <a> <b> <first>-<last>` per pair (hex,
+inclusive; names are a node's first label, else its path) and a
+`N region(s), M overlap(s)` count line, and exits 1 on any overlap, 0 on none,
+2 on a usage or parse error. `tools/mp2_dt_overlap_selftest.sh` runs it on
+fixtures it writes at run time: a double claim, adjacent ranges that do not
+overlap, a 2/2-cells chain, the go window clear of / one byte into a reserved
+region, two overlapping extras, a bad `--range`, a missing file. No board,
+python3 standard library only.
+
 ## land.sh — land one branch tip on main
 
 main moves through pull requests: a pull request, the full gate on it
-(`.github/workflows/gate.yml` runs every row of `tools/check.sh` on every pull
-request to main and nightly on main), a review, a merge. Locally
+(`.github/workflows/gate.yml` runs `tools/check.sh --no-clippy --changed
+<merge base>` on every pull request from a branch of this repository, and
+every row nightly on main), a review, a merge. Locally
 an agent runs only the tests it added or changed (`CONTRIBUTING.md`); the
 gate is the CI's job.
 

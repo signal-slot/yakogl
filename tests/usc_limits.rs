@@ -1475,9 +1475,9 @@ fn run_selected_from(
             }
             "iand" => a[0] & a[1],
             "ixor" => a[0] ^ a[1],
-            /* The sign bit decides, as pco\'s does: -0.0 gives -1.0. */
+            /* `tst gez f32`: -0.0 >= 0, so zero of either sign gives 0. */
             "fsign" => {
-                if (a[0] as i32) < 0 {
+                if f(0) < 0.0 || f(0).is_nan() {
                     (-1.0f32).to_bits()
                 } else if f(0) > 0.0 {
                     1.0f32.to_bits()
@@ -2582,15 +2582,25 @@ fn what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts() {
     let _scratch = scratch_lock();
     /* pco's programs take the TPU's implicit level: compared with them, ours
      * must too (`pvr_proj_lod` 0), and the switch goes back to its default
-     * under the same lock, even when the survey panics */
+     * under the same lock, even when the survey panics. The survey's machine
+     * models a 2D array as the stacked image (pvr_arr, `TexWord` 0-3), so
+     * `pvr_native_array` is off for it too, whatever the default; and a 3D
+     * texture as the grid of slices (pvr_vol): it cannot run the native
+     * 3D `smp` (`dmn` 3d), so `pvr_native_3d` is off as well and the
+     * table's vol.frag is compared in its grid form (the native form is
+     * pinned by tests/es3_pvr_3d*.rs). */
     struct Lod;
     impl Drop for Lod {
         fn drop(&mut self) {
             yakogl::shaderc::pvr_set_proj_lod(yakogl::shaderc::PVR_PROJ_LOD_DEFAULT);
+            yakogl::shaderc::pvr_set_native_array(yakogl::shaderc::PVR_NATIVE_ARRAY_DEFAULT);
+            yakogl::shaderc::pvr_set_native_3d(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT);
         }
     }
     let _lod = Lod;
     yakogl::shaderc::pvr_set_proj_lod(0);
+    yakogl::shaderc::pvr_set_native_array(0);
+    yakogl::shaderc::pvr_set_native_3d(0);
     let mut peak = Peak::default();
     let (mut total, mut ok) = (0usize, 0usize);
     let mut refused: BTreeMap<String, Vec<&str>> = BTreeMap::new();
@@ -5832,8 +5842,11 @@ fn stacked_against_ir(sampler: &str, src: &str, inputs: &[&InputFn<'_>]) -> Vec<
 }
 
 /// [`stacked_against_ir`], compiled with the native cube (`pvr_native_cube`)
-/// and the in-shader projective divide (`pvr_proj_divide`) on or off. The switch is process-wide: set under the compile lock and
-/// cleared by a guard, even when the comparison panics.
+/// and the in-shader projective divide (`pvr_proj_divide`) on or off, and
+/// always with the stacked 2D array (`pvr_native_array` 0: the model reads a
+/// 2D array as the stacked image) and the grid of slices for a 3D texture
+/// (`pvr_native_3d` 0: the model runs no native 3D `smp`). The switches are process-wide: set under
+/// the compile lock and put back by a guard, even when the comparison panics.
 #[cfg(not(feature = "report-es2"))] // used only by the tests here that compile GLSL ES 3.00
 fn stacked_against_ir_with(
     sampler: &str,
@@ -5848,11 +5861,15 @@ fn stacked_against_ir_with(
         fn drop(&mut self) {
             yakogl::shaderc::pvr_set_native_cube(yakogl::shaderc::PVR_NATIVE_CUBE_DEFAULT);
             yakogl::shaderc::pvr_set_proj_divide(0);
+            yakogl::shaderc::pvr_set_native_array(yakogl::shaderc::PVR_NATIVE_ARRAY_DEFAULT);
+            yakogl::shaderc::pvr_set_native_3d(yakogl::shaderc::PVR_NATIVE_3D_DEFAULT);
         }
     }
     let _off = Off;
     yakogl::shaderc::pvr_set_native_cube(i32::from(native));
     yakogl::shaderc::pvr_set_proj_divide(i32::from(proj_divide));
+    yakogl::shaderc::pvr_set_native_array(0);
+    yakogl::shaderc::pvr_set_native_3d(0);
     store::with_scratch(|a| {
         let _keep = store::begin_keep().expect("keep");
         let text = a.alloc_str(src).unwrap();
@@ -7024,8 +7041,16 @@ const UNSIGNED_OPS_ATTESTED: [&str; 3] = [
 /// of those operations -- Qt's IBL prefilter loops on a uint count, the u32
 /// compare -- is held to the same evidence as the operation's own test.
 fn attested(corpus: &BTreeSet<String>, k: &str) -> bool {
-    corpus.contains(k) || UNSIGNED_OPS_ATTESTED.contains(&k)
+    corpus.contains(k) || UNSIGNED_OPS_ATTESTED.contains(&k) || FSIGN_F32_DEVIATION.contains(&k)
 }
+
+/// The one group we build that pco does not: FSIGN (`sign()`) with its `tst
+/// gez` typed f32 (type=0) where pco types it s32. pco's sign gives -0.0 ->
+/// -1.0, GLSL and dEQP say 0 (item pvr-fsign). Same wiring as pco's group
+/// otherwise; the `tst` type is an ISA field the byte model executes.
+const FSIGN_F32_DEVIATION: [&str; 1] = [
+    "alu0 hdr oporg=5 olchk=0 w1p=0 w0p=1 cc=0 end=0 atom=0 rpt=1 | p0 fmul :fmul sat=1 s0neg=0 s0abs=0 s1abs=0 s0flr=0 | p1 mbyp :sngl_ext sngl_op=7 s0neg=1 s0abs=0 | p4 tst :tst_ext tst_op=2 pwen=0 type=0 p2end=1 elem=0 | p5 movc :movc_ext movw1=0 movw0=0 maskw0=15 aw=0 p2end=0 lo up iss is5=0 is4=1 is3=0 is2=0 is1=1 dst=true",
+];
 
 /// GLSL ES 3.00's unsigned and integer min/max operations, as pco builds
 /// them: udiv/umod (nir_lower_idiv's emit_udiv), ushr (`shr`), ult/ule (the
@@ -7905,10 +7930,17 @@ void main()
 /// those through idx0 as pco does (a sh256+k read returned sh<k> on the
 /// AM62P). The pass copies the group list once, with one idx0 write per such
 /// read: 1,882,660 -> 2,001,456 bytes (b7c5cedf -> am62p/sh-index).
+///
+/// Re-derived again on 2026-11-23 (2.12 MB -> 2.19 MB): `chain::MAX_IMAGE_BYTES`
+/// went from 64 KiB to 128 KiB so that dEQP-GLES3 `uniform_api.random.83`'s
+/// vertex shader (75,832 bytes of USC code) fits its image
+/// (tests/es3_pvr_random83.rs). Each stage takes that buffer from the arena
+/// and holds it to the end of the compile, so 14omni's chain holds 64 KiB
+/// more: 2,098,256 -> 2,163,792 bytes, arena peak 2,200,188 of 4 MiB.
 #[test]
 fn deqp_shapes_that_ran_the_scratch_arena_out_now_fit_it() {
     for (name, stage, src, bound) in [
-        ("light_amount.14omni", Stage::Vertex, DEQP_LIGHT_AMOUNT_14OMNI_VS, 2_120_000usize),
+        ("light_amount.14omni", Stage::Vertex, DEQP_LIGHT_AMOUNT_14OMNI_VS, 2_190_000usize),
         ("tmp_array vec3 static", Stage::Fragment, DEQP_TMP_ARRAY_VEC3_STATIC_FS, 1_450_000),
     ] {
         let _scratch = scratch_lock();

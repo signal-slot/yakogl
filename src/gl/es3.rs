@@ -72,6 +72,8 @@ struct Es3Sampler {
     compare_func: GLenum,
     min_lod: GLfloat,
     max_lod: GLfloat,
+    /// GL_TEXTURE_SRGB_DECODE_EXT is GL_SKIP_DECODE_EXT (EXT_texture_sRGB_decode).
+    srgb_skip: bool,
 }
 
 impl Es3Sampler {
@@ -87,6 +89,7 @@ impl Es3Sampler {
         compare_func: 0,
         min_lod: 0.0,
         max_lod: 0.0,
+        srgb_skip: false,
     };
 
     /// A name glGenSamplers just handed out: the ES 3.0 sampler-object
@@ -102,6 +105,7 @@ impl Es3Sampler {
         compare_func: GL_LEQUAL,
         min_lod: -1000.0,
         max_lod: 1000.0,
+        srgb_skip: false,
     };
 }
 
@@ -144,6 +148,25 @@ pub(super) fn sampler_compare(index: u8, unit: usize) -> Option<(GLenum, GLenum)
     let h = *bound_sampler(index).get(unit)? as usize;
     let s = samplers(index).get(h).filter(|s| h != 0 && s.n.used)?;
     Some((s.compare_mode, s.compare_func))
+}
+
+/// GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD of the sampler object bound to
+/// texture unit `unit` of context `index`, which a draw uses in place of the
+/// texture's own (ES 3.0.6 3.8.2); None when no sampler is bound.
+pub(super) fn sampler_lod(index: u8, unit: usize) -> Option<(GLfloat, GLfloat)> {
+    let h = *bound_sampler(index).get(unit)? as usize;
+    let s = samplers(index).get(h).filter(|s| h != 0 && s.n.used)?;
+    Some((s.min_lod, s.max_lod))
+}
+
+/// GL_TEXTURE_SRGB_DECODE_EXT of the sampler object bound to texture unit
+/// `unit` of context `index`, which overrides the texture's (EXT_texture_
+/// sRGB_decode): GL_DECODE_EXT or GL_SKIP_DECODE_EXT; None when no sampler
+/// is bound.
+pub(super) fn sampler_srgb_decode(index: u8, unit: usize) -> Option<GLenum> {
+    let h = *bound_sampler(index).get(unit)? as usize;
+    let s = samplers(index).get(h).filter(|s| h != 0 && s.n.used)?;
+    Some(if s.srgb_skip { GL_SKIP_DECODE_EXT } else { GL_DECODE_EXT })
 }
 
 /// GL_SAMPLER_BINDING of the active texture unit, for glGetIntegerv.
@@ -873,6 +896,9 @@ fn sampler_set(s: &mut Es3Sampler, pname: GLenum, iv: GLint, fv: GLfloat, is_flo
         GL_TEXTURE_COMPARE_FUNC => s.compare_func = iv as GLenum,
         GL_TEXTURE_MIN_LOD => s.min_lod = if is_float { fv } else { iv as GLfloat },
         GL_TEXTURE_MAX_LOD => s.max_lod = if is_float { fv } else { iv as GLfloat },
+        GL_TEXTURE_SRGB_DECODE_EXT if super::texture::srgb_decode_exposed() => {
+            s.srgb_skip = iv as GLenum == GL_SKIP_DECODE_EXT
+        }
         _ => return false,
     }
     true
@@ -891,6 +917,9 @@ fn sampler_get(s: &Es3Sampler, pname: GLenum) -> Option<GLfloat> {
         GL_TEXTURE_COMPARE_FUNC => s.compare_func as GLfloat,
         GL_TEXTURE_MIN_LOD => s.min_lod,
         GL_TEXTURE_MAX_LOD => s.max_lod,
+        GL_TEXTURE_SRGB_DECODE_EXT if super::texture::srgb_decode_exposed() => {
+            (if s.srgb_skip { GL_SKIP_DECODE_EXT } else { GL_DECODE_EXT }) as GLfloat
+        }
         _ => return None,
     })
 }
@@ -1402,10 +1431,20 @@ pub unsafe extern "C" fn glClearBufferfv(buffer: GLenum, drawbuffer: GLint, valu
      * points take the context themselves. */
     match buffer {
         GL_COLOR => {
-            /* ES 3.0 4.2.3: the float form clears a fixed or float buffer */
-            if clear_image_kind(c, drawbuffer).is_some_and(|k| k != ColorKind::Float) {
-                c.set_error(GL_INVALID_OPERATION, FUNC);
-                return;
+            /* ES 3.0 4.2.3: the float form clears a fixed or float buffer,
+             * one of another kind being GL_INVALID_OPERATION, and a draw
+             * buffer that is GL_NONE or has no image is no error and clears
+             * nothing, as in the integer forms (`clear_color_integer`).
+             * Until 2026-11-26 only Some(non-float) was refused here, so
+             * glClearBufferfv of a GL_NONE draw buffer still cleared that
+             * render target through with_clear_target. */
+            match clear_image_kind(c, drawbuffer) {
+                Some(ColorKind::Float) => {}
+                Some(_) => {
+                    c.set_error(GL_INVALID_OPERATION, FUNC);
+                    return;
+                }
+                None => return,
             }
             let save = c.clear_color;
             // SAFETY: value points at four GLfloats (GL contract), unaligned.

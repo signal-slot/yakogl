@@ -16,8 +16,8 @@ console helper (`tools/mp2_uboot_console.py`), the board backends
 | `mp2-net.cmd` | `setenv autoload no; dhcp`, then `tftpboot` of `${mp2z_file}` from `${mp2z_server}` |
 | `build.sh [OUTDIR]` | builds `mp2-mmc.scr` and `mp2-net.scr` |
 | `selftest.sh` | host check, no board, no network |
-| `oneshot.sh` | the runner: stages a script and an image, types the line, waits for ST's Linux, removes the files, diffs the environment and `/boot` |
-| `oneshot_selftest.sh` | the runner without a board: dry runs, refusals, a fake board and console (75 checks) |
+| `oneshot.sh` | the runner: stages a script and an image, types the line, waits for ST's Linux, removes the files, diffs the environment (read with `dd` from the card's u-boot-env and parsed by `tools/uboot_env.py`, raw sha256 compared before and after) and `/boot` |
+| `oneshot_selftest.sh` | the runner without a board: dry runs, refusals, a fake board, `lsblk` and `dd` (the board's real numbering and a renumbered card) and console (80 checks) |
 
 ## The runner: oneshot.sh
 
@@ -34,16 +34,47 @@ stages them under `$NETBOOT_TFTP_ROOT/yakogl/` for `tools/tftp_oneshot.py`
 (proven first with `tools/uboot-netboot-lib.sh`'s `nb_tftp_canary`). `run`
 refuses an image of 255 MiB or more on the host before anything is staged,
 an image without the `gc_wdog_arm: armed` marker (unless
-`MP2_NO_WATCHDOG=1`), a bad CRC in `fw_printenv`, a `scriptaddr` unset or in
+`MP2_NO_WATCHDOG=1`), a bad CRC in the stored environment, a `scriptaddr` unset or in
 the go window, a standalone default (`tools/mp2s_guard.py --for oneshot`),
-`/boot` on the eMMC and files of an earlier run. It records
-`fw_printenv` and the sha256 of every stock `/boot` file before and after,
+a `/boot` that is not on an SD disk and files of an earlier run. It records
+the environment and the sha256 of every stock `/boot` file before and after,
 prints the UNDO before each change, and ends in one verdict line
 (`uboot-mp2-oneshot stm32mp257f-dk <name> rc=<rc> verdict=<v> boot=<b> row
 ...`). A board that does not come back is `verdict=not_back`, rc 7, NEEDS A
 PERSON, and is never retried; what a cut-off run leaves is recorded beside
 the board lock and `disarm` removes it. It never writes the environment or
-`bootcmd`. `BOARD_HOST`, `BOARD_UART`, `NETBOOT_SERVER` and
+`bootcmd`.
+
+**How the environment is read.** Linux's `fw_printenv` does not run on the DK
+as shipped (no `/etc/fw_env.config`), so the runner `tools/board-stm32mp2-uboot.sh`
+(the one `tools/board.sh stm32mp257f-dk` dispatches to) does not use it. It
+reads the `u-boot-env` partition (512 KiB) of the card with `dd` over ssh,
+both copies (0x7e000 and 0x7c000, 0x2000 each; each is a CRC32, a flag byte,
+then the strings), and parses the copy on the host with `tools/uboot_env.py`
+(`check`, then `print` of the active copy). A bad CRC on either copy refuses
+the run. The read is made before the run and again after the board's reboot,
+on the partition resolved again by the device rule below. The two printed
+variable lists are sorted and diffed (expected empty), and the sha256 of the
+two raw copies is compared before and after (expected equal: it also covers
+the flag bytes and the blank second copy that a text diff does not see). The
+raw copies are not kept in the run directory; only their sha256 are. The
+description is in section 1 and sections 7 and 8 of
+`docs/notes/stm32mp257f-dk-uboot-boot.md`. `fw_printenv` is at most a
+secondary record: `tools/probes/stm32mp257f_dk/env_read/collect.sh` keeps its
+output when it runs, and tolerates its failure; nothing decides on it. `oneshot.sh` in this
+directory reads the same way (the same device rule and the same `dd` read as
+the runner's), not with `fw_printenv`.
+
+**Which device is the card.** The card is the disk `/boot` is mounted from,
+and only if `/sys/block/<disk>/device/type` says `SD` (the eMMC says `MMC`);
+any other `/boot` is refused. It is never found by an `mmcblkN` number (Linux
+numbers the disks differently from one boot to the next) and never
+by `/dev/disk/by-partlabel/`, which names the eMMC's partitions too. A
+partition label is looked up only in `lsblk` of the card's own disk, and the
+node is resolved again after every reboot. Nothing on the eMMC is ever read
+or written. The same rule is in section 1 of
+`docs/notes/stm32mp257f-dk-uboot-boot.md` ('The device rule').
+ `BOARD_HOST`, `BOARD_UART`, `NETBOOT_SERVER` and
 `NETBOOT_TFTP_ROOT` come from the environment only; the header of
 `oneshot.sh` lists the rest. It lives here and not under `tools/` so that a
 change to it reaches the `drivers` rows of `tools/check.sh` and not every row.

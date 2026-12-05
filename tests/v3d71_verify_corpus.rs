@@ -164,6 +164,23 @@ fn regenerate(shc: &str) -> Result<Generated, String> {
 /// Pairs in qpu_counts_71.tsv (three programs each).
 const COUNTS_PAIRS: usize = 1090;
 
+/// Pairs glsl2v3d.py forms that qpu_counts_71.tsv does not have: the varying
+/// cover of `internal/es/mipgen3.frag`, added to tools/shaders (f740f8816)
+/// after the table was made (7bd8a8e94). verify71 still checks their
+/// programs; only the table's instruction count is missing. Regenerating the
+/// 7.1 tables (tools/v3d/qpu_corpus.py --device 71) moves them into the table
+/// and empties this list.
+const AFTER_TABLE: [(&str, &str); 8] = [
+    ("color_uv.vert", "internal/es/mipgen3.frag"),
+    ("internal/es/quad.vert", "internal/es/mipgen3.frag"),
+    ("mvp.vert", "internal/es/mipgen3.frag"),
+    ("mvp_color.vert", "internal/es/mipgen3.frag"),
+    ("passthrough.vert", "internal/es/mipgen3.frag"),
+    ("points.vert", "internal/es/mipgen3.frag"),
+    ("uv.vert", "internal/es/mipgen3.frag"),
+    ("zorder.vert", "internal/es/mipgen3.frag"),
+];
+
 #[test]
 fn verify71_accepts_the_programs_v3d_shc_makes_at_7_1() {
     let table: Vec<Vec<&str>> =
@@ -184,7 +201,12 @@ fn verify71_accepts_the_programs_v3d_shc_makes_at_7_1() {
     for (vs, fs, st, ss, words) in &progs {
         let col = ["fs", "vs", "cs"].iter().position(|s| s == st).unwrap();
         let n = want.get(&(vs.as_str(), fs.as_str())).map(|r| r[col]);
-        if n != Some(words.len()) {
+        let after = AFTER_TABLE.contains(&(vs.as_str(), fs.as_str()));
+        if after && n.is_some() {
+            bad.push(format!("{vs} + {fs} {st}: in the table now, drop it from AFTER_TABLE"));
+            continue;
+        }
+        if !after && n != Some(words.len()) {
             bad.push(format!("{vs} + {fs} {st}: {} instructions, table {n:?}", words.len()));
             continue;
         }
@@ -194,7 +216,11 @@ fn verify71_accepts_the_programs_v3d_shc_makes_at_7_1() {
         }
     }
     println!("v3d_shc ver 71: {} programs, {ok} accepted", progs.len());
-    assert_eq!(progs.len(), COUNTS_PAIRS * 3);
+    let formed: std::collections::BTreeSet<(&str, &str)> =
+        progs.iter().map(|(vs, fs, ..)| (vs.as_str(), fs.as_str())).collect();
+    let missing: Vec<_> = want.keys().chain(AFTER_TABLE.iter()).filter(|p| !formed.contains(*p)).collect();
+    assert!(missing.is_empty(), "pairs not regenerated: {missing:?}");
+    assert_eq!(progs.len(), (COUNTS_PAIRS + AFTER_TABLE.len()) * 3);
     assert!(bad.is_empty(), "{} programs differ: {:#?}", bad.len(), &bad[..bad.len().min(20)]);
 }
 

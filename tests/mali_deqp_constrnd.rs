@@ -36,11 +36,16 @@
 //! and `ffma` of constants, `frcp(0.0)` as IEEE's infinity, an `if` of a
 //! constant condition taken inline, the explicit level's `f2i16` of a
 //! constant) makes `lod_const_vs` byte-equal, and `atan_zero_lanes_vs`
-//! with the unitype lowering of its mediump int uniform; `sqrt_zero_vs` and
-//! `atan_const_vs` fold their constants and refuse later. `int_bits_vs` keeps the constant fold's refusal: its int and bool
-//! compares of constants fold exactly, but they let through shapes whose
-//! programs differ from Mesa's (light_amount_2_2, deqp_cfold2_zero_operand_icmp),
-//! so `fold_int_const` takes only the folds a reference draws byte-equal.
+//! with the unitype lowering of its mediump int uniform; `atan_const_vs`
+//! folds its constants and refuses later. `sqrt_zero_vs` folds its
+//! `log2(35.625)` as the front end's libm call (lower-vs-constfold-transc)
+//! and is byte-equal since the vertex walk rewrites `sqrt(exp2(a))` to
+//! `exp2(0.5 * a)` as Mesa does, the half folded into `exp`'s constant
+//! factor and put first. `int_bits_vs` folds
+//! its int and bool compares of constants too (ConstantFold step A, nir.rs
+//! `fold_int_alu`) and refuses by name at its `f + e` of a select of two
+//! constants, which Mesa's algebraic rules distribute into the select
+//! (`CSEL.u32.eq` of two FAU floats) and the vertex walk does not.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_constrnd
@@ -55,9 +60,14 @@ fn constrnd_rnd_fragment43() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (log2(35.625) of a constant, Mesa's libm fold; then exp of an attribute, plan #367's vertex ARITH)"]
 fn constrnd_sqrt_zero_vs() {
     mali_ref::assert_matches("deqp_constrnd_sqrt_zero_vs");
+}
+
+#[test]
+#[ignore = "differs: vs.varying word 0, LD_ATTR_IMM carries .wait0 in ours and not in the reference (27 words against 29; ours then issues the attribute-driven FMA before the uniform MOV)"]
+fn constrnd_sqrtexp2_gen() {
+    mali_ref::assert_matches("deqp_constrnd_sqrtexp2_gen");
 }
 
 #[test]
@@ -66,41 +76,54 @@ fn constrnd_atan_zero_lanes_vs() {
 }
 
 #[test]
-#[ignore = "refused: a constant operation on or to a value that is not a finite normal float (the int and bool compares of constants, which nir.rs fold_int_const leaves refused: the uniform-array select chain they let through differs from Mesa's)"]
+#[ignore = "refused: a shape Mesa's algebraic rules rewrite without a reference (an integer sum of a constant and a select of two constants, which Mesa distributes into the select)"]
 fn constrnd_int_bits_vs() {
     mali_ref::assert_matches("deqp_constrnd_int_bits_vs");
 }
 
 #[test]
+#[cfg_attr(
+    feature = "report-es2",
+    ignore = "a build that reports ES 2.0 compiles this program's vertex stage with the sampler handle and the folded level in other FAU words than the reference's (its varying one word longer); the ES 3.0 build is byte-equal, which its row runs"
+)]
 fn constrnd_lod_const_vs() {
     mali_ref::assert_matches("deqp_constrnd_lod_const_vs");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (log2(30.0) of a constant, Mesa's libm fold; then cos and log of an attribute, plan #367's vertex ARITH)"]
+#[ignore = "refused: a fused multiply-add other than a matrix product's (its cos and log of an attribute are lowered, arith step 2; atan's polynomial of an attribute is next)"]
 fn constrnd_atan_const_vs() {
     mali_ref::assert_matches("deqp_constrnd_atan_const_vs");
 }
 
-/// The vertex walk's arithmetic refusal (a libm fold of a constant, or
-/// #367's vertex ARITH).
-const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
-/// The refusal of a fold of constants that are not finite normal floats.
-const CONSTANT_FOLD: &str = "a constant operation on or to a value that is not a finite normal float";
+/// The ignored references that compile and differ from their reference.
+const DIFFERS: &[&str] = &[];
 
-/// Every ignored reference above, and the refusal the compiler gives it now.
+/// Every ignored reference above that is refused, and the refusal the
+/// compiler gives it now.
 const REFUSED: &[(&str, &str)] = &[
     (
         "deqp_constrnd_rnd_fragment43",
         "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)",
     ),
-    ("deqp_constrnd_sqrt_zero_vs", ARITH),
-    ("deqp_constrnd_int_bits_vs", CONSTANT_FOLD),
-    ("deqp_constrnd_atan_const_vs", ARITH),
+    ("deqp_constrnd_int_bits_vs", "a shape Mesa's algebraic rules rewrite without a reference"),
+    ("deqp_constrnd_atan_const_vs", "a fused multiply-add other than a matrix product's (a built-in function's)"),
 ];
 
 #[test]
 fn refusals_pinned() {
-    let changed: Vec<String> = REFUSED.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
+    let mut changed: Vec<String> =
+        REFUSED.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(name);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) => {
+                if mali_ref::differences(&r, &pair).is_empty() {
+                    changed.push(format!("{name}: now byte-equal; remove its #[ignore] and DIFFERS entry"));
+                }
+            }
+            Err(e) => changed.push(format!("{name}: now refused: {e}")),
+        }
+    }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }

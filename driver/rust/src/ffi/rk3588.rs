@@ -180,6 +180,85 @@ pub extern "C" fn yd_t6_feed_verdict(
     crate::board::nanopc_t6::feed_verdict(now_ms, alive_at_ms, released, deadline_ms, alive_ms) as u32
 }
 
+/// The words a [`YdT6Pins`] holds.
+pub const YD_T6_PINS_WORDS: usize = crate::board::nanopc_t6_pins::RECORD_WORDS;
+
+/// `struct yd_t6_pins`: what [`yd_t6_usb_vbus_on`] or [`yd_t6_hdmi0_pins`]
+/// found and left ([`crate::board::nanopc_t6_pins::Record`]).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct YdT6Pins {
+    /// The words written, each once.
+    pub count: u32,
+    /// Bit i: a field written to word i reads back other than written.
+    pub differ: u32,
+    /// [`yd_t6_usb_vbus_on`]: GPIO4_B0's level in `EXT_PORT` after the
+    /// writes; 0 from [`yd_t6_hdmi0_pins`].
+    pub level: u32,
+    pub phys: [u32; YD_T6_PINS_WORDS],
+    pub found: [u32; YD_T6_PINS_WORDS],
+    pub now: [u32; YD_T6_PINS_WORDS],
+}
+
+const _: () = assert!(size_of::<YdT6Pins>() == 132);
+const _: () = assert!(offset_of!(YdT6Pins, phys) == 12);
+const _: () = assert!(offset_of!(YdT6Pins, found) == 52);
+const _: () = assert!(offset_of!(YdT6Pins, now) == 92);
+
+impl YdT6Pins {
+    fn from_record(r: &crate::board::nanopc_t6_pins::Record, level: u32) -> YdT6Pins {
+        YdT6Pins { count: r.count as u32, differ: r.differ, level, phys: r.phys, found: r.found, now: r.now }
+    }
+}
+
+/// Switch the USB Type-A ports' 5 V on (`vbus5v0_usb`, GPIO4_B0;
+/// [`crate::board::nanopc_t6_pins::usb_vbus_on`]) through the IOC mapped at
+/// `ioc` and GPIO bank 4 at `gpio4`. 0; `-EIO` when a field reads back other
+/// than written or the pin's level is not high; `-EINVAL` for a null `out`.
+///
+/// # Safety
+/// `ioc` maps 0xfd5f0000 for 0x10000 bytes and `gpio4` 0xfec50000 for 0x100,
+/// both as device memory; `out` is null or valid for writes.
+#[no_mangle]
+pub unsafe extern "C" fn yd_t6_usb_vbus_on(ioc: usize, gpio4: usize, out: *mut YdT6Pins) -> i32 {
+    if out.is_null() {
+        return -EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    let (r, level) = crate::board::nanopc_t6_pins::usb_vbus_on(&hw, ioc, gpio4);
+    // SAFETY: the caller's contract.
+    unsafe { out.write(YdT6Pins::from_record(&r, level)) };
+    if r.differ != 0 || level != 1 {
+        return -EIO;
+    }
+    0
+}
+
+/// Give the HDMI0 pins (hot-plug, CEC, SCL, SDA) their functions and
+/// settings ([`crate::board::nanopc_t6_pins::hdmi0_pins`]) through the IOC
+/// mapped at `ioc`. 0; `-EIO` when a field reads back other than written;
+/// `-EINVAL` for a null `out`.
+///
+/// # Safety
+/// `ioc` maps 0xfd5f0000 for 0x10000 bytes as device memory; `out` is null
+/// or valid for writes.
+#[no_mangle]
+pub unsafe extern "C" fn yd_t6_hdmi0_pins(ioc: usize, out: *mut YdT6Pins) -> i32 {
+    if out.is_null() {
+        return -EINVAL;
+    }
+    // SAFETY: the caller's contract.
+    let hw = unsafe { Hw::new() };
+    let r = crate::board::nanopc_t6_pins::hdmi0_pins(&hw, ioc);
+    // SAFETY: the caller's contract.
+    unsafe { out.write(YdT6Pins::from_record(&r, 0)) };
+    if r.differ != 0 {
+        return -EIO;
+    }
+    0
+}
+
 /// `flags` of [`YdGicCpuifReset`].
 pub const YD_GIC_CPUIF_RESET: u32 = 1 << 0;
 pub const YD_GIC_EOIMODE_CLEARED: u32 = 1 << 1;
@@ -250,6 +329,9 @@ pub unsafe extern "C" fn yd_gic_cpuif_reset(out: *mut YdGicCpuifReset) {
 
 /// `flags` of [`YdGicActiveReset`].
 pub const YD_GIC_RDIST_FOUND: u32 = 1 << 0;
+/// `flags` of [`YdGicActiveReset`]: the redistributor matched but did not
+/// wake (ChildrenAsleep stayed set); [`YD_GIC_RDIST_FOUND`] is clear.
+pub const YD_GIC_RDIST_WAKE_TIMEOUT: u32 = 1 << 1;
 
 /// `struct yd_gic_active_reset`: what [`crate::aarch64::gic_active_reset`]
 /// found and did.
@@ -276,7 +358,7 @@ pub struct YdGicActiveReset {
     pub intids: [u32; crate::aarch64::GIC_ACTIVE_LISTED],
     /// The INTIDs still Active after the clear.
     pub still_active: u32,
-    /// [`YD_GIC_RDIST_FOUND`].
+    /// [`YD_GIC_RDIST_FOUND`], [`YD_GIC_RDIST_WAKE_TIMEOUT`].
     pub flags: u32,
 }
 
@@ -293,6 +375,7 @@ impl YdGicActiveReset {
     pub fn from_reset(r: crate::aarch64::GicActiveReset, gicr: usize) -> Self {
         let (flags, rd_offset) = match r.rdist.rd_base {
             Some(rd) => (YD_GIC_RDIST_FOUND, (rd - gicr) as u32),
+            None if r.wake_timed_out => (YD_GIC_RDIST_WAKE_TIMEOUT, 0),
             None => (0, 0),
         };
         YdGicActiveReset {
@@ -503,6 +586,7 @@ mod early {
             sctlr: aarch64::read_sctlr_el2(),
             vbar_found,
             vbar_now: aarch64::read_vbar_el2(),
+            cntfrq: aarch64::read_cntfrq_el0(),
         };
         banner::banner_a_el2(&mut tx, &e);
         go::print_go(&mut tx, go_sctlr, left, start, end);
@@ -690,7 +774,7 @@ const _: () = assert!(offset_of!(YdT6GpuUp, take_over_ran) == 4 * 129);
 const _: () = assert!(offset_of!(YdT6GpuUp, take_over_after) == 4 * 148);
 
 #[cfg(any(feature = "mali", test))]
-fn lo_hi(v: u64) -> [u32; 2] {
+pub(crate) fn lo_hi(v: u64) -> [u32; 2] {
     [v as u32, (v >> 32) as u32]
 }
 
@@ -700,7 +784,7 @@ fn pd_words(r: &rk3588::PdGpuRegs) -> [u32; 6] {
 }
 
 #[cfg(any(feature = "mali", test))]
-fn ident_words(i: &crate::gpu::mali::Ident) -> [u32; 16] {
+pub(crate) fn ident_words(i: &crate::gpu::mali::Ident) -> [u32; 16] {
     let [s0, s1] = lo_hi(i.shader_present);
     let [t0, t1] = lo_hi(i.tiler_present);
     let [l0, l1] = lo_hi(i.l2_present);
@@ -1093,7 +1177,7 @@ fn fw_up_run(
 /// with a `clean` of each section, the MCU's start, the global
 /// configuration and one `PING`. 0 when every step ran (`out->step` is
 /// `YD_T6_FW_STEP_NONE`), `-EIO` when one stopped (`out->step` says which),
-/// `-EINVAL` for a null or misaligned argument or a `gpu_len` below
+/// `-EINVAL` for a null or misaligned argument, a `timer_hz` of 0 or a `gpu_len` below
 /// `YD_T6_GPU_MAP_MIN`. The bases are those of
 /// [`yd_t6_gpu_up`], `gpu` mapped for `gpu_len` = 0x280000 bytes (the doorbells);
 /// `pool` is `pool_pages` 4 KiB pages at physical `tables_pa`, written by
@@ -1137,6 +1221,10 @@ pub unsafe extern "C" fn yd_t6_fw_up(
     use crate::gpu::mali::pgtable::{Table, PAGE};
     let Some(b) = t6_bases(cru, pmu, spi2, qos, gpu, gpu_len) else { return -EINVAL };
     let (Some(clean), Some(delay_us), Some(on_handover)) = (clean, delay_us, on_handover) else { return -EINVAL };
+    // A CNTFRQ_EL0 of 0 is no time base: refused before any hardware write.
+    if timer_hz == 0 {
+        return -EINVAL;
+    }
     if out.is_null()
         || z1.is_null()
         || blob.is_null()
@@ -1309,6 +1397,10 @@ pub unsafe extern "C" fn yd_t6_submit(
     use crate::gpu::mali::pgtable::{Table, PAGE};
     let Some(b) = t6_bases(cru, pmu, spi2, qos, gpu, gpu_len) else { return -EINVAL };
     let (Some(clean), Some(delay_us), Some(on_handover)) = (clean, delay_us, on_handover) else { return -EINVAL };
+    // A CNTFRQ_EL0 of 0 is no time base: refused before any hardware write.
+    if timer_hz == 0 {
+        return -EINVAL;
+    }
     if out.is_null()
         || z1.is_null()
         || blob.is_null()
@@ -1498,23 +1590,78 @@ pub unsafe extern "C" fn yd_t6_osal_up(
     z1: *mut YdT6GpuUp,
     out: *mut YdT6SubmitUp,
 ) -> i32 {
-    use crate::board::nanopc_t6_osal::{place_sections, OsalMem};
-    use crate::board::nanopc_t6_sections::Backing;
-    use crate::board::nanopc_t6_submit::{GroupBacking, McuBacking, SubmitUp, QUEUE_MCU_VA};
-    use crate::gpu::mali::pgtable::{Table, PAGE};
+    use crate::board::nanopc_t6_fw::Rk3588Power;
+    use crate::board::nanopc_t6_submit::SubmitUp;
     let Some(b) = t6_bases(cru, pmu, spi2, qos, gpu, gpu_len) else { return -EINVAL };
     let (Some(clean), Some(delay), Some(on_handover)) = (clean, delay_us, on_handover) else { return -EINVAL };
+    // A CNTFRQ_EL0 of 0 is no time base: refused before any hardware write.
+    if timer_hz == 0 {
+        return -EINVAL;
+    }
     if out.is_null() || z1.is_null() || blob.is_null() || mem.is_null() {
         return -EINVAL;
     }
     // SAFETY: the caller's contract.
     let (z, blob) = unsafe { (*mem, core::slice::from_raw_parts(blob, blob_len)) };
+    let mut o = SubmitUp::default();
+    let mut g = crate::board::nanopc_t6_gpu::GpuUp::default();
+    let mut power = Rk3588Power { b, qos: crate::board::nanopc_t6_gpu::GPU_QOS_POLICY };
+    let mut handover = |h: &crate::board::nanopc_t6_gpu::GpuUp| {
+        let h = YdT6GpuUp::from(h);
+        on_handover(&h);
+    };
+    // SAFETY: the caller's contract.
+    let r = unsafe { osal_up_on(&mut power, b.gpu, blob, timer_hz, z, clean, delay, &mut handover, &mut g, &mut o) };
+    let Ok(r) = r else { return -EINVAL };
+    // SAFETY: the caller's contract.
+    unsafe {
+        *z1 = YdT6GpuUp::from(&g);
+        *out = o;
+    }
+    if r.is_ok() {
+        0
+    } else {
+        -EIO
+    }
+}
+
+/// The part of a Mali OSAL bring-up that is not the SoC's, shared by
+/// [`yd_t6_osal_up`] and the i.MX 95's `yd_imx95_osal_up` (ffi::imx95) once
+/// each has checked its own arguments: the firmware's sections placed in
+/// `z.fw`, the table pools taken from `z`, `delay` kept for the later
+/// calls, then [`crate::board::nanopc_t6_osal::Osal::up_on`] with the SoC's
+/// `power` and the GPU mapped at `gpu`. `Err` (nothing touched, nothing
+/// written to `z1` or `o`) for a misaligned or empty pool or a firmware
+/// that does not parse or does not fit `z.fw`; `Ok` with what the OSAL's
+/// `up` answered otherwise.
+///
+/// # Safety
+/// As [`yd_t6_osal_up`]'s for `z`'s memory, `gpu`'s mapping, `clean` and
+/// `delay`. One thread only (include/gles_osal.h).
+#[cfg(feature = "mali")]
+#[allow(clippy::too_many_arguments)]
+pub(crate) unsafe fn osal_up_on<P: crate::board::nanopc_t6_fw::Power>(
+    power: &mut P,
+    gpu: usize,
+    blob: &[u8],
+    timer_hz: u32,
+    z: YdT6OsalMem,
+    clean: extern "C" fn(usize, usize) -> i32,
+    delay: extern "C" fn(u32),
+    on_handover: &mut impl FnMut(&P::Record),
+    z1: &mut P::Record,
+    o: &mut crate::board::nanopc_t6_submit::SubmitUp,
+) -> Result<Result<(), u32>, ()> {
+    use crate::board::nanopc_t6_osal::{place_sections, OsalMem};
+    use crate::board::nanopc_t6_sections::Backing;
+    use crate::board::nanopc_t6_submit::{GroupBacking, McuBacking, QUEUE_MCU_VA};
+    use crate::gpu::mali::pgtable::{Table, PAGE};
     let aligned = |p: *mut u8| !p.is_null() && (p as usize).is_multiple_of(PAGE as usize);
     if !aligned(z.pool) || !aligned(z.vm_pool) || z.pool_pages == 0 || z.vm_pool_pages == 0 {
-        return -EINVAL;
+        return Err(());
     }
     let arena = Backing { pa: z.fw.pa, cpu: z.fw.cpu, size: z.fw.size };
-    let Some((backings, n)) = place_sections(blob, arena) else { return -EINVAL };
+    let Some((backings, n)) = place_sections(blob, arena) else { return Err(()) };
     // SAFETY: the caller's contract; 4 KiB aligned covers u64's alignment.
     let (pool, vm_pool) = unsafe {
         (
@@ -1539,11 +1686,10 @@ pub unsafe extern "C" fn yd_t6_osal_up(
     // SAFETY: one thread (the contract).
     let s = unsafe { osal() };
     s.1 = Some(delay);
-    let mut o = SubmitUp::default();
-    let mut g = crate::board::nanopc_t6_gpu::GpuUp::default();
-    let r = s.0.up(
+    Ok(s.0.up_on(
         &osal_hw(),
-        b,
+        gpu,
+        power,
         blob,
         &backings[..n],
         pool,
@@ -1552,23 +1698,10 @@ pub unsafe extern "C" fn yd_t6_osal_up(
         mem,
         &|a, n| clean(a, n),
         &mut |us| delay(us),
-        &mut |h| {
-            let h = YdT6GpuUp::from(h);
-            on_handover(&h);
-        },
-        &mut g,
-        &mut o,
-    );
-    // SAFETY: the caller's contract.
-    unsafe {
-        *z1 = YdT6GpuUp::from(&g);
-        *out = o;
-    }
-    if r.is_ok() {
-        0
-    } else {
-        -EIO
-    }
+        on_handover,
+        z1,
+        o,
+    ))
 }
 
 #[cfg(feature = "mali")]
@@ -2008,6 +2141,124 @@ mod fw_tests {
         assert_eq!(call(MAP, blob.as_ptr(), p, Some(clean_ok), &mut out), -EIO);
         assert_eq!(out.step, fwb::STEP_PARSE);
         assert_eq!(call(MAP - 1, blob.as_ptr(), p, Some(clean_ok), &mut out), -EINVAL);
+    }
+
+    #[test]
+    fn fw_up_and_osal_up_and_submit_refuse_a_zero_cntfrq_before_anything_is_written() {
+        use crate::board::nanopc_t6_submit::SubmitUp;
+        const MAP: usize = crate::board::nanopc_t6_gpu::GPU_MAP_MIN;
+        let mut pool = vec![0u8; 8192 * 2];
+        let off = pool.as_mut_ptr().align_offset(4096);
+        let p = unsafe { pool.as_mut_ptr().add(off) };
+        let bk = [YdT6FwBacking::default()];
+        let blob = [0u8; 4];
+        let sentinel = YdT6GpuUp { stop: 0xdead, ..Default::default() };
+        let fw = |hz: u32, z1: *mut YdT6GpuUp, out: *mut FwUp| unsafe {
+            yd_t6_fw_up(
+                0,
+                0,
+                0,
+                0,
+                0,
+                MAP,
+                blob.as_ptr(),
+                4,
+                bk.as_ptr(),
+                1,
+                p,
+                1,
+                0,
+                hz,
+                Some(clean_ok),
+                Some(no_delay),
+                Some(no_handover),
+                z1,
+                out,
+            )
+        };
+        let mut z1 = sentinel;
+        let mut out = FwUp { step: 0xbeef, ..Default::default() };
+        assert_eq!(fw(0, &mut z1, &mut out), -EINVAL);
+        assert_eq!((z1.stop, out.step), (0xdead, 0xbeef), "nothing written");
+        // 24 MHz, the RK3588's CNTFRQ_EL0: as before (the 4-byte blob stops at the parse)
+        assert_eq!(fw(24_000_000, &mut z1, &mut out), -EIO);
+        assert_eq!(out.step, fwb::STEP_PARSE);
+
+        let mem = YdT6SubmitMem {
+            queue: YdT6FwBacking::default(),
+            regions: [YdT6FwBacking::default(); YD_T6_SUBMIT_REGIONS],
+            vm_pool: unsafe { p.add(4096) },
+            vm_pool_pages: 1,
+            vm_tables_pa: 0,
+        };
+        let mut z1 = sentinel;
+        let mut sout = SubmitUp { step: 0xbeef, ..Default::default() };
+        let rc = unsafe {
+            yd_t6_submit(
+                0,
+                0,
+                0,
+                0,
+                0,
+                MAP,
+                blob.as_ptr(),
+                4,
+                bk.as_ptr(),
+                1,
+                p,
+                1,
+                0,
+                0,
+                &mem,
+                Some(clean_ok),
+                Some(no_delay),
+                Some(no_handover),
+                &mut z1,
+                &mut sout,
+            )
+        };
+        assert_eq!(rc, -EINVAL);
+        assert_eq!((z1.stop, sout.step), (0xdead, 0xbeef), "nothing written");
+
+        let omem = YdT6OsalMem {
+            fw: YdT6FwBacking::default(),
+            pool: p,
+            pool_pages: 1,
+            tables_pa: 0,
+            queue: YdT6FwBacking::default(),
+            ring: YdT6FwBacking::default(),
+            heap_pool: YdT6FwBacking::default(),
+            heap_chunks: YdT6FwBacking::default(),
+            carve: YdT6FwBacking::default(),
+            vm_pool: unsafe { p.add(4096) },
+            vm_pool_pages: 1,
+            vm_tables_pa: 0,
+            heap_initial_chunks: 0,
+            carve_reserved: 0,
+        };
+        let mut z1 = sentinel;
+        let mut sout = SubmitUp { step: 0xbeef, ..Default::default() };
+        let rc = unsafe {
+            yd_t6_osal_up(
+                0,
+                0,
+                0,
+                0,
+                0,
+                MAP,
+                blob.as_ptr(),
+                4,
+                0,
+                &omem,
+                Some(clean_ok),
+                Some(no_delay),
+                Some(no_handover),
+                &mut z1,
+                &mut sout,
+            )
+        };
+        assert_eq!(rc, -EINVAL);
+        assert_eq!((z1.stop, sout.step), (0xdead, 0xbeef), "nothing written");
     }
 
     #[test]
@@ -2521,36 +2772,43 @@ pub unsafe extern "C" fn yd_t6_display_status(
 }
 
 /// Show the buffer at physical `phys` on the screen `s`
-/// ([`crate::board::nanopc_t6_display::show`]): the first call is the adopt
-/// with this buffer as its window (record in `adopt`), a later call with
-/// another address a flip that never waits. 0; `-ENOTSUP` for a window the
-/// VOP cannot scan or one that is not the first show's size and stride
-/// (nothing read or written); `-ENODEV` when the adopt stopped, now or at
-/// the first show (`adopt.stop` names the step of this call's adopt);
-/// `-EINVAL` for a null argument.
+/// ([`crate::board::nanopc_t6_display_cold::show`]). The first call reads
+/// what was left: a picture that runs is adopted with this buffer as its
+/// window; no picture (PD_VOP off, a clock of it gated or VP0 in STANDBY)
+/// starts the chain from cold on this buffer, in the mode `mode` names (0
+/// for 1024x768, `YD_T6_DISPLAY_COLD_MODE_1920X1080`), every line of it in
+/// `env`'s log. `adopt` is that call's adopt record and `start` says which
+/// route it took (`YD_T6_SCREEN_ROUTE_*`). A later call with another
+/// address is a flip that never waits. 0; `-ENOTSUP` for a window the VOP
+/// cannot scan or one that is not the first show's size and stride (nothing
+/// read or written); `-ENODEV` when the first show stopped, now or earlier
+/// (`adopt.stop` or `start.cold` names where, for this call's); `-EINVAL`
+/// for a null argument or another `mode` (nothing read).
 ///
 /// # Safety
-/// As [`yd_t6_display_adopt`]; `s` is valid, all zero before the first
-/// call and then only this module's; `adopt` is valid. One thread calls
-/// this and [`yd_t6_screen_busy`] for one `s`.
+/// As [`yd_t6_display_cold`] for `b` and `env`; `s` is valid, all zero
+/// before the first call and then only this module's; `adopt` and `start`
+/// are valid. One thread calls this and [`yd_t6_screen_busy`] for one `s`.
 #[no_mangle]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn yd_t6_screen_show(
-    b: *const YdT6DisplayBases,
+    b: *const YdT6DisplayColdBases,
+    env: *const crate::env::YdEnv,
+    mode: u32,
     s: *mut YdT6Screen,
     phys: u64,
     width: u32,
     height: u32,
     stride_bytes: u32,
-    delay_us: Option<extern "C" fn(u32)>,
     adopt: *mut YdT6DisplayAdopt,
+    start: *mut YdT6ScreenStart,
 ) -> i32 {
-    let Some(delay_us) = delay_us else { return -EINVAL };
-    if b.is_null() || s.is_null() || adopt.is_null() {
+    if b.is_null() || env.is_null() || s.is_null() || adopt.is_null() || start.is_null() {
         return -EINVAL;
     }
     // SAFETY: the caller's contract.
-    let (hw, b, s, adopt) = unsafe { (Hw::new(), &*b, &mut *s, &mut *adopt) };
-    crate::board::nanopc_t6_display::show(&hw, b, s, phys, width, height, stride_bytes, &mut |us| delay_us(us), adopt)
+    let (hw, b, env, s, adopt, start) = unsafe { (Hw::new(), &*b, &*env, &mut *s, &mut *adopt, &mut *start) };
+    crate::board::nanopc_t6_display_cold::show(&hw, b, env, mode, s, phys, width, height, stride_bytes, adopt, start)
 }
 
 /// Which of the `n` buffers at `phys[]` the screen `s` may still scan
@@ -2560,7 +2818,9 @@ pub unsafe extern "C" fn yd_t6_screen_show(
 /// call cannot name a buffer free.
 ///
 /// # Safety
-/// As [`yd_t6_screen_show`]; `phys` is valid for `n` reads.
+/// As [`yd_t6_display_adopt`] for `b` (the `display` of the bases
+/// [`yd_t6_screen_show`] takes) and as [`yd_t6_screen_show`] for `s`;
+/// `phys` is valid for `n` reads.
 #[no_mangle]
 pub unsafe extern "C" fn yd_t6_screen_busy(
     b: *const YdT6DisplayBases,
@@ -2582,8 +2842,11 @@ pub unsafe extern "C" fn yd_t6_screen_busy(
 /// Step D8, the display brought up from cold
 /// ([`crate::board::nanopc_t6_display_cold`]): `struct
 /// yd_t6_display_cold_bases` and `struct yd_t6_display_cold` are the board
-/// module's own `#[repr(C)]` records.
-pub use crate::board::nanopc_t6_display_cold::{Cold as YdT6DisplayCold, ColdBases as YdT6DisplayColdBases};
+/// module's own `#[repr(C)]` records, and so is `struct yd_t6_screen_start`,
+/// the route of a screen's first show.
+pub use crate::board::nanopc_t6_display_cold::{
+    Cold as YdT6DisplayCold, ColdBases as YdT6DisplayColdBases, Start as YdT6ScreenStart,
+};
 
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<YdT6DisplayColdBases>() == 88);
@@ -2594,10 +2857,14 @@ const _: () = assert!(offset_of!(YdT6DisplayColdBases, phy) == 80);
 const _: () = assert!(size_of::<YdT6DisplayCold>() == 4 * 5);
 const _: () = assert!(offset_of!(YdT6DisplayCold, error) == 4);
 const _: () = assert!(offset_of!(YdT6DisplayCold, detail) == 16);
+const _: () = assert!(size_of::<YdT6ScreenStart>() == 4 * 6);
+const _: () = assert!(offset_of!(YdT6ScreenStart, cold) == 4);
 
 /// The display chain from cold ([`crate::board::nanopc_t6_display_cold::cold`])
 /// on the blocks of `b`, showing the buffer at physical `fb_pa` (1024x768
-/// XRGB8888, stride 4096, drawn and cleaned by the caller). `flags` are
+/// XRGB8888, stride 4096, drawn and cleaned by the caller) at the top left
+/// of the mode, which is 1024x768 at 60 Hz, or 1920x1080 at 60 Hz with
+/// `YD_T6_DISPLAY_COLD_MODE_1920X1080`. `flags` are
 /// `YD_T6_DISPLAY_COLD_*`; `stop_after` 0 runs to the end, N stops after
 /// stage N. Every line goes to `env`'s log as it happens. 0 when the chain
 /// ran through, `-ECANCELED` when it stopped after `stop_after` as asked,
@@ -2746,6 +3013,7 @@ mod display_tests {
         }
         assert_eq!(def("YD_T6_DISPLAY_COLD_POWER_CYCLE"), flags::POWER_CYCLE);
         assert_eq!(def("YD_T6_DISPLAY_COLD_FORCE_COLD"), flags::FORCE_COLD);
+        assert_eq!(def("YD_T6_DISPLAY_COLD_MODE_1920X1080"), flags::MODE_1920X1080);
         for n in stage::START..=stage::VIDEO {
             assert_eq!(def(&format!("YD_T6_DISPLAY_COLD_STAGE_{}", stage::name(n))), n);
         }
@@ -2769,6 +3037,12 @@ mod display_tests {
         ] {
             assert_eq!(def(&format!("YD_T6_DISPLAY_COLD_ERROR_{name}")), v as u32, "{name}");
         }
+        {
+            use crate::board::nanopc_t6_display_cold::route;
+            for (name, v) in [("NONE", route::NONE), ("ADOPT", route::ADOPT), ("COLD", route::COLD)] {
+                assert_eq!(def(&format!("YD_T6_SCREEN_ROUTE_{name}")), v, "{name}");
+            }
+        }
         let pins = [
             ("sizeof(struct yd_t6_display_cold_bases)", size_of::<YdT6DisplayColdBases>()),
             ("offsetof(struct yd_t6_display_cold_bases, vop_grf)", offset_of!(YdT6DisplayColdBases, vop_grf)),
@@ -2779,6 +3053,9 @@ mod display_tests {
             ("offsetof(struct yd_t6_display_cold, refusal)", offset_of!(YdT6DisplayCold, refusal)),
             ("offsetof(struct yd_t6_display_cold, index)", offset_of!(YdT6DisplayCold, index)),
             ("offsetof(struct yd_t6_display_cold, detail)", offset_of!(YdT6DisplayCold, detail)),
+            ("sizeof(struct yd_t6_screen_start)", size_of::<YdT6ScreenStart>()),
+            ("offsetof(struct yd_t6_screen_start, route)", offset_of!(YdT6ScreenStart, route)),
+            ("offsetof(struct yd_t6_screen_start, cold)", offset_of!(YdT6ScreenStart, cold)),
         ];
         for (what, v) in pins {
             let pin = format!("_Static_assert({what} == {v},");
@@ -2815,28 +3092,28 @@ mod display_tests {
             assert_eq!(yd_t6_display_status(b, 0, 0, Some(no_clock), Some(no_delay), &mut s), -EINVAL);
             assert_eq!(yd_t6_display_pattern(core::ptr::null_mut(), 4, 4, 16), -EINVAL);
         }
-        // the screen: nothing is touched without the bases, the screen and
-        // the adopt's record; no buffer is named free without them
+        // the screen: nothing is touched without the bases, the env, the
+        // screen and both records; no buffer is named free without them
         let mut sc = YdT6Screen::default();
+        let mut st = YdT6ScreenStart { route: 7, ..YdT6ScreenStart::default() };
         let live = core::ptr::NonNull::<YdT6DisplayBases>::dangling().as_ptr().cast_const();
+        let live_b = core::ptr::NonNull::<YdT6DisplayColdBases>::dangling().as_ptr().cast_const();
+        let env = core::ptr::NonNull::<crate::env::YdEnv>::dangling().as_ptr().cast_const();
         let addrs = [0x1000u64, 0x2000];
         // SAFETY: each call is refused before it dereferences anything.
         unsafe {
-            assert_eq!(yd_t6_screen_show(b, &mut sc, 0x1000, 1024, 768, 4096, Some(no_delay), &mut a), -EINVAL);
-            assert_eq!(
-                yd_t6_screen_show(live, core::ptr::null_mut(), 0x1000, 1024, 768, 4096, Some(no_delay), &mut a),
-                -EINVAL
-            );
-            assert_eq!(yd_t6_screen_show(live, &mut sc, 0x1000, 1024, 768, 4096, None, &mut a), -EINVAL);
-            assert_eq!(
-                yd_t6_screen_show(live, &mut sc, 0x1000, 1024, 768, 4096, Some(no_delay), core::ptr::null_mut()),
-                -EINVAL
-            );
+            let show = |b, env, s, a, st| yd_t6_screen_show(b, env, 0, s, 0x1000, 1024, 768, 4096, a, st);
+            assert_eq!(show(core::ptr::null(), env, &raw mut sc, &raw mut a, &raw mut st), -EINVAL);
+            assert_eq!(show(live_b, core::ptr::null(), &raw mut sc, &raw mut a, &raw mut st), -EINVAL);
+            assert_eq!(show(live_b, env, core::ptr::null_mut(), &raw mut a, &raw mut st), -EINVAL);
+            assert_eq!(show(live_b, env, &raw mut sc, core::ptr::null_mut(), &raw mut st), -EINVAL);
+            assert_eq!(show(live_b, env, &raw mut sc, &raw mut a, core::ptr::null_mut()), -EINVAL);
             assert_eq!(yd_t6_screen_busy(b, &mut sc, addrs.as_ptr(), 2), u32::MAX);
             assert_eq!(yd_t6_screen_busy(live, core::ptr::null_mut(), addrs.as_ptr(), 2), u32::MAX);
             assert_eq!(yd_t6_screen_busy(live, &mut sc, core::ptr::null(), 2), u32::MAX);
             assert_eq!(yd_t6_screen_busy(b, core::ptr::null_mut(), core::ptr::null(), 0), 0);
         }
+        assert_eq!(st.route, 7, "the start record is not written");
         assert_eq!((sc, a), (YdT6Screen::default(), YdT6DisplayAdopt::default()));
         let mut fb = [7u32; 16];
         // SAFETY: fb holds 4 rows of 16 bytes.
@@ -2962,6 +3239,23 @@ mod tests {
     }
     fn board(con15: u32) -> Board {
         Board { wdt: Wdt::t6(), con15: RefCell::new(con15), cru_writes: RefCell::new(vec![]) }
+    }
+
+    #[test]
+    fn the_pins_entries_refuse_a_null_record_and_the_header_has_the_layout() {
+        // SAFETY: a null `out` is refused before any access.
+        unsafe {
+            assert_eq!(yd_t6_usb_vbus_on(0, 0, core::ptr::null_mut()), -EINVAL);
+            assert_eq!(yd_t6_hdmi0_pins(0, core::ptr::null_mut()), -EINVAL);
+        }
+        const H: &str = include_str!("../../include/yakogl_drivers.h");
+        for line in [
+            format!("#define YD_T6_PINS_WORDS {YD_T6_PINS_WORDS} "),
+            format!("_Static_assert(sizeof(struct yd_t6_pins) == {}, ", size_of::<YdT6Pins>()),
+            format!("_Static_assert(offsetof(struct yd_t6_pins, now) == {}, ", offset_of!(YdT6Pins, now)),
+        ] {
+            assert!(H.lines().any(|l| l.starts_with(&line)), "yakogl_drivers.h has no line starting {line:?}");
+        }
     }
 
     #[test]
@@ -3243,6 +3537,7 @@ mod gic_tests {
     fn the_c_header_has_the_active_record() {
         const H: &str = include_str!("../../include/yakogl_drivers.h");
         assert!(H.contains("#define YD_GIC_RDIST_FOUND   (1u << 0)"));
+        assert!(H.contains("#define YD_GIC_RDIST_WAKE_TIMEOUT (1u << 1)"));
         assert!(H.contains(&format!("#define YD_GIC_ACTIVE_LISTED {}", crate::aarch64::GIC_ACTIVE_LISTED)));
         assert!(H.contains("_Static_assert(sizeof(struct yd_gic_active_reset) == 88,"));
         assert!(H.contains("_Static_assert(offsetof(struct yd_gic_active_reset, intids) == 48,"));
@@ -3265,6 +3560,7 @@ mod gic_tests {
             active: 2,
             intids: [27, 511, 0, 0, 0, 0, 0, 0],
             still_active: 0,
+            wake_timed_out: false,
         };
         let c = YdGicActiveReset::from_reset(r, gicr);
         assert_eq!((c.flags, c.rd_offset, c.frames, c.gicr_typer), (YD_GIC_RDIST_FOUND, 0x4_0000, 3, 0x200_0000_0200));
@@ -3274,5 +3570,9 @@ mod gic_tests {
         let none = GicActiveReset { rdist: GicrFound { rd_base: None, typer: 0x10, frames: 4 }, ..r };
         let c = YdGicActiveReset::from_reset(none, gicr);
         assert_eq!((c.flags, c.rd_offset, c.frames, c.gicr_typer), (0, 0, 4, 0x10));
+        // matched but did not wake: its own flag
+        let slept = GicActiveReset { wake_timed_out: true, ..none };
+        let c = YdGicActiveReset::from_reset(slept, gicr);
+        assert_eq!((c.flags, c.rd_offset, c.frames), (YD_GIC_RDIST_WAKE_TIMEOUT, 0, 4));
     }
 }

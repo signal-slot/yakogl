@@ -9,6 +9,7 @@
 #   BOARD_HOST=root@<t6> driver/tools/uboot-t6/prompt-reads.sh                     # dry run
 #   BOARD_HOST=root@<t6> T6_HAND=<name> T6_RECORD_DIR=<dir> T6_UART=<tty> \
 #     driver/tools/uboot-t6/prompt-reads.sh --go                                  # the run
+#   ... T6_UART=rfc2217://<host>:<port> ... --go     # the UART on a network serial adapter
 #
 # Without --go it makes read-only checks on the board, prints the commands
 # and what --go would do, and changes nothing anywhere.
@@ -26,8 +27,9 @@
 #
 # The record: one directory per --go run under $T6_RECORD_DIR, printed at
 # the start and at the end. record.txt (this script's lines), uart.log
-# (every byte read), typed.log (every byte written, with its time),
-# answers.txt (each command and its output). `printenv` prints the board's
+# (every byte read; when the login never came, a last "####" line says
+# where the stream went silent), typed.log (every byte written, with its
+# time), answers.txt (each command and its output). `printenv` prints the board's
 # MAC addresses and serial number: answers.txt and uart.log stay in the
 # record directory and are never copied into the tree, an issue or a pull
 # request as they are.
@@ -35,10 +37,17 @@
 # Exit: prompt-reads.py's code (0 done; 12 no autoboot line after the
 # reboot, nothing written;
 # 4 the autoboot was missed, Linux booted; 5 stopped at the U-Boot prompt,
-# the board stays there until its power is cut; 6 `reset` entered, no Linux
-# login; 7 a command made U-Boot reset the board, Linux booted), 1 when the
-# board did not come back into Armbian, 2 usage or a missing tool, 3 refused
-# before anything was changed (only that: the board was not rebooted).
+# the board stays there until its power is cut; 6 `reset` entered, and no
+# sign of Linux: no login on the UART and no new boot_id over ssh (when only
+# the UART shows none, its stream may have stopped in the kernel's output,
+# issue #11874: ssh finding Armbian with a new boot_id gives 0, and
+# record.txt says so); 7 a command made U-Boot reset the board, Linux
+# booted), 1 when the board did not come back into Armbian otherwise, 2
+# usage or a missing tool, 3 refused before anything was changed (only
+# that: the board was not rebooted).
+# With T6_UART=rfc2217://<host>:<port>: 40 when t6-uart-rfc2217.py could not
+# open the session or set the line (this script did not start), 41 when that
+# tool failed during the run.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -61,6 +70,16 @@ for a in "$@"; do
 	esac
 done
 [ -n "${BOARD_HOST:-}" ] || die "set BOARD_HOST=root@<the T6>"
+# T6_UART=rfc2217://<host>:<port> (the debug UART on a network serial
+# adapter): --go runs again through ../kexec-zephyr/t6-uart-rfc2217.py,
+# which opens the session, sets 1500000 8N1 (the adapter's answers must say
+# so, else exit 40 and nothing is done) and hands this script a pty as
+# T6_UART (and T6_UART_RFC2217=1). Every check of T6_UART below then runs on
+# the pty. The address is never printed or recorded.
+if [[ ${T6_UART:-} == rfc2217://* ]] && [ "$GO" = 1 ]; then
+	[ -z "${T6_UART_RFC2217:-}" ] || die "T6_UART is still an rfc2217:// address inside t6-uart-rfc2217.py"
+	exec python3 -I "$K/t6-uart-rfc2217.py" run -- bash "$HERE/$(basename "$0")" "$@"
+fi
 # shellcheck disable=SC2206  # deliberately word-split
 SSH_OPTS=(${BOARD_SSH_OPTS:-})
 for t in ssh timeout python3 flock fuser stty sha256sum; do
@@ -100,6 +119,7 @@ if [ "$GO" != 1 ]; then
 	echo "--go would: take the board lock, read the state above again, start prompt-reads.py on T6_UART,"
 	echo "  reboot the board over ssh (systemctl reboot), stop the autoboot with one space, enter the"
 	echo "  commands above and reset, then wait for Armbian with a new boot_id."
+	uart_dry
 	[ -z "$(fact gpu_users)" ] || echo "--go would REFUSE now: processes hold the GPU device: $(fact gpu_users)"
 	if [ -n "$(fact who_remote)" ] && [ "${T6_ALLOW_SESSIONS:-0}" != 1 ]; then
 		echo "--go would REFUSE now: remote sessions on the board: $(fact who_remote)"
@@ -147,10 +167,13 @@ echo "prompt-reads.sh: record $REC"
 rec "build $(git -C "$HERE" describe --always --dirty 2>/dev/null || echo unknown)"
 rec "prompt-reads.py sha256 $(sha256sum "$PY" | cut -d' ' -f1); $selftest"
 rec "board boot_id $old_boot, up $(fresh_fact uptime) s; hand at the power switch: $T6_HAND"
+uart_record
 
-python3 -I "$PY" run "$T6_UART" "$REC" >"$tmp/py.out" 2>&1 &
+python3 -I "$PY" run "$T6_UART" "$REC" "$tmp/linux-back" >"$tmp/py.out" 2>&1 &
 py_pid=$!
 wait_listening
 reboot_and_wait_tool
 rec "prompt-reads.py exit $py_rc, $(( $(date +%s) - t0 )) s after the reboot command; answers.txt $(grep -c '^## ' "$REC/answers.txt" 2>/dev/null || echo 0) command(s)"
-exit_when_back
+# 6 says only that the UART showed no Linux login after reset; Armbian
+# back over ssh gives 0, the code of the login seen.
+exit_when_back 6:0

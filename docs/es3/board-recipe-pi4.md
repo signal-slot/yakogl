@@ -440,7 +440,7 @@ starting `commit: <sha>` (or `commit <sha>`) naming that commit; a tally
 without `complete=1` and its full `deqp: summary: N cases begun, N with a
 result, 0 without` line — the abort check, printed as `aborted, no complete
 deqp summary (<n>): <labels>`; and any file holding a home path, an IPv4
-address, a `.ts.net` name or a `/dev/tty` path. Session directories are
+address, a `.ts.net` name or a serial device path (a tty node under `/dev`). Session directories are
 named `tools/cts/log/<YYYY-MM>-pi4-gles3-<sha8>-rowsAA-BB/` (the checker's
 default glob). Per image a record holds `<LABEL>.console.txt` (that boot's
 console, the firmware's first line to the end line, CRs and NULs dropped,
@@ -449,9 +449,11 @@ with relative paths), plus `table.txt` (the `--table` view over all
 consoles) and `cycles.txt` (per image: the image sha256, the Linux boot id
 before the reboot, the reboot time, the seconds until Linux was back, the
 clean-up read-back, the `cases in` line and the end line). A console's
-dEQP banner reads `dEQP Core vulkan-cts-1.4.6.2-555-g93bca018...`; in the
-copies `board.sh` makes, its address redaction (`redact_dir`) takes the
-`1.4.6.2` for an IPv4 address and writes `vulkan-cts-192.0.2.1-...` (rows
+dEQP banner reads `dEQP Core vulkan-cts-<CTS release>-555-g93bca018...`, where the
+release is a four-part version number (1.4.6 followed by a patch level); in the
+copies `board.sh` makes, its address redaction (`redact_dir`) takes that
+four-part number for an IPv4 address and writes the RFC 5737 documentation
+address in its place, `vulkan-cts-<documentation address>-...` (rows
 0-15 of `b1b5b845`, the only rows run through `board.sh`), so read the
 release from the rows run by hand. The three records above predate this
 contract: plain `-a`, `-b`, `-c` directory names,
@@ -602,26 +604,52 @@ Splitting answers two different faults, and they split two different ways.
   transform feedback of line primitives; 439 and 426 without — the 15
   transform-feedback cases that ran before the refusals all passed).
   `2026-11-pi4-gles3-c/README.md`: "Until each is fixed, the image needs
-  splitting at that case to get results for the cases behind it." An
-  abort at *every* image's first case does not split — the six
+  splitting at that case to get results for the cases behind it." The
+  `b1b5b845` round keeps the aborted image in the record and **cuts** it
+  there: the label stays in the table with its cases up to and including the
+  refusing case (its tally stays, and the record checker, below, reads the
+  label as a cut, not a FAIL), and the never-begun cases behind the trigger
+  move to new labels sized as the table above, named by appending a letter
+  to the old label (`T14` -> `T14a`, `T14b`; `TF1` -> `TF1a`-`TF1c`; a label
+  already ending in a letter gets another letter: `T05c` -> `T05ca`-`T05cc`),
+  and run in a later session. A first-case refusal leaves the label with
+  that one case — `S03`: 1, read by the checker as
+  `refused (one-case image)` — with the rest of S03-S08 in `S03a`. S03-S08,
+  T05c, T14, T17, TF1 and TF2 at `b1b5b845` gave 14 such labels and took the
+  table from 100 to 114 images
+  (`tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts/README.md`). A cut only
+  helps where the cases behind the trigger can pass; a refusal that stops
+  the first case of every image it reaches cannot be split away: the six
   `precision` images at `8990a5cc` all stopped at #0 on one refusal
   ("splitting the images does not help, every image fails at its first
-  case"): there the fix is the back end taking the target, not the table.
-  A session record cannot keep an aborted tally (the record checker,
-  section 4): re-split and rerun the aborted rows, or report the refusal
-  cause.
+  case"), and in the aborts round a cut's remainder aborted at its own first
+  case again (`S03a` at `precision.abs.highp_fragment.vec2`, `T05ca`-`T05cc`
+  at their ETC2 cube cases). There the fix is the back end taking the
+  target, not the table.
 
-To split: edit the table (two `# image` blocks in place of one, the counts in
-the notes), then
-
-```sh
-python3 tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-tree.txt
-```
-
-must end with `check-gles3-tree: tools/cts/pi4-gles3-tree.txt: <N> images,
-42810 matched once, 0 not matched, 0 matched more than once, 0 empty images`
-(N the new image count; the header comment's image count, now "100", follows it), and
-`tools/cts/cts-selftest.sh` check 19 and `check-deqp-images.py` say the same.
+After a cut both tools count each case once, under the label the current
+table gives it. The record checker (section 4) takes an aborted label as a
+cut — `info: <LABEL>: cut after abort trigger <case> (<n> begun, <m> moved
+to <labels>)`, not a FAIL — when (a) the `<LABEL>.console.txt` sits beside
+its tally, every case of the label as the table now lists them began there,
+and the last one begun is the trigger: a `ResourceError`, `InternalError`,
+`Crash` or `Timeout` line, and the label's last case; and (b) every case the
+console's `deqp: case filter` line (the pre-cut filter) selects but that
+never began belongs to another label of the table that has its own tally,
+the filter expanded against `tools/cts/gles3-mustpass.txt` (`--mustpass`).
+The checker's own directory list defaults to all
+`tools/cts/log/*-pi4-gles3-<sha8>-*`, so the session that runs the moved
+cases belongs to the same command; a tree case that never began, a moved
+case no label covers, and a missing console each keep the FAIL. A tally of
+a label the table dropped for a re-split is not a FAIL either:
+`info: superseded by re-split: <LABEL> -> <labels>`.
+`gles3-notpass.py --pi4` (section 5) writes the rows per tree label: the
+cut label yields its own cases from its console, the trigger with its abort
+status, and the moved cases come from the new labels' consoles, not as
+`NoResult` of the cut label — its never-begun `*` mark drops off and the
+header counts both labels as run. It takes the session directories on its
+command line: pass every one of the commit, for a label without a console
+is listed `not run` there and its cases get no rows.
 
 `tools/cts/pi4-gles3-resplit.py` does the split by program: it reads the tree and
 the aborted labels' tally files (`--tally <LABEL>.tally.txt`, only those that say
@@ -634,8 +662,240 @@ rest follows in `<LABEL>2`... of equal size, by the table above
 (`builtin_functions.precision` 200, `--size N` overrides). A label that ends in
 a digit gets a letter appended, one that ends in a letter a number (`S03a` ->
 `S03a1`, `S03a1` -> `S03a1a`). Other rows and the header text are kept, the
-header's image count is rewritten, and the check above must still pass;
-`tools/cts/pi4-gles3-resplit-selftest.sh` is its test.
+header's image count is rewritten, and the check above must still pass. It
+writes the *re-split* shape: the trigger stands alone in a one-case image
+and the label keeps only the cases before it, which the record checker
+reads as a cut only when the trigger was the label's first case — after a
+mid-image abort, fold the trigger back into the label's filter as the
+`b1b5b845` records have it. `tools/cts/pi4-gles3-resplit-selftest.sh` is
+its test.
+
+### The abort rounds: run, re-split, run again
+
+The rerun of #1261 (now #2) is this loop. The `b1b5b845` aborts round stopped
+again on eleven of the fourteen labels it introduced — S03a, T05ca, T05cb,
+T05cc, T14a, T17a, TF1a, TF1b, TF2a, TF2b, TF2c — each at its one refused
+case (named in
+`tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts/README.md`), leaving 1,978
+mustpass cases without a result: 1,140 `shaders` in S03a, 86 `texture` in
+T14a and T17a, 752 `transform_feedback` in TF1a, TF1b, TF2a, TF2b and TF2c
+(that record's `table.txt`, TOTAL row, `none` column). One abort leaves the
+rest of its label unbegun, so the loop is: run a round, scan and tally its
+consoles, read `none`; where `none` is not 0, re-split and run the new labels
+again; when it is 0, write the record. Round 1 re-splits at the eleven named
+refusals, by step 5 with `--refuse-file`.
+
+1. **Build and run** — sections 2 and 3: the gles3 stage 1 as `DEQP_WORK`,
+   images built only from a commit on origin/main. Build the labels the tree
+   added since the last round — the names and counts are the committed
+   table's `# image` lines, not this recipe's, and the builder takes them
+   after the table and the image directory:
+
+   ```sh
+   DEQP_MODULE=gles3 tools/cts/pi4-deqp-images.sh tools/cts/pi4-gles3-tree.txt build/deqp/pi4-gles3-$HEAD8 <the new LABELs>
+   tools/cts/pi4-gles3-preflight.sh --commit <full 40-hex sha> --img-dir build/deqp/pi4-gles3-$HEAD8 --rows <the new labels' rows>
+   ```
+
+   (`--commit` defaults to origin/main's tip and takes 8+ hex; `--rows`
+   counts rows from 0 in table order as `TREE_ROWS` does and may be a list
+   like `3,5-9`; leave it out to check every table label.) Run one image per
+   cycle in `tools/board.sh pi4`'s order (section 4, "On the farm": tryboot,
+   image and `tryboot.txt` read back, restored after each), and save each
+   boot's console in the session directory
+   `tools/cts/log/2026-11-pi4-gles3-<sha8>-aborts2/` as `<LABEL>.console.txt`.
+
+2. **Scan the consoles** — per image the recoveries, hung jobs, resets and
+   run times:
+
+   ```sh
+   python3 -I tools/cts/pi4-console-scan.py tools/cts/log/<session>/
+   ```
+
+   A directory names every `*.console.txt` in it. Per image it prints the
+   `finish` line — for an abort `record: STOPPED EARLY by dEQP (complete=0;
+   later cases never began)`, and its `faults 1` is the refused case's
+   `ResourceError` — and a last line `-- <N> image run(s): <N> finished, 0
+   without a finish line; ...`. It exits 1 for an image with no finish line,
+   printed `!! NO FINISH <LABEL>` with how being `fatal`, `photo deadline`,
+   `watchdog reset`, `reset` or `hang` — the *for time* overrun and the
+   crashes, the other fault above. Its `run`, `recoveries` and `hung`
+   columns, the refused case's `FAULT` line and the `cases in` line go to
+   `cycles.txt` (step 6). `python3 -I tools/cts/pi4-console-scan.py
+   --self-test` is its test.
+
+3. **Tally every label**:
+
+   ```sh
+   tools/cts/pi4-session-tally.sh tools/cts/log/<session>/
+   ```
+
+   runs `deqp-uart-tally.py --label` inside the directory on relative names
+   only and writes every `<LABEL>.tally.txt`, printing `<LABEL>: <p> pass,
+   <f> fail, <n> notsupported, <o> other` for a complete image and `<LABEL>:
+   aborted` for every STOPPED one. A console whose label is no `# image
+   <LABEL>:` line of the tree (`PI4_TREE`, default
+   `tools/cts/pi4-gles3-tree.txt`) is refused before anything is written, so
+   run this after the previous round's re-split tree is committed.
+   `tools/cts/pi4-session-tally-selftest.sh` is its test.
+
+4. **Read `none`**, the loop's finish number, from `table.txt`:
+
+   ```sh
+   (cd tools/cts/log/<session> && python3 ../../deqp-uart-tally.py \
+       --mustpass ../../gles3-mustpass.txt --table *.console.txt > table.txt)
+   awk '/^TOTAL/{print $NF}' tools/cts/log/<session>/table.txt
+   ```
+
+   `table.txt` is the tally output with three `#` lines on top: the SPDX
+   lines and a title naming every image of the session — the acceptance
+   script reads the session's labels from that title line, and a range like
+   `S03a1..S03a4` names only its ends, so list them. `none` counts the
+   mustpass cases a console filter of the campaign covers but no console
+   holds a result line for: cases behind an abort that never began, an
+   INCOMPLETE image. Not 0 means re-split (step 5); 0 means the record
+   (step 6). `python3 tools/cts/deqp-uart-tally.py --self-test` is the
+   tally's test.
+
+5. **Re-split the labels this round aborted**, and run again. A label was
+   aborted when the tree row's case count is larger than its tally's begun
+   count (`# image <LABEL>: N` against the tally's `deqp: summary: <n>
+   cases begun`). Do not re-split a label that is done: a one-case image
+   that refused its one case and a label already cut have a result for every
+   case, and splitting them again would send the board a refusal it already
+   recorded. Round 1 names its eleven refusals in a `--refuse-file` list
+   (one `LABEL CASE` per line, `#` lines skipped); from round 2 on pass the
+   round's aborted tallies (`--tally`, one per label — a STOPPED tally's
+   last `<Status> <case>` line is its refusing case, a DONE tally is read
+   and left alone; the same names stand in the console's `FAULT` line):
+
+   ```sh
+   python3 tools/cts/pi4-gles3-resplit.py --at <sha8> tools/cts/pi4-gles3-tree.txt \
+       --refuse-file <refusals> -o tools/cts/pi4-gles3-tree.txt.new   # or --tally <session>/<LABEL>.tally.txt...
+   python3 tools/cts/check-gles3-tree.py tools/cts/pi4-gles3-tree.txt.new
+   ```
+
+   `--at <sha8>` names the commit the abort was seen at in the new rows'
+   notes. A mid-image abort needs a hand edit before the check: the record
+   checker reads a cut only when the trigger is the label's last case (its
+   rule says `the last case begun is not an abort trigger` otherwise), so
+   fold the refused case back as the old label's last case, the shape the
+   `b1b5b845` records have (`# image T14: 225 (... up to
+   units.8_units.only_cube.1, where dEQP stopped ...)`): append it to the
+   filter, raise the label's count by one, delete the one-case `<LABEL>1`
+   the tool wrote for it, and lower the header's image count by one. A
+   first-case refusal is left as the tool writes it: the label goes (its
+   tally later reads `superseded by re-split: <LABEL> -> <labels>`) and
+   `<LABEL>1` is the one-case image whose refusal the checker reads
+   `refused (one-case image)`. The check must end `check-gles3-tree: <the
+   table given>: <N> images, 42810 matched once, 0 not matched, 0 matched
+   more than once, 0 empty images` — `check-gles3-tree.py` pins each
+   `# image <LABEL>: N` count to the mustpass names its filter selects, the
+   header's `in <N> images` follows the new count (the acceptance's c1 reads
+   header and checker line against each other), and `cts-selftest.sh` check
+   19 and `check-deqp-images.py` run the same. Review the tree, commit it as
+   `tools/cts/pi4-gles3-tree.txt`, and go back to step 1 for the new labels.
+
+6. **When `none` is 0, write the record.** The session directory holds every
+   `<LABEL>.console.txt` and `<LABEL>.tally.txt` of every round, `table.txt`
+   (step 4, over all the campaign's consoles), `cycles.txt` (section 4's
+   per-image contract: image sha256, the Linux boot id before the reboot,
+   the reboot time, the seconds until Linux was back, the clean-up read-back,
+   the `cases in` line, the end line) and a README written from the tallies:
+
+   ```sh
+   python3 -I tools/cts/pi4-session-readme.py --commit <full 40-hex sha> \
+       [--times <TSV: LABEL run recoveries hangs, tab-separated>] \
+       [--causes <TSV: LABEL case cause issue>] \
+       [--with tools/cts/log/<earlier dir>]... tools/cts/log/<session>/
+   ```
+
+   The README carries the record's `commit: <sha>` line (the sha
+   `check-pi4-gles3-log.py` and `gles3-notpass.py --pi4` read) and names one
+   commit; another round's sha may appear only as prose, since the checker
+   matches every line that starts `commit` against `--commit`. `--times`
+   fills the table's run / GPU recoveries / hangs columns from the numbers
+   `pi4-console-scan.py` read (`-` for unknown; nothing is made up).
+   `--causes` adds a 'Refusing cases' table (image, case, cause, issue;
+   issue is `-`, `#N` or `draft: <title>`); a label not in the tree is
+   refused. The cut
+   is judged as `check-pi4-gles3-log.py` judges it and named in its words —
+   `; cut after abort trigger <case> (<N> begun, <K> moved to <LABELS>)` —
+   and a moved case's tally may sit in a directory of another round: pass
+   each as `--with` (by default the sibling `*-pi4-gles3-<sha8>-*`
+   directories are read). `tools/cts/pi4-session-readme-selftest.sh` is its
+   test.
+
+   ```sh
+   python3 tools/cts/check-pi4-gles3-log.py --commit <full 40-hex sha> \
+       --tree tools/cts/pi4-gles3-tree.txt tools/cts/log/<session> ...
+   ```
+
+   exits 1 for a label with no tally (`missing (<n>): <labels>`) or a tally
+   in two directories, a README commit line other than `--commit`, an
+   aborted label the cut rule does not cover (`aborted, no complete deqp
+   summary (<n>): <labels>`) and any file holding a home path, an IPv4
+   address, a `.ts.net` name or a tty device path; a cut reads
+   `info: <LABEL>: cut after abort trigger ...`, a dropped label `info:
+   superseded by re-split: <LABEL> -> <labels>`, a one-case refusal `info:
+   <LABEL>: refused (one-case image)`, and on success it prints `<N> images,
+   <N> with a tally, 0 missing, 0 duplicated, commit <sha8>`. Run over a
+   campaign that is not finished it is not green — it *names what is
+   missing*, and labels whose moved tallies live under another commit are
+   among them; the whole-tree merge is `gles3-notpass.py --pi4 <session-dir>
+   ...` (section 5). `python3 tools/cts/check-pi4-gles3-log.py --self-test`
+   is its test.
+
+   ```sh
+   tools/cts/pi4-gles3-aborts2-acceptance.sh --session tools/cts/log/<session>/ --selftests
+   ```
+
+   is plan #398's completion check, read-only (`--root <repo>` names another
+   repository's data): one `c<N> PASS|FAIL|SKIP <reason>` line per criterion
+   — c1 the tree (the checker's line and the header's count agree), c2 the
+   record (exactly one `tools/cts/log/2026-11-pi4-gles3-*-aborts2/`
+   directory, or the `--session` one, holding `README.md`, `table.txt`,
+   `cycles.txt` and a console and tally per label `table.txt` names, its
+   README commit an ancestor of origin/main), c3 `table.txt`'s TOTAL row
+   `none` column 0, c6 behind `--selftests` (`pi4-gles3-preflight-selftest.sh`,
+   `pi4-session-tally-selftest.sh`, `cts-selftest.sh`; SKIP without the
+   option) — and exit 0 only with no FAIL.
+   `tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh` is its test.
+
+   Then the redaction pass below, before the record is committed.
+
+T14 and T14a need more GPU memory than the default image has (the
+texture-unit cases; after a re-split, the new labels holding the
+`8_units` cases are of this class too). The table's `# image` line for each of them carries
+the marker `(with texture-2048.conf)`, and `tools/cts/deqp-tree-images.sh`
+reads that marker per image and adds `-DEXTRA_CONF_FILE=texture-2048.conf` for
+it (its header, "<table>"); the conf is
+`driver/samples/zephyr/deqp/texture-2048.conf`. A session does not pass it by
+hand; the dry run in section 3 shows it as the image's extra argument. If the
+tree's `# image T14` and `# image T14a` lines lack the marker, the dry run
+shows no extra argument for them: stop and add the marker to the tree
+(`tools/cts/pi4-full-tree.txt`'s `# image T5` line is the form) before
+building. The file's numbers are those of the commit the image is built
+from: at `b1b5b845` it gives 64 MiB of carve-out and 24 MiB of tiled copies,
+and T14aa built with it (RAM 178,236 KB, 67.99 %) still stopped on
+`texture.units.8_units.only_cube.3` (`no GPU memory for a tiled copy of
+2117632 bytes (16797696 of 25165824 bytes of copies live, a job open)`,
+then `no empty job holds the draw`;
+`tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts2/`), as
+`tests/v3d_units_cube_mem.rs` predicts for less than the 112 MiB / 32 MiB
+the file holds since `a6219832`.
+
+### Before a record directory is committed
+
+Run both on the directory, from the repository root:
+
+```sh
+python3 -I tools/cts/console-redact.py tools/cts/log/<dir>
+python3 -I tools/cts/console-redact.py --check-readme tools/cts/log/<dir>
+```
+
+The first redacts the consoles in place; the second checks the README: it
+carries `commit: <40-hex sha>`, the full sha of a commit on origin/main, and
+no label appears in two directories of `tools/cts/log/`.
 
 ## 7. Reading the first run against the AM62P's
 
@@ -676,3 +936,63 @@ Expected: each row's tally equal to the whole tree on `a27d69c0`
 (`records/pi4/deqp-1cf946a9/rows`: all pass), and nothing moved from Pass.
 The rows of the commands are verified against `pi4-full-tree.txt` at tip,
 0-based: D 1, FB1 4, T1 19, T3 21, TF 24.
+
+## 9. The ES 3.0 gl_test cases, the same session
+
+A GLES3 rerun also runs the ES 3.0 gl_test cases that the dEQP images do not
+cover. They are one `gl_test` image (row `GT` of `tools/cts/common-tree.txt`),
+built with `tools/cts/common-images.sh` and run with `tools/board.sh pi4 run`;
+`DEQP_WORK` and `BOARD_MUSTPASS` play no part (it is not a dEQP image). The
+environment is the west workspace of section 3 (`ZEPHYR_WS`,
+`ZEPHYR_SDK_INSTALL_DIR`, `RUSTUP_TOOLCHAIN`, optionally `WEST_VENV`) and the
+`BOARD_HOST` and `BOARD_UART` of section 4.
+
+`--cases` takes comma-separated case numbers of
+`driver/tools/pvrlab/gl_test.c` (digits and commas only; anything else is
+refused). With a comma the pi4 row gets `CONFIG_V3D_GL_TEST_CASES=<list>` (the
+cases in order on one context); with one number alone it gets
+`CONFIG_V3D_GL_TEST_CASE=<n>` (a fresh context). `--dry-run` prints the row and
+its cmake arguments and builds nothing:
+
+```sh
+HEAD8=$(git rev-parse --short=8 HEAD)
+CASES=41,42,43,44,45,46,47,48,49,51,52,54,55,57,141,196,199,200,201,202,203,204,205,206,218,221,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243      # 46 cases; not 245
+tools/cts/common-images.sh --dry-run --cases $CASES pi4 tools/cts/common-tree.txt build/gltest/pi4-$HEAD8 GT
+tools/cts/common-images.sh --cases $CASES pi4 tools/cts/common-tree.txt build/gltest/pi4-$HEAD8 GT
+tools/board.sh pi4 run build/gltest/pi4-$HEAD8/GT/zephyr/zephyr.bin records/pi4/gltest-$HEAD8 gltest
+```
+
+The image is `build/gltest/pi4-$HEAD8/GT/zephyr/zephyr.bin`; a complete build
+directory made with other `--cases` is refused (`rc=exists`), so use a new
+`<img-dir>` for each list. `run` writes
+`records/pi4/gltest-$HEAD8/<YYYYMMDD-HHMM>-gltest-<sha8>/` and prints one verdict
+line; the cases' own lines are `gl_test: case N <name>: PASS|FAIL|SKIP`, and the
+end line is `gl_test: all: ...`. Redact the records with
+`python3 -I tools/cts/console-redact.py <record dir>` (section 6) before
+anything is committed. Each run is its own tryboot; the ES 2.0 rows of
+section 8 run in the same session, before or after this image.
+
+**The list and how it was derived.** The `GT` row builds the sample's default
+list (ES 2.0 cases), so the ES 3.0 cases are named by number. The list is the
+`gl_test.c` cases that need an ES 3.0 library (their header says ES 3.0 or
+`#version 300 es`, or the dEQP-GLES3 rows they copy): the `es3*` cases 41-49,
+51, 52, 54, 55, 57 and 141, then 196, 199-206, 218, 221 and 224-243, 46 cases in
+all (the sample takes at most 64). From it come out the cases with a result in
+a Pi 4 gl_test record of the b1b5b845 run or later: none. The only Pi 4 gl_test
+record, `tools/cts/log/2026-11-pi4-gltest/` (196, 200-205), is from 2026-11-04,
+before b1b5b845 (2026-11-05), and the b1b5b845 run (2026-11-23) did not run the
+`GT` row, so nothing is subtracted and 196 and 200-205 are run again. 244
+(`w128tex`) is not in the list: it is GC7000-only and prints `SKIP` here.
+Check the list against `driver/tools/pvrlab/gl_test.c` and the records of
+`tools/cts/log/` before a run, and drop any case a newer Pi 4 record covers. A
+case that crashes the context ends the run: rerun the cases after it from a
+new list and a new `<img-dir>`.
+
+**Case 245 (`mrt4`) is left out of the list; it waits for the 4-draw-target
+(mrt4) work, because it fails to link against V3D's 3 draw buffers.** It needs four draw buffers, and
+the Pi 4's V3D answers `GL_MAX_DRAW_BUFFERS` 3 (`DRAW_TARGETS` in
+`src/backend.rs`). The knob that would make it run, `V3D_GL_TEST_MRT4` (it
+depends on `YAKOGL_TEST_KNOBS`), calls `v3d_debug_set_draw_targets(4)`, which
+does not exist in `src/v3d` yet (the mrt4 work), so an image built with the
+knob would not link. Without the knob the case prints `SKIP`: if 245 is in the
+list anyway, count that line as a SKIP, not a Pass and not a Fail.

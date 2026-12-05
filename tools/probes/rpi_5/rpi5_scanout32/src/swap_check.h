@@ -363,6 +363,7 @@ enum swap_seq_reason {
 	SWAP_SEQ_WRONG_BUFFER,   /* the plane entry names another buffer */
 	SWAP_SEQ_EMPTY,          /* no steps */
 	SWAP_SEQ_SLOT_DIFF,      /* an undeclared word of our slot changed */
+	SWAP_SEQ_NO_PICKUP,      /* DL.LACT never reached the step's head (swap_seq_judge_lact) */
 };
 
 struct swap_seq_verdict {
@@ -387,6 +388,8 @@ static inline const char *swap_seq_reason_name(enum swap_seq_reason r)
 		return "empty";
 	case SWAP_SEQ_SLOT_DIFF:
 		return "slot-word-differs";
+	case SWAP_SEQ_NO_PICKUP:
+		return "lact-no-pickup";
 	}
 	return "?";
 }
@@ -534,6 +537,355 @@ static inline struct swap_restore_verdict swap_restore_judge(const uint32_t *sav
 		v.got = read_ptr;
 	}
 	return v;
+}
+
+/* (l) DL.LACT pickup (lact-probe-a, plan #390). hvs6_dlist_swap.h judges a
+ * swap by DISPx_DL.LACT reaching the head just written (report.lact_pickup,
+ * HVS6S_ERR_LACT_PICKUP) and a restore by DL.LACT back on the firmware's
+ * LPTRS.HEADE (report.restore_lact_ok, HVS6S_ERR_RESTORE_LACT): Linux
+ * completes a flip only then (rpi:vc4_crtc.c:832-855). LPTRS reading back
+ * as written does not show that the HVS scanned the list. The probe's
+ * verdicts use these: */
+
+/* 'u3 named: yes': LPTRS names our slot after swap 1 and DL.LACT picked the
+ * slot up. */
+static inline bool swap_named(uint32_t ptr_after, uint32_t slot_word, bool lact_pickup)
+{
+	return ptr_after != SWAP_UNCLOCKED && (ptr_after & SWAP_LPTRS_MASK) == slot_word &&
+	       lact_pickup;
+}
+
+/* The sequence with each step's pickup: swap_seq_judge_hw, and step i fails
+ * with SWAP_SEQ_NO_PICKUP when pickup[i] is false (after the swap reason,
+ * before the slot and the address). pickup NULL is swap_seq_judge_hw. */
+static inline struct swap_seq_verdict swap_seq_judge_lact(const struct swap_step *st,
+							  const struct swap_slot *slots,
+							  const bool *pickup, unsigned int n,
+							  const struct swap_hw_set *hw)
+{
+	struct swap_seq_verdict v = { n != 0, n ? SWAP_SEQ_PASS : SWAP_SEQ_EMPTY, -1, SWAP_OURS,
+				      -1, 0, 0 };
+
+	if (!pickup)
+		return swap_seq_judge_hw(st, slots, n, hw);
+	for (unsigned int i = 0; i < n; i++) {
+		struct swap_seq_verdict one;
+		enum swap_reason r = swap_judge(&st[i].sample);
+
+		if (r == SWAP_OURS && !pickup[i]) {
+			v.pass = false;
+			v.reason = SWAP_SEQ_NO_PICKUP;
+			v.index = (int)i;
+			return v;
+		}
+		one = swap_seq_judge_hw(&st[i], slots ? &slots[i] : NULL, 1, hw);
+		if (!one.pass) {
+			one.index = (int)i;
+			return one;
+		}
+	}
+	return v;
+}
+
+/* True when every one of the n swaps made picked up (n 0: true). */
+static inline bool swap_pickups_all(const bool *pickup, unsigned int n)
+{
+	for (unsigned int i = 0; i < n; i++)
+		if (!pickup || !pickup[i])
+			return false;
+	return true;
+}
+
+/* The restore's DL.LACT result that S10 goes by: the final hvs6s_restore's
+ * after swaps 2.. (wrote_more), else swap 1's own restore inside hvs6s_run
+ * (ran: only swap 1 ran), else true (nothing was written, nothing to come
+ * back from). */
+static inline bool swap_restore_lact(bool wrote_more, bool ran, bool final_lact_ok,
+				     bool run_lact_ok)
+{
+	if (wrote_more)
+		return final_lact_ok;
+	if (ran)
+		return run_lact_ok;
+	return true;
+}
+
+/* Our list words go back to zero only once channel 0 is back on the
+ * firmware's list: the restore's frames passed (settled), DL.LACT came back
+ * to the firmware's head (lact_ok, a positive check), LPTRS.HEADE is the
+ * firmware's head, and neither LPTRS.HEADE nor DL.LACT is inside our span
+ * [pair, pair + words). */
+static inline bool swap_clear_ok(bool settled, bool lact_ok, uint32_t lptrs, uint32_t lact,
+				 uint32_t fw_head, uint32_t pair, uint32_t words)
+{
+	uint32_t head = lptrs & SWAP_LPTRS_MASK;
+	uint64_t p0 = pair, p1 = p0 + words;
+
+	if (!settled || !lact_ok || lptrs == SWAP_UNCLOCKED || head != fw_head)
+		return false;
+	if (head >= p0 && head < p1)
+		return false;
+	if (lact >= p0 && lact < p1)
+		return false;
+	return true;
+}
+
+/* 'u3 restore: PASS': the restore call passed (restore_ok), the firmware's
+ * words and pointer judged equal (words_pass), our words cleared, DL.LACT
+ * back on the firmware's head (lact_ok, swap_restore_lact), and every swap
+ * made picked up our list (pickups_ok, swap_pickups_all): a restore from a
+ * list the HVS never scanned shows nothing about giving the list back. */
+static inline bool swap_restore_pass(bool restore_ok, bool words_pass, bool cleared, bool lact_ok,
+				     bool pickups_ok)
+{
+	return restore_ok && words_pass && cleared && lact_ok && pickups_ok;
+}
+
+/* (v) Vblank landing (swap-lact-probe, on swap-vblank-lib). hvs6s_swap writes
+ * LPTRS just after an FRCNT step found by reads (cfg.write_at
+ * HVS6S_AT_VBLANK) and times the DL.LACT pickup with a tight loop. A swap
+ * landed in vblank when
+ *   - the vblank wait was made and found its FRCNT step (else NO_VBLANK:
+ *     HVS6S_ERR_VBLANK, LPTRS not written; NOT_TRIED for a swap made
+ *     without the wait),
+ *   - the write was in the vblank (report.write_in_vblank: right after the
+ *     step and, with a clock, within the vblank window; else NOT_IN_VBLANK),
+ *   - DL.LACT reached the new head inside the tight loop (tight_pickup; else
+ *     PICKUP_TIMEOUT: the loop ran out, whatever the slower poll found later),
+ *   - FRCNT stepped at most SWAP_VB_MAX_STEPS times from the write to the
+ *     pickup (6-bit, wrap aware) and, with a clock, the pickup came within
+ *     SWAP_VB_DT_US_MAX of the write (else MISSED_FRAME; the time bound also
+ *     catches a 6-bit FRCNT difference that aliased over 64 frames).
+ * The tight loop's frame-boundary flag (report.lact_boundary) and YLINE are
+ * printed as a record and decide nothing: the boundary depends on the
+ * assumed 667 us vblank and on where in the frame LACT changes, which the
+ * board has not shown yet; YLINE's range and direction are unproven. */
+#define SWAP_VB_MAX_STEPS 1u
+/* Two frames at 50 Hz (and so more than two at the firmware's 60 Hz): a
+ * write just after a step and a pickup at the next one stay well inside. */
+#define SWAP_VB_DT_US_MAX 40000u
+
+enum swap_vb_reason {
+	SWAP_VB_LANDED = 0,      /* in vblank, picked up within one frame step */
+	SWAP_VB_NOT_TRIED,       /* no vblank wait was made (HVS6S_AT_ONCE) */
+	SWAP_VB_NO_VBLANK,       /* no FRCNT step within the read bound; LPTRS not written */
+	SWAP_VB_NOT_IN_VBLANK,   /* the write was not right after the step */
+	SWAP_VB_PICKUP_TIMEOUT,  /* the tight loop ran out before DL.LACT reached the head */
+	SWAP_VB_MISSED_FRAME,    /* more than SWAP_VB_MAX_STEPS frames to the pickup */
+};
+
+/* One swap's vblank record, copied from hvs6s_swap's report. */
+struct swap_vblank {
+	bool tried;            /* report.vb_tried */
+	bool found;            /* report.vb_found */
+	bool swapped;          /* report.swapped: LPTRS was written */
+	bool in_vblank;        /* report.write_in_vblank */
+	bool tight_pickup;     /* report.tight_pickup */
+	bool boundary;         /* report.lact_boundary (record only) */
+	bool timed;            /* report.timed: the _ns fields are set */
+	uint32_t frcnt_write;  /* report.write_frcnt */
+	uint32_t frcnt_pickup; /* report.pickup_frcnt (at the pickup, or the last iteration) */
+	uint32_t pickup_reads; /* report.tight_reads (iterations, the pickup's index + 1) */
+	uint64_t dt_ns;        /* report.lact_dt_ns, write to pickup */
+	uint32_t read_ns;      /* report.read_ns, one register read in the tight loop */
+};
+
+static inline const char *swap_vb_reason_name(enum swap_vb_reason r)
+{
+	switch (r) {
+	case SWAP_VB_LANDED:
+		return "landed";
+	case SWAP_VB_NOT_TRIED:
+		return "not-tried";
+	case SWAP_VB_NO_VBLANK:
+		return "no-vblank";
+	case SWAP_VB_NOT_IN_VBLANK:
+		return "write-not-in-vblank";
+	case SWAP_VB_PICKUP_TIMEOUT:
+		return "pickup-timeout";
+	case SWAP_VB_MISSED_FRAME:
+		return "missed-frame";
+	}
+	return "?";
+}
+
+/* FRCNT steps from the write to the pickup, 6-bit. */
+static inline uint32_t swap_vb_steps(const struct swap_vblank *v)
+{
+	return (v->frcnt_pickup - v->frcnt_write) & SWAP_FRCNT_MASK;
+}
+
+/* In the order of the header: tried, found, in the vblank, picked up in the
+ * tight loop, within one frame step. */
+static inline enum swap_vb_reason swap_vblank_judge(const struct swap_vblank *v)
+{
+	if (!v || !v->tried)
+		return SWAP_VB_NOT_TRIED;
+	if (!v->found || !v->swapped)
+		return SWAP_VB_NO_VBLANK;
+	if (!v->in_vblank)
+		return SWAP_VB_NOT_IN_VBLANK;
+	if (!v->tight_pickup)
+		return SWAP_VB_PICKUP_TIMEOUT;
+	if (swap_vb_steps(v) > SWAP_VB_MAX_STEPS ||
+	    (v->timed && v->dt_ns > (uint64_t)SWAP_VB_DT_US_MAX * 1000u))
+		return SWAP_VB_MISSED_FRAME;
+	return SWAP_VB_LANDED;
+}
+
+/* The first of the n swaps made that did not land (its index), -1 when all
+ * landed (n 0: -1); *why its reason (why may be NULL). */
+static inline int swap_vblank_first_miss(const struct swap_vblank *v, unsigned int n,
+					 enum swap_vb_reason *why)
+{
+	for (unsigned int i = 0; i < n; i++) {
+		enum swap_vb_reason r = swap_vblank_judge(v ? &v[i] : NULL);
+
+		if (r != SWAP_VB_LANDED) {
+			if (why)
+				*why = r;
+			return (int)i;
+		}
+	}
+	if (why)
+		*why = SWAP_VB_LANDED;
+	return -1;
+}
+
+/* (p) Placement after the firmware list's END (selftests-s32b).
+ *
+ * rpi5_dlmap's map of the board (its README): channel 0's list runs from
+ * LPTRS.HEADE 672 to its END at word 928 (257 words, seven entries with VALID
+ * clear inside), word 0 is a bare END that channel 1 runs while enabled, and
+ * the memory no list uses holds a 0xb0b0b0b0 fill, not zeros. So no word
+ * value tells that a word is free: not zero, not the fill. The HVS stops
+ * reading a list at its END, so the words after the END of the firmware's
+ * list are outside it whatever they hold. Our list goes there only:
+ *   - only with an END found by the walk (no END: refused, NO_END);
+ *   - from the word after the END, never below SWAP_KEPT (words 0..31, word
+ *     0 included, are never ours), never before the END (words below HEADE
+ *     are not used even when they read zero);
+ *   - stepping past each busy span (the other channels' lists as walked to
+ *     their END, their LPTRS.HEADE and DL.LACT words); a channel whose list
+ *     was not walked to an END refuses the placement (OTHER_UNKNOWN);
+ *   - [start, start + len) inside the list memory (mem_words) and the 12-bit
+ *     LPTRS field (NO_ROOM otherwise).
+ * The caller saves the words it is about to overwrite and writes them back
+ * after the restore; this function reads no word at all. */
+#define SWAP_KEPT 32u
+#define SWAP_PLACE_BUSY_MAX 8u
+
+struct swap_span {
+	uint32_t start, words; /* words 0: no span */
+};
+
+struct swap_place_in {
+	uint32_t mem_words;         /* list memory in words (CXM_SIZE) */
+	uint32_t fw_head, fw_words; /* the firmware's walked list, END included */
+	bool end_found;             /* the walk stopped at an END (not a window) */
+	struct swap_span busy[SWAP_PLACE_BUSY_MAX];
+	unsigned int nbusy;
+	int unknown_chan;           /* >= 0: a channel not walked to an END */
+	uint32_t len;               /* our words */
+};
+
+enum swap_place_reason {
+	SWAP_PLACE_OK = 0,
+	SWAP_PLACE_BAD_ARG,       /* null, len 0, fw_words 0, nbusy too big */
+	SWAP_PLACE_NO_END,        /* the walk found no END: nothing is known free */
+	SWAP_PLACE_OTHER_UNKNOWN, /* another channel's list was not walked to an END */
+	SWAP_PLACE_NO_ROOM,       /* no room after the END inside the memory */
+};
+
+static inline const char *swap_place_reason_name(enum swap_place_reason r)
+{
+	switch (r) {
+	case SWAP_PLACE_OK: return "after-end";
+	case SWAP_PLACE_BAD_ARG: return "bad argument";
+	case SWAP_PLACE_NO_END: return "no END within the walk";
+	case SWAP_PLACE_OTHER_UNKNOWN: return "another channel's list not walked to an END";
+	case SWAP_PLACE_NO_ROOM: return "no room after the END inside the list memory";
+	}
+	return "?";
+}
+
+/* The firmware list's END word (meaningful with end_found and fw_words). */
+static inline uint32_t swap_place_end(const struct swap_place_in *in)
+{
+	return in->fw_head + in->fw_words - 1u;
+}
+
+static inline bool swap_span_hit(uint64_t a, uint64_t al, const struct swap_span *b)
+{
+	return al && b->words && a < (uint64_t)b->start + b->words && (uint64_t)b->start < a + al;
+}
+
+/* Our list's start after the firmware list's END, or the refusal. */
+static inline enum swap_place_reason swap_place_after_end(const struct swap_place_in *in,
+							  uint32_t *start)
+{
+	uint64_t st, lim;
+	bool moved = true;
+
+	if (!in || !start || !in->len || (in->end_found && !in->fw_words) ||
+	    in->nbusy > SWAP_PLACE_BUSY_MAX)
+		return SWAP_PLACE_BAD_ARG;
+	if (!in->end_found)
+		return SWAP_PLACE_NO_END;
+	if (in->unknown_chan >= 0)
+		return SWAP_PLACE_OTHER_UNKNOWN;
+	lim = in->mem_words < SWAP_LPTRS_MASK + 1u ? in->mem_words : SWAP_LPTRS_MASK + 1u;
+	st = (uint64_t)in->fw_head + in->fw_words; /* the word after the END */
+	if (st < SWAP_KEPT)
+		st = SWAP_KEPT;
+	/* each step moves st strictly up: at most nbusy + 1 passes */
+	for (unsigned int pass = 0; moved && pass <= in->nbusy; pass++) {
+		moved = false;
+		for (unsigned int i = 0; i < in->nbusy; i++) {
+			if (swap_span_hit(st, in->len, &in->busy[i])) {
+				st = (uint64_t)in->busy[i].start + in->busy[i].words;
+				moved = true;
+			}
+		}
+	}
+	for (unsigned int i = 0; i < in->nbusy; i++)
+		if (swap_span_hit(st, in->len, &in->busy[i]))
+			return SWAP_PLACE_NO_ROOM;
+	if (st + in->len > lim)
+		return SWAP_PLACE_NO_ROOM;
+	*start = (uint32_t)st;
+	return SWAP_PLACE_OK;
+}
+
+/*
+ * (h) The main thread's stack (s32-nullfix). The second board run (image of
+ * 77ddb606, Zephyr's default CONFIG_MAIN_STACK_SIZE 4096) jumped to address
+ * 0x20 with lr 0x20bd18 (idle() at zephyr/kernel/idle.c:75, the return from
+ * arch_cpu_idle()) after 'u3 named: yes'. In that image z_main_stack lies
+ * right above z_idle_stacks, and main()'s deepest chain on aarch64 (static
+ * frames, -fstack-usage) is main 1024 -> hvs6s_lines 896 -> hvs6s_diff_lines
+ * 448 -> emit_line -> printk 304 -> the immediate-mode log path (vprintk,
+ * z_log_vprintk, z_log_msg_runtime_vcreate 144 plus its package on the
+ * stack, log_output_process 128, print_formatted / cbpprintf_external,
+ * cbvprintf, __d_vfprintf 208, char_out, ...): over 4096 bytes. Swap 1's
+ * record (hvs6s_lines right after run_swap1) ran off the bottom of the main
+ * stack into the top of the idle thread's stack, over the exception frame
+ * the idle thread left there when an interrupt took it out of WFI; the
+ * next k_msleep() switched to the idle thread, whose frame returned to the
+ * overwritten ELR, 0x20.
+ *
+ * SWAP_MAIN_STACK_MIN is the least main stack the probe builds with
+ * (BUILD_ASSERT in main.c), four times the 4096 that overflowed.
+ * swap_stack_ok judges the measured stack at the end (CONFIG_INIT_STACKS,
+ * k_thread_stack_space_get): the size at least the minimum and at least
+ * SWAP_STACK_MARGIN bytes never touched.
+ */
+#define SWAP_MAIN_STACK_MIN 16384u
+#define SWAP_STACK_MARGIN 4096u
+
+static inline bool swap_stack_ok(uint32_t size, uint32_t unused)
+{
+	return size >= SWAP_MAIN_STACK_MIN && unused <= size && unused >= SWAP_STACK_MARGIN;
 }
 
 #endif /* RPI5_SCANOUT32_SWAP_CHECK_H */

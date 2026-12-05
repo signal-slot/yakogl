@@ -131,12 +131,12 @@ fn build(tex: SampledTexture) -> Built {
 /// FBO, or (`flip_y`) into the window surface, whose draws flip the
 /// viewport and the front face as the GL core asks for a window.
 fn build_draw(tex: Option<SampledTexture>, vs_tex: Option<SampledTexture>, flip_y: bool) -> Built {
-    build_textures(tex.as_slice(), vs_tex, flip_y)
+    build_textures(tex.as_slice(), vs_tex.as_slice(), flip_y)
 }
 
-/// The same frame with `textures` for the fragment stage, texture i at
-/// index i of its tables.
-fn build_textures(textures: &[SampledTexture], vs_tex: Option<SampledTexture>, flip_y: bool) -> Built {
+/// The same frame with `textures` for the fragment stage and `vs_textures`
+/// for the vertex stage, texture i at index i of its stage's tables.
+fn build_textures(textures: &[SampledTexture], vs_textures: &[SampledTexture], flip_y: bool) -> Built {
     let (mut desc_m, mut code_m, mut spd_m, mut ctx_m) =
         (vec![0u8; 0x4000], vec![0u8; 0x800], vec![0u8; 0x100], vec![0u8; 0x200]);
     let mut words = vec![0u64; 512];
@@ -157,7 +157,7 @@ fn build_textures(textures: &[SampledTexture], vs_tex: Option<SampledTexture>, f
         let mut code = Arena::new("code", 0x7fff_ffff_c000, &mut code_m).unwrap();
         let mut spds = Arena::new("spds", SPDS, &mut spd_m).unwrap();
         let bin = [0u8; 128];
-        let vs_meta = ShaderMeta { samples_texture: vs_tex.is_some(), ..meta(ShaderStage::VERTEX) };
+        let vs_meta = ShaderMeta { samples_texture: !vs_textures.is_empty(), ..meta(ShaderStage::VERTEX) };
         let fs_meta = ShaderMeta { samples_texture: !textures.is_empty(), ..meta(ShaderStage::FRAGMENT) };
         let vs = upload_program(&mut code, &mut spds, &bin, vs_meta).unwrap();
         let fs = upload_program(&mut code, &mut spds, &bin, fs_meta).unwrap();
@@ -191,7 +191,7 @@ fn build_textures(textures: &[SampledTexture], vs_tex: Option<SampledTexture>, f
             front_cw: false,
             cull: Cull::None,
             textures,
-            vs_texture: vs_tex,
+            vs_textures,
             blend: None,
             polygon_offset: None,
             occlusion_query: None,
@@ -420,7 +420,7 @@ fn a_texture_and_its_shader_must_agree() {
         front_cw: false,
         cull: Cull::None,
         textures,
-        vs_texture: None,
+        vs_textures: &[],
         blend: None,
         polygon_offset: None,
         occlusion_query: None,
@@ -694,7 +694,7 @@ const VTX: &str = include_str!("../../tools/mali/board-dump/vtxgrid-2026-10-20.t
 /// sampled by the vertex shader (`texture2DLod` in vtxgrid_vs.vert), built
 /// with the levels where Mesa put them and the storage the backend gives
 /// the GL core's GL_RGB (RGBA8 read through the RGB1 swizzle,
-/// backend.rs `sampled_texture`). Entries 3 (samplers) and 4 (textures) of
+/// backend.rs `texture_of`). Entries 3 (samplers) and 4 (textures) of
 /// the vertex resource table, which both IDVS programs read, the sampler,
 /// the texture descriptor and its five planes are the dump's but for the
 /// named causes.
@@ -1008,6 +1008,75 @@ fn a_cube_map_s_planes_are_face_major() {
     assert_eq!(build(flat).layout.fs_plane.expect("the planes").len, GenericPlane::LENGTH);
 }
 
+/// The `cube_noseam` view of a cube map (docs/notes/mali-cube-noseam.md;
+/// src/mali/backend.rs `cube_as_layers`): the same cube with
+/// [`SampledTexture::array`] set is the 2D array of its six faces. Its
+/// texture descriptor is the cube's with `Dimension` 2D and `Array size` 6
+/// (the form the shim's texmore_206_array trace pins for a 2D array), its 30
+/// planes are the cube's, in the cube's face-major order, and its sampler in
+/// an ES 2.0 context is the cube's with `Seamless Cube Map` set: GL's three
+/// wrap modes stay, so the unit wraps and filters inside the face. The back
+/// end's `cube_as_layers` makes that view of a cube with a LINEAR filter;
+/// of a cube with NEAREST taps only it clamps S and T to the edge (the texel
+/// the cube look-up reads), and it leaves a texture that is not a cube alone.
+#[test]
+fn a_cube_read_as_six_layers_keeps_its_planes() {
+    let mut level = [TextureLevel::default(); MAX_TEXTURE_LEVELS];
+    let offsets = [0u64, 6144, 9216, 10752, 11520];
+    for (l, lv) in level.iter_mut().enumerate().take(5) {
+        *lv = TextureLevel { gpu: TEXELS + offsets[l], row_stride: 64 };
+    }
+    let cube = SampledTexture {
+        width: 16,
+        height: 16,
+        faces: 6,
+        level,
+        levels: 5,
+        mipmap: MipmapMode::TRILINEAR,
+        wrap_r: WrapMode::REPEAT,
+        ..texture_of("linear_repeat")
+    };
+    let layers = SampledTexture { array: true, ..cube };
+    assert!(cube.is_cube() && !layers.is_cube());
+    assert_eq!(layers.plane_count(), 30);
+    assert_eq!(layers.texture(DESC), Texture { dimension: TextureDimension::_2D, array_size: 6, ..cube.texture(DESC) });
+    assert_eq!(cube.texture(DESC).dimension, TextureDimension::CUBE);
+    for f in 0..6 {
+        for l in 0..5 {
+            assert_eq!(layers.plane(f, l), cube.plane(f, l), "face {f} level {l}");
+        }
+    }
+    let es2 = cube.sampler_with(false);
+    assert_eq!(
+        (es2.seamless_cube_map, es2.wrap_mode_s, es2.wrap_mode_t, es2.wrap_mode_r),
+        (false, WrapMode::REPEAT, WrapMode::REPEAT, WrapMode::REPEAT)
+    );
+    assert_eq!(layers.sampler_with(false), Sampler { seamless_cube_map: true, ..es2 });
+    /* the back end's view: this one for a LINEAR filter, S and T clamped
+     * for NEAREST taps, and nothing for a 2D texture */
+    assert!(!cube.min_nearest || !cube.mag_nearest);
+    assert_eq!(super::backend::cube_as_layers(cube).sampler_with(false), layers.sampler_with(false));
+    assert_eq!(super::backend::cube_as_layers(cube).texture(DESC), layers.texture(DESC));
+    let nearest = SampledTexture { min_nearest: true, mag_nearest: true, ..cube };
+    let view = super::backend::cube_as_layers(nearest);
+    assert!(view.array && view.plane_count() == 30);
+    assert_eq!(
+        view.sampler_with(false),
+        Sampler {
+            seamless_cube_map: true,
+            wrap_mode_s: WrapMode::CLAMP_TO_EDGE,
+            wrap_mode_t: WrapMode::CLAMP_TO_EDGE,
+            ..nearest.sampler_with(false)
+        }
+    );
+    let flat = SampledTexture { faces: 1, ..cube };
+    assert_eq!(super::backend::cube_as_layers(flat).sampler_with(false), flat.sampler_with(false));
+    assert!(!super::backend::cube_as_layers(flat).array);
+    /* the frame takes it, and writes the cube's 30 planes */
+    let b = build_draw(None, Some(layers), false);
+    assert_eq!(b.layout.vs_plane.expect("the planes").len, 30 * GenericPlane::LENGTH);
+}
+
 /// A vertex shader that samples and a draw without a vertex texture (or
 /// the other way round) is refused, as for the fragment stage.
 #[test]
@@ -1050,7 +1119,7 @@ fn a_vertex_texture_and_its_shader_must_agree() {
     let mut desc = Arena::new("desc", DESC, &mut desc_m).unwrap();
     let mut cs = Stream::new(&mut words, 92);
     let mut open = begin_frame(&mut desc, &mut cs).unwrap();
-    let draw = |vs, vs_texture| DrawCall {
+    let draw = |vs, vs_textures| DrawCall {
         sample_mask: 0xf,
         vs,
         fs: &fs,
@@ -1072,7 +1141,7 @@ fn a_vertex_texture_and_its_shader_must_agree() {
         front_cw: false,
         cull: Cull::None,
         textures: &[],
-        vs_texture,
+        vs_textures,
         blend: None,
         polygon_offset: None,
         occlusion_query: None,
@@ -1082,9 +1151,10 @@ fn a_vertex_texture_and_its_shader_must_agree() {
     let mut misaligned = texture_of("nearest_clamp");
     misaligned.level[0] = TextureLevel { gpu: TEXELS + 32, row_stride: ROW_STRIDE };
     for (d, want) in [
-        (draw(&vs_tex, None), FrameError::Invalid(INVALID_TEXTURE)),
-        (draw(&vs_plain, Some(texture_of("nearest_clamp"))), FrameError::Invalid(INVALID_TEXTURE)),
-        (draw(&vs_tex, Some(misaligned)), FrameError::Invalid(INVALID_TEXTURE_ALIGN)),
+        (draw(&vs_tex, &[][..]), FrameError::Invalid(INVALID_TEXTURE)),
+        (draw(&vs_plain, &[texture_of("nearest_clamp")][..]), FrameError::Invalid(INVALID_TEXTURE)),
+        (draw(&vs_tex, &[misaligned][..]), FrameError::Invalid(INVALID_TEXTURE_ALIGN)),
+        (draw(&vs_tex, &[texture_of("nearest_clamp"), misaligned][..]), FrameError::Invalid(INVALID_TEXTURE_ALIGN)),
     ] {
         let got = add_draw(&mut open, &mut desc, &mut cs, &ctx, &target, false, &d).map(|_| ());
         assert_eq!(got.map_err(|e| format!("{e}")), Err(format!("{want}")));
@@ -1617,7 +1687,7 @@ fn check_shim_tables(name: &'static str, trace: &str, textures: &[SampledTexture
             assert_eq!(trace::bytes(&mem, va, packed.len()), packed, "{name}: {what} at {va:#x} is not Mesa's words");
         }
     };
-    let b = build_textures(textures, None, false);
+    let b = build_textures(textures, &[], false);
     let ours = |gpu: u64, len: usize| b.desc[(gpu - DESC) as usize..(gpu - DESC) as usize + len].to_vec();
     let table = ours(b.layout.fs_resources.expect("a fragment resource table").gpu, 7 * Resource::LENGTH);
     let entry = |i: usize| Resource::unpack(table[16 * i..16 * i + 16].try_into().unwrap()).unwrap();
@@ -2055,7 +2125,7 @@ fn a_volume_is_neither_a_cube_nor_an_array() {
     assert!(!v.is_cube(), "six slices are not six faces");
     assert_eq!((v.texture(0).dimension, v.texture(0).array_size), (TextureDimension::_3D, 1));
     assert_eq!(v.sampler().wrap_mode_r, WrapMode::CLAMP_TO_EDGE);
-    let b = build_textures(&[v, stacked(TEXELS + 0x4000, 8, 3, 1, WrapMode::REPEAT)], None, false);
+    let b = build_textures(&[v, stacked(TEXELS + 0x4000, 8, 3, 1, WrapMode::REPEAT)], &[], false);
     let planes = b.layout.fs_plane.expect("the planes");
     assert_eq!(planes.len, (2 + 3) * GenericPlane::LENGTH, "a volume's plane a level, an array's a layer");
     let plane = |k: u64| {
@@ -2075,7 +2145,7 @@ fn several_textures_planes_follow_one_another() {
     let cubeish = stacked(TEXELS + 0x1000, 8, 6, 1, WrapMode::REPEAT);
     assert!(!cubeish.is_cube() && cubeish.texture(0).dimension == TextureDimension::_2D);
     assert_eq!(cubeish.sampler().wrap_mode_r, WrapMode::REPEAT, "an array's R wrap is GL's");
-    let b = build_textures(&[a, cubeish], None, false);
+    let b = build_textures(&[a, cubeish], &[], false);
     let planes = b.layout.fs_plane.expect("the planes");
     assert_eq!(planes.len, (3 * 2 + 6) * GenericPlane::LENGTH);
     let textures = b.layout.fs_texture.expect("the textures");
@@ -2418,4 +2488,286 @@ fn fragment_cube_samplers_follow_the_context() {
             assert_eq!(tex.sampler(), got, "{case}: the report-es2 build is the ES 2.0 context");
         }
     }
+}
+
+/// Field `key` of the first descriptor of entry `entry` of a `.desc`'s
+/// `table` ("Varying" or "Position") resource table.
+fn desc_entry_field(desc: &str, table: &str, entry: usize, key: &str) -> String {
+    let lines: Vec<&str> = desc.lines().collect();
+    let at = lines
+        .iter()
+        .position(|l| l.starts_with(&format!("{table} resource table @")))
+        .unwrap_or_else(|| panic!("a {table} table"));
+    let e = at + lines[at..].iter().position(|l| l.trim() == format!("Entry {entry}:")).expect("the entry");
+    let prefix = format!("{key}: ");
+    lines[e + 1..]
+        .iter()
+        .take_while(|l| !l.trim_start().starts_with("Entry ") && !l.contains("resource table @"))
+        .find_map(|l| l.trim().strip_prefix(prefix.as_str()))
+        .unwrap_or_else(|| panic!("{key} in {table} entry {entry}"))
+        .to_string()
+}
+
+/// A vertex shader that reads a sampler2D and a samplerCube (dEQP-GLES2
+/// uniform_api.value.assigned.*.render.*.sampler2D_samplerCube_vertex,
+/// #11308): both are built into the vertex stage's tables as Mesa builds a
+/// stage's (`panfrost_emit_texture_descriptors` and
+/// `panfrost_emit_sampler_descriptors`, Mesa 26.2.1 pan_cmdstream.c:
+/// 1935-1985 and 2024-2043, called per stage): one texture array and one
+/// sampler array, texture i and its sampler at index i, entries 3 and 4 of
+/// the vertex resource table two descriptors each (the stage's
+/// `sampler_count` and `sampler_view_count`, :1940-1942, 2029-2034).
+///
+/// What Mesa writes for each, against references of one texture a stage:
+/// texture 0 is tex.c's 8x8 RGBA8 at LINEAR and REPEAT, whose sampler is
+/// the board's Mesa sampler byte for byte (tools/mali/board-dump/
+/// tex-2026-10-19.txt, `linear_repeat`; a linear sampler has no named
+/// difference there) and whose descriptor is the board's but for the
+/// planes' address; texture 1 is the 32x32 cube of six levels of tex-refs'
+/// vertex cube `filtering.linear_linear_repeat` (tools/mali/testdata/
+/// pan_tex_ref/vcube.filtering.linear_linear_repeat.desc): its sampler is
+/// Mesa's in this build's context (`vertex_cube_samplers_are_mesa_s`'s
+/// rule) and its descriptor has Mesa's `Dimension: Cube`, extent, levels
+/// and `Array size`: each texture its own dimension and sampler. Each
+/// descriptor, sampler and plane list is also the bytes the same texture
+/// builds alone in the vertex stage, but for the planes' address. Mesa's
+/// own two-texture draw (vs2tex-ref, tools/mali/testdata/vs_tex2d_cube*)
+/// was not in the tree when this test was written.
+#[test]
+fn a_vertex_shader_s_2d_and_cube_textures_are_mesa_s() {
+    /* one resource-table descriptor (pan_encoder.h:232-243) */
+    const DESCRIPTOR: u64 = 0x20;
+    let (case, desc) = VCUBE.iter().find(|(c, _)| *c == "filtering.linear_linear_repeat").expect("the case");
+    /* the cube's six levels after the 2D texels, each level's six faces
+     * stacked at its row pitch (`face_gpu`), 64-byte rows at least */
+    let mut cube = vcube_texture(desc);
+    let mut at = TEXELS + 0x1000;
+    for l in 0..cube.levels {
+        let stride = (4 * (cube.width >> l).max(1)).max(ROW_STRIDE);
+        cube.level[l as usize] = TextureLevel { gpu: at, row_stride: stride };
+        at += 6 * u64::from((cube.height >> l).max(1)) * u64::from(stride);
+    }
+    assert!(cube.is_cube(), "{case}");
+    let tex2d = texture_of("linear_repeat");
+    let both = [tex2d, cube];
+    let b = build_textures(&[], &both, false);
+    let ours = |gpu: u64, len: usize| b.desc[(gpu - DESC) as usize..(gpu - DESC) as usize + len].to_vec();
+    let entry = |t: &[u8], i: usize| Resource::unpack(t[16 * i..16 * i + 16].try_into().unwrap()).unwrap();
+    let table = ours(b.layout.vs_resources.expect("a vertex resource table").gpu, 7 * Resource::LENGTH);
+    let (o_sampler, o_texture) = (entry(&table, 3), entry(&table, 4));
+    assert!(b.layout.fs_texture.is_none(), "the fragment shader samples nothing here");
+
+    /* entries 3 and 4: two descriptors each, as Mesa's stage tables */
+    assert_eq!(o_sampler.address, b.layout.vs_sampler.expect("the samplers").gpu);
+    assert_eq!(o_texture.address, b.layout.vs_texture.expect("the texture descriptors").gpu);
+    for r in [o_sampler, o_texture] {
+        assert!(r.contains_descriptors);
+        assert_eq!(r.size, 2 * DESCRIPTOR, "two descriptors");
+    }
+    /* Mesa's entry of one descriptor */
+    assert_eq!(hex(&desc_entry_field(desc, "Position", 3, "Size")), DESCRIPTOR);
+    assert_eq!(hex(&desc_entry_field(desc, "Position", 4, "Size")), DESCRIPTOR);
+    let planes = b.layout.vs_plane.expect("the planes");
+    assert_eq!(planes.len, (1 + 36) * GenericPlane::LENGTH, "the 2D level's plane, then the cube's 36");
+
+    /* the samplers, index i texture i's */
+    let samplers = ours(o_sampler.address, 2 * Sampler::LENGTH);
+    let board = trace::memory_of(TEX, "linear_repeat");
+    let regs = regs_at_idvs(&trace::cs_words(TEX, "linear_repeat").iter().map(|w| w.word).collect::<Vec<_>>());
+    let fs_srt = (u64::from(regs[0][&4]) | u64::from(regs[0][&5]) << 32) & !63;
+    let board_table = trace::bytes(&board, fs_srt, 7 * Resource::LENGTH);
+    let (m_sampler, m_texture) = (entry(&board_table, 3), entry(&board_table, 4));
+    assert_eq!(
+        samplers[..Sampler::LENGTH],
+        trace::bytes(&board, m_sampler.address, Sampler::LENGTH)[..],
+        "sampler 0: the board's 2D LINEAR/REPEAT sampler"
+    );
+    let mesa = shim_sampler(desc_sampler(desc, "Position"));
+    let mesa_cube = if SEAMLESS_CUBE_MAP {
+        mesa
+    } else {
+        Sampler {
+            seamless_cube_map: false,
+            wrap_mode_s: cube.wrap_s,
+            wrap_mode_t: cube.wrap_t,
+            wrap_mode_r: WrapMode::REPEAT,
+            ..mesa
+        }
+    };
+    assert_eq!(samplers[Sampler::LENGTH..], mesa_cube.pack().unwrap()[..], "sampler 1: Mesa's cube sampler");
+
+    /* the texture descriptors, index i texture i's */
+    let textures = ours(o_texture.address, 2 * Texture::LENGTH);
+    let t0 = Texture::unpack(textures[..Texture::LENGTH].try_into().unwrap()).unwrap();
+    let t1 = Texture::unpack(textures[Texture::LENGTH..].try_into().unwrap()).unwrap();
+    assert_eq!((t0.surfaces, t1.surfaces), (planes.gpu, planes.gpu + GenericPlane::LENGTH as u64));
+    let mut want0 = trace::bytes(&board, m_texture.address, Texture::LENGTH);
+    want0[0x10..0x18].copy_from_slice(&planes.gpu.to_le_bytes());
+    assert_eq!(textures[..Texture::LENGTH], want0[..], "texture 0: the board's but for the planes' address");
+    assert_eq!((t0.dimension, t1.dimension), (TextureDimension::_2D, TextureDimension::CUBE));
+    let field = |k| desc_entry_field(desc, "Position", 4, k);
+    assert_eq!(field("Dimension"), "Cube");
+    let num = |k| field(k).parse::<u32>().unwrap();
+    assert_eq!(
+        (t1.width, t1.height, t1.levels, t1.array_size, t1.depth),
+        (num("Width"), num("Height"), num("Levels"), num("Array size"), num("Depth")),
+        "texture 1: Mesa's cube extent, levels and array size"
+    );
+
+    /* each texture alone in the vertex stage: the same descriptor, sampler
+     * and planes, the planes elsewhere */
+    let mut plane_at = 0u64;
+    for (i, tex) in both.iter().enumerate() {
+        let one = build_textures(&[], std::slice::from_ref(tex), false);
+        let one_bytes = |gpu: u64, len: usize| one.desc[(gpu - DESC) as usize..(gpu - DESC) as usize + len].to_vec();
+        let one_planes = one.layout.vs_plane.expect("the planes");
+        let n = tex.plane_count() as usize * GenericPlane::LENGTH;
+        assert_eq!(one_planes.len, n);
+        assert_eq!(ours(planes.gpu + plane_at, n), one_bytes(one_planes.gpu, n), "texture {i}'s planes");
+        let mut t = one_bytes(one.layout.vs_texture.unwrap().gpu, Texture::LENGTH);
+        t[0x10..0x18].copy_from_slice(&(planes.gpu + plane_at).to_le_bytes());
+        assert_eq!(textures[i * Texture::LENGTH..(i + 1) * Texture::LENGTH], t[..], "texture {i}'s descriptor");
+        assert_eq!(
+            samplers[i * Sampler::LENGTH..(i + 1) * Sampler::LENGTH],
+            one_bytes(one.layout.vs_sampler.unwrap().gpu, Sampler::LENGTH)[..],
+            "texture {i}'s sampler"
+        );
+        plane_at += n as u64;
+    }
+    eprintln!("mali vertex sampler2D + samplerCube: two descriptors a table, Mesa's samplers and dimensions");
+}
+
+/// cube-ref's drm-shim references of issue #7489 (tools/mali/testdata/
+/// vs_cube_edge_ref.sh): the vertex-stage cube of dEQP-GLES2
+/// texture.vertex.cube.filtering.linear_mipmap_linear_{linear,nearest}_repeat
+/// and .wrap.repeat_repeat near the +X face's edge (`vs_cube_edge`, M.1 row
+/// 5) and of shaders.texture_functions.vertex.texturecubelod (`cube_lod_vs`,
+/// row 11), each drawn by Mesa 26.2.1 in its ES 3 context (`es3`) and under
+/// `MESA_GLES_VERSION_OVERRIDE=2.0` (`es2`, no seamless filtering).
+const VS_CUBE_EDGE: [(&str, &str); 6] = {
+    macro_rules! cases {
+        ($($c:literal)*) => {
+            [$(($c, include_str!(concat!("../../tools/mali/testdata/", $c, ".desc"))),)*]
+        };
+    }
+    cases!(
+        "vs_cube_edge.lml_linear_repeat.edge.es2" "vs_cube_edge.lml_linear_repeat.edge.es3"
+        "vs_cube_edge.lml_nearest_repeat.edge.es2" "vs_cube_edge.lml_nearest_repeat.edge.es3"
+        "cube_lod_vs.lmn_linear_repeat.es2" "cube_lod_vs.lmn_linear_repeat.es3"
+    )
+};
+
+/// The raw words a `.desc`'s `words` block gives for entry `entry` of
+/// `table`: "  <table> entry <entry> <Kind> @<address>: w0 .. w7".
+fn desc_raw(desc: &str, table: &str, entry: u32) -> Vec<u8> {
+    let prefix = format!("  {table} entry {entry} ");
+    let line = desc.lines().find(|l| l.starts_with(&prefix)).unwrap_or_else(|| panic!("{table} entry {entry}'s words"));
+    quoted_words(line.split_once(": ").expect("the words").1)
+}
+
+/// Each plane's last word under the Position table's texture in a `.desc`'s
+/// `words` block ("    plane i: .."), the plane's extent less one, height in
+/// the high half.
+fn desc_plane_extents(desc: &str) -> Vec<(u32, u32)> {
+    desc.lines()
+        .skip_while(|l| !l.starts_with("  Position entry 4 "))
+        .skip(2)
+        .map_while(|l| l.strip_prefix("    plane "))
+        .map(|l| {
+            let w = u32::from_str_radix(l.split_whitespace().last().expect("a word"), 16).unwrap();
+            ((w & 0xffff) + 1, (w >> 16) + 1)
+        })
+        .collect()
+}
+
+/// The reference's cube as the back end describes it: the header's
+/// "cube WxH, N levels, RGB|RGBA" and the GL state [`vcube_texture`] reads,
+/// each level's six faces stacked at its row pitch (`face_gpu`), a GL_RGB
+/// map in RGBA8 storage read RGB1 (the GL core's storage).
+fn edge_cube(desc: &str) -> SampledTexture {
+    let head = desc.lines().next().expect("a header");
+    let (_, rest) = head.split_once(": cube ").expect("a cube header");
+    let mut parts = rest.split(", ");
+    let (w, h) = parts.next().unwrap().split_once('x').unwrap();
+    let levels: u32 = parts.next().unwrap().strip_suffix(" levels").unwrap().parse().unwrap();
+    let rgb = parts.next().unwrap().starts_with("RGB;");
+    let mut cube = SampledTexture {
+        width: w.parse().unwrap(),
+        height: h.parse().unwrap(),
+        levels,
+        swizzle: if rgb { SWIZZLE_RGB1 } else { SWIZZLE_RGBA },
+        ..vcube_texture(desc)
+    };
+    let mut at = TEXELS;
+    for l in 0..levels {
+        let (lw, lh) = cube.extent(l);
+        let stride = (4 * lw).max(ROW_STRIDE);
+        cube.level[l as usize] = TextureLevel { gpu: at, row_stride: stride };
+        at += 6 * u64::from(lh) * u64::from(stride);
+    }
+    cube
+}
+
+/// Issue #7489 (M.1 rows 5 and 11), pinned at the tip: the vertex cube's
+/// sampler, texture descriptor and planes are Mesa's in both contexts, word
+/// for word against the drm-shim's raw words, so the board's wrong pixels
+/// come from no word the Mali back end writes. In `es2` the sampler is
+/// `Seamless Cube Map` clear with GL's REPEAT on S, T and R
+/// (`sampler_with(false)`, this build's `sampler()` under `report-es2`), in
+/// `es3` seamless with all three clamped (`sampler_with(true)`). The texture
+/// descriptor is Mesa's field for field but for two by design: our storage is
+/// linear (`Texel interleave` clear, Mesa's planes are AFBC) and a GL_RGB map
+/// is RGBA8 read RGB1 (Mesa: RGB8 read RGB1); the swizzle, extent, levels,
+/// LOD range and `Array size` are equal. The planes are face-major and
+/// level-minor with Mesa's extents in Mesa's order.
+///
+/// What is left is the hardware: a cube that is not seamless does not wrap
+/// a LINEAR tap inside the face as ES 2.0 3.7.5 and dEQP-GLES2's reference
+/// do (cube-inv's host model; cube-seam-probe's board draw, where seamless
+/// filtering or a clamped R moves no case the right way). The fix reads such
+/// a cube as a six-layer 2D array (docs/notes/mali-cube-textures.md section
+/// (l)), which needs a keyed look-up in src/shaderc/online/mali and the key
+/// passed through src/gl; when it lands this pin changes with it.
+#[test]
+fn vertex_cube_edge_and_cube_lod_words_are_mesa_s_in_both_contexts() {
+    for (case, desc) in VS_CUBE_EDGE {
+        let es2 = case.ends_with(".es2");
+        let tex = edge_cube(desc);
+        assert!(tex.is_cube(), "{case}");
+        let s = tex.sampler_with(!es2);
+        for table in ["Position", "Varying"] {
+            assert_eq!(s.pack().unwrap()[..], desc_raw(desc, table, 3)[..], "{case}: the {table} table's sampler");
+        }
+        assert_eq!(s.seamless_cube_map, !es2, "{case}");
+        let wrap = if es2 { WrapMode::REPEAT } else { WrapMode::CLAMP_TO_EDGE };
+        assert_eq!((s.wrap_mode_s, s.wrap_mode_t, s.wrap_mode_r), (wrap, wrap, wrap), "{case}");
+        if es2 == crate::REPORT_ES2 {
+            assert_eq!(tex.sampler(), s, "{case}: this build's context");
+        }
+
+        let raw = desc_raw(desc, "Position", 4);
+        assert_eq!(raw, desc_raw(desc, "Varying", 4), "{case}: the two vertex tables");
+        let mesa = Texture::unpack(raw[..].try_into().unwrap()).unwrap();
+        let t = tex.texture(mesa.surfaces);
+        assert!(mesa.texel_interleave && !t.texel_interleave, "{case}: Mesa's AFBC, our linear rows");
+        if tex.swizzle == SWIZZLE_RGBA {
+            assert_eq!(t.format, mesa.format, "{case}: RGBA8 UNORM");
+        }
+        assert_eq!(
+            t,
+            Texture { texel_interleave: false, format: t.format, ..mesa },
+            "{case}: Mesa's texture descriptor but for the storage"
+        );
+        assert_eq!(t.dimension, TextureDimension::CUBE, "{case}");
+
+        let planes = desc_plane_extents(desc);
+        assert_eq!(planes.len(), tex.plane_count() as usize, "{case}: Levels x 6 planes");
+        for (i, extent) in planes.iter().enumerate() {
+            let (face, l) = (i as u32 / tex.levels, i as u32 % tex.levels);
+            let p = tex.plane(face, l);
+            assert_eq!((p.width, p.height), *extent, "{case}: plane {i} (face {face}, level {l})");
+            assert_eq!(p.pointer, tex.face_gpu(face, l), "{case}: plane {i}");
+        }
+    }
+    eprintln!("mali vertex cube edge and texturecubelod: {} references word for word", VS_CUBE_EDGE.len());
 }

@@ -24,15 +24,15 @@
 //! whichever class the specification path picked, and a fix to `sized_format`
 //! moves all of them together.
 //!
-//! What the integration tip does today, with this file's stand-in back end
-//! (it draws no RGBA32F surface): every path stores GL_RGBA32F as RGBA16F halves.
-//! 1.0e-8 is stored 0, 65520.0 as 65504 (0x7bff), 1/3 as 0x3555. The correct
-//! value is the 32-bit class `GLES_TEXFMT_RGBA32F`, four 32-bit words a texel
-//! holding the uploaded floats' own bits, `texture::return_32` true. The tests
-//! named `..._flip_when_<path>_is_32_bit` assert today's halves and flip with
-//! the fix. The unpack tests put 7.0 in every texel the parameters skip, so a
-//! first texel equal to `VALUES` shows the skip was applied; the controls
-//! (GL_RGBA16F) do not flip.
+//! Until plan #428's fix-tex-spec every path stored GL_RGBA32F as RGBA16F
+//! halves on the V3D (1.0e-8 as 0, 65520.0 as 65504 (0x7bff), 1/3 as 0x3555),
+//! and these tests pinned that. Since the V3D opts into `rgba32f_own_class`
+//! (tests/es3_tex_spec_pi4_v3d.rs) every path stores the 32-bit class
+//! `GLES_TEXFMT_RGBA32F`, four 32-bit words a texel holding the uploaded
+//! floats' own bits, `texture::return_32` true; the tests assert that now.
+//! The unpack tests put 7.0 in every texel the parameters skip, so a first
+//! texel equal to `VALUES` shows the skip was applied; the controls
+//! (GL_RGBA16F) are unchanged.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_rgba32f_paths_v3d
@@ -45,7 +45,7 @@ use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::*;
 use yakogl::gl::consts::*;
 use yakogl::gl::draw::*;
-use yakogl::gl::es3_formats::{f32_to_half, half_to_f32};
+use yakogl::gl::es3_formats::f32_to_half;
 use yakogl::gl::program::*;
 use yakogl::gl::shader::*;
 use yakogl::gl::state::*;
@@ -250,9 +250,6 @@ fn draw_sampling(sampler: &str) {
 /// a third, and a tenth.
 const VALUES: [f32; 4] = [1.0e-8, 65520.0, 1.0 / 3.0, 0.1];
 
-/// What the GL core stores of `VALUES` as halves (65520.0 clamps to 0x7bff).
-const STORED: [u16; 4] = [0x0000, 0x7bff, 0x3555, 0x2e66];
-
 /// What the texels the unpack parameters skip hold.
 const SKIPPED: [f32; 4] = [7.0; 4];
 
@@ -417,103 +414,103 @@ fn halves(texel: &[u8]) -> [u16; 4] {
     core::array::from_fn(|i| u16::from_ne_bytes([texel[i * 2], texel[i * 2 + 1]]))
 }
 
-/// Today: the bind is the half-float class at the 16-bit TMU output and the
-/// first texel is `VALUES` rounded to halves.
-fn assert_halves_today(shape: Shape, spec: Spec, u: Unpack) {
+fn floats(texel: &[u8]) -> [f32; 4] {
+    core::array::from_fn(|i| f32::from_ne_bytes(texel[i * 4..i * 4 + 4].try_into().unwrap()))
+}
+
+/// The bind is the 32-bit float class at the 32-bit TMU output and the first
+/// texel is `VALUES`' own bits.
+fn assert_32_bit(shape: Shape, spec: Spec, u: Unpack) {
     let (b, texel) = drawn(shape, GL_RGBA32F, spec, VALUES, u);
     let at = format!("{shape:?} {spec:?} {u:?}");
-    assert_eq!(b.format, GLES_TEXFMT_RGBA16F, "{at}: flip to GLES_TEXFMT_RGBA32F");
-    assert!(!texture::return_32(&b), "{at}: the 16-bit TMU output; flip to true");
+    assert_eq!(b.format, GLES_TEXFMT_RGBA32F, "{at}: the 32-bit class");
+    assert!(texture::return_32(&b), "{at}: the 32-bit TMU output");
     assert_eq!(b.incomplete, 0, "{at}: complete");
-    assert_eq!(halves(&texel), STORED, "{at}: halves; flip to the f32 bit patterns of VALUES");
-    let back = halves(&texel).map(half_to_f32);
-    assert_eq!(back[0], 0.0, "{at}: 1.0e-8 is lost");
-    assert_eq!(back[1], 65504.0, "{at}: 65520.0 saturates to the largest half");
-    assert_ne!(back[2], VALUES[2], "{at}: 1/3 is not itself any more");
+    assert_eq!(floats(&texel).map(f32::to_bits), VALUES.map(f32::to_bits), "{at}: the floats' bits");
 }
 
 /* ------------------------------------------------------------------------ */
 
 /// texture.specification.texstorage2d (and cube): glTexStorage2D of
-/// GL_RGBA32F, then glTexSubImage2D. Today halves; the correct value is the
-/// 32-bit class with the floats' own bits.
+/// GL_RGBA32F, then glTexSubImage2D: the 32-bit class with the floats' own
+/// bits.
 #[test]
-fn texstorage2d_rgba32f_is_halves_flip_when_texstorage2d_is_32_bit() {
+fn texstorage2d_rgba32f_is_32_bit() {
     let _g = context();
     for shape in [Shape::D2, Shape::Cube] {
-        assert_halves_today(shape, Spec::Storage, TIGHT);
+        assert_32_bit(shape, Spec::Storage, TIGHT);
     }
 }
 
 /// texture.specification.texstorage3d: glTexStorage3D of GL_RGBA32F on a 2D
-/// array and a 3D texture, then glTexSubImage3D. Today halves.
+/// array and a 3D texture, then glTexSubImage3D.
 #[test]
-fn texstorage3d_rgba32f_is_halves_flip_when_texstorage3d_is_32_bit() {
+fn texstorage3d_rgba32f_is_32_bit() {
     let _g = context();
     for shape in [Shape::Array, Shape::D3] {
-        assert_halves_today(shape, Spec::Storage, TIGHT);
+        assert_32_bit(shape, Spec::Storage, TIGHT);
     }
 }
 
 /// texture.specification.texsubimage2d: glTexSubImage2D over a glTexImage2D
 /// with NULL data (2D and cube). The sub-image encodes into the class the
-/// specification chose, so today halves.
+/// specification chose.
 #[test]
-fn texsubimage2d_rgba32f_is_halves_flip_when_texsubimage2d_is_32_bit() {
+fn texsubimage2d_rgba32f_is_32_bit() {
     let _g = context();
     for shape in [Shape::D2, Shape::Cube] {
-        assert_halves_today(shape, Spec::NullImage, TIGHT);
+        assert_32_bit(shape, Spec::NullImage, TIGHT);
     }
 }
 
 /// texture.specification.texsubimage3d: glTexSubImage3D over a glTexImage3D
-/// with NULL data (2D array and 3D). Today halves.
+/// with NULL data (2D array and 3D).
 #[test]
-fn texsubimage3d_rgba32f_is_halves_flip_when_texsubimage3d_is_32_bit() {
+fn texsubimage3d_rgba32f_is_32_bit() {
     let _g = context();
     for shape in [Shape::Array, Shape::D3] {
-        assert_halves_today(shape, Spec::NullImage, TIGHT);
+        assert_32_bit(shape, Spec::NullImage, TIGHT);
     }
 }
 
 /// texture.specification.unpack_params (row length, skip pixels, skip rows):
 /// glTexSubImage2D from a source 6 texels wide with the region one texel and
 /// one row in. The region is read right (the first texel is `VALUES`, not the
-/// 7.0 before it) and is stored as halves today.
+/// 7.0 before it) and is stored as 32-bit floats.
 #[test]
-fn unpack_row_length_and_skip_2d_rgba32f_is_halves_flip_when_unpack_is_32_bit() {
+fn unpack_row_length_and_skip_2d_rgba32f_is_32_bit() {
     let _g = context();
     for spec in [Spec::Storage, Spec::NullImage] {
-        assert_halves_today(Shape::D2, spec, SKIPPING_2D);
+        assert_32_bit(Shape::D2, spec, SKIPPING_2D);
     }
 }
 
 /// The same for glTexSubImage3D: row length, image height, skip pixels,
 /// skip rows and skip images, over a 2D array and a 3D texture.
 #[test]
-fn unpack_row_length_and_skip_3d_rgba32f_is_halves_flip_when_unpack_is_32_bit() {
+fn unpack_row_length_and_skip_3d_rgba32f_is_32_bit() {
     let _g = context();
     for shape in [Shape::Array, Shape::D3] {
         for spec in [Spec::Storage, Spec::NullImage] {
-            assert_halves_today(shape, spec, SKIPPING);
+            assert_32_bit(shape, spec, SKIPPING);
         }
     }
 }
 
 /// GL_UNPACK_ALIGNMENT 2, 4 and 8: a GL_RGBA/GL_FLOAT texel is 16 bytes, so
 /// the alignment never pads a row and the result is that of the tight
-/// upload. Today halves.
+/// upload.
 #[test]
-fn unpack_alignment_rgba32f_is_halves_flip_when_unpack_is_32_bit() {
+fn unpack_alignment_rgba32f_is_32_bit() {
     let _g = context();
     for alignment in [2, 4, 8] {
         let u = Unpack { alignment, ..TIGHT };
-        assert_halves_today(Shape::D2, Spec::Storage, u);
-        assert_halves_today(Shape::D3, Spec::NullImage, u);
+        assert_32_bit(Shape::D2, Spec::Storage, u);
+        assert_32_bit(Shape::D3, Spec::NullImage, u);
     }
 }
 
-/// The controls, which do not flip: GL_RGBA16F through the same paths is the
+/// The controls, unchanged by the fix: GL_RGBA16F through the same paths is the
 /// half class and holds the client's own halves (65520.0 is infinity there),
 /// the skipped texels never reaching the first one.
 #[test]
@@ -532,12 +529,12 @@ fn rgba16f_through_the_same_paths_is_the_half_class_control() {
     }
 }
 
-/// The narrowness, through the storage path: values a half holds are stored
-/// exactly. After the fix they are 32-bit words; flip the texel read.
+/// Through the storage path, values a half holds are stored
+/// exactly, as 32-bit words.
 #[test]
-fn values_a_half_holds_are_stored_exactly_flip_when_texstorage_is_32_bit() {
+fn values_a_half_holds_are_stored_exactly() {
     let _g = context();
     let exact = [0.0f32, 0.5, 1.0, 2048.0];
     let (_, texel) = drawn(Shape::D2, GL_RGBA32F, Spec::Storage, exact, SKIPPING_2D);
-    assert_eq!(halves(&texel).map(half_to_f32), exact);
+    assert_eq!(floats(&texel), exact);
 }

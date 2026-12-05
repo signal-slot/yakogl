@@ -1,0 +1,67 @@
+{
+ "job_status": "failure",
+ "calls": [
+  "GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs",
+  "GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc",
+  "GET /repos/signal-slot/yakogl/issues",
+  "GET /repos/signal-slot/yakogl/labels/nightly-red",
+  "POST /repos/signal-slot/yakogl/labels",
+  "POST /repos/signal-slot/yakogl/issues"
+ ],
+ "log": [
+  "\u001b[31mFAIL  test es3_msaa_gl_counts (host-test) [61s]\u001b[0m",
+  "test list_and_storage_know_only_one_and_four_today ... FAILED",
+  "\u001b[31mFAIL  inner-row-of-a-selftest [1s]\u001b[0m",
+  "(whole output: build/check-fail/777/1.log)",
+  "check.sh: 0 ok, 1 failed, 0 gap(s)",
+  "(whole output: build/check-fail/5150/1.log)",
+  "\u001b[31mFAIL  clippy host-test,gpu-powervr: 2 warning(s) [300s]\u001b[0m",
+  "warning: unneeded `return` statement",
+  "   --> src/pvr/x.rs:10:5",
+  "\u001b[32mok    fmt [9s]\u001b[0m",
+  "check.sh: 1 ok, 2 failed, 0 gap(s) (a gap was not run: it is not a pass), 0 skipped (every row), 0 clippy rows left to the nightly, 0 not run (passed on main) in 1200s; test binaries: 3 run, 0 skipped (passed on main); runner: cargo-nextest 0.9",
+  ""
+ ],
+ "api": {
+  "GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs": {
+   "workflow_runs": [
+    {
+     "event": "schedule",
+     "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+     "html_url": "https://github.com/signal-slot/yakogl/actions/runs/900",
+     "id": 900
+    },
+    {
+     "event": "schedule",
+     "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "html_url": "https://github.com/signal-slot/yakogl/actions/runs/800",
+     "id": 800
+    }
+   ]
+  },
+  "GET /repos/signal-slot/yakogl/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...cccccccccccccccccccccccccccccccccccccccc": {
+   "commits": [
+    {
+     "commit": {
+      "message": "docs: the AM62P family table in es3-cts-failures.md\n\nbody"
+     },
+     "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+     "commit": {
+      "message": "tests: bump @types/node pin (cc @someone)"
+     },
+     "sha": "cccccccccccccccccccccccccccccccccccccccc"
+    }
+   ]
+  },
+  "GET /repos/signal-slot/yakogl/issues": [],
+  "GET /repos/signal-slot/yakogl/labels/nightly-red": null,
+  "POST /repos/signal-slot/yakogl/issues": {
+   "number": 101
+  },
+  "POST /repos/signal-slot/yakogl/labels": {
+   "name": "nightly-red"
+  }
+ }
+}

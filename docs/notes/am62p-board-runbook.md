@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: one board session, every terrain arm and the camera tear look
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `074492c5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item `am62p-board-runbook` (#1199). Written on the host, from merged
 notes and code only. **Nothing here ran on a board and no code changed.** It
 is the checklist for the one lease (`target:am62p`, `target:am62p-console`,
@@ -30,7 +32,7 @@ in this file: they come from the environment (`tools/board.sh` header,
 | E1 (tail route) | **no**: a patch inside `pvr-mip-tail-e1.md`, never merged | section (1) of that note, written against `ea371491` |
 | three levels a render | **no** (`pvr-mip-three-levels`, ready) | `pvr-mip-three-levels.md` |
 | up to 4 renders a KCCB command | **no** (`pvr-chain-submit-knob`, ready) | `pvr-chain-one-submit.md`, "If it is per command" |
-| HWPerf timestamps | **no**: a design (`e3fe58d4`); needs code, not an arm | `pvr-hwperf.md` |
+| HWPerf timestamps | knob and drain yes (`9f97313bc`), **no caller**: see the HWPerf arm | `pvr-hwperf.md` |
 | `am62p_dss_wait_vsync` as `wait_vblank` | **decided: not wired** | `am62p-flip-latch.md`, "Decision: wait_vblank (2026-11)" |
 
 The last row means the display needs **no image of its own**: the camera look
@@ -91,7 +93,7 @@ Drop from the bottom of this list up; keep the top.
 ## The commands
 
 Environment as `tools/cts/common-images.sh` lists (`ZEPHYR_WS`, `WEST_VENV`,
-`GLMARK2_SRC`, the firmware blob `driver/src/fw/pvr_fw_blob.h`, never
+`GLMARK2_SRC`, the firmware blob `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed), never
 committed). The board address, boot backend and UART come from the
 environment (`tools/board.sh` header), not from here. `--dry-run` prints every
 command first.
@@ -161,7 +163,7 @@ at `:20511-20528`):
 | case 248 `gl_test: tear: frames F, ms T, swaps S, display_busy waits n/a` and `gl_test: tear: dss vsyncs V` | F = 6000, T about 100 s; V over T about **59 a second** (`am62p-dss-readahead.md`: 58.85, 16.99 ms frame). T well under F/60 s means swaps did not wait for the display |
 
 Not printed: the re-post count of a terrain run in the GM (use `glmark2-counters
-reposts`), HWPerf timestamps (`pvr-hwperf.md` is a design).
+reposts`), HWPerf timestamps (see the HWPerf arm below).
 
 ### Arm 3: the camera tear look (image A, case 248, `target:am62p-camera`)
 
@@ -291,6 +293,159 @@ option, name from its commit). Command: `tools/cts/pr-session.sh three --knob of
 | pictures, `verdict=` | the same | **the same**, within tolerance 8 (`pvr-mip-three-levels-es2.md`: the knob is the one that may move bytes; read that note's table before calling a mismatch) |
 | kicks fall, ms do not | | not kick-bound (`am62p-pvr-mipmap-kicks.md`) |
 
+Ran 2026-11-27 on the Verdin AM62P:
+
+- Arm A `02a2ed23`: 216 at 40.00 kicks, 44.20 ms, PASS; terrain 80.011 ms
+  and 51.01 kicks; refract 34.915 ms.
+- Arm E `074492c5`: 216 at 21.00 kicks, 44.20 ms, PASS; terrain 74.189 ms
+  and 28.01 kicks; refract 36.426 ms.
+- Case 219: c = 0.35 ms.
+- Pictures: 27 / 6 on both arms.
+
+**Missed**, not kick-bound. The table and the records are in
+`pvr-mip-three-levels.md`, "Measured on the Verdin AM62P (2026-11-27)".
+
+## HWPerf arm: the firmware's own kick timings (image H, after `pvr-hwperf-enable`)
+
+Host-written, **nothing here ran on a board**. One extra arm for the same
+session. It splits the ~1.1 ms a queued mip kick (about 1.8 ms a kick in the
+frame) into the firmware's take-up of the post and the GPU's execution, which
+the host's reads cannot (`pvr-hwperf.md`, `am62p-slow-terrain.md`, "Open").
+Needs main to carry `9f97313bc` (`pvr-hwperf-enable`, the knob and `pvr_fw_hwperf_drain`) and the reader
+`driver/rust/src/gpu/pvr/hwperf.rs`; check `git log` for both first.
+
+### What is wired, and what is not
+
+On: the Kconfig knob **`CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF`** (`driver/zephyr/Kconfig:211`,
+default off; buffer `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF_BUF_KB`, default 1024,
+range 64 to 2048). `driver/src/pvr_fw_boot.c:430-436` passes
+`YD_PVR_FWINIT_HWPERF` and the buffer size to the firmware init; the init logs
+`HWPerf on: buffer <N> KiB at fw 0x.., filter 0x..` (`fwinit.rs:339`) or
+`HWPerf: a <N> KiB buffer does not fit ...; HWPerf stays off` (`:362`).
+
+**Not wired: no output path.** `pvr_fw_hwperf_drain()` (`pvr_fw_boot.c:450`,
+declared in `driver/src/pvr_drv.h:87`) has **no caller** in gl_test, the
+glmark2 sample or the driver. With the knob on and nothing else changed the
+console shows only the boot line `HWPerf on`; the `pvr-hwperf` lines below are
+never printed. So this arm cannot be run from main as it is. **Smallest
+follow-up (do not do it here):** in `driver/tools/pvrlab/gl_test.c` case 216,
+declare `extern int pvr_fw_hwperf_drain(void);` (gl_test does not include
+`pvr_drv.h`) and call it once before the first measured frame (discards the
+boot and warm-up stretch) and once after the last frame, **outside** the timed
+span and before the case's own prints. Optional, same size: a call at the end of
+each glmark2 scene in `driver/samples/zephyr/glmark2/src/main.cpp`; the buffer
+is never freed, so a whole glmark2 run fills 1 MiB (the firmware then drops
+packets, counted as `fw_drops=`), so use case 216 first. Also open: the
+`ui32ExtJobRef` write in `render.rs`, which would tie packets to kicks; without
+it `ext_job_ref` is 0 and a kick is told by order only.
+
+### Build (image H, no repository file changed)
+
+Same `<main>` commit as image A, plus that follow-up commit if it is not on
+main yet (then say so in the record and take A from the same commit without
+the knob). The knob is one more `-D` on the printed west line, as arm 2 does
+for the tear frames (`common-images.sh` takes no extra argument):
+
+```text
+tools/cts/common-images.sh --dry-run --cases '216' am62p tools/cts/common-tree.txt build/rb/H GT
+# append  -DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y  to the printed west build line, then run that line
+tools/board.sh am62p run build/rb/H/GT/zephyr/zephyr.bin records/am62p/rb-H-gt
+```
+
+The off arm is **image A's** case 216 (same commit, `--cases` containing 216),
+not a new build. For a glmark2 image (only once the glmark2 calls exist) do the
+same with `GM` and `-DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y`. Keep `-DCONFIG_YAKOGL_DRV_GPU_PVR_HWPERF_BUF_KB=1024` the
+default; a larger one risks the "does not fit" refusal.
+
+### Lines to read
+
+In the gl_test log, after the case's drain call (`hwperf.rs:831-877`, `Inf`
+level, so check the log level shows them):
+
+```text
+pvr-hwperf: from=F widx=W wrap=.. size=.. fw_drops=D packets=P dropped=.. other=.. tasks=T unmatched=.. open=.. overflow=.. span_ticks=.. span_ns=.. err=..
+pvr-hwperf lane=ta tasks=.. gpu_ticks=.. gpu_ns=.. k2s_n=.. k2s_ticks=.. k2s_ns=..
+pvr-hwperf lane=3d tasks=.. gpu_ticks=.. gpu_ns=.. k2s_n=.. k2s_ticks=.. k2s_ns=..
+```
+
+(more `lane=` lines only for lanes that ran: `3dspm` is a partial render,
+`3dtq` the transfer queue.) Fields:
+
+- `gpu_ticks` / `gpu_ns`: sum over the lane's tasks of finish less start.
+- `k2s_ticks` / `k2s_ns` over `k2s_n` tasks: sum of start less the stamp of the
+  last firmware background-task start before it (`Task::kick_to_start_ticks`,
+  `hwperf.rs:555`), the firmware's take-up of the KCCB post. A task with no
+  background stamp before it is not counted (`k2s_n < tasks`).
+- **The core clock** is `PVR_CORE_CLOCK_HZ` = 800 MHz (`pvr_fw_boot.c:283`),
+  passed by `pvr_fw_hwperf_drain`; the timer is `RGX_CR_TIMER`, 1 tick per 256
+  core clocks, so `ns = ticks * 256 * 1e9 / 800e6 = ticks * 320`
+  (`ticks_to_ns`, `hwperf.rs:714`; test `:1118`). The `*_ns` fields are
+  already converted. **Check the clock**: `span_ns` of a drain over the timed
+  frames must equal the case's own wall time (`gl_test: mipchains: 20 frames, X
+  ms a frame` times 20) within a few percent; if not, the 800 MHz is wrong and
+  every ns below scales by the ratio. (Not yet checked on a board.)
+- `fw_drops` 0 and `dropped` 0, `err=None`, `unmatched`/`open` 0 or 1 (a wrap
+  mark cuts a task: `wrap` changed between `from` and `widx`), else the
+  summary is partial and the run is void for the ratios.
+
+### From the lines to ms a kick
+
+Drain once before and once after the 20 measured frames. Case 216 has 40 kicks
+a frame (800 over 20 frames; the gl_test line `per frame: N kicks`). Terrain
+has 5 chains of 9 kicks (`am62p-pvr-mipmap-kicks.md`; 51 to 52 kicks a frame in
+all). Then, over the stretch:
+
+```text
+3D GPU ms a kick   = lane=3d gpu_ns / lane=3d tasks / 1e6
+TA GPU ms a kick   = lane=ta gpu_ns / lane=ta tasks / 1e6
+take-up ms a kick  = lane=3d k2s_ns / lane=3d k2s_n / 1e6
+share of a kick    = (3D ms + take-up ms) against the case's X ms a frame / kicks a frame
+```
+
+`tasks` should equal the kicks (800), a check of the reader. Kicks of a chain
+are queued behind each other, so a kick's `k2s` includes waiting for the
+previous kick's 3D: take-up less the previous kick's `gpu` is the firmware's
+own latency; the totals only bound it (`Task::prev_finish` is not printed).
+That is why the case 219 pair (`kickpair`, an idle GPU, arm 2) is read beside
+it: its `post->geom` of 120 to 140 us is the idle-GPU floor.
+
+### Hypotheses and the record values
+
+Prior (`am62p-slow-terrain.md`): GPU busy about 0.19 ms of about 1.1 ms a
+queued kick, about 0.9 ms between the post and the geometry fence.
+
+| reading | firmware latency (kick to start) | GPU execution |
+|---|---|---|
+| **confirms** | `k2s_ns / k2s_n` **0.7 to 1.0 ms**, about the same on every kick (a fixed per-post cost), and `3d gpu_ns / tasks` **0.1 to 0.3 ms** and `ta` under 0.1 ms; their sum is within 10 % of the frame's ms a kick | the opposite row |
+| **refutes** | `k2s` under **0.3 ms** a kick (near the 0.12 to 0.14 ms idle floor) | `3d gpu_ns / tasks` **0.8 ms or more**, i.e. GPU busy about the whole kick; then `pvr-fence-wait.md`'s fence-read reading is wrong and path A or fewer tiles matters, not the doorbell/latency route |
+| **in between** | `k2s` 0.3 to 0.7 ms and `3d` 0.3 to 0.8 ms: both pay; rank by which is larger and which a fix can move |  |
+
+Also read: `k2s` that grows along a chain (the first kick low, the later ones
+high) is queueing behind the GPU, not firmware latency; `lane=3dspm` with
+tasks above 0 means mip kicks are partial-rendering (extra GPU time the host
+did not know of); `fw_drops` above 0 voids the run. The 20 ms fence
+(`reposts` of arm 1) is a separate stall: the HWPerf stretch of a frame with a
+re-post shows a `k2s` of about 20 ms on one kick. Each reading is a prior to
+check against the record, not a result.
+
+### Noise check: the reading must not move what it measures
+
+HWPerf adds firmware work (a packet per task and per event, and UFO packets)
+and, in the follow-up, a drain between frames. Compare, same commit, same
+case, A (knob off) against H (knob on):
+
+| record | requirement |
+|---|---|
+| `gl_test: mipchains: 20 frames, X ms a frame` | `|X_H - X_A|` under **1 ms** (run-to-run spread about 1 ms, `pvr-rering-knob.md`); take A and H twice each if the lease allows and compare the spread of the pairs |
+| `per frame: N kicks`, `reposts R over 20 frames` | equal on both arms (a changed count means the knob changed the schedule) |
+| `TA|3D ... us, wall ... us` | within the same noise |
+
+Beyond 1 ms, report the difference as the cost of HWPerf itself (the first
+board check `pvr-hwperf-enable` leaves open) and do not use H's ms a kick for
+the frame's budget, only for the ratio of take-up to GPU time. The drain's own
+console print must stay outside the measured span: a UART print of five lines
+between frames is a time the frame loop would otherwise count.
+
 ## After the session
 
 Per arm: `docs/notes/` record with `<main>` and each experiment commit, the
@@ -308,4 +463,224 @@ and camera result; `pvr-mip-tail-e1-board` the E1 and re-ring rows;
 - Whether `common-images.sh` accepts `EXTRA_CFLAGS` for the tear frames
   directly: `am62p-flip-latch.md` says to append it to the printed west line.
   Run `--dry-run` first.
-- The HWPerf split of the 0.9 ms (`pvr-hwperf.md`) needs code first.
+- The HWPerf split of the 0.9 ms: the knob is on main but nothing calls the
+  drain (see the HWPerf arm); it needs the gl_test call first.
+
+## dEQP-GLES3 tree session
+
+Plan #400, item `runbook-gles3`. How a session runs rows of
+`tools/cts/am62p-gles3-tree.txt` (49 rows, generated by
+`tools/cts/gen-am62p-gles3-tree.py`; row N is image `img<N+1>`, rows counted
+from 0 as `board.sh tree` counts them). Written from the scripts at
+`841ee7ca`. **Nothing here ran on a board.** The board's login and console
+come from the environment only: `BOARD_HOST` (else the lease's
+`RESOURCE_AM62P_SSH`) and `BOARD_UART` (else
+`RESOURCE_AM62P_CONSOLE_HOST:RESOURCE_AM62P_CONSOLE_PORT`), as the
+`tools/cts/board-stage.sh` header says; ask the farm (`ask_farm`), never
+write them into a file. A tool marked "(when present)" is not on main at
+`841ee7ca`; use it only once it is.
+
+### 0. Before the board
+
+1. The commit: an origin/main commit, checked out detached
+   (tools/cts/README.md section 2d). Note its sha8; every image and every
+   result of the session names it.
+2. The table is the generator's: `tools/cts/gen-am62p-gles3-tree.py --check`
+   and `tools/cts/check-gles3-tree.py tools/cts/am62p-gles3-tree.txt` (its
+   verdict line must say 49 images and 0 not matched, 0 matched more than
+   once, 0 empty images).
+3. The firmware header: `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed), copied from
+   `$PVR_FW_BLOB` (`export $(tools/cts/deps-env.sh am62p | xargs)`), never
+   committed.
+4. A stale one-shot: `tools/board.sh am62p disarm`. `board-stage.sh` removes
+   a leftover `once-*.bin` from the board's stage directory itself.
+5. The console is the bridge's main_uart0 port:
+   `python3 tools/am62p_netboot_uart.py probe "$BOARD_UART"`. Under a farm
+   console lease use the feed bridge (tools/cts/README.md, "The console under
+   a farm console lease").
+6. (when present) `tools/cts/am62p-gles3-preflight.sh` checks env, table and
+   images in one command.
+
+### 1. The images, from an origin/main commit only
+
+`tools/cts/board-stage.sh am62p gles3` builds the images with
+`tools/cts/am62p-deqp-images.sh` (`DEQP_MODULE=gles3`; the gles3 stage 1 is
+`GLES3_WORK`, else `<DEQP_WORK>-gles3`, built by `cts-build-zephyr.sh
+MODULE=gles3` when it is missing) into `build/deqp/am62p-gles3-<sha8>`, and
+then runs `tools/board.sh am62p tree` into `records/am62p/deqp-gles3-<sha8>`
+(tools/cts/README.md section 2e). `board-stage.sh am62p deqp` is the
+**GLES2** tree (`am62p-full-tree.txt`); the GLES3 tree is the `gles3` set.
+`TREE_ROWS=0-10` builds and runs only those rows. Dry run first (no deps
+layout, no board):
+
+```sh
+BOARD_STAGE_DRY_RUN=1 TREE_ROWS=<rows> tools/cts/board-stage.sh am62p gles3
+```
+
+The images alone, the command `board-stage.sh` prints:
+
+```sh
+DEQP_MODULE=gles3 DEQP_WORK=<gles3 stage 1> TREE_ROWS=<rows> \
+  tools/cts/am62p-deqp-images.sh tools/cts/am62p-gles3-tree.txt \
+  build/deqp/am62p-gles3-<sha8> <sha8> >> build/deqp/am62p-gles3-<sha8>/build.out
+```
+
+`DEQP_PVR_NATIVE_3D=0|1` and `DEQP_PVR_INSTANCE_DIVISOR=0|1` are arms: they
+add `-n3d<v>` / `-idiv<v>` to both directory names and to
+`stage-notes.txt`. A run for the not-pass TSV leaves both unset.
+
+### 2. The run: one row is one image, under the 600 s watchdog
+
+Each row boots one image. The RTI watchdog
+(`CONFIG_YAKOGL_AM62P_WDT_SECONDS`) resets the SoC 600 s after the boot if
+the image has not ended. The capture must outlast that reset, so the run
+uses `RUN_BOUND` of at least 900 and `RETURN_BOUND=240`
+(`docs/notes/pvr-3d-mipmap-hang.md` sections 7 and 8; board.sh's own default
+for a dEQP image is 780/180). `BOARD_MUSTPASS` names the GLES3 list, else the
+tally reads the GLES2 one. On the AM62P `TREE_RETRIES` is 0: a refusal stops
+the chain.
+
+```sh
+BOARD_BOOT=uboot-mmc BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt \
+RUN_BOUND=900 RETURN_BOUND=240 TREE_ROWS=<rows> \
+  tools/cts/board-stage.sh am62p gles3
+```
+
+or, to write the record straight into its session directory (step 5), the
+tree by hand once the images are built:
+
+```sh
+BOARD_BOOT=uboot-mmc BOARD_MUSTPASS=tools/cts/gles3-mustpass.txt \
+RUN_BOUND=900 RETURN_BOUND=240 TREE_ROWS=<rows> \
+TREE_IMAGE_DIR=build/deqp/am62p-gles3-<sha8> TREE_TAG=<sha8> \
+  tools/board.sh am62p tree tools/cts/am62p-gles3-tree.txt <record dir>
+tools/board.sh am62p tally <record dir>
+```
+
+Read one `board.sh am62p img<N>-<sha8> rc=... verdict=...` line per row.
+Only `verdict=done` with `resets=0` is a clean row. Not clean:
+`done_with_resets`; `done_stopped` (dEQP ended itself, `complete=0`);
+`done_lossy` (the capture lost result lines: rerun the row); `scan_failed`
+(rc 4, the transport: rerun the row); a row the watchdog ended (the RTI reset
+is in its capture: `RTI feeder lifetime over`, then a new `U-Boot SPL`
+banner, no `deqp: summary`). Keep each row's `back_after`: rows near 600 s
+are the next to split. In the 49-row table each 3D `*_linear_mipmap_linear`
+case of `texture.filtering.3d.formats` and `3d.sizes` (the old images 20
+and 21, #1285) is a row of its own; #1285 needs 0 resets on all of them.
+
+### Our image booted, not Linux
+
+`uboot-mmc` boots our image through the U-Boot one-shot
+(`tools/uboot-netboot-lib.sh`; `docs/notes/am62p-netboot.md`,
+`docs/notes/am62p-direct-boot.md`). A row's `console.txt` shows, in order:
+
+- `yakogl-netboot: once=<token>`, `yakogl-netboot: cleared`,
+  `yakogl-netboot: go 0x82000000`: the one-shot fired and the image loaded;
+- `*** Booting Zephyr OS build ...` and `rti_arm: armed ...` (board.sh's
+  AM62P marker), then dEQP's `Test case '...'` lines and `deqp: summary` /
+  `deqp: done:`;
+- only after that, the next `U-Boot SPL` banner and `Starting kernel ...`.
+
+`Starting kernel ...` and a Linux `login:` prompt **without** the Zephyr
+banner before them mean our image never ran: `yakogl-netboot: mmc load
+failed, booting Linux`, `saveenv failed, booting Linux`, or no `once=` line
+at all (the hook did not fire; `tools/board.sh am62p status` shows the env).
+That row is a boot failure, not a result: fix the boot and rerun it. A
+console that shows only a login prompt before the first row is Linux as it
+was left, not our image: probe the console and check the board with
+`tools/board.sh am62p status` before starting.
+
+### 3. An aborted or overrun row: re-split and rerun
+
+A row that ends without a result for every case (watchdog reset,
+`done_stopped`, a GPU hang) is split in the generator, never by hand in the
+table:
+
+1. Name the slow unit from the console (`Test case` lines and their times).
+2. Change `tools/cts/gen-am62p-gles3-tree.py`: `ISOLATE` (each
+   `_linear_mipmap_linear` case of a unit in its own image), `OWN` (a unit in
+   an image of its own), `SPLIT` (divide by the next name level), `WEIGHT` (a
+   unit's cases count N times against `MAX_CASES`), `NARROW` (only a unit's
+   mustpass names). Regenerate with `tools/cts/gen-am62p-gles3-tree.py`,
+   then run it with `--check` and `--self-test`, and
+   `tools/cts/check-gles3-tree.py tools/cts/am62p-gles3-tree.txt`.
+3. Land that change on origin/main, generator and table in one commit.
+4. Build the new rows from that main commit and rerun them (steps 1 and 2,
+   `TREE_ROWS=<new rows>`). A re-split renumbers the rows after it: rows run
+   under the old numbering are spliced against the old table
+   (`--tree <old table>`) or rerun.
+5. (when present) `tools/cts/am62p-gles3-resplit.py` turns the aborted row
+   into the generator change and the rerun row list.
+
+### 4. Splice into the not-pass TSV, and check the run
+
+Each session replaces its rows of `docs/es3/am62p-gles3-notpass.tsv`:
+
+```sh
+python3 tools/cts/gles3-notpass.py --splice docs/es3/am62p-gles3-notpass.tsv \
+  --rows <AA-BB[,CC-DD]> --tree tools/cts/am62p-gles3-tree.txt \
+  --commit <sha8> --date <YYYY-MM-DD> --mustpass tools/cts/gles3-mustpass.txt \
+  -o docs/es3/am62p-gles3-notpass.tsv <SOURCE>...
+```
+
+A SOURCE is a directory with a `cases.tsv` and/or `*.qpa` at its top, a
+`.qpa` file, or a `<case> TAB <status> [TAB <message>]` file. A case of the
+rows that no source reports is NoResult; a reported case of another row is
+refused. stderr ends with `commit <sha8>, rows <rows>: <n> mustpass case(s)
+replaced`. The header then names one `# rows AA-BB: build <sha8>, run
+<date>` line per range; the goal is one build for rows 0-45. Then:
+
+```sh
+python3 tools/cts/check-gles3-notpass-run.py docs/es3/am62p-gles3-notpass.tsv \
+  tools/cts/am62p-gles3-tree.txt
+```
+
+c1: the ranges cover rows 0-45 once, from one build (a single row rerun may
+name its own), each build an ancestor of origin/main (`--ref`). c2: no row
+has an empty outcome or cause-family column. Exit 0 passes; exit 2 means the
+TSV has no family column yet (the c1 lines still print). (when present)
+`tools/cts/am62p-gles3-report.py` prints the per-row table and the #1285
+section; `tools/cts/am62p-gles3-acceptance.sh` checks the plan's acceptance
+in one command.
+
+### 5. Records
+
+One directory per session, `records/am62p/<YYYYMMDD-HHMM>-<name>-<sha8>/`
+(gitignored: `records/*` in `.gitignore`): the tree's per-row directories,
+the `board.sh` verdict lines, `build.out`, `stage-notes.txt` and the tally.
+`board-stage.sh` writes `records/am62p/deqp-gles3-<sha8>`; run the tree by
+hand with the session directory as its outdir (step 2), or move the record
+there. Redact before anything is quoted or copied:
+
+```sh
+python3 tools/cts/console-redact.py records/am62p/<YYYYMMDD-HHMM>-<name>-<sha8>
+```
+
+A directory is walked and its files rewritten in place: dotted quads become
+`<addr>` (the dEQP version token stays readable), UART paths `<uart>`, home
+paths `<home>`. With a `README.md` in the directory,
+`console-redact.py --check-readme <dir>` checks its first `commit: <40-hex>`
+line; (when present) `tools/cts/am62p-session-readme.py` writes it. Figures
+go into the commit message, the TSV and the issue; no per-session file goes
+into the tree.
+
+### 6. gl_test ES 3.0 cases 196-205, at the same commit
+
+After the tree rows, from the same commit, one gl_test image with the ES 3.0
+cases:
+
+```sh
+tools/cts/common-images.sh --cases 196,197,198,199,200,201,202,203,204,205 \
+  am62p tools/cts/common-tree.txt build/common/am62p-es3-<sha8> GT
+BOARD_BOOT=uboot-mmc tools/board.sh am62p run \
+  build/common/am62p-es3-<sha8>/GT/zephyr/zephyr.bin <record dir>/gltest-es3 gltest-es3
+```
+
+Use a new image directory when the case list changes (a build made with
+other arguments is refused). The expected readings are in the cases
+(`driver/tools/pvrlab/gl_test.c`, tools/cts/README.md section 2): 196 `occl`
+q0 to q4 `available 1` with 0, 1, 0, 1, 1; 202 `blitconv` 12 / 12; 203
+`tfcap` 9 / 9; 204 `srgb` 8 / 8; 205 `mappbo` 15 / 15. A clean run is
+`verdict=done` with `resets=0`; redact the record as in step 5. (when
+present) `tools/cts/am62p-gltest-es3-verdicts.py` turns the serial log into
+PASS/FAIL per case, the verdict and the resets.

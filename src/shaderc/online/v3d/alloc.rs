@@ -24,8 +24,13 @@
 //!   `ldvary` writes its C term there (qpu_validate.c:193-200), and Mesa keeps
 //!   r5 for `ldunif` alone (vir_register_allocate.c:1290-1311).
 //! * rf3 up to the thread count's end for the rest. rf0..rf2 hold the fragment shader's payload (W,
-//!   centroid W, Z; nir_to_vir.c:4853-4858) and are never handed out, in any
-//!   stage, which costs three registers nobody needs yet.
+//!   centroid W, Z; nir_to_vir.c:4853-4858) and are not handed out by
+//!   [`allocate_by`], in any stage. A vertex or coordinate shader has no
+//!   payload, and Mesa allocates every register-file register to it;
+//!   [`allocate_from`] with [`RF_FIRST_NO_PAYLOAD`] does so too, which
+//!   `chain.rs` asks for only when a vertex or coordinate shader does not
+//!   fit 4 threads from rf3 (glmark2 terrain's vertex shader: 30 values live
+//!   across its look-up's thread switch, 29 registers from rf3 to rf31).
 //!
 //! Mesa's class rules, each followed:
 //!
@@ -34,6 +39,19 @@
 //!   (:1198-1210);
 //! * a value live across a thread switch is physical, because a switch
 //!   invalidates the accumulators (:1340-1347).
+//!
+//! # Accumulator or register file ([`Rule`])
+//!
+//! A word has two register-file read ports for its add and its mul half
+//! together, and reads the accumulators through neither. Under
+//! [`Rule::PLAIN`] a value takes an accumulator whenever one is free, so in
+//! a long program the five go to whatever is defined first and lives long,
+//! and the short values between them read each other through the two ports,
+//! one operation a word. `chain.rs` (`PAIRING`) also allocates with the
+//! accumulators kept for short values (Mesa's v3d_ra_favor_accum,
+//! vir_register_allocate.c:876-917) and with r5 for a vertex shader's short
+//! uniform loads, and keeps whichever packs shorter. Whether a program fits
+//! a thread count is [`Rule::PLAIN`]'s answer alone.
 //!
 //! There is no spilling to memory: a program that does not fit 2 threads is
 //! [`AllocError::DoesNotFit`], by name, and `chain.rs` retries with the
@@ -49,12 +67,16 @@ use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
 pub enum Reg {
     /// Accumulator r0..r4.
     Acc(u8),
-    /// Register-file register rf3..rf31.
+    /// Register-file register rf3..rf63 (rf0..rf63 in a stage with no
+    /// payload, [`allocate_from`]).
     Rf(u8),
 }
 
 /// The first register-file register handed out.
 pub const RF_FIRST: u8 = 3;
+/// The first register-file register handed out to a stage with no payload
+/// (a vertex or coordinate shader, [`allocate_from`]).
+pub const RF_FIRST_NO_PAYLOAD: u8 = 0;
 /// One past the last register-file register a thread has at 4 threads.
 pub const RF_END_4_THREADS: u8 = 32;
 /// One past the last register-file register a thread has at 1 or 2 threads.
@@ -71,6 +93,10 @@ pub const fn rf_end(threads: u32) -> Option<u8> {
 }
 /// Accumulators handed out: r0..r4.
 pub const ACCS: u8 = 5;
+/// With fewer free register-file registers than this every value takes an
+/// accumulator first (Mesa's `available_rf_threshold`, v3d_ra_favor_accum,
+/// vir_register_allocate.c:876-917).
+const ACC_FAVOR_RF: usize = 5;
 
 /// Why allocation stopped.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -98,15 +124,62 @@ impl From<ArenaError> for AllocError {
 pub struct Allocation<'a> {
     /// Indexed by virtual register.
     pub reg: &'a [Reg],
-    /// One past the highest register-file register used (RF_FIRST when none).
+    /// One past the highest register-file register used (the first one
+    /// handed out when none).
     pub rf_end: u8,
 }
 
 const NONE: u32 = u32::MAX;
 
-/// Allocate `sel`'s virtual registers.
+/// How [`allocate_by`] chooses between the accumulators and the register
+/// file.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rule {
+    /// A value read for the last time more than this many operations after
+    /// its definition goes to the register file when 5 or more of its
+    /// registers are free; `u32::MAX`: every value takes an accumulator
+    /// when one is free.
+    pub acc_span: u32,
+    /// A vertex or coordinate shader's short uniform load may take r5, as a
+    /// fragment shader's does, unless a VPM operation reads it.
+    pub vertex_r5: bool,
+}
+
+impl Rule {
+    /// An accumulator whenever one is free; r5 in a fragment shader only.
+    pub const PLAIN: Rule = Rule { acc_span: u32::MAX, vertex_r5: false };
+}
+
+/// Allocate `sel`'s virtual registers by [`Rule::PLAIN`].
 pub fn allocate<'a>(sel: &Selected<'_>, threads: u32, a: &Arena<'a>) -> Result<Allocation<'a>, AllocError> {
+    allocate_by(sel, threads, Rule::PLAIN, a)
+}
+
+/// Allocate `sel`'s virtual registers from rf3 up ([`RF_FIRST`]).
+pub fn allocate_by<'a>(
+    sel: &Selected<'_>,
+    threads: u32,
+    rule: Rule,
+    a: &Arena<'a>,
+) -> Result<Allocation<'a>, AllocError> {
+    allocate_from(sel, threads, rule, RF_FIRST, a)
+}
+
+/// Allocate `sel`'s virtual registers, handing out the register file from
+/// `rf_first` up: [`RF_FIRST`] in any stage, [`RF_FIRST_NO_PAYLOAD`] in a
+/// vertex or coordinate shader only (a fragment shader's selection reads
+/// its payload there: [`AllocError::Threads`]).
+pub fn allocate_from<'a>(
+    sel: &Selected<'_>,
+    threads: u32,
+    rule: Rule,
+    rf_first: u8,
+    a: &Arena<'a>,
+) -> Result<Allocation<'a>, AllocError> {
     let end = rf_end(threads).ok_or(AllocError::Threads)?;
+    if rf_first >= end || (rf_first < RF_FIRST && sel.fragment) {
+        return Err(AllocError::Threads);
+    }
     let n = sel.vregs as usize;
     let def = a.alloc_filled(n, NONE)?;
     let last = a.alloc_filled(n, NONE)?;
@@ -237,7 +310,7 @@ pub fn allocate<'a>(sel: &Selected<'_>, threads: u32, a: &Arena<'a>) -> Result<A
     let mut rf_owner = [NONE; RF_END_2_THREADS as usize];
     let mut acc_lent = [NONE; ACCS as usize];
     let mut rf_lent = [NONE; RF_END_2_THREADS as usize];
-    let mut rf_end = RF_FIRST;
+    let mut rf_end = rf_first;
     /* A load's accumulator (ldvary, a uniform load) is taken round-robin,
      * from the one after the last taken (Mesa's v3d_ra_select_accum takes
      * every accumulator so, "to give post-RA instruction selection more
@@ -254,7 +327,7 @@ pub fn allocate<'a>(sel: &Selected<'_>, threads: u32, a: &Arena<'a>) -> Result<A
      * register file takes it round-robin too (below); every other value
      * there stays lowest-first. */
     let mut next_acc = 0u8;
-    let mut next_rf = RF_FIRST;
+    let mut next_rf = rf_first;
     /* r5, for a uniform load (Mesa's v3d_ra_select_accum takes it first for
      * one, vir_register_allocate.c: "nobody else can load to that reg, and
      * it keeps the QPU cond field free from being occupied by ldunifrf"):
@@ -340,8 +413,22 @@ pub fn allocate<'a>(sel: &Selected<'_>, threads: u32, a: &Arena<'a>) -> Result<A
                 continue;
             }
         }
+        /* Under `rule.vertex_r5` a vertex or coordinate shader's load takes
+         * r5 too, unless a VPM operation reads it: those are the short loads
+         * the paragraph above measured (the row numbers before each STVPMV),
+         * and every other one is a matrix element or a constant an fmul
+         * reads, whose `ldunifrf` into a named register waited for that
+         * register's last read (glmark2 terrain's vertex shader: six words
+         * holding a load and nothing else; 172 -> 159 words, its coordinate
+         * shader 97 -> 87, with this alone). */
+        let vpm_reader = || {
+            sel.ops[i + 1..=(last[v] as usize).max(i)].iter().any(|o| {
+                matches!(o, VOp::Add { op: AddOp::Stvpmv | AddOp::LdvpmvIn, .. })
+                    && o.uses().iter().any(|u| u.vreg().is_some_and(|x| x.0 as usize == v))
+            })
+        };
         if matches!(op, VOp::Ldunif { .. })
-            && sel.fragment
+            && (sel.fragment || (rule.vertex_r5 && !vpm_reader()))
             && !phys[v]
             && free(r5_busy)
             && (last[v] as usize) <= i + R5_SPAN
@@ -428,8 +515,8 @@ pub fn allocate<'a>(sel: &Selected<'_>, threads: u32, a: &Arena<'a>) -> Result<A
          * this fails exactly when lowest-first fails and the thread count
          * cannot change (chain.rs pins the two-thread stages). */
         let rf_pick = |lend: bool| {
-            let first = if is_load { next_rf.max(RF_FIRST) - RF_FIRST } else { 0 };
-            let order = (0..end - RF_FIRST).map(|k| RF_FIRST + (first + k) % (end - RF_FIRST));
+            let first = if is_load { next_rf.max(rf_first) - rf_first } else { 0 };
+            let order = (0..end - rf_first).map(|k| rf_first + (first + k) % (end - rf_first));
             order.filter(|&r| rf_ok(r, lend)).min_by_key(|&r| if lend { 0 } else { stop(rf_touch[r as usize]) })
         };
         /* A plain move that is its source's last read takes the source's
@@ -453,8 +540,16 @@ pub fn allocate<'a>(sel: &Selected<'_>, threads: u32, a: &Arena<'a>) -> Result<A
             _ => None,
         };
         /* (register, lent) */
+        /* The register file before the accumulators for a value that lives
+         * longer than `rule.acc_span` operations, while the register file
+         * has room (see the module's "Accumulator or register file"). The
+         * move-source rule stays first, and a value that must be in the
+         * register file is not affected. */
+        let favor_acc = last[v] - i as u32 <= rule.acc_span
+            || (rf_first..end).filter(|&r| free(rf_busy[r as usize])).count() < ACC_FAVOR_RF;
         let pick = match (same, acc_pick(false), rf_pick(false)) {
             (Some(r), _, _) => (r, false),
+            (None, _, Some(r)) if !favor_acc && !phys[v] => (Reg::Rf(r), false),
             (None, Some(r), _) => (Reg::Acc(r), false),
             (None, None, Some(r)) => (Reg::Rf(r), false),
             (None, None, None) => match (acc_pick(true), rf_pick(true)) {

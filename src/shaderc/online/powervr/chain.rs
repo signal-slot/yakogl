@@ -1,5 +1,9 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2024 Imagination Technologies Ltd.
+// Derived from Mesa 26.2.1 src/imagination/pco/pco_nir_pvfio.c (MIT).
+// The upstream part stays under its licence (LICENSES/MIT.txt); our
+// changes are Apache-2.0. See NOTICE.
 //! The whole USC path for one shader, in one place: selection, preparation,
 //! allocation, the output writes and the bytes.
 //!
@@ -264,8 +268,13 @@ fn invariant_slots<'a>(m: &ir::Module<'_>, a: &'a Arena<'a>) -> Result<&'a [ir::
 /// The largest shader image the chain builds into, in bytes. It was 16 KiB,
 /// four times the vertex corpus peak (574 dwords); pco's own program for
 /// sceneeffects' bloom (96bc0c44f5554256.frag) is 30,096 bytes with no loop
-/// in it, so the online program for it is at least that long.
-pub const MAX_IMAGE_BYTES: usize = 64 << 10;
+/// in it, so the online program for it is at least that long. It was then
+/// 64 KiB, until dEQP-GLES3 `uniform_api.random.83`'s vertex shader (50
+/// struct-array uniforms of matrices and samplers, each compared in line)
+/// built to 75,832 bytes and `encode_closed` refused it ("the shader does
+/// not fit the buffer"; tests/es3_pvr_random83.rs). Each compile takes the
+/// buffer from the 4 MiB scratch arena, which that program still fits.
+pub const MAX_IMAGE_BYTES: usize = 128 << 10;
 
 /// The register-file bounds the product builds against. `temps` is the PDS
 /// DOUTU field's measured 252. `shared` is what an operand can address: the
@@ -502,6 +511,10 @@ pub struct BuiltFragment<'a> {
     pub tile_buffers: Option<(u8, u16)>,
     /// Block members read with `ld` ([`UboPlace`]).
     pub ubo: Option<UboPlace>,
+    /// A multi key's program reads the pixel of some draw buffer (a blend
+    /// or a colour mask that needs it, [`build_fragment_multi`]): the
+    /// record's `uses_fbfetch`.
+    pub multi_reads_pixel: bool,
 }
 
 /// A fragment shader that writes one `gl_FragColor` and reads smooth
@@ -532,27 +545,157 @@ pub fn build_fragment_for<'a>(
     blend_key: u32,
 ) -> Result<BuiltFragment<'a>, ChainError> {
     if let Some((t, n)) = mixed_key_targets(blend_key) {
-        return build_fragment_with(m, limits, a, buf, 0, Some(&t[..n]), None);
+        return build_fragment_with(m, limits, a, buf, 0, Some(&t[..n]), None, None, None);
     }
-    build_fragment_with(m, limits, a, buf, blend_key, None, None)
+    build_fragment_with(m, limits, a, buf, blend_key, None, None, None, None)
 }
 
 /// The per-target list a mixed key (`crate::target_key`,
 /// docs/notes/pvr-int-mixed-targets.md section 2.2) carries, draw buffer
 /// `i` at `[i]`, and how many; `None` for every other key, which compiles
 /// as before. A per-target key is an integer target's key
-/// ([`TargetPack::Int`]) or a one-class key `shc_blend_key_rt(class)`
-/// ([`TargetPack::Class`]).
+/// ([`TargetPack::Int`]) or a one-class key ([`TargetPack::Class`]):
+/// `shc_blend_key_rt(class)`, or the sRGB slot's
+/// `shc_blend_key_target(SHC_RT_SRGB, 0)` (slot code 0x04), whose class
+/// [`crate::shaderc::shc_blend_key_class`] reads from the sRGB tag -- the
+/// class bits [30:31] alone would say F16.
 pub fn mixed_key_targets(blend_key: u32) -> Option<([TargetPack; MAX_PACK_TARGETS], usize)> {
     let (keys, n) = crate::target_key::shc_blend_key_mixed_targets(blend_key)?;
     let mut t = [TargetPack::Class(crate::shaderc::SHC_RT_RGBA8); MAX_PACK_TARGETS];
     for (p, &k) in t.iter_mut().zip(&keys[..n]) {
         *p = match crate::shaderc::ShcIntRt::of_key(k) {
             Some(rt) => TargetPack::Int(rt),
-            None => TargetPack::Class(k >> crate::shaderc::SHC_BLEND_KEY_RT_SHIFT),
+            None => TargetPack::Class(crate::shaderc::shc_blend_key_class(k)),
         };
     }
     Some((t, n))
+}
+
+/// One draw buffer of a multi key ([`MultiKey`]): its target and the
+/// channels `glColorMask` disables (bit 0 R .. 3 A, only channels the target
+/// has).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MultiSlot {
+    pub target: TargetPack,
+    pub masked: u32,
+}
+
+impl MultiSlot {
+    /// The channels the target has, as mask bits.
+    pub const fn channels(&self) -> u32 {
+        match self.target {
+            TargetPack::Int(rt) => (1 << rt.channels) - 1,
+            TargetPack::Class(crate::shaderc::SHC_RT_F16 | crate::shaderc::SHC_RT_F32) => 1,
+            TargetPack::Class(_) => 0xf,
+        }
+    }
+
+    /// Every channel disabled: the slot writes nothing (Mesa removes the
+    /// store, nir_lower_blend.c:1052-1058), so its register keeps the pixel.
+    pub const fn writes_nothing(&self) -> bool {
+        self.masked == self.channels()
+    }
+}
+
+/// A decoded 64-bit multi key (`crate::target_key::shc_blend_key_multi`,
+/// docs/notes/pvr-blend-multi.md section 3.2): the blend word every float
+/// target shares (0: the replace state) and draw buffer `i`'s slot at
+/// `slots[i]`, `None` for no target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MultiKey {
+    pub word: u32,
+    pub slots: [Option<MultiSlot>; crate::target_key::SHC_MULTI_SLOTS],
+}
+
+impl MultiKey {
+    /// The multi key `key` decodes to; `None` for any key that is not a
+    /// canonical multi key (`shc_blend_key_multi_slots`).
+    pub fn decode(key: u64) -> Option<MultiKey> {
+        let (word, raw) = crate::target_key::shc_blend_key_multi_slots(key)?;
+        let mut slots = [None; crate::target_key::SHC_MULTI_SLOTS];
+        for (s, &v) in slots.iter_mut().zip(&raw) {
+            let code = v & 0x1f;
+            if code == 0 {
+                continue;
+            }
+            /* the slot codes of src/target_key.rs: an integer layout's key
+             * bits [5:9], or 0x10 | class << 2 */
+            let target = if code & 3 != 0 {
+                TargetPack::Int(crate::shaderc::ShcIntRt::of_key(code << 5)?)
+            } else {
+                TargetPack::Class((code >> 2) & 3)
+            };
+            *s = Some(MultiSlot { target, masked: v >> 5 });
+        }
+        Some(MultiKey { word, slots })
+    }
+
+    /// The present draw buffers as a dense per-target list (draw buffer `i`
+    /// at `[i]`) and how many. Refused by name: no target at all, and a
+    /// target after a gap, whose registers depend on the GL_NONE draw
+    /// buffer's attachment, which the key does not carry (`pvr-r09`).
+    pub fn targets(&self) -> Result<([TargetPack; MAX_PACK_TARGETS], usize), ChainError> {
+        let unsupported = |why| ChainError::Build(BuildError::Unsupported(why));
+        let n = self.slots.iter().take_while(|s| s.is_some()).count();
+        if self.slots[n..].iter().any(Option::is_some) {
+            return Err(unsupported("a multi key with a target after a GL_NONE draw buffer"));
+        }
+        if n == 0 || n > MAX_PACK_TARGETS {
+            return Err(unsupported("a multi key with no target"));
+        }
+        let mut t = [TargetPack::Class(crate::shaderc::SHC_RT_RGBA8); MAX_PACK_TARGETS];
+        for (p, s) in t.iter_mut().zip(self.slots.iter().flatten()) {
+            *p = s.target;
+        }
+        Ok((t, n))
+    }
+
+    /// The channels each draw buffer's mask disables, 0 past the slots.
+    pub fn masks(&self) -> [u32; MAX_PACK_TARGETS] {
+        core::array::from_fn(|i| self.slots.get(i).copied().flatten().map_or(0, |s| s.masked))
+    }
+
+    /// Draw buffer `i`'s blend: the shared word with its class and mask
+    /// ([`super::blend::Blend::for_slot`]); `None` for no target, an
+    /// integer target (only masked), one drawn as written, and one that
+    /// writes nothing.
+    pub fn blend_of(&self, i: usize) -> Result<Option<super::blend::Blend>, ChainError> {
+        match self.slots.get(i).copied().flatten() {
+            Some(s @ MultiSlot { target: TargetPack::Class(class), masked }) if !s.writes_nothing() => {
+                super::blend::Blend::for_slot(self.word, class, masked)
+                    .map_err(|e| ChainError::Build(BuildError::Unsupported(e)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Does a blended slot read the blend colour (`glBlendColor`)?
+    pub fn reads_constants(&self) -> bool {
+        (0..self.slots.len()).any(|i| self.blend_of(i).ok().flatten().is_some_and(|b| b.reads_constants()))
+    }
+}
+
+/// [`build_fragment`] for the 64-bit multi key `key` ([`MultiKey`],
+/// docs/notes/pvr-blend-multi.md section 4): draw buffer `i` written from
+/// output location `i` at its registers by the mrt layout, as
+/// [`build_fragment_targets`] writes it, each float target blended with the
+/// shared blend word for its own class and masked by its own mask
+/// (`blend::step` reading its pixel from its own registers), each integer
+/// target only masked (its masked fields kept from the pixel's packed
+/// dwords), a target with every channel disabled not written at all.
+///
+/// Refused by name: a key that is not a canonical multi key, a target after
+/// a gap, a blended or masked target spilled to a tile buffer, and
+/// [`build_fragment_targets`]'s refusals.
+pub fn build_fragment_multi<'a>(
+    m: &'a ir::Module<'a>,
+    limits: Limits,
+    a: &'a Arena<'a>,
+    buf: &mut [u8],
+    key: u64,
+) -> Result<BuiltFragment<'a>, ChainError> {
+    let mk = MultiKey::decode(key).ok_or(ChainError::Build(BuildError::Unsupported("not a multi key")))?;
+    build_fragment_with(m, limits, a, buf, 0, None, None, None, Some(&mk))
 }
 
 /// [`build_fragment`] for colour attachments of different classes, the
@@ -577,7 +720,7 @@ pub fn build_fragment_targets<'a>(
     buf: &mut [u8],
     targets: &[TargetPack],
 ) -> Result<BuiltFragment<'a>, ChainError> {
-    build_fragment_with(m, limits, a, buf, 0, Some(targets), None)
+    build_fragment_with(m, limits, a, buf, 0, Some(targets), None, None, None)
 }
 
 /// The class of a plain replace key (`SHC_BLEND_KEY_REPLACE` with no colour
@@ -592,7 +735,9 @@ fn replace_class(blend_key: u32) -> Option<u32> {
 }
 
 /// [`build_fragment_for`]'s body, and [`build_fragment_targets`]'s when
-/// `targets` is given (`blend_key` is then 0).
+/// `targets` is given (`blend_key` is then 0), and [`build_fragment_multi`]'s
+/// when `multi` is (`blend_key` 0, `targets` `None`: the key's present draw
+/// buffers are the list).
 fn build_fragment_with<'a>(
     m: &'a ir::Module<'a>,
     limits: Limits,
@@ -601,7 +746,28 @@ fn build_fragment_with<'a>(
     blend_key: u32,
     targets: Option<&[TargetPack]>,
     layout: Option<SharedLayout<'a>>,
+    rewrite: Option<SelectedRewrite>,
+    multi: Option<&MultiKey>,
 ) -> Result<BuiltFragment<'a>, ChainError> {
+    let multi_list = match multi {
+        Some(_) if blend_key != 0 || targets.is_some() => {
+            return Err(ChainError::Build(BuildError::Unsupported("a multi key beside another key")));
+        }
+        Some(mk) => Some(mk.targets()?),
+        None => None,
+    };
+    let targets = match &multi_list {
+        Some((t, n)) => Some(&t[..*n]),
+        None => targets,
+    };
+    let masks = multi.map_or([0; MAX_PACK_TARGETS], MultiKey::masks);
+    /* A multi key's draw buffer 0 blended: its tail blends the alpha from
+     * before alpha-to-one and applies the flag last, as one target's does,
+     * so the pair is kept for it. */
+    let keep_a2one = match multi {
+        Some(mk) => mk.blend_of(0)?.is_some(),
+        None => false,
+    };
     let m = super::abi::with_matrix_varyings_split(m, a).map_err(|_| ChainError::OutOfScratch)?;
     use super::fragment::{coefficient_offsets, IterMode, Iterated};
     use super::sel::{Bank, Mods, SelDst, SelSrc};
@@ -612,6 +778,12 @@ fn build_fragment_with<'a>(
         return Err(ChainError::WrongStage);
     }
     let sel = select_in(m, a, layout).map_err(ChainError::Select)?;
+    /* An internal program's change to what selection made, before anything
+     * reads it ([`compile_fragment_rewritten`]). */
+    let sel = match rewrite {
+        Some(f) => f(sel, a)?,
+        None => sel,
+    };
     /* Where the driver's words start: past the whole array, or past the
      * shared prefix and the address pair when members are read with `ld`
      * (docs/notes/pvr-ubo-memory-load.md §8.4). */
@@ -641,15 +813,51 @@ fn build_fragment_with<'a>(
         }
         (t, _) => (t, blend_key),
     };
+    /* Several colour outputs under one integer layout's key (no colour
+     * mask) whose packed dwords pass the pixel's four output registers
+     * (three RG32UI or RGBA16I attachments, dEQP's
+     * `fragment_out.array.{int,uint}`; two RGBA32UI, its shader executor's
+     * `modf` of `vec3`/`vec4`; three RGBA32UI; and the executor's matrix
+     * results, a column an output: four RG32UI for `mat4x2`, four RGBA32UI
+     * for `mat4x3` and `mat4`): every attachment is of that layout, so the
+     * draw is the per-target list [Int(rt); n], laid out as a mixed key's
+     * ([`target_layout`]: three RG32UI at r0-1, r2-3 and tile buffer 0; two
+     * RGBA32UI at r0-3 and tile buffer 0; three or four at r0-3 and tile
+     * buffers 0, 1, 2), which is where the end-of-tile emit reads each
+     * attachment from. Outputs that fit the registers stay
+     * [`pack_int_output`]'s, so their programs are unchanged; so does a
+     * masked key's, which it refuses by name. */
+    let mut int_list = [TargetPack::Class(crate::shaderc::SHC_RT_RGBA8); MAX_PACK_TARGETS];
+    let (targets, blend_key) = match (targets, crate::shaderc::ShcIntRt::of_key(blend_key)) {
+        (None, Some(rt)) if blend_key == crate::shaderc::shc_blend_key_int_rt(rt) => {
+            let n = sel.outputs.len();
+            let consecutive =
+                (0..n).all(|loc| sel.outputs.iter().any(|(slot, _)| *slot == ir::IoSlot::FragColor(loc as u8)));
+            let spills = n > 1 && n <= MAX_PACK_TARGETS && consecutive && n as u32 * rt.dwords() > 4 && {
+                int_list[..n].fill(TargetPack::Int(rt));
+                target_layout(&int_list[..n]).is_some()
+            };
+            if spills {
+                (Some(&int_list[..n]), 0)
+            } else {
+                (None, blend_key)
+            }
+        }
+        (t, _) => (t, blend_key),
+    };
     /* Attachments of different classes: each integer target's output packed
      * here, the float and normalised ones at the tail; a written depth is
      * clamped below and fed back before the writes, as for one target. A
      * shader that discards carries alpha-to-one's pair; output 0's alpha
      * already has the control word's select applied (`select.rs`), and only
-     * a blend variant, which a per-target list never is, reads the pair, so
-     * it is dropped here. */
+     * a blend variant reads the pair, so it is dropped here unless a multi
+     * key blends draw buffer 0. A multi key's integer target is packed under
+     * its own colour mask. */
     let sel = match targets {
-        Some(t) => pack_target_outputs(Selected { alpha_to_one: None, ..sel }, t, a)?,
+        Some(t) => {
+            let alpha_to_one = if keep_a2one { sel.alpha_to_one } else { None };
+            pack_target_outputs(Selected { alpha_to_one, ..sel }, t, &masks[..t.len()], a)?
+        }
         None => sel,
     };
     /* An integer render target: the output packed for its layout here, and
@@ -896,6 +1104,7 @@ fn build_fragment_with<'a>(
             int_dwords: None,
             tile_buffers: None,
             ubo: None,
+            multi_reads_pixel: false,
         });
     }
     /* One gl_FragColor, or several outputs (`layout(location = n) out`,
@@ -984,8 +1193,11 @@ fn build_fragment_with<'a>(
      * does for pco's variants -- where the control word and gl_FragCoord's
      * pair also sit, so those are refused together for now. */
     let blend = super::blend::Blend::from_key(blend_key).map_err(|e| ChainError::Build(BuildError::Unsupported(e)))?;
-    let blend_consts = match blend {
-        Some(b) if b.reads_constants() => {
+    /* A multi key's constants are the same four words, read by every
+     * blended draw buffer. */
+    let reads_constants = blend.is_some_and(|b| b.reads_constants()) || multi.is_some_and(MultiKey::reads_constants);
+    let blend_consts = match reads_constants {
+        true => {
             if discard.is_some() || ytf_off.is_some() || ff_off.is_some() {
                 return Err(ChainError::Build(BuildError::Unsupported(
                     "a constant-colour blend in a shader that discards or reads gl_FragCoord or gl_FrontFacing",
@@ -1000,7 +1212,7 @@ fn build_fragment_with<'a>(
             }
             Some(m.uniform_dwords)
         }
-        _ => None,
+        false => None,
     };
     /* A blend variant blends the alpha from before alpha-to-one, and the
      * tail applies the flag to the blended colour (pco's order). */
@@ -1010,6 +1222,7 @@ fn build_fragment_with<'a>(
         a2one_flag = Some(flag);
     }
     let mut output_regs = None;
+    let mut multi_reads_pixel = false;
     let mut tile_buffers = None;
     let (len, temps) = if let Some(t) = targets {
         /* Attachments of different classes: output i at target i's
@@ -1049,9 +1262,41 @@ fn build_fragment_with<'a>(
             let Some((_, comps)) = sel.outputs.iter().find(|(slot, _)| *slot == ir::IoSlot::FragColor(i as u8)) else {
                 continue;
             };
-            let out = match *target {
-                TargetPack::Int(_) => TargetOut::Packed { dwords: resolve(comps)?, n },
-                TargetPack::Class(class) => TargetOut::Colour { class, colour: resolve(comps)? },
+            /* A multi key's draw buffer: one with every channel disabled
+             * is not written; a float one blended and masked by its tail; an
+             * integer one was packed under its mask (reading the pixel when
+             * the mask is partial). */
+            let mslot = multi.and_then(|mk| mk.slots[i]);
+            if mslot.is_some_and(|s| s.writes_nothing()) {
+                continue;
+            }
+            let slot_blend = match multi {
+                Some(mk) => mk.blend_of(i)?,
+                None => None,
+            };
+            let out = match (*target, slot_blend) {
+                (TargetPack::Int(_), _) => {
+                    multi_reads_pixel |= mslot.is_some_and(|s| s.masked != 0);
+                    TargetOut::Packed { dwords: resolve(comps)?, n }
+                }
+                (TargetPack::Class(_), Some(b)) => {
+                    multi_reads_pixel |= b.reads_pixel();
+                    let mut colour = resolve(comps)?;
+                    /* draw buffer 0's alpha from before alpha-to-one, the
+                     * flag applied after the blend (`keep_a2one`) */
+                    let mut a2one = None;
+                    if let (0, Some((alpha, flag))) = (i, alpha_to_one) {
+                        colour[3] = (Bank::Temp, alpha);
+                        a2one = Some(flag);
+                    }
+                    TargetOut::Blended { blend: b, colour, consts: blend_consts.map(|c| base + c), a2one }
+                }
+                /* an sRGB target's colour, clamped by `pack_target_outputs`,
+                 * is packed as RGBA16F's halves */
+                (TargetPack::Class(crate::shaderc::SHC_RT_SRGB), None) => {
+                    TargetOut::Colour { class: crate::shaderc::SHC_RT_F16X4, colour: resolve(comps)? }
+                }
+                (TargetPack::Class(class), None) => TargetOut::Colour { class, colour: resolve(comps)? },
             };
             let place = match slot {
                 TargetSlot::Register { first } => TargetPlace::Register(u16::from(first)),
@@ -1060,7 +1305,9 @@ fn build_fragment_with<'a>(
             outs[placed] = (place, out);
             placed += 1;
         }
-        if placed == 0 {
+        /* a multi key may disable every channel of every draw buffer: the
+         * program then writes no colour */
+        if placed == 0 && multi.is_none() {
             return Err(ChainError::FragmentOutputsNotBuilt);
         }
         output_regs = Some(lay.output_regs);
@@ -1126,9 +1373,11 @@ fn build_fragment_with<'a>(
         /* Several outputs: RGBA8 attachments, one pixel output register
          * each, in location order (src/pvr/backend.rs emits attachment i
          * from register i when every attachment is 8-bit, and when every one
-         * is sRGB, whose colours `encode_srgb_outputs` encoded). A blend variant
-         * carries the target class and blends one colour, so it is refused
-         * here, and so is alpha-to-one, which only a blend variant applies. */
+         * is sRGB, whose colours `encode_srgb_outputs` encoded). A 32-bit
+         * blend key carries one target's class and mask, so it is refused
+         * here: several blended or masked outputs take a 64-bit multi key
+         * ([`build_fragment_multi`], which never reaches this branch). So is
+         * alpha-to-one, which only a blend variant applies. */
         use super::assemble::MAX_RGBA8_OUTPUTS;
         let unsupported = |why| ChainError::Build(BuildError::Unsupported(why));
         if blend.is_some() {
@@ -1187,6 +1436,7 @@ fn build_fragment_with<'a>(
         int_dwords,
         tile_buffers,
         ubo,
+        multi_reads_pixel,
     })
 }
 
@@ -1234,9 +1484,8 @@ fn pack_int_output<'a>(
     mask: u32,
     a: &'a Arena<'a>,
 ) -> Result<(Selected<'a>, u8), ChainError> {
-    use super::sel::{Bank, OpType, SelDst, SelOp, SelSrc};
+    use super::sel::{OpType, SelDst, SelOp, SelSrc};
     use crate::shaderc::online::arena::AVec;
-    use ir::AluOp::{Iand, Ior};
     let unsupported = |why| ChainError::Build(BuildError::Unsupported(why));
     let oom = |_| ChainError::OutOfScratch;
     let mask = mask & ((1u32 << rt.channels) - 1);
@@ -1272,36 +1521,12 @@ fn pack_int_output<'a>(
         groups.push(a, SelGroup { op, ty, dst: Some(SelDst::Virtual(v)), srcs }).map_err(oom)?;
         Ok(SelSrc::Virtual { v, mods: super::sel::Mods::default() })
     };
-    let field = |c: u32| int_field(rt, c);
-    /* the bits of dword k (of one output) that its masked fields hold */
-    let mut keep = [0u32; 4];
-    for c in (0..u32::from(rt.channels)).filter(|c| mask & (1 << c) != 0) {
-        let (dword, offset, width) = field(c);
-        keep[dword as usize] |= if width == 32 { u32::MAX } else { ((1u32 << width) - 1) << offset };
-    }
     let mut packed: [Option<SelSrc>; 4] = [None; 4];
     for (o, &i) in at[..count].iter().enumerate() {
         let at = (o as u32 * per) as usize;
-        insert_int_channels(&sel.outputs[i].1, rt, mask, &mut emit, &mut packed[at..at + per as usize])?;
-        /* the masked fields: the pixel's dword, its kept bits beside the new */
-        for (dword, &bits) in keep[..per as usize].iter().enumerate().filter(|(_, b)| **b != 0) {
-            let k = o as u32 * per + dword as u32;
-            let pixout = SelSrc::Fixed {
-                bank: Bank::Special,
-                reg: super::assemble::PIXOUT0 + k as u16,
-                mods: super::sel::Mods::default(),
-            };
-            let old = emit(SelOp::Copy, OpType::U32, [Some(pixout), None, None])?;
-            let d = &mut packed[k as usize];
-            *d = Some(match *d {
-                /* every field of the dword masked */
-                None => old,
-                Some(new) => {
-                    let kept = emit(SelOp::Alu(Iand), OpType::U32, [Some(old), Some(SelSrc::Imm(bits)), None])?;
-                    emit(SelOp::Alu(Ior), OpType::U32, [Some(new), Some(kept), None])?
-                }
-            });
-        }
+        let out = &mut packed[at..at + per as usize];
+        insert_int_channels(&sel.outputs[i].1, rt, mask, &mut emit, out)?;
+        keep_masked_fields(rt, mask, at as u16, &mut emit, out)?;
     }
     let n = (per * count as u32) as usize;
     let first = packed[0].ok_or(ChainError::FragmentOutputsNotBuilt)?;
@@ -1310,6 +1535,51 @@ fn pack_int_output<'a>(
     let comps = core::array::from_fn(|k| if k < n { packed[k] } else { Some(first) });
     let outputs = a.alloc_copy(&[(ir::IoSlot::FragColor(0), comps)]).map_err(oom)?;
     Ok((Selected { groups: groups.into_slice(), vregs, outputs, alpha_to_one: None, ..sel }, n as u8))
+}
+
+/// The fields of an integer target's channels that `mask` disables (bit k:
+/// channel k), kept from the pixel: each dword of `packed` (one output's,
+/// [`insert_int_channels`] filled it) that holds such a field becomes
+/// `(old & keep) | new`, `old` the pixel's dword read from pixel output
+/// register `reg0 + dword` and `keep` the masked fields' bits; a dword whose
+/// fields are all masked becomes `old` as it is. Nothing for a zero mask.
+fn keep_masked_fields(
+    rt: crate::shaderc::ShcIntRt,
+    mask: u32,
+    reg0: u16,
+    emit: &mut impl FnMut(
+        super::sel::SelOp,
+        super::sel::OpType,
+        [Option<super::sel::SelSrc>; 3],
+    ) -> Result<super::sel::SelSrc, ChainError>,
+    packed: &mut [Option<super::sel::SelSrc>],
+) -> Result<(), ChainError> {
+    use super::sel::{Bank, OpType, SelOp, SelSrc};
+    use ir::AluOp::{Iand, Ior};
+    /* the bits of each dword that its masked fields hold */
+    let mut keep = [0u32; 4];
+    for c in (0..u32::from(rt.channels)).filter(|c| mask & (1 << c) != 0) {
+        let (dword, offset, width) = int_field(rt, c);
+        keep[dword as usize] |= if width == 32 { u32::MAX } else { ((1u32 << width) - 1) << offset };
+    }
+    for (dword, &bits) in keep[..packed.len()].iter().enumerate().filter(|(_, b)| **b != 0) {
+        let pixout = SelSrc::Fixed {
+            bank: Bank::Special,
+            reg: super::assemble::PIXOUT0 + reg0 + dword as u16,
+            mods: super::sel::Mods::default(),
+        };
+        let old = emit(SelOp::Copy, OpType::U32, [Some(pixout), None, None])?;
+        let d = &mut packed[dword];
+        *d = Some(match *d {
+            /* every field of the dword masked */
+            None => old,
+            Some(new) => {
+                let kept = emit(SelOp::Alu(Iand), OpType::U32, [Some(old), Some(SelSrc::Imm(bits)), None])?;
+                emit(SelOp::Alu(Ior), OpType::U32, [Some(new), Some(kept), None])?
+            }
+        });
+    }
+    Ok(())
 }
 
 /// Channel `c` of an integer target's packed value: (dword, bit offset,
@@ -1389,19 +1659,23 @@ pub enum TargetPack {
     /// dwords with no conversion, as `pack_int_output` packs it.
     Int(crate::shaderc::ShcIntRt),
     /// A float or normalised target of class `SHC_RT_RGBA8`, `_F16X4`,
-    /// `_F16` or `_F32` (`gles_surf_rt_class`; sRGB is not one): packed as
-    /// the single-class program packs it with no blend.
+    /// `_F16` or `_F32` (`gles_surf_rt_class`): packed as the single-class
+    /// program packs it with no blend. `SHC_RT_SRGB`, an SRGB8_ALPHA8
+    /// target beside an integer one: its colour clamped to [0, 1] (`fsat`)
+    /// and packed as RGBA16F's four halves, which the PBE encodes on store,
+    /// as the one-target sRGB replace variant writes it.
     Class(u32),
 }
 
 impl TargetPack {
     /// The pixel output dwords the target's source takes: what
     /// src/pvr/backend.rs `surf_out_dwords` counts for its format (an
-    /// integer layout's packed dwords, two for RGBA16F, one otherwise).
+    /// integer layout's packed dwords, two for RGBA16F and for sRGB's
+    /// halves, one otherwise).
     pub const fn dwords(&self) -> u32 {
         match *self {
             TargetPack::Int(rt) => rt.dwords(),
-            TargetPack::Class(crate::shaderc::SHC_RT_F16X4) => 2,
+            TargetPack::Class(crate::shaderc::SHC_RT_F16X4 | crate::shaderc::SHC_RT_SRGB) => 2,
             TargetPack::Class(_) => 1,
         }
     }
@@ -1464,9 +1738,9 @@ pub struct TargetLayout {
 /// in order, each at the next free output register, one of two dwords or
 /// more on an even one, never back-filled; the first that does not fit and
 /// every one after it spilled to tile buffers 0, 1, 2. `None` for an empty
-/// list, one longer than [`MAX_PACK_TARGETS`], and the two spills no
-/// end-of-tile program was captured for (two targets with the second
-/// spilled, three with the last two).
+/// list and one longer than [`MAX_PACK_TARGETS`]: every spill of up to four
+/// targets has its captured end-of-tile program (two targets with the second
+/// spilled and three with the last two since `eot2_tb1` and `eot3_tb12`).
 pub fn target_layout(targets: &[TargetPack]) -> Option<TargetLayout> {
     if targets.is_empty() || targets.len() > MAX_PACK_TARGETS {
         return None;
@@ -1485,9 +1759,6 @@ pub fn target_layout(targets: &[TargetPack]) -> Option<TargetLayout> {
         };
     }
     let n = targets.len() as u8;
-    if matches!((n, spilled), (2, 1) | (3, 2)) {
-        return None;
-    }
     Some(TargetLayout { place, targets: n, output_regs: next as u8, tile_buffers: spilled })
 }
 
@@ -1502,34 +1773,44 @@ pub fn target_layout(targets: &[TargetPack]) -> Option<TargetLayout> {
 ///
 /// A written gl_FragDepth passes through untouched.
 ///
-/// Refused by name: a class outside RGBA8, F16X4, F16 and F32, a list that
-/// [`target_layout`] cannot lay out, and an output that is neither the depth
-/// nor a colour at a location the list has.
+/// `masks[i]` (a multi key's, empty for none) is the channels
+/// `glColorMask` disables on target `i`: an integer target's masked fields
+/// are kept from the pixel at its registers ([`keep_masked_fields`], as
+/// [`pack_int_output`] keeps them), and one with every channel disabled is
+/// left unpacked (it is not written).
+///
+/// An sRGB target's ([`TargetPack::Class`] `SHC_RT_SRGB`) four channels are
+/// each clamped to [0, 1] here (`fsat`, as pco's `nir_fsat` before the F16
+/// pack of an sRGB format), and the tail packs them as RGBA16F's halves.
+///
+/// A colour output at a location past the list (a draw buffer with no
+/// attachment, ES 3.0 4.2.1) is dropped: the program writes nothing for it.
+///
+/// Refused by name: a class outside RGBA8, F16X4, F16, F32 and sRGB, a list
+/// that [`target_layout`] cannot lay out (empty or too long), an output that
+/// is neither the depth nor a colour, and a masked integer target spilled to
+/// a tile buffer.
 fn pack_target_outputs<'a>(
     sel: Selected<'a>,
     targets: &[TargetPack],
+    masks: &[u32],
     a: &'a Arena<'a>,
 ) -> Result<Selected<'a>, ChainError> {
     use super::sel::SelDst;
     use crate::shaderc::online::arena::AVec;
-    use crate::shaderc::{SHC_RT_F16, SHC_RT_F16X4, SHC_RT_F32, SHC_RT_RGBA8};
+    use crate::shaderc::{SHC_RT_F16, SHC_RT_F16X4, SHC_RT_F32, SHC_RT_RGBA8, SHC_RT_SRGB};
     let unsupported = |why| ChainError::Build(BuildError::Unsupported(why));
     let oom = |_| ChainError::OutOfScratch;
-    if targets.iter().any(
-        |t| matches!(t, TargetPack::Class(c) if !matches!(*c, SHC_RT_RGBA8 | SHC_RT_F16X4 | SHC_RT_F16 | SHC_RT_F32)),
-    ) {
-        return Err(unsupported("a per-target class other than RGBA8, F16X4, F16 or F32"));
+    if targets.iter().any(|t| {
+        matches!(t, TargetPack::Class(c) if !matches!(*c, SHC_RT_RGBA8 | SHC_RT_F16X4 | SHC_RT_F16 | SHC_RT_F32 | SHC_RT_SRGB))
+    }) {
+        return Err(unsupported("a per-target class other than RGBA8, F16X4, F16, F32 or sRGB"));
     }
     if target_layout(targets).is_none() {
-        return Err(unsupported("attachments of different classes with no end-of-tile program for their layout"));
+        return Err(unsupported("attachments of different classes with no layout (none, or more than four)"));
     }
-    if sel.outputs.iter().any(|(slot, _)| {
-        !matches!(*slot, ir::IoSlot::FragColor(loc) if usize::from(loc) < targets.len())
-            && *slot != ir::IoSlot::FragDepth
-    }) {
-        return Err(unsupported(
-            "a fragment output with no attachment in a draw into attachments of different classes",
-        ));
+    if sel.outputs.iter().any(|(slot, _)| !matches!(*slot, ir::IoSlot::FragColor(_) | ir::IoSlot::FragDepth)) {
+        return Err(unsupported("a fragment output that is neither a colour nor the depth"));
     }
     let mut groups: AVec<'a, SelGroup> = AVec::with_capacity(a, sel.groups.len() + 15 * targets.len()).map_err(oom)?;
     for g in sel.groups {
@@ -1545,13 +1826,50 @@ fn pack_target_outputs<'a>(
         groups.push(a, SelGroup { op, ty, dst: Some(SelDst::Virtual(v)), srcs }).map_err(oom)?;
         Ok(super::sel::SelSrc::Virtual { v, mods: super::sel::Mods::default() })
     };
+    let lay = target_layout(targets).ok_or(ChainError::FragmentOutputsNotBuilt)?;
+    /* A colour output at a location the list has no target for (no draw
+     * buffer, or no attachment behind it) is discarded (ES 3.0 4.2.1): its
+     * store is dropped here, and the groups that computed it are left to
+     * the allocator as values nothing reads. */
     let outputs = a.alloc_copy(sel.outputs).map_err(oom)?;
+    let mut kept = 0;
+    for i in 0..outputs.len() {
+        if !matches!(outputs[i].0, ir::IoSlot::FragColor(loc) if usize::from(loc) >= targets.len()) {
+            outputs[kept] = outputs[i];
+            kept += 1;
+        }
+    }
+    let outputs = &mut outputs[..kept];
     for (slot, comps) in outputs.iter_mut() {
         let ir::IoSlot::FragColor(loc) = *slot else { continue };
+        if targets[usize::from(loc)] == TargetPack::Class(SHC_RT_SRGB) {
+            /* the unsigned normalised target's colour, clamped before the
+             * halves are packed (the PBE's encode reads them as they are) */
+            for c in comps.iter_mut() {
+                if let Some(x) = *c {
+                    let op = super::sel::SelOp::Machine(super::sel::MachineOp::Fsat);
+                    *c = Some(emit(op, super::sel::OpType::F32, [Some(x), None, None])?);
+                }
+            }
+            continue;
+        }
         let TargetPack::Int(rt) = targets[usize::from(loc)] else { continue };
+        let all = (1u32 << rt.channels) - 1;
+        let mask = masks.get(usize::from(loc)).copied().unwrap_or(0) & all;
+        /* every channel disabled: the target is not written (the builder
+         * skips it), so there is nothing to pack */
+        if mask == all {
+            continue;
+        }
         let mut packed = [None; 4];
         let n = rt.dwords() as usize;
-        insert_int_channels(comps, rt, 0, &mut emit, &mut packed[..n])?;
+        insert_int_channels(comps, rt, mask, &mut emit, &mut packed[..n])?;
+        if mask != 0 {
+            let TargetSlot::Register { first } = lay.place[usize::from(loc)].0 else {
+                return Err(unsupported("a masked integer target spilled to a tile buffer"));
+            };
+            keep_masked_fields(rt, mask, u16::from(first), &mut emit, &mut packed[..n])?;
+        }
         let first = packed[0].ok_or(ChainError::FragmentOutputsNotBuilt)?;
         *comps = core::array::from_fn(|k| if k < n { packed[k] } else { Some(first) });
     }
@@ -1619,6 +1937,12 @@ fn encode_srgb_outputs<'a>(sel: Selected<'a>, a: &'a Arena<'a>) -> Result<Select
 /// (src/pvr/backend.rs TEX_DESC_DWORDS). Every `smp` in the corpus reads
 /// its image at shared 20*i and its sampler at 20*i+8.
 pub const TEX_DESC_DWORDS: u16 = 20;
+/// A descriptor's sampler state (SAMPLER_WORD0 and 1), its dwords 8..11.
+pub const SAMPLER_DWORD: u16 = 8;
+/// A descriptor's gather sampler, dwords 16..19 (Mesa's
+/// `pvr_sampler_descriptor.gather_words`): written by the back end for
+/// every texture type, read by every PCF gather.
+pub const GATHER_SAMPLER_DWORD: u16 = 16;
 
 /// Expand selection's sample markers into what the builder emits, as pco
 /// emits it for `texture2D` (measured with pco_shc build-new):
@@ -1964,6 +2288,18 @@ fn expand_samples<'a>(
         }
         zeroed[..usize::from(first_zero)].fill(false);
         let shared = |r: u16| SelSrc::Fixed { bank: Bank::Shared, reg: r, mods: Mods::default() };
+        /* The sampler state: the descriptor's words 8..11, but for a gather,
+         * which reads the gather sampler of words 16..19 -- pco's
+         * `nir_load_smp_state_pco(.flags = tg4)` (pco_nir_tex.c:515-521,
+         * pco_trans_nir.c:1719-1723), Mesa's `gather_words`: LINEAR min and
+         * mag, no mipmap filter, the bind's address modes and LOD clamp
+         * (src/pvr/backend.rs tex_desc_gather). Through words 8..11 a
+         * `*_MIPMAP_*` bind's PCF gather at a replaced level handed the TPU
+         * its mipmap filter or a POINT filter: the native array's
+         * linear_mipmap_* faulted on the AM62P (PM1), and the 2D and cube
+         * texture.shadow *_mipmap_* cases failed there (G-POINT, G-MIP,
+         * docs/notes/pvr-shadow-es3.md section 3.2). */
+        let state = if gather { GATHER_SAMPLER_DWORD } else { SAMPLER_DWORD };
         out.push(
             a,
             SelGroup {
@@ -1974,7 +2310,7 @@ fn expand_samples<'a>(
                 srcs: [
                     Some(shared(TEX_DESC_DWORDS * slot)),
                     Some(temp(data)),
-                    Some(shared(TEX_DESC_DWORDS * slot + 8)),
+                    Some(shared(TEX_DESC_DWORDS * slot + state)),
                 ],
             },
         )
@@ -2026,12 +2362,12 @@ pub fn compile_fragment_for<'a>(
      * carries the key the back end checks before it draws the targets. No
      * target reads the pixel, so `uses_fbfetch` stays 0. */
     if let Some((t, n)) = mixed_key_targets(blend_key) {
-        return compile_fragment_with(m, reflection, a, 0, Some(&t[..n])).map(|mut sh| {
+        return compile_fragment_with(m, reflection, a, 0, Some(&t[..n]), None, None).map(|mut sh| {
             sh.blend_key = blend_key;
             sh
         });
     }
-    compile_fragment_with(m, reflection, a, blend_key, None)
+    compile_fragment_with(m, reflection, a, blend_key, None, None, None)
 }
 
 /// [`compile_fragment`] for colour attachments of different classes
@@ -2044,16 +2380,56 @@ pub fn compile_fragment_targets<'a>(
     a: &'a Arena<'a>,
     targets: &[TargetPack],
 ) -> Result<crate::shaderc::ShcShader, ChainError> {
-    compile_fragment_with(m, reflection, a, 0, Some(targets))
+    compile_fragment_with(m, reflection, a, 0, Some(targets), None, None)
 }
 
-/// [`compile_fragment_for`]'s body, and [`compile_fragment_targets`]'s.
+/// A change an internal program makes to the selected program before the
+/// chain goes on ([`compile_fragment_rewritten`]): a form the front end has
+/// no GLSL for (`powervr::ms_load`'s multisample fetch).
+pub type SelectedRewrite = for<'b> fn(Selected<'b>, &'b Arena<'b>) -> Result<Selected<'b>, ChainError>;
+
+/// [`compile_fragment`], with `rewrite` applied to what selection made.
+/// Only internal programs use it; a user shader never does.
+pub fn compile_fragment_rewritten<'a>(
+    m: &'a ir::Module<'a>,
+    reflection: &crate::shaderc::online::reflect::Reflection<'a>,
+    a: &'a Arena<'a>,
+    rewrite: SelectedRewrite,
+) -> Result<crate::shaderc::ShcShader, ChainError> {
+    compile_fragment_with(m, reflection, a, 0, None, Some(rewrite), None)
+}
+
+/// [`compile_fragment`] for the 64-bit multi key `key`
+/// ([`build_fragment_multi`]): the record's `num_outputs` is the pixel
+/// output registers the present draw buffers span, `uses_fbfetch` says
+/// whether any draw buffer's tail reads its pixel, and, when a blended draw
+/// buffer reads the blend colour, `blend_consts_off` says where. The record
+/// can hold only the key's low half (`blend_key`, bits 0-31, as
+/// docs/notes/pvr-blend-multi.md 3.4 keeps it); the high half waits for the
+/// ABI's `blend_key_hi`.
+pub fn compile_fragment_multi<'a>(
+    m: &'a ir::Module<'a>,
+    reflection: &crate::shaderc::online::reflect::Reflection<'a>,
+    a: &'a Arena<'a>,
+    key: u64,
+) -> Result<crate::shaderc::ShcShader, ChainError> {
+    let mk = MultiKey::decode(key).ok_or(ChainError::Build(BuildError::Unsupported("not a multi key")))?;
+    compile_fragment_with(m, reflection, a, 0, None, None, Some(&mk)).map(|mut sh| {
+        sh.blend_key = key as u32;
+        sh
+    })
+}
+
+/// [`compile_fragment_for`]'s body, [`compile_fragment_targets`]'s and
+/// [`compile_fragment_multi`]'s.
 fn compile_fragment_with<'a>(
     m: &'a ir::Module<'a>,
     reflection: &crate::shaderc::online::reflect::Reflection<'a>,
     a: &'a Arena<'a>,
     blend_key: u32,
     targets: Option<&[TargetPack]>,
+    rewrite: Option<SelectedRewrite>,
+    multi: Option<&MultiKey>,
 ) -> Result<crate::shaderc::ShcShader, ChainError> {
     let m = super::abi::with_matrix_varyings_split(m, a).map_err(|_| ChainError::OutOfScratch)?;
     let image = a.alloc_filled(MAX_IMAGE_BYTES, 0u8).map_err(|_| ChainError::OutOfScratch)?;
@@ -2076,10 +2452,22 @@ fn compile_fragment_with<'a>(
         int_dwords,
         tile_buffers,
         ubo,
-    } = build_fragment_with(m, LIMITS, a, image, blend_key, targets, {
-        let consts = super::blend::Blend::from_key(blend_key).ok().flatten().is_some_and(|b| b.reads_constants());
-        shared_layout(m, reflection, a, consts)?
-    })?;
+        multi_reads_pixel,
+    } = build_fragment_with(
+        m,
+        LIMITS,
+        a,
+        image,
+        blend_key,
+        targets,
+        {
+            let consts = super::blend::Blend::from_key(blend_key).ok().flatten().is_some_and(|b| b.reads_constants())
+                || multi.is_some_and(MultiKey::reads_constants);
+            shared_layout(m, reflection, a, consts)?
+        },
+        rewrite,
+        multi,
+    )?;
     let words = a.alloc_filled(len / 4, 0u32).map_err(|_| ChainError::OutOfScratch)?;
     for (w, c) in words.iter_mut().zip(image[..len].as_chunks::<4>().0) {
         *w = u32::from_le_bytes(*c);
@@ -2138,6 +2526,9 @@ fn compile_fragment_with<'a>(
                 sh.num_outputs = 2;
             }
         }
+        if multi.is_some() {
+            sh.uses_fbfetch = u8::from(multi_reads_pixel);
+        }
         if let Some(r) = output_regs {
             sh.num_outputs = r;
         }
@@ -2145,6 +2536,12 @@ fn compile_fragment_with<'a>(
          * compiled per target (no blend decoded): the record keeps its key,
          * as a mixed key's does */
         if blend.is_none() && replace_class(blend_key).is_some() {
+            sh.blend_key = blend_key;
+        }
+        /* several outputs of one integer layout past the four registers,
+         * compiled per target with the last ones spilled: the record keeps
+         * the layout's key, as the packed variant's does */
+        if int_dwords.is_none() && tile_buffers.is_some() && crate::shaderc::ShcIntRt::of_key(blend_key).is_some() {
             sh.blend_key = blend_key;
         }
         /* spilled targets: the stores read their buffers' addresses from
@@ -2681,7 +3078,7 @@ mod tests {
         let a = Arena::new(&mut buf);
         let sel = Selected { groups: &[], vregs: 10, outputs: &outs, inputs: &[], discard: None, alpha_to_one: None };
         let t = [Class(SHC_RT_RGBA8), Int(RG16UI), Class(SHC_RT_F32)];
-        let out = pack_target_outputs(sel, &t, &a).expect("packs");
+        let out = pack_target_outputs(sel, &t, &[], &a).expect("packs");
         assert_eq!(out.outputs[0], outs[0], "RGBA8 keeps its colour");
         assert_eq!(out.outputs[2], outs[2], "F32 keeps its colour");
         let ops: std::vec::Vec<(SelOp, std::option::Option<SelSrc>)> =
@@ -2703,15 +3100,74 @@ mod tests {
         let t = [Class(SHC_RT_RGBA8), Int(R32UI)];
         let sel =
             Selected { groups: &[], vregs: 10, outputs: &outs[..2], inputs: &[], discard: None, alpha_to_one: None };
-        let out = pack_target_outputs(sel, &t, &a).expect("packs");
+        let out = pack_target_outputs(sel, &t, &[], &a).expect("packs");
         assert_eq!(out.groups.len(), 1);
         assert_eq!((out.groups[0].op, out.groups[0].srcs[0]), (SelOp::Copy, v(4)));
-        /* an output with no attachment, a class with no per-target pack */
+        /* an output with no attachment is dropped (ES 3.0 4.2.1), the two
+         * bound ones packed as before */
         let sel = Selected { groups: &[], vregs: 10, outputs: &outs, inputs: &[], discard: None, alpha_to_one: None };
-        assert!(pack_target_outputs(sel, &t, &a).is_err());
+        let out = pack_target_outputs(sel, &t, &[], &a).expect("drops the unbound output");
+        assert_eq!(out.outputs.len(), 2, "location 2 has no target");
+        assert_eq!(out.outputs[0], outs[0]);
+        assert_eq!(out.outputs[1].0, ir::IoSlot::FragColor(1));
+        /* a class with no per-target pack */
         let sel =
             Selected { groups: &[], vregs: 10, outputs: &outs[..1], inputs: &[], discard: None, alpha_to_one: None };
-        assert!(pack_target_outputs(sel, &[Class(crate::shaderc::SHC_RT_SRGB)], &a).is_err());
+        assert!(pack_target_outputs(sel, &[Class(crate::shaderc::SHC_RT_SRGB + 1)], &[], &a).is_err());
+    }
+
+    /// An sRGB target beside an integer one ([`TargetPack::Class`]
+    /// `SHC_RT_SRGB`, the mixed key's slot code 0x04): its four channels each
+    /// clamped by one `fsat`, the integer target's value copied; two
+    /// dwords, on an even register.
+    #[test]
+    fn pack_target_outputs_clamps_an_srgb_target() {
+        use super::super::sel::{MachineOp, SelOp, SelSrc};
+        use crate::shaderc::SHC_RT_SRGB;
+        use TargetPack::{Class, Int};
+        let v = |r: u32| Some(SelSrc::Virtual { v: VReg(r), mods: super::super::sel::Mods::default() });
+        let outs = [
+            (ir::IoSlot::FragColor(0), [v(4), v(4), v(4), v(4)]),
+            (ir::IoSlot::FragColor(1), [v(0), v(1), v(2), v(3)]),
+        ];
+        let mut buf = std::vec![0u8; 64 << 10];
+        let a = Arena::new(&mut buf);
+        let sel = Selected { groups: &[], vregs: 10, outputs: &outs, inputs: &[], discard: None, alpha_to_one: None };
+        let t = [Int(R32UI), Class(SHC_RT_SRGB)];
+        assert_eq!(Class(SHC_RT_SRGB).dwords(), 2);
+        assert_eq!(target_out_regs(&t), Some([(0, 1), (2, 2), (0, 0), (0, 0)]));
+        let out = pack_target_outputs(sel, &t, &[], &a).expect("packs");
+        let ops: std::vec::Vec<(SelOp, std::option::Option<SelSrc>)> =
+            out.groups.iter().map(|g| (g.op, g.srcs[0])).collect();
+        let sat = SelOp::Machine(MachineOp::Fsat);
+        assert_eq!(ops, [(SelOp::Copy, v(4)), (sat, v(0)), (sat, v(1)), (sat, v(2)), (sat, v(3))]);
+        assert_eq!(out.outputs[1].1, [v(11), v(12), v(13), v(14)], "the clamped channels");
+    }
+
+    /// The mixed key's sRGB slot (code 0x04, `target_key::SHC_TARGET_KEY_SRGB`)
+    /// decodes to the sRGB class through `shc_blend_key_class`, not to the
+    /// F16 its class bits [30:31] hold.
+    #[test]
+    fn the_mixed_keys_srgb_slot_decodes_to_the_srgb_class() {
+        use crate::shaderc::{shc_blend_key_int_rt, SHC_RT_SRGB};
+        use crate::target_key::{shc_blend_key_mixed, SHC_TARGET_KEY_SRGB};
+        let key = shc_blend_key_mixed(&[shc_blend_key_int_rt(R32UI), SHC_TARGET_KEY_SRGB]).expect("a mixed key");
+        assert_eq!((key >> 15) & 0x1f, 0x04, "slot 1's code");
+        let (t, n) = mixed_key_targets(key).expect("decodes");
+        assert_eq!(&t[..n], &[TargetPack::Int(R32UI), TargetPack::Class(SHC_RT_SRGB)]);
+    }
+
+    /// An sRGB target beside an integer one compiles per target: the integer
+    /// target at r0, the hole at r1, the sRGB target's halves at r2-r3.
+    #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    fn an_srgb_target_beside_an_integer_one_compiles() {
+        use crate::shaderc::SHC_RT_SRGB;
+        let src = "#version 300 es\nprecision highp float;\nlayout(location = 0) out highp uint o0;\n\
+                   layout(location = 1) out vec4 o1;\nvoid main() { o0 = 7u; o1 = vec4(2.0, 0.5, -1.0, 1.0); }\n";
+        let (outputs, _) =
+            compile_targets(src, &[TargetPack::Int(R32UI), TargetPack::Class(SHC_RT_SRGB)]).expect("compiles");
+        assert_eq!(outputs, 4, "r0, the hole at r1, the halves at r2-r3");
     }
 
     /// RGBA8 beside R32UI: the colour packed (one `pck`) into pixel output
@@ -2775,19 +3231,24 @@ mod tests {
         assert_eq!(pcks(&ops), 3, "{ops:?}");
     }
 
-    /// Refused by name: a list whose layout no end-of-tile program emits
-    /// (RGBA8 + RGBA32UI: the second spills, and no two-target program
-    /// reads a tile buffer). A written gl_FragDepth is not refused: it is fed
-    /// back before the writes (tests/es3_pvr_mrt4.rs).
+    /// RGBA8 + RGBA32UI: the second target does not fit beside the first and
+    /// is stored to tile buffer 0 (`eot2_tb1`; refused by name until that
+    /// program was captured), so the program writes register 0 alone. A
+    /// written gl_FragDepth is not refused: it is fed back before the writes
+    /// (tests/es3_pvr_mrt4.rs).
     #[test]
     #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
-    fn target_lists_refused_by_name() {
+    fn a_second_target_past_the_registers_spills() {
         use crate::shaderc::SHC_RT_RGBA8;
         let src = "#version 300 es\nin mediump vec4 c;\nflat in highp uvec4 v;\n\
                    layout(location = 0) out mediump vec4 o0;\nlayout(location = 1) out highp uvec4 o1;\n\
                    void main() { o0 = c; o1 = v; }\n";
-        let e = compile_targets(src, &[TargetPack::Class(SHC_RT_RGBA8), TargetPack::Int(RGBA32UI)]).unwrap_err();
-        assert!(e.contains("no end-of-tile program for their layout"), "{e}");
+        let t = [TargetPack::Class(SHC_RT_RGBA8), TargetPack::Int(RGBA32UI)];
+        assert_eq!(target_layout(&t).map(|l| (l.output_regs, l.tile_buffers)), Some((1, 1)));
+        /* (the program ends on the stores' nop, so `pixel_writes`, which
+         * reads the bank of the last write, is not asked) */
+        let (num_outputs, _) = compile_targets(src, &t).expect("compiles");
+        assert_eq!(num_outputs, 1);
         let src = "#version 300 es\nin mediump vec4 c;\nflat in highp uint v;\n\
                    layout(location = 0) out mediump vec4 o0;\nlayout(location = 1) out highp uint o1;\n\
                    void main() { o0 = c; o1 = v; gl_FragDepth = c.x; }\n";
@@ -2795,6 +3256,225 @@ mod tests {
             compile_targets(src, &[TargetPack::Class(SHC_RT_RGBA8), TargetPack::Int(R32UI)]).expect("compiles");
         assert_eq!(num_outputs, 2);
         assert_eq!(pixel_writes(&ops), [32, 33], "{ops:?}");
+    }
+
+    /// What [`compile_fragment_multi`] made of a shader: the record and the
+    /// program's operations.
+    #[cfg(not(feature = "report-es2"))] // used only by the tests here that compile GLSL ES 3.00
+    struct Multi {
+        rec: crate::shaderc::ShcShader,
+        /// Each group's first operation.
+        names: std::vec::Vec<&'static str>,
+        /// The pixel output registers (0..3) read, in program order.
+        reads: std::vec::Vec<u32>,
+        /// The pixel output registers (0..3) written, in program order.
+        writes: std::vec::Vec<u32>,
+    }
+
+    #[cfg(not(feature = "report-es2"))] // used only by the tests here that compile GLSL ES 3.00
+    impl Multi {
+        fn count(&self, name: &str) -> usize {
+            self.names.iter().filter(|n| **n == name).count()
+        }
+    }
+
+    /// `src` compiled for the multi key of `word` and `slots`
+    /// (`shc_blend_key_multi`).
+    #[cfg(not(feature = "report-es2"))] // used only by the tests here that compile GLSL ES 3.00
+    fn compile_multi(src: &str, word: u32, slots: [u32; 4]) -> Result<Multi, std::string::String> {
+        use crate::shaderc::online::powervr::{decode::decode_group, isa::ops_for, operands};
+        use crate::shaderc::online::{lower, sema::Stage, store};
+        let key = crate::target_key::shc_blend_key_multi(word, slots).expect("a multi key");
+        let _l = store::test_lock();
+        store::with_scratch(|a| {
+            let _keep = store::begin_keep().expect("keep");
+            let text = a.alloc_str(src).unwrap();
+            let l = lower::compile_to_ir(a, Stage::Fragment, text).map_err(|e| format!("front end: {}", e.msg))?;
+            let rec = compile_fragment_multi(&l.module, &l.reflection, a, key).map_err(|e| format!("{e:?}"))?;
+            assert_eq!(rec.blend_key, key as u32, "the record keeps the key's low half");
+            // SAFETY: the record's code lives in `keep`, `usc_dw` dwords.
+            let code = unsafe { core::slice::from_raw_parts(rec.usc, rec.usc_dw as usize) };
+            let image: std::vec::Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let special = super::super::sel::Bank::Special.hw();
+            let pixout =
+                |o: &operands::Operand| (o.bank == special && (32..36).contains(&o.index)).then(|| o.index - 32);
+            let mut m = Multi { rec, names: std::vec![], reads: std::vec![], writes: std::vec![] };
+            let mut off = 0usize;
+            while off < image.len() {
+                let g = decode_group(&image, off).expect("decodes");
+                if let Some(n) = g.instrs().find_map(|(_, ph, r)| ops_for(r, ph).next()) {
+                    m.names.push(n.name);
+                }
+                m.reads.extend(
+                    g.lower.iter().chain(g.upper.iter()).flat_map(operands::srcs).flatten().filter_map(|o| pixout(&o)),
+                );
+                m.writes.extend(g.dst.iter().flat_map(operands::dsts).flatten().filter_map(|o| pixout(&o)));
+                off += g.total;
+            }
+            Ok(m)
+        })
+        .unwrap()
+    }
+
+    /// The slot codes of `src/target_key.rs` (docs/notes/pvr-blend-multi.md
+    /// 3.2) and a slot with its disabled channels.
+    #[cfg(not(feature = "report-es2"))]
+    const RGBA8: u32 = 0x10;
+    #[cfg(not(feature = "report-es2"))]
+    const F16X4: u32 = 0x14;
+    #[cfg(not(feature = "report-es2"))]
+    const F32: u32 = 0x1C;
+    #[cfg(not(feature = "report-es2"))]
+    const fn int_slot(rt: crate::shaderc::ShcIntRt) -> u32 {
+        (crate::shaderc::shc_blend_key_int_rt(rt) >> 5) & 0x1f
+    }
+    #[cfg(not(feature = "report-es2"))]
+    const fn masked(slot: u32, off: u32) -> u32 {
+        slot | off << 5
+    }
+    #[cfg(not(feature = "report-es2"))]
+    const RGBA8UI: crate::shaderc::ShcIntRt = crate::shaderc::ShcIntRt { channels: 4, bits: 8, signed: false };
+
+    /// SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ADD on both groups.
+    #[cfg(not(feature = "report-es2"))]
+    const OVER: u32 = crate::shaderc::shc_blend_key(
+        crate::shaderc::SHC_BF_SRC_ALPHA,
+        crate::shaderc::SHC_BF_INV_SRC_ALPHA,
+        crate::shaderc::SHC_BF_SRC_ALPHA,
+        crate::shaderc::SHC_BF_INV_SRC_ALPHA,
+        crate::shaderc::SHC_BLEND_ADD,
+        crate::shaderc::SHC_BLEND_ADD,
+    );
+
+    #[cfg(not(feature = "report-es2"))]
+    const FOUR_OUT: &str = "#version 300 es\nin mediump vec4 c;\n\
+        layout(location = 0) out mediump vec4 o0;\nlayout(location = 1) out mediump vec4 o1;\n\
+        layout(location = 2) out mediump vec4 o2;\nlayout(location = 3) out mediump vec4 o3;\n\
+        void main() { o0 = c; o1 = c * 0.5; o2 = c.wzyx; o3 = vec4(c.xy, 0.25, 1.0); }\n";
+
+    /// Four RGBA8 draw buffers under one blend (the RC14 draw): each read
+    /// from its own register 0..3 and unpacked, blended, packed and written
+    /// back there; the record reads the pixel and spans four registers, and
+    /// the four colours and the one scratch fit the temporaries.
+    #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    fn a_multi_key_blends_four_rgba8_targets_each_at_its_register() {
+        let m = compile_multi(FOUR_OUT, OVER, [RGBA8; 4]).expect("compiles");
+        assert_eq!((m.rec.num_outputs, m.rec.uses_fbfetch), (4, 1));
+        assert_eq!(m.reads, [0, 1, 2, 3], "{:?}", m.names);
+        assert_eq!(m.writes, [0, 1, 2, 3], "{:?}", m.names);
+        assert_eq!((m.count("unpck"), m.count("pck")), (4, 4), "{:?}", m.names);
+        assert!(m.rec.temps <= LIMITS.temps);
+        /* the blend colour, read by every slot from the same four words */
+        let konst = crate::shaderc::shc_blend_key(
+            crate::shaderc::SHC_BF_CONST_COLOR,
+            crate::shaderc::SHC_BF_INV_CONST_COLOR,
+            crate::shaderc::SHC_BF_ONE,
+            crate::shaderc::SHC_BF_ZERO,
+            crate::shaderc::SHC_BLEND_ADD,
+            crate::shaderc::SHC_BLEND_ADD,
+        );
+        let m = compile_multi(FOUR_OUT, konst, [RGBA8; 4]).expect("compiles");
+        assert_eq!(m.rec.uniform_dwords, 4, "the four constants counted in the block");
+        assert_eq!(m.writes, [0, 1, 2, 3]);
+        /* a shader that discards: draw buffer 0 takes alpha-to-one's flag
+         * after its blend, as one target does */
+        let src = FOUR_OUT.replace("void main() {", "void main() { if (c.x < 0.125) discard;");
+        let m = compile_multi(&src, OVER, [RGBA8; 4]).expect("compiles");
+        assert_eq!((m.reads, m.writes), (std::vec![0, 1, 2, 3], std::vec![0, 1, 2, 3]));
+    }
+
+    /// RGBA16F beside RGBA8: the halves read from registers 0 and 1 and
+    /// unpacked twice, the bytes from register 2; written back there.
+    #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    fn a_multi_key_blends_f16x4_beside_rgba8() {
+        let src = "#version 300 es\nin mediump vec4 c;\n\
+                   layout(location = 0) out mediump vec4 o0;\nlayout(location = 1) out mediump vec4 o1;\n\
+                   void main() { o0 = c * 4.0; o1 = c; }\n";
+        let m = compile_multi(src, OVER, [F16X4, RGBA8, 0, 0]).expect("compiles");
+        assert_eq!((m.rec.num_outputs, m.rec.uses_fbfetch), (3, 1));
+        assert_eq!(m.reads, [0, 1, 2], "{:?}", m.names);
+        assert_eq!(m.writes, [0, 1, 2], "{:?}", m.names);
+        assert_eq!((m.count("unpck"), m.count("pck")), (3, 3), "{:?}", m.names);
+        /* the other order: the pair on registers 2-3 */
+        let m = compile_multi(src, OVER, [RGBA8, F16X4, 0, 0]).expect("compiles");
+        assert_eq!((m.reads, m.writes), (std::vec![0, 2, 3], std::vec![0, 2, 3]));
+    }
+
+    /// An integer draw buffer is never blended, only masked: under a blend
+    /// with green disabled it reads its own packed dword (register 1) to keep
+    /// green's byte and unpacks nothing; with nothing disabled it reads
+    /// nothing. The RGBA8 draw buffer beside it blends as before.
+    #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    fn a_multi_key_only_masks_an_integer_target() {
+        let src = "#version 300 es\nin mediump vec4 c;\nflat in highp uvec4 v;\n\
+                   layout(location = 0) out mediump vec4 o0;\nlayout(location = 1) out highp uvec4 o1;\n\
+                   void main() { o0 = c; o1 = v + uvec4(1u); }\n";
+        let ui = int_slot(RGBA8UI);
+        let m = compile_multi(src, OVER, [RGBA8, masked(ui, 0b0010), 0, 0]).expect("compiles");
+        assert_eq!((m.rec.num_outputs, m.rec.uses_fbfetch), (2, 1));
+        let mut reads = m.reads.clone();
+        reads.sort_unstable();
+        assert_eq!(reads, [0, 1], "{:?}", m.names);
+        assert_eq!(m.writes, [0, 1]);
+        assert_eq!(m.count("unpck"), 1, "only the RGBA8 pixel is unpacked: {:?}", m.names);
+        let m = compile_multi(src, OVER, [RGBA8, ui, 0, 0]).expect("compiles");
+        assert_eq!((m.reads, m.writes), (std::vec![0], std::vec![0, 1]));
+        /* no blend: the integer target's mask (its kept green byte) is the only reader */
+        let m = compile_multi(src, 0, [RGBA8, masked(ui, 0b0010), 0, 0]).expect("compiles");
+        assert_eq!((m.rec.uses_fbfetch, m.reads.clone(), m.count("unpck")), (1, std::vec![1], 0));
+        /* every channel of the integer target disabled: it is not written */
+        let m = compile_multi(src, OVER, [RGBA8, masked(ui, 0xf), 0, 0]).expect("compiles");
+        assert_eq!((m.reads, m.writes), (std::vec![0], std::vec![0]));
+    }
+
+    /// A draw buffer with every channel disabled writes nothing and reads
+    /// nothing, under a blend or not; one in the replace state with nothing
+    /// disabled reads nothing. With every draw buffer disabled the program
+    /// writes no colour at all and reads no pixel.
+    #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    fn a_slot_with_every_channel_disabled_writes_nothing() {
+        let off = masked(RGBA8, 0xf);
+        let m = compile_multi(FOUR_OUT, 0, [off, RGBA8, off, RGBA8]).expect("compiles");
+        assert_eq!((m.rec.num_outputs, m.rec.uses_fbfetch), (4, 0));
+        assert_eq!((m.reads.len(), m.writes.clone()), (0, std::vec![1, 3]), "{:?}", m.names);
+        let m = compile_multi(FOUR_OUT, OVER, [off, RGBA8, off, RGBA8]).expect("compiles");
+        assert_eq!((m.reads, m.writes), (std::vec![1, 3], std::vec![1, 3]));
+        /* R32F's one channel disabled */
+        let m = compile_multi(FOUR_OUT, OVER, [RGBA8, masked(F32, 1), RGBA8, RGBA8]).expect("compiles");
+        assert_eq!((m.reads, m.writes), (std::vec![0, 2, 3], std::vec![0, 2, 3]));
+        /* replace, nothing disabled: drawn as written */
+        let m = compile_multi(FOUR_OUT, 0, [RGBA8, F32, RGBA8, RGBA8]).expect("compiles");
+        assert_eq!((m.rec.uses_fbfetch, m.reads.len(), m.count("unpck")), (0, 0, 0));
+        assert_eq!(m.writes, [0, 1, 2, 3]);
+        /* everything disabled */
+        let m = compile_multi(FOUR_OUT, OVER, [off; 4]).expect("compiles");
+        assert_eq!((m.rec.uses_fbfetch, m.reads.len(), m.writes.len()), (0, 0, 0), "{:?}", m.names);
+    }
+
+    /// Refused by name: a target after a GL_NONE draw buffer (its registers
+    /// are the gap attachment's to decide), and a key that is no multi key.
+    #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
+    fn multi_keys_refused_by_name() {
+        let e = compile_multi(FOUR_OUT, OVER, [RGBA8, 0, RGBA8, 0]).err().expect("refused");
+        assert!(e.contains("after a GL_NONE draw buffer"), "{e}");
+        assert_eq!(MultiKey::decode(u64::from(OVER)), None);
+        assert_eq!(
+            MultiKey::decode(crate::target_key::shc_blend_key_multi(OVER, [RGBA8, masked(F16X4, 3), 0, 0]).unwrap()),
+            Some(MultiKey {
+                word: OVER,
+                slots: [
+                    Some(MultiSlot { target: TargetPack::Class(crate::shaderc::SHC_RT_RGBA8), masked: 0 }),
+                    Some(MultiSlot { target: TargetPack::Class(crate::shaderc::SHC_RT_F16X4), masked: 3 }),
+                    None,
+                    None,
+                ],
+            })
+        );
     }
 
     /// GLSL ES 1.00 section 4.6.1: an `invariant` output computed by the

@@ -845,16 +845,58 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
 ### 10.1 Sampling
 
 - `PVR_SAMPLED_TEXFMTS` (`src/backend.rs`) holds every ES 3.0 storage class
-  of `docs/es3/sized-formats.md` but `GLES_TEXFMT_RGB10A2`: R11G11B10F,
-  RGB9E5, RGB10A2UI, RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I, RGBA32UI/I,
-  RGBA32F. The GL core stores each format in its own class there (R8UI as
-  RGBA8UI with zeros, RG32F as RGBA32F, ...).
-- **Deviation: RGB10_A2 stays in RGBA8.** The descriptor decodes the
-  `RGB10A2` class (A2R10B10G10, PCK 0x148), but the GL core makes a texture
-  of that class no render target and gives it no glGenerateMipmap, and ES 3.0
-  requires both of GL_RGB10_A2; until the PowerVR renders the class (the
-  §2.5 row: A2R10B10G10 packmode, F16 accum, the RGBA16F shader output), the
-  two bits are the smaller loss.
+  of `docs/es3/sized-formats.md`: R11G11B10F, RGB9E5, RGB10A2, RGB10A2UI,
+  RGBA8_SNORM, RGBA8UI/I, RGBA16UI/I, RGBA32UI/I, RGBA32F. The GL core
+  stores each format in its own class there (R8UI as RGBA8UI with zeros,
+  RG32F as RGBA32F, ...).
+- **RGB10_A2 is its own class (item fix-rgb10a2-rb).** The descriptor
+  decodes `RGB10A2` (A2R10B10G10, PCK 0x148), and the class's bit makes
+  `rt_format_drawable(GLES_SURF_RGB10_A2)` true: a GL_RGB10_A2 texture,
+  renderbuffer and attachment is the 10/10/10/2 surface, reports 10/10/10/2
+  component sizes and reads back as UNSIGNED_INT_2_10_10_10_REV; its
+  glGenerateMipmap is the GL core's field-by-field box filter (the GPU chain
+  takes RGBA8 only). The GL draw key of a single RGB10_A2 target is the back
+  end's class (`gl::draw::target_rt_class`, from `pvr::backend::rt_class`);
+  beside other targets the draw takes the mixed key of the per-target
+  keys, RGB10_A2's own among them (below). Pinned by
+  `tests/pvr_rgb10a2_rb.rs`.
+- **The render-target class (item rgb10a2-rt).** For `GLES_SURF_RGB10_A2`:
+  - PBE (`pbe_emit_words`): packmode A2R10B10G10 (14), `norm` 1,
+    `source_format` F16_PER_CHANNEL (Mesa `FORMAT(R10G10B10A2_UNORM,
+    A2R10B10G10, F16)`, `arch-formats.c:223`; `job-common.c:72-73`, channel
+    0 is 10 bits wide); REG_WORD0 the identity swizzle, no gamma.
+  - Layout: two output dwords (`surf_out_dwords`), so an even register pair
+    (`src/pvr/mrt_layout.rs`), as Mesa's R16G16B16A16_FLOAT pixel
+    (`pvfio.c:103-104`).
+  - Shader class (`pvr::backend::rt_class`): the sRGB class `SHC_RT_SRGB`,
+    i.e. the key `shc_blend_key_target(SHC_RT_SRGB, masked)` (with
+    `SHC_BLEND_KEY_REPLACE` for a plain draw). Its output is Mesa's for the
+    format -- four halves in two dwords -- with the blend's source and result
+    clamped to [0, 1] as for any unsigned-normalised target; the shader cannot
+    tell an RGB10_A2 target from an sRGB one, only the PBE can. No compiler
+    code changed: the class existed (`powervr::blend`).
+  - The back end's own programs: the RGBA16F ones (`pixel_class`), cleared
+    by quad with the clamped colour as halves (`clear_uniform`), the
+    two-dword background program, and the frame load samples the
+    `GLES_TEXFMT_RGB10A2` class (`gles_surf_texfmt`).
+  - Beside other attachments (item rgb10a2-mrt): its own per-target key
+    `SHC_TARGET_KEY_RGB10A2` (slot code 0x08, `src/target_key.rs`, PowerVR
+    builds only) makes every list with it a mix, RGB10_A2 alone included;
+    the mixed key's program writes its halves at two registers on an even
+    one (RGBA16F's output, no clamp, as Mesa), and three of them spill the
+    third to a tile buffer (`eot3_tb`). Still refused by name
+    (`REFUSE_RGB10A2_MRT`): what the mixed key does not carry -- blending,
+    a partial colour mask, an sRGB attachment beside it, more than three
+    draw buffers, and a clear quad. Pinned by
+    `tests/es3_pvr_rgb10a2_mrt.rs` and `tests/pvr_eot_words_pin.rs`.
+  - Pinned by `tests/es3_pvr_rgb10a2_rt.rs` (the PBE words, the layout, the
+    clear, and the compiled output run through the host byte model) and by
+    the rig tests `an_rgb10a2_frame_*` in `src/pvr/backend_tests.rs`. Not
+    checked on silicon.
+
+  What is left: an AM62P single-case check of
+  `fragment_out.array.fixed.rgb10_a2_*` (pixels; the host checks the API
+  verdict only), and blending into RGB10_A2 beside another attachment.
 - The texture state is `es3_tex_format` (`src/pvr/backend.rs`): the TPU
   formats and swizzles of §2.1-§2.3 (the GL core's classes are four
   components wide, so the swizzle is the identity but for the packed floats'
@@ -875,8 +917,11 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
   texture, so there is no half-slice shift and no mix of two slices. A
   stacked image is described as the class's STRIDE 2D image over the whole
   stack (`integer_stacked_cube_3d_and_array_descriptors_are_the_class_over_the_stack`
-  in `src/pvr/backend.rs`). Gradients, a projective cube or array and an
-  offset on a stacked texture are still refused by name. The AM62P
+  in `src/pvr/backend.rs`). Gradients (`textureGrad`, `textureProjGrad`) and
+  constant offsets (`textureOffset`, `texelFetchOffset`) on cube, 3D and
+  2D-array textures are no longer refused: 92b93c239 added the gradients
+  and f9744f266 the offsets, for stacked and native layouts alike
+  (`tests/es3_pvr_texgrad.rs`, `tests/es3_pvr_texoffset.rs`). The AM62P
   dEQP-GLES3 run of these is still to do. The GL
   core takes the eight integer sampler types as glUniform1i types and binds
   each the target of its dimension.

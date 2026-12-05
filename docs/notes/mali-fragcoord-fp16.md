@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: glmark2's highp copy of gl_FragCoord in a mediump ES 1.00 shader (FRAGCOORD_FP16)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Design and implementation, lower-fragcoord16** (plan #367, issues #32,
 #33). Mesa 26.2.1 is `MESA_PAN_TREE`; `G/` is `src/compiler/glsl/`, `N/`
 `src/compiler/nir/`. Mesa's output is the drm-shim references in

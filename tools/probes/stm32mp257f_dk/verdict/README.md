@@ -24,6 +24,20 @@ Output, e.g. `verdict return-trial banner=PASS psci-reset=PASS`, then
 `PASS:<value>`/`FAIL:<value>` when the reading matters (`FAIL:absent` = the
 line is not in the log), or a plain reading (`customer=0x...`, `el=2`).
 
+## No image output (`no-image`)
+
+A log in which the image printed nothing (a TF-A/U-Boot banner only: a dead or
+never-booted board) is never a pass. When none of `MP2:A EL<n>`, `MP2:A1`,
+`MP2:B console up` and `*** Booting Zephyr` is in the log, and no program line
+of any check but `supply` is either, the first output line is
+`verdict image FAIL:no-image missing=MP2:A,MP2:A1,MP2:B,Zephyr-boot` (the
+missing markers, comma separated) and the exit is 1, with or without
+`--expect`/`--only`. `supply` still prints its own reading of the banner's
+`Reset reason:` lines after it; that line alone is not evidence the image ran.
+A log cut off mid-run has image output, so it gets the checks' own FAILs
+(`testdata/image.cut-off-fail.*`: `FAIL:absent` for the lines never printed).
+The test data is `testdata/image.banner-only-fail.*`.
+
 ## Ring text (blind runs)
 
 Text decoded from the RAM ring (`../ramlog/ramlog_decode.py`, stdout, with
@@ -64,7 +78,7 @@ same image. The decoder prints the text only, no header: ring mode is
 | `gpu-identity` | mp2_gpu | `model=0x8000`, `rev=0x6205`; `customer` is printed (Q6), not judged |
 | `gpu-intr` | mp2_gpu | `readback`: wrote and read `0xffffffff`; `intr=ok` in the verdict line |
 | `gpu-idle` | mp2_gpu | `reset-idle` line present (the idle word is shown), `idle=ok` in a `verdict PASS` line |
-| `gc-irq` | gc_fence, gc_clear | after `irq <n> connected`, the `gc_irq:` line has `route=ours`; `route=raz` (or any other) FAILs and is named; `igroupr` shows `ok`/`mismatch` (`mismatch` FAILs) |
+| `gc-irq` | gc_fence, gc_clear | after `irq <n> connected`, the `gc_irq:` line has `route=ours`; `route=raz` (or any other) FAILs and is named; `igroupr` shows `ok`/`mismatch`: `mismatch` passes with `route=ours` (non-secure EL1 reads GICD_IGROUPRn as zero on the DK, `gc_irq_mp2.c`) and FAILs with any other route; minimal-mode log lines (`I: irq 215 connected`, `W:`/`E:`/`F:`/`M:` too) are read like the full-mode ones |
 | `gc-fence` | gc_fence | `model` 0x8000/0x6205; `retired`: `wait 0`; `irq`: `irqs` > 0; `final`: `gc_fence: PASS` and no `gc_fence: FAIL`; `record` |
 | `gc-diag` | gc_fence, gc_clear (the Vivante kernel path's `gc diag:` lines, `hw.rs` DIAG_REGS) | `attempts`: the highest `reset-attempt n=` (1..100) and `last-idle`: the last attempt's IDLE_STATE (0x004), shown not judged; `3a8-reset`, `3a8-init`: the `after-reset` / `after-init` 0x3A8 word, `FAIL:3a8-bit0-set` when bit 0 (the secure-AHB soft reset) reads 1 (galcore clears it; ours must too); the 0x10C bus word is shown as `10c-reset`/`10c-init`. No `gc diag:` line at all is `diag=none` (not a FAIL; the check applies on its own only when such a line exists) |
 | `gc-clear` | gc_clear | `model`; `readback`: `wrong pixels 0`; `final`; `record` |

@@ -146,6 +146,36 @@ check "end to end: the seen command's answer makes the forwarded session ours" \
     eval 'seen=$(SSH_CONNECTION="198.51.100.7 50122 192.0.2.20 22" bash -c "$(board_session_seen_cmd)");
           [ -z "$(board_session_others "pi pts/0 2026-11-16 10:00 (198.51.100.7)" "$MINE" "$seen")" ]'
 
+# ---- the reTerminal (CM4, Raspberry Pi OS trixie): the same lib, its who texts
+# The farm reaches it through a forwarding address, so SSH_CONNECTION on the
+# board names that address (the seen address). reterminal here is only a label.
+RT_SEEN=198.51.100.20
+RT_WHO='pi       pts/0        2026-12-03 09:00 (198.51.100.20)'
+check "reterminal: only the farm's ssh login, seen via SSH_CONNECTION: nothing" \
+    is '' "$RT_WHO" "$MINE" "$RT_SEEN"
+check "reterminal: the seen command of a forwarded login makes that login ours" \
+    eval 'seen=$(SSH_CONNECTION="198.51.100.20 50122 192.0.2.30 22" sh -c "$(board_session_seen_cmd)");
+          [ -z "$(board_session_others "$RT_WHO" "" "$seen")" ]'
+check "reterminal: two farm logins from the forwarding address (pts/0, pts/1): nothing" \
+    is '' "$RT_WHO
+pi       pts/1        2026-12-03 09:05 (198.51.100.20)" "$MINE" "$RT_SEEN"
+check "reterminal: a tty1 login (no address, the DSI panel's console): local, nothing" \
+    is '' "$RT_WHO
+pi       tty1         2026-12-03 08:55" "$MINE" "$RT_SEEN"
+check "reterminal: a person on ttyS0 reaching it with an address is refused" \
+    is '192.0.2.77' "$RT_WHO
+alice    ttyS0        2026-12-03 09:10 (192.0.2.77)" "$MINE" "$RT_SEEN"
+check "reterminal: a person from another machine beside the farm login is refused" \
+    is '192.0.2.88' "$RT_WHO
+alice    pts/2        2026-12-03 09:12 (192.0.2.88)" "$MINE" "$RT_SEEN"
+check "reterminal: IPv6 forwarding address seen via SSH_CONNECTION is ours" \
+    is '' "pi       pts/0        2026-12-03 09:00 (2001:db8::20)" "$MINE" 2001:db8::20
+# Known limit (not fixed here): a getty login on ttyS0 shows no address in who,
+# so the lib reads it as a console login and does not refuse it.
+check "reterminal: a ttyS0 login without an address is a console login, not refused (known limit)" \
+    is '' "$RT_WHO
+alice    ttyS0        2026-12-03 09:10" "$MINE" "$RT_SEEN"
+
 # every check written above ran: the call lines of this file against the
 # lines noted by check
 at_end=1

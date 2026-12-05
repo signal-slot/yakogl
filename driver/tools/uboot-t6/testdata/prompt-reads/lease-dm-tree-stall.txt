@@ -1,0 +1,80 @@
+# Lease-route fixture for prompt-reads.py --self-test (next, record).
+# SYNTHETIC: a made-up console transcript, not a measurement, made by the
+# self-test's FakeBoard from section4-2026-11-12.txt's words (and the UART2
+# words of synthetic-uart2-pll-frac.txt), typed with T6_READS_LARGE=last.
+# It stops inside dm tree's answer, as the leased adapter's stream stopped on
+# session uboot-s1d (issue #11874): every md.l word was read before it.
+# expect next=4 record=5 handover=complete
+
+U-Boot SPL 2026.07
+
+U-Boot 2026.07
+
+Model: made up
+Hit any key to stop autoboot:  1 
+=> version
+answer to version
+=> md.l 0xfd8d814c 1
+fd8d814c: 0000fff9                             ....
+=> md.l 0xfd8d810c 1
+fd8d810c: 00000000                             ....
+=> md.l 0xfd8d8118 1
+fd8d8118: 00021fff                             ....
+=> md.l 0xfd8d8120 1
+fd8d8120: 00021fff                             ....
+=> md.l 0xfd8d8290 1
+fd8d8290: fff70001                             ....
+=> md.l 0xfd7c0578 1
+fd7c0578: 00001f80                             ....
+=> md.l 0xfd7c057c 1
+fd7c057c: 00000000                             ....
+=> md.l 0xfd7c0908 1
+fd7c0908: 00000004                             ....
+=> md.l 0xfd7c0280 1
+fd7c0280: 00000545                             E...
+=> md.l 0xfd7c01a0 7
+fd7c01a0: 000000fa 00000042 00000000 00000000  ....B...........
+fd7c01b0: 00000000 00000000 00009c00           ............
+=> md.l 0xfd7c01c0 7
+fd7c01c0: 000000c6 00000042 00000000 00000000  ....B...........
+fd7c01d0: 00000000 00000000 00009400           ............
+=> md.l 0xfd7c083c 1
+fd7c083c: 0000a003                             ....
+=> md.l 0xfd7c0c04 1
+fd7c0c04: 00000000                             ....
+=> md.l 0xfd7c0c10 1
+fd7c0c10: 00000000                             ....
+=> md.l 0xfeb5000c 1
+feb5000c: 00000003                             ....
+=> md.l 0xfeb5007c 1
+feb5007c: 00000006                             ....
+=> md.l 0xfd7c03ac 3
+fd7c03ac: 00000090 00010003 00000001           ............
+=> md.l 0xfd7c0830 2
+fd7c0830: 00000000 00000000                    ........
+=> bdinfo
+answer to bdinfo
+=> wdt list
+answer to wdt list
+=> mmc list
+answer to mmc list
+=> mmc dev 0
+answer to mmc dev 0
+=> mmc info
+answer to mmc info
+=> mmc part
+answer to mmc part
+=> ext4ls mmc 0:1 /
+answer to ext4ls mmc 0:1 /
+=> ext4ls mmc 0:1 /boot
+answer to ext4ls mmc 0:1 /boot
+=> help
+answer to help
+=> printenv
+bootcmd=bootflow scan -lb
+ps1==> 
+x=a => b
+=> clk dump
+answer to clk dump
+=> dm tree
+ Class     Seq    Probed  Driver                Name

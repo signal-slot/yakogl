@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK display bring-up: Q7, and who sets the clocks, resets, RIF and supplies
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `548f960c`, `9d66f26f`, `f8917a01`, `104df653`, `af17c0c8aa2a`, `21176f74`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-12, base `1e4eefe8`. Plan #353, item display-study (roadmap
 P8, `pre-study-stm32mp257f-dk.md:904`; issues #1281 and #7). A host study
 from sources: **nothing here ran on the board, no code changed.** It answers
@@ -992,7 +994,600 @@ removed, no `preboot` or `yako_*` variable, `bootcmd` ST's own, stock boot
 files unchanged since install (runner lines above). Nothing else on the board
 was written.
 
+## Board scan-out record (board-display4, crc-driver, 2026-11-25)
+
+Fourth DK display session, after the first-frame wait was changed to what
+ST's r3.1 `ltdc.c` relies on (commit 21176f74: `IER.LIE` set for the wait,
+`ltdc_crtc_enable_vblank` :1454-1456, `ltdc_crtc_set_crc_source`
+:1488-1490; `CPSR.CYPOS` wrapping as a second witness, :1413-1415; the
+LTDC's `ISR`/`IER`/`CPSR` x2/`CDSR`/`GCR`/`L1RCR` read on a frame timeout).
+Both images built at 21176f74 with the READMEs' west lines for
+`stm32mp257f_dk/stm32mp257fxx/a35` (Zephyr af17c0c8aa2a, `-DYAKOGL_WERROR=ON`;
+`mp2_display_state` built too). Same procedure as board-display3: `install`
+(undo printed first), blind runs (`MP2_NO_CONSOLE=1`, `MP2_HOLD_S=30`), the
+console captured over the console resource's MCP server and handed to
+`judge` (an excerpt from BL2's reset line to the lifetime line, 136
+OP-TEE/SCMI frame lines left out, marked as such in the file), a KVM
+screenshot after each result line, then `status` and `uninstall`.
+
+**The first-frame timeout is gone: both probes bring the whole chain up
+(`chain step none err 0`, LTDC, DSI and ADV7535 `on`/`started` 1) and pass
+the frame wait, and the pictures reach HDMI: the KVM showed `mp2_display`'s
+eight colour bars (`colorbars: PASS`) and `mp2_gpu_scanout`'s GPU triangle
+(`triangle: PASS`) during the images' holds. Both probes still print `FAIL:
+crc -5`: their CRC self-check fails, so neither printed its `PASS` line and
+none is claimed.** The first run of each showed ST's held frame on the KVM
+because the NanoKVM needs about 20 s to lock on to a new signal and the
+screenshot was taken right after the result line; each probe was run a
+second time in the same session, from the same images, with screenshots
+taken through the hold (rows 3 and 4).
+
+| commit | image | runner | verdict lines | observation | stock boot files |
+| --- | --- | --- | --- | --- | --- |
+| 21176f74 | `mp2_display` (sha256 962b6ab0e7fa8d7d0ce81027795eb02c5fe8eaa9b924e323a24a22aa1569bb10, 119192 bytes) | `MP2_HOLD_S=30 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261125-1213-mp2_display-962b6ab0`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=192s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=fail:mp2_display back_after=192s console=external` | chain up, 1920x1080@60 (VIC 16), every frame of the probe's frame loop came; CRC `0x00002fab` four times and again after two pixels changed: `mp2_display: crc: FAIL unchanged with changed pixels 0x00002fab`, `mp2_display: FAIL: crc -5`; `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms` | staged image removed by the run |
+| 21176f74 | `mp2_gpu_scanout` (sha256 83b9adf2aed00244f9f194ece15867e8ec71cf29bc53beb1f65529bab7265e09, 160152 bytes) | the same call with `mp2_gpu_scanout` (record `20261125-1217-mp2_gpu_scanout-83b9adf2`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=207s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_gpu_scanout back_after=207s console=external` | the GPU render and its linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (0 failing checks)`), `I: chain up: ltdc 0x040101, 1920x1080 pitch 7680 at 0xb0000000`, the layer moved to 0xfb04e000; CRC `0x00007f01` then `0x0000da5b`: `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00007f01`, `mp2_gpu_scanout: FAIL: crc -5`, then `mp2_gpu_scanout: hold: 60 frames ok, 0 failed` and the lifetime reset (its line interleaved with the log thread: `: lifetime over: ...`, hence `boot_verdict=image_started`) | `status` before `uninstall`: `stock boot files: unchanged since install`, `left behind: nothing recorded`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
+| 21176f74 | `mp2_display`, the same image (962b6ab0...), `install` again first | the same call (record `20261125-1223-mp2_display-962b6ab0`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=190s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_display back_after=190s console=external` | the same console as row 1 (`crc: FAIL unchanged with changed pixels 0x00002fab`, `mp2_display: FAIL: crc -5`); KVM right after the result line: ST's held Weston frame; about 20 s later and 75 s later: **eight full-height vertical bars, white, yellow, cyan, green, magenta, red, blue, black, equal widths at 1920x1080**, judged `colorbars: PASS: 8 bars white yellow cyan green magenta red blue black` | staged image removed by the run |
+| 21176f74 | `mp2_gpu_scanout`, the same image (83b9adf2...) | the same call (record `20261125-1227-mp2_gpu_scanout-83b9adf2`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=207s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=4 verdict=failed boot=uboot-sd row boot_verdict=image_started result=fail:mp2_gpu_scanout back_after=207s console=external` | `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00008895`, `mp2_gpu_scanout: FAIL: crc -5`, `hold: 60 frames ok, 0 failed`; KVM 25 s after the result line: row 3's bars still (the capture not yet re-locked); 45 s after it: **gc_triangle's picture, a Gouraud triangle on the dark blue-grey clear colour, red apex top centre, green bottom left, blue bottom right, filling the 1920x1080 frame**, judged `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x858 at 195,111 (red(0.49,0.23) green(0.19,0.88) blue(0.82,0.88))` | `status`: `install: ok`, `left behind: nothing recorded`, `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
+
+What the board answered about the frame wait (`mp2_gpu_scanout` has
+`CONFIG_LOG`; `mp2_display` prints no log lines). Every frame boundary was
+the `CPSR` witness, never `LIF`, although `IER.LIE` was set for each wait:
+
+```
+I: adv7535: up, 1920x1080 at 148500000 Hz, 4 lanes
+I: chain up: ltdc 0x040101, 1920x1080 pitch 7680 at 0xb0000000
+mp2_gpu_scanout: layer at phys 0xfb04e000 (GPU 0xfb04e000)
+W: ltdc: frame seen by CPSR (line 1124 -> 3), ISR.LIF not set (ISR 0x0)
+W: ltdc: frame seen by CPSR (line 1124 -> 2), ISR.LIF not set (ISR 0x0)
+W: ltdc: frame seen by CPSR (line 1123 -> 1), ISR.LIF not set (ISR 0x0)
+  (33 such lines in the capture, the last value 1121 to 1124, the next 0 to 3)
+mp2_gpu_scanout: crc: base 0x00007f01
+mp2_gpu_scanout: crc: again 0x0000da5b
+mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00007f01
+```
+
+Findings, in the order they constrain the next step:
+
+1. **The timing generator runs at the mode's frame.** `CPSR.CYPOS` counts to
+   1121..1124 and wraps to 0..3: `TWCR`'s total height is 1124 (1125 lines,
+   1080 + 4 + 5 + 36), so the pixel clock reaches the LTDC after the DSI
+   start. `SYSCFG DISPLAYCLKCR` 0x2 selects `ck_ker_ltdc`
+   (`clk-stm32mp25-syscfg.c:13-16`), the parent r3.1 `ltdc.c` sets for a
+   DSI encoder (`:1122-1130`, probe `:2809-2810`): no board-layer clock
+   change was needed or made.
+2. **`ISR` reads 0 throughout, with `IER.LIE` set**, and no error flag either
+   (no `FUWIF`, `TERRIF`, `FUEIF`). The 83 ms timeout of board-display3 was
+   therefore not the `LIE`-clear poll alone: on this block, as our image
+   drives it, `LIF` never shows. The next suspect is why `ISR` stays 0 (read
+   `IER` back after the write, `LIPCR`, and RM0457's LTDC interrupt chapter:
+   whether the MP25's flags need the interrupt line routed, or live in
+   another register for the non-secure side).
+3. **The CRC does not follow the picture.** `mp2_display`'s CPU-written bars
+   give a constant `0x2fab` that does not change when two pixels change;
+   `mp2_gpu_scanout`'s static GPU buffer gives two different values on
+   consecutive frames. Both are read at the `CPSR` wrap, not at `LIF` as
+   `ltdc_irq` does (`:1051-1054`). The layer is fetched (finding 4), so the
+   CRC is the check that is wrong, not the scan-out: the read point (`LIF`
+   never comes), the CRC's own update rule (RM0457), or both. Until that is
+   settled the probes' CRC self-check cannot pass on this board.
+4. **The picture reaches HDMI.** With screenshots taken through the hold,
+   the KVM showed the colour bars (`colorbars: PASS`) and the GPU triangle
+   (`triangle: PASS`), both full-frame at 1920x1080. The NanoKVM needs about
+   20 s after the signal changes (Linux's mode, then ours) before its
+   screenshot shows the new picture, and it keeps the last picture after the
+   signal changes back (the triangle was still on it after `uninstall`, with
+   ST's Linux answering). The first two runs' screenshots, taken right after
+   the result lines, therefore showed ST's held frame; board-display3's may
+   have had the same cause.
+
+The pictures, judged (JPEG converted to PPM with a stdlib baseline-JPEG
+decoder kept outside the tree): rows 1 and 2, screenshot right after the
+result line, `colorbars: FAIL: partial: 2 of 8 bars (white black)` and
+`triangle: FAIL: missing vertex colour: red, blue` (ST's held Weston
+launcher); row 3, about 20 s later,
+`colorbars: PASS: 8 bars white yellow cyan green magenta red blue black`;
+row 4, 45 s later, `triangle: PASS: red apex top, green bottom left, blue
+bottom right, box 1530x858 at 195,111 (red(0.49,0.23) green(0.19,0.88)
+blue(0.82,0.88))`. A KVM `PASS` is not the probe's: both probes printed
+`FAIL: crc -5`, and this session gives the note no probe `PASS` line.
+
+Supply. No hardware fault: all four images ran to the layer's own lifetime
+reset (`Reset reason: System reset (SYSRST) (0x2074). Warm boot.` in BL2
+before each return) and the board came back to ST's Linux in 190 s to
+207 s.
+
+Board state after the session: ST's Linux answering over ssh (the KVM still
+held the triangle at the end), `/boot/yakogl` removed, no `preboot` or `yako_*` variable, `bootcmd`
+ST's own, stock boot files unchanged since install (runner lines above).
+Nothing else on the board was written; no module loaded or unloaded.
+
+### CRC and frame wait
+
+Host study of 2026-11-25 (plan #415, item crc-study; no board, no code
+changed). It answers findings 2 and 3 above from ST's r3.1 `ltdc.c` (**L:**
+`drivers/gpu/drm/stm/ltdc.c`, tag `v6.6-stm32mp-r3.1`, commit `548f960c`,
+read in full on these points; cloned under `$CONNECTED_DEPS_DIR/st-linux-r3.1-full`)
+and writes the register sequence the next items implement. **RM0457 was not
+read again**: this run's attempt to download it was refused (the note's
+"Not read" paragraph: the PDF is over the fetch tool's limit), so every
+statement about what the hardware *does* with a register is **provisional**
+and marked so; the statements about what ST's driver does are read from the
+file and are not.
+
+**Update 2026-11-26 (item rm0457-read).** RM0457's LTDC chapter **has now
+been read**: not from ST's server (the download failed again from this farm
+machine: `curl --http1.1 --retry 3 --max-time 600` on the URL Zephyr's
+`boards/st/stm32mp257f_dk/doc/index.rst:212` names, 600 s, exit 28, 0 bytes;
+the HTTP/2 attempt returns a stream error; the stmcu.jp portal answers 404 /
+redirects to its home page), but from a full-text HTML mirror of **RM0457
+Rev 5** (19-Sep-2024 — the revision history's last row, and the chapter
+pages' own "RM0457 Rev 5" footer), saved with provenance under
+`$CONNECTED_DEPS_DIR/st-docs/rm0457-rev5/`. A citation **R5:** gives a
+section, table or register number of that chapter (its §53 is the LTDC
+chapter). The mirror is an unofficial converted copy (the site says
+conversion may introduce errors); the two glitches found — `LTDC_IE2R` for
+`LTDC_IER2` in Table 502, and the `FUTR` reset row `0x10` against the section
+text's `0x80`, which ST's driver's `FUT = 128` follows — are recorded in the
+provenance file, and every offset and bit cited below also matches L's
+regmap (:82-84, :188-205). Rev 5 is what this farm can fetch; whether a
+newer published Rev changed this chapter is unknown. In (a) to (c) below,
+each point the chapter settles now carries an **R5:** citation and lost its
+provisional mark; where the chapter is silent the mark stays, listed at the
+end of each block. A manual says what hardware is designed to do; it does not
+prove what the running image reads — the read-backs stay.
+
+**What ST's driver does, and what ours already matches.** One table, so the
+answers below can cite it.
+
+| Step | L line | Ours |
+| --- | --- | --- |
+| `LIPCR` = `accum_act_h + 1`, written in `ltdc_crtc_mode_set_nofb` with the other timings, no reload after it | :1209 (`accum_act_h` :1189) | `configure` writes `acc_h + 1` = 1121 for 1080p (`stm32_ltdc.rs:428`); the CPSR wrap values 1121..1124 -> 0..3 (finding 1) show `TWCR` 1124 and the line 1121 passed every frame |
+| `IER.LIE` set by `ltdc_crtc_enable_vblank` and by `ltdc_crtc_set_crc_source("auto")`, cleared when neither needs it | :1454-1456, :1488-1490, :1472-1473, :1494-1495 | `wait_frame` sets it |
+| `ltdc_crtc_atomic_enable` unmasks only `FUWIE|FUEIE|TERRIE` (0x46) | :1266 | `configure` does (`IER` 0x46, test pins it) |
+| IRQ handler: `ISR` read (:1051), the same value written to `ICR` (:1052), then `CCRCR` read if `crc_active` (:1053-1054) | :1051-1054 | `wait_frame`, then `read_crc` (separate calls) |
+| Thread: on `ISR_LIF` the vblank, and the CRC reported only after `CRC_SKIP_FRAMES` (2) LIF events since the enable (`crc_skip_count` cleared in `set_crc_source`); error flags counted from the same `ISR` value | :1012-1035, :274, :1017-1018, :1501 | no skip: the first frame after the enable is read |
+| CRC on: `GCR |= GCR_CRCEN` (bit 19), no reload | :1491, :142 | `crc_enable` |
+| Layer register commit: `L1RCR` `VBR` for a MP25 (`plane_reg_shadow` true for 0x040100/0x040101); `SRCR` only where it is false | :2015, :2082, :1270, :1358, :2566 | `set_fb`/`enable` write `L1RCR` `VBR` and `wait_reload` it |
+| `CPSR.CYPOS` read for the scan-out position | :1413-1415 | `poll_frame` |
+| `CCRCR` is read **only** at :1054 with `readl_relaxed`; it is not in the regmap's readable or volatile lists (:525-560, :655-670) | :1054 | |
+
+**(a) Why `ISR` stays 0: RM0457 settles the register semantics; the cause
+is still the board's to show.** ST's file offers no explanation, and the
+table shows our wait is the same sequence ST relies on, so the cause is not
+a missing step of ST's. What the sources settle:
+
+- *A second, secure interrupt register set exists — Correction, and our set
+  is the right one.* R5:§53.8.20-23 and Table 502 place `IER2`/`ISR2`/`ICR2`/`LIPCR2`
+  at 0x64/0x68/0x6C/0x70; R5:§53.6: "The following **non-secure** registers
+  are used to handle the interrupts: `LTDC_LIPCR`, `LTDC_IER`, `LTDC_ISR`,
+  `LTDC_ICR`, `LTDC_CPSR`, `LTDC_FUTR`", and "the duplicated **secure**
+  registers ... `LTDC_LIPCR2`, `LTDC_IER2`, `LTDC_ISR2`, `LTDC_ICR2`" — the
+  first set (0x34/0x38/0x3C/0x40, ours and Linux's) is the open set for
+  non-secure software; the duplicated set is the secure one. `GC2R` (0x020)
+  bit 11 `SISA`, "second interrupt set ability", reads 1 in its reset value
+  0xBF30 (R5:§53.8.9), so the duplication is implemented. `ltdc.c` still has
+  no `IER2` handling (its register list has none, :82-84; its only security
+  code is the layer-3 RIFSC check that clears `caps.crc`, :2407,
+  :2453-2460, :2588-2590); the DT gives the block one access controller for
+  the common registers (`rifsc 80` "cmn", L:`stm32mp251.dtsi:2162`) and one
+  per layer group (119, 120, 121, `:2165-2177`), and R5:§9.3 Table 38 lists
+  exactly those as RISUP 80 `LTDC common` and 119/120/121
+  `LTDC_L1L2`/`LTDC_L3`/`LTDC_ROT`. Our image reads `ISR` from the
+  non-secure window at 0x48010000, the same registers Linux reads
+  [D].
+- *The two GIC lines, and what each carries: settled.* `nb_irq` is 2 for
+  0x040100 and 0x040101 (:2562) and the DT's SPIs 158 and 159
+  (L:`stm32mp251.dtsi:2155-2156`) are, in R5:§31's interrupt list, `LTDC`
+  "LTDC global interrupt" and `LTDC_ER` "LTDC global error interrupt"
+  (160/161 are `LTDC_SEC`/`LTDC_SEC_ER`, the secure pair no software here
+  requests). R5:Table 501 assigns the events: `LIF`, `RRIF`, `FUWIF` drive
+  the working signal `ltdc_lo_li` (SPI 158); `FUIF`, `FURIF`, `TERRIF`,
+  `CRCIF` drive the error signal `ltdc_lo_err_it` (SPI 159);
+  `ltdc_probe` requests the same handler on both (:2751-2763). So which SPI
+  carries which cause **is** documented. And a flag in `ISR` is read from
+  the register, not from the GIC, so routing is not in the question anyway.
+- *`LIPCR` and `IER` are not shadowed — settled: "needs a reload" is out as
+  a mechanism.* R5:§53.5.20: "The non-layer registers (not prefixed with
+  `LTDC_Lx`) are **all non-shadowed**. They contain static configurations
+  ... They do not require update during an ongoing display", and
+  R5:§53.8.10 (`SRCR`) limits the shadow set to the layer registers;
+  reload control lives in `SRCR` (`IMR`/`VBR`, §53.8.10) and per layer in
+  `LxRCR` (`GRMSK`/`IMR`/`VBR`, §53.8.33, reset 0x4: `GRMSK` = 1, layer 1
+  follows the global reload). `LIPCR` (0x40, field `LIPOS[11:0]`, §53.8.16)
+  and `IER` (0x34) therefore take effect as written; ST writes them with no
+  reload after (:1209, :1456) and Linux works that way, as the manual
+  intends. The `LIPCR`/`IER` read-backs stay as step 1/2 of the spec below,
+  but they now test the *write path* (bus, RIFSC gate), not reload
+  semantics. What `LIF` is: `ISR` bit 0, "line interrupt generated when a
+  programmed line is reached" (§53.8.14), `LIPOS` in the same absolute line
+  numbers as the timing registers (§53.5.18, Figure 474) [D] — so 1121 =
+  `AAH + 1` for our mode is "the beginning of the first line after the
+  active display area" (§53.8.10 `VBR`'s reload position, the same line)
+  [D], reached every frame the CPSR runs (observed 1121..1124 -> 0..3).
+- *`ISR` flags vs the mask: settled; flag latching on this board stays open
+  — that is the one thing RM0457 cannot close from here.* R5:§53.8.13: `IER`
+  "determines which status flags generate an interrupt request, by setting
+  the corresponding bit to 1" — the status flags exist per event and `IER`
+  gates only the request generation, so our poll design (read `ISR` without
+  a GIC route) is what the manual describes; the study's assumption gets
+  manual support [D]. It then sharpens the board question: `LIPCR` resets to
+  0 (Table 502), so even with a `LIPCR` write that never landed the line
+  event would fire at line 0 of every frame — both candidate `LIPOS` values,
+  reset 0 and written 1121, are lines the observed `CYPOS` passes — and a
+  flag, once set, stands until `ICR` clears it (§53.8.15). Per the manual a
+  running frame must leave a non-zero `ISR` at some 50 us poll step; the
+  board's every-sample 0 therefore says the `LIF` flag is not being set at
+  all. The discriminating one-frame experiment is `RRIF` (check 12 below):
+  `RRIF` "is generated when a vertical blanking reload occurs (and the first
+  line after the active area is reached)" (§53.8.14 bit 3) and our `set_fb`
+  does exactly such a `VBR` reload — `RRIF` seen but no `LIF` pins the fault
+  on the `LIPOS`/line-compare path; `RRIF` absent pins it on flag latching
+  itself, and check 12 then reports `errors: unobservable` as the spec says.
+
+So (a) is: **the cause is not in what ST's driver does. RM0457 documents the
+line interrupt fully (its event, position, flag, clear bit and pin group —
+nothing in the chapter makes `LIF` conditional on a GIC route, a mask or a
+reload), so (iii) closes as "no documented behaviour exempts it"; what is
+left is (i) the `LIPCR`/`IER` write not landing at the bus (not a shadow
+effect — §53.5.20) or (ii) the flag not latching as §53.8.13-15 describe —
+either way a board fact, not a manual one.** The spec below does not wait
+for the answer: it takes the frame from `CPSR`, and adds the read-backs and
+the `RRIF` experiment that tell (i) and (ii) apart on the next board
+session.
+
+**(b) When `CCRCR` is valid: ST's rule is read; RM0457 settles what
+`CCRCR` is; the line where its value becomes final is the chapter's one
+silent point.** What ST does: set `GCR_CRCEN` (:1491), set `LIE` (:1490), and
+consume **no** value until two line interrupts have passed since the enable
+(`CRC_SKIP_FRAMES` 2, :274, :1017-1018, `crc_skip_count = 0` :1501), the
+comment at :270-273 giving the reason: "to be sure CRC value is relevant for
+the frame" (the enable may land mid-frame). The value is then read in the
+handler right after `ISR` is read and cleared (:1051-1054), once per LIF,
+which is the line `LIPCR` = end of the active area + 1 (:1209), now
+confirmed by R5:§53.8.16/§53.8.14 (and the same line the `VBR` reload
+completes on, §53.8.10): the CRC is read **after** the frame's active area,
+before the next one starts.
+No reload is involved: ST does not touch `SRCR` or `L1RCR` for the CRC
+(:1491); the manual agrees — CRC control is a `GCR` bit and two common
+registers, not part of the shadow set (R5:§53.5.17/§53.5.20). Our code
+differs in two ways, both mattering: it reads the first frame after the
+enable (the skip would drop it), and it reads at the `CPSR` wrap, line
+1121..1124 of the *old* frame or 0..3 of the next, with a poll step of 50 us
+(3 lines), so the read lands at an arbitrary line in a ~7-line window
+around the frame end instead of at the LIF line. **`CCRCR` is a per-frame
+value, not a running one — settled:** R5:§53.5.17, "The CRC operator allows
+a 16-bit signature to be extracted **for each frame**, by hashing the R,G,B
+components of all the frame pixels", and R5:§53.8.25, `CCRC[15:0]`, "This
+register returns the computed CRC of a frame" (0x07C); the hardware is built
+to compare the computed CRC against `ECRCR` (`ECRC[15:0]`, 0x078, §53.8.24)
+and raise `CRCIF` (`ISR` bit 7, error group, Table 501) on a mismatch — a
+comparison that only makes sense against a finished frame's value [D]. What
+the chapter does **not** say: at which line that value becomes final (the
+comparison happens at the frame boundary — LIF at 1121 is the *first line
+after the active area*, not the frame end; the frame ends at the `CYPOS`
+wrap, `TOTALH` 1124 -> 0 [D]) and whether a read inside the active area
+returns a partial accumulation — so the read point stays a logged
+diagnostic. What the chapter does pin is the expectation: **a static
+displayed frame must hash the same every frame** [D]. The GPU probe's
+`0x7f01`, `0xda5b`, `0x8895` on a static buffer break that expectation, and
+the board can now split the two explanations without any guess: pin
+`ECRCR` to a value read once and enable `IER.CRCIE` (bit 7) — over the
+following frames, **no** `CRCIF` means every frame hashes to the pinned
+value and the `CCRCR` variation is a read-point artifact, while `CRCIF`
+means the hardware itself saw frames that hash differently — the content
+changes frame to frame. `mp2_display`'s constant `0x2fab` under two changed
+pixels is the other half of the same experiment: pinned `0x2fab` with a
+changed picture should raise `CRCIF`, and a silence there says the change
+never reached the hashed stream.
+
+**(c) What it covers: settled by RM0457.** R5:§53.5.17: the signature is
+"16-bit ... **for each frame**, by hashing the R,G,B components of all the
+frame pixels", and §53.8.25's field is `CCRC[15:0]` — the width is stated
+(the board's four values `0x2fab`, `0x7f01`, `0xda5b`, `0x8895` fitting in
+16 bits [D] is what the chapter predicts). ST registers it as the CRTC's
+CRC: `drm_crtc_add_crc_entry(crtc, ...)` with source `"auto"`
+(:1020-1023, :1488), and the manual agrees it is the output, not a layer:
+the CRC operator sits in the output pipeline between dithering (§53.5.16)
+and the timing generator (§53.5.18), and `ECRCR`/`CCRCR` are common
+registers (§53.8.24/25), with §53.5.22 listing the CRC configuration as one
+securable block — a CRC of the composited pixel stream, not of one layer.
+Background-colour pixels are blended in (§53.5.12; `BCCR` 0x02C,
+§53.8.12), so they are among "all the frame pixels" [D]; blanking enters
+nothing — §53.8.7 calls blanking "no data/pixel" (`GCR` bit 29 `DEPOL`) and
+the frame pixels are the active-area output [D]. What the chapter still
+does **not** state: the polynomial, the seed and the per-pixel packing —
+open, and irrelevant for a diagnostic that only compares the value of the
+same output stream frame to frame.
+*Cache.* A cached CPU buffer would not be seen by the LTDC's AXI fetch, but
+the probe's buffer is normal non-cacheable with a barrier after the write
+(`display_yakogl_stm32_ltdc.c:15`, `:584`, `:638`), and the KVM showed the
+pictures, so the CPU-written data does reach DDR; the cache is **not** why
+`CCRCR` did not follow the two changed pixels. The probe flips bytes 0 and 1
+of line 0 (`mp2_display/src/main.c:174-181`: the first pixel's blue and
+green): a change in the first active pixel that the KVM would not resolve, so
+the changed picture is not independently confirmed to have been fetched
+either. What the board *does* show is that over 4 + 1 + 1 frame reads
+`mp2_display`'s `CCRCR` was the same value and `mp2_gpu_scanout`'s was
+different on a static buffer: **a `CCRCR` read this way does not behave as a
+per-frame CRC of the displayed picture** [D].
+
+**Verdict: the CRC is still not usable as a pass criterion on this path.**
+RM0457 now says *what it is* (a 16-bit per-frame hash of the composited
+frame's pixels, R5:§53.5.17) but not *where its value is final on this
+block*, and the board shows it not behaving as a per-frame hash today
+(findings 2 and 3); the missing fact is the latch point, which is a board
+read-back matter, not a manual one. The read point can be fixed
+now (it is cheap and follows ST's order), the value kept as a logged
+diagnostic, and PASS rests on checks that fail when scan-out is broken.
+Whichever way the CRC turns out, the fix below never lets it decide PASS
+or FAIL alone: it can only be promoted after a session shows `CCRCR` stable
+across frames of a static buffer and different with a visible change — and
+the `ECRCR`/`CRCIE` test sketched in (b) is that promotion test in
+hardware, run by the hardware itself at the frame boundary it uses (an
+item for after the diagnostics below).
+
+**Fix spec (the sequence the next items implement).** Names are `stm32_ltdc.rs`'s
+(`IER`, `ICR`, `CPSR`, ...); the L line each step follows is given. Host
+tests pin the steps against those lines.
+
+*Setup, once, in `configure` and `enable`:*
+
+1. `SSCR`, `BPCR`, `AWCR`, `TWCR` as now, then `LIPCR` = `accum_act_h + 1`
+   (L:`:1209`; 1121 for 1080p60; field `LIPOS[11:0]`, R5:§53.8.16). **Read
+   `LIPCR` back** and keep it in the diagnostic record (new; discriminates
+   (a)(i)). Value is a test: equals `AWCR.AAH + 1`. Not shadowed
+   (R5:§53.5.20), so a mismatch is a write-path fault, not a pending
+   reload.
+2. `IER |= FUWIE|FUEIE|TERRIE` (0x46, L:`:1266`) as now, then **read `IER`
+   back**; the record keeps both (new; (a)(i)). **Correction (R5:Table 501,
+   §53.8.13):** the chapter names bit 6 `FUIE`/`FUIF` (ltdc.c names the same
+   bit `FUEIE`) — the mask 0x46 = bits 1/2/6 stands; the register also has
+   `CRCIE` (7) and `FURIE` (8), and `IER` is not shadowed either.
+3. Layer, reload and enable as now (`L1RCR` `VBR`, `wait_reload`, L:`:2015`,
+   `:2082`). After the reload `wait_reload` returns, **read back**
+   `LxCFBAR` (= the buffer's physical address) and `LxCR` (`LEN` set,
+   `LxCR & 1`) and `GCR.LTDCEN`; a mismatch is an error `-EIO` from
+   `enable`/`set_fb`, not a log line (L reads layer registers back through
+   the regmap as readable/volatile, `:563`, `:583`).
+
+*Frame wait, replaces `wait_frame` (the primary event is the `CPSR` wrap):*
+
+4. `IER |= LIE` if clear (L:`:1456`, `:1490`); `ICR` <- `LIF` (L:`:1052`).
+5. Sample `CPSR.CYPOS` (L:`:1413-1415`) every `POLL_STEP_US` (50 us) and
+   **also** read `ISR`. A frame event is the first of: `CYPOS` smaller than
+   the previous sample (a wrap), or `ISR.LIF`. Return which one fired and the
+   samples (`line_before`, `line_after`, `isr`); the wrap is no longer a
+   warning, `LIF` not latching is logged once per run, not per frame.
+6. Timeout two frame times (83 ms) -> `-ETIMEDOUT`, with `frame_diag` as now.
+   The test: with a model whose `LIF` never sets and whose `CPSR` runs, the
+   wait succeeds and reports `Wrap`; with `LIF` set and a stopped `CPSR`
+   it succeeds with `Lif`; with both stopped it times out.
+7. Per event: `isr` as read, then `ICR` <- that `isr` (L:`:1051-1052`)
+   **before anything else**, and the error bits are taken from this value
+   (step 10).
+
+*CRC (diagnostic):*
+
+8. `crc_enable(on)`: `IER |= LIE`, then `GCR |= CRCEN` (L:`:1490-1491`); keep
+   the frame counter at 0 (L:`:1501`). `frame_crc` waits
+   `CRC_SKIP_FRAMES` = 2 frame events (L:`:274`, `:1017-1018`) and then one
+   more, and only returns that third frame's value (the current code reads the
+   first).
+9. The CRC read is in the **same step as step 7**, right after `ICR` is
+   written and before any other work: `CCRCR` (L:`:1053-1054`, 0x7C,
+   `CCRC[15:0]`, R5:§53.8.25), together with the `CPSR` sample taken in
+   that step (so the log shows at which line the read landed). Reads at the
+   `CPSR` wrap happen within one poll step of the wrap, so lines 0..3 of the
+   next frame [D]; the spec keeps the read there and logs the line, which is
+   the diagnostic that tells whether the read point decides the value. The
+   logged value per frame is `mp2_*: crc: <what> 0x<ccrcr> line <cypos> via
+   <wrap|lif>`; no value decides PASS. R5 line arithmetic for the log
+   [D]: a `lif`-triggered read lands at `LIPOS` 1121 — 4 lines, ~59 us at
+   2200 px/line and 148.5 MHz, **before** the wrap — so `lif` is ST's
+   position and the earlier one; `wrap` reads are 4..7 lines past it.
+   Addition for the board session (the promotion test of (b), diagnostic
+   only): with `crc_enable` on, also write the frame's `CCRCR` into `ECRCR`
+   (0x78, `ECRC[15:0]`, R5:§53.8.24) and set `IER.CRCIE` (bit 7); `CRCIF`
+   (`ISR` bit 7) then reports *hardware* frame-to-frame CRC stability,
+   independent of our read point. `CRCIF` is logged as the experiment's
+   result; it is not a scan-out error and does not fail check 12.
+
+*PASS checks (what the probes' PASS rests on; each fails on a broken
+scan-out, none on the CRC):*
+
+10. **Frame count.** At least N frame events (the probes already run 60 or
+    more frames in their hold loops), each within two frame times of the
+    one before. A stopped timing generator, a missing pixel clock or a
+    wrong `TWCR` fails it; the check is per-event `Wrap` or `Lif`, so a
+    `LIF`-only sequence passes too.
+11. **Layer read back.** `LxCFBAR` equals the address handed in, `LxCR.LEN`
+    is set and `GCR.LTDCEN` is set, read back after the reload of steps 3
+    and again after the last frame (the layer must still be on).
+12. **No error flag.** Over all frames no `ISR` value (step 7's) has `FUIF`
+    (bit 6; ltdc.c's name for it is `FUEIF` — R5:Table 501/§53.8.14 names
+    the bit `FUIF`) or `TERRIF` (bit 2); `FUWIF` (bit 1) is counted and
+    logged and fails too (ST counts the three, :1028-1033; the DK showed
+    none); `FURIF` (bit 8, rotation FIFO underrun — our probes do not
+    rotate) is counted and logged, and fails if seen. The three
+    underrun/error semantics are as ST assumed: `FUWIF` "if one of the layer
+    FIFO is empty and pixel data is read from the FIFO", `FUIF` when "many
+    pixel data are read" from an empty FIFO, the warning-to-error point set
+    by `FUTR.THRE` (0x90; R5:§53.8.30's text gives the default `0x80` = 128
+    words of 64 bits, which our `FUT = 128` follows — Table 502's reset row
+    there reads `0x10`, a mirror glitch noted in the provenance file).
+    **Positive control**, because `ISR` stayed 0 for a reason not yet
+    known: with `IER.RRIE` (bit 3) set, one `L1RCR` **`VBR`** reload (not
+    `IMR`) must show `ISR.RRIF` (bit 3, L:`:191`, `:202`: defined, never used
+    by ST). **Correction (R5:§53.8.14 bit 3):** `RRIF` "is generated when a
+    vertical blanking reload occurs (and the first line after the active
+    area is reached)" — the control is valid only for a `VBR` reload, and
+    `RRIF` must be read *after* that line has passed (at the `CYPOS` wrap of
+    the same frame, step 5's event); the flag stands until `ICR.CRRIF`
+    (§53.8.15 bit 3); and by §53.8.13 the flag exists whatever `RRIE` says
+    (the enable gates only the GIC request), so the control tests latching
+    itself. `L1RCR` resets to 0x4 (`GRMSK` = 1, R5:§53.8.33): the global
+    `SRCR` reload already covers layer 1. If `RRIF` is seen the error check
+    counts as verified (`errors: none`), if not it is reported `errors:
+    unobservable (ISR latched nothing)` and does **not** count as a pass of
+    the check, and the probe prints that line next to its result: this keeps
+    check 12 from passing vacuously on a register that reads 0 whatever
+    happens. Checks 10 and 11 stay real in that case. (The `RRIF` read is
+    the experiment that also answers (a)(ii), and — if it appears while
+    `LIF` does not — (a)(i)'s surviving variant.)
+13. `mp2_*: PASS` is printed only when checks 10 and 11 hold and check 12
+    did not fail; the CRC lines and the diagnostic record (`LIPCR`, `IER`
+    read back, `ISR` samples, `RRIF` result) are printed in every case.
+
+*Order of the next items.* crc-rust: steps 1-9 and the model (the model
+needs a `CPSR` that wraps independently of a settable `LIF`, a `LIPCR` that
+can be made to ignore writes, and an `ISR` that latches `RRIF` on reload),
+with tests pinning each step to the L line above. crc-probes: checks 10-13
+in the Zephyr driver and both `main.c`. board-display5 reads the diagnostic
+record: `LIPCR`/`IER` read back and the `RRIF` result settle (a)(i)/(ii),
+and the `ECRCR`/`CRCIE` run settles the CRC latch point of (b). RM0457's
+LTDC chapter has now been read (Rev 5 mirror,
+`$CONNECTED_DEPS_DIR/st-docs/rm0457-rev5/`): (a)(iii) closed — the chapter
+documents the line interrupt (`LIF` at the programmed line, §53.8.14/16,
+grouped with `RRIF`/`FUWIF` onto the working pin `ltdc_lo_li` = SPI 158,
+Table 501 with §31's `LTDC`/`LTDC_ER`), (b) settled as to what `CCRCR` is
+(§53.5.17, §53.8.25) with its latch line left to the board, (c) settled.
+What remains open is board-side only: (a)(i)/(ii) and the CRC latch point —
+so the CRC stays a diagnostic.
+
+## Board scan-out record (board-display5, crc-probes, 2026-11-26)
+
+Fifth DK display session (plan #415, item board-display5), the first after
+crc-rust and crc-probes (`f814af0f`, `e2cd0d2a`): the frame event is
+`ISR.LIF` or the `CPSR` wrap, PASS rests on the scan-out check (checks
+10-13 of the fix spec above), the CRC is a logged diagnostic read in the
+event step. All three images built at c8fbf34e with the READMEs' west lines
+for `stm32mp257f_dk/stm32mp257fxx/a35` (Zephyr af17c0c8aa2a,
+`-DYAKOGL_WERROR=ON`, `-d build/zephyr-werror/<probe>`); each build exited 0
+and linked:
+
+```
+mp2_display:       [151/151] Linking C executable zephyr/zephyr.elf
+mp2_gpu_scanout:   [156/157] Linking C executable zephyr/zephyr.elf
+mp2_display_state: [137/137] Linking C executable zephyr/zephyr.elf
+```
+
+Procedure as board-display4: `install` (undo printed first), one blind run
+per probe (`MP2_HOLD_S=60 MP2_NO_CONSOLE=1`), the console captured over the
+console resource's MCP server and handed to `judge` as an excerpt (BL2's
+reset line to the image's last line; the OP-TEE/SCMI frame lines, the
+BL2/BL31 `INFO` lines and the GPU bring-up lines left out, marked as such in
+each file), KVM screenshots about 25 s and 45 s after the result line,
+judged with `display_check/colorbars.py` and `triangle.py` (JPEG converted
+to PNG outside the tree), then `status` and `uninstall`. Each probe ran
+once.
+
+**`mp2_display` and `mp2_gpu_scanout` both printed their PASS lines, and the
+KVM judged the pictures: `mp2_display: PASS: 1920x1080 argb8888 60 frames`
+with `colorbars: PASS`, `mp2_gpu_scanout: PASS: 1920x1080 pitch 7680 phys
+0xfb04e000 60 frames` with `triangle: PASS`.** Every frame of both scan-out
+checks came by `LIF` (`lif 60 wrap 0`), the layer read back right, and no
+error flag was set. `mp2_display_state` did not finish: it stopped at its
+`ltdc` block with `ERROR: CONFIG_MAX_XLAT_TABLES is too small` (finding 5).
+
+| commit | image | runner | verdict lines | observation | stock boot files |
+| --- | --- | --- | --- | --- | --- |
+| c8fbf34e | `mp2_display` (sha256 f0701ddc7ccd599929614a7ce921a164de0646faae6104f9d21ba4ce9a4f944d, 123288 bytes) | `MP2_HOLD_S=60 MP2_NO_CONSOLE=1 tools/board-stm32mp2.sh run build/zephyr-werror/mp2_display/zephyr/zephyr.bin <rec> mp2_display`, then `judge` (record `20261126-0715-mp2_display-f0701ddc`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=195s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display rc=4 verdict=no_end_line boot=uboot-sd row boot_verdict=image_started result=pass:mp2_display back_after=195s console=external` | chain up (`chain step none err 0`, `adv7535 rev 0x14 hpd 1 started 1`), 1920x1080@60 (VIC 16); `mp2_display: scanout: frames 60/60 (lif 60 wrap 0) max wait 16550 us, layer fb 0xb0000000 want 0xb0000000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`, `scanout: errors: unobservable (no RRIF after the control reload)`; CRC `0x00002fab` for base, again x3, changed and restored, `crc: diagnostic: stable y changed n restored y`; **`mp2_display: PASS: 1920x1080 argb8888 60 frames`**, `hold: 60 frames ok, 0 failed`; the layer's lifetime line arrived without its first byte (`p2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`, finding 6), hence `no_end_line`. KVM 25 s after the result line: ST's held Weston launcher, `colorbars: FAIL: partial: 2 of 8 bars (white black)`; 45 s after it: **eight full-height bars, white, yellow, cyan, green, magenta, red, blue, black**, `colorbars: PASS: 8 bars white yellow cyan green magenta red blue black` | staged image removed by the run |
+| c8fbf34e | `mp2_gpu_scanout` (sha256 d51752ee861ba665fbba9544ff0c960cc89f99ddebac4b1926925dd262bef006, 164248 bytes) | the same call with `mp2_gpu_scanout` (record `20261126-0719-mp2_gpu_scanout-d51752ee`) | `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=206s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_gpu_scanout rc=8 verdict=lifetime boot=uboot-sd row boot_verdict=complete result=pass:mp2_gpu_scanout back_after=206s console=external lifetime_after=150s` | render and linear copy pass (`linear: PASS 1920x1080 pitch 7680 at GPU 0xfb04e000 phys 0xfb04e000 (0 failing checks)`), chain up, layer at 0xfb04e000; `ltdc: errors unobservable (ISR latched no RRIF after a VBR reload)`; `mp2_gpu_scanout: scanout: frames 60/60 (lif 60 wrap 0) max wait 16550 us, layer fb 0xfb04e000 want 0xfb04e000 lxcr 0x00000001 gcr 0xc0002221 ok 1/1, lipcr 0x461 want 0x461 ier 0x00000046`, `... isr_or 0x00000001 fuwif 0 fuif 0 terrif 0 furif 0 crcif 0, failed 0x0 rrif_seen 0 rc 0`; CRC base/again x3 `0x0000da5b`, changed `0x00004803`, restored `0x0000da5b`, `crc: diagnostic: stable y changed y restored y`; **`mp2_gpu_scanout: PASS: 1920x1080 pitch 7680 phys 0xfb04e000 60 frames`**, `_gpu_scanout: hold: 60 frames ok, 0 failed` (first bytes lost, finding 6), `mp2: lifetime over: PSCI SYSTEM_RESET at 150000 ms`. KVM 25 s after the result line: row 1's bars still (`triangle: FAIL: too much colour: 88% of the picture is lit`); 45 s after it: **gc_triangle's picture, red apex top centre, green bottom left, blue bottom right on the dark blue-grey clear colour, full frame**, `triangle: PASS: red apex top, green bottom left, blue bottom right, box 1530x960 at 195,111 (red(0.49,0.21) green(0.19,0.79) blue(0.82,0.79))` | staged image removed by the run |
+| c8fbf34e | `mp2_display_state` (sha256 6e2c32bb4771ad0bf9544fc181a3ca4109eaef84d739d8492cd062728e418a2f, 49544 bytes) | the same call with `mp2_display_state` (record `20261126-0723-mp2_display_state-6e2c32bb`) | `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=returned boot=uboot-sd blind boot_verdict=no_console result=none back_after=45s`; judged: `board-stm32mp2.sh stm32mp257f-dk mp2_display_state rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=none back_after=45s console=external` | blocks `rifsc` and `rcc` read in full, then in block `ltdc`, after `rifsc sem_id121 0x420804cc = 0x00000000`: `ERROR: CONFIG_MAX_XLAT_TABLES is too small`, `ESR_ELn: 0x0000000056000002`, `EC: 0x15 (Unknown)`, `mp2: fatal error 4`, `mp2: fatal error: PSCI SYSTEM_RESET at 394 ms`; no `mp2_display_state: PASS` or `FAIL` line (`result=none`; `verdict=done` only because the fatal-error reset matches the layer's end line, finding 5) | `status` before `uninstall`: `install: ok`, `left behind: nothing recorded`, `stock boot files: unchanged since install`; `uninstall`: `stock boot files: unchanged since install`, `unhooked: no preboot of ours, no yako_* variable, bootcmd 'run bootcmd_stm32mp' (not written), /boot/yakogl removed. Nothing was rebooted.` |
+
+Findings, in the order they constrain the next step:
+
+1. **`LIF` latches on this session; the `LIPCR`/`IER` writes land.** Both
+   probes read `lipcr 0x461` (1121 = `AAH + 1`, `want 0x461`) and `ier
+   0x00000046` back, and all 60 frame events of each check were `LIF`
+   (`lif 60 wrap 0`, `isr_or 0x00000001`), with a frame wait of at most
+   16550 us (one 60 Hz frame). This answers the open (a)(i)/(ii) of "CRC and
+   frame wait" for the image at c8fbf34e: the write lands and the flag
+   latches. Board-display4's `ISR 0x0` throughout (finding 2 there) is not
+   reproduced; this session does not show which difference of the old wait
+   (21176f74) caused it.
+2. **The `RRIF` positive control did not see `RRIF`** (`rrif_seen 0`,
+   `ltdc: errors unobservable (ISR latched no RRIF after a VBR reload)`),
+   so check 12 reports `errors: unobservable` and does not count as passed;
+   PASS was printed because checks 10 and 11 held and check 12 did not fail
+   (step 13). Since `ISR` demonstrably latches (`LIF` in every event), the
+   missing `RRIF` points at the control itself (the `VBR` reload completing
+   before the probe clears and samples `ISR`, or `RRIF` needing `RRIE`),
+   not at a dead `ISR`; no error flag (`fuwif fuif terrif furif crcif` all
+   0) was seen in any of the 120 event `ISR` values.
+3. **The CRC, now read at `LIF`** (`line 1121`..`1124 via lif`):
+   `mp2_gpu_scanout`'s static GPU buffer hashed `0x0000da5b` on four
+   consecutive reads, `0x00004803` with the corner pixel (0,0) inverted and
+   `0x0000da5b` again when restored (`stable y changed y restored y`): the
+   per-frame-hash behaviour RM0457 describes (R5:§53.5.17), on this probe.
+   `mp2_display`'s CPU-written bars hashed `0x00002fab` on every read,
+   including after its two bytes of line 0 were inverted (`changed n`), as
+   in board-display4. Board-display4's unstable `0xda5b`/`0x7f01`/`0x8895`
+   was therefore the wrap read point; `mp2_display`'s unchanged CRC is still
+   open (whether its `display_write()` change reaches the scanned buffer).
+   One session and one probe do not meet the promotion rule above (stable
+   and different with a visible change, on both), so the CRC stays a
+   diagnostic.
+4. **The KVM again needs about 20 s to show a new signal**: at 25 s it
+   showed the previous picture (ST's launcher, then `mp2_display`'s bars),
+   at 45 s the probe's. The 45 s triangle screenshot also has an 80x4 pixel
+   blue-grey strip at x 1600..1679, y 1069..1072 (right edge at the blue
+   bar's right edge, 1679, of the previous picture), which is why
+   `triangle.py`'s box is 1530x960 here against 1530x858 in board-display4;
+   probably a stale capture block of the previous picture, not confirmed.
+5. **`mp2_display_state` runs out of translation tables** at its `ltdc`
+   block (the built `.config` has `CONFIG_MAX_XLAT_TABLES=8`, Zephyr's
+   default; `mp2_display` has 64, `mp2_gpu_scanout` 256), the same fault
+   `mp2_display` had in board-display3 before its `prj.conf` raised the
+   value. `judge` counts that run `verdict=done rc=0` with `result=none`,
+   because the layer's `mp2: fatal error: PSCI SYSTEM_RESET at 394 ms`
+   matches its end-line pattern: a crash with no result line reads as a
+   clean end.
+6. **The console lost the first bytes of the line after each 60 s hold**:
+   `p2: lifetime over: ...` (`mp2_display`) and `_gpu_scanout: hold: ...`
+   (`mp2_gpu_scanout`), exactly as received over the console resource. For
+   `mp2_display` that hid the layer's end line, so `judge` printed
+   `no_end_line` although the image printed its PASS line and reached its
+   lifetime reset (`Reset reason: System reset (SYSRST) (0x2074). Warm
+   boot.` follows on the console).
+
+Supply. No hardware fault: all three images ended in a system reset
+(`Reset reason: System reset (SYSRST) (0x2074). Warm boot.` in BL2 before
+each return) and the board came back to ST's Linux in 45 s to 206 s.
+
+Board state after the session: ST's Linux answering over ssh,
+`/boot/yakogl` removed, no `preboot` or `yako_*` variable, `bootcmd` ST's
+own, stock boot files unchanged since install (runner lines above). The KVM
+showed the triangle at the end of `mp2_gpu_scanout`'s hold. Nothing else on
+the board was written; no module loaded or unloaded.
+
 ## GPU buffer scan-out
+
+**board-display5 (c8fbf34e, record `20261126-0719-mp2_gpu_scanout-d51752ee`):
+achieved.** The probe printed `mp2_gpu_scanout: PASS: 1920x1080 pitch 7680
+phys 0xfb04e000 60 frames`, after `scanout: frames 60/60 (lif 60 wrap 0)`,
+the layer read back at 0xfb04e000 (`ok 1/1`) and `failed 0x0` (error check
+`unobservable`: no `RRIF` after the control reload, see board-display5
+finding 2). 45 s after the result line the KVM showed gc_triangle's picture
+(red apex top centre, green bottom left, blue bottom right on the dark
+blue-grey clear colour, full frame), judged `triangle: PASS: red apex top,
+green bottom left, blue bottom right, box 1530x960 at 195,111
+(red(0.49,0.21) green(0.19,0.79) blue(0.82,0.79))`. The diagnostic CRC was
+stable on the static buffer and followed the one-pixel change
+(`0x0000da5b`, `0x00004803`, `0x0000da5b`).
+
+**board-display4 (21176f74, records `20261125-1217-mp2_gpu_scanout-83b9adf2`
+and `20261125-1227-mp2_gpu_scanout-83b9adf2`): the GPU-rendered buffer is
+on HDMI, but the probe does not pass.** The chain comes up, the layer is
+pointed at gc_triangle's linear copy at 0xfb04e000 (`linear: PASS ... 0
+failing checks`), and 45 s after the result line the KVM showed the
+triangle (red apex top centre, green bottom left, blue bottom right on the
+dark clear colour, full frame), judged `triangle: PASS: red apex top, green
+bottom left, blue bottom right, box 1530x858 at 195,111`. The probe itself
+printed `mp2_gpu_scanout: crc: FAIL unstable 0x0000da5b vs 0x00008895` and
+`mp2_gpu_scanout: FAIL: crc -5` (the LTDC CRC, see findings 2 and 3 of the
+board-display4 record): no PASS line from `mp2_gpu_scanout`, so c5 is not
+claimed.
 
 **board-display3 (368e7875, record `20261123-1910-mp2_gpu_scanout-e2626185`):
 not achieved.** The GPU half works on the board: gc_triangle's render at

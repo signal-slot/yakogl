@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: case 70 loopcarry, the constant products Mesa folds
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Design, implemented in fs-fold** (plan #336, issue #33; section 8 is
 what landed). Mesa 26.2.1 is `MESA_PAN_TREE`
 (`$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`); `nir_opt_algebraic.py` line

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Verdin iMX8M Plus: boot Zephyr from U-Boot over TFTP (plan, 2026-10-03)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `de1ab5cb`, `950c1ea4`, `c29e5808`, `213942ef`, `2b122e76`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: finished record, moved here from the driver docs on 2026-10-11. Steps A, B and C passed on the board on 2026-10-03 (step C after the LCDIF-read fix at the end). The current design is docs/standalone-boot.md; the code is tools/board.sh, tools/uboot-netboot-lib.sh and driver/zephyr/lib/board/imx8mp/gc_wdog_arm.c.
 
 Goal (user, 2026-10-03): a result counts only when the board's own boot

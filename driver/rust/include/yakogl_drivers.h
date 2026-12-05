@@ -172,6 +172,50 @@ struct yd_gm_scene {
 
 int yd_record_gm_page_words(uint32_t tag, const struct yd_gm_scene *s, uint32_t n, uint32_t out[3]);
 
+/* The block that ends a glmark2 run (board::glmark2_list): the score lines,
+ * then the list, two entries a line ("glmark2-list: <entry> <name> <result>"),
+ * then each distinct failure reason once with the entries that share it. It
+ * fits the record screen over the benchmark's 800x600 window: lines of at
+ * most YD_GM_LIST_COLS characters, at most YD_GM_BLOCK_ROWS of them, the
+ * list part alone (end NULL: a run that ends inside an entry) at most
+ * YD_GM_LIST_ROWS. yd_gm_list_block writes line k into out (cap bytes, no
+ * newline, no NUL) and returns its length; 0 past the last line; -EINVAL for
+ * a null list or out, an info or error null with a length, or more than
+ * YD_GM_LIST_MAX entries. */
+#define YD_GM_LIST_RAN         0 /* fps: upstream's FPS integer */
+#define YD_GM_LIST_FAILED      1 /* why, and glmark2's error lines */
+#define YD_GM_LIST_UNSUPPORTED 2
+#define YD_GM_LIST_NO_END      3 /* the run ended inside the entry */
+#define YD_GM_LIST_COLS        100
+#define YD_GM_LIST_ROWS        24
+#define YD_GM_BLOCK_ROWS       28
+#define YD_GM_LIST_MAX         128
+
+struct yd_gm_list_scene {
+	const char *info;  /* upstream's Scene::info_string(): "[name] opt=val:...", "[name] <default>" */
+	size_t info_len;
+	const char *error; /* glmark2's first "Error: " line in the set-up and the line after it */
+	size_t error_len;
+	uint32_t entry;    /* the index in glmark2's benchmark list */
+	uint32_t result;   /* YD_GM_LIST_* */
+	uint32_t fps;
+	uint32_t why;      /* YK_RECORD_GLMARK2_WHY_* */
+};
+
+struct yd_gm_end {
+	uint32_t score, ran, failed, unsupported;
+	uint32_t listed;     /* the benchmark list's entries */
+	uint32_t w, h;
+	uint32_t offscreen;  /* 1: --off-screen */
+	uint32_t shown;      /* 1: the window was shown */
+	uint32_t gpu_resets;
+	uint32_t gl_errors, gl_recorded, incomplete_draws; /* the GL core's counters */
+	uint32_t pass;       /* 1: no scene failed and the score is not 0 */
+};
+
+int yd_gm_list_block(const struct yd_gm_end *end, const struct yd_gm_list_scene *list, size_t n,
+		     size_t k, char *out, size_t cap);
+
 /* kind DISPLAY's w1..w3 (record.rs display_words, Display): the i.MX8MP
  * display chain while it scans a window. */
 struct yd_record_display {
@@ -267,6 +311,68 @@ struct yd_imx_wdog_arm {
 int yd_imx_wdog_arm(uintptr_t wdog_base, uintptr_t ccm_base, uint32_t timeout_ms,
 		    uint32_t ext_reset, struct yd_imx_wdog_arm *out);
 
+/* ---- NXP WDOG32 (ip::wdog32; the Verdin iMX95's verdin_imx95_wdog.c) -----
+ * yd_wdog32_arm: one call at PRE_KERNEL_1, interrupts off: the WDOG32 at
+ * base (the glue's mapping of WDOG3, 0x42490000) unlocked, written with
+ * Linux's CS for fsl,imx93-wdt (32-bit commands, LPO / 256 = 125 Hz,
+ * UPDATE, WAIT, STOP; INT when ext_reset != 0) and EN, TOVAL for timeout_ms
+ * (whole 8 ms ticks, 8 ms .. 524.28 s), refreshed and read back. polls
+ * bounds each wait (ULK, RCS) in reads of CS. 0, -EIO when the WDOG32
+ * refused (refusal says why), -EINVAL for a NULL out or base.
+ * yd_wdog32_refresh: one write of the refresh word to CNT. Any context. */
+
+#define YD_WDOG32_WAS_RUNNING (1u << 0) /* CS.EN was set: an earlier stage started it */
+
+#define YD_WDOG32_REFUSED_TIMEOUT         1 /* not a whole 8 ms tick in 8 ms .. 524.28 s */
+#define YD_WDOG32_REFUSED_UNLOCK          2 /* CS.ULK did not show within the polls */
+#define YD_WDOG32_REFUSED_RECONFIG        3 /* CS.RCS did not show within the polls */
+#define YD_WDOG32_REFUSED_CS_READ_BACK    4 /* CS read back other than written */
+#define YD_WDOG32_REFUSED_TOVAL_READ_BACK 5 /* TOVAL read back other than written */
+
+struct yd_wdog32_arm {
+	uint32_t cs_found;    /* CS as found, before any write */
+	uint32_t toval_found; /* TOVAL as found */
+	uint32_t cs_now;      /* CS read back (on a refusal: the read it is about) */
+	uint32_t toval_now;   /* TOVAL read back (0 when not read) */
+	uint32_t flags;       /* YD_WDOG32_* */
+	uint32_t refusal;     /* 0 or YD_WDOG32_REFUSED_* */
+	uint32_t timeout_ms;  /* from the read-back TOVAL; 0 on a refusal */
+	uint32_t ulk_polls;   /* reads of CS that saw ULK still clear */
+	uint32_t rcs_polls;   /* reads of CS that saw RCS still clear */
+};
+
+int yd_wdog32_arm(uintptr_t base, uint32_t timeout_ms, uint32_t ext_reset, uint32_t polls,
+		  struct yd_wdog32_arm *out);
+void yd_wdog32_refresh(uintptr_t base);
+
+/* ---- The Verdin iMX95's record in the BBNSM GPR4..7 (soc::imx95::bbm,
+ * ffi::imx95_bbm; the glue is verdin_imx95_record.c) --------------------------
+ * yd_imx95_bbm_record_store: the record's four words w[0..3] into GPR4..7
+ * over the System Manager's BBM protocol (0x81, BBM_GPR_SET 0x3), through
+ * scmi (verdin_imx95_scmi.h's form: the command out, the whole reply in, its
+ * length or a negative errno): GPR4 cleared first, then w1..w3 into
+ * GPR5..7, then w0 into GPR4. yd_imx95_bbm_record_load: GPR4..7 into w
+ * (BBM_GPR_GET 0x4). 0; -EIO when a message was not answered with SUCCESS
+ * (out says which); -EINVAL for a NULL argument (nothing sent). */
+#define YD_IMX95_BBM_RECORD_GPR 4 /* soc::imx95::bbm::RECORD_GPR: w0's GPR */
+
+struct yd_imx95_bbm {
+	uint32_t gpr;       /* the GPR whose message failed */
+	uint32_t msg;       /* 3 BBM_GPR_SET, 4 BBM_GPR_GET */
+	int32_t rc;         /* the transport's errno, else 0 */
+	int32_t status;     /* the SM's SCMI status of a refusal, else 0 */
+	uint32_t malformed; /* 1: the reply did not answer the command */
+};
+_Static_assert(sizeof(struct yd_imx95_bbm) == 20, "ffi::imx95_bbm YdImx95Bbm");
+_Static_assert(offsetof(struct yd_imx95_bbm, rc) == 8, "ffi::imx95_bbm YdImx95Bbm");
+
+int yd_imx95_bbm_record_store(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx,
+					  size_t rx_cap),
+			      const uint32_t w[4], struct yd_imx95_bbm *out);
+int yd_imx95_bbm_record_load(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx,
+					 size_t rx_cap),
+			     uint32_t w[4], struct yd_imx95_bbm *out);
+
 /* ---- RK3588 board glue (ip::dw_wdt, soc::rk3588, aarch64; nanopc_t6.c) ----
  * yd_dw_wdt_arm: WDT0's two CRU gates opened (CLKGATE_CON(15) bits 0, 1),
  * then the DW_apb_wdt armed for the period of `top` (2^(16 + top) cycles of
@@ -337,6 +443,7 @@ _Static_assert(offsetof(struct yd_gic_cpuif_reset, ap1r_cleared) == 32, "rk3588.
 void yd_gic_cpuif_reset(struct yd_gic_cpuif_reset *out);
 
 #define YD_GIC_RDIST_FOUND   (1u << 0) /* this CPU's redistributor was found */
+#define YD_GIC_RDIST_WAKE_TIMEOUT (1u << 1) /* matched, did not wake: ChildrenAsleep still set */
 #define YD_GIC_ACTIVE_LISTED 8         /* the INTIDs listed in intids[] at most */
 
 struct yd_gic_active_reset {
@@ -353,7 +460,7 @@ struct yd_gic_active_reset {
 	uint32_t active;        /* INTIDs Active as found */
 	uint32_t intids[YD_GIC_ACTIVE_LISTED]; /* the first of them, the lowest first */
 	uint32_t still_active;  /* INTIDs Active when read again after the clear */
-	uint32_t flags;         /* YD_GIC_RDIST_FOUND */
+	uint32_t flags;         /* YD_GIC_RDIST_FOUND, YD_GIC_RDIST_WAKE_TIMEOUT */
 };
 _Static_assert(sizeof(struct yd_gic_active_reset) == 88, "rk3588.rs pins it");
 _Static_assert(offsetof(struct yd_gic_active_reset, intids) == 48, "rk3588.rs pins it");
@@ -370,6 +477,36 @@ int yd_psci_system_reset(void);
 
 uint32_t yd_t6_feed_verdict(int64_t now_ms, int64_t alive_at_ms, bool released, uint32_t deadline_ms,
 			    uint32_t alive_ms);
+
+/* What the board's start sets up itself on every route
+ * (board::nanopc_t6_pins over soc::rk3588_pinctrl; the tables cite Linux
+ * v6.18's device trees). ioc maps the IOC (0xfd5f0000, 0x10000 bytes),
+ * gpio4 GPIO bank 4 (0xfec50000, 0x100 bytes).
+ * yd_t6_usb_vbus_on: the USB Type-A ports' 5 V switch (vbus5v0_usb,
+ * GPIO4_B0): the pin a GPIO with no pull, output level high, then direction
+ * output; level is GPIO4_B0 read back from EXT_PORT.
+ * yd_t6_hdmi0_pins: the HDMI0 pins CEC (GPIO4_C1), hot-plug (GPIO1_A5), SCL
+ * (GPIO4_B7), SDA (GPIO4_C0) function 5 with no pull, SCL drive level 5 and
+ * SDA 1 with schmitt on; level is 0.
+ * Both: every word written once read before and once after the writes, in
+ * the order of its first write; 0, -EIO when a field reads back other than
+ * written (bit i of differ for word i) or the 5 V pin is not high, -EINVAL
+ * for a null out. Writing them again over Linux's state changes nothing. */
+#define YD_T6_PINS_WORDS 10 /* the words a struct yd_t6_pins holds */
+
+struct yd_t6_pins {
+	uint32_t count;  /* the words written */
+	uint32_t differ; /* bit i: a field of word i read back other than written */
+	uint32_t level;  /* yd_t6_usb_vbus_on: GPIO4_B0's level after the writes */
+	uint32_t phys[YD_T6_PINS_WORDS];  /* each word's physical address */
+	uint32_t found[YD_T6_PINS_WORDS]; /* the word before the writes */
+	uint32_t now[YD_T6_PINS_WORDS];   /* the word after them */
+};
+_Static_assert(sizeof(struct yd_t6_pins) == 132, "rk3588.rs pins it");
+_Static_assert(offsetof(struct yd_t6_pins, now) == 92, "rk3588.rs pins it");
+
+int yd_t6_usb_vbus_on(uintptr_t ioc, uintptr_t gpio4, struct yd_t6_pins *out);
+int yd_t6_hdmi0_pins(uintptr_t ioc, struct yd_t6_pins *out);
 
 /* ---- STM32MP2 OP-TEE watchdog (soc::stm32mp2::smc_wdt; feature stm32mp2) --
  * The arm,smc-wdt service by SMC, func_id the board's arm,smc-id (0xbc000000
@@ -944,6 +1081,112 @@ int yd_t6_osal_up(uintptr_t cru, uintptr_t pmu, uintptr_t spi2, uintptr_t qos, u
 		  const struct yd_t6_osal_mem *mem, int (*clean)(uintptr_t addr, size_t len),
 		  void (*delay_us)(uint32_t us), void (*on_handover)(const struct yd_t6_gpu_up *h),
 		  struct yd_t6_gpu_up *z1, struct yd_t6_submit_up *out);
+/* yd_imx95_osal_up: the same OSAL brought up on the i.MX 95 (Verdin iMX95,
+ * Mali-G310; board::imx95_gpu, ffi::imx95; features imx95 rk3588 mali): the
+ * GPU powered over SCMI to the System Manager (soc::imx95::gpu_power: the
+ * protocol versions, the GPU's performance levels, power domain 14 on, the
+ * fastest level at or below rate_hz, 0 for 800 MHz, clock gate 174 on and
+ * its rate read; no SoC register is written from the A55), then GPU_ID, the
+ * soft reset, the L2, the CSF firmware and the group exactly as
+ * yd_t6_osal_up's. scmi sends one command (tx: header and payload as built)
+ * and writes the whole reply to rx (header, status, return values, at most
+ * rx_cap = YD_IMX95_SCMI_MAX_MSG bytes); it returns the reply's length or a
+ * negative errno. gpu is the GPU's block (0x4d900000) mapped for gpu_len
+ * bytes, at least YD_IMX95_GPU_MAP_MIN (its doorbells up to the group's).
+ * on_handover sees z1 once the SM has powered the GPU, before its first
+ * register is read. z1 holds the GPU's part (identity, reset, L2) and the
+ * stop: YD_IMX95_GPU_STOP_SCMI for the power-on, YD_T6_GPU_STOP_* for the
+ * GPU's own steps; its RK3588 words are 0. power holds what the SM answered.
+ * Returns and out as yd_t6_osal_up's; after it the OSAL ops below. */
+#define YD_IMX95_GPU_STOP_SCMI 15 /* the SCMI power-on stopped: refusal and detail as power's */
+#define YD_IMX95_GPU_MAP_MIN 0xa0000 /* board::imx95_gpu::GPU_MAP_MIN; ffi::imx95 pins it */
+#define YD_IMX95_SCMI_MAX_MSG 128 /* firmware::scmi::MAX_MSG: the most bytes of a reply */
+
+struct yd_imx95_gpu_power {
+	uint32_t on;              /* 1: every SCMI message of the power-on answered as asked */
+	uint32_t requested_hz[2]; /* the rate asked for */
+	uint32_t level_index;     /* the performance level set and read back, and its kHz */
+	uint32_t level_khz;
+	uint32_t rate_hz[2];      /* CLOCK_RATE_GET of the gate after the enable */
+	/* where it stopped (board::imx95_gpu::scmi_error_code): 0 none, 1 the
+	 * transport (detail lo: its errno), 2 the SM refused (status), 3 a reply
+	 * header that is not the request's, 4 a short reply, 5 a protocol major
+	 * not written for, 6 a GET that does not read back the SET, 7 the
+	 * levels' reply, 8 no level at or below the rate, 9 the gate's rate 0 or
+	 * above the level's */
+	uint32_t refusal;
+	uint32_t message;         /* protocol << 8 | message id of the stop (0x1104 POWER_STATE_SET) */
+	int32_t status;           /* the SCMI status of refusal 2 (-3 DENIED) */
+	uint32_t detail[2];
+};
+_Static_assert(sizeof(struct yd_imx95_gpu_power) == 48, "ffi::imx95 YdImx95GpuPower");
+_Static_assert(offsetof(struct yd_imx95_gpu_power, refusal) == 28, "ffi::imx95 YdImx95GpuPower");
+_Static_assert(offsetof(struct yd_imx95_gpu_power, detail) == 40, "ffi::imx95 YdImx95GpuPower");
+
+int yd_imx95_osal_up(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+		     uint64_t rate_hz, uintptr_t gpu, size_t gpu_len, const void *blob,
+		     size_t blob_len, uint32_t timer_hz, const struct yd_t6_osal_mem *mem,
+		     int (*clean)(uintptr_t addr, size_t len), void (*delay_us)(uint32_t us),
+		     void (*on_handover)(const struct yd_t6_gpu_up *h), struct yd_t6_gpu_up *z1,
+		     struct yd_imx95_gpu_power *power, struct yd_t6_submit_up *out);
+
+/* The Verdin iMX95 probes (tools/probes/verdin_imx95; ffi::imx95, features
+ * imx95 rk3588 mali, board::imx95_gpu):
+ *   yd_imx95_gpu_power_on   soc::imx95::gpu_power's power-on alone (the
+ *                           versions, the levels, PD 14 on, the level for
+ *                           rate_hz, 0 for 800 MHz, gate 174 on and its rate
+ *                           read); no GPU register is touched. 0 (power->on
+ *                           1), -EIO (power says where it stopped), -EINVAL
+ *   yd_imx95_gpu_power_off  gate 174 off, PD 14 off and read back off; the
+ *                           level is left. 0 (power all zero), -EIO (power
+ *                           says where), -EINVAL. No GPU read after it
+ *   yd_imx95_fw_up          the pre-study's B3: yd_t6_fw_up's run (Z1, Z2,
+ *                           the load, the MCU's boot, the global
+ *                           configuration, one PING) with the power-on over
+ *                           SCMI in place of the RK3588's, then CSG 0's
+ *                           control block read back into csg0; no group is
+ *                           started. Arguments as yd_t6_fw_up's with scmi and
+ *                           rate_hz as yd_imx95_osal_up's; z1 and power as
+ *                           yd_imx95_osal_up writes them. 0, -EIO (out->step
+ *                           says where), -EINVAL */
+struct yd_imx95_fw_csg0 {
+	uint32_t read;               /* 1: the words below were read after the boot */
+	uint32_t features;           /* CSG 0's control block (panthor_fw_csg_control_iface) */
+	uint32_t suspend_size;
+	uint32_t protm_suspend_size;
+	uint32_t stream_num;
+	uint32_t refusal;            /* not read: the discovery's CsfRefusal, 0 when no boot ran */
+	uint32_t detail;
+};
+_Static_assert(sizeof(struct yd_imx95_fw_csg0) == 28, "ffi::imx95 YdImx95FwCsg0");
+_Static_assert(offsetof(struct yd_imx95_fw_csg0, suspend_size) == 8, "ffi::imx95 YdImx95FwCsg0");
+_Static_assert(offsetof(struct yd_imx95_fw_csg0, refusal) == 20, "ffi::imx95 YdImx95FwCsg0");
+
+int yd_imx95_gpu_power_on(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+			  uint64_t rate_hz, struct yd_imx95_gpu_power *power);
+int yd_imx95_gpu_power_off(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+			   struct yd_imx95_gpu_power *power);
+int yd_imx95_fw_up(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+		   uint64_t rate_hz, uintptr_t gpu, size_t gpu_len, const void *blob, size_t blob_len,
+		   const struct yd_t6_fw_backing *backings, uint32_t n_backings, void *pool,
+		   uint32_t pool_pages, uint64_t tables_pa, uint32_t timer_hz,
+		   int (*clean)(uintptr_t addr, size_t len), void (*delay_us)(uint32_t us),
+		   void (*on_handover)(const struct yd_t6_gpu_up *h), struct yd_t6_gpu_up *z1,
+		   struct yd_imx95_gpu_power *power, struct yd_t6_fw_up *out,
+		   struct yd_imx95_fw_csg0 *csg0);
+
+/* yd_imx95_scmi_survey: the read-only SCMI survey of the probe imx95_scmi
+ * (soc::imx95::survey; feature imx95): the base protocol's discovery, every
+ * listed protocol's version and attributes, then the GPU's and the
+ * display's power domains (14, 13, 3), performance domains (9, 12, 11) and
+ * clocks, one fact a line ("key = value", no newline) to line(). Sends
+ * only messages that read. counts gets facts, refused (a non-zero SCMI
+ * status), broken (the transport or the reply's form). 0, -EIO (the base
+ * version was not answered: the channel is dead; one line said so),
+ * -EINVAL. */
+#define YD_IMX95_SURVEY_LINE_MAX 160 /* soc::imx95::survey::LINE_MAX */
+int yd_imx95_scmi_survey(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+			 void (*line)(const char *s, size_t len), uint32_t counts[3]);
 int yd_t6_osal_alloc(size_t size, struct osal_gpu_mem *out);
 int yd_t6_osal_free(struct osal_gpu_mem *mem);
 void yd_t6_osal_frame_open(bool open);
@@ -955,6 +1198,164 @@ int yd_t6_osal_shutdown(void);
 int yd_t6_osal_gpu(struct osal_mali_gpu *out);
 int yd_t6_osal_heap(struct osal_mali_heap *out);
 int yd_t6_osal_counts(struct yd_t6_osal_counts *out);
+
+/* yd_imx95_display_*: the Verdin iMX95's picture on X4, the Toradex 10.1"
+ * DSI display (ffi::imx95_display over board::verdin_imx95_display, the
+ * twelve steps of driver/docs/imx95-display.md section 4(b); feature
+ * imx95). `scmi` is yd_imx95_osal_up's channel (one per image, shared with
+ * the GPU's power-on). `bases` holds where the image mapped each block, at
+ * least YD_IMX95_*_SIZE bytes from YD_IMX95_*_PHYS (Device memory). `env`
+ * serves the bridge: I2C bus YD_IMX95_DISPLAY_BRIDGE_BUS is the SN65DSI83
+ * (0x2C on LPI2C3), GPIO line YD_IMX95_DISPLAY_LINE_EN its EN (the module's
+ * PCAL6416A at 0x20 on LPI2C2, line 3), the waits busy. `fb` is the
+ * physical address of a YD_IMX95_DISPLAY_WIDTH x _HEIGHT XRGB8888 buffer,
+ * rows `stride` bytes apart (a multiple of 4, at least WIDTH x 4); the DPU
+ * has no IOMMU and does not snoop the CPU's caches.
+ *   up    0, -EBUSY (already up), -EINVAL (a missing block, buffer or
+ *         callback: nothing sent or written), -EIO (a step stopped: `stop`
+ *         names the side, the error is one log line through env; final),
+ *         -ENODEV (after a stopped up or a down)
+ *   flip  another buffer of the up's stride from the next frame, waited
+ *         for (ExtDst0's shadow load, at most three frames): 0 (also for
+ *         the buffer already shown), -EINVAL (not fetchable: nothing
+ *         written), -ETIMEDOUT (no shadow load; logged), -ENODEV (not up)
+ *   down  backlight, bridge, DSI host and PHY, CAMERA, then stream 0 and
+ *         DISPLAY: 0, -EIO (logged), -ENODEV (not up)
+ * One thread only. */
+#define YD_IMX95_DPU_PHYS            0x4b400000 /* soc::imx95::dpu::DPU_BASE */
+#define YD_IMX95_DPU_SIZE            0x400000
+#define YD_IMX95_DISPLAY_CSR_PHYS    0x4b010000 /* soc::imx95::display::CSR_BASE */
+#define YD_IMX95_DISPLAY_CSR_SIZE    0x10000
+#define YD_IMX95_INTERLEAVER_PHYS    0x4b0d0000 /* soc::imx95::display::INTERLEAVER_BASE */
+#define YD_IMX95_INTERLEAVER_SIZE    0x20000
+#define YD_IMX95_DSI_PHYS            0x4acf0000 /* soc::imx95::combo_phy::DSI_BASE */
+#define YD_IMX95_DSI_SIZE            0x10000
+#define YD_IMX95_DSI_STREAM_CSR_PHYS 0x4ad00000 /* combo_phy::STREAM_CSR_BASE */
+#define YD_IMX95_DSI_STREAM_CSR_SIZE 0x10000
+#define YD_IMX95_DSI_MASTER_CSR_PHYS 0x4ad10000 /* combo_phy::MASTER_CSR_BASE */
+#define YD_IMX95_DSI_MASTER_CSR_SIZE 0x10000
+#define YD_IMX95_COMBO_PHY_CSR_PHYS  0x4ad20000 /* combo_phy::PHY_CSR_BASE */
+#define YD_IMX95_COMBO_PHY_CSR_SIZE  0x1000
+#define YD_IMX95_CSI1_PHYS           0x4ad40000 /* combo_phy::CSI1_BASE (its PHY test interface) */
+#define YD_IMX95_CSI1_SIZE           0x10000
+#define YD_IMX95_TPM6_PHYS           0x42510000 /* board::verdin_imx95_dsi::TPM6_BASE */
+#define YD_IMX95_TPM6_SIZE           0x1000
+#define YD_IMX95_DISPLAY_WIDTH       1280 /* board::verdin_imx95_dsi::PANEL */
+#define YD_IMX95_DISPLAY_HEIGHT      800
+#define YD_IMX95_DISPLAY_BRIDGE_BUS  0 /* ip::sn65dsi8x::BUS */
+#define YD_IMX95_DISPLAY_LINE_EN     0 /* ip::sn65dsi8x::LINE_EN */
+/* struct yd_imx95_display's state and stop */
+#define YD_IMX95_DISPLAY_NEW         0
+#define YD_IMX95_DISPLAY_UP          1
+#define YD_IMX95_DISPLAY_FAILED      2
+#define YD_IMX95_DISPLAY_DOWN        3
+#define YD_IMX95_DISPLAY_STOP_DPU    1 /* soc::imx95::display: power, pixel clock, DPU, flip */
+#define YD_IMX95_DISPLAY_STOP_DSI    2 /* board::verdin_imx95_dsi: CAMERA, host, PHY, bridge, PWM */
+
+struct yd_imx95_display_bases {
+	uintptr_t dpu, csr, interleaver;              /* DPU, display CSR, interleaver */
+	uintptr_t dsi, stream, master, phy_csr, csi1; /* DW host, camera mix CSRs, CSI-1 */
+	uintptr_t tpm;                                /* TPM6, the backlight */
+};
+
+/* All zero before the first up; the caller keeps it. */
+struct yd_imx95_display {
+	uint64_t fb;            /* the buffer the DPU scans */
+	uint32_t stride;        /* every buffer's */
+	uint32_t state;         /* YD_IMX95_DISPLAY_NEW .. _DOWN */
+	uint32_t width, height; /* the mode shown */
+	uint32_t pix_hz[2];     /* DISP1PIX as the System Manager made it, lo first */
+	uint32_t level;         /* the DISP performance level */
+	uint32_t sync_us;       /* FrameGen0's wait for sync */
+	uint32_t lane_kbps;     /* the DSI lane rate the PHY PLL makes */
+	uint32_t link_irq_stat; /* the bridge's IRQ_STAT after video on: 0 is a clean link */
+	uint32_t host_version;  /* the DW host's VERSION */
+	uint32_t backlight;     /* level of 255 */
+	uint32_t flips;         /* flips that changed the address */
+	uint32_t flip_us;       /* the last flip's wait */
+	uint32_t stop;          /* 0, YD_IMX95_DISPLAY_STOP_DPU or _DSI */
+	uint32_t reserved;
+};
+_Static_assert(sizeof(struct yd_imx95_display_bases) == 72, "ffi::imx95_display YdImx95DisplayBases");
+_Static_assert(offsetof(struct yd_imx95_display_bases, tpm) == 64, "ffi::imx95_display YdImx95DisplayBases");
+_Static_assert(sizeof(struct yd_imx95_display) == 72, "ffi::imx95_display YdImx95Display");
+_Static_assert(offsetof(struct yd_imx95_display, stride) == 8, "ffi::imx95_display YdImx95Display");
+_Static_assert(offsetof(struct yd_imx95_display, pix_hz) == 24, "ffi::imx95_display YdImx95Display");
+_Static_assert(offsetof(struct yd_imx95_display, stop) == 64, "ffi::imx95_display YdImx95Display");
+
+int yd_imx95_display_up(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+			const struct yd_imx95_display_bases *bases, const struct yd_env *env,
+			uint64_t fb, uint32_t stride, struct yd_imx95_display *d);
+int yd_imx95_display_flip(const struct yd_imx95_display_bases *bases, const struct yd_env *env,
+			  uint64_t fb, struct yd_imx95_display *d);
+int yd_imx95_display_down(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx,
+					size_t rx_cap),
+			  const struct yd_imx95_display_bases *bases, const struct yd_env *env,
+			  struct yd_imx95_display *d);
+
+/* yd_imx95_lvds_*: the Verdin iMX95's picture on X12, the Toradex 10.1"
+ * LVDS display on the Mallow's native LVDS connector (ffi::imx95_lvds over
+ * board::verdin_imx95_lvds, the steps of driver/docs/imx95-display.md
+ * section 4(b'); feature imx95). `scmi`, `fb`, `stride` and the states are
+ * yd_imx95_display_*'s (YD_IMX95_DISPLAY_NEW .. _DOWN, the same
+ * YD_IMX95_DISPLAY_WIDTH x _HEIGHT panel size). `bases` holds the DPU, the
+ * display CSR and the interleaver as yd_imx95_display_bases does, the LVDS
+ * CSR, TPM5 (the backlight PWM) and GPIO5 (its enable, GPIO5_IO04), each at
+ * least YD_IMX95_*_SIZE bytes from YD_IMX95_*_PHYS (Device memory). `env`
+ * serves only the waits and the log: no I2C, no env GPIO.
+ *   up    0, -EBUSY, -EINVAL (nothing sent or written), -EIO (`stop` names
+ *         the side; one log line; final), -ENODEV
+ *   flip  as yd_imx95_display_flip
+ *   down  backlight (enable low, PWM, TPM5's clock), the LDB, then stream
+ *         0, the LDB PLL and DISPLAY: 0, -EIO (logged), -ENODEV
+ * One thread only. */
+#define YD_IMX95_LDB_PHYS            0x4b0c0000 /* soc::imx95::ldb::LDB_BASE */
+#define YD_IMX95_LDB_SIZE            0x10000
+#define YD_IMX95_TPM5_PHYS           0x42500000 /* board::verdin_imx95_lvds::TPM5_BASE */
+#define YD_IMX95_TPM5_SIZE           0x1000
+#define YD_IMX95_GPIO5_PHYS          0x43850000 /* board::verdin_imx95_lvds::GPIO5_BASE */
+#define YD_IMX95_GPIO5_SIZE          0x1000
+/* struct yd_imx95_lvds's stop */
+#define YD_IMX95_LVDS_STOP_DPU       1 /* soc::imx95::display: power, LDB PLL, DPU, flip */
+#define YD_IMX95_LVDS_STOP_BACKLIGHT 2 /* TPM5's clock or the PWM; the picture runs, dark */
+
+struct yd_imx95_lvds_bases {
+	uintptr_t dpu, csr, interleaver; /* DPU, display CSR, interleaver */
+	uintptr_t ldb;                   /* LVDS CSR */
+	uintptr_t tpm, gpio;             /* TPM5 and GPIO5: the backlight */
+};
+
+/* All zero before the first up; the caller keeps it. */
+struct yd_imx95_lvds {
+	uint64_t fb;            /* the buffer the DPU scans */
+	uint32_t stride;        /* every buffer's */
+	uint32_t state;         /* YD_IMX95_DISPLAY_NEW .. _DOWN */
+	uint32_t width, height; /* the mode shown */
+	uint32_t pix_hz[2];     /* LDBPLL / 7 as the System Manager made it, lo first */
+	uint32_t level;         /* the DISP performance level */
+	uint32_t sync_us;       /* FrameGen0's wait for sync */
+	uint32_t ldb[4];        /* the LVDS CSR's four words read back after the start */
+	uint32_t tpm_hz;        /* TPM5's clock */
+	uint32_t backlight;     /* level of 255 */
+	uint32_t flips;         /* flips that changed the address */
+	uint32_t flip_us;       /* the last flip's wait */
+	uint32_t stop;          /* 0, YD_IMX95_LVDS_STOP_DPU or _BACKLIGHT */
+	uint32_t reserved;
+};
+_Static_assert(sizeof(struct yd_imx95_lvds_bases) == 48, "ffi::imx95_lvds YdImx95LvdsBases");
+_Static_assert(offsetof(struct yd_imx95_lvds_bases, gpio) == 40, "ffi::imx95_lvds YdImx95LvdsBases");
+_Static_assert(sizeof(struct yd_imx95_lvds) == 80, "ffi::imx95_lvds YdImx95Lvds");
+_Static_assert(offsetof(struct yd_imx95_lvds, ldb) == 40, "ffi::imx95_lvds YdImx95Lvds");
+_Static_assert(offsetof(struct yd_imx95_lvds, stop) == 72, "ffi::imx95_lvds YdImx95Lvds");
+
+int yd_imx95_lvds_up(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+		     const struct yd_imx95_lvds_bases *bases, const struct yd_env *env, uint64_t fb,
+		     uint32_t stride, struct yd_imx95_lvds *d);
+int yd_imx95_lvds_flip(const struct yd_imx95_lvds_bases *bases, const struct yd_env *env, uint64_t fb,
+		       struct yd_imx95_lvds *d);
+int yd_imx95_lvds_down(int (*scmi)(const uint8_t *tx, size_t tx_len, uint8_t *rx, size_t rx_cap),
+		       const struct yd_imx95_lvds_bases *bases, const struct yd_env *env,
+		       struct yd_imx95_lvds *d);
 
 /* D2, the display a crash kexec left running, adopted (board::nanopc_t6_display
  * over ip::vop2 and ip::rk_iommu; feature rk3588): read what Linux left
@@ -1068,47 +1469,13 @@ int yd_t6_display_status(const struct yd_t6_display_bases *b, uint32_t wait_us, 
 			 uint64_t (*now_us)(void), void (*delay_us)(uint32_t us),
 			 struct yd_t6_display_status *out);
 
-/* Step D3, the screen a window surface is shown on: what yd_t6_screen_show and
- * yd_t6_screen_busy keep between calls. All zero before the first show, then
- * only theirs; one thread calls both. */
-#define YD_T6_SCREEN_NEW     0 /* no show yet */
-#define YD_T6_SCREEN_SHOWN   1 /* the first show's adopt ran to its end */
-#define YD_T6_SCREEN_STOPPED 2 /* the first show's adopt stopped: final */
-
-struct yd_t6_screen {
-	uint64_t last;    /* the buffer of the last show that reached the VOP */
-	uint64_t held[2]; /* shown before it, maybe still scanned: the first n_held */
-	uint32_t state;   /* YD_T6_SCREEN_* */
-	uint32_t n_held;  /* 3: more than held[] keeps; every buffer counts as busy */
-	uint32_t width;   /* the first show's size and stride in bytes */
-	uint32_t height;
-	uint32_t stride;
-	uint32_t flips;   /* shows that changed the address since the first (wraps) */
-};
-
-/* Show the width x height XRGB8888 buffer at physical phys (rows stride_bytes
- * apart, top row first) at the screen's origin. The first call is the adopt
- * with this buffer (record in *adopt); a later call with another address is a
- * flip, which never waits and leaves *adopt alone. 0; -ENOTSUP for a window the
- * VOP cannot scan or one that is not the first show's size and stride (nothing
- * read or written); -ENODEV when the adopt stopped, now or at the first show (a
- * stopped screen is not tried again); -EINVAL for a null argument. */
-int yd_t6_screen_show(const struct yd_t6_display_bases *b, struct yd_t6_screen *s, uint64_t phys,
-		      uint32_t width, uint32_t height, uint32_t stride_bytes,
-		      void (*delay_us)(uint32_t us), struct yd_t6_display_adopt *adopt);
-
-/* Which of the n buffers at phys[] the screen may still scan: bit k for
- * phys[k], of the first 32. Too large is possible (a buffer is freed up to one
- * frame late), too small never. Never waits, writes no register. Every bit for
- * a null argument with n not 0. */
-uint32_t yd_t6_screen_busy(const struct yd_t6_display_bases *b, struct yd_t6_screen *s,
-			   const uint64_t *phys, size_t n);
-
 /* D8, the display brought up from cold after a normal kexec
  * (board::nanopc_t6_display_cold over soc::rk3588_display_chain with the
  * T6's configuration; feature rk3588): power, clocks and resets, the GRF
- * words, the PHY at 65 MHz, DCLK_VOP0 on the PHY, the HDMI controller in
- * DVI, VP0 at 1024x768@60 with Esmart0 on the buffer at physical fb_pa
+ * words, the PHY at 65 MHz, DCLK_VOP0 on the PHY, the HDMI controller bound,
+ * VP0 at 1024x768@60 started, the controller enabled in DVI once VP0's
+ * video clock reaches it (Linux's order: the VOP, then the controller),
+ * Esmart0 on the buffer at physical fb_pa
  * (1024x768 XRGB8888, stride 4096, below 4 GiB, drawn and cleaned by the
  * caller), then the video check. Each stage logs a line on env before its
  * first access ("t6 display: stage N NAME"), so a hang names its stage.
@@ -1138,16 +1505,17 @@ uint32_t yd_t6_screen_busy(const struct yd_t6_display_bases *b, struct yd_t6_scr
 #define YD_T6_DISPLAY_HDPTX0_PHYS     0xfed60000u /* HDMI0's PHY */
 #define YD_T6_DISPLAY_HDPTX0_GRF_PHYS 0xfd5e0000u /* hdptxphy0_grf */
 
-#define YD_T6_DISPLAY_COLD_POWER_CYCLE (1u << 0) /* every block off and in reset first */
-#define YD_T6_DISPLAY_COLD_FORCE_COLD  (1u << 1) /* stop a port found running */
+#define YD_T6_DISPLAY_COLD_POWER_CYCLE    (1u << 0) /* every block off and in reset first */
+#define YD_T6_DISPLAY_COLD_FORCE_COLD     (1u << 1) /* stop a port found running */
+#define YD_T6_DISPLAY_COLD_MODE_1920X1080 (1u << 2) /* 1920x1080@60 in place of 1024x768@60 */
 
 #define YD_T6_DISPLAY_COLD_STAGE_START      1 /* the checks; what runs read (and stopped, powered off) */
 #define YD_T6_DISPLAY_COLD_STAGE_POWER      2 /* PD_VOP, PD_VO1, the gates and resets */
 #define YD_T6_DISPLAY_COLD_STAGE_GRF        3 /* vop_grf GRF_VOP_CON2, vo1_grf GRF_VO1_CON0 */
 #define YD_T6_DISPLAY_COLD_STAGE_PHY        4 /* the PHY's PLL locked, its lanes ready */
 #define YD_T6_DISPLAY_COLD_STAGE_DCLK       5 /* DCLK_VOP0 on the PHY's PLL */
-#define YD_T6_DISPLAY_COLD_STAGE_CONTROLLER 6 /* the HDMI controller bound and enabled */
-#define YD_T6_DISPLAY_COLD_STAGE_VOP        7 /* VP0 runs, Esmart0 on the buffer */
+#define YD_T6_DISPLAY_COLD_STAGE_CONTROLLER 6 /* the HDMI controller bound (enabled in stage 7) */
+#define YD_T6_DISPLAY_COLD_STAGE_VOP        7 /* VP0 started, the controller enabled, Esmart0 shown */
 #define YD_T6_DISPLAY_COLD_STAGE_VIDEO      8 /* the read-backs of the picture */
 
 #define YD_T6_DISPLAY_COLD_ERROR_NONE           0  /* ran through */
@@ -1186,6 +1554,58 @@ struct yd_t6_display_cold {
 int yd_t6_display_cold(const struct yd_t6_display_cold_bases *b, const struct yd_env *env,
 		       uint32_t flags, uint32_t stop_after, uint64_t fb_pa,
 		       struct yd_t6_display_cold *out);
+
+/* Step D3, the screen a window surface is shown on: what yd_t6_screen_show and
+ * yd_t6_screen_busy keep between calls. All zero before the first show, then
+ * only theirs; one thread calls both. */
+#define YD_T6_SCREEN_NEW     0 /* no show yet */
+#define YD_T6_SCREEN_SHOWN   1 /* the first show ran to its end: adopted, or started from cold */
+#define YD_T6_SCREEN_STOPPED 2 /* the first show stopped: final */
+
+struct yd_t6_screen {
+	uint64_t last;    /* the buffer of the last show that reached the VOP */
+	uint64_t held[2]; /* shown before it, maybe still scanned: the first n_held */
+	uint32_t state;   /* YD_T6_SCREEN_* */
+	uint32_t n_held;  /* 3: more than held[] keeps; every buffer counts as busy */
+	uint32_t width;   /* the first show's size and stride in bytes */
+	uint32_t height;
+	uint32_t stride;
+	uint32_t flips;   /* shows that changed the address since the first (wraps) */
+};
+
+/* Which way a screen's first show went. */
+#define YD_T6_SCREEN_ROUTE_NONE  0 /* not a first show: a flip, a show after a stop, a window refused */
+#define YD_T6_SCREEN_ROUTE_ADOPT 1 /* the adopt ran, to its end or to a stop that is final */
+#define YD_T6_SCREEN_ROUTE_COLD  2 /* the adopt found no picture and the chain ran from cold */
+
+struct yd_t6_screen_start {
+	uint32_t route;                 /* YD_T6_SCREEN_ROUTE_* */
+	struct yd_t6_display_cold cold; /* _ROUTE_COLD: what stopped the chain; else all 0 */
+};
+
+/* Show the width x height XRGB8888 buffer at physical phys (rows stride_bytes
+ * apart, top row first) at the screen's origin. The first call reads what was
+ * left (record in *adopt): a picture that runs is adopted with this buffer; no
+ * picture (YD_T6_DISPLAY_STOP_VOP_DOMAIN, _VOP_CLOCK or _STANDBY, which write
+ * nothing) starts the chain from cold on this buffer, in the mode `mode` names
+ * (0: 1024x768 at 60 Hz, YD_T6_DISPLAY_COLD_MODE_1920X1080), every line of it
+ * in env's log; any other stop is final. *start says which of the two ran. A
+ * later call with another address is a flip, which never waits and leaves
+ * *adopt alone. 0; -ENOTSUP for a window the VOP cannot scan or one that is not
+ * the first show's size and stride (nothing read or written); -ENODEV when the
+ * first show stopped, now or earlier (a stopped screen is not tried again);
+ * -EINVAL for a null argument or another mode (nothing read). */
+int yd_t6_screen_show(const struct yd_t6_display_cold_bases *b, const struct yd_env *env,
+		      uint32_t mode, struct yd_t6_screen *s, uint64_t phys, uint32_t width,
+		      uint32_t height, uint32_t stride_bytes, struct yd_t6_display_adopt *adopt,
+		      struct yd_t6_screen_start *start);
+
+/* Which of the n buffers at phys[] the screen may still scan: bit k for
+ * phys[k], of the first 32. Too large is possible (a buffer is freed up to one
+ * frame late), too small never. Never waits, writes no register. Every bit for
+ * a null argument with n not 0. b is the display of the bases the show takes. */
+uint32_t yd_t6_screen_busy(const struct yd_t6_display_bases *b, struct yd_t6_screen *s,
+			   const uint64_t *phys, size_t n);
 
 /* ---- TI SN65DSI83/84 (ip::sn65dsi8x; yakogl,sn65dsi8x) ------------------
  * I2C bus 0 of the env is the bridge; GPIO line 0 its EN pin, line 1 the
@@ -1408,6 +1828,10 @@ struct yd_pvr_km {
 /* = gpu::pvr::fwinit::FWINIT_PARTIAL_RENDER: the partial-render knob is on;
  * unmask the firmware's SPM and MAIN debug trace groups. */
 #define YD_PVR_FWINIT_PARTIAL_RENDER (1u << 2)
+/* = gpu::pvr::fwinit::FWINIT_HWPERF: the firmware's HWPerf event stream into
+ * a buffer of hwperf_buf_size bytes (CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF; an
+ * instrument, docs/notes/pvr-hwperf.md). */
+#define YD_PVR_FWINIT_HWPERF (1u << 3)
 struct yd_pvr_fwinit {
 	uint32_t pm_latency_ms;         /* RGXFWIF_RUNTIME_CFG.ui32ActivePMLatencyms */
 	uint32_t core_clock_hz;         /* the core (and SOC) clock the firmware is told */
@@ -1416,6 +1840,8 @@ struct yd_pvr_fwinit {
 	uint32_t ccb_ctl_size;
 	uint32_t tracebuf_size;
 	uint32_t gpu_util_size;
+	/* with YD_PVR_FWINIT_HWPERF: the HWPerf buffer's bytes (0: 1 MiB) */
+	uint32_t hwperf_buf_size;
 };
 
 /* struct pvr_gpu_bo (driver/src/pvr_types.h), the same layout. */
@@ -1497,6 +1923,26 @@ uint32_t yd_pvr_fl_audit(const struct yd_pvr_km *km);
 void yd_pvr_fwinit_build(struct yd_pvr_km *km, const struct yd_pvr_fwinit *cfg);
 int yd_pvr_fw_wait_started(struct yd_pvr_km *km);
 
+/* gpu::pvr::hwperf: summarise the HWPerf packets the firmware wrote from byte
+ * `from` of its buffer to its write index, as record lines in the driver's
+ * log ("pvr-hwperf: ..." and one "pvr-hwperf lane=..." per lane). Read only
+ * (RIdx is never written). Returns the write index reached (the next call's
+ * `from`), or -ENODEV when the firmware init did not set HWPerf up. */
+int yd_pvr_hwperf_drain(struct yd_pvr_km *km, uint32_t from, uint32_t core_clock_hz);
+
+struct yd_pvr_render;
+/* The same drain with the kick-to-start measured from each task's own kick:
+ * `r`'s post ring (feature pvr-hwperf) names each kick's post time by the
+ * packets' ext_job_ref (= the kick's seq), and the clock pair (the CPU counter
+ * and its frequency, RGX_CR_TIMER, read back to back before the frames)
+ * converts it to the packets' clock. Same record lines as yd_pvr_hwperf_drain
+ * plus "pvr-hwperf-k2s: source=..." and up to 32 "pvr-hwperf kick ..." lines
+ * (docs/notes/pvr-hwperf.md, driver/tools/pvrlab/README.md case 216). A kick
+ * with no post time falls back to the firmware's background stamp, counted. */
+int yd_pvr_hwperf_drain_join(struct yd_pvr_km *km, const struct yd_pvr_render *r, uint32_t from,
+			     uint64_t cpu_count, uint32_t cpu_hz, uint64_t cr_timer,
+			     uint32_t core_clock_hz);
+
 /* ---- the render service's firmware side (gpu::pvr::render) ------------- *
  * The render context, the render-target datasets, the client CCBs, the
  * submit and the fence wait; owned by driver/src/pvr_render.c (the static
@@ -1525,6 +1971,7 @@ struct yd_pvr_render_cfg {
 	uint32_t verbose;               /* PVR_RENDER_VERBOSE */
 	uint32_t fl_grow_on_demand;     /* serve a freelist grow from the render pool */
 	uint32_t partial_render;        /* the firmware's partial render commands */
+	uint32_t pr_bgnd_placement;     /* probe: pds_pr_bgnd in the 3D_PR (0 none, 1 A, 2 B) */
 };
 
 struct yd_pvr_render_ops {
@@ -1558,6 +2005,17 @@ struct yd_pvr_kick_times {
 struct yd_pvr_grow_scene {
 	uint32_t n, seq0;
 	uint64_t t0;
+};
+
+#define YD_PVR_POST_RING 64
+/* Each kick's post time (CPU counter) by seq % YD_PVR_POST_RING, filled with
+ * pvr-hwperf (gpu::pvr::kick_times::PostRing); seq 0: free slot. */
+struct yd_pvr_post_slot {
+	uint64_t t;
+	uint32_t seq, pad;
+};
+struct yd_pvr_post_ring {
+	struct yd_pvr_post_slot slot[YD_PVR_POST_RING];
 };
 
 /* The last completed kick in microseconds (yd_pvr_render_last_kick_us). */
@@ -1600,10 +2058,11 @@ struct yd_pvr_render {
 	struct yd_pvr_hwrt hwrt[YD_PVR_HWRT_SETS];
 	struct yd_pvr_kick_times kick_times;   /* zero without pvr-kick-times */
 	struct yd_pvr_grow_scene grow_scene;   /* zero without pvr-grow-scene */
+	struct yd_pvr_post_ring post_ring;     /* zero without pvr-hwperf */
 };
 
-/* kick: a struct pvr_render_kick (driver/src/pvr_render.h; 344 bytes: the
- * frag regs at 32, the partial-render block frag_pr at 232, 112 bytes). */
+/* kick: a struct pvr_render_kick (driver/src/pvr_render.h; 352 bytes: the
+ * frag regs at 32, the partial-render block frag_pr at 232, 120 bytes). */
 void yd_pvr_render_ctx_init(struct yd_pvr_km *km, struct yd_pvr_render *r);
 int yd_pvr_render_submit(struct yd_pvr_km *km, struct yd_pvr_render *r, const void *kick,
 			 uint32_t *fence_out);
@@ -1803,6 +2262,31 @@ uint32_t yd_imx8mp_hdmi_health(const struct yd_imx8mp_hdmi_data *data);
 uint64_t yd_imx8mp_hdmi_scanout(const struct yd_imx8mp_hdmi_data *data);
 bool yd_imx8mp_hdmi_is_running(const struct yd_imx8mp_hdmi_data *data);
 uint32_t yd_imx8mp_hdmi_layer_control(const struct yd_imx8mp_hdmi_data *data);
+
+/* Adopt or cold at boot (soc::imx8mp::hdmi_boot): the build's choice ... */
+#define YD_IMX8MP_HDMI_BOOT_AUTO  0u   /* adopt what scans a frame buffer, else cold */
+#define YD_IMX8MP_HDMI_BOOT_ADOPT 1u
+#define YD_IMX8MP_HDMI_BOOT_COLD  2u
+/* ... and why the answer is what it is (struct yd_imx8mp_hdmi_boot.why) */
+#define YD_IMX8MP_HDMI_BOOT_WHY_RUNNING         0u /* LCDIF3 scans a frame buffer */
+#define YD_IMX8MP_HDMI_BOOT_WHY_FORCED          1u /* the build's choice */
+#define YD_IMX8MP_HDMI_BOOT_WHY_HDMIMIX_OFF     2u
+#define YD_IMX8MP_HDMI_BOOT_WHY_APB_CLOCK_OFF   3u /* HDMI_APB_CLK_ROOT or CCGR95 */
+#define YD_IMX8MP_HDMI_BOOT_WHY_LCDIF_GATED     4u /* block control clocks/resets */
+#define YD_IMX8MP_HDMI_BOOT_WHY_LCDIF_STOPPED   5u /* not timing frames */
+#define YD_IMX8MP_HDMI_BOOT_WHY_NO_FRAME_BUFFER 6u /* the layer is not in DRAM */
+
+struct yd_imx8mp_hdmi_boot {
+	uint64_t phys;         /* what LCDIF3 scans (all 0: nothing read) */
+	uint32_t width, height, pitch, bytes_pp;
+	uint32_t adopt;        /* 1 adopt, 0 cold */
+	uint32_t why;          /* YD_IMX8MP_HDMI_BOOT_WHY_* */
+};
+
+/* 1 adopt, 0 cold (*out filled), -EINVAL for an unknown choice. Reads only;
+ * a forced cold reads nothing. */
+int yd_imx8mp_hdmi_boot_decide(const struct yd_imx8mp_hdmi_data *data, uint32_t choice,
+			       struct yd_imx8mp_hdmi_boot *out);
 
 /* ---- i.MX 8M Plus LCDIFv3 (ip::lcdifv3; yakogl,imx8mp-lcdif) and the
  * Samsung MIPI DSI host (ip::samsung_dsim; yakogl,samsung-dsim): the Verdin's
@@ -2142,6 +2626,10 @@ _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, stage) == 108, "yd_imx8mp_hd
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, error) == 112, "yd_imx8mp_hdmi_data.error");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, on) == 116, "yd_imx8mp_hdmi_data.on");
 _Static_assert(offsetof(struct yd_imx8mp_hdmi_data, adopted) == 117, "yd_imx8mp_hdmi_data.adopted");
+_Static_assert(sizeof(struct yd_imx8mp_hdmi_boot) == 32, "struct yd_imx8mp_hdmi_boot");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_boot, width) == 8, "yd_imx8mp_hdmi_boot.width");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_boot, adopt) == 24, "yd_imx8mp_hdmi_boot.adopt");
+_Static_assert(offsetof(struct yd_imx8mp_hdmi_boot, why) == 28, "yd_imx8mp_hdmi_boot.why");
 _Static_assert(sizeof(struct yd_env) == 56, "struct yd_env");
 _Static_assert(offsetof(struct yd_env, ctx) == 0, "yd_env.ctx");
 _Static_assert(offsetof(struct yd_env, busy_wait_us) == 8, "yd_env.busy_wait_us");
@@ -2179,6 +2667,13 @@ _Static_assert(offsetof(struct yd_glmark2_outcome, h) == 44, "yd_glmark2_outcome
 _Static_assert(offsetof(struct yd_glmark2_outcome, gl_errors) == 48, "yd_glmark2_outcome.gl_errors");
 _Static_assert(offsetof(struct yd_glmark2_outcome, incomplete_draws) == 52,
 	       "yd_glmark2_outcome.incomplete_draws");
+_Static_assert(sizeof(struct yd_gm_list_scene) == 48, "struct yd_gm_list_scene");
+_Static_assert(offsetof(struct yd_gm_list_scene, error) == 16, "yd_gm_list_scene.error");
+_Static_assert(offsetof(struct yd_gm_list_scene, entry) == 32, "yd_gm_list_scene.entry");
+_Static_assert(offsetof(struct yd_gm_list_scene, why) == 44, "yd_gm_list_scene.why");
+_Static_assert(sizeof(struct yd_gm_end) == 56, "struct yd_gm_end");
+_Static_assert(offsetof(struct yd_gm_end, offscreen) == 28, "yd_gm_end.offscreen");
+_Static_assert(offsetof(struct yd_gm_end, pass) == 52, "yd_gm_end.pass");
 _Static_assert(sizeof(struct yd_record_display) == 32, "struct yd_record_display");
 _Static_assert(offsetof(struct yd_record_display, irq_now) == 12, "yd_record_display.irq_now");
 _Static_assert(offsetof(struct yd_record_display, pitch) == 28, "yd_record_display.pitch");
@@ -2189,6 +2684,12 @@ _Static_assert(offsetof(struct yd_imx_wdog_arm, wcr_now) == 4, "yd_imx_wdog_arm.
 _Static_assert(offsetof(struct yd_imx_wdog_arm, flags) == 8, "yd_imx_wdog_arm.flags");
 _Static_assert(offsetof(struct yd_imx_wdog_arm, refusal) == 12, "yd_imx_wdog_arm.refusal");
 _Static_assert(offsetof(struct yd_imx_wdog_arm, timeout_ms) == 16, "yd_imx_wdog_arm.timeout_ms");
+_Static_assert(sizeof(struct yd_wdog32_arm) == 36, "struct yd_wdog32_arm");
+_Static_assert(offsetof(struct yd_wdog32_arm, cs_now) == 8, "yd_wdog32_arm.cs_now");
+_Static_assert(offsetof(struct yd_wdog32_arm, flags) == 16, "yd_wdog32_arm.flags");
+_Static_assert(offsetof(struct yd_wdog32_arm, refusal) == 20, "yd_wdog32_arm.refusal");
+_Static_assert(offsetof(struct yd_wdog32_arm, timeout_ms) == 24, "yd_wdog32_arm.timeout_ms");
+_Static_assert(offsetof(struct yd_wdog32_arm, rcs_polls) == 32, "yd_wdog32_arm.rcs_polls");
 _Static_assert(sizeof(struct yd_mp2_wdt) == 16, "struct yd_mp2_wdt");
 _Static_assert(offsetof(struct yd_mp2_wdt, value) == 0, "yd_mp2_wdt.value");
 _Static_assert(offsetof(struct yd_mp2_wdt, cmd) == 8, "yd_mp2_wdt.cmd");
@@ -2347,6 +2848,9 @@ _Static_assert(offsetof(struct yd_t6_display_cold, error) == 4, "yd_t6_display_c
 _Static_assert(offsetof(struct yd_t6_display_cold, refusal) == 8, "yd_t6_display_cold.refusal");
 _Static_assert(offsetof(struct yd_t6_display_cold, index) == 12, "yd_t6_display_cold.index");
 _Static_assert(offsetof(struct yd_t6_display_cold, detail) == 16, "yd_t6_display_cold.detail");
+_Static_assert(sizeof(struct yd_t6_screen_start) == 24, "struct yd_t6_screen_start");
+_Static_assert(offsetof(struct yd_t6_screen_start, route) == 0, "yd_t6_screen_start.route");
+_Static_assert(offsetof(struct yd_t6_screen_start, cold) == 4, "yd_t6_screen_start.cold");
 _Static_assert(sizeof(struct yd_sn65dsi8x_config) == 8, "struct yd_sn65dsi8x_config");
 _Static_assert(offsetof(struct yd_sn65dsi8x_config, flags) == 0, "yd_sn65dsi8x_config.flags");
 _Static_assert(offsetof(struct yd_sn65dsi8x_config, lanes) == 4, "yd_sn65dsi8x_config.lanes");
@@ -2426,12 +2930,12 @@ _Static_assert(offsetof(struct yd_pvr_km, pool_top_above) ==
 _Static_assert(sizeof(struct yd_pvr_km) ==
 		       680 + 64 * YD_PVR_FL_MAX + 16 + 4 * YD_PVR_FL_GROWS_MAX * YD_PVR_FL_MAX + 4 * YD_PVR_FL_MAX + 104,
 	       "struct yd_pvr_km");
-_Static_assert(sizeof(struct yd_pvr_fwinit) == 24, "struct yd_pvr_fwinit");
+_Static_assert(sizeof(struct yd_pvr_fwinit) == 28, "struct yd_pvr_fwinit");
 _Static_assert(sizeof(struct yd_pvr_hwrt) == 176, "struct yd_pvr_hwrt");
 _Static_assert(offsetof(struct yd_pvr_hwrt, tpc) == 32, "yd_pvr_hwrt.tpc");
 _Static_assert(offsetof(struct yd_pvr_hwrt, mlist) == 128, "yd_pvr_hwrt.mlist");
 _Static_assert(offsetof(struct yd_pvr_hwrt, next) == 168, "yd_pvr_hwrt.next");
-_Static_assert(sizeof(struct yd_pvr_render_cfg) == 52, "struct yd_pvr_render_cfg");
+_Static_assert(sizeof(struct yd_pvr_render_cfg) == 56, "struct yd_pvr_render_cfg");
 _Static_assert(sizeof(struct yd_pvr_render_ops) == 16, "struct yd_pvr_render_ops");
 _Static_assert(offsetof(struct yd_pvr_render, ops) == 56, "yd_pvr_render.ops");
 _Static_assert(offsetof(struct yd_pvr_render, gen_b) == 68, "yd_pvr_render.gen_b");
@@ -2459,8 +2963,13 @@ _Static_assert(offsetof(struct yd_pvr_render, grow_scene) ==
 	       "yd_pvr_render.grow_scene");
 _Static_assert(sizeof(struct yd_pvr_grow_scene) == 16, "struct yd_pvr_grow_scene");
 _Static_assert(sizeof(struct yd_pvr_render) ==
-	       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16,
+	       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16 +
+		       sizeof(struct yd_pvr_post_ring),
 	       "struct yd_pvr_render");
+_Static_assert(sizeof(struct yd_pvr_post_ring) == 16 * YD_PVR_POST_RING, "struct yd_pvr_post_ring");
+_Static_assert(offsetof(struct yd_pvr_render, post_ring) ==
+		       864 + 176 * YD_PVR_HWRT_SETS + sizeof(struct yd_pvr_kick_times) + 16,
+	       "yd_pvr_render.post_ring");
 _Static_assert(sizeof(struct yd_pvr_bo) == 24, "struct yd_pvr_bo");
 _Static_assert(offsetof(struct yd_pvr_bo, heap_off) == 16, "yd_pvr_bo.heap_off");
 _Static_assert(sizeof(struct yd_pvr_pool) == YD_PVR_POOL_BYTES, "struct yd_pvr_pool");

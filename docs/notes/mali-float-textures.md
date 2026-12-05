@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): sampling RGBA16F and R16F textures, gl_test cases 44 and 91
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `7fffffffd080`, `7fffffffd000`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #336, item ana-frame (issue #32); re-checked at `04ac35d3`, after
 frame-3dlevels, by item texfmt-check (file:line references, the
 `stride_texels` check, the reference command and the section 2 words). gl_test cases 44 `es3hdr` and 91

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # ES 3.0 ETC2/EAC: the six formats the GL core decodes at upload
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Design, plan #354 (roadmap stage 4), decided by its design item at main
 `6f9e52d4` against VK-GL-CTS `93bca01`. ES 3.0 requires ten ETC2/EAC formats.
 The GL core stores four of them as blocks (`RGB8_ETC2`, `SRGB8_ETC2`,

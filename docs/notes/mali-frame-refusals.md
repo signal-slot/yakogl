@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the frame-side refusals, Mesa's design per case
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `db5701fb`, `7ffffffc7000`, `7ffffffc3000`, `7fffffffc000`, `7ffffffd0000`, `7ffffffc8000`, `7ffffffcb000`, `5638abc5`, `6e52a585`, `25387b85`, `066327c5`, `d65d3105`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The six refusals of issue #33 (the NanoPC-T6's `gpu-mali` backend) and how
 Mesa 26.2.1's panfrost builds each one on v10: the code it runs, the
 descriptor fields and program bytes that differ from what `src/mali` packs
@@ -47,7 +49,7 @@ listed.
 | Refusal | Constant | Defined | Raised at |
 | --- | --- | --- | --- |
 | a frame built without a colour clear (`build_frame`; the backend preloads instead) | `NOT_BUILT_NO_CLEAR` | `src/mali/frame.rs:135` | `src/mali/frame.rs:2034` |
-| no vertex attribute, more than 16, or not 1 to 4 float32 | `NOT_BUILT_ATTRIBUTES` | `src/mali/frame.rs:150` | `src/mali/frame.rs:2523`, `src/mali/backend.rs:2535` |
+| more than 16 vertex attributes, or one not 1 to 4 float32 | `NOT_BUILT_ATTRIBUTES` | `src/mali/frame.rs:150` | `src/mali/frame.rs:2523`, `src/mali/backend.rs:2535` |
 | fragment shader writes depth, stencil, coverage or memory | `NOT_BUILT_FS_EFFECTS` | `src/mali/frame.rs:156` | `src/mali/frame.rs:2532` |
 | preload of a target whose rows are not a multiple of 64 bytes | `NOT_BUILT_PRELOAD_STRIDE` | `src/mali/frame.rs:158` | `src/mali/frame.rs:2642`, `src/mali/backend.rs:2895` |
 | texture larger than 65536 texels a side, more levels than the builder takes, or a row stride narrower than its rows | `NOT_BUILT_TEXTURE_SIZE` | `src/mali/frame.rs:162` | `src/mali/frame.rs:2541`, `src/mali/frame.rs:2555`, `src/mali/frame.rs:2564`, `src/mali/backend.rs:2197`, `src/mali/backend.rs:2308`, `src/mali/backend.rs:2317`, `src/mali/backend.rs:2442` |
@@ -64,7 +66,7 @@ listed.
 | target of other than 1 or 4 samples (`check_target()`) | `NOT_BUILT_SAMPLES` | `src/mali/frame.rs:218` | `src/mali/frame.rs:1952` |
 | blend into RGBA16F that needs a blend shader | `NOT_BUILT_FLOAT_BLEND` | `src/mali/frame.rs:226` | `src/mali/frame.rs:2582` |
 | target with no pixels (`check_target()`) | `NOT_BUILT_EMPTY_TARGET` | `src/mali/frame.rs:228` | `src/mali/frame.rs:1951` |
-| several colour targets with more than 8, 4 samples, a sample store, a preload or a blend shader | `NOT_BUILT_MRT` | `src/mali/frame.rs:239` | `src/mali/frame.rs:1796`, `src/mali/frame.rs:2062`, `src/mali/frame.rs:2537`, `src/mali/backend.rs:1515` |
+| several colour targets with more than 8, mixed sample counts, a sample store reload, a preload or a blend shader | `NOT_BUILT_MRT` | `src/mali/frame.rs:239` | `src/mali/frame.rs:1796`, `src/mali/frame.rs:2062`, `src/mali/frame.rs:2537`, `src/mali/backend.rs:1515` |
 | draw that does not fit the open frame (`no_room()` makes the backend open a second frame) | `NOT_BUILT_FRAME_ROOM` | `src/mali/frame.rs:252` | `src/mali/frame.rs:2179`, `src/mali/backend.rs:3236` |
 | several colour targets of different sizes (`check_targets()`) | `NOT_BUILT_TARGET_SIZES` | `src/mali/backend.rs:187` | `src/mali/backend.rs:1505` |
 | a GL_NONE draw buffer between colour targets | `NOT_BUILT_TARGET_GAP` | `src/mali/backend.rs:190` | `src/mali/backend.rs:1502` |
@@ -79,17 +81,15 @@ listed.
 | clear that needs the quad, whose program did not build at init (`record_in()`) | `NOT_BUILT_CLEAR_PROGRAM` | `src/mali/backend.rs:248` | `src/mali/backend.rs:3365` |
 | vertex attribute other than float32 data (`vertex_attributes()`) | `NOT_BUILT_ATTRIBUTE` | `src/mali/backend.rs:250` | `src/mali/backend.rs:2546`, `src/mali/backend.rs:2559` |
 | attribute in a buffer object of 4 GiB or more | `NOT_BUILT_ATTRIBUTE_BUFFER_SIZE` | `src/mali/backend.rs:253` | `src/mali/backend.rs:2556` |
-| attribute records not 0..n of the draw's attributes | `NOT_BUILT_ATTRIBUTE_RECORDS` | `src/mali/backend.rs:258` | `src/mali/backend.rs:2542`, `src/mali/backend.rs:2544` |
 | texture stored other than RGBA8, sRGB8_A8, R32F or ETC2 (`stage_texture()`) | `NOT_BUILT_TEXTURE_FORMAT` | `src/mali/backend.rs:261` | `src/mali/backend.rs:2299`, `src/mali/backend.rs:2306`, `src/mali/backend.rs:2316` |
 | texture type other than 2D, cube, 2D array or 3D | `NOT_BUILT_TEXTURE_TYPE` | `src/mali/backend.rs:263` | `src/mali/backend.rs:2305` |
-| mip chain of a non-power-of-two texture | `NOT_BUILT_TEXTURE_NPOT_CHAIN` | `src/mali/backend.rs:268` | `src/mali/backend.rs:2307` |
+| mip chain of a non-power-of-two cube map or 2D array | `NOT_BUILT_TEXTURE_NPOT_CHAIN` | `src/mali/backend.rs:287` | `src/mali/backend.rs:2496` |
 | draw samples the texture its own frame renders into (`texture_ready_one()`) | `NOT_BUILT_TEXTURE_FEEDBACK` | `src/mali/backend.rs:275` | `src/mali/backend.rs:2167` |
 | cube look-up whose unit has no complete cube map | `NOT_BUILT_CUBE_INCOMPLETE` | `src/mali/backend.rs:286` | `src/mali/backend.rs:2234` |
-| vertex shader that reads more than one texture (`sampled_texture()`) | `NOT_BUILT_VERTEX_TEXTURES` | `src/mali/backend.rs:288` | `src/mali/backend.rs:2212` |
 | frame without a colour clear and no preload program (`open_frame()`) | `NOT_BUILT_PRELOAD_PROGRAM` | `src/mali/backend.rs:291` | `src/mali/backend.rs:2891` |
 | varyings in different orders (outside `src/mali`) | `MALI_LAYOUTS_DIFFER` | `src/shaderc/online/mali/link.rs:35` | `src/shaderc/online/mali/link.rs:352` |
 
-Four of the cases this note was written for are built, and their constants are
+Five of the cases this note was written for are built, and their constants are
 gone from `src/mali`:
 
 - Occlusion queries (`NOT_BUILT_QUERY`): built. `query_begin` and
@@ -104,8 +104,42 @@ gone from `src/mali`:
   keeps its samples and reloads them (`913474c1`, `ea3424fc`, case 214).
 - 4x with depth/stencil: built; `NOT_BUILT_SAMPLES` now only refuses a target
   of other than 1 or 4 samples (`src/mali/frame.rs:1952`).
+- A vertex shader that reads more than one texture (`NOT_BUILT_VERTEX_TEXTURES`):
+  built (#11308). `stage_textures` in `src/mali/backend.rs` builds both stages'
+  textures, texture i at index i of the stage's tables, and
+  `DrawCall::vs_textures` carries the vertex stage's array.
+- A draw whose vertex shader reads no attribute (the zero case of
+  `NOT_BUILT_ATTRIBUTES`, dEQP's `gl_Position = vec4(0.0)`): built (#11328).
+  The constant keeps refusing more than 16 attributes and one of other than 1
+  to 4 float32 components. Mesa's vertex elements of such a shader are empty,
+  so `panfrost_emit_resources` (`G/pan_cmdstream.h:296-301`) asks for an
+  Attribute table of `num_elements` 0 and an Attribute Buffer table of
+  `util_last_bit(vb_mask)` 0, and `pan_make_resource_table`
+  (`L/pan_encoder.h:268-279`) leaves both Resource entries zero; the draw's
+  INDEX_COUNT and INSTANCE_COUNT are the draw's. `emit_draw` in
+  `src/mali/frame.rs` allocates no Attribute and no Buffer array and leaves
+  entries 1 and 2 of the vertex resource table zero
+  (`src/mali/frame_noattr_tests.rs`); `vertex_attributes()` in
+  `src/mali/backend.rs` hands an empty list over, an enabled array the shader
+  does not read left unread (`tests/mali_vsmin_compile.rs`).
+- A vertex shader whose attribute records are not 0..n of the draw's
+  attributes (`NOT_BUILT_ATTRIBUTE_RECORDS`): built, and the constant is
+  gone. Mesa gives every read input a vertex element, the current value's
+  when no array is enabled (`S/st_atom_array.cpp:178-183`, `:371-385`: four
+  floats at stride 0), and panfrost packs one ATTRIBUTE per element
+  (`G/pan_cmdstream.c:4084-4117`) with its Buffer (`:938-971`).
+  `vertex_attributes()` in `src/mali/backend.rs` now makes one element per
+  record up to the highest: a location the GL core staged nothing for reads
+  GL's initial current value (0, 0, 0, 1) as RGBA32F at stride 0 from a
+  16-byte Buffer uploaded once per draw, and a record below the highest that
+  no location names takes the same element, never fetched. Two locations
+  naming one record is no shape the compiler makes (a record is the count of
+  read locations below the location, Mesa's `util_bitcount64`) and is
+  refused as `INVALID_ATTRIBUTE_RECORDS`; more than 16 records stay
+  `NOT_BUILT_ATTRIBUTES`. Pin: `src/mali/frame_attrrec_tests.rs` (the
+  Attribute and Buffer words against `X:947-965`, `X:1056-1060`).
 
-The three retired names are in no commit of this history's `src/mali`: the
+The first three retired names are in no commit of this history's `src/mali`: the
 history starts at `381b0f09` (the YakoGL 0.1.0 import, 2026-10-27), which
 already has all three built and names them only in this note and in a
 `gl_test.c` comment. The commit that removed them is in the history that import

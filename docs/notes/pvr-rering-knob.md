@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: trying `pvr_render_wait_rering` on glmark2 terrain (candidate 1's first try)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: recipe, written on the host at `434d2695` (origin/main of 2026-11-07).
 Nothing here was run on a board. It belongs to candidate 1 of
 `docs/notes/am62p-slow-terrain.md`, "Fix candidates, ranked", 1 ("The

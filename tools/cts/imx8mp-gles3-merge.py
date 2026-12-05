@@ -16,6 +16,10 @@ of the other (8 characters at least).
 An Armadillo-X2 tree (`tools/board.sh x2 tree`, three-word records) writes '-' in begun (w3 is not stored) and in
 noresult: '-' is unknown, not zero. Its begun is derived as passed+failed+notsup+other (+noresult when a number);
 nothing is derived for w3. A row with '-' in passed..other, or in every field, is a no-record entry.
+Every mode names the board when an input is an Armadillo-X2 slice (board.sh x2 verdict lines in its README, else
+three-word rows, else a README line naming the Armadillo-X2; board_of): all X2, the line `measured on the
+Armadillo-X2 (i.MX 8M Plus, GC7000UL)` (--notpass: as a `# ` comment after the first; --check: before the
+`checked ...` line; --totals: last); mixed, `boards: <dir>: <board>; ...`. A Verdin-only merge prints no such line.
 
 The table (tools/cts/imx8mp-gles3-tree.txt) and the mustpass list give each entry's cases, matched as
 tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patterns, '*' = any run, whole name).
@@ -81,6 +85,61 @@ def find_commit(d):
     return m.group(1) if m else None
 
 
+X2_NAME = 'Armadillo-X2'
+X2_LONG = 'Armadillo-X2 (i.MX 8M Plus, GC7000UL)'
+
+
+def board_of(d):
+    """'x2' or 'verdin': the board a slice was measured on. First from the records: a README's
+    `board.sh <board> e<NN> rc=..` lines (x2 for the Armadillo-X2), else results.tsv rows with '-' in begun
+    (a three-word record, which only `board.sh x2 tree` writes); then a README line containing
+    'Armadillo-X2'. Anything else is the Verdin."""
+    if not os.path.isdir(d):
+        return 'verdin'
+    boards, dash, rows, readmes = set(), 0, 0, []
+    for name in sorted(os.listdir(d)):
+        path = os.path.join(d, name)
+        if name.lower().startswith('readme'):
+            txt = open(path, errors='replace').read()
+            readmes.append(txt)
+            boards.update(m.group(1).lower() for m in re.finditer(
+                r'\bboard\.sh\s+(\S+)\s+[A-Za-z_-]*\d+\s+rc=', txt))
+        elif name == 'results.tsv':
+            for l in open(path, errors='replace'):
+                f = l.rstrip('\n').split('\t')
+                if l.startswith('#') or len(f) < 8 or all(x == '-' for x in f[2:8]):
+                    continue
+                rows += 1
+                dash += f[2] == '-'
+    if any(b.startswith('x2') for b in boards):      # x2, x2-console, x2-display
+        return 'x2'
+    if any(re.search(r'measured on the\s+' + X2_NAME, t) for t in readmes):
+        return 'x2'          # the README states it outright, whatever name the runner gave the board
+    if rows and dash == rows:
+        return 'x2'
+    if boards:
+        return 'verdin'
+    if any(X2_NAME in t for t in readmes):
+        return 'x2'
+    return 'verdin'
+
+
+def board_label(dirs, rec=None):
+    """The line that names the board the inputs were measured on, or None when no input is an Armadillo-X2
+    slice (a Verdin-only merge prints exactly what it printed before). Directories by their last component.
+    With rec (Merge.rec), a mixed merge also names the entries each slice contributed."""
+    boards = [(os.path.basename(os.path.normpath(d)), board_of(d)) for d in dirs]
+    if not any(b == 'x2' for _, b in boards):
+        return None
+    if all(b == 'x2' for _, b in boards):
+        return 'measured on the %s' % X2_LONG
+    def ents(d):
+        ids = [i for i, r in (rec or {}).items() if r['dir'] == d and r.get('tally') is not None]
+        return ' (entries %s)' % span(ids) if ids else ''
+    return 'boards: %s' % '; '.join('%s: %s%s' % (n, X2_LONG if b == 'x2' else 'Verdin iMX8M Plus', ents(d))
+                                    for (n, b), d in zip(boards, dirs))
+
+
 def same_commit(a, b):
     n = min(len(a), len(b))
     return n >= 8 and a[:n] == b[:n]
@@ -98,30 +157,65 @@ def parse_int(s):
     return int(s) if re.fullmatch(r'\d+', s) else None
 
 
-def collision_names(field):
+def collision_groups(field):
     """Failing names of a results.tsv cell. `a,b` is one CRC the pages could not tell apart (board.sh prints the
     candidates comma-joined). When the same k-name group is listed k times in the cell, every candidate failed
     once (one page per case): the group counts once. Fewer repeats leave it ambiguous and a longer run is a
     real duplicate; both are left as listed."""
     parts = [[n for n in part.split(',') if n] for part in field.split(';')]
+    parts = [g for g in parts if g]
     groups = {}
     for g in parts:
         if len(g) > 1:
             groups[tuple(g)] = groups.get(tuple(g), 0) + 1
-    names, kept = [], set()
+    out, kept = [], set()
     for g in parts:
         t = tuple(g)
         if len(g) > 1 and groups[t] == len(g):
             if t in kept:
                 continue
             kept.add(t)
-        names.extend(g)
-    return names
+        out.append(g)
+    return out
 
 
-def read_rows(path):
+def collision_names(field):
+    """The flat candidate list of collision_groups."""
+    return [n for g in collision_groups(field) for n in g]
+
+
+def failure_units(groups, must):
+    """How many failures a cell's groups stand for in the mustpass set: a name counts once however often it is
+    listed, and a CRC group of k candidates is one failure (not k)."""
+    singles, multi = set(), 0
+    for g in groups:
+        c = [n for n in g if n in must]
+        if len(g) == 1 and c:
+            singles.add(c[0])
+        elif len(g) > 1 and c:
+            multi += 1
+    return len(singles) + multi
+
+
+def read_corrections(path):
+    """{(entry, token as recorded): corrected token} of the crc-resolved.tsv next to results.tsv, if any: the
+    CRC names re-resolved against the entry's full filter (board.sh resolved them against its mustpass cases
+    only). Columns: entry, token, corrected token (comma-joined candidates of one CRC)."""
+    fix = {}
+    p = os.path.join(os.path.dirname(path), 'crc-resolved.tsv')
+    if os.path.isfile(p):
+        for l in open(p):
+            f = l.rstrip('\n').split('\t')
+            if len(f) == 3 and not l.startswith('#') and parse_int(f[0]) is not None:
+                fix[(int(f[0]), f[1])] = f[2]
+    return fix
+
+
+def read_rows(path, problems=None):
     """[(index, filter, [begun, passed, failed, notsup, other, noresult] or None, [names])]"""
     rows = []
+    fix = read_corrections(path)
+    used = set()
     for l in open(path):
         l = l.rstrip('\n')
         if not l.strip() or l.startswith('#'):
@@ -138,8 +232,21 @@ def read_rows(path):
         tally = None if any(n is None for n in nums[1:5]) else [n or 0 for n in nums]
         if tally is not None and nums[0] is None:
             tally[0] = sum(tally[1:6])
-        names = [] if f[8] in ("-", "") else collision_names(f[8])
-        rows.append((idx, f[1], tally, names, f[2:8]))
+        cell = f[8]
+        if fix and cell not in ("-", ""):
+            toks = cell.split(';')
+            for k, t in enumerate(toks):
+                if (idx, t) in fix:
+                    used.add((idx, t))
+                    toks[k] = fix[(idx, t)]
+            cell = ';'.join(toks)
+        groups = [] if cell in ("-", "") else collision_groups(cell)
+        names = [n for g in groups for n in g]
+        rows.append((idx, f[1], tally, names, f[2:8], groups))
+    if problems is not None:
+        for k in sorted(set(fix) - used):
+            problems.append('%s: crc-resolved.tsv line for entry %d names no token "%s" of results.tsv' % (
+                os.path.dirname(path), k[0], k[1]))
     return rows
 
 
@@ -164,7 +271,7 @@ class Merge:
                 self.problems.append('different commits: %s (%s) and %s (%s)' % (self.commits[0][0], known[0], d, c))
         for i, d in sorted(self.dash.items()):
             if i not in self.rec:      # no input has a real row: a no-record entry
-                self.rec[i] = dict(dir=d, tally=None, names=[], outside=0, crc=0)
+                self.rec[i] = dict(dir=d, tally=None, names=[], outside=0, crc=0, units=0)
         self.check_verdicts()
         self.listed = {}
         for i in sorted(self.rec):
@@ -186,7 +293,7 @@ class Merge:
         if not path:
             self.problems.append('%s: no results.tsv' % d)
             return
-        for idx, filt, tally, names, raw in read_rows(path):
+        for idx, filt, tally, names, raw, groups in read_rows(path, self.problems):
             if not 0 <= idx < len(self.table):
                 self.problems.append('%s: entry %d is not in the table (%d entries)' % (d, idx, len(self.table)))
                 continue
@@ -204,11 +311,16 @@ class Merge:
             for n in names:
                 if n in must:
                     placed.append(n)
-                elif n.startswith('crc:') or n.startswith('PAGE'):
+            for g in groups:     # a CRC group with a mustpass candidate is placed; one without is outside
+                if any(n in must for n in g):
+                    continue
+                if g[0].startswith('crc:') or g[0].startswith('PAGE'):
                     crc += 1
                 else:
                     outside += 1
-            self.rec[idx] = dict(dir=d, tally=tally, names=placed, outside=outside, crc=crc)
+            self.rec[idx] = dict(dir=d, tally=tally, names=placed, outside=outside, crc=crc,
+                                 outnames=[n for n in names if n not in must and not n.startswith(('crc:', 'PAGE'))],
+                                 units=failure_units(groups, must))
 
     def read_verdicts(self, d):
         """{entry: (verdict, resets, rc)} from the `board.sh <board> e<NN> rc=.. verdict=.. resets=..` lines."""
@@ -253,6 +365,29 @@ class Merge:
             return None
         b, p, f, s, o, _ = r['tally']
         return m, b, p, f, s, o, max(0, m - p - f - s - o)
+
+    def mustpass_counts(self, i):
+        """counts() with the cases the mustpass lacks taken out, for --totals only (--notpass keeps counts()).
+        An entry that began more cases than its mustpass has (a filter-only case such as uniform_api.random.23)
+        is complete; a named extra counts as one of the fails, the others as passes (the record says no more)."""
+        c = self.counts(i)
+        if c is None or not isinstance(c[1], int) or c[1] <= c[0]:
+            return c
+        m, b, p, f, s, o, _ = c
+        extra = b - m
+        xf = min(extra, f, len(self.rec[i]['outnames']))
+        f -= xf
+        p = max(0, p - (extra - xf))
+        return m, b, p, f, s, o, max(0, m - p - f - s - o)
+
+    def extras(self):
+        """[(entry, extra count, names)] of entries that began more cases than their mustpass has."""
+        out = []
+        for i in sorted(self.rec):
+            c = self.counts(i)
+            if c is not None and isinstance(c[1], int) and c[1] > c[0]:
+                out.append((i, c[1] - c[0], self.rec[i]['outnames']))
+        return out
 
 
 STATUSES = ('Pass', 'Fail', 'NotSupported', 'QualityWarning', 'CompatibilityWarning', 'ResourceError',
@@ -305,21 +440,29 @@ def span(ids):
     return ','.join(out) or 'none'
 
 
-def do_notpass(m, out):
+def do_notpass(m, out, skip_noresult=False):
     commits = sorted({c for _, c in m.commits if c})
     out.write('# i.MX8MP dEQP-GLES3 at %s: every case that is not Pass, per entry of tools/cts/imx8mp-gles3-tree.txt\n'
               % (' and '.join(commits) or 'an unnamed commit'))
+    label = board_label([d for d, _ in m.commits], m.rec)
+    if label:
+        out.write('# %s\n' % label)
     out.write('# rows: e<i>:<status> <case>, in entry then mustpass order (NoResult = the entry has no usable record; '
               'a record names only the failing cases, so n.s./other/none cases show in the unresolved counts)\n')
-    run = sorted(m.rec)
+    run = [i for i in sorted(m.rec) if m.counts(i) is not None]
     out.write('# entries run (%d of %d): %s\n' % (len(run), len(m.table), span(run)))
-    for i in run:
+    norec = [i for i in range(len(m.table)) if m.counts(i) is None]
+    if norec:
+        out.write('# entries without a record (%d): %s%s\n' % (len(norec), span(norec),
+                  '; their NoResult rows are left out (--skip-noresult)' if skip_noresult else ''))
+    for i in sorted(m.rec):
         r = m.rec[i]
         c = m.counts(i)
         if c is None:
             out.write('# e%d: no usable record, %d mustpass cases without a result\n' % (i, len(m.per[i])))
-            for case in m.per[i]:
-                out.write('e%d:NoResult %s\n' % (i, case))
+            if not skip_noresult:
+                for case in m.per[i]:
+                    out.write('e%d:NoResult %s\n' % (i, case))
             continue
         mp, b, p, f, s, o, _ = c
         src = sourced(m, i)
@@ -327,12 +470,24 @@ def do_notpass(m, out):
         shown = {n: 'Fail' for n in fails if n not in src}
         shown.update((n, st) for n, st in src.items() if st != 'Pass')
         named = fails | {n for n, st in src.items() if st != 'Pass'}
-        unresolved = max(0, mp - p - len(named))
-        if unresolved or r['crc'] or r['outside'] or f != len(r['names']) or b < mp:
-            out.write('# e%d: unresolved %d (mustpass %d, begun %d, pass %d, fail %d of which %d named, n.s. %d, other %d%s%s)\n'
-                      % (i, unresolved, mp, b, p, f, len(r['names']), s, o,
+        # Each name once, and an ambiguous CRC group (a,b: one failure, k candidates) is one failure, not k.
+        extra = len(fails) - r['units']
+        nfail = len(fails) - extra
+        unresolved = max(0, mp - p - (len(named) - extra))
+        if unresolved or r['crc'] or r['outside'] or f != nfail or extra or b < mp:
+            out.write('# e%d: unresolved %d (mustpass %d, begun %d, pass %d, fail %d of which %d named, n.s. %d, other %d%s%s%s%s)\n'
+                      % (i, unresolved, mp, b, p, f, nfail, s, o,
+                         ', %d of the names are not counted Fail: the record also names n.s./other cases '
+                         '(shown as Fail unless a console says otherwise)' % (nfail - f)
+                         if f < nfail <= f + s + o else
+                         ', %d names more than fails, not explained by n.s./other' % (nfail - f) if nfail > f else '',
+                         ', %d more candidate names of ambiguous crc groups listed as Fail, each group counted once' % extra
+                         if extra else '',
                          ', %d names unresolved crc' % r['crc'] if r['crc'] else '',
                          ', %d names outside the mustpass' % r['outside'] if r['outside'] else ''))
+        if r.get('outnames'):
+            out.write('# e%d: cases outside the mustpass that the record names (the entry\'s filter begins them; a name in a '
+                      'crc group with a mustpass case is a candidate): %s\n' % (i, ', '.join(r['outnames'])))
         order = {n: k for k, n in enumerate(m.per[i])}
         for n in sorted(shown, key=order.get):
             out.write('e%d:%s %s\n' % (i, shown[n], n))
@@ -342,7 +497,7 @@ def do_totals(m, out):
     out.write('%-6s %8s %8s %8s %8s %8s %8s %8s\n' % ('entry', 'mustpass', 'begun', 'pass', 'fail', 'n.s.', 'other', 'none'))
     tot = [0] * 7
     for i in sorted(m.rec):
-        c = m.counts(i)
+        c = m.mustpass_counts(i)
         if c is None:
             c = (len(m.per[i]), 0, 0, 0, 0, 0, len(m.per[i]))
         out.write('e%-5d %8d %8d %8d %8d %8d %8d %8d\n' % ((i,) + c))
@@ -351,6 +506,9 @@ def do_totals(m, out):
     missing = [i for i in range(len(m.table)) if m.counts(i) is None]
     out.write('no record: %d of %d entries (%s), %d mustpass cases\n' % (
         len(missing), len(m.table), span(missing), sum(len(m.per[i]) for i in missing)))
+    label = board_label([d for d, _ in m.commits], m.rec)
+    if label:
+        out.write('%s\n' % label)
 
 
 def run(argv, out=None):
@@ -362,11 +520,18 @@ def run(argv, out=None):
     g.add_argument('--notpass', action='store_true')
     g.add_argument('--totals', action='store_true')
     g.add_argument('--check', action='store_true')
+    ap.add_argument('--skip-noresult', action='store_true',
+                    help='--notpass: leave out the e<i>:NoResult rows of entries without a usable record (interim views)')
     ap.add_argument('--partial', action='store_true', help='--check: allow entries no input has a record for')
     ap.add_argument('dirs', nargs='+')
     a = ap.parse_args(argv)
     table = load_table(a.table)
     m = Merge(table, entry_cases(table, a.mustpass), a.dirs)
+    shortfalls = []
+    for i in range(len(table)):
+        c = m.counts(i)
+        if c is not None and isinstance(c[1], int) and c[1] < c[0]:
+            shortfalls.append('WARNING: e%d: begun %d of %d mustpass (shortfall)' % (i, c[1], c[0]))
     if a.check:
         missing = [i for i in range(len(table)) if m.counts(i) is None]
         if missing and not a.partial:
@@ -374,11 +539,24 @@ def run(argv, out=None):
                 len(missing), len(table), span(missing), sum(len(m.per[i]) for i in missing)))
         for p in m.problems:
             print('FAIL:', p)
+        label = board_label([d for d, _ in m.commits], m.rec)
+        if label:
+            print(label)
         print('checked %d inputs, %d entries with a record: %s' % (len(a.dirs), len(m.rec), 'FAILED' if m.problems else 'OK'))
+        for i, n, names in m.extras():
+            print('info: e%d began %d case(s) above its %d mustpass (filter-only, counted complete, outside the '
+                  'mustpass totals)%s' % (i, n, len(m.per[i]), ': ' + ', '.join(names) if names else ''))
+        for w in shortfalls:
+            print(w, file=sys.stderr)
         return 1 if m.problems else 0
     for p in m.problems:
         print('warning:', p, file=sys.stderr)
-    (do_notpass if a.notpass else do_totals)(m, out)
+    for w in shortfalls:
+        print(w, file=sys.stderr)
+    if a.notpass:
+        do_notpass(m, out, a.skip_noresult)
+    else:
+        do_totals(m, out)
     return 0
 
 
@@ -514,7 +692,49 @@ def selftest():
         expect('notpass: a name outside the mustpass is dropped', not any('nonmust' in l for l in lines))
         expect('notpass: the no-record entry is NoResult per case', lines.count('e3:NoResult dEQP-GLES3.e.0') == 1)
         expect('notpass: the early row has its unresolved count', '# e2: unresolved 2 ' in out)
-        expect('notpass: entries run are named', '(4 of 4): 0-3' in out)
+        expect('notpass: only the recorded entries are run', '# entries run (3 of 4): 0-2' in out)
+        expect('notpass: the entry without a record is listed apart', '# entries without a record (1): 3' in out)
+        expect('notpass: NoResult rows stay by default', 'e3:NoResult dEQP-GLES3.e.0' in out)
+        rc, out2, _ = call(*base_args, '--notpass', '--skip-noresult', A, B)
+        expect('skip-noresult: no NoResult row', 'NoResult dEQP' not in out2)
+        expect('skip-noresult: the header lines stay', '# e3: no usable record' in out2 and
+               '# entries without a record (1): 3' in out2)
+        expect('skip-noresult: the Fail rows are unchanged',
+               [l for l in out.splitlines() if l.startswith('e1:')] == [l for l in out2.splitlines() if l.startswith('e1:')])
+        DUP = slice_('nmdup', c1, [(2, entries[2], 5, 4, 1, 0, 0, 0, 'dEQP-GLES3.d.0;dEQP-GLES3.d.0')])
+        rc, out, _ = call(*base_args, '--notpass', DUP)
+        expect('dup: a failing name listed twice is counted once, nothing unresolved',
+               not re.search(r'^# e\d+: unresolved', out, re.M) and
+               [l for l in out.splitlines() if l.startswith('e2:')] == ['e2:Fail dEQP-GLES3.d.0'])
+        AMB = slice_('ambgrp', c1, [(2, entries[2], 5, 4, 1, 0, 0, 0, 'dEQP-GLES3.d.1,dEQP-GLES3.d.2')])
+        rc, out, _ = call(*base_args, '--notpass', AMB)
+        expect('amb: an ambiguous crc group of two is one failure, both candidates still listed',
+               'fail 1 of which 1 named' in out and '1 more candidate names' in out and
+               [l for l in out.splitlines() if l.startswith('e2:')] == ['e2:Fail dEQP-GLES3.d.1', 'e2:Fail dEQP-GLES3.d.2'])
+
+        # crc-resolved.tsv: names re-resolved against the entry's full filter (cases the mustpass lacks)
+        def with_fix(d, lines):
+            with open(os.path.join(d, 'crc-resolved.tsv'), 'w') as fh:
+                fh.write('# comment\n' + ''.join(lines))
+        CRX = slice_('crcfix', c1, [(2, entries[2], 5, 3, 2, 0, 0, 0, 'dEQP-GLES3.d.0;crc:beef')])
+        rc, out, _ = call(*base_args, '--notpass', CRX)
+        expect('crcfix: without the file the crc stays unresolved', '1 names unresolved crc' in out)
+        with_fix(CRX, ['2\tcrc:beef\tdEQP-GLES3.nonmust.9\n'])
+        rc, out, _ = call(*base_args, '--notpass', CRX)
+        expect('crcfix: the corrected name is outside the mustpass and named', '1 names outside the mustpass' in out and
+               'unresolved crc' not in out and 'dEQP-GLES3.nonmust.9' in out)
+        rc, out, _ = call(*base_args, '--check', '--partial', CRX)
+        expect('crcfix: check takes the corrected record', 'crc-resolved' not in out)
+        CRP = slice_('crcpair', c1, [(2, entries[2], 5, 4, 1, 0, 0, 0, 'dEQP-GLES3.d.1')])
+        with_fix(CRP, ['2\tdEQP-GLES3.d.1\tdEQP-GLES3.nonmust.9,dEQP-GLES3.d.1\n'])
+        rc, out, _ = call(*base_args, '--notpass', CRP)
+        expect('crcfix: a widened pair keeps the mustpass candidate, one failure, no outside count',
+               [l for l in out.splitlines() if l.startswith('e2:')] == ['e2:Fail dEQP-GLES3.d.1'] and
+               'names outside' not in out and 'dEQP-GLES3.nonmust.9' in out)
+        CRS = slice_('crcstale', c1, [(2, entries[2], 5, 4, 1, 0, 0, 0, 'dEQP-GLES3.d.1')])
+        with_fix(CRS, ['2\tcrc:0000\tdEQP-GLES3.d.1\n'])
+        rc, out, _ = call(*base_args, '--check', '--partial', CRS)
+        expect('crcfix: a line naming no token of results.tsv is a problem', rc == 1 and 'names no token' in out)
 
         rc, out, _ = call(*base_args, '--totals', A, B)
         expect('totals: overall row', re.search(r'^total\s+14\s+11\s+8\s+1\s+1\s+0\s+4$', out, re.M) is not None)
@@ -564,6 +784,84 @@ def selftest():
         rc, out, _ = call(*base_args, '--check', '--partial', A, XF)
         expect('x2: a Verdin slice and an x2 slice of other entries merge', rc == 0)
         expect('x2: no w3 value is printed', 'w3' not in out and '00000000' not in out)
+        # the board label: all X2 -> 'measured on the Armadillo-X2 (...)'; mixed -> per slice; Verdin only -> none
+        xl = 'measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)'
+        rc, out, _ = call(*base_args, '--check', '--partial', XP, XF)
+        ls = out.splitlines()
+        expect('x2 label: --check names the X2 just before the checked line', len(ls) >= 2 and ls[-2] == xl
+               and ls[-1].startswith('checked 2 inputs'))
+        rc, out, _ = call(*base_args, '--notpass', XP, XF)
+        ls = out.splitlines()
+        expect('x2 label: --notpass has "# measured on the Armadillo-X2 (...)" as its second header line',
+               len(ls) >= 2 and ls[0].startswith('# i.MX8MP dEQP-GLES3 at ') and ls[1] == '# ' + xl)
+        rc, out, _ = call(*base_args, '--totals', XP, XF)
+        expect('x2 label: --totals ends with the X2 line', out.splitlines()[-1] == xl)
+        rc, out, _ = call(*base_args, '--notpass', A, XF)
+        expect('x2 label: a mixed merge names each slice\'s board, no blanket X2 claim',
+               '# boards: a: Verdin iMX8M Plus (entries 0-1); x2-fail: Armadillo-X2 (i.MX 8M Plus, GC7000UL) (entries 2)' in out.splitlines()
+               and xl not in out)
+        # one commit measured on both boards: Verdin entries 0-1, X2 (board name x2-console) entries 2-3
+        XC = slice_('x2-console', c1, [(2, entries[2], 1, 1, 0, 0, 0, 0, '-'), F_rows[0]], board='x2-console')
+        rc, out, _ = call(*base_args, '--check', A, XC)
+        ls = out.splitlines()
+        expect('mixed boards: a Verdin and an x2-console slice of one commit pass --check', rc == 0 and 'FAIL' not in out)
+        expect('mixed boards: the summary names the board of each entry range',
+               'boards: a: Verdin iMX8M Plus (entries 0-1); x2-console: ' + X2_LONG + ' (entries 2-3)' in ls)
+        rc, out, _ = call(*base_args, '--notpass', A, XC)
+        expect('mixed boards: --notpass header names the entry ranges',
+               '# boards: a: Verdin iMX8M Plus (entries 0-1); x2-console: ' + X2_LONG + ' (entries 2-3)' in out.splitlines())
+        rc, out, _ = call(*base_args, '--totals', A, XC)
+        expect('mixed boards: --totals ends with the board line', out.splitlines()[-1].startswith('boards: a: Verdin'))
+        XRD = slice_('x2-named', c1, [(2, entries[2], 1, 1, 0, 0, 0, 0, '-')])     # runner board name not x2
+        with open(os.path.join(XRD, 'README.md'), 'a') as f:
+            f.write('Measured on the Armadillo-X2, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)\n')
+        expect('mixed boards: a README stating the X2 outright wins over the verdict-line board name',
+               board_of(XRD) == 'x2')
+        XO = slice_('x2-other', c2, [(2, entries[2], 1, 1, 0, 0, 0, 0, '-')], board='x2')
+        rc, out, _ = call(*base_args, '--check', '--partial', A, XO)
+        expect('mixed boards: a Verdin and an x2 slice of different commits are refused',
+               rc == 1 and 'different commits' in out)
+        XD = slice_('x2-dup', c1, [(1, entries[1], 1, 1, 0, 0, 0, 0, '-')], board='x2')
+        rc, out, _ = call(*base_args, '--check', '--partial', A, XD)
+        expect('mixed boards: an entry in both a Verdin and an x2 slice is refused', rc == 1 and 'entry 1 is in both' in out)
+        rc, out, _ = call(*base_args, '--check', A)
+        expect('mixed boards: missing entries are still refused without --partial (Verdin slice alone)', rc == 1 and 'no record' in out)
+        XR = slice_('x2-readme', c1, [(0, entries[0], 4, 4, 0, 0, 0, 0, '-')], lines=False)
+        with open(os.path.join(XR, 'README.md'), 'a') as f:
+            f.write('Run 2026-11-28, measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)\n')
+        expect('x2 label: a README naming the Armadillo-X2 alone makes an X2 slice', board_of(XR) == 'x2')
+        expect('x2 label: three-word rows alone make an X2 slice', board_of(XN) == 'verdin' and board_of(XP) == 'x2')
+        for mode in ('--check', '--notpass', '--totals'):
+            rc, out, _ = call(*base_args, mode, *(['--partial'] if mode == '--check' else []), A, B)
+            expect('x2 label: a Verdin-only %s names no board' % mode,
+                   'Armadillo' not in out and 'measured on' not in out and 'boards:' not in out)
+        # shortfall warning: stderr only; stdout and exit status unchanged
+        rc, out, err = call(*base_args, '--check', '--partial', A, B)
+        expect('shortfall: entry 2 began 3 of 5 warns on stderr',
+               'WARNING: e2: begun 3 of 5 mustpass (shortfall)' in err and 'e0:' not in err and 'e1:' not in err)
+        expect('shortfall: --check stdout and exit status carry no warning',
+               rc == 0 and 'WARNING' not in out and out.startswith('checked 2 inputs'))
+        rc, out, err = call(*base_args, '--notpass', '--skip-noresult', A, B)
+        expect('shortfall: --notpass stdout has no warning', rc == 0 and 'WARNING' not in out and 'WARNING: e2:' in err)
+        rc, out, err = call(*base_args, '--check', '--partial', A)
+        expect('no shortfall: complete rows print no warning', rc == 0 and 'WARNING' not in err)
+        # begun above the mustpass count (a filter-only case such as uniform_api.random.23): accepted, complete
+        OF = slice_('overfail', c1, [(3, entries[3], 2, 1, 1, 0, 0, 0, 'dEQP-GLES3.e.1')])
+        OP = slice_('overpass', c1, [(3, entries[3], 2, 2, 0, 0, 0, 0, '-')])
+        rc, out, err = call(*base_args, '--check', '--partial', OF)
+        expect('over: one case above the mustpass is accepted, no FAIL line', rc == 0 and 'FAIL' not in out and 'OK' in out)
+        expect('over: one informational line names the extra case',
+               out.count('info: e3 began 1 case(s) above its 1 mustpass') == 1 and 'dEQP-GLES3.e.1' in out)
+        expect('over: not a shortfall', 'shortfall' not in err)
+        rc, out, _ = call(*base_args, '--totals', OF)
+        row = [l.split() for l in out.splitlines() if l.startswith('e3 ')]
+        expect('over: the named extra stays out of the fail total (mustpass 1, begun 2, pass 1, fail 0, none 0)',
+               row == [['e3', '1', '2', '1', '0', '0', '0', '0']])
+        rc, out, _ = call(*base_args, '--totals', OP)
+        row = [l.split() for l in out.splitlines() if l.startswith('e3 ')]
+        expect('over: an unnamed extra stays out of the pass total', row == [['e3', '1', '2', '1', '0', '0', '0', '0']])
+        rc, out, _ = call(*base_args, '--check', '--partial', OP)
+        expect('over: an unnamed extra is still counted in one info line', rc == 0 and 'info: e3 began 1 case(s)' in out)
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print('selftest: %s' % ('FAILED (%d)' % len(fails) if fails else 'OK'))

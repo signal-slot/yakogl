@@ -1319,7 +1319,7 @@ mod tests {
         let r = power_on(&mut Vddcore(m.scmi()), &bus, &B, &Config::DK_720P, |_| {}, &mut log, &mut p);
         assert_eq!(r, Ok(()));
         assert_eq!(p.supplies_on, [false, true, true]);
-        assert!(log.0.contains(&"supply 11 reads 0x0, not on (OP-TEE's flag; not set)".to_string()));
+        assert!(log.0.iter().any(|l| l == "supply 11 reads 0x0, not on (OP-TEE's flag; not set)"));
         let set = hdr(scmi::PROTO_VOLTAGE, scmi::VOLTAGE_CONFIG_SET);
         let sets: Vec<_> = requests(&m).into_iter().filter(|r| r.0 == set).collect();
         assert_eq!(sets, [(set, vec![21, 7])]);

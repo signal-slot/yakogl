@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The PowerVR's native 2D array: a twiddled, layer-major copy of a 2D array
 //! texture that the TPU samples one layer at a time by texture address
-//! override (`smp` `tao`), behind `pvr_native_array` (default OFF).
+//! override (`smp` `tao`), behind `pvr_native_array` (default ON;
+//! `pvr_set_native_array(0)` keeps the stacked image).
 //!
 //! YakoGL stores a 2D array LINEAR and level-major -- level i holds the N
 //! layers at that level's size, stacked -- and the PowerVR's stacked path
@@ -59,8 +60,10 @@ struct Entry {
     target_kick: u32,
     mem: OsalGpuMem,
     bytes: u32,
-    /// Level 0 alone ([`copy`]'s `single`).
+    /// One level alone ([`copy`]'s `single`).
     single: bool,
+    /// The level a one-level copy holds ([`copy_from`]'s `base`).
+    base: u32,
     used: u32,
 }
 
@@ -72,6 +75,7 @@ const EMPTY: Entry = Entry {
     mem: OsalGpuMem::ZERO,
     bytes: 0,
     single: false,
+    base: 0,
     used: 0,
 };
 
@@ -173,10 +177,27 @@ fn level_row_pitch(t: &GlTexture, level: u32, lw: u32) -> u32 {
 /// The bytes are `layers * layer_bytes`: the backend takes one layer's size
 /// as `bytes / layers` (image meta dword 4, `PCO_IMAGE_META_LAYER_SIZE`).
 pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)> {
+    copy_from(t, target_kick, single, 0)
+}
+
+/// [`copy`] whose one-level copy (`single`) holds level `base`
+/// (`gl::native_cube::one_level_base`: the effective GL_TEXTURE_BASE_LEVEL)
+/// instead of level 0: its layers are that level's size,
+/// `(width >> base).max(1)` by `(height >> base).max(1)`, which is the
+/// extent the caller hands the backend; the layer count does not change. A
+/// copy of the whole chain starts at level 0 whatever `base` is: the
+/// backend names the base level in its image word.
+///
+/// A one-level copy was always level 0: an array at GL_TEXTURE_BASE_LEVEL 1
+/// sampled without a mipmap filter read level 0, and `textureSize` gave
+/// level 0's size (dEQP-GLES3 shaders.texture_functions.texturesize, the
+/// 2D-array rows with a base level, on the AM62P).
+pub fn copy_from(t: &GlTexture, target_kick: u32, single: bool, base: u32) -> Option<(u64, u32)> {
     if !copyable(t) {
         return None;
     }
-    let (w, h) = (t.width, t.height);
+    let base = if single { base.min(15) } else { 0 };
+    let (w, h) = ((t.width >> base).max(1), (t.height >> base).max(1));
     let layers = u32::from(t.layers);
     let bpp = gles_texfmt_bytes(t.texfmt);
     let (pw, ph) = physical_extent(w, h);
@@ -200,6 +221,7 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
             && e.target_kick == target_kick
             && e.bytes == bytes
             && e.single == single
+            && e.base == base
         {
             return Some((e.mem.gpu, bytes));
         }
@@ -240,8 +262,11 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
          * grid the TPU walks; the copy only puts them layer-major */
         for k in (0..layers).filter(|_| t.block_bytes != 0) {
             for l in 0..have {
-                let (s, gw, gh) = compressed_face_base(t, l, k);
-                let n = gw as usize * gh as usize * usize::from(t.block_bytes);
+                let (s, gw, gh) = compressed_face_base(t, base + l, k);
+                /* never past the layer: a level above 0 may be stored in a
+                 * larger grid than its own size needs */
+                let n = (gw as usize * gh as usize * usize::from(t.block_bytes))
+                    .min((layer - block_off[l as usize]) as usize);
                 let d = (k * layer + block_off[l as usize]) as usize;
                 core::ptr::copy_nonoverlapping(src.add(s), dst.add(d), n);
             }
@@ -250,11 +275,11 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
             for l in 0..have {
                 let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
                 let (pwl, phl) = ((pw >> l).max(1), (ph >> l).max(1));
-                let pitch = level_row_pitch(t, l, lw);
+                let pitch = level_row_pitch(t, base + l, lw);
                 let lvl = k * layer + level_texel_off(pw, ph, l) * bpp;
                 for y in 0..lh {
                     for x in 0..lw {
-                        let s = t.level_off[l as usize] + ((k * lh + y) * pitch + x) * bpp;
+                        let s = t.level_off[(base + l) as usize] + ((k * lh + y) * pitch + x) * bpp;
                         let d = lvl + twiddle_index(x, y, pwl, phl) * bpp;
                         core::ptr::copy_nonoverlapping(src.add(s as usize), dst.add(d as usize), bpp as usize);
                     }
@@ -269,6 +294,7 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
     e.target_kick = target_kick;
     e.bytes = bytes;
     e.single = single;
+    e.base = base;
     e.used = *tick;
     // SAFETY: single-threaded by contract.
     unsafe { *COPIES.get() = COPIES.get().wrapping_add(1) };

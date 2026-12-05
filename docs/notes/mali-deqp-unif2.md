@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2: the uniform refusals, shapes and Mesa references (unif2)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `93bca01`, `fffffff7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item unif-ref: a study and references, no compiler change. Method
 as `docs/notes/mali-deqp-families.md` sections 1-3, 6 and 7. The earlier
 uniform notes (`mali-deqp-unitype.md`, `mali-deqp-uniarray.md`,

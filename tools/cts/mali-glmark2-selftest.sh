@@ -32,7 +32,7 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/mali-glmark2-run
 RUN=$HERE/mali-glmark2-run.sh
-EXPECT=89
+EXPECT=99
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mali-glmark2-selftest-XXXXXX")
 # MALI_GLMARK2_SELFTEST_KEEP=1 keeps the directory and says where it is.
 cleanup() {
@@ -105,12 +105,14 @@ echo "mali-glmark2-selftest: a clean run over scenes 1-3"
 run clean clean --scenes 1-3
 check "a clean run exits 0" rc_is clean 0
 check "scenes.tsv has its header and three ok rows with the full commit" \
-  bash -c "head -1 '$tmp/clean/out/scenes.tsv' | grep -qxP 'scene\tcommit\tverdict\tms_frame\tpicture\tkmsg\texit_line' &&
+  bash -c "head -1 '$tmp/clean/out/scenes.tsv' | grep -qxP 'scene\tcommit\tverdict\tms_frame\tpicture\tkmsg\texit_line\trc' &&
     [ \"\$(awk -F'\t' 'NR > 1 { print \$1, \$2, \$3 }' '$tmp/clean/out/scenes.tsv' | paste -sd,)\" = \
 'build:use-vbo=false $c1 ok,build:use-vbo=true $c1 ok,texture:texture-filter=nearest $c1 ok' ]"
 check "ms/frame is glmark2's FrameTime, kmsg 0, the exit line kept" \
   bash -c "[ '$(col clean 1 4) $(col clean 1 6)' = '0.800 0' ] &&
     [ '$(col clean 1 7)' = 'yakogl-mali-exit: draws=600 refused=0 first_refused=- gpu_faults=0 job_timeouts=0' ]"
+check "rc: 0 for each clean scene (the glmark2 process's exit status, the last column)" \
+  bash -c "[ '$(col clean 1 8)$(col clean 2 8)$(col clean 3 8)' = 000 ]"
 check "the picture column holds the text after 'glmark2-picture: <info>: '" \
   bash -c "[ '$(col clean 2 5)' = '800x600; probes c 336699ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 1a2b, crc16q 3c4d; mean 51 102 153; black no' ]"
 check "pictures.txt has one 'mali | <info> | <picture>' line a scene" \
@@ -178,6 +180,8 @@ check "a job timeout: kmsg 1, its frame time 500.000, only its own lines in kmsg
     ! grep -q 'GPU Fault' '$tmp/mixed/out/kmsg/6.log'"
 check "a failed setup has no frame time and no picture" bash -c "[ '$(col mixed 7 4) $(col mixed 7 5)' = '- -' ]"
 check "a crash has no exit line" bash -c "[ '$(col mixed 8 7)' = - ]"
+check "rc: 0 for a scene that ran to its end, non-zero for the aborting one (139), 124 for the hang" \
+  bash -c "[ '$(col mixed 1 8) $(col mixed 2 8) $(col mixed 7 8)' = '0 0 0' ] && [ '$(col mixed 8 8)' = 139 ] && [ '$(col mixed 9 8)' = 124 ]"
 check "the hang was killed and nothing of it is left on the board" \
   bash -c "! pgrep -f '[${tmp:0:1}]${tmp:1}/mixed/board/home/yakogl-mali-glmark2' && grep -q 'scene 9: hang' '$tmp/mixed/out.txt'"
 check "an FPS without FrameTime gives 1000 / FPS" bash -c "[ '$(col mixed 10 4)' = 4.000 ]"
@@ -348,6 +352,36 @@ check "--dry-run with FB_DUMP=1 says so and shows GLMARK2_FB=1 in the command; w
     ! grep -q 'GLMARK2_FB\|FB_DUMP' '$tmp/dry/a.txt'"
 dry d "$tmp/drybuild"
 check "a real run without <outdir> exits 1 (usage)" bash -c "[ \"\$(cat '$tmp/dry/d.rc')\" = 1 ]"
+
+echo "mali-glmark2-selftest: --redact-files (the session wrapper's files; invented names)"
+mkdir -p "$tmp/redact"
+# HOMEX and ATX stand for the home root and the at sign: the redaction scan
+# (tools/release/redaction-scan.py) must not see invented user names in a tracked file.
+expand() { sed -e 's|HOMEX|/ho''me|g' -e 's|ATX|@|g' -e 's|USERSX|/Us''ers|g' -e 's|TTYX|/dev/tty|g' -e 's|MACX|02:00:5e:00:00:''01|g'; }
+printf '%s\n' \
+  'assert HOMEX/tester/build/glmark2/src/terrain.cpp:12 failed' \
+  'on USERSX/tester2/src and HOMEX/tester/' \
+  'console TTYXUSB0, TTYXACM12 and TTYXUSB' \
+  'login testerATXboard-x.example and tester3ATXhost-y.lan, mail a@b, mesa-24.0.8, TTYXS0' \
+  'addr 192.0.2.7 mac MACX selftestATXboard.invalid' | expand > "$tmp/redact/a.txt"
+printf 'second HOMEX/tester/x\n' | expand > "$tmp/redact/b.txt"
+env BOARD_HOST=selftest@board.invalid MALI_GLMARK2_REPO="$tmp/repo" MALI_GLMARK2_MAIN_REF=main \
+  bash "$RUN" --redact-files "$tmp/redact/a.txt" "$tmp/redact/missing.txt" "$tmp/redact/b.txt" > "$tmp/redact/out.txt" 2>&1
+echo $? > "$tmp/redact/rc"
+check "--redact-files: exit 0, a missing file skipped" bash -c "[ \"\$(cat '$tmp/redact/rc')\" = 0 ] && [ ! -e '$tmp/redact/missing.txt' ] && [ ! -e '$tmp/redact/a.txt.redacting' ]"
+check "/home/<user> and /Users/<user> become <home>, the rest of the path stays" \
+  bash -c "[ \"\$(sed -n 1p '$tmp/redact/a.txt')\" = 'assert <home>/build/glmark2/src/terrain.cpp:12 failed' ] && [ \"\$(sed -n 2p '$tmp/redact/a.txt')\" = 'on <home>/src and <home>/' ]"
+check "/dev/ttyUSB<n> and /dev/ttyACM<n> become <uart>; other tty names stay" \
+  bash -c "[ \"\$(sed -n 3p '$tmp/redact/a.txt')\" = 'console <uart>, <uart> and <uart>' ]"
+check "user@host becomes <user>@<host>; a bare 'a@b' and a version number stay" \
+  bash -c "[ \"\$(sed -n 4p '$tmp/redact/a.txt')\" = 'login <user>@<host> and <user>@<host>, mail a@b, mesa-24.0.8, /dev/ttyS0' ]"  # redact-scan: ok (a made-up device name)
+check "the old rules still hold (address, MAC, the board's words)" \
+  bash -c "[ \"\$(sed -n 5p '$tmp/redact/a.txt')\" = 'addr <addr> mac <mac> <host>' ]"
+check "every named file is redacted in place" bash -c "[ \"\$(cat '$tmp/redact/b.txt')\" = 'second <home>/x' ]"
+check "the acceptance regex finds nothing in the redacted files" \
+  bash -c "! grep -rEn '([0-9]{1,3}\.){3}[0-9]{1,3}|([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}|/home/|/dev/tty(USB|ACM)|@[a-z0-9-]+\.' '$tmp/redact/a.txt' '$tmp/redact/b.txt'"
+check "the clean run's out directory passes the acceptance regex too" \
+  bash -c "! grep -rEn '([0-9]{1,3}\.){3}[0-9]{1,3}|([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}|/home/|/dev/tty(USB|ACM)|@[a-z0-9-]+\.' '$tmp/clean/out'"
 
 total=$((passed + failed))
 if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then

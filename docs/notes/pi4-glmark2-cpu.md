@@ -2,6 +2,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4 glmark2: terrain, shadow and refract CPU time on the V3D host build
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c4af4917`, `c854e0ae`, `c451ca46`, `499b946e`, `0fbc81b0`, `f691d33a`, `dcbfb30b`, `92a17d3f`, `0edbe4a2`, `33a0f264`, `a19927f3`, `a8fdc9f0`, `4d7c38cb9`, `fef4f270`, `8d7553a3`, `361f4cbf`, `897ead62`, `cb33efd5`, `8e05a17e`, `55b7486c`, `71c73b0f`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
+> Current state: the board sections below are history; Pi 4 terrain is now about 34.5 to 34.8 ms a frame, not the 161.79 ms of `c4af4917`. See "Current state" in `docs/notes/pi4-slow-terrain.md`.
+
 On the Pi 4, glmark2 terrain, shadow and refract run at about 6 fps, with
 170 to 188 ms of GL-call time a frame (`c854e0ae`; #1209,
 #995). This note is the host profile of those three scenes: where the CPU time

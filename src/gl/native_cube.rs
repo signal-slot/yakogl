@@ -76,8 +76,10 @@ struct Entry {
     target_kick: u32,
     mem: OsalGpuMem,
     bytes: u32,
-    /// Level 0 alone ([`copy`]'s `single`).
+    /// One level alone ([`copy`]'s `single`).
     single: bool,
+    /// The level a one-level copy holds ([`copy_from`]'s `base`).
+    base: u32,
     used: u32,
 }
 
@@ -89,6 +91,7 @@ const EMPTY: Entry = Entry {
     mem: OsalGpuMem::ZERO,
     bytes: 0,
     single: false,
+    base: 0,
     used: 0,
 };
 
@@ -179,10 +182,39 @@ fn block_face(side: u32, bb: u32, levels: u32) -> (u32, [u32; 16]) {
 /// 3b634e98, filtering.cube linear_nearest/nearest_linear (32) and
 /// size.cube 256/512 non-mipmap (6, all white).
 pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)> {
+    copy_from(t, target_kick, single, 0)
+}
+
+/// The level a one-level copy of `t` holds: the effective
+/// GL_TEXTURE_BASE_LEVEL (`gl::draw::bind_base_level`, clamped as ES 3.0.6
+/// 3.8.4 and 3.8.13 say), which is the one level a sampler without a mipmap
+/// filter reads and the level `textureSize(s, 0)` sizes. Level 0 when the
+/// storage does not hold that level.
+pub fn one_level_base(t: &GlTexture) -> u32 {
+    let b = u32::from(super::draw::bind_base_level(t));
+    if b < 16 && b < u32::from(t.chain_levels.max(1)) {
+        b
+    } else {
+        0
+    }
+}
+
+/// [`copy`] whose one-level copy (`single`) holds level `base`
+/// ([`one_level_base`]) instead of level 0: its faces are that level's
+/// size, `(width >> base).max(1)`, which is the extent the caller hands the
+/// backend. A copy of the whole chain starts at level 0 whatever `base` is:
+/// the backend names the base level in its image word.
+///
+/// A one-level copy was always level 0: a cube at GL_TEXTURE_BASE_LEVEL 1
+/// sampled without a mipmap filter read level 0, and `textureSize` gave
+/// level 0's size (dEQP-GLES3 shaders.texture_functions.texturesize, the
+/// cube rows with a base level, on the AM62P).
+pub fn copy_from(t: &GlTexture, target_kick: u32, single: bool, base: u32) -> Option<(u64, u32)> {
     if !copyable(t) {
         return None;
     }
-    let f = t.width;
+    let base = if single { base.min(15) } else { 0 };
+    let f = (t.width >> base).max(1);
     let bpp = gles_texfmt_bytes(t.texfmt);
     let p = physical_side(f);
     /* the TPU's chain, to 1x1 of the face's power-of-two side, and the
@@ -205,6 +237,7 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
             && e.target_kick == target_kick
             && e.bytes == bytes
             && e.single == single
+            && e.base == base
         {
             return Some((e.mem.gpu, bytes));
         }
@@ -245,8 +278,11 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
         let have = (t.chain_levels.max(1) as u32).min(chain);
         for face in (0..6u32).filter(|_| t.block_bytes != 0) {
             for l in 0..have {
-                let (s, gw, gh) = compressed_face_base(t, l, face);
-                let n = gw as usize * gh as usize * t.block_bytes as usize;
+                let (s, gw, gh) = compressed_face_base(t, base + l, face);
+                /* never past the face: a level above 0 may be stored in a
+                 * larger grid than its own size needs */
+                let n =
+                    (gw as usize * gh as usize * t.block_bytes as usize).min((layer - block_off[l as usize]) as usize);
                 let d = (face * layer + block_off[l as usize]) as usize;
                 core::ptr::copy_nonoverlapping(src.add(s), dst.add(d), n);
             }
@@ -259,7 +295,7 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
                 let lvl = face * layer + level_texel_off(p, l) * bpp;
                 for y in 0..n {
                     for x in 0..n {
-                        let s = t.level_off[l as usize] + ((face * n + y) * pitch + x) * bpp;
+                        let s = t.level_off[(base + l) as usize] + ((face * n + y) * pitch + x) * bpp;
                         let d = lvl + twiddle_index(x, y, np, np) * bpp;
                         core::ptr::copy_nonoverlapping(src.add(s as usize), dst.add(d as usize), bpp as usize);
                     }
@@ -274,6 +310,7 @@ pub fn copy(t: &GlTexture, target_kick: u32, single: bool) -> Option<(u64, u32)>
     e.target_kick = target_kick;
     e.bytes = bytes;
     e.single = single;
+    e.base = base;
     e.used = *tick;
     // SAFETY: single-threaded by contract.
     unsafe { *COPIES.get() = COPIES.get().wrapping_add(1) };

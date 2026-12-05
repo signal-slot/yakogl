@@ -3,15 +3,15 @@
 # (tools/check.sh runs the whole list and two applications' sublists for each
 # build). A compiler change that moves one moves these: re-pin with
 # PRECOMPILE_PIN_WRITE=1 and say in the commit why the table grew or shrank.
-gc7000 es2=0 app=all: rows=226 code_bytes=139648
-gc7000 es2=0 app=femtovg: rows=36 code_bytes=37952
-gc7000 es2=0 app=gl_test_es100: rows=111 code_bytes=27920
-gc7000 es2=1 app=all: rows=183 code_bytes=121200
-gc7000 es2=1 app=femtovg: rows=36 code_bytes=37952
-gc7000 es2=1 app=gl_test_es100: rows=82 code_bytes=22160
-powervr es2=0 app=all: rows=2715 code_bytes=2757160
+gc7000 es2=0 app=all: rows=226 code_bytes=133664
+gc7000 es2=0 app=femtovg: rows=36 code_bytes=36336
+gc7000 es2=0 app=gl_test_es100: rows=111 code_bytes=26144
+gc7000 es2=1 app=all: rows=183 code_bytes=115920
+gc7000 es2=1 app=femtovg: rows=36 code_bytes=36336
+gc7000 es2=1 app=gl_test_es100: rows=82 code_bytes=20832
+powervr es2=0 app=all: rows=2715 code_bytes=2724776
 powervr es2=0 app=femtovg: rows=583 code_bytes=1153800
-powervr es2=0 app=gl_test_es100: rows=1997 code_bytes=1615072
+powervr es2=0 app=gl_test_es100: rows=1997 code_bytes=1583624
 powervr es2=1 app=all: rows=2444 code_bytes=2455864
 powervr es2=1 app=femtovg: rows=583 code_bytes=1153800
 powervr es2=1 app=gl_test_es100: rows=1786 code_bytes=1366296

@@ -1,0 +1,5 @@
+{
+ "text": "810c: 00000000\\xff                             ....\\x0d\\n## synthetic line with a backslash: a\\\\b\\x0d\\n=> md.l 0xfd7c083c 1\\x0d\\nfd7c083c: 0000a003                             ....\\x0d\\n=> ",
+ "offset": 4357,
+ "next_offset": 4533
+}

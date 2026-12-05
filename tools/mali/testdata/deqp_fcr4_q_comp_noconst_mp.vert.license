@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: The Khronos Group Inc.
+Plan #387 item fcr4-refs (docs/notes/mali-fcr4-lowering.md): a constructed probe of the S14a vertex shape (dEQP matrix.mul.dynamic_mediump_vec2_mat2_vertex): a mediump vec4 varying that writes one value to two lanes, with the attribute lanes or arithmetic and the constant lane varied; NOT a dEQP shader.

@@ -1,0 +1,207 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
+# The NanoPC-T6 dEQP-GLES2 whole-tree runner, unattended
+
+The NanoPC-T6 (RK3588, Mali-G610) runs the dEQP-GLES2 tree as one Zephyr
+image per row of `tools/cts/mali-gles2-tree.txt`, each started by a kexec
+jump out of Armbian (`driver/tools/kexec-zephyr/nanopc-t6.sh --go`, chained
+by `tools/board.sh nanopc-t6 tree`). `tools/cts/t6-deqp-images.sh` builds the
+images and, with `--run`, runs the tree. The 2026-11-17 run
+(`tools/cts/RESULTS.md`, the `t6_deqp` row) still had a person (`T6_HAND`)
+watching the console and stepping it between images. Since plan #387's item
+t6-runner-host, `--run` is unattended by default. It reads the console from
+the environment, judges every row from its console text with a time limit
+per row, and keeps each row's whole console in the records directory.
+
+## The environment (names only)
+
+No value of these variables is printed or written into a record or a file
+of the tree. Board addresses, ports and UART paths come from the lease or
+the shell, never from the checkout.
+
+| What | Variables, the first one set wins |
+| --- | --- |
+| The board (ssh, root) | `BOARD_HOST`, else the lease of `target:nanopc-t6`: `RESOURCE_NANOPC_T6_SSH` |
+| The console (debug UART, 1500000 8N1, read only) | `T6_CONSOLE_CMD` (a command whose stdout is the console; one session for the whole tree, given to the runner as a pty by `t6-console-pty.py`); else `T6_UART` / `BOARD_UART` (a tty or an `rfc2217://` adapter, opened per row); else the lease of `target:nanopc-t6-console` (resource `serial-nanopc-t6`): `<P>_HOST` and `<P>_PORT` for P = `$T6_CONSOLE_LEASE`, `RESOURCE_NANOPC_T6_CONSOLE`, `RESOURCE_SERIAL_NANOPC_T6`, taken as `rfc2217://` |
+| The records directory | the third argument, else `T6_RECORDS`, else `records/nanopc-t6` of the checkout (gitignored) |
+| The row timeout | `T6_ROW_TIMEOUT` seconds (default 1800); `T6_POLL_S` (default 5), how often the row is looked at |
+| Legacy, attended | `T6_HAND=<name>`: the person at the power switch. `T6_UNATTENDED=0` without `T6_HAND` is refused |
+
+The images come from a build (`DEQP_WORK`, `ZEPHYR_WS`,
+`ZEPHYR_SDK_INSTALL_DIR`; `t6-deqp-images.sh --plan` checks them, and
+`tools/cts/README.md` has the build recipe).
+
+## Starting it
+
+```sh
+# build (once per commit; a fresh <img-dir> per commit)
+tools/cts/t6-deqp-images.sh tools/cts/mali-gles2-tree.txt build/t6-img
+# the board and the console from the leases (target:nanopc-t6,
+# target:nanopc-t6-console), or BOARD_HOST and T6_CONSOLE_CMD / T6_UART
+tools/cts/t6-deqp-images.sh --run --dry-run tools/cts/mali-gles2-tree.txt build/t6-img
+tools/cts/t6-deqp-images.sh --run tools/cts/mali-gles2-tree.txt build/t6-img
+```
+
+`--dry-run` shows what `board.sh` would do and starts no console command.
+`--unattended` and `T6_UNATTENDED=1` are still accepted and change nothing.
+The runner hands `nanopc-t6.sh --go` a `T6_HAND` that says nobody is at the
+power switch (`nobody (T6_UNATTENDED=1: ...)`, in each row's `record.txt`).
+The same command resumes a stopped tree: a row whose run directory has an
+`INDEX.txt` is skipped.
+
+## Where the records go
+
+Each row is one run directory,
+`records/nanopc-t6/<YYYYMMDD-HHMM>-<label>-<sha8>/` (sha8: the first 8 hex
+digits of the image's sha256). It holds `board.sh`'s and the runner's files
+(`meta.txt`, `INDEX.txt`, `kexec.log`, `record.txt`, the dmesg files) and:
+
+- `uart.log` and `console.txt`: the row's whole console, from the jump
+  until the board is back in Armbian. For a row stopped by the timeout,
+  `console.txt` is the runner's live capture up to the stop.
+- `console-row.txt`: the verdict of `tools/cts/t6-console-row.py`, a header
+  and one line `label status seconds P/F/NS/W exit_line`.
+
+The tree directory (`records/nanopc-t6/` by default) also holds `tree.txt`,
+`run-<date>.log` (every line of `board.sh`), `console-rows.tsv` (one verdict
+line per row with a run directory) and, when the tree stopped early,
+`INCOMPLETE.txt`. `records/` is gitignored. `board.sh` and `--run` accept a
+directory inside a checkout only when git ignores it.
+
+## How a row is judged
+
+`t6-console-row.py` reads the image's own lines
+(`driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c`, the dEQP sample):
+
+| Status | From the console |
+| --- | --- |
+| start | `T6:A`, `T6:B console up`, `t6_deqp: build ...` or `*** Booting Zephyr OS` |
+| `done` | after the start, `t6: deqp done: PSCI SYSTEM_RESET at N ms` (or `deqp: OK\|FAILED (rc=N)` with nothing after it but the restart) |
+| `reset` | after the start and before an end, `t6: feeding stopped at N ms ... (lifetime over\|no progress)`, `board: fatal error`, `t6: WDT0 arming FAILED`, `FATAL ERROR` / `deqp: fatal` / `deqp: exception`, or U-Boot / DDR / Linux booting again |
+| `hang` | started, but neither an end nor a reset before the capture closed or the row timeout passed |
+| `console-lost` | the board came back into Armbian after the row (`meta.txt` `back=1`, or `record.txt`'s "back in Armbian" line, and no `rc_cycle=5`), but the capture holds no end marker: it has no start (`noboot` otherwise) or stops before the end. The row finished and its console went silent (#11686). It is neither a pass nor a fail |
+| `noboot` | no line of the image at all |
+
+`seconds` is the image's uptime at the end or reset line (or the elapsed
+time for a timeout). `P/F/NS/W` comes from
+`deqp: done: P passed, F failed, NS not supported, W warnings`.
+
+A row that resets and comes back into Armbian does not stop the tree. Its
+verdict is `reset`, and the next row runs. A row whose board does not come
+back (the runner's `no Armbian N s after the jump`, rc 5) stops the tree, as
+before. A row still running after `T6_ROW_TIMEOUT` seconds also stops it.
+In that case `board.sh` and the runner get SIGTERM, and their EXIT traps
+release the board lock and the lease. The row's console so far becomes
+`console.txt`, and its `console-row.txt` says `hang`. Its `meta.txt` gets
+`rc_cycle=5` and `row_timeout=<s>`, and an `INDEX.txt` names the timeout.
+The run exits 5.
+
+## What a finished run prints
+
+A complete tree ends with:
+
+```
+t6-deqp-images: --run: console: 76 of 76 rows: done 76, reset 0, hang 0, console-lost 0, noboot 0, not run 0 (records/nanopc-t6/console-rows.tsv)
+t6-deqp-images: --run: the tree is complete: every row of records/nanopc-t6/tree.txt has its record
+```
+
+and exit 0. A tree that stopped early prints the console count line, then
+the lines of `INCOMPLETE.txt` prefixed with `t6-deqp-images: --run: `:
+
+```
+stopped: rc 5 at <label> (rc=5): row timeout: <label> ran <s> s without its end (T6_ROW_TIMEOUT); ...
+incomplete (run, the board not back: recorded, skipped by a resume; ...): 1
+  <label> records/nanopc-t6/<YYYYMMDD-HHMM>-<label>-<sha8>
+left (no finished run): N: <labels>
+resume: tools/cts/t6-deqp-images.sh --run <table> <img-dir> <out-dir>
+```
+
+The exit code is `board.sh`'s: 5 for a hang, a reset that did not come back
+or a row timeout, 3 for a refusal (a busy console adapter or a board that
+does not answer). Unattended, nobody cuts the power, so check that the board
+answers over ssh before resuming. To run an incomplete row again, move its
+run directory out of the records directory first.
+
+### Rerunning the rows whose console was lost
+
+`console-lost` rows are the ones to run again; the runner has no retry of its
+own. Use a new records directory (a row with an `INDEX.txt` in the directory is
+skipped):
+
+```
+# the console-lost rows of an earlier run
+tools/cts/t6-deqp-images.sh --run --rerun-lost-of records/nanopc-t6 <table> <img-dir> records/nanopc-t6-rerun1
+# or the rows named in a file (one label per line; the first field of a line,
+# so a console-rows.tsv works; blank lines, '#' lines and the header are skipped)
+tools/cts/t6-deqp-images.sh --run --rows rows.txt <table> <img-dir> records/nanopc-t6-rerun1
+```
+
+The table is cut to those rows (its `# image` blocks, in the table's order),
+so `tree.txt`, the `console:` line and `console-rows.tsv` cover only them. A
+label that is not a row of the table, a missing file, or no `console-lost` row
+in the earlier directory is exit 2. `--dry-run` behaves as before: nothing is
+touched, no console command is started, and `board.sh --dry-run` is given only
+the listed rows. `--rows` and `--rerun-lost-of` are exclusive. Repeat with the
+rows still `console-lost` in the new directory (its `console-rows.tsv`).
+
+### Merging a rerun into the earlier run's per-case results
+
+```
+tools/cts/t6-deqp-images.sh --merge merged.tsv records/nanopc-t6 records/nanopc-t6-rerun1 [...]
+```
+
+(the work is `t6-console-row.py --merge`). It reads every run directory of
+the given directories, the earlier run first. This is the rule board-rerun-2
+applied by hand. Per row, the captures are ordered from the cleanest (`done`,
+`reset`, `hang`, `console-lost`, `noboot`; within a status, more result lines,
+then the later directory). Per case, the status comes from the cleanest
+capture that has a `deqp: <Status> <case>` line for it. A last line without a
+newline is not read, as its name may be cut. `merged.tsv` has `case status row
+capture verdict`; the summary line names the rows whose best capture still has
+no end. Cases that no capture has are not in the file; the tally counts them
+as the cases without a result, as before. The merge reads consoles, not
+`results.tsv`: turning it into the slice files is the slice tools' step.
+
+Once the tree is complete, the slice tools turn the run directories into
+`results.tsv`/`chunks.tsv` (`tools/cts/mali-deqp-run.sh` and the tally, as
+for the 2026-11-17 run). The RESULTS.md row and the STATUS.md summary are
+then replaced.
+
+## Self-tests (no board)
+
+- `tools/cts/t6-console-row-selftest.sh` (`cts-selftest.sh` check 20d):
+  synthetic consoles through `t6-console-row.py` (pass, reset, timeout,
+  noboot, lost console), then a three-row tree with no `T6_HAND` over a fake
+  `board.sh`. The rows pass, reset and never end. The row timeout stops the
+  last row, and the resume is checked. A second tree has a row with a lost
+  console (`console-lost`, counted on its own), then the rerun of the listed
+  rows (`--rows`, `--rerun-lost-of`, `--dry-run`) and the `--merge`.
+- `tools/cts/t6-deqp-run-selftest.sh` (check 20c): the console through
+  `t6-console-pty.py`, the lease variables, the hang and busy stops,
+  `INCOMPLETE.txt` and the resume. `records/nanopc-t6` is the default.
+  `--rows` and `--rerun-lost-of` cut the table, also in a dry run.
+
+## What the first board run of the unattended runner found (2026-12-01, plan #387 board-rerun-2)
+
+- `nanopc-t6.sh` refused every image built after `a6957f560` (the first-feed
+  printk) with "more than one watchdog marker": the printk's format string
+  also starts with `yakogl-wdt: nanopc_t6 `. The marker grep now takes only
+  the `... WDT0 armed at boot` line.
+- A host without an aarch64 Linux gcc cannot build `kexec_zephyr` and
+  `mmio_rd` (the Zephyr SDK's bare-metal gcc fails at the link). Build them
+  natively with the board's own gcc, copy them back, and give the paths as
+  `KEXEC_ZEPHYR` and `MMIO_RD`.
+- The adapter's link goes silent in the middle of a row (#11686); the
+  capture then drops and reopens it (about 30 s), so the end of a short row
+  is lost: the verdict was `hang` or `done_lossy` though the board finished.
+  Since plan #387's item t6-runner-lostrows such a row is `console-lost`, and
+  the rerun and merge modes above take it from there.
+  Sometimes the adapter refuses a new connection (rc 3, `REFUSED: cannot
+  connect`) and the row is not started. A driver that moves such a row's run
+  directory away and runs the same command again (resume) reaches a whole
+  console after a few tries; `T6_UART_SILENT_S=300` made the drops rarer.
+  The runner itself does not retry; the rows are rerun with `--rerun-lost-of`.
+- A row whose image hangs the board hard (T6S1R20, `texture.wrap.*`) is not reset by WDT0 in time; if the board does not come back
+  (rc 5) nobody can cut the power from the farm.
+- Each built image directory is about 490 MB; keep only `zephyr/zephyr.bin`
+  of a finished one (76 images are 37 GB otherwise).

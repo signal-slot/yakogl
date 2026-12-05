@@ -29,7 +29,7 @@ unset BOARD BOARD_UART DEQP_MODULE DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_WORK \
     ZEPHYR_VENV ZEPHYR_WORKSPACE ZEPHYR_WS LANGUAGE LC_CTYPE LC_MESSAGES GIT_DIR GIT_WORK_TREE GIT_TEMPLATE_DIR
 # what board-stage.sh and the Pi 4 builder read besides the above
 unset BOARD_BOOT BOARD_HDMI_TIMINGS BOARD_HOST CTS CCFARM_DEPS_DIR CONNECTED_DEPS_DIR DEQP_WORK_GLES3 \
-    DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR GLES3_WORK RUSTUP_TOOLCHAIN BOARD_STAGE_SOURCE_ONLY
+    DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR YAKOGL_MSAA_FBO GLES3_WORK RUSTUP_TOOLCHAIN BOARD_STAGE_SOURCE_ONLY
 export LANG=C LC_ALL=C
 # git: the host's ~/.gitconfig (commit.gpgsign, hooks, templates, safe.directory) must not reach the
 # scratch repository; HOME is the scratch directory
@@ -52,7 +52,7 @@ mkdir -p "$R/tools/cts" "$R/driver/src/fw" "$R/driver/samples/zephyr/deqp" \
     "$R/driver/samples/zephyr/gl_test" "$T/bin" "$T/ws/zephyr" \
     "$T/ws/modules/fs/fatfs" "$T/work/cts" "$T/work/build/modules/gles2" "$T/venv/bin"
 cp "$HERE/am62p-deqp-images.sh" "$HERE/imx8mp-gltest-build.sh" "$HERE/imx8mp-deqp-build.sh" "$HERE/imx8mp-env.sh" \
-    "$HERE/zephyr-modules.sh" "$HERE/pi4-deqp-images.sh" "$HERE/t6-deqp-images.sh" "$HERE/deqp-tree-images.sh" "$R/tools/cts/"
+    "$HERE/zephyr-modules.sh" "$HERE/pi4-deqp-images.sh" "$HERE/pi5-deqp-images.sh" "$HERE/t6-deqp-images.sh" "$HERE/imx95-deqp-images.sh" "$HERE/deqp-tree-images.sh" "$R/tools/cts/"
 # the fake conformance check passes, and appends its arguments to $CHECK_LOG
 # when that is set (section 7 reads which flags the Pi 4 builder gave it)
 printf 'import os, sys\nwith open(os.environ.get("CHECK_LOG", os.devnull), "a") as f:\n    f.write(" ".join(sys.argv[1:]) + "\\n")\nsys.exit(0)\n' \
@@ -61,7 +61,9 @@ printf 'import os, sys\nwith open(os.environ.get("CHECK_LOG", os.devnull), "a") 
 : > "$T/work/build/modules/gles2/libdeqp-gles2-package.a"
 cat > "$T/bin/west" <<'EOF'
 #!/bin/bash
-# fake west: "list" prints nothing; "build" honours -d DIR and the filter in CONFIG_DEQP_CASE
+# fake west: "list" prints nothing; "build" honours -d DIR and the filter in CONFIG_DEQP_CASE;
+# the .config carries CONFIG_YAKOGL_MSAA_FBO=y when the last -D of it is y (NOMSAA in the
+# filter: a Kconfig dependency that drops it)
 [ "$1" = list ] && exit 0
 args="$*"
 while [ $# -gt 0 ]; do [ "$1" = -d ] && { d=$2; break; }; shift; done
@@ -70,7 +72,12 @@ case "$args" in *FAILME*) echo "fake west: failing" >&2; exit 1 ;; esac
 case "$args" in *NOIMAGE*) exit 0 ;; esac
 echo "$args" > "$d/zephyr/zephyr.bin"
 echo "${ZEPHYR_BASE:-}" > "$d/zephyr/zephyr_base"
-: > "$d/zephyr/.config"
+msaa=$(printf '%s\n' "$args" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]' | tail -n 1)
+case "$msaa:$args" in
+*=y:*NOMSAA*) : > "$d/zephyr/.config" ;;
+*=y:*) echo CONFIG_YAKOGL_MSAA_FBO=y > "$d/zephyr/.config" ;;
+*) : > "$d/zephyr/.config" ;;
+esac
 EOF
 chmod +x "$T/bin/west"
 cp "$T/bin/west" "$T/west.fake"   # section 6 removes it; section 7 puts it back
@@ -80,8 +87,8 @@ S=$R/tools/cts/am62p-deqp-images.sh
 # TREE_ROWS in the shell would select rows, a node's IMX8MP_OUT / DEQP_STAGE1_GLES3 would replace
 # the stage 1 path the X2 checks expect, ...)
 unset WEST_VENV TREE_ROWS DEQP_MODULE ZEPHYR_BASE CLUSTER_DIR DEQP_GL_CONFIG_NAME BOARD IMX8MP_BOARD \
-    IMX8MP_OUT DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR \
-    IMX8MP_CONSOLE WDOG_SELF_ARM DRYRUN ZEPHYR_MODULES
+    IMX8MP_OUT DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR YAKOGL_MSAA_FBO \
+    IMX8MP_CONSOLE WDOG_SELF_ARM DRYRUN ZEPHYR_MODULES MUSTPASS
 export ZEPHYR_WS=$T/ws DEQP_WORK=$T/work PATH="$T/bin:$PATH"
 git init -q "$R" 2>/dev/null
 
@@ -128,6 +135,14 @@ out=$("$S" "$T/lab.txt" "$T/o3" t 2>/dev/null); rc=$?
 [ "$rc" = 0 ] && ok "rc 0" || bad "rc=$rc: $out"
 check "A1.built" "A1 rc=0 sha256=" "$(cat "$T/o3/A1.built" 2>&1)"
 check "B2.built" "B2 rc=1 sha256=none" "$(cat "$T/o3/B2.built" 2>&1)"
+# the MRT4 marker: -DCONFIG_PVR_DEQP_MRT4=y for the row that carries it, not for the others
+printf '# image M1: x (with CONFIG_PVR_DEQP_MRT4=y)\ndEQP-GLES2.a.*\n# image M2: y\ndEQP-GLES2.c.*\n' > "$T/mrt4.txt"
+out=$("$S" --dry-run "$T/mrt4.txt" "$T/o3m" t 2>&1)
+check "dry-run shows MRT4 for M1" "1 M1 dEQP-GLES2.a.* [CONFIG_PVR_DEQP_MRT4=y]" "$out"
+absent "dry-run: no MRT4 for M2" "M2 dEQP-GLES2.c.* [" "$out"
+"$S" "$T/mrt4.txt" "$T/o3m" t >/dev/null 2>&1
+check "M1 west gets MRT4" "-DCONFIG_PVR_DEQP_MRT4=y" "$(cat "$T/o3m/M1/zephyr/zephyr.bin" 2>&1)"
+absent "M2 west has no MRT4" "CONFIG_PVR_DEQP_MRT4" "$(cat "$T/o3m/M2/zephyr/zephyr.bin" 2>&1)"
 
 echo
 echo "== 5. missing tools are named, not a cryptic failure mid-sweep"
@@ -232,10 +247,10 @@ out=$(PATH="$T/nowest" "$G" n4 96 2>&1); rc=$?
 check "names west" "west not on PATH" "$out"
 
 echo
-echo "== 7. pi4-deqp-images.sh and t6-deqp-images.sh: the gles2 path as it was, the gles3 path's arguments, the stage 1 check, the T6 arm"
+echo "== 7. pi4-deqp-images.sh, t6-deqp-images.sh and imx95-deqp-images.sh: the gles2 path as it was, the gles3 path's arguments, the stage 1 check, the T6 and Verdin iMX95 arms"
 # The Pi 4 builder runs cmake -GNinja and ninja itself (no west build). The
 # fake cmake records its arguments in <B>/cmake.args and writes a build.ninja
-# carrying V3D_BUILD and T6_DEQP_BUILD (the .built line's build= field reads
+# carrying V3D_BUILD, T6_DEQP_BUILD and VI95_DEQP_BUILD (the .built line's build= field reads
 # the board's own one); the fake ninja writes zephyr/zephyr.bin and
 # zephyr/.config. The fake west (section 6 removed it) serves
 # zephyr-modules.sh's `west list`.
@@ -247,7 +262,7 @@ cat > "$T/bin/cmake" <<'EOF'
 while [ $# -gt 0 ]; do [ "$1" = -B ] && { d=$2; break; }; shift; done
 mkdir -p "$d"
 printf '%s\n' "$@" > "$d/cmake.args"
-printf 'build zephyr/zephyr.elf: link\n  DEFINES = -DV3D_BUILD=\\"fake-1\\" -DT6_DEQP_BUILD=\\"fake-t6\\"\n' > "$d/build.ninja"
+printf 'build zephyr/zephyr.elf: link\n  DEFINES = -DV3D_BUILD=\\"fake-1\\" -DT6_DEQP_BUILD=\\"fake-t6\\" -DVI95_DEQP_BUILD=\\"fake-vi95\\"\n' > "$d/build.ninja"
 case "$*" in *FAILME*) echo "fake cmake: failing" >&2; exit 1 ;; esac
 EOF
 cat > "$T/bin/ninja" <<'EOF'
@@ -292,9 +307,14 @@ absent "pi4-full-tree.txt: no REPORT_ES2 argument" "REPORT_ES2" "$out"
     && ok "pi4-full-tree.txt: texture-2048.conf's argument on one image" || bad "pi4-full-tree.txt: texture-2048.conf lines: $out"
 out=$(DEQP_MODULE=gles3 "$P" --dry-run "$HERE/pi4-gles3-tree.txt" "$T/p0" 2>&1); rc=$?
 n=$(printf '%s\n' "$out" | grep -c .); m=$(grep -c '^# image ' "$HERE/pi4-gles3-tree.txt")
-k=$(printf '%s\n' "$out" | grep -c " dEQP-GLES3\..* \[$GLES3_ARGS\]$")
-[ "$rc" = 0 ] && [ "$n" = "$m" ] && [ "$k" = "$m" ] && ok "pi4-gles3-tree.txt: one line per image ($n), each a GLES3 filter with [$GLES3_ARGS]" \
-    || bad "pi4-gles3-tree.txt: rc=$rc, $n lines, $k with the gles3 arguments, for $m images"
+# the images whose '# image' line carries '(with texture-2048.conf)' (the
+# 8_units labels, board-recipe-pi4.md section 6) add that conf after the three
+k=$(printf '%s\n' "$out" | grep -c " dEQP-GLES3\..* \[$GLES3_ARGS\( -DEXTRA_CONF_FILE=texture-2048\.conf\)\{0,1\}\]$")
+c=$(printf '%s\n' "$out" | grep -c " \[$GLES3_ARGS -DEXTRA_CONF_FILE=texture-2048\.conf\]$")
+w=$(grep -c '^# image [A-Za-z0-9]*:.*(with texture-2048\.conf)' "$HERE/pi4-gles3-tree.txt")
+[ "$rc" = 0 ] && [ "$n" = "$m" ] && [ "$k" = "$m" ] && [ "$c" = "$w" ] &&
+    ok "pi4-gles3-tree.txt: one line per image ($n), each a GLES3 filter with [$GLES3_ARGS], texture-2048.conf on the $w marked" \
+    || bad "pi4-gles3-tree.txt: rc=$rc, $n lines, $k with the gles3 arguments, $c with texture-2048.conf of $w marked, for $m images"
 
 # 7c. the gles2 build: BOARD rpi_4b, the filter, no module argument, the ES 2.0 conformance check
 out=$(CHECK_LOG=$T/check2.log "$P" "$T/pi4-es2.txt" "$T/p2" 2>/dev/null); rc=$?
@@ -375,10 +395,69 @@ check "nanopc_t6 cmake: -DYAKOGL_WERROR=ON" "-DYAKOGL_WERROR=ON" "$a"
 check "nanopc_t6 cmake: the filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.a.*"' "$a"
 check "nanopc_t6: the conformance check ran on the resolved .config" "--config $T/t2/A1/zephyr/.config" "$(cat "$T/check6.log" 2>&1)"
 rm -f "$R/driver/src/fw/mali_csffw_blob.h"
+# 7g. imx95-deqp-images.sh: the same builder with the board
+# verdin_imx95/mimx9596/a55: the T6's table and dry run, the firmware refusal,
+# -Werror, and its own build string
+PV=$R/tools/cts/imx95-deqp-images.sh
+out=$(env -u ZEPHYR_WS -u DEQP_WORK "$PV" --dry-run "$MT" "$T/v0" 2>&1); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "$want" ] && ok "verdin_imx95 dry run of mali-gles2-tree.txt: the T6's lines exactly" \
+    || bad "verdin_imx95 dry run: rc=$rc: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$out") | head -4 | paste -sd';' -)"
+out=$("$PV" "$T/pi4-es2.txt" "$T/v1" 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$T/v1" ] && ok "verdin_imx95 without mali_csffw_blob.h: rc 2, nothing built" \
+    || bad "verdin_imx95 without the firmware header: rc=$rc: $out"
+check "verdin_imx95: the refusal names the header" "driver/src/fw/mali_csffw_blob.h missing" "$out"
+: > "$R/driver/src/fw/mali_csffw_blob.h"
+out=$(CHECK_LOG=$T/checkv.log "$PV" "$T/pi4-es2.txt" "$T/v2" A1 2>/dev/null); rc=$?
+[ "$rc" = 0 ] && ok "verdin_imx95 build: rc 0" || bad "verdin_imx95 build: rc=$rc: $out"
+check "verdin_imx95 build: the header line names its builder" "imx95-deqp-images: build from " "$out"
+check "verdin_imx95: A1.built says rc 0" "A1 rc=0 sha256=" "$(cat "$T/v2/A1.built" 2>&1)"
+check "verdin_imx95: A1.built's build= is VI95_DEQP_BUILD's" "build=fake-vi95" "$(cat "$T/v2/A1.built" 2>&1)"
+a=$(cat "$T/v2/A1/cmake.args" 2>&1)
+check "verdin_imx95 cmake: -DBOARD=verdin_imx95/mimx9596/a55" "-DBOARD=verdin_imx95/mimx9596/a55" "$a"
+check "verdin_imx95 cmake: -DYAKOGL_WERROR=ON" "-DYAKOGL_WERROR=ON" "$a"
+check "verdin_imx95: the conformance check ran on the resolved .config" "--config $T/v2/A1/zephyr/.config" "$(cat "$T/checkv.log" 2>&1)"
+check "nanopc_t6: A1.built's build= is still T6_DEQP_BUILD's" "build=fake-t6" "$(cat "$T/t2/A1.built" 2>&1)"
+rm -f "$R/driver/src/fw/mali_csffw_blob.h"
 # the Pi 4 arm does not get the T6's arguments
 absent "rpi_4b cmake: no -DYAKOGL_WERROR" "YAKOGL_WERROR" "$(cat "$T/p2/A1/cmake.args" 2>&1)"
-out=$("$R/tools/cts/deqp-tree-images.sh" rpi_5 --dry-run "$T/pi4-es2.txt" "$T/t3" 2>&1); rc=$?
-[ "$rc" = 2 ] && ok "deqp-tree-images.sh: a board without an arm is refused (rc 2)" || bad "board rpi_5: rc=$rc: $out"
+out=$("$R/tools/cts/deqp-tree-images.sh" rpi_3 --dry-run "$T/pi4-es2.txt" "$T/t3" 2>&1); rc=$?
+[ "$rc" = 2 ] && ok "deqp-tree-images.sh: a board without an arm is refused (rc 2)" || bad "board rpi_3: rc=$rc: $out"
+# 7h. pi5-deqp-images.sh: the same builder with the board rpi_5 (V3D 7.1).
+# The dry run over the repository's pi5-full-tree.txt names every "# image"
+# label once, in table order, with the filter of its row; only T5 carries
+# texture-2048.conf's argument (the expected list is read from the table).
+PP=$R/tools/cts/pi5-deqp-images.sh
+PT=$HERE/pi5-full-tree.txt
+out=$(env -u ZEPHYR_WS -u DEQP_WORK "$PP" --dry-run "$PT" "$T/q0" 2>&1); rc=$?
+want=$(awk '/^# image / { l = $3; sub(/:$/, "", l); c = ($0 ~ /\(with texture-2048\.conf\)/) ? " [-DEXTRA_CONF_FILE=texture-2048.conf]" : ""; getline f; print l " " f c }' "$PT")
+[ "$rc" = 0 ] && [ -n "$want" ] && [ "$out" = "$want" ] \
+    && ok "pi5-full-tree.txt dry run: rc 0, every label with the filter of its row, in table order ($(grep -c . <<< "$out") images)" \
+    || bad "pi5-full-tree.txt dry run: rc=$rc: $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$out") | head -4 | paste -sd';' -)"
+[ "$(grep -c . <<< "$out")" = "$(grep -c '^# image ' "$PT")" ] && ok "pi5-full-tree.txt dry run: one line per image" \
+    || bad "pi5-full-tree.txt dry run: $(grep -c . <<< "$out") lines for $(grep -c '^# image ' "$PT") images"
+dup=$(printf '%s\n' "$out" | cut -d' ' -f1 | sort | uniq -d)
+[ -z "$dup" ] && ok "pi5-full-tree.txt dry run: no label twice" || bad "pi5 labels twice: $dup"
+[ "$(printf '%s\n' "$out" | grep -c '\[-DEXTRA_CONF_FILE=texture-2048.conf\]$')" = 1 ] && check "pi5-full-tree.txt: texture-2048.conf's argument on T5 only" \
+    "T5 dEQP-GLES2.functional.texture.size.2d.2048x2048_l8," "$(printf '%s\n' "$out" | grep 'texture-2048.conf\]$')" \
+    || bad "pi5-full-tree.txt: texture-2048.conf lines: $(printf '%s\n' "$out" | grep -c 'texture-2048')"
+absent "pi5-full-tree.txt: no DEQP_MODULE argument" "DEQP_MODULE" "$out"
+[ ! -e "$T/q0" ] && ok "the Pi 5 dry run wrote nothing" || bad "the Pi 5 dry run wrote $T/q0"
+# the build: no Mali firmware needed, -Werror, BOARD rpi_5, the V3D build string
+out=$(CHECK_LOG=$T/check5.log "$PP" "$T/pi4-es2.txt" "$T/q1" A1 2>/dev/null); rc=$?
+[ "$rc" = 0 ] && ok "rpi_5 build without mali_csffw_blob.h: rc 0" || bad "rpi_5 build: rc=$rc: $out"
+check "rpi_5 build: the header line names the Pi 5 builder" "pi5-deqp-images: build from " "$out"
+check "rpi_5: A1.built says rc 0" "A1 rc=0 sha256=" "$(cat "$T/q1/A1.built" 2>&1)"
+check "rpi_5: A1.built's build= is V3D_BUILD's" "build=fake-1" "$(cat "$T/q1/A1.built" 2>&1)"
+[ ! -e "$T/q1/T5.built" ] && ok "rpi_5 build, A1 named: T5 not built" || bad "rpi_5: T5 built: $(cat "$T/q1/T5.built")"
+a=$(cat "$T/q1/A1/cmake.args" 2>&1)
+check "rpi_5 cmake: -DBOARD=rpi_5" "-DBOARD=rpi_5" "$a"
+check "rpi_5 cmake: -DYAKOGL_WERROR=ON" "-DYAKOGL_WERROR=ON" "$a"
+check "rpi_5 cmake: the filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.a.*"' "$a"
+absent "rpi_5 cmake: no DEQP_MODULE" "DEQP_MODULE" "$a"
+check "rpi_5: the conformance check ran on the resolved .config" "--config $T/q1/A1/zephyr/.config" "$(cat "$T/check5.log" 2>&1)"
+out=$(DEQP_MODULE=gles3 "$PP" "$T/pi4-es3.txt" "$T/q2" 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$T/q2" ] && check "rpi_5 gles3 against the gles2 stage 1: rc 2, names the board" "BOARD=rpi_5" "$out" \
+    || bad "rpi_5 gles3 on gles2 stage 1: rc=$rc: $out"
 
 echo
 echo "== 8. a rerun resumes: common-images.sh reuses a complete build, rebuilds an interrupted one; board-stage.sh clears a stale once-*.bin"
@@ -494,6 +573,19 @@ nd() { BOARD_STAGE_SOURCE_ONLY=1 bash -c ". '$HERE/board-stage.sh'; needed_deps 
 out=$(nd imx8mp gles3 x2)
 check "x2 gles3 needs IMX8MP_OUT" "IMX8MP_OUT" "$out"
 absent "x2 gles3 does not need DEQP_STAGE1" "DEQP_STAGE1" "$out"
+# x2 common builds gl_test and glmark2: GLMARK2_SRC is needed, nothing else changes
+check "x2 common needs GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp common x2)"
+absent "x2 common does not need DEQP_STAGE1" "DEQP_STAGE1" "$(nd imx8mp common x2)"
+absent "x2 deqp does not need GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp deqp x2)"
+check "dk common still lacks GLMARK2_SRC" "ZEPHYR_WS" "$(nd imx8mp common stm32mp257f-dk)"
+absent "dk common does not need GLMARK2_SRC" "GLMARK2_SRC" "$(nd imx8mp common stm32mp257f-dk)"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "x2 common dry run: rc 0" || bad "x2 common dry run: rc=$rc: $out"
+check "x2 common dry run: the gl_test image" "\$IMX8MP_OUT/x2/gltest-" "$out"
+check "x2 common dry run: the glmark2 image" "\$IMX8MP_OUT/x2/glmark2-" "$out"
+check "x2 common dry run: GLMARK2_SRC" "-DGLMARK2_SRC=\$GLMARK2_SRC" "$out"
+check "x2 common dry run: the watchdog" "CONFIG_GC_BOARD_WDOG_SELF_ARM=y" "$out"
+check "x2 common dry run: the marker" "gc_wdog_arm: armed" "$out"
 check "x2 deqp still needs DEQP_STAGE1" "DEQP_STAGE1" "$(nd imx8mp deqp x2)"
 check "am62p gles3 still needs DEQP_WORK" "DEQP_WORK" "$(nd am62p gles3)"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh x2 gles3 2>&1); rc=$?
@@ -524,6 +616,58 @@ for t in "stm32mp257f-dk ms4" "stm32mp257f-dk gles3"; do
     out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh $t 2>&1); rc=$?
     [ "$rc" = 2 ] && ok "$t refused (rc 2)" || bad "$t: rc=$rc: $out"
 done
+
+# board-stage.sh pi5 common / deqp: the dry run lists the images (no deps layout,
+# no board), needed_deps asks the Pi 5 the Pi 4's entries, ms4 and gles3 are
+# refused, and common-images.sh builds rpi_5 with no arm of its own.
+out=$(nd rpi_5 deqp pi5); check "pi5 deqp needs DEQP_WORK" "DEQP_WORK" "$out"; absent "pi5 deqp does not need IMX8MP_OUT" "IMX8MP_OUT" "$out"
+out=$(nd rpi_5 common pi5); absent "pi5 common (GM a gap) does not need GLMARK2_SRC" "GLMARK2_SRC" "$out"; absent "pi5 common does not need DEQP_WORK" "DEQP_WORK" "$out"
+check "pi5 common needs ZEPHYR_WS" "ZEPHYR_WS" "$out"
+out=$(PI5_COMMON_GM=1 nd rpi_5 common pi5); check "pi5 common with PI5_COMMON_GM=1 needs GLMARK2_SRC" "GLMARK2_SRC" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 deqp 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "pi5 deqp dry run: rc 0" || bad "pi5 deqp dry run: rc=$rc: $out"
+check "pi5 deqp dry run: the builder" "tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt build/deqp/pi5-" "$out"
+check "pi5 deqp dry run: the runner" "tools/board.sh pi5 tree tools/cts/pi5-full-tree.txt records/pi5/deqp-" "$out"
+check "pi5 deqp dry run: tryboot, nothing cleared" "the Pi 5 boots by tryboot" "$out"
+want=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "$HERE/pi5-full-tree.txt")
+n=0; miss=
+for l in $want; do n=$((n + 1)); grep -q "^  $l dEQP-GLES2" <<< "$out" || miss="$miss $l"; done
+[ -z "$miss" ] && [ "$n" -gt 0 ] && ok "pi5 deqp dry run: every image of pi5-full-tree.txt is listed ($n)" || bad "pi5 deqp dry run: not listed:$miss"
+absent "pi5 deqp dry run: no pi4 tree" "pi4-full-tree" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "pi5 common dry run: rc 0" || bad "pi5 common dry run: rc=$rc: $out"
+check "pi5 common dry run: the builder, GT alone" "tools/cts/cts-common.sh pi5 build build/common/pi5-$(git -C "$REPO_ROOT" rev-parse --short=8 HEAD) GT" "$out"
+check "pi5 common dry run: gl_test for rpi_5, -Werror (the board71 build line)" "GT gl_test -b rpi_5 -DYAKOGL_DIR=$REPO_ROOT -DYAKOGL_WERROR=ON" "$out"
+absent "pi5 common dry run: no glmark2 image" "GM glmark2" "$out"
+check "pi5 common dry run: GM is a named gap" "pi5 common: gap: GM (glmark2) is not built or run" "$out"
+check "pi5 common dry run: the gap names its cause" "GL_OES_depth24" "$out"
+check "pi5 common dry run: the run takes GT's row only" "env TREE_ROWS=1 tools/cts/cts-common.sh pi5 run build/common/pi5-" "$out"
+check "pi5 common dry run: the runner" "tools/board.sh pi5 tree tools/cts/common-tree.txt records/pi5/common-" "$out"
+out=$(cd "$REPO_ROOT" && PI5_COMMON_GM=1 BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "pi5 common PI5_COMMON_GM=1 dry run: rc 0" || bad "pi5 common PI5_COMMON_GM=1 dry run: rc=$rc: $out"
+check "pi5 common PI5_COMMON_GM=1: glmark2 for rpi_5, -Werror" "GM glmark2 -b rpi_5 -DYAKOGL_DIR=$REPO_ROOT -DYAKOGL_WERROR=ON -DGLMARK2_SRC=" "$out"
+check "pi5 common PI5_COMMON_GM=1: gl_test too" "GT gl_test -b rpi_5 " "$out"
+absent "pi5 common PI5_COMMON_GM=1: no gap line" "gap: GM" "$out"
+check "pi5 common PI5_COMMON_GM=1: every row runs" "env TREE_ROWS= tools/cts/cts-common.sh pi5 run" "$out"
+out=$(cd "$REPO_ROOT" && PI5_COMMON_GM=2 BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh pi5 common 2>&1); rc=$?
+[ "$rc" = 2 ] && ok "pi5 common PI5_COMMON_GM=2 refused (rc 2)" || bad "pi5 common PI5_COMMON_GM=2: rc=$rc: $out"
+for t in "pi5 ms4" "pi5 gles3"; do
+    out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh $t 2>&1); rc=$?
+    [ "$rc" = 2 ] && ok "$t refused (rc 2)" || bad "$t: rc=$rc: $out"
+done
+out=$("$REPO_ROOT/tools/cts/cts-common.sh" --dry-run pi5 build "$T/pi5c" GT 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "cts-common.sh --dry-run pi5 build: rc 0" || bad "cts-common.sh pi5 build: rc=$rc: $out"
+check "cts-common.sh pi5 build: one gl_test image for rpi_5" "GT gl_test -b rpi_5" "$out"
+absent "cts-common.sh pi5 build: no glmark2 row when only GT is named" "GM glmark2" "$out"
+# cts-common.sh run with TREE_ROWS asks only those rows' .built (it stops
+# before board.sh when one is missing, so nothing is run here)
+mkdir -p "$T/pi5r"
+out=$(TREE_ROWS=1 "$REPO_ROOT/tools/cts/cts-common.sh" pi5 run "$T/pi5r" "$T/pi5r-out" 2>&1); rc=$?
+[ "$rc" = 2 ] && ok "cts-common.sh pi5 run TREE_ROWS=1 without images: rc 2" || bad "cts-common.sh pi5 run TREE_ROWS=1: rc=$rc: $out"
+check "cts-common.sh pi5 run TREE_ROWS=1: asks for GT's image" "no $T/pi5r/GT.built" "$out"
+absent "cts-common.sh pi5 run TREE_ROWS=1: does not ask for GM's" "GM.built" "$out"
+out=$("$REPO_ROOT/tools/cts/cts-common.sh" pi5 run "$T/pi5r" "$T/pi5r-out" 2>&1)
+check "cts-common.sh pi5 run, every row: asks for GM's image first" "no $T/pi5r/GM.built" "$out"
 
 # board-stage.sh stm32mp257f-dk deqp: the whole GLES2 table as one image, build
 # only. No DEQP_STAGE1 entry (the DK's stage 1 is DEQP_STAGE1_DK, checked by the
@@ -596,7 +740,7 @@ unlisted_deps() {
     done
     printf '%s' "$hits"
 }
-builders="cts-common.sh common-images.sh zephyr-modules.sh am62p-deqp-images.sh deqp-tree-images.sh pi4-deqp-images.sh t6-deqp-images.sh cts-build-zephyr.sh imx8mp-deqp-build.sh imx8mp-deqp-stage1.sh imx8mp-env.sh imx8mp-gltest-build.sh imx8mp-gles3-board.sh imx8mp-gles3-artefacts.sh"
+builders="cts-common.sh common-images.sh zephyr-modules.sh am62p-deqp-images.sh deqp-tree-images.sh pi4-deqp-images.sh t6-deqp-images.sh imx95-deqp-images.sh cts-build-zephyr.sh imx8mp-deqp-build.sh imx8mp-deqp-stage1.sh imx8mp-env.sh imx8mp-gltest-build.sh imx8mp-gles3-board.sh imx8mp-gles3-artefacts.sh"
 out=$(unlisted_deps "$HERE" $builders)
 [ -z "$out" ] && ok "every deps.toml entry a builder reads is in a needed_deps row" \
     || bad "read by a builder, in no needed_deps row: $(paste -sd';' <<< "$out")"
@@ -647,6 +791,69 @@ out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 DEQP_PVR_NATIVE_3D=0 DEQP_PVR_INS
 [ "$rc" = 0 ] && check "both arms compose (-n3d0-idiv1)" "-n3d0-idiv1" "$out" || bad "both arms: rc=$rc: $out"
 out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 DEQP_PVR_INSTANCE_DIVISOR=2 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
 [ "$rc" = 2 ] && check "board-stage refuses arm 2 (rc 2)" "DEQP_PVR_INSTANCE_DIVISOR must be 0 or 1" "$out" || bad "board-stage arm 2: rc=$rc: $out"
+
+echo
+echo "== 10. YAKOGL_MSAA_FBO: the 4x MSAA framebuffer-object arm"
+# unset keeps the west arguments (gles2: no -D of it, gles3: the module's =y); 0/1 give
+# one -DCONFIG_YAKOGL_MSAA_FBO=n/y, are printed, and are checked against the resolved
+# .config (rc=not-msaa-config); board-stage.sh names the arm last in its directories
+printf 'dEQP-GLES2.a.*\n' > "$T/msaa.txt"
+out=$("$S" "$T/msaa.txt" "$T/msaau" t 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "arm unset: sweep rc 0" || bad "arm unset: rc=$rc: $out"
+absent "arm unset: west gets no msaa argument (gles2)" "CONFIG_YAKOGL_MSAA_FBO" "$(cat "$T/msaau/img1-t/zephyr/zephyr.bin")"
+check "arm unset: the default is printed" "am62p-deqp-images: YAKOGL_MSAA_FBO=0 (default)" "$out"
+check "arm unset: the resolved value in the image's log" "CONFIG_YAKOGL_MSAA_FBO resolved 0 (asked 0)" "$(cat "$T/msaau/img1-t.log")"
+out=$(YAKOGL_MSAA_FBO=1 "$S" "$T/msaa.txt" "$T/msaa1" t 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "arm 1: sweep rc 0" || bad "arm 1: rc=$rc: $out"
+check "row 1 of an unlabelled table: west gets its filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.a.*"' "$(cat "$T/msaa1/img1-t/zephyr/zephyr.bin")"
+absent "row 1 of an unlabelled table: no MRT4" "CONFIG_PVR_DEQP_MRT4" "$(cat "$T/msaa1/img1-t/zephyr/zephyr.bin")"
+check "row 1 of an unlabelled table: the dry run shows its filter" "1 img1-t dEQP-GLES2.a.*" "$("$S" --dry-run "$T/msaa.txt" "$T/msaa1" t 2>&1)"
+check "arm 1: west gets the Kconfig on" "-DCONFIG_YAKOGL_MSAA_FBO=y" "$(cat "$T/msaa1/img1-t/zephyr/zephyr.bin")"
+check "arm 1: printed" "am62p-deqp-images: YAKOGL_MSAA_FBO=1 (set)" "$out"
+check "arm 1: built" "img1 rc=0 bin=" "$out"
+check "arm 1: the resolved value in the image's log" "CONFIG_YAKOGL_MSAA_FBO resolved 1 (asked 1)" "$(cat "$T/msaa1/img1-t.log")"
+out=$(YAKOGL_MSAA_FBO=0 "$S" "$T/msaa.txt" "$T/msaa0" t 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "arm 0: sweep rc 0" || bad "arm 0: rc=$rc: $out"
+check "arm 0: west gets the Kconfig off" "-DCONFIG_YAKOGL_MSAA_FBO=n" "$(cat "$T/msaa0/img1-t/zephyr/zephyr.bin")"
+check "arm 0: built" "img1 rc=0 bin=" "$out"
+mkdir -p "$T/work3m/cts" "$T/work3m/build/modules/gles3" && : > "$T/work3m/build/modules/gles3/libdeqp-gles3-package.a"
+printf 'dEQP-GLES3.a.*\n' > "$T/msaa3.txt"
+# gles3 images are built from mustpass cases only (am62p-deqp-images.sh): a small list stands in
+printf 'dEQP-GLES3.a.one\ndEQP-GLES3.a.two\ndEQP-GLES3.b.three\n' > "$T/mp3.txt"
+export MUSTPASS=$T/mp3.txt
+out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m "$S" "$T/msaa3.txt" "$T/msaa3u" t 2>&1); rc=$?
+a=$(cat "$T/msaa3u/img1-t/zephyr/zephyr.bin" 2>&1)
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$a" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]')" = CONFIG_YAKOGL_MSAA_FBO=y ] \
+    && ok "gles3 arm unset: the module's one =y" || bad "gles3 arm unset: rc=$rc: $a"
+out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m YAKOGL_MSAA_FBO=0 "$S" "$T/msaa3.txt" "$T/msaa30" t 2>&1); rc=$?
+a=$(cat "$T/msaa30/img1-t/zephyr/zephyr.bin" 2>&1)
+[ "$rc" = 0 ] && [ "$(printf '%s\n' "$a" | grep -o 'CONFIG_YAKOGL_MSAA_FBO=[yn]')" = CONFIG_YAKOGL_MSAA_FBO=n ] \
+    && ok "gles3 arm 0: one =n, the 1x arm" || bad "gles3 arm 0: rc=$rc: $a"
+check "gles3 arm 0: built" "img1 rc=0 bin=" "$out"
+check "gles3: the image's cases are the mustpass cases its row matches, as a Kconfig fragment" \
+    'CONFIG_DEQP_CASE="dEQP-GLES3.a.one,dEQP-GLES3.a.two"' "$(cat "$T/msaa30/case-conf/img1-t.conf" 2>&1)"
+check "gles3 --cases: '<N> <case>' per mustpass case, none outside the list" "$(printf '1 dEQP-GLES3.a.one\n1 dEQP-GLES3.a.two')" \
+    "$(DEQP_MODULE=gles3 "$S" --cases "$T/msaa3.txt" "$T/msaa3c" t 2>&1)"
+printf 'dEQP-GLES3.none.*\n' > "$T/msaa3n.txt"
+out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m "$S" "$T/msaa3n.txt" "$T/msaa3n" t 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$T/msaa3n/img1-t" ] && check "gles3: a row matching no mustpass case is refused, nothing built" \
+    "matches no case of" "$out" || bad "gles3 row without mustpass cases: rc=$rc: $out"
+unset MUSTPASS
+printf 'dEQP-GLES2.NOMSAA.*\n' > "$T/msaad.txt"
+out=$(YAKOGL_MSAA_FBO=1 "$S" "$T/msaad.txt" "$T/msaad" t 2>&1); rc=$?
+[ "$rc" = 0 ] && check "arm 1, symbol dropped by Kconfig: rc=not-msaa-config" "img1 rc=not-msaa-config" "$out" || bad "arm 1 dropped: rc=$rc: $out"
+out=$(YAKOGL_MSAA_FBO=2 "$S" "$T/msaa.txt" "$T/msaax" t 2>&1); rc=$?
+[ "$rc" = 2 ] && [ ! -e "$T/msaax/img1-t" ] && ok "arm 2: rc 2 before image 1 is built" || bad "arm 2: rc=$rc: $out"
+check "arm 2 names the variable" "YAKOGL_MSAA_FBO must be 0 or 1" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
+[ "$rc" = 0 ] && absent "board-stage, arm unset: no msaa directory" "-msaa" "$out" || bad "board-stage arm unset: rc=$rc: $out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 DEQP_PVR_INSTANCE_DIVISOR=1 YAKOGL_MSAA_FBO=1 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
+n=$(printf '%s\n' "$out" | grep -c -- '-idiv1-msaa1')
+[ "$rc" = 0 ] && [ "$n" = 2 ] && ok "board-stage arm 1: build and record directory end in -idiv1-msaa1" || bad "board-stage msaa1: rc=$rc n=$n: $out"
+check "board-stage arm 1: the dry run echoes the arm on the command" "YAKOGL_MSAA_FBO=1 DEQP_PVR_NATIVE_3D" "$out"
+check "board-stage arm 1: the dry run prints the arm" "msaa-fbo: 1" "$out"
+out=$(cd "$REPO_ROOT" && BOARD_STAGE_DRY_RUN=1 YAKOGL_MSAA_FBO=2 tools/cts/board-stage.sh am62p gles3 2>&1); rc=$?
+[ "$rc" = 2 ] && check "board-stage refuses msaa arm 2 (rc 2)" "YAKOGL_MSAA_FBO must be 0 or 1" "$out" || bad "board-stage msaa 2: rc=$rc: $out"
 
 echo
 if [ "$fail" = 0 ]; then echo "images-selftest: all checks passed"; else echo "images-selftest: $fail check(s) FAILED"; exit 1; fi

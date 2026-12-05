@@ -31,7 +31,11 @@ pub mod program;
 #[cfg(test)]
 mod blend_choice_tests;
 #[cfg(test)]
+mod frame_attrrec_tests;
+#[cfg(test)]
 mod frame_blend_tests;
+#[cfg(test)]
+mod frame_boolunif_tests;
 #[cfg(test)]
 mod frame_cull_tests;
 #[cfg(test)]
@@ -50,6 +54,8 @@ mod frame_instance_tests;
 mod frame_mrt_tests;
 #[cfg(test)]
 mod frame_msaa_tests;
+#[cfg(test)]
+mod frame_noattr_tests;
 #[cfg(test)]
 mod frame_points_tests;
 #[cfg(test)]

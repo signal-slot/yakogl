@@ -2,14 +2,50 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: can the texture unit sample the D24S8 depth surface?
 
-A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:562`)
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c8ce6c8bdfbb`, `dead0002`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
+A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:906`)
 turns the depth surface into R32F texels on the CPU, behind a `finish()`, once
 a frame in glmark2 `shadow` and `refract` (`docs/notes/gc-depth-resolve.md`,
 `docs/notes/imx8mp-glmark2-cpu.md` "Fix items, in order", item 2). The V3D
 samples its depth buffer itself and says so through
-`backend::samples_rendered_depth` (`src/backend.rs:1858`) and
+`backend::samples_rendered_depth` (`src/backend.rs:2178`) and
 `GlesTextureBind::depth_id`. This note asks whether the GC back end can do the
 same. Nothing here was run on a board.
+
+**State at `45cc999e7` (2026-12-03), plan #355.** The verdict below is
+the design as revised on 2026-11-07; the X2 session answered case `dtpu` and
+the back end took outcome (a) plus a texture-cache flush. What is
+implemented, checked with `git grep` at that tip:
+
+- **The depth view (outcome (a)), the product default.** Knob
+  `gc_debug_depth_tpu` / `gc_debug_set_depth_tpu(mode)` in
+  `src/vivante/depth_sample.rs`; `DEPTH_TPU_DEFAULT` is mode 4
+  (`DEPTH_TPU_D24X8_FLUSH`, the D24X8 view with a flush in front of the
+  sampling draw), the only mode in a build without `test-knobs`.
+  `gc_depth_sampled` (`:183`) is the `gpu-vivante` arm of
+  `backend::samples_rendered_depth` (`src/backend.rs:2178`). Tests:
+  `tests/gc_depth_sample_default.rs` (every mode and the default),
+  `tests/gc_depth_sample.rs` (descriptor words), `tests/gc_depth_view_golden.rs`
+  (Mesa's words), `tests/gc_depth_flush_scenes.rs` (where the flush block
+  lands), `tests/gc_scene_kicks_depth_tpu.rs` (shadow and refract counts).
+- **Outcome (b).1, an RS copy** (mode 3, `DEPTH_TPU_RSCOPY`, test knob
+  only): `depth_sample.rs` (`copy_blit`, `copy_sampler_words`) and
+  `src/vivante/depth_copy.rs` (`CopyPool`), pinned by
+  `tests/gc_depth_copy_knob.rs` and `tests/gc_depth_copy_rs.rs`.
+- **Mode 0** is the CPU resolve (`ds_cache::resolve_depth`), unchanged.
+- **Depth with `gc_tiled_rt` on** (W3, W12a): `ds_cache.rs` keeps a layout
+  per surface (`depth_view_layout`, `:1340`); a super-tiled surface is read
+  through `depth_format`. The view's sampler words for it are pinned by
+  `tests/gc_depth_view_tiled_rt.rs`. Knob `gc_tiled_rt`, default off; see
+  `gc-tiled-wire.md`.
+- **W12b, the TS-aware read:** `depth_format::read_super_tiled_ts` (`:197`),
+  tests `tests/gc_depth_format_ts.rs` and `gc_depth_format_ts_props.rs`; not
+  wired (section "The TS-aware depth read").
+- Test feature sets are in each file's header (`host-test,gpu-vivante,
+  shaderc-online`, plus `test-knobs` where a mode is set). Line numbers
+  after this paragraph are those of the revision that cites them, except
+  the three corrected in the W12b section.
 
 **History.** First written for YakoGL 0.1.0 (`381b0f09`) without the etnaviv
 sources: its verdict was "unknown, leaning yes" by an 8888 view, and four
@@ -460,12 +496,13 @@ arms' pixels, the page), `main_imx8mp.c` (`dtpu_page_sel`), host selftest
 to `tools/board.sh x2 run`, on the image built as in the 11-11 session
 (`IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh <name> 222`, sweep image;
 the build check of this item used `-DCONFIG_YAKOGL_TEST_KNOBS=y`, rc 0).
-It runs case 222 alone and ends with the page. `SEL=0` still ends with the
-CASE record. If the arms did not run (check 1 or 2 stopped the case), there
+It runs case 222 alone and ends with the page; the record goes under
+`records/x2/` (gitignored, redacted), and it is measured on the Armadillo-X2
+in place of the Verdin iMX8MP. `SEL=0` still ends with the CASE record. If the arms did not run (check 1 or 2 stopped the case), there
 is no page and the record is the case's CASE record (the log says "no dtpu
 page").
 
-**Page.** `yakogl-tools record --words 3` shows kind PERF, tag `0xb0` and
+**Page.** Read it from the `records/x2/` record of the run. `yakogl-tools record --words 3` shows kind PERF, tag `0xb0` and
 the words w1, w2, w3:
 
 | word | bits | meaning |
@@ -484,12 +521,268 @@ code tells at once which row of the verdict table above applies. Check 3's index
 fails, the verdict is "none" and the other bits are not evidence). A run
 that is all right reads w1 = `0x00001001`, w2 = w3 = `0x10001000`.
 
+**What an Armadillo-X2 record holds (measured on the Armadillo-X2 in place
+of the Verdin iMX8MP).** An X2 record keeps only the page words w0..w2 of
+selector `0x10b0`, so w3 is not there. The session reads w1 (checks, verdict
+code, GL error) and w2 (the check-4 and check-5 indices) from the record.
+The check-6 and check-7 indices live in w3 and exist only on the console
+line, and the console is captured only when `BOARD_UART` is set. A record of
+a run without it cannot show them, and the note must say so rather than guess.
+The full `tools/cts/imx8mp-dtpu-page.py` decode needs that console log, or
+the decoder's two-word mode (item dtpu-two-word, not yet landed), which
+reads w1 and w2 alone.
+
 The verdict table maps one to one: w1 bit 5 clear with bit 4 set is row 2
 (fewer bits), bits 4 and 5 set with bit 6 clear is row 3 (raw view), bit 6
 also set is row 4, bit 7 set with bit 4 clear is row 5. depth-sample-gc
 unblocks on codes 1 to 4 and stays blocked on 0 and 5. Not in the page: how
 far P1 is from P0 at the first index (the console's `first at` line has it);
 a run that wants the distances needs a second page.
+
+### The Armadillo-X2 session of case 222 [2026-11-27]: how to run and read it (measured on the Armadillo-X2 in place of the Verdin iMX8MP)
+
+**Why the X2, not the Verdin.** The Verdin iMX8MP is away (off the farm
+since 2026-11-16, no return date). By the owner's rule of 2026-11-27 its
+board work runs on the Armadillo-X2, which has the same i.MX 8M Plus and the
+same GC7000UL and takes the same `gl_test` image path. The verdict is
+therefore measured on the Armadillo-X2 in place of the Verdin iMX8MP, and
+the record says so.
+
+**The runner can clear the container; the loader is the blocker today.**
+The X2's podman container `slint-launcher` autostarts, and `tools/board.sh
+x2 run` refuses a jump while it runs (`docs/notes/x2-glmark2-slow-scenes.md`,
+last section; read only here). `X2_STOP_CONTAINERS=1` (landed in `225c6956`)
+stops the board's running containers for one run and brings them back after
+it, autostart untouched. What stopped the session of 2026-11-27, below, was
+not a container: it was the kexec loader's interrupt-chip list, which no
+runner flag clears.
+
+**What the X2's earlier record predicts.** The X2's session of 2026-11-11
+(above: check 4 fails, at index 1) predicts **code 3** for the new page. It
+is a prediction, not a result: the session of 2026-11-27 below never
+reached the page, and a rerun whose code differs is a finding, not an
+error.
+
+**Image.** One image from one `origin/main` commit (the commit is written
+down below). The X2 build sets `IMX8MP_BOARD=x2`:
+
+    IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh <name> 222
+    # <name>: a plain directory name, e.g. dtpu-x2-<sha8 of the commit>
+    # output: $IMX8MP_IMG_OUT/<name>/zephyr/zephyr.bin
+
+The script adds `-DCONFIG_GC_BOARD_WDOG_SELF_ARM=y` itself (header of
+`tools/cts/imx8mp-gltest-build.sh`), which the runner needs. Case 222 sits
+at first case 222, so it is the case alone at **`SEL=0`** (CASE record) and
+the page is **`SEL=4272`** (`0x10b0`, see "Selector" above); `SEL=4272`
+runs case 222 alone too and ends with the page, so use it.
+
+**Run.** Through the runner's x2 arm, dry run first. The usage lines of
+`tools/board.sh` are:
+
+    tools/board.sh [--dry-run] <board> run <image> <logdir> [name]
+    tools/board.sh [--dry-run] x2 stage <image> <logdir> [name]
+
+(`stage` does every step of an x2 run up to the jump and never kicks; it
+is the way to look at the steps without running.) With `<board>` = `x2`:
+
+    tools/board.sh --dry-run x2 run <image> <logdir> <name>
+    SEL=4272 tools/board.sh x2 run <image> <logdir> <name>
+    X2_STOP_CONTAINERS=1 SEL=4272 tools/board.sh x2 run <image> <logdir> <name>
+
+(`X2_STOP_CONTAINERS=1` only when `status` reads `containers 1`: it stops
+the board's running containers for this run and brings them back after it.)
+
+`--dry-run` prints every command that would touch the board, so read it
+before the real run. `SEL` is written into the cleared record (the runner's
+header names it for i.MX8MP and x2). The runner's row sets
+`MARKER='gc_wdog_arm: armed'`: the log must show that line, and an image
+without it is refused before the jump. Check, in this order, that (1) the
+dry run read right, (2) `gc_wdog_arm: armed` is in the console log before the
+case starts, (3) only then the case's output. A run with no `armed` line is
+not a run of case 222; stop and look at the image. Every x2 run is a
+development run (kexec-dev). The board is taken only through connected's
+leases, never by hand; board addresses, UART paths and credentials come
+from the environment only and go into no file or message.
+
+**Record.** `run` writes `<logdir>/<YYYYMMDD-HHMM>-<name>-<sha8>/`; with
+`<logdir>` = `records/x2` that is `records/x2/<YYYYMMDD-HHMM>-<name>-<sha8>/`
+(gitignored, addresses redacted, `INDEX.txt` lists every file with its
+sha256).
+
+**Read the page (a rerun fills this).** `yakogl-tools record --words 3` on
+the record, then the table of "Reading the dtpu page" above. An X2 record
+holds w0..w2 only: read w1 and w2 from it. The check-6 and check-7 indices
+(w3) come from the console line, which exists only if `BOARD_UART` was set
+for the run; otherwise write "not in the record" for them. Decode with
+`tools/cts/imx8mp-dtpu-page.py` on that log, or in its two-word mode once
+dtpu-two-word has landed. A session that
+ends with a verdict writes it down, with the values from the record only,
+in a table headed "measured on the Armadillo-X2 in place of the Verdin
+iMX8MP", naming: the origin/main commit the image was built from, the
+image sha256 (as in `meta.txt` / `INDEX.txt`), the record directory
+`records/x2/<YYYYMMDD-HHMM>-<name>-<sha8>/`, w1, w2, w3, whether check 3
+passed (w1 bit 3 clear), the verdict code (w1 bits 12..15) and the outcome
+it selects per `gc-depth-sample-wire.md`. The session of 2026-11-27 never
+reached that table; it is written up in the next section.
+
+**A check-3 failure is not a verdict.** If w1 bit 3 is set (the code reads
+0), P0, today's path, is itself off the ramp, so checks 4 to 8 are not
+evidence either way. Record nothing as an outcome; repeat the run (same
+image, same selector) and read the new record. Only a page whose check 3
+passed gives a verdict code that selects an outcome. If the page is missing
+(the log says "no dtpu page"), check 1 or 2 stopped the case and the CASE
+record is the result.
+
+### The X2 session of 2026-11-27 (item dtpu-x2): the loader refused the jump, no verdict
+
+Measured on the Armadillo-X2 in place of the Verdin iMX8MP. No
+`records/imx8mp/` record exists, and none will until the Verdin is back: by
+the owner's rule of 2026-11-27 the X2 stands in for the Verdin iMX8MP. The
+verdict, once recorded, is read as the Verdin's: by the verdin-vs-x2
+analysis (`gc-depth-sample-wire.md`, "Where the verdict comes from") it
+carries over to the Verdin's GC7000UL — the same i.MX 8M Plus and the same
+GC7000UL (revision 0x6204), with the customer-id caveat of
+`gc-customer-id.md`, which this run does not depend on.
+
+| item (measured on the Armadillo-X2 in place of the Verdin iMX8MP) | value |
+|---|---|
+| origin/main commit the image was built from | `a25b6339` (this clone's copy of origin/main; `git fetch` failed there) |
+| image sha256 | `2dad4d0a94d4057d171d51fb8fff14b18bb6961807b6fd2720129fc4c5c4d3fe` — `IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh dtpu-x2-a25b6339 222`, rc 0; 2799192 B, footprint 62705664; knobs, `SWEEP_FIRST=222` and the `gc_wdog_arm: armed` string checked in it |
+| record directory | `records/x2/20261127-0339-dtpu-x2-2dad4d0a/` (gitignored, redacted; its `NOTE.txt` says the X2 stands in for the Verdin and why there is no verdict) |
+| selector | `SEL=4272` (`0x10b0`); the cleared record read `00000000 534510b0 00000000` |
+| w1, w2, w3 | absent — the image never ran, so no dtpu page was written |
+| check 3 passed | never ran — with it, no check ran; this is not a verdict |
+| verdict code / outcome | none / none selected; every row of the verdict table above stays open |
+
+**What ran.** Readiness passed (`containers 0`, no kexec loaded — no
+container needed the opt-in), the dry run read right, and the image was
+staged and read back equal. Then `kexec_zephyr --crash` refused the jump:
+`crash_irq_chips` (`driver/tools/kexec-zephyr/crash_irq.h:176-178`, the
+list `4c0626d1` added on 2026-11-15 for the NanoPC-T6) accepts only GICv3,
+GICv3-23, ITS-PCI-MSI-\*, ITS-PCI-MSIX-\* and `rockchip_gpio_irq`, and the
+X2 keeps handlers on `gpio-mxc` (PWROFF, pca9450, REBOOT, rv8803, SW1, mmc
+cd) and `irqsteer` (dw-hdmi-cec, imx-lcdifv3-crtc.1). The loader printed
+"an interrupt is left on a chip the crash route was not measured with ...
+not triggering", brought the CPUs back and unloaded the crash image. Linux
+never went down, so the runner's `not_back` line (rc 5) reports a jump that
+never happened, and the console holds no `gc_wdog_arm: armed` and no `dtpu:`
+line: the case never started. The X2's jumps of 2026-11-06 and 2026-11-11
+went through with loaders from before `4c0626d1`.
+
+**What a rerun needs.** Until `crash_irq_chips` carries the X2's chips (or
+a per-board list) — a change to `driver/tools/kexec-zephyr/**`, named here,
+not made — every crash-route run of an image from main refuses the same
+way, `dtpu` and glmark2 alike. The 11-11 record's prediction of code 3
+stays a prediction, not a result. The rerun is the run of the section above
+unchanged (the image builds in about 3 minutes), and its page fills the
+fields listed there. The loader also tries to bring `cpu4`..`cpu7` back
+online on this 4-core SoC ("could not be brought back online"): harmless
+noise.
+
+### The X2 session of 2026-11-27, second run (item x2-session): verdict code 3, check 7 failing
+
+Measured on the Armadillo-X2 in place of the Verdin iMX8MP. This run
+reached the page. Check 3 passed (w1 bit 3 clear), so the record is a
+verdict, not a rerun case. The page words came from the console's
+`yk-record` line, not from an SNVS read by the runner; the record's
+`NOTE.txt` says so. Selector `SEL=4272` (`0x10b0`).
+
+| item (measured on the Armadillo-X2 in place of the Verdin iMX8MP) | value |
+|---|---|
+| origin/main commit the image was built from | `c8be59f6` (`c8be59f6fb07600ccaa5ef70eb62b34ea82a4281`), measured on the Armadillo-X2 |
+| image sha256 | begins `786dca85`; the full digest of this first run is not in any commit or note (the record is gitignored), so it is missing here, not guessed; the rerun below has its full sha256 |
+| record directory | `records/x2/20261127-0752-dtpu-x2-c8be59f6-786dca85/` (gitignored, redacted) |
+| w1, w2, w3 | `0x00003091`, `0x10000001`, `0x00201000` (page at `0x10b0`, from the console's `yk-record` line on the X2; w3 is stated in commit 9f2962fb) |
+| check 5 | passes (P1 within 255 of P0), so the decoder gives no index |
+| check 6 | passes (the raw A8R8G8B8 view is the PE's word); first-failure index: not in the record, as there is none |
+| check 3 passed | yes |
+| check 4 | fails, first at index 1 (GL x 1, y 63): P1 `0xfffeff81` against P0 `0xff000082`, inside the code-3 precision bound |
+| check 7 (stale cache) | fails: with mode 1 and no wait, the first stale texel is at index 32 |
+| verdict code | **3** |
+| outcome it selects | **(a) plus the texture-cache flush** (knob mode 4), not plain (a); see `gc-depth-sample-wire.md`, "The X2 verdict" |
+
+The verdict is read as the Verdin's (see the previous section on why it
+carries over). Board state afterwards: no container was stopped; the
+board's own lease file expired on its own. A later X2 run needs a key
+that survives the board's reset, else every run ends as rc 5 `not_back`.
+
+### The X2 session of 2026-11-28, rerun (item x2-dtpu-rerun): the same words, full digest
+
+Measured on the Armadillo-X2 in place of the Verdin iMX8MP, with the
+x2-console leased. The run reproduced the second run's page. As before,
+`board.sh` ended `rc=5 verdict=not_back` with `record=absent` (the reset
+drops the task machine's ssh key, so no SNVS read), and the words come from
+the console's `yk-record` line, `yk-record: 594b0cb0 00003091 10000001
+00201000`, plus the `gl_test: dtpu: page 0xb0 ...` line.
+
+| item (measured on the Armadillo-X2 in place of the Verdin iMX8MP) | value |
+|---|---|
+| origin/main commit the image was built from | `7183f6713b44ec9863b28a8a72db9645656465f3` |
+| image sha256 | `9fa9bb23308827147fdcc2003dbe3f008bb01eaa04692aed97f9dfdf958ad37c` |
+| record directory | `records/x2/20261128-2222-dtpu-x2-7183f671-9fa9bb23/` (gitignored, redacted; console figures) |
+| selector | `SEL=4272` (`0x10b0`) |
+| w1, w2, w3 | `0x00003091`, `0x10000001`, `0x00201000` (page at `0x10b0`) |
+| check 3 passed | yes |
+| check 4 | fails, first at index 1 |
+| check 6 | passes (no index) |
+| check 7 (stale cache) | fails, first at index 32 (GL x 32, y 63) |
+| verdict code / outcome | **3** / **(a) plus the texture-cache flush**, knob mode 4; this matches the first run, which can now be read as reproduced |
+
+**Caveat.** `gc_wdog_arm: armed` can never appear on the X2 console: it is
+printed before UART2 starts. A check that wants it there has to accept the
+runner's image-marker check plus U-Boot's `reset cause: watchdog`, or the
+gl_test / board layer must print it again after the console starts (a change
+to `driver/zephyr/**`, named here, not made).
+
+**After measurement.** The default that this verdict selected (dtpu mode 4)
+was then measured on glmark2: page 4 v3 = 0 KiB for shadow, refract and
+terrain, refract 117.69 to 46.083 ms a frame; the figures, commits and
+`records/x2/` names are in the Armadillo-X2 table of
+`gc-slow-shadow-refract.md`.
+
+The earlier section "The X2 session of 2026-11-27 ... the loader refused the
+jump, no verdict" is accurate for that first run only; the two runs after it
+reached the page.
+
+## The TS-aware depth read: built, not wired (W12b)
+
+`depth_format::read_super_tiled_ts` (`src/vivante/depth_format.rs:197`, commit
+`25674e9c`) reads a SUPER_TILED depth surface through its tile status: a pixel
+whose TS entry is `depth_format::TS_CLEAR_CODE` (0x1) reads as the cleared
+depth, every other pixel as `read_super_tiled` reads it. It is bit-exact
+against the full read of a surface whose cleared tiles hold the clear word
+(`tests/gc_depth_format_ts.rs`). Interface:
+
+| argument | meaning |
+|---|---|
+| `format`, `surface`, `stride`, `w`, `h`, `dst`, `pitch` | as `read_super_tiled` (`depth_format.rs:133`) |
+| `ts: &DepthTs` | `status` (the TS buffer bytes, one 4-bit entry per tile, low nibble first), `tile_bytes`, `clear_value` |
+| `DepthTs::tile_bytes` | `ts::tile_size(mode)` (`src/vivante/ts.rs:68`): 128 for `TS_MODE_128B`, 256 for `TS_MODE_256B`; any other value panics |
+| `DepthTs::clear_value` | the `TS_DEPTH_CLEAR_VALUE` word (`GC_TS_DEPTH_CLEAR_VALUE`, `regs.rs:658`; `ts::depth_clear_word`, `ts.rs:243`): D24S8 `depth << 8 \| stencil`, D16 the doubled half |
+
+An entry past the end of `status`, or any code other than `TS_CLEAR_CODE`,
+reads memory (this core does not compress depth outside MSAA).
+
+**It is not wired.** Nothing outside `depth_format.rs` and the test calls it
+(`git grep read_super_tiled_ts src` finds only its own file), and the surface
+`ds_cache` keeps has no tile status: today's CPU resolve needs none (TS mode 0,
+above).
+
+**Wiring order still to do** (`gc-tiled-wire.md` W12):
+
+1. `resolve_depth` and `seed_depth` read and write a SuperTiled surface
+   through `depth_format` (`ds_cache.rs:906`, `:787`; commit `9f77146d`,
+   item w12a-resolve-layout). This is the step the code already has, and it
+   is unreachable: only a renderbuffer depth blit gets a SuperTiled surface,
+   and a depth texture's resolve (`ds_object_id(.., true)`,
+   `src/gl/texture.rs:813`, `:932`) never does.
+2. The W12a wiring: tiled depth textures, so the surface that shadow and
+   refract resolve is SuperTiled.
+3. The TS buffer for that depth surface and its emit (TS mode, base, clear
+   value), behind `gc_tiled_rt`.
+4. `resolve_depth` reads TS-first through `read_super_tiled_ts`, with
+   `DepthTs { status, tile_bytes: ts::tile_size(mode), clear_value }` built
+   from the buffer of step 3.
 
 ## (b) What would change in the GC back end
 
@@ -498,7 +791,7 @@ in `src/v3d/backend.rs`, `GlesTextureBind::depth_id`. **[2026-11-07]** With
 route 2, item 4's shader work goes away. The list is otherwise unchanged and
 keeps its first-version line numbers where they are not marked.
 
-1. **The answer.** `backend::samples_rendered_depth` (`src/backend.rs:1858`)
+1. **The answer.** `backend::samples_rendered_depth` (`src/backend.rs:2178`)
    has V3D and PowerVR arms only. Add a `gpu-vivante` arm calling a new
    `vivante::backend::gc_depth_sampled(id, w, h)`. The GL core's caller
    (`src/gl/texture.rs`, `depth_for_draw`) needs no change: it already asks,

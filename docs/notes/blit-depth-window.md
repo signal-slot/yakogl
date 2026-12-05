@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # glBlitFramebuffer depth: what is open (the window, cube and array sources)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 `src/gl/blit.rs` copies depth and stencil on the CPU. It reads and writes a
 renderbuffer's plane through `backend::depth_resolve`, `stencil_resolve` and
 `ds_write` (the PowerVR implements all three: `pvr_backend_ds_write`,
@@ -228,7 +230,8 @@ The window row order above is read from the code and no board has run the
 four checks (the work had no board and the plan owns none). What remains: the
 four checks, `DepthSource` from a cube face or an array layer and stencil
 to or from a texture (gl-ds-layers, behind gl-ds-layers-core), the
-`ds_write` and `stencil_resolve` entries of the GC7000UL and the Mali, and a
+`ds_write` and `stencil_resolve` entries of the Mali (the GC7000UL's are in
+the tree since gc-ds-read and gc-ds-write), and a
 `YakoglBackend` flag only if a check disagrees with the design. The window
 path (`DepthSource::Window`, `PlaneDst::Window`) and the V3D's `ds_write` and
 `stencil_resolve` are in the tree. How many dEQP-GLES3 cases reach each
@@ -294,8 +297,9 @@ black).
 | `fbo.invalidate.{sub,whole}.unbind_blit_{color,depth,stencil}`, into the window | 6 | `_color`: DEPTH_DST and STENCIL; `_depth`: STENCIL; `_stencil`: DEPTH_DST |
 
 The first three rows are 16 renderbuffer-to-renderbuffer cases that lift with
-the GC7000UL's `ds_write` and `stencil_resolve` entries; the six window cases need them and
-the window path, which is in the tree. Of the 16 `REFUSED_DEPTH_DST` cases 4
+the GC7000UL's `ds_write` and `stencil_resolve` entries (both in the tree since
+gc-ds-write; host-tested, not yet run on a board); the six window cases need
+them and the window path, which is in the tree. Of the 16 `REFUSED_DEPTH_DST` cases 4
 are window blits and 12 renderbuffer blits; of the 12 `REFUSED_STENCIL` cases
 4 are window blits and 8 renderbuffer blits.
 

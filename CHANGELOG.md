@@ -18,23 +18,24 @@ the project was developed in.
 The newest board results are in `tools/cts/RESULTS.md`; these are the
 records at the tip.
 
-- dEQP-GLES2, one whole tree per board, still reads 0 Fail. Re-runs: the
-  AM62P's 1x images at `36c4305a` (2026-11-05), where the two
-  `flush_finish` timing cases pass without dEQP's warning and the
-  combined 1x + ms4 row reads 17,142 (the ms4 row is still from
-  `e9901869a`); i.MX8MP 17,318 at `0fbe61a3`; Pi 4 17,126 at `46f93767`.
-- glmark2-es2 on the AM62P reads 468: 33 scenes, 0 failed, 0 GL errors
-  (2026-11-01, record `99156df8`; shadow 10.62, refract 35.09 and
-  terrain 83.06 ms a frame). Common-set re-runs since: i.MX8MP 42 (33
-  scenes, 0 failed, 0 GL errors, main `f87dde43`, 2026-11-07) and Pi 4
-  195 (33 scenes, 0 failed, 0 GL errors, main `141ddcd5`, 2026-11-21,
-  `1c08b363`); the figures are the "Common set" rows of
+- dEQP-GLES2, one whole tree per board at `e9901869a`, reads 0 Fail:
+  AM62P 17,140 (1x and ms4), i.MX8MP 17,318, Pi 4 17,126 (issue #870).
+  Re-runs since, from `tools/cts/RESULTS.md`: the AM62P's 1x images at
+  `36c4305a` (2026-11-05), where the two `flush_finish` timing cases pass
+  without dEQP's warning and the combined 1x + ms4 row reads 17,142 (the
+  ms4 row is still from `e9901869a`); i.MX8MP 17,318 at `0fbe61a3`; Pi 4
+  17,126 at `46f93767`.
+- glmark2-es2 on the AM62P reads 489: 33 scenes, 0 failed, 0 GL errors
+  (main `8133663c`, 2026-11-27, record `0ada3ad3`; shadow 10.56, refract
+  34.83 and terrain 79.91 ms a frame; 468 on 2026-11-01). Common-set
+  re-runs since: i.MX8MP 42 (33 scenes, 0 failed, 0 GL errors, main
+  `f87dde43`, 2026-11-07) and Pi 4 195 (33 scenes, 0 failed, 0 GL
+  errors, main `33910e48`, 2026-11-27, also at `bdd2ba1c`; pictures 28 of 33 match); the figures are the "Common set" rows of
   `tools/cts/RESULTS.md`. The README table stays #1196's one-commit table.
-- `gl_test` on the common set: the AM62P 49 of 50 — case 20 `etc` fails
-  its first check alone, a stale expectation, its other 16 checks pass
-  (record `99156df8`); the i.MX8MP 49 of 49 run, case 16 skipped, from
-  main `f87dde43` (`8737e5a3`); the Pi 4 13 of 13 from main `141ddcd5`
-  (`1c08b363`).
+- `gl_test` on the common set: the AM62P 50 of 50 from main `8133663c`
+  (2026-11-27, `0ada3ad3`; case 20 `etc` passes now); the i.MX8MP 49 of
+  49 run, case 16 skipped, from main `f87dde43` (`8737e5a3`); the Pi 4 13
+  of 13 from main `33910e48` (2026-11-27).
 - `gl_test` on the NanoPC-T6 (its own Linux, panthor): 165 of 256 cases
   pass, twice with identical verdict lines, on main `1a22bd38e`
   (`ba200dda`); the previous record read 161 at `0decb5f7`
@@ -60,12 +61,13 @@ records at the tip.
 - dEQP-GLES3 (ES 3.0) is partial. The `tools/cts/RESULTS.md` rows read: the
   AM62P's whole tree 36,552 of 42,810 pass (`ad2b5ed`, 2026-10-14; 2,880
   fail, 2,195 not supported, 185 quality warnings, 998 without a result);
-  the Pi 4 nine of 91 images at `925dbca9`, 4,917 cases, 3,943 pass, 643
-  fail, 331 not supported, 0 GPU recoveries; the i.MX8MP not run on the
-  board. A later Pi 4 record, rows 0-15 (sixteen images) from main
-  `b1b5b845`, read 8,350 cases all with a result, 7,346 pass, 558 fail,
-  446 not supported, 0 GPU recoveries (`d498d5ad`); it is a log record,
-  not yet a RESULTS.md row. Failures by cause: `docs/es3-cts-failures.md`.
+  the Pi 4's whole tree at `b1b5b845` (2026-11-25; 131 of 131 images
+  run, 42,810 cases: 36,031 pass, 2,683 fail, 2,199 not supported, 46
+  other, 1,851 without a result because dEQP aborts on a refused draw in
+  nine images; 0 GPU recoveries, 0 hung jobs; every case that is not Pass:
+  `docs/es3/pi4-gles3-fails.tsv`); the i.MX8MP not run on the board
+  (host-only capability work, "Host, ES 3.0 back-end capability" in
+  `tools/cts/RESULTS.md`). Failures by cause: `docs/es3-cts-failures.md`.
 - dEQP-GLES2 on the NanoPC-T6 on Zephyr (kexec-started, a development
   result): the 76 rows of `tools/cts/mali-gles2-tree.txt`, one image per
   row, from main `de2f2c103`, 2026-11-17: all 76 images reached their
@@ -83,11 +85,30 @@ records at the tip.
   our own 7.1 compiler's (0 of 4096 pixels wrong, build `0c58c457`,
   2026-11-20), one TFU mip-chain job reads back within 2 (`5857cc88`),
   the property mailbox answers 7 of 7 with cache maintenance (`0e7742f0`),
-  and the first frame on the firmware's HDMI plane reads back byte for
-  byte (`2b88a9f6`, 2026-11-21; registers and bytes only, no camera). No
-  GLES result on the Pi 5: `gpu-v3d` still selects the V3D 4.2 back end.
-- STM32MP257F-DK: no board result yet (`tools/cts/RESULTS.md` has no DK
-  row); what exists is host-tested code and probes, under Added.
+  one textured quad and seamless cube-map samples pass (`rpi5_tex`, 0 of
+  4096 pixels and 0 of 54 samples wrong, origin/main `a6f49077`,
+  2026-11-25), and the first frame on the firmware's HDMI plane reads back
+  byte for byte (`2b88a9f6`, 2026-11-21; registers and bytes only, no
+  camera). The display's second stage, our own plane with a vblank list
+  swap (`rpi5_scanout32`, `77ddb606`, 2026-11-26), is not a PASS: swap 1
+  landed in vblank, then the image took a CPU exception and the loop did
+  not finish (Q4 unanswered). No GLES result on the Pi 5: `gpu-v3d` still selects the V3D 4.2 back end.
+- STM32MP257F-DK (GC8000, Zephyr, one-shot off the card's U-Boot): a
+  bring-up result, not the sign-off (the "Vivante: STM32MP257F-DK" section
+  of `tools/cts/RESULTS.md`). Eight steps PASS from 2026-11-21 and
+  2026-11-23: the return trials and the OP-TEE watchdog, the GPU identity
+  (model 0x8000, revision 0x6205), a fence that retires with its
+  interrupt, a clear read back, the first triangle (`gc_triangle`, 0
+  failing checks) and `gl_test` case 1 only. Not yet run: the `gl_test`
+  regression set, dEQP-GLES2, glmark2, the display and the boot from the
+  DK's own storage.
+- NanoPC-T6 on Zephyr, HDMI (a development result, kexec-started; the
+  "Mali: NanoPC-T6 on Zephyr" rows of `tools/cts/RESULTS.md`, 2026-11-23,
+  #7016, #11130): `examples/triangle` PASS with 0 of 614,400 pixels
+  wrong; `driver/samples/zephyr/glmark2` PASS on two scenes (score 119,
+  the display's flip rule, not the GPU's speed; 0 GL errors); and
+  `examples/slint` PASS, the cluster within 1 per channel of the AM62P's,
+  252 frames in 10,017 ms.
 - dEQP-GLES2 on the NanoPC-T6 (Mali-G610, panthor, the board's own
   Armbian): the whole mustpass tree at main `8ff01055`, 2026-11-24, one
   boot, four slices under `tools/cts/log/2026-11-24-t6-gles2-S<n>-8ff01055/`:
@@ -100,8 +121,11 @@ records at the tip.
 - The last green full gate reads 222 ok, 0 failed, 0 gap(s) at `c66bea9f`
   (2026-11-11, `4946e879`); green means that one commit. The full run at
   `760aad3d` (2026-11-14) is not green: 9 rows failed on the redaction
-  scan's fixture values, fixed at `31608f8e`, and a full disk cut the rest;
-  the gate is re-run on the commit to publish (checklist line 12).
+  scan's fixture values, fixed at `31608f8e`, and a full disk cut the rest.
+  The full run at `4f34ffb8` (2026-11-27) reads 540 ok, 15 failed, 0
+  gap(s): 14 clippy rows on a newer clippy's warnings (fixed by
+  `36c51e9a` and `6a54408d`) and one self-test fixture. The gate is re-run
+  on the commit to publish (checklist line 12).
 
 ### Added
 
@@ -125,7 +149,12 @@ records at the tip.
   a Zephyr OSAL (`src/osal/zephyr_v3d71.c`, `cf568748`), and the probe
   images of `tools/probes/rpi_5/` that ran on the board (Results; plan in
   `docs/notes/pre-study-rpi5.md`, `driver/docs/rpi5-v3d71-facts.md`). The
-  display route is `docs/notes/rpi5-display.md`.
+  display route is `docs/notes/rpi5-display.md`. The `gpu-v3d71` feature's
+  table (`src/v3d/table71.rs`) records clears, scissored draws and the
+  clear quad into `v3d_job71.c` jobs in host tests, compared with Mesa's
+  lists for `gl_test` cases 5, 58, 66 and 102 (`dc6bca24`, `fa704233`;
+  `tests/v3d71_table_draw.rs`, `tests/v3d71_table_cases.rs`); a product
+  `gpu-v3d71` build still refuses every draw by name.
 - V3D: a `GLES_SURF_RGB10_A2` render surface with its TLB words, and the GL
   core's side of `GL_RGB10_A2` (own surface, bits, CPU mipmap chain). The
   V3D reports the format: `GLES_TEXFMT_RGB10A2` joined
@@ -318,6 +347,12 @@ records at the tip.
   `tools/cts/x2-scene-table.py` prints the X2 slow-scene rows from
   records (`edab7cf3`); `tools/cts/host-deqp-run.sh --compare` reads indented
   result lines and refuses an empty side (`8816ebb4`, `615c5ba4`).
+- Tools: `tools/release/doc-path-check.py`, the path check of release
+  checklist lines 1 and 5: it resolves a document's backticked spans
+  (brace lists expanded, bare names to exactly one tracked file) against
+  the tracked files of a commit, optionally for one section, says
+  resolved, non-path or missing for each and exits 1 on a missing one;
+  `--self-test` runs its checks on a synthetic tree (`644e5201`).
 - Tests: flat shading on V3D and GC7000UL, `tests/es3_flatshade_guard.rs`
   (`bab1374f`); `tests/es3_float_target.rs` pins that a float colour
   target is NotSupported or works, never an incomplete FBO
@@ -369,8 +404,8 @@ records at the tip.
   `tools/probes/stm32mp257f_dk/`, and the notes
   `docs/notes/pre-study-stm32mp257f-dk.md`,
   `docs/notes/stm32mp257f-dk-uboot-boot.md` and
-  `docs/notes/stm32mp257f-dk-standalone-boot.md`. Nothing of it has a
-  board result in `tools/cts/RESULTS.md` yet.
+  `docs/notes/stm32mp257f-dk-standalone-boot.md`. Its first board
+  results (steps up to `gl_test` case 1) are under Results.
 
 ### Changed
 
@@ -406,6 +441,10 @@ records at the tip.
   target's TS words (`be0c1527`).
 - V3D: `src/v3d/texture.rs` pins the sampler compare state of all eight GL
   functions and the non-depth bypass (`753dedbf`).
+- GC7000: cube maps filter seamlessly across face edges (ES 3.0 3.8.11):
+  every cube descriptor sets the `SEAMLESS_CUBE_MAP` bit, so ES 2.0 cube
+  samplers are seamless too (`b7f131b8`); the board reading waits for the
+  next dEQP-GLES3 campaign.
 
 ### Fixed
 

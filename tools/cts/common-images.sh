@@ -5,7 +5,7 @@
 # The common set's images for one board: one Zephyr image per row of
 # tools/cts/common-tree.txt, from this checkout as it is.
 #
-#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]
+#   tools/cts/common-images.sh [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]
 #
 # <table>    common-tree.txt's form: "# image <LABEL>: ..." and then one line
 #            naming what to build (glmark2, gl_test).
@@ -50,7 +50,11 @@
 #           board .conf turns the inherited feeder on, which the self-arm excludes)
 #   imx8mp  CONFIG_GC_BOARD_WDOG_SELF_ARM=y ("gc_wdog_arm: armed"; selected by
 #           the board layer, not by gl_test)
-#   pi4     nothing ("board: PM watchdog resets", rpi_wdog.c, always built)
+#   pi4, pi5  nothing ("board: PM watchdog resets", rpi_wdog.c, always built;
+#           the Pi 5's gl_test case list is V3D_GL_TEST_CASES, as the Pi 4's).
+#           pi5 adds -DYAKOGL_WERROR=ON to every row: the build line of the
+#           board71 gl_test record (west build -p always -b rpi_5 ...
+#           -DYAKOGL_WERROR=ON; the 7.1 table, gpu-v3d71, is the board conf's)
 # An image that has neither its board's arm line nor the board layer's
 # ("board: watchdog armed", tools/board.sh NEW_MARKER) is reported rc=no_marker:
 # board.sh would refuse it at the board. On the AM62P and the Pi 4 an image
@@ -63,11 +67,41 @@
 #   ZEPHYR_SDK_INSTALL_DIR, RUSTUP_TOOLCHAIN as for any sample with Rust in it
 #   GLMARK2_SRC      the glmark2 checkout the glmark2 sample pins (its CMakeLists)
 #   am62p: driver/src/fw/pvr_fw_blob.h in this checkout (driver/tools/mkfwblob.sh,
-#          never committed)
+#          gitignored, never committed). When it is missing and PVR_FW_BLOB names
+#          a readable file, that file is copied there before the first build
+#          (as tools/land.sh does); an existing header is never overwritten.
+#          With neither, the AM62P run stops before any build with one error
+#          naming PVR_FW_BLOB. Other boards ignore both.
+#   PVR_FW_BLOB      am62p: path of a generated pvr_fw_blob.h (see above)
+#
+#   tools/cts/common-images.sh --place-fw-blob <checkout>
+#              only the AM62P firmware-header step above, on <checkout>
+#              (no Zephyr; tools/cts/common-images-fw-blob-selftest.sh)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "common-images: $*" >&2; exit 2; }
+# place_fw_blob CHECKOUT: make CHECKOUT/driver/src/fw/pvr_fw_blob.h exist for an
+# AM62P build. An existing header is kept as it is; a missing one is copied from
+# $PVR_FW_BLOB when that names a readable file; else one error naming PVR_FW_BLOB.
+place_fw_blob() {
+    local dst=$1/driver/src/fw/pvr_fw_blob.h src=${PVR_FW_BLOB:-}
+    if [ -e "$dst" ]; then
+        [ -f "$dst" ] && [ -r "$dst" ] || die "$dst exists but is not a readable file"
+        return 0
+    fi
+    [ -n "$src" ] || die "driver/src/fw/pvr_fw_blob.h missing and PVR_FW_BLOB is not set: set PVR_FW_BLOB to a generated pvr_fw_blob.h (driver/tools/mkfwblob.sh; never commit it)"
+    [ -f "$src" ] && [ -r "$src" ] || die "driver/src/fw/pvr_fw_blob.h missing and PVR_FW_BLOB=$src is not a readable file"
+    mkdir -p "${dst%/*}" || die "cannot create ${dst%/*}"
+    # -n: never overwrite, even if the header appeared meanwhile
+    cp -n "$src" "$dst" && [ -s "$dst" ] || die "cannot copy PVR_FW_BLOB=$src to $dst"
+    echo "common-images: copied PVR_FW_BLOB=$src to driver/src/fw/pvr_fw_blob.h"
+}
+if [ "${1:-}" = --place-fw-blob ]; then
+    [ $# -eq 2 ] || die "usage: $0 --place-fw-blob <checkout>"
+    place_fw_blob "$2"
+    exit 0
+fi
 DRY=0 CASES= PIPE=0
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -80,7 +114,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -z "$CASES" ] || [[ $CASES =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--cases takes comma-separated case numbers, not '$CASES'"
-[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|imx8mp> <table> <img-dir> [LABEL...]"
+[ $# -ge 3 ] || die "usage: $0 [--dry-run] [--cases LIST] [--pipe] <am62p|pi4|pi5|imx8mp> <table> <img-dir> [LABEL...]"
 BOARD=$1 TABLE=$2 OUT=$3
 shift 3
 case "$BOARD" in
@@ -96,7 +130,13 @@ pi4)
     ZBOARD=rpi_4b
     ARM=()
     MARKER='board: PM watchdog resets' ;;
-*) die "board must be am62p, pi4 or imx8mp, not '$BOARD'" ;;
+pi5)
+    ZBOARD=rpi_5
+    # the board71 gl_test record's build line (cf5b732e1): -Werror; gpu-v3d71
+    # (CONFIG_YAKOGL_GPU_V3D71) comes from the samples' boards/rpi_5.conf
+    ARM=(-DYAKOGL_WERROR=ON)
+    MARKER='board: PM watchdog resets' ;;   # rpi_wdog.c, shared with the Pi 4
+*) die "board must be am62p, pi4, pi5 or imx8mp, not '$BOARD'" ;;
 esac
 [ -z "$CASES" ] || [ "$BOARD" != imx8mp ] || die "--cases: gl_test has no case-list option (the i.MX8MP)"
 NEW_MARKER='board: watchdog armed'
@@ -131,7 +171,7 @@ row_args() {
         if [ -n "$CASES" ]; then
             case "$BOARD" in
             am62p) ARGS+=("-DCONFIG_GL_TEST_CASES=\"$CASES\"") ;;
-            pi4) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
+            pi4 | pi5) if [[ $CASES == *,* ]]; then ARGS+=("-DCONFIG_V3D_GL_TEST_CASES=\"$CASES\"")
                  else ARGS+=("-DCONFIG_V3D_GL_TEST_CASE=$CASES"); fi ;;
             esac
         fi ;;
@@ -168,14 +208,14 @@ if [ "$DRY" = 1 ]; then
     exit 0
 fi
 
+# the AM62P firmware header first: its error is the one a fresh clone meets
+if [ "$BOARD" = am62p ]; then
+    place_fw_blob "$REPO"
+fi
 : "${ZEPHYR_WS:?set ZEPHYR_WS to the west workspace (it holds zephyr/)}"
 [ -d "$ZEPHYR_WS/zephyr" ] || die "$ZEPHYR_WS/zephyr does not exist"
 [ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
 command -v west > /dev/null || die "west not on PATH (set WEST_VENV)"
-if [ "$BOARD" = am62p ]; then
-    [ -f "$REPO/driver/src/fw/pvr_fw_blob.h" ] ||
-        die "driver/src/fw/pvr_fw_blob.h missing: generate it with driver/tools/mkfwblob.sh (never commit it)"
-fi
 # each input a selected row needs, checked before the first build
 need=$(selected "$@" | cut -f2 | sort -u)
 if grep -qx glmark2 <<<"$need" && [ ! -f "${GLMARK2_SRC:-}/src/default-benchmarks.h" ]; then

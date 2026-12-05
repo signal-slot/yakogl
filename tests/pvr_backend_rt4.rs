@@ -3,7 +3,8 @@
 //! The PowerVR back end at four colour targets (item pvr-backend of plan
 //! #368; docs/notes/mrt4-v3d-pvr.md sections 2.2 and 2.3; docs/es3-cts-
 //! failures.md RC14), through the GL core and the REAL back end on a host
-//! platform, under the stand-in `backend::HOST_DRAW_TARGETS`.
+//! platform, at the count its test knob `pvr_debug_set_draw_targets(n)`
+//! sets.
 //!
 //! The back end decides in one place (`pvr::backend::eot_four_rt`, from
 //! `backend::draw_targets()`) whether it draws four targets; the driver's
@@ -11,7 +12,7 @@
 //! `pvr_backend_init` latches the end-of-tile pairs of every render's data
 //! (`pvr_backend_eot_pairs`). Pinned here:
 //!
-//! - with the stand-in at 4: a four-output draw into four RGBA8 targets
+//! - with the knob at 4: a four-output draw into four RGBA8 targets
 //!   kicks `num_rt` 4 with four PBE states on registers 0-3; the end-of-tile
 //!   data of a one-, three- and four-target render, and of the partial
 //!   render, is generated for four pairs, the unused ones zero; a 64-bit
@@ -19,8 +20,12 @@
 //!   gives it; a glClearBuffer of draw buffer 3 loads render targets 0-2 and
 //!   writes render target 3 alone, by a clear-attach program whose one
 //!   output write is register 3;
-//! - with the stand-in at 0 (the build's own three): three pairs for every
-//!   render, three targets at most, as before item pvr-backend.
+//! - with the knob at 0: the build's own count, four
+//!   (`backend::DRAW_TARGETS` on the PowerVR in the ES 3.0 report), so four
+//!   pairs as well;
+//! - with the knob at 3 (the three-target back end, what a `report-es2`
+//!   build is): three pairs for every render, three targets at most, as
+//!   before item pvr-backend.
 //!
 //! The platform is the one of tests/es3_mrt4_clear_pvr.rs (host memory, the
 //! C command generators stood in for). The pixel-event generator records the
@@ -29,11 +34,12 @@
 //! platform's memory. Not measurable on the host: what the PBE stores.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_backend_rt4
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_backend_rt4
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -46,7 +52,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::buffer::glBindBuffer;
@@ -531,13 +536,13 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// The one context of the file, with `targets` draw targets stood in (0:
-/// the build's own three) and the back end brought up for it: a change of
+/// The one context of the file, with `targets` draw targets set by the test
+/// knob (0: the build's own count) and the back end brought up for it: a change
 /// count restarts the back end, as a board brings the driver and the back
 /// end up after the knob. The tests take turns.
 fn rig(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    yakogl::backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(targets));
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {
@@ -714,7 +719,12 @@ fn the_decision_follows_the_draw_target_count() {
     assert_eq!(pvr_backend_eot_pairs(), 4);
     drop(_g);
     let _g = rig(0);
-    assert!(!eot_four_rt(), "the build's own three");
+    assert_eq!(yakogl::backend::DRAW_TARGETS, 4);
+    assert!(eot_four_rt(), "the build's own four");
+    assert_eq!(pvr_backend_eot_pairs(), 4);
+    drop(_g);
+    let _g = rig(3);
+    assert!(!eot_four_rt(), "three draw targets");
     assert_eq!(pvr_backend_eot_pairs(), 3);
     assert_eq!((eot_pds_pairs(false), eot_pds_pairs(true)), (3, 4), "pvr_render_eot_pds_pairs");
 }
@@ -823,7 +833,7 @@ fn every_render_carries_four_pairs_at_four_targets() {
 /// three at three.
 #[test]
 fn the_partial_render_carries_the_frames_pairs() {
-    for (targets, want) in [(4u8, 4u32), (0, 3)] {
+    for (targets, want) in [(4u8, 4u32), (0, 4), (3, 3)] {
         let _g = rig(targets);
         pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
         fbo(&[GL_RGBA8]);
@@ -842,8 +852,10 @@ fn the_partial_render_carries_the_frames_pairs() {
 /* ---- 64-bit targets: register pairs --------------------------------------------- */
 
 /// An RGBA16F target takes two output registers starting at an even one,
-/// exactly where `mrt_layout::register_layout` places it; a layout that runs
-/// past register 3 stops emitting at the target `register_layout` refuses.
+/// exactly where `mrt_layout::register_layout` places it. A layout that runs
+/// past register 3 (RGBA16F + RGBA8 x3) was drawn short, stopping at the
+/// target `register_layout` refuses, until item pvr-budget-fb (plan #368)
+/// made it GL_FRAMEBUFFER_UNSUPPORTED: it is not drawn, its clear refused.
 /// Cleared frames (the back end's own programs, no shader variant needed).
 #[test]
 fn sixty_four_bit_targets_take_the_register_layouts_pairs() {
@@ -854,7 +866,6 @@ fn sixty_four_bit_targets_take_the_register_layouts_pairs() {
         &[GL_RGBA8, GL_RGBA8, GL_RGBA16F],
         &[GL_RGBA16F, GL_RGBA16F],
         &[GL_RGBA8, GL_RGBA16F],
-        &[GL_RGBA16F, GL_RGBA8, GL_RGBA8, GL_RGBA8],
     ] {
         fbo(formats);
         let f = clear_all();
@@ -862,18 +873,40 @@ fn sixty_four_bit_targets_take_the_register_layouts_pairs() {
         let d: Vec<u8> = formats.iter().map(|&x| dwords(x)).collect();
         let (pairs, words) = &f.eot[0];
         assert_eq!(*pairs, 4, "{formats:x?}");
-        let (n, want): (usize, Vec<(u32, u32)>) = match register_layout(&d) {
-            Ok(l) => (d.len(), (0..d.len()).map(|i| (u32::from(l.place[i].source_pos()), i as u32)).collect()),
-            Err(yakogl::pvr::mrt_layout::LayoutError::OutputRegs { target, .. }) => {
-                let target = target as usize;
-                let l = register_layout(&d[..target]).expect("the prefix fits");
-                (target, (0..target).map(|i| (u32::from(l.place[i].source_pos()), i as u32)).collect())
-            }
-            Err(e) => panic!("{formats:x?}: {e:?}"),
-        };
+        let l = register_layout(&d).unwrap_or_else(|e| panic!("{formats:x?}: {e:?}"));
+        let (n, want) =
+            (d.len(), (0..d.len()).map(|i| (u32::from(l.place[i].source_pos()), i as u32)).collect::<Vec<_>>());
         assert_eq!(f.kicks[0].frag.num_rt as usize, n, "{formats:x?}: emitted targets");
         assert_eq!(emits(words, n), want, "{formats:x?}: source_pos per register_layout");
     }
+    /* past register 3: an incomplete framebuffer, nothing kicked */
+    let formats = [GL_RGBA16F, GL_RGBA8, GL_RGBA8, GL_RGBA8];
+    let d: Vec<u8> = formats.iter().map(|&x| dwords(x)).collect();
+    assert!(register_layout(&d).is_err(), "{formats:x?}");
+    // SAFETY: plain GL calls; room for the names.
+    unsafe {
+        let mut fb = 0;
+        glGenFramebuffers(1, &mut fb);
+        glBindFramebuffer(GL_FRAMEBUFFER, fb);
+        for (i, f) in formats.iter().enumerate() {
+            let mut rb = 0;
+            glGenRenderbuffers(1, &mut rb);
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorage(GL_RENDERBUFFER, *f, SIZE, SIZE);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, ATT[i], GL_RENDERBUFFER, rb);
+        }
+        glDrawBuffers(4, ATT.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_UNSUPPORTED, "{:?}", logs());
+        assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
+    }
+    let f = frame_of(|| {
+        // SAFETY: plain GL calls.
+        unsafe {
+            glClear(GL_COLOR_BUFFER_BIT);
+            assert_eq!(glGetError(), GL_INVALID_FRAMEBUFFER_OPERATION);
+        }
+    });
+    assert!(f.kicks.is_empty(), "{formats:x?}: {:?}", logs());
 }
 
 /* ---- glClearBuffer of draw buffer 3 ------------------------------------------------ */
@@ -949,14 +982,14 @@ fn a_clear_of_an_integer_buffer_3_is_kicked() {
     assert_ne!(f.kicks[0].frag.pbe_word[3], [0, 0]);
 }
 
-/* ---- the stand-in at 0: today's three ---------------------------------------------- */
+/* ---- the stand-in at 3: the three-target back end ---------------------------------- */
 
-/// Without the stand-in the back end is the three-target one it was: three
+/// At three draw targets the back end is the three-target one it was: three
 /// end-of-tile pairs for every render, at most three targets a kick, the
 /// three-target program's info word.
 #[test]
-fn without_the_stand_in_three_targets_and_three_pairs() {
-    let _g = rig(0);
+fn at_three_draw_targets_three_targets_and_three_pairs() {
+    let _g = rig(3);
     assert_eq!(pvr_backend_eot_pairs(), 3);
     for n in [1usize, 3] {
         fbo(&[GL_RGBA8; 3][..n]);

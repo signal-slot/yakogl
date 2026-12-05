@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): dEQP-GLES2 uniform array refusals, study
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5bb4c7e8`, `93bca01`, `01a23cd7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #377 item `study-uniarray` (phase 1, study only: no code, no reference);
 section 7 and the settled points of sections 3, 4 and "Open" are the item
 `ref-uniarray`'s references.
@@ -445,6 +447,327 @@ Left (pins unchanged):
 |---|---|---|
 | `struct_member_fs` | `FsUniform` | the mediump fragment walk's leaf for the int member converted, `S32_TO_F32 r0, u3.w1` then `FADD.f32 r0.h0, r0^, 0x0.neg`, paired by `MKVEC.v2i16` with the narrowed fp32 member `b[1]` (`FADD.f32 r1.h0, u3.w0, 0x0.neg`); the other two members `V2F32_TO_V2F16 r0, u2.w0, u2.w1` |
 | `struct`, `api_float` | `ColourForm` / `FsUniform` | `compare_float`'s `abs` and `?:` (Mesa's `FMAX` of the abs values and one `FCMP`), constop's fragment compare tree |
+
+## 11. What landed (lower-uniform-rest3)
+
+spike-uniform-rest3's patch (nir.rs `array_element` for int and bool
+arrays, `vs_b2f_and`, the `bvec2 ==` reduction; nir_fs.rs `vectorise`'s
+`MKVEC.v2i16` of two uniforms' halves; select.rs) was already at the
+integration tip 7f72cb46, with its pin moves, so this item adds none of it.
+It lowers the two `value.initial` vertex references of
+`tests/mali_deqp_vsuarr.rs` that compiled with other words than Mesa's,
+both now byte-equal and un-ignored:
+
+- **`init_int`** (`mediump int u_var[3]`, each `== 0`). The FAU slots
+  were right: `fau.rs` `push_ubo` pushes the words in ascending order, so
+  `u_var[0]` is FAU 11 in ours and Mesa's. What differed was the order of
+  the first `umax`: Mesa's is `umax(u_var[1], u_var[0])` (`MOV.i32 r0,
+  u5.w1`, then `CSEL.u32.gt r0, u6.w0, r0^, u6.w0, r0^`). nir.rs
+  `vs_zero_and` now puts the word of the later load first when both
+  operands are words of two different loads. Lanes of one load (an ivec's
+  x and y, deqp_vs16ref_uapi_ivec3) keep x first.
+- **`init_bool`** (`bool u_var[3]`, each `== false`). Mesa ORs the
+  elements and negates once: `iand(inot(a), inot(b))` is `inot(ior(a, b))`,
+  whose `b2f` is `bcsel(ior, 0.0, 1.0)`: `MOV.i32 r0, u5.w1`,
+  `LSHIFT_OR.i32 r0, u6.w0, 0x0.b00, r0^`, `LSHIFT_OR.i32 r0, r0^,
+  0x0.b00, u6.w1`, `CSEL.u32.eq r0, r0^, 0x0, 0x3F800000, 0x0`. nir.rs
+  `vs_b2f_and` builds it when both booleans of the product are negated:
+  two words go later first, and a computed value goes before a word. The
+  product it returns reads as negated again, so the chain goes on.
+
+No other byte-compare moved: every `tests/mali_deqp_*.rs` and
+`mali_glmark2_corpus` pass, and the glmark2 fixture is unchanged.
+`init_bvec4`, `init_ivec4` and `init_multi` still stopped at `Arith`
+there (since lifted by plan #387's VA1, see below), and
+`init_mat4`, `init_struct_mat` and `init_nested_mat` at `UniformArray`
+(pins unchanged).
+
+**Later: `init_bvec4`, `init_ivec4`, `init_multi` (plan #387 VA1,
+00ec223e).** All three are byte-equal and un-ignored in
+`tests/mali_deqp_vsuarr.rs`. The shape is a vector `==` against zero over
+every element of an int or bool vector array. nir.rs `vs_reduce` cuts it
+from the last lane first, as Mesa's lower_reduction does: one `umax` chain
+and one `ieq(…, 0)` for ints, one `ior` chain negated once for bools.
+nir.rs `vs_mask_tree` joins the products of the compare results in the
+order of Mesa's select nest. `docs/notes/mali-vsuarr-lowering.md` section 6
+has the details. spike-vsuarr-rest2's narrower patch for the same cases
+was not needed. `deqp_vsuniarr2_ivec3_part`'s vertex shader compiles; it is
+pinned in `DIFFERS` because its fragment shader still differs. `struct` and `api_float` of this family are as
+section 10 left them.
+
+## 12. What landed (lower-uniarray-rest)
+
+spike-uniarray-rest measured 'a uniform array' as the first refusal of 53
+cases at c04d3fde: array_in_struct 30, mat_array 21 and bool_array 2. Its
+patch admitted matrix arrays and added an `fmax` tree rule. Plan #387's
+mali-train-3b step VA2 (`docs/notes/mali-vsuarr-lowering.md` section 7)
+already landed the plain mediump matrix arrays (`init_mat4`, `mat4`,
+`mat3_part`, `unif2 arr_mat_array`), so this item adds what was still
+missing: the struct-member matrices (VA3) and the tree of a statement chain
+whose factors are products of different sizes. HOST-ONLY: the bytes were
+compared with the Mesa 26.2.1 drm-shim references. No board ran them.
+
+- **A struct's mediump matrix member** (`nir.rs` `member16`), an array or
+  not. Mesa's block holds it as fp32 words (lower_precision keeps a
+  struct's members fp32), and the mediump compares that read it narrow it.
+  Each aligned pair of a column is one `V2F32_TO_V2F16` (`MOV.i32 r0,
+  u6.w0`, `V2F32_TO_V2F16 r0, u5.w1, r0^`). The walk makes the narrowing
+  at the load and widens each lane with its own `f2f32` (left to `dce`),
+  the same way it handles an fp16 uniform. `vs_is_uniform16` and
+  `vs_vectorize16` take the narrowed pair as an fp16 uniform's word, which
+  gives `FADD_IMM.v2f16 r0, r0^, #pair`. `move_members16` puts a column's
+  narrowings together right before their first reader, where
+  lower_precision's one `f2fmp` of the column stands. The member's
+  precision comes from the interface (`mod.rs` `member_precision`, which
+  also reads nested struct bodies and arrays of structs:
+  `u_var.m1.ms2[0].mss0`). The vertex precision rule accepts such a matrix
+  member, and so does the link's probe of the vertex constants
+  (`lowered_vs_constants`). Without that, the varying stays interpolated
+  where Mesa loads it `.src_flat32`.
+- **The tree** (`mali/andtree.rs`, `nir.rs` `vs_model_tree`). A statement
+  chain `v *= compare_mat4(..); v *= compare_mat2(..)` is not the join of
+  each product's own tree. Mesa takes the first product apart:
+  `FMAX(FMAX(FMAX(m0, m1), c3), FMAX(c2, FMAX(c0, c1)))` (`unused_mat2`). In
+  a chain of eight (`struct_mat`) the later mat4s keep their own tree. That
+  follows from the order of `nir_algebraic_impl`'s worklist (last
+  instruction first, a replacement's users visited again at the end, its
+  new instructions only in the next run) and the rules nir_opt_algebraic.py
+  has for these products (:161, :292, :926, :980, :1163, :1679, :1695,
+  :2486). `andtree.rs` models exactly that on the GLSL front end's program
+  (each function's calls before the product of their results). The model
+  gives the tree and the order its `fmax`es stand among the compares, and
+  `vs_model_tree` builds the joins in that order, each one after the one
+  before it. The model was checked by hand against the trees of
+  `init_mat4`, `vsuniarr_mat4`, `unused_mat2`, `struct_mat` and
+  `nested_mat`. The walk records each expression product of fp16 compares
+  (`ExprProd`, `vs_note_expr`) so that the statement chain can take it
+  apart. A statement chain of fp16 compares with a product among its
+  factors uses the model. Any other chain keeps `vs_mask_tree`.
+- **Kept refused:** a mediump non-matrix float member read beside a
+  narrowed matrix member stays fp32 in this walk, where Mesa narrows it
+  lane by lane (`FADD.f32 r.h0`, `MKVEC.v2i16`). Such a shader is refused
+  with this text (`Nir::members16`) rather than compiled to other words.
+  That covers `vsuniarr2 struct_mat4_arr` (`float m0`) and
+  `struct_vec3_mat2` (`vec3 m0[1]`). Lowered since section 14: the
+  pairing follows the load pieces, and `members16` refuses nothing now.
+
+Byte-equal now and un-ignored: `vsuarr init_struct_mat` and
+`init_nested_mat`, and `vsuniarr struct_mat`, `nested_mat` and
+`unused_mat2`. These references were drawn with their struct members set,
+so the tests compare with those values (`differences_members`). Still
+ignored in `tests/mali_deqp_vsuniarr2.rs`: `struct_mat4_arr` and
+`struct_vec3_mat2` (this text, the rule above); `struct_nested` (moved to
+"an integer or boolean value": `compare_bool` and `compare_ivec3` beside
+float compares in one chain); `mat2_struct`, `mat4_mixed` and `bvec3_part`
+(int and bool compares in a float chain, unchanged); `ivec3_part` (its
+fragment shader). No glmark2 verdict moves (`mali_glmark2_corpus` on the
+69-shader corpus; `MALI_GLMARK2_WRITE=1` leaves the fixture
+byte-identical), and no `tools/mali/corpus-verdicts.sh` verdict moves.
+
+Left: a mediump float or vector member narrowed lane by lane (the
+`members16` rule), and a mixed chain of float, int and bool compares under
+the model (`mat4_mixed`: the int and bool conditions join the `iand` tree
+as 32-bit booleans; the model would need `ieq`/`inot`/`umax` leaves).
+
+## 13. `runtime_index` (lower-uniarr-dynidx, from spike-res5)
+
+The uniarray shape `runtime_index` is 9 cases at 14e7a742, all
+NotSupported on the board. It has two sub-shapes.
+
+- **A, 1 case:** `shaders.indexing.uniform_array.float_dynamic_read_vertex`.
+  It is lowered. The vertex walk's `uniform_idx16` (nir.rs) takes a mediump
+  `float` array's element as well as the vec2, vec3 and vec4 forms. The
+  block holds a float element as one fp16 half in a word of its own, the
+  same stride as a vec2's. So the offset is the vec2 form's: `LSHIFT_OR.i32`
+  by 2, then `IADD_IMM.i32` of the array's byte offset. The load
+  (select.rs `idx16_fetch`) is `LD_PKA.i16`, not `.i32`, and it is sunk to
+  the element's first reader as before.
+  - Reference: `tools/mali/testdata/deqp_res_runtime_index_float_dyn_vs`,
+    made by `tools/mali/deqp_ref.sh` (the default, shim, instrument). The
+    pair is the vec2 case's text with the float type, as
+    `createUniformArrayCase` writes it (`float(0.0)`,
+    `vec4(res, 0.0, 0.0, 1.0)`).
+  - `gl_ref.py` sets no array element (`u_arr[4]` at location -1), so the
+    array's words are 0 in the draw. The int indices are set (16, 32, 48,
+    64).
+  - Test: `tests/mali_deqp_uniarr_dyn.rs` `float_dyn_vs` is byte-equal.
+    Both halves of the patch are needed: without the `.i16`, `vs.varying`
+    differs in its words (35 against 35).
+  - No glmark2 verdict moves (`mali_glmark2_corpus` passes unchanged).
+- **B, 8 cases:** `{float,vec2,vec3,vec4}_dynamic_loop_read_{fragment,vertex}`,
+  `for (int i = 0; i < ui_four; i++) res += u_arr[i];`. This is still
+  refused with `a uniform read at a run-time index other than ...` (the
+  pins in `tests/mali_deqp_loops2.rs` `fs_idx_uni_float` and
+  `fs_idx_uni_vec4`, and in `tests/mali_deqp_idxloc.rs`
+  `deqp_idxloc_fs_uni_vec3`, are unchanged). The loop's bound is a uniform,
+  so the walk keeps it. Mesa unrolls it partially:
+  `find_array_access_via_induction` takes `u_arr[i]`'s deref as a guess of
+  4 trips, the same as a local array's (`read_trips`, the
+  `deqp_loops2_fs_idx_tmp_float_dldl` ladder of `ICMP_OR.s32.lt` against
+  `ui_four`). The fragment reference `deqp_loops2_fs_idx_uni_float` is 30
+  words.
+  - What it needs: `array_trips` (nir_fs.rs) must also take a
+    `LoadUniformIdx` indexed by the counter, not only the local-array
+    ladder. Each guarded pass must read its element at the folded counter
+    (a constant-index read). The pass past the end must read element 4,
+    which is a UBO word past the array, not the local array's undefined
+    NaN, so `past_end_lanes` needs a uniform form. The vertex side needs the
+    same in the VS kept-loop path (nir.rs).
+  - References still to make: FS vec2 and the four VS loop pairs.
+  - This was left as too large for this item (see the handoff of
+    lower-uniarr-dynidx). The fragment float case is lowered now
+    (section 15).
+
+## 14. Mediump struct members paired by load pieces (lower-vsuniarr2-struct)
+
+spike-vsuniarr2-struct found the rule; this item lands it. HOST-ONLY: the
+bytes were compared with the Mesa 26.2.1 drm-shim references. No board ran
+them.
+
+- **The rule.** Mesa does not narrow a mediump struct member's fp32 words
+  (`V2F32_TO_V2F16`) by column. It pairs them by the load pieces that the
+  block's alignment cuts (select.rs `UboLayout::load_of`) and the
+  vectorizer then joins (`UboLayout::join_loads`). Each joined load is cut
+  into pairs from its first word. A column or a vec3 that starts at an odd
+  block word therefore pairs across columns. In `struct_mat4_arr`,
+  `m1[1]` is words 17-32: word 17 alone, then 18-19, then 20-21 (columns 0
+  and 1), and so on, with word 32 alone. A word with no partner is
+  `FADD.f32 r.h0, u.w, 0x0.neg`, and `MKVEC.v2i16` rebuilds each column's
+  lane pairs (`MKVEC.v2i16 r1, r1^.h0, r2.h0` for column 0's x and y).
+- **The walk** (nir.rs, the `LoadUniform` arm). A mediump matrix member's
+  column (`member16`) is now loaded as fp32 words and marked as a float
+  member's are (`member_f16`, and `member_mat` for the column). It is
+  narrowed one word at a time where a mediump operation reads it
+  (`vs_member_lane16`, through the mediump local of `compare_mat4`). The
+  old path is left for a highp matrix array passed to mediump parameters
+  only (`highp_arr`): one `V2F32_TO_V2F16` per aligned column pair, as
+  before. `pair_narrowings` joins the one-word narrowings by the loads, as
+  it already did for float members. Before that, `rebuild_together` makes
+  a column's rebuilt `vec2`s (two for a mat4's column, one for a mat2's)
+  stand together right before the first reader of any of them. That is
+  where lower_precision's one 16-bit vector of the column stood: both
+  `MKVEC.v2i16`s, then the two `FMAX.v2f16`s.
+- **The latent bug in `join_loads`.** It joined at most 8 loads
+  (`MAX_JOINED`) out of the first 64, and dropped the rest without a word.
+  That did not matter while a column was narrowed whole. Once member words
+  are narrowed alone, `vsuarr init_struct_mat` (104 member words) needs
+  about 40 joins, and past the eighth its words stayed `FADD.f32 .h0`.
+  The limits are now 256 loads (`JOIN_LOADS`, every word of a
+  `MAX_LAYOUT_ROWS` block alone) and `JOIN_LOADS / 2` joins.
+- **The refusal.** `Nir::members16` is a plain flag now (a matrix member
+  was read). It refuses nothing: a float member beside a matrix member is
+  not refused with `UniformArray` any more. It still keeps the boolean
+  worklist model away from such a chain (`struct_nested`).
+- **Test values.** Both references were drawn with their struct members
+  set, so they joined `STRUCT_VALUES` in `tests/mali_ref/mod.rs`.
+
+Byte-equal now and un-ignored in `tests/mali_deqp_vsuniarr2.rs`:
+`struct_mat4_arr` and `struct_vec3_mat2`. Unchanged and still byte-equal:
+`vsuarr init_struct_mat` and `init_nested_mat`, and `vsuniarr struct_mat`,
+`nested_mat` and `unused_mat2`. Every `tests/mali_deqp_*.rs` passes, and so
+do `mali_glmark2_corpus` (no verdict moves, so the fixture and
+`tools/mali/corpus-verdicts.txt` are unchanged) and `--lib
+shaderc::online::mali`. Still pinned: `struct_nested` (an integer or
+boolean value), `mat2_struct` and `bvec3_part` (a gl_FragColor lane), and
+`ivec3_part` (`DIFFERS`, its fragment shader).
+
+Not done: the zero-constant `fabs` vectorization the spike tried
+(`deqp_unitype_vsapi_struct`) is still out.
+
+## 15. `runtime_index` sub-shape B, dynamic loop reads (lower-uniarr-dynloop)
+
+spike-uniarr-dynloop found the rule; this item lands it. HOST-ONLY: the
+bytes were compared with the Mesa 26.2.1 drm-shim reference. No board ran
+it.
+
+- **The rule** (nir_fs.rs). `array_trips(read = true)`, so `read_trips`,
+  now returns a uniform array's length when the loop body reads one
+  component of it (`LoadUniformIdx`, `comps == 1`) at the loop's counter
+  (`uniform_read_by_counter`). Mesa's `find_array_access_via_induction`
+  takes the uniform's deref as it takes a local array's. So the loop is
+  unrolled by the length as `deqp_loops2_fs_idx_tmp_float_dldl` is: each
+  pass behind its `ICMP_OR.s32.lt` against `ui_four`, and one pass past
+  the end. Each pass's read is the constant-index read (the fold at the
+  `LoadUniformIdx` arm of `walk_nodes`).
+- **The pass past the end.** `reads_array` counts a `LoadUniformIdx` as an
+  array read, so `past_end_lanes` gives the fp16 NaN (`PAST_END_NAN`) for
+  the lanes that pass stores, as for a local array. The constant-index
+  fold still clamps the index 4 to 3, but that read is never used: the
+  lanes are overwritten.
+- **Uniform speculation.** `Fs::uni_read16` (a mediump shader whose
+  `read_trips` loop reads a uniform array) turns off uniform reads in the
+  front end's `peephole_select` call (`PEEPHOLE_LIMIT_GL`). Each pass's
+  guard then stays a branch until bifrost's call, as in Mesa's ladder.
+  The flag covers the whole shader. That fits the dEQP shapes measured,
+  but a shader that also holds other small `if`s reading uniforms would
+  see them kept as branches. No pin moved.
+
+Byte-equal now: `deqp_loops2_fs_idx_uni_float`
+(`float_dynamic_loop_read_fragment`), in `tests/mali_deqp_loops2.rs`
+`MATCHED`. No glmark2 verdict moves: `mali_glmark2_corpus` was run on the
+69-shader corpus with `MALI_GLMARK2_WRITE=1`, and the fixture stayed
+byte-identical. `--lib shaderc::online::mali` passes.
+
+Still refused, with their pins unchanged (`a uniform read at a run-time
+index other than ...`):
+
+- `vec4_dynamic_loop_read_fragment`: `deqp_loops2_fs_idx_uni_vec4`.
+- `vec3_dynamic_loop_read_fragment`: `deqp_idxloc_fs_uni_vec3`.
+- `vec2_dynamic_loop_read_fragment`: it has no reference yet.
+
+A vector element is not taken by `uniform_read_by_counter`. Its passes need
+the pass-3 select rule (the spike's word), which is not lowered. The four
+vertex cases `{float,vec2,vec3,vec4}_dynamic_loop_read_vertex` are still
+refused (measured by spike-uniarr-dynloop on pair texts rebuilt from the
+existing references; this item did not measure them again). They need the same rule in the vertex walk's kept-loop path
+(nir.rs), and none of them has a reference yet.
+
+## 16. The fragment chains of `bvec3_part` and `mat2_struct` (lower-vsuniarr2-rest)
+
+HOST-ONLY: the bytes were compared with the Mesa 26.2.1 drm-shim
+references. No board ran them.
+
+- **The shape.** Both vertex shaders compile since plan #387 IVS3. The
+  pair then stopped at the fragment shader's `result *= compare_X(..)`
+  chain: 16-bit compares (`compare_vec3`; two `compare_mat2` and a
+  `compare_mat3`) and then 32-bit `bvec` masks, with the varying kept.
+- **What took it.** Plan #387 F2C-5's `Fs::mix_product` builds this
+  product already. It pairs the masks from the top, the later mask first,
+  and a 32-bit mask first widens the other (`S16_TO_S32`, `LSHIFT_AND.i32`).
+  Then comes the 16-bit select of the narrowed lane (`FADD.f32 r1.h0`,
+  `MUX.v2i16`). `Fs::mix_measured` refused both arrangements only because
+  they were not among the measured ones (docs/notes/mali-fcf2c-lowering.md
+  10.3). It now lets through two more:
+  - a `vec3` compare with constants, then two int or bool masks
+    (`bvec3_part`: `iand(iand(b3, b1), widened(vec3))`);
+  - two `mat2` and a `mat3` compared with zeros, then an int or bool mask
+    (`mat2_struct`: `iand(iand(b, widened(mat3)), widened(fmax(mat2[2],
+    mat2[0])))`; the `mat3`'s columns are `fmax(c2, fmax(c0, c1))`, F2C-2's
+    level rule).
+  Each is measured on its one reference, so the gate matches its lane
+  counts and zeros exactly.
+- **Test values.** `mat2_struct` was drawn with its struct members set, so
+  its test compares through `mali_ref::differences_members(.., true)`,
+  local to `tests/mali_deqp_vsuniarr2.rs`.
+
+Byte-equal now and un-ignored: `vsuniarr2 bvec3_part` and `mat2_struct`.
+No other pin moved: every `tests/mali_deqp_*.rs`, `mali_glmark2_corpus` (the
+fixture and `tools/mali/corpus-verdicts.txt` are unchanged) and `--lib
+shaderc::online::mali` pass.
+
+An earlier attempt at this item (branch of task 01a23cd7, not landed) built
+the same words through `Fs::lane_select_product` and a `cmp_joined` column
+rule. Main's F2C-5 and F2C-2 landed in the meantime and cover both, so only
+the arrangement gate is left from it.
+
+Still pinned in `tests/mali_deqp_vsuniarr2.rs`:
+
+- `struct_nested`: 'an integer or boolean value', from the vertex shader.
+  `Nir::members16` keeps the boolean worklist model away from a chain that
+  reads a struct's `mat3` member, whose narrowing here is not Mesa's.
+- `ivec3_part` (`DIFFERS`): Mesa loads the varying first
+  (`LD_VAR_BUF_IMM`, `FADD.f32 .h0`) and then compares the uniform words.
+  Ours compares them before the load.
 
 ## Open
 

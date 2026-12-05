@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: the CPU depth resolve works on whole rows
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6e0c2263`, `0d21ab47`, `c5f10ea9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs`) turns the D24S8 depth
 surface of a depth texture into the texture's floats on the CPU. glmark2
 `shadow` and `refract` do it once a frame (`docs/notes/imx8mp-glmark2-cpu.md`,

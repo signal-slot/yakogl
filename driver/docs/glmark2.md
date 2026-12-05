@@ -26,7 +26,7 @@ commit each was measured at are in `README.md` (the glmark2 Status table) and
 **What the sample's own verdict checks, and what it does not.** The
 `glmark2: PASS` line (`board_finish`) and the record's status are a pass when
 at least one scene ran, **no scene failed** (set-up failed) and the score is
-not 0 (`driver/samples/zephyr/glmark2/src/main.cpp:1662`). It does **not**
+not 0 (`pass` in `run()`, `driver/samples/zephyr/glmark2/src/main.cpp`). It does **not**
 fail on an unsupported scene (the run prints "no scene failed; N unsupported,
 left out of the score (not a pass or a fail)"), on a GL error or an
 incomplete-texture draw (counted and printed, never a verdict), on a scene
@@ -92,8 +92,8 @@ the results are in `tools/cts/RESULTS.md`):
   refract (2 of 33) are "Unsupported". glmark2's shadow also needs a
   depth-only framebuffer on the V3D (`DRAWS_WITHOUT_COLOUR`, gl_test case 177).
 - terrain needs vertex texture units. YakoGL reports 16
-  (`src/backend.rs:220-252`), except on the GC7000 when its `vs_units16`
-  switch is off.
+  (`GLES_VS_TEX_UNITS` in `src/backend.rs`, 16 on the GC7000 too; the
+  `gc_debug_vs_units16` switch that selected 8 is gone).
 
 ### The score
 
@@ -121,7 +121,9 @@ then after the scene's result line `glmark2-frame:` (the cost per frame),
 carries them) and `glmark2-picture:` (the picture value, below). An entry
 that is unsupported or failed prints `glmark2: entry N <scene>: unsupported`
 or `... failed, why <w>` and has no frame or picture line
-(`driver/samples/zephyr/glmark2/src/main.cpp:1210,1218`).
+(`log_scene_result` in `driver/samples/zephyr/glmark2/src/main.cpp`).
+At the end, from the score line on, one block that fits the record screen
+("The list at the end", below).
 
 ```text
 glmark2: upstream 22c527cb... (2023.01), size 800x600, args ""
@@ -135,12 +137,123 @@ glmark2: upstream 22c527cb... (2023.01), size 800x600, args ""
 =======================================================
                                   glmark2 Score: <n>
 =======================================================
-glmark2: score <n>: <r> scenes ran, <f> failed, <u> unsupported (33 list entries); window 800x600, shown yes, GPU resets <g>
-glmark2: GL errors raised <e>, draws that sampled an incomplete texture <i> (GL errors recorded <k>)
-[glmark2: GL error <k> of <e>: 0x.. in gl.., entry <n> ...]        (one per kept error, section 2)
-glmark2: PASS | glmark2: FAIL rc=<rc>                      (board_finish, src/main.cpp:1662)
-yk-record: 594b02.. ...                                   (kind APP: the verdict)
+glmark2: GL error <k> of <e>: 0x.. in gl.., entry <n>      (one per kept error, at most 8, below)
+glmark2: score <n>: <r> scenes ran, <f> failed, <u> unsupported (33 list entries)
+glmark2: 800x600, shown yes, GPU resets <g>, GL errors recorded <k>
+glmark2: GL errors raised <e>, draws that sampled an incomplete texture <i>
+glmark2-list:  0 build:use-vbo=false ran <fps> fps  1 ...  (two entries a line)
+glmark2-list: why 2-4: link: <reason>                      (each reason once)
+yk-record: 594b12.. ...                                   (kind GLMARK2: the verdict)
+glmark2: PASS | glmark2: FAIL rc=<rc>                      (board_finish)
 ```
+
+The banner and upstream's per-scene lines go to the C++ standard streams,
+which reach the UART but not `printk`: a board's record screen (the
+NanoPC-T6's) shows the sample's own lines only.
+
+### The list at the end (`glmark2-list:`)
+
+A run read from its record screen alone (the NanoPC-T6: no UART wired, the
+screen shows the console's last lines over the window,
+`driver/docs/nanopc-t6-display.md`, "The record screen") needs, per entry of
+the benchmark list, whether it ran and why not, on the last screen. Each
+scene prints six or more lines, so the per-scene lines never fit it. After
+the score banner the sample prints one block, worded by the driver crate
+(`driver/rust/src/board/glmark2_list.rs`, through `yd_gm_list_block`). The
+score lines come first:
+
+```text
+glmark2: score <n>: <r> scenes ran, <f> failed, <u> unsupported (33 list entries)
+glmark2: 800x600, shown yes, GPU resets <g>, GL errors recorded <n>
+glmark2: GL errors raised <n>, draws that sampled an incomplete texture <n>
+```
+
+then the list part. The NanoPC-T6's run of the default list on 2026-11-24
+halted in terrain (entry 22) on a fatal error, and the fatal path printed
+the list part; this is it, as the crate's test
+`the_board_run_of_the_default_list_reads_on_one_screen` words it:
+
+```text
+glmark2-list:  0 build:use-vbo=false     ran 120 fps      1 build:use-vbo=true      ran 121 fps
+glmark2-list:  2 texture:texture-filte.. failed link      3 texture:texture-filte.. failed link
+glmark2-list:  4 texture:texture-filte.. failed link      5 shading:shading=gouraud ran 121 fps
+glmark2-list:  6 shading:shading=blinn.. failed fragment  7 shading:shading=phong   failed fragment
+glmark2-list:  8 shading:shading=cel     failed fragment  9 bump:bump-render=high.. failed fragment
+glmark2-list: 10 bump:bump-render=norm.. failed fragment 11 bump:bump-render=height failed fragment
+glmark2-list: 12 effect2d:kernel=0,1,0.. failed fragment 13 effect2d:kernel=1,1,1.. ran 121 fps
+glmark2-list: 14 pulsar                  ran 121 fps     15 desktop:effect=blur     ran 121 fps
+glmark2-list: 16 desktop:effect=shadow   ran 121 fps     17 buffer:interleave=fal.. ran 120 fps
+glmark2-list: 18 buffer:interleave=fal.. ran 120 fps     19 buffer:interleave=true  ran 120 fps
+glmark2-list: 20 ideas                   failed vertex   21 jellyfish               failed fragment
+glmark2-list: 22 terrain                 no end
+glmark2-list: why 2-4: link: a texture coordinate other than a vec2 varying read whole or two cons..
+glmark2-list: why 6 8-11: fragment shader: a constant operation on or to a value that is not a fin..
+glmark2-list: why 7: fragment shader: a constant product in a shape Mesa's algebraic rules move or..
+glmark2-list: why 12: fragment shader: a fragment shader texture look-up beside another in a form ..
+glmark2-list: why 20: vertex shader: control flow (if, a loop, a return before the end) is not low..
+glmark2-list: why 21: fragment shader: a fragment shader operand of a form or in a place no refere..
+```
+
+- The score line ends at the list's size; the window, whether it was shown,
+  the GPU resets and the GL errors recorded follow on a line of their own.
+- Two entries a line, in list order. An entry is its index (as in the
+  `glmark2: entry N` and `glmark2-mem: entry N` lines), a name and the
+  result: `ran <n> fps` (the FPS integer of upstream's line), `failed
+  <step>` (vertex, fragment, link, file, other), `unsupported`, or `no end`
+  (the entry a run ended inside, below). The index is the entry's identity;
+  the name is a help, cut to its cell: the scene and the fewest of its
+  options that tell it from the other entries of the same scene (an option
+  every such entry sets first: `desktop:effect=blur`, not `blur-radius=5`).
+- Then each distinct failure reason once: the entries that share it (a run
+  of three or more as a range), the step in words and glmark2's first error
+  in the set-up without its own head (a refused shader's log, the linker's
+  log, or the error line). When the whole reason does not fit the line, its
+  last clause does (after its last `: `; for the online compiler's nested
+  log, the compiler's own words); still too long, it ends in `..`.
+- As many reasons as the rows left allow; when some are not shown, the last
+  line says `<n> more reasons not shown`. A list too long for its rows shows
+  its last entries under `<n> earlier entries not shown`.
+- A pass with unsupported entries ends the block with the "no scene failed;
+  N unsupported" line.
+
+**Why it fits.** The bound is the record screen's, named once in the crate:
+over the benchmark's 800x600 window (`WINDOW_W`, `WINDOW_H`) the screen
+draws 37 text rows of 100 characters (`record_screen::cols`, `rows`), the
+first the head and the last the record, so 35 for console lines
+(`record_screen::console_rows`, which the screen's own test ties to
+`Ring::draw`). Every line of the block is at most 100 characters, so none
+wraps. After the block `board_finish` prints at most 7 lines (the sample's
+record, an APP record when the GPU was reset, `shaderc: keep`, `yakogl:
+draws refused`, PASS or FAIL, `board: holding`, `board: screen state` on the
+T6), which leaves the block 28 lines: the three score lines, 24 for the list
+and its reasons, the pass line. The default list takes 17 rows of entries,
+so 7 rows of reasons. The crate's test `the_worst_run_fits_the_record_screen`
+holds the rule for the worst run: all 33 entries failed with reasons of
+their own (6 shown, then "27 more reasons not shown"), unsupported entries
+and an entry with no end, a pass, every counter at its largest, the
+`board_finish` lines at their largest: every line at most 100 characters
+and printable ASCII, the block with `board_finish`'s lines at most 35 lines,
+and with the eight `glmark2: GL error <k> of <n>` lines before the score
+line (printed before it for this reason) inside the ring's 47. The form is
+the same for every window: on a wider one the lines are shorter than its
+rows.
+
+The readers of the console (`tools/cts/glmark2-ms.py`, `common-tally.py`,
+`mp2-glmark2-tally.py`, `x2-scene-table.py`, `pr-regress-compare.py`, the
+end lines of `tools/board.sh`) match no list line: no `[scene]` form, no
+`FPS:`, no `glmark2: ` prefix. `mp2-glmark2-tally.py` reads the score line
+in both forms and the window from its own line.
+
+**A run that does not end.** The sample keeps the list part as it stands
+as text (each entry joins it at its set-up with no end yet), and
+`board_last_lines()` (`yakogl_board.h`) prints it in the same form. The T6
+board layer calls it from its fatal error handler, under Zephyr's register
+lines and the `board: fatal error` line, and when its watchdog feeder stops
+(a hang, the lifetime's end), right before it draws the record screen;
+`main()` calls it after a C++ exception. The list part has at most 24
+lines, so the screen shows it with the lines before it. Before this the
+screen after a fatal error held the register lines and the last scene's own
+lines only: the ran scenes' FPS (upstream's lines) never reach `printk`.
 
 ## 2. The port
 
@@ -158,13 +271,14 @@ driver/samples/zephyr/glmark2/
   prj.conf           C++ runtime, POSIX getopt, online shader compiler, 1 MiB stack,
                      96 MiB heap, board lifetime 900 s (CONFIG_YAKOGL_BOARD_LIFETIME_S)
   boards/            a .conf (and, where the board needs one, an .overlay) per
-                     board: Verdin AM62P, Verdin iMX8M Plus, Raspberry Pi 4,
-                     NanoPC-T6, Armadillo-X2 and STM32MP257F-DK. The common
+                     board: Verdin AM62P, Verdin iMX8M Plus, Verdin iMX95,
+                     Raspberry Pi 4, NanoPC-T6, Armadillo-X2 and STM32MP257F-DK. The common
                      set builds this image for the first three only
                      (`common-images.sh`)
   patches/libmatrix-util-zephyr.patch
   include/           dlfcn.h, getopt.h, unistd.h, glmark2_platform.h
-  src/main.cpp       NativeStateBoard, the run, the outcome counts, board_finish
+  src/main.cpp       NativeStateBoard, the run, the outcome counts, the list at
+                     the end, board_finish
   src/platform.c     dlopen/dlsym, the data-file table, isatty
 ```
 
@@ -179,6 +293,35 @@ west build -p always -d <ws>/build/gm2-am62p -b verdin_am62p/am62p54/a53 \
     -DGLMARK2_SRC=$PWD/build/glmark2-upstream
 RUN_BOUND=960 tools/board.sh am62p run <ws>/build/gm2-am62p/zephyr/zephyr.bin <logdir> glmark2
 ```
+
+Build and run (the Verdin iMX95, Mali-G310, 800x600 on the X12 panel):
+
+```sh
+west build -p always -d <ws>/build/gm2-imx95 -b verdin_imx95/mimx9596/a55 \
+    driver/samples/zephyr/glmark2 -- \
+    "-DZEPHYR_MODULES=$(tools/cts/zephyr-modules.sh <ws>)" \
+    -DGLMARK2_SRC=$PWD/build/glmark2-upstream
+RUN_BOUND=1200 BOARD_END_RE='^glmark2: (score [0-9]+: |FAIL rc=)' \
+    tools/board.sh imx95 run <ws>/build/gm2-imx95/zephyr/zephyr.bin <logdir> glmark2
+```
+
+`RUN_BOUND=1200`: the 33 scenes of 10 s plus the online compiler's time on
+the A55 (the image's lifetime is 1200 s, `boards/verdin_imx95_mimx9596_a55.conf`).
+`board.sh` has no end regex for imx95 images (its `END_RE_DEFAULT` is empty),
+so `BOARD_END_RE` matches the sample's two verdict lines, `glmark2: score N: `
+and `glmark2: FAIL rc=`. **These board.sh settings have not been exercised on
+the iMX95**: the runs (2026-11-28, main `e9ba85af` and main `45cc999e`)
+were started by hand from the U-Boot prompt or through U-Boot's one-shot hook
+`yako_once` (`ext4load mmc 0:2` and `go`). The GPU carve-out
+(`CONFIG_YAKOGL_MALI_CARVEOUT_BYTES=109674496`) peaked at 31,268 KiB of
+107,104 KiB at `45cc999e` (jellyfish, which now runs; 22,172 KiB on
+2026-11-28), so about 74 MiB of it is unused; the libc heap's peak was not
+measured. On Mali the default list's terrain is refused at glCompileShader
+and then crashes the image (a NULL data abort in `Mesh::render_vbo`), so a
+full-list run ends in a WDOG3 reset, not in an end line; the 46 recorded in
+`tools/cts/RESULTS.md` (main `45cc999e`, 27 scenes ran and 5 were refused;
+45 at `e9ba85af`, 46 at `92344e4d`) is from a list without terrain
+(`CONFIG_GLMARK2_ARGS` in an extra conf file, `-DEXTRA_CONF_FILE`).
 
 The common set's GM image is built from the checkout's HEAD by the stage
 script, with `GLMARK2_SRC` naming the pinned upstream checkout (the build
@@ -307,7 +450,8 @@ fixes:
 | Board | RAM region the image sits in |
 |---|---|
 | Verdin AM62P | the 96 MiB heap, the window buffer (up to `CONFIG_YAKOGL_BOARD_WINDOW_MAX_KB=8100`) and the 1 MiB stack, `driver/samples/zephyr/glmark2/boards/verdin_am62p_am62p54_a53.conf` |
-| Verdin iMX8M Plus | the 256 MiB RAM region; no UART: the GLMARK2 record carries the numbers (section 2) |
+| Verdin iMX8M Plus | the 256 MiB RAM region; no UART: the GLMARK2 record carries the numbers (section 2) Today's i.MX8MP board runs are measured on the Armadillo-X2 (`tools/board.sh x2`, same SoC and GPU), the Verdin being off the farm. |
+| Verdin iMX95 | the 256 MiB window at 0xd0000000 (`zephyr,sram`): 94 MiB heap (98,566,144 bytes), the 104.6 MiB (107,104 KiB) Mali carve-out with the window memory (`driver/samples/zephyr/glmark2/boards/verdin_imx95_mimx9596_a55.conf`); peak 31,268 KiB of 107,104 KiB at main `45cc999e` (2026-12-03, jellyfish; 22,172 KiB in the first run, 2026-11-28, main `92344e4d`) |
 | Raspberry Pi 4 | `&sram0` of 288 MiB from 0x200000 (`driver/samples/zephyr/glmark2/boards/rpi_4b.overlay`, ends at 0x12200000, below the firmware's 0x3c100000); the V3D carve-out is 96 MiB (refract's peak and terrain's NPOT chains); kernel VM 512 MiB. The earlier 224 MiB region at a 48 MiB carve-out took 194,192 KiB |
 | NanoPC-T6 | Linux, not this image for the stage-2 benchmark (section 4); `driver/samples/zephyr/glmark2/boards/nanopc_t6.conf` is the 96 MiB Mali carve-out of the Zephyr image that ran on the display |
 
@@ -634,10 +778,13 @@ AXE-1-16M) are left out.
 
 ## 4. The NanoPC-T6 (Rockchip RK3588, Mali-G610, back end `gpu-mali`, issue #20)
 
-This board runs Linux (Armbian 26.8.10 trixie, kernel 6.18.55-current-rockchip64,
-the panthor driver), not Zephyr: glmark2-es2 is a Linux program here, built on
-the host and linked against YakoGL's own GL/EGL pair, not the board's glvnd
-and Mesa. `tools/cts/mali-glmark2-build.sh` makes it:
+The board runs glmark2 two ways. This sample's Zephyr image
+(`boards/nanopc_t6.conf`) runs on its HDMI screen and is read from the record
+screen: build and shading pass there; the run of the default list is open
+(issue #11123). On the board's Linux (Armbian 26.8.10 trixie, kernel
+6.18.55-current-rockchip64, the panthor driver) glmark2-es2 is a Linux
+program, built on the host and linked against YakoGL's own GL/EGL pair, not
+the board's glvnd and Mesa. `tools/cts/mali-glmark2-build.sh` makes it:
 
 ```
 tools/cts/mali-glmark2-build.sh [--dev] [--dry-run] [--gles-lib DIR] <outdir>

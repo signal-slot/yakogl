@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 4.2: glmark2 terrain's shaders, our counts against Mesa's, and a per-job render model
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `8c866224`, `bbba1ac2`, `4d266cda`, `bdfd8dd6`, `e043e1e8`, `895a73bc`, `d697bb50`, `c549a79a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item v3d-terrain-shader-study (#1209; ROADMAP.md stage 2, "Slow
 scenes"). `v3d-terrain-gpu.md` ("What was not done") says that no V3D
 instruction count of terrain's shaders exists. This note gives those counts
@@ -11,9 +13,26 @@ the `glmark2-jobs` entries at frame 10 (`render` 7930 and 9352 us,
 no board run. Code is read at `537da3a8`. glmark2 is the pinned `22c527cb`
 (`$CONNECTED_DEPS_DIR/glmark2-src`).
 
+Updated 2026-11-27 (plan #419, items `mesa-noise-count`, `sched-pair`,
+`board-sched`, `docs-terrain`): `3e950f0f` (the allocator keeps
+accumulators for short values and allocates the list order again) moved our
+counts to noise 1090, VS 156, FS 146, CS 87 (sections 2 and 5 give them,
+the 1495 / 172 / 160 / 97 below are the counts before it); the Pi 4 measured
+the result (section 4, "After `3e950f0f`").
+
+Updated 2026-11-27 (plan #419, item `docs-rows23`): Mesa's 4.2 `v3d_shc` was
+since built and run over terrain's own texts (item `mesa-noise-count`), and
+its counts for the noise and terrain programs are measured below (rows
+marked "measured"); the other Mesa 4.2 counts stay estimates.
+`pi4-slow-terrain.md`'s ranked rows 2 and 3 carry their blocked status
+(section 5).
+
 ## Answer in short
 
-- **Our compiler's counts.** The two tilt-shift blurs compile to 78
+- **Our compiler's counts at `3e950f0f`** (the texts below this bullet give
+  the counts before it, 1495 / 172 / 160 / 97): noise 1090, terrain VS 156,
+  FS 146, CS 87. Since plan #419's item vs-4threads the terrain VS is 154
+  words at 4 threads, as Mesa's (section 5, 2b). The two tilt-shift blurs compile to 78
   (horizontal) and 80 (vertical) instructions at **4 threads**. Each does 9
   TMU look-ups with a 16-bit return, 18 `ldtmu`, a per-pixel P1 and no
   spill. That is at Mesa's level: Mesa's 7.1 count is 64 and 66, and the
@@ -22,9 +41,12 @@ no board run. Code is read at `537da3a8`. glmark2 is the pinned `22c527cb`
 - **The large program is the noise pass.** `terrain-noise.frag` compiles to
   **1495 instructions at 2 threads** (256x256, no texture). At 500 MHz and
   32 lane-instructions a clock that is **6.1 ms** of QPU issue, not the
-  "about 0.5 ms" `v3d-terrain-gpu.md` assumed. The terrain draw's vertex
-  shader is 172 instructions at 2 threads and its fragment shader 160 at 4.
-  Their QPU issue is at least **8.7 ms**.
+  "about 0.5 ms" `v3d-terrain-gpu.md` assumed. Mesa 26.2.1's `v3d_shc` at
+  4.2 puts the same text at **1161 words** (measured 2026-11-27): ours is
+  1.29x it. The terrain draw's vertex shader is 172 instructions at 2
+  threads (Mesa: 154 at 4) and its fragment shader 160 at 4 (Mesa: 153);
+  the coordinate shader is 97 (Mesa: 92). Their QPU issue is at least
+  **8.7 ms**.
 - **So the 7930 and 9352 us entries are most likely the noise job and the
   terrain draw, not the two blurs.** The `glmark2-jobs` line lists the jobs
   that frame 10's swap completed. Its first entry can be the previous
@@ -37,15 +59,23 @@ no board run. Code is read at `537da3a8`. glmark2 is the pinned `22c527cb`
   sums to **24.0 to 25.3 ms** against the measured 23.49 (section 4).
 - **Ranked fixes.** (1) Better add/mul pairing in the V3D scheduler for the
   noise shader. It has 872 add-side and 830 mul-side operations in 1495
-  words, so the floor is about 872 to 900 words: about **-2.4 to -2.6 ms a
-  frame**, with no picture risk. (2) The same pairing for the terrain draw's
-  VS and FS: about **-2 ms**. (3) Nothing in the blurs' instruction count,
-  layout or TMU set-up: about **0 ms**. Every fix is in
-  `src/shaderc/online/v3d/**` (plan #308).
-- **Not run here:** Mesa's 4.2 `v3d_shc` (it needs a Mesa tree, and
-  unpacking the archive was refused in this session) and any board run.
-  Each Mesa 4.2 count below is an estimate and is marked as one. Our counts
-  are of the exact texts the host harness records.
+  words, so the floor is about 872 to 900 words — a theoretical bound: the
+  reachable reference is Mesa's measured 1161, and the pairing aims at 1000
+  words or fewer. About **-2.4 to -2.6 ms a frame**, with no picture risk.
+  (2) The same pairing for the terrain draw's VS and FS (Mesa measured 154
+  / 153 / 92 against our 172 / 160 / 97): about **-2 ms**. (3) Nothing in
+  the blurs' instruction count, layout or TMU set-up: about **0 ms**. Every
+  fix is in `src/shaderc/online/v3d/**` (plan #308). The two non-shader
+  rows beside them — rows 2 and 3 of `pi4-slow-terrain.md`'s ranked table,
+  the TFU chain skip and the D16 depth — are blocked in the GL core
+  (section 5).
+- **Not run here:** any board run. Mesa's 4.2 `v3d_shc` was not run in the
+  writing session; it was built and run on 2026-11-27 (item
+  `mesa-noise-count`) in a Mesa 26.2.1 tree with `tools/v3d/v3d_shc.c` per
+  `tools/v3d/README.md`, and its counts for terrain's noise and draw
+  programs are measured below. The remaining Mesa 4.2 counts are estimates
+  and are marked as such. Our counts are of the exact texts the host
+  harness records.
 
 ## 1. How it was measured
 
@@ -107,17 +137,23 @@ texts.
   command and glmark2 `22c527cb`). It has terrain's pairs with `terrain.vert`
   (`terrain-18bca803...`) as the vertex shader. The pairs with
   `terrain-texture.vert` and the noise text failed its translator
-  (`translate: cannot parse declarator 'vec2 uvScale'`), so **Mesa has no
-  count of the noise shader, at 7.1 or at 4.2**. The fragment files map to
+  (`translate: cannot parse declarator 'vec2 uvScale'`), so **Mesa 7.1 has
+  no count of the noise shader**. Mesa 4.2 compiles the text: **1161
+  words**, measured 2026-11-27 (next bullet). The fragment files map to
   roles as `gc-terrain-shaders.md:60-71` gives them: `8c866224` tilt V,
   `bbba1ac2` tilt H, `4d266cda` terrain, `bdfd8dd6` and `e043e1e8` bloom.
   Read from the texts: `e043e1e8` is bloom H (it has `stepX`), `bdfd8dd6`
   bloom V, `895a73bc` the overlay (`tDiffuse * opacity`), `d697bb50` the
   luminance pass, `c549a79a` the normal map.
-- **4.2: not measured.** `tools/v3d/README.md:10-29` builds `v3d_shc` in a
-  Mesa 26.2.1 tree. `$CONNECTED_DEPS_DIR/downloads/mesa-26.2.1.tar.xz` is
-  on this host, but this session's sandbox refused `tar`. As an estimate,
-  the scratch `corpus` mode compiles every pair of
+- **4.2: measured for terrain's own programs (2026-11-27, item
+  `mesa-noise-count`; how: Mesa 26.2.1's `v3d_shc` built per
+  `tools/v3d/README.md` and run over the harness texts).** `tools/v3d/README.md:10-29` builds `v3d_shc` in a
+  Mesa 26.2.1 tree (`$CONNECTED_DEPS_DIR/downloads/mesa-26.2.1.tar.xz`);
+  run over the harness texts it gives the noise FS **1161** words, the
+  terrain VS **154** at 4 threads, the terrain FS **153** and the terrain
+  CS **92** (Mesa's threads were recorded for the vertex shader only). The
+  other 4.2 counts below stay estimates. As an estimate, the scratch
+  `corpus` mode compiles every pair of
   `tools/v3d/qpu_counts_42.tsv` (Mesa 4.2) with ours and reads
   `qpu_counts_71.tsv` beside it. Of 1090 pairs, 874 compile in this
   scratch compile (most of the rest are `#version 450` texts that the ES
@@ -128,23 +164,27 @@ texts.
   | every pair | 874 | 41,012 | 31,922 | 28,126 | 1.28 | 1.13 |
   | pairs with a texture look-up | 84 | 4,401 | 4,038 | 3,260 | **1.09** | **1.24** |
 
-  The "Mesa 4.2 (est.)" column below is Mesa 7.1 x 1.24, the ratio of the
-  texturing set. The nearest corpus program to a blur is
+  The estimated rows of the section 2 table are Mesa 7.1 x 1.24, the ratio
+  of the texturing set. The measured terrain rows show that estimate
+  running 6 to 10 % high (terrain FS 169 estimated against 153 measured,
+  VS 164 against 154). The nearest corpus program to a blur is
   `femtovg/filter_image.frag`, a Gaussian loop: ours 87, Mesa 4.2 93.
 
 ## 2. Per-shader table
 
 Ours: the scratch run above. Mesa 7.1: `glmark2_counts_71.tsv` (vs, fs,
-vs threads, fs threads). Mesa 4.2: estimate, not measured.
+vs threads, fs threads). Mesa 4.2: measured for the noise and terrain rows
+on 2026-11-27 (rows marked "measured"; Mesa's threads recorded for the
+terrain VS only); the other rows are the 7.1 x 1.24 estimates.
 
-| program (job) | stage | ours words | ours threads | ours add / mul halves used | ours look-ups (`retire`) | ours `ldtmu` (16-bit words) | ours `thrsw` | ours `ldunif` / uniforms | spills | Mesa 7.1 words, threads | Mesa 4.2 (est.) |
+| program (job) | stage | ours words | ours threads | ours add / mul halves used | ours look-ups (`retire`) | ours `ldtmu` (16-bit words) | ours `thrsw` | ours `ldunif` / uniforms | spills | Mesa 7.1 words, threads | Mesa 4.2 words (est. unless marked) |
 |---|---|---:|---:|---|---:|---:|---:|---|---:|---|---:|
-| noise (`terrain-noise.frag`) | fs | **1495** | **2** | 872 / 830 | 0 | 0 | 3 | 21 / 21 | 0 | not compiled (translator) | not measured |
+| noise (`terrain-noise.frag`) | fs | **1495** (1090 at `3e950f0f`, 1028 at noise-fix1, **980** at `205bf675e`) | **2** | 872 / 830 | 0 | 0 | 3 | 21 / 21 | 0 | not compiled (translator) | **1161, measured** |
 | normal map | fs | 35 | 4 | 16 / 17 | 3 | 3 | 3 | 3 / 9 | 0 | 28, 4 | 35 |
 | luminance (set-up only) | fs | 14 | 4 | 6 / 7 | 1 | 2 | 3 | 3 / 5 | 0 | 15, 4 | 19 |
-| terrain (`terrain.frag`) | fs | 160 | 4 | 89 / 119 | 5 | 9 | 5 | 39 / 49 | 0 | 136, 4 | 169 |
-| terrain (`terrain.vert`) | vs | 172 | **2** | 109 / 98 | 2 | 3 | 3 | 85 / 89 | 0 | 132, 4 | 164 |
-| terrain (`terrain.vert`) | cs (bin) | 97 | 4 | 60 / 54 | 1 | 1 | 3 | 63 / 65 | 0 | not in the table | not measured |
+| terrain (`terrain.frag`) | fs | 160 (146 at `3e950f0f`, 147 before `205bf675e`, **141** at it) | 4 | 89 / 119 | 5 | 9 | 5 | 39 / 49 | 0 | 136, 4 | **153, measured** |
+| terrain (`terrain.vert`) | vs | 172 (156 at `3e950f0f` at 2 threads; 154 at **4** threads since item vs-4threads; **150** at 4 at `205bf675e`) | **4** | 109 / 98 | 2 | 3 | 3 | 85 / 89 | 0 | 132, 4 | **154 at 4, measured** |
+| terrain (`terrain.vert`) | cs (bin) | 97 (87 at `3e950f0f`, **79** at `205bf675e`) | 4 | 60 / 54 | 1 | 1 | 3 | 63 / 65 | 0 | not in the table | **92, measured** |
 | bloom H / V (radius 2) | fs | 48 / 50 | 4 | 22 / 31 | 5 | 10 | 5 | - / 16 | 0 | 39 / 40, 4 | 48 / 50 |
 | overlay | fs | 14 | 4 | 4 / 8 | 1 | 2 | 3 | 1 / 3 | 0 | 14, 4 | 17 |
 | tilt-shift H (radius 4) | fs | **78** | 4 | 38 / 56 | 9 | 18 | 7 | 10 / 28 | 0 | 64, 4 | 79 |
@@ -178,7 +218,11 @@ halves `nop`, but 623 words leave the add half empty and 665 the mul half.
 A perfect pairing would be about 872 words. Data dependences make that a
 floor that cannot quite be reached. The shader runs at 2 threads because
 its values do not fit 4 threads' registers. With no TMU access the thread
-count does not slow it.
+count does not slow it. Mesa 4.2 packs the same text into **1161 words**
+(measured 2026-11-27): 334 words below ours, and 1.29x above the 872-word
+pairing bound. The bound is theoretical — no compiler reaches it; Mesa's
+1161 is the reachable reference, and section 5 candidate 1 aims at 1000
+words or fewer.
 
 ## 3. Layouts of the sampled textures
 
@@ -282,6 +326,28 @@ us.
   host), so the order is inferred. Item v3d-jobs-readout (in review) reads
   the same line.
 
+### After `3e950f0f` (measured on the Pi 4, `ce73e98e` -> `3e950f0f`)
+
+| job | model before | measured before | model at the new count | measured after |
+|---|---:|---:|---:|---:|
+| noise (1495 -> 1090 words) | 6.1 ms | 7930 us | about 4.5 ms | **5790 us** |
+| terrain draw (VS 172 -> 156, FS 160 -> 146) | 8.65 ms | 9394 us | about 7.8 ms | **8847 us** |
+
+Noise moved by -2.14 ms for -405 words (5.3 us a word; the model's slope is
+4.1 us a word), so the noise job is a little above its ALU model, as before.
+Job 4 moved by -0.55 ms: its words fell by 16 (VS) and 14 (FS) a lane-pass,
+and the model's -2 ms rested on reaching about 115 and 125 words, the floors,
+which no compiler reaches; Mesa's counts (154 / 153) are already reached by
+ours on the FS side (146 against 153). The frame fell 34.745 -> 31.899 ms, `wait.ns` 28.33 ->
+25.58 ms. **The blur model:** the blur entries were read, not inferred. The two
+bloom blurs (entries 5 and 6) render 457 and 287 us, the tilt-shift H and V
+(entries 8 and 1) 2807 and 4445 us, none of them moved by the change (within
+10 us); none reads 7 to 9 ms, so the render model holds for the blurs and no
+TMU cache study is indicated. Records: `records/pi4/20261128-0119-glmark2-ce73e98e-7770c817/`
+(before), `records/pi4/20261128-0126-glmark2-3e950f0f-6b9aa4fb/` (after).
+The later run at `b0bf7175` (noise 980 words, VS 150, FS 141): noise **5207
+us**, terrain draw **8581 us** ("After `205bf675e`" below).
+
 ## 5. Fix candidates, ranked
 
 Board record values are the `glmark2-jobs: [terrain] ...: frame 10` line
@@ -289,10 +355,18 @@ Board record values are the `glmark2-jobs: [terrain] ...: frame 10` line
 entries before the terrain draw; "the terrain entry" is the one before the
 `tfu 1/8xxus` entry (section 4).
 
-1. **Noise: pair the add and mul halves better in the V3D scheduler.** 1495
+1. **Noise: pair the add and mul halves better in the V3D scheduler. Done at
+   `3e950f0f`: 1495 -> 1090 words (below Mesa's 1161), render 7930 -> 5790 us
+   measured (the prediction of about 5000 us was not reached); at 980 words
+   (`205bf675e`) 5207 us measured at `b0bf7175`, 5000 us would take about 941
+   words.** Before it: 1495
    words for 872 add and 830 mul operations; a floor of about 872 to 900
-   words. Expected: the noise job **6.1 to about 3.6 ms in the model, -2.4
-   to -2.6 ms a frame**. If the measured 7.93 scales with the word count
+   words. Mesa 4.2's count for the same text is now measured (2026-11-27):
+   **1161 words**. The floor is a theoretical bound — nothing reaches it;
+   Mesa's 1161 is the reachable reference, and the pairing aims at **1000
+   words or fewer**: below Mesa, short of the floor. Expected: the noise
+   job **6.1 to about 3.6 ms in the model, -2.4 to -2.6 ms a frame**. If
+   the measured 7.93 scales with the word count
    (instruction-cache misses would), about -3 ms. Picture risk: **none**,
    because the operations do not change, only the order in which words are
    packed. ES 2.0 risk: every V3D program's words move, so the words pins
@@ -305,16 +379,27 @@ entries before the terrain draw; "the terrain entry" is the one before the
    spread, render sum down by the same amount. A host pin first: the
    scratch count of `noise.fs` (1495) falls, and `sim` gives the same
    outputs on a pixel grid.
-   - 1b. Fewer noise operations (front-end folding). This needs Mesa's 4.2
-     count of the same text first. It is not measured: Mesa's translator
-     fails on the text and its 4.2 `v3d_shc` was not built here. On the
-     GC7000 the same text was 2.03x Mesa's (`gc-terrain-shaders.md`), but
-     those causes (`rcp` of a constant, `mov` per negate) are partly
-     GC-specific. Here `fsub` carries the negates, and the listing has no
-     SFU `recip`. Expected: unknown until that count exists.
+   - 1b. Fewer noise operations (front-end folding). Mesa's 4.2 count of
+     the same text now exists: 1161 words (measured 2026-11-27; Mesa 7.1
+     still fails the translator on it). Ours is 1.29x it. Whether the
+     334-word gap is scheduling (candidate 1) or extra operations needs
+     Mesa's 1161-word listing compared with ours: candidate 1 first, the
+     listing comparison after it. On the GC7000 the same text was 2.03x
+     Mesa's (`gc-terrain-shaders.md`), but those causes (`rcp` of a
+     constant, `mov` per negate) are partly GC-specific. Here `fsub`
+     carries the negates, and the listing has no SFU `recip`. Expected:
+     unknown until the listings are compared.
 2. **Terrain draw: the same pairing for its VS (172 words for 109 add / 98
-   mul) and FS (160 for 89 / 119).** Floors of about 115 and 125. Expected:
-   ALU 8.65 to about 6.5 ms, **about -2 ms a frame**. The draw stays
+   mul) and FS (160 for 89 / 119). Done in part at `3e950f0f`: VS 156 (2
+   threads), FS 146, CS 87; the terrain entry's `render` 9394 -> 8847 us
+   measured (about 7000 was predicted). The VS at 4 threads and the FS's
+   single `rsqrt` followed (VS 150, FS 141, CS 79 on the host); at
+   `b0bf7175` the entry reads 8581 us measured. What is left is not shader
+   words: look-up placement.** Floors of about 115 and 125, again
+   below what Mesa reaches: its measured 4.2 counts for the same programs
+   are 154 (VS, at 4 threads), 153 (FS) and 92 (CS) — the reachable
+   reference, as in candidate 1. Expected: ALU 8.65 to about 6.5 ms,
+   **about -2 ms a frame**. The draw stays
    ALU-bound only while its 3.0 M look-ups (2.8 ms) stay under the ALU
    time. Risks and owner as in 1; candidates 1 and 2 are the same change.
    Confirming record value: **the terrain entry's `render` 9352 to about
@@ -322,7 +407,25 @@ entries before the terrain draw; "the terrain entry" is the one before the
    393,216 vertices = 2.4 ms at the model's rate) falls with the CS pairing.
    2b. The terrain VS at 4 threads instead of 2 (register pressure) helps
    only the latency of its 2 look-ups. The gain is not measured and
-   probably small, because the draw is ALU-bound.
+   probably small, because the draw is ALU-bound. Mesa's 4.2 code fits the
+   same text at 4 threads (154 words), so 4 threads is reachable.
+   **Done on the host (plan #419, item vs-4threads): 156 words at 2 threads
+   -> 154 at 4, Mesa's count and threads; not yet measured on the board.**
+   The cause was three registers, not the order of operations: 30 values
+   are live across the look-up's thread switch, and `alloc.rs` handed out
+   rf3..rf31 (29 registers) at 4 threads, keeping rf0..rf2 for the payload
+   (W, centroid W, Z) that only a fragment shader has. Mesa gives a vertex
+   or coordinate shader every register-file register. `chain.rs` `build`
+   now allocates a vertex or coordinate shader that fits 2 threads but not
+   4 from rf3 again at 4 threads from rf0 (`alloc.rs` `allocate_from`,
+   `RF_FIRST_NO_PAYLOAD`), measures its packings by `Rule::PLAIN`,
+   `PAIRING` and `PAIRING_4` (accumulator span 12), and keeps the shortest
+   only when it is no longer than the 2 threads' code. Words at 4 threads
+   from rf0 by accumulator span: 4: 166, 8: 159, 12: **154**, 16: 158,
+   20: 158, 24: 160, 32: 158; plain: 159. A stage that fits 4 threads from
+   rf3 keeps its registers and words, and no stage grows. Of the pinned
+   programs (`tests/v3d_glmark2_words.rs`, `tests/v3d_terrain_sched_words.rs`)
+   only this one moved; `tests/v3d_terrain_noise_sim.rs`'s hashes did not.
 3. **Blurs: nothing found to fix.** They are 78/80 words (Mesa about the
    same), 4 threads, 16-bit returns, the same TMU batching as Mesa, UIF
    level 0 as in Mesa, no raster sampling and no 32-bit return. Their model
@@ -343,13 +446,62 @@ entries before the terrain draw; "the terrain entry" is the one before the
    This is why the XOR was dropped, and the risk is real. Confirming
    values: the normal map, bloom H and bloom V entries' `render`. Rank last.
 
+Adjacent to these shader candidates: rows 2 and 3 of `pi4-slow-terrain.md`'s
+ranked table are the same kind of question, blocked in the GL core
+(2026-11-27). The TFU chain skip (0.10 ms predicted, `lazy-mip-chain.md`
+rule M) needs a per-draw proof that the sampler never minifies —
+magnification only, or the min filter reads no level below 0 — made in the
+GL core's draw preparation, `src/gl/draw.rs` (plan #397); the D16 depth for
+a `DEPTH_COMPONENT16` renderbuffer (about 0.4 ms predicted,
+`v3d-blur-jobs.md` candidate 1) needs a depth-format field on the backend
+draw record (for example `GlesDraw.depth_bits` in `src/backend.rs`, plan
+#417, filled by `src/gl/draw.rs`, plan #397): `GlesDraw` names the depth
+buffer by id and size and carries no format, and a guess is not exact under
+ES 2.0. Neither is exact in `src/v3d/**` alone; neither produced a commit
+or a test.
+
 ## What was not done
 
-- **Mesa 4.2 counts**: not measured. The tree's route is a built
-  `v3d_shc` (`tools/v3d/README.md:10-36`); this session could not unpack
-  the Mesa archive. Mesa 7.1 has no noise count, because its translator
-  refuses the `MEDIUMP_OR_DEFAULT vec2 uvScale` declarator.
+- **Mesa 4.2 counts for the normal map, the luminance pass, bloom, the
+  overlay and the blurs**: still the 7.1 x 1.24 estimates. The route
+  (`v3d_shc` built in a Mesa 26.2.1 tree, `tools/v3d/README.md:10-36`) was
+  taken on 2026-11-27 for terrain's noise and draw programs only. Mesa 7.1
+  still has no noise count, because its translator refuses the
+  `MEDIUMP_OR_DEFAULT vec2 uvScale` declarator.
 - **Quad helper lanes, per-tile vertex re-shading, instruction-cache size,
   the V3D clock**: not measured. Each one makes the terrain and noise
   models larger, never smaller.
-- **No board run.** Every board figure is quoted from `pi4-slow-terrain.md`.
+- **Board run:** none in this note's own session; the measured values are
+  quoted from `pi4-slow-terrain.md` ("Board runs").
+
+### After `205bf675e` (noise-fix2: host counts, and the Pi 4 run `3e950f0f` -> `b0bf7175`)
+
+`205bf675e` (shaderc: v3d 4.2 allocates on a list order made before
+allocation) is change #2 of noise-1000-study on top of noise-fix1 and
+vs-4threads. V3D 4.2 words, threads, add, mul, before -> after: noise FS
+(1028, 2, 844, 746) -> **(980, 2, 844, 746)** (below the 1000 aimed at, and
+below Mesa's 1161); terrain VS (154, 4, 109, 98) -> **(150, 4, 109, 98)**
+(Mesa 154 at 4); terrain FS (147, 4, 88, 119) -> **(141, 4, 88, 119)** (Mesa
+153); terrain CS (87, 4, 60, 54) -> **(79, 4, 60, 54)** (Mesa 92). No thread
+count moved, `tests/v3d_terrain_noise_sim.rs` hashes did not move,
+`tests/es2_report_guard.rs` answers are unchanged. Change #3 (more pairing rounds, about 975 words) was measured and
+rejected: 0 words gained, nothing landed, so these counts are final.
+
+**Measured on the Pi 4** (`3e950f0f` -> `b0bf7175`, which holds `205bf675e`;
+records `20261201-0554-terrain-before-3e950f0f-2900ea6b` and
+`20261201-0545-terrain-final-b0bf7175-032bf336`; frame 10, `render`):
+
+| job | words | predicted | measured before | measured after |
+|---|---|---:|---:|---:|
+| noise | 1090 -> 980 | about 5000 us (section 5) | 5789 us | **5207 us** (-582) |
+| terrain draw | VS 156 -> 150, FS 146 -> 141 | about 7000 us (section 5) | 8840 us | **8581 us** (-259) |
+
+Noise followed its words: 980/1090 = 0.899 and 5207/5789 = 0.899, so about
+941 words would read 5000 us; the 5000 target is missed by 207 us. The
+terrain draw fell 2.9 %: its words are at or below Mesa's (150 and 141
+against 154 and 153), and the gap to 7000 us is not shader words. The blur
+entries read bloom H 460, bloom V 289, tilt-shift H 2807, tilt-shift V 4442
+us, none near 7 to 9 ms and none moved: the blur model holds and no TMU cache
+study is indicated. Frame 31.900 -> 31.057 ms, `wait.ns` 25.584 -> 24.741
+ms. The change covers vs-4threads, fs-rsqrt-cse, noise-fix1 and noise-fix2
+together; it was not split between them.

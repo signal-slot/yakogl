@@ -1,4 +1,4 @@
-# host-gles3-part commit=26d1c4a2 gpu=vivante module=gles3 cases=42810
+# host-gles3-part commit=63e18b57c gpu=vivante module=gles3 cases=42810
 # section tip
 vivante	functional.attribute_location	274	0	0	0	0
 vivante	functional.buffer	168	527	0	0	0
@@ -10,15 +10,15 @@ vivante	functional.depth_stencil_clear	0	10	0	0	0
 vivante	functional.dither	0	20	0	0	0
 vivante	functional.draw	2	320	0	0	0
 vivante	functional.draw_buffers_indexed	0	0	76	0	0
-vivante	functional.fbo	551	1222	255	0	0
+vivante	functional.fbo	563	1210	255	0	0
 vivante	functional.fence_sync	10	0	0	0	0
 vivante	functional.fragment_ops	91	3079	0	0	0
 vivante	functional.fragment_out	0	825	115	0	0
-vivante	functional.implementation_limits	41	8	0	0	0
+vivante	functional.implementation_limits	43	6	0	0	0
 vivante	functional.instanced	0	45	0	0	0
 vivante	functional.lifetime	56	0	0	0	0
 vivante	functional.multisample	9	7	48	0	0
-vivante	functional.negative_api	304	4	4	0	0
+vivante	functional.negative_api	305	3	4	0	0
 vivante	functional.occlusion_query	62	0	0	0	0
 vivante	functional.pbo	39	4	6	0	0
 vivante	functional.polygon_offset	0	20	0	0	0
@@ -28,13 +28,13 @@ vivante	functional.rasterization	34	54	12	0	0
 vivante	functional.rasterizer_discard	0	51	0	0	0
 vivante	functional.read_pixels	0	48	0	0	0
 vivante	functional.samplers	42	0	0	0	0
-vivante	functional.shader_api	38	0	14	0	0
+vivante	functional.shader_api	52	0	0	0	0
 vivante	functional.shaders	2351	17828	0	0	437
-vivante	functional.state_query	918	19	9	0	0
-vivante	functional.texture	19	3508	1578	0	0
-vivante	functional.transform_feedback	880	2	0	0	0
+vivante	functional.state_query	922	15	9	0	0
+vivante	functional.texture	22	3745	1338	0	0
+vivante	functional.transform_feedback	882	0	0	0	0
 vivante	functional.ubo	0	2355	0	0	0
-vivante	functional.uniform_api	1604	577	0	0	0
+vivante	functional.uniform_api	1605	576	0	0	0
 vivante	functional.vertex_array_objects	10	0	0	0	0
 vivante	functional.vertex_arrays	40	965	0	0	0
 vivante	info.extensions	1	0	0	0	0
@@ -290,34 +290,18 @@ vivante	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_o
 vivante	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_of_bounds_blit_to_default	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_from_default	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_to_default	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_basic	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_depth_only	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_scale	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth24_stencil8_stencil_only	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_basic	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_depth_only	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_scale	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth32f_stencil8_stencil_only	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_basic	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_scale	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_basic	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_depth_only	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_scale	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_stencil_only	NotSupported	refusal	Separate depth and stencil buffers not supported		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_basic	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_scale	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_basic	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_depth_only	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_scale	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_stencil_only	NotSupported	refusal	Separate depth and stencil buffers not supported		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_basic	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_scale	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_basic	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_depth_only	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_scale	NotSupported	refusal	Separate depth and stencil buffers not supported		
 vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_stencil_only	NotSupported	refusal	Separate depth and stencil buffers not supported		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.stencil_index8_basic	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.blit.depth_stencil.stencil_index8_scale	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 vivante	dEQP-GLES3.functional.fbo.color.blend.r11f_g11f_b10f_src_over	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.clear.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.clear.r32f	NotSupported	refusal	Format not supported		
@@ -335,50 +319,26 @@ vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r11f_g11f_b10f
 vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32f	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32i	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
-vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32ui	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
 vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32f	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32i	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
-vivante	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32ui	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
 vivante	dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex2d.r32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex2d.rg32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex2d.rgba32f	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.color.tex2d.rgba32i	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
-vivante	dEQP-GLES3.functional.fbo.color.tex2d.rgba32ui	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
 vivante	dEQP-GLES3.functional.fbo.color.tex2darray.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex2darray.r32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex2darray.rg32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex2darray.rgba32f	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.color.tex2darray.rgba32i	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
-vivante	dEQP-GLES3.functional.fbo.color.tex2darray.rgba32ui	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
 vivante	dEQP-GLES3.functional.fbo.color.tex3d.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex3d.r32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex3d.rg32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.tex3d.rgba32f	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.color.tex3d.rgba32i	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
-vivante	dEQP-GLES3.functional.fbo.color.tex3d.rgba32ui	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
 vivante	dEQP-GLES3.functional.fbo.color.texcube.r11f_g11f_b10f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.texcube.r32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.texcube.rg32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.color.texcube.rgba32f	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.color.texcube.rgba32i	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
-vivante	dEQP-GLES3.functional.fbo.color.texcube.rgba32ui	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32i	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgb32ui	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32i	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.color0.rgba32ui	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgb32i	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgb32ui	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgba32i	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.depth.rgba32ui	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgb32i	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgb32ui	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgba32i	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
-vivante	dEQP-GLES3.functional.fbo.completeness.renderable.texture.stencil.rgba32ui	Fail	gl-error	Expected no error but got GL_INVALID_OPERATION		
 vivante	dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo0	NotSupported	gl-error	Unsupported number of samples: 'builder.getError() != GL_INVALID_OPERATION' at es3fFboCompletenessTests.cpp:421		
 vivante	dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo4	NotSupported	gl-error	Unsupported number of samples: 'builder.getError() != GL_INVALID_OPERATION' at es3fFboCompletenessTests.cpp:421		
 vivante	dEQP-GLES3.functional.fbo.completeness.samples.rbo2_none_none	NotSupported	gl-error	Unsupported number of samples: 'builder.getError() != GL_INVALID_OPERATION' at es3fFboCompletenessTests.cpp:421		
@@ -390,12 +350,6 @@ vivante	dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f	NotSupported	
 vivante	dEQP-GLES3.functional.fbo.invalidate.format.r32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.invalidate.format.rg32f	NotSupported	refusal	Format not supported		
 vivante	dEQP-GLES3.functional.fbo.invalidate.format.rgba32f	NotSupported	refusal	Format not supported		
-vivante	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_color	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_depth	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_stencil	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_color	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_depth	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
-vivante	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_stencil	Fail	gl-error	GL_INVALID_OPERATION at es3fFboTestCase.cpp:90		
 vivante	dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
 vivante	dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
 vivante	dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16	Fail	gl-error	Got GL_INVALID_OPERATION at es3fFboTestCase.cpp:154		
@@ -475,8 +429,6 @@ vivante	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r11f_g11f_b10f_dep
 vivante	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r32f_depth_stencil_rbo_depth24_stencil8	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg32f_depth_stencil_rbo_depth24_stencil8	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32f_depth_stencil_rbo_depth24_stencil8	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
-vivante	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32i_depth_stencil_rbo_depth24_stencil8	Fail	gl-error	GL_INVALID_OPERATION: '' at es3fFboRenderTest.cpp:340		
-vivante	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32ui_depth_stencil_rbo_depth24_stencil8	Fail	gl-error	GL_INVALID_OPERATION: '' at es3fFboRenderTest.cpp:340		
 vivante	dEQP-GLES3.functional.fbo.render.resize.rbo_r11f_g11f_b10f	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.resize.rbo_r32f	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.resize.rbo_rg32f	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
@@ -487,8 +439,6 @@ vivante	dEQP-GLES3.functional.fbo.render.resize.tex2d_r11f_g11f_b10f	NotSupporte
 vivante	dEQP-GLES3.functional.fbo.render.resize.tex2d_r32f	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.resize.tex2d_rg32f	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32f	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
-vivante	dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32i	Fail	gl-error	GL_INVALID_OPERATION: '' at es3fFboRenderTest.cpp:340		
-vivante	dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32ui	Fail	gl-error	GL_INVALID_OPERATION: '' at es3fFboRenderTest.cpp:340		
 vivante	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r11f_g11f_b10f	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r11f_g11f_b10f_depth_rbo_depth24_stencil8	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
 vivante	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r11f_g11f_b10f_depth_stencil_rbo_depth24_stencil8	NotSupported	refusal	Format not supported, requires GL_EXT_color_buffer_float		
@@ -695,30 +645,30 @@ vivante	dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uint	Fail
 vivante	dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uvec2	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uvec3	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.basic.uint.rgba32ui_mediump_uvec4	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.0	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.0	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.11	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.12	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.15	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.17	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.17	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.18	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.19	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.21	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.24	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.25	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.21	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.24	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.25	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.26	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.27	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.28	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.29	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.29	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.31	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.32	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.33	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.33	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.37	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.39	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.40	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.41	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.41	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.42	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.43	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.45	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.45	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.46	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.48	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.5	NotSupported	refusal	Unsupported attachment format		
@@ -726,45 +676,45 @@ vivante	dEQP-GLES3.functional.fragment_out.random.50	Fail	gl-error	glDrawElement
 vivante	dEQP-GLES3.functional.fragment_out.random.51	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.52	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.53	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.55	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.56	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.55	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.56	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.57	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.59	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.6	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.60	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.62	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.63	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.66	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.67	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.66	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.67	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.68	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.7	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.70	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.71	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.72	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.70	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.71	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.72	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.73	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.74	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.75	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.75	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.76	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.78	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.79	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
-vivante	dEQP-GLES3.functional.fragment_out.random.8	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.78	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.79	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
+vivante	dEQP-GLES3.functional.fragment_out.random.8	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.80	NotSupported	refusal	Unsupported attachment format		
 vivante	dEQP-GLES3.functional.fragment_out.random.81	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.82	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.82	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.83	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.84	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.85	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.86	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.86	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.87	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.88	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.88	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.89	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.9	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.90	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.90	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.92	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.93	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
-vivante	dEQP-GLES3.functional.fragment_out.random.94	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.94	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.95	NotSupported	refusal	Unsupported attachment format		
-vivante	dEQP-GLES3.functional.fragment_out.random.96	Fail	gl-error	After framebuffer setup: glGetError() returned GL_INVALID_ENUM at es3fFragmentOutputTests.cpp:286		
+vivante	dEQP-GLES3.functional.fragment_out.random.96	Fail	compile	Compile failed at es3fFragmentOutputTests.cpp:256		
 vivante	dEQP-GLES3.functional.fragment_out.random.97	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.98	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
 vivante	dEQP-GLES3.functional.fragment_out.random.99	Fail	gl-error	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810		
@@ -816,9 +766,8 @@ vivante	dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_c
 vivante	dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage_inverted	NotSupported	refusal	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 1		
 vivante	dEQP-GLES3.functional.multisample.fbo_8_samples.sample_coverage_invert	NotSupported	refusal	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 1		
 vivante	dEQP-GLES3.functional.multisample.fbo_8_samples.stencil	NotSupported	refusal	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 1		
+vivante	dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer	Fail	gl-error	Got invalid error		
 vivante	dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer_multisample	Fail	gl-error	Got invalid error		
-vivante	dEQP-GLES3.functional.negative_api.buffer.clear_bufferiv	Fail	gl-error	Got invalid error		
-vivante	dEQP-GLES3.functional.negative_api.buffer.clear_bufferuiv	Fail	gl-error	Got invalid error		
 vivante	dEQP-GLES3.functional.negative_api.buffer.read_pixels_fbo_format_mismatch	Fail	gl-error	Got invalid error		
 vivante	dEQP-GLES3.functional.negative_api.fragment.blend_equation_separatei	NotSupported	refusal	GL_EXT_draw_buffers_indexed is not supported at es3fNegativeFragmentApiTests.cpp:209		
 vivante	dEQP-GLES3.functional.negative_api.fragment.blend_equationi	NotSupported	refusal	GL_EXT_draw_buffers_indexed is not supported at es3fNegativeFragmentApiTests.cpp:191		
@@ -870,20 +819,6 @@ vivante	dEQP-GLES3.functional.read_pixels.skip.rgba_uint_0_3	Fail	gl-error	glDra
 vivante	dEQP-GLES3.functional.read_pixels.skip.rgba_uint_3_0	Fail	gl-error	glPixelStorei(GL_PACK_ALIGNMENT, m_alignment): glGetError() returned GL_INVALID_OPERATION at es3fReadPixelsTests.cpp:338		
 vivante	dEQP-GLES3.functional.read_pixels.skip.rgba_uint_3_3	Fail	gl-error	glDrawArrays(GL_TRIANGLES, 0, 6): glGetError() returned GL_INVALID_OPERATION at es3fReadPixelsTests.cpp:165		
 vivante	dEQP-GLES3.functional.read_pixels.skip.rgba_uint_3_5	Fail	gl-error	glPixelStorei(GL_PACK_ALIGNMENT, m_alignment): glGetError() returned GL_INVALID_OPERATION at es3fReadPixelsTests.cpp:338		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.delete_shader_fragment	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.delete_shader_vertex	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.detach_shader_fragment	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.detach_shader_vertex	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.reattach_shader_fragment	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.reattach_shader_vertex	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.recompile_shader_fragment	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.recompile_shader_vertex	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.replace_shader_fragment	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.replace_shader_vertex	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.replace_source_fragment	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.binary_persistence.replace_source_vertex	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.simple.get_program_binary_vertex_fragment	NotSupported	refusal	Not supported		
-vivante	dEQP-GLES3.functional.shader_api.program_binary.simple.uniform_reset_on_binary_load	NotSupported	refusal	Not supported		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.common.abs.ivec3_highp_fragment	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.common.abs.ivec3_highp_vertex	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.common.abs.ivec3_lowp_fragment	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
@@ -1314,54 +1249,36 @@ vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_fragment.vec3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_fragment.vec4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.max.lowp_vertex.vec3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
@@ -1432,54 +1349,36 @@ vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.h
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_fragment.vec3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_fragment.vec4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.highp_vertex.vec3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
@@ -1648,54 +1547,36 @@ vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.high
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x2	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x2	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
-vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x3	Fail	gl-error	Failed to set up framebuffer object: glGetError() returned GL_INVALID_ENUM at glsShaderExecUtil.cpp:670		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.trunc.highp_fragment.vec3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.trunc.highp_fragment.vec4	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
 vivante	dEQP-GLES3.functional.shaders.builtin_functions.precision.trunc.highp_vertex.vec3	Fail	gl-error	Error in draw: glGetError() returned GL_INVALID_OPERATION at glsShaderExecUtil.cpp:684		
@@ -2126,7 +2007,6 @@ vivante	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampl
 vivante	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler2d_vec4_fragment	Fail	compile	Failed to compile shader program at glsShaderRenderCase.cpp:447		
 vivante	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler2d_vec4_vertex	Fail	compile	Failed to compile shader program at glsShaderRenderCase.cpp:447		
 vivante	dEQP-GLES3.functional.shaders.texture_functions.textureprojoffset.usampler3d_vertex	Fail	compile	Failed to compile shader program at glsShaderRenderCase.cpp:447		
-vivante	dEQP-GLES3.functional.state_query.fbo.framebuffer_attachment_component_type	Fail	gl-error	Got invalid error		
 vivante	dEQP-GLES3.functional.state_query.indexed.blend_equation_advanced_getinteger64i_v	NotSupported	refusal	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530		
 vivante	dEQP-GLES3.functional.state_query.indexed.blend_equation_advanced_getintegeri_v	NotSupported	refusal	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530		
 vivante	dEQP-GLES3.functional.state_query.indexed.blend_equation_getinteger64i_v	NotSupported	refusal	Extension GL_EXT_draw_buffers_indexed not supported. at es3fIndexedStateQueryTests.cpp:530		
@@ -2450,74 +2330,18 @@ vivante	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_linear_mip
 vivante	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_nearest	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78		
 vivante	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_nearest_mipmap_linear	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78		
 vivante	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_nearest_mipmap_nearest	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_npot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_pot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_npot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_pot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_npot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_pot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_npot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_pot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_npot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_pot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_npot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_pot	NotSupported	refusal	Compressed texture format not supported: '' at gluTexture.cpp:345		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgb32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgb32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgb32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgb32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgba32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgba32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgba32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d.rgba32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:188		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d.srgb_r8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d.srgb_r8_pot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d.srgb_rg8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d.srgb_rg8_pot	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgb32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
-vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.rgba32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:633		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.srgb_r8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.srgb_r8_pot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.srgb_rg8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78		
 vivante	dEQP-GLES3.functional.texture.format.sized.2d_array.srgb_rg8_pot	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgb32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgb32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgb32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgb32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgba32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgba32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgba32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
-vivante	dEQP-GLES3.functional.texture.format.sized.3d.rgba32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:755		
 vivante	dEQP-GLES3.functional.texture.format.sized.3d.srgb_r8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.3d.srgb_r8_pot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.3d.srgb_rg8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78		
 vivante	dEQP-GLES3.functional.texture.format.sized.3d.srgb_rg8_pot	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgb32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgb32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgb32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgb32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgba32i_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgba32i_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgba32ui_npot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
-vivante	dEQP-GLES3.functional.texture.format.sized.cube.rgba32ui_pot	Fail	gl-error	Texture upload failed: glGetError() returned GL_INVALID_OPERATION at gluTexture.cpp:418		
 vivante	dEQP-GLES3.functional.texture.format.sized.cube.srgb_r8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.cube.srgb_r8_pot	NotSupported	refusal	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75		
 vivante	dEQP-GLES3.functional.texture.format.sized.cube.srgb_rg8_npot	NotSupported	refusal	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78		
@@ -2954,39 +2778,6 @@ vivante	dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.never_d
 vivante	dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth24_stencil8	Fail	compile	Failed to compile shader program at glsTextureTestUtil.cpp:411		
 vivante	dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component16	Fail	compile	Failed to compile shader program at glsTextureTestUtil.cpp:411		
 vivante	dEQP-GLES3.functional.texture.shadow.cube.nearest_mipmap_nearest.not_equal_depth_component32f	Fail	compile	Failed to compile shader program at glsTextureTestUtil.cpp:411		
-vivante	dEQP-GLES3.functional.texture.units.2_units.mixed.2	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.2_units.only_2d.3	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.2_units.only_2d_array.3	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.2_units.only_3d.3	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.4_units.mixed.2	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.4_units.mixed.7	Fail	gl-error	Set cube map image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1054		
-vivante	dEQP-GLES3.functional.texture.units.4_units.only_2d.3	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.4_units.only_2d.6	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.4_units.only_2d_array.3	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.4_units.only_2d_array.6	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.4_units.only_3d.3	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.4_units.only_3d.6	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.8_units.mixed.2	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.8_units.mixed.7	Fail	gl-error	Set cube map image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1054		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d.2	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d.3	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d.4	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d.6	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d.8	Fail	gl-error	Set 2d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1026		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d_array.2	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d_array.3	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d_array.4	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d_array.6	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_2d_array.8	Fail	gl-error	Set 2d array texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1083		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_3d.2	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_3d.3	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_3d.4	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_3d.6	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_3d.8	Fail	gl-error	Set 3d texture image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1111		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_cube.1	Fail	gl-error	Set cube map image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1054		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_cube.4	Fail	gl-error	Set cube map image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1054		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_cube.5	Fail	gl-error	Set cube map image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1054		
-vivante	dEQP-GLES3.functional.texture.units.8_units.only_cube.6	Fail	gl-error	Set cube map image data: glGetError() returned GL_INVALID_OPERATION at es3fTextureUnitTests.cpp:1054		
 vivante	dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_divisible	NotSupported	refusal	ASTC not supported		
 vivante	dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_linear_not_divisible	NotSupported	refusal	ASTC not supported		
 vivante	dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_clamp_nearest_divisible	NotSupported	refusal	ASTC not supported		
@@ -3995,223 +3786,4 @@ vivante	dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_linear_di
 vivante	dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_linear_not_divisible	NotSupported	refusal	ASTC not supported		
 vivante	dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_nearest_divisible	NotSupported	refusal	ASTC not supported		
 vivante	dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_nearest_not_divisible	NotSupported	refusal	ASTC not supported		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.clamp_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.mirror_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_r11.repeat_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.clamp_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.mirror_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_rg11.repeat_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.clamp_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.mirror_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_r11.repeat_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.clamp_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.mirror_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.eac_signed_rg11.repeat_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.clamp_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.mirror_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_rgb8_punchthrough_alpha1.repeat_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.clamp_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.mirror_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_clamp_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_mirror_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_linear_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_npot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.texture.wrap.etc2_srgb8_punchthrough_alpha1.repeat_repeat_nearest_pot	NotSupported	refusal	Compressed texture format not supported at gluTexture.cpp:142		
-vivante	dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.points.3	Fail	compile	Compile failed: '' at es3fTransformFeedbackTests.cpp:1043		
-vivante	dEQP-GLES3.functional.transform_feedback.random_full_array_capture.separate.triangles.8	Fail	compile	Compile failed: '' at es3fTransformFeedbackTests.cpp:1043		
-vivante	dEQP-GLES3.functional.uniform_api.random.21	Fail	compile	Compile failed		
 vivante	dEQP-GLES3.functional.uniform_api.random.83	Fail	compile	Compile failed		

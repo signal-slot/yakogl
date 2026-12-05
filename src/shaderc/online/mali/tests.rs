@@ -118,9 +118,11 @@ pub(super) struct Info {
     pub sampler: Option<u8>,
     pub samplers: Vec<u8>,
     pub cube_samplers: u64,
+    pub cube_layers: u64,
     pub helper_threads: bool,
     pub can_discard: bool,
     pub ubo: Vec<super::UboRow>,
+    pub undef_inputs: bool,
 }
 
 impl Info {
@@ -141,9 +143,11 @@ impl Info {
             sampler: r.sampler,
             samplers: r.samplers.to_vec(),
             cube_samplers: r.cube_samplers,
+            cube_layers: r.cube_layers,
             helper_threads: r.helper_threads,
             can_discard: r.can_discard,
             ubo: r.ubo.to_vec(),
+            undef_inputs: r.undef_inputs,
         }
     }
 
@@ -166,9 +170,11 @@ impl Info {
             sampler: self.sampler,
             samplers: &self.samplers,
             cube_samplers: self.cube_samplers,
+            cube_layers: self.cube_layers,
             helper_threads: self.helper_threads,
             can_discard: self.can_discard,
             ubo: &self.ubo,
+            undef_inputs: self.undef_inputs,
         }
     }
 }
@@ -541,6 +547,23 @@ fn check_vs_stage_with(v: &Stage, json: &str, vp: Viewport, uv_v: &dyn Fn(u16) -
         vs_positions(v).iter().map(|(_, words)| padded_words(words.len())).sum::<usize>()
             + if var.is_empty() { 0 } else { padded_words(var.len()) }
     );
+}
+
+/// [`check_vs_stage_with`] of a vertex shader whose varying program holds
+/// a kept loop: its words Mesa's with the kept-loop cap's `edits`
+/// ([`CapEdit`], [`capped`]), the facts the reference's.
+fn check_vs_stage_capped(v: &Stage, json: &str, vp: Viewport, edits: &[CapEdit], uv_v: &dyn Fn(u16) -> u32) {
+    let (ran_at, pos) = vs_ran(v, json);
+    let var = vs_regions(v).1;
+    let rp = region(json, "vs.position").expect("vs.position");
+    assert_words("vs.position", &pos, &rp.words);
+    assert_facts("vs.position", &rp, v.info.work_reg_count, v.info.preload, &v.info.fau, vp, uv_v);
+    let rv = capped(region(json, "vs.varying").expect("vs.varying"), edits);
+    assert_words("vs.varying", &var, &rv.words);
+    let sec = v.info.secondary.expect("a varying program");
+    assert_facts("vs.varying", &rv, sec.work_reg_count, sec.preload, &v.info.fau, vp, uv_v);
+    /* the position program is Mesa's: the varying one starts where it does */
+    assert_eq!(Some(sec.offset - ran_at), secondary_offset(json), "secondary_offset");
 }
 
 /// A program pair as the product links it: the program's two stages
@@ -1057,6 +1080,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
              front end refuses gl_FragData[n > 0] (the test pins its verdict), and a vertex shader writes none",
         ),
         E::Interpolation => Some("ES 1.00 has no interpolation qualifier: every varying is smooth"),
+        E::UniformType => Some(
+            "every ES 1.00 uniform type a shader reads as a value has an arm in nir.rs `uniform_of` (an int or \
+             ivec read as its words since plan #387 intval-vs16, vs16-2); ES 3.00's non-square matrices meet it",
+        ),
         E::CompareForm => Some(
             "no raiser left: the highp `!=` of floats and ints is FCMP_OR/ICMP_OR .ne (deqp_misc_cmp_fne_hp, \
              deqp_misc_cmp_ine0_hp); a mediump `!=` refuses on its mediump arm before it",
@@ -1082,20 +1109,26 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
             "only the shader NIR path (snir/, tests only) makes these forms; the walks' BIR has no MKVEC.v4i8 \
              or SWZ.v4i8, and no 16-bit MUX of whole words",
         ),
+        E::UniformPrecision => Some(
+            "every struct member is fp32 in the block whatever its precision, an array on its path or not, its \
+             mediump reads narrowed where read (plan #402 lower-vsuniarr: mod.rs, nir.rs `vs_is_member32`; the \
+             old probe `s[0].b[1].b[0].x` is deqp_unif2_arr_struct_array, byte-equal); a plain float, vec, mat or \
+             float/matrix array not highp is fp16 (nir.rs `fp16_uniform`), a bool or int a word whatever its \
+             precision: no not-highp uniform is left without a form",
+        ),
         E::IndexedLocal => Some(
             "the front end reads and writes a local at a run-time index by a select ladder over its slots or \
              lanes (lower.rs), which glsl.rs rewrites into Mesa's ilt trees; it emits no indexed LoadLocal or \
              StoreLocal, the walks' guard",
         ),
-        E::LinkedVertexNotLowered
-        | E::BlendVariantNotLowered
+        E::BlendVariantNotLowered
+        | E::AttribLocationsAtLink
         | E::ControlFlow
+        | E::ControlFlowAtLink
         | E::Arithmetic
         | E::IntValue
-        | E::UniformType
         | E::UniformArray
         | E::UniformIndexed
-        | E::UniformPrecision
         | E::FsUniform
         | E::MixedPrecision
         | E::PrecisionUnknown
@@ -1149,13 +1182,19 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
 fn gap_cases() -> Vec<(u32, String, MaliError)> {
     const FS: u32 = SHC_STAGE_FRAGMENT;
     const VS: u32 = SHC_STAGE_VERTEX;
-    let locals: String = (0..257)
+    /* one past nir.rs MAX_LOCALS (512) */
+    let locals: String = (0..513)
         .map(|i| format!("vec4 a{i} = {}; ", if i == 0 { "p".into() } else { format!("a{}", i - 1) }))
         .collect();
     let varyings: String = (0..17).map(|i| format!("varying float v{i}; ")).collect();
     let mut v: Vec<(u32, String, MaliError)> = [
-        /* `abs`, `fract` and `sqrt` are taken; `exp2` is not */
-        (VS, "attribute vec4 p; void main(){ gl_Position = exp2(p); }", MaliError::Arithmetic),
+        /* `abs`, `fract`, `sqrt` and the highp kernels are taken; a
+         * mediump `max` of two computed operands is not */
+        (
+            VS,
+            "attribute mediump vec4 p; attribute mediump vec4 q; varying mediump vec4 v; void main(){ gl_Position = p; v = max(p, q); }",
+            MaliError::Arithmetic,
+        ),
         /* a constant times a product with a constant across a change of
          * width: GLSL's reassociate_constant moves it (glsl.rs), which is
          * not transcribed for a vector times a scalar product */
@@ -1172,21 +1211,12 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         (VS, "attribute vec4 p; attribute float d; attribute float a; attribute float b; varying vec4 v; void main(){ gl_Position = p; v = vec4(0.5, d, 1.0, 1.0) * vec4(0.5, -0.0, b, a); }", MaliError::AttributeNumbering),
         /* a -0.0 local two compares read (negzero_const_vector) */
         (FS, "precision highp float; varying vec2 a2; void main() { const vec2 z = vec2(-0.0); gl_FragColor = vec4(z.x == a2.x ? 1.0 : 0.25, a2.y == z.y ? 1.0 : 0.5, 0.0, 1.0); }", MaliError::NegZeroShared),
-        /* an int uniform read as a value other than converted to a float
-         * (its conversion is deqp_uniarray_struct_member_vs's; a mat2 is
-         * deqp_unitype_vsmat2_highp's) */
-        (VS, "uniform int i; attribute vec4 p; void main(){ gl_Position = p * float(i + 1); }", MaliError::UniformType),
+        /* (an int uniform read as a value: its words since plan #387
+         * intval-vs16; a mat2 is deqp_unitype_vsmat2_highp's) */
         (VS, "uniform mat2 u[2]; void main(){ gl_Position = vec4(u[1][0], 0.0, 1.0); }", MaliError::UniformArray),
-        /* a mediump int index of an fp32 array read at a run-time index
-         * (a plain fp16 uniform is case 19's,
-         * the_fp16_vertex_uniforms_are_byte_equal_to_mesa_26_2_1; an fp16
-         * array at constant indices deqp_uniarray_*_const_vs's, at a
-         * mediump int's run-time index deqp_uniarray_dyn_vec*_vs's) */
-        (
-            VS,
-            "uniform highp float u[2]; uniform mediump int i; void main(){ gl_Position = vec4(u[i]); }",
-            MaliError::UniformPrecision,
-        ),
+        /* a zero w beside a lane that is not constant: Mesa drops the
+         * viewport clamp and stores w = +inf (a constant vector's zero w is
+         * deqp_cfold2_zero_operand_rcp_inf's, clamped to 2^15) */
         (VS, "attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 0.0); }", MaliError::ConstantFold),
         /* reflect(i, 0): the dot and its scale fold, the fma stays */
         (VS, "attribute vec4 p; void main(){ gl_Position = reflect(p, vec4(0.0)); }", MaliError::FusedMultiplyAdd),
@@ -1229,14 +1259,18 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         (FS, "precision highp float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v) * 0.5; }", MaliError::MixedPrecision),
         /* the compare is lowered (vs-cmp-clamp); the `if` is not */
         (VS, "attribute vec4 p; void main(){ if (p.x > 0.0) gl_Position = p; }", MaliError::ControlFlow),
-        (VS, "attribute vec4 p; void main(){ while (true) { gl_Position = p; break; } }", MaliError::LoopVertex),
+        /* a `break` behind a run-time condition: a loop Mesa keeps (an
+         * unconditional one is one pass since plan #402 lower-vsloop) */
+        (VS, "attribute vec4 p; void main(){ vec4 v = p; while (true) { if (v.x > 1.0) break; v = v * 0.5; } gl_Position = v; }", MaliError::LoopVertex),
         /* a mediump `if` with a look-up under it keeps its branch
          * (cflow_148_texbranch, nir_fs.rs `kept16`): one over a varying,
          * or whose look-up reads a varying, has no reference there
          * (`branch_forms`); its side's arithmetic flattened into selects
-         * reaches the operand forms instead */
+         * reaches the operand forms instead: a varying's compare selects
+         * any pair (vbranch_*, tests/mali_varying_branch.rs), a
+         * uniform's only uniforms (cflow_68_armselect) */
         (FS, "precision mediump float; varying vec4 v; varying vec2 uv; uniform sampler2D s; void main(){ vec4 c = v; if (v.x > 0.5) c = texture2D(s, uv); gl_FragColor = c; }", MaliError::ControlFlow),
-        (FS, "precision mediump float; varying vec4 v; void main(){ vec4 c = v; if (v.x > 0.5) c = v * v; gl_FragColor = c; }", MaliError::FsOperandForm),
+        (FS, "precision mediump float; uniform vec4 u; varying vec4 v; void main(){ vec4 c = v; if (u.x > 0.5) c = v * v; gl_FragColor = c; }", MaliError::FsOperandForm),
         /* the three intloop references no lowering takes yet, each at its
          * own gap (docs/notes/mali-loop-break.md, Part 2 status) */
         (FS, include_str!("../../../../tools/mali/testdata/intloop_loop_nested.frag"), MaliError::LoopMediump),
@@ -1250,22 +1284,21 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
         (VS, "attribute vec4 p; varying vec4 v; void main(){ v = p; }", MaliError::NoPosition),
         (VS, "attribute vec4 p; void main(){ gl_Position = p; gl_PointSize = 2.3; }", MaliError::Fp16Inexact),
         (VS, "attribute vec4 p; varying vec4 v; void main(){ gl_Position = p; v.xy = p.xy; }", MaliError::VaryingForm),
-        /* a lane of uniforms alone (convergent) before lanes of an
-         * attribute (interpolated): Mesa's link moves it after them
-         * (`fs_assign_slot_groups`), which the per-varying layout cannot
-         * hold (nir.rs `fill`); after them (`vec4(c, u, 1.0)`) it fills the
-         * interpolated vec4, deqp_posvary_tex_uniform_w */
-        (VS, "attribute vec4 p; attribute vec2 c; uniform float u; varying vec4 v; void main(){ gl_Position = p; v = vec4(u, c, 1.0); }", MaliError::VaryingNotFromAttribute),
+        /* a phi of uniforms alone (a run-time loop over a uniform bound):
+         * Mesa interpolates the sum (deqp_varylink2_loop_uniform,
+         * deqp_posvary_loop_phi_array: no `FMA x, 0, x`), not lowered */
+        (VS, "attribute vec4 p; uniform int n; varying vec4 v; void main(){ gl_Position = p; float s = 0.0; for (int i = 0; i < n; i++) s += 1.0; v = vec4(s, 0.0, 0.0, 1.0); }", MaliError::VaryingNotFromAttribute),
         /* equal lanes of a join (a phi), which the link keeps apart; equal
          * lanes of one value (`v = p.xx`) the shader alone leaves out, as
          * its constant lanes (gm2_arithconst_3) */
         (VS, "attribute vec4 p; attribute vec4 a; attribute vec4 b; varying vec2 v; varying vec2 w; void main(){ gl_Position = p; if (p.x > 0.0) { v = a.xy; w = a.xy; } else { v = b.xy; w = b.xy; } }", MaliError::VaryingDuplicate),
         (FS, "precision mediump float; varying float f; varying vec4 v; void main(){ gl_FragColor = f + v; }", MaliError::FsOperandForm),
-        /* `!=` of two run-time integers (plan #377's lower-intval-1 took
-         * `int(v.x)` and `float(i)`, the colour's `vec4(float(i))`) */
+        /* `||` of a 16-bit compare's mask and a 32-bit integer compare's
+         * (`Fs::mask_op`'s mix: no reference; the `&&` of the two is
+         * lowered, deqp_intval5_mask1632) */
         (
             FS,
-            "precision mediump float; varying vec4 v; void main(){ int i = int(v.x); int j = int(v.y); gl_FragColor = vec4(float(i != j)); }",
+            "precision mediump float; varying vec4 v; void main(){ gl_FragColor = vec4(float((v.x > 0.0) || (int(v.y) < 1))); }",
             MaliError::IntValue,
         ),
         /* a lowp sampler's texels read by a mediump `max`: fp16 in Mesa,
@@ -1284,20 +1317,23 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * look-up: no reference draws it (texmore_2's two read a varying) */
         (FS, "precision mediump float; uniform sampler2D s; uniform sampler2D t; uniform vec4 u; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v) + texture2D(t, vec2(u.w * 0.5)); }", MaliError::TexCount),
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v.yx); }", MaliError::TexCoord),
-        /* a computed coordinate (a constant one is lowered: tex_coord_const) */
-        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v * 2.0); }", MaliError::TexCoord),
+        /* a computed coordinate (a constant one is lowered: tex_coord_const;
+         * `v * 2.0` too, the late rules' `v + v`: deqp_texcoord_rnd_2d_splat_mul,
+         * `nir_fs::varying_coord_sum`) */
+        (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v * 3.0); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec4 v; void main(){ gl_FragColor = texture2D(s, v.xy); }", MaliError::TexCoord),
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = vec4(texture2D(s, v).xy, v); }", MaliError::TexCoordShared),
         /* a texel pair neither in order nor swapped (`.yx` is lowered:
          * gm2_texswz_3) */
         (FS, "precision mediump float; uniform sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v).xzyw; }", MaliError::TexLanes),
         (FS, "precision mediump float; uniform highp sampler2D s; varying vec2 v; void main(){ gl_FragColor = texture2D(s, v); }", MaliError::TexHighp),
-        /* the discard forms no reference draws: unconditional (here a
-         * mediump shader's, whose `if (a < b) discard;` is refused at its
-         * compare first); in a block with another statement; behind an
-         * integer compare; a side of nothing but a discard under another
-         * `if` (the GL front end folds the two conditions into one `iand`) */
-        (FS, "precision mediump float; void main(){ discard; }", MaliError::DiscardForm),
+        /* the discard forms no reference draws: a highp shader's
+         * unconditional one (a mediump shader's is lowered:
+         * deqp_ctrlflow_disc_basic_always); in a block with another
+         * statement; behind an integer compare of a computed value; a side
+         * of nothing but a discard under another `if` (the GL front end
+         * folds the two conditions into one `iand`) */
+        (FS, "precision highp float; void main(){ discard; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ vec4 c = v; if (v.x < 0.5) { c = v.yyyy; discard; } gl_FragColor = c; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; void main(){ if (int(v.x) < 2) discard; gl_FragColor = v; }", MaliError::DiscardForm),
         (FS, "precision highp float; varying vec4 v; uniform float u; void main(){ bool b = v.y < u; if (v.x < 0.5) { if (b) discard; } gl_FragColor = v; }", MaliError::DiscardForm),
@@ -1323,12 +1359,12 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
          * deqp_colourpair_ck_lane_highpcolour, and so is the pair as a
          * product's operand, deqp_colourpair_rnd_fs_ck_product) */
         (FS, "precision highp float; varying vec4 v; void main(){ gl_FragColor = vec4(0.5, v.y, v.z, v.w); }", MaliError::ColourPair),
-        /* a pair Mesa makes of a discard's lane and a colour lane, y low
-         * (fsload_disc_col.expect.json) */
+        /* a sum with zeros of both signs, no identity at the link by the
+         * source and no shape that tells its order (fsload_zeros.expect.json) */
         (
             FS,
             "precision mediump float; varying vec4 a; \
-             void main(){ if (a.y > 0.5) discard; gl_FragColor = vec4(a.x, 0.5, 0.0, 1.0); }",
+             void main(){ gl_FragColor = vec4(a.zx + vec2(0.0, -0.0), 0.5, 1.0); }",
             MaliError::FsVaryingLoad,
         ),
         /* a computed lane of a form `vec_tree` does not take and 0.0 (a
@@ -1347,10 +1383,10 @@ fn gap_cases() -> Vec<(u32, String, MaliError)> {
     .into_iter()
     .map(|(st, src, e)| (st, src.to_string(), e))
     .collect();
-    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a256; }}"), MaliError::TooManyLocals));
+    v.push((VS, format!("attribute vec4 p; void main(){{ {locals} gl_Position = a512; }}"), MaliError::TooManyLocals));
     v.push((
         VS,
-        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(1100)),
+        format!("attribute vec4 p; void main(){{ vec4 a = p; {} gl_Position = a; }}", "a = a; ".repeat(2400)),
         MaliError::TooManyValues,
     ));
     v.push((
@@ -1405,9 +1441,10 @@ fn every_reachable_gap_is_reached_by_an_es100_source() {
         assert!(MaliError::GAPS.contains(&want), "{want:?} is not in MaliError::GAPS");
         reached.insert(want.message());
     }
-    /* two gaps are reached through the entry points, not a source alone */
+    /* gaps reached through the entry points, not a source alone */
     reached.insert(a_blend_variant_is_refused_gap().message());
-    reached.insert(a_linked_vertex_shader_is_refused_gap().message());
+    reached.insert(seventeen_locations_without_the_link_s_gap().message());
+    reached.insert(an_undef_control_flow_link_is_refused_gap().message());
     let reachable: Vec<_> = MaliError::GAPS.iter().filter(|e| unreachable_from_es100(**e).is_none()).collect();
     for e in &reachable {
         assert!(reached.contains(e.message()), "no case reaches {e:?}");
@@ -1506,24 +1543,98 @@ fn a_blend_variant_is_refused() {
     assert_eq!(a_blend_variant_is_refused_gap(), MaliError::BlendVariantNotLowered);
 }
 
-/// A vertex shader at the link's attribute locations is refused after the
-/// front end's verdict.
-fn a_linked_vertex_shader_is_refused_gap() -> MaliError {
+/// 17 float attributes, each read under a uniform's condition: more active
+/// locations than attribute records (#11388).
+fn seventeen_attributes() -> String {
+    let mut s = String::from("attribute vec4 a_pos;\nuniform float u_A;\n");
+    for k in 0..16 {
+        s += &format!("attribute float a_{k};\n");
+    }
+    s += "void main() {\n    vec4 c = a_pos;\n";
+    for k in 0..16 {
+        s += &format!("    if (u_A != 0.0) c.x += a_{k};\n");
+    }
+    s += "    gl_Position = c;\n}\n";
+    s
+}
+
+/// Its program's vertex shader for a fragment shader's reads, without the
+/// link's locations.
+fn seventeen_locations_without_the_link_s_gap() -> MaliError {
     let _k = store::test_keep();
-    let map = crate::shaderc::ShcAttribMap::ZERO;
-    let r = store::with_scratch(|s| {
-        codegen::compile_vs_mapped_blocks(TRI_VS.as_bytes(), &map, s, store::keep()).map(|_| ())
-    })
-    .unwrap();
+    let vs = seventeen_attributes();
+    let r =
+        store::with_scratch(|s| codegen::compile_vs_for_reads(vs.as_bytes(), &[], &[], s, store::keep()).map(|_| ()))
+            .unwrap();
     match r {
         Err(CompileError::BackEnd(codegen::BackEndError::Mali(e))) => e,
         r => panic!("not a Mali gap: {r:?}"),
     }
 }
 
+/// glCompileShader of a vertex shader whose active attributes take more
+/// than 16 locations gives a record with no code that waits for the link's
+/// locations (it was `Defect(Encode)`: LD_ATTR_IMM's index is 4 bits), and
+/// its program's vertex shader without them is refused by name.
 #[test]
-fn a_linked_vertex_shader_is_refused() {
-    assert_eq!(a_linked_vertex_shader_is_refused_gap(), MaliError::LinkedVertexNotLowered);
+fn more_than_16_active_locations_wait_for_the_link() {
+    {
+        let _k = store::test_keep();
+        let vs = seventeen_attributes();
+        let sh = store::with_scratch(|s| {
+            codegen::compile_linked_blocks(SHC_STAGE_VERTEX, vs.as_bytes(), 0, &[], s, store::keep()).map(|(sh, _)| sh)
+        })
+        .unwrap()
+        .expect("the vertex shader compiles");
+        assert_eq!(sh.layout_at_link, 1);
+        assert_eq!(sh.usc_dw, 0, "no code before the link's locations");
+        assert_eq!(sh.num_declared, 17);
+        // SAFETY: the record's declared list, num_declared entries in keep.
+        let declared = unsafe { core::slice::from_raw_parts(sh.declared, 17) };
+        assert!(declared.iter().all(|d| d.active == 1 && d.location == crate::shaderc::SHC_ATTRIB_NO_LOCATION));
+    }
+    assert_eq!(seventeen_locations_without_the_link_s_gap(), MaliError::AttribLocationsAtLink);
+}
+
+/// deqp_varylink_unwritten's fragment shader: its colour select under a
+/// boolean uniform is control flow, unless `var` is an undef.
+const UNDEF_SELECT_FS: &str = "varying mediump float var; uniform bool u_false; \
+    void main(){ if (u_false) gl_FragColor = vec4(var); else gl_FragColor = vec4(1.0); }";
+
+/// The fragment shader of [`UNDEF_SELECT_FS`] compiles alone, its record
+/// marked (`MaliShader::undef_inputs`), and its refusal waits for the link,
+/// which refuses it beside a vertex shader that writes `var`.
+fn an_undef_control_flow_link_is_refused_gap() -> MaliError {
+    let writes = "attribute highp vec4 p; varying mediump float var; void main(){ gl_Position = p; var = p.x; }";
+    let r = link_records(writes, UNDEF_SELECT_FS).err().expect("the link is refused");
+    assert_eq!(r.step, RouteStep::VsLinked, "{}", r.log);
+    let e = MaliError::GAPS.iter().copied().find(|e| r.is(*e)).unwrap_or_else(|| panic!("not a Mali gap: {}", r.log));
+    assert_ne!(e, MaliError::ControlFlow, "the fragment shader's own refusal waited for the link");
+    e
+}
+
+#[test]
+fn an_undef_control_flow_link_is_refused() {
+    assert_eq!(an_undef_control_flow_link_is_refused_gap(), MaliError::ControlFlowAtLink);
+}
+
+/// The record of [`UNDEF_SELECT_FS`] alone is marked, and the program's
+/// fragment shader beside a vertex shader that declares `var` and never
+/// writes it is not: the link compiled it again with the undef.
+#[test]
+fn an_undef_control_flow_fragment_shader_links_with_an_unwritten_varying() {
+    let alone = compile_alone(SHC_STAGE_FRAGMENT, UNDEF_SELECT_FS).expect("compiles alone");
+    assert!(alone.info.undef_inputs);
+    let plain = "varying mediump float var; void main(){ gl_FragColor = vec4(var); }";
+    let plain = compile_alone(SHC_STAGE_FRAGMENT, plain).expect("compiles alone");
+    assert!(!plain.info.undef_inputs, "a shader that compiles keeps its code");
+    let unwritten = "attribute highp vec4 p; varying mediump float var; void main(){ gl_Position = p; }";
+    let [v, f, object] = link_records(unwritten, UNDEF_SELECT_FS).unwrap_or_else(|r| panic!("{}", r.log));
+    let linked = MaliShader::of(&f).map(|r| r.undef_inputs);
+    for sh in [&v, &f, &object] {
+        crate::shaderc::online::backend::release(sh);
+    }
+    assert_eq!(linked, Some(false), "the program's fragment shader is compiled again with the undef");
 }
 
 /* ---- the frame builder's side (src/mali/frame.rs) ------------------- */
@@ -1645,9 +1756,11 @@ fn a_freed_record_gives_no_mali_record_and_a_stale_handle_never_a_newer_one() {
         sampler: None,
         samplers: &[],
         cube_samplers: 0,
+        cube_layers: 0,
         helper_threads: false,
         can_discard: false,
         ubo: &[],
+        undef_inputs: false,
     };
     // SAFETY: an aligned address in the keep region's freed extent (checked
     // above), large enough for a cache record, which is larger than this.
@@ -2225,16 +2338,13 @@ fn a_matrix_varying_from_one_vector_is_its_four_components_as_mesa_26_2_1() {
 
 /// Shapes whose load or conversions Mesa makes in a form the selection has
 /// no reference for, each refused by name; each reference holds the load:
-/// a discard's compare of y and the colour's x (Mesa's pair with y low,
-/// `V2F32_TO_V2F16 r0, r1^, r0^`), a sum with zeros of both signs (no
-/// identity at the link by the source, nir_search.c:282-285, and no shape
-/// that tells its order), and
+/// a sum with zeros of both signs (no identity at the link by the source,
+/// nir_search.c:282-285, and no shape that tells its order), and
 /// dFdy of a vec2's second lane (Mesa converts that lane alone, `FADD.f32
 /// r0.h0, r1^`).
 #[test]
 fn a_load_or_conversion_with_no_reference_is_refused() {
     let cases = [
-        (td!("fsload_disc_col.frag"), td!("fsload_disc_col.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_zeros.frag"), td!("fsload_zeros.expect.json"), MaliError::FsVaryingLoad, ".v4"),
         (td!("fsload_deriv2.frag"), td!("fsload_deriv2.expect.json"), MaliError::FsOperandForm, ".v2"),
     ];
@@ -2243,6 +2353,21 @@ fn a_load_or_conversion_with_no_reference_is_refused() {
         assert!(text(r.words[0]).starts_with(&format!("LD_VAR_BUF_IMM.f32.slot0{width}")), "{}", text(r.words[0]));
         assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), want, "{fs}");
     }
+}
+
+/// A pair Mesa makes of a tree's lane read first and a lone colour lane,
+/// its odd lane low (nir_fs.rs `conversion_order`): fsload_disc_col's
+/// discard compares `a.y`, the colour takes `a.x`, and Mesa converts the two
+/// as one `V2F32_TO_V2F16 r0, r1^, r0^` at the load, y low, x the high half
+/// (the shape of deqp_varyload2_rnd46's `vec4(0, c * b, a, 0)`).
+#[test]
+fn a_tree_lane_and_a_colour_lane_pair_odd_low_as_mesa_26_2_1() {
+    check_linked_for(
+        "fsload_disc_col",
+        td!("fsload_disc_col.vert"),
+        td!("fsload_disc_col.frag"),
+        td!("fsload_disc_col.expect.json"),
+    );
 }
 
 /// The colour's own lanes are converted at the colour's store, after
@@ -2465,9 +2590,11 @@ fn equal_varying_lanes_are_merged_as_mesa_26_2_1() {
 /// `convert_inputs16`). A varying whose lanes read are all one lane is one
 /// conversion (deqp_varylink_swz_xx, byte-equal in
 /// tests/mali_deqp_varylink.rs). Equal lanes beside another lane read
-/// (`in0.xxy`) and equal lanes of two varyings have no reference: the
-/// fragment shader is refused by name, and compiles where the vertex
-/// shader stores no equal lanes.
+/// (`in0.xxy`) are the distinct lanes' conversions, the merged lane read
+/// from its first one's (deqp_varylink2_swz_mixed, mediump_vec4_abba, byte-equal in
+/// tests/mali_deqp_varylink2.rs): the fragment shader compiles. Equal lanes
+/// of two varyings have no reference: the fragment shader is refused by
+/// name, and compiles where the vertex shader stores no equal lanes.
 #[test]
 fn merged_lanes_of_a_result_check_without_a_reference_are_refused() {
     const VS_XYZ: &str = "attribute highp vec4 p; attribute mediump vec3 in0; varying mediump vec3 out0; void main(){ out0 = in0; gl_Position = p; }";
@@ -2485,14 +2612,15 @@ fn merged_lanes_of_a_result_check_without_a_reference_are_refused() {
         store::with_scratch(|s| super::compile_fs_for_vs(fs.as_bytes(), consts, s, store::keep()).map(|_| ()))
             .expect("the scratch arena is free")
     };
-    for (name, apart, merged, fs) in [("xxy", VS_XYZ, VS_XXY, FS_ONE), ("two varyings", VS_APART, VS_SAME, FS_TWO)] {
-        compile(apart, fs).unwrap_or_else(|e| panic!("{name}: the fragment shader of lanes apart is refused: {e:?}"));
-        match compile(merged, fs) {
-            Err(CompileError::BackEnd(codegen::BackEndError::Mali(e))) => {
-                assert_eq!(e, MaliError::VaryingDuplicate, "{name}")
-            }
-            other => panic!("{name}: the fragment shader of merged lanes is not refused by name: {other:?}"),
+    compile(VS_XYZ, FS_ONE).unwrap_or_else(|e| panic!("xyz: the fragment shader is refused: {e:?}"));
+    compile(VS_XXY, FS_ONE).unwrap_or_else(|e| panic!("xxy: the fragment shader of merged lanes is refused: {e:?}"));
+    compile(VS_APART, FS_TWO)
+        .unwrap_or_else(|e| panic!("two varyings: the fragment shader of lanes apart is refused: {e:?}"));
+    match compile(VS_SAME, FS_TWO) {
+        Err(CompileError::BackEnd(codegen::BackEndError::Mali(e))) => {
+            assert_eq!(e, MaliError::VaryingDuplicate, "two varyings")
         }
+        other => panic!("two varyings: the fragment shader of merged lanes is not refused by name: {other:?}"),
     }
 }
 
@@ -2680,6 +2808,9 @@ fn fs_reference_sources() -> Vec<&'static str> {
      * `ixor` row, `all(bvec == bvec)` and `int(bool)` the 16-bit equality
      * and the widened `b2i32` */
     srcs.extend([td!("deqp_intval_opfs_logical_xor.frag"), td!("deqp_intval_reslib_mixed_fs.frag")]);
+    /* `vec2(bvec2(v))`: the two-lane fp16 `b2f` (plan #402 fix-irindex;
+     * tests/mali_deqp_irindex.rs) */
+    srcs.push(td!("deqp_irindex_b2f16_pair.frag"));
     srcs
 }
 
@@ -2725,6 +2856,9 @@ fn vs_reference_sources() -> Vec<&'static str> {
     srcs.extend([td!("vsarith_86_anyall.vert"), td!("vsarith_182_fsat.vert"), td!("vsarith_182_fsatfolded.vert")]);
     /* vertex abs/floor and the flattened if (cases 181 and 188) */
     srcs.extend([td!("vsarith_181_fmactrl.vert"), td!("vsarith_188_predif.vert")]);
+    /* an ivec3 uniform's compare against zero, the `umax` chain (plan #387
+     * intval-vs16, vs16-2) */
+    srcs.push(td!("deqp_vs16ref_uapi_ivec3.vert"));
     srcs
 }
 
@@ -2771,14 +2905,16 @@ fn a_vertex_folded_saturate_is_byte_equal_to_mesa_26_2_1() {
 }
 
 /// The reductions and clamps no reference draws stay refused, at the
-/// arithmetic gap, rather than guessed: a plain two-operand `max`, `any`
-/// of a four-lane compare, `all` over three lanes, `any` read in another
-/// lane order than the reference's.
+/// arithmetic gap, rather than guessed: a plain two-operand `max` of
+/// mediump operands (Mesa's fp16 pair, arith step 6; the highp one is
+/// deqp_arith_op_common_max_vs_highp's `FMAX.f32`), `any` of a four-lane
+/// compare, `all` over three lanes, `any` read in another lane order than
+/// the reference's.
 #[test]
 fn vertex_reductions_and_bounds_no_reference_draws_are_refused() {
     for src in [
-        "attribute vec4 p; attribute vec4 q; varying vec4 v; void main(){ gl_Position = p; v = max(p, q); }",
-        "attribute vec4 p; attribute vec4 q; varying vec4 v; void main(){ gl_Position = p; v = min(p, q); }",
+        "attribute mediump vec4 p; attribute mediump vec4 q; varying mediump vec4 v; void main(){ gl_Position = p; v = max(p, q); }",
+        "attribute mediump vec4 p; attribute mediump vec4 q; varying mediump vec4 v; void main(){ gl_Position = p; v = min(p, q); }",
         "attribute vec4 p; varying vec4 v; void main(){ gl_Position = p; v = vec4(any(greaterThan(p, vec4(0.5))) ? 1.0 : 0.0); }",
         "attribute vec4 p; attribute vec3 n; varying vec4 v; void main(){ gl_Position = p; v = vec4(all(equal(n, vec3(0.0))) ? 1.0 : 0.0); }",
         "attribute vec4 p; attribute vec3 n; varying vec4 v; void main(){ gl_Position = p; v = vec4(any(greaterThan(n.zyx, vec3(0.5))) ? 1.0 : 0.0); }",
@@ -2913,17 +3049,25 @@ fn a_vertex_if_over_uniforms_is_byte_equal_to_mesa_26_2_1() {
 /// vsarith_psiz_if's other load and store order), a look-up under the `if`,
 /// a nested `if`. A varying lane one side leaves undefined
 /// (es100/partial_varying.vert) is the unwritten lane's gap.
+///
+/// An `if` that only a varying's store keeps is refused where Mesa compiles
+/// the vertex shader, for its program: alone it is the vertex shader of a
+/// fragment shader that reads no varying, whose link removes the store and
+/// with it the `if` (cfdead.rs; mod.rs `compile_lowered`), and the link
+/// with a fragment shader that reads the varying refuses it.
 #[test]
 fn vertex_ifs_no_reference_draws_are_refused() {
     assert_eq!(gap(SHC_STAGE_VERTEX, td!("vsarith_partial_varying.vert")), MaliError::VaryingForm);
+    assert_eq!(gap(SHC_STAGE_VERTEX, td!("vsarith_psiz_if.vert")), MaliError::ControlFlow);
+    let reads_v = "precision mediump float; varying vec4 v; void main(){ gl_FragColor = v; }";
     for src in [
-        td!("vsarith_psiz_if.vert"),
         "attribute vec4 p; uniform sampler2D s; uniform float u; varying vec4 v; void main(){ gl_Position = p; if (u > 0.0) v = texture2DLod(s, p.xy, 0.0); else v = p; }",
         "attribute vec4 p; uniform float u; varying vec4 v; void main(){ gl_Position = p; v = p; if (u > 0.0) { if (u > 1.0) v = p * 2.0; } }",
         /* nine operations on a side, past the peephole's eight */
         "attribute vec4 p; uniform float u; varying vec4 v; void main(){ gl_Position = p; v = p; if (u > 0.0) { float a = u + 1.0; a = a * u + 2.0; a = a * u + 3.0; a = a * u + 4.0; a = a * u + 5.0; v = vec4(a); } }",
     ] {
-        assert_eq!(gap(SHC_STAGE_VERTEX, src), MaliError::ControlFlow, "{src}");
+        assert!(compile_alone(SHC_STAGE_VERTEX, src).is_ok(), "{src}: alone, the refusal waits for the link");
+        assert!(try_compile_linked(src, reads_v).is_err(), "{src}: linked with a fragment shader that reads `v`");
     }
 }
 
@@ -3611,24 +3755,25 @@ fn a_mediump_texture_cube_at_the_implicit_level_is_byte_equal_to_mesa_26_2_1() {
 /// lane +-1. Face 4's `vec3(-x, -y, -1)` is case 41's form at the computed
 /// level: the pair `FMA.v2f16` then `FADD.v2f16 .neg`, each lane
 /// `F16_TO_F32`, the constant `0x3F800000.neg` an operand of the cube ops,
-/// `TEX_SINGLE.16.cube.computed`; both programs the shim's to the byte. The
-/// other five are refused by name: faces 0-3 have the constant in x or y,
-/// no measured direction shape (TexCoord); face 5's pair has one half
-/// negated (`.neg.h11`), which the cube direction's pair does not take yet
-/// (ColourForm).
+/// `TEX_SINGLE.16.cube.computed`. The other five (plan #387 mali-train-5c,
+/// step TC-TC1, `nir_fs::cube_face`): the constant in x or y with the two
+/// sums paired in the direction's order (faces 0-3, `FMA.v2f16 r0,
+/// r0^.h10` for `(c, y, x)`), and one lane negated as the negation of its
+/// half alone (faces 0, 2 and 5, `FADD.v2f16 r1, r0.neg.h00, 0x0.neg`).
+/// All six programs are the shim's to the byte.
 #[test]
-fn deqp_cube_face_4_is_byte_equal_to_mesa_26_2_1() {
+fn deqp_cube_faces_are_byte_equal_to_mesa_26_2_1() {
     let vs = td!("fstex_cubeface.vert");
     let (_, f) = check_linked(vs, td!("fstex_cubeface4.frag"), td!("fstex_cubeface4.expect.json"));
     assert!(f.info.helper_threads, "a computed level needs the helper invocations");
-    for (fs, e) in [
-        (td!("fstex_cubeface0.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface1.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface2.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface3.frag"), MaliError::TexCoord),
-        (td!("fstex_cubeface5.frag"), MaliError::ColourForm),
+    for (fs, json) in [
+        (td!("fstex_cubeface0.frag"), td!("fstex_cubeface0.expect.json")),
+        (td!("fstex_cubeface1.frag"), td!("fstex_cubeface1.expect.json")),
+        (td!("fstex_cubeface2.frag"), td!("fstex_cubeface2.expect.json")),
+        (td!("fstex_cubeface3.frag"), td!("fstex_cubeface3.expect.json")),
+        (td!("fstex_cubeface5.frag"), td!("fstex_cubeface5.expect.json")),
     ] {
-        assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), e, "{fs}");
+        check_linked(vs, fs, json);
     }
 }
 
@@ -3714,18 +3859,27 @@ fn mediump_texture_cube_directions_of_the_measured_shapes_are_byte_equal_to_mesa
 ///   with a bias): in these Mesa loads the varying's whole width (`.v2`
 ///   for `a2.x`), ours the lanes read (docs/notes/mali-cube-textures.md
 ///   (h), "The raw load's width");
-/// - an all-constant direction, a varying z beside the pair, a sum of two
-///   products one of which is `* 2.0` (which one Mesa fuses is not
-///   measured);
+/// - a varying z beside the pair, a sum of two products one of which is
+///   `* 2.0` (which one Mesa fuses is not measured);
 /// - an element of a sampler array other than the first: Mesa numbers the
 ///   array's elements together (`sa[1]` is index 1), ours by the elements
 ///   read (index 0, the texture of `sa[0]`).
+///
+/// One of them is lifted and keeps its file name: the all-constant
+/// direction (`fstex_cubeno_texcoord_allconst`, `vec3(1.0, 0.0, 0.0)`) is
+/// the shim's words to the byte since plan #387 mali-train-5c, step TC-TC2
+/// (`nir_fs::cube_dir_measured`'s three constants).
 #[test]
 fn cube_look_ups_mesa_compiles_otherwise_are_refused_by_the_name_of_their_reference() {
     use MaliError as E;
     let refs = testdata_references("fstex_cubeno_");
     assert!(!refs.is_empty());
-    for (name, vs, fs, _) in &refs {
+    for (name, vs, fs, json) in &refs {
+        if name == "fstex_cubeno_texcoord_allconst" {
+            let r = std::panic::catch_unwind(|| check_linked(vs, fs, json));
+            assert!(r.is_ok(), "{name}: not the shim's words");
+            continue;
+        }
         let want = match name.strip_prefix("fstex_cubeno_").and_then(|r| r.split('_').next()) {
             Some("texcoord") => E::TexCoord,
             Some("operandform") => E::FsOperandForm,
@@ -4086,9 +4240,10 @@ fn a_highp_float_array_read_at_int_uniforms_is_byte_equal_to_mesa_26_2_1() {
 /// An int uniform read as a value: a highp fragment shader reads its word
 /// raw, as an index's (intuni_ishr: `ARSHIFT_OR.i32 r0, u2.w0, ..`), here
 /// converted by `S32_TO_F32`; the vertex stage reads one as an array index,
-/// a loop bound or converted to a float (`S32_TO_F32` of its word,
-/// deqp_uniarray_struct_member_vs; nir.rs `int_float_only`), and refuses
-/// any other arithmetic on it at the uniform.
+/// a loop bound, converted to a float (`S32_TO_F32` of its word,
+/// deqp_uniarray_struct_member_vs) and, since plan #387 intval-vs16
+/// (vs16-2), in any integer arithmetic (the word read in place,
+/// `IADD_IMM.i32 r, u.w0, #0x1`).
 #[test]
 fn an_int_uniform_outside_an_array_index_is_a_raw_word() {
     let vs = "attribute vec4 p; uniform int i; uniform float a[4]; varying vec4 v;
@@ -4097,7 +4252,8 @@ fn an_int_uniform_outside_an_array_index_is_a_raw_word() {
     assert!(trim(&v.code).iter().any(|w| text(*w).starts_with("S32_TO_F32")));
     let vs = "attribute vec4 p; uniform int i; uniform float a[4]; varying vec4 v;
               void main(){ gl_Position = p; v = vec4(a[i] + float(i + 1)); }";
-    assert_eq!(gap(SHC_STAGE_VERTEX, vs), MaliError::UniformType);
+    let v = compile_alone(SHC_STAGE_VERTEX, vs).expect("compiles");
+    assert!(trim(&v.code).iter().any(|w| text(*w).starts_with("IADD_IMM.i32")));
     let fs = "precision highp float; uniform highp int i; uniform highp float a[4];
               void main(){ gl_FragColor = vec4(a[i] + float(i)); }";
     let f = compile_alone(SHC_STAGE_FRAGMENT, fs).expect("compiles");
@@ -4215,8 +4371,8 @@ fn the_tables_high_water_marks_are_measured() {
     assert_eq!(
         got,
         [
-            ("IR values", 118, 2048),
-            ("locals", 2, 256),
+            ("IR values", 118, 4608),
+            ("locals", 2, 512),
             ("NIR instructions", 156, 1536),
             ("BIR instructions", 183, 1536),
             ("BIR values", 102, 1536),
@@ -4804,6 +4960,15 @@ fn the_fragment_productions_are_the_references() {
      * of two lanes (`Splat` at `MulA`, `FMA.v2f16 r1, r0.h00, u2.w0`), and a
      * product and an fneg packed (plan #377, misc) */
     fs.extend([td!("deqp_misc_constmat_mat4_mediump.frag"), td!("deqp_misc_constmat_mat2_mediump.frag")]);
+    /* glmark2 jellyfish 8ee5's `mix` of two vec3 uniforms: a uniform first
+     * in a sum (`Uniform` at `AddA`) and a uniform under the negation
+     * (`Uniform` at `NegSrc`), `FADD.v2f16 r1, u2.w1, u2.w0.neg`
+     * (plan #367 fsoperand) */
+    fs.push(td!("gm2_fsop_4.frag"));
+    /* dEQP's `in0 * v_in1.wzyx`: a swapped pair second in a product
+     * (`HalfSwapped` at `MulB`, `FMA.v2f16 r2, r0.h00, r2^.h10, 0x0.neg`)
+     * (plan #387 mali-train-3a, opform O3) */
+    fs.push(td!("deqp_opform_mul_float_vec4.frag"));
     /* built for their vertex shaders' link constants and equal lanes: one
      * lane in both halves of an output word (gm2_arithconst_3's three
      * equal colour lanes) */
@@ -5140,6 +5305,7 @@ pub(super) fn blend_key(text: &str) -> super::blend::Key {
         /* a uint32 colour (a highp `out uvec4`) takes the fp32 key: the
          * record's colour_f16 is false for both (FsPrecision::colour_f16) */
         colour_f32: w.len() == 9,
+        target: super::blend::Target::Rgba8,
     }
 }
 
@@ -5983,8 +6149,11 @@ fn the_femtovg_programs_byte_equal_to_the_shim_are_counted() {
 fn femtovg_filter_image_fits_the_tables() {
     use super::Table;
     for (name, use_) in [
-        ("filter_image", [214, 22, 1153, 1419, 946, 36, 41, 1, 0]),
-        ("filter_image_nodiscard", [210, 22, 1151, 1411, 936, 34, 41, 1, 0]),
+        /* 1081 NIR instructions since cfdead.rs takes an `if` of a
+         * constant condition before the walk (the program's words did not
+         * move: `the_femtovg_programs_byte_equal_to_the_shim_are_counted`) */
+        ("filter_image", [214, 22, 1081, 1419, 946, 36, 41, 1, 0]),
+        ("filter_image_nodiscard", [210, 22, 1069, 1411, 936, 34, 41, 1, 0]),
     ] {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
         let fs = std::fs::read_to_string(root.join(format!("fvg_{name}.frag"))).expect("the reference");
@@ -6888,7 +7057,7 @@ fn case_194_offarm256_is_byte_equal_to_mesa_26_2_1() {
     assert_eq!(
         got,
         [
-            ("IR values", 1658, 2048),
+            ("IR values", 1658, 4608),
             ("NIR instructions", 611, 1536),
             ("BIR instructions", 329, 1536),
             ("BIR values", 330, 1536)
@@ -7096,12 +7265,11 @@ fn a_varying_lane_of_uniforms_alone_is_loaded_flat() {
     assert!((0..4).all(|c| consts.flat(0, c) && consts.get(0, c).is_none()), "{consts:?}");
     let alone = compile_alone(SHC_STAGE_FRAGMENT, fs).expect("compiles alone");
     assert!(text(trim(&alone.code)[0]).contains(".src_f32."));
-    /* a convergent lane before an interpolated one: the link would move
-     * it after (nir.rs `fill`), refused in the vertex shader; after it
-     * (`vec2(p.x, u)`) it is interpolated in the free word,
-     * deqp_posvary_tex_uniform_w */
+    /* a convergent lane before an interpolated one: the link moves it
+     * after (nir.rs `fill`; deqp_posvary_flat_lane_vec4_v86), and the
+     * vertex shader alone compiles */
     let mixed = "attribute vec4 p; uniform float u; varying vec2 v; void main(){ gl_Position = p; v = vec2(u, p.x); }";
-    assert_eq!(gap(SHC_STAGE_VERTEX, mixed), MaliError::VaryingNotFromAttribute);
+    assert!(compile_alone(SHC_STAGE_VERTEX, mixed).is_ok());
 }
 
 /// Case 78 (matvary): `v_m = mat2(a_color)`, the colour reads `v_m[0].x`
@@ -7196,7 +7364,7 @@ fn the_builtin_population_is_byte_equal_to_mesa_26_2_1() {
 
 /// Cases 45 (dynidx.frag) and 98 (uniloop.frag): vid.vert's programs for a
 /// fragment shader that reads no varying (the position program alone,
-/// builtin_45/98.expect.json, the varying's gl_VertexID code dead). Both
+/// tools/mali/testdata/builtin_45.expect.json and builtin_98.expect.json, the varying's gl_VertexID code dead). Both
 /// fragment programs are Mesa's with the kept-loop cap ([`CapEdit`];
 /// [`builtin_98_is_mesa_26_2_1_with_the_loop_cap`],
 /// [`builtin_45_is_mesa_26_2_1_with_the_loop_cap`]).
@@ -7630,20 +7798,1452 @@ fn alu_divloop_is_mesa_26_2_1_with_the_loop_cap() {
 
 /* ---- dEQP-GLES2 mediump kept loops (plan #377) ------------------------ */
 
-/// [`check_linked_capped`] of a `deqp_loops_*` reference (drawn with
-/// `--uniform-values`): every region and fact against the expect.json, the
-/// fragment program's words with the kept-loop cap's `edits`, an `int`
-/// uniform's words gl_ref.py's integers (16 (k + 1) + c), a float's their
-/// fp32 bits (docs/notes/mali-deqp-loops.md section 7, "Comparing").
-fn check_deqp_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
+/// [`check_deqp_loop`] of a reference whose kept loop is in the vertex
+/// shader's varying program: that program's words with the kept-loop cap's
+/// `edits`, the fragment program and every other region and fact the
+/// reference's (gl_ref.py's uniform words, as [`check_deqp_loop`]).
+fn check_deqp_vs_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
     let (v, f) = compile_linked(vs, fs);
     let names = uniform_names(vs, fs);
-    let ints = int_uniform_names(vs, fs);
+    let ints = typed_uniform_names(vs, fs, &["int", "ivec"]);
+    let bools = typed_uniform_names(vs, fs, &["bool", "bvec"]);
     let uv = |rows: &[(String, u16, u16)], d: u16| {
         let (name, first, _) = rows.iter().find(|r| d >= r.1 && d < r.1 + r.2).expect("a uniform row holds the dword");
         let k = names.iter().position(|n| n == name).expect("the uniform is declared");
         let x = 16 * (k as u32 + 1) + u32::from(d - first);
-        if ints.contains(name) {
+        if bools.contains(name) {
+            if (d - first).is_multiple_of(2) {
+                u32::MAX
+            } else {
+                0
+            }
+        } else if ints.contains(name) {
+            x
+        } else {
+            (x as f32).to_bits()
+        }
+    };
+    check_vs_stage_capped(&v, json, VIEWPORT_64X64, edits, &|d| uv(&v.uniforms, d));
+    check_fs_stage_with(&f, json, VIEWPORT_64X64, &[], &|d| uv(&f.uniforms, d));
+}
+
+/// deqp_loops_vs_for_uni, the vertex twin of
+/// [`deqp_loops_fs_for_uni_is_mesa_26_2_1_with_the_loop_cap`]
+/// (`for (mediump int ndx = 0; ndx < ui_three; ndx++) res = res.yzwx;` in
+/// the vertex shader, docs/notes/mali-deqp-loops.md section 8.4 (a)): the
+/// loop is in the varying program, the position program Mesa's 24-word
+/// pass-through. `res` enters as two `V2F32_TO_V2F16` of the attribute and
+/// is carried as two 16-bit `vec2` phis, the body two `MKVEC.v2i16` (the
+/// `zw` pair's first), the stores' `F16_TO_F32` of the phis' halves.
+#[test]
+fn deqp_loops_vs_for_uni_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops_vs_for_uni.vert"),
+        td!("deqp_loops_vs_for_uni.frag"),
+        td!("deqp_loops_vs_for_uni.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f8c10280418b02), // ICMP_OR.s32.ge.m1 r1, r2, u5.w1, r1^ (Mesa: .., 0x0)
+            CapEdit::Fix(10, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: r3.h1)
+            CapEdit::Fix(11, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: r3^.h0)
+            CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: offset:-7)
+            CapEdit::Fix(16, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops_vs_vector (`for (ivec4 i = ivec4(0); i.x < ui_three; i++)`):
+/// the `ivec4` counter is one scalar phi, the words those of
+/// [`deqp_loops_vs_for_uni_is_mesa_26_2_1_with_the_loop_cap`], the same edits.
+#[test]
+fn deqp_loops_vs_vector_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops_vs_vector.vert"),
+        td!("deqp_loops_vs_vector.frag"),
+        td!("deqp_loops_vs_vector.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f8c10280418b02), // ICMP_OR.s32.ge.m1 r1, r2, u5.w1, r1^ (Mesa: .., 0x0)
+            CapEdit::Fix(10, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: r3.h1)
+            CapEdit::Fix(11, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: r3^.h0)
+            CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: offset:-7)
+            CapEdit::Fix(16, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops_vs_select (`i < (ub_true ? ui_three : 0)`): the bound's
+/// `CSEL.u32.eq` on the bool uniform's word in the header, as the fragment
+/// twin's ([`deqp_loops_fs_select_is_mesa_26_2_1_with_the_loop_cap`]); the
+/// cap's compare takes r5, the select's r1.
+#[test]
+fn deqp_loops_vs_select_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops_vs_select.vert"),
+        td!("deqp_loops_vs_select.frag"),
+        td!("deqp_loops_vs_select.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(8, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(9, 0x00f8c50480c0c003), // ICMP_OR.s32.lt.m1 r5, r3, 0x0, 0x0
+            CapEdit::Fix(10, 0x00f8c10280454102), // ICMP_OR.s32.ge.m1 r1, r2, r1^, r5^ (Mesa: .., 0x0)
+            CapEdit::Fix(12, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: r3.h1)
+            CapEdit::Fix(13, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: r3^.h0)
+            CapEdit::Fix(15, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: offset:-9)
+            CapEdit::Fix(18, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops_vs_float_uni (`for (highp float ndx = 0.05; ndx < uf_one;
+/// ndx += uf_third)`): the fp32 counter's head test `FCMP_OR.f32.ge.m1`
+/// (`inot(flt)`), the cap's compare OR-ed in by its own `LSHIFT_OR` (the
+/// fragment walk's float form), the step `FADD.f32` after the body's pairs.
+#[test]
+fn deqp_loops_vs_float_uni_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops_vs_float_uni.vert"),
+        td!("deqp_loops_vs_float_uni.frag"),
+        td!("deqp_loops_vs_float_uni.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c23d4ccccdc0), // IADD_IMM.i32 r2, 0x0, #0x3D4CCCCD (Mesa: .reconverge)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f4c50280c08c02), // FCMP_OR.f32.ge.m1 r5, r2, u6.w0, 0x0 (Mesa: r1)
+            CapEdit::Add(9, 0x00b4c1011141c045), // LSHIFT_OR.i32 r1, r5^, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: r3.h1)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: offset:-7)
+            CapEdit::Fix(17, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: r3^.h0)
+        ],
+    );
+}
+
+/// deqp_vsloop3_for_dyn_function_call_inout
+/// (`loops.for_dynamic_iterations.function_call_inout_vertex`, plan #402
+/// `proto-vsloop3`): the inlined `inout` call's highp parameter hands the
+/// pair back unchanged (nir.rs `vs_kept_end`), the bound `one*ui_three`
+/// of the fp16 `int(a_one + 0.5)` (`F16_TO_S32.rtz`); Mesa's words with
+/// the cap's.
+#[test]
+fn deqp_vsloop3_for_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop3_for_dyn_function_call_inout.vert"),
+        td!("deqp_vsloop3_for_dyn_function_call_inout.frag"),
+        td!("deqp_vsloop3_for_dyn_function_call_inout.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(13, 0x00f8c20280464203), // ICMP_OR.s32.ge.m1 r2, r3, r2^, r6^ (Mesa: .., 0x0)
+            CapEdit::Fix(15, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: r4.h1)
+            CapEdit::Fix(16, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: r4^.h0)
+            CapEdit::Fix(18, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: offset:-8)
+            CapEdit::Fix(21, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: r4^.h0)
+        ],
+    );
+}
+
+/// deqp_vsloop3_do_dyn_function_call_inout
+/// (`loops.do_while_dynamic_iterations.function_call_inout_vertex`): the
+/// `do_while` twin, its `++i` and bound before the test, the exit's
+/// `F16_TO_F32` of the phis' halves before the `BRANCHZ`; the cap moves the
+/// header's and the stores' registers one on.
+#[test]
+fn deqp_vsloop3_do_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop3_do_dyn_function_call_inout.vert"),
+        td!("deqp_vsloop3_do_dyn_function_call_inout.frag"),
+        td!("deqp_vsloop3_do_dyn_function_call_inout.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000002), // MOV.i32 r5, r2 (Mesa: MOV.i32 r4, r2)
+            CapEdit::Add(10, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(13, 0x00a0c700000a8b00), // IMUL.i32 r7, r0, u5.w1 (Mesa: r5)
+            CapEdit::Fix(14, 0x00f8c60280464703), // ICMP_OR.s32.ge.m1 r6, r3, r7^, r6^ (Mesa: r5, r3, r5^, 0x0)
+            CapEdit::Fix(15, 0x0090c700100b0002), // F16_TO_F32 r7, r2.h1 (Mesa: r6)
+            CapEdit::Fix(17, 0x0090c800100b0001), // F16_TO_F32 r8, r1.h1 (Mesa: r7)
+            CapEdit::Fix(18, 0x501fc02000000346), // BRANCHZ.reconverge r6^.h0, offset:3 (Mesa: r5^.h0)
+            CapEdit::Fix(19, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: r4.h1)
+            CapEdit::Fix(20, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: r4^.h0)
+            CapEdit::Fix(21, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: offset:-11)
+            CapEdit::Fix(23, 0x006148021a000000), // STORE.i32.estream.slot0 @r8, [r0:r1], offset:0 (Mesa: @r7)
+            CapEdit::Fix(31, 0x786147029a000040), // STORE.i32.estream.slot2.end @r7, [r0^:r1^], offset:0 (Mesa: @r6)
+        ],
+    );
+}
+
+/// deqp_vsloop3_wh_uni_function_call_inout
+/// (`loops.while_uniform_iterations.function_call_inout_vertex`): the
+/// `while (i++ < ui_three)` counter split as `opt_split_alu_of_phi` splits
+/// it (nir.rs `vs_split_alu_of_phi`: `i + 1` a phi of its own, 1 on entry,
+/// its step at the end of the latch). The cap's start stands before the
+/// split phi's `#0x1`, which takes the pre-header's `.reconverge`.
+#[test]
+fn deqp_vsloop3_wh_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop3_wh_uni_function_call_inout.vert"),
+        td!("deqp_vsloop3_wh_uni_function_call_inout.frag"),
+        td!("deqp_vsloop3_wh_uni_function_call_inout.expect.json"),
+        &[
+            CapEdit::Fix(4, 0x0110c300001000c0), // IADD_IMM.i32 r3, 0x0, #0x1000 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x1)
+            CapEdit::Add(5, 0x5110c400000001c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1 (Mesa's word, its register one on)
+            CapEdit::Fix(6, 0x0091c50000000041), // MOV.i32 r5, r1^ (Mesa: MOV.i32 r4, r1^)
+            CapEdit::Fix(7, 0x0091c60000000044), // MOV.i32 r6, r4^ (Mesa: MOV.i32 r5, r3^)
+            CapEdit::Add(8, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(9, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(10, 0x00f8c10280418b42), // ICMP_OR.s32.ge.m1 r1, r2^, u5.w1, r1^ (Mesa: .., 0x0)
+            CapEdit::Fix(12, 0x00a1c10010050005), // MKVEC.v2i16 r1, r5.h1, r0.h0 (Mesa: r4.h1)
+            CapEdit::Fix(13, 0x00a1c00010054540), // MKVEC.v2i16 r0, r0^.h1, r5^.h0 (Mesa: r4^.h0)
+            CapEdit::Fix(14, 0x0110c40000000106), // IADD_IMM.i32 r4, r6, #0x1 (Mesa: IADD_IMM.i32 r3, r5, #0x1)
+            CapEdit::Fix(15, 0x0091c20000000046), // MOV.i32 r2, r6^ (Mesa: MOV.i32 r2, r5^)
+            CapEdit::Fix(16, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: offset:-9)
+            CapEdit::Fix(19, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_function_call_inout
+/// (`loops.for_uniform_iterations.function_call_inout_vertex`, step LP6 of
+/// docs/notes/mali-loops2-lowering.md; plan #402 `lower-vsloop3`): `func`
+/// inlined, its highp `inout` parameter giving the carried pair back
+/// unchanged (nir.rs `vs_kept_end`), the words those of
+/// [`deqp_loops_vs_for_uni_is_mesa_26_2_1_with_the_loop_cap`], the same
+/// edits.
+#[test]
+fn deqp_loops2_vs_for_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_function_call_inout.vert"),
+        td!("deqp_loops2_vs_for_uni_function_call_inout.frag"),
+        td!("deqp_loops2_vs_for_uni_function_call_inout.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f8c10280418b02), // ICMP_OR.s32.ge.m1 r1, r2, u5.w1, r1^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u5.w1, 0x0)
+            CapEdit::Fix(10, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(11, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_wh_dyn_function_call_inout
+/// (`loops.while_dynamic_iterations.function_call_inout_vertex`, LP6): the
+/// `while (i++ < one*ui_three)` counter split (nir.rs
+/// `vs_split_alu_of_phi`), as
+/// [`deqp_vsloop3_wh_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap`].
+#[test]
+fn deqp_loops2_vs_wh_dyn_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_wh_dyn_function_call_inout.vert"),
+        td!("deqp_loops2_vs_wh_dyn_function_call_inout.frag"),
+        td!("deqp_loops2_vs_wh_dyn_function_call_inout.expect.json"),
+        &[
+            CapEdit::Fix(8, 0x0110c400001000c0), // IADD_IMM.i32 r4, 0x0, #0x1000 (Mesa: IADD_IMM.i32.reconverge r4, 0x0, #0x1)
+            CapEdit::Add(9, 0x5110c500000001c0), // IADD_IMM.i32.reconverge r5, 0x0, #0x1
+            CapEdit::Fix(10, 0x0091c60000000042), // MOV.i32 r6, r2^ (Mesa: MOV.i32 r5, r2^)
+            CapEdit::Fix(11, 0x0091c70000000045), // MOV.i32 r7, r5^ (Mesa: MOV.i32 r6, r4^)
+            CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(14, 0x00f8c50480c0c004), // ICMP_OR.s32.lt.m1 r5, r4, 0x0, 0x0
+            CapEdit::Fix(15, 0x00f8c20280454243), // ICMP_OR.s32.ge.m1 r2, r3^, r2^, r5^ (Mesa: ICMP_OR.s32.ge.m1 r2, r3^, r2^, 0x0)
+            CapEdit::Fix(17, 0x00a1c20010050106), // MKVEC.v2i16 r2, r6.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r5.h1, r1.h0)
+            CapEdit::Fix(18, 0x00a1c10010054641), // MKVEC.v2i16 r1, r1^.h1, r6^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r5^.h0)
+            CapEdit::Fix(19, 0x0110c50000000107), // IADD_IMM.i32 r5, r7, #0x1 (Mesa: IADD_IMM.i32 r4, r6, #0x1)
+            CapEdit::Fix(20, 0x0091c30000000047), // MOV.i32 r3, r7^ (Mesa: MOV.i32 r3, r6^)
+            CapEdit::Fix(21, 0x501fc017fffff4c0), // BRANCHZ.eq.reconverge 0x0, offset:-12 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-10)
+            CapEdit::Fix(24, 0x0090c200000b0046), // F16_TO_F32 r2, r6^.h0 (Mesa: F16_TO_F32 r2, r5^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_uni_function_call_inout
+/// (`loops.do_while_uniform_iterations.function_call_inout_vertex`, LP6):
+/// the `do_while` twin, not split (its continue block is empty); the cap
+/// moves the header's and the stores' registers on.
+#[test]
+fn deqp_loops2_vs_do_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_uni_function_call_inout.vert"),
+        td!("deqp_loops2_vs_do_uni_function_call_inout.frag"),
+        td!("deqp_loops2_vs_do_uni_function_call_inout.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000001), // MOV.i32 r4, r1 (Mesa: MOV.i32 r3, r1)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c50480c0c003), // ICMP_OR.s32.lt.m1 r5, r3, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f8c50280458b02), // ICMP_OR.s32.ge.m1 r5, r2, u5.w1, r5^ (Mesa: ICMP_OR.s32.ge.m1 r4, r2, u5.w1, 0x0)
+            CapEdit::Fix(10, 0x0090c600100b0001), // F16_TO_F32 r6, r1.h1 (Mesa: F16_TO_F32 r5, r1.h1)
+            CapEdit::Fix(12, 0x0090c700100b0000), // F16_TO_F32 r7, r0.h1 (Mesa: F16_TO_F32 r6, r0.h1)
+            CapEdit::Fix(13, 0x501fc02000000345), // BRANCHZ.reconverge r5^.h0, offset:3 (Mesa: BRANCHZ.reconverge r4^.h0, offset:3)
+            CapEdit::Fix(14, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(15, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(16, 0x501fc017fffff4c0), // BRANCHZ.eq.reconverge 0x0, offset:-12 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-10)
+            CapEdit::Fix(18, 0x006147029a000002), // STORE.i32.estream.slot2 @r7, [r2:r3], offset:0 (Mesa: STORE.i32.estream.slot2 @r6, [r2:r3], offset:0)
+            CapEdit::Fix(19, 0x0091c40000000088), // MOV.i32 r4, u4.w0 (Mesa: MOV.i32 r6, u4.w0)
+            CapEdit::Fix(20, 0x0091c500000000c0), // MOV.i32 r5, 0x0 (Mesa: MOV.i32 r7, 0x0)
+            CapEdit::Fix(21, 0x21abc40000070244), // SHADDX.s64.wait2 [r4:r5], [r4^:r5^], [r2:r3], shift:0x0 (Mesa: SHADDX.s64.wait2 [r6:r7], [r6:r7], [r2:r3], shift:0x0)
+            CapEdit::Fix(22, 0x006141021a000044), // STORE.i32.estream.slot0 @r1, [r4^:r5^], offset:0 (Mesa: STORE.i32.estream.slot0 @r1, [r6^:r7^], offset:0)
+            CapEdit::Fix(26, 0x786146025a000040), // STORE.i32.estream.slot1.end @r6, [r0^:r1^], offset:0 (Mesa: STORE.i32.estream.slot1.end @r5, [r0^:r1^], offset:0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_uni_basic_highp_float (`loops.do_while_uniform_iterations.basic_highp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp32 counter (`FCMP_OR.f32`, the cap's own
+/// `LSHIFT_OR`).
+#[test]
+fn deqp_loops2_vs_do_uni_basic_highp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_uni_basic_highp_float.vert"),
+        td!("deqp_loops2_vs_do_uni_basic_highp_float.frag"),
+        td!("deqp_loops2_vs_do_uni_basic_highp_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c23d4ccccdc0), // IADD_IMM.i32 r2, 0x0, #0x3D4CCCCD (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x3D4CCCCD)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f4c50280c08c02), // FCMP_OR.f32.ge.m1 r5, r2, u6.w0, 0x0 (Mesa: FCMP_OR.f32.ge.m1 r1, r2, u6.w0, 0x0)
+            CapEdit::Add(10, 0x00b4c1011141c045), // LSHIFT_OR.i32 r1, r5^, 0x0.b00, r1^
+            CapEdit::Fix(12, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(13, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+            CapEdit::Fix(17, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_uni_basic_mediump_float (`loops.do_while_uniform_iterations.basic_mediump_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`).
+#[test]
+fn deqp_loops2_vs_do_uni_basic_mediump_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_uni_basic_mediump_float.vert"),
+        td!("deqp_loops2_vs_do_uni_basic_mediump_float.frag"),
+        td!("deqp_loops2_vs_do_uni_basic_mediump_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200002a66c0), // IADD_IMM.i32 r2, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x2A66)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f5c50280c08c02), // FCMP_OR.v2f16.ge.m1 r5, r2.h00, u6.w0.h00, 0x0 (Mesa: FCMP_OR.v2f16.ge.m1 r1, r2.h00, u6.w0.h00, 0x0)
+            CapEdit::Add(10, 0x00b4c1211141c045), // LSHIFT_OR.i32 r1, r5^.h0, 0x0.b00, r1^
+            CapEdit::Fix(12, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(13, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+            CapEdit::Fix(17, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_dyn_basic_mediump_float (`loops.for_dynamic_iterations.basic_mediump_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`); the bound's `one` narrowed before the loop.
+#[test]
+fn deqp_loops2_vs_for_dyn_basic_mediump_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_dyn_basic_mediump_float.vert"),
+        td!("deqp_loops2_vs_for_dyn_basic_mediump_float.frag"),
+        td!("deqp_loops2_vs_for_dyn_basic_mediump_float.expect.json"),
+        &[
+            CapEdit::Fix(5, 0x0110c300002a66c0), // IADD_IMM.i32 r3, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x2A66)
+            CapEdit::Add(6, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(7, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(9, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(10, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(12, 0x00b4c2211146c042), // LSHIFT_OR.i32 r2, r2^.h0, 0x0.b00, r6^
+            CapEdit::Fix(14, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(15, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(20, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_basic_lowp_float (`loops.for_uniform_iterations.basic_lowp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`).
+#[test]
+fn deqp_loops2_vs_for_uni_basic_lowp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_basic_lowp_float.vert"),
+        td!("deqp_loops2_vs_for_uni_basic_lowp_float.frag"),
+        td!("deqp_loops2_vs_for_uni_basic_lowp_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200002a66c0), // IADD_IMM.i32 r2, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x2A66)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f5c50280c08c02), // FCMP_OR.v2f16.ge.m1 r5, r2.h00, u6.w0.h00, 0x0 (Mesa: FCMP_OR.v2f16.ge.m1 r1, r2.h00, u6.w0.h00, 0x0)
+            CapEdit::Add(9, 0x00b4c1211141c045), // LSHIFT_OR.i32 r1, r5^.h0, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(17, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_wh_dyn_basic_highp_float (`loops.while_dynamic_iterations.basic_highp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp32 counter (`FCMP_OR.f32`, the cap's own
+/// `LSHIFT_OR`).
+#[test]
+fn deqp_loops2_vs_wh_dyn_basic_highp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_wh_dyn_basic_highp_float.vert"),
+        td!("deqp_loops2_vs_wh_dyn_basic_highp_float.frag"),
+        td!("deqp_loops2_vs_wh_dyn_basic_highp_float.expect.json"),
+        &[
+            CapEdit::Fix(4, 0x0110c33d4ccccdc0), // IADD_IMM.i32 r3, 0x0, #0x3D4CCCCD (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x3D4CCCCD)
+            CapEdit::Add(5, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(6, 0x0891c50000000041), // MOV.i32.wait0 r5, r1^ (Mesa: MOV.i32.wait0 r4, r1^)
+            CapEdit::Add(8, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(9, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(11, 0x00b4c1011146c041), // LSHIFT_OR.i32 r1, r1^, 0x0.b00, r6^
+            CapEdit::Fix(13, 0x00a1c10010050205), // MKVEC.v2i16 r1, r5.h1, r2.h0 (Mesa: MKVEC.v2i16 r1, r4.h1, r2.h0)
+            CapEdit::Fix(14, 0x00a1c20010054542), // MKVEC.v2i16 r2, r2^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r2, r2^.h1, r4^.h0)
+            CapEdit::Fix(16, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(19, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_do_uni_basic_lowp_float (`loops.do_while_uniform_iterations.basic_lowp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`).
+#[test]
+fn deqp_loops4_vs_do_uni_basic_lowp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_do_uni_basic_lowp_float.vert"),
+        td!("deqp_loops4_vs_do_uni_basic_lowp_float.frag"),
+        td!("deqp_loops4_vs_do_uni_basic_lowp_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200002a66c0), // IADD_IMM.i32 r2, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x2A66)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f5c50280c08c02), // FCMP_OR.v2f16.ge.m1 r5, r2.h00, u6.w0.h00, 0x0 (Mesa: FCMP_OR.v2f16.ge.m1 r1, r2.h00, u6.w0.h00, 0x0)
+            CapEdit::Add(10, 0x00b4c1211141c045), // LSHIFT_OR.i32 r1, r5^.h0, 0x0.b00, r1^
+            CapEdit::Fix(12, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(13, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+            CapEdit::Fix(17, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_for_dyn_basic_highp_float (`loops.for_dynamic_iterations.basic_highp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp32 counter (`FCMP_OR.f32`, the cap's own
+/// `LSHIFT_OR`).
+#[test]
+fn deqp_loops4_vs_for_dyn_basic_highp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_for_dyn_basic_highp_float.vert"),
+        td!("deqp_loops4_vs_for_dyn_basic_highp_float.frag"),
+        td!("deqp_loops4_vs_for_dyn_basic_highp_float.expect.json"),
+        &[
+            CapEdit::Fix(4, 0x0110c33d4ccccdc0), // IADD_IMM.i32 r3, 0x0, #0x3D4CCCCD (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x3D4CCCCD)
+            CapEdit::Add(5, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(6, 0x0891c50000000041), // MOV.i32.wait0 r5, r1^ (Mesa: MOV.i32.wait0 r4, r1^)
+            CapEdit::Add(8, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(9, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(11, 0x00b4c1011146c041), // LSHIFT_OR.i32 r1, r1^, 0x0.b00, r6^
+            CapEdit::Fix(13, 0x00a1c10010050205), // MKVEC.v2i16 r1, r5.h1, r2.h0 (Mesa: MKVEC.v2i16 r1, r4.h1, r2.h0)
+            CapEdit::Fix(14, 0x00a1c20010054542), // MKVEC.v2i16 r2, r2^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r2, r2^.h1, r4^.h0)
+            CapEdit::Fix(16, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(19, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_for_dyn_basic_lowp_float (`loops.for_dynamic_iterations.basic_lowp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`); the bound's `one` narrowed before the loop.
+#[test]
+fn deqp_loops4_vs_for_dyn_basic_lowp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_for_dyn_basic_lowp_float.vert"),
+        td!("deqp_loops4_vs_for_dyn_basic_lowp_float.frag"),
+        td!("deqp_loops4_vs_for_dyn_basic_lowp_float.expect.json"),
+        &[
+            CapEdit::Fix(5, 0x0110c300002a66c0), // IADD_IMM.i32 r3, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x2A66)
+            CapEdit::Add(6, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(7, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(9, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(10, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(12, 0x00b4c2211146c042), // LSHIFT_OR.i32 r2, r2^.h0, 0x0.b00, r6^
+            CapEdit::Fix(14, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(15, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(20, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_for_uni_basic_mediump_float (`loops.for_uniform_iterations.basic_mediump_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`).
+#[test]
+fn deqp_loops4_vs_for_uni_basic_mediump_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_for_uni_basic_mediump_float.vert"),
+        td!("deqp_loops4_vs_for_uni_basic_mediump_float.frag"),
+        td!("deqp_loops4_vs_for_uni_basic_mediump_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200002a66c0), // IADD_IMM.i32 r2, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x2A66)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f5c50280c08c02), // FCMP_OR.v2f16.ge.m1 r5, r2.h00, u6.w0.h00, 0x0 (Mesa: FCMP_OR.v2f16.ge.m1 r1, r2.h00, u6.w0.h00, 0x0)
+            CapEdit::Add(9, 0x00b4c1211141c045), // LSHIFT_OR.i32 r1, r5^.h0, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(17, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_wh_dyn_basic_lowp_float (`loops.while_dynamic_iterations.basic_lowp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`); the bound's `one` narrowed before the loop.
+#[test]
+fn deqp_loops4_vs_wh_dyn_basic_lowp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_wh_dyn_basic_lowp_float.vert"),
+        td!("deqp_loops4_vs_wh_dyn_basic_lowp_float.frag"),
+        td!("deqp_loops4_vs_wh_dyn_basic_lowp_float.expect.json"),
+        &[
+            CapEdit::Fix(5, 0x0110c300002a66c0), // IADD_IMM.i32 r3, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x2A66)
+            CapEdit::Add(6, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(7, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(9, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(10, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(12, 0x00b4c2211146c042), // LSHIFT_OR.i32 r2, r2^.h0, 0x0.b00, r6^
+            CapEdit::Fix(14, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(15, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(20, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_wh_dyn_basic_mediump_float (`loops.while_dynamic_iterations.basic_mediump_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`); the bound's `one` narrowed before the loop.
+#[test]
+fn deqp_loops4_vs_wh_dyn_basic_mediump_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_wh_dyn_basic_mediump_float.vert"),
+        td!("deqp_loops4_vs_wh_dyn_basic_mediump_float.frag"),
+        td!("deqp_loops4_vs_wh_dyn_basic_mediump_float.expect.json"),
+        &[
+            CapEdit::Fix(5, 0x0110c300002a66c0), // IADD_IMM.i32 r3, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x2A66)
+            CapEdit::Add(6, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(7, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(9, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(10, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(12, 0x00b4c2211146c042), // LSHIFT_OR.i32 r2, r2^.h0, 0x0.b00, r6^
+            CapEdit::Fix(14, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(15, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(20, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_wh_uni_basic_highp_float (`loops.while_uniform_iterations.basic_highp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp32 counter (`FCMP_OR.f32`, the cap's own
+/// `LSHIFT_OR`).
+#[test]
+fn deqp_loops4_vs_wh_uni_basic_highp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_wh_uni_basic_highp_float.vert"),
+        td!("deqp_loops4_vs_wh_uni_basic_highp_float.frag"),
+        td!("deqp_loops4_vs_wh_uni_basic_highp_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c23d4ccccdc0), // IADD_IMM.i32 r2, 0x0, #0x3D4CCCCD (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x3D4CCCCD)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f4c50280c08c02), // FCMP_OR.f32.ge.m1 r5, r2, u6.w0, 0x0 (Mesa: FCMP_OR.f32.ge.m1 r1, r2, u6.w0, 0x0)
+            CapEdit::Add(9, 0x00b4c1011141c045), // LSHIFT_OR.i32 r1, r5^, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(17, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_wh_uni_basic_lowp_float (`loops.while_uniform_iterations.basic_lowp_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`).
+#[test]
+fn deqp_loops4_vs_wh_uni_basic_lowp_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_wh_uni_basic_lowp_float.vert"),
+        td!("deqp_loops4_vs_wh_uni_basic_lowp_float.frag"),
+        td!("deqp_loops4_vs_wh_uni_basic_lowp_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200002a66c0), // IADD_IMM.i32 r2, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x2A66)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f5c50280c08c02), // FCMP_OR.v2f16.ge.m1 r5, r2.h00, u6.w0.h00, 0x0 (Mesa: FCMP_OR.v2f16.ge.m1 r1, r2.h00, u6.w0.h00, 0x0)
+            CapEdit::Add(9, 0x00b4c1211141c045), // LSHIFT_OR.i32 r1, r5^.h0, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(17, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops4_vs_wh_uni_basic_mediump_float (`loops.while_uniform_iterations.basic_mediump_float_vertex`):
+/// `res` carried as two fp16 pairs and an fp16 counter (one 16-bit phi,
+/// `FCMP_OR.v2f16`, the cap's `LSHIFT_OR` of its mask's `.h0`).
+#[test]
+fn deqp_loops4_vs_wh_uni_basic_mediump_float_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops4_vs_wh_uni_basic_mediump_float.vert"),
+        td!("deqp_loops4_vs_wh_uni_basic_mediump_float.frag"),
+        td!("deqp_loops4_vs_wh_uni_basic_mediump_float.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200002a66c0), // IADD_IMM.i32 r2, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x2A66)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f5c50280c08c02), // FCMP_OR.v2f16.ge.m1 r5, r2.h00, u6.w0.h00, 0x0 (Mesa: FCMP_OR.v2f16.ge.m1 r1, r2.h00, u6.w0.h00, 0x0)
+            CapEdit::Add(9, 0x00b4c1211141c045), // LSHIFT_OR.i32 r1, r5^.h0, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(17, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// The edits of a 101-pass counted vertex loop Mesa keeps as a do-while
+/// (`max_unroll_iterations` 32): the cap's start is the loop's own count of
+/// head entries (`#0x66`), the rest the do-while's of
+/// [`deqp_loops_vs_dowhile_uni_is_mesa_26_2_1_with_the_loop_cap`].
+const VS_CON_101_EDITS: &[CapEdit] = &[
+    CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+    CapEdit::Add(4, 0x5110c300000066c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x66
+    CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+    CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+    CapEdit::Add(8, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+    CapEdit::Fix(9, 0x00f8c10280418b02), // ICMP_OR.s32.ge.m1 r1, r2, u5.w1, r1^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u5.w1, 0x0)
+    CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+    CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+    CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+    CapEdit::Fix(15, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+    CapEdit::Fix(16, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+];
+
+/// deqp_loops2_vs_do_con_101_iterations (`do res = res.yzwx; while (++i <
+/// 101);`): kept past the unroll limit, the bound 101 a pushed word
+/// (`ICMP_OR.s32.ge.m1 r1, r2, u5.w1`).
+#[test]
+fn deqp_loops2_vs_do_con_101_iterations_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_con_101_iterations.vert"),
+        td!("deqp_loops2_vs_do_con_101_iterations.frag"),
+        td!("deqp_loops2_vs_do_con_101_iterations.expect.json"),
+        VS_CON_101_EDITS,
+    );
+}
+
+/// The `vs_for_constant` shape's own pair (`deqp_shapes/loops_vs_for_constant`,
+/// `loops.for_constant_iterations.101_iterations_vertex`: `for (mediump int
+/// i = 0; i < 101; i++) res = res.yzwx;`): Mesa rotates it into the do-while
+/// of [`deqp_loops2_vs_do_con_101_iterations_is_mesa_26_2_1_with_the_loop_cap`]
+/// (nir.rs `walk`, the kept counted loop's rotation), whose expect.json
+/// a Mesa 26.2.1 drm-shim draw of this pair (`tools/mali/deqp_ref.sh
+/// --instrument shim`, spike-vsloop-rest) equals in every region's words,
+/// FAU and facts; so the reference is that one.
+#[test]
+fn deqp_shapes_loops_vs_for_constant_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_shapes/loops_vs_for_constant.vert"),
+        td!("deqp_shapes/loops_vs_for_constant.frag"),
+        td!("deqp_loops2_vs_do_con_101_iterations.expect.json"),
+        VS_CON_101_EDITS,
+    );
+}
+
+/// deqp_loops_vs_dowhile_uni (`do { res = res.yzwx; ndx++; } while (ndx <
+/// ui_three);`): Mesa's do-while, the step and the test first in the
+/// header, the body's two `MKVEC.v2i16` after the `BRANCHZ` to the exit,
+/// and the exit's stores the phis' halves rotated (`F16_TO_F32 r0, r0^.h1`,
+/// `r1, r3.h0`, `r2, r3^.h1`): no `vec2` reaches it.
+#[test]
+fn deqp_loops_vs_dowhile_uni_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops_vs_dowhile_uni.vert"),
+        td!("deqp_loops_vs_dowhile_uni.frag"),
+        td!("deqp_loops_vs_dowhile_uni.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f8c10280418b02), // ICMP_OR.s32.ge.m1 r1, r2, u5.w1, r1^ (Mesa: .., 0x0)
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: r3.h1)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: r3^.h0)
+            CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: offset:-7)
+            CapEdit::Fix(15, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: r3.h0)
+            CapEdit::Fix(16, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: r3^.h1)
+        ],
+    );
+}
+
+/* ---- kept vertex loops with jumps (plan #402 lower-vsloop2) ------------ */
+
+// The vertex loops Mesa keeps whose body holds a `break` or a `continue`
+// (nir.rs `Kj`, docs/notes/mali-deqp-vsloop2.md section 5): one exit test,
+// the guarded statements `MUX.v2i16` selects. Each is Mesa's varying
+// program with the kept-loop cap's words ([`CapEdit`]); the scheduler
+// places Mesa's instructions as if the cap were not there (sched.rs
+// `schedule_capped`), so every `Fix` below is a register the counter moved,
+// a branch offset over its words, or the two latch `MKVEC.v2i16` the
+// allocator orders by those registers.
+
+/// deqp_loops2_vs_do_dyn_conditional_continue (`loops.do_while_dynamic_iterations.conditional_continue_vertex`): 37 words, Mesa's 34 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_do_dyn_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_dyn_conditional_continue.vert"),
+        td!("deqp_loops2_vs_do_dyn_conditional_continue.frag"),
+        td!("deqp_loops2_vs_do_dyn_conditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x00a0c500000a8b00), // IMUL.i32 r5, r0, u5.w1 (Mesa: IMUL.i32 r4, r0, u5.w1)
+            CapEdit::Fix(10, 0x00f0c50080c04503), // ICMP_OR.u32.eq.m1 r5, r3, r5^, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(12, 0x00a0c600000a8c00), // IMUL.i32 r6, r0, u6.w0 (Mesa: IMUL.i32 r5, r0, u6.w0)
+            CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(14, 0x00f8c70480c0c004), // ICMP_OR.s32.lt.m1 r7, r4, 0x0, 0x0
+            CapEdit::Fix(15, 0x00f8c60280474603), // ICMP_OR.s32.ge.m1 r6, r3, r6^, r7^ (Mesa: ICMP_OR.s32.ge.m1 r5, r3, r5^, 0x0)
+            CapEdit::Fix(16, 0x00b9c7010c050201), // MUX.v2i16 r7, r1.h00, r2.h11, r5.h00 (Mesa: MUX.v2i16 r6, r1.h00, r2.h11, r4.h00)
+            CapEdit::Fix(17, 0x00b9c80130050202), // MUX.v2i16 r8, r2.h11, r2.h00, r5.h00 (Mesa: MUX.v2i16 r7, r2.h11, r2.h00, r4.h00)
+            CapEdit::Fix(18, 0x00b9c2010c050142), // MUX.v2i16 r2, r2^.h00, r1.h11, r5.h00 (Mesa: MUX.v2i16 r8, r2^.h00, r1.h11, r4.h00)
+            CapEdit::Fix(19, 0x00b9c10130454141), // MUX.v2i16 r1, r1^.h11, r1^.h00, r5^.h00 (Mesa: MUX.v2i16 r1, r1^.h11, r1^.h00, r4^.h00)
+            CapEdit::Fix(20, 0x501fc02000000346), // BRANCHZ.reconverge r6^.h0, offset:3 (Mesa: BRANCHZ.reconverge r5^.h0, offset:3)
+            CapEdit::Fix(21, 0x00a1c10000054241), // MKVEC.v2i16 r1, r1^.h0, r2^.h0 (Mesa: MKVEC.v2i16 r2, r7^.h0, r6^.h0)
+            CapEdit::Fix(22, 0x00a1c20000054748), // MKVEC.v2i16 r2, r8^.h0, r7^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h0, r8^.h0)
+            CapEdit::Fix(23, 0x501fc017fffff1c0), // BRANCHZ.eq.reconverge 0x0, offset:-15 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-13)
+            CapEdit::Fix(25, 0x0090c100000b0042), // F16_TO_F32 r1, r2^.h0 (Mesa: F16_TO_F32 r1, r8^.h0)
+            CapEdit::Fix(26, 0x0090c200000b0048), // F16_TO_F32 r2, r8^.h0 (Mesa: F16_TO_F32 r2, r7^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_uni_conditional_continue (`loops.do_while_uniform_iterations.conditional_continue_vertex`): 31 words, Mesa's 28 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_do_uni_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_uni_conditional_continue.vert"),
+        td!("deqp_loops2_vs_do_uni_conditional_continue.frag"),
+        td!("deqp_loops2_vs_do_uni_conditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x00f0c40080c08b02), // ICMP_OR.u32.eq.m1 r4, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(6, 0x00b9c5010c040100), // MUX.v2i16 r5, r0.h00, r1.h11, r4.h00 (Mesa: MUX.v2i16 r4, r0.h00, r1.h11, r3.h00)
+            CapEdit::Fix(7, 0x00b9c60130040101), // MUX.v2i16 r6, r1.h11, r1.h00, r4.h00 (Mesa: MUX.v2i16 r5, r1.h11, r1.h00, r3.h00)
+            CapEdit::Fix(8, 0x00b9c1010c040041), // MUX.v2i16 r1, r1^.h00, r0.h11, r4.h00 (Mesa: MUX.v2i16 r6, r1^.h00, r0.h11, r3.h00)
+            CapEdit::Fix(9, 0x00b9c00130444040), // MUX.v2i16 r0, r0^.h11, r0^.h00, r4^.h00 (Mesa: MUX.v2i16 r0, r0^.h11, r0^.h00, r3^.h00)
+            CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(13, 0x00f8c40280448c02), // ICMP_OR.s32.ge.m1 r4, r2, u6.w0, r4^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u6.w0, 0x0)
+            CapEdit::Fix(14, 0x501fc02000000344), // BRANCHZ.reconverge r4^.h0, offset:3 (Mesa: BRANCHZ.reconverge r1^.h0, offset:3)
+            CapEdit::Fix(15, 0x00a1c00000054140), // MKVEC.v2i16 r0, r0^.h0, r1^.h0 (Mesa: MKVEC.v2i16 r1, r5^.h0, r4^.h0)
+            CapEdit::Fix(16, 0x00a1c10000054546), // MKVEC.v2i16 r1, r6^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h0, r6^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-11)
+            CapEdit::Fix(19, 0x0090c100000b0041), // F16_TO_F32 r1, r1^.h0 (Mesa: F16_TO_F32 r1, r6^.h0)
+            CapEdit::Fix(20, 0x0090c200000b0046), // F16_TO_F32 r2, r6^.h0 (Mesa: F16_TO_F32 r2, r5^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_uni_infinite_with_conditional_break (`loops.do_while_uniform_iterations.infinite_with_conditional_break_vertex`): 28 words, Mesa's 24 and the cap's 4.
+#[test]
+fn deqp_loops2_vs_do_uni_infinite_with_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_uni_infinite_with_conditional_break.vert"),
+        td!("deqp_loops2_vs_do_uni_infinite_with_conditional_break.frag"),
+        td!("deqp_loops2_vs_do_uni_infinite_with_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f0c50080c08b02), // ICMP_OR.u32.eq.m1 r5, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r1, r2, u5.w1, 0x0)
+            CapEdit::Add(9, 0x00b4c1011141c045), // LSHIFT_OR.i32 r1, r5^, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+            CapEdit::Fix(17, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_uni_unconditional_continue (`loops.do_while_uniform_iterations.unconditional_continue_vertex`): 27 words, Mesa's 24 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_do_uni_unconditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_uni_unconditional_continue.vert"),
+        td!("deqp_loops2_vs_do_uni_unconditional_continue.frag"),
+        td!("deqp_loops2_vs_do_uni_unconditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f8c10280418b02), // ICMP_OR.s32.ge.m1 r1, r2, u5.w1, r1^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u5.w1, 0x0)
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(15, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+            CapEdit::Fix(16, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_dyn_conditional_break (`loops.for_dynamic_iterations.conditional_break_vertex`): 35 words, Mesa's 32 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_for_dyn_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_dyn_conditional_break.vert"),
+        td!("deqp_loops2_vs_for_dyn_conditional_break.frag"),
+        td!("deqp_loops2_vs_for_dyn_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Fix(11, 0x00a0c600000a8b00), // IMUL.i32 r6, r0, u5.w1 (Mesa: IMUL.i32 r5, r0, u5.w1)
+            CapEdit::Add(12, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(13, 0x00f8c70480c0c004), // ICMP_OR.s32.lt.m1 r7, r4, 0x0, 0x0
+            CapEdit::Fix(14, 0x00f8c20280474203), // ICMP_OR.s32.ge.m1 r2, r3, r2^, r7^ (Mesa: ICMP_OR.s32.ge.m1 r2, r3, r2^, 0x0)
+            CapEdit::Fix(15, 0x00f0c60080c04603), // ICMP_OR.u32.eq.m1 r6, r3, r6^, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r5, r3, r5^, 0x0)
+            CapEdit::Fix(16, 0x00b4c2011142c046), // LSHIFT_OR.i32 r2, r6^, 0x0.b00, r2^ (Mesa: LSHIFT_OR.i32 r2, r5^, 0x0.b00, r2^)
+            CapEdit::Fix(18, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(19, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(21, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-11)
+            CapEdit::Fix(24, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_dyn_infinite_with_conditional_break (`loops.for_dynamic_iterations.infinite_with_conditional_break_vertex`): 33 words, Mesa's 29 and the cap's 4.
+#[test]
+fn deqp_loops2_vs_for_dyn_infinite_with_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_dyn_infinite_with_conditional_break.vert"),
+        td!("deqp_loops2_vs_for_dyn_infinite_with_conditional_break.frag"),
+        td!("deqp_loops2_vs_for_dyn_infinite_with_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(14, 0x00b4c2011146c042), // LSHIFT_OR.i32 r2, r2^, 0x0.b00, r6^
+            CapEdit::Fix(16, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(17, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(19, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(21, 0x0090c100000b0005), // F16_TO_F32 r1, r5.h0 (Mesa: F16_TO_F32 r1, r4.h0)
+            CapEdit::Fix(22, 0x0090c200100b0045), // F16_TO_F32 r2, r5^.h1 (Mesa: F16_TO_F32 r2, r4^.h1)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_conditional_break (`loops.for_uniform_iterations.conditional_break_vertex`): 29 words, Mesa's 26 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_for_uni_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_conditional_break.vert"),
+        td!("deqp_loops2_vs_for_uni_conditional_break.frag"),
+        td!("deqp_loops2_vs_for_uni_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f8c10280418c02), // ICMP_OR.s32.ge.m1 r1, r2, u6.w0, r1^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u6.w0, 0x0)
+            CapEdit::Fix(9, 0x00f0c50080c08b02), // ICMP_OR.u32.eq.m1 r5, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r4, r2, u5.w1, 0x0)
+            CapEdit::Fix(10, 0x00b4c1011141c045), // LSHIFT_OR.i32 r1, r5^, 0x0.b00, r1^ (Mesa: LSHIFT_OR.i32 r1, r4^, 0x0.b00, r1^)
+            CapEdit::Fix(12, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(13, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(15, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-9)
+            CapEdit::Fix(18, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_conditional_continue (`loops.for_uniform_iterations.conditional_continue_vertex`): 31 words, Mesa's 28 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_for_uni_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_conditional_continue.vert"),
+        td!("deqp_loops2_vs_for_uni_conditional_continue.frag"),
+        td!("deqp_loops2_vs_for_uni_conditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Add(5, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(6, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(7, 0x00f8c40280448c02), // ICMP_OR.s32.ge.m1 r4, r2, u6.w0, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u6.w0, 0x0)
+            CapEdit::Fix(8, 0x501fc02000000944), // BRANCHZ.reconverge r4^.h0, offset:9 (Mesa: BRANCHZ.reconverge r3^.h0, offset:9)
+            CapEdit::Fix(9, 0x00f0c40080c08b02), // ICMP_OR.u32.eq.m1 r4, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(10, 0x00b9c5010c040001), // MUX.v2i16 r5, r1.h00, r0.h11, r4.h00 (Mesa: MUX.v2i16 r4, r1.h00, r0.h11, r3.h00)
+            CapEdit::Fix(11, 0x00b9c60130040000), // MUX.v2i16 r6, r0.h11, r0.h00, r4.h00 (Mesa: MUX.v2i16 r5, r0.h11, r0.h00, r3.h00)
+            CapEdit::Fix(12, 0x00b9c7010c040140), // MUX.v2i16 r7, r0^.h00, r1.h11, r4.h00 (Mesa: MUX.v2i16 r6, r0^.h00, r1.h11, r3.h00)
+            CapEdit::Fix(13, 0x00b9c10130444141), // MUX.v2i16 r1, r1^.h11, r1^.h00, r4^.h00 (Mesa: MUX.v2i16 r1, r1^.h11, r1^.h00, r3^.h00)
+            CapEdit::Fix(14, 0x00a1c00000054546), // MKVEC.v2i16 r0, r6^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r0, r5^.h0, r4^.h0)
+            CapEdit::Fix(15, 0x00a1c10000054741), // MKVEC.v2i16 r1, r1^.h0, r7^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h0, r6^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-11)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_double_continue (`loops.for_uniform_iterations.double_continue_vertex`): 31 words, Mesa's 28 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_for_uni_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_double_continue.vert"),
+        td!("deqp_loops2_vs_for_uni_double_continue.frag"),
+        td!("deqp_loops2_vs_for_uni_double_continue.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Add(5, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(6, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(7, 0x00f8c40280448c02), // ICMP_OR.s32.ge.m1 r4, r2, u6.w0, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u6.w0, 0x0)
+            CapEdit::Fix(8, 0x501fc02000000944), // BRANCHZ.reconverge r4^.h0, offset:9 (Mesa: BRANCHZ.reconverge r3^.h0, offset:9)
+            CapEdit::Fix(9, 0x00f0c40080c08b02), // ICMP_OR.u32.eq.m1 r4, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(10, 0x00b9c5010c040001), // MUX.v2i16 r5, r1.h00, r0.h11, r4.h00 (Mesa: MUX.v2i16 r4, r1.h00, r0.h11, r3.h00)
+            CapEdit::Fix(11, 0x00b9c60130040000), // MUX.v2i16 r6, r0.h11, r0.h00, r4.h00 (Mesa: MUX.v2i16 r5, r0.h11, r0.h00, r3.h00)
+            CapEdit::Fix(12, 0x00b9c7010c040140), // MUX.v2i16 r7, r0^.h00, r1.h11, r4.h00 (Mesa: MUX.v2i16 r6, r0^.h00, r1.h11, r3.h00)
+            CapEdit::Fix(13, 0x00b9c10130444141), // MUX.v2i16 r1, r1^.h11, r1^.h00, r4^.h00 (Mesa: MUX.v2i16 r1, r1^.h11, r1^.h00, r3^.h00)
+            CapEdit::Fix(14, 0x00a1c00000054546), // MKVEC.v2i16 r0, r6^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r0, r5^.h0, r4^.h0)
+            CapEdit::Fix(15, 0x00a1c10000054741), // MKVEC.v2i16 r1, r1^.h0, r7^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h0, r6^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-11)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_mixed_break_continue (`loops.for_uniform_iterations.mixed_break_continue_vertex`): 33 words, Mesa's 30 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_for_uni_mixed_break_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_mixed_break_continue.vert"),
+        td!("deqp_loops2_vs_for_uni_mixed_break_continue.frag"),
+        td!("deqp_loops2_vs_for_uni_mixed_break_continue.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x00f0c40380c0c002), // ICMP_OR.u32.ne.m1 r4, r2, 0x0, 0x0 (Mesa: ICMP_OR.u32.ne.m1 r3, r2, 0x0, 0x0)
+            CapEdit::Fix(6, 0x00f0c5009d04c802), // ICMP_AND.u32.eq.m1 r5, r2, 0x3020100.b3, r4 (Mesa: ICMP_AND.u32.eq.m1 r4, r2, 0x3020100.b3, r3)
+            CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c60480c0c003), // ICMP_OR.s32.lt.m1 r6, r3, 0x0, 0x0
+            CapEdit::Fix(9, 0x00f8c60280468b02), // ICMP_OR.s32.ge.m1 r6, r2, u5.w1, r6^ (Mesa: ICMP_OR.s32.ge.m1 r5, r2, u5.w1, 0x0)
+            CapEdit::Fix(10, 0x00b4c5011146c045), // LSHIFT_OR.i32 r5, r5^, 0x0.b00, r6^ (Mesa: LSHIFT_OR.i32 r4, r4^, 0x0.b00, r5^)
+            CapEdit::Fix(11, 0x501fc02000000845), // BRANCHZ.reconverge r5^.h0, offset:8 (Mesa: BRANCHZ.reconverge r4^.h0, offset:8)
+            CapEdit::Fix(12, 0x00b9c50130040100), // MUX.v2i16 r5, r0.h11, r1.h00, r4.h00 (Mesa: MUX.v2i16 r4, r0.h11, r1.h00, r3.h00)
+            CapEdit::Fix(13, 0x00b9c6010c040000), // MUX.v2i16 r6, r0.h00, r0.h11, r4.h00 (Mesa: MUX.v2i16 r5, r0.h00, r0.h11, r3.h00)
+            CapEdit::Fix(14, 0x00b9c70130044001), // MUX.v2i16 r7, r1.h11, r0^.h00, r4.h00 (Mesa: MUX.v2i16 r6, r1.h11, r0^.h00, r3.h00)
+            CapEdit::Fix(15, 0x00b9c1010c444141), // MUX.v2i16 r1, r1^.h00, r1^.h11, r4^.h00 (Mesa: MUX.v2i16 r1, r1^.h00, r1^.h11, r3^.h00)
+            CapEdit::Fix(16, 0x00a1c00000054546), // MKVEC.v2i16 r0, r6^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r0, r5^.h0, r4^.h0)
+            CapEdit::Fix(17, 0x00a1c10000054741), // MKVEC.v2i16 r1, r1^.h0, r7^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h0, r6^.h0)
+            CapEdit::Fix(19, 0x501fc017fffff1c0), // BRANCHZ.eq.reconverge 0x0, offset:-15 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-13)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_unconditional_continue (`loops.for_uniform_iterations.unconditional_continue_vertex`): 27 words, Mesa's 24 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_for_uni_unconditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_unconditional_continue.vert"),
+        td!("deqp_loops2_vs_for_uni_unconditional_continue.frag"),
+        td!("deqp_loops2_vs_for_uni_unconditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f8c10280418b02), // ICMP_OR.s32.ge.m1 r1, r2, u5.w1, r1^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u5.w1, 0x0)
+            CapEdit::Fix(10, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(11, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c200000b0044), // F16_TO_F32 r2, r4^.h0 (Mesa: F16_TO_F32 r2, r3^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_wh_dyn_unconditional_continue (`loops.while_dynamic_iterations.unconditional_continue_vertex`): 32 words, Mesa's 29 and the cap's 3.
+#[test]
+fn deqp_loops2_vs_wh_dyn_unconditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_wh_dyn_unconditional_continue.vert"),
+        td!("deqp_loops2_vs_wh_dyn_unconditional_continue.frag"),
+        td!("deqp_loops2_vs_wh_dyn_unconditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000041), // MOV.i32 r5, r1^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(10, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(11, 0x00f8c10480c0c004), // ICMP_OR.s32.lt.m1 r1, r4, 0x0, 0x0
+            CapEdit::Fix(12, 0x00a0c600000a8b00), // IMUL.i32 r6, r0, u5.w1 (Mesa: IMUL.i32 r2, r0, u5.w1)
+            CapEdit::Fix(13, 0x00f8c10280414603), // ICMP_OR.s32.ge.m1 r1, r3, r6^, r1^ (Mesa: ICMP_OR.s32.ge.m1 r2, r3, r2^, 0x0)
+            CapEdit::Fix(15, 0x501fc02000000341), // BRANCHZ.reconverge r1^.h0, offset:3 (Mesa: BRANCHZ.reconverge r2^.h0, offset:3)
+            CapEdit::Fix(16, 0x00a1c10010050205), // MKVEC.v2i16 r1, r5.h1, r2.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(17, 0x00a1c20010054542), // MKVEC.v2i16 r2, r2^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(18, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(19, 0x0090c000000b0005), // F16_TO_F32 r0, r5.h0 (Mesa: F16_TO_F32 r0, r1.h0)
+            CapEdit::Fix(20, 0x0090c100100b0045), // F16_TO_F32 r1, r5^.h1 (Mesa: F16_TO_F32 r1, r1^.h1)
+            CapEdit::Fix(21, 0x0090c200000b0042), // F16_TO_F32 r2, r2^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_wh_uni_infinite_with_conditional_break (`loops.while_uniform_iterations.infinite_with_conditional_break_vertex`): 28 words, Mesa's 24 and the cap's 4.
+#[test]
+fn deqp_loops2_vs_wh_uni_infinite_with_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_wh_uni_infinite_with_conditional_break.vert"),
+        td!("deqp_loops2_vs_wh_uni_infinite_with_conditional_break.frag"),
+        td!("deqp_loops2_vs_wh_uni_infinite_with_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f0c50080c08b02), // ICMP_OR.u32.eq.m1 r5, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r1, r2, u5.w1, 0x0)
+            CapEdit::Add(9, 0x00b4c1011141c045), // LSHIFT_OR.i32 r1, r5^, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+            CapEdit::Fix(17, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+        ],
+    );
+}
+
+/// deqp_vsloop2_do_dyn_double_continue (`loops.do_while_dynamic_iterations.double_continue_vertex`): 37 words, Mesa's 34 and the cap's 3.
+#[test]
+fn deqp_vsloop2_do_dyn_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop2_do_dyn_double_continue.vert"),
+        td!("deqp_vsloop2_do_dyn_double_continue.frag"),
+        td!("deqp_vsloop2_do_dyn_double_continue.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x00a0c500000a8b00), // IMUL.i32 r5, r0, u5.w1 (Mesa: IMUL.i32 r4, r0, u5.w1)
+            CapEdit::Fix(10, 0x00f0c50080c04503), // ICMP_OR.u32.eq.m1 r5, r3, r5^, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(12, 0x00a0c600000a8c00), // IMUL.i32 r6, r0, u6.w0 (Mesa: IMUL.i32 r5, r0, u6.w0)
+            CapEdit::Add(13, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(14, 0x00f8c70480c0c004), // ICMP_OR.s32.lt.m1 r7, r4, 0x0, 0x0
+            CapEdit::Fix(15, 0x00f8c60280474603), // ICMP_OR.s32.ge.m1 r6, r3, r6^, r7^ (Mesa: ICMP_OR.s32.ge.m1 r5, r3, r5^, 0x0)
+            CapEdit::Fix(16, 0x00b9c7010c050201), // MUX.v2i16 r7, r1.h00, r2.h11, r5.h00 (Mesa: MUX.v2i16 r6, r1.h00, r2.h11, r4.h00)
+            CapEdit::Fix(17, 0x00b9c80130050202), // MUX.v2i16 r8, r2.h11, r2.h00, r5.h00 (Mesa: MUX.v2i16 r7, r2.h11, r2.h00, r4.h00)
+            CapEdit::Fix(18, 0x00b9c2010c050142), // MUX.v2i16 r2, r2^.h00, r1.h11, r5.h00 (Mesa: MUX.v2i16 r8, r2^.h00, r1.h11, r4.h00)
+            CapEdit::Fix(19, 0x00b9c10130454141), // MUX.v2i16 r1, r1^.h11, r1^.h00, r5^.h00 (Mesa: MUX.v2i16 r1, r1^.h11, r1^.h00, r4^.h00)
+            CapEdit::Fix(20, 0x501fc02000000346), // BRANCHZ.reconverge r6^.h0, offset:3 (Mesa: BRANCHZ.reconverge r5^.h0, offset:3)
+            CapEdit::Fix(21, 0x00a1c10000054241), // MKVEC.v2i16 r1, r1^.h0, r2^.h0 (Mesa: MKVEC.v2i16 r2, r7^.h0, r6^.h0)
+            CapEdit::Fix(22, 0x00a1c20000054748), // MKVEC.v2i16 r2, r8^.h0, r7^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h0, r8^.h0)
+            CapEdit::Fix(23, 0x501fc017fffff1c0), // BRANCHZ.eq.reconverge 0x0, offset:-15 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-13)
+            CapEdit::Fix(25, 0x0090c100000b0042), // F16_TO_F32 r1, r2^.h0 (Mesa: F16_TO_F32 r1, r8^.h0)
+            CapEdit::Fix(26, 0x0090c200000b0048), // F16_TO_F32 r2, r8^.h0 (Mesa: F16_TO_F32 r2, r7^.h0)
+        ],
+    );
+}
+
+/// deqp_vsloop2_for_dyn_conditional_continue (`loops.for_dynamic_iterations.conditional_continue_vertex`): 37 words, Mesa's 34 and the cap's 3.
+#[test]
+fn deqp_vsloop2_for_dyn_conditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop2_for_dyn_conditional_continue.vert"),
+        td!("deqp_vsloop2_for_dyn_conditional_continue.frag"),
+        td!("deqp_vsloop2_for_dyn_conditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x00a0c500000a8c00), // IMUL.i32 r5, r0, u6.w0 (Mesa: IMUL.i32 r4, r0, u6.w0)
+            CapEdit::Add(10, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(11, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(12, 0x00f8c50280464503), // ICMP_OR.s32.ge.m1 r5, r3, r5^, r6^ (Mesa: ICMP_OR.s32.ge.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(13, 0x501fc02000000a45), // BRANCHZ.reconverge r5^.h0, offset:10 (Mesa: BRANCHZ.reconverge r4^.h0, offset:10)
+            CapEdit::Fix(14, 0x00a0c500000a8b00), // IMUL.i32 r5, r0, u5.w1 (Mesa: IMUL.i32 r4, r0, u5.w1)
+            CapEdit::Fix(15, 0x00f0c50080c04503), // ICMP_OR.u32.eq.m1 r5, r3, r5^, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(16, 0x00b9c6010c050102), // MUX.v2i16 r6, r2.h00, r1.h11, r5.h00 (Mesa: MUX.v2i16 r5, r2.h00, r1.h11, r4.h00)
+            CapEdit::Fix(17, 0x00b9c70130050101), // MUX.v2i16 r7, r1.h11, r1.h00, r5.h00 (Mesa: MUX.v2i16 r6, r1.h11, r1.h00, r4.h00)
+            CapEdit::Fix(18, 0x00b9c8010c050241), // MUX.v2i16 r8, r1^.h00, r2.h11, r5.h00 (Mesa: MUX.v2i16 r7, r1^.h00, r2.h11, r4.h00)
+            CapEdit::Fix(19, 0x00b9c20130454242), // MUX.v2i16 r2, r2^.h11, r2^.h00, r5^.h00 (Mesa: MUX.v2i16 r2, r2^.h11, r2^.h00, r4^.h00)
+            CapEdit::Fix(20, 0x00a1c10000054647), // MKVEC.v2i16 r1, r7^.h0, r6^.h0 (Mesa: MKVEC.v2i16 r1, r6^.h0, r5^.h0)
+            CapEdit::Fix(21, 0x00a1c20000054842), // MKVEC.v2i16 r2, r2^.h0, r8^.h0 (Mesa: MKVEC.v2i16 r2, r2^.h0, r7^.h0)
+            CapEdit::Fix(23, 0x501fc017fffff1c0), // BRANCHZ.eq.reconverge 0x0, offset:-15 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-13)
+        ],
+    );
+}
+
+/// deqp_vsloop2_for_dyn_mixed_break_continue (`loops.for_dynamic_iterations.mixed_break_continue_vertex`): 38 words, Mesa's 35 and the cap's 3.
+#[test]
+fn deqp_vsloop2_for_dyn_mixed_break_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop2_for_dyn_mixed_break_continue.vert"),
+        td!("deqp_vsloop2_for_dyn_mixed_break_continue.frag"),
+        td!("deqp_vsloop2_for_dyn_mixed_break_continue.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x00a0c500000a8b00), // IMUL.i32 r5, r0, u5.w1 (Mesa: IMUL.i32 r4, r0, u5.w1)
+            CapEdit::Fix(10, 0x00f0c60380c0c003), // ICMP_OR.u32.ne.m1 r6, r3, 0x0, 0x0 (Mesa: ICMP_OR.u32.ne.m1 r5, r3, 0x0, 0x0)
+            CapEdit::Fix(11, 0x00f0c7009d06c803), // ICMP_AND.u32.eq.m1 r7, r3, 0x3020100.b3, r6 (Mesa: ICMP_AND.u32.eq.m1 r6, r3, 0x3020100.b3, r5)
+            CapEdit::Add(12, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(13, 0x00f8c80480c0c004), // ICMP_OR.s32.lt.m1 r8, r4, 0x0, 0x0
+            CapEdit::Fix(14, 0x00f8c50280484503), // ICMP_OR.s32.ge.m1 r5, r3, r5^, r8^ (Mesa: ICMP_OR.s32.ge.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(15, 0x00b4c5011145c047), // LSHIFT_OR.i32 r5, r7^, 0x0.b00, r5^ (Mesa: LSHIFT_OR.i32 r4, r6^, 0x0.b00, r4^)
+            CapEdit::Fix(16, 0x501fc02000000845), // BRANCHZ.reconverge r5^.h0, offset:8 (Mesa: BRANCHZ.reconverge r4^.h0, offset:8)
+            CapEdit::Fix(17, 0x00b9c50130060201), // MUX.v2i16 r5, r1.h11, r2.h00, r6.h00 (Mesa: MUX.v2i16 r4, r1.h11, r2.h00, r5.h00)
+            CapEdit::Fix(18, 0x00b9c7010c060101), // MUX.v2i16 r7, r1.h00, r1.h11, r6.h00 (Mesa: MUX.v2i16 r6, r1.h00, r1.h11, r5.h00)
+            CapEdit::Fix(19, 0x00b9c80130064102), // MUX.v2i16 r8, r2.h11, r1^.h00, r6.h00 (Mesa: MUX.v2i16 r7, r2.h11, r1^.h00, r5.h00)
+            CapEdit::Fix(20, 0x00b9c2010c464242), // MUX.v2i16 r2, r2^.h00, r2^.h11, r6^.h00 (Mesa: MUX.v2i16 r2, r2^.h00, r2^.h11, r5^.h00)
+            CapEdit::Fix(21, 0x00a1c10000054547), // MKVEC.v2i16 r1, r7^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r1, r6^.h0, r4^.h0)
+            CapEdit::Fix(22, 0x00a1c20000054842), // MKVEC.v2i16 r2, r2^.h0, r8^.h0 (Mesa: MKVEC.v2i16 r2, r2^.h0, r7^.h0)
+            CapEdit::Fix(24, 0x501fc017fffff0c0), // BRANCHZ.eq.reconverge 0x0, offset:-16 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-14)
+        ],
+    );
+}
+
+/// deqp_vsloop2_for_dyn_unconditional_continue (`loops.for_dynamic_iterations.unconditional_continue_vertex`): 32 words, Mesa's 29 and the cap's 3.
+#[test]
+fn deqp_vsloop2_for_dyn_unconditional_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop2_for_dyn_unconditional_continue.vert"),
+        td!("deqp_vsloop2_for_dyn_unconditional_continue.frag"),
+        td!("deqp_vsloop2_for_dyn_unconditional_continue.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(13, 0x00f8c20280464203), // ICMP_OR.s32.ge.m1 r2, r3, r2^, r6^ (Mesa: ICMP_OR.s32.ge.m1 r2, r3, r2^, 0x0)
+            CapEdit::Fix(15, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(16, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(18, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(21, 0x0090c200000b0045), // F16_TO_F32 r2, r5^.h0 (Mesa: F16_TO_F32 r2, r4^.h0)
+        ],
+    );
+}
+
+/// deqp_vsloop2_wh_dyn_infinite_with_conditional_break (`loops.while_dynamic_iterations.infinite_with_conditional_break_vertex`): 33 words, Mesa's 29 and the cap's 4.
+#[test]
+fn deqp_vsloop2_wh_dyn_infinite_with_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop2_wh_dyn_infinite_with_conditional_break.vert"),
+        td!("deqp_vsloop2_wh_dyn_infinite_with_conditional_break.frag"),
+        td!("deqp_vsloop2_wh_dyn_infinite_with_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(14, 0x00b4c2011146c042), // LSHIFT_OR.i32 r2, r2^, 0x0.b00, r6^
+            CapEdit::Fix(16, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(17, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(19, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(21, 0x0090c100000b0005), // F16_TO_F32 r1, r5.h0 (Mesa: F16_TO_F32 r1, r4.h0)
+            CapEdit::Fix(22, 0x0090c200100b0045), // F16_TO_F32 r2, r5^.h1 (Mesa: F16_TO_F32 r2, r4^.h1)
+        ],
+    );
+}
+
+/// deqp_vsloop_do_dyn_infinite_with_conditional_break (`loops.do_while_dynamic_iterations.infinite_with_conditional_break_vertex`): 33 words, Mesa's 29 and the cap's 4.
+#[test]
+fn deqp_vsloop_do_dyn_infinite_with_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop_do_dyn_infinite_with_conditional_break.vert"),
+        td!("deqp_vsloop_do_dyn_infinite_with_conditional_break.frag"),
+        td!("deqp_vsloop_do_dyn_infinite_with_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x0091c50000000042), // MOV.i32 r5, r2^ (Mesa: MOV.i32 r4, r2^)
+            CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Add(14, 0x00b4c2011146c042), // LSHIFT_OR.i32 r2, r2^, 0x0.b00, r6^
+            CapEdit::Fix(16, 0x00a1c20010050105), // MKVEC.v2i16 r2, r5.h1, r1.h0 (Mesa: MKVEC.v2i16 r2, r4.h1, r1.h0)
+            CapEdit::Fix(17, 0x00a1c10010054541), // MKVEC.v2i16 r1, r1^.h1, r5^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h1, r4^.h0)
+            CapEdit::Fix(19, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-8)
+            CapEdit::Fix(21, 0x0090c100000b0005), // F16_TO_F32 r1, r5.h0 (Mesa: F16_TO_F32 r1, r4.h0)
+            CapEdit::Fix(22, 0x0090c200100b0045), // F16_TO_F32 r2, r5^.h1 (Mesa: F16_TO_F32 r2, r4^.h1)
+        ],
+    );
+}
+
+/// deqp_vsloop_do_uni_double_continue (`loops.do_while_uniform_iterations.double_continue_vertex`): 31 words, Mesa's 28 and the cap's 3.
+#[test]
+fn deqp_vsloop_do_uni_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop_do_uni_double_continue.vert"),
+        td!("deqp_vsloop_do_uni_double_continue.frag"),
+        td!("deqp_vsloop_do_uni_double_continue.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x00f0c40080c08b02), // ICMP_OR.u32.eq.m1 r4, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(6, 0x00b9c5010c040100), // MUX.v2i16 r5, r0.h00, r1.h11, r4.h00 (Mesa: MUX.v2i16 r4, r0.h00, r1.h11, r3.h00)
+            CapEdit::Fix(7, 0x00b9c60130040101), // MUX.v2i16 r6, r1.h11, r1.h00, r4.h00 (Mesa: MUX.v2i16 r5, r1.h11, r1.h00, r3.h00)
+            CapEdit::Fix(8, 0x00b9c1010c040041), // MUX.v2i16 r1, r1^.h00, r0.h11, r4.h00 (Mesa: MUX.v2i16 r6, r1^.h00, r0.h11, r3.h00)
+            CapEdit::Fix(9, 0x00b9c00130444040), // MUX.v2i16 r0, r0^.h11, r0^.h00, r4^.h00 (Mesa: MUX.v2i16 r0, r0^.h11, r0^.h00, r3^.h00)
+            CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(13, 0x00f8c40280448c02), // ICMP_OR.s32.ge.m1 r4, r2, u6.w0, r4^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u6.w0, 0x0)
+            CapEdit::Fix(14, 0x501fc02000000344), // BRANCHZ.reconverge r4^.h0, offset:3 (Mesa: BRANCHZ.reconverge r1^.h0, offset:3)
+            CapEdit::Fix(15, 0x00a1c00000054140), // MKVEC.v2i16 r0, r0^.h0, r1^.h0 (Mesa: MKVEC.v2i16 r1, r5^.h0, r4^.h0)
+            CapEdit::Fix(16, 0x00a1c10000054546), // MKVEC.v2i16 r1, r6^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h0, r6^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-11)
+            CapEdit::Fix(19, 0x0090c100000b0041), // F16_TO_F32 r1, r1^.h0 (Mesa: F16_TO_F32 r1, r6^.h0)
+            CapEdit::Fix(20, 0x0090c200000b0046), // F16_TO_F32 r2, r6^.h0 (Mesa: F16_TO_F32 r2, r5^.h0)
+        ],
+    );
+}
+
+/// deqp_vsloop_for_dyn_double_continue (`loops.for_dynamic_iterations.double_continue_vertex`): 37 words, Mesa's 34 and the cap's 3.
+#[test]
+fn deqp_vsloop_for_dyn_double_continue_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop_for_dyn_double_continue.vert"),
+        td!("deqp_vsloop_for_dyn_double_continue.frag"),
+        td!("deqp_vsloop_for_dyn_double_continue.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x00a0c500000a8c00), // IMUL.i32 r5, r0, u6.w0 (Mesa: IMUL.i32 r4, r0, u6.w0)
+            CapEdit::Add(10, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(11, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(12, 0x00f8c50280464503), // ICMP_OR.s32.ge.m1 r5, r3, r5^, r6^ (Mesa: ICMP_OR.s32.ge.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(13, 0x501fc02000000a45), // BRANCHZ.reconverge r5^.h0, offset:10 (Mesa: BRANCHZ.reconverge r4^.h0, offset:10)
+            CapEdit::Fix(14, 0x00a0c500000a8b00), // IMUL.i32 r5, r0, u5.w1 (Mesa: IMUL.i32 r4, r0, u5.w1)
+            CapEdit::Fix(15, 0x00f0c50080c04503), // ICMP_OR.u32.eq.m1 r5, r3, r5^, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(16, 0x00b9c6010c050102), // MUX.v2i16 r6, r2.h00, r1.h11, r5.h00 (Mesa: MUX.v2i16 r5, r2.h00, r1.h11, r4.h00)
+            CapEdit::Fix(17, 0x00b9c70130050101), // MUX.v2i16 r7, r1.h11, r1.h00, r5.h00 (Mesa: MUX.v2i16 r6, r1.h11, r1.h00, r4.h00)
+            CapEdit::Fix(18, 0x00b9c8010c050241), // MUX.v2i16 r8, r1^.h00, r2.h11, r5.h00 (Mesa: MUX.v2i16 r7, r1^.h00, r2.h11, r4.h00)
+            CapEdit::Fix(19, 0x00b9c20130454242), // MUX.v2i16 r2, r2^.h11, r2^.h00, r5^.h00 (Mesa: MUX.v2i16 r2, r2^.h11, r2^.h00, r4^.h00)
+            CapEdit::Fix(20, 0x00a1c10000054647), // MKVEC.v2i16 r1, r7^.h0, r6^.h0 (Mesa: MKVEC.v2i16 r1, r6^.h0, r5^.h0)
+            CapEdit::Fix(21, 0x00a1c20000054842), // MKVEC.v2i16 r2, r2^.h0, r8^.h0 (Mesa: MKVEC.v2i16 r2, r2^.h0, r7^.h0)
+            CapEdit::Fix(23, 0x501fc017fffff1c0), // BRANCHZ.eq.reconverge 0x0, offset:-15 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-13)
+        ],
+    );
+}
+
+/// deqp_vsloop_for_uni_infinite_with_conditional_break (`loops.for_uniform_iterations.infinite_with_conditional_break_vertex`): 28 words, Mesa's 24 and the cap's 4.
+#[test]
+fn deqp_vsloop_for_uni_infinite_with_conditional_break_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop_for_uni_infinite_with_conditional_break.vert"),
+        td!("deqp_vsloop_for_uni_infinite_with_conditional_break.frag"),
+        td!("deqp_vsloop_for_uni_infinite_with_conditional_break.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(6, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(7, 0x00f8c10480c0c003), // ICMP_OR.s32.lt.m1 r1, r3, 0x0, 0x0
+            CapEdit::Fix(8, 0x00f0c50080c08b02), // ICMP_OR.u32.eq.m1 r5, r2, u5.w1, 0x0 (Mesa: ICMP_OR.u32.eq.m1 r1, r2, u5.w1, 0x0)
+            CapEdit::Add(9, 0x00b4c1011141c045), // LSHIFT_OR.i32 r1, r5^, 0x0.b00, r1^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(16, 0x0090c100000b0004), // F16_TO_F32 r1, r4.h0 (Mesa: F16_TO_F32 r1, r3.h0)
+            CapEdit::Fix(17, 0x0090c200100b0044), // F16_TO_F32 r2, r4^.h1 (Mesa: F16_TO_F32 r2, r3^.h1)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_dyn_conditional_body (`loops.do_while_dynamic_iterations.conditional_body_vertex`): 37 words, Mesa's 34 and the cap's 3; the `if`'s
+/// selects are the flattened `if`'s ([`super::nir`] `vs_join` at 16 bits).
+#[test]
+fn deqp_loops2_vs_do_dyn_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_dyn_conditional_body.vert"),
+        td!("deqp_loops2_vs_do_dyn_conditional_body.frag"),
+        td!("deqp_loops2_vs_do_dyn_conditional_body.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x00a0c500000a8b00), // IMUL.i32 r5, r0, u5.w1 (Mesa: IMUL.i32 r4, r0, u5.w1)
+            CapEdit::Fix(10, 0x0110c60000000103), // IADD_IMM.i32 r6, r3, #0x1 (Mesa: IADD_IMM.i32 r5, r3, #0x1)
+            CapEdit::Add(11, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c70480c0c004), // ICMP_OR.s32.lt.m1 r7, r4, 0x0, 0x0
+            CapEdit::Fix(13, 0x00f8c50280474506), // ICMP_OR.s32.ge.m1 r5, r6, r5^, r7^ (Mesa: ICMP_OR.s32.ge.m1 r4, r5, r4^, 0x0)
+            CapEdit::Fix(15, 0x00b9c70130030102), // MUX.v2i16 r7, r2.h11, r1.h00, r3.h00 (Mesa: MUX.v2i16 r6, r2.h11, r1.h00, r3.h00)
+            CapEdit::Fix(16, 0x00b9c8010c030202), // MUX.v2i16 r8, r2.h00, r2.h11, r3.h00 (Mesa: MUX.v2i16 r7, r2.h00, r2.h11, r3.h00)
+            CapEdit::Fix(17, 0x00b9c20130034201), // MUX.v2i16 r2, r1.h11, r2^.h00, r3.h00 (Mesa: MUX.v2i16 r8, r1.h11, r2^.h00, r3.h00)
+            CapEdit::Fix(19, 0x501fc02000000445), // BRANCHZ.reconverge r5^.h0, offset:4 (Mesa: BRANCHZ.reconverge r4^.h0, offset:4)
+            CapEdit::Fix(20, 0x00a1c10000054241), // MKVEC.v2i16 r1, r1^.h0, r2^.h0 (Mesa: MKVEC.v2i16 r2, r7^.h0, r6^.h0)
+            CapEdit::Fix(21, 0x00a1c20000054748), // MKVEC.v2i16 r2, r8^.h0, r7^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h0, r8^.h0)
+            CapEdit::Fix(22, 0x0091c30000000046), // MOV.i32 r3, r6^ (Mesa: MOV.i32 r3, r5^)
+            CapEdit::Fix(23, 0x501fc017fffff1c0), // BRANCHZ.eq.reconverge 0x0, offset:-15 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-13)
+            CapEdit::Fix(25, 0x0090c100000b0042), // F16_TO_F32 r1, r2^.h0 (Mesa: F16_TO_F32 r1, r8^.h0)
+            CapEdit::Fix(26, 0x0090c200000b0048), // F16_TO_F32 r2, r8^.h0 (Mesa: F16_TO_F32 r2, r7^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_do_uni_conditional_body (`loops.do_while_uniform_iterations.conditional_body_vertex`): 31 words, Mesa's 28 and the cap's 3; the `if`'s
+/// selects are the flattened `if`'s ([`super::nir`] `vs_join` at 16 bits).
+#[test]
+fn deqp_loops2_vs_do_uni_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_do_uni_conditional_body.vert"),
+        td!("deqp_loops2_vs_do_uni_conditional_body.frag"),
+        td!("deqp_loops2_vs_do_uni_conditional_body.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x00f8c40498c0c802), // ICMP_OR.s32.lt.m1 r4, r2, 0x3020100.b2, 0x0 (Mesa: ICMP_OR.s32.lt.m1 r3, r2, 0x3020100.b2, 0x0)
+            CapEdit::Fix(6, 0x00b9c50130040001), // MUX.v2i16 r5, r1.h11, r0.h00, r4.h00 (Mesa: MUX.v2i16 r4, r1.h11, r0.h00, r3.h00)
+            CapEdit::Fix(7, 0x00b9c6010c040101), // MUX.v2i16 r6, r1.h00, r1.h11, r4.h00 (Mesa: MUX.v2i16 r5, r1.h00, r1.h11, r3.h00)
+            CapEdit::Fix(8, 0x00b9c10130044100), // MUX.v2i16 r1, r0.h11, r1^.h00, r4.h00 (Mesa: MUX.v2i16 r6, r0.h11, r1^.h00, r3.h00)
+            CapEdit::Fix(9, 0x00b9c0010c444040), // MUX.v2i16 r0, r0^.h00, r0^.h11, r4^.h00 (Mesa: MUX.v2i16 r0, r0^.h00, r0^.h11, r3^.h00)
+            CapEdit::Add(11, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(12, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(13, 0x00f8c40280448b02), // ICMP_OR.s32.ge.m1 r4, r2, u5.w1, r4^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, u5.w1, 0x0)
+            CapEdit::Fix(14, 0x501fc02000000344), // BRANCHZ.reconverge r4^.h0, offset:3 (Mesa: BRANCHZ.reconverge r1^.h0, offset:3)
+            CapEdit::Fix(15, 0x00a1c00000054140), // MKVEC.v2i16 r0, r0^.h0, r1^.h0 (Mesa: MKVEC.v2i16 r1, r5^.h0, r4^.h0)
+            CapEdit::Fix(16, 0x00a1c10000054546), // MKVEC.v2i16 r1, r6^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h0, r6^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-11)
+            CapEdit::Fix(19, 0x0090c100000b0041), // F16_TO_F32 r1, r1^.h0 (Mesa: F16_TO_F32 r1, r6^.h0)
+            CapEdit::Fix(20, 0x0090c200000b0046), // F16_TO_F32 r2, r6^.h0 (Mesa: F16_TO_F32 r2, r5^.h0)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_dyn_conditional_body (`loops.for_dynamic_iterations.conditional_body_vertex`): 36 words, Mesa's 33 and the cap's 3; the `if`'s
+/// selects are the flattened `if`'s ([`super::nir`] `vs_join` at 16 bits).
+#[test]
+fn deqp_loops2_vs_for_dyn_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_dyn_conditional_body.vert"),
+        td!("deqp_loops2_vs_for_dyn_conditional_body.frag"),
+        td!("deqp_loops2_vs_for_dyn_conditional_body.expect.json"),
+        &[
+            CapEdit::Fix(7, 0x0110c300000000c0), // IADD_IMM.i32 r3, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r3, 0x0, #0x0)
+            CapEdit::Add(8, 0x5110c400001000c0), // IADD_IMM.i32.reconverge r4, 0x0, #0x1000
+            CapEdit::Fix(9, 0x00a0c500000a8b00), // IMUL.i32 r5, r0, u5.w1 (Mesa: IMUL.i32 r4, r0, u5.w1)
+            CapEdit::Add(10, 0x0110c4ffffffff44), // IADD_IMM.i32 r4, r4^, #0xFFFFFFFF
+            CapEdit::Add(11, 0x00f8c60480c0c004), // ICMP_OR.s32.lt.m1 r6, r4, 0x0, 0x0
+            CapEdit::Fix(12, 0x00f8c50280464503), // ICMP_OR.s32.ge.m1 r5, r3, r5^, r6^ (Mesa: ICMP_OR.s32.ge.m1 r4, r3, r4^, 0x0)
+            CapEdit::Fix(13, 0x501fc02000000945), // BRANCHZ.reconverge r5^.h0, offset:9 (Mesa: BRANCHZ.reconverge r4^.h0, offset:9)
+            CapEdit::Fix(14, 0x00f8c50498c0c803), // ICMP_OR.s32.lt.m1 r5, r3, 0x3020100.b2, 0x0 (Mesa: ICMP_OR.s32.lt.m1 r4, r3, 0x3020100.b2, 0x0)
+            CapEdit::Fix(15, 0x00b9c60130050201), // MUX.v2i16 r6, r1.h11, r2.h00, r5.h00 (Mesa: MUX.v2i16 r5, r1.h11, r2.h00, r4.h00)
+            CapEdit::Fix(16, 0x00b9c7010c050101), // MUX.v2i16 r7, r1.h00, r1.h11, r5.h00 (Mesa: MUX.v2i16 r6, r1.h00, r1.h11, r4.h00)
+            CapEdit::Fix(17, 0x00b9c80130054102), // MUX.v2i16 r8, r2.h11, r1^.h00, r5.h00 (Mesa: MUX.v2i16 r7, r2.h11, r1^.h00, r4.h00)
+            CapEdit::Fix(18, 0x00b9c2010c454242), // MUX.v2i16 r2, r2^.h00, r2^.h11, r5^.h00 (Mesa: MUX.v2i16 r2, r2^.h00, r2^.h11, r4^.h00)
+            CapEdit::Fix(19, 0x00a1c10000054647), // MKVEC.v2i16 r1, r7^.h0, r6^.h0 (Mesa: MKVEC.v2i16 r1, r6^.h0, r5^.h0)
+            CapEdit::Fix(20, 0x00a1c20000054842), // MKVEC.v2i16 r2, r2^.h0, r8^.h0 (Mesa: MKVEC.v2i16 r2, r2^.h0, r7^.h0)
+            CapEdit::Fix(22, 0x501fc017fffff2c0), // BRANCHZ.eq.reconverge 0x0, offset:-14 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-12)
+        ],
+    );
+}
+
+/// deqp_loops2_vs_for_uni_conditional_body (`loops.for_uniform_iterations.conditional_body_vertex`): 31 words, Mesa's 28 and the cap's 3; the `if`'s
+/// selects are the flattened `if`'s ([`super::nir`] `vs_join` at 16 bits).
+#[test]
+fn deqp_loops2_vs_for_uni_conditional_body_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_loops2_vs_for_uni_conditional_body.vert"),
+        td!("deqp_loops2_vs_for_uni_conditional_body.frag"),
+        td!("deqp_loops2_vs_for_uni_conditional_body.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Add(5, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(6, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(7, 0x00f8c40280448b02), // ICMP_OR.s32.ge.m1 r4, r2, u5.w1, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(8, 0x501fc02000000944), // BRANCHZ.reconverge r4^.h0, offset:9 (Mesa: BRANCHZ.reconverge r3^.h0, offset:9)
+            CapEdit::Fix(9, 0x00f8c40498c0c802), // ICMP_OR.s32.lt.m1 r4, r2, 0x3020100.b2, 0x0 (Mesa: ICMP_OR.s32.lt.m1 r3, r2, 0x3020100.b2, 0x0)
+            CapEdit::Fix(10, 0x00b9c50130040100), // MUX.v2i16 r5, r0.h11, r1.h00, r4.h00 (Mesa: MUX.v2i16 r4, r0.h11, r1.h00, r3.h00)
+            CapEdit::Fix(11, 0x00b9c6010c040000), // MUX.v2i16 r6, r0.h00, r0.h11, r4.h00 (Mesa: MUX.v2i16 r5, r0.h00, r0.h11, r3.h00)
+            CapEdit::Fix(12, 0x00b9c70130044001), // MUX.v2i16 r7, r1.h11, r0^.h00, r4.h00 (Mesa: MUX.v2i16 r6, r1.h11, r0^.h00, r3.h00)
+            CapEdit::Fix(13, 0x00b9c1010c444141), // MUX.v2i16 r1, r1^.h00, r1^.h11, r4^.h00 (Mesa: MUX.v2i16 r1, r1^.h00, r1^.h11, r3^.h00)
+            CapEdit::Fix(14, 0x00a1c00000054546), // MKVEC.v2i16 r0, r6^.h0, r5^.h0 (Mesa: MKVEC.v2i16 r0, r5^.h0, r4^.h0)
+            CapEdit::Fix(15, 0x00a1c10000054741), // MKVEC.v2i16 r1, r1^.h0, r7^.h0 (Mesa: MKVEC.v2i16 r1, r1^.h0, r6^.h0)
+            CapEdit::Fix(17, 0x501fc017fffff3c0), // BRANCHZ.eq.reconverge 0x0, offset:-13 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-11)
+        ],
+    );
+}
+
+/// [`check_linked_capped`] of a `deqp_loops_*` reference (drawn with
+/// `--uniform-values`): every region and fact against the expect.json, the
+/// fragment program's words with the kept-loop cap's `edits`, an `int`
+/// uniform's words gl_ref.py's integers (16 (k + 1) + c), a float's their
+/// fp32 bits, a `bool`'s GL word (`~0` where its component is even, gl_ref.py
+/// `uniform_components`) (docs/notes/mali-deqp-loops.md section 7,
+/// "Comparing").
+fn check_deqp_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
+    let (v, f) = compile_linked(vs, fs);
+    let names = uniform_names(vs, fs);
+    let ints = typed_uniform_names(vs, fs, &["int", "ivec"]);
+    let bools = typed_uniform_names(vs, fs, &["bool", "bvec"]);
+    let uv = |rows: &[(String, u16, u16)], d: u16| {
+        let (name, first, _) = rows.iter().find(|r| d >= r.1 && d < r.1 + r.2).expect("a uniform row holds the dword");
+        let k = names.iter().position(|n| n == name).expect("the uniform is declared");
+        let x = 16 * (k as u32 + 1) + u32::from(d - first);
+        if bools.contains(name) {
+            if (d - first).is_multiple_of(2) {
+                u32::MAX
+            } else {
+                0
+            }
+        } else if ints.contains(name) {
             x
         } else {
             (x as f32).to_bits()
@@ -7653,9 +9253,9 @@ fn check_deqp_loop(vs: &str, fs: &str, json: &str, edits: &[CapEdit]) {
     check_fs_stage_with(&f, json, VIEWPORT_64X64, edits, &|d| uv(&f.uniforms, d));
 }
 
-/// The uniforms `vs` and `fs` declare `int` or `ivec*` ([`uniform_names`]'s
-/// reading of the declarations).
-fn int_uniform_names(vs: &str, fs: &str) -> Vec<String> {
+/// The uniforms `vs` and `fs` declare of a type starting with one of
+/// `types` (`int`, `ivec`: [`uniform_names`]'s reading of the declarations).
+fn typed_uniform_names(vs: &str, fs: &str, types: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
     for text in [vs, fs] {
         for stmt in text.split([';', '{', '}']) {
@@ -7664,7 +9264,7 @@ fn int_uniform_names(vs: &str, fs: &str) -> Vec<String> {
                 continue;
             }
             let skip = if matches!(w.get(1), Some(&("lowp" | "mediump" | "highp"))) { 3 } else { 2 };
-            if !w.get(skip - 1).is_some_and(|t| t.starts_with("int") || t.starts_with("ivec")) {
+            if !w.get(skip - 1).is_some_and(|t| types.iter().any(|p| t.starts_with(p))) {
                 continue;
             }
             let names = w.get(skip..).unwrap_or(&[]).join(" ");
@@ -7693,6 +9293,59 @@ fn deqp_loops_fs_for_uni_is_mesa_26_2_1_with_the_loop_cap() {
             CapEdit::Fix(11, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
             CapEdit::Fix(13, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
             CapEdit::Fix(16, 0x48a1c10000058544), // MKVEC.v2i16.wait r1, r4^.h0, u2.w1.h0 (Mesa: MKVEC.v2i16.wait r1, r3^.h0, u2.w1.h0)
+        ],
+    );
+}
+
+/// deqp_loops_fs_select, a mediump kept loop (docs/notes/mali-deqp-loops.md
+/// section 13): fs_for_uni's loop, its bound `ub_true ? ui_three : 0` the
+/// header's `MOV.i32` of the int word and `CSEL.u32.eq` on the bool's word
+/// (nir_fs.rs, the walk's `Bcsel` arm of a 32-bit uniform word and a
+/// constant). The cap's compare takes r5, the select r1.
+#[test]
+fn deqp_loops_fs_select_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_loop(
+        td!("deqp_loops_fs_select.vert"),
+        td!("deqp_loops_fs_select.frag"),
+        td!("deqp_loops_fs_select.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(8, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(9, 0x00f8c50480c0c003), // ICMP_OR.s32.lt.m1 r5, r3, 0x0, 0x0
+            CapEdit::Fix(10, 0x00f8c10280454102), // ICMP_OR.s32.ge.m1 r1, r2, r1^, r5^ (Mesa: ICMP_OR.s32.ge.m1 r1, r2, r1^, 0x0)
+            CapEdit::Fix(12, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(13, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(15, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-9)
+            CapEdit::Fix(18, 0x48a1c10000058644), // MKVEC.v2i16.wait r1, r4^.h0, u3.w0.h0 (Mesa: MKVEC.v2i16.wait r1, r3^.h0, u3.w0.h0)
+        ],
+    );
+}
+
+/// deqp_loops_fs_float_uni, a mediump kept loop (docs/notes/mali-deqp-loops.md
+/// section 13): `for (mediump float ndx = 0.05; ndx < uf_one; ndx +=
+/// uf_third)`, the fp16 counter one 16-bit phi of one lane, its start the
+/// pre-header's `#0x2A66`, the head `FCMP_OR.v2f16.ge` (the inverse
+/// compare of a 16-bit mask), the step `FADD.v2f16`. The float test takes
+/// the cap's `LSHIFT_OR` (the counter r3, its compare r5).
+#[test]
+fn deqp_loops_fs_float_uni_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_loop(
+        td!("deqp_loops_fs_float_uni.vert"),
+        td!("deqp_loops_fs_float_uni.frag"),
+        td!("deqp_loops_fs_float_uni.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200002a66c0), // IADD_IMM.i32 r2, 0x0, #0x2A66 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x2A66)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Fix(5, 0x0091c40000000041), // MOV.i32 r4, r1^ (Mesa: MOV.i32 r3, r1^)
+            CapEdit::Add(7, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(8, 0x00f8c50480c0c003), // ICMP_OR.s32.lt.m1 r5, r3, 0x0, 0x0
+            CapEdit::Add(9, 0x00b4c1211145c041), // LSHIFT_OR.i32 r1, r1^.h0, 0x0.b00, r5^
+            CapEdit::Fix(11, 0x00a1c10010050004), // MKVEC.v2i16 r1, r4.h1, r0.h0 (Mesa: MKVEC.v2i16 r1, r3.h1, r0.h0)
+            CapEdit::Fix(12, 0x00a1c00010054440), // MKVEC.v2i16 r0, r0^.h1, r4^.h0 (Mesa: MKVEC.v2i16 r0, r0^.h1, r3^.h0)
+            CapEdit::Fix(14, 0x501fc017fffff6c0), // BRANCHZ.eq.reconverge 0x0, offset:-10 (Mesa: BRANCHZ.eq.reconverge 0x0, offset:-7)
+            CapEdit::Fix(17, 0x48a1c10000058644), // MKVEC.v2i16.wait r1, r4^.h0, u3.w0.h0 (Mesa: MKVEC.v2i16.wait r1, r3^.h0, u3.w0.h0)
         ],
     );
 }
@@ -8297,7 +9950,9 @@ fn a_negative_zero_is_mesa_s_in_every_route() {
 /// and a negated position's lanes, whose fneg moves into the viewport
 /// transform (nir.rs `Nir::alu`). Guards that were equal: `* -1.0` (an
 /// fneg), a constant vector with a negative lane, `-x * 3.0`, a negated w.
-const NEGMUL_POPULATION: [(&str, &str, &str, &str); 18] = [
+/// The literal first, `-3.0 * a2` (negmul_first: the operand moved over the
+/// fneg's place, glsl.rs `Tree::hoist_operand`).
+const NEGMUL_POPULATION: [(&str, &str, &str, &str); 19] = [
     pair!("negmul_mediump"),
     pair!("negmul_mediump_two"),
     pair!("negmul_mediump_half"),
@@ -8316,6 +9971,7 @@ const NEGMUL_POPULATION: [(&str, &str, &str, &str); 18] = [
     pair!("negmul_mediump_vector"),
     pair!("negmul_mediump_negvalue"),
     pair!("negmul_vs_negw"),
+    pair!("negmul_first"),
 ];
 
 #[test]
@@ -8331,28 +9987,28 @@ fn a_product_with_a_negated_literal_is_mesa_s() {
         }
     }
     assert!(failed.is_empty(), "{} of {} differ:\n{}", failed.len(), NEGMUL_POPULATION.len(), failed.join("\n"));
+    /* the vertex stage's literal first: `fmul(fneg(a), b)` gives
+     * `fneg(fmul(a, b))` for either order of the operands
+     * (nir_opt_algebraic.py:2387, a commutative match), so `-3.0 *
+     * a_position` is negmul_vs's `a_position * -3.0` word for word */
+    let (_, _, fs, json) = pair!("negmul_vs");
+    check_linked("attribute highp vec4 a_position; void main() { gl_Position = -3.0 * a_position; }", fs, json);
 }
 
 /// The negated-literal products that compiled on main to words that are
-/// not Mesa's and have no transcription yet, refused by name: the literal
-/// first (`-3.0 * a2`: no place in the IR for the product between the
-/// operand and its user), a product of a product (`a2 * u * -3.0`, Mesa
-/// reassociates it to `(a2 * 3.0) * u`), and a mediump sum (`a2 * -3.0 +
-/// 0.25`, the fused negation's operand form). Their references are kept.
+/// not Mesa's and have no transcription yet, refused by name: a product of
+/// a product (`a2 * u * -3.0`, Mesa reassociates it to `(a2 * 3.0) * u`),
+/// and a mediump sum (`a2 * -3.0 + 0.25`, the fused negation's operand
+/// form). Their references are kept.
 #[test]
 fn a_negated_literal_product_without_a_transcription_is_refused() {
-    for (name, _, fs, json, e) in [
-        (pair!("negmul_first"), MaliError::ArithConstant),
-        (pair!("negmul_three"), MaliError::ArithConstant),
-        (pair!("negmul_mediump_sum"), MaliError::FsOperandForm),
-    ]
-    .map(|((n, v, f, j), e)| (n, v, f, j, e))
+    for (name, _, fs, json, e) in
+        [(pair!("negmul_three"), MaliError::ArithConstant), (pair!("negmul_mediump_sum"), MaliError::FsOperandForm)]
+            .map(|((n, v, f, j), e)| (n, v, f, j, e))
     {
         assert!(region(json, "fs.fragment").is_some(), "{name}: the reference");
         assert_eq!(gap(SHC_STAGE_FRAGMENT, fs), e, "{name}");
     }
-    let vs = "attribute highp vec4 a_position; void main() { gl_Position = -3.0 * a_position; }";
-    assert_eq!(gap(SHC_STAGE_VERTEX, vs), MaliError::ArithConstant);
 }
 
 /// A mediump discard that compares two varying lanes, of one varying
@@ -9169,6 +10825,28 @@ fn glsl_leaves_the_probe_trees_mesa_s_but_the_walk_differs() {
     }
 }
 
+/// #12009: a value of no known class that no output reads asks no
+/// precision question. In `acos(atan(v))` of the mediump varying `v`,
+/// which holds a constant, `atan(v)` is not known to vary, so the front end
+/// records no class for acos's argument (lower.rs `full_width_args`). In
+/// prec_dead_unknown_vs the value goes to `b`, which `b = p` replaces
+/// before any read: Mesa's `nir_lower_vars_to_ssa` leaves the first store
+/// no use and `nir_opt_dce` drops it with both calls (the pair is Mesa's,
+/// drawn on the drm-shim with tools/mali/deqp_ref.sh), and the vertex walk
+/// builds nothing for it (nir.rs `vs_ir_live`). Where an output reads the
+/// value it stays refused: stored as it is, after a store of one lane, after
+/// a store in an `if`, or copied before the store that replaces it.
+#[test]
+fn a_dead_value_of_no_known_class_is_not_refused() {
+    let (_, vs, fs, json) = pair!("prec_dead_unknown_vs");
+    check_program(vs, fs, json);
+    let head = "attribute vec4 p; varying mediump vec4 v; void main(){ gl_Position = p; \
+                v = atan(vec4(0.0, 1.0, 0.0, 1.5)); vec4 b = acos(atan(v)); ";
+    for tail in ["v = b; }", "b.x = 0.5; v = b; }", "if (p.x > 0.0) b = p; v = b; }", "vec4 c = b; b = p; v = c; }"] {
+        assert_eq!(gap(SHC_STAGE_VERTEX, &format!("{head}{tail}")), MaliError::PrecisionUnknown, "{tail}");
+    }
+}
+
 /// The chain's program in NIR's order (docs/notes/mali-remaining-families.md
 /// F1, other_80_matdyn.expect.json words 42-51): `4 - z` first, then
 /// `s11`, `frcp(y)` and `ffma(2.0, rcp, ..)`, `- z`, `ffma(4.0, z, ..)` and
@@ -9579,8 +11257,10 @@ fn attribute_rows(vs: &str) -> (Vec<AttribRowOf>, Vec<(u8, u8)>) {
 /// base location, `vi_reg` the base (the GL core stages column k at
 /// `vi_reg + k`); two columns read leave one row, not two; an unread `vec4`
 /// between read ones has no row. Every location a record reads lies in the
-/// column range of a row, so the back end finds a staged attribute for each
-/// (`vertex_attributes`, NOT_BUILT_ATTRIBUTE_RECORDS before this).
+/// column range of a row's `vi_reg`, so the back end finds a staged
+/// attribute for each (`vertex_attributes`, NOT_BUILT_ATTRIBUTE_RECORDS
+/// before this). The rows' GL locations are the active attributes' run from
+/// 0, in declaration order: an attribute with no row takes none (#11307).
 #[test]
 fn attribute_rows_cover_the_matrix_columns_read() {
     let _serial = store::test_lock();
@@ -9603,17 +11283,36 @@ fn attribute_rows_cover_the_matrix_columns_read() {
         let mut want_names: Vec<&str> = want.iter().map(|w| w.0).collect();
         want_names.sort_unstable();
         assert_eq!(names, want_names, "one row per attribute read:\n{vs}");
-        for (name, loc, vi_reg) in &rows {
-            assert_eq!(loc, vi_reg, "{name}: vi_reg is the base location");
+        let cols = |name: &str| want.iter().find(|w| w.0 == name).expect("a named row").1;
+        let mut next = 0;
+        for (name, loc, _) in &rows {
+            assert_eq!(*loc, next, "{name}: the GL locations run from 0 over the rows:\n{vs}");
+            next += cols(name);
         }
         for &(loc, rec) in &records {
-            let covered = rows.iter().any(|(name, base, _)| {
-                let cols = want.iter().find(|w| w.0 == name).expect("a named row").1;
-                (*base..base + cols).contains(&loc)
-            });
-            assert!(covered, "record {rec} reads location {loc}, which no row covers: {rows:?}\n{vs}");
+            let covered = rows.iter().any(|(name, _, base)| (*base..base + cols(name)).contains(&loc));
+            assert!(covered, "record {rec} reads location {loc}, which no row's vi_reg covers: {rows:?}\n{vs}");
         }
     }
+}
+
+/// The rows of a vertex shader whose reads sit under `if`s: a read in the
+/// side of an `if` its constant condition does not take is no read, as
+/// Mesa's compile drops that side (`do_if_simplification`); a read under a
+/// condition of a uniform stays one even if the side never runs (the static
+/// use of #11239). `(name, GL location, vi_reg)`, in declaration order.
+#[test]
+fn a_read_in_a_side_a_constant_condition_does_not_take_is_no_row() {
+    let _serial = store::test_lock();
+    let vs = "attribute vec4 a0;\nattribute vec4 a1;\nattribute vec4 a2;\nattribute vec4 a3;\n\
+        attribute vec4 a4;\nattribute vec4 a5;\nuniform float u;\n\
+        void main() {\n vec4 c = a0;\n if (0 != 0) { c += a1; }\n if (u == 0.0) { c += a2; }\n\
+         if (1.0 < 2.0 && !(3 > 4)) { c += a3; }\n if (2.0 < 1.0) { c += a4; }\n if (false) { c += a5; }\n\
+         gl_Position = c;\n}\n";
+    let (rows, _) = attribute_rows(vs);
+    let want = [("a0", 0, 0), ("a2", 1, 2), ("a3", 2, 3)];
+    let want: Vec<AttribRowOf> = want.iter().map(|&(n, l, v)| (n.to_string(), l, v)).collect();
+    assert_eq!(rows, want);
 }
 
 /* ---- the ES 2.0 magnification switch of a vertex look-up --------------- */
@@ -9646,6 +11345,90 @@ fn a_keyed_vertex_cube_look_up_switches_to_magnification_at_one_half() {
     let has = |code: &[String], what: &str| code.iter().any(|t| t.contains(what));
     assert!(!has(&plain, "CMP") && !has(&plain, "CSEL"), "{plain:#?}");
     assert!(has(&keyed, "CMP") || has(&keyed, "CSEL"), "no compare or select for c = 0.5:\n{keyed:#?}");
+}
+
+/// The tests' switch of [`super::vertex_cubes_as_layers`]: 0 the build's
+/// own answer, 1 the six-layer read, 2 the cube look-up. Set under
+/// `store::test_lock` and put back to 0 ([`vcube_layers`]).
+pub(super) static CUBE_LAYERS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
+/// The reference's vertex cube look-up compiled with the cube read as six
+/// array layers (`layers`, docs/notes/mali-cube-noseam.md) or as a cube,
+/// whatever the build reports: the program's instructions as text, and the
+/// record.
+fn vcube_layers(layers: bool) -> (Vec<String>, Info) {
+    let vs = include_str!("../../../../tools/mali/testdata/pan_tex_ref/vcube.vert");
+    CUBE_LAYERS.store(if layers { 1 } else { 2 }, core::sync::atomic::Ordering::Relaxed);
+    let s = compile_alone(SHC_STAGE_VERTEX, vs);
+    CUBE_LAYERS.store(0, core::sync::atomic::Ordering::Relaxed);
+    let s = s.expect("vcube.vert compiles");
+    (trim(&s.code).iter().map(|w| text(*w)).collect(), s.info)
+}
+
+/// The six-layer read of a vertex cube (`cube_noseam`,
+/// docs/notes/mali-cube-noseam.md): the look-up keeps the face sequence
+/// (`CUBEFACE1`, `CUBEFACE2_V9`, `CUBE_SSEL`, `CUBE_TSEL`), drops the `MUX`
+/// that packs the face above S, takes the face's layer `u2f32(face >> 29)`
+/// (`RSHIFT_OR`, `U32_TO_F32`) and reads a 2D array at that layer and the
+/// explicit level, four staging words as Mesa stages a `sampler2DArray`
+/// `textureLod` (`TEX_SINGLE ... .2d.array_enable.explicit`, pan_shc on
+/// Mesa 26.2.1). The record names the look-up's descriptor in
+/// `cube_layers`. As a cube the program is the plain cube look-up,
+/// `cube_layers` 0, and the build's own answer is one of the two: the
+/// six-layer read in a build that reports ES 2.0, the cube otherwise.
+#[test]
+fn a_vertex_cube_look_up_reads_the_face_as_an_array_layer() {
+    let _serial = store::test_lock();
+    let (plain, pi) = vcube_layers(false);
+    let (keyed, ki) = vcube_layers(true);
+    let has = |code: &[String], what: &str| code.iter().any(|t| t.contains(what));
+    let tex = |code: &[String]| code.iter().find(|t| t.contains("TEX_SINGLE")).cloned().unwrap_or_default();
+    assert!(has(&plain, "MUX") && tex(&plain).contains(".cube.explicit"), "{plain:#?}");
+    assert_eq!((pi.cube_samplers, pi.cube_layers), (1, 0));
+    for op in ["CUBEFACE1", "CUBEFACE2", "CUBE_SSEL", "CUBE_TSEL", "RSHIFT_OR", "U32_TO_F32"] {
+        assert!(has(&keyed, op), "no {op}:\n{keyed:#?}");
+    }
+    assert!(!has(&keyed, "MUX"), "the face is still packed above S:\n{keyed:#?}");
+    let t = tex(&keyed);
+    /* the staging operand, after the destination: S, T, the layer, the level */
+    let staged = t.split(", @").nth(1).and_then(|x| x.split(',').next()).map(|x| x.split(':').count());
+    assert!(t.contains(".2d.array_enable.explicit") && staged == Some(4), "{t}\n{keyed:#?}");
+    assert_eq!((ki.cube_samplers, ki.cube_layers), (1, 1));
+    /* the build's own answer */
+    assert_eq!(super::vertex_cubes_as_layers(), crate::REPORT_ES2);
+    let vs = include_str!("../../../../tools/mali/testdata/pan_tex_ref/vcube.vert");
+    let own = compile_alone(SHC_STAGE_VERTEX, vs).expect("vcube.vert compiles");
+    let own: Vec<String> = trim(&own.code).iter().map(|w| text(*w)).collect();
+    assert_eq!(own, if crate::REPORT_ES2 { keyed } else { plain });
+}
+
+/// The look-up the six-layer read of a vertex cube ends in is Mesa's 2D-array
+/// look-up at an explicit level: Mesa 26.2.1's own compiler (pan_shc,
+/// tools/mali/README-pan_shc.md) on `vcube_layers.vert`, a vertex
+/// `textureLod(sampler2DArray, vec3, float)`, writes
+/// `TEX_SINGLE.slot1.reserved.32.2d.array_enable.explicit` with four
+/// staging registers (S, T, the fp32 layer as the coordinate's third lane,
+/// the 8.8 level) and four results
+/// (tools/mali/testdata/pan_tex_ref/vcube_layers.pan_shc.disasm). The layered
+/// vcube.vert's look-up has the same operation, modifiers and operand
+/// shapes; the registers are the allocator's.
+#[test]
+fn the_layered_vertex_cube_look_up_is_mesa_s_array_look_up() {
+    let _serial = store::test_lock();
+    let disasm = include_str!("../../../../tools/mali/testdata/pan_tex_ref/vcube_layers.pan_shc.disasm");
+    let mesa = disasm
+        .lines()
+        .find_map(|l| l.split_once("    ").map(|(_, t)| t.trim()).filter(|t| t.starts_with("TEX_SINGLE")))
+        .expect("the reference's TEX_SINGLE");
+    let (layered, _) = vcube_layers(true);
+    let ours = layered.iter().find(|t| t.starts_with("TEX_SINGLE")).expect("the layered TEX_SINGLE");
+    /* the mnemonic, then per operand its register count */
+    let shape = |t: &str| -> (String, Vec<usize>) {
+        let (op, rest) = t.split_once(' ').unwrap_or((t, ""));
+        (op.to_string(), rest.split(", ").map(|o| o.split(':').count()).collect())
+    };
+    assert_eq!(shape(ours), shape(mesa), "ours: {ours}\nMesa's: {mesa}");
+    assert_eq!(shape(mesa).1, [4, 4, 2], "{mesa}");
 }
 
 /// The dEQP `uniform_api` compare chain's shader objects (glCompileShader:
@@ -9945,9 +11728,9 @@ fn the_product_route_is_measured_against_the_references() {
     assert!(matches!(noref, RouteVerdict::NoRef), "{noref:?}");
     assert_ne!(tri, digest, "two programs, two digests");
     let (vs, fs, json) = (
-        td!("fstex_cubeno_texcoord_allconst.vert"),
-        td!("fstex_cubeno_texcoord_allconst.frag"),
-        td!("fstex_cubeno_texcoord_allconst.expect.json"),
+        td!("fstex_cubeno_texcoord_rawtenth.vert"),
+        td!("fstex_cubeno_texcoord_rawtenth.frag"),
+        td!("fstex_cubeno_texcoord_rawtenth.expect.json"),
     );
     let (refused, none) = route_verdict(vs, fs, Some(json));
     match &refused {
@@ -10069,29 +11852,31 @@ fn a_program_s_vertex_shader_stores_only_what_its_fragment_shader_reads_as_mesa_
 
 /// A vertex shader alone is built without a lane equal to an earlier one
 /// and without its constant lanes: the link's fragment shader reads
-/// neither (`nir::build`). When what is left is refused, that refusal is
-/// the shader's, the form in the way once the lanes are not. In
-/// `d = vec4(1.0, n, m, m)` the lanes `d.z` and `d.w` are equal; without
-/// `d.w` and the constant `d.x`, the lane `d.y` is a uniform alone (the
-/// shape of dEQP `random.basic_expression.combined.86`). `vec4(m, m, n, e)`
-/// is the same with no constant lane (with `n` last, `vec4(m, m, e, n)`, the
-/// uniform lane fills the interpolated vec4's free word, nir.rs `fill`, and
-/// the shader compiles). The code generator ([`gap`]) and the program's
-/// vertex step both name the uniform lane.
+/// neither (`nir::build`). In `d = vec4(1.0, n, m, m)` the lanes `d.z` and
+/// `d.w` are equal; without `d.w` and the constant `d.x`, the lane `d.y` is
+/// a uniform alone (the shape of dEQP `random.basic_expression.combined.86`),
+/// laid out after the interpolated `m` (nir.rs `fill`,
+/// deqp_posvary_flat_lane_vec4_v86), so the vertex shader compiles.
+/// `vec4(m, m, n, e)` is the same with no constant lane. The program's
+/// fragment shader, compiled with the moved lane, reads its colour in an
+/// order no reference draws: that refusal is the program's. The first
+/// one's fragment shader, a scalar flat lane and one interpolated lane
+/// converted at their first read, links since plan #402's lower-mixprec3
+/// (nir_fs.rs `Conversions::lazy`).
 #[test]
 fn a_vertex_shader_refused_without_its_equal_lanes_reports_that_refusal() {
     let fs = "precision mediump float; varying mediump vec4 d; void main() { gl_FragColor = d; }";
-    for body in ["d = vec4(1.0, n, m, m);", "d = vec4(m, m, n, e);"] {
+    for (body, want) in [("d = vec4(1.0, n, m, m);", None), ("d = vec4(m, m, n, e);", Some(MaliError::ColourForm))] {
         let vs = format!(
             "attribute vec4 p; attribute float m; attribute float e; uniform mediump float n; \
              varying mediump vec4 d; void main() {{ gl_Position = p; {body} }}"
         );
-        assert_eq!(gap(SHC_STAGE_VERTEX, &vs), MaliError::VaryingNotFromAttribute, "{body}: the code generator");
-        match link_records(&vs, fs) {
-            Err(r) => {
-                assert!(r.step == RouteStep::Vertex && r.is(MaliError::VaryingNotFromAttribute), "{body}: {r:?}")
-            }
-            Ok(_) => panic!("{body}: the program links"),
+        assert!(compile_alone(SHC_STAGE_VERTEX, &vs).is_ok(), "{body}: the code generator");
+        match (link_records(&vs, fs), want) {
+            (Err(r), Some(want)) => assert!(r.step == RouteStep::VsLinked && r.is(want), "{body}: {r:?}"),
+            (Err(r), None) => panic!("{body}: {r:?}"),
+            (Ok(_), Some(_)) => panic!("{body}: the program links"),
+            (Ok(_), None) => {}
         }
     }
 }

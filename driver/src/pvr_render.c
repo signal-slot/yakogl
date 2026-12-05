@@ -86,9 +86,10 @@ static struct {
 	struct pvr_gpu_bo eot_n[PVR_RENDER_EOT_MAX_RT + 1];
 	uint64_t eot_doutu_n[PVR_RENDER_EOT_MAX_RT + 1];
 	/* the same programs for a render whose last attachment comes from a
-	 * tile buffer, the four-target ones with the last k from tile buffers
-	 * (k = 1 is eot_tb_n[4], not uploaded twice), and the tile buffers
-	 * themselves */
+	 * tile buffer ([1], which no render of one attachment uses: three
+	 * attachments, the last two from tile buffers), the four-target ones
+	 * with the last k from tile buffers (k = 1 is eot_tb_n[4], not
+	 * uploaded twice), and the tile buffers themselves */
 	struct pvr_gpu_bo eot_tb_n[PVR_RENDER_EOT_MAX_RT + 1];
 	uint64_t eot_doutu_tb_n[PVR_RENDER_EOT_MAX_RT + 1];
 	struct pvr_gpu_bo eot_tb4_k[PVR_RENDER_TILE_BUFFERS + 1];
@@ -101,6 +102,14 @@ static struct {
 
 /* The firmware side's state (gpu::pvr::render). */
 static struct yd_pvr_render RR;
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+/* The state the HWPerf drain joins the kicks' post times from (pvr_fw_boot.c). */
+const struct yd_pvr_render *pvr_render_state(void)
+{
+	return &RR;
+}
+#endif
 
 /* ---------------------------------------------------------------------- */
 
@@ -443,7 +452,8 @@ bool pvr_render_fl_ready_pages = PVR_FL_READY_PAGES_DEFAULT;
  * the 3D command (the single-pass shape per Mesa pvr_arch_cmd_buffer.c:
  * 1736-1747) while the kick's frag_pr block is zero; a filled block makes it
  * a scratch PR: the 3D_PR takes frag_pr's PBE register words and EOT PDS
- * data, and both commands carry the SPM scratch flag 0x80000
+ * data (and its ISP_ZLSCTL when frag_pr.isp_zlsctl is not zero), and both
+ * commands carry the SPM scratch flag 0x80000
  * (pvr_arch_job_render.c:1388-1406).
  * (CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER; gpu::pvr::render::submit and
  * docs/notes/pvr-render-pool.md, "Design: the firmware's partial render".)
@@ -456,6 +466,18 @@ bool pvr_render_fl_ready_pages = PVR_FL_READY_PAGES_DEFAULT;
 #define PVR_PARTIAL_RENDER_DEFAULT 0
 #endif
 bool pvr_render_partial_render = PVR_PARTIAL_RENDER_DEFAULT;
+
+/* A board probe under the partial-render knob: where the 3D_PR carries the
+ * kick's frag_pr.pds_pr_bgnd (0: nowhere, the default; 1: placement A,
+ * dwords 64..69; 2: placement B, dwords 62..67), only when frag_pr is
+ * filled, never in the 3D command (gpu::pvr::render::pr_bgnd_dw). Neither
+ * placement is measured; gl_test case 217 decides
+ * (CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT,
+ * tools/cts/pr-configs/gl_test-217-bgnd{A,B}-on.conf). */
+#ifndef PVR_PR_BGND_PLACEMENT_DEFAULT
+#define PVR_PR_BGND_PLACEMENT_DEFAULT 0
+#endif
+uint32_t pvr_render_pr_bgnd_placement = PVR_PR_BGND_PLACEMENT_DEFAULT;
 
 /* Four PBE states in the static end-of-tile PDS program (pvr_render.h).
  * Off: the three-pair program and info word every render ran before, byte
@@ -623,7 +645,8 @@ static void static_areas_init(void)
 						 TILE_BUFFER_ALLOC_BYTES);
 	for (unsigned n = 1; n <= PVR_RENDER_EOT_MAX_RT; n++)
 		eot_tb_upload(pvr_usc_eot_tb_n_words[n], pvr_usc_eot_tb_n_dwords[n],
-			      pvr_usc_eot_tb_n_addr_bytes[n], 1, &R.eot_tb_n[n], &R.eot_doutu_tb_n[n]);
+			      pvr_usc_eot_tb_n_addr_bytes[n], pvr_usc_eot_tb_n_spills[n],
+			      &R.eot_tb_n[n], &R.eot_doutu_tb_n[n]);
 	R.eot_tb4_k[1] = R.eot_tb_n[PVR_RENDER_EOT_MAX_RT];
 	R.eot_doutu_tb4_k[1] = R.eot_doutu_tb_n[PVR_RENDER_EOT_MAX_RT];
 	for (unsigned k = 2; k <= PVR_RENDER_TILE_BUFFERS; k++)
@@ -664,6 +687,7 @@ static void rr_sync_cfg(void)
 	RR.cfg.hwrt_reinit = pvr_render_hwrt_reinit;
 	RR.cfg.fl_grow_on_demand = pvr_render_fl_grow_on_demand;
 	RR.cfg.partial_render = pvr_render_partial_render;
+	RR.cfg.pr_bgnd_placement = pvr_render_pr_bgnd_placement;
 #ifdef PVR_RENDER_VERBOSE
 	RR.cfg.verbose = 1;
 #else
@@ -787,7 +811,7 @@ int pvr_render_init(void)
 /* ---------------------------------------------------------------------- *
  * Submit / wait: gpu::pvr::render (render.rs has the sequences and why).
  * ---------------------------------------------------------------------- */
-BUILD_ASSERT(sizeof(struct pvr_render_kick) == 344, "gpu::pvr::render::PvrRenderKick");
+BUILD_ASSERT(sizeof(struct pvr_render_kick) == 352, "gpu::pvr::render::PvrRenderKick");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag) == 32, "PvrRenderKick.frag");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag.pbe_word) == 80, "PvrRenderKick.frag.pbe_word");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag.num_rt) == 144, "PvrRenderKick.frag.num_rt");
@@ -797,7 +821,8 @@ BUILD_ASSERT(offsetof(struct pvr_render_kick, frag.isp_scissor_base) == 176,
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag.cmd_flags) == 216, "PvrRenderKick.frag.cmd_flags");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag.isp_oclqry_base) == 224, "PvrRenderKick.frag.isp_oclqry_base");
 BUILD_ASSERT(offsetof(struct pvr_render_kick, frag_pr) == 232, "PvrRenderKick.frag_pr");
-BUILD_ASSERT(sizeof(struct pvr_render_frag_pr) == 112, "gpu::pvr::render::PvrRenderFragPr");
+BUILD_ASSERT(sizeof(struct pvr_render_frag_pr) == 120, "gpu::pvr::render::PvrRenderFragPr");
+BUILD_ASSERT(offsetof(struct pvr_render_frag_pr, isp_zlsctl) == 112, "PvrRenderFragPr.isp_zlsctl");
 
 int pvr_render_submit(const struct pvr_render_kick *k, uint32_t *fence_out)
 {

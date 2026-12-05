@@ -40,8 +40,11 @@
 //! tests/es3_rgb10a2_fallback.rs): its `draw` stores a whole-target clear
 //! into an RGBA8888 target as the RGBA8 bytes a back end would; no GPU runs.
 //!
+//! The PowerVR build holds the class (`PVR_SAMPLED_TEXFMTS` has
+//! `GLES_TEXFMT_RGB10A2`, tests/pvr_rgb10a2_rb.rs) and compiles this file
+//! only under `report-es2`.
+//!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_rgb10a2_packmsaa_fallback
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test es3_rgb10a2_packmsaa_fallback
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --test es3_rgb10a2_packmsaa_fallback
 //! ```
@@ -51,7 +54,7 @@
 //! and multisample answers are tests/es3_rgb10a2_pack_v3d.rs and
 //! tests/es3_rgb10a2_msaa_v3d.rs).
 
-#![cfg(all(feature = "host-test", any(feature = "gpu-powervr", feature = "gpu-vivante", feature = "report-es2")))]
+#![cfg(all(feature = "host-test", any(feature = "gpu-vivante", feature = "report-es2")))]
 // the ES 2.0 report runs a few pins only; the helpers of the rest are idle there
 #![cfg_attr(feature = "report-es2", allow(dead_code, unused_imports))]
 
@@ -732,9 +735,11 @@ mod es2 {
         release(&[fb], &[rb], &[]);
     }
 
-    /// GL_RGB10_A2 is no ES 2.0 renderbuffer format, so no multisampled
-    /// storage of it exists either: GL_INVALID_ENUM, as for the plain
-    /// storage call (es3_rgb10a2_fallback).
+    /// No multisampled storage of GL_RGB10_A2 exists in an ES 2.0 report:
+    /// glRenderbufferStorageMultisample is no ES 2.0 command, so it is
+    /// GL_INVALID_OPERATION before its format is looked at (the plain
+    /// storage call's GL_INVALID_ENUM is es3_rgb10a2_fallback's), and the
+    /// renderbuffer has no storage.
     #[test]
     fn rgb10a2_packmsaa_fallback_es2_multisample_is_not_allocated() {
         let _g = context();
@@ -745,7 +750,11 @@ mod es2 {
             glBindRenderbuffer(GL_RENDERBUFFER, rb);
             glRenderbufferStorageMultisample(GL_RENDERBUFFER, 1, GL_RGB10_A2, 4, 2);
         }
-        assert_eq!(err(), GL_INVALID_ENUM, "glRenderbufferStorageMultisample(GL_RGB10_A2)");
+        assert_eq!(err(), GL_INVALID_OPERATION, "glRenderbufferStorageMultisample(GL_RGB10_A2)");
+        let mut w = -1;
+        // SAFETY: room for one value; the renderbuffer is bound.
+        unsafe { glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_WIDTH, &mut w) };
+        assert_eq!(w, 0, "nothing stored");
         release(&[], &[rb], &[]);
     }
 }

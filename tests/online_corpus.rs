@@ -94,7 +94,11 @@ fn every_corpus_source_compiles_online_or_is_a_listed_refusal() {
     println!("{GPU}: {} sources, {} compiled, {n_refused} refused", files.len(), files.len() - n_refused);
     print!("{refused}");
     /* The population first: an empty walk would make "nothing refused" true. */
-    assert_eq!(files.len(), 324, "tools/shaders holds 324 .vert/.frag sources; re-derive the pin if it changed");
+    assert!(
+        files.len() >= 325,
+        "tools/shaders holds at least 325 .vert/.frag sources (a floor: the tree grows); got {}",
+        files.len()
+    );
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/online_refused_{GPU}.txt"));
     if std::env::var_os("ONLINE_CORPUS_WRITE").is_some() {
         std::fs::write(&fixture, &refused).expect("the fixture is writable");

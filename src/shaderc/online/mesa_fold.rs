@@ -1,5 +1,14 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014 Connor Abbott
+// SPDX-FileCopyrightText: 2014 Intel Corporation
+// SPDX-FileCopyrightText: 2015 Intel Corporation
+// SPDX-FileCopyrightText: 2018 Red Hat Inc.
+// Ported in part from Mesa 26.2.1 src/compiler/nir/nir_builtin_builder.c
+// (nir_atan, nir_atan2, build_asin), src/compiler/nir/nir_opcodes.py and
+// src/compiler/glsl/ir_expression_operation.py (MIT).
+// The upstream part stays under its licence (LICENSES/MIT.txt); our
+// changes are Apache-2.0. See NOTICE.
 //! The constant fold of GLSL built-ins with Mesa 26.2.1's bits
 //! (`docs/notes/mali-libm-fold.md` section 4). Mesa folds a built-in on
 //! constants with the host's C library: the GLSL IR folder
@@ -26,11 +35,12 @@
 //! (x86-64 libm gives 0xffc00000 for some): callers refuse non-finite folds
 //! (section 1.5, 6.6).
 //!
-//! Not yet declared in `online/mod.rs`: its first caller (cfold step B / CF1
-//! in `mali/nir.rs`, or negzero-lower in `glsl.rs`) adds the `mod` line;
-//! until then `tests/mali_libm_fold.rs` builds it by `#[path]`, with
-//! `fmath.rs` as the root's `mod fmath` (hence `super::fmath`, which is
-//! `online::fmath` in the crate).
+//! Declared `pub(crate)` in `online/mod.rs` for a `gpu-mali` build; its
+//! first caller is negzero N2 in `mali/glsl.rs` ([`fold_glsl`] only; the
+//! NIR, fp16 and `fma` folds wait for cfold CF1 and constprod K4).
+//! `tests/mali_libm_fold.rs` builds it by `#[path]`, with `fmath.rs` as the
+//! root's `mod fmath` (hence `super::fmath`, which is `online::fmath` in the
+//! crate).
 
 use super::fmath;
 

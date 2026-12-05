@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pi 4 terrain: can the terrain target's depth store and load be skipped exactly?
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study (item v3d-depth-store-study), candidate 4 of `v3d-terrain-gpu.md`
 ("Fix candidates after the fix"). Measured on the host at main `975a6792`
 (the figures below were counted with a scratch print, reverted; no code

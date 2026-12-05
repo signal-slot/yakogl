@@ -56,6 +56,16 @@ for log in "$data"/*.log; do
     fi
 done
 
+# The one-case gl_test tally ("gl_test: all: N of 1 cases failed"): 0 of 1 passes,
+# 1 of 1 fails, a missing line is FAIL:absent (and the whole check fails).
+for t in "pass:tally=PASS:0/1" "fail:tally=FAIL:1/1" "tally-absent-fail:tally=FAIL:absent"; do
+    case_=${t%%:*}
+    want_tally=${t#*:}
+    got=$(python3 -I "$tool" --only gl-case1 "$data/gl-case1.$case_.log")
+    if grep -q " $want_tally " <<<"$got"; then ok "gl-case1 one-case $want_tally"
+    else bad "gl-case1 one-case $want_tally: $got"; fi
+done
+
 # stdin, and no --expect: the checks are chosen from the log.
 got=$(python3 -I "$tool" <"$data/gc-clear.pass.log"); rc=$?
 if [ "$rc" = 0 ] && grep -q '^verdict gc-clear ' <<<"$got" && ! grep -q '^verdict gc-fence ' <<<"$got"; then
@@ -70,7 +80,7 @@ else bad "auto mode on a whole mp2_gpu log"; fi
 
 # Nothing recognisable: exit 1, "0 checks".
 got=$(printf 'U-Boot 2025.01\nLinux login:\n' | python3 -I "$tool"); rc=$?
-if [ "$rc" = 1 ] && [ "$got" = "0 checks, 0 failed" ]; then ok "unknown log is not a pass"
+if [ "$rc" = 1 ] && [ "$got" = "verdict image FAIL:no-image missing=MP2:A,MP2:A1,MP2:B,Zephyr-boot"$'\n'"1 checks, 1 failed" ]; then ok "unknown log is not a pass"
 else bad "unknown log is not a pass"; fi
 
 # An unknown check name is a usage error.

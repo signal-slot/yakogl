@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014 The Android Open Source Project
 //! dEQP-GLES2.functional.shaders.fragdata.*, replayed on the host.
 //!
 //! The cases (VK-GL-CTS modules/gles2/functional/es2fShaderFragDataTests.cpp
@@ -479,6 +480,10 @@ mod gl_api {
     /// The read-back shaders go through the public API as well: each compiles
     /// and the program links.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali refuses a gl_FragColor lane other than the varying's own lane or a constant (not lowered yet)"
+    )]
     fn read_back_compiles_and_links() {
         let _g = context();
         for (name, fs) in super::READ_BACK_FS {

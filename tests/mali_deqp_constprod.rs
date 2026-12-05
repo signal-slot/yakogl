@@ -22,51 +22,63 @@ mod mali_ref;
 /// The references that compile byte-equal, without the `deqp_constprod_`
 /// prefix: each has a byte-compare test below, not ignored.
 const LOWERED: &[&str] = &[
+    /* plan #387 mali-train-4, kfold K4: built-ins on constants (`sqrt` of
+     * a constant in the fragment walk, the vertex `mod` of constants) */
+    "fma_foldcall_mod_vs",
+    /* kfold K2 (mali-train-4): constant products of negated literals and
+     * literal chains fold in glsl.rs `Tree::neg_products` */
+    "chainlit_fs",
+    "chainlit_vs",
+    "neglit_pair_fs",
+    "neglit_pair_vs",
+    "foldcall_acos_fs",
     "alg_constmat_fs",
+    /* `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)` at fp32, in a
+     * shader with no 16-bit tree and no invariant output (plan #367
+     * lower-train-3 step 2; mali-vscprod-lowering.md form F3) */
+    "constchain_attrib_vs",
+    /* vscprod VC1 (mali-train-5b): a highp attribute's lane times a
+     * constant is narrowed where a mediump local takes it, so the mediump
+     * `* 0.04` reads a half and no constant meets another; `degrees`'
+     * factor is Mesa's literal 57.29578 */
+    "constchain_degrees_vs",
+    /* its constant chain is in a `gl_FragColor` store a later one replaces,
+     * dead since plan #387 mali-train-3c (mixprec2 M2-1, nir_fs.rs
+     * `replaced_stores`) */
+    "constchain_fs",
+    /* its constant `ffma`s and `sqrt` fold, and the fragment shader's one
+     * fp16 `abs(b)` stands at its first reader's place (the defect of
+     * deqp_irindex_val16_abs_fold) */
+    "fma_foldcall_acos_vs",
     "fma_foldcall_atan_vs",
     "fma_foldcall_reflect_vs",
     "fma_foldcall_refract_vs",
     "fma_matmul_const_vs",
     "fma_matmul_mat_vs",
+    /* plan #387 mali-train-5f, FM-K6c h: an attribute matrix (a local copy
+     * of one) times a uniform matrix */
+    "fma_mulassign_vs",
+    /* its `ffma`s of three constants fold, a product by 1.0 or -1.0 among
+     * them (plan #377 lower-constfold-transc, nir_fs.rs `all_const`) */
+    "foldcall_reflect_fs",
+    "litfirst_vs",
 ];
 
 /// The references that compile with other words than Mesa's: each has an
 /// ignored byte-compare test.
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &[
+    /* its product is dead (`a[3] = -3.0 * a[1]` in the copied-in array of
+     * which `func` returns `a[0]`); the words differ by the mediump global
+     * array's lanes, which Mesa narrows to fp16 and ours keep at fp32: the
+     * pair without the product compiles to the same words */
+    "litfirst_array_vs",
+];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     (
-        "chainlit_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "chainlit_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "constchain_attrib_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "constchain_degrees_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "constchain_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
         "constchain_loop_vs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    /* its constant `ffma`s and `sqrt` fold now; the constant varying of
-     * 0.0 it leaves meets the fragment shader's defect, which `out0 =
-     * 0.0;` meets alone too */
-    ("fma_foldcall_acos_vs", "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)"),
-    (
-        "fma_foldcall_mod_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
         "fma_geom_reflect_vs",
@@ -85,10 +97,6 @@ const REFUSED: &[(&str, &str)] = &[
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
-        "fma_mulassign_vs",
-        "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
-    ),
-    (
         "fma_random_trig_vs",
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
@@ -101,35 +109,11 @@ const REFUSED: &[(&str, &str)] = &[
         "Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet",
     ),
     (
-        "foldcall_acos_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "foldcall_reflect_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "litfirst_array_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
         "litfirst_mat_fs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
         "litfirst_mat_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "litfirst_vs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "neglit_pair_fs",
-        "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
-    ),
-    (
-        "neglit_pair_vs",
         "Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet",
     ),
     (
@@ -144,31 +128,27 @@ fn alg_constmat_fs() {
 }
 
 #[test]
-#[ignore = "refused: random.conditionals.fragment.34 (pinned by refusals_pinned)"]
 fn chainlit_fs() {
     mali_ref::assert_matches("deqp_constprod_chainlit_fs");
 }
 
 #[test]
-#[ignore = "refused: random.conditionals.vertex.34 (pinned by refusals_pinned)"]
 fn chainlit_vs() {
     mali_ref::assert_matches("deqp_constprod_chainlit_vs");
 }
 
 #[test]
-#[ignore = "refused: default_vertex_attrib.vec4.vertex_attrib_1f (pinned by refusals_pinned)"]
 fn constchain_attrib_vs() {
     mali_ref::assert_matches("deqp_constprod_constchain_attrib_vs");
 }
 
 #[test]
-#[ignore = "refused: operator.angle_and_trigonometry.degrees.highp_vec2_vertex (pinned by refusals_pinned)"]
 fn constchain_degrees_vs() {
     mali_ref::assert_matches("deqp_constprod_constchain_degrees_vs");
 }
 
+/// random.comparison_ops.fragment.38
 #[test]
-#[ignore = "refused: random.comparison_ops.fragment.38 (pinned by refusals_pinned)"]
 fn constchain_fs() {
     mali_ref::assert_matches("deqp_constprod_constchain_fs");
 }
@@ -180,7 +160,6 @@ fn constchain_loop_vs() {
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.trigonometry.acos_float_vertex (pinned by refusals_pinned)"]
 fn fma_foldcall_acos_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_foldcall_acos_vs");
 }
@@ -191,7 +170,6 @@ fn fma_foldcall_atan_vs() {
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.common.mod_float_vertex (pinned by refusals_pinned)"]
 fn fma_foldcall_mod_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_foldcall_mod_vs");
 }
@@ -240,8 +218,8 @@ fn fma_matmul_mat_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_matmul_mat_vs");
 }
 
+/// matrix.mul_assign.dynamic_highp_mat2_vertex: byte-equal since K6c highp (plan #387 mali-train-5f).
 #[test]
-#[ignore = "refused: matrix.mul_assign.dynamic_highp_mat2_vertex (pinned by refusals_pinned)"]
 fn fma_mulassign_vs() {
     mali_ref::assert_matches("deqp_constprod_fma_mulassign_vs");
 }
@@ -265,19 +243,17 @@ fn fma_trig_atan2_vs() {
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.trigonometry.acos_float_fragment (pinned by refusals_pinned)"]
 fn foldcall_acos_fs() {
     mali_ref::assert_matches("deqp_constprod_foldcall_acos_fs");
 }
 
 #[test]
-#[ignore = "refused: constant_expressions.builtin_functions.geometric.reflect_float_fragment (pinned by refusals_pinned)"]
 fn foldcall_reflect_fs() {
     mali_ref::assert_matches("deqp_constprod_foldcall_reflect_fs");
 }
 
 #[test]
-#[ignore = "refused: functions.array_arguments.global_in_float_vertex (pinned by refusals_pinned)"]
+#[ignore = "differs: functions.array_arguments.global_in_float_vertex (pinned by refusals_pinned)"]
 fn litfirst_array_vs() {
     mali_ref::assert_matches("deqp_constprod_litfirst_array_vs");
 }
@@ -295,19 +271,16 @@ fn litfirst_mat_vs() {
 }
 
 #[test]
-#[ignore = "refused: random.basic_expression.vertex.57 (pinned by refusals_pinned)"]
 fn litfirst_vs() {
     mali_ref::assert_matches("deqp_constprod_litfirst_vs");
 }
 
 #[test]
-#[ignore = "refused: functions.overloading.user_func_arguments_fragment (pinned by refusals_pinned)"]
 fn neglit_pair_fs() {
     mali_ref::assert_matches("deqp_constprod_neglit_pair_fs");
 }
 
 #[test]
-#[ignore = "refused: functions.overloading.user_func_arguments_vertex (pinned by refusals_pinned)"]
 fn neglit_pair_vs() {
     mali_ref::assert_matches("deqp_constprod_neglit_pair_vs");
 }

@@ -26,8 +26,15 @@ cp <this dir>/v3d_shc.c src/broadcom/
 patch -p1 < <this dir>/mesa-v3d_shc.patch   # adds the meson target
 meson setup build-v3d -Dgallium-drivers=v3d -Dvulkan-drivers= -Dplatforms= \
     -Dglx=disabled -Degl=disabled -Dgbm=disabled -Dllvm=disabled -Dtools=
-ninja -C build-v3d src/broadcom/v3d_shc
+ninja -C build-v3d src/broadcom/v3d_shc src/broadcom/cle/libbroadcom_cle.a
 ```
+
+`libbroadcom_cle.a` is not a dependency of `v3d_shc`, but the v3d rows of
+`tools/check.sh` (`job_check`) and `tools/v3d/check71.sh` (`job71`, `tex71`,
+`triangle71`, `tiling71`) link it from `build-v3d` when `MESA_V3D_TREE` names
+this tree; without it they fail to link. `tools/setup-gate-host.sh --check`
+names any of the libraries those rows link that the tree lacks, with the
+`ninja` command that builds them.
 
 Run it on SPIR-V made the way `tools/vivante/glsl2vivante.py` makes it
 (`glslangValidator -G`):
@@ -112,8 +119,9 @@ its CLIF decoder, the part of `src/util` that needs, and its format table,
 into `build/v3d-check/mesa/` (`tools/v3d/mesa-stub/` holds the two gallium
 driver headers and libdrm's that the table and the shared headers include and
 nothing here uses). `MESA_V3D_TREE`, a Mesa tree with `build-v3d` (the
-tree above), compares against that tree instead; set to something that is
-not one, the rows fail.
+tree above), compares against that tree instead; set to a tree without
+`build-v3d`, the three rows become one `gap` naming `MESA_V3D_TREE`, which
+keeps the run red (`env -u MESA_V3D_TREE` for the reference build).
 
 - `cl_golden.c` (with `cl_golden_mesa.c`): the packets are Mesa's own
   generated packers since 2026-10-01 (`driver/src/v3d/generated/v3d_packet_v42_pack.h`,
@@ -628,9 +636,9 @@ and `tools/cts/deps.toml` entry land; the script takes it as the
 ### What of 7.1 is on main
 
 The tools above, and these (commits `2671baec`, `3762ec20`, `7bd8a8e9`,
-`8471ff8b`, `55e3550d`). The 7.1 packet encoders, the 7.1 frame builder, the
-register mock and the `v3d71` gate row are being added (issue #7) and are not
-described here.
+`8471ff8b`, `55e3550d`). The 7.1 packet encoders, the 7.1 frame builder and the
+register mock are not described here. The `v3d71` gate row of `tools/check.sh`
+runs `tools/v3d/check71.sh` (`tools/v3d/check71.d/README.md`).
 
 - **`v3d_shc --device 71`** (`v3d_shc.c`): the 7.1 device flag described under
   H2. `qpu_corpus.py --device 71` runs it over the corpus programs and writes

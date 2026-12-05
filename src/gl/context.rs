@@ -229,8 +229,9 @@ pub const CAP_SAMPLERS: usize = 16;
 pub const CAP_COLOR_ATTACHMENTS: usize = crate::backend::GLES_MAX_TARGETS;
 const _: () = assert!(crate::backend::DRAW_TARGETS <= CAP_COLOR_ATTACHMENTS);
 /// GL_MAX_DRAW_BUFFERS: the colour outputs one draw WRITES, which is what
-/// the back end draws ([`crate::backend::draw_targets`]; 3 on every GPU
-/// until each back end's half of ES 3.0's 4 lands). The query,
+/// the back end draws ([`crate::backend::draw_targets`]; ES 3.0's 4 on the
+/// PowerVR and the Mali, 3 on the GC7000 and the V3D until their half
+/// lands). The query,
 /// glDrawBuffers, glClearBuffer and the shader's gl_MaxDrawBuffers all read
 /// this one function; arrays are sized by [`CAP_COLOR_ATTACHMENTS`].
 pub fn max_draw_buffers() -> usize {
@@ -256,9 +257,20 @@ pub fn max_color_attachments() -> usize {
 /// what the fragment shader reads (the coordinate/vertex shader writes only
 /// the components the linked fragment shader asks for), so a vertex shader
 /// may declare 16 vec4 outputs as long as 15 are read.
-#[cfg(all(feature = "gpu-v3d", not(feature = "report-es2")))]
+///
+/// PowerVR: 64 as well, ES 3.0's minimum (table 6.33). A `ShcShader` holds
+/// 16 varying rows, the vertex output record is sized by the varyings the
+/// vertex shader writes, and the coefficient program iterates only what the
+/// fragment shader reads, at the offsets the link patched in
+/// (src/pvr/backend.rs), so 16 vec4 outputs beside gl_Position and
+/// gl_PointSize link and draw with 15 read; a 17th is refused when the
+/// vertex shader compiles (src/shaderc/online/powervr/assemble.rs
+/// `vertex_output_writes`). The 60 it used to report was a software choice,
+/// not a hardware limit (tests/es3_pvr_vout64.rs). The GC7000UL stays at 60
+/// until its 16-output vertex compile is measured (tests/es3_gc_vout64.rs).
+#[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2")))]
 pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = 64;
-#[cfg(not(all(feature = "gpu-v3d", not(feature = "report-es2"))))]
+#[cfg(not(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2"))))]
 pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = MAX_VARYING_VECTORS * 4;
 pub const MAX_FRAGMENT_INPUT_COMPONENTS: usize = MAX_VARYING_VECTORS * 4;
 /// GL_MIN/MAX_PROGRAM_TEXEL_OFFSET, ES 3.0's minimum range: the values the
@@ -865,7 +877,8 @@ pub struct GlFramebuffer {
     pub depth: GlAttachment,
     pub stencil: GlAttachment,
     /// glDrawBuffers: which attachment the fragment shader's output `i`
-    /// writes (-1 = GL_NONE). The default is output `i` to attachment `i`.
+    /// writes (-1 = GL_NONE), for the first `num_draw_buf` outputs; the ones
+    /// after them are GL_NONE. A new object's is attachment 0 alone.
     pub draw_buf: [i8; CAP_COLOR_ATTACHMENTS],
     pub num_draw_buf: u8,
     /// glReadBuffer(GL_NONE): nothing to read from.
@@ -1081,6 +1094,8 @@ pub const CURRENT_INT: u8 = 1;
 /// ... by glVertexAttribI4ui[v].
 pub const CURRENT_UINT: u8 = 2;
 
+use super::draw_buffers_indexed::DrawBuffersIndexed;
+
 /* ---- the pool and the current context ------------------------------------ */
 
 static POOL: Global<[GlContext; MAX_CONTEXTS]> = Global::zeroed();
@@ -1095,6 +1110,17 @@ pub fn uniform_buffers(c: &GlContext) -> &'static mut [UboBinding; MAX_UNIFORM_B
     // SAFETY: single-threaded by contract; a context's slot index is below
     // MAX_CONTEXTS, and callers hold one reference at a time.
     unsafe { &mut UNIFORM_BUFFERS.get()[usize::from(c.index) % MAX_CONTEXTS] }
+}
+/// The per-draw-buffer blend and colour-mask state of each context slot
+/// (GL_EXT/OES_draw_buffers_indexed; the non-indexed calls set every buffer).
+/// Not read by draws yet. Kept here and not in `GlContext`, whose layout the C
+/// side shares (src/abi_layout.rs).
+static DRAW_BUFFERS_INDEXED: Global<[DrawBuffersIndexed; MAX_CONTEXTS]> = Global::zeroed();
+
+/// The indexed draw-buffer state of context `c`.
+pub fn dbi(c: &GlContext) -> &'static mut DrawBuffersIndexed {
+    // SAFETY: as `uniform_buffers`.
+    unsafe { &mut DRAW_BUFFERS_INDEXED.get()[usize::from(c.index) % MAX_CONTEXTS] }
 }
 static POOL_USED: Global<[bool; MAX_CONTEXTS]> = Global::zeroed();
 /// One share group per context slot: with no sharing every context has its
@@ -1986,6 +2012,7 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     /* the slot's binding points start unbound, whatever a context that had
      * the slot before left in them */
     *uniform_buffers(c) = [UboBinding::default(); MAX_UNIFORM_BUFFER_BINDINGS];
+    *dbi(c) = DrawBuffersIndexed::new();
     c.group = g;
     /* state kept per context slot outside GlContext (hints) */
     super::state::reset_context_hints(c.index);

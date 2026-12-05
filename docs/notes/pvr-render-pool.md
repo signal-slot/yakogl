@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The PowerVR render pool
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5398fb14`, `22c527cb`, `0db1c28f`, `a0f234a0`, `228b2d4e`, `9618a370`, `779f4eee`, `d693a1f5`, `f5da97d0`, `7a50f555`, `3f1d2dab`, `8ad48683`, `01e9a5e1`, `c7fcade8`, `60d2e073`, `dcaafa41`, `6ee6f0b3`, `e3eb14cb`, `7886cf07`, `70de7796`, `475d8bed`, `96405f03`, `4c55b0cd`, `21251d51`, `da84b8f3`, `0efa0642`, `76e7d58d`, `5d4061c2`, `ed1b5754`, `91bde95d`, `b0c21799`, `e55ac0ab`, `2515408a`, `4c25118c`, `be707e64`, `ebb5a080`, `a71c9b8b`, `3e40f66f`, `ea9fb532`, `d93acfad`, `8092f756`, `8b53557f`, `c108abcb`, `92305d73`, `1d7cc188`, `df02c7d1`, `157b76e3`, `344e2493`, `ba9183cc`, `69dad921`, `b06e00b0`, `daeef13c`, `97ddb7ac`, `9a7d992d`, `d2da87fc`, `4c6334a5`, `1f9ff20e`, `0a9e68ea`, `c18f9bfd`, `678661c1`, `1b50e97a`, `e3e2e39d`, `70b79a74`, `d320c8a5`, `2613f5c9`, `16fbdb40`, `ae18b42d`, `615b0839`, `552b474e`, `57547c34`, `b05b8008`, `67f54d8a`, `5609117d`, `3689e47f`, `09f06230`, `15701a95`, `04cca45d`, `c023c8f9`, `55fb6660`, `70b86b80`, `52be99c3`, `6004d8b3`, `a842cffd`, `eb965d8a`, `cbbc5616`, `147d27f8`, `3246c6fe`, `050b5be3`, `4e90d1c4`, `73686a91`, `0fb9fbee`, `8dad3d71`, `0ea4c598`, `c20524c5`, `cb8a30c9`, `b11d0eec`, `60f885c5`, `95a03be9`, `892cf5fe`, `c3b3b742`, `2b4b3dc6`, `a6cd74e9`, `050efebf`, `e64aeeef`, `c805d874`, `5cacabc6`, `a70aafc2`, `27c75b70`, `28b5b3d8`, `2534fd2c`, `a21eeb88`, `22d50a4c`, `20e430f7`, `01caef79`, `e58330b8`, `e893a03a`, `be42a690`, `1d63dec4`, `520a6c0f`, `82c9612a`, `6242497b`, `8c6c4a67`, `c4c31346`, `bcde4b51`, `0759bafc`, `2beb8b56`, `8e7257f8`, `a9427b05`, `5cd3d961`, `5af1f031`, `9921f676`, `a651ffa1`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: finished record, moved here from the driver docs on 2026-10-11. Runs and designs of 2026-10-03 to 10-05 on the AM62P. The pool's policy as it is now (free lists in gpu::pvr::pool, the top region, reclaim, frame sets) is driver/docs/pvr-render.md. The files its opening cites, driver/src/pvr_render_pool.h and tools/pvr/render_pool_check.c, are gone; the pool is driver/rust/src/gpu/pvr/pool.rs.
 
 Account of the render pool on the AM62P at 5398fb14. It was written for the
@@ -50,7 +52,7 @@ have not been measured are labelled as hypotheses.
    (`zephyr.c:398`, `:415`). Then `pvr_render_free` returns the block.
    The board run printed no "a free refused" line, so the queue never
    overflowed.
-3. **The pool keeps a free list per heap** (`driver/src/pvr_render_pool.h`):
+3. **The pool keeps a free list per heap** (`driver/src/pvr_render_pool.h` (not in the tree: removed or never committed)):
    best-fit allocation (`:282-294`) and merging with both neighbours on free
    (`:337`, `:429`). Two blocks merge only when they are adjacent in **both**
    VA and CPU space. Giving a block back to the bump (`bo_rollback`,
@@ -91,7 +93,7 @@ hypothesis until a board run measures it.
    HWRT MList) therefore splits the GENERAL free space for good, even after
    both sides are freed. A request larger than every split piece (4.6 MiB,
    7.5 MiB) goes to the bump. The host check of the pool models
-   `cpu = heap_mem[heap] + hb` (`tools/pvr/render_pool_check.c:92`), so it
+   `cpu = heap_mem[heap] + hb` (`tools/pvr/render_pool_check.c:92` (not in the tree: removed or never committed)), so it
    cannot see this either. Its
    reproduction comes with the pool's port to Rust, which runs on the
    driver's own shared cursor.
@@ -2954,7 +2956,7 @@ and the DDK are cited only. The reading this builds on is the section
 above. The frame side (Z/S, SPM EOT, background load) is read in "The PR
 frame side, read (Mesa 26.2.1)" below.
 
-**Status, 2026-11-21 (plan #301, issue #2 of signal-slot/yakogl, the old
+**Status, 2026-12-01 (plan #301, issue #2 of signal-slot/yakogl, the old
 #3).**
 - **Implemented, behind `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, default n**
   (`driver/zephyr/Kconfig`; with it off every command and word is today's):
@@ -2968,35 +2970,81 @@ frame side, read (Mesa 26.2.1)" below.
     (`src/pvr/pr_zs.rs`, `6f550632`); the 3D_PR built from the kick's
     `frag_pr` with the knob on (`f1b3f8d7`); the backend filling `frag_pr`
     (SPM colour scratch, PR PBE, PR EOT) and `pds_pr_bgnd`, the load
-    shader's entry and the six remaining pins (`1311a675`).
-  - Gaps the code itself states: `pds_pr_bgnd` is computed but not yet
-    written into the 3D_PR command (comment at `PvrRenderFragPr`,
-    driver/rust/src/gpu/pvr/render.rs), and `pr_zs.rs` has no field in the
-    kick's `frag_pr` block (the driver copies the frame's Z/S words, right
-    for an unswapped frame: `docs/notes/pvr-pr-zs.md`). A frame the load
+    shader's entry and the six remaining pins (`1311a675`);
+  - since 2026-11-21: the at-maximum wait (with the knob on, an
+    out-of-memory notice at a list at its maximum leaves the firmware up to
+    10 s to render partially before the stop, `9b2e88bc`); the firmware
+    booted with FWINIT_PARTIAL_RENDER (`0328f6bed`); the stall dump's
+    pr_diag section (`da52a267c`); the partial render's `isp_zlsctl` carried
+    through `frag_pr` (`ccd2a770e`); a rebuilt HWRT slot zeroes its count
+    array (`34fc4920c`); the 2-dword and 4x SPM load shaders, so RGBA16F and
+    4x RGBA8 frames are eligible (`b35f8f5cd`); a board probe option that
+    writes `pds_pr_bgnd` into the 3D_PR at placement A or B
+    (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`, default 0, none;
+    `042f953f4`).
+  - Gap the code itself states: where the firmware reads `pds_pr_bgnd` in
+    the 3D_PR command is not known (no vendored header places it); by
+    default the words are computed and not written (comment at
+    `PvrRenderFragPr`, driver/rust/src/gpu/pvr/render.rs). A frame the load
     shader cannot reload keeps `frag_pr` zero.
-- **Measured on the AM62P so far** (as each README states it):
-  - `tools/cts/log/2026-10-31-pr-neg175/` (commit `d1b24389`, parts 1 and 4
-    only): case 175 knob off TIMEOUT, stop cause 4, partial renders 0 (two
-    runs); knob on PASS in both runs, one firmware partial render, no stop,
-    HWR 0. It reads no pixels.
-  - `tools/cts/log/2026-10-31-pr-negative/` (case 217, knob off): 256 layers
-    completed with requests 0, no stop, no partial render: NOT EXERCISED, the
-    known negative was not reproduced.
-  - `tools/cts/log/2026-11-02-pr-217probe/` (case 217; the crossing lies
-    between 976 and 1220 layers, so the prediction below of 2013 to 2514 was
-    about twice too high; default 1220): knob off stop cause 2
-    (pr-verdict OK); knob on with the cap at 512 the same stop, partial
-    renders 0, pr-verdict FAIL; knob on without grow reserve and cap: one
-    grow request refused, one partial render, kick complete, 0 recoveries,
-    depth read-back equal, colour mostly the clear (FAIL pixels). All
-    three records predate the frame side (`62b08d4b` on).
-- **Known blocker:** case 217 at the 512-page cap ends in the at-maximum stop
-  (cause 2; `driver/rust/src/gpu/pvr/ccb.rs`, `at_maximum`, not gated by the
-  knob) with the knob on, before any partial render can happen. It needs a
-  driver change.
-- **Not yet measured with the frame side landed: case 175/217 knob on,
-  regression set knob off and on (board-regress).**
+- **Measured on the AM62P at the main tip, 2026-12-01** (images from
+  `5f8b8dc9`, both knob states; each README has the verdict lines):
+  - `tools/cts/log/2026-11-pr-regress/`: **case 175** (the refusal
+    configuration, no grow reserve) knob off TIMEOUT, stop cause 4, partial
+    renders 0; knob on **PASS, one partial render, no `render: stopped`,
+    GPU recoveries 0**. **The regression set is the same in both knob
+    states**: gl_test default list 50 of 50 passed off and on (0 cases
+    differ), glmark2 common set 33 scenes ran off and on, 0 failed, score
+    489 off and 484 on, 0 resets, no stop (no run of the set had an
+    out-of-memory notice, so none did a partial render). In d320c8a5's
+    configuration (one kick in flight) glmark2 completes with the knob off
+    (404) and **stops with the knob on** in `[shadow]` (cause 4, no grow
+    request, no out-of-memory notice, partial renders 0): a knob-on-only
+    stop, not explained.
+  - Acceptance c3 is met: `tools/cts/pr-c3-check.sh` prints OK on
+    `tools/cts/log/2026-11-pr-regress/` (the knob-off and knob-on rows of
+    2026-12-01 are also in `tools/cts/RESULTS.md`, `4b52dda8e`): identical
+    pass sets, no new resets.
+  - `tools/cts/log/2026-11-pr-217/`: **case 217** at the 512-page cap, knob
+    off: stop cause 2 (the known negative). Knob on: the at-maximum wait
+    line, **one partial render by the firmware, the kick complete, no stop,
+    0 recoveries, but `FAIL pixels`** (1,001,186 of 1,048,576 pixels differ,
+    the clear colour where a layer is expected). The run-C fallback pair (no
+    cap, no reserve): off stop cause 4, on one partial render and the same
+    pixel count. The "placement A" and "placement B" images in run C's
+    configuration: the same pixel count again, no stop, 0 recoveries, but
+    **placements A and B were not exercised**: option 17
+    (`PVR_BACKEND_OPT_PARTIAL_RENDER`) was never set on those images, so
+    `frag_pr` was zero, the 3D_PR a byte copy of the 3D command and the
+    placement write never ran. The count is also that of run C of
+    2026-11-02, before the frame side landed. With the knob on case 217
+    completes, but its read-back differs (colour only, depth correct; a
+    16x16-tile model gives exactly 47,390 right pixels and the first bad
+    pixel (48,0)). The placement probe is therefore still pending, in three
+    steps: option 17 on in the samples, `pds_pr_bgnd` written into the 3D
+    command as well as the 3D_PR (Mesa does both; the final 3D resumes after
+    the partial render), then the control/A/B board session
+    (`tools/cts/log/2026-11-pr-217/README.md`).
+- **Earlier records** (parts 1 and 4 only, before the frame side):
+  `tools/cts/log/2026-10-31-pr-neg175/` (case 175 off TIMEOUT cause 4, on
+  PASS with one partial render), `tools/cts/log/2026-10-31-pr-negative/`
+  (case 217 at 256 layers: NOT EXERCISED),
+  `tools/cts/log/2026-11-02-pr-217probe/` (the crossing lies between 976
+  and 1220 layers, so the prediction below of 2013 to 2514 was about twice
+  too high; default 1220; knob on at the cap then still ended in the
+  at-maximum stop, which `9b2e88bc` changed).
+- **Open after this session:**
+  - the colour after a partial render is wrong (case 217 knob on, at the
+    cap and in run C's configuration), so acceptance c2's knob-on leg is not
+    met. Placements A and B of `pds_pr_bgnd` were not exercised
+    (`frag_pr` was zero, option 17 never set), so the word at fault is not
+    established; the vendored DDK does not define the layout, so neither
+    placement is ABI-backed (weak lean to A);
+  - at the cap, case 217's own partial-render counter reads 0 when its
+    `glFinish` returns (the firmware's notice is logged later), so the case
+    would print NOT EXERCISED there even with a right picture
+    (`tools/cts/log/2026-11-pr-217/README.md`);
+  - the knob-on stop of glmark2 `[shadow]` with one kick in flight.
 - **Parameter demand per layer, and the crossing for the board sessions**
   (computed from the numbers this note records, not measured for 217):
   - the list: 512 pages of 4 KiB = 2048 KiB, no grow possible (cap 512);

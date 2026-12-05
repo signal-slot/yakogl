@@ -79,6 +79,10 @@
 #   cargo clippy --all-targets            ZERO warnings, tests included
 #   cargo test                            the suite
 #
+# The test binaries are built at opt-level 3 without debug information
+# ([profile.test] in Cargo.toml, docs/ci.md section 3.4): with DWARF a run
+# wrote about 120 GiB.
+#
 # The configurations are not interchangeable. `gpu-vivante` compiles a
 # different backend and a different shader table, `report-es2` changes which
 # GL version's rules apply, `shaderc-online` compiles the in-process
@@ -115,7 +119,8 @@ set -u
 cd "$(dirname "$0")/.." || exit 2
 
 # The external inputs (ZEPHYR_WS, HAL_NXP_DIR, PCO_SHC, GLMARK2_SRC,
-# DEQP_GLES3_TEST_DIR, ...) are the entries of the dependency layout,
+# DEQP_GLES3_TEST_DIR, DEQP_GLES2_TEST_DIR, DEQP_ES2_PROGRAMS, ...) are the
+# entries of the dependency layout,
 # tools/cts/deps.toml: the one definition of the gate's environment, which the
 # gate image builds (tools/env/build-gate-image.sh). An entry the caller left
 # unset or empty is taken from the layout here, so the CI, a pool machine and
@@ -217,6 +222,12 @@ path_scopes() {
   # by tools/cts/imx8mp-glmark2-verdicts.py; the row that lints it (gmverdicts)
   # is reached by an edit of the document alone, and no other tools row is.
   docs/notes/imx8mp-glmark2-pictures-by-eye.md) echo "docs gmverdicts" ;;
+  # tools/cts/one-commit-rehearsal-selftest.sh copies these four documents
+  # (and tools/cts/RESULTS.md, STATUS.md, tools/website-check.sh, which are
+  # in `tools` already) and runs the one-commit docs edit and the website
+  # comparison on them: an edit of one alone can make that row fail, so it
+  # reaches the row (onecommit) and no other tools row.
+  README.md | ROADMAP.md | website/data.js | docs/release/checklist.md) echo "docs onecommit" ;;
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo docs ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
@@ -234,26 +245,48 @@ path_scopes() {
   src/shaderc/online/mali/* | src/mali/* | tools/mali/* | tests/mali_*) echo mali ;;
   # glsl2pan.py and gl_ref.py import it: the mali row is reached as well
   tools/vivante/es100.py) echo "vivante mali" ;;
-  src/shaderc/online/vivante/* | src/vivante/* | driver/src/vivante/* | tools/vivante/* | tools/gc/* | tools/gc7000-isa/* | tools/hal-nxp/* | driver/rust/src/soc/imx8mp/* | tests/gc_* | tests/es3_fragdepth_gc* | tests/es3_half_float_rt_gc* | tests/es3_half_float_mrt_gc*) echo vivante ;;
+  # the generator of both i.MX register maps: the i.MX 8M Plus's row
+  # (vivante) and the i.MX 95's (drivers)
+  tools/hal-nxp/*) echo "vivante drivers" ;;
+  src/shaderc/online/vivante/* | src/vivante/* | driver/src/vivante/* | tools/vivante/* | tools/gc/* | tools/gc7000-isa/* | driver/rust/src/soc/imx8mp/* | tests/gc_* | tests/es3_fragdepth_gc* | tests/es3_half_float_rt_gc* | tests/es3_half_float_mrt_gc*) echo vivante ;;
   # gl_FragDepth's shape test (tests/es3_fragdepth_cases.rs) pins its verdicts
   # on both GPUs: a change there reaches both fragdepth rows, and nothing else
   tests/es3_fragdepth_cases*) echo "vivante v3d" ;;
-  src/shaderc/online/powervr/* | src/pvr/* | driver/src/pvr/* | driver/src/pvr_* | driver/src/fw/* | driver/compat/* | tools/pvr/* | tools/pco_shc/* | tools/pco-isa/* | tools/isa-extract/* | tools/glsl2usc.sh | driver/tools/offsetof/* | tests/reference/* | tests/es3_half_float_rt_pvr* | driver/rust/src/soc/am62p/* | tools/ti-zephyr/* | tools/ti-trm/*) echo pvr ;;
+  src/shaderc/online/powervr/* | src/pvr/* | driver/src/pvr/* | driver/src/pvr_* | driver/src/fw/* | driver/compat/* | tools/pvr/* | tools/pco_shc/* | tools/pco-isa/* | tools/isa-extract/* | tools/glsl2usc.sh | driver/tools/offsetof/* | tests/reference/* | tests/es3_half_float_rt_pvr* | tests/es3_rgba32f_pvr* | driver/rust/src/soc/am62p/* | tools/ti-zephyr/* | tools/ti-trm/*) echo pvr ;;
   driver/tools/pvrlab/*) echo gltest ;;
   # the DK's U-Boot one-shot (scripts, mkimage step, runner, QEMU test): the
   # tools rows that run its self-tests
   driver/tools/uboot-mp2/*) echo tools ;;
   tools/yakogl-tools/*) echo toolscrate ;;
   tools/release/redaction-scan.allow) echo tests ;;
+  # it decides which test targets the whole-suite rows build (cargo_test)
+  tools/check_live_tests.py) echo all ;;
   tools/mali/*) echo mali ;;
+  # the HWPerf drain-log decoder and its self-test: the tools scope, where the
+  # loop over tools/check_selftests.py already gives the self-test its row.
+  # The whole directory, so a future script or fixture there reaches the tools
+  # rows and not every row (its README.md stays a docs row: the `*/*.md` arm
+  # comes first).
+  tools/pvr-hwperf/*) echo tools ;;
   tools/osal/*) echo osal ;;
   driver/samples/* | examples/* | tools/slint/* | tools/probes/* | tools/host-replay/*) echo samples ;;
   driver/rust/* | driver/*) echo drivers ;;
+  # A self-test no line claims by name (tools/<tool>_selftest.sh, the usual
+  # second file of a new tool): a change of it can break the row that runs it
+  # and no other, and that row is a tools row. The gate gives every self-test
+  # no row names a row under its own path's scope, the tools scope for this
+  # one (the loop over tools/check_selftests.py), and
+  # tools/check_scope_selftest.sh requires of every row that does name a
+  # self-test that a change of the self-test reaches it. Until 2026-11-27
+  # such a file selected every row: 52 of the 362 pull requests merged since
+  # 2026-11-13 whose diff reached every row did so for this alone
+  # (docs/ci.md, section 6).
+  tools/*selftest.sh) echo tools ;;
   # a path confined to tests/ (the GPU-named files above keep their GPU's
   # scope): the `tests` scope, the test rows of the targets it reaches
   # (tools/check_tests_reach.py)
   tests/*) echo tests ;;
-  tools/cts/* | tools/testdata/* | tools/*.py | tools/check_selftests_selftest.sh | tools/board.sh | tools/board_selftest.sh | tools/board-stm32mp2.sh | tools/board_stm32mp2_selftest.sh | tools/board-stm32mp2-standalone.sh | tools/board_stm32mp2_standalone_selftest.sh | tools/setup-gate-host.sh | tools/env/* | tools/uboot-netboot-lib.sh | tools/website-check.sh | tools/hostharness/* | tools/README.md) echo tools ;;
+  tools/cts/* | tools/testdata/* | tools/*.py | tools/check_selftests_selftest.sh | tools/board.sh | tools/board_selftest.sh | tools/board-stm32mp2.sh | tools/board_stm32mp2_selftest.sh | tools/board-stm32mp2-uboot.sh | tools/board_stm32mp2_uboot_selftest.sh | tools/board_rfc2217_selftest.sh | tools/uart_rfc2217_selftest.sh | tools/uart_rfc2217.py | tools/board-stm32mp2-standalone.sh | tools/board_stm32mp2_standalone_selftest.sh | tools/setup-gate-host.sh | tools/env/* | tools/uboot-netboot-lib.sh | tools/website-check.sh | tools/hostharness/* | tools/README.md) echo tools ;;
   *) echo all ;;
   esac
 }
@@ -327,6 +360,56 @@ done
 ROWS=$TEST_RUN/rows
 mkdir -p "$ROWS" || exit 2
 
+# YAKOGL_CHECK_PRUNE=1: a full run on a small disk. The full gate of
+# 760aad3d filled a 193 GB disk (docs/ci.md 3.7) and needs about 220 GB
+# unpruned. With the knob, cargo writes no incremental files
+# (CARGO_INCREMENTAL=0 unless the caller set it), and a row that passed
+# removes the build directories only it reads (row_private, in the row's
+# function), before it is complete, so a row waiting on its `uses` lane
+# starts after the removal:
+#   <target>/check-artefact         the "no Mesa reference" row's archives
+#   build/pvr-check/rgx-target      after pvr km_check, its second and last
+#                                   reader (pvr rgxlayer_check is the first)
+#   build/zephyr-werror/<image>     each image a Zephyr row built, after that
+#                                   row's own checks of it
+# No later row reads any of them; a directory a later row reads (the shared
+# target's deps, the test-ok store, build/precompiled, build/glmark2-host)
+# is never listed. A row that failed keeps its directories. Off by default:
+# the CI's runners keep these directories warm between runs. A check.sh
+# started from a row (a self-test) never prunes.
+PRUNE=0
+if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
+  PRUNE=1
+  export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}" YAKOGL_CHECK_PRUNE=0
+fi
+# row_private <dir>...: the directories only this row reads.
+row_private() { [ -z "${ROW_SEQ-}" ] || printf '%s\n' "$@" >> "$ROWS/$ROW_SEQ.prune"; }
+# row_prune <n>: remove what row <n> listed (run_row, after it passed).
+row_prune() {
+  local n=$1 p
+  [ -s "$ROWS/$n.prune" ] || return 0
+  sort -u "$ROWS/$n.prune" | while IFS= read -r p; do
+    case "$p" in '' | / | . | ..) continue ;; esac
+    [ ! -d "$p" ] || { rm -rf -- "$p" && echo "check.sh: pruned $p (YAKOGL_CHECK_PRUNE=1)" >> "$ROWS/$n.out"; }
+  done
+}
+
+# prune_target <n>: with one row at a time (--jobs 1: no other row shares the
+# target), after row <n>, tools/env/gate_prune.sh drops the incremental files
+# and compiled test executables of the shared target when its disk has less
+# than YAKOGL_CHECK_PRUNE_FREE_BELOW GiB free (default 40). Later rows relink
+# what they need, so no row is skipped or changed; a failure of the script is
+# only noted. TEST_OK_DIR lies outside the target and is never touched.
+prune_target() {
+  local n=$1 t=${CARGO_TARGET_DIR:-} rc
+  [ -n "$t" ] && [ -d "$t" ] || return 0
+  tools/env/gate_prune.sh "$t" --incremental --artefacts \
+    --if-free-below "${YAKOGL_CHECK_PRUNE_FREE_BELOW:-40}" >> "$ROWS/$n.out" 2>&1
+  rc=$?
+  [ "$rc" -eq 0 ] || echo "check.sh: gate_prune.sh exit $rc, nothing pruned" >> "$ROWS/$n.out"
+  return 0
+}
+
 # The log is a list of entries in the script's order: rows, and the lines
 # about rows that did not run (`skip`, `gap`, `plan`). Each entry is a file
 # under $ROWS named by its number; `n.done` says it is complete, and
@@ -393,7 +476,10 @@ no_board_env() {
 # selftest_row <path>: a self-test that takes no argument, without the board
 # variables and with a temporary directory of its own under the gitignored
 # build/ (several refuse to write under /tmp or without TMPDIR), removed when
-# the self-test is over.
+# the self-test is over. Exit 77 is the self-test saying a host input it needs
+# is missing (no cc, for one): the row is a gap, not a pass and not a failure
+# of the code, as the v3d71 row's check71.d scripts; the marker file tells
+# run_row (tools/check_pool_selftest.sh pins it).
 selftest_row() {
   local t=$1 tmp run=bash status=0
   case "$t" in *.py) run=python3 ;; esac
@@ -402,6 +488,10 @@ selftest_row() {
   mkdir -p "$tmp" || return 1
   no_board_env env TMPDIR="$tmp" "$run" "$t" || status=$?
   rm -rf "$tmp"
+  if [ "$status" -eq 77 ] && [ -n "${ROW_SEQ-}" ]; then
+    echo "check.sh: $t exited 77: a host input it needs is missing, so the row is a gap (not a pass)"
+    : > "$ROWS/$ROW_SEQ.gap"
+  fi
   return "$status"
 }
 
@@ -782,6 +872,8 @@ run_row() (
     echo fail > "$ROWS/$n.verdict"
   fi
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"
+  [ "$PRUNE" -eq 1 ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_prune "$n"
+  [ "$PRUNE" -eq 1 ] && [ "$JOBS" -eq 1 ] && prune_target "$n"
   echo $((SECONDS - t0)) > "$ROWS/$n.time"
   : > "$ROWS/$n.done"
 )
@@ -1166,6 +1258,73 @@ test_tree_key() {
   cat "$f"
 }
 
+# The targets of tests/ a whole-suite row builds: those that hold code in
+# the row's feature set (docs/ci.md, section 6).
+#
+# A file of tests/ is a crate of its own, and most open with a crate-level
+# `#![cfg(all(feature = "gpu-v3d", ...))]`. Where that is false the crate is
+# empty: no item is compiled, the binary holds no test, and running it proves
+# nothing. A row that names no target (`cargo test --features F`, or
+# `--tests`) still built, linked, hashed and ran one such binary per file:
+# on 2026-11-27, 6,361 of the 8,703 test binaries of the nine CONFIGS rows
+# and 518 of the 967 of the V3D row. tools/check_live_tests.py reads each
+# file's head and names the targets whose cfg is false whatever the host
+# (it can only err towards building one); the row then names the others
+# (`--lib --test a --test b ...`, or the `--test`s in place of `--tests`).
+# A row that names a package, a target or `--all-features` is left as it is,
+# and so is every row when the tool cannot tell.
+#
+# YAKOGL_CHECK_EMPTY_TARGETS=prove (the gate's run on main, gate.yml) builds
+# and runs every target as before and requires of each one the tool calls
+# empty that it ran no test (cargo_test, below): the proof of the tool on
+# the real tree, once a day, so a wrong reading leaves a test unrun on pull
+# requests for a day at most and never silently.
+#
+# Reads and rewrites cargo_test's cargo_args; sets its empty_targets.
+EMPTY_TARGETS_MODE=${YAKOGL_CHECK_EMPTY_TARGETS:-skip}
+live_test_targets() {
+  local a prev="" features="" whole=all split t n=0
+  local -a kept=() default=()
+  empty_targets=
+  for a in "${cargo_args[@]}"; do
+    if [ "$prev" = features ]; then
+      features="$features,$a"
+      prev=
+      kept+=("$a")
+      continue
+    fi
+    case "$a" in
+    --features | -F) prev=features ;;
+    --no-default-features) default=(--no-default-features) ;;
+    --tests)
+      whole=tests
+      continue
+      ;;
+    -p | --package | --workspace | --all | --exclude | --manifest-path | --all-features | --features=* | -F?* | \
+      --lib | --bins | --bin | --bin=* | --test | --test=* | --examples | --example | --example=* | \
+      --benches | --bench | --bench=* | --all-targets | --doc) return 0 ;;
+    esac
+    kept+=("$a")
+  done
+  split=$(python3 -I tools/check_live_tests.py --split "${default[@]+"${default[@]}"}" "${features#,}" 2>/dev/null) || return 0
+  empty_targets=$(printf '%s\n' "$split" | sed -n 's/^empty //p' | tr '\n' ' ')
+  [ -n "$empty_targets" ] || return 0
+  if [ "$EMPTY_TARGETS_MODE" = prove ]; then
+    echo "       every target is built; $(wc -w <<< "$empty_targets") must run no test (tools/check_live_tests.py, YAKOGL_CHECK_EMPTY_TARGETS=prove)" >&3
+    return 0
+  fi
+  [ "$whole" = all ] && kept+=(--lib)
+  for t in $(printf '%s\n' "$split" | sed -n 's/^live //p'); do
+    kept+=(--test "$t")
+    n=$((n + 1))
+  done
+  # `--tests` with no target left has no spelling: the row stays as it was
+  if [ "$whole" = tests ] && [ "$n" -eq 0 ]; then return 0; fi
+  echo "       $n target(s) of tests/ built; $(wc -w <<< "$empty_targets") hold no code in ${features#,} (tools/check_live_tests.py)" >&3
+  empty_targets=
+  cargo_args=("${kept[@]}")
+}
+
 cargo_test() {
   local cargo_args=() filter=() harness=() a after_dd=0 value=0 libtest_only=0
   if [ "${1-}" = --libtest ]; then libtest_only=1; shift; fi
@@ -1189,6 +1348,8 @@ cargo_test() {
     *) filter+=("$a") ;;
     esac
   done
+  local empty_targets=
+  live_test_targets
   local runner=libtest
   [ "$libtest_only" -eq 0 ] && [ "${#harness[@]}" -eq 0 ] && [ -n "$NEXTEST_VERSION" ] && runner=nextest
   # The logs are under the row's number (ROW_SEQ, set by run_row), so rows
@@ -1292,6 +1453,10 @@ for line in sys.stdin:
     rc_i=$(cat "$logs/$i.rc" 2>/dev/null || echo none)
     if [ "$rc_i" != 0 ]; then
       failed+=("${labels[i - 1]}: exit $rc_i, log $logs/$i.log")
+    elif [[ ${labels[i - 1]} == *" (test)" && " $empty_targets" == *" ${labels[i - 1]% (test)} "* ]] &&
+      ! grep -qE '^running 0 tests$|^no tests selected in ' "$logs/$i.log"; then
+      # YAKOGL_CHECK_EMPTY_TARGETS=prove: the target was called empty
+      failed+=("${labels[i - 1]}: tools/check_live_tests.py calls it empty in this feature set and it ran tests, log $logs/$i.log")
     elif [ "${states[i - 1]}" = run ] && [ -n "${YAKOGL_CHECK_RECORD-}" ] && [ ! -e "$logs/norecord" ]; then
       mkdir -p "$TEST_OK_DIR" &&
         cp "$logs/$i.log" "$TEST_OK_DIR/${hashes[i - 1]}.log.tmp" &&
@@ -1560,6 +1725,16 @@ if [ "${1-}" = "--tests-as-declared" ]; then
   tests_as_declared "$@" < "$tad_log"
   exit $?
 fi
+# --live-test-args <cargo test arguments>: print the arguments cargo_test
+# builds with, one per line, and exit (tools/check_live_tests_selftest.py).
+if [ "${1-}" = "--live-test-args" ]; then
+  shift
+  cargo_args=("$@")
+  live_test_targets 3>&2
+  printf '%s\n' "${cargo_args[@]}"
+  [ -z "$empty_targets" ] || echo "prove: $empty_targets"
+  exit 0
+fi
 if [ "${1-}" = "--cargo-test" ]; then
   shift
   step "test    $*" cargo_test "$@"
@@ -1599,6 +1774,10 @@ if [ "${1-}" = "--pool-demo" ]; then
   # YAKOGL_DEMO_ROW: one more row, a command of the caller's
   # (tools/check_pool_selftest.sh runs a probe of the jobserver in it).
   [ -z "${YAKOGL_DEMO_ROW-}" ] || step "demo    ${YAKOGL_DEMO_ROW_NAME:-extra}" sh -c "$YAKOGL_DEMO_ROW"
+  # YAKOGL_DEMO_SELFTEST: one more row, a self-test of the caller's run as
+  # the self-test rows run theirs (tools/check_pool_selftest.sh: exit 77 is a
+  # gap).
+  [ -z "${YAKOGL_DEMO_SELFTEST-}" ] || step "demo    selftest" selftest_row "$YAKOGL_DEMO_SELFTEST"
   summary
 fi
 
@@ -1670,6 +1849,16 @@ if ! ls "${DEQP_GLES3_TEST_DIR:-/nonexistent}"/*.test >/dev/null 2>&1; then
   fi
   unset DEQP_GLES3_TEST_DIR
 fi
+# The dEQP-GLES2 corpora of the V3D 7.1 corpus rows near the end
+# (shaderc71_es2_corpus, shaderc71_deqp_programs; the deps.toml entries
+# DEQP_GLES2_TEST_DIR and DEQP_ES2_PROGRAMS). Each of those rows is the only
+# one that compiles its corpus: the value is kept for it and the variable
+# unset here, so the tests/ rows of the V3D feature set, which build the same
+# test files, skip the corpus (as without it) instead of compiling it a
+# second time, or failing in the row's place on a value naming no corpus.
+CORPUS71_ES2_DIR=${DEQP_GLES2_TEST_DIR-}
+CORPUS71_PROGRAMS=${DEQP_ES2_PROGRAMS-}
+unset DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS
 tests_lib_done=0
 for f in "${CONFIGS[@]}"; do
   tier=()
@@ -1808,6 +1997,77 @@ tests_row gc_kick_diff
 step "test    $KNOBS_CONFIG (tests/gc_kick_diff.rs, every declared test)" knobs_file_tests gc_kick_diff
 tests_row gc_tiled_rt
 step "test    $KNOBS_CONFIG (tests/gc_tiled_rt.rs, every declared test)" knobs_file_tests gc_tiled_rt
+# The mipmap chain in the open kick behind gc_chain_open_kick
+# (docs/notes/gc-kick-continue.md C5; tests/gc_chain_open_kick.rs) and the
+# knob-on W4/W5 words of gc_tiled_rt against Mesa's golden
+# (tests/gc_tiled_ez_golden.rs): both need test-knobs, so no other row
+# compiles them. Every #[test] of each must pass.
+tests_row gc_chain_open_kick
+step "test    $KNOBS_CONFIG (tests/gc_chain_open_kick.rs, every declared test)" knobs_file_tests gc_chain_open_kick
+tests_row gc_tiled_ez_golden
+step "test    $KNOBS_CONFIG (tests/gc_tiled_ez_golden.rs, every declared test)" knobs_file_tests gc_tiled_ez_golden
+# W10, a single-level shadow sampled directly behind gc_tiled_sample
+# (tests/gc_tiled_sample.rs); glmark2's slow scenes with gc_tiled_rt off and
+# on beside the knob-off ceilings (tests/gc_scene_kicks_tiled.rs, the knobs
+# without report-es2); and the TS-sourced RS resolve run by rs_interp
+# (tests/gc_ts_resolve_interp.rs, no knob). Every #[test] of each must pass.
+tests_row gc_tiled_sample
+step "test    $KNOBS_CONFIG (tests/gc_tiled_sample.rs, every declared test)" knobs_file_tests gc_tiled_sample
+tests_row gc_scene_kicks_tiled
+step "test    $KNOBS_CONFIG (tests/gc_scene_kicks_tiled.rs, every declared test)" knobs_file_tests gc_scene_kicks_tiled
+tests_row gc_ts_resolve_interp
+step "test    host-test,gpu-vivante (tests/gc_ts_resolve_interp.rs, every declared test)" \
+  knobs_file_tests gc_ts_resolve_interp "host-test,gpu-vivante"
+# W12b's TS-aware depth read, bit-exact against the full read over a
+# synthetic depth TS (tests/gc_depth_format_ts.rs) and on seeded random
+# surfaces (tests/gc_depth_format_ts_props.rs), no knob. The whole-suite
+# rows build both; these rows require every #[test] of each to run and pass.
+tests_row gc_depth_format_ts
+step "test    host-test,gpu-vivante (tests/gc_depth_format_ts.rs, every declared test)" \
+  knobs_file_tests gc_depth_format_ts "host-test,gpu-vivante"
+tests_row gc_depth_format_ts_props
+step "test    host-test,gpu-vivante (tests/gc_depth_format_ts_props.rs, every declared test)" \
+  knobs_file_tests gc_depth_format_ts_props "host-test,gpu-vivante"
+# W11, the tiled mip chain behind gc_tiled_chain (tests/gc_tiled_chain_wire.rs:
+# terrain's copy backs with gc_tiled_rt, gc_tiled_sample, C5 and the chain
+# on, and the knob-off counts). Needs test-knobs, so no other row compiles
+# it. Every #[test] must pass.
+tests_row gc_tiled_chain_wire
+step "test    $KNOBS_CONFIG (tests/gc_tiled_chain_wire.rs, every declared test)" knobs_file_tests gc_tiled_chain_wire
+# Plan #355's pure-module host tests (TS sizes, layout, PE/early-z rules,
+# register words, tiled chain), no knob: every #[test] of each must pass.
+# gc_pe_zs_rules and gc_pe_overwrite_rules keep #[ignore]d cases (documented
+# differences from etnaviv), which tests_as_declared refuses, so they run plain.
+tests_row gc_ts_sizes
+step "test    host-test,gpu-vivante (tests/gc_ts_sizes.rs, every declared test)" \
+  knobs_file_tests gc_ts_sizes "host-test,gpu-vivante"
+tests_row gc_rs_clear_depth_mask
+step "test    host-test,gpu-vivante (tests/gc_rs_clear_depth_mask.rs, every declared test)" \
+  knobs_file_tests gc_rs_clear_depth_mask "host-test,gpu-vivante"
+tests_row gc_layout_props
+step "test    host-test,gpu-vivante (tests/gc_layout_props.rs, every declared test)" \
+  knobs_file_tests gc_layout_props "host-test,gpu-vivante"
+tests_row gc_tex_layout_etnaviv
+step "test    host-test,gpu-vivante (tests/gc_tex_layout_etnaviv.rs, every declared test)" \
+  knobs_file_tests gc_tex_layout_etnaviv "host-test,gpu-vivante"
+tests_row gc_pe_zs_rules
+step "test    host-test,gpu-vivante (tests/gc_pe_zs_rules.rs, ignored etnaviv mismatches left out)" \
+  cargo_test --no-default-features --features host-test,gpu-vivante --test gc_pe_zs_rules
+tests_row gc_early_z_rules
+step "test    host-test,gpu-vivante (tests/gc_early_z_rules.rs, every declared test)" \
+  knobs_file_tests gc_early_z_rules "host-test,gpu-vivante"
+tests_row gc_pe_overwrite_rules
+step "test    host-test,gpu-vivante (tests/gc_pe_overwrite_rules.rs, ignored etnaviv mismatches left out)" \
+  cargo_test --no-default-features --features host-test,gpu-vivante --test gc_pe_overwrite_rules
+tests_row gc_tiled_regs_mesa
+step "test    host-test,gpu-vivante (tests/gc_tiled_regs_mesa.rs, every declared test)" \
+  knobs_file_tests gc_tiled_regs_mesa "host-test,gpu-vivante"
+tests_row gc_tiled_regs_ts
+step "test    host-test,gpu-vivante (tests/gc_tiled_regs_ts.rs, every declared test)" \
+  knobs_file_tests gc_tiled_regs_ts "host-test,gpu-vivante"
+tests_row gc_tiled_chain
+step "test    host-test,gpu-vivante (tests/gc_tiled_chain.rs, every declared test)" \
+  knobs_file_tests gc_tiled_chain "host-test,gpu-vivante"
 # glmark2's terrain, shadow and refract with `gc_tiled_rt` off and on
 # (tests/gc_scene_kicks_tiled_rt.rs, plan #355): the scene harness needs
 # report-es2, so no other row compiles the file. Linted and run here; every
@@ -1817,10 +2077,89 @@ step "clippy  $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs)" \
   cargo clippy --no-default-features --features "$KNOBS_ES2_CONFIG" --test gc_scene_kicks_tiled_rt
 step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs, every declared test)" \
   knobs_file_tests gc_scene_kicks_tiled_rt "$KNOBS_ES2_CONFIG"
+# shadow and refract with the depth-sample knob on beside off
+# (tests/gc_scene_kicks_depth_tpu.rs): the same report-es2 harness.
+tests_row gc_scene_kicks_depth_tpu
+step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_depth_tpu.rs, every declared test)" \
+  knobs_file_tests gc_scene_kicks_depth_tpu "$KNOBS_ES2_CONFIG"
 scope pvr
 step "clippy  $KNOBS_POWERVR_CONFIG" cargo clippy --no-default-features --features "$KNOBS_POWERVR_CONFIG" --all-targets
 step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \
   knobs_lib_tests "$KNOBS_POWERVR_CONFIG" "${KNOBS_POWERVR_TESTS[@]}"
+tests_row pvr_draw_targets_knob
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_draw_targets_knob.rs, every declared test)" \
+  knobs_file_tests pvr_draw_targets_knob "$KNOBS_POWERVR_CONFIG"
+
+# The draw-target knob of each GPU that has one, seen through the GL core
+# (plan #368 RC14, docs/notes/mrt4-v3d-pvr.md section 3): the V3D's
+# v3d_debug_set_draw_targets on its own (tests/v3d_draw_targets_knob.rs),
+# and the four-target proofs of the V3D and the PowerVR back ends, which set
+# the count through their GPU's setter (tests/es3_mrt4_v3d.rs,
+# tests/es3_mrt4_pvr.rs). Each file compiles only with test-knobs, so no
+# other row runs it; every #[test] of it must pass (tests_as_declared).
+KNOBS_V3D_CONFIG="host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs"
+scope v3d
+tests_row v3d_draw_targets_knob
+step "test    $KNOBS_V3D_CONFIG (tests/v3d_draw_targets_knob.rs, every declared test)" \
+  knobs_file_tests v3d_draw_targets_knob "$KNOBS_V3D_CONFIG"
+tests_row es3_mrt4_v3d
+step "test    $KNOBS_V3D_CONFIG (tests/es3_mrt4_v3d.rs, every declared test)" \
+  knobs_file_tests es3_mrt4_v3d "$KNOBS_V3D_CONFIG"
+scope pvr
+tests_row es3_mrt4_pvr
+step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)" \
+  knobs_file_tests es3_mrt4_pvr "$KNOBS_POWERVR_CONFIG"
+# PowerVR integer colour attachments past the pixel's four output registers
+# (issue #313; dEQP-GLES3 common.modf vec3/vec4, fragment_out.array.{int,uint},
+# the precision mat4 executors): eight to sixteen dwords of one integer layout
+# drawn through the GL core, the attachments that do not fit stored to tile
+# buffers and loaded back by the layout's end-of-tile program (eot2_tb1,
+# eot3_tb12, eot4_tb2, eot4_tb3; src/pvr/mrt_layout.rs). The file sets four
+# draw buffers through pvr_debug_set_draw_targets, so it compiles only with
+# test-knobs and no other row runs it; every #[test] of it must pass.
+tests_row pvr_int_spill
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test)" \
+  knobs_file_tests pvr_int_spill "$KNOBS_POWERVR_CONFIG"
+# Its neighbours, the other PowerVR MRT host tests that set the draw-target
+# count through pvr_debug_set_draw_targets (fbb08b8b3): each file's
+# crate-level cfg needs test-knobs since then, so the whole-suite rows compile
+# it to nothing and these rows are the only ones that run it.
+# tests/es3_pvr_int_mixed_gl.rs and tests/pvr_mat4_precision.rs are the
+# spill's mixed layouts and its 54 dEQP programs, tests/pvr_f16_mrt_gl.rs and
+# tests/es3_pvr_float_mix_gl.rs the float half, tests/es3_pvr_mrt_load.rs and
+# tests/pvr_eot_words_pin.rs the load and the end-of-tile words of every
+# layout. Every #[test] of each must pass (tests_as_declared).
+for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
+  es3_pvr_mrt_load pvr_eot_words_pin; do
+  tests_row "$t"
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
+    knobs_file_tests "$t" "$KNOBS_POWERVR_CONFIG"
+done
+# The partial-render files of the same change declare tests under msaa-fbo
+# and under its absence, so no one feature set runs every declared test:
+# each runs with the knobs alone and with msaa-fbo beside them.
+for t in pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe; do
+  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG" --test "$t"
+  step "test    $KNOBS_POWERVR_CONFIG,msaa-fbo (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG,msaa-fbo" --test "$t"
+done
+
+# The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
+# with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
+# above has the feature, so they test the i.MX8MP's build; these lint it,
+# run the library's tests with it (the GL core's line-width range and the
+# back end's clamped wide-line width among them) and the two profile files
+# (ACTIVE is the ST row, the range is 1..16).
+VIVANTE_ST_CONFIG="host-test,vivante-st,shaderc-online"
+scope vivante
+step "clippy  $VIVANTE_ST_CONFIG" cargo clippy --no-default-features --features "$VIVANTE_ST_CONFIG" --all-targets
+step "test    $VIVANTE_ST_CONFIG (--lib)" \
+  cargo_test --no-fail-fast --no-default-features --features "$VIVANTE_ST_CONFIG" --lib
+step "test    $VIVANTE_ST_CONFIG (tests/vivante_profile.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$VIVANTE_ST_CONFIG" --test vivante_profile
+step "test    $VIVANTE_ST_CONFIG (tests/vivante_st_profile.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$VIVANTE_ST_CONFIG" --test vivante_st_profile
 
 # gl_FragDepth on the GC7000UL (plan #340, docs/notes/gl-fragdepth.md): the
 # depth written, clamped, to r0.z with `viv.ps_depth_out_reg` 0 and
@@ -1900,6 +2239,20 @@ step "test    $V3D_CONFIG (--lib, GL suite on the online compiler)" v3d_lib_test
 scope v3d tests
 step "test    $V3D_CONFIG (every tests/ target)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --tests
+# The Raspberry Pi 5's V3D 7.1 table (src/v3d/table71.rs) through the GL core,
+# with the feature set its tests' headers name: `gpu-v3d71`, which no other
+# row builds, so the row above compiles these targets empty. P9's acceptance
+# c3 (the six gl_test cases against Mesa's gl_*.clif, every refusal named in
+# docs/notes/v3d71-refusals.md; it includes tests/v3d71_table_cases.rs) and
+# P10's textures and TFU mipmaps through the table (src/v3d/table71tex.rs).
+# Both build driver/src/v3d/v3d_job71.c, v3d_tex71.c, v3d_tfu71.c and Mesa's
+# tiler with the host C compiler (tests/v3d71_table_rig/mod.rs).
+V3D71_CONFIG="host-test,gpu-v3d71,shaderc-online,no-shader-table"
+scope v3d v3d71
+step "test    $V3D71_CONFIG (tests/v3d71_gl_table.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_gl_table
+step "test    $V3D71_CONFIG (tests/v3d71_table_tex.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_table_tex
 scope v3d
 # The V3D compiler (src/shaderc/online/v3d) and the Mesa QPU packer build.rs
 # compiles for it exist only in `gpu-v3d` builds (docs/source-form.md, F1),
@@ -2023,6 +2376,13 @@ step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_mrt_gc.
 scope pvr
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_half_float_rt_pvr.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_half_float_rt_pvr
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_rgba32f_pvr.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_rgba32f_pvr
+# The PowerVR's R, RG and RGB colour targets kept in a four-lane store (#313,
+# dEQP-GLES3 fbo family F5): the PBE swizzle writes 0, 0, 1 into the lanes
+# of the channels the format lacks. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_fbo_channels.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_fbo_channels
 scope v3d
 # The V3D samples the ES 3.0 storage classes (formats-v3d): each class's
 # texture shader state record (packed by the real driver/src/v3d/v3d_tex.c)
@@ -2172,6 +2532,13 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_vertex_arrays.rs)"
 # arithmetic run in the byte model. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_2darray.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_2darray
+# A NPOT PowerVR 2D array with a mip chain (dEQP-GLES3 texture.specification
+# *_2d_array 57x44x5 and 57x63x5, family gl-npot-2darray-levels): the GL core
+# holds the chain packed (texture.rs packed_npot_array), every level lands
+# where the native array's descriptor points, and a stacked-array program
+# samples level 0 alone. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_array_chain.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_array_chain
 # PowerVR shadow samplers (docs/es3/pvr-2darray.md section 7): every ES 3.00
 # shadow look-up form compiles, the compare and the per-texel (PCF) path run
 # in the byte model. Compiles to nothing under report-es2.
@@ -2180,14 +2547,35 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_shadow.rs)" \
 # The PowerVR's native 3D texture (docs/notes/pvr-3d-native.md): the smp each
 # sampler3D form compiles to, the record bit, textureSize, and the grid of
 # slices with the switch off. Compiles to nothing under report-es2.
+# The online compile cache keys on the native 3D and 2D-array switches.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_native_switch_cache.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_native_switch_cache
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d
+# The dEQP texture.filtering.3d programs with native 3D on: one 3D smp, at
+# most 48 groups (#1285's cost pin); off it is the grid of slices.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_groups.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_groups
+# A NPOT PowerVR cube map with a mip chain (dEQP-GLES3 texture.specification
+# *cube_57x57*): the GL core holds the chain packed (texture.rs
+# packed_npot_cube), every level lands where the descriptor the native
+# cube's bind gets points, and a stacked-cube program samples level 0 alone.
+# Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_cube.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_cube
 # PowerVR textureSize (the 38 dEQP shaders.texture_functions.texturesize
 # cases): every sampler kind in both stages, with the TPU's own cube, array
 # and volume on and off, run in the byte model over the descriptor words the
 # draw's bind gets. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_texsize.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_texsize
+# Four-target MRT on PowerVR (tests/es3_mrt4_pvr.rs); needs the test knobs.
+step "test    host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_mrt4_pvr.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_pvr
+# The PowerVR instance divisor against a random reference
+# (tests/es3_pvr_divisor_random.rs); needs pvr-instance-divisor.
+step "test    host-test,gpu-powervr,shaderc-online,pvr-instance-divisor (tests/es3_pvr_divisor_random.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,pvr-instance-divisor --test es3_pvr_divisor_random
 # PowerVR gl_FragDepth (the dEQP fbo.depth clamp cases): the written depth
 # clamped by a saturating fadd, fed to the ISP by depthf, and the record's
 # writes_depth kept apart from its sampler flavours (native_cube). Compiles
@@ -2199,6 +2587,31 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_fragdepth.rs)"
 # through glCompileShader / glLinkProgram on the PowerVR online compiler.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_sglr_shaders.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_sglr_shaders
+# A cube face rendered into in the open frame for another framebuffer, then
+# sampled by a native-cube program (dEQP-GLES3 texture.specification, fbo):
+# the frame is submitted and the twiddled copy made from what was drawn; a
+# feedback-loop cube keeps the stacked image. Compiles to nothing under
+# report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_cube_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_cube_rt
+# pvr_mip_three_levels: three mip levels a render: store words of terrain's chains (docs/notes/pvr-mip-three-levels.md).
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_three_levels.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_three_levels
+# pvr_mip_formats: three levels a render on every dEQP mipmap.generate format (docs/notes/pvr-mip-three-levels.md).
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_formats.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_formats
+# pvr_mip_shapes: three levels a render on degenerate chain shapes (docs/notes/pvr-mip-three-levels.md).
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_shapes.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_shapes
+# pvr_mip_mixed_pitch: three levels a render at NPOT and padded-pitch sizes (docs/notes/pvr-mip-three-levels.md).
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_mixed_pitch.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_mixed_pitch
+# pvr_mip_ties: the pack tie rule in the three-levels mip chain (docs/notes/pvr-mip-three-levels.md).
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_ties.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_ties
+# pvr_refract_lod: glmark2 refract's mip LOD and the three-levels knob (docs/notes/pvr-mip-three-levels.md).
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_refract_lod.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_refract_lod
 # The six ES 3.0 ETC2/EAC names the GL core decodes at upload (docs/notes/
 # etc2-eac.md): each name accepted by glCompressedTexImage* and stored as the
 # decoder's values in the class the design gives it, the compressed format
@@ -2249,10 +2662,94 @@ step "test    $V3D_CONFIG (tests/es3_shadow_v3d_draw.rs)" \
 # report-es2.
 step "test    $V3D_CONFIG (tests/es3_msaa_gl.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_msaa_pvr.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_msaa_pvr
+step "test    host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_msaa_pvr.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_msaa_pvr
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_gc.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_msaa_gc
+# The remaining multisample test files (stand-in GL core, store, hw words, read errors):
+step "test    $V3D_CONFIG (tests/es3_msaa_v3d.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_v3d
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_blitmask.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_blitmask
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_clear.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_clear
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_complete.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_complete
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_copy.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_copy
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_coverage.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_coverage
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_draws.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_draws
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_ds.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_ds
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_es31_absent.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_es31_absent
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_formats.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_formats
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_iformat.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_iformat
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_life.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_life
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_mrt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_mrt
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_query.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_query
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_rect.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_rect
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_srgb.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_srgb
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_state.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_state
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_texdst.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_texdst
+step "test    $V3D_CONFIG (tests/es3_msaa_gl_window.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_window
+step "test    $V3D_CONFIG (tests/es3_msaa_read_errors.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_read_errors
+step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es3_msaa_gl_es2ctx.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test es3_msaa_gl_es2ctx
+step "test    host-test,gpu-powervr (tests/msaa_store_api.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr --test msaa_store_api
+step "test    host-test,gpu-vivante (tests/msaa_hw_gc_api.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante --test msaa_hw_gc_api
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_msaa_rb.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_msaa_rb
+# The graphicsfuzz bubblesort_flag shaders through the PowerVR online chain and the USC byte model.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_metamorph_bubblesort.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_metamorph_bubblesort
+# Integer-format cube textures on the PowerVR's stacked and native cube paths.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_int_cube.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_int_cube
+# The lod-0 texelFetch(Offset) look-ups of 3D and 2D-array textures on the PowerVR.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_texfetch_fixed.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_texfetch_fixed
+# The dEQP-GLES3 2D-array group shapes with the native 2D array on and off.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_native_cases.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_array_native_cases
+# The PowerVR texture state words with base level, max level and min/max LOD.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_tex_lod_words.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_tex_lod_words
+# GL_MAX_VERTEX_OUTPUT_COMPONENTS 64 on the PowerVR.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_vout64.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_vout64
+# A slice of a volume or a layer of a 2D array rendered into in the open frame
+# for another framebuffer, then sampled (dEQP-GLES3 fbo and
+# texture.specification 3D / 2D-array): the frame is submitted and the sampled
+# image is the one that was drawn; a feedback loop keeps the grid or the
+# stacked image. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_rt
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_array_rt
+# A GL_RGB10_A2 renderbuffer on the PowerVR is the 10/10/10/2 surface: its
+# sizes, the clear and draw handed over, the read-back round trip.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgb10a2_rb.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgb10a2_rb
+# A GL_RGBA32F colour attachment on the PowerVR is a 128-bit render target of
+# full 32-bit floats (fix-rgba32f-render): draw, clear, read-back, blit.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgba32f_rt.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgba32f_rt
 # Flat shading on the V3D and the GC7000UL (docs/notes/es3-flatshading.md): a
 # regression guard that pins the provoking vertex (the last), the flat flags
 # and the native primitive of every mode. Compiles to nothing under report-es2.
@@ -2287,6 +2784,49 @@ msaa_fbo_builds() {
   done
 }
 step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
+# The four back ends' main 4x test files with `msaa-fbo` on (each also runs
+# in the plain build above, where it pins today's one-sample behaviour).
+step "test    host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo (tests/es3_msaa_pvr.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test es3_msaa_pvr
+step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_v3d.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" --test es3_msaa_v3d
+step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc
+# GC7000UL 4x FBOs at the dEQP sizes (119x131, 40x40) and corner sizes,
+# resolved into a guarded single-sample FBO (gc-msaa-pad's padded RS window).
+# The file has only an msaa-fbo variant (without it, it compiles to nothing).
+# A change of the GC's 4x FBO code (src/vivante/msaa_fbo.rs, vivante scope)
+# reaches it as well; src/msaa_hw/gc.rs reaches every row.
+scope v3d vivante
+step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc_pad.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_pad
+scope v3d
+step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_mali.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_mali
+# The multisample test files that had no row of their own, one row per feature
+# set (each file's header names it). es3_msaa_gl_off and es3_msaa_ds_resolve
+# run both ways, as their headers say.
+step "test    $V3D_CONFIG (tests/es3_msaa_{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" \
+    --test es3_msaa_gl_blit_errors --test es3_msaa_gl_counts --test es3_msaa_gl_counts2 --test es3_msaa_gl_counts8 --test es3_msaa_gl_ds_formats --test es3_msaa_gl_ds_only --test es3_msaa_gl_invalidate --test es3_msaa_gl_layer --test es3_msaa_gl_mixed_size --test es3_msaa_gl_off --test es3_msaa_gl_order --test es3_msaa_gl_rbsamples --test es3_msaa_gl_readbuf --test es3_msaa_gl_restore --test es3_msaa_gl_scissor --test es3_msaa_gl_shared --test es3_msaa_gl_switch
+step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" \
+    --test es3_msaa_gl_off --test es3_msaa_v3d_clear --test es3_msaa_v3d_formats --test es3_msaa_v3d_invalidate --test es3_msaa_v3d_life --test es3_msaa_v3d_mrt --test es3_msaa_v3d_order --test es3_msaa_v3d_region --test es3_msaa_v3d_sizes --test es3_msaa_v3d_switch --test es3_msaa_v3d_window --test es3_msaa_ds_v3d_sizes
+step "test    host-test,gpu-powervr,shaderc-online,msaa-fbo (tests/es3_msaa_{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-powervr,shaderc-online,msaa-fbo" \
+    --test es3_msaa_ds_pvr_sizes --test es3_msaa_ds_resolve --test es3_msaa_pvr_clear --test es3_msaa_pvr_formats --test es3_msaa_pvr_invalidate --test es3_msaa_pvr_life --test es3_msaa_pvr_mrt --test es3_msaa_pvr_order --test es3_msaa_pvr_region --test es3_msaa_pvr_scissor --test es3_msaa_pvr_sizes --test es3_msaa_pvr_switch --test es3_msaa_pvr_window
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_msaa_ds_resolve.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-powervr,shaderc-online" \
+    --test es3_msaa_ds_resolve
+step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-vivante,shaderc-online,msaa-fbo" \
+    --test es3_msaa_ds_gc_sizes --test es3_msaa_gc_clear --test es3_msaa_gc_formats --test es3_msaa_gc_invalidate --test es3_msaa_gc_life --test es3_msaa_gc_mrt --test es3_msaa_gc_order --test es3_msaa_gc_pad --test es3_msaa_gc_region --test es3_msaa_gc_switch --test es3_msaa_gc_window
+step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_ds_gc.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-vivante,shaderc-online" \
+    --test es3_msaa_ds_gc
+step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo" \
+    --test es3_msaa_mali_formats --test es3_msaa_mali_invalidate --test es3_msaa_mali_invalidate_ds --test es3_msaa_mali_life --test es3_msaa_mali_region --test es3_msaa_mali_switch
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs
@@ -2299,12 +2839,10 @@ color_buffer_float_builds() {
   done
 }
 step "check   color-buffer-float on the four GPUs' host configurations" color_buffer_float_builds
-# The `pvr-instance-divisor` feature (no effect yet) builds with each GPU's
-# host configuration, so the P3 back-end item starts from a tree that
-# compiles. No test row with the feature here: with only the declaration in
-# the tree such a row selects 0 tests and warns, and a row fails on any
-# warning. The rows that run the feature's tests land with the back end that
-# reads it.
+# The `pvr-instance-divisor` feature: PowerVR hardware instance divisors up to
+# 0xffff (the back end's max_instance_divisor); inert on the other GPUs. It
+# builds with each GPU's host configuration here; the PowerVR rows below
+# clippy it and run its tests.
 pvr_instance_divisor_builds() {
   local c
   for c in "$V3D_CONFIG" host-test,gpu-powervr,shaderc-online host-test,gpu-vivante,shaderc-online \
@@ -2313,6 +2851,16 @@ pvr_instance_divisor_builds() {
   done
 }
 step "check   pvr-instance-divisor on the four GPUs' host configurations" pvr_instance_divisor_builds
+PVR_DIVISOR_CONFIG="host-test,gpu-powervr,shaderc-online,pvr-instance-divisor"
+scope pvr
+step "clippy  $PVR_DIVISOR_CONFIG" cargo clippy --no-default-features --features "$PVR_DIVISOR_CONFIG" --all-targets
+for t in es3_pvr_divisor es3_pvr_divisor_split es3_pvr_divisor_edges; do
+  step "test    $PVR_DIVISOR_CONFIG (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$PVR_DIVISOR_CONFIG" --test "$t"
+done
+step "test    $PVR_DIVISOR_CONFIG (--lib pvr::backend::)" \
+  cargo_test --no-fail-fast --no-default-features --features "$PVR_DIVISOR_CONFIG" --lib pvr::backend::
+scope v3d
 V3D_ES2_CONFIG="$V3D_CONFIG,report-es2"
 step "clippy  $V3D_ES2_CONFIG" cargo clippy --no-default-features --features "$V3D_ES2_CONFIG" --all-targets
 step "test    $V3D_ES2_CONFIG (--lib shaderc::online::v3d)" \
@@ -2343,6 +2891,9 @@ step "test    $V3D_ES2_CONFIG (tests/es3_mrt_gl.rs)" \
 # accepted (GL_NO_ERROR, no refused draw), through the report-es2 GL core.
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_refusals.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_refusals
+# 4a7b5174: gl_FragData[0] read back is held in a slot; same compile/link answers.
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_fragdata.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_fragdata
 # glCopyTex* answers (0658692a) in the ES 2.0 context, every source x destination.
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_copytex.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_copytex
@@ -2391,12 +2942,16 @@ step "test    $V3D_ES2_CONFIG (tests/es2_program_binary_report.rs)" \
 # vivante rows, tests/v3d_* the v3d rows, tests/gl_* every row through `--test`
 # (and src/gl reaches all).
 scope vivante
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_fbo_complete.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_fbo_complete
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_float_sample.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_float_sample
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_texstore.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_texstore
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_msaa.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_msaa
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_fragdata.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_fragdata
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_more_clears.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_clears
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_more_mipmap.rs)" \
@@ -2411,10 +2966,24 @@ step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_t
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_tiled_ts
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_buffer_rename.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_buffer_rename
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_link_with.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_link_with
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_incomplete_fb.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_incomplete_fb
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_uniform_names.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_uniform_names
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_blend_key.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_blend_key
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_copytex.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_copytex
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_pending_clear.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_pending_clear
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_read_format.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_read_format
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_uniforms.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_uniforms
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_frag_location.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_frag_location
 step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_current_attrib.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test gl_es2ctx_sweep_current_attrib
 step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_program_hint.rs)" \
@@ -2432,19 +3001,49 @@ step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_program_hi
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_program_hint
 step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_texslot_mark.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_texslot_mark
+# GL_TEXTURE_SRGB_DECODE_EXT in the core's texture and sampler state (the
+# sampler overrides the texture; no back end reads it yet).
+step "test    host-test,gpu-powervr,shaderc-online (tests/gl_srgb_decode_state.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_srgb_decode_state
 scope v3d
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_more_clears.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_more_clears
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_pending_clear.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_pending_clear
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_tile_pool.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_tile_pool
+# The TMU base level stays 0 and max level as before for ES 2.0 textures
+# (337a9453 adds texture::state_at; ES 2.0 has no GL_TEXTURE_BASE_LEVEL).
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_base_level.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_base_level
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_msaa.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_msaa
 step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_buffer_rename.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_buffer_rename
+step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_link_with.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_link_with
 step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_incomplete_fb.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_incomplete_fb
 step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_uniform_names.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_uniform_names
+step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_frag_location.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_frag_location
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_blend_key.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_blend_key
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_clear_plan.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_clear_plan
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_colormask.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_colormask
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_fbo_complete.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_fbo_complete
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_mixed_size.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_mixed_size
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_read_format.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_read_format
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_uniform_words.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_uniform_words
+step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_t5_mem.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_t5_mem
 # The NanoPC-T6's Mali-G610 (`gpu-mali`): its backend builds each frame in
 # the OSAL's buffers and submits it through the Mali OSAL interface
 # (src/osal/mali.rs; on the host, a mock of it), and its shader back end
@@ -2497,9 +3096,101 @@ mali_lib_tests() {
   printf '%s\n' "$out" | tests_as_declared "${MALI_TEST_SOURCES[@]}" ||
     { echo "the Mali tests that passed are not the tests declared in MALI_TEST_SOURCES ($MALI_GATE_ENV)"; return 1; }
 }
+# mali_known_failures <set> <cargo_test argument>...: run cargo_test (libtest)
+# and compare the tests that failed with the lines of <set> in
+# MALI_KNOWN_FAILURES (tools/mali/known-failures.txt): green when they are the
+# same, test for test. A failure the list does not have is red; so is a listed
+# test that passed, was ignored or did not run (the list cannot go stale), a
+# binary that failed with no failing test named (a crash, a build failure), and
+# a list line without its issue. A test outside what the Mali does today is not
+# listed: it says so itself (`cfg_attr(feature = "gpu-mali", ignore = ...)`).
+# The sets `tests` and `tests-es2` judge the tests/ targets only: with
+# YAKOGL_CHECK_EMPTY_TARGETS=prove a `--tests` row builds the library's own
+# tests too (live_test_targets leaves the row as it is), and those are the
+# `lib` row's.
+mali_known_failures() {
+  local set=$1 out listed got bad=0 b
+  shift
+  [ -r "${MALI_KNOWN_FAILURES-}" ] ||
+    { echo "no MALI_KNOWN_FAILURES: $MALI_GATE_ENV is missing or does not set it"; return 1; }
+  listed=$(awk -v set="$set" '
+    /^[ \t]*(#|$)/ { next }
+    $1 != "lib" && $1 != "tests" && $1 != "tests-es2" { print "BAD " FILENAME ":" NR ": no set " $1 ": " $0; next }
+    NF != 4 || $4 !~ /^#[0-9]+$/ { print "BAD " FILENAME ":" NR ": not <set> <target> <test> #<issue>: " $0; next }
+    $1 == set { print $2 " " $3 }' "$MALI_KNOWN_FAILURES") || return 1
+  if printf '%s\n' "$listed" | grep -q '^BAD '; then
+    printf '%s\n' "$listed" | sed -n 's/^BAD //p'
+    return 1
+  fi
+  out=$(cargo_test --libtest "$@" 2>&1)
+  # "<target> <test> <outcome>" for every test that ran; "<target> CRASHED"
+  # for a binary cargo_test names as failed. cargo_test's lines are
+  # "     Running <target> (<kind>)" and "  FAILED binary <target> (<kind>): ..."
+  got=$(printf '%s\n' "$out" | awk -v set="$set" '
+    function mine(kind) { return set == "lib" ? kind != "(test)" : kind == "(test)" }
+    /^     Running / { k = $3; sub(/:$/, "", k); t = mine(k) ? $2 : ""; next }
+    /^test [^ ]+ (- should panic )?\.\.\. (ok|FAILED|ignored)/ && t != "" {
+      o = $0; sub(/^test [^ ]+ (- should panic )?\.\.\. /, "", o); sub(/[ ,].*/, "", o); print t " " $2 " " o }
+    /^  FAILED binary / { k = $4; sub(/:$/, "", k); if (mine(k)) print $3 " CRASHED" }')
+  if ! printf '%s\n' "$got" | grep -q ' ok$'; then
+    echo "no test passed: the build failed, or cargo_test's lines are not read any more"
+    printf '%s\n' "$out" | tail -20
+    return 1
+  fi
+  local failed ran
+  failed=$(printf '%s\n' "$got" | awk '$3 == "FAILED" { print $1 " " $2 }' | LC_ALL=C sort -u)
+  ran=$(printf '%s\n' "$got" | awk 'NF == 3 { print $1 " " $2 " " $3 }')
+  # a binary that failed with no failing test of its own
+  for b in $(printf '%s\n' "$got" | awk '$2 == "CRASHED" { print $1 }' | LC_ALL=C sort -u); do
+    printf '%s\n' "$failed" | grep -q "^$b " ||
+      { echo "binary $b failed with no failing test named (see its log above)"; bad=1; }
+  done
+  local new stale l
+  new=$(LC_ALL=C comm -23 <(printf '%s\n' "$failed" | grep .) <(printf '%s\n' "$listed" | grep . | LC_ALL=C sort -u))
+  stale=$(LC_ALL=C comm -13 <(printf '%s\n' "$failed" | grep .) <(printf '%s\n' "$listed" | grep . | LC_ALL=C sort -u))
+  if [ -n "$new" ]; then
+    printf '%s\n' "$new" | sed 's/^/failed, not in the list: /'
+    bad=1
+  fi
+  if [ -n "$stale" ]; then
+    while IFS= read -r l; do
+      echo "listed, $(printf '%s\n' "$ran" | awk -v k="$l" '$1 " " $2 == k { o = $3 } END { print (o == "" ? "did not run" : o == "ok" ? "passed" : o) }'): $l ($MALI_KNOWN_FAILURES)"
+    done <<< "$stale"
+    bad=1
+  fi
+  [ "$bad" -eq 0 ] || { printf '%s\n' "$out" | grep -E '^test result: F|panicked|^cargo_test:|^  FAILED binary' | head -40; return 1; }
+  printf '%s\n' "$got" | awk -v n="$(printf '%s\n' "$listed" | grep -c .)" '
+    $3 == "ok" { p++ } $3 == "FAILED" { f++ } $3 == "ignored" { i++ } { b[$1] = 1 }
+    END { for (k in b) nb++; print p + 0 " passed, " f + 0 " failed (the " n " listed), " i + 0 " ignored, in " nb + 0 " binaries" }'
+}
 scope mali local
 step "clippy  $MALI_CONFIG" cargo clippy --no-default-features --features "$MALI_CONFIG" --all-targets
 step "test    $MALI_CONFIG (--lib mali::, every declared test: packers and ISA vs Mesa and the board)" mali_lib_tests
+# The rest of the library in the Mali feature set: the GL core's tests on the
+# Mali back end and the shader compiler's. The `mali::` tests and the triangle
+# sample's Mali test are left to the row above, so none runs twice (libtest's
+# --skip is the same substring match as that row's filters).
+step "test    $MALI_CONFIG (--lib, every test but the mali:: ones, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures lib --no-fail-fast --no-default-features --features "$MALI_CONFIG" --lib \
+    -- --skip mali:: --skip the_triangle_sample_shaders_build_on_the_mali
+# Every integration test target of tests/ in the Mali feature set and in its
+# report-es2 twin, as the V3D's row: a tests/ file that holds code in these
+# sets runs with no row of its own, and the tests of the other back ends'
+# files that the Mali builds run on it too (issue #11376). The rows below
+# that name files stay: they say what each group pins, and their binaries
+# are these rows' (built once). A file that needs one more feature
+# (`msaa-fbo`) is not reached here and keeps its own row. The
+# tests/mali_deqp_*.rs files #[ignore] the references the compiler still
+# refuses and pin the refusal text in one test of each file, so these rows
+# compare failures, not the ignored count (tests_as_declared wants none
+# ignored). A change confined to tests/ (scope `tests`) reaches them too;
+# whole directory, so they do not narrow to TEST_TARGETS.
+scope mali local tests
+step "test    $MALI_CONFIG (every tests/ target, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures tests --no-fail-fast --no-default-features --features "$MALI_CONFIG" --tests
+step "test    $MALI_CONFIG,report-es2 (every tests/ target, failures as tools/mali/known-failures.txt)" \
+  mali_known_failures tests-es2 --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" --tests
+scope mali local
 # tools/mali/route.sh measure over the reference directory: the tool runs
 # and gives one row per pair (it compares the two counts itself). The rows
 # are not judged here: the landing rules are `compare` of two trees.
@@ -2522,19 +3213,96 @@ step "test    $MALI_CONFIG (tests/mali_{blend_states,draw_oom,fragment_random,cu
     --test mali_blend_states --test mali_draw_oom --test mali_fragment_random \
     --test mali_cube_samplers --test mali_rgb565_stencil --test mali_cube_complete \
     --test mali_attr_gap --test mali_attr_active --test mali_vcube_magswitch
-# Plan #377's dEQP-GLES2 compile-refusal families: each tests/mali_deqp_<family>.rs
-# compiles the shader pairs of its Mesa 26.2.1 references
+# Plan #377's dEQP-GLES2 compile-refusal families, and plan #402's vsconst and
+# mixprec3: each tests/mali_deqp_<family>.rs compiles the shader pairs of its
+# Mesa 26.2.1 references
 # (tools/mali/testdata/deqp_<family>_*) and byte-compares the program with their
 # expect.json through tests/mali_ref; a reference the compiler still refuses is
 # #[ignore]d and one test of the file pins its exact refusal text. The files
 # therefore run as-is, not through tests_as_declared (which wants no ignored
 # test); tests/mali_ref_selftest.rs is that shared module's own test.
-step "test    $MALI_CONFIG (tests/mali_deqp_{intval,varylink,constop,unitype,uniarray,mixprec,colourpair,loops,misc}.rs, mali_ref_selftest.rs)" \
+step "test    $MALI_CONFIG (tests/mali_deqp_{intval,varylink,constop,unitype,uniarray,mixprec,colourpair,loops,misc,vsconst,mixprec3}.rs, mali_deqp_{vsunif,vsloop,fsunif,vsuniarr,fsint,fsint2,vsloop2,fsunif2,varyload,vsmix}.rs, mali_ref_selftest.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_deqp_intval --test mali_deqp_varylink --test mali_deqp_constop \
     --test mali_deqp_unitype --test mali_deqp_uniarray --test mali_deqp_mixprec \
     --test mali_deqp_colourpair --test mali_deqp_loops --test mali_deqp_misc \
+    --test mali_deqp_vsconst --test mali_deqp_mixprec3 \
+    --test mali_deqp_vsunif --test mali_deqp_vsloop --test mali_deqp_fsunif \
+    --test mali_deqp_vsuniarr --test mali_deqp_fsint --test mali_deqp_fsint2 \
+    --test mali_deqp_vsloop2 --test mali_deqp_fsunif2 --test mali_deqp_varyload \
+    --test mali_deqp_vsmix \
     --test mali_ref_selftest
+# The other mali_deqp_* files, byte-compare pins of the later families and
+# defect fixes (plans #377 onward), run as-is like the step above, in three parts
+# so each line stays readable: with the step above, every tests/mali_deqp_*.rs.
+step "test    $MALI_CONFIG (tests/mali_deqp_{arith,audit,boolpix,cfold2,constprod,constrnd,ctrlflow,defects,fclane,fclane2,fmaloc,fsint,fsint2,fsunif,fsunif2,fsunif3,fsunif4,gaps,idxloc,intrnd,intval3,intval4,intval5,irindex,irindex2,irindex3,irindex4,missing}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_arith --test mali_deqp_audit --test mali_deqp_boolpix \
+    --test mali_deqp_cfold2 --test mali_deqp_constprod --test mali_deqp_constrnd \
+    --test mali_deqp_ctrlflow --test mali_deqp_defects --test mali_deqp_fclane \
+    --test mali_deqp_fclane2 --test mali_deqp_fmaloc --test mali_deqp_fsint \
+    --test mali_deqp_fsint2 --test mali_deqp_fsunif --test mali_deqp_fsunif2 \
+    --test mali_deqp_fsunif3 --test mali_deqp_fsunif4 --test mali_deqp_gaps \
+    --test mali_deqp_idxloc \
+    --test mali_deqp_intrnd --test mali_deqp_intval3 --test mali_deqp_intval4 \
+    --test mali_deqp_intval5 --test mali_deqp_irindex --test mali_deqp_irindex2 \
+    --test mali_deqp_irindex3 --test mali_deqp_irindex4 --test mali_deqp_missing
+step "test    $MALI_CONFIG (tests/mali_deqp_{loops2,loops3,loops4,misc2,misc3,mixcol,mixprec2,mixprec3,mixprec4,negzero,nonfin,opform,posvary,structmember,texmisc,unif2,unifmp,varylink2,varyload,vs16ref,vsconst,vsloop,vsloop2,vsloop3,vsmix,vsuarr,vsuniarr,vsuniarr2,vsunif}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_loops2 --test mali_deqp_loops3 --test mali_deqp_loops4 \
+    --test mali_deqp_misc2 --test mali_deqp_misc3 --test mali_deqp_mixcol \
+    --test mali_deqp_mixprec2 --test mali_deqp_mixprec3 --test mali_deqp_mixprec4 \
+    --test mali_deqp_negzero --test mali_deqp_nonfin --test mali_deqp_opform --test mali_deqp_posvary --test mali_deqp_structmember \
+    --test mali_deqp_texmisc --test mali_deqp_unif2 --test mali_deqp_unifmp \
+    --test mali_deqp_varylink2 --test mali_deqp_varyload --test mali_deqp_vs16ref \
+    --test mali_deqp_vsconst --test mali_deqp_vsloop --test mali_deqp_vsloop2 \
+    --test mali_deqp_vsloop3 \
+    --test mali_deqp_vsmix --test mali_deqp_vsuarr --test mali_deqp_vsuniarr \
+    --test mali_deqp_vsuniarr2 --test mali_deqp_vsunif
+# The third part (plan #377's check rows): the residue and later family pins
+# the two steps above do not list, same feature set and form. Then the glmark2
+# compile corpus (tests/mali_glmark2_corpus.rs, its verdicts fixture
+# tests/fixtures/mali_glmark2_verdicts.txt) with the feature set of its header.
+step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsintres,fsunif4,fsunif5,highpfs,irdef,irindex4,kfold,mixprec5,mixres,newtext,posvaryres,t3gap,t4gap,texcoord,texmiscres,varydup,varyload2,varyres,vsconst2,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_arithres --test mali_deqp_cfdead --test mali_deqp_constres \
+    --test mali_deqp_ctrlres --test mali_deqp_fclres --test mali_deqp_fmares \
+    --test mali_deqp_fsintres --test mali_deqp_fsunif4 --test mali_deqp_fsunif5 \
+    --test mali_deqp_highpfs \
+    --test mali_deqp_irdef --test mali_deqp_irindex4 --test mali_deqp_kfold \
+    --test mali_deqp_mixprec5 --test mali_deqp_mixres --test mali_deqp_newtext \
+    --test mali_deqp_posvaryres --test mali_deqp_t3gap --test mali_deqp_t4gap \
+    --test mali_deqp_texcoord --test mali_deqp_texmiscres --test mali_deqp_varydup \
+    --test mali_deqp_varyres --test mali_deqp_vsconst2 --test mali_deqp_vscprod \
+    --test mali_deqp_varyload2 --test mali_deqp_vsloop3 --test mali_deqp_vsloop4 \
+    --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
+# The fourth part (plan #377's check-rows-now): the family pins that came
+# after the three steps above, same feature set (each file's header) and form.
+# With it every tests/mali_deqp_*.rs has a row.
+step "test    $MALI_CONFIG (tests/mali_deqp_{algrewrite,ar4dyn,constfdot,fcf2c,fcr4,fr6u,fsunires,intvalvs,irx,tc5,uniarr_dyn,vlx}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_algrewrite --test mali_deqp_ar4dyn --test mali_deqp_constfdot \
+    --test mali_deqp_fcf2c --test mali_deqp_fcr4 --test mali_deqp_fr6u \
+    --test mali_deqp_fsunires --test mali_deqp_intvalvs --test mali_deqp_irx \
+    --test mali_deqp_tc5 --test mali_deqp_uniarr_dyn --test mali_deqp_vlx
+step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
+  cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_glmark2_corpus
+# The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
+# tests/mali_corpus_diff.rs, checks itself on committed references; then the
+# tool's self-test without Mesa or the CTS: the pairing of single shaders and
+# their partners, the dEQP and glmark2 inputs, the verdicts and the summary,
+# and the tool as a command on four committed programs (it runs the Rust test
+# on them); 9 planned tests.
+mali_corpus_diff_selftest() {
+  local out
+  out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py 2>&1) ||
+    { printf '%s\n' "$out" | tail -30; return 1; }
+  printf '%s\n' "$out" | tail -4
+  printf '%s\n' "$out" | grep -q '^Ran 9 tests in ' || { echo "corpus_diff: not the 9 planned tests"; return 1; }
+}
+step "test    $MALI_CONFIG (tests/mali_corpus_diff.rs)" \
+  cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_corpus_diff
+step "run     mali corpus_diff self-test (four committed programs, no Mesa)" mali_corpus_diff_selftest
 # Plan #367's glmark2 compile pins: each file compiles reductions of glmark2's
 # shader shapes (Mesa 26.2.1 references where the record has one) and pins the
 # program or the refusal. Feature sets are those of each file's header.
@@ -2544,6 +3312,116 @@ step "test    $MALI_CONFIG (tests/mali_{arith_const,fs_arith,fau_page,tex_swizzl
 step "test    $MALI_CONFIG,report-es2 (tests/mali_zs_sharing.rs, mali_vcube_magswitch.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
     --test mali_zs_sharing --test mali_vcube_magswitch
+# Plan #373's later GL-on-mock pins (check-rows2): the plain build, then the
+# `report-es2` build the board's dEQP-GLES2 library is. mali_api_stub keeps its
+# #[ignore]s (the cargo test row passes them as ignored, not run).
+step "test    $MALI_CONFIG (tests/mali_{vcube_lod,draw_inval,draw_inval_rest,api_stub,blend_words,fragment_random_cases,zs_fidelity,recreate_colour,rebind_stencil_gl}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_vcube_lod --test mali_draw_inval --test mali_draw_inval_rest \
+    --test mali_api_stub --test mali_blend_words --test mali_fragment_random_cases \
+    --test mali_zs_fidelity --test mali_recreate_colour --test mali_rebind_stencil_gl
+step "test    $MALI_CONFIG,report-es2 (tests/mali_{zs_words,blend_words_es2,blend_states_es2,cube_samplers_es2,fragment_random_es2,draw_oom_es2,rgb565_stencil_es2,draw_inval_es2}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
+    --test mali_zs_words --test mali_blend_words_es2 --test mali_blend_states_es2 \
+    --test mali_cube_samplers_es2 --test mali_fragment_random_es2 --test mali_draw_oom_es2 \
+    --test mali_rgb565_stencil_es2 --test mali_draw_inval_es2
+# Plan #367's GL-level blended-draw pin (glmark2-style alpha and additive blend).
+step "test    $MALI_CONFIG (tests/mali_glmark2_blend_draw.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_blend_draw
+# Plan #395's coverage rows (gate-coverage-audit, cov-run-mali, cov-run-other):
+# the Mali test files that no row above named. Their crate-level cfg needs
+# `gpu-mali`, which no whole-suite row builds, so they ran nowhere. Feature
+# sets are those of each file's header. First the compiler pins (a shader
+# pair compiled, the program or the refusal pinned), then the mali_deqp_*
+# files the three steps above do not name (they run as-is, like those), the
+# GL-on-mock pins, the glmark2 scene pins through the GL core, and the ES 3.0
+# depth/stencil blit and depth image pins. They are CI's rows, not part of
+# the --local set (`local` is not repeated). Not here, because the row would
+# be red or prove nothing at f1e5a2b06: mali_locals (its row is below now)
+# and mali_deqp_{newtext,texmiscres,vsconst2} (refusals_pinned fails, the pin
+# is older than the compiler), mali_glmark2_program_switch (its build warns, and
+# a test row fails on a warning) and mali_glmark2_corpus (it skips without the
+# generated corpus; the glmark2 corpus row is its place).
+scope mali
+step "test    $MALI_CONFIG (tests/mali_{bool_and,const_fold,const_rcp16,effect2d_tex,fragcoord16,fs_operand,fs_refract,ideas,int_loops,int_value_ideas,link_varying_offsets,mploop,nonfinite_const,tex_dependent,tex_multi,tex_vertex,texcoord2,texcoord_425b,texcoord_lane,varying_load,vs_arith,vs_cube_edge,vs_fma,vs_tex2d_cube}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_bool_and --test mali_const_fold --test mali_const_rcp16 \
+    --test mali_effect2d_tex --test mali_fragcoord16 --test mali_fs_operand \
+    --test mali_fs_refract --test mali_ideas --test mali_int_loops \
+    --test mali_int_value_ideas --test mali_link_varying_offsets --test mali_mploop \
+    --test mali_nonfinite_const --test mali_tex_dependent --test mali_tex_multi \
+    --test mali_tex_vertex --test mali_texcoord2 --test mali_texcoord_425b \
+    --test mali_texcoord_lane --test mali_varying_load --test mali_vs_arith \
+    --test mali_vs_cube_edge --test mali_vs_fma --test mali_vs_tex2d_cube
+step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsintres,fsunif4,fsunif5,highpfs,irdef,irindex4,kfold,mixprec5,mixres,posvaryres,t3gap,t4gap,texcoord,varydup,varyload2,varyres,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_arithres --test mali_deqp_cfdead --test mali_deqp_constres \
+    --test mali_deqp_ctrlres --test mali_deqp_fclres --test mali_deqp_fmares \
+    --test mali_deqp_fsintres --test mali_deqp_fsunif4 --test mali_deqp_fsunif5 \
+    --test mali_deqp_highpfs \
+    --test mali_deqp_irdef --test mali_deqp_irindex4 --test mali_deqp_kfold \
+    --test mali_deqp_mixprec5 --test mali_deqp_mixres --test mali_deqp_posvaryres \
+    --test mali_deqp_t3gap --test mali_deqp_t4gap --test mali_deqp_texcoord \
+    --test mali_deqp_varydup --test mali_deqp_varyres --test mali_deqp_vscprod \
+    --test mali_deqp_varyload2 --test mali_deqp_vsloop3 --test mali_deqp_vsloop4 \
+    --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
+step "test    $MALI_CONFIG (tests/mali_{3d_levels,attr_inactive_loc,attr_records_gl,bool_uniform,depth_in_place,depth_texture,depthonly_gl,depthtex_gl,npot_mip_gl,shadow_pass,vs_cube_edge_gl,vs_tex2d_cube_gl,vsmin_compile}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_3d_levels --test mali_attr_inactive_loc --test mali_attr_records_gl \
+    --test mali_bool_uniform --test mali_depth_in_place --test mali_depth_texture \
+    --test mali_depthonly_gl --test mali_depthtex_gl --test mali_npot_mip_gl \
+    --test mali_shadow_pass --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl \
+    --test mali_vsmin_compile
+step "test    $MALI_CONFIG (tests/mali_glmark2_{attribs,buffer_draw,bump_draw,cfl_draw,clear_draw,client_arrays,depth_cull,effect2d_kernel,fbo_depth_rb,index_draw,many_draws,pingpong_blur,pot_mipmap,readpixels,refused_program,rtt_draw,scene_churn,scene_draw,shading_draw,startup_queries,tex_upload,texture_filters,two_unit_draw,uniforms,vertex_texture}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_attribs --test mali_glmark2_buffer_draw --test mali_glmark2_bump_draw \
+    --test mali_glmark2_cfl_draw --test mali_glmark2_clear_draw --test mali_glmark2_client_arrays \
+    --test mali_glmark2_depth_cull --test mali_glmark2_effect2d_kernel --test mali_glmark2_fbo_depth_rb \
+    --test mali_glmark2_index_draw --test mali_glmark2_many_draws --test mali_glmark2_pingpong_blur \
+    --test mali_glmark2_pot_mipmap --test mali_glmark2_readpixels --test mali_glmark2_refused_program \
+    --test mali_glmark2_rtt_draw --test mali_glmark2_scene_churn --test mali_glmark2_scene_draw \
+    --test mali_glmark2_shading_draw --test mali_glmark2_startup_queries --test mali_glmark2_tex_upload \
+    --test mali_glmark2_texture_filters --test mali_glmark2_two_unit_draw --test mali_glmark2_uniforms \
+    --test mali_glmark2_vertex_texture
+step "test    $MALI_CONFIG (tests/mali_glmark2_{desktop_draw,ideas_draw,jellyfish_draw,pulsar_draw,terrain_draw}.rs, tests/mali_sweep_shrink.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_desktop_draw --test mali_glmark2_ideas_draw --test mali_glmark2_jellyfish_draw \
+    --test mali_glmark2_pulsar_draw --test mali_glmark2_terrain_draw --test mali_sweep_shrink
+step "test    $MALI_CONFIG (tests/es3_{blit_ds_mali,blit_ds_layers_mali,blit_ds_window_mali,depth_image_switch_mali}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test es3_blit_ds_mali --test es3_blit_ds_layers_mali --test es3_blit_ds_window_mali \
+    --test es3_depth_image_switch_mali
+# The six of them whose header names a second run with `report-es2` (it
+# changes which cases they compile and what they pin), and the five
+# multisample files whose crate-level cfg needs `msaa-fbo`
+# (tests/es3_msaa_mali.rs, above, does not: it runs in the plain build).
+step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,shadow_pass,glmark2_startup_queries,vs_cube_edge_gl,vs_tex2d_cube_gl}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
+    --test mali_depth_in_place --test mali_depth_texture --test mali_shadow_pass \
+    --test mali_glmark2_startup_queries --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl
+step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,window,zs}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
+    --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_window --test es3_msaa_mali_zs
+# tests/mali_glmark2_program_switch.rs, left out above for its unused-import
+# warning (a test row fails on a warning); the import is gone now.
+step "test    $MALI_CONFIG (tests/mali_glmark2_program_switch.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_glmark2_program_switch
+# Plan #367's glmark2 pins that no row above named: the compiler pins of the
+# glmark2 shader shapes (mali_locals among them; its refusal pin passes again),
+# the constant fold of built-ins, the sweep-shrink regression, and the GL-level
+# scene draws of desktop, ideas, jellyfish, pulsar and terrain. Feature set of
+# each file's header (the scene draws are compiled out under report-es2).
+step "test    $MALI_CONFIG (tests/mali_{487d,77c5,constprod_left,fea0,fragcolor_lane,libm_fold,locals,loop_fp16,npot_mip,sweep_shrink,terrain_fs,varying_branch,vec_div}.rs, mali_glmark2_{desktop,ideas,jellyfish,pulsar,terrain}_draw.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_487d --test mali_77c5 --test mali_constprod_left --test mali_fea0 \
+    --test mali_fragcolor_lane --test mali_libm_fold --test mali_locals \
+    --test mali_loop_fp16 --test mali_npot_mip --test mali_sweep_shrink \
+    --test mali_terrain_fs --test mali_varying_branch --test mali_vec_div \
+    --test mali_glmark2_desktop_draw --test mali_glmark2_ideas_draw \
+    --test mali_glmark2_jellyfish_draw --test mali_glmark2_pulsar_draw \
+    --test mali_glmark2_terrain_draw
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.
@@ -2845,10 +3723,12 @@ if command -v cc >/dev/null 2>&1; then
   # (tools/pvr/km/scenario.h) whose records must hash to tools/pvr/km/
   # records.sha256: the records of the C it replaced (record_c.sh, cut out of
   # origin/main 674ea1cf), and fwinit-step7 for the DDK sizes
-  # (fwinit-step7.diff). tools/pvr/km/README.md explains each.
+  # (fwinit-step7.diff), and render-pr (the partial-render knob on, Rust
+  # only). tools/pvr/km/README.md explains each.
   pvr_km_check() {
     local out d=build/pvr-check/km s a=build/pvr-check/rgx-target/debug/libyakogl_drivers.a
     mkdir -p "$d" || return 1
+    row_private build/pvr-check/rgx-target # this row is its last reader
     cargo build -q -p yakogl-drivers --features pvr --target-dir build/pvr-check/rgx-target || return 1
     # shellcheck disable=SC2046  # the flag is one word
     cc -std=gnu11 -O1 -Wall -Wextra -Werror -Idriver/rust/include -Itools/pvr/km -Idriver/src \
@@ -2873,6 +3753,11 @@ if command -v cc >/dev/null 2>&1; then
       "$d/km_check" "$s" > "$d/$s.rec" || return 1
       python3 tools/pvr/km/rec_normalize.py < "$d/$s.rec" > "$d/$s-674ea1cf.norm" || return 1
     done
+    # render-pr: the partial-render knob on, Rust only (no C counterpart)
+    "$d/km_check" render-pr > "$d/render-pr.rec" || return 1
+    python3 tools/pvr/km/rec_normalize.py < "$d/render-pr.rec" > "$d/render-pr.norm" || return 1
+    "$d/km_check" render-pr-zs > "$d/render-pr-zs.rec" || return 1
+    python3 tools/pvr/km/rec_normalize.py < "$d/render-pr-zs.rec" > "$d/render-pr-zs.norm" || return 1
     cp tools/pvr/km/records.sha256 "$d/" || return 1
     (cd "$d" && sha256sum --quiet -c records.sha256) || {
       echo "a kernel-side record moved: tools/pvr/km/README.md says how to diff it against the C"
@@ -3029,7 +3914,13 @@ if command -v cc >/dev/null 2>&1; then
     out=$(tools/v3d/tex_check.sh 2>&1)
     status=$?
     printf '%s\n' "$out" | grep -E 'FAIL|checks run|boxes stored|no Mesa tree|error' | head -20
-    [ "$status" -eq 0 ] || return 1
+    if [ "$status" -ne 0 ]; then
+      # No result line: the build stopped (the reference, the shim or the
+      # link). The filter above keeps only `collect2: error`, so the end of
+      # the whole output goes into the log: it names the file.
+      printf '%s\n' "$out" | grep -q 'checks run' || printf '%s\n' "$out" | tail -n 20
+      return 1
+    fi
     printf '%s\n' "$out" |
       grep -qE '^tex_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
       echo "tex_check exited 0 without its result line"
@@ -3114,7 +4005,10 @@ if command -v cc >/dev/null 2>&1; then
     [ "$status" -eq 77 ] && : > "$ROWS/$ROW_SEQ.gap"
     return "$status"
   }
+  # The scripts build the same reference (tools/v3d/mesa_ref.sh rewrites
+  # build/v3d-check/mesa in place), so the row is in the v3d rows' lane.
   scope v3d71
+  uses w:v3d-mesa
   step "run     v3d71 host checks (tools/v3d/check71.sh)" v3d71_checks
   # pan_shc, the Mali-G610 reference shader tool (tools/mali/README-pan_shc.md),
   # built from this checkout inside MESA_PAN_TREE (a Mesa 26.2.1 tree made by
@@ -3212,6 +4106,14 @@ if command -v cc >/dev/null 2>&1; then
     printf '%s\n' "$out" | tail -4
     printf '%s\n' "$out" | grep -q '^Ran 25 tests in ' || { echo "sweep_passsets: not the 25 planned tests"; return 1; }
   }
+  # sweep-shrink-selftest.py (the --delta records ordered by run date, so
+  # no SHRINK; plan #367 sweep-shrink-fix) on synthetic records; 13 tests.
+  sweep_shrink_selftest() {
+    local out
+    out=$(python3 -I tools/mali/sweep-shrink-selftest.py 2>&1) || { printf '%s\n' "$out" | tail -30; return 1; }
+    printf '%s\n' "$out" | tail -4
+    printf '%s\n' "$out" | grep -q '^Ran 13 tests in ' || { echo "sweep_shrink: not the 13 planned tests"; return 1; }
+  }
   # valhall_src_info.py (Mesa's valhall.c table as the facts the Mali
   # test compares bir.rs with) on small tables written in the test: it reads
   # the table's layout in full or fails naming the line; 7 planned tests.
@@ -3276,9 +4178,23 @@ if command -v cc >/dev/null 2>&1; then
     printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
     out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
   }
+  # nir_refs.py (tools/mali/nir_refs.sh: Mesa's NIR per reference pair at
+  # two points, cut from the shim's prints and normalised) on fbload_fbload's
+  # streams against copies normalised by hand (testdata/nir_refs), the
+  # committed fbload_fbload.nir.sha, and small dumps and streams; 19 planned
+  # tests.
+  nir_refs_selftest() {
+    local out
+    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_nir_refs.py 2>&1) ||
+      { printf '%s\n' "$out" | tail -30; return 1; }
+    printf '%s\n' "$out" | tail -4
+    printf '%s\n' "$out" | grep -q '^Ran 19 tests in ' || { echo "nir_refs: not the 19 planned tests"; return 1; }
+  }
   step "run     mali pan_ref_diff and ref_cases self-test (no Mesa tree)" pan_ref_diff_selftest
   step "run     mali route_cells self-test" route_cells_selftest
+  step "run     mali nir_refs self-test" nir_refs_selftest
   step "run     mali sweep_passsets self-test" sweep_passsets_selftest
+  step "run     mali sweep_shrink self-test" sweep_shrink_selftest
   step "run     mali valhall_src_info self-test" valhall_src_info_selftest
   if [ -n "${MESA_PAN_TREE:-}" ]; then
     step "run     mali pan_shc == Mesa 26.2.1 GL driver on the tri pair, the blend references, blend_nir_rules.rs (MESA_PAN_TREE)" pan_shc_check
@@ -3500,12 +4416,19 @@ if command -v python3 >/dev/null 2>&1; then
   # case 63, matattr), not a build error.
   step "tools   gl_test shader sources have table rows" python3 -I tools/vivante/check_gl_test_blobs.py
   # The STM32MP257F's GPU row (0x8000/0x6205, issues #7, #1281): the self-test
-  # of tools/vivante/gate_st.sh, which needs no Mesa tree. The script's own
-  # two checks (hwdb, golden) need a Mesa 26.2.1 tree with the etnaviv
-  # drm-shim build (MESA_ETNA_TREE), which the dependency layout
-  # (tools/cts/deps-env.sh) does not carry; as rows they would be a gap on
-  # every runner, so they are run by hand (tools/vivante/README.md) until the
-  # layout carries the tree.
+  # of tools/vivante/gate_st.sh, which needs no Mesa tree. The checks on a
+  # Mesa 26.2.1 etnaviv tree (hwdb, golden and the ST shader table) are the
+  # rows tools/vivante/gate_st_{hwdb,golden,table}_tree_selftest.sh, named
+  # with the other self-tests of the vivante scope further down: they take
+  # MESA_ETNA_TREE (exported above when tools/cts/deps-env.sh --present finds
+  # the layout's tree complete) or make the layout's tree with
+  # mesa-etna-build.sh, and gap only when no tree can be made
+  # (tools/vivante/gate_st_tree.sh). Until 2026-12-03 the loop over
+  # self-tests no row names ran them, so that the pull request that added
+  # them did not change this file and plan every row of the gate
+  # (tools/vivante/README.md, "The gate rows of the ST checks"); they got
+  # their named rows in a change of this file that named four others (plan
+  # #386, selftest-rows), same scope and same runner (selftest_row).
   scope vivante
   step "tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)" selftest_row tools/vivante/gate_st_selftest.sh
   # The source list's gl_test programs (tools/shaders/precompiled.list, apps
@@ -3540,6 +4463,10 @@ if command -v python3 >/dev/null 2>&1; then
   # behind an exit status of 0).
   scope tools
   step "tools   deqp-uart-tally log verdicts" python3 tools/cts/deqp-uart-tally.py --self-test
+  # deqp-precision-values.py: out-of-bound got/expected values of precision cases.
+  step "tools   deqp-precision-values on synthetic logs" bash tools/cts/deqp-precision-values-selftest.sh
+  # The mip3 and pr-session selftests run as checks 69-71 of cts-selftest.sh
+  # (the row below), once.
   # The common set's tally: board.sh's verdict per row and what it does not
   # say (glmark2 score and scenes, slint probes, gl_test passed of run and the
   # failing cases), on synthetic runs through board.sh's own tally.
@@ -3649,7 +4576,42 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # alone reaches this row too (scope gmverdicts, scope_of_path). Host only.
   scope tools gmverdicts
   step "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)" no_board_env bash tools/cts/imx8mp-glmark2-verdicts-selftest.sh
+  scope tools onecommit
+  # The one-commit glmark2 docs edit rehearsed on synthetic records
+  # (cts-selftest.sh runs it as check 67 as well). It reads README.md,
+  # ROADMAP.md, website/data.js and docs/release/checklist.md as they are, so
+  # an edit of one of them alone reaches this row (scope onecommit,
+  # scope_of_path); a docs-only change that breaks it fails here, not on the
+  # next pull request that reaches `tools`. Host only, under a second.
+  step "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" no_board_env bash tools/cts/one-commit-rehearsal-selftest.sh
+  # The six one-commit glmark2 acceptance checks on fake trees (testdata/
+  # glmark2-one-commit-acceptance/), one case per check. Host only.
+  step "tools   glmark2-one-commit-acceptance-selftest.sh (the six one-commit checks on fake trees)" no_board_env bash tools/cts/glmark2-one-commit-acceptance-selftest.sh
+  # tools/cts/x2-glmark2-scenes-selftest.sh: the X2 scene runner without a board. Host only.
+  step "tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect)" no_board_env bash tools/cts/x2-glmark2-scenes-selftest.sh
   scope tools
+  # tools/cts/imx8mp-gles3-*-selftest.sh that tools/cts/cts-selftest.sh's gl3check
+  # rows do not run. Host only, no board; an edit of any tools/cts file reaches them.
+  step "tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check)" no_board_env bash tools/cts/imx8mp-gles3-acceptance-selftest.sh
+  step "tools   imx8mp-gles3-compare-selftest.sh (the 9bc82915 comparison on synthetic lists, the cause map and the entry map)" no_board_env bash tools/cts/imx8mp-gles3-compare-selftest.sh
+  step "tools   imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign)" no_board_env bash tools/cts/imx8mp-gles3-e2e-selftest.sh
+  step "tools   imx8mp-gles3-env-selftest.sh (the i.MX8MP env, stage-1 and artefact scripts refusing by variable name)" no_board_env bash tools/cts/imx8mp-gles3-env-selftest.sh
+  step "tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists)" no_board_env bash tools/cts/imx8mp-gles3-finish-selftest.sh
+  step "tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output)" no_board_env bash tools/cts/imx8mp-gles3-issues-selftest.sh
+  step "tools   imx8mp-gles3-redact-selftest.sh (the board-record redactor and the committed i.MX8MP logs clean)" no_board_env bash tools/cts/imx8mp-gles3-redact-selftest.sh
+  step "tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture)" no_board_env bash tools/cts/imx8mp-gles3-slice-selftest.sh
+  step "tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice)" no_board_env bash tools/cts/imx8mp-gles3-times-selftest.sh
+  # The AM62P GLES3 stage's tools, each self-test on fixtures or a throwaway
+  # tree (tools/cts/<name>-selftest.sh). Host only, no board. A change of the
+  # script or of its self-test is a tools/cts change, which reaches the tools
+  # scope (scope_of_path), so each row runs when either changes.
+  step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
+  step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
+  step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+  step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
+  step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
+  step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
   # The NanoPC-T6's dEQP-GLES2 runner, tools/cts/mali-deqp-run.sh, against a
   # fake board (ssh, scp and deqp-gles2 stubs: a clean run, a crash with
   # resume, a hang, a panthor reset, lost ssh, --dry-run without ssh, the hold
@@ -3719,6 +4681,260 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   }
   scope samples pvr vivante v3d
   step "tools   host-replay selftest.sh (the replay glue against a stand-in sample, per GPU)" host_replay_selftest
+  # The self-tests that take no argument, each named in a row of its own (plan
+  # #386, selftest-rows): until 2026-12-01 the 228 tracked then ran only through the
+  # loop further down, as rows nobody could find by name in this file. Each
+  # stands under the scope of its own path (`tools/check.sh --scope-of`),
+  # grouped by that scope and sorted by path, so a change of the self-test
+  # reaches its row (tools/check_scope_selftest.sh). Rows run side by side:
+  # with the rest of the file system read-only, each wrote nothing outside its
+  # TMPDIR but three, which write a place of their own
+  # (build/rpi5_display/fwfb, build/v3d71/selftest, a git worktree under
+  # TMPDIR).
+  scope tools
+  step "tools   tools/board_session_selftest.sh" selftest_row tools/board_session_selftest.sh
+  step "tools   tools/board_stm32mp2_standalone_selftest.sh" selftest_row tools/board_stm32mp2_standalone_selftest.sh
+  step "tools   tools/board_stm32mp2_uboot_selftest.sh" selftest_row tools/board_stm32mp2_uboot_selftest.sh
+  step "tools   tools/check_live_tests_selftest.py" selftest_row tools/check_live_tests_selftest.py
+  step "tools   tools/check_selftests_selftest.sh" selftest_row tools/check_selftests_selftest.sh
+  step "tools   tools/cts/am62p-console-redact-selftest.sh" selftest_row tools/cts/am62p-console-redact-selftest.sh
+  step "tools   tools/cts/am62p-gles3-acceptance-selftest.sh" selftest_row tools/cts/am62p-gles3-acceptance-selftest.sh
+  step "tools   tools/cts/am62p-gles3-e2e-selftest.sh" selftest_row tools/cts/am62p-gles3-e2e-selftest.sh
+  step "tools   tools/cts/am62p-gles3-issues-selftest.sh" selftest_row tools/cts/am62p-gles3-issues-selftest.sh
+  step "tools   tools/cts/am62p-gles3-preflight-selftest.sh" selftest_row tools/cts/am62p-gles3-preflight-selftest.sh
+  step "tools   tools/cts/am62p-gles3-report-selftest.sh" selftest_row tools/cts/am62p-gles3-report-selftest.sh
+  step "tools   tools/cts/am62p-gles3-resplit-selftest.sh" selftest_row tools/cts/am62p-gles3-resplit-selftest.sh
+  step "tools   tools/cts/am62p-gltest-es3-verdicts-selftest.sh" selftest_row tools/cts/am62p-gltest-es3-verdicts-selftest.sh
+  step "tools   tools/cts/am62p-notpass-causes-selftest.sh" selftest_row tools/cts/am62p-notpass-causes-selftest.sh
+  step "tools   tools/cts/am62p-session-readme-selftest.sh" selftest_row tools/cts/am62p-session-readme-selftest.sh
+  step "tools   tools/cts/board-stage-dated-selftest.sh" selftest_row tools/cts/board-stage-dated-selftest.sh
+  step "tools   tools/cts/board-stage-lossy-selftest.sh" selftest_row tools/cts/board-stage-lossy-selftest.sh
+  step "tools   tools/cts/check-imx8mp-gles3-notpass-selftest.sh" selftest_row tools/cts/check-imx8mp-gles3-notpass-selftest.sh
+  step "tools   tools/cts/check-x2-signoff-selftest.sh" selftest_row tools/cts/check-x2-signoff-selftest.sh
+  step "tools   tools/cts/common-tally-pictures-selftest.sh" selftest_row tools/cts/common-tally-pictures-selftest.sh
+  step "tools   tools/cts/common-tally-selftest.sh" selftest_row tools/cts/common-tally-selftest.sh
+  step "tools   tools/cts/console-redact-selftest.sh" selftest_row tools/cts/console-redact-selftest.sh
+  step "tools   tools/cts/console-scan-selftest.sh" selftest_row tools/cts/console-scan-selftest.sh
+  step "tools   tools/cts/deqp-es2-programs-selftest.sh" selftest_row tools/cts/deqp-es2-programs-selftest.sh
+  step "tools   tools/cts/deqp-limits-tally-selftest.sh" selftest_row tools/cts/deqp-limits-tally-selftest.sh
+  step "tools   tools/cts/deqp-uart-tally-selftest.sh" selftest_row tools/cts/deqp-uart-tally-selftest.sh
+  step "tools   tools/cts/forcedpr-expected-selftest.sh" selftest_row tools/cts/forcedpr-expected-selftest.sh
+  step "tools   tools/cts/gles3-issue-drafts-selftest.sh" selftest_row tools/cts/gles3-issue-drafts-selftest.sh
+  step "tools   tools/cts/gles3-notpass-diff-selftest.sh" selftest_row tools/cts/gles3-notpass-diff-selftest.sh
+  step "tools   tools/cts/gles3-results-row-selftest.sh" selftest_row tools/cts/gles3-results-row-selftest.sh
+  step "tools   tools/cts/gles3-results-section-selftest.sh" selftest_row tools/cts/gles3-results-section-selftest.sh
+  step "tools   tools/cts/gles3-rows-selftest.sh" selftest_row tools/cts/gles3-rows-selftest.sh
+  step "tools   tools/cts/gles3-status-section-selftest.sh" selftest_row tools/cts/gles3-status-section-selftest.sh
+  step "tools   tools/cts/glmark2-ms-selftest.sh" selftest_row tools/cts/glmark2-ms-selftest.sh
+  step "tools   tools/cts/glmark2-photo-probes-selftest.sh" selftest_row tools/cts/glmark2-photo-probes-selftest.sh
+  step "tools   tools/cts/glmark2-photo-tolerance-selftest.sh" selftest_row tools/cts/glmark2-photo-tolerance-selftest.sh
+  step "tools   tools/cts/glmark2-pictures-column-selftest.sh" selftest_row tools/cts/glmark2-pictures-column-selftest.sh
+  step "tools   tools/cts/host-deqp-compare-selftest.sh" selftest_row tools/cts/host-deqp-compare-selftest.sh
+  step "tools   tools/cts/imx8mp-dtpu-page-selftest.sh" selftest_row tools/cts/imx8mp-dtpu-page-selftest.sh
+  step "tools   tools/cts/imx8mp-es2-regress-selftest.sh" selftest_row tools/cts/imx8mp-es2-regress-selftest.sh
+  step "tools   tools/cts/imx8mp-es2-summary-selftest.sh" selftest_row tools/cts/imx8mp-es2-summary-selftest.sh
+  step "tools   tools/cts/imx8mp-gles3-board-selftest.sh" selftest_row tools/cts/imx8mp-gles3-board-selftest.sh
+  step "tools   tools/cts/imx8mp-gles3-causes-selftest.sh" selftest_row tools/cts/imx8mp-gles3-causes-selftest.sh
+  step "tools   tools/cts/imx8mp-gles3-x2class-selftest.sh" selftest_row tools/cts/imx8mp-gles3-x2class-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-accept-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-accept-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-issue-texts-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-issue-texts-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-judge-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-judge-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-lookedat-fill-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-lookedat-fill-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-note-fill-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-note-fill-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-pipeline-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-pipeline-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-record-check-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-record-check-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-session-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-session-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-uart-stats-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-uart-stats-selftest.sh
+  step "tools   tools/cts/imx8mp-glmark2-wrongscene-selftest.sh" selftest_row tools/cts/imx8mp-glmark2-wrongscene-selftest.sh
+  step "tools   tools/cts/imx8mp-gm-perf-selftest.sh" selftest_row tools/cts/imx8mp-gm-perf-selftest.sh
+  step "tools   tools/cts/imx95-deqp-images-selftest.sh" selftest_row tools/cts/imx95-deqp-images-selftest.sh
+  step "tools   tools/cts/imx95-g310-cause-selftest.sh" selftest_row tools/cts/imx95-g310-cause-selftest.sh
+  step "tools   tools/cts/imx95-gles2-accept-selftest.sh" selftest_row tools/cts/imx95-gles2-accept-selftest.sh
+  step "tools   tools/cts/imx95-gles2-analyze-selftest.sh" selftest_row tools/cts/imx95-gles2-analyze-selftest.sh
+  step "tools   tools/cts/imx95-redact-check-selftest.sh" selftest_row tools/cts/imx95-redact-check-selftest.sh
+  step "tools   tools/cts/imx95-rows-tsv-selftest.sh" selftest_row tools/cts/imx95-rows-tsv-selftest.sh
+  step "tools   tools/cts/imx95-t6-diff-selftest.sh" selftest_row tools/cts/imx95-t6-diff-selftest.sh
+  step "tools   tools/cts/imx95-uart-slice-selftest.sh" selftest_row tools/cts/imx95-uart-slice-selftest.sh
+  step "tools   tools/cts/imx95-uboot-row-selftest.sh" selftest_row tools/cts/imx95-uboot-row-selftest.sh
+  step "tools   tools/cts/mali-deqp-run-selftest.sh" selftest_row tools/cts/mali-deqp-run-selftest.sh
+  step "tools   tools/cts/mali-sweep-record-check-selftest.sh" selftest_row tools/cts/mali-sweep-record-check-selftest.sh
+  step "tools   tools/cts/mali-sweep-tally-selftest.sh" selftest_row tools/cts/mali-sweep-tally-selftest.sh
+  step "tools   tools/cts/mp2-deqp-compare-selftest.sh" selftest_row tools/cts/mp2-deqp-compare-selftest.sh
+  step "tools   tools/cts/mp2-display-record-selftest.sh" selftest_row tools/cts/mp2-display-record-selftest.sh
+  step "tools   tools/cts/mp2-glmark2-tally-selftest.sh" selftest_row tools/cts/mp2-glmark2-tally-selftest.sh
+  step "tools   tools/cts/mp2_capcheck_selftest.sh" selftest_row tools/cts/mp2_capcheck_selftest.sh
+  step "tools   tools/cts/mp2_case_times_selftest.sh" selftest_row tools/cts/mp2_case_times_selftest.sh
+  step "tools   tools/cts/mp2_deqp_patshards_selftest.sh" selftest_row tools/cts/mp2_deqp_patshards_selftest.sh
+  step "tools   tools/cts/mp2_deqp_results_selftest.sh" selftest_row tools/cts/mp2_deqp_results_selftest.sh
+  step "tools   tools/cts/mp2_deqp_shards_selftest.sh" selftest_row tools/cts/mp2_deqp_shards_selftest.sh
+  step "tools   tools/cts/mp2_deqp_slot_selftest.sh" selftest_row tools/cts/mp2_deqp_slot_selftest.sh
+  step "tools   tools/cts/mp2_deqp_sweep_selftest.sh" selftest_row tools/cts/mp2_deqp_sweep_selftest.sh
+  step "tools   tools/cts/mp2_gltest_diff_selftest.sh" selftest_row tools/cts/mp2_gltest_diff_selftest.sh
+  step "tools   tools/cts/mp2_gltest_shards_selftest.sh" selftest_row tools/cts/mp2_gltest_shards_selftest.sh
+  step "tools   tools/cts/mp2_group_resplit_selftest.sh" selftest_row tools/cts/mp2_group_resplit_selftest.sh
+  step "tools   tools/cts/mp2_log_redact_check_selftest.sh" selftest_row tools/cts/mp2_log_redact_check_selftest.sh
+  step "tools   tools/cts/mp2_p9_c3_check_selftest.sh" selftest_row tools/cts/mp2_p9_c3_check_selftest.sh
+  step "tools   tools/cts/mp2_p9_diff_selftest.sh" selftest_row tools/cts/mp2_p9_diff_selftest.sh
+  step "tools   tools/cts/mp2_p9_notes_check_selftest.sh" selftest_row tools/cts/mp2_p9_notes_check_selftest.sh
+  step "tools   tools/cts/mp2_p9_record_check_selftest.sh" selftest_row tools/cts/mp2_p9_record_check_selftest.sh
+  step "tools   tools/cts/mrt4-verdict-selftest.sh" selftest_row tools/cts/mrt4-verdict-selftest.sh
+  step "tools   tools/cts/pi4-abort-causes-selftest.sh" selftest_row tools/cts/pi4-abort-causes-selftest.sh
+  step "tools   tools/cts/pi4-console-file-selftest.sh" selftest_row tools/cts/pi4-console-file-selftest.sh
+  step "tools   tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh" selftest_row tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh
+  step "tools   tools/cts/pi4-gles3-resplit-selftest.sh" selftest_row tools/cts/pi4-gles3-resplit-selftest.sh
+  step "tools   tools/cts/pi4-session-readme-selftest.sh" selftest_row tools/cts/pi4-session-readme-selftest.sh
+  step "tools   tools/cts/pi4-tally-selftest.sh" selftest_row tools/cts/pi4-tally-selftest.sh
+  step "tools   tools/cts/pi5-gltest-verdicts-selftest.sh" selftest_row tools/cts/pi5-gltest-verdicts-selftest.sh
+  step "tools   tools/cts/pi5-images-selftest.sh" selftest_row tools/cts/pi5-images-selftest.sh
+  step "tools   tools/cts/pr-c2-check-selftest.sh" selftest_row tools/cts/pr-c2-check-selftest.sh
+  step "tools   tools/cts/pr-c3-check-selftest.sh" selftest_row tools/cts/pr-c3-check-selftest.sh
+  step "tools   tools/cts/pr-c7-check-selftest.sh" selftest_row tools/cts/pr-c7-check-selftest.sh
+  step "tools   tools/cts/pr-configs/selftest.sh" selftest_row tools/cts/pr-configs/selftest.sh
+  step "tools   tools/cts/pr-pin-audit-selftest.sh" selftest_row tools/cts/pr-pin-audit-selftest.sh
+  step "tools   tools/cts/pr-regress-selftest.sh" selftest_row tools/cts/pr-regress-selftest.sh
+  step "tools   tools/cts/pr-verdict-selftest.sh" selftest_row tools/cts/pr-verdict-selftest.sh
+  step "tools   tools/cts/pvr-cmd3d-decode-selftest.sh" selftest_row tools/cts/pvr-cmd3d-decode-selftest.sh
+  step "tools   tools/cts/pvr-fwtrace-pr-selftest.sh" selftest_row tools/cts/pvr-fwtrace-pr-selftest.sh
+  step "tools   tools/cts/readme-glmark2-verdicts-selftest.sh" selftest_row tools/cts/readme-glmark2-verdicts-selftest.sh
+  step "tools   tools/cts/t6-deqp-images-selftest.sh" selftest_row tools/cts/t6-deqp-images-selftest.sh
+  step "tools   tools/cts/t6-lease-transcript-selftest.sh" selftest_row tools/cts/t6-lease-transcript-selftest.sh
+  step "tools   tools/cts/t6-redact-check-selftest.sh" selftest_row tools/cts/t6-redact-check-selftest.sh
+  step "tools   tools/cts/t6-uboot-deqp-compare-selftest.sh" selftest_row tools/cts/t6-uboot-deqp-compare-selftest.sh
+  step "tools   tools/cts/t6-uboot-handover-summary-selftest.sh" selftest_row tools/cts/t6-uboot-handover-summary-selftest.sh
+  step "tools   tools/cts/t6-uboot-log-selftest.sh" selftest_row tools/cts/t6-uboot-log-selftest.sh
+  step "tools   tools/cts/t6-uboot-rows-selftest.sh" selftest_row tools/cts/t6-uboot-rows-selftest.sh
+  step "tools   tools/cts/testdata/am62p-gles3-merge/selftest.py" selftest_row tools/cts/testdata/am62p-gles3-merge/selftest.py
+  step "tools   tools/cts/testdata/check-tree-log/selftest.py" selftest_row tools/cts/testdata/check-tree-log/selftest.py
+  step "tools   tools/cts/tree-verdicts-check-selftest.sh" selftest_row tools/cts/tree-verdicts-check-selftest.sh
+  step "tools   tools/cts/x2-common-selftest.sh" selftest_row tools/cts/x2-common-selftest.sh
+  step "tools   tools/cts/x2-deqp-selftest.sh" selftest_row tools/cts/x2-deqp-selftest.sh
+  step "tools   tools/cts/x2-glmark2-pictures-selftest.sh" selftest_row tools/cts/x2-glmark2-pictures-selftest.sh
+  step "tools   tools/cts/x2-glmark2-scenes-selftest.sh" selftest_row tools/cts/x2-glmark2-scenes-selftest.sh
+  step "tools   tools/cts/x2-scene-table-selftest.sh" selftest_row tools/cts/x2-scene-table-selftest.sh
+  step "tools   tools/env/gate_probe_selftest.sh" selftest_row tools/env/gate_probe_selftest.sh
+  step "tools   tools/env/gate_prune_selftest.sh" selftest_row tools/env/gate_prune_selftest.sh
+  step "tools   tools/fwu_metadata_selftest.py" selftest_row tools/fwu_metadata_selftest.py
+  step "tools   tools/hostharness/glmark2/report-selftest.sh" selftest_row tools/hostharness/glmark2/report-selftest.sh
+  step "tools   tools/hostharness/terrain-records/compare_selftest.sh" selftest_row tools/hostharness/terrain-records/compare_selftest.sh
+  step "tools   tools/imx95_bbm_record_selftest.sh" selftest_row tools/imx95_bbm_record_selftest.sh
+  step "tools   tools/imx95_mkboot_selftest.py" selftest_row tools/imx95_mkboot_selftest.py
+  step "tools   tools/mp2_dt_overlap_selftest.sh" selftest_row tools/mp2_dt_overlap_selftest.sh
+  step "tools   tools/mp2_qemu_check_selftest.sh" selftest_row tools/mp2_qemu_check_selftest.sh
+  step "tools   tools/mp2_tftp_preflight_selftest.sh" selftest_row tools/mp2_tftp_preflight_selftest.sh
+  step "tools   tools/mp2_uboot_redact_selftest.py" selftest_row tools/mp2_uboot_redact_selftest.py
+  step "tools   tools/mp2_uboot_session_preflight_selftest.sh" selftest_row tools/mp2_uboot_session_preflight_selftest.sh
+  step "tools   tools/mp2s_boot_manifest_selftest.py" selftest_row tools/mp2s_boot_manifest_selftest.py
+  step "tools   tools/mp2s_bootfs_check_selftest.py" selftest_row tools/mp2s_bootfs_check_selftest.py
+  step "tools   tools/mp2s_build_repro_selftest.sh" selftest_row tools/mp2s_build_repro_selftest.sh
+  step "tools   tools/mp2s_card_roundtrip_selftest.sh" selftest_row tools/mp2s_card_roundtrip_selftest.sh
+  step "tools   tools/mp2s_card_undo_selftest.sh" selftest_row tools/mp2s_card_undo_selftest.sh
+  step "tools   tools/mp2s_comeback_selftest.sh" selftest_row tools/mp2s_comeback_selftest.sh
+  step "tools   tools/mp2s_console_watch_selftest.py" selftest_row tools/mp2s_console_watch_selftest.py
+  step "tools   tools/mp2s_contract_check_selftest.sh" selftest_row tools/mp2s_contract_check_selftest.sh
+  step "tools   tools/mp2s_dispatch_transcript_selftest.py" selftest_row tools/mp2s_dispatch_transcript_selftest.py
+  step "tools   tools/mp2s_env_capacity_selftest.sh" selftest_row tools/mp2s_env_capacity_selftest.sh
+  step "tools   tools/mp2s_env_diff_selftest.sh" selftest_row tools/mp2s_env_diff_selftest.sh
+  step "tools   tools/mp2s_env_plan_selftest.sh" selftest_row tools/mp2s_env_plan_selftest.sh
+  step "tools   tools/mp2s_fakeboard_selftest.sh" selftest_row tools/mp2s_fakeboard_selftest.sh
+  step "tools   tools/mp2s_fixture_matrix_selftest.sh" selftest_row tools/mp2s_fixture_matrix_selftest.sh
+  step "tools   tools/mp2s_fwenv_check_selftest.py" selftest_row tools/mp2s_fwenv_check_selftest.py
+  step "tools   tools/mp2s_guard_selftest.sh" selftest_row tools/mp2s_guard_selftest.sh
+  step "tools   tools/mp2s_hush_lint_selftest.sh" selftest_row tools/mp2s_hush_lint_selftest.sh
+  step "tools   tools/mp2s_image_check_selftest.sh" selftest_row tools/mp2s_image_check_selftest.sh
+  step "tools   tools/mp2s_model_selftest.sh" selftest_row tools/mp2s_model_selftest.sh
+  step "tools   tools/mp2s_model_sim_diff_selftest.sh" selftest_row tools/mp2s_model_sim_diff_selftest.sh
+  step "tools   tools/mp2s_note_undo_selftest.sh" selftest_row tools/mp2s_note_undo_selftest.sh
+  step "tools   tools/mp2s_person_gate_selftest.py" selftest_row tools/mp2s_person_gate_selftest.py
+  step "tools   tools/mp2s_pipeline_selftest.py" selftest_row tools/mp2s_pipeline_selftest.py
+  step "tools   tools/mp2s_plan_model_selftest.sh" selftest_row tools/mp2s_plan_model_selftest.sh
+  step "tools   tools/mp2s_plan_sim_selftest.sh" selftest_row tools/mp2s_plan_sim_selftest.sh
+  step "tools   tools/mp2s_product_card_selftest.sh" selftest_row tools/mp2s_product_card_selftest.sh
+  step "tools   tools/mp2s_protect_scan_selftest.sh" selftest_row tools/mp2s_protect_scan_selftest.sh
+  step "tools   tools/mp2s_record_check_selftest.sh" selftest_row tools/mp2s_record_check_selftest.sh
+  step "tools   tools/mp2s_redact_check_selftest.sh" selftest_row tools/mp2s_redact_check_selftest.sh
+  step "tools   tools/mp2s_report_selftest.sh" selftest_row tools/mp2s_report_selftest.sh
+  step "tools   tools/mp2s_reset_reason_selftest.sh" selftest_row tools/mp2s_reset_reason_selftest.sh
+  step "tools   tools/mp2s_runner_transcript_selftest.sh" selftest_row tools/mp2s_runner_transcript_selftest.sh
+  step "tools   tools/mp2s_script_sim_selftest.sh" selftest_row tools/mp2s_script_sim_selftest.sh
+  step "tools   tools/mp2s_selftest_all_selftest.sh" selftest_row tools/mp2s_selftest_all_selftest.sh
+  step "tools   tools/mp2s_session_e2e_selftest.sh" selftest_row tools/mp2s_session_e2e_selftest.sh
+  step "tools   tools/mp2s_session_selftest.sh" selftest_row tools/mp2s_session_selftest.sh
+  step "tools   tools/mp2s_sim_qemu_diff_selftest.sh" selftest_row tools/mp2s_sim_qemu_diff_selftest.sh
+  step "tools   tools/mp2s_stage_selftest.py" selftest_row tools/mp2s_stage_selftest.py
+  step "tools   tools/mp2s_tree_redact_selftest.py" selftest_row tools/mp2s_tree_redact_selftest.py
+  step "tools   tools/mp2s_uimg_check_selftest.sh" selftest_row tools/mp2s_uimg_check_selftest.sh
+  step "tools   tools/mp2s_undo_order_selftest.sh" selftest_row tools/mp2s_undo_order_selftest.sh
+  step "tools   tools/mp2s_varname_check_selftest.sh" selftest_row tools/mp2s_varname_check_selftest.sh
+  step "tools   tools/mp2s_wdt_facts_check_selftest.sh" selftest_row tools/mp2s_wdt_facts_check_selftest.sh
+  step "tools   tools/mp2s_written_vars_selftest.sh" selftest_row tools/mp2s_written_vars_selftest.sh
+  step "tools   tools/pvr-hwperf/decode_selftest.sh" selftest_row tools/pvr-hwperf/decode_selftest.sh
+  step "tools   tools/redact-diff-scan-selftest.sh" selftest_row tools/redact-diff-scan-selftest.sh
+  step "tools   tools/setup-gate-host_selftest.sh" selftest_row tools/setup-gate-host_selftest.sh
+  step "tools   tools/testdata/efi_varfile_selftest.sh" selftest_row tools/testdata/efi_varfile_selftest.sh
+  step "tools   tools/vc4/vc4_selftest.py" selftest_row tools/vc4/vc4_selftest.py
+  step "tools   tools/website_check_selftest.sh" selftest_row tools/website_check_selftest.sh
+  step "tools   tools/x2_uboot_console_selftest.py" selftest_row tools/x2_uboot_console_selftest.py
+  scope drivers
+  step "tools   driver/tools/mp2-standalone/selftest.sh" selftest_row driver/tools/mp2-standalone/selftest.sh
+  step "tools   driver/tools/uboot-t6/console-check-selftest.sh" selftest_row driver/tools/uboot-t6/console-check-selftest.sh
+  step "tools   driver/tools/uboot-t6/preflight-selftest.sh" selftest_row driver/tools/uboot-t6/preflight-selftest.sh
+  scope samples
+  step "tools   tools/probes/rpi5_display/decode/decode_selftest.sh" selftest_row tools/probes/rpi5_display/decode/decode_selftest.sh
+  step "tools   tools/probes/rpi5_display/dump2png_selftest.sh" selftest_row tools/probes/rpi5_display/dump2png_selftest.sh
+  step "tools   tools/probes/rpi5_display/fwfb/selftest.sh" selftest_row tools/probes/rpi5_display/fwfb/selftest.sh
+  step "tools   tools/probes/rpi5_display/linux_ref_selftest.sh" selftest_row tools/probes/rpi5_display/linux_ref_selftest.sh
+  step "tools   tools/probes/rpi5_display/mboxdump/selftest.sh" selftest_row tools/probes/rpi5_display/mboxdump/selftest.sh
+  step "tools   tools/probes/rpi5_display/offsets_lint_selftest.sh" selftest_row tools/probes/rpi5_display/offsets_lint_selftest.sh
+  step "tools   tools/probes/rpi5_display/record_selftest.sh" selftest_row tools/probes/rpi5_display/record_selftest.sh
+  step "tools   tools/probes/rpi5_display/report_texts_selftest.sh" selftest_row tools/probes/rpi5_display/report_texts_selftest.sh
+  step "tools   tools/probes/rpi5_display/route_choice_selftest.sh" selftest_row tools/probes/rpi5_display/route_choice_selftest.sh
+  step "tools   tools/probes/rpi5_display/session/run_u3_selftest.sh" selftest_row tools/probes/rpi5_display/session/run_u3_selftest.sh
+  step "tools   tools/probes/rpi5_display/src/plane_match_selftest.sh" selftest_row tools/probes/rpi5_display/src/plane_match_selftest.sh
+  step "tools   tools/probes/rpi5_display/throttled_selftest.sh" selftest_row tools/probes/rpi5_display/throttled_selftest.sh
+  step "tools   tools/probes/rpi5_display/tryboot/render_selftest.sh" selftest_row tools/probes/rpi5_display/tryboot/render_selftest.sh
+  step "tools   tools/probes/rpi5_display/verdicts_selftest.sh" selftest_row tools/probes/rpi5_display/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_clear/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout16/frame16_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout16/hold_check_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout16/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout32/io_filter_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout32/swap_check_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_scanout32/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_triangle/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_triangle/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_wdog/verdicts_selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/display_check/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/display_check/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/display_check/triangle_selftest.sh" selftest_row tools/probes/stm32mp257f_dk/display_check/triangle_selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/env_read/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/env_read/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/linux_display_dump/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/linux_display_dump/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/ramlog/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/ramlog/selftest.sh
+  step "tools   tools/probes/stm32mp257f_dk/verdict/selftest.sh" selftest_row tools/probes/stm32mp257f_dk/verdict/selftest.sh
+  step "tools   tools/probes/verdin_imx95/imx95_scmi/check_selftest.sh" selftest_row tools/probes/verdin_imx95/imx95_scmi/check_selftest.sh
+  step "tools   tools/probes/verdin_imx95/linux_day_one/day_one_selftest.sh" selftest_row tools/probes/verdin_imx95/linux_day_one/day_one_selftest.sh
+  scope mali
+  step "tools   tools/mali/c4-check-selftest.sh" selftest_row tools/mali/c4-check-selftest.sh
+  step "tools   tools/mali/deqp-host-measure-selftest.sh" selftest_row tools/mali/deqp-host-measure-selftest.sh
+  step "tools   tools/mali/panthor/board-profile-selftest.sh" selftest_row tools/mali/panthor/board-profile-selftest.sh
+  step "tools   tools/mali/panthor/imx95-sdcard-selftest.sh" selftest_row tools/mali/panthor/imx95-sdcard-selftest.sh
+  step "tools   tools/mali/panthor/run-on-board-cc-selftest.sh" selftest_row tools/mali/panthor/run-on-board-cc-selftest.sh
+  step "tools   tools/mali/refusal-compare-selftest.sh" selftest_row tools/mali/refusal-compare-selftest.sh
+  step "tools   tools/mali/sweep-shrink-selftest.py" selftest_row tools/mali/sweep-shrink-selftest.py
+  scope vivante
+  step "tools   tools/vivante/gate_st_golden_tree_selftest.sh" selftest_row tools/vivante/gate_st_golden_tree_selftest.sh
+  step "tools   tools/vivante/gate_st_hwdb_tree_selftest.sh" selftest_row tools/vivante/gate_st_hwdb_tree_selftest.sh
+  step "tools   tools/vivante/gate_st_table_selftest.sh" selftest_row tools/vivante/gate_st_table_selftest.sh
+  step "tools   tools/vivante/gate_st_table_tree_selftest.sh" selftest_row tools/vivante/gate_st_table_tree_selftest.sh
+  step "tools   tools/vivante/gate_st_tree_selftest.sh" selftest_row tools/vivante/gate_st_tree_selftest.sh
+  step "tools   tools/vivante/mesa-etna-build_selftest.sh" selftest_row tools/vivante/mesa-etna-build_selftest.sh
+  step "tools   tools/vivante/resolve-asm-check-selftest.sh" selftest_row tools/vivante/resolve-asm-check-selftest.sh
+  scope v3d v3d71
+  step "tools   tools/v3d/check71_selftest.sh" selftest_row tools/v3d/check71_selftest.sh
+
   scope tools
   # Every self-test no row names. At `b72adb59c` (2026-11-16), 53 of the 94
   # tracked self-tests were named by no row and by no self-test that runs
@@ -3728,10 +4944,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # scope of its own path (the tools scope where the path reaches every row),
   # so a self-test is in the gate from the commit that adds it. One that needs
   # an argument has a row of its own, which names it (host-replay above).
-  # Rows run side by side: with the rest of the file system read-only, each
-  # wrote nothing outside its TMPDIR but three, which write a place of their
-  # own (build/rpi5_display/fwfb, build/v3d71/selftest, a git worktree under
-  # TMPDIR).
+  # The rows above name every self-test tracked on 2026-12-03, so the tool
+  # prints nothing on that tree: this loop runs a self-test added later until
+  # it gets a named row of its own.
   if selftests=$(python3 -I tools/check_selftests.py); then
     while IFS= read -r selftest; do
       [ -n "$selftest" ] || continue
@@ -3825,10 +5040,15 @@ step "tools   board-sudo-setup.sh --dry-run runs from a clean environment" \
 # The test knobs the "no test knob" row requires of each GPU's test-knobs
 # archive (check_knobs_absent, below); here because that row's key holds
 # them.
-KNOB_VIVANTE_SYMBOLS="gc_debug_depth_dump gc_debug_depth_tpu gc_debug_flip_experiment gc_debug_msaa gc_debug_msaa_scratch gc_debug_msaa_scratch_map
-gc_debug_msaa_scratch_zero gc_debug_narrow_la gc_debug_set_depth_tpu gc_debug_set_flip_experiment gc_debug_set_msaa
-gc_debug_set_narrow_la gc_debug_set_tiled_rt gc_debug_tiled_rt gc_debug_ts_probe gc_kick_diff_after_fence gc_kick_diff_arm_target gc_kick_diff_enable gc_kick_diff_stats"
-KNOB_POWERVR_SYMBOLS="pvr_debug_narrow_la pvr_debug_set_narrow_la pvr_debug_set_split_zs pvr_debug_split_zs"
+KNOB_VIVANTE_SYMBOLS="gc_debug_chain_open_kick gc_debug_depth_dump gc_debug_depth_tpu gc_debug_flip_experiment gc_debug_msaa gc_debug_msaa_scratch gc_debug_msaa_scratch_map
+gc_debug_msaa_scratch_zero gc_debug_narrow_la gc_debug_set_chain_open_kick gc_debug_set_depth_tpu gc_debug_set_flip_experiment gc_debug_set_msaa
+gc_debug_set_narrow_la gc_debug_set_tiled_chain gc_debug_set_tiled_rt gc_debug_set_tiled_sample gc_debug_tiled_chain gc_debug_tiled_rt gc_debug_tiled_sample gc_debug_ts_probe gc_kick_diff_after_fence gc_kick_diff_arm_target gc_kick_diff_enable gc_kick_diff_stats"
+KNOB_POWERVR_SYMBOLS="pvr_debug_narrow_la pvr_debug_set_draw_targets pvr_debug_set_narrow_la pvr_debug_set_split_zs pvr_debug_split_zs"
+# The V3D's v3d_debug_msaa and v3d_debug_set_msaa are product code (the
+# EGL 4x config switch, src/v3d/backend.rs), in both archives: the row
+# leaves them out (KNOB_V3D_PRODUCT) and requires the rest of the namespace.
+KNOB_V3D_SYMBOLS="v3d_debug_set_draw_targets"
+KNOB_V3D_PRODUCT='^v3d_debug_(set_)?msaa$'
 RELEASE_KEY_PATHS=(Cargo.toml Cargo.lock ':(glob)**/Cargo.toml' build.rs src capi include tests/reference
   driver/rust/src/errno_numbers.rs driver/compat driver/src/pvr/generated third_party/mesa-26.2.1
   tools/precompile tools/shaders tools/yakogl-tools/src/shc_print.rs)
@@ -3840,7 +5060,7 @@ key_release_archives() {
   key_table build/precompiled/check-gc7000.rs
   declare -f table_symbols mesa_reference_symbols knob_symbols knob_sets dep_info_within release_artifact artifact_dep_info
   declare -f artefact_worker check_no_mesa_reference
-  echo "quick $QUICK; knobs $KNOB_VIVANTE_SYMBOLS / $KNOB_POWERVR_SYMBOLS"
+  echo "quick $QUICK; knobs $KNOB_VIVANTE_SYMBOLS / $KNOB_POWERVR_SYMBOLS / $KNOB_V3D_SYMBOLS (product $KNOB_V3D_PRODUCT)"
 }
 
 # dep_info_within <file.d>: every input cargo's dep-info lists for an archive
@@ -4071,6 +5291,7 @@ check_no_mesa_reference() {
   fi
   dir=$(cargo metadata --no-deps --format-version 1 |
     python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')/check-artefact || return 1
+  row_private "$dir"
   out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
   # No more workers than compiler slots: a worker past the first waits for a
   # token, and a serial run has one slot less in the FIFO than it has slots.
@@ -4114,36 +5335,38 @@ step "no Mesa reference in the artefact" check_no_mesa_reference
 # has knobs: the C archive a product image links (yakogl-capi with the
 # Zephyr image's features, the in-process compiler and no table) must define
 # no symbol of its knob namespace -- the GC7000's gc_debug_*, gc_perf_* and
-# gc_kick_diff_*, the PowerVR's pvr_debug_* -- and no gl_test_* symbol (the
-# gl_test runner's, `gl-test-runner`), and the same archive with
-# `test-knobs`, what gl_test links on the i.MX8MP and the AM62P, must define
-# exactly the knobs, which is the control: a pattern that stopped matching
-# would find neither. Exact sets, so a new `#[no_mangle]` switch in the
-# namespace fails here until it is moved behind the feature and listed. The
-# namespace is the contract: a switch outside it is product code and is not
-# this row's (the PowerVR's in-process compiler keeps its pvr_native_* and
-# pvr_proj_* switches in product code and may gain one without touching this
-# row).
-# KNOB_VIVANTE_SYMBOLS, KNOB_POWERVR_SYMBOLS: defined with the release
-# archives' key, above.
-# knob_symbols <features> <awk pattern>: the archive's defined globals that
-# match
+# gc_kick_diff_*, the PowerVR's pvr_debug_*, the V3D's v3d_debug_* -- and no
+# gl_test_* symbol (the gl_test runner's, `gl-test-runner`), and the same
+# archive with `test-knobs`, what gl_test links on the i.MX8MP, the AM62P
+# and the Pi 4, must define exactly the knobs, which is the control: a
+# pattern that stopped matching would find neither. Exact sets, so a new `#[no_mangle]` switch in
+# the namespace fails here until it is moved behind the feature and listed.
+# The namespace is the contract: a switch outside it is product code and is
+# not this row's (the PowerVR's in-process compiler keeps its pvr_native_*
+# and pvr_proj_* switches in product code and may gain one without touching
+# this row). The one exception inside a namespace is named by its pattern
+# (KNOB_V3D_PRODUCT: the V3D's v3d_debug_msaa and v3d_debug_set_msaa).
+# KNOB_VIVANTE_SYMBOLS, KNOB_POWERVR_SYMBOLS, KNOB_V3D_SYMBOLS and
+# KNOB_V3D_PRODUCT: defined with the release archives' key, above.
+# knob_symbols <features> <awk pattern> [<awk pattern left out>]: the
+# archive's defined globals that match the first pattern and not the second
 knob_symbols() {
   local lib
   lib=$(release_artifact yakogl_capi .a -p yakogl-capi --release --no-default-features --features "$1") || return 1
   dep_info_within "$(artifact_dep_info "$lib")" || return 1
   nm --defined-only -g "$lib" 2>/dev/null |
-    awk -v pat="$2" 'NF == 3 && $3 ~ pat { print $3 }' | sort -u
+    awk -v pat="$2" -v skip="${3:-^\$}" 'NF == 3 && $3 ~ pat && $3 !~ skip { print $3 }' | sort -u
 }
 
-# knob_sets <gpu> <awk pattern> <knobs>: the product archive of gpu-<gpu>
-# defines no symbol matching the pattern, and its test-knobs archive exactly
-# <knobs>
+# knob_sets <gpu> <awk pattern> <knobs> [<product switches>]: the product
+# archive of gpu-<gpu> defines no symbol matching the pattern, and its
+# test-knobs archive exactly <knobs>; symbols matching the optional
+# <product switches> pattern are product code and left out of both
 knob_sets() {
-  local gpu="$1" pat="$2" product knobs want_knobs
+  local gpu="$1" pat="$2" skip="${4:-^\$}" product knobs want_knobs
   local base="osal-zephyr,gpu-$gpu,shaderc-online,no-shader-table"
-  product=$(knob_symbols "$base" "$pat") || return 1
-  knobs=$(knob_symbols "$base,test-knobs" "$pat") || return 1
+  product=$(knob_symbols "$base" "$pat" "$skip") || return 1
+  knobs=$(knob_symbols "$base,test-knobs" "$pat" "$skip") || return 1
   want_knobs=$(printf '%s\n' $3 | sort -u)
   if [ "$knobs" != "$want_knobs" ]; then
     echo "$gpu: the test-knobs archive's $pat symbols are not the expected set:"
@@ -4163,9 +5386,10 @@ knob_sets() {
 check_knobs_absent() {
   knob_sets vivante '^(gc_(debug|perf|kick_diff)_|gl_test_)' "$KNOB_VIVANTE_SYMBOLS" || return 1
   knob_sets powervr '^(pvr_debug_|gl_test_)' "$KNOB_POWERVR_SYMBOLS" || return 1
+  knob_sets v3d '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT" || return 1
 }
 
-scope pvr vivante
+scope pvr vivante v3d
 uses w:release
 rowkey key_release_archives
 step "no test knob in the artefact" check_knobs_absent
@@ -4269,6 +5493,8 @@ step "tools   board.sh dry-run matrix and replays" no_board_env tools/board_self
 # No input key: it runs the runner on fake images every time, as the row above.
 scope tools
 step "tools   board-stm32mp2.sh dry-run matrix, env edits and replays" tools/board_stm32mp2_selftest.sh
+step "tools   board.sh BOARD_UART=rfc2217:// for pi4, am62p and imx8mp (fake RFC 2217 server)" tools/board_rfc2217_selftest.sh
+step "tools   uart_rfc2217.py client (fake RFC 2217 server)" tools/uart_rfc2217_selftest.sh
 # The STM32MP257F-DK's U-Boot one-shot (driver/tools/uboot-mp2, docs/notes/
 # stm32mp257f-dk-uboot-boot.md), without a board: the scripts and their
 # mkimage step (selftest.sh; without U-Boot's mkimage on PATH it counts the
@@ -4282,6 +5508,12 @@ scope tools
 step "tools   uboot-mp2 oneshot.sh dry-run matrix and replays" driver/tools/uboot-mp2/oneshot_selftest.sh
 scope tools
 step "tools   mp2_uboot_console.py: typed one-shot and phase scan" python3 -I tools/mp2_uboot_console.py --self-test
+# the DK U-Boot run's record and note checks: each runs its own synthetic
+# cases (57 checks; 19 cases). Not named *selftest.*, so no automatic row.
+scope tools
+step "tools   mp2_uboot_record_check.py --self-test (a DK U-Boot run record's evidence)" python3 -I tools/mp2_uboot_record_check.py --self-test
+scope tools
+step "tools   mp2_uboot_note_check.py --self-test (the note's Board run section)" python3 -I tools/mp2_uboot_note_check.py --self-test
 scope tools
 step "tools   uboot_env.py on the DK's environment layout" python3 -I tools/uboot_env_mp2_selftest.py
 # The DK one-shot scripts in real U-Boot v2023.10 on QEMU (driver/tools/
@@ -4296,8 +5528,10 @@ mp2_qemu_row() {
   printf '%s\n' "$out"
   [ "$status" -eq 0 ] || return "$status"
   if printf '%s\n' "$out" | grep -q '^run.sh: skip:'; then
+    # run_row reads the marker only when the row's command fails (as
+    # v3d71_checks): with `return 0` the skip was counted ok.
     : > "$ROWS/$ROW_SEQ.gap"
-    return 0
+    return 77
   fi
   printf '%s\n' "$out" | grep -Eq '^run.sh: [0-9]+ ok, 0 failed' || {
     echo "uboot-mp2 qemu: no 'run.sh: N ok, 0 failed' line"
@@ -4413,14 +5647,17 @@ step "clippy  yakogl-drivers" cargo clippy -p yakogl-drivers --all-features --al
 # and this row did not see it). So clippy each feature set an image or a
 # knob builds, alone, with -D warnings: none, each SoC, the PowerVR rgxlayer
 # alone and as the AM62P builds it, with each opt-in knob and both, the
-# i.MX 8M Plus GC7000 side, and the NanoPC-T6's (rk3588, mali: the watchdog
-# glue, the GPU power-on, the Z3 firmware). The V3D has no feature in this
+# i.MX 8M Plus GC7000 side, the NanoPC-T6's (rk3588, mali: the watchdog
+# glue, the GPU power-on, the Z3 firmware), the i.MX 95's GPU power-on
+# over SCMI (imx95), and the Verdin iMX95's Mali image (imx95, rk3588,
+# mali: yd_imx95_osal_up over the T6's OSAL). The V3D has no feature in this
 # crate (its driver is C, driver/src/v3d). A new feature or knob joins this
 # list.
 drivers_clippy_arms() {
   local f
   for f in "" imx8mp am62p pvr am62p,pvr am62p,pvr,pvr-fine-wait am62p,pvr,pvr-kick-times \
-    am62p,pvr,pvr-fine-wait,pvr-kick-times am62p,pvr,pvr-grow-scene imx8mp,vivante rk3588,mali; do
+    am62p,pvr,pvr-fine-wait,pvr-kick-times am62p,pvr,pvr-grow-scene imx8mp,vivante rk3588,mali imx95 \
+    imx95,rk3588,mali; do
     echo "== yakogl-drivers features [$f]"
     cargo clippy -p yakogl-drivers --no-default-features --features "$f" --all-targets -- -D warnings ||
       { echo "clippy refused yakogl-drivers features [$f]"; return 1; }
@@ -4469,11 +5706,13 @@ scope drivers pvr vivante
 # builds core for it; with neither the row is a gap. The feature sets an image
 # builds: all SoC drivers; the AM62P's (the GPU's rgxlayer and the display
 # path); the i.MX 8M Plus GC7000 kernel side (gpu::vivante); the NanoPC-T6's
-# (rk3588, mali, as driver/zephyr/CMakeLists.txt builds it); and
+# (rk3588, mali, as driver/zephyr/CMakeLists.txt builds it); the i.MX 95's
+# GPU power-on over SCMI (imx95, soc::imx95) and the Verdin iMX95's Mali
+# image (imx95, rk3588, mali); and
 # none (only the SoC-independent I2C driver, ip::sn65dsi8x).
 drivers_softfloat_check() {
   local t=aarch64-unknown-none-softfloat f
-  for f in imx8mp,am62p,pvr,vivante am62p,pvr imx8mp,vivante rk3588,mali ""; do
+  for f in imx8mp,am62p,pvr,vivante am62p,pvr imx8mp,vivante rk3588,mali imx95 imx95,rk3588,mali ""; do
     if rustup target list --installed 2>/dev/null | grep -qx "$t"; then
       cargo check -p yakogl-drivers --no-default-features --features "$f" --target "$t" || return 1
     else
@@ -4541,6 +5780,7 @@ zephyr_werror_image() {
   esac
   mods=$(PATH="$ZEPHYR_WS/.venv/bin:$PATH" tools/cts/zephyr-modules.sh "$ZEPHYR_WS") || return 1
   mkdir -p build/zephyr-werror
+  row_private "$dir" # read by this row only, and built pristine (-p always)
   if ! (cd "$ZEPHYR_WS" && PATH="$ZEPHYR_WS/.venv/bin:$PATH" ZEPHYR_BASE="$ZEPHYR_WS/zephyr" \
     west build -p always -b "$board" -d "$root/$dir" "$src" -- \
     "-DZEPHYR_MODULES=$mods" "-DYAKOGL_DIR=$root" -DYAKOGL_WERROR=ON "$@") >"$log" 2>&1 </dev/null; then
@@ -4569,9 +5809,9 @@ zephyr_werror_image() {
 # gc_triangle makes no GL call, so no present hook is linked: its image rows
 # leave that check out.
 zephyr_triangle_image() { NO_PRESENT_CHECK=1 zephyr_werror_image "$@"; }
-# Every Zephyr image under tools/probes/rpi_5/ (a directory with a
-# CMakeLists.txt and a prj.conf: rpi5_hello, rpi5_wdog, rpi5_dtb, rpi5_ident,
-# rpi5_clear as present), built for rpi_5 with -Werror on our C files. One
+# Every Zephyr image under tools/probes/rpi_5/ (each directory with a
+# CMakeLists.txt and a prj.conf, whichever probes are there: no fixed list;
+# common/ has neither file), built for rpi_5 with -Werror on our C files. One
 # row for all of them, so a new probe needs no new row.
 zephyr_rpi5_probe_images() {
   local d name n=0
@@ -4651,6 +5891,18 @@ zephyr_direct_images() {
     echo "the AM62P loader has no linked payload"
     return 1
   }
+  # The Verdin iMX95's (docs/notes/imx95-direct-boot.md, section 5): BL33 at
+  # 0x90200000 with the counted way back (BOOT_STAGE2_COUNT) and the board
+  # glue's WDOG3 arming linked.
+  zephyr_werror_image verdin_imx95/mimx9596/a55 boot_stage2 imx95-boot-stage2 \
+    "-DBOOT_STAGE2_PAYLOAD=$v/ok-deflate-small.img" || return 1
+  local s95
+  s95=$(nm --defined-only build/zephyr-werror/imx95-boot-stage2/zephyr/zephyr.elf) || return 1
+  for s in bs2_payload_start bs2_count_run bs2_count_back yd_wdog32_arm verdin_imx95_reset; do
+    grep -q " $s\$" <<<"$s95" || { echo "the Verdin iMX95 loader does not link $s"; return 1; }
+  done
+  grep -q '^CONFIG_SRAM_BASE_ADDRESS=0x90200000$' build/zephyr-werror/imx95-boot-stage2/zephyr/.config ||
+    { echo "the Verdin iMX95 loader is not linked at 0x90200000 (BL33)"; return 1; }
 }
 # The NanoPC-T6 image (Z1): it builds, and its watchdog glue is in it: the
 # EARLY hook resets the GIC's EOI mode, the report, the feeder, and the image
@@ -4680,13 +5932,18 @@ zephyr_nanopc_t6_image() {
 # tools/probes/nanopc_t6/<name> by default; <name> also names the row's own
 # copy of the header.
 zephyr_nanopc_t6_fw_image() {
+  mali_csffw_header "$1" "$2" || return 1
+  zephyr_werror_image nanopc_t6 "${3:-tools/probes/nanopc_t6/$2}" "${4:-nanopc_$2}"
+}
+# mali_csffw_header <fw> <name>: driver/src/fw/mali_csffw_blob.h made from
+# <fw> when it is there, as above (<name> names this row's own copy).
+mali_csffw_header() {
   local f="$1" probe="$2" h=driver/src/fw/mali_csffw_blob.h t="build/zephyr-werror/mali_csffw_blob.$2.h"
   if [ -f "$f" ]; then
     mkdir -p build/zephyr-werror
     bash driver/tools/mkmalifw.sh "$f" "$t" || return 1
     cmp -s "$t" "$h" || { mkdir -p "${h%/*}" && cp "$t" "$h.$probe.new" && mv "$h.$probe.new" "$h"; } || return 1
   fi
-  zephyr_werror_image nanopc_t6 "${3:-tools/probes/nanopc_t6/$probe}" "${4:-nanopc_$probe}"
 }
 # A GL image on the NanoPC-T6's Mali, <fw> <sample> <build name> (gl_test:
 # driver/samples/zephyr/gl_test, boards/nanopc_t6.conf; examples/triangle:
@@ -4717,6 +5974,172 @@ zephyr_nanopc_t6_mali_image() {
   carve=$(sed -n 's/^CONFIG_YAKOGL_MALI_CARVEOUT_BYTES=//p' "$dir/zephyr/.config")
   [ -n "$carve" ] && [ "$size" -lt "$carve" ] || {
     echo "zephyr.bin is $size bytes, not under the carve-out's ${carve:-?}: the file holds the GPU's memory"
+    return 1
+  }
+}
+# examples/triangle on the Verdin iMX95 (i.MX 95, Mali-G310; the board
+# driver/boards/toradex/verdin_imx95, the glue driver/zephyr/lib/board/
+# verdin_imx95): built only, no board yet (docs/standalone-boot.md, "Toradex
+# Verdin iMX95"). It builds for the Mali with the board layer and the CSF
+# firmware embedded (the T6's file, $1, made into the header as
+# zephyr_nanopc_t6_fw_image does), and the image is what that section's
+# U-Boot route would load: the RAM footprint (the AArch64 header's
+# image_size) inside zephyr,sram; the GPU's bring-up in it (the firmware's
+# line and the SCMI power-on's lines, once each; no "STUB:" line about the
+# GPU); the screen in it on its default output, the X12 LVDS display
+# (CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY and _DISPLAY_X12_LVDS, the board
+# layer's display lines once each and the X12 line, verdin_imx95_lvds.c,
+# yd_imx95_lvds_up linked, and no "no display yet" refusal); and WDOG3's
+# (driver/zephyr/lib/board/verdin_imx95/verdin_imx95_wdog.c): its armed line
+# and the board layer's "board: watchdog armed" once each, its arming entry
+# (ip::wdog32's yd_wdog32_arm) linked, and no "STUB:" line about the watchdog;
+# and the record without a console (CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM,
+# verdin_imx95_record.c): its sink line once and the BBM store
+# (yd_imx95_bbm_record_store, soc::imx95::bbm) linked, the record
+# tools/board.sh imx95 reads back from Linux (docs/standalone-boot.md).
+zephyr_verdin_imx95_triangle_image() {
+  local dir=build/zephyr-werror/verdin_imx95-triangle bin footprint window line n
+  mali_csffw_header "$1" verdin_imx95-triangle || return 1
+  zephyr_werror_image verdin_imx95/mimx9596/a55 examples/triangle verdin_imx95-triangle || return 1
+  bin="$dir/zephyr/zephyr.bin"
+  grep -q '^CONFIG_YAKOGL_GPU_MALI=y$' "$dir/zephyr/.config" || { echo "the image is not built for the Mali"; return 1; }
+  grep -q '^CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y$' "$dir/zephyr/.config" ||
+    { echo "the image has no display (CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY)"; return 1; }
+  grep -q '^CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X12_LVDS=y$' "$dir/zephyr/.config" ||
+    { echo "the image's screen is not the X12 LVDS display (CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X12_LVDS)"; return 1; }
+  grep -q '^CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM=y$' "$dir/zephyr/.config" ||
+    { echo "the image keeps no record in the BBM GPRs (CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM)"; return 1; }
+  footprint=$(od -A n -t u8 -j 16 -N 8 "$bin" | tr -d ' ')
+  window=$(sed -n 's/^CONFIG_SRAM_SIZE=//p' "$dir/zephyr/.config")
+  [ -n "$window" ] && [ "$footprint" -le $((window * 1024)) ] || {
+    echo "the image needs $footprint bytes of RAM, zephyr,sram has ${window:-?} KiB"
+    return 1
+  }
+  for line in 'verdin_imx95: WDOG3 armed: CS 0x%08x' 'board: watchdog armed' \
+    'verdin_imx95: CSF firmware %u bytes embedded' \
+    'verdin_imx95: GPU on over SCMI: ' 'verdin_imx95: the SCMI power-on stopped: ' \
+    'verdin_imx95: display up: ' 'verdin_imx95: display stopped: ' \
+    'verdin_imx95: display: X12 LVDS' \
+    'verdin_imx95: record sink: BBM GPR4..7 over SCMI (%s)'; do
+    n=$(strings -n 20 "$bin" | grep -cF "$line") || true
+    [ "$n" = 1 ] || { echo "zephyr.bin carries '$line' ${n:-0} times, not once"; return 1; }
+  done
+  n=$(strings -n 20 "$bin" | grep -c 'verdin_imx95: STUB: .*\(Mali\|watchdog\)') || true
+  [ "${n:-0}" = 0 ] || { echo "zephyr.bin still carries a Mali or watchdog STUB line"; return 1; }
+  n=$(strings -n 20 "$bin" | grep -c 'verdin_imx95: no display yet') || true
+  [ "${n:-0}" = 0 ] || { echo "zephyr.bin still carries the no-display refusal"; return 1; }
+  nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_wdog32_arm$' ||
+    { echo "zephyr.elf does not link yd_wdog32_arm (WDOG3's arming)"; return 1; }
+  nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_imx95_bbm_record_store$' ||
+    { echo "zephyr.elf does not link yd_imx95_bbm_record_store (the record's BBM sink)"; return 1; }
+  nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_imx95_lvds_up$' ||
+    { echo "zephyr.elf does not link yd_imx95_lvds_up (the X12 picture)"; return 1; }
+}
+# Every Zephyr image under tools/probes/verdin_imx95/ (a directory with a
+# CMakeLists.txt and a prj.conf: imx95_wdog, imx95_scmi, imx95_ident,
+# imx95_fw, imx95_dsi_ids, imx95_lvds_ids as present;
+# tools/probes/verdin_imx95/README.md),
+# built for the Verdin iMX95's A55 with -Werror on our C files: built only,
+# the board is not in the farm. One row for all of them, so a new probe needs
+# no new row. imx95_fw embeds the CSF firmware ($1, made into the header as
+# the triangle row does). Each image carries the WDOG3 arming of the board
+# glue (yd_wdog32_arm linked, "board: watchdog armed" once) and its probe's
+# verdict lines; imx95_wdog alone is built with the feeding off.
+zephyr_verdin_imx95_probe_images() {
+  local d name n=0 dir bin c
+  mali_csffw_header "$1" verdin_imx95-probes || return 1
+  for d in tools/probes/verdin_imx95/*/; do
+    d=${d%/}
+    [ -f "$d/CMakeLists.txt" ] && [ -f "$d/prj.conf" ] || continue
+    name=${d##*/}
+    dir=build/zephyr-werror/verdin_imx95-$name
+    bin=$dir/zephyr/zephyr.bin
+    zephyr_werror_image verdin_imx95/mimx9596/a55 "$d" "verdin_imx95-$name" ||
+      { echo "verdin_imx95 probe $name did not build"; return 1; }
+    nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_wdog32_arm$' ||
+      { echo "$name: zephyr.elf does not link yd_wdog32_arm (WDOG3's arming)"; return 1; }
+    c=$(strings -n 20 "$bin" | grep -cF 'board: watchdog armed') || true
+    [ "$c" = 1 ] || { echo "$name: zephyr.bin carries 'board: watchdog armed' ${c:-0} times, not once"; return 1; }
+    c=$(strings -n 8 "$bin" | grep -cE "^$name: (PASS|FAIL)") || true
+    [ "${c:-0}" -gt 0 ] || { echo "$name: zephyr.bin carries no '$name: PASS' or '$name: FAIL' line"; return 1; }
+    if [ "$name" = imx95_wdog ]; then
+      grep -q '^# CONFIG_YAKOGL_VERDIN_IMX95_WDOG_FEED is not set$' "$dir/zephyr/.config" ||
+        { echo "imx95_wdog is built with WDOG3 fed: its pass is the unfed reset"; return 1; }
+    elif grep -q '^# CONFIG_YAKOGL_VERDIN_IMX95_WDOG_FEED is not set$' "$dir/zephyr/.config"; then
+      echo "$name is built with WDOG3 unfed: only imx95_wdog may be"; return 1
+    fi
+    n=$((n + 1))
+  done
+  [ "$n" -gt 0 ] || { echo "no verdin_imx95 probe image under tools/probes/verdin_imx95/"; return 1; }
+}
+# gl_test on the Verdin iMX95's Mali-G310 (driver/samples/zephyr/gl_test with
+# verdin_imx95.conf after the board layer's app.conf, ../common/
+# verdin_imx95.cmake; src/main_mali.c, the T6's main): built only, no board
+# yet (docs/notes/pre-study-imx95.md, B5). It builds with the firmware
+# embedded ($1, as the triangle row), and the image is a read-back image the
+# U-Boot route would load: the board layer on, the display off
+# (CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY not y, no display line in the file), the
+# RAM footprint (the AArch64 header's image_size) inside zephyr,sram, the file
+# smaller than the carve-out (the OSAL's memory is .noinit, not in zephyr.bin),
+# the build line, the GPU's bring-up lines and WDOG3's armed line once each,
+# and the record's BBM sink (board-sh's verdin_imx95_record.c) linked.
+zephyr_verdin_imx95_gltest_image() {
+  local dir=build/zephyr-werror/verdin_imx95-gl_test bin footprint size window carve line n
+  mali_csffw_header "$1" verdin_imx95-gl_test || return 1
+  zephyr_werror_image verdin_imx95/mimx9596/a55 gl_test verdin_imx95-gl_test || return 1
+  bin="$dir/zephyr/zephyr.bin"
+  grep -q '^CONFIG_YAKOGL_GPU_MALI=y$' "$dir/zephyr/.config" || { echo "the image is not built for the Mali"; return 1; }
+  grep -q '^CONFIG_YAKOGL_BOARD_VERDIN_IMX95=y$' "$dir/zephyr/.config" ||
+    { echo "the image has no board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95)"; return 1; }
+  # the record's sink: board_finish() stores the last record through
+  # board_sink_store(), which verdin_imx95_record.c makes the BBNSM GPR4..7
+  grep -q '^CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM=y$' "$dir/zephyr/.config" ||
+    { echo "the image has no BBM record sink (CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM)"; return 1; }
+  nm --defined-only "$dir/zephyr/zephyr.elf" | grep -q ' yd_imx95_bbm_record_store$' ||
+    { echo "zephyr.elf does not link yd_imx95_bbm_record_store (the record's BBM sink)"; return 1; }
+  if grep -q '^CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y$' "$dir/zephyr/.config"; then
+    echo "the read-back image brings the display up (CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y)"
+    return 1
+  fi
+  footprint=$(od -A n -t u8 -j 16 -N 8 "$bin" | tr -d ' ')
+  size=$(stat -c %s "$bin")
+  window=$(sed -n 's/^CONFIG_SRAM_SIZE=//p' "$dir/zephyr/.config")
+  [ -n "$window" ] && [ "$footprint" -le $((window * 1024)) ] || {
+    echo "the image needs $footprint bytes of RAM, zephyr,sram has ${window:-?} KiB"
+    return 1
+  }
+  carve=$(sed -n 's/^CONFIG_YAKOGL_MALI_CARVEOUT_BYTES=//p' "$dir/zephyr/.config")
+  [ -n "$carve" ] && [ "$size" -lt "$carve" ] || {
+    echo "zephyr.bin is $size bytes, not under the carve-out's ${carve:-?}: the file holds the GPU's memory"
+    return 1
+  }
+  for line in 'vi95_gl_test: build %s' 'verdin_imx95: WDOG3 armed: CS 0x%08x' 'board: watchdog armed' \
+    'verdin_imx95: CSF firmware %u bytes embedded' \
+    'verdin_imx95: GPU on over SCMI: ' 'verdin_imx95: the SCMI power-on stopped: '; do
+    n=$(strings -n 20 "$bin" | grep -cF "$line") || true
+    [ "$n" = 1 ] || { echo "zephyr.bin carries '$line' ${n:-0} times, not once"; return 1; }
+  done
+  n=$(strings -n 20 "$bin" | grep -cF 'verdin_imx95: display up: ') || true
+  [ "${n:-0}" = 0 ] || { echo "zephyr.bin carries the display's bring-up line: the panel is in the image"; return 1; }
+}
+# glmark2-es2 for the Verdin iMX95 (driver/samples/zephyr/glmark2 with
+# boards/verdin_imx95_mimx9596_a55.conf): it builds with the firmware embedded
+# ($1) from the glmark2 checkout GLMARK2_SRC, for the Mali with the board layer
+# and the panel on, the RAM footprint inside zephyr,sram.
+zephyr_verdin_imx95_glmark2_image() {
+  local dir=build/zephyr-werror/verdin_imx95-glmark2 bin footprint window
+  mali_csffw_header "$1" verdin_imx95-glmark2 || return 1
+  zephyr_werror_image verdin_imx95/mimx9596/a55 glmark2 verdin_imx95-glmark2 "-DGLMARK2_SRC=$GLMARK2_SRC" || return 1
+  bin="$dir/zephyr/zephyr.bin"
+  grep -q '^CONFIG_YAKOGL_GPU_MALI=y$' "$dir/zephyr/.config" || { echo "the image is not built for the Mali"; return 1; }
+  grep -q '^CONFIG_YAKOGL_BOARD_VERDIN_IMX95=y$' "$dir/zephyr/.config" ||
+    { echo "the image has no board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95)"; return 1; }
+  grep -q '^CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y$' "$dir/zephyr/.config" ||
+    { echo "the glmark2 image runs on the panel: CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY is not y"; return 1; }
+  footprint=$(od -A n -t u8 -j 16 -N 8 "$bin" | tr -d ' ')
+  window=$(sed -n 's/^CONFIG_SRAM_SIZE=//p' "$dir/zephyr/.config")
+  [ -n "$window" ] && [ "$footprint" -le $((window * 1024)) ] || {
+    echo "the image needs $footprint bytes of RAM, zephyr,sram has ${window:-?} KiB"
     return 1
   }
 }
@@ -4814,7 +6237,7 @@ if [ "$QUICK" -eq 0 ]; then
       zephyr_triangle_rust_image rpi_4b rpi4-triangle-rust
     scope pvr vivante drivers samples tools
     needs_pvr_fw_blob
-    step "zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), boot_stage2 for both, -Werror" \
+    step "zephyr  direct-boot images: am62p and imx8mp triangle (direct variants), boot_stage2 for both and for verdin_imx95, -Werror" \
       zephyr_direct_images
     scope drivers samples
     step "zephyr  nanopc_t6 t6_hello image (Z1, the watchdog glue), -Werror on our C files" \
@@ -4859,6 +6282,34 @@ if [ "$QUICK" -eq 0 ]; then
     needs_mali_csffw
     step "zephyr  nanopc_t6 examples/triangle image (Mali, the board layer), -Werror on our C files, fits the kexec window" \
       zephyr_nanopc_t6_mali_image "$mali_csffw" examples/triangle nanopc_t6-triangle
+    # examples/triangle on the Verdin iMX95's A55 (Mali-G310): built only,
+    # with the same firmware embedded: the same gap without it.
+    scope mali drivers samples
+    needs_mali_csffw
+    step "zephyr  verdin_imx95 examples/triangle image (Mali-G310, built only), -Werror on our C files" \
+      zephyr_verdin_imx95_triangle_image "$mali_csffw"
+    # The Verdin iMX95's first-session probes (tools/probes/verdin_imx95):
+    # imx95_fw embeds the same firmware, the same gap without it.
+    needs_mali_csffw
+    step "zephyr  verdin_imx95 probe images (tools/probes/verdin_imx95/*, built only), -Werror on our C files" \
+      zephyr_verdin_imx95_probe_images "$mali_csffw"
+    # gl_test on the Verdin iMX95's Mali-G310 (read-back, no display): the
+    # same firmware, the same gap.
+    scope mali gltest drivers samples
+    needs_mali_csffw
+    step "zephyr  verdin_imx95 gl_test image (Mali-G310, read-back, built only), -Werror on our C files" \
+      zephyr_verdin_imx95_gltest_image "$mali_csffw"
+    # glmark2-es2 on the Verdin iMX95's Mali-G310 (driver/samples/zephyr/
+    # glmark2, boards/verdin_imx95_mimx9596_a55.conf): built only. It needs
+    # the same firmware and a glmark2 checkout (GLMARK2_SRC); without either
+    # the row is a gap naming it (one gap at a time: the glmark2 tree wins).
+    scope mali drivers samples
+    needs_mali_csffw
+    if [ ! -f "${GLMARK2_SRC-}/src/default-benchmarks.h" ]; then
+      needs "${GLMARK2_SRC-}/src/default-benchmarks.h" "no glmark2 checkout at GLMARK2_SRC='${GLMARK2_SRC-}' (set GLMARK2_SRC; tools/cts/deps-env.sh --build GLMARK2_SRC)"
+    fi
+    step "zephyr  verdin_imx95 glmark2 image (Mali-G310, panel on, built only), -Werror on our C files" \
+      zephyr_verdin_imx95_glmark2_image "$mali_csffw"
     scope drivers samples
     step "zephyr  rpi_5 probe images (tools/probes/rpi_5/*), -Werror on our C files" \
       zephyr_rpi5_probe_images
@@ -5086,6 +6537,116 @@ if [ "$QUICK" -eq 0 ]; then
   fi
 fi
 
+# The V3D 7.1 (Raspberry Pi 5) online back end over the shader sets P13 meets
+# on the board (plan #386): glmark2-es2's corpus, the dEQP-GLES2 shader
+# library and the dEQP-GLES2 programs a host run harvests. Each test compiles
+# every program through chain71 and checks each word with codec71 and
+# verify71 against its pins. A missing corpus is a gap naming its knob, never
+# a pass: the row sets the test's variable, and a test whose variable names
+# no corpus fails instead of skipping; a run that printed the test's skip
+# line anyway fails the row too. Plain `cargo test`, not cargo_test: the
+# corpora are outside git, so no key of cargo_test covers them.
+# corpus71_test <test> <skip line> <VAR=value>: the row's cargo test, its
+# summary on the log and its whole output in build/check/<test>.log.
+corpus71_test() {
+  local t=$1 skipped=$2 kv=$3 log="build/check/$1.log" status
+  mkdir -p build/check || return 1
+  env "$kv" cargo test --no-default-features --features "$V3D_CONFIG" --test "$t" -- --nocapture >"$log" 2>&1
+  status=$?
+  grep -E '^(test result|shaderc71 [a-z0-9 ]+: [0-9]|refused|mismatched|  7\.1-only)|panicked|FAILED' "$log" | head -40
+  [ "$status" -eq 0 ] || { echo "cargo test --test $t exited $status (the whole output: $log)"; return 1; }
+  if grep -qF "$skipped" "$log"; then
+    echo "$t skipped its corpus although ${kv%%=*} was set: the corpus was NOT compiled (the whole output: $log)"
+    return 1
+  fi
+}
+# glmark2: GLMARK2_CORPUS is build/glmark2-host/shaders when the glmark2
+# corpus row above is in this run (it writes the tree, w:tree, so this row,
+# r:tree like every row, runs after it). Otherwise this row generates the
+# corpus from GLMARK2_SRC itself, with that row's run.sh line, into a
+# directory of its own, so that it never reads a corpus an earlier run left.
+shaderc71_gm2_reuse=0
+if [ "$QUICK" -eq 0 ] && [ -n "${GLMARK2_SRC-}" ] && [ -d "${GLMARK2_SRC-}/src" ]; then
+  scope pvr vivante v3d tools
+  tests_row glmark2_corpus
+  wanted && shaderc71_gm2_reuse=1
+  tests_row
+fi
+shaderc71_glmark2_tests() {
+  local corpus=build/glmark2-host/shaders
+  if [ "$shaderc71_gm2_reuse" -eq 0 ]; then
+    corpus=build/glmark2-host71/shaders
+    GM2_WRITE=0 tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/glmark2-host71 powervr vivante \
+      >build/glmark2-host71.log 2>&1 || { tail -20 build/glmark2-host71.log; return 1; }
+  fi
+  [ -f "$corpus/index.txt" ] || { echo "no $corpus/index.txt: the glmark2 corpus was not generated"; return 1; }
+  corpus71_test shaderc71_glmark2_corpus "SKIP shaderc71_glmark2_corpus" "GLMARK2_CORPUS=$PWD/$corpus"
+}
+if [ "$QUICK" -eq 0 ]; then
+  scope v3d v3d71 precompile tools
+  tests_row shaderc71_glmark2_corpus
+  if [ -n "${GLMARK2_SRC-}" ] && [ -d "${GLMARK2_SRC-}/src" ]; then
+    mkdir -p build
+    step "test    glmark2 corpus at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_glmark2_corpus.rs)" shaderc71_glmark2_tests
+  else
+    gap "shaderc71_glmark2_corpus: no glmark2 tree at GLMARK2_SRC='${GLMARK2_SRC-}' to generate GLMARK2_CORPUS from (tools/cts/deps-env.sh --build GLMARK2_SRC): the glmark2 shaders were NOT compiled at 7.1"
+    tests_row
+  fi
+  scope v3d v3d71 precompile tools
+  tests_row shaderc71_es2_corpus
+  if ls "${CORPUS71_ES2_DIR:-/nonexistent}"/*.test >/dev/null 2>&1; then
+    step "test    dEQP-GLES2 shader library at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_es2_corpus.rs)" \
+      corpus71_test shaderc71_es2_corpus "DEQP_GLES2_TEST_DIR is not set" "DEQP_GLES2_TEST_DIR=$CORPUS71_ES2_DIR"
+  else
+    gap "shaderc71_es2_corpus: no dEQP GLES2 shader library at DEQP_GLES2_TEST_DIR='$CORPUS71_ES2_DIR' (tools/cts/deps-env.sh --build DEQP_GLES2_TEST_DIR): the library was NOT compiled at 7.1"
+    tests_row
+  fi
+  scope v3d v3d71 precompile tools
+  tests_row shaderc71_deqp_programs
+  if [ -f "${CORPUS71_PROGRAMS:-/nonexistent}/index.tsv" ]; then
+    step "test    harvested dEQP-GLES2 programs at V3D 7.1: chain71, codec71, verify71 (tests/shaderc71_deqp_programs.rs)" \
+      corpus71_test shaderc71_deqp_programs "DEQP_ES2_PROGRAMS is not set" "DEQP_ES2_PROGRAMS=$CORPUS71_PROGRAMS"
+  else
+    gap "shaderc71_deqp_programs: no harvest at DEQP_ES2_PROGRAMS='$CORPUS71_PROGRAMS' (tools/cts/deps-env.sh --build DEQP_ES2_PROGRAMS): the dEQP-GLES2 programs were NOT compiled at 7.1"
+    tests_row
+  fi
+fi
+
+# The other host tests of the V3D 7.1 online back end (tests/shaderc71_*.rs),
+# each with the feature set its header names: the in-tree shader sets through
+# chain71, codec71 and verify71 (deqp_repro, mali_testdata, tree_corpus), the
+# ceilings on our counts against Mesa's tables (count_bounds), the Points and
+# Lines variants (prims), the GLES2 limits, built-ins and clamps (limits,
+# fs_builtins, clamp), malformed input (malformed), repeated compiles
+# (determinism) and the refusal lists and reference tables themselves (lists,
+# ref_tables). The `every tests/ target` row builds them too; these name them,
+# so a change of one reaches its own row.
+scope v3d v3d71
+step "test    $V3D_CONFIG (tests/shaderc71_clamp.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_clamp
+step "test    $V3D_CONFIG (tests/shaderc71_count_bounds.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_count_bounds
+step "test    $V3D_CONFIG (tests/shaderc71_deqp_repro.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_deqp_repro
+step "test    $V3D_CONFIG (tests/shaderc71_determinism.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_determinism
+step "test    $V3D_CONFIG (tests/shaderc71_fs_builtins.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_fs_builtins
+step "test    $V3D_CONFIG (tests/shaderc71_limits.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_limits
+step "test    $V3D_CONFIG (tests/shaderc71_lists.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_lists
+step "test    $V3D_CONFIG (tests/shaderc71_malformed.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_malformed
+step "test    $V3D_CONFIG (tests/shaderc71_mali_testdata.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_mali_testdata
+step "test    $V3D_CONFIG (tests/shaderc71_prims.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_prims
+step "test    $V3D_CONFIG (tests/shaderc71_ref_tables.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_ref_tables
+step "test    $V3D_CONFIG (tests/shaderc71_tree_corpus.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_tree_corpus
+
 # driver/rust/src/soc/imx8mp/regs.rs is generated from NXP's BSD-3 hal_nxp
 # headers (tools/hal-nxp/gen_regs.py), never edited: regenerate and compare.
 # The generator itself refuses inputs whose sha256 is not the pinned one (hal_nxp
@@ -5105,6 +6666,18 @@ if command -v python3 >/dev/null 2>&1; then
     step "gen     driver/rust imx8mp regs.rs == gen_regs.py on hal_nxp 1e91007b" hal_nxp_regs_regenerate
   else
     gap "imx8mp regs.rs: no hal_nxp at $hal_nxp_dir (set HAL_NXP_DIR): the generated registers were NOT checked"
+  fi
+  # driver/rust/src/soc/imx95/regs.rs: the i.MX 95 display's registers
+  # (soc::imx95::dpu, ::display, ::combo_phy), the same generator and pin.
+  scope drivers
+  if [ -d "$hal_nxp_dir/mcux/mcux-sdk-ng/devices/i.MX/i.MX95/periph" ]; then
+    hal_nxp_imx95_regs_regenerate() {
+      python3 tools/hal-nxp/gen_regs.py --soc imx95 "$hal_nxp_dir" | cmp - driver/rust/src/soc/imx95/regs.rs
+    }
+    scope drivers
+    step "gen     driver/rust imx95 regs.rs == gen_regs.py --soc imx95 on hal_nxp 1e91007b" hal_nxp_imx95_regs_regenerate
+  else
+    gap "imx95 regs.rs: no hal_nxp at $hal_nxp_dir (set HAL_NXP_DIR): the generated registers were NOT checked"
   fi
   # driver/rust/src/soc/am62p/ti_pr114866.rs: the four D-PHY / DSI facts the
   # AM62Px TRM does not state, generated from TI's Zephyr driver vendored

@@ -46,10 +46,12 @@
 /// ([`super::ir::MatOrder`]): Mesa's GLSL path, the shim reference's.
 pub const MAT_TIMES_VEC_ORDER: super::ir::MatOrder = super::ir::MatOrder::MesaGlsl;
 
+mod andtree;
 pub mod bir;
 pub mod blend;
 pub mod blend_nir;
 mod blend_nir_rules;
+mod cfdead;
 pub mod emit;
 pub mod fau;
 pub mod flow;
@@ -123,13 +125,17 @@ pub enum Defect {
 /// lowered yet"; [`MaliError::Defect`] is the one that does not.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MaliError {
-    /// A vertex shader with the link's attribute locations.
-    LinkedVertexNotLowered,
     /// A blend variant: the Mali blends through its blend descriptor, and
     /// a blend shader (for the modes the descriptor cannot express) is not
     /// lowered.
     BlendVariantNotLowered,
     ControlFlow,
+    /// A fragment shader whose own compile is refused for control flow and
+    /// compiles only with its varyings read as undefs (Mesa's link of a
+    /// vertex shader that never writes them, [`compile_linked_blocks`]),
+    /// linked with a vertex shader that writes one of them: raised at the
+    /// link ([`program_reads`]), never by a compile.
+    ControlFlowAtLink,
     Arithmetic,
     IntValue,
     /// A uniform of a type the back end does not read (not a float, vec2,
@@ -143,6 +149,9 @@ pub enum MaliError {
     /// A vertex shader uniform that is not highp (Mesa keeps it as fp16)
     /// other than the lowered shapes (nir.rs `fp16_uniform`: a float,
     /// vec2, vec3, vec4 or mat4, neither an array nor a struct member).
+    /// No ES 1.00 source reaches it since plan #402 lower-vsuniarr made
+    /// every struct member, an array on its path or not, an fp32 word
+    /// (tests.rs `unreachable_from_es100`); the guard stays.
     UniformPrecision,
     /// A mediump fragment shader's uniform other than the referenced shape
     /// (one vec4 read in its own lane pairs, Mesa's fp16 block). A highp
@@ -264,6 +273,10 @@ pub enum MaliError {
     VaryingNotFromAttribute,
     /// Two varying lanes of equal value: Mesa's link merges them.
     VaryingDuplicate,
+    /// A vertex shader whose active attributes take more locations than
+    /// there are attribute records, built without the link's locations:
+    /// its code waits for them ([`deferred_vertex`]).
+    AttribLocationsAtLink,
     /// A fragment colour of more vectorised operations and operands than
     /// nir_fs.rs keeps.
     FragmentTooLarge,
@@ -354,9 +367,9 @@ impl MaliError {
     /// Every gap, for the tests that check the messages are distinct. A
     /// slice, so that a new gap adds its own line and no count.
     pub const GAPS: &'static [MaliError] = &[
-        MaliError::LinkedVertexNotLowered,
         MaliError::BlendVariantNotLowered,
         MaliError::ControlFlow,
+        MaliError::ControlFlowAtLink,
         MaliError::Arithmetic,
         MaliError::IntValue,
         MaliError::UniformType,
@@ -422,16 +435,17 @@ impl MaliError {
         MaliError::MovedTooLarge,
         MaliError::BirLacksOp,
         MaliError::AttributeNumbering,
+        MaliError::AttribLocationsAtLink,
     ];
 
     /// The log text of each gap.
     pub const fn message(self) -> &'static str {
         match self {
-            MaliError::LinkedVertexNotLowered => {
-                "the Valhall back end of a vertex shader at the link's attribute locations is not lowered yet"
-            }
             MaliError::BlendVariantNotLowered => "a Mali blend shader variant is not lowered yet",
             MaliError::ControlFlow => "Valhall: control flow (if, a loop, a return before the end) is not lowered yet",
+            MaliError::ControlFlowAtLink => {
+                "Valhall: control flow in a fragment shader that only a never-written varying's undef removes, linked with a vertex shader that writes that varying, is not lowered yet"
+            }
             MaliError::Arithmetic => {
                 "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet"
             }
@@ -532,6 +546,9 @@ impl MaliError {
             }
             MaliError::VaryingDuplicate => {
                 "Valhall: two varying lanes of equal value (Mesa's link merges them) is not lowered yet"
+            }
+            MaliError::AttribLocationsAtLink => {
+                "Valhall: a vertex shader whose active attributes take more than 16 locations, without the link's locations (glBindAttribLocation), is not lowered yet"
             }
             MaliError::FsOperandForm => {
                 "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet"
@@ -734,6 +751,13 @@ pub struct MaliShader<'k> {
     /// complete cube map for it, in either stage (src/mali/backend.rs
     /// `stage_texture`).
     pub cube_samplers: u64,
+    /// Bit i: the cube look-up at descriptor index i reads the cube as the
+    /// 2D array of its six faces (`TEX_SINGLE ... .2d.array_enable` at the
+    /// face's layer: a vertex stage's in a build that reports ES 2.0,
+    /// [`vertex_cubes_as_layers`], docs/notes/mali-cube-noseam.md), so its
+    /// texture descriptor must be that view of the cube (src/mali/backend.rs
+    /// `stage_texture`). A subset of [`MaliShader::cube_samplers`].
+    pub cube_layers: u64,
     /// Fragment: the uniform block the program loads from memory (an
     /// `LD_PKA` of a uniform array element at a run-time index), in Mesa's
     /// packed layout ([`select::UboLayout`]'s rows), which the frame uploads
@@ -750,6 +774,15 @@ pub struct MaliShader<'k> {
     /// modified and updates depth/stencil late (src/mali/frame.rs,
     /// docs/notes/mali-discard.md).
     pub can_discard: bool,
+    /// Fragment: the shader alone, refused for control flow, compiled with
+    /// every varying lane it declares as an undef ([`compile_linked_blocks`]).
+    /// The record only answers glCompileShader: its code is the program's
+    /// only beside a vertex shader that never writes those varyings, and
+    /// the link then compiles the program's fragment shader again (with the
+    /// vertex shader's lanes or the zero list), so a link that would keep
+    /// this record is refused ([`program_reads`],
+    /// [`MaliError::ControlFlowAtLink`]).
+    pub undef_inputs: bool,
 }
 
 impl MaliShader<'_> {
@@ -1158,6 +1191,14 @@ pub struct FsPrecision {
     ///
     /// [`mixed`]: FsPrecision::mixed
     pub highp_locals: [u64; 4],
+    /// A mediump ES 1.00 shader declares a global `const` float highp:
+    /// not [`mixed`] yet, for the walk keeps one whose every highp
+    /// operation is a tree of highp constants GLSL folds at fp32
+    /// (deqp_vsconst_fsdiv_highp_mat2's `const highp mat2 in0 / in1`,
+    /// nir_fs.rs `highp_consts_fold`) and marks any other mixed.
+    ///
+    /// [`mixed`]: FsPrecision::mixed
+    pub highp_consts: bool,
     /// The vertex shader's constant varying lanes Mesa's link propagates
     /// into this shader, at this shader's varying locations
     /// ([`link::FsConsts`]; none for a shader compiled alone).
@@ -1234,14 +1275,11 @@ impl FsPrecision {
             && !ast.decls.iter().any(|d| matches!(d, Decl::Precision { base: BaseType::Float, .. }));
         let all_highp = no_default && {
             let mut named = 0usize;
-            /* a matrix varying's lanes on the highp path load and store in
-             * an order no reference has pinned yet (deqp_fclane_mat_vec_lanes,
-             * _mat_elem_pairs, _mat_cols_sum, _mat4_swz_sum): such a shader
-             * stays refused as mixed */
+            /* a matrix varying's too (deqp_fclane_mat_vec_lanes,
+             * _mat_elem_pairs, _mat_cols_sum: its slots' loads stand first,
+             * nir_fs.rs `matrix_slot`, and a matrix local is not grafted,
+             * `grafted_locals`) */
             let all = ast.decls.iter().all(|d| match *d {
-                Decl::Var { storage: StorageQualifier::Varying, ty, .. } if matches!(ty.base, BaseType::Mat(..)) => {
-                    false
-                }
                 Decl::Var { storage, ty, .. } if float(&ty.base) => {
                     named += usize::from(storage != StorageQualifier::Uniform);
                     ty.precision == Precision::High
@@ -1316,6 +1354,18 @@ impl FsPrecision {
                     nhighp += 1;
                     false
                 }
+                /* a global highp `const` of a mediump ES 1.00 shader: the
+                 * walk's to judge ([`FsPrecision::highp_consts`]) */
+                Decl::Var { storage: StorageQualifier::Const, ty, .. }
+                    if float(&ty.base)
+                        && ty.precision == Precision::High
+                        && !highp
+                        && pre.version < 300
+                        && ast.top.contains(&DeclId(i as u32)) =>
+                {
+                    f.highp_consts = true;
+                    false
+                }
                 Decl::Var { storage: StorageQualifier::None | StorageQualifier::Const, ty, .. } => {
                     float(&ty.base) && other(ty.precision)
                 }
@@ -1326,7 +1376,25 @@ impl FsPrecision {
                 _ => false,
             };
         }
-        f.mixed |= ast.params.iter().any(|p| float(&p.ty.base) && other(p.ty.precision));
+        /* a named highp parameter of a mediump ES 1.00 shader is a highp
+         * local to the walk, judged as one ([`FsPrecision::highp_locals`],
+         * the same four slots): its value folds or is a highp copy
+         * (deqp_mixprec2_hp_out_param). An unnamed one, or one past the
+         * slots, has no reference: the shader is mixed */
+        for p in ast.params.iter().filter(|p| float(&p.ty.base) && other(p.ty.precision)) {
+            match p.name {
+                Some(name)
+                    if p.ty.precision == Precision::High
+                        && !highp
+                        && pre.version < 300
+                        && nhighp < f.highp_locals.len() =>
+                {
+                    f.highp_locals[nhighp] = name_hash(name);
+                    nhighp += 1;
+                }
+                _ => f.mixed = true,
+            }
+        }
         Ok(f)
     }
 }
@@ -1388,6 +1456,12 @@ fn compile_module_on<'s>(
         use super::ast::Precision;
         precision.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
     };
+    /* the `if`s Mesa leaves no trace of, ahead of everything (cfdead.rs);
+     * a varying the program's fragment shader does not read is dead in a
+     * vertex shader, unless the link moves an expression here that may */
+    let varying = |loc: u8| !moved.is_empty() || reads.is_none_or(|r| r.iter().any(|&(l, mask)| l == loc && mask != 0));
+    let folded = cfdead::pass(m, &varying, scratch)?.map(|f| f.module(m));
+    let m = folded.as_ref().unwrap_or(m);
     let rw = glsl::passes(m, m.stage == SHC_STAGE_FRAGMENT && fs.highp, &fp16, scratch)?;
     let rewritten = rw.map(|(instrs, shape)| shape.module(instrs, m));
     let m = rewritten.as_ref().unwrap_or(m);
@@ -1443,12 +1517,117 @@ fn uniform_precision(decls: &[super::reflect::UniformDecl<'_>], name: &str) -> O
     }
 }
 
+/// The declared precision of struct member `name` (`u_var.m1.ms2[0].mss0`)
+/// at any depth: the struct uniform's spelling holds its nested structs'
+/// bodies (reflect.rs `UniformDecl::ty`: `struct structType{mediump mat4
+/// m0;struct subStructType{mediump mat2 ms0;..} m1;..}`), an array's index
+/// left out of the path. For the vertex walk's mediump matrix members
+/// (nir.rs `member16`; deqp_vsuniarr_nested_mat), beside
+/// [`uniform_precision`], which looks up one level.
+fn member_precision(decls: &[super::reflect::UniformDecl<'_>], name: &str) -> Option<super::ast::Precision> {
+    use super::ast::Precision;
+    fn strip(seg: &str) -> &str {
+        seg.split_once('[').map_or(seg, |(b, _)| b).trim()
+    }
+    let mut path = name.split('.');
+    let base = strip(path.next()?);
+    let mut ty = decls.iter().find(|u| u.name == base)?.ty.trim();
+    let mut prec = None;
+    for seg in path {
+        let seg = strip(seg);
+        let body = ty.strip_prefix("struct ")?;
+        let open = body.find('{')?;
+        let close = body.rfind('}')?;
+        let body = &body[open + 1..close];
+        /* the members at depth 0, each `[prec] type name[n]` or `struct
+         * T{..} name[n]` */
+        let mut found = None;
+        let (mut depth, mut start) = (0i32, 0usize);
+        for (i, ch) in body.char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                ';' if depth == 0 => {
+                    let mem = body[start..i].trim();
+                    start = i + 1;
+                    let decl = mem.rsplit_once(|c: char| c == '}' || c.is_whitespace()).map_or(mem, |(_, d)| d);
+                    if strip(decl) == seg {
+                        found = Some(mem);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mem = found?;
+        if mem.starts_with("struct ") {
+            let end = mem.rfind('}')?;
+            ty = &mem[..=end];
+            prec = None;
+        } else {
+            prec = Some(match mem.split_whitespace().next()? {
+                "highp" => Precision::High,
+                "mediump" => Precision::Medium,
+                "lowp" => Precision::Low,
+                _ => Precision::Default,
+            });
+            ty = "";
+        }
+    }
+    prec
+}
+
 /// `gl_type` is not an int, uint or bool (scalar or vector) uniform: those
 /// are one 32-bit word at any precision (Mesa's `LowerPrecisionFloat16Uniforms`
 /// touches float uniforms only), so only a float one can make a highp shader
 /// mixed. An unknown type counts as float.
 fn is_float_uniform(gl_type: u16) -> bool {
     !matches!(gl_type, 0x1404 | 0x1405 | 0x8B53..=0x8B58 | 0x8DC6..=0x8DC8)
+}
+
+/// A mediump fragment shader's walk `f` reads two words of a struct's float
+/// members that are not next to each other in the block. Mesa keeps the
+/// members fp32 and loads each word the shader reads alone; two loads of
+/// neighbouring words are joined (`nir_opt_load_store_vectorize`), and only
+/// then are their narrowings one `V2F32_TO_V2F16` (linkage.uniform_struct:
+/// `val.a`, `val.b`, `V2F32_TO_V2F16.discard r0, u2.w1, u2.w0`). Words apart
+/// are narrowed alone (linkage.uniform_struct_vec4's `val.b.y + val.a.x`:
+/// `FADD.f32 r0.h0, u2.w0, 0x0.neg` and `FADD.f32 r1.h0, u2.w1, 0x0.neg`).
+/// The routes of a colour of booleans and of integers' floats pair them
+/// anyway: a value Mesa's, words not. A built-in's members (`gl_DepthRange`)
+/// are not a struct uniform's here, nor a bool or bvec member's words: Mesa
+/// reads each one whole as an operand of the `LSHIFT_AND/OR.i32` chains,
+/// with no narrowing to pair (deqp_fsunif5_struct_in_array_fs; a `bvec4`,
+/// 0x8B59, is no float either, which [`is_float_uniform`]'s range misses).
+/// With `bools` they count as before (`Fs::bool_words_apart`).
+fn reads_member_words_apart(m: &ir_mod::Module<'_>, f: &nir_fs::Fs<'_>, bools: bool) -> bool {
+    let member = |d: u16| {
+        m.uniforms.iter().any(|u| {
+            u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
+                && u.name.contains('.')
+                && !u.name.starts_with("gl_")
+                && is_float_uniform(u.gl_type)
+                && (bools || !matches!(u.gl_type, 0x8B56..=0x8B59))
+                && d >= u.dword_off
+                && d < u.dword_off + u.dwords.max(1)
+        })
+    };
+    let mut words = [0u16; 4];
+    let mut n = 0;
+    for &id in &f.nir.order[..f.nir.len] {
+        if let nir::Kind::Uniform { dword, .. } = f.nir.nodes[id as usize].kind {
+            if member(dword) && !words[..n].contains(&dword) {
+                /* more words than any reference reads */
+                if n == words.len() {
+                    return true;
+                }
+                words[n] = dword;
+                n += 1;
+            }
+        }
+    }
+    words[..n].sort_unstable();
+    words[..n].windows(2).any(|w| w[1] != w[0] + 1)
 }
 
 fn compile_stage<'s>(
@@ -1482,9 +1661,11 @@ fn compile_stage<'s>(
         sampler: None,
         samplers: &[],
         cube_samplers: 0,
+        cube_layers: 0,
         helper_threads: false,
         can_discard: false,
         ubo: &[],
+        undef_inputs: false,
     };
     let none = VaryingSlot { varying: None, comps: 0, section: Section::Position, offset: 0, mask: 0 };
     let mut sc = StageCode {
@@ -1517,9 +1698,23 @@ fn compile_stage<'s>(
         let fp16 = |name: &str| {
             precision.iter().any(|u| u.name == name && matches!(u.precision, Precision::Medium | Precision::Low))
         };
-        let mut vs = nir::build(m, scratch, reads, moved, &fp16)?;
+        /* and a struct's mediump or lowp member, which the walk narrows
+         * where it is a matrix (nir.rs `member16`; its storage stays fp32,
+         * `fp16_uniform`) */
+        let fp16m = |name: &str| {
+            fp16(name)
+                || name.contains('.')
+                    && matches!(
+                        prec(name).or_else(|| member_precision(precision, name)),
+                        Some(Precision::Medium | Precision::Low)
+                    )
+        };
+        let mut vs = nir::build(m, scratch, reads, moved, &fp16m)?;
         marks.note(Table::NirNodes, vs.n);
         let ubo = select::UboLayout::vs(m, &vs)?;
+        /* the narrowings of mediump struct-member words that read one
+         * joined load become pairs (nir.rs `pair_narrowings`) */
+        nir::pair_narrowings(&mut vs, &ubo)?;
         marks.note(Table::UboRows, ubo.rows());
         /* an `LD_PKA` reads the block from memory: the frame uploads it in
          * this layout (uniarray_vs) */
@@ -1529,10 +1724,13 @@ fn compile_stage<'s>(
         /* an fp16 uniform is lowered (nir.rs `fp16_uniform`), and a struct's
          * member is fp32 whatever its precision (lower_precision.cpp:1029-1031
          * asks for a float base type; vsstruct_partial's `val.a` is `u5.w1`,
-         * its `f2f32(f2fmp(x))` folded): any other uniform not highp has no
-         * reference */
+         * its `f2f32(f2fmp(x))` folded), a nested struct's too, an array
+         * on its path or not (deqp_vsunif_struct_int's `s.b.b`;
+         * deqp_unif2_arr_struct_array's `s[0].b[1].b[0]`, its mediump reads
+         * narrowed where read, nir.rs `vs_is_member32`): any other uniform
+         * not highp has no reference */
         for u in m.uniforms.iter().filter(|u| ubo.word(u.dword_off).is_some()) {
-            let member = u.name.contains('.') && prec(u.name).is_some();
+            let member = u.name.contains('.');
             /* a bool has no precision (GLSL ES 1.00 section 4.5.2: the
              * qualifier applies to floats and ints) and is a 32-bit word
              * of 0 / ~0 in Mesa (`UniformBooleanTrue`), whatever the
@@ -1545,9 +1743,14 @@ fn compile_stage<'s>(
              * index (deqp_uniarray_dyn_vec{2,3,4}_vs's `ui_zero`, the
              * `LSHIFT_OR.i32 r1, u5.w1, ..` of its pushed word) */
             let index = nir::index16_only(&vs, u.dword_off);
+            /* and as a value: a mediump int / ivec is the same raw word
+             * (deqp_loops_vs_for_uni's `uniform mediump int ui_three`,
+             * `u5.w1` read in place; plan #387 intval-vs16, vs16-2) */
+            let int = nir::int_type(u.gl_type as u32);
             if !member
                 && !bool
                 && !index
+                && !int
                 && !matches!(prec(u.name), Some(Precision::High))
                 && ubo.half(u.dword_off).is_none()
             {
@@ -1586,6 +1789,9 @@ fn compile_stage<'s>(
         for index in vs.cube_samplers() {
             sc.info.cube_samplers |= 1u64.checked_shl(u32::from(index)).ok_or(MaliError::Defect(Defect::IrIndex))?;
         }
+        for index in vs.cube_layers() {
+            sc.info.cube_layers |= 1u64.checked_shl(u32::from(index)).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        }
         if var.words > 0 {
             sc.info.secondary = Some(Secondary {
                 offset: (pos_words * 8) as u32,
@@ -1600,11 +1806,16 @@ fn compile_stage<'s>(
          * `nir::Nir::attribute_record`); a matrix takes one location per
          * column, each its own record (other_63_matattr: mat4 `a_xf` at 1
          * is records 1..4; vsattr_matcol: a mat2's unread column 0 takes
-         * none) */
+         * none). Two attributes the link bound to one location
+         * (`compile_vs_mapped_blocks`) are two declarations of it and one
+         * record: it is listed once. */
+        let mut listed = 0u64;
         for d in m.inputs.iter() {
             let ir_mod::IoSlot::Attrib(base) = d.slot() else { continue };
             for loc in (0..glsl::columns(d.gl_type)).filter_map(|c| base.checked_add(c)) {
-                if vs.counted & 1u64.checked_shl(u32::from(loc)).unwrap_or(0) != 0 {
+                let bit = 1u64.checked_shl(u32::from(loc)).unwrap_or(0);
+                if vs.counted & bit & !listed != 0 {
+                    listed |= bit;
                     let slot = sc.attributes.get_mut(sc.nattr).ok_or(MaliError::Defect(Defect::IrIndex))?;
                     *slot = (loc, vs.attribute_record(loc)?);
                     sc.nattr += 1;
@@ -1613,7 +1824,7 @@ fn compile_stage<'s>(
         }
         sc.varyings[0] = VaryingSlot { varying: None, comps: 4, section: Section::Position, offset: 0, mask: 0xf };
         sc.nvar = 1;
-        for (v, &mask) in vs.varyings[..vs.nvar].iter().zip(&vs.masks) {
+        for (k, (v, &mask)) in vs.varyings[..vs.nvar].iter().zip(&vs.masks).enumerate() {
             /* an output the program's fragment shader does not read is not
              * in the layout: Mesa's link removes it (nir_opt_varyings.c
              * `remove_dead_varyings`), and the frame counts what is listed
@@ -1621,14 +1832,20 @@ fn compile_stage<'s>(
             if mask == 0 {
                 continue;
             }
-            sc.varyings[sc.nvar] = VaryingSlot {
-                varying: Some(v.location),
-                comps: mask.count_ones() as u8,
-                section: Section::Generic,
-                offset: v.offset,
-                mask,
-            };
-            sc.nvar += 1;
+            /* one record per run of its words ([`nir::runs`]) */
+            let words: [Option<u8>; 4] =
+                core::array::from_fn(|c| (mask & (1 << c) != 0).then_some(vs.lane_words[k][c]));
+            let (runs, nruns) = nir::runs(words);
+            for &(offset, mask) in &runs[..nruns] {
+                *sc.varyings.get_mut(sc.nvar).ok_or(MaliError::VaryingLocation)? = VaryingSlot {
+                    varying: Some(v.location),
+                    comps: mask.count_ones() as u8,
+                    section: Section::Generic,
+                    offset,
+                    mask,
+                };
+                sc.nvar += 1;
+            }
         }
         pos_words + var.words
     } else {
@@ -1728,18 +1945,26 @@ fn compile_stage<'s>(
             /* a mediump shader's colour of booleans with fp16 compares on
              * varying lanes (dEQP's `isOk` chains, deqp_intval_reslib_*): the
              * lanes converted as `nir_lower_mediump_io` does, then a highp
-             * shader's program with the fp16 lanes paired */
-            let highp = |name: &str| matches!(prec(name), Some(Precision::High));
-            nir_fs::convert_inputs16(&mut f)
+             * shader's program with the fp16 lanes paired. The block is
+             * laid out as the walk reads it: a struct's float member fp32
+             * (`FsPrecision::fp32_uniforms`), not fp16 halves the code would
+             * read as fp32 words (linkage.uniform_struct) */
+            let highp = |name: &str| fp32(name);
+            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
+            f.bool_words_apart = reads_member_words_apart(m, &f, true);
+            member
+                .and_then(|()| nir_fs::convert_inputs16(&mut f, matrix_inputs(m)))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::int_colour16(&f) {
             /* a mediump shader's colour of integers' floats, narrowed where
              * they are stored and paired by the colour's arithmetic (dEQP's
              * operator suite, deqp_intval_opfs_add_int_mediump): a highp
-             * shader's program */
-            let highp = |name: &str| matches!(prec(name), Some(Precision::High));
-            select::UboLayout::fs16(m, &f.nir, &highp)
+             * shader's program; the block as the walk reads it, as above */
+            let highp = |name: &str| fp32(name);
+            let member = if reads_member_words_apart(m, &f, false) { Err(MaliError::FsUniform) } else { Ok(()) };
+            member
+                .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::loop16(&f) {
             /* a mediump shader's kept loop (docs/notes/mali-deqp-loops.md
@@ -1750,8 +1975,17 @@ fn compile_stage<'s>(
              * of a colour of booleans' route (`inputs16`: the body's `vec2`s
              * stay where their local is stored) */
             let highp = |name: &str| fp32(name);
-            nir_fs::convert_inputs16(&mut f)
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
                 .map(|()| f.inputs16 = false)
+                .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
+                .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
+        } else if nir_fs::read16(&f) {
+            /* a mediump shader's loop unrolled by the local array it reads
+             * (docs/notes/mali-deqp-loops.md section 15): the passes'
+             * guards flattened as a highp shader's regions, the varying
+             * lanes converted as `nir_lower_mediump_io` does */
+            let highp = |name: &str| fp32(name);
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::guarded16(&f) || nir_fs::kept16(&f) || nir_fs::frag32(&f) {
@@ -1771,7 +2005,7 @@ fn compile_stage<'s>(
              * does, then a highp shader's program with each coordinate a
              * pair and the colour's fp16 lanes paired */
             let highp = |name: &str| fp32(name);
-            nir_fs::convert_inputs16(&mut f)
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else {
@@ -1848,12 +2082,109 @@ fn compile_stage<'s>(
 
 use super::ir as ir_mod;
 
+/// Per instruction of `m`: it lies in the side of an `if` that Mesa's
+/// compile removes, so nothing it loads is read. `do_common_optimization`
+/// (glsl_parser_extras.cpp:2291, from `opt_shader` at :2496) runs
+/// `do_if_simplification` (:2598), which puts the side an `if` of a constant
+/// condition takes in its place and drops the other
+/// (opt_if_simplification.cpp:87-98): `if (0 != 0) { c += a; }` reads no
+/// `a`. The condition is constant when [`const_lane`] folds it; one it does
+/// not fold keeps both sides, so a load is dropped only where Mesa drops it.
+fn dead_sides<'s>(m: &ir_mod::Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], CompileError> {
+    let dead = scratch
+        .alloc_filled(m.instrs.len(), false)
+        .map_err(|_| CompileError::OutOfMemory { which: Which::Scratch, left: scratch.left() })?;
+    for node in m.nodes {
+        if let ir_mod::Node::If { cond, then_, else_ } = *node {
+            match const_lane(m, cond.val, cond.swizzle[0], 0) {
+                Some(0) => mark_dead(m, then_, dead),
+                Some(_) => mark_dead(m, else_, dead),
+                None => {}
+            }
+        }
+    }
+    Ok(dead)
+}
+
+/// Marks every instruction of the nodes in `r`, and of the blocks nested in
+/// them, in `dead`.
+fn mark_dead(m: &ir_mod::Module<'_>, r: ir_mod::Range, dead: &mut [bool]) {
+    for node in m.nodes_of(r) {
+        match *node {
+            ir_mod::Node::Instr(id) => {
+                if let Some(d) = dead.get_mut(id.0 as usize) {
+                    *d = true;
+                }
+            }
+            ir_mod::Node::If { then_, else_, .. } => {
+                mark_dead(m, then_, dead);
+                mark_dead(m, else_, dead);
+            }
+            ir_mod::Node::Loop { body } => mark_dead(m, body, dead),
+            ir_mod::Node::Break | ir_mod::Node::Continue | ir_mod::Node::Return => {}
+        }
+    }
+}
+
+/// Lane `lane` of value `v` when the front end's constants alone make it,
+/// the bits as the IR keeps them (a bool's true is all ones): GLSL's
+/// `constant_expression_value` on the IR's form of the condition. A float
+/// operation folds as `fold_float` (fold.rs) does (exactly, or not at all);
+/// anything else that is not an integer or bool operation below, and any
+/// load, is not constant (None). `depth` bounds the walk.
+fn const_lane(m: &ir_mod::Module<'_>, v: ir_mod::ValueId, lane: u8, depth: u8) -> Option<u32> {
+    use ir_mod::AluOp as A;
+    let b = |c: bool| if c { u32::MAX } else { 0 };
+    let lane = usize::from(lane & 3);
+    match *m.instrs.get(v.0 as usize)? {
+        ir_mod::Op::ConstF32(x) => Some(x[lane]),
+        ir_mod::Op::ConstI32(x) => Some(x[lane] as u32),
+        ir_mod::Op::ConstBool(x) => Some(b(x[lane])),
+        ir_mod::Op::Alu(op, srcs) if depth < 32 => {
+            let mut k = [0u32; 3];
+            for (k, s) in k.iter_mut().zip(srcs).take(op.arity()) {
+                *k = const_lane(m, s.val, s.swizzle[lane], depth + 1)?;
+            }
+            let (x, y, z) = (k[0], k[1], k[2]);
+            let (i, j) = (x as i32, y as i32);
+            Some(match op {
+                A::Ieq => b(x == y),
+                A::Ine => b(x != y),
+                A::Ilt => b(i < j),
+                A::Ile => b(i <= j),
+                A::Iand => x & y,
+                A::Ior => x | y,
+                A::Ixor => x ^ y,
+                A::Inot => !x,
+                A::Bnot => b(x == 0),
+                A::Iadd => i.wrapping_add(j) as u32,
+                A::Imul => i.wrapping_mul(j) as u32,
+                A::Ineg => i.wrapping_neg() as u32,
+                A::Imin => i.min(j) as u32,
+                A::Imax => i.max(j) as u32,
+                A::B2i => u32::from(x != 0),
+                A::I2b => b(x != 0),
+                A::Bcsel => {
+                    if x != 0 {
+                        y
+                    } else {
+                        z
+                    }
+                }
+                _ => super::fold::fold_float(op, x, y, z)?,
+            })
+        }
+        _ => None,
+    }
+}
+
 /// The record of a compiled stage: the front end's reflection, the code in
 /// `usc` (as 32-bit words, little endian, the position program first) and
 /// the [`MaliShader`] in `priv_`, all in keep.
 fn record(
     stage: u32,
     l: &super::lower::Lowered<'_>,
+    at_front_end: bool,
     sc: &StageCode<'_>,
     scratch: &Arena<'_>,
     keep: &'static Arena<'static>,
@@ -1901,38 +2232,75 @@ fn record(
         /* The active attributes, as glGetActiveAttrib and glGetAttribLocation
          * report them: the ones the shader statically reads (a load anywhere
          * in its IR, taken or not: ES 2.0 2.10.4, the rule of the other back
-         * ends, `ShcAttribBinding::active`), in declaration order. Not the
-         * ones the code reads: the program's vertex shader is built for its
-         * fragment shader's reads (`vs_for_fragment`) and loads no attribute
-         * that feeds only a varying the link removed (gl_test case 1:
-         * `v_color = a_color` under a fragment shader that reads no varying).
-         * Such an attribute has a row here and no record: the GL core stages
-         * it and the frame builder, which goes by the records
-         * (`MaliShader::attributes`, src/mali/backend.rs `vertex_attributes`),
-         * leaves it. A location with a record always has its row (the back
-         * end's late fold keeps a record whose load it removed).
+         * ends, `ShcAttribBinding::active`), less the loads in the side of an
+         * `if` whose condition is a constant expression and that side is not
+         * the one taken (Mesa's compile drops it first, [`dead_sides`]), in
+         * declaration order. Not the ones the code reads: the program's
+         * vertex shader is built for its fragment shader's reads
+         * (`vs_for_fragment`) and loads no attribute that feeds only a
+         * varying the link removed (gl_test case 1: `v_color = a_color`
+         * under a fragment shader that reads no varying). Such an attribute
+         * has a row here and no record: the GL core stages it and the frame
+         * builder, which goes by the records (`MaliShader::attributes`,
+         * src/mali/backend.rs `vertex_attributes`), leaves it. A location
+         * with a record always has its row (the back end's late fold keeps
+         * a record whose load it removed).
          *
          * A matrix is one row at its base location, the GL core stages each
          * column at vi_reg + k (gl/draw.rs `vertex_inputs`): a column read
          * beyond column 0 finds its matrix by the column range
-         * (docs/notes/mali-attribute-records.md) */
+         * (docs/notes/mali-attribute-records.md).
+         *
+         * `vi_reg` is the front end's location, which the records name.
+         * `location` is the GL location (the GL core's default index for
+         * the attribute): in an ES 1.00 shader an attribute that is not
+         * active takes none, so the active ones take the locations from 0
+         * in declaration order, as the GL core's own layout does
+         * (gl/program.rs `attrib_layout`). Mesa removes the attributes
+         * nothing reads before it assigns any location
+         * (gl_nir_linker.c:4103-4108, `remove_dead_varyings_pre_linking`,
+         * :1183-1191, then `gl_assign_attribute_or_color_locations`). An ES
+         * 3.00 shader keeps the front end's locations: there Mesa assigns
+         * them to the attributes declared (the same lines, by the ES 3.2
+         * aliasing rule), and a `layout(location)` is the front end's
+         * location already (dEQP-GLES2 attribute_location.bind_aliasing.
+         * max_inactive_*: 32 declared, 16 active, #11307). A shader
+         * compiled with the link's locations ([`compile_vs_mapped_blocks`])
+         * keeps them too: they are the GL locations.
+         *
+         * Two attributes the link bound to one location (ES 1.00 allows it
+         * when no path reads both) have one row: the first, which covers
+         * the location's columns; a row whose columns earlier rows cover
+         * all is left out. The GL core stages each location once from it,
+         * the frame builder finds the location's record there, and the GL
+         * core answers glGetActiveAttrib from the link's map then
+         * (gl/program.rs `active_entries`). */
+        let dead = dead_sides(m, scratch)?;
         let mut n = 0usize;
+        let mut next = 0u8;
+        /* one bit a location: a front-end location counts every declared
+         * column, so 32 mat4 reach 127 */
+        let mut covered = 0u128;
         for a in l.reflection.attribs.iter() {
-            let columns = a.location..a.location.saturating_add(glsl::columns(a.gl_type));
-            let loaded = m.instrs.iter().any(
-                |op| matches!(op, ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Attrib(l), .. } if columns.contains(l)),
-            );
+            let width = glsl::columns(a.gl_type);
+            let columns = a.location..a.location.saturating_add(width);
             let recorded = sc.attributes[..sc.nattr].iter().any(|(loc, _)| columns.contains(loc));
-            if !loaded && !recorded {
+            if !statically_read(m, dead, a) && !recorded {
                 continue;
             }
+            let span = columns.clone().fold(0u128, |s, c| s | 1u128.checked_shl(u32::from(c)).unwrap_or(0));
+            if span != 0 && span & !covered == 0 {
+                continue;
+            }
+            covered |= span;
             let dst = sh.attribs.get_mut(n).ok_or(refused(MaliError::Defect(Defect::IrIndex)))?;
             crate::util::set_name(&mut dst.name, a.name.as_bytes());
-            dst.location = a.location;
+            dst.location = if at_front_end { a.location } else { next };
             dst.components = a.components;
             dst.vi_reg = a.location;
             dst.format = 0;
             dst.gl_type = a.gl_type;
+            next = next.saturating_add(width);
             n += 1;
         }
         sh.num_attribs = n as u8;
@@ -1961,6 +2329,33 @@ fn record(
     Ok(sh)
 }
 
+/// Does a vertex stage read a cube map as the 2D array of its six faces
+/// (`cube_noseam`, docs/notes/mali-cube-noseam.md)? In a build that reports
+/// ES 2.0 only, the board's dEQP-GLES2 library: there a LINEAR tap wraps
+/// inside the face the direction selects (ES 2.0 3.7.5), which the Mali's
+/// cube look-up does not do and its 2D-array look-up does. It is the build's
+/// choice and no sampler-state variant: the draw's filters choose the view's
+/// wrap modes instead (src/mali/backend.rs `cube_as_layers`). An ES 3
+/// context's cubes are seamless, which the cube look-up is.
+pub(super) fn vertex_cubes_as_layers() -> bool {
+    #[cfg(test)]
+    match tests::CUBE_LAYERS.load(core::sync::atomic::Ordering::Relaxed) {
+        0 => {}
+        v => return v == 1,
+    }
+    crate::REPORT_ES2
+}
+
+/// Whether vertex module `m` reads attribute `a` (any of its columns) in a
+/// load outside the sides of an `if` that `dead` marks ([`dead_sides`]):
+/// an active attribute of the program ([`record`]).
+fn statically_read(m: &ir_mod::Module<'_>, dead: &[bool], a: &super::reflect::AttribRow<'_>) -> bool {
+    let columns = a.location..a.location.saturating_add(glsl::columns(a.gl_type));
+    m.instrs.iter().zip(dead.iter()).any(|(op, dead)| {
+        !dead && matches!(op, ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Attrib(l), .. } if columns.contains(l))
+    })
+}
+
 /// The front end (`codegen::lower_source`), then the c = 0.5 remap of a
 /// sampler-state variant (`lodkey::remap_mag_switch`, `lod <= 0.5 ? -1.0 :
 /// lod` on the explicit levels of the key's bindings): the ES 2.0
@@ -1981,6 +2376,26 @@ fn lower_source<'a>(
 }
 
 /// One stage: the front end's verdict, then the Valhall pipeline.
+///
+/// A fragment shader (no varying-order key) refused for control flow is
+/// compiled again with varying lanes read as undefs, what Mesa's link makes
+/// of a varying the vertex shader declares and never writes
+/// (nir_opt_varyings.c `remove_dead_varyings`, then `nir_opt_undef` folds
+/// the select: deqp_varylink_unwritten's `if (u_false) gl_FragColor =
+/// vec4(var); else gl_FragColor = vec4(1.0);` is the constant):
+///
+/// - with a zero list (the link's compile of the program's fragment
+///   shader, `zero` the varyings its vertex shader never writes), those
+///   varyings are the undefs. Only when the compile with them read as 0 is
+///   refused, so every shader that compiled before keeps its code.
+/// - alone (no zero list), every varying it declares is one. When that
+///   compiles, the record answers glCompileShader and is marked
+///   [`MaliShader::undef_inputs`]: Mesa compiles a fragment shader only for
+///   its program, so the refusal waits for the link, which compiles the
+///   program's fragment shader again or refuses ([`program_reads`]).
+///
+/// Every other refusal stands, as does this one when the undefs do not
+/// lift it.
 pub fn compile_linked_blocks<'s>(
     stage: u32,
     glsl: &[u8],
@@ -1997,20 +2412,65 @@ pub fn compile_linked_blocks<'s>(
         (_, Some(o)) if stage == SHC_STAGE_FRAGMENT => Some(o),
         _ => return Err(refused(MaliError::BlendVariantNotLowered)),
     };
-    compile_lowered(stage, glsl, l, order, link::FsConsts::NONE, scratch, keep)
+    let compiled = compile_lowered(stage, glsl, l, order, link::FsConsts::NONE, false, scratch, keep);
+    match compiled {
+        Err(e) if stage == SHC_STAGE_FRAGMENT && order.is_none() && e == refused(MaliError::ControlFlow) => {
+            match fs_undef_inputs(glsl, zero, scratch) {
+                Ok(Some((l, consts))) => {
+                    compile_lowered(stage, glsl, l, None, consts, zero.is_empty(), scratch, keep).map_err(|_| e)
+                }
+                _ => Err(e),
+            }
+        }
+        r => r,
+    }
+}
+
+/// Fragment shader `glsl` lowered with no zero list, and its varying lanes
+/// as undefs ([`link::VaryingConsts::push_undef`], at its own locations):
+/// those of the varyings named in `zero`, or every varying it declares when
+/// `zero` is empty ([`compile_linked_blocks`]). None when that is no lane,
+/// or more than [`link::MAX_CONSTS`].
+fn fs_undef_inputs<'s>(
+    glsl: &[u8],
+    zero: &[&str],
+    scratch: &Arena<'s>,
+) -> Result<Option<(super::lower::Lowered<'s>, link::FsConsts)>, CompileError> {
+    let l = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch)?;
+    let mut c = link::VaryingConsts::NONE;
+    let undef =
+        |io: &&ir_mod::IoDecl<'_>| io.kind == ir_mod::IoKind::Varying && (zero.is_empty() || zero.contains(&io.name));
+    for io in l.module.inputs.iter().filter(undef) {
+        for comp in 0..io.components {
+            c.push_undef(io.location, comp);
+        }
+    }
+    if c.full() || c.as_slice().is_empty() {
+        return Ok(None);
+    }
+    Ok(Some((l, c.at_fragment(Some))))
 }
 
 /// [`compile_linked_blocks`] past the front end: `consts` are the vertex
-/// shader's constant lanes a fragment shader takes ([`compile_fs_for_vs`]).
+/// shader's constant lanes a fragment shader takes ([`compile_fs_for_vs`]);
+/// `undef_inputs` marks the record ([`MaliShader::undef_inputs`]).
+#[allow(clippy::too_many_arguments)]
 fn compile_lowered<'s>(
     stage: u32,
     glsl: &[u8],
     l: super::lower::Lowered<'s>,
     order: Option<link::VaryingOrder>,
     consts: link::FsConsts,
+    undef_inputs: bool,
     scratch: &Arena<'s>,
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    if stage == SHC_STAGE_VERTEX {
+        if let Some(deferred) = deferred_vertex(&l, keep, scratch)? {
+            let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+            return Ok((deferred, blocks));
+        }
+    }
     let st = if stage == SHC_STAGE_VERTEX { super::sema::Stage::Vertex } else { super::sema::Stage::Fragment };
     let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
     let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
@@ -2025,12 +2485,75 @@ fn compile_lowered<'s>(
             let fs = FsPrecision { consts, ..FsPrecision::of_explicit(&l.module, src, scratch).map_err(refused)? };
             compile_module_on(&l.module, decls.uniforms, fs, None, &[], order, scratch)
         }
+        /* a vertex shader refused for an `if` that only a varying's store
+         * keeps (cfdead.rs): Mesa compiles a vertex shader for its program
+         * alone, where the link has removed the varyings the fragment
+         * shader does not read, so the refusal waits for the link. The
+         * record answers glCompileShader as the program of a fragment
+         * shader that reads none (deqp_cfdead_vs_unread_nested); the link
+         * builds the program's vertex shader for its fragment shader's
+         * reads, and refuses there when a read keeps the `if` */
+        Err(MaliError::ControlFlow) if stage == SHC_STAGE_VERTEX => {
+            compile_module_on(&l.module, decls.uniforms, fs, Some(&[]), &[], order, scratch)
+                .map_err(|_| MaliError::ControlFlow)
+        }
         r => r,
     }
     .map_err(refused)?;
-    let sh = record(stage, &l, &sc, scratch, keep)?;
+    let sc = StageCode { info: MaliShader { undef_inputs, ..sc.info }, ..sc };
+    let sh = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
     let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
     Ok((sh, blocks))
+}
+
+/// A vertex shader whose active attributes take more locations than there
+/// are attribute records ([`MAX_ATTRIBUTES`]; a matrix takes one a column):
+/// its record with no code, and every declared attribute
+/// (`layout_at_link`, `codegen::deferred_record`). None for any other.
+///
+/// Such a shader links only when glBindAttribLocation puts two of them on
+/// one location (ES 1.00 allows it when no path reads both, ES 2.0 section
+/// 2.10.4), so its code waits for the link's locations, and glLinkProgram
+/// compiles it again with them ([`compile_vs_mapped_blocks`]). Mesa
+/// compiles it there too: the state tracker builds the vertex program at
+/// link, after the locations are assigned
+/// (`M:compiler/glsl/gl_nir_linker.c:4108`), so two names on one location
+/// are one input (`M:mesa/state_tracker/st_program.c:397, 423-424`). Built
+/// with the attributes' own locations instead, the 17th read location's
+/// record does not fit LD_ATTR_IMM's 4-bit index, and the packer failed as
+/// `Defect(Encode)` (dEQP-GLES2 attribute_location.bind_aliasing.
+/// max_cond_*: 32 declared and read, 16 locations, #11388).
+///
+/// Active is [`record`]'s rule ([`statically_read`]): an attribute read
+/// only in a side of an `if` its constant condition does not take is not,
+/// so max_inactive_* (32 declared, 16 active) keeps its code here.
+fn deferred_vertex(
+    l: &super::lower::Lowered<'_>,
+    keep: &'static Arena<'static>,
+    scratch: &Arena<'_>,
+) -> Result<Option<ShcShader>, CompileError> {
+    if !waits_for_link(l, scratch)? {
+        return Ok(None);
+    }
+    let dead = dead_sides(&l.module, scratch)?;
+    let active = |a: &super::reflect::AttribRow<'_>| statically_read(&l.module, dead, a);
+    let attrib = |e| CompileError::BackEnd(super::codegen::BackEndError::Attrib(e));
+    super::codegen::deferred_record(l.reflection.attribs, active, keep, attrib).map(Some)
+}
+
+/// Whether vertex shader `l`'s active attributes ([`statically_read`])
+/// take more locations than there are attribute records
+/// ([`deferred_vertex`]).
+fn waits_for_link(l: &super::lower::Lowered<'_>, scratch: &Arena<'_>) -> Result<bool, CompileError> {
+    let dead = dead_sides(&l.module, scratch)?;
+    let locations: usize = l
+        .reflection
+        .attribs
+        .iter()
+        .filter(|a| statically_read(&l.module, dead, a))
+        .map(|a| usize::from(glsl::columns(a.gl_type)))
+        .sum();
+    Ok(locations > MAX_ATTRIBUTES)
 }
 
 /// The varying lanes vertex shader `glsl` stores as constants, which Mesa's
@@ -2068,9 +2591,25 @@ fn lowered_vs_constants<'s>(
     };
     /* built as for a fragment shader that reads nothing: no lane is stored,
      * so none is refused for what it holds */
-    let rw = glsl::passes(&l.module, false, &fp16, scratch).map_err(refused)?;
-    let m = rw.map_or(l.module, |(instrs, shape)| shape.module(instrs, &l.module));
-    let vs = nir::build(&m, scratch, Some(&[]), &[], &fp16).map_err(refused)?;
+    /* without the `if`s Mesa removes (cfdead.rs); every varying is kept,
+     * the fragment shader's reads are not known here */
+    let folded = cfdead::pass(&l.module, &|_| true, scratch).map_err(refused)?.map(|f| f.module(&l.module));
+    let lm = folded.as_ref().unwrap_or(&l.module);
+    let rw = glsl::passes(lm, false, &fp16, scratch).map_err(refused)?;
+    let m = rw.map_or(*lm, |(instrs, shape)| shape.module(instrs, lm));
+    /* and a struct's mediump matrix members, as `compile_stage` gives them
+     * (nir.rs `member16`) */
+    let fp16m = |name: &str| {
+        fp16(name)
+            || name.contains('.')
+                && decls.as_ref().is_some_and(|d| {
+                    matches!(
+                        uniform_precision(d.uniforms, name).or_else(|| member_precision(d.uniforms, name)),
+                        Some(super::ast::Precision::Medium | super::ast::Precision::Low)
+                    )
+                })
+    };
+    let vs = nir::build(&m, scratch, Some(&[]), &[], &fp16m).map_err(refused)?;
     if vs.consts.full() {
         return Err(refused(MaliError::VaryingNotFromAttribute));
     }
@@ -2126,7 +2665,7 @@ pub fn compile_fs_for_vs<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     let l = lower_source(SHC_STAGE_FRAGMENT, glsl, &[], scratch)?;
-    compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, scratch, keep)
+    compile_lowered(SHC_STAGE_FRAGMENT, glsl, l, None, consts, false, scratch, keep)
 }
 
 /// A vertex shader for a program whose fragment shader reads `reads` (its
@@ -2143,6 +2682,12 @@ pub fn compile_vs_for_reads<'s>(
     keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
     let l = lower_source(SHC_STAGE_VERTEX, glsl, &[], scratch)?;
+    /* its glCompileShader record waits for the link's locations, and the
+     * GL core compiles it again with them (`compile_vs_mapped_blocks`):
+     * without them there is no program to build */
+    if waits_for_link(&l, scratch)? {
+        return Err(refused(MaliError::AttribLocationsAtLink));
+    }
     let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
     let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
     let decls = super::reflect::interface(scratch, super::sema::Stage::Vertex, src)
@@ -2150,7 +2695,7 @@ pub fn compile_vs_for_reads<'s>(
     let mut mv = [motion::Moved::NONE; motion::MAX_MOVED];
     let n = motion::decode(moved, &mut mv).map_err(refused)?;
     let sc = compile_module_for(&l.module, decls.uniforms, Some(reads), &mv[..n], scratch).map_err(refused)?;
-    let sh = record(SHC_STAGE_VERTEX, &l, &sc, scratch, keep)?;
+    let sh = record(SHC_STAGE_VERTEX, &l, decls.es3(), &sc, scratch, keep)?;
     let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
     Ok((sh, blocks))
 }
@@ -2182,7 +2727,12 @@ pub fn fragment_reads(r: &MaliShader<'_>) -> Result<ProgramReads, MaliError> {
     let mut out =
         ProgramReads { reads: [(0, 0); select::MAX_VARYINGS], n: 0, moved: [0; motion::MAX_BYTES], nmoved: 0 };
     for v in r.varyings.iter().filter(|v| v.section == Section::Generic) {
-        if let (Some(loc), Some(o)) = (v.varying, out.reads.get_mut(out.n)) {
+        let Some(loc) = v.varying else { continue };
+        /* a varying in more than one run ([`nir::runs`]): one read of
+         * every lane */
+        if let Some(o) = out.reads[..out.n].iter_mut().find(|o| o.0 == loc) {
+            o.1 |= v.mask;
+        } else if let Some(o) = out.reads.get_mut(out.n) {
             *o = (loc, v.mask);
             out.n += 1;
         }
@@ -2208,7 +2758,16 @@ pub fn fragment_reads(r: &MaliShader<'_>) -> Result<ProgramReads, MaliError> {
 /// stores it; the back end folds the lane later). So a varying a live value
 /// of the front end's IR loads ([`live_varying_loads`]) keeps its store; one
 /// only dead code loads, or none, is removed.
+///
+/// A record compiled with its varyings as undefs ([`MaliShader::undef_inputs`])
+/// is refused ([`MaliError::ControlFlowAtLink`]): it is asked for only when
+/// the vertex shader stores no lane the link folds into it, so it writes a
+/// varying the record took for an undef, and the fragment shader's own
+/// refusal stands.
 pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) -> Result<ProgramReads, CompileError> {
+    if r.undef_inputs {
+        return Err(refused(MaliError::ControlFlowAtLink));
+    }
     let mut out = fragment_reads(r).map_err(refused)?;
     let f = lower_source(SHC_STAGE_FRAGMENT, fs_glsl, &[], scratch)?;
     let live = live_varying_loads(&f.module, scratch)?;
@@ -2231,32 +2790,78 @@ pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) ->
 /// discard's among them) or another live value reads it, or a local that a
 /// live value loads stores it. A product Mesa folds to zero before its link
 /// reads neither operand ([`zero_product`], and not an exact one,
-/// [`exact_values`]). The liveness is flow-insensitive (a store overwritten
-/// later, or an `if` of a constant condition, keeps what it reads), so it
-/// keeps at least what Mesa's pre-link DCE keeps; a local nothing live
-/// loads, and what only it reads, is dead (femtovg's `scissor` in the
-/// stencil program).
+/// [`exact_values`]). The liveness is flow-insensitive but for a colour
+/// store of `main`'s own statements that a later one replaces
+/// ([`nir_fs::live_values`]): a local's store overwritten later, or an
+/// `if` of a constant condition, keeps what it reads. So it keeps at least
+/// what Mesa's pre-link DCE keeps; a local nothing live loads, and what
+/// only it reads, is dead (femtovg's `scissor` in the stencil program).
 fn live_varying_loads(m: &ir_mod::Module<'_>, scratch: &Arena<'_>) -> Result<[u8; select::MAX_VARYINGS], CompileError> {
     let oom = |_| CompileError::OutOfMemory { which: Which::Scratch, left: 0 };
+    /* an `if` Mesa removes reads nothing (cfdead.rs) */
+    let cf = cfdead::pass(m, &|_| true, scratch).map_err(refused)?.map(|f| f.module(m));
+    let m = cf.as_ref().unwrap_or(m);
     let exact = exact_values(m, scratch)?;
-    let live = scratch.alloc_filled(m.instrs.len(), false).map_err(oom)?;
-    let live_local = scratch.alloc_filled(m.locals.len(), false).map_err(oom)?;
-    for (l, op) in live.iter_mut().zip(m.instrs) {
-        *l = matches!(op, ir_mod::Op::StoreOutput { .. });
-    }
-    for n in m.nodes {
-        if let ir_mod::Node::If { cond, .. } = n {
-            if let Some(l) = live.get_mut(cond.val.0 as usize) {
-                *l = true;
-            }
-        }
-    }
-    mark_reads(m, live, live_local, |i| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32)));
+    let folded = |i: usize| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32));
+    let live = nir_fs::live_values(m, scratch, false, folded).ok_or_else(|| oom(()))?;
     let mut out = [0u8; select::MAX_VARYINGS];
     for (op, _) in m.instrs.iter().zip(live.iter()).filter(|(_, l)| **l) {
         if let ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Varying(loc), comps } = *op {
             let d = out.get_mut(loc as usize).ok_or(refused(MaliError::VaryingLocation))?;
             *d |= ((1u16 << comps.min(4)) - 1) as u8;
+        }
+    }
+    Ok(out)
+}
+
+/// The stores of fragment module `m` that a later store overwrites whole
+/// before anything reads them, one flag per instruction: Mesa's
+/// `nir_lower_vars_to_ssa` and `nir_opt_dead_write_vars` leave them no use
+/// before the link, so nothing they read is live and a varying only they
+/// read is no varying. Two kinds: a store of an output that a later store
+/// of it in `main`'s own node list replaces, no `if`, loop or jump between
+/// them (deqp_varyload_tex110: four `gl_FragColor`
+/// stores, the last a look-up of `f` alone, the vertex shader storing `f`
+/// only; deqp_varyload_cond19's first `gl_FragColor` after an `if`, its
+/// `l` and `k` no varyings), and a store of an output's own local (the local an output store
+/// loads whole: a `gl_FragColor` the shader reads back) that a later one
+/// replaces before any read (nir.rs `overwritten_stores`;
+/// deqp_varyload_basic33: `gl_FragColor = ... * vec4(i, h, g, f) * ...;
+/// gl_FragColor = vec4(-3.25 * a, ...)`, `a` and `b` its only varyings).
+/// Other locals keep every store (the walk reads a local's stores in
+/// order: deqp_mixprec3_hp_dot, _hp_vec3_fn).
+pub(super) fn overwritten_stores<'s>(m: &ir_mod::Module<'_>, scratch: &Arena<'s>) -> Result<&'s [bool], MaliError> {
+    let out = scratch.alloc_filled(m.instrs.len(), false).map_err(|_| MaliError::OutOfScratch)?;
+    /* a store of the body's own list replaced later in that list, no `if`,
+     * loop or jump between them */
+    let top = m.nodes_of(m.body);
+    for (j, n) in top.iter().enumerate() {
+        let ir_mod::Node::Instr(id) = *n else { continue };
+        let Some(&ir_mod::Op::StoreOutput { slot, .. }) = m.instr(id) else { continue };
+        let later = top[j + 1..].iter().map_while(|n| match *n {
+            ir_mod::Node::Instr(x) => Some(x),
+            _ => None,
+        });
+        if let Some(o) = out.get_mut(id.0 as usize) {
+            *o = later
+                .into_iter()
+                .any(|x| matches!(m.instr(x), Some(&ir_mod::Op::StoreOutput { slot: s, .. }) if s == slot));
+        }
+    }
+    /* the outputs' own locals */
+    let own = |l: ir_mod::LocalId| {
+        m.instrs.iter().any(|o| match *o {
+            ir_mod::Op::StoreOutput { src, .. } => {
+                matches!(m.instrs.get(src.val.0 as usize), Some(&ir_mod::Op::LoadLocal { local, index: None, .. }) if local == l)
+            }
+            _ => false,
+        })
+    };
+    let locals = scratch.alloc_filled(m.instrs.len(), false).map_err(|_| MaliError::OutOfScratch)?;
+    nir::overwritten_stores(m, m.nodes_of(m.body), scratch, locals)?;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if let ir_mod::Op::StoreLocal { local, .. } = *op {
+            out[i] |= locals[i] && own(local);
         }
     }
     Ok(out)
@@ -2301,7 +2906,12 @@ fn exact_values<'s>(m: &ir_mod::Module<'_>, scratch: &Arena<'s>) -> Result<&'s [
 /// computed from: the sources of a marked value, and the stores to a local
 /// (`local`) that a marked value loads. A marked value that `folded` is
 /// true of reads none of its sources.
-fn mark_reads(m: &ir_mod::Module<'_>, marked: &mut [bool], local: &mut [bool], folded: impl Fn(usize) -> bool) {
+pub(super) fn mark_reads(
+    m: &ir_mod::Module<'_>,
+    marked: &mut [bool],
+    local: &mut [bool],
+    folded: impl Fn(usize) -> bool,
+) {
     /* each round walks every instruction once */
     loop {
         let mut grew = false;
@@ -2417,16 +3027,60 @@ pub fn reads_at_vertex_locations(
     Ok(Some(out))
 }
 
-/// A vertex shader at the attribute locations the link chose: the front
-/// end's verdict, then the gap.
+/// The varying locations of the fragment shader `m` that are a matrix's
+/// columns, one bit each ([`nir_fs::convert_inputs16`]).
+fn matrix_inputs(m: &ir_mod::Module<'_>) -> u32 {
+    m.inputs
+        .iter()
+        .filter(|d| d.kind == ir_mod::IoKind::Varying && glsl::columns(d.gl_type) > 1)
+        .flat_map(|d| (0..glsl::columns(d.gl_type)).map(move |c| u32::from(d.location) + u32::from(c)))
+        .fold(0, |b, l| b | 1u32.checked_shl(l).unwrap_or(0))
+}
+
+/// A vertex shader at the attribute locations the link chose (`map`,
+/// gl/program.rs `attrib_layout`), for a program whose fragment shader
+/// reads `reads` (location and component mask) with the moved expressions
+/// `moved` ([`compile_vs_for_reads`]), or storing every output it writes
+/// when `reads` is None (and `moved` empty).
+///
+/// Each attribute's loads, declaration and reflection row move to the map's
+/// location (`powervr::abi::with_attrib_map`, the GC7000's and the V3D's
+/// step): two names bound to one location (Mesa allows the alias for a
+/// vertex input, `M:compiler/glsl/gl_nir_link_varyings.c:1224-1275`) load
+/// one location, so they read one attribute record, numbered among the
+/// read locations as any other ([`nir::Nir::attribute_record`]). That is Mesa's input: the state
+/// tracker compiles the vertex program at link with the assigned
+/// locations, a variable's location is its attribute's
+/// (`M:compiler/glsl/gl_nir_linker.c:4108`), the inputs are numbered over
+/// `inputs_read` (`M:mesa/state_tracker/st_program.c:397, 423-424`), and
+/// one LD_ATTR_IMM a location serves both names (dEQP-GLES2
+/// attribute_location.bind_aliasing.cond_*: `a_0` and `a_1` at location 1
+/// are one `index:0x0` load, tools/mali/testdata/deqp_misc3_bind_*). The
+/// record's rows are at the map's locations, one a location ([`record`]).
 pub fn compile_vs_mapped_blocks<'s>(
     glsl: &[u8],
-    _map: &crate::shaderc::ShcAttribMap,
-    scratch: &Arena<'s>,
-    _keep: &'static Arena<'static>,
+    map: &crate::shaderc::ShcAttribMap,
+    reads: Option<&[(u8, u8)]>,
+    moved: &[u8],
+    scratch: &'s Arena<'s>,
+    keep: &'static Arena<'static>,
 ) -> Result<(ShcShader, Blocks<'s>), CompileError> {
-    lower_source(SHC_STAGE_VERTEX, glsl, &[], scratch)?;
-    Err(refused(MaliError::LinkedVertexNotLowered))
+    let l = lower_source(SHC_STAGE_VERTEX, glsl, &[], scratch)?;
+    let module = scratch.alloc_copy(core::slice::from_ref(&l.module)).map_err(|_| refused(MaliError::OutOfScratch))?;
+    let (m, rows) = super::powervr::abi::with_attrib_map(scratch, &module[0], l.reflection.attribs, map)
+        .map_err(|e| CompileError::BackEnd(super::codegen::BackEndError::Attrib(e)))?;
+    let l =
+        super::lower::Lowered { module: *m, reflection: super::reflect::Reflection { attribs: rows, ..l.reflection } };
+    let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
+    let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
+    let decls = super::reflect::interface(scratch, super::sema::Stage::Vertex, src)
+        .map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
+    let mut mv = [motion::Moved::NONE; motion::MAX_MOVED];
+    let n = motion::decode(moved, &mut mv).map_err(refused)?;
+    let sc = compile_module_for(&l.module, decls.uniforms, reads, &mv[..n], scratch).map_err(refused)?;
+    let sh = record(SHC_STAGE_VERTEX, &l, true, &sc, scratch, keep)?;
+    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    Ok((sh, blocks))
 }
 
 /* the test modules last: clippy's items_after_test_module (a newer clippy

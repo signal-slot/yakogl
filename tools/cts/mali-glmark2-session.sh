@@ -6,7 +6,7 @@
 # left as found: preflight, /boot + U-Boot env + module snapshots around the
 # runner, the comparison, an ssh-reachability line and the tally.
 #
-#   BOARD_HOST=<user@t6> tools/cts/mali-glmark2-session.sh [--dry-run] [--dev] \
+#   BOARD_HOST=<user@t6> tools/cts/mali-glmark2-session.sh [--dry-run] [--dev] [--es3] \
 #       [--scenes <file|list>] [--timeout <s>] <builddir> <outdir>
 #   tools/cts/mali-glmark2-session.sh --dry-run [runner options] [<builddir> <outdir>]
 #
@@ -26,6 +26,17 @@
 #      tally-results-row.txt, tally-status-row.txt, tally-picture-lines.txt and
 #      tally-causes.txt under <outdir>.
 # A last line "mali-glmark2-session: exit N (<meaning>)" names the result.
+#
+# The GL report. glmark2-es2 runs against the pair's OpenGL ES 2.0 report (what
+# panfrost gives an ES 2.0 client: under ES 3.0 the unsized GL_DEPTH_COMPONENT
+# depth texture of shadow is incomplete). The build's BUILD-INFO says which one
+# the pair has (gl_report=es2|es3, tools/cts/mali-glmark2-build.sh; --es3 there
+# keeps ES 3.0). The session expects es2 and stops with exit 5, before the
+# board is touched, on a build that says es3; --es3 here expects es3 instead.
+# A build whose BUILD-INFO has no gl_report= is recorded as "unknown". The
+# choice is written to <outdir>/env.txt (gl_report=, gl_report_expected=, commit=
+# of the build) beside the run directory, for the tally's and RESULTS.md's
+# citation; the tally reads <outdir>/run only and is not changed.
 #
 # --dry-run prints the plan and touches nothing: no ssh, no scp, no
 # BOARD_HOST, nothing written; <builddir> and <outdir> are optional then.
@@ -67,11 +78,12 @@ usage() {
   exit 2
 }
 
-dry=0 ropts=() pos=()
+dry=0 es3=0 ropts=() pos=()
 while [ $# -gt 0 ]; do
   case $1 in
     --dry-run) dry=1; shift ;;
     --dev) ropts+=("$1"); shift ;;
+    --es3) es3=1; shift ;;
     --scenes | --timeout)
       [ $# -ge 2 ] || { echo "$me: $1 needs a value" >&2; usage; }
       ropts+=("$1" "$2"); shift 2 ;;
@@ -85,9 +97,19 @@ done
 build=${pos[0]-} out=${pos[1]-}
 if [ "$dry" = 0 ] && { [ -z "$build" ] || [ -z "$out" ]; }; then usage; fi
 
+want=es2
+[ "$es3" = 0 ] || want=es3
+# the build's report, from its BUILD-INFO (unknown: no BUILD-INFO or no line)
+have=unknown
+if [ -n "$build" ] && [ -f "$build/BUILD-INFO" ]; then
+  have=$(sed -n 's/^gl_report=//p' "$build/BUILD-INFO" | head -1)
+  : "${have:=unknown}"
+fi
+
 if [ "$dry" = 1 ]; then
   b=${build:-<builddir>} o=${out:-<outdir>}
   echo "$me: dry run, no ssh, nothing written; the session would run, in order:"
+  echo "+ 0. GL report: expected $want (default es2; --es3 keeps ES 3.0), build says $have; a mismatch stops with exit 5; <outdir>/env.txt records it"
   echo "+ 1. BOARD_HOST=\$BOARD_HOST $PREFLIGHT --build $b"
   echo "+ 2. $STATE snapshot \$BOARD_HOST $o/state-before.txt"
   echo "+ 3. $RUN ${ropts[*]-} $b $o/run"
@@ -112,12 +134,39 @@ mkdir -p "$out" || exit 2
 out=$(cd "$out" && pwd)
 export RAW_DIR=${RAW_DIR:-$REPO/build/mali-glmark2-session/$(basename "$out")}
 
+case $have in
+  "$want" | unknown) ;;
+  *)
+    echo "$me: the build's pair reports $have but the session expects $want (--es3 expects es3): not starting; nothing was run on the board" >&2
+    echo "$me: exit 5 (stopped before the runner)"
+    exit 5 ;;
+esac
+{
+  echo "# tools/cts/mali-glmark2-session.sh: the GL report glmark2-es2 ran against"
+  echo "gl_report=$have"
+  echo "gl_report_expected=$want"
+  echo "build_commit=$(sed -n 's/^commit=//p' "$build/BUILD-INFO" 2> /dev/null | head -1)"
+} > "$out/env.txt"
+
 echo "$me: session into $out, board from BOARD_HOST (not printed)"
+echo "$me: GL report: $have (expected $want)"
+
+# The runner's redactor (home and UART paths, user@host, addresses, the board's
+# words) over the files this wrapper writes itself, in place. The tally-*.txt
+# files stay as the tally wrote them: they are its output, not a log.
+redact_out() {
+  local f=()
+  for x in "$@"; do [ -f "$x" ] && f+=("$x"); done
+  [ "${#f[@]}" -gt 0 ] || return 0
+  bash "$RUN" --redact-files "${f[@]}" || echo "$me: WARNING: redaction of ${f[*]##*/} failed; do not commit them" >&2
+}
 
 # ---- 1. preflight ---------------------------------------------------------------
 echo "$me: 1/6 preflight"
 bash "$PREFLIGHT" --build "$build" 2>&1 | tee "$out/preflight.txt"
-if [ "${PIPESTATUS[0]}" != 0 ]; then
+pf_rc=${PIPESTATUS[0]}
+redact_out "$out/preflight.txt"
+if [ "$pf_rc" != 0 ]; then
   echo "$me: preflight failed: not starting; nothing was run on the board"
   echo "$me: exit 5 (stopped before the runner)"
   exit 5
@@ -146,6 +195,7 @@ finish() {
   if [ "$snap_rc" = 0 ]; then
     bash "$STATE" compare "$out/state-before.txt" "$out/state-after.txt" | tee "$out/state-compare.txt"
     cmp_rc=${PIPESTATUS[0]}
+    redact_out "$out/state-compare.txt"
   else
     echo "$me: no second snapshot (exit $snap_rc): the board state after the run is not proven"
   fi
@@ -163,9 +213,12 @@ finish() {
     python3 -I "$TALLY" "$out/run" > "$out/tally-table.txt" 2> "$out/tally-table.err"
     tally_rc=$?
     for m in results-row status-row picture-lines causes; do
-      python3 -I "$TALLY" "--$m" "$out/run" > "$out/tally-$m.txt" 2> "$out/tally-$m.err" || [ "$tally_rc" != 0 ] || tally_rc=$?
+      m_rc=0
+      python3 -I "$TALLY" "--$m" "$out/run" > "$out/tally-$m.txt" 2> "$out/tally-$m.err" || m_rc=$?
+      [ "$tally_rc" != 0 ] || tally_rc=$m_rc
     done
     for f in "$out"/tally-*.err; do [ -s "$f" ] || rm -f "$f"; done
+    redact_out "$out"/tally-*.err
     cat "$out/tally-table.txt"
     echo "$me: tally exit $tally_rc; table and row drafts under $out (tally-*.txt)"
   else

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the texture refusals, Mesa's design per case
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `445c5653`, `a0aff40b6`, `da18ff68`, `b75d518c`, `b914d5699`, `71c586bc`, `dc82c41c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The texture refusals of issue #32 (the NanoPC-T6's `gpu-mali` backend), one
 section per item: `tex-vs` (vertex-shader look-ups, gl_test cases 113 and
 197), `tex-coord-122` (the coordinate form of case 122) and `tex-depth-169`
@@ -673,6 +675,19 @@ is a multiple of 16) as written above. The sampler needs no compare state
 (fact 5). A's R32F row keeps the `R001` / `RAW32` form for the texels the CPU
 resolve writes; the luminance form `(d, d, d, 1)` is the view swizzle for
 `depth_luminance`, as Mesa's `RRR1`.
+
+**Landed 2026-12-02 (B):** a draw samples a rendered depth texture from the
+pair's D24S8 buffer in place. The back end's half is `mali_depth_sampled`
+and the `Z24X8_UNORM` / `RAW32` descriptor a binding with `depth_id` gets
+(03f8b0b7c); the GL core's half is the `gpu-mali` case of
+`backend::samples_rendered_depth` (src/backend.rs), asked by
+`gl::texture::depth_for_draw`: no wait for the depth pass in mid-frame and
+no CPU resolve. The answer is no for a buffer whose row stride the texture
+unit does not read (the 64-byte rule above), for a level above 0 or a
+chain, and with `mali::backend::DEPTH_IN_PLACE` off; the draw then samples
+the R32F texels of A. CPU reads of the texture resolve as before. Pinned by
+tests/mali_depth_in_place.rs (three frames of glmark2 shadow's two passes,
+plain and `report-es2`). Not yet measured on the board.
 
 **Refusals removed** (A): `mali: a depth texture sampled as luminance is not
 built yet` (`NOT_BUILT_TEXTURE_DEPTH`) and, for R32F textures, `mali: a

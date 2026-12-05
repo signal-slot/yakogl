@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000UL: shadow's and refract's shaders, our instruction count against Mesa etnaviv's
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item sr-shaders-count (issues #1204, #1106). Once the CPU depth
 resolve is gone, the frames of glmark2 `shadow` and `refract` are GPU work
 (`gc-slow-shadow-refract.md`). This note counts every shader the two scenes
@@ -318,7 +320,8 @@ generator was written and measured on the host. It shortens the GC
 offline-table programs too (11.5% of their code bytes), so it moves the
 shared pin
 `tests/fixtures/precompile_counts.txt`, and the item stopped there, as
-noise-compiler-fix did (`gc-terrain-shaders.md`, "What to do"). The patch
+noise-compiler-fix did (`gc-terrain-shaders.md`; its "What landed" section
+now lists the noise shader's later commits, 840 to 471). The patch
 stood at the end of this note until item x2-tiled-probe-run landed it
 ("Landed" below).
 
@@ -419,8 +422,9 @@ about 0.3 to 0.6 ms: the estimate of ranks 1, 3 and 4 holds.
 - **`mad` contraction** (rank 1's other half; m13, and most of refract's
   remaining `mul`+`add` pairs): needs the `invariant` outputs handed to the
   GC passes from `codegen.rs` `assemble_from_ir_blocks` (or `select.rs`), as
-  `gc-terrain-shaders.md` says; the pairing itself can then live in
-  `vivante/`.
+  `gc-terrain-shaders.md` planned; as landed (`02b3bc2b`, its "What landed"
+  section) `Sel::fuse_mul_add` sits in `select.rs`, reads the `invariant`
+  flag itself and leaves `codegen.rs` untouched.
 - **Constant folding** (rank 2: `1.0/1.2`, `1.2*1.2`, the `const vec4`
   light's `xyz * rcp(w)`, 11 in refract's fragment shader and 3 plus 1 in the
   horse's vertex shader): the constants are constant-file reads by the time
@@ -464,4 +468,4 @@ again on the host after it, every figure the same as the table above:
 The `report-es2` population, not measured by sr-compiler-fix, is 86 (one
 program fewer moves a lane, as in the default build). terrain's ten shaders
 moved as `gc-terrain-shaders-rest.md` predicted (475 to 428); tilt_v's extra
-nine are explained there ("What to do", item x2-tiled-probe-run).
+nine are explained there ("Landed: x2-tiled-probe-run").

@@ -23,21 +23,21 @@
 //! features. A defect is an `#[ignore]` naming the file:line at fault.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_queries
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_queries
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_queries
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_queries
 //! ```
 
 #![cfg(all(
     feature = "host-test",
     feature = "shaderc-online",
     any(feature = "gpu-v3d", feature = "gpu-powervr"),
+    feature = "test-knobs",
     not(feature = "report-es2"),
     target_os = "linux",
     any(target_arch = "x86_64", target_arch = "aarch64")
 ))]
 
 use core::ffi::{c_char, c_void};
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
@@ -138,13 +138,27 @@ static BACKEND: YakoglBackend = YakoglBackend {
     max_samples: 0,
 };
 
+/// THE one write of the draw-target count in this file: the build's test
+/// knob (`v3d_debug_set_draw_targets` / `pvr_debug_set_draw_targets`, needs
+/// `test-knobs`; 0 restores the build's default). A build with neither GPU
+/// feature keeps the `backend::HOST_DRAW_TARGETS` stand-in.
+#[allow(dead_code)]
+fn set_draw_targets(n: u8) {
+    #[cfg(feature = "gpu-v3d")]
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
+    #[cfg(all(feature = "gpu-powervr", not(feature = "gpu-v3d")))]
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr")))]
+    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+}
+
 static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 
 /// A context whose back end answers `targets` draw targets.
 fn context(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    set_draw_targets(targets);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
@@ -234,11 +248,10 @@ const FORMATS: [Fmt; 5] = [
     Fmt {
         name: "RGB10_A2",
         internal: GL_RGB10_A2,
-        /* V3D has the 10/10/10/2 surface; the PowerVR back end does not
-         * (rt_format_drawable(GLES_SURF_RGB10_A2) is false), so GL_RGB10_A2 is held as RGBA8 and
-         * src/gl/framebuffer.rs:2321 answers 8 (docs/notes/v3d-rgb10a2.md (a)): by design, as at
-         * attachment 0 */
-        sizes: if cfg!(feature = "gpu-v3d") { [10, 10, 10, 2] } else { [8, 8, 8, 8] },
+        /* both builds of this file have the 10/10/10/2 surface
+         * (rt_format_drawable(GLES_SURF_RGB10_A2): docs/notes/v3d-rgb10a2.md (a) on the
+         * V3D, tests/pvr_rgb10a2_rb.rs on the PowerVR), as at attachment 0 */
+        sizes: [10, 10, 10, 2],
         ctype: GL_UNSIGNED_NORMALIZED,
         enc: GL_LINEAR,
     },
@@ -442,14 +455,19 @@ fn draw_buffer3_lists_with_and_without_gaps() {
     assert_eq!(geti(GL_DRAW_BUFFER3), GL_NONE as GLint);
 }
 
-/// ES 3.0 6.1.? table 6.?: the initial draw buffers of a framebuffer object are
-/// COLOR_ATTACHMENT0 and then GL_NONE.
+/// ES 3.0 4.2.1: the initial draw buffers of a framebuffer object are
+/// COLOR_ATTACHMENT0 and then GL_NONE; the default framebuffer's is GL_BACK.
 #[test]
-#[ignore = "defect: src/gl/framebuffer.rs:184-185 (draw_buffer) answers COLOR_ATTACHMENTi for an object with no draw-buffer state yet; ES 3.0 says GL_NONE past buffer 0 (the doc comment at :176 records the choice)"]
 fn fresh_fbo_draw_buffer3_is_none() {
     let _g = context(4);
     let _f = fbo();
     assert_eq!(geti(GL_DRAW_BUFFER0), GL_COLOR_ATTACHMENT0 as GLint);
+    for i in 1..4 {
+        assert_eq!(geti(GL_DRAW_BUFFER0 + i), GL_NONE as GLint, "DRAW_BUFFER{i}");
+    }
+    // SAFETY: plain GL call.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, 0) };
+    assert_eq!(geti(GL_DRAW_BUFFER0), GL_BACK as GLint);
     assert_eq!(geti(GL_DRAW_BUFFER3), GL_NONE as GLint);
 }
 

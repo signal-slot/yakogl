@@ -52,6 +52,12 @@ check "--check accepts the layout itself as a marker" "ok       GLSL2USC_CACHE  
 absent "--check without a board has no board entry" DEQP_WORK "$out"
 check "--check has the Mali firmware entry" "missing  MALI_CSFFW  $L/mali-csffw/mali_csffw.bin" "$out"
 check "--check has the rustup target entry" "RUST_TARGET_AARCH64_LINUX  $(rustc --print sysroot)/lib/rustlib/aarch64-unknown-linux-gnu/lib" "$out"
+etna_line=$(printf '%s\n' "$out" | grep ' MESA_ETNA_TREE ')
+check "--check names MESA_ETNA_TREE (outside deps.toml)" "note     MESA_ETNA_TREE  outside deps.toml, not counted here: $L/mesa-etna-26.2.1/mesa-26.2.1, built by tools/vivante/mesa-etna-build.sh" "$etna_line"
+# the line does not follow the tree's state (check.sh's test cache key reads it)
+mkdir -p "$L/mesa-etna-26.2.1"; : > "$L/mesa-etna-26.2.1/mesa-etna-build.done"
+[ "$("$ENV_SH" --check 2>&1 | grep ' MESA_ETNA_TREE ')" = "$etna_line" ] && ok "--check's MESA_ETNA_TREE line is the same with a tree directory" || bad "--check's MESA_ETNA_TREE line changed with the tree directory"
+rm -rf "$L/mesa-etna-26.2.1"
 
 out=$("$ENV_SH" 2>&1)
 check "env prints a name" "ZEPHYR_WS=$L/zephyr-ws" "$out"
@@ -76,6 +82,9 @@ check "imx8mp adds IMX8MP_OUT" "IMX8MP_OUT=$L/imx8mp-out" "$out"
 out=$("$ENV_SH" rpi_4b 2>&1)
 absent "rpi_4b has no IMX8MP_OUT" IMX8MP_OUT "$out"
 absent "rpi_4b has no MALI_DEQP_TOOLCHAIN" MALI_DEQP_TOOLCHAIN "$out"
+out=$("$ENV_SH" rpi_5 2>&1)
+check "rpi_5 adds its stage-1 tree" "DEQP_WORK=$L/deqp-stage1-rpi_5" "$out"
+absent "rpi_5 has no IMX8MP_OUT" IMX8MP_OUT "$out"
 out=$("$ENV_SH" nanopc_t6 2>&1)
 check "nanopc_t6 adds MALI_DEQP_TOOLCHAIN" "MALI_DEQP_TOOLCHAIN=$L/debian-trixie-arm64-cross" "$out"
 out=$("$ENV_SH" --check 2>&1)
@@ -104,6 +113,75 @@ print("same" if pinned == used else f"pinned only: {sorted(pinned - used)} built
 PY
 )
 check "MP2_QEMU unpacks exactly its pinned sources" "same" "$out"
+# HOST_DEQP_CTS (host-deqp-run.sh's CTS): a board-set entry of its own
+# directory, marked by the target file host-deqp-run.sh checks, at the commit
+# DEQP_WORK and DEQP_GLES3_TEST_DIR pin, applying the patch cts-build.sh applies.
+out=$("$ENV_SH" --check 2>&1)
+absent "--check without a board (the gate's) has no HOST_DEQP_CTS" HOST_DEQP_CTS "$out"
+out=$("$ENV_SH" --check am62p 2>&1)
+check "--check am62p has the HOST_DEQP_CTS entry" "missing  HOST_DEQP_CTS  $L/VK-GL-CTS-host/targets/yakogl/yakogl.cmake" "$out"
+out=$("$ENV_SH" rpi_4b 2>&1)
+check "a board prints HOST_DEQP_CTS" "HOST_DEQP_CTS=$L/VK-GL-CTS-host" "$out"
+out=$(python3 -I - "$HERE/deps.toml" "$HERE" <<'PY' 2>&1
+import re, sys, tomllib
+from pathlib import Path
+deps = {e["name"]: e for e in tomllib.load(open(sys.argv[1], "rb"))["dep"]}
+here = Path(sys.argv[2])
+d = deps["HOST_DEQP_CTS"]
+pin = lambda e: set(re.findall(r"\b[0-9a-f]{40}\b", e["build"]))
+bad = []
+if not (pin(d) == pin(deps["DEQP_WORK"]) == pin(deps["DEQP_GLES3_TEST_DIR"])):
+    bad.append(f"pins {pin(d)} {pin(deps['DEQP_WORK'])} {pin(deps['DEQP_GLES3_TEST_DIR'])}")
+paths = {e["path"] for n, e in deps.items() if n != "HOST_DEQP_CTS" and "path" in e}
+if d["path"] in paths or d["path"] in ("VK-GL-CTS", "VK-GL-CTS-gles3"):
+    bad.append(f"path {d['path']} is shared")
+if not re.search(r"git -C \"\$part\" apply \"\$repo/tools/cts/cts-yakogl-target\.patch\"", d["build"]):
+    bad.append("no git apply of cts-yakogl-target.patch")
+if "external/fetch_sources.py" not in d["build"]:
+    bad.append("no external/fetch_sources.py")
+patch = (here / "cts-yakogl-target.patch").read_text()
+if "+++ b/" + d["marker"].split("/", 1)[1] not in patch:
+    bad.append(f"the patch does not add the marker {d['marker']}")
+run = (here / "host-deqp-run.sh").read_text()
+if "targets/yakogl/yakogl.cmake" not in run:
+    bad.append("host-deqp-run.sh does not check targets/yakogl/yakogl.cmake")
+if "CTS=${CTS:-${HOST_DEQP_CTS:-" not in run:
+    bad.append("host-deqp-run.sh does not default CTS to $HOST_DEQP_CTS")
+if not re.search(r'mv "\$part" "\$DEPS/' + re.escape(d["path"]) + '"\n', d["build"]):
+    bad.append("the build does not end with the rename of its .part")
+print("; ".join(bad) or "same")
+PY
+)
+check "HOST_DEQP_CTS pins 93bca01 in its own directory, applies the yakogl target and is host-deqp-run.sh's default CTS" "same" "$out"
+# The two dEQP-GLES2 corpora of check.sh's V3D 7.1 corpus rows: in the gate's
+# set (gate.yml builds both), DEQP_GLES2_TEST_DIR at the CTS commit the other
+# entries pin in a directory of its own, DEQP_ES2_PROGRAMS harvested on
+# HOST_DEQP_CTS.
+out=$("$ENV_SH" --check 2>&1)
+check "--check has the DEQP_GLES2_TEST_DIR entry" "missing  DEQP_GLES2_TEST_DIR  $L/VK-GL-CTS-gles2-data/data/gles2/shaders/conditionals.test" "$out"
+check "--check has the DEQP_ES2_PROGRAMS entry" "missing  DEQP_ES2_PROGRAMS  $L/deqp-es2-programs-da11eb6b/index.tsv" "$out"
+out=$(python3 -I - "$HERE/deps.toml" "$HERE/../../.github/workflows/gate.yml" <<'PY' 2>&1
+import re, sys, tomllib
+deps = {e["name"]: e for e in tomllib.load(open(sys.argv[1], "rb"))["dep"]}
+gate = open(sys.argv[2]).read()
+pin = lambda e: set(re.findall(r"\b[0-9a-f]{40}\b", e["build"]))
+bad = []
+g2 = deps["DEQP_GLES2_TEST_DIR"]
+if pin(g2) != pin(deps["DEQP_GLES3_TEST_DIR"]):
+    bad.append(f"DEQP_GLES2_TEST_DIR pins {pin(g2)}")
+top = g2["path"].split("/", 1)[0]
+if any(n != g2["name"] and e.get("path", "").split("/", 1)[0] == top for n, e in deps.items()):
+    bad.append(f"DEQP_GLES2_TEST_DIR's directory {top} is shared")
+pr = deps["DEQP_ES2_PROGRAMS"]
+if pr.get("requires") != ["HOST_DEQP_CTS"] or "board" in pr:
+    bad.append("DEQP_ES2_PROGRAMS: not a gate entry requiring HOST_DEQP_CTS")
+for n in ("DEQP_GLES2_TEST_DIR", "DEQP_ES2_PROGRAMS"):
+    if not re.search(r"deps-env\.sh --build [^\n]*\b" + n + r"\b", gate):
+        bad.append(f"gate.yml does not build {n}")
+print("; ".join(bad) or "same")
+PY
+)
+check "the dEQP-GLES2 corpora: pinned like DEQP_GLES3_TEST_DIR, in the gate's set, built by gate.yml" "same" "$out"
 out=$("$ENV_SH" nosuchboard 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "an unknown board exits 2" || bad "an unknown board: rc $rc"
 
@@ -154,7 +232,12 @@ note = "not reproducible"
 name = "D"
 path = "d"
 marker = "d"
-build = 'echo ran >> "\$DEPS/d.runs"; exit 1'
+build = '''
+echo ran >> "\$DEPS/d.runs"
+for i in \$(seq 1 300); do echo "d-filler-\$i"; done
+echo "D-KNOWN-LAST-LINE: compiler said no" >&2
+exit 1
+'''
 
 [[dep]]
 name = "E"
@@ -206,8 +289,29 @@ check "--build C prints the note" "not reproducible" "$out"
 out=$("$ENV_SH" --build D 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "a failing build exits 1" || bad "--build D: rc $rc"
 check "a failing build is named" "failed   D" "$out"
+# The failed build's output: its last lines (stderr too) before the 'failed'
+# line, with the log's path; the whole output in the log file.
+case "$out" in
+  *"D-KNOWN-LAST-LINE: compiler said no"*"---- end of $L/logs/D-"*"failed   D: the build exited 1"*)
+    ok "a failed build's last line appears before its 'failed' line" ;;
+  *) bad "a failed build's last line before 'failed': $out" ;;
+esac
+check "the tail is the last 200 lines and names the log" "---- last 200 of 301 line(s) of $L/logs/D-" "$out"
+check "the tail starts 200 lines from the end" "d-filler-102" "$out"
+absent "the tail leaves out the lines before it" "d-filler-101
+" "$out"
+printf '%s\n' "$out" | grep -Eq "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z start    D  log $L/logs/D-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?\.log\$" &&
+  ok "a build has a timestamped start line naming its log" || bad "no start line: $out"
+printf '%s\n' "$out" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z end      D  exit 1  [0-9]+ s$' &&
+  ok "a build has a timestamped end line with its exit status and seconds" || bad "no end line: $out"
+log=$(printf '%s\n' "$out" | sed -n 's/^.* start    D  log //p')
+[ -f "$log" ] && grep -q '^d-filler-1$' "$log" && grep -q 'D-KNOWN-LAST-LINE' "$log" &&
+  ok "the log file holds the whole output" || bad "the log file '$log' lacks the output"
+out=$("$ENV_SH" --build B 2>&1)
+absent "a build that is not run prints no start line" "start    B" "$out"
 out=$("$ENV_SH" --build E 2>&1); rc=$?
 [ "$rc" -eq 1 ] && check "a build that leaves no marker fails" "build finished but" "$out" || bad "--build E: rc $rc"
+check "a build that leaves no marker prints its log too" "---- end of $L/logs/E-" "$out"
 out=$("$ENV_SH" --build F 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "a wrong sha256 exits 1" || bad "--build F: rc $rc"
 check "a wrong sha256 is reported" "expected 0000" "$out"

@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D refusals by name, against the Pi 4 dEQP-GLES3 not-pass rows
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `925dbca9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Every string the V3D back end (`src/v3d`) can refuse a draw with, where it
 is, the ES 3.0 feature behind it, who works on it, and the dEQP-GLES3 rows
 of `docs/es3/pi4-gles3-fails.tsv` it most likely costs. Read at `a8e79b52`
@@ -86,7 +88,7 @@ callees (`Attempt::Refused`, `NoMemory`).
 | B1.2 | 41 | a sample count other than 1 and 4 | `glRenderbufferStorageMultisample` with 2 or 8 samples (V3D has 4 only) | `msaa` (caps) | `fbo.msaa.2_samples.*` (22), `fbo.msaa.8_samples.*` (22), `multisample.fbo_8_samples.*` (16), `fbo_max_samples` (4): the core must round to 4 or report the cap; GL-core work |
 | B1.3 | 49 | a second index list in one draw is not implemented | one draw with `index_count2` (the GL core's split draws) | none | 0 known |
 | B1.4 | 69 | alpha-to-coverage is not implemented | `GL_SAMPLE_ALPHA_TO_COVERAGE` on a 4x target (`-ENOTSUP`) | none ("MSAA step 4, parked") | 7: `multisample.{default_framebuffer,fbo_4_samples,fbo_8_samples}.{constancy,proportionality}_alpha_to_coverage` (all NotSupported today, ahead of the draw) |
-| B1.5 | 76 | draw buffer 0 is GL_NONE while a later draw buffer is written | `glDrawBuffers({GL_NONE, COLOR_ATTACHMENT1, ...})` | none | `draw_buffers_indexed.*` and `fragment_out.random.*` cases that use NONE: part of the 50 + 40 of A10; ~0..20 |
+| B1.5 | (removed) | draw buffer 0 is GL_NONE while a later draw buffer is written: no longer refused, `draw_call` draws the list in draw-buffer order (`state::draw_buffer_order`, review R-09) | `glDrawBuffers({GL_NONE, COLOR_ATTACHMENT1, ...})` | none | `draw_buffers_indexed.*` and `fragment_out.random.*` cases that use NONE: part of the 50 + 40 of A10; ~0..20 |
 | B1.6 | 581 | an unknown cull mode | none reachable | none | 0 |
 | B1.7 | 598 | an unknown compare function | none reachable | none | 0 |
 | B1.8 | 650 | an unknown blend equation | `glBlendEquation*` the V3D has no row for (GL_MIN/MAX are rows; unknown enums only) | none | 0. The `draw_buffers_indexed.*blend_eq*` rows (advanced equations) are NotSupported by the missing KHR/EXT extension, not this string |
@@ -225,13 +227,13 @@ case.
 | T05ca | `texture.format.compressed.etc2_eac_rgba8_cube_pot` | a texel format the V3D does not sample (ETC2, or the RGB10A2 class the GL core keeps in RGBA8 here) | B4.4 | `texture.rs:439-440` (`NOT_SAMPLED`, `:390`): `V3D_SAMPLED_TEXFMTS` (`src/backend.rs:290-309`) now holds `GLES_TEXFMT_ETC2_RGB`, `_RGBA`, `_SRGB_RGB` and `_SRGB_RGBA` | **gone** for the four classes. Any format still outside the set gets `-ENOTSUP` (`texture::GAPS`, `backend.rs:4499`) | 455c3bb5 (ETC2 sampled); b7c1484e | `the_gl_cores_etc2_classes_sample_as_their_rows` (`texture.rs:1581`), `tests/es3_etc2_v3d.rs` |
 | T05cb | `texture.format.compressed.etc2_rgb8_cube_npot` | same as T05ca | B4.4 | same as T05ca | **gone** | 455c3bb5 | same as T05ca |
 | T05cc | `texture.format.compressed.etc2_rgb8_cube_pot` | same as T05ca | B4.4 | same as T05ca | **gone** | 455c3bb5 | same as T05ca |
-| T14a | `texture.units.8_units.only_cube.2` | no empty job holds the draw (its lists, or its client data with no memory of its own); before it, `osal(v3d): out of GPU memory` for 2,117,632, 3,149,824 and 4,206,592 bytes, with 9,502,720 of 16,777,216 bytes of tiled copies live | none in A/B (`draw_in_job`'s lost draw). Not B3.14: the textures are smaller than the 8 MiB arena, so no B3.14 string is reached | `backend.rs:6214-6218`, unchanged since `b1b5b845` (`:5531` there). The kept tiled copy finds no GPU memory (`tiled_copy`, `backend.rs:4880-4892`). The fallback into the job's texture arena (`backend.rs:4768`, `Attempt::Full`) does not fit an empty job either: the 8 cube units need more than the arena. `draw_in_job`'s second attempt breaks out at `:6188` | **`-E2BIG`, still aborts** (GL_OUT_OF_MEMORY, `src/gl/draw.rs:683`) | none (the retry with the open job run first, `:6190-6210`, is in both) | `every_refused_draw_is_counted_and_nothing_else` (`backend_tests.rs:4537`) pins `-E2BIG` for a draw no empty job holds |
+| T14a | `texture.units.8_units.only_cube.2` | no empty job holds the draw (its lists, or its client data with no memory of its own); before it, `osal(v3d): out of GPU memory` for 2,117,632, 3,149,824 and 4,206,592 bytes, with 9,502,720 of 16,777,216 bytes of tiled copies live | none in A/B (`draw_in_job`'s lost draw). Not B3.14: the textures are smaller than the 8 MiB arena, so no B3.14 string is reached | `backend.rs:6214-6218`, unchanged since `b1b5b845` (`:5531` there). The kept tiled copy finds no GPU memory (`tiled_copy`, `backend.rs:4880-4892`). The fallback into the job's texture arena (`backend.rs:4768`, `Attempt::Full`) does not fit an empty job either: the 8 cube units need more than the arena. `draw_in_job`'s second attempt breaks out at `:6188` | **`rpi_4b.conf`: `-E2BIG`, the image aborts** (GL_OUT_OF_MEMORY, `src/gl/draw.rs:683`). **`texture-2048.conf`: the host replay allocates every case (`tests/v3d_units_cube_mem.rs`, a6219832), so Pass (no abort) is expected; not yet run on the board** | none (the retry with the open job run first, `:6190-6210`, is in both) | `every_refused_draw_is_counted_and_nothing_else` (`backend_tests.rs:4537`) pins `-E2BIG` for a draw no empty job holds |
 | T17a | `texture.wrap.etc2_eac_rgba8.clamp_clamp_linear_pot` (the image also holds `wrap.etc2_rgb8`) | same as T05ca | B4.4 | same as T05ca | **gone** | 455c3bb5 | same as T05ca |
 | TF1a | `transform_feedback.array.interleaved.lines.highp_mat3` | the job builder refused the draw (a uniform, program or primitive it does not write) | B3.9 | `backend.rs:3988-3990` (`Attempt::Unsupported`). The job builder's input cap at `b1b5b845`, `d->fs->num_inputs > 24` (`v3d_job.c:775` there), is `> 64` at the tip (`driver/src/v3d/v3d_job.c:876`), and the flag words of inputs 24..63 are written | **gone** on the host. A job-builder refusal that is left would be `-ENOTSUP` (one Fail, no abort) | 6581f22b (inputs 24..63), 218c90ec (flags packet count); b7c1484e (`-ENOTSUP`) | `tests/es3_tf_v3d.rs` (the real `v3d_job.c`): `cases_over_24_inputs_draw_and_capture` and `cases_within_the_input_cap_draw_and_capture` draw all 252 `basic_types`/`array` cases with no GL error |
 | TF1b | `transform_feedback.array.separate.lines.highp_mat3` | same as TF1a | B3.9 | same as TF1a | **gone** on the host (`-ENOTSUP` otherwise) | 6581f22b; b7c1484e | same as TF1a |
 | TF2a | `transform_feedback.basic_types.interleaved.lines.lowp_mat4` | same as TF1a | B3.9 | same as TF1a | **gone** on the host (`-ENOTSUP` otherwise) | 6581f22b; b7c1484e | same as TF1a |
 | TF2b | `transform_feedback.basic_types.separate.lines.highp_mat4` | same as TF1a | B3.9 | same as TF1a | **gone** on the host (`-ENOTSUP` otherwise) | 6581f22b; b7c1484e | same as TF1a |
-| TF2c | `transform_feedback.random_full_array_capture.interleaved.lines.1` | same as TF1a | B3.9 | same as TF1a | `-ENOTSUP` at most (fails one case). No host test models `random_full_array_capture` | b7c1484e; 6581f22b likely | none for this group |
+| TF2c | `transform_feedback.random_full_array_capture.interleaved.lines.1` | same as TF1a | B3.9 | same as TF1a | `-ENOTSUP` at most (fails one case). `tests/es3_tf_random_capture_v3d.rs` (929a64a4) draws the 60 `random_full_array_capture` cases through the real job builder: none refused | b7c1484e; 6581f22b likely | none for this group |
 
 What the tip removes:
 
@@ -242,12 +244,16 @@ What the tip removes:
 - TF1a, TF1b, TF2a, TF2b and TF2c (B3.9): none of them can abort at the tip,
   because the job builder's catch-all is `-ENOTSUP`. On the host the four
   `array`/`basic_types` cases draw. One caveat: `es3_tf_v3d.rs` models the
-  failing cases with a 24-input cap. Its `lowp_mat4` (16 inputs) is under
-  that cap, yet TF2a's `lowp_mat4` was refused on the board. Its cause may
-  be something other than the input cap, and only a board run shows whether
-  these cases pass or fail as one case each.
-- T14a still aborts: the lost draw answers `-E2BIG`, which becomes
-  GL_OUT_OF_MEMORY.
+  failing cases with a 24-input cap. This paragraph first read TF2a's
+  `lowp_mat4` as 16 inputs, under that cap; `es3_tf_v3d.rs` counts it at 32
+  fragment inputs (2 x 16), over the old 24, so the cap explains it (F, row
+  (d)). Only a board run shows whether these cases pass or fail as one case
+  each.
+- T14a aborts on `rpi_4b.conf` (48 MiB carve-out): the lost draw answers
+  `-E2BIG`, which becomes GL_OUT_OF_MEMORY. With `texture-2048.conf`
+  (a6219832) `tests/v3d_units_cube_mem.rs` allocates every case on the host,
+  so Pass (no abort) is expected (F, row (c)); T14a with that file has not
+  yet run on the board.
 
 ### E2. The image labels the post-b1b5b845 V3D changes reach
 
@@ -309,8 +315,12 @@ that image. It does not mean a row is known to move.
 
 ### E3. What is left, and the shape of a fix
 
-- T14a (lost draw, `-E2BIG`): a V3D-only fix is likely, but the code alone
-  does not give it. The eight cube units' kept copies (2-4 MiB each) do not
+- T14a (lost draw, `-E2BIG`): the sizing is found since (F, row (c)):
+  `texture-2048.conf`, a 117440512-byte carve-out and 33554432 bytes of
+  tiled copies, holds every T14/T14a cube and mixed case on the host
+  (3a9b0515, d3295967, a6219832). The text that follows is the earlier
+  analysis, kept for the code it names. A V3D-only fix was thought likely,
+  but the code alone did not give it. The eight cube units' kept copies (2-4 MiB each) do not
   find memory in the 48 MiB carve-out while 9.5 MiB of copies are live. The
   arena fallback cannot hold them, so the draw is lost. Candidates in
   `src/v3d` are freeing the kept copies no unit of this draw samples before
@@ -324,7 +334,114 @@ that image. It does not mean a row is known to move.
   one `V3D_JOB_REFUSED` for `draw_is_supported`, `record_draw` and a bad
   field alike (`v3d_job.c:1078`, `:1093`). Splitting that status would be a
   V3D-only change that names the cause; it needs no `src/gl` change.
-  TF2a's refused `lowp_mat4` (16 inputs, under the old cap) says a second
-  cause is possible.
+  TF2a's `lowp_mat4` is 32 inputs, over the old cap, so no second cause is
+  known (F, row (d)).
 - S03a, S07, T05ca, T05cb, T05cc, T17a: nothing is left on the V3D side
   for the abort. Their cases now produce results on the board.
+
+## F. The four causes behind the eleven stopped images of the aborts session
+
+Session `tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts/` (plan #398, issue
+#2): eleven of its 14 images stopped again, each at one refused case. Section
+E has one row per image; this section groups them by cause and says, for each,
+the error kind and whether the limit is the V3D 4.2 hardware or a missing
+driver path. Code is read at `441f5780` (origin/main). Four V3D 7.1 commits (1ee37fe7,
+7f791cde, 96ade25d, b066d160) lie between `89d3e1c3` and it in `src/v3d` and
+`driver/src/v3d`; `git diff 89d3e1c3 35e03a2e` is empty for `backend.rs`,
+`texture.rs`, `src/backend.rs`, `v3d_job.c` and `src/gl/draw.rs`, so E's lines hold. The locations in the table below were taken at `870e7fe2` and checked again at `441f5780`: `git diff 870e7fe2 441f5780` is empty for `src/v3d`, `driver/src/v3d`, `src/backend.rs` and `src/gl/draw.rs`, so they hold.
+The console strings are the `draw refused:` lines of the console files;
+`b1b5b845` answered every one with `-EINVAL`, which the GL core turns into
+GL_OUT_OF_MEMORY (`src/gl/draw.rs:683`), dEQP's ResourceError, and the image
+ends. At the tip `-ENOTSUP` fails one case instead; `-E2BIG` still aborts on `rpi_4b.conf` (T14a with `texture-2048.conf` fits on the host, board run pending).
+
+| Cause | Refusing cases (`dEQP-GLES3.functional.`) | Refusal string | Where at `870e7fe2` | State at `625b9f5c` (the earlier column was the tip's kind) | Hardware or driver | Issue |
+| --- | --- | --- | --- | --- | --- | --- |
+| (a) target past the tile memory | S03a `shaders.builtin_functions.precision.abs.highp_fragment.vec2` | a target larger than the tile memory is sized for (2048x2048), or empty (the tip's text: `(4096x4096)`) | `backend.rs:6826-6827` against `MAX_TARGET` = 4096 (`backend.rs:447`) | **Pass** (S03a1, Pi 4). The refusal is `-ENOTSUP` (was `-EINVAL`). The shader executor's 4096 x 2-6 targets are no longer refused; `tests/es3_precision_target_v3d.rs` (3d09273b) draws them through the real job builder for S03a and S07, with no refusal. Board result: S03a1 passes on hardware; S07's cases are not part of that record | driver: the 2048 cap was the init sizing of the tile memory, not a V3D limit (`docs/notes/v3d-large-targets.md`) | #2 |
+| (b) ETC2 not sampled | T05ca `texture.format.compressed.etc2_eac_rgba8_cube_pot`; T05cb `...etc2_rgb8_cube_npot`; T05cc `...etc2_rgb8_cube_pot`; T17a `texture.wrap.etc2_eac_rgba8.clamp_clamp_linear_pot` | a texel format the V3D does not sample (ETC2, or the RGB10A2 class the GL core keeps in RGBA8 here) | `texture.rs:396` (`NOT_SAMPLED`), `:445-446`; `GAPS` `texture.rs:410`, answered at `backend.rs:4498-4499`; the set is `V3D_SAMPLED_TEXFMTS`, `src/backend.rs:290-309` | **Pass**, all four (T05ca, T05cb, T05cc, T17a1, Pi 4). A format outside the set answers `-ENOTSUP`. The four ETC2 classes are in the set, so these cases are no longer refused; `tests/es3_etc2_cube_wrap_v3d.rs` (ffab15d4) draws the cube and wrap cases of T05ca-cc and T17a with no refusal. Board-only: the TMU decode of the texels | driver: the TMU has the types (below) | drafted: "V3D: ETC2/EAC texture formats outside the four GL-core classes (ETC2 RGB8 A1, EAC R11/RG11) are not sampled" |
+| (c) no GPU memory for an empty job | T14a `texture.units.8_units.only_cube.2` | no empty job holds the draw (its lists, or its client data with no memory of its own), after `osal(v3d): out of GPU memory` for 2,117,632, 3,149,824 and 4,206,592 bytes | `backend.rs:6217-6218` (`count_refusal` then `-E2BIG`); the kept copy finds no memory at `backend.rs:4878-4890`; the arena fallback `Attempt::Full` at `backend.rs:4768` | **Fail**, 'Image comparison failed' (T14a1 with `texture-2048.conf`, Pi 4): no refusal, no abort. On `rpi_4b.conf` the path still answers `-E2BIG` (GL_OUT_OF_MEMORY, the image aborts), unchanged since `b1b5b845`; the host replay (`tests/v3d_units_cube_mem.rs`, a6219832) allocates every case with `texture-2048.conf` | driver and board config: eight cube units of 2-4 MiB kept copies against a 48 MiB carve-out with 9.5 MiB live (`tiled_budget`, `backend.rs:1401`, `:4849`); V3D 4.2 itself addresses 32 bits. Sized on the host since: `tests/v3d_units_cube_mem.rs` (3a9b0515, d3295967) replays the T14/T14a cube and mixed cases; with `rpi_4b.conf` an 8_units.only_cube case fails to allocate, with `driver/samples/zephyr/deqp/texture-2048.conf` (a6219832: 117440512-byte carve-out, 33554432-byte tiled budget) every case allocates (the minimum is 105 MiB). Board result: T14a1 ran at `625b9f5c` (the Fail above, README item (e)); the TMU decode of the cube faces is open | drafted: "V3D: eight cube units (texture.units.8_units.only_cube.2) lose the draw for lack of GPU memory and abort the image" |
+| (d) job builder catch-all | TF1a `transform_feedback.array.interleaved.lines.highp_mat3`; TF1b `...array.separate.lines.highp_mat3`; TF2a `...basic_types.interleaved.lines.lowp_mat4`; TF2b `...basic_types.separate.lines.highp_mat4`; TF2c `...random_full_array_capture.interleaved.lines.1` | the job builder refused the draw (a uniform, program or primitive it does not write) | `backend.rs:3988-3990` (`Attempt::Unsupported`) over `v3d_job_draw`'s one `V3D_JOB_REFUSED` (`driver/src/v3d/v3d_job.c:1077-1078`, `:1093`); `draw_is_supported`, `:868`, with the fragment-input cap `num_inputs > 64` at `:876` | **Pass**, all five (TF1a1, TF1b1, TF2a1, TF2b1, TF2c1, Pi 4). A job-builder refusal that is left is `-ENOTSUP` (one Fail, no abort). `b1b5b845` capped inputs at 24 | driver for the 24-input cap (Mesa's `V3D_MAX_FS_INPUTS` is 64, `third_party/mesa-26.2.1/src/broadcom/common/v3d_limits.h:32`). TF2a's `lowp_mat4` is 32 fragment inputs (2 x 16), over the 24 of `b1b5b845`, so the cap explains it; TF2c's random programs are the same class. No cause is unknown on the host: `tests/es3_tf_v3d.rs` (78741eae) draws the TF1/TF2 mat3/mat4 line cases at lowp, mediump and highp, and `tests/es3_tf_random_capture_v3d.rs` (929a64a4) draws the 60 `random_full_array_capture` cases, through the real job builder with no refusal. Board result: no refusal on hardware | drafted: "V3D: split V3D_JOB_REFUSED so a refused draw names its cause" (first step); TF2a/TF2c cause after it |
+
+Still refused after three cut rounds at `b1b5b845`, from the record
+`tools/cts/log/2026-11-pi4-gles3-b1b5b845-aborts2/` (plan #320, README
+'Still aborted'): seven cases, each the last one begun in its console, under
+the same four causes (`dEQP-GLES3.functional.`):
+
+- (a) none.
+- (b) ETC2 not sampled: T17aaaa `texture.wrap.etc2_eac_rgba8.clamp_mirror_linear_npot`.
+- (c) no GPU memory for an empty job: T14aa `texture.units.8_units.only_cube.3`
+  (out of GPU memory also with `texture-2048.conf`; the cases after it in the
+  label never began).
+- (d) job builder catch-all: TF1aaaa `transform_feedback.array.interleaved.lines.highp_mat4x3`;
+  TF1baaa `...array.separate.lines.highp_mat4x3`; TF2aaaa
+  `...basic_types.interleaved.points.lowp_mat4`; TF2baa
+  `...basic_types.separate.lines.mediump_mat4`; TF2caa
+  `...random_full_array_capture.interleaved.lines.9`.
+
+Of the 838 cases in those labels' filters 128 have a result and 710 never
+began (texture 82, transform_feedback 628).
+
+Hardware side of (b), read in the vendored Mesa (read only): the v3d format
+table maps `ETC2_RGB8`, `ETC2_SRGB8` to `RGB8_ETC2`, `ETC2_RGBA8` and
+`ETC2_SRGBA8` to `RGBA8_ETC2_EAC`, and the EAC R11/RG11 types, as sampler
+formats (`third_party/mesa-26.2.1/src/gallium/drivers/v3d/v3dx_format_table.c:159-168`),
+and `v3d_packet.xml` lists the texture data formats `RGB8_ETC2` (32),
+`R11_EAC` (34), `RG11_EAC` (36-37) and `RGBA8_ETC2_EAC` (38)
+(`third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml:371-379`). So the V3D 4.2
+TMU does have an ETC2 RGBA8 type. The refusal was a missing driver path, and
+the tip removes it for the four classes (455c3bb5).
+
+Result at `625b9f5c` (record
+`tools/cts/log/2026-11-pi4-gles3-625b9f5c-aborts2/`, plan #398, Pi 4, images
+built from origin/main): every one of the eleven cases of the `b1b5b845`
+aborts session ran as its own one-case image to a result; no image aborted
+and no console has a `draw refused:` line or a ResourceError. b7c1484e
+(refusals of legal GL state answer `-ENOTSUP`) is behind every row. The seven
+cases of the `b1b5b845-aborts2` list above also have a result there, all Pass.
+
+| Cause | Case (`dEQP-GLES3.functional.`) | At `625b9f5c` | Moving commits |
+| --- | --- | --- | --- |
+| (a) | S03a1 `shaders.builtin_functions.precision.abs.highp_fragment.vec2` | Pass | 6d2e7d0d (4096x4096 targets, the A5 split); b7c1484e |
+| (b) | T05ca `texture.format.compressed.etc2_eac_rgba8_cube_pot`; T05cb `...etc2_rgb8_cube_npot`; T05cc `...etc2_rgb8_cube_pot`; T17a1 `texture.wrap.etc2_eac_rgba8.clamp_clamp_linear_pot` | Pass (all four) | 455c3bb5 (ETC2/EAC sampled), 333a19f7 (ETC2/EAC rows and block layout), 765cbf81 (multi-row ETC2 block order); b7c1484e |
+| (c) | T14a1 `texture.units.8_units.only_cube.2` | **Fail**, 'Image comparison failed'; no longer an out-of-memory refusal, no abort | none in `src/v3d`: the code path is unchanged since `b1b5b845` and still answers `-E2BIG` on `rpi_4b.conf`. What moved it is the image's memory: a6219832 (`texture-2048.conf`, 112 MiB carve-out, 32 MiB tiled copies; sized by 3a9b0515, d3295967) and 4d23bc3d (the tree builds the 8_units images with that file) |
+| (d) | TF1a1 `transform_feedback.array.interleaved.lines.highp_mat3`; TF1b1 `...array.separate.lines.highp_mat3`; TF2a1 `...basic_types.interleaved.lines.lowp_mat4`; TF2b1 `...basic_types.separate.lines.highp_mat4`; TF2c1 `...random_full_array_capture.interleaved.lines.1` | Pass (all five) | 6581f22b (fragment inputs 24..63, 15 varying vectors), 218c90ec (varying-flags packet count); b7c1484e |
+
+Still refused at `625b9f5c`: none. The one non-Pass of the eleven is (c)'s
+`8_units.only_cube.2`, a Fail whose console cube dump reads NaN/inf; the
+record's README ('Refusing cases') drafts it as a new item (e). The other
+cases of that session's 55 Fails are not refusals (54 shaders: mat4 outputs
+past the V3D's 3 draw targets, section G).
+
+## G. The 3 draw targets: the FR2 errors and the S03a link fails
+
+V3D draws three colour targets, not the four ES 3.0 asks for. This is not a
+refusal of a draw; it is a limit the GL core reports and checks, so the cases
+below end in a Fail (a link error or a GL error), never in an abort.
+
+- `DRAW_TARGETS` is 3 for `gpu-v3d` (`src/backend.rs:901`, the `gpu-v3d`
+  arm just below it; the comment above it says the TLB takes targets 0-3 and
+  the compiler writes four, but no board has drawn four).
+- `max_draw_buffers()` returns it (`src/gl/context.rs:236`) and
+  `max_color_attachments()` returns `max_draw_buffers()`
+  (`src/gl/context.rs:246`). So `GL_MAX_DRAW_BUFFERS` and
+  `GL_MAX_COLOR_ATTACHMENTS` are 3 here, below ES 3.0's minimum of 4.
+- The program link checks a fragment output's last location against it
+  (`src/gl/program.rs:1715`): `link error: fragment output at location 3 ends
+  at 4, beyond the 3 draw buffers`.
+
+| Image | Tree row (`tools/cts/pi4-gles3-tree.txt`) | Cases | Effect on the host v3d run | Why |
+| --- | --- | --- | --- | --- |
+| FR2 | `fragment_out.basic.*` and `fragment_out.random.*` | 520 | 26 errors | fragment outputs at location 3 and the 4 draw buffers the cases ask for |
+| S03a | `shaders.builtin_functions.precision.*` (S03a holds the rest of S03-S08) | 1141 | 54 cases fail at link | `matrixcompmult`, `outerproduct` and `transpose` of `mat4`, `mat4x2` and `mat4x3`: a mat4 output takes locations 0-3, so it ends at 4, beyond the 3 draw buffers |
+
+These 80 cases are Fails, not aborts, and stay Fails until V3D supports 4
+targets. They are not in the draw refusals of section A or the aborts of
+sections E and F.
+
+Raising the limit needs its own plan (mrt4), not a one-line change to
+`DRAW_TARGETS`: it reaches `fbo` (the attachment and completeness checks and
+the per-target clears), `fragment_out` (the output locations and the
+`glDrawBuffers` mapping), `draw_buffers` (the colour write masks and blend
+enables per target, which are already per-RT) and the 4096 memory budget (a
+fourth target of a 4096x4096 fbo adds a colour buffer to the carve-out sizing
+of `docs/notes/v3d-large-targets.md`). Every board result of those images
+moves with it, so the plan re-runs them.

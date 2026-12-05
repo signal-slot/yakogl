@@ -395,6 +395,8 @@ impl Rig {
         };
         gc_shutdown();
         assert_eq!(gc_init(), 0);
+        /* no CPU view of an attachment 1.. a failed test left behind */
+        test_views::clear();
         /* the clear tests below are about the quad; the resolve engine's
          * clear has its own (a_whole_colour_clear_is_a_resolve_engine_fill) */
         gc_debug_rs_clear(false);
@@ -720,6 +722,76 @@ fn an_instance_drawn_on_its_own_that_reads_gl_instance_id_is_refused() {
     // SAFETY: a live draw.
     assert_eq!(unsafe { gc_draw(&e) }, 0, "does not read gl_InstanceID");
     assert_eq!(gc_refused_draws().wrapping_sub(base), 1);
+}
+
+/// DRAW_INSTANCED holds 24 bits of instance and of vertex count. A larger
+/// count is split only where gl_InstanceID, the per-instance fetch and the
+/// primitive boundaries stay right, otherwise refused (`None`); never
+/// truncated. An indexed draw's third word is the index bias and its start
+/// the index stream's base (written once per draw), so an indexed draw is
+/// never split by vertex: every part would re-read the indices from 0.
+#[test]
+fn draw_parts_splits_on_primitive_boundaries_or_refuses() {
+    const MAX: u32 = 0xff_ffff;
+    let gl = GlesDraw::ZERO;
+    let vs = ShcShader::ZERO;
+    let fs = ShcShader::ZERO;
+    let mut reads_id = ShcShader::ZERO;
+    reads_id.vs_instance_id_reg1 = 1;
+    let draw = |prim: u32, vertices: u32, instances: u32| {
+        let mut d = GcDraw::new(&gl, &vs, &fs);
+        d.prim = prim;
+        d.vertex_count = vertices;
+        d.instance_count = instances;
+        d
+    };
+
+    /* within the fields: one part, whatever the primitive */
+    for prim in GC_PRIM_POINTS..=GC_PRIM_LINE_LOOP {
+        assert_eq!(draw_parts(&draw(prim, MAX, MAX)), Some((MAX, MAX, MAX)), "prim {prim}");
+        assert_eq!(draw_parts(&draw(prim, 3, 0)), Some((1, 3, 3)), "prim {prim}, not instanced");
+        let mut d = draw(prim, MAX, 2);
+        d.indexed = true;
+        assert_eq!(draw_parts(&d), Some((2, MAX, MAX)), "prim {prim}, indexed");
+    }
+
+    /* by vertex, one instance: whole primitives, strips overlapping */
+    let n = MAX + 1;
+    assert_eq!(draw_parts(&draw(GC_PRIM_POINTS, n, 1)), Some((1, MAX, MAX)));
+    assert_eq!(draw_parts(&draw(GC_PRIM_TRIANGLES, n, 0)), Some((1, MAX, MAX)));
+    assert_eq!(MAX % 3, 0, "a triangle-list part ends on a triangle");
+    assert_eq!(draw_parts(&draw(GC_PRIM_LINES, n, 1)), Some((1, MAX - 1, MAX - 1)));
+    assert_eq!(draw_parts(&draw(GC_PRIM_LINE_STRIP, n, 1)), Some((1, MAX, MAX - 1)));
+    let strip = draw_parts(&draw(GC_PRIM_TRIANGLE_STRIP, n, 1));
+    assert_eq!(strip, Some((1, MAX - 1, MAX - 3)));
+    assert_eq!(strip.unwrap().2 % 2, 0, "an even step keeps the winding");
+    assert_eq!(draw_parts(&draw(GC_PRIM_TRIANGLE_FAN, n, 1)), None, "a fan cannot be cut");
+    assert_eq!(draw_parts(&draw(GC_PRIM_LINE_LOOP, n, 1)), None, "a loop cannot be cut");
+    assert_eq!(draw_parts(&draw(GC_PRIM_POINTS, n, 2)), None, "by vertex and instanced");
+
+    /* indexed past the vertex field: refused, for every primitive */
+    for prim in GC_PRIM_POINTS..=GC_PRIM_LINE_LOOP {
+        let mut d = draw(prim, n, 1);
+        d.indexed = true;
+        assert_eq!(draw_parts(&d), None, "prim {prim}: indexed past 0xffffff");
+    }
+
+    /* by instance: the whole vertex range in every part */
+    assert_eq!(draw_parts(&draw(GC_PRIM_TRIANGLES, 3, n)), Some((MAX, 3, 0)));
+    let mut d = draw(GC_PRIM_TRIANGLES, 3, n);
+    d.indexed = true;
+    d.first = 7;
+    assert_eq!(draw_parts(&d), Some((MAX, 3, 0)), "indexed: the bias and base stay");
+    assert_eq!(draw_parts(&draw(GC_PRIM_POINTS, n, n)), None, "both fields past");
+    let mut d = draw(GC_PRIM_TRIANGLES, 3, n);
+    d.num_streams = 2;
+    d.streams[1].divisor = 1;
+    assert_eq!(draw_parts(&d), None, "a per-instance array restarts at 0 in each part");
+    d.num_streams = 1;
+    assert_eq!(draw_parts(&d), Some((MAX, 3, 0)), "a stream past num_streams is not read");
+    let mut d = draw(GC_PRIM_TRIANGLES, 3, n);
+    d.vs = &reads_id;
+    assert_eq!(draw_parts(&d), None, "gl_InstanceID restarts at 0 in each part");
 }
 
 /// The same refusal through the real online compiler, whose record `gc_draw`
@@ -1155,6 +1227,41 @@ fn the_draw_command_carries_the_primitive_and_the_counts() {
     assert_eq!(rig.submit(&d).draws(), [(false, GC_PRIM_TRIANGLE_STRIP, 4, 9, 0)]);
 }
 
+/// A line list at width 8: the i.MX8MP's build programs half the GL width in
+/// PA_LINE_WIDTH and PA_WIDE_LINE_WIDTH0/1, as before the profile carried
+/// the range; the STM32MP257F's (`vivante-st`, range [1.0, 16.0], Q11)
+/// programs half of the width clamped to its range, 8 being in it: 4.0.
+#[test]
+fn a_wide_line_programs_half_the_active_parts_clamped_width() {
+    let rig = Rig::new();
+    let mut d = rig.draw(2);
+    d.prim = GLES_PRIM_LINES;
+    d.line_width = 8.0;
+    let s = rig.submit(&d);
+    let want = 4.0f32;
+    for reg in [GC_PA_LINE_WIDTH, GC_PA_WIDE_LINE_WIDTH0, GC_PA_WIDE_LINE_WIDTH1] {
+        assert_eq!(f32::from_bits(s.reg(reg)), want, "reg {reg:#x}");
+    }
+    assert_ne!(s.reg(GC_PA_CONFIG) & GC_PA_CONFIG_WIDE_LINE, 0);
+}
+
+/// A line list at width 40, above the range: the i.MX8MP's build programs
+/// half the GL width unclamped, as before the profile carried the range; the
+/// STM32MP257F's (`vivante-st`) clamps at the top of its measured range, 16,
+/// and programs 8.0 (the GL core keeps 40 for GL_LINE_WIDTH).
+#[test]
+fn a_line_above_the_range_programs_the_active_parts_clamp() {
+    let rig = Rig::new();
+    let mut d = rig.draw(2);
+    d.prim = GLES_PRIM_LINES;
+    d.line_width = 40.0;
+    let s = rig.submit(&d);
+    let want = if cfg!(feature = "vivante-st") { 8.0f32 } else { 20.0 };
+    for reg in [GC_PA_LINE_WIDTH, GC_PA_WIDE_LINE_WIDTH0, GC_PA_WIDE_LINE_WIDTH1] {
+        assert_eq!(f32::from_bits(s.reg(reg)), want, "reg {reg:#x}");
+    }
+}
+
 #[test]
 fn an_indexed_draw_names_its_index_buffer_and_width() {
     let rig = Rig::new();
@@ -1338,30 +1445,32 @@ fn a_float_target_goes_through_the_extended_format_field() {
 }
 
 /// An sRGB colour target is the A8R8G8B8 PE format with the sRGB bit: RT0's
-/// in PE_LOGIC_OP with its write-enable, RT1+ in RT_CONFIG (docs/es3/srgb.md
-/// 6.1; Mesa's etnaviv_state.c:326-333); a draw to another format after it
-/// clears the bit with the write-enable alone, and one before any sRGB draw
-/// writes the register as it always did. The shader saturates the output
-/// (a unorm format).
+/// in PE_LOGIC_OP, RT1+ in RT_CONFIG (docs/es3/srgb.md 6.1; Mesa's
+/// etnaviv_state.c:326-333), and never PE_LOGIC_OP's SRGB_MASK, which would
+/// keep the old bit (gc-srgb-target: the `0xc000_0000` written until the
+/// fix encoded nothing). A draw to another format writes the bit clear,
+/// before and after an sRGB one alike. The shader saturates the output (a
+/// unorm format).
 #[test]
 fn an_srgb_target_sets_the_pe_srgb_bits() {
     let rig = Rig::new();
     let base = GC_PE_LOGIC_OP_BASE | pe_logic_op_op(GC_LOGIC_OP_COPY) | pe_logic_op_single_buffer(1);
     let plain = rig.submit(&rig.draw(3));
-    assert_eq!(plain.reg(GC_PE_LOGIC_OP), base, "no sRGB draw yet: nothing written to the bit");
+    assert_eq!(plain.reg(GC_PE_LOGIC_OP), base, "no sRGB target: the bit written clear");
     let sat = |s: &Stream| s.reg(GC_PS_CONTROL) & ps_control_saturate_rt(0);
 
     let mut d = rig.draw(3);
     d.target_format = GLES_SURF_SRGB8_A8;
     d.targets[0].format = GLES_SURF_SRGB8_A8;
     let on = rig.submit(&d);
-    assert_eq!(on.reg(GC_PE_LOGIC_OP), base | 0xc000_0000, "SRGB with its write-enable");
+    assert_eq!(on.reg(GC_PE_LOGIC_OP), base | GC_PE_LOGIC_OP_SRGB, "SRGB, written");
+    assert_eq!(on.reg(GC_PE_LOGIC_OP) & GC_PE_LOGIC_OP_SRGB_MASK, 0, "SRGB_MASK would keep the old bit");
     assert_eq!(on.reg(GC_PE_COLOR_FORMAT), plain.reg(GC_PE_COLOR_FORMAT), "RGBA8888's PE format");
     assert_ne!(sat(&on), 0, "the output is saturated");
     assert_eq!(sat(&on), sat(&plain));
 
     let off = rig.submit(&rig.draw(3));
-    assert_eq!(off.reg(GC_PE_LOGIC_OP), base | 0x4000_0000, "the write-enable alone clears it");
+    assert_eq!(off.reg(GC_PE_LOGIC_OP), base, "the bit written clear after an sRGB draw too");
 }
 
 /// RT1..3 of an sRGB draw carry `RT_CONFIG_SRGB` and the other targets of a
@@ -2062,7 +2171,40 @@ fn bind(gpu: u64, w: u32, h: u32, levels: u8) -> GlesTextureBind {
     t.bytes = w * h * 4;
     t.mip_levels = levels;
     t.mip_filter = u8::from(levels > 1);
+    /* no depth compare (GL_NONE): ZERO's 0 would be GL_NEVER under
+     * COMPARE_REF_TO_TEXTURE (an RGBA8 bind does not compare either way) */
+    t.compare_op = 16;
     t
+}
+
+/// The depth compare reaches SAMP_CTRL0 through a draw
+/// (docs/notes/gc-shadow-compare.md 4.1, cases 5-6 on the back end's side):
+/// a depth (R32F) binding under COMPARE_REF_TO_TEXTURE with GL_GREATER sets
+/// COMPARE_ENABLE and GREATER (3); GL_NONE sets neither; and an incomplete
+/// depth binding built from `ZERO` (compare_op 0, which would read as
+/// GL_NEVER) samples the stand-in, which compares nothing.
+#[test]
+fn shadow_compare_reaches_the_sampler_word_and_spares_the_stand_in() {
+    let rig = Rig::new();
+    const BITS: u32 = GC_SAMP_COMPARE_ENABLE | 0x7 << 18;
+    let ctrl0 = |t: GlesTextureBind| {
+        let mut d = rig.draw(3);
+        d.num_textures = 1;
+        d.textures[0] = t;
+        rig.submit(&d).reg(nte_descriptor_samp_ctrl0(0))
+    };
+    let depth = GlesTextureBind { format: GLES_TEXFMT_R32F, bytes: 4 * 4 * 4, ..bind(rig.vbo.gpu, 4, 4, 1) };
+    let greater = ctrl0(GlesTextureBind { compare_op: 4 | 8, ..depth });
+    assert_eq!(
+        greater & BITS,
+        GC_SAMP_COMPARE_ENABLE | samp_compare_func(3),
+        "GL_GREATER -> TEXTURE_COMPARE_FUNC_GREATER"
+    );
+    let none = ctrl0(GlesTextureBind { compare_op: 16 | 8, ..depth });
+    assert_eq!(none & BITS, 0, "GL_NONE");
+    assert_eq!(greater & !BITS, none, "only the compare bits differ");
+    let stand_in = ctrl0(GlesTextureBind { unit: 0, format: GLES_TEXFMT_R32F, incomplete: 1, ..GlesTextureBind::ZERO });
+    assert_eq!(stand_in & BITS, 0, "the incomplete texture's stand-in");
 }
 
 #[test]
@@ -3210,6 +3352,42 @@ fn a_3d_texture_is_the_same_volume_without_the_array_bit() {
 }
 
 #[test]
+fn only_a_cube_map_filters_seamlessly() {
+    /* ES 3.0 3.8.11 makes cube map filtering seamless across face edges,
+     * which the GC7000UL does when CONFIG1's SEAMLESS_CUBE_MAP bit is set
+     * (VIVS_TE_SAMPLER_CONFIG1_SEAMLESS_CUBE_MAP); dEQP
+     * texture.filtering.cube.* fails without it. The bit belongs to the cube
+     * map alone: an array's layers must not filter into each other, a
+     * volume's slices already do, and a 2D texture has no edges to share.
+     * An ES 2.0 build filters a cube within one face and clears it too
+     * (`texture::SEAMLESS_CUBE_MAP`). */
+    for (type_, layers, seamless) in [
+        (GLES_TEXTYPE_CUBE, 6, !crate::REPORT_ES2),
+        (GLES_TEXTYPE_2D_ARRAY, 3, false),
+        (GLES_TEXTYPE_3D, 3, false),
+        (GLES_TEXTYPE_2D, 1, false),
+    ] {
+        let rig = Rig::new();
+        let mut d = rig.draw(3);
+        d.num_textures = 1;
+        d.textures[0] = bind(rig.vbo.gpu, 8, 8, 1);
+        d.textures[0].type_ = type_;
+        d.textures[0].layers = layers;
+        let config1 = rig.submit(&d).descriptor(0)[GC_TEXDESC_CONFIG1 as usize / 4];
+        assert_eq!(
+            config1 & GC_TEXDESC_SEAMLESS_CUBE_MAP != 0,
+            seamless,
+            "type {type_} layers {layers}: SEAMLESS_CUBE_MAP"
+        );
+        assert_eq!(
+            config1 & GC_TEXDESC_TEXTURE_ARRAY != 0,
+            type_ == GLES_TEXTYPE_2D_ARRAY,
+            "type {type_}: TEXTURE_ARRAY"
+        );
+    }
+}
+
+#[test]
 fn a_block_formats_rows_are_rows_of_blocks() {
     /* upstream 75e5746: a 16x8 ETC1 texture is four blocks by two. Taking the
      * pitch from stride_texels made it twice too wide and the sampler read the
@@ -3552,6 +3730,9 @@ fn depth_is_not_written_while_the_depth_test_is_off() {
     assert_ne!(rig.submit(&d).reg(GC_PE_DEPTH_CONFIG) & GC_PE_DEPTH_WRITE_ENABLE, 0);
 }
 
+/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
+ * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
+#[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn multisampling_is_off_and_says_so() {
     /* 4x is present and switched off (GC_MSAA_ENABLE): the resolve engine
@@ -4618,6 +4799,9 @@ fn the_flip_study_ends_a_frame_with_flipped_resolve_copies_only_when_asked() {
 /// and 1 does not, so the board can run the two as arms of one session. The
 /// scratch probe answers only once a scratch surface exists.
 #[cfg(feature = "test-knobs")]
+/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
+ * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
+#[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn msaa_bit_one_adds_etnaviv_s_small_msaa_settings_and_the_probe_reads_the_scratch() {
     let rig = Rig::new();
@@ -4683,6 +4867,9 @@ fn msaa_bit_two_writes_the_sample_mask_and_coverage_as_etnaviv_does() {
 }
 
 #[cfg(feature = "test-knobs")]
+/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
+ * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
+#[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn a_multisampled_draw_is_supertiled_and_resolved_like_etnaviv_only_when_on() {
     let rig = Rig::new();
@@ -4808,6 +4995,9 @@ fn a_4x_rgb565_target_resolves_as_r5g6b5() {
 /// target cleared and drawn in one frame, arms 1 and 9 of the board record
 /// (ab43a20c5:tools/cts/log/board-sessions/imx8mp-gltest-r2.md).
 #[cfg(feature = "test-knobs")]
+/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
+ * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
+#[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn every_4x_colour_address_is_the_scratch_the_probe_reads() {
     let rig = Rig::new();
@@ -4850,6 +5040,9 @@ fn every_4x_colour_address_is_the_scratch_the_probe_reads() {
 /// single-sampled draw, the field stays 1 (the linear value). The words are
 /// read back out of the stream, whole.
 #[cfg(feature = "test-knobs")]
+/* an unmirrored 4x draw is a framebuffer object's, drawn through its own
+ * scratch under `msaa-fbo` (msaa_fbo.rs): this pins the build without it */
+#[cfg(not(feature = "msaa-fbo"))]
 #[test]
 fn msaa_bit_four_writes_etnaviv_s_single_buffer_value_for_the_scratch() {
     let rig = Rig::new();
@@ -5621,8 +5814,9 @@ fn dtpu_texture(id: u32, w: u32, h: u32) -> GlesTextureBind {
 /// The depth-sampling experiment's descriptor, read out of the stream for a
 /// surface a draw allocated (docs/notes/gc-depth-sample.md, "Descriptor
 /// fields"): the view is the PE's surface past the guard at its own stride,
-/// and a binding that carries a depth id while the knob is off is refused
-/// (-ENOTSUP), not sampled from its stale texels.
+/// and a binding that carries a depth id draws under the product default
+/// (dtpu mode 4, the view with its flush) and, with the knob at 0 (the CPU
+/// resolve), is refused (-ENOTSUP), not sampled from its stale texels.
 #[test]
 fn the_depth_view_describes_the_surface_the_pe_writes() {
     use super::super::depth_sample::{view_binding, DepthView, DEPTH_TPU_D24X8};
@@ -5652,25 +5846,37 @@ fn the_depth_view_describes_the_surface_the_pe_writes() {
     assert_eq!(desc[texdesc_lod_addr(1) as usize / 4], 0, "one level");
     assert_eq!(st.reg(nte_descriptor_samp_ctrl0(0)) & GC_SAMP_INT_FILTER, 0, "no INT_FILTER for a Z/S format");
 
-    /* a depth id with the knob off (the only state of a product build) */
+    /* a depth id under the default (the only state of a product build) */
+    assert_eq!(super::super::depth_sample::mode(), super::super::depth_sample::DEPTH_TPU_DEFAULT);
     d.textures[0] = dtpu_texture(id, 64, 64);
     // SAFETY: `d` is a live draw for the length of the call.
-    assert_eq!(unsafe { gc_draw(&d) }, -crate::util::ENOTSUP);
+    assert_eq!(unsafe { gc_draw(&d) }, 0, "the default samples the view");
+    /* a depth id with the knob at 0, the CPU resolve */
+    #[cfg(feature = "test-knobs")]
+    {
+        use super::super::depth_sample::{gc_debug_set_depth_tpu, DEPTH_TPU_OFF};
+        let prev = gc_debug_set_depth_tpu(DEPTH_TPU_OFF);
+        // SAFETY: `d` is a live draw for the length of the call.
+        let rc = unsafe { gc_draw(&d) };
+        gc_debug_set_depth_tpu(prev);
+        assert_eq!(rc, -crate::util::ENOTSUP, "knob 0: refused");
+    }
     assert!(rig.faults().is_empty());
 }
 
 /// With the knob (gl_test `dtpu`), the answer and the draw: yes for a live
 /// plane covering the texture, and the slot then describes the surface (mode
 /// 1 D24X8, mode 2 A8R8G8B8); a texture larger than the surface is answered
-/// no and its draw refused with -ENOTSUP; mode 0 answers no again.
+/// no and its draw refused with -ENOTSUP; mode 0 answers no again. The knob
+/// goes back to the product default afterwards.
 #[cfg(feature = "test-knobs")]
 #[test]
 fn the_dtpu_knob_samples_the_depth_surface_in_place() {
-    use super::super::depth_sample::{gc_debug_set_depth_tpu, gc_depth_sampled};
+    use super::super::depth_sample::{gc_debug_set_depth_tpu, gc_depth_sampled, DEPTH_TPU_DEFAULT};
     struct Off;
     impl Drop for Off {
         fn drop(&mut self) {
-            gc_debug_set_depth_tpu(0);
+            gc_debug_set_depth_tpu(DEPTH_TPU_DEFAULT);
         }
     }
     let rig = Rig::new();
@@ -5678,6 +5884,8 @@ fn the_dtpu_knob_samples_the_depth_surface_in_place() {
     let id = 0x4000_0065;
     rig.submit(&pair_draw(&rig, (id, 1), (id, 1)));
     let (gpu, stride, _) = ds_cache::depth_view(id, GC_DEPTH_GUARD_BYTES, 0).expect("a live depth plane");
+    assert!(gc_depth_sampled(id, 64, 64), "the default (mode 4): the view");
+    gc_debug_set_depth_tpu(0);
     assert!(!gc_depth_sampled(id, 64, 64), "knob 0: the CPU resolve");
     for (mode, format) in [(1, 0x11), (2, GC_TEX_FORMAT_A8R8G8B8)] {
         assert_eq!(gc_debug_set_depth_tpu(mode), if mode == 1 { 0 } else { 1 });
@@ -5702,3 +5910,12 @@ fn the_dtpu_knob_samples_the_depth_surface_in_place() {
 
 #[path = "backend_tests_tiled_rt.rs"]
 mod tiled_rt_tests;
+
+#[path = "backend_tests_depth_clamp.rs"]
+mod depth_clamp_tests;
+
+#[path = "backend_tests_wide_mrt.rs"]
+mod wide_mrt_tests;
+
+#[path = "backend_tests_colour_formats.rs"]
+mod colour_formats_tests;

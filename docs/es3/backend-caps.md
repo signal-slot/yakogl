@@ -158,7 +158,7 @@ in `src/gl/context.rs`. "Per GPU" means a `cfg(feature = "gpu-…")` constant.
 | MAX_TEXTURE_IMAGE_UNITS, MAX_COMBINED_TEXTURE_IMAGE_UNITS, MAX_VERTEX_TEXTURE_IMAGE_UNITS | 16, 32, 16 | `state.rs:1185-1189` ← `context.rs:95,107`, `backend.rs:571,582,602` |
 | MAX_VERTEX/FRAGMENT_UNIFORM_VECTORS, MAX_VERTEX/FRAGMENT_UNIFORM_COMPONENTS | 384 / 1536 | `state.rs:1198-1199,1214-1215` ← `context.rs:83,89-90` |
 | MAX_VARYING_VECTORS / MAX_VARYING_COMPONENTS | GC7000UL 15 / 60; PowerVR 15 / 60; V3D 15 / 60 (8 / 32 under `report-es2`, Mali 8 / 32) | `state.rs:1254,1272` ← `context.rs` `MAX_VARYING_VECTORS` (`:169` GC7000UL, `:191` PowerVR, `:204` V3D) |
-| MAX_VERTEX_OUTPUT_COMPONENTS, MAX_FRAGMENT_INPUT_COMPONENTS | GC7000UL 60, 60; PowerVR 60, 60; V3D **64**, 60 (`report-es2`: 32, 32) | `state.rs:1273-1274` ← `context.rs:251` (V3D), `:253` (the others, MAX_VARYING_VECTORS x 4), `:254` |
+| MAX_VERTEX_OUTPUT_COMPONENTS, MAX_FRAGMENT_INPUT_COMPONENTS | GC7000UL 60, 60; PowerVR **64**, 60; V3D **64**, 60 (`report-es2`: 32, 32) | `state.rs:1308-1309` ← `context.rs:271` (V3D and PowerVR), `:273` (the others, MAX_VARYING_VECTORS x 4), `:274` |
 | MAX_VERTEX/FRAGMENT_UNIFORM_BLOCKS, MAX_COMBINED_UNIFORM_BLOCKS | 12, 12, 24 | `state.rs:1283-1284` ← `program.rs:69` |
 | MAX_UNIFORM_BUFFER_BINDINGS | 24 | `state.rs:1285` ← `context.rs` `MAX_UNIFORM_BUFFER_BINDINGS` |
 | MAX_UNIFORM_BLOCK_SIZE | V3D 16384 (the uniform stream reads a stage's whole array); PowerVR, GC7000 and the V3D under `report-es2` 6144 (= 1536 x 4) | `state.rs:1286` ← `context.rs:110` (V3D), `:112` (the others) |
@@ -217,7 +217,7 @@ means the minimum is met.
 | MAX_COMBINED_VERTEX / FRAGMENT_UNIFORM_COMPONENTS ≥ 50176 / 50048 | **Reports 1536** | same | Reports 50688 = (1536 + 12 x 16384 / 4) |
 | MAX_VERTEX / FRAGMENT_UNIFORM_COMPONENTS ≥ 1024 / 896 | 1536 = | 1536 = | 1536 = |
 | MAX_VARYING_VECTORS ≥ 15, MAX_VARYING_COMPONENTS ≥ 60, MAX_FRAGMENT_INPUT_COMPONENTS ≥ 60 | Mesa Vulkan: 64 out / 64 in components (`pvr_physical_device.c:655,677`). Reports 15 / 60 / 60 = (`tests/es3_pvr_varyings.rs`) | Hw 16 varyings, one slot is the position (`etnaviv_screen.c:965-968`, `H:18876`). Reports 15 / 60 / 60 = | Hw 64 input components (`v3d_limits.h:32-34`; `v3d_screen.c:323`). Reports 15 / 60 / 60 = (the compiler builds 60 `ldvary` inputs, the shader record counts up to 64 and the flag words of inputs 24..63 go in the second and third word of the packet: `tests/es3_v3d_varyings.rs`; the silicon's interpolation of 60 inputs is the board's) |
-| MAX_VERTEX_OUTPUT_COMPONENTS ≥ 64 | **Reports 60** (15 x 4, `context.rs:253`); Mesa Vulkan 64; **reachable, issue open**: the PPP varying count and the VDM `vs_output_size` fit 64 dwords (`context.rs:184-186`), what is left is the USC output registers of a 16-vector vertex compile | **Reports 60** (15 x 4); **reachable, issue open**: 64 needs a 16-output-row vertex compile (`tests/es3_gc_vout64.rs`: today `LoadBalancingTempsUnmeasured { num_out: 16 }`, so a `VS_LOAD_BALANCING` entry for 16 outputs) and position is not an `out[]` row; the raise is `context.rs:253`'s per-GPU constant | Reports 64 = (a vertex shader may declare 16 vec4 outputs, the fragment shader reads 15; `tests/es3_v3d_varyings.rs`) |
+| MAX_VERTEX_OUTPUT_COMPONENTS ≥ 64 | Reports 64 = (`context.rs:271`); Mesa Vulkan 64: a vertex shader may declare 16 vec4 outputs, the fragment shader reads 15; the output record is sized by the outputs written and the coefficient program iterates what the fragment shader reads (`tests/es3_pvr_vout64.rs`, `tests/pvr_vertex_outputs_64.rs`) | **Reports 60** (15 x 4); **reachable, issue open**: 64 needs a 16-output-row vertex compile (`tests/es3_gc_vout64.rs`: today `LoadBalancingTempsUnmeasured { num_out: 16 }`, so a `VS_LOAD_BALANCING` entry for 16 outputs) and position is not an `out[]` row; the raise is `context.rs:253`'s per-GPU constant | Reports 64 = (a vertex shader may declare 16 vec4 outputs, the fragment shader reads 15; `tests/es3_v3d_varyings.rs`) |
 | MAX_TEXTURE_SIZE, MAX_CUBE_MAP_TEXTURE_SIZE, MAX_RENDERBUFFER_SIZE ≥ 2048 | Hw state field 16384 (`texstate.xml:276`); Mesa Vulkan 4096 (`pvr_physical_device.c:620-623`). Reports 4096 = | Hw 8192 (`etnaviv_screen.c:970-973`, `H:18986,18992`). Reports 4096 = | Hw 4096 (`v3d_limits.h:62-63`). 4096 = |
 | MAX_TEXTURE_IMAGE_UNITS ≥ 16, VERTEX ≥ 16, COMBINED ≥ 32 | Mesa Vulkan 16 samplers a stage (`pvr_physical_device.c:634`). 16/16/32 = | Hw 16 + 16 (`etnaviv_screen.c:824-827`). 16/16/32 = | Hw 24 (`v3d_limits.h:39`). 16/16/32 = |
 | NUM_COMPRESSED_TEXTURE_FORMATS ≥ 10 | Hw has all ten (`texstate.xml:195-231`; `pvr_arch_formats.c:158-167`). **Reports 11** (ETC1 and the ten; the six EAC and punch-through ones are decoded on the CPU at upload) | ETC2/EAC are hardware EXT formats from HALTI0 (`etnaviv_format.c:244-250`). **Reports 11** (as the PowerVR) | All ten (`v3dx_format_table.c:159-168`). **Reports 11** (the four block classes sampled natively since the mask switch-on, the six decoded) |
@@ -253,7 +253,7 @@ es3_caps -- --nocapture` prints them per build):
 | SRGB8_A8 | sampled | sampled | sampled |
 | RGB565, RGBA16F, R16F | sampled | sampled | sampled ([C] `v3d/texture.rs:185-188`, `:201-205`: `tmu_format` rows from Mesa's table). Hw has them [M] `v3dx_format_table.c:81,100,90` |
 | R11F_G11F_B10F, RGB9_E5, RGB10_A2UI, RGBA8_SNORM | sampled | sampled ([C] `src/backend.rs:240-257`, `GC_SAMPLED_TEXFMTS`; `src/vivante/texture.rs:112-113` for the two float classes). Hw: R11F_G11F_B10F `EXT_B10G11R11F` and RGB9_E5 `E5B9G9R9` are texture formats [M] `etnaviv_format.c:186-187`; snorm with HALTI1 [M] `etnaviv_format.c:156` | sampled ([C] `src/backend.rs:233-247`). Hw has all four [M] `v3dx_format_table.c:146,147,75,69` |
-| RGB10_A2 | **not sampled** on purpose: the descriptor decodes it, but ES 3.0 makes GL_RGB10_A2 renderable and mipmappable, so it stays in RGBA8 (two bits lost) until the PowerVR renders the class ([C] `backend.rs:177-180`) | not sampled | **sampled** in its own class since `03f4bbd9` (`GLES_TEXFMT_RGB10A2` in `V3D_SAMPLED_TEXFMTS`, [C] `src/backend.rs:262-267`: `tmu_format` type 9; the same bit makes the 10/10/10/2 render surface drawable ([C] `src/backend.rs:571-572`, the surface `735e24e8` and `089cf587`); a field-wise CPU mipmap chain — the TFU path, step 4 of the note, is not built; `docs/notes/v3d-rgb10a2.md`; host-tested `tests/es3_formats_v3d.rs`, `tests/es3_int_rt_v3d.rs`, `6770479e`). Hw [M] `v3dx_format_table.c:71` |
+| RGB10_A2 | **sampled** in its own class (`GLES_TEXFMT_RGB10A2` in `PVR_SAMPLED_TEXFMTS`, [C] `src/backend.rs`; TPU A2R10B10G10 UNORM), and the same bit makes the 10/10/10/2 render surface drawable as the one colour attachment (`docs/es3/pvr-formats.md` 10.1; host-tested `tests/pvr_rgb10a2_rb.rs`, no AM62P run yet) | not sampled | **sampled** in its own class since `03f4bbd9` (`GLES_TEXFMT_RGB10A2` in `V3D_SAMPLED_TEXFMTS`, [C] `src/backend.rs:262-267`: `tmu_format` type 9; the same bit makes the 10/10/10/2 render surface drawable ([C] `src/backend.rs:571-572`, the surface `735e24e8` and `089cf587`); a field-wise CPU mipmap chain — the TFU path, step 4 of the note, is not built; `docs/notes/v3d-rgb10a2.md`; host-tested `tests/es3_formats_v3d.rs`, `tests/es3_int_rt_v3d.rs`, `6770479e`). Hw [M] `v3dx_format_table.c:71` |
 | RGBA8UI/I, RGBA16UI/I, RGBA32UI/I (integer samplers) | sampled (an `isampler2D` / `usampler2D`, and the cube, 3D and 2D-array integer samplers, a 3D look-up at its nearest slice; `docs/es3/pvr-formats.md` section 10.1) | sampled: RGBA8UI/I, RGBA16UI/I as `EXT_A8B8G8R8I` / `EXT_A16B16G16R16I` with CONFIG2's sign bit, RGBA32UI/I as two G32R32I planes (a second sampler slot; `docs/es3/gc-formats.md` section 3; `8f019dae`; host only, the i.MX8MP run is pending; a non-identity texture swizzle is refused by name). Hw: integer sampling with HALTI2, 128-bit integer with HALTI5, both met [M] `etnaviv_screen.c:419-429` | sampled ([C] `src/backend.rs:233-247`; `isampler2D` / `usampler2D` / cube only). Hw has all [M] `v3dx_format_table.c:122-123,129-130,136-137` |
 | R32UI/I, RG32UI/I and the narrow classes R8/RG8 snorm, R8UI/I, RG8UI/I, R16UI/I, RG16UI/I (GL-core classes 26-39) | not sampled: stored in the RGBA class (`docs/notes/gl-texture-classes-es3.md`) | sampled in their own classes: `EXT_R32I` / `EXT_G32R32I` (HALTI5, [M] `etnaviv_format.c:286-291`), `EXT_R8_SNORM` / `EXT_G8R8_SNORM` / `EXT_R8I` / `EXT_G8R8I` / `EXT_R16I` / `EXT_G16R16I` ([M] `etnaviv_format.c:89-91,102-103,119-121,147-148`); in `GC_SAMPLED_TEXFMTS` since `b5e04b14` and `gc-narrow-flip`; host only | not sampled: stored in the RGBA class |
 | RGBA32F | sampled (GL_RGBA32F itself stored as RGBA16F halves, `sized_format`) | sampled as two G32R32F planes ([C] `src/backend.rs` `GC_SAMPLED_TEXFMTS`, `8f019dae`; docs/es3/gc-formats.md section 3), GL_RGBA32F, RGB32F and RG32F stored in the class (`src/gl/texture.rs` `rgba32f_own_class`, `681b728b`; RGB32F stores alpha 1); host only, the board has not sampled it (i.MX8MP run pending, issue #24) | sampled at the TMU's 32-bit output ([C] `src/backend.rs:233-247`). Hw has it [M] `v3dx_format_table.c:101` |
@@ -283,7 +283,7 @@ for an entry that now meets its minimum.
 | MAX_UNIFORM_BLOCK_SIZE | 16384 | 6144 | 6144 | ok (16384) | V3D done (plan #359); PowerVR and GC7000UL: ubo-uniform |
 | MAX_COMBINED_*_UNIFORM_COMPONENTS | 50048 / 50176 | 1536 | 1536 | ok (50688) | V3D done (plan #359); PowerVR and GC7000UL: ubo-uniform |
 | MAX_VARYING_VECTORS / _COMPONENTS / FRAGMENT_INPUT | 15 / 60 / 60 | ok (15 / 60 / 60) | ok (15 / 60 / 60) | 15 / 60 / 60 (Mali 8 / 32 / 32) | V3D done (v3d-varyings-raise: 15 / 60 / 60 / 64 with MAX_VERTEX_OUTPUT_COMPONENTS); V3D board run |
-| MAX_VERTEX_OUTPUT_COMPONENTS | 64 | 60 | 60 | 64 (Mali 32) | PowerVR and GC7000UL: reachable, issue open (`context.rs:253`: 15 x 4 today) |
+| MAX_VERTEX_OUTPUT_COMPONENTS | 64 | ok (64) | 60 | 64 (Mali 32) | PowerVR done (`tests/es3_pvr_vout64.rs`), board run; GC7000UL: reachable, issue open (`context.rs:273`: 15 x 4 today) |
 
 Host dEQP-GLES3 at `93bca01` (HOST-ONLY, `docs/notes/es3-interface-limits.md`
 section 6) agrees with this table on all three GPUs at `7c39ee92`: the
@@ -458,3 +458,273 @@ and touches no `src/` file and not `tools/check.sh`.
   store program (`pvr_arch_job_context.c:88-155`) means for a GPU
   transform feedback path.
 - What the hardware can do that Mesa does not use.
+
+## 11. Fix design: the AM62P state_query, uniform_api, qualification_order and uniform_block fails
+
+Plan #400, item fix-state-design, at `bdd2ba1c`. The causes are tri-state's
+(host dEQP-GLES3 at `31cdaefc`, VK-GL-CTS 93bca01, `--gpu=powervr`; its
+report, not a file in the tree). Every file:line was reread here at
+`bdd2ba1c`. The board lines are those of `docs/es3/am62p-gles3-notpass.tsv`.
+Rows 11-45 there, which hold all four families, are from build ad2b5ed, so
+a host Pass at `31cdaefc` still needs the board to confirm it (board-b).
+Nothing below is changed by this item. A `src/gl` change is only named:
+`src/gl` belongs to plan #397.
+
+### 11.1 Family totals (TSV lines)
+
+| Family | Fail | NotSupported | Lines |
+|---|---|---|---|
+| `state_query` | 25 | 9 | 34 |
+| `uniform_api` | 1 | 0 | 1 |
+| `qualification_order` | 7 | 0 | 7 |
+| `uniform_block` | 2 | 0 | 2 |
+| **all four** | **35** | **9** | **44** |
+
+`grep -cP '^Fail\t\S*\.state_query\.' docs/es3/am62p-gles3-notpass.tsv`, and
+the same for each family and outcome. The three
+`implementation_limits.max_{color_attachments,draw_buffers,vertex_output_components}`
+lines share causes S-A and S-B. They belong to another family and are not
+counted here.
+
+### 11.2 Causes and counts
+
+| Cause | Cases | Owner | Status at `bdd2ba1c` |
+|---|---|---|---|
+| S-0 fixed after ad2b5ed | 20 (state_query 18, uniform_block 2) | — | host Pass at `31cdaefc`; board confirm |
+| S-A three draw targets | 4 (state_query) | `src/backend.rs`, the PowerVR arm (the shared back-end table, not `src/gl`) | open; board-gated |
+| S-B MAX_VERTEX_OUTPUT_COMPONENTS 60 | 2 (state_query) | `src/gl` | **fixed** (64, `tests/es3_pvr_vout64.rs`); board confirm |
+| S-C RGB10_A2 renderbuffer held as RGBA8 | 1 (state_query) | `src/backend.rs` mask + `src/pvr` | **fixed** on the host (`tests/pvr_rgb10a2_rb.rs`); board confirm |
+| S-D random.83 vertex shader over 64 KiB | 1 (uniform_api) | `src/shaderc/online/powervr` | **fixed** `a0ee07e3`; board confirm |
+| S-E centroid scalar varyings, image wrong | 7 (qualification_order) | `src/shaderc/online/powervr` | host: a repeated output write over the constant registers (11.8, `docs/notes/pvr-centroid-scalar.md`); fix and board check open |
+| S-F GL_EXT_draw_buffers_indexed not claimed | 9 NotSupported (state_query) | — | not an ES 3.0 requirement; no fix |
+
+Sums: state_query 18 + 4 + 2 + 1 = 25 Fail, plus 9 NotSupported (S-F) = 34.
+uniform_api 1 (S-D). qualification_order 7 (S-E). uniform_block 2 (S-0).
+In total 35 Fail + 9 NotSupported = 44, the totals of §11.1.
+
+### 11.3 S-0: fixed after the board's ad2b5ed build (20 cases, no change)
+
+| Cases (TSV lines) | n | Fixed by | Host test that holds it |
+|---|---|---|---|
+| `integers.compressed_texture_formats_{getfloat,getinteger,getinteger64}` | 3 | the ES 3.0 list of 11 names (ETC1 and the ten ETC2/EAC, §2 NUM_COMPRESSED_TEXTURE_FORMATS; `963dd440`, `e9f4b8d7`) | `tests/es2_compressed_list.rs`, `tests/es3_caps.rs` |
+| `integers.max_samples_{getfloat,getinteger64}` | 2 | `d5231f8a` (4x MSAA renderbuffers, MAX_SAMPLES 4) | `tests/pvr_msaa_rb.rs`, `tests/es3_caps.rs` |
+| `integers.max_varying_{vectors,components}_{getfloat,getinteger64}`, `integers.max_fragment_input_components_{getfloat,getinteger64}` | 6 | `b9a5a673` (MAX_VARYING_VECTORS 15, so 15 / 60 / 60) | `tests/es3_pvr_varyings.rs` |
+| `integers64.max_uniform_block_size_{getfloat,getinteger}`, `integers64.max_combined_{vertex,fragment}_uniform_components_{getfloat,getinteger}` | 6 | `5e6b27ef` (16384-byte blocks, 50688 combined; `src/gl/context.rs:113-116,133-139`) with `b85960c2`/`fad0558a` (blocks read by `ld` from memory) | `tests/es3_caps.rs` |
+| `shader.program_binary` | 1 | `5e94999a` (glLinkProgram captures the binary, NUM_PROGRAM_BINARY_FORMATS 1) | `tests/es3_program_binary.rs` |
+| `uniform_block.valid.long_instance_name_{vertex,fragment}` | 2 | `83644bb2`, `eceaabe6` (names of 63+ characters link and are reported whole) | `tests/es3_uniform_block_long_name.rs`, `tests/es3_ubo_name_queries.rs` |
+
+Sum 3 + 2 + 6 + 6 + 1 + 2 = 20. Work: none. Board-b confirms them at the
+commit it runs.
+
+### 11.4 S-A: the PowerVR answers 4 draw buffers and colour attachments at origin/main, 3 at `472630df` (4 cases)
+
+Cases: `state_query.integers.max_color_attachments_{getfloat,getinteger64}`,
+`state_query.integers.max_draw_buffers_{getfloat,getinteger64}`; with
+`implementation_limits.max_color_attachments` and `.max_draw_buffers` (other
+family) 6 dEQP cases. Values reread at the origin/main tip `d1b98feb`
+(2026-11-29) and at the plan's pin `472630df`.
+
+- **Value at origin/main (`d1b98feb`): 4.** `src/backend.rs:905-926`
+  `DRAW_TARGETS`; its `gpu-powervr` arm (`:914-921`) is `4`, and `3` under
+  `report-es2` (the dEQP-GLES2 image and GL_MAX_COLOR_ATTACHMENTS_NV stay
+  at 3). `src/gl/context.rs:237` `max_draw_buffers()` returns
+  `backend::draw_targets()` (`src/backend.rs:945-961`) and
+  `src/gl/context.rs:247` `max_color_attachments()` returns
+  `max_draw_buffers()`, so both queries and gl_MaxDrawBuffers read 4.
+  `tests/es3_caps.rs:272-277` `known_gaps()` no longer lists
+  MAX_COLOR_ATTACHMENTS / MAX_DRAW_BUFFERS for `gpu-powervr`.
+- **Commits.** `b72adb59` (render layer at four colour targets) and
+  `e329c01a` (the back end draws four targets when `draw_targets()` is 4)
+  gave the back end its half; the count itself moved in `c72c90f8`
+  (2026-11-27, "pvr: DRAW_TARGETS is 4 in the ES 3.0 report"), which is on
+  origin/main but **not** an ancestor of `472630df`.
+- **Value at `472630df`: 3.** `src/backend.rs:910-913` (the `gpu-powervr`
+  arm is `3`). The 6 S-A cases are therefore expected to stay Fail in the
+  board run at `472630df`, unless an image is built with the MRT4 knob
+  (`CONFIG_DEQP_TEST_KNOBS=y`, `CONFIG_PVR_DEQP_MRT4=y`,
+  `pvr_debug_set_draw_targets(4)`, `src/pvr/debug.rs`), which the dEQP tree
+  images do not set. They are expected to pass from `c72c90f8` on, pending
+  a board run at a commit that contains it.
+- **Host tests.** `tests/es3_caps.rs`
+  `every_es3_limit_meets_the_spec_minimum_or_is_a_listed_gap`
+  (`host-test,gpu-powervr`) reads 4 with no GAP line; `tests/es3_mrt4_pvr.rs`
+  and `tests/es3_pvr_mrt4.rs` draw four targets. A layout that does not fit
+  four 32-bit output registers (three RGBA16F, RGBA32F with others) stays a
+  per-draw refusal (§5).
+- **Owner.** Done (the PowerVR arm of `src/backend.rs`). Only the board
+  confirmation is left.
+
+### 11.5 S-B: GL_MAX_VERTEX_OUTPUT_COMPONENTS is 64 on the PowerVR at `472630df` and origin/main (2 cases)
+
+Cases: `state_query.integers.max_vertex_output_components_{getfloat,getinteger64}`;
+with `implementation_limits.max_vertex_output_components` (other family)
+3 dEQP cases.
+
+- **Value: 64**, at origin/main `d1b98feb` and at `472630df` (the lines are
+  the same; at `472630df` they are one line earlier, `:270-273`).
+  `src/gl/context.rs:271-274` at `d1b98feb`:
+
+  ```rust
+  #[cfg(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2")))]
+  pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = 64;
+  #[cfg(not(all(any(feature = "gpu-v3d", feature = "gpu-powervr"), not(feature = "report-es2"))))]
+  pub const MAX_VERTEX_OUTPUT_COMPONENTS: usize = MAX_VARYING_VECTORS * 4;
+  ```
+
+  The doc comment at `:250-270` gives the PowerVR reason (a `ShcShader`
+  holds 16 varying rows; a 17th vertex output is refused at compile).
+  gl_MaxVertexOutputVectors follows (16). GL_MAX_FRAGMENT_INPUT_COMPONENTS
+  stays 60 (`:275`), which ES 3.0 allows. `tests/es3_caps.rs:315-321`
+  lists no MAX_VERTEX_OUTPUT_COMPONENTS gap for `gpu-powervr`.
+- **Commit.** `f26a3471` (2026-11-26, "gl: GL_MAX_VERTEX_OUTPUT_COMPONENTS
+  is 64 on the PowerVR"), an ancestor of `472630df`. Before it the PowerVR
+  got `MAX_VARYING_VECTORS * 4` = 60. `tests/pvr_vertex_outputs_64.rs`
+  (`fdfe49ff`) had shown the 16-output vertex shader compiles and links.
+- **Expected.** The 3 S-B cases pass at `472630df`, pending the board run.
+- **Host tests.** `tests/es3_pvr_vout64.rs` and
+  `tests/pvr_vertex_outputs_64.rs` (`host-test,gpu-powervr,shaderc-online`),
+  `tests/es3_caps.rs`.
+- **Owner.** Done (`src/gl`). The PowerVR back end needed no change.
+
+### 11.6 S-C: a GL_RGB10_A2 renderbuffer is held as RGBA8 (1 case)
+
+Case: `state_query.rbo.renderbuffer_component_size_color`. For GL_RGB10_A2,
+dEQP wants RED/GREEN/BLUE/ALPHA sizes of 10/10/10/2 (or more). The PowerVR
+build answered 8/8/8/8.
+
+**Fixed on the host** (item fix-rgb10a2-rb): `GLES_TEXFMT_RGB10A2` is in
+`PVR_SAMPLED_TEXFMTS`, and the GL draw key of a single RGB10_A2 target is
+the back end's halves class (`gl::draw::target_rt_class`); the PBE word of
+step 1 below was already there (`6ccf7fdc`). Host test
+`tests/pvr_rgb10a2_rb.rs`; RGB10_A2 beside another colour attachment is
+refused by name until `src/target_key.rs` has a per-target key
+(`docs/es3/pvr-formats.md` 10.1). The AM62P run is pending. What follows is
+the analysis as written before the fix.
+
+- **Cause.** `src/gl/framebuffer.rs:2322-2323` reports 10/10/10/2 only when
+  `rgb10a2_surface()` holds (`:438-446`). That is
+  `backend::rt_format_drawable(GLES_SURF_RGB10_A2)`, and
+  `src/backend.rs:658-660` reads it from the build's sampled mask.
+  `PVR_SAMPLED_TEXFMTS` (`src/backend.rs:215-231`) leaves
+  `GLES_TEXFMT_RGB10A2` out on purpose (the comment at `:211-214`: no
+  render target and no mipmap for the class on the PowerVR). So the name is
+  stored as RGBA8 and its component sizes are 8 each (`:2323`).
+- **Change.** No `src/gl` change: the GL core already routes RGB10_A2 to
+  its own surface, 10-bit sizes, the read-back and the field-wise mipmap
+  chain (`src/gl/texture.rs` around `:5142`) for every build whose mask has
+  the class, as the V3D does (`03f4bbd9`).
+  1. `src/pvr/backend.rs:1069-1076` `pbe_emit_words`: add the arm
+     `(GLES_SURF_RGB10_A2, _) => csb::ROGUE_PBESTATE_PACKMODE_A2R10B10G10`
+     (`src/pvr/csbgen.rs:491`) before the `U8U8U8U8` fallback. At `:1085`,
+     set `source_format` to `F16_PER_CHANNEL` for this surface too: a 10-bit
+     normalised channel does not fit the 8-per-channel source. This is
+     Mesa's choice for formats wider than 8 bits [U]: `pvr_arch_job_common.c`
+     is not vendored here, so check it before the change. `norm` stays
+     true.
+  2. Check that `pbe_reg_words` (`src/pvr/backend.rs:943`) gives the
+     surface 4 bytes a pixel, and that a clear packs the 10/10/10/2 word.
+     The clear is the `pvr_pack_a2x10y10z10` path that RGB10_A2UI uses
+     (`src/pvr/backend.rs:10937-10958`), with UNORM scaling.
+  3. `src/backend.rs:215-231`: add `GLES_TEXFMT_RGB10A2` to
+     `PVR_SAMPLED_TEXFMTS` and replace the comment at `:211-214`. Sampling
+     is already there (`TEXF_RGB10A2`, `TEX_PCK_INFO_RGB10A2_UNORM`,
+     `src/pvr/backend.rs:1279,1300,1309`).
+- **Owner.** `src/pvr` (the PBE word) plus the PowerVR mask in
+  `src/backend.rs`. The two must change in one commit: the mask alone makes
+  draws into the class store U8U8U8U8.
+- **Host test.** A new `tests/es3_rgb10a2_queries_pvr.rs`, the PowerVR twin
+  of `tests/es3_rgb10a2_queries_v3d.rs`, features
+  `host-test,gpu-powervr,shaderc-online`. Assert: (a) a GL_RGB10_A2
+  renderbuffer answers RED/GREEN/BLUE/ALPHA_SIZE 10/10/10/2 and its
+  framebuffer attachment component sizes match; (b) the draw's PBE
+  STATE_WORD1 has `packmode` A2R10B10G10 (14), `source_format`
+  F16_PER_CHANNEL and `norm` 1; (c) a clear to (1, 0.5, 0, 1) reads back
+  through `glReadPixels` GL_RGBA/GL_UNSIGNED_INT_2_10_10_10_REV as
+  `0x3ff | 0x200 << 10 | 0 << 20 | 3 << 30`. (c) is the host render layer's
+  word, not the silicon's: the board run confirms it.
+- **Probably also** the RGB10_A2 lines of texture.format, fbo.color and
+  fbo.render (tri-texfmt, tri-fbo). Those are their families' counts, not
+  these.
+
+### 11.7 S-D: uniform_api.random.83's vertex shader did not fit the shader image (1 case, fixed)
+
+- **Cause (at ad2b5ed and `31cdaefc`).** The vertex shader builds to 18,958
+  dwords (75,832 bytes), more than `chain::MAX_IMAGE_BYTES` 64 KiB.
+  `encode_closed` (`src/shaderc/online/powervr/assemble.rs`) refused it
+  with "the shader does not fit the buffer".
+- **Change. Done.** `a0ee07e3` (after `31cdaefc`) sets
+  `src/shaderc/online/powervr/chain.rs:277`
+  `MAX_IMAGE_BYTES = 128 << 10`.
+- **Owner.** `src/shaderc/online/powervr`.
+- **Host test.** `tests/es3_pvr_random83.rs` `random_83_compiles_and_links`,
+  features `host-test,gpu-powervr,shaderc-online`. Assert: the program
+  compiles, links and reflects. It passed on this tip in this item: `cargo test
+  --no-default-features --features host-test,gpu-powervr,shaderc-online
+  --test es3_pvr_random83` gave 1 passed. Left to do: the board confirms it.
+  Also check that the 128 KiB scratch fits the Zephyr heap of the AM62P
+  image. That heap is the risk this fix adds.
+
+### 11.8 S-E: qualification_order.variables.valid, image wrong (7 cases, cause open)
+
+Cases: `invariant_interp_storage_precision`, `interp_storage_precision`,
+`invariant_interp_storage`, `invariant_storage_precision`,
+`storage_precision`, `interp_storage`, `invariant_storage` (the whole
+`variables.valid` group). The `invalid` group and all of `parameters` pass.
+
+- **What is known.** The shaders compile and link on the host. They are
+  judged on pixels, and the host back end reads black, so there is no host
+  verdict. Each case
+  (`data/gles3/shaders/qualification_order.test:8-295`, VK-GL-CTS 93bca01)
+  draws `(x0 + x1 + x2) / 3.0` with `values {}`. Here `x0` is a scalar
+  **`centroid`** varying (with `smooth`, `invariant` or neither, `lowp` or
+  default), `x1` is a scalar `flat` or smooth varying, and `x2` is an
+  unset uniform (0). The result is 1.0, white. The only thing all seven
+  share, and that no passing case has, is a scalar `centroid` varying beside
+  another scalar varying. `linkage.varying.interpolation.centroid` (a vec4)
+  is not in the TSV, so `centroid` alone draws right.
+- **Candidates, in order.**
+  1. The coefficient layout of two 1-component varyings when one is
+     iterated at the centroid: `chain.rs:888-896` (`coefficient_offsets`
+     over `comps`) and the `ditrp` `mode` at `fragment.rs:219-233`.
+     `tests/es3_pvr_centroid.rs` proves only that the varying *layout* equals
+     the non-centroid twin's. It does not compare the fragment program or
+     what is iterated.
+  2. `lowp` / `mediump` handling of `x0 + x1 + x2` and the 1/3 product
+     (precision is hinted only, so it is unlikely).
+  3. Fixed since ad2b5ed. The rows-11-45 build predates the squashed history,
+     so this cannot be checked in the tree.
+- **Change.** None until the board run of image 15 at the tip (board-b)
+  keeps the dEQP log with the pixel values. If they still fail, add a host
+  test before any change:
+  `tests/es3_pvr_centroid.rs::qualification_order_valid_programs_iterate_both_scalars`,
+  features `host-test,gpu-powervr,shaderc-online`. It compiles the seven
+  programs verbatim, with the same attribution as the file's header. Assert:
+  the fragment program has one `ditrp`, or a flat move, per scalar; their
+  `coff` values are the two coefficient sets `coefficient_offsets` gives;
+  and the `ditrp` of `x0` carries `iter_mode` centroid while `x1`'s carries
+  pixel, or is the flat move from `coff + 2`. Owner if it fails:
+  `src/shaderc/online/powervr`. If the board passes them, the 7 move to S-0.
+- **Host investigation (plan #400, `cause-centroid`).**
+  `docs/notes/pvr-centroid-scalar.md`: candidates 1 and 2 above are ruled
+  out on the host (the fragment programs equal their non-centroid twins but
+  for the `ditrp` mode, carry pco's iterator words and write white in
+  `tests/usc_exec`; the board passes a lone scalar centroid varying,
+  `differing_interpolation_2`). The difference from pco is in the *vertex*
+  program: `x0 = 1.0; x1 = 2.0;` becomes one `uvsw.write` of repeat 2 from
+  special 64 (`assemble.rs` `build_output_writes`), a repeat over the
+  constant registers that the reference compiler never emits, and of the
+  dEQP vertex shaders scanned only these seven (and seven that never draw)
+  have it. That the hardware does not step a special source under a repeat
+  is inferred, not measured. The fix (no fusion over the special bank), its
+  host test and the board check are in that note's sections 5 and 6; the
+  assertions proposed under **Change** hold today and would not catch it.
+
+### 11.9 S-F: GL_EXT_draw_buffers_indexed is not claimed (9 NotSupported)
+
+Cases: `state_query.indexed.{blend_equation_advanced,blend_equation,blend_func,color_mask}_{getinteger64i_v,getintegeri_v}`
+and `state_query.indexed.blend_isenabledi`.
+`es3fIndexedStateQueryTests.cpp:530` skips each case unless the context has
+GL_EXT_draw_buffers_indexed. That extension is optional in ES 3.0 (it is core
+in ES 3.2). NotSupported is the right result for an ES 3.0 driver that does
+not claim it, so there is no fix and no test. These cases are not Fail and do
+not count toward stage 4's 0 Fail.

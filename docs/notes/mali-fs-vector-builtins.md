@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): fragment pow, normalize, reflect, length and fract
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3eaaaaab`, `3f2aaaab`, `4cc04c80`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: items 1-4 of the mediump forms implemented, pow open** (plan #336,
 issue #33; see "Implementation order"). The note says, for each of the five
 GLSL built-ins in a fragment shader, which NIR Mesa 26.2.1 lowers it to,

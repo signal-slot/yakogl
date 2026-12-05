@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: where glmark2 terrain's 83 ms frame goes (host and code breakdown)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`, `22c527cb`, `074492c5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329 item am62p-breakdown, issue #1199. Written 2026-11-07 from main
 `4370107f` and checked at `aaf8e53e`, which changes none of the code cited
 (line numbers are both commits'). Host runs and code reading
@@ -26,6 +28,32 @@ it is the firmware's take-up of a queued kick (post to geometry done about
 to -19 ms, driver only) and fewer renders a chain (-25 ms with three levels
 a render); both are ranked at the end with the board record value that
 confirms each.
+
+## Current state: figures at `dfabc888` (recorded, not judged)
+
+Stage-2 one-commit run of plan #413 (item run-am62p-2) on origin/main
+`dfabc888`, Toradex Verdin AM62P: glmark2-es2 800x600 score 488, 33
+scenes, 0 failed, 0 GL errors, 0 out-of-memory scenes, gl_test 50/50. GM
+image sha256 begins `4289899f`, GT `8e9b491b`. Record:
+`records/am62p/common-dfabc888/` (gitignored, on the node that ran it; not
+readable where this note was written, so the figures are cited from the
+run-am62p-2 result of plan #413, not re-checked against the files).
+
+| Scene | ms per frame | Issue |
+|---|---|---|
+| terrain | 79.99 | #1199 |
+| shadow | 10.58 | #1006 |
+| refract | 34.90 | #1198 |
+
+These are recorded only; this note does not say whether any of the three
+scenes is fixed. They sit beside the earlier figures above: terrain 83.06
+ms at `6a7021ec`. Pictures at this commit: 27 of 33 match
+`tools/cts/glmark2-pictures.txt`, 6 differ (judged elsewhere).
+
+A second session of the same one-commit run (item am62p-common-pictures-3)
+re-ran this commit on the same board: score 489, terrain 79.96, shadow
+10.58 and refract 34.90 ms a frame, gl_test 50 of 50, 27 of 33 pictures.
+Recorded, not judged, as above.
 
 ## The host runs
 
@@ -263,6 +291,55 @@ reported strings (`tests/es2_report_guard.rs`).
      four chains' 9 + 8 + 9 + 9 levels and 5 passes; 4 + 4 + 4 + 4 + 5 = 21
      after) and `mipchains: ... ms a frame` (46.15 now), its four quadrant
      probes; glmark2 terrain's `FPS:` and probes against the column.
+   - **Measured 2026-11-27 on the Verdin AM62P: missed**, and the knob
+     stays off. Arm A is origin/main `02a2ed23` (holds `f740f881`), arm E
+     `074492c5` (the same plus `MIP_THREE_LEVELS_DEFAULT = true`).
+     - Case 216: 40.00 -> 21.00 kicks and PASS, but **44.20 -> 44.20 ms**
+       a frame, with TA|3D 7.80 -> 9.01 ms.
+     - Case 219: c = 0.35 ms (0.90 - 0.55), not 1.1.
+     - Terrain with three levels: **80.011 -> 74.189 ms** (13 -> 14 FPS),
+       51.01 -> 28.01 kicks a frame, still 1 re-post a frame
+       (`site=frame set`). That is -5.82 ms for 23 kicks: 0.25 ms a kick.
+     - Refract: 34.915 -> 36.426 ms, with 13 -> 7 kicks; its swap wait
+       rose 0.86 -> 5.05 ms.
+     - Pictures: the same 27 / 6 split; terrain's mean `119 129 44` on
+       both arms.
+     - `verdict=done`, 0 resets and 0 GL errors on both arms.
+     - glmark2 verdict lines, copied from `pvr-mip-three-levels.md` (its
+       lines 618 and 620):
+       arm A `02a2ed23`, terrain 80.011 ms a frame:
+       `rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=418s unsupported=0`;
+       arm E `074492c5`, terrain 74.189 ms a frame:
+       `rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=416s unsupported=0`.
+       Records, named as that note names them (a session build tree, not
+       kept, so there is no `records/am62p/` path):
+       `build/pr/three-a-02a2ed23/run-glmark2/20261127-1443-pr-three-a-glmark2-1acac1c8`
+       and
+       `build/pr/three-e-074492c5/run-glmark2/20261127-1459-pr-three-e-glmark2-fac00eed`.
+
+     The prediction missed by 4.65 ms on case 216 (19c - 2 at c = 0.35).
+     Terrain met 23c - 3 = 5.05 ms at the measured c, by 0.77 ms. It falls
+     17.6 ms short of the 23.45 ms the 1.15 ms prior asked for, and of
+     "about -25 ms" above.
+
+     Three levels a render **missed** its prediction: terrain fell 5.82 ms
+     (80.011 -> 74.189) where about 25 ms was predicted, so 17.6 to 19 ms
+     short (17.63 ms against the 1.15 ms prior's 23.45 ms; case 216 missed
+     by 4.65 ms), with 23 kicks gone and 0.25 ms a kick back.
+
+     The same, one line each (Verdin AM62P, A `02a2ed23`, E `074492c5`):
+     - Three levels measured: terrain A 80.011 ms, 51.01 kicks a frame; E 74.189 ms, 28.01 kicks a frame.
+     - Three levels missed: terrain fell 5.82 ms, not about 25 ms; short by 17.63 ms (1.15 ms prior); case 216 missed by 4.65 ms.
+     - Three levels, why (inferred, not measured): render latency, not kick count.
+
+     The frame is **not kick-bound** (`am62p-pvr-mipmap-kicks.md`): the
+     kick count is no longer the price. Inferred, not measured: what is
+     left is render latency, not kick count (case 216 stays at 44.20 ms
+     with the GPU busy 7.8 to 9.0 ms of it); no run isolated it.
+     Case 216 spends about 35 ms a frame neither on the GPU nor in the
+     kicks. The table, the commands and the record paths are in
+     `pvr-mip-three-levels.md`, "Measured on the Verdin AM62P
+     (2026-11-27)".
 3. **Path B again, once a waited kick costs what a queued one does.** The
    code is there (`Backend::mip_cpu_tail`, off). After (1), a prefix's wait
    should cost its 4 kicks (about 4.4 ms), not 15.4. The tail must also stop
@@ -372,11 +449,248 @@ Not candidates:
   kicks and waits a scene would give kicks and waits a frame in every GM
   record (`driver/samples/zephyr/glmark2/src/main.cpp`).
 
+## Board records
+
+### Baseline at `7183f671` (2026-11-29, item `am62p-gm-before`)
+
+One GM image, the `GM` row of `tools/cts/common-images.sh am62p
+tools/cts/common-tree.txt build/common/am62p-7183f671 GM` (the glmark2
+sample, its default 33-scene list), built from origin/main `7183f671` and
+run on the Verdin AM62P with
+`tools/board.sh am62p run <image> records/am62p glmark2-7183f671`
+(`BOARD_BOOT=uboot-mmc`). The console went through the feed bridge
+(`tools/cts/README.md`, "The console under a farm console lease"); the
+relay left out the `I: render: hc dwords`, `hrt[N]` and `HWRT` register
+dumps, and nothing else. No timing claim rests on `console.ts`. The record
+is kept on the runner host (gitignored), as every board record is.
+
+Commit `7183f671`, `records/am62p/20261129-0222-glmark2-7183f671-c7e9033a/`,
+terrain 79.991 ms a frame:
+
+```
+board.sh am62p glmark2-7183f671 rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=410s unsupported=0
+```
+
+(The last eight hex digits of the directory name are the image's sha256,
+not the commit. `parse.py` read the same fields from it.)
+
+| | terrain | shadow | refract |
+|---|---|---|---|
+| `FPS` / `FrameTime` | 13 / **79.991 ms** | 95 / **10.582 ms** | 29 / **34.911 ms** |
+| `glmark2-frame` gl / swap / frame us | 78966 / 902 / 79870 over 126 frames | 386 / 10174 / 10560 over 947 | 33972 / 859 / 34832 over 288 |
+| kicks a frame (`glmark2-counters`) | **51.01** (6427 / 126) | 3.00 (2841 / 947) | 13.00 (3744 / 288) |
+| waits a frame | **48.87** (6158 / 126) | 1.00 (946 / 947) | 10.99 (3165 / 288) |
+| reposts, `wait_timeouts` | 126 (**1.00 a frame**), 0 | 0, 0 | 1, 0 |
+| `glmark2-steps` sum | 250 us | 229 us | 22 us |
+
+Whole run: glmark2 score 489, 33 scenes ran, 0 failed, 0 unsupported, GL
+errors 0, GPU resets 0, `glmark2: PASS`.
+
+Against the predictions (`am62p-terrain-host-after.md`, "Board values to
+expect", and `am62p-board-runbook.md`, arm 1):
+
+- **Kicks: 51.01 a frame, the 51 predicted.** The window's dead clear
+  (`4255adf1`) is gone on the board as on the host (52 -> 51). The 0.7
+  setup kicks the prediction allowed for (51.7, from the kick-times
+  build's count) do not show in this counter: 6427 is 51 x 126 + 1.
+- **Terrain 79.991 ms**, inside the 79.9 to 82.0 ms range and at its low
+  end (the range with the 20 us poll). It is within 0.02 ms of arm A of
+  2026-11-27 (`02a2ed23`, 80.011 ms, `pvr-mip-three-levels.md`), so main
+  between the two commits did not move terrain.
+- **Waits 48.87 a frame**, about 2 under the "about 51" predicted: some
+  frame-set waits find their fence already complete.
+- **The 20 ms fence is still once a frame**: reposts 126 over 126 frames,
+  8 re-post lines printed (the first 8, as `render.rs` prints), each
+  `site=frame set` with `last_posted` 3 above the waited fence. So the
+  stall sits in a frame-set wait with 3 kicks posted beyond it, not in the
+  swap (swap 0.90 ms, under the 1 ms predicted). This answers the second
+  bullet of "Open" below for `7183f671`.
+- **gl 78.97 ms a frame**, inside the 78.7 to 80.8 ms predicted.
+- Shadow 10.58 ms and refract 34.91 ms: unchanged from the figures above
+  (10.6 ms, 35 to 37 ms), and the same as the one-commit run at the older
+  `dfabc888` ("Current state", 79.99 / 10.58 / 34.90 ms).
+
+This is the newest board baseline for terrain, shadow and refract. Between
+`7183f671` and `2c9e602f` one commit touched the PowerVR path (`src/pvr`,
+`src/gl`, the PowerVR compiler, `driver/src/pvr*`,
+`driver/rust/src/gpu/pvr`, the glmark2 sample): `e4f6c202`, integer
+colour attachments past the four output registers. glmark2-es2 draws no
+integer colour attachment, so it is not expected to move these figures
+(not measured).
+
+### Baseline at `8c02fb25` (2026-11-30, item `am62p-gm-before`)
+
+The same GM image row, built from origin/main `8c02fb25` (the tip at the
+session) with `tools/cts/cts-common.sh am62p build
+build/common/am62p-8c02fb25 GM`, and run on the Verdin AM62P with
+`tools/board.sh am62p run <image> records/am62p glmark2-8c02fb25`
+(`BOARD_BOOT=uboot-mmc`). `board.sh` captured the console from the serial
+bridge itself this time (no feed relay), so the console is whole. The
+record is kept on the host that ran it (gitignored).
+
+Commit `8c02fb25`, `records/am62p/20261130-1616-glmark2-8c02fb25-99aae3f4/`,
+terrain 79.965 ms a frame:
+
+```
+board.sh am62p glmark2-8c02fb25 rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=420s unsupported=0
+```
+
+(`99aae3f4` is the image's sha256. `parse.py` read the same fields.)
+
+| | terrain | shadow | refract |
+|---|---|---|---|
+| `FPS` / `FrameTime` | 13 / **79.965 ms** | 95 / **10.581 ms** | 29 / **34.921 ms** |
+| `glmark2-frame` gl / swap / frame us | 78936 / 906 / 79844 over 126 frames | 385 / 10173 / 10559 over 947 | 33982 / 858 / 34841 over 288 |
+| kicks a frame (`glmark2-counters`) | **51.01** (6427 / 126) | 3.00 (2841 / 947) | 13.00 (3744 / 288) |
+| waits a frame | **48.88** (6159 / 126) | 1.00 (946 / 947) | 10.99 (3165 / 288) |
+| reposts, `wait_timeouts` | 126 (**1.00 a frame**), 0 | 0, 0 | 1, 0 |
+| `glmark2-steps` sum | 251 us | 229 us | 22 us |
+
+Whole run: glmark2 score 489, 33 scenes ran, 0 failed, 0 unsupported, GL
+errors 0, GPU resets 0, `glmark2: PASS`.
+
+Against the 51-kick prediction (`am62p-terrain-host-after.md`, "Board
+values to expect"): **51.01 kicks a frame, as predicted**, the same count
+as at `7183f671` (6427 kicks over 126 frames; 6159 waits against 6158).
+Terrain's 79.965 ms is inside the 79.9 to 82.0 ms range and 0.03 ms from
+the `7183f671` run. Waits are 48.88 a frame against "about 51". The 20 ms
+fence is still once a frame: 126 reposts over 126 frames, 8 re-post lines,
+each `site=frame set` with `last_posted` 3 above the waited fence; the
+swap is 0.91 ms. Shadow and refract are unchanged. Between `7183f671` and
+`8c02fb25` three commits touched the PowerVR path (the paths listed
+above): `e4f6c202` (above), `962db06b` (one-level native cube and 2D-array
+copies honour `GL_TEXTURE_BASE_LEVEL`) and `2de4cefe` (a doc comment). The
+figures say none of them moved a glmark2 scene.
+
+### After at `054f9232` (2026-11-30, item `am62p-board-after`)
+
+The same GM image row, built from origin/main `054f9232` (the tip when the
+lease started) with `tools/cts/cts-common.sh am62p build
+build/common/am62p-054f9232` (only its `GM` image was used), and run on the
+Verdin AM62P with `tools/board.sh am62p run <image> records/am62p
+glmark2-054f9232` (`BOARD_BOOT=uboot-mmc`). The console lease's MCP held the
+serial bridge, so the console went through the feed bridge
+(`tools/cts/README.md`, "The console under a farm console lease"), relayed
+whole; no timing claim rests on `console.ts`. One hex word of one `HWRT
+512x512` debug line was mistyped in the relay and corrected in the record
+after the run (`RELAY-NOTE.txt` there); no figure below comes from that line.
+The record is kept on the host that ran it (gitignored).
+
+Commit `054f9232`, `records/am62p/20261130-2210-glmark2-054f9232-637c6a3c/`,
+terrain 79.933 ms a frame:
+
+```
+board.sh am62p glmark2-054f9232 rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e8,6184003f,00258320 back_after=424s unsupported=0
+```
+
+(`637c6a3c` is the image's sha256. `parse.py` read the same fields.)
+
+| | terrain | shadow | refract |
+|---|---|---|---|
+| `FPS` / `FrameTime` | 13 / **79.933 ms** | 95 / **10.589 ms** | 29 / **34.910 ms** |
+| `glmark2-frame` gl / swap / frame us | 78909 / 902 / 79811 over 126 frames | 385 / 10180 / 10567 over 947 | 33972 / 858 / 34831 over 288 |
+| kicks a frame (`glmark2-counters`) | **51.01** (6427 / 126) | 3.00 (2841 / 947) | 13.00 (3744 / 288) |
+| waits a frame | **48.87** (6158 / 126) | 1.00 (946 / 947) | 10.99 (3165 / 288) |
+| reposts, `wait_timeouts` | 126 (**1.00 a frame**), 0 | 0, 0 | 1, 0 |
+| `glmark2-steps` sum | 251 us | 229 us | 22 us |
+
+Whole run: glmark2 score 488, 33 scenes ran, 0 failed, 0 unsupported, GL
+errors 0, GPU resets 0, `glmark2: PASS`. The record's second word is
+`fc3f01e8` against `fc3f01e9` at the baselines, with the score 488 against
+489.
+
+**Which fixes the image holds.** Every PowerVR and GL fix of plan #329 that
+changes terrain on the AM62P by default was already on main at both
+baselines: the window's dead clear (`4255adf1`, 52 -> 51 kicks) and the 20 us
+fence poll by default (`1e67474f`). Three levels a render (`f740f881`) is on
+main but off by default (`MIP_THREE_LEVELS_DEFAULT = false`,
+`src/pvr/backend.rs`), as is the tail route (`Backend::mip_cpu_tail`). E1 and
+chain submit are not on main. Between `8c02fb25` and `054f9232` the commits
+on the PowerVR path are ES 3.0 work (`ad99d0d2`, `9931b635`, the hidden
+`042f953f` probe option, default none, and two comment or doc commits).
+glmark2-es2 uses none of them. So this "after" image is the baseline's set
+of terrain fixes on a newer main, not a new terrain fix.
+
+**Measured gain: none against the baselines, and none expected.** Terrain
+79.933 ms against 79.965 ms (`8c02fb25`) and 79.991 ms (`7183f671`): -0.03
+and -0.06 ms, inside the run-to-run spread (about 1 ms, `pvr-rering-knob.md`).
+The counters are the same to the unit: 6427 kicks and 6158 waits over 126
+frames (6159 at `8c02fb25`), 126 reposts. Shadow (10.589 ms) and refract
+(34.910 ms) did not move either. The plan's measured gain on the AM62P is
+therefore the one already recorded before these runs: 83.08 ms at
+`6a7021ec` to 79.93 ms now, -3.1 ms (-3.8 %), from the 20 us poll
+(83.08 -> 81.67 ms, `ce3354ac`) and the dead window clear (one 800x600
+kick a frame, 52 -> 51 kicks).
+
+**Measured cause of what is left.** The frame is still 51 kicks, 43 of them
+the five mipmap chains' level kicks (candidate 2 above: 43 mip kicks), and
+one 20 ms fence a frame: all 126 re-posts are `site=frame set` with
+`last_posted` 3 above the waited fence (8 lines printed, as at both
+baselines). The CPU's GL work stays at 251 us of timed steps; `gl` is
+78.9 ms because the GL calls wait on the GPU (48.87 waits a frame). Three
+levels a render took 23 kicks off but gave only 5.82 ms (0.25 ms a kick,
+`pvr-mip-three-levels.md`), so the price is render latency, not kick count;
+what the firmware does in the ~0.9 ms between a queued kick's post and its
+geometry fence is still not measured (the HWPerf arm, item
+`am62p-hwperf-board`).
+
+**HWPerf split of a mip kick (item `am62p-hwperf-board2`, 2026-12-03,
+origin/main `f47c42e55`, gl_test case 216; full record in `pvr-hwperf.md`,
+"Board run with the fixed reader").** Knob off:
+`board.sh am62p zephyr rc=4 verdict=no_linux boot=uboot-mmc row boot_verdict=no_linux result=none resets=0 record=absent back_after=426s`
+(the case ran to `gl_test: OK (rc=0)`. `no_linux` comes from the console capture
+stalling during the Linux boot afterwards), `records/am62p/hw2-A1/20261203-0541-zephyr-14d4596a/`,
+**44.20 ms** a frame. Knob on:
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=65s`,
+`records/am62p/hw2-H1/20261203-0548-zephyr-9ea7458d/`, **50.05 ms**. The knob
+costs 5.85 ms a frame (0.146 ms a kick). Both runs have 40.00 kicks and 0
+reposts. The measured drain has **tasks=1600** (800 TA, 800 3D = the kicks),
+`fw_drops=0`, `err=None`. Per kick, GPU time is TA **80.3 us** and 3D
+**246.1 us** (at 320 ns a tick), 0.33 ms of the 1.105 ms knob-off kick (30 %).
+Inside a chain, kicks start every ~0.47 ms, of which ~0.3 ms is GPU idle
+at the TA-to-3D and 3D-to-next-TA hand-offs. The rest falls between groups of
+kicks with the GPU idle. So the per-kick price is **mostly the wait before
+start, not GPU time**. Kick-to-start from each kick's own post is still not
+measured: the 8-slot post ring joined only the last 8 kicks (`ref_n=16` of
+1600). CR_TIMER at 800 MHz / 256 is confirmed against the ARM timer (wall
+50026 us against 50.05 ms). The HWPerf packet stamp spans 0.907 of the timed
+stretch, so its unit stays open.
+
+**HWPerf split with every kick joined to its own post (item
+`am62p-hwperf-board3`, 2026-12-03, origin/main `f1792efde` with
+`pvr-hwperf-k2s-wire` and `pvr-hwperf-ring-depth`, gl_test case 216; full
+record and the per-kick table in `pvr-hwperf.md`, "Board run with every kick
+joined").** Knob off:
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=69s`,
+`records/am62p/hw3-A1/20261203-1225-zephyr-91025a04/`, **44.15 ms** a frame.
+Knob on:
+`board.sh am62p zephyr rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=83s`,
+`records/am62p/hw3-H1/20261203-1227-zephyr-1aa65e06/`, **50.00 ms** (the knob
+costs 5.85 ms, as before). Both have 40.00 kicks, 0 reposts, PASS. All 20
+per-frame drains read `source=own-kick ref_n=80 fb_n=0 neg_n=0`, `fw_drops=0`,
+`err=None`: 1600 of 1600 tasks are timed from their own kick's post. Per kick:
+GPU TA **80.2 us** and 3D **246.5 us**. Post to TA start is **129 us** on an
+idle GPU (the frame's first kick, every frame) and 0.5 to 1.4 ms for a queued
+kick (mean 1.10 ms). TA end to 3D start is **155 us** on every kick whose 3D
+lane is free (13 of the 16 printed positions). A small level kick runs TA
+55 us + 3D 60 to 100 us. The queue holds 1.55 kicks on average and does not
+grow along a chain. Split of the 1.25 ms (knob on) kick: GPU execution
+0.33 ms (26 %), firmware latency about 0.37 ms (30 %: the 155 us hand-off,
+the next TA's take-up, 129 us on an idle GPU), and **at least 0.56 ms (45 %)
+CPU time between posts**. That last share is a bound: the log has post to
+start but not post to post. So of the price of a mip kick, the CPU side
+(submission and what the backend does between two level kicks) is the largest
+part, then the firmware's fixed hand-offs, then the GPU. Fewer renders a
+chain (candidate 2) removes all three parts for each kick it saves. One
+submit for a chain (candidate 4) can move only the CPU part. Terrain itself
+was not run with HWPerf.
+
 ## Open
 
 - What the firmware does for ~0.9 ms between the post of a queued kick and
   its geometry fence (`ce3354ac`: post to geometry done ~1 ms a kick with
   the 20 us poll), when an idle 64x64 kick takes 120-140 us.
-- Which wait meets the once-a-frame 20 ms fence, and whether it is still
-  there at `6a7021ec` (the record of `ce3354ac` saw it; the `6a7021ec` row
-  does not say).
+- Why the once-a-frame 20 ms fence is not met before the re-post. Which
+  wait meets it is answered: the frame-set wait (`site=frame set`,
+  `last_posted` 3 above the waited fence), once a frame at `7183f671`,
+  `8c02fb25` and `054f9232` (126 re-posts over 126 frames each).

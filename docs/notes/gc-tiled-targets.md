@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: tiled render targets, tile status, fast clear and early depth (study)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e`, `22c527cb`, `a917d123`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #328, item tiled-target-study (issue #1204). Host study only. No code
 was changed and no board was run. It answers F4 of
 `docs/notes/imx8mp-frame-floor.md` ("a tiled colour target with tile status
@@ -27,6 +29,47 @@ Sources:
   pins `22c527cb`, `tools/hostharness/glmark2/README.md:42`).
 - **Pass list and GPU model for terrain**: `docs/notes/gc-slow-terrain.md`
   (bd-terrain).
+
+## State at `45cc999e7` (2026-12-03), plan #355
+
+The study below is as written (main `a53b96b0`); its line numbers are those
+of that commit. What of its design is implemented, checked with `git grep`
+at the tip. Every knob is a `test-knobs` switch, **default off**; with all
+off the streams are the study's "today". `gc-tiled-wire.md` holds the work
+list (W1-W13), the host counts and the per-item tests; this paragraph names
+only the knob, module and test of each part.
+
+- **Tiled colour target, RS tile-in and copy back, early depth** (the
+  shadow of the study's F1 and F3; W1-W5): knob `gc_tiled_rt`
+  (`gc_debug_set_tiled_rt`). Modules `src/vivante/tiled_rt.rs` (`spec_of`,
+  `tile_in`, `untile`, `shadow_of`), `ts.rs` and `layout.rs` (registers and
+  layouts), `early_z.rs`, `pe_zs.rs`, `pe_overwrite.rs`, `wide_target.rs`
+  (the 64-bit shadow generalised by bytes per pixel), `ds_cache.rs` (a
+  depth surface with a layout) and `backend.rs` (`tiled_rt_spec`,
+  `tiled_rt_enter`, `tiled_ez`, `emit_pe_state`, `emit_ra_state`). Tests:
+  `src/vivante/backend_tests_tiled_rt.rs`, `tests/gc_tiled_rt.rs`,
+  `tests/gc_tiled_ez_golden.rs` (Mesa's words, cs_golden mode 30),
+  `tests/gc_tiled_regs_ts.rs`, `tests/gc_scene_kicks_tiled.rs` and
+  `gc_scene_kicks_tiled_rt.rs` (terrain, shadow, refract counts).
+- **A depth-only pass tiled** (W12a): the same knob, `backend.rs`,
+  `ds_cache.rs`, `depth_format.rs`; `tests/gc_tiled_rt.rs` and
+  `gc_scene_kicks_tiled.rs` (shadow's depth-only draw).
+- **A single-level shadow sampled in place** (W10): knob `gc_tiled_sample`
+  (`gc_debug_set_tiled_sample`; needs `gc_tiled_rt`), `tiled_rt.rs`
+  (`sampler_words`), `src/vivante/storage.rs` (`gc_storage_current`),
+  `tests/gc_tiled_sample.rs`.
+- **A tiled mip chain** (the study's terrain "render to a tiled texture
+  directly"; W11): knob `gc_tiled_chain` (`gc_debug_set_tiled_chain`; needs
+  both knobs above), `src/vivante/tex_layout.rs` (`tiled_chain`),
+  `mipmap.rs`, `texture.rs`, `storage.rs`; tests `tests/gc_tiled_chain.rs`,
+  `tests/gc_tiled_chain_wire.rs` (terrain's copy backs 2 to 0).
+- **Not implemented:** tile status and fast clear (W7-W9; only the pure word
+  builders exist, in `rs_clear.rs` and `ts.rs`), the TS-aware depth read in
+  use (W12b is in `depth_format.rs`, unwired), the tiled window (W13),
+  and any default change (W6). The study's figures are predictions; no board
+  figure of the X2 is recorded here (`x2-glmark2-slow-scenes.md`).
+- Test feature sets are in each file's header (`--no-default-features
+  --features host-test,gpu-vivante,shaderc-online,test-knobs`).
 
 ## Answer in short
 

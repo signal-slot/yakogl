@@ -1,5 +1,10 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2012-2017 Etnaviv Project
+// The MIT part is derived from Mesa 26.2.1: the draw state follows etnaviv_state.c, etnaviv_emit.c,
+// etnaviv_rs.c, etnaviv_resource.c and etnaviv_shader.c in
+// src/gallium/drivers/etnaviv/ (Copyright (c) 2012-2017 Etnaviv Project). The upstream part
+// stays under its licence (LICENSES/MIT.txt); our changes are Apache-2.0.
 //! The Vivante GC7000 backend: one resolved GL draw becomes LOAD_STATE
 //! commands and a DRAW_INSTANCED in the frame's command stream.
 //!
@@ -23,6 +28,7 @@ use core::ffi::c_void;
 use crate::backend::*;
 use crate::draw_steps::{Step, Timer};
 use crate::ds_retention;
+use crate::msaa_hw;
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::shaderc::{
     ShcShader, SHC_BF_CONST_ALPHA, SHC_BF_CONST_COLOR, SHC_BF_DST_ALPHA, SHC_BF_DST_COLOR, SHC_BF_INV_CONST_ALPHA,
@@ -62,7 +68,7 @@ fn clear_ps() -> &'static ShcShader {
 /* Device-VA heaps. The GC7000's MMU addresses 32 bits, so the bases are low
  * and far enough apart for the pools the GL core allocates in. */
 /// Buffers, textures, render targets.
-const GC_HEAP_DATA: u64 = 0x4000_0000;
+pub(super) const GC_HEAP_DATA: u64 = 0x4000_0000;
 
 /// The data heap's base (the tiled copies live there too).
 pub(super) const fn heap_data() -> u64 {
@@ -131,9 +137,6 @@ pub(crate) struct GcState {
     refused_nlogged: usize,
     /// The smaller-target refusal (review R-02) has been logged since init.
     refused_sizes_logged: bool,
-    /// A draw has set PE_LOGIC_OP's sRGB bit since init: a later draw to
-    /// another format clears it ([`pe_logic_op_srgb`]).
-    srgb_set: bool,
 
     /* the target of the last draw recorded; a change ends the kick only when
      * a 4x target is left (its resolve runs at the end of the stream) */
@@ -150,7 +153,8 @@ pub(crate) struct GcState {
     /// the guard build it is [`GC_DEPTH_GUARD_BYTES`].
     pub(super) depth_surface_off: u32,
     /// The layout of that surface (`ds_cache::select_in`): `SuperTiled` for a
-    /// draw into a tiled colour shadow ([`tiled_rt`]), else `Linear`.
+    /// draw into a tiled colour shadow ([`tiled_rt`]) or a depth-only pass
+    /// ([`depth_only_tiled`]), else `Linear`.
     pub(super) depth_layout: Layout,
     /// The tiled colour shadow the open stream tracks ([`tiled_rt`]).
     trt: Track,
@@ -171,6 +175,19 @@ pub(crate) struct GcState {
     /// The destination's row pitch in bytes (`draw_pitch` x bpp: a window
     /// that is a view into a wider buffer keeps its own).
     ms_dest_stride: u32,
+    /// The scratch the multisampled target renders into and the resolve
+    /// reads: `msaa` for the window, the target's own slot for a 4x
+    /// framebuffer object (msaa_fbo.rs).
+    ms_dest_scratch: u64,
+    /// The CPU view of `ms_dest_gpu` (`GlesDraw::target_cpu`), as an
+    /// address: where a padded resolve's rectangle is copied ([`PadCopy`]).
+    ms_dest_cpu: usize,
+    /// The linear temporary a padded resolve writes (a 4x framebuffer object
+    /// whose size is not the RS's alignment, msaa_fbo.rs `needs_pad`), grown
+    /// as needed, and the copy out of it the submit still owes.
+    ms_pad: OsalGpuMem,
+    ms_pad_bytes: u32,
+    ms_pad_copy: Option<PadCopy>,
 
     /* the clear quad's two shaders, uploaded once; the mipmap quad draws
      * with the same vertex shader (mipmap.rs) */
@@ -183,6 +200,11 @@ pub(crate) struct GcState {
     /// (mipmap.rs; 0 for none): what `gc_return_mipmap_chain` waits for
     /// before the GL core reads or writes a chain's texels on the CPU.
     pub(super) mip_fence: i64,
+    /// The kick that holds the last level of the newest GPU-made mipmap
+    /// chain when the chain stays in the open kick (`gc_chain_open_kick`,
+    /// docs/notes/gc-kick-continue.md C5; 0 for none, and always 0 with the
+    /// knob off): what `gc_return_mipmap_chain` waits for then, by kick id.
+    pub(super) mip_kick: u32,
     /// GPU mipmap chains made, and asked for but left to the CPU, since
     /// init (`gc_backend_mip_chains`).
     pub(super) mip_chains: u32,
@@ -216,7 +238,6 @@ impl GcState {
         refused_logged: [0; 4],
         refused_nlogged: 0,
         refused_sizes_logged: false,
-        srgb_set: false,
         target_gpu: 0,
         target_w: 0,
         target_h: 0,
@@ -236,10 +257,16 @@ impl GcState {
         ms_dest_bpp: 0,
         ms_dest_surf: 0,
         ms_dest_stride: 0,
+        ms_dest_scratch: 0,
+        ms_dest_cpu: 0,
+        ms_pad: OsalGpuMem::ZERO,
+        ms_pad_bytes: 0,
+        ms_pad_copy: None,
         clear_vs_code: OsalGpuMem::ZERO,
         clear_ps_code: OsalGpuMem::ZERO,
         mipgen_ps_code: OsalGpuMem::ZERO,
         mip_fence: 0,
+        mip_kick: 0,
         mip_chains: 0,
         mip_chains_refused: 0,
         chain_stream: false,
@@ -475,6 +502,92 @@ fn tiled_rt_on() -> bool {
     {
         false
     }
+}
+
+/// W10 (docs/notes/gc-tiled-wire.md): a single-level RGBA8 texture whose
+/// storage has a TILED shadow in the open stream is sampled straight from the
+/// shadow, and a draw that samples it so needs no RS copy back before it
+/// (`tiled_rt.rs`, [`Phase::Sampled`]). Off unless this is set, and it needs
+/// [`gc_debug_tiled_rt`] on too. A test knob, as that one.
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub static mut gc_debug_tiled_sample: i32 = 0;
+
+/// Set [`gc_debug_tiled_sample`].
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_tiled_sample(on: i32) {
+    // SAFETY: single-threaded by contract; a plain store of an int.
+    unsafe { core::ptr::addr_of_mut!(gc_debug_tiled_sample).write(on) }
+}
+
+/// `gc_debug_tiled_sample` and `gc_debug_tiled_rt` are both set; false in a
+/// build without `test-knobs`.
+fn tiled_sample_on() -> bool {
+    #[cfg(feature = "test-knobs")]
+    {
+        // SAFETY: as in `tiled_rt_on`.
+        tiled_rt_on() && unsafe { core::ptr::addr_of!(gc_debug_tiled_sample).read() != 0 }
+    }
+    #[cfg(not(feature = "test-knobs"))]
+    {
+        false
+    }
+}
+
+/// W11 (docs/notes/gc-tiled-wire.md): a GPU mipmap chain of a texture whose
+/// level 0 a tiled shadow renders keeps its levels in a TILED chain
+/// (`tex_layout::tiled_chain`), level 0 the shadow itself, sampled tiled with
+/// no RS copy back to linear; the linear storage is written only for a CPU
+/// reader, untiled through `layout::offset` (mipmap.rs, "tiled chains").
+/// Off unless this is set, and it needs [`gc_debug_tiled_rt`] and
+/// [`gc_debug_tiled_sample`] on too. A test knob, as those.
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub static mut gc_debug_tiled_chain: i32 = 0;
+
+/// Set [`gc_debug_tiled_chain`].
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_tiled_chain(on: i32) {
+    // SAFETY: single-threaded by contract; a plain store of an int.
+    unsafe { core::ptr::addr_of_mut!(gc_debug_tiled_chain).write(on) }
+}
+
+/// `gc_debug_tiled_chain`, `gc_debug_tiled_sample` and `gc_debug_tiled_rt`
+/// are all set; false in a build without `test-knobs`.
+pub(super) fn tiled_chain_on() -> bool {
+    #[cfg(feature = "test-knobs")]
+    {
+        // SAFETY: as in `tiled_rt_on`.
+        tiled_sample_on() && unsafe { core::ptr::addr_of!(gc_debug_tiled_chain).read() != 0 }
+    }
+    #[cfg(not(feature = "test-knobs"))]
+    {
+        false
+    }
+}
+
+/// Does a draw into `target` render tiled, and where: the open stream's
+/// `Active` shadow ([`Track::takes`]), or a level of a tiled mip chain while
+/// the chain is recorded (W11, `mipmap::tiled_level_target`; never with
+/// `gc_tiled_chain` off, when no tiled chain exists).
+fn trt_takes(target: u64) -> Option<u64> {
+    let g = g();
+    g.trt.takes(target).or_else(|| (g.chain_stream && super::mipmap::tiled_level_target(target)).then_some(target))
+}
+
+/// The sampler words that read `t` straight from the open stream's shadow
+/// (W10), or `None` for today's descriptor: the knob is on, the stream
+/// tracks a shadow of `t`'s storage that holds its newest pixels and is not
+/// being drawn into ([`Phase::InStep`] or [`Phase::Sampled`]), and `t` is
+/// that whole storage as one level ([`tiled_rt::sampler_words_of`]).
+pub(super) fn tiled_rt_sample(t: &GlesTextureBind) -> Option<tiled_rt::SamplerWords> {
+    let trt = g().trt;
+    if !tiled_sample_on() || !matches!(trt.phase, Phase::InStep | Phase::Sampled) {
+        return None;
+    }
+    tiled_rt::sampler_words_of(t, &trt.spec, trt.shadow)
 }
 
 /// GL_LUMINANCE, GL_ALPHA and GL_LUMINANCE_ALPHA textures are stored narrow
@@ -714,7 +827,7 @@ fn flat_shade_model(fs: &ShcShader) -> bool {
 /// (PS_INPUT_COUNT_MSAA, PS_TEMP_REGISTER_CONTROL_MSAA: "MSAA adds another
 /// input", etnaviv_shader.c). Mesa, MIT; read and transcribed.
 pub fn msaa_extras(gl: &GlesDraw) -> bool {
-    ms_scale(gl) > 1 && msaa_bits() & 2 != 0
+    ms_scale(gl) > 1 && (msaa_bits() & 2 != 0 || fbo_draw(gl))
 }
 
 /// Does this draw render into the tiled shadow of its colour target
@@ -722,6 +835,150 @@ pub fn msaa_extras(gl: &GlesDraw) -> bool {
 /// straight (not through the 4x scratch, not bottom-up).
 fn wide_target(gl: &GlesDraw) -> bool {
     super::wide_target::wanted(gl, hw_target_list(gl).n == 1, !ms_via_scratch(gl) && !negative_stride(gl.flip_y))
+}
+
+/// The colour targets of a draw with more than one hardware target, every
+/// one of 64-bit pixels, when all of them render into tiled shadows of their
+/// own (`wide_target.rs`, [`wide_target::prepare_targets`]), in hardware
+/// order: `t[..n]`, `t[rt]` hardware target `rt`.
+///
+/// [`wide_target::prepare_targets`]: super::wide_target::prepare_targets
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WideTargets {
+    pub t: [super::wide_target::Target; super::wide_target::MAX_TARGETS],
+    pub n: usize,
+}
+
+impl WideTargets {
+    /// The targets, in hardware order.
+    pub fn list(&self) -> &[super::wide_target::Target] {
+        &self.t[..self.n]
+    }
+}
+
+/// [`wide_targets`] with the CPU view of each GL slot's storage asked of
+/// `view`: `(cpu, row pitch in bytes)`, `None` when the slot has none.
+///
+/// Taken when the draw has two to four hardware targets, every one an
+/// attachment of 8 bytes a pixel (RGBA16F, which RG16F and RGB16F are stored
+/// as, and RGBA16I/UI, RG32I/UI), none of them a 128-bit plane, each with a
+/// CPU view, drawn straight (not through the 4x scratch, not bottom-up). The
+/// PE writes 64-bit pixels into a LINEAR surface at the wrong places (gl_test
+/// case 44, `wide_target.rs`), and PE_LOGIC_OP SINGLE_BUFFER switches every
+/// target of a draw at once (the 8-RT bank's RT_CONFIG has no tiled bit), so
+/// such a draw must render every target tiled. A draw that mixes 64-bit and
+/// narrower targets is not taken: a 32-bit shadow has no CPU write-back here
+/// ([`super::wide_target::retire`] leaves it to the RS), so it keeps the
+/// linear path, as before.
+pub fn wide_targets_of(gl: &GlesDraw, view: impl Fn(u8) -> Option<(*mut u8, u32)>) -> Option<WideTargets> {
+    use super::wide_target::{wanted_targets, Target, MAX_TARGETS};
+    let hw = hw_target_list(gl);
+    if hw.n < 2 || hw.n > MAX_TARGETS || hw.list().iter().any(|t| t.plane != 0) {
+        return None;
+    }
+    let straight = !ms_via_scratch(gl) && !negative_stride(gl.flip_y);
+    let mut out = WideTargets { t: [super::wide_target::target_of(gl); MAX_TARGETS], n: hw.n };
+    for (rt, ht) in hw.list().iter().enumerate() {
+        let (gpu, w, h, format) = if ht.slot == 0 {
+            (gl.target_gpu, gl.target_w, gl.target_h, gl.target_format)
+        } else {
+            let a = gl.targets[ht.slot as usize];
+            (a.gpu, a.w, a.h, a.format)
+        };
+        let bpp = gles_surf_bytes_per_pixel(format);
+        if bpp != 8 {
+            return None;
+        }
+        let (cpu, pitch) = view(ht.slot)?;
+        out.t[rt] = Target { gpu, cpu, w, h, pitch, bpp };
+    }
+    wanted_targets(out.list(), straight).then_some(out)
+}
+
+/// The draw's targets on the multi-target tiled shadow path
+/// ([`wide_targets_of`] with [`attachment_view`]), or `None` when the draw
+/// keeps the one-target shadow ([`wide_target`]) or the linear path.
+fn wide_targets(gl: &GlesDraw) -> Option<WideTargets> {
+    wide_targets_of(gl, |slot| attachment_view(gl, slot))
+}
+
+/// Does this draw render into tiled shadows of 64-bit targets, one
+/// ([`wide_target`]) or several ([`wide_targets`])?
+fn wide_any(gl: &GlesDraw) -> bool {
+    wide_target(gl) || wide_targets(gl).is_some()
+}
+
+/// The CPU view of GL slot `slot`'s storage and its row pitch in bytes.
+/// Slot 0 is the colour surface (`target_cpu`, `draw_pitch`). A later slot
+/// has none yet: `GlesDrawTarget` carries the GPU address, size and format
+/// of attachments 1.. but no CPU view (`src/backend.rs`, `src/backend.h`),
+/// so [`wide_targets`] takes no draw until the GL core hands one over
+/// (`cpu`, and the row pitch in pixels, as `GlesDraw::target_cpu` and
+/// `target_pitch` are for slot 0). Until then a draw of several 64-bit
+/// targets keeps the linear path. The unit tests supply views through
+/// `test_views`.
+fn attachment_view(gl: &GlesDraw, slot: u8) -> Option<(*mut u8, u32)> {
+    if slot == 0 {
+        if gl.target_cpu.is_null() {
+            return None;
+        }
+        let bpp = gles_surf_bytes_per_pixel(gl.target_format);
+        return Some((gl.target_cpu as *mut u8, crate::backend::draw_pitch(gl) * bpp));
+    }
+    #[cfg(test)]
+    {
+        let a = gl.targets[slot as usize];
+        test_views::get(a.gpu).map(|cpu| (cpu, target_pitch(a.w, gles_surf_bytes_per_pixel(a.format))))
+    }
+    #[cfg(not(test))]
+    {
+        None
+    }
+}
+
+/// The unit tests' CPU views of attachments 1.., by GPU address: what the GL
+/// core does not hand over yet ([`attachment_view`]).
+#[cfg(test)]
+pub(super) mod test_views {
+    use std::sync::Mutex;
+    use std::vec::Vec;
+
+    struct View(u64, *mut u8);
+    // SAFETY: a test's own buffer, touched by the test's own thread only
+    // (the TestGl guard serialises the tests).
+    unsafe impl Send for View {}
+
+    static VIEWS: Mutex<Vec<View>> = Mutex::new(Vec::new());
+
+    /// The CPU view of the storage at `gpu`.
+    pub fn set(gpu: u64, cpu: *mut u8) {
+        let mut v = VIEWS.lock().unwrap_or_else(|e| e.into_inner());
+        v.retain(|w| w.0 != gpu);
+        v.push(View(gpu, cpu));
+    }
+
+    pub fn get(gpu: u64) -> Option<*mut u8> {
+        VIEWS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|w| w.0 == gpu).map(|w| w.1)
+    }
+
+    pub fn clear() {
+        VIEWS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+}
+
+/// Hardware target `rt`'s bank words ([`hw_target_surface`]), or the tiled
+/// shadow `bound` (the multi-target path, [`wide_targets`]) when it renders
+/// into one: the shadow's address and the stride of its padded rows, in the
+/// target's own PE format.
+pub fn hw_target_bank_surface(
+    gl: &GlesDraw,
+    ht: HwTarget,
+    bound: Option<&super::wide_target::Bound>,
+) -> (u64, u32, u32) {
+    match bound {
+        Some(b) => (b.gpu, b.stride, pe_color_format(attachment_format(gl, ht.slot)).0),
+        None => hw_target_surface(gl, ht),
+    }
 }
 
 /// The shadow spec of this draw's colour target when it renders into a TILED
@@ -749,6 +1006,35 @@ fn tiled_rt_spec(gl: &GlesDraw, depth_super: bool) -> Option<Spec> {
     tiled_rt::spec_of(gl)
 }
 
+/// W12a's no-colour arm (docs/notes/gc-tiled-wire.md): a depth-only pass (no
+/// colour target, glmark2 shadow's depth pass into a depth texture) wants its
+/// depth surface super-tiled, drawn under SINGLE_BUFFER(2) with early depth,
+/// as Mesa draws one (its dummy target is not linear, etnaviv_state.c:397-407,
+/// :536-539, and early depth is allowed with no colour buffer, :1005-1023).
+/// The knob is on, the draw has no colour surface in any slot, is single
+/// sampled and not 64-bit, and its depth buffer may leave `Linear`
+/// (`ds_cache::depth_only_tiled_ok`); with the depth test on, or with
+/// `depth_super` (its surface is already super-tiled and holds contents, as
+/// in [`tiled_rt_spec`]). No shadow, no RS copy: the PE writes the surface
+/// itself, and the texture unit samples it super-tiled (depth_sample.rs).
+pub(super) fn depth_only_tiled(gl: &GlesDraw, depth_super: bool) -> bool {
+    tiled_rt_on()
+        && gl.target_gpu == 0
+        && hw_target_list(gl).n == 1
+        && !wide_any(gl)
+        && !ms_via_scratch(gl)
+        && ms_scale(gl) == 1
+        && (gl.depth_test || depth_super)
+        && super::ds_cache::depth_only_tiled_ok(gl, 1)
+}
+
+/// The draw being recorded takes [`depth_only_tiled`]'s arm: the knob is on,
+/// it has no colour target, and its depth surface was made current
+/// super-tiled. Always false with the knob off.
+fn depth_only_arm(gl: &GlesDraw) -> bool {
+    tiled_rt_on() && gl.target_gpu == 0 && g().depth_layout == Layout::SuperTiled
+}
+
 /// Does this draw open with a clear of every channel of the whole target, so
 /// that what the storage held is of no use (no tile-in)? The quad and the
 /// fill both cover the whole target whatever the viewport is.
@@ -768,16 +1054,24 @@ fn clears_whole_colour(gl: &GlesDraw) -> bool {
 /// write (or both) late.
 fn tiled_ez(d: &GcDraw) -> Option<EarlyZ> {
     let gl = d.gl;
-    if d.is_clear || gl.stencil || !gl.depth_test || g().trt.takes(gl.target_gpu).is_none() {
+    if d.is_clear || gl.stencil || !gl.depth_test {
         return None;
     }
+    /* a tiled shadow, or no colour target at all (W12a's no-colour arm) */
+    let color = if trt_takes(gl.target_gpu).is_some() {
+        ColorLayout::Tiled
+    } else if depth_only_arm(gl) {
+        ColorLayout::Absent
+    } else {
+        return None;
+    };
     Some(early_z(&EarlyZInput {
         depth_enabled: true,
         depth_func_always: gl.depth_func == GLES_CMP_ALWAYS,
         depth_write: gl.depth_write,
         writes_z: d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG,
         uses_discard: fs_discards(d.fs),
-        ..EarlyZInput::gc7000(ColorLayout::Tiled)
+        ..EarlyZInput::gc7000(color)
     }))
 }
 
@@ -813,7 +1107,7 @@ fn fs_discards(fs: &ShcShader) -> bool {
 fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
     if wide {
         2
-    } else if ms_scale(gl) > 1 && msaa_bits() & 16 != 0 {
+    } else if ms_scale(gl) > 1 && (msaa_bits() & 16 != 0 || fbo_draw(gl)) {
         if gles_surf_bytes_per_pixel(gl.target_format) <= 2 {
             3
         } else {
@@ -824,19 +1118,19 @@ fn single_buffer(gl: &GlesDraw, wide: bool) -> u32 {
     }
 }
 
-/// PE_LOGIC_OP's sRGB bits for RT0: the bit with its write-enable for an sRGB
-/// target (docs/es3/srgb.md 6.1), and, once any draw has set it, the
-/// write-enable alone (clear) for a draw to another format, as Mesa's
-/// register carries both. Before any sRGB draw nothing is written to the
-/// bit, so a draw that never met an sRGB target writes the register as it
-/// always did.
+/// PE_LOGIC_OP's sRGB bit for RT0: set for an sRGB target, clear for every
+/// other, and its `_MASK` bit never: as for every masked field of a Vivante
+/// state word, a set `_MASK` bit keeps the field's old value, so the
+/// `0xc000_0000` this wrote before never set the bit and no sRGB target was
+/// encoded (gc-srgb-target, i.MX8MP dEQP-GLES3 at 9bc82915). Mesa writes
+/// `VIVS_PE_LOGIC_OP_SRGB` alone (etnaviv_state.c:326-327, the word emitted
+/// whole at etnaviv_emit.c:571), as it writes `PS_MSAA_CONFIG` with every
+/// mask set but the one of the field it means (etnaviv_blend.c:104); the same
+/// rule as [`GC_PE_COLOR_FORMAT_FORMAT_EXT_MASK`] (gl_test 44, #6). The bit
+/// is written on every draw, so a draw after an sRGB one clears it.
 fn pe_logic_op_srgb(srgb: bool) -> u32 {
-    let g = g();
     if srgb {
-        g.srgb_set = true;
-        GC_PE_LOGIC_OP_SRGB | GC_PE_LOGIC_OP_SRGB_MASK
-    } else if g.srgb_set {
-        GC_PE_LOGIC_OP_SRGB_MASK
+        GC_PE_LOGIC_OP_SRGB
     } else {
         0
     }
@@ -975,9 +1269,31 @@ fn ms_scale(gl: &GlesDraw) -> u32 {
     }
 }
 
-/// Whether this draw renders into the scratch surface instead of the target.
+/// Whether this draw renders into the scratch surface instead of the target:
+/// a 4x framebuffer object the store keeps ([`fbo_draw`], [`fbo_4x`]), or,
+/// with the knob, the window (and any other draw of more than one sample).
 fn ms_via_scratch(gl: &GlesDraw) -> bool {
+    if fbo_draw(gl) {
+        return fbo_4x(gl);
+    }
     msaa_on() && gl.samples > 1 && ms_resolvable(gl)
+}
+
+/// A draw into a multisampled framebuffer object in a `msaa-fbo` build: more
+/// than one sample and not mirrored (`flip_y` is the window's, never an
+/// FBO's; gl/framebuffer.rs `fb_flip_y`). Such a draw renders 4x into its
+/// target's own scratch (msaa_fbo.rs) with the whole of arm 19's state
+/// (bits 1 and 4 of `gc_debug_msaa`: [`msaa_extras`], [`single_buffer`];
+/// docs/notes/es3-msaa-renderbuffers.md (c3) "Gate", the one measured arm),
+/// whatever the knob says; or single-sampled when [`fbo_4x`] says it cannot.
+/// The window keeps the knob's rule.
+fn fbo_draw(gl: &GlesDraw) -> bool {
+    super::msaa_fbo::ON && gl.samples > 1 && !gl.flip_y
+}
+
+/// Can this FBO draw keep its samples ([`super::msaa_fbo::unsupported`])?
+fn fbo_4x(gl: &GlesDraw) -> bool {
+    super::msaa_fbo::unsupported(gl, hw_target_list(gl).n).is_none()
 }
 
 /// The scratch surface's pitch in bytes: twice the target's width, padded to
@@ -1026,6 +1342,31 @@ pub const DRAWS_WITHOUT_COLOUR: bool = true;
 /// ([`super::profile::ACTIVE`]); the ST part's row sets it too.
 pub const NON_POWER_OF_TWO: bool = super::profile::ACTIVE.non_power_of_two;
 
+/// `GL_ALIASED_LINE_WIDTH_RANGE` of a part (its profile's `line_width_range`).
+pub const fn line_width_range_of(p: &super::profile::ChipProfile) -> [f32; 2] {
+    p.line_width_range
+}
+
+/// The built part's `GL_ALIASED_LINE_WIDTH_RANGE` ([`super::profile::ACTIVE`]):
+/// [1.0, 16.0] on the i.MX8MP's GC7000UL, as the GL core reported before the
+/// profile carried it, and on the STM32MP257F (`vivante-st`), as measured
+/// there (Q11, record 20261125-1540-q11-be8802a9).
+pub const LINE_WIDTH_RANGE: [f32; 2] = line_width_range_of(super::profile::ACTIVE);
+
+/// The line width a draw programs (`PA_LINE_WIDTH`, `PA_WIDE_LINE_WIDTH0/1`
+/// take half of it). With `vivante-st` it is clamped to the built part's
+/// [`LINE_WIDTH_RANGE`] ([1.0, 16.0] on the STM32MP257F, Q11): what the GL
+/// core reports is what the hardware is asked to draw, while
+/// `glGetFloatv(GL_LINE_WIDTH)` keeps the width as set (GL ES 2.0 6.1.2). Without it the GL
+/// width is programmed as it was, so the i.MX8MP's streams do not change.
+pub fn programmed_line_width(width: f32) -> f32 {
+    if cfg!(feature = "vivante-st") {
+        width.clamp(LINE_WIDTH_RANGE[0], LINE_WIDTH_RANGE[1])
+    } else {
+        width
+    }
+}
+
 /// Bytes of the surface a draw with no colour target names: Mesa's etnaviv
 /// dummy render target, 64x64 RGBA8 (etnaviv_screen.c:1144-1151, Mesa 26.2.1).
 const NO_COLOUR_SURFACE_BYTES: usize = 64 * 64 * 4;
@@ -1057,6 +1398,24 @@ fn ensure_msaa(w: u32, h: u32, bpp: u32) -> i32 {
         return -1;
     }
     g.msaa_bytes = bytes;
+    0
+}
+
+/// Make the padded resolve's temporary at least `bytes` long (`ms_pad`).
+fn ensure_ms_pad(bytes: u32) -> i32 {
+    let g = g();
+    if !g.ms_pad.impl_.is_null() && bytes <= g.ms_pad_bytes {
+        return 0;
+    }
+    if !g.ms_pad.impl_.is_null() {
+        osal::gpu_free(&mut g.ms_pad);
+        g.ms_pad_bytes = 0;
+    }
+    if osal::gpu_alloc(GC_HEAP_DATA, bytes as usize, OSAL_MEM_DATA, &mut g.ms_pad) != 0 {
+        g.ms_pad = OsalGpuMem::ZERO;
+        return -1;
+    }
+    g.ms_pad_bytes = bytes;
     0
 }
 
@@ -1265,14 +1624,68 @@ fn ms_rs_format(surf_format: u8, bpp: u32) -> u32 {
     }
 }
 
+/// The copy a padded resolve leaves to the CPU (gc-msaa-pad): the target's
+/// own `w` x `h` out of the linear temporary the RS wrote, into the storage,
+/// once the kick that holds the resolve has completed ([`finish_pad_copy`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct PadCopy {
+    /// The temporary's CPU view and row pitch in bytes.
+    src: usize,
+    src_pitch: u32,
+    /// Its bytes, for the cache invalidate.
+    src_bytes: u32,
+    /// The storage's CPU view and row pitch in bytes.
+    dst: usize,
+    dst_stride: u32,
+    /// The rectangle: bytes a row, rows.
+    row_bytes: u32,
+    rows: u32,
+}
+
 /// Average the supertiled scratch surface back into the linear target, 2x2
 /// samples to a pixel (see GC_MSAA_ENABLE for how this follows etnaviv).
+///
+/// A target whose size is not the RS's alignment (only a 4x framebuffer
+/// object: the window's 4x needs one, `ms_resolvable`) is resolved over the
+/// padded rectangle (`msaa_hw::gc::rs_resolve_extent`, as Mesa rounds the
+/// window up within a resource's padding, etnaviv_rs.c:807-821) into the
+/// linear temporary `ms_pad`, never into the storage, which has no padding:
+/// a 119-wide window at the storage's pitch would write into the next row
+/// and past the last one. The submit then copies the `w` x `h` rectangle
+/// out ([`PadCopy`]). The PE drew with the real viewport and scissor, so
+/// the padding columns and rows of the scratch hold nothing the copy keeps.
 fn emit_resolve(c: &mut GcCmd) {
     let g = g();
     let src_pitch = ms_pitch(g.ms_dest_w, g.ms_dest_bpp);
-    let dst_stride = g.ms_dest_stride;
+    let mut dst_stride = g.ms_dest_stride;
     let fmt = ms_rs_format(g.ms_dest_surf, g.ms_dest_bpp);
-    let (sw, sh) = (g.ms_dest_w * 2, g.ms_dest_h * 2);
+    let (mut sw, mut sh) = (g.ms_dest_w * 2, g.ms_dest_h * 2);
+    let mut dst = g.ms_dest_gpu as u32;
+    g.ms_pad_copy = None;
+    if !msaa_hw::gc::rs_resolvable(g.ms_dest_w, g.ms_dest_h) {
+        let (w, h, bpp) = (g.ms_dest_w, g.ms_dest_h, g.ms_dest_bpp);
+        let pad_pitch = msaa_hw::gc::resolve_pad_pitch(w, bpp);
+        let pad_bytes = msaa_hw::gc::resolve_pad_bytes(w, h, bpp);
+        if g.ms_dest_cpu == 0 || g.ms_pad.cpu.is_null() || g.ms_pad_bytes < pad_bytes {
+            /* the draw set both up (`draw_one`); without them no window
+             * the RS takes stays inside the storage */
+            glog_once!("yakogl/vivante: a padded 4x resolve has no temporary or no CPU view; not resolved");
+            return;
+        }
+        let (ew, eh) = msaa_hw::gc::rs_resolve_extent(w, h);
+        (sw, sh) = (ew * 2, eh * 2);
+        dst = g.ms_pad.gpu as u32;
+        g.ms_pad_copy = Some(PadCopy {
+            src: g.ms_pad.cpu as usize,
+            src_pitch: pad_pitch,
+            src_bytes: pad_bytes,
+            dst: g.ms_dest_cpu,
+            dst_stride,
+            row_bytes: w * bpp,
+            rows: h,
+        });
+        dst_stride = pad_pitch;
+    }
     let config = rs_source_format(fmt)
         | rs_dest_format(fmt)
         | GC_RS_SOURCE_TILED
@@ -1281,8 +1694,138 @@ fn emit_resolve(c: &mut GcCmd) {
      * (TS mode 0: this backend runs no tile status); the window is in
      * source samples */
     let src_stride = (src_pitch << 2) | GC_RS_SOURCE_STRIDE_TILING | GC_RS_SOURCE_STRIDE_SUPER_TILED_NEW;
-    let (src, dst) = (g.msaa.gpu as u32, g.ms_dest_gpu as u32);
+    let src = g.ms_dest_scratch as u32;
     emit_rs(c, &RsBlit { config, src, src_stride, dst, dst_stride, w: sw, h: sh });
+}
+
+/// The copy a padded resolve left ([`PadCopy`]), once `fence` (the kick
+/// holding the resolve) has completed: the target's `w` x `h` from the
+/// temporary into the storage, nothing else of the storage written. It runs
+/// right after the submit, before anything else can be recorded, so no later
+/// job, CPU reader or reload draw (which samples the storage) sees the
+/// storage before it.
+fn finish_pad_copy(copy: PadCopy, fence: i64) {
+    if wait_fence(fence) != 0 {
+        glog_once!("yakogl/vivante: the wait for a padded 4x resolve failed; its target is not written");
+        return;
+    }
+    let PadCopy { src, src_pitch, src_bytes, dst, dst_stride, row_bytes, rows } = copy;
+    let dst_bytes = (rows.saturating_sub(1) * dst_stride + row_bytes) as usize;
+    // SAFETY: `src` is the live `ms_pad` mapping of at least `src_bytes`
+    // (`emit_resolve` checked), `dst` the CPU view of the storage the GL core
+    // gave for this target, `rows` rows of `dst_stride` with the last one
+    // `row_bytes` long (`target_pitch` x `target_h`); the kick that wrote
+    // `src` has completed and nothing else writes either until this returns.
+    unsafe {
+        osal::cache_invd(src as *mut c_void, src_bytes as usize);
+        let from = core::slice::from_raw_parts(src as *const u8, src_bytes as usize);
+        let to = core::slice::from_raw_parts_mut(dst as *mut u8, dst_bytes);
+        if !msaa_hw::gc::copy_resolved_rect(
+            from,
+            src_pitch as usize,
+            to,
+            dst_stride as usize,
+            row_bytes as usize,
+            rows as usize,
+        ) {
+            glog_once!("yakogl/vivante: a padded 4x resolve does not fit its temporary; its target is not written");
+            return;
+        }
+        osal::cache_flush(dst as *mut c_void, dst_bytes);
+    }
+}
+
+/// The reload quad's corners in clip space (x, y, z, w): a triangle strip
+/// over the whole target, as the mipmap quad's (mipmap.rs `QUAD`).
+static RELOAD_QUAD: [f32; 16] = [-1.0, -1.0, 0.0, 1.0, 1.0, -1.0, 0.0, 1.0, -1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0];
+
+/// The draw that starts a 4x framebuffer object's job from its resolved
+/// storage in every sample (`msaa_hw::gc::SampleLoad::Broadcast`): the RS
+/// has no upsample (`msaa_hw::gc::RS_CAN_UPSAMPLE`), so the storage
+/// (`target_gpu`, which the job before resolved into) is drawn as a texture
+/// into the target's scratch at 4x, one fragment a pixel writing all four of
+/// its samples, as Mesa's blitter does for a single-sampled source. Built as
+/// mipmap.rs's `record_level` (the quad vertex program, `mipgen.frag`
+/// sampling at `gl_FragCoord.xy * u_scale`, `scale` = 1 / the target's size)
+/// with the forms of `msaa_hw::gc::reload_draw`: a nearest one-level
+/// CLAMP_TO_EDGE sampler, so each pixel reads its own texel back; no depth,
+/// stencil, blend or scissor, every channel. `None` without the programs.
+/// Recorded by `record` directly, never through `draw_one`: it takes the
+/// depth surface and the frame of the draw it comes before.
+fn reload_draw(gl: &GlesDraw, scale: &[f32; 2]) -> Option<GlesDraw> {
+    let r = msaa_hw::gc::reload_draw(gl.target_format)?;
+    let g = g();
+    if g.mipgen_ps_code.impl_.is_null() || g.clear_vs_code.impl_.is_null() {
+        return None;
+    }
+    let vs = clear_vs();
+    let (w, h) = (gl.target_w, gl.target_h);
+    let pitch = crate::backend::draw_pitch(gl);
+    let bpp = gles_surf_bytes_per_pixel(gl.target_format);
+    let mut d = GlesDraw::ZERO;
+    d.target_gpu = gl.target_gpu;
+    d.target_w = w;
+    d.target_h = h;
+    d.target_format = r.target_format;
+    d.target_alpha_bits = 8;
+    d.target_pitch = gl.target_pitch;
+    d.target_cpu = gl.target_cpu;
+    d.targets[0] = GlesDrawTarget { gpu: gl.target_gpu, w, h, format: r.target_format, out_shift: 0 };
+    d.num_targets = 1;
+    d.samples = r.samples;
+    d.sample_mask = 0xf;
+    d.prim = GLES_PRIM_TRI_STRIP;
+    d.index_count = 4;
+    d.instance_count = 1;
+    d.vs = vs;
+    d.fs = super::mipmap::mipgen_ps();
+    d.vs_usc_gpu = g.clear_vs_code.gpu;
+    d.fs_usc_gpu = g.mipgen_ps_code.gpu;
+    d.attribs[0] = GlesAttrib {
+        vi_reg: vs.viv.in_[0].reg,
+        components: 4,
+        format: GLES_ATTRIBF_FLOAT32,
+        normalized: 0,
+        stride: 16,
+        offset: 0,
+        buffer_gpu: 0,
+        cpu: RELOAD_QUAD.as_ptr() as *const c_void,
+        cpu_bytes: core::mem::size_of_val(&RELOAD_QUAD) as u32,
+        per_instance: 0,
+        divisor: 0,
+        buffer_bytes: 0,
+    };
+    d.num_attribs = 1;
+    d.fs_uniform_cpu = scale.as_ptr() as *const c_void;
+    d.fs_uniform_dwords = 2;
+    d.textures[0] = GlesTextureBind {
+        unit: 0,
+        format: r.tex_format,
+        type_: GLES_TEXTYPE_2D,
+        layers: 1,
+        base_gpu: gl.target_gpu,
+        width: w,
+        height: h,
+        stride_texels: pitch,
+        bytes: pitch.wrapping_mul(h).wrapping_mul(bpp),
+        linear_filter: msaa_hw::gc::RELOAD_LINEAR_FILTER,
+        min_linear: msaa_hw::gc::RELOAD_LINEAR_FILTER,
+        mip_filter: 0,
+        mip_levels: 1,
+        wrap_s: GLES_WRAP_CLAMP_TO_EDGE,
+        wrap_t: GLES_WRAP_CLAMP_TO_EDGE,
+        bgra: r.bgra,
+        ..GlesTextureBind::ZERO
+    };
+    d.num_textures = 1;
+    d.viewport = msaa_hw::gc::reload_viewport(w, h);
+    d.depth_range = [0.0, 1.0];
+    d.depth_func = GLES_CMP_ALWAYS;
+    d.cull = GLES_CULL_NONE;
+    d.color_mask = 0xf;
+    d.color_write = true;
+    d.line_width = 1.0;
+    Some(d)
 }
 
 /// The depth canary: what the pixel engine actually writes, read back.
@@ -1569,7 +2112,7 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
      * shrinks it to that rectangle and leaves the rest of the surface
      * standing -- which is what the board measured: a 32x32 viewport on a
      * 64x64 surface left 3072 of 4096 pixels untouched, first at (32,0)
-     * (cts-runner, driver/tools/gclab/user/clear_viewport.c, both pairs,
+     * (cts-runner clear_viewport probe, both pairs,
      * glGetError 0).
      *
      * ES 2.0 3.7.3 lists what affects a clear -- the scissor test, the
@@ -1605,7 +2148,7 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
     c.state_fixp(GC_PA_VIEWPORT_OFFSET_Y, f2fixp(cy));
     c.state(GC_PA_VIEWPORT_OFFSET_Z, near.to_bits());
 
-    c.state(GC_PA_LINE_WIDTH, (gl.line_width * 0.5).to_bits());
+    c.state(GC_PA_LINE_WIDTH, (programmed_line_width(gl.line_width) * 0.5).to_bits());
     c.state(GC_PA_POINT_SIZE, 0.5f32.to_bits());
     /* PROVOKING_VERTEX_LAST because GL's provoking vertex is the last one, and
      * a flat-shaded varying takes its value from that vertex. Mesa sets it
@@ -1673,8 +2216,9 @@ fn emit_raster_state(c: &mut GcCmd, d: &GcDraw) {
         }
     }
     c.state(GC_PA_CONFIG, pa_config);
-    c.state(GC_PA_WIDE_LINE_WIDTH0, (gl.line_width * 0.5).to_bits());
-    c.state(GC_PA_WIDE_LINE_WIDTH1, (gl.line_width * 0.5).to_bits());
+    let half_width = programmed_line_width(gl.line_width) * 0.5;
+    c.state(GC_PA_WIDE_LINE_WIDTH0, half_width.to_bits());
+    c.state(GC_PA_WIDE_LINE_WIDTH1, half_width.to_bits());
 
     let clip = if d.is_clear { clear_clip_rect(gl) } else { clip_rect(gl) };
     let clip = clip_scaled(gl, clip);
@@ -1788,7 +2332,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* A draw into a tiled shadow takes Mesa's early-depth rule, both halves
      * of it (EARLY_Z, and DISABLE_ZS when nothing is left for the late
      * stage); every other draw is "never" (`draw_ez`). */
-    let trt = if wide_target(gl) || ms_via_scratch(gl) { None } else { g().trt.takes(gl.target_gpu) };
+    let trt = if wide_any(gl) || ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
     pe_depth |= match tiled_ez(d) {
         Some(ez) => ez.pe_bits & (GC_PE_DEPTH_EARLY_Z | GC_PE_DEPTH_DISABLE_ZS),
         None => draw_early_z(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG).pe_bits & GC_PE_DEPTH_EARLY_Z,
@@ -1796,7 +2340,10 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     /* the depth surface of such a draw is super-tiled, as Mesa describes
      * every depth surface (`ds_cache::select_in`) */
     if g().depth_layout == Layout::SuperTiled {
-        debug_assert!(trt.is_some(), "a super-tiled depth surface is for the draws into a shadow");
+        debug_assert!(
+            trt.is_some() || depth_only_arm(gl),
+            "a super-tiled depth surface is for the draws into a shadow and depth-only passes"
+        );
         pe_depth |= GC_PE_DEPTH_SUPER_TILED;
     }
     c.state(GC_PE_DEPTH_CONFIG, pe_depth);
@@ -1948,10 +2495,15 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         pe_color |= GC_PE_COLOR_FORMAT_SUPER_TILED | GC_PE_COLOR_FORMAT_SUPER_TILED_NEW;
     }
     c.state(GC_PE_COLOR_FORMAT, pe_color);
-    /* a 64-bit target: its tiled shadow, TILED (no SUPER_TILED bit) */
-    let shadow = if wide_target(gl) { super::wide_target::bind(gl, gc_kick_id()) } else { None };
+    /* a 64-bit target: its tiled shadow, TILED (no SUPER_TILED bit); a
+     * draw of several 64-bit targets: one shadow each, `bound[rt]` hardware
+     * target rt's ([`wide_targets`]) */
+    let bound = wide_targets(gl).and_then(|w| super::wide_target::bind_targets(w.list(), gc_kick_id()));
+    let shadow = if wide_target(gl) { super::wide_target::bind(gl, gc_kick_id()) } else { bound.map(|b| b[0].gpu) };
     let pitch = if ms {
         ms_pitch(gl.target_w, gles_surf_bytes_per_pixel(gl.target_format))
+    } else if let Some(b) = bound {
+        b[0].stride
     } else if shadow.is_some() {
         super::wide_target::stride(gl.target_w)
     } else if trt.is_some() {
@@ -1976,7 +2528,9 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
      * etnaviv programs it for a HALTI2+ core (etnaviv_state.c:250-420,
      * etnaviv_emit.c, etnaviv_blend.c:150-200). ES 3.0 has one colour mask
      * and one blend state for every draw buffer, so each target takes RT0's.
-     * Linear, like RT0 here (no SUPER_TILED: RT_CONFIG has no linear bit).
+     * Linear, like RT0 here (no SUPER_TILED: RT_CONFIG has no linear bit),
+     * or, for a draw of several 64-bit targets, each in its own tiled
+     * shadow with RT0's SINGLE_BUFFER(2) ([`wide_targets`]).
      * RT_COUNT (PS_CONTROL, shader.rs) is what enables them; nothing is
      * written for a single-target draw. A slot with no target (`gpu` 0) is
      * skipped and the slots after it move down ([`hw_target_list`]); the
@@ -1987,7 +2541,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     for (rt, &ht) in hw.list().iter().enumerate().skip(1) {
         let slot = ht.slot as usize;
         let format = attachment_format(gl, ht.slot);
-        let (gpu, rt_pitch, fmt) = hw_target_surface(gl, ht);
+        let (gpu, rt_pitch, fmt) = hw_target_bank_surface(gl, ht, bound.as_ref().map(|b| &b[rt]));
         /* an integer draw buffer is never blended (ES 3.0 4.1.8), whatever
          * the float or unorm ones beside it are */
         let rt_blend = blend && !gles_surf_is_integer(format);
@@ -2012,7 +2566,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
     let color_gpu = if gl.target_gpu == 0 {
         g().no_colour.gpu as u32
     } else if ms_via_scratch(gl) {
-        g().msaa.gpu as u32
+        g().ms_dest_scratch as u32
     } else if let Some(gpu) = shadow {
         gpu as u32
     } else if let Some(gpu) = trt {
@@ -2036,7 +2590,7 @@ fn emit_pe_state(c: &mut GcCmd, d: &GcDraw, depth_stride: u32, depth_addr: u32) 
         GC_PE_LOGIC_OP,
         GC_PE_LOGIC_OP_BASE
             | pe_logic_op_op(GC_LOGIC_OP_COPY)
-            | pe_logic_op_single_buffer(single_buffer(gl, shadow.is_some() || trt.is_some()))
+            | pe_logic_op_single_buffer(single_buffer(gl, shadow.is_some() || trt.is_some() || depth_only_arm(gl)))
             | unk24
             | pe_logic_op_srgb(gles_surf_is_srgb(gl.target_format)),
     );
@@ -2079,7 +2633,7 @@ fn emit_ra_state(c: &mut GcCmd, d: &GcDraw) {
      */
     ra |= GC_RA_EARLY_DEPTH_WRITE_DISABLE;
     let ez = draw_ez(d);
-    if g().trt.takes(d.gl.target_gpu).is_none() {
+    if trt_takes(d.gl.target_gpu).is_none() && !depth_only_arm(d.gl) {
         debug_assert_eq!(ez.ra_word, ra);
     }
     c.state(GC_RA_EARLY_DEPTH, ez.ra_word);
@@ -2313,14 +2867,14 @@ fn raster_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
 /// (`wide_target::bind`), so it runs every time.
 fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) -> bool {
     let gl = d.gl;
-    if wide_target(gl) {
+    if wide_any(gl) {
         return false;
     }
     /* the early-Z rule's inputs (emit_pe_state): the program's, and whether
      * the draw renders into a tiled shadow, which shadow, and with what
      * layout of depth */
     k.u32(u32::from(d.fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG));
-    let trt = if ms_via_scratch(gl) { None } else { g().trt.takes(gl.target_gpu) };
+    let trt = if ms_via_scratch(gl) { None } else { trt_takes(gl.target_gpu) };
     k.u64(trt.unwrap_or(0));
     let ez = draw_ez(d);
     k.u32(ez.pe_bits);
@@ -2380,10 +2934,10 @@ fn pe_key(k: &mut dedup::Key, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
         k.u32(u32::from(t.format));
     }
     k.u32(g().no_colour.gpu as u32);
-    k.u32(g().msaa.gpu as u32);
+    k.u32(g().ms_dest_scratch as u32);
     k.u32(depth_stride);
     k.u32(depth_addr);
-    k.u32(single_buffer(gl, trt.is_some()));
+    k.u32(single_buffer(gl, trt.is_some() || depth_only_arm(gl)));
     true
 }
 
@@ -2445,6 +2999,40 @@ fn program_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
     true
 }
 
+/// How `emit_draw` fits `d` into DRAW_INSTANCED's 24-bit instance and
+/// vertex counts: (instances per part, vertices per part, vertices one part
+/// advances `first` by), or `None` when the draw cannot be split without
+/// changing what it draws (a counted refusal, never a truncated count).
+/// An instance split restarts gl_InstanceID and the per-instance fetch at 0
+/// in every part, so it needs neither; a vertex split keeps each part on a
+/// primitive boundary (a strip repeats the vertices it shares, an even step
+/// keeps a triangle strip's winding; a fan or a loop cannot be cut). An
+/// indexed draw's third word is the index bias, not the start (the start is
+/// the index stream's base, written once), so it is never split by vertex.
+fn draw_parts(d: &GcDraw) -> Option<(u32, u32, u32)> {
+    const MAX: u32 = 0xff_ffff;
+    let instances = d.instance_count.max(1);
+    if instances > MAX {
+        let n = (d.num_streams as usize).min(GC_MAX_VERTEX_ELEMENTS);
+        let per_instance = d.streams[..n].iter().any(|s| s.divisor != 0);
+        let splits = d.vertex_count <= MAX && !per_instance && d.vs.vs_instance_id_reg1 == 0;
+        return splits.then_some((MAX, d.vertex_count, 0));
+    }
+    if d.vertex_count <= MAX {
+        return Some((instances, d.vertex_count, d.vertex_count));
+    }
+    if instances > 1 || d.indexed {
+        return None;
+    }
+    match d.prim {
+        GC_PRIM_POINTS | GC_PRIM_TRIANGLES => Some((1, MAX, MAX)),
+        GC_PRIM_LINES => Some((1, MAX - 1, MAX - 1)),
+        GC_PRIM_LINE_STRIP => Some((1, MAX, MAX - 1)),
+        GC_PRIM_TRIANGLE_STRIP => Some((1, MAX - 1, MAX - 3)),
+        _ => None,
+    }
+}
+
 /// The depth surface's stride and base address are the backend's, not the
 /// frame's, so `emit_draw` is handed them rather than reaching for the global
 /// state while the frame is borrowed.
@@ -2461,6 +3049,10 @@ fn program_key(k: &mut dedup::Key, d: &GcDraw) -> bool {
 /// written at every draw, outside the groups; `emit_context_init` runs only
 /// at the start of a stream, where the groups are forgotten (`frame_open`).
 fn emit_draw(f: &mut GcFrame, d: &GcDraw, depth_stride: u32, depth_addr: u32) -> i32 {
+    let Some((part_instances, part_vertices, vertex_step)) = draw_parts(d) else {
+        glog_once!("yakogl/vivante: draw refused: a count past DRAW_INSTANCED's 24 bits that cannot be split");
+        return -crate::util::EINVAL;
+    };
     emit_flushes(&mut f.w);
     /* after the flushes' RA->PE stall: the draws before are done when the
      * counter switches. A clear is never counted (ES 3.0 4.2.3). */
@@ -2524,7 +3116,22 @@ fn emit_draw(f: &mut GcFrame, d: &GcDraw, depth_stride: u32, depth_addr: u32) ->
     shader::emit_prefetch(&mut f.w);
     f.w.stall(GC_SYNC_RA, GC_SYNC_PE);
 
-    f.w.draw_instanced(d.indexed, d.prim, d.instance_count.max(1), d.vertex_count, d.first);
+    /* one DRAW_INSTANCED per part (draw_parts); most draws are one part */
+    let instances = d.instance_count.max(1);
+    let mut i = 0;
+    while i < instances {
+        let n = part_instances.min(instances - i);
+        let mut v = 0;
+        loop {
+            let nv = part_vertices.min(d.vertex_count - v);
+            f.w.draw_instanced(d.indexed, d.prim, n, nv, d.first + v);
+            if vertex_step == 0 || v + nv >= d.vertex_count {
+                break;
+            }
+            v += vertex_step;
+        }
+        i += n;
+    }
     0
 }
 
@@ -2647,12 +3254,19 @@ fn frame_submit() -> i32 {
      * being written. The resolve runs at the end of the stream only, so a
      * draw that leaves the 4x target ends the stream (`draw_one`,
      * docs/notes/gc-kick-continue.md D2). */
-    if g.trt.phase == Phase::Active {
+    /* a shadow that is level 0 of a tiled mip chain (W11) is the texture's
+     * newest copy itself: nothing is copied back */
+    if g.trt.phase.owes_copy_back() && !super::mipmap::chain_backed(&g.trt) {
         tiled_rt_untile(&mut f.w, &g.trt);
     }
     g.trt = Track::NONE;
+    let mut pad_copy = None;
     if g.ms_dest_gpu != 0 {
         emit_resolve(&mut f.w);
+        pad_copy = g.ms_pad_copy.take();
+        /* a 4x framebuffer object's scratch now holds every sample of the
+         * job, and the stream resolves it into the storage (msaa_fbo.rs) */
+        super::msaa_fbo::stored(g.ms_dest_gpu);
         g.ms_dest_gpu = 0;
     }
     if flip_mode() == FLIP_STUDY_RS_COPY {
@@ -2692,6 +3306,11 @@ fn frame_submit() -> i32 {
     g.frames[g.cur].kick_id = g.kick_id;
     g.kicks += 1;
     g.cur = (g.cur + 1) % GC_FRAMES;
+    /* a padded 4x resolve went into the temporary: its rectangle reaches
+     * the storage now (`emit_resolve`) */
+    if let Some(copy) = pad_copy {
+        finish_pad_copy(copy, fence);
+    }
     0
 }
 
@@ -2702,6 +3321,25 @@ fn frame_submit() -> i32 {
 fn tiled_rt_untile(w: &mut GcCmd, t: &Track) {
     w.cap += tiled_rt::RESERVE_WORDS;
     emit_rs(w, &tiled_rt::untile(&t.spec, t.shadow));
+}
+
+/// W10's lazy write-back (`storage.rs`): `b` at the end of the open stream,
+/// or of a stream of its own when none is open or it has no room, then every
+/// kick waited for. 0, or the error; -1 before [`gc_init`].
+pub(super) fn rs_resolve_and_finish(b: &RsBlit) -> i32 {
+    let g = g();
+    if !g.inited {
+        return -1;
+    }
+    let w = &g.frames[g.cur].w;
+    if g.recording && w.used + tiled_rt::RESERVE_WORDS > w.cap && frame_submit() != 0 {
+        return -1;
+    }
+    if !g.recording && frame_open(0, 0, 0) != 0 {
+        return -1;
+    }
+    emit_rs(&mut g.frames[g.cur].w, b);
+    finish()
 }
 
 /// Bring the open stream's shadow to what `gl` needs, before anything of the
@@ -2716,8 +3354,13 @@ fn tiled_rt_untile(w: &mut GcCmd, t: &Track) {
 ///   sample the storage, or draw into it) finds it current. A draw into the
 ///   storage itself leaves nothing in step.
 ///
-/// While a shadow is `Active` the stream keeps [`tiled_rt::RESERVE_WORDS`]
-/// free for its write-back.
+/// - Into none, with `gc_tiled_sample` on (W10): a draw that samples the
+///   shadow straight and reads and writes nothing else of its storage
+///   (`tiled_rt::needs_copy_back`) leaves the copy back owed
+///   ([`Phase::Sampled`]) instead.
+///
+/// While a shadow is `Active` or `Sampled` the stream keeps
+/// [`tiled_rt::RESERVE_WORDS`] free for its write-back.
 fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
     let g = g();
     let cur = g.trt;
@@ -2727,21 +3370,44 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
             if cur.phase != Phase::None && cur.spec == spec && cur.shadow == shadow {
                 if cur.phase == Phase::InStep {
                     w.cap = w.cap.saturating_sub(tiled_rt::RESERVE_WORDS);
-                    g.trt.phase = Phase::Active;
                 }
+                /* a `Sampled` shadow holds the newest pixels: drawn into
+                 * again with no tile-in, its reserve already kept */
+                g.trt.phase = Phase::Active;
                 return;
             }
-            if cur.phase == Phase::Active {
-                tiled_rt_untile(w, &cur);
+            if cur.phase.owes_copy_back() {
+                if super::mipmap::chain_backed(&cur) {
+                    /* level 0 of a tiled chain (W11): the newest copy itself */
+                    w.cap += tiled_rt::RESERVE_WORDS;
+                } else {
+                    tiled_rt_untile(w, &cur);
+                }
             }
-            if !clears_whole_colour(gl) {
+            let next = Track { spec, shadow, phase: Phase::Active };
+            /* level 0 of a tiled chain (W11) holds the texture's newest
+             * pixels: nothing to tile in */
+            if !clears_whole_colour(gl) && !super::mipmap::chain_backed(&next) {
                 emit_rs(w, &tiled_rt::tile_in(&spec, shadow));
             }
             w.cap = w.cap.saturating_sub(tiled_rt::RESERVE_WORDS);
-            g.trt = Track { spec, shadow, phase: Phase::Active };
+            g.trt = next;
         }
         None => {
-            if cur.phase == Phase::Active {
+            if cur.phase.owes_copy_back() && super::mipmap::chain_backed(&cur) {
+                /* level 0 of a tiled chain (W11) stays the newest copy: no
+                 * copy back, and the draw samples the chain tiled
+                 * (`mipmap::tiled_sample`) or made the storage current
+                 * before it was recorded (`mipmap::tiled_settle`) */
+                w.cap += tiled_rt::RESERVE_WORDS;
+                g.trt = Track::NONE;
+                return;
+            }
+            if cur.phase.owes_copy_back() {
+                if tiled_sample_on() && !tiled_rt_needs_copy_back(gl, &cur.spec) {
+                    g.trt.phase = Phase::Sampled;
+                    return;
+                }
                 tiled_rt_untile(w, &cur);
                 g.trt.phase = Phase::InStep;
             }
@@ -2752,13 +3418,51 @@ fn tiled_rt_enter(gl: &GlesDraw, want: Option<(Spec, u64)>) {
     }
 }
 
+/// W11, a tiled mip chain made for the first time (mipmap.rs): level 0 of
+/// `spec`'s storage is put into the chain's level 0 at `l0`, in the open
+/// stream (one is opened when none is): the shadow of the storage this stream
+/// still owes is copied back first, then the RS tiles the storage into `l0`.
+/// 0, or -1 when no stream could be opened.
+pub(super) fn tiled_chain_tile_in(spec: &Spec, l0: u64) -> i32 {
+    let g = g();
+    if g.recording && g.trt.phase.owes_copy_back() && g.trt.spec.gpu == spec.gpu {
+        let t = g.trt;
+        tiled_rt_untile(&mut g.frames[g.cur].w, &t);
+        g.trt.phase = Phase::InStep;
+    }
+    let w = &g.frames[g.cur].w;
+    if g.recording && w.used + tiled_rt::RESERVE_WORDS > w.cap && frame_submit() != 0 {
+        return -1;
+    }
+    if !g.recording && frame_open(0, 0, 0) != 0 {
+        return -1;
+    }
+    emit_rs(&mut g.frames[g.cur].w, &tiled_rt::tile_in(spec, l0));
+    0
+}
+
+/// The open stream's shadow ([`Track`]), for mipmap.rs's tiled chains (W11).
+pub(super) fn tiled_rt_track() -> Track {
+    g().trt
+}
+
+/// [`tiled_rt::needs_copy_back`] of draw `gl`: its bindings of both stages,
+/// and whether one of its colour targets is the shadow's storage.
+fn tiled_rt_needs_copy_back(gl: &GlesDraw, spec: &Spec) -> bool {
+    let fs = &gl.textures[..(gl.num_textures as usize).min(gl.textures.len())];
+    let vs = &gl.vs_textures[..(gl.num_vs_textures as usize).min(gl.vs_textures.len())];
+    let n = (gl.num_targets as usize).min(gl.targets.len());
+    let writes = gl.target_gpu == spec.gpu || gl.targets[..n].iter().any(|t| t.gpu == spec.gpu);
+    tiled_rt::needs_copy_back(fs, vs, spec, writes)
+}
+
 /// The GL core drops the storage `[base, base + bytes)`: a shadow of it in
 /// the open stream is not written back, and goes.
 fn tiled_rt_released(base: u64, bytes: u64) {
     let g = g();
     let t = g.trt;
     if t.phase != Phase::None && t.spec.gpu >= base && t.spec.gpu < base.wrapping_add(bytes) {
-        if t.phase == Phase::Active {
+        if t.phase.owes_copy_back() {
             let w = &mut g.frames[g.cur].w;
             w.cap += tiled_rt::RESERVE_WORDS;
         }
@@ -2857,8 +3561,28 @@ pub extern "C" fn gc_debug_rs_clear(on: bool) {
 /// larger than the target (the part past the target keeps its contents).
 /// glDepthMask is already in `do_clear_depth` (gl/draw.rs). When one plane
 /// stays the quad, the whole clear does.
+/// The red, green and blue bytes of the resolve engine's A8R8G8B8 fill word
+/// for a clear colour into a target of `format`: each channel's unorm byte,
+/// or, for an sRGB target, its sRGB encoding (ES 3.0.6 4.1.8, the clear
+/// value is linear; `gl::srgb::encode`). The fill writes the word as it is,
+/// past the pixel engine whose PE_LOGIC_OP sRGB bit encodes a draw, so
+/// unencoded it stored the linear value (gc-srgb-target: fbo.color.clear and
+/// shared_colorbuffer_clear of srgb8_alpha8). Mesa packs its RS clear value
+/// through the surface's sRGB format (etnaviv_clear_blit.c
+/// etna_clear_blit_pack_rgba, util_pack_color). Alpha is linear.
+fn rs_fill_rgb(format: u8, rgb: [f32; 3]) -> u32 {
+    let ch = |v: f32| {
+        if gles_surf_is_srgb(format) {
+            u32::from(crate::gl::srgb::encode(v))
+        } else {
+            unorm8(v)
+        }
+    };
+    (ch(rgb[0]) << 16) | (ch(rgb[1]) << 8) | ch(rgb[2])
+}
+
 fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
-    if gl.scissor || ms_via_scratch(gl) || wide_target(gl) {
+    if gl.scissor || ms_via_scratch(gl) || wide_any(gl) {
         return None;
     }
     let colour = if gl.do_clear {
@@ -2877,12 +3601,11 @@ fn rs_clear_of(gl: &GlesDraw, ds: (u32, u32, u32)) -> Option<rs_clear::Clear> {
         if w == 0 || h == 0 || w % 16 != 0 || h % 4 != 0 || negative_stride(gl.flip_y) {
             return None;
         }
-        let ch = |v: f32| -> u32 { ((v.clamp(0.0, 1.0) * 255.0) + 0.5) as u32 };
         let [r, g_, b, a] = gl.clear_rgba;
-        let pixel = (alpha.unwrap_or_else(|| ch(a)) << 24) | (ch(r) << 16) | (ch(g_) << 8) | ch(b);
+        let pixel = (alpha.unwrap_or_else(|| unorm8(a)) << 24) | rs_fill_rgb(gl.target_format, [r, g_, b]);
         /* into a tiled shadow, the fill covers the shadow's whole (exact)
          * size: a constant fill is the same in every layout */
-        let (addr, pitch) = match g().trt.takes(gl.target_gpu) {
+        let (addr, pitch) = match trt_takes(gl.target_gpu) {
             Some(shadow) => (shadow as u32, tiled_rt::stride(w)),
             None => (gl.target_gpu as u32, crate::backend::draw_pitch(gl) * 4),
         };
@@ -2941,6 +3664,38 @@ pub(super) fn completed_fence() -> i64 {
         // SAFETY: a plain query of the OSAL.
         Some(f) => unsafe { f() },
         None => i64::MAX, /* no way to ask: nothing is ever still pending */
+    }
+}
+
+/// The GPU mipmap chain stays in the open kick (mipmap.rs,
+/// docs/notes/gc-kick-continue.md C5): no submit before or after the chain,
+/// and `gc_return_mipmap_chain` waits for the chain's kick by its id. Off
+/// unless this is set, until a board has run it. A test knob: it and its
+/// setter exist only with the `test-knobs` feature, and a build without it
+/// submits every chain before glGenerateMipmap returns, as before.
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub static mut gc_debug_chain_open_kick: i32 = 0;
+
+/// Set [`gc_debug_chain_open_kick`].
+#[cfg(feature = "test-knobs")]
+#[no_mangle]
+pub extern "C" fn gc_debug_set_chain_open_kick(on: i32) {
+    // SAFETY: single-threaded by contract; a plain store of an int.
+    unsafe { core::ptr::addr_of_mut!(gc_debug_chain_open_kick).write(on) }
+}
+
+/// `gc_debug_chain_open_kick` is set; false in a build without `test-knobs`.
+pub(super) fn chain_open_kick_on() -> bool {
+    #[cfg(feature = "test-knobs")]
+    {
+        // SAFETY: single-threaded by contract; a plain read of an int only
+        // the setter writes.
+        unsafe { core::ptr::addr_of!(gc_debug_chain_open_kick).read() != 0 }
+    }
+    #[cfg(not(feature = "test-knobs"))]
+    {
+        false
     }
 }
 
@@ -3063,6 +3818,7 @@ pub extern "C" fn gc_shutdown() {
         }
     }
     super::tiled_copy::release_all();
+    super::depth_sample::release_copies();
     super::wide_target::release_all();
     tiled_rt::release_all();
     super::ds_cache::release_all();
@@ -3076,6 +3832,12 @@ pub extern "C" fn gc_shutdown() {
         osal::gpu_free(&mut g.mipgen_ps_code);
     }
     super::mipmap::reset();
+    /* the kept samples of every 4x framebuffer object (msaa_fbo.rs) */
+    super::msaa_fbo::release_all();
+    if !g.ms_pad.impl_.is_null() {
+        osal::gpu_free(&mut g.ms_pad);
+        g.ms_pad_bytes = 0;
+    }
     if !g.black_tex.impl_.is_null() {
         osal::gpu_free(&mut g.black_tex);
     }
@@ -3324,7 +4086,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * own word. A 64-bit integer target ([`GC_INT_RT_64BPP`]) is drawn only
      * alone: beside another draw buffer it would keep the linear path, where
      * the PE misplaces 64-bit pixels (gl_test case 44, `wide_target.rs` "Not
-     * covered"), so such a draw is refused instead of storing garbage. */
+     * covered"), so such a draw is refused instead of storing garbage --
+     * unless every target of it renders into a tiled shadow of its own
+     * ([`wide_targets`]). */
+    let multi_wide = n > 1 && wide_targets(gl).is_some();
     if hw.list().iter().any(|&HwTarget { slot: s, .. }| {
         let (gpu, f) = if s == 0 {
             (gl.target_gpu, gl.target_format)
@@ -3335,7 +4100,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             return false;
         }
         let bit = 1u32 << (f - GLES_SURF_INT_FIRST);
-        GC_INTEGER_RT_FORMATS & bit == 0 || (n > 1 && GC_INT_RT_64BPP & bit != 0)
+        GC_INTEGER_RT_FORMATS & bit == 0 || (n > 1 && !multi_wide && GC_INT_RT_64BPP & bit != 0)
     }) {
         return -crate::util::ENOTSUP;
     }
@@ -3351,7 +4116,11 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         return -crate::util::ENOTSUP;
     }
     let ms = ms_scale(gl);
-    if msaa_on() && gl.samples > 1 && ms == 1 {
+    if fbo_draw(gl) && ms == 1 {
+        if let Some(why) = super::msaa_fbo::unsupported(gl, n) {
+            glog_once!("yakogl/vivante: a 4x framebuffer object drawn single-sampled: {}", why);
+        }
+    } else if msaa_on() && gl.samples > 1 && ms == 1 {
         glog_once!(
             "yakogl/vivante: a {}x{} target is not a resolve size (width a multiple of 16, height of 4); drawing single-sampled",
             gl.target_w,
@@ -3368,15 +4137,24 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * depth test keeps the shadow while its depth is live super-tiled */
     let depth_super = tiled_rt_on() && !super::ds_cache::layout_free(key, Layout::Linear);
     let mut shadow_want = tiled_rt_spec(gl, depth_super).and_then(|spec| {
-        let shadow = tiled_rt::shadow_of(&spec, g().trt.shadow);
+        /* level 0 of the storage's tiled mip chain is its shadow (W11) */
+        let shadow =
+            super::mipmap::tiled_chain_shadow(&spec).unwrap_or_else(|| tiled_rt::shadow_of(&spec, g().trt.shadow));
         (shadow != 0).then_some((spec, shadow))
     });
-    let ds_layout = if shadow_want.is_some() && super::ds_cache::layout_free(key, Layout::SuperTiled) {
+    /* a depth-only pass takes a super-tiled depth surface and early depth
+     * without a shadow (W12a's no-colour arm) */
+    let depth_only = shadow_want.is_none() && depth_only_tiled(gl, depth_super);
+    let ds_layout = if (shadow_want.is_some() || depth_only) && super::ds_cache::layout_free(key, Layout::SuperTiled) {
         Layout::SuperTiled
     } else {
         shadow_want = None;
         Layout::Linear
     };
+    /* a tiled mip chain (W11) this draw reads or writes other than through
+     * its own words or its level-0 shadow: the storage is made current
+     * first, on the CPU (`mipmap::tiled_settle`; nothing without one) */
+    super::mipmap::tiled_settle(gl, shadow_want.map(|w| w.1));
     /* sized for the larger of the storage GL gave and the target: ES 3.0 lets
      * them differ, and the pixel engine addresses it in target pixels */
     let (ds_w, ds_h) = (gl.ds_w.max(gl.target_w), gl.ds_h.max(gl.target_h));
@@ -3422,9 +4200,15 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
     /* A 64-bit colour target is rendered into its tiled shadow
      * (wide_target.rs), made current now: the PE writes 64-bit pixels into a
      * LINEAR surface at the wrong places (#6), so without the shadow the
-     * draw is refused. */
-    if wide_target(gl) {
-        if super::wide_target::prepare(gl, finish) != 0 {
+     * draw is refused. A draw of several 64-bit targets takes one shadow
+     * each ([`wide_targets`]), none pushing out another. */
+    let wide_n = wide_targets(gl);
+    if wide_target(gl) || wide_n.is_some() {
+        let rc = match wide_n {
+            Some(w) => super::wide_target::prepare_targets(w.list(), finish),
+            None => super::wide_target::prepare(gl, finish),
+        };
+        if rc != 0 {
             return -ENOMEM;
         }
         if gl.depth_test || gl.stencil || gl.do_clear_depth || gl.do_clear_stencil {
@@ -3482,19 +4266,71 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
      * that target's own storage, not into this draw's (C3). The submits
      * before the decision (`ds_cache::select`'s and `prepare`'s finish) also
      * resolve the destination before this one. */
+    /* A 4x framebuffer object renders into its own scratch (msaa_fbo.rs);
+     * the first of its draws in this job starts from the samples kept, from
+     * its whole clear, or from the resolved storage drawn into every sample
+     * (`reload`, recorded before the draw). */
+    let began_4x = ms_via_scratch(gl) && g().ms_dest_gpu != gl.target_gpu;
+    let mut reload = None;
+    let reload_scale = msaa_hw::gc::reload_scale(gl.target_w, gl.target_h).unwrap_or([0.0; 2]);
     if ms_via_scratch(gl) {
         let bpp = gles_surf_bytes_per_pixel(gl.target_format);
-
-        if ensure_msaa(gl.target_w, gl.target_h, bpp) != 0 {
+        let scratch = if fbo_draw(gl) {
+            let kept = super::msaa_fbo::slot(gl, GC_HEAP_DATA);
+            if kept.is_none() {
+                glog_once!(
+                    "yakogl/vivante: no memory to keep the samples of a {}x{} 4x target; this job's are its own",
+                    gl.target_w,
+                    gl.target_h
+                );
+            }
+            let load = msaa_hw::gc::sample_load(kept.map(|k| k.1), clears_whole_colour(gl));
+            if began_4x && load == msaa_hw::gc::SampleLoad::Broadcast {
+                match reload_draw(gl, &reload_scale) {
+                    Some(r) => reload = Some(r),
+                    None => {
+                        glog_once!(
+                            "yakogl/vivante: a 4x target's samples cannot be reloaded (no program); draw refused"
+                        );
+                        return -crate::util::ENOTSUP;
+                    }
+                }
+            }
+            match kept {
+                Some((gpu, _)) => gpu,
+                None if ensure_msaa(gl.target_w, gl.target_h, bpp) == 0 => g().msaa.gpu,
+                None => return -ENOMEM,
+            }
+        } else {
+            if ensure_msaa(gl.target_w, gl.target_h, bpp) != 0 {
+                return -ENOMEM;
+            }
+            g().msaa.gpu
+        };
+        /* a size that is not the RS's alignment resolves into the padded
+         * temporary, and the submit copies its rectangle out (`emit_resolve`) */
+        if fbo_draw(gl)
+            && super::msaa_fbo::needs_pad(gl)
+            && ensure_ms_pad(msaa_hw::gc::resolve_pad_bytes(gl.target_w, gl.target_h, bpp)) != 0
+        {
             return -ENOMEM;
         }
         let g = g();
+        g.ms_dest_cpu = gl.target_cpu as usize;
         g.ms_dest_gpu = gl.target_gpu;
         g.ms_dest_w = gl.target_w;
         g.ms_dest_h = gl.target_h;
         g.ms_dest_bpp = bpp;
         g.ms_dest_surf = gl.target_format;
         g.ms_dest_stride = crate::backend::draw_pitch(gl) * bpp;
+        g.ms_dest_scratch = scratch;
+    } else {
+        /* written without its samples: what a 4x target kept of them no
+         * longer matches its storage (msaa_fbo.rs) */
+        for t in hw.list() {
+            let gpu = if t.slot == 0 { gl.target_gpu } else { gl.targets[t.slot as usize].gpu };
+            super::msaa_fbo::touched(gpu);
+        }
     }
 
     /* The stream has no room check before a draw, and a draw's size is not
@@ -3530,6 +4366,10 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
          * in this one), before this draw samples them */
         let g = g();
         super::tiled_copy::emit_pending(gl, &mut g.frames[g.cur].w, gc_kick_id());
+        /* dtpu mode 3: the RS copy of each depth surface the draw samples
+         * into its SUPER_TILED buffer, after the render that wrote it
+         * (depth_sample.rs `emit_copies`; nothing in any other mode) */
+        super::depth_sample::emit_copies(gl, &mut g.frames[g.cur].w, gc_kick_id());
         // SAFETY: the caller's contract, passed on; `restore` is a copy of
         // the draw with only its clear fields changed.
         let rc = restore.as_ref().map_or(0, |r| unsafe { record(r, clock) });
@@ -3537,13 +4377,36 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         if rc != 0 {
             rc
         } else {
+            /* dtpu mode 4: the depth and texture-cache flush in front of a
+             * draw that samples a depth view written since the last one
+             * (depth_sample.rs `emit_view_flush`; nothing in any other mode) */
+            let g = self::g();
+            super::depth_sample::emit_view_flush(gl, &mut g.frames[g.cur].w);
+            // SAFETY: as above.
             unsafe { record(gl, clock) }
         }
     };
+    /* the reload of a 4x target's samples first (`reload` above) */
+    let record_ms = |clock: &mut Timer| {
+        // SAFETY: `reload` is a draw of the backend's own quad and program
+        // into this draw's target; its array and block outlive the call.
+        let rc = reload.as_ref().map_or(0, |r| unsafe { record(r, clock) });
+        if rc != 0 {
+            rc
+        } else {
+            record_all(clock)
+        }
+    };
     let mark = Mark::take();
-    let mut rc = record_all(&mut clock);
+    let mut rc = record_ms(&mut clock);
     if g().frames[g().cur].w.overflow {
         mark.restore();
+        /* a 4x target this draw began holds nothing of this job yet: the
+         * submit does not resolve its scratch over the storage the reload
+         * reads (restore_ms_dest below sets it again) */
+        if began_4x {
+            g().ms_dest_gpu = 0;
+        }
         frame_submit();
         if frame_open(gl.target_gpu, gl.target_w, gl.target_h) != 0 {
             return -1;
@@ -3554,7 +4417,7 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
         clock.lap(Step::GcFrame);
         mark.restore_ms_dest();
         let again = Mark::take();
-        rc = record_all(&mut clock);
+        rc = record_ms(&mut clock);
         if g().frames[g().cur].w.overflow {
             again.restore();
             glog_once!("yakogl/vivante: a draw does not fit an empty command buffer ({} words)", GC_CMD_WORDS);
@@ -3576,6 +4439,13 @@ pub(super) unsafe fn draw_one(draw: *const GlesDraw) -> i32 {
             ds_retention::draw_writes(gl),
             ds_retention::draw_clears(gl),
         );
+        /* dtpu mode 4: a recorded flush empties the written set, and this
+         * draw's depth write or clear joins it (depth_sample.rs `view_drawn`) */
+        super::depth_sample::view_drawn(
+            gl,
+            key.depth_id,
+            restore.is_some() || ds_retention::draw_writes(gl)[0] || ds_retention::draw_clears(gl)[0].is_some(),
+        );
     }
     clock.lap(Step::GcRest);
     rc
@@ -3589,6 +4459,10 @@ pub extern "C" fn gc_attachment_gone(id: u32) {
         return;
     }
     super::ds_cache::gone(id, kick_pending_retired);
+    /* dtpu mode 3's copy of it, freed once no pending kick reads it */
+    super::depth_sample::copy_gone(id);
+    /* a 4x colour attachment's kept samples */
+    super::msaa_fbo::gone(id);
 }
 
 /// Write the depth plane of GL object `id` into a depth texture's texels
@@ -3605,6 +4479,32 @@ pub unsafe extern "C" fn gc_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u32
     dedup::invalidate();
     // SAFETY: the caller's contract.
     unsafe { super::ds_cache::resolve_depth(id, dst, w, h, pitch, GC_DEPTH_GUARD_BYTES, super::kick::wait_kick) }
+}
+
+/// Write the stencil plane of GL object `id` into `w` x `h` bytes at `dst`,
+/// `pitch` a row (`YakoglBackend::stencil_resolve`; ds_cache.rs
+/// `resolve_plane`): bits 7..0 of each D24S8 word, sample 0 of a 4x FBO's.
+///
+/// # Safety
+/// `dst` holds `h` rows of `pitch` bytes, `w <= pitch`.
+pub unsafe extern "C" fn gc_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: u32, pitch: u32) -> i32 {
+    if !g().inited {
+        return 1;
+    }
+    /* as gc_depth_resolve */
+    dedup::invalidate();
+    // SAFETY: the caller's contract.
+    unsafe {
+        super::ds_cache::resolve_plane(
+            id,
+            super::ds_cache::PlaneOut::Stencil(dst),
+            w,
+            h,
+            pitch,
+            GC_DEPTH_GUARD_BYTES,
+            super::kick::wait_kick,
+        )
+    }
 }
 
 /// The open frame's `extra` block holds at least `need` bytes: a draw's copies
@@ -3640,7 +4540,7 @@ struct Mark {
     arena_used: u32,
     extra_used: u32,
     component_use_marked: bool,
-    ms_dest: (u64, u32, u32, u32, u32, u8),
+    ms_dest: (u64, u32, u32, u32, u32, u8, u64),
     /// The tiled shadow the stream tracked.
     trt: Track,
     /// The occlusion counter's state and the stream's capacity (the armed
@@ -3660,7 +4560,15 @@ impl Mark {
             arena_used: f.arena_used,
             extra_used: f.extra_used,
             component_use_marked: g.component_use_marked,
-            ms_dest: (g.ms_dest_gpu, g.ms_dest_w, g.ms_dest_h, g.ms_dest_bpp, g.ms_dest_stride, g.ms_dest_surf),
+            ms_dest: (
+                g.ms_dest_gpu,
+                g.ms_dest_w,
+                g.ms_dest_h,
+                g.ms_dest_bpp,
+                g.ms_dest_stride,
+                g.ms_dest_surf,
+                g.ms_dest_scratch,
+            ),
             trt: g.trt,
             oq: *oq(),
             cap: f.w.cap,
@@ -3687,7 +4595,8 @@ impl Mark {
     /// the draw about to be recorded again still renders into it.
     fn restore_ms_dest(&self) {
         let g = g();
-        (g.ms_dest_gpu, g.ms_dest_w, g.ms_dest_h, g.ms_dest_bpp, g.ms_dest_stride, g.ms_dest_surf) = self.ms_dest;
+        (g.ms_dest_gpu, g.ms_dest_w, g.ms_dest_h, g.ms_dest_bpp, g.ms_dest_stride, g.ms_dest_surf, g.ms_dest_scratch) =
+            self.ms_dest;
     }
 }
 
@@ -3817,6 +4726,8 @@ pub(super) fn finish() -> i32 {
         }
     }
     retire_wide_targets();
+    /* every kick completed: dtpu mode 3's retired copies go */
+    super::depth_sample::reap_copies();
     0
 }
 
@@ -3849,6 +4760,7 @@ pub extern "C" fn gc_finish_previous() -> i32 {
         wait_fence(prev)
     };
     retire_wide_targets();
+    super::depth_sample::reap_copies();
     rc
 }
 
@@ -3927,6 +4839,10 @@ fn retire_wide_targets() {
 pub extern "C" fn gc_texture_released(base: u64, bytes: u64) {
     super::wide_target::released(base, bytes);
     tiled_rt_released(base, bytes);
+    /* and a tiled mip chain of it (W11), not untiled: the storage is gone */
+    super::mipmap::tiled_released(base, bytes);
+    /* and the kept samples of a 4x target in it (msaa_fbo.rs) */
+    super::msaa_fbo::released(base, bytes);
 }
 
 pub extern "C" fn gc_heap_base(heap: GlesHeap) -> u64 {
@@ -4010,8 +4926,19 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
      * into its frame arena and never reads the GPU copy: the GL core's
      * upload and range flush per draw were for nothing (2026-11-05) */
     uniforms_host_only: true,
-    ds_write: None,
-    stencil_resolve: None,
+    /* a depth/stencil blit's destination plane, written on the CPU into
+     * its 1x surface (ds_cache.rs `write_plane`) */
+    ds_write: Some(gc_ds_write),
+    stencil_resolve: Some(gc_stencil_resolve),
+    /* 4x framebuffer objects: one scratch per live 4x colour target, kept
+     * across jobs and resolved by the RS into the renderbuffer's storage at
+     * every job end (msaa_fbo.rs, docs/notes/es3-msaa-renderbuffers.md (a),
+     * (c3)). Host-tested (tests/es3_msaa_gc.rs), BOARD-UNVERIFIED: only the
+     * window's arm 19 has run on the i.MX8MP, so the `msaa-fbo` feature turns
+     * it on and a build without it reports no multisample FBOs, as before */
+    #[cfg(feature = "msaa-fbo")]
+    max_samples: 4,
+    #[cfg(not(feature = "msaa-fbo"))]
     max_samples: 0,
     /* the array's own divisor in the stream's divisor state (0x14680 + 4i),
      * as Mesa etnaviv programs it on every HALTI2+ part (this GPU is HALTI5):
@@ -4030,6 +4957,42 @@ pub static yakogl_backend_vivante: YakoglBackend = YakoglBackend {
     query_end: None,
     query_result: Some(gc_query_result),
 };
+
+/// Write a rectangle of the depth or stencil plane of GL object `id`
+/// (`YakoglBackend::ds_write`; ds_cache.rs `write_plane`): into the 1x
+/// surface that holds it, rows top-down at GL's y, the other plane's bits
+/// kept. An empty rectangle is the GL core's probe: 0 when the plane is Live
+/// or Cleared in a surface, 1 when nothing holds it (the GL core then clears
+/// it, `gl/blit.rs` `clear_undrawn_dst`), -ENOTSUP for a 4x surface.
+///
+/// # Safety
+/// `src` holds `h` rows of `pitch` elements of the plane's type, `w <= pitch`.
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gc_ds_write(
+    id: u32,
+    plane: u32,
+    src: *const core::ffi::c_void,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    pitch: u32,
+) -> i32 {
+    if !g().inited {
+        return 1;
+    }
+    let p = match plane {
+        crate::backend::DS_PLANE_DEPTH => ds_retention::DEPTH,
+        crate::backend::DS_PLANE_STENCIL => ds_retention::STENCIL,
+        _ => return -crate::util::EINVAL,
+    };
+    /* a CPU write of a surface the stream addresses: as gc_depth_resolve */
+    dedup::invalidate();
+    // SAFETY: the caller's contract.
+    unsafe {
+        super::ds_cache::write_plane(id, p, src, x, y, w, h, pitch, GC_DEPTH_GUARD_BYTES, kick_pending_retired, finish)
+    }
+}
 
 /// The backend's own tests (the module is large enough to keep them apart, as
 /// `pvr/backend_tests.rs` does).

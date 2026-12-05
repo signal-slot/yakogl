@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Where the V3D back end's time a glDrawElements goes (host, attributed)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `41e95169`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Row F5 of [gl-draw-fixed-cost.md](gl-draw-fixed-cost.md) left the V3D back
 end's ~6 us a draw (glmark2 `ideas`) unattributed. This note attributes it to
 named steps, with the steps' costs for `ideas`, `buffer` and `terrain`, says

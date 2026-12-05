@@ -163,6 +163,9 @@ struct gles_texture_bind {
 	uint8_t  type;           /* enum gles_textype */
 	uint8_t  base_level;     /* GL_TEXTURE_BASE_LEVEL */
 	uint16_t layers;         /* images in the stack: 6 for a cube, 1 for plain 2D */
+	/* 1: min_lod and max_lod hold GL_TEXTURE_MIN_LOD and _MAX_LOD; 0: GL's
+	 * defaults (-1000, 1000), which a zeroed bind keeps */
+	uint8_t  lod_set;
 	uint64_t base_gpu;       /* GPU VA of the texels (level 0) */
 	uint32_t width, height, stride_texels;
 	uint32_t bytes;          /* size of the level-0 storage (compressed: the block grid) */
@@ -225,6 +228,11 @@ struct gles_texture_bind {
 	 * format's own channel mapping (no_alpha, depth_luminance, an L8/A8/LA8
 	 * storage). All zero is the identity. */
 	uint8_t  swizzle[4];
+	/* GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD under lod_set (the bound
+	 * sampler object's, else the texture's), in 1/256 of a level, rounded
+	 * down, saturated to +-127 levels. GL_TEXTURE_MAX_LEVEL has no field:
+	 * mip_levels counts the levels from level 0 up to it already. */
+	int16_t  min_lod, max_lod;
 };
 
 /* One component of gles_texture_bind.swizzle: 0 "itself" (the identity),
@@ -451,6 +459,19 @@ struct gles_draw {
 	const float *depth_texels;
 	/* Floats a row of depth_texels (at least ds_w). */
 	uint32_t depth_texels_pitch;
+	/* The GL object of the frame's own colour target (targets[0]): the
+	 * renderbuffer's serial (the depth_id form, neither bit 30 nor bit 31),
+	 * 0 for the window, a texture, an EGLImage and no colour target (the
+	 * back end's own surface rule). target_gen: its storage generation,
+	 * moved by every glRenderbufferStorage*. A back end keys the samples of
+	 * a 4x renderbuffer by (target_id, target_gen), never by the address;
+	 * attachment_gone names the id when the contents go. target_ids /
+	 * target_gens: the same for each targets[k] ([0] is target_id/gen).
+	 * target_id sits in what was tail padding. */
+	uint32_t target_id;
+	uint32_t target_gen;
+	uint32_t target_ids[GLES_MAX_TARGETS];
+	uint32_t target_gens[GLES_MAX_TARGETS];
 };
 
 /* One-time backend init (after OSAL init: allocates persistent GPU objects,

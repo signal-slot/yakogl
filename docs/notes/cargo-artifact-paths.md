@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Where cargo writes release artefacts across nightlies, and why `tools/check.sh` reads cargo's artifact messages
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `708c94ef0`, `5d8fec066`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 A gate row that inspects a built artefact (the rlib, its dep-info) cannot
 assume a fixed path under `target/release/`: from rustc 1.101.0-nightly
 (708c94ef0 2026-11-03) the intermediate artefacts are not there. This note

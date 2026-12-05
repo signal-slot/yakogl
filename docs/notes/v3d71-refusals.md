@@ -196,7 +196,7 @@ side halves `:144`, a stride that does not describe the image
 `side_stride` `:99-116`, an IOC stride over 16 bits `:152`. Case **118**
 (`glGenerateMipmap`) is the only one that reaches them.
 
-## 6. Texture and TFU planning: format71, texstate71, texture71, sampler71, texfill71, tfuplan71
+## 6. Texture and TFU planning: format71, texstate71, texture71, sampler71, texfill71, tfuplan71, mip71
 
 | Refusal | Where | Condition | GL feature | Case |
 |---|---|---|---|---|
@@ -246,6 +246,9 @@ side halves `:144`, a stride that does not describe the image
 | tfuplan71 `NoLevels` | `tfuplan71.rs:52` | nothing after the base | a 1x1 texture | none |
 | tfuplan71 `RasterDestination` | `tfuplan71.rs:54` | the destination is raster: "TFU requires UIF when generating mipmaps" | a small level kept as UBLINEAR or LINEARTILE (the open `slices71` question) | **118**: the first level that Mesa lays out non-UIF; to be read from the board run |
 | tfuplan71 `SourceNotBase` | `tfuplan71.rs:57` | the source is not the base level in the destination's layout | | none |
+| mip71 `Texture(r)` | `mip71.rs:67` (Display `:77`) | texture71's refusal of the texture, passed through | `glGenerateMipmap` | none (118: RGBA8, 64x64) |
+| mip71 `Tfu(r)` | `mip71.rs:69` (Display `:78`) | tfuplan71's refusal of the chain, passed through (a depth or 32-bit float texture is `UnsupportedType`) | `glGenerateMipmap` of RGBA32F, a depth texture | none |
+| mip71 `AddressOverflow` | `mip71.rs:71` (fires `:155-156`) | the buffer plus a face's base level passes 32 bits | | none |
 
 ## 7. Shared 4.2 refusals the six cases reach through the GL core
 
@@ -287,31 +290,78 @@ replaces them):
 |---|---|---|
 | 5 scissor | pass | none expected; a `clip window` / `to_pixel` refusal would be a defect (`v3d_job71.c:423-427`) |
 | 58 clear with scissor | pass | none; `clearplan71::NegativeScissor` only for a negative scissor |
-| 59 clear with write masks | **refused by name**: "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in" | `ZsRefusal71::ReadLost(Stencil)` / `backend.rs:3806` |
+| 59 clear with write masks | **pass on the host** (four jobs): the table keeps a D24S8 buffer per `ds_id` (`table71.rs` `ds_place`), so the stencil the third job stores is loaded by the fourth (`tests/v3d71_case59_draws.rs`) | the read-lost stencil string (`ZsRefusal71::ReadLost(Stencil)`) only if every `ZS_BUFS` slot is taken or there is no memory for the buffer |
 | 66 clear not bounded by viewport | pass | none |
-| 67 FBO limits | **not refused at alpha bits any more** (section 7): pass if its stencil frame keeps stencil between jobs; otherwise refused by the same stencil string as 59 | if refused, `ReadLost(Stencil)`; the old alpha string is a regression |
+| 67 FBO limits | **pass on the host** (nine jobs): frame 8's stencil box is stored into the `GL_STENCIL_INDEX8` framebuffer's kept buffer and loaded after the `glFinish`; no alpha-bits refusal (section 7) | as 59; the old alpha string is a regression |
 | 102 clear under partial colour mask | pass | none |
 
-That is 4 or 5 of 6 pass, 59 refused, 67 uncertain between the two. The
-`v3d71-gl-table.md` prediction (4 of 6, 59 and 67 refused) was made before
-the alpha refusal was removed; its section 5 should be re-read against
-section 7 (that note is held by `cfg71audit`, not edited here).
+That is 6 of 6 pass on the host table since it keeps depth/stencil
+between jobs (`tests/v3d71_case59_67_refusal.rs` pins that neither case is
+refused, `tests/v3d71_table_cases.rs` records both as all of Mesa's jobs).
+Before that, 59 and 67 were refused by the read-lost stencil string; the
+`v3d71-gl-table.md` prediction (4 of 6) is from that time.
 
 The board's gl_test log must therefore show, by name, for the six cases:
 
-1. for case 59: the line with `reads stencil an earlier job wrote`;
-2. for case 67: either a pass or the same stencil line; never a
-   `fewer than 8 alpha bits`, `V3D 7.1: ...` or `v3d 7.1: ...` line;
-3. for 5, 58, 66, 102: no `V3D 7.1:`, `v3d 7.1:`, `7.1 draw:`,
+1. for cases 59 and 67: a pass, or (a defect to report) the line with
+   `reads stencil an earlier job wrote`, which the host table no longer
+   reaches; for 67 never a `fewer than 8 alpha bits`, `V3D 7.1: ...` or
+   `v3d 7.1: ...` line;
+2. for 5, 58, 66, 102: no `V3D 7.1:`, `v3d 7.1:`, `7.1 draw:`,
    `texture state 7.1:`, `clear:`, `v3d71 tfu:` or `V3D 4.2: build gpu-v3d`
    line, and no `admit71`/`rt71`/`attr71`/`record71`/`format71`/`limits71`
    tagged reason.
 
-For the texture cases 2, 115 and 118 (`board71-tex`): until `texuni71`'s
-words are wired, **2, 115 and 118 are refused by `uniform71::TextureSize`
-or `TmuConfig`** (`v3d_job71.c:349-353` in the C builder); case 118 adds
-`tfuplan71::RasterDestination` if a small level is raster; case 115 shows
-`sampler71::CubeNonSeamless` only if the GL core asks for it.
+For the texture cases 2, 115 and 118 (`board71-tex`): the texture words
+are wired since the table samples textures (section 10): on the host a 2D
+texture, a seamless cube map and a TFU mip chain are drawn with no refusal
+(`tests/v3d71_table_tex.rs`; the 64x64 RGBA8 chain is one TFU job with
+Mesa's `gl_mipgen` registers, so `tfuplan71::RasterDestination` is not met
+there). Case 115 shows `sampler71::CubeNonSeamless` only if the GL core
+asks for it; ES 3.0 never does.
 
 Any other refusal text in the log is a defect of the 7.1 path or of the
 caller, and is a new cause for an issue, not an expected refusal.
+
+## 10. The 7.1 table: table71, backend71, backend71tex, texglue71, table71tex
+
+The refusals the table itself names on the way from a `GlesDraw` to a job
+(`src/v3d/table71.rs` and the modules it hooks; plan #384, item
+`backend71`). A board line reads `yakogl/v3d71: draw refused: ` and then
+`<module>: <reason>`, except the table's own strings, which have no module
+in front. `tests/v3d71_gl_table.rs` drives the GL-reachable ones through the
+GL core and checks each reason against the double-quoted text here.
+
+| Refusal | Where | Condition | GL feature | Case |
+|---|---|---|---|---|
+| backend71 `REF_INDEX_TYPE` "an indexed draw of 8-bit or 32-bit indices: the 7.1 table assembles 16-bit indices only" | `backend71.rs:1149` | a GlesDraw with u8 or u32 indices; the GL core widens both to u16 first | | none |
+| backend71 `REF_TARGET` "fill71's target descriptor is not the framebuffer's (size or render target count)" | `backend71.rs:1151` | a defect of the caller if it fires | | none |
+| table71 `REF_CLEAR_PROGRAM` "the clear program did not build, so a clear the TLB cannot do is not drawn" | `table71.rs:176` | the clear quad's program did not compile or link | masked or scissored `glClear` | none (it builds, `tests/v3d71_gltest_shaders.rs`) |
+| table71 (no refusal of its own) | `table71.rs:1818` `draw` (`v3d71_draw` at `table71.rs:2678`), `draw_call` (`table71.rs:1895`), `flush_queue` (`table71.rs:1796`) | the product `gpu-v3d71` library records every draw through table71 into `v3d_job71` jobs (no `host-test` needed; the old `REF_NO_RECORDING` is gone). Only the refusals in this table and the shared ones above remain | every draw | none: all six record on a product image; 59 is refused by its shared stencil refusal |
+| table71 `REF_NO_TEXTURES` "V3D 7.1: the table samples no texture in this build (the texture path is host-test only)" | `table71.rs:230` | a draw that samples a texture in the product library, whose texture modules are host-test only | any textured draw | none |
+| table71 `REF_POOLS` "the draw's uniforms do not fit the 7.1 table's pools" | `table71.rs:227` | one draw's uniform lists or GL blocks above the fixed `LIST_POOL`/`WORD_POOL`/`STREAM_POOL` with the queue empty | large uniform blocks | none |
+| table71 "the draw's arrays do not fit the job's data arena" | `table71.rs:1837` | one draw's arrays above `DATA_BYTES` (1 MiB) | large client arrays | none |
+| table71 "the draw does not fit an empty job's control lists" | `table71.rs:2007` | one draw above the binning list or indirect buffer, or its texture records above `RECS_BYTES` | | none |
+| table71 "out of GPU memory for the binner's buffers" | `table71.rs:1925` | | | none |
+| texglue71 `Texture3d` "texture glue 7.1: a 3D texture is not laid out by texture71" | `texglue71.rs:337` (`target_of`, `texglue71.rs:513`) | a `sampler3D` look-up | `GL_TEXTURE_3D` | none |
+| texglue71 `Array2d` "texture glue 7.1: a 2D array texture is not laid out by texture71" | `texglue71.rs:334` | a `sampler2DArray` look-up | `GL_TEXTURE_2D_ARRAY` | none |
+| texglue71 `ReturnSize`, `BorderClass`, `*Code` | `texglue71.rs:331-374` | the program's TMU output size is not the format's; a border colour of the other class; a code outside the GL core's enums | | none |
+| table71tex `REF_NO_CPU` "V3D 7.1: a sampled texture has no CPU view of its texels to copy" | `table71tex.rs:73` | the binding has no `cpu` (the copy is tiled on the CPU) | an EGLImage without a mapping | none |
+| table71tex `REF_MEMORY` "V3D 7.1: out of GPU memory for a texture's tiled copy" | `table71tex.rs:74` | | | none |
+| table71tex `REF_ADDRESS` "V3D 7.1: a texture's tiled copy is not 4 KiB aligned inside the V3D's 32-bit address space" | `table71tex.rs:75` | the OSAL gave such memory | | none |
+| table71tex `REF_CPP` "V3D 7.1: a texture's storage texel size is not the TMU format's" | `table71tex.rs:77` | the GL core's texel class and format71's row disagree in size | | none |
+| table71tex `REF_DEPTH_ID` "V3D 7.1: a depth texture sampled from a rendered depth buffer" | `table71tex.rs:78` | `depth_id` set (the table never answers `samples_rendered_depth`) | | none |
+| table71tex `REF_STORAGE` "V3D 7.1: a texture's storage rows are not at the pitch the copy reads them at" | `table71tex.rs:79` | level 0's `stride_texels` is not `gl_level_layered`'s pitch | | none |
+| backend71 `REF_STREAM_POOL` "the job's uniform streams do not fit the stream pool lent to backend71" | `backend71.rs:435` | a defect of the table if it fires: it lends backend71 pools sized for its own queue and flushes first. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` (names it, `LENT_REFUSALS`) | | none |
+| backend71 `REF_LENT_DRAWS` "the job has more draws than the plan and layout slots lent to backend71" | `backend71.rs:437` | a defect of the table if it fires: the draw budget it lends is measured first. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` | | none |
+| backend71tex `REF_ARENA_FULL` "the job's texture record arena is full (end the job, draw into a new one)" | `backend71tex.rs:86` | a defect of the table if it fires: the dry run sizes the record arena and binds only the units a program reads. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` | | none |
+| backend71tex `REF_BINDINGS` "the sampler bindings are not one entry per draw of the job" | `backend71tex.rs:87` | a defect of the table if it fires: the dry run sizes the record arena and binds only the units a program reads. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` | | none |
+| backend71tex `REF_UNIT_TWICE` "a stage binds the same sampler unit twice" | `backend71tex.rs:88` | a defect of the table if it fires: the dry run sizes the record arena and binds only the units a program reads. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` | | none |
+| backend71tex `REF_LISTS` "a draw's uniform lists are not its program's lists masked for fill71" | `backend71tex.rs:89` | a defect of the table if it fires: the dry run sizes the record arena and binds only the units a program reads. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` | | none |
+| backend71tex `REF_UNREAD` "a sampler binding that no uniform of its stage reads (masked lists without the program's own?)" | `backend71tex.rs:90` | a defect of the table if it fires: the dry run sizes the record arena and binds only the units a program reads. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` | | none |
+| backend71tex `REF_RECORD_OUTSIDE` "the builder did not write a texture or sampler record inside the arena" | `backend71tex.rs:92` | a defect of the table if it fires: the dry run sizes the record arena and binds only the units a program reads. Test: `tests/v3d71_refusal_names.rs` `the_unreachable_table_is_complete` | | none |
+
+`glGenerateMipmap` refuses nothing by `GL_INVALID_OPERATION`: what the TFU
+cannot make (mip71's, tfuplan71's refusals, `v3d_tfu71_pack` declining, a
+TFU job that fails) is logged once as `yakogl/v3d71: glGenerateMipmap left
+to the CPU: <reason>` and the GL core filters the chain on the CPU.

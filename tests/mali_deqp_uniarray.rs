@@ -20,8 +20,11 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+/// Byte-equal since plan #387 mali-train-5d, step F2C-1: `compare_float`'s
+/// select chain over the three elements, Mesa's `FMAX` of the three `abs`
+/// and one `FCMP_OR.v2f16.lt.m1`, each element's sum its own lane (nir_fs.rs
+/// `Fs::chain_fold`, `mates`).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp (compare_float's abs and ?: on the elements, Mesa's FMAX of the three abs and one FCMP), owned by constop"]
 fn api_float() {
     mali_ref::assert_matches("deqp_uniarray_api_float");
 }
@@ -100,13 +103,15 @@ fn loop_vec4_fs() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant (compare_float's arithmetic), owned by constop"]
+#[ignore = "refused: a gl_FragColor lane (the fragment shader's product chain; the vertex shader compiles since intvalvs IVS1)"]
 fn struct_array() {
     mali_ref::assert_matches("deqp_uniarray_struct");
 }
 
+/// The int member `s.c`'s `S32_TO_F32` beside an fp32 member lane, the two
+/// halves paired by `MKVEC.v2i16` before ATEST (nir_fs.rs `Leaf::WideInt`,
+/// plan #402 item lower-fsunif).
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp (the int member s.c's S32_TO_F32 beside an fp32 member lane), owned by intval"]
 fn struct_member_fs() {
     mali_ref::assert_matches("deqp_uniarray_struct_member_fs");
 }
@@ -150,18 +155,12 @@ fn vec4_const_vs() {
 
 /// Each ignored reference's refusal at the tip.
 const REFUSALS: &[(&str, &str)] = &[
-    (
-        "api_float",
-        "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp",
-    ),
-    (
-        "struct",
-        "a gl_FragColor lane other than the varying's own lane or a constant",
-    ),
-    (
-        "struct_member_fs",
-        "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp",
-    ),
+    /* the vertex shader's product chain of eight factors, four of them
+     * `compare_vec4`'s own products, compiles since plan #387
+     * mali-train-ivs IVS1 (the worklist model of andtree.rs; its varying
+     * program is the reference's 58 words); the fragment shader's chain
+     * of the same compares is refused next */
+    ("struct", "a gl_FragColor lane other than the varying's own lane or a constant"),
 ];
 
 #[test]

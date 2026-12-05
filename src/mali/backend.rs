@@ -38,11 +38,12 @@
 //! (compiled at `init`, src/shaderc/online/mali/preload.rs), which reads
 //! the target back into the tile buffer (`frame::FrameShader`).
 //!
-//! A 4x frame (an EGL surface of the 4x config) keeps its four samples in
-//! the sample store ([`SampleBuffer`]) and averages them into the target in
-//! the same kick ([`frame::resolve_frame`]): the next frame of the target
-//! that starts from its image draws each sample back with the per-sample
-//! preload program, as Mesa reloads a multisampled surface
+//! A 4x frame (an EGL surface of the 4x config, or with the `msaa-fbo`
+//! feature a 4x framebuffer object) keeps its four samples in the sample
+//! store's slot of its target ([`SampleMem`]) and averages them into the
+//! target in the same kick ([`frame::resolve_frame`]): the next frame of the
+//! target that starts from its image draws each sample back with the
+//! per-sample preload program, as Mesa reloads a multisampled surface
 //! (tools/cts/log/2026-10-28-splitref, gl_test case 214).
 //!
 //! Depth and stencil: each attachment pair has a linear D24S8 buffer the
@@ -88,6 +89,8 @@ use super::genxml::v10::{ClumpFormat, Format, Func, MipmapMode, RgbComponentOrde
 use super::program::{self, StageMeta};
 use crate::backend::{self, gles_attribf_bit, GlesAttrib, GlesDraw, YakoglBackend, GLES_ATTRIBF_FLOAT32};
 use crate::ds_retention::{self, Plane};
+use crate::msaa_hw::mali as msaa_hw;
+use crate::msaa_store::{MsaaStore, MSAA_SLOTS};
 use crate::osal::mali::{
     OsalMaliGpu, OsalMaliHeap, OsalMaliKick, OSAL_QUERY_MALI_FRAME_OPEN, OSAL_QUERY_MALI_GPU,
     OSAL_QUERY_MALI_TILER_HEAP,
@@ -97,7 +100,7 @@ use crate::shaderc::online::mali::MaliShader;
 use crate::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 use crate::util::{Global, EBUSY, EINVAL, EIO, ENODEV, ENOMEM, ENOTSUP};
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 
 /// A framebuffer with no colour attachment is drawn
 /// (`backend::DEPTH_ONLY_TARGETS`): the GL core reports it complete and
@@ -189,8 +192,8 @@ pub const INVALID_NO_TARGET: &str =
 pub const INVALID_TARGET_COUNT: &str = "mali: the draw has more colour targets than the backend reports";
 /* A draw of several colour targets (`GlesDraw::num_targets`), refused by
  * name for what the frame of several does not build ([`check`],
- * [`open_frame`]; frame::NOT_BUILT_MRT for a 4x one, a Z/S preload or a
- * blend shader). */
+ * [`open_frame`]; frame::NOT_BUILT_MRT for a Z/S preload or a blend
+ * shader). A 4x one keeps every target's samples ([`sample_store`]). */
 /// Targets 1.. of another size than target 0 (ES 3.0 draws the
 /// intersection; the frame's targets are of one size, frame::INVALID_MRT_SIZE).
 pub const NOT_BUILT_TARGET_SIZES: &str = "mali: several colour targets of different sizes are not built yet";
@@ -261,20 +264,29 @@ pub const NOT_BUILT_ATTRIBUTE: &str =
 /// A buffer object above the Buffer descriptor's 32-bit size.
 pub const NOT_BUILT_ATTRIBUTE_BUFFER_SIZE: &str =
     "mali: a vertex attribute in a buffer object of 4 GiB or more (the Buffer descriptor's size is 32 bits) is not built yet";
-/// The vertex shader reads an attribute the draw does not carry, or its
-/// attribute records are not 0..n (the frame's attribute table is indexed by
-/// record).
-pub const NOT_BUILT_ATTRIBUTE_RECORDS: &str =
-    "mali: a vertex shader whose attribute records are not 0..n of the draw's attributes is not built yet";
+/// Two GL locations of the vertex shader name one attribute record. The
+/// compiler numbers a record per location read (Mesa's
+/// `util_bitcount64(inputs_read & BITFIELD_MASK(loc))`), so this is a
+/// record the compiler did not make, not a shape left unbuilt.
+pub const INVALID_ATTRIBUTE_RECORDS: &str =
+    "mali: the vertex shader's attribute records name one record from two locations";
+
+/// GL's initial current value of a generic attribute, (0, 0, 0, 1) (ES 2.0
+/// section 2.7), as Mesa's current-value element holds it: four floats
+/// (`_mesa_draw_current_attrib`, R32G32B32A32_FLOAT).
+pub const INITIAL_CURRENT_VALUE: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 pub const NOT_BUILT_TEXTURE_FORMAT: &str =
     "mali: a texture stored other than RGBA8, sRGB8_A8, R32F or ETC2 (RGB8, RGBA8, RGB8A1) is not built yet";
 pub const NOT_BUILT_TEXTURE_TYPE: &str =
     "mali: a texture other than one 2D image, a cube map of six faces, a 2D array of at most 256 layers or a 3D texture of at most 256 4-byte slices is not built yet";
-/// A mip chain of a non-power-of-two image: the GL core lays none out for
-/// this backend (`npot_mip_chains`), so one would not be where
-/// [`chain_level`] looks.
-pub const NOT_BUILT_TEXTURE_NPOT_CHAIN: &str = "mali: a mip chain of a non-power-of-two texture is not built yet";
+/// A mip chain of a non-power-of-two cube map or 2D array: the GL core lays
+/// none out for this backend (`npot_mip_chains` is false for stacked
+/// layers), so one would not be where [`level_at`] looks. A single 2D
+/// image holds its chain and is described in place
+/// (docs/notes/mali-npot-mip.md).
+pub const NOT_BUILT_TEXTURE_NPOT_CHAIN: &str =
+    "mali: a mip chain of a non-power-of-two cube map or 2D array is not built yet";
 /// An imported image's texture is copied (its rows are not
 /// [`TEXTURE_ROW_ALIGN`] bytes) and the GL core gave no CPU view of it, or
 /// one shorter than its rows.
@@ -283,11 +295,20 @@ pub const INVALID_TEXTURE_STORAGE: &str = "mali: a texture to copy without a CPU
 /// what the draw renders is undefined in GL (ES 2.0 4.4.3, a feedback loop).
 pub const NOT_BUILT_TEXTURE_FEEDBACK: &str =
     "mali: a draw that samples the texture its own frame renders into is not built yet";
-/// The vertex shader reads more than one sampler binding (case 149): the
-/// frame builds the vertex texture and sampler tables for one
-/// (`DrawCall::vs_texture`), and a look-up past it would read a descriptor
-/// out of the table (docs/notes/mali-vs-lookups.md §3.3 step 4).
-pub const NOT_BUILT_VERTEX_TEXTURES: &str = "mali: a vertex shader that reads more than one texture is not built yet";
+/// A draw's binding names a depth texture this backend said it samples
+/// from its own buffer ([`mali_depth_sampled`]), and no buffer holds that
+/// depth any more: the GL core left the texels stale, so nothing else is
+/// right to sample.
+pub const NOT_BUILT_DEPTH_SAMPLE_GONE: &str =
+    "mali: a depth texture sampled from its depth buffer, and no buffer holds its depth any more";
+
+/// Does a draw sample a rendered depth texture from the attachment pair's
+/// D24S8 buffer in place ([`mali_depth_sampled`])? On (the default): the
+/// GL core neither waits for the depth pass nor resolves it on the CPU.
+/// Off: every such draw samples the R32F texels [`mali_depth_resolve`]
+/// fills, as before; host tests that check those texels turn it off.
+pub static DEPTH_IN_PLACE: AtomicBool = AtomicBool::new(true);
+
 /// A frame starts from the old image and the preload program did not build
 /// at init (its log line says why).
 pub const NOT_BUILT_PRELOAD_PROGRAM: &str =
@@ -464,6 +485,16 @@ struct TargetKey {
     /// Colour targets 1.. of a draw of several, in order, `None` past the
     /// last ([`colour_targets`]): another set is another frame.
     more: [Option<SampleKey>; DRAW_TARGETS - 1],
+    /// `GlesDraw::target_id` / `target_gen`: the renderbuffer behind colour
+    /// target 0 and its storage generation (0 for the window, a texture or
+    /// an EGLImage). The sample store's key ([`sample_id`]); another
+    /// renderbuffer in the same memory is another target.
+    id: u32,
+    gen: u32,
+    /// `GlesDraw::target_ids[k]` / `target_gens[k]` of colour targets 1..
+    /// (`more[k - 1]`), (0, 0) past the last: the sample store's key of
+    /// each ([`sample_id_of`]), as `id` / `gen` are target 0's.
+    more_ids: [(u32, u32); DRAW_TARGETS - 1],
 }
 
 /// Where one plane of the open frame's attachment starts.
@@ -539,38 +570,104 @@ struct PlaneEntry {
     plane: Plane,
     /// The attachment pair (`ds_id`) whose buffer holds a live plane.
     ds_id: u32,
+    /// The plane's size, the attachment pair's `ds_w` x `ds_h` when it was
+    /// recorded: what [`mali_ds_write`] makes a buffer of for a plane that
+    /// holds a clear only.
+    w: u32,
+    h: u32,
 }
 
-const NO_PLANE: PlaneEntry = PlaneEntry { id: 0, gen: 0, aspect: 0, plane: Plane::UNDEFINED, ds_id: 0 };
+const NO_PLANE: PlaneEntry = PlaneEntry { id: 0, gen: 0, aspect: 0, plane: Plane::UNDEFINED, ds_id: 0, w: 0, h: 0 };
+/// The `ds_id`s of the buffers [`mali_ds_write`] makes for a plane that
+/// holds a clear only: bit 15 set and bit 31 clear, `DS_WRITE_PAIR | k` for
+/// `k < PLANES`. The GL core never names a pair so (gl/draw.rs
+/// `resolve_ds_storage`): a window's id has bit 31 set, and a framebuffer
+/// object's two halves are bits 30..16 and 14..0, bit 15 always clear.
+const DS_WRITE_PAIR: u32 = 0x8000;
 /// The planes kept: a depth and a stencil for each depth/stencil buffer.
 const PLANES: usize = 2 * ds_retention::DS_SLOTS;
 const NO_ZSBUF: ZsBuf = ZsBuf { ds_id: 0, w: 0, h: 0, mem: OsalGpuMem::ZERO };
 
-/// Where the four samples of a 4x frame are kept between frames, one plane
+/// Where the four samples of a 4x target are kept between frames, one plane
 /// a sample ([`frame::SampleStore`]), as Mesa keeps a multisampled surface
 /// (tools/cts/log/2026-10-28-splitref): every 4x frame writes its samples
-/// here (Writeback MSAA Layered) and, in the same kick, a resolve averages
-/// them into the single-sampled target the GL core reads
-/// ([`frame::resolve_frame`]). A later frame of the same target that
-/// starts from its image draws the samples back once a sample (the
-/// per-sample preload), not the resolved colour into all four (gl_test case
-/// 214 splitkick, issue #32). One store serves the last 4x target: 4x
-/// targets are EGL surfaces (an FBO is single-sampled,
-/// `GlesDraw::samples`), and a surface's frame that follows another
-/// target's starts from its image in every sample, as before.
+/// into its target's slot (Writeback MSAA Layered) and, in the same kick, a
+/// resolve averages them into the single-sampled target the GL core reads
+/// ([`frame::resolve_frame`]; for a 4x framebuffer object, the
+/// renderbuffer's resolved storage that `glBlitFramebuffer` copies). A later
+/// frame of the same target that starts from its image draws the samples
+/// back once a sample (the per-sample preload), not the resolved colour into
+/// all four (gl_test case 214 splitkick, issue #32).
+///
+/// The slots are a [`MsaaStore`] keyed on the renderbuffer behind the colour
+/// target, `(GlesDraw::target_id, target_gen)` ([`sample_id`]), so that a
+/// deleted or respecified renderbuffer never meets its old samples, whatever
+/// address its new storage gets; a target with no renderbuffer (the 4x
+/// window) keeps its address as the key, generation 0. The slot also keeps
+/// the target's layout ([`SampleKey`]: address, size, row stride, format),
+/// compared on every lookup; a slot of another layout is freed and made
+/// again. A slot stops being loadable
+/// ([`crate::msaa_store::Slot::mark_cleared`]) when a frame that does not
+/// keep its samples writes its memory (a single-sample draw into the same
+/// memory), and goes when its renderbuffer goes ([`mali_attachment_gone`]:
+/// deletion, respecification, a whole invalidate) or its surface goes; the
+/// release of the memory ([`mali_texture_released`]) frees any slot whose
+/// target overlaps it, a second guard.
 #[derive(Clone, Copy)]
-struct SampleBuffer {
-    /// Four planes of the largest 4x target so far; given back at shutdown
-    /// or when a larger one needs more (the OSAL keeps it until the kicks
-    /// that may use it complete, `gpu_free`'s contract).
+struct SampleMem {
+    /// Four planes of the target (the OSAL keeps it until the kicks that
+    /// may use it complete, `gpu_free`'s contract).
     mem: OsalGpuMem,
-    /// The target whose samples it holds: the last frame that kept its
-    /// samples, submitted. None: nothing (no such frame yet, a frame lost,
-    /// or the target's memory written by something else or freed).
-    holds: Option<SampleKey>,
+    /// The target whose samples it holds.
+    key: SampleKey,
 }
 
-const NO_SAMPLE_BUFFER: SampleBuffer = SampleBuffer { mem: OsalGpuMem::ZERO, holds: None };
+/// The sample store's id and generation for target `key`: the renderbuffer's
+/// `(target_id, target_gen)` (`GlesDraw`, `ds_object_id(serial, false)`,
+/// below bit 30). A target with no renderbuffer (the window, id 0) keeps its
+/// address, tagged with bit 63 so that it never meets a renderbuffer id.
+fn sample_id(key: &TargetKey) -> (u64, u32) {
+    sample_id_of(key.id, key.gen, key.gpu)
+}
+
+/// [`sample_id`] of a colour target with renderbuffer `id` (0: none),
+/// storage generation `gen` and memory at `gpu`: target 0's, or one of
+/// targets 1.. ([`TargetKey::more_ids`]).
+fn sample_id_of(id: u32, gen: u32, gpu: u64) -> (u64, u32) {
+    if id != 0 {
+        (u64::from(id), gen)
+    } else {
+        (1 << 63 | gpu, 0)
+    }
+}
+
+/// The sample store's slots: the shared default ([`MSAA_SLOTS`]), and at
+/// least one a colour target of a draw ([`DRAW_TARGETS`]), so that the slots
+/// of a 4x frame of several targets, each touched as the frame opens, never
+/// evict one another (the least recently used slot goes, one of an earlier
+/// frame's).
+const SAMPLE_SLOTS: usize = if DRAW_TARGETS > MSAA_SLOTS { DRAW_TARGETS } else { MSAA_SLOTS };
+
+/// A slot that leaves the store: its memory back to the OSAL.
+fn free_sample_mem(mut s: SampleMem) {
+    osal::gpu_free(&mut s.mem);
+}
+
+/// The sample store's slots whose target `pick` names: forgotten as
+/// loadable (`free` false), or freed (`free` true).
+fn drop_samples(g: &mut MaliState, free: bool, pick: impl Fn(&SampleKey) -> bool) {
+    let mut ids = [0u64; SAMPLE_SLOTS];
+    for (id, s) in ids.iter_mut().zip(g.samples.iter().filter(|s| pick(&s.handle.key))) {
+        *id = s.id;
+    }
+    for id in ids.into_iter().filter(|&id| id != 0) {
+        if free {
+            g.samples.gone(id, free_sample_mem);
+        } else if let Some(s) = g.samples.get(id) {
+            s.mark_cleared();
+        }
+    }
+}
 
 /// A colour image's memory and layout: the one whose samples the store
 /// holds (a [`TargetKey`] without the depth/stencil, which the store does
@@ -596,34 +693,56 @@ impl SampleKey {
     }
 }
 
-/// The sample store's planes for 4x target `t`: its address and the bytes
-/// from one sample's plane to the next (one plane of the target, its row
-/// stride times its height, as Mesa's surface stride: 0x4000 for case 214's
-/// 64x64 RGB8, splitref section 4.2). The memory grows to four planes of
-/// `t`; a store that grows holds nothing. None, so that the frame averages
-/// into the target as without a store: the per-sample preload did not build
-/// at init (its line was logged), the target's rows are not a multiple of
-/// 64 bytes (the preload reads the store as a texture,
+/// The sample store's slot for 4x target `t` (its [`TargetKey`] `key`):
+/// the slot's address, the bytes from one sample's plane to the next (one
+/// plane of the target, its row stride times its height, as Mesa's surface
+/// stride: 0x4000 for case 214's 64x64 RGB8, splitref section 4.2,
+/// [`msaa_hw::store_surface_stride`]), and whether it holds samples a frame
+/// loads ([`crate::msaa_store::Slot::needs_load`]). The slot is looked up by
+/// [`sample_id`] and made when there is none; one kept for another layout
+/// or generation of that id is freed first. None, so that the frame averages into the target
+/// as without a store: the per-sample preload did not build at init (its
+/// line was logged), the target's rows are not a multiple of 64 bytes (the
+/// preload reads the store as a texture,
 /// [`frame::NOT_BUILT_PRELOAD_STRIDE`]), or the OSAL gave no memory (its
 /// line is logged by [`alloc`]).
-fn sample_store(g: &mut MaliState, t: &frame::Target) -> Option<(u64, u32)> {
-    if g.sample_preload.n == 0 || !t.row_stride.is_multiple_of(64) {
+///
+/// Each colour target of a 4x draw of several has its own slot, keyed on
+/// its own renderbuffer (`GlesDraw::target_ids[k]`, [`TargetKey::more_ids`]):
+/// `want` is the target's layout, `(id, gen)` its [`sample_id_of`].
+fn sample_store(
+    g: &mut MaliState,
+    want: SampleKey,
+    (id, gen): (u64, u32),
+    t: &frame::Target,
+) -> Option<(u64, u32, bool)> {
+    if g.sample_preload.n == 0 || msaa_hw::sample_words(t.samples) != msaa_hw::sample_words(msaa_hw::SAMPLES_4X) {
         return None;
     }
-    let plane = t.row_stride.checked_mul(t.height)?;
-    let bytes = 4 * plane as usize;
-    if g.samples.mem.cpu.is_null() || g.samples.mem.size < bytes {
-        osal::gpu_free(&mut g.samples.mem);
-        g.samples = NO_SAMPLE_BUFFER;
-        let mut mem = OsalGpuMem::ZERO;
-        if alloc(bytes, OSAL_MEM_DATA, &mut mem).is_err() {
-            osal::gpu_free(&mut mem);
-            glog_once!("mali: no sample store of {} bytes: a 4x frame averages into its target", bytes);
-            return None;
-        }
-        g.samples.mem = mem;
+    let plane = msaa_hw::store_surface_stride(t.row_stride, t.height)?;
+    if g.samples.get(id).is_some_and(|s| s.handle.key != want) {
+        g.samples.gone(id, free_sample_mem);
     }
-    Some((g.samples.mem.gpu, plane))
+    /* four planes of the target's rows: its row stride (a multiple of 64,
+     * so of the texel's bytes) as the packed width */
+    let bpp = t.format.bytes();
+    let size = msaa_hw::sample_size(t.row_stride / bpp, t.height, bpp);
+    let slot = g.samples.get_or_alloc(
+        id,
+        gen,
+        size,
+        |bytes| {
+            let mut mem = OsalGpuMem::ZERO;
+            if alloc(bytes, OSAL_MEM_DATA, &mut mem).is_err() {
+                osal::gpu_free(&mut mem);
+                glog_once!("mali: no sample store of {} bytes: a 4x frame averages into its target", bytes);
+                return None;
+            }
+            Some(SampleMem { mem, key: want })
+        },
+        free_sample_mem,
+    )?;
+    Some((slot.handle.mem.gpu, plane, slot.needs_load()))
 }
 
 /// The clear program: the two stages' records, compiled and linked at init.
@@ -700,19 +819,14 @@ struct BlendShaderProgram {
 
 const NO_BLEND_SHADER: BlendShaderProgram = BlendShaderProgram {
     eq: {
-        use crate::shaderc::online::mali::blend::{Base, Channel, Factor, Func, Key};
+        use crate::shaderc::online::mali::blend::{Base, Channel, Factor, Func, Key, Target};
         let zero = Factor { base: Base::One, invert: true };
         let c = Channel { func: Func::Add, src: zero, dst: zero };
-        Key { rgb: c, alpha: c, mask: 0, samples: 0, colour_f32: false }
+        Key { rgb: c, alpha: c, mask: 0, samples: 0, colour_f32: false, target: Target::Rgba8 }
     },
     n: 0,
     words: [0; BLEND_SHADER_WORDS],
 };
-
-/// The memory format of a blend shader's RGBA8 target, the conversion word
-/// of its internal descriptor (`pan_dithered_format_from_pipe_format`,
-/// not dithered: RGBA8_TB in RGBA order, the shim's `#0xED000`).
-const BLEND_SHADER_RGBA8: u32 = 0xed000;
 
 /// The blend shader of `eq`, from the cache or compiled now
 /// (src/shaderc/online/mali/blend.rs); None when it does not compile, which
@@ -723,7 +837,7 @@ fn blend_shader(g: &mut MaliState, eq: crate::shaderc::online::mali::blend::Key)
     }
     let mut out = [0u64; 2 * BLEND_SHADER_WORDS];
     let r = crate::shaderc::online::store::with_scratch(|sc| {
-        crate::shaderc::online::mali::blend::shader(&mut out, sc, eq, BLEND_SHADER_RGBA8).map(|b| b.code.len())
+        crate::shaderc::online::mali::blend::shader(&mut out, sc, eq, eq.target.conversion()).map(|b| b.code.len())
     });
     let n = match r {
         Some(Ok(n)) if n <= BLEND_SHADER_WORDS => n,
@@ -829,8 +943,8 @@ struct MaliState {
     /// back with it, and so does the resolve after it. Not built: 4x frames
     /// keep no samples ([`sample_store`]).
     sample_preload: PreloadProgram,
-    /// The sample store ([`SampleBuffer`]).
-    samples: SampleBuffer,
+    /// The sample store, a slot a 4x target ([`SampleMem`]).
+    samples: MsaaStore<SampleMem, SAMPLE_SLOTS>,
     /// The blend shaders compiled so far ([`blend_shader`]).
     blend_shaders: [BlendShaderProgram; BLEND_SHADERS],
     /// Kicks submitted, and waits made.
@@ -872,7 +986,7 @@ static STATE: Global<MaliState> = Global::new(MaliState {
     preload: NO_PRELOAD_PROGRAM,
     zs_preload: [NO_PRELOAD_PROGRAM; 3],
     sample_preload: NO_PRELOAD_PROGRAM,
-    samples: NO_SAMPLE_BUFFER,
+    samples: MsaaStore::new(),
     blend_shaders: [NO_BLEND_SHADER; BLEND_SHADERS],
     kicks: 0,
     waits: 0,
@@ -1279,8 +1393,7 @@ fn release(g: &mut MaliState) {
         osal::gpu_free(&mut z.mem);
         *z = NO_ZSBUF;
     }
-    osal::gpu_free(&mut g.samples.mem);
-    g.samples = NO_SAMPLE_BUFFER;
+    g.samples.clear(free_sample_mem);
     if g.zs_high_water > 0 {
         glog!("mali: depth/stencil buffers: high-water {} of {}", g.zs_high_water, ds_retention::DS_SLOTS);
     }
@@ -1540,8 +1653,9 @@ fn depth_only(d: &GlesDraw) -> bool {
 
 /// What a draw of several colour targets must be ([`check`]): targets 1..
 /// stored, each of target 0's size and of a format the frame renders,
-/// target 0 at the linear pitch the others are taken at, single-sampled,
-/// and a colour clear one whole clear of every target.
+/// target 0 at the linear pitch the others are taken at, and a colour
+/// clear one whole clear of every target. A 4x draw keeps every target's
+/// samples ([`open_frame`]).
 fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     let not_built = |why| Err(FrameError::NotBuilt(why));
     let n = usize::from(d.num_targets);
@@ -1561,9 +1675,6 @@ fn check_targets(d: &GlesDraw) -> Result<(), FrameError> {
     if u64::from(backend::draw_pitch(d)) * u64::from(format.bytes()) != u64::from(linear_row_stride(d.target_w, format))
     {
         return not_built(NOT_BUILT_TARGETS_PITCH);
-    }
-    if d.samples > 1 {
-        return not_built(frame::NOT_BUILT_MRT);
     }
     /* glClearBuffer(GL_COLOR, n) names some draw buffers (bit k, target k) */
     let every = (1u8 << n) - 1;
@@ -1627,14 +1738,19 @@ fn blending(d: &GlesDraw) -> Result<blend::Blending, FrameError> {
         s::SHC_BLEND_MAX => Ok(Func::Max),
         _ => Err(FrameError::Invalid(INVALID_BLEND_CODE)),
     };
-    Ok(blend::Blending {
+    let b = blend::Blending {
         rgb: Channel { func: func(d.blend_eq_rgb)?, src: factor(d.blend_src_rgb)?, dst: factor(d.blend_dst_rgb)? },
         alpha: Channel {
             func: func(d.blend_eq_alpha)?,
             src: factor(d.blend_src_alpha)?,
             dst: factor(d.blend_dst_alpha)?,
         },
-    })
+    };
+    /* a surface without alpha (the default RGB565 or XRGB8888 one, a
+     * single target): st/mesa's `fix_xrgb_alpha` */
+    let no_alpha =
+        matches!(surface_format(d.target_format), Ok(frame::TargetFormat::Rgb565 | frame::TargetFormat::Xrgb8888));
+    Ok(if no_alpha && d.num_targets <= 1 { blend::without_dst_alpha(&b) } else { b })
 }
 
 /// The GL core's cull winding (`GLES_CULL_*`) as the frame's.
@@ -1825,7 +1941,8 @@ unsafe fn slot_arenas<'m>(
 /// programs; `vs_attributes` the vertex shader's (GL location, record)
 /// pairs; `occlusion` the counter of the query that counts it;
 /// `blend_shader` the address of target 0's blend shader, when its blend
-/// needs one.
+/// needs one; `views` the depth buffers its depth textures read in place
+/// ([`depth_views`]).
 #[allow(clippy::too_many_arguments)]
 fn add_gl_draw(
     open: &mut frame::OpenFrame,
@@ -1837,6 +1954,7 @@ fn add_gl_draw(
     has_zs: bool,
     occlusion: Option<u64>,
     blend_shader: Option<u64>,
+    views: &DepthViews,
     a: &mut Arenas,
     cs: &mut Stream,
 ) -> Result<(), FrameError> {
@@ -1850,13 +1968,23 @@ fn add_gl_draw(
     let (vs, fs) = shaders;
     let n = vertex_attributes(d, vs_attributes, &mut a.data, &mut attributes)?;
     /* the data arena's order: the attributes, the indices, the fragment
-     * textures, the vertex texture */
+     * textures, the vertex textures */
     let indices = indices(d, &mut a.data)?;
-    let fs_tex = fs_textures(d, &mut a.data)?;
+    let fs_tex = stage_textures(d, false, views, &mut a.data)?;
+    let vs_tex = stage_textures(d, true, views, &mut a.data)?;
     let programs = (
         frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, vs.code, vs.meta)?,
         frame::upload_program_cached(&mut open.programs, &mut a.code, &mut a.spds, fs.code, fs.meta)?,
     );
+    /* a true bool is ~0 in Mesa's upload (cause BW, mali-deqp-boolpix.md) */
+    let mut vs_buf = [0u32; program::UNIFORM_WORDS_MAX];
+    let mut fs_buf = [0u32; program::UNIFORM_WORDS_MAX];
+    // SAFETY: the GL core's contract: null or the program's live records.
+    let (vs_table, fs_table) = unsafe { (program::uniform_table(d.vs), program::uniform_table(d.fs)) };
+    let vs_words = uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords);
+    let fs_words = uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords);
+    let vs_uniforms = program::mali_uniform_words(vs_table, vs_words, &mut vs_buf);
+    let fs_uniforms = program::mali_uniform_words(fs_table, fs_words, &mut fs_buf);
     let draw = frame::DrawCall {
         vs: &programs.0,
         fs: &programs.1,
@@ -1881,8 +2009,8 @@ fn add_gl_draw(
         blend: d.blend.then(|| blending(d)).transpose()?,
         polygon_offset: d.polygon_offset.then_some([d.polygon_offset_factor, d.polygon_offset_units]),
         sample_mask: d.sample_mask,
-        vs_uniforms: uniform_words(d.vs_uniform_cpu, d.vs_uniform_dwords),
-        fs_uniforms: uniform_words(d.fs_uniform_cpu, d.fs_uniform_dwords),
+        vs_uniforms,
+        fs_uniforms,
         zs: depth_stencil_state(d),
         /* a frame with no colour surface writes no colour, whatever the
          * mask (the GL core already sends 0); a GL format without alpha
@@ -1895,7 +2023,7 @@ fn add_gl_draw(
         front_cw: d.front_cw,
         cull: cull(d.cull)?,
         textures: fs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
-        vs_texture: sampled_texture(d, true, &mut a.data)?,
+        vs_textures: vs_tex.as_ref().map_or(&[], |(t, n)| &t[..*n]),
         occlusion_query: occlusion,
         blend_shader,
         /* the GL core's state is already "on and the target multisampled"
@@ -2186,6 +2314,9 @@ fn volume_chain_levels(g: SliceGrid, depth: u32) -> u32 {
 /// them). A format this backend does not sample is never copied (it is
 /// refused).
 fn needs_copy(t: &backend::GlesTextureBind) -> bool {
+    if t.depth_id != 0 {
+        return false;
+    }
     let Some(f) = texel_format(t.format) else { return false };
     if is_volume(t) {
         return is_volume_texel(&f);
@@ -2241,34 +2372,31 @@ fn texture_ready_one(g: &mut MaliState, t: &backend::GlesTextureBind) -> Result<
 /// its own fallback texture.
 const BLACK_TEXEL: [u8; 4] = [0, 0, 0, 0xff];
 
-/// The textures the draw's fragment shader reads, texture i of sampler
-/// binding [`MaliShader::samplers`]`[i]` ([`texture_of`]), and their
-/// count; None for a shader that samples nothing.
+/// The textures the draw's fragment shader (or, `vertex`, its vertex
+/// shader) reads, texture i of sampler binding [`MaliShader::samplers`]`[i]`
+/// ([`stage_texture`]: a cube's own dimension and sampler, its black
+/// fallback), and their count; None for a shader that samples nothing.
+/// Both stages build one descriptor array a stage, texture i at index i
+/// (`panfrost_emit_texture_descriptors` and
+/// `panfrost_emit_sampler_descriptors`, Mesa 26.2.1
+/// pan_cmdstream.c:1935-1985, 2024-2043, called per stage).
 #[allow(clippy::type_complexity)]
-fn fs_textures(
+fn stage_textures(
     d: &GlesDraw,
+    vertex: bool,
+    views: &DepthViews,
     data: &mut Pool,
 ) -> Result<Option<([frame::SampledTexture; frame::MAX_STAGE_TEXTURES], usize)>, FrameError> {
-    let bindings = sampler_bindings(d, false);
+    let bindings = sampler_bindings(d, vertex);
     let Some(&first) = bindings.first() else { return Ok(None) };
     if bindings.len() > frame::MAX_STAGE_TEXTURES {
         return Err(FrameError::NotBuilt(frame::NOT_BUILT_TEXTURE_SIZE));
     }
-    let mut out = [stage_texture(d, false, 0, first, data)?; frame::MAX_STAGE_TEXTURES];
+    let mut out = [stage_texture(d, vertex, 0, first, views, data)?; frame::MAX_STAGE_TEXTURES];
     for (i, (slot, &b)) in out.iter_mut().zip(bindings).enumerate().skip(1) {
-        *slot = stage_texture(d, false, i, b, data)?;
+        *slot = stage_texture(d, vertex, i, b, views, data)?;
     }
     Ok(Some((out, bindings.len())))
-}
-
-/// The texture the vertex shader's look-up reads ([`texture_of`]), None
-/// for a vertex shader that samples nothing.
-fn sampled_texture(d: &GlesDraw, vertex: bool, data: &mut Pool) -> Result<Option<frame::SampledTexture>, FrameError> {
-    match sampler_bindings(d, vertex) {
-        [b] => stage_texture(d, vertex, 0, *b, data).map(Some),
-        [] => Ok(None),
-        _ => Err(FrameError::NotBuilt(NOT_BUILT_VERTEX_TEXTURES)),
-    }
 }
 
 /// The texture at descriptor index `index` of the draw's fragment (or,
@@ -2277,23 +2405,63 @@ fn sampled_texture(d: &GlesDraw, vertex: bool, data: &mut Pool) -> Result<Option
 /// reads a one-texel black cube of six faces, as Mesa's fallback texture of
 /// the target's kind does (`_mesa_get_fallback_texture`, src/mesa/main/
 /// texobj.c, Mesa 26.2.1), through the same cube descriptor as a complete
-/// one ([`black_texture`]).
+/// one ([`black_texture`]). A depth texture whose binding names its depth
+/// object (`GlesTextureBind::depth_id`) reads the buffer that holds the
+/// depth, `views`' entry for it ([`depth_texture`]).
 fn stage_texture(
     d: &GlesDraw,
     vertex: bool,
     index: usize,
     binding: u8,
+    views: &DepthViews,
     data: &mut Pool,
 ) -> Result<frame::SampledTexture, FrameError> {
     let bind = sampled_bind(d, vertex, binding);
+    if let Some(t) = bind.filter(|t| t.depth_id != 0 && t.incomplete == 0) {
+        let v = views.of(t.depth_id).ok_or(FrameError::NotBuilt(NOT_BUILT_DEPTH_SAMPLE_GONE))?;
+        return Ok(depth_texture(t, &v));
+    }
     let sh = if vertex { d.vs } else { d.fs };
     // SAFETY: as in `sampler_bindings`.
-    let cubes = unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or(0, |r| r.cube_samplers);
-    let cube = cubes.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
-    if cube && bind.is_none_or(|t| t.incomplete != 0) {
-        return black_texture(bind, true, data);
+    let (cubes, layered) =
+        unsafe { sh.as_ref() }.and_then(MaliShader::of).map_or((0, 0), |r| (r.cube_samplers, r.cube_layers));
+    let bit = |m: u64| m.checked_shr(index as u32).is_some_and(|c| c & 1 != 0);
+    let tex = if bit(cubes) && bind.is_none_or(|t| t.incomplete != 0) {
+        black_texture(bind, true, data)?
+    } else {
+        texture_of(bind, data)?
+    };
+    Ok(if bit(layered) { cube_as_layers(tex) } else { tex })
+}
+
+/// A cube map read by a look-up of [`MaliShader::cube_layers`]
+/// (`TEX_SINGLE ... .2d.array_enable` at the face's layer: a vertex stage's
+/// in a build that reports ES 2.0, docs/notes/mali-cube-noseam.md) as the 2D
+/// array of its six faces: `Dimension = 2D`, `Array size` 6, the same
+/// planes, which are already layer-major as a 2D array's are (face-major,
+/// level-minor; [`frame::SampledTexture::array`]). Its sampler sets
+/// `Seamless Cube Map` as for any texture that is not a cube
+/// ([`frame::SampledTexture::sampler_with`]) and wraps inside the face:
+///
+/// - with a filter that can read past the face's edge (mag LINEAR, or min
+///   LINEAR / LINEAR_MIPMAP_*), GL's wrap modes, so a LINEAR tap wraps in
+///   the face as ES 2.0 3.7.5 has it;
+/// - with NEAREST taps only (mag NEAREST and min NEAREST /
+///   NEAREST_MIPMAP_*), clamp to edge on S and T: the texel of the selected
+///   face, which is what the cube look-up reads whatever GL's wrap modes
+///   are, so such a state reads what it read as a cube.
+///
+/// A texture that is not a cube's six faces is left as it is.
+pub(super) fn cube_as_layers(t: frame::SampledTexture) -> frame::SampledTexture {
+    if !t.is_cube() {
+        return t;
     }
-    texture_of(bind, data)
+    let (wrap_s, wrap_t) = if t.min_nearest && t.mag_nearest {
+        (WrapMode::CLAMP_TO_EDGE, WrapMode::CLAMP_TO_EDGE)
+    } else {
+        (t.wrap_s, t.wrap_t)
+    };
+    frame::SampledTexture { array: true, wrap_s, wrap_t, ..t }
 }
 
 /// The texture of a sampler with no texels: one opaque black texel, as a 2D
@@ -2379,7 +2547,9 @@ pub(super) fn texture_of(
     let checks = [
         (!(t.type_ == backend::GLES_TEXTYPE_2D && layers == 1 || cube || array), NOT_BUILT_TEXTURE_TYPE),
         (f.is_none(), NOT_BUILT_TEXTURE_FORMAT),
-        (levels > 1 && !pot && f.is_some_and(|f| f.block_bytes == 0), NOT_BUILT_TEXTURE_NPOT_CHAIN),
+        /* a single NPOT image's chain is read in place by the floor rule
+         * (`level_at`, docs/notes/mali-npot-mip.md); stacked layers are not */
+        (levels > 1 && !pot && layers > 1 && f.is_some_and(|f| f.block_bytes == 0), NOT_BUILT_TEXTURE_NPOT_CHAIN),
         (levels as usize > frame::MAX_TEXTURE_LEVELS, frame::NOT_BUILT_TEXTURE_SIZE),
     ];
     if let Some(&(_, why)) = checks.iter().find(|(on, _)| *on) {
@@ -2423,6 +2593,14 @@ pub(super) fn texture_of(
         }
     }
     Ok(sampled(t, &f, level))
+}
+
+/// [`texture_of`] for a host test of `tests/`: on the host `mali_draw`
+/// returns `-ENODEV` before it builds any texture, so a test that wants the
+/// descriptor's levels asks for one binding here.
+#[cfg(feature = "host-test")]
+pub fn host_texture_of(bind: &backend::GlesTextureBind, data: &mut Pool) -> Result<frame::SampledTexture, FrameError> {
+    texture_of(Some(bind), data)
 }
 
 /// GL's wrap mode as the sampler's.
@@ -2598,27 +2776,65 @@ fn uniform_words<'a>(cpu: *const c_void, dwords: u16) -> &'a [u32] {
 /// (the GL core folds the first vertex in). The OSAL keeps a deleted
 /// buffer's store until the kick being recorded has completed
 /// (`gpu_free`'s contract), so the frame may read it in place. Returns how
-/// many.
-fn vertex_attributes(
+/// many: one past the highest record.
+///
+/// Every record gets an element, as every read input gets a vertex element
+/// in Mesa (`st_setup_arrays` and `st_setup_current`, Mesa 26.2.1
+/// mesa/state_tracker/st_atom_array.cpp:178-183, 371-385) and panfrost packs
+/// one ATTRIBUTE per element (`panfrost_pack_attribute`,
+/// gallium/drivers/panfrost/pan_cmdstream.c:4084-4117). A location the GL
+/// core staged nothing for reads what Mesa's current-value element of an
+/// attribute never given a value reads: GL's initial (0, 0, 0, 1), four
+/// floats at stride 0 from a 16-byte Buffer. A record no location names (a
+/// gap below the highest) takes the same element; no code fetches it. A
+/// disabled array's value the core staged (stride 0) is that element too,
+/// holding the staged floats ([`current_value_element`]).
+pub(super) fn vertex_attributes(
     d: &GlesDraw,
     vs_attributes: &[(u8, u8)],
     data: &mut Pool,
     out: &mut [frame::VertexAttribute; 16],
 ) -> Result<usize, FrameError> {
-    let n = vs_attributes.len();
-    if n == 0 || n > out.len() {
+    /* none is built: a vertex shader that reads no attribute (#11328) draws
+     * with whatever arrays the core has enabled left unread, as Mesa's
+     * vertex elements of such a shader are empty */
+    let n = vs_attributes.iter().map(|&(_, r)| usize::from(r) + 1).max().unwrap_or(0);
+    if n > out.len() {
         return Err(FrameError::NotBuilt(frame::NOT_BUILT_ATTRIBUTES));
     }
     let staged = &d.attribs[..usize::from(d.num_attribs).min(d.attribs.len())];
+    /* the current-value element's 16 bytes, uploaded once for the draw */
+    let mut current: Option<frame::VertexAttribute> = None;
     for rec in 0..n {
-        /* record `rec` is read by exactly one location */
+        /* record `rec` is read by at most one location */
         let mut it = vs_attributes.iter().filter(|(_, r)| usize::from(*r) == rec);
-        let (Some(&(loc, _)), None) = (it.next(), it.next()) else {
-            return Err(FrameError::NotBuilt(NOT_BUILT_ATTRIBUTE_RECORDS));
+        let (first, None) = (it.next(), it.next()) else {
+            return Err(FrameError::Invalid(INVALID_ATTRIBUTE_RECORDS));
         };
-        let a = staged.iter().find(|a| a.vi_reg == loc).ok_or(FrameError::NotBuilt(NOT_BUILT_ATTRIBUTE_RECORDS))?;
+        let Some(a) = first.and_then(|&(loc, _)| staged.iter().find(|a| a.vi_reg == loc)) else {
+            let c = match current {
+                Some(c) => c,
+                None => *current.insert(current_value_element(&[], data)?),
+            };
+            out[rec] = c;
+            continue;
+        };
         if a.format != GLES_ATTRIBF_FLOAT32 {
             return Err(FrameError::NotBuilt(NOT_BUILT_ATTRIBUTE));
+        }
+        if !a.cpu.is_null() && a.cpu_bytes != 0 && a.stride == 0 && a.per_instance == 0 {
+            /* a disabled array's current value, staged by the core at
+             * stride 0 with the shader input's component count (an RG32F
+             * fetch for a vec2): Mesa's element is four floats whatever the
+             * input's type (`st_setup_current`, R32G32B32A32_FLOAT, stride
+             * 0), so it is built as RGBA32F from 16 bytes, any components
+             * the core staged no bytes for GL's (0, 0, 0, 1). Arrays (a
+             * non-zero stride, or per instance) stay as they are */
+            // SAFETY: the GL core's contract for `cpu`: `cpu_bytes` readable
+            // bytes that live until the draw returns.
+            let bytes = unsafe { core::slice::from_raw_parts(a.cpu.cast::<u8>(), a.cpu_bytes as usize) };
+            out[rec] = current_value_element(bytes, data)?;
+            continue;
         }
         let (buffer, offset) = if !a.cpu.is_null() && a.cpu_bytes != 0 {
             // SAFETY: the GL core's contract for `cpu`: `cpu_bytes` readable
@@ -2649,6 +2865,30 @@ fn vertex_attributes(
     Ok(n)
 }
 
+/// Mesa's current-value element: the first floats of `bytes` (at most four;
+/// none for a location the core staged nothing for), the components it
+/// leaves out GL's (0, 0, 0, 1), in four floats, as
+/// `_mesa_draw_current_attrib` holds every generic attribute's current
+/// value; RGBA32F at stride 0 from a 16-byte Buffer
+/// (`panfrost_emit_vertex_buffers`, `panfrost_pack_attribute`, Mesa 26.2.1
+/// pan_cmdstream.c:938-971, 4084-4117).
+pub(super) fn current_value_element(bytes: &[u8], data: &mut Pool) -> Result<frame::VertexAttribute, FrameError> {
+    let mut value = [0u8; 16];
+    for (b, v) in value.as_chunks_mut::<4>().0.iter_mut().zip(INITIAL_CURRENT_VALUE) {
+        *b = v.to_le_bytes();
+    }
+    let n = bytes.len().min(16);
+    value[..n].copy_from_slice(&bytes[..n]);
+    let b = data.upload(&value, 16)?;
+    Ok(frame::VertexAttribute {
+        buffer: frame::VertexBuffer { gpu: b.gpu, size: 16 },
+        offset: 0,
+        stride: 0,
+        components: 4,
+        instance_divisor: 0,
+    })
+}
+
 /// A draw's two programs as the frame builder takes them, and the vertex
 /// shader's (GL location, attribute record) pairs.
 type Programs<'a> = ((ShaderInput<'a>, ShaderInput<'a>), &'a [(u8, u8)]);
@@ -2670,7 +2910,15 @@ fn programs<'a>(d: &GlesDraw, metas: &'a mut Option<(StageMeta, StageMeta)>) -> 
 
 /// Record what object `id`'s `aspect` plane holds. An undefined plane is
 /// no entry. `Err` when every entry holds a plane GL keeps.
-fn set_plane(g: &mut MaliState, id: u32, gen: u32, aspect: usize, plane: Plane, ds_id: u32) -> Result<(), ()> {
+fn set_plane(
+    g: &mut MaliState,
+    id: u32,
+    gen: u32,
+    aspect: usize,
+    plane: Plane,
+    ds_id: u32,
+    (w, h): (u32, u32),
+) -> Result<(), ()> {
     let at = g.planes.iter().position(|p| p.id == id && p.aspect == aspect);
     if plane == Plane::UNDEFINED {
         if let Some(i) = at {
@@ -2679,7 +2927,7 @@ fn set_plane(g: &mut MaliState, id: u32, gen: u32, aspect: usize, plane: Plane, 
         return Ok(());
     }
     let i = at.or_else(|| g.planes.iter().position(|p| p.id == 0)).ok_or(())?;
-    g.planes[i] = PlaneEntry { id, gen, aspect, plane, ds_id };
+    g.planes[i] = PlaneEntry { id, gen, aspect, plane, ds_id, w, h };
     Ok(())
 }
 
@@ -2704,11 +2952,16 @@ fn start_of(g: &MaliState, key: &TargetKey, aspect: usize) -> Start {
 /// The depth/stencil buffer of the attachment pair of `key`, made on first
 /// use: `Err` is the draw's errno (`ds_retention`'s refusals, `-ENOMEM`).
 fn zs_buffer(g: &mut MaliState, key: &TargetKey) -> Result<usize, Fail> {
-    let who = key.objects[0].0 | key.objects[1].0;
-    if let Some(i) = g.zsbufs.iter().position(|z| z.ds_id == key.ds_id && z.w == key.ds_w && z.h == key.ds_h) {
+    zs_buffer_of(g, key.ds_id, (key.ds_w, key.ds_h), key.objects[0].0 | key.objects[1].0)
+}
+
+/// [`zs_buffer`] for pair `ds_id` of `ds_w` x `ds_h`, `who` the object a
+/// refusal names.
+fn zs_buffer_of(g: &mut MaliState, ds_id: u32, (ds_w, ds_h): (u32, u32), who: u32) -> Result<usize, Fail> {
+    if let Some(i) = g.zsbufs.iter().position(|z| z.ds_id == ds_id && z.w == ds_w && z.h == ds_h) {
         return Ok(i);
     }
-    let bytes = 4 * key.ds_w as usize * key.ds_h as usize;
+    let bytes = 4 * ds_w as usize * ds_h as usize;
     /* a free entry whose memory holds it, else one with none. An entry is
      * free when it holds nothing GL keeps (ds_retention): no live plane is
      * in its pair's buffer and the open frame does not use it, so a pair
@@ -2732,11 +2985,11 @@ fn zs_buffer(g: &mut MaliState, key: &TargetKey) -> Result<usize, Fail> {
         g.zsbufs[i].mem = mem;
     }
     /* the old pair, if the size changed, gives its entry up */
-    for z in g.zsbufs.iter_mut().filter(|z| z.ds_id == key.ds_id) {
+    for z in g.zsbufs.iter_mut().filter(|z| z.ds_id == ds_id) {
         z.ds_id = 0;
     }
-    g.zsbufs[i] = ZsBuf { ds_id: key.ds_id, w: key.ds_w, h: key.ds_h, mem: g.zsbufs[i].mem };
-    let held = g.zsbufs.iter().filter(|z| !free(z) || z.ds_id == key.ds_id).count();
+    g.zsbufs[i] = ZsBuf { ds_id, w: ds_w, h: ds_h, mem: g.zsbufs[i].mem };
+    let held = g.zsbufs.iter().filter(|z| !free(z) || z.ds_id == ds_id).count();
     if held > g.zs_high_water {
         g.zs_high_water = held;
         glog!("mali: depth/stencil buffers: high-water {} of {}", held, ds_retention::DS_SLOTS);
@@ -2789,7 +3042,7 @@ fn seed_depth(g: &mut MaliState, key: &TargetKey, t: ds_retention::DepthTexels) 
     }
     // SAFETY: the words just written, inside the allocation.
     unsafe { osal::cache_flush(z.mem.cpu, bytes) };
-    set_plane(g, id, gen, ds_retention::DEPTH, Plane::LIVE, key.ds_id)
+    set_plane(g, id, gen, ds_retention::DEPTH, Plane::LIVE, key.ds_id, (key.ds_w, key.ds_h))
         .map_err(|()| Fail::Errno(ds_retention::refuse("mali", id, PLANES)))
 }
 
@@ -2860,7 +3113,7 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
     }
     // SAFETY: the words just written, inside the allocation.
     unsafe { osal::cache_flush(d.mem.cpu, 4 * words(&d)) };
-    set_plane(g, id, gen, aspect, Plane::LIVE, key.ds_id)
+    set_plane(g, id, gen, aspect, Plane::LIVE, key.ds_id, (key.ds_w, key.ds_h))
         .map_err(|()| Fail::Errno(ds_retention::refuse("mali", id, PLANES)))
 }
 
@@ -2869,11 +3122,14 @@ fn take_plane(g: &mut MaliState, key: &TargetKey, buf: usize, aspect: usize) -> 
 impl TargetKey {
     fn of(d: &GlesDraw, row_stride: u32, format: frame::TargetFormat) -> TargetKey {
         let mut more = [None; DRAW_TARGETS - 1];
+        let mut more_ids = [(0, 0); DRAW_TARGETS - 1];
         let n = usize::from(d.num_targets).clamp(1, DRAW_TARGETS);
-        for (m, t) in more.iter_mut().zip(&d.targets[1..n]) {
+        for (k, t) in d.targets[1..n].iter().enumerate() {
             /* `check` refused a gap and a format the frame does not render */
             let format = surface_format(t.format).unwrap_or(format);
-            *m = Some(SampleKey { gpu: t.gpu, w: t.w, h: t.h, row_stride: linear_row_stride(t.w, format), format });
+            more[k] =
+                Some(SampleKey { gpu: t.gpu, w: t.w, h: t.h, row_stride: linear_row_stride(t.w, format), format });
+            more_ids[k] = (d.target_ids[k + 1], d.target_gens[k + 1]);
         }
         TargetKey {
             gpu: d.target_gpu,
@@ -2888,7 +3144,26 @@ impl TargetKey {
             ds_w: d.ds_w,
             ds_h: d.ds_h,
             more,
+            id: d.target_id,
+            gen: d.target_gen,
+            more_ids,
         }
+    }
+
+    /// Colour targets 1.. that are there, each with its layout and its
+    /// sample store key ([`sample_id_of`]): `(k, layout, key)` for
+    /// `more[k]`.
+    fn more_keys(&self) -> impl Iterator<Item = (usize, SampleKey, (u64, u32))> + '_ {
+        self.more
+            .iter()
+            .zip(&self.more_ids)
+            .enumerate()
+            .filter_map(|(k, (m, &(id, gen)))| m.map(|m| (k, m, sample_id_of(id, gen, m.gpu))))
+    }
+
+    /// Whether renderbuffer `id` is behind one of its colour targets.
+    fn names_colour(&self, id: u32) -> bool {
+        self.id == id || self.more_ids.iter().zip(&self.more).any(|(&(i, _), m)| m.is_some() && i == id)
     }
 
     fn has_zs(&self) -> bool {
@@ -2902,9 +3177,9 @@ impl TargetKey {
 }
 
 /// The frame's colour targets 1.. ([`TargetKey::more`]) as the frame
-/// builder takes them ([`frame::begin_frame_targets`]): single-sampled, at
-/// the GL core's linear pitch of their width ([`NOT_BUILT_TARGETS_PITCH`]).
-/// Returns them and their count.
+/// builder takes them ([`frame::begin_frame_targets`]): at the draw's
+/// sample count, at the GL core's linear pitch of their width
+/// ([`NOT_BUILT_TARGETS_PITCH`]). Returns them and their count.
 fn colour_targets(key: &TargetKey) -> ([frame::Target; DRAW_TARGETS - 1], usize) {
     let none =
         frame::Target { gpu: 0, width: 0, height: 0, row_stride: 0, format: frame::TargetFormat::Rgba8888, samples: 1 };
@@ -2917,7 +3192,7 @@ fn colour_targets(key: &TargetKey) -> ([frame::Target; DRAW_TARGETS - 1], usize)
             height: m.h,
             row_stride: m.row_stride,
             format: m.format,
-            samples: 1,
+            samples: u32::from(key.samples),
         };
         n += 1;
     }
@@ -2948,10 +3223,11 @@ fn upload_preload(code: &mut Arena, p: &PreloadProgram) -> Result<u64, FrameErro
 /// Open a frame in the next slot for `target`: cleared to `clear`, or (None) starting from its
 /// old image, which the colour preload program draws back.
 ///
-/// A 4x frame keeps its samples in the sample store ([`SampleBuffer`]) when
-/// it can ([`sample_store`]); it then starts from the samples the store
-/// holds, each drawn back by the per-sample preload, when the store holds
-/// its target's, and otherwise from the target's image in every sample.
+/// A 4x frame keeps its samples in its target's slot of the sample store
+/// ([`SampleMem`]) when it can ([`sample_store`]); it then starts from the
+/// samples the slot holds, each drawn back by the per-sample preload, when
+/// the slot holds some ([`msaa_hw::colour_preload_source`]), and otherwise
+/// from the target's image in every sample.
 ///
 /// A frame with no colour surface (`key.gpu` 0, a depth-only draw) has no
 /// image to start from or keep: it is opened as Mesa's frame of no colour
@@ -2983,12 +3259,32 @@ fn open_frame(g: &mut MaliState, key: TargetKey, target: frame::Target, clear: O
         frame::begin_frame_targets(&mut a.desc, &mut cs, &more[..n])?
     };
     f.alpha_bits = key.alpha_bits;
-    let store = if target.samples == 4 && !depth_only { sample_store(g, &target) } else { None };
+    let store = if target.samples == 4 && !depth_only {
+        sample_store(g, SampleKey::of(&key), sample_id(&key), &target)
+    } else {
+        None
+    };
+    /* each of targets 1.. of a 4x frame of several keeps its samples in its
+     * own slot; the frame starts cleared (`NOT_BUILT_TARGETS_PRELOAD`
+     * above), so a slot is only written, never loaded */
+    if target.samples == 4 {
+        for (k, m, id) in key.more_keys() {
+            if let Some((gpu, surface_stride, _)) = sample_store(g, m, id, &more[k]) {
+                f.more_stores[k] = Some(frame::SampleStore { gpu, surface_stride, reload: false, resolve: false });
+            }
+        }
+    }
     let mut kept = None;
-    if let Some((gpu, surface_stride)) = store {
+    if store.is_some() || f.more_stores.iter().any(Option::is_some) {
         let bin = upload_preload(&mut a.code, &g.sample_preload)?;
         kept = Some(frame::FrameShader { binary: bin, preload: g.sample_preload.preload });
-        let reload = clear.is_none() && g.samples.holds == Some(SampleKey::of(&key));
+    }
+    if let Some((gpu, surface_stride, needs_load)) = store {
+        /* a whole clear loads nothing; otherwise the slot's samples when it
+         * holds some, else the resolved target into every sample */
+        let read = msaa_hw::colour_preload_source(clear.is_some(), Some(needs_load))
+            .and_then(|src| msaa_hw::colour_preload(src, target.row_stride, target.height, false));
+        let reload = read.is_some_and(|r| r.source_msaa == msaa_hw::MSAA_LAYERED && r.slice_stride == surface_stride);
         f.sample_store = Some(frame::SampleStore { gpu, surface_stride, reload, resolve: false });
         if reload {
             f.colour_preload = kept;
@@ -3056,12 +3352,9 @@ fn submit_open(g: &mut MaliState) -> i32 {
         _ => None,
     };
     let slot = g.slots[o.slot];
-    /* the store holds nothing until this frame is submitted, if it keeps
-     * its samples, and nothing of a target this frame writes otherwise */
-    g.samples.holds = g.samples.holds.filter(|h| {
-        let bytes = u64::from(h.row_stride) * u64::from(h.h);
-        o.kept.is_none() && !o.key.writes(h.gpu, bytes)
-    });
+    /* no slot holds samples of a target this frame writes, until it is
+     * submitted: its own slot, if it keeps its samples, then holds them */
+    drop_samples(g, false, |h| o.key.writes(h.gpu, u64::from(h.row_stride) * u64::from(h.h)));
     // SAFETY: the open frame's slot, which the GPU does not read until the
     // submit below.
     let built = unsafe { slot_arenas(&slot, g.user_regs, o.tops, o.cs_len) }.and_then(|(mut a, mut cs)| {
@@ -3070,6 +3363,14 @@ fn submit_open(g: &mut MaliState) -> i32 {
          * GL core reads the target once the kick completed */
         if let (Some(store), Some(p)) = (o.frame.sample_store, o.kept) {
             frame::resolve_frame(&mut a.desc, &mut cs, &ctx, &o.target, store, p)?;
+        }
+        /* and those of each of targets 1.. that keeps them, one resolve
+         * frame a target, each averaging its own store into its memory */
+        let (more, _) = colour_targets(&o.key);
+        for (store, t) in o.frame.more_stores.iter().zip(&more) {
+            if let (Some(store), Some(p)) = (*store, o.kept) {
+                frame::resolve_frame(&mut a.desc, &mut cs, &ctx, t, store, p)?;
+            }
         }
         Ok((a.tops(), cs.words().len()))
     });
@@ -3105,8 +3406,18 @@ fn submit_open(g: &mut MaliState) -> i32 {
     g.kicks += 1;
     g.slots[o.slot].in_flight = Some(InFlight { kick: g.kicks, fence, wait_failed: false });
     g.next = (o.slot + 1) % SLOTS;
-    if o.kept.is_some() {
-        g.samples.holds = Some(SampleKey::of(&o.key));
+    if o.frame.sample_store.is_some() {
+        if let Some(s) = g.samples.get(sample_id(&o.key).0).filter(|s| s.handle.key == SampleKey::of(&o.key)) {
+            s.mark_stored();
+        }
+    }
+    for (k, m, (id, _)) in o.key.more_keys() {
+        if o.frame.more_stores[k].is_none() {
+            continue;
+        }
+        if let Some(s) = g.samples.get(id).filter(|s| s.handle.key == m) {
+            s.mark_stored();
+        }
     }
     /* what each plane holds after the frame: drawn into, live; otherwise
      * what it started from (a clear's value, or nothing GL keeps) */
@@ -3119,7 +3430,7 @@ fn submit_open(g: &mut MaliState) -> i32 {
                 (false, Start::Value(v)) => Plane::cleared(v),
                 (false, Start::Undefined) => Plane::UNDEFINED,
             };
-            if set_plane(g, id, gen, aspect, plane, o.key.ds_id).is_err() {
+            if set_plane(g, id, gen, aspect, plane, o.key.ds_id, (o.key.ds_w, o.key.ds_h)).is_err() {
                 /* the table is full of planes GL keeps: this one's contents
                  * are in its buffer, but which frame may read them is no
                  * longer known */
@@ -3218,6 +3529,7 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
     /* `check` refused a handle past the counters */
     let occlusion = query_counter(g, d.occlusion_query);
     texture_ready(g, d)?;
+    let views = depth_views(g, d, &o.key)?;
     let copied = sampled_binds(d).any(|t| t.incomplete == 0 && needs_copy(t));
     /* the colour type the fragment program writes (Mesa's blend[0].type) */
     // SAFETY: `programs` found the fragment record non-null; it lives in
@@ -3249,7 +3561,7 @@ fn add_to_open(g: &mut MaliState, d: &GlesDraw, ctx: &frame::Context) -> Result<
             }
             None => None,
         };
-        add_gl_draw(fr, d, shaders, vs_attributes, ctx, &target, has_zs, occlusion, blend_shader, a, cs)
+        add_gl_draw(fr, d, shaders, vs_attributes, ctx, &target, has_zs, occlusion, blend_shader, &views, a, cs)
     };
     match with_open(g, draw) {
         Ok(()) => {
@@ -3405,7 +3717,8 @@ fn record_in(g: &mut MaliState, d: &GlesDraw) -> Result<(), Fail> {
         /* a whole depth/stencil clear and no frame: the plane's value */
         for (aspect, whole) in ds_whole.iter().enumerate() {
             let (id, gen) = key.objects[aspect];
-            if *whole && id != 0 && set_plane(g, id, gen, aspect, Plane::cleared(values[aspect]), 0).is_err() {
+            let size = (key.ds_w, key.ds_h);
+            if *whole && id != 0 && set_plane(g, id, gen, aspect, Plane::cleared(values[aspect]), 0, size).is_err() {
                 return Err(Fail::Errno(ds_retention::refuse("mali", id, PLANES)));
             }
         }
@@ -3576,21 +3889,34 @@ fn end_open_for(g: &mut MaliState, why: &str) {
 /// A depth or stencil object is gone (deleted and held by no framebuffer,
 /// or its storage specified again): its planes hold nothing GL keeps
 /// (`ds_retention`). An open frame that uses it is ended first, so its
-/// draws run and its planes are recorded before they are forgotten.
+/// draws run and its planes are recorded before they are forgotten. The
+/// same id names a colour renderbuffer (`GlesDraw::target_id`): the slot
+/// of the sample store kept for it is freed ([`sample_store`]).
 pub extern "C" fn mali_attachment_gone(id: u32) {
     // SAFETY: as in `mali_init`.
     let g = unsafe { STATE.get() };
     if id == 0 {
         return;
     }
+    let surface = |h: &SampleKey| 0x8000_0000 | (h.gpu >> 12) as u32 == id;
+    let open_surface = g.open.is_some_and(|o| o.kept.is_some() && surface(&SampleKey::of(&o.key)));
     if g.open.is_some_and(|o| o.key.objects.iter().any(|&(obj, _)| obj == id)) {
         end_open_for(g, "its depth/stencil object went");
+    } else if open_surface {
+        end_open_for(g, "its surface went");
     }
     /* a surface going names its own depth/stencil, `0x8000_0000 | page`
      * of its colour buffer (`backend::attachment_gone`): its samples go too
-     * (the 4x targets are surfaces, whose memory EGL frees without
-     * `texture_released`) */
-    g.samples.holds = g.samples.holds.filter(|h| 0x8000_0000 | (h.gpu >> 12) as u32 != id);
+     * (a surface's memory EGL frees without `texture_released`) */
+    drop_samples(g, true, surface);
+    /* a colour renderbuffer going (`ds_object_id(serial, false)`, the
+     * `GlesDraw::target_id` form) frees its slot: an open frame that keeps
+     * its samples is ended first, so that its draws run into the slot before
+     * it goes (the OSAL keeps the memory until that kick completed) */
+    if g.open.is_some_and(|o| o.kept.is_some() && o.key.names_colour(id)) {
+        end_open_for(g, "its renderbuffer went");
+    }
+    g.samples.gone(u64::from(id), free_sample_mem);
     for p in g.planes.iter_mut().filter(|p| p.id == id) {
         *p = NO_PLANE;
     }
@@ -3668,6 +3994,369 @@ pub unsafe extern "C" fn mali_depth_resolve(id: u32, dst: *mut f32, w: u32, h: u
     0
 }
 
+/// Write the stencil plane of GL object `id` into `w` x `h` bytes at `dst`,
+/// `pitch` a row (`YakoglBackend::stencil_resolve`), as [`mali_depth_resolve`]
+/// writes the depth: from the buffer of the attachment pair that holds the
+/// plane (`PlaneEntry::ds_id`, its `ZsBuf`), the stencil being the high byte
+/// of each linear D24S8 word (`(word >> 24) as u8`), buffer row `y` at GL's
+/// row `y`; a plane that holds a whole clear only is that value everywhere;
+/// bytes past the buffer are left. The return codes are
+/// [`mali_depth_resolve`]'s: 1 when nothing is held for `id`, -EBUSY when
+/// the open frame still draws into it, -EINVAL for a short buffer. The 4x
+/// frame's Z/S write-back keeps sample 0 (`ZS.MSAA` SINGLE, mali-zs-sample0),
+/// so a 4x stencil resolves to sample 0 of each pixel.
+///
+/// # Safety
+/// `dst` holds `h` rows of `pitch` bytes, `w <= pitch`.
+pub unsafe extern "C" fn mali_stencil_resolve(id: u32, dst: *mut u8, w: u32, h: u32, pitch: u32) -> i32 {
+    // SAFETY: as in `mali_init`.
+    let g = unsafe { STATE.get() };
+    if !g.up || id == 0 || dst.is_null() || w > pitch {
+        return 1;
+    }
+    if g.open.is_some_and(|o| o.key.objects[ds_retention::STENCIL].0 == id) {
+        return -EBUSY;
+    }
+    let Some(e) = g.planes.iter().find(|p| p.id == id && p.aspect == ds_retention::STENCIL) else {
+        return 1;
+    };
+    if !e.plane.is_live() && e.plane.cleared_value().is_none() {
+        return 1;
+    }
+    if w == 0 || h == 0 {
+        return 0;
+    }
+    let len = (h as usize - 1) * pitch as usize + w as usize;
+    if let Some(v) = e.plane.cleared_value() {
+        // SAFETY: the caller's contract: `h` rows of `pitch` bytes, the
+        // last one `w` long at least.
+        let out = unsafe { core::slice::from_raw_parts_mut(dst, len) };
+        ds_retention::fill_stencil_rows(out, w, h, pitch, v as u8);
+        return 0;
+    }
+    let Some(z) = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null()) else {
+        return 1;
+    };
+    let (zw, zh) = (z.w as usize, z.h as usize);
+    let bytes = zw.saturating_mul(zh).saturating_mul(4);
+    if bytes == 0 || bytes > z.mem.size {
+        return -EINVAL;
+    }
+    // SAFETY: a live, CPU-mapped allocation of at least `bytes` (checked
+    // above), which no pending kick writes (the GL core waited); `dst` is
+    // the caller's.
+    let (words, out) = unsafe {
+        osal::cache_invd(z.mem.cpu, bytes);
+        (core::slice::from_raw_parts(z.mem.cpu as *const u32, zw * zh), core::slice::from_raw_parts_mut(dst, len))
+    };
+    ds_retention::d24s8_stencil_rows(words, zw, 1, 1, z.w, z.h, out, w, h, pitch);
+    0
+}
+
+/// Write the `w` x `h` rectangle at (`x`, `y`) of plane `plane` of GL object
+/// `id` from `src`, `pitch` elements a row (`YakoglBackend::ds_write`; f32
+/// depth or u8 stencil, the layout [`mali_depth_resolve`] and
+/// [`mali_stencil_resolve`] read): row `j` of `src` goes into buffer row
+/// `y + j`, unflipped, as those read it back.
+///
+/// The plane is where those read it:
+/// - live in the buffer of the pair that holds it (`PlaneEntry::ds_id`): the
+///   rectangle goes into the plane's bits of each word, the depth's low 24
+///   ([`ds_retention::depth_unorm24`]) or the stencil's high 8, the other
+///   plane's kept;
+/// - a whole clear only (Cleared): a buffer of the plane's size
+///   (`PlaneEntry::w`, `h`) is made under a pair of its own
+///   ([`DS_WRITE_PAIR`], never a GL-core pair), filled with the clear and
+///   then written, and the plane is recorded live there. The next frame of a
+///   pair that uses the object finds it `Start::Elsewhere` and copies it into
+///   its own buffer ([`take_plane`], docs/notes/mali-zs-sharing.md), as a
+///   plane another framebuffer drew. A Z/S sample store across frames is not
+///   kept: a 4x frame's write-back is single-sampled (sample 0) anyway.
+///
+/// Every submitted frame is waited for before a write (as [`seed_depth`]
+/// does: the buffer may be one a frame in flight still writes back).
+///
+/// An empty rectangle is the GL core's probe (`gl/blit.rs` `dst_writable`):
+/// 0 for a Live plane whose buffer is held or a Cleared one, 1 when nothing
+/// holds it (never drawn, undefined, or its buffer went to another pair: the
+/// GL core then clears it, `clear_undrawn_dst`). -EBUSY when the open frame
+/// uses the object or the pair whose buffer holds the plane (the GL core
+/// submits and waits first, so this is a defect check, as in
+/// [`mali_depth_resolve`]); -EINVAL for a plane other than depth or stencil
+/// or a rectangle past the plane, nothing written; a wait's or the buffer's
+/// errno.
+///
+/// # Safety
+/// `src` holds `h` rows of `pitch` elements of the plane's type, `w <= pitch`.
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn mali_ds_write(
+    id: u32,
+    plane: u32,
+    src: *const c_void,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    pitch: u32,
+) -> i32 {
+    // SAFETY: as in `mali_init`.
+    let g = unsafe { STATE.get() };
+    if !g.up || id == 0 {
+        return 1;
+    }
+    let aspect = match plane {
+        backend::DS_PLANE_DEPTH => ds_retention::DEPTH,
+        backend::DS_PLANE_STENCIL => ds_retention::STENCIL,
+        _ => return -EINVAL,
+    };
+    let Some(i) = g.planes.iter().position(|p| p.id == id && p.aspect == aspect) else {
+        return 1;
+    };
+    let e = g.planes[i];
+    /* a Cleared plane's `ds_id` names no buffer (0 for a clear without a
+     * frame): only a live one's pair is compared */
+    let open_pair = |o: &OpenFrame| e.plane.is_live() && o.key.ds_id == e.ds_id;
+    if g.open.is_some_and(|o| o.key.objects.iter().any(|&(obj, _)| obj == id) || open_pair(&o)) {
+        return -EBUSY;
+    }
+    let held = || g.zsbufs.iter().position(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null());
+    let (live, cleared) = match (e.plane.is_live(), e.plane.cleared_value()) {
+        (true, _) => match held() {
+            Some(b) => (Some(b), None),
+            None => return 1,
+        },
+        (false, Some(v)) if e.w != 0 && e.h != 0 => (None, Some(v)),
+        _ => return 1,
+    };
+    let (pw, ph) = match live {
+        Some(b) => (g.zsbufs[b].w, g.zsbufs[b].h),
+        None => (e.w, e.h),
+    };
+    if x.checked_add(w).is_none_or(|r| r > pw) || y.checked_add(h).is_none_or(|b| b > ph) {
+        return -EINVAL;
+    }
+    if w == 0 || h == 0 {
+        return 0;
+    }
+    if src.is_null() || w > pitch {
+        return -EINVAL;
+    }
+    if let Err((rc, why)) = wait_all(g) {
+        backend::note_work_lost(why, rc);
+        return rc;
+    }
+    let mask = if aspect == ds_retention::DEPTH { 0x00ff_ffff } else { 0xff00_0000 };
+    let bits =
+        |v: u32| if aspect == ds_retention::DEPTH { ds_retention::depth_unorm24(f32::from_bits(v)) } else { v << 24 };
+    let (buf, pair) = match (live, cleared) {
+        (Some(b), _) => (b, e.ds_id),
+        (None, value) => {
+            /* the object's other plane may already be live in a buffer of
+             * its own of this size: both planes go into the one buffer */
+            let sibling = g
+                .planes
+                .iter()
+                .filter(|p| p.id == id && p.aspect != aspect && p.plane.is_live() && p.ds_id & !0x7fff == DS_WRITE_PAIR)
+                .map(|p| p.ds_id)
+                .find(|&ds| g.zsbufs.iter().any(|z| z.ds_id == ds && (z.w, z.h) == (pw, ph)));
+            /* else a pair no live plane names */
+            let named = |ds: u32| g.planes.iter().any(|p| p.ds_id == ds && p.plane.is_live());
+            let Some(pair) = sibling.or_else(|| (0..PLANES as u32).map(|k| DS_WRITE_PAIR | k).find(|&ds| !named(ds)))
+            else {
+                return ds_retention::refuse("mali", id, PLANES);
+            };
+            let b = match zs_buffer_of(g, pair, (pw, ph), id) {
+                Ok(b) => b,
+                Err(f) => return fail_errno(f),
+            };
+            let z = g.zsbufs[b];
+            let n = (pw as usize).saturating_mul(ph as usize);
+            if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
+                return -EINVAL;
+            }
+            let fill = bits(value.unwrap_or(0)) & mask;
+            // SAFETY: a live, CPU-mapped allocation of at least `4 * n`
+            // bytes (checked above), which no frame writes (every one was
+            // waited for, none uses this pair).
+            let words = unsafe {
+                osal::cache_invd(z.mem.cpu, 4 * n);
+                core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, n)
+            };
+            for word in words.iter_mut() {
+                *word = (*word & !mask) | fill;
+            }
+            (b, pair)
+        }
+    };
+    let z = g.zsbufs[buf];
+    let zw = z.w as usize;
+    let n = zw.saturating_mul(z.h as usize);
+    if z.mem.cpu.is_null() || n == 0 || n.saturating_mul(4) > z.mem.size {
+        return -EINVAL;
+    }
+    // SAFETY: as above: `4 * n` bytes of a CPU-mapped allocation no frame
+    // writes now. `src` is the caller's: `h` rows of `pitch` elements.
+    let words = unsafe {
+        osal::cache_invd(z.mem.cpu, 4 * n);
+        core::slice::from_raw_parts_mut(z.mem.cpu as *mut u32, n)
+    };
+    for j in 0..h as usize {
+        let row = &mut words[(y as usize + j) * zw + x as usize..][..w as usize];
+        for (i, word) in row.iter_mut().enumerate() {
+            let at = j * pitch as usize + i;
+            // SAFETY: inside the caller's rows (`at` < h * pitch, i < w).
+            let v = unsafe {
+                if aspect == ds_retention::DEPTH {
+                    (src as *const f32).add(at).read_unaligned().to_bits()
+                } else {
+                    u32::from((src as *const u8).add(at).read())
+                }
+            };
+            *word = (*word & !mask) | (bits(v) & mask);
+        }
+    }
+    // SAFETY: the words just written, inside the allocation.
+    unsafe { osal::cache_flush(z.mem.cpu, 4 * n) };
+    match set_plane(g, id, e.gen, aspect, Plane::LIVE, pair, (pw, ph)) {
+        Ok(()) => 0,
+        Err(()) => ds_retention::refuse("mali", id, PLANES),
+    }
+}
+
+/// Where a depth texture's rendered depth is read in place: the linear
+/// D24S8 buffer of the attachment pair whose frame stored it (`ZsBuf`,
+/// `4 * w` bytes a row, the depth in the low 24 bits, row 0 at GL's y 0:
+/// the layout [`mali_depth_resolve`] reads).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DepthView {
+    /// The depth object (`GlesTextureBind::depth_id`).
+    id: u32,
+    /// The attachment pair whose buffer holds it.
+    ds_id: u32,
+    gpu: u64,
+    row_stride: u32,
+    w: u32,
+    h: u32,
+}
+
+/// The depth views of one draw's bindings, at most one a binding.
+struct DepthViews([Option<DepthView>; backend::GLES_MAX_TEX_BINDS + backend::GLES_MAX_VS_TEX_BINDS]);
+
+impl DepthViews {
+    const NONE: DepthViews = DepthViews([None; backend::GLES_MAX_TEX_BINDS + backend::GLES_MAX_VS_TEX_BINDS]);
+
+    fn of(&self, id: u32) -> Option<DepthView> {
+        self.0.iter().flatten().find(|v| v.id == id).copied()
+    }
+}
+
+/// The buffer that holds the depth of GL object `id`, `w` x `h`, as a
+/// texture may read it: a live depth plane (a frame drew it; a plane that
+/// holds a clear alone is resolved on the CPU, which writes one value) in
+/// its pair's buffer of exactly that size, on a row stride the texture unit
+/// reads ([`TEXTURE_ROW_ALIGN`]), and not drawn into by the frame of
+/// `frame` (the open frame's: its write-back has not run,
+/// [`mali_depth_resolve`]'s -EBUSY case).
+fn depth_view(g: &MaliState, id: u32, w: u32, h: u32, frame: Option<&TargetKey>) -> Option<DepthView> {
+    if !g.up || id == 0 {
+        return None;
+    }
+    let e = g.planes.iter().find(|p| p.id == id && p.aspect == ds_retention::DEPTH && p.plane.is_live())?;
+    if frame.is_some_and(|k| k.ds_id == e.ds_id || k.objects.iter().any(|&(obj, _)| obj == id)) {
+        return None;
+    }
+    let z = g.zsbufs.iter().find(|z| z.ds_id == e.ds_id && !z.mem.cpu.is_null() && z.mem.gpu != 0)?;
+    let row_stride = w.checked_mul(4)?;
+    let bytes = (row_stride as usize).checked_mul(h as usize)?;
+    let fits = (z.w, z.h) == (w, h) && bytes != 0 && bytes <= z.mem.size;
+    let aligned = row_stride % TEXTURE_ROW_ALIGN == 0 && z.mem.gpu % u64::from(TEXTURE_ROW_ALIGN) == 0;
+    (fits && aligned).then_some(DepthView { id, ds_id: e.ds_id, gpu: z.mem.gpu, row_stride, w, h })
+}
+
+/// Will the next draw sample the depth GL object `id` (a depth texture's
+/// `GlesDraw::depth_id` form, `w` x `h`) rendered from the buffer that
+/// holds it, instead of the GL core's texels
+/// (`crate::backend::samples_rendered_depth`)? True when [`depth_view`]
+/// finds it: the GL core then neither waits for the depth pass nor runs
+/// [`mali_depth_resolve`] (for glmark2's shadow and refract, a 1600x1200
+/// map detiled on the CPU every frame), and the draw's texture reads the
+/// buffer as Z24X8 UNORM ([`depth_texture`]). False, or with
+/// [`DEPTH_IN_PLACE`] off: the GL core resolves on the CPU as before.
+///
+/// A reading of the planes, nothing more: the GL core has submitted the
+/// frame that rendered the depth first (`backend::flush`), whose submit
+/// recorded the plane live. The GPU runs kicks in order, so the kick that
+/// samples the buffer reads it after the one that wrote it back; a CPU
+/// write of the buffer ([`seed_depth`], [`take_plane`]) waits for every
+/// frame first.
+///
+/// The GL core asks this through the `gpu-mali` case of
+/// `crate::backend::samples_rendered_depth` (`gl::texture::depth_for_draw`);
+/// tests/mali_depth_in_place.rs checks the whole path.
+pub extern "C" fn mali_depth_sampled(id: u32, w: u32, h: u32) -> bool {
+    if !DEPTH_IN_PLACE.load(Ordering::Relaxed) {
+        return false;
+    }
+    // SAFETY: as in `mali_init`; a read of the backend's state.
+    let g = unsafe { STATE.get() };
+    depth_view(g, id, w, h, g.open.as_ref().map(|o| &o.key)).is_some()
+}
+
+/// The depth views of draw `d`, drawn into the frame of `key`: one for each
+/// binding the GL core gave a depth object (`GlesTextureBind::depth_id`,
+/// after [`mali_depth_sampled`] answered yes for it). Refused
+/// ([`NOT_BUILT_DEPTH_SAMPLE_GONE`]) when no buffer holds that depth any
+/// more (its texels are stale), and as a feedback loop
+/// ([`NOT_BUILT_TEXTURE_FEEDBACK`]) when the frame draws into the buffer
+/// it would read.
+fn depth_views(g: &MaliState, d: &GlesDraw, key: &TargetKey) -> Result<DepthViews, Fail> {
+    let mut views = DepthViews::NONE;
+    let binds = sampled_binds(d).filter(|t| t.depth_id != 0 && t.incomplete == 0);
+    for (slot, t) in views.0.iter_mut().zip(binds) {
+        /* `key` is the open frame's, this draw's: a buffer it writes back
+         * is a feedback loop, not a buffer gone */
+        let v = depth_view(g, t.depth_id, t.width, t.height, None)
+            .ok_or(FrameError::NotBuilt(NOT_BUILT_DEPTH_SAMPLE_GONE))?;
+        if key.ds_id == v.ds_id || key.objects.iter().any(|&(obj, _)| obj == t.depth_id) {
+            return Err(FrameError::NotBuilt(NOT_BUILT_TEXTURE_FEEDBACK).into());
+        }
+        *slot = Some(v);
+    }
+    Ok(views)
+}
+
+/// The texture a look-up of depth binding `t` reads from buffer `v`: one
+/// level, the buffer's words as Z24X8 UNORM in RGBA order on a RAW32 clump,
+/// the depth in the red channel; read (d, d, d, 1) on the ES 2.0 surface
+/// (GL_OES_depth_texture's luminance) and (d, 0, 0, 1) otherwise (ES 3.0.6
+/// 3.8.8). Mesa samples a depth resource this way (pan_format.c, Z24X8
+/// UNORM; the board's case 169 trace, `frame_tex_tests::check_depth`), and
+/// this backend's own depth preload reads the same buffer so
+/// (`frame::zs_preload_dcd`). The binding's filters, wraps and compare
+/// apply as to the texels.
+fn depth_texture(t: &backend::GlesTextureBind, v: &DepthView) -> frame::SampledTexture {
+    let f = TexelFormat {
+        format: Format::Z24X8_UNORM.0 << 12 | RgbComponentOrder::RGBA.0,
+        clump: ClumpFormat::RAW32,
+        swizzle: frame::SWIZZLE_RGBA,
+        block_bytes: 0,
+        texel_bytes: 4,
+    };
+    let mut level = [frame::TextureLevel::default(); frame::MAX_TEXTURE_LEVELS];
+    level[0] = frame::TextureLevel { gpu: v.gpu, row_stride: v.row_stride };
+    let swizzle = if t.depth_luminance != 0 { frame::SWIZZLE_RRR1 } else { frame::swizzle4(0, 4, 4, 5) };
+    frame::SampledTexture {
+        width: v.w,
+        height: v.h,
+        levels: 1,
+        faces: 1,
+        array: false,
+        mipmap: MipmapMode::NONE,
+        swizzle,
+        ..sampled(t, &f, level)
+    }
+}
+
 /// The GL core is about to free the storage `[base_gpu, + bytes)` of a
 /// texture or renderbuffer (`YakoglBackend::texture_released`): an open
 /// frame that draws into it is ended, so its draws run (the OSAL then holds
@@ -3677,11 +4366,13 @@ pub extern "C" fn mali_texture_released(base_gpu: u64, bytes: u64) {
     // SAFETY: as in `mali_init`.
     let g = unsafe { STATE.get() };
     let end = base_gpu.saturating_add(bytes);
-    /* the samples of an image that goes are nothing GL keeps */
-    g.samples.holds = g.samples.holds.filter(|h| !h.overlaps(base_gpu, bytes));
     if g.open.is_some_and(|o| o.key.writes(base_gpu, end - base_gpu)) {
         end_open_for(g, "its colour target was released");
     }
+    /* the samples of an image that goes are nothing GL keeps: a
+     * renderbuffer specified again at the same address and size starts
+     * from its new storage, not from them */
+    drop_samples(g, true, |h| h.overlaps(base_gpu, end - base_gpu));
 }
 
 /* ---- occlusion queries --------------------------------------------------- */
@@ -3810,11 +4501,25 @@ pub static yakogl_backend_mali: YakoglBackend = YakoglBackend {
      * Mesa lays them out */
     linear_row_align: TEXTURE_ROW_ALIGN,
     uniforms_host_only: false,
-    ds_write: None,
-    stencil_resolve: None,
+    /* the depth/stencil blit's planes (src/gl/blit.rs): written into the
+     * pair's linear D24S8 buffer, or one of their own for a plane that holds
+     * a clear only, and the stencil read back from it */
+    ds_write: Some(mali_ds_write),
+    stencil_resolve: Some(mali_stencil_resolve),
+    /* 4x framebuffer objects only with the `msaa-fbo` feature: a draw into
+     * one keeps its samples in the sample store ([`SampleMem`]) and resolves
+     * into the renderbuffer in the same kick (host-tested by
+     * tests/es3_msaa_mali.rs; not run on the NanoPC-T6 yet) */
+    #[cfg(feature = "msaa-fbo")]
+    max_samples: msaa_hw::SAMPLES_4X,
+    #[cfg(not(feature = "msaa-fbo"))]
     max_samples: 0,
 };
 
 #[cfg(test)]
 #[path = "backend_tests.rs"]
 pub(super) mod tests;
+
+#[cfg(test)]
+#[path = "npot_mip_tests.rs"]
+mod npot_mip_tests;

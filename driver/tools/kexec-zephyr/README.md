@@ -71,7 +71,8 @@ capture read, whether the board's write succeeded, and the wire from the
 debug header to the host's adapter as the first thing to check (2026-11-22:
 a jump whose `uart.log` stayed at 0 bytes). The host never writes to
 `T6_UART`. The record says the marker was read back; the marker line
-itself is not in `uart.log`. By default it opens `/dev/watchdog0` for the jump, so
+itself is not in `uart.log`. `T6_UART` may also be the network serial
+adapter on the debug UART ("The debug UART over RFC 2217", below). By default it opens `/dev/watchdog0` for the jump, so
 Linux's dw_wdt covers the image's pre-arm window (the script's header says
 why that holds), and it jumps only after the board has read `WDT_CR.WDT_EN`
 back as 1 after the open: the record carries that line ("linux-wdt: WDT_EN
@@ -79,6 +80,24 @@ proof ..."). `--no-linux-wdt` jumps without it. The first jump (2026-10-19,
 without it) stopped before any output and held the board until its power was
 cut. A WDT0 timeout brings this SoC back into Armbian (measured 2026-10-19:
 `driver/docs/nanopc-t6-mali.md`, "The watchdog proof and the trap").
+
+The image does not set the CPU clock: it runs at the frequency Linux's
+cpufreq governor left on the CPU at the jump (issue #11468). So the dry run
+prints, and `--go` records right before the jump, the cpufreq facts of the
+CPU the jump runs on (CPU 0 on the crash route; `reboot_cpu` on the normal
+route): the governor, the driver, `scaling_cur_freq`, `scaling_min_freq`,
+`scaling_max_freq`, `scaling_available_frequencies` and `cpuinfo_cur_freq`
+("cpufreq: before the jump: ..."), and the jump command reads
+`scaling_cur_freq` once more right before `kexec_zephyr` ("cpufreq: at the
+jump: ..."). `T6_CPU_KHZ=<one of the steps>` holds that policy at one step
+for the jump: the board sets `scaling_min_freq` and `scaling_max_freq` to it
+and reads `scaling_cur_freq` back until it is the step (at most 5 s). A
+value that is not a step is refused before anything changes, and the
+refusal lists the steps. A hold that does not take, a jump the board
+refuses and a jump that does not happen write the old min and max back.
+Without `T6_CPU_KHZ` nothing is written. `t6-cpufreq.sh`, beside this, does
+the reads and writes on the board; its header says why the jump runs on
+that CPU.
 
 The later probes go through the same script the same way: build the
 `t6_fw` (Z3) or `t6_submit` (Z4) image and pass its `zephyr.bin` in place of
@@ -102,6 +121,33 @@ procedure" and "Z4 board procedure"; they are not repeated here. Both runs
 need the owner's go-ahead and someone at the power switch, and neither has
 been run on the board.
 
+The crash route's interrupt check (`crash_irq.h`, last step before the
+panic) refuses the jump while `/proc/interrupts` has a row with a handler on a
+chip not measured with the crash route. The list depends on the board, picked
+from the device tree's `compatible`: the NanoPC-T6's list is `GICv3`,
+`GICv3-23`, `ITS-PCI-MSI-*`, `ITS-PCI-MSIX-*` and `rockchip_gpio_irq`; a board
+whose compatible has `fsl,imx8mp` (the Armadillo-X2) adds `gpio-mxc` and
+`irqsteer`, both MMIO chips whose bus lock does not sleep (the X2 went
+through the crash route with them on 2026-11-06 and 2026-11-11, before the
+check existed; the first jump with the list is to be watched on its console).
+Any other chip stays refused. `crash_irq_selftest.sh` tests both lists on the
+host.
+
+The X2's list is measured. On 2026-11-27 (Linux 6.12.105, read only over
+ssh), `/sys/kernel/irq/*/chip_name` on the X2 named three chips and no others:
+`GICv3`, `gpio-mxc` and `irqsteer`. The check, built from `kexec_zephyr.c` and
+run alone on the board with no jump, passed with "every row with a handler is
+on a measured chip". The PMIC's `pca9450-irq` is let through on purpose. It
+is the name of a handler on a `gpio-mxc` row, not a chip: the pca9450 driver
+requests a plain threaded interrupt and adds no regmap-irq chip. The RK806
+hazard was the sleeping bus lock of the interrupt's own chip. Here that chip
+is `gpio-mxc`, whose bus lock does nothing, and the PMIC's I2C reads run only
+in the handler's thread, which never runs once the panic has turned
+interrupts off on its one CPU. So nothing is unbound on the X2. The
+`rk805-pwrkey` step finds no such driver there and goes on. A kernel that
+gave the PMIC an interrupt chip of its own would show that chip's name in
+the row, and the check would refuse it.
+
 The display probe `t6_display` (step D2, `driver/docs/nanopc-t6-display.md`,
 section 2 route (a)) adopts the picture Linux leaves running, so it needs the
 crash route (`--crash`: `kexec --crash` into a `crashkernel=` reservation that
@@ -120,7 +166,9 @@ from cold, so it takes the normal route, which turns Linux's display off.
 Its record is judged with `t6-verdict.sh t6_cold` (fixtures
 `testdata/t6_cold-pass.uart` and `testdata/t6_cold-stop4.uart`, an image
 built to stop after stage 4): the stop the image was built with chooses the
-lines. Each stage prints its line before its first register access, so a
+lines, and its `t6_cold: mode` line the mode's values (1024x768 or
+1920x1080; a record without the line is of a build before the option and is
+judged as 1024x768). Each stage prints its line before its first register access, so a
 run that hangs ends with the stage it hung in; its record has no
 `t6_cold: chain rc` line, and the verdict's `ends` line names that stage
 (or the reads before the chain, when it hung there). `nanopc-t6.sh` has nothing per probe: a run's bound comes from the
@@ -143,17 +191,172 @@ too (board.sh takes only its board lease, which waits no longer:
 `LOCK_WAIT` 0). The run's verdict comes from the `uart.log`: for a probe
 (`<probe>: build` in it) it is `t6-verdict.sh`'s PASS or FAIL, for a sample
 its result line (`gl_test: all:`, `deqp: summary:`). `<logdir>` must be
-outside any checkout, as `T6_RECORD_DIR` must.
+outside any checkout, as `T6_RECORD_DIR` must. The runner's other options
+(`T6_CPU_KHZ`, `T6_ALLOW_SESSIONS`, `SCREEN_PROOF_S`) reach it through the
+environment: board.sh passes its own environment on.
 
 ```sh
 BOARD_HOST=root@<t6> tools/board.sh --dry-run nanopc-t6 run build/t6_hello/zephyr/zephyr.bin <logdir>   # prints, touches nothing
 BOARD_HOST=root@<t6> BOARD_UART=<tty> T6_HAND=<name> \
   tools/board.sh nanopc-t6 run build/t6_hello/zephyr/zephyr.bin <logdir>                              # the jump
+BOARD_HOST=root@<t6> BOARD_UART=<tty> T6_HAND=<name> T6_CPU_KHZ=1800000 \
+  tools/board.sh nanopc-t6 run build/t6_hello/zephyr/zephyr.bin <logdir>                              # the jump, CPU clock held at 1.8 GHz
 BOARD_HOST=root@<t6> BOARD_UART=<tty> T6_HAND=<name> T6_CRASH=1 \
   tools/board.sh nanopc-t6 run build/t6_hello/zephyr/zephyr.bin <logdir>                              # the jump, crash route
 BOARD_HOST=root@<t6> BOARD_SCREEN=<unit> T6_HAND=<name> T6_CRASH=1 \
   tools/board.sh nanopc-t6 run build/t6_display/zephyr/zephyr.bin <logdir>                            # seen through the HDMI capture
 ```
+
+### The debug UART over RFC 2217
+
+The T6's debug UART (UART2, 1500000 8N1) can be wired to a network serial
+adapter that speaks RFC 2217 instead of a USB adapter on the host. The
+adapter stores 115200; each session must set 1500000 itself, and it takes
+one client at a time. The three T6 runners (`nanopc-t6.sh`,
+`../uboot-t6/prompt-reads.sh`, `../uboot-t6/prompt-go.sh`) take it as
+
+```sh
+T6_UART=rfc2217://<host>:<port>   # in the environment, as with a tty
+```
+
+With `--go` a runner runs itself again through `t6-uart-rfc2217.py`
+(`run -- <command>`). That tool:
+
+- reads the address from `T6_UART` only (never from its command line) and
+  never prints it; the runners' messages and records say "the debug UART
+  over RFC 2217" and the pty's path;
+- sets 1500000 baud, 8 data bits, no parity, 1 stop bit and no flow control,
+  and requires the adapter's answers to say exactly that; otherwise it
+  exits 40 and the runner does not start (41: the tool failed during the
+  run);
+- gives the runner a pty as `T6_UART` (and `T6_UART_RFC2217=1`), raw with
+  no echo before any byte is relayed, and holds no fd of the pty's slave,
+  so the runners' own checks (`fuser`, `stty` read-back, `TIOCEXCL`, the
+  UART proof by a marker line) run unchanged on it;
+- drops the board's bytes while no process has the pty open, and flushes
+  what a reader left unread when it closes, so no old boot's lines reach
+  the next reader;
+- doubles 0xff (telnet IAC) both ways;
+- opens a lost connection again, sets the line again, and prints one
+  line with the time and the length of the gap (the gap's bytes are lost);
+- tells a silent link from a silent board (issue #11686). The adapter's
+  stream can stop for good while the TCP connection stays open. After 5 s
+  with no byte (`T6_UART_SILENT_S`), the tool asks the adapter for its
+  baud rate (RFC 2217 SET-BAUDRATE with the value 0). This is a telnet
+  command to the adapter, not data: no byte of it reaches the board. If
+  there is no answer within 3 s (`T6_UART_ANSWER_S`), or the answer is not
+  1500000, the tool drops the connection, opens it again and sets the line
+  exactly as the first time. The answer 1500000 only shows that the adapter
+  and the connection work: the board may be silent, or the adapter may have
+  stopped reading the board, and the answer cannot tell these apart. Such
+  answers print nothing during the run; one line at the end counts them;
+- writes each line about the connection (lost, dropped, set again) to
+  stderr and also into the runner's stream, as a line of its own that
+  starts with `#### t6-uart-rfc2217:`. So `uart.log` shows where its hole
+  is, and the line cannot be read as the board's output;
+- passes SIGTERM and SIGHUP to the runner, SIGINT to its process group, and
+  waits for it: a runner is never killed between the steps of a jump;
+- exits with the runner's status and leaves no process or file behind.
+
+A dry run does not connect; it says that `T6_UART` is an RFC 2217
+address. `python3 -I t6-uart-rfc2217.py --self-test` proves each point
+against a made-up adapter on 127.0.0.1, and `board_lock_selftest.sh` runs
+it and a `nanopc-t6.sh --go` through it on its fake board. Through
+`tools/board.sh nanopc-t6`, `BOARD_UART=rfc2217://<host>:<port>` is handed on
+as `T6_UART` the same way.
+
+### The U-Boot route: `T6_ROUTE=uboot t6-verdict.sh`
+
+`t6-verdict.sh <probe> <uart.log>` judges a T6 record from either start. The
+route is the environment variable `T6_ROUTE`: `kexec` (the default,
+`nanopc-t6.sh`) or `uboot` (U-Boot's `go`, `../uboot-t6/prompt-go.sh`; the
+session itself is in `../uboot-t6/README.md`); another value is a usage error
+(exit 2). The script does not detect the route from the log: whoever starts it
+sets it, and a record read as the wrong route FAILs (never passes). Its
+header comment and `t6-verdict-test.sh` are the source of every rule below;
+the fixtures are in `testdata/`.
+
+How the routes differ, for every probe:
+
+| Line | kexec | uboot | Fixture |
+|---|---|---|---|
+| `T6:G go: SCTLR_EL2 0x.. -> 0x..` (after `T6:A`) | none allowed | required: the first value has M, C or I set, the second has all three clear and equals `T6:A`'s SCTLR_EL2; window `0x10000000-0x20000000` | `t6_hello-uboot-pass.uart` (a kexec record read as uboot misses it: `t6_hello-pass.uart`) |
+| GICv3 CPU interface line | required | not judged (U-Boot does not touch the CPU interface) | same pair |
+| `T6:A` SCTLR_EL2 | M, C, I clear | M, C, I clear | same pair |
+
+`T6:A` is judged with or without the trailing ` CNTFRQ_EL0 <decimal>`
+(images built before `banner_a_el2` printed it have none): the template is
+the form the record's own `T6:A` line has, and a non-decimal value differs on
+either form. The fixtures all carry the field; the no-field form is the test's
+own copy with the field cut (`t6_hello-pass.uart` on kexec,
+`t6_submit-uboot-wdt0-pass.uart` on uboot).
+
+What each probe needs on the U-Boot route (the rest of a probe's lines are
+the kexec ones):
+
+- `t6_hello`: the `T6:G` line above (`t6_hello-uboot-pass.uart`).
+- `t6_gpu`: the `RK806 at hand-over` line says whether U-Boot left the GPU
+  supply (DCDC1, `vdd_gpu_s0`) on or off, because nothing there enabled it.
+  Off needs `clock set: kept ..`, then `vdd_gpu_s0 enable: frame sent`;
+  on needs the same clock line and `enable: not sent`. A `kept 1` clock set
+  is the keep outcome, `kept 0` the move (`wrote CLKSEL_CON(158) 0x40ff0024`
+  read back `0x1f24` in the move fixture). A refused clock set stops the run
+  with a stop line before `t6_gpu: PASS`, so the verdict is FAIL. A word
+  other than `on`/`off`, or the enable line that does not match the supply,
+  is FAIL. Fixtures: `t6_gpu-uboot-supply-on-pass.uart`,
+  `t6_gpu-uboot-supply-off-pass.uart`, `t6_gpu-uboot-move-pass.uart`,
+  `t6_gpu-uboot-clock-refused-stop9.uart` (FAIL). The kexec table predicts
+  the supply on and no enable line, so a supply-off record read as kexec
+  FAILs on the supply line.
+- Any probe: a `t6: CNTFRQ_EL0 0` line (the glue refused a zero counter
+  frequency at entry) is FAIL on either route, naming that refusal. Fixture:
+  `t6_gpu-uboot-cntfrq-zero-stop.uart`.
+- `t6_fw`, `t6_submit`: a pass prints none of `gpu_up`'s hand-over lines, so
+  the supply on and off read alike. A run that stopped in Z1 (Z3 step 3)
+  prints Z1's record, and then the supply, clock-set and enable lines are
+  judged for form only (`table_z1_stop`); the stop line is a differing line,
+  and a `PASS` line edited over a stopped run still FAILs. The test builds
+  these records from `t6_fw-pass.uart`, `t6_fw-z1fail.uart`,
+  `t6_submit-pass.uart` and `t6_submit-z3-stop.uart` behind U-Boot's header;
+  there is no stored fixture for them.
+- `t6_cold`: the `VIDEO` line of the chain may read HPD 0 or 1 (a display
+  fed from the board's 5 V that the image switches on has not raised
+  hot-plug when the chain ends); on kexec it must be 1. The `HPD 1` line
+  after the hold stays required, and is the proof of a connected display.
+  Fixture: `t6_cold-uboot-hold90-pass.uart`; the same record read as kexec
+  FAILs, an HPD of 2 or an HPD 0 after the hold FAILs on either.
+- `triangle`: the `VIDEO` line of the cold chain may read HPD 0 or 1, as
+  `t6_cold`'s; on kexec it must be 1. The board layer's read-backs after the
+  hold are required there, with `HPD 1` among them: the proof of a connected
+  display on this route (on kexec they are judged when the record has them;
+  the records of images before them have none). The hold line is the
+  record's own, 60 s or longer. Fixtures: `triangle-uboot-hold90-pass.uart`
+  (the board record of a go run: the chain's HPD 0, HPD 1 after the 90 s
+  hold) and `triangle-uboot-cold-pass.uart`, `triangle-uboot-adopt-pass.uart`
+  (the kexec parts behind U-Boot's header, with the read-backs; the kexec
+  forms are `triangle-cold-pass.uart` and `triangle-adopt-pass.uart`). Read
+  as kexec they FAIL.
+
+A WDT0 return. An image that WDT0 resets instead of PSCI `SYSTEM_RESET`
+prints no reset line, so the record's end differs. The script treats a record
+as a WDT0 return only when all of these hold:
+
+1. the route is `uboot`;
+2. no line of the record contains `PSCI SYSTEM_RESET at`;
+3. a line of the form `<probe>: PASS` (`PASS` at the end, or followed by
+   `:` or a space) is followed by a line that starts a boot banner, `DDR V<digit>`
+   or `U-Boot <digit>`.
+
+The script then puts the reset line the probe's table expects in front of
+that banner (`t6: <probe> done: PSCI SYSTEM_RESET at 0 ms (0 feeds)`; for the
+triangle `t6: board: run over: ...`) and judges the record as usual. A
+hung image has no `PASS` line, so nothing is inserted: the lines after where
+it stopped are missing and the verdict is FAIL naming them, never PASS. On the
+kexec route there is no such allowance. Fixtures:
+`t6_submit-uboot-wdt0-pass.uart` (PASS),
+`t6_submit-uboot-wdt0-hung.uart` (FAIL, 13 lines missing, from Z4a on) and
+`t6_submit-uboot-wdt0-hung-z4.uart` (FAIL, 10 missing, from Z4d on); the pass
+record read as kexec FAILs.
 
 ## The Armadillo-X2: `tools/board.sh x2`
 

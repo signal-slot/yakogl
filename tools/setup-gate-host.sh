@@ -44,7 +44,7 @@
 # tools/cts/deps.toml needs (the same list: `tools/cts/deps-env.sh --packages
 # apt`). The heavy per-machine workspaces themselves (ZEPHYR_WS with west and
 # the Zephyr SDK, HAL_NXP_DIR, PCO_SHC with GLSL2USC_CACHE, MESA_PAN_TREE,
-# MESA_V3D_TREE) are out of scope here: they are workspaces, not packages. `tools/cts/deps-env.sh --build-missing`
+# MESA_V3D_TREE, MESA_ETNA_TREE) are out of scope here: they are workspaces, not packages. `tools/cts/deps-env.sh --build-missing`
 # makes them, after this script has installed the packages. --check still
 # reports the MALI_CSFFW firmware file (check.sh's gpu::mali row gaps without
 # it); --install only prints the command that fetches it, as that is a
@@ -52,6 +52,15 @@
 # driver/src/fw/pvr_fw_blob.h is there (the AM62P image rows gap without it;
 # it is never fetched or committed; --install copies it from the layout, see below)
 # and a CC_aarch64_unknown_none that names no executable. --check also
+# reports the first of LC_ALL, LC_CTYPE, LANG that is set and names no
+# locale the host has installed (compared case-insensitively, utf8 and
+# UTF-8 the same, against `locale -a`) as missing, with the fix: export
+# LC_ALL=C, or install the locale. C, POSIX and a C.* name need no
+# installation, an unset or empty value names nothing, and a host without
+# a locale command reports nothing. (With an uninstalled locale, nine
+# tools rows of tools/check.sh fail on their bash children's setlocale
+# warning; LC_ALL=C passes them, and CONTRIBUTING.md's --check section
+# says the same.) --check also
 # reports GLMARK2_SRC (check.sh's glmark2 corpus row gaps unless it names a
 # glmark2 tree at the commit tools/hostharness/glmark2/run.sh pins, tested
 # the way run.sh tests it: a git checkout at the pin without local changes,
@@ -71,7 +80,19 @@
 # is ok (tools/cts/deps-env.sh --present supplies the layout), but a set value
 # overrides the layout and must hold the marker deps.toml gives for that entry
 # (zephyr/module.yml, .west/config, an executable pco_shc); a stale one is
-# `missing` (it made rows fail or gap in earlier walks).
+# `missing` (it made rows fail or gap in earlier walks). The same for
+# DEQP_GLES2_TEST_DIR and DEQP_ES2_PROGRAMS, the dEQP-GLES2 corpora of
+# check.sh's V3D 7.1 corpus rows (shaderc71_es2_corpus,
+# shaderc71_deqp_programs): unset, the layout supplies them (each row is a
+# gap without its corpus); set, the value must hold the entry's marker
+# (a .test file of the library, the harvest's index.tsv).
+# --check also reports the Mesa libraries the v3d rows link from a
+# MESA_V3D_TREE's build-v3d (libbroadcom_cle.a among them, which the v3d_shc
+# target does not build): a `warn` line saying missing with the ninja command,
+# `missing` with GATE_FULL_RUN=1; nothing when MESA_V3D_TREE is unset.
+# --check also reports MESA_ETNA_TREE (the ST Vivante gate rows' Mesa 26.2.1
+# etna tree, issues #7, #1281): ok only when tools/vivante/mesa-etna-build.sh
+# --check accepts it, else a `warn` gap line with the build hint, never ok.
 # --check also reports the rustup target aarch64-unknown-linux-gnu (check.sh's
 # "clippy yakogl-mali-panthor (aarch64-unknown-linux-gnu)" row gaps without it
 # on the toolchain the gate runs under; the same per-toolchain rule as
@@ -374,6 +395,99 @@ check_xcc() {
   fi
 }
 
+# The aarch64 GNU gcc the Pi 5 rows (xbuild71, E1) can use without a Zephyr
+# SDK. Reported on its own so the missing package is named; check_xcc above
+# decides whether any compiler builds a probe.
+check_aarch64_gcc() {
+  local out
+  out=$(aarch64-linux-gnu-gcc --version 2>&1) || {
+    line warn aarch64-linux-gnu-gcc "missing: not on PATH (Debian gcc-aarch64-linux-gnu, Gentoo cross-aarch64-linux-gnu via crossdev, Fedora gcc-aarch64-linux-gnu): the xbuild71 row uses it when no Zephyr SDK or clang target compiler is there"
+    return
+  }
+  line ok aarch64-linux-gnu-gcc "${out%%$'\n'*}"
+}
+
+# ZEPHYR_SDK_INSTALL_DIR: the Zephyr SDK of the Zephyr image rows and of
+# xbuild71's first candidate (aarch64-zephyr-elf-gcc). Never installed here.
+check_zephyr_sdk() {
+  local d=${ZEPHYR_SDK_INSTALL_DIR:-} gcc
+  if [ -z "$d" ]; then
+    line warn ZEPHYR_SDK_INSTALL_DIR "missing: not set (the Zephyr image rows would gap): tools/cts/deps-env.sh --build ZEPHYR_SDK_INSTALL_DIR, or export it as the Zephyr SDK 1.0.1 directory (docs/es3/zephyr-env.md)"
+    return
+  fi
+  for gcc in "$d/gnu/aarch64-zephyr-elf/bin/aarch64-zephyr-elf-gcc" \
+             "$d/aarch64-zephyr-elf/bin/aarch64-zephyr-elf-gcc"; do
+    if [ -x "$gcc" ]; then
+      line ok ZEPHYR_SDK_INSTALL_DIR "$d"
+      return
+    fi
+  done
+  line warn ZEPHYR_SDK_INSTALL_DIR "missing: $d has no aarch64-zephyr-elf-gcc (SDK installed without the aarch64 toolchain): setup.sh -t aarch64-zephyr-elf, or tools/cts/deps-env.sh --build ZEPHYR_SDK_INSTALL_DIR"
+}
+
+# V3D_SHC: Mesa's v3d_shc, the V3D 7.1 shader tool tools/v3d/check71.d/
+# gltest_mesa71.sh runs (a gap without it). Resolved as that script does:
+# V3D_SHC, else MESA_V3D_TREE/build-v3d/src/broadcom/v3d_shc.
+check_v3d_shc() {
+  local shc=${V3D_SHC:-} tree=${MESA_V3D_TREE:-}
+  if [ -z "$shc" ] && [ -n "$tree" ]; then
+    shc=$tree/build-v3d/src/broadcom/v3d_shc
+  fi
+  if [ -n "$shc" ] && [ -x "$shc" ]; then
+    line ok V3D_SHC "$shc"
+  else
+    line warn V3D_SHC "missing: no executable v3d_shc (V3D_SHC or MESA_V3D_TREE): build it in a Mesa 26.2.1 tree and export V3D_SHC (tools/v3d/README.md, Set up once: ninja -C build-v3d src/broadcom/v3d_shc); the gltest_mesa71 row would gap"
+  fi
+}
+
+# MESA_V3D_TREE's libraries: the v3d rows of tools/check.sh (job_check) and
+# tools/v3d/check71.d (job71, tex71, triangle71, tiling71, gltest_mesa71)
+# link these from build-v3d when MESA_V3D_TREE names a built tree.
+# libbroadcom_cle.a is not a dependency of the v3d_shc target, so a tree built
+# with only `ninja -C build-v3d src/broadcom/v3d_shc` lacks it and those rows
+# fail to link (the full gate on 4cf4a19a). Reported like V3D_SHC: a `warn`
+# line whose text says missing (never ok, never counted, so the CI job's
+# --check step is unaffected), `missing` with GATE_FULL_RUN=1 like the disk
+# lines. Unset MESA_V3D_TREE (the vendored reference build) and a tree
+# without build-v3d (gate_exports unsets it, the rows gap) print nothing.
+V3D_TREE_LIBS="src/broadcom/libbroadcom_v3d.a src/broadcom/cle/libbroadcom_cle.a src/broadcom/libv3d_neon.a src/util/libmesa_util.a"
+check_v3d_tree_libs() {
+  local tree=${MESA_V3D_TREE:-} l lack="" bad=warn
+  [ -n "$tree" ] && [ -d "$tree/build-v3d" ] || return 0
+  tree=${tree%/}
+  for l in $V3D_TREE_LIBS; do
+    [ -f "$tree/build-v3d/$l" ] || lack="$lack $l"
+  done
+  if [ -z "$lack" ]; then
+    line ok MESA_V3D_TREE_libs "$tree/build-v3d"
+    return
+  fi
+  [ "${GATE_FULL_RUN-}" = 1 ] && bad=missing
+  line "$bad" MESA_V3D_TREE_libs "missing:$lack in $tree/build-v3d: build them with ninja -C $tree/build-v3d$lack (tools/v3d/README.md, Set up once); the v3d job_check and check71 rows would fail to link"
+}
+
+# MESA_ETNA_TREE: the Mesa 26.2.1 etnaviv tree of the ST Vivante gate rows
+# (tools/vivante/gate_st.sh, gen_shader_table.py --st; issues #7, #1281). It
+# is validated by tools/vivante/mesa-etna-build.sh --check, which takes the
+# directory that holds mesa-26.2.1 (the tree's parent) and prints the tree it
+# found; that must be the tree named. Never a pass when unset or incomplete:
+# a `warn` gap line with the hint, like V3D_SHC (the rows are a named gap).
+check_mesa_etna_tree() {
+  local tree=${MESA_ETNA_TREE-} out hint
+  hint="build it with tools/vivante/mesa-etna-build.sh (tools/vivante/README.md, \"Building it\"), then export MESA_ETNA_TREE=<dir>/mesa-26.2.1 (tools/cts/deps-env.sh --present does); the ST hwdb, golden-stream and shader-table rows would gap"
+  if [ -z "$tree" ]; then
+    line warn MESA_ETNA_TREE "missing: unset: $hint"
+    return
+  fi
+  tree=${tree%/}
+  if out=$("$(dirname "$0")/vivante/mesa-etna-build.sh" --check "$(dirname "$tree")" 2>&1) &&
+     [ "$out" = "MESA_ETNA_TREE=$tree" ]; then
+    line ok MESA_ETNA_TREE "$tree"
+  else
+    line warn MESA_ETNA_TREE "missing: $tree is not a complete tree (${out:-no output}): $hint"
+  fi
+}
+
 check_pkgconfig() {
   local m out
   if ! command -v pkg-config >/dev/null 2>&1; then
@@ -615,7 +729,79 @@ check_gate_disk() {
   fi
 }
 
+# Free disk for a full gate (docs/ci.md 3.8): the filesystem of CARGO_TARGET_DIR
+# (default ~/.cache/yakogl/ci-target) and of the repository's build/ directory
+# each need YAKOGL_GATE_MIN_FREE_GB (default 220, measured by walk-fit and
+# disk-map without pruning). With YAKOGL_CHECK_PRUNE=1 (tools/check.sh prunes
+# each row's private directories) the default is YAKOGL_GATE_MIN_FREE_GB_PRUNED
+# (default 50: walk-final's peak of about 37 GB at 84841e6d plus a 13 GB
+# margin). An explicit YAKOGL_GATE_MIN_FREE_GB overrides both defaults. A
+# shortfall is `warn` unless YAKOGL_GATE_MIN_FREE_GB is set or GATE_FULL_RUN=1,
+# then `missing`; picking the pruned default is not an explicit setting.
+check_disk() {
+  local def=220 how="without pruning" min bad=warn d probe kb gb name root
+  if [ "${YAKOGL_CHECK_PRUNE-}" = 1 ]; then
+    def=${YAKOGL_GATE_MIN_FREE_GB_PRUNED:-50}
+    case $def in ''|*[!0-9]*) def=50 ;; esac
+    how="with YAKOGL_CHECK_PRUNE=1"
+  fi
+  min=${YAKOGL_GATE_MIN_FREE_GB:-$def}
+  [ -n "${YAKOGL_GATE_MIN_FREE_GB-}" ] && bad=missing
+  [ "${GATE_FULL_RUN-}" = 1 ] && bad=missing
+  case $min in ''|*[!0-9]*) min=$def ;; esac
+  root=$(cd "$(dirname "$0")/.." && pwd)
+  for d in "${CARGO_TARGET_DIR:-$HOME/.cache/yakogl/ci-target}" "$root/build"; do
+    probe=$d
+    while [ ! -d "$probe" ] && [ "$probe" != / ] && [ "$probe" != . ]; do
+      probe=$(dirname "$probe")
+    done
+    name=disk
+    case $d in */build) name=disk-build ;; esac
+    kb=$(df -Pk "$probe" 2>/dev/null | awk 'NR==2 {print $4}')
+    case $kb in
+      ''|*[!0-9]*) line warn "$name" "cannot read the free space of $probe" ;;
+      *)
+        gb=$((kb / 1048576))
+        if [ "$gb" -ge "$min" ]; then
+          line ok "$name" "$gb GB free, need $min GB $how ($d); a full gate needs about ${YAKOGL_GATE_MIN_FREE_GB:-220} GB without pruning, about ${YAKOGL_GATE_MIN_FREE_GB_PRUNED:-50} GB with YAKOGL_CHECK_PRUNE=1"
+        else
+          line "$bad" "$name" "$gb GB free on the filesystem of $d, a full gate needs about $min GB $how (YAKOGL_GATE_MIN_FREE_GB)"
+        fi ;;
+    esac
+  done
+}
+
+# The locale the environment names must be installed. LC_ALL wins over
+# LC_CTYPE over LANG; the first of the three that is set (an empty value
+# names nothing, as on every other consumer of these variables) is the
+# name compared with `locale -a`, case-insensitively and with utf8 and
+# UTF-8 the same. C, POSIX and C.* are built into every C library and
+# need no installation. Without a locale command the name cannot be
+# told, so nothing is reported.
+check_locale() {
+  local v var="" val="" want have
+  for v in LC_ALL LC_CTYPE LANG; do
+    if [ -n "${!v-}" ]; then
+      var=$v val=${!v}
+      break
+    fi
+  done
+  case $val in
+    "" | C | POSIX | C.*) return ;;
+  esac
+  command -v locale >/dev/null 2>&1 || return
+  want=$(printf '%s' "$val" | tr '[:upper:]' '[:lower:]' | sed 's/utf-8/utf8/')
+  have=$(locale -a 2>/dev/null | tr '[:upper:]' '[:lower:]' | sed 's/utf-8/utf8/')
+  if printf '%s\n' "$have" | grep -qxF -- "$want"; then
+    line ok locale "$var=$val"
+  else
+    line missing locale "$var=$val is not an installed locale (locale -a does not list it; the tools rows of tools/check.sh would fail on it): export LC_ALL=C, or install the locale"
+  fi
+}
+
 run_checks() {
+  check_locale
+  check_disk
   check_gate_disk
   check_cargo
   check_rustup_target aarch64-unknown-none
@@ -632,6 +818,11 @@ run_checks() {
   check_lz4
   check_dtc
   check_xcc
+  check_aarch64_gcc
+  check_zephyr_sdk
+  check_v3d_shc
+  check_v3d_tree_libs
+  check_mesa_etna_tree
   check_pkgconfig
   check_mali_csffw
   check_glmark2_src
@@ -642,6 +833,8 @@ run_checks() {
   check_env_tree HAL_NXP_DIR zephyr/module.yml file
   check_env_tree ZEPHYR_WS .west/config file
   check_env_tree PCO_SHC pco_shc exe
+  check_env_tree DEQP_GLES2_TEST_DIR conditionals.test file
+  check_env_tree DEQP_ES2_PROGRAMS index.tsv file
 }
 
 # ---------------------------------------------------------------------------

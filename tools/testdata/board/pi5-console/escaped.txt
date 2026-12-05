@@ -1,0 +1,1 @@
+\r\n1.23 RPi: BOOTLOADER release VERSION:fixture DATE: 2026/11/28 TIME: 00:00:00\r\n2.01 Loading 'yakogl-con71.bin' to 0x00000000 offset 0x200000 size 0x400000\r\n\\x1b[0m\\x00\\x07*** Booting Zephyr OS build v4.2.0 ***\r\nboard: PM watchdog resets the SoC ~50 s after boot\r\nrpi5_mbox: fixture\ttab, a backslash \\ kept, café, byte \\xff\r\nrpi5_mbox: done (fixture)\r\n

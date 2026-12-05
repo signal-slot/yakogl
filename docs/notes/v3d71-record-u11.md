@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1.10: the draw-index shader record and FEP depth writes (U11, host part)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e4499`, `c47e81bd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Answers the host-readable part of `docs/notes/pre-study-rpi5.md` U11 (row at
 line 580): (1) how the 7.1.10 record `GL Shader State Record Draw Index` fits
 our fixed three programs (coordinate, vertex, fragment) per GL program;
@@ -222,6 +224,20 @@ can exercise the flag and 0 is right for all six.
   not to P9: run a `gl_FragDepth` draw with the flag 0 and 1 and compare the
   readback — a difference with `disable_ez` set would be the flag's whole
   effect. Until then the table keeps 0, which is Mesa's value.
+
+**The board's answer (board71b, 2026-12-02): confirmed for the record
+layout.** The gl_test image built from origin/main `49dea89a` ran on the
+Pi 5 with the product library recording through the 7.1 table: all six cases
+PASS (`6 of 6 cases passed`), case 5 included, with `jobs 27 submitted, 27
+completed (last rc 0)`, failed 0, MMU faults 0, hung none (record
+`records/rpi5/20261202-2103-gltest-49dea89a-17dcff80`, gitignored; replay row
+N8 of `tools/board_selftest.sh`, commit `cf5b732e1`). Case 5's job
+completing and its readback matching show the D0 shader-record layout is
+read as written. The FEP flag (item 4) is not decided by these cases and
+stays at Mesa's 0; only the `dEQP-GLES3` fragdepth A/B run in P13 can
+show its effect. The earlier run (2026-11-27, image `85afd0cf`, record
+`20261127-1119-gltest71-85afd0cf`) had submitted no job: the product build
+refused every draw by name (`table71::REF_NO_RECORDING`).
 
 ## 6. Left open, for the planner
 

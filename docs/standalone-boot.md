@@ -44,14 +44,14 @@ boards on 2026-10-05; the records are
 
 ## Summary
 
-| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 |
-|---|---|---|---|
-| The image | a file on the eMMC's user-area partition 1 (ext4) | the same | a file on the SD card's FAT boot partition |
-| What loads it | U-Boot: `ext4load mmc 0:1`, `go 0x82000000` | U-Boot: `ext4load mmc 2:1`, `go 0x60000000` | the firmware: `kernel=` in `config.txt` |
-| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) |
-| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) |
-| Default forever (the product) | `default <image> forever`, a person present | the same | the same |
-| Undo of "forever" without Linux | at the U-Boot prompt: `setenv yako_default; saveenv; boot` (serial bridge or a person) | the same; no UART on the board, so **a person** with a cable | **a person**: the SD card in a PC, `config-linux.txt` over `config.txt` |
+| | Verdin AM62P | Verdin iMX8M Plus | Raspberry Pi 4 | Armadillo-X2 (**design, not run**) |
+|---|---|---|---|---|
+| The image | a file on the eMMC's user-area partition 1 (ext4) | the same | a file on the SD card's FAT boot partition | a file in `/var/tmp/yakogl` on the eMMC's partition 5 (btrfs, subvolume `tmp`) |
+| What loads it | U-Boot: `ext4load mmc 0:1`, `go 0x82000000` | U-Boot: `ext4load mmc 2:1`, `go 0x60000000` | the firmware: `kernel=` in `config.txt` | U-Boot 2020.04-at30: `load mmc 2:5`, `go 0x60000000` |
+| One boot, then Linux | `BOARD_BOOT=uboot-mmc board.sh am62p run` | `BOARD_BOOT=uboot-mmc board.sh imx8mp run` | `board.sh pi4 run` (tryboot) | `BOARD_BOOT=uboot-mmc board.sh x2 run` (to be written) |
+| Default for N boots, then Linux by itself | `board.sh am62p default <image> N` | `board.sh imx8mp default <image> N` | not possible (no boot count in the firmware) | `board.sh x2 default <image> N` (to be written), only while ABOS's `upgrade_available` is 0 |
+| Default forever (the product) | `default <image> forever`, a person present | the same | the same | the same |
+| Undo of "forever" without Linux | at the U-Boot prompt: `setenv yako_default; saveenv; boot` (serial bridge or a person) | the same; no UART on the board, so **a person** with a cable | **a person**: the SD card in a PC, `config-linux.txt` over `config.txt` | at the U-Boot prompt over the serial bridge (`target:x2-console`): `setenv yako_default; saveenv; boot` |
 
 (`board.sh` is `tools/board.sh`.) `default` reboots nothing. It prints the
 exact undo before it changes anything. `forever` refuses unless
@@ -135,6 +135,12 @@ board (`findmnt -T /var/yakogl`: device, mount point, FSROOT) instead of
 assuming it, and refuses unless the device is the partition U-Boot reads
 (`/dev/mmcblk0p1` = `mmc 0:1` on the AM62P, `/dev/mmcblk2p1` = `mmc 2:1` on
 the i.MX8MP).
+
+On the i.MX8MP with `uboot-mmc` the stage directory is `/boot/yakogl` instead
+(`findmnt -T /boot`, `/boot` on the same partition, else the run dies before any
+write): the runner prints an `UNDO:` line before each write, makes the directory
+itself, refuses a `/boot/yakogl` that already exists, and removes the file and
+the directory again, also on failure.
 
 `board.sh <board> install` writes the hook in one env write and saves the
 whole env first. If a board has a hook of another version, `install` replaces
@@ -299,6 +305,34 @@ each file once (it renames it after the final ACK) and refuses a file staged
 more than `--max-age` seconds ago, so a later reboot by anyone gets "File not
 found" and boots Linux. Its log is the only witness of the U-Boot leg on the
 i.MX8MP, which has no UART.
+
+## Armadillo-X2
+
+**Design, not run.** Nothing in this section has run on the board. The
+facts, each with its source in Atmark's U-Boot 2020.04-at30 or in the
+board's read-only Linux survey, are in `docs/notes/x2-uboot-boot.md`. The X2
+rows so far are kexec-dev development runs; none of them is a `uboot-mmc`
+row.
+
+The route is the Verdin iMX8M Plus's above, with these differences:
+
+| | Verdin iMX8M Plus | Armadillo-X2 |
+|---|---|---|
+| Boot loader | Toradex U-Boot 2024.07 | Atmark U-Boot 2020.04-at30, under Armadillo Base OS (ABOS) |
+| Where Linux stages the file | `/boot/yakogl` (ext4, `mmc 2:1`) | `/var/tmp/yakogl`: btrfs subvolume `tmp` of `mmcblk2p5`, U-Boot's `mmc 2:5`, path `/tmp/yakogl/<file>`. Fallback: `/var/log/yakogl` (ext4, `mmc 2:3`, 50 MiB) |
+| Load command | `ext4load` | `load` (generic; it reads btrfs, zstd included), or `ext4load` for the fallback |
+| Start | `dcache off; icache off; go 0x60000000` | the same |
+| Environment | `fw_setenv` | `fw_setenv`, from `/etc/fw_env.config`, into the active eMMC boot partition at 0x3FE000 and 0x3FA000. The boot loader's bytes are not touched |
+| The OS's boot count | Torizon's `bootcount` and `altbootcmd` | ABOS's: `bootcount` in the env, counted only while `upgrade_available` is set; `bootlimit=3`; `altbootcmd` runs `rollback`. The hook runs only while `upgrade_available` is 0 and deletes `bootcount` before its `saveenv` |
+| U-Boot's watchdog at `go` | WDOG1, 60 s | WDOG1, **10 s**: the load and the image's early start must fit in it |
+| Display at `go` | MEDIAMIX off | no video driver. MEDIAMIX is on, HDMIMIX and the HDMI PHY are off, so there is nothing to adopt and HDMI comes up from cold (`driver/docs/x2-hdmi-cold.md`) |
+| Console | none on the farm | UART2 through a TCP serial bridge (`target:x2-console`); a person or the bridge can undo `forever` |
+| Record | SNVS LPGPR0..3 | LPGPR1..3. LPGPR0 is U-Boot's POST word (`dead0002`) and is never written |
+
+The steps are those of the Verdin iMX8M Plus in "On the boards". They wait
+for two things from plan #424: the X2 backend of `tools/board.sh` (item B)
+and the first session at the U-Boot prompt (item C). The note's last section
+lists what that session checks.
 
 ## Raspberry Pi 4
 
@@ -495,6 +529,63 @@ ran `rpi5_wdog` and `rpi5_dtb` through `tools/board.sh pi5`:
 | the time from the tryboot reboot to Linux | about 3 min to the login prompt after `rpi5_wdog` (30 s fed, then the reset); `board.sh` reads `back_after` 218 s and 221 s after `rpi5_dtb` (the watchdog resets ~40 s after boot) and 446 s after `rpi5_wdog`, whose run waits out the 420 s bound first |
 | staging | copying the 45 KB image, writing `tryboot.txt` and reading both back took 3 to 6 min of the run (the card's slow writes and `sync`) |
 
+### Standalone boot from the SD card (no host): what is needed and what exists
+
+Nothing below was run on a board; this is a plan, written 2026-12-04 from
+`docs/notes/rpi5-deqp-glmark2.md`, `docs/notes/rpi5-gl-scanout.md` and the
+`pi5` arm of `tools/board.sh` (read only). Every step is marked **done**
+(exists and was measured on the Pi 5), **untested** (code or facts exist, no
+Pi 5 run of this step) or **todo** (nothing exists). The tryboot runs above
+are measured; a boot with no host is not.
+
+**The firmware files on the boot partition.** The Pi 5 has no `start4.elf`,
+`fixup4.dat` or `bootcode.bin`: the boot loader is in the SPI EEPROM and the
+VideoCore firmware and the TF-A BL31 come with it (BL31 enters the image at
+EL2, see the table above). The card needs only what the firmware reads from
+its first FAT partition, which a Raspberry Pi OS Lite (64-bit) card already
+has: `config.txt`, the Pi 5's DTB (`bcm2712-rpi-5-b.dtb`) with
+`overlays/`, and `cmdline.txt` (left as it is; Zephyr ignores it). No
+`armstub8-2712.bin` and no `kernel_2712.img` is needed for our image.
+
+**`config.txt` and the kernel name.** The same three lines as `tryboot.txt`
+above, now in `config.txt` itself (`[all]`):
+
+```ini
+[all]
+kernel=yakogl-default.bin
+enable_uart=1
+uart_2ndstage=1
+```
+
+`kernel=` must name our file because the Pi 5's default is `kernel_2712.img`;
+there is no `arm_64bit` line. The image is `zephyr.bin` of the `rpi_5` build,
+linked at 0x200000 and loaded there by the firmware (measured, U6).
+
+| step | state |
+|---|---|
+| Tryboot run of an `rpi_5` image from the SD card (`board.sh pi5 run`), end line read on the UART, Linux back | **done** (2026-11-19 `rpi5_wdog`, `rpi5_dtb`; gl_test 6 of 6 at `cf5b732e1`) |
+| Boot loader reads `kernel=` from `tryboot.txt`, loads at 0x200000, passes the DTB in x0 | **done** (measured above) |
+| Same `kernel=` line in `config.txt`, boot at power-on with no `tryboot` flag | **untested** (`board.sh pi5 default <image> forever` is meant to write it, with a person at the board; never run on the Pi 5) |
+| The image arms the BCM2712 `pm` watchdog first, so a hung image resets the SoC | **done** (`rpi5_wdog`: reset 30 s after boot, loader restarted within 10 s) |
+| What the reset boots when `config.txt` names our image: the same image again (a boot loop of one run per `RPI_WDOG_HOLD_S`) | **untested**; a product image needs a watchdog fed only while healthy, as on the Pi 4 ("Default: forever only, with a person") |
+| A reset that returns to Linux for recovery (the `tryboot` flag surviving the watchdog reset) | **todo**: no code, and whether the flag survives is unmeasured |
+| `gl_test` as the standalone image (96 MiB window, `uart10` record, no screen) | **untested** (passes through tryboot; the end line is the verdict) |
+| A dEQP image (`pi5-deqp-images.sh`, 256 MiB window, 240 s lifetime tied to the watchdog hold) | **untested** as standalone; the images link `-Werror`; board runs are plan #430's items 10 to 12 and are not recorded here. One image is one `kernel=` file, so the 31-image tree is 31 boots with a changed `kernel=` line each |
+| glmark2 image (288 MiB window, to 0x12200000, 9.4 MB of data linked in) | **untested**: builds `-Werror` with the board layer's BCM2712 arm; no board run; the boot partition must hold the image (`board.sh` checks twice its size free) |
+| A rendered frame on HDMI by the image itself (`rpi5_gl_scanout`) | **todo**: status plan, G1 to G5 not built on a board; the images above have no screen |
+| Reading the result with no host: `uart10` (3-pin debug connector, 115200 8N1) on a serial console | **done** for `board.sh` (it reads the console); **untested** as a boot with no `board.sh` |
+| HDMI via the NanoKVM (1920x1080 screenshots) | confirmation only, never proof: **untested**, and no current image draws a verdict on HDMI |
+| Restoring Linux (remove `yakogl-default.bin`, `nodefault` / put back `config-linux.txt`) | **untested** on the Pi 5; the Pi 4's flow is the model |
+| A card built from the repository (our `config.txt` and image on a clean boot partition, not a stock Pi OS card) | **todo** |
+
+How the result is read when there is no host: the images print their record
+and end line (`v3d_clear: PASS`/`FAIL`, the deqp and gl_test end lines, a
+`yk-record:` line) over `uart10`, and that console is the verdict. The Pi 5
+has no remote power or reset, and nothing here changes that: a hung image
+without a watchdog needs a person. The NanoKVM can show that the board
+reached a display state, never that a test passed. Registers and byte
+read-backs are the verdict for scanout (`rpi5-gl-scanout.md`).
+
 ## NanoPC-T6
 
 The NanoPC-T6 (RK3588, Mali-G610) has no boot loader step of ours: its
@@ -506,6 +597,12 @@ the per-stage procedures are in `driver/docs/nanopc-t6-mali.md` ("Z1",
 section is the overview.
 A kexec run is a development result, as `driver/tools/kexec-zephyr/README.md`
 says.
+A second development route starts the same image with no Linux before it:
+U-Boot's `go` on an image read from the eMMC, typed at the U-Boot prompt by
+`driver/tools/uboot-t6/prompt-go.sh`. On 2026-11-24 the five probes, the
+display from cold (`t6_cold`) and the triangle image passed on it
+(`tools/cts/RESULTS.md`, "Mali: NanoPC-T6 on Zephyr (by U-Boot's `go`)").
+U-Boot starting the image by itself, with nothing typed, is not done.
 
 ### The boot form
 
@@ -624,6 +721,268 @@ own mini-UART driver, which keeps the baud rate the firmware set
 The board is not a farm resource yet; the first run is day one of
 `docs/notes/pre-study-rpi-zero-2w.md` section 6.
 
+## Toradex Verdin iMX95
+
+The Verdin iMX95 (NXP i.MX 95, six Cortex-A55, Mali-G310) on the Mallow
+carrier, with the owner's Toradex Capacitive Touch Display 10.1" LVDS on
+X12. The board arrived on 2026-11-24. **What has run on it** (the owner's
+session, 2026-11-25, images of main `bd6cd44938a7`): the probes
+`imx95_wdog`, `imx95_scmi`, `imx95_ident`, `imx95_fw` and `gl_test` on
+read-back, through the U-Boot route below typed at U-Boot's prompt (not
+through `tools/board.sh imx95`, not from the boot command); all ran to their
+end and the board came back to Linux each time (results:
+`docs/notes/pre-study-imx95.md` section 6, `tools/cts/RESULTS.md`). **The
+display has not run**: no image of ours has driven the X12 panel. What is
+built: `tools/check.sh` builds `examples/triangle` for
+`verdin_imx95/mimx9596/a55` (row `zephyr  verdin_imx95 examples/triangle
+image (Mali-G310, built only), -Werror on our C files`), from the board
+`driver/boards/toradex/verdin_imx95`, which is derived from Zephyr's
+`imx95_evk` A55 board at the workspace pin, and the board glue
+`driver/zephyr/lib/board/verdin_imx95`. The image arms WDOG3 (below),
+brings the GPU up over SCMI behind `eglInitialize`, renders the triangle
+into a window in the Mali carve-out, and shows it on the Toradex Capacitive
+Touch Display 10.1" LVDS on the Mallow's X12 (`board_show()`: the window,
+1024x600, is copied into a 1280x800 screen buffer at the panel's top left,
+and the first show brings the display up cold,
+`driver/docs/imx95-display.md` section 4(b'); the X4 DSI display of section
+4(b) with `CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X4_DSI=y`). The route below is
+the one that ran, and the open questions at the end say what the first
+session answered.
+
+### The boot chain
+
+The sources are U-Boot's `doc/board/toradex/verdin-imx95.rst` and
+`board/toradex/verdin-imx95/` (u-boot `ece349ade297`), and the pin's
+`boards/nxp/imx95_evk/doc/index.rst` (zephyr `af17c0c8aa2a`).
+
+- The boot core is the Cortex-M33, not an A55. Its boot ROM, with the
+  EdgeLock Enclave (the ELE firmware container `mx95b0-ahab-container.img`),
+  loads the OEI, which trains the DDR (LPDDR4X firmware `lpddr4x*v202409.bin`),
+  then the **System Manager** (`m33_image.bin`, Toradex's `imx-sm-toradex`,
+  `config=verdin-imx95`). The System Manager configures isolation, starts the
+  A55, and from then on serves clocks, power domains, pins and sensors to the
+  other cores over SCMI. It keeps running for the whole life of the board,
+  whatever the A55 runs.
+- On the A55: U-Boot SPL, then TF-A BL31 (`nxp-imx/imx-atf`, `lf_v2.12`,
+  `PLAT=imx95`), then U-Boot proper ("SPL ---> ATF (TF-A) ---> U-Boot proper").
+  All of these are one `flash.bin` in the eMMC's boot partition (`mmc dev 0
+  1`, written from offset 0; the env's `update_uboot`). U-Boot's console is
+  LPUART1 (`serial@44380000`, Verdin UART_3), the same UART our image uses.
+- What must be on the board: that `flash.bin`, as Toradex ships the module.
+  Nothing of ours replaces any of it. Our image is one file that U-Boot
+  loads, as on the other two Verdins.
+
+### How U-Boot would start the image
+
+- The image is `zephyr.bin` with an AArch64 Image header, linked and loaded at
+  **0xd0000000** (`zephyr,sram`, 256 MiB, in
+  `verdin_imx95_mimx9596_a55.dts`), the address of the pin's `imx95_evk` A55
+  board and of its documented U-Boot route ("Option 2": `fatload mmc 1:1
+  0xd0000000 zephyr.bin`, then `dcache off; icache flush; go 0xd0000000`).
+- Toradex's U-Boot keeps the first 256 MiB of DRAM for the firmware (DRAM
+  from 0x80000000, its own from 0x90000000; TF-A and OP-TEE at 0x8a000000,
+  64 MiB) and uses 0x90400000 (`kernel_addr_r`, `loadaddr`) to 0x9c800000
+  (`ramdisk_addr_r`) for its loads; it relocates itself below 4 GiB. 0xd0000000
+  to 0xdfffffff is clear of those and below 4 GiB on every module size (U-Boot
+  probes 2, 4, 8 or 16 GiB; its doc shows an 8 GB module).
+- **What ran on 2026-11-25**: Linux staged the image as a file under
+  `/var/yakogl` on the eMMC's root file system (partition 2, ext4); at
+  U-Boot's prompt, on the UART_3 console: `ext4load mmc 0:2 0xd0000000
+  <file>` (md5 compared), then `dcache off; icache flush; go 0xd0000000`.
+  No boot partition was written.
+- The product form is then the other Verdins' (above): `ext4load mmc <dev>:<part>
+  0xd0000000 /zephyr.bin && dcache off && icache off && go 0xd0000000`, and
+  the test form `BOARD_BOOT=uboot-mmc`: the one-shot hook of
+  `tools/uboot-netboot-lib.sh` in front of the board's `bootcmd` (mainline's is
+  `bootflow scan -b`), the file staged by Linux under `/var/yakogl`. `go`, not
+  `booti`, for the reason in "What the image does on a `go` entry": `booti`
+  moves an image with `text_offset` 0 to the start of DRAM. The runner is
+  `tools/board.sh imx95` (`BOARD_BOOT=uboot-tftp`, its default, or
+  `uboot-mmc`): the other Verdins' hook and sequence with `NB_MMC=0:1`,
+  `MMC_PART=/dev/mmcblk0p1` (the AM62P's; `mmc_where` refuses another mount),
+  the window `0xd0000000`..`0xe0000000` (the DTS's `zephyr,sram`), the
+  marker `verdin_imx95: WDOG3 armed`, and the record of the next section.
+- The development route `kexec-dev` (`driver/tools/kexec-zephyr`, as on the
+  Verdin iMX8M Plus and the NanoPC-T6) carries over in its form: Linux loads
+  the image at 0xd0000000 with `kexec_load` and jumps. The Verdin iMX95's
+  Linux has a CMA pool that may cover that address (`linux,cma`: 960 MiB
+  allocated from 0x80000000 to 0xff000000, `imx95-verdin.dtsi`); a
+  `crashkernel=` reservation there, as the iMX8M Plus's
+  `crashkernel=64M@0x60000000`, would be the clean form. Not tried, and not
+  possible on the board's image (2026-11-25: `CONFIG_KEXEC` not set).
+- At the end of a run the image resets through PSCI `SYSTEM_RESET` (TF-A,
+  which asks the System Manager), the way back to U-Boot and Linux. A
+  software timer takes that reset after `CONFIG_YAKOGL_VERDIN_IMX95_LIFETIME_S`
+  (the board layer's `YAKOGL_BOARD_LIFETIME_S`, 300 s, in an image with the
+  layer; else 60 s).
+- The watchdog is **WDOG3**, the A55 non-secure agent's
+  (`verdin_imx95_wdog.c` over the yakogl-drivers crate's `ip::wdog32`). The
+  image arms it first thing (`PRE_KERNEL_1` 0, before any other init hook)
+  for 60 s, with Linux's configuration for this module (`CS.INT` on, which
+  the System Manager's fault is), prints `verdin_imx95: WDOG3 armed: ...` and
+  `board: watchdog armed`, and a 1 s timer feeds it up to the lifetime and
+  while the board layer's alive window holds. A refusal resets through PSCI
+  at once; a PSCI reset that returns halts with interrupts off and WDOG3
+  bites. Its timeout is the System Manager's `FAULT_WDOG3` with
+  `reaction=sys_reset`, which on Toradex's System Manager pulls `WDOG_ANY`
+  to reset the PMIC: the whole board, System Manager included, boots again
+  as from power-on into U-Boot and Linux, and no SCMI power vote of the image
+  (the GPU's) survives. Sources and the comparison with WDOG4 and the System
+  Manager: `docs/notes/pre-study-imx95.md`, section 1.6.
+
+### The record without a console
+
+The Mallow has no console the farm can read yet (pre-study U7), and the
+i.MX8MP's sink, the SNVS LPGPR, has no counterpart the A55 can write: on
+the i.MX 95 the battery-backed block (BBNSM) belongs to the System
+Manager. The SM lends four of its eight general purpose registers: its BBM
+protocol (NXP vendor protocol 0x81) has BBM_GPR_SET (0x3: index, value;
+EXCLUSIVE needed) and BBM_GPR_GET (0x4: index -> value; GET needed;
+imx-sm-toradex 3aa8a77a `sm/rpc/scmi/rpc_scmi_bbm.c:746-829`), and
+Toradex's `verdin-imx95` configuration gives the A55's non-secure agent
+GPR4..7 at ALL (`configs/verdin-imx95.cfg:756-759`, generated
+`configs/verdin-imx95/config_scmi.h:453-456`) and none of GPR0..3, where
+the SM's own board code keeps its shutdown record, read and cleared at each
+SM boot (`boards/tdx-common/sm/brd_sm_tdx_common.c:52-53, 363-461`). Nothing
+in the SM touches GPR4..7 otherwise (`devices/MIMX95/sm/dev_sm_bbm.c:158-210`
+writes them only on request).
+
+- **The format** is the one record of every board
+  (`driver/rust/src/board/record.rs`): the four words of the image's last
+  `yk-record:` line, w0 (the `YK` magic) in GPR4, w3 in GPR7, so
+  `yakogl-tools record` decodes them as it decodes the SNVS words and the
+  console line. The store keeps the record's rule: GPR4 cleared first, then
+  w1..w3, then w0, so a store cut off half way never shows the new magic over
+  old words, and a reader that finds the magic can trust the rest.
+- **The writer** is the board layer's sink
+  (`driver/zephyr/lib/board/verdin_imx95/verdin_imx95_record.c`,
+  `CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM`, on with the layer); the messages
+  are the drivers crate's (`soc::imx95::bbm`, `yd_imx95_bbm_record_store`),
+  over the board's one SCMI channel. The layer stores with interrupts locked,
+  from any context, where the channel's lock cannot be waited for; on this
+  one core nobody can start an exchange then, so the store goes out at once
+  when nobody is in one (`verdin_imx95_scmi_idle`), else it waits as pending
+  for the next store, for `POST_KERNEL` (a breadcrumb stored before the
+  channel was up) or for `verdin_imx95_reset`, which flushes it first and,
+  from a thread, waits for the lock. The console line is printed either way;
+  a refusal prints one `verdin_imx95: record not stored in the BBM GPRs`
+  line with the GPR and the SM's status.
+- **The reader**: Linux's BBM driver knows BBM_GPR_GET but exports only the
+  RTC and the button (`drivers/firmware/arm_scmi/vendors/imx/imx-sm-bbm.c:338`,
+  `include/linux/scmi_imx_protocol.h:25`, at Linux 65e4fd94 and in
+  linux-toradex `toradex_6.18-2.1.x-imx` 851ac0f9 alike), and the GPRs sit
+  behind the SM, not in `/dev/mem`. So `tools/imx95_bbm_record.sh` sends the
+  same messages itself through the kernel's SCMI raw interface
+  (`/sys/kernel/debug/scmi/<n>/raw/message`,
+  `Documentation/ABI/testing/debugfs-scmi-raw`): `read` prints
+  `w0 w1 w2 w3`, `clear` zeroes GPR4 first, `probe` says whether the
+  interface is there. That interface exists only with
+  `CONFIG_ARM_SCMI_RAW_MODE_SUPPORT` and, so that the normal SCMI drivers keep
+  running, `CONFIG_ARM_SCMI_RAW_MODE_SUPPORT_COEX`; neither `imx_v8_defconfig`
+  nor `defconfig` of Toradex's tree sets them. `board.sh` pipes the script to
+  the board's `sh` as root (nothing is staged), clears the record before the
+  boot and keeps it as `bbm.txt` in the run directory after it, read as the
+  i.MX8MP's `snvs.txt` is. Without the interface a run reads the console
+  instead when `BOARD_UART` is set (`rec_sink=console only` in `meta.txt`) and
+  refuses (rc 3) when it is not. The image reads no selector, so `SEL` is
+  refused.
+- **Tests**: `driver/rust/src/soc/imx95/bbm_tests.rs` runs the store and the
+  load over the mock SM with AP-NS's rights (the order, the words decoded as
+  the console line's, DENIED and a store cut off half way);
+  `tools/imx95_bbm_record_selftest.sh` runs the reader against a fake SM (the
+  header words the Rust test pins, `read` and `clear` under `sh`, dash and
+  busybox); `tools/board_selftest.sh` runs `board.sh imx95` dry and replays
+  its verdicts from `bbm.txt` and from the console.
+- **For the board** (B1, B3): whether the board's kernel has the raw
+  interface (`board.sh imx95 status` runs `probe`); whether GPR4..7 outlive
+  WDOG3's fault, which resets the PMIC through `WDOG_ANY`, and PSCI
+  `SYSTEM_RESET` (the BBNSM is in the battery-backed domain; what powers it on
+  the Verdin through a PMIC reset is not read); and that the SM on the module
+  grants GPR4..7 as its source does (U1: a DENIED shows as the refusal line).
+
+### Open questions for sign-off
+
+1. **Can U-Boot start our image with the System Manager still serving
+   SCMI?** Answered on 2026-11-25: yes. `imx95_scmi` after `go` read 146
+   facts (agent 2 "AP-NS", implementation 0x23e, power domains 14, 13 and 3
+   off at entry), and `imx95_ident`, `imx95_fw` and `gl_test` powered the GPU
+   over the same channel. The System Manager runs on the M33 on its own, so it is still
+   there after `go`; the image's first SCMI messages (the LPUART1 pins and
+   clock, at `PRE_KERNEL`) go through the same channel U-Boot used (MU2,
+   shared memory at 0x445b1000; the same channel in Linux's `imx95.dtsi`).
+   To check on the board: that U-Boot leaves no message pending on that
+   channel, and that the System Manager's configuration for this module
+   (`imx-sm-toradex`, `verdin-imx95`) gives the A55 non-secure agent the
+   LPUART1 pins and clock and, for the GPU later, power domain 14 and the
+   GPU clocks.
+2. **The watchdog.** Answered on 2026-11-25: U-Boot leaves WDOG3
+   **stopped** at `go` (`imx95_wdog`: "wdog found CS 0x00002900 TOVAL
+   0x00000400 (stopped); armed rc 0 CS 0x000035e3 TOVAL 0x00001d4c timeout
+   60000 ms"); unfed, it reset the whole board after the 60 s (U-Boot SPL's
+   banner, then "LM Boot reason: fccu, origin: -1, errid: 19"); the PSCI
+   reset returns to U-Boot ("LM Boot reason: sw, origin: 0, errid: 0").
+   Toradex's U-Boot has no `wdt` command. The image arms WDOG3 itself
+   (above), so it does not depend on U-Boot's. What was to be checked: the armed line's
+   `CS`/`TOVAL` found (running with `TOVAL` 0xea6 if U-Boot left it so), the
+   poll counts and time of the arming, and a proof run that arms and never
+   feeds: WDOG3's timeout must reach the System Manager's fault (with
+   `CS.INT` set) and reset the board through `WDOG_ANY` back into Linux.
+3. **Caches at `go`.** Answered on 2026-11-25: `dcache off; icache flush`
+   (the pin's EVK route) works on this U-Boot; `icache off` was not tried.
+4. **The eMMC device and partition U-Boot reads**: answered on 2026-11-25:
+   the eMMC is `mmc 0`, partition 1 FAT (the boot files), partition 2 ext4
+   (Linux's root, where `/var` is); Linux stages the file under
+   `/var/yakogl`, U-Boot reads it with `ext4load mmc 0:2`. The boot areas
+   are 31.5 MiB each and not write-protected. `tools/board.sh imx95`'s
+   `NB_MMC=0:1` / `MMC_PART=/dev/mmcblk0p1` (the AM62P's) do not match this
+   layout and were not used.
+5. **The SoC package.** The board takes the 19x19 package's pin list
+   (`mimx9596avzxn-pinctrl.dtsi`, as `imx95_evk`); every pad the module's
+   Linux uses is in it and in the 15x15 one, so the console does not depend
+   on it, but the module's part is not confirmed.
+6. **The Mali-G310's bring-up** ran on 2026-11-25 (`imx95_ident`: `GPU_ID
+   0xac740001`, one shader core; `imx95_fw`: GLB 1.5.0; `gl_test`: 50 of 50
+   on read-back): the CSF firmware
+   is the T6's file (`MALI_CSFFW`; panthor loads
+   `arm/mali/arch<major>.<minor>/mali_csffw.bin` by the GPU_ID's
+   architecture, and linux-firmware's `arch10.12` file, the G310's, is the
+   `arch10.8` bytes, `docs/notes/pre-study-imx95.md`), the GPU is powered
+   over SCMI to the System Manager (`docs/notes/imx95-gpu-power.md`), and
+   from `GPU_ID` on the bring-up is the T6's
+   (`driver/zephyr/lib/board/verdin_imx95/verdin_imx95_mali.c`,
+   `yd_imx95_osal_up`). What the board answers on day one: the SM's
+   replies over the channel after U-Boot's `go`, the G310's identity words,
+   the firmware's GLB version.
+7. **The X12 LVDS display** is in the image, not run: the board layer's
+   first `board_show()` puts the backlight's pads (GPIO_IO06 as TPM5 channel
+   0, XSPI1_DATA4 as GPIO5_IO04) through the System Manager's pin control
+   and runs `yd_imx95_lvds_up`: DISPLAY and the LDB PLL over SCMI, the
+   display CSR, the interleaver, the DPU, the LDB and LVDS PHY 0, FrameGen0,
+   then the backlight (`driver/docs/imx95-display.md` section 4(b'),
+   `driver/zephyr/lib/board/verdin_imx95/verdin_imx95_lvds.c`). The console
+   then has `verdin_imx95: display: X12 LVDS, ...` and one `verdin_imx95:
+   display up: ...` line (the pixel clock, the LVDS CSR's words, TPM5's
+   rate) or `verdin_imx95: display stopped: ...` after the line that names
+   the step; the note's section 6 has the expected lines. What the board
+   answers: those lines, then whether the panel shows the triangle at its
+   top left on black. Before it, the probe `imx95_lvds_ids` (read only)
+   reads the X12 path's identity.
+8. **The X4 display** (with `CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X4_DSI=y`;
+   not this board's setup) is in the image, not run: the board layer's first
+   `board_show()` turns the LPI2C2 and LPI2C3 clocks on over SCMI,
+   initialises Zephyr's `nxp,lpi2c` buses and the module's PCAL6416A
+   (`nxp,pcal6416`; all three are `zephyr,deferred-init` in the board's
+   devicetree, nothing touches them at boot), drives `GPIO_10_DSI`
+   (expander line 3) low, puts TPM6 channel 2 on its pad, and runs
+   `yd_imx95_display_up`: the twelve steps of `driver/docs/imx95-display.md`
+   section 4(b) over the same SCMI channel as the GPU
+   (`driver/zephyr/lib/board/verdin_imx95/verdin_imx95_display.c`,
+   `verdin_imx95_scmi.c`). The console then has one `verdin_imx95: display
+   up: ...` line (pixel clock, lane rate, the bridge's `IRQ_STAT`) or
+   `verdin_imx95: display stopped: ...` after the line that names the step.
+   What the board answers on day one: that line, then whether the panel
+   shows the triangle at its top left on black.
+
 ## On the boards
 
 In order; stop at the first step that prints something else.
@@ -686,6 +1045,29 @@ In order; stop at the first step that prints something else.
 2. `forever`: **a person** at the board.
    `BOARD_PERSON_PRESENT=1 tools/board.sh pi4 default <zephyr.bin> forever`,
    reboot, watch the panel or the UART; undo with the card in a PC.
+
+### Verdin iMX95
+
+The first session (2026-11-25) did not use `board.sh`: it typed the route
+of "Toradex Verdin iMX95" above at U-Boot's prompt (the file staged by
+Linux under `/var/yakogl`, `ext4load mmc 0:2`, `dcache off; icache flush;
+go 0xd0000000`). The board's kernel has no SCMI raw interface, so step 1
+below reports `no SCMI raw interface` and the console is the only record;
+`NB_MMC`/`MMC_PART` (now `0:1`, `/dev/mmcblk0p1`) would have to name partition 2 for
+this layout. The order with `board.sh`, not yet run:
+
+1. `tools/board.sh imx95 status`: the hook variables and `install: absent`,
+   the staging directory's mount (`/dev/mmcblk0p1` expected), then
+   `raw: /sys/kernel/debug/scmi/<n>/raw` or `no SCMI raw interface` and the
+   BBM record. Without the interface the console (`BOARD_UART`) is the only
+   record until the kernel has `CONFIG_ARM_SCMI_RAW_MODE_SUPPORT_COEX`.
+2. `tools/board.sh imx95 install`, then `status`: `install: ok`.
+3. `BOARD_BOOT=uboot-mmc tools/board.sh imx95 probe <logdir>`: `rc=0
+   verdict=probe_ok boot=uboot-mmc row boot_verdict=probe_ok`, as on the
+   i.MX8MP.
+4. `BOARD_BOOT=uboot-mmc tools/board.sh imx95 run <zephyr.bin> <logdir>`:
+   `boot_verdict=cycled` and the image's record from `bbm.txt`
+   (`result=record:<KIND>`), or from the console with `BOARD_UART` set.
 
 ### NanoPC-T6
 

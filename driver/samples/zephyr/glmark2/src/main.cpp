@@ -38,6 +38,9 @@
  *                      wait), "absent" when the driver was built without
  *                      CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES; "absent" on the
  *                      GC7000. Measured with the cycle counter (k_cycle_get_64).
+ *                      The line's last field is "g N.NNN ms": the last update's
+ *                      elapsed time (the interval from the scene's previous
+ *                      update() to its last; 0 when the scene had one frame).
  *   the draw steps     after it, one "glmark2-steps:" line: the mean
  *                      microseconds per frame of each step the library times
  *                      inside a draw (src/draw_steps.rs, totalled by the
@@ -77,6 +80,19 @@
  * GL_ERROR record for error K after GLMARK2, which becomes the run's last
  * record (record.rs, GL_ERROR: the code, the entry, the FNV-1a of the entry
  * point's name, every error raised as a 32-bit count).
+ *
+ * The list at the end (driver/docs/glmark2.md, "The list at the end"): after
+ * the score banner one block, worded by the driver crate
+ * (board::glmark2_list): the score lines, the entries two a line (index, a
+ * short name, ran with the FPS, failed with the step, unsupported, no end),
+ * then each distinct failure reason once with the entries that share it.
+ * From its score line to board_finish's last line it fits the record screen
+ * over the 800x600 window of a board read from its screen alone (the
+ * NanoPC-T6). The first GL errors by name are printed before it. The list
+ * part as it stands is also kept as text for a run that ends without
+ * board_finish: board_last_lines() prints it, the entry running last "no
+ * end", from that board's fatal error handler and watchdog timer, and from
+ * main() after a throw.
  *
  * The per-scene values for a runner without a console (the i.MX8MP,
  * docs/notes/imx8mp-gm-record.md): with the selector YK_RECORD_GM_SEL | t <<
@@ -180,6 +196,10 @@ struct FrameCost {
     uint64_t steps0[OSAL_DRAW_STEPS] = {};
     uint32_t untimed0 = 0;
     uint64_t gl = 0, swap = 0, show = 0, frame = 0; /* cycles */
+    /* the last update's elapsed time: the cycles from the scene's previous
+     * update() to its last (the interval glmark2's animation advances by);
+     * t_upd_prev 0: no earlier update in the scene */
+    uint64_t t_upd_prev = 0, g = 0;
 #if defined(CONFIG_YAKOGL_GPU_V3D)
     /* jobs completed during the scene's frames; the times of the last one
      * completed in each frame that completed any (job_frames of them) */
@@ -223,7 +243,9 @@ constexpr uint32_t KICK_BOUND_US = 100;
 #endif
 FrameCost s_cost;
 
-#if defined(CONFIG_YAKOGL_GPU_V3D)
+/* V3D 7.1 (Raspberry Pi 5): the 7.1 table has no counters (v3d_counters and
+ * the rest are the 4.2 backend's), so the line reads "absent". */
+#if defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)
 /* The V3D backend's counters (src/v3d/backend.rs, cumulative since init; no C
  * header declares them). docs/notes/glmark2-scene-counters.md. */
 extern "C" {
@@ -317,7 +339,8 @@ struct SceneCounters {
     }
 };
 #endif
-#if defined(CONFIG_YAKOGL_GPU_V3D) || defined(CONFIG_YAKOGL_DRV_GPU_PVR)
+#if (defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)) || \
+    defined(CONFIG_YAKOGL_DRV_GPU_PVR)
 SceneCounters s_ctr0; /* read at the scene's first frame (log_scene_info) */
 #endif
 
@@ -693,7 +716,9 @@ public:
 
 /* The stream Log::init hands every log line to (upstream log.cc, extra_out):
  * while armed, it keeps why the first "Error: " line says a setup failed
- * (yd_record_glmark2_why). The upstream lines still go to std::cerr. */
+ * (yd_record_glmark2_why), and that line with the one after it, which holds
+ * a shader's log (the glmark2-list: line's reason). The upstream lines still
+ * go to std::cerr. */
 class SetupErrors : public std::streambuf
 {
 public:
@@ -701,6 +726,8 @@ public:
     {
         armed_ = true;
         why_ = YK_RECORD_GLMARK2_WHY_NO_ERROR;
+        error_.clear();
+        error_lines_ = 0;
         n_ = 0;
     }
     /* Ends the window: a last line without its newline counts too. */
@@ -710,6 +737,8 @@ public:
         armed_ = false;
         return why_;
     }
+    /* The first error line and the line after it, '\n' between. */
+    const std::string &error() const { return error_; }
 
 protected:
     int_type overflow(int_type c) override
@@ -728,15 +757,28 @@ protected:
 private:
     void line_end()
     {
-        if (armed_ && why_ == YK_RECORD_GLMARK2_WHY_NO_ERROR && n_ != 0) {
-            why_ = yd_record_glmark2_why(line_, n_);
+        if (armed_ && n_ != 0) {
+            if (why_ == YK_RECORD_GLMARK2_WHY_NO_ERROR) {
+                why_ = yd_record_glmark2_why(line_, n_);
+                if (why_ != YK_RECORD_GLMARK2_WHY_NO_ERROR) {
+                    error_.assign(line_, n_);
+                    error_lines_ = 1;
+                }
+            } else if (error_lines_ == 1) {
+                error_ += '\n';
+                error_.append(line_, n_);
+                error_lines_ = 2;
+            }
         }
         n_ = 0;
     }
 
     bool armed_ = false;
     uint32_t why_ = YK_RECORD_GLMARK2_WHY_NO_ERROR;
-    char line_[160];
+    std::string error_;
+    unsigned int error_lines_ = 0;
+    /* a link error line holds the whole log: the Mali's is about 300 characters */
+    char line_[512];
     size_t n_ = 0;
 };
 
@@ -1060,17 +1102,75 @@ void store_perf_page()
 }
 #endif /* GM_PERF */
 
+/* ---- the list at the end (glmark2-list:) -------------------------------- */
+
+/* One benchmark-list entry that reached its set-up, as the list words it
+ * (board::glmark2_list in the driver crate; driver/docs/glmark2.md, "The
+ * list at the end"). */
+struct ListEntry {
+    uint32_t entry = 0;
+    uint32_t result = YD_GM_LIST_NO_END; /* until the entry ends */
+    uint32_t fps = 0;
+    uint32_t why = YK_RECORD_GLMARK2_WHY_NO_ERROR;
+    std::string info;  /* upstream's info_string(); "[name]" before the set-up */
+    std::string error; /* glmark2's first error lines in the set-up */
+};
+
+/* The lines of the block that ends the run (`end`) or, with `end` null, of
+ * the list part alone, in order, each to `f(line)`; `list`'s last
+ * YD_GM_LIST_MAX entries. */
+template <typename F>
+void block_lines(const struct yd_gm_end *end, const std::vector<ListEntry> &list, F f)
+{
+    const size_t first = list.size() > YD_GM_LIST_MAX ? list.size() - YD_GM_LIST_MAX : 0u;
+    std::vector<struct yd_gm_list_scene> c;
+    for (size_t i = first; i < list.size(); i++) {
+        const ListEntry &e = list[i];
+        c.push_back({e.info.data(), e.info.size(), e.error.data(), e.error.size(), e.entry,
+                     e.result, e.fps, e.why});
+    }
+    for (size_t k = 0;; k++) {
+        char line[YD_GM_LIST_COLS + 1];
+        const int n = yd_gm_list_block(end, c.data(), c.size(), k, line, YD_GM_LIST_COLS);
+        if (n <= 0) {
+            break;
+        }
+        line[n] = '\0';
+        f(line);
+    }
+}
+
+/* The list part as it stands, kept for a run that ends without
+ * board_finish (board_last_lines: the fatal error handler, the watchdog's
+ * timer). Written with interrupts locked, so the reader sees whole lines. */
+char s_kept[YD_GM_LIST_ROWS][YD_GM_LIST_COLS + 1];
+size_t s_kept_n;
+
+void keep_list(const std::vector<ListEntry> &list)
+{
+    std::vector<std::string> lines;
+    block_lines(nullptr, list, [&](const char *l) { lines.emplace_back(l); });
+    const unsigned int key = irq_lock();
+    s_kept_n = 0;
+    for (size_t i = 0; i < lines.size() && i < YD_GM_LIST_ROWS; i++) {
+        memcpy(s_kept[s_kept_n], lines[i].c_str(), lines[i].size() + 1u);
+        s_kept_n++;
+    }
+    irq_unlock(key);
+}
+
 /* ---- the main loop, counting outcomes ----------------------------------- */
 
 /* The counts and, for the record, which list entries did not run: the first
- * failed one with why, the first two unsupported ones; and each scene's
- * values as kind GM_PAGE carries them, in run order. */
+ * failed one with why, the first two unsupported ones; each scene's values
+ * as kind GM_PAGE carries them, in run order; and the list's entries. */
 struct Outcomes {
     unsigned int ran = 0, failed = 0, unsupported = 0;
     uint32_t failed_entry = YK_RECORD_GLMARK2_ENTRY_NONE;
     uint32_t why = YK_RECORD_GLMARK2_WHY_NO_ERROR;
     uint32_t unsupported_entries[2] = {YK_RECORD_GLMARK2_ENTRY_NONE, YK_RECORD_GLMARK2_ENTRY_NONE};
     std::vector<struct yd_gm_scene> scenes;
+    std::vector<ListEntry> list;
 };
 
 class RecordingLoop : public MainLoop
@@ -1140,20 +1240,34 @@ public:
             s_perf.s.slow_presents++;
         }
 #endif
+        s_cost.g = s_cost.t_upd_prev != 0 ? t1 - s_cost.t_upd_prev : 0;
+        s_cost.t_upd_prev = t1;
         s_cost.gl += t1 - t0;
         s_cost.frame += t2 - t0 - readback;
         s_cost.frames++;
     }
 
-    /* The scene's setup is the window in which an error line says why. */
+    /* The scene's setup is the window in which an error line says why. The
+     * entry joins the list here with no end yet; a fatal error inside it
+     * leaves it so. */
     void before_scene_setup() override
     {
         /* the GL errors from here to the next entry's setup are this entry's */
         yakogl_gl_error_tag(entry());
         print_mem("before setup");
+        ListEntry e;
+        e.entry = entry();
+        e.info = "[" + scene_->name() + "]";
+        out_.list.push_back(e);
+        keep_list(out_.list);
         s_setup_errors.arm();
     }
-    void after_scene_setup() override { setup_why_ = s_setup_errors.disarm(); }
+    void after_scene_setup() override
+    {
+        setup_why_ = s_setup_errors.disarm();
+        out_.list.back().info = scene_->info_string();
+        keep_list(out_.list);
+    }
 
     /* After the scene set up: its frames start here. */
     void log_scene_info() override
@@ -1172,7 +1286,8 @@ public:
         s_cost = fresh;
 #endif
         s_cost.steps_known = osal_draw_stats(s_cost.steps0, &s_cost.untimed0);
-#if defined(CONFIG_YAKOGL_GPU_V3D) || defined(CONFIG_YAKOGL_DRV_GPU_PVR)
+#if (defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)) || \
+    defined(CONFIG_YAKOGL_DRV_GPU_PVR)
         s_ctr0.read();
 #endif
 #if defined(GM_PERF)
@@ -1198,15 +1313,19 @@ public:
         print_mem("end");
         keep_scene();
         const uint32_t entry = this->entry();
+        ListEntry &e = out_.list.back();
         switch (scene_setup_status_) {
         case SceneSetupStatusSuccess:
             out_.ran++;
+            e.result = YD_GM_LIST_RAN;
+            e.fps = scene_fps();
             break;
         case SceneSetupStatusUnsupported:
             if (out_.unsupported < 2u) {
                 out_.unsupported_entries[out_.unsupported] = entry;
             }
             out_.unsupported++;
+            e.result = YD_GM_LIST_UNSUPPORTED;
             printk("glmark2: entry %u %s: unsupported\n", entry, scene_->info_string().c_str());
             break;
         default:
@@ -1215,10 +1334,14 @@ public:
                 out_.why = setup_why_;
             }
             out_.failed++;
+            e.result = YD_GM_LIST_FAILED;
+            e.why = setup_why_;
+            e.error = s_setup_errors.error();
             printk("glmark2: entry %u %s: failed, why %u\n", entry, scene_->info_string().c_str(),
                    setup_why_);
             break;
         }
+        keep_list(out_.list);
     }
 
 private:
@@ -1229,18 +1352,24 @@ private:
         return static_cast<uint32_t>(entry_base_ + static_cast<size_t>(bench_iter_ - benchmarks_.begin()));
     }
 
-    /* The scene's values for kind GM_PAGE: the FPS integer upstream's result
-     * line prints (main-loop.cpp:178, from the same Scene::stats()), or the
-     * did-not-run code; the frames; the last frame's picture value (0 x 0
-     * when the readback failed). A scene that set up but drew no frame has
-     * no frame time: fps 0. */
+    /* The FPS integer upstream's result line prints (main-loop.cpp:178, from
+     * the same Scene::stats()). A scene that set up but drew no frame has no
+     * frame time: 0. */
+    uint32_t scene_fps()
+    {
+        const double t = scene_->stats().average_frame_time;
+        return t > 0.0 ? static_cast<uint32_t>(ceil(1.0 / t)) : 0u;
+    }
+
+    /* The scene's values for kind GM_PAGE: scene_fps(), or the did-not-run
+     * code; the frames; the last frame's picture value (0 x 0 when the
+     * readback failed). */
     void keep_scene()
     {
         struct yd_gm_scene s {};
         switch (scene_setup_status_) {
         case SceneSetupStatusSuccess: {
-            const double t = scene_->stats().average_frame_time;
-            s.fps = t > 0.0 ? static_cast<unsigned>(ceil(1.0 / t)) : 0u;
+            s.fps = scene_fps();
             s.frames = static_cast<uint32_t>(s_cost.frames);
             break;
         }
@@ -1330,7 +1459,8 @@ private:
         if (s_cost.frames == 0) {
             return;
         }
-#if defined(CONFIG_YAKOGL_GPU_V3D) || defined(CONFIG_YAKOGL_DRV_GPU_PVR)
+#if (defined(CONFIG_YAKOGL_GPU_V3D) && !defined(CONFIG_YAKOGL_GPU_V3D71)) || \
+    defined(CONFIG_YAKOGL_DRV_GPU_PVR)
         SceneCounters now;
         now.read();
         printk("glmark2-counters: %s: frames %llu", scene_->info_string().c_str(),
@@ -1340,6 +1470,14 @@ private:
 #else
         printk("glmark2-counters: %s: absent\n", scene_->info_string().c_str());
 #endif
+    }
+
+    /* The line's last field: the last update's elapsed time in ms, g. */
+    static void print_g(const FrameCost &c)
+    {
+        const uint64_t us = cyc_to_us(c.g);
+        printk("; g %llu.%03llu ms\n", (unsigned long long)(us / 1000u),
+               (unsigned long long)(us % 1000u));
     }
 
     void print_cost()
@@ -1360,7 +1498,8 @@ private:
                (unsigned long long)frame);
 #if defined(CONFIG_YAKOGL_GPU_V3D)
         if (c.job_frames == 0) {
-            printk("; v3d completed jobs: absent (none completed in the scene)\n");
+            printk("; v3d completed jobs: absent (none completed in the scene)");
+            print_g(c);
         } else {
             const uint64_t f = c.job_frames;
             printk("; v3d last completed job per frame: prep %llu, bin %llu",
@@ -1374,15 +1513,17 @@ private:
                        (unsigned long long)(c.job_total_us / c.exact_frames),
                        (unsigned long long)c.exact_frames, (unsigned long long)f);
             }
-            printk(" (jobs %llu over %llu frames, frames with more than one %llu)\n",
+            printk(" (jobs %llu over %llu frames, frames with more than one %llu)",
                    (unsigned long long)c.jobs, (unsigned long long)f,
                    (unsigned long long)c.multi_job_frames);
+            print_g(c);
         }
         print_jobs(c);
 #elif defined(CONFIG_YAKOGL_DRV_GPU_PVR)
         print_kicks(c);
 #else
-        printk("; gpu job times: absent\n");
+        printk("; gpu job times: absent");
+        print_g(c);
 #endif
     }
 
@@ -1432,11 +1573,13 @@ private:
     {
         typedef unsigned long long ull;
         if (c.kick_rc == -ENOTSUP) {
-            printk("; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)\n");
+            printk("; pvr kick times: absent (built without CONFIG_YAKOGL_DRV_GPU_PVR_KICK_TIMES)");
+            print_g(c);
             return;
         }
         if (c.kick_frames == 0) {
-            printk("; pvr kick times: absent (no kick completed in the scene, rc %d)\n", c.kick_rc);
+            printk("; pvr kick times: absent (no kick completed in the scene, rc %d)", c.kick_rc);
+            print_g(c);
             return;
         }
         const uint64_t f = c.kick_frames;
@@ -1462,8 +1605,9 @@ private:
         } else {
             printk(", wait %llu (%llu)", (ull)(c.wait_us / c.wait_frames), (ull)c.wait_frames);
         }
-        printk(" (kicks %llu over %llu frames, frames with more than one %llu, lost %u; bound %u us)\n",
+        printk(" (kicks %llu over %llu frames, frames with more than one %llu, lost %u; bound %u us)",
                (ull)c.kicks, (ull)f, (ull)c.multi_kick_frames, c.lost, KICK_BOUND_US);
+        print_g(c);
     }
 #endif
 
@@ -1523,6 +1667,30 @@ int parse_size(const char *s, uint32_t *w, uint32_t *h)
 
 /* ---- the run ------------------------------------------------------------- */
 
+#if defined(CONFIG_YAKOGL_GPU_V3D71)
+/* The stand-in native window of an --off-screen run on the Pi 5: RGBA8888,
+ * packed, in the image's RAM (identity mapped, so phys is the address). */
+bool s_stand_in_window = false;
+constexpr uint32_t OFFSCREEN_MAX_PIXELS = 1920u * 1200u;
+alignas(4096) uint8_t s_offscreen_pixels[OFFSCREEN_MAX_PIXELS * 4u];
+
+struct board_window off_screen_window(uint32_t w, uint32_t h)
+{
+    struct board_window win = {};
+    if (w == 0u || h == 0u || w * h > OFFSCREEN_MAX_PIXELS) {
+        return win;
+    }
+    win.phys = reinterpret_cast<uintptr_t>(s_offscreen_pixels);
+    win.cpu = s_offscreen_pixels;
+    win.w = w;
+    win.h = h;
+    win.stride = w * 4u;
+    win.format = GLES_NATIVE_FORMAT_RGBA8888;
+    printk("glmark2: no board window; an off-screen run on a %ux%u stand-in buffer\n", w, h);
+    return win;
+}
+#endif
+
 int run()
 {
     uint32_t w, h;
@@ -1537,6 +1705,16 @@ int run()
         return -EINVAL;
     }
     int rc = board_window(w, h, &win);
+#if defined(CONFIG_YAKOGL_GPU_V3D71)
+    /* The Pi 5's board layer has no window yet (-ENODEV). An --off-screen run
+     * renders into glmark2's own framebuffer object and never shows the
+     * native window, so a packed buffer of the image stands in for it. */
+    if (rc == -ENODEV) {
+        win = off_screen_window(w, h);
+        rc = win.cpu != nullptr ? 0 : -ENOMEM;
+        s_stand_in_window = (rc == 0);
+    }
+#endif
     if (rc != 0) {
         printk("glmark2: board_window(%u, %u) = %d\n", w, h, rc);
         return rc;
@@ -1567,6 +1745,12 @@ int run()
         printk("glmark2: --help/--version/--list-scenes/--validate is not a benchmark run\n");
         return -EINVAL;
     }
+#if defined(CONFIG_YAKOGL_GPU_V3D71)
+    if (s_stand_in_window && !Options::offscreen) {
+        printk("glmark2: the board has no window: CONFIG_GLMARK2_ARGS needs --off-screen\n");
+        return -EINVAL;
+    }
+#endif
     Log::init("glmark2-es2", Options::show_debug, &s_setup_log);
     if (!ResultsFile::init(Options::results_file)) {
         printk("glmark2: --results-file needs a file system\n");
@@ -1590,6 +1774,11 @@ int run()
     /* A measurement arm: every swap waits for its own kick. */
     pvr_backend_set_option(PVR_BACKEND_OPT_ONE_IN_FLIGHT, 1);
     printk("glmark2: PVR_BACKEND_OPT_ONE_IN_FLIGHT=1 (one kick in flight; a measurement, not a score)\n");
+#endif
+#if defined(CONFIG_YAKOGL_DRV_GPU_PVR) && defined(CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER)
+    /* The knob is on: the backend fills the kick's frag_pr block. */
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
+    printk("glmark2: PVR_BACKEND_OPT_PARTIAL_RENDER=1\n");
 #endif
 #if defined(CONFIG_GLMARK2_GC_TILED_RT)
     /* A measurement arm: tiled render targets and early depth (gc_tiled_rt). */
@@ -1651,30 +1840,36 @@ int run()
     Log::info("=======================================================\n");
     results.end();
 
-    /* An entry with an empty scene name only sets options and never reaches
-     * log_scene_result, so the outcomes are what is compared. */
-    const unsigned int seen = out.ran + out.failed + out.unsupported;
-    printk("glmark2: score %u: %u scenes ran, %u failed, %u unsupported (%u list "
-           "entries); window %ux%u%s, shown %s, GPU resets %u\n",
-           score, out.ran, out.failed, out.unsupported, static_cast<unsigned int>(listed),
-           w, h, Options::offscreen ? " off-screen" : "", native.shown() ? "yes" : "no",
-           board_gpu_resets());
-    const bool pass = seen != 0 && out.ran != 0 && out.failed == 0 && score != 0;
     /* What the GL core counted over the whole run: glmark2 never calls
      * glGetError, so a GL error it hits is otherwise only a console line,
      * and the i.MX8MP has no console (issue #13). Recorded is the part
-     * glGetError could have returned (the first error masks the rest). */
+     * glGetError could have returned (the first error masks the rest). The
+     * first errors by name come before the block: from its score line to
+     * board_finish's last line the run fits the record screen
+     * (driver/docs/glmark2.md, "The list at the end"). */
     const uint32_t gl_errors = yakogl_gl_errors_raised();
     const uint32_t incomplete_draws = yakogl_incomplete_texture_draws();
-    printk("glmark2: GL errors raised %u, draws that sampled an incomplete texture %u (GL "
-           "errors recorded %u)\n",
-           gl_errors, incomplete_draws, yakogl_gl_errors_recorded());
     print_first_gl_errors(gl_errors);
-    if (pass && out.unsupported != 0) {
-        printk("glmark2: no scene failed; %u unsupported, left out of the score (not a pass or "
-               "a fail)\n",
-               out.unsupported);
-    }
+    /* An entry with an empty scene name only sets options and never reaches
+     * log_scene_result, so the outcomes are what is compared. */
+    const unsigned int seen = out.ran + out.failed + out.unsupported;
+    const bool pass = seen != 0 && out.ran != 0 && out.failed == 0 && score != 0;
+    struct yd_gm_end end {};
+    end.score = score;
+    end.ran = out.ran;
+    end.failed = out.failed;
+    end.unsupported = out.unsupported;
+    end.listed = static_cast<uint32_t>(listed);
+    end.w = w;
+    end.h = h;
+    end.offscreen = Options::offscreen ? 1u : 0u;
+    end.shown = native.shown() ? 1u : 0u;
+    end.gpu_resets = board_gpu_resets();
+    end.gl_errors = gl_errors;
+    end.gl_recorded = yakogl_gl_errors_recorded();
+    end.incomplete_draws = incomplete_draws;
+    end.pass = pass ? 1u : 0u;
+    block_lines(&end, out.list, [](const char *l) { printk("%s\n", l); });
     struct yd_glmark2_outcome o {};
     o.score = score;
     o.flags = (Options::offscreen ? YK_RECORD_GLMARK2_OFFSCREEN : 0u) | YK_RECORD_GLMARK2_GL;
@@ -1705,6 +1900,15 @@ int run()
 
 } // namespace
 
+/* yakogl_board.h: the list so far, for a run that ends without board_finish
+ * (a fatal error, a hang); the lines keep_list() kept. */
+extern "C" void board_last_lines(void)
+{
+    for (size_t i = 0; i < s_kept_n; i++) {
+        printk("%s\n", s_kept[i]);
+    }
+}
+
 int main(void)
 {
     int rc;
@@ -1712,8 +1916,10 @@ int main(void)
     try {
         rc = run();
     } catch (const std::exception &e) {
-        /* Options::parse_args and the scenes throw on bad option values */
+        /* Options::parse_args and the scenes throw on bad option values;
+         * a scene's throw ends the run inside it: the list so far */
         printk("glmark2: exception: %s\n", e.what());
+        board_last_lines();
         rc = -EIO;
     }
     board_finish("glmark2", rc);

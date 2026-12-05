@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The partial render, parts 1 and 4: what has landed
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d320c8a5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Host-only reading, no code, 2026-10-30 (plan #148 item pr-landed-note, issue
 #3). It records what the code does at the integration tip (e9e1600a) so the
 audit of parts 1 and 4 (pr-parts14-audit, whose report is not in the tree)
@@ -16,8 +18,10 @@ The "What each landed part does" tables are the 2026-10-30 reading of
 parts 1 and 4 (cites moved to the code of 2026-11-21 where a line shifted).
 The test table, "What is open on parts 1 and 4" and "What a knob-on run can
 reach today" were refreshed on 2026-11-21 against the tip (3cb260c2). The
-current status is the paragraph "Status, 2026-11-21" in
-docs/notes/pvr-render-pool.md; the facts:
+current status is the paragraph "Status, 2026-12-01" in
+docs/notes/pvr-render-pool.md; the facts below are that day's, with the
+board results of 2026-12-01 added (the tables further down were not read
+again):
 
 - **Implemented**, behind `CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER` (default
   n, driver/zephyr/Kconfig): parts 1 and 4 (`f73eded7`) and the frame side:
@@ -25,23 +29,37 @@ docs/notes/pvr-render-pool.md; the facts:
   `frag_pr` block (`62b08d4b`), the load shader under `tools/pco_shc`
   (`cfb0a032`), `src/pvr/pr_zs.rs` (`6f550632`), the 3D_PR built from
   `frag_pr` (`f1b3f8d7`), and the backend filling `frag_pr` and
-  `pds_pr_bgnd` (`1311a675`). Stated gaps: `pds_pr_bgnd` is not written into
-  the 3D_PR command; the Z/S words of `pr_zs.rs` have no `frag_pr` field.
-- **Measured on the board** (parts 1 and 4 only, before the frame side):
-  `tools/cts/log/2026-10-31-pr-neg175/` (case 175 knob off TIMEOUT cause 4;
-  knob on PASS, one partial render, HWR 0),
-  `tools/cts/log/2026-10-31-pr-negative/` (case 217 knob off, 256 layers:
-  NOT EXERCISED), `tools/cts/log/2026-11-02-pr-217probe/` (crossing between
-  976 and 1220 layers; knob on at the 512 cap: stop cause 2, partial renders
-  0; knob on without cap: one partial render, depth equal, colour mostly the
-  clear).
-- **Known blocker:** case 217 at the 512-page cap ends in the at-maximum stop
-  (cause 2, `ccb.rs` `at_maximum`, not gated by the knob) with the knob on.
-- **Nothing with the frame side has run on the board.** The three board
-  record directories above are all from images built before the frame side
-  (before `f1b3f8d7` and `1311a675`). Case 175/217 knob on with the frame
-  side, and the regression set knob off and on, are not measured
-  (board-regress, waiting for the board).
+  `pds_pr_bgnd` (`1311a675`). Stated gap: where the
+  firmware reads `pds_pr_bgnd` in the 3D_PR command is not known; by default
+  it is not written, and a probe option writes it at placement A or B
+  (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`, `042f953f4`).
+- **Measured on the board with the frame side, 2026-12-01** (images from
+  `5f8b8dc9`, on origin/main; both knob states):
+  - `tools/cts/log/2026-11-pr-regress/`: case 175 (no grow reserve) knob off
+    TIMEOUT, stop cause 4; knob on PASS, one partial render, no stop, GPU
+    recoveries 0. The regression set is the same off and on: gl_test default
+    list 50 of 50 both, glmark2 common set 33 scenes both, score 489 and
+    484, 0 resets. glmark2 with one kick in flight (d320c8a5's
+    configuration): 404 with the knob off; with the knob on a stop in
+    `[shadow]` (cause 4, no grow request, no out-of-memory notice).
+  - `tools/cts/log/2026-11-pr-217/`: case 217 at the 512-page cap, knob off
+    stop cause 2; knob on the at-maximum wait (`9b2e88bc`), one partial
+    render, kick complete, no stop, 0 recoveries, `FAIL pixels` (1,001,186
+    of 1,048,576). The run-C pair without cap and reserve: off stop cause 4,
+    on one partial render and the same pixel count; the same count with
+    `pds_pr_bgnd` at placement A and at placement B.
+- **Earlier records** (parts 1 and 4 only, before the frame side):
+  `tools/cts/log/2026-10-31-pr-neg175/`,
+  `tools/cts/log/2026-10-31-pr-negative/`,
+  `tools/cts/log/2026-11-02-pr-217probe/` (crossing between 976 and 1220
+  layers; run C's `FAIL pixels` had the same pixel count as today's).
+- **The 2026-11-21 blocker is gone:** with the knob on, case 217 at the cap
+  no longer ends in the at-maximum stop (`9b2e88bc`).
+- **Open after the session:** the colour after a partial render (case 217
+  knob on is FAIL, so acceptance c2's knob-on leg is not met; placements A
+  and B do not change it); case 217's partial-render counter reading 0 at
+  the cap when `glFinish` returns; the knob-on stop of glmark2 `[shadow]`
+  with one kick in flight.
 
 Every behaviour below exists only with the knob
 (`CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER`, driver/zephyr/Kconfig:69, off by
@@ -103,7 +121,7 @@ render.rs:3811) unless noted.
 | backend.rs: PR PBE words, PR EOT data address, `pds_pr_bgnd` only with the knob | src/pvr/backend_tests.rs: `pr_knob_off_frag_pr_zero_and_words_unchanged` (:7398), `pr_pds_pr_bgnd_only_with_the_option` (:7424), `pr_frag_pr_for_800x600_rgba8` (:7449), `pr_resources_are_owned_and_given_back` (:7548); the kick side in render.rs: `g1_a_zeroed_frag_pr_leaves_the_3d_command_words_as_todays` (:4177), `g3_with_the_knob_a_filled_frag_pr_builds_the_3d_pr_from_it` (:4220), `g4_the_pr_pbe_array_replaces_every_slot_of_a_four_target_frame` (:4267), `g2_the_frag_pr_block_is_the_last_field_and_fixed_width` (:4325) | covered (`1311a675`, `f1b3f8d7`, `62b08d4b`) |
 | SPM scratch size per RT size (256x256, 800x600, 1600x1200, 4x MSAA) | src/pvr/spm.rs: `scratch_size_per_render_size` (:167), `scratch_size_holds_the_pr_store` (:234) | covered (`14fbb630`) |
 | Background-load shader table entry decoded by our USC decoder | src/pvr/backend_tests.rs `spm_load_blob_matches_its_generator` (:7565): the blob, its entry offset, temps and constants against the generator's metadata (tools/pco_shc/spm_load/spm_load.meta.txt), and the entry read from `SPM_LOAD_ENTRY` | covered for the blob and its entry (`1311a675`). Not covered: a run of the shader on the GPU (never run on the board) |
-| Depth/stencil words of the partial render | src/pvr/pr_zs.rs: `pr_zlsctl_swapped_stores_on` (:81), `pr_zlsctl_unswapped_equal` (:89), `pr_zlsctl_keeps_zonlyrender_and_loads` (:95), `pr_zs_words_copy_of_3d` (:106) | the builder is covered (`6f550632`); nothing calls it, so no kick carries its words (open item 1b) |
+| Depth/stencil words of the partial render | src/pvr/pr_zs.rs: `pr_zlsctl_swapped_stores_on` (:81), `pr_zlsctl_unswapped_equal` (:89), `pr_zlsctl_keeps_zonlyrender_and_loads` (:95), `pr_zs_words_copy_of_3d` (:106) | the builder is covered (`6f550632`); `pr_fill` carries its `isp_zlsctl` in `frag_pr` and the driver's 3D_PR writes it when non-zero (tests/pvr_pr_swapzs.rs `option_on_swapped_frame_pr_block_stores_and_loads_depth`, render.rs `g5_a_non_zero_frag_pr_isp_zlsctl_is_the_3d_pr_zlsctl`); the Z/S bases stay the 3D's (open item 1b, pr-zs-wire) |
 | The grow counters and the HWRT clear | freelist.rs: `a_refused_grow_counts_exactly_the_verdict_counters_and_asks_again` (:1424), `a_refused_grow_survives_with_room_and_stops_only_at_the_maximum` (:1449), `reset_hwrts_clears_the_partial_render_flags_and_leaves_the_rest` (:1466), `without_the_knob_partial_rendered_is_never_set` (:1505) | covered (`abe20b34`) |
 
 The ring-wrap behaviour of the larger reservation has no PR-specific test; it

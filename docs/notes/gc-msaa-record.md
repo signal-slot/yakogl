@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # gc-msaa-record: case 16's 4x probes without a console (defect #4)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `2e96561bd`, `01a125bb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date: 2026-10-10. Host and cross-build work only; no board run was made.
 
 **Status (2026-10-12): built, not run on a board.** Re-landed on main from

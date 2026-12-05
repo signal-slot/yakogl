@@ -58,5 +58,5 @@ BEGIN {
     cnt++
   }
   if (fail) exit 1
-  print "mp2-deqp-list-check: ok, " nl " groups, " nx " excluded, " cnt " mustpass cases to run"
+  print "mp2-deqp-list-check: ok, " nl " groups, " nx + 0 " excluded, " cnt " mustpass cases to run"
 }'

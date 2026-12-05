@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+serial_read replies of the Pi 5's leased console MCP (one JSON object per line), input of tools/console_unescape.py --json in tools/board_selftest.sh.

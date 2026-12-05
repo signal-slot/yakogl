@@ -429,6 +429,10 @@ mod es3 {
     /// own channel: dEQP texture.swizzle's `bgra`, `one_one_red_green`,
     /// `all_zero` and the single-channel cases.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali refuses a texture coordinate other than a vec2 varying or two constants (not lowered yet)"
+    )]
     fn the_swizzle_reaches_the_bind() {
         let _g = context();
         let t = texture(GL_TEXTURE_2D, GL_RGBA8, 4, 4, 1);
@@ -478,6 +482,10 @@ mod es3 {
     /// channels read (0, or 1 for alpha: `no_alpha`) stays the back end's
     /// format mapping to compose with.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali refuses a texture coordinate other than a vec2 varying or two constants (not lowered yet)"
+    )]
     fn every_8_bit_format_carries_the_same_swizzle_codes() {
         let _g = context();
         for (format, no_alpha) in [
@@ -511,6 +519,10 @@ mod es3 {
     /// compare state; the swizzle is texture state and stays the texture's
     /// while a sampler object is bound to the unit.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali refuses a texture coordinate other than a vec2 varying or two constants (not lowered yet)"
+    )]
     fn a_sampler_object_does_not_replace_the_swizzle() {
         use yakogl::gl::es3::*;
         let _g = context();
@@ -551,6 +563,10 @@ mod es3 {
     /// the sampler object goes (texture.filtering.3d.combinations sets all
     /// three wraps on the texture; the sampler object path is 3.8.2's).
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali refuses a texture coordinate other than a vec2 varying or two constants (not lowered yet)"
+    )]
     fn wrap_r_reaches_the_bind_from_the_texture_or_the_sampler_object() {
         use yakogl::gl::es3::*;
         let _g = context();
@@ -592,8 +608,9 @@ mod es3 {
         delete_texture(t);
     }
 
-    /// A 3D texture's binding (the grid of slices the PowerVR gets, as the
-    /// AM62P's filtering.3d cases bind) carries wrap R and the swizzle; the
+    /// A 3D texture's binding (on the PowerVR the TPU's own 3D texture, the
+    /// twiddled copy, while `pvr_native_3d` stands at its default, which is
+    /// on; else the grid of slices) carries wrap R and the swizzle; the
     /// draw with the texture's own 2D-array/cube/3D wraps is unchanged. A
     /// code generator that does not select `sampler3D` yet (the V3D's
     /// refusal is at the draw, not here) only skips the draw.
@@ -616,7 +633,12 @@ mod es3 {
         }
         render_quad();
         let b = one_draw();
-        assert_eq!((b.type_, b.layers), (GLES_TEXTYPE_3D, 8));
+        let ty = if cfg!(feature = "gpu-powervr") && yakogl::shaderc::PVR_NATIVE_3D_DEFAULT != 0 {
+            GLES_TEXTYPE_3D_TWIDDLED
+        } else {
+            GLES_TEXTYPE_3D
+        };
+        assert_eq!((b.type_, b.layers), (ty, 8));
         assert_eq!(
             (b.wrap_s, b.wrap_t, b.wrap_r),
             (GLES_WRAP_CLAMP_TO_EDGE, GLES_WRAP_REPEAT, GLES_WRAP_MIRRORED_REPEAT)

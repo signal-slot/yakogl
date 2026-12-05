@@ -11,6 +11,9 @@
 # A console whose label is not an '# image <LABEL>:' line of
 # pi4-gles3-tree.txt is refused before anything is written. Prints one line
 # per image. Touches no file other than the tallies.
+# A directory named <YYYY-MM[-DD]>-reterminal-... (a run on the reTerminal, a
+# Compute Module 4) gets "measured on the reTerminal (CM4)" in each tally header
+# and on a first output line; Pi 4 directories keep their output as it was.
 # Environment: PI4_TREE, PI4_MUSTPASS (defaults: the files next to this script).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -19,11 +22,19 @@ MUSTPASS=${PI4_MUSTPASS:-$HERE/gles3-mustpass.txt}
 TALLY=$HERE/deqp-uart-tally.py
 
 [ $# -eq 1 ] && [ -d "$1" ] || { echo "usage: $0 <session directory>" >&2; exit 2; }
+base=$(basename -- "$1")
+board=
+case $base in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-reterminal-* | [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-reterminal-*)
+        board=" (measured on the reTerminal (CM4))" ;;
+esac
 cd "$1" || exit 2
 
 shopt -s nullglob
 consoles=(*.console.txt)
 [ ${#consoles[@]} -gt 0 ] || { echo "pi4-session-tally: no *.console.txt here" >&2; exit 1; }
+
+[ -z "$board" ] || echo "pi4-session-tally:${board}"
 
 # refuse first, so a bad label leaves the directory as it was
 for c in "${consoles[@]}"; do
@@ -52,7 +63,7 @@ for c in "${consoles[@]}"; do
     {
         echo "# SPDX-License-Identifier: Apache-2.0"
         echo "# SPDX-FileCopyrightText: 2026 Signal Slot, Inc."
-        echo "# Pi 4 dEQP-GLES3 image $label: deqp-uart-tally.py --mustpass tools/cts/gles3-mustpass.txt $c"
+        echo "# Pi 4 dEQP-GLES3 image $label$board: deqp-uart-tally.py --mustpass tools/cts/gles3-mustpass.txt $c"
         cat "$tmp"
     } > "$out"
     if grep -q 'complete=1' "$out" &&

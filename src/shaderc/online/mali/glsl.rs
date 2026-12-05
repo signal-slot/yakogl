@@ -68,6 +68,7 @@ use crate::shaderc::online::ir::{
     AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
     SWIZZLE_IDENTITY,
 };
+use crate::shaderc::online::mesa_fold;
 use core::cell::Cell;
 
 /// A value's uses, by kind.
@@ -145,6 +146,11 @@ pub(super) type Rewritten<'s> = (&'s [IrOp], Shape<'s>);
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Shape<'s> {
     pub comps: &'s [u8],
+    /// The exact widths ([`Module::lanes_of`]) of a vertex shader's
+    /// instructions the passes left as they were, 0 for one they rewrote;
+    /// empty for a fragment shader, whose walk reads them everywhere
+    /// (nir_fs.rs `width_of`) and is built against none after the passes.
+    pub lanes: &'s [u8],
     pub nodes: Option<(&'s [IrNode], Range)>,
     pub prec: &'s [Prec],
     pub local_prec: &'s [Prec],
@@ -167,14 +173,15 @@ impl<'s> Shape<'s> {
         /* The passes carry the precision tables entry for entry (ir.rs
          * `Module::prec`): each rewrite stays inside one tree, and a new
          * or moved instruction takes its tree's class. They add no local.
-         * The exact widths (`lanes`) are not carried: a reader that needs
-         * one refuses. */
+         * The exact widths (`lanes`) are carried for a vertex shader's
+         * instructions the passes did not rewrite ([`Shape::lanes`]); a
+         * reader that needs one elsewhere refuses. */
         Module {
             instrs,
             comps: self.comps,
             nodes,
             body,
-            lanes: &[],
+            lanes: self.lanes,
             prec: self.prec,
             local_prec: self.local_prec,
             origin: if self.keeps_origin { m.origin } else { &[] },
@@ -295,13 +302,19 @@ fn run<'s>(
     }
     let Tree { instrs, comps, prec, .. } = t;
     let local_prec = if prec.is_empty() { &[] } else { &*local_prec };
-    let shape = Shape {
-        comps: &*comps,
-        nodes: trees.map(|t| (t.nodes, t.body)),
-        prec: &*prec,
-        local_prec,
-        keeps_origin: !walks,
-    };
+    /* a vertex shader keeps the exact width of every instruction the passes
+     * left alone (same op, same sources, same width): the walk's constant
+     * folds ask it of a built-in's result (nir.rs, the libm fold of a lane
+     * past a `log` of a constant `vec2`) */
+    let keep = m.stage == crate::shaderc::SHC_STAGE_VERTEX && trees.is_none() && m.lanes.len() == n;
+    let lanes = scratch.alloc_filled(if keep { n } else { 0 }, 0u8).map_err(oom)?;
+    for (i, l) in lanes.iter_mut().enumerate() {
+        if instrs[i] == m.instrs[i] && comps[i] == m.comps_of(ValueId(i as u32)) {
+            *l = m.lanes[i];
+        }
+    }
+    let nodes = trees.map(|t| (t.nodes, t.body));
+    let shape = Shape { comps: &*comps, lanes: &*lanes, nodes, prec: &*prec, local_prec, keeps_origin: !walks };
     Ok(Some((&*instrs, shape)))
 }
 
@@ -407,6 +420,22 @@ fn block(nodes: &[IrNode], r: Range) -> &[IrNode] {
     nodes.get(r.first as usize..(r.first as usize).saturating_add(r.len as usize)).unwrap_or(&[])
 }
 
+/// Node places `a` and `b` lie in one block, `r` or one nested in it.
+fn same_block(nodes: &[IrNode], r: Range, a: usize, b: usize, depth: usize) -> bool {
+    let span = r.first as usize..(r.first as usize).saturating_add(r.len as usize);
+    if span.contains(&a) {
+        return span.contains(&b);
+    }
+    depth <= MAX_TREE
+        && block(nodes, r).iter().any(|nd| match *nd {
+            IrNode::If { then_, else_, .. } => {
+                same_block(nodes, then_, a, b, depth + 1) || same_block(nodes, else_, a, b, depth + 1)
+            }
+            IrNode::Loop { body } => same_block(nodes, body, a, b, depth + 1),
+            _ => false,
+        })
+}
+
 /// Each value of block `r` and its nested blocks once, in ascending order
 /// as the stage runs (the front end's numbering, which [`ilt_trees`]
 /// keeps).
@@ -494,6 +523,13 @@ fn read_ladder(m: &Module<'_>, uses: &[u16], root: ValueId) -> Option<Ladder> {
         k += 1;
     }
     if k == 0 {
+        return None;
+    }
+    /* one compare between two constants is a `?:` of the source
+     * (`a == 0 ? 1.0 : 0.0`), not an array's read: Mesa keeps its `ieq`
+     * (deqp_fsunif_struct_int_ivec4: `ICMP_OR.u32.eq.m1 r4, u2.w0, 0x0`) */
+    let constant = |x: Src| matches!(m.instrs.get(x.val.0 as usize), Some(IrOp::ConstF32(_) | IrOp::ConstI32(_)));
+    if k == 1 && constant(l.xs[0]) && constant(cur) {
         return None;
     }
     l.n = k + 1;
@@ -1798,10 +1834,11 @@ impl Tree<'_, '_, '_> {
     /// rewritten here, in place: the fneg (read by the product alone)
     /// becomes the product of the literal and the other operand, and the
     /// product its negation. That needs the other operand made before the
-    /// fneg; a literal first (`-3.0 * x`) has no place for the product
-    /// between the operand and its user, and is refused
-    /// ([`MaliError::ArithConstant`]), unless it is 1.0, which both forms
-    /// make `fneg(x)` (:292, :296). A product read by `fmin` or `fmax` may be
+    /// fneg; for a literal first (`-3.0 * x`) the operand's instructions
+    /// move over the fneg's place first ([`Tree::hoist_operand`]), and one
+    /// that cannot move is refused ([`MaliError::ArithConstant`]); a 1.0
+    /// needs neither, both forms make it `fneg(x)` (:292, :296). A product
+    /// read by `fmin` or `fmax` may be
     /// GLSL's `clamp` that NIR sees as `fsat` (the rule's
     /// `is_used_by_non_fsat`), and a product of a product (`x * u * -3.0`)
     /// takes a reassociation next (`fmul(fmul(a, b), #c)`, measured: Mesa
@@ -1819,7 +1856,17 @@ impl Tree<'_, '_, '_> {
                 matches!(t.instrs.get(c.val.0 as usize)?, IrOp::ConstF32(_)).then_some((id, c))
             };
             let (k, (nid, c)) = match (lit(self, p, 0), lit(self, p, 1)) {
-                (Some(_), Some(_)) => return Err(MaliError::ArithConstant),
+                /* a product of two negated literals is a constant
+                 * expression: the GLSL front end folds it whole before NIR
+                 * (kfold K2; deqp_kfold_k2_neglit_expr_vs's `-8.0 * -1.5`) */
+                (Some(_), Some(_)) => match self.const_product(Src::id(ValueId(p as u32)), 0) {
+                    Some(v) => {
+                        self.instrs[p] = IrOp::ConstF32(v);
+                        any = true;
+                        continue;
+                    }
+                    None => return Err(MaliError::ArithConstant),
+                },
                 (Some(x), None) => (0, x),
                 (None, Some(x)) => (1, x),
                 (None, None) => continue,
@@ -1890,9 +1937,26 @@ impl Tree<'_, '_, '_> {
             if mediump_fragment && w == 1 && !placed && !clamped && !chain {
                 continue;
             }
-            if clamped || chain || !placed {
+            /* a negated literal times a product of literals (`16.0 * 0.25
+             * * -0.25`, deqp_kfold_k2_chain_cond_vs): a constant expression
+             * likewise */
+            if chain && !clamped {
+                if let Some(v) = self.const_product(Src::id(ValueId(p as u32)), 0) {
+                    self.instrs[p] = IrOp::ConstF32(v);
+                    any = true;
+                    continue;
+                }
+            }
+            if clamped || chain {
                 return Err(MaliError::ArithConstant);
             }
+            /* a literal first (`-3.0 * x`): the operand's instructions move
+             * up one place, over the fneg's, and the place they leave
+             * before the product takes it ([`Tree::hoist_operand`]) */
+            let (nid, other) = match placed {
+                true => (nid, other),
+                false => self.hoist_operand(nid, other, p).ok_or(MaliError::ArithConstant)?,
+            };
             self.instrs[nid] = IrOp::Alu(AluOp::Fmul, [Src { val: c.val, swizzle }, other, other]);
             self.comps[nid] = self.comps[p];
             /* the product moves to the fneg's place: its class with it */
@@ -1907,6 +1971,74 @@ impl Tree<'_, '_, '_> {
             self.count();
         }
         Ok(())
+    }
+
+    /// The lanes of `s` when it is a product of float literals, each
+    /// literal as written or negated: what the GLSL front end's constant
+    /// folder makes of such an expression before NIR
+    /// (`ir_constant_expression.cpp`: binary32 `a * b`, left to right,
+    /// unfused). `None` when anything else is under it.
+    fn const_product(&self, s: Src, depth: usize) -> Option<[u32; 4]> {
+        if depth > 16 {
+            return None;
+        }
+        let v = match *self.instrs.get(s.val.0 as usize)? {
+            IrOp::ConstF32(v) => v,
+            IrOp::Alu(AluOp::Fneg, [x, ..]) => self.const_product(x, depth + 1)?.map(|b| b ^ 0x8000_0000),
+            IrOp::Alu(AluOp::Fmul, [x, y, _]) => {
+                let (x, y) = (self.const_product(x, depth + 1)?, self.const_product(y, depth + 1)?);
+                core::array::from_fn(|i| (f32::from_bits(x[i]) * f32::from_bits(y[i])).to_bits())
+            }
+            _ => return None,
+        };
+        Some(core::array::from_fn(|i| v[s.swizzle[i] as usize & 3]))
+    }
+
+    /// Make a place for `fmul(c, x)` between `x` and its product `p` when
+    /// the fneg of the literal, `nid`, comes before `x` (`-3.0 * x`: the
+    /// front end gives the literal's fneg first, then the operand's
+    /// instructions, then the product). NIR's `fmul(fneg(a), b)` rule
+    /// (nir_opt_algebraic.py:2387) puts its new `fmul(a, b)` just before
+    /// the product it replaces (nir_search.c:700-750) whatever the order of
+    /// the operands, so `-3.0 * x` is the `fneg(fmul(3.0, x))` of `x *
+    /// -3.0`. Here the program order is `m.nodes`'s, and the values
+    /// `nid + 1 ..= x` each move down one id, each in its node's place:
+    /// the instruction at `nid`'s node is then the operand's first one, and
+    /// the one at `x`'s node is free for the product. Taken only when the
+    /// fneg is read by `p` alone and the moved values are one run of
+    /// consecutive nodes of one block, none an `if`'s condition (the nodes
+    /// do not change). Returns the product's place and the operand there.
+    fn hoist_operand(&mut self, nid: usize, other: Src, p: usize) -> Option<(usize, Src)> {
+        let x = other.val.0 as usize;
+        if self.uses[nid] != Use::Alu(p as u32) || x <= nid || x >= p {
+            return None;
+        }
+        let first = *self.pos.get(nid)? as usize;
+        if (nid..=x).any(|k| self.pos.get(k).is_none_or(|&q| q as usize != first + (k - nid))) {
+            return None;
+        }
+        if !same_block(self.m.nodes, self.m.body, first, first + (x - nid), 0) {
+            return None;
+        }
+        let moved = |v: ValueId| (nid..=x).contains(&(v.0 as usize));
+        if self.m.nodes.iter().any(|nd| matches!(*nd, IrNode::If { cond, .. } if moved(cond.val))) {
+            return None;
+        }
+        self.instrs[nid..=x].rotate_left(1);
+        self.comps[nid..=x].rotate_left(1);
+        if self.prec.len() == self.instrs.len() {
+            self.prec[nid..=x].rotate_left(1);
+        }
+        let down = |s: &mut Src| {
+            if (nid + 1..=x).contains(&(s.val.0 as usize)) {
+                s.val = ValueId(s.val.0 - 1);
+            }
+        };
+        for op in self.instrs.iter_mut() {
+            remap_srcs(op, &down);
+        }
+        self.count();
+        Some((x, Src { val: ValueId(x as u32 - 1), swizzle: other.swizzle }))
     }
 
     /// The instructions that read value `id`, with their places.
@@ -2592,6 +2724,9 @@ impl Tree<'_, '_, '_> {
                         let (p, q) = (f32::from_bits(*p), f32::from_bits(*q));
                         return Lane::K(if op == AluOp::Fmul { (p * q).to_bits() } else { (p + q).to_bits() });
                     }
+                    if let ([Lane::K(x)], Some(f)) = (l, libm_of(op)) {
+                        return self.libm_lane(f, f32::from_bits(*x));
+                    }
                     let maybe_const = |x: &Lane| matches!(x, Lane::K(_) | Lane::Var { konst: true, .. });
                     let zero_k = |x: &Lane| matches!(x, Lane::K(k) if k & !F32_NEG_ZERO == 0);
                     let konst = l.iter().all(maybe_const) || cancel || (product && l.iter().any(zero_k));
@@ -2671,6 +2806,27 @@ impl Tree<'_, '_, '_> {
             }
         }
         (v, reach)
+    }
+
+    /// A lane of built-in `f` on the constant `x`, as Mesa folds it
+    /// ([`mesa_fold::fold_glsl`]: `sqrt`, `inversesqrt`, `exp2`, `log2`,
+    /// `sin` and `cos` fold to the same bits in the GLSL IR folder
+    /// and in NIR's, docs/notes/mali-libm-fold.md 1.1 and 1.2). The bits
+    /// only decide the -0.0 rules; no word is made of them. A result that
+    /// is not finite, or one a mediump fragment shader's fp16 may round to
+    /// a zero or an infinity (Mesa folds it there in fp16, 1.3), stays a
+    /// constant of unknown sign. The `mainbuiltin` shape of
+    /// deqp_negzero_* (`log2(float(18.625))`, `sqrt(float(6))` beside a
+    /// compare: negzero N2).
+    fn libm_lane(&self, f: mesa_fold::Libm, x: f32) -> Lane {
+        let r = mesa_fold::fold_glsl(f, x, 0.0);
+        let fp16 = self.m.stage == crate::shaderc::SHC_STAGE_FRAGMENT && !self.highp_fragment;
+        /* fp16's smallest subnormal and largest finite value */
+        let a = r.abs();
+        if !r.is_finite() || (fp16 && (a < 5.960_464_5e-8 || a > 65504.0)) {
+            return Lane::Var { konst: true, neg0: true };
+        }
+        Lane::K(r.to_bits())
     }
 
     /// Value `s` reads an input, a uniform or a texel somewhere under it
@@ -2805,6 +2961,21 @@ impl Tree<'_, '_, '_> {
 
 /// The bits of `-0.0` in fp32.
 const F32_NEG_ZERO: u32 = 0x8000_0000;
+
+/// The built-in Mesa folds with the host libm that unary `op` is
+/// ([`Tree::libm_lane`]); `None` for any other op.
+fn libm_of(op: AluOp) -> Option<mesa_fold::Libm> {
+    use mesa_fold::Libm;
+    Some(match op {
+        AluOp::Fsqrt => Libm::Sqrt,
+        AluOp::Frsq => Libm::Rsq,
+        AluOp::Fexp2 => Libm::Exp2,
+        AluOp::Flog2 => Libm::Log2,
+        AluOp::Fsin => Libm::Sin,
+        AluOp::Fcos => Libm::Cos,
+        _ => return None,
+    })
+}
 
 /// One lane of a compare operand as NIR's constant folding can make it
 /// ([`Tree::fold`]): a constant's bits, or a value of no known constant,

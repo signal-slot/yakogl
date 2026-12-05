@@ -7,6 +7,8 @@
 # Host-only checks of tools/cts/x2-glmark2-scenes.sh with a stub board.sh,
 # west, zephyr-modules.sh and yakogl-tools, in a scratch git repository. No
 # board, no network, nothing outside the scratch directory is written.
+# The --collect mode (an earlier jump's record, no jump) is checked on a record
+# directory made here, its --fetch against stub ssh and scp.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -274,6 +276,209 @@ for img in gt0:0 gt144:144; do
         else absent "sheet: gl_test ${img%%:*} off: no knob" "GC_TILED_RT" "$out"; fi
     done
 done
+
+# ---- --collect: an earlier jump's record, no build, no board.sh, no jump ---------------------
+# The fixture is made here: an <outdir> as a normal run leaves it (a scene directory with
+# board.sh's run directories, build/<scene>/zephyr/zephyr.bin, table.tsv), and the ssh and
+# scp stubs --fetch is pointed at. No board, no network.
+C=$T/collect
+mkdir -p "$C/terrain" "$C/build/terrain/zephyr" "$C/shadow-tiled_rt" "$C/build/shadow-tiled_rt/zephyr"
+echo "image one gc_wdog_arm: armed" > "$C/build/terrain/zephyr/zephyr.bin"
+echo "image two, no marker" > "$C/build/shadow-tiled_rt/zephyr/zephyr.bin"
+ISHA=$(sha256sum "$C/build/terrain/zephyr/zephyr.bin" | cut -d' ' -f1)
+JSHA=$(sha256sum "$C/build/shadow-tiled_rt/zephyr/zephyr.bin" | cut -d' ' -f1)
+TJUMP=$(($(date +%s) - 400))
+mkrun() { # <scene dir> <HHMM> <name> <image sha256> <sel or ''> <verdict line or ''> [snvs words]
+    local d=$C/$1/20261127-$2-$3-${4:0:8}
+    mkdir -p "$d"
+    {
+        echo "board=x2"
+        echo "board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP"
+        echo "boot=kexec-dev"
+        echo "name=$3"
+        echo "image=zephyr.bin"
+        echo "image_sha256=$4"
+        echo "rec0=00000000 0000${5#0x} 00000000"
+        [ -z "$5" ] || echo "sel=$5"
+        echo "t_reboot=$TJUMP"
+        echo "jump=ok"
+    } > "$d/meta.txt"
+    [ -z "$6" ] || printf 'board: x2\nverdict: %s\nrecords:\n' "$6" > "$d/INDEX.txt"
+    [ -z "${7-}" ] || echo "$7" > "$d/snvs.txt"
+    RUN=$d
+}
+NB="rc=5 verdict=not_back boot=kexec-dev DEV boot_verdict=not_back result=none resets=absent record=absent back_after=?s (kexec-dev: a development run, never a row)"
+mkrun terrain 0954 terrain-nosel "$ISHA" "" "board.sh x2 terrain-nosel rc=0 verdict=done boot=kexec-dev DEV boot_verdict=- result=none resets=0 record=53450012,0000002a,20000000 back_after=60s"
+R_NOSEL=$RUN
+mkrun terrain 0956 terrain-p0 "$ISHA" 0x1000 "board.sh x2 terrain-p0 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=- result=none resets=0 record=594b0c00,09c40064,00000000 back_after=61s"
+R_P0=$RUN
+mkrun terrain 0958 terrain-p1 "$ISHA" 0x1001 "board.sh x2 terrain-p1 $NB"
+R_P1=$RUN
+mkrun shadow-tiled_rt 1003 shadow-p0 "$JSHA" 0x1000 "board.sh x2 shadow-p0 $NB" "594b0c00 1b580064 00000000"
+R_S0=$RUN
+printf 'scene\tcommit\tselector\tverdict line\trecord words\tdecoded\tms/frame\nterrain\t0123abcd\t0x1000\t%s\t594b0c00 09c40064 00000000\t-\t2.500\n' \
+    "$(sed -n 's/^verdict: //p' "$R_P0/INDEX.txt")" > "$C/table.tsv"
+TABLE_SUM=$(sha256sum "$C/table.tsv")
+cat > "$S/ssh" <<'STUB'
+#!/bin/bash
+# stub ssh: the last argument is the board's command
+cmd=${!#}
+echo "ssh $cmd" >> "$STUB_LOG"
+case $cmd in
+*/proc/uptime*)
+    echo "${STUB_UP:-300}.52"
+    date +%s
+    [ -z "${STUB_LEASE-}" ] || echo $(($(date +%s) + STUB_LEASE))
+    ;;
+*snvs_lpgpr*)
+    # shellcheck disable=SC2086  # three words
+    printf '0x30370090: 0x00000007\n0x30370094: 0x%s\n0x30370098: 0x%s\n0x3037009c: 0x%s\n' ${STUB_LPGPR:-594b0c01 00020001 00040003}
+    ;;
+esac
+STUB
+cat > "$S/scp" <<'STUB'
+#!/bin/bash
+echo "scp $*" >> "$STUB_LOG"
+STUB
+chmod +x "$S/ssh" "$S/scp"
+mkdir -p "$T/x2tools"
+echo tool > "$T/x2tools/snvs_lpgpr"
+export X2SC_SSH=$S/ssh X2SC_SCP=$S/scp X2_TOOLS=$T/x2tools
+# collect: no workspace, no glmark2 checkout, no board in the environment; collect_b: a board named
+collect() { : > "$STUB_LOG"; out=$(cd "$T" && env -u ZEPHYR_WS -u GLMARK2_SRC -u BOARD_HOST bash "$SCRIPT" "$@" 2>&1); rc=$?; }
+collect_b() { : > "$STUB_LOG"; out=$(cd "$T" && env -u ZEPHYR_WS -u GLMARK2_SRC BOARD_HOST=root@board.invalid bash "$SCRIPT" "$@" 2>&1); rc=$?; }
+
+# one run directory whose record came back: the row of the normal table, from the files alone
+collect --collect "$R_P0"
+rc_is "collect: a done run: exit 0 (no ZEPHYR_WS, no GLMARK2_SRC, no BOARD_HOST)" 0 "$rc"
+check "collect: the header is the normal table's" "scene	commit	selector	verdict line	record words	decoded	ms/frame" "$out"
+check "collect: the row, scene/commit/selector from the outdir's table.tsv, the verdict line verbatim" \
+    "terrain	0123abcd	0x1000	board.sh x2 terrain-p0 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=- result=none resets=0 record=594b0c00,09c40064,00000000 back_after=61s	594b0c00 09c40064 00000000	page 0: v0=100 v1=2500 v2=0 v3=0	2.500" "$out"
+check "collect: where the words came from" "collect: 20261127-0956-terrain-p0-${ISHA:0:8}: record words: the verdict line's record=" "$out"
+check "collect: the watchdog check" "collect: 20261127-0956-terrain-p0-${ISHA:0:8}: gc_wdog_arm: armed (the run's image, sha256 ${ISHA:0:8})" "$out"
+if [ ! -s "$STUB_LOG" ]; then ok "collect: no west, no board.sh, no ssh"; else bad "collect: a stub was called: $(cat "$STUB_LOG")"; fi
+
+# a run with no table row: the name's scene, image:<sha8>, no ms for the plain run
+collect --collect "$R_NOSEL"
+check "collect: no table row: image:<sha8> in the commit column, selector none" \
+    "terrain	image:${ISHA:0:8}	none	board.sh x2 terrain-nosel rc=0 verdict=done" "$out"
+check "collect: the plain run's record decoded, ms '-'" "GLMARK2 record 53450012 0000002a 20000000	-" "$out"
+collect --collect "$R_NOSEL" --commit 0123abcd4567
+check "collect --commit: the commit column's text" "terrain	0123abcd	none	board.sh x2 terrain-nosel" "$out"
+collect --collect "$R_NOSEL" --commit HEAD
+rc_is "collect --commit: not hex: usage (exit 2)" 2 "$rc"
+
+# the not_back run of the note: without --fetch the line as it stands, no words, exit 0
+collect --collect "$R_P1"
+rc_is "collect: not_back run: exit 0 (the stop was the earlier turn's)" 0 "$rc"
+check "collect: not_back: the verdict line verbatim, no words" "terrain	image:${ISHA:0:8}	0x1001	board.sh x2 terrain-p1 $NB	-	-	-" "$out"
+absent "collect: not_back: no shell error for the absent snvs.txt" "No such file" "$out"
+check "collect: not_back: points at --fetch" "record words: none (the record has no words; --fetch reads the board's)" "$out"
+if [ ! -s "$STUB_LOG" ]; then ok "collect: without --fetch no ssh"; else bad "collect: ssh without --fetch"; fi
+
+# --fetch: LPGPR1..3 over ssh, a read only
+collect_b --collect "$R_P1" --fetch
+rc_is "collect --fetch: exit 0" 0 "$rc"
+check "collect --fetch: the row with the board's words, decoded" \
+    "terrain	image:${ISHA:0:8}	0x1001	board.sh x2 terrain-p1 $NB	594b0c01 00020001 00040003	page 1: v0=1 v1=2 v2=3 v3=4	-" "$out"
+check "collect --fetch: the source line" "record words: LPGPR1..3 read from the board now (no jump, no reboot)" "$out"
+log=$(cat "$STUB_LOG")
+absent "collect --fetch: no kexec on the board" "kexec" "$log"
+absent "collect --fetch: no reboot" "reboot" "$log"
+absent "collect --fetch: no register write" "snvs_lpgpr write" "$log"
+absent "collect --fetch: no register clear" "snvs_lpgpr clear" "$log"
+absent "collect --fetch: no board.sh" "args=" "$log"
+absent "collect --fetch: no west" "west " "$log"
+check "collect --fetch: the tool copied into a fresh tmpfs directory" "scp -q -o BatchMode=yes -o ConnectTimeout=15 $T/x2tools/snvs_lpgpr root@board.invalid:/tmp/yakogl-collect." "$log"
+check "collect --fetch: the copy removed" "rm -rf /tmp/yakogl-collect." "$log"
+absent "collect --fetch: the board's name is not printed" "board.invalid" "$out"
+if [ "$(sha256sum "$C/table.tsv")" = "$TABLE_SUM" ] && [ ! -e "$R_P1/snvs.txt" ]; then ok "collect: the record and the outdir are not written"; else bad "collect: wrote into the record"; fi
+# a page-0 fetch gives ms a frame
+mkrun terrain 0959 terrain-p0 "$ISHA" 0x1000 "board.sh x2 terrain-p0 $NB"
+R_F0=$RUN
+STUB_LPGPR="594b0c00 1b580064 00000000" collect_b --collect "$R_F0" --fetch
+check "collect --fetch: page 0: ms a frame (7000 us)" "page 0: v0=100 v1=7000 v2=0 v3=0	7.000" "$out"
+STUB_LPGPR="00000000 00001000 00000000" collect_b --collect "$R_F0" --fetch
+check "collect --fetch: the cleared record is named" "equal to the cleared record (rec0): the image stored none" "$out"
+rm -rf "$R_F0"
+# refusals of --fetch: nothing read, the table still printed, exit 4
+STUB_UP=5000 collect_b --collect "$R_P1" --fetch
+rc_is "collect --fetch: a boot older than the jump: exit 4" 4 "$rc"
+check "collect --fetch: older boot: the message" "not the boot that ended this run" "$out"
+absent "collect --fetch: older boot: the tool never ran" "snvs_lpgpr" "$(cat "$STUB_LOG")"
+check "collect --fetch: older boot: the row still printed, no words" "board.sh x2 terrain-p1 $NB	-	-	-" "$out"
+sed -i "s/^t_reboot=.*/t_reboot=$(($(date +%s) - 9000))/" "$R_P1/meta.txt"
+STUB_UP=300 collect_b --collect "$R_P1" --fetch
+rc_is "collect --fetch: a boot long after the jump (a later run's): exit 4" 4 "$rc"
+absent "collect --fetch: later boot: the tool never ran" "snvs_lpgpr" "$(cat "$STUB_LOG")"
+sed -i "s/^t_reboot=.*/t_reboot=$TJUMP/" "$R_P1/meta.txt"
+STUB_LEASE=600 collect_b --collect "$R_P1" --fetch
+rc_is "collect --fetch: a lease held: exit 4" 4 "$rc"
+check "collect --fetch: lease: the message" "a run holds the board's lease" "$out"
+absent "collect --fetch: lease: the tool never ran" "snvs_lpgpr" "$(cat "$STUB_LOG")"
+sed -i '/^jump=ok$/d' "$R_P1/meta.txt"
+collect_b --collect "$R_P1" --fetch
+rc_is "collect --fetch: a run that never jumped: exit 4" 4 "$rc"
+if [ ! -s "$STUB_LOG" ]; then ok "collect --fetch: never jumped: no ssh at all"; else bad "collect --fetch: never jumped: ssh ran"; fi
+echo "jump=ok" >> "$R_P1/meta.txt"
+collect --collect "$R_P1" --fetch
+rc_is "collect --fetch without BOARD_HOST: usage (exit 2)" 2 "$rc"
+collect_b --collect "$R_P1" --fetch --dry-run
+check "collect --fetch --dry-run: the commands shown" "DRY board\$ /tmp/yakogl-collect." "$out"
+if [ ! -s "$STUB_LOG" ]; then ok "collect --fetch --dry-run: no ssh"; else bad "collect --fetch --dry-run: ssh ran"; fi
+collect --collect "$R_P1" --dry-run
+rc_is "collect --dry-run without --fetch: usage (exit 2)" 2 "$rc"
+
+# a scene directory built with the knob: the tag, snvs.txt, and an image without the marker
+collect --collect "$R_S0" --commit 0123abcd
+rc_is "collect: an image without the marker: exit 3" 3 "$rc"
+check "collect: the marker's absence is named" "gc_wdog_arm: MISSING (the run's image, sha256 ${JSHA:0:8}, has no 'gc_wdog_arm: armed')" "$out"
+check "collect: +tiled_rt from the scene directory, words from snvs.txt, ms a frame" \
+    "shadow	0123abcd+tiled_rt	0x1000	board.sh x2 shadow-p0 $NB	594b0c00 1b580064 00000000	page 0: v0=100 v1=7000 v2=0 v3=0	7.000" "$out"
+check "collect: the snvs.txt source line" "record words: the run's snvs.txt" "$out"
+# --image: another file than the run's is not taken for it; the run's own is
+collect --collect "$R_S0" --image "$C/build/terrain/zephyr/zephyr.bin"
+rc_is "collect --image: not the run's image: exit 4" 4 "$rc"
+check "collect --image: the sha256 difference is named" "not checked (the image there has sha256 ${ISHA:0:8}, the run's is ${JSHA:0:8})" "$out"
+cp "$C/build/terrain/zephyr/zephyr.bin" "$T/moved.bin"
+mv "$C/build/terrain" "$C/build/terrain.away"
+collect --collect "$R_P0"
+rc_is "collect: the image gone: exit 4" 4 "$rc"
+check "collect: the image gone: not checked" "gc_wdog_arm: not checked (the run's image is not at <outdir>/build/terrain/zephyr/zephyr.bin)" "$out"
+collect --collect "$R_P0" --image "$T/moved.bin"
+rc_is "collect --image: the run's image elsewhere: exit 0" 0 "$rc"
+check "collect --image: armed" "gc_wdog_arm: armed (the run's image, sha256 ${ISHA:0:8})" "$out"
+mv "$C/build/terrain.away" "$C/build/terrain"
+
+# a container: one row a run in path order, the worst exit
+collect --collect "$C"
+rc_is "collect: the outdir: exit 3 (one image has no marker)" 3 "$rc"
+if [ "$(grep -c '	board.sh x2 ' <<< "$out")" = 4 ]; then ok "collect: the outdir: four rows"; else bad "collect: outdir rows: $out"; fi
+if [ "$(grep -c "^collect: .*: gc_wdog_arm: armed (" <<< "$out")" = 3 ]; then ok "collect: the outdir: three armed lines"; else bad "collect: outdir armed lines: $out"; fi
+collect --collect "$C/terrain"
+rc_is "collect: a scene directory: exit 0" 0 "$rc"
+if [ "$(sed -n 's/^terrain\t[^\t]*\t[^\t]*\tboard.sh x2 \([^ ]*\) .*/\1/p' <<< "$out" | xargs)" = "terrain-nosel terrain-p0 terrain-p1" ]; then
+    ok "collect: a scene directory: the rows in time order"
+else bad "collect: scene directory order: $out"; fi
+collect_b --collect "$C/terrain" --fetch
+rc_is "collect --fetch on several runs: usage (exit 2)" 2 "$rc"
+# a run that stopped before its verdict
+rm "$R_NOSEL/INDEX.txt"
+collect --collect "$R_NOSEL"
+check "collect: no INDEX.txt verdict: a stop row" "terrain	image:${ISHA:0:8}	none	stop: no verdict line in INDEX.txt	-	-	-" "$out"
+collect --collect "$T/nothing-here"
+rc_is "collect: not a directory: usage (exit 2)" 2 "$rc"
+mkdir -p "$T/empty"
+collect --collect "$T/empty"
+rc_is "collect: no run record: exit 1" 1 "$rc"
+collect --collect "$R_P0" terrain
+rc_is "collect: a scene argument is refused (exit 2)" 2 "$rc"
+collect --collect "$R_P0" --help
+check "collect --help: the mode's own text" "tools/cts/x2-glmark2-scenes.sh --collect <dir>" "$out"
+# the jump path is as it was: no --collect, the same refusal as before the mode
+run "$T/o7"
+rc_is "without --collect: the jump path's usage (exit 2)" 2 "$rc"
+check "without --collect: its usage text" "usage: x2-glmark2-scenes.sh [--dry-run] [--commit <rev>]" "$out"
 
 echo
 if [ "$fail" = 0 ]; then echo "x2-glmark2-scenes-selftest: all ok"; else echo "x2-glmark2-scenes-selftest: $fail failed"; exit 1; fi

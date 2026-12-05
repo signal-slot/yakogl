@@ -2,12 +2,15 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # NanoPC-T6: the GPU hand-over from U-Boot (decisions, 2026-11-11)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3a92d3b0`, `ece349ad`, `fc874938`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: design note. The clock, power and QoS decisions (sections 1, 2 and 7)
 are merged code with host tests. The U-Boot and eMMC facts (section 4) were
 measured read-only under Armbian and, on 2026-11-12, at the U-Boot prompt with
 the tool of section 3. The load route (section 5) is a tool
 (driver/tools/uboot-t6/stage.sh and prompt-go.sh, issue #4627) and has not
-run on the board. Its load addresses, from source, are confirmed on the board
+run on the board: the 2026-11-25 sessions stopped before the prompt, the
+console's line rate (section 5, "Board sessions"). Its load addresses, from source, are confirmed on the board
 twice: in the environment compiled into the booted binary (read under
 Armbian) and by `printenv` at the prompt. The entry audit (section 6) follows.
 
@@ -196,18 +199,28 @@ issue #26.
    `MODE_CON0` (0xfd7c0280), the CPLL `PLL_CON` words (index 104 to 110, from
    0xfd7c01a0) and the GPLL ones (112 to 118, from 0xfd7c01c0). Then
    `clk dump` (the rates U-Boot believes, SCMI clock 5 included).
-   Decision rules, from section 1: 0x1f24 with the CPLL at 1500 MHz means no CRU
-   write; bit 14 set, the SPLL, a mux past 4 or a divider off the table means
-   `gpu_clock_set` writes CPLL / 5; a CPLL at another rate means
-   `ClockSetRefused`, nothing written, and the image needs another target.
+   Decision rules, the full rule of section 1 (read the PLL words past the
+   first line of each `md.l` answer): **keep** (no CRU write) needs a mux that
+   names a readable PLL in normal mode whose rate over the divider is exactly
+   a `GPU_OPP` rate and a stacks divider of 1 (`CLKSEL_CON(159)` field 0);
+   0x1f24 with the CPLL at 1500 MHz is that case. **Move** (writes CPLL / 5)
+   is bit 14 set, the SPLL, an unknown mux, a divider that gives no table
+   rate, or a PLL out of normal mode; the stacks divider is rewritten only
+   when it is not 1. **Refuse** (`ClockRefusal::NoTableRate`, nothing
+   written) is a CPLL at another rate than 1500 MHz, and the image needs
+   another target.
    Also `md.l` of `CLKGATE_CON(15)` (0xfd7c083c: WDT0's gates, bits 0 and
    1), `GLB_RST_ST` (0xfd7c0c04) and `GLB_RST_CON` (0xfd7c0c10); and, only
    when both WDT0 gates read open, WDT0's `WDT_CR` and `WDT_TORR`
    (0xfeaf0000, 2 words) and `COMP_PARAM_1`, `COMP_VERSION`, `COMP_TYPE`
    (0xfeaf00f4, 3 words); never `WDT_EOI` (+0x14), whose read clears the
-   interrupt. Added after the 2026-11-12 run, not yet read on the board.
-   Decides: whether WDT0 is clocked and stopped as the image finds it, and
-   whether a WDT0 timeout resets the SoC from U-Boot's state.
+   interrupt. Added after the 2026-11-12 run, not yet read on the board
+   (still unread on 2026-11-28: section 4 (d)).
+   Record `GLB_RST_ST` and `GLB_RST_CON` verbatim and compare them with
+   Armbian's 0x00000002 and 0x0000ffdf (driver/docs/nanopc-t6-mali.md);
+   claim no meaning for a bit. Tells: whether WDT0 is clocked and stopped as
+   the image finds it. Whether a WDT0 timeout resets the SoC from U-Boot's
+   state is not decided by these reads alone (the rule in section 6).
 4. **The watchdog and the eMMC.** `wdt list`, `mmc list`, `mmc dev 0` (selects,
    writes nothing), `mmc info`, `mmc part`, `ext4ls mmc 0:1 /`,
    `ext4ls mmc 0:1 /boot`. Never `mmc write`, `ext4write` or `saveenv`.
@@ -283,6 +296,158 @@ at `SET_CPLL_HZ` in normal mode), so `gpu_clock_set` writes CPLL / 5. PD_GPU is
 off, so the QoS words were not read. DCDC1's state was not read (no `pmic`
 command).
 
+(d) The measured hand-over from an image start (plan #408). Written
+2026-11-28 by item handover-docs2 for uboot-s1c/s2c, and updated
+2026-12-01 by item handover-docs3 for uboot-s1d/s2d, from the committed
+logs only.
+
+- uboot-s1c and uboot-s2c left no log slice (no
+  `tools/cts/log/*-t6-uboot-s1c-*/` or `*-t6-uboot-s2c-*/`). Their reports
+  say they stopped before any board change, for three causes: the adapter's
+  one client slot held by the lease's own console server, no `T6_HAND`, and
+  no fetch access to `origin` for preflight check (c).
+- uboot-s1d (2026-11-30, images at main 7f8ef00ec, the lease route of
+  driver/tools/uboot-t6/lease-route.md; log
+  `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`) reached the prompt
+  on its second try and read `version`, `help`, `printenv` and `bdinfo`.
+  The fifth command of the plan, `dm tree` (844 devices), stopped the
+  adapter's stream (issue #11874). The reads run ended with code 5, the
+  board left at the U-Boot prompt for a person (`T6_HAND` none). No image
+  was started, so no `t6-uboot-go` record was made. `prompt-reads.py`
+  types `dm tree` before the CRU, PMU, WDT0 and UART2 words, so none of
+  them was read.
+- uboot-s2d (gl_test, triangle, dEQP-GLES2 rows) did not start. It waits
+  for t6_cold, t6_gpu, t6_fw and t6_submit to pass from U-Boot, and for the
+  adapter stall to be fixed or worked around. It left no log slice.
+
+| What | Value | Source |
+|---|---|---|
+| U-Boot version, environment, load window | **Measured, unchanged from (c)**: U-Boot 2026.07_armbian (built Oct 11 2026), `bootcmd=bootflow scan -lb`, `bootdelay=1`, `boot_targets=mmc1 nvme mmc0 scsi usb pxe dhcp spi`, environment "from nowhere". `bdinfo`: the same three DRAM banks, `relocaddr` 0xefec1000, `sp start` 0xedbd07d0. Below 4 GiB it reserves only 0xecbcd000-0xecbcffff and 0xecbd07d0-0xefffffff, so 0x10000000-0x1fffffff is free | s1d `20261130-184922-t6-uboot-reads/answers.txt` (`version`, `help`, `printenv`, `bdinfo`) |
+| Prompt reads, the section 3 list with the section 6 gate words | stopped at `dm tree`, the fifth command; exit 5 | same record, `record.txt` |
+| `CLKGATE_CON(15)` (0xfd7c083c), `PCLK_WDT0` bit 0 and `TCLK_WDT0` bit 1, decoded by the section 6 table | not read (planned after `dm tree`) | same |
+| `GLB_RST_CON` (0xfd7c0c10), raw; Armbian 0x0000ffdf | not read | same |
+| `GLB_RST_ST` (0xfd7c0c04), raw; Armbian 0x00000002 | not read | same |
+| WDT0 `WDT_CR`, `WDT_TORR`, `COMP_PARAM_1`, `COMP_VERSION`, `COMP_TYPE` | not read (read only when both gates read open) | same |
+| UART2 `LCR`/`USR` and its CRU clock select | not read. The lease opened the line at 1500000 and U-Boot answered at that rate | same; s1d `record.txt` |
+| PD_GPU, `CLKSEL_CON(158)`, the CPLL at the prompt | not read again; the 2026-11-12 values of (c) are the only ones | same |
+| `gpu_clock_set`: keep, move or refuse | not run (no image started). Predicted **move** from (c): SPLL, CPLL 1500 MHz normal | no t6_gpu or t6_cold go record from plan #408. The 2026-11-24 go records below carry `t6_gpu` PASS, but no log slice of them is in the tree |
+| The supply read (RK806 `POWER_EN0`, DCDC1) and `PD_GPU` before `gpu_up` | not run. `PD_GPU` was off at the 2026-11-12 prompt (c) | same |
+| WDT0 arm (`T6:A3`, predicted `period_ms` 22369 for TOP 13) and the feeder's first feed | not run | same |
+| `CNTFRQ_EL0` at entry (`T6:A`) | not run | same |
+| Return route (PSCI `SYSTEM_RESET` or WDT0), and `GLB_RST_CON` after a WDT0 return | not run, so section 6's WDT0 reset proof is still open | same |
+
+The block is made by `tools/cts/t6-uboot-handover-summary.py` from a
+session's `prompt-reads.sh --go` record (or `prompt-reads.py record` on the
+lease route) and its `t6_cold` and `t6_gpu` go records. The next session
+that gets past the reads replaces the "not read" and "not run" cells with
+its output, and names its log slice under "Records (t6-uboot-go)" below.
+Before it, the reads have to get past `dm tree`: either the adapter keeps
+up with a burst, or the plan reads the `md.l` words before `dm tree` and
+`clk dump` (a `prompt-reads.py` change; section 5).
+
+Records (t6-uboot-go). The directories a measured value would rest on, all
+the ones the tree names:
+
+- `records/nanopc-t6/20261124-103406-t6-uboot-go` (t6_hello),
+  `-103839-` (t6_gpu), `-104043-` (t6_mmu), `-104930-` (t6_fw),
+  `-105135-` (t6_submit), `-212159-` (t6_cold), `-211350-` (triangle):
+  `prompt-go.sh --go` runs of 2026-11-24, each `T6_ROUTE=uboot` verdict
+  PASS (tools/cts/RESULTS.md, "Mali: NanoPC-T6 on Zephyr (by U-Boot's
+  `go`)"; driver/docs/nanopc-t6-display.md, step D9). The records are
+  gitignored and no log slice of them is under `tools/cts/log/`, so this
+  note takes none of their hand-over lines; they were before the section 6
+  gate words and the UART2 reads joined the read list.
+- `tools/cts/log/2026-11-t6-uboot-s1-cbb55860/` and
+  `tools/cts/log/2026-11-25-t6-uboot-65af54b5/` (item uboot-s1, 2026-11-25):
+  images staged and dry runs exit 0, then `prompt-reads.sh --go` exit 40
+  (adapter `busy`), `stage.sh undo` exit 0; no reboot, no go record.
+- uboot-s1b (2026-11-26): `console-check.sh` exit 6, no log slice.
+- uboot-s1c, uboot-s2c: no log slice (above).
+- `tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/` (item uboot-s1d,
+  2026-11-30, the lease route): `20261130-184632-t6-uboot-reads` (try 1,
+  autoboot missed, exit 4, Linux back; written by hand) and
+  `20261130-184922-t6-uboot-reads` (try 2, stopped at the prompt,
+  `version` to `bdinfo` answered, no byte after `dm tree`, exit 5). These
+  are reads records. No `t6-uboot-go` record was made: t6_cold, t6_gpu,
+  t6_fw and t6_submit were staged under /boot/yakogl and not started.
+- uboot-s2d: not started, no log slice.
+- `tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6/` (item uboot-s1e,
+  2026-12-01): `20261201-113400-t6-uboot-reads`, `version` and `help` only,
+  stall after 11404 stream bytes, exit 5. No go record.
+- `tools/cts/log/2026-12-04-t6-uboot-s2e-c9cd9fdd/` (item uboot-s2e,
+  2026-12-04, measured on the NanoPC-T6, images at main c9cd9fdd2):
+  `20261204-163732-t6-uboot-go` (gl_test try 1: autoboot missed, code 4,
+  Linux booted; record.txt only) and `20261204-164107-t6-uboot-go`
+  (gl_test try 2: prompt reached, `go` started the image, nothing of its
+  output captured; judge code 10, `VERDICT gl_test FAIL (4 of 4)` with all
+  four lines "missing", i.e. unread, not a failure the image printed).
+  These are the first `t6-uboot-go` directories of plan #408 under a log
+  slice, and they carry no hand-over line: the session was gl_test, not
+  t6_cold, and the stream stopped right after `go`.
+
+Hand-over state as of s2e (2026-12-04), per item, so a reader does not hunt:
+every hand-over measurement of sections 1, 2, 6 and 7 is still **open**.
+The WDT0 gate words (`CLKGATE_CON(15)` 0xfd7c083c, `GLB_RST_CON` 0xfd7c0c10,
+`GLB_RST_ST` 0xfd7c0c04, WDT0 `WDT_CR`/`WDT_TORR`/`COMP_*`) were not read as
+hex words in any session: s1d and s1e stopped before the first `md.l`, and
+s2e ran gl_test, which reads none. `gpu_clock_set` keep/move/refuse,
+the supply read (`POWER_EN0`), PD_GPU before `gpu_up`, `CNTFRQ_EL0` at
+entry and the WDT0 arm line did not run from U-Boot (no t6_cold,
+t6_gpu, t6_fw or t6_submit was started in any session of plan #408; the
+predictions of the table above stand). `GLB_RST_*` after a WDT0 return is
+open too: the s2e image's return route (PSCI `SYSTEM_RESET` or WDT0) is
+not visible.
+
+Session uboot-s2e (2026-12-04, measured on the NanoPC-T6; log slice above).
+Step 0: Armbian answered over ssh, `/boot/yakogl` was already absent
+(s1e's staging had been cleared by a person; no s1e fingerprint on the task
+machine, so nothing to undo). gl_test was staged (5296856 bytes, crc32
+3a92d3b0) and the route run twice:
+
+- Try 1 (code 4): the lease's stream stopped at offset 5859, right after
+  U-Boot proper's `Model:` line, before the autoboot line. Two
+  `serial_expect` calls ended with the lease tool's own error "The operation
+  timed out." (see below) and the three ctrl-u went out into the stopped
+  stream; U-Boot autoboot ran and Linux booted (new boot_id). A line
+  written over ssh afterwards arrived: the stream passes bytes again.
+- Try 2: the autoboot route of lease-route.md step 3 worked again: `uclasses`
+  matched at 11610, the key went out 31 bytes after the autoboot line
+  and `=> ` followed at 11942. The five answers were as expected:
+  `ext4size` (filesize 0x50d2d8), `ext4load` ("5296856 bytes read in 56 ms
+  (90.2 MiB/s)"), `md.l 0x10000038` = 0x644d5241 (`ARMd`), `crc32` 3a92d3b0
+  equals the host's. `go 0x10000000` printed `## Starting application at
+  0x10000000 ...` at stream offset 12293-12335; no byte arrived after 12336.
+  The board was back in Linux about 16:43:12 UTC, at most 17 s after `go`
+  (boot_id new), far inside WDT0's 300 s lifetime: the image ended within
+  seconds by a reset it caused itself. Whether that was PSCI SYSTEM_RESET
+  or WDT0 is not visible. After the run the stream stayed stopped: a line
+  written over ssh did not arrive and `serial_status` still said connected;
+  the lease tools have no reattach.
+
+So measured from U-Boot, for the first time: the route's load, magic and
+CRC checks pass for gl_test and `go` starts the image, which returns to
+Linux by itself. Not measured: any T6:A, gl_test or reset line, gl_test's
+result, triangle and the dEQP-GLES2 rows (not run: the session stops at
+the first failure, and no row image was built). `stage.sh undo` exit 0,
+`/boot` matches the fingerprint
+(`records/nanopc-t6/20261204-1637-s2e-c9cd9fdd/t6-boot.fingerprint`, on the
+task machine that ran s2e).
+
+Causes found by s2e: (1) the lease's adapter stream stops on bursts and does
+not come back (stopped after U-Boot's banner in try 1 and right after
+`go` in try 2; issues #11874, #11686): a gl_test console from U-Boot
+cannot be captured on the lease route, which needs a lease reattach or an
+expect-and-write call, as lease-route.md already says. (2) The lease tool's
+`serial_expect` fails with "The operation timed out." well before its
+120 s cap (also at 60 s); step 3's block should wait 25 s or less, repeated.
+Issues A (reads-order stall), C (marker grep) and the autoboot route are
+fixed by commits f85f45512 and the items reads-output-budget,
+marker-uboot and autoboot-route (the autoboot route worked in s1e and s2e
+try 2, the marker fix is host-tested); the `md.l`-first reads order and
+total byte budget have still not run on the board, since s2e ran gl_test
+only. Issue A stays open until a reads run passes `dm tree`'s position on
+the board.
+
 ## 5. The proposed ext4load route
 
 U-Boot's default boot is `bootflow scan -lb`, which walks `boot_targets`, finds
@@ -324,9 +489,138 @@ byte 56, `crc32` of the loaded bytes against the host's, `go 0x10000000`
 (driver/tools/uboot-t6/README.md, "The route"; issue #4627): `stage.sh` puts
 the image under /boot/yakogl, `prompt-go.sh` and `prompt-go.py` type and
 check the commands, `go`, record the image's output and judge it with
-`t6-verdict.sh` (`T6_ROUTE=uboot`). None of this has run on the board. (The
+`t6-verdict.sh` (`T6_ROUTE=uboot`). It ran on the board on 2026-11-24
+(seven images, verdict PASS each; section 4 (d)), the tool typing the
+commands; U-Boot starting an image by itself has not run. (The
 script draft t6-zephyr.cmd, which needed `setexpr`, `icache` and `dcache`,
 was removed.)
+
+Board sessions (plan #408, item uboot-s1, issue #4627). Up to uboot-s1c,
+none of plan #408's sessions reached the prompt (the earlier `prompt-go.sh`
+runs of 2026-11-24 did: section 4 (d), "Records (t6-uboot-go)").
+uboot-s1d was the first to reach it (below). The three attempts
+of 2026-11-25 (at cbb55860 and 65af54b5, where
+t6_cold, t6_gpu, t6_fw and t6_submit were staged with `stage.sh` and every
+dry run of `prompt-reads.sh` and `prompt-go.sh` exited 0, then `stage.sh
+undo`; and again on main 35c98f25) stopped at the same cause, before
+anything was written to U-Boot or the board was rebooted: the serial
+adapter has one client slot, and the farm's console server for the serial
+lease holds it, opened at the adapter's stored 115200 baud. The T6's console
+runs at 1500000, so a line written to UART2 from Armbian reaches that server
+as 3 bytes of garbage, and a direct open for `t6-uart-rfc2217.py` (what
+`prompt-reads.sh --go` and `prompt-go.sh --go` use) is answered `busy:
+another client is connected` (exit 40). An RFC 2217 SET-BAUDRATE sent
+through the console server's write is escaped as data, as it should be, and
+leaves the line at 115200. The KVM's HDMI does not help: this U-Boot writes
+`stdout=serial,vidconsole` but reads only the serial line (no `usbkbd` in
+its compiled-in environment, read from the eMMC image under Armbian). So
+nothing of sections 1, 2, 6 and 7 has been measured from U-Boot's state.
+The next session needs one of: the console lease opened at 1500000, the
+adapter's stored baud set to 1500000 (its own shell, `baud 1500000`), or the
+slot left free for `t6-uart-rfc2217.py`; and a `T6_HAND`. A session runs
+`driver/tools/uboot-t6/console-check.sh` first: it writes one line to
+`/dev/ttyS2` from Armbian and reads it back on `T6_UART`, before anything is
+rebooted. Exit 0 is the console read at 1500000; 6 is the slot busy, 8 the
+adapter not confirming 1500000, 10 bytes that are not the line (another
+rate).
+
+Session uboot-s1d (2026-11-30, images at main 7f8ef00ec, the lease route
+of driver/tools/uboot-t6/lease-route.md; log
+`tools/cts/log/2026-11-30-t6-uboot-s1d-7f8ef00e/`) was the first of plan
+#408's sessions to reach the prompt. The lease now opens the line at
+1500000. Three things were found:
+
+- The space that stops autoboot has to go out in the same tool-call block
+  as the `serial_expect` that sees the autoboot line. One model turn is
+  longer than `bootdelay` 1 s. Try 1 waited for U-Boot proper's banner and
+  still missed. Try 2 used one block and stopped at `=> `. lease-route.md
+  step 3 now says so.
+- `prompt-go.sh` refused every probe image built after a6957f560 (exit 3):
+  its marker grep also matched the feeder's `yakogl-wdt: nanopc_t6 first
+  feed at %lld ms`. It now takes only the arm marker (selftest.sh).
+- `version`, `help`, `printenv` and `bdinfo` answered as in section 4.
+  U-Boot 2026.07_armbian, `bootcmd=bootflow scan -lb`, `bootdelay=1`,
+  "Loading Environment from nowhere", nothing reserved in
+  0x10000000-0x1fffffff. Then `dm tree` (844 devices): after its CR the
+  lease delivered no byte for about 15 minutes, and a ctrl-c drew no
+  answer. The adapter still held the lease's slot. In try 1 the same
+  stream had shown nothing of the kernel's boot output and came back
+  afterwards. A large burst stops the adapter's stream (issue #11874).
+  The run is code 5: the board is at the U-Boot prompt and needs a
+  person.
+
+So sections 1, 2, 6 and 7 are still not measured from U-Boot's state.
+Until the adapter keeps up with a burst, a reads run has to do without
+`dm tree` and `clk dump`, or a person has to stand by the power switch.
+`prompt-reads.py` types `dm tree` fifth, before every `md.l`, and decides
+`pmic dump` from its answer. A reads run that is to get the gate words
+past the stall needs the `md.l` words first and `dm tree` and `clk dump`
+last, or left out. That is a code change to `prompt-reads.py` and its
+replay self-test, not done here. After a stall the adapter stays silent
+across the next reboot too, so it has to be reconnected before the next
+boot is watched. When s1d's turn ended the board was at the U-Boot prompt,
+t6_cold, t6_gpu, t6_fw and t6_submit were still staged under /boot/yakogl
+(`stage.sh undo` once Armbian is back), and the lease still reported the
+line connected. uboot-s2d did not start (section 4 (d)).
+
+Update, session uboot-s1e (2026-12-01, images at main 95f312f6, the lease
+route; log `tools/cts/log/2026-12-01-t6-uboot-s1e-95f312f6/`; measured on the
+NanoPC-T6): lease-route step 3 stopped U-Boot's autoboot on the first try and
+`version` and `help` answered (help's answer ended at stream offset 11404).
+The console then stalled after 11404 stream bytes, on the write of
+`printenv` (written without CR): no echo and no byte for 5 min 30 s, the
+lease still reporting the line connected at 1500000, and the lease's tools
+have no reattach, so the run ended with prompt-reads exit 5 (stall). Cause:
+the adapter's stream stopped passing bytes after a long answer, as in s1d
+(there during `dm tree`, issue #11874); the plan had put `printenv`, a
+large answer, before the `md.l` words, and the stop is attributed to the
+cumulative answer size, which the record does not prove. The fix is item
+reads-output-budget, landed as f85f45512 (`md.l` words first, `printenv`
+in the bounded large-output set, a total answer-byte budget for `next`);
+it has not been run on the board. Measured by s1e: only `version` and
+`help`. Nothing of sections 1, 2, 6 and 7 was measured (0 of 18 hand-over
+`md.l` words, no image started: t6_cold, t6_gpu, t6_fw and t6_submit did
+not run), so clock keep/move/refuse, the supply read, PD_GPU and the WDT0
+gates stay unmeasured. The board was left at U-Boot's prompt with
+`/boot/yakogl` staged and needed a person's power cycle; staging is undone
+with `stage.sh undo` once Armbian is back. uboot-s2e repeats the session.
+
+Board state after s1e (read over ssh only, nothing written to the board or its
+console; from commit 901d277b7, whose message and `record.txt` in the s1e log
+hold it): checked on 2026-12-01 20:15 UTC and again on 2026-12-02 10:40 UTC.
+The board answered both times and was back in Armbian (kernel 6.18.55,
+up 18 min, then 5 h 22 min). `/boot/yakogl` still held the four s1e images
+(t6_cold, t6_gpu, t6_fw, t6_submit, sha256 equal to the log's `SHA256SUMS`), so
+the staging was not undone and the session was not run again. The second check
+found no `t6-boot.fingerprint` of s1e on the task host that made it; the record
+does not say whether `T6_RECORD_DIR` was set there, and the first check says the
+fingerprint stayed on the s1e run's own task host. So `stage.sh undo` had no
+fingerprint to work from on that host, and the staging had to be cleared by a
+person (undo where the fingerprint is, or removing `/boot/yakogl` by hand).
+Also seen: `/boot/armbianEnv.txt` rewritten 2026-12-02 02:00 UTC, not by
+`stage.sh`, still with `verbosity=7`. No later check is recorded; this is the
+last known state, and uboot-s2e's first step checks it again.
+
+Update, session uboot-s1b (2026-11-26): `console-check.sh` ran on the board
+for the first time and behaved as documented: exit 6 (slot busy), the board
+read correctly as a NanoPC-T6 with `/dev/ttyS2` at 1500000. Nothing was
+rebooted; no `t6-uboot-s1b` log slice exists, and no session of plan #408
+made a `t6-uboot-go` record (a `prompt-reads.sh --go` or `prompt-go.sh --go`
+record directory); the 2026-11-24 ones are listed in section 4 (d). A
+second blocker is the farm's "never reboot" rule for the
+T6 resource, which conflicts with these runners, whose job is to reboot the
+board into U-Boot; the owner has to settle it, and a `T6_HAND` must be set.
+Session uboot-s2 (gl_test, triangle, dEQP rows) did not run: it needs s1b
+first, its images rebuilt at one origin/main commit and each copied to
+`<probe>.bin` before staging (`stage.sh` stages a file under its own name).
+The serial lease's registration now gives the stored baud 1500000 and a raw
+TCP stream with a shell prompt, and RFC 2217 at 1500000 for the session only;
+`console-check.sh` has to confirm that before a reboot. Measured at the
+prompt since 2026-11-12: only uboot-s1d's `version`, `help`, `printenv`
+and `bdinfo` of 2026-11-30, which match section 4 (c) (uboot-s1c and
+uboot-s2c stopped before any board change, section 4 (d)). Section 4 (c)
+holds the only CRU and PMU words read from U-Boot. A session's measured block comes from
+`tools/cts/t6-uboot-handover-summary.py` run on its `t6-uboot-go` record.
 
 Load addresses, from source (U-Boot v2026.07, file:line), and confirmed on the
 board twice:
@@ -422,12 +716,47 @@ what they are, not by row number:
   itself and refuses a block that does not answer. Whether WDT0 is clocked
   and whether its timeout resets the SoC under U-Boot is not measured: the
   reads of section 3, step 3 (CLKGATE_CON(15), GLB_RST_CON, WDT0) decide it.
+Decoding the WDT0 reads (host-side, written before the board reads; the
+names are the constants of `driver/rust/src/soc/rk3588.rs`, `driver/rust/src/ip/dw_wdt.rs`
+and `driver/tools/uboot-t6/prompt-reads.py`). `prompt-reads.py` reads each
+register with `md.l <addr> <count>` and takes the first word printed:
+
+| Register (constant) | Address | Field | Value and what it means for the image |
+| --- | --- | --- | --- |
+| `CLKGATE_CON15` (prompt-reads.py), `clkgate_con(15)` (rk3588.rs: CRU_BASE 0xfd7c0000 + 0x800 + 4·15 = 0xfd7c083c) | 0xfd7c083c | bit 0, `PCLK_WDT0` (`Gate { con: 15, bit: 0 }`) | Gates are set-to-disable: 0 is open, 1 is gated. Open: WDT0's registers answer. Gated: `gate_open` writes `bit << 16` (hiword mask) to open it. |
+| same | same | bit 1, `TCLK_WDT0` (`Gate { con: 15, bit: 1 }`) | Open (0): the counter runs from xin24m (`TCLK_WDT0_HZ` 24 MHz). Gated (1): the counter does not count; `gate_open` opens it. |
+| same | same | bits 1:0 together (`wdt0_clocked`: `word & 3 == 0`) | 0: both gates open, WDT0's words are read (`WDT_CR`, `WDT_TORR`, then `COMP_PARAM_1`, `COMP_VERSION`, `COMP_TYPE`). 1, 2 or 3: a gate is closed, WDT0 is not read, and the image opens the gates itself (`yd_dw_wdt_arm`). Only an open pair (or the image's own opening) lets WDT0 count and reset. Other bits are other blocks' gates and do not matter here. |
+| `GLB_RST_CON` (prompt-reads.py) | 0xfd7c0c10 | whole word | Read raw; neither `prompt-reads.py` nor `rk3588.rs` names a bit of it. The CRU's global reset configuration decides what a WDT0 timeout resets; its bit meanings are in no source on this host (`dw_wdt.rs` header; driver/docs/nanopc-t6-mali.md, "Open"). |
+| `GLB_RST_ST` (prompt-reads.py) | 0xfd7c0c04 | whole word | Read raw; no bit is named by the code. It is the register that records what reset the SoC (driver/docs/nanopc-t6-mali.md: "`GLB_RST_ST` after a WDT0 reset says what reset the SoC"). |
+
+The code does not define which `GLB_RST_CON` bits mean "a WDT reset" or
+"first reset", nor which `GLB_RST_ST` bits record one: `rk3588.rs` has no
+constant for either register, and `prompt-reads.py` only prints them. The two
+sources do not disagree; both are silent. So no bit is decoded here. The value
+read after a WDT0 return is read against the value read at the prompt, and any
+bit meaning comes from the TRM or from that comparison, written down with its
+source when it is.
+
+Rule: the sources show only that `GLB_RST_CON` reads 0x0000ffdf under Armbian,
+where a WDT0 timeout does reset the SoC; no source says the register decides
+it. "WDT0 timeout resets the SoC from U-Boot's state" counts as proven only
+when the prompt reads `GLB_RST_CON` 0x0000ffdf and an image then returns by
+its own WDT0. Every other `GLB_RST_CON` value is "undecided: the proof image
+decides". The word is also read after a WDT0 return, that is, that is,
+after an image that ended by its own WDT0 and not by PSCI `SYSTEM_RESET`
+(the board glue's `t6: <probe> done: PSCI SYSTEM_RESET at N ms` line is the PSCI case). Armbian coming back is not that proof:
+a PSCI reset brings it back too, and a return by WDT0 with `GLB_RST_CON` not
+read stays unproven. `CLKGATE_CON(15)` reading open at the prompt is a
+different fact (WDT0 is clocked) and does not prove the reset either.
+
 - RK806 on SPI2: probing it from U-Boot writes `SYS_CFG3`. This build probes it
   by itself on every boot (`dm tree`, section 4 (c)), so the write is part of
   the state U-Boot hands over, not something a command at the prompt adds.
 - UART2: read from offset 4, because offset 0 pops a received byte.
-- `CNTFRQ_EL0` and the `SCTLR_EL2` bits are not printed by the early banner
-  (a small item after #341 that touches `driver/rust/src/ffi/rk3588.rs` and the header).
+- `CNTFRQ_EL0` is printed by the early banner's T6:A line, in decimal Hz, as
+  found at entry (so U-Boot's value shows up against Linux's); `SCTLR_EL2` is
+  printed there too. The value is not yet measured on the board (no
+  committed log carries a `T6:A` line from U-Boot's state; section 4 (d)).
 
 None of the changes the audit found was made by this plan.
 

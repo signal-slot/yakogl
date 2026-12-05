@@ -33,9 +33,9 @@
 //! of the item already have references of other items' tests, or no Mesa
 //! reference could be drawn here: the note says which and why.
 //!
-//! Only `invariant_posonly` compiles (byte-equal), and `invariant_cse`'s
-//! vertex shader (`misc2_invariant_cse_vertex`, beside a plain fragment
-//! shader); each other test is ignored with its refusal quoted;
+//! `invariant_posonly`, `invariant_cse` and `algebraic_random46` compile
+//! (byte-equal; `misc2_invariant_cse_vertex` compares `invariant_cse`'s
+//! vertex shader beside a plain fragment shader); each other test is ignored with its refusal quoted;
 //! the lowering removes the `ignore` and the reference's entry in
 //! `REFUSALS` together. `refusals_pinned` runs now: it asserts each ignored
 //! reference's exact current refusal and names every one that moved.
@@ -46,8 +46,12 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
+/// Both shaders byte-equal since plan #387 mali-train-3a (unifmp U2,
+/// nir_fs.rs `vectorise`): the fragment colour's `vec4(u_color.r, u_color.g,
+/// blue, u_color.a)` is the uniform's aligned pair, then `MKVEC.v2i16 r2,
+/// r0^.h0, u2.w1.h1` of the sum and the uniform's high half, which ATEST
+/// reads in place; `dot(v_unrelated, vec4(1.0))` is the lanes' sum.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane (the fragment shader's `u_color` lanes beside `blue`; its vertex shader matches, misc2_invariant_cse_vertex)"]
 fn misc2_invariant_cse() {
     mali_ref::assert_matches("deqp_misc2_invariant_cse");
 }
@@ -82,13 +86,12 @@ fn misc2_rebalance_random_vs() {
 }
 
 #[test]
-#[ignore = "refused: an integer or boolean value"]
+#[ignore = "refused: a fragment shader operand form"]
 fn misc2_algebraic_random13() {
     mali_ref::assert_matches("deqp_misc2_algebraic_random13");
 }
 
 #[test]
-#[ignore = "refused: an integer or boolean value"]
 fn misc2_algebraic_random46() {
     mali_ref::assert_matches("deqp_misc2_algebraic_random46");
 }
@@ -107,10 +110,10 @@ fn misc2_attrnum_dead_attrs() {
 
 /// `invariant_cse`'s vertex shader, byte-equal in both vertex programs: the
 /// term the invariant `gl_Position` shares with `v_unrelated` exact in both
-/// (nir.rs `Nir::mark_exact`), the rest of `v_unrelated` fused. Its own
-/// fragment shader is refused (its uniform lanes, [`UNITYPE`]), so the
-/// pair here reads `v_unrelated` whole, every lane as the reference's
-/// `dot` does; only the vertex regions are compared.
+/// (nir.rs `Nir::mark_exact`), the rest of `v_unrelated` fused. The pair
+/// here reads `v_unrelated` whole beside a plain fragment shader, every
+/// lane as the reference's `dot` does; only the vertex regions are
+/// compared (the whole pair: `misc2_invariant_cse`).
 #[test]
 fn misc2_invariant_cse_vertex() {
     let r = mali_ref::Reference::load("deqp_misc2_invariant_cse");
@@ -123,34 +126,38 @@ fn misc2_invariant_cse_vertex() {
     assert!(d.is_empty(), "differs from deqp_misc2_invariant_cse:\n{}", d.join("\n"));
 }
 
-/// `invariant_cse`'s next refusal after the per-value exactness (nir.rs
-/// `Nir::mark_exact`): its fragment shader's uniform lanes (unitype).
-const UNITYPE: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane";
 const REBALANCE: &str =
     "three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree)";
 /// The factored sum of constant products (nir_fs.rs `Fs::op`) moved these
-/// two past `AlgebraicForm`, to their next refusal.
-const INT_VALUE: &str = "an integer or boolean value";
+/// two past `AlgebraicForm`, and the walk's liveness (nir_fs.rs `ir_live`:
+/// their int and bool values are dead) past `an integer or boolean value`,
+/// to their next refusal: the operand form of `random13` (its straddling
+/// constant pair, which gave the pair of a computed lane then a constant
+/// asked for again of mali-deqp-defects.md fix C, is one pair since plan
+/// #387 mali-train-3c, mixprec2 M2-1). `random46` compiles byte-equal
+/// since plan #402 lower-varyload2 (its two varyings' pair converted odd
+/// lane low, `V2F32_TO_V2F16 r0, r1^, r0^`).
+const FS_OPERAND: &str = "a fragment shader operand of a form or in a place no reference draws";
 const ATTRNUM: &str =
     "a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations";
 
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_misc2_invariant_cse", UNITYPE),
     ("deqp_misc2_rebalance_funcsum_fs", REBALANCE),
     ("deqp_misc2_rebalance_invariant", REBALANCE),
     ("deqp_misc2_rebalance_random_fs", REBALANCE),
     ("deqp_misc2_rebalance_random_vs", REBALANCE),
-    ("deqp_misc2_algebraic_random13", INT_VALUE),
-    ("deqp_misc2_algebraic_random46", INT_VALUE),
+    ("deqp_misc2_algebraic_random13", FS_OPERAND),
     ("deqp_misc2_attrnum_zero_lanes", ATTRNUM),
     ("deqp_misc2_attrnum_dead_attrs", ATTRNUM),
 ];
 
 /// The references that compile byte-equal (their tests run): the exact
 /// build of an invariant output whose program has no other arithmetic
-/// (nir.rs `build`, `Nir::exact`).
-const MATCHED: &[&str] = &["deqp_misc2_invariant_posonly"];
+/// (nir.rs `build`, `Nir::exact`); `algebraic_random46`'s pair of two
+/// varyings converted odd lane low (nir_fs.rs `conversion_order`, plan #402
+/// lower-varyload2).
+const MATCHED: &[&str] = &["deqp_misc2_invariant_posonly", "deqp_misc2_invariant_cse", "deqp_misc2_algebraic_random46"];
 
 #[test]
 fn refusals_pinned() {

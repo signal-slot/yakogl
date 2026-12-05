@@ -557,10 +557,14 @@ pub const fn pe_logic_op_unk24(x: u32) -> u32 {
 }
 /// The PE encodes what it writes to RT0 as sRGB (and decodes the destination
 /// of a blend), for an sRGB colour target: `VIVS_PE_LOGIC_OP_SRGB`, Mesa
-/// 26.2.1 src/etnaviv/hw/state_3d.xml.h:1148. A write takes effect only with
-/// [`GC_PE_LOGIC_OP_SRGB_MASK`] beside it; the mask alone clears the bit.
+/// 26.2.1 src/etnaviv/hw/state_3d.xml.h:1149, written alone as Mesa writes
+/// it (etnaviv_state.c:326-327).
 pub const GC_PE_LOGIC_OP_SRGB: u32 = 0x8000_0000;
-/// The write-enable of [`GC_PE_LOGIC_OP_SRGB`] (`..._SRGB_MASK`, :1149).
+/// The mask of [`GC_PE_LOGIC_OP_SRGB`] (`..._SRGB_MASK`, :1148). Never set:
+/// with it the PE keeps its old sRGB bit, as with
+/// [`GC_PE_COLOR_FORMAT_FORMAT_EXT_MASK`]. This backend set it beside the
+/// bit until the i.MX8MP dEQP-GLES3 run at 9bc82915 (gc-srgb-target), so no
+/// sRGB target was ever encoded.
 pub const GC_PE_LOGIC_OP_SRGB_MASK: u32 = 0x4000_0000;
 /// always set; blob value
 pub const GC_PE_LOGIC_OP_BASE: u32 = 0x000e4000;
@@ -772,6 +776,23 @@ pub const fn samp_mip(x: u32) -> u32 {
 pub const fn samp_mag(x: u32) -> u32 {
     (x & 0x3) << 13
 }
+/// The texture engine compares the look-up's reference with the texel
+/// (`VIVS_NTE_DESCRIPTOR_SAMP_CTRL0_COMPARE_ENABLE`, Mesa 26.2.1
+/// src/etnaviv/hw/state_3d.xml.h:1974; set from the sampler's compare mode,
+/// etnaviv_texture_desc.c:112). docs/notes/gc-shadow-compare.md 4.1.
+pub const GC_SAMP_COMPARE_ENABLE: u32 = 0x00020000;
+/// SAMP_CTRL0 `COMPARE_FUNC`, bits 18-20 (state_3d.xml.h:1975-1977), a
+/// `TEXTURE_COMPARE_FUNC_*` value ([`GC_COMPARE_FUNC`]).
+pub const fn samp_compare_func(x: u32) -> u32 {
+    (x & 0x7) << 18
+}
+/// The hardware's compare function for `GlesTextureBind::compare_op & 7`
+/// (GL's function less GL_NEVER: 0 NEVER, 1 LESS, 2 EQUAL, 3 LEQUAL,
+/// 4 GREATER, 5 NOTEQUAL, 6 GEQUAL, 7 ALWAYS), by name as Mesa's
+/// `translate_texture_compare` maps it (etnaviv_translate.h:549-571) onto
+/// `TEXTURE_COMPARE_FUNC_*` (common_3d.xml.h:132-139: LEQUAL 0, GEQUAL 1,
+/// LESS 2, GREATER 3, EQUAL 4, NOTEQUAL 5, ALWAYS 6, NEVER 7).
+pub const GC_COMPARE_FUNC: [u32; 8] = [7, 2, 4, 0, 3, 5, 1, 6];
 pub const GC_SAMP_CTRL0_UNK21: u32 = 0x00200000;
 pub const GC_SAMP_INT_FILTER: u32 = 0x00800000;
 pub const fn nte_descriptor_samp_ctrl1(i: u32) -> u32 {
@@ -870,6 +891,11 @@ pub const GC_TEXTURE_HALIGN_SIXTEEN: u32 = 1;
 pub const GC_TEXTURE_HALIGN_SUPER_TILED: u32 = 2;
 /// CONFIG1: the layers are an array, not the slices of a volume.
 pub const GC_TEXDESC_TEXTURE_ARRAY: u32 = 0x0100_0000;
+/// CONFIG1: a cube map filters seamlessly across face edges (ES 3.0 3.8.11
+/// requires it): state_3d.xml.h VIVS_TE_SAMPLER_CONFIG1_SEAMLESS_CUBE_MAP /
+/// Mesa texdesc_3d.xml.h TE_SAMPLER_CONFIG1_SEAMLESS_CUBE_MAP, supported by
+/// the GC7000UL (chipMinorFeatures2_SEAMLESS_CUBE_MAP, common.xml.h).
+pub const GC_TEXDESC_SEAMLESS_CUBE_MAP: u32 = 0x0200_0000;
 pub const GC_TEXDESC_CONFIG2: u32 = 0x6c;
 /// always set; blob value
 pub const GC_TEXDESC_CONFIG2_BASE: u32 = 0x00030000;

@@ -2,13 +2,15 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: what the Pi 4 back end does with each ES 3.0 colour format
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d319c89c`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Research note, item `v3d-format-matrix-note` of plan #330. One table per
 question, one row per ES 3.0 sized colour format, every cell with the
 `file:line` that decides it. Nothing here is measured on a board: it is what
 the code at main `434d2695` does, read against Mesa 26.2.1's V3D 4.2 tables.
 No code changed. Two gap entries and the section 2 rows they decide were
-rewritten after that baseline moved: `684ef106` (plan #368) moved G3's
-blend half, and the plan #383 item `v3d-wide-int-rt` closed G2 for the
+rewritten after that baseline moved: `684ef106` (plan #368) and plan #383's
+`v3d-per-rt-mask` / `v3d-per-rt-blend-enable` moved G3, and the plan #383 item `v3d-wide-int-rt` closed G2 for the
 R / RG formats; those entries name their commits, and the `file:line`
 cites inside them and in the section 2 rows they decide are of this
 workspace.
@@ -91,7 +93,7 @@ format can be a colour attachment (`attachment_storage`,
 | SRGB8 | SRGB8_A8, alpha 255 (`texture.rs:5751`) | n/a (not renderable: `framebuffer.rs:505-507` refuses `t.format == GL_RGB` of the class; no RB name) | n/a: incomplete |
 | RGB10_A2 | RGB10A2 (`es3_formats.rs:121-129`) | RGB10_A2 (`framebuffer.rs:729`) | drawn (`framebuffer.rs:425-426`, `:535`); `tests/es3_formats_v3d.rs:1334` |
 | RGB10_A2UI | RGB10A2UI (`es3_formats.rs:130-138`) | RGB10_A2UI (`framebuffer.rs:659`) | drawn (`framebuffer.rs:439`) |
-| R8I, R8UI, RG8I, RG8UI | RGBA8I / RGBA8UI (`es3_formats.rs:95-98`, `:149-156`) | own surface (`framebuffer.rs:772-786`) | drawn as the store's wide surface RGBA8I / RGBA8UI (`framebuffer.rs:412`, `WIDE_INT_RT` `:426`), mask limited to the format's channels (`fb_target_channel_mask_n` `:1125`); beside another target each RT takes its own mask (`per_target_masks`, `src/gl/draw.rs:2747`), refused by name only under GL_BLEND beside a non-integer target; G2, G3, `tests/es3_v3d_fbo_int_rg.rs` |
+| R8I, R8UI, RG8I, RG8UI | RGBA8I / RGBA8UI (`es3_formats.rs:95-98`, `:149-156`) | own surface (`framebuffer.rs:772-786`) | drawn as the store's wide surface RGBA8I / RGBA8UI (`framebuffer.rs:409`, `WIDE_INT_RT` `:428`), mask limited to the format's channels (`fb_target_channel_mask_n` `:1129`); beside another target the texture is the store's wide surface at attachment 1.. too (`fb_target_n` `:1449`, `tests/es3_v3d_int_rg_mrt_format.rs`) and each RT takes its own mask (`per_target_masks`, `src/gl/draw.rs:2814`), integer targets left out of BLEND_ENABLES under GL_BLEND (`760055af3`); G2, G3, `tests/es3_v3d_fbo_int_rg.rs` |
 | RGBA8I, RGBA8UI | RGBA8I / RGBA8UI | own surface | drawn (`framebuffer.rs:433-434`) |
 | R16I, R16UI, RG16I, RG16UI | RGBA16I / RGBA16UI | own surface | drawn as the store's wide surface RGBA16I / RGBA16UI, as `R8I .. RG8UI` above; G2 |
 | RGBA16I, RGBA16UI | RGBA16I / RGBA16UI | own surface | drawn (`framebuffer.rs:435-436`) |
@@ -105,7 +107,7 @@ format can be a colour attachment (`attachment_storage`,
 | RGBA16F | RGBA16F (`texture.rs:5756`) | RGBA16F | drawn (`framebuffer.rs:531`) |
 | R32F | R32F (`texture.rs:5759`) | R32F (`framebuffer.rs:723`) | drawn (`framebuffer.rs:533`); M1 |
 | RG32F, RGB32F | RGBA32F (`es3_formats.rs:119-120`, `F32_ST` `:82`) | n/a: `is_color_format` lacks them, `GL_INVALID_ENUM` (`framebuffer.rs:2571`) | n/a: texture is not a render class, incomplete |
-| RGBA32F | RGBA16F, stored as halves (`texture.rs:5757`, `rgba32f` flag `:5869`); M6 | n/a, as RG32F | n/a: judged as `GL_RGBA32F`, not renderable (`framebuffer.rs:526-530`) |
+| RGBA32F | RGBA32F since fix-tex-spec (`texture.rs` `rgba32f_own_class`; halves before); M6 | n/a, as RG32F | n/a: judged as `GL_RGBA32F`, not renderable (`framebuffer.rs:526-530`) |
 | R11F_G11F_B10F | R11G11B10F (`es3_formats.rs:100-108`) | n/a (not a colour-renderable name here; Mesa has a row, M5) | n/a |
 | RGB9_E5 | RGB9E5 (`es3_formats.rs:109-117`) | n/a (not renderable in ES 3.0 either) | n/a |
 | R8_SNORM, RG8_SNORM, RGB8_SNORM, RGBA8_SNORM | RGBA8_SNORM (`es3_formats.rs:96-99`, `SNORM_ST` `:80`) | n/a (not renderable) | n/a |
@@ -131,9 +133,11 @@ clear of several colour attachments"` (`backend.rs:6063`), for every row.
 
 **Blend.** The TLB blends in the tile buffer's type
 (`state.rs:681-696`, `v3d_job.c:691-708`). Integer surfaces take no blend:
-`d.blend = c.blend && !gles_surf_is_integer(...)` (`src/gl/draw.rs:4174`,
-ES 3.0 4.1.8). One BLEND_CFG serves every RT, enabled for every RT since
-`684ef106` (`v3d_job.c:696-707`), configured from RT 0 (G3).
+no blend enable (ES 3.0 4.1.8): `d.blend = c.blend && draw_blends_a_target(d)`
+(`src/gl/draw.rs:4451`; with `PER_TARGET_BLEND_ENABLE` `:2772`, gpu-v3d
+without gpu-v3d71, "some written target is not integer", `:2781`).
+BLEND_ENABLES names the RTs that blend (`blend_enables`, `v3d_job.c:690`),
+one BLEND_CFG serves them, configured from RT 0 (G3).
 
 **Read-back** is `glReadPixels` (`src/gl/framebuffer.rs:2969-3148`): float
 surfaces by `read_float_row` (`:3184`, RGBA/UNSIGNED_BYTE clamped or
@@ -202,7 +206,7 @@ format: `R "a 2D array or 3D texture is not sampled yet"`
 | R16F | R16F (`texture.rs:230`) | `X001` | 16 | sampler2D | R16F `X001` 16 (`:90`) | equal |
 | RGBA16F (RG16F, RGB16F, RGBA16F) | RGBA16F (`texture.rs:234`) | XYZW | 16 | sampler2D | RGBA16F `XYZW` 16 (`:100`); RG16F `XY01` (`:95`) | same samples; M4 |
 | R32F (R32F; the GL core's depth textures) | R32F (`texture.rs:205-206`) | `X001`, or `XXX1` for a depth texture | 32 | sampler2D | R32F `X001` 32 (`:91`) | equal |
-| RGBA32F (RG32F, RGB32F) | RGBA32F (`texture.rs:235`) | XYZW | 32 | sampler2D, NEAREST (`f32_texels`) | RGBA32F `XYZW` 32 (`:101`), RG32F `XY01` (`:96`) | same samples; GL_RGBA32F does not reach this class: M6 |
+| RGBA32F (RG32F, RGB32F) | RGBA32F (`texture.rs:235`) | XYZW | 32 | sampler2D, NEAREST (`f32_texels`) | RGBA32F `XYZW` 32 (`:101`), RG32F `XY01` (`:96`) | same samples; GL_RGBA32F reaches this class since fix-tex-spec: M6 |
 | R11G11B10F (R11F_G11F_B10F) | R11F_G11F_B10F (`texture.rs:232`) | XYZ1 | 16 | sampler2D | `XYZ1` 16 (`:146`) | equal |
 | RGB9E5 (RGB9_E5) | RGB9_E5 (`texture.rs:233`) | XYZ1 | 16 | sampler2D | `XYZ1` 16 (`:147`) | equal |
 | RGB10A2 (RGB10_A2) | RGB10_A2 (`texture.rs:236`) | XYZW | 16 | sampler2D; own class since `03f4bbd9` | `XYZW` 16 (`:71`) | equal. Stale text: `texture.rs:139-141` and `backend.rs:231-242` still say the class stays in RGBA8, S1 |
@@ -254,13 +258,16 @@ same samples through `XYZW`.
   `:101`) have rows in Mesa; the GL core has no surface for them
   (`framebuffer.rs:602-634`). They are `EXT_color_buffer_float` formats, not
   ES 3.0 core ones.
-- **M6 GL_RGBA32F is held as halves although the V3D samples RGBA32F.**
-  `sized_format` maps `GL_RGBA32F` to the RGBA16F class
-  (`texture.rs:5757`); `RG32F` and `RGB32F` reach the RGBA32F class through
-  `es3_formats` (`:119-120`). A `GL_RGBA32F` texture on the V3D loses 13
-  mantissa bits and the range above 65504, where Mesa's
-  R32G32B32A32_FLOAT is RGBA32F 32-bit (`:101`) and the TMU row and the
-  `ret32` plumbing exist here already.
+- **M6 GL_RGBA32F was held as halves although the V3D samples RGBA32F
+  (closed).** `sized_format` mapped `GL_RGBA32F` to the RGBA16F class, so a
+  `GL_RGBA32F` texture on the V3D lost 13 mantissa bits and the range above
+  65504 (dEQP fills it with +-1e5: the Pi 4's 25 texture.format.sized and
+  texture.specification rgba32f Fails at 87881c78). Since plan #428's
+  fix-tex-spec the V3D opts into `rgba32f_own_class` (`texture.rs`), as the
+  GC7000UL and the PowerVR do: `GL_RGBA32F` is the RGBA32F class, 32-bit
+  return, NEAREST only, as Mesa's R32G32B32A32_FLOAT (`:101`);
+  tests/es3_tex_spec_pi4_v3d.rs pins the texels and the TMU state. HOST-ONLY
+  until a board run.
 - **M7 R32I/UI and RG32I/UI use the four-channel class.** Classes 26-29 exist
   in the GL core (`backend.rs:147-150`) and Mesa has R32 / RG32 rows
   (`:132-135`) with return size 32; the V3D mask omits them
@@ -318,14 +325,21 @@ same samples through `XYZW`.
   the fill at `:3413-3418` over `read_int_row` `:3614`). The RGB integer
   textures (no ES 3.0 render surface) stay incomplete. Host verdicts
   only: no picture is compared.
+  - *Targets past 0.* `fb_target_n` (`framebuffer.rs:1400`) names the
+    same wide surface as `fb_target_format_n` (`:1085`) for such a texture
+    at attachment 1.., so the RT's format, bpp class and tile size are the
+    store's, not the narrow format's (pinned by
+    `tests/es3_v3d_int_rg_mrt_format.rs`, attachment 0 and 1, a 2D
+    texture, an array layer and level 1). A renderbuffer keeps its own
+    narrow surface.
   - *Beside other colour targets (G3).* Drawn with a colour mask per
     render target since plan #383 item `v3d-per-rt-mask` (commits
     `0ebbd507`, the job state, and `d319c89c`, the GL core and the job
     builder, "v3d: a colour write mask per render target, so a wide r/rg
     integer texture draws beside other targets"; the same change is
     `48f6017c` on this branch). `per_target_masks`
-    (`src/gl/draw.rs:2747`, called at `:5150` where `PER_TARGET_MASK`
-    `:2723` holds for `gpu-v3d` only) gives each written target
+    (`src/gl/draw.rs:2814`, called at `:5362` where `PER_TARGET_MASK`
+    `:2758` holds for `gpu-v3d` only) gives each written target
     glColorMask limited to its own channels and, where they differ, sets
     `GlesDraw::per_target_mask` and `target_color_mask`; `job_state`
     (`src/v3d/state.rs:714`) turns them into
@@ -334,24 +348,34 @@ same samples through `XYZW`.
     COLOR_WRITE_MASKS' Mask (Mesa's v3d_packet.xml "Color Write Masks",
     RT n at bits 4n..4n+3; `v3dx_emit.c:571-585` with independent blend).
     Where every target takes the same mask nothing is set and the packet
-    is the one from before. Still refused by name (GL_INVALID_OPERATION,
-    one log line naming the masks): uneven masks under glEnable(GL_BLEND)
-    with both integer and non-integer targets, because one BLEND_ENABLES
-    and one BLEND_CFG serve every RT (G3).
+    is the one from before. Uneven masks under glEnable(GL_BLEND) with
+    both integer and non-integer targets are drawn too since plan #383
+    item `v3d-per-rt-blend-enable` (`760055af3`): BLEND_ENABLES leaves the
+    integer RTs out (`PER_TARGET_BLEND_ENABLE`, `src/gl/draw.rs:2772`); the
+    V3D 7.1 build keeps the refusal (G3).
   - *Clears keep the absent channels at 0, 0, 1.* Since `ab0222cf`
     (plan #383 item `v3d-int-clear-narrow`) the GL core narrows a colour
-    clear of such a texture before the back end sees it:
-    `int_clear_channels` (`src/gl/draw.rs:2977`, gated by
-    `NARROW_INT_CLEAR` `:2958`, `gpu-v3d` only) gives the channels the
-    clear keeps, and the TLB clear words and the clear quad alike write
-    0 (G, B) and 1 (A) into the store's other channels
-    (`docs/notes/v3d-int-clear.md`). A glClear whose targets disagree
-    (such a texture beside an RGBA8 renderbuffer) is refused by name
-    (GL_INVALID_OPERATION, "clear refused: draw buffer ..", `:2998`);
-    a glClearBuffer of the texture's draw buffer alone is narrowed.
-    Pinned by `tests/es3_v3d_int_rg_clear.rs` (attachment 0, a 2D-array
-    layer, level 1) and `tests/es3_v3d_int_rg_clear_layers.rs` (cube
-    faces, 3D slices).
+    clear of such a texture before the back end sees it
+    (`apply_clear_plan` `src/gl/draw.rs:3060`), and the TLB clear words and
+    the clear quad alike write 0 (G, B) and 1 (A) into the store's other
+    channels (`docs/notes/v3d-int-clear.md`). The channels answer is
+    `clear_channel_groups` (`:3026`, gated by `NARROW_INT_CLEAR` `:2993`,
+    `gpu-v3d` only), which `57bf5a2a` "a multi-target glClear with a wide
+    R/RG integer target on the V3D is split per channel group" made from
+    `ab0222cf`'s `int_clear_channels`: the cleared targets are grouped by
+    the channels that keep the application's values (sets 0x1, 0x3, 0xf),
+    so a glClear whose targets disagree (such a texture beside an RGBA8
+    renderbuffer) is no longer refused by name. `emit_pending_clear`
+    (`:3196`) submits one pass per group, each with its own
+    `clear_target_mask` and narrowed value and depth and stencil with the
+    first; `settle_split_clear` (`:3299`) splits a clear that would fuse
+    into a draw before it; only a clear that reaches `build_common`
+    unsplit is refused by name (`REFUSED_UNEVEN_CLEAR` `:3000`,
+    GL_INVALID_OPERATION). A glClearBuffer of the texture's draw buffer
+    alone is one group, as before. Pinned by
+    `tests/es3_v3d_int_rg_clear.rs` (attachment 0, a 2D-array layer,
+    level 1, and the split beside an RGBA8 target at attachment 1) and
+    `tests/es3_v3d_int_rg_clear_layers.rs` (cube faces, 3D slices).
   Tests (host only): `tests/es3_v3d_fbo_int_rg.rs` (header: `cargo test
   --no-default-features --features
   host-test,gpu-v3d,shaderc-online,no-shader-table --test
@@ -368,8 +392,8 @@ same samples through `XYZW`.
   `tests/es3_v3d_int_rg_mrt_mask.rs` (same feature set) decodes the
   COLOR_WRITE_MASKS word the real `v3d_job.c` builds for each format at
   attachment 1 beside RGBA8 and RGBA32UI, at attachment 0 beside RGBA8,
-  under glColorMask subsets, with three targets, and pins the blend
-  refusal. `tests/es3_int_rt.rs`
+  under glColorMask subsets, with three targets, and under GL_BLEND (integer
+  RTs out of BLEND_ENABLES; the destination-alpha refusal of G3). `tests/es3_int_rt.rs`
   `completeness_takes_four_channel_integer_texture_attachments` (`:416`)
   pins the completeness answer at `:423-429`: COMPLETE for R / RG under
   `gpu-powervr` and `gpu-v3d`, INCOMPLETE under `gpu-vivante` (its 8- and
@@ -393,34 +417,77 @@ same samples through `XYZW`.
   `invalidate.format`, `render.recreate_color`, `render.resize` 12
   each. The 8 still incomplete are `invalidate.{sub,whole}.unbind_blit_msaa_*`
   (no integer format). The board counts are the next Pi 4 tree run's.
-- **G3 One blend state and one colour mask for every render target.**
-  When this note was written BLEND_ENABLES carried `mask = 1`, enabling
-  RT 0 only; `684ef106` matched Mesa, which enables every RT when RT 0
-  blends without independent blend (`on.mask = 0xf`, `v3d_job.c:696-698`;
-  Mesa `v3dx_state.c:151-155`, `v3dx_emit.c:528-531`). One BLEND_CFG
-  still serves all four RTs (mask 0xf, `v3d_job.c:699-707`) with RT 0's
-  state: Mesa splits it between RTs with and without alpha when a
-  framebuffer mixes them (`v3dx_emit.c:540-558`, `blend_dst_alpha_one`),
-  yakogl takes the alpha-less rule from the frame target alone
-  (`state.rs:682`), so a framebuffer of an alpha-less and an
-  alpha-bearing RT blends one of them with the wrong destination-alpha
-  factor (a draw's own RTs 1..3 do blend now, under RT 0's config). The
-  colour-mask half is closed by `v3d-per-rt-mask` (`0ebbd507`,
-  `d319c89c`; pinned by `tests/es3_v3d_int_rg_mrt_mask.rs`, which decodes
-  the packet the real `v3d_job.c` builds, and by the beside-a-renderbuffer
-  cases of `tests/es3_v3d_fbo_int_rg.rs`): COLOR_WRITE_MASKS
-  carries a mask per RT where the GL core gives one
-  (`V3dJobState::rt_colormask_own`, `v3d_job.c:773-788`; Mesa packs one
-  per RT with independent blend, `v3dx_emit.c:571-585`), so the G2 draw
-  of an R or RG integer texture beside another target is taken. The
-  application still has one glColorMask (ES 3.0 has no glColorMaski); the
-  per-RT masks only limit it to each target's channels. What remains
-  open is one BLEND_ENABLES (mask 0xf) and one BLEND_CFG (RT 0's state)
-  for all RTs (`v3d_job.c:696-707`), and with them the one refusal left:
-  `per_target_masks` (`src/gl/draw.rs:2747`) answers GL_INVALID_OPERATION,
-  naming the masks, for uneven masks under glEnable(GL_BLEND) with both
-  integer and non-integer targets (pinned in
-  `tests/es3_v3d_int_rg_mrt_mask.rs`).
+  Re-measured for the record (2026-12-01, HOST-ONLY: host verdicts never
+  compare a picture): `fa85a835` against `4782426f`, each run as `MODULE=gles3
+  GPU=v3d tools/cts/host-deqp-run.sh dEQP-GLES3.functional.fbo.` (VK-GL-CTS
+  `93bca01`, 2,028 of 2,028 cases began in both), then `--compare` of the two
+  run directories. Pass 561 to 573, Fail 1,212 to 1,200, NotSupported 255 both;
+  `--compare`: "12 case(s) changed", all Fail to Pass (the twelve
+  `completeness.renderable.texture.color0.<R/RG int>`), 0 Pass to non-Pass
+  lines. On the twelve formats as the colour attachment (depth/stencil
+  completeness cases left out, they are expected incomplete) "Framebuffer
+  checked is incomplete" goes from 12 cases to 0 and cases whose log names
+  INCOMPLETE_ATTACHMENT from 96 to 0.
+- **G3 One BLEND_CFG for every render target; colour mask and blend enable
+  are per RT.** Open only in the BLEND_CFG half. History: BLEND_ENABLES
+  carried `mask = 1` (RT 0 only) when this note was written; `684ef106`
+  made the job builder enable every RT; `9cccb4ae` made it write one enable
+  bit per RT (`V3dJobState::rt_blend_own` / `rt_blend_mask`, integer and 32F
+  RTs left out as Mesa `v3dx_state.c:148-156`, `blend_enables`
+  `v3d_job.c:690`). Closed halves:
+  - *Colour mask per RT* by `v3d-per-rt-mask` (`0ebbd507`, `d319c89c`):
+    COLOR_WRITE_MASKS carries a mask per RT (`rt_colormask_own`,
+    `v3d_job.c:788-797`; Mesa `v3dx_emit.c:571-585`). The application still
+    has one glColorMask (ES 3.0 has no glColorMaski); the per-RT masks limit
+    it to each target's channels. Pinned by
+    `tests/es3_v3d_int_rg_mrt_mask.rs` (decodes the packet the real
+    `v3d_job.c` builds) and `tests/es3_v3d_int_rg_mrt_mask_layers.rs`.
+    Behind glDrawBuffers gaps (`{A0, NONE, NONE, A3}` beside RGBA8, lists
+    changing between draws): `tests/es3_v3d_int_rg_drawbuffers.rs`, which
+    also pins that a list starting with GL_NONE is drawn in draw-buffer
+    order (`draw_call` applies `state::draw_buffer_order`, review R-09; the
+    refusal "draw buffer 0 is GL_NONE while a later draw buffer is written"
+    is gone).
+  - *Blend enable per RT* by `v3d-per-rt-blend-enable` (`760055af3`, "v3d:
+    blend enable per RT reaches the GL core; uneven masks under GL_BLEND
+    are drawn"). With `PER_TARGET_BLEND_ENABLE` (`src/gl/draw.rs:2772`,
+    gpu-v3d without gpu-v3d71) `GlesDraw::blend` means "glEnable(GL_BLEND)
+    and some written target is not integer" (`draw_blends_a_target` `:2781`,
+    `:4451`), not target 0's answer alone: an integer attachment 0 beside an
+    RGBA8 attachment 1 blends attachment 1. `per_target_masks` (`:2814`) no
+    longer refuses uneven masks under GL_BLEND with integer and non-integer
+    targets, and `state::rt_masks` (`src/v3d/state.rs:820`) leaves integer
+    RTs out of BLEND_ENABLES, so a wide R / RG integer texture is never
+    blended. Pinned by `tests/es3_v3d_int_rg_mrt_mask.rs` (the blend case
+    near `:516`), `tests/es3_v3d_int_rg_mrt_mask_layers.rs` and
+    `tests/es3_mrt_blend_v3d.rs` (the unit test of the job state is in
+    `state.rs`, `:1094-1102`); `job_check` part 22 checks the packet. There
+    is no `tests/es3_v3d_int_rg_blend.rs` (not in the tree: removed or never committed); the blend cases live in those
+    files. Host only, no picture is compared.
+  Still refused or open:
+  - A blend factor reading the destination alpha (DST_ALPHA,
+    ONE_MINUS_DST_ALPHA, SRC_ALPHA_SATURATE) while target 0 does not blend
+    (an integer target 0 beside a blended one): `state::job_state`
+    (`src/v3d/state.rs:743`) answers "a blend factor reading the destination
+    alpha with target 0 not blending (its alpha width is target 0's, not the
+    blended targets')", because the job state carries only target 0's alpha
+    width. Other factors draw.
+  - One BLEND_CFG (one equation, factor set and constant colour) serves
+    every RT that blends; ES 3.0 has no per-buffer blend state, so that
+    costs nothing in GL terms. What it cannot do is Mesa's split between
+    RTs with and without alpha (`v3dx_emit.c:540-558`,
+    `blend_dst_alpha_one`): the alpha-less rule is taken from target 0
+    alone (`state.rs:746`), so a framebuffer mixing an alpha-less and an
+    alpha-bearing blended RT blends one of them with the wrong
+    destination-alpha factor. A BLEND_CFG per target (ES 3.2 per-target
+    blend state) is not built.
+  - The V3D 7.1 build (`src/v3d/glue71.rs`) gives every target one blend
+    enable, so it keeps the uneven-mask-under-GL_BLEND refusal
+    (`per_target_masks`, the "draw refused: colour masks ... one blend
+    enable for every target" log, GL_INVALID_OPERATION).
+  Host dEQP-GLES3 `fbo` and `fragment_ops` figures before and after this
+  commit are the `deqp-v3d-postblend` item's, not repeated here. The next
+  Pi 4 tree run decides on the board.
 - **G4 The clear quad does not clamp a fixed-point clear colour.** The TLB
   path clamps for sRGB and RGB10_A2 (`state.rs:529-539`); the quad hands
   `clear_rgba` to the float program (`backend.rs:5546-5552`), and `glClearColor`

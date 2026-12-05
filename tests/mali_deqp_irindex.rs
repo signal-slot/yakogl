@@ -9,12 +9,16 @@
 //! `tests/mali_ref` does the compare. The references were drawn with
 //! `tools/mali/deqp_ref.sh --instrument shim` (the command is in the note).
 //!
-//! Every reference meets the defect at the tip, so each byte-compare is
-//! `#[ignore]`d with the site and the cause, and `refusals_pinned` (not
-//! ignored) asserts the defect exactly ([`REFUSED`]). The fix (item
-//! irindex-fix) moves a shape to [`LOWERED`] (or to [`DIFFERS`] when it
-//! compiles with other words than Mesa's, or to another refusal text in
-//! [`REFUSED`]) in the same commit and drops the `#[ignore]`.
+//! `pair_hi_unread` and `pair_lo_unread` (124 of the 187 cases) are
+//! byte-equal ([`LOWERED`]): `convert_inputs16` converts the varying lanes a
+//! live node reads, not those of a dead `bvec2(v)` lane. None meets the
+//! defect now (plan #402 item fix-irindex): `load_mat3` compiles with other
+//! words than Mesa's ([`DIFFERS`]) and the rest are refused by name, so
+//! their byte-compares are `#[ignore]`d with the cause, and
+//! `refusals_pinned` (not ignored) asserts each refusal exactly
+//! ([`REFUSED`]) and that each of [`DIFFERS`] compiles and differs. A
+//! lowering moves a shape to [`LOWERED`] in the same commit and drops the
+//! `#[ignore]`.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_irindex
@@ -24,92 +28,101 @@ mod mali_ref;
 
 /// The references the fix made byte-equal, without the `deqp_irindex_`
 /// prefix: each has a byte-compare test below that is not ignored.
-const LOWERED: &[&str] = &[];
-
-/// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &[];
-
-const IR_INDEX: &str = "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)";
-
-/// `sqrt_op_value` past its defect (the two lanes alone as an operand,
-/// `nir_fs.rs` `op`'s `Leaf::Pack`): its highp locals in a mediump shader.
-const MIXED: &str =
-    "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
-
-/// Every ignored reference with its whole `MaliError` message: all nine
-/// met `Defect(IrIndex)` at `3497799a` (the note's section 2 names the
-/// site of each); `sqrt_op_value` is past it now ([`MIXED`]).
-const REFUSED: &[(&str, &str)] = &[
-    ("b2f16_pair", IR_INDEX),
-    ("load_mat3", IR_INDEX),
-    ("load_vec3_cmp", IR_INDEX),
-    ("mat3_uniform_conv", IR_INDEX),
-    ("mat4_pair_unread", IR_INDEX),
-    ("pair_hi_unread", IR_INDEX),
-    ("pair_lo_unread", IR_INDEX),
-    ("sqrt_op_value", MIXED),
-    ("val16_abs_fold", IR_INDEX),
+/// `load_vec3_cmp` since plan #402's lower-mixprec3: the compare of the
+/// highp varying's lanes kept fp32 (nir_fs.rs `walk_nodes`).
+/// `sqrt_op_value` since plan #377's lower-mixprec2-4c (M2-4c): `sqrt` of
+/// a highp varying's value stays fp32 in a mediump shader (nir_fs.rs
+/// `hp32_op`).
+const LOWERED: &[&str] = &[
+    "b2f16_pair",
+    "load_vec3_cmp",
+    "mat3_uniform_conv",
+    "pair_hi_unread",
+    "pair_lo_unread",
+    "sqrt_op_value",
+    "val16_abs_fold",
 ];
 
+/// The references that compile with other words than Mesa's.
+/// `load_mat3` since plan #402's fix-irindex: the second compacted load of
+/// the `mat3` varying stands before the two-lane conversion that reads it
+/// (nir_fs.rs `move_loads`); Mesa converts each load's lanes apart
+/// (`V2F32_TO_V2F16 r1, r2^, r3^`, ours `FADD.f32 r1.h0, r2^, 0x0.neg`
+/// first: 34 `fs.fragment` words, Mesa's 30).
+const DIFFERS: &[&str] = &["load_mat3"];
+
+/// `mat4_pair_unread` past its defect (a lane no root reads has no slot:
+/// `nir_fs.rs` `split_lanes`, and `vectorise`'s `Leaf::Splat` of the live
+/// lane): the column sums' operand forms, which no reference draws.
+const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
+
+/// Every ignored reference with its whole `MaliError` message: all nine
+/// references met `Defect(IrIndex)` at `3497799a` (the note's section 2 names the
+/// site of each); none does now.
+const REFUSED: &[(&str, &str)] = &[("mat4_pair_unread", FS_OPERAND)];
+
+/// `vec2(bvec2(v))`: the two-lane `B2f.16` is one `MUX.v2i16` of the mask
+/// (`emit.rs`), folded into its compare (`FCMP_OR.v2f16.ne.f1`).
 #[test]
-#[ignore = "Defect(IrIndex): emit.rs:487, select_highp vectorises bvec2(v) -> vec2 into a two-lane B2f.16 that emit has no encoding for"]
 fn b2f16_pair() {
     mali_ref::assert_matches("deqp_irindex_b2f16_pair");
 }
 
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:10690 (src32), a V2F32_TO_V2F16 pair reads a mat3 varying's load that was never emitted"]
+#[ignore = "differs: the mat3 varying's loads stand before their reader now (nir_fs.rs move_loads), Mesa converts each load's lanes apart; pinned by refusals_pinned"]
 fn load_mat3() {
     mali_ref::assert_matches("deqp_irindex_load_mat3");
 }
 
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:10690 (src32), a V2F32_TO_V2F16 pair reads a swizzled highp vec4 varying's load that was never emitted"]
 fn load_vec3_cmp() {
     mali_ref::assert_matches("deqp_irindex_load_vec3_cmp");
 }
 
+/// The uniform columns' products by one varying lane summed: factored as
+/// Mesa's `fmul(a, fadd(b, c))` (`Fs::shared_factor`), the columns summed
+/// first (`FADD.v2f16 r1, u2.w0, u2.w1`), then one product.
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:13112 (conv_of), mat3 uniform * float varying reads a varying conversion the walk never made"]
 fn mat3_uniform_conv() {
     mali_ref::assert_matches("deqp_irindex_mat3_uniform_conv");
 }
 
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:8146 (index, from vectorise), a mediump mat4 column's lane pair holds a lane the colour never reads"]
+#[ignore = "refused: a fragment shader operand of a form or in a place no reference draws (the mediump mat4 column sums, past the half-read pair); pinned by refusals_pinned"]
 fn mat4_pair_unread() {
     mali_ref::assert_matches("deqp_irindex_mat4_pair_unread");
 }
 
+/// `bvec2(v).x`: the conversion is of the lanes a live node reads
+/// (`convert_inputs16`), `v.x` alone (`FADD.f32 r0.h0, r0^, 0x0.neg`).
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:8146 (index, from src32), the bvec2(v) V2F32_TO_V2F16 pair reads v.y, which the colour never reads"]
 fn pair_hi_unread() {
     mali_ref::assert_matches("deqp_irindex_pair_hi_unread");
 }
 
+/// `bvec2(v).yyyy`: `v.y` alone, as `pair_hi_unread`.
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:8146 (index, from load_lane), the bvec2(v) V2F32_TO_V2F16 pair reads v.x, which the colour never reads"]
 fn pair_lo_unread() {
     mali_ref::assert_matches("deqp_irindex_pair_lo_unread");
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (its highp sqrt of a swizzled highp varying; the operand defect of nir_fs.rs `operand` is gone)"]
 fn sqrt_op_value() {
     mali_ref::assert_matches("deqp_irindex_sqrt_op_value");
 }
 
+/// `abs(a - b) <= eps * abs(b) + eps` of `a` 0.0: the one fp16 `abs(b)`
+/// stands at its first reader's place, the sum's (`nir_fs.rs` `walk`).
 #[test]
-#[ignore = "Defect(IrIndex): nir_fs.rs:10697 (src32), an fp16 fabs of a uniform has no value when read (since 0fd576ea; compiled at ab9cde96)"]
 fn val16_abs_fold() {
     mali_ref::assert_matches("deqp_irindex_val16_abs_fold");
 }
 
 /// Each refused reference is refused with exactly its text in [`REFUSED`]
-/// (the whole `MaliError` message, not a substring: `Defect(IrIndex)` for
-/// all nine today), each of [`DIFFERS`] compiles and differs, and the three
-/// lists cover every `deqp_irindex_*` reference on disk. The fix flips this
-/// test: a shape that compiles must move to [`LOWERED`] or [`DIFFERS`].
+/// (the whole `MaliError` message, not a substring), each of [`DIFFERS`]
+/// compiles and differs, and the three lists cover every `deqp_irindex_*`
+/// reference on disk. A lowering flips this test: a shape that compiles
+/// must move to [`LOWERED`] or [`DIFFERS`].
 #[test]
 fn refusals_pinned() {
     let mut on_disk: Vec<String> = std::fs::read_dir("tools/mali/testdata")

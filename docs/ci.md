@@ -185,8 +185,12 @@ their largest material shaders.
 
 `tools/check.sh --changed` (the scope map) does not help a shared-layer
 change: `src/gl/draw.rs`, `src/shaderc/online/*` and `tools/check.sh`
-select all 134 rows ("scopes: all"); `src/vivante/*` selects 38; a document
-selects 2.
+select every row ("scopes: all"); `src/vivante/*` selects a subset; a
+document selects 2. Plan sizes at `ab919063` (`YAKOGL_CHECK_PLAN=1
+tools/check.sh <args> | grep -c '^plan'`, nothing built, 4-core host): the
+full plan lists 540 rows, `--quick` 480, and `--no-clippy --changed HEAD`
+with a `src/gl` change 501 (plus 40 clippy rows left to the nightly). The
+counts move with every new row; re-measure them rather than trust these.
 
 ## 2. The four causes
 
@@ -397,6 +401,12 @@ took 2261 s. A document pull request's gate took 4 s there (#225).
 - `[profile.test] opt-level = 3` (inherits dev otherwise): about 2x on the
   compiler-heavy tests, measured above. Debug assertions and overflow
   checks stay on. The dev profile for the edit loop is unchanged.
+- `[profile.test] debug = false`: the test binaries carry no DWARF. With it a
+  gate run wrote about 120 GiB and spent about 2 h on build output; no test
+  reads debug information (a panic's location and the symbol table stay).
+  What this change is *not*: a cause of any red test. Four pull requests that
+  made it failed on tests that depend on shared scratch paths and pinned
+  counts instead (3.9).
 - The one-test corpus binaries (`es3_ubo`, `stack_survey`, `gc_const_map`,
   `online_corpus`, ...) split their corpus into several `#[test]`s (by
   dEQP group, by shader directory), so the harness runs them on several
@@ -438,25 +448,51 @@ test row stay on pull requests.
 
 #### The nightly: a red one is a fix task
 
-Today the repository has **no automatic path** from a red nightly to a task:
-`gate.yml` only uploads the log and the whole output of each failed row
-(artifact `gate-<sha>`: `build/gate-ci.log`, `build/check-fail/`), and no document,
-workflow or label in the tree turns a red run on main into an issue. Clippy
-now lands on main unchecked, so a red nightly is how a warning is found, and
-it must not wait for someone to look at the Actions page. What is needed
-(not built here, it needs a decision on the token and the label):
+Built (2026-12-02): a red gate run on main opens a fix issue by itself.
+Clippy lands on main unchecked, rows that a pull request's `--changed` did
+not reach run only on main, and a red run there must not wait for someone to
+look at the Actions page.
 
-1. A last step of the nightly job, `if: failure() && github.event_name ==
-   'schedule'`, with `issues: write` permission, that opens (or comments on
-   the one open) issue titled `nightly gate red on <short sha>`, labelled
-   `bug` and `nightly-red` (the farm reads open `bug` issues as fix tasks,
-   CONTRIBUTING.md), whose body names each failed row and its warnings,
-   taken from `build/gate-ci.log` (the `FAIL clippy  ...` rows and the
-   `warning:` lines under them), the run URL and the commit.
-2. The fix lands as a pull request that comments on and closes the issue;
-   the next nightly (a red run is run again, step `seen`) proves it.
+1. `gate.yml`, job `red-main`: `needs: check`, `if: failure() &&
+   github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`.
+   It runs after any failed run on main: the nightly, a dispatch on main, a
+   later run on main's tip. A pull request's ref is `refs/pull/N/merge`, so
+   no pull request's run reaches it. It is a job of its own, not a step of
+   `check`, because GitHub grants a token's permissions per job: `issues:
+   write` (with `actions: read` and `contents: read`) is given to this job
+   alone, which runs only the script, on a GitHub-hosted runner, so the
+   `check` job of a pull request never holds a token that writes issues, and
+   no self-hosted runner waits for it.
+2. `tools/ci/red_main_issue.py` (run with `python3 -I`) reads the artifact's
+   `build/gate-ci.log`: the rows `report_row` of `tools/check.sh` printed as
+   `FAIL  <label> [Ns]` or `FAIL  <label>: N warning(s) [Ns]`, and its `gap`
+   rows (a gap is not a pass); a `FAIL` line inside a failed row's output
+   (a self-test's own check.sh) is not a row. With no row in the log (the
+   job failed before check.sh), it names the run's failed steps. It finds
+   the last green run of `gate.yml` on main and lists the commits from that
+   run's commit to the failing one.
+3. If an issue labelled `nightly-red` is open, it comments on it with the
+   run URL, the rows and the commits. Otherwise it opens one titled `main
+   red: <rows>`, labelled `nightly-red` and `bug` (the farm reads open `bug`
+   issues as fix tasks, CONTRIBUTING.md), and makes the label if the
+   repository lacks it.
+4. One notice per red episode: the new issue. Nobody is named to be
+   notified, so neither the issue nor a comment mentions anyone, and an `@`
+   taken from a commit subject or the log is defused. The episode ends when
+   the fix's pull request closes the issue; the next run on main proves it
+   (a red run is run again, step `seen`), and the next red run after that
+   opens a new issue.
 
-Until then, whoever reads the nightly's result opens that issue by hand.
+Every network call of the script goes through one function (`Api.http`);
+`tools/ci/red_main_issue_selftest.sh` replaces it and runs the cases under
+`tools/testdata/red_main/`: no open issue (one is opened), an open issue
+(a comment, no second issue), a green run (no call), and a log with two
+failed rows (both named, an inner check.sh's FAIL line not). Each case is
+one JSON file (its job status, gate log, API responses and expected calls):
+JSON needs no licence header, and every path of the change is in the
+`tools` scope of `tools/check.sh`, so a change to the script or its cases
+reaches the tools rows (the self-test's row among them, through
+`tools/check_selftests.py`) and not every row.
 
 The nightly full run on main stays the proof of the whole; it is also the
 run that writes the caches, so the next day's pull requests start from it.
@@ -560,9 +596,181 @@ CI gate job's `--check` step runs on a warm cache and does not set
 CARGO_INCREMENTAL, so it ignores them. `GATE_FULL_RUN=1 tools/setup-gate-host.sh
 --check` makes them `missing` and the exit status 1; use it before a full run.
 
+#### The prune knob: `YAKOGL_CHECK_PRUNE=1`
+
+`YAKOGL_CHECK_PRUNE=1 tools/check.sh ...` is for a full run on a small disk.
+It is off by default (nothing is pruned: the CI runners keep these
+directories warm between runs) and only the value `1` turns it on. With it:
+
+- cargo writes no incremental files: check.sh exports `CARGO_INCREMENTAL=0`
+  unless the caller already set it;
+- a row that passed removes the build directories only it reads, before the
+  row is complete (so a row waiting on its `uses` lane starts after the
+  removal). These are `<target>/check-artefact` (the "no Mesa reference"
+  row's archives), `build/pvr-check/rgx-target` (after pvr `km_check`, its
+  last reader) and `build/zephyr-werror/<image>` (each image a Zephyr row
+  built, after that row's own checks of it). Each removal is noted as
+  "check.sh: pruned <dir>" in the row's output;
+- kept: a row that failed keeps its directories, and so does everything a
+  later row reads: the shared target's deps, the test-ok store,
+  `build/precompiled`, `build/glmark2-host`. A check.sh started from a row (a
+  self-test) never prunes.
+
+With `--jobs 1` (the default) and `CARGO_TARGET_DIR` set, check.sh also runs
+`tools/env/gate_prune.sh $CARGO_TARGET_DIR --incremental --artefacts
+--if-free-below <GiB>` after each row: the compiled test executables go only
+when the target's disk has less than `YAKOGL_CHECK_PRUNE_FREE_BELOW` GiB free
+(default 40). Later rows relink what they need; no row is skipped or turned
+into a gap. With `--jobs` above 1 rows share the target, so the script is not
+called. The test-ok store lies outside the target and is never touched.
+
+Whether a pruned run fits a 193 GB host has not been measured yet. Without
+pruning a full gate needs about 220 GB free (3.8).
+
+Fallback for a host that still runs short: `tools/env/gate_prune.sh
+<target-dir> --artefacts`, run from outside the gate (not by check.sh), for
+example between two parts of a walk. `--artefacts` removes the compiled test
+and example executables of finished rows and keeps rlib/rmeta/.so/.d files,
+build-script output, `.fingerprint`, every `release*` profile tree and `.a`
+archives; `--incremental` removes the `incremental` directories, and with
+neither flag it does both. `--if-free-below <GiB>` acts only when the
+target's filesystem has less free space than that. It refuses a directory
+that is not a cargo target directory.
+
+#### The uboot-mp2 qemu row needs `MP2_QEMU`
+
+The row "uboot-mp2 qemu" runs `driver/tools/uboot-mp2/qemu/run.sh`, which
+needs a `qemu-system-aarch64` (from `MP2_QEMU` or the PATH), an aarch64 cross
+compiler and some host tools. When it prints `run.sh: skip: <why>` the row is
+a gap, not a pass, and a gap keeps the summary from reading "0 gap(s)". For a
+full walk build the pinned binary and export it first: `tools/cts/deps-env.sh
+--build MP2_QEMU`, then export what `tools/cts/deps-env.sh --present` prints.
+
+#### The Vivante ST rows' tree and the dEQP-GLES2 corpora
+
+Three inputs that a host often lacks. A row whose input cannot be had is a
+gap, never a pass:
+
+- `MESA_ETNA_TREE`: the Mesa 26.2.1 etnaviv tree that the rows
+  `tools/vivante/gate_st_hwdb_tree_selftest.sh`,
+  `tools/vivante/gate_st_golden_tree_selftest.sh` and
+  `tools/vivante/gate_st_table_tree_selftest.sh` use (the STM32MP257F's
+  GC8000 hwdb, golden stream and ST shader table; through
+  `tools/vivante/gate_st_tree.sh`). It is not a `deps.toml` entry. Build it
+  once with `tools/vivante/mesa-etna-build.sh` into
+  `<layout>/mesa-etna-26.2.1` (`tools/vivante/README.md`, "Building it":
+  network once; the packages it needs are in the script's header).
+  `deps-env.sh --present` then exports it as
+  `<layout>/mesa-etna-26.2.1/mesa-26.2.1`. When it is unset, each of the three
+  rows tries to build it first (about 10 minutes with 2 jobs) and is a gap
+  (exit 77) only when that fails. `deps-env.sh --check` names it in one
+  `note` line (where the tree goes and what builds it); the line does not
+  count in the exit status and is the same text whether the tree is built or
+  not, because `tools/check.sh`'s test cache key reads every line of
+  `--check` and a row may build the tree during a run. Its state is what
+  `tools/vivante/mesa-etna-build.sh --check` and `setup-gate-host.sh --check`
+  print (`warn` while it is missing).
+- `DEQP_GLES2_TEST_DIR` and `DEQP_ES2_PROGRAMS`: the dEQP-GLES2 shader
+  library and the harvested dEQP-GLES2 programs of the V3D 7.1 corpus rows
+  `shaderc71_es2_corpus` and `shaderc71_deqp_programs` (each is a gap without
+  its input). Both are `deps.toml` entries: `tools/cts/deps-env.sh --build
+  DEQP_GLES2_TEST_DIR` (a sparse VK-GL-CTS checkout, a few seconds) and
+  `--build DEQP_ES2_PROGRAMS` (it builds `HOST_DEQP_CTS` first, then one host
+  mustpass run of minutes). `deps-env.sh --check` counts them, and
+  `setup-gate-host.sh --check` checks the marker of a value that is set.
+
+### 3.8 Free disk check
+
+`setup-gate-host.sh --check` also prints `disk` (the filesystem of
+`CARGO_TARGET_DIR`, default `~/.cache/yakogl/ci-target`) and `disk-build` (the
+repository's `build/`): `ok disk <GB> free`, or a line naming the need. A full
+gate needs about 220 GB free without pruning (walk-fit, disk-map);
+`YAKOGL_GATE_MIN_FREE_GB` overrides that. A shortfall is `warn`, and `missing`
+(exit status 1) when `YAKOGL_GATE_MIN_FREE_GB` is set or `GATE_FULL_RUN=1`.
+
+With `YAKOGL_CHECK_PRUNE=1` the default is `YAKOGL_GATE_MIN_FREE_GB_PRUNED`
+(default 50 GB). A pruned full walk peaked at about 37 GB of disk use,
+measured by walk-final on `84841e6d` (629 ok, 0 failed, 0 gap(s), with
+`CARGO_INCREMENTAL=0`); the 50 GB default adds a 13 GB margin. An explicit
+`YAKOGL_GATE_MIN_FREE_GB` overrides both defaults, and picking the pruned
+default is not an explicit setting, so its shortfall stays `warn`.
+
+Run the check in the shell that starts the gate, after the exports the full
+gate is started with: `export $(tools/cts/deps-env.sh --present);
+tools/setup-gate-host.sh --check; tools/check.sh --jobs 2`. `--check` reads its
+inputs from the environment, like check.sh. A bare `--check` in a fresh shell
+reports `aarch64-cc` (the Zephyr SDK's `aarch64-zephyr-elf-gcc` is found
+through `ZEPHYR_SDK_INSTALL_DIR`) and `GLMARK2_SRC` as `missing` on a host
+whose inputs are prepared: false misses. The other inputs `deps-env.sh
+--present` prints (`ZEPHYR_WS`, `HAL_NXP_DIR`, `PCO_SHC`,
+`PCO_SPM_LOAD_CAPTURE`, `MESA_PAN_TREE`, `DEQP_GLES3_TEST_DIR`, `LZ4`,
+`MALI_CSFFW`, `DEQP_GLES2_TEST_DIR`, `DEQP_ES2_PROGRAMS`) are read the same
+way; treat a `missing` for any of them from a bare shell as unconfirmed until
+it is repeated after the exports.
+
+### 3.9 What a test may share with another row, and what it may pin (2026-11-27)
+
+Four pull requests with `debug = false` in `[profile.test]` failed the gate
+three times, each time on a different test, and the profile was not the cause
+(the same tests pass on main and with the profile, and every red one passed
+run alone; no test reads DWARF, and the C the tests build is compiled by `cc`
+with its own flags). Two defects of the tests:
+
+- **A fixed scratch path.** The rows of one run share one target directory
+  (the binaries of every feature set), hence one `CARGO_TARGET_TMPDIR`
+  (`target/tmp`); the cargo rows also run a row's binaries at once
+  (`--jobs`, YAKOGL_CHECK_TEST_JOBS). A test that builds a C harness at
+  `$CARGO_TARGET_TMPDIR/<name>/harness` and runs it, run by two rows at once,
+  had one row's `cc` relink the executable the other was spawning:
+  `spawn().unwrap()` panicked with "Text file busy", "Permission denied" or
+  "No such file" (reproduced on main: 39 of 40 concurrent instances of
+  `v3d71_cube_packed` failed, 37 of 40 again in a `debug = false` build, both
+  times at the panic site the CI reported,
+  `tests/v3d71_cube_packed.rs:233:92`;
+  0 of 40 after the fix; `v3d71_texfill` and `tests/v3d71_ref/mod.rs`, used
+  by six binaries, had the same form). Name every scratch path by
+  `std::process::id()`; `tests/scratch_path_unique.rs` fails a test file that
+  names `CARGO_TARGET_TMPDIR` or `temp_dir()` and not `process::id()`.
+- **A pinned count of a directory other pull requests grow.**
+  `shaderc71_mali_testdata` pinned the pairs of `tools/mali/testdata` (1818)
+  and the numbers that compiled. The tree grows with every pull request that
+  adds a dEQP shape, and each one had to know to move the pins as it landed:
+  7a806750 pinned 1800 on a base main had left behind (1814 pairs), so main
+  failed this test from 00:23 to 08:28 on 2026-11-26 and every pull request
+  that merged with that main (the gate checks `refs/pull/N/merge`) failed it,
+  whatever it changed; da7b250c and 956f22af re-pinned after it. A pin of a
+  count over a tree many pull requests add to is a red main by construction:
+  pin the exceptions by name. It now pins the keys of the pairs that do not
+  compile (a pair that compiles changes nothing) and a floor.
+
+Why this change in particular. `Cargo.toml` selects every row (the scope map
+of tools/check.sh), so a change of a profile runs the full 2 h 45 min to
+3 h 30 min gate on `refs/pull/N/merge`, where a typical pull request runs a
+few rows; and with no DWARF the builds end sooner, so the rows' test phases
+overlap more. Every race of a test that two rows share, and every red that
+another pull request just put on main, shows only in a run that reaches all
+of them; the change that reaches all of them is the one that meets them, and
+each of its failures was a different test. Not reproduced here: the
+`gc_npot_repeat` red of run 45898370233 and the one red row of #14509 (those
+jobs' logs are not readable from this host; `gc_npot_repeat` passes on this
+tree, it writes no scratch file, and its 18 cases serialize on one mutex, so
+it is not claimed as explained).
+
+**The gate does not stop at the first red row** (and why). `tools/check.sh`
+runs its rows through a pool and `run_row` records each row's verdict
+whatever the others did; the report prints a `FAIL` line when the row ends
+(in order) and the script exits 1 once every row has ended. Every cargo row
+also runs `--no-fail-fast`. The reason is the one stated at `--no-fail-fast`
+(a pull request's author gets the whole list of red rows in one run, not one
+per 3 h run). What it would take for a red to be known at the first failure:
+a step of gate.yml that watches `build/check/tests-*/rows/*.verdict` for
+`fail` and marks the pull request's status red (or cancels the run) while
+the rest continues; check.sh needs no change for that. Not done: it is a
+policy choice (cancelling would lose the other rows' results).
+
 ## 5. Steps, in order
 
-1. `gate.yml`: a pull request runs `tools/check.sh --changed <merge-base>`;
+1. `gate.yml`: a pull request runs `tools/check.sh --no-clippy --changed <merge-base>`;
    the nightly run on main runs every row. (No decision needed.)
 2. `check.sh`: test binaries run concurrently inside a row, and a binary
    whose hash passed on main is skipped (3.2, 3.3). The gate's summary
@@ -583,3 +791,91 @@ CARGO_INCREMENTAL, so it ignores them. `GATE_FULL_RUN=1 tools/setup-gate-host.sh
 
 Every step is measured on the same commit on runner A before and after (the row
 times in the gate log) and the numbers go into this file's section 1.
+
+## 6. Where a full run's time goes (2026-11-27)
+
+The gate of a pull request whose diff reaches every row took 3.8 h on
+2026-11-26 (pull request #14791: 581 rows, 37,635 s of rows on 3 compiler
+slots; `test` rows 24,355 s). The owner, 2026-11-27: a gate of 4 to 5 hours
+is wrong. This section holds what was measured that day and what changed
+with it.
+
+### 6.1 One whole-suite test row, build apart from run
+
+`host-test,gpu-vivante,shaderc-online` (1,924 s in that run) on main
+`2f763281`, on a 4-core, 8 GB machine, 3 compilers at once (`-j3`, the CI's
+slot count), from an empty target directory, the 943 binaries run 4 at a
+time. Compiler seconds are each unit's own time from `cargo --timings`.
+
+| | |
+|---|---|
+| build (`cargo test --no-run`) | 711 s wall, 1,979 compiler seconds, 20 GB |
+| the library's unit-test binary (one rustc) | 523 s |
+| the library as an rlib | 132 s |
+| the 347 targets of `tests/` that hold code in this feature set | 1,191 s, 3.4 s each |
+| the 595 targets that hold none (crate-level `#![cfg]` false) | 131 s, 0.22 s each, 7.2 MB each |
+| run, 5,550 tests | 152 s wall, 254 s of CPU |
+| `redaction_scan` (4 tests; one scans the whole tree with a Python tool) | 146 s |
+| the library's 3,351 unit tests | 42 s |
+| the other 346 targets that hold code | 65 s |
+| the 595 empty binaries | 0.8 s |
+
+The row is 89% build. On 2026-10-11 it was the reverse (section 1: 39 s of
+warm build, 405 s of run), with 53 test files and a cache that still
+matched; `tests/` had 295 files on 2026-11-15 and 942 on 2026-11-27, and a
+pull request's machine starts from an image whose build cache no longer
+matches main.
+
+The same build with other settings (every test passed unless said):
+
+| | build wall | compiler CPU | written |
+|---|---|---|---|
+| as on main `2f763281` (`opt-level = 3`, debug info, incremental) | 711 s | 2,072 s | 20 GB |
+| `CARGO_INCREMENTAL=0` | 454 s | 1,340 s | 16 GB |
+| `debug = false` | 508 s | 1,454 s | 3.5 GB |
+| `debug = false`, `CARGO_INCREMENTAL=0` | 365 s | 1,069 s | 1.6 GB |
+| `debug = false`, `opt-level = 1` (`stack_survey` fails: it pins stack sizes) | 413 s | 1,201 s | 3.6 GB |
+
+The run did not move with any of them (249 to 263 s of CPU).
+`debug = false` is main's `[profile.test]` since `71e94e8d` (section 3.9), so
+the third row is where a pull request's build stood before section 6.3 and
+the fourth where it stands with it.
+
+### 6.2 Which pull requests run every row
+
+Each of the 3,051 commits main took from 2026-11-13 to 2026-11-27 (one per
+pull request), its paths through `tools/check.sh --scope-of` as the map
+stood on 2026-11-27: 362 (11.9%) reach every row; 714 are documents only,
+505 the tools scope, 406 the tests scope, the others one or two GPU or
+driver scopes. Of the 362, by the paths that select every row:
+`tools/check.sh` in 97 (alone in 60; 72 of the 97 add or remove a `step`
+line), a `tools/*_selftest.sh` the map did not know in 102 (alone in 52),
+`src/shaderc` in 70, `src/gl` in 69, another unknown file directly under
+`tools/` in 33.
+
+### 6.3 What changed on 2026-11-27
+
+- `gate.yml` sets `CARGO_INCREMENTAL=0` for every job: the second table.
+- A self-test the map does not know (`tools/<tool>_selftest.sh`) reaches
+  the tools rows, not every row (`path_scopes` in `tools/check.sh`). The
+  gate already gives such a file a row of its own under its path's scope
+  (the loop over `tools/check_selftests.py`), and `tools/check_scope_selftest.sh`
+  requires of every row that names a self-test that the self-test's path
+  reaches it.
+- A whole-suite test row (`cargo test --features F` with no target, and the
+  V3D row's `--tests`) builds only the targets of `tests/` that hold code
+  in `F`: `tools/check_live_tests.py` reads each file's head and names the
+  targets whose crate-level `#![cfg(...)]` is false for the feature set
+  whatever the host (anything it cannot read is built), and `cargo_test`
+  names the others (`--lib --test a --test b ...`; `live_test_targets` in
+  `tools/check.sh`). On 2026-11-27 (main `e56bb57b`, 967 files) that is
+  6,361 of the 8,703 test binaries of the nine `CONFIGS` rows and 518 of
+  the 967 of the V3D row: about
+  0.2 s of build and 7.2 MB each (with debug info), and one process each
+  to list and run. The run on main (`gate.yml`,
+  `YAKOGL_CHECK_EMPTY_TARGETS=prove`) still builds and runs every target
+  and fails when one the tool calls empty ran a test, so a wrong reading
+  is found within a day and leaves a test unrun on pull requests until
+  then. In the three measured builds of the row above, none of the 595
+  targets it calls empty ran a test and each of the other 347 ran at least
+  one.

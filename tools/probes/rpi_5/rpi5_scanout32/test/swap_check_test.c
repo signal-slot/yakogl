@@ -390,6 +390,375 @@ static void test_names(void)
 	CHECK(!strcmp(swap_restore_reason_name(SWAP_RESTORE_WORD_DIFF), "word-differs"));
 	CHECK(!strcmp(swap_restore_reason_name(SWAP_RESTORE_PTR_DIFF), "pointer-differs"));
 	CHECK(!strcmp(swap_reason_name((enum swap_reason)99), "?"));
+	CHECK(!strcmp(swap_seq_reason_name(SWAP_SEQ_NO_PICKUP), "lact-no-pickup"));
+}
+
+/* (l) DL.LACT pickup (lact-probe-a): named, the sequence, the restore. */
+static void lact_steps(struct swap_step *s, unsigned int n)
+{
+	for (unsigned int i = 0; i < n; i++) {
+		s[i].sample = good();
+		s[i].sample.status_before = st(10 + i);
+		s[i].sample.status_after = st(11 + i);
+		s[i].expected_addr = (i & 1) ? 0x30000000ull : 0x10000000ull;
+		s[i].plane_addr = s[i].expected_addr;
+	}
+}
+
+static void test_lact_named(void)
+{
+	/* pickup yes: LPTRS names slot 32 and DL.LACT reached it */
+	CHECK(swap_named(0x20, 32, true));
+	CHECK(swap_named(0xf0000020u, 32, true)); /* bits above HEADE ignored */
+	/* pickup no: LPTRS reads back as written, the HVS never took it */
+	CHECK(!swap_named(0x20, 32, false));
+	/* LPTRS not ours, or unclocked: no, whatever LACT says */
+	CHECK(!swap_named(0x2a0, 32, true));
+	CHECK(!swap_named(SWAP_UNCLOCKED, 0xfff, true));
+}
+
+static void test_lact_seq(void)
+{
+	struct swap_step s[4];
+	bool yes[4] = { true, true, true, true };
+	bool no2[4] = { true, true, false, true };
+	bool no0[4] = { false, true, true, true };
+	struct swap_seq_verdict v;
+
+	lact_steps(s, 4);
+	/* pickup yes on every swap: pass, as the old judge */
+	v = swap_seq_judge_lact(s, NULL, yes, 4, NULL);
+	CHECK(v.pass && v.reason == SWAP_SEQ_PASS && v.index == -1);
+	/* NULL pickup: the old judge */
+	v = swap_seq_judge_lact(s, NULL, NULL, 4, NULL);
+	CHECK(v.pass && v.reason == SWAP_SEQ_PASS);
+	/* pickup no at swap 3: fails there, although LPTRS named ours */
+	v = swap_seq_judge_lact(s, NULL, no2, 4, NULL);
+	CHECK(!v.pass && v.reason == SWAP_SEQ_NO_PICKUP && v.index == 2 && v.swap == SWAP_OURS);
+	CHECK(swap_seq_judge_hw(s, NULL, 4, NULL).pass); /* the old judge did not see it */
+	/* pickup no at swap 1 */
+	v = swap_seq_judge_lact(s, NULL, no0, 4, NULL);
+	CHECK(!v.pass && v.reason == SWAP_SEQ_NO_PICKUP && v.index == 0);
+	/* swap-1-only: one step, picked up -> pass; not -> no pickup */
+	v = swap_seq_judge_lact(s, NULL, yes, 1, NULL);
+	CHECK(v.pass && v.index == -1);
+	v = swap_seq_judge_lact(s, NULL, no0, 1, NULL);
+	CHECK(!v.pass && v.reason == SWAP_SEQ_NO_PICKUP && v.index == 0);
+	/* the swap's own reason comes first: stalled at swap 3 with no pickup */
+	s[2].sample.status_after = s[2].sample.status_before;
+	v = swap_seq_judge_lact(s, NULL, no2, 4, NULL);
+	CHECK(!v.pass && v.reason == SWAP_SEQ_SWAP_FAILED && v.index == 2 &&
+	      v.swap == SWAP_FRCNT_STALLED);
+	lact_steps(s, 4);
+	/* picked up, but the wrong buffer at swap 4: index is 3 */
+	s[3].plane_addr = 0x10000000ull;
+	v = swap_seq_judge_lact(s, NULL, yes, 4, NULL);
+	CHECK(!v.pass && v.reason == SWAP_SEQ_WRONG_BUFFER && v.index == 3);
+	v = swap_seq_judge_lact(s, NULL, yes, 0, NULL);
+	CHECK(!v.pass && v.reason == SWAP_SEQ_EMPTY);
+	CHECK(swap_pickups_all(yes, 4));
+	CHECK(!swap_pickups_all(no2, 4));
+	CHECK(swap_pickups_all(no2, 2)); /* only the swaps made count */
+	CHECK(swap_pickups_all(NULL, 0));
+	CHECK(!swap_pickups_all(NULL, 1));
+}
+
+static void test_lact_restore(void)
+{
+	/* which restore's DL.LACT decides: the final one after swaps 2.. */
+	CHECK(swap_restore_lact(true, true, true, false));
+	CHECK(!swap_restore_lact(true, true, false, true));
+	/* swap-1-only path: hvs6s_run's own restore */
+	CHECK(swap_restore_lact(false, true, false, true));
+	CHECK(!swap_restore_lact(false, true, true, false));
+	/* nothing written: nothing to come back from */
+	CHECK(swap_restore_lact(false, false, false, false));
+
+	/* u3 restore: PASS needs all five */
+	CHECK(swap_restore_pass(true, true, true, true, true));
+	CHECK(!swap_restore_pass(true, true, true, true, false)); /* pickup no */
+	CHECK(!swap_restore_pass(true, true, true, false, true)); /* restore-lact failed */
+	CHECK(!swap_restore_pass(false, true, true, true, true));
+	CHECK(!swap_restore_pass(true, false, true, true, true));
+	CHECK(!swap_restore_pass(true, true, false, true, true));
+	/* swap-1-only, its restore's LACT not back: not PASS although the words
+	 * and pointer are equal */
+	CHECK(!swap_restore_pass(true, true, true, swap_restore_lact(false, true, false, false),
+				 true));
+	CHECK(swap_restore_pass(true, true, true, swap_restore_lact(false, true, false, true),
+				true));
+
+	/* our words (32..51) cleared only once DL.LACT is back on 672 */
+	CHECK(swap_clear_ok(true, true, 0x2a0, 672, 672, 32, 20));
+	CHECK(!swap_clear_ok(true, false, 0x2a0, 672, 672, 32, 20)); /* restore-lact failed */
+	CHECK(!swap_clear_ok(false, true, 0x2a0, 672, 672, 32, 20)); /* frames */
+	CHECK(!swap_clear_ok(true, true, 0x20, 672, 672, 32, 20));   /* LPTRS on ours */
+	CHECK(!swap_clear_ok(true, true, 0x2a0, 40, 672, 32, 20));   /* LACT inside ours */
+	CHECK(!swap_clear_ok(true, true, 0x2a0, 51, 672, 32, 20));
+	CHECK(swap_clear_ok(true, true, 0x2a0, 52, 672, 32, 20));    /* just past ours */
+	CHECK(!swap_clear_ok(true, true, 0x2a4, 672, 672, 32, 20));  /* not the fw head */
+	CHECK(!swap_clear_ok(true, true, SWAP_UNCLOCKED, 672, 0xfff, 32, 20));
+}
+
+/* (v) Vblank landing (swap-lact-probe). */
+static struct swap_vblank vb_in(void)
+{
+	/* written right after the step at FRCNT 10, picked up at the next step,
+	 * 9 ms later, 1200 iterations of the tight loop at 120 ns a read */
+	struct swap_vblank v = {
+		.tried = true, .found = true, .swapped = true, .in_vblank = true,
+		.tight_pickup = true, .boundary = true, .timed = true,
+		.frcnt_write = 10, .frcnt_pickup = 11, .pickup_reads = 1200,
+		.dt_ns = 9000000u, .read_ns = 120,
+	};
+
+	return v;
+}
+
+static void test_vblank(void)
+{
+	struct swap_vblank v = vb_in(), seq[4];
+	enum swap_vb_reason why = SWAP_VB_NOT_TRIED;
+
+	/* in vblank: picked up at the next FRCNT step */
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_LANDED && swap_vb_steps(&v) == 1);
+	/* picked up before any step (LACT followed at once), no clock */
+	v = vb_in(); v.frcnt_pickup = 10; v.timed = false; v.dt_ns = 0;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_LANDED && swap_vb_steps(&v) == 0);
+	/* across the 6-bit wrap: 63 -> 0 is one step */
+	v = vb_in(); v.frcnt_write = 63; v.frcnt_pickup = 0;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_LANDED);
+	/* the boundary flag is a record only */
+	v = vb_in(); v.boundary = false;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_LANDED);
+
+	/* a missed frame: two steps to the pickup, also across the wrap */
+	v = vb_in(); v.frcnt_pickup = 12;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_MISSED_FRAME && swap_vb_steps(&v) == 2);
+	v = vb_in(); v.frcnt_write = 63; v.frcnt_pickup = 1;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_MISSED_FRAME);
+	/* one step by FRCNT, but 65 frames by the clock (an aliased count) */
+	v = vb_in(); v.dt_ns = 1083000000ull;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_MISSED_FRAME);
+	v = vb_in(); v.dt_ns = (uint64_t)SWAP_VB_DT_US_MAX * 1000u;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_LANDED); /* the bound itself is inside */
+	/* without a clock the time bound is not applied */
+	v = vb_in(); v.timed = false; v.dt_ns = 1083000000ull;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_LANDED);
+
+	/* a pickup timeout: the tight loop ran out, whatever FRCNT says */
+	v = vb_in(); v.tight_pickup = false; v.frcnt_pickup = 11;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_PICKUP_TIMEOUT);
+	v.frcnt_pickup = 30;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_PICKUP_TIMEOUT);
+
+	/* no step found: LPTRS not written */
+	v = vb_in(); v.found = false; v.swapped = false; v.tight_pickup = false;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_NO_VBLANK);
+	/* written late (outside the window) */
+	v = vb_in(); v.in_vblank = false;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_NOT_IN_VBLANK);
+	/* order: not in the vblank before the pickup */
+	v.tight_pickup = false;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_NOT_IN_VBLANK);
+	/* no wait made, or no record */
+	v = vb_in(); v.tried = false;
+	CHECK(swap_vblank_judge(&v) == SWAP_VB_NOT_TRIED);
+	CHECK(swap_vblank_judge(NULL) == SWAP_VB_NOT_TRIED);
+
+	/* the sequence: the first swap that did not land */
+	for (unsigned int i = 0; i < 4; i++)
+		seq[i] = vb_in();
+	CHECK(swap_vblank_first_miss(seq, 4, &why) == -1 && why == SWAP_VB_LANDED);
+	seq[2].frcnt_pickup = 13;
+	seq[3].tight_pickup = false;
+	CHECK(swap_vblank_first_miss(seq, 4, &why) == 2 && why == SWAP_VB_MISSED_FRAME);
+	CHECK(swap_vblank_first_miss(seq, 2, NULL) == -1); /* only the swaps made */
+	seq[2] = vb_in();
+	CHECK(swap_vblank_first_miss(seq, 4, &why) == 3 && why == SWAP_VB_PICKUP_TIMEOUT);
+	CHECK(swap_vblank_first_miss(NULL, 0, &why) == -1);
+	CHECK(swap_vblank_first_miss(NULL, 1, &why) == 0 && why == SWAP_VB_NOT_TRIED);
+
+	CHECK(!strcmp(swap_vb_reason_name(SWAP_VB_LANDED), "landed"));
+	CHECK(!strcmp(swap_vb_reason_name(SWAP_VB_NOT_TRIED), "not-tried"));
+	CHECK(!strcmp(swap_vb_reason_name(SWAP_VB_NO_VBLANK), "no-vblank"));
+	CHECK(!strcmp(swap_vb_reason_name(SWAP_VB_NOT_IN_VBLANK), "write-not-in-vblank"));
+	CHECK(!strcmp(swap_vb_reason_name(SWAP_VB_PICKUP_TIMEOUT), "pickup-timeout"));
+	CHECK(!strcmp(swap_vb_reason_name(SWAP_VB_MISSED_FRAME), "missed-frame"));
+	CHECK(!strcmp(swap_vb_reason_name((enum swap_vb_reason)99), "?"));
+}
+
+/* (p) rpi5_dlmap's map (its README): 4096 words, a 0xb0b0b0b0 fill wherever
+ * no list is, word 0 a bare END (channels 1 and 2 have HEADE 0, channel 1 is
+ * enabled on it), channel 0's list at 672: one VALID entry of NEXT 32, seven
+ * VALID-clear 0x20000000 entries of NEXT 32 (704..896), its END at 928. */
+#define DLM_WORDS 4096u
+#define DLM_FILL 0xb0b0b0b0u
+#define DLM_HEAD 672u
+#define DLM_END 928u
+static uint32_t dlm[DLM_WORDS];
+
+static void dlmap_fixture(void)
+{
+	for (unsigned int i = 0; i < DLM_WORDS; i++)
+		dlm[i] = DLM_FILL;
+	dlm[0] = 0x80000000u;
+	dlm[DLM_HEAD] = 0x600cc004u; /* VALID, NEXT 32 */
+	for (unsigned int w = DLM_HEAD + 32u; w < DLM_END; w += 32u)
+		dlm[w] = 0x20000000u; /* VALID clear, NEXT 32 */
+	dlm[DLM_END] = 0x80000000u;
+}
+
+/* The walk as hvs6_dlist_swap.h's hvs6s_snapshot makes it (by NEXT, VALID
+ * clear or not, only an END stops), over at most bound words from head:
+ * 1 and the span with an END, 0 without one. */
+static int dlm_walk(uint32_t head, uint32_t bound, uint32_t *words)
+{
+	uint32_t pos = 0;
+
+	while (pos < bound && head + pos < DLM_WORDS) {
+		uint32_t w = dlm[head + pos], n = (w >> SWAP_CTL0_NEXT_SHIFT) & SWAP_CTL0_NEXT_MASK;
+
+		if (w & SWAP_CTL0_END) {
+			*words = pos + 1u;
+			return 1;
+		}
+		if (n == 0)
+			return 0;
+		pos += n;
+	}
+	return 0;
+}
+
+/* The probe's input on the board: channel 0's walk, and channels 1 and 2 on
+ * word 0 (their list [0, 1), their HEADE 0 and DL.LACT 0). */
+static struct swap_place_in dlm_in(uint32_t bound)
+{
+	struct swap_place_in in = { 0 };
+	uint32_t ow = 0;
+
+	in.mem_words = DLM_WORDS;
+	in.fw_head = DLM_HEAD;
+	in.end_found = dlm_walk(DLM_HEAD, bound, &in.fw_words) != 0;
+	in.unknown_chan = -1;
+	in.len = 20; /* slots A and B, 10 words each */
+	for (unsigned int ch = 1; ch < 3; ch++) {
+		if (dlm_walk(0 /* HEADE 0 */, DLM_WORDS, &ow))
+			in.busy[in.nbusy++] = (struct swap_span){ 0, ow };
+		in.busy[in.nbusy++] = (struct swap_span){ 0, 1 }; /* LPTRS.HEADE */
+		in.busy[in.nbusy++] = (struct swap_span){ 0, 1 }; /* DL.LACT */
+	}
+	return in;
+}
+
+static void test_place(void)
+{
+	struct swap_place_in in;
+	struct swap_sample s;
+	uint32_t st = 0, w = 0;
+	bool fill = true;
+
+	dlmap_fixture();
+	/* the whole-memory walk finds the END at 928: 257 words */
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	CHECK(in.end_found && in.fw_words == 257u && swap_place_end(&in) == DLM_END);
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OK && st == DLM_END + 1u);
+	/* the words placed over hold the fill, not zeros: no value made them free */
+	for (unsigned int i = 0; i < in.len; i++)
+		fill = fill && dlm[st + i] == DLM_FILL;
+	CHECK(fill);
+	CHECK(st > swap_place_end(&in) && st >= SWAP_KEPT && st + in.len <= DLM_WORDS);
+	/* the judge's geometry agrees: clear of [672, 929) */
+	s = good(); s.expected_word = st; s.ptr_after = st; s.fw_start = DLM_HEAD; s.fw_words = 257;
+	s.our_words = 20;
+	CHECK(swap_judge(&s) == SWAP_OURS);
+	/* inside the firmware's list (word 900, a VALID-clear entry's span) or on
+	 * its END word: a bad placement */
+	s.expected_word = 900; s.ptr_after = 900;
+	CHECK(swap_judge(&s) == SWAP_BAD_PLACEMENT);
+	s.expected_word = DLM_END; s.ptr_after = DLM_END;
+	CHECK(swap_judge(&s) == SWAP_BAD_PLACEMENT);
+
+	/* zeros below HEADE (words 32..51) are never taken: still after the END */
+	for (unsigned int i = 32; i < 52; i++)
+		dlm[i] = 0;
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OK && st == DLM_END + 1u);
+	/* nor does a zero span after the END change the answer */
+	for (unsigned int i = 1000; i < 1100; i++)
+		dlm[i] = 0;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OK && st == DLM_END + 1u);
+	dlmap_fixture();
+
+	/* the old 256-word walk stops one entry short: no END, refused */
+	in = dlm_in(256u);
+	CHECK(!in.end_found);
+	st = 12345u;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_NO_END && st == 12345u);
+	/* an END-less list (the END word turned into one more entry) walked over
+	 * a bound that ends before the fill's first bit-31 word: no END */
+	dlm[DLM_END] = 0x20000000u;
+	CHECK(!dlm_walk(DLM_HEAD, 257u, &w));
+	/* (over the whole memory the next word, 960, is fill: 0xb0b0b0b0 has bit
+	 * 31 set and reads as an END to the walk as to the HVS) */
+	CHECK(dlm_walk(DLM_HEAD, DLM_WORDS - DLM_HEAD, &w) && w == 960u - DLM_HEAD + 1u);
+	dlmap_fixture();
+	CHECK(swap_place_reason_name(SWAP_PLACE_NO_END)[0] == 'n');
+
+	/* overlap: another channel's HEADE, DL.LACT or list right after the END
+	 * moves our start past it, never onto it */
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	in.busy[in.nbusy++] = (struct swap_span){ 935, 1 };
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OK && st == 936u);
+	in.busy[in.nbusy++] = (struct swap_span){ 940, 30 };
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OK && st == 970u);
+	/* no room before the memory's end: refused */
+	in.mem_words = 989;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_NO_ROOM);
+	in.mem_words = 990;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OK && st == 970u);
+	/* the 12-bit LPTRS field caps a larger memory */
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	in.fw_words = 4096u - DLM_HEAD - 10u; /* END at 4085 */
+	in.mem_words = 22528u;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_NO_ROOM);
+	/* a channel not walked to an END refuses */
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	in.unknown_chan = 2;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OTHER_UNKNOWN);
+
+	/* word 0: a firmware list that is word 0's bare END alone places at 32,
+	 * never at word 1..31 */
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	in.fw_head = 0;
+	in.fw_words = 1;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_OK && st == SWAP_KEPT);
+
+	/* arguments */
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	CHECK(swap_place_after_end(NULL, &st) == SWAP_PLACE_BAD_ARG);
+	CHECK(swap_place_after_end(&in, NULL) == SWAP_PLACE_BAD_ARG);
+	in.len = 0;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_BAD_ARG);
+	in = dlm_in(DLM_WORDS - DLM_HEAD);
+	in.nbusy = SWAP_PLACE_BUSY_MAX + 1u;
+	CHECK(swap_place_after_end(&in, &st) == SWAP_PLACE_BAD_ARG);
+	CHECK(!strcmp(swap_place_reason_name(SWAP_PLACE_OK), "after-end"));
+	CHECK(!strcmp(swap_place_reason_name((enum swap_place_reason)99), "?"));
+}
+
+/* (h) s32-nullfix: the 4096-byte main stack of the second board run
+ * overflowed into the idle stack; it is refused whatever was measured. */
+static void test_stack(void)
+{
+	CHECK(!swap_stack_ok(4096u, 4096u));
+	CHECK(!swap_stack_ok(4096u, 0u));
+	CHECK(SWAP_MAIN_STACK_MIN >= 4u * 4096u);
+	CHECK(swap_stack_ok(SWAP_MAIN_STACK_MIN, SWAP_MAIN_STACK_MIN - 4400u));
+	CHECK(swap_stack_ok(SWAP_MAIN_STACK_MIN, SWAP_STACK_MARGIN));
+	CHECK(!swap_stack_ok(SWAP_MAIN_STACK_MIN, SWAP_STACK_MARGIN - 1u));
+	CHECK(!swap_stack_ok(SWAP_MAIN_STACK_MIN, 0u));
+	CHECK(!swap_stack_ok(SWAP_MAIN_STACK_MIN, SWAP_MAIN_STACK_MIN + 1u));
 }
 
 int main(void)
@@ -402,6 +771,12 @@ int main(void)
 	test_hw_restore();
 	test_hw_seq();
 	test_names();
+	test_lact_named();
+	test_lact_seq();
+	test_lact_restore();
+	test_vblank();
+	test_place();
+	test_stack();
 	printf("swap_check_test: %d checks, %d failed\n", checks, failed);
 	return failed ? 1 : 0;
 }

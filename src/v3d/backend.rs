@@ -27,6 +27,8 @@ use super::state;
 use super::texture;
 use crate::backend::*;
 use crate::ds_retention::{self, Parked};
+use crate::msaa_hw::v3d as msaa_v3d;
+use crate::msaa_store::MsaaStore;
 use crate::osal::{
     self, OsalGpuMem, OsalV3dBinPool, OsalV3dCpuOf, OsalV3dTfu, OsalV3dTfuQueue, OSAL_MEM_DATA,
     OSAL_QUERY_V3D_BIN_POOL, OSAL_QUERY_V3D_CPU_OF_GPU, OSAL_QUERY_V3D_DRAWS_PER_JOB, OSAL_QUERY_V3D_JOB_OPEN,
@@ -208,6 +210,11 @@ struct TexKey {
     /// `depth_sample`) is another record than the same texels read from a
     /// copy: never 0 for such a binding, 0 for every kept copy.
     depth_id: u32,
+    /// `GlesTextureBind::base_level`: the TMU record's Base Level
+    /// (`texture::state_at`), so a draw at another GL_TEXTURE_BASE_LEVEL of
+    /// the same storage packs its own record. The texels do not depend on
+    /// it: a kept copy is keyed by [`TexKey::image`], which leaves it 0.
+    base_level: u8,
 }
 
 impl TexKey {
@@ -222,6 +229,7 @@ impl TexKey {
         layers: 0,
         type_: 0,
         depth_id: 0,
+        base_level: 0,
     };
 
     fn of(b: &GlesTextureBind) -> TexKey {
@@ -236,7 +244,14 @@ impl TexKey {
             layers: texture::layers(b),
             type_: b.type_,
             depth_id: b.depth_id,
+            base_level: b.base_level,
         }
+    }
+
+    /// The key of the tiled image alone (a kept copy, `tiled_copy`): the
+    /// record's base level is not part of the texels.
+    fn image(self) -> TexKey {
+        TexKey { base_level: 0, ..self }
     }
 }
 
@@ -780,9 +795,18 @@ struct Target {
     /// RT 1..3's surface formats (`GLES_SURF_*`; RGBA8888 for a GL_NONE
     /// slot and past `rts`).
     rt_format: [u8; 3],
-    /// 4x multisampled (the draw's `samples` 4: a 4x EGL surface): part of
-    /// the job's identity, one job is either 4x or not.
+    /// 4x multisampled (the draw's `samples` 4: a 4x EGL surface, or a 4x
+    /// framebuffer object): part of the job's identity, one job is either 4x
+    /// or not.
     msaa: bool,
+    /// The GL object of RT 0..3 and its storage generation
+    /// (`GlesDraw::target_ids` / `target_gens`; 0: the window, a texture, no
+    /// renderbuffer). At 4x an RT with an id keeps its samples in
+    /// `V3dState::fbo_ms` under it ([`fbo_ms_slot`]); a target with none
+    /// keeps the window's rule (`ms_buf`, by address). Part of the job's
+    /// identity: new storage at the same address is another job.
+    ms_ids: [u32; 4],
+    ms_gens: [u32; 4],
 }
 
 impl Target {
@@ -803,6 +827,8 @@ impl Target {
         rt_w: [0; 3],
         rt_format: [GLES_SURF_RGBA8888; 3],
         msaa: false,
+        ms_ids: [0; 4],
+        ms_gens: [0; 4],
     };
 
     /// Bytes a pixel of RT 0 (`state::rt_format`: 2 for RGB565, 4 for
@@ -820,6 +846,13 @@ impl Target {
     /// colour format?
     fn typed(&self) -> bool {
         self.formats().iter().any(|&f| state::typed(f))
+    }
+
+    /// A 4x framebuffer object: some RT names a renderbuffer
+    /// ([`Target::ms_ids`]), so its samples are kept by object, not by the
+    /// window's address rule.
+    fn fbo_ms(&self) -> bool {
+        self.msaa && self.ms_ids.iter().any(|&id| id != 0)
     }
 
     /// The largest internal bpp of the configured RTs (`V3D_INTERNAL_BPP_*`).
@@ -961,6 +994,9 @@ struct Job {
     /// A 4x job: its colour samples' slot in `V3dState::msbufs` (None: not
     /// kept, no memory for them).
     ms: Option<usize>,
+    /// A 4x framebuffer object's job: the id each RT's samples are kept
+    /// under in `V3dState::fbo_ms` (0: none kept for that RT).
+    fbo_ms: [u32; 4],
     /// The render image this job stores RT 0 into (`V3dState::rt_images`;
     /// None: the target has none): `stored` once the job is submitted.
     rt: Option<usize>,
@@ -1028,6 +1064,7 @@ impl Job {
         s_stored: false,
         zs_discard: false,
         ms: None,
+        fbo_ms: [0; 4],
         rt: None,
         max_bpp: 0,
         clear: V3dJobClear {
@@ -1241,6 +1278,9 @@ struct V3dState {
     zs_parked: Parked<u32, ZsKnown, ZS_BUFS>,
     /// The colour samples of 4x targets, kept between jobs (`ms_buf`).
     msbufs: [MsBuf; MS_BUFS],
+    /// The colour samples of 4x renderbuffers (framebuffer objects), kept
+    /// between jobs by GL object and storage generation ([`fbo_ms_slot`]).
+    fbo_ms: MsaaStore<FboMs, FBO_MS_SLOTS>,
     /// The render images of the textures sampled after a render into them
     /// (`RtImage`), and their counters since init (`v3d_rt_images`): draw
     /// bindings sampled from an image (no copy), registrations, samples
@@ -1466,6 +1506,7 @@ impl V3dState {
         zsbufs: [ZsBuf::NONE; ZS_BUFS],
         zs_parked: Parked::new(0, ZsKnown::Untouched),
         msbufs: [MsBuf::NONE; MS_BUFS],
+        fbo_ms: MsaaStore::new(),
         rt_images: [RtImage::NONE; RT_IMAGES],
         rt_direct: 0,
         rt_registered: 0,
@@ -1873,6 +1914,90 @@ fn ms_buf(g: &mut V3dState, target: u64, w: u32, h: u32) -> Option<usize> {
     let (memory_format, height_in_ub) = zs_layout(&l.slices[0], 4);
     g.msbufs[i] = MsBuf { target, w, h, mem, address, memory_format, height_in_ub, valid: false, used: now };
     Some(i)
+}
+
+/// 4x renderbuffers whose samples are kept at once: four RTs of one job and
+/// as many again of the framebuffers drawn before it. A job's own RTs are
+/// the most recently asked for, so the least recently used slot a fifth
+/// attachment evicts is never one of them (docs/notes/es3-msaa-renderbuffers.md
+/// (c2): at least 6).
+pub const FBO_MS_SLOTS: usize = 8;
+
+/// One 4x renderbuffer's samples between jobs: the layout Mesa gives a
+/// multisampled resource in the RT's own cpp (`msaa_hw::v3d::ms_layout`:
+/// single-level UIF at twice the width and height, the XOR dropped), which
+/// the job builder stores with ALL_SAMPLES and loads back (v3d_job.h
+/// `rt[n].ms_*`).
+#[derive(Debug)]
+struct FboMs {
+    mem: OsalGpuMem,
+    /// 4 KiB aligned inside `mem`.
+    address: u32,
+    memory_format: u32,
+    height_in_ub: u32,
+}
+
+/// Bytes of one sample of RT `format` in its sample buffer: the RT's own
+/// output format with `typed` (`msaa_hw::v3d::output_cpp`), RGBA8 in an
+/// untyped (ES 2.0 format) job, RT 0 of an RGB565 target included
+/// (v3d_job.h `msaa`).
+fn ms_cpp(typed: bool, format: u8) -> u32 {
+    if typed {
+        msaa_v3d::output_cpp(state::rt_row(format).output).unwrap_or(4)
+    } else {
+        4
+    }
+}
+
+/// The sample buffer of RT `n` of the 4x framebuffer object `target`, found
+/// or allocated in `V3dState::fbo_ms` under the RT's (id, generation) and
+/// the frame's size, and whether it holds samples an earlier job stored
+/// (`Slot::needs_load`). `None`: the RT names no renderbuffer, has no
+/// memory, or there is no memory for the samples (the job then keeps none,
+/// and the RT starts from the clear colour, as a window's without a buffer).
+fn fbo_ms_slot(g: &mut V3dState, target: &Target, n: usize) -> Option<(V3dJobRt, bool)> {
+    let id = target.ms_ids[n];
+    let address = if n == 0 { target.gpu } else { u64::from(target.rt[n - 1]) };
+    if id == 0 || address == 0 {
+        return None;
+    }
+    let formats = target.formats();
+    let cpp = ms_cpp(target.typed(), formats[n]);
+    let layout = msaa_v3d::ms_layout(target.w, target.h, cpp)?;
+    let size = msaa_v3d::sample_size(target.w, target.h, cpp);
+    let alloc = |_: usize| {
+        let mut mem = OsalGpuMem::ZERO;
+        if osal::gpu_alloc(V3D_HEAP_DATA, layout.size as usize + 4096, OSAL_MEM_DATA, &mut mem) != 0 {
+            return None;
+        }
+        match gpu32(mem.gpu.next_multiple_of(4096)) {
+            Some(address) => {
+                Some(FboMs { mem, address, memory_format: layout.memory_format, height_in_ub: layout.height_in_ub })
+            }
+            None => {
+                osal::gpu_free(&mut mem);
+                None
+            }
+        }
+    };
+    let free = |mut h: FboMs| {
+        osal::gpu_free(&mut h.mem);
+    };
+    let Some(slot) = g.fbo_ms.get_or_alloc(u64::from(id), target.ms_gens[n], size, alloc, free) else {
+        glog_once!(
+            "yakogl/v3d: no 4x colour buffer for the {}x{} renderbuffer: its samples are not kept between jobs",
+            target.w,
+            target.h
+        );
+        return None;
+    };
+    let rt = V3dJobRt {
+        ms_address: slot.handle.address,
+        ms_memory_format: slot.handle.memory_format,
+        ms_height_in_ub: slot.handle.height_in_ub,
+        ..V3dJobRt::default()
+    };
+    Some((rt, slot.needs_load()))
 }
 
 /* ---- render images ----------------------------------------------------------- */
@@ -2645,6 +2770,9 @@ pub extern "C" fn v3d_split_zs(on: bool) -> bool {
     if was == on {
         return was;
     }
+    /* a gpu-v3d71 build never runs this module's init, so it has no open job
+     * to flush (and its image has no 4.2 job builder to flush it with) */
+    #[cfg(not(feature = "gpu-v3d71"))]
     if g.inited && flush_job(g) < 0 {
         glog_once!("yakogl/v3d: the job open when depth and stencil were switched failed");
     }
@@ -2675,7 +2803,15 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     /* a 4x target's colour samples, and its depth/stencil at 4x: Mesa's
      * multisampled layout (v3d_tex_layout_msaa), never lent to a
      * single-sampled target (zs_buf matches and lends by kind too) */
-    let ms = if msaa { ms_buf(g, gpu, w, h) } else { None };
+    let ms = if msaa && !target.fbo_ms() { ms_buf(g, gpu, w, h) } else { None };
+    /* a 4x framebuffer object: each RT's samples by its renderbuffer (the
+     * sample buffer, and whether an earlier job stored samples there) */
+    let mut fbo_ms: [Option<(V3dJobRt, bool)>; 4] = [None; 4];
+    if target.fbo_ms() {
+        for (n, slot) in fbo_ms.iter_mut().enumerate().take(usize::from(target.rts.max(1)).min(4)) {
+            *slot = fbo_ms_slot(g, &target, n);
+        }
+    }
     /* this job renders into [gpu, + pitch * h): a copy tiled from that
      * memory is out of date (the stamp only moves on the CPU's writes), and
      * a later job that samples it tiles it again, after this one has run */
@@ -2744,12 +2880,13 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
             let a = target.rt[i];
             let bytes = state::rt_row(target.rt_format[i]).bytes;
             let stride = if a != 0 { target_pitch(target.rt_w[i]) * bytes } else { 0 };
-            V3dJobRt { address: a, stride, ..V3dJobRt::default() }
+            let kept = fbo_ms[i + 1].map(|(r, _)| r).unwrap_or_default();
+            V3dJobRt { address: a, stride, ..kept }
         }),
         msaa,
-        ms_address: ms.map_or(0, |i| g.msbufs[i].address),
-        ms_memory_format: ms.map_or(0, |i| g.msbufs[i].memory_format),
-        ms_height_in_ub: ms.map_or(0, |i| g.msbufs[i].height_in_ub),
+        ms_address: ms.map_or(fbo_ms[0].map_or(0, |(r, _)| r.ms_address), |i| g.msbufs[i].address),
+        ms_memory_format: ms.map_or(fbo_ms[0].map_or(0, |(r, _)| r.ms_memory_format), |i| g.msbufs[i].memory_format),
+        ms_height_in_ub: ms.map_or(fbo_ms[0].map_or(0, |(r, _)| r.ms_height_in_ub), |i| g.msbufs[i].height_in_ub),
         uif_address: rt.map_or(0, |i| g.rt_images[i].address),
         uif_memory_format: rt.map_or(0, |i| g.rt_images[i].memory_format),
         uif_height_in_ub: rt.map_or(0, |i| g.rt_images[i].height_in_ub),
@@ -2774,13 +2911,27 @@ fn begin_job(g: &mut V3dState, target: Target) -> i32 {
     j.open = true;
     j.target = target;
     j.ms = ms;
+    j.fbo_ms = core::array::from_fn(|n| if fbo_ms[n].is_some() { target.ms_ids[n] } else { 0 });
     j.rt = rt;
     j.max_bpp = max_bpp;
     /* a 4x target whose samples no job has kept (a new surface, or one
      * swapped since, EGL 1.5 3.10.1): its content is undefined, so the job
      * starts from the clear colour rather than load what the buffer holds */
-    if msaa && !ms.is_some_and(|i| g.msbufs[i].valid) {
+    if msaa && !target.fbo_ms() && !ms.is_some_and(|i| g.msbufs[i].valid) {
         g.j.clear.load_rt0 = false;
+    }
+    /* the same per RT of a 4x framebuffer object: an RT whose renderbuffer
+     * has no stored samples (new storage, a whole invalidate, no memory for
+     * them) starts from the clear colour; its content is undefined */
+    if target.fbo_ms() {
+        for (n, slot) in fbo_ms.iter().enumerate() {
+            if !slot.is_some_and(|(_, stored)| stored) {
+                match n {
+                    0 => g.j.clear.load_rt0 = false,
+                    n => g.j.clear.load_rt[n - 1] = false,
+                }
+            }
+        }
     }
     let j = &mut g.j;
     job_open_to_osal(true);
@@ -3042,6 +3193,18 @@ fn flush_job(g: &mut V3dState) -> i32 {
      * while the job was open (they are undefined after it) */
     if let Some(i) = g.j.ms {
         g.msbufs[i].valid = rc == 0 && !g.j.zs_discard;
+    }
+    /* and each RT of a 4x framebuffer object into its renderbuffer's slot;
+     * a dropped job stored nothing, so what is there is no longer what the
+     * renderbuffer holds */
+    for id in g.j.fbo_ms.into_iter().filter(|&id| id != 0) {
+        if let Some(slot) = g.fbo_ms.get(u64::from(id)) {
+            if rc == 0 {
+                slot.mark_stored();
+            } else {
+                slot.mark_cleared();
+            }
+        }
     }
     /* the job stored RT 0 into the target's render image: a submitted job
      * writes the image and the storage alike, so the image holds what the
@@ -3985,9 +4148,10 @@ fn record_arrays_and_draw(
             Ok(())
         }
         V3D_JOB_FULL => Err(Attempt::Full),
-        _ => Err(Attempt::Unsupported(
+        V3D_JOB_REFUSED => Err(Attempt::Unsupported(
             "the job builder refused the draw (a uniform, program or primitive it does not write)",
         )),
+        r => Err(Attempt::Unsupported(v3d_job_refusal(r))),
     }
 }
 
@@ -4522,10 +4686,17 @@ fn tex_state_for(g: &mut V3dState, b: &GlesTextureBind, ret32: bool) -> Result<u
             }
         }
     };
+    /* the TMU's Base Level is the GL base level clamped to the last level
+     * sampled, Max Level that last level (v3dx_state.c,
+     * v3d_setup_texture_shader_state); texture_units' size words start at
+     * the GL base level too, which differs only for an image laid out with
+     * fewer levels (no mipmap filter: level 0 alone,
+     * docs/notes/v3d-texture-size-words.md (e)) */
+    let first_level = u32::from(b.base_level).min(max_level);
     let mut st = if from_depth_buffer {
         texture::depth_buffer_state(b, &layout, image_gpu)
     } else {
-        texture::state(b, &layout, image_gpu)
+        texture::state_at(b, &layout, image_gpu, first_level)
     };
     /* an image laid out with more levels than the draw samples (a chain
      * made for a mipmap filter, sampled without one): the levels below the
@@ -4658,7 +4829,7 @@ fn depth_sample(g: &mut V3dState, b: &GlesTextureBind) -> Result<(V3dTexLayout, 
 /// `texture::image_offset` (`texture::tile`), in `texture::image_bytes`
 /// bytes, which the canary after it and the arena's size check measure.
 fn copy_image_for(g: &mut V3dState, b: &GlesTextureBind) -> Result<(V3dTexLayout, u32), Attempt> {
-    let key = TexKey::of(b);
+    let key = TexKey::of(b).image();
     /* the copy is tiled from the storage: a render target whose jobs stored
      * only its render image has level 0 written back first (a mip filter
      * sampled without the TFU's chain, a moved stamp) */
@@ -4846,10 +5017,17 @@ fn tiled_copy(
     }
     /* the OSAL's granule is smaller than a page: room to align level 0 */
     let bytes = image_bytes + 4096;
-    if bytes > g.tiled_budget {
+    /* a copy over the budget that the texture arena cannot take either (dEQP
+     * texture.size 2048x2048, 8-22 MiB tiled, against the 8 MiB default) is
+     * the only way such a legal texture is drawn: it is kept alone, every
+     * other copy given up for it (the loop below) */
+    let alone = image_bytes + 4096 + 64 > TEX_BYTES;
+    if bytes > g.tiled_budget && !alone {
         return Err(KeptMiss::OverBudget);
     }
-    while g.tiled_live_bytes + bytes > g.tiled_budget || g.tiled.iter().all(|t| t.live()) {
+    while (g.tiled_live_bytes + bytes > g.tiled_budget && !(alone && g.tiled_live_bytes == 0))
+        || g.tiled.iter().all(|t| t.live())
+    {
         let cause = usize::from(g.tiled_live_bytes + bytes > g.tiled_budget);
         let victim = tiled_victim(g, now).ok_or(KeptMiss::NoSlot)?;
         /* sampled by the previous job or the open one: the working set.
@@ -5023,7 +5201,7 @@ pub unsafe extern "C" fn v3d_texture_uploaded(
             // stride shorter than a row.
             || unsafe { v3d_tex_store_box(image, &layout, 0, 0, 0, w, h, src, stride) }
     };
-    let key = TexKey::of(b);
+    let key = TexKey::of(b).image();
     let kept = tiled_copy(g, key, layout.size as usize, texture::gl_bytes(b) as u64, TILE_AT_UPLOAD, fill);
     tfu_count(g, tfu, layout.size as usize);
     if kept.is_ok() {
@@ -5061,7 +5239,7 @@ fn drop_stale_copies(g: &mut V3dState, d: &GlesDraw) {
     let fs = &d.textures[..(d.num_textures as usize).min(GLES_MAX_TEX_BINDS)];
     let vs = &d.vs_textures[..(d.num_vs_textures as usize).min(GLES_MAX_VS_TEX_BINDS)];
     for b in fs.iter().chain(vs).filter(|b| b.content_gen != 0) {
-        let key = TexKey::of(b);
+        let key = TexKey::of(b).image();
         for i in 0..TILED_ENTRIES {
             let t = &g.tiled[i];
             if t.live() && t.key.base_gpu == b.base_gpu && t.key != key {
@@ -5117,13 +5295,20 @@ pub extern "C" fn v3d_attachment_gone(id: u32) {
         return;
     }
     g.zs_parked.forget(id);
-    let open_uses = g.j.open && [g.j.zs, g.j.ss].into_iter().flatten().any(|i| g.zsbufs[i].owners.contains(&id));
+    let open_uses = g.j.open
+        && ([g.j.zs, g.j.ss].into_iter().flatten().any(|i| g.zsbufs[i].owners.contains(&id))
+            || g.j.fbo_ms.contains(&id));
     if open_uses {
         let rc = flush_job(g);
         if rc < 0 {
             glog_once!("yakogl/v3d: the job drawing into object 0x{:x} failed ({}) before it went", id, rc);
         }
     }
+    /* a 4x colour renderbuffer's samples go with its contents (deletion,
+     * respecification, a whole glInvalidateFramebuffer) */
+    g.fbo_ms.gone(u64::from(id), |mut h| {
+        osal::gpu_free(&mut h.mem);
+    });
     for b in g.zsbufs.iter_mut().filter(|b| b.live() && b.owners.contains(&id)) {
         if b.owners[0] == id {
             (b.owners[0], b.z) = (0, ZsKnown::Untouched);
@@ -5986,6 +6171,9 @@ fn texture_units(
             black_state(g, b.type_ == GLES_TEXTYPE_CUBE)
         };
         let sampler = sampler_for(g, b)?;
+        /* the GL base level, which the GL core already clamped to the
+         * texture's last level (draw::bind_base_level); an incomplete or
+         * stand-in unit keeps 1, 1, 1, 1 */
         let (width, height, depth, array_size) = texture::size_words(b, u32::from(b.base_level));
         out[n] = V3dJobTmu { unit: b.unit as u32, tex_state, sampler, width, height, depth, array_size };
         n += 1;
@@ -6584,6 +6772,9 @@ pub extern "C" fn v3d_shutdown() {
         }
         *b = MsBuf::NONE;
     }
+    g.fbo_ms.clear(|mut h| {
+        osal::gpu_free(&mut h.mem);
+    });
     for mem in [
         &mut g.arenas.bcl,
         &mut g.arenas.rcl,
@@ -6792,6 +6983,26 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     let Some(d) = (unsafe { draw.as_ref() }) else {
         return -EINVAL;
     };
+    /* glDrawBuffers({GL_NONE, ..., GL_COLOR_ATTACHMENTk, ...}) (ES 3.0
+     * 4.2.1, review R-09): the GL core hands the list from its first
+     * written draw buffer (`out_shift`), and the shader writes output i to
+     * RT i (docs/notes/v3d-fragment-out.md). The job takes the draw in
+     * draw-buffer order (`state::draw_buffer_order`): RT n is draw buffer
+     * n, a GL_NONE one configured with no address, never loaded or stored,
+     * its write mask 0. A clear goes the same way, so a clear and the draws
+     * after it share one job. A list it cannot move (past four draw
+     * buffers) is malformed. */
+    let ordered;
+    let d = match state::draw_buffer_order(d) {
+        Some(o) => {
+            ordered = o;
+            &ordered
+        }
+        None => d,
+    };
+    if d.targets[0].out_shift != 0 {
+        return refuse(g, "a glDrawBuffers list past the four draw buffers");
+    }
     if let Some(why) = state::refusal(d) {
         return refuse(g, why);
     }
@@ -6801,9 +7012,11 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
     drop_stale_copies(g, d);
     /* target_gpu 0: no colour buffer (DRAWS_WITHOUT_COLOUR), a job at
      * address 0. Such a framebuffer always has a depth or stencil
-     * attachment (the GL core's status), and is single-sampled. */
+     * attachment (the GL core's status), and is single-sampled. With
+     * several RTs it is a list whose draw buffer 0 is GL_NONE in
+     * draw-buffer order (above): RT 0 has no address, the later RTs do. */
     let addr = if d.target_gpu == 0 {
-        if !d.ds_persist {
+        if !d.ds_persist && d.num_targets <= 1 {
             return refuse(g, "a draw with no colour target and no depth/stencil buffer");
         }
         if d.samples == 4 {
@@ -6855,17 +7068,35 @@ unsafe fn draw_call(draw: *const GlesDraw) -> i32 {
         rt_w,
         rt_format,
         msaa: d.samples == 4,
+        /* at 4x only: a single-sampled job keeps its identity by address,
+         * as before (the GL core's own draws carry no ids) */
+        ms_ids: if d.samples == 4 { d.target_ids } else { [0; 4] },
+        ms_gens: if d.samples == 4 { d.target_gens } else { [0; 4] },
     };
-    /* 4x of several colour attachments: the job builder keeps one RT's
-     * samples (v3d_job.h); an FBO is single-sampled, so this needs a 4x
-     * surface with attachments, which the GL core does not make */
-    if target.msaa && rts > 1 {
-        return refuse_unsupported(g, "4x multisampling of several colour attachments");
-    }
-    /* 4x of an ES 3.0 colour format: the kept samples and the resolve are
-     * RGBA8 (v3d_job.h); nothing in the GL core makes such a surface */
-    if target.msaa && target.typed() {
-        return refuse_unsupported(g, "4x multisampling of an ES 3.0 colour format");
+    /* A 4x framebuffer object (its RTs name renderbuffers,
+     * `GlesDraw::target_ids`): every RT keeps its own samples by object
+     * (`fbo_ms_slot`) and is stored resolved into its renderbuffer at the end
+     * of every job (v3d_job.h `msaa`), in its own format when the job is
+     * typed. What the TLB cannot resolve (an internal type other than 8 or
+     * 16F: v3d_job_begin would break the job) is refused by name. The GL
+     * core makes no 4x integer or 32F renderbuffer, so only a hand-made draw
+     * reaches it. */
+    if target.fbo_ms() {
+        let n = usize::from(rts.max(1)).min(4);
+        let outputs = target.formats().map(|f| state::rt_row(f).output);
+        if target.typed() && !msaa_v3d::accepts_4x(&outputs[..n]) {
+            return refuse_unsupported(g, "4x multisampling of a colour format the TLB cannot resolve");
+        }
+    } else {
+        /* the 4x window's rule (`ms_buf`, keyed by the address): one RT's
+         * samples, RGBA8. A 4x draw of several colour attachments or of an
+         * ES 3.0 format with no renderbuffer behind it is no window. */
+        if target.msaa && rts > 1 {
+            return refuse_unsupported(g, "4x multisampling of several colour attachments");
+        }
+        if target.msaa && target.typed() {
+            return refuse_unsupported(g, "4x multisampling of an ES 3.0 colour format");
+        }
     }
     /* The draw's own state, checked before anything is recorded, so a
      * refused draw leaves its fused clear unrecorded too. A clear-only draw
@@ -7260,7 +7491,10 @@ pub unsafe extern "C" fn v3d_bin_last(
     true
 }
 
-/// The V3D backend's table (`g_backend` on a `gpu-v3d` build).
+/// The V3D backend's table (`g_backend` on a `gpu-v3d` build). A
+/// `gpu-v3d71` build has the 7.1 table (`table71`) instead, and the 4.2 job
+/// builder (`v3d_job.c`, `v3d_tex.c`) this table reaches is not in its image.
+#[cfg(not(feature = "gpu-v3d71"))]
 #[no_mangle]
 pub static yakogl_backend_v3d: YakoglBackend = YakoglBackend {
     name: c"Broadcom V3D 4.2 (Raspberry Pi 4)".as_ptr(),
@@ -7314,6 +7548,18 @@ pub static yakogl_backend_v3d: YakoglBackend = YakoglBackend {
      * glBlitFramebuffer's depth and stencil between renderbuffers */
     ds_write: Some(v3d_ds_write),
     stencil_resolve: Some(v3d_stencil_resolve),
+    /* a 4x framebuffer object is drawn as the 4x window is (the tile
+     * buffer's Multisample Mode (4x), every RT stored resolved into its
+     * renderbuffer at the end of every job), each RT's samples kept by
+     * renderbuffer and storage generation (`fbo_ms_slot`, `GlesDraw::
+     * target_ids`), several colour attachments and the ES 3.0 formats the
+     * TLB resolves included. Opt-in: the `msaa-fbo` feature turns it on
+     * (host-tested, BOARD-UNVERIFIED, tests/es3_msaa_v3d.rs); without it the
+     * GL core reports GL_MAX_SAMPLES 1 and stores every FBO single-sampled
+     * (docs/notes/es3-msaa-renderbuffers.md (c2), (f5)) */
+    #[cfg(feature = "msaa-fbo")]
+    max_samples: 4,
+    #[cfg(not(feature = "msaa-fbo"))]
     max_samples: 0,
 };
 

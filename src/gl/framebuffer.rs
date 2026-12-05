@@ -54,11 +54,19 @@ use crate::util::Global;
 /// `static bool warned` in C).
 struct Warned {
     blit: bool,
+    storage_multisample: bool,
 }
 
 static WARNED: Global<Warned> = Global::zeroed();
 
 const NO_ATTACHMENT: GlAttachment = GlAttachment { type_: GL_NONE, name: 0, level: 0, layer: 0 };
+
+/// The draw buffers of a framebuffer object glDrawBuffers has not touched.
+const FRESH_DRAW_BUF: [i8; CAP_COLOR_ATTACHMENTS] = {
+    let mut t = [-1; CAP_COLOR_ATTACHMENTS];
+    t[0] = 0;
+    t
+};
 
 const FRAMEBUFFER_ZERO: GlFramebuffer = GlFramebuffer {
     used: false,
@@ -67,8 +75,10 @@ const FRAMEBUFFER_ZERO: GlFramebuffer = GlFramebuffer {
     color_n: [NO_ATTACHMENT; CAP_COLOR_ATTACHMENTS - 1],
     depth: NO_ATTACHMENT,
     stencil: NO_ATTACHMENT,
-    draw_buf: [0; CAP_COLOR_ATTACHMENTS],
-    num_draw_buf: 0,
+    /* ES 3.0 4.2.1: a new object draws to GL_COLOR_ATTACHMENT0 alone, the
+     * draw buffers after it are GL_NONE (a table of one) */
+    draw_buf: FRESH_DRAW_BUF,
+    num_draw_buf: 1,
     read_none: false,
     read_index: 0,
 };
@@ -168,23 +178,24 @@ pub fn draw_buffer0_none(c: &GlContext) -> bool {
 }
 
 /// GL_DRAW_BUFFERi of the bound draw framebuffer (ES 3.0 4.2.1), `i` below
-/// GL_MAX_DRAW_BUFFERS.
+/// GL_MAX_DRAW_BUFFERS: what glGetIntegerv answers, and what the draw and the
+/// blit write.
 ///
 /// The default framebuffer: GL_BACK or GL_NONE for buffer 0, GL_NONE after.
-/// A framebuffer object after glDrawBuffers: what it recorded. A framebuffer
-/// object glDrawBuffers never touched writes output `i` to attachment `i`
-/// ([`fb_target_n`]), so that is what is answered, although ES 3.0 says the
-/// initial value past buffer 0 is GL_NONE (see GL_CORE_NOTES.md, "Draw
-/// buffers").
+/// A framebuffer object: what its table holds, which is glDrawBuffers' last
+/// list or, on an object glDrawBuffers never touched, the initial state:
+/// GL_COLOR_ATTACHMENT0 for buffer 0 and GL_NONE after it (see
+/// GL_CORE_NOTES.md, "Draw buffers").
 pub fn draw_buffer(c: &GlContext, i: usize) -> GLenum {
     if c.bound_framebuffer == 0 {
         return if i == 0 && !default_draw_none(c) { GL_BACK } else { GL_NONE };
     }
-    /* an object with no state of its own yet answers the initial mapping */
-    let fb = c.framebuffer_ref(c.bound_framebuffer).filter(|fb| fb.num_draw_buf != 0);
-    let Some(fb) = fb else { return GL_COLOR_ATTACHMENT0 + i as GLenum };
+    /* no object behind the name: the initial state */
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else {
+        return if i == 0 { GL_COLOR_ATTACHMENT0 } else { GL_NONE };
+    };
     match fb.draw_buf.get(i) {
-        Some(&b) if b >= 0 => GL_COLOR_ATTACHMENT0 + b as GLenum,
+        Some(&b) if b >= 0 && i < fb.num_draw_buf as usize => GL_COLOR_ATTACHMENT0 + b as GLenum,
         _ => GL_NONE,
     }
 }
@@ -561,6 +572,9 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
             || a.level < 0
             || a.level as u32 >= t.chain_levels as u32
             || a.level as usize >= CAP_MIP_LEVELS
+            /* ES 3.0.6 4.4.4.1: a level past an immutable storage's level
+             * count is no attachment, whatever the full chain would hold */
+            || (t.immutable && t.immutable_levels > 0 && a.level as u32 >= u32::from(t.immutable_levels))
             || a.layer < 0
             || a.layer as u32 >= t.layers.max(1) as u32
         {
@@ -586,6 +600,8 @@ pub(super) fn attachment_storage(c: &GlContext, a: &GlAttachment) -> Option<Stor
              * attachment by its sized format: GL_RGBA32F is not
              * colour-renderable without GL_EXT_color_buffer_float */
             GLES_TEXFMT_RGBA16F if t.rgba32f => GL_RGBA32F,
+            /* the same name where the PowerVR stores it in its own class (the GC keeps its own) */
+            backend::GLES_TEXFMT_RGBA32F if cfg!(feature = "gpu-powervr") => GL_RGBA32F,
             GLES_TEXFMT_RGBA16F if rgb16f => GL_RGB16F,
             GLES_TEXFMT_RGBA16F => GL_RGBA16F,
             GLES_TEXFMT_R16F => GL_R16F,
@@ -991,7 +1007,81 @@ pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
     {
         return GL_FRAMEBUFFER_UNSUPPORTED;
     }
+    /* PowerVR: the colour targets a draw writes must fit the pixel's four
+     * 32-bit output registers (pvr_output_budget_ok) */
+    #[cfg(feature = "gpu-powervr")]
+    if !pvr_output_budget_ok(c, fb) {
+        return GL_FRAMEBUFFER_UNSUPPORTED;
+    }
     GL_FRAMEBUFFER_COMPLETE
+}
+
+/// Do the colour targets a draw into `fb` writes fit the PowerVR pixel's
+/// four 32-bit output registers (docs/notes/mrt4-v3d-pvr.md section 2.3,
+/// docs/notes/pvr-mrt4-budget.md)? The walk is the back end's end-of-tile
+/// emit loop (`pvr::backend::flush`, `out_reg_walk`): slots in draw-buffer
+/// order up to the last one that writes, each written slot taking its
+/// format's dwords (`surf_out_dwords` of the attachment's own surface,
+/// [`renderbuffer_surf_format`]: RGBA8-class, sRGB (drawn as RGBA8 bytes
+/// beside others), R32F/I/UI, RG16I/UI one, RGBA16F/RG16F/RGB16F, RG32*,
+/// RGBA16I/UI two, RGBA32* four; a 64-bit one on an even register), a slot
+/// that writes nothing (a GL_NONE draw buffer before a written one, leading
+/// ones included: `out_shift`) one register.
+///
+/// Only a list that reaches the fourth slot (RC14's fourth draw buffer, so
+/// only where `backend::draw_targets()` is four) is held to it: a
+/// four-target layout `mrt_layout::register_layout` refuses would be drawn
+/// short (the back end stops emitting at the first target past register 3),
+/// so it is GL_FRAMEBUFFER_UNSUPPORTED and a draw or clear into it is
+/// refused as an incomplete framebuffer. A list of up to three keeps the
+/// back end's own answers: the last target from a tile buffer (`eot3_tb`,
+/// three RGBA16F), an integer target beside others refused by name for a
+/// draw while its clears and blits are drawn (tests/es3_pvr_int_mixed_gl.rs,
+/// tests/es3_blit_int_tex.rs).
+///
+/// Not held to it either: four attachments of ONE integer layout (four
+/// RG32UI, RGBA16I, RGBA32UI, ...; dEQP's shader executor writes a matrix a
+/// column an output). The back end draws those past the registers, the
+/// attachments that do not fit stored to tile buffers and loaded back by
+/// the end-of-tile program (`pvr::backend::int_targets_drawn`,
+/// `mrt_layout::layout`'s `eot4_tb2` and `eot4_tb3`; tests/pvr_int_spill.rs).
+/// Spilling the other layouts the same way would lift the budget layout by
+/// layout.
+#[cfg(feature = "gpu-powervr")]
+fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
+    use crate::pvr::mrt_layout;
+
+    let slots = context::max_draw_buffers().min(mrt_layout::MAX_TARGETS);
+    if slots < mrt_layout::MAX_TARGETS {
+        /* three draw buffers (the default count): no list reaches the fourth */
+        return true;
+    }
+    let mut dwords = [1u8; mrt_layout::MAX_TARGETS];
+    let mut surfs = [None; mrt_layout::MAX_TARGETS];
+    let mut used = 0usize;
+    for (i, d) in dwords.iter_mut().enumerate().take(slots) {
+        let writes = i < fb.num_draw_buf as usize && fb.draw_buf[i] >= 0;
+        let Some(a) = color_attachment(fb, i as u8).filter(|a| writes && a.type_ != GL_NONE) else { continue };
+        let Some(st) = attachment_storage(c, a) else { continue };
+        let surf = renderbuffer_surf_format(st.internalformat);
+        /* an sRGB attachment of several is drawn as RGBA8 bytes the PBE
+         * encodes, one register (`srgb_beside_other_as_rgba8`,
+         * `srgb_targets_as_rgba8`); alone it fits either way */
+        *d = if backend::gles_surf_is_srgb(surf) {
+            1
+        } else {
+            crate::pvr::backend::surf_out_dwords(surf).clamp(1, mrt_layout::OUTPUT_REGS as u32) as u8
+        };
+        surfs[i] = Some(surf);
+        used = i + 1;
+    }
+    if used < mrt_layout::MAX_TARGETS || mrt_layout::register_layout(&dwords).is_ok() {
+        return true;
+    }
+    /* one integer layout on every slot: drawn spilled */
+    surfs[0].is_some_and(|s| backend::gles_surf_int_layout(s).is_some())
+        && surfs.iter().all(|s| *s == surfs[0])
+        && mrt_layout::layout(&dwords).is_ok()
 }
 
 /// The one sample count of `fb`'s attached images (a texture's is 0, a
@@ -1062,6 +1152,46 @@ pub fn fb_depth_stencil_only_size(c: &GlContext) -> Option<(u32, u32)> {
     attachment_storage(c, a).map(|s| (s.w, s.h)).filter(|&(w, h)| w != 0 && h != 0)
 }
 
+/// The size of framebuffer object `fb` (ES 3.0 4.4.4.2 has no same-size
+/// rule; rendering "will be limited to the largest area that can fit in all
+/// of the attachments"): the smallest width and the smallest height over
+/// its depth and stencil images and the colour attachments its draw buffers
+/// write. An attachment no draw buffer names (or one whose draw buffer is
+/// GL_NONE) is written by nothing and is no size, as the V3D's frame rule
+/// pins it (docs/notes/v3d-mrt-sizes.md, tests/es3_mrt4_sizes_v3d.rs).
+/// The colour of a blit is limited to it (`blit::blit_framebuffer`). A
+/// draw or a clear hands the back end each image's own size instead
+/// (`GlesDraw::target_w/h` is the frame attachment's storage, `targets[k]`
+/// and `ds_w/h` the others'): the back ends lay each image out by those
+/// sizes and render their intersection themselves. glReadPixels reads the
+/// read buffer's own image (past the framebuffer is undefined). None with
+/// nothing that counts attached.
+pub(super) fn fb_extent(c: &GlContext, fb: &GlFramebuffer) -> Option<(u32, u32)> {
+    let written = |n: usize| n < fb.num_draw_buf as usize && fb.draw_buf[n] >= 0;
+    let colours = core::iter::once(&fb.color).chain(fb.color_n.iter()).enumerate();
+    colours
+        .filter(|&(n, _)| written(n))
+        .map(|(_, a)| a)
+        .chain([&fb.depth, &fb.stencil])
+        .filter(|a| a.type_ != GL_NONE)
+        .filter_map(|a| attachment_storage(c, a))
+        .map(|s| (s.w, s.h))
+        .reduce(|(w, h), (sw, sh)| (w.min(sw), h.min(sh)))
+}
+
+/// `w` x `h` of an image of framebuffer `name` cut to the framebuffer's
+/// size ([`fb_extent`]); the window (0) is one image and keeps its own. The
+/// image's row pitch stays its own width's: only the region shrinks.
+pub(super) fn clip_to_extent(c: &GlContext, name: GLuint, w: u32, h: u32) -> (u32, u32) {
+    if name == 0 {
+        return (w, h);
+    }
+    match c.framebuffer_ref(name).and_then(|fb| fb_extent(c, fb)) {
+        Some((ew, eh)) => (w.min(ew), h.min(eh)),
+        None => (w, h),
+    }
+}
+
 /// Colour attachment `n` of a framebuffer object: 0 is the frame's own
 /// colour attachment, 1.. is `GL_COLOR_ATTACHMENTn` (`color_n[n-1]`).
 fn color_attachment(fb: &GlFramebuffer, n: u8) -> Option<&GlAttachment> {
@@ -1118,16 +1248,56 @@ pub fn fb_target_format_n(c: &GlContext, n: u8) -> u8 {
     GLES_SURF_RGBA8888
 }
 
+/// Does the back end draw a non-integer texture whose format has no green
+/// or no blue (`GL_R8`, `GL_RG8`, `GL_RG16F`) with only the format's
+/// channels, where the surface that holds it has all four
+/// (`GLES_SURF_RGBA8888`, `GLES_SURF_RGBA16F`)?
+///
+/// The V3D does. Its TMU reads the store as it is: green and blue of such a
+/// texture are 0 only because the uploads wrote 0 there (`texture.rs`,
+/// "a RED texture reads (r, 0, 0, 1)"), so a draw or a clear that wrote the
+/// channels the format lacks showed them in the next look-up, where ES 3.0
+/// 3.8.13 (table 3.11) reads 0. dEQP-GLES3 fbo.render.shared_colorbuffer*.
+/// tex2d_{r8,rg8,rg16f} draw and clear such a texture with plain colours and
+/// sample it (docs/notes/v3d-fbo-render.md, cause F2). The mask reaches the
+/// job as `GlesDraw::color_mask` (COLOR_WRITE_MASKS, `v3d::state::job_state`)
+/// and the clear as 0 in `GlesDraw::clear_rgba` (`draw::
+/// clear_channel_groups`), the way the R and RG integer textures' do
+/// ([`WIDE_INT_RT`]). A renderbuffer of these formats is the same store, but
+/// nothing samples it and glReadPixels fills what it lacks (`absent_bits`):
+/// it is drawn and cleared as before. The PowerVR keeps the channels in its
+/// PBE (f764ee206) and the other back ends are as they were.
+const NARROW_COLOR_RT: bool = cfg!(feature = "gpu-v3d");
+
+/// The channels of a non-integer texture attachment that has red but lacks
+/// green or blue in a four-channel surface ([`NARROW_COLOR_RT`]): bit 0 R,
+/// bit 1 G and bit 2 B as the format has them, and bit 3 always. Alpha is
+/// not narrowed here: a format without alpha is `fb_target_alpha_bits_n`'s
+/// 0, which every back end already takes out of the write mask and clears
+/// to 1. `None`: every other attachment.
+fn narrow_color_channels(c: &GlContext, a: &GlAttachment, surf: u8) -> Option<u8> {
+    if !NARROW_COLOR_RT || a.type_ != GL_TEXTURE || !matches!(surf, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F) {
+        return None;
+    }
+    let [r, g, b, _] = texture_bits(c.texture_ref(a.name)?).rgba.map(|n| n != 0);
+    (r && !(g && b)).then_some(0x9 | u8::from(g) << 1 | u8::from(b) << 2)
+}
+
 /// The channels (bit 0 R .. bit 3 A) colour attachment `n` of the bound
 /// framebuffer has in a surface with more: those of an R or RG integer
 /// texture drawn as the four-channel surface of its store
-/// ([`integer_texture_internalformat`]), 0xf for every other target. A draw
-/// writes only these; the others read 0, 0, 1 (ES 3.0 4.3.2).
+/// ([`integer_texture_internalformat`]), those of an R8, RG8 or RG16F
+/// texture held as RGBA8888 or RGBA16F on a back end that narrows them
+/// ([`narrow_color_channels`]; alpha stays set), 0xf for every other target.
+/// A draw writes only these; the others read 0, 0, 1 (ES 3.0 4.3.2).
 pub fn fb_target_channel_mask_n(c: &GlContext, n: u8) -> u8 {
     if c.bound_framebuffer == 0 {
         return 0xf;
     }
     let Some(a) = c.framebuffer_ref(c.bound_framebuffer).and_then(|fb| color_attachment(fb, n)) else { return 0xf };
+    if let Some(own) = narrow_color_channels(c, a, fb_target_format_n(c, n)) {
+        return own;
+    }
     if a.type_ != GL_TEXTURE {
         return 0xf;
     }
@@ -1213,6 +1383,54 @@ pub fn fb_target_is_integer(c: &GlContext) -> bool {
     gles_surf_is_integer(fb_target_format(c))
 }
 
+/// The channels (bit 0 R .. bit 3 A) that the fixed-point or float colour
+/// image at `gpu` lacks, when `gpu` is a colour attachment of the bound
+/// framebuffer object (the address a draw is handed for it,
+/// `GlesDraw::target_gpu` and `GlesDrawTarget::gpu`): 0xe for GL_R8, 0xc for
+/// GL_RG8 and GL_RG16F, 0x8 for GL_RGB8. 0 for an image with all four, an
+/// integer image (its channels are a write mask, [`fb_target_channel_mask_n`]),
+/// the default framebuffer and an address that is no attachment of the bound
+/// framebuffer.
+///
+/// An R or RG image is kept in a store with more channels (RGBA8888 texels,
+/// four halves). ES 3.0 4.3.2 reads the absent ones as 0, 0, 1, and
+/// [`read_pixels`] forces them, but a texture is also sampled from its store.
+/// A back end whose pixel store can write constants asks this for the lanes
+/// to write 0 and 1 into (the PowerVR's PBE swizzle, `pvr::backend`
+/// `frame_begin_with`). It is asked by address, not through `GlesDraw`,
+/// because the draw carries the surface class of the store only.
+pub fn fb_absent_channels_at(c: &GlContext, gpu: u64) -> u8 {
+    if gpu == 0 || c.bound_framebuffer == 0 {
+        return 0;
+    }
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return 0 };
+    for n in 0..CAP_COLOR_ATTACHMENTS as u8 {
+        let Some(a) = color_attachment(fb, n) else { continue };
+        let Some(st) = attachment_storage(c, a) else { continue };
+        let Some(loc) = st.mem else { continue };
+        if mem_at(c, loc).gpu.wrapping_add(st.offset as u64) != gpu {
+            continue;
+        }
+        let bits = match a.type_ {
+            GL_RENDERBUFFER => c.renderbuffer_ref(a.name).map(|rb| renderbuffer_bits(rb.internalformat)),
+            GL_TEXTURE => c.texture_ref(a.name).map(texture_bits),
+            _ => None,
+        };
+        let Some(bits) = bits else { return 0 };
+        if !matches!(bits.component_type, GL_UNSIGNED_NORMALIZED | GL_FLOAT) || bits.rgba == [0; 4] {
+            return 0;
+        }
+        return bits.rgba.iter().enumerate().fold(0, |m, (k, &b)| if b == 0 { m | 1 << k } else { m });
+    }
+    0
+}
+
+/// [`fb_absent_channels_at`] of the current context, for a back end inside a
+/// draw (as `gl_fb_target_n`): 0 without a context.
+pub fn bound_target_absent_channels(gpu: u64) -> u8 {
+    context::current().map_or(0, |c| fb_absent_channels_at(c, gpu))
+}
+
 /// The internal format of the image the bound framebuffer's draw buffer `i`
 /// writes: `None` for a draw buffer that is GL_NONE or has no image. The
 /// default framebuffer's one draw buffer is fixed point (GL_RGBA8).
@@ -1221,7 +1439,7 @@ pub fn draw_buffer_image_format(c: &GlContext, i: usize) -> Option<GLenum> {
         return (i == 0).then_some(GL_RGBA8);
     }
     let fb = c.framebuffer_ref(c.bound_framebuffer)?;
-    let att = if fb.num_draw_buf == 0 { i as i8 } else { *fb.draw_buf.get(i)? };
+    let att = if i < fb.num_draw_buf as usize { *fb.draw_buf.get(i)? } else { -1 };
     let a = match att {
         0 => &fb.color,
         n if n > 0 && (n as usize) < CAP_COLOR_ATTACHMENTS => &fb.color_n[n as usize - 1],
@@ -1393,8 +1611,9 @@ pub fn fb_target_pitched_n(c: &GlContext, n: u8) -> Option<(OsalGpuMem, u32, u32
 /// size and `GLES_SURF_*` format, or `None` when there is none. Attachment 0
 /// is [`fb_target`].
 ///
-/// Which attachment an output writes is what glDrawBuffers said; the default
-/// is output `i` to attachment `i`.
+/// Which attachment an output writes is what glDrawBuffers said; an object
+/// it never touched writes attachment 0 alone (ES 3.0 4.2.1), so this is
+/// `None` for every `n` until glDrawBuffers names attachment `n`.
 pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
     /* a slot past what the back end draws is never handed to it (no point
      * past it can be attached either: `is_color_point`) */
@@ -1403,7 +1622,7 @@ pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
     }
     let fb = c.framebuffer_ref(c.bound_framebuffer)?;
 
-    if fb.num_draw_buf != 0 && (n >= fb.num_draw_buf || fb.draw_buf[n as usize] < 0) {
+    if n >= fb.num_draw_buf || fb.draw_buf[n as usize] < 0 {
         return None;
     }
     let a = &fb.color_n[n as usize - 1];
@@ -1436,10 +1655,49 @@ pub fn fb_target_n(c: &GlContext, n: u8) -> Option<(u64, u32, u32, u8)> {
             }
             _ => renderbuffer_surf_format(f),
         },
-        f if is_integer_color_format(f) || f == GL_SRGB8_ALPHA8 || f == GL_RGB10_A2 => renderbuffer_surf_format(f),
+        /* an integer texture the wide store holds (R8I in RGBA8I, RG32UI in
+         * RGBA32UI) is drawn as the store's surface, as attachment 0 is
+         * (`fb_target_format_n`); a renderbuffer has its own narrow surface */
+        f if is_integer_color_format(f) => match loc {
+            MemLoc::Texture(i) => {
+                let t = &c.objs_ref().textures[i];
+                integer_texture_internalformat(t)
+                    .and_then(|_| integer_texture_surface(t.texfmt))
+                    .unwrap_or_else(|| renderbuffer_surf_format(f))
+            }
+            _ => renderbuffer_surf_format(f),
+        },
+        f if f == GL_SRGB8_ALPHA8 || f == GL_RGB10_A2 => renderbuffer_surf_format(f),
         _ => GLES_SURF_RGBA8888,
     };
     Some((mem.gpu + st.offset as u64, st.w, st.h, format))
+}
+
+/// The GL object behind colour attachment `n` of the bound (draw)
+/// framebuffer, for `GlesDraw::target_id` / `target_gen`: a renderbuffer's
+/// `ds_object_id(serial, false)` and its `storage_gen`. (0, 0) for the
+/// window, a texture, an EGLImage renderbuffer (its storage is the image's)
+/// and no attachment: the back end's own surface rule applies
+/// (docs/notes/es3-msaa-renderbuffers.md (b)5).
+pub fn fb_target_identity(c: &GlContext, n: u8) -> (u32, u32) {
+    if c.bound_framebuffer == 0 {
+        return (0, 0);
+    }
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return (0, 0) };
+    let a = match n {
+        0 => &fb.color,
+        n => match fb.color_n.get(n as usize - 1) {
+            Some(a) => a,
+            None => return (0, 0),
+        },
+    };
+    if a.type_ != GL_RENDERBUFFER {
+        return (0, 0);
+    }
+    match c.renderbuffer_ref(a.name) {
+        Some(rb) if !rb.external => (context::ds_object_id(rb.serial, false), rb.storage_gen),
+        _ => (0, 0),
+    }
 }
 
 /// The colour attachment the frame's own target is, decided once for the
@@ -2866,7 +3124,7 @@ fn renderbuffer_storage_args_ok(
 }
 
 /// `samples` is the count glRenderbufferStorageMultisample stores
-/// ([`msaa::stored_samples`]: 0, 1, or 4 on a back end that keeps samples;
+/// ([`msaa::stored_samples`]: 0, 1, or 4 and up on a back end that keeps samples;
 /// 0 from glRenderbufferStorage), kept as
 /// GL_RENDERBUFFER_SAMPLES by an ES 3.0 build only: ES 2.0 has neither the
 /// query nor the multisample completeness rule.
@@ -3292,8 +3550,10 @@ pub unsafe fn read_pixels(
     let int_layout = gles_surf_int_layout(fmt);
     let own = fb_target_channel_mask_n(c, 0);
     /* the attachment's channel widths where its format lacks some of the
-     * four a float surface holds */
-    let float_bits = if float_target && c.bound_framebuffer != 0 {
+     * four a float or RGBA8 surface holds (R8, RG8, RGB8 and RGB565 are
+     * kept as RGBA8888 texels, `renderbuffer_surf_format`); all four 0 is
+     * an image whose bits are not known, read as stored */
+    let absent_bits = if int_layout.is_none() && c.bound_framebuffer != 0 {
         c.framebuffer_ref(c.bound_framebuffer).map(|fb| &fb.color).and_then(|a| match a.type_ {
             GL_RENDERBUFFER => c.renderbuffer_ref(a.name).map(|rb| renderbuffer_bits(rb.internalformat).rgba),
             GL_TEXTURE => c.texture_ref(a.name).map(|t| texture_bits(t).rgba),
@@ -3301,7 +3561,8 @@ pub unsafe fn read_pixels(
         })
     } else {
         None
-    };
+    }
+    .filter(|b| b.contains(&0) && b.iter().any(|&n| n != 0));
     let accepted = match int_layout {
         Some(l) => format == GL_RGBA_INTEGER && type_ == if l.signed { GL_INT } else { GL_UNSIGNED_INT },
         None => {
@@ -3352,7 +3613,9 @@ pub unsafe fn read_pixels(
     let texture_cpu_order =
         matches!(target_loc(c), Some((MemLoc::Texture(i), ..)) if !c.objs_ref().textures[i].pe_order);
     let bgra = fmt == GLES_SURF_XRGB8888
-        || (fmt == GLES_SURF_RGBA8888 && backend::rt_rgba8888_is_bgra() && !texture_cpu_order);
+        || ((fmt == GLES_SURF_RGBA8888 || fmt == GLES_SURF_SRGB8_A8)
+            && backend::rt_rgba8888_is_bgra()
+            && !texture_cpu_order);
     /* The scan-out surface's fourth byte is the X of XRGB8888 and means
      * nothing; an RGBA8888 target stored B,G,R,A carries the alpha the pixel
      * engine blended and wrote, and keeps it. This was a divergence when the
@@ -3424,7 +3687,7 @@ pub unsafe fn read_pixels(
             io_failed |= !read_float_row(ops, m, cpu, src_off, fmt, count, o, type_);
             /* a format without a channel reads 0 there (alpha: 1), whatever the
              * RGBA16F storage holds */
-            if let Some(bits) = float_bits.filter(|b| b.contains(&0)) {
+            if let Some(bits) = absent_bits {
                 for px in o.chunks_exact_mut(out_bpp) {
                     for ch in (0..4).filter(|&ch| bits[ch] == 0) {
                         if type_ == GL_FLOAT {
@@ -3483,6 +3746,17 @@ pub unsafe fn read_pixels(
                 px.swap(0, 2);
                 if opaque {
                     px[3] = 0xff;
+                }
+            }
+        }
+        /* ES 3.0 4.3.2: a channel the attachment's format lacks reads 0 (alpha:
+         * 1), whatever the RGBA8 store's byte there holds -- the G and B a
+         * plain-colour draw or clear left in an R8 / RG8 buffer, the alpha byte
+         * of a zero-filled RGB8 / RGB565 renderbuffer no draw writes */
+        if let Some(bits) = absent_bits {
+            for px in o[..count * 4].as_chunks_mut::<4>().0 {
+                for ch in (0..4).filter(|&ch| bits[ch] == 0) {
+                    px[ch] = if ch == 3 { 255 } else { 0 };
                 }
             }
         }
@@ -3743,7 +4017,7 @@ fn log_available() -> bool {
 /// ([`msaa::backend_max_samples`], the back end table's `max_samples`; 0 on
 /// every real back end today, 4 in the host tests' stand-in): with 4, a
 /// request of 1..=4 stores 4 and a framebuffer of it draws 4 samples
-/// ([`draw_samples`]). With 0,
+/// ([`draw_samples`]); with 8, a request of 5..=8 stores 8. With 0,
 /// multisampled renderbuffers are single-sampled, GL_MAX_SAMPLES is 1, so a
 /// conformant caller never asks for more (one that does gets
 /// GL_INVALID_OPERATION). One sample is kept as GL_RENDERBUFFER_SAMPLES 1
@@ -3759,6 +4033,20 @@ pub unsafe extern "C" fn glRenderbufferStorageMultisample(
 ) {
     gl_trace!(glRenderbufferStorageMultisample);
     const FN: &str = "glRenderbufferStorageMultisample";
+    /* ES 2.0 has no such command: refused as glBlitFramebuffer is, before
+     * any argument is looked at, so an ES 2.0 context never hands out
+     * multisampled storage (the ES 2.0 report keeps no GL_RENDERBUFFER_SAMPLES
+     * to show it either) */
+    if crate::REPORT_ES2 {
+        // SAFETY: single-threaded by contract; no other reference is live.
+        let warned = unsafe { WARNED.get() };
+        if !warned.storage_multisample && log_available() {
+            warned.storage_multisample = true;
+            glog!("glRenderbufferStorageMultisample: not an ES 2.0 command (GL_INVALID_OPERATION)");
+        }
+        context::set_error_no_ctx(GL_INVALID_OPERATION, FN);
+        return;
+    }
     let Some(c) = context::current() else { return };
     /* ES 3.0 4.4.2, in dEQP's order (negative_api.buffer.
      * renderbuffer_storage_multisample): the target and the format are
@@ -3789,8 +4077,14 @@ pub unsafe extern "C" fn glRenderbufferStorageMultisample(
 }
 
 /// glInvalidateFramebuffer on the current context (glInvalidateSubFramebuffer
-/// lands here too).
-fn invalidate_framebuffer(c: &mut GlContext, target: GLenum, num_attachments: GLsizei, attachments: *const GLenum) {
+/// lands here too, with `whole` false).
+fn invalidate_framebuffer(
+    c: &mut GlContext,
+    target: GLenum,
+    num_attachments: GLsizei,
+    attachments: *const GLenum,
+    whole: bool,
+) {
     const FUNC: &str = "glInvalidateFramebuffer";
     if !is_fb_target(target) {
         c.set_error(GL_INVALID_ENUM, FUNC);
@@ -3825,10 +4119,58 @@ fn invalidate_framebuffer(c: &mut GlContext, target: GLenum, num_attachments: GL
             return;
         }
     }
+    if whole {
+        // SAFETY: as above; every enum was read and checked by the loop.
+        let named = (0..num_attachments as usize).map(|i| unsafe { attachments.add(i).read_unaligned() });
+        multisample_contents_gone(c, named);
+    }
+}
+
+/// A whole-attachment invalidate of a framebuffer object
+/// (glInvalidateFramebuffer, not the Sub form, which may keep everything):
+/// each named multisample renderbuffer's contents are undefined, so the back
+/// end is told they are gone ([`crate::backend::attachment_gone`]) and drops
+/// the samples it keeps for it (docs/notes/es3-msaa-renderbuffers.md (b)6).
+/// Single-sample attachments keep their contents as before (an invalidate is
+/// allowed to keep them, tests/es3_fbo_invalidate.rs). The default
+/// framebuffer's samples follow the back end's surface rule.
+fn multisample_contents_gone(c: &mut GlContext, named: impl Iterator<Item = GLenum>) {
+    if c.bound_framebuffer == 0 {
+        return;
+    }
+    let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return };
+    let mut gone = [0u32; CAP_COLOR_ATTACHMENTS + 2];
+    let mut n = 0;
+    for a in named {
+        let points: [Option<&GlAttachment>; 2] = match a {
+            GL_COLOR_ATTACHMENT0 => [Some(&fb.color), None],
+            a if a > GL_COLOR_ATTACHMENT0 && a < GL_COLOR_ATTACHMENT0 + CAP_COLOR_ATTACHMENTS as GLenum => {
+                [fb.color_n.get((a - GL_COLOR_ATTACHMENT0) as usize - 1), None]
+            }
+            GL_DEPTH_ATTACHMENT => [Some(&fb.depth), None],
+            GL_STENCIL_ATTACHMENT => [Some(&fb.stencil), None],
+            GL_DEPTH_STENCIL_ATTACHMENT => [Some(&fb.depth), Some(&fb.stencil)],
+            _ => [None, None],
+        };
+        for p in points.into_iter().flatten().filter(|p| p.type_ == GL_RENDERBUFFER) {
+            let Some(rb) = c.renderbuffer_ref(p.name).filter(|rb| rb.samples > 1) else { continue };
+            let id = context::ds_object_id(rb.serial, false);
+            if n < gone.len() && !gone[..n].contains(&id) {
+                gone[n] = id;
+                n += 1;
+            }
+        }
+    }
+    for &id in &gone[..n] {
+        crate::backend::attachment_gone(id);
+    }
 }
 
 /// Nothing to discard: depth/stencil live on chip per kick and colour is
-/// always kept, so an invalidate is a no-op beyond validation.
+/// always kept, so an invalidate is a no-op beyond validation. ES 3.0 4.5.1
+/// makes the named contents undefined, not cleared, so keeping them is
+/// conformant; the bindings, the attachments and the completeness are not
+/// touched (tests/es3_fbo_invalidate.rs pins both).
 #[no_mangle]
 pub unsafe extern "C" fn glInvalidateFramebuffer(target: GLenum, numAttachments: GLsizei, attachments: *const GLenum) {
     /* the READ framebuffer when it is not the draw one (ES 3.0 4.4.1) */
@@ -3842,7 +4184,9 @@ pub unsafe extern "C" fn glInvalidateFramebuffer(target: GLenum, numAttachments:
     }
     gl_trace!(glInvalidateFramebuffer);
     let Some(c) = context::current() else { return };
-    invalidate_framebuffer(c, target, numAttachments, attachments);
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let whole = !unsafe { *INVALIDATE_SUB.get() };
+    invalidate_framebuffer(c, target, numAttachments, attachments, whole);
 }
 
 #[no_mangle]
@@ -3856,12 +4200,37 @@ pub unsafe extern "C" fn glInvalidateSubFramebuffer(
     height: GLsizei,
 ) {
     gl_trace!(glInvalidateSubFramebuffer);
-    if width < 0 || height < 0 {
-        context::set_error_no_ctx(GL_INVALID_VALUE, "glInvalidateSubFramebuffer");
+    const FUNC: &str = "glInvalidateSubFramebuffer";
+    let Some(c) = context::current() else { return };
+    /* The errors in Mesa's order (main/fbobject.c
+     * `_mesa_InvalidateSubFramebuffer`, `invalidate_framebuffer_storage`):
+     * the target (GL_INVALID_ENUM), a negative count, then a negative width
+     * or height (GL_INVALID_VALUE), then the attachments
+     * (invalidate_framebuffer). The size was checked first until 2026-11-26,
+     * which answered GL_INVALID_VALUE to a bad target with a negative width. */
+    if !is_fb_target(target) {
+        c.set_error(GL_INVALID_ENUM, FUNC);
         return;
     }
+    if numAttachments < 0 || width < 0 || height < 0 {
+        c.set_error(GL_INVALID_VALUE, FUNC);
+        return;
+    }
+    /* The rectangle changes nothing beyond that: the invalidation is kept as
+     * a no-op (glInvalidateFramebuffer's checks, without its whole-attachment
+     * `attachment_gone`: a sub-rectangle may keep everything,
+     * [`INVALIDATE_SUB`]), and a rectangle partly or wholly outside the
+     * framebuffer is legal (ES 3.0 4.5.1). */
+    // SAFETY: single-threaded by contract; no other reference is live.
+    unsafe { *INVALIDATE_SUB.get() = true };
     glInvalidateFramebuffer(target, numAttachments, _attachments);
+    // SAFETY: as above.
+    unsafe { *INVALIDATE_SUB.get() = false };
 }
+
+/// glInvalidateSubFramebuffer is running: the glInvalidateFramebuffer it
+/// re-enters checks the same, but is no whole-attachment invalidate.
+static INVALIDATE_SUB: Global<bool> = Global::zeroed();
 
 /// One colour attachment: the only draw buffer is it (or none).
 #[no_mangle]
@@ -3943,10 +4312,11 @@ pub unsafe extern "C" fn glDrawBuffers(n: GLsizei, bufs: *const GLenum) {
 
     /* "The draw buffer for fragment colors beyond n is set to NONE", and
      * n == 0 "is equivalent to setting all the draw buffers to NONE" (ES 3.0
-     * 4.2.1). `num_draw_buf` 0 means glDrawBuffers was never called (output
-     * i to attachment i), so the count kept is the whole table: n was kept
-     * until 2026-09-29, and glDrawBuffers(0, ...) then read as "never
-     * called" and every attachment was written. */
+     * 4.2.1). The count kept is the whole table (a new object's is 1,
+     * GL_COLOR_ATTACHMENT0 alone: `FRAMEBUFFER_ZERO`): n was kept until
+     * 2026-09-29, when `num_draw_buf` 0 meant "glDrawBuffers was never
+     * called" and wrote output i to attachment i, so glDrawBuffers(0, ...)
+     * wrote every attachment. */
     fb.draw_buf = [-1; CAP_COLOR_ATTACHMENTS];
     for i in 0..n {
         fb.draw_buf[i as usize] = if buf(i) == GL_NONE { -1 } else { i as i8 };
@@ -4068,7 +4438,8 @@ pub unsafe extern "C" fn glGetInternalformativ(
      * the pname one of the two, and bufSize not negative (dEQP
      * negative_api.state.get_internalformativ). The counts are
      * msaa::internalformat_sample_counts: one, 1, while the back end keeps
-     * no samples. */
+     * no samples, else its max_samples first, then the powers of two from 4
+     * below it. */
     /* ES 3.0 table 3.13's integer colour formats and RGB10_A2 are
      * renderable formats the query must know (dEQP-GLES3 state_query.
      * internal_format.*_samples, 20 cases); an ES 3.0 build makes
@@ -4114,6 +4485,7 @@ pub unsafe extern "C" fn glGetInternalformativ(
         return;
     }
     let counts = msaa::internalformat_sample_counts(internalformat, msaa::backend_max_samples(), integer);
+    let counts = counts.as_slice();
     if pname == GL_NUM_SAMPLE_COUNTS {
         // SAFETY: `params` is non-null with room for bufSize >= 1 values (not
         // necessarily aligned).
@@ -4133,7 +4505,7 @@ pub unsafe extern "C" fn glGetInternalformativ(
 pub(crate) fn reset_for_tests() {
     // SAFETY: tests holding a TestGl are serialised.
     unsafe {
-        *WARNED.get() = Warned { blit: false };
+        *WARNED.get() = Warned { blit: false, storage_multisample: false };
         *TARGET_USE.get() = [[0; MAX_TEXTURES]; MAX_CONTEXTS];
         *DEPTH_TARGET.get() = [[DepthTarget { level: 0, resolved: 0 }; MAX_TEXTURES]; MAX_CONTEXTS];
     };
@@ -6748,6 +7120,9 @@ mod tests {
         assert_eq!(gl.mem_events(), []);
     }
 
+    /* ES 3.0 only: an ES 2.0 report refuses the command whole
+     * (`storage_multisample_is_es3_only`) */
+    #[cfg(not(feature = "report-es2"))]
     #[test]
     fn storage_multisample_with_zero_or_one_sample_is_plain_storage() {
         let gl = TestGl::new(8, 8);
@@ -6763,6 +7138,9 @@ mod tests {
         assert!(gl.logs().iter().all(|l| !l.contains("single-sampled")));
     }
 
+    /* ES 3.0 only: an ES 2.0 report refuses the command whole
+     * (`storage_multisample_is_es3_only`) */
+    #[cfg(not(feature = "report-es2"))]
     #[test]
     fn storage_multisample_errors() {
         let gl = TestGl::new(8, 8);
@@ -6918,7 +7296,9 @@ mod tests {
 
     /// ES 3.0 4.2.1: "Calling DrawBuffers with 0 as the value of n is
     /// equivalent to setting all the draw buffers to NONE." It read as "never
-    /// called" (output i to attachment i), so every attachment was written.
+    /// called" (then output i to attachment i), so every attachment was
+    /// written. A new object's draw buffers are GL_COLOR_ATTACHMENT0 and then
+    /// GL_NONE (the same section).
     #[test]
     fn draw_buffers_with_n_zero_sets_every_draw_buffer_to_none() {
         let gl = TestGl::new(8, 8);
@@ -6929,7 +7309,15 @@ mod tests {
          * (every GPU here) */
         let two = context::max_draw_buffers() >= 2;
         assert_eq!(draw_buffer_q(0), GL_COLOR_ATTACHMENT0);
-        assert!(fb_target_n(gl.ctx(), 1).is_some(), "never set: output 1 writes attachment 1");
+        assert!(fb_target_n(gl.ctx(), 1).is_none(), "never set: output 1 writes nothing");
+        if two {
+            assert_eq!(draw_buffer_q(1), GL_NONE, "the initial state past buffer 0");
+        }
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert_eq!(draw_buffer_q(0), GL_COLOR_ATTACHMENT0);
+        assert!(fb_target_n(gl.ctx(), 1).is_some(), "named: output 1 writes attachment 1");
         if two {
             assert_eq!(draw_buffer_q(1), GL_COLOR_ATTACHMENT1);
         }
@@ -7071,6 +7459,9 @@ mod tests {
     /// before the sample count, and a count past the format's GL_SAMPLES (1)
     /// is GL_INVALID_OPERATION, not single-sampled storage handed out as if
     /// it were multisampled (until 2026-09-24).
+    /* ES 3.0 only: an ES 2.0 report refuses the command whole
+     * (`storage_multisample_is_es3_only`) */
+    #[cfg(not(feature = "report-es2"))]
     #[test]
     fn renderbuffer_storage_multisample_refuses_more_samples_than_one() {
         let gl = TestGl::new(8, 8);
@@ -7156,6 +7547,36 @@ mod tests {
         let said = logs.iter().filter(|l| l.contains("glBlitFramebuffer: not an ES 2.0 command")).count();
         assert_eq!(said, crate::REPORT_ES2 as usize, "{logs:?}");
         assert!(gl.draws().is_empty());
+    }
+
+    /// glRenderbufferStorageMultisample is ES 3.0 too: in an ES 2.0 report
+    /// every call is GL_INVALID_OPERATION before its arguments are looked at
+    /// (a bad target included), nothing is stored, and the log says why once.
+    /// The ES 3.0 one stores (the tests above).
+    #[test]
+    fn storage_multisample_is_es3_only() {
+        let gl = TestGl::new(8, 8);
+        let rb = gen_rb();
+        // SAFETY: single-threaded (TestGl serialises); plain GL calls.
+        unsafe {
+            WARNED.get().storage_multisample = false;
+            gl.logs();
+            glBindRenderbuffer(GL_RENDERBUFFER, rb);
+            glRenderbufferStorageMultisample(GL_RENDERBUFFER, 0, GL_RGBA4, 4, 4);
+            let first = gl.error();
+            glRenderbufferStorageMultisample(GL_FRAMEBUFFER, 4, GL_RGBA4, 4, 4);
+            let second = gl.error();
+            if crate::REPORT_ES2 {
+                assert_eq!((first, second), (GL_INVALID_OPERATION, GL_INVALID_OPERATION));
+                assert_eq!(gl.ctx().objs().renderbuffers[rb as usize].width, 0, "nothing stored");
+            } else {
+                assert_eq!((first, second), (GL_NO_ERROR, GL_INVALID_ENUM));
+            }
+        }
+        let logs = gl.logs();
+        let said =
+            logs.iter().filter(|l| l.contains("glRenderbufferStorageMultisample: not an ES 2.0 command")).count();
+        assert_eq!(said, crate::REPORT_ES2 as usize, "{logs:?}");
     }
 
     #[test]
@@ -8036,6 +8457,10 @@ mod tests {
         // SAFETY: plain GL call.
         unsafe { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, t, 0, 1) };
         assert_eq!(status(), GL_FRAMEBUFFER_UNSUPPORTED);
+        /* a draw buffer, so the slice is what keeps the slot back */
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr()) };
+        assert_eq!(draw_buffer(gl.ctx(), 1), GL_COLOR_ATTACHMENT1);
         assert!(fb_target_n(gl.ctx(), 1).is_none(), "the slot is not handed to the back end");
         let _ = gl.error();
     }
@@ -8082,6 +8507,12 @@ mod tests {
         assert_eq!((f.color.name, f.color_n[0].name, f.color_n[1].name), (t0, t1, t2));
         // SAFETY: plain GL call.
         assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_COMPLETE);
+        /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+        assert!(fb_target_n(gl.ctx(), 1).is_none() && fb_target_n(gl.ctx(), 2).is_none());
+        let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
+        // SAFETY: three readable enums.
+        unsafe { glDrawBuffers(3, all.as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
         let c = gl.ctx();
         assert_eq!(fb_target_n(c, 1).map(|t| (t.1, t.2, t.3)), Some((8, 8, GLES_SURF_RGBA8888)));
         assert_eq!(fb_target_n(c, 2).map(|t| (t.1, t.2, t.3)), Some((8, 8, GLES_SURF_RGBA8888)));
@@ -8307,6 +8738,10 @@ mod tests {
         assert_eq!(unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT);
         attach_tex(GL_COLOR_ATTACHMENT0, tex_with_storage(8, 8));
         attach_tex(GL_COLOR_ATTACHMENT1, dt);
+        /* a draw buffer, so the depth format is what keeps the slot back */
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr()) };
+        assert_eq!(draw_buffer(gl.ctx(), 1), GL_COLOR_ATTACHMENT1);
         assert!(fb_target_n(gl.ctx(), 1).is_none(), "attachment 1 is not a colour surface either");
     }
 
@@ -8602,9 +9037,12 @@ mod tests {
             GL_UNSIGNED_NORMALIZED as GLint
         );
         assert_eq!(fb_target_format(gl.ctx()), GLES_SURF_SRGB8_A8);
-        /* as a second attachment too */
-        // SAFETY: plain GL call.
-        unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex, 0) };
+        /* as a second attachment too, once it is a draw buffer */
+        // SAFETY: plain GL calls; two readable enums.
+        unsafe {
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex, 0);
+            glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr());
+        }
         assert_eq!(fb_target_n(gl.ctx(), 1).map(|t| t.3), Some(GLES_SURF_SRGB8_A8));
         // SAFETY: plain GL call.
         unsafe { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0) };

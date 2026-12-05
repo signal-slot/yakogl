@@ -51,6 +51,46 @@
  * restore (HVS6S_ERR_RESTORE_LACT although LPTRS and words are equal); the
  * writes stay the pass path's in each.
  *
+ * Vblank write and pickup timing (swap-vblank-lib): the cases above keep
+ * the old write point (base_cfg sets HVS6S_AT_ONCE). The vblank cases run a
+ * model whose STATUS and DL reads take time (300 reads of 55.556 us a
+ * frame): the FRCNT step found by reads and the LPTRS write landing within
+ * the 667 us window after it; the pickup timed, on the boundary with the
+ * next step, and inside the vblank when LACT follows at once; no step
+ * within the read bound (HVS6S_ERR_VBLANK, LPTRS not written with our
+ * start); one forced mid-frame write (half a frame of reads after the
+ * step) recorded off the boundary, and on it when LACT waits for the edge;
+ * a tight-loop bound running out (the slow poll still decides, or
+ * HVS6S_ERR_LACT_PICKUP); no clock (times "none"); HVS6S_AT_ONCE printing
+ * no new line; a bad write_at refused. No write but our list and LPTRS.
+ *
+ * Restore at vblank (restore-vblank): the restore's LPTRS write just after
+ * an FRCNT step found by reads, within the 667 us window, LACT back on the
+ * firmware's head timed by the tight loop and on the boundary (the next
+ * step, or at once inside the vblank); no step within the restore's read
+ * bound (5 reads with FRCNT running, 50 with FRCNT stalled): the firmware's
+ * LPTRS written back anyway, marked not in vblank, and with FRCNT running
+ * the restore passing; untimed ("none"), a tight miss, and HVS6S_AT_ONCE
+ * (the old restore, no restore-vblank line).
+ *
+ * Whole-memory walk (scanout32-fold; the board record 458834ea): the cases
+ * above that test the fixed window set cfg.walk_words to the old 256. With
+ * the default bound: the board's layout (HEADE 672, the firmware plane and
+ * ten NEXT-32 entries with VALID clear, the END at 1024, 619 non-zero words
+ * in 32..671) walked to its END (11 entries, 10 VALID clear, 353 words) and
+ * our list placed right after it at 1025, swap and byte-equal restore of
+ * 672..1024; the same layout with walk_words 256 refused as on the board
+ * (PLACE_NOEND); the map rpi5_dlmap read (38f71f4a: the END at 928, one
+ * word past the old window, the words after it non-zero fill) walked to its
+ * END and refused as PLACE_FIT with nothing written, and with walk_words 256
+ * as PLACE_NOEND; no END anywhere: a zero word after the entries (FW_WALK,
+ * nothing written) and a memory tiled with entries to its last word (the
+ * 3424-word window, PLACE_NOEND); an END at the memory's last word (4095),
+ * placed at 32, or PLACE_FIT with 32..671 in use; 4:skip on the long span
+ * (word 676 and entry 7's offset 4, word 900, skipped, 11 declared words,
+ * word 901 named); another channel's HEADE or DL.LACT after the END refused
+ * or stepped past (PLACE_CHAN, "lact=").
+ *
  * Build: tools/v3d/check71.d/hvs6_dlist_swap.sh. Prints one line per check,
  * then "hvs6_dlist_swap_mock: N of N checks, 0 failed"; exits nonzero on a
  * failure.
@@ -107,6 +147,7 @@ struct hvs {
 	uint32_t ctrl1_writes, other_writes;
 	uint32_t nreads, oob_reads; /* list-memory reads, and reads past MEMW */
 	uint32_t olptrs[3];         /* LPTRS of the other channels (read only) */
+	uint32_t olact[3];          /* DL of the other channels (read only; scanout32-fold) */
 	int64_t stick_word;         /* a write to this word stores stick_val (HVS write-back) */
 	uint32_t stick_val;
 	/* DL.LACT (swap-lact-lib): by default it follows LPTRS at the next edge */
@@ -117,6 +158,19 @@ struct hvs {
 	int64_t lact_from;          /* LACT would show this head: it shows lact_to instead */
 	uint32_t lact_to;
 	uint32_t dl_reads;          /* DL reads of channel CH */
+	/* swap-vblank-lib: time by register reads. With rpt set, every rpt-th
+	 * STATUS or DL read of CH is a tick (as a wait is), so tpf * rpt reads
+	 * make a frame; each such read takes ns_per_read on the clock, each
+	 * wait wait_ns. STATUS.YLINE is then the read's place in the frame. */
+	uint32_t rpt, sub;
+	uint64_t ns, ns_per_read, wait_ns;
+	int64_t lptrs_write_line;   /* that place at our LPTRS write (val != fw), -1: none */
+	uint32_t lptrs_write_frcnt;
+	uint32_t fw_head;
+	/* restore-vblank: the last LPTRS write of the firmware's head (the
+	 * restore's), its place in the frame and FRCNT, -1: none */
+	int64_t fw_write_line;
+	uint32_t fw_write_frcnt;
 };
 
 static void logev(struct hvs *h, enum ev k, uint32_t off, uint32_t val)
@@ -129,9 +183,45 @@ static void logev(struct hvs *h, enum ev k, uint32_t off, uint32_t val)
 	h->nlog++;
 }
 
+static void m_tick(struct hvs *h);
+
+/* The read's place in the frame (STATUS.YLINE of the model). */
+static uint32_t m_line(const struct hvs *h)
+{
+	if (!h->rpt)
+		return h->tick & 0x7ffu;
+	return (h->tick % h->tpf) * h->rpt + h->sub % h->rpt;
+}
+
+/* A STATUS or DL read of CH: value first, then the time it took. */
+static void m_read_time(struct hvs *h)
+{
+	h->ns += h->ns_per_read;
+	if (h->rpt && ++h->sub % h->rpt == 0)
+		m_tick(h);
+}
+
+static uint64_t m_now(void *ctx)
+{
+	return ((struct hvs *)ctx)->ns;
+}
+
 static uint32_t m_read(void *ctx, uint32_t off)
 {
 	struct hvs *h = ctx;
+	uint32_t v;
+
+	if (off == hvs6s_status_reg(CH)) {
+		v = (h->frcnt << 16) | (YD5_HVS6_STATUS_MODE_RUN << 13) | m_line(h);
+		m_read_time(h);
+		return v;
+	}
+	if (off == hvs6s_dl_reg(CH)) {
+		h->dl_reads++;
+		v = h->lact;
+		m_read_time(h);
+		return v;
+	}
 
 	if (off >= HVS6_DLIST_OFFSET) {
 		uint32_t w = (off - HVS6_DLIST_OFFSET) / 4u;
@@ -145,17 +235,14 @@ static uint32_t m_read(void *ctx, uint32_t off)
 	}
 	if (off == hvs6s_lptrs_reg(CH))
 		return h->lptrs;
-	if (off == hvs6s_status_reg(CH))
-		return (h->frcnt << 16) | (YD5_HVS6_STATUS_MODE_RUN << 13) | (h->tick & 0x7ffu);
-	if (off == hvs6s_dl_reg(CH)) {
-		h->dl_reads++;
-		return h->lact;
-	}
 	if (off == hvs6s_ctrl1_reg(CH))
 		return h->ctrl1;
-	for (unsigned int ch = 0; ch < 3; ch++)
+	for (unsigned int ch = 0; ch < 3; ch++) {
 		if (ch != CH && off == hvs6s_lptrs_reg(ch))
 			return h->olptrs[ch];
+		if (ch != CH && off == hvs6s_dl_reg(ch))
+			return h->olact[ch];
+	}
 	return 0;
 }
 
@@ -174,6 +261,14 @@ static void m_write(void *ctx, uint32_t off, uint32_t val)
 		return;
 	}
 	if (off == hvs6s_lptrs_reg(CH)) {
+		if (val != h->fw_head && h->lptrs_write_line < 0) {
+			h->lptrs_write_line = m_line(h);
+			h->lptrs_write_frcnt = h->frcnt;
+		}
+		if (val == h->fw_head) {
+			h->fw_write_line = m_line(h);
+			h->fw_write_frcnt = h->frcnt;
+		}
 		if (h->lmode == L_NOW)
 			h->lptrs = val;
 		if (h->lact_now && h->lmode != L_NEVER && !h->lact_frozen)
@@ -204,6 +299,12 @@ static void m_wait(void *ctx)
 {
 	struct hvs *h = ctx;
 
+	h->ns += h->wait_ns;
+	m_tick(h);
+}
+
+static void m_tick(struct hvs *h)
+{
 	h->tick++;
 	if (h->stall || h->tick % h->tpf)
 		return;
@@ -256,11 +357,15 @@ static void model_init(struct hvs *h, uint32_t fw_head)
 	h->wb_word = -1;
 	h->lact_target = fw_head;
 	h->lact_from = -1;
+	h->lptrs_write_line = -1;
+	h->fw_head = fw_head;
+	h->fw_write_line = -1;
 }
 
 static struct hvs6s_io model_io(struct hvs *h)
 {
-	struct hvs6s_io io = { m_read, m_write, m_clean, m_barrier, m_wait, h };
+	/* no clock: the vblank cases set io.now_ns = m_now themselves */
+	struct hvs6s_io io = { m_read, m_write, m_clean, m_barrier, m_wait, h, NULL };
 
 	return io;
 }
@@ -276,6 +381,9 @@ static struct hvs6s_cfg base_cfg(void)
 	c.list_arm = 0x107c004000ull; /* HVS + 0x4000, a register address */
 	c.cache_line = 64;
 	c.max_polls = 40;
+	/* the cases before swap-vblank-lib keep the old write point; the
+	 * vblank cases (case_vb_*) set write_at themselves */
+	c.write_at = HVS6S_AT_ONCE;
 	c.plane = (struct hvs6w_plane){ HVS6W_XRGB8888, 0, 0, 1920, 1080, 7680, 0x20000000ull };
 	return c;
 }
@@ -698,6 +806,7 @@ static void case_args(void)
 		h.mem[i] = HVS6_CTL0_VALID | (1u << HVS6_CTL0_NEXT_SHIFT);
 	io = model_io(&h);
 	c = base_cfg();
+	c.walk_words = HVS6S_FW_WALK_OLD; /* the old 256-word walk */
 	check(hvs6s_run(&io, &c, &s, &r) == HVS6S_ERR_PLACE_NOEND && s.taken && s.fw_noend &&
 	      s.fw_entries == 256 && s.fw_len == 256 && !r.swapped && writes_confined(&h, 0, 0) &&
 	      r.restore_equal,
@@ -1008,13 +1117,17 @@ static void case_noend_window(void)
 	int same = 1;
 	const char *t = "noend-window";
 
+	/* these cases keep the old 256-word walk (cfg.walk_words); the default,
+	 * whole-memory walk is case_fold_* */
+	c.walk_words = HVS6S_FW_WALK_OLD;
+
 	model_noend(&h, BHEAD, 12);
 	io = model_io(&h);
 	e = hvs6s_run(&io, &c, &s, &r);
 	print_record(&s, &r);
 	name_check(t, s.taken && s.fw_noend && !s.fw_end_found && s.fw_head == BHEAD,
 		   "(a) no END within 256 words: snapshot taken as a window from HEADE 672");
-	name_check(t, s.fw_len == HVS6S_FW_MAX && s.fw_entries == 8 && s.walk_stop == BHEAD + 224u &&
+	name_check(t, s.fw_len == HVS6S_FW_WALK_OLD && s.fw_entries == 8 && s.walk_stop == BHEAD + 224u &&
 		      s.walk_word == h.mem[BHEAD],
 		   "(a) window 672..927, clamped at 256 words; 8 entries walked, last at 896");
 	for (uint32_t i = 0; i < s.fw_len; i++)
@@ -1106,6 +1219,10 @@ static void case_noend_place(void)
 	struct hvs6s_report r;
 	enum hvs6s_err e;
 	const char *t = "noend-place";
+
+	/* these cases keep the old 256-word walk (cfg.walk_words); the default,
+	 * whole-memory walk is case_fold_* */
+	c.walk_words = HVS6S_FW_WALK_OLD;
 
 	/* HEADE 40: words 32..39 are 8, our list needs 10 */
 	model_noend(&h, 40, 8);
@@ -1199,6 +1316,10 @@ static void case_noend_chan(void)
 	enum hvs6s_err e;
 	const char *t = "noend-chan";
 
+	/* these cases keep the old 256-word walk (cfg.walk_words); the default,
+	 * whole-memory walk is case_fold_* */
+	c.walk_words = HVS6S_FW_WALK_OLD;
+
 	model_noend(&h, BHEAD, 12);
 	h.olptrs[1] = 36;
 	io = model_io(&h);
@@ -1209,8 +1330,8 @@ static void case_noend_chan(void)
 	name_check(t, e == HVS6S_ERR_PLACE_CHAN && r.place_err == HVS6S_ERR_PLACE_CHAN &&
 		      r.place_chan == 1 && r.place_bad_word == 36,
 		   "(f) channel 1's HEADE 36 inside 32..41: refused as HVS6S_ERR_PLACE_CHAN, ch 1");
-	name_check(t, strcmp(hvs6s_err_name(e), "place: another channel's LPTRS.HEADE in range") == 0,
-		   "(f) named 'place: another channel's LPTRS.HEADE in range'");
+	name_check(t, strcmp(hvs6s_err_name(e), "place: another channel's LPTRS.HEADE or DL.LACT in range") == 0,
+		   "(f) named 'place: another channel's LPTRS.HEADE or DL.LACT in range'");
 	name_check(t, !r.swapped && writes_confined(&h, 0, 0) && r.restore_equal && h.lptrs == BHEAD,
 		   "(f) nothing but the restore's LPTRS written; restore equal");
 	name_check(t, has_line("dlswap snapshot ok") && strstr(lines_buf[0], "window=noend") &&
@@ -1236,14 +1357,23 @@ static void case_noend_chan(void)
 	name_check(t, e == HVS6S_OK && r.start == 41 && writes_confined(&h, 41, 10) && r.restore_equal,
 		   "(f) auto steps past channel 1's 36 and channel 2's 40 to word 41");
 
-	/* (g) with an END found the other channels are not consulted */
+	/* (g) with an END found the other channels are consulted too
+	 * (scanout32-fold) */
 	model_board(&h, BHEAD, 1);
 	h.olptrs[1] = 36;
 	io = model_io(&h);
 	c.start = 32;
 	e = hvs6s_run(&io, &c, &s, &r);
-	name_check(t, e == HVS6S_OK && r.start == 32 && !s.fw_noend,
-		   "(g) END at 704: start 32 accepted as before (no other-channel check)");
+	name_check(t, e == HVS6S_ERR_PLACE_CHAN && r.place_chan == 1 && !r.place_chan_lact &&
+		      r.place_bad_word == 36 && !s.fw_noend && !r.swapped && writes_confined(&h, 0, 0),
+		   "(g) END at 704: channel 1's HEADE 36 in 32..41 refused too (scanout32-fold)");
+	model_board(&h, BHEAD, 1);
+	h.olptrs[1] = 36;
+	io = model_io(&h);
+	c.start = HVS6S_AUTO;
+	e = hvs6s_run(&io, &c, &s, &r);
+	name_check(t, e == HVS6S_OK && r.start == 37 && writes_confined(&h, 37, 10) && r.restore_equal,
+		   "(g) END at 704: auto steps past channel 1's HEADE 36 to 37");
 }
 
 /* (i) a changed word inside the window, found by the restore. */
@@ -1257,6 +1387,10 @@ static void case_noend_restore(void)
 	enum hvs6s_err e;
 	uint32_t w;
 	const char *t = "noend-restore";
+
+	/* these cases keep the old 256-word walk (cfg.walk_words); the default,
+	 * whole-memory walk is case_fold_* */
+	c.walk_words = HVS6S_FW_WALK_OLD;
 
 	model_noend(&h, BHEAD, 12);
 	w = h.mem[BHEAD + 200u];
@@ -1454,7 +1588,9 @@ static void case_hw_restore(void)
 		      has_line("dlswap restore-diff word 704 entry none off none"),
 		   "0:skip: a changed END word (704, in no entry) still fails, 'entry none off none'");
 
-	/* every entry of a window: entry 3's offset 4 (word 772) */
+	/* every entry of a window: entry 3's offset 4 (word 772), the old
+	 * 256-word walk */
+	c.walk_words = HVS6S_FW_WALK_OLD;
 	model_noend(&h, BHEAD, 12);
 	h.corrupt_word = BHEAD + 32u * 3u + 4u;
 	h.our_start = 32;
@@ -1834,6 +1970,690 @@ static void case_lact_restore_elsewhere(void)
 		   "writes: our list and LPTRS twice, nothing more");
 }
 
+/* ---- vblank write and pickup timing (swap-vblank-lib) -------------------- */
+
+/* Reads per frame of the vblank model, and a read's time: 300 reads of
+ * 55556 ns make a 16.7 ms frame; the 667 us vblank window is 12 reads. */
+#define VB_RPT 100u
+#define VB_TPF 3u
+#define VB_FRAME_READS (VB_RPT * VB_TPF)
+#define VB_NS 55556u
+#define VB_WIN_READS 12u
+
+static void vb_model(struct hvs *h)
+{
+	model_init(h, 0);
+	h->rpt = VB_RPT;
+	h->tpf = VB_TPF;
+	h->ns_per_read = VB_NS;
+	h->wait_ns = 1000000u;
+}
+
+static void vb_run(struct hvs *h, struct hvs6s_cfg *c, int timed, struct hvs6s_snap *s,
+		   struct hvs6s_report *r, enum hvs6s_err *e)
+{
+	struct hvs6s_io io = model_io(h);
+	struct hvs6s_emit em = { collect, NULL };
+
+	if (timed)
+		io.now_ns = m_now;
+	*e = hvs6s_run(&io, c, s, r);
+	lines_n = 0;
+	(void)hvs6s_lines(s, r, &em);
+}
+
+/* The whole log: writes only to our list and LPTRS (other_writes counts any
+ * other register write, a PV or HDMI offset included), LPTRS twice. */
+static int vb_writes_ok(const struct hvs *h, int lptrs_writes)
+{
+	return writes_confined(h, 32, 10) && count_writes(h, hvs6s_lptrs_reg(CH)) == lptrs_writes;
+}
+
+/* The vblank found by reads: the write lands right after the FRCNT step,
+ * LACT follows at the next edge, the pickup is timed and on the boundary. */
+static void case_vb_found(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "vb-found";
+
+	check(HVS6S_AT_VBLANK == 0, "vb-found: a zeroed cfg waits for the vblank (write_at 0)");
+	c.write_at = HVS6S_AT_VBLANK;
+	vb_model(&h);
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.swapped && r.lact_pickup, "run ok, swapped, picked up");
+	name_check(t, r.vb_tried && r.vb_found && r.vb_reads == VB_FRAME_READS + 1u &&
+		      hvs6s_frcnt(r.vb_status) == 11 && hvs6s_yline(r.vb_status) == 0,
+		   "FRCNT step 10 -> 11 found by STATUS reads (301 reads, the step's YLINE 0)");
+	name_check(t, h.lptrs_write_line >= 0 && h.lptrs_write_line <= (int64_t)VB_WIN_READS &&
+		      h.lptrs_write_frcnt == 11,
+		   "the LPTRS write landed within the vblank window just after the step");
+	name_check(t, r.write_in_vblank && r.vb_since_ns > 0 && r.vb_since_ns <= 667000u &&
+		      r.write_frcnt == 11 && r.write_yline <= VB_WIN_READS,
+		   "write_in_vblank, since the step under 667 us, FRCNT 11 and YLINE recorded");
+	name_check(t, r.tight_pickup && r.step_read >= 0 &&
+		      (int64_t)r.pickup_read - r.step_read >= -1 && (int64_t)r.pickup_read - r.step_read <= 1,
+		   "tight loop: pickup within one iteration of the next FRCNT step");
+	name_check(t, r.lact_boundary && r.lact_frcnt_write == 11 && r.lact_frcnt_pickup == 12 &&
+		      r.pickup_frcnt == 12 && r.pickup_yline <= 2u,
+		   "on the frame boundary, FRCNT 11..12, YLINE at the pickup at the frame's start");
+	name_check(t, r.timed && r.read_ns == VB_NS && r.lact_dt_us >= 16000u && r.lact_dt_us <= 17000u,
+		   "timed: one read 55.556 us, pickup about one frame (16.7 ms) after the write");
+	name_check(t, r.lact_polls == 0 && r.lact_seen == 32, "the slow poll found it done (poll 0)");
+	name_check(t, has_sub("dlswap vblank ok mode=vblank reads=301 frame_reads=0 frcnt=11 yline=0 ") &&
+		      has_sub(" invblank=yes"),
+		   "line: dlswap vblank ok mode=vblank reads=301 ... invblank=yes");
+	name_check(t, has_sub("dlswap lact-timing tight=ok ") && has_sub(" frcnt=11..12 ") &&
+		      has_sub(" read_us=55.556 boundary=yes"),
+		   "line: dlswap lact-timing tight=ok ... frcnt=11..12 ... read_us=55.556 boundary=yes");
+	name_check(t, r.restored && r.restore_equal && r.restore_lact_ok, "restore unchanged, passes");
+	name_check(t, vb_writes_ok(&h, 2), "writes: our list and LPTRS twice, no other register");
+}
+
+/* LACT follows the write at once: picked up inside the vblank it was written
+ * in, before any FRCNT step. */
+static void case_vb_inside(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "vb-inside";
+
+	c.write_at = HVS6S_AT_VBLANK;
+	vb_model(&h);
+	h.lact_now = 1;
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.tight_pickup && r.pickup_read == 0 && r.step_read < 0,
+		   "pickup at iteration 0, no FRCNT step before it");
+	name_check(t, r.write_in_vblank && r.lact_boundary && r.lact_dt_us < 667u,
+		   "on the boundary: inside the vblank window it was written in");
+	name_check(t, has_sub(" step=none frcnt=11..11 ") && has_sub(" boundary=yes"),
+		   "line: lact-timing ... step=none frcnt=11..11 ... boundary=yes");
+	name_check(t, vb_writes_ok(&h, 2), "writes: our list and LPTRS twice");
+}
+
+/* No FRCNT step within the read bound: HVS6S_ERR_VBLANK, LPTRS not written
+ * by the swap (only the restore's write of the firmware's own value). */
+static void case_vb_none(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "vb-none";
+
+	c.write_at = HVS6S_AT_VBLANK;
+	c.vblank_reads = 50;
+	vb_model(&h);
+	h.stall = 1;
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_VBLANK && r.err == HVS6S_ERR_VBLANK && !r.swapped,
+		   "FRCNT never steps: HVS6S_ERR_VBLANK, not swapped");
+	name_check(t, r.vb_tried && !r.vb_found && r.vb_reads == 50 && !r.write_in_vblank &&
+		      !r.tight_pickup,
+		   "bounded: exactly vblank_reads (50) STATUS reads");
+	name_check(t, h.lptrs_write_line < 0 && count_writes(&h, hvs6s_lptrs_reg(CH)) == 1 &&
+		      writes_confined(&h, 32, 10),
+		   "LPTRS never written with our start; only the restore's firmware value");
+	name_check(t, has_line("dlswap write FAIL no FRCNT step (vblank) within the read bound") &&
+		      has_line("dlswap vblank FAIL mode=vblank reads=50 frame_reads=0 ") &&
+		      has_sub("since_us=none invblank=no"),
+		   "lines: write FAIL named, vblank FAIL reads=50");
+	/* restore-vblank: FRCNT stalled, no step for the restore either: the
+	 * firmware's LPTRS is written back anyway, marked not in vblank */
+	name_check(t, r.restored && r.restore_vb_tried && !r.restore_vb_found &&
+		      r.restore_vb_reads == 50 && !r.restore_write_in_vblank && h.fw_write_line >= 0 &&
+		      h.lptrs == 0,
+		   "restore: no step in 50 reads, the firmware's LPTRS written back anyway");
+	name_check(t, has_line("dlswap restore-vblank in-vblank=no found=no reads=50 ") &&
+		      has_sub(" since_us=none tight="),
+		   "line: dlswap restore-vblank in-vblank=no found=no reads=50 ... since_us=none");
+
+	/* a bound shorter than a frame: the same error, FRCNT running */
+	c.vblank_reads = VB_FRAME_READS - 10u;
+	vb_model(&h);
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_VBLANK && r.vb_reads == VB_FRAME_READS - 10u && !r.swapped &&
+		      r.restored && r.restore_equal,
+		   "a bound under one frame of reads: HVS6S_ERR_VBLANK, the restore still passes");
+}
+
+/* One deliberate mid-frame write: half a frame of reads after the step. */
+static void case_vb_midframe(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "vb-midframe";
+
+	c.write_at = HVS6S_AT_MIDFRAME;
+	vb_model(&h);
+	h.lact_now = 1; /* a channel that takes the pointer at once */
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.vb_found && r.vb_frame_reads == VB_FRAME_READS,
+		   "two steps found, one frame = 300 STATUS reads between them");
+	name_check(t, h.lptrs_write_line >= (int64_t)(VB_FRAME_READS / 2u) &&
+		      h.lptrs_write_line <= (int64_t)(VB_FRAME_READS / 2u + VB_WIN_READS),
+		   "the LPTRS write landed in the middle of the frame");
+	name_check(t, !r.write_in_vblank && r.vb_since_ns > 667000u,
+		   "write_in_vblank 0: over 667 us after the step");
+	name_check(t, r.tight_pickup && r.pickup_read == 0 && r.step_read < 0 && !r.lact_boundary,
+		   "LACT at once, no FRCNT step: recorded off the boundary");
+	name_check(t, has_sub("dlswap vblank ok mode=midframe ") && has_sub(" frame_reads=300 ") &&
+		      has_sub(" invblank=no") && has_sub(" boundary=no"),
+		   "lines: mode=midframe frame_reads=300 invblank=no, boundary=no");
+	name_check(t, vb_writes_ok(&h, 2), "writes: our list and LPTRS twice");
+
+	/* the same write on a channel that takes the pointer at the next edge:
+	 * the pickup comes with the FRCNT step and is on the boundary */
+	vb_model(&h);
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && !r.write_in_vblank && r.tight_pickup && r.step_read >= 0 &&
+		      r.lact_boundary && r.lact_frcnt_write == 12 && r.lact_frcnt_pickup == 13,
+		   "LACT at the next edge: on the boundary, FRCNT 12..13");
+	name_check(t, r.lact_dt_us > 7000u && r.lact_dt_us < 10000u,
+		   "half a frame (about 8.3 ms) from the write to the pickup");
+}
+
+/* The tight loop's bound runs out before the pickup. */
+static void case_vb_tight_out(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "vb-tight-out";
+
+	c.write_at = HVS6S_AT_VBLANK;
+	c.tight_reads = 5;
+	vb_model(&h);
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, r.swapped && !r.tight_pickup && r.tight_reads == 5 && r.step_read < 0 &&
+		      !r.lact_boundary && r.lact_dt_us == 0,
+		   "tight loop: 5 iterations, no pickup, no step, nothing timed");
+	name_check(t, e == HVS6S_OK && r.lact_pickup && r.lact_polls > 0,
+		   "the bounded slow poll still sees the pickup: run ok");
+	name_check(t, has_sub("dlswap lact-timing tight=miss reads=5 step=none frcnt=11..11 ") &&
+		      has_sub(" dt_us=none read_us=55.556 boundary=no"),
+		   "line: lact-timing tight=miss reads=5 step=none ... dt_us=none ... boundary=no");
+	name_check(t, r.restored && r.restore_vb_found && r.restore_write_in_vblank &&
+		      !r.restore_tight_pickup && r.restore_tight_reads == 5 && r.restore_lact_ok &&
+		      r.restore_lact_polls > 0 && h.lptrs == 0 &&
+		      has_sub("dlswap restore-vblank in-vblank=yes found=yes ") &&
+		      has_sub(" tight=miss step=none ") && has_sub(" dt_us=none read_us=55.556 boundary=no"),
+		   "restore: written in vblank, tight miss after 5 iterations, the slow poll sees LACT back");
+
+	/* and LACT never there: the pickup criterion fails as before */
+	vb_model(&h);
+	h.lact_frozen = 1;
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_LACT_PICKUP && !r.tight_pickup && r.tight_reads == 5 &&
+		      !r.lact_pickup,
+		   "LACT frozen: tight miss and HVS6S_ERR_LACT_PICKUP");
+	name_check(t, vb_writes_ok(&h, 2), "writes: our list and LPTRS twice");
+}
+
+/* No clock (io->now_ns NULL, as rpi5_scanout32's io): the step and the
+ * boundary still decided by reads, the times "none"; HVS6S_AT_ONCE prints
+ * none of the new lines; a bad write_at is refused. */
+static void case_vb_untimed(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "vb-untimed";
+
+	c.write_at = (enum hvs6s_write_at)0; /* as a zeroed cfg has it */
+	vb_model(&h);
+	vb_run(&h, &c, 0, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && !r.timed && r.write_in_vblank && r.lact_boundary &&
+		      r.lact_dt_us == 0 && r.read_ns == 0,
+		   "zeroed write_at, no clock: vblank found, boundary by reads, no times");
+	name_check(t, has_sub(" since_us=none invblank=yes") &&
+		      has_sub(" dt_us=none read_us=none boundary=yes"),
+		   "lines: since_us=none, dt_us=none read_us=none");
+	name_check(t, !r.restore_timed && r.restore_write_in_vblank && r.restore_lact_boundary &&
+		      r.restore_lact_dt_us == 0 && r.restore_read_ns == 0 &&
+		      has_line("dlswap restore-vblank in-vblank=yes found=yes ") &&
+		      has_sub(" since_us=none tight=ok ") &&
+		      has_sub(" dt_us=none read_us=none boundary=yes"),
+		   "restore untimed: in vblank by reads, since_us/dt_us/read_us none");
+
+	c.write_at = HVS6S_AT_ONCE;
+	vb_model(&h);
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && !r.vb_tried && !r.timed && !has_sub("dlswap vblank") &&
+		      !has_sub("lact-timing"),
+		   "HVS6S_AT_ONCE: the old write point, no new lines");
+	name_check(t, !r.restore_vb_tried && !r.restore_tight_pickup && !has_sub("restore-vblank") &&
+		      r.restore_lact_ok && r.restore_lact_polls > 0,
+		   "HVS6S_AT_ONCE: the old restore, no wait, no tight loop, no restore-vblank line");
+
+	c.write_at = (enum hvs6s_write_at)3;
+	vb_model(&h);
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_ARG && h.nlog == 0, "write_at 3 refused before any access");
+}
+
+/* ---- restore at vblank (restore-vblank) ---------------------------------- */
+
+/* The restore's LPTRS write lands just after an FRCNT step found by reads;
+ * LACT goes back to the firmware's head at the next edge, timed by the tight
+ * loop and on the boundary. */
+static void case_rvb_found(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "rvb-found";
+
+	c.write_at = HVS6S_AT_VBLANK;
+	vb_model(&h);
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.swapped && r.restored && r.restore_equal && r.restore_lact_ok,
+		   "run ok, swapped, restored byte-equal, LACT back");
+	name_check(t, r.restore_vb_tried && r.restore_vb_found && r.restore_vb_reads >= 2u &&
+		      r.restore_vb_reads <= VB_FRAME_READS + 1u && hvs6s_yline(r.restore_vb_status) == 0,
+		   "restore: FRCNT step found by STATUS reads within one frame (the step's YLINE 0)");
+	name_check(t, h.fw_write_line >= 0 && h.fw_write_line <= (int64_t)VB_WIN_READS &&
+		      h.fw_write_frcnt == hvs6s_frcnt(r.restore_vb_status) &&
+		      r.restore_frcnt_write == h.fw_write_frcnt,
+		   "the restore's LPTRS write landed within the vblank window just after the step");
+	name_check(t, r.restore_write_in_vblank && r.restore_vb_since_ns > 0 &&
+		      r.restore_vb_since_ns <= 667000u && r.restore_write_yline <= VB_WIN_READS,
+		   "restore_write_in_vblank, since the step under 667 us, YLINE recorded");
+	name_check(t, r.restore_tight_pickup && r.restore_step_read >= 0 &&
+		      (int64_t)r.restore_pickup_read - r.restore_step_read >= -1 &&
+		      (int64_t)r.restore_pickup_read - r.restore_step_read <= 1 && r.restore_lact_boundary,
+		   "tight loop: LACT back within one iteration of the next FRCNT step, on the boundary");
+	name_check(t, r.restore_lact_polls == 0 && r.restore_lact_seen == 0 &&
+		      r.restore_frcnt_pickup == ((r.restore_frcnt_write + 1u) & 63u) &&
+		      r.restore_pickup_yline <= 2u,
+		   "the pickup at poll 0, FRCNT A..A+1, YLINE at the frame's start");
+	name_check(t, r.restore_timed && r.restore_read_ns == VB_NS && r.restore_lact_dt_us >= 16000u &&
+		      r.restore_lact_dt_us <= 17000u,
+		   "pickup timed: one read 55.556 us, LACT back about one frame after the write");
+	name_check(t, has_line("dlswap restore-vblank in-vblank=yes found=yes ") &&
+		      has_sub(" tight=ok ") && has_sub(" read_us=55.556 boundary=yes"),
+		   "line: dlswap restore-vblank in-vblank=yes found=yes ... tight=ok ... boundary=yes");
+	name_check(t, has_line("dlswap restore-lact ok polls=0 ") && has_line("dlswap result ok"),
+		   "restore-lact ok polls=0, result ok");
+	name_check(t, vb_writes_ok(&h, 2), "writes: our list and LPTRS twice, no other register");
+}
+
+/* LACT follows the restore's write at once: back inside the vblank it was
+ * written in, before any FRCNT step. */
+static void case_rvb_inside(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "rvb-inside";
+
+	c.write_at = HVS6S_AT_VBLANK;
+	vb_model(&h);
+	h.lact_now = 1;
+	vb_run(&h, &c, 1, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.restore_tight_pickup && r.restore_pickup_read == 0 &&
+		      r.restore_step_read < 0,
+		   "restore: LACT back at iteration 0, no FRCNT step before it");
+	name_check(t, r.restore_write_in_vblank && r.restore_lact_boundary &&
+		      r.restore_lact_dt_us < 667u,
+		   "on the boundary: inside the vblank window it was written in");
+	name_check(t, has_line("dlswap restore-vblank in-vblank=yes found=yes ") &&
+		      has_sub(" tight=ok step=none ") && has_sub(" boundary=yes"),
+		   "line: restore-vblank ... tight=ok step=none ... boundary=yes");
+}
+
+/* No FRCNT step within the restore's read bound while FRCNT runs: the
+ * firmware's LPTRS is still written back, marked not in vblank, and the
+ * restore passes on its own criteria. The swap ran with the default bound. */
+static void case_rvb_none(void)
+{
+	static struct hvs h;
+	struct hvs6s_cfg c = base_cfg(), cr;
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	struct hvs6s_io io;
+	struct hvs6s_emit em = { collect, NULL };
+	uint32_t start = 0;
+	enum hvs6s_err e;
+	const char *t = "rvb-none";
+
+	c.write_at = HVS6S_AT_VBLANK;
+	vb_model(&h);
+	io = model_io(&h);
+	io.now_ns = m_now;
+	hvs6s_report_init(&r);
+	e = hvs6s_snapshot(&io, &c, &s);
+	if (e == HVS6S_OK)
+		e = hvs6s_place_io(&io, &c, &s, HVS6W_LIST_WORDS, &start, &r);
+	if (e == HVS6S_OK) {
+		r.start = start;
+		r.len = HVS6W_LIST_WORDS;
+		e = hvs6s_swap(&io, &c, start, &r);
+	}
+	name_check(t, e == HVS6S_OK && r.swapped && r.write_in_vblank && h.lptrs == 32,
+		   "the swap to 32 ran in vblank (default bound)");
+	cr = c;
+	cr.vblank_reads = 5; /* far under one frame of reads (300) */
+	e = hvs6s_restore(&io, &cr, &s, &r);
+	lines_n = 0;
+	(void)hvs6s_lines(&s, &r, &em);
+	name_check(t, r.restored && h.fw_write_line >= 0 && h.lptrs == 0 &&
+		      count_writes(&h, hvs6s_lptrs_reg(CH)) == 2,
+		   "no step in 5 reads: the firmware's LPTRS (0) written back anyway");
+	name_check(t, r.restore_vb_tried && !r.restore_vb_found && r.restore_vb_reads == 5 &&
+		      !r.restore_write_in_vblank && r.restore_vb_since_ns == 0,
+		   "marked: restore_vb_found 0, restore_write_in_vblank 0, exactly 5 reads");
+	name_check(t, e == HVS6S_OK && r.restore_frcnt_ok && r.restore_lptrs_ok && r.restore_lact_ok &&
+		      r.restore_equal,
+		   "the restore passes: no vblank alone fails nothing");
+	name_check(t, r.restore_tight_pickup && r.restore_lact_dt_us > 0,
+		   "the pickup still timed by the tight loop");
+	name_check(t, has_line("dlswap restore-vblank in-vblank=no found=no reads=5 ") &&
+		      has_sub(" since_us=none tight=ok ") && has_line("dlswap restore-lact ok ") &&
+		      has_line("dlswap result ok"),
+		   "lines: restore-vblank in-vblank=no found=no reads=5 ... tight=ok, result ok");
+	name_check(t, vb_writes_ok(&h, 2), "writes: our list and LPTRS twice");
+}
+
+/* ---- the whole-memory walk (scanout32-fold) ----------------------------- */
+
+#define FEND 1024u /* the END of the board-shaped list in these cases */
+
+/* The board's layout (458834ea): the firmware plane at BHEAD (VALID, NEXT
+ * 32), then entries of NEXT 32 with VALID clear (0x20000000) below end_at,
+ * their bodies filled for odd k and zero for even k; the END at end_at
+ * unless end_at is MEMW. With busy, words 32..671 non-zero except every
+ * 31st from 40 (21 zero words, none adjacent): 619 non-zero words. */
+static void model_fold(struct hvs *h, uint32_t end_at, int busy)
+{
+	model_board(h, BHEAD, 0);
+	for (uint32_t k = 1; BHEAD + 32u * k < end_at; k++) {
+		uint32_t at = BHEAD + 32u * k;
+
+		h->mem[at] = 32u << HVS6_CTL0_NEXT_SHIFT;
+		for (uint32_t i = 1; i < 32 && at + i < MEMW; i++)
+			h->mem[at + i] = (k & 1u) ? (0x5c000000u | (k << 8) | i) : 0u;
+	}
+	if (end_at < MEMW)
+		h->mem[end_at] = HVS6_CTL0_END;
+	if (busy) {
+		for (uint32_t i = 32; i < BHEAD; i++)
+			h->mem[i] = 0x5a000000u | i;
+		for (uint32_t i = 40; i < BHEAD; i += 31)
+			h->mem[i] = 0;
+	}
+}
+
+static int busy_words(const struct hvs *h)
+{
+	int n = 0;
+
+	for (uint32_t i = 32; i < BHEAD; i++)
+		n += h->mem[i] != 0;
+	return n;
+}
+
+/* (F1) the board's layout walked to its END, our list after it; (F2) the
+ * old 256-word walk on it refused as on the board. */
+static void case_fold_board(void)
+{
+	struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	uint32_t want[HVS6W_LIST_WORDS];
+	int same = 1;
+	const char *t = "fold-board";
+
+	model_fold(&h, FEND, 1);
+	name_check(t, busy_words(&h) == 619, "layout: 619 non-zero words in 32..671, as on the board");
+	h.our_start = FEND + 1u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.err == HVS6S_OK, "run returns ok with the default (whole-memory) bound");
+	name_check(t, s.taken && s.fw_end_found && !s.fw_noend && s.fw_head == BHEAD &&
+		      s.fw_len == FEND - BHEAD + 1u && s.walk_stop == FEND && s.walk_word == HVS6_CTL0_END,
+		   "walk: past word 928 to the END at 1024, span 672..1024 (353 words)");
+	name_check(t, s.fw_entries == 11 && s.fw_invalid == 10,
+		   "walk: 11 entries, the 10 with VALID clear walked by NEXT and counted");
+	for (uint32_t i = 0; i < s.fw_len; i++)
+		if (s.fw[i] != h.mem[BHEAD + i])
+			same = 0;
+	name_check(t, same, "the snapshot holds words 672..1024 exactly");
+	name_check(t, r.place_err == HVS6S_OK && r.start == FEND + 1u && r.len == 10 && r.place_skipped > 0,
+		   "auto steps past 32..671 and the span: placed right after the END, at 1025");
+	(void)hvs6w_write_plane(want, HVS6W_LIST_WORDS, &c.plane);
+	name_check(t, memcmp(&h.mem[FEND + 1u], want, sizeof(want)) == 0 &&
+		      writes_confined(&h, FEND + 1u, 10) && count_writes(&h, hvs6s_lptrs_reg(CH)) == 2,
+		   "our 10 words at 1025..1034; writes only there and LPTRS (swap, restore)");
+	name_check(t, r.lptrs_written == FEND + 1u && r.lptrs_ok && r.frcnt_ok && r.settle_ok && r.lact_pickup,
+		   "swap: LPTRS 1025 read back, FRCNT advanced, settled, LACT picked up");
+	name_check(t, r.restored && r.restore_lptrs_ok && r.restore_equal && r.restore_lact_ok &&
+		      r.diff_word == -1 && h.lptrs == BHEAD,
+		   "restore: LPTRS 672 back, words 672..1024 byte-equal");
+	name_check(t, h.oob_reads == 0 && h.ctrl1_writes == 0, "no read past the memory; CTRL1 never written");
+	name_check(t, has_line("dlswap snapshot ok lptrs=0x000002a0 fw_head=672 fw_len=353 entries=11 invalid=10 end=1024 hwskip=none") &&
+		      has_line("dlswap place ok start=1025 len=10") &&
+		      has_line("dlswap restore-words ok fw 672..1024"),
+		   "lines: snapshot entries=11 invalid=10 end=1024, place start=1025, restore 672..1024");
+
+	/* the END word changed while ours was shown: named */
+	model_fold(&h, FEND, 1);
+	h.corrupt_word = FEND;
+	h.our_start = FEND + 1u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_RESTORE_WORD && r.diff_word == FEND && r.diff_want == HVS6_CTL0_END,
+		   "a changed END word (1024) is named by the restore");
+
+	/* (F2) the old 256-word walk on the same memory */
+	model_fold(&h, FEND, 1);
+	c.walk_words = HVS6S_FW_WALK_OLD;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_PLACE_NOEND && s.fw_noend && s.fw_len == 256 && s.fw_entries == 8 &&
+		      s.walk_stop == 896 && s.walk_word == 0x20000000u && !r.swapped &&
+		      writes_confined(&h, 0, 0) && r.restore_equal,
+		   "walk_words 256: no END, 8 entries, last 896 = 0x20000000, PLACE_NOEND (458834ea)");
+	/* a bound past the memory is clamped */
+	model_fold(&h, FEND, 1);
+	c.walk_words = 100000u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && s.fw_len == 353 && r.start == FEND + 1u && h.oob_reads == 0,
+		   "walk_words 100000 is clamped to the memory: the same END and placement");
+}
+
+/* (F2b) the map rpi5_dlmap read (38f71f4a): the END at 928, HEADE + 256,
+ * one word past the old 256-word window, and every word after it non-zero
+ * (the 0xb0b0b0b0 fill it printed): the END is found, no zero span exists,
+ * PLACE_FIT and nothing written. */
+static void case_fold_dlmap(void)
+{
+	struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "fold-dlmap";
+
+	model_fold(&h, BHEAD + 256u, 1);
+	for (uint32_t i = BHEAD + 257u; i < MEMW; i++)
+		h.mem[i] = 0xb0b0b0b0u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, s.taken && s.fw_end_found && !s.fw_noend && s.fw_len == 257 && s.walk_stop == 928 &&
+			      s.fw_entries == 8 && s.fw_invalid == 7 && h.oob_reads == 0,
+		   "default bound: 8 entries (7 VALID clear), the END at 928, span 672..928");
+	name_check(t, e == HVS6S_ERR_PLACE_FIT && !r.swapped && writes_confined(&h, 0, 0) &&
+			      count_writes(&h, hvs6s_lptrs_reg(CH)) == 1 && r.restore_equal && h.lptrs == BHEAD,
+		   "fill after the END and 32..671 in use: PLACE_FIT, only the restore's LPTRS written");
+	name_check(t, has_line("dlswap snapshot ok lptrs=0x000002a0 fw_head=672 fw_len=257 entries=8 invalid=7 end=928 hwskip=none"),
+		   "lines: snapshot entries=8 invalid=7 end=928");
+
+	model_fold(&h, BHEAD + 256u, 1);
+	for (uint32_t i = BHEAD + 257u; i < MEMW; i++)
+		h.mem[i] = 0xb0b0b0b0u;
+	c.walk_words = HVS6S_FW_WALK_OLD;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_PLACE_NOEND && s.fw_noend && s.fw_len == 256 && s.fw_entries == 8 &&
+			      s.walk_stop == 896 && s.walk_word == 0x20000000u && writes_confined(&h, 0, 0),
+		   "walk_words 256 stops one word short of 928: no END, PLACE_NOEND (458834ea)");
+}
+
+/* (F3) no END anywhere still refuses. */
+static void case_fold_noend(void)
+{
+	struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "fold-noend";
+
+	/* the board's 8 entries, then zero words: NEXT 0 at 928 */
+	model_fold(&h, BHEAD + 256u, 1);
+	h.mem[BHEAD + 256u] = 0;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_FW_WALK && !s.taken && s.walk_stop == 928 && s.walk_word == 0 &&
+		      s.fw_entries == 8 && s.fw_invalid == 7 && h.nlog == 0,
+		   "8 entries then a zero word at 928 (no END): FW_WALK at 928, nothing written");
+	name_check(t, has_line("dlswap snapshot FAIL snapshot: entry with NEXT 0") &&
+		      has_sub("entries=8 invalid=7 stop=928"),
+		   "lines: snapshot FAIL names entries=8 invalid=7 stop=928");
+
+	/* entries to the memory's last word, no END: the whole rest is the window */
+	model_fold(&h, MEMW, 1);
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, s.taken && s.fw_noend && !s.fw_end_found && s.fw_len == MEMW - BHEAD &&
+		      s.fw_entries == 107 && s.fw_invalid == 106 && h.oob_reads == 0,
+		   "107 entries tile 672..4095, no END: window of 3424 words, no read past the memory");
+	name_check(t, e == HVS6S_ERR_PLACE_NOEND && !r.swapped && writes_confined(&h, 0, 0) &&
+		      count_writes(&h, hvs6s_lptrs_reg(CH)) == 1 && r.restore_equal && h.lptrs == BHEAD,
+		   "32..671 in use and no END: PLACE_NOEND, only the restore's LPTRS written, equal");
+	name_check(t, has_sub("window=noend") && has_sub("fw_len=3424"), "lines: window=noend fw_len=3424");
+}
+
+/* (F4) an END at the memory's last word. */
+static void case_fold_lastword(void)
+{
+	struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "fold-lastword";
+
+	/* 106 entries of 32 from 672, one of 31 at 4064, the END at 4095 */
+	model_fold(&h, MEMW - 32u, 0);
+	h.mem[MEMW - 32u] = 31u << HVS6_CTL0_NEXT_SHIFT;
+	h.mem[MEMW - 1u] = HVS6_CTL0_END;
+	h.our_start = 32;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, s.taken && s.fw_end_found && !s.fw_noend && s.fw_len == MEMW - BHEAD &&
+		      s.walk_stop == MEMW - 1u && s.fw_entries == 107 && h.oob_reads == 0,
+		   "END at 4095: span 672..4095 (3424 words), 107 entries, no read past the memory");
+	name_check(t, e == HVS6S_OK && r.start == 32 && writes_confined(&h, 32, 10) && r.restore_equal &&
+		      h.lptrs == BHEAD,
+		   "words 32..671 free: placed at 32, swap and byte-equal restore of 672..4095");
+
+	model_fold(&h, MEMW - 32u, 1);
+	h.mem[MEMW - 32u] = 31u << HVS6_CTL0_NEXT_SHIFT;
+	h.mem[MEMW - 1u] = HVS6_CTL0_END;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_PLACE_FIT && s.fw_end_found && !r.swapped && writes_confined(&h, 0, 0) &&
+		      r.restore_equal,
+		   "32..671 in use, nothing after the END: PLACE_FIT, nothing written");
+}
+
+/* (F5) the hardware-written word (4:skip) on the long span. */
+static void case_fold_hw(void)
+{
+	struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	uint32_t w;
+	const char *t = "fold-hw";
+
+	model_fold(&h, FEND, 1);
+	w = h.mem[BHEAD + 32u * 7u + 4u];
+	h.corrupt_word = BHEAD + 32u * 7u + 4u; /* 900: entry 7 off 4 */
+	h.our_start = FEND + 1u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_RESTORE_WORD && r.diff_word == 900 && r.diff_want == w,
+		   "empty set: word 900 (entry 7 off 4) changing is RESTORE_WORD");
+
+	model_fold(&h, FEND, 1);
+	h.corrupt_word = BHEAD + 32u * 7u + 4u;
+	h.wb_word = BHEAD + 4u; /* the board's word 676 too */
+	h.wb_val = 0x00ff0000u;
+	h.our_start = FEND + 1u;
+	(void)hvs6s_hw_parse("4:skip", &c.hw);
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.restore_equal && r.rdiff.total == 2 && r.rdiff.skip == 2 &&
+		      r.rdiff.undeclared == 0 && r.rdiff.hw_words == 11,
+		   "4:skip: words 676 and 900 skipped; offset 4 of all 11 entries declared");
+	name_check(t, has_sub("restore-diff word 676 entry 0 off 4") &&
+		      has_sub("restore-diff word 900 entry 7 off 4") &&
+		      has_line("dlswap restore-words ok fw 672..1024 byte-equal except hw words off 4 (2 differed) hwskip=4:skip"),
+		   "4:skip: both named, 'byte-equal except hw words off 4' over 672..1024");
+
+	model_fold(&h, FEND, 1);
+	h.corrupt_word = BHEAD + 32u * 7u + 5u;
+	h.our_start = FEND + 1u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_RESTORE_WORD && r.diff_word == 901 && r.rdiff.undeclared == 1 &&
+		      has_sub("restore-diff word 901 entry 7 off 5"),
+		   "4:skip: word 901 (entry 7 off 5) is not declared: named");
+}
+
+/* (F6) other channels' HEADE and DL.LACT after the END. */
+static void case_fold_chan(void)
+{
+	struct hvs h;
+	struct hvs6s_cfg c = base_cfg();
+	struct hvs6s_snap s;
+	struct hvs6s_report r;
+	enum hvs6s_err e;
+	const char *t = "fold-chan";
+
+	model_fold(&h, FEND, 1);
+	h.olptrs[1] = FEND + 3u; /* 1027 */
+	h.olact[2] = FEND + 7u;  /* 1031 */
+	h.our_start = FEND + 8u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_OK && r.start == FEND + 8u && writes_confined(&h, FEND + 8u, 10) &&
+		      r.restore_equal,
+		   "auto steps past channel 1's HEADE 1027 and channel 2's LACT 1031 to 1032");
+
+	model_fold(&h, FEND, 1);
+	h.olact[2] = 0x3000u | (FEND + 6u); /* 1030, bits above LACT ignored */
+	c.start = FEND + 1u;
+	run_lines(&h, &c, &s, &r, &e);
+	name_check(t, e == HVS6S_ERR_PLACE_CHAN && r.place_chan == 2 && r.place_chan_lact &&
+		      r.place_bad_word == FEND + 6u && r.place_bad_val == (0x3000u | (FEND + 6u)) &&
+		      !r.swapped && writes_confined(&h, 0, 0) && r.restore_equal,
+		   "caller's start 1025 over channel 2's LACT 1030: PLACE_CHAN, nothing written");
+	name_check(t, has_line("dlswap place FAIL place: another channel's LPTRS.HEADE or DL.LACT in range ch=2 lact=1030 dl=0x00003406"),
+		   "lines: place FAIL names ch=2 lact=1030 and its DL");
+}
+
 int main(void)
 {
 	case_pass();
@@ -1869,6 +2689,21 @@ int main(void)
 	case_lact_bounds();
 	case_lact_restore_back();
 	case_lact_restore_elsewhere();
+	case_vb_found();
+	case_vb_inside();
+	case_vb_none();
+	case_vb_midframe();
+	case_vb_tight_out();
+	case_vb_untimed();
+	case_rvb_found();
+	case_rvb_inside();
+	case_rvb_none();
+	case_fold_board();
+	case_fold_dlmap();
+	case_fold_noend();
+	case_fold_lastword();
+	case_fold_hw();
+	case_fold_chan();
 	printf("hvs6_dlist_swap_mock: %d of %d checks, %d failed\n", total - failed, total, failed);
 	return failed ? 1 : 0;
 }

@@ -413,6 +413,42 @@ Unblocks: `shaders.operator.binary_operator.{div,div_assign}`, `shaders.matrix.d
 `shaders.random.*` with `frcp`. Host forecast: `deqp-host-measure.sh --filter` on `shaders.operator`, `shaders.matrix`: the 179
 cases move to their next refusal; expect most operator-suite cases to compile (107 + 54 matrix), the random ones depend on the other ops.
 
+**Landed (the Mali compiler train, step 1), in part.** The `Frcp` arm makes
+one 16-bit `frcp` of a mediump varying's or uniform's lane, and the `Ffloor`
+arm takes the quotient under `mod`; the front end's `mod`, `ffma(y,
+fneg(floor(x / y)), x)`, is built with the negation on `y`, as NIR's
+`fneg(fmul(a, b))` rule leaves it. Byte-equal: `matrix_div_fs_mediump`,
+`op_binary_div_fs_mediump`, `op_binary_div_assign_fs_mediump`,
+`op_common_mod_fs_mediump` (the three `*_fs_highp` division references were
+byte-equal before). Left refused:
+
+- `op_common_smoothstep_fs_mediump`: landed with train 2. With the
+  reciprocal of a computed lane it compiled to Mesa's instructions with the
+  varyings loaded in another order. `builtin_call.rs` already computes `x -
+  e0` first; what differed was the place of the loads: the front end reads
+  every argument before the body, while GLSL grafts `x` and `edge1` (read
+  once) into `(x - edge0) / (edge1 - edge0)` and keeps `edge0` (read
+  twice) as its parameter's temporary. `nir_fs.rs` `swapped_compares`
+  gives the quotient's two trees their places in that order, and the `Frcp`
+  arm takes `smoothstep`'s denominator. No shared front-end change. `frcp`
+  of any other computed lane stays `Arithmetic`.
+- `op_common_mod_fs_highp` (`FsVaryingLoad`), `op_common_smoothstep_fs_highp`
+  (`ColourForm`): the highp island's `ffma`, not the division.
+- `other_frcp_fs_none`: its operand is `gl_FragCoord`'s lane.
+- `random_frcp_fs_mediump`: its reciprocal is lowered, a projective look-up
+  is next (`TexKind`).
+
+**Step 1b landed with train 2, for the mediump references.** `sin`, `cos`, `log2` of a mediump varying's lane are the fp32
+kernel on the load's own word (`Leaf::RawLane`; `transc_rows` without its `F16_TO_F32`) and one narrowing; `tan`'s `sin` and `cos`
+share the reduction and both table reads (a look-up of the instructions already made in the block, as `nir_opt_cse` leaves them),
+and its `1.0 / cos(x)` is one `FRCP.f16`; `log` is `log2`'s narrowed lane times ln 2 at fp16; `pow(a, y)` of two varyings' lanes
+reads both words, `y`'s load first (`nir_opt_move` walks the block backwards). Byte-equal: `op_angle_{sin,cos,tan}_fs_mediump`,
+`op_exponential_{log2,log,pow}_fs_mediump`. The forms are those the operator suites draw: such a lane beside a constant in its word;
+beside another lane (`vec4(sin(v.x), cos(v.y), ..)`) it stays `Arithmetic`. Not landed: the six `*_fs_highp` references (now
+`MixedPrecision`: the fp32 result beside the mediump `color` is mixcol M3's), `other_fsin_fs_none` and the random programs
+(`random_{fsin,fcos,flog2}_fs_mediump`: computed operands, other ops), and the `transc32` factoring for the vertex walk (step 2's
+kernels).
+
 ### 4.2 Step 1b: fp32 transcendentals of a lane
 
 Mesa: rows `sin cos tan log2 log pow exp2` (fs). The kernel is fp32 at both precisions; the fp16 detail is only the
@@ -477,6 +513,26 @@ kernel. Un-ignore the 21 vertex refs of the table (list in 3.1: `op_angle_{sin,c
 `cos`, `exp2`, `log2`, `pow` are byte-equal to the highp ones, so one lowering serves both. Risk: `tests/mali_vs_arith.rs`
 (`vsarith_*`: `vs_clamp` rules, `vsarith_182_fsat`), `mali_vs_fma.rs`, the glmark2 corpus (`fract(sqrt(..))`, `pow`): `vs_clamp`'s second-operand rule is the
 most pinned; `mali-vs-compare-clamp.md` section 3 and `mali-vs-alu-ops.md` hold its references. Needs 1b's `transc32`.
+
+**Landed (train 2), in part.** The highp `ceil` (`FROUND.f32.rtp`), `sign` (two `FCMP_OR.f32.lt.f1` and an `FADD.f32 a, b.neg`) and the
+`min`/`max`/`clamp` of two computed operands (plain `FMAX.f32`/`FMIN.f32`, in the walk's op arm before `vs_clamp`) are byte-equal:
+`op_common_{ceil,sign,min,max,clamp}_vs_highp` (29 cases). Their results are narrowed where the mediump `color` takes them (`vs_stored_sum`
+now knows `Fceil`, `Fmax`, `Fmin` beside `Fadd`). Mediump operands stay refused (step 6's fp16 words).
+
+The kernels landed too, as rows of `emit.rs` (`(Fsin|Fcos|Flog2|Fexp2, 32, 1)`: `fsincos`, `flog2`, `fexp2`; no envelope), with
+the walk's op arm making the nodes and `exp2(log2(a) * b)` the one `fpow`. `tan`'s `sin` and `cos` share the reduction and the
+table reads (`fsincos` reuses the block's instructions). Byte-equal: `op_angle_{sin,cos}_vs_{highp,mediump}`, `op_angle_tan_vs_highp`,
+`op_exponential_{exp2,log2,pow}_vs_{highp,mediump}`, `op_exponential_{exp,log}_vs_highp`, `random_fexp2_vs_none` (14 references).
+A mediump operation on a kernel's result, or a kernel of a computed mediump operand, stays `Arithmetic`: `op_angle_tan_vs_mediump`,
+`op_exponential_{exp,log}_vs_mediump` compiled to fp32 words where Mesa's tails are fp16 (step 6), so they are refused, not accepted.
+Not landed: `random_{flog2,fsin}_vs_none` (other ops of the program) and `other_fmin_vs`.
+
+The references are the scalar `float` case of each bucket. The `vec2`, `vec3` and `vec4` cases of the same operator suites were
+drawn with the drm-shim for this step and compared (HOST-ONLY, not committed): a highp result's narrowing stands after every lane's
+operation (`vs_narrow_assigned`: the vector's `f2fmp` at the assignment), a mediump lane's right after its kernel; `sign` is built on
+the vector (every lane's `0 < x`, then every `x < 0`, then the sums). With that, 66 of the 72 vector and scalar variants of `ceil sign
+min max clamp sin cos tan exp2 exp log2 log pow` that compile are byte-equal and none differs; the six that differed are refused:
+mediump `sin`/`cos` of a vec3 or vec4 and mediump `exp2`/`log2` of a vec4 (Mesa's lane order there is another).
 
 **Step 4 (fs-pairs + `min max clamp`, 216).** Widen the pair builder's admitted forms (`ADMITTED`, ~9807, and the arms at 9012,
 9345, 8391/8472 that raise `FsOperandForm`): a lane alone first in a sum, a uniform first (`op_binary_{add,sub}*`:

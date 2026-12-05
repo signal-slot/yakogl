@@ -316,9 +316,12 @@ def main():
     pairs, unresolved = g.gl_test_pairs()
     # Like precompiled.list: a site that links a source beside a buffer the case
     # fills with GLSL at run time has no pair to name (half the program exists
-    # only after the case runs), so it is skipped; the sites that hand a table
-    # of fragment shaders to a function are resolved (gl_test_pairs.table_arms).
-    unresolved = [u for u in unresolved if "half built at run time" not in u]
+    # only after the case runs), so it is skipped, and so is one that links it
+    # with GLSL the case writes inline (no tools/shaders file); the sites that
+    # hand a table of fragment shaders to a function are resolved
+    # (gl_test_pairs.table_arms).
+    unresolved = [u for u in unresolved
+                  if "half built at run time" not in u and "half inline GLSL" not in u]
     sym2file, twins = g.gen_gl_test_tables()
     arms, unresolved = gp.table_arms(unresolved)
     for vs, fs, how in arms:

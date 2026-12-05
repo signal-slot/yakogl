@@ -3,15 +3,17 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # HOST-ONLY measure of the dEQP-GLES2 cases the Mali online compiler refused
-# on the NanoPC-T6: every case whose refusals.tsv text in the board slices is a
-# compile refusal is run through deqp-gles2 on THIS HOST against the Mali back
+# on the NanoPC-T6: every case whose refusals.tsv text in the board slices the
+# board's extractor recorded (a compile refusal or a link refusal) is run
+# through deqp-gles2 on THIS HOST against the Mali back
 # end's library, which compiles and links every shader dEQP writes with the
 # compiler at the current tip. The .qpa keeps the shader sources and the info
 # logs; per case the first refusal is read from them, its family is named from
 # the refusal text and its shape from the refusing shader's source.
 #
 #   tools/mali/deqp-host-measure.sh [--out DIR] [--cts DIR] [--jobs N] [--chunk N]
-#                                   [--slice DIR]... [--filter STR] [--stage all|build|deqp|lib|run|extract]
+#                                   [--slice DIR]... [--cases FILE] [--filter STR]
+#                                   [--stage all|build|deqp|lib|run|extract]
 #
 # What it measures, and what it cannot
 # ------------------------------------
@@ -37,7 +39,10 @@
 #            <repo>/build/host-deqp-mali/ (reused when present); `deqp` and
 #            `lib` are its two halves alone
 #   run      the case list from the slices' refusals.tsv (the cases whose
-#            text holds "online shaderc: the code generator refused"), in
+#            text the board's own extractor records: "refused" or one of the
+#            library's link refusals, which lack that word; tools/cts/mali-deqp-run.sh),
+#            or every case of --cases FILE (for example tools/cts/gles2-mustpass.txt,
+#            the whole tree; the slices still give board.tsv), in
 #            fresh-process chunks as host-deqp-run.sh runs them (a chunk whose
 #            process stops early goes on in a fresh process), logs in OUT
 #   extract  measure.tsv, summary.md, shapes/ and the other outputs below
@@ -45,11 +50,15 @@
 # Output (OUT, default $TMPDIR/deqp-host-measure-<commit>; TMPDIR else /tmp):
 #   cases.txt        the case list, in mustpass order
 #   board.tsv        case, the board's status and its refusal text (the slices)
-#   c_NNN, c_NNN.qpa, c_NNN.out, c_NNN.r<k>.qpa  the chunks and their logs
+#   c_NNN, c_NNN.qpa, c_NNN.out, c_NNN.r<k>.qpa  the chunks and their logs;
+#                    a back-end refusal has no info log: its line is the
+#                    "yakogl-mali-refusal:" one in c_NNN.out, and extract
+#                    counts it (mali-deqp-tally.py's --per-case rule)
 #   c_NNN.crashed    only after a crash: "case<TAB>exit=N" per case a process
 #                    died in; the chunk goes on with the cases after it
 #   measure.tsv      per case: board status, board family, host status, the
-#                    refusing stage, host family, shape, the host refusal text
+#                    refusing stage (vs, fs, link or the back end's line 'be'),
+#                    host family, shape, the host refusal text
 #   summary.md       HOST-ONLY: per family a table of shapes with case counts
 #                    (Fail/NotSupported by the BOARD's status), an example case
 #                    and the count by stage; the families' totals; the cases
@@ -63,12 +72,35 @@
 #   not-reproduced.tsv  cases whose host first refusal is not the board's
 #   shapes/<family>_<shape>.vert|.frag  one representative pair per shape,
 #                    verbatim from the .qpa (plus .case naming the case)
+#   programs.tsv     every program of every case that logs both sources
+#                    (whatever its outcome): "<program>\t<case>", one row per
+#                    program and case, in case order; programs/<program>.vert
+#                    and .frag hold the two sources (each ending in a newline),
+#                    <program> the first 16 hex digits of the SHA-256 of
+#                    "<vs>\0<fs>" of those texts (one file pair
+#                    per distinct text). The input of tools/mali/corpus_diff.py.
 #   commit           the tip, the CTS commit and the command line
+#
+# The CTS tree
+# ------------
+# The tree is DEQP_WORK, else --cts DIR, else <deps>/VK-GL-CTS-host (<deps> is
+# $CONNECTED_DEPS_DIR, as tools/cts/deps-env.sh --layout prints it). Before the
+# `build`/`deqp`/`all` stages the script makes it complete by itself, so a
+# machine without it needs no hand work: a shallow (depth 1), blobless, sparse
+# (no doc/, android/) fetch of VK-GL-CTS 93bca01 from GitHub, or from
+# $DEPS/VK-GL-CTS when that has the commit; `python3 external/fetch_sources.py`;
+# `git apply tools/cts/cts-yakogl-target.patch` (the one patch the host build
+# needs; uncommitted, as cts-build.sh does). Each step is skipped when its
+# result is there, so a half-made tree is finished, not redone. The last step
+# writes the stamp <tree>/.yakogl-host-prepared (the commit and the patch's
+# sha256); a tree with a matching stamp, or one that already has the yakogl
+# target and the external sources (zlib, spirv-tools, glslang) (a hand-made DEQP_WORK), is reused untouched
+# with no network access. A fresh tree needs git, python3 and network.
 #
 # Environment:
 #   DEQP_WORK  VK-GL-CTS checkout with external sources and the yakogl target
-#              (tools/cts/deps.toml); else <deps>/VK-GL-CTS of
-#              tools/cts/deps-env.sh --layout. --cts overrides.
+#              (tools/cts/deps.toml); else <deps>/VK-GL-CTS-host, prepared as
+#              above when missing or incomplete. --cts overrides.
 #   JOBS       chunks in parallel (default nproc - 1); CHUNK cases per
 #              process (default 100)
 set -euo pipefail
@@ -77,14 +109,13 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 me=deqp-host-measure
 CTS_COMMIT=93bca01861b0e3ef3c387027a9791e6d065f900c
-REFUSED='online shaderc: the code generator refused'
 
 usage() {
-	sed -n '13,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+	sed -n '14,17p' "$0" | sed 's/^# \{0,1\}//' >&2
 	exit 2
 }
 
-out= cts=${DEQP_WORK:-} stage=all filter=
+out= cts=${DEQP_WORK:-} stage=all filter= caselist=
 jobs=${JOBS:-$(( $(nproc) > 1 ? $(nproc) - 1 : 1 ))}
 chunk=${CHUNK:-100}
 slices=()
@@ -96,8 +127,9 @@ while [ $# -gt 0 ]; do
 	--chunk) chunk=${2:?--chunk needs a number}; shift 2 ;;
 	--slice) slices+=("${2:?--slice needs a directory}"); shift 2 ;;
 	--filter) filter=${2:?--filter needs a string}; shift 2 ;;
+	--cases) caselist=$(realpath "${2:?--cases needs a file}"); shift 2 ;;
 	--stage) stage=${2:?--stage needs all|build|run|extract}; shift 2 ;;
-	-h | --help) sed -n '5,60p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+	-h | --help) sed -n '5,105p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 	*) echo "$me: unknown argument '$1'" >&2; usage ;;
 	esac
 done
@@ -106,7 +138,7 @@ case $stage in all | build | deqp | lib | run | extract) ;;
 
 if [ -z "$cts" ]; then
 	deps=$("$REPO/tools/cts/deps-env.sh" --layout 2>/dev/null || true)
-	cts=${deps:-$HOME/.local/share/connected/deps/yakogl}/VK-GL-CTS
+	cts=${deps:-$HOME/.local/share/connected/deps/yakogl}/VK-GL-CTS-host
 fi
 [ "${#slices[@]}" -gt 0 ] || slices=("$REPO"/tools/cts/log/2026-11-15-t6-gles2-S{1,2,3,4}-37305608)
 COMMIT=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
@@ -122,8 +154,46 @@ SURFACE=${DEQP_SURFACE:-256}
 
 echo "$me: tip $COMMIT, CTS $cts, out $out (HOST-ONLY: compile and link outcomes only)"
 
+# ---- 0. the CTS tree: prepared when missing or incomplete -------------------
+prepare_cts() {
+	local patch=$REPO/tools/cts/cts-yakogl-target.patch want
+	want="$CTS_COMMIT $(sha256sum "$patch" | cut -d' ' -f1)"
+	if [ -f "$cts/.yakogl-host-prepared" ] && [ "$(cat "$cts/.yakogl-host-prepared")" = "$want" ]; then
+		return 0
+	fi
+	if [ -f "$cts/targets/yakogl/yakogl.cmake" ] && [ -d "$cts/external/zlib/src" ] &&
+	   [ -d "$cts/external/spirv-tools/src/source" ] && [ -d "$cts/external/glslang/src" ]; then
+		return 0	# a complete tree made by hand: untouched
+	fi
+	echo "$me: preparing $cts (VK-GL-CTS ${CTS_COMMIT:0:7})"
+	mkdir -p "$cts"
+	if [ ! -e "$cts/.git" ]; then
+		local deps src=
+		deps=$("$REPO/tools/cts/deps-env.sh" --layout 2>/dev/null || true)
+		[ -z "$deps" ] || src=$deps/VK-GL-CTS
+		git init -q "$cts"
+		if [ -n "$src" ] && git -C "$src" cat-file -e "$CTS_COMMIT^{commit}" 2>/dev/null; then
+			git -C "$cts" remote add origin "$src"
+		else
+			git -C "$cts" remote add origin https://github.com/KhronosGroup/VK-GL-CTS
+		fi
+	fi
+	if ! git -C "$cts" cat-file -e "$CTS_COMMIT^{commit}" 2>/dev/null; then
+		git -C "$cts" fetch -q --depth 1 --filter=blob:none origin "$CTS_COMMIT"
+	fi
+	git -C "$cts" sparse-checkout set --no-cone '/*' '!/doc' '!/android'
+	git -C "$cts" checkout -q --detach "$CTS_COMMIT"
+	# fetch_sources.py skips what is there, so a cut one is finished
+	(cd "$cts" && python3 external/fetch_sources.py)
+	if [ ! -f "$cts/targets/yakogl/yakogl.cmake" ]; then
+		git -C "$cts" apply "$patch"
+	fi
+	echo "$want" > "$cts/.yakogl-host-prepared"
+}
+
 # ---- 1. deqp-gles2 for the host --------------------------------------------
 build_deqp() {
+	prepare_cts
 	[ -f "$cts/targets/yakogl/yakogl.cmake" ] || {
 		echo "$me: $cts has no yakogl target (tools/cts/cts-build.sh applies cts-yakogl-target.patch)" >&2; exit 1; }
 	[ -d "$cts/external/zlib/src" ] || {
@@ -233,8 +303,9 @@ extern void osal_set_ops(const struct osal_ops *ops);
 #define HM_KEEP_BYTES (512u << 10)
 #define OSAL_QUERY_MALI_GPU 15u
 #define OSAL_QUERY_MALI_TILER_HEAP 16u
+/* src/osal/osal_internal.h's layout (20 bytes since core_features) */
 struct osal_mali_gpu {
-	uint32_t gpu_id, tiler_features, cs_reg_count, unpreserved_cs_reg_count;
+	uint32_t gpu_id, tiler_features, cs_reg_count, unpreserved_cs_reg_count, core_features;
 };
 struct osal_mali_heap {
 	uint64_t ctx_gpu, first_chunk_gpu;
@@ -283,7 +354,7 @@ static int hm_query(uint32_t what, void *out, size_t out_sz)
 	if (what == OSAL_QUERY_MALI_GPU) {
 		static const struct osal_mali_gpu gpu = {
 			.gpu_id = 0xa8670005u, .tiler_features = 0x809,
-			.cs_reg_count = 96, .unpreserved_cs_reg_count = 4,
+			.cs_reg_count = 96, .unpreserved_cs_reg_count = 4, .core_features = 0,
 		};
 
 		if (!out || out_sz != sizeof(gpu))
@@ -396,28 +467,40 @@ run_cases() {
 		[ -f "$s/refusals.tsv" ] && [ -f "$s/results.tsv" ] ||
 			{ echo "$me: $s is not a slice (no refusals.tsv and results.tsv)" >&2; exit 1; }
 	done
-	# board.tsv: case, status, refusal text, for every case whose refusal is
-	# a compile refusal (link refusals quote the compile refusal too).
-	awk -F'\t' -v OFS='\t' -v want="$REFUSED" '
+	# board.tsv: case, status, refusal text, for every case the board's own
+	# extractor refused: an info log with 'refused' or one of the library's
+	# link refusals, which lack that word (the rule of mali-deqp-run.sh's
+	# qpa_refusal; its LINK_REFUSAL forms, inlined here and as a pattern in
+	# the extract below).
+	awk -F'\t' -v OFS='\t' '
 		FNR == 1 {next}
 		FILENAME ~ /results\.tsv$/ {st[$1] = $2; next}
-		index($2, want) {ref[$1] = $2}
+		index($2, "refused") || index($2, "is not lowered yet") ||
+		index($2, "(a back-end defect)") || index($2, "Valhall back end defect") ||
+		index($2, "Valhall: the scratch arena ran out") ||
+		index($2, "Valhall: a shader with more than 65535 uniform rows") ||
+		index($2, "not compiled by the in-process compiler") {ref[$1] = $2}
 		END {for (c in ref) print c, (c in st ? st[c] : "?"), ref[c]}' \
 		$(for s in "${slices[@]}"; do echo "$s/results.tsv" "$s/refusals.tsv"; done) | sort > "$out/board.tsv"
-	# in mustpass order
-	awk -F'\t' 'FNR == NR {want[$1] = 1; next} ($0 in want)' "$out/board.tsv" "$MUSTPASS" > "$out/cases.txt"
+	# in mustpass order; --cases: that list as it is
+	if [ -n "$caselist" ]; then
+		[ -f "$caselist" ] || { echo "$me: no case list $caselist" >&2; exit 1; }
+		grep -v '^[[:space:]]*\(#\|$\)' "$caselist" > "$out/cases.txt" || true
+	else
+		awk -F'\t' 'FNR == NR {want[$1] = 1; next} ($0 in want)' "$out/board.tsv" "$MUSTPASS" > "$out/cases.txt"
+	fi
 	if [ -n "$filter" ]; then
 		grep -F -- "$filter" "$out/cases.txt" > "$out/cases.filtered" || true
 		mv "$out/cases.filtered" "$out/cases.txt"
 	fi
 	n=$(wc -l < "$out/cases.txt")
 	[ "$n" -gt 0 ] || { echo "$me: no case to run" >&2; exit 1; }
-	echo "$me: $n refused case(s) of ${#slices[@]} slice(s) ($(wc -l < "$out/board.tsv") in board.tsv)"
+	echo "$me: $n case(s)${caselist:+ of $caselist} (${#slices[@]} slice(s), $(wc -l < "$out/board.tsv") refused cases in board.tsv)"
 	(cd "$out" && split -l "$chunk" -d -a 3 cases.txt c_)
 	{
 		echo "tip=$COMMIT"
 		echo "cts=$(git -C "$cts" rev-parse HEAD 2>/dev/null || echo "$CTS_COMMIT")"
-		echo "command=$0 --out $out --cts $cts --jobs $jobs --chunk $chunk${filter:+ --filter $filter}"
+		echo "command=$0 --out $out --cts $cts --jobs $jobs --chunk $chunk${caselist:+ --cases $caselist}${filter:+ --filter $filter}"
 		echo "slices=${slices[*]}"
 		echo "library=$LIB (osal-linux gpu-mali shaderc-online no-shader-table report-es2)"
 	} > "$out/commit"
@@ -435,6 +518,33 @@ from collections import Counter, OrderedDict
 
 out, repo = sys.argv[1], sys.argv[2]
 REFUSED = 'online shaderc: the code generator refused'
+# The board tools' refusal rules (tools/cts/mali-deqp-run.sh qpa_refusal and
+# mali-deqp-tally.py --per-case; keep the three equal). A link refusal of the
+# library carries no word 'refused' (#11309): LINK_REFUSAL names its forms
+# after 'online shaderc: '. A back-end refusal reaches no info log at all:
+# CASE_LINE and MALI_REFUSAL read its line from the chunk's c_NNN.out.
+LINK_REFUSAL = re.compile(
+    r"\bonline shaderc: [^\n]*?(?:\bis not lowered yet\b|\(a back-end defect\)"
+    r"|\bValhall back end defect\b|\bValhall: the scratch arena ran out\b"
+    r"|\bValhall: a shader with more than 65535 uniform rows\b"
+    r"|\bnot compiled by the in-process compiler\b)")
+LOG_REFUSAL = re.compile(r"\brefused\b")
+CASE_LINE = re.compile(r"Test case '([^']+)'")
+MALI_REFUSAL = re.compile(r"yakogl-mali-refusal:\s+(-?\d+)\s*(.*\S)?")
+
+def normalize(detail):
+    """mali-deqp-tally.py's normalize (a cause without the case's own parts);
+    keep them equal."""
+    d = re.sub(r"dEQP-[A-Za-z0-9_.]+", "<case>", detail)
+    d = re.sub(r"'[^']*'|\"[^\"]*\"", "<name>", d)
+    d = re.sub(r"0x[0-9a-fA-F]+", "<hex>", d)
+    d = re.sub(r"-?\d+(?:\.\d+)?", "#", d)
+    return re.sub(r"\s+", " ", d).strip() or "-"
+
+def refused_in(text):
+    """qpa_refusal's rule for an info or link log: the library's word 'refused'
+    or one of its link forms."""
+    return bool(text) and (LOG_REFUSAL.search(text) or LINK_REFUSAL.search(text))
 
 # ---- the families: the refusal text's key, in the order of the plan ----------
 # (family, taken by plan #377?, key substring of the Mali(Valhall: ...) text)
@@ -494,13 +604,23 @@ for fam, taken, _ in FAMILIES:
     TAKEN.setdefault(fam, taken)
 
 def family_of(text):
-    """The family of a refusal text ('' when it is not a compile refusal)."""
-    if not text or REFUSED not in text:
+    """The family of a refusal text ('' when it is not a refusal): a compile
+    family below, 'link' for the library's link refusals (they name no
+    compile family) and 'other' for a refusal that names none. A back-end
+    line's reason is 'back_end', named by the caller (family_of never sees
+    it: it holds no 'online shaderc: ' text)."""
+    if not text:
         return ''
-    for fam, _, key in FAMILIES:
-        if key in text:
-            return fam
-    return 'other'
+    if REFUSED in text:
+        for fam, _, key in FAMILIES:
+            if key in text:
+                return fam
+        return 'other'
+    if LINK_REFUSAL.search(text):
+        return 'link'
+    if LOG_REFUSAL.search(text):
+        return 'other'
+    return ''
 
 def stage_of(text):
     m = re.search(r'refused this (vertex|fragment) shader', text or '')
@@ -508,11 +628,21 @@ def stage_of(text):
 
 def short(text):
     """The Mali(Valhall: ...) part, cut at 'is not lowered' (a board text
-    longer than the info log dEQP reads ends cut: same_refusal allows it)."""
+    longer than the info log dEQP reads ends cut: same_refusal allows it).
+    A link refusal ends in the case's own varying; the text groups without
+    it (mali-deqp-tally.py's refusal_cause leaves it out)."""
     m = re.search(r'Mali\(Valhall: (.*)', text or '')
     t = m.group(1) if m else (text or '')
+    t = re.sub(r" \('[^']*'\)\s*$", '', t)
     t = t.split(' is not lowered')[0].rstrip(')')
     return t.strip()
+
+def link_why(text):
+    """The reason of a link refusal, 'online shaderc: ' and the case's own
+    varying left out (the tally's 'refused, link: <why>' cause)."""
+    m = re.search(r'online shaderc: (.*)', text or '')
+    w = (m.group(1) if m else (text or '')).split('\n')[0]
+    return re.sub(r" \('[^']*'\)\s*$", '', w).strip() or 'link'
 
 def same_refusal(host, board):
     """The host's and the board's texts name the same refusal of the same
@@ -766,6 +896,26 @@ for q in sorted(f for f in os.listdir(out) if f.startswith('c_') and f.endswith(
     for i in range(1, len(parts), 2):
         cases[parts[i]] = parse_case(parts[i + 1])
 
+# the back end's refusals: 'yakogl-mali-refusal: <errno> <reason>' lines in
+# the chunks' c_NNN.out (stdout and stderr merged), each owned by the last
+# dEQP "Test case '<case>'" line before it, the case's first line: the
+# --per-case rule and patterns of mali-deqp-tally.py. A back-end refusal
+# raises no GL error dEQP logs to an info log, so without this the case reads
+# as 'no refusal on the host' (docs/es2-cts-failures.md M.1 row 17).
+beref = {}
+for q in sorted(f for f in os.listdir(out) if re.fullmatch(r'c_\d+\.out', f)):
+    cur = None
+    with open(os.path.join(out, q), errors='replace') as f:
+        for ln in f:
+            m = CASE_LINE.search(ln)
+            if m:
+                cur = m.group(1)
+                continue
+            m = MALI_REFUSAL.search(ln)
+            if m and cur is not None and cur not in beref:
+                why = (m.group(2) or 'errno').strip()
+                beref[cur] = 'errno %s' % m.group(1) if why == 'errno' else why
+
 # the cases a process died in (run_chunk's c_NNN.crashed): their own 'crash' row
 crashed = OrderedDict()
 for q in sorted(f for f in os.listdir(out) if re.fullmatch(r'c_\d+\.crashed', f)):
@@ -789,12 +939,37 @@ def first_refusal(programs):
     compiled it too (both shaders are compiled before the link), else ''."""
     for vs, fs, vl, fl, link in programs:
         for stage, log, src, other, olog in (('vs', vl, vs, fs, fl), ('fs', fl, fs, vs, vl)):
-            if REFUSED in log:
-                return stage, log, src, other, (olog if REFUSED in olog else '')
-        if REFUSED in link:
+            if refused_in(log):
+                return stage, log, src, other, (olog if refused_in(olog) else '')
+        if refused_in(link):
             st = stage_of(link)
             return st or 'link', link, (vs if st == 'vs' else fs), (fs if st == 'vs' else vs), ''
     return '', '', '', '', ''
+
+# every program that logs both sources, for tools/mali/corpus_diff.py:
+# programs/<program>.vert|.frag once per distinct text, programs.tsv one row
+# per program and case (a case's repeated program once)
+import hashlib
+pdir = os.path.join(out, 'programs')
+os.makedirs(pdir, exist_ok=True)
+with open(os.path.join(out, 'programs.tsv'), 'w') as ptsv:
+    ptsv.write('program\tcase\n')
+    written = set()
+    for c in order:
+        seen = set()
+        for vs, fs, _vl, _fl, _link in cases.get(c, ('', []))[1]:
+            if not vs or not fs:
+                continue
+            vs, fs = (s if s.endswith('\n') else s + '\n' for s in (vs, fs))
+            key = hashlib.sha256((vs + '\0' + fs).encode()).hexdigest()[:16]
+            if key not in written:
+                for ext, s in (('.vert', vs), ('.frag', fs)):
+                    with open(os.path.join(pdir, key + ext), 'w') as f:
+                        f.write(s)
+                written.add(key)
+            if key not in seen:
+                seen.add(key)
+                ptsv.write('%s\t%s\n' % (key, c))
 
 rows = []
 shapes = OrderedDict()
@@ -814,20 +989,31 @@ for c in order:
         continue
     status, programs = cases[c]
     stage, text, src, other, ntext = first_refusal(programs)
-    hfam = family_of(text)
+    if not text and c in beref:
+        # the refusal raised no info log: it is the back end's line alone
+        stage, text = 'be', beref[c]
+    hfam = 'back_end' if stage == 'be' else family_of(text)
     if not text:
         rows.append((c, bst, bfam, status, '', '', '', '', ''))
-        m = RE_RESULT.search('')
-        notrep.append((c, bst, bfam, 'no compile refusal on the host (dEQP %s)' % status, short(btext)))
+        notrep.append((c, bst, bfam, 'no refusal on the host (dEQP %s)' % status, short(btext)))
         continue
-    shape = shape_of(hfam, src, text, stage, c, other) if TAKEN.get(hfam, False) else ('367' if hfam.startswith('367') else 'other')
+    if hfam == 'link':
+        shape = normalize(link_why(text))
+    elif hfam == 'back_end':
+        shape = normalize(text)
+    elif TAKEN.get(hfam, False):
+        shape = shape_of(hfam, src, text, stage, c, other)
+    else:
+        shape = '367' if hfam.startswith('367') else 'other'
     if not same_refusal(text, btext):
         notrep.append((c, bst, bfam, 'host refusal differs: %s %s' % (stage, short(text)), short(btext)))
     nfam = family_of(ntext)
     rows.append((c, bst, bfam, status, stage, hfam, shape, short(text), nfam))
-    for ext, s in (('.vert', src if stage == 'vs' else other), ('.frag', src if stage == 'fs' else other)):
-        with open(os.path.join(srcdir, c + ext), 'w') as f:
-            f.write(s if not s or s.endswith('\n') else s + '\n')
+    if stage in ('vs', 'fs'):
+        for ext, s in (('.vert', src if stage == 'vs' else other),
+                       ('.frag', src if stage == 'fs' else other)):
+            with open(os.path.join(srcdir, c + ext), 'w') as f:
+                f.write(s if not s or s.endswith('\n') else s + '\n')
     k = (hfam, shape)
     d = shapes.setdefault(k, {'cases': 0, 'Fail': 0, 'NotSupported': 0, 'other_status': 0,
                               'stages': Counter(), 'moved': 0, 'next': Counter(), 'groups': Counter(),
@@ -877,14 +1063,20 @@ with open(os.path.join(sd, 'index.tsv'), 'w') as idx:
         idx.write('%s\t%s\t%s\t%d\t%d\t%d\t%s\n' % (fam, shape, owner_of(fam, shape), d['cases'], d['Fail'], d['NotSupported'], d['example']))
 
 # summary.md
-fam_order = list(TAKEN.keys()) + ['other']
+# families the FAMILIES table does not list ('link', 'back_end', ...) come
+# after them, in first-seen order
+extra_fams = []
+for (fam, _shape) in shapes:
+    if fam not in TAKEN and fam != 'other' and fam not in extra_fams:
+        extra_fams.append(fam)
+fam_order = list(TAKEN.keys()) + extra_fams + ['other']
 tot = Counter(); totF = Counter(); totN = Counter()
 for (fam, shape), d in shapes.items():
     tot[fam] += d['cases']; totF[fam] += d['Fail']; totN[fam] += d['NotSupported']
 def fmt_counter(cnt, n=3):
     return ', '.join('%s %d' % (k, v) for k, v in cnt.most_common(n))
 with open(os.path.join(out, 'summary.md'), 'w') as f:
-    f.write('HOST-ONLY: %d cases asked, %d began on the host, %d with a compile refusal on the host, %d not reproduced.\n\n'
+    f.write('HOST-ONLY: %d cases asked, %d began on the host, %d with a refusal on the host (compile, link or back end), %d not reproduced.\n\n'
             % (len(order), sum(1 for c in order if c in cases), sum(1 for r in rows if r[5]), len(notrep)))
     f.write('| Family | Owner | Cases (HOST-ONLY) | Fail (board) | NotSupported (board) |\n|---|---|---:|---:|---:|\n')
     for fam in fam_order:

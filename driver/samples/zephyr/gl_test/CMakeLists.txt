@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # gl_test: the one GL suite image for the Verdin AM62P (PowerVR), the Verdin
 # iMX8M Plus and Armadillo-X2 (Vivante GC7000UL), the STM32MP257F-DK's A35
-# (Vivante GCNanoUltra31), the Raspberry Pi 4 (V3D) and the NanoPC-T6
-# (Mali-G610).
+# (Vivante GCNanoUltra31), the Raspberry Pi 4 (V3D), the NanoPC-T6
+# (Mali-G610) and the Verdin iMX95 (Mali-G310, built only).
 # tools/pvrlab/gl_test.c is the on-silicon GL test suite of the Linux harness;
 # the same source runs here (printk instead of pr_info). The board is chosen by
 # the Zephyr board (-b) only; there is no per-board option here. What differs
@@ -44,6 +44,11 @@ if(BOARD MATCHES "^stm32mp257f_dk")
   set(EXTRA_CONF_FILE "${PVR_REPO}/zephyr/lib/board/stm32mp2/app.conf" ${EXTRA_CONF_FILE})
 endif()
 
+# The Verdin iMX95's A55: the board layer's app.conf and app.overlay, then
+# verdin_imx95.conf here (read-back only, no panel unless asked), as the deqp
+# sample takes them (../common/verdin_imx95.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/../common/verdin_imx95.cmake")
+
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(gl_test)
 
@@ -74,7 +79,42 @@ if(GL_TEST_ES100)
   message(STATUS "gl_test: GL ES 1.00 shader set (GL_TEST_ES100=ON)")
 endif()
 
-if(CONFIG_YAKOGL_GPU_V3D)
+if(CONFIG_YAKOGL_GPU_V3D71)
+  # ---- Raspberry Pi 5, V3D 7.1 ----------------------------------------------
+  # The 7.1 table (docs/notes/v3d71-gl-table.md) through the same GL core and
+  # in-process compiler. No screen: the console is the board's UART. The
+  # board layer (YAKOGL_GPU_V3D71 selects YAKOGL_RPI5_WDOG and
+  # YAKOGL_RPI5_MBOX, driver/zephyr/lib/board) builds
+  # driver/zephyr/lib/board/rpi4/rpi_wdog.c and
+  # driver/zephyr/lib/board/rpi4/rpi_mbox.c, so this branch adds neither; the
+  # watchdog's hold is
+  # YAKOGL_RPI5_WDOG_HOLD_S (boards/rpi_5.conf, the Kconfig).
+  if(NOT CONFIG_YAKOGL_RPI5_WDOG OR NOT CONFIG_YAKOGL_RPI5_MBOX)
+    message(FATAL_ERROR "gl_test: CONFIG_YAKOGL_RPI5_WDOG and CONFIG_YAKOGL_RPI5_MBOX are off (YAKOGL_GPU_V3D71 selects them)")
+  endif()
+  execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
+                  OUTPUT_VARIABLE V3D_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE
+                  ERROR_QUIET RESULT_VARIABLE describe_rc)
+  if(NOT describe_rc EQUAL 0 OR V3D_BUILD STREQUAL "")
+    set(V3D_BUILD "unknown")
+  endif()
+  target_compile_definitions(app PRIVATE V3D_BUILD="${V3D_BUILD}")
+
+  target_sources(app PRIVATE src/main_rpi5.c)
+  # gl_test.c reaches zephyr_v3d.h (osal_v3d_mem_used, ...) only through
+  # case 140's include, which a 7.1 build leaves out (tfu140); the 7.1 OSAL
+  # (zephyr_v3d71.c) defines the same instruments, so declare them here.
+  set_source_files_properties("${PVR_REPO}/tools/pvrlab/gl_test.c" PROPERTIES
+    COMPILE_OPTIONS "-include;${YAKOGL_DIR}/src/osal/zephyr_v3d.h")
+  target_include_directories(app PRIVATE
+    "${PVR_REPO}/zephyr/lib/board/rpi4"             # rpi_mbox.h, rpi_wdog.h
+    "${PVR_REPO}/src/v3d"
+    "${YAKOGL_DIR}/tools/v3d")                      # tex_linear_case.h (case 109)
+
+  # The GL ES 1.00 shader set, always: as the Pi 4.
+  target_compile_definitions(app PRIVATE GL_TEST_ES100=1)
+  target_compile_definitions(app PRIVATE GL_TEST_VTL_PASSES=${CONFIG_V3D_GL_TEST_VTL_PASSES})
+elseif(CONFIG_YAKOGL_GPU_V3D)
   # ---- Raspberry Pi 4, V3D 4.2 ---------------------------------------------
   # Through YakoGL's GL core, its in-process compiler and its V3D backend
   # (docs/online-shaderc/v3d-backend.md, "M6 step B"). The board support (the
@@ -131,28 +171,37 @@ elseif(CONFIG_YAKOGL_GPU_VIVANTE AND CONFIG_YAKOGL_STM32MP2)
     "${YAKOGL_DIR}/src/vivante"
     "${PVR_REPO}/src/vivante")
 elseif(CONFIG_YAKOGL_GPU_MALI)
-  # ---- NanoPC-T6, Mali-G610 ------------------------------------------------
+  # ---- NanoPC-T6, Mali-G610; Verdin iMX95, Mali-G310 -----------------------
   # Through YakoGL's GL core, its in-process compiler and its Mali backend on
   # the OSAL src/osal/zephyr_mali.c (our own kernel side, board::nanopc_t6_osal).
-  # The board glue (WDT0, the early banner, the PSCI reset back into Armbian)
-  # is driver/zephyr/lib/board/nanopc_t6, in every nanopc_t6 image.
-  if(NOT CONFIG_YAKOGL_NANOPC_T6)
-    message(FATAL_ERROR "gl_test: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6)")
+  # The board glue (the T6: WDT0, the early banner, the PSCI reset back into
+  # Armbian, driver/zephyr/lib/board/nanopc_t6; the Verdin iMX95: WDOG3, the
+  # GPU's SCMI power-on and the board layer's end, driver/zephyr/lib/board/
+  # verdin_imx95) is in every image of its board. src/main_mali.c is the one
+  # main of both; the build string's define is the board's (T6_GL_TEST_BUILD,
+  # VI95_GL_TEST_BUILD: tools/board.sh reads it by that name).
+  if(CONFIG_YAKOGL_NANOPC_T6)
+    set(_mali_build T6_GL_TEST_BUILD)
+  elseif(CONFIG_YAKOGL_BOARD_VERDIN_IMX95)
+    set(_mali_build VI95_GL_TEST_BUILD)
+  else()
+    message(FATAL_ERROR "gl_test: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6) "
+                        "or the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95)")
   endif()
   execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
-                  OUTPUT_VARIABLE T6_GL_TEST_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE
+                  OUTPUT_VARIABLE ${_mali_build} OUTPUT_STRIP_TRAILING_WHITESPACE
                   ERROR_QUIET RESULT_VARIABLE describe_rc)
-  if(NOT describe_rc EQUAL 0 OR T6_GL_TEST_BUILD STREQUAL "")
-    set(T6_GL_TEST_BUILD "unknown")
+  if(NOT describe_rc EQUAL 0 OR "${${_mali_build}}" STREQUAL "")
+    set(${_mali_build} "unknown")
   endif()
-  target_compile_definitions(app PRIVATE T6_GL_TEST_BUILD="${T6_GL_TEST_BUILD}")
-  message(STATUS "gl_test (nanopc_t6) build: ${T6_GL_TEST_BUILD}")
+  target_compile_definitions(app PRIVATE ${_mali_build}="${${_mali_build}}")
+  message(STATUS "gl_test (${BOARD}) build: ${${_mali_build}}")
 
   # The CSF firmware, driver/src/fw/mali_csffw_blob.h (driver/tools/mkmalifw.sh;
   # gitignored, never committed), is embedded by the board glue
-  # (driver/zephyr/lib/board/nanopc_t6/nanopc_t6_mali.c): the build stops at
-  # its include without it.
-  target_sources(app PRIVATE src/main_nanopc_t6.c)
+  # (nanopc_t6_mali.c, verdin_imx95_mali.c): the build stops at its include
+  # without it.
+  target_sources(app PRIVATE src/main_mali.c)
 
   # The GL ES 1.00 shader set, always: the in-process compiler is the Mali's
   # only shader back end (as panthor-gltest builds gl_test.c, and the V3D).

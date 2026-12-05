@@ -75,20 +75,22 @@ fn gm2_constfold_3_negzero_weight_matches_its_reference() {
     mali_ref::assert_matches_unset("gm2_constfold_3");
 }
 
+/// glmark2's desktop blur, non-separable (9 taps, `t * K1 * K1`): each
+/// pair's `fmul(#a, fmul(b, #c))` is `fmul(fmul(a, c), b)`
+/// (nir_opt_algebraic.py:2406), the two constants folded at fp16 (nir_fs.rs
+/// `walk_nodes`; plan #387 mali-train-fsunires, step FR1).
+#[test]
+fn gm2_constfold_4_blur_both_matches_its_reference() {
+    mali_ref::assert_matches_unset("gm2_constfold_4");
+}
+
 /// The shapes with no byte-equal lowering yet stay refused: a step that is
 /// a mediump uniform (gm2_texmulti_4, `FMA.v2f16` of `vec2(3u, 0)` by
-/// `(-1, 1)` in Mesa) and terrain's tilt-shift, its step computed from the
-/// varying (gm2_texmulti_5, _6, whose centre tap Mesa also moves); the
-/// non-separable blur's `t * K1 * K1` (gm2_constfold_4) is the
-/// constant-product gap, Mesa folding the two inexact constants.
+/// `(-1, 1)` in Mesa). Terrain's tilt-shift (gm2_texmulti_5, _6) is
+/// byte-equal (`tests/mali_terrain_fs.rs`).
 #[test]
 fn the_unmeasured_forms_stay_refused() {
-    let pins = [
-        ("gm2_texmulti_4", MULTI),
-        ("gm2_texmulti_5", MULTI),
-        ("gm2_texmulti_6", MULTI),
-        ("gm2_constfold_4", "a constant product in a shape Mesa's algebraic rules move or fold"),
-    ];
+    let pins = [("gm2_texmulti_4", MULTI)];
     let moved: Vec<String> = pins.iter().filter_map(|(n, t)| mali_ref::refusal_change(n, t)).collect();
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }

@@ -28,33 +28,28 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal (or that were byte-equal when
 /// drawn), without the `deqp_intval5_` prefix.
-const LOWERED: &[&str] = &[];
+const LOWERED: &[&str] = &[
+    "c_bool3",
+    "c_bool_not",
+    "c_bvec2",
+    "c_bvec3",
+    "c_bvec4",
+    "c_int3",
+    "c_int_k",
+    "c_int_lt",
+    "c_int_two",
+    "c_ivec4",
+    "light_amount_2_2",
+    "mask1632",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
 
 /// Every ignored reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    ("c_bool3", TEXT_INT),
-    ("c_bool_not", TEXT_INT),
-    ("c_bvec2", TEXT_LANE),
-    ("c_bvec3", TEXT_LANE),
-    ("c_bvec4", TEXT_LANE),
-    ("c_int3", TEXT_INT),
-    ("c_int_k", TEXT_LANE),
-    ("c_int_lt", TEXT_LANE),
-    ("c_int_two", TEXT_INT),
-    ("c_ivec4", TEXT_LANE),
-    ("light_amount_0_16", TEXT_CONST),
-    ("light_amount_2_2", TEXT_CONST),
-    ("mask1632", TEXT_INT),
-];
+const REFUSED: &[(&str, &str)] = &[("light_amount_0_16", TEXT_UBO)];
 
-const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
-const TEXT_LANE: &str =
-    "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-const TEXT_CONST: &str =
-    "Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet";
+const TEXT_UBO: &str = "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 
 /// The words of each reference's `fs.fragment` region (Mesa's fragment
 /// program, the tail and the blend branch included).
@@ -76,70 +71,60 @@ const FS_WORDS: &[(&str, usize)] = &[
 
 /// `u_a && u_b && u_c` of three `uniform bool`s (the scalar three-mask `iand`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_bool3() {
     mali_ref::assert_matches("deqp_intval5_c_bool3");
 }
 
 /// `!u_a && u_b` and `!u_b` of `uniform bool`s.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_bool_not() {
     mali_ref::assert_matches("deqp_intval5_c_bool_not");
 }
 
 /// `u_a == bvec2(..)` of a `uniform bvec2`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_bvec2() {
     mali_ref::assert_matches("deqp_intval5_c_bvec2");
 }
 
 /// `u_a == bvec3(..)` of a `uniform bvec3`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_bvec3() {
     mali_ref::assert_matches("deqp_intval5_c_bvec3");
 }
 
 /// `u_a == bvec4(..)` of a `uniform bvec4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_bvec4() {
     mali_ref::assert_matches("deqp_intval5_c_bvec4");
 }
 
 /// `(u_a == -9) && (u_b == 2) && (u_c == -2)` of three `uniform int`s (the three-mask `iand`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_int3() {
     mali_ref::assert_matches("deqp_intval5_c_int3");
 }
 
 /// `u == 4`, `u == 9`, `u == 17` of `uniform int`s (the byte-immediate table, k = 4 and up).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_int_k() {
     mali_ref::assert_matches("deqp_intval5_c_int_k");
 }
 
 /// `u_a < u_b` and `u_a >= 3` of `uniform int`s.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_int_lt() {
     mali_ref::assert_matches("deqp_intval5_c_int_lt");
 }
 
 /// `(u_a == 2) && (u_b == -3)` of two `uniform int`s.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_int_two() {
     mali_ref::assert_matches("deqp_intval5_c_int_two");
 }
 
 /// `u_a == ivec4(-1, 8, -4, 10)` of a `uniform ivec4`.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn c_ivec4() {
     mali_ref::assert_matches("deqp_intval5_c_ivec4");
 }
@@ -151,16 +136,15 @@ fn light_amount_0_16() {
     mali_ref::assert_matches("deqp_intval5_light_amount_0_16");
 }
 
-/// `light_amount` with 2 directional and 2 omni lights.
+/// `light_amount` with 2 directional and 2 omni lights: the unrolled
+/// counters' compares and selects fold (ConstantFold step A), byte-equal.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn light_amount_2_2() {
     mali_ref::assert_matches("deqp_intval5_light_amount_2_2");
 }
 
 /// `(v.x > 0.0) && (int(v.y) < 1)`: a 16-bit compare mask with a 32-bit one.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn mask1632() {
     mali_ref::assert_matches("deqp_intval5_mask1632");
 }

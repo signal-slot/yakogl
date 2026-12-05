@@ -10,18 +10,19 @@
 //!
 //! For each list, with `t[i] = gles_surf_target_key(fmt[i])`:
 //!
-//! - (a) when `shc_mixed_out_layout(t)` is `Some`, `layout` over the same
-//!   dword counts puts every target in output registers at the same starts
-//!   and spans the same registers;
+//! - (a) when `shc_mixed_layout(t)` is `Some`, `layout` over the same dword
+//!   counts gives the same placement: the same register starts and span, and
+//!   the same last targets spilled to tile buffers 0.. (source position 0);
+//!   `shc_mixed_out_layout(t)` is that layout exactly when nothing spills;
 //! - (b) when `shc_blend_key_mixed(t)` is `Some(k)`,
 //!   `shc_blend_key_mixed_targets(k)` gives the list back and
 //!   `shc_blend_key_is_mixed(k)` holds;
-//! - (c) when `shc_mixed_out_layout(t)` is `None` for a real mix (an integer
-//!   target and a target of another class), `layout` spills or errors: the
-//!   compiler never refuses a list the emit places in registers;
+//! - (c) when `shc_mixed_layout(t)` is `None`, `layout` has no end-of-tile
+//!   program for the list's spill (`LayoutError::NoProgram`): the key
+//!   refuses exactly the lists the emit has no program for;
 //! - (d) `shc_blend_key_mixed` is `Some` exactly when the list has two or
-//!   more targets, an integer target, is not one integer layout repeated, and
-//!   has a register layout.
+//!   more targets, is not one class or layout repeated (RGB10_A2's own key
+//!   repeated is a mix), and has a layout.
 //!
 //! HOST-ONLY: pure arithmetic, no GPU.
 //!
@@ -29,17 +30,17 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mixed_layout_cross
 //! ```
 #![cfg(all(feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
-use yakogl::pvr::mrt_layout::{layout, Place};
-use yakogl::shaderc::ShcIntRt;
+use yakogl::pvr::mrt_layout::{layout, LayoutError, Place};
 use yakogl::target_key::{
-    gles_surf_target_key, shc_blend_key_is_mixed, shc_blend_key_mixed, shc_blend_key_mixed_targets,
-    shc_mixed_out_layout, shc_target_key_dwords, SHC_MIXED_MAX_TARGETS,
+    gles_surf_target_key, shc_blend_key_is_mixed, shc_blend_key_mixed, shc_blend_key_mixed_targets, shc_mixed_layout,
+    shc_mixed_out_layout, shc_target_key_dwords, SHC_MIXED_MAX_TARGETS, SHC_TARGET_KEY_RGB10A2,
 };
 
 #[derive(Default)]
 struct Seen {
     lists: usize,
     placed: usize,
+    spilled: usize,
     mixed_keys: usize,
     refused_mixes: usize,
 }
@@ -48,25 +49,30 @@ fn check(fmts: &[u8], keys: &[u32], seen: &mut Seen) {
     let ctx = format!("formats {fmts:?}, keys {keys:x?}");
     let dwords: Vec<u8> = keys.iter().map(|&k| shc_target_key_dwords(k).expect("valid key") as u8).collect();
     let lay = layout(&dwords);
-    let shc = shc_mixed_out_layout(keys);
-    let is_int = |k: u32| ShcIntRt::of_key(k).is_some();
-    let any_int = keys.iter().any(|&k| is_int(k));
-    let any_other = keys.iter().any(|&k| !is_int(k));
-    let same_int = keys.iter().all(|&k| k == keys[0] && is_int(k));
+    let shc = shc_mixed_layout(keys);
     seen.lists += 1;
 
     // (a)
-    if let Some((start, total)) = shc {
+    if let Some(m) = shc {
         seen.placed += 1;
+        seen.spilled += usize::from(m.spilled != 0);
         let l = lay.unwrap_or_else(|e| panic!("{ctx}: shc places, mrt_layout errors {e:?}"));
-        assert_eq!(l.tile_buffers, 0, "{ctx}: mrt_layout spills what shc places");
-        assert_eq!(l.output_regs, total, "{ctx}: register total");
-        for (i, &s) in start.iter().enumerate().take(keys.len()) {
-            assert_eq!(l.place[i], Place::Register { first: s }, "{ctx}: target {i}");
+        assert_eq!((l.output_regs, l.tile_buffers), (m.span, m.spilled), "{ctx}: registers and spill");
+        let in_regs = keys.len() - usize::from(m.spilled);
+        for (i, &s) in m.start.iter().enumerate().take(keys.len()) {
+            let want = if i < in_regs {
+                Place::Register { first: s }
+            } else {
+                Place::TileBuffer { index: (i - in_regs) as u8 }
+            };
+            assert_eq!(l.place[i], want, "{ctx}: target {i}");
+            assert_eq!(l.place[i].source_pos(), s, "{ctx}: target {i}'s source position");
         }
-        for &s in &start[keys.len()..] {
+        for &s in &m.start[keys.len()..] {
             assert_eq!(s, 0, "{ctx}: unused start");
         }
+        let regs_only = (m.spilled == 0).then_some((m.start, m.span));
+        assert_eq!(shc_mixed_out_layout(keys), regs_only, "{ctx}: the register-only layout");
     }
 
     // (b)
@@ -79,15 +85,18 @@ fn check(fmts: &[u8], keys: &[u32], seen: &mut Seen) {
     }
 
     // (c)
-    if shc.is_none() && any_int && any_other {
+    if shc.is_none() {
         seen.refused_mixes += 1;
-        if let Ok(l) = lay {
-            assert!(l.tile_buffers > 0, "{ctx}: shc refuses a mix mrt_layout keeps in registers");
-        }
+        assert!(matches!(lay, Err(LayoutError::NoProgram { .. })), "{ctx}: shc refuses, mrt_layout gives {lay:?}");
+        assert_eq!(shc_mixed_out_layout(keys), None, "{ctx}");
     }
 
     // (d)
-    let expect = keys.len() >= 2 && any_int && !same_int && shc.is_some();
+    /* any list of differing classes is a mix, with or without an integer
+     * layout (item fix-float-mix); so is a list of RGB10_A2 alone, which no
+     * one-class key of several targets carries (item rgb10a2-mrt) */
+    let all_same = keys.iter().all(|&k| k == keys[0]) && keys[0] != SHC_TARGET_KEY_RGB10A2;
+    let expect = keys.len() >= 2 && !all_same && shc.is_some();
     assert_eq!(mixed.is_some(), expect, "{ctx}: mixed key presence");
 }
 
@@ -115,9 +124,11 @@ fn mixed_functions_agree_with_mrt_layout_for_every_format_list() {
     walk(&formats, &mut Vec::new(), &mut Vec::new(), &mut seen);
     let n = formats.len();
     assert_eq!(seen.lists, n + n * n + n * n * n);
-    // Every branch ran: some lists place, some become mixed keys, some real
-    // mixes pass the four registers and are refused.
-    assert!(seen.placed > 0, "no list placed");
+    // Every branch ran: every list places, some of them with a spill, some
+    // become mixed keys. No list of up to three targets is without a program
+    // for its spill (`eot2_tb1`, `eot3_tb`, `eot3_tb12`).
+    assert_eq!(seen.placed, seen.lists, "a list without a layout");
+    assert!(seen.spilled > 0, "no list spilled");
     assert!(seen.mixed_keys > 0, "no mixed key");
-    assert!(seen.refused_mixes > 0, "no refused mix");
+    assert_eq!(seen.refused_mixes, 0, "a refused list");
 }

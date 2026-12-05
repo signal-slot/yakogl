@@ -68,6 +68,9 @@ if(CONFIG_YAKOGL_DRV_GPU_PVR)
   if(CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER)
     zephyr_library_compile_definitions(PVR_PARTIAL_RENDER_DEFAULT=1)
   endif()
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT GREATER 0)
+    zephyr_library_compile_definitions(PVR_PR_BGND_PLACEMENT_DEFAULT=${CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT})
+  endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES GREATER 0)
     zephyr_library_compile_definitions(PVR_FL_PROBE_MAX_PAGES=${CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES})
   endif()
@@ -114,7 +117,13 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP)
   zephyr_include_directories("${DISP_SRC}")
   if(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_HDMI)
     # The HDMI chain from cold (yakogl,imx8mp-hdmi): the imx8mp_display_*
-    # API is its shim's, built with the Rust drivers below; nothing here.
+    # API is its shim's, built with the Rust drivers below. With the X2's
+    # boot-time switch the adopt driver is built too, as imx8mp_adopt_*,
+    # and the shim hands it every call when it adopts.
+    if(CONFIG_YAKOGL_X2_DISPLAY_SWITCH)
+      zephyr_library_named(imx8mp_display)
+      zephyr_library_sources("${DISP_SRC}/imx8mp_lcdif.c" "${DISP_SRC}/imx8mp_lcdif_adopt.c")
+    endif()
   elseif(CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_LCDIF_RUST AND NOT CONFIG_DT_HAS_YAKOGL_IMX8MP_DISPLAY_ENABLED)
     # No chain to own: the adopt-only yakogl,imx8mp-lcdif device (below)
     # provides the imx8mp_display_* API; nothing here.
@@ -170,7 +179,8 @@ endif()
 set(YAKOGL_DRIVERS_CRATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rust")
 # The DK's I2C, DSI and ADV7535 shims call ffi::mp25_* and the yd_env helpers.
 if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YAKOGL_BOARD_RECORD_RUST OR
-   CONFIG_YAKOGL_DRV_I2C_STM32MP2 OR CONFIG_YAKOGL_DRV_DSI_STM32 OR CONFIG_YAKOGL_DRV_ADV7535)
+   CONFIG_YAKOGL_DRV_I2C_STM32MP2 OR CONFIG_YAKOGL_DRV_DSI_STM32 OR CONFIG_YAKOGL_DRV_ADV7535 OR
+   CONFIG_YAKOGL_VERDIN_IMX95)
   if(NOT CONFIG_ARM64)
     message(FATAL_ERROR "yakogl-drivers: libyakogl_drivers.a is built for aarch64 only")
   endif()
@@ -196,6 +206,9 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
   endif()
   if(CONFIG_YAKOGL_DRV_GPU_PVR_GROW_SCENE)
     list(APPEND _yd_features pvr-grow-scene)
+  endif()
+  if(CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)
+    list(APPEND _yd_features pvr-hwperf)
   endif()
   if(CONFIG_YAKOGL_DRV_IMX8MP_MEDIA_PD)
     list(APPEND _yd_features imx8mp)
@@ -226,6 +239,31 @@ if(CONFIG_YAKOGL_DRV_DISPLAY_RUST OR CONFIG_YAKOGL_DRV_GPU_PVR_RUST OR CONFIG_YA
     # GPU power-on (board::nanopc_t6_gpu, gpu::mali) behind samples' calls of
     # yd_t6_gpu_up
     list(APPEND _yd_features rk3588 mali)
+  endif()
+  if(CONFIG_YAKOGL_VERDIN_IMX95)
+    # ip::wdog32 behind lib/board/verdin_imx95/verdin_imx95_wdog.c (WDOG3),
+    # in every image for the board
+    list(APPEND _yd_features imx95)
+  endif()
+  if(CONFIG_YAKOGL_VERDIN_IMX95 AND CONFIG_YAKOGL_GPU_MALI)
+    # The Verdin iMX95's bring-up, yd_imx95_osal_up (ffi::imx95: the SCMI
+    # power-on of soc::imx95::gpu_power, then board::nanopc_t6_osal's group
+    # over gpu::mali), and the Mali OSAL's ops (src/osal/zephyr_mali.c), the
+    # yd_t6_osal_* entries, which still live in ffi::rk3588 under the
+    # rk3588 feature; no RK3588 power-on is linked (nothing references it).
+    list(APPEND _yd_features imx95 rk3588 mali)
+  endif()
+  if(CONFIG_YAKOGL_VERDIN_IMX95_GPU_PROBE)
+    # The Verdin iMX95's GPU probes without the OSAL (tools/probes/
+    # verdin_imx95: imx95_ident, imx95_fw): yd_imx95_gpu_power_on / _off
+    # and yd_imx95_fw_up (ffi::imx95, board::imx95_gpu over the T6's Z3).
+    list(APPEND _yd_features imx95 rk3588 mali)
+  endif()
+  if(CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY)
+    # The Verdin iMX95's picture on X4, yd_imx95_display_* (ffi::imx95_display
+    # over board::verdin_imx95_display; driver/zephyr/lib/board/verdin_imx95/
+    # verdin_imx95_display.c).
+    list(APPEND _yd_features imx95)
   endif()
   if(CONFIG_YAKOGL_STM32MP2_GPU)
     # soc::stm32mp2's GPU power C ABI (gpu_ffi.rs over gpu::vivante's

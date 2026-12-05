@@ -1,5 +1,12 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2013 Intel Corporation
+// SPDX-FileCopyrightText: 2015 Intel Corporation
+// Ported in part from Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp
+// (_inverse_mat2/3/4) and src/compiler/spirv/vtn_glsl450.c (build_det,
+// build_mat_subdet) (MIT).
+// The upstream part stays under its licence (LICENSES/MIT.txt); our
+// changes are Apache-2.0. See NOTICE.
 //! The syntax tree to [`ir::Module`]: the front end's output side.
 //!
 //! [`compile_to_ir`] is the whole front end behind one call -- text in, IR and
@@ -14192,6 +14199,9 @@ mod builtin_constant_tests {
         use crate::gl::context::{
             CAP_COMBINED_TEXTURE_UNITS, CAP_TEXTURE_UNITS, MAX_UNIFORM_DWORDS, MAX_VARYING_VECTORS, MAX_VERTEX_ATTRIBS,
         };
+        /* gl_MaxDrawBuffers is read twice, here and by the compile: no other
+         * test's rig may stand in for another back end in between */
+        let _serial = crate::testutil::serial();
         let v = "attribute vec4 p;\nattribute float in0;\nvarying float out0;\n";
         for (name, want) in [
             ("gl_MaxVertexAttribs", MAX_VERTEX_ATTRIBS),
@@ -14424,6 +14434,8 @@ mod es3_builtin_constant_tests {
     #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     #[test]
     fn the_es3_constants_are_the_limits_the_gl_core_reports() {
+        /* as in the ES 1.00 test: gl_MaxDrawBuffers is read twice */
+        let _serial = crate::testutil::serial();
         for (name, want) in [
             ("gl_MaxVertexAttribs", MAX_VERTEX_ATTRIBS as i64),
             ("gl_MaxVertexUniformVectors", (MAX_UNIFORM_DWORDS / 4) as i64),

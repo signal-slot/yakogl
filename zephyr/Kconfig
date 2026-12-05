@@ -74,9 +74,10 @@ config YAKOGL_GPU_V3D
 	  is refused by name.
 
 config YAKOGL_GPU_MALI
-	bool "Arm Mali-G610 (NanoPC-T6, RK3588)"
+	bool "Arm Mali-G610 (NanoPC-T6, RK3588); Mali-G310 (Verdin iMX95, built only)"
 	depends on YAKOGL_SHADERC_ONLINE
-	depends on YAKOGL_NANOPC_T6
+	depends on YAKOGL_NANOPC_T6 || YAKOGL_VERDIN_IMX95
+	select YAKOGL_DRV_DISPLAY_RUST if YAKOGL_VERDIN_IMX95
 	help
 	  The Mali backend (src/mali): CSF command streams and the frame
 	  descriptors, submitted by the OSAL in src/osal/zephyr_mali.c over our
@@ -92,6 +93,13 @@ config YAKOGL_GPU_MALI
 	  most 16 times in an image; each restart prints one UART line. Errors
 	  that need a GPU reset, or one past the 16, leave the OSAL dead: every
 	  later kick is -EIO. board::nanopc_t6_osal ("Recovery") lists them.
+	  On the Verdin iMX95 (i.MX 95, Mali-G310) the same OSAL runs over
+	  the board's half
+	  (driver/zephyr/lib/board/verdin_imx95/verdin_imx95_mali.c): the
+	  same CSF firmware embedded (the arch 10.12 file is the arch 10.8
+	  bytes), the GPU powered over SCMI to the System Manager, then the
+	  T6's bring-up from GPU_ID on (yd_imx95_osal_up). Built and
+	  host-tested; not run on a board yet.
 
 endchoice
 
@@ -194,6 +202,17 @@ config YAKOGL_PVR_INSTANCE_DIVISOR
 	  instance. Off by default. No code reads it yet: the P3 back-end item
 	  lifts that. A dEQP-GLES3 or gl_test image that wants the hardware
 	  path selects it; a product image leaves it off.
+
+config YAKOGL_VIVANTE_ST
+	bool "Vivante: the STM32MP257F's GCNANOULTRA31_VIP2 profile (the crate's vivante-st feature)"
+	depends on YAKOGL_GPU_VIVANTE
+	default n
+	help
+	  The Vivante back end's active profile is ST's GCNANOULTRA31_VIP2
+	  (model 0x8000, revision 0x6205; the STM32MP257F-DK, issue #1281)
+	  instead of the i.MX8MP's GC7000UL: its limits, its backend name and
+	  a line width clamped to [1, 1]. Off by default; the DK images'
+	  board files select it, every other board's image leaves it off.
 
 config YAKOGL_GC_POOL_NO_REUSE
 	bool "GC7000: never reuse freed GPU memory (a measurement; leaks)"
@@ -412,6 +431,22 @@ config YAKOGL_MALI_CARVEOUT_BYTES
 	  vertex buffers and surfaces take the rest. At most 256 MiB
 	  (board::nanopc_t6_osal::MAX_CARVE_PAGES). The image's RAM must hold
 	  it besides the kernel.
+
+config YAKOGL_MALI_WINDOW_BYTES
+	int "Mali carve-out: bytes at its end kept for the board's windows"
+	depends on YAKOGL_GPU_MALI
+	range 0 268435456
+	default 0
+	help
+	  The last this many bytes of YAKOGL_MALI_CARVEOUT_BYTES are never
+	  handed out by the OSAL's allocator (yd_t6_osal_mem.carve_reserved):
+	  they are the board layer's window and screen buffers
+	  (osal_zephyr_mali_window_mem, src/osal/zephyr_mali_board.h), which
+	  the GPU reaches through map_phys like any range of the carve-out.
+	  Whole pages, less than the carve-out (build asserts). 0: none of
+	  the build's size: the board layer asks for its window at run time
+	  (osal_mali_board_window, src/osal/osal_internal.h: the NanoPC-T6),
+	  or board_window() has no memory on a Mali board.
 
 config YAKOGL_MALI_HEAP_CHUNKS
 	int "Mali tiler heap: 2 MiB chunks at most"
@@ -717,6 +752,20 @@ config YAKOGL_TEST_KNOBS
 	  image leaves it off (tools/check.sh, "no test knob in the artefact":
 	  no gc_debug_* or pvr_debug_* symbol). C that calls a knob tests
 	  CONFIG_YAKOGL_TEST_KNOBS.
+
+config YAKOGL_MSAA_FBO
+	bool "ES 3.0 multisample renderbuffers: 4x framebuffer objects (opt-in)"
+	default n
+	help
+	  The crate's `msaa-fbo` feature (docs/notes/es3-msaa-renderbuffers.md):
+	  the back ends that can draw and resolve a 4x framebuffer object
+	  report GL_MAX_SAMPLES 4 and keep four samples for it (the PowerVR,
+	  the GC7000UL and the Mali; the V3D once v3d-msaa-fbo lands). Without
+	  it every back end reports no multisample FBOs, as before. Hardware
+	  facing and not yet measured on the boards, so no image selects it:
+	  a board session adds it with the sample's opt-in file,
+	  -DEXTRA_CONF_FILE=msaa-fbo.conf (gl_test, deqp), or
+	  -DCONFIG_YAKOGL_MSAA_FBO=y.
 
 config YAKOGL_GL_TEST_RUNNER
 	bool

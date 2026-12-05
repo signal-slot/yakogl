@@ -38,6 +38,13 @@
 #      rows.md, the TALLY line and the diff against the old tree runner's.
 #      And a dEQP-GLES3 table image: records built from the known CRCs of
 #      two GLES3 cases come back with those names (no crc:<hex> left).
+#    - Pi 5: the recorded gl_test console of board71b's run in tools/testdata
+#      (pi5-gltest-49dea89a.console.txt, a redacted excerpt) through the
+#      verdict reader tools/cts/pi5-gltest-verdicts.sh: its --selftest (on its
+#      synthetic fixture), the six case verdicts as the board gave them (all
+#      six PASS on the recording 7.1 library, 27 GPU jobs), its record end line
+#      against board.sh's pi5 end regex and board.sh pi5's verdict line of the
+#      run (row N8 of docs/notes/rpi5-gate-rows.md).
 # 4. The record's own status (no old runner read it): APP and PROBES records
 #    with a pass, a fail and an undefined status, and the gl_test set's CASE
 #    records (CASE_SET passed, failed and inconsistent; the earlier
@@ -55,6 +62,47 @@
 #    a gl_test set, Armbian not back, no jump, a refusal before any change
 #    (kept in meta.txt and tallied as verdict=refused with its exit code, as
 #    the lease's refusals in 2 are).
+# 6. The Armadillo-X2 (x2 run and stage) against a fake board, an ssh that
+#    answers from a state directory (fake kexec_zephyr and snvs_lpgpr in
+#    X2_TOOLS): a running container refuses the run without X2_STOP_APPS;
+#    with X2_STOP_APPS=1 each undo line is in meta.txt before its podman stop,
+#    the readiness read again says containers 0, and after the return each
+#    stopped container is found running or its undo run once; a refusal after
+#    the stop and the end of a stage undo it too; every x2 record names the
+#    Armadillo-X2 as the board measured; SEL reaches LPGPR2 (4272, case 222's
+#    dtpu page; 0x1000 and 0x1004, glmark2's PERF pages). X2_STOP_CONTAINERS
+#    (the same opt-in): 0 keeps the refusal; 1 prints each "UNDO: podman start
+#    <name>" line before that container's podman stop (the board sees it in
+#    the output already) and names the stopped ones on the verdict line; the
+#    dry run prints the UNDO line before the stop line and runs neither.
+#    The x2 lease is /tmp/yakogl-board.lease (the X2's /var/tmp is its eMMC;
+#    the imx8mp's stays /var/tmp); the loader's exit 1 or 3 is verdict=refused
+#    at once with its message (no wait, no not_back, the stopped containers
+#    started again); a board that never answers ping is back on a new boot_id
+#    over ssh ("ping n/a" in the timeline), one whose ping answers keeps the
+#    old timeline.
+# 7. The pi5 console file (BOARD_UART=file:<path>, for a console the farm's
+#    MCP holds): tools/console_unescape.py turns the fixture's serial_read
+#    replies (tools/testdata/board/pi5-console/replies.jsonl) and its escaped
+#    text (escaped.txt) into the console's bytes (expected.raw), refuses a gap
+#    between replies and warns on a byte count that differs; a pi5 run against
+#    a fake board (an ssh that answers from a directory standing in for
+#    /boot/firmware) whose console file is appended in chunks after the
+#    reboot, the way the session agent does, sees the end line, gives the
+#    probe's verdict, marks the record console_capture=file, skips what the
+#    file held before the capture and names the path nowhere; the dry run
+#    opens no bridge or device; a busy bridge's refusal names the file mode
+#    (pi5 only). BOARD_BUILD_DIR gives a copied image its build ids.
+# 8. The Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc), under --dry-run:
+#    probe, run, default and tree print the env backup (fw_printenv) and the
+#    UNDO lines before any change, after reading upgrade_available (must be 0)
+#    and /etc/fw_env.config; the hook loads with
+#    "load mmc 2:5 0x60000000 /tmp/yakogl/<file>" and starts with
+#    "go 0x60000000" (the file staged in /var/tmp/yakogl); install writes the
+#    library's strings with the X2's guard (upgrade_available, setenv bootcount
+#    before the hook's saveenv); an image without gc_wdog_arm is refused
+#    (NETBOOT_NO_WATCHDOG=1 too), and one ending at 0x70000000; nodefault
+#    removes the default in one write; no sudo, no systemctl.
 # Prints "board_selftest: N checks, F failed"; exit 0 only when F is 0 and
 # every check written in this file ran: each "check" and "same" call notes the
 # line it was called from, and at the end every line of this file that starts
@@ -138,9 +186,16 @@ mkimg() { # mkimg FILE FOOTPRINT MARKER
 mkdir -p "$S/img"
 mkimg "$S/img/pi4.bin" 4194304 'board: PM watchdog resets the SoC ~50 s after boot'
 mkimg "$S/img/pi5.bin" 4194304 'board: PM watchdog resets the SoC ~50 s after boot'
+mkimg "$S/img/pi5-glmark2.bin" 4194304 'board: PM watchdog resets the SoC ~50 s after boot glmark2: upstream'
+mkimg "$S/img/pi5-288.bin" $((288 * 1024 * 1024)) 'board: PM watchdog resets the SoC ~50 s after boot glmark2: upstream'
+mkimg "$S/img/pi5-deqp-288.bin" $((288 * 1024 * 1024)) 'board: PM watchdog resets the SoC ~50 s after boot deqp: summary v3d_deqp: build'
+mkimg "$S/img/pi5-289.bin" $((289 * 1024 * 1024)) 'board: PM watchdog resets the SoC ~50 s after boot'
 mkimg "$S/img/am62p.bin" 4194304 'rti_arm: armed preload 0xef'
 mkimg "$S/img/am62p-deqp.bin" 4194304 'rti_arm: armed preload 0xef deqp: summary'
 mkimg "$S/img/imx8mp.bin" 4194304 'gc_wdog_arm: armed'
+mkimg "$S/img/imx95.bin" 4194304 'verdin_imx95: WDOG3 armed: CS 0x%08x TOVAL 0x%04x'
+mkimg "$S/img/imx95-glmark2.bin" 4194304 'verdin_imx95: WDOG3 armed: CS 0x%08x glmark2: upstream'
+mkimg "$S/img/imx95-huge.bin" $((256 * 1024 * 1024 + 4096)) 'verdin_imx95: WDOG3 armed: CS 0x%08x'
 mkimg "$S/img/x2.bin" 4194304 'gc_wdog_arm: armed'
 mkimg "$S/img/stm32mp257f-dk.bin" 4194304 'gc_wdog_arm: armed'
 mkimg "$S/img/nanopc-t6.bin" 4194304 'yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 60; alive_s 5; proof 0; load 0x10000000'
@@ -166,6 +221,7 @@ am62p:kexec-dev:kexec_run.sh
 imx8mp:uboot-tftp:sync; sudo -n systemctl reboot
 imx8mp:uboot-mmc:sync; sudo -n systemctl reboot
 imx8mp:kexec-dev:kexec-zephyr 0x60000000 --crash
+imx95:uboot-tftp:sync; sudo -n systemctl reboot
 x2:kexec-dev:/tmp/yakogl-kexec/kexec_zephyr /tmp/yakogl-kexec/zephyr.bin 0x60000000 --crash
 nanopc-t6:kexec-dev:bash driver/tools/kexec-zephyr/nanopc-t6.sh
 pi5:tryboot:sudo reboot "0 tryboot"'
@@ -208,6 +264,141 @@ for boot in uboot-tftp uboot-mmc; do
         eval '[ "$rc" = 0 ] && grep -q "scan every /proc/<pid>/fd for /dev/ttyFAKE9" <<<"$out" && grep -q "stty -F /dev/ttyFAKE9" <<<"$out" &&
               grep -q "read /dev/ttyFAKE9 .* into <rundir>/console.txt" <<<"$out" && ! grep -q "am62p_netboot_uart.py" <<<"$out"'
 done
+# the Verdin iMX95 (uboot-tftp, uboot-mmc): the record is the BBM GPR4..7,
+# cleared before the boot and read after it by tools/imx95_bbm_record.sh piped
+# to the board's sh; with uboot-tftp the console is opt-in (BOARD_UART), as on
+# the i.MX8MP; uboot-mmc is the typed one-shot (tools/imx95_uboot_console.py)
+for boot in uboot-tftp uboot-mmc; do
+    out=$(BOARD_BOOT=$boot dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+    rc=$?
+    check "imx95 $boot run: rc 0, the BBM record cleared before the stage and the reboot, read after the cycle" \
+        eval '[ "$rc" = 0 ] && grep -qF "sh -s -- clear   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
+              grep -qF "sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
+              [ "$(grep -n -- "-- clear" <<<"$out" | cut -d: -f1)" -lt "$(grep -n "systemctl reboot" <<<"$out" | cut -d: -f1)" ] &&
+              [ "$(grep -n "systemctl reboot" <<<"$out" | cut -d: -f1)" -lt "$(grep -n -- "-- read" <<<"$out" | cut -d: -f1)" ] &&
+              ! grep -q "/sys/bus/nvmem\|snvs" <<<"$out"'
+done
+out=$(BOARD_BOOT=uboot-tftp dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+check "imx95 uboot-tftp run, no BOARD_UART: no probe, capture, stty or fd scan; the bound 600 s in all" \
+    eval '! grep -q "am62p_netboot_uart.py" <<<"$out" && ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out" &&
+          grep -q "<= 600 s" <<<"$out"'
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-tftp dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-tftp run, BOARD_UART host:port: probe and TCP capture, no stty, no fd scan" \
+    eval '[ "$rc" = 0 ] && grep -q "am62p_netboot_uart.py probe bridge.invalid:1" <<<"$out" &&
+          grep -q "am62p_netboot_uart.py capture bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts" <<<"$out" &&
+          ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out"'
+# uboot-mmc: the typed one-shot from the eMMC's root (mmc 0:2, /dev/mmcblk0p2).
+# The helper types only the load line, the go line and the refusal line; no
+# line of the run stores U-Boot's environment, writes the eMMC or a boot
+# partition, or reads or writes the env from Linux (no hook on this route)
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+md5=$(md5sum "$S/img/imx95.bin" | cut -d' ' -f1)
+check "imx95 uboot-mmc run: the helper probes the bridge and runs oneshot on it with the staged file and the host's md5" \
+    eval '[ "$rc" = 0 ] && grep -q "imx95_uboot_console.py probe bridge.invalid:1" <<<"$out" &&
+          grep -qE "imx95_uboot_console.py oneshot bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts /var/yakogl/once-[A-Za-z0-9._-]+\.bin $md5 --part 0:2 --addr 0xd0000000 --window 0x10000000 2> <rundir>/typed.log &" <<<"$out" &&
+          ! grep -q "am62p_netboot_uart.py\|stty" <<<"$out"'
+check "imx95 uboot-mmc run: the typed lines: ext4size, the window, ext4load and md5sum from mmc 0:2; go with the caches off; the refusal boots Linux" \
+    eval 'grep -qE "^    typed: if ext4size mmc 0:2 /var/yakogl/once-[^ ]+\.bin && itest \\\$\{filesize\} -lt 0x10000000 && ext4load mmc 0:2 0xd0000000 /var/yakogl/once-[^ ]+\.bin; then echo vi95z: loaded \\\$\{filesize\}; md5sum 0xd0000000 \\\$\{filesize\}; else " <<<"$out" &&
+          grep -qxF "    typed: echo vi95z: go 0xd0000000; dcache off; icache flush; go 0xd0000000" <<<"$out" &&
+          grep -qxF "    typed: echo vi95z: refused: the md5 at the prompt is not the host one; run bootcmd" <<<"$out" &&
+          [ "$(grep -c "^    typed: " <<<"$out")" = 3 ]'
+check "imx95 uboot-mmc run: no saveenv, env save, setenv, fw_setenv, fw_printenv, mmc write, mmc dev or update_uboot anywhere; the hook not checked" \
+    eval '! grep -qiE "saveenv|env save|setenv|fw_printenv|mmc write|mmc dev|ext4write|update_uboot|yako_once|yako_default" <<<"$out"'
+check "imx95 uboot-mmc run: staged under /var/yakogl and read back before the helper starts; the helper before the reboot; the record read after it, then the stage removed" \
+    eval 'l() { grep -n -- "$1" <<<"$out" | head -1 | cut -d: -f1; }
+          [ "$(l "sha256sum /var/yakogl/once-")" -lt "$(l "imx95_uboot_console.py oneshot")" ] &&
+          [ "$(l "imx95_uboot_console.py oneshot")" -lt "$(l "systemctl reboot")" ] &&
+          [ "$(l "systemctl reboot")" -lt "$(l "-- read   # stdin")" ] &&
+          [ "$(l "-- read   # stdin")" -lt "$(l "rm -f /var/yakogl/once-")" ] && grep -q "into <rundir>/bbm.txt" <<<"$out"'
+check "imx95 uboot-mmc run: the bound 600 s from the go, 900 s from the reboot, ssh 180 s more; HOLD_MAX 1380; the scan without an end regex" \
+    eval 'grep -qF "the image'"'"'s run <= 600 s (RUN_BOUND) + 300 s for the reboot, U-Boot and the load, <= 900 s from the reboot; then ssh from a new boot, <= 180 s more" <<<"$out" &&
+          grep -q "HOLD_MAX=1380," <<<"$out" && grep -qxF "DRY host\$ python3 -I tools/imx95_uboot_console.py scan <rundir>/console.ts   # the boot verdict; the record (bbm.txt, else the console'"'"'s yk-record: lines) the result" <<<"$out"'
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95-glmark2.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc glmark2 image: rc 0, the bound 1200 s, 1500 s from the reboot, HOLD_MAX 1980, the score line the scan's end regex" \
+    eval '[ "$rc" = 0 ] && grep -qF "<= 1200 s (RUN_BOUND) + 300 s for the reboot, U-Boot and the load, <= 1500 s from the reboot" <<<"$out" &&
+          grep -q "HOLD_MAX=1980," <<<"$out" &&
+          grep -qF "imx95_uboot_console.py scan <rundir>/console.ts --end-re '"'"'glmark2: score [0-9]+: '"'"'   # the boot verdict" <<<"$out" &&
+          ! grep -qiE "saveenv|setenv|fw_printenv|mmc write" <<<"$out"'
+out=$(RUN_BOUND=700 BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95-glmark2.bin" "$S/logs" 2>&1)
+check "imx95 uboot-mmc glmark2 image: RUN_BOUND set wins over the 1200 s" grep -qF "<= 700 s (RUN_BOUND) + 300 s" <<<"$out"
+out=$(BOARD_UART=/dev/ttyFAKE9 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, BOARD_UART a device: the fd scan, no stty (the helper sets the line), oneshot on the device" \
+    eval '[ "$rc" = 0 ] && grep -q "scan every /proc/<pid>/fd for /dev/ttyFAKE9" <<<"$out" && ! grep -q "stty" <<<"$out" &&
+          grep -q "imx95_uboot_console.py oneshot /dev/ttyFAKE9 " <<<"$out"'
+out=$(BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, no BOARD_UART: the dry run names <BOARD_UART>, no address" \
+    eval '[ "$rc" = 0 ] && grep -q "imx95_uboot_console.py oneshot <BOARD_UART> " <<<"$out"'
+out=$(BOARD_UART=rfc2217://bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc run, an rfc2217:// BOARD_UART: rc 2 (no typed client), no reboot, the address not printed" \
+    eval '[ "$rc" = 2 ] && grep -q "no typed client" <<<"$out" && ! grep -q "systemctl reboot\|bridge.invalid" <<<"$out"'
+out=$(BOARD_UART=bridge.invalid:1 BOARD_BOOT=uboot-mmc dry imx95 probe "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc probe: rc 0, nothing staged, the md5 of nothing, the typed lines, the reboot" \
+    eval '[ "$rc" = 0 ] && grep -q "deliberately not staged" <<<"$out" && ! grep -q "cat > /var/yakogl" <<<"$out" &&
+          grep -q "oneshot bridge.invalid:1 .* d41d8cd98f00b204e9800998ecf8427e " <<<"$out" && grep -qF "systemctl reboot" <<<"$out" &&
+          ! grep -qiE "saveenv|setenv|fw_printenv|mmc write" <<<"$out"'
+for verb in install uninstall disarm nodefault; do
+    out=$(BOARD_BOOT=uboot-mmc dry imx95 "$verb" 2>&1)
+    rc=$?
+    check "imx95 uboot-mmc $verb: rc 2, refused (the typed route stores nothing)" \
+        eval '[ "$rc" = 2 ] && grep -q "refused with BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
+done
+out=$(BOARD_BOOT=uboot-mmc dry imx95 default "$S/img/imx95.bin" 3 2>&1)
+rc=$?
+check "imx95 uboot-mmc default: rc 2, refused" eval '[ "$rc" = 2 ] && grep -q "refused with BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
+out=$(BOARD_BOOT=uboot-mmc dry imx95 tree "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 uboot-mmc tree: rc 2, refused" eval '[ "$rc" = 2 ] && grep -q "refused with BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
+for verb in install uninstall disarm; do
+    out=$(BOARD_BOOT=uboot-tftp dry imx95 "$verb" 2>&1)
+    check "imx95 uboot-tftp $verb: still rc 0 (the hook route)" [ $? = 0 ]
+done
+out=$(SEL=0x8003 dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 run with SEL: rc 2 (the image reads no selector), nothing written, no reboot" \
+    eval '[ "$rc" = 2 ] && grep -q "reads no selector" <<<"$out" && ! grep -q "fw_setenv\|systemctl reboot" <<<"$out"'
+out=$(dry imx95 run "$S/img/imx95-huge.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 run of an image past 0xd0000000 + 256 MiB (zephyr,sram): rc 3, refused before the board" \
+    eval '[ "$rc" = 3 ] && grep -q "does not fit 0xd0000000..0xe0000000" <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+out=$(BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
+check "imx95 uboot-mmc run: root logs in on the board's Linux (no sudo): no 'sudo' in any command, the stage made and removed as root" \
+    eval '! grep -q "sudo" <<<"$out" && grep -qF "mkdir -p /var/yakogl" <<<"$out" && grep -q "rm -f /var/yakogl/once-" <<<"$out"'
+out=$(dry imx95 run "$S/img/imx8mp.bin" "$S/logs" 2>&1)
+rc=$?
+check "imx95 run of an image without WDOG3's armed line: rc 3, REFUSED naming WDOG3" \
+    eval '[ "$rc" = 3 ] && grep -q "REFUSED: .*verdin_imx95: WDOG3 armed.*WDOG3" <<<"$out"'
+out=$(BOARD_BOOT=kexec-dev dry imx95 status 2>&1)
+rc=$?
+check "imx95 has no kexec-dev: rc 2" [ "$rc" = 2 ]
+out=$(BOARD_BOOT=uboot-mmc dry imx95 status 2>&1)
+rc=$?
+check "imx95 uboot-mmc status: rc 0, the staging directory on /dev/mmcblk0p2's mount, then the raw interface and the BBM record; no env read (no hook)" \
+    eval '[ "$rc" = 0 ] && ! grep -q "fw_printenv" <<<"$out" && grep -q "ls -l /var/yakogl" <<<"$out" &&
+          grep -qF "sh -s -- probe   # stdin: tools/imx95_bbm_record.sh" <<<"$out" &&
+          grep -qF "sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
+out=$(BOARD_BOOT=uboot-tftp dry imx95 status 2>&1)
+check "imx95 uboot-tftp status: the hook (fw_printenv), then the BBM record" \
+    eval 'grep -q "fw_printenv" <<<"$out" && grep -qF "sh -s -- read   # stdin: tools/imx95_bbm_record.sh" <<<"$out"'
+out=$(BOARD_BOOT=uboot-tftp dry imx95 install 2>&1)
+check "imx95 uboot-tftp install: yako_addr 0xd0000000, the hook's ext4load from mmc 0:2 (the root, /dev/mmcblk0p2), go at the load address with the caches off" \
+    eval 'grep -q "^    yako_addr=0xd0000000$" <<<"$out" &&
+          grep -qF "yako_mmc=if ext4load mmc 0:2 \${yako_addr} \${yako_file}; then echo yakogl-netboot: go \${yako_addr}; dcache off; icache off; go \${yako_addr}; fi" <<<"$out"'
+check "imx95 runs: nothing written on the host, no stub ran" eval '[ ! -e "$S/logs" ] && untouched'
+# the window is the board's DTS's zephyr,sram (the dram node): a window changed
+# there alone would leave board.sh refusing an image that fits, or passing one
+# that runs past what the image links
+reg=$(sed -n 's/^\t\treg = <\(0x[0-9a-f]*\) DT_SIZE_M(\([0-9]*\))>;$/\1 \2/p' \
+    <(awk '/^\tdram: memory@/ { n = 1 } n && /reg = / { print; exit }' "$REPO/driver/boards/toradex/verdin_imx95/verdin_imx95_mimx9596_a55.dts"))
+win=$(awk '/^imx95\)/ { n = 1 } n && /YAKO_ADDR=0x[0-9a-f]+; LOAD_END=0x[0-9a-f]+$/ { print $1, $2; exit }' "$B")
+check "imx95: board.sh's YAKO_ADDR and LOAD_END ('$win') are the DTS's dram reg ('$reg')" \
+    eval '[ -n "$reg" ] && [ "$win" = "YAKO_ADDR=$(printf "0x%08x" "${reg% *}"); LOAD_END=$(printf "0x%08x" $(( ${reg% *} + (${reg#* } << 20) )))" ]'
 # the Armadillo-X2 (kexec-dev only): root logs in, so no command goes through
 # sudo; the loader and the record tool are copied to the tmpfs; the record is
 # LPGPR1..3 through snvs_lpgpr, LPGPR0 (U-Boot's boot count) written back as read
@@ -400,9 +591,22 @@ unset MP2S_STANDALONE_RUNNER
 out=$(env -u BOARD_PERSON_PRESENT "$B" --dry-run stm32mp257f-dk default "$dkimg" forever 2>&1); rc=$?
 check "the real runner, --dry-run default <img> forever without BOARD_PERSON_PRESENT: non-zero naming BOARD_PERSON_PRESENT" \
     eval '[ "$rc" != 0 ] && grep -q BOARD_PERSON_PRESENT <<<"$out"'
+# trydry OUTPUT: a tryboot dry run's tryboot.txt steps: the undo printed before
+# the stock file is backed up on the board (cp -p to tryboot.txt.yk-orig), the
+# run's file written once (tee), the stock one copied back and compared with
+# cmp before the backup goes; a leftover backup refuses the start
+trydry() {
+    local u c
+    u=$(grep -n "UNDO, from Linux .*sudo cp -p /boot/firmware/tryboot.txt.yk-orig /boot/firmware/tryboot.txt" <<<"$1" | head -1 | cut -d: -f1)
+    c=$(grep -nF "sudo cp -p /boot/firmware/tryboot.txt /boot/firmware/tryboot.txt.yk-orig && sync" <<<"$1" | head -1 | cut -d: -f1)
+    [ -n "$u" ] && [ -n "$c" ] && [ "$u" -lt "$c" ] &&
+        [ "$(grep -c "tee /boot/firmware/tryboot.txt" <<<"$1")" = 1 ] &&
+        grep -qF "sudo cp -p /boot/firmware/tryboot.txt.yk-orig /boot/firmware/tryboot.txt && sync && sudo cmp -s /boot/firmware/tryboot.txt.yk-orig /boot/firmware/tryboot.txt && sudo rm -f /boot/firmware/tryboot.txt.yk-orig" <<<"$1" &&
+        grep -qF "test ! -e /boot/firmware/tryboot.txt.yk-orig" <<<"$1"
+}
 out=$(dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
 check "pi4: /boot/firmware free space read, tryboot.txt written and put back" \
-    eval 'grep -q "df -B1 --output=avail /boot/firmware" <<<"$out" && [ "$(grep -c "tee /boot/firmware/tryboot.txt" <<<"$out")" = 2 ]'
+    eval 'grep -q "df -B1 --output=avail /boot/firmware" <<<"$out" && trydry "$out"'
 # the Pi's console behind a serial bridge (BOARD_UART=host:port): the bridge
 # capture with its 'busy' retry, no stty and no /proc scan of a local device;
 # a device path keeps both
@@ -411,7 +615,7 @@ rc=$?
 check "pi4 BOARD_UART=host:port: rc 0, the bridge capture ('busy' retried), console.txt derived from console.ts, no stty, no fd scan" \
     eval '[ "$rc" = 0 ] && grep -qF "am62p_netboot_uart.py capture bridge:40001 <rundir>/console.raw <rundir>/console.ts &   # '"'"'busy'"'"' retried 12 x 10 s" <<<"$out" &&
           grep -q "derive <rundir>/console.txt" <<<"$out" && ! grep -q "stty" <<<"$out" && ! grep -q "/proc/<pid>/fd" <<<"$out" &&
-          grep -qF "sudo reboot \"0 tryboot\"" <<<"$out" && [ "$(grep -c "tee /boot/firmware/tryboot.txt" <<<"$out")" = 2 ]'
+          grep -qF "sudo reboot \"0 tryboot\"" <<<"$out" && trydry "$out"'
 out=$(BOARD_UART=bridge:40001 dry pi4 probe "$S/logs" 2>&1)
 check "pi4 BOARD_UART=host:port probe: rc 0, no fd scan" eval '[ $? = 0 ] && ! grep -q "/proc/<pid>/fd" <<<"$out"'
 out=$(BOARD_UART=/dev/ttyACM9 dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
@@ -437,18 +641,38 @@ check "am62p: no /dev/pvrgpu command in run or kexec-dev status (pvrgpu.ko retir
     eval '! grep -q "/dev/pvrgpu" <<<"$out" && grep -q "board_lock.sh" <<<"$out"'
 
 # uboot-mmc (docs/standalone-boot.md): U-Boot loads the image from the eMMC,
-# where Linux staged it; no TFTP server, no network
-for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1; do
+# where Linux staged it; no TFTP server, no network. imx95's uboot-mmc is the
+# typed one-shot (its own checks above): here only its default/nodefault (the
+# hook route, uboot-tftp, the default backend)
+for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1 imx95:0:2:/dev/mmcblk0p2; do
     IFS=: read -r board mdev mpart mlinux <<<"$bm"
+    # imx8mp stages under /boot/yakogl only; the other boards keep /var/yakogl (/boot is its own mount: U-Boot sees /yakogl);
+    # imx95's /var is on its root (Toradex's BSP, no OSTree): U-Boot sees /var/yakogl
+    if [ "$board" = imx8mp ]; then sd=/boot/yakogl ubd=/yakogl; elif [ "$board" = imx95 ]; then sd=/var/yakogl ubd=/var/yakogl; else sd=/var/yakogl ubd=/ostree/deploy/torizon/var/yakogl; fi
+    if [ "$board" != imx95 ]; then
     out=$(BOARD_BOOT=uboot-mmc dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
-    check "$board uboot-mmc run: staged in /var/yakogl on $mlinux, read back from the eMMC, no TFTP canary" \
-        eval 'grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T /var/yakogl" <<<"$out" &&
-              grep -q "cat > /var/yakogl/once-.*\.bin\.part" <<<"$out" && grep -q "drop_caches.*sha256sum /var/yakogl/once-" <<<"$out" &&
+    check "$board uboot-mmc run: staged in $sd on $mlinux, read back from the eMMC, no TFTP canary" \
+        eval 'grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T ${sd%/*}" <<<"$out" &&
+              grep -q "cat > $sd/once-.*\.bin\.part" <<<"$out" && grep -q "drop_caches.*sha256sum $sd/once-" <<<"$out" &&
               grep -q "mmc_where\|mmc $mdev:$mpart\|$mlinux" <<<"$out$(BOARD_BOOT=uboot-mmc dry "$board" install 2>&1)" &&
               ! grep -q "curl\|canary\|TFTP_ROOT" <<<"$out"'
     check "$board uboot-mmc run: armed yako_src=mmc with the file as U-Boot names it, removed after the cycle" \
-        eval 'grep -q "^    yako_src=mmc$" <<<"$out" && grep -q "^    yako_file=/ostree/deploy/torizon/var/yakogl/once-.*\.bin$" <<<"$out" &&
-              grep -q "rm -f /var/yakogl/once-" <<<"$out" && ! grep -q "yako_server" <<<"$out"'
+        eval 'grep -q "^    yako_src=mmc$" <<<"$out" && grep -q "^    yako_file=$ubd/once-.*\.bin$" <<<"$out" &&
+              grep -q "rm -f $sd/once-" <<<"$out" && ! grep -q "yako_server" <<<"$out"'
+    if [ "$board" = imx8mp ]; then
+        out=$(BOARD_BOOT=uboot-mmc dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
+        check "imx8mp uboot-mmc run: only /boot/yakogl, never /var/yakogl; leftover refused and the mount read before the mkdir; UNDO lines before each write; the file and the directory removed" \
+            eval '! grep -q "/var/yakogl" <<<"$out" && grep -q "test ! -e /boot/yakogl" <<<"$out" &&
+                  [ "$(grep -n "test ! -e /boot/yakogl" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "findmnt" <<<"$out" | head -1 | cut -d: -f1)" ] &&
+                  [ "$(grep -n "findmnt" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "sudo -n mkdir /boot/yakogl" <<<"$out" | head -1 | cut -d: -f1)" ] &&
+                  [ "$(grep -n "^UNDO: sudo -n rm -f /boot/yakogl/once-.*rmdir /boot/yakogl" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "sudo -n mkdir /boot/yakogl" <<<"$out" | head -1 | cut -d: -f1)" ] &&
+                  [ "$(grep -n "^UNDO: .*fw_setenv yako_once" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "fw_setenv -s" <<<"$out" | head -1 | cut -d: -f1)" ] &&
+                  grep "^UNDO: .*fw_setenv yako_once" <<<"$out" | grep -q "yako_src.*yako_file" &&
+                  grep -q "rm -f /boot/yakogl/once-" <<<"$out" && grep -q "rmdir /boot/yakogl" <<<"$out"'
+        out=$(BOARD_BOOT=uboot-mmc dry imx8mp disarm 2>&1)
+        check "imx8mp uboot-mmc disarm: only the runner's once-*.bin and its empty /boot/yakogl are removed" \
+            eval 'grep -q "rm -f /boot/yakogl/once-\*.bin" <<<"$out" && grep -q "rmdir /boot/yakogl" <<<"$out" && ! grep -q "/var/yakogl" <<<"$out"'
+    fi
     out=$(BOARD_BOOT=uboot-mmc dry "$board" install 2>&1)
     check "$board install: yako_mmc loads with ext4load from mmc $mdev:$mpart; the hook runs yako_\${yako_src}, then the default" \
         eval 'grep -qF "yako_mmc=if ext4load mmc $mdev:$mpart \${yako_addr} \${yako_file}; then" <<<"$out" &&
@@ -456,7 +680,8 @@ for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1; do
               grep -qF "setexpr yako_default_left \${yako_default_left} - 1; if saveenv; then" <<<"$out"'
     out=$(BOARD_BOOT=uboot-mmc dry "$board" probe "$S/logs" 2>&1)
     check "$board uboot-mmc probe: a real cycle, armed, nothing staged" \
-        eval 'grep -q "systemctl reboot" <<<"$out" && grep -q "^    yako_once=probe-" <<<"$out" && ! grep -q "cat > /var/yakogl" <<<"$out"'
+        eval 'grep -q "systemctl reboot" <<<"$out" && grep -q "^    yako_once=probe-" <<<"$out" && ! grep -q "cat > $sd" <<<"$out"'
+    fi
     out=$(dry "$board" default "$S/img/$board.bin" 2>&1)
     rc=$?
     check "$board default without a boot count: usage, rc 2" eval '[ "$rc" = 2 ] && ! grep -q "^DRY board" <<<"$out"'
@@ -470,7 +695,7 @@ for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1; do
         eval '[ "$rc" = 0 ] && [ "$(grep -n "UNDO" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "^DRY board" <<<"$out" | head -1 | cut -d: -f1)" ] &&
               grep -q "UNDO, without Linux: none needed: after 2 boots" <<<"$out" &&
               grep -q "cat > /var/yakogl/default.bin.part" <<<"$out" && grep -q "sha256sum /var/yakogl/default.bin" <<<"$out" &&
-              grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=/ostree/deploy/torizon/var/yakogl/default.bin$" &&
+              grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=$([ "$board" = imx95 ] && echo /var/yakogl || echo /ostree/deploy/torizon/var/yakogl)/default.bin$" &&
               grep -A3 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default_left=2$" &&
               grep -q "fw_printenv -n yako_default_left" <<<"$out" && ! grep -q "systemctl reboot" <<<"$out"'
     out=$(BOARD_PERSON_PRESENT=1 dry "$board" default "$S/img/$board.bin" forever 2>&1)
@@ -484,9 +709,15 @@ for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1; do
     rc=$?
     check "$board nodefault: yako_default and its count removed in one write and read back, default.bin removed" \
         eval '[ "$rc" = 0 ] && grep -q "^    yako_default=$" <<<"$out" && grep -q "^    yako_default_left=$" <<<"$out" && grep -q "rm -f /var/yakogl/default.bin" <<<"$out"'
-    out=$(BOARD_BOOT=uboot-mmc dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1; BOARD_BOOT=uboot-tftp dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
-    check "$board run (both U-Boot backends) checks that no default is set" \
-        eval '[ "$(grep -c "yako_once and yako_default must be absent" <<<"$out")" = 2 ]'
+    if [ "$board" != imx95 ]; then
+        out=$(BOARD_BOOT=uboot-mmc dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1; BOARD_BOOT=uboot-tftp dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
+        check "$board run (both U-Boot backends) checks that no default is set" \
+            eval '[ "$(grep -c "yako_once and yako_default must be absent" <<<"$out")" = 2 ]'
+    else
+        out=$(BOARD_BOOT=uboot-tftp dry "$board" run "$S/img/$board.bin" "$S/logs" 2>&1)
+        check "imx95 uboot-tftp run checks that no default is set (the typed uboot-mmc route reads no env)" \
+            eval '[ "$(grep -c "yako_once and yako_default must be absent" <<<"$out")" = 1 ]'
+    fi
 done
 # a real uboot-mmc user sets no NETBOOT_* at all (the dry run fills them in
 # only for uboot-tftp): every verb of the backend must run under set -u
@@ -502,6 +733,16 @@ for board in am62p imx8mp; do
     check "$board uboot-mmc, every verb with no NETBOOT_* set: rc 0 each, no unbound variable, no NETBOOT name printed" \
         eval '[ "$(grep -c "^rc=0 " <<<"$out")" = 8 ] && ! grep -q "unbound variable\|NETBOOT" <<<"$out"'
 done
+# imx95's typed route: probe, run and status rc 0, the five refused verbs rc 2, none unbound
+out=$(for v in "probe $S/logs" "run $S/img/imx95.bin $S/logs" status install uninstall disarm nodefault "default $S/img/imx95.bin 2"; do
+    # shellcheck disable=SC2086  # the verb and its arguments
+    env -u NETBOOT_SERVER -u NETBOOT_TFTP_ROOT -u NETBOOT_TFTP_LOG -u NETBOOT_ROUTE BOARD_BOOT=uboot-mmc \
+        PATH="$S/stub:$PATH" "$B" --dry-run imx95 $v > "$S/mmc-noenv.out" 2>&1
+    echo "rc=$? $v"
+    grep -E "unbound variable|NETBOOT" "$S/mmc-noenv.out"
+done)
+check "imx95 uboot-mmc, every verb with no NETBOOT_* set: probe, run, status rc 0, the other five rc 2, no unbound variable, no NETBOOT name" \
+    eval '[ "$(grep -c "^rc=0 " <<<"$out")" = 3 ] && [ "$(grep -c "^rc=2 " <<<"$out")" = 5 ] && ! grep -q "unbound variable\|NETBOOT" <<<"$out"'
 out=$(NETBOOT_ROUTE=typed BOARD_BOOT=uboot-mmc dry am62p run "$S/img/am62p.bin" "$S/logs" 2>&1)
 rc=$?
 check "am62p uboot-mmc refuses the typed route (rc 2)" eval '[ "$rc" = 2 ] && grep -q "typed is a TFTP route" <<<"$out"'
@@ -524,7 +765,7 @@ check "pi4 default forever BOARD_HDMI_TIMINGS=1920x720: rc 3, config.txt not wri
 out=$(BOARD_HDMI_TIMINGS="1920 1 50 44 50 720 1 10 20 50 0 0 0 60 0 99070000 1" dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
 rc=$?
 check "pi4 run with the lab's 17-field BOARD_HDMI_TIMINGS: rc 0, tryboot.txt written and put back (its lines: the pi4_config check below)" \
-    eval '[ "$rc" = 0 ] && [ "$(grep -c "tee /boot/firmware/tryboot.txt" <<<"$out")" = 2 ]'
+    eval '[ "$rc" = 0 ] && trydry "$out"'
 out=$(dry pi4 default "$S/img/pi4.bin" 2 2>&1)
 rc=$?
 check "pi4 default with a boot count: rc 2 (the firmware has none)" eval '[ "$rc" = 2 ] && grep -q "forever. only" <<<"$out"'
@@ -556,7 +797,7 @@ check "pi4 tryboot run refuses when a default is set (config-linux.txt)" grep -q
 out=$(BOARD_UART=/dev/ttyACM9 BOARD_HDMI_TIMINGS="1920 1 50 44 50 720 1 10 20 50 0 0 0 60 0 99070000 1" dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1)
 rc=$?
 check "pi5 run: rc 0, tryboot.txt written and put back, the reboot is '0 tryboot', a default set refuses, config.txt not written" \
-    eval '[ "$rc" = 0 ] && grep -qF "sudo reboot \"0 tryboot\"" <<<"$out" && [ "$(grep -c "tee /boot/firmware/tryboot.txt" <<<"$out")" = 2 ] &&
+    eval '[ "$rc" = 0 ] && grep -qF "sudo reboot \"0 tryboot\"" <<<"$out" && trydry "$out" &&
           grep -q "test ! -e /boot/firmware/config-linux.txt" <<<"$out" && ! grep -q "tee /boot/firmware/config.txt" <<<"$out" &&
           grep -qF "test -e /boot/firmware/tryboot.txt && echo 1 || echo 0" <<<"$out"'
 check "pi5 run: the console is only read (stty and the fd scan, no write to the device), printed as <BOARD_UART>" \
@@ -567,6 +808,19 @@ check "pi5 run: get_throttled read before staging and after the board is back" \
           [ "$(grep -n "vcgencmd get_throttled" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "install -m 0755" <<<"$out" | cut -d: -f1)" ]'
 check "pi5 run: waits <= 420 s for the end, then 420 s more for Linux (a reboot is ~150 s to ssh)" \
     eval 'grep -q "<= 420 s; then 5 s more" <<<"$out" && grep -q "(<= 420 s more)" <<<"$out"'
+out=$(dry pi5 run "$S/img/pi5-glmark2.bin" "$S/logs" 2>&1)
+check "pi5 run of a glmark2 image: waits <= 720 s for the end, then 480 s more" \
+    eval 'grep -q "<= 720 s; then 5 s more" <<<"$out" && grep -q "(<= 480 s more)" <<<"$out"'
+check "pi5 run of a glmark2 image: the end regex has the score line and the gl_test end; an ordinary image's has no glmark2" \
+    eval 'grep -q "glmark2: score \[0-9\]+: )" <<<"$out" && grep -q "v3d_gl_test RECORD end" <<<"$out" && ! dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1 | grep -q "glmark2: score"'
+# the load window: 288 MiB from 0x200000 (the glmark2 and dEQP tree images)
+out=$(dry pi5 run "$S/img/pi5-288.bin" "$S/logs" 2>&1); rc=$?
+check "pi5 run of a 288 MiB glmark2 image: rc 0 (it fits the load window)" eval '[ "$rc" = 0 ] && ! grep -q "does not fit" <<<"$out"'
+out=$(dry pi5 run "$S/img/pi5-deqp-288.bin" "$S/logs" 2>&1); rc=$?
+check "pi5 run of a 288 MiB dEQP image: rc 0, the end regex has the dEQP summary and build ends" \
+    eval '[ "$rc" = 0 ] && grep -q "deqp: summary: |v3d_deqp: build \[^ \]+ (DONE|INCOMPLETE|STOPPED)" <<<"$out"'
+out=$(dry pi5 run "$S/img/pi5-289.bin" "$S/logs" 2>&1); rc=$?
+check "pi5 run of a 289 MiB image: refused (does not fit the 288 MiB window)" eval '[ "$rc" != 0 ] && grep -q "does not fit" <<<"$out"'
 out=$(RUN_BOUND=500 RETURN_BOUND=600 dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1)
 check "pi5 run: RUN_BOUND and RETURN_BOUND override the defaults" eval 'grep -q "<= 500 s; then" <<<"$out" && grep -q "(<= 600 s more)" <<<"$out"'
 out=$(BOARD_HDMI_TIMINGS=1920x720 dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1)
@@ -605,17 +859,97 @@ check "pi5_config: [all], kernel= the staged file, no arm_64bit, the UART lines,
 # the command): a pi5 card with no tryboot.txt before the run gets none after it
 eval "$(sed -n '/^pi4_undo() {/,/^}/p' "$B")"
 b() { echo "b: $*"; }
-out=$(STAGED=s.bin PREV= TRY_HAD=0 pi4_undo)
+eval "$(sed -n '/^TRY_BAK=/p' "$B")"
+note() { echo "note: $*"; }
+out=$(STAGED=s.bin TRY_HAD=0 pi4_undo)
 check "pi5 undo, no tryboot.txt before: image removed, tryboot.txt removed, nothing written" \
-    eval 'grep -qF "b: sudo rm -f /boot/firmware/s.bin" <<<"$out" && grep -qF "b: sudo rm -f /boot/firmware/tryboot.txt" <<<"$out" && ! grep -q tee <<<"$out"'
-out=$(STAGED=s.bin PREV=x TRY_HAD=1 pi4_undo)
-check "pi5 undo, a tryboot.txt before: it is put back (tee), not removed" \
-    eval 'grep -q "tee /boot/firmware/tryboot.txt" <<<"$out" && ! grep -qF "rm -f /boot/firmware/tryboot.txt" <<<"$out"'
+    eval 'grep -qF "b: sudo rm -f /boot/firmware/s.bin" <<<"$out" && grep -qxF "b: sudo rm -f /boot/firmware/tryboot.txt && sync" <<<"$out" && ! grep -q "tee\|cp " <<<"$out"'
+out=$(STAGED=s.bin TRY_HAD=1 pi4_undo)
+check "pi5 undo, a tryboot.txt before: the backup copied back (cp -p), compared (cmp), then removed; tryboot.txt not removed, no tee" \
+    eval 'grep -qF "b: sudo cp -p /boot/firmware/tryboot.txt.yk-orig /boot/firmware/tryboot.txt && sync && sudo cmp -s /boot/firmware/tryboot.txt.yk-orig /boot/firmware/tryboot.txt && sudo rm -f /boot/firmware/tryboot.txt.yk-orig && sync" <<<"$out" &&
+          ! grep -qF "rm -f /boot/firmware/tryboot.txt &&" <<<"$out" && ! grep -q tee <<<"$out"'
 BOARD=pi4
-out=$(STAGED=s.bin PREV= TRY_HAD=0 pi4_undo)
-check "pi4 undo: tryboot.txt put back as before, whatever TRY_HAD says" \
-    eval 'grep -q "tee /boot/firmware/tryboot.txt" <<<"$out" && ! grep -qF "rm -f /boot/firmware/tryboot.txt" <<<"$out"'
-unset -f b pi4_undo
+out=$(STAGED=s.bin TRY_HAD=0 pi4_undo)
+check "pi4 undo, no tryboot.txt before: the run's tryboot.txt removed, no put-back" \
+    eval 'grep -qxF "b: sudo rm -f /boot/firmware/tryboot.txt && sync" <<<"$out" && ! grep -q "cp " <<<"$out"'
+check "board.sh: no tryboot.txt goes back through a here-string or a captured PREV" \
+    eval '! grep -qF "<<<\"\$PREV\"" "$B" && ! grep -q "bget PREV" "$B"'
+unset -f b
+
+# the stock tryboot.txt comes back byte for byte: board.sh's own tryboot helpers
+# (pi4_prechecks, pi4_try_backup, pi4_undo, pi4_try_check, bget; read from its
+# source) against a fake board, a b that runs the command here with
+# /boot/firmware a directory of this test and sudo dropped, its output naming
+# /boot/firmware again
+eval "$(sed -n '/^TRY_DRY_SHA=/p' "$B")"
+for f in bget pi4_prechecks pi4_try_backup pi4_try_check; do eval "$(sed -n "/^$f() {/,/^}/p" "$B")"; done
+FW="$S/fw/boot-firmware"
+b() {
+    local c=$*
+    c=${c//\/boot\/firmware/$FW}
+    c=${c//sudo /}
+    bash -c "$c" 2>&1 | sed "s|$FW|/boot/firmware|g"
+}
+die() { echo "die: $1"; exit 3; }
+meta() { :; }
+pi4_timings_check() { :; }
+pi4_uart_free() { :; }
+uart_is_file() { return 1; }
+DRY=0
+IMG_SIZE=1
+# fwcase BOARD STOCK (printf %b): the stock tryboot.txt backed up, the run's
+# own written over it with an image staged, the undo, the read-back check;
+# then the file equals the stock one byte for byte, no backup or image left
+fwcase() {
+    rm -rf "$S/fw"
+    mkdir -p "$FW"
+    printf '%b' "$2" > "$FW/tryboot.txt"
+    cp -p "$FW/tryboot.txt" "$S/fw/stock"
+    (
+        BOARD=$1 TRY_HAD=1 STAGED=s.bin
+        pi4_prechecks > /dev/null || exit 4
+        pi4_try_backup > /dev/null || exit 5
+        printf '# tools/board.sh: run\n[all]\nkernel=s.bin\n' > "$FW/tryboot.txt"
+        : > "$FW/s.bin"
+        pi4_undo > /dev/null || exit 6
+        pi4_try_check || exit 7
+    ) && cmp -s "$S/fw/stock" "$FW/tryboot.txt" && [ ! -e "$FW/tryboot.txt.yk-orig" ] && [ ! -e "$FW/s.bin" ]
+}
+# (the old capture and here-string changed both of the first two files)
+check "fake board: the old \$(cat) and <<< put-back would change a file without a final newline and one with two" \
+    eval '( for t in "[all]\nkernel=k.bin" "[all]\nkernel=k.bin\n\n"; do
+                printf "%b" "$t" > "$S/fwold"; p=$(cat "$S/fwold"); cat <<<"$p" > "$S/fwnew"; ! cmp -s "$S/fwold" "$S/fwnew" || exit 1; done )'
+check "pi5 tryboot.txt without a final newline: restored byte-identical, no backup or image left" fwcase pi5 '[all]\nkernel=k.bin'
+check "pi5 tryboot.txt with two final newlines: restored byte-identical, no backup or image left" fwcase pi5 '[all]\nkernel=k.bin\n\n'
+check "pi5 tryboot.txt with one final newline: restored byte-identical, no backup or image left" fwcase pi5 '[all]\nkernel=k.bin\n'
+check "pi4 tryboot.txt without a final newline: restored byte-identical, no backup or image left" fwcase pi4 '# stock\n[all]\ntryboot_a_b=1'
+check "pi4 tryboot.txt with one final newline and a CR: restored byte-identical, no backup or image left" fwcase pi4 '[all]\r\nkernel=k.bin\n'
+# a file not the stock one after the undo: the read-back check says so
+rm -rf "$S/fw"; mkdir -p "$FW"; printf '[all]' > "$FW/tryboot.txt"
+out=$(BOARD=pi5 TRY_HAD=1 STAGED=s.bin; pi4_try_backup > /dev/null; pi4_undo > /dev/null; printf '[all]\n' > "$FW/tryboot.txt"; pi4_try_check; echo "rc=$?")
+check "a tryboot.txt that differs from the stock one by a newline after the undo: pi4_try_check fails" eval '[ "$out" = "rc=1" ]'
+# a leftover backup of an earlier run refuses the start, and is left as it was
+rm -rf "$S/fw"; mkdir -p "$FW"; printf 'ours\n' > "$FW/tryboot.txt"; printf 'stock' > "$FW/tryboot.txt.yk-orig"
+out=$(BOARD=pi5 STAGED=s.bin; pi4_prechecks 2>&1); rc=$?
+check "a leftover tryboot.txt.yk-orig refuses the start: rc 3, named, both files untouched" \
+    eval '[ "$rc" = 3 ] && grep -qF "die: /boot/firmware/tryboot.txt.yk-orig exists" <<<"$out" &&
+          [ "$(cat "$FW/tryboot.txt.yk-orig")" = stock ] && [ "$(cat "$FW/tryboot.txt")" = ours ]'
+# TRY_HAD=0 (a pi5 card without tryboot.txt): no backup, the run's file removed
+rm -rf "$S/fw"; mkdir -p "$FW"
+out=$(BOARD=pi5 TRY_HAD=0 STAGED=s.bin
+      pi4_try_backup; ls "$FW"; printf '[all]\n' > "$FW/tryboot.txt"; : > "$FW/s.bin"; pi4_undo; pi4_try_check; echo "rc=$?")
+check "pi5 TRY_HAD=0: the undo printed, no backup made, the run's tryboot.txt removed, the check passes, the directory empty" \
+    eval 'grep -q "^note: UNDO, from Linux .*sudo rm -f /boot/firmware/s.bin /boot/firmware/tryboot.txt$" <<<"$out" &&
+          ! grep -q "yk-orig" <<<"$out" && [ "$(tail -1 <<<"$out")" = "rc=0" ] && [ -z "$(ls -A "$FW")" ]'
+# a pi4 card without tryboot.txt (pi4-gm5): as the pi5, no backup, the run's file removed
+rm -rf "$S/fw"; mkdir -p "$FW"
+out=$(BOARD=pi4 TRY_HAD=0 STAGED=s.bin
+      pi4_try_backup; ls "$FW"; printf '[all]\n' > "$FW/tryboot.txt"; : > "$FW/s.bin"; pi4_undo; pi4_try_check; echo "rc=$?")
+check "pi4 TRY_HAD=0: the rm -f undo printed, no backup made, the run's tryboot.txt removed, the check passes, the directory empty" \
+    eval 'grep -q "^note: UNDO, from Linux .*sudo rm -f /boot/firmware/s.bin /boot/firmware/tryboot.txt$" <<<"$out" &&
+          ! grep -q "yk-orig" <<<"$out" && [ "$(tail -1 <<<"$out")" = "rc=0" ] && [ -z "$(ls -A "$FW")" ]'
+unset -f b die meta note bget pi4_prechecks pi4_try_backup pi4_try_check pi4_undo pi4_timings_check pi4_uart_free uart_is_file fwcase
+unset DRY IMG_SIZE
 
 # pi5 with a fake board (pi5-fake): the dry run prints the tryboot.txt it would
 # write, and nothing the pi5 prints names its host, an address or the UART
@@ -938,13 +1272,12 @@ rc=$?
 check "an image past the RAM window: rc 3" eval '[ "$rc" = 3 ] && grep -q "does not fit" <<<"$out"'
 out=$(BOARD_BOOT=kexec-dev dry pi4 status 2>&1)
 check "pi4 has no kexec-dev: rc 2" [ $? = 2 ]
-for boot in uboot-tftp uboot-mmc; do
-    out=$(BOARD_BOOT=$boot dry x2 status 2>&1)
-    check "x2 has no $boot: rc 2" [ $? = 2 ]
-done
+out=$(BOARD_BOOT=uboot-tftp dry x2 status 2>&1)
+check "x2 has no uboot-tftp: rc 2" [ $? = 2 ]
 out=$(dry x2 default "$S/img/x2.bin" 2 2>&1)
 rc=$?
-check "x2 default: rc 2 (no boot loader backend), nothing done" eval '[ "$rc" = 2 ] && ! grep -q "^DRY" <<<"$out"'
+check "x2 default under kexec-dev (x2's default backend): rc 2, BOARD_BOOT=uboot-mmc named, nothing done" \
+    eval '[ "$rc" = 2 ] && grep -q "BOARD_BOOT=uboot-mmc" <<<"$out" && ! grep -q "^DRY" <<<"$out"'
 for boot in uboot-tftp uboot-mmc tryboot; do
     out=$(BOARD_BOOT=$boot dry nanopc-t6 status 2>&1)
     check "nanopc-t6 has no $boot: rc 2" [ $? = 2 ]
@@ -961,7 +1294,7 @@ out=$(dry nanopc-t6 run "$S/img/t6-big.bin" "$S/logs" 2>&1)
 rc=$?
 check "nanopc-t6 run of an image past the 256 MiB window at 0x10000000: rc 3" eval '[ "$rc" = 3 ] && grep -q "does not fit" <<<"$out"'
 out=$(dry x2 nodefault 2>&1)
-check "x2 nodefault: rc 2" [ $? = 2 ]
+check "x2 nodefault under kexec-dev: rc 2" [ $? = 2 ]
 out=$(TREE_IMAGE=$S/img/pi4.bin dry pi4 tree "$S/am.txt" "$S/tree" 2>&1)
 check "pi4 tree with TREE_IMAGE (a board without a selector): rc 2" [ $? = 2 ]
 out=$(dry rpi5 status 2>&1)
@@ -1193,6 +1526,96 @@ check "imx8mp uboot-mmc probe: back, the one-shot cleared, the record untouched 
 mkrun "$d" board=imx8mp boot=uboot-mmc name=probe probe=1 back=1 rc_cycle=6 up=40 "rec0=00000000 00000000 00000000 00000000"
 check "imx8mp uboot-mmc probe: yako_once still set after the cycle (the hook never ran) -> not ok, rc 6" \
     says imx8mp "$d" "rc=6 verdict=probe_failed"
+# the Verdin iMX95: the same verdicts from the BBM record (bbm.txt), and from
+# the console's yk-record lines when the kernel had no raw interface
+d="$S/imx95/20261121-1200-v1-0123abcd"
+mkrun "$d" board=imx95 boot=uboot-mmc name=v1 probe=0 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000"
+echo "594b0201 00000001 00000078 00000007" > "$d/bbm.txt"
+check "imx95 uboot-mmc: an APP pass record in bbm.txt -> done, a row, boot_verdict cycled, the record shown, uptime" \
+    eval 'says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled result=record:APP resets=absent record=594b0201,00000001,00000078,00000007 " &&
+          says imx95 "$d" " uptime=40s"'
+check "imx95: the i.MX8MP's snvs.txt is not the record (an APP pass there, bbm.txt cleared -> no_record)" \
+    eval 'echo "594b0202 00000001 00000001 00000000" > "$d/snvs.txt"; echo "00000000 00000000 00000000 00000000" > "$d/bbm.txt";
+          says imx95 "$d" "rc=4 verdict=no_record"'
+echo "594b0201 00000002 00000001 00000000" > "$d/bbm.txt"
+check "imx95 uboot-mmc: an APP fail record -> failed rc 4" says imx95 "$d" "rc=4 verdict=failed"
+rm -f "$d/bbm.txt" "$d/snvs.txt"
+check "imx95 uboot-mmc: no record read and no console -> no_record rc 4" says imx95 "$d" "rc=4 verdict=no_record"
+printf '%s\n' "12:00:01 verdin_imx95: WDOG3 armed: CS 0x00002120" "12:00:09 yk-record: 594b0201 00000001 00000078 00000007" > "$d/console.txt"
+mkrun "$d" board=imx95 boot=uboot-mmc name=v1 probe=0 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000" "rec0=" \
+    "rec_sink=console only: imx95_bbm_record: no SCMI raw interface"
+check "imx95 uboot-mmc without the raw interface: the console's yk-record line -> done" \
+    says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=cycled result=record:APP"
+d="$S/imx95/20261121-1200-probe-probe"
+mkrun "$d" board=imx95 boot=uboot-mmc name=probe probe=1 back=1 up=40 "rec0=00000000 00000000 00000000 00000000"
+echo "00000000 00000000 00000000 00000000" > "$d/bbm.txt"
+check "imx95 uboot-mmc probe: back, the one-shot cleared, the record untouched -> probe_ok rc 0" says imx95 "$d" "rc=0 verdict=probe_ok"
+d="$S/imx95/20261121-1200-t1-0123abcd"
+mkrun "$d" board=imx95 boot=uboot-tftp name=t1 probe=0 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000"
+echo "1791000000.000 tftp: done peer=x file=yakogl/t1.bin bytes=4194304 sha256=0 seconds=1.500 mib_per_s=2.7" > "$d/tftp.txt"
+echo "594b0201 00000001 00000078 00000007" > "$d/bbm.txt"
+check "imx95 uboot-tftp: fetched (the server's log) and an APP pass -> done, tftp=done:4194304B/1.500s" \
+    says imx95 "$d" "rc=0 verdict=done boot=uboot-tftp row boot_verdict=fetched result=record:APP .* tftp=done:4194304B/1.500s uptime=40s"
+
+# the iMX95 typed one-shot (route=typed): tools/imx95_uboot_console.py's scan of
+# console.ts is boot_verdict; the record is bbm.txt or the console's yk-record:
+# lines; a glmark2 run (end_re) needs its score line too
+mkts() { # mkts FILE LINE...: console.ts rows "<unix time> <line>", one second apart
+    local f=$1 t=1795000000 x
+    shift
+    : > "$f"
+    for x in "$@"; do echo "$t.000 $x" >> "$f"; t=$((t + 1)); done
+}
+SPL95='U-Boot SPL 2024.04-7.8.0+git.b7c747d8c084 (Jan 01 2025 - 00:00:00 +0000)'
+UB95='U-Boot 2024.04-7.8.0+git.b7c747d8c084 (Jan 01 2025 - 00:00:00 +0000)'
+PRE95=("$SPL95" "$UB95" 'Net:   eth0: ethernet@4ccb0000' 'Hit any key to stop autoboot:  0 ' 'Verdin iMX95 # if ext4size mmc 0:2 /var/yakogl/once-x.bin')
+GO95=('vi95z: loaded 400000' 'md5 for d0000000 ... d03fffff ==> 0123456789abcdef0123456789abcdef'
+    'Verdin iMX95 # echo vi95z: go 0xd0000000; dcache off; icache flush; go 0xd0000000' 'vi95z: go 0xd0000000'
+    'verdin_imx95: WDOG3 armed: CS 0x00002900 -> 0x000021a1 (on), TOVAL 0x400 -> 0xea60, 60 s' '*** Booting Zephyr OS build v4.0 ***')
+END95=('verdin_imx95: done: PSCI SYSTEM_RESET at 15677 ms' "$SPL95" "$UB95" 'Net:   eth0: ethernet@4ccb0000' 'Starting kernel ...')
+d="$S/imx95/20261128-1200-o1-0123abcd"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=o1 probe=0 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" 'gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out)' "${END95[@]}"
+echo "594b0201 00000001 00000078 00000007" > "$d/bbm.txt"
+check "imx95 typed: go, armed, the image's end, Linux from a new cycle, an APP pass in bbm.txt -> done, boot_verdict done, uptime" \
+    says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:APP .* uptime=40s"
+rm -f "$d/bbm.txt"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=o1 probe=0 back=1 up=40 t_reboot=100 t_back=200 "rec0=" \
+    "rec_sink=console only: imx95_bbm_record: no SCMI raw interface"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" 'yk-record: 594b0201 00000001 00000078 00000007' "${END95[@]}"
+python3 -I -c 'import sys,time
+for r in open(sys.argv[1]):
+    t, _, x = r.rstrip("\n").partition(" ")
+    print(time.strftime("%H:%M:%S", time.localtime(int(float(t)))), x)' "$d/console.ts" > "$d/console.txt"
+check "imx95 typed, no raw interface: the console's yk-record line -> done" \
+    says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:APP"
+mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x10000000 bytes or more, or not loaded' 'Starting kernel ...'
+: > "$d/console.txt"
+check "imx95 typed: U-Boot's load line refused -> refused rc 4" says imx95 "$d" "rc=4 verdict=refused boot=uboot-mmc row boot_verdict=refused"
+mkts "$d/console.ts" "$SPL95" "$UB95" 'Net:   eth0: ethernet@4ccb0000' 'Starting kernel ...'
+check "imx95 typed: the prompt never caught -> no_prompt rc 4" says imx95 "$d" "rc=4 verdict=no_prompt"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" "$SPL95" "$UB95" 'Starting kernel ...'
+check "imx95 typed: a new cycle after go without the image's end -> watchdog_reset rc 4" says imx95 "$d" "rc=4 verdict=watchdog_reset"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=o1 probe=0 back=0 rc_cycle=5 t_reboot=100 t_back=2000 "rec0=00000000 00000000 00000000 00000000"
+check "imx95 typed: Linux never answered ssh -> no_answer rc 5" says imx95 "$d" "rc=5 verdict=no_answer"
+d="$S/imx95/20261128-1200-gm1-0123abcd"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=gm1 probe=0 back=1 up=40 t_reboot=100 t_back=1600 "rec0=" \
+    "rec_sink=console only: imx95_bbm_record: no SCMI raw interface" "end_re=glmark2: score [0-9]+: "
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" "${END95[@]}"
+check "imx95 typed glmark2: the image ended without its score line -> no_result rc 4" says imx95 "$d" "rc=4 verdict=no_result boot=uboot-mmc row boot_verdict=no_result"
+mkts "$d/console.ts" "${PRE95[@]}" "${GO95[@]}" 'glmark2: score 195: 33 scenes, 0 failed' 'yk-record: 594b0201 00000001 00000078 00000007' "${END95[@]}"
+python3 -I -c 'import sys,time
+for r in open(sys.argv[1]):
+    t, _, x = r.rstrip("\n").partition(" ")
+    print(time.strftime("%H:%M:%S", time.localtime(int(float(t)))), x)' "$d/console.ts" > "$d/console.txt"
+check "imx95 typed glmark2: the score line and a pass record -> done" says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done"
+d="$S/imx95/20261128-1200-probe-probe"
+mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=probe probe=1 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000"
+mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x10000000 bytes or more, or not loaded' 'Starting kernel ...'
+echo "00000000 00000000 00000000 00000000" > "$d/bbm.txt"
+check "imx95 typed probe: the missing file refused at the prompt, Linux back, the record untouched -> probe_ok rc 0" says imx95 "$d" "rc=0 verdict=probe_ok"
+mkts "$d/console.ts" "$SPL95" "$UB95" 'Starting kernel ...'
+check "imx95 typed probe: the prompt never caught -> probe_failed rc 4" says imx95 "$d" "rc=4 verdict=probe_failed"
 
 # a live run derives console.txt from the bridge's console.ts (board.sh's own console_from_ts)
 eval "$(sed -n '/^console_from_ts() {/,/^}/p' "$B")"
@@ -1445,7 +1868,8 @@ same "per-record dEQP verdicts (deqp-uart-tally.py) equal for TF and XT" "$S/a" 
 gold "$P: recoveries lines without the name" > "$S/a"
 sed -nE '/^20261003-1300-(TF|XT)-0123abcd /s/^[^ ]* *//p' "$S/new-tally.txt" > "$S/b"
 same "recoveries lines equal" "$S/a" "$S/b"
-sed -n '/^== mustpass:/,$p' "$S/new-tally.txt" > "$S/blk"
+# (the Pi 4 tally's stage-1 block after the table is not a table row)
+sed -n '/^== mustpass:/,$p' "$S/new-tally.txt" | sed '/^== stage 1/,$d' > "$S/blk"
 # The old runner tallied the whole mustpass (17,136 of it "none": groups TF and
 # XT never selected). The tally is scoped to the records' case filters now, so
 # the golden's result-bearing rows are the reference: every group row with a
@@ -1655,6 +2079,8 @@ pi5|rpi5_mbox: done (selftest)|rc=0 verdict=done boot=tryboot row boot_verdict=c
 pi5|rpi5_mbox: FAIL (selftest)|rc=4 verdict=failed boot=tryboot row boot_verdict=complete result=legacy:rpi5_mbox_fail
 pi5|rpi5_dispregs: done (selftest)|rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:rpi5_dispregs_done
 pi5|rpi5_dispregs: FAIL (selftest)|rc=4 verdict=failed boot=tryboot row boot_verdict=complete result=legacy:rpi5_dispregs_fail
+pi5|rpi5_dlmap: done (selftest)|rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:rpi5_dlmap_done
+pi5|rpi5_dlmap: FAIL (selftest)|rc=4 verdict=failed boot=tryboot row boot_verdict=complete result=legacy:rpi5_dlmap_fail
 pi5|rpi5_mbox: feeding stopped, reset expected (selftest)|rc=4 verdict=no_end_line boot=tryboot row boot_verdict=no_end_line result=none
 pi5|rpi5_scanout16: PASS (selftest)|rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:rpi5_scanout16_pass
 pi5|rpi5_scanout16: FAIL (selftest)|rc=4 verdict=failed boot=tryboot row boot_verdict=complete result=legacy:rpi5_scanout16_fail
@@ -1670,6 +2096,45 @@ pi4|v3d_tfu: PASS (levels 0-6 checked, 0 px wrong)|rc=4 verdict=no_end_line boot
 pi4|rpi5_dtb: done|rc=4 verdict=no_end_line boot=tryboot row boot_verdict=no_end_line result=none
 EOF
 
+echo "== 3i2. Pi 5 dEQP tree image: DONE is done, INCOMPLETE and STOPPED are failed (the 288 MiB window is checked in the pi5 run section)"
+# the dEQP verdict of a pi5 tree image: DONE is done, INCOMPLETE and STOPPED are failed, no end line is no_end_line
+for e in DONE INCOMPLETE STOPPED NONE; do
+    d="$S/pi5/deqp$e/20261127-1200-deqp$e-0123abcd"
+    mkrun "$d" board=pi5 boot=tryboot "name=deqp$e" probe=0 back=1 t_reboot=100 t_back=370
+    printf '12:00:00 v3d_deqp: build abc\n12:00:09 deqp: done: 10 passed, 0 failed, 0 not supported, 0 warnings, complete=1\n' > "$d/console.txt"
+    [ "$e" = NONE ] || printf '12:00:10 v3d_deqp: build abc %s: 10 cases, P 10 F 0 R 0 N 0 other 0\n' "$e" >> "$d/console.txt"
+done
+check "pi5 dEQP image ending DONE: verdict=done, result legacy:v3d_deqp_DONE" says pi5 "$S/pi5/deqpDONE/20261127-1200-deqpDONE-0123abcd" "verdict=done .*result=legacy:v3d_deqp_DONE"
+check "pi5 dEQP image ending INCOMPLETE: verdict=failed, named" says pi5 "$S/pi5/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE"
+check "pi5 dEQP image ending STOPPED: verdict=failed, named" says pi5 "$S/pi5/deqpSTOPPED/20261127-1200-deqpSTOPPED-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_STOPPED"
+check "pi5 dEQP console with no end line: no_end_line" says pi5 "$S/pi5/deqpNONE/20261127-1200-deqpNONE-0123abcd" "verdict=no_end_line"
+# a GM (glmark2) row of a pi5 tree: the dry run takes the 288 MiB image, prints the
+# glmark2 end rule (the score line, 720 s / 480 s), and a run's done rule is the
+# GLMARK2 record the image prints beside its score line (as the Pi 4's)
+printf 'gm\t%s\n' "$S/img/pi5-288.bin" > "$S/pi5-gm-table.txt"
+out=$(dry pi5 tree "$S/pi5-gm-table.txt" "$S/pi5-gm-tree" 2>&1); rc=$?
+check "pi5 tree dry run, a GM row: rc 0, the glmark2 end rule (score line, <= 720 s, 480 s back), no refusal" \
+    eval '[ "$rc" = 0 ] && grep -q "glmark2: score \[0-9\]+: )" <<<"$out" && grep -q "<= 720 s; then" <<<"$out" && grep -q "(<= 480 s more)" <<<"$out" && ! grep -q "does not fit\|REFUSED" <<<"$out"'
+d="$S/pi5/gmrec/20261204-1200-gm-0123abcd"
+mkrun "$d" board=pi5 boot=tryboot name=gm probe=0 back=1 t_reboot=100 t_back=700
+printf '12:00:00 glmark2: score 201: 29 scenes ran, 0 failed, 4 unsupported (33 list entries)\n12:00:00 yk-record: 594b1201 000000c9 011d0004 03200258\n' > "$d/console.txt"
+check "pi5 GM row with its passing GLMARK2 record: verdict=done, unsupported=4 beside it" says pi5 "$d" "verdict=done .*result=record:GLMARK2 .* unsupported=4"
+printf '12:00:00 glmark2: score 201: 29 scenes ran, 1 failed, 3 unsupported (33 list entries)\n12:00:00 yk-record: 594b1201 000000c9 021d0003 03200258\n' > "$d/console.txt"
+check "pi5 GM row with a failing GLMARK2 record: verdict=failed" says pi5 "$d" "verdict=failed .*result=record:GLMARK2"
+d="$S/pi5/gmnorec/20261204-1200-gm-0123abcd"
+mkrun "$d" board=pi5 boot=tryboot name=gm probe=0 back=1 t_reboot=100 t_back=700
+printf '12:00:00 glmark2: score 201: 29 scenes ran, 0 failed, 4 unsupported (33 list entries)\n' > "$d/console.txt"
+check "pi5 GM row with a score line and no record: not done (no_end_line, as the Pi 4: only the record is the verdict)" says pi5 "$d" "verdict=no_end_line"
+echo "== 3i2b. Pi 4 dEQP tree image: DONE is done, INCOMPLETE and STOPPED are failed, named"
+for e in DONE INCOMPLETE STOPPED; do
+    d="$S/pi4/deqp$e/20261127-1200-deqp$e-0123abcd"
+    mkrun "$d" board=pi4 boot=tryboot "name=deqp$e" probe=0 back=1
+    printf '12:00:00 v3d_deqp: build abc\n12:00:09 deqp: done: 10 passed, 0 failed, 0 not supported, 0 warnings, complete=1\n' > "$d/console.txt"
+    printf '12:00:10 v3d_deqp: build abc %s: 10 cases, P 10 F 0 R 0 N 0 other 0\n' "$e" >> "$d/console.txt"
+done
+check "pi4 dEQP image ending DONE: verdict=done" says pi4 "$S/pi4/deqpDONE/20261127-1200-deqpDONE-0123abcd" "verdict=done .*result=legacy:v3d_deqp_DONE"
+check "pi4 dEQP image ending INCOMPLETE: verdict=failed, named" says pi4 "$S/pi4/deqpINCOMPLETE/20261127-1200-deqpINCOMPLETE-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_INCOMPLETE"
+check "pi4 dEQP image ending STOPPED: verdict=failed, named" says pi4 "$S/pi4/deqpSTOPPED/20261127-1200-deqpSTOPPED-0123abcd" "verdict=failed .*result=legacy:v3d_deqp_STOPPED"
 echo "== 3i. Pi 5 gl_test image: the record's end, the per-case verdicts, the scrub (board71's six cases 5 58 59 66 67 102)"
 # a synthetic list run in the shape of the Pi 4's (tools/testdata/pi4-tryboot-GT21-*:
 # "gl_test: start (case=-1 ...)", one "gl_test: case N name: PASS|FAIL" per case,
@@ -1748,6 +2213,57 @@ BOARD=pi5 BOARD_UART=/dev/ttyFAKE5 UART_REAL= BOARD_HOST=tester@pi5-fake.example
 check "pi5 gl_test record redacted: no host, UART path or address left, and the verdict still reads done" \
     eval '! grep -q "pi5-fake\|ttyFAKE5\|10\.20\.30\.40" "$d/console.txt" &&
           says pi5 "$d" "rc=0 verdict=done .*result=legacy:gl_test_record_end"'
+# the verdict reader of row N8 (tools/cts/pi5-gltest-verdicts.sh): called, its
+# parse not redone here. The console is the redacted excerpt of board71b's run
+# (records/rpi5/20261202-2103-gltest-49dea89a-17dcff80, image built at origin/main
+# 49dea89a with the recording 7.1 library; the console came from the leased
+# console's serial_read replies through board.sh's file mode): every line from
+# the Zephyr banner to the end line but the "gl_test: px" pictures. All six
+# cases PASS, the OSAL ran 27 jobs and the reader names no defect. The run's
+# meta.txt fields that board.sh's verdict reads are given back to a record
+# here, so board.sh pi5 tally gives the verdict line the run printed. The
+# earlier excerpt (85afd0cf, 2026-11-27: the product build recorded no draw, six
+# FAIL) is gone with it (docs/notes/v3d71-gl-table.md section 5). The --selftest
+# keeps its synthetic fixture (tools/testdata/pi5-gltest-synthetic.console.txt):
+# the refusal-path proof of the reader.
+# gt5_con prints no record lines, so it is no input for this reader.
+V5VERDICT="$HERE/cts/pi5-gltest-verdicts.sh"
+gt5v_console="$TD/pi5-gltest-49dea89a.console.txt"
+gt5v_self=$("$V5VERDICT" --selftest 2>&1); gt5v_self_rc=$?
+gt5v_out=$("$V5VERDICT" "$gt5v_console" 2>"$S/pi5gt-verdicts.err"); gt5v_rc=$?
+gt5v_end=$(grep -a 'v3d_gl_test RECORD end' "$gt5v_console" | tail -1)
+gt5v_build=$(sed -n 's/^pi5-gltest-verdicts: build \([^:]*\): .*/\1/p' "$S/pi5gt-verdicts.err" | tail -1)
+check "pi5 verdict reader --selftest: the fixture accepted, the three mutants rejected (dropped case, unnamed FAIL, no record end)" \
+    eval '[ "$gt5v_self_rc" = 0 ] && grep -q "fixture accepted, 3 mutants rejected" <<<"$gt5v_self" && ! grep -q "selftest: FAIL" <<<"$gt5v_self"'
+check "pi5 verdict reader on the recorded console (49dea89a): exit 0, exactly six verdict lines, in the order 5 58 59 66 67 102" \
+    eval '[ "$gt5v_rc" = 0 ] && [ "$(grep -c . <<<"$gt5v_out")" = 6 ] &&
+          [ "$(cut -d" " -f4 <<<"$gt5v_out" | tr "\n" " ")" = "5 58 59 66 67 102 " ]'
+check "pi5 verdict reader on the recorded console: all six cases PASS as the board gave them (59 and 67 draw, no refusal), the record's six case lines say PASS and 6 of 6" \
+    eval 'grep -qxF "pi5 gl_test: case 5 scissor: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 58 clearscis: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 59 clearmask: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 66 clearvp: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 67 fbods: PASS" <<<"$gt5v_out" &&
+          grep -qxF "pi5 gl_test: case 102 maskclear: PASS" <<<"$gt5v_out" &&
+          [ "$(grep -cE "^[0-9:]{8} v3d_gl_test: case (5|58|59|66|67|102) PASS$" "$gt5v_console")" = 6 ] &&
+          grep -qE "^[0-9:]{8} v3d_gl_test: 6 of 6 cases passed " "$gt5v_console" &&
+          ! grep -q "draw refused:" "$gt5v_console"'
+check "pi5 recorded console: the OSAL ran the cases on the GPU (jobs 27 submitted, 27 completed; no failure, MMU fault or hang), so case 5's PASS answers U11 from the recording library" \
+    eval 'grep -qE "^[0-9:]{8} osal\(v3d71\): jobs 27 submitted, 27 completed \(last rc 0\); .*failed 0; MMU faults 0; .*hung: none$" "$gt5v_console" &&
+          ! grep -q "host-test only" "$gt5v_console"'
+check "pi5 verdict reader: the console's 'v3d_gl_test RECORD end' line is there and its build id (49dea89a0) is the one in the reader's summary line (6 PASS, 0 refused, 0 defects)" \
+    eval '[ -n "$gt5v_end" ] && [ "$gt5v_build" = 49dea89a0 ] &&
+          grep -q "^pi5-gltest-verdicts: build $gt5v_build: 6 PASS, 0 refused by name, 0 SKIP, 0 defect(s)$" "$S/pi5gt-verdicts.err"'
+check "board.sh pi5 END_RE_DEFAULT matches the reader's end line, plain as end_seen reads it: exactly one console line matches it, and it is that end line with the build id the reader read" \
+    eval 'gt5v_re=$(grep -aE "$END_RE" <(plain "$gt5v_console")) &&
+          [ "$(grep -acE "$END_RE" <(plain "$gt5v_console"))" = 1 ] &&
+          [ "${gt5v_re##*build }" = "$gt5v_build" ]'
+d="$S/pi5gt-49dea89a/20261202-2103-gltest-49dea89a-17dcff80"
+mkrun "$d" board=pi5 boot=tryboot name=gltest-49dea89a probe=0 image_build=V3D_BUILD=49dea89a0 \
+    console_capture=file t_reboot=1796245419 end_seen=1 back=1 t_back=1796245794
+cp "$gt5v_console" "$d/console.txt"
+check "board.sh pi5 tally of the recorded run (console file capture): the verdict line the board run printed" \
+    eval '"$B" pi5 tally "$d" 2>&1 | grep -qxF "board.sh pi5 gltest-49dea89a rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:gl_test_record_end resets=0 record=absent back_after=375s"'
 
 echo "== 5. NanoPC-T6 runs through a fake nanopc-t6.sh (T6_RUNNER) and an ssh that answers"
 # The fake runner: what board.sh handed it into $S/t6/args, then the record
@@ -1889,6 +2405,495 @@ check "nanopc-t6 runner refused: meta.txt keeps rc 3 and the sentence, no t_rebo
           grep -q "^ended=" "$T6_RD/meta.txt" && ! grep -q "^t_reboot=" "$T6_RD/meta.txt" &&
           says nanopc-t6 "$T6_RD" "rc=3 verdict=refused boot=kexec-dev DEV boot_verdict=refused result=none .*never a row" &&
           { "$B" nanopc-t6 tally "$T6_RD" > /dev/null 2>&1; [ $? = 3 ]; }'
+
+echo "== 6. Armadillo-X2 runs against a fake board (an ssh that answers): X2_STOP_APPS, the X2 record line, SEL"
+# The fake board keeps its state in FAKE_X2: running (the running containers'
+# names), autostart (those the reboot after the jump starts again), lpgpr (the
+# four SNVS words), log (every ssh command, and for each podman stop whether
+# the run's meta.txt under FAKE_X2_LOGS held that container's undo line yet).
+# Nothing is executed: each command is matched, as the real board would answer.
+mkdir -p "$S/x2stub" "$S/x2tools"
+cat > "$S/x2stub/ssh" <<'EOF'
+#!/bin/sh
+st=$FAKE_X2
+for c; do cmd=$c; done
+echo "ssh $cmd" >> "$st/log"
+case $cmd in
+*yakogl-board.lease*) exit 0 ;;
+*'rc-status -r'*)
+    if [ -e "$st/unsettled" ]; then echo unsettled; else echo settled; fi
+    printf '100.0\n0\n%s\n268435456\n0\n' "$(grep -c . "$st/running")" ;;
+"podman ps --format"*) cat "$st/running" ;;
+"podman stop -t 5 "*)
+    n=${cmd#podman stop -t 5 }
+    if grep -qhx "undo=podman start $n" "$FAKE_X2_LOGS"/*/meta.txt 2>/dev/null; then w=recorded; else w=missing; fi
+    echo "stop $n: undo $w before it" >> "$st/log"
+    if grep -qx "UNDO: podman start $n" "$FAKE_X2_OUT" 2>/dev/null; then w=printed; else w=missing; fi
+    echo "stop $n: UNDO line $w before it" >> "$st/log"
+    grep -vxF "$n" "$st/running" > "$st/r.new"; mv "$st/r.new" "$st/running" ;;
+"podman start "*)
+    n=${cmd#podman start }
+    grep -qxF "$n" "$st/running" || echo "$n" >> "$st/running" ;;
+*"snvs_lpgpr write "*)
+    w=${cmd#*snvs_lpgpr write }; w=${w%%;*}
+    echo $w | sed 's/0x//g' > "$st/lpgpr" ;;
+*/snvs_lpgpr)
+    set -- $(cat "$st/lpgpr")
+    printf '0x30370090: 0x%s\n0x30370094: 0x%s\n0x30370098: 0x%s\n0x3037009c: 0x%s\n' "$1" "$2" "$3" "$4" ;;
+*sha256sum*) if [ -e "$st/badsha" ]; then echo "0000  zephyr.bin"; else echo "$FAKE_X2_SHA  zephyr.bin"; fi ;;
+*kexec_zephyr*--crash*)
+    # refuse1, refuse3: the loader refuses with that exit code, nothing jumps
+    for r in 1 3; do
+        [ -e "$st/refuse$r" ] || continue
+        echo "refuse $r" >> "$st/log"
+        echo "kexec_zephyr: the interrupt check refused: an unknown chip (fake)" >&2
+        exit $r
+    done
+    echo "jump" >> "$st/log"; cp "$st/autostart" "$st/running"; echo fake-boot-id-2 > "$st/bootid" ;;
+"uname -n") echo x2-fake.invalid ;;
+*boot_id*) cat "$st/bootid" 2>/dev/null || echo fake-boot-id ;;
+*/proc/uptime*) echo 30.0 ;;
+esac
+exit 0
+EOF
+printf '#!/bin/sh\necho "scp $*" >> "$FAKE_X2/log"\nexit 0\n' > "$S/x2stub/scp"
+# ping: lost once (the jump), then back; never answered with the flag noping
+# (a task machine that reaches the board through a forwarded ssh port)
+printf '#!/bin/sh\n[ -e "$FAKE_X2/noping" ] && exit 1\n[ -e "$FAKE_X2/pinged" ] && exit 0\n: > "$FAKE_X2/pinged"\nexit 1\n' > "$S/x2stub/ping"
+printf '#!/bin/sh\nexit 0\n' > "$S/x2tools/kexec_zephyr"
+cp "$S/x2tools/kexec_zephyr" "$S/x2tools/snvs_lpgpr"
+chmod +x "$S/x2stub/ssh" "$S/x2stub/scp" "$S/x2stub/ping" "$S/x2tools/kexec_zephyr" "$S/x2tools/snvs_lpgpr"
+x2sha=$(sha256sum "$S/img/x2.bin" | cut -d' ' -f1)
+# x2board RUNNING AUTOSTART [FLAG...]: a fresh fake board (names space-separated)
+x2board() {
+    rm -rf "$S/x2b"
+    mkdir -p "$S/x2b"
+    printf '%s\n' $1 | grep . > "$S/x2b/running"
+    printf '%s\n' $2 | grep . > "$S/x2b/autostart"
+    echo "0000000a 00000000 00000000 00000000" > "$S/x2b/lpgpr"
+    shift 2
+    for f in "$@"; do : > "$S/x2b/$f"; done
+}
+# x2run VERB NAME [VAR=VALUE...]: board.sh x2 VERB against the fake board, in its own
+# log directory; X2_OUT its output, X2_RC its exit code, X2_RD the run directory
+x2run() {
+    local verb=$1 name=$2
+    shift 2
+    # the output goes to a file the fake board reads (the UNDO line before a stop)
+    env BOARD_HOST=tester@x2-fake.invalid LOCK="$S/x2-$name.lock" LOCK_WAIT=0 X2_TOOLS="$S/x2tools" FAKE_X2="$S/x2b" \
+        FAKE_X2_LOGS="$S/x2logs-$name" FAKE_X2_OUT="$S/x2out-$name" FAKE_X2_SHA="$x2sha" "$@" PATH="$S/x2stub:$PATH" \
+        "$B" x2 "$verb" "$S/img/x2.bin" "$S/x2logs-$name" "$name" > "$S/x2out-$name" 2>&1
+    X2_RC=$?
+    X2_OUT=$(cat "$S/x2out-$name")
+    X2_RD=$(ls -d "$S/x2logs-$name"/*/ 2>/dev/null | head -1)
+    X2_RD=${X2_RD%/}
+}
+# line KEY=VALUE-PREFIX FILE: the first line number that starts so (0 when none)
+line() { grep -n -m1 -F -- "$1" "$2" | cut -d: -f1 | grep . || echo 0; }
+x2measured='board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP'
+
+x2board slint-launcher ""
+x2run run noopt
+check "x2, slint-launcher running, no X2_STOP_APPS: refused rc 3 'something is running (containers 1)', kept in meta.txt" \
+    eval '[ "$X2_RC" = 3 ] && grep -q "board.sh x2: something is running (containers 1)$" <<<"$X2_OUT" &&
+          grep -qx "refused=something is running (containers 1)" "$X2_RD/meta.txt" && grep -qx "refused_rc=3" "$X2_RD/meta.txt"'
+check "x2, no X2_STOP_APPS: no container listed, stopped or started, nothing staged, the container still running" \
+    eval '! grep -q "podman ps --format\|podman stop\|podman start\|^scp \|^jump" "$S/x2b/log" && grep -qx slint-launcher "$S/x2b/running"'
+check "x2 record: meta.txt names the Armadillo-X2 as the board measured, standing in for the Verdin iMX8MP (a refused run too)" \
+    eval 'grep -qxF "$x2measured" "$X2_RD/meta.txt" && grep -qx "board=x2" "$X2_RD/meta.txt"'
+
+x2board slint-launcher ""
+x2run run optin X2_STOP_APPS=1
+check "x2, X2_STOP_APPS=1, slint-launcher running: the undo printed, the run jumps and comes back (no refusal)" \
+    eval 'grep -q "board.sh x2: X2_STOP_APPS: undo: podman start slint-launcher$" <<<"$X2_OUT" && grep -qx jump "$S/x2b/log" &&
+          ! grep -q "^refused" "$X2_RD/meta.txt" && grep -qx "back=1" "$X2_RD/meta.txt" && grep -qxF "$x2measured" "$X2_RD/meta.txt"'
+check "x2, X2_STOP_APPS=1: undo=podman start slint-launcher is in meta.txt before podman stop runs (the board saw it there), before app_stop" \
+    eval 'grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" &&
+          [ "$(line "undo=podman start slint-launcher" "$X2_RD/meta.txt")" -gt 0 ] &&
+          [ "$(line "undo=podman start slint-launcher" "$X2_RD/meta.txt")" -lt "$(line "app_stop=slint-launcher" "$X2_RD/meta.txt")" ] &&
+          grep -qx "apps_stopped=slint-launcher" "$X2_RD/meta.txt"'
+check "x2, X2_STOP_APPS=1: list, then stop -t 5, then the readiness read again says containers=0, then staging and the jump" \
+    eval 'l=$(line "ssh podman ps --format" "$S/x2b/log"); s=$(line "ssh podman stop -t 5 slint-launcher" "$S/x2b/log");
+          j=$(line "jump" "$S/x2b/log"); c=$(line "scp " "$S/x2b/log");
+          [ "$l" -gt 0 ] && [ "$l" -lt "$s" ] && [ "$s" -lt "$c" ] && [ "$c" -lt "$j" ] &&
+          grep -q "^board_state=openrc settled .* containers=1 " "$X2_RD/meta.txt" &&
+          grep -q "^board_state_stopped=openrc settled .* containers=0 " "$X2_RD/meta.txt"'
+check "x2, X2_STOP_APPS=1, no autostart: after the return slint-launcher is not running, the undo runs once and is recorded" \
+    eval '[ "$(grep -c "^ssh podman start slint-launcher$" "$S/x2b/log")" = 1 ] &&
+          [ "$(line "ssh podman start slint-launcher" "$S/x2b/log")" -gt "$(line "jump" "$S/x2b/log")" ] &&
+          grep -qx "app_back=slint-launcher not running after the return: undo run once (podman start slint-launcher, rc 0), running now" "$X2_RD/meta.txt" &&
+          grep -qx slint-launcher "$S/x2b/running"'
+check "x2, X2_STOP_APPS=1: the record is redacted (no board host name), and no autostart or config command ran" \
+    eval '! grep -rq "x2-fake.invalid" "$X2_RD" && ! grep -q "atmark\|rc-update\|rc-service\|set_autostart\|podman update" "$S/x2b/log"'
+
+x2board slint-launcher slint-launcher
+x2run run optback X2_STOP_APPS=1
+check "x2, X2_STOP_APPS=1, the container autostarts: after the return it is running again, recorded, no undo run" \
+    eval 'grep -qx "app_back=slint-launcher running again after the return" "$X2_RD/meta.txt" && ! grep -q "podman start" "$S/x2b/log"'
+
+x2board "slint-launcher slint-home-automation" ""
+x2run run opttwo X2_STOP_APPS=1
+check "x2, X2_STOP_APPS=1, two containers: both undo lines recorded before the first stop, both stopped, both started after the return" \
+    eval 'grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" && grep -qx "stop slint-home-automation: undo recorded before it" "$S/x2b/log" &&
+          [ "$(line "undo=podman start slint-home-automation" "$X2_RD/meta.txt")" -lt "$(line "app_stop=slint-launcher" "$X2_RD/meta.txt")" ] &&
+          [ "$(grep -c "^app_back=.* not running after the return: undo run once .* running now$" "$X2_RD/meta.txt")" = 2 ]'
+
+x2board "" ""
+x2run run optnone X2_STOP_APPS=1
+check "x2, X2_STOP_APPS=1, nothing running (the board as the 11-27 probe read it): nothing listed, stopped or started; one readiness read" \
+    eval '! grep -q "podman ps --format\|podman stop\|podman start" "$S/x2b/log" && grep -qx jump "$S/x2b/log" &&
+          [ "$(grep -c "rc-status -r" "$S/x2b/log")" = 1 ] && ! grep -q "^undo=\|^app_" "$X2_RD/meta.txt"'
+
+x2board slint-launcher "" unsettled
+x2run run optunsettled X2_STOP_APPS=1
+check "x2, X2_STOP_APPS=1, OpenRC unsettled: refused on that word before anything is stopped" \
+    eval '[ "$X2_RC" = 3 ] && grep -q "OpenRC is .unsettled., not settled" <<<"$X2_OUT" && ! grep -q "podman ps --format\|podman stop" "$S/x2b/log" &&
+          grep -qx slint-launcher "$S/x2b/running"'
+
+x2board slint-launcher "" badsha
+x2run run optbadsha X2_STOP_APPS=1
+check "x2, X2_STOP_APPS=1, a refusal after the stop (the image reads back wrong): no jump, the undo runs and is recorded" \
+    eval '[ "$X2_RC" = 3 ] && ! grep -qx jump "$S/x2b/log" && grep -q "^ssh podman start slint-launcher$" "$S/x2b/log" &&
+          grep -qx "app_back=slint-launcher not running after the refusal: undo run once (podman start slint-launcher, rc 0), running now" "$X2_RD/meta.txt" &&
+          grep -q "^refused=the staged image reads back as" "$X2_RD/meta.txt" && grep -qx slint-launcher "$S/x2b/running"'
+
+x2board slint-launcher ""
+x2run stage optstage X2_STOP_APPS=1
+check "x2 stage, X2_STOP_APPS=1: stopped for the stage, started again at its end (no jump), verdict=staged" \
+    eval '[ "$X2_RC" = 0 ] && grep -q "^verdict=staged board=x2 " <<<"$X2_OUT" && ! grep -qx jump "$S/x2b/log" &&
+          grep -qx "app_back=slint-launcher not running after the stage: undo run once (podman start slint-launcher, rc 0), running now" "$X2_RD/meta.txt" &&
+          grep -qx slint-launcher "$S/x2b/running"'
+
+x2board "" ""
+x2run run sel SEL=4272
+check "x2 run, SEL=4272 (gl_test case 222's dtpu page): w1 = 534510b0 in LPGPR2, LPGPR0 kept, sel recorded" \
+    eval 'grep -q "snvs_lpgpr write 0x0000000a 0x00000000 0x534510b0 0x00000000" "$S/x2b/log" && grep -qx "sel=4272" "$X2_RD/meta.txt"'
+for sel in 0x1000 0x1004; do
+    out=$(SEL=$sel dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
+    check "x2 dry run, SEL=$sel (a glmark2 PERF page): w1 = 5345${sel#0x} in LPGPR2" \
+        grep -qF "write <LPGPR0 as read> 0x00000000 0x5345${sel#0x} 0x00000000" <<<"$out"
+done
+out=$(X2_STOP_APPS=1 dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
+rc=$?
+check "x2 dry run, X2_STOP_APPS=1: rc 0, the list and stop line before the second readiness read, the return check after the jump, the X2 record line" \
+    eval '[ "$rc" = 0 ] && [ "$(grep -c "rc-status -r" <<<"$out")" = 2 ] &&
+          grep -qF "undo '"'"'podman start <name>'"'"' printed and recorded first, then podman stop -t 5 <name>" <<<"$out" &&
+          grep -qF "after the return: each stopped container running again" <<<"$out" &&
+          grep -qF "meta.txt: board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL)" <<<"$out"'
+out=$(dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
+check "x2 dry run without X2_STOP_APPS: no container list, stop or return check" eval '! grep -q "podman ps --format\|X2_STOP_APPS" <<<"$out"'
+out=$(X2_STOP_APPS=yes dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
+rc=$?
+check "x2, X2_STOP_APPS=yes: rc 2, the two values named" eval '[ "$rc" = 2 ] && grep -q "X2_STOP_APPS=.yes.: 1 " <<<"$out"'
+
+# X2_STOP_CONTAINERS: the same opt-in under the picture sessions' name
+x2board slint-launcher ""
+x2run run cnoopt X2_STOP_CONTAINERS=0
+check "x2, X2_STOP_CONTAINERS=0, slint-launcher running: the refusal unchanged (rc 3, the same line and meta.txt), no UNDO line, nothing listed or stopped" \
+    eval '[ "$X2_RC" = 3 ] && grep -q "board.sh x2: something is running (containers 1)$" <<<"$X2_OUT" &&
+          grep -qx "refused=something is running (containers 1)" "$X2_RD/meta.txt" && ! grep -q "^UNDO" <<<"$X2_OUT" &&
+          ! grep -q "podman ps --format\|podman stop\|podman start\|^scp \|^jump" "$S/x2b/log" && grep -qx slint-launcher "$S/x2b/running"'
+x2board slint-launcher ""
+x2run run conopt X2_STOP_CONTAINERS=1
+check "x2, X2_STOP_CONTAINERS=1: 'UNDO: podman start slint-launcher' printed before podman stop ran (the board read it in the output), the run jumps and comes back" \
+    eval 'grep -qx "UNDO: podman start slint-launcher" <<<"$X2_OUT" && grep -qx "stop slint-launcher: UNDO line printed before it" "$S/x2b/log" &&
+          grep -qx "stop slint-launcher: undo recorded before it" "$S/x2b/log" && grep -qx jump "$S/x2b/log" && grep -qx "back=1" "$X2_RD/meta.txt"'
+check "x2, X2_STOP_CONTAINERS=1: only podman stop (no rm, no autostart or config command), the names in meta.txt and on the verdict line" \
+    eval '! grep -q "podman rm\|podman update\|atmark\|rc-update\|rc-service\|tailscale\|sshd\|modprobe\|rmmod" "$S/x2b/log" &&
+          grep -qx "apps_stopped=slint-launcher" "$X2_RD/meta.txt" &&
+          grep -q "^board.sh x2 conopt rc=.* containers_stopped=slint-launcher" <<<"$X2_OUT"'
+x2board "slint-launcher slint-home-automation" ""
+x2run run contwo X2_STOP_CONTAINERS=1
+check "x2, X2_STOP_CONTAINERS=1, two containers: both UNDO lines before the first stop, the verdict line names both" \
+    eval '[ "$(grep -n -m1 "^UNDO: podman start slint-home-automation$" <<<"$X2_OUT" | cut -d: -f1)" -gt 0 ] &&
+          [ "$(grep -c "UNDO line printed before it" "$S/x2b/log")" = 2 ] &&
+          grep -q " containers_stopped=slint-launcher,slint-home-automation" <<<"$X2_OUT"'
+x2board "" ""
+x2run run connone X2_STOP_CONTAINERS=1
+check "x2, X2_STOP_CONTAINERS=1, nothing running: no UNDO line, nothing stopped, no containers_stopped on the verdict line" \
+    eval '! grep -q "^UNDO" <<<"$X2_OUT" && ! grep -q "podman stop" "$S/x2b/log" && ! grep -q containers_stopped <<<"$X2_OUT"'
+out=$(X2_STOP_CONTAINERS=1 dry x2 run "$S/img/x2.bin" "$S/logs" x 2>&1)
+rc=$?
+check "x2 dry run, X2_STOP_CONTAINERS=1: rc 0, the list, then the UNDO podman start line, then the podman stop line, then the second readiness read" \
+    eval 'l=$(grep -n -m1 "^DRY board\\$ podman ps --format" <<<"$out" | cut -d: -f1); u=$(grep -n -m1 "^UNDO: podman start <name>" <<<"$out" | cut -d: -f1);
+          p=$(grep -n -m1 "^DRY board\\$ podman stop -t 5 <name>" <<<"$out" | cut -d: -f1);
+          [ "$rc" = 0 ] && [ -n "$l" ] && [ -n "$u" ] && [ -n "$p" ] && [ "$l" -lt "$u" ] && [ "$u" -lt "$p" ] && [ "$(grep -c "rc-status -r" <<<"$out")" = 2 ]'
+out=$(X2_STOP_CONTAINERS=0 dry x2 run "$S/img/x2.bin" "$S/logs" x 2>&1)
+check "x2 dry run, X2_STOP_CONTAINERS=0: no container list, UNDO, stop or return check" eval '! grep -q "podman ps --format\|^UNDO\|podman stop" <<<"$out"'
+out=$(X2_STOP_CONTAINERS=yes dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
+rc=$?
+check "x2, X2_STOP_CONTAINERS=yes: rc 2, the value named, no board command" eval '[ "$rc" = 2 ] && grep -q "X2_STOP_CONTAINERS=.yes.: 1 " <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+out=$(X2_STOP_CONTAINERS=1 X2_STOP_APPS=0 dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
+rc=$?
+check "x2, X2_STOP_CONTAINERS=1 with X2_STOP_APPS=0: rc 2, both named, no board command" eval '[ "$rc" = 2 ] && grep -q "differ: set one" <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+
+# the lease off the eMMC: /tmp on the x2 (its /var/tmp is the eMMC), /var/tmp elsewhere unchanged
+out=$(dry x2 run "$S/img/x2.bin" "$S/logs" 2>&1)
+check "x2 dry run: the lease is /tmp/yakogl-board.lease (the tmpfs), never /var/tmp (the X2's eMMC)" \
+    eval 'grep -q "take /tmp/yakogl-board.lease" <<<"$out" && ! grep -q "/var/tmp" <<<"$out"'
+out=$(dry imx8mp run "$S/img/imx8mp.bin" "$S/logs" 2>&1)
+check "imx8mp dry run: the lease stays /var/tmp/yakogl-board.lease" grep -q "take /var/tmp/yakogl-board.lease" <<<"$out"
+x2board "" ""
+x2run run leasetmp
+check "x2 run on the fake board: every lease command names /tmp/yakogl-board.lease, none /var/tmp" \
+    eval 'grep -q "^ssh .*/tmp/yakogl-board.lease" "$S/x2b/log" && ! grep -q "/var/tmp" "$S/x2b/log"'
+
+# the loader's refusal (exit 1 or 3): verdict=refused at once with its message, no wait, no not_back
+for r in 1 3; do
+    x2board "" "" "refuse$r"
+    s0=$(date +%s)
+    x2run run "refused$r"
+    s1=$(date +%s)
+    check "x2, the loader exits $r: rc 3 within seconds (no 1500 s wait), verdict=refused with the loader's message, no not_back" \
+        eval '[ "$X2_RC" = 3 ] && [ $((s1 - s0)) -lt 60 ] && grep -qx "refuse '"$r"'" "$S/x2b/log" && ! grep -qx jump "$S/x2b/log" &&
+              grep -q "rc=3 verdict=refused " <<<"$X2_OUT" && ! grep -q "not_back" <<<"$X2_OUT" &&
+              grep -q "kexec_zephyr refused (exit '"$r"'): kexec_zephyr: the interrupt check refused: an unknown chip (fake)" <<<"$X2_OUT"'
+    check "x2, the loader exits $r: meta.txt keeps refused_rc=3, the loader's message, jump=refused, no t_reboot and no back; tally says refused" \
+        eval 'grep -qx "refused_rc=3" "$X2_RD/meta.txt" && grep -qx "jump=refused (exit '"$r"')" "$X2_RD/meta.txt" &&
+              grep -q "^refused=kexec_zephyr refused (exit '"$r"'): kexec_zephyr: the interrupt check refused" "$X2_RD/meta.txt" &&
+              ! grep -q "^t_reboot=\|^back=\|^rc_cycle=" "$X2_RD/meta.txt" &&
+              { t=$("$B" x2 tally "$X2_RD" 2>&1); grep -q "rc=3 verdict=refused " <<<"$t"; }'
+done
+x2board slint-launcher "" refuse1
+x2run run refusedapps X2_STOP_APPS=1
+check "x2, X2_STOP_APPS=1, the loader refuses: the stopped container is started again (the refusal's undo)" \
+    eval '[ "$X2_RC" = 3 ] && grep -q "^app_back=slint-launcher not running after the refusal: undo run once" "$X2_RD/meta.txt" &&
+          grep -qx slint-launcher "$S/x2b/running"'
+
+# no ping from this machine (a forwarded ssh port): the ssh reply with a new boot_id is the return
+x2board "" "" noping
+x2run run noping
+check "x2, the board never answers ping: back through ssh (a new boot_id), the timeline says ping n/a, verdict not not_back" \
+    eval 'grep -qx jump "$S/x2b/log" && grep -qx "back=1" "$X2_RD/meta.txt" && ! grep -q "^rc_cycle=" "$X2_RD/meta.txt" &&
+          grep -q "^timeline=jump 0s, ping n/a (no reply; a new boot_id over ssh is the return), ssh back [0-9]*s, route --crash$" "$X2_RD/meta.txt" &&
+          ! grep -q "not_back" <<<"$X2_OUT"'
+x2board "" ""
+x2run run pingok
+check "x2, ping lost once and answering again at the ssh return: the timeline as before (ping lost, ping back, ssh back), no ping n/a" \
+    grep -q "^timeline=jump 0s, ping lost [0-9]*s, ping back [0-9]*s, ssh back [0-9]*s, route --crash$" "$X2_RD/meta.txt"
+check "x2 dry runs here: nothing written on the host, no stub ran" eval '[ ! -e "$S/logs" ] && untouched'
+
+echo "== 7. the pi5 console file (BOARD_UART=file:<path>) and tools/console_unescape.py"
+PC="$TD/board/pi5-console"
+U=(python3 -I "$HERE/console_unescape.py")
+"${U[@]}" --json --since 1000 < "$PC/replies.jsonl" > "$S/unesc-json.raw" 2> "$S/unesc-json.err"
+same "console-unescape --json: the fixture's three serial_read replies give the console's bytes (\xNN, CRLF, TAB, a backslash, UTF-8, a non-UTF-8 byte)" \
+    "$PC/expected.raw" "$S/unesc-json.raw"
+check "console-unescape --json: one summary line, from 1000 next 1341, 341 bytes, no warning" \
+    eval '[ "$(cat "$S/unesc-json.err")" = "console-unescape: from 1000 next 1341, 341 bytes, more false, truncated false" ]'
+"${U[@]}" < "$PC/escaped.txt" > "$S/unesc-text.raw"
+same "console-unescape (text): the output string as it reads inside the quotes gives the same bytes, the input's own newline dropped" \
+    "$PC/expected.raw" "$S/unesc-text.raw"
+out=$(sed -n '2,3p' "$PC/replies.jsonl" | "${U[@]}" --json --since 1000 2>&1 > "$S/unesc-gap.raw"); rc=$?
+check "console-unescape --json: replies that do not start at --since are a gap: rc 3, nothing written" \
+    eval '[ "$rc" = 3 ] && grep -q "gap: a reply starts at 1120, expected 1000" <<<"$out" && [ ! -s "$S/unesc-gap.raw" ]'
+out=$(sed -n '1p;3p' "$PC/replies.jsonl" | "${U[@]}" --json 2>&1 > "$S/unesc-gap.raw"); rc=$?
+check "console-unescape --json: a reply missing between two is a gap: rc 3, nothing written" \
+    eval '[ "$rc" = 3 ] && grep -q "gap: a reply starts at 1200, expected 1120" <<<"$out" && [ ! -s "$S/unesc-gap.raw" ]'
+out=$(printf '%s' '{"bytes":7,"from_offset":15,"next_offset":22,"output":"a\\x1b\\b"}' | "${U[@]}" --json 2>&1 > "$S/unesc-lit.raw"); rc=$?
+check "console-unescape --json: the console's own four characters \\x1b read as the byte, warned (7 bytes said, 4 written), rc 0" \
+    eval '[ "$rc" = 0 ] && grep -q "warning: the reply from 15 says 7 bytes, 4 written" <<<"$out" && [ "$(od -An -tx1 "$S/unesc-lit.raw" | tr -d " ")" = "611b5c62" ]'
+
+# the dry run: the file checked and followed, no bridge probe, no stty, no fd scan, the path never printed
+out=$(BOARD_HOST=tester@pi5-fake.example BOARD_UART="file:$S/pi5con-dry/feed.console" dry pi5 run "$S/img/pi5.bin" "$S/logs" 2>&1); rc=$?
+check "pi5 dry run, BOARD_UART=file:: rc 0, the console file checked and followed, no probe, capture, stty or fd scan, the path never printed" \
+    eval '[ "$rc" = 0 ] && grep -q "test the console file <BOARD_UART>" <<<"$out" && grep -q "follow <BOARD_UART> from its size now" <<<"$out" &&
+          ! grep -q "am62p_netboot_uart.py\|stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "pi5con-dry\|feed.console\|pi5-fake" <<<"$out" && untouched'
+out=$(BOARD_UART="file:$S/pi5con-dry/feed.console" dry pi4 run "$S/img/pi4.bin" "$S/logs" 2>&1)
+check "pi4 dry run, BOARD_UART=file:: the file mode as the pi5's (file checked and followed, no stty, no fd scan, the path never printed)" \
+    eval 'grep -q "test the console file <BOARD_UART>" <<<"$out" && grep -q "follow <BOARD_UART> from its size now" <<<"$out" &&
+          ! grep -q "stty\|/proc/<pid>/fd" <<<"$out" && ! grep -q "pi5con-dry\|feed.console" <<<"$out"'
+
+# the busy bridge (the leased console's MCP holds it): the pi5's refusal names the file mode
+eval "$(sed -n '/^pi4_uart_free() {/,/^}/p' "$B")"
+busy() { # busy BOARD: pi4_uart_free against a bridge whose probe answers busy (rc 4)
+    (
+        BOARD=$1 BOARD_UART=bridge.invalid:40001 DRY=0
+        uart_is_file() { return 1; }
+        uart_is_bridge() { return 0; }
+        uart_is_rfc2217() { return 1; }
+        uart_cli_set() { UART_CLI=(sh -c 'exit 4' probe); UART_TAIL=(); }
+        scrub() { cat; }
+        sleep() { :; }
+        die() { echo "die: $1"; exit 3; }
+        pi4_uart_free
+    ) 2>&1
+}
+out=$(busy pi5); rc=$?
+check "pi5, the bridge busy after 5 tries: rc 3, the message names BOARD_UART=file:, console_unescape.py and the procedure" \
+    eval '[ "$rc" = 3 ] && grep -q "die: BOARD_UART bridge is busy (another client holds it) after 5 tries. A leased console.s MCP holds the bridge: run with BOARD_UART=file:<path> .*tools/console_unescape.py --json .*The pi5 console file" <<<"$out"'
+out=$(busy pi4); rc=$?
+check "pi4, the bridge busy: the message as before (no file mode named)" \
+    eval '[ "$rc" = 3 ] && [ "$out" = "die: BOARD_UART bridge is busy (another client holds it) after 5 tries" ]'
+unset -f pi4_uart_free busy
+
+# an image copied out of its build tree: BOARD_BUILD_DIR names the build directory
+check "image_build, BOARD_BUILD_DIR: the ids of that directory's build.ninja for an image copied out of it" \
+    eval '[ "$(BOARD_BUILD_DIR="$S/bd-t6" image_build "$S/img/pi5.bin")" = "T6_DEQP_BUILD=v0.1.0-7-g0123abcd" ] &&
+          [ "$(image_build "$S/img/pi5.bin")" = "absent (no build id in a build.ninja beside the image)" ]'
+
+# a file-mode run against a fake Pi 5: its ssh answers the reads and runs the
+# firmware commands on a directory standing in for /boot/firmware (and one
+# for its mktemp's /tmp directory; sudo dropped); the reboot only changes the
+# boot_id. The test feeds the console
+# file as the session agent does: the three replies through console_unescape.py,
+# one at a time after the reboot, the second ending inside a line.
+mkdir -p "$S/p5stub" "$S/p5b/fw" "$S/p5b/tmp" "$S/pi5con"
+cat > "$S/p5stub/ssh" <<'STUB'
+#!/bin/bash
+st=$FAKE_P5
+for c; do cmd=$c; done
+echo "ssh $cmd" >> "$st/log"
+case $cmd in
+*yakogl-board.lease*) exit 0 ;;
+*reboot*) echo rebooted >> "$st/log"; echo fake-boot-id-2 > "$st/bootid"; exit 0 ;;
+*shutdown* | *poweroff*) exit 99 ;;
+*boot_id*) cat "$st/bootid" ;;
+"uname -n") echo pi5-fake-host ;;
+who | *SSH_CONNECTION*) ;;
+*vcgencmd*) echo throttled=0x0 ;;
+*"df -B1"*) echo 999999999999 ;;
+"mktemp -d") mkdir "$st/tmp/d.$$" && echo "/tmp/yk-fake-board/d.$$" ;;
+*/boot/firmware* | */tmp/yk-fake-board/* | "sudo -n true" | true)
+    cmd=${cmd//\/boot\/firmware/$st/fw}
+    cmd=${cmd//\/tmp\/yk-fake-board/$st/tmp}
+    cmd=${cmd//sudo -n /}
+    cmd=${cmd//sudo /}
+    exec bash -c "$cmd" ;;
+*) echo "unknown $cmd" >> "$st/log"; exit 97 ;;
+esac
+exit 0
+STUB
+chmod +x "$S/p5stub/ssh"
+echo fake-boot-id-1 > "$S/p5b/bootid"
+feed="$S/pi5con/feed.console"
+# what the file held before the capture (Linux's login prompt): not this run's
+printf 'pi5-fake-host login: rpi5_mbox: done (stale, before the capture)\r\n' > "$feed"
+env BOARD_HOST=tester@pi5-fake.example BOARD_UART="file:$feed" LOCK="$S/p5.lock" LOCK_WAIT=0 BOARD_TAIL_S=0 \
+    RUN_BOUND=60 RETURN_BOUND=30 FAKE_P5="$S/p5b" PATH="$S/p5stub:$PATH" \
+    "$B" pi5 run "$S/img/pi5.bin" "$S/p5logs" con71 > "$S/p5.out" 2>&1 &
+p5pid=$!
+for _ in $(seq 1 300); do grep -qx rebooted "$S/p5b/log" 2>/dev/null && break; kill -0 "$p5pid" 2>/dev/null || break; sleep 0.1; done
+for i in 1 2 3; do
+    sleep 1
+    sed -n "${i}p" "$PC/replies.jsonl" | "${U[@]}" --json >> "$feed" 2>/dev/null
+done
+wait "$p5pid"; p5rc=$?
+P5_RD=$(ls -d "$S/p5logs"/*/ 2>/dev/null | head -1); P5_RD=${P5_RD%/}
+check "pi5 file-mode run: rc 0, the reboot sent, the end seen, verdict done from the probe's end line (legacy:rpi5_mbox_done)" \
+    eval '[ "$p5rc" = 0 ] && grep -qx rebooted "$S/p5b/log" && grep -qx "end_seen=1" "$P5_RD/meta.txt" &&
+          grep -q "board.sh pi5 con71 rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:rpi5_mbox_done " "$S/p5.out"'
+check "pi5 file-mode run: console.raw is the fed bytes from the capture's start (the stale line before it skipped)" \
+    cmp -s "$PC/expected.raw" "$P5_RD/console.raw"
+check "pi5 file-mode run: console.txt holds every fed line stamped 'HH:MM:SS', CRs and NULs dropped, the split line whole, the stale line absent" \
+    eval '[ "$(sed -E "s/^[0-9]{2}:[0-9]{2}:[0-9]{2} //" "$P5_RD/console.txt" | od -An -tx1 | tr -d " \n")" = "$(tr -d "\r\000" < "$PC/expected.raw" | od -An -tx1 | tr -d " \n")" ] &&
+          [ "$(grep -ac "" "$P5_RD/console.txt")" = 7 ] && ! grep -aq stale "$P5_RD/console.txt" &&
+          ! grep -avE "^[0-9]{2}:[0-9]{2}:[0-9]{2} " "$P5_RD/console.txt" | grep -aq .'
+check "pi5 file-mode run: meta.txt marks the capture (console_capture=file, console_file_start with the offset the file had)" \
+    eval 'grep -qx "console_capture=file" "$P5_RD/meta.txt" && grep -qE "^console_file_start=[0-9-]+ [0-9:]+ offset 66$" "$P5_RD/meta.txt" &&
+          grep -q "^console=console file (BOARD_UART=file:" "$P5_RD/meta.txt"'
+check "pi5 file-mode run: the tally of the record gives the same verdict" \
+    says pi5 "$P5_RD" "rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:rpi5_mbox_done "
+check "pi5 file-mode run: firmware put back (no tryboot.txt, no staged image), nothing unknown sent, no bridge or device command" \
+    eval '[ -z "$(ls -A "$S/p5b/fw")" ] && ! grep -q "^unknown" "$S/p5b/log" && ! grep -q "am62p_netboot_uart\|stty" "$S/p5.out"'
+check "pi5 file-mode run: neither the console file's path, the host nor the user in the output or the record" \
+    eval '! grep -rqF "$S/pi5con" "$S/p5.out" "$P5_RD" && ! grep -rq "pi5-fake\|tester@" "$S/p5.out" "$P5_RD"'
+
+echo "== 8. Armadillo-X2 from U-Boot (BOARD_BOOT=uboot-mmc) under --dry-run"
+# its own stubs: any of them running is a failure of --dry-run
+mkdir -p "$S/x2u/stub"
+for c in ssh scp curl ping fuser flock stty sudo kexec; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/x2u/touched"\nexit 99\n' "$c" "$S" > "$S/x2u/stub/$c"
+    chmod +x "$S/x2u/stub/$c"
+done
+x2u() { PATH="$S/x2u/stub:$PATH" BOARD_BOOT=uboot-mmc "$B" --dry-run x2 "$@"; }
+# x2u_before OUT A B: the first line matching A comes before the first matching B
+x2u_before() {
+    local a b
+    a=$(grep -nE -- "$2" <<<"$1" | head -1 | cut -d: -f1)
+    b=$(grep -nE -- "$3" <<<"$1" | head -1 | cut -d: -f1)
+    [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]
+}
+# what changes the board: a directory or a copy, the record's write, an env write, the reboot
+# (the host's own run directory is not the board's)
+x2u_change='^DRY board\$ .*(mkdir |snvs_lpgpr write|fw_setenv|cat > |reboot)|^DRY host\$ .*scp '
+out=$(x2u probe "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc probe: rc 0, the env backup (fw_printenv into the run directory) and the UNDO of the arm before any change" \
+    eval '[ "$rc" = 0 ] && grep -q "^DRY board\$ fw_printenv$" <<<"$out" && grep -q "^BACKUP: .*/env-before.txt$" <<<"$out" &&
+          x2u_before "$out" "^BACKUP: " "$x2u_change" &&
+          x2u_before "$out" "^UNDO: fw_setenv yako_once; fw_setenv yako_src; fw_setenv yako_file$" "$x2u_change"'
+check "x2 uboot-mmc probe: refuses unless upgrade_available is 0 and reads /etc/fw_env.config, both before the backup" \
+    eval 'x2u_before "$out" "fw_printenv -n upgrade_available" "^BACKUP: " && x2u_before "$out" "cat /etc/fw_env.config" "^BACKUP: "'
+check "x2 uboot-mmc probe: armed (yako_once=probe-...), nothing staged, ABOS's reboot, no sudo and no systemctl" \
+    eval 'grep -q "^    yako_once=probe-" <<<"$out" && ! grep -q "cat > " <<<"$out" && grep -q "^DRY board\$ sync; reboot$" <<<"$out" &&
+          ! grep -q "sudo\|systemctl" <<<"$out"'
+mkimg "$S/img/x2-below.bin" $((0x10000000 - 4096)) 'gc_wdog_arm: armed'
+out=$(x2u run "$S/img/x2.bin" "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc run: rc 0, the hook loads it with 'load mmc 2:5 0x60000000 /tmp/yakogl/<file>' and starts it with go 0x60000000" \
+    eval '[ "$rc" = 0 ] && grep -qE "U-Boot at the next boot: if load mmc 2:5 0x60000000 /tmp/yakogl/once-x2-[0-9a-f]{16}-[0-9]+\.bin; then echo yakogl-netboot: go 0x60000000; dcache off; icache off; go 0x60000000; fi" <<<"$out"'
+check "x2 uboot-mmc run: staged in /var/tmp/yakogl (findmnt: /dev/mmcblk2p5, FSROOT /tmp), read back, armed with the file as U-Boot names it, removed after" \
+    eval 'grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T /var/tmp/yakogl" <<<"$out" && grep -q "cat > /var/tmp/yakogl/once-x2-.*\.bin\.part" <<<"$out" &&
+          grep -q "drop_caches.*sha256sum /var/tmp/yakogl/once-x2-" <<<"$out" && grep -q "^    yako_src=mmc$" <<<"$out" &&
+          grep -q "^    yako_file=/tmp/yakogl/once-x2-.*\.bin$" <<<"$out" && grep -q "^DRY board\$ rm -f /var/tmp/yakogl/once-x2-" <<<"$out"'
+check "x2 uboot-mmc run: the backup and the UNDO lines (env and staged file) before any change; the record through snvs_lpgpr, LPGPR0 kept; a row" \
+    eval 'x2u_before "$out" "^BACKUP: " "$x2u_change" && x2u_before "$out" "^UNDO: fw_setenv yako_once" "$x2u_change" &&
+          x2u_before "$out" "^UNDO: rm -f /var/tmp/yakogl/once-x2-" "$x2u_change" &&
+          grep -q "snvs_lpgpr write <LPGPR0 as read>" <<<"$out" && grep -q "boot uboot-mmc (row)" <<<"$out" && ! grep -q "sudo\|systemctl\|kexec_zephyr" <<<"$out"'
+out=$(x2u run "$S/img/nomarker.bin" "$S/x2u/logs" 2>&1; echo "rc=$?"; NETBOOT_NO_WATCHDOG=1 x2u run "$S/img/nomarker.bin" "$S/x2u/logs" 2>&1; echo "rc=$?")
+check "x2 uboot-mmc run of an image without gc_wdog_arm: rc 3, REFUSED, NETBOOT_NO_WATCHDOG=1 too, no board command" \
+    eval '[ "$(grep -c "^rc=3$" <<<"$out")" = 2 ] && [ "$(grep -c "REFUSED: .*gc_wdog_arm: armed" <<<"$out")" = 2 ] && ! grep -q "^DRY board" <<<"$out"'
+mkimg "$S/img/x2-end.bin" $((0x10000000)) 'gc_wdog_arm: armed'
+out=$(x2u run "$S/img/x2-end.bin" "$S/x2u/logs" 2>&1)
+rc=$?
+check "x2 uboot-mmc run of an image ending at 0x70000000: rc 3, REFUSED, no board command" \
+    eval '[ "$rc" = 3 ] && grep -q "REFUSED: .*ends at 0x70000000" <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+out=$(x2u run "$S/img/x2-below.bin" "$S/x2u/logs" 2>&1)
+check "x2 uboot-mmc run of an image ending 4 KiB below 0x70000000: rc 0" [ $? = 0 ]
+out=$(x2u install 2>&1)
+check "x2 uboot-mmc install: yako_mmc is 'load mmc 2:5', yako_addr 0x60000000; the UNDO of every variable (bootcmd as read, never a bare removal) before the write" \
+    eval 'grep -qF "    yako_mmc=if load mmc 2:5 \${yako_addr} \${yako_file}; then echo yakogl-netboot: go \${yako_addr}; dcache off; icache off; go \${yako_addr}; fi" <<<"$out" &&
+          grep -q "^    yako_addr=0x60000000$" <<<"$out" && x2u_before "$out" "^UNDO: " "fw_setenv -s" &&
+          grep "^UNDO: " <<<"$out" | grep -qF "fw_setenv bootcmd '"'"'<the bootcmd read from the board>'"'"'" &&
+          grep "^UNDO: " <<<"$out" | grep -q "fw_setenv yako_hook" && ! grep -q "sudo" <<<"$out"'
+x2u_hook=$(sed -n 's/^    yako_hook=//p' <<<"$out")
+x2u_dflt=$(sed -n 's/^    yako_dflt=//p' <<<"$out")
+check "x2 uboot-mmc install: the one-shot and the default act only while upgrade_available is 0; every saveenv of the hook's own boots follows setenv bootcount" \
+    eval 'grep -qF "setenv yako_once; if test \"\${upgrade_available}\" = 0; then setenv bootcount; if saveenv; then echo yakogl-netboot: cleared; run yako_\${yako_src};" <<<"$x2u_hook" &&
+          grep -qF "else echo yakogl-netboot: upgrade pending, booting Linux; saveenv; fi;" <<<"$x2u_hook" &&
+          grep -qF "if test -n \"\${yako_default}\"; then if test \"\${upgrade_available}\" = 0; then run yako_dflt; fi; fi" <<<"$x2u_hook" &&
+          [ "$(grep -o "saveenv;" <<<"$x2u_dflt" | wc -l)" = 2 ] && [ "$(grep -o "setenv bootcount; [a-z ]*saveenv" <<<"$x2u_dflt" | wc -l)" = 2 ] &&
+          ! grep -q "altbootcmd\|bootlimit\|upgrade_available=\|partconf\|mmcblk2boot\|0x30370090" <<<"$out"'
+out=$(x2u nodefault 2>&1)
+rc=$?
+check "x2 uboot-mmc nodefault: rc 0, its UNDO first, yako_default and its count removed in one write and read back, default.bin removed from /var/tmp/yakogl" \
+    eval '[ "$rc" = 0 ] && x2u_before "$out" "^UNDO: fw_setenv yako_default; fw_setenv yako_default_left$" "fw_setenv -s" &&
+          grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=$" && grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default_left=$" &&
+          grep -q "fw_printenv -n yako_default" <<<"$out" && grep -q "^DRY board\$ rm -f /var/tmp/yakogl/default.bin$" <<<"$out" && ! grep -q "sudo" <<<"$out"'
+out=$(x2u default "$S/img/x2.bin" 2 2>&1)
+rc=$?
+check "x2 uboot-mmc default 2: rc 0, backup and UNDO before any change, staged as /var/tmp/yakogl/default.bin, yako_default=/tmp/yakogl/default.bin and its count in one write, no reboot" \
+    eval '[ "$rc" = 0 ] && x2u_before "$out" "^BACKUP: .*/env-before-default-" "$x2u_change" &&
+          x2u_before "$out" "^UNDO: fw_setenv yako_default; fw_setenv yako_default_left$" "$x2u_change" &&
+          grep -q "cat > /var/tmp/yakogl/default.bin.part" <<<"$out" &&
+          grep -A2 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default=/tmp/yakogl/default.bin$" &&
+          grep -A3 "fw_setenv -s" <<<"$out" | grep -q "^    yako_default_left=2$" && ! grep -q "^DRY board.*reboot\|sudo" <<<"$out"'
+out=$(BOARD_PERSON_PRESENT=1 x2u default "$S/img/x2.bin" forever 2>&1)
+rc=$?
+check "x2 uboot-mmc default forever: rc 2 even with a person (no remote power control), nothing done" eval '[ "$rc" = 2 ] && ! grep -q "^DRY" <<<"$out"'
+out=$(x2u stage "$S/img/x2.bin" "$S/x2u/logs" 2>&1)
+check "x2 uboot-mmc stage: rc 2 (the crash route's verb)" [ $? = 2 ]
+out=$(TREE_IMAGE=$S/img/x2.bin x2u tree "$S/am.txt" "$S/x2u/tree" 2>&1)
+rc=$?
+check "x2 uboot-mmc tree (one image, selector): rc 0, each row a U-Boot one-shot with its selector in LPGPR2, the final line names tally" \
+    eval '[ "$rc" = 0 ] && [ "$(grep -c "^DRY board\$ sync; reboot$" <<<"$out")" = 2 ] &&
+          grep -q "0x00000000 0x53450000 0x00000000" <<<"$out" && grep -q "0x00000000 0x53450001 0x00000000" <<<"$out" &&
+          grep -q "tally" <<<"$(tail -1 <<<"$out")" && ! grep -q "kexec_zephyr\|sudo" <<<"$out"'
+out=$(x2u status 2>&1)
+check "x2 uboot-mmc status: the hook's variables and the staging directory's mount" \
+    eval 'grep -q "fw_printenv bootcmd bootdelay yako_hook" <<<"$out" && grep -q "findmnt -n -v -o SOURCE,TARGET,FSROOT -T /var/tmp" <<<"$out"'
+check "x2 uboot-mmc dry runs: nothing written on the host, no stub ran" eval '[ ! -e "$S/x2u/logs" ] && [ ! -e "$S/x2u/tree" ] && [ ! -s "$S/x2u/touched" ]'
 
 # every check written above ran (the header says why): the call lines of this
 # file against the lines noted by check and same

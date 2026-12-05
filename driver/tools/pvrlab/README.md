@@ -118,6 +118,42 @@ measurement, not in the default list: run it by number
 (`CONFIG_GL_TEST_CASES="220"`, or `gl_test_set_list`). Board figures go into
 `docs/notes/v3d-terrain-gpu.md`, not here.
 
+With `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF=y` (default n, docs/notes/pvr-hwperf.md)
+case 216 calls `pvr_fw_hwperf_drain()` outside its timed span: once before the
+first measured frame (the mark), then `pvr_fw_hwperf_drain_join()` once after
+each measured frame (20 drains inside the one begin/end block, each with a
+fresh clock pair, so the 64-kick post-time ring holds every kick drained; the
+drains' console time is taken out of `ms a frame`, but the `per frame: ... wall`
+counter line still spans them). With the knob off the case makes no HWPerf call. Read the lines between
+`pvr-hwperf-case216: begin` and `pvr-hwperf-case216: end`: `pvr-hwperf: from=...
+widx=... fw_drops=... err=...` and `pvr-hwperf lane=ta|3d tasks=... gpu_ns=...
+k2s_ns=...`. The first call only moves the drain's start mark.
+
+The measured drain is `pvr_fw_hwperf_drain_join()`: just before the first
+measured frame the case reads a clock pair (`cntvct_el0` and `cntfrq_el0`,
+`RGX_CR_TIMER`, `pvr_fw_hwperf_clock()`), and the render keeps each kick's post
+time by its `seq` (the Cargo feature `pvr-hwperf`, which the same knob turns
+on). The drain then measures each task's kick-to-start from its own kick (the
+packet's `ext_job_ref` is the kick's `seq`) instead of from the firmware's last
+background-task stamp. How to read it, in the case's log:
+
+```
+pvr-hwperf-case216: drain begin: k2s source fw-bgstart (the mark only, not measured)
+pvr-hwperf-case216: drain end: k2s source joined to each kick (...)
+pvr-hwperf-k2s: source=own-kick|fw-bgstart|mixed|none ref_n=N fb_n=M neg_n=K k2s_ns=... clock_cpu_hz=... clock_core_hz=...
+pvr-hwperf kick seq=S lane=ta|3d src=ref|fb k2s_ns=... gpu_ns=...     (the first 32 tasks)
+```
+
+`source=own-kick` is what you want: every task joined (`fb_n=0`), and the
+`k2s_ns` of the `lane=` lines is then the time from the kick's post to the
+GPU's start. `ref_n` counts tasks joined to their own kick, `fb_n` those that
+fell back to the background stamp (ref 0, a post time the 8-slot ring had
+overwritten, or no post time because the image lacks `pvr-hwperf`), `neg_n`
+those whose post time lay after the start (a clock-pair mismatch: do not trust
+the join then). `source=fw-bgstart` means no kick was joined; `mixed`, some.
+The `pvr-hwperf:` and `pvr-hwperf lane=` lines keep their format; the lane
+lines' `k2s_ref_n=` and `k2s_fb_n=` say the same per lane.
+
 ## Case 221 (`instmix`): a mixed-divisor instanced draw with `gl_InstanceID`
 
 dEQP's `instanced.{draw_arrays,draw_elements}_instanced.mixed` shape in one

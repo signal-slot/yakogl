@@ -763,9 +763,82 @@ was given. What the part itself does with a wider line is a board question.
 comparison against `testdata/hwdb-compare-st-6205.txt`, and the signature of
 modes 1, 8 and 15 on the two shim rows. Exit 0 pass, 1 mismatch, 2 gap (no
 tree: the check was not run), 64 usage. `gate_st_selftest.sh` checks the
-script without a tree. The gate (`tools/check.sh`, Vivante scope) runs the
-self-test only: the dependency layout carries no etnaviv Mesa tree, so the
-two checks would be a gap on every runner, and they are run by hand.
+script without a tree. The gate rows of the ST row's three host checks are
+under "The gate rows of the ST checks" below.
+
+`gate_st_table.sh` (no arguments) is the third host check of the ST row: it
+runs `gen_shader_table.py --st --check`, which regenerates
+`tests/reference/vivante_blobs_st.rs` from Mesa's `etna_shc` and compares it
+with the committed file byte for byte. Inputs: `MESA_ETNA_TREE`, whose
+`build-etnaviv/src/gallium/drivers/etnaviv/etna_shc` is the tool, or `ETNA_SHC`,
+an executable that replaces it (the tree is then not needed), and
+`glslangValidator` on `PATH`. Exit 0 the table matches; 1 it differs (the
+generator's output names the rows) or the generator failed; 2 a gap, one
+`gap:` line on stderr when the tree, `etna_shc` or `glslangValidator` is
+missing: the check was not run, and a gap is never a pass; 64 usage.
+`gate_st_table_selftest.sh` checks the script with stub tools and no tree: the
+gap cases (no tree, a missing directory, a tree without the tool, a
+non-executable `ETNA_SHC`, a missing `glslangValidator`), a match, a mismatch
+that names its rows, a generator crash (exit 1, neither a pass nor a gap), the
+usage exit, and `bash -n` of the scripts.
+
+#### The gate rows of the ST checks
+
+`tools/check.sh` runs the three checks as rows of their own (the step titles
+as it prints them), each through `gate_st_tree.sh hwdb|golden|table`:
+
+- `tools   tools/vivante/gate_st_hwdb_tree_selftest.sh`: `gate_st.sh hwdb`.
+- `tools   tools/vivante/gate_st_golden_tree_selftest.sh`: `gate_st.sh golden`.
+- `tools   tools/vivante/gate_st_table_tree_selftest.sh`: `gate_st_table.sh`.
+
+and the scripts' own checks without a tree:
+
+- `tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)`: `gate_st.sh`.
+- `tools   tools/vivante/gate_st_table_selftest.sh`: `gate_st_table.sh`.
+- `tools   tools/vivante/gate_st_tree_selftest.sh`: `gate_st_tree.sh` and the
+  three rows above, with stand-in tools.
+
+The three tree rows are the gate's rows for self-tests no row names
+(`tools/check_selftests.py`): they scope as Vivante by their path, so a pull
+request pays for them only when its diff reaches that scope, and adding them
+did not change `tools/check.sh` (a change there plans every row of the gate,
+which #16004, #17045, #17468 and #22779 did not finish). The table scopes as
+pvr, so a pull request that edits only `tests/reference/vivante_blobs_st.rs`
+does not reach the table row; the nightly run on main runs all of them.
+
+Each row takes `MESA_ETNA_TREE` (the caller's, or the layout's: `tools/check.sh`
+exports it when `tools/cts/deps-env.sh --present` finds the layout's tree
+complete). Without it, `mesa-etna-build.sh` below makes the layout's tree
+first (bounded by `GATE_ST_TREE_BUILD_TIMEOUT`, default 5400 s; the check by
+`GATE_ST_TREE_CHECK_TIMEOUT`, default 900 s). The outcome:
+
+- a pass only when the check ran on a tree and passed;
+- a **gap**, not a pass (exit 77, which `selftest_row` makes a gap row), when
+  `MESA_ETNA_TREE` is unset and no tree can be made (no layout, the build
+  failed or ran past its bound): one line `gap: no MESA_ETNA_TREE and ...; the
+  gate_st.sh hwdb check was NOT run` (`golden`, `gate_st_table.sh` likewise);
+- a failure when the check fails, runs past its bound, or finds the tree
+  incomplete (its exit 2 on a tree that is there: no `etna_shc`, no drm-shim
+  build, or for the table no `glslangValidator`).
+
+To get a Mesa 26.2.1 tree with `etna_shc` and the cs-golden drm-shim build:
+`tools/vivante/mesa-etna-build.sh [--tarball <mesa-26.2.1.tar.xz>] [<dir>]`.
+It checks the Mesa tarball and five Python sdists against pinned sha256, makes
+a venv without pip, applies `mesa-etna_shc.patch` and `mesa-cs-golden.patch`,
+builds both directories and writes the marker `mesa-etna-build.done` last (a
+changed input makes the tree stale and a rebuild starts again). Without
+`<dir>` it uses `mesa-etna-26.2.1` under `tools/cts/deps-env.sh --layout`;
+put the tree in `$CONNECTED_DEPS_DIR` or another dependency directory, never
+in `/tmp`, and it cannot be moved afterwards (the build directories hold
+absolute paths). `--dry-run [<dir>]` prints the steps and changes nothing;
+`--check [<dir>]` prints `MESA_ETNA_TREE=<tree>` and exits 0 only on a
+complete tree, else exits 2 with a `gap:` line, which is a gap and not a pass;
+`--marker` prints the expected marker. `tools/cts/deps-env.sh --present` adds
+`MESA_ETNA_TREE` to its output when that `--check` of the layout's tree
+passes, so a host without the tree sees it unset. `MESA_ETNA_JOBS=<n>` is
+ninja's `-j` (`gate_st_tree.sh` sets 2 unless it is set). A second
+build of the same directory waits for the first one's lock (up to an hour)
+and then finds the tree complete.
 
 ### A tile-status fast clear: mode 29 and `testdata/ts-clear.golden`
 
@@ -837,6 +910,67 @@ no tile status (linear targets, clears by quad), so there is nothing on our
 side to diff. `cs_ours.c`'s mode list reserves the number as golden-only.
 The mode is the reference the tile-status steps of `gc-tiled-targets.md`
 are checked against once they exist.
+
+### A depth texture sampled: mode 31 and `testdata/depth-view.golden`
+
+Mesa's words for the depth view of `docs/notes/gc-depth-sample-wire.md`
+outcome (a), the texture unit reading a D24S8 depth surface as
+`TEXTURE_FORMAT_D24X8`. Mode 31 has glmark2 shadow's shape: a 64x64
+`GL_DEPTH_COMPONENT` / `GL_UNSIGNED_INT` texture (`OES_depth_texture`),
+NEAREST and CLAMP_TO_EDGE, is the only attachment of one FBO. A depth clear
+and one `GL_LESS` quad at z 0.5 go into it. Then a quad into an RGBA8 target
+samples it from unit 0 (`texture2D(u_depth, v_uv).x`), and `glFinish`. The
+mode exits 3, by name, on a context without `GL_OES_depth_texture`.
+
+The golden has two parts, both printed by `cs_decode.py` with nothing added:
+the stream (one submit of 832 words), then the `--tex-desc` print of the
+descriptors the sampling draw leaves bound. To regenerate it from the tree
+under "Building it" (`tools/vivante/mesa-etna-build.sh` makes that tree, and
+`--check` prints its `MESA_ETNA_TREE`):
+
+```sh
+MESA=<mesa-26.2.1, patched>          # "Building it" above
+BUILD=$MESA/build/mesa-etnaviv-host
+cc -O1 -o cs_golden tools/vivante/cs_golden.c -I$MESA/include \
+    -L$BUILD/src/egl -L$BUILD/src/mesa/glapi/es2api -lEGL -lGLESv2
+rm -f depth-view.cs depth-view.mem   # the shim appends to both
+LD_LIBRARY_PATH=$BUILD/src/egl:$BUILD/src/mesa/glapi/es2api:$BUILD/src/gallium/targets/dri \
+LD_PRELOAD=$BUILD/src/etnaviv/drm-shim/libetnaviv_noop_drm_shim.so \
+MESA_LOADER_DRIVER_OVERRIDE=etnaviv ETNA_SHIM_GPU=GC7000UL \
+ETNA_SHIM_CS_DUMP=depth-view.cs ETNA_SHIM_MEM_DUMP=depth-view.mem \
+    ./cs_golden 31
+R="--regs $MESA/src/etnaviv/hw/state_3d.xml.h --regs2 $MESA/src/etnaviv/hw/state.xml.h"
+{ python3 tools/vivante/cs_decode.py depth-view.cs $R
+  python3 tools/vivante/cs_decode.py depth-view.cs $R --mem depth-view.mem --tex-desc \
+      --texdesc-regs $MESA/src/etnaviv/hw/texdesc_3d.xml.h
+} | diff tools/vivante/testdata/depth-view.golden -
+```
+
+It prints `renderer: Vivante GC7000 rev 6204` and `drew; gl error 0x0`,
+exits 0, and the diff is empty. Measured on 2026-11-23 with a tree built by
+`mesa-etna-build.sh` (1022 of 1022 steps): the raw dump's sha256 is
+`be3d00bf...68cba5`, the memory dump's `b31845ae...f75598`. The same tree
+and `cs_golden.c` reproduce `ts-clear.golden` and `tiled-ez.golden` byte for
+byte (modes 29 and 30).
+
+What to read in it:
+
+| what | where | words |
+| --- | --- | --- |
+| the depth pass | `PE_DEPTH_CONFIG`, `PE_PIPE_DEPTH_ADDR[0]`, `TS_MEM_CONFIG` | 0x05051111 (super-tiled, early Z), the surface at 0xffff6000, 0x41 (depth fast clear and compression); the clear is an RS fill of the depth TS |
+| the sampler's tile status | `TS_SAMPLER_CONFIG[0]` .. `TS_SAMPLER_SURFACE_BASE[0]` | 0x63, the depth TS at 0xffff5000, clear value 0xffffff00, the surface at 0xffff6000 |
+| slot 0's sampler | `NTE_DESCRIPTOR_TX_CTRL[0]`, `SAMP_CTRL0[0]` .. `SAMP_ANISOTROPY[0]` | 0x23 (`TS_MODE`, `TS_ENABLE`, `COMPRESSION`), 0x00202212 (U and V clamp, W repeat, NEAREST, MIP NONE, `UNK21`, no `INT_FILTER`, no compare), 0x2, 0xfff, 0, 0 |
+| slot 0's descriptor | `--tex-desc`, slot 0 | `LOD_ADDR[0]` the depth surface itself (no copy), `CONFIG0` 0x00022002 (2D, D24X8, TILED), `CONFIG1` 0x08500000 (swizzle R, R, R, 1; `HALIGN` super-tiled), `SIZE` 64x64, `LINEAR_STRIDE` 0x100, `SLICE` 0x4000, `LOG_SIZE_EXT` 0x06000600, `CONFIG2` 0x30000, `ASTC0` 0x0c0c0c00, `3D_CONFIG` 1 |
+
+`tests/gc_depth_view_golden.rs` is its twin: `depth_sample::view_binding`'s
+words for the same texture (knob `gc_debug_set_depth_tpu(1)`) against these.
+They are equal but for six named fields: the address; `ADDRESSING` and
+`HALIGN`, because Mesa's depth is super-tiled and the view is LINEAR by
+design; `TX_CTRL`'s tile status, which this backend does not have; and two
+fields that differ for every texture this backend samples, not just the view
+(`SAMP_CTRL0`'s W wrap, and `ASTC0`'s constant bytes). **There is no
+`cs_ours` mode 31.** The view is only reachable with the test knob, and the
+test builds its words without a context.
 
 ### What the patch does, and why each piece is needed
 

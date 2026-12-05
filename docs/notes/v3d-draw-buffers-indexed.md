@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: the Pi 4 draw_buffers_indexed.* rows
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `925dbca9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Research, written before any code item. `docs/es3/pi4-gles3-fails.tsv` lists
 76 `dEQP-GLES3.functional.draw_buffers_indexed.*` rows, all `NotSupported`,
 all from image D1 (`build/f-D1.txt`, the 925dbca9 run). This note sorts them

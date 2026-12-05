@@ -302,6 +302,18 @@ pub const GICR_TYPER_PPINUM_SHIFT: u32 = 27;
 /// `GICR_TYPER.Affinity_Value`, bits 63:32 (arm-gic-v3.h:249;
 /// intc_gicv3_priv.h:66-68).
 pub const GICR_TYPER_AFF_SHIFT: u32 = 32;
+/// `GICR_WAKER` in the RD_base frame (intc_gicv3_priv.h:37).
+pub const GICR_WAKER: usize = 0x0014;
+/// `GICR_WAKER.ProcessorSleep`, bit 1, and `ChildrenAsleep`, bit 2
+/// (intc_gicv3_priv.h:76-78 `GICR_WAKER_PS`, `GICR_WAKER_CA`).
+pub const GICR_WAKER_PROCESSOR_SLEEP: u32 = 1 << 1;
+pub const GICR_WAKER_CHILDREN_ASLEEP: u32 = 1 << 2;
+/// The bound on the `GICR_WAKER` reads that wait for ChildrenAsleep to
+/// clear after a wake. Zephyr's `gicv3_rdist_enable` waits without a bound
+/// (intc_gicv3.c:407-409); this file has no delay source, so the bound is a
+/// count of reads, each a device access (Linux's `gic_enable_redist` counts
+/// a million too, with a microsecond between them).
+pub const GICR_WAKER_POLLS: u32 = 1_000_000;
 /// The first extended PPI (arm-gic-v3.h:136).
 pub const EPPI_BASE_INTID: u32 = 1056;
 /// RD_base and SGI_base, the step to the next redistributor when the
@@ -442,6 +454,57 @@ pub struct GicActiveReset {
     /// The INTIDs still Active when the `ISACTIVER` words are read again
     /// after the clear: 0 unless the clear did not take.
     pub still_active: u32,
+    /// The redistributor matched but ChildrenAsleep stayed set after the
+    /// wake ([`GicrWake::TimedOut`]): `rdist.rd_base` is `None`, and
+    /// `rdist.frames` reads were made, the last one this redistributor's
+    /// (frame `frames - 1`).
+    pub wake_timed_out: bool,
+}
+
+/// What [`gic_active_reset_woken`] did with `GICR_WAKER` before the SGI
+/// frame, and `GICR_WAKER` as found (0 when no redistributor matched).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GicrWakeState {
+    pub gicr_waker: u32,
+    pub wake: GicrWake,
+}
+
+/// The wake step of [`GicrWakeState`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GicrWake {
+    /// Awake as found (ProcessorSleep and ChildrenAsleep clear: the state
+    /// Linux's kexec leaves), or no redistributor matched: one read at
+    /// most, nothing written.
+    #[default]
+    Awake,
+    /// ProcessorSleep was set and cleared, or ChildrenAsleep was set, and
+    /// ChildrenAsleep read 0 at the `polls`th read after it.
+    Woken { polls: u32 },
+    /// ChildrenAsleep still set after [`GICR_WAKER_POLLS`] reads: the SGI
+    /// frame is not touched, as when no redistributor matches
+    /// (`rdist.rd_base` is `None`).
+    TimedOut,
+}
+
+/// Wake the redistributor at `rd` before its SGI frame is touched, as
+/// Linux's `gic_enable_redist` and Zephyr's `gicv3_rdist_enable`
+/// (intc_gicv3.c:390-410, which runs only after the clear this is for) do:
+/// clear ProcessorSleep when it is set, then wait for ChildrenAsleep to read
+/// 0. An awake redistributor (both bits clear) is read once and not written.
+fn gicr_wake<M: crate::mmio::Mmio>(m: &M, rd: usize) -> (u32, GicrWake) {
+    let waker = m.read32(rd + GICR_WAKER);
+    if waker & (GICR_WAKER_PROCESSOR_SLEEP | GICR_WAKER_CHILDREN_ASLEEP) == 0 {
+        return (waker, GicrWake::Awake);
+    }
+    if waker & GICR_WAKER_PROCESSOR_SLEEP != 0 {
+        m.write32(rd + GICR_WAKER, waker & !GICR_WAKER_PROCESSOR_SLEEP);
+    }
+    for polls in 1..=GICR_WAKER_POLLS {
+        if m.read32(rd + GICR_WAKER) & GICR_WAKER_CHILDREN_ASLEEP == 0 {
+            return (waker, GicrWake::Woken { polls });
+        }
+    }
+    (waker, GicrWake::TimedOut)
 }
 
 /// One range of Active words: the first `ISACTIVER` word's address, the
@@ -482,13 +545,34 @@ struct ActiveRange {
 /// extended PPI words (1056 up), the extended SPI words (4096 up).
 ///
 /// `gicd` is the distributor's base; `region` and `aff` find this CPU's
-/// redistributor ([`gicr_find`]). When none matches, the SGIs and PPIs are
-/// not touched (`rdist.rd_base` is `None`) and the distributor is still
-/// cleared. Nothing else is read or written.
+/// redistributor ([`gicr_find`]). Before its SGI frame is touched the
+/// redistributor is woken ([`GicrWake`]): U-Boot may leave it asleep, and a
+/// sleeping frame reads zero and drops the clear. When none matches, or the
+/// wake times out, the SGIs and PPIs are not touched (`rdist.rd_base` is
+/// `None`) and the distributor is still cleared. Nothing else is read or
+/// written.
 pub fn gic_active_reset<M: crate::mmio::Mmio>(m: &M, gicd: usize, region: GicrRegion, aff: u32) -> GicActiveReset {
+    gic_active_reset_woken(m, gicd, region, aff).0
+}
+
+/// [`gic_active_reset`], and what its wake step found and did.
+pub fn gic_active_reset_woken<M: crate::mmio::Mmio>(
+    m: &M,
+    gicd: usize,
+    region: GicrRegion,
+    aff: u32,
+) -> (GicActiveReset, GicrWakeState) {
     let mut out = GicActiveReset { aff, ..GicActiveReset::default() };
+    let mut woke = GicrWakeState::default();
     out.gicd_typer = m.read32(gicd + GICD_TYPER);
     out.rdist = gicr_find(m, region, aff);
+    if let Some(rd) = out.rdist.rd_base {
+        (woke.gicr_waker, woke.wake) = gicr_wake(m, rd);
+        if woke.wake == GicrWake::TimedOut {
+            out.rdist.rd_base = None;
+            out.wake_timed_out = true;
+        }
+    }
     out.spi_words = gicd_spi_words(out.gicd_typer);
     out.espi_words = gicd_espi_words(out.gicd_typer);
     let (rdist_words, sgi) = match out.rdist.rd_base {
@@ -549,7 +633,7 @@ pub fn gic_active_reset<M: crate::mmio::Mmio>(m: &M, gicd: usize, region: GicrRe
             out.still_active += m.read32(r.set + 4 * w as usize).count_ones();
         }
     }
-    out
+    (out, woke)
 }
 
 /// `MPIDR_EL1`.
@@ -667,7 +751,8 @@ pub fn current_el() -> u64 {
     (v >> 2) & 3
 }
 
-/// Readers of the EL2 registers the early banner prints. Only at EL2.
+/// Readers of the EL2 registers (and CNTFRQ_EL0, readable at EL2) the early
+/// banner prints. Only at EL2.
 macro_rules! el2_readers {
     ($($name:ident $reg:literal),* $(,)?) => {$(
         #[doc = concat!("`", $reg, "`. Only at EL2.")]
@@ -687,6 +772,7 @@ el2_readers!(
     read_hcr_el2 "hcr_el2",
     read_sctlr_el2 "sctlr_el2",
     read_vbar_el2 "vbar_el2",
+    read_cntfrq_el0 "cntfrq_el0",
     read_esr_el2 "esr_el2",
     read_elr_el2 "elr_el2",
     read_far_el2 "far_el2",
@@ -955,6 +1041,10 @@ mod tests {
         rd: usize,
         typer: u64,
         active: [u32; 3],
+        /// `GICR_WAKER`: ProcessorSleep bit 1, ChildrenAsleep bit 2. While
+        /// ProcessorSleep and ChildrenAsleep are both set the SGI frame reads
+        /// as zero and drops writes (the model of an asleep redistributor).
+        waker: u32,
     }
 
     /// A GICv3 as far as [`gic_active_reset`] may touch it. Any other
@@ -968,6 +1058,8 @@ mod tests {
         espi: RefCell<[u32; 32]>,
         frames: RefCell<Vec<Frame>>,
         sticky_spi: [u32; 32],
+        /// A wake does not take: ChildrenAsleep stays set after the write.
+        waker_stuck: bool,
         writes: RefCell<Vec<(usize, u32)>>,
     }
 
@@ -978,6 +1070,7 @@ mod tests {
         Espi(usize, bool),
         FrameTyper(usize, u32),
         Sgi(usize, usize, bool),
+        Waker(usize),
     }
 
     impl Gic {
@@ -988,6 +1081,7 @@ mod tests {
                 espi: RefCell::new([0; 32]),
                 frames: RefCell::new(frames),
                 sticky_spi: [0; 32],
+                waker_stuck: false,
                 writes: RefCell::new(Vec::new()),
             }
         }
@@ -1001,6 +1095,7 @@ mod tests {
                     rd: GICR.base + i as usize * GICR_FRAME_SIZE,
                     typer: ((i << 8) << 32) | (i << 8) | if i == 3 { GICR_TYPER_LAST } else { 0 },
                     active: [0; 3],
+                    waker: 0,
                 })
                 .collect()
         }
@@ -1025,6 +1120,9 @@ mod tests {
                 if a == f.rd + GICR_TYPER || a == f.rd + GICR_TYPER + 4 {
                     return Reg::FrameTyper(i, if a == f.rd + GICR_TYPER { 0 } else { 32 });
                 }
+                if a == f.rd + GICR_WAKER {
+                    return Reg::Waker(i);
+                }
                 let words = 1 + gicr_eppi_words(f.typer) as usize;
                 for (set, base) in [(true, GICR_ISACTIVER0), (false, GICR_ICACTIVER0)] {
                     let w0 = f.rd + GICR_SGI_BASE + base;
@@ -1044,7 +1142,15 @@ mod tests {
                 Reg::Spi(w, true) => self.spi.borrow()[w],
                 Reg::Espi(w, true) => self.espi.borrow()[w],
                 Reg::FrameTyper(i, sh) => (self.frames.borrow()[i].typer >> sh) as u32,
-                Reg::Sgi(i, w, true) => self.frames.borrow()[i].active[w],
+                Reg::Sgi(i, w, true) => {
+                    let f = &self.frames.borrow()[i];
+                    if f.waker & WAKER_ASLEEP == WAKER_ASLEEP {
+                        0
+                    } else {
+                        f.active[w]
+                    }
+                }
+                Reg::Waker(i) => self.frames.borrow()[i].waker,
                 // the ICACTIVER words read as ISACTIVER on the hardware; the
                 // clear has no reason to read them
                 _ => panic!("read of an ICACTIVER word {a:#x}"),
@@ -1056,7 +1162,17 @@ mod tests {
             match self.decode(a) {
                 Reg::Spi(w, false) => self.spi.borrow_mut()[w] &= !v | self.sticky_spi[w],
                 Reg::Espi(w, false) => self.espi.borrow_mut()[w] &= !v,
-                Reg::Sgi(i, w, false) => self.frames.borrow_mut()[i].active[w] &= !v,
+                Reg::Sgi(i, w, false) => {
+                    let f = &mut self.frames.borrow_mut()[i];
+                    if f.waker & WAKER_ASLEEP != WAKER_ASLEEP {
+                        f.active[w] &= !v;
+                    }
+                }
+                // a wake: ProcessorSleep cleared, ChildrenAsleep follows
+                Reg::Waker(i) => {
+                    let keep = if self.waker_stuck { WAKER_CHILDREN_ASLEEP } else { 0 };
+                    self.frames.borrow_mut()[i].waker = (v & !WAKER_ASLEEP) | keep
+                }
                 _ => panic!("a write to {a:#x}, which is not an ICACTIVER word"),
             }
         }
@@ -1069,6 +1185,10 @@ mod tests {
             panic!("8-bit write at {a:#x}")
         }
     }
+
+    const WAKER_PROCESSOR_SLEEP: u32 = GICR_WAKER_PROCESSOR_SLEEP;
+    const WAKER_CHILDREN_ASLEEP: u32 = GICR_WAKER_CHILDREN_ASLEEP;
+    const WAKER_ASLEEP: u32 = WAKER_PROCESSOR_SLEEP | WAKER_CHILDREN_ASLEEP;
 
     // MPIDR_EL1 of the RK3588's CPU 0: MT (bit 24) and the RES1 bit 31 set,
     // every affinity 0 (Linux's rk3588-base.dtsi gives cpu@0 reg 0x0).
@@ -1209,6 +1329,7 @@ mod tests {
                 rd: GICR.base + i as usize * 2 * GICR_FRAME_SIZE,
                 typer: ((i << 8) << 32) | GICR_TYPER_VLPIS | if i == 1 { GICR_TYPER_LAST } else { 0 },
                 active: [0; 3],
+                waker: 0,
             })
             .collect();
         let gic = Gic::new(0, frames);
@@ -1216,7 +1337,7 @@ mod tests {
         assert_eq!((got.rd_base, got.frames), (Some(GICR.base + 2 * GICR_FRAME_SIZE), 2));
         // a stride from the devicetree wins
         let frames: Vec<Frame> = (0..2u64)
-            .map(|i| Frame { rd: GICR.base + i as usize * 0x8_0000, typer: (i << 8) << 32, active: [0; 3] })
+            .map(|i| Frame { rd: GICR.base + i as usize * 0x8_0000, typer: (i << 8) << 32, active: [0; 3], waker: 0 })
             .collect();
         let gic = Gic::new(0, frames);
         let got = gicr_find(&gic, GicrRegion { stride: 0x8_0000, ..GICR }, 0x100);
@@ -1224,7 +1345,12 @@ mod tests {
         // no Last and no match: the walk ends at the region's end, never past
         // it (the model panics on a frame that is not there)
         let frames: Vec<Frame> = (0..2u64)
-            .map(|i| Frame { rd: GICR.base + i as usize * GICR_FRAME_SIZE, typer: (i << 8) << 32, active: [0; 3] })
+            .map(|i| Frame {
+                rd: GICR.base + i as usize * GICR_FRAME_SIZE,
+                typer: (i << 8) << 32,
+                active: [0; 3],
+                waker: 0,
+            })
             .collect();
         let gic = Gic::new(0, frames);
         let got = gicr_find(&gic, GicrRegion { size: 2 * GICR_FRAME_SIZE, ..GICR }, 0x300);
@@ -1260,5 +1386,162 @@ mod tests {
         assert_eq!(*gic.writes.borrow(), want);
         assert_eq!(gic.frames.borrow()[0].active, [0; 3]);
         assert_eq!(*gic.espi.borrow(), [0; 32]);
+    }
+
+    /// The `t6: GIC active state` line nanopc_t6.c prints from the record
+    /// (`gic_active_report`), the same format strings, for the host to pin.
+    fn gic_line(r: &GicActiveReset) -> String {
+        let rec = crate::ffi::YdGicActiveReset::from_reset(*r, GICR.base);
+        let mut s = if rec.flags & crate::ffi::YD_GIC_RDIST_WAKE_TIMEOUT != 0 {
+            format!(
+                "t6: GIC active state: GICD_TYPER 0x{:08x}, gic: redistributor at frame {} did not wake (ChildrenAsleep still set): SGIs and PPIs not scanned, ",
+                rec.gicd_typer,
+                rec.frames - 1
+            )
+        } else if rec.flags & crate::ffi::YD_GIC_RDIST_FOUND != 0 {
+            format!(
+                "t6: GIC active state: GICD_TYPER 0x{:08x} GICR_TYPER 0x{:016x} GICR_ISACTIVER0 0x{:08x} as found, ",
+                rec.gicd_typer, rec.gicr_typer, rec.isactiver0
+            )
+        } else {
+            format!(
+                "t6: GIC active state: GICD_TYPER 0x{:08x}, no redistributor with affinity 0x{:08x} in {} frame(s): SGIs and PPIs not scanned, ",
+                rec.gicd_typer, rec.aff, rec.frames
+            )
+        };
+        s += &format!("{} INTID(s) active (", rec.active);
+        if rec.active == 0 {
+            s += "none";
+        } else {
+            s += "INTIDs";
+            for i in 0..(rec.active as usize).min(GIC_ACTIVE_LISTED) {
+                s += &format!(" {}", rec.intids[i]);
+            }
+            if rec.active as usize > GIC_ACTIVE_LISTED {
+                s += " ...";
+            }
+        }
+        s + &format!("), {} word(s) written ICACTIVER, {} still active", rec.words_cleared, rec.still_active)
+    }
+
+    /// Redistributor awake: the state Linux's kexec leaves (a PPI left Active
+    /// by the kernel is seen, cleared, and printed).
+    #[test]
+    fn redistributor_awake_the_kexec_state() {
+        let mut frames = Gic::four_cpus();
+        frames[0].active[0] = 1 << 27;
+        let gic = Gic::new(0x0000_000f, frames);
+        let (got, woke) = gic_active_reset_woken(&gic, GICD, GICR, 0);
+        assert_eq!(got.isactiver0, 1 << 27);
+        assert_eq!((got.active, got.intids[0], got.still_active, got.words_cleared), (1, 27, 0, 16));
+        // GICR_WAKER read once, not written: no extra write
+        assert_eq!(woke, GicrWakeState { gicr_waker: 0, wake: GicrWake::Awake });
+        assert_eq!(*gic.writes.borrow(), clear_words(GICR.base, 15));
+        assert_eq!(gic.frames.borrow()[0].active[0], 0);
+        assert_eq!(
+            gic_line(&got),
+            "t6: GIC active state: GICD_TYPER 0x0000000f GICR_TYPER 0x0000000000000000 \
+             GICR_ISACTIVER0 0x08000000 as found, 1 INTID(s) active (INTIDs 27), 16 word(s) written ICACTIVER, 0 still active"
+        );
+    }
+
+    /// ProcessorSleep=1, ChildrenAsleep=1, as U-Boot may leave it: the
+    /// redistributor is woken first (one `GICR_WAKER` write clearing
+    /// ProcessorSleep, ChildrenAsleep read clear at the first poll), then
+    /// the clear runs as in the kexec state and the line is the same format.
+    #[test]
+    fn redistributor_asleep_as_uboot_may_leave_it() {
+        let mut frames = Gic::four_cpus();
+        frames[0].waker = WAKER_ASLEEP;
+        frames[0].active[0] = 1 << 27;
+        let gic = Gic::new(0x0000_000f, frames);
+        let (got, woke) = gic_active_reset_woken(&gic, GICD, GICR, 0);
+        assert_eq!(got.rdist.rd_base, Some(GICR.base));
+        assert_eq!(woke, GicrWakeState { gicr_waker: WAKER_ASLEEP, wake: GicrWake::Woken { polls: 1 } });
+        assert_eq!((got.isactiver0, got.active, got.still_active, got.words_cleared), (1 << 27, 1, 0, 16));
+        let mut want = vec![(GICR.base + GICR_WAKER, WAKER_CHILDREN_ASLEEP)];
+        want.extend(clear_words(GICR.base, 15));
+        assert_eq!(*gic.writes.borrow(), want);
+        assert_eq!(gic.frames.borrow()[0].waker, 0);
+        assert_eq!(gic.frames.borrow()[0].active[0], 0);
+        assert_eq!(
+            gic_line(&got),
+            "t6: GIC active state: GICD_TYPER 0x0000000f GICR_TYPER 0x0000000000000000 \
+             GICR_ISACTIVER0 0x08000000 as found, 1 INTID(s) active (INTIDs 27), 16 word(s) written ICACTIVER, 0 still active"
+        );
+    }
+
+    /// Risk A of gic-feeder-study: a sleeping frame reads zero and drops
+    /// the clear, so the redistributor must be woken before the SGI frame
+    /// (Linux's gic_enable_redist clears ProcessorSleep and waits for
+    /// ChildrenAsleep to clear first). The PPI is found (INTID 27) and
+    /// really cleared.
+    #[test]
+    fn redistributor_asleep_is_woken_before_the_clear() {
+        let mut frames = Gic::four_cpus();
+        frames[0].waker = WAKER_ASLEEP;
+        frames[0].active[0] = 1 << 27;
+        let gic = Gic::new(0x0000_000f, frames);
+        let got = gic_active_reset(&gic, GICD, GICR, 0);
+        assert_eq!(gic.frames.borrow()[0].waker & WAKER_PROCESSOR_SLEEP, 0, "woken");
+        assert_eq!((got.isactiver0, got.active, got.intids[0]), (1 << 27, 1, 27));
+        assert_eq!(gic.frames.borrow()[0].active[0], 0, "really cleared");
+        assert_eq!(got.still_active, 0);
+    }
+
+    /// A wake that does not take (ChildrenAsleep stays set): after
+    /// GICR_WAKER_POLLS reads the SGI frame is left alone, reported as no
+    /// redistributor (the other line), and the distributor still cleared.
+    #[test]
+    fn a_wake_that_times_out_leaves_the_sgi_frame_alone() {
+        let mut frames = Gic::four_cpus();
+        frames[0].waker = WAKER_ASLEEP;
+        let mut gic = Gic::new(0x0000_000f, frames);
+        gic.waker_stuck = true;
+        gic.spi.borrow_mut()[2] = 1 << 7;
+        let (got, woke) = gic_active_reset_woken(&gic, GICD, GICR, 0);
+        assert_eq!(woke.wake, GicrWake::TimedOut);
+        assert_eq!((got.rdist.rd_base, got.rdist.frames), (None, 1));
+        let mut want = vec![(GICR.base + GICR_WAKER, WAKER_CHILDREN_ASLEEP)];
+        want.extend((1..=15).map(|w| (GICD + GICD_ICACTIVER + 4 * w, !0)));
+        assert_eq!(*gic.writes.borrow(), want);
+        assert_eq!((got.active, got.intids[0], got.still_active, got.words_cleared), (1, 71, 0, 15));
+        assert!(got.wake_timed_out);
+        assert_eq!(
+            gic_line(&got),
+            "t6: GIC active state: GICD_TYPER 0x0000000f, gic: redistributor at frame 0 did not wake (ChildrenAsleep still set): SGIs and PPIs not scanned, 1 INTID(s) active (INTIDs 71), 15 word(s) written ICACTIVER, 0 still active"
+        );
+    }
+
+    /// ChildrenAsleep set with ProcessorSleep already clear (a wake under
+    /// way): no write, the wait only.
+    #[test]
+    fn children_asleep_alone_is_waited_for_without_a_write() {
+        let mut frames = Gic::four_cpus();
+        frames[0].waker = WAKER_CHILDREN_ASLEEP;
+        let mut gic = Gic::new(0x0000_000f, frames);
+        gic.waker_stuck = true;
+        let (_, woke) = gic_active_reset_woken(&gic, GICD, GICR, 0);
+        assert_eq!(woke, GicrWakeState { gicr_waker: WAKER_CHILDREN_ASLEEP, wake: GicrWake::TimedOut });
+        assert!(gic.writes.borrow().iter().all(|&(a, _)| a != GICR.base + GICR_WAKER));
+    }
+
+    /// No redistributor with the affinity: SGIs and PPIs not touched, the
+    /// distributor cleared, and the other line printed.
+    #[test]
+    fn no_redistributor_found_prints_the_other_line() {
+        let gic = Gic::new(0x0000_000f, Gic::four_cpus());
+        gic.spi.borrow_mut()[2] = 1 << 7;
+        let got = gic_active_reset(&gic, GICD, GICR, 0x400);
+        assert_eq!(got.rdist.rd_base, None);
+        assert_eq!(got.rdist.frames, 4);
+        let spi_only: Vec<(usize, u32)> = (1..=15).map(|w| (GICD + GICD_ICACTIVER + 4 * w, !0)).collect();
+        assert_eq!(*gic.writes.borrow(), spi_only);
+        assert_eq!((got.active, got.intids[0], got.still_active, got.words_cleared), (1, 71, 0, 15));
+        assert_eq!(
+            gic_line(&got),
+            "t6: GIC active state: GICD_TYPER 0x0000000f, no redistributor with affinity 0x00000400 in 4 frame(s): \
+             SGIs and PPIs not scanned, 1 INTID(s) active (INTIDs 71), 15 word(s) written ICACTIVER, 0 still active"
+        );
     }
 }

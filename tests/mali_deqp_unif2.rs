@@ -11,12 +11,15 @@
 //! struct shapes (`arr_struct_array`, `fs_struct_uniform`,
 //! `vs_mediump_struct`, `vs_struct_uniform`) were first drawn when `gl_ref.py`
 //! could not set struct members (every uniform 0) and were redrawn with member
-//! values (note, section 4a: only FAU data moved); they are refused, so no test
-//! compares them.
+//! values (note, section 4a: only FAU data moved); `arr_struct_array` compiles
+//! and is compared with those values, `vs_struct_uniform` compiles with
+//! other words than Mesa's, the other two are refused.
 //!
-//! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the rest stay
-//! `#[ignore]`d with their whole refusal ([`REFUSED`], asserted exactly by
-//! `refusals_pinned`): the lowering that lifts one moves it in the same commit.
+//! `vs_mat_uniform` compiles byte-equal ([`LOWERED`]); the ones that compile
+//! with other words than Mesa's are `#[ignore]`d in [`DIFFERS`]; the rest
+//! stay `#[ignore]`d with their whole refusal ([`REFUSED`]). `refusals_pinned`
+//! asserts both lists exactly: the lowering that lifts one moves it in the
+//! same commit.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_unif2
@@ -24,36 +27,58 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-const ARRAY: &str = "Valhall: a uniform array is not lowered yet";
-const OTHER_VS: &str = "Valhall: a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet";
+/// `fs_other`'s fragment shader alone (glCompileShader, before the link
+/// folds `b` and `c`): `d * b` of a uniform and a varying lane in one pair.
 const FS_OTHER: &str = "Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp, is not lowered yet";
+/// The fragment colour `vec4(result, result, result, 1.0)` of a computed
+/// `result` (the fclane broadcast, tests/mali_deqp_fclane.rs
+/// `bcast_compare_*`): where the int and bool shapes stand once their
+/// uniforms load, every vertex program of them byte-equal (plan #377
+/// spike-uniform-rest3: nir.rs `array_element` of int and bool arrays,
+/// `vs_b2f_and`, `vs_reduce`'s bvec2 arm; select.rs `UboLayout::fs16`).
 const LANE: &str = "Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet";
-/// A vertex shader uniform kept fp16 Mesa's way other than the plain ones:
-/// `arr_struct_array`'s members of a struct array's nested struct array
-/// (`s[0].b[1].b[0]`), since plan #377's spike-uniarray-rest2 took its
-/// `float(s[0].c)` (nir.rs `int_float_only`).
-const VS_PRECISION: &str = "Valhall: a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member, is not lowered yet";
-const ARITH: &str = "Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
 
 /// The references that compile byte-equal, without the `deqp_unif2_` prefix.
-const LOWERED: &[&str] = &["vs_mat_uniform"];
+/// `vs_mediump_array` since plan #387 mali-train-5d, step F2C-1 (the select
+/// chain over a `vec4` array's elements with the varying kept, nir_fs.rs
+/// `Fs::chain_fold`). `arr_bool_array` and `arr_int_array` since plan #402
+/// lower-fsunif5 (the 32-bit masks' chain times the kept varying paired
+/// as `Fs::mix_product`'s, the narrowed lane's `MUX.v2i16`).
+const LOWERED: &[&str] = &[
+    "arr_bool_array",
+    "arr_int_array",
+    "arr_mat_array",
+    "arr_struct_array",
+    "fs_bool_uniform",
+    "fs_int_uniform",
+    "fs_mat_uniform",
+    "vs_mat_uniform",
+    "vs_mediump_array",
+];
+
+/// The references that compile with other words than Mesa's (plan #402
+/// item lower-fsunif-rest, the colour of a 32-bit boolean's float times a
+/// varying's lane): Mesa narrows the varying first (`FADD.f32 r0.h0`) and
+/// selects with `MUX.v2i16 r0, 0x0, r0^.h00, mask.h00` where ours is a
+/// 32-bit `CSEL.u32` then `FADD.f32 .h0`; `arr_int_array` also orders its
+/// `ICMP_OR`/`ICMP_AND` pair differently (`arr_bool_array` and
+/// `arr_int_array` byte-equal since lower-fsunif5), `vs_struct_uniform`'s
+/// fragment program is a word longer.
+const DIFFERS: &[&str] = &["vs_bool_uniform", "vs_struct_uniform"];
+
+/// The references that compile with other words than Mesa's since plan
+/// #377 lower-dynwrite (a select with one undef arm folded to its other
+/// arm, the first `arr[i] = ...` store of `vs_int_uniform`'s loop): Mesa
+/// keeps the mediump values at fp16 (vsunif V3), ours are fp32.
+const DIFFERS_DYNWRITE: &[&str] = &["vs_int_uniform"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
-    ("arr_bool_array", ARRAY),
-    ("arr_int_array", ARRAY),
-    ("arr_mat_array", ARRAY),
-    ("arr_struct_array", VS_PRECISION),
-    ("fs_bool_uniform", FS_OTHER),
-    ("fs_int_uniform", FS_OTHER),
-    ("fs_mat_uniform", LANE),
     ("fs_other", FS_OTHER),
+    /* the bool-colour route since plan #402 lower-fsunif-rest, stopped
+     * at its struct-member guard (mod.rs `reads_member_words_apart`) */
     ("fs_struct_uniform", FS_OTHER),
-    ("vs_bool_uniform", ARITH),
-    ("vs_int_uniform", OTHER_VS),
-    ("vs_mediump_array", LANE),
     ("vs_mediump_struct", LANE),
-    ("vs_struct_uniform", OTHER_VS),
 ];
 
 #[test]
@@ -64,7 +89,8 @@ fn refusals_pinned() {
         .filter_map(|n| n.strip_prefix("deqp_unif2_")?.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut listed: Vec<&str> = LOWERED.iter().copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
+    let mut listed: Vec<&str> =
+        LOWERED.iter().chain(DIFFERS).chain(DIFFERS_DYNWRITE).copied().chain(REFUSED.iter().map(|(n, _)| *n)).collect();
     listed.sort_unstable();
     assert_eq!(on_disk, listed, "a deqp_unif2_* reference has no test here");
     let mut changed = Vec::new();
@@ -79,6 +105,16 @@ fn refusals_pinned() {
             }
         }
     }
+    for name in DIFFERS.iter().chain(DIFFERS_DYNWRITE) {
+        let r = mali_ref::Reference::load(&format!("deqp_unif2_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                changed.push(format!("{name}: now byte-equal; move it to LOWERED"))
+            }
+            Ok(_) => {}
+            Err(e) => changed.push(format!("{name}: now refused: {e}")),
+        }
+    }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
@@ -86,6 +122,95 @@ fn refusals_pinned() {
 fn vs_mat_uniform() {
     mali_ref::assert_matches("deqp_unif2_vs_mat_uniform");
 }
+
+/// A highp matrix varying plus a highp matrix uniform into the mediump
+/// colour: the shader's floats are all highp, the highp path's (plan #387
+/// item fclane-lower-1: a matrix local is not grafted, the loads stand in
+/// slot order before `nir_opt_move` sinks them).
+#[test]
+fn fs_mat_uniform() {
+    mali_ref::assert_matches("deqp_unif2_fs_mat_uniform");
+}
+
+/// `mediump mat3 u_var0[5]`, element 2 read: a plain mediump matrix array is
+/// fp16, a column a load of its own (nir.rs `matrix_array`, step U8 of
+/// docs/notes/mali-unif2-lowering.md as vsuarr's VA2; plan #387
+/// mali-train-3b), `compare_mat3`'s product as Mesa's selects join it
+/// (`vs_chain_step`) and the two halves of a word subtracted in one
+/// `FADD_IMM.v2f16` (`vs_vectorize16`).
+#[test]
+fn arr_mat_array() {
+    mali_ref::assert_matches("deqp_unif2_arr_mat_array");
+}
+
+/// The struct array's members of a nested struct array (`s[0].b[1].a`,
+/// `s[0].b[1].b[0].x`): fp32 in the block whatever their precision, each
+/// mediump read narrowed where read and the two words of one load paired
+/// into one `V2F32_TO_V2F16` (nir.rs `vs_is_member32`, `pair_narrowings`;
+/// select.rs `UboLayout::vs` keeps the unread members' words, a struct
+/// member's split rows join). Compared with gl_ref.py's member values
+/// (the redrawn reference, section 4a of the note).
+#[test]
+fn arr_struct_array() {
+    let r = mali_ref::Reference::load("deqp_unif2_arr_struct_array");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "deqp_unif2_arr_struct_array: differs from its reference:\n{}", d.join("\n"));
+}
+
+/// `uniform bool u_var[3]`, `result *= compare_bool(u_var[i], true)` of
+/// each element times the varying: the three 32-bit words' compares one
+/// `iand` tree (plan #402 item lower-fsunif-rest, nir_fs.rs
+/// `Fs::bool_product`).
+#[test]
+fn fs_bool_uniform() {
+    mali_ref::assert_matches("deqp_unif2_fs_bool_uniform");
+}
+
+/// `uniform mediump int u_var[3]`, as [`fs_bool_uniform`] with
+/// `compare_int`.
+#[test]
+fn fs_int_uniform() {
+    mali_ref::assert_matches("deqp_unif2_fs_int_uniform");
+}
+
+/// `uniform mediump vec4 u_var[3]` compared element after element in both
+/// stages: the fragment shader's select chain is one compare of one `fmax`
+/// tree, `fmax(fmax(e2, e1), e0)`, and one `MUX.v2i16` of the varying's
+/// lane (plan #387 mali-train-5d, step F2C-1; nir_fs.rs `Fs::chain_fold`).
+#[test]
+fn vs_mediump_array() {
+    mali_ref::assert_matches("deqp_unif2_vs_mediump_array");
+}
+
+/// `uniform bool u_var[3]` and `uniform mediump int u_var[3]` compared in
+/// both stages: the fragment shader's 32-bit masks paired as
+/// `Fs::mix_product`'s, then `MUX.v2i16` of the narrowed varying (plan #402
+/// lower-fsunif5).
+#[test]
+fn arr_bool_array() {
+    mali_ref::assert_matches("deqp_unif2_arr_bool_array");
+}
+
+/// The `int` array of [`arr_bool_array`].
+#[test]
+fn arr_int_array() {
+    mali_ref::assert_matches("deqp_unif2_arr_int_array");
+}
+
+/// An ignored test per reference that compiles with other words than Mesa's.
+macro_rules! differs {
+    ($($name:ident),* $(,)?) => {$(
+        #[test]
+        #[ignore = "differs: see DIFFERS"]
+        fn $name() {
+            mali_ref::assert_matches(concat!("deqp_unif2_", stringify!($name)));
+        }
+    )*};
+}
+
+differs!(vs_bool_uniform, vs_struct_uniform);
+differs!(vs_int_uniform);
 
 /// An ignored test per refused reference: the byte-compare the lowering enables.
 macro_rules! refused {
@@ -98,19 +223,4 @@ macro_rules! refused {
     )*};
 }
 
-refused!(
-    arr_bool_array,
-    arr_int_array,
-    arr_mat_array,
-    arr_struct_array,
-    fs_bool_uniform,
-    fs_int_uniform,
-    fs_mat_uniform,
-    fs_other,
-    fs_struct_uniform,
-    vs_bool_uniform,
-    vs_int_uniform,
-    vs_mediump_array,
-    vs_mediump_struct,
-    vs_struct_uniform,
-);
+refused!(fs_other, fs_struct_uniform, vs_mediump_struct);

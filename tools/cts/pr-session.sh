@@ -10,7 +10,7 @@
 #
 #   tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight]
 #                           [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-#   tools/cts/pr-session.sh <name> --leg 217-off|217-on [--allow-local] [--dry-run]
+#   tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]
 #
 # <name>         names the session: results go to
 #                tools/cts/log/<YYYY-MM-DD>-pr-<name>/
@@ -38,6 +38,17 @@
 #                run only warns). The watchdog arguments are the ordinary
 #                legs'. The exit status is pr-verdict's. PR_CONFIGS_DIR
 #                overrides the fragments' directory (the selftest uses it).
+#                Board-session order for the pds_pr_bgnd placement probes
+#                (all knob on, cap 512, case 217, judged `--expect pr`):
+#                217-control (= 217-on), 217-bgnd0-on (placement 0, none: the probes'
+#                control, fragment gl_test-217-bgnd0-on.conf), 217-bgndA-on (fragment
+#                gl_test-217-bgndA-on.conf, PR_BGND_PLACEMENT=1) and
+#                217-bgndB-on (placement B = 2). The probes' fragments carry
+#                run C's settings (cap 0, no reserve); this script's -D cap
+#                512 wins, and the image's .config is checked for the cap and
+#                the placement. Give each leg its own <name> (the log
+#                directory is tools/cts/log/<date>-pr-<name>/, as
+#                pr-c2-check.sh scans).
 # --allow-local  build a HEAD that is not on origin/main (the log says so);
 #                without it the session refuses
 # --dry-run      print the build and run commands, build and run nothing; the
@@ -63,9 +74,23 @@ REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "pr-session.sh: $1" >&2; exit "${2:-2}"; }
 usage() {
     echo "usage: tools/cts/pr-session.sh <name> --knob off|on [--cap-pages N] [--one-in-flight] [--cases 'list'] [--glmark2] [--allow-local] [--dry-run]
-       tools/cts/pr-session.sh <name> --leg 217-off|217-on [--allow-local] [--dry-run]" >&2
+       tools/cts/pr-session.sh <name> --leg 217-off|217-on|217-control|217-bgnd0-on|217-bgndA-on|217-bgndB-on [--allow-local] [--dry-run]" >&2
     exit 2
 }
+
+# board.sh run writes its record to <logdir>/<YYYYMMDD-HHMM>-<name>-<sha8>/
+# (console.txt inside), not to <logdir> itself: find_console DIR prints the
+# console.txt of the newest such record, or DIR/console.txt if it is there.
+find_console() {
+    local d=$1 f
+    if [ -f "$d/console.txt" ]; then echo "$d/console.txt"; return 0; fi
+    # the names start with the date, so the last in sort order is the newest
+    f=$(LC_ALL=C ls -d "$d"/*/console.txt 2> /dev/null | sort | tail -1)
+    [ -n "$f" ] || return 1
+    echo "$f"
+}
+# internal, for the selftest: pr-session.sh --find-console <logdir>
+if [ "${1:-}" = --find-console ]; then [ $# -eq 2 ] || usage; find_console "$2"; exit; fi
 
 KNOB= CAP= ONE=0 CASES= GLM=0 LOCAL=0 DRY=0 LEG= CASES_SET=0
 [ $# -ge 1 ] || usage
@@ -91,20 +116,27 @@ while [ $# -gt 0 ]; do
     esac
 done
 FRAG=
+PLACE=
+FLEG=
 if [ -n "$LEG" ]; then
     case "$LEG" in
     217-off) LKNOB=off ;;
-    217-on) LKNOB=on ;;
-    *) die "--leg takes 217-off or 217-on, not '$LEG'" ;;
+    217-on | 217-control) LKNOB=on ;;
+    217-bgnd0-on) LKNOB=on PLACE=0 ;;
+    217-bgndA-on) LKNOB=on PLACE=1 ;;
+    217-bgndB-on) LKNOB=on PLACE=2 ;;
+    *) die "--leg takes 217-off, 217-on, 217-control, 217-bgnd0-on, 217-bgndA-on or 217-bgndB-on, not '$LEG'" ;;
     esac
+    FLEG=$LEG
+    [ "$LEG" != 217-control ] || FLEG=217-on
     [ -z "$KNOB" ] || [ "$KNOB" = "$LKNOB" ] || die "--leg $LEG is knob $LKNOB; --knob $KNOB disagrees"
     [ -z "$CAP" ] || [ "$CAP" = 512 ] || die "--leg $LEG uses the 512-page cap; --cap-pages $CAP disagrees"
     [ "$CASES_SET" = 0 ] || die "--leg $LEG runs case 217 only; drop --cases"
     [ "$GLM" = 0 ] && [ "$ONE" = 0 ] || die "--leg $LEG is a gl_test leg; drop --glmark2/--one-in-flight"
     KNOB=$LKNOB CAP=512 CASES=217
-    FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$LEG.conf
+    FRAG=${PR_CONFIGS_DIR:-$HERE/pr-configs}/gl_test-$FLEG.conf
     if [ ! -f "$FRAG" ]; then
-        MSG="Kconfig fragment tools/cts/pr-configs/gl_test-$LEG.conf is missing (pr-217-configs adds it); nothing was built"
+        MSG="Kconfig fragment tools/cts/pr-configs/gl_test-$FLEG.conf is missing; nothing was built"
         [ "$DRY" = 1 ] || die "$MSG"
         echo "pr-session.sh: warning: $MSG" >&2
     fi
@@ -152,6 +184,11 @@ SAMPLES=(gl_test)
 EXTRA_0="-DCONFIG_GL_TEST_CASES=\"$CASES\""
 EXTRA_1=
 [ -z "$FRAG" ] || EXTRA_0+=" -DEXTRA_CONF_FILE=$FRAG"
+# case 175 (refusehang) needs the free-list refusal: every grow answered with
+# zero pages (the neg175 images' FL_PROBE_NO_RESERVE=y)
+if [ -z "$LEG" ] && [[ ,$CASES, == *,175,* ]]; then
+    EXTRA_0+=" -DCONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_NO_RESERVE=y"
+fi
 # glmark2's arguments, from GLMARK2_SRC as it is when called: again after the
 # layout is read below, so the build takes the layout's tree, not the caller's
 glm_extra() {
@@ -226,7 +263,9 @@ for i in "${!LABELS[@]}"; do
         "-DZEPHYR_MODULES=$MODS" "-DYAKOGL_DIR=$REPO" "${ARM[@]}" "${OVERLAY[@]}" ${!e}) > "$BUILD/$l.log" 2>&1 < /dev/null ||
         die "$l build failed ($BUILD/$l.log)" 1
     # the knob and cap in the image's .config, not only on the command line
-    for kv in "CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP"; do
+    CHK=("CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER=$KCFG" "CONFIG_YAKOGL_DRV_GPU_PVR_FL_PROBE_MAX_PAGES=$CAP")
+    [ -z "$PLACE" ] || CHK+=("CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT=$PLACE")
+    for kv in "${CHK[@]}"; do
         want=$kv
         [ "${kv##*=}" != n ] || want="# ${kv%=n} is not set"
         grep -qxF "$want" "$BUILD/$l/zephyr/.config" || die "$l: .config lacks '$want' (the overlay did not take)" 1
@@ -236,8 +275,9 @@ for i in "${!LABELS[@]}"; do
     VERDICTS+=("$l: $(grep -a 'verdict=' "$BUILD/run-$l.out" | tail -1)")
     [ -n "$LEG" ] || grep -aq 'verdict=done' "$BUILD/run-$l.out" || rc=1
     # the serial log, redacted again as board.sh does (its copy already is)
-    if [ -f "$BUILD/run-$l/console.txt" ]; then
-        cp "$BUILD/run-$l/console.txt" "$OUT/$l.log"
+    CONSOLE=$(find_console "$BUILD/run-$l") || CONSOLE=
+    if [ -n "$CONSOLE" ]; then
+        cp "$CONSOLE" "$OUT/$l.log"
         for s in "${BOARD_HOST#*@}" "${BOARD_UART%%:*}"; do
             [ ${#s} -ge 6 ] || continue
             esc=$(printf '%s' "$s" | sed 's/[][\\.*^$/|(){}+?]/\\&/g')

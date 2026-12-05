@@ -148,8 +148,12 @@ pub const INVALID_INDEXED_FIRST_VERTEX: &str = "mali frame: an indexed draw with
 /// draw is never split. The builder builds every divisor as Mesa does
 /// ([`VertexAttribute::instance_divisor`]).
 pub const MAX_INSTANCE_DIVISOR: u32 = 0xffff;
+/// A draw with no vertex attribute is built (its vertex shader reads none,
+/// as dEQP's `gl_Position = vec4(0.0)`; #11328): Mesa leaves the Attribute
+/// and Attribute Buffer resource entries zero (`panfrost_emit_resources`,
+/// pan_cmdstream.h:296-301, through `pan_make_resource_table`).
 pub const NOT_BUILT_ATTRIBUTES: &str =
-    "mali frame: a draw with no vertex attribute, more than 16, or one of other than 1 to 4 32-bit floats is not built yet";
+    "mali frame: a draw with more than 16 vertex attributes, or one of other than 1 to 4 32-bit floats, is not built yet";
 /// A stage with varyings and no IDVS varying program: the program record
 /// broke its contract (a compiler defect), not a gap.
 pub const INVALID_VARYINGS: &str =
@@ -209,11 +213,12 @@ pub const INVALID_OQ_ALIGN: &str = "mali frame: an occlusion counter not 8-byte 
 /// channels read, `pan_blend_is_homogenous_constant`, `panfrost_get_blend`)
 /// drawn without one ([`DrawCall::blend_shader`]): the backend builds the
 /// blend shader of any equation and colour mask into an RGBA8 target at 1x
-/// or 4x (src/mali/blend.rs `shader_key`) unless its compile refuses it
+/// or 4x and an RGB565 or XRGB8888 one at 1x (src/mali/blend.rs
+/// `shader_key`) unless its compile refuses it
 /// (src/shaderc/online/mali/blend_nir.rs: a transform or condition of
 /// Mesa's it does not build); no other target.
 pub const NOT_BUILT_BLEND_SHADER: &str =
-    "mali frame: a blend shader into a target other than RGBA8 at 1x or 4x, or one the blend shader compiler refuses, is not built yet";
+    "mali frame: a blend shader into a target other than RGBA8 at 1x or 4x or RGB565 or XRGB8888 at 1x, or one the blend shader compiler refuses, is not built yet";
 /// [`DrawCall::blend_shader`] not on 16 bytes, outside the fragment
 /// program's 4 GiB window (the descriptor holds its low 32 bits, Mesa
 /// 26.2.1 pan_cmdstream.c:365-377), or given for a draw whose blend the
@@ -236,14 +241,16 @@ pub const NOT_BUILT_EMPTY_TARGET: &str = "mali frame: a target with no pixels";
 /// framebuffer descriptor's 3-bit `Render Target Count` minus one).
 pub const MAX_COLOUR_TARGETS: usize = 8;
 /// A frame of several colour targets ([`begin_frame_targets`]) that is
-/// more than its draws and its clear: more than [`MAX_COLOUR_TARGETS`], a
-/// 4x one, one with a sample store, a colour or depth/stencil preload (each
-/// draws back target 0 only), or a draw with a blend shader (the
-/// descriptor of target 0 only). Mesa's reference is a cleared
+/// more than its draws and its clear: more than [`MAX_COLOUR_TARGETS`],
+/// targets of different sample counts, a sample store that reloads or
+/// resolves (a frame of several targets starts cleared and writes its
+/// samples back, [`OpenFrame::more_stores`]), a colour or depth/stencil
+/// preload (each draws back target 0 only), or a draw with a blend shader
+/// (the descriptor of target 0 only). Mesa's reference is a cleared
 /// single-sampled frame of two and of three RGBA8 targets
 /// (tools/mali/testdata/fsout_55_es3mrt.trace, fsout_106_mrt3.trace).
 pub const NOT_BUILT_MRT: &str =
-    "mali frame: several colour targets with more than 8 targets, 4 samples, a sample store, a preload or a blend shader are not built yet";
+    "mali frame: several colour targets with more than 8 targets, mixed sample counts, a sample store reload, a preload or a blend shader are not built yet";
 /// A frame's colour targets of different sizes: the caller's defect (GL's
 /// framebuffer is the intersection of its attachments, ES 3.0 4.4.4.2; the
 /// GL core gives targets of one size).
@@ -669,10 +676,9 @@ pub struct ShaderMeta<'a> {
     pub no_psiz_offset: Option<u32>,
     /// Fragment: the colour outputs written, bit n for target n.
     pub colour_outputs: u32,
-    /// The shader samples: a fragment shader one texture or more, texture i
-    /// at index i of its stage's texture and sampler tables
-    /// ([`DrawCall::textures`]), a vertex shader one, at index 0
-    /// ([`DrawCall::vs_texture`]).
+    /// The shader samples one texture or more, texture i at index i of its
+    /// stage's texture and sampler tables ([`DrawCall::textures`],
+    /// [`DrawCall::vs_textures`]).
     pub samples_texture: bool,
     /// Mesa's `contains_barrier`: a barrier, or a fragment shader whose quads
     /// need their helper invocations (NIR's
@@ -1666,10 +1672,15 @@ pub struct DrawCall<'a> {
     /// when it samples none ([`ShaderMeta::samples_texture`]). At most
     /// [`MAX_STAGE_TEXTURES`].
     pub textures: &'a [SampledTexture],
-    /// The texture the vertex shader samples, when it samples one: both
-    /// IDVS programs read it from the vertex resource table (Mesa 26.2.1
-    /// pan_csf.c:1726-1727 selects the vertex SRT for the varying shader).
-    pub vs_texture: Option<SampledTexture>,
+    /// The textures the vertex shader samples, texture i (and its sampler)
+    /// at index i of the vertex stage's texture and sampler tables, as for
+    /// the fragment stage (`panfrost_emit_texture_descriptors` and
+    /// `panfrost_emit_sampler_descriptors` are per stage, Mesa 26.2.1
+    /// pan_cmdstream.c:1935-1985, 2024-2043); empty when it samples none.
+    /// Both IDVS programs read them from the vertex resource table
+    /// (pan_csf.c:1726-1727 selects the vertex SRT for the varying shader).
+    /// At most [`MAX_STAGE_TEXTURES`].
+    pub vs_textures: &'a [SampledTexture],
     /// The occlusion counter this draw's samples set, when an occlusion
     /// query counts it: its GPU address, 8-byte aligned. ES 3.0's targets
     /// (GL_ANY_SAMPLES_PASSED and its conservative twin) are gallium's
@@ -1711,8 +1722,8 @@ pub struct Layout {
     pub vs_sysvals: Option<Block>,
     pub vs_ubos: Option<Block>,
     pub vs_push: Option<Block>,
-    /// The vertex shader's texture descriptor and its planes, when it
-    /// samples one.
+    /// The vertex shader's texture descriptors, back to back, and every
+    /// texture's planes (texture 0's first), when it samples one.
     pub vs_texture: Option<Block>,
     pub vs_plane: Option<Block>,
     /// The fragment shader's samplers, one a texture (or the workaround
@@ -1777,6 +1788,14 @@ pub struct OpenFrame {
     /// in order, `None` past the last; target 0 is the `t` every call
     /// takes. All `None`: a frame of one target.
     pub more_targets: [Option<Target>; MAX_COLOUR_TARGETS - 1],
+    /// The sample stores of colour targets 1.. of a 4x frame of several
+    /// (`more_targets[k]`'s is `more_stores[k]`), as [`OpenFrame::sample_store`]
+    /// is target 0's: a target with one writes its four samples back there
+    /// (LAYERED), one without averages them into its memory. Such a frame
+    /// starts cleared, so a store here only ever has `reload` and `resolve`
+    /// off ([`OpenFrame::check_targets`]); each is resolved into its target
+    /// by its own [`resolve_frame`] after the frame.
+    pub more_stores: [Option<SampleStore>; MAX_COLOUR_TARGETS - 1],
     /// A draw blended or colour-masked into an RGBA16F target (one that
     /// reads the destination: `pan_blend_is_opaque` false): the fixed-function
     /// unit blends it in the tile buffer, so the frame's RGBA16F targets are
@@ -1823,18 +1842,34 @@ impl OpenFrame {
                 return Err(FrameError::Invalid(INVALID_MRT_SIZE));
             }
         }
-        let plain = self.colour_targets(t).all(|m| m.samples == 1)
-            && self.sample_store.is_none()
+        /* every target at target 0's sample count; a 4x frame of several
+         * keeps each target's samples in its own store (or averages them),
+         * written back only: it starts cleared, so nothing is reloaded and
+         * the resolve is a frame of its own a target */
+        let written_only = |s: &SampleStore| !s.reload && !s.resolve;
+        let plain = self.colour_targets(t).all(|m| m.samples == t.samples)
+            && self.sample_store.as_ref().is_none_or(written_only)
+            && self.more_stores.iter().flatten().all(written_only)
+            && (t.samples == 4 || self.more_stores.iter().all(Option::is_none))
             && self.colour_preload.is_none()
             && self.zs_preload.is_none();
         require(plain, NOT_BUILT_MRT)
     }
 
+    /// The stores the frame writes its samples back to and resolves after
+    /// it ([`resolve_frame`]): target 0's unless the frame is itself a
+    /// resolve, and each of targets 1..'s.
+    pub fn stores_written(&self) -> usize {
+        usize::from(self.sample_store.is_some_and(|s| !s.resolve)) + self.more_stores.iter().flatten().count()
+    }
+
     /// What a frame with no colour surface must not have
     /// ([`INVALID_DEPTH_ONLY`]).
     fn check_depth_only(&self) -> Result<(), FrameError> {
-        let has_colour_state =
-            self.colour_preload.is_some() || self.sample_store.is_some() || self.more_targets[0].is_some();
+        let has_colour_state = self.colour_preload.is_some()
+            || self.sample_store.is_some()
+            || self.more_targets[0].is_some()
+            || self.more_stores.iter().any(Option::is_some);
         if self.no_colour && has_colour_state {
             return Err(FrameError::Invalid(INVALID_DEPTH_ONLY));
         }
@@ -2136,6 +2171,7 @@ pub fn begin_frame_targets(desc: &mut Arena, cs: &mut Stream, more: &[Target]) -
         programs: ProgramCache::default(),
         sample_store: None,
         more_targets,
+        more_stores: [None; MAX_COLOUR_TARGETS - 1],
         float_blend: false,
         no_colour: false,
         alpha_bits: 8,
@@ -2204,7 +2240,7 @@ pub fn add_draw(
     let (desc_top, cs_len, before) = (desc.top(), cs.words().len(), *open);
     /* a frame that keeps its samples is followed in its stream by the
      * resolve ([`resolve_frame`]) */
-    let end_words = END_FRAME_WORDS + if open.sample_store.is_some_and(|s| !s.resolve) { RESOLVE_WORDS } else { 0 };
+    let end_words = END_FRAME_WORDS + open.stores_written() * RESOLVE_WORDS;
     let room = |cs: &Stream| {
         if cs.capacity() - cs.words().len() < end_words {
             Err(FrameError::Cs(CsError::StreamFull { capacity: cs.capacity() }))
@@ -2253,15 +2289,20 @@ pub fn end_frame(
         return Err(FrameError::Invalid(INVALID_NO_ZS));
     }
     let store = open.sample_store;
-    if let Some(s) = store {
+    let holds = |s: &SampleStore, t: &Target| {
         let plane = u64::from(t.row_stride) * u64::from(t.height);
-        let ok = t.samples == 4
+        t.samples == 4
             && s.gpu.is_multiple_of(64)
             && s.surface_stride.is_multiple_of(64)
-            && u64::from(s.surface_stride) >= plane;
-        if !ok {
-            return Err(FrameError::Invalid(INVALID_SAMPLE_STORE));
-        }
+            && u64::from(s.surface_stride) >= plane
+    };
+    let more_ok = open.more_stores.iter().zip(&open.more_targets).all(|(s, m)| match (s, m) {
+        (Some(s), Some(m)) => holds(s, m),
+        (Some(_), None) => false,
+        (None, _) => true,
+    });
+    if store.is_some_and(|s| !holds(&s, t)) || !more_ok {
+        return Err(FrameError::Invalid(INVALID_SAMPLE_STORE));
     }
     /* without a sample store, a 4x target is a 4x view of a single-sampled
      * image: Mesa's preload reads the image's sample count
@@ -2337,12 +2378,14 @@ pub fn end_frame(
          * clear values, off when it is preloaded (`pan_get_clean_tile_info`,
          * :1281-1290: `force_clean_write` is the clear). A 4x frame's
          * single-sampled D24S8 is a view of 4 samples on an image of 1
-         * (EXT_multisampled_render_to_texture, pan_job.c:571): AVERAGE
-         * (`mali_sampling_mode`, pan_desc.c:26-48), as the colour's */
+         * (EXT_multisampled_render_to_texture, pan_job.c:571), but Z/S
+         * supports only SAMPLE_0 (pan_fb.c:178-179), which
+         * `translate_msaa_copy_op` maps to MALI_MSAA_SINGLE (:378-381,
+         * `cfg.zs.msaa` :488): SINGLE for any frame; the colour's is AVERAGE */
         let ext = ZsTarget {
             write_format: ZsFormat::D24S8,
             block_format: BlockFormat::LINEAR,
-            msaa: if t.samples > 1 { Msaa::AVERAGE } else { Msaa::SINGLE },
+            msaa: Msaa::SINGLE,
             clean_tile_write_enable: open.zs_preload.is_none_or(|p| p.cleared),
             base: z.gpu,
             row_stride: z.row_stride,
@@ -2405,18 +2448,25 @@ pub fn end_frame(
      * extension (`pan_emit_rts`, pan_desc.c:1324-1340), each at its offset
      * in the tile buffer: the bytes a sample of the targets before it times
      * the tile's pixels and samples (0 and 4096 for fsout_55_es3mrt's two
-     * RGBA8 targets, 8192 for fsout_106_mrt3's third). Targets 1.. are
-     * single-sampled without a store ([`OpenFrame::check_targets`]) */
+     * RGBA8 targets, 8192 for fsout_106_mrt3's third). Targets 1.. are at
+     * target 0's sample count ([`OpenFrame::check_targets`]): at 4x each
+     * writes its samples to its own store ([`OpenFrame::more_stores`]),
+     * LAYERED as target 0's, or without one averages them into its memory */
     let mut internal_buffer_offset = 0;
     if open.no_colour {
         desc.write(fbd, rt_at, &dummy_render_target().pack()?)?;
     }
     for (i, ti) in open.colour_targets(t).enumerate().filter(|_| !open.no_colour) {
         let (internal_format, writeback_format) = ti.format.formats();
-        let (writeback_msaa, writeback_buffer) = if i == 0 {
-            (writeback_msaa, writeback_buffer)
-        } else {
-            (Msaa::SINGLE, RtBuffer { base: ti.gpu, row_stride: ti.row_stride, surface_stride: 0 })
+        let (writeback_msaa, writeback_buffer) = match open.more_stores.get(i.wrapping_sub(1)).copied().flatten() {
+            _ if i == 0 => (writeback_msaa, writeback_buffer),
+            Some(s) => {
+                (Msaa::LAYERED, RtBuffer { base: s.gpu, row_stride: ti.row_stride, surface_stride: s.surface_stride })
+            }
+            None => (
+                if ti.samples > 1 { Msaa::AVERAGE } else { Msaa::SINGLE },
+                RtBuffer { base: ti.gpu, row_stride: ti.row_stride, surface_stride: 0 },
+            ),
         };
         let mut rt = RgbRenderTarget {
             writeback_mode: WritebackMode::COMPAT,
@@ -2572,8 +2622,7 @@ fn check_draw(
         }
     }
     require(
-        (1..=MAX_ATTRIBUTES).contains(&d.attributes.len())
-            && d.attributes.iter().all(|a| (1..=4).contains(&a.components)),
+        d.attributes.len() <= MAX_ATTRIBUTES && d.attributes.iter().all(|a| (1..=4).contains(&a.components)),
         NOT_BUILT_ATTRIBUTES,
     )?;
     if (vs.varyings != 0 || fs.varyings != 0) && d.vs.varying_spd.is_none() {
@@ -2589,11 +2638,11 @@ fn check_draw(
     require(fs.colour_outputs & 1 == 1 && fs.colour_outputs >> rt_count == 0, NOT_BUILT_FS_OUTPUTS)?;
     /* a blend shader is target 0's descriptor only */
     require(rt_count == 1 || d.blend_shader.is_none(), NOT_BUILT_MRT)?;
-    if fs.samples_texture == d.textures.is_empty() || vs.samples_texture != d.vs_texture.is_some() {
+    if fs.samples_texture == d.textures.is_empty() || vs.samples_texture == d.vs_textures.is_empty() {
         return Err(FrameError::Invalid(INVALID_TEXTURE));
     }
-    require(d.textures.len() <= MAX_STAGE_TEXTURES, NOT_BUILT_TEXTURE_SIZE)?;
-    for t in d.vs_texture.iter().chain(d.textures) {
+    require(d.textures.len().max(d.vs_textures.len()) <= MAX_STAGE_TEXTURES, NOT_BUILT_TEXTURE_SIZE)?;
+    for t in d.vs_textures.iter().chain(d.textures) {
         require(
             (1..=65536).contains(&t.width)
                 && (1..=65536).contains(&t.height)
@@ -3382,7 +3431,13 @@ fn emit_draw(
      * divisor `1D NPOT Divisor` with `Divisor R`, `E` and `D` of
      * [`npot_divisor`] */
     let n = d.attributes.len();
-    let attributes = desc.alloc(n * Attribute::LENGTH, 32)?;
+    /* no attribute (a vertex shader that reads none): no Attribute and no
+     * Buffer array and both resource entries left zero, as Mesa's
+     * `panfrost_emit_resources` (pan_cmdstream.h:296-301) does for
+     * `num_elements` 0 and an empty `vb_mask`: `pan_make_resource_table`
+     * returns on a count of 0 (pan_encoder.h:271-272) */
+    let attributes = if n == 0 { None } else { Some(desc.alloc(n * Attribute::LENGTH, 32)?) };
+    let buffers = if n == 0 { None } else { Some(desc.alloc(n * Buffer::LENGTH, 32)?) };
     for (i, a) in d.attributes.iter().enumerate() {
         /* R32_FLOAT .. R32G32B32A32_FLOAT: R32F R001, RG32F RG01, RGB32F
          * RGB1, RGBA32F RGBA (Mesa 26.2.1 pan_format.c:451-454); v9+ spells
@@ -3417,9 +3472,10 @@ fn emit_draw(
             divisor_d,
             ..Default::default()
         };
-        desc.write(attributes, i * Attribute::LENGTH, &attr.pack()?)?;
+        if let Some(attributes) = attributes {
+            desc.write(attributes, i * Attribute::LENGTH, &attr.pack()?)?;
+        }
     }
-    let buffers = desc.alloc(n * Buffer::LENGTH, 32)?;
     for (i, a) in d.attributes.iter().enumerate() {
         let b = if a.instance_divisor != 0 {
             Buffer {
@@ -3430,18 +3486,20 @@ fn emit_draw(
         } else {
             Buffer { address: a.buffer.gpu, size: a.buffer.size, ..Default::default() }
         };
-        desc.write(buffers, i * Buffer::LENGTH, &b.pack()?)?;
+        if let Some(buffers) = buffers {
+            desc.write(buffers, i * Buffer::LENGTH, &b.pack()?)?;
+        }
     }
 
-    /* the vertex stage's texture first, then its sampler and uniforms, in
+    /* the vertex stage's textures first, then its samplers and uniforms, in
      * `panfrost_update_shader_state`'s order (the board's vtxgrid dump puts
      * the texture descriptor before the sampler) */
-    let vs_texture = match d.vs_texture {
-        Some(tex) => Some(texture_descriptors(desc, &[tex])?),
-        None => None,
+    let vs_texture = match d.vs_textures {
+        [] => None,
+        textures => Some(texture_descriptors(desc, textures)?),
     };
     let (vs_ubos, vs_ubo_count, vs_sampler, vs_sysvals, vs_push) =
-        emit_stage_uniforms(desc, &vs.meta, d, t.height, d.vs_uniforms, d.vs_texture.as_slice())?;
+        emit_stage_uniforms(desc, &vs.meta, d, t.height, d.vs_uniforms, d.vs_textures)?;
     let fs_state = if fs_required {
         Some(emit_stage_uniforms(desc, &fs.meta, d, t.height, d.fs_uniforms, d.textures)?)
     } else {
@@ -3451,10 +3509,11 @@ fn emit_draw(
         Some(_) if !d.textures.is_empty() => Some(texture_descriptors(desc, d.textures)?),
         _ => None,
     };
-    /* the fragment tables' counts: Mesa's `sampler_count` and
+    /* each stage's tables' counts: Mesa's `sampler_count` and
      * `sampler_view_count` (pan_cmdstream.c:1940-1942, 2029-2034), the
      * stage's bound samplers, at least the workaround sampler */
     let fs_count = d.textures.len().max(1) as u64;
+    let vs_count = d.vs_textures.len().max(1) as u64;
 
     /* csf_get_tiler_desc (pan_csf.c:654-665), filled by
      * csf_emit_tiler_desc (:668-697): once a frame, by its first draw */
@@ -3467,11 +3526,13 @@ fn emit_draw(
     /* the resource tables (`panfrost_emit_resources`, pan_cmdstream.h:279-323) */
     let vs_res = desc.alloc(RESOURCE_TABLES * Resource::LENGTH, 64)?;
     resource(desc, vs_res, TABLE_UBO, vs_ubos.gpu, u64::from(vs_ubo_count))?;
-    resource(desc, vs_res, TABLE_ATTRIBUTE, attributes.gpu, n as u64)?;
-    resource(desc, vs_res, TABLE_ATTRIBUTE_BUFFER, buffers.gpu, n as u64)?;
-    resource(desc, vs_res, TABLE_SAMPLER, vs_sampler.gpu, 1)?;
+    if let (Some(attributes), Some(buffers)) = (attributes, buffers) {
+        resource(desc, vs_res, TABLE_ATTRIBUTE, attributes.gpu, n as u64)?;
+        resource(desc, vs_res, TABLE_ATTRIBUTE_BUFFER, buffers.gpu, n as u64)?;
+    }
+    resource(desc, vs_res, TABLE_SAMPLER, vs_sampler.gpu, vs_count)?;
     if let Some((texture, _)) = vs_texture {
-        resource(desc, vs_res, TABLE_TEXTURE, texture.gpu, 1)?;
+        resource(desc, vs_res, TABLE_TEXTURE, texture.gpu, vs_count)?;
     }
     let fs_res = match fs_state {
         Some((ubos, count, sampler, _, _)) => {
@@ -3489,8 +3550,8 @@ fn emit_draw(
     open.layout = Layout {
         depth_stencil: Some(ds),
         blend: Some(blend),
-        attributes: Some(attributes),
-        buffers: Some(buffers),
+        attributes,
+        buffers,
         vs_sampler: Some(vs_sampler),
         vs_sysvals: Some(vs_sysvals),
         vs_ubos: Some(vs_ubos),

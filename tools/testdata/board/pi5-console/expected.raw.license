@@ -1,0 +1,4 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+
+The console bytes tools/console_unescape.py must write for escaped.txt and replies.jsonl; compared byte for byte by tools/board_selftest.sh.

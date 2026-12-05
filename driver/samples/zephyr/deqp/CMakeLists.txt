@@ -3,14 +3,18 @@
 # dEQP-GLES2 on Zephyr: the conformance suite as a Zephyr image, EGL/GLES from
 # YakoGL, shaders from the in-process compiler. See README.md. One sample for
 # every board: the Zephyr board (-b) picks the GPU and its board side, the
-# board's files are in boards/. The STM32MP257F-DK's A35 adds the board
-# layer's stm32mp2/app.conf (below). The Raspberry Pi 4 (V3D) adds src/v3d_board.c
-# (the V3D's EGL default display and the result record, one screen the lead
-# photographs), the mailbox framebuffer, the HDMI console and the
-# bounded-lifetime watchdog of the rpi4 board layer. The NanoPC-T6 (Mali) adds
-# src/mali_board.c (the build line and the end of the run) over the board glue
-# of every nanopc_t6 image (driver/zephyr/lib/board/nanopc_t6: WDT0, the CSF
-# firmware, the PSCI reset back into Armbian).
+# board's files are in boards/. The STM32MP257F-DK's A35 adds the board layer's
+# driver/zephyr/lib/board/stm32mp2/app.conf (below). The Raspberry Pi 4 (V3D)
+# adds src/v3d_board.c (the V3D's EGL default display and the result record,
+# one screen the lead photographs), the mailbox framebuffer, the HDMI console,
+# the bounded-lifetime watchdog of the rpi4 board layer. The NanoPC-T6 (Mali)
+# adds src/mali_board.c (the build line and the end of the run) over the board
+# glue of every nanopc_t6 image (driver/zephyr/lib/board/nanopc_t6: WDT0, the
+# CSF firmware, the PSCI reset back into Armbian). The Verdin iMX95 (Mali-G310)
+# adds the same file over its board glue and board layer
+# (driver/zephyr/lib/board/verdin_imx95: WDOG3, the CSF firmware, the GPU's
+# SCMI power-on, board_finish), with the board layer's app.conf and
+# app.overlay and this sample's verdin_imx95.conf after them (below).
 #   -DDEQP_SRC=<CTS copy with cts-yakogl-zephyr.patch applied>
 #   -DDEQP_BUILD=<its stage-1 build (static libraries)>
 # tools/cts/cts-build-zephyr.sh makes both.
@@ -25,12 +29,41 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../common/yakogl_dir.cmake")
 if(BOARD MATCHES "^stm32mp257f_dk")
   set(EXTRA_CONF_FILE "${PVR_REPO}/zephyr/lib/board/stm32mp2/app.conf" ${EXTRA_CONF_FILE})
 endif()
+# The Verdin iMX95's A55 takes the board layer's board files as
+# examples/zephyr.cmake gives them (the Mali, its window memory, the console,
+# the MMU's tables; the X4 display's node), then verdin_imx95.conf, which
+# overrides app.conf where a conformance image differs (the carve-out, the
+# lifetime, no display unless asked). It is not boards/<board>.conf because
+# Zephyr merges that before every EXTRA_CONF_FILE, app.conf's values over
+# it; the gl_test sample does the same (../common/verdin_imx95.cmake).
+include("${CMAKE_CURRENT_SOURCE_DIR}/../common/verdin_imx95.cmake")
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(deqp_zephyr)
 set(PVR_SAMPLES "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
+# rpi_5 (V3D71): a path not given with -D comes from the environment that
+# `tools/cts/deps-env.sh --present rpi_5` sets up: DEQP_WORK (or DEQP_STAGE1),
+# the stage-1 tree of cts-build-zephyr.sh, holds the patched CTS in cts/ and
+# its build in build/. An explicit -DDEQP_SRC / -DDEQP_BUILD wins.
+if(CONFIG_YAKOGL_GPU_V3D71 AND (NOT DEQP_SRC OR NOT DEQP_BUILD))
+  set(_dq5_work "$ENV{DEQP_WORK}")
+  if(_dq5_work STREQUAL "")
+    set(_dq5_work "$ENV{DEQP_STAGE1}")
+  endif()
+  if(NOT _dq5_work STREQUAL "")
+    if(NOT DEQP_SRC)
+      set(DEQP_SRC "${_dq5_work}/cts")
+    endif()
+    if(NOT DEQP_BUILD)
+      set(DEQP_BUILD "${_dq5_work}/build")
+    endif()
+  endif()
+endif()
 foreach(v DEQP_SRC DEQP_BUILD)
   if(NOT ${v})
+    if(CONFIG_YAKOGL_GPU_V3D71)
+      message(FATAL_ERROR "deqp: set -D${v}=..., or set DEQP_WORK (or DEQP_STAGE1) to the stage-1 tree: eval \"$(tools/cts/deps-env.sh --present rpi_5)\"")
+    endif()
     message(FATAL_ERROR "deqp: set -D${v}=...")
   endif()
 endforeach()
@@ -103,6 +136,45 @@ target_include_directories(app PRIVATE src
 target_compile_definitions(app PRIVATE DE_OS=DE_OS_UNIX DE_CPU=DE_CPU_ARM_64
   DE_COMPILER=DE_COMPILER_GCC DE_PTR_SIZE=8)
 
+# Raspberry Pi 5 (V3D 7.1): src/v3d71_board.c (v3d_board.c's record and end
+# lines over the UART, no screen; the board layer's PM watchdog and mailbox,
+# YAKOGL_RPI5_WDOG and YAKOGL_RPI5_MBOX, which YAKOGL_GPU_V3D71 selects).
+# CONFIG_YAKOGL_GPU_V3D stays on for the library; the Pi 4 branch below is
+# for the Pi 4 alone (it links driver/zephyr/lib/board/rpi4/rpi_mbox.c and
+# rpi_wdog.c, which the board layer already carries here), so this branch
+# hides the symbol from it.
+if(CONFIG_YAKOGL_GPU_V3D71)
+  if(NOT CONFIG_YAKOGL_RPI5_WDOG OR NOT CONFIG_YAKOGL_RPI5_MBOX)
+    message(FATAL_ERROR "deqp: CONFIG_YAKOGL_GPU_V3D71 needs the board layer's watchdog and mailbox (YAKOGL_RPI5_WDOG, YAKOGL_RPI5_MBOX)")
+  endif()
+  if(NOT CONFIG_YAKOGL_RPI5_WDOG_HOLD_S EQUAL CONFIG_V3D_DEQP_LIFETIME_S)
+    message(FATAL_ERROR "deqp: CONFIG_YAKOGL_RPI5_WDOG_HOLD_S (${CONFIG_YAKOGL_RPI5_WDOG_HOLD_S}) must equal CONFIG_V3D_DEQP_LIFETIME_S (${CONFIG_V3D_DEQP_LIFETIME_S}): the record's deadline and the reset are one clock")
+  endif()
+  execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
+                  OUTPUT_VARIABLE V3D_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE
+                  RESULT_VARIABLE describe_rc)
+  if(NOT describe_rc EQUAL 0 OR V3D_BUILD STREQUAL "")
+    set(V3D_BUILD "unknown")
+  endif()
+  target_sources(app PRIVATE src/v3d71_board.c)
+  # The Pi 4's wraps but for the EGL default display, which passes through:
+  # the 7.1 OSAL gets its clock switch from the board layer
+  # (driver/zephyr/lib/board/rpi5/rpi5_v3d.c).
+  zephyr_link_libraries(-Wl,--wrap=glGetShaderInfoLog -Wl,--wrap=glGetProgramInfoLog
+    -Wl,--wrap=glGetShaderiv -Wl,--wrap=glGetProgramiv)
+  if(CONFIG_V3D_DEQP_QPA_UART)
+    target_sources(app PRIVATE src/qpa_uart.c)
+    zephyr_link_libraries(-Wl,--wrap=fdevopen -Wl,--wrap=qpTestLog_createFileLog)
+  endif()
+  target_compile_definitions(app PRIVATE V3D_BUILD="${V3D_BUILD}")
+  target_include_directories(app PRIVATE
+    "${PVR_REPO}/zephyr/lib/board/common"    # sample_glue.h, gc_font8x16.h
+    "${PVR_REPO}/zephyr/lib/board/rpi4"      # rpi_mbox.h, rpi_wdog.h, fbcon.h
+    "${YAKOGL_DIR}/src/osal"                 # osal_internal.h
+    "${PVR_REPO}/src/v3d")                   # v3d.h
+  set(CONFIG_YAKOGL_GPU_V3D OFF)
+endif()
+
 # Raspberry Pi 4 (V3D 4.2): docs/online-shaderc/v3d-backend.md, "M8".
 if(CONFIG_YAKOGL_GPU_V3D)
   execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
@@ -143,23 +215,31 @@ if(CONFIG_YAKOGL_GPU_V3D)
     "${PVR_REPO}/src/v3d")                   # struct v3d_clock_ops (v3d.h)
 endif()
 
-# NanoPC-T6 (Mali-G610): driver/docs/nanopc-t6-mali.md. Through YakoGL's GL
-# core, its in-process compiler and its Mali backend on the OSAL
-# src/osal/zephyr_mali.c (our own kernel side, board::nanopc_t6_osal).
+# NanoPC-T6 (Mali-G610): driver/docs/nanopc-t6-mali.md; Verdin iMX95
+# (Mali-G310): docs/notes/pre-study-imx95.md. Through YakoGL's GL core, its
+# in-process compiler and its Mali backend on the OSAL src/osal/zephyr_mali.c
+# (our own kernel side, board::nanopc_t6_osal). The build string's define is
+# the board's (T6_DEQP_BUILD, VI95_DEQP_BUILD): tools/board.sh and
+# tools/cts/deqp-tree-images.sh read it from build.ninja by that name.
 if(CONFIG_YAKOGL_GPU_MALI)
-  if(NOT CONFIG_YAKOGL_NANOPC_T6)
-    message(FATAL_ERROR "deqp: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6)")
+  if(CONFIG_YAKOGL_NANOPC_T6)
+    set(_mali_build T6_DEQP_BUILD)
+  elseif(CONFIG_YAKOGL_BOARD_VERDIN_IMX95)
+    set(_mali_build VI95_DEQP_BUILD)
+  else()
+    message(FATAL_ERROR "deqp: CONFIG_YAKOGL_GPU_MALI needs the nanopc_t6 board (CONFIG_YAKOGL_NANOPC_T6) "
+                        "or the verdin_imx95 board with the board layer (CONFIG_YAKOGL_BOARD_VERDIN_IMX95)")
   endif()
   execute_process(COMMAND git -C "${PVR_REPO}" describe --always --dirty
-                  OUTPUT_VARIABLE T6_DEQP_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE
+                  OUTPUT_VARIABLE ${_mali_build} OUTPUT_STRIP_TRAILING_WHITESPACE
                   ERROR_QUIET RESULT_VARIABLE describe_rc)
-  if(NOT describe_rc EQUAL 0 OR T6_DEQP_BUILD STREQUAL "")
-    set(T6_DEQP_BUILD "unknown")
+  if(NOT describe_rc EQUAL 0 OR "${${_mali_build}}" STREQUAL "")
+    set(${_mali_build} "unknown")
   endif()
-  message(STATUS "deqp (nanopc_t6) build: ${T6_DEQP_BUILD}")
+  message(STATUS "deqp (${BOARD}) build: ${${_mali_build}}")
   target_sources(app PRIVATE src/mali_board.c)
-  target_compile_definitions(app PRIVATE T6_DEQP_BUILD="${T6_DEQP_BUILD}")
-  target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/osal")   # osal_mali_diag_print
+  target_compile_definitions(app PRIVATE ${_mali_build}="${${_mali_build}}")
+  target_include_directories(app PRIVATE "${YAKOGL_DIR}/src/osal")   # osal_mali_diag_print, zephyr_mali_board.h
 endif()
 
 # Zero warnings in our own files with -DYAKOGL_WERROR=ON, the option gl_test
@@ -172,7 +252,7 @@ if(YAKOGL_WERROR)
     PROPERTIES COMPILE_OPTIONS -Werror)
 endif()
 
-# PowerVR: the backend's option numbers (pvr/pvr_backend.h) for the A/B switches
+# PowerVR: the backend's option numbers (src/pvr/pvr_backend.h) for A/B switches
 if(CONFIG_YAKOGL_GPU_POWERVR)
   target_include_directories(app PRIVATE "${YAKOGL_DIR}/src")
 endif()

@@ -42,7 +42,12 @@ on counts. Per entry:
     WORSE    fewer passed or more failed/other/noresult, or the row is not
              clean (rc != 0, verdict other than done, resets present)
     missing  no verdict line (or no usable record) for the entry
-Last line: 'es2 regress: <n>/29 entries, <w> worse, <m> missing'. Exit 0 only
+The first line names the board(s) of the verdict lines (board.sh imx8mp =
+Verdin i.MX8MP, board.sh x2 = Armadillo-X2); both are read and judged the same
+way, the board does not change any verdict. The board is taken from every
+verdict line read, also one with no record (record=absent or none, the entry
+then missing), so an X2 run whose lines have no record still names the
+Armadillo-X2. Last line: 'es2 regress: <n>/29 entries, <w> worse, <m> missing'. Exit 0 only
 if all 29 entries are present and none is worse; 1 otherwise; 2 bad input.
 """
 import os
@@ -51,11 +56,15 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BASELINE = os.path.join(HERE, "imx8mp-full-tree-29460f96.results.tsv")
-LINE = re.compile(r"board\.sh imx8mp e(\d+)(-p\d+)? rc=(-?\d+)(.*)")
+LINE = re.compile(r"board\.sh (imx8mp|x2) e(\d+)(-p\d+)? rc=(-?\d+)(.*)")
 REC = re.compile(r"\brecord=(\S*)")
 WORDS = re.compile(r"[0-9a-fA-F]{1,8}(?:,[0-9a-fA-F]{1,8}){2,3}$")
 KIND = re.compile(r"\bresult=record:(\S+)")
 MAGIC, DEQP = 0x594B, 8
+# the board a verdict line came from: board.sh's first argument (imx8mp is the
+# Verdin; x2 is the Armadillo-X2, same i.MX 8M Plus and GC7000UL). The judging
+# does not look at it; only the header line names it.
+BOARDS = {"imx8mp": "Verdin i.MX8MP", "x2": "Armadillo-X2"}
 
 
 def counts(tb, tp, tf, tn, to):
@@ -114,16 +123,20 @@ def check_words(where, w, clean, kname, b):
     return counts(tb, p, f, n, o)
 
 
-def read_text(path, bl=None):
+def read_text(path, bl=None, boards=None):
+    """The entries' counts; BOARDS (a set, if given) collects the board of
+    every verdict line read, with or without a record."""
     bl = bl or {}
     out = {}
     for ln in open(path, errors="replace"):
         m = LINE.search(ln)
-        if not m or m.group(2):
+        if not m or m.group(3):
             continue
+        if boards is not None:
+            boards.add(BOARDS[m.group(1)])
         rest = m.group(0)
-        i = int(m.group(1))
-        clean = m.group(3) == "0" and "verdict=done" in rest and \
+        i = int(m.group(2))
+        clean = m.group(4) == "0" and "verdict=done" in rest and \
             re.search(r"resets=(absent|0)\b", rest) is not None
         r = REC.search(rest)
         if not r or r.group(1) == "absent":
@@ -142,11 +155,12 @@ def read_text(path, bl=None):
             # a stale or breadcrumb record on a failed row: no tally, all lost
             c = counts(b["begun"] if b else 0, 0, 0, 0, 0)
         c["clean"] = clean
+        c["board"] = BOARDS[m.group(1)]
         out[i] = c
     return out
 
 
-def read_path(p, bl=None):
+def read_path(p, bl=None, boards=None):
     if os.path.isdir(p):
         for n in ("README.md", "verdicts.txt", "results.tsv"):
             if os.path.isfile(os.path.join(p, n)):
@@ -154,7 +168,15 @@ def read_path(p, bl=None):
                 break
         else:
             raise OSError("no README.md, verdicts.txt or results.tsv in " + p)
-    return read_tsv(p) if p.endswith(".tsv") else read_text(p, bl)
+    return read_tsv(p) if p.endswith(".tsv") else read_text(p, bl, boards)
+
+
+def board_names(got, boards):
+    """The header's board name(s): those of the records, and those of the
+    verdict lines without a record (board.sh x2 = Armadillo-X2)."""
+    names = sorted(set(boards) | {r["board"] for r in got.values()
+                                  if "board" in r})
+    return ", ".join(names) if names else "not named by the records"
 
 
 def bad(c):
@@ -179,9 +201,9 @@ def main(argv):
         return 2
     try:
         bl = read_tsv(base)
-        got = {}
+        got, boards = {}, set()
         for p in args:
-            got.update(read_path(p, bl))
+            got.update(read_path(p, bl, boards))
     except (OSError, ValueError) as e:
         print("es2 regress: " + str(e), file=sys.stderr)
         return 2
@@ -189,6 +211,8 @@ def main(argv):
         print("es2 regress: baseline has %d entries, not 29" % len(bl),
               file=sys.stderr)
         return 2
+    print("es2 regress: board %s (baseline: Verdin i.MX8MP stage 1)" %
+          board_names(got, boards))
     n = w = m = 0
     for i in sorted(bl):
         b, r = bl[i], got.get(i)

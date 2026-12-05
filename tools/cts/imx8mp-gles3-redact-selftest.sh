@@ -58,13 +58,98 @@ m = importlib.util.module_from_spec(s)
 s.loader.exec_module(m)
 print("|".join(p for _, p, _ in m.PATTERNS))' "$tool")
 if [ "$pyacc" = "$acc" ]; then ok "patterns byte-identical to the acceptance grep"; else bad "pattern text differs"; fi
-mkdir -p "$tmp/m"
-for s in "$tty" "$acm" "$addr" "$addrp" "$login" "1.2.3" "a@b" "x/dev/ttyS0"; do
+mkdir -p "$tmp/m"   # (a dotless a@b is flagged by the X2 login pattern, beyond the grep, so it is not a sample here)
+for s in "$tty" "$acm" "$addr" "$addrp" "$login" "1.2.3" "x/dev/ttyS0"; do
     printf '%s\n' "$s" > "$tmp/m/s.txt"
     grep -EIq -- "$acc" "$tmp/m/s.txt"; g=$?
     python3 -I "$tool" --check "$tmp/m" >/dev/null 2>&1; p=$?
     if [ $((g + p)) -eq 1 ]; then ok "grep and tool agree"; else bad "grep/tool differ (g=$g p=$p)"; fi
 done
+
+# Armadillo-X2 shapes: each is flagged under its pattern name, none leaks into the output, --fix cleans them
+# and legitimate X2 content is not flagged. Samples are concatenated so this file holds no real value.
+mkdir -p "$tmp/x2" "$tmp/x2ok"
+printf 'ssh root''@''armadillo-x2 up\n'                      > "$tmp/x2/login.txt"
+printf 'host x2-lab.tail1a2b3c.ts''.net ok\n'                > "$tmp/x2/tailnet.txt"
+printf 'peer 100.64.''12.34 up\n'                            > "$tmp/x2/cgnat.txt"
+printf 'ip fd7a:115c:''a1e0::1234 up\n'                      > "$tmp/x2/ipv6.txt"
+printf 'ip 2001:db8:0:0:''0:0:0:1 up\n'                      > "$tmp/x2/ipv6b.txt"
+printf 'ether 00:11:22:''33:44:55 up\n'                      > "$tmp/x2/mac.txt"
+printf 'console /dev/serial/by-id/usb-FTDI_FT232R_A50285BI-if00-port0\n' > "$tmp/x2/byid.txt"
+printf 'usb-FTDI_FT232R_A50285BI-''if00-port0\n'             > "$tmp/x2/usbname.txt"
+printf 'iSerial 3 A50285BI\n'                                > "$tmp/x2/iserial.txt"
+printf 'ID_SERIAL_SHORT=A50285BI\n'                          > "$tmp/x2/idserial.txt"
+printf 'port rfc2217:''//console-host:4001\n'                > "$tmp/x2/rfc.txt"
+printf 'uart /dev/''ttymxc1 opened\n'                            > "$tmp/x2/mxc.txt"
+printf 'UNDO: podman start demo''-app-7\n'                    > "$tmp/x2/undo.txt"
+printf 'undo=podman stop -t 5 demo''-app-7\n'                 > "$tmp/x2/stop.txt"
+printf 'verdict=ok containers_stopped=demo''-a,demo-b\n'      > "$tmp/x2/cstop.txt"
+printf 'app_back=demo''-app-7 running again after the jump\n' > "$tmp/x2/back.txt"
+printf 'demohost''-x2:~# uname\n'                             > "$tmp/x2/prompt.txt"
+printf 'demohost''-x2 login: \n'                              > "$tmp/x2/getty.txt"
+printf 'SerialNumber: ZQ9XR7T2\n'                           > "$tmp/x2/sn.txt"
+printf 'SerialNumber=ZQ9X''R7T2 next\n'                        > "$tmp/x2/sn2.txt"
+printf 'demohost.lab.example''.org login: \n'                  > "$tmp/x2/gettyfq.txt"
+printf 'demohost.lab.example''.org:~# uname\n'                 > "$tmp/x2/promptfq.txt"
+out=$(python3 -I "$tool" --check "$tmp/x2" 2>&1); rc=$?
+if [ $rc -eq 1 ]; then ok "X2 tree exits 1"; else bad "X2 rc=$rc"; fi
+for want in "login.txt:1: login" "tailnet.txt:1: tailnet" "cgnat.txt:1: addr" "ipv6.txt:1: ipv6" "ipv6b.txt:1: ipv6" \
+            "mac.txt:1: mac" "byid.txt:1: tty" "usbname.txt:1: usbserial" "iserial.txt:1: usbserial" \
+            "idserial.txt:1: usbserial" "rfc.txt:1: url" "mxc.txt:1: ttymxc" "undo.txt:1: container" \
+            "stop.txt:1: container" "cstop.txt:1: container" "back.txt:1: container" "prompt.txt:1: prompt" \
+            "getty.txt:1: prompt" "sn.txt:1: usbserial" "sn2.txt:1: usbserial" "gettyfq.txt:1: prompt" "promptfq.txt:1: prompt"; do
+    if printf '%s\n' "$out" | grep -qF -- "$want"; then ok "X2 reports $want"; else bad "X2 missing $want"; fi
+done
+for leak in armadillo-x2 tail1a2b3c 100.64 fd7a 2001:db8 00:11:22 A50285BI console-host ttymxc1 demo-app demo-a demohost ZQ9X lab.example; do
+    if printf '%s\n' "$out" | grep -qF -- "$leak"; then bad "X2 output leaks $leak"; else ok "X2 no leak of $leak"; fi
+done
+python3 -I "$tool" --fix "$tmp/x2" >/dev/null 2>&1
+if grep -qxF 'SerialNumber: <serial>' "$tmp/x2/sn.txt" && grep -qxF 'SerialNumber=<serial> next' "$tmp/x2/sn2.txt"; then ok "--fix keeps the SerialNumber keyword, replaces the value"; else bad "SerialNumber --fix result"; fi
+if python3 -I "$tool" --check "$tmp/x2" >/dev/null 2>&1; then ok "X2 clean after --fix"; else bad "X2 still dirty after --fix"; fi
+if grep -rqE 'armadillo-x2|tail1a2b3c|A50285BI|console-host|fd7a|00:11:22|demo-app|demohost|ttymxc1|ZQ9X|lab\.example' "$tmp/x2"; then bad "X2 --fix left a tail"; else ok "X2 --fix left no tail"; fi
+cat > "$tmp/x2ok/a.txt" <<'EOT'
+staging in /tmp/yakogl-kexec, window 0x60000000 size 0x10000000
+record words 0xdeadbeef 00000000 ffffffff
+sha256 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+time 12:34:56 std::vector dEQP-GLES3.functional.shaders.x
+console=ttymxc1,115200 root=/dev/mmcblk2p2
+UNDO: podman start <name>   # one line per name listed
+app_back not read: Linux did not come back
+Last login: Mon on ttyS0
+EOT
+if python3 -I "$tool" --check "$tmp/x2ok" >/dev/null 2>&1; then ok "legitimate X2 content not flagged"; else bad "legitimate X2 content flagged"; fi
+
+# the c8 grep finds nothing in a --fix output of the X2 samples
+if grep -rEIn '/dev/tty(USB|ACM)|([0-9]{1,3}\.){3}[0-9]{1,3}(:[0-9]+)?|[A-Za-z0-9._-]+@[A-Za-z0-9-]+\.[A-Za-z]' "$tmp/x2" >/dev/null; then
+    bad "c8 grep finds a hit after --fix of X2 samples"; else ok "c8 grep clean after --fix of X2 samples"; fi
+
+# a glmark2 frame dump: 600 rows of 1600 base64 characters are checked in seconds (they were quadratic in the
+# row's length: 0.17 s a row), and a hit beside or after such rows is still found
+mkdir -p "$tmp/dump" "$tmp/dumphit"
+python3 -I - "$tmp" <<'PY'
+import base64, os, sys
+rows = ["glmark2-fb: %d %04x %s" % (y, y, base64.b64encode(bytes((x * 7 + y) & 255 for x in range(1200))).decode())
+        for y in range(600)]
+open(os.path.join(sys.argv[1], "dump", "console.txt"), "w").write("\n".join(rows) + "\n")
+tail = ["mail abc" + "@" + "host.example", "name board.tail1234" + ".ts" + ".net up", rows[0] + " x" + "@" + "y.zz"]
+open(os.path.join(sys.argv[1], "dumphit", "console.txt"), "w").write("\n".join(rows[:50] + tail) + "\n")
+PY
+t0=$(date +%s)
+if python3 -I "$tool" --check "$tmp/dump" >/dev/null 2>&1; then ok "a frame dump's rows are clean"; else bad "a frame dump's rows are reported"; fi
+t1=$(date +%s)
+if [ $((t1 - t0)) -le 30 ]; then ok "600 dump rows checked in $((t1 - t0)) s"; else bad "600 dump rows took $((t1 - t0)) s (quadratic again)"; fi
+out=$(python3 -I "$tool" --check "$tmp/dumphit" 2>/dev/null)
+if [ "$(grep -c ':51: login$' <<<"$out")" = 2 ] && grep -q ':52: tailnet$' <<<"$out" && [ "$(grep -c ':53: login$' <<<"$out")" = 2 ]; then
+    ok "hits after and on dump rows are still found"; else bad "hits after dump rows: $out"; fi
+cp "$tmp/dump/console.txt" "$tmp/dump.orig"
+t0=$(date +%s)
+python3 -I "$tool" --fix "$tmp/dump" "$tmp/dumphit" >/dev/null 2>&1
+t1=$(date +%s)
+if [ $((t1 - t0)) -le 30 ] && cmp -s "$tmp/dump.orig" "$tmp/dump/console.txt"; then ok "--fix leaves 600 clean dump rows as they are, in $((t1 - t0)) s"
+else bad "--fix of 600 clean dump rows: $((t1 - t0)) s, or the rows changed"; fi
+if python3 -I "$tool" --check "$tmp/dumphit" >/dev/null 2>&1 && grep -q '^mail <login> ok$\|^mail <login>$' "$tmp/dumphit/console.txt" &&
+    grep -q '^name <host> up$' "$tmp/dumphit/console.txt" && head -n 50 "$tmp/dumphit/console.txt" | cmp -s - <(head -n 50 "$tmp/dump.orig"); then
+    ok "--fix rewrites the hits after dump rows and no row"; else bad "--fix after dump rows"; fi
 
 # committed i.MX8MP logs, if any
 set -- "$here"/log/*-imx8mp-*

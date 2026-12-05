@@ -41,7 +41,10 @@
 #
 # Environment:
 #   CTS       VK-GL-CTS checkout with the yakogl target applied (cts-build.sh
-#             applies it)                (default ~/com/github/KhronosGroup/VK-GL-CTS)
+#             applies it). Default: $HOST_DEQP_CTS when set (the deps.toml entry,
+#             `tools/cts/deps-env.sh --build HOST_DEQP_CTS`; exported by
+#             `set -a; eval "$(tools/cts/deps-env.sh am62p)"; set +a`), else
+#             ~/com/github/KhronosGroup/VK-GL-CTS
 #   GPU       vivante | powervr | v3d: whose online back end compiles (default vivante,
 #             the GC7000's); each GPU gets its own library directory.
 #             v3d's tiled-copy budget is the library's runtime setting
@@ -59,7 +62,7 @@
 #   NATIVE_3D 0 | 1, GPU=powervr only: the PowerVR's native 3D texture
 #             (pvr_native_3d, docs/notes/pvr-3d-native.md) off or on, the
 #             library's runtime setting YAKOGL_PVR_NATIVE_3D (unset: the
-#             library default, off). The library is the same build either way;
+#             library default, on). The library is the same build either way;
 #             the run directory gets -n3d<v>, so the two arms never share one
 #   LIB_CMAKE_ARGS  extra CMake options for the library's configure line, split on
 #             blanks (e.g. LIB_CMAKE_ARGS="-DFOO=ON -DBAR=1"); --lib-cmake-arg=ARG
@@ -187,7 +190,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-CTS=${CTS:-$HOME/com/github/KhronosGroup/VK-GL-CTS}
+CTS=${CTS:-${HOST_DEQP_CTS:-$HOME/com/github/KhronosGroup/VK-GL-CTS}}
 BASE=$REPO/build/host-deqp
 COMMIT=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
 GPU=${GPU:-vivante}
@@ -217,6 +220,14 @@ case "${NATIVE_3D:-}" in
            export YAKOGL_PVR_NATIVE_3D=$NATIVE_3D; SUFFIX=$SUFFIX-n3d$NATIVE_3D ;;
     *) echo "host-deqp-run: NATIVE_3D must be 0 or 1, not '$NATIVE_3D'" >&2; exit 1 ;;
 esac
+# The AM62P gles3 image sets CONFIG_YAKOGL_MSAA_FBO=y (am62p-deqp-images.sh), so the
+# host gles3 PowerVR library has the crate's msaa-fbo feature too, unless the caller
+# gave YAKOGL_MSAA_FBO itself. Not part of the directory key: -es3 is this library's own.
+MSAA_ARGS=()
+if [ "$GPU" = powervr ] && [ "$MODULE" = gles3 ] &&
+   ! printf '%s\n' ${LIB_ARGS[@]+"${LIB_ARGS[@]}"} | grep -q '^-DYAKOGL_MSAA_FBO='; then
+    MSAA_ARGS=(-DYAKOGL_MSAA_FBO=ON)
+fi
 if [ "${#LIB_ARGS[@]}" -gt 0 ]; then
     XKEY=-x$(printf '%s\n' "${LIB_ARGS[@]}" | cksum | cut -d' ' -f1)
     LIB=$LIB$XKEY; SUFFIX=$SUFFIX$XKEY
@@ -252,7 +263,7 @@ fi
 # 2. The library: linux OSAL, the chosen GPU's back end, the online compiler.
 mkdir -p "$BASE"
 cmake -S "$REPO" -B "$LIB" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$GPU" \
-    -DYAKOGL_SHADERC=online -DYAKOGL_REPORT_ES2=$REPORT_ES2 -DYAKOGL_SHARED=ON ${LIB_ARGS[@]+"${LIB_ARGS[@]}"} > "$LIB-build.log" 2>&1 ||
+    -DYAKOGL_SHADERC=online -DYAKOGL_REPORT_ES2=$REPORT_ES2 -DYAKOGL_SHARED=ON ${MSAA_ARGS[@]+"${MSAA_ARGS[@]}"} ${LIB_ARGS[@]+"${LIB_ARGS[@]}"} > "$LIB-build.log" 2>&1 ||
     { tail -20 "$LIB-build.log"; exit 1; }
 cmake --build "$LIB" -j"$(nproc)" >> "$LIB-build.log" 2>&1 ||
     { tail -20 "$LIB-build.log"; exit 1; }
@@ -272,7 +283,7 @@ fi
 asked=$(wc -l < "$OUT/all.txt")
 [ "$asked" -gt 0 ] || { echo "host-deqp-run: no case matches '$FILTER'" >&2; exit 1; }
 (cd "$OUT" && split -l "$CHUNK" -d -a 3 all.txt c_)
-echo "$COMMIT $GPU $MODULE${NATIVE_3D:+ native-3d=$NATIVE_3D}${LIB_ARGS[*]:+ lib-cmake-args=${LIB_ARGS[*]}}" > "$OUT/commit"
+echo "$COMMIT $GPU $MODULE${NATIVE_3D:+ native-3d=$NATIVE_3D}${MSAA_ARGS[*]:+ ${MSAA_ARGS[*]}}${LIB_ARGS[*]:+ lib-cmake-args=${LIB_ARGS[*]}}" > "$OUT/commit"
 
 # A chunk whose process stops early (a crash, the timeout, a ResourceError --
 # which ends dEQP's whole run -- or a die() in a group's init) goes on in a

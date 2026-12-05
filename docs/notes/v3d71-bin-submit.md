@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1: bin and render submission for the first triangle (M5)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `7d0a66e4bb9081d75c82ec4957c50034cb0ea449`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Raspberry Pi 5 port (#7), milestone M5 of `pre-study-rpi5.md` section 6: the
 M5 job is the first with a binning pass on the board (`rpi5_clear` cleared
 without drawing). The submission facts it needs, each read for this note, with

@@ -10,8 +10,28 @@ on HDMI at 1920x1080 and the image's check PASS, read from the record screen
 (section 4); and the flip, by glmark2's build and shading scenes the same
 day: 2400 flips at two per frame of the display, no GPU reset, the image's
 verdict PASS; and the Slint cluster (`examples/slint`), one window shown in
-place, its check PASS. The T6 leaves "work in progress" only when Zephyr and YakoGL put the rendered picture on a display
-in the product form: U-Boot starts Zephyr from the eMMC, with no Linux before
+place, its check PASS. D8's CPU pattern by normal kexec (2026-11-24,
+development runs): `t6_cold` with `power-cycle` at 1024x768 and at
+1920x1080, the chain through in 48 ms and 62 ms, 60 frames a second counted,
+the image's verdict PASS; at 1920x1080 the pattern is read from the capture
+unit's pictures (section 3). D8's triangle the same day (a development run):
+the triangle image by normal kexec, so with no picture left to adopt; its
+first show ran the cold chain at 1920x1080 on the GL window, through in
+63 ms; the image's check PASS, `t6-verdict.sh triangle` PASS on the UART
+record, the Mali-rendered triangle read from the capture unit's pictures.
+D9 by U-Boot's `go` (2026-11-24, development runs: `prompt-go.sh` types the
+commands at the U-Boot prompt): the image is read from the eMMC and started
+with no Linux before it. `t6_cold` at 1920x1080: the chain through in 63 ms,
+60 frames a second counted, `HPD 1` after the 90 s hold, the tool's verdict
+PASS, the pattern read from the capture unit's pictures. The triangle image:
+no picture to adopt (stop 4: VP0 in STANDBY), so its first show ran the cold
+chain at 1920x1080 on the GL window, through in 64 ms; the image's check
+PASS, the tool's verdict PASS, the Mali-rendered triangle read from the
+capture unit's pictures. Not run on this route: Slint and glmark2. Not done:
+U-Boot starting the image by itself, with nothing typed.
+The T6 leaves "work in progress" only when Zephyr and YakoGL put the
+rendered picture on a display in the product form: U-Boot starts Zephyr from
+the eMMC, with no Linux before
 it. This page is the plan the implementation follows: the chain, the routes,
 the mode, the hand-over from the GPU, the proofs, the dump the lead takes and
 the steps.
@@ -155,7 +175,12 @@ What Linux writes (`dw-hdmi-qp.c:1013-1032`, `:834-866`):
   (HDCP2 bypass) set and `LINK_CONFIG0` 0x968 bit 4 (OPMODE_DVI) set for a
   DVI sink or cleared for HDMI (`dw-hdmi-qp.h:156`, `:177-179`); for HDMI
   also the AVI InfoFrame (`PKT_AVI_CONTENTS*`, `PKTSCHED_PKT_EN` 0xaa8
-  bits 13 and 3, `dw-hdmi-qp.c:720-755`).
+  bits 13 and 3, `dw-hdmi-qp.c:720-755`). The enable runs after the VOP's
+  port is started: Linux enables the CRTC, then the bridge
+  (`drm_atomic_helper.c:1687-1689`), and the enable's words answer only
+  while the port's pixel clock reaches the controller (section 2 (c)).
+  `CMU_STATUS` 0xb0 tells it: bit 1 `IPI_CLK_OFF` and bit 3 `VIDQPCLK_OFF`
+  (`dw-hdmi-qp.h:48-49`) read 0 once the video clock runs.
 
 The RK3588 glue (`dw_hdmi_qp-rockchip.c`), all GRF writes with the
 write-enable mask in bits 31:16:
@@ -556,17 +581,39 @@ may switch off before it jumps. **Route (b) does not exist for the product.**
 
 Zephyr powers PD_VOP and PD_VO1, opens the clocks, sets the GRF bits,
 brings up the PHY PLL at the mode's TMDS rate, moves DCLK_VOP0 onto it,
-configures the controller (DVI), programs VP0 and Esmart0, and starts the
-VP. Section 7 has the steps. It is developed through the **normal** kexec
+binds the controller, programs and starts VP0, enables the controller (DVI)
+once VP0's video clock reaches it, then shows Esmart0. Section 7 has the
+steps.
+
+The controller is enabled after VP0 starts, as Linux does it: the CRTC's
+`atomic_enable` (VP0 started, `rockchip_drm_vop2.c:1778-1780`), then the
+bridge's (`dw-hdmi-qp.c:834-866`), then the planes
+(`drm_atomic_helper.c:1687-1689`, `:1940-1943`; `rockchip_drm_fb.c:28`).
+The words the enable writes answer only with the video clock. Measured on
+the board (2026-11-24, issue #11856): started by U-Boot's `go`, an enable
+before VP0 started ends in a synchronous external abort at its first
+access, `HDCP2LOGIC_CONFIG0` (FAR 0xfde808e0, ESR 0x96000010), seven runs
+of seven; by kexec the same order passes only on what Linux left running,
+and aborts the same way with 0.8 s waited between the bind and the enable.
+With the enable after VP0's start the chain passes by `go`, four runs of
+four (frame start 1, underflow 0, bus error 0, `CMU_STATUS` 0x00000255 at
+the video check), and by kexec; `CMU_STATUS` read right after VP0's start
+is 0x00000200 (no clock reported off). The enable reads `CMU_STATUS` first,
+waits at most 20 ms for bits 1 and 3 to read 0 and refuses with the word
+read (`VideoClockOff`) when they do not, so a port that gives no clock
+ends in a readable line, not a bus error. It is developed through the **normal** kexec
 (which leaves the display off, so any picture is ours, and forces the
 full sequence) with a `power-cycle` option that first puts every block into
 reset and its domain off, as the X2 HDMI design does
 (`x2-hdmi-cold.md`, `force-cold`, `power-cycle`); then signed off with U-Boot
 starting the image from the eMMC (`driver/tools/uboot-t6/prompt-go.sh`),
-which is the same code with nothing left on. The chain's caller for D8 is
-the probe `tools/probes/nanopc_t6/t6_cold` (`board::nanopc_t6_display_cold`,
-C entry `yd_t6_display_cold`): it runs the chain with `power-cycle` on a
-CPU-drawn buffer, the stage to stop after a build option.
+which is the same code with nothing left on. The chain has two callers
+(`board::nanopc_t6_display_cold`). The probe `tools/probes/nanopc_t6/t6_cold`
+(C entry `yd_t6_display_cold`) runs it with `power-cycle` on a CPU-drawn
+buffer, the stage to stop after a build option. The board layer's first show
+(C entry `yd_t6_screen_show`, step D3) runs it with `power-cycle` on the GL
+window when the adopt finds no picture, so a GL image needs no Linux picture
+before it.
 
 The chain's START refusals (`soc::rk3588_display_chain`, its module text has
 the full rules) and two notes on them:
@@ -582,7 +629,63 @@ the full rules) and two notes on them:
   `SRST_D_VOP2HDMI_BRIDGE0` (52/14) and `SRST_P_VOPGRF` (53/3)
   (`rst-rk3588.c:540`, `:541`, `:536`, `:543`) are neither checked nor
   released by the chain; Linux drives none of them and the D0 dump reads
-  them released.
+  them released. Out of a reset (U-Boot's `go`, 2026-11-24) the chain
+  passed and the picture was up for the whole hold without touching them.
+
+### What the start sets up itself: HDMI0's pins and the Type-A ports' 5 V
+
+Two things the display needs are not display blocks, and Linux sets them up
+before any of the chain runs: the HDMI0 pins' functions and the USB Type-A
+ports' 5 V. After a reset U-Boot's `go` leaves both as the reset does, and
+a picture started by the chain alone then has no hot-plug (issue #11859:
+with `go`, GPIO1_A's function word 0x00000000, its pull word 0x0000d555,
+GPIO4 `DR_L`/`DDR_L` 0x0/0x20, and `HPD 0`; after Linux 0x00000550,
+0x0000c155, 0x4934/0x49f4, and `HPD 1`). So the board's start sets both
+itself, on every route, and the image does not depend on what ran before it.
+
+| What | Pin | Setting | Device tree (Linux v6.18) |
+|---|---|---|---|
+| HDMI0 CEC | GPIO4_C1 | function 5, no pull | `rk3588-base-pinctrl.dtsi:564-568` |
+| HDMI0 hot-plug | GPIO1_A5 | function 5, no pull | `rk3588-base-pinctrl.dtsi:571-575` |
+| HDMI0 SCL | GPIO4_B7 | function 5, no pull, drive level 5, schmitt | `rk3588-base-pinctrl.dtsi:578-582`, `rockchip-pinconf.dtsi:364-368` |
+| HDMI0 SDA | GPIO4_C0 | function 5, no pull, drive level 1, schmitt | `rk3588-base-pinctrl.dtsi:585-589`, `rockchip-pinconf.dtsi:336-340` |
+| `vbus5v0_usb` | GPIO4_B0 | GPIO, no pull, output high | `rk3588-nanopc-t6.dtsi:183-193`, `:693-695` |
+
+The four HDMI0 groups are `pinctrl-0` of `hdmi@fde80000`
+(`rk3588-base.dtsi:1624-1625`). `vbus5v0_usb` is a fixed regulator, active
+high, the supply of `usbdp_phy1` (`rk3588-nanopc-t6.dtsi:1144-1147`). The
+register layout (the IOC's function, pull, drive and schmitt words, the
+GPIO bank's `DR`/`DDR`, all with the write mask in bits 31:16) is
+`pinctrl-rockchip.c` and `gpio-rockchip.c`, cited line by line in
+`soc::rk3588_pinctrl`; the table and the writes are
+`board::nanopc_t6_pins`.
+
+Where it runs: the board glue (`nanopc_t6.c`), at `PRE_KERNEL_2`, in every
+NanoPC-T6 image (the probes and the board layer alike), after the WDT0
+report and before any thread: the 5 V first, since a sink powered from those
+ports takes seconds to raise its hot-plug (3 s for the capture unit), then
+the HDMI0 pins. Every word is read before and after; a field that reads back
+other than written, or a 5 V pin that does not read high, makes the call
+return `-EIO` and the line says which word. The writes change only their
+fields, so after Linux (kexec, or the adopt of a running picture) they write
+the values that are there and nothing changes.
+
+The 5 V is a board supply, not part of the display: a panel or a touch
+screen powered from the ports needs it whatever the image shows. It is
+switched on unconditionally, not by a Kconfig choice: Linux leaves it on,
+and an image that left it off after a reset but found it on after Linux
+would end in a state that depends on its route.
+
+The line (one per boot):
+
+```
+t6: vbus5v0_usb rc 0, GPIO4_B0 level 1: 0xfd5f8088 <found> -> <now> ... ; HDMI0 pins rc 0: 0xfd5f8090 <found> -> <now> ...
+```
+
+Four words for the 5 V (the function and pull words of GPIO4_B, GPIO4
+`DR_L`, `DDR_L`) and ten for HDMI0, each its address, as found and as left,
+` (differs)` after a word whose field did not take the write. On the kexec
+route the "found" values are Linux's own words for these pins.
 
 ### Which first, which signs off, what is shared
 
@@ -598,9 +701,10 @@ the full rules) and two notes on them:
 
 ## 3. Mode
 
-The cold route (c) programs one fixed mode, 1024x768. The adopt (route (a))
-programs no mode: it accepts the mode Linux runs when it is one of two,
-1024x768 or 1920x1080, and refuses any other by name.
+The cold route (c) programs the mode its build names, one of two: 1024x768
+or 1920x1080, both at 60 Hz. The adopt (route (a)) programs no mode: it
+accepts the mode Linux runs when it is one of the same two, and refuses any
+other by name.
 
 A fixed mode first, in DVI mode (no InfoFrames), RGB 8 bit: then the TMDS
 character rate equals the pixel clock and the controller needs only
@@ -612,7 +716,7 @@ has (`hdptx.c:427`); the T6's display has none (below).
 
 Measured (board, 2026-11-12): the T6's display gives no EDID, and Linux runs
 it at **1024x768 at 60 Hz, 65 MHz** (h 1024 1048 1184 1344, v 768 771 777
-806, both syncs negative), DVI. That is the build's fixed mode
+806, both syncs negative), DVI. That is the cold route's first mode
 (`soc::rk3588_display_chain::MODE_1024X768_60`); the PHY runs Linux's table
 row for 65 MHz (`hdptx.c:445-446`), read back from the dump.
 
@@ -620,9 +724,15 @@ The T6's HDMI goes to an HDMI capture unit with an EDID that prefers
 1920x1080 at 148.5 MHz (h 1920 2008 2052 2200, v 1080 1084 1089 1125, both
 syncs positive), and Linux runs that mode, RGB at 8 bits per colour
 (`driver/docs/nanopc-t6-display-dump-linux-1920x1080.txt`, 2026-11-23).
+That is the cold route's second mode
+(`soc::rk3588_display_chain::MODE_1920X1080_60`): the capture unit gives a
+picture of no other mode (measured 2026-11-23 and 2026-11-24), so a cold run
+is seen only at this one. The PHY runs Linux's table row for 148.5 MHz
+(`hdptx.c:427-428`), read back from this dump.
 
 The adopt's modes are `board::nanopc_t6_display::MODES`: 1024x768 at 65 MHz
-and 1920x1080 at 148.5 MHz, each its own constant, not the cold route's.
+and 1920x1080 at 148.5 MHz, the same two as the cold route's (a test holds
+them equal).
 Step 1 of the adopt reads VP0's four timing words and accepts them when they
 are one of the two; any other timing is `Stop::Mode`, with the first word
 that differs from the closest mode. The adopt changes no timing word, no
@@ -640,9 +750,78 @@ value (`Stop::VpState`, index 1). Esmart0 is VP0's only layer
 (`vop2::overlay_single`) with `HDR0_SRC_COLOR_CTRL` 0, so nothing else is
 mixed there.
 
-The cold route keeps 1024x768 (`soc::rk3588_display_chain::t6`). It programs
-the PHY itself, and 148.5 MHz needs the fractional PLL values below, which it
-does not have.
+The cold route's mode is a build option of its probe (`-DT6_COLD_MODE=`,
+`1024x768` by default; `soc::rk3588_display_chain::t6::Mode`, the flag
+`YD_T6_DISPLAY_COLD_MODE_1920X1080` of `yd_t6_display_cold`). Between the
+two modes the chain changes VP0's timing, the sync polarities in the GRF and
+the PHY's PLL dividers (`t6::PLAN`, `t6::PLAN_1920X1080`: 148.5 MHz runs the
+fractional PLL, below); the PHY's register image, the DVI link and the
+window (the 1024x768 buffer at the screen's origin) are the same. At
+1920x1080 the chain still sends DVI, where Linux sends HDMI with an AVI
+InfoFrame to this sink (step D10).
+
+Measured (board, 2026-11-24, `t6_cold` by normal kexec): the capture unit
+shows the DVI signal at 1920x1080. Its first picture of the pattern came 7 s
+after the jump: the four colours in the top left 1024x768, the rest dark.
+The controller's monitor words equal the 1920x1080 dump's. So this sink
+needs no InfoFrame to show the picture. Two facts about the unit's pictures,
+for whoever reads them:
+
+- The unit answers no picture request while its input changes size: a cold
+  run at 1920x1080 right after one at 1024x768 gave no picture for the whole
+  hold (connections refused, then timeouts). A run that starts with the unit
+  already at 1920x1080 is seen at once.
+- In the pictures of our signal black reads (16,16,16), red (221,0,15),
+  green (29,255,21), blue (18,1,230) and yellow (234,250,21). These are the
+  values BT.709 limited-range YCbCr of full-range 0 and 255 gives when the
+  JPEG is decoded as full range, so the signal carries 0 and 255. Linux's
+  console black reads (0,0,0) in the same unit's pictures; what the unit
+  does differently for Linux's HDMI signal is not known (U16).
+
+**The picture proof on the U-Boot route** (step D9: `t6_cold` started by
+U-Boot's `go`, `driver/tools/uboot-t6/prompt-go.sh`). Measured (board,
+2026-11-24): the board comes out of a reset, so the 5 V of the USB Type-A
+ports is off until the image switches it on, and the capture unit on HDMI0
+takes its power from those ports. With the 5 V on at the image's start and
+the chain run at once, the chain passed, but the unit answered no picture
+request for the first 40 s (it was booting); from then on every picture
+showed the pattern. So the unit locks onto a signal that began before it
+finished booting, and the default hold of 30 s inside a 60 s lifetime ends
+before it shows anything. A display with its own power has no such delay.
+Such a proof is built with a longer hold and a lifetime that fits it, at
+1920x1080 for this sink:
+
+    west build -p always -b nanopc_t6 -d build/t6_cold-uboot yakogl/tools/probes/nanopc_t6/t6_cold \
+      -- -DT6_COLD_MODE=1920x1080 -DT6_PICTURE_HOLD_S=90 -DCONFIG_YAKOGL_NANOPC_T6_LIFETIME_S=130
+
+The hold (`T6_PICTURE_HOLD_S`, `tools/probes/nanopc_t6/common/
+t6_picture.cmake`, 30 s by default) is a multiple of 10, at least 30, and
+ends 10 s before the watchdog's lifetime at least (`common/t6_picture.c`
+checks it at build time). `T6_ROUTE=uboot t6-verdict.sh t6_cold` takes the
+hold and the lifetime from the record's own lines and checks the same
+rules. For the same reason the chain's VIDEO line may read `HPD 0` on this
+route: the unit has not raised hot-plug when the chain ends, some 60 ms
+after its 5 V came on, and the chain does not wait for it (a fixed mode
+needs no EDID). The read-backs after the hold must read `HPD 1` on both
+routes: that line proves a connected display.
+
+A GL image on the board layer (the triangle, glmark2, Slint) proves the same
+at the end of its run: after `board_finish()`'s hold the board layer prints
+the section 5 read-backs under the tag `board`, with the probes' own lines
+(`t6_display_read_back`, `t6_display_record.c`), on every route. With
+`T6_ROUTE=uboot` `t6-verdict.sh triangle` requires them, `HPD 1` among them,
+and takes `HPD 0` or 1 on the chain's VIDEO line as for `t6_cold`; on the
+kexec route the chain's `HPD 1` stays required and the read-backs are judged
+when the record has them. The hold is the board layer's
+`CONFIG_YAKOGL_BOARD_HOLD_S` (60 s by default, inside the 300 s lifetime of
+`CONFIG_YAKOGL_BOARD_LIFETIME_S`). The run's own work takes a few seconds,
+so with 60 s the picture is up until about 62 s after the 5 V came on, then
+the record screen over it until about 82 s; the capture unit's first picture
+came 40 to 68 s after the switch (2026-11-24), so a run for it is built with
+90 s, which leaves the picture up until about 92 s:
+
+    west build -p always -b nanopc_t6 -d build/triangle-uboot yakogl/examples/triangle \
+      -- -DCONFIG_YAKOGL_BOARD_NANOPC_T6_COLD_1920X1080=y -DCONFIG_YAKOGL_BOARD_HOLD_S=90
 
 What the PHY PLL needs (`hdptx.c:900-970`): the PLL output is 5x the TMDS
 character rate divided out of a VCO of 2.0-4.0 GHz, `VCO = 24 MHz x M`
@@ -733,7 +912,8 @@ unchanged. The step has two parts:
   image (`west build -b nanopc_t6 examples/triangle`) and its gate row; then
   the board proof. The first `board_show()` prints the adopt's record with
   the lines of the `t6_display` probe under the tag `board`
-  (`t6_display_record.c`), so a stopped adopt reads the same in both. The
+  (`t6_display_record.c`), so a stopped adopt reads the same in both, and
+  after a cold start the chain's record with the lines of `t6_cold`. The
   image has one "still making progress" for the watchdog: with the board
   layer `t6_watchdog_feed()` is `board_watchdog_feed()`, and WDT0's feeder
   asks the layer's `board_wdog_alive()`.
@@ -751,14 +931,32 @@ register is written). The window needs no entry of its own in the GPU's
 address space: the OSAL's `window()` already resolves any range inside the
 carve-out. EGL's other three buffers are ordinary allocations.
 
-**The first show adopts.** The first `board_show()` is the adopt of route
-(a) with the GL window in place of the probe's CPU pattern: the same checks,
-the same order, the same record (`struct yd_t6_display_adopt`). The window
-sits at the screen's origin and is scanned in place; nothing is copied. An
-adopt that stops is final: that show and every later one return `-ENODEV`,
-and the display is not written again. It is in a state the adopt did not
-expect, and a second try per frame would write to it again without knowing
-more.
+**The first show adopts, or starts from cold.** The first `board_show()`
+reads what was left with the adopt of route (a), the GL window in place of
+the probe's CPU pattern: the same checks, the same order, the same record
+(`struct yd_t6_display_adopt`). The window sits at the screen's origin and
+is scanned in place; nothing is copied. Then one of three:
+
+- A picture runs in a mode the adopt knows: it is adopted (after
+  `kexec --crash`).
+- No picture runs: the adopt stopped at PD_VOP off (stop 1), a VOP clock
+  gated (stop 2) or VP0 in STANDBY (stop 4). These three stops write
+  nothing. The show runs the cold chain of route (c) with
+  `power-cycle` on the window (after a normal kexec or U-Boot). The mode is
+  the board library's build option: 1024x768, or 1920x1080 with
+  `CONFIG_YAKOGL_BOARD_NANOPC_T6_COLD_1920X1080=y`.
+- Any other stop is final: that show and every later one return `-ENODEV`,
+  and the display is not written again. It is in a state the adopt did not
+  expect, and a second try per frame would write to it again without
+  knowing more. A cold chain that stops is final in the same way.
+
+`struct yd_t6_screen_start` says which route ran and, for the cold route,
+what stopped the chain. The UART has one record of the first show: the
+adopt's lines; then for the cold route the chain's stage lines, the line
+`board: first show: no picture was left running: cold start at <mode>, rc
+N` and the chain's `board: chain rc` line (`t6_display_record.c`, shared
+with the probe `t6_cold`). `t6-verdict.sh triangle` judges a triangle
+record on either route.
 
 **The geometry is the first show's.** A later show must have the first
 show's width, height and stride; another one is refused with `-ENOTSUP`
@@ -836,7 +1034,8 @@ library keeps the console's last lines in a ring
 shown last, the last `yk-record:` line at the bottom. It draws into the
 buffer the VOP already scans, so it writes no register. Three ends draw it:
 
-- `board_reset()`, after `board_finish()`'s hold: the record stays for
+- `board_reset()`, after `board_finish()`'s hold and the section 5
+  read-backs (section 3, the U-Boot route): the record stays for
   `CONFIG_YAKOGL_BOARD_RECORD_SCREEN_S` (20 s), then the reset. A run that
   failed before its first frame shows the window it took, which is the adopt;
 - the watchdog's feeder when it stops for no progress or at the lifetime's
@@ -844,8 +1043,15 @@ buffer the VOP already scans, so it writes no register. Three ends draw it:
 - a fatal error (`k_sys_fatal_error_handler`): Zephyr's register lines are in
   the ring; the image halts and the record stays until WDT0's reset.
 
+At the last two the sample's own last lines (`board_last_lines()`,
+`yakogl_board.h`) are printed first, so they are on the screen: glmark2's
+list of the entries so far, two a line, and their failure reasons, at most
+24 lines (`driver/docs/glmark2.md`, "The list at the end").
+
 The window is 1024 pixels wide at most, so a row holds 128 characters of the
-8x16 font and a longer line continues on the next row.
+8x16 font and a longer line continues on the next row. glmark2's 800x600
+window holds 37 rows of 100: the head, 35 console lines and the record
+(`record_screen::cols`, `console_rows`).
 
 ## 5. Proof without a camera
 
@@ -954,10 +1160,16 @@ The dump file is `driver/docs/nanopc-t6-display-dump-linux.txt`
 (`ADDRESS WIDTH VALUE`, as the X2's). The same read list at 1920x1080 (the
 capture unit, 2026-11-23) is
 `driver/docs/nanopc-t6-display-dump-linux-1920x1080.txt`; the adopt's host
-tests run on both. The allow list of the 1024x768 dump (the cold route's
-mode) is `driver/docs/nanopc-t6-display-allow.txt` (`ADDRESS MASK REASON`, as
-`x2-hdmi-allow.txt`): the bits that may differ between the Zephyr cold path
-and the dump, each with its reason. Interrupt status registers (VOP
+tests run on both, and the cold route's golden test
+(`soc::rk3588_display_golden`) compares the chain at each mode with that
+mode's dump. The allow list is `driver/docs/nanopc-t6-display-allow.txt`
+(`ADDRESS MASK REASON`, as `x2-hdmi-allow.txt`): the bits that may differ
+between the Zephyr cold path and either dump, each with its reason.
+`driver/docs/nanopc-t6-display-allow-1920x1080.txt` adds six registers for
+the 1920x1080 dump only: the DVI bit, the packet enables and the AVI
+InfoFrame's three words (Linux ran HDMI there, the chain sends DVI), and
+VP1's background word, which Linux had not written in that boot. Interrupt
+status registers (VOP
 0x88/0x98/0xA8/0xAC, controller 0x3010, 0x3020) are read-only status and not
 cleared by a read; they are sampled, so they are in the allow list.
 
@@ -1018,14 +1230,14 @@ answers polls, takes injected failures and records the order.
 | D0 | The dump: `driver/tools/kexec-zephyr/t6-display-dump.sh` (read only), its output committed as the dump file and the allow file seeded. Done on 2026-11-12 (section 6) | `t6-display-dump-selftest.sh`: the list check, the refusals and a whole run against a fake board | the run of section 6: 1120 words, the picture stayed on | script 490 lines, self-test 390 | yes |
 | D1 | `ip::vop2`: register map, Esmart window (format, address, stride, size, enable, AXI ids), overlay select, VP timing and dividers, `REG_CFG_DONE`, internal PD (`SYS_PD_CTRL`), STANDBY with DSP_HOLD wait, status read-back; `ip::rk_iommu`: paging off and check | layout = section 1; timing words for the dump's mode; a window refused above 4 GiB, unaligned, or with a stride over 16 bits; CFG_DONE after the window writes; standby waits for DSP_HOLD | none alone | 700 lines + tests | no |
 | D2 | Adopt (route a): `nanopc-t6.sh --crash` (with its mode step, `t6-kms-mode.py`, section 2(a)) and the T6 crash reservation; a `t6_display` probe that adopts VP0, turns the IOMMU off, shows a CPU pattern in Esmart0, prints the section 5 read-backs | the adopt policy over the model loaded with both dumps (each mode accepted and kept, a third mode refused, AFBC cluster replaced by Esmart0) | read-backs as in section 5, then the person confirms the pattern | 250 lines + script change | yes |
-| D3a | The T6's show, flip and busy rules over `ip::vop2` (section 4, step D3): `board::nanopc_t6_display` `show` / `busy`, the carve-out's reserved end, the C entries. Done, host only | the first show is the adopt with the GL window; a flip writes the address then `REG_CFG_DONE` and never waits; busy until the frame start that takes the flip; a stopped adopt is final; the reserved end is mapped and never allocated | none alone | 330 lines + tests | no |
-| D3b | The T6 board library: `board_window()` (the reserved end), `board_show()`, `board_display_busy()`; the triangle image and its gate row. Done. On the board by crash kexec on 2026-11-23 (development run): the triangle on HDMI, check PASS (0 wrong pixels, 0 of 23 glReadPixels points differ), read from the record screen. The flip, the same day: glmark2's build and shading scenes, 2400 flips for 2402 swaps at two per frame, score 119, the image's verdict PASS | the image builds with `-Werror` and fits the kexec window (gate row) | `gl_triangle` on screen by crash kexec; the flip count of a double-buffered image | 200 lines | yes |
+| D3a | The T6's show, flip and busy rules over `ip::vop2` (section 4, step D3): `board::nanopc_t6_display` `show` / `busy`, the carve-out's reserved end, the C entries. Done, host only | the first show is the adopt with the GL window, or the cold chain on it when no picture runs (stops 1, 2 and 4); a flip writes the address then `REG_CFG_DONE` and never waits, also after a cold first show; busy until the frame start that takes the flip; a stopped adopt or chain is final; the reserved end is mapped and never allocated | none alone | 330 lines + tests | no |
+| D3b | The T6 board library: `board_window()` (the reserved end), `board_show()`, `board_display_busy()`; the triangle image and its gate row. Done. On the board by crash kexec on 2026-11-23 (development run): the triangle on HDMI, check PASS (0 wrong pixels, 0 of 23 glReadPixels points differ), read from the record screen. The flip, the same day: glmark2's build and shading scenes, 2400 flips for 2402 swaps at two per frame, score 119, the image's verdict PASS. The first show from cold (no picture left by Linux): on the board by normal kexec on 2026-11-24, row D8 | the image builds with `-Werror` and fits the kexec window (gate row) | `gl_triangle` on screen by crash kexec; the flip count of a double-buffered image | 200 lines | yes |
 | D4 | `soc::rk3588` display power and clocks: PD_VOP, PD_VO1 on/off (the PD_GPU code with a domain table), the gates, muxes and resets of section 1, the PMU1 CRU | the domain table = `pm-domains.c` lines cited; order: clocks, power, repair poll, idle release; reset assert/release words; off-then-on loses block state in the model | none alone | 400 lines + tests | no |
 | D5 | `ip::hdptx`: the TMDS bring-up order of section 1, the ROPLL plan (integer and SDM) and the register values from the dump, lock and ready polls, power-off | the plan for 25.2, 27, 74.25, 148.5 MHz; the write order inside the reset window; no lock = timeout; the dump's register file equals the model's image | none alone | 600 lines + tests | no |
-| D6 | `ip::dw_hdmi_qp`: bind values, DVI enable, HDCP2 bypass, HPD and GRF glue bits, the CMU status read; I2C master left for D10 | layout; DVI vs HDMI bit; GRF words with their masks | none alone | 250 lines + tests | no |
-| D7 | `soc::rk3588_display_chain`: the staged cold bring-up (power, clocks and resets, GRF, PHY, DCLK_VOP0 to the PHY clock, controller, VOP2, video check) with `stop-after`, `power-cycle`, `force-cold`, and the golden test against the dump | a cold bring-up in block order over the combined model; every `stop-after`; each injected failure names its stage; golden: every dumped register equals the model's image outside the allow list | none alone | 500 lines + tests | no |
-| D8 | Cold run by normal kexec: the probe `t6_cold` with `power-cycle` (`-DT6_COLD_STOP_AFTER=N` builds it to stop after stage N, for a bisection), then the CPU pattern, then `gl_triangle` through D3. Host side done: `board::nanopc_t6_display_cold` and its C entry `yd_t6_display_cold`, the probe (its pattern, hold and read-backs shared with `t6_display` in `common/t6_picture.c`), its gate row, `t6-verdict.sh t6_cold` with a predicted record for a run to the end and for a stop after stage 4 | as D7; the state a normal kexec leaves after Linux ran 1920x1080 runs through with `power-cycle` and is refused at START without it; each stop is reported as asked with its stage line last | the reads before the chain (U4), a line per stage on the UART, the section 5 read-backs, the person confirms | runs | yes |
-| D9 | Sign-off: the same image started by U-Boot from the eMMC (`driver/tools/uboot-t6/prompt-go.sh`; it takes only the t6_hello..t6_submit probes today, so `gl_triangle` and `gl_slint` need adding to it and to `t6-verdict.sh`), `gl_triangle` and `gl_slint` on screen | none new | UART verdict, read-backs, the person confirms | runs | yes |
+| D6 | `ip::dw_hdmi_qp`: bind values, DVI enable (on the video clock: it waits for `CMU_STATUS` to report it running and refuses without it, section 2 (c)), HDCP2 bypass, HPD and GRF glue bits, the CMU status read; I2C master left for D10 | layout; DVI vs HDMI bit; GRF words with their masks; no enable word touched while the video clock reads off | none alone | 250 lines + tests | no |
+| D7 | `soc::rk3588_display_chain`: the staged cold bring-up (power, clocks and resets, GRF, PHY, DCLK_VOP0 to the PHY clock, the controller bound, VOP2 with VP0 started, then the controller enabled, then the window, video check) with `stop-after`, `power-cycle`, `force-cold`, and the golden test against the dump | a cold bring-up in block order over the combined model, the controller's enable after VP0's start and before the window (the model refuses the enable's words while VP0 does not run); every `stop-after`; each injected failure names its stage; golden: every dumped register equals the model's image outside the allow list | none alone | 500 lines + tests | no |
+| D8 | Cold run by normal kexec: the probe `t6_cold` with `power-cycle` (`-DT6_COLD_STOP_AFTER=N` builds it to stop after stage N, for a bisection; `-DT6_COLD_MODE=1920x1080` builds it for the second mode, section 3), then the CPU pattern, then `gl_triangle` through D3. Host side done: `board::nanopc_t6_display_cold` and its C entry `yd_t6_display_cold`, the probe (its pattern, hold and read-backs shared with `t6_display` in `common/t6_picture.c`), its gate row, `t6-verdict.sh t6_cold` with a predicted record for a run to the end and for a stop after stage 4. On the board on 2026-11-24 (development runs): the CPU pattern at both modes, verdict PASS, seen on the capture unit at 1920x1080 (section 3); the triangle image the same day, its first show the cold chain at 1920x1080 on the GL window: the adopt stopped at stop 1 (PD_VOP off), the chain through in 63 ms, check PASS (0 wrong pixels, 0 of 23 glReadPixels points differ), `t6-verdict.sh triangle` PASS on the UART record, the triangle seen on the capture unit, the board's own reset at the end. Still to run: the GL image at 1024x768 from cold | as D7; the state a normal kexec leaves after Linux ran 1920x1080 runs through with `power-cycle` and is refused at START without it; each stop is reported as asked with its stage line last | the reads before the chain (U4), a line per stage on the UART, the section 5 read-backs, the person confirms | runs | yes |
+| D9 | Sign-off: the same image started by U-Boot from the eMMC (`driver/tools/uboot-t6/prompt-go.sh`; nothing is left running there, so every order the chain needs is its own: the controller's enable after VP0's start, section 2 (c); it takes the `t6_cold` and `triangle` probes beside t6_hello..t6_submit; with `T6_ROUTE=uboot` `t6-verdict.sh` has the tables for `t6_cold` and `triangle`, each with a predicted record cut from a board run, and none for `gl_slint`, which the tool therefore does not take), `gl_triangle` and `gl_slint` on screen. On the board on 2026-11-24 (development runs: the tool types the commands at the U-Boot prompt): t6_hello..t6_submit, verdict PASS each; `t6_cold` at 1920x1080: START reads no port running and none stopped, the chain through in 63 ms, 60 frames a second counted, `HPD 1` after the 90 s hold, the tool's verdict PASS, the pattern seen on the capture unit; the triangle image: the adopt stopped at stop 4 (VP0 in STANDBY), the chain through in 64 ms, check PASS (0 wrong pixels, 0 of 23 glReadPixels points differ), the tool's verdict PASS, the triangle seen on the capture unit, the board's own reset at the end. Still to run: `gl_slint` (after its table), glmark2, and U-Boot starting the image by itself, with nothing typed | none new | UART verdict, read-backs, the person confirms | runs | yes |
 | D10 | EDID over the controller's I2C master; the preferred mode within the PHY plans; HDMI mode with an AVI InfoFrame for HDMI sinks | I2C transfers on the model (done, NACK, segment) | the EDID equals Linux's copy from D0 | 300 lines | yes |
 
 Order and parallel work: D0 first (the lead; nothing else needs the board
@@ -1051,22 +1263,26 @@ variant of it.
 | U1 | May the PHY's 212 analog init values be taken from the board dump (measurement) rather than from Linux's tables, as the design proposes? | owner decision (source form) |
 | U2 | Which window and format does Linux use for VP0's primary plane: Esmart or Cluster, AFBC or linear? | answered by D0: Cluster0, linear XRGB8888 (section 6) |
 | U3 | Does Linux run the PHY at the mode's rate with exactly the table values (`hdptx.c:427` for 148.5 MHz), or with its calculator (`:900-970`)? | D0: PHY register file CMN 0x51-0x86 |
-| U4 | After a normal kexec, is the PHY PLL still locked (a power-domain clock reference may hold it), and is PD_VOP on? | a GRF STATUS and PMU 0x290 read in the first D8 run before any write (`t6_cold`'s "before:" lines; the GRF only when the PHY's clocks and reset allow it) |
+| U4 | After a normal kexec, is the PHY PLL still locked (a power-domain clock reference may hold it), and is PD_VOP on? | a GRF STATUS and PMU 0x290 read in the first D8 run before any write (`t6_cold`'s "before:" lines; the GRF only when the PHY's clocks and reset allow it). Answered by D8 on 2026-11-24: PD_VOP is off, PD_VO1 is on with the controller readable, the PHY's clock gate (CRU 72/5) is closed, so nothing of the PLL is left and its GRF status is not read |
 | U5 | Does a read of a block whose domain is off hang the bus or return zeros? | not to be tested by reading; the code reads status only after power-on and repair status, so the answer is not needed |
-| U6 | Are `SYS_PD_CTRL`'s internal domains on as soon as the bit is cleared, or is there a settle time (Linux polls nothing)? | D8: read `SYS_PD_CTRL` back, then a window read-back (`t6_cold`'s "VOP:" line and its read-backs) |
+| U6 | Are `SYS_PD_CTRL`'s internal domains on as soon as the bit is cleared, or is there a settle time (Linux polls nothing)? | D8: read `SYS_PD_CTRL` back, then a window read-back (`t6_cold`'s "VOP:" line and its read-backs). Answered by D8 on 2026-11-24: 0x000000ff reads back 0x00000070 at once and the chain's writes that follow hold (the window and the timing read back, frames run), with no wait added |
 | U7 | `CMU_*_FREQ` units and `VIDEO_MONITOR_STATUS` fields | answered by D0: 4 kHz per count; the monitor words hold sync, porch, total and active (section 6) |
 | U8 | Is `REG_CFG_DONE`'s VP bit self-clearing at the frame boundary (usable as "update taken")? | answered by the triangle's adopt on 2026-11-23: 0x00008001 right after the write, 0x00008000 after the frame start (16600 us later), so VP0's bit clears itself at the frame boundary. D3's busy rule is safe with either answer (section 4, step D3) |
 | U9 | Does the crash reservation fit the image window (0x10000000-0x1fffffff) on Armbian without moving anything else, and does the crash route leave panthor's GPU in a state Z1's power-on handles? | the reservation: the runner reads it before each crash jump (0x10000000-0x1fffffff on Armbian with `crashkernel=`). The GPU: answered by the triangle on 2026-11-23, Z1's power-on and a Mali frame ran after the crash kexec |
 | U10 | Which physical connector is HDMI0 on the T6? | answered by D0: the one the LCD is on is `card0-HDMI-A-1`, `fde80000.hdmi` |
 | U11 | The 1920x720 panel's pixel clock and whether it accepts DVI | D0 with that panel: `modes`, the EDID, the PHY registers |
 | U12 | A sink that is slow to answer DDC after power saving (seen with a 1920x720 panel on this board) | D10 retries; the fixed mode stays the fallback |
-| U13 | Are the TX resets SRST_HDMITX0_REF and SRST_HDMIHDP0 needed for a cold start (no Linux driver pulses them)? | D8: the cold run first without, then with a pulse if the controller does not respond |
+| U13 | Are the TX resets SRST_HDMITX0_REF and SRST_HDMIHDP0 needed for a cold start (no Linux driver pulses them)? | answered by D8 and D9: no. The chain writes only their release word and never pulses them (`soc::rk3588_display::display_on`); the controller answered on every cold run by kexec and out of a reset by U-Boot's `go` (2026-11-24) |
 | U14 | `TIMER_BASE_CONFIG0` = 428571429: is it the reference clock rate on this board (CLK_HDMITX0_REF from aclk_hdcp1_root)? | answered by D0: yes, `clk_hdmitx0_ref` is 428571429 Hz |
 | U15 | With the capture unit's EDID (an HDMI sink), does Linux drive RGB at 8 bits per colour, so VP0's `DSP_CTRL` is the value the adopt expects? Another depth or format changes `DSP_CTRL`, and the adopt then stops at its state check | answered for 1920x1080 by the dump of 2026-11-23: RGB, 8 bits, `DSP_CTRL` 0x0000000f (section 6). For a set 1024x768 on that sink: the record's "HDMI-A-1 output" line, then the adopt's own read |
+| U16 | The capture unit's pictures of the cold route's DVI signal at 1920x1080 are limited-range coded (black reads 16), those of Linux's HDMI signal are not (section 3). Does a display treat the DVI signal's range the same way, so that black is not black there? | D10: the AVI InfoFrame names the range; a picture of the same pattern with it |
 
 Risks: the PHY's fractional mode may need SDM values the dump gives but no
 formula checks (the integer fallback modes of section 3 remove that risk for a
 first cold picture); the VOP bus and pixel clocks come from CRU PLLs that the
 boot firmware sets (GPLL, CPLL, V0PLL): on the U-Boot boot nobody but U-Boot
 sets them, so D9 reads their rates before trusting them, as the Z1 power-on
-does for the GPU's PLL.
+does for the GPU's PLL; a block whose registers answer only with a clock
+another block gives (the controller's enable needs VP0's video clock,
+section 2 (c)) passes after a kexec on what Linux left running, so only a
+start with nothing running (U-Boot's `go`, D9) proves the chain's order.

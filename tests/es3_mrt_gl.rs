@@ -281,11 +281,22 @@ fn mixed_framebuffer(formats: &[GLenum]) -> (GLuint, Vec<GLuint>) {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_RENDERBUFFER, *rb);
         }
     }
+    draw_every_attachment(rbs.len());
     (fb, rbs)
 }
 
+/// glDrawBuffers of colour attachments 0..n of the bound framebuffer object,
+/// where n is more than one: a new object draws to attachment 0 alone (ES 3.0
+/// 4.2.1), so a clear or a draw reaches the others only once they are named.
+fn draw_every_attachment(n: usize) {
+    if n > 1 {
+        let bufs: Vec<GLenum> = (0..n as GLenum).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
+        assert_eq!(draw_buffers(&bufs), GL_NO_ERROR, "glDrawBuffers of {n} attachments");
+    }
+}
+
 /// A bound framebuffer with an 8x8 RGBA8 renderbuffer on each of colour
-/// attachments 0..n.
+/// attachments 0..n, each of them a draw buffer.
 fn framebuffer(n: usize) -> (GLuint, Vec<GLuint>) {
     let rbs: Vec<GLuint> = (0..n).map(|_| renderbuffer(8, 8)).collect();
     let mut fb = 0;
@@ -297,6 +308,7 @@ fn framebuffer(n: usize) -> (GLuint, Vec<GLuint>) {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as GLenum, GL_RENDERBUFFER, *rb);
         }
     }
+    draw_every_attachment(rbs.len());
     (fb, rbs)
 }
 
@@ -342,6 +354,10 @@ fn target_addresses(n: usize) -> Vec<u64> {
 /// count, 3 for the build's own.
 #[cfg(feature = "report-es2")]
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+)]
 fn es2_build_keeps_its_answers() {
     let _g = context_with(0);
     assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Err(GL_INVALID_ENUM));
@@ -360,11 +376,16 @@ fn es2_build_keeps_its_answers() {
 #[cfg(not(feature = "report-es2"))]
 mod es3 {
     use super::*;
-    use yakogl::backend::{GLES_SURF_R32I, GLES_SURF_RGBA16F, GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI};
+    use yakogl::backend::{GLES_SURF_R32I, GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI};
 
     /// The limits are the back end's: 4 with a four-target back end, the
-    /// build's own count (3 on every GPU today) without one.
+    /// build's own count without one (4 on the PowerVR, 3 on the GC7000 and
+    /// the V3D), and 3 with a three-target one.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn the_limits_follow_the_back_end() {
         let _g = context();
         assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(4));
@@ -373,10 +394,14 @@ mod es3 {
         assert_eq!(geti(GL_DRAW_BUFFER0 + 4), Err(GL_INVALID_ENUM), "past GL_MAX_DRAW_BUFFERS");
         backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
         let own = backend::DRAW_TARGETS as GLint;
-        assert_eq!(own, 3);
+        assert_eq!(own, if cfg!(feature = "gpu-powervr") { 4 } else { 3 });
         assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(own));
         assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), Ok(own));
         assert_eq!(geti(GL_DRAW_BUFFER0 + own as GLenum), Err(GL_INVALID_ENUM));
+        backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
+        assert_eq!(geti(GL_MAX_DRAW_BUFFERS), Ok(3));
+        assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), Ok(3));
+        assert_eq!(geti(GL_DRAW_BUFFER0 + 3), Err(GL_INVALID_ENUM));
         backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
     }
 
@@ -404,7 +429,7 @@ mod es3 {
         }
         release(fb, &rbs);
 
-        backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+        backend::HOST_DRAW_TARGETS.store(3, Ordering::Relaxed);
         let (fb, rbs) = framebuffer(0);
         let rb = renderbuffer(8, 8);
         // SAFETY: plain GL call.
@@ -423,7 +448,7 @@ mod es3 {
         let _g = context();
         let (fb, rbs) = framebuffer(4);
         let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3];
-        assert_eq!(draw_buffer_state(), all, "the initial mapping: output i to attachment i");
+        assert_eq!(draw_buffer_state(), all, "what `framebuffer` named");
         assert_eq!(draw_buffers(&[all[0], GL_NONE, all[2], GL_NONE]), GL_NO_ERROR);
         let kept = [all[0], GL_NONE, all[2], GL_NONE];
         assert_eq!(draw_buffer_state(), kept);
@@ -550,6 +575,9 @@ mod es3 {
             }
         }
         assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "ES 3.0 asks nothing of attachment 0");
+        /* a new object draws to attachment 0 alone: all three are named */
+        let named = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
+        assert_eq!(draw_buffers(&named), GL_NO_ERROR);
 
         /* glClear touches the written draw buffers; buffer 0 names an
          * attachment with no image, and writes nothing (ES 3.0 4.2.1) */
@@ -582,20 +610,32 @@ mod es3 {
         assert_eq!(c.clear_target_mask, 2, "draw buffer 2 is target 1");
         assert_eq!(c.targets[1].0, a2, "the named target is attachment 2");
 
-        /* the dropped draw buffer 0: its bit moves out of the list, and the
-         * clear names nothing (`clear_target_mask`'s empty value, bit 7) */
+        /* the dropped draw buffer 0 names no image: ES 3.0 4.2.3 makes the
+         * clear no error and no effect, so the back end gets nothing */
         // SAFETY: four readable floats.
         unsafe { glClearBufferfv(GL_COLOR, 0, red.as_ptr()) };
         assert_eq!(err(), GL_NO_ERROR);
-        let c = seen().pop().expect("the clear reached the back end");
-        assert_eq!(c.clear_target_mask, 1 << 7, "draw buffer 0 is not in the list");
-        assert!(c.targets.iter().all(|t| t.0 != 0), "the list itself is unchanged");
+        assert!(seen().is_empty(), "a clear of a draw buffer with no image reaches no back end");
         release(fb, &rbs);
     }
 
     /* ---- the clear of several mixed attachments: what the back end gets --- */
 
+    /// Four attachments of four formats, the last one cleared as floats:
+    /// RGBA16F, and GL_SRGB8_ALPHA8 in a PowerVR build. There the four must
+    /// fit the pixel's four 32-bit output registers or the framebuffer is
+    /// GL_FRAMEBUFFER_UNSUPPORTED (src/gl/framebuffer.rs
+    /// `pvr_output_budget_ok`, plan #368 item pvr-budget-fb): RGBA16F is a
+    /// pair, five registers with the other three; sRGB beside others is one
+    /// (tests/es3_mrt4_budget_pvr.rs has the over-budget answers).
+    #[cfg(not(feature = "gpu-powervr"))]
     const MIXED: [GLenum; 4] = [GL_RGBA8, GL_RGBA8UI, GL_R32I, GL_RGBA16F];
+    #[cfg(not(feature = "gpu-powervr"))]
+    const MIXED_3_SURF: u8 = yakogl::backend::GLES_SURF_RGBA16F;
+    #[cfg(feature = "gpu-powervr")]
+    const MIXED: [GLenum; 4] = [GL_RGBA8, GL_RGBA8UI, GL_R32I, GL_SRGB8_ALPHA8];
+    #[cfg(feature = "gpu-powervr")]
+    const MIXED_3_SURF: u8 = yakogl::backend::GLES_SURF_SRGB8_A8;
 
     /// ES 3.0 has glColorMask and one scissor box, no per-buffer mask
     /// (glColorMaski is ES 3.2): a clear of several draw buffers carries one
@@ -614,8 +654,13 @@ mod es3 {
     }
 
     /// The four mixed attachments reach the back end as four targets of
-    /// their own formats: float, unsigned, signed and half-float classes.
+    /// their own formats: float, unsigned, signed and half-float (sRGB on
+    /// the PowerVR, `MIXED`) classes.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn mixed_attachments_keep_their_formats() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);
@@ -627,7 +672,7 @@ mod es3 {
         }
         let c = last_clear();
         let formats: Vec<u8> = c.targets.iter().map(|t| t.3).collect();
-        assert_eq!(formats, [GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI, GLES_SURF_R32I, GLES_SURF_RGBA16F]);
+        assert_eq!(formats, [GLES_SURF_RGBA8888, GLES_SURF_RGBA8UI, GLES_SURF_R32I, MIXED_3_SURF]);
         assert!(c.do_clear && c.clear_target_mask == 0, "glClear: every target");
         release(fb, &rbs);
     }
@@ -636,6 +681,10 @@ mod es3 {
     /// all four mixed targets; a box holding the whole target is no scissor;
     /// an empty box clears nothing; the colour is the float glClearColor.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn a_scissored_glclear_of_mixed_attachments() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);
@@ -682,6 +731,10 @@ mod es3 {
     /// handed once, in `clear_color_mask`; with a scissor the box and the
     /// mask travel together; an all-off mask clears nothing.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn a_masked_glclear_of_mixed_attachments() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);
@@ -724,6 +777,10 @@ mod es3 {
     /// integer target gets the integers' bit patterns, two's complement for
     /// the signed one).
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: it draws four targets (mali::backend::DRAW_TARGETS); this test needs a three-target back end"
+    )]
     fn single_buffer_clears_of_mixed_attachments_with_scissor_and_mask() {
         let _g = context();
         let (fb, rbs) = mixed_framebuffer(&MIXED);
@@ -765,7 +822,7 @@ mod es3 {
         assert_eq!(err(), GL_NO_ERROR);
         let c = last_clear();
         assert_eq!(c.clear_target_mask, 1 << 3);
-        assert_eq!((c.targets[3].0, c.targets[3].3), (gpus[3], GLES_SURF_RGBA16F));
+        assert_eq!((c.targets[3].0, c.targets[3].3), (gpus[3], MIXED_3_SURF));
         assert_eq!(c.clear_bits, f.map(f32::to_bits));
 
         // SAFETY: four readable words each.
@@ -897,7 +954,8 @@ mod es3 {
         /// {GL_NONE, GL_NONE, GL_COLOR_ATTACHMENT2} drops two draw buffers
         /// and clears draw buffer 2 onto target 0. The back ends that read
         /// their output registers from output 0 refuse such a draw instead
-        /// (src/pvr, src/v3d, src/mali); the GC7000 draws it
+        /// (src/pvr, src/mali); the V3D 4.2 draws it in draw-buffer order
+        /// (`state::draw_buffer_order`) and the GC7000 draws it
         /// (src/vivante/backend_tests.rs).
         #[test]
         fn a_dropped_draw_buffer_0_hands_the_back_end_one_dense_target() {

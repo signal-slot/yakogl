@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali Valhall: locals indexed at run time (case 80 matdyn)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `bdb7ba7b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: done** (plan #336 `fs-indexlocal`, issue #33): case 80 is
 byte-equal to the reference, section 8. Sections 1-7 are the design as written
 before it. It maps `tools/mali/testdata/other_80_matdyn.expect.json`

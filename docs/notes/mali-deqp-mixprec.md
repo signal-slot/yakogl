@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2 family `mixprec`: "mixes highp and mediump" and "varying load or conversion of a form no reference draws"
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0`, `2a662a66`, `22c527cb`, `cab59ff3`, `7d6f5d4f`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-16. Plan #377 item `study-mixprec` (stage 5, issue #20, NanoPC-T6
 Mali-G610). This is a study only: it changes no code and makes no references.
 Read `docs/notes/mali-precision.md` (Mesa's width rule, part A),
@@ -807,3 +809,88 @@ shader after every NIR pass with the pass's name (in `<out>.stdout`).
   mat4, mat4_mat2, the cube sampler, `uniform_api.random`) go through the
   same code. Their chains are longer (`compare_mat3` is three `compare_vec3`
   products), so a reference is still needed before claiming them.
+
+### 8.2 The 32-bit compares (`lower-mixprec-cmp32`)
+
+Item `lower-mixprec-cmp32` (plan #377), 2026-12-01, on the integration tip
+95f312f6. Host only. It was to apply spike-mixprec-rest4's patch: three
+hunks in `nir_fs.rs` and four test files. The patch was already on the tip
+when the item ran. Plan #402's lower-mixprec3 had landed the same work as
+a263c846, so this item adds no code:
+
+- **Highp compare arm** (`walk_nodes`, the mediump `Flt`/`Fle`/`Feq` arm).
+  A compare whose operands are highp varying lanes (`Fs::hp_lane`) or
+  constants is built with `Fs::op32` on the raw lanes, `FCMP_OR.f32`. It
+  does not go through `fp16_operand`, so the shader is not marked mixed.
+- **`grafted_locals`**: a vector local assigned a whole swizzle of a varying
+  (`varying_swizzle`) is grafted, as well as a single lane.
+- **`swapped_compares`**: a vector `Flt`/`Fle` of two such locals swaps its
+  two varying loads' keys. Mesa loads the first NIR source first
+  (`gt_vec2`, `le_vec2`).
+- **Pins**: `mixprec4` all six byte-equal, `mixprec3` `hp_bvec4`, `mixcol`
+  `hp_bool` (`MATCHED`), and `irindex` `load_vec3_cmp` (`LOWERED`). None is
+  ignored.
+- **Order against later lowerings.** The finished results that have not
+  landed yet (lower-train-4 44a7496c, lower-dynwrite 5bb5da83, lower-vsloop2
+  cab59ff3, mali-train-4 bd2786aa) do not change `grafted_locals`,
+  `swapped_compares` or `order_keys`. Only lower-train-4 touches `nir_fs.rs`,
+  in `vectorise` and `select`. The grafting rule therefore reorders nothing
+  those results add.
+- **Checks** (`host-test,gpu-mali,shaderc-online,no-shader-table`,
+  `--no-fail-fast`):
+  - 93 of the 94 `tests/mali_deqp_*.rs` binaries pass. The one that fails
+    is `mali_deqp_intvalvs` `refusals_pinned`: `rnd75` now stops at "a
+    gl_FragColor lane other than the varying's own lane or a constant".
+    That pin is plan #402's repin-intvalvs (7d6f5d4f), which has not landed
+    yet. It is not part of this family.
+  - `mali_glmark2_corpus` passes against the corpus `run.sh` made from
+    glmark2 22c527cb: 69 shaders, 57 compiled, 24 of 33 scenes
+    compile-clean. `tests/fixtures/mali_glmark2_verdicts.txt` does not move.
+- **Left in `MixedPrecision`:** `mixprec2` ×10; `mixcol` `hp_param`,
+  `hp_seq` and `int_uniform_struct` (highp arithmetic, out-params and struct
+  members meeting mediump; docs/notes/mali-mixprec2-lowering.md); and
+  `irindex` `sqrt_op_value`.
+
+### 8.3 Highp parameters judged as highp locals (`lower-mixprec2-4a`)
+
+Item `lower-mixprec2-4a` (plan #377), 2026-12-02, on the integration tip
+c3f672ec. Host only. It applies spike-mixprec2's patch (step M2-4a of
+docs/notes/mali-mixprec2-lowering.md).
+
+- **The rule** (`FsPrecision::new`, mod.rs). A float parameter declared
+  highp in a mediump ES 1.00 fragment shader no longer sets `mixed` by its
+  declaration. Its name goes into `FsPrecision::highp_locals`, the same
+  four slots the highp locals use, and the walk judges it as one
+  (`highp_locals_copy`): every store to it folds, is a highp varying's
+  island or constants, or is a highp copy of gl_FragCoord. Otherwise the
+  shader is still mixed. An unnamed highp parameter (a prototype's), one
+  past the four slots, a mediump or lowp parameter of a highp shader, and
+  any parameter of an ES 3.00 shader still set `mixed` at the declaration,
+  as before.
+- **Stricter only.** A mediump local with the same name as a highp
+  parameter is judged by `highp_locals_copy` too (the table holds names).
+  That can only refuse more, never compile a shader that was refused.
+- **Pins**:
+  - `mali_deqp_mixprec2` `hp_out_param`
+    (`functions.qualifiers.out_highp_float_fragment`): refused, now
+    byte-equal (`LOWERED`, not ignored).
+  - `mali_deqp_mixres` `hp_inout_param`
+    (`functions.qualifiers.inout_highp_float_fragment`): refused, now
+    byte-equal (`Lowered`, not ignored).
+  - `mali_deqp_mixcol` `hp_param` (`in highp float`) stays refused with
+    the `MixedPrecision` text. spike-mixprec2 found it needs M2-4c (the
+    highp island at fp32), not this step. mali-mixprec2-lowering.md's M2-4a row no longer lists it.
+  - No other ignored `tests/mali_deqp_*.rs` reference changes: running
+    every binary with `--ignored`, with and without the change, gives the
+    same passing set.
+- **Checks** (`host-test,gpu-mali,shaderc-online,no-shader-table`):
+  - all 94 `tests/mali_deqp_*.rs` binaries pass;
+  - `cargo test --lib shaderc::online::mali`: 398 passed;
+  - `mali_glmark2_corpus` passes against the corpus `run.sh` made from
+    glmark2 (`GLMARK2_CORPUS` set, `GM2_WRITE=0`).
+    `tests/fixtures/mali_glmark2_verdicts.txt` and
+    `tools/mali/corpus-verdicts.txt` do not move.
+- **Left in `MixedPrecision`:** `mixprec2` `hp_fract`, `hp_length_vec2`,
+  `hp_sqrt_vec3` and `struct_nested`; `mixcol` `hp_param` and
+  `int_uniform_struct`; the `mixres` `hp_*` shapes still pinned to the text
+  (M2-4c, M2-2).

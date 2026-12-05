@@ -24,9 +24,11 @@
  * Display: LCDIF3 -> PVI -> DW-HDMI -> HDMI PHY, 1920x1200 under Linux. Two
  * nodes describe it: yakogl,imx8mp-lcdif-adopt re-points the layer the crash
  * route leaves running, yakogl,imx8mp-hdmi brings the chain up from cold
- * (driver/docs/x2-hdmi-cold.md). The adopt driver is the default until the
- * cold path is proven on the board; CONFIG_YAKOGL_DRV_DISPLAY_IMX8MP_HDMI=y
- * chooses the cold one.
+ * (driver/docs/x2-hdmi-cold.md). Both are built; the image decides at boot
+ * (CONFIG_YAKOGL_X2_DISPLAY_AUTO, the default): adopt when LCDIF3 scans a
+ * frame buffer (a kexec start), else cold (a U-Boot `go` start), and prints
+ * "x2 display: adopt (...)" or "x2 display: cold (...)".
+ * CONFIG_YAKOGL_X2_DISPLAY_ADOPT=y / _COLD=y force either path.
  */
 
 /dts-v1/;

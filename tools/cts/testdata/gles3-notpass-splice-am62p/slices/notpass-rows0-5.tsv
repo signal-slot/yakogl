@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rows 0-5: build 78a736df, run 2026-12-03
+Fail	dEQP-GLES3.functional.primitive_restart.basic.line_loop.unsigned_byte.draw_elements	synthetic mismatch

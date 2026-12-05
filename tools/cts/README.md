@@ -29,7 +29,7 @@ tools/cts/
   am62p-deqp-images.sh         stage 2, AM62P: one image per line of a filter file
   am62p-full-tree.txt          the whole GLES2 tree for the AM62P, 17 images
   am62p-ms4-tree.txt           the AM62P's 18th image: multisample.* on rgba8888d24s8ms4
-  am62p-gles3-tree.txt         the dEQP-GLES3 tree for the AM62P, 46 images (section 2e)
+  am62p-gles3-tree.txt         the dEQP-GLES3 tree for the AM62P, 49 images (section 2e)
   gen-am62p-gles3-tree.py      writes am62p-gles3-tree.txt; --check is a gate row
   am62p-pixel-cases.txt        the AM62P single-case images of the merged PowerVR pixel causes (9 images, gl_test list in its tail)
   imx8mp-env.sh                sourced by the i.MX8MP build scripts: checks their environment
@@ -38,9 +38,12 @@ tools/cts/
   imx8mp-full-tree.txt         the whole GLES2 tree for the i.MX8MP, 29 entries
   imx8mp-full-tree-29460f96.results.tsv  the committed reference tally of that tree (2026-10-03)
   imx8mp-gltest-build.sh       one gl_test image in the sweep configuration
-  deqp-tree-images.sh          stage 2 for a labelled tree table, one image per row (Pi 4, NanoPC-T6)
+  deqp-tree-images.sh          stage 2 for a labelled tree table, one image per row (Pi 4, NanoPC-T6, Verdin iMX95)
   pi4-deqp-images.sh           stage 2, Pi 4 (deqp-tree-images.sh rpi_4b)
   t6-deqp-images.sh            stage 2, NanoPC-T6 Zephyr (deqp-tree-images.sh nanopc_t6, mali-gles2-tree.txt)
+                               --run: the tree on the board (console from the lease or T6_CONSOLE_CMD, --unattended)
+  t6-console-pty.py            T6_CONSOLE_CMD's bytes as a read-only pty for the T6 runner
+  imx95-deqp-images.sh         stage 2, Verdin iMX95 Zephyr (deqp-tree-images.sh verdin_imx95/mimx9596/a55, mali-gles2-tree.txt)
   pi4-full-tree.txt            the whole GLES2 tree for the Pi 4, 29 images
   pi4-gles3-tree.txt           the whole GLES3 tree for the Pi 4, 91 images
   check-deqp-images.py         do the image recipes still build what conformance needs (2d)
@@ -54,6 +57,7 @@ tools/cts/
   gles3-mustpass.txt           the 42,810 cases of the GLES3 mustpass
   gen-gles3-mustpass.sh        writes gles3-mustpass.txt from a CTS checkout
   deqp-uart-tally.py           a captured console -> per-group tally and names, Lost in capture
+  deqp-precision-values.py     a dEQP log (.qpa or console) -> the out-of-bound got/expected values of builtin_functions.precision cases (`deqp-precision-values-selftest.sh`)
   qpa-from-uart.py             a captured console (DEQP_ECHO_QPA) -> .qpa
   cts-images.py                .qpa -> the result, reference and mask PNGs
   cts_resume.py                which cases still have no result, and why
@@ -69,7 +73,7 @@ tools/cts/
   deqp-es2-programs.sh         every dEQP-GLES2 program of a host v3d run, deduplicated (2b)
 ```
 
-`readme-glmark2-check.py [--readme F] [--results F] [--ref R] [--scenes LIST]` reads the
+`readme-glmark2-check.py [--readme F] [--results F] [--ref R] [--scenes LIST] [--verdicts]` reads the
 glmark2 table of `README.md` and fails (exit 1, one `FAIL:` line each) when a
 board (AM62P, Raspberry Pi 4, i.MX8MP) is missing, the boards name more than
 one commit, the commit is not an ancestor of `--ref` (default `origin/main`;
@@ -85,9 +89,19 @@ form `terrain 250 ms (4 FPS)` match), and the row must cite a record directory
 `records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/` (`<board>` is `pi4`, `imx8mp`
 or `am62p`; `<sha8>` matches the common commit by prefix). A missing or
 non-numeric figure and a missing record directory are one `FAIL:` line each
-naming the board. The gate does
+naming the board. `--verdicts` (off by default) also checks that each of those
+rows states its run outcome (`33 scenes`, `0 failed`, `0 GL errors`,
+`0 out-of-memory`) and a picture verdict for terrain and for refract (checked
+against `glmark2-pictures.txt`, or `not looked at by eye`); the accepted
+wording is in the script's docstring, and each missing item is one
+`FAIL: RESULTS: the <Board> glmark2 row does not state <what>` line. The gate does
 not run it on the live files: `cts-selftest.sh` check 27 runs it on
-`testdata/readme-glmark2/`. Run it by hand before handing in a glmark2 table.
+`testdata/readme-glmark2/`, and `readme-glmark2-verdicts-selftest.sh` runs
+`--verdicts` on the `verdicts-*-RESULTS.md` fixtures there;
+`readme-glmark2-strict-selftest.sh` runs the strict reading (a row's commit is
+its own `main `<sha>``, scene ms outside `at `<other>`` clauses) on the
+`strict-*-RESULTS.md` fixtures. Run it by hand
+before handing in a glmark2 table.
 
 `glmark2-ms.py [--cells] <console log>` reads a glmark2-es2 console log of any
 of the three board images and prints a Markdown table: one row per scene with
@@ -150,8 +164,8 @@ retired Linux pair ran, has no user now.
 tools/cts/cts-build.sh
 ```
 
-Needs a VK-GL-CTS checkout (default `~/com/github/KhronosGroup/VK-GL-CTS`, set
-`CTS=` for another). The script
+Needs a VK-GL-CTS checkout (`CTS=<VK-GL-CTS checkout>`; the script's own
+default is a personal layout path, so set `CTS=`). The script
 
 1. unpacks the Bootlin `aarch64--glibc--stable-2024.05-1` SDK under
    `build/cts/toolchain/` and relocates it. A pruned copy of that SDK without
@@ -197,6 +211,12 @@ board's table (or, on the i.MX8MP, one image with the table and a selector).
   The multisample.* group needs dEQP's 4x multisampled config, a second image
   (`tools/cts/am62p-ms4-tree.txt`, section 2d); the 17 images of the full tree
   run on the single-sampled config, where those 16 cases are NotSupported.
+  A `# image <LABEL>: ... (with CONFIG_PVR_DEQP_MRT4=y)` line builds that row
+  with `-DCONFIG_PVR_DEQP_MRT4=y` (four draw buffers; rows PQ1 and PN1 of
+  `tools/cts/am62p-pixel-cases.txt`); rows without the marker build as before,
+  and `--dry-run` shows the knob as `[CONFIG_PVR_DEQP_MRT4=y]`.
+  `PVR_DEQP_MRT4=1` in the environment gives every row of the run the knob, as if
+  each carried the marker (unset or 0: only the marked rows).
 - **i.MX8M Plus**: section 2c.
 - **Raspberry Pi 4**: section 5.
 
@@ -472,7 +492,10 @@ names a scene whose state changed.
     tools/cts/common-tally.py --gm-picture-lines SRC COLUMN
 
 `--gm-pictures` judges one console against a column (exit 1 unless every
-scene matches, 2 with no picture line). `--gm-picture-lines` prints the
+scene matches, 2 with no picture line) and prints a line per scene, a match
+too ("picture match (crc16 X, as the reference)" when the crc16 is the
+reference's), so its scene lines add up to the summary's scenes count.
+`--gm-picture-lines` prints the
 console's pictures as table lines for COLUMN: a board session runs it on a
 console whose pictures were looked at, and adds the lines to the table. Never
 copy a column from another board: a board's reference is its own run.
@@ -574,6 +597,8 @@ its own directory, links a library that reports ES 3.0
 `android/cts/main/gles3-main-*.txt`. The argument is a substring filter on
 case names, never a command.
 
+`MODULE=gles3 GPU=powervr` also builds the library with `-DYAKOGL_MSAA_FBO=ON` (the crate's `msaa-fbo`, as the AM62P image sets it); no other GPU or module gets it, and a caller's own `-DYAKOGL_MSAA_FBO=` in `LIB_CMAKE_ARGS` wins.
+
 ```sh
 export CTS=<VK-GL-CTS>                                   # checked out at 93bca01, the revision RESULTS.md uses
 python3 $CTS/external/fetch_sources.py                   # once per checkout
@@ -667,27 +692,26 @@ done
 This is the **without** arm: the library as it builds today (`msaa-fbo` off,
 `GL_MAX_SAMPLES` 1).
 
-**With `msaa-fbo`.** The script has no feature switch. A cargo feature reaches
-the host library only through `capi/yakogl_capi.cmake`, which maps CMake
-options to cargo features (`gpu-<GPU>`, `shaderc-online`, `report-es2`,
-`test-knobs`, ...) when `cmake -S <repo> -B <library dir>` configures
-`build/host-deqp/lib[-powervr|-v3d]-es3`. The script passes only
-`-DYAKOGL_OSAL`, `-DYAKOGL_GPU`, `-DYAKOGL_SHADERC`, `-DYAKOGL_REPORT_ES2` and
-`-DYAKOGL_SHARED`, and CMake keeps the other cache entries of an existing build
-directory. So the with arm sets the option that maps to `msaa-fbo` once in that
-library directory, then runs the script (`YAKOGL_MSAA_FBO` is the option in
-`capi/yakogl_capi.cmake` and `CMakeLists.txt`, OFF by default):
+**With `msaa-fbo`.** The feature reaches the host library through the CMake
+option `YAKOGL_MSAA_FBO` (`CMakeLists.txt`, `capi/yakogl_capi.cmake`, OFF by
+default), which the script takes as a library option
+(`--lib-cmake-arg=`, or `LIB_CMAKE_ARGS`; `EXTRA_FEATURES=msaa-fbo` gives the
+same library under another key):
 
 ```sh
-cmake -S . -B build/host-deqp/lib-v3d-es3 -DYAKOGL_MSAA_FBO=ON   # lib-es3, lib-powervr-es3
 GPU=v3d OUT=$PWD/build/host-deqp/msaa-v3d-on-fbo.msaa \
-  tools/cts/host-deqp-run.sh dEQP-GLES3.functional.fbo.msaa.
+  tools/cts/host-deqp-run.sh --lib-cmake-arg=-DYAKOGL_MSAA_FBO=ON \
+  dEQP-GLES3.functional.fbo.msaa.
 ```
 
-Set it back to `OFF` before a without run: the library directory is shared,
-the run directories (`OUT=`) are not. Check that
-`build/host-deqp/lib-*-es3-build.log` shows the feature on cargo's line.
-**Until the back ends read the feature (items after `msaa-feature`) the with run changes nothing.**
+A run with a library option builds its own library directory
+(`build/host-deqp/lib[-powervr|-v3d]-es3-x<cksum>`), so the with arm never
+changes the library of a without run and nothing has to be set back.
+`OUT/commit` records the option (`lib-cmake-args=-DYAKOGL_MSAA_FBO=ON`), and
+the library directory's `CMakeCache.txt` has `YAKOGL_MSAA_FBO:BOOL=ON`.
+`--compare=<the without run's OUT>` prints each case whose status moved.
+All three back ends (`vivante`, `powervr`, `v3d`) report `GL_MAX_SAMPLES` 4
+with it.
 
 **Reading the counts.** Each run ends with `OUT/summary.txt`: the per-group
 table (Pass, Fail, NotSupported, ... per case group, `--by-group 3`) and the
@@ -856,10 +880,103 @@ with `lost=<n>` (rc 4; every other verdict keeps its meaning, and
 `tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt`, the deqp lines of the
 Pi 4 F1 rerun that lost 260 of 1923 cases (self-test and `board_selftest.sh`).
 
+### DK P9 chain
+
+Roadmap P9 (`docs/notes/stm32mp257f-dk-p9.md`): the STM32MP257F-DK's gl_test
+and dEQP-GLES2 sweep, diffed against the i.MX8MP. Each DK run is a one-shot
+that lasts about 20 s (the IWDG resets the board after about 32 s,
+`docs/notes/stm32mp257f-dk-uboot-boot.md` section 9), so the tree runs shard
+by shard; the diff side is host-only. Only `mp2-deqp-sweep.sh` touches a
+board, through the runner.
+
+- `mp2-p9-diff.py` diffs a DK dEQP-GLES2 run against the i.MX8MP baseline:
+  `tools/cts/mp2-p9-diff.py [--baseline results.tsv] [--accepted FILE]
+  [--mustpass FILE] [--report-only] RESULT...` — a RESULT is a DK results.tsv
+  (the per-row form `tools/board.sh` writes, last column the failing names) or
+  a UART log (`deqp: <Status> <case>` lines, read with `deqp-uart-tally.py`'s
+  own parser); several are merged, the last status of a case wins; the
+  defaults are the i.MX8MP files RESULTS.md cites. A failure is any status but
+  Pass, NotSupported, QualityWarning and CompatibilityWarning. Classes
+  `shared`, `new`, `fixed`, `accepted` (an `--accepted` name whose state
+  differs from the baseline) and `missing`, each with a count line and the
+  sorted names; last line `mp2-p9-diff: shared S, new N, fixed F, missing M`;
+  exit 1 when `new` or `missing` is nonzero — unless `--report-only`, which
+  always exits 0 — and 2 on a usage or input error.
+  `mp2_p9_diff_selftest.sh` checks every class on synthetic baselines, tsv
+  rows and logs. No board.
+- `mp2-p9-c3-check.sh [--notes FILE] [--diff-opt OPT]... [LOG...]` is plan
+  #405's acceptance c3 as one command: it runs `mp2-p9-diff.py --report-only`
+  over the shard logs (default `tools/cts/log/*-mp2-gles2-*/s*/shard-*.log`),
+  prints its last line and the last `mp2-p9-diff: ...` line quoted in the
+  notes file (default `docs/notes/stm32mp257f-dk-p9.md`), and ends with
+  `mp2-p9-c3: ok` or `mp2-p9-c3: failed: <what>`: the lines must be equal,
+  and when `missing` is not 0 every missing case must be on a notes line that
+  says "cause". Exit 0 ok, 1 failed, 2 usage. `mp2-p9-notes-check.py` runs
+  the same check as its c3. `mp2_p9_c3_check_selftest.sh` checks it on
+  synthetic logs and notes. No board.
+- `mp2-gltest-diff.py` is the gl_test side: `tools/cts/mp2-gltest-diff.py
+  [--results RESULTS.md] [--set lib.rs] [--expected FILE] [--report-only]
+  RESULT...`, a RESULT a DK gl_test UART log (`gl_test: case N <name>:
+  PASS|FAIL|TIMEOUT|SKIP` verdict lines) or a result list read from one. The
+  baseline is the i.MX8MP gl_test cell of RESULTS.md (the regression set, its
+  skipped case, its flaky cases); `--expected` defaults to
+  `mp2-gltest-expected.txt` (one case number per line, then a `#` reason: the
+  DK's expected differences, currently the Q11 wide-line cases on its
+  WIDELINE_TRIANGLE_EMU core). Classes `new`, `flaky`, `expected`, `stale`
+  (expected but passing), `skipped` and `missing`; last line
+  `mp2-gltest-diff: new N, flaky F, expected E, missing M`; exit 1 when `new`
+  or `missing` is nonzero, unless `--report-only`. `mp2_gltest_diff_selftest.sh`
+  checks every class on synthetic logs. No board.
+- `mp2-deqp-shards.py` splits a case list into shards that fit the 20 s
+  lifetime: `python3 -I tools/cts/mp2-deqp-shards.py <cases> --out DIR
+  [--times times.tsv] [--budget-ms 15000] [--default-ms 100] [--overhead-ms 0]`
+  writes `shard-NNNN.txt` (case names, one per line, in input order) and
+  `manifest.tsv` (a header line, then `index`, `cases`, `est_ms` and `file`
+  per shard). Shards are greedy consecutive slices, so the split is stable:
+  the same inputs give the same bytes; a case that cannot fit the budget alone
+  is an error (exit 1, nothing written). The time table is `name<TAB>ms` rows
+  and can be extracted from an i.MX8MP results file.
+  `mp2_deqp_shards_selftest.sh` checks the fixtures in
+  `testdata/mp2-deqp-shards/` (every case once, every shard inside the budget,
+  the manifest matching the files, two runs equal) and the coverage of the
+  real `gles2-mustpass.txt`. No board.
+- `mp2-deqp-slot.py` reads or writes the case slot of the DK's dEQP image:
+  `show IMAGE` or `write IMAGE --selector N [--table TREE] | --filter
+  '...' | --case-list FILE | --clear [-o OUT]` — the fixed block
+  `driver/samples/zephyr/deqp` carries in `.rodata` (Kconfig `DEQP_CASE_SLOT`),
+  found by its magic and rewritten after the build, since the DK image has no
+  file system and its board layer has no SNVS record; every write is read back
+  and checked. `mp2_deqp_slot_selftest.sh` checks it on a synthetic image. No
+  board.
+- `mp2-deqp-sweep.sh [--dry-run] [--case-list FILE] [--exclude FILE]
+  [--first N] [--last N] [--budget-ms MS] [--times TSV] [--report-only]
+  <zephyr.bin> <outdir>` is the sweep: it expands the case list (default
+  `mp2-deqp-gles2.txt` minus `mp2-deqp-gles2-exclude.txt`, read the way
+  `mp2-deqp-list-check.sh` reads them) to `OUT/cases.txt`, splits it with
+  `mp2-deqp-shards.py`, writes each shard's list into a copy of the image with
+  `mp2-deqp-slot.py` and runs that through `MP2_SWEEP_RUNNER` (default
+  `tools/board-stm32mp2.sh`; `RUN_BOUND=600` or more is the caller's to set
+  for deqp), skips a shard whose log already holds a result line (`--first` /
+  `--last` resume or split a sweep), and ends with `mp2-p9-diff.py` over all
+  the shard logs, given `--exclude` of the exclude file in use (`--exclude`,
+  `MP2_DEQP_EXCLUDE`, or the default one; the 21 names pending Q11 are then
+  "excluded", not "missing") — its exit 1 (new failures, missing cases) is
+  the sweep's; last, `mp2-log-redact-check.sh OUT` runs and a hit fails the
+  sweep (the logs must be redacted before commit).
+  `mp2_deqp_sweep_selftest.sh` runs the chain against a fake runner, no board.
+- `mp2-deqp-compare.py [--strict] [--imx8mp FILE] [--quiet] DK_RESULT...`
+  diffs the DK's per-case dEQP-GLES2 results against the i.MX8MP's failures
+  (the same input forms; `--imx8mp` defaults to the full-tree results.tsv
+  RESULTS.md cites): three sorted lists — DK-only, i.MX8MP-only and common
+  failures — and the last line `mp2-deqp-compare: dk-only N, imx8mp-only M,
+  common K`; exit 0, with `--strict` exit 1 on any DK-only failure, 2 on a
+  usage or input error. `mp2-deqp-compare-selftest.sh` checks it on synthetic
+  inputs. No board.
+
 ## 2e. The AM62P dEQP-GLES3 tree
 
 `am62p-gles3-tree.txt` is generated (`tools/cts/gen-am62p-gles3-tree.py`; `--check`
-is a gate row in `tools/check.sh`) from `gles3-mustpass.txt`: 46 images, every
+is a gate row in `tools/check.sh`) from `gles3-mustpass.txt`: 49 images, every
 mustpass case matched by exactly one line. The board resets the SoC 600 s after
 an image booted (the RTI watchdog, `CONFIG_YAKOGL_AM62P_WDT_SECONDS`, minus the
 boot), so a row's run must end well inside that; the generator keeps each image
@@ -971,7 +1088,7 @@ A console lease's serial MCP server holds the board's serial bridge for the whol
 FEED=$PWD/build/am62p-console                      # any path outside git
 python3 tools/am62p_netboot_uart.py feed "$FEED" <free local port> &   # SIGTERM stops it
 FEED_PID=$!
-export BOARD_UART=127.0.0.1:<free local port>      # board.sh and cts-common.sh read it
+export BOARD_UART=<local-host>:<free local port>      # board.sh and cts-common.sh read it
 # ... run board.sh / cts-common.sh as usual (BOARD_HOST, BOARD_BOOT, ...)
 kill "$FEED_PID"
 ```
@@ -1032,7 +1149,7 @@ It is tracked here so a baseline is reproducible against a fixed list.
 checkout — not the list to use.) The binary knows 19825 cases in all; the
 `accuracy`, `performance` and `stress` groups are outside the mustpass.
 
-## 5. Raspberry Pi 4 (V3D 4.2, Zephyr only)
+## 5. Raspberry Pi 4 (V3D 4.2) and Verdin iMX95 (Mali-G310), Zephyr only
 
 The Pi 4 boots Raspberry Pi OS by default. Each Zephyr image runs once through
 the firmware's tryboot and ends with its PM watchdog reset, which brings the
@@ -1077,7 +1194,7 @@ layout):
 export BOARD_HOST=<user>@<pi4>                 # key login, passwordless sudo (PI4_HOST is read too)
 # the Raspberry Pi Debug Probe; its tty number changes when USB re-enumerates,
 # the by-id name does not
-export BOARD_UART=/dev/serial/by-id/usb-Raspberry_Pi_Debug_Probe__CMSIS-DAP__<serial>-if01
+export BOARD_UART=<probe by-id device path>
 # or the probe behind a serial bridge: its host:port
 # export BOARD_UART=<bridge>:<port>
 # the 1920x720 bar panel (17 fields, as the board's own tryboot.txt had them)
@@ -1092,6 +1209,19 @@ TREE_IMAGE_DIR=build/img tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt rec
 tools/board.sh pi4 diff records/pi4/<earlier tree> records/pi4/<tree>
 ```
 
+**reTerminal (CM4), a second V3D 4.2 runner.** The reTerminal is a Compute
+Module 4 (BCM2711, the same V3D 4.2): it runs the same `rpi_4b` images and the
+same tables (`pi4-full-tree.txt`, `pi4-gles3-tree.txt`) through
+`tools/board.sh reterminal` (alias `cm4`), on the pi4 tryboot path. Its console
+is the farm's `reterminal-console`: the agent copies that transcript into a
+file and `BOARD_UART=file:<path>` reads it (the facts, with the board's boot
+partition, RAM and console route, are in `docs/notes/reterminal-cm4.md`).
+It has no power control: an image that strands the board is a stop, not a
+retry; report it. A session's directory under `tools/cts/log/` is
+`<date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB`, and its records go under
+`records/reterminal/`, each saying it was measured on the reTerminal (CM4).
+Host and console names stay in the environment, never in a file.
+
 The NanoPC-T6's Zephyr tree is built the same way, by the same builder
 (`t6-deqp-images.sh` is `deqp-tree-images.sh nanopc_t6`: `-DYAKOGL_WERROR=ON`,
 and it refuses to start without `driver/src/fw/mali_csffw_blob.h`):
@@ -1102,6 +1232,238 @@ export DEQP_WORK=<stage 1: cts-build-zephyr.sh with BOARD=nanopc_t6>
 tools/cts/t6-deqp-images.sh tools/cts/mali-gles2-tree.txt build/t6-img
 TREE_IMAGE_DIR=build/t6-img tools/board.sh nanopc-t6 tree tools/cts/mali-gles2-tree.txt records/nanopc-t6/<tree>
 ```
+
+On the farm the same tree runs through `t6-deqp-images.sh --run`, which
+takes the board and the console from the leases (`target:nanopc-t6`,
+`target:nanopc-t6-console`) by variable name and needs no person at the
+power switch with `--unattended` (`t6-deqp-images.sh --help` lists every
+variable; no value is printed or written):
+
+```sh
+# the board: BOARD_HOST, else RESOURCE_NANOPC_T6_SSH. The console, the first set of:
+#   T6_CONSOLE_CMD='<a command printing the console bytes>'  (one session for the tree, a read-only pty)
+#   T6_UART / BOARD_UART=<tty> or rfc2217://...              (the adapter, opened per row)
+#   RESOURCE_NANOPC_T6_CONSOLE_HOST/_PORT (or RESOURCE_SERIAL_NANOPC_T6_HOST/_PORT): rfc2217://
+tools/cts/t6-deqp-images.sh --run --unattended tools/cts/mali-gles2-tree.txt build/t6-img <outside-the-checkout>/<tree>
+```
+
+The record directory must lie outside the checkout (the runner's rule).
+Attended runs set `T6_HAND=<name>` instead of `--unattended`, as before.
+Unattended, the script gives `nanopc-t6.sh --go` a `T6_HAND` that says
+nobody is at the switch (`nobody (T6_UNATTENDED=1: ...)`, in each row's
+`record.txt`). A row that does not come back into Armbian ends as a hang or
+reset, the tree stops there (rc 5), and `<tree>/INCOMPLETE.txt` names the
+row (incomplete), the reason, the rows left and the command that resumes
+(the same command: finished rows are skipped; the incomplete row too, until
+its run directory is moved out).
+A refused row (rc 3) stops it the same way; a console whose adapter answers
+"busy" (its one client slot held, e.g. by the farm's own serial console
+server of the lease) is named there. Self-test without a board:
+`tools/cts/t6-deqp-run-selftest.sh` (a fake console through
+`t6-console-pty.py`, a fake `board.sh`; `cts-selftest.sh` check 20c).
+
+The Verdin iMX95's (Mali-G310) tree is the T6's rows, `mali-gles2-tree.txt`
+as it is, built by the same builder (`imx95-deqp-images.sh` is
+`deqp-tree-images.sh verdin_imx95/mimx9596/a55`: `-DYAKOGL_WERROR=ON`, the same
+firmware refusal, the build string `VI95_DEQP_BUILD`). Its stage 1 is its own
+(Cortex-A55 flags), a `deps.toml` entry like the other boards':
+
+```sh
+driver/tools/mkmalifw.sh <mali_csffw.bin>      # the G610's file is the G310's
+tools/cts/deps-env.sh --build DEQP_WORK --board verdin_imx95
+export DEQP_WORK=$(tools/cts/deps-env.sh --layout)/deqp-stage1-verdin_imx95
+tools/cts/imx95-deqp-images.sh tools/cts/mali-gles2-tree.txt build/vi95-img
+```
+
+The image build knows nothing of the boot route (the T6's kexec out of
+Armbian, the Verdin's U-Boot `go`); running the images is the board's run
+script, which has to provide (no `tools/board.sh` entry for the board yet):
+
+- the start: `zephyr.bin` loaded at 0xd0000000 (`zephyr,sram` of
+  `verdin_imx95_mimx9596_a55.dts`, 256 MiB) and entered there as
+  `docs/standalone-boot.md`, "Toradex Verdin iMX95", has it (U-Boot's
+  `dcache off; icache off; go 0xd0000000`); the image's RAM footprint (the
+  AArch64 header's `image_size`, at offset 16 of the file) must fit the
+  256 MiB: 88.8 MiB for gl_test, 191.0 MiB for a dEQP row (`zephyr.bin`
+  4.4 MiB and 12.1 MiB; rows T6S1R08, T6S4R01 and T6S1R06 built on
+  2026-11-21, the same size each);
+- the record: the console (LPUART1, 115200) carries every line, as on the
+  T6. A run ends with `deqp: summary: ...`, `deqp: OK|FAILED (rc=N)`, then
+  the board layer's `deqp: PASS|FAIL`, the `yk-record` line and
+  `verdin_imx95: board: run over: PSCI SYSTEM_RESET at N ms` (gl_test: the
+  same with `gl_test: all: ...` and `gl_test: OK|FAILED (rc=N)`). A hang ends
+  in `verdin_imx95: WDOG3 feeding stopped at ...` and WDOG3's reset within
+  60 s; the lifetime in `verdin_imx95: lifetime over: PSCI SYSTEM_RESET`.
+  The run bound is the image's lifetime plus WDOG3's 60 s: 600 s + 60 s for
+  a dEQP row (`deqp/verdin_imx95.conf`), 300 s + 60 s for gl_test;
+- the reset-surviving record: both images end in the board layer's
+  `board_finish()`, whose `board_sink_store()` is `verdin_imx95_record.c`
+  (`CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM`, on by default): the record's four
+  words go into the BBNSM GPR4..7 over SCMI, and `tools/board.sh imx95`
+  reads them back from Linux (`tools/imx95_bbm_record.sh`); whether they
+  survive the reset is U2 of `docs/notes/pre-study-imx95.md`. The gl_test
+  row checks the sink is linked. A per-case running tally for a console-less run would hang
+  off `deqp_log.c` where the i.MX8M Plus's SNVS tally does
+  (`deqp_snvs_progress`); neither is written here;
+- the image's identity: the `.built` line's `build=` (from
+  `VI95_DEQP_BUILD`), and the `vi95_deqp: build <describe>` line the image
+  prints first (`vi95_gl_test: build ...` for gl_test).
+
+**The Verdin iMX95 dEQP tree by hand (U-Boot `ext4load`, one image per row).**
+No `tools/board.sh` entry runs it; the 76 rows of `mali-gles2-tree.txt` are
+typed at the module's U-Boot prompt on the UART_3 console, the files staged
+and read back over ssh. The session's addresses, the serial device and the
+credentials are environment only (`$VI95_SSH` is the ssh command with host and
+credentials, set by the session; never in a file, a log or a commit).
+
+1. Build, from one origin/main commit only (a detached checkout, section 2d),
+   stage 1 and the images as above: `tools/cts/deps-env.sh --build DEQP_WORK
+   --board verdin_imx95`, then `tools/cts/imx95-deqp-images.sh
+   tools/cts/mali-gles2-tree.txt <img-dir>` (76 rows, the 64 MiB GL carve-out,
+   about 191 MiB of the 256 MiB window). The lifetime is
+   `CONFIG_YAKOGL_BOARD_LIFETIME_S` of `deqp/verdin_imx95.conf`: 600 s per
+   dEQP row, plus WDOG3's 60 s. The console line `verdin_imx95: WDOG3 armed:
+   ... fed until N s of uptime` is the primary source of a row's lifetime;
+   the conf is only the default.
+2. Print the lines of the rows of the session (nothing is run; a row whose
+   image does not fit the window is refused, exit 1):
+
+   ```sh
+   python3 -I tools/cts/imx95-uboot-row.py --storage <dev:part> \
+       --stage <stage-dir>/ [--fs ext4|fat] [--mount <dir>] [--conf <file>] \
+       <img-dir> <LABEL|LABEL-LABEL>...
+   ```
+
+   `--storage` is U-Boot's `<dev:part>` of the file system the module's Linux
+   stages to (the eMMC's root file system); `--stage` is a path on the module
+   (a trailing `/` adds `<LABEL>.bin`, needed for more than one label); a
+   range is two labels with the same prefix (`T6S1R01-T6S1R12`). Per row it
+   prints the host's md5 and sizes, then in this order (`--fs fat` for a FAT
+   boot-files partition prints `fatload mmc <dev:part> 0xd0000000 <name>` with
+   the name relative to the partition: `--stage` must lie under `--mount`,
+   default `/boot`; session S1a's route):
+   - the ssh side: `$VI95_SSH 'rm -f <file>'`, `$VI95_SSH 'cat > <file>' <
+     zephyr.bin`, `$VI95_SSH 'md5sum <file>'`;
+   - the U-Boot side: `ext4load mmc <dev:part> 0xd0000000 <file>`, `md5sum
+     0xd0000000 0x<size>` (both md5s must equal the host's), then
+     `dcache off; icache flush; go 0xd0000000`;
+   - the run bound (lifetime + WDOG3 period) and the undo line.
+3. Per row: stage over ssh, load at the U-Boot prompt, compare the md5, `go`,
+   and keep the console from `go` to the next row's `go` as that row's
+   capture (named after its label). The board comes back to U-Boot or Linux
+   by itself (PSCI SYSTEM_RESET, or WDOG3 within 60 s of a hang). The boot
+   partitions and the boot command are never written. When the row is over,
+   remove the staged file again (`$VI95_SSH 'rm -f <file>'`, the undo line);
+   no staged file stays on the module.
+4. The BBM record (U2): `tools/imx95_bbm_record.sh read` over ssh does not
+   work on the module's Linux (no SCMI raw mode), so a session has no
+   read-back and its `bbm` column is `not-read`. Whether a row passed or hung
+   is decided by the console: the `deqp: summary:` / `deqp: PASS|FAIL` /
+   `yk-record:` / `run over` lines, else `WDOG3 feeding stopped` or `lifetime
+   over`, and the `LM Boot reason` line of the next boot. Time per row: the
+   uptime in the run-over, lifetime-over or feeding-stopped line against the
+   lifetime.
+5. The session's table, then its check (exit 1 on any violation; one OK line
+   per directory):
+
+   ```sh
+   python3 -I tools/cts/imx95-rows-tsv.py --out <logdir>/rows.tsv \
+       --lifetime-s 600 [--seconds LABEL=N] [--bbm-dir <dir>] <captures-dir>
+   python3 -I tools/cts/imx95-rows-tsv.py --check <logdir>
+   ```
+
+   The columns are `row label cases status seconds lifetime_s bbm exit_line`;
+   the status is `done`, `lifetime`, `hang` or `noboot`. `--lifetime-s` is
+   used only for a capture with no `fed until` line, and `--seconds
+   LABEL=N` (host-timed) only for one with no end line; `--map LABEL=FILE`
+   names a capture whatever its file name. Without `--bbm-dir` or `--bbm`
+   every row is `not-read`.
+6. Where it goes: the logs under
+   `tools/cts/log/<date>-imx95-gles2-<Sx>-<sha8>/` (`<Sx>` the session,
+   `<sha8>` the commit the images were built from; redacted before they are
+   committed), the board records under the gitignored
+   `records/verdin-imx95/<YYYYMMDD-HHMM>-<name>-<sha8>/`.
+7. Redaction, before anything is committed under `tools/cts/log/`. The
+   module's own U-Boot prints what the T6's Linux route never showed
+   (`printenv`'s `ethaddr`, `serial#`, `serverip`, `ipaddr`, the Toradex
+   banner's `Serial#`, the module's host name), so each console capture is
+   rewritten and then checked, in this order:
+
+   ```sh
+   python3 -I tools/cts/imx95-redact-check.py --fix <logdir>/console
+   python3 -I tools/cts/imx95-redact-check.py --check <logdir>/console
+   python3 -I tools/cts/mali-slice-redact.py <logdir>
+   python3 -I tools/redact-diff-scan.py origin/main..HEAD
+   ```
+
+   - `imx95-redact-check.py --fix PATH...` rewrites each file (a directory is
+     walked) in place: the values become `<redacted>`, `<serial>`, `<mac>`,
+     `<addr>`, `<addr6>`, `<uart>`, `<home>`, `<host>`, and NUL bytes are
+     removed. `--check PATH...` changes nothing: it prints `path:line:kind`
+     (kinds `env serial somhost mac addr6 addr uart home tailnet secret nul`,
+     never the value) and exits 1 on a hit, 0 when clean, 2 on a usage
+     error or a missing path. A call with no mode flag prints the hits,
+     rewrites nothing and exits 2. After a rewrite `--check` must be clean; a hit
+     then means a rule missed a spelling: fix the line by hand and report
+     the pattern. The UART and home rules take everything up to the next
+     whitespace, a trailing `,` included.
+   - `mali-slice-redact.py [--user NAME] SLICE...` scans every file of the
+     slice, `README.md` and `rows.tsv` included, and prints `REDACT
+     <file>:<line>: <kind>` (ipv4, tailnet, ipv6, mac, userhost, serial-path,
+     uart, usb-serial, uboot-id, ...; never the matched text). Exit 1 on a
+     hit: edit the line (or rerun `imx95-redact-check.py --fix`), never the
+     scanner.
+   - `redact-diff-scan.py origin/main..HEAD` reads only the lines the
+     commit(s) add (ipv4, tailnet-ip, tailnet-dns, tty, mac, credential,
+     private-key) and prints `path:line: class: masked`. Exit 1 on a hit:
+     redact that line and amend the commit; the marker `redact-scan: ok` is
+     for patterns and made-up values, never for a real address or name.
+     Run it once more after the commit (`HEAD~1..HEAD`).
+
+   Their selftests are `imx95-redact-check-selftest.sh` and
+   `mali-slice-redact-selftest.sh`. A host name of the form
+   `verdin-imx95-<hex>` is caught by `imx95-redact-check.py` (somhost) and by
+   `tools/release/redaction-scan.py`, whose `som-serial` class lists the
+   AM62P, i.MX8MP and iMX95 modules.
+
+8. The slice and the diff. `imx95-uart-slice.py` reads the session's
+   `console/<label>.log` and `rows.tsv` and writes, in the same directory,
+   the files `mali-deqp-tally.py`, `mali-family-tree.py` and
+   `mali-fail-triage.py` read (`results.tsv`, `chunks.tsv`, `refusals.tsv`,
+   `refusals/<label>.txt` and, if absent, `meta.txt`, with `os=zephyr`). A
+   case that began and has no result is `Lost` (`chunk-hang`, `chunk-crash`
+   or `not-run`), never `Fail`; a console case of the row's filter that the
+   mustpass list lacks goes to `extra.tsv`. `imx95-t6-diff.py` then lists
+   the cases whose state or refusal differs from the T6's tree at 8ff01055,
+   counted per transition and per cause:
+
+   ```sh
+   python3 -I tools/cts/imx95-uart-slice.py --commit <sha> <logdir>
+   python3 -I tools/cts/imx95-t6-diff.py --markdown --imx95 <logdir> [--imx95 <logdir>]...
+   ```
+
+A FAT boot-files partition (S1a's route) needs `--fs fat`: the file name
+`fatload` takes is relative to the partition, so `--stage` must lie under
+`--mount` (default `/boot`). The example call, for a partition U-Boot sees
+as `0:1`:
+
+```sh
+python3 -I tools/cts/imx95-uboot-row.py --storage 0:1 --stage /boot/ --fs fat <img-dir> <labels>
+```
+
+prints `fatload mmc 0:1 0xd0000000 <LABEL>.bin` at the U-Boot side and keeps
+the full `/boot/<LABEL>.bin` in the ssh lines. The staged files are removed
+again (the `rm -f` line of each row, step 3) and the stock boot files of the
+partition stay unchanged: nothing else on it is written, renamed or listed
+in the boot command.
+
+`imx95-t6-diff.py --tsv` prints the differences as `case`, T6 result,
+iMX95 result (a Lost case reads `Lost`, no header); `imx95-gles2-analyze.sh`
+pipes it into `imx95-g310-cause.py --summary`.
+
+The tools' selftests are `imx95-uboot-row-selftest.sh`,
+`imx95-rows-tsv-selftest.sh`, `imx95-uart-slice-selftest.sh` and
+`imx95-t6-diff-selftest.sh` next to them.
 
 A dEQP image costs its lifetime (`CONFIG_V3D_DEQP_LIFETIME_S`, 240 s) plus
 the boots, whatever its case count: images D and E took 5 min 24 s and
@@ -1190,9 +1552,10 @@ work; `driver/docs/nanopc-t6-mali.md` is the board note. The scripts:
   writes `SLICEDIR/README.md`, `--check` exits 1 unless that file equals the
   output; input with an address or `user@host` is refused (exit 2).
   `mali-slice-readme-selftest.sh` checks it on `testdata/mali-slice-readme/`.
-- `python3 -I mali-rerun-tree.py [--mustpass FILE] [--max N] [--reason R]...
-  SLICE... > rerun.txt`: a tree table (the form of `mali-gles2-tree.txt`,
-  labels `T6RR001`...) of the Lost cases of the slices, once each and in
+- `python3 -I mali-rerun-tree.py [--mustpass FILE] [--max N] [--prefix P]
+  [--reason R]... SLICE... > rerun.txt`: a tree table (the form of `mali-gles2-tree.txt`,
+  labels `T6RR001`..., `I95RR001`... for slices with `board=verdin-imx95`,
+  `--prefix P` overrides; a mix of boards exits 2) of the Lost cases of the slices, once each and in
   mustpass order, for a rerun session read with the runner's `--tree`. A
   `chunk-crash` or `chunk-hang` case is a row of its own; `board-lost` and
   `not-run` cases fill rows of at most `--max` (default 400); `--reason`

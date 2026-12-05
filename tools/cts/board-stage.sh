@@ -10,11 +10,31 @@
 #   tools/cts/board-stage.sh <board> deqp     the whole dEQP-GLES2 tree
 #   tools/cts/board-stage.sh am62p ms4        the AM62P's 4x multisample tree
 #   tools/cts/board-stage.sh am62p gles3      the AM62P's whole dEQP-GLES3 tree
-#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test image (build only)
+#   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test and glmark2 images (build only)
 #   tools/cts/board-stage.sh x2 deqp          the Armadillo-X2's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk common   the STM32MP257F-DK's gl_test image (build only)
 #   tools/cts/board-stage.sh stm32mp257f-dk deqp     the STM32MP257F-DK's dEQP-GLES2 tree image (build only)
+#   tools/cts/board-stage.sh pi5 common   the Raspberry Pi 5's gl_test image (GT), built and run
+#   tools/cts/board-stage.sh pi5 deqp     the Pi 5's dEQP-GLES2 images (tools/cts/pi5-full-tree.txt), built and run
+#
+# The Pi 5 (V3D 7.1, rpi_5, the gpu-v3d71 table its boards/rpi_5.conf selects)
+# is staged as the Pi 4 is: tryboot (no BOARD_BOOT, no clear_stale_once), the
+# lease target:rpi5 (RESOURCE_RPI5_SSH) and target:rpi5-console
+# (RESOURCE_RPI5_CONSOLE_HOST/_PORT), no BOARD_HDMI_TIMINGS (board.sh pi5 has
+# no panel). `common` builds GT with tools/cts/cts-common.sh pi5 (the board71
+# gl_test build line: rpi_5, -DYAKOGL_WERROR=ON) and runs it with TREE_ROWS
+# set to GT's row of common-tree.txt. GM (glmark2) is a named gap: the stage
+# prints why it is neither built nor run (its --off-screen canvas cannot start
+# on a report-es2 build, and the 7.1 table samples no texture yet;
+# docs/notes/rpi5-deqp-glmark2.md section 7, item 5). PI5_COMMON_GM=1 builds
+# and runs GM beside GT (needs GLMARK2_SRC), for the session that lifts the
+# gap. common-tally.py has no pi5 arm: the records are the result.
+# `deqp` builds the images of tools/cts/pi5-full-tree.txt with
+# tools/cts/pi5-deqp-images.sh (deqp-tree-images.sh's rpi_5 arm; stage 1:
+# DEQP_WORK of the rpi_5 layout) into build/deqp/pi5-<sha8> and runs them with
+# `tools/board.sh pi5 tree` into records/pi5/deqp-<sha8>. ms4 and gles3 are
+# refused (exit 2).
 #
 # The STM32MP257F-DK (the name tools/board-stm32mp2.sh prints in its verdict
 # line) is staged as builds only, as x2 is: no board command, no BOARD_HOST,
@@ -53,9 +73,9 @@
 # and the console from the sample's board conf (UART2), written under
 # $IMX8MP_OUT/x2/ (IMX8MP_IMG_OUT) -- an X2 build never writes the Verdin's
 # image directories beside it. The dependency layout is the imx8mp one (the
-# same host entries; GLMARK2_SRC is not read: glmark2 has no Armadillo-X2
-# image, so x2 common builds the gl_test row alone). The images end at
-# $IMX8MP_OUT/x2/gltest-<sha8>, $IMX8MP_OUT/x2/deqp-<sha8> and
+# same host entries; x2 common also reads GLMARK2_SRC: it builds glmark2
+# 800x600, the sample's default 33 scenes, beside gl_test). The images end at
+# $IMX8MP_OUT/x2/gltest-<sha8>, $IMX8MP_OUT/x2/glmark2-<sha8>, $IMX8MP_OUT/x2/deqp-<sha8> and
 # $IMX8MP_OUT/x2/es3-<sha8>; running them is tools/board.sh x2 (a person or
 # the board runner holds the board). x2 gles3 is the whole GLES3 mustpass as
 # one table image (tools/cts/imx8mp-gles3-tree.txt, imx8mp-deqp-build.sh
@@ -64,16 +84,24 @@
 # Verdin), not the layout's DEQP_STAGE1; a missing one stops the stage (exit 2)
 # before any build. ms4 has no X2 tree and is refused (exit 2).
 #
-# <board> is am62p, imx8mp, pi4, x2 or stm32mp257f-dk, as tools/board.sh names them. The images
+# <board> is am62p, imx8mp, pi4, pi5, x2 or stm32mp257f-dk, as tools/board.sh names them. The images
 # are built from HEAD (build/common/<board>-<sha8>, build/deqp/<board>-<sha8>)
-# and the records go to records/<board>/{common,deqp,deqp-ms4}-<sha8>; a run
+# and the records go to records/<board>/{common,deqp,deqp-ms4}-<sha8>; a
+# common run that succeeded also leaves records/<board>/<YYYYMMDD-HHMM>-common-<sha8>/,
+# a hard-linked copy (cp -al) of common-<sha8>/ that a RESULTS.md row can cite
+# (tools/cts/readme-glmark2-check.py accepts only the dated form). Its stamp is
+# the one of the oldest <YYYYMMDD-HHMM>-GM-<x> run directory in the record, else
+# the time the run finished; one that exists is left alone; the stage prints one
+# line naming it. common-<sha8>/ itself is unchanged. A run that
 # that stopped resumes there (board.sh skips a row with a finished run). The
 # common set's build resumes too: a complete image directory is reused, an
 # interrupted one rebuilt (common-images.sh). A killed run can leave a
-# once-*.bin in the board's stage directory (the Verdins' eMMC route); the run
-# removes it before it starts and says so in one line.
+# once-*.bin in the board's stage directory: /var/yakogl, and /boot/yakogl for
+# the Verdin's uboot-mmc route (where tools/board.sh stages, board.sh's own
+# STAGE_DIR, commit fa93db4b). The run removes them before it starts: an UNDO
+# line first, then the names.
 #
-# gles3 on the AM62P builds the 46 images of tools/cts/am62p-gles3-tree.txt
+# gles3 on the AM62P builds the 49 images of tools/cts/am62p-gles3-tree.txt
 # (DEQP_MODULE=gles3, REPORT_ES2 off, each image checked with --gles3) into
 # build/deqp/am62p-gles3-<sha8> and runs `board.sh am62p tree` into
 # records/am62p/deqp-gles3-<sha8>. It needs a gles3 stage 1, which is not the
@@ -89,18 +117,43 @@
 #                     library's default). The arm is named in the build and
 #                     record directories (...-n3d0, ...-n3d1) and in
 #                     <records>/stage-notes.txt, so two arms never mix.
+#   DEQP_PVR_NATIVE_ARRAY  0|1: -DCONFIG_DEQP_PVR_NATIVE_ARRAY=<v> for every image
+#                     (am62p-deqp-images.sh's arm; unset: the library's default).
+#                     Named in the build and record directories (...-narr0,
+#                     ...-narr1) after any -n3d and before any -idiv, and in
+#                     stage-notes.txt (...-n3d1-narr1-idiv1).
 #   DEQP_PVR_INSTANCE_DIVISOR  0|1: -DCONFIG_YAKOGL_PVR_INSTANCE_DIVISOR=y/n for
 #                     every image (zephyr/Kconfig, the crate's
 #                     pvr-instance-divisor feature; unset: n, the software
 #                     path). Like native 3D, the arm is named in the build and
 #                     record directories (...-idiv1) and in stage-notes.txt;
 #                     with both arms set the suffix is ...-n3d1-idiv1.
+#   YAKOGL_MSAA_FBO   0|1: am62p-deqp-images.sh's arm, -DCONFIG_YAKOGL_MSAA_FBO=n/y
+#                     for every image (the crate's msaa-fbo feature, GL_MAX_SAMPLES
+#                     4 on the PowerVR; unset: y, the gles3 images' default). Named
+#                     last in the build and record directories (...-msaa0,
+#                     ...-n3d1-idiv1-msaa1) and in stage-notes.txt.
 #   BOARD_STAGE_DRY_RUN=1  print the commands, the rows and the directories,
-#                     build and run nothing (needs no deps layout or board)
+#                     build and run nothing (needs no deps layout or board);
+#                     it also names the directory a killed run's stale
+#                     once-*.bin are looked for (below, board_stage_dir);
+#                     for every board and set, it stops before the layout,
+#                     the firmware copy, the lease, ssh and any build. For
+#                     am62p gles3 it prints the same command lines (with
+#                     their environment) as the real run, and lists the
+#                     images with DEQP_MODULE=gles3 (the mustpass scoping
+#                     the build does: a row it would refuse fails the dry
+#                     run); tools/cts/board-stage-dryrun-selftest.sh checks it
+#   RUN_BOUND, RETURN_BOUND, BOARD_MUSTPASS  am62p gles3: passed to board.sh
+#                     tree, default 900, 240 and tools/cts/gles3-mustpass.txt
+#                     (the capture outlasts the 600 s RTI watchdog's reset,
+#                     docs/notes/pvr-3d-mipmap-hang.md section 8; board.sh's
+#                     own defaults are 780/180 and the GLES2 list), printed on
+#                     the board.sh line and kept in stage-notes.txt
 #
 # The board, from the environment (a farm stage gets it from its leases):
 #   BOARD_HOST   user@host of the board's Linux; else RESOURCE_<B>_SSH, the
-#                stage's lease of target:<b> (B = AM62P, IMX8MP, RPI4)
+#                stage's lease of target:<b> (B = AM62P, IMX8MP, RPI4, RPI5)
 #   BOARD_UART   host:port of the console's serial bridge (AM62P, Pi 4); else
 #                RESOURCE_<B>_CONSOLE_HOST:RESOURCE_<B>_CONSOLE_PORT, the
 #                lease of target:<b>-console
@@ -114,37 +167,88 @@
 # with them (the generated shader tables are committed).
 set -uo pipefail
 
-# clear_stale_once: remove the one-shot images an earlier, killed run left in
-# the board's stage directory (board.sh would refuse the run, or a later boot
-# could pick one up). One line says what went. Needs BOARD_HOST.
-STAGE_DIR=/var/yakogl
+# board_stage_dir: set STAGE_DIR for this board and route the way
+# tools/board.sh sets its own STAGE_DIR (tools/board.sh lines 2185-2191,
+# commit fa93db4b): imx8mp with BOARD_BOOT=uboot-mmc (unset here: the
+# BOARD_BOOT:-uboot-mmc export further down this file, the export every
+# non-Pi 4 stage runs under)
+# stages the run family's one-shot images under /boot/yakogl; every other
+# board and route keeps /var/yakogl (am62p's uboot-mmc staging too: board.sh
+# keys the /boot choice on imx8mp alone). STAGE_DIR_RUNNER_OWNED mirrors
+# board.sh's STAGE_BOOT there: /boot/yakogl is made by each run and rmdir'd
+# again, and board.sh refuses a run when a /boot/yakogl exists at all (a
+# leftover, board.sh line 2205) -- clearing the wrong directory leaves the
+# run blocked. /var/yakogl is the board's own directory and is never removed.
+board_stage_dir() {
+    STAGE_DIR=/var/yakogl
+    STAGE_DIR_RUNNER_OWNED=0
+    if [ "${board:-}" = imx8mp ] && [ "${BOARD_BOOT:-uboot-mmc}" = uboot-mmc ]; then
+        STAGE_DIR=/boot/yakogl STAGE_DIR_RUNNER_OWNED=1
+    fi
+}
+# clear_stale_once: remove the one-shot images (and their .part halves) an
+# earlier, killed run left in the stage directory board_stage_dir names
+# (board.sh would refuse the run, or a later boot could pick one up). An
+# UNDO line precedes every removal, in tools/board.sh's style (its
+# uboot-mmc:disarm); then one line names what went. In the runner-owned
+# /boot/yakogl case the empty directory goes too: a leftover one, even with
+# nothing in it, is what board.sh's refusal reads. Needs BOARD_HOST; an
+# unreachable board says nothing (as before).
 clear_stale_once() {
-    local gone
-    gone=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
-        "sudo -n sh -c 'ls $STAGE_DIR/once-*.bin 2>/dev/null; rm -f $STAGE_DIR/once-*.bin'" < /dev/null 2>/dev/null |
-        sed 's|.*/||' | paste -sd' ' -)
-    if [ -n "$gone" ]; then
-        echo "board-stage.sh: removed stale one-shot image(s) from $STAGE_DIR: $gone"
+    board_stage_dir
+    local probe line leftovers gone dir_there=0 names=()
+    probe=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+        "sudo -n sh -c 'test -d $STAGE_DIR && echo DIR_PRESENT; ls $STAGE_DIR/once-*.bin $STAGE_DIR/once-*.bin.part 2>/dev/null; :'" < /dev/null 2>/dev/null)
+    while read -r line; do
+        case "$line" in
+        DIR_PRESENT) dir_there=1 ;;
+        '') ;;
+        *) names+=("${line##*/}") ;;
+        esac
+    done <<< "$probe"
+    gone="${names[*]:-}"
+    if [ -z "$gone" ] && { [ "$STAGE_DIR_RUNNER_OWNED" = 0 ] || [ "$dir_there" = 0 ]; }; then
+        return 0   # the runner left nothing here
+    fi
+    leftovers=
+    if [ "$STAGE_DIR_RUNNER_OWNED" = 1 ]; then
+        echo "UNDO: nothing to undo: this removes the runner's own $STAGE_DIR/once-*.bin (and .part) and (if empty) $STAGE_DIR"
+        leftovers=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+            "sudo -n sh -c 'rm -f $STAGE_DIR/once-*.bin $STAGE_DIR/once-*.bin.part; rmdir $STAGE_DIR 2>/dev/null; ls $STAGE_DIR 2>/dev/null'" < /dev/null 2>/dev/null) || leftovers=
+    else
+        echo "UNDO: nothing to undo: this removes the runner's own $STAGE_DIR/once-*.bin"
+        ssh -o BatchMode=yes -o ConnectTimeout=10 "$BOARD_HOST" \
+            "sudo -n sh -c 'rm -f $STAGE_DIR/once-*.bin'" < /dev/null 2>/dev/null || :
+    fi
+    [ -n "$gone" ] && echo "board-stage.sh: removed stale one-shot image(s) from $STAGE_DIR: $gone"
+    if [ "$STAGE_DIR_RUNNER_OWNED" = 1 ]; then
+        if [ -z "$leftovers" ]; then
+            echo "board-stage.sh: removed the empty leftover stage directory $STAGE_DIR"
+        else
+            echo "board-stage.sh: $STAGE_DIR still holds: $(paste -sd' ' <<<"$leftovers") (not the runner's own files: remove them by hand; tools/board.sh refuses the run while $STAGE_DIR exists)"
+        fi
     fi
     return 0
 }
 # needed_deps <layout> <what> [board]: the deps.toml entries a stage reads,
 # one per line. Read from what the builders take from the environment:
 #   every image   the west workspace (cts-build-zephyr.sh, common-images.sh)
-#   common        the glmark2 source (common-images.sh; not board x2 or the DK:
-#                 glmark2 has no image for either, they build gl_test alone)
+#   common        the glmark2 source (common-images.sh, and board x2's glmark2 image; not the DK:
+#                 glmark2 has no image for either, they build gl_test alone; not
+#                 pi5 unless PI5_COMMON_GM=1: GM is its named gap)
 #   am62p         the PowerVR firmware header (copied below, never committed)
 #   imx8mp        IMX8MP_OUT, the image directory of imx8mp-env.sh (board x2
 #                 uses the same layout: its images go to $IMX8MP_OUT/x2/; not
 #                 the DK: its image goes under build/common/)
-#   deqp, ms4     stage 1: DEQP_WORK (am62p, pi4) or DEQP_STAGE1 (imx8mp, x2)
+#   deqp, ms4     stage 1: DEQP_WORK (am62p, pi4, pi5) or DEQP_STAGE1 (imx8mp, x2)
 #   gles3         DEQP_WORK on the am62p (its gles3 stage 1 sits beside it);
 #                 not board x2: its stage 1 is DEQP_STAGE1_GLES3, no deps.toml
 #                 entry (default under IMX8MP_OUT), checked by the stage itself
 needed_deps() {
     local layout=$1 what=$2 board=${3:-}
     printf '%s\n' ZEPHYR_WS WEST_VENV ZEPHYR_SDK_INSTALL_DIR
-    [ "$what" = common ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ] && echo GLMARK2_SRC
+    [ "$what" = common ] && [ "$board" != stm32mp257f-dk ] &&
+        { [ "$board" != pi5 ] || [ "${PI5_COMMON_GM:-0}" = 1 ]; } && echo GLMARK2_SRC
     [ "$layout" = am62p ] && echo PVR_FW_BLOB
     [ "$layout" = imx8mp ] && [ "$board" != stm32mp257f-dk ] && echo IMX8MP_OUT
     if [ "$what" != common ] && ! { [ "$what" = gles3 ] && [ "$board" = x2 ]; }; then
@@ -176,9 +280,34 @@ check_deps() {
     [ -z "$check" ] || printf '%s\n' "$check" >&2
     return 1
 }
+# lossy_check REC...: tools/cts/board-stage-lossy.py over a tree record the stage
+# just ran; exit 1 (a done_lossy row) or 2 (unreadable record) fails the stage
+# with that code. Its row lines go to stdout, its summary to stderr.
+lossy_check() {
+    python3 -I "$(dirname "${BASH_SOURCE[0]}")/board-stage-lossy.py" "$@"
+    local rc=$?
+    [ "$rc" = 0 ] || { echo "board-stage.sh: tree record has done_lossy rows or is unreadable (board-stage-lossy.py exit $rc)" >&2; exit "$rc"; }
+}
+# dated_record REC: the citable twin of a common record. REC is
+# records/<board>/common-<H8>; the twin is records/<board>/<stamp>-common-<H8>
+# (cp -al), stamp from the oldest GM run directory in REC, else the clock.
+# Prints one line; an existing twin is left alone.
+dated_record() {
+    local rec=${1%/} gm stamp dated
+    [ -d "$rec" ] || { echo "board-stage.sh: no record $rec to date" >&2; return 1; }
+    gm=$(find "$rec" -mindepth 1 -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]-GM-*' -printf '%f\n' | sort | head -n 1)
+    if [ -n "$gm" ]; then stamp=${gm:0:13}; else stamp=$(date +%Y%m%d-%H%M); fi
+    dated=$(dirname "$rec")/$stamp-$(basename "$rec")
+    if [ -e "$dated" ]; then
+        echo "board-stage.sh: dated record $dated exists, left alone"
+    else
+        cp -al "$rec" "$dated" || return 1
+        echo "board-stage.sh: dated record $dated"
+    fi
+}
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -186,6 +315,7 @@ case "$board" in
 am62p) layout=am62p key=AM62P ;;
 imx8mp) layout=imx8mp key=IMX8MP ;;
 pi4) layout=rpi_4b key=RPI4 ;;
+pi5) layout=rpi_5 key=RPI5 ;;   # V3D 7.1: tryboot like the Pi 4; images tools/cts/pi5-full-tree.txt
 x2) layout=imx8mp key=X2 ;;   # same host dependency layout as the Verdin (imx8mp-env.sh)
 stm32mp257f-dk) layout=imx8mp key=DK ;;   # the three zephyr entries only (needed_deps); build only, like x2
 *) usage ;;
@@ -195,7 +325,28 @@ if [ "$board" = stm32mp257f-dk ]; then
 fi
 case "$what" in common | deqp) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
+    [ "$board" = pi5 ] && die "$what is not staged for the pi5: only 'common' (gl_test; glmark2 a named gap) and 'deqp' (tools/cts/pi5-full-tree.txt)"
     [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || die "$what is the AM62P's tree only" ;; *) usage ;; esac
+
+# dry run: name the directory a killed run's stale once-*.bin are looked for,
+# before the layout and the board are read (board_stage_dir's rule is the one
+# clear_stale_once uses, derived from tools/board.sh lines 2185-2191). The x2
+# and DK stages clear nothing (they run no board, header); the Pi 4 stages
+# nothing on its eMMC (tryboot).
+if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ] && [ "$board" != x2 ] && [ "$board" != stm32mp257f-dk ]; then
+    if [ "$board" = pi4 ]; then
+        echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 4 boots by tryboot, nothing is staged on its eMMC"
+    elif [ "$board" = pi5 ]; then
+        echo "board-stage.sh: dry run: no stale one-shot images to clear: the Pi 5 boots by tryboot, nothing is staged on its eMMC"
+    else
+        board_stage_dir
+        if [ "$STAGE_DIR_RUNNER_OWNED" = 1 ]; then
+            echo "board-stage.sh: dry run: stale one-shot images would be looked for in $STAGE_DIR (imx8mp with BOARD_BOOT=uboot-mmc: tools/board.sh stages there; an empty leftover $STAGE_DIR is removed too, board.sh refusing the run while it exists)"
+        else
+            echo "board-stage.sh: dry run: stale one-shot images would be looked for in $STAGE_DIR (tools/board.sh's default stage directory, the board's own: it is never removed)"
+        fi
+    fi
+fi
 
 cd "$(git rev-parse --show-toplevel)" || die "not in the repository"
 H8=$(git rev-parse --short=8 HEAD)
@@ -208,23 +359,105 @@ if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
     0 | 1) arm=-n3d$DEQP_PVR_NATIVE_3D ;;
     *) die "DEQP_PVR_NATIVE_3D must be 0 or 1, not '$DEQP_PVR_NATIVE_3D'" ;;
     esac
+    case "${DEQP_PVR_NATIVE_ARRAY:-}" in
+    '') ;;
+    0 | 1) arm=$arm-narr$DEQP_PVR_NATIVE_ARRAY ;;
+    *) die "DEQP_PVR_NATIVE_ARRAY must be 0 or 1, not '$DEQP_PVR_NATIVE_ARRAY'" ;;
+    esac
     case "${DEQP_PVR_INSTANCE_DIVISOR:-}" in
     '') ;;
     0) arm=$arm-idiv0 ;;
     1) arm=$arm-idiv1 ;;
     *) die "DEQP_PVR_INSTANCE_DIVISOR must be 0 or 1, not '$DEQP_PVR_INSTANCE_DIVISOR'" ;;
     esac
+    # last: am62p-gles3-preflight.sh accepts the arms in this order only
+    case "${YAKOGL_MSAA_FBO:-}" in
+    '') ;;
+    0 | 1) arm=$arm-msaa$YAKOGL_MSAA_FBO ;;
+    *) die "YAKOGL_MSAA_FBO must be 0 or 1, not '$YAKOGL_MSAA_FBO'" ;;
+    esac
     G3_BUILD=build/deqp/am62p-gles3-$H8$arm
     G3_REC=records/am62p/deqp-gles3-$H8$arm
     G3_TREE=tools/cts/am62p-gles3-tree.txt
+    # The two commands' environments, built once here: the dry run prints (and
+    # lists the images with) exactly the words the real run prints and runs.
+    # BOARD_MUSTPASS: board.sh's tally reads the GLES2 list unless told.
+    # RUN_BOUND/RETURN_BOUND: the capture must outlast the RTI watchdog's reset
+    # at 600 s (docs/notes/pvr-3d-mipmap-hang.md section 8; board.sh's own
+    # dEQP default 780/180 is shorter); the caller's values win.
+    G3_MUSTPASS=${BOARD_MUSTPASS:-tools/cts/gles3-mustpass.txt}
+    G3_RUN_BOUND=${RUN_BOUND:-900} G3_RETURN_BOUND=${RETURN_BOUND:-240}
+    # (the arms always, empty when unset: am62p-deqp-images.sh reads empty as unset)
+    G3_IMG_ENV=(DEQP_MODULE=gles3 "YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-}" "DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-}"
+        "DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-}")
+    [ -z "${DEQP_PVR_NATIVE_ARRAY:-}" ] || G3_IMG_ENV+=("DEQP_PVR_NATIVE_ARRAY=$DEQP_PVR_NATIVE_ARRAY")
+    [ -z "${TREE_ROWS:-}" ] || G3_IMG_ENV+=("TREE_ROWS=$TREE_ROWS")
+    G3_BOARD_ENV=("BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}" "BOARD_MUSTPASS=$G3_MUSTPASS"
+        "RUN_BOUND=$G3_RUN_BOUND" "RETURN_BOUND=$G3_RETURN_BOUND" "TREE_IMAGE_DIR=$G3_BUILD" "TREE_TAG=$H8")
+    [ -z "${TREE_ROWS:-}" ] || G3_BOARD_ENV+=("TREE_ROWS=$TREE_ROWS")
+    # TREE_ROWS resumes: keep the rows already in build.out
+    G3_REDIR='>'
+    [ -z "${TREE_ROWS:-}" ] || G3_REDIR='>>'
+    g3_img_line() { echo "board-stage.sh\$ ${G3_IMG_ENV[*]} DEQP_WORK=$1 tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8 $G3_REDIR $G3_BUILD/build.out"; }
+    g3_board_line() { echo "board-stage.sh\$ ${G3_BOARD_ENV[*]} tools/board.sh am62p tree $G3_TREE $G3_REC"; }
     if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
         echo "board-stage.sh: am62p gles3 at $H8 (dry run: nothing is built or run)"
-        echo "native 3D: ${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}  instance divisors: ${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}  rows: ${TREE_ROWS:-all}"
-        echo "board-stage.sh\$ DEQP_MODULE=gles3 DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-} DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-} DEQP_WORK=${GLES3_WORK:-<DEQP_WORK>-gles3} tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8"
-        tools/cts/am62p-deqp-images.sh --dry-run "$G3_TREE" "$G3_BUILD" "$H8" | sed 's/^/  /'
-        echo "board-stage.sh\$ TREE_IMAGE_DIR=$G3_BUILD TREE_TAG=$H8 tools/board.sh am62p tree $G3_TREE $G3_REC"
+        echo "native 3D: ${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}  instance divisors: ${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}  msaa-fbo: ${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}  rows: ${TREE_ROWS:-all}"
+        [ -z "${DEQP_PVR_NATIVE_ARRAY:-}" ] || echo "native array: $DEQP_PVR_NATIVE_ARRAY"
+        echo "run bound: $G3_RUN_BOUND s  return bound: $G3_RETURN_BOUND s  mustpass: $G3_MUSTPASS"
+        g3_img_line "${GLES3_WORK:-<DEQP_WORK>-gles3}"
+        # the listing scopes each row to the mustpass as the build does; a row
+        # the build would refuse (or a bad TREE_ROWS) fails the dry run too
+        env "${G3_IMG_ENV[@]}" tools/cts/am62p-deqp-images.sh --dry-run "$G3_TREE" "$G3_BUILD" "$H8" | sed 's/^/  /' ||
+            die "the image listing failed (above): the real run would build nothing"
+        g3_board_line
         exit 0
     fi
+fi
+
+# pi5 common: the labels and rows of common-tree.txt it builds and runs. GT
+# alone unless PI5_COMMON_GM=1; GM is then a named gap, printed by
+# pi5_gm_gap in the dry run and the real run alike (never a silent skip).
+if [ "$board" = pi5 ] && [ "$what" = common ]; then
+    case "${PI5_COMMON_GM:-0}" in 0 | 1) ;; *) die "PI5_COMMON_GM must be 0 or 1, not '$PI5_COMMON_GM'" ;; esac
+    PI5_LABELS=() PI5_ROWS= i=0
+    for l in $(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' tools/cts/common-tree.txt); do
+        if [ "$l" != GM ] || [ "${PI5_COMMON_GM:-0}" = 1 ]; then
+            PI5_LABELS+=("$l") PI5_ROWS=${PI5_ROWS:+$PI5_ROWS,}$i
+        fi
+        i=$((i + 1))
+    done
+    [ ${#PI5_LABELS[@]} -gt 0 ] || die "tools/cts/common-tree.txt has no row the pi5 stage builds"
+    [ "${PI5_COMMON_GM:-0}" = 1 ] && PI5_ROWS=   # every row: board.sh's own TREE_ROWS unset
+fi
+pi5_gm_gap() {
+    if [ "${PI5_COMMON_GM:-0}" = 1 ]; then
+        echo "board-stage.sh: pi5 common: GM (glmark2) is built and run (PI5_COMMON_GM=1)"
+    else
+        echo "board-stage.sh: pi5 common: gap: GM (glmark2) is not built or run: its rpi_5 image links -Werror, but its --off-screen canvas cannot start on a report-es2 build (no GL_OES_depth24: DepthFormat GL_NONE) and the 7.1 table samples no texture yet (P10); docs/notes/rpi5-deqp-glmark2.md section 7, item 5. PI5_COMMON_GM=1 builds and runs it"
+    fi
+}
+
+# pi5: its dry run lists the images and the board.sh commands before the
+# layout is read (as the x2 one below): nothing is built, no board is touched,
+# no deps needed. common is the gl_test image of tools/cts/common-tree.txt
+# (and glmark2 with PI5_COMMON_GM=1), deqp the dEQP-GLES2 images of
+# tools/cts/pi5-full-tree.txt (stage 1: DEQP_WORK of the rpi_5 layout).
+if [ "$board" = pi5 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
+    echo "board-stage.sh: pi5 $what at $H8 (dry run: nothing is built or run)"
+    case "$what" in
+    common)
+        pi5_gm_gap
+        echo "board-stage.sh\$ tools/cts/cts-common.sh pi5 build build/common/pi5-$H8 ${PI5_LABELS[*]}"
+        tools/cts/cts-common.sh --dry-run pi5 build "build/common/pi5-$H8" "${PI5_LABELS[@]}" | sed 's/^/  /' || exit $?
+        echo "board-stage.sh\$ env TREE_ROWS=$PI5_ROWS tools/cts/cts-common.sh pi5 run build/common/pi5-$H8 records/pi5/common-$H8"
+        echo "  -> TREE_ROWS=$PI5_ROWS TREE_IMAGE_DIR=build/common/pi5-$H8 tools/board.sh pi5 tree tools/cts/common-tree.txt records/pi5/common-$H8 (rows: ${PI5_LABELS[*]}; the tally is not run: common-tally.py has no pi5 arm)" ;;
+    deqp)
+        echo "board-stage.sh\$ tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt build/deqp/pi5-$H8"
+        tools/cts/pi5-deqp-images.sh --dry-run tools/cts/pi5-full-tree.txt "build/deqp/pi5-$H8" | sed 's/^/  /' || exit $?
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/pi5-$H8 tools/board.sh pi5 tree tools/cts/pi5-full-tree.txt records/pi5/deqp-$H8" ;;
+    esac
+    exit 0
 fi
 
 # x2: its dry run names the X2 outputs before the layout is read (as the
@@ -233,9 +466,11 @@ if [ "$board" = x2 ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh: x2 $what at $H8 (dry run: nothing is built; the x2 stage runs no board)"
     case "$what" in
     common)
-        echo "board-stage.sh: x2 common builds the gl_test image alone: glmark2 has no Armadillo-X2 image"
+        echo "board-stage.sh: x2 common builds the gl_test and the glmark2 image (800x600, 33 scenes; needs GLMARK2_SRC)"
         echo "board-stage.sh\$ IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh gltest-$H8 0"
-        echo "  -> \$IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
+        echo "  -> \$IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")"
+        echo "board-stage.sh\$ west build -p always -b armadillo_x2/mimx8ml8/a53 -d \$IMX8MP_OUT/x2/glmark2-$H8 driver/samples/zephyr/glmark2 -- -DGLMARK2_SRC=\$GLMARK2_SRC -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y"
+        echo "  -> \$IMX8MP_OUT/x2/glmark2-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
     deqp)
         echo "board-stage.sh\$ IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh deqp-$H8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt"
         echo "  -> \$IMX8MP_OUT/x2/deqp-$H8/zephyr/zephyr.bin (arms WDOG1: \"gc_wdog_arm: armed\")" ;;
@@ -269,6 +504,34 @@ if [ "$board" = stm32mp257f-dk ] && [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     echo "board-stage.sh\$ west build -p always -b stm32mp257f_dk/stm32mp257fxx/a35 -d $DK_BUILD driver/samples/zephyr/$DK_SAMPLE -- -DZEPHYR_MODULES=<modules> -DYAKOGL_DIR=\$PWD ${DK_ARGS[*]}"
     echo "  -> $DK_BUILD/zephyr/zephyr.bin (arms OP-TEE's watchdog: \"gc_wdog_arm: armed\")"
     [ "$what" = deqp ] && echo "  limits: zephyr.bin <= $DK_BIN_MAX bytes (bootfs), footprint inside $(printf '0x%x..0x%x' $DK_WIN_LO $DK_WIN_HI) (exit 2 when broken)"
+    exit 0
+fi
+
+# every other dry run (am62p common|deqp|ms4, imx8mp, pi4): the commands, and
+# stop before the layout is read. Past this point the stage copies the
+# firmware header into driver/, reads the board's lease, removes stale
+# one-shot images over ssh (clear_stale_once), builds and runs the board.
+if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
+    echo "board-stage.sh: $board $what at $H8 (dry run: nothing is built or run, no board is reached)"
+    case "$board:$what" in
+    *:common)
+        echo "board-stage.sh\$ tools/cts/cts-common.sh $board build build/common/$board-$H8"
+        echo "board-stage.sh\$ tools/cts/cts-common.sh $board run build/common/$board-$H8 records/$board/common-$H8" ;;
+    am62p:deqp)
+        echo "board-stage.sh\$ tools/cts/am62p-deqp-images.sh tools/cts/am62p-full-tree.txt build/deqp/am62p-$H8 $H8 > build/deqp/am62p-$H8/build.out"
+        tools/cts/am62p-deqp-images.sh --dry-run tools/cts/am62p-full-tree.txt "build/deqp/am62p-$H8" "$H8" | sed 's/^/  /' || die "the image listing failed (above)"
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/am62p-$H8 TREE_TAG=$H8 tools/board.sh am62p tree tools/cts/am62p-full-tree.txt records/am62p/deqp-$H8" ;;
+    am62p:ms4)
+        echo "board-stage.sh\$ tools/cts/am62p-deqp-images.sh tools/cts/am62p-ms4-tree.txt build/deqp/am62p-ms4-$H8 > build/deqp/am62p-ms4-$H8/build.out"
+        tools/cts/am62p-deqp-images.sh --dry-run tools/cts/am62p-ms4-tree.txt "build/deqp/am62p-ms4-$H8" | sed 's/^/  /' || die "the image listing failed (above)"
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/am62p-ms4-$H8 tools/board.sh am62p tree tools/cts/am62p-ms4-tree.txt records/am62p/deqp-ms4-$H8" ;;
+    imx8mp:deqp)
+        echo "board-stage.sh\$ tools/cts/imx8mp-deqp-build.sh deqp-$H8 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt"
+        echo "board-stage.sh\$ TREE_IMAGE=\$IMX8MP_OUT/deqp-$H8/zephyr/zephyr.bin tools/board.sh imx8mp tree tools/cts/imx8mp-full-tree.txt records/imx8mp/deqp-$H8" ;;
+    pi4:deqp)
+        echo "board-stage.sh\$ tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt build/deqp/pi4-$H8"
+        echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/pi4-$H8 tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt records/pi4/deqp-$H8" ;;
+    esac
     exit 0
 fi
 
@@ -306,11 +569,11 @@ else
         export BOARD_UART=${BOARD_UART:-}
         [ -n "$BOARD_UART" ] || die "no console: set BOARD_UART, or lease target:$board-console ($chost, $cport)"
     fi
-    [ "$board" = pi4 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
+    [ "$board" = pi4 ] || [ "$board" = pi5 ] || export BOARD_BOOT=${BOARD_BOOT:-uboot-mmc}
     if [ "$board" = pi4 ] && [ -z "${BOARD_HDMI_TIMINGS:-}" ]; then
         die "set BOARD_HDMI_TIMINGS (the panel's hdmi_timings, tools/board.sh)"
     fi
-    [ "$board" = pi4 ] || clear_stale_once   # the Pi 4 boots by tryboot: nothing is staged on its eMMC
+    [ "$board" = pi4 ] || [ "$board" = pi5 ] || clear_stale_once   # the Pi 4 and the Pi 5 boot by tryboot: nothing is staged on its eMMC
 fi
 # dk_build: west build of driver/samples/zephyr/$DK_SAMPLE for the DK into
 # $DK_BUILD (the common and the deqp stage); running it is
@@ -366,14 +629,33 @@ common)
     elif [ "$board" = x2 ]; then
         # the common set's gl_test row for the X2 (the sweep configuration;
         # one case with SEL=n, the set with SEL=256, tools/board.sh x2 run).
-        # glmark2 has no Armadillo-X2 image: named, not silently skipped.
-        echo "board-stage.sh: x2 common: glmark2 has no Armadillo-X2 image, building the gl_test image alone"
         run tools/cts/imx8mp-gltest-build.sh "gltest-$H8" 0 ||
             die "X2 gl_test image build failed ($IMX8MP_OUT/x2/gltest-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/gltest-$H8/zephyr/zephyr.bin"
+        # glmark2 (the sample's defaults: 800x600, 33 scenes), the watchdog on
+        gm=$IMX8MP_OUT/x2/glmark2-$H8
+        echo "board-stage.sh\$ west build -p always -b armadillo_x2/mimx8ml8/a53 -d $gm driver/samples/zephyr/glmark2   (log: $gm.log)"
+        ( . tools/cts/imx8mp-env.sh && imx8mp_zephyr_env &&
+          west build -p always -b "$BOARD" -d "$gm" "$YAKOGL_DIR/driver/samples/zephyr/glmark2" -- \
+            -DZEPHYR_MODULES="$ZEPHYR_MODULES" -DYAKOGL_DIR="$YAKOGL_DIR" -DGLMARK2_SRC="$GLMARK2_SRC" \
+            -DCONFIG_GC_BOARD_WDOG_SELF_ARM=y ) > "$gm.log" 2>&1 < /dev/null ||
+            die "X2 glmark2 image build failed ($gm.log)" 1
+        [ -s "$gm/zephyr/zephyr.bin" ] || die "X2 glmark2 build wrote no image ($gm.log)" 1
+        grep -aqF 'gc_wdog_arm: armed' "$gm/zephyr/zephyr.bin" ||
+            die "X2 glmark2 image has no \"gc_wdog_arm: armed\" (the runner would refuse it): $gm/zephyr/zephyr.bin" 1
+        echo "board-stage.sh: X2 image: $gm/zephyr/zephyr.bin"
+    elif [ "$board" = pi5 ]; then
+        # GT (GM only with PI5_COMMON_GM=1, else its gap is named); the run
+        # takes only the built rows (TREE_ROWS, empty: every row)
+        pi5_gm_gap
+        run tools/cts/cts-common.sh pi5 build "build/common/pi5-$H8" "${PI5_LABELS[@]}" || die "common build failed" 1
+        run env "TREE_ROWS=$PI5_ROWS" tools/cts/cts-common.sh pi5 run "build/common/pi5-$H8" "records/pi5/common-$H8" || die "common run failed" 1
+        dated_record "records/pi5/common-$H8" || die "dated record of records/pi5/common-$H8 failed" 1
+        [ "${PI5_COMMON_GM:-0}" = 1 ] || pi5_gm_gap
     else
         run tools/cts/cts-common.sh "$board" build "build/common/$board-$H8" || die "common build failed" 1
         run tools/cts/cts-common.sh "$board" run "build/common/$board-$H8" "records/$board/common-$H8" || die "common run failed" 1
+        dated_record "records/$board/common-$H8" || die "dated record of records/$board/common-$H8 failed" 1
     fi
     ;;
 deqp)
@@ -397,6 +679,12 @@ deqp)
             die "X2 dEQP image build failed ($IMX8MP_OUT/x2/deqp-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/deqp-$H8/zephyr/zephyr.bin"
         ;;
+    pi5)
+        run tools/cts/pi5-deqp-images.sh tools/cts/pi5-full-tree.txt "build/deqp/pi5-$H8" || die "dEQP image build failed" 1
+        TREE_IMAGE_DIR=build/deqp/pi5-$H8 \
+            run tools/board.sh pi5 tree tools/cts/pi5-full-tree.txt "records/pi5/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/pi5/deqp-$H8"
+        ;;
     am62p)
         mkdir -p "build/deqp/am62p-$H8"
         echo "board-stage.sh\$ tools/cts/am62p-deqp-images.sh tools/cts/am62p-full-tree.txt build/deqp/am62p-$H8 $H8 > build/deqp/am62p-$H8/build.out"
@@ -404,17 +692,20 @@ deqp)
             die "dEQP image build failed (build/deqp/am62p-$H8/build.out)" 1
         TREE_IMAGE_DIR=build/deqp/am62p-$H8 TREE_TAG=$H8 \
             run tools/board.sh am62p tree tools/cts/am62p-full-tree.txt "records/am62p/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/am62p/deqp-$H8"
         ;;
     imx8mp)
         run tools/cts/imx8mp-deqp-build.sh "deqp-$H8" 'dEQP-GLES2.info.*' --table tools/cts/imx8mp-full-tree.txt ||
             die "dEQP image build failed" 1
         TREE_IMAGE=$IMX8MP_OUT/deqp-$H8/zephyr/zephyr.bin \
             run tools/board.sh imx8mp tree tools/cts/imx8mp-full-tree.txt "records/imx8mp/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/imx8mp/deqp-$H8"
         ;;
     pi4)
         run tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt "build/deqp/pi4-$H8" || die "dEQP image build failed" 1
         TREE_IMAGE_DIR=build/deqp/pi4-$H8 \
             run tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt "records/pi4/deqp-$H8" || die "dEQP tree failed" 1
+            lossy_check "records/pi4/deqp-$H8"
         ;;
     esac
     ;;
@@ -425,6 +716,7 @@ ms4)
         die "ms4 image build failed (build/deqp/am62p-ms4-$H8/build.out)" 1
     TREE_IMAGE_DIR=build/deqp/am62p-ms4-$H8 \
         run tools/board.sh am62p tree tools/cts/am62p-ms4-tree.txt "records/am62p/deqp-ms4-$H8" || die "ms4 tree failed" 1
+        lossy_check "records/am62p/deqp-ms4-$H8"
     ;;
 gles3)
     if [ "$board" = x2 ]; then
@@ -458,24 +750,25 @@ gles3)
         echo "board-stage.sh: reusing the gles3 stage 1 in $G3_WORK"
     fi
     mkdir -p "$G3_BUILD" "$G3_REC"
-    # TREE_ROWS resumes: keep the rows already in build.out
-    redir='>'
-    [ -n "${TREE_ROWS:-}" ] && redir='>>'
     {
         echo "commit $H8 ($(git describe --always --dirty 2>/dev/null || echo unknown))"
         echo "DEQP_PVR_NATIVE_3D=${DEQP_PVR_NATIVE_3D:-unset (-1: library default)}"
+        [ -z "${DEQP_PVR_NATIVE_ARRAY:-}" ] || echo "DEQP_PVR_NATIVE_ARRAY=$DEQP_PVR_NATIVE_ARRAY"
         echo "DEQP_PVR_INSTANCE_DIVISOR=${DEQP_PVR_INSTANCE_DIVISOR:-unset (n: software path)}"
+        echo "YAKOGL_MSAA_FBO=${YAKOGL_MSAA_FBO:-unset (y: gles3 default)}"
         echo "TREE_ROWS=${TREE_ROWS:-all}"
+        echo "RUN_BOUND=$G3_RUN_BOUND RETURN_BOUND=$G3_RETURN_BOUND BOARD_MUSTPASS=$G3_MUSTPASS"
         echo "gles3 stage 1: $G3_WORK"
     } >> "$G3_REC/stage-notes.txt"
-    echo "board-stage.sh\$ DEQP_MODULE=gles3 DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh $G3_TREE $G3_BUILD $H8 $redir $G3_BUILD/build.out"
-    if [ "$redir" = '>>' ]; then
-        DEQP_MODULE=gles3 DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" >> "$G3_BUILD/build.out" 2>&1
+    g3_img_line "$G3_WORK"
+    if [ "$G3_REDIR" = '>>' ]; then
+        env "${G3_IMG_ENV[@]}" DEQP_WORK="$G3_WORK" tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" >> "$G3_BUILD/build.out" 2>&1
     else
-        DEQP_MODULE=gles3 DEQP_WORK=$G3_WORK tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" > "$G3_BUILD/build.out" 2>&1
+        env "${G3_IMG_ENV[@]}" DEQP_WORK="$G3_WORK" tools/cts/am62p-deqp-images.sh "$G3_TREE" "$G3_BUILD" "$H8" > "$G3_BUILD/build.out" 2>&1
     fi || die "gles3 image build failed ($G3_BUILD/build.out)" 1
-    TREE_IMAGE_DIR=$G3_BUILD TREE_TAG=$H8 \
-        run tools/board.sh am62p tree "$G3_TREE" "$G3_REC" || die "gles3 tree failed" 1
+    g3_board_line
+    env "${G3_BOARD_ENV[@]}" tools/board.sh am62p tree "$G3_TREE" "$G3_REC" || die "gles3 tree failed" 1
+    lossy_check "$G3_REC"
     ;;
 esac
 echo "board-stage.sh: $board $what at $H8 done"

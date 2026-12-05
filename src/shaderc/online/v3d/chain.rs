@@ -21,7 +21,7 @@
 //! and has passed [`super::verify`]. Anything the chain does not build yet is
 //! refused by name ([`V3dError::NotYet`]), never emitted wrong.
 
-use super::alloc::{allocate, AllocError};
+use super::alloc::{allocate_from, rf_end, AllocError, Rule, ACCS, RF_FIRST, RF_FIRST_NO_PAYLOAD};
 use super::encode::{encode_program, ProgramEncodeError};
 use super::isa::Instr;
 use super::prepare::{fragment_inputs, prepare_fragment_with, prepare_vertex_with, PrepError, SOp};
@@ -295,41 +295,300 @@ fn vertex<'a>(
 /// is shared by the threads (`select::tmu_input_writes`, Mesa's
 /// v3d_vir_emit_tex). Nothing else in the program depends on the count; the
 /// shader record's 4-way flag carries it.
+///
+/// The count, and whether the program fits at all, is [`Rule::PLAIN`]'s
+/// answer and nothing else's. The words are the shortest of the packings
+/// [`walk`] makes by `Rule::PLAIN` and by [`PAIRING`]: the first of them
+/// when several are as short, so a program [`PAIRING`] does not shorten
+/// keeps the words it had.
+///
+/// A vertex or coordinate shader that fits 2 threads but not 4 from rf3 is
+/// allocated again at 4 threads from rf0 ([`RF_FIRST_NO_PAYLOAD`]: it has
+/// no payload, and Mesa hands it every register-file register). When that
+/// fits, its packings by `Rule::PLAIN`, [`PAIRING`] and [`PAIRING_4`] are
+/// measured too, and the shortest of them is kept when it is no longer than
+/// the 2 threads' code: the 2 threads' code otherwise. So no stage is
+/// longer, and a stage that fits 4 threads from rf3 keeps its registers and
+/// words. Then, at the thread count and the first register so chosen, the
+/// orders made before allocation are measured ([`shortest_before`]) and a
+/// shorter one of them kept; they change neither. glmark2 terrain's vertex
+/// shader (30 values live across its
+/// look-up's thread switch, 29 registers from rf3 to rf31): 156 words at 2
+/// threads -> 154 at 4, Mesa 26.2.1's count and threads.
 fn build<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Code<'a>, u32), V3dError> {
     let four = super::select::tmu_input_writes(sel.ops) <= 16 / 4;
-    let (al, threads) = match if four { allocate(sel, 4, a) } else { Err(AllocError::DoesNotFit) } {
-        Ok(al) => (al, 4),
-        Err(AllocError::DoesNotFit) => (allocate(sel, 2, a)?, 2),
+    let mark = a.used();
+    let fits = |threads: u32, rf_first: u8| {
+        let r = allocate_from(sel, threads, Rule::PLAIN, rf_first, a).map(|_| ());
+        // SAFETY: the allocation is dropped; only whether it fits is kept.
+        unsafe { a.reset_to(mark) };
+        r
+    };
+    let (threads, low) = match if four { fits(4, RF_FIRST) } else { Err(AllocError::DoesNotFit) } {
+        Ok(()) => (4, false),
+        Err(AllocError::DoesNotFit) => {
+            fits(2, RF_FIRST)?;
+            (2, four && !sel.fragment && fits(4, RF_FIRST_NO_PAYLOAD).is_ok())
+        }
         Err(e) => return Err(e.into()),
     };
-    let mut s = schedule(sel, &al, a)?;
-    if super::order::on() {
-        /* the list scheduler's order (order.rs), kept when it packs
-         * shorter: its model of a word is not the packer's, and on some
-         * programs (femtovg's fill_color: the mul slot given to the longer
-         * chain delays the next varying) the selected order packs one to
-         * four words shorter */
-        let ordered = Selected { ops: super::order::reorder(sel, &al, a)?, ..*sel };
-        let t = schedule(&ordered, &al, a)?;
-        if t.instrs.len() < s.instrs.len() {
-            s = t;
+    let way = Way { single_seg, threads, rf_first: RF_FIRST, rule: Rule::PLAIN, rounds: 0, before: 0 };
+    let plain = way;
+    let (mut way, mut step, mut n) = shortest(sel, plain, &[PAIRING], a)?;
+    let (mut plain, mut pairings): (Way, &[(Rule, u32)]) = (plain, &[PAIRING]);
+    if low {
+        let p4 = Way { single_seg, threads: 4, rf_first: RF_FIRST_NO_PAYLOAD, rule: Rule::PLAIN, rounds: 0, before: 0 };
+        /* an error of the 4 threads' walks is not the program's: the 2
+         * threads' code stands */
+        if let Ok((w4, s4, Some(n4))) = shortest(sel, p4, &[PAIRING, PAIRING_4], a) {
+            if n.is_none_or(|n| n4 <= n) {
+                (way, step, n) = (w4, s4, Some(n4));
+                (plain, pairings) = (p4, &[PAIRING, PAIRING_4]);
+            }
         }
     }
-    let words = a.alloc_filled(s.instrs.len(), 0u64)?;
-    encode_program(s.instrs, words).map_err(V3dError::Encode)?;
-    verify(s.instrs, single_seg).map_err(V3dError::Verify)?;
-    registers_fit_threads(s.instrs, threads).map_err(V3dError::Verify)?;
-    branches_are_structured(s.instrs, s.back_edges, s.fwd_branches).map_err(V3dError::Verify)?;
-    let code = Code {
-        words,
-        instrs: s.instrs,
-        uniforms: s.uniforms,
-        back_edges: s.back_edges,
-        fwd_branches: s.fwd_branches,
-        hoists: s.hoists,
-        window_cuts: s.window_cuts,
-    };
-    Ok((code, threads))
+    /* the thread count and the registers are settled: only now the orders
+     * made before allocation, which change neither */
+    if let Some(n) = n {
+        (way, step) = shortest_before(sel, plain, pairings, (way, step, n), a);
+    }
+    match walk(sel, way, Some(step), a)? {
+        Walked::Code(code) => Ok((code, way.threads)),
+        Walked::Best(_) => Err(V3dError::OutOfScratch),
+    }
+}
+
+/// The shortest of the packings [`walk`] makes for `way` (by
+/// [`Rule::PLAIN`]) and for the same way by each of `pairings`: the way,
+/// its step and its words, the first of them when several are as short
+/// (the plain packing before any pairing). The scratch is left as it was.
+fn shortest(
+    sel: &Selected<'_>,
+    way: Way,
+    pairings: &[(Rule, u32)],
+    a: &Arena<'_>,
+) -> Result<(Way, u32, Option<usize>), V3dError> {
+    let mark = a.used();
+    let Walked::Best(plain) = walk(sel, way, None, a)? else { return Err(V3dError::OutOfScratch) };
+    // SAFETY: a walk that measures returns numbers only.
+    unsafe { a.reset_to(mark) };
+    let mut best = (way, plain.map_or(0, |(step, _)| step), plain.map(|(_, n)| n));
+    for &(rule, rounds) in pairings {
+        if !super::order::on() {
+            break;
+        }
+        let paired = Way { rule, rounds, ..way };
+        /* an error of this walk (the scratch too small for its rounds, say)
+         * is not the program's: the packings before it stand */
+        if let Ok(Walked::Best(Some((step, n)))) = walk(sel, paired, None, a) {
+            if best.2.is_none_or(|m| n < m) {
+                best = (paired, step, Some(n));
+            }
+        }
+        // SAFETY: as above.
+        unsafe { a.reset_to(mark) };
+    }
+    Ok(best)
+}
+
+/// `best` (a way, its step and its words), or the first shorter packing
+/// that [`walk`] makes for `plain`'s threads and registers by one of
+/// `pairings` on an order made before allocation (order.rs
+/// `reorder_before`), at each of the thread count's limits ([`BEFORE_4`],
+/// [`BEFORE_2`]). An error of such a walk (its order does not fit the
+/// registers, the scratch is too small) is not the program's: `best`
+/// stands. The scratch is left as it was.
+fn shortest_before(
+    sel: &Selected<'_>,
+    plain: Way,
+    pairings: &[(Rule, u32)],
+    best: (Way, u32, usize),
+    a: &Arena<'_>,
+) -> (Way, u32) {
+    let mut best = best;
+    let registers = rf_end(plain.threads).map_or(0, |end| u32::from(end - plain.rf_first) + u32::from(ACCS));
+    let (slack, most_rounds) = if plain.threads == 4 { BEFORE_4 } else { BEFORE_2 };
+    if super::order::on() {
+        let mark = a.used();
+        for &(rule, rounds) in pairings {
+            for limit in slack.iter().filter_map(|&s| registers.checked_sub(s)).filter(|&l| l > 0) {
+                let way = Way { rule, rounds: rounds.min(most_rounds), before: limit, ..plain };
+                if let Ok(Walked::Best(Some((step, n)))) = walk(sel, way, None, a) {
+                    if n < best.2 {
+                        best = (way, step, n);
+                    }
+                }
+                // SAFETY: a walk that measures returns numbers only.
+                unsafe { a.reset_to(mark) };
+            }
+        }
+    }
+    (best.0, best.1)
+}
+
+/// The orders made before allocation that [`shortest_before`] tries for a
+/// program at 2 threads: their limits, as the registers a thread has (its
+/// register file from the first one handed out, and r0..r4) less each of
+/// these (53, 51 and 40 values live at once for a fragment shader), and the
+/// most rounds of a pairing walked on each (all of them).
+///
+/// The list order follows the longest path, so on virtual registers, with
+/// no edge from a shared physical one, it starts every chain it can; the
+/// limit is what keeps a long program within its registers, and the
+/// accumulators free for the short values [`PAIRING`] wants there. No one
+/// limit is the best: the words do not fall steadily with it, and past
+/// some point the order no longer fits. glmark2 terrain's noise fragment
+/// shader (2 threads, 66 registers, 1028 words without), by limit, after
+/// 3, 2 and 1 rounds (2026-11-30): 55: 1025, 1025, 1025; 53: 982, 982,
+/// 1002; 51: 980, 985, 988; 49: 999, 1007, 1007; 47: 989, 994, 1003; 46:
+/// 987, 999, 1004; 44: 989, 997, 1007; 42: 997, 999, 1009; 40: 988, 994,
+/// 1007; 36: 1007 and 30: 1033 after 3; 60 and more: does not fit. So
+/// several limits are tried and the shortest kept, which makes no stage
+/// longer by construction; each of the three here brings that shader
+/// below 1000 words by itself. Each is one more walk of the program, which
+/// is what the compile costs for it, and why only a program at 2 threads
+/// (a long one: the corpus has two such stages) is given three.
+const BEFORE_2: (&[u32], u32) = (&[13, 15, 26], u32::MAX);
+
+/// The same for a program at 4 threads: one limit (19 values live at once
+/// for a fragment shader, 22 for a vertex shader allocated from rf0) and
+/// one round, 4 packings beside the 10 of the plain order and [`PAIRING`].
+/// Half the registers, and short programs: most of what the order gains is
+/// there at once. glmark2 terrain at this limit, 1 round and 3 (2026-11-30):
+/// its fragment shader 147 -> 141 and 141 (138 at limit 14 after 3), its
+/// coordinate shader 87 -> 79 and 79, its vertex shader 154 -> 150 and 150.
+const BEFORE_4: (&[u32], u32) = (&[15], 1);
+
+/// The second way to the words ([`build`]), for the pairing of the add and
+/// the mul halves. A word has two register-file read ports, and an
+/// operation that reads two register-file registers, or one and a small
+/// immediate, fills both: no other operation that reads the register file
+/// shares its word. [`Rule::PLAIN`] gives the accumulators to the values
+/// defined first, which in a long program are the long-lived ones, so most
+/// operands come from the register file (glmark2 terrain's noise fragment
+/// shader: 925 of 1702 operations read two register-file registers, and
+/// 623 of its 1495 words had an empty add half). This rule keeps the
+/// accumulators for values read for the last time within 16 operations
+/// (Mesa's v3d_ra_favor_accum, vir_register_allocate.c:876-917, whose
+/// threshold is 20; 8, 12, 16, 20, 24 and 32 measured on that shader and
+/// the 198-program corpus, 16 the least), lets a vertex shader's short
+/// uniform load take r5, and allocates again on the list order three times
+/// (each round gives the allocator the order the packer will see, so its
+/// "last read" is exact again, and the list scheduler the registers of that
+/// order; 1, 2, 3 and 5 rounds measured: the noise shader 1110, 1096, 1090,
+/// 1076 words). Measured 2026-11-27: noise FS 1495 -> 1090 words (Mesa
+/// 1161), terrain VS 172 -> 156 (154), CS 97 -> 87 (92), FS 160 -> 146
+/// (153); the corpus 21_329 -> 20_340 words, no stage longer, which the
+/// choice in [`build`] makes so by construction.
+const PAIRING: (Rule, u32) = (Rule { acc_span: 16, vertex_r5: true }, 3);
+
+/// A second pairing, measured beside [`PAIRING`] only for a vertex or
+/// coordinate shader allocated at 4 threads from rf0 ([`build`]): half the
+/// register file of 2 threads, where a shorter accumulator span packs
+/// tighter. glmark2 terrain's vertex shader at 4 threads from rf0, 3
+/// rounds, r5 for its short uniform loads, by span (2026-11-28): 4: 166,
+/// 8: 159, 12: 154, 16: 158, 20: 158, 24: 160, 32: 158, 48 and plain
+/// accumulators-first: 159 words; without r5 at span 12: 157 or more.
+const PAIRING_4: (Rule, u32) = (Rule { acc_span: 12, vertex_r5: true }, 3);
+
+/// One way to the words: the allocator's rule and how many times the
+/// program is allocated again on its list order.
+#[derive(Clone, Copy)]
+struct Way {
+    single_seg: bool,
+    threads: u32,
+    /// The first register-file register handed out (alloc.rs
+    /// [`allocate_from`]).
+    rf_first: u8,
+    rule: Rule,
+    rounds: u32,
+    /// Not 0: the program is first put in the list order made before
+    /// allocation with at most this many values live (order.rs
+    /// [`reorder_before`]), and allocated on that.
+    before: u32,
+}
+
+/// What [`walk`] found.
+enum Walked<'a> {
+    /// The shortest packing as (step, words), the first when several are as
+    /// short; `None` when no step gave one.
+    Best(Option<(u32, usize)>),
+    /// The asked step's code, verified.
+    Code(Code<'a>),
+}
+
+/// The packings of one [`Way`], as numbered steps: step 0 the selected
+/// order (with `way.before`, the order made of it before allocation, in
+/// its place from here on) under the first allocation; step 1 its list order (order.rs) under
+/// the same allocation; then per round, the last list order under a new
+/// allocation made on it, and that allocation's list order. With `only`,
+/// that step's code and nothing else packed. Without, each step is packed,
+/// measured and forgotten, so the scratch holds one packing at a time, and
+/// the shortest is named: under [`Rule::PLAIN`] as the chain always chose
+/// it (by length alone, an error an error), under another rule among the
+/// packings that verify, an error ending the walk with what it has.
+fn walk<'a>(sel: &Selected<'_>, way: Way, only: Option<u32>, a: &Arena<'a>) -> Result<Walked<'a>, V3dError> {
+    let strict = way.rule == Rule::PLAIN;
+    let mut best: Option<(u32, usize)> = None;
+    let mut cur = *sel;
+    if way.before != 0 {
+        cur = Selected { ops: super::order::reorder_before(sel, way.before, a)?, ..*sel };
+    }
+    let mut al = allocate_from(&cur, way.threads, way.rule, way.rf_first, a)?;
+    let steps = if super::order::on() { 2 + 2 * way.rounds } else { 1 };
+    for step in 0..steps {
+        let r: Result<(), V3dError> = (|| {
+            if step % 2 == 1 {
+                cur = Selected { ops: super::order::reorder(&cur, &al, a)?, ..*sel };
+            } else if step > 0 {
+                al = allocate_from(&cur, way.threads, way.rule, way.rf_first, a)?;
+            }
+            Ok(())
+        })();
+        match r {
+            Ok(()) => {}
+            Err(e) if strict || only.is_some() => return Err(e),
+            Err(_) => break,
+        }
+        if only.is_some_and(|k| k != step) {
+            continue;
+        }
+        let mark = a.used();
+        let packed = schedule(&cur, &al, a).map_err(V3dError::from).and_then(|s| {
+            if only.is_none() && (strict || best.is_some_and(|(_, n)| s.instrs.len() >= n)) {
+                return Ok((s.instrs.len(), None));
+            }
+            let words = a.alloc_filled(s.instrs.len(), 0u64)?;
+            encode_program(s.instrs, words).map_err(V3dError::Encode)?;
+            verify(s.instrs, way.single_seg).map_err(V3dError::Verify)?;
+            registers_fit_threads(s.instrs, way.threads).map_err(V3dError::Verify)?;
+            branches_are_structured(s.instrs, s.back_edges, s.fwd_branches).map_err(V3dError::Verify)?;
+            let code = Code {
+                words,
+                instrs: s.instrs,
+                uniforms: s.uniforms,
+                back_edges: s.back_edges,
+                fwd_branches: s.fwd_branches,
+                hoists: s.hoists,
+                window_cuts: s.window_cuts,
+            };
+            Ok((s.instrs.len(), Some(code)))
+        });
+        match packed {
+            Ok((_, Some(code))) if only.is_some() => return Ok(Walked::Code(code)),
+            Ok((n, _)) => {
+                if best.is_none_or(|(_, m)| n < m) {
+                    best = Some((step, n));
+                }
+            }
+            Err(e) if strict || only.is_some() => return Err(e),
+            Err(_) => {}
+        }
+        // SAFETY: the packing is dropped; only its length is kept. `cur`
+        // and `al` were made before `mark`.
+        unsafe { a.reset_to(mark) };
+    }
+    Ok(Walked::Best(best))
 }
 
 /// v3d_vs_set_prog_data's VPM arithmetic (vir.c:896-937): the sizes in
@@ -1466,7 +1725,9 @@ mod tests {
          * It must be what the chain produces now, or a board run would test
          * a compiler that no longer exists. Regenerate with
          *   V3D_WRITE_OURS_JSON=1 cargo test --no-default-features \
-         *     --features host-test,gpu-powervr,shaderc-online --lib samples_json */
+         *     --features host-test,gpu-v3d,shaderc-online,no-shader-table --lib samples_json
+         * (the V3D lib tests' feature set; with gpu-powervr in its place
+         * the filter matches no test and nothing is written) */
         sample_json_is_current(PASSTHROUGH_VS, INTERP_FS, OURS_JSON);
     }
 
@@ -1807,11 +2068,24 @@ mod tests {
          * 0xd705_1e75_32ff_19e7, 21_006 words (measured by skipping those
          * five pairs): no word of an existing program changed.
          * 2026-11-16 (v3d-shout4): a one- or two-component float output writes
-         * its own size and one word, 16 words fewer (21_345 to 21_329; report-es2 18_702 to 18_686). */
+         * its own size and one word, 16 words fewer (21_345 to 21_329; report-es2 18_702 to 18_686).
+         * 2026-11-27 (plan #419 sched-pair, `PAIRING`): the shorter of the
+         * packing before and the one with the accumulators kept for short
+         * values, 989 words fewer (21_329 to 20_340; report-es2 18_686 to
+         * 17_839), no stage of any program longer.
+         * 2026-11-28 (plan #419 noise-fix1, select.rs `step_compare`): a
+         * B2f of a comparison or of a Bnot of one (step()) is the
+         * comparison's flag and one select, 28 words fewer (20_340 to
+         * 20_312; report-es2 17_839 to 17_811).
+         * 2026-11-30 (plan #419 noise-fix2, order.rs `reorder_before`,
+         * `shortest_before`): the shorter of the packing before and the
+         * ones allocated on a list order made before allocation, 288 words
+         * fewer (20_312 to 20_024; report-es2 17_811 to 17_557), no stage
+         * of any program longer and none at another thread count. */
         let want: (usize, u64) = if cfg!(feature = "report-es2") {
-            (18_686, 0x0d56_9f4e_cfea_e68c)
+            (17_557, 0xdb3d_1b94_a2e4_cea2)
         } else {
-            (21_329, 0xe054_93bb_c039_a267)
+            (20_024, 0x1212_bb62_bc75_6a0b)
         };
         assert_eq!((words, h), want, "the words the compiler emits changed");
     }
@@ -1833,6 +2107,31 @@ mod tests {
             for o in &ops {
                 std::println!("{o}");
             }
+        });
+    }
+
+    #[test]
+    fn step_is_one_comparison_and_a_select() {
+        /* step() is B2f(Bnot(Flt)) (builtin_call.rs) and float(bool) a B2f
+         * of the comparison: each is the comparison's flag push and a
+         * select of 1.0 or 0.0 (select.rs `step_compare`), with no NOT and
+         * no MOV.pushz of a bool made a value. Before plan #419
+         * noise-fix1 a step() was 7 operations: fcmp, mov 0, mov.ifa -1,
+         * not, mov.pushz, mov 0, mov.ifna 1.0. */
+        let fs = "precision mediump float; varying vec4 v_color; void main() { vec4 v = v_color; \
+                  gl_FragColor = vec4(step(v.x, v.y), float(v.z < v.w), step(0.5, v.z), 1.0); }";
+        with_program(PASSTHROUGH_VS, fs, Prim::Triangles, |p| {
+            let p = p.expect("compiles");
+            check_all(p);
+            let ops: Vec<String> = p.fs.code.instrs.iter().map(text).collect();
+            for o in &ops {
+                std::println!("{o}");
+            }
+            let n = |s: &str| ops.iter().filter(|o| o.contains(s)).count();
+            assert_eq!(n("fcmp"), 3, "one flag push per comparison");
+            assert_eq!(n("not"), 0, "no Bnot is made a value");
+            assert_eq!(n(".pushz"), 0, "no bool is tested against zero");
+            assert_eq!(n("mov.ifa") + n("mov.ifna"), 3, "one conditional write per select");
         });
     }
 
@@ -3528,6 +3827,38 @@ mod tests {
         .expect("scratch");
     }
 
+    /// `length(x)` (`fsqrt`, which is `frcp(frsq)`) and `normalize(x)`
+    /// (`frsq`) of one vector share one RSQRT (select.rs `Sel::rsqrts`,
+    /// glmark2 terrain.frag's `lVector`), and a uniform branch between two
+    /// of them keeps both: the first may not have run (an `if` prepare
+    /// makes selects runs both arms, and shares). Revert check: making
+    /// `Sel::rsqrt` always issue a new RSQRT gives 2 in the first program.
+    #[test]
+    fn length_and_normalize_of_one_vector_share_one_rsqrt() {
+        const VS: &str = "attribute vec4 p; varying vec4 v; void main() { v = p; gl_Position = p; }\n";
+        let rsqrts = |fs: &str| {
+            store::with_scratch(|a| {
+                let vsrc = a.alloc_str(VS).unwrap();
+                let fsrc = a.alloc_str(fs).unwrap();
+                let v = lower::compile_to_ir(a, Stage::Vertex, vsrc).map_err(|e| e.msg).unwrap();
+                let fr = lower::compile_to_ir(a, Stage::Fragment, fsrc).map_err(|e| e.msg).unwrap();
+                let p = compile_program(&v.module, &fr.module, Prim::Triangles, TARGET, a).expect("compiles");
+                check_all(&p);
+                p.fs.code.instrs.iter().map(text).filter(|o| o.starts_with("rsqrt")).count()
+            })
+            .expect("scratch")
+        };
+        let shared = "precision mediump float;\nvarying vec4 v;\n\
+            void main() { vec3 n = normalize(v.xyz); gl_FragColor = vec4(n * length(v.xyz), 1.0); }\n";
+        assert_eq!(rsqrts(shared), 1);
+        /* a look-up in the arm keeps the `if` a branch (prepare.rs
+         * a_uniform_if_with_a_look_up_is_a_branch) */
+        let branched = "precision mediump float;\nvarying vec4 v;\nuniform float u;\nuniform sampler2D t;\n\
+            void main() { vec3 c = vec3(0.0); if (u > 0.0) { c = normalize(v.xyz) * texture2D(t, v.xy).xyz; }\n\
+            gl_FragColor = vec4(c * length(v.xyz), 1.0); }\n";
+        assert_eq!(rsqrts(branched), 2);
+    }
+
     /// Merging a loop's two exits into one branch (select.rs merge_exits)
     /// leaves the loop's bound where it was: the counted back edge (ES 1.00
     /// Appendix A; verify.rs branches_are_counted_loops in check_all). With
@@ -4646,7 +4977,9 @@ mod tests {
 
     /// sched.rs hoist, an A/B in one process (its switch is per thread):
     /// femtovg's fill_color.nodiscard is shorter with operations moved into
-    /// earlier free units than without, and both pass check_all. The
+    /// earlier free units than without, and both pass check_all; in the
+    /// selected order alone (2026-11-27: with the list order and `PAIRING`
+    /// tried, the packing without the hoist is as short, 59 words). The
     /// values are v3d_sim_mesa's to vouch for (every pair agrees with the IR
     /// with the hoist on).
     #[test]
@@ -4655,6 +4988,7 @@ mod tests {
         static FS: &str = include_str!("../../../../tools/shaders/femtovg/fill_color.nodiscard.frag");
         let len = |off: bool| {
             super::super::sched::HOIST_OFF.with(|h| h.set(off));
+            super::super::order::ORDER_OFF.with(|h| h.set(true));
             let mut n = 0;
             with_program(VS, FS, Prim::Triangles, |p| {
                 let p = p.expect("compiles");
@@ -4662,6 +4996,7 @@ mod tests {
                 n = p.fs.code.instrs.len();
             });
             super::super::sched::HOIST_OFF.with(|h| h.set(false));
+            super::super::order::ORDER_OFF.with(|h| h.set(false));
             n
         };
         let (off, on) = (len(true), len(false));
@@ -4934,7 +5269,10 @@ mod tests {
     /// the loop's test and the break take one branch (select.rs
     /// merge_exits: the break's FCMP folds into flag A, `fcmp.andnc`), 4
     /// words a pass and on the path that leaves at once: 49 + 36, against
-    /// Mesa's 57 + 41. Revert checks: with uniform_break returning None, no forward
+    /// Mesa's 57 + 41; 2026-11-27 (`PAIRING`: the accumulators kept for
+    /// short values, allocated again on the list order): 47 + 34, the push
+    /// two words before the branch and work in all three delay slots
+    /// (47 / 115 / 829 / 863). Revert checks: with uniform_break returning None, no forward
     /// branch leaves the loop and this fails; with select.rs issue_order
     /// returning p's own order, the body has two switches; with the push on
     /// t (the value before the Copy), the counter has a move and a `sub r0`;
@@ -4997,13 +5335,11 @@ mod tests {
             let ctr = sub[0].trim_start_matches("sub ").split(',').next().unwrap_or("");
             assert!(sub[0].starts_with(&std::format!("sub {ctr}, {ctr}, 1")), "the decrement in place: {text:#?}");
             assert!(!text.iter().any(|t| t.contains(&std::format!("mov {ctr},"))), "no move of the counter: {text:#?}");
-            let push = &text[text.len() - 5];
-            assert!(
-                push.contains(&std::format!("mov.pushz -, {ctr}")) && !push.starts_with("nop "),
-                "a shared push word: {text:#?}"
-            );
+            let push = text.iter().rfind(|t| t.contains(&std::format!("mov.pushz -, {ctr}")));
+            assert!(push.is_some_and(|t| !t.starts_with("nop ")), "a shared push word: {text:#?}");
             let slots = &text[text.len() - 3..];
-            assert!(slots[..2].iter().all(|t| t.contains("; fmul ")), "work in the first two delay slots: {text:#?}");
+            let works = |t: &&std::string::String| !t.starts_with("nop ") || t.contains("; fmul ");
+            assert!(slots.iter().filter(works).count() >= 2, "work in two of the delay slots: {text:#?}");
             let mut runs = Vec::new();
             for (sigma, n) in [(0.0f32, 0usize), (1.0, 2), (8.0, 23), (9.0, 24)] {
                 /* frag[14]: extent (9.xy), texType 0 (10.z), direction
@@ -5055,7 +5391,7 @@ mod tests {
             }
             assert_eq!(runs.iter().map(|r| r.1).collect::<Vec<_>>(), vec![1, 5, 47, 49], "look-ups: {runs:?}");
             let executed: Vec<usize> = runs.iter().map(|r| r.0).collect();
-            assert_eq!(executed, vec![49, 121, 877, 913], "executed per sigma: {runs:?}");
+            assert_eq!(executed, vec![47, 115, 829, 863], "executed per sigma: {runs:?}");
         });
     }
 

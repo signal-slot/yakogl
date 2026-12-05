@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): are the once-refused dEQP shaders that now compile Mesa's words? An audit at `7b540fee`
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`, `3fddb3d8`, `3fddb3d7`, `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: audit** (plan #387, item `compiled-audit`; issues #20, #7).
 HOST-ONLY. The audit itself changed nothing under `src/`, `tests/` or
 `tools/`; its scratch harness, the sample and every reference lived under
@@ -238,6 +240,13 @@ the estimated cases.
   All 13 are `_fragment` cases.
 - **Fix candidate:** take the lane's own half (`H11` for an odd lane).
   Mesa's words for the shape are the sampled pair's reference.
+- **Fixed (issue #11306).** The `b2i32` arm widens the half the lane's
+  source names. Four of the five D1 references are byte-equal now
+  (`LOWERED` in `tests/mali_deqp_audit.rs`). Of the issue's 10 `to ivec`
+  cases, 9 pairs are byte-equal; `bvec3_float_to_ivec4` and the fifth
+  reference (`d1_conv_bool_bool_to_ivec2_fs`) still differ in form only:
+  Mesa narrows and compares two varying lanes as one pair, ours one at a
+  time, each lane on its own mask.
 
 ### 4.2 V1: vertex mediump/lowp arithmetic at fp32 (Mesa narrows to fp16)
 

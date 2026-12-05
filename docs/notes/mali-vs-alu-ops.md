@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the vertex-shader ops behind the `arithmetic` refusals
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `bf8ccccd`, `3f4ccccd`, `3e4ccccd`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The vertex half of `notes/mali-alu-ops.md`, for the eight vertex sources that
 `tools/mali/corpus-verdicts.txt` pins as `arithmetic other than +, -, * and a
 dot or matrix product` (#33): gl_test cases 86 anyall, 181 fusemad (its control

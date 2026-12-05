@@ -1,5 +1,17 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2022-2023 Imagination Technologies Ltd.
+// SPDX-FileCopyrightText: 2025 Imagination Technologies Ltd.
+// Mesa part (MIT, Mesa 26.2.1 src/imagination/), named where used:
+// pbe_emit_words_z_only transcribes pvr_setup_emit_state
+// (pvr_arch_cmd_buffer.c) and the z-only arm of pvr_arch_job_common.c;
+// pbe_int_packmode transcribes the integer rows of pvr_pbe_format_table
+// (pvr_arch_formats.c); the texture format table follows Mesa's format
+// table and setup_pck_info (pvr_arch_tex_state.c); the FS meta word's
+// fields are those of common/pvr_iface.h; the SPM words follow
+// pvr_arch_spm.c and this core's device constants
+// common/device_info/bxs-4-64.h. The upstream part stays under its
+// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! PowerVR BXS-4-64 command backend for YakoGL.
 //!
 //! The boundary between the GL core (`gl::draw`) and the PowerVR command
@@ -71,6 +83,7 @@ use core::mem::size_of;
 use super::csbgen as csb;
 use super::ffi::*;
 use super::internal::*;
+use super::texture::{self as tex_lod, TexLod};
 use crate::backend::*;
 use crate::ds_retention::{self, Parked, Plane, DEPTH, STENCIL};
 use crate::gl::context::{one_wide_level_pitch, pot_level_side, CAP_MIP_LEVELS};
@@ -254,7 +267,7 @@ pub const FS_TEMPS_MIN_CAP: u32 = PVR_PDS_DOUTU_MAX_TEMPS;
 /* ---- this GPU's device-VA heap configuration (pvr_rogue_heap_config.h;
  * mirrors the driver's src/pvr_internal.h). The OSAL bump-allocates inside
  * these. ---- */
-const HEAP_GENERAL_BASE: u64 = 0x80_0000_0000;
+pub(crate) const HEAP_GENERAL_BASE: u64 = 0x80_0000_0000;
 const HEAP_PDS_BASE: u64 = 0xDA_0000_0000;
 const HEAP_USC_BASE: u64 = 0xE0_0000_0000;
 const HEAP_WINDOW: u64 = 0x4000_0000;
@@ -888,6 +901,14 @@ fn ppp_ctrl(pretransform: bool) -> u32 {
     )[0]
 }
 
+/// A draw or clear of several colour attachments one of which is RGB10_A2
+/// that is not drawn as a mix of its per-target keys
+/// (`target_key::SHC_TARGET_KEY_RGB10A2`): a blend, a colour mask, an sRGB
+/// attachment beside it, more draw buffers than a mixed key carries, or a
+/// clear alone.
+pub const REFUSE_RGB10A2_MRT: &str =
+    "yakogl/pvr: draw refused: an RGB10_A2 colour attachment beside another (not built)";
+
 /// PBESTATE_REG_WORD0's channel swizzle (chan0..3) for a target of this
 /// surface format: memory R,G,B,A, or B,G,R,A for XRGB8888 scan-out and for
 /// RGB565 (the R5G6B5 pack mode puts channel 0 in the low bits, and an
@@ -903,7 +924,7 @@ fn ppp_ctrl(pretransform: bool) -> u32 {
 /// the clear quad and any draw -- where a write mask would have needed a
 /// fragment shader variant per shader (glColorMask is lowered into the shader
 /// on this GPU) and would have left the alpha already in memory alone.
-fn pbe_swizzle(fmt: u8, alpha_one: bool) -> [csb::ROGUE_PBESTATE_SWIZ; 4] {
+fn pbe_swizzle(fmt: u8, alpha_one: bool, absent: u8) -> [csb::ROGUE_PBESTATE_SWIZ; 4] {
     let mut swiz = if fmt == GLES_SURF_XRGB8888 || fmt == GLES_SURF_RGB565 {
         [
             csb::ROGUE_PBESTATE_SWIZ_SOURCE_CHAN2,
@@ -923,7 +944,35 @@ fn pbe_swizzle(fmt: u8, alpha_one: bool) -> [csb::ROGUE_PBESTATE_SWIZ; 4] {
     if alpha_one && !gles_surf_is_integer(fmt) {
         swiz[3] = csb::ROGUE_PBESTATE_SWIZ_ONE;
     }
+    /* A store with four lanes behind a format with fewer (GL_R8 and GL_RG8
+     * in RGBA8888 texels, GL_RG16F in four halves): the lanes of the
+     * channels the format lacks take the PBE's constants, 0 for green and
+     * blue and 1 for alpha, whichever lane the format's order put them in.
+     * A texture is sampled from this store and a blit copies it, so what is
+     * stored has to be what ES 3.0 4.3.2 says the image reads. */
+    if absent & 0xf != 0 && pbe_four_lanes(fmt) {
+        for s in swiz.iter_mut() {
+            let ch = *s;
+            if ch <= csb::ROGUE_PBESTATE_SWIZ_SOURCE_CHAN3 && absent & (1u8 << ch) != 0 {
+                *s = if ch == csb::ROGUE_PBESTATE_SWIZ_SOURCE_CHAN3 {
+                    csb::ROGUE_PBESTATE_SWIZ_ONE
+                } else {
+                    csb::ROGUE_PBESTATE_SWIZ_ZERO
+                };
+            }
+        }
+    }
     swiz
+}
+
+/// The surfaces whose pixel has a lane for each of R, G, B and A and holds a
+/// fixed-point or float colour: the ones an R, RG or RGB format of fewer
+/// channels is kept in (`gl::framebuffer` `renderbuffer_surf_format`), so
+/// the ones [`pbe_swizzle`] gives constants for absent channels. A
+/// one-channel surface (R16F, R32F) has no such lane and an integer surface
+/// stores the channels it has under a write mask.
+fn pbe_four_lanes(fmt: u8) -> bool {
+    matches!(fmt, GLES_SURF_RGBA8888 | GLES_SURF_XRGB8888 | GLES_SURF_SRGB8_A8 | GLES_SURF_RGBA16F)
 }
 
 /// The PBE register words (CR_PBE_WORD0/1 of an attachment) for a `tw` x
@@ -939,8 +988,56 @@ fn pbe_swizzle(fmt: u8, alpha_one: bool) -> [csb::ROGUE_PBESTATE_SWIZ; 4] {
 /// red, green and blue on store, as Mesa's pvr_arch_pbe_pack_state does for
 /// PVR_PBE_GAMMA_ENABLED (pvr_arch_job_common.c:163-171; `twocomp_gamma`
 /// only for a two-component format, which this is not).
-fn pbe_reg_words(fmt: u8, alpha_one: bool, tw: u32, th: u32, pitch: u32, downscale: bool, twiddle: bool) -> [u64; 2] {
-    let [swiz_chan0, swiz_chan1, swiz_chan2, swiz_chan3] = pbe_swizzle(fmt, alpha_one);
+pub fn pbe_reg_words(
+    fmt: u8,
+    alpha_one: bool,
+    tw: u32,
+    th: u32,
+    pitch: u32,
+    downscale: bool,
+    twiddle: bool,
+) -> [u64; 2] {
+    pbe_reg_words_gamma(fmt, gles_surf_is_srgb(fmt), alpha_one, 0, tw, th, pitch, downscale, twiddle)
+}
+
+/// [`pbe_reg_words`] for an attachment whose GL format lacks the channels
+/// `absent` (bit 0 R .. bit 3 A, `gl::framebuffer::fb_absent_channels_at`):
+/// in a four-lane store their lanes are written 0 (green, blue) and 1
+/// (alpha) instead of the fragment's ([`pbe_swizzle`]). 0 is
+/// [`pbe_reg_words`].
+#[allow(clippy::too_many_arguments)]
+pub fn pbe_reg_words_absent(
+    fmt: u8,
+    alpha_one: bool,
+    absent: u8,
+    tw: u32,
+    th: u32,
+    pitch: u32,
+    downscale: bool,
+    twiddle: bool,
+) -> [u64; 2] {
+    pbe_reg_words_gamma(fmt, gles_surf_is_srgb(fmt), alpha_one, absent, tw, th, pitch, downscale, twiddle)
+}
+
+/// [`pbe_reg_words_absent`] with REG_WORD0 `gamma` given rather than taken
+/// from the format: an SRGB8_ALPHA8 attachment beside one of another format
+/// is drawn as an RGBA8 one ([`srgb_beside_other_as_rgba8`]) whose PBE state
+/// still encodes on store, per render target as Mesa's
+/// pvr_arch_pbe_pack_state sets `reg.gamma` per attachment
+/// (pvr_arch_job_common.c:163-171).
+#[allow(clippy::too_many_arguments)]
+pub fn pbe_reg_words_gamma(
+    fmt: u8,
+    gamma: bool,
+    alpha_one: bool,
+    absent: u8,
+    tw: u32,
+    th: u32,
+    pitch: u32,
+    downscale: bool,
+    twiddle: bool,
+) -> [u64; 2] {
+    let [swiz_chan0, swiz_chan1, swiz_chan2, swiz_chan3] = pbe_swizzle(fmt, alpha_one, absent);
     let w0 = csb_pack!(
         ROGUE_PBESTATE_REG_WORD0_pack,
         2,
@@ -957,7 +1054,7 @@ fn pbe_reg_words(fmt: u8, alpha_one: bool, tw: u32, th: u32, pitch: u32, downsca
             swiz_chan1,
             swiz_chan2,
             swiz_chan3,
-            gamma: gles_surf_is_srgb(fmt),
+            gamma,
             ..Default::default()
         }
     );
@@ -975,16 +1072,6 @@ fn pbe_reg_words(fmt: u8, alpha_one: bool, tw: u32, th: u32, pitch: u32, downsca
     [dw64(w0), dw64(w1)]
 }
 
-/// The PBESTATE_STATE_WORD0/1 pair attachment `mrt_index` hands the
-/// end-of-tile program: the surface address, which 32-bit output register
-/// its source starts at (`source_pos`) and how it is packed. An 8-bit target
-/// is 8 per channel and normalised (U8U8U8U8, or R5G6B5); a float target's
-/// registers hold halves or floats (F16_PER_CHANNEL), with its pack mode
-/// F16F16F16F16 / F16 / F32 and no normalisation, and the fragment shader is
-/// the variant compiled for that class. An integer target is 8 per channel
-/// (Mesa pvr_arch_pbe_get_src_format_and_gamma, pvr_arch_job_common.c:51-53:
-/// any integer format), not normalised, in its integer pack mode
-/// ([`pbe_int_packmode`]), its registers the dwords the program packed.
 /// PBESTATE_STATE_WORD0/1 for a render with no colour attachment: word 0
 /// zero, word 1 only `emptytile`, so the PBE writes nothing. Transcribed from
 /// Mesa's pvr (pvr_setup_emit_state, pvr_arch_cmd_buffer.c:1508-1515, and
@@ -1037,11 +1124,78 @@ fn pbe_int_packmode(l: GlesIntLayout) -> csb::ROGUE_PBESTATE_PACKMODE {
 /// dwords of an integer surface ([`ShcIntRt::dwords`], what its program
 /// writes), two for RGBA16F's four halves and for an sRGB target's (its
 /// linear F16 accumulation), one for every other.
-fn surf_out_dwords(fmt: u8) -> u32 {
-    match gles_surf_int_layout(fmt) {
+pub fn surf_out_dwords(fmt: u8) -> u32 {
+    match raw_layout(fmt) {
         Some(l) => crate::shaderc::ShcIntRt { channels: l.channels, bits: l.bits, signed: l.signed }.dwords(),
-        None if fmt == GLES_SURF_RGBA16F || gles_surf_is_srgb(fmt) => 2,
+        None if fmt == GLES_SURF_RGBA16F || unorm_halves(fmt) => 2,
         None => 1,
+    }
+}
+
+/// GL_RGBA32F's pixel as the PowerVR draws it: four 32-bit lanes moved as
+/// bits, RGBA32UI's layout (`ShcIntRt` 4 x 32, one output register a
+/// channel). The online compiler's integer pack copies a 32-bit channel as
+/// it is (`powervr::chain::insert_int_channels`), so a float output lands
+/// in its register unconverted, and the clear's raw dwords are the floats'
+/// bits ([`pack_clear_int`]). Mesa stores the format the same way: a
+/// 32-bit component is an 8-per-channel source (pvr_arch_job_common.c:
+/// 50-52) in pack mode F32F32F32F32 (pvr_arch_formats.c:257). Never
+/// blended: the GL core refuses a blended draw into a 32-bit float buffer
+/// (EXT_color_buffer_float without GL_EXT_float_blend).
+pub const RGBA32F_LANES: GlesIntLayout = GlesIntLayout { channels: 4, bits: 32, signed: false };
+
+/// The raw lanes a surface's colour is drawn, cleared and loaded in: an
+/// integer surface's layout, and [`RGBA32F_LANES`] for RGBA32F; `None` for
+/// every other surface.
+pub const fn raw_layout(fmt: u8) -> Option<GlesIntLayout> {
+    if fmt == GLES_SURF_RGBA32F {
+        return Some(RGBA32F_LANES);
+    }
+    gles_surf_int_layout(fmt)
+}
+
+/// Is the surface's colour raw lanes ([`raw_layout`]): an integer surface
+/// or RGBA32F?
+pub const fn raw_lanes(fmt: u8) -> bool {
+    raw_layout(fmt).is_some()
+}
+
+/// A draw or clear of several colour attachments one of which is RGBA32F:
+/// its four output registers ([`RGBA32F_LANES`]) leave none for another
+/// attachment, and the tile-buffer spill is not built for it.
+pub const REFUSE_RGBA32F_MRT: &str =
+    "yakogl/pvr: draw refused: an RGBA32F colour attachment beside another (not built)";
+
+/// Is the surface unsigned normalised but accumulated as four halves in two
+/// output dwords: the sRGB target (its linear colour, gamma-encoded by the
+/// PBE on store) and RGB10_A2 (Mesa's `to_pbe_format`,
+/// pco_nir_pvfio.c:103-104: R10G10B10A2_UNORM is written as
+/// R16G16B16A16_FLOAT, which the PBE packs A2R10B10G10)? Its clear colour is
+/// clamped to [0, 1] and packed as halves, and its shader class is
+/// [`rt_class`]'s sRGB one.
+const fn unorm_halves(fmt: u8) -> bool {
+    gles_surf_is_srgb(fmt) || fmt == GLES_SURF_RGB10_A2
+}
+
+/// The render-target class (`SHC_RT_*`) a fragment shader drawing into a
+/// surface of format `fmt` is compiled for on the PowerVR: the GL core's
+/// [`gles_surf_rt_class`], but [`SHC_RT_SRGB`](crate::shaderc::SHC_RT_SRGB)
+/// for RGB10_A2 as for SRGB8_ALPHA8. That class's output is the one Mesa
+/// gives an R10G10B10A2_UNORM attachment (pco_nir_pvfio.c:103-104, the
+/// R16G16B16A16_FLOAT pack: four halves in two dwords), with the source of a
+/// blend and the blended colour clamped to [0, 1] as the unsigned normalised
+/// target needs (ES 3.0.6 4.1.7); the compiler builds it from the blend key
+/// `shc_blend_key_target(SHC_RT_SRGB, masked)` (`powervr::blend`). Only the
+/// PBE differs from the sRGB target's: the pack mode and no gamma
+/// ([`pbe_emit_words`], [`pbe_reg_words`]). The GL core's own table still
+/// says the one-dword class for RGB10_A2; its draw path asks this function
+/// for a single target (`gl::draw::target_rt_class`), and beside other
+/// targets the draw is refused by name (docs/es3/pvr-formats.md section 10.1).
+pub const fn rt_class(fmt: u8) -> u32 {
+    if fmt == GLES_SURF_RGB10_A2 {
+        crate::shaderc::SHC_RT_SRGB
+    } else {
+        gles_surf_rt_class(fmt)
     }
 }
 
@@ -1051,22 +1205,41 @@ fn surf_out_dwords(fmt: u8) -> u32 {
 /// RGBA16F's -- the load's TPU decode and the PBE's encode on store are what
 /// differ, not the program.
 fn pixel_class(fmt: u8) -> u32 {
-    match gles_surf_rt_class(fmt) {
+    match rt_class(fmt) {
         crate::shaderc::SHC_RT_SRGB => crate::shaderc::SHC_RT_F16X4,
         c => c,
     }
 }
 
-fn pbe_emit_words(addr: u64, fmt: u8, source_pos: u32, mrt_index: u32) -> [u32; 2] {
+/// The PBESTATE_STATE_WORD0/1 pair attachment `mrt_index` hands the
+/// end-of-tile program: the surface address, which 32-bit output register
+/// its source starts at (`source_pos`) and how it is packed. An 8-bit target
+/// is 8 per channel and normalised (U8U8U8U8, or R5G6B5); a float target's
+/// registers hold halves or floats (F16_PER_CHANNEL), with its pack mode
+/// F16F16F16F16 / F16 / F32 and no normalisation, and the fragment shader is
+/// the variant compiled for that class. An integer target is 8 per channel
+/// (Mesa pvr_arch_pbe_get_src_format_and_gamma, pvr_arch_job_common.c:51-53:
+/// any integer format), not normalised, in its integer pack mode
+/// ([`pbe_int_packmode`]), its registers the dwords the program packed. An
+/// sRGB or RGB10_A2 target ([`unorm_halves`]) is F16 per channel and
+/// normalised.
+pub fn pbe_emit_words(addr: u64, fmt: u8, source_pos: u32, mrt_index: u32) -> [u32; 2] {
     let float = gles_surf_is_float(fmt);
-    let int = gles_surf_int_layout(fmt);
+    /* RGBA32F is raw lanes as an integer target is: 8 per channel, not
+     * normalised, its own pack mode below ([`RGBA32F_LANES`]) */
+    let int = raw_layout(fmt);
     /* An sRGB target: F16 source (pvr_arch_pbe_get_src_format_and_gamma,
      * pvr_arch_job_common.c:56-60), normalised, packed U8U8U8U8 (Mesa's
      * FORMAT(R8G8B8A8_SRGB, U8U8U8U8, F16), pvr_arch_formats.c:213); the
-     * encode is REG_WORD0's gamma ([`pbe_reg_words`]). */
-    let srgb = gles_surf_is_srgb(fmt);
+     * encode is REG_WORD0's gamma ([`pbe_reg_words`]). An RGB10_A2 target:
+     * F16 source (channel 0 is 10 bits wide, over 8:
+     * pvr_arch_job_common.c:72-73), normalised, packed A2R10B10G10 (Mesa's
+     * FORMAT(R10G10B10A2_UNORM, A2R10B10G10, F16), pvr_arch_formats.c:223). */
+    let halves = unorm_halves(fmt);
     let packmode = match (fmt, int) {
+        (GLES_SURF_RGBA32F, _) => csb::ROGUE_PBESTATE_PACKMODE_F32F32F32F32,
         (_, Some(l)) => pbe_int_packmode(l),
+        (GLES_SURF_RGB10_A2, _) => csb::ROGUE_PBESTATE_PACKMODE_A2R10B10G10,
         (GLES_SURF_RGBA16F, _) => csb::ROGUE_PBESTATE_PACKMODE_F16F16F16F16,
         (GLES_SURF_R16F, _) => csb::ROGUE_PBESTATE_PACKMODE_F16,
         _ if float => csb::ROGUE_PBESTATE_PACKMODE_F32,
@@ -1080,7 +1253,7 @@ fn pbe_emit_words(addr: u64, fmt: u8, source_pos: u32, mrt_index: u32) -> [u32; 
         1,
         csb::ROGUE_PBESTATE_STATE_WORD1 {
             address_high: dev_addr(addr),
-            source_format: if float || srgb {
+            source_format: if float || halves {
                 csb::ROGUE_PBESTATE_SOURCE_FORMAT_F16_PER_CHANNEL
             } else {
                 csb::ROGUE_PBESTATE_SOURCE_FORMAT_8_PER_CHANNEL
@@ -1317,6 +1490,39 @@ fn es3_tex_format(format: u8) -> Option<(TexFormat, u32)> {
         GLES_TEXFMT_RGBA32F => (TEXF_RGBA32F, PVR_PCK_FORMAT_INVALID),
         _ => return None,
     })
+}
+
+/// The four-channel integer classes, which also hold the R, RG and RGB
+/// integer formats the PowerVR does not sample packed (R8UI in RGBA8UI,
+/// RG32I in RGBA32I, ...: `PVR_SAMPLED_TEXFMTS`, es3_formats' widening).
+const fn is_int_store(format: u8) -> bool {
+    matches!(
+        format,
+        GLES_TEXFMT_RGBA8UI
+            | GLES_TEXFMT_RGBA8I
+            | GLES_TEXFMT_RGBA16UI
+            | GLES_TEXFMT_RGBA16I
+            | GLES_TEXFMT_RGBA32UI
+            | GLES_TEXFMT_RGBA32I
+    )
+}
+
+/// Format `f` of the ES 3.0 class bound as `t`, reading alpha as 1 when `t`
+/// is an integer store whose GL format has no alpha (`no_alpha`:
+/// GL_RED_INTEGER, GL_RG_INTEGER, GL_RGB_INTEGER; ES 3.0.6 3.8.15 and table
+/// 3.24 read an absent alpha as 1). The store's alpha lane is not that 1: a
+/// glTexImage2D(..., NULL) store is cleared to 0, and a draw into an R or RG
+/// integer texture packs all four lanes of the four-channel surface, the
+/// absent ones from the shader's output (dEQP fbo.color.tex2d.r8ui writes
+/// 0 there: its output scale is valueMax - valueMin, 0 for an absent
+/// channel). An `isampler2D` then read (r, 0, 0, 0) where GL says
+/// (r, 0, 0, 1). Green and blue stay the store's: an upload stores 0 there,
+/// and what a draw stores there is the GL core's colour mask's.
+const fn int_store_alpha(mut f: TexFormat, t: &GlesTextureBind) -> TexFormat {
+    if t.no_alpha != 0 && is_int_store(t.format) {
+        f.swiz[3] = SWIZ_ONE;
+    }
+    f
 }
 
 /// TEXSTATE_IMAGE_WORD0 of a `width` x `height` image of format `f`, as
@@ -1680,6 +1886,11 @@ struct Backend {
     /// draws level n of a chain by sampling level n-1 at the centre of each
     /// of its texels ([`pvr_generate_mipmap`]).
     mipgen_fs: OsalGpuMem,
+    /// The three-levels quad's fragment program ([`PVR_INTERNAL_MIPGEN3`],
+    /// [`record_mip_levels`]): uploaded at the first chain drawn with
+    /// [`pvr_backend_set_mip_three_levels`] on, so that with it off no
+    /// allocation moves.
+    mipgen3_fs: OsalGpuMem,
     /// The fence of the last kick of the last chain made on the GPU (0:
     /// none): what [`pvr_return_mipmap_chain`] waits for before the GL core
     /// reads or writes such a chain's levels on the CPU.
@@ -1707,6 +1918,22 @@ struct Backend {
     /// texels through this clip ([`pbe_reg_words`] maxclip).
     mip_clip: (u32, u32),
     frame_clip: (u32, u32),
+    /// The row pitch, in texels, of each colour attachment past the first in
+    /// the next frame [`record_mip_levels`] opens, and in the open frame (0:
+    /// the target's width rounded up to even, every frame but a
+    /// three-levels render's): a chain level's storage pitch is its
+    /// power-of-two-rounded width ([`mip_chain_layout`]). Set, moved and
+    /// reset as `mip_clip` is.
+    mip_pitch: [u32; PVR_BACKEND_MAX_RT as usize],
+    frame_pitch: [u32; PVR_BACKEND_MAX_RT as usize],
+    /// The attachment slots (bit i: slot i) of the draw being recorded, and
+    /// of the open frame, that are SRGB8_ALPHA8 attachments beside one of
+    /// another format, drawn as RGBA8 ([`srgb_beside_other_as_rgba8`]): their
+    /// PBE state sets `gamma` ([`pbe_reg_words_gamma`]) and their frame load
+    /// decodes. Set per draw in `pvr_backend_draw`, taken by `frame_begin_with`
+    /// and compared by `frame_ends_here`.
+    draw_gamma: u8,
+    frame_gamma: u8,
     /// fbload FS variants that pack what they read for a float target
     /// (index = gles_surf_rt_class - 1: RGBA16F, R16F, R32F).
     fbload_fs_rt: [OsalGpuMem; 3],
@@ -1735,8 +1962,9 @@ struct Backend {
     /// `pvr_backend_surface_swapped`, whatever the option above says): its
     /// kick is the frame's last, so it keeps no samples ([`MsStore`]).
     frame_swapped: bool,
-    /// The samples of a multisampled target across a split ([`MsStore`]).
-    ms: MsStore,
+    /// The samples of the multisampled targets across a split, one store a
+    /// target ([`MsStores`]).
+    ms: MsStores,
     /// Load/clear quads recorded ahead of the app's draws.
     frame_quads: u32,
     /// Tile buffers this frame's fragment shaders spilled outputs into: the
@@ -1773,6 +2001,11 @@ struct Backend {
     target_alpha_bits: u8,
     /// The frame's target orientation (for a synthesised object).
     target_flip_y: bool,
+    /// Per attachment slot of the frame: the channels (bit 0 R .. bit 3 A)
+    /// its GL format lacks in a store that has them
+    /// (`gl::framebuffer::bound_target_absent_channels`, taken when the
+    /// frame opens); the PBE writes 0, 0, 1 there ([`pbe_swizzle`]).
+    target_absent: [u8; PVR_BACKEND_MAX_RT as usize],
     /// Colour attachments beyond the first (a G-buffer pass writes three):
     /// `[0]` mirrors `target_gpu`/`w`/`h`/`format`, and `num_targets` 0 means
     /// one.
@@ -1797,6 +2030,10 @@ struct Backend {
     /// What `ds_make_room` took back from `ds_parked` for the frame it admits:
     /// `frame_begin` starts the new buffers from these clear values.
     ds_restore: [Plane; 2],
+    /// Planes `pvr_backend_ds_write` wrote into objects no buffer held yet
+    /// (a blit into a depth/stencil renderbuffer never drawn into): the
+    /// object's first frame starts from them ([`ds_seed_staged`]).
+    ds_stage: super::ds_stage::DsStage,
     /// The frame's whole clears of the depth and the stencil (Undefined:
     /// none), and whether a draw of the frame wrote them: what the kick
     /// leaves in the frame's buffers (`ds_settle`).
@@ -1972,6 +2209,11 @@ struct FbLoad {
     /// ([`record_mip_level`]; its draw is [`MIP_DRAW`]).
     mip_fs_sh: ShcShader,
     mip_scale: [f32; 2],
+    /// The three-levels quad's program as our compiler recorded it
+    /// (`mipgen3.frag`: one texture, the block `u_l1`, `u_l2`, `u_l3`) and
+    /// the block, (1/W, 1/H, W, H) of each level ([`record_mip_levels`]).
+    mip3_fs_sh: ShcShader,
+    mip3_u: [f32; 12],
 }
 
 /// Keep a framebuffer's depth and stencil apart when they are two
@@ -2116,7 +2358,7 @@ fn fragcoord_y_pair(d: &GlesDraw) -> [f32; 2] {
 /// ([`clear_by_target_quads`]).
 fn mrt_clear_dwords(b: &Backend) -> u32 {
     let fmt = |i: usize| if i != 0 { b.targets[i].format } else { b.target_format };
-    mrt_clear_regs(b.num_targets as usize, b.eot_pairs, fmt)
+    mrt_clear_regs(b.num_targets as usize, b.eot_pairs, frame_out_base(b), fmt)
 }
 
 /// [`mrt_clear_dwords`] for the frame a draw `d` would open: the same walk
@@ -2125,19 +2367,24 @@ fn mrt_clear_dwords(b: &Backend) -> u32 {
 fn mrt_clear_dwords_of(d: &GlesDraw, eot_pairs: u32) -> u32 {
     let n = (if d.num_targets > 1 { d.num_targets } else { 1 }).min(eot_pairs as u8) as usize;
     let fmt = |i: usize| if i != 0 { d.targets[i].format } else { d.target_format };
-    mrt_clear_regs(n, eot_pairs, fmt)
+    mrt_clear_regs(n, eot_pairs, u32::from(d.targets[0].out_shift), fmt)
 }
 
 /// [`mrt_clear_dwords`]'s walk over `n` attachments of formats `fmt(i)` on
-/// an `eot_pairs`-pair backend.
-fn mrt_clear_regs(n: usize, eot_pairs: u32, fmt: impl Fn(usize) -> u8) -> u32 {
-    if !(2..=eot_pairs as usize).contains(&n) {
+/// an `eot_pairs`-pair backend, from output register `base` (the frame's
+/// [`frame_out_base`]). A list that starts past draw buffer 0 (`base` != 0)
+/// takes this clear for one attachment too: the one-dword background clear
+/// writes register 0, which its emit does not read; the registers below
+/// `base` start from 0 ([`mrt_clear_registers`]).
+fn mrt_clear_regs(n: usize, eot_pairs: u32, base: u32, fmt: impl Fn(usize) -> u8) -> u32 {
+    let least = if base != 0 { 1 } else { 2 };
+    if !(least..=eot_pairs as usize).contains(&n) {
         return 0;
     }
-    let mut out = 0u32;
+    let mut out = base;
     for i in 0..n {
         let f = fmt(i);
-        if gles_surf_rt_class(f) != 0 {
+        if rt_class(f) != 0 {
             return 0;
         }
         let regs = surf_out_dwords(f);
@@ -2269,7 +2516,7 @@ const FBLOAD_ROWS: [usize; 7] = [
 /// as [`record_frame_quad`] picks it for attachment 0: an integer target's
 /// layout, else its float class (0 for the RGBA8 one).
 fn fbload_row(fmt: u8) -> usize {
-    if gles_surf_is_integer(fmt) {
+    if raw_lanes(fmt) {
         4 + fbload_int_index(surf_out_dwords(fmt))
     } else {
         pixel_class(fmt) as usize
@@ -2328,15 +2575,66 @@ fn pixel_output_bytes(words: &[u32]) -> Option<([usize; 4], usize)> {
     (off == end && n != 0).then_some((at, n))
 }
 
+/// The pixel output register the frame's attachment 0 starts the walk at:
+/// the draw buffers its list dropped (`targets[0].out_shift`,
+/// glDrawBuffers({GL_NONE, ATT1, ..})), one register each. The program
+/// writes fragment output n at register n when every output is one 8-bit
+/// register (`chain::build_fragment_with`'s several-outputs path, the only
+/// one a shifted list is drawn with, [`shifted_list_drawn`]), so target k,
+/// output k + shift, is at register k + shift. 0 for every other frame.
+fn frame_out_base(b: &Backend) -> u32 {
+    u32::from(b.targets[0].out_shift)
+}
+
+/// Whether a draw whose list starts past draw buffer 0 (`out_shift` != 0,
+/// review R-09) is drawn: every attachment it writes is one 8-bit output
+/// register (no integer, float-class, sRGB or RGB10_A2 one: their programs
+/// do not place output n at register n), one sample, the dropped draw
+/// buffers and the list within the pixel's four registers, and a background
+/// clear that writes the list's registers from the shift on
+/// ([`mrt_clear_regs`]: four registers only on a four-pair backend).
+pub fn shifted_list_drawn(d: &GlesDraw, eot_pairs: u32) -> bool {
+    let shift = u32::from(d.targets[0].out_shift);
+    let n = (d.num_targets as usize).clamp(1, d.targets.len());
+    let fmt = |i: usize| if i == 0 { (d.target_gpu, d.target_format) } else { (d.targets[i].gpu, d.targets[i].format) };
+    let one_register =
+        |f: u8| !gles_surf_is_integer(f) && !gles_surf_is_srgb(f) && rt_class(f) == 0 && surf_out_dwords(f) == 1;
+    d.samples <= 1
+        && d.target_gpu != 0
+        && shift + n as u32 <= PVR_BACKEND_MAX_OUT_REGS
+        && (0..n).all(|i| fmt(i).0 == 0 || one_register(fmt(i).1))
+        && mrt_clear_dwords_of(d, eot_pairs) != 0
+}
+
 /// The first pixel output register attachment `i` of the frame takes: the
-/// end-of-tile emit's walk ([`flush`]'s emit loop), each attachment after
-/// the one before, one of two or more dwords on an even register. None when
-/// it runs past the pixel's four registers (not emitted from them).
+/// end-of-tile emit's walk ([`flush`]'s emit loop), from the frame's
+/// [`frame_out_base`], each attachment after the one before, one of two or
+/// more dwords on an even register. None when it runs past the pixel's four
+/// registers (not emitted from them).
 fn attachment_out_reg(b: &Backend, i: usize) -> Option<u32> {
-    let mut out = 0u32;
+    let fmt = |j: usize| if j != 0 { b.targets[j].format } else { b.target_format };
+    out_reg_walk(frame_out_base(b), i, fmt)
+}
+
+/// [`attachment_out_reg`] for the frame draw `d` would open: the register
+/// the end-of-tile emit reads target `i` of `d` from, the walk starting at
+/// the register of output `targets[0].out_shift`. None for a target with no
+/// memory (a GL_NONE slot, not emitted) and one past the pixel's four
+/// registers.
+pub fn draw_target_out_reg(d: &GlesDraw, i: usize) -> Option<u32> {
+    let present = if i == 0 { d.target_gpu != 0 } else { d.targets.get(i)?.gpu != 0 };
+    if !present {
+        return None;
+    }
+    let fmt = |j: usize| if j != 0 { d.targets[j].format } else { d.target_format };
+    out_reg_walk(u32::from(d.targets[0].out_shift), i, fmt)
+}
+
+/// The register walk of [`attachment_out_reg`] from register `base`.
+fn out_reg_walk(base: u32, i: usize, fmt: impl Fn(usize) -> u8) -> Option<u32> {
+    let mut out = base;
     for j in 0..=i {
-        let fmt = if j != 0 { b.targets[j].format } else { b.target_format };
-        let regs = surf_out_dwords(fmt);
+        let regs = surf_out_dwords(fmt(j));
         let spos = if regs >= 2 && out & 1 != 0 { out + 1 } else { out };
         if spos + regs > PVR_BACKEND_MAX_OUT_REGS {
             return None;
@@ -2552,9 +2850,28 @@ pub fn clear_masked_program(class: u32, mask: u8) -> Option<&'static ShcShader> 
 /* + the id DOUTWs of pvr_pds_render_vertex_program_ids, + the base
  * instance's constant (up to 2 data dwords with the bank's padding) and its
  * ADD32 (1 code dword) of pvr_pds_render_vertex_program_ids_base: 16 streams
- * with both ids and a base take 21 code dwords */
+ * with both ids and a base take 21 code dwords (the generator's
+ * PVR_PDS_VERTEX_MAX_DATA_DW and PVR_PDS_VERTEX_MAX_CODE_DW), + the
+ * instance divides of every stream (VDIVIDE_CODE_DWORDS) */
 const VDATA_DWORDS: usize = 8 * PVR_PDS_VERTEX_MAX_STREAMS as usize + 8 + 2;
-const VCODE_DWORDS: usize = PVR_PDS_VERTEX_MAX_STREAMS as usize + 4 + 1;
+const VCODE_DWORDS: usize = PVR_PDS_VERTEX_MAX_STREAMS as usize + 4 + 1 + VDIVIDE_CODE_DWORDS;
+/* Mesa's instance divide (pvr_pds.c pvr_pds_vertex_shader, the multiplier
+ * and shift of pvr_pipeline_pds.c:846-864): at most two LIMM, the MAD and two
+ * SFTLP64 per stream (PVR_PDS_VERTEX_DIVIDE_CODE_DW; a power of two is one
+ * SFTLP32), for each of the streams under the feature pvr-instance-divisor.
+ * Without it no stream has a divisor (stream_divisor) and none is added. */
+#[cfg(feature = "pvr-instance-divisor")]
+const VDIVIDE_CODE_DWORDS: usize = PDS_DIVIDE_CODE_DWORDS as usize * PVR_PDS_VERTEX_MAX_STREAMS as usize;
+#[cfg(not(feature = "pvr-instance-divisor"))]
+const VDIVIDE_CODE_DWORDS: usize = 0;
+/// The code dwords of Mesa's instance divide of one stream at most
+/// (driver/src/pvr_pds_render_gen.h PVR_PDS_VERTEX_DIVIDE_CODE_DW).
+pub const PDS_DIVIDE_CODE_DWORDS: u32 = 5;
+/// Mesa's PDS temp block (pvr_pds.c PVR_PDS_TEMPS_BLOCK_SIZE; the
+/// generator's PVR_PDS_VERTEX_MAX_TEMPS): a vertex program needing more is
+/// refused by the generator and drawn instance by instance here
+/// ([`draw_instances_flattened`]).
+pub const PDS_VERTEX_MAX_TEMPS: u32 = 32;
 /* iterators: W, the point coordinate, then the varyings */
 /* Iterators: the varyings plus Z, W and the point coordinate. */
 const CDATA_DWORDS: usize = 2 * (PVR_PDS_COEFF_MAX_VARYINGS as usize + 3) + 2;
@@ -3001,6 +3318,26 @@ pub fn pvr_backend_set_pds_once(on: bool) {
     PDS_ONCE_OFF.store(!on, core::sync::atomic::Ordering::Relaxed);
 }
 
+/// Off: a GPU mipmap chain is one kick a level. On: level 1 is one kick,
+/// then each render draws the next three levels from the one above them
+/// ([`record_mip_levels`], docs/notes/pvr-mip-three-levels.md). A switch,
+/// not a `PVR_BACKEND_OPT_*` ([`pvr_backend_set_mip_three_levels`]).
+static MIP_THREE_LEVELS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(MIP_THREE_LEVELS_DEFAULT);
+
+/// [`MIP_THREE_LEVELS`] at start: off. An AM62P board session's on arm (image E)
+/// builds its image with this `true` (or calls
+/// [`pvr_backend_set_mip_three_levels`] before the first GL call).
+const MIP_THREE_LEVELS_DEFAULT: bool = false;
+
+/// GPU mipmap chains draw three levels a render (`true`) or one level a
+/// kick (`false`, the default): candidate 2 of
+/// docs/notes/am62p-slow-terrain.md, kept off until a board run measures it
+/// (tests/pvr_mip_three_levels.rs). Read at each chain; survives
+/// [`pvr_backend_init`] and [`pvr_backend_shutdown`].
+pub fn pvr_backend_set_mip_three_levels(on: bool) {
+    MIP_THREE_LEVELS.store(on, core::sync::atomic::Ordering::Relaxed);
+}
+
 /* ------------------------------------------------------------------------- */
 #[no_mangle]
 pub extern "C" fn pvr_backend_heap_base(heap: GlesHeap) -> u64 {
@@ -3283,14 +3620,59 @@ fn pr_eot_data_write(b: &Backend, doutu_src0: u64, state_pair: [u32; 2]) -> Resu
 #[path = "spm_load_blob.rs"]
 mod spm_load_blob;
 use spm_load_blob::{SPM_LOAD_CONSTS_DWORDS, SPM_LOAD_ENTRY, SPM_LOAD_TEMPS, SPM_LOAD_USC};
+#[path = "spm_load_2dw_blob.rs"]
+mod spm_load_2dw_blob;
+use spm_load_2dw_blob::{SPM_LOAD_2DW_CONSTS_DWORDS, SPM_LOAD_2DW_ENTRY, SPM_LOAD_2DW_TEMPS, SPM_LOAD_2DW_USC};
+#[path = "spm_load_msaa4_blob.rs"]
+mod spm_load_msaa4_blob;
+use super::spm::SpmLoad;
+use spm_load_msaa4_blob::{
+    SPM_LOAD_MSAA4_CONSTS_DWORDS, SPM_LOAD_MSAA4_ENTRY, SPM_LOAD_MSAA4_SAMPLE_SHADING, SPM_LOAD_MSAA4_TEMPS,
+    SPM_LOAD_MSAA4_USC,
+};
+
+/* every load shader reads the same eight constants dwords (sampler sh0-3,
+ * image sh4-7), so one constants buffer layout and one DMA serve them all */
+const _: () = assert!(SPM_LOAD_2DW_CONSTS_DWORDS == SPM_LOAD_CONSTS_DWORDS);
+const _: () = assert!(SPM_LOAD_MSAA4_CONSTS_DWORDS == SPM_LOAD_CONSTS_DWORDS);
+
+/// The load shaders built on first use, after the one-dword one
+/// ([`PrLoad::kick_off`]): [`PrLoad::variant_fs`] index of each.
+const PR_VARIANTS: [SpmLoad; 2] = [SpmLoad::TwoDwords, SpmLoad::OneDwordMsaa4];
+
+/// One shipped load shader's words, entry, temps and DOUTU sample rate
+/// ([`super::spm::spm_load_for`] selects which).
+fn spm_load_blob(l: SpmLoad) -> (&'static [u32], u32, u32, u32) {
+    match l {
+        SpmLoad::OneDword => (&SPM_LOAD_USC, SPM_LOAD_ENTRY, SPM_LOAD_TEMPS, PDS_DOUTU_SAMPLE_RATE_INSTANCE),
+        SpmLoad::TwoDwords => {
+            (&SPM_LOAD_2DW_USC, SPM_LOAD_2DW_ENTRY, SPM_LOAD_2DW_TEMPS, PDS_DOUTU_SAMPLE_RATE_INSTANCE)
+        }
+        /* sample shading: once per sample, as Mesa's DOUTU for it
+         * (pvr_arch_spm.c:216-221) */
+        SpmLoad::OneDwordMsaa4 => (
+            &SPM_LOAD_MSAA4_USC,
+            SPM_LOAD_MSAA4_ENTRY,
+            SPM_LOAD_MSAA4_TEMPS,
+            if SPM_LOAD_MSAA4_SAMPLE_SHADING { PDS_DOUTU_SAMPLE_RATE_FULL } else { PDS_DOUTU_SAMPLE_RATE_INSTANCE },
+        ),
+    }
+}
 
 /// Sizes one backend keeps an SPM scratch for (the window's, an FBO's...): a
 /// kick of a further size carries no partial-render state, says so once and
 /// is counted ([`PrLoad::no_scratch`]), which is today's behaviour.
 const PR_SCRATCH_SLOTS: usize = 4;
 /// The partial render's PDS page: the load kick at 0, the constants DMA's
-/// code at [`PDS_ALIGN`], then one DMA data segment per scratch.
-const PR_PDS_BYTES: u32 = PDS_ALIGN * (2 + PR_SCRATCH_SLOTS as u32);
+/// code at [`PDS_ALIGN`], then one DMA data segment per scratch, then the
+/// kick of each of [`PR_VARIANTS`] ([`pr_variant_kick_local`]).
+const PR_PDS_BYTES: u32 = PDS_ALIGN * (2 + PR_SCRATCH_SLOTS as u32 + PR_VARIANTS.len() as u32);
+
+/// The PR page offset of variant `v`'s load kick (after the scratches' DMA
+/// data, so the one-dword layout is the one it was before the variants).
+const fn pr_variant_kick_local(v: usize) -> u32 {
+    PDS_ALIGN * (2 + PR_SCRATCH_SLOTS as u32 + v as u32)
+}
 /// The constants buffer the DMA copies to sh0-7 (sampler, image words).
 const PR_CONSTS_BYTES: usize = SPM_LOAD_CONSTS_DWORDS as usize * 4;
 
@@ -3301,6 +3683,8 @@ struct PrScratch {
     w: u32,
     h: u32,
     samples: u32,
+    /// The load shader that reads it back (its dword count sizes it).
+    load: SpmLoad,
     mem: OsalGpuMem,
     bytes: u64,
     consts: OsalGpuMem,
@@ -3313,6 +3697,7 @@ impl PrScratch {
         w: 0,
         h: 0,
         samples: 0,
+        load: SpmLoad::OneDword,
         mem: OsalGpuMem::ZERO,
         bytes: 0,
         consts: OsalGpuMem::ZERO,
@@ -3340,6 +3725,13 @@ struct PrLoad {
     scratch: [PrScratch; PR_SCRATCH_SLOTS],
     /// Kicks that carried no partial-render state for want of a scratch.
     no_scratch: u32,
+    /// The [`PR_VARIANTS`] load shaders in the USC heap, uploaded the first
+    /// time a frame needs one ([`pr_variant_kick`]), and their kicks' PDS
+    /// heap offsets (0: not built).
+    variant_fs: [OsalGpuMem; PR_VARIANTS.len()],
+    variant_kick_off: [u32; PR_VARIANTS.len()],
+    /// A variant was tried and could not be built: not tried again.
+    variant_failed: [bool; PR_VARIANTS.len()],
 }
 
 impl PrLoad {
@@ -3354,6 +3746,9 @@ impl PrLoad {
         dma_temps: 0,
         scratch: [PrScratch::ZERO; PR_SCRATCH_SLOTS],
         no_scratch: 0,
+        variant_fs: [OsalGpuMem::ZERO; PR_VARIANTS.len()],
+        variant_kick_off: [0; PR_VARIANTS.len()],
+        variant_failed: [false; PR_VARIANTS.len()],
     };
 
     /// Every allocation it holds, for the free and the owner report.
@@ -3361,6 +3756,15 @@ impl PrLoad {
         [&mut self.load_fs, &mut self.pds]
             .into_iter()
             .chain(self.scratch.iter_mut().flat_map(|s| [&mut s.mem, &mut s.consts]))
+            .chain(self.variant_fs.iter_mut())
+    }
+
+    /// The PDS heap offset of the kick of load shader `l` (0: not built).
+    fn kick_of(&self, l: SpmLoad) -> u32 {
+        match PR_VARIANTS.iter().position(|&v| v == l) {
+            Some(v) => self.variant_kick_off[v],
+            None => self.kick_off,
+        }
     }
 }
 
@@ -3369,8 +3773,11 @@ impl PrLoad {
 /// Mesa pvr_arch_spm.c:638-691, :818-831): a point, clamp-to-edge sampler
 /// with non-normalised coordinates, and a linear R32_UINT image of the
 /// scratch, its row `w` aligned to the PBE's line-stride alignment (the
-/// rows the PR PBE words store, [`super::spm::pbe_state`]).
-fn pr_load_consts(w: u32, h: u32, samples: u32, scratch_gpu: u64) -> [u32; 8] {
+/// rows the PR PBE words store, [`super::spm::pbe_state`]). Of `dwords` 2
+/// (the two-dword load), an R32G32_UINT image: format U32U32, swizzle
+/// {X, Y, 0, 1} (`pvr_get_format_from_dword_count`, pvr_arch_spm.c:621-634,
+/// and its format's swizzle); the sample count goes to `smpcnt`.
+fn pr_load_consts(w: u32, h: u32, samples: u32, dwords: u32, scratch_gpu: u64) -> [u32; 8] {
     let smp = csb_pack!(
         ROGUE_TEXSTATE_SAMPLER_WORD0_pack,
         2,
@@ -3390,12 +3797,12 @@ fn pr_load_consts(w: u32, h: u32, samples: u32, scratch_gpu: u64) -> [u32; 8] {
         ROGUE_TEXSTATE_IMAGE_WORD0_pack,
         2,
         csb::ROGUE_TEXSTATE_IMAGE_WORD0 {
-            texformat: csb::ROGUE_TEXSTATE_FORMAT_U32,
+            texformat: if dwords == 2 { csb::ROGUE_TEXSTATE_FORMAT_U32U32 } else { csb::ROGUE_TEXSTATE_FORMAT_U32 },
             width: w.wrapping_sub(1),
             height: h.wrapping_sub(1),
             smpcnt: samples.max(1).trailing_zeros(),
             swiz0: SWIZ_R,
-            swiz1: SWIZ_ZERO,
+            swiz1: if dwords == 2 { SWIZ_G } else { SWIZ_ZERO },
             swiz2: SWIZ_ZERO,
             swiz3: SWIZ_ONE,
             textype: csb::ROGUE_TEXSTATE_TEXTYPE_STRIDE,
@@ -3468,18 +3875,68 @@ fn pr_load_init(b: &mut Backend) -> bool {
     true
 }
 
-/// The scratch slot for a `w` x `h` render at `samples` samples: the one
-/// built for that size, or a new one (the scratch, its constants buffer and
-/// its DMA data). `None` when no slot or no memory is left.
-fn pr_scratch_for(b: &mut Backend, w: u32, h: u32, samples: u32) -> Option<usize> {
-    if let Some(i) = b.pr.scratch.iter().position(|s| s.bytes != 0 && (s.w, s.h, s.samples) == (w, h, samples)) {
+/// The kick of load shader `l`: the one-dword one's from [`pr_load_init`],
+/// a [`PR_VARIANTS`] one built the first time it is asked for (its USC code
+/// and its kick program in the PR page). `false` when it cannot be built
+/// (said once; the frame then carries no partial-render state).
+fn pr_variant_kick(b: &mut Backend, l: SpmLoad) -> bool {
+    let Some(v) = PR_VARIANTS.iter().position(|&x| x == l) else {
+        return true;
+    };
+    if b.pr.variant_kick_off[v] != 0 {
+        return true;
+    }
+    if b.pr.variant_failed[v] {
+        return false;
+    }
+    let (usc, entry, temps, rate) = spm_load_blob(l);
+    if upload_words(&mut b.pr.variant_fs[v], usc) != 0 {
+        b.pr.variant_failed[v] = true;
+        glog_once!("pvr_backend: no memory for a partial-render load shader: those frames carry no PR state");
+        return false;
+    }
+    let mut ki = PvrPdsRenderKickUscInfo::default();
+    let (mut kd, mut kc) = ([0u32; 8], [0u32; 1]);
+    // SAFETY: kd/kc have the sizes the generator documents (8 / 1 dwords).
+    if unsafe {
+        pvr_pds_render_kick_usc_program(
+            (heap_off_of(b.pr.variant_fs[v].gpu) + entry) as u64,
+            temps,
+            rate,
+            kd.as_mut_ptr(),
+            kc.as_mut_ptr(),
+            &mut ki,
+        )
+    } != 0
+    {
+        b.pr.variant_failed[v] = true;
+        glog_once!("pvr_backend: a partial-render load kick program was refused: those frames carry no PR state");
+        return false;
+    }
+    let (dn, cn) = (ki.data_size_dw.min(kd.len() as u32), ki.code_size_dw.min(kc.len() as u32));
+    let local = pr_variant_kick_local(v);
+    mem_write(&b.pr.pds, local, &kd[..dn as usize]);
+    mem_write(&b.pr.pds, local + dn * 4, &kc[..cn as usize]);
+    cache_flush(&b.pr.pds, local, PDS_ALIGN);
+    b.pr.variant_kick_off[v] = heap_off_of(b.pr.pds.gpu) + local;
+    true
+}
+
+/// The scratch slot for a `w` x `h` render at `samples` samples reloaded by
+/// load shader `load`: the one built for that, or a new one (the scratch,
+/// its constants buffer and its DMA data). `None` when no slot or no memory
+/// is left.
+fn pr_scratch_for(b: &mut Backend, w: u32, h: u32, samples: u32, load: SpmLoad) -> Option<usize> {
+    if let Some(i) =
+        b.pr.scratch.iter().position(|s| s.bytes != 0 && (s.w, s.h, s.samples, s.load) == (w, h, samples, load))
+    {
         return Some(i);
     }
     let i = b.pr.scratch.iter().position(|s| s.bytes == 0)?;
-    /* one output dword a pixel, no tile buffer: the load shader's
-     * configuration (spm_load_blob) */
-    let bytes = super::spm::scratch_size(w, h, samples, 1, 0);
-    let mut s = PrScratch { w, h, samples, bytes, ..PrScratch::ZERO };
+    /* the load shader's output dwords a pixel, no tile buffer (Mesa's size
+     * for that configuration) */
+    let bytes = super::spm::scratch_size(w, h, samples, load.output_dwords(), 0);
+    let mut s = PrScratch { w, h, samples, load, bytes, ..PrScratch::ZERO };
     let mut rc = if bytes > u32::MAX as u64 {
         -ENOMEM
     } else {
@@ -3514,7 +3971,7 @@ fn pr_scratch_for(b: &mut Backend, w: u32, h: u32, samples: u32) -> Option<usize
         }
         return None;
     }
-    mem_write(&s.consts, 0, &pr_load_consts(w, h, samples, s.mem.gpu));
+    mem_write(&s.consts, 0, &pr_load_consts(w, h, samples, load.output_dwords(), s.mem.gpu));
     cache_flush(&s.consts, 0, PR_CONSTS_BYTES as u32);
     let local = PDS_ALIGN * (2 + i as u32);
     mem_write(&b.pr.pds, local, &cd[..ci.data_size_dw.min(cd.len() as u32) as usize]);
@@ -3525,7 +3982,8 @@ fn pr_scratch_for(b: &mut Backend, w: u32, h: u32, samples: u32) -> Option<usize
 }
 
 /// The three `pds_pr_bgnd` words (CR_PDS_BGRND0/1/3) of the load for
-/// scratch slot `i`, packed as the frame's `pds_bgnd` is
+/// scratch slot `i` (the kick of its load shader), packed as the frame's
+/// `pds_bgnd` is
 /// (docs/notes/pvr-pr-bgload.md 4): the load kick and the DMA code, the DMA
 /// data, and the sizes in the fields' units -- the 8 constants dwords in
 /// 16s, the DMA data in 4 dwords (as Mesa, pvr_arch_spm.c:911-913) and its
@@ -3536,7 +3994,7 @@ fn pr_bgnd_words(pr: &PrLoad, i: usize) -> [u64; 3] {
             ROGUE_CR_PDS_BGRND0_BASE_pack,
             2,
             csb::ROGUE_CR_PDS_BGRND0_BASE {
-                shader_addr: dev_addr(pr.kick_off as u64),
+                shader_addr: dev_addr(pr.kick_of(pr.scratch[i].load) as u64),
                 texunicode_addr: dev_addr(pr.dma_code_off as u64),
             }
         )),
@@ -3562,27 +4020,31 @@ fn pr_bgnd_words(pr: &PrLoad, i: usize) -> [u64; 3] {
 }
 
 /// Fill the kick's `frag_pr` block ([`PVR_BACKEND_OPT_PARTIAL_RENDER`]) for
-/// a frame of one colour attachment of one output dword, one sample, no tile
-/// buffer: the configuration the load shader is built for. Any other frame,
-/// or one whose resources cannot be had, keeps the block zero (no
-/// partial-render state, today's behaviour). `doutu` is the frame's
-/// one-target end-of-tile DOUTU.
+/// a frame of one colour attachment, no tile buffer, that load shader `load`
+/// reloads ([`super::spm::spm_load_for`]: one output dword at one sample or
+/// at 4x, two output dwords at one sample). Any other frame, or one whose
+/// resources cannot be had, keeps the block zero (no partial-render state,
+/// today's behaviour). `doutu` is the frame's one-target end-of-tile DOUTU:
+/// the PR has one emit whatever the frame's (docs/notes/pvr-pr-eot.md 3.4).
 ///
-/// The depth/stencil words of the 3D_PR are not in the block: the kick ABI
-/// has no field for them, and the driver copies the frame's
-/// (docs/notes/pvr-pr-zs.md: right for an unswapped frame).
-fn pr_fill(b: &mut Backend, doutu: u64) {
-    if !pr_load_init(b) {
+/// Of the 3D_PR's depth/stencil words only `isp_zlsctl` is in the block, and
+/// only for a frame with a depth/stencil buffer: the frame's word with the
+/// stores on ([`super::pr_zs::pr_zs_words`]), which a swapped frame's 3D has
+/// off (`swap_drops_zs`). The Z/S bases, the background depth and the flags
+/// are the 3D's, which the driver copies (docs/notes/pvr-pr-zs.md). It reads
+/// the 3D's words, so it runs after `flush` has built them.
+fn pr_fill(b: &mut Backend, doutu: u64, load: SpmLoad) {
+    if !pr_load_init(b) || !pr_variant_kick(b, load) {
         return;
     }
     let (w, h, samples) = (b.target_w, b.target_h, b.samples.max(1));
-    let Some(i) = pr_scratch_for(b, w, h, samples) else {
+    let Some(i) = pr_scratch_for(b, w, h, samples, load) else {
         b.pr.no_scratch = b.pr.no_scratch.wrapping_add(1);
         glog_once!("pvr_backend: no SPM scratch for a {}x{} render: its kicks carry no PR state", w, h);
         return;
     };
     let s = b.pr.scratch[i];
-    let Some(pbe) = super::spm::pbe_state(w, h, 1, 0, samples, s.mem.gpu) else {
+    let Some(pbe) = super::spm::pbe_state(w, h, load.output_dwords(), 0, samples, s.mem.gpu) else {
         return;
     };
     let Ok(n) = pr_eot_data_write(b, doutu, pbe.state) else {
@@ -3596,6 +4058,17 @@ fn pr_fill(b: &mut Backend, doutu: u64) {
     pr.eot_pds_data = b.eot_pr_data_off;
     pr.eot_pds_data_bytes = n * 4;
     pr.pds_pr_bgnd = pr_bgnd_words(&b.pr, i);
+    let f = &b.kick.frag;
+    if f.cmd_flags & FRAG_FLAGS_DEPTHBUFFER != 0 {
+        let zs = super::pr_zs::pr_zs_words(
+            f.isp_zlsctl,
+            f.isp_zload_store_base,
+            f.isp_stencil_load_store_base,
+            u64::from(f.isp_bgobjdepth),
+            f.cmd_flags,
+        );
+        b.kick.frag_pr.isp_zlsctl = zs.isp_zlsctl;
+    }
 }
 
 /// Upload one program's words into `mem` (USC heap).
@@ -3728,6 +4201,8 @@ fn static_objects_init(b: &mut Backend, fl: &mut FbLoad) -> i32 {
     /* the GPU mipmap quad's FS: the same shape (one texture at sh0..19, a
      * two-float block after it, gl_FragCoord.y's pair after that) */
     fl.mip_fs_sh = *internal(PVR_INTERNAL_MIPGEN);
+    /* the three-levels quad's: the same, with a 12-dword block */
+    fl.mip3_fs_sh = *internal(PVR_INTERNAL_MIPGEN3);
     /* EOT (pixel event) DATA segment slot; rewritten per frame with the
      * framebuffer address. The CODE lives at the static PDS offset the
      * firmware expects (PVR_RENDER_EOT_PDS_CODE_OFF, placed by the driver). */
@@ -3927,6 +4402,7 @@ pub extern "C" fn pvr_backend_shutdown() {
         &mut b.fbload_fs,
         &mut b.fbload_vs,
         &mut b.mipgen_fs,
+        &mut b.mipgen3_fs,
         &mut b.fbload_quad,
         &mut b.black_tex,
         &mut b.seq_idx,
@@ -3943,8 +4419,11 @@ pub extern "C" fn pvr_backend_shutdown() {
         osal::gpu_free(&mut s.mem);
         *s = DsBuf::ZERO;
     }
-    osal::gpu_free(&mut b.ms.mem);
-    b.ms = MsStore::ZERO;
+    b.ds_stage.clear();
+    for s in b.ms.slot.iter_mut() {
+        osal::gpu_free(&mut s.mem);
+    }
+    b.ms = MsStores::ZERO;
     for m in b.pr.mems() {
         if !m.impl_.is_null() {
             osal::gpu_free(m);
@@ -3955,6 +4434,8 @@ pub extern "C" fn pvr_backend_shutdown() {
         osal::gpu_free(&mut b.vis);
     }
     b.vis = OsalGpuMem::ZERO;
+    /* uploaded on demand: the next backend's first chain uploads it again */
+    b.mipgen3_fs = OsalGpuMem::ZERO;
     (b.vis_frame, b.vis_fence, b.vis_mask, b.vis_lost) = (0, [0; VIS_SLOTS], [0; VIS_SLOTS], 0);
     b.vis_sum = [0; GLES_QUERY_HANDLES as usize];
     b.inited = false;
@@ -4131,10 +4612,11 @@ fn f32_to_f16_bits(f: f32) -> u32 {
 /// (the target is unsigned normalised, ES 3.0.6 4.2.3), and the PBE encodes
 /// it on store -- Mesa packs an sRGB clear colour the same way, as
 /// F16F16F16F16 for the gamma'd PBE (pvr_arch_job_transfer.c:2372-2384).
-fn clear_uniform(surf: u8, c: &[f32; 4]) -> [u32; 4] {
-    if let Some(l) = gles_surf_int_layout(surf) {
+pub fn clear_uniform(surf: u8, c: &[f32; 4]) -> [u32; 4] {
+    /* RGBA32F's floats are its raw dwords ([`RGBA32F_LANES`]) */
+    if let Some(l) = raw_layout(surf) {
         pack_clear_int(l, &c.map(f32::to_bits))
-    } else if gles_surf_rt_class(surf) != 0 {
+    } else if rt_class(surf) != 0 {
         let [a, b] = pack_clear_float(surf, c);
         [a, b, 0, 0]
     } else {
@@ -4171,7 +4653,7 @@ fn pack_clear_int(l: GlesIntLayout, v: &[u32; 4]) -> [u32; 4] {
 /// reached for those: [`clear_uniform`] is the way in.
 fn pack_clear_float(surf: u8, c: &[f32; 4]) -> [u32; 2] {
     let c = &clear_colour(surf, c);
-    if surf == GLES_SURF_RGBA16F || gles_surf_is_srgb(surf) {
+    if surf == GLES_SURF_RGBA16F || unorm_halves(surf) {
         [f32_to_f16_bits(c[0]) | (f32_to_f16_bits(c[1]) << 16), f32_to_f16_bits(c[2]) | (f32_to_f16_bits(c[3]) << 16)]
     } else if surf == GLES_SURF_R16F {
         [f32_to_f16_bits(c[0]), 0]
@@ -4186,7 +4668,7 @@ fn pack_clear_float(surf: u8, c: &[f32; 4]) -> [u32; 2] {
 /// past 1 for the next blend to read. (An RGBA8 target's bytes clamp in
 /// `pack_rgba8`; a float target keeps the value.) NaN clamps to 0.
 fn clear_colour(surf: u8, c: &[f32; 4]) -> [f32; 4] {
-    if gles_surf_is_srgb(surf) {
+    if unorm_halves(surf) {
         c.map(|v| {
             if v >= 1.0 {
                 1.0
@@ -4294,6 +4776,57 @@ fn clear_program(b: &Backend, fl: &FbLoad, dwords: u32) -> (u64, *const ShcShade
     }
 }
 
+/// A draw into SRGB8_ALPHA8 attachments beside attachments of another
+/// format as this back end draws it: every attachment of the list as the
+/// non-sRGB ones are (the program writes each output in draw buffer 0's
+/// class, one output register for an RGBA8 one), the sRGB attachments as
+/// RGBA8 whose PBE state sets `gamma`: the PBE encodes their red, green and
+/// blue on store, per render target as Mesa sets `reg.gamma` per attachment
+/// (pvr_arch_job_common.c:163-171), from the linear bytes the program wrote
+/// (an 8-per-channel source, where Mesa's halves would take two registers and
+/// a program of the sRGB class). Their frame load decodes (the texture's
+/// TPU gamma) to the linear bytes the RGBA8 load program packs, and their
+/// clear colour is the linear one the RGBA8 attachments take: the PBE
+/// encodes it with the rest. The second value is the slots (bit i: slot i,
+/// 0 the frame's own `target_format`) that store with gamma.
+fn srgb_beside_other_as_rgba8(d: &GlesDraw) -> (GlesDraw, u8) {
+    let mut e = *d;
+    let mut gamma = 0u8;
+    let n = (e.num_targets as usize).min(e.targets.len());
+    for (i, t) in e.targets[..n].iter_mut().enumerate() {
+        if gles_surf_is_srgb(t.format) {
+            t.format = GLES_SURF_RGBA8888;
+            if t.gpu != 0 {
+                gamma |= 1 << i;
+            }
+        }
+    }
+    if gles_surf_is_srgb(e.target_format) {
+        e.target_format = GLES_SURF_RGBA8888;
+        gamma |= 1;
+    }
+    (e, gamma)
+}
+
+/// Does the draw's attachment list hold an SRGB8_ALPHA8 attachment beside an
+/// integer one under a mixed key (`super::target_keys::draw_target_keys`
+/// gives the list, `target_key::SHC_TARGET_KEY_SRGB` its sRGB slot)? Such
+/// an attachment is drawn as it is, not as RGBA8 ([`srgb_beside_other_as_rgba8`]):
+/// the program writes its clamped colour as four halves in two registers
+/// on an even one (`powervr::chain::TargetPack::Class` `SHC_RT_SRGB`), the
+/// PBE state of the SRGB8_ALPHA8 format reads them as an F16 source and
+/// encodes on store (`gamma`, [`pbe_reg_words_absent`]), the frame load
+/// decodes it to halves (the RGBA16F load, [`pixel_class`]) and its clear is
+/// its own quad of the linear colour's clamped halves
+/// ([`clear_by_target_quads`], [`clear_uniform`]): the halves keep the
+/// precision RGBA8's linear bytes lose before the encode.
+fn srgb_slot_in_int_mix(d: &GlesDraw) -> bool {
+    use crate::target_key::SHC_TARGET_KEY_SRGB;
+    super::target_keys::draw_target_keys(d).is_ok_and(|(k, n)| {
+        k[..n].contains(&SHC_TARGET_KEY_SRGB) && k[..n].iter().any(|&t| shaderc::ShcIntRt::of_key(t).is_some())
+    })
+}
+
 /// A draw into several sRGB attachments as this back end draws it: into
 /// RGBA8 attachments whose bytes are already encoded. The fragment shader
 /// encodes its outputs ([`shaderc::SHC_BLEND_KEY_SRGB_ENCODED`]: one output
@@ -4325,7 +4858,7 @@ fn srgb_targets_as_rgba8(d: &GlesDraw) -> GlesDraw {
 /// case 44) and the integer surfaces, whose clear is raw bits the
 /// background program and the USC clear register were never measured with.
 fn clears_by_quad(surf: u8) -> bool {
-    gles_surf_rt_class(surf) != 0 || gles_surf_is_integer(surf)
+    rt_class(surf) != 0 || raw_lanes(surf)
 }
 
 /// The frame's first object: a full-screen quad that (a) loads the target's
@@ -4351,7 +4884,8 @@ fn record_frame_quad(
     let (vs_sh, fs_sh): (*const ShcShader, *const ShcShader) = (&fl.vs_sh, &fl.fs_sh);
     let rt_class = pixel_class(d.target_format);
     let rt_sh: *const ShcShader = if rt_class != 0 { &fl.fs_rt_sh[rt_class as usize - 1] } else { core::ptr::null() };
-    let int = gles_surf_is_integer(d.target_format);
+    /* an integer target, or RGBA32F's raw lanes ([`raw_layout`]) */
+    let int = raw_lanes(d.target_format);
     let dwords = surf_out_dwords(d.target_format);
     let int_sh: *const ShcShader = &fl.fs_int_sh[fbload_int_index(dwords)];
     let (clear_gpu, clear_sh) = clear_program(b, fl, dwords);
@@ -4401,15 +4935,33 @@ fn record_frame_quad(
     ld.textures[0].wrap_s = GLES_WRAP_CLAMP_TO_EDGE;
     ld.textures[0].wrap_t = GLES_WRAP_CLAMP_TO_EDGE;
     ld.textures[0].mip_levels = 1;
-    ld.textures[0].format = if int { int_load_texfmt(d.target_format) } else { gles_surf_texfmt(d.target_format) };
+    ld.textures[0].format = if int {
+        int_load_texfmt(d.target_format)
+    } else if b.frame_gamma & 1 != 0 {
+        /* an sRGB attachment 0 drawn as RGBA8 ([`srgb_beside_other_as_rgba8`]) */
+        GLES_TEXFMT_SRGB8_A8
+    } else {
+        gles_surf_texfmt(d.target_format)
+    };
     ld.textures[0].bgra = if d.target_format == GLES_SURF_XRGB8888 { 1 } else { 0 };
     /* A multisampled frame going on from the kick before: the samples that
      * kick stored, not the resolved colour -- the store bound as the target's
      * multisampled image ([`MsStore`]; the descriptor's `smpcnt` is set
      * where it is built, `build_desc_block`), read by the same program at
      * the full sample rate (`loads_samples`), each instance its own sample. */
-    if load_color && b.ms.holds(d) {
-        ld.textures[0].base_gpu = b.ms.mem.gpu;
+    if let Some(s) = b.ms.holding(d).filter(|_| load_color) {
+        ld.textures[0].base_gpu = b.ms.slot[s].mem.gpu;
+    }
+    /* a list that starts past draw buffer 0 ([`frame_out_base`]): the load
+     * writes the register attachment 0 is emitted from (8-bit only,
+     * [`shifted_list_drawn`], so the RGBA8 row) */
+    let base = frame_out_base(b);
+    if load_color && base != 0 {
+        let Some(gpu) = fbload_program_at(b, 0, base) else {
+            glog_once!("yakogl/pvr: frame load: colour attachment 0 is not restored (no output registers for it)");
+            return -1;
+        };
+        ld.fs_usc_gpu = gpu;
     }
     ld.num_textures = 1;
     ld.viewport[2] = d.target_w as i32;
@@ -4481,7 +5033,8 @@ fn record_frame_quad(
     if load_color {
         let ld = &fl.load_draw;
         let row = fbload_row(d.target_format);
-        fl.loads[0] = AttachmentLoad { row, fs_usc_gpu: ld.fs_usc_gpu, tex: ld.textures[0], out_reg: 0 };
+        fl.loads[0] =
+            AttachmentLoad { row, fs_usc_gpu: ld.fs_usc_gpu, tex: ld.textures[0], out_reg: frame_out_base(b) };
         if b.num_targets > 1 {
             return record_attachment_loads(p);
         }
@@ -4526,7 +5079,7 @@ fn record_attachment_loads(p: &mut Pvr) -> i32 {
             );
             continue;
         };
-        let int = gles_surf_is_integer(t.format);
+        let int = raw_lanes(t.format);
         let sh: *const ShcShader = match row {
             0 => &fl.fs_sh,
             1..=3 => &fl.fs_rt_sh[row - 1],
@@ -4540,7 +5093,15 @@ fn record_attachment_loads(p: &mut Pvr) -> i32 {
         ld.textures[0].height = t.h;
         /* the emit's pitch for an attachment past the first */
         ld.textures[0].stride_texels = t.w.wrapping_add(1) & !1;
-        ld.textures[0].format = if int { int_load_texfmt(t.format) } else { gles_surf_texfmt(t.format) };
+        ld.textures[0].format = if int {
+            int_load_texfmt(t.format)
+        } else if b.frame_gamma & (1 << i) != 0 {
+            /* stored by the PBE's gamma: decoded by the TPU's, as the
+             * RGBA8 load program packs linear bytes ([`srgb_beside_other_as_rgba8`]) */
+            GLES_TEXFMT_SRGB8_A8
+        } else {
+            gles_surf_texfmt(t.format)
+        };
         ld.textures[0].bgra = if t.format == GLES_SURF_XRGB8888 { 1 } else { 0 };
         ld.color_write = true;
         ld.depth_test = false;
@@ -4651,7 +5212,7 @@ fn clear_mask_of(fmt: u8, mask: u8) -> u8 {
     if pixel_class(fmt) >= 2 {
         mask = if mask & 1 != 0 { 0xf } else { 0 };
     }
-    if let Some(l) = gles_surf_int_layout(fmt) {
+    if let Some(l) = raw_layout(fmt) {
         let own = (1u8 << l.channels) - 1;
         mask = match mask & own {
             0 => 0,
@@ -4839,8 +5400,8 @@ fn record_clear_quad0(p: &mut Pvr, d: &GlesDraw, slot0: bool) -> i32 {
     /* An integer target: its own channels written or none. A mask that
      * keeps some of them would need the pixel's other channels kept, which
      * the masked clear programs do for the float classes only (they convert
-     * what they read): refused by name. */
-    if let Some(l) = gles_surf_int_layout(d.target_format) {
+     * what they read): refused by name. RGBA32F's raw lanes as well. */
+    if let Some(l) = raw_layout(d.target_format) {
         let own = (1u8 << l.channels) - 1;
         mask = match mask & own {
             0 => 0,
@@ -4864,8 +5425,25 @@ fn record_clear_quad0(p: &mut Pvr, d: &GlesDraw, slot0: bool) -> i32 {
     let b = &mut p.b;
     let fl = &mut p.fbload;
     let dwords = surf_out_dwords(d.target_format);
-    let masked = if gles_surf_is_integer(d.target_format) { None } else { clear_masked_index(class, mask) };
-    let (clear_gpu, clear_one) = clear_program(b, fl, dwords);
+    let masked = if raw_lanes(d.target_format) { None } else { clear_masked_index(class, mask) };
+    let (mut clear_gpu, clear_one) = clear_program(b, fl, dwords);
+    /* a list that starts past draw buffer 0 ([`frame_out_base`]): the clear
+     * writes the register attachment 0 is emitted from. The masked clear
+     * programs write pixel output 0 and are not moved: refused by name. */
+    let base = frame_out_base(b);
+    if color && base != 0 {
+        if masked.is_some() {
+            glog_once!(
+                "yakogl/pvr: clear refused: a colour mask that keeps some channels, draw buffer 0 GL_NONE (not built)"
+            );
+            return -util::ENOTSUP;
+        }
+        let Some(gpu) = clear_program_at(b, dwords, base) else {
+            glog_once!("yakogl/pvr: clear of colour attachment 0: no output registers for it, not cleared");
+            return -util::ENOTSUP;
+        };
+        clear_gpu = gpu;
+    }
     let clear_sh: *const ShcShader = match masked {
         Some(i) => &fl.clear_mask_sh[i],
         None => clear_one,
@@ -5317,6 +5895,103 @@ fn ds_seed_depth(b: &mut Backend, d: &GlesDraw, (ds, _): (DsStore, DsStore)) -> 
     0
 }
 
+/// Before the frame `d` opens begins: the planes a blit wrote into its depth
+/// or stencil object while no buffer held it (`ds_stage`, from
+/// [`pvr_backend_ds_write`]) go into the buffer the frame got, `zs`, which
+/// then loads them as it would a stored kick's.
+///
+/// The words are the layout [`pvr_backend_ds_write`] writes. A plane not
+/// staged keeps what the buffer holds when a kick stored it (`valid`), else
+/// what a new frame would initialise it to (its parked clear value, else
+/// depth 1.0 and stencil 0). The buffer then counts as stored, and the
+/// staged planes as contents GL keeps, owned by their object.
+///
+/// A staged plane the buffer cannot take is dropped, named once in the log:
+/// a stencil kept apart ([`split_zs_on`], the ISP's separate-stencil layout,
+/// which `ds_write` does not write either), a multisampled buffer (a blit's
+/// destination is single-sampled), or a buffer with no CPU view. So is one
+/// when the frame has no buffer at all (`ds_refuse_lost` then refuses a draw
+/// that tests it).
+fn ds_seed_staged(b: &mut Backend, d: &GlesDraw, (ds, _): (DsStore, DsStore)) {
+    let (depth_key, stencil_key) = zs_keys(d, split_zs_on());
+    if stencil_key.is_some() && b.ds_stage.has(d.stencil_id, STENCIL) {
+        glog_once!(
+            "yakogl/pvr: the stencil a blit wrote into object 0x{:x} is lost: its buffer is kept apart",
+            d.stencil_id
+        );
+    }
+    /* the object of each plane the frame's buffer keeps, if it has one staged */
+    let ids = match ds.buf() {
+        Some(i) => {
+            let kept = b.ds[i].kept_planes();
+            let on = [d.depth_id, if stencil_key.is_some() { 0 } else { d.stencil_id }];
+            [DEPTH, STENCIL].map(|pl| if kept.contains(&pl) && b.ds_stage.has(on[pl], pl) { on[pl] } else { 0 })
+        }
+        None => [0; 2],
+    };
+    if let (Some(i), true) = (ds.buf(), ids != [0; 2]) {
+        ds_seed_staged_into(b, i, ids);
+        ds_lost_lift(b, depth_key, ids[DEPTH] != 0, ids[STENCIL] != 0);
+    }
+    /* what the buffer did not take is dropped: the objects' planes are its
+     * now (or lost, said above) */
+    for id in [d.depth_id, d.stencil_id] {
+        b.ds_stage.forget(id);
+    }
+}
+
+/// [`ds_seed_staged`]'s copy: plane `pl` of `ids[pl]` (0: none) into buffer
+/// `i`. A buffer that takes no CPU write loses them, said once.
+fn ds_seed_staged_into(b: &mut Backend, i: usize, ids: [u32; 2]) {
+    let s = &b.ds[i];
+    let aw = s.w.div_ceil(ZLS_TILE) as usize * ZLS_TILE as usize;
+    let rows = s.h.div_ceil(ZLS_TILE) as usize * ZLS_TILE as usize;
+    if s.samples > 1 || s.mem.cpu.is_null() || aw.saturating_mul(rows).saturating_mul(4) > s.mem.size {
+        glog_once!(
+            "yakogl/pvr: the depth/stencil a blit wrote into object 0x{:x} is lost: its buffer takes no CPU \
+             write ({} samples)",
+            ids[DEPTH] | ids[STENCIL],
+            s.samples
+        );
+        return;
+    }
+    let (cpu, valid, sw, sh) = (s.mem.cpu, s.valid, s.w, s.h);
+    // SAFETY: a live, CPU-mapped allocation of at least aw * rows words
+    // (checked above); no kick uses it (the GL core waited for every kick
+    // that used the object before its blit, and the frame this draw opens
+    // is not begun).
+    let words = unsafe {
+        osal::cache_invd(cpu, aw * rows * 4);
+        core::slice::from_raw_parts_mut(cpu as *mut u32, aw * rows)
+    };
+    if !valid {
+        let depth = b.ds_restore[DEPTH].cleared_value().map_or(1.0, f32::from_bits);
+        let stencil = b.ds_restore[STENCIL].cleared_value().unwrap_or(0) & 0xff;
+        words.fill(ds_retention::depth_unorm24(depth) | stencil << 24);
+    }
+    for (pl, &id) in ids.iter().enumerate() {
+        /* one object on both points: both planes in one go */
+        if id == 0 || (pl == STENCIL && ids[DEPTH] == id) {
+            continue;
+        }
+        let Some(mut st) = b.ds_stage.take(id) else { continue };
+        st.planes = [DEPTH, STENCIL].map(|q| st.planes[q] && ids[q] == id);
+        super::ds_stage::seed(&st, words, aw, sw, sh);
+        super::ds_stage::release(&mut st);
+    }
+    // SAFETY: the words just written, inside the allocation.
+    unsafe { osal::cache_flush(cpu, aw * rows * 4) };
+    let s = &mut b.ds[i];
+    s.valid = true;
+    for (pl, &id) in ids.iter().enumerate() {
+        if id != 0 {
+            (s.planes[pl], s.owners[pl]) = (Plane::LIVE, id);
+            /* not initialised to a parked clear value: it holds the blit's */
+            b.ds_restore[pl] = Plane::UNDEFINED;
+        }
+    }
+}
+
 /// The packed D24S8 words of buffer `s` the resolves read, and where pixel
 /// (x, y)'s first sample is among them: `(words, at)` with `at(x, y)` the
 /// word index. One sample a pixel: row-linear at the ZLS-tile-aligned width.
@@ -5328,7 +6003,7 @@ fn ds_seed_depth(b: &mut Backend, d: &GlesDraw, (ds, _): (DsStore, DsStore)) -> 
 /// implementation (note docs/notes/es3-msaa-renderbuffers.md (b)8); which
 /// sample the BXS-4-64 stores there is BOARD-UNVERIFIED ((e) open point 6).
 /// `None` when the buffer is smaller than that layout.
-fn ds_sample0(s: &DsBuf) -> Option<(usize, impl Fn(u32, u32) -> usize)> {
+fn ds_sample0(s: &DsBuf) -> Option<DsSample0> {
     let (sx, sy) = match s.samples {
         4 => (2usize, 2usize),
         2 => (1, 2),
@@ -5336,7 +6011,38 @@ fn ds_sample0(s: &DsBuf) -> Option<(usize, impl Fn(u32, u32) -> usize)> {
     };
     let row = s.w.div_ceil(ZLS_TILE) as usize * ZLS_TILE as usize * sx;
     let bytes = ds_bytes(s.w, s.h, s.samples)?;
-    (bytes <= s.mem.size).then_some((bytes / 4, move |x: u32, y: u32| y as usize * sy * row + x as usize * sx))
+    (bytes <= s.mem.size).then_some(DsSample0 { n: bytes / 4, row, sx, sy })
+}
+
+/// Where [`ds_sample0`] finds each pixel's first sample: pixel (x, y) is
+/// word `y * sy * row + x * sx` of the buffer's `n` words (the `words`,
+/// `stride`, `sx`, `sy` of [`ds_retention::d24s8_depth_rows`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DsSample0 {
+    /// Words of the layout, all inside the allocation.
+    n: usize,
+    /// Words a source row (the aligned width, times 2 at 4x).
+    row: usize,
+    /// Word step a pixel along a row: 2 at 4x, else 1.
+    sx: usize,
+    /// Source rows a pixel row: 2 at 2x and 4x, else 1.
+    sy: usize,
+}
+
+/// `h` rows of `pitch` elements at `dst`, less the last row's padding, as a
+/// slice (empty when `h` or the last row's `w` is 0).
+///
+/// # Safety
+/// `dst` holds `h` rows of `pitch` elements, `w <= pitch`, writable and
+/// aliased by nothing else while the slice lives.
+unsafe fn ds_dst_rows<'a, T>(dst: *mut T, w: u32, h: u32, pitch: u32) -> &'a mut [T] {
+    let len = match h {
+        0 => 0,
+        _ => (h as usize - 1) * pitch as usize + w as usize,
+    };
+    // SAFETY: the caller's contract; `len` ends at the last row's `w`-th
+    // element, inside the rows.
+    unsafe { core::slice::from_raw_parts_mut(dst, len) }
 }
 
 /// Bytes of the packed D24S8 buffer of a w x h target (whole ZLS tiles, per
@@ -5368,9 +6074,16 @@ fn ds_bytes(w: u32, h: u32, samples: u32) -> Option<usize> {
 /// full sample rate ([`fs_sample_rate`]), so each instance reads and writes
 /// its own sample. A kick that stores no samples (a swap's, a 1x frame's)
 /// into the store's target leaves it stale (`valid` false), and the next
-/// frame reloads the resolved colour as before. There is one store, the
-/// most recent such kick's: ES 2.0's one multisampled target is the window
-/// surface, and a second 4x target's split takes the store for itself.
+/// frame reloads the resolved colour as before.
+///
+/// ES 3.0's 4x framebuffer objects (`msaa-fbo`) make several multisampled
+/// targets: an application drawing by turns into two 4x framebuffers, or a
+/// 4x framebuffer and the 4x window, splits each target's frame at every
+/// switch. So there is a store per target, up to [`MS_STORES`] of them
+/// ([`MsStores`]), each keyed by its target (colour address, extent, row
+/// pitch, format, samples); a target beyond them takes the store of the
+/// one stored least recently, whose next frame then reloads its resolved
+/// colour (as when there is no room for a store at all).
 ///
 /// Unmeasured on the board (#1289): that
 /// the PBE's unresolved layout is the TPU's `smpcnt` layout over the same
@@ -5379,6 +6092,9 @@ fn ds_bytes(w: u32, h: u32, samples: u32) -> Option<usize> {
 #[derive(Clone, Copy)]
 struct MsStore {
     mem: OsalGpuMem,
+    /// [`MsStores::clock`] when a kick last stored the target's samples
+    /// here: the slot of the least of them is the one a new target takes.
+    used: u32,
     /// The target the store holds the samples of: its colour address,
     /// extent, row pitch, format and sample count.
     target_gpu: u64,
@@ -5403,37 +6119,150 @@ fn ms_bytes(h: u32, pitch: u32, format: u8, samples: u32) -> Option<usize> {
         .checked_mul(samples as usize)
 }
 
-/// The sample store, allocated or resized for the open frame's target:
-/// `false` (once named in the log) when the pool has no room for it, and the
-/// frame then stores its resolved colour only, as before.
-fn ms_store_ready(b: &mut Backend) -> bool {
-    let (w, h, pitch, format, samples) = (b.target_w, b.target_h, b.target_pitch, b.target_format, b.samples);
-    let Some(bytes) = ms_bytes(h, pitch, format, samples) else { return false };
+/// Sample stores at most: the multisampled targets whose samples are kept
+/// across kicks at once ([`MsStores`]). Four, as an application's (or
+/// dEQP's) alternation between a few 4x targets and the 4x window needs,
+/// without holding a 4x image's memory for every 4x renderbuffer drawn.
+const MS_STORES: usize = 4;
+
+/// The sample stores ([`MsStore`]), one a multisampled target, at most
+/// [`MS_STORES`], the least recently stored one taken for a new target.
+#[derive(Clone, Copy)]
+struct MsStores {
+    slot: [MsStore; MS_STORES],
+    /// Counts the kicks that stored samples: [`MsStore::used`].
+    clock: u32,
+}
+
+/// The sample store for the open frame's target, allocated or resized: its
+/// slot, or `None` (once named in the log) when the pool has no room for
+/// it, and the frame then stores its resolved colour only, as before.
+///
+/// The target's own slot when it has one (same key, or the same address
+/// with another extent, format or count: the renderbuffer specified again);
+/// else an empty slot or one that holds nothing any more (a swapped window
+/// buffer's), the least recently stored first; else the slot stored least
+/// recently, whose target loses its samples (its next frame reloads the
+/// resolved colour). A slot
+/// taken for another key holds nothing until this frame's kick settles.
+fn ms_store_ready(b: &mut Backend) -> Option<usize> {
+    let t = MsStoreTarget {
+        gpu: b.target_gpu,
+        w: b.target_w,
+        h: b.target_h,
+        pitch: b.target_pitch,
+        format: b.target_format,
+        samples: b.samples,
+    };
+    let bytes = ms_bytes(t.h, t.pitch, t.format, t.samples)?;
     let ms = &mut b.ms;
-    if !ms.mem.impl_.is_null() && ms.mem.size >= bytes {
-        return true;
+    let i = ms
+        .slot
+        .iter()
+        .position(|s| s.keyed(&t))
+        .or_else(|| ms.slot.iter().position(|s| s.target_gpu == t.gpu))
+        .unwrap_or_else(|| (0..MS_STORES).min_by_key(|&i| (ms.slot[i].valid, ms.slot[i].used)).unwrap_or(0));
+    let s = &mut ms.slot[i];
+    if !s.keyed(&t) {
+        /* another target's (or none's): it holds nothing for this one, and
+         * the target it held loses its samples */
+        s.valid = false;
+        (s.target_gpu, s.w, s.h, s.pitch, s.format, s.samples) = (t.gpu, t.w, t.h, t.pitch, t.format, t.samples);
+    }
+    if !s.mem.impl_.is_null() && s.mem.size >= bytes {
+        return Some(i);
     }
     /* too small for this target: the old store goes back (the OSAL holds it
      * until the kicks that may still read it have completed) */
-    osal::gpu_free(&mut ms.mem);
-    *ms = MsStore::ZERO;
-    if osal::gpu_alloc(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut ms.mem) != 0 {
-        ms.mem = OsalGpuMem::ZERO;
+    osal::gpu_free(&mut s.mem);
+    *s = MsStore::ZERO;
+    if osal::gpu_alloc(HEAP_GENERAL_BASE, bytes, OSAL_MEM_DATA, &mut s.mem) != 0 {
+        s.mem = OsalGpuMem::ZERO;
         glog_once!(
             "pvr_backend: no sample store for the {}x{} {}x target ({} bytes): a split frame reloads its resolved colour",
-            w,
-            h,
-            samples,
+            t.w,
+            t.h,
+            t.samples,
             bytes
         );
-        return false;
+        return None;
     }
-    true
+    Some(i)
+}
+
+impl MsStores {
+    const ZERO: MsStores = MsStores { slot: [MsStore::ZERO; MS_STORES], clock: 0 };
+
+    /// The slot holding every sample of the target draw `d` renders into,
+    /// as the frame `d` opens would render it.
+    fn holding(&self, d: &GlesDraw) -> Option<usize> {
+        self.slot.iter().position(|s| s.holds(d))
+    }
+
+    /// The store whose memory is at `gpu`: a draw binding that address reads
+    /// a target's samples. Nothing else binds a store's address.
+    fn at(&self, gpu: u64) -> Option<&MsStore> {
+        self.slot.iter().find(|s| !s.mem.impl_.is_null() && s.mem.gpu == gpu)
+    }
+
+    /// After a kick into target `t` was submitted: it stored every sample
+    /// in slot `stored` (from [`ms_store_ready`]), or it wrote the target
+    /// without them, and no slot holds that target's samples any more. The
+    /// other targets' slots stay as they are.
+    fn settle(&mut self, t: MsStoreTarget, stored: Option<usize>) {
+        match stored {
+            Some(i) => {
+                self.clock = self.clock.wrapping_add(1);
+                let s = &mut self.slot[i];
+                (s.target_gpu, s.w, s.h, s.pitch) = (t.gpu, t.w, t.h, t.pitch);
+                (s.format, s.samples, s.valid, s.used) = (t.format, t.samples, true, self.clock);
+            }
+            None => {
+                for s in self.slot.iter_mut().filter(|s| s.target_gpu == t.gpu) {
+                    s.valid = false;
+                }
+            }
+        }
+    }
+
+    /// The storage `[base_gpu, end)` is going back to the pool: the slots
+    /// of a target there hold nothing more. Their memory goes back too (the
+    /// OSAL holds it until the kicks that may still read it have completed),
+    /// except while `open` (the open frame's target, whose recorded load
+    /// may bind it) is in the range: that slot only stops counting, and its
+    /// memory is the next target's.
+    fn release(&mut self, base_gpu: u64, end: u64, open: Option<u64>) {
+        let inside = |g: u64| (base_gpu..end).contains(&g);
+        for s in self.slot.iter_mut().filter(|s| s.target_gpu != 0 && inside(s.target_gpu)) {
+            if open.is_some_and(inside) {
+                s.valid = false;
+            } else {
+                osal::gpu_free(&mut s.mem);
+                *s = MsStore::ZERO;
+            }
+        }
+    }
 }
 
 impl MsStore {
-    const ZERO: MsStore =
-        MsStore { mem: OsalGpuMem::ZERO, target_gpu: 0, w: 0, h: 0, pitch: 0, format: 0, samples: 0, valid: false };
+    const ZERO: MsStore = MsStore {
+        mem: OsalGpuMem::ZERO,
+        used: 0,
+        target_gpu: 0,
+        w: 0,
+        h: 0,
+        pitch: 0,
+        format: 0,
+        samples: 0,
+        valid: false,
+    };
+
+    /// Is the store keyed by target `t` (whatever it holds)?
+    fn keyed(&self, t: &MsStoreTarget) -> bool {
+        self.target_gpu == t.gpu
+            && (self.w, self.h, self.pitch) == (t.w, t.h, t.pitch)
+            && (self.format, self.samples) == (t.format, t.samples)
+    }
 
     /// Does the store hold every sample of the target draw `d` renders
     /// into, as the frame `d` opens would render it?
@@ -5445,20 +6274,9 @@ impl MsStore {
             && self.format == d.target_format
             && self.samples == frame_samples(d.samples)
     }
-
-    /// After a kick into target `t` was submitted: it stored every sample
-    /// here (`stored`), or it wrote the target without them.
-    fn settle(&mut self, t: MsStoreTarget, stored: bool) {
-        if stored {
-            (self.target_gpu, self.w, self.h, self.pitch) = (t.gpu, t.w, t.h, t.pitch);
-            (self.format, self.samples, self.valid) = (t.format, t.samples, true);
-        } else if self.valid && self.target_gpu == t.gpu {
-            self.valid = false;
-        }
-    }
 }
 
-/// The open frame's target, as [`MsStore::settle`] records it.
+/// The open frame's target, as [`MsStores::settle`] records it.
 struct MsStoreTarget {
     gpu: u64,
     w: u32,
@@ -5472,7 +6290,7 @@ struct MsStoreTarget {
 /// binds the store's address. Such a draw runs at the full sample rate,
 /// whatever its program.
 fn loads_samples(b: &Backend, d: &GlesDraw) -> bool {
-    !b.ms.mem.impl_.is_null() && d.num_textures == 1 && d.textures[0].base_gpu == b.ms.mem.gpu
+    d.num_textures == 1 && b.ms.at(d.textures[0].base_gpu).is_some()
 }
 
 /// Mark descriptor `w`'s image as one of `samples` samples a texel:
@@ -5580,6 +6398,7 @@ pub extern "C" fn pvr_backend_attachment_gone(id: u32) {
         return;
     }
     p.b.ds_parked.forget(id);
+    p.b.ds_stage.forget(id);
     let [depth_id, _, stencil_id, _] = p.b.frame_zs;
     if p.b.frame_open && p.b.frame_ds.buf().is_some() && (depth_id == id || stencil_id == id) {
         let rc = flush(p);
@@ -5744,8 +6563,8 @@ pub unsafe extern "C" fn pvr_backend_depth_resolve(id: u32, dst: *mut f32, w: u3
         return -crate::util::EBUSY;
     }
     let fill = |v: f32| {
-        // SAFETY: the caller's contract.
-        unsafe { ds_retention::write_depth_texels(dst, w, h, pitch, |_, _| Some(v)) };
+        // SAFETY: the caller's contract; the slice is dropped before return.
+        ds_retention::fill_depth_rows(unsafe { ds_dst_rows(dst, w, h, pitch) }, w, h, pitch, v);
         0
     };
     let held =
@@ -5757,28 +6576,30 @@ pub unsafe extern "C" fn pvr_backend_depth_resolve(id: u32, dst: *mut f32, w: u3
     let Some(s) = held.filter(|_| plane.is_live()) else {
         /* a clear value parked when its buffer went to another target */
         let parked = b.ds_parked.iter().find(|e| e.owners[DEPTH] == id).and_then(|e| e.planes[DEPTH].cleared_value());
-        return parked.map_or(1, |v| fill(f32::from_bits(v)));
+        if let Some(v) = parked {
+            return fill(f32::from_bits(v));
+        }
+        /* a plane a blit wrote before any frame drew into the object */
+        // SAFETY: the caller's contract.
+        return if unsafe { b.ds_stage.read(id, DEPTH, dst as *mut c_void, w, h, pitch) } { 0 } else { 1 };
     };
     if !s.valid || s.mem.cpu.is_null() {
         return 1;
     }
     /* a multisampled buffer reads one sample a pixel ([`ds_sample0`]) */
-    let Some((n, at)) = ds_sample0(s) else {
+    let Some(l) = ds_sample0(s) else {
         return -crate::util::EINVAL;
     };
-    // SAFETY: a live, CPU-mapped allocation of at least n words (checked
+    // SAFETY: a live, CPU-mapped allocation of at least l.n words (checked
     // by ds_sample0), which no pending kick writes (the GL core waited).
     let words = unsafe {
-        osal::cache_invd(s.mem.cpu, n * 4);
-        core::slice::from_raw_parts(s.mem.cpu as *const u32, n)
+        osal::cache_invd(s.mem.cpu, l.n * 4);
+        core::slice::from_raw_parts(s.mem.cpu as *const u32, l.n)
     };
-    let (sw, sh) = (s.w, s.h);
-    // SAFETY: the caller's contract.
-    unsafe {
-        ds_retention::write_depth_texels(dst, w, h, pitch, |x, y| {
-            (x < sw && y < sh).then(|| ds_retention::unorm24_depth(words[at(x, y)]))
-        })
-    };
+    /* the min(w, s.w) x min(h, s.h) corner, by rows; the rest stays */
+    // SAFETY: the caller's contract; `dst` is not the buffer's memory.
+    let rows = unsafe { ds_dst_rows(dst, w, h, pitch) };
+    ds_retention::d24s8_depth_rows(words, l.row, l.sx, l.sy, s.w, s.h, rows, w, h, pitch);
     0
 }
 
@@ -5816,12 +6637,8 @@ pub unsafe extern "C" fn pvr_backend_stencil_resolve(id: u32, dst: *mut u8, w: u
         return -crate::util::EBUSY;
     }
     let fill = |v: u32| {
-        for y in 0..h as usize {
-            for x in 0..w as usize {
-                // SAFETY: the caller's contract: (x, y) is inside the rows.
-                unsafe { dst.add(y * pitch as usize + x).write(v as u8) };
-            }
-        }
+        // SAFETY: the caller's contract; the slice is dropped before return.
+        ds_retention::fill_stencil_rows(unsafe { ds_dst_rows(dst, w, h, pitch) }, w, h, pitch, v as u8);
         0
     };
     let held = ds_plane_buf(b, STENCIL, id).map(|i| &b.ds[i]);
@@ -5830,7 +6647,12 @@ pub unsafe extern "C" fn pvr_backend_stencil_resolve(id: u32, dst: *mut u8, w: u
         return fill(v);
     }
     let Some(s) = held.filter(|_| plane.is_live()) else {
-        return ds_parked_clear(b, STENCIL, id).map_or(1, fill);
+        if let Some(v) = ds_parked_clear(b, STENCIL, id) {
+            return fill(v);
+        }
+        /* a plane a blit wrote before any frame drew into the object */
+        // SAFETY: the caller's contract.
+        return if unsafe { b.ds_stage.read(id, STENCIL, dst as *mut c_void, w, h, pitch) } { 0 } else { 1 };
     };
     if s.id.kind == DS_STENCIL {
         return -crate::util::ENOTSUP;
@@ -5839,21 +6661,18 @@ pub unsafe extern "C" fn pvr_backend_stencil_resolve(id: u32, dst: *mut u8, w: u
         return 1;
     }
     /* a multisampled buffer reads one sample a pixel ([`ds_sample0`]) */
-    let Some((n, at)) = ds_sample0(s) else {
+    let Some(l) = ds_sample0(s) else {
         return -crate::util::EINVAL;
     };
-    // SAFETY: a live, CPU-mapped allocation of at least n words (checked
+    // SAFETY: a live, CPU-mapped allocation of at least l.n words (checked
     // by ds_sample0), which no pending kick writes (the GL core waited).
     let words = unsafe {
-        osal::cache_invd(s.mem.cpu, n * 4);
-        core::slice::from_raw_parts(s.mem.cpu as *const u32, n)
+        osal::cache_invd(s.mem.cpu, l.n * 4);
+        core::slice::from_raw_parts(s.mem.cpu as *const u32, l.n)
     };
-    for y in 0..h.min(s.h) {
-        for x in 0..w.min(s.w) {
-            // SAFETY: the caller's contract: (x, y) is inside the rows.
-            unsafe { dst.add(y as usize * pitch as usize + x as usize).write((words[at(x, y)] >> 24) as u8) };
-        }
-    }
+    // SAFETY: the caller's contract; `dst` is not the buffer's memory.
+    let rows = unsafe { ds_dst_rows(dst, w, h, pitch) };
+    ds_retention::d24s8_stencil_rows(words, l.row, l.sx, l.sy, s.w, s.h, rows, w, h, pitch);
     0
 }
 
@@ -5869,8 +6688,12 @@ pub unsafe extern "C" fn pvr_backend_stencil_resolve(id: u32, dst: *mut u8, w: u
 /// that is no longer the whole plane must not be parked). A buffer no kick
 /// has stored into yet is first filled with what a frame would initialise it
 /// to (a plane's clear value, else depth 1.0 and stencil 0), so the pixels
-/// outside the rectangle are defined. 1 when nothing is held for the plane
-/// (nothing written); -EBUSY when the open frame draws into it; -ENOMEM when
+/// outside the rectangle are defined. An object no buffer holds yet (no
+/// frame has drawn into it, as the fresh destination of dEQP's
+/// `fbo.msaa` resolve blit) has the rectangle staged ([`super::ds_stage`]):
+/// the resolves read it, and the object's first frame starts from it
+/// ([`ds_seed_staged`]). 1 when nothing is held for the plane and no
+/// staging entry is left (nothing written); -EBUSY when the open frame draws into it; -ENOMEM when
 /// only a parked clear value remains (no buffer to write into); -ENOTSUP for
 /// a stencil kept apart or a multisampled buffer; -EINVAL for a rectangle
 /// outside the buffer. An empty rectangle (`w` or `h` 0) is a probe: every
@@ -5905,7 +6728,16 @@ pub unsafe extern "C" fn pvr_backend_ds_write(
         return -crate::util::EBUSY;
     }
     let Some(i) = ds_plane_buf(b, pl, id) else {
-        return if ds_parked_clear(b, pl, id).is_some() { -crate::util::ENOMEM } else { 1 };
+        if ds_parked_clear(b, pl, id).is_some() {
+            return -crate::util::ENOMEM;
+        }
+        /* no frame has drawn into the object yet: the plane is staged, and
+         * its first frame starts from it ([`ds_seed_staged`]) */
+        if !b.ds_stage.can_stage(id) {
+            return 1;
+        }
+        // SAFETY: the caller's contract.
+        return unsafe { b.ds_stage.write(id, pl, src, x, y, w, h, pitch) };
     };
     let s = &mut b.ds[i];
     if s.id.kind == DS_STENCIL || s.samples > 1 || s.mem.cpu.is_null() {
@@ -6047,19 +6879,40 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
     b.frame_open = true;
     b.ndraws = 0;
     b.vis_frame = 0;
+    /* The channels each attachment's GL format lacks, for the PBE's swizzle
+     * at the kick. The draw carries the store's surface class only
+     * (RGBA8888 for GL_R8), so the GL core is asked by the image's address:
+     * the frame opens inside the draw or clear that names it, with its
+     * framebuffer bound. A frame the back end opens for an image of its own
+     * (a mip level, a blit's target that is not bound) matches no
+     * attachment and stores every lane, as before. */
+    for (i, a) in b.target_absent.iter_mut().enumerate() {
+        let gpu = match i {
+            0 => d.target_gpu,
+            _ if i < d.num_targets as usize && i < d.targets.len() => d.targets[i].gpu,
+            _ => 0,
+        };
+        *a = crate::gl::framebuffer::bound_target_absent_channels(gpu);
+    }
     b.target_gpu = d.target_gpu;
     b.target_w = d.target_w;
     b.target_h = d.target_h;
     /* a chain level's frame clips its store to the level (`record_mip_level`) */
     b.frame_clip = b.mip_clip;
     b.mip_clip = (0, 0);
+    b.frame_pitch = b.mip_pitch;
+    b.mip_pitch = [0; PVR_BACKEND_MAX_RT as usize];
     b.target_pitch = crate::backend::draw_pitch(d);
     b.target_format = d.target_format;
+    b.frame_gamma = b.draw_gamma;
     b.target_alpha_bits = d.target_alpha_bits;
     b.target_flip_y = d.flip_y;
     b.num_targets = (if d.num_targets > 1 { d.num_targets } else { 1 }).min(b.eot_pairs as u8);
+    /* the shift of a list that starts past draw buffer 0 is the frame's:
+     * every register walk of it starts there ([`frame_out_base`]) */
+    let shift = if d.num_targets != 0 { d.targets[0].out_shift } else { 0 };
     b.targets[0] =
-        GlesDrawTarget { gpu: d.target_gpu, w: d.target_w, h: d.target_h, format: d.target_format, out_shift: 0 };
+        GlesDrawTarget { gpu: d.target_gpu, w: d.target_w, h: d.target_h, format: d.target_format, out_shift: shift };
     for i in 1..b.num_targets as usize {
         b.targets[i] = d.targets[i];
     }
@@ -6157,12 +7010,20 @@ fn frame_begin_with(p: &mut Pvr, d: &GlesDraw, (frame_ds, frame_s): (DsStore, Ds
 }
 
 /// The descriptor a draw binds for `t` ([`build_tex_desc`] with the
-/// debug option off), for the host tests that pin the state words of a
-/// texture kind against their design (tests/es3_pvr_2darray.rs).
+/// debug option off: the bind's own base level and LOD range as the draw
+/// takes them, [`tex_lod::bind_lod`]), for the host tests that pin the state
+/// words of a texture kind against their design (tests/es3_pvr_2darray.rs,
+/// tests/es3_pvr_texlod.rs).
 pub fn texture_descriptor(t: &GlesTextureBind) -> [u32; TEX_DESC_DWORDS as usize] {
+    texture_descriptor_lod(t, &tex_lod::bind_lod(t))
+}
+
+/// [`texture_descriptor`] with GL_TEXTURE_BASE_LEVEL, MAX_LEVEL, MIN_LOD and
+/// MAX_LOD (`lod`, [`super::texture`]), for tests/pvr_tex_lod_words.rs.
+pub fn texture_descriptor_lod(t: &GlesTextureBind, lod: &TexLod) -> [u32; TEX_DESC_DWORDS as usize] {
     let mut w = [0u32; TEX_DESC_DWORDS as usize];
     let mut warned = u32::MAX; /* no address warning on a test's address */
-    build_tex_desc(&mut w, t, &mut warned);
+    build_tex_desc_lod(&mut w, t, &mut warned, lod);
     w
 }
 
@@ -6181,7 +7042,20 @@ fn compose_tex_swizzle(fmt: [csb::ROGUE_TEXSTATE_SWIZ; 4], bind: &[u8; 4]) -> [c
     })
 }
 
+/// The descriptor of a draw's bind: [`build_tex_desc_lod`] with the level
+/// parameters the bind carries ([`tex_lod::bind_lod`]: GL_TEXTURE_BASE_LEVEL,
+/// MIN_LOD and MAX_LOD; GL's defaults on a zeroed bind).
 fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
+    build_tex_desc_lod(w, t, warned, &tex_lod::bind_lod(t));
+}
+
+/// [`build_tex_desc`] with the texture's level and LOD parameters (`lod`,
+/// [`super::texture`]): the base level in TEXSTATE_IMAGE_WORD1.baselevel of
+/// a twiddled image, or a linear one's address, extent and stride moved to
+/// it; GL_TEXTURE_MAX_LEVEL capping the levels walked; MIN_LOD and MAX_LOD
+/// in SAMPLER_WORD0 minlod and maxlod. [`TexLod::DEFAULT`] packs the words
+/// [`build_tex_desc`] always packed.
+fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod: &TexLod) {
     let mut fmt: TexFormat;
 
     /* An image address outside the heaps is a texture fetch the TCU will
@@ -6204,7 +7078,27 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
      * laid out as its power-of-two extent's (gl::texture pot_chain_layout):
      * the stride is that width, word 0 keeps the API extent, as Mesa's
      * image view states them. */
-    let mut levels: u32 = if t.mip_filter != 0 && t.mip_levels > 1 { t.mip_levels as u32 } else { 1 };
+    /* The base level is these words' for a 2D image and the native cube
+     * and array. The emulated cube and the stacked array and volume are
+     * tall images the shader addresses, and the native volume's copy starts
+     * at its base level (gl::native_vol::View): theirs is the GL core's, and
+     * they are described from level 0 here. The native volume's copy is
+     * capped by MAX_LEVEL too (View::levels), which `levels` must not do
+     * again below (its one-level-format check). */
+    let max_level = if t.type_ == GLES_TEXTYPE_3D_TWIDDLED { TexLod::DEFAULT.max_level } else { lod.max_level };
+    let lod_from_base = TexLod { base_level: 0, max_level, ..*lod };
+    let lod = if matches!(t.type_, GLES_TEXTYPE_2D | GLES_TEXTYPE_CUBE_TWIDDLED_PROBE | GLES_TEXTYPE_2D_ARRAY_TWIDDLED)
+    {
+        lod
+    } else {
+        &lod_from_base
+    };
+    let mut levels: u32 = tex_lod::sampled_levels(t, lod);
+    /* the base level: TEXSTATE_IMAGE_WORD1.baselevel of a twiddled word, a
+     * linear image's address moved to it (below) */
+    let base = tex_lod::base_level(t, lod);
+    /* a format whose chain the sampler never walks keeps level 0 */
+    let mut one_level_format = false;
 
     if t.format == GLES_TEXFMT_RGBA8 {
         fmt = if t.bgra != 0 { TEXF_BGRA8 } else { TEXF_RGBA8 };
@@ -6219,6 +7113,7 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
     } else if t.format == GLES_TEXFMT_RGB565 {
         fmt = TEXF_RGB565;
         levels = 1;
+        one_level_format = true;
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(2);
         w[7] = TEX_PCK_INFO_COMPRESSED_UNORM; /* no pack conversion: the TPU hands back unorm */
     } else if matches!(t.format, GLES_TEXFMT_L8 | GLES_TEXFMT_A8 | GLES_TEXFMT_LA8) {
@@ -6244,7 +7139,7 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(gles_texfmt_bytes(t.format));
         w[7] = if t.format == GLES_TEXFMT_R32F { TEX_PCK_INFO_F32 } else { TEX_PCK_INFO_F16 };
     } else if let Some((f, pck)) = es3_tex_format(t.format) {
-        fmt = f;
+        fmt = int_store_alpha(f, t);
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(gles_texfmt_bytes(t.format));
         w[7] = pck;
     } else if t.format == PVR_TEXFMT_DEPTH_BUFFER {
@@ -6253,12 +7148,14 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
          * aligned width the binding carries as its stride */
         fmt = if t.depth_luminance != 0 { TEXF_X8U24_LUMINANCE } else { TEXF_X8U24 };
         levels = 1;
+        one_level_format = true;
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(4);
         w[7] = TEX_PCK_INFO_X8U24;
     } else if let Some((f, bytes)) = raw_tex_format(t.format) {
         /* an integer target's frame load: its pixels as raw unsigned bits */
         fmt = f;
         levels = 1;
+        one_level_format = true;
         w[4] = t.stride_texels.wrapping_mul(t.height).wrapping_mul(bytes);
         w[7] = PVR_PCK_FORMAT_INVALID;
     } else {
@@ -6332,7 +7229,14 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
         w[4] = t.bytes / 6; /* one face, 4 KiB aligned (gl::native_cube) */
         w[0..2].copy_from_slice(&iw0);
         w[2..4].copy_from_slice(&iw1);
-        tex_desc_sampler(w, t, levels);
+        /* GL_TEXTURE_BASE_LEVEL in IMAGE_WORD1.baselevel (texstate.xml:293,
+         * Mesa's view base_mip_level) when the copy holds the chain: a
+         * one-level copy is level 0 alone. num_mip_levels stays the copy's
+         * chain, which the face stride is derived from (above). */
+        if !single {
+            tex_lod::set_image_word1_baselevel(&mut w[2..4], base);
+        }
+        tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
         /* GL ES 2.0 cube maps are not seamless: each face filters and wraps
          * by its own address modes (dEQP's ES 2.0 reference,
          * seamlessCubeMap false), which SAMPLER_WORD1.cemedge_dontfilter
@@ -6350,6 +7254,10 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
             );
             w[10] = w1[0];
             w[11] = w1[1];
+            /* the gather sampler's SAMPLER_WORD1 is a copy of this one
+             * (`tex_desc_gather`, Mesa's memcpy) */
+            w[18] = w1[0];
+            w[19] = w1[1];
         }
         return;
     }
@@ -6391,9 +7299,14 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
         w[4] = t.bytes / layers; /* one layer, its full chain, 4 KiB aligned (gl::native_array) */
         w[5] = t.base_gpu as u32;
         w[6] = (t.base_gpu >> 32) as u32;
+        /* the base level as the cube's: IMAGE_WORD1.baselevel over a copy
+         * of the whole chain */
+        if !single {
+            tex_lod::set_image_word1_baselevel(&mut w[2..4], base);
+        }
         /* the sampler's w axis is not used: the layer is an address, not a
          * coordinate (section 3.4) */
-        tex_desc_sampler(w, t, levels);
+        tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
         return;
     }
     if t.type_ == GLES_TEXTYPE_3D_TWIDDLED {
@@ -6422,7 +7335,8 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
          * recorded (a test's) is described as the bind says. */
         let view = crate::gl::native_vol::bound_view(t.base_gpu);
         let mut vt = *t;
-        let mut lod = None;
+        /* without a recorded copy, the bind's own MIN_LOD and MAX_LOD */
+        let mut lod = Some((lod.min_lod, lod.max_lod));
         if let Some(v) = view {
             (vt.width, vt.height, vt.layers) = (v.extent.0, v.extent.1, v.extent.2.min(u32::from(u16::MAX)) as u16);
             /* a format that walks no chain (`levels` 1 above) stays one */
@@ -6448,46 +7362,62 @@ fn build_tex_desc(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32) {
         tex_desc_sampler_lod(w, t, levels, lod);
         return;
     }
-    let iw0 = tex_image_word0(fmt, fmt.textype, t.width, t.height);
     /* the STRIDE word for a linear image; the ETC formats' twiddled word,
-     * where [60:63] is baselevel (0) and the level count is [0:3] */
+     * where [60:63] is baselevel and the level count is [0:3] */
     let twiddled = is_etc2(t.format);
+    /* A linear 2D image at GL_TEXTURE_BASE_LEVEL > 0: the STRIDE word has
+     * no baselevel, so the image is stated from the base level on (its
+     * address, extent and stride; super::texture::rebase_stride_bind). A
+     * format whose chain is never walked (`one_level_format`) is level 0
+     * alone. The other types here have base 0 (`lod_from_base` above). */
+    let rebased;
+    let mut lod = *lod;
+    let mut t = t;
+    if base > 0 && !twiddled && !one_level_format && t.type_ == GLES_TEXTYPE_2D {
+        rebased = tex_lod::rebase_stride_bind(t, &lod);
+        lod = tex_lod::rebased_lod(t, &lod);
+        t = &rebased;
+        levels = tex_lod::sampled_levels(t, &lod);
+        w[4] = t.bytes;
+    }
+    let iw0 = tex_image_word0(fmt, fmt.textype, t.width, t.height);
     let iw1 = if twiddled {
-        tex_twiddled_image_word1(true, levels & 0xf, 0, levels > 1, t.base_gpu)
+        /* Mesa: baselevel the view's base level, num_mip_levels its level
+         * count from there, mipmaps_present whether the image holds a chain
+         * (pvr_arch_image.c `image->vk.mip_levels > 1`), which a base level
+         * past 0 says it does */
+        let mut iw1 = tex_twiddled_image_word1(true, levels & 0xf, 0, levels > 1 || base > 0, t.base_gpu);
+        tex_lod::set_image_word1_baselevel(&mut iw1, base);
+        iw1
     } else {
         tex_stride_image_word1(t.stride_texels, levels, t.base_gpu, fmt.alpha_msb)
     };
 
     w[0..2].copy_from_slice(&iw0);
     w[2..4].copy_from_slice(&iw1);
-    tex_desc_sampler(w, t, levels);
+    tex_desc_sampler_lod(w, t, levels, Some((lod.min_lod, lod.max_lod)));
+}
+
+/// A LOD in the sampler's u4.6 CLAMP ([`tex_lod::lod_clamp`]).
+fn tex_lod_clamp(lod: f32) -> u32 {
+    tex_lod::lod_clamp(lod).min(TEX_SAMPLER_MAXLOD_MAX)
 }
 
 /// Sampler words 8 and 9 of a descriptor: address modes, filters and the LOD
 /// range over `levels` levels; and sampler meta word 0 (dword 12), the depth
 /// compare a shadow look-up reads when it runs (Mesa's
 /// PCO_SAMPLER_META_COMPARE_OP; the online compiler's shadow_compare).
-fn tex_desc_sampler(w: &mut [u32], t: &GlesTextureBind, levels: u32) {
-    tex_desc_sampler_lod(w, t, levels, None);
-}
-
-/// A LOD in the sampler's u4.6 CLAMP (texstate.xml): 64 per level, at
-/// least 0 (a NaN too), at most CLAMP MAX.
-fn tex_lod_clamp(lod: f32) -> u32 {
-    if lod > 0.0 {
-        ((lod.min(15.0) * 64.0) as u32).min(TEX_SAMPLER_MAXLOD_MAX)
-    } else {
-        0
-    }
-}
-
-/// [`tex_desc_sampler`] with GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD
-/// (`lod`, the native 3D texture's alone): the LOD the TPU computes is
+///
+/// With GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD (`lod`; GL's defaults
+/// -1000 and 1000 pack the words `None` packs) the LOD the TPU computes is
 /// clamped to them as GL clamps it (ES 3.0 3.8.10, before the choice
 /// between the min and mag filters and of the level), inside the range
 /// the levels allow. A negative bound is LOD 0, which GL's choice reads
 /// the same way (a LOD at most 0 magnifies). Mesa packs a Vulkan
 /// sampler's minLod and maxLod into the same two fields.
+///
+/// Also writes the gather sampler of dwords 16..19 from the same words
+/// ([`tex_desc_gather`]), which every PCF gather reads.
 fn tex_desc_sampler_lod(w: &mut [u32], t: &GlesTextureBind, levels: u32, lod: Option<(f32, f32)>) {
     w[12] = t.compare_op as u32;
     w[13] = shadow_filter_word(t, levels);
@@ -6516,32 +7446,66 @@ fn tex_desc_sampler_lod(w: &mut [u32], t: &GlesTextureBind, levels: u32, lod: Op
         maxlod = maxlod.min(tex_lod_clamp(hi));
         minlod = tex_lod_clamp(lo).min(maxlod);
     }
-    let w0 = csb_pack!(
+    let smp = csb::ROGUE_TEXSTATE_SAMPLER_WORD0 {
+        /* LOD bias 0, minlod 0 but for a native volume's MIN_LOD */
+        dadjust: csb::ROGUE_TEXSTATE_DADJUST_ZERO_UINT,
+        minlod,
+        maxlod,
+        addrmode_u: tpu_addrmode(t.wrap_s),
+        addrmode_v: tpu_addrmode(t.wrap_t),
+        /* the third axis is sampled only by the native 3D texture; the
+         * 2D, emulated cube and array targets address inside one tall 2D
+         * image and never read it */
+        addrmode_w: if t.type_ == GLES_TEXTYPE_3D_TWIDDLED {
+            tpu_addrmode(t.wrap_r)
+        } else {
+            csb::ROGUE_TEXSTATE_ADDRMODE_CLAMP_TO_EDGE
+        },
+        magfilter: filter(t.linear_filter),
+        minfilter: filter(t.min_linear),
+        mipfilter: levels > 1 && t.mip_filter == 2,
+        ..Default::default()
+    };
+    let w0 = csb_pack!(ROGUE_TEXSTATE_SAMPLER_WORD0_pack, 2, smp);
+    w[8] = w0[0];
+    w[9] = w0[1];
+    tex_desc_gather(w, smp);
+}
+
+/// The gather sampler of a descriptor, dwords 16..19 (Mesa's
+/// `pvr_sampler_descriptor.gather_words`, pvr_common.h:198-202; what pco's
+/// `nir_load_smp_state_pco(.flags = tg4)` reads, pco_nir_tex.c:515-521), as
+/// Mesa builds it from the sampler's own words (pvr_arch_sampler.c:220-232):
+/// SAMPLER_WORD0 `smp` with `mipfilter` off and both filters LINEAR in
+/// dwords 16 and 17 -- its address modes, LOD clamps and bias are the
+/// sampler's -- and SAMPLER_WORD1 (dwords 10 and 11) copied to 18 and 19.
+///
+/// A PCF gather replaces the level and wants the raw 2x2 footprint at that
+/// one level whatever the bind's filters are: through the sampler's own
+/// words a `*_MIPMAP_*` bind hands the TPU its mipmap filter and POINT
+/// filters with the gather (docs/notes/pvr-pcf.md,
+/// docs/notes/pvr-shadow-es3.md section 4: G-POINT and G-MIP, the 2D and
+/// cube `*_MIPMAP_*` texture.shadow fails on the AM62P; the native 2D
+/// array's mipmap PCF faulted there, pixel case PM1). Written for every
+/// texture type, as every gather reads it (chain.rs
+/// `GATHER_SAMPLER_DWORD`). A cube's SAMPLER_WORD1 under `REPORT_ES2`
+/// (`cemedge_dontfilter`) is written after this, into 10..11 and 18..19
+/// both.
+fn tex_desc_gather(w: &mut [u32], smp: csb::ROGUE_TEXSTATE_SAMPLER_WORD0) {
+    let g0 = csb_pack!(
         ROGUE_TEXSTATE_SAMPLER_WORD0_pack,
         2,
         csb::ROGUE_TEXSTATE_SAMPLER_WORD0 {
-            /* LOD bias 0, minlod 0 but for a native volume's MIN_LOD */
-            dadjust: csb::ROGUE_TEXSTATE_DADJUST_ZERO_UINT,
-            minlod,
-            maxlod,
-            addrmode_u: tpu_addrmode(t.wrap_s),
-            addrmode_v: tpu_addrmode(t.wrap_t),
-            /* the third axis is sampled only by the native 3D texture; the
-             * 2D, emulated cube and array targets address inside one tall 2D
-             * image and never read it */
-            addrmode_w: if t.type_ == GLES_TEXTYPE_3D_TWIDDLED {
-                tpu_addrmode(t.wrap_r)
-            } else {
-                csb::ROGUE_TEXSTATE_ADDRMODE_CLAMP_TO_EDGE
-            },
-            magfilter: filter(t.linear_filter),
-            minfilter: filter(t.min_linear),
-            mipfilter: levels > 1 && t.mip_filter == 2,
-            ..Default::default()
+            mipfilter: false,
+            minfilter: csb::ROGUE_TEXSTATE_FILTER_LINEAR,
+            magfilter: csb::ROGUE_TEXSTATE_FILTER_LINEAR,
+            ..smp
         }
     );
-    w[8] = w0[0];
-    w[9] = w0[1];
+    w[16] = g0[0];
+    w[17] = g0[1];
+    w[18] = w[10];
+    w[19] = w[11];
 }
 
 /// Sampler meta word 1 (dword 13, Mesa's PCO_SAMPLER_META_RSVD0, which no
@@ -6550,8 +7514,10 @@ fn tex_desc_sampler_lod(w: &mut [u32], t: &GlesTextureBind, levels: u32, lod: Op
 /// docs/es3/pvr-2darray.md section 7.2), over the `levels` levels the
 /// sampler walks. Bit 0: compare per texel -- some filter of the sampler
 /// blends texels or levels; 0 for NEAREST both ways with no mipmap filter
-/// or NEAREST_MIPMAP_NEAREST, where the TPU's one texel compared is the
-/// whole filter, and then the word is 0. With bit 0: bit 1 the
+/// over a chain that is not walked, where the TPU's one texel compared is
+/// the whole filter, and then the word is 0. NEAREST_MIPMAP_NEAREST over a
+/// chain is not that: the level is the program's pick (bit 3, dEQP's
+/// ceil(lambda + 0.5) - 1), not the TPU's rounding, so it is `1|2|4|8`. With bit 0: bit 1 the
 /// magnification filter is NEAREST, bit 2 the minification filter's
 /// within-level filter is NEAREST, bit 3 the level is the nearest one
 /// (`*_MIPMAP_NEAREST`), bit 4 two levels are blended (`*_MIPMAP_LINEAR`),
@@ -6560,7 +7526,8 @@ fn tex_desc_sampler_lod(w: &mut [u32], t: &GlesTextureBind, levels: u32, lod: Op
 fn shadow_filter_word(t: &GlesTextureBind, levels: u32) -> u32 {
     let chain = levels > 1;
     let mip_linear = chain && t.mip_filter == 2;
-    if t.linear_filter == 0 && t.min_linear == 0 && !mip_linear {
+    let mip_nearest = chain && t.mip_filter == 1;
+    if t.linear_filter == 0 && t.min_linear == 0 && !mip_linear && !mip_nearest {
         return 0;
     }
     let mut m = 1;
@@ -6570,7 +7537,7 @@ fn shadow_filter_word(t: &GlesTextureBind, levels: u32) -> u32 {
     if t.min_linear == 0 {
         m |= 4;
     }
-    if chain && t.mip_filter == 1 {
+    if mip_nearest {
         m |= 8;
     }
     if mip_linear {
@@ -6639,6 +7606,10 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
         || b.target_pitch != crate::backend::draw_pitch(d)
         || b.samples != frame_samples(d.samples)
         || b.num_targets != dtargets.min(b.eot_pairs as u8)
+        /* a list that starts past draw buffer 0 reads its outputs from other
+         * registers: {NONE, ATT1} after a draw into attachment 1 alone is
+         * another frame */
+        || b.targets[0].out_shift != if d.num_targets != 0 { d.targets[0].out_shift } else { 0 }
         /* the other attachments too: a frame stores the slots it began with,
          * so a draw into (A, none, C) after one into (A, B, C) -- or into
          * (A, D, C) -- is another frame, or its output 1 would land in B */
@@ -6646,6 +7617,10 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
             let (x, y) = (&b.targets[i], &d.targets[i]);
             (x.gpu, x.w, x.h, x.format) != (y.gpu, y.w, y.h, y.format)
         })
+        /* an sRGB attachment drawn as RGBA8 beside another format stores
+         * with the PBE's gamma ([`srgb_beside_other_as_rgba8`]): a frame
+         * of other slots is another frame */
+        || b.frame_gamma != b.draw_gamma
         || b.frame_ds_persist != d.ds_persist
         || (d.ds_persist && b.frame_ds_id != d.ds_id)
         /* apart, a respecified object (same names, a new stamp) is another
@@ -6681,16 +7656,26 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   dword count (`chain::pack_int_output`), which is where the end-of-tile
 ///   emit reads attachment `n` from when every attachment takes `d`
 ///   registers: dEQP's shader executor (modf's `out0` and `out1`). Past the
-///   pixel's four output registers (two RGBA32UI) it is refused by name.
+///   pixel's four output registers the program is the per-target one
+///   (`chain::build_fragment_with`) that stores the attachments that do not
+///   fit to tile buffers, drawn where the end-of-tile emit reads that
+///   layout back ([`super::mrt_layout::layout`], [`spill_emit_program`]:
+///   three RG32UI or RGBA16I, `eot3_tb`; two RGBA32UI, `eot2_tb1`; three,
+///   `eot3_tb12`; four RG32UI, `eot4_tb2`; four RGBA32UI, `eot4_tb3`).
 /// - A mix (integer beside float, or integer layouts that differ, dense, at
-///   most `SHC_MIXED_MAX_TARGETS`, no sRGB): `fs` is the variant of the
-///   draw's mixed key ([`super::target_keys::draw_mixed_key`]) writing the
+///   most `SHC_MIXED_MAX_TARGETS`; an SRGB8_ALPHA8 attachment takes its own
+///   slot, two registers of halves, [`srgb_slot_in_int_mix`]): `fs` is the
+///   variant of the draw's mixed key
+///   ([`super::target_keys::draw_mixed_key`]) writing the
 ///   registers the layout spans. The compiler puts target `i` at
-///   `shc_mixed_out_layout`'s start `i` (each after the one before, one of
+///   `shc_mixed_layout`'s start `i` (each after the one before, one of
 ///   two or more dwords on an even register), the walk the end-of-tile emit
 ///   and the frame load make ([`attachment_out_reg`]). The key carries no
-///   blend and no colour mask, so a draw with either is refused by name, as
-///   is a layout past the four registers (RGBA8 beside RGBA32UI).
+///   blend and no colour mask, so a draw with either is refused by name. The
+///   first attachment past the four registers and every one after it are
+///   stored to tile buffers 0.. and read back by the end-of-tile program of
+///   that layout, as for one layout (R32I, R16I, RGBA32UI: `eot3_tb`; RGBA8
+///   beside RGBA32UI: `eot2_tb1`; RGBA32UI before two others: `eot3_tb12`).
 pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'static str> {
     use super::target_keys::*;
     let n = (d.num_targets as usize).min(d.targets.len());
@@ -6703,14 +7688,19 @@ pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'s
                 return Err(REFUSE_NOT_A_MIX);
             }
             let rt = shaderc::ShcIntRt { channels: l.channels, bits: l.bits, signed: l.signed };
-            let dwords = n as u32 * rt.dwords();
-            if dwords > PVR_BACKEND_MAX_OUT_REGS {
+            /* in the registers (`n * d` dwords), or the last attachments in
+             * tile buffers, which the end-of-tile emit reads back
+             * ([`spill_emit_program`]) */
+            let per = [rt.dwords() as u8; super::mrt_layout::MAX_TARGETS];
+            let Ok(lay) = super::mrt_layout::layout(&per[..n.min(per.len())]) else {
                 return Err(REFUSE_ONE_LAYOUT_PAST_FOUR);
-            }
+            };
             let ok = d.target_gpu != 0
                 && d.targets[1..n].iter().all(|t| t.gpu != 0)
                 && fs.is_some_and(|fs| {
-                    fs.blend_key == shaderc::shc_blend_key_int_rt(rt) && u32::from(fs.num_outputs) == dwords
+                    fs.blend_key == shaderc::shc_blend_key_int_rt(rt)
+                        && fs.num_outputs == lay.output_regs
+                        && fs.num_tile_buffers == lay.tile_buffers
                 });
             return if ok { Ok(()) } else { Err(REFUSE_NOT_A_MIX) };
         }
@@ -6720,7 +7710,10 @@ pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'s
         return Err(REFUSE_MIX_CLEAR_MASK);
     }
     let (keys, k) = draw_target_keys(d)?;
-    let Some((_, span)) = crate::target_key::shc_mixed_out_layout(&keys[..k]) else {
+    /* the registers the list spans and the attachments past them, which the
+     * program stores to tile buffers 0.. and the end-of-tile emit reads back
+     * ([`spill_emit_program`]) */
+    let Some(lay) = crate::target_key::shc_mixed_layout(&keys[..k]) else {
         return Err(REFUSE_FOUR_REGISTERS);
     };
     /* `d.blend` is attachment 0's (ES 3.0 4.1.8: off for an integer one),
@@ -6740,11 +7733,26 @@ pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'s
     if d.color_write && d.color_mask & 0xf != 0xf {
         return Err(REFUSE_MIX_MASK);
     }
-    if fs.is_some_and(|fs| fs.blend_key == key && fs.num_outputs == span) {
+    if fs.is_some_and(|fs| fs.blend_key == key && fs.num_outputs == lay.span && fs.num_tile_buffers == lay.spilled) {
         Ok(())
     } else {
         Err(REFUSE_NOT_A_MIX)
     }
+}
+
+/// The end-of-tile program of a frame of `targets` emitted attachments whose
+/// last `spilled` (one or more) come back from tile buffers 0..spilled
+/// ([`super::mrt_layout::program_for`]): `eot2_tb1`; `eot3_tb` and
+/// `eot3_tb12`; `eot4_tb`, `eot4_tb2` and `eot4_tb3`. The end-of-tile emit
+/// ([`flush`]'s emit loop) takes one spilled attachment, the last, from
+/// `eot_doutu_src0_tb_n[targets]` as it always did, and several only for a
+/// frame with an integer attachment ([`int_targets_drawn`] accepted its
+/// draws): the float classes' frames are emitted as before.
+fn spill_emit_program(targets: u8, spilled: u8) -> Option<super::mrt_layout::EotProgram> {
+    if spilled == 0 {
+        return None;
+    }
+    super::mrt_layout::program_for(targets, spilled)
 }
 
 /// The float class (RGBA16F, R16F or R32F) a fragment program laid several
@@ -6784,14 +7792,21 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
     }
     /* Draw buffer 0 GL_NONE while a later one is written
      * (glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}), ES 3.0 4.2.1): the
-     * list starts at attachment 1, but the program's output registers are
-     * laid out from output 0 and the emit reads them in target order, so
-     * the draw would store output 0. The remap is not built; refused by
-     * name, never drawn with the wrong output (review R-09). */
-    if d.targets[0].out_shift != 0 {
+     * list starts at attachment 1 (`out_shift` 1), and target k takes
+     * fragment output k + shift. The frame keeps the shift
+     * ([`frame_out_base`]) and every register walk of it -- the end-of-tile
+     * emit's source positions, the frame load, the clears -- starts at the
+     * register output `shift` is written to, so nothing is read from the
+     * registers of the dropped draw buffers (review R-09). Drawn where that
+     * register is `shift` ([`shifted_list_drawn`]), else refused by name,
+     * never drawn with the wrong output. */
+    if d.targets[0].out_shift != 0 && !shifted_list_drawn(d, p.b.eot_pairs) {
         if !p.b.warned_draw_buffer0 {
             p.b.warned_draw_buffer0 = true;
-            glog!("yakogl/pvr: draw refused: draw buffer 0 is GL_NONE while a later draw buffer is written");
+            glog!(
+                "yakogl/pvr: draw refused: draw buffer 0 is GL_NONE while a later draw buffer is written, \
+                 into a colour attachment that is not one 8-bit output register or at 4x (not built)"
+            );
         }
         return -util::ENOTSUP;
     }
@@ -6826,14 +7841,14 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
     }
     if ntargets > 1
         && d.index_count != 0
-        && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_is_integer(t.format))
+        && (d.targets[..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_is_integer(t.format))
+            || super::target_keys::draw_mixed_key(d).is_ok())
     {
         use super::target_keys::*;
         // SAFETY: the GL core's draw points `fs` at a live record or at nothing.
         if let Err(why) = int_targets_drawn(d, unsafe { d.fs.as_ref() }) {
             match why {
                 REFUSE_GL_NONE => glog_once!("{}", REFUSE_GL_NONE),
-                REFUSE_SRGB => glog_once!("{}", REFUSE_SRGB),
                 REFUSE_FOUR_REGISTERS => glog_once!("{}", REFUSE_FOUR_REGISTERS),
                 REFUSE_MIX_TARGETS => glog_once!("{}", REFUSE_MIX_TARGETS),
                 REFUSE_ONE_LAYOUT_PAST_FOUR => glog_once!("{}", REFUSE_ONE_LAYOUT_PAST_FOUR),
@@ -6853,8 +7868,8 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
     if ntargets > 1 && d.index_count != 0 && !d.clear_quad {
         // SAFETY: the GL core's draw points `fs` at a live record or at nothing.
         if let Some(cls) = unsafe { d.fs.as_ref() }.and_then(per_target_float_class) {
-            let other = gles_surf_rt_class(d.target_format) != cls
-                || d.targets[1..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_rt_class(t.format) != cls);
+            let other = rt_class(d.target_format) != cls
+                || d.targets[1..ntargets].iter().any(|t| t.gpu != 0 && rt_class(t.format) != cls);
             if other {
                 glog_once!(
                     "yakogl/pvr: draw refused: several colour outputs of one float class beside an attachment of another class (not built)"
@@ -6863,19 +7878,72 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
             }
         }
     }
-    /* Several sRGB attachments are drawn as RGBA8 ones whose bytes are
-     * already encoded ([`srgb_targets_as_rgba8`]): an sRGB attachment beside
-     * one of another format is refused by name (the variant is keyed for one
-     * class), and so is a program that does not encode -- the one-target
+    /* An RGB10_A2 attachment beside another is drawn by the program of the
+     * draw's mixed key, its halves at two registers of the layout
+     * (`target_key::SHC_TARGET_KEY_RGB10A2`; [`int_targets_drawn`] accepted
+     * it above). Any other program of several targets writes it as one
+     * dword of bytes or with the sRGB class's encode: refused by name, never
+     * stored from the wrong packing. */
+    if ntargets > 1
+        && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && t.format == GLES_SURF_RGB10_A2)
+        && !(d.index_count != 0 && !d.clear_quad && super::target_keys::draw_mixed_key(d).is_ok())
+    {
+        glog_once!("{}", REFUSE_RGB10A2_MRT);
+        return -util::ENOTSUP;
+    }
+    /* An RGBA32F attachment takes the pixel's four output registers
+     * ([`RGBA32F_LANES`]): beside another attachment it has no per-target
+     * key and would need the tile-buffer spill. Refused by name, never
+     * stored from registers another attachment's colour shares. */
+    let present = || d.targets[..ntargets].iter().filter(|t| t.gpu != 0);
+    if present().count() > 1 && present().any(|t| t.format == GLES_SURF_RGBA32F) {
+        glog_once!("{}", REFUSE_RGBA32F_MRT);
+        return -util::ENOTSUP;
+    }
+    /* An sRGB attachment beside an integer one under a mixed key is drawn
+     * as it is: its slot's halves, the PBE encoding on store
+     * ([`srgb_slot_in_int_mix`]); its draw was checked against the mixed
+     * key above ([`int_targets_drawn`]). An sRGB attachment beside one of
+     * another format is drawn as RGBA8
+     * whose PBE state encodes it ([`srgb_beside_other_as_rgba8`]). Several
+     * sRGB attachments alone are drawn as RGBA8 ones whose bytes are
+     * already encoded ([`srgb_targets_as_rgba8`]): a program that does not
+     * encode is refused by name there -- the one-target
      * sRGB variant of a blend or a colour mask writes halves, which the RGBA8
      * attachments would take for bytes. The back end's own programs (the
      * frame's load and clear) are RGBA8's then. */
     let several_srgb;
-    let d = if ntargets > 1 && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_is_srgb(t.format)) {
-        if d.targets[..ntargets].iter().any(|t| t.gpu != 0 && !gles_surf_is_srgb(t.format)) {
-            glog_once!("yakogl/pvr: draw refused: an SRGB8_ALPHA8 colour attachment beside one of another format");
+    p.b.draw_gamma = 0;
+    let d = if ntargets > 1 && srgb_slot_in_int_mix(d) {
+        d
+    } else if ntargets > 1
+        && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_is_srgb(t.format))
+        && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && !gles_surf_is_srgb(t.format))
+    {
+        /* An sRGB attachment beside one of another format: drawn as RGBA8
+         * whose PBE state encodes on store, per render target
+         * ([`srgb_beside_other_as_rgba8`]). The program writes every output
+         * as the class of draw buffer 0; one of the sRGB class (the
+         * encoding variant, which encodes every output, or the one-target
+         * sRGB key's halves) would store the other attachments wrong. */
+        let key = if d.index_count != 0 && !d.clear_quad {
+            // SAFETY: the GL core's draw points `fs` at a live record or at nothing.
+            unsafe { d.fs.as_ref() }.map(|fs| fs.blend_key)
+        } else {
+            None
+        };
+        if key.is_some_and(|k| shaderc::shc_blend_key_class(k) == shaderc::SHC_RT_SRGB) {
+            glog_once!(
+                "yakogl/pvr: draw refused: an SRGB8_ALPHA8 draw buffer 0 beside an attachment of another format \
+                 (its program encodes every output)"
+            );
             return -util::ENOTSUP;
         }
+        let (e, gamma) = srgb_beside_other_as_rgba8(d);
+        p.b.draw_gamma = gamma;
+        several_srgb = e;
+        &several_srgb
+    } else if ntargets > 1 && d.targets[..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_is_srgb(t.format)) {
         /* the program of a draw that runs one (a clear runs the back end's) */
         let key = if d.index_count != 0 && !d.clear_quad {
             // SAFETY: the GL core's draw points `fs` at a live record or at nothing.
@@ -6981,7 +8049,8 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
     let any_clear = !d.clear_quad && (d.do_clear || d.do_clear_depth || d.do_clear_stencil);
     /* depth texels the CPU wrote go into the buffer before a frame loads
      * it: such a draw always opens a frame of its own */
-    let seeds = !d.depth_texels.is_null() && d.ds_persist;
+    let staged = d.ds_persist && (p.b.ds_stage.holds(d.depth_id) || p.b.ds_stage.holds(d.stencil_id));
+    let seeds = (!d.depth_texels.is_null() || staged) && d.ds_persist;
     let ends = |b: &Backend| b.frame_open && (seeds || frame_ends_here(b, d, any_clear));
 
     /* a frame this draw opens needs its depth/stencil buffers: made room
@@ -7002,6 +8071,9 @@ fn draw_one(p: &mut Pvr, d: &GlesDraw) -> i32 {
      * texels it starts from, and the refusal of a draw that uses one it
      * cannot keep, before the frame takes anything from the draw */
     let zs = if p.b.frame_open { (p.b.frame_ds, p.b.frame_s) } else { ds_resolve(&mut p.b, d) };
+    if staged {
+        ds_seed_staged(&mut p.b, d, zs);
+    }
     if seeds {
         let rc = ds_seed_depth(&mut p.b, d, zs);
         if rc != 0 {
@@ -7177,22 +8249,66 @@ const RGBA8_BYTES: u32 = 4;
 /// that rendered level 0, or the level before) is submitted first. 0, or
 /// the draw's error.
 fn record_mip_level(p: &mut Pvr, base: u64, src: &MipLevel, dst: &MipLevel, hwrt: (u32, u32)) -> i32 {
+    record_mip_levels(p, base, src, core::slice::from_ref(dst), hwrt)
+}
+
+/// [`record_mip_level`] for `dst` = levels l+1, l+2 (and l+3) of the chain
+/// at `base`, drawn from level l (`src`) in one render
+/// ([`pvr_backend_set_mip_three_levels`], docs/notes/pvr-mip-three-levels.md):
+/// slot 0 is level l+1 as `record_mip_level` makes it, slots 1 and 2 the
+/// smaller levels, each stored to its GL extent (its `GlesDrawTarget` size)
+/// at its storage pitch (`Backend::mip_pitch`), by the quad's program
+/// [`PVR_INTERNAL_MIPGEN3`] with (1/W, 1/H, W, H) of each level in its
+/// block. One level is [`record_mip_level`]'s draw, word for word.
+fn record_mip_levels(p: &mut Pvr, base: u64, src: &MipLevel, dst: &[MipLevel], hwrt: (u32, u32)) -> i32 {
     // SAFETY: single-threaded by contract; `d` is read by draw_one alone
     // until it returns, and nothing else refers to the static meanwhile.
     let d = unsafe { MIP_DRAW.get() };
     let fl = &mut p.fbload;
-    fl.mip_scale = [1.0 / dst.w as f32, 1.0 / dst.h as f32];
-    let scale: *const f32 = fl.mip_scale.as_ptr();
-    let (vs_sh, fs_sh): (*const ShcShader, *const ShcShader) = (&fl.vs_sh, &fl.mip_fs_sh);
+    let three = dst.len() > 1;
+    let (block, dwords, fs_sh, fs_gpu): (*const f32, u16, *const ShcShader, u64) = if three {
+        fl.mip3_u = [0.0; 12];
+        for (k, l) in dst.iter().enumerate().take(3) {
+            fl.mip3_u[4 * k..4 * k + 4].copy_from_slice(&[1.0 / l.w as f32, 1.0 / l.h as f32, l.w as f32, l.h as f32]);
+        }
+        (fl.mip3_u.as_ptr(), 12, &fl.mip3_fs_sh, p.b.mipgen3_fs.gpu)
+    } else {
+        fl.mip_scale = [1.0 / dst[0].w as f32, 1.0 / dst[0].h as f32];
+        (fl.mip_scale.as_ptr(), 2, &fl.mip_fs_sh, p.b.mipgen_fs.gpu)
+    };
+    let vs_sh: *const ShcShader = &fl.vs_sh;
+    let dst0 = &dst[0];
 
     /* the frame this draw opens clips its store to the level */
-    p.b.mip_clip = (dst.w, dst.h);
+    p.b.mip_clip = (dst0.w, dst0.h);
     *d = GlesDraw::ZERO;
-    d.target_gpu = base.wrapping_add(dst.off as u64);
-    d.target_w = hwrt.0.max(dst.w);
-    d.target_h = hwrt.1.max(dst.h);
-    d.target_pitch = dst.pitch;
+    d.target_gpu = base.wrapping_add(dst0.off as u64);
+    d.target_w = hwrt.0.max(dst0.w);
+    d.target_h = hwrt.1.max(dst0.h);
+    d.target_pitch = dst0.pitch;
     d.target_format = GLES_SURF_RGBA8888;
+    if three {
+        /* the smaller levels: slots 1 and 2, their extents and pitches */
+        let m = dst.len().min(3);
+        d.num_targets = m as u8;
+        d.targets[0] = GlesDrawTarget {
+            gpu: d.target_gpu,
+            w: d.target_w,
+            h: d.target_h,
+            format: GLES_SURF_RGBA8888,
+            out_shift: 0,
+        };
+        for (k, l) in dst.iter().enumerate().take(m).skip(1) {
+            d.targets[k] = GlesDrawTarget {
+                gpu: base.wrapping_add(l.off as u64),
+                w: l.w,
+                h: l.h,
+                format: GLES_SURF_RGBA8888,
+                out_shift: 0,
+            };
+            p.b.mip_pitch[k] = l.pitch;
+        }
+    }
     d.target_alpha_bits = 8; /* the sampled alpha, as the CPU filter averages it */
     /* the frame's background clear: the quad covers every pixel, so the
      * colour never shows, and the frame loads nothing first */
@@ -7203,7 +8319,7 @@ fn record_mip_level(p: &mut Pvr, base: u64, src: &MipLevel, dst: &MipLevel, hwrt
     d.vs = vs_sh;
     d.fs = fs_sh;
     d.vs_usc_gpu = p.b.fbload_vs.gpu;
-    d.fs_usc_gpu = p.b.mipgen_fs.gpu;
+    d.fs_usc_gpu = fs_gpu;
     d.attribs[0] =
         GlesAttrib { vi_reg: 0, components: 4, stride: 16, buffer_gpu: p.b.fbload_quad.gpu, ..GlesAttrib::ZERO };
     d.num_attribs = 1;
@@ -7227,11 +8343,11 @@ fn record_mip_level(p: &mut Pvr, base: u64, src: &MipLevel, dst: &MipLevel, hwrt
         ..GlesTextureBind::ZERO
     };
     d.num_textures = 1;
-    d.viewport = [0, 0, dst.w as i32, dst.h as i32];
+    d.viewport = [0, 0, dst0.w as i32, dst0.h as i32];
     d.depth_range = [0.0, 1.0];
     d.depth_func = GLES_CMP_ALWAYS;
-    d.fs_uniform_cpu = scale as *const c_void;
-    d.fs_uniform_dwords = 2;
+    d.fs_uniform_cpu = block as *const c_void;
+    d.fs_uniform_dwords = dwords;
     d.color_write = true;
     d.color_mask = 0xf;
     d.line_width = 1.0;
@@ -7239,6 +8355,7 @@ fn record_mip_level(p: &mut Pvr, base: u64, src: &MipLevel, dst: &MipLevel, hwrt
     /* the clip lives for this draw alone: a draw refused before it opened
      * its frame must not clip the next unrelated frame's store */
     p.b.mip_clip = (0, 0);
+    p.b.mip_pitch = [0; PVR_BACKEND_MAX_RT as usize];
     rc
 }
 
@@ -7276,6 +8393,21 @@ fn mip_gpu_last(lv: &[MipLevel], n: usize, tail: bool) -> usize {
     (1..n).take_while(|&l| !tail || l == 1 || lv[l].w * lv[l].h > MIP_CPU_TAIL_TEXELS).last().unwrap_or(1)
 }
 
+/// Upload [`PVR_INTERNAL_MIPGEN3`] the first time a chain asks for it
+/// (`Backend::mipgen3_fs`). False when the upload fails: the chain is then
+/// drawn a kick a level.
+fn mip3_program(b: &mut Backend) -> bool {
+    if !b.mipgen3_fs.impl_.is_null() {
+        return true;
+    }
+    if upload_words(&mut b.mipgen3_fs, internal_words(internal(PVR_INTERNAL_MIPGEN3))) != 0 {
+        glog_once!("pvr_backend: the three-levels mipmap program did not upload; a kick a level");
+        b.mipgen3_fs = OsalGpuMem::ZERO;
+        return false;
+    }
+    true
+}
+
 /// [`pvr_generate_mipmap`]: the levels drawn -- `None` the whole chain, its
 /// last kick in flight; `Some(n)` levels 1 ..= n, every kick of them
 /// complete -- or why the chain is left to the GL core.
@@ -7306,8 +8438,20 @@ fn mip_chain_gpu(p: &mut Pvr, t: &GlesTextureBind, levels: u32) -> Result<Option
         return Err("a level one texel wide above a taller tail: the PBE writes pixel pairs");
     }
     let last = mip_gpu_last(&lv, n, p.b.mip_cpu_tail);
-    for l in 1..=last {
-        let rc = record_mip_level(p, t.base_gpu, &lv[l - 1], &lv[l], (lv[1].w, lv[1].h));
+    /* three levels a render: only on the all-GPU arm (path B's prefix keeps
+     * a kick a level), and only with the program uploaded */
+    let three = last + 1 == n && MIP_THREE_LEVELS.load(core::sync::atomic::Ordering::Relaxed) && mip3_program(&mut p.b);
+    let mut l = 1;
+    while l <= last {
+        /* level 1 alone, then up to three levels from the one above them */
+        let m = if three && l > 1 { (last + 1 - l).min(3) } else { 1 };
+        let hwrt = (lv[1].w, lv[1].h);
+        let rc = if m == 1 {
+            record_mip_level(p, t.base_gpu, &lv[l - 1], &lv[l], hwrt)
+        } else {
+            record_mip_levels(p, t.base_gpu, &lv[l - 1], &lv[l..l + m], hwrt)
+        };
+        l += m;
         if rc != 0 {
             /* the levels recorded so far may be in flight, and the CPU
              * filter is about to rewrite them: wait them out first */
@@ -7485,11 +8629,126 @@ fn attribs_advance_instances(dd: &mut GlesDraw, first: u32) {
     }
 }
 
+/// The PDS temps the vertex program takes for streams of these divisors, in
+/// stream order (0 or 1: no divide), counted the way Mesa's
+/// pvr_pds_get_temps() allocates them in pvr_pds_vertex_shader(): IR0 and
+/// IR1, then two temps on a 64-bit boundary for a multiply (a divisor that
+/// is not a power of two), one for a shift (a power of two). The generator
+/// refuses a program above [`PDS_VERTEX_MAX_TEMPS`] (Mesa only asserts it):
+/// 15 streams of odd divisors take 32, 16 take 34.
+pub fn pds_vertex_temps(divisors: impl IntoIterator<Item = u32>) -> u32 {
+    divisors.into_iter().fold(2, |next, d| match d {
+        0 | 1 => next,
+        d if d.is_power_of_two() => next + 1,
+        _ => ((next + 1) & !1) + 2,
+    })
+}
+
+/// Whether the vertex program of `d` could need more than Mesa's PDS temps:
+/// the count of its attributes as streams in vi register order, the order
+/// the vertex fetch builds them in. Coalescing only removes streams, and
+/// removing one never raises the count (each allocation is monotone in
+/// where it starts), so this bounds the program's real need. Public for the
+/// host tests (tests/es3_pvr_divisor_pds_many.rs).
+#[cfg(feature = "pvr-instance-divisor")]
+pub fn instance_divides_overrun_temps(d: &GlesDraw) -> bool {
+    let n = d.num_attribs as usize;
+    if n > PVR_PDS_VERTEX_MAX_STREAMS as usize {
+        return false; /* refused by the vertex fetch */
+    }
+    let mut order = [0u8; PVR_PDS_VERTEX_MAX_STREAMS as usize];
+    for (i, o) in order[..n].iter_mut().enumerate() {
+        *o = i as u8;
+    }
+    for i in 1..n {
+        /* the vertex fetch's insertion sort by vi_reg */
+        let k = order[i];
+        let mut j = i;
+
+        while j > 0 && d.attribs[order[j - 1] as usize].vi_reg > d.attribs[k as usize].vi_reg {
+            order[j] = order[j - 1];
+            j -= 1;
+        }
+        order[j] = k;
+    }
+    pds_vertex_temps(order[..n].iter().map(|&o| stream_divisor(&d.attribs[o as usize]))) > PDS_VERTEX_MAX_TEMPS
+}
+
+/// Turn every per-instance attribute of `dd` into a constant one (per vertex,
+/// stride 0) holding its element for `instance`: instance / divisor, the
+/// element the PDS would have fetched. The offsets are checked as in
+/// [`attribs_advance_instances`]. Public for the host tests.
+#[cfg(feature = "pvr-instance-divisor")]
+pub fn attribs_flatten_instance(dd: &mut GlesDraw, instance: u32) {
+    for a in dd.attribs[..dd.num_attribs as usize].iter_mut() {
+        if a.per_instance == 0 {
+            continue;
+        }
+        let elem = instance / u32::from(a.divisor.max(1));
+        match elem.checked_mul(a.stride) {
+            None => {
+                a.cpu_bytes = 0;
+                a.offset = u32::MAX;
+            }
+            Some(skip) if !a.cpu.is_null() => {
+                if skip as usize > a.cpu_bytes as usize {
+                    a.cpu_bytes = 0;
+                } else {
+                    // SAFETY: `skip <= cpu_bytes`: inside the staged copy (or
+                    // one past its end, which `cpu_bytes = 0` makes unread).
+                    a.cpu = unsafe { (a.cpu as *const u8).add(skip as usize) } as *const c_void;
+                    /* one element is read: copy no more into the arena */
+                    a.cpu_bytes = (a.cpu_bytes - skip).min(a.components as u32 * 4);
+                }
+            }
+            Some(skip) => a.offset = a.offset.saturating_add(skip),
+        }
+        a.per_instance = 0;
+        a.divisor = 0;
+        a.stride = 0;
+    }
+}
+
+/// A draw whose instance divides need more PDS temps than Mesa's block holds
+/// ([`instance_divides_overrun_temps`]: 16 streams of odd divisors, or 16
+/// with a mix that pads to more than 32), drawn instance by instance with its
+/// per-instance attributes as constants, as the GL core draws divisors above
+/// `max_instance_divisor` (src/gl/draw.rs draw_instanced): no stream divides,
+/// gl_InstanceID is the draw's base plus the instance (GlesDraw::instance_id,
+/// fix P1). The clear goes with the first instance only.
+#[cfg(feature = "pvr-instance-divisor")]
+fn draw_instances_flattened(p: &mut Pvr, d: &GlesDraw) -> i32 {
+    let inst = if d.instance_count != 0 { d.instance_count } else { 1 };
+
+    for i in 0..inst {
+        let mut dd = *d;
+
+        if i > 0 {
+            dd.do_clear = false;
+            dd.do_clear_depth = false;
+            dd.do_clear_stencil = false;
+        }
+        dd.instance_count = 1;
+        let instance = d.instance_id.wrapping_add(i);
+        dd.instance_id = instance;
+        attribs_flatten_instance(&mut dd, instance);
+        let rc = draw_sized(p, &dd);
+        if rc != 0 {
+            return rc;
+        }
+    }
+    0
+}
+
 /// Record the draw, splitting the frame when it alone would tile more than a
 /// kick's parameter buffer holds. An instanced draw splits by instances; a
 /// single non-instanced draw that big goes through whole (nothing here can
 /// slice an index list without breaking strips and fans).
 fn draw_sized(p: &mut Pvr, d: &GlesDraw) -> i32 {
+    #[cfg(feature = "pvr-instance-divisor")]
+    if instance_divides_overrun_temps(d) {
+        return draw_instances_flattened(p, d);
+    }
     let budget = if p.b.opt(PVR_BACKEND_OPT_PRIM_BUDGET) != 0 {
         p.b.opt(PVR_BACKEND_OPT_PRIM_BUDGET)
     } else {
@@ -8099,7 +9358,8 @@ fn stage_sampler_count(sh: Option<&ShcShader>) -> u32 {
 /// texture directly, with no uniform reflection). Each slot gets the named
 /// texture for its binding, or a 1x1 black texture (the zeroed border page)
 /// so a stray sample never faults. Descriptor words: image 0..3, image meta
-/// 4..7, sampler 8..11, sampler meta 12..15, gather sampler 16..19 (unused).
+/// 4..7, sampler 8..11, sampler meta 12..15, gather sampler 16..19
+/// ([`tex_desc_gather`]).
 fn build_desc_block(
     b: &mut Backend,
     sh: Option<&ShcShader>,
@@ -8177,8 +9437,8 @@ fn build_desc_block(
 
         build_tex_desc(&mut desc[i * DESC..(i + 1) * DESC], bound, &mut b.warned_tex_addr);
         /* the sample store ([`MsStore`]): the target's multisampled image */
-        if t.is_some_and(|t| !b.ms.mem.impl_.is_null() && t.base_gpu == b.ms.mem.gpu) {
-            tex_desc_set_samples(&mut desc[i * DESC..(i + 1) * DESC], b.ms.samples);
+        if let Some(s) = t.and_then(|t| b.ms.at(t.base_gpu)) {
+            tex_desc_set_samples(&mut desc[i * DESC..(i + 1) * DESC], s.samples);
         }
     }
     let rc = arena_put_words(&mut b.gen, &desc[..ns * DESC], 32, None, Some(gpu));
@@ -8396,6 +9656,15 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
         for &o in &order[..attribs.len()] {
             nstreams = add_stream(&mut s.streams, nstreams, &attribs[o as usize], abase[o as usize], coalesce);
         }
+    }
+    /* draw_sized drew a draw above Mesa's PDS temps instance by instance;
+     * should one still reach here, it is refused, never generated */
+    if cfg!(feature = "pvr-instance-divisor")
+        && pds_vertex_temps(s.streams[..nstreams].iter().map(|st| if st.per_instance != 0 { st.divisor } else { 0 }))
+            > PDS_VERTEX_MAX_TEMPS
+    {
+        glog_once!("yakogl/pvr: draw refused: {} stream divides need more than the PDS temps", nstreams);
+        return -EINVAL;
     }
     /* gl_VertexID / gl_InstanceID (ES 3.0): the vertex fetch writes IR0/IR1
      * into the vtxin registers the compiler reads them from. gl_InstanceID
@@ -9324,8 +10593,27 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             nvar -= 1;
         }
 
-        st.f32_linear = if fs.uses_w != 0 { nvar } else { 0 };
-        st.f32_npc = if fs.uses_w != 0 { 0 } else { nvar };
+        /* The partitions are laid out in the vertex shader's output order
+         * (smooth, flat, noperspective), so the counts come from its
+         * varyings' interp. A flat output declared f32_linear is
+         * interpolated by the clipper at the guard band. Dwords no varying
+         * accounts for stay in the default class. */
+        let (mut flat, mut npc) = (0u32, 0u32);
+
+        for v in &vs.varyings[..vs.num_varyings as usize] {
+            match v.interp {
+                2 => flat += v.components as u32,
+                1 => npc += v.components as u32,
+                _ => {}
+            }
+        }
+        flat = flat.min(nvar);
+        npc = npc.min(nvar - flat);
+        let smooth = nvar - flat - npc;
+
+        st.f32_flat = flat;
+        st.f32_linear = if fs.uses_w != 0 { smooth } else { 0 };
+        st.f32_npc = npc + if fs.uses_w != 0 { 0 } else { smooth };
     }
     st.usc_varyingsize = coeff.usc_varyingsize;
     st.pds_varyingsize = coeff.pds_varyingsize;
@@ -9667,8 +10955,12 @@ fn flush(p: &mut Pvr) -> i32 {
      * (gpu 0, a GL_NONE draw buffer) is skipped, so emit j can be slot i > j. */
     let mut slot_of = [0usize; PVR_BACKEND_MAX_RT as usize];
     let mut tb_emit = false;
-    /* this kick stores every sample of its target too ([`MsStore`]) */
-    let store_samples;
+    /* the emitted attachments that come back from tile buffers, the k-th of
+     * them from tile buffer k (0 unless `tb_emit`) */
+    let mut tb_emits = 0u32;
+    /* this kick stores every sample of its target too, in this slot of the
+     * sample stores ([`MsStores`]) */
+    let store_slot;
     {
         let mut col = [0u32; CLEAR_ATTACH_DWORDS as usize];
         let mut ed = [0u32; 3 * PVR_BACKEND_MAX_RT as usize + 2];
@@ -9697,7 +10989,9 @@ fn flush(p: &mut Pvr) -> i32 {
          * stay zero. */
         let nrt_want = if b.num_targets != 0 { b.num_targets as u32 } else { 1 };
         let mut emit = [0u32; 2 * PVR_BACKEND_MAX_RT as usize];
-        let mut out_regs = 0u32;
+        /* a list that starts past draw buffer 0: from the register of its
+         * first output ([`frame_out_base`]) */
+        let mut out_regs = frame_out_base(b);
 
         for i in 0..nrt_want {
             let a = if i != 0 { b.targets[i as usize].gpu } else { da };
@@ -9721,11 +11015,30 @@ fn flush(p: &mut Pvr) -> i32 {
             if regs >= 2 && (spos & 1) != 0 {
                 spos += 1;
             }
-            if spos + regs > PVR_BACKEND_MAX_OUT_REGS {
-                /* Only the last attachment can come from a tile buffer (the
-                 * compiler spills in output order, and one program per count
-                 * is captured). */
-                if b.frame_tile_buffers != 0 && i + 1 == nrt_want && b.st.eot_doutu_src0_tb_n[nrt_want as usize] != 0 {
+            if tb_emit {
+                /* after a spilled attachment every later one is spilled too
+                 * (`mrt_layout::layout`), whatever it would take */
+                spos = 0;
+            } else if spos + regs > PVR_BACKEND_MAX_OUT_REGS {
+                /* The compiler spills in output order, this attachment and
+                 * every one after it (`chain::target_layout`), the k-th
+                 * spilled one read back from tile buffer k: the last
+                 * attachment alone, or, in a frame with an integer
+                 * attachment, the last several ([`spill_emit_program`]).
+                 * Those are all present (no GL_NONE slot,
+                 * [`int_targets_drawn`]), and the program stored each. */
+                let rest = nrt_want - i;
+                /* (two attachments or more: slot [1] of the table is the
+                 * three-attachment program of two spilled, not a
+                 * one-attachment one) */
+                let last = rest == 1 && nrt_want >= 2 && b.st.eot_doutu_src0_tb_n[nrt_want as usize] != 0;
+                let several = rest >= 2
+                    && frame_int_beside_another(b) != 0
+                    && b.frame_tile_buffers >= rest
+                    && a != 0
+                    && (i + 1..nrt_want).all(|k| b.targets[k as usize].gpu != 0)
+                    && spill_emit_program(nrt_want as u8, rest as u8).is_some_and(|p| p.doutu(&b.st) != 0);
+                if b.frame_tile_buffers != 0 && (last || several) {
                     spos = 0;
                     tb_emit = true;
                 } else {
@@ -9757,6 +11070,7 @@ fn flush(p: &mut Pvr) -> i32 {
             let j = nrt as usize;
             slot_of[j] = i as usize;
             nrt += 1;
+            tb_emits += u32::from(tb_emit);
             /* A z-only frame (no colour target, i == 0 with a == 0): its one
              * emit is the empty-tile state ([`pbe_emit_words_z_only`]). */
             let words = if a == 0 { pbe_emit_words_z_only() } else { pbe_emit_words(a, fmt, spos, j as u32) };
@@ -9771,15 +11085,14 @@ fn flush(p: &mut Pvr) -> i32 {
          * registers (source_pos 0), mrt_index 1, through the two-emit
          * end-of-tile program. Not with several attachments or a tile
          * buffer (ES 2.0 has neither at 4x), and not for a z-only frame. */
-        store_samples = b.samples > 1
-            && nrt == 1
-            && b.num_targets <= 1
-            && !tb_emit
-            && b.target_gpu != 0
-            && !b.frame_swapped
-            && ms_store_ready(b);
-        if store_samples {
-            emit[2..4].copy_from_slice(&pbe_emit_words(b.ms.mem.gpu, b.target_format, 0, 1));
+        store_slot =
+            if b.samples > 1 && nrt == 1 && b.num_targets <= 1 && !tb_emit && b.target_gpu != 0 && !b.frame_swapped {
+                ms_store_ready(b)
+            } else {
+                None
+            };
+        if let Some(s) = store_slot {
+            emit[2..4].copy_from_slice(&pbe_emit_words(b.ms.slot[s].mem.gpu, b.target_format, 0, 1));
             nrt = 2;
         }
         if nrt > 1 && b.opt(PVR_BACKEND_OPT_DEBUG) != 0 && b.mrt_log_left != 0 {
@@ -9802,7 +11115,10 @@ fn flush(p: &mut Pvr) -> i32 {
                 b.st.event_pixel_pds_info_n[nrt as usize]
             );
         }
-        let doutu = if tb_emit {
+        let doutu = if tb_emits > 1 {
+            /* the last several from tile buffers 0.. */
+            spill_emit_program(nrt as u8, tb_emits as u8).map_or(0, |p| p.doutu(&b.st))
+        } else if tb_emit {
             b.st.eot_doutu_src0_tb_n[nrt as usize]
         } else if b.st.eot_doutu_src0_n[nrt as usize] != 0 {
             b.st.eot_doutu_src0_n[nrt as usize]
@@ -9972,7 +11288,7 @@ fn flush(p: &mut Pvr) -> i32 {
         /* the sample store's emit (state 1): the target's words again with
          * `downscale` off, so every sample of the tile goes out, linear over
          * the target's own row pitch ([`MsStore`]) */
-        if store_samples && rt == 1 {
+        if store_slot.is_some() && rt == 1 {
             let [w0, w1] = pbe_reg_words(
                 b.target_format,
                 b.target_alpha_bits == 0,
@@ -10006,7 +11322,14 @@ fn flush(p: &mut Pvr) -> i32 {
         } else {
             b.target_h
         };
-        let pitch = if slot != 0 { tw.wrapping_add(1) & !1 } else { b.target_pitch };
+        /* a three-levels render's secondary levels: their storage pitch */
+        let pitch = if slot != 0 && b.frame_pitch[slot] != 0 {
+            b.frame_pitch[slot]
+        } else if slot != 0 {
+            tw.wrapping_add(1) & !1
+        } else {
+            b.target_pitch
+        };
 
         /* a view's padded rows are not a twiddled surface */
         let twiddle = rt == 0
@@ -10019,7 +11342,9 @@ fn flush(p: &mut Pvr) -> i32 {
         let [w0, w1] = if slot == 0 && b.target_gpu == 0 {
             [0, 0]
         } else {
-            pbe_reg_words(fmt, rt == 0 && b.target_alpha_bits == 0, tw, th, pitch, b.samples > 1, twiddle)
+            let gamma = gles_surf_is_srgb(fmt) || b.frame_gamma & (1 << slot) != 0;
+            let alpha_one = rt == 0 && b.target_alpha_bits == 0;
+            pbe_reg_words_gamma(fmt, gamma, alpha_one, b.target_absent[slot], tw, th, pitch, b.samples > 1, twiddle)
         };
         b.kick.frag.pbe_word[rt][0] = w0;
         b.kick.frag.pbe_word[rt][1] = w1;
@@ -10029,7 +11354,7 @@ fn flush(p: &mut Pvr) -> i32 {
         2 => b.bg_kick2_off,
         3 => b.bg_kick3_off,
         4 => b.bg_kick4_off,
-        _ if b.target_format == GLES_SURF_RGBA16F || gles_surf_is_srgb(b.target_format) => b.bg_kick2_off,
+        _ if b.target_format == GLES_SURF_RGBA16F || unorm_halves(b.target_format) => b.bg_kick2_off,
         _ => b.bg_kick_off,
     };
     b.kick.frag.pds_bgnd[0] = dw64(csb_pack!(
@@ -10061,20 +11386,30 @@ fn flush(p: &mut Pvr) -> i32 {
             ..Default::default()
         }
     ));
-    /* The partial-render state, opt-in: only a frame the load shader can
-     * reload (one attachment of one output dword -- the one-dword clear's --
-     * one sample, no tile buffer, no sample store, not a chain level). */
+    /* The partial-render state, opt-in: only a frame a shipped load shader
+     * can reload (super::spm::spm_load_for): one attachment -- with its 4x
+     * sample store beside it, the second emit of the same output registers
+     * that the PR's one emit does not need -- of one output dword (the
+     * one-dword clear's) at one sample or 4x, or of two (an RGBA16F-class
+     * target, the two-dword clear's) at one sample; no tile buffer, not a
+     * chain level. */
     if b.opt(PVR_BACKEND_OPT_PARTIAL_RENDER) != 0
         && b.target_gpu != 0
-        && nrt == 1
+        && (nrt == 1 || store_slot.is_some() && nrt == 2)
         && !tb_emit
-        && !store_samples
-        && b.samples <= 1
-        && shader == b.bg_kick_off
         && b.frame_clip == (0, 0)
     {
-        let doutu = if b.st.eot_doutu_src0_n[1] != 0 { b.st.eot_doutu_src0_n[1] } else { b.st.eot_doutu_src0 };
-        pr_fill(b, doutu);
+        let dwords = if shader == b.bg_kick_off {
+            1
+        } else if shader == b.bg_kick2_off && mrt_clear_dwords(b) == 0 {
+            2
+        } else {
+            0
+        };
+        if let Some(load) = super::spm::spm_load_for(dwords, b.samples.max(1)) {
+            let doutu = if b.st.eot_doutu_src0_n[1] != 0 { b.st.eot_doutu_src0_n[1] } else { b.st.eot_doutu_src0 };
+            pr_fill(b, doutu, load);
+        }
     }
 
     /* publish everything the GPU reads */
@@ -10171,7 +11506,7 @@ fn flush(p: &mut Pvr) -> i32 {
             nrt,
             b.ndraws,
             b.frame_quads,
-            match (b.frame_ds.buf().is_some(), store_samples) {
+            match (b.frame_ds.buf().is_some(), store_slot.is_some()) {
                 (true, true) => ", ds, samples",
                 (true, false) => ", ds",
                 (false, true) => ", samples",
@@ -10189,7 +11524,7 @@ fn flush(p: &mut Pvr) -> i32 {
         format: b.target_format,
         samples: b.samples,
     };
-    b.ms.settle(target, store_samples);
+    b.ms.settle(target, store_slot);
     ds_settle(b);
     if b.swap_drops_zs {
         /* the swap dropped it (pvr_backend_surface_swapped): this kick
@@ -10251,10 +11586,11 @@ pub extern "C" fn pvr_backend_surface_swapped(surface_gpu: u64) {
 /// `YakoglBackend::texture_released`: the GL core is about to free the
 /// storage `[base_gpu, + bytes)` of a texture or renderbuffer. The one thing
 /// this backend keeps for such storage is the sample store of a 4x target
-/// ([`MsStore`], keyed by the target's address): a 4x renderbuffer deleted or
+/// ([`MsStores`], keyed by the target's address): a 4x renderbuffer deleted or
 /// specified again can come back at the same address and size, and its next
-/// frame must not load the samples of the old one. The store's memory stays
-/// (the next 4x target reuses it); only its contents stop counting.
+/// frame must not load the samples of the old one. The store's memory goes
+/// back with it ([`MsStores::release`]; kept for the next 4x target while
+/// the open frame draws into the storage).
 #[no_mangle]
 pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
     // SAFETY: single-threaded by contract; taken once per entry point.
@@ -10262,10 +11598,8 @@ pub extern "C" fn pvr_backend_texture_released(base_gpu: u64, bytes: u64) {
     if !b.inited {
         return;
     }
-    let end = base_gpu.saturating_add(bytes);
-    if b.ms.valid && (base_gpu..end).contains(&b.ms.target_gpu) {
-        b.ms.valid = false;
-    }
+    let open = b.frame_open.then_some(b.target_gpu);
+    b.ms.release(base_gpu, base_gpu.saturating_add(bytes), open);
 }
 
 #[no_mangle]
@@ -10499,6 +11833,7 @@ pub extern "C" fn pvr_backend_pool_owners() -> u64 {
         &b.fbload_fs,
         &b.fbload_vs,
         &b.mipgen_fs,
+        &b.mipgen3_fs,
         &b.fbload_quad,
         &b.black_tex,
         &b.seq_idx,
@@ -10517,7 +11852,9 @@ pub extern "C" fn pvr_backend_pool_owners() -> u64 {
     }
     /* the sample store ([`MsStore`]) beside the depth/stencil buffers: the
      * per-sample memory a multisampled frame keeps across a split */
-    ds.add(&b.ms.mem);
+    for s in &b.ms.slot {
+        ds.add(&s.mem);
+    }
     /* the partial render's load shader, programs and scratches: nothing
      * unless PVR_BACKEND_OPT_PARTIAL_RENDER built them */
     for m in b.pr.mems() {
@@ -10594,8 +11931,14 @@ pub static yakogl_backend_pvr: YakoglBackend = YakoglBackend {
      * the PBE's `downscale` resolving into the renderbuffer at every tile
      * store, the sample store across kicks: [`MsStore`]); one colour
      * attachment at 4x (several are refused by name in the draw), depth and
-     * stencil read back at one sample a pixel (`ds_sample0`) */
+     * stencil read back at one sample a pixel (`ds_sample0`). Opt-in: the
+     * `msaa-fbo` feature turns it on (host-tested, BOARD-UNVERIFIED); without
+     * it the GL core reports GL_MAX_SAMPLES 1 and stores every FBO
+     * single-sampled (docs/notes/es3-msaa-renderbuffers.md (c1), (f5)) */
+    #[cfg(feature = "msaa-fbo")]
     max_samples: 4,
+    #[cfg(not(feature = "msaa-fbo"))]
+    max_samples: 0,
     /* the PDS fetches a per-instance array by the instance number: divisor 1 */
     #[cfg(not(feature = "pvr-instance-divisor"))]
     max_instance_divisor: 1,
@@ -10992,6 +12335,29 @@ mod tests {
         assert_eq!(gles_surf_texfmt(GLES_SURF_SRGB8_A8), GLES_TEXFMT_SRGB8_A8, "the frame load decodes");
     }
 
+    /// An RGB10_A2 target is the sRGB target's accumulation without the
+    /// gamma: the shader class of unsigned-normalised halves, two output
+    /// dwords, its back-end programs RGBA16F's, cleared by quad (not by the
+    /// RGBA8 background program of several targets), its clear colour
+    /// clamped, its frame load the class's own TPU decode. PBE words:
+    /// tests/es3_pvr_rgb10a2_rt.rs.
+    #[test]
+    fn rgb10a2_accumulates_like_srgb_without_gamma() {
+        assert_eq!(rt_class(GLES_SURF_RGB10_A2), crate::shaderc::SHC_RT_SRGB);
+        assert_eq!(pixel_class(GLES_SURF_RGB10_A2), crate::shaderc::SHC_RT_F16X4);
+        assert_eq!(surf_out_dwords(GLES_SURF_RGB10_A2), 2);
+        assert!(unorm_halves(GLES_SURF_RGB10_A2) && unorm_halves(GLES_SURF_SRGB8_A8));
+        assert!(!unorm_halves(GLES_SURF_RGBA16F) && !unorm_halves(GLES_SURF_RGB10_A2UI));
+        assert!(clears_by_quad(GLES_SURF_RGB10_A2));
+        assert_eq!(mrt_clear_regs(2, 4, 0, |_| GLES_SURF_RGB10_A2), 0);
+        assert_eq!(mrt_clear_regs(2, 4, 0, |_| GLES_SURF_RGBA8888), 2);
+        assert_eq!(clear_mask_of(GLES_SURF_RGB10_A2, 0b0101), 0b0101);
+        assert_eq!(clear_colour(GLES_SURF_RGB10_A2, &[1.5, 0.5, -1.0, f32::NAN]), [1.0, 0.5, 0.0, 0.0]);
+        assert_eq!(gles_surf_texfmt(GLES_SURF_RGB10_A2), GLES_TEXFMT_RGB10A2, "the frame load decodes");
+        let w0 = pbe_reg_words(GLES_SURF_RGB10_A2, false, 64, 64, 64, false, false)[0];
+        assert_eq!(w0 & 1 << 4, 0, "no gamma");
+    }
+
     /// An sRGB target's clear is its linear colour as RGBA16F's two dwords
     /// of halves, clamped to [0, 1] first (unsigned normalised; NaN to 0);
     /// the PBE encodes it. The masked clear's float uniform is clamped alike.
@@ -11107,8 +12473,10 @@ mod tests {
     /// compare per texel, bits 1 and 2 a NEAREST magnification and
     /// minification filter, bit 3 the nearest level, bit 4 two levels
     /// blended, bits 8..11 the last level. Bit 0 alone is LINEAR/LINEAR over
-    /// one level; NEAREST both ways and NEAREST_MIPMAP_NEAREST give 0 (the
-    /// filtered depth's compare is exact). A compare-less sampler gets the
+    /// one level; NEAREST both ways over a chain that is not walked gives 0
+    /// (the filtered depth's compare is exact), while NEAREST_MIPMAP_NEAREST
+    /// over a chain gives `1|2|4|8|5<<8` (the program picks the level, see
+    /// docs/notes/pvr-pcf.md). A compare-less sampler gets the
     /// word too: the shader's final select on bit 4 of word 0 wins.
     #[test]
     fn the_shadow_filter_is_sampler_meta_word_1() {
@@ -11148,8 +12516,8 @@ mod tests {
         assert_eq!(desc(&nearest)[13], 0, "NEAREST both ways: the filtered compare");
         assert_eq!(
             desc(&GlesTextureBind { mip_filter: 1, mip_levels: 6, ..nearest })[13],
-            0,
-            "NEAREST_MIPMAP_NEAREST: one texel, the filtered compare"
+            1 | 2 | 4 | 8 | 5 << 8,
+            "NEAREST_MIPMAP_NEAREST: the program picks the level"
         );
         assert_eq!(
             desc(&GlesTextureBind { mip_filter: 2, mip_levels: 6, ..nearest })[13],

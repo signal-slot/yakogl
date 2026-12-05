@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The eglSwapBuffers timeline, and the glmark2 score drops
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `fb9107af`, `1d54a4eb`, `c854e0ae`, `0247ac66`, `1eb9783d`, `dd48294b`, `f886a2b7`, `c6c6b673`, `33a0f264`, `499b946e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 2026-10-17. Plan #150 item `swap-drop-cause`. The test is
 `tests/egl_swap_timeline.rs`.
 

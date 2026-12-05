@@ -84,6 +84,20 @@ range may split), and an OLD with only the one-line form 'build X, run Y:'
 counts as covering every row of the tree. Build and date are --commit (or
 the slice directory's) and --date.
 
+Re-split rows (a board session reran part of a row, or the generator made
+more rows than the table OLD was spliced against): --tree is the new table,
+--resplit 22=3 says base row 22 is now three tree rows (22a-22c, following
+each other), --rows counts the new table's rows, and the header keeps counting
+base rows, naming the re-split ones and joining the dates of one build:
+    # rows 0-45 (22 re-split as 22a-22c): build abcdef12, run 2026-11-22/25
+(OLD's header names them too, so --resplit is needed once.) With re-split
+rows the SOURCEs are read in the order given and a later one overrides an
+earlier one for a case both report (a rerun is newer); a case of a re-split
+row that no SOURCE reports keeps OLD's line (or its Pass) instead of
+becoming NoResult; one build per row: parts of a re-split row on another
+build than its other parts are refused. A table with no re-split row is
+spliced and headed exactly as before.
+
 stdout (or -o OUT): the header naming the build, the board and the run date,
 then every mustpass case (tools/cts/gles3-mustpass.txt) that is not Pass, in
 mustpass order, tab separated: <outcome> <case> <first message line>. A
@@ -281,6 +295,68 @@ def resolve_commit(given, commits):
     return commits.pop()
 
 
+def slice_header(path):
+    """(lo, hi, build, run) of a not-pass slice TSV (one '# rows AA-BB: build
+    X, run Y' line, outcome-first lines), None for any other file."""
+    if not os.path.isfile(path) or path.endswith(".qpa"):
+        return None
+    found = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if not line.startswith("#"):
+                break
+            m = RANGE_LINE.match(line.rstrip("\n"))
+            if m:
+                found.append(m)
+    if not found:
+        return None
+    if len(found) > 1 or found[0].group(3):
+        raise NotpassError("%s: a slice names one plain row range, not %d range line(s) or a re-split row"
+                           % (path, len(found)))
+    m = found[0]
+    return int(m.group(1)), int(m.group(2)), m.group(4), m.group(5)
+
+
+def read_notpass_slice(path, hdr, owner, mustpass, into):
+    """A not-pass slice lists only what did not pass: every mustpass case of
+    its rows it does not list is a Pass, one it lists is that outcome."""
+    lo, hi = hdr[:2]
+    listed = set()
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for k, line in enumerate(f, 1):
+            line = line.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            p = line.split("\t")
+            if len(p) < 3 or p[0] not in COUNTED or p[0] == "Pass" or not p[1].startswith("dEQP-"):
+                raise NotpassError("%s:%d: not <outcome> TAB <case> TAB <message>: %r" % (path, k, line))
+            if not lo <= owner.get(p[1], -1) <= hi:
+                raise NotpassError("%s:%d: %s is not a case of its rows %d-%d" % (path, k, p[1], lo, hi))
+            record(into, p[1], p[0], p[2], "%s:%d" % (path, k))
+            listed.add(p[1])
+    for c in mustpass:
+        if lo <= owner.get(c, -1) <= hi and c not in listed:
+            record(into, c, "Pass", "", path)
+
+
+def slice_rows(slices):
+    """The row spec of slices [(path, (lo, hi, build, run))], disjoint: an
+    overlap is refused, naming both files."""
+    seen = {}
+    for path, (lo, hi, _, _) in slices:
+        for r in range(lo, hi + 1):
+            if r in seen:
+                raise NotpassError("rows overlap: row %d is in %s and in %s" % (r, seen[r], path))
+            seen[r] = path
+    out = []
+    for r in sorted(seen):
+        if out and out[-1][1] == r - 1:
+            out[-1][1] = r
+        else:
+            out.append([r, r])
+    return ",".join("%d-%d" % tuple(x) for x in out), set(seen)
+
+
 def read_mustpass(path):
     with open(path, encoding="utf-8") as f:
         return [l.strip() for l in f if l.strip() and not l.startswith("#")]
@@ -392,6 +468,22 @@ def pi4_rows(dirs, mustpass, tree):
             with open(c, encoding="utf-8", errors="replace") as f:
                 got[label] = tally.scan(f.read())["got"]
             where[label] = d
+    # A console whose label the tree no longer has (S32c re-split into S32c1..4,
+    # T14a cut into T14a1, T14aa...) is superseded when every case it ran
+    # belongs to a label the tree has that ran: those labels count the cases
+    # and the old console is skipped, with a note.
+    ran = [tally.filter_regex(f) for l, f in tree if l in got]
+    for label in sorted(parts):
+        if got[label] and all(any(r.match(case) for r in ran) for case in got[label]):
+            sys.stderr.write("gles3-notpass: note: %s (%s) is skipped: the tree no longer has it and "
+                             "every case it ran is counted under a label of the tree that ran\n"
+                             % (label, os.path.basename(os.path.normpath(where[label]))))
+            del got[label], where[label], parts[label]
+            continue
+        # a part that ran and holds none of this console's cases is a later cut, not a re-split of it
+        mine = [l for l in parts[label] if l not in got
+                or any(tally.filter_regex(filters[l]).match(case) for case in got[label])]
+        parts[label] = mine
     for parent, split in parts.items():
         twice = [l for l in split if l in got]
         if twice:
@@ -471,19 +563,95 @@ def case_rows(tree_text, mustpass):
     return owner, len(table)
 
 
-RANGE_LINE = re.compile(r"^# rows (\d+)-(\d+): build (\S+), run (\S+)\s*$")
+RANGE_LINE = re.compile(r"^# rows (\d+)-(\d+)(?: \((.*?)\))?: build (\S+), run (\S+)\s*$")
+RESPLIT_ITEM = re.compile(r"^(\d+) re-split as (\d+)a-(\d+)([b-z])$")
 LEGACY_LINE = re.compile(r"^# .*? build (\S+), run ([^:]+?):")
 
 
-def old_ranges(lines, nrows):
-    """[(lo, hi, commit, date)] of OLD's header."""
-    out = [(int(m.group(1)), int(m.group(2)), m.group(3), m.group(4))
-           for m in map(RANGE_LINE.match, lines) if m]
+def parse_resplits(text, lo, hi):
+    """'22 re-split as 22a-22c, 30 re-split as 30a-30b' -> {22: 3, 30: 2}."""
+    out = {}
+    for item in text.split(", "):
+        m = RESPLIT_ITEM.match(item.strip())
+        if not m or m.group(1) != m.group(2) or m.group(1) != m.group(3):
+            raise NotpassError("header: %r is not 'N re-split as Na-Nx'" % item)
+        row = int(m.group(1))
+        if not lo <= row <= hi or row in out:
+            raise NotpassError("header: re-split row %d is outside its range %d-%d or named twice"
+                               % (row, lo, hi))
+        out[row] = ord(m.group(4)) - 96
+    return out
+
+
+def header_ranges(lines, nrows):
+    """[(lo, hi, commit, date, {base row: parts})] of OLD's header. Rows are
+    the base table's: a re-split row counts once, its parts are Na, Nb, ..."""
+    out = []
+    for m in map(RANGE_LINE.match, lines):
+        if m:
+            lo, hi = int(m.group(1)), int(m.group(2))
+            rs = parse_resplits(m.group(3), lo, hi) if m.group(3) else {}
+            out.append((lo, hi, m.group(4), m.group(5), rs))
     if not out:
         for l in lines:
             m = LEGACY_LINE.match(l)
             if m:
-                return [(0, nrows - 1, m.group(1), m.group(2))]
+                return [(0, nrows - 1, m.group(1), m.group(2), {})]
+    return out
+
+
+def old_ranges(lines, nrows):
+    """[(lo, hi, commit, date)] of OLD's header."""
+    return [r[:4] for r in header_ranges(lines, nrows)]
+
+
+def header_resplits(lines):
+    """{base row: parts} of every re-split row the header names."""
+    out = {}
+    for r in header_ranges(lines, 0):
+        out.update(r[4])
+    return out
+
+
+def row_bases(ntree, resplit):
+    """(base row of each tree row, number of base rows): the parts of a
+    re-split row follow each other in the tree."""
+    nbase = ntree - sum(n - 1 for n in resplit.values())
+    if nbase < 1 or any(b >= nbase for b in resplit):
+        raise NotpassError("the tree has %d rows, too few for the re-split rows %s"
+                           % (ntree, ",".join("%d=%d" % kv for kv in sorted(resplit.items()))))
+    bases = []
+    for b in range(nbase):
+        bases.extend([b] * resplit.get(b, 1))
+    return bases, nbase
+
+
+def parse_resplit_arg(spec):
+    """'22=3,30=2' -> {22: 3, 30: 2}: base row 22 became three tree rows."""
+    out = {}
+    for part in (spec or "").split(","):
+        if not part.strip():
+            continue
+        m = re.fullmatch(r"(\d+)=(\d+)", part.strip())
+        if not m or not 2 <= int(m.group(2)) <= 26 or int(m.group(1)) in out:
+            raise NotpassError("--resplit: %r is not ROW=PARTS (2 to 26 parts, a row once)" % part)
+        out[int(m.group(1))] = int(m.group(2))
+    return out
+
+
+def expand_dates(text):
+    """'2026-10-13/14' -> ['2026-10-13', '2026-10-14']."""
+    first, *rest = text.split("/")
+    return [first] + [first[:len(first) - len(r)] + r if len(r) < len(first) else r for r in rest]
+
+
+def join_dates(dates):
+    """['2026-11-25', '2026-11-27'] -> '2026-11-25/27' (the day alone when
+    year and month agree, as the one-line header writes '2026-10-13/14')."""
+    dates = sorted(set(dates))
+    out = dates[0]
+    for d in dates[1:]:
+        out += "/" + (d[len(d) - 2:] if d[:-2] == dates[0][:-2] else d)
     return out
 
 
@@ -505,9 +673,55 @@ def merge_ranges(old, rows, commit, date):
     return out
 
 
-def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, board):
-    """The spliced TSV text and the number of mustpass cases of the rows."""
+def merge_ranges_resplit(old, base_rows, commit, date, resplit, whole):
+    """The ranges of a table with re-split rows: OLD's per base row, the base
+    rows run now replaced (a re-split row run again by the same build keeps
+    the dates of its parts, joined; whole: the re-split rows all of whose
+    parts were run now, which may change build), neighbouring rows of one build joined
+    with their dates, each range naming the re-split rows it holds."""
+    per_row = {}
+    for lo, hi, c, d, _ in old:
+        for r in range(lo, hi + 1):
+            per_row[r] = (c, expand_dates(d))
+    for b in base_rows:
+        if b in resplit and b in per_row and per_row[b][0] != commit and b not in whole:
+            raise NotpassError("row %d is re-split and has parts of build %s, not %s: "
+                               "rerun every part on one build" % (b, per_row[b][0], commit))
+        if b in resplit and b in per_row and per_row[b][0] == commit:
+            per_row[b] = (commit, per_row[b][1] + [date])
+        else:
+            per_row[b] = (commit, [date])
+    out = []
+    for r in sorted(per_row):
+        c, ds = per_row[r]
+        if out and out[-1][1] == r - 1 and out[-1][2] == c:
+            out[-1] = (out[-1][0], r, c, out[-1][3] + ds)
+        else:
+            out.append((r, r, c, list(ds)))
+    return [(lo, hi, c, join_dates(ds),
+             ", ".join("%d re-split as %da-%d%s" % (b, b, b, chr(96 + resplit[b]))
+                       for b in sorted(resplit) if lo <= b <= hi))
+            for lo, hi, c, ds in out]
+
+
+def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, board, resplit=None, stats=None):
+    """The spliced TSV text and the number of mustpass cases of the rows.
+    resplit ({base row: parts}, added to the re-split rows OLD's header
+    names) says the tree has more rows than the base table: the header then
+    counts base rows, and a case of a re-split row that no source reports
+    keeps OLD's line instead of becoming NoResult. Header lines of OLD that
+    this function does not write (the family column's description) are kept
+    after the ranges. A replaced case with the same case and outcome as in
+    OLD keeps OLD's extra columns; stats['unfamilied'] counts the other
+    replaced cases (empty extra columns) when OLD has such columns."""
     owner, nrows = case_rows(tree_text, mustpass)
+    header_lines = [l for l in old_text.splitlines() if l.startswith("#")]
+    rs = header_resplits(header_lines)
+    for b, n in (resplit or {}).items():
+        if rs.get(b, n) != n:
+            raise NotpassError("--resplit %d=%d, but the header of OLD names %d parts" % (b, n, rs[b]))
+        rs[b] = n
+    bases, nbase = row_bases(nrows, rs)
     rows = set(parse_rows(rows_spec, nrows))
     stray = [c for c in results if c in owner and owner[c] not in rows]
     if stray:
@@ -518,7 +732,7 @@ def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, boar
         raise NotpassError("the rows %s hold no mustpass case" % rows_spec)
     text, _ = render(results, mine, commit, board, date)
     new = {l.split("\t")[1]: l for l in text.splitlines() if l and not l.startswith("#")}
-    header, kept = [], {}
+    header, kept, old_of = [], {}, {}
     order = {c: i for i, c in enumerate(mustpass)}
     for k, line in enumerate(old_text.splitlines(), 1):
         if line.startswith("#"):
@@ -529,15 +743,37 @@ def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, boar
                 raise NotpassError("OLD:%d: not <outcome> TAB <case> TAB <message>: %r" % (k, line))
             if p[1] not in order:
                 raise NotpassError("OLD:%d: %s is not a mustpass case" % (k, p[1]))
-            if p[1] in kept:
+            if p[1] in kept or p[1] in old_of:
                 raise NotpassError("OLD:%d: %s twice" % (k, p[1]))
+            old_of[p[1]] = p
             if owner.get(p[1]) not in rows:
                 kept[p[1]] = p
+    for c in mine:
+        # a re-split row: the newest source that has a result wins, and no
+        # source at all leaves the result an earlier run gave (or its Pass)
+        if c not in results and bases[owner[c]] in rs:
+            new.pop(c, None)
+            if c in old_of:
+                kept[c] = old_of[c]
     width = max([len(p) for p in kept.values()] + [3])
     lines = {c: "\t".join(p + [""] * (width - len(p))) for c, p in kept.items()}
+    unfamilied = 0
     for c, l in new.items():
-        lines[c] = l + "\t" * (width - 3)
-    ranges = merge_ranges(old_ranges(header, nrows), sorted(rows), commit, date)
+        extra = []
+        o = old_of.get(c)
+        if o and o[0] == l.split("\t")[0]:
+            extra = o[3:]
+        elif width > 3:
+            unfamilied += 1
+        lines[c] = l + "\t" + "\t".join(extra + [""] * (width - 3 - len(extra))) if width > 3 else l
+    if stats is not None:
+        stats["unfamilied"] = unfamilied
+    if rs:
+        run_base = sorted({bases[r] for r in rows})
+        whole = {b for b in run_base if b not in rs or {r for r in range(nrows) if bases[r] == b} <= rows}
+        ranges = merge_ranges_resplit(header_ranges(header, nbase), run_base, commit, date, rs, whole)
+    else:
+        ranges = merge_ranges(old_ranges(header, nrows), sorted(rows), commit, date)
     head = ("# SPDX-License-Identifier: Apache-2.0\n"
             "# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n"
             "# dEQP-GLES3 on the %s: every mustpass case\n"
@@ -546,7 +782,21 @@ def splice(old_text, tree_text, rows_spec, results, mustpass, commit, date, boar
             "# (no status in any source). Written by gles3-notpass.py --splice; the build and\n"
             "# the run date per row range of tools/cts/am62p-gles3-tree.txt (counted from 0):\n"
             % board)
-    head += "".join("# rows %d-%d: build %s, run %s\n" % r for r in ranges)
+    if rs:
+        head = head.replace("(counted from 0):\n", "(counted from 0; a re-split row\n"
+                            "# counts once, its parts are named 22a, 22b, ...):\n")
+        head += "".join("# rows %d-%d%s: build %s, run %s\n" % (lo, hi, " (%s)" % r if r else "", c, d)
+                        for lo, hi, c, d, r in ranges)
+    else:
+        head += "".join("# rows %d-%d: build %s, run %s\n" % r for r in ranges)
+    own = set(head.splitlines())
+    for h in header:
+        if not (h in own or RANGE_LINE.match(h) or LEGACY_LINE.match(h)
+                or h.startswith("# SPDX-") or h.startswith("# dEQP-GLES3 on the ")
+                or h.startswith("# (tools/cts/gles3-mustpass.txt)") or h.startswith("# <outcome> <case>")
+                or h.startswith("# (no status in any source)") or h.startswith("# the run date per row")
+                or h.startswith("# counts once, its parts")):
+            head += h + "\n"
     body = "".join(lines[c] + "\n" for c in sorted(lines, key=order.get))
     return head + body, len(mine)
 
@@ -702,6 +952,18 @@ def pi4_self_test(check):
     check("pi4: after a cut the images-run header counts both labels and marks none",
           crun == ["A1", "B1", "B1x"] and cstopped == [] and "# images run (3 of 3): A1 B1 B1x\n" in ctext,
           "(%s, %s)" % (crun, cstopped))
+    sd = os.path.join(d, "superseded")
+    sdirs = [os.path.join(sd, "s1"), os.path.join(sd, "s2")]
+    r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--pi4", "--tree",
+                        os.path.join(sd, "tree.txt"), "--mustpass", os.path.join(sd, "mustpass.txt")] + sdirs,
+                       capture_output=True, text=True)
+    body = [l for l in r.stdout.splitlines() if not l.startswith("#")]
+    check("pi4: a superseded console (its label re-split, every case under tree labels) is skipped and named",
+          r.returncode == 0 and "note: B1 (s1) is skipped" in r.stderr,
+          "(rc %d, %s)" % (r.returncode, r.stderr[:200]))
+    check("pi4: a case of a superseded console is counted once, under the label the tree gives it",
+          body == ["B1b.console.txt:Crash dEQP-GLES3.b.omega", "B1a.console.txt:Fail dEQP-GLES3.b.zeta"]
+          and "# images run (3 of 3): A1 B1a B1b\n" in r.stdout, "(%s)" % r.stdout)
 
 
 def splice_self_test(check):
@@ -739,6 +1001,27 @@ def splice_self_test(check):
     check("splice: the first splice's rows survive the second",
           body2 == ["Fail\tdEQP-GLES3.a.2\tnew msg\t", "NoResult\tdEQP-GLES3.a.3\t\t",
                     "Fail\tdEQP-GLES3.b.0\tx\t", "Fail\tdEQP-GLES3.c.0\tkeep c\tfamC"], "(%s)" % body2)
+    # family header and families
+    fold = old.replace("Written by", "Written by", 1) + "# 4th column: the cause family\n# second family line\n"
+    st = {}
+    t3, _ = splice(fold, tree, "0-0", {"dEQP-GLES3.a.0": ("Fail", "new", "s"),
+                                       "dEQP-GLES3.a.1": ("Fail", "other outcome", "s"),
+                                       "dEQP-GLES3.a.2": ("Fail", "brand new", "s")},
+                   must, "2222222", "2026-11-21", "X", None, st)
+    check("splice: family header lines survive",
+          t3.endswith("# rows 1-2: build 1111111, run 2026-10-13/14\n# 4th column: the cause family\n"
+                      "# second family line\n" + "".join(l + "\n" for l in t3.splitlines() if not l.startswith("#")))
+          and t3.count("# 4th column") == 1, "(%s)" % t3)
+    b3 = [l for l in t3.splitlines() if not l.startswith("#")]
+    check("splice: same case and outcome keeps its family, others are empty and counted",
+          b3[:4] == ["Fail\tdEQP-GLES3.a.0\tnew\tfamA", "Fail\tdEQP-GLES3.a.1\tother outcome\t",
+          "Fail\tdEQP-GLES3.a.2\tbrand new\t", "NoResult\tdEQP-GLES3.a.3\t\t"]
+          and st["unfamilied"] == 3, "(%s %s)" % (b3, st))
+    t4, _ = splice(t3, tree, "0-0", {"dEQP-GLES3.a.0": ("Fail", "new", "s"),
+                                     "dEQP-GLES3.a.1": ("Fail", "other outcome", "s"),
+                                     "dEQP-GLES3.a.2": ("Fail", "brand new", "s")},
+                   must, "2222222", "2026-11-21", "X")
+    check("splice: splicing a row's own cases back is byte-identical", t4 == t3)
     for name, spec, res, word in (
             ("a reported case outside the rows is refused", "0-0",
              {"dEQP-GLES3.b.0": ("Fail", "x", "s")}, "dEQP-GLES3.b.0"),
@@ -755,13 +1038,15 @@ def main():
     ap.add_argument("sources", nargs="*", metavar="SOURCE")
     ap.add_argument("--commit", help="the build the images were made from")
     ap.add_argument("--board", default=BOARD)
-    ap.add_argument("--date", default=datetime.date.today().isoformat(), metavar="RUN")
+    ap.add_argument("--date", default=None, metavar="RUN")
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles3-mustpass.txt"))
     ap.add_argument("-o", "--output", metavar="OUT")
     ap.add_argument("--pi4", action="store_true", help="session directories of one Pi 4 commit")
     ap.add_argument("--tree", default=os.path.join(HERE, "pi4-gles3-tree.txt"))
     ap.add_argument("--splice", metavar="OLD.tsv", help="replace the --rows of OLD.tsv by the SOURCEs")
     ap.add_argument("--rows", metavar="AA-BB[,CC-DD]", help="tree rows (from 0) the SOURCEs hold, with --splice")
+    ap.add_argument("--resplit", metavar="ROW=PARTS[,..]",
+                    help="with --splice: the tree has these base rows split in PARTS rows (22=3: 22a-22c)")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -769,22 +1054,57 @@ def main():
     if not a.sources:
         ap.error("at least one SOURCE is required")
     if a.splice:
-        if not a.rows:
-            ap.error("--splice needs --rows")
         results = {}
         try:
-            commit = resolve_commit(a.commit, collect(a.sources, results))
+            with open(a.splice, encoding="utf-8") as f:
+                old = f.read()
+            resplit = parse_resplit_arg(a.resplit)
+            slices = [(p, h) for p in a.sources for h in [slice_header(p)] if h]
+            if slices and len(slices) != len(a.sources):
+                raise NotpassError("not-pass slice TSVs cannot be mixed with other sources")
+            if not slices and not a.rows:
+                raise NotpassError("--splice needs --rows (unless every SOURCE is a not-pass slice TSV)")
+            if slices:
+                rows_spec, covered = slice_rows(slices)
+                if a.rows:
+                    want = set(parse_rows(a.rows, 1 << 30))
+                    if want != covered:
+                        raise NotpassError("--rows %s, but the slices hold rows %s: missing %s, not asked for %s"
+                                           % (a.rows, rows_spec, sorted(want - covered) or "none",
+                                              sorted(covered - want) or "none"))
+                a.rows = rows_spec
+                if not a.date:
+                    a.date = join_dates([h[3] for _, h in slices])
+                tree = a.tree
+                if tree == os.path.join(HERE, "pi4-gles3-tree.txt"):
+                    tree = os.path.join(HERE, "am62p-gles3-tree.txt")
+                must = read_mustpass(a.mustpass)
+                with open(tree, encoding="utf-8") as f:
+                    owner, _ = case_rows(f.read(), must)
+                for p, h in slices:
+                    read_notpass_slice(p, h, owner, must, results)
+                commits = {h[2] for _, h in slices}
+            elif resplit or header_resplits([l for l in old.splitlines() if l.startswith("#")]):
+                # re-split rows: a later SOURCE overrides an earlier one
+                commits = set()
+                for src in a.sources:
+                    one = {}
+                    commits |= collect([src], one)
+                    results.update(one)
+            else:
+                commits = collect(a.sources, results)
+            commit = resolve_commit(a.commit, commits)
             if not results:
                 raise NotpassError("no per-case result read from any source")
+            a.date = a.date or datetime.date.today().isoformat()
             tree = a.tree
             if tree == os.path.join(HERE, "pi4-gles3-tree.txt"):
                 tree = os.path.join(HERE, "am62p-gles3-tree.txt")
-            with open(a.splice, encoding="utf-8") as f:
-                old = f.read()
             with open(tree, encoding="utf-8") as f:
                 tree_text = f.read()
+            stats = {}
             text, n = splice(old, tree_text, a.rows, results, read_mustpass(a.mustpass),
-                             commit, a.date, a.board)
+                             commit, a.date, a.board, resplit, stats)
         except NotpassError as e:
             sys.stderr.write("gles3-notpass: %s\n" % e)
             return 1
@@ -794,6 +1114,12 @@ def main():
         else:
             sys.stdout.write(text)
         sys.stderr.write("commit %s, rows %s: %d mustpass case(s) replaced\n" % (commit, a.rows, n))
+        nores = sum(1 for l in text.splitlines() if l.startswith("NoResult\t"))
+        if nores:
+            sys.stderr.write("gles3-notpass: %d NoResult case(s) in the table: they never ran\n" % nores)
+        if stats.get("unfamilied"):
+            sys.stderr.write("gles3-notpass: %d spliced case(s) have an empty family, to re-triage\n"
+                             % stats["unfamilied"])
         return 0
     if a.pi4:
         try:
@@ -808,6 +1134,7 @@ def main():
             sys.stdout.write(text)
         sys.stderr.write("%d image(s) run, %d stopped early\n" % (len(run), len(stopped)))
         return 0
+    a.date = a.date or datetime.date.today().isoformat()
     results = {}
     try:
         commits = collect(a.sources, results)

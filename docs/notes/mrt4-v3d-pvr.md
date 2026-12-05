@@ -354,40 +354,53 @@ emit), PDS pair 3 (shared registers 6-7), `pbe_word[3]` at kick dwords
 `PVR_RENDER_TILE_BUFFERS` 3, one tile's worth each (`PVR_TILE_BUFFER_BYTES`),
 already allocated by `pvr_render_init`.
 
-## 3. (c) The knob, and where it joins (nothing here is edited)
+## 3. (c) The knob, and where it joins
 
 Plan #335's shape (`gc-mrt4-board-check.md` section 3), for all three GPUs:
 **no new Cargo feature**; a runtime knob behind the existing `test-knobs`
 feature (`Cargo.toml`, the `test-knobs` comment block), set before the
-context is created, with a C setter.
+context is created, with a C setter. What landed (item `knob`, after the
+PowerVR half in 0a740915):
 
-* **The shared static.** `cfg(feature = "test-knobs") static
-  backend::TEST_DRAW_TARGETS` in `src/backend.rs`, an atomic `u8` like
-  `HOST_DRAW_TARGETS`, feeds `draw_targets()` **after** `HOST_DRAW_TARGETS`:
-  non-zero, clamped to `GLES_MAX_TARGETS`, is what `GL_MAX_DRAW_BUFFERS`,
-  `GL_MAX_COLOR_ATTACHMENTS`, the attachment checks and `gl_MaxDrawBuffers`
-  read. #335's `gc_debug_set_draw_targets` can write the same static. It must
-  be set **before context creation**: `gl_MaxDrawBuffers` is baked at compile
-  time (`src/shaderc/online/lower.rs`), so a later change speaks only to
-  programs compiled after it. Without `test-knobs` the static does not exist
-  and `draw_targets()` is the `DRAW_TARGETS` const as today.
-* **The per-GPU C setters and statics**, in the `v3d_debug_*` / `pvr_debug_*`
-  namespaces, in new `knob.rs` files of the V3D and PowerVR back ends:
-  `int v3d_debug_set_draw_targets(int n)` and `int pvr_debug_set_draw_targets(int n)`,
-  with `#[no_mangle] static mut v3d_debug_draw_targets: i32` and
-  `pvr_debug_draw_targets: i32` (the shape of `pvr_debug_narrow_la` /
-  `pvr_debug_set_narrow_la`, `src/pvr/backend.rs`, whose setter returns the
-  previous value; this note assumes the new setters do too, and the item may
-  say otherwise). **0 is the product answer** (the knob leaves
-  `DRAW_TARGETS` alone); any other value is **clamped to what the back end
-  draws** — 4 on the V3D, 4 on the PowerVR once `pvr-render`/`pvr-backend`
-  land, and a value of 1 or 2 is honoured (a *lower* count, useful for the
-  test's own sweep); a value above the back end's clamp is clamped, never
-  refused. The setter writes the static and the shared `TEST_DRAW_TARGETS`.
+* **The shared static.** `#[cfg(feature = "test-knobs")] pub static
+  backend::KNOB_DRAW_TARGETS: AtomicU8` (`src/backend.rs:939-940`), 0 while
+  unset. `backend::draw_targets()` (`src/backend.rs:945-961`) reads
+  `HOST_DRAW_TARGETS` first (host tests' stand-in, `host-test` only; it
+  **wins**), then `KNOB_DRAW_TARGETS`, each non-zero value clamped to
+  `GLES_MAX_TARGETS`, and else the `DRAW_TARGETS` const. The gating is on
+  the feature alone, so it covers `gpu-v3d` and `gpu-powervr` builds alike.
+  That count is what `GL_MAX_DRAW_BUFFERS`, `GL_MAX_COLOR_ATTACHMENTS`, the
+  attachment checks and `gl_MaxDrawBuffers` read. It must be set **before
+  the first shader is compiled** (in practice before context creation):
+  `gl_MaxDrawBuffers` is baked at compile time
+  (`src/shaderc/online/lower.rs`), so a later change speaks only to programs
+  compiled after it, and the PowerVR reads its end-of-tile selection when the
+  back end is brought up. Without `test-knobs` the static does not exist and
+  `draw_targets()` is `DRAW_TARGETS` as before.
+* **The per-GPU C setters**, one per namespace, no static of their own:
+  `int v3d_debug_set_draw_targets(int n)` (`src/v3d/debug.rs:18-26`,
+  registered in `src/v3d/mod.rs` as `pub mod debug`, the file
+  `#![cfg(feature = "test-knobs")]`) and `int pvr_debug_set_draw_targets(int
+  n)` (`src/pvr/debug.rs:16-24`, the same shape). Both write
+  `KNOB_DRAW_TARGETS` and have the same semantics:
+  - `n` in 1..=`GLES_MAX_TARGETS` (4) is answered as given (a lower count
+    than the build's, 1 or 2, is honoured too);
+  - `0` clears the knob: the build's own count again (`DRAW_TARGETS`: 3 on
+    the V3D; 4 on the PowerVR in the ES 3.0 report, 3 under `report-es2`);
+  - `n < 0` or `n > 4` is **refused** and changes nothing (not clamped);
+  - the return value is the count `draw_targets()` answered **before** the
+    call, whether or not the call was refused.
+  #335's `gc_debug_set_draw_targets` can write the same static.
+* **Host tests of the setters.** `tests/v3d_draw_targets_knob.rs` and
+  `tests/pvr_draw_targets_knob.rs` pin those semantics through
+  `glGetIntegerv`. `tests/es3_mrt4_v3d.rs` (`set_draw_targets`, :47) and
+  `tests/es3_mrt4_pvr.rs` (`set_draw_targets`, :527) set their count through
+  the GPU's setter, `HOST_DRAW_TARGETS` left unset; es3_mrt4_pvr calls it
+  before `pvr_backend_init` (`rig`).
 * **The image knobs.** `CONFIG_V3D_GL_TEST_MRT4` in the Pi 4 menu and
   `CONFIG_PVR_GL_TEST_MRT4` in the AM62P menu of
   `driver/samples/zephyr/gl_test/Kconfig` (both `bool`, `default n`,
-  `depends on YAKOGL_TEST_KNOBS`; the `V3D_GL_TEST_MSAA` block is the model: a
+  `select YAKOGL_TEST_KNOBS`, so one flag is enough; the `V3D_GL_TEST_MSAA` block is the model: a
   startup knob whose help names the measurement and says products leave it
   off). `driver/samples/zephyr/gl_test/src/main_rpi4.c` calls `v3d_debug_set_draw_targets(4)` in a block
   beside the `v3d_debug_set_msaa` one (`#ifdef CONFIG_V3D_GL_TEST_MRT4`), and
@@ -395,34 +408,35 @@ context is created, with a C setter.
   `pvr_backend_set_option` line, each **before `gl_test_run`** and before any
   GL context exists. Nothing in `boards/*.conf`: the symbols default n and an
   image turns them on with `-DCONFIG_V3D_GL_TEST_MRT4=y` /
-  `-DCONFIG_PVR_GL_TEST_MRT4=y`.
+  `-DCONFIG_PVR_GL_TEST_MRT4=y` (each selects `YAKOGL_TEST_KNOBS`; product
+  images keep `YAKOGL_TEST_KNOBS` off).
 
-Where the knob joins once item `knob` lands it (this note edits none of it):
+Where the knob joins the gate (item `knob`):
 
 * **`tools/check.sh`, the "no test knob in the artefact" row**
-  (`check_knobs_absent`, `knob_sets`, the row at its end, `scope pvr vivante`):
-  `KNOB_POWERVR_SYMBOLS` (today `pvr_debug_narrow_la pvr_debug_set_narrow_la
-  pvr_debug_set_split_zs pvr_debug_split_zs`) gains `pvr_debug_draw_targets
-  pvr_debug_set_draw_targets`. There is **no V3D list today**: add
-  `KNOB_V3D_SYMBOLS="v3d_debug_draw_targets v3d_debug_set_draw_targets"` and a
-  third `knob_sets v3d '<pattern>' "$KNOB_V3D_SYMBOLS"` line, with `scope pvr
-  vivante v3d` on the row (the `gpu-v3d` Zephyr archive is built the same way,
-  `base="osal-zephyr,gpu-v3d,shaderc-online,no-shader-table"`). **The pattern
-  must not be `^(v3d_debug_|gl_test_)`**: `v3d_debug_msaa` and
-  `v3d_debug_set_msaa` are defined **without** `cfg(test-knobs)`
-  (`src/v3d/backend.rs`, `#[no_mangle] pub static mut v3d_debug_msaa`), so the
-  product archive defines them today and a broad pattern would turn the row
-  red. Use `'^v3d_debug_(set_)?draw_targets$'`, or fold the two msaa symbols
-  into the expected set of both archives; the first is the smaller change.
-* **Host rows with the knob on**: `tests/es3_mrt4_*_v3d.rs` and
-  `tests/es3_mrt4_*_pvr.rs`, `cargo test --test <name>` with
-  `host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs` (the V3D set,
-  `V3D_CONFIG` + `test-knobs`) and `host-test,gpu-powervr,shaderc-online,test-knobs`
-  (`KNOBS_POWERVR_CONFIG`); each is a row of its own in `check.sh` (the way
-  `tests/gc_tiled_rt.rs` is a `knobs_file_tests` row), so a file that stops
-  compiling turns the gate red. Any `--lib` unit test of the setter joins
-  `KNOBS_POWERVR_TESTS` by name (`knobs_lib_tests`); a V3D equivalent list is
-  not needed unless a lib test is added.
+  (`check_knobs_absent`, `knob_sets`, `knob_symbols`, the row at its end,
+  now `scope pvr vivante v3d`): `KNOB_POWERVR_SYMBOLS` holds
+  `pvr_debug_set_draw_targets`, and the new `KNOB_V3D_SYMBOLS` holds
+  `v3d_debug_set_draw_targets`, checked by a third line `knob_sets v3d
+  '^(v3d_debug_|gl_test_)' "$KNOB_V3D_SYMBOLS" "$KNOB_V3D_PRODUCT"` on the
+  `osal-zephyr,gpu-v3d,shaderc-online,no-shader-table` archive and its
+  `test-knobs` twin. `v3d_debug_msaa` and `v3d_debug_set_msaa` are defined
+  **without** `cfg(test-knobs)` (`src/v3d/backend.rs`, product code: the EGL
+  4x config switch), so the product archive defines them; rather than narrow
+  the namespace pattern, `knob_sets` takes an optional fourth argument, an
+  awk pattern of product switches left out of both archives
+  (`KNOB_V3D_PRODUCT='^v3d_debug_(set_)?msaa$'`). A new `v3d_debug_*` symbol
+  outside that pattern therefore fails the row until it is behind the feature
+  and listed. Both archives were built and read that way at this item
+  (product: 0 knob symbols, test-knobs: 1).
+* **Host rows with the knob on**, `knobs_file_tests` rows (every declared
+  test must pass, `tests_as_declared`) right after the PowerVR knob rows:
+  `tests/v3d_draw_targets_knob.rs` and `tests/es3_mrt4_v3d.rs` under
+  `KNOBS_V3D_CONFIG="host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs"`
+  (`scope v3d`), and `tests/es3_mrt4_pvr.rs` under `KNOBS_POWERVR_CONFIG`
+  (`host-test,gpu-powervr,shaderc-online,test-knobs`, `scope pvr`). No V3D
+  `--lib` list (`knobs_lib_tests`) and no V3D knob clippy row: there is no
+  V3D lib test of the knob.
 * **Pinned unchanged without the knob** (item `default-pin`): a default
   build and a `report-es2` build answer 3 for `GL_MAX_DRAW_BUFFERS` and
   `GL_MAX_COLOR_ATTACHMENTS`; `tests/es2_report_guard.rs` already pins the ES 2.0
@@ -447,12 +461,10 @@ answers one question.
 
 ### 4.1 The gl_test case 245 `mrt4`
 
-Plan #335's `case_mrt4` (`driver/tools/pvrlab/gl_test.c`; `gc-mrt4-board-check.md`
-section 2 gives its body and C sketch, as case 222). At the tip the name table
-(`case_names[]`, ends at `[243] = "divmix"`) and the dispatch switch end at
-243 and **222 is taken (`dtpu`)**, so #335's case carries the number 245 in
-this plan; it does not exist in the tree yet, and this plan adds nothing to
-it. What the case draws, for these two GPUs: four 64x64 `GL_RGBA8` texture
+Case 245 `mrt4` (`case_es3mrt4`, body in `driver/tools/pvrlab/gl_test_es3_mrt4.inc`,
+included by `gl_test.c`; `case_names[245]` is `"mrt4"` and the dispatch switch has
+`case 245`; 222 is `dtpu`; `gc-mrt4-board-check.md` section 2 has the GC7000UL
+sketch of the same case). It is in the tree. What the case draws, for these two GPUs: four 64x64 `GL_RGBA8` texture
 attachments, `glDrawBuffers(4, ATT0..ATT3)`; a four-output fragment shader
 (`o0..o3` = red, green, blue, yellow); and four parts read back at the
 centre through `glReadBuffer` between the stages — (1) a clear to grey
@@ -460,14 +472,33 @@ reaches all four, (2) one draw: red, green, blue, **yellow in attachment 3 —
 the board's proof**, (3) `{ATT0, ATT1, NONE, ATT3}` cleared to black, 0, 1, 3
 black and 2 still blue, (4) the same draw again. The one recorded check is the
 fail mask `expect_int("mrt4 fail mask (...)", fail, 0)` (bits 0-3 the clear,
-4-7 the draw, 8-11 the `GL_NONE`-slot draw, 12-15 the `GL_NONE`-slot clear);
+4-7 the draw, 8-11 the `GL_NONE`-slot draw, 12-14 the scissored clears, 15-23 the
+PowerVR register-budget cases, listed below);
 a `GL_MAX_DRAW_BUFFERS` below 4 returns the skip code (`-3`,
 `RC_SKIPPED`, `driver/tools/pvrlab/runner/src/lib.rs`) as case 106 does for 3.
-RGBA8 on both GPUs: on the PowerVR it is four one-dword targets, layout 1,1,1,1,
-`eot4`, no tile buffer (section 2.3), so the case proves the *plain* fourth
-emit and nothing about the spilled forms; a second PowerVR check on a spilled
-layout (e.g. RGBA8, RGBA8, RGBA16F, RGBA8: `eot4_tb`) is a follow-up of the
-`pvr-backend` item, not of this case.
+Parts 1-4 are RGBA8 on both GPUs: on the PowerVR that is four one-dword
+targets, layout 1,1,1,1, `eot4`, no tile buffer (section 2.3), so they prove
+the *plain* fourth emit. Part 5 (`es3mrt4_pairs`) adds the PowerVR register
+budget (`pvr-mrt4-budget.md`: four 32-bit output registers, a 64-bit format
+takes two): (a) `GL_RGBA16F` at attachment 0 beside `GL_RGBA8` at 1-2 (2+1+1 =
+four registers) must be `GL_FRAMEBUFFER_COMPLETE` and draw red, green, blue
+into attachments 0-2 (a spilled layout); (b) `GL_RGBA16F` at 0 and 1 beside
+`GL_RGBA8` at 2-3 (2+2+1+1 = six registers) must answer
+`GL_FRAMEBUFFER_UNSUPPORTED` on the PowerVR, while the V3D answers COMPLETE and
+draws all four. Any other renderer prints "not checked" for (b). Other spilled
+layouts, such as RGBA8, RGBA8, RGBA16F, RGBA8 (`eot4_tb`), are not drawn by
+the case.
+
+**What GL does with the budget now.** `glCheckFramebufferStatus` on the
+PowerVR answers `GL_FRAMEBUFFER_UNSUPPORTED` when the colour attachments
+exceed four 32-bit output registers (`src/gl/framebuffer.rs`; pinned by
+`tests/es3_mrt4_budget_pvr.rs`, `tests/es3_mrt4_formats_pvr.rs` and
+`tests/es3_mrt4_rg16f_pvr.rs`). A spilled layout that the back end cannot
+emit is therefore unreachable through GL; it is pinned as UNSUPPORTED in
+`tests/es3_mrt4_spill_pvr.rs`. The AM62P board run must record a verdict
+line for it: `pvr budget: case 245 over-budget 16F+16F+8+8 FBO UNSUPPORTED
+(0x8cdd)` or, on a wrong status, `pvr budget: ... status 0x....` (fail-mask
+bit 19).
 
 The case body compiles in every image and is inert without the knob; the
 capability, not the case, is what the opt-in builds. Lines to read, per
@@ -475,6 +506,41 @@ check (`expect_int`, `gl_test.c`): `gl_test:   mrt4 fail mask (…)  = 0  want 0
 ok  [check N]`, plus one `gl_test:   mrt4 clear|draw|hole clear|hole draw
 attachment N = 0x… want 0x…` line per attachment per part (the case-106
 shape).
+
+Fail-mask bits (`gl_test_es3_mrt4.inc`; a passing run prints
+`gl_test:   mrt4 fail mask (0-3 clear, 4-7 draw, 8-11 none slot, 12-14 scissor,
+15-23 register budget)  = 0  want 0  ok`):
+
+| bits | check |
+|---|---|
+| 0-3 | clear: attachment 0-3 wrong after the grey clear |
+| 4-7 | draw: attachment 0-3 wrong after the four-output draw |
+| 8-11 | `GL_NONE`-slot draw: attachment 0-3 wrong |
+| 12 | scissored clear of attachment 3: inside the scissor wrong |
+| 13 | scissored clear of attachment 3: outside the scissor wrong |
+| 14 | scissored clear of attachment 3: attachment 0 touched |
+| 15 | pair (a), RGBA16F at 0 beside RGBA8 at 1-2 (2+1+1 = four registers): framebuffer not `GL_FRAMEBUFFER_COMPLETE` |
+| 16-18 | pair (a): attachment 0-2 wrong after the draw (red, green, blue; within 2 per channel) |
+| 19 | over-budget (b), RGBA16F at 0-1 and RGBA8 at 2-3 (2+2+1+1 = six registers): wrong status. PowerVR: not `GL_FRAMEBUFFER_UNSUPPORTED`; V3D: not `GL_FRAMEBUFFER_COMPLETE` |
+| 20-23 | over-budget (b), V3D only: attachment 0-3 wrong after the draw |
+
+Expected lines of the two cases (part 5, after part 4), `want` being the
+status, or the colour for the attachment lines:
+
+```
+gl_test:   mrt4 pair 16F+8+8 status = 0x8cd5  want 0x8cd5
+gl_test:   mrt4 pair 16F+8+8 attachment N = 0x........  want 0x........      (N = 0, 1, 2)
+gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x8cdd  want 0x8cdd (PowerVR)
+gl_test:   mrt4 over-budget 16F+16F+8+8 status = 0x8cd5  want 0x8cd5 (V3D)
+gl_test:   mrt4 over-budget 16F+16F+8+8 attachment N = 0x........  want 0x........   (V3D only, N = 0-3)
+gl_test:   mrt4 over-budget 16F+16F+8+8: not checked (renderer "...")        (any other GPU)
+```
+
+The pair lines appear on both GPUs; the attachment lines only when the status
+is complete. On the AM62P the over-budget status line must read
+`0x8cdd` (UNSUPPORTED) and no attachment line follows; on the Pi 4 it reads
+`0x8cd5` with four attachment lines. A `0x8cd5` there on the AM62P sets bit 19:
+the register-budget check of `glCheckFramebufferStatus` is missing.
 
 ### 4.2 Pi 4 (V3D 4.2) — issue #313
 
@@ -513,14 +579,61 @@ shape).
    PDS words (§2.2): **run case 106 `mrt3` and the regression set first in the
    same image or the one before it**, so a regression of the three-target path
    is attributed to the constant and not to the fourth target.
-2. Boot, run once. Read: the check lines (above); the case line `gl_test: case
+2. **The firmware stride of RT 3's PBE pair, before any four-target result is
+   trusted.** The kick writes render target i's two PBE REG words (lo/hi
+   dword pairs of `pbe_word[i][0]` and `pbe_word[i][1]`) at 3D-command dword
+   `30 + 4 * i` (`PBE_STRIDE_DW` 4, `driver/rust/src/gpu/pvr/render.rs:58`;
+   the copy loop at `:1524-1530`, its partial-render twin at `:1561-1565`),
+   so **RT 3's pair is dwords 42-45**. The stride 4 was measured on the board
+   for RT 0-2 only; RT 3 is extrapolated. The DDK 25.2 `RGXFWIF_CMD3D`
+   register struct is not in `third_party/ti-img-rogue-ddk-25.2` (only
+   `offsetof(RGXFWIF_CMD3D, s3DRegs)` in `rgx_fwif_alignchecks.h:90`), and
+   Mesa 26.2.1's upstream firmware stream packs `pbe_reg_words[8][3]`, stride
+   6 (`imagination/vulkan/pvr_arch_job_render.c:1046-1052`, per item
+   `mesa-rt4-pvr`; that file is not vendored here, so the line is not
+   re-checked in this tree). If the firmware's stride is not 4, RT 3 stores
+   to the wrong place or the GPU faults. Check it in its own boot, one
+   question:
+   * Build the step-1 image with `-DCONFIG_YAKOGL_DRV_GPU_PVR_RENDER_VERBOSE=y`
+     added (`driver/zephyr/Kconfig`, `PVR_RENDER_VERBOSE`), still
+     `CONFIG_PVR_GL_TEST_MRT4=y` and `CONFIG_GL_TEST_CASE=245`.
+   * The verbose kick prints the 80-dword 3D command as rows `render:
+     cmd3d[NN]: w0 … w7` (eight dwords a row, `render.rs:1571-1590`).
+     `dk[42..45]` are `w2 w3 w4 w5` of row `cmd3d[40]`; RT 0's pair
+     `dk[30..33]` is `w6 w7` of row `cmd3d[24]` and `w0 w1` of row
+     `cmd3d[32]`. Take the dump of case 245's four-target draw (the frame
+     whose `num_rt` is 4).
+   * `pbe_word[3]` for this case: the REG words carry no address, only
+     format, size, pitch, swizzle and layout (`pbe_reg_words`,
+     `src/pvr/backend.rs`), and the case's four attachments are the same
+     64x64 `GL_RGBA8`, so **`pbe_word[3]` equals `pbe_word[0]`**:
+     `dk[42..45]` must equal `dk[30..33]` (and `dk[34..37]`, `dk[38..41]`),
+     non-zero, with `dk[46..49]` (no RT 4) zero.
+   * The same boot must show attachment 3's colour (`gl_test:   mrt4 draw
+     attachment 3 = 0x… want 0x…` equal, yellow) and **no FWCCB, HWR or MMU
+     fault line** (`render: HWR during fence …`, `HWR[…] … BIF …`, `render:
+     t+…ms TEXAS_BIF fault(0x1430)=…` with a non-zero fault value, any
+     `FWCCB: …` complaint) and no `TIMEOUT`.
+
+   Record one verdict line, in the shape of the case lines above, in the
+   commit message, `tools/cts/RESULTS.md`'s AM62P row and the issue:
+   `pvr fw-stride: case 245 RT3 PBE pair dk[42..45] MATCH pbe_word[3]` or
+   `pvr fw-stride: case 245 RT3 PBE pair dk[42..45] MISMATCH (…)`, with the
+   commit and the image's config. `MATCH` needs all three of the above (words
+   equal, attachment 3 right, no fault). **On a `MISMATCH`, a fault or a
+   wrong attachment 3: stop.** Record the full `cmd3d[24]`-`cmd3d[48]` rows
+   and the fault lines in the issue, do not run or record the four-target
+   steps below as evidence, and do not flip `DRAW_TARGETS` to 4 for the
+   PowerVR (§5 item 1 is not met); the stride (or a per-RT offset table from
+   the DDK's `RGXFWIF_CMD3D` layout) is a new item first.
+3. Boot, run once. Read: the check lines (above); the case line `gl_test: case
    245 mrt4: PASS|FAIL` (the harness's per-case line, `gl_test.c` header);
    a skip prints `gl_test: case 245 mrt4: SKIP (GL_MAX_DRAW_BUFFERS N < 4)`; and
    the image's close, `gl_test: OK (rc=0)` or `gl_test: FAILED (rc=N)`
-   (`main_am62p.c`) — a skip-only run prints `OK`, so the case line, not the
+   (`driver/samples/zephyr/gl_test/src/main_am62p.c`, linked by `driver/samples/zephyr/gl_test/CMakeLists.txt`; the image's boot tooling is `tools/am62p_netboot_uart.py` and `tools/cts/am62p-deqp-images.sh`) — a skip-only run prints `OK`, so the case line, not the
    close, is the verdict.
-3. **Verdict.** `PASS` as 4.2. `FAIL` reading guide: attachment 3 unchanged
-   (grey missing) with the rest fine: the fourth emit — `mrt_index` 3 /
+4. **Verdict.** `PASS` as 4.2, and only after step 2 recorded `MATCH`.
+   `FAIL` reading guide: attachment 3 unchanged (grey missing) with the rest fine: the fourth emit — `mrt_index` 3 /
    `source_pos` 3 in STATE word 1, PDS pair 3 (shared registers 6-7), the
    `pbe_word[3]` pair at kick dwords 42-45, or the `eot4` DOUTU; **a GPU fault
    or `TIMEOUT` (`-4`) after the draw**: an emit reading an unprepared PDS
@@ -569,6 +682,13 @@ independently (GC7000UL is plan #335's).
    image recorded; the Pi 4 / AM62P `RESULTS.md` row and `STATUS.md` summary
    updated by the board session, and a comment on the board issue (#313 for
    the Pi 4, #316 or #320 for the AM62P) with the record, as CLAUDE.md asks.
+1a. **PowerVR only: the AM62P firmware stride is checked** (§4.3 step 2).
+   The board run must record the `pvr fw-stride: case 245 RT3 PBE pair
+   dk[42..45] MATCH pbe_word[3]` line, with the verbose dump rows
+   (`cmd3d[24]`-`cmd3d[48]`), before case 245's `PASS` counts as item 1's
+   proof. A `MISMATCH` (or a fault or a wrong attachment 3) blocks the flip:
+   RT 3's PBE register pair at 3D-command dwords 42-45 is not where the
+   firmware reads it, and the stride is a new item first.
 2. **The dEQP count probes come out better, not worse**: `max_draw_buffers`
    and `max_color_attachments` `Pass`, and no row that passed before turns
    `Fail` (the `fbo.*`, `state_query.*`, `shaders.*` rows that read
@@ -588,6 +708,11 @@ independently (GC7000UL is plan #335's).
    artefact row is green. Case 245 keeps its own `maxdb < 4` skip, so it
    runs as a `SKIP` against a product library and for real against the flipped
    one.
+5a. **PowerVR only: the over-budget FBO is UNSUPPORTED on the board.** The
+   AM62P record carries the verdict line `pvr budget: case 245 over-budget
+   16F+16F+8+8 FBO UNSUPPORTED (0x8cdd)` (§4.1); `GL_FRAMEBUFFER_COMPLETE`
+   there blocks the flip, since the emit loop cannot draw a layout that
+   spills past the last attachment.
 6. **Known gaps recorded as themselves**: the PowerVR emit loop's "only the last
    attachment spills" (§2.3) and `SHC_MIXED_MAX_TARGETS` 3 (§2.3) — a
    four-target mixed-class draw is refused by name until they land, and neither

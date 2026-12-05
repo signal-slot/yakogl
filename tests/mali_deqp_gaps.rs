@@ -6,10 +6,10 @@
 //! `tools/mali/testdata/deqp_shapes/index.tsv` that no other reference drew,
 //! each drawn from its `deqp_shapes/<family>_<shape>` example pair with
 //! `tools/mali/deqp_ref.sh` (the drm-shim instrument). One test per
-//! reference. Four compile byte-equal and run ([`MATCHED`]); one kept loop
+//! reference. Five compile byte-equal and run ([`MATCHED`]); one kept loop
 //! compiles to Mesa's words with the loop cap's ([`CAPPED`], compared in
-//! `src/shaderc/online/mali/tests.rs`). One compiles and differs
-//! ([`DIFFERS`]) and four are refused ([`REFUSED`], the whole
+//! `src/shaderc/online/mali/tests.rs`). Two compile and differ
+//! ([`DIFFERS`]) and the rest are refused ([`REFUSED`], the whole
 //! `MaliError` message): those tests are `#[ignore]`d, and
 //! `refusals_pinned` asserts each one's state now. The lowering that moves
 //! one moves its entry in the same commit.
@@ -21,10 +21,27 @@
 mod mali_ref;
 
 /// The references that compile byte-equal, without the `deqp_gaps_` prefix.
-const MATCHED: &[&str] = &["intval_bool_literal", "intval_float_compare", "intval_harness_isok", "intval_other"];
+/// `mixprec_fs_mixed_other` since the walk leaves its dead int and float
+/// values out (nir_fs.rs `ir_live`).
+const MATCHED: &[&str] = &[
+    "intval_bool_literal",
+    "intval_float_compare",
+    "intval_harness_isok",
+    "intval_int_uniform",
+    "intval_other",
+    "mixprec_fs_mixed_other",
+    /* plan #387 mali-train-4, cf-dead (cfdead.rs): the `if (true)` of the
+     * inlined function's conditional return is its taken side */
+    "mixprec_fs_varying_other",
+];
 
 /// The references that compile and differ from their expect.json.
-const DIFFERS: &[&str] = &["mixprec_fs_varying_plain"];
+/// `loops_fs_kept_for_index` since a mediump loop reading a local array by
+/// its counter is unrolled by the array's length (nir_fs.rs `read_trips`):
+/// its `coords.yzwx * 0.5` is our scalar products where Mesa's are two
+/// `vec2` products then an `MKVEC.v2i16` and an unfused `FADD.v2f16`
+/// (docs/notes/mali-deqp-loops.md section 15).
+const DIFFERS: &[&str] = &["loops_fs_kept_for_index", "mixprec_fs_varying_plain"];
 
 /// The kept loops that compile: their words are Mesa's with the loop cap's
 /// (the pass counter, which the shared compare does not edit), compared in
@@ -32,24 +49,7 @@ const DIFFERS: &[&str] = &["mixprec_fs_varying_plain"];
 const CAPPED: &[&str] = &["loops_fs_kept_while"];
 
 /// Every refused reference with its whole `MaliError` message.
-const REFUSED: &[(&str, &str)] = &[
-    (
-        "intval_int_uniform",
-        "Valhall back end defect: an invariant of the pipeline did not hold (IrIndex)",
-    ),
-    (
-        "loops_fs_kept_for_index",
-        "Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet",
-    ),
-    (
-        "mixprec_fs_mixed_other",
-        "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet",
-    ),
-    (
-        "mixprec_fs_varying_other",
-        "Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet",
-    ),
-];
+const REFUSED: &[(&str, &str)] = &[];
 
 /// intval/bool_literal: constant nested structs with bool and int fields in
 /// the vertex shader (`constant_expressions.complex_types.nested_struct_vertex`).
@@ -76,7 +76,6 @@ fn intval_harness_isok() {
 /// compared with an `ivec4` uniform
 /// (`swizzles.vector_swizzles.mediump_ivec2_gggg_fragment`).
 #[test]
-#[ignore = "refused: Valhall back end defect (IrIndex); pinned by refusals_pinned"]
 fn intval_int_uniform() {
     mali_ref::assert_matches("deqp_gaps_intval_int_uniform");
 }
@@ -92,7 +91,7 @@ fn intval_other() {
 /// of a mediump fragment shader
 /// (`indexing.matrix_subscript.mat2_dynamic_loop_write_dynamic_loop_read_fragment`).
 #[test]
-#[ignore = "refused: a loop Mesa keeps in a mediump fragment shader; pinned by refusals_pinned"]
+#[ignore = "differs: the swizzled vector product's pairs; pinned by refusals_pinned"]
 fn loops_fs_kept_for_index() {
     mali_ref::assert_matches("deqp_gaps_loops_fs_kept_for_index");
 }
@@ -110,9 +109,9 @@ fn loops_fs_kept_while() {
 }
 
 /// mixprec/fs_mixed_other: a random-shader fragment shader of int, bool
-/// and mediump float globals (`random.conditionals.fragment.27`).
+/// and mediump float globals (`random.conditionals.fragment.27`); every
+/// int value and `a` are dead.
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp; pinned by refusals_pinned"]
 fn mixprec_fs_mixed_other() {
     mali_ref::assert_matches("deqp_gaps_mixprec_fs_mixed_other");
 }
@@ -120,7 +119,6 @@ fn mixprec_fs_mixed_other() {
 /// mixprec/fs_varying_other: a function returning one of two swizzles of a
 /// mediump varying (`return.conditional_return_always_fragment`).
 #[test]
-#[ignore = "refused: a fragment varying load or conversion of a form no reference draws; pinned by refusals_pinned"]
 fn mixprec_fs_varying_other() {
     mali_ref::assert_matches("deqp_gaps_mixprec_fs_varying_other");
 }

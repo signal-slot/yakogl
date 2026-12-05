@@ -18,8 +18,10 @@ one score per board from this one commit: AM62P 461, Pi 4 193, i.MX8MP 42
 (`tools/cts/RESULTS.md`, "Common set"). `tools/cts/glmark2-pictures.txt`
 has an `am62p`, a `pi4` and an `imx8mp` column of 33 scenes each, all from
 this commit's runs, with no scene black. Items 1, 2, 3, 5 and 10 are done;
-item 7 is done by value on all three boards and by eye only on the AM62P
-(at `bc43ea09`). What is left is in "Left" at the end.
+item 7 is done by value on all three boards and by eye on the AM62P
+(at `bc43ea09`) and the Pi 4 (`d1e77916`,
+`docs/notes/pi4-glmark2-pictures-by-eye.md`); only the i.MX8MP's by-eye
+part is open (#17). What is left is in "Left" at the end.
 
 **2026-10-19, the user's decision:** the demos are not tests or benchmarks.
 The Slint sample stays and is kept working, but no stage 2 criterion is
@@ -158,7 +160,7 @@ for Slint on none.
 |---|---|---|---|
 | 33 scenes run, none failed | yes | yes | yes (counts) |
 | no GL error, no scene out of GPU memory | **no** at 64 MiB (terrain, shadow, refract; 2573 errors); 504d4fae unmeasured | yes (0 errors) | yes (0 errors, `a8fdc9f0`) |
-| every scene's picture checked | **no** | **no** | by value, 33 of 33 (column `imx8mp`); not by eye |
+| every scene's picture checked | **no** | by eye, 33 of 33 right (`d1e77916`, `pi4-glmark2-pictures-by-eye.md`) | by value, 33 of 33 (column `imx8mp`); not by eye (#17) |
 | same picture on every board | **no** | **no** | **no** |
 | frame rate, glmark2 | per scene | score and 3 scenes | per scene (`a8fdc9f0`) |
 | frame rate, Slint | none | none | none |
@@ -194,8 +196,10 @@ for Slint on none.
    33 scenes each, all from the runs of main `445c5653` (2026-10-20,
    `tools/cts/RESULTS.md`). None is black or absent. The `am62p` column
    matches the earlier one, which was looked at on the panel at `bc43ea09`,
-   in 29 of 33 scenes. The `pi4` and `imx8mp` columns are regression
-   baselines: nobody looked at them by eye.
+   in 29 of 33 scenes. At this commit the `pi4` and `imx8mp` columns were
+   regression baselines. The `pi4` column has since been looked at by eye, 33
+   of 33 right (`d1e77916`, `docs/notes/pi4-glmark2-pictures-by-eye.md`); the
+   `imx8mp` column is still a regression baseline (#17).
 3. **Make the i.MX8MP's glmark2 evidence per scene.** It has no console: carry
    the per-scene picture values and fps in the SNVS record (`record.rs`,
    decoded by `tools/board.sh`) or give the board a console path. Without
@@ -246,12 +250,15 @@ for Slint on none.
 7. **Check terrain and refract on a board.** Both are "fixed on the host" and
    no picture has been checked; item 1 supplies the check; run both on all
    three boards and put the result in `README.md`.
-   Status: done by value on the three boards, by eye on the AM62P only. At
+   Status: done by value on the three boards, by eye on the AM62P and, since
+   `d1e77916`, the Pi 4 (terrain and refract included,
+   `pi4-glmark2-pictures-by-eye.md`); the i.MX8MP's is open (#17). At
    main `445c5653` all three boards drew terrain and refract, and neither is
    black on any of them (`tools/cts/glmark2-pictures.txt`). Terrain's mean
    is 120 129 44 on the AM62P and the Pi 4. The AM62P's terrain and refract
    were looked at on the panel at `bc43ea09` (green hills, the bunny). The
-   Pi 4 and i.MX8MP have no camera on their panels. Frame times at
+   Pi 4 and i.MX8MP have no camera on their panels (the Pi 4 was checked from
+   its frame dump). Frame times at
    `445c5653`: terrain 94.0 ms on the AM62P and 179.3 ms on the Pi 4;
    refract 375.5 ms and 18.7 ms. The i.MX8MP runs both at 1 FPS.
 8. **Settle the Slint picture across boards.** Decide whether the Pi 4's
@@ -301,24 +308,55 @@ What is left is tracked in GitHub issues, not here:
 
 Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
 
-- Pictures by eye: the `pi4` and `imx8mp` columns are regression baselines.
-  Nobody has looked at those two panels (no camera). The i.MX8MP's
+- Pictures by eye: the Pi 4's 33 pictures are checked, all right (`d1e77916`,
+  `docs/notes/pi4-glmark2-pictures-by-eye.md`). The `imx8mp` column is still a
+  regression baseline: nobody has looked at that panel (no camera, #17). Its
   `[texture] texture-filter=mipmap` picture changed at `0d21ab47`, and which
   picture is right is not known (`tools/cts/RESULTS.md`, i.MX8MP notes).
 - Speed: terrain, shadow and refract on the AM62P (94, 353 and 376 ms a
-  frame, CPU GL-call time). Terrain on the Pi 4 (179 ms; #1209). Terrain,
+  frame, CPU GL-call time). Terrain on the Pi 4 is no longer slow: about 34.5 ms in the RESULTS.md row (run of `bdd2ba1c`), 34.77 ms at `0ee17984` / `87881c78` (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
   shadow and refract on the i.MX8MP (1 to 2 FPS; the GPU mipmap chain is not
   reached from GL, #1106). On the i.MX8MP (GC7000UL), plan #355 built W1 to W5
   of `gc-tiled-wire.md` on the host (tiled 32-bit shadow targets resolved by
   the RS in the same stream, and early depth into them) behind the test knob
-  `gc_tiled_rt`, default off (commit `9cdeff6d`). The host prediction
-  (`gc-slow-host-counts.md`, "Predicted effect of gc_tiled_rt") is that
-  terrain is the only scene the knob changes, by about -14 to +3 ms of about
-  250, and shadow and refract by 0 ms. Their cause is the CPU depth resolve of
-  the 1600x1200 depth texture, which W4 and W5 do not touch
-  (`gc-shadow-refract-cause.md`). No Armadillo-X2 measurement exists yet
-  (before `72972ba4`, the `origin/main` tip, and the knob on): it is pending in
-  `x2-glmark2-slow-scenes.md`, and every figure above is host-derived.
+  `gc_tiled_rt`, default off (commit `9cdeff6d`). Also on main behind knobs,
+  all default off: W10, a single-level shadow sampled directly
+  (`gc_tiled_sample`, `524344221`); W12a's depth-only arm, a super-tiled
+  depth surface and early depth for a pass with no colour target
+  (`44d81e41f`, under `gc_tiled_rt`); and C5, the mipmap chain staying in the
+  open kick (`gc_chain_open_kick`, `b83a1add8`, `a9653e46b`). The host
+  prediction (`gc-slow-host-counts.md`, "Predicted effect of gc_tiled_rt") is
+  that terrain is the only scene the knob changes, by about -14 to +3 ms of
+  about 250, and shadow and refract by 0 ms. Their cause is the CPU depth
+  resolve of the 1600x1200 depth texture, which W4 and W5 do not touch
+  (`gc-shadow-refract-cause.md`). Session A on the Armadillo-X2 (same SoC and
+  GPU, not the stage-2 board), both arms at `origin/main` `5ebda616`:
+  `gc_tiled_rt` on differs from off by under 0.1 ms a frame in every scene
+  (terrain 153.335 off, 153.261 on; shadow 33.328 and 33.327; refract 46.586
+  and 46.520), the pictures match and the knob-on HDMI pictures look right.
+  It is not green for W6: no run ends `verdict=done` and gl_test 3, 44 and
+  169 were not run with the knob on (`x2-glmark2-slow-scenes.md`, "Session A,
+  knob on at the tip, 2026-12-02"). Pending: W6 (the knob on by default),
+  W7-W9 (tile status and fast clear, which wait for the tile-status probe with
+  the MMU off), and W11 (a tiled mipmap chain: landed in `8ba73f258` behind the
+  knob `gc_tiled_chain`, default off, which needs `gc_tiled_rt` and
+  `gc_tiled_sample`; its pure pieces are `71f861def`; no X2 figure yet). The X2 figures are development
+  measurements, not RESULTS.md rows.
 - AM62P display: a camera look at the panel for torn frames in a light
   scene, the line-buffer read-ahead question, and whether to wire
   `am62p_dss_wait_vsync` as `wait_vblank` (`docs/notes/am62p-flip-latch.md`).
+
+## Armadillo-X2 stops, 2026-11-25
+
+- 2026-11-25, X2: the measurement of terrain, shadow and refract (`72972ba4`,
+  and `3c3fe33b` with `gc_tiled_rt` off and on) did not run. The podman
+  container `slint-launcher` runs with autostart on and `tools/board.sh x2 run`
+  refuses a jump while it does. Same stop as 2026-11-24
+  (`records/x2/20261124-1035-before-72972ba4`). The 2026-11-25 attempts left no
+  record, because no run started. See `x2-glmark2-slow-scenes.md`.
+- 2026-11-25, X2: the look by eye at the 33 glmark2-es2 scenes stopped for the
+  same cause (`x2-glmark2-pictures-by-eye.md`, commit `fe72e2a9`). The
+  i.MX8MP `[texture] texture-filter=mipmap` picture change stays unexplained,
+  cause open.
+- The X2 is the same SoC (i.MX8MP) and GPU (GC7000UL) as the Verdin iMX8MP but
+  not the stage-2 board. Every speed figure for the i.MX8MP stays host-derived.

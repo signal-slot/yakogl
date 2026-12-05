@@ -274,8 +274,37 @@ pub static DEPTH_OFFSET_SPEC: PacketSpec = PacketSpec {
     ],
 };
 
+pub static POINT_SIZE_SPEC: PacketSpec = PacketSpec {
+    xml_name: "Point size",
+    clif_name: "POINT_SIZE",
+    c_name: "POINT_SIZE",
+    code: 104,
+    fields: &[fl("Point Size", 0, 32, "float")],
+};
+
+pub static LINE_WIDTH_SPEC: PacketSpec = PacketSpec {
+    xml_name: "Line width",
+    clif_name: "LINE_WIDTH",
+    c_name: "LINE_WIDTH",
+    code: 105,
+    fields: &[fl("Line width", 0, 32, "float")],
+};
+
+pub static BLEND_CCOLOR_SPEC: PacketSpec = PacketSpec {
+    xml_name: "Blend Constant Color",
+    clif_name: "BLEND_CCOLOR",
+    c_name: "BLEND_CONSTANT_COLOR",
+    code: 86,
+    fields: &[
+        fl("Alpha (F16)", 48, 16, "uint"),
+        fl("Blue (F16)", 32, 16, "uint"),
+        fl("Green (F16)", 16, 16, "uint"),
+        fl("Red (F16)", 0, 16, "uint"),
+    ],
+};
+
 /// Every packet of this module, for the test of the layouts.
-pub static ALL_SPECS: [&PacketSpec; 11] = [
+pub static ALL_SPECS: [&PacketSpec; 14] = [
     &CFG_BITS_SPEC,
     &BLEND_ENABLES_SPEC,
     &BLEND_CFG_SPEC,
@@ -287,6 +316,9 @@ pub static ALL_SPECS: [&PacketSpec; 11] = [
     &CLIPPER_XY_SPEC,
     &CLIPPER_Z_SPEC,
     &DEPTH_OFFSET_SPEC,
+    &POINT_SIZE_SPEC,
+    &LINE_WIDTH_SPEC,
+    &BLEND_CCOLOR_SPEC,
 ];
 
 /// A field's value as the packet holds it: the integer, or the float (the
@@ -300,6 +332,7 @@ pub enum Val {
 
 impl Val {
     /// The value as the CLIF dump prints it (`%u`, `%d`, `%f`).
+    #[cfg(feature = "host-test")]
     pub fn clif_text(&self) -> String {
         match *self {
             Val::U(v) => v.to_string(),
@@ -309,6 +342,7 @@ impl Val {
     }
 }
 
+#[cfg(feature = "host-test")]
 fn put(buf: &mut [u8], f: &Field, v: Val) {
     let bits: u64 = match v {
         Val::U(v) => v,
@@ -327,6 +361,7 @@ fn put(buf: &mut [u8], f: &Field, v: Val) {
     }
 }
 
+#[cfg(feature = "host-test")]
 fn pack_pairs<const N: usize>(spec: &PacketSpec, pairs: &[(&'static Field, Val)]) -> [u8; N] {
     assert_eq!(spec.length(), N);
     let mut out = [0u8; N];
@@ -342,13 +377,16 @@ fn pack_pairs<const N: usize>(spec: &PacketSpec, pairs: &[(&'static Field, Val)]
 pub trait Packet {
     const SPEC: &'static PacketSpec;
     /// Every field of the layout once, with its value.
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)>;
 }
 
+#[cfg(feature = "host-test")]
 fn b(v: bool) -> Val {
     Val::U(u64::from(v))
 }
 
+#[cfg(feature = "host-test")]
 fn u(v: u32) -> Val {
     Val::U(u64::from(v))
 }
@@ -622,6 +660,7 @@ pub struct CfgBits {
 
 impl Packet for CfgBits {
     const SPEC: &'static PacketSpec = &CFG_BITS_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -645,6 +684,7 @@ impl Packet for CfgBits {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl CfgBits {
     pub fn pack(&self) -> [u8; 4] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -659,11 +699,13 @@ pub struct BlendEnables {
 
 impl Packet for BlendEnables {
     const SPEC: &'static PacketSpec = &BLEND_ENABLES_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         vec![(Self::SPEC.field("Mask"), u(u32::from(self.mask)))]
     }
 }
 
+#[cfg(feature = "host-test")]
 impl BlendEnables {
     pub fn pack(&self) -> [u8; 2] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -685,6 +727,7 @@ pub struct BlendCfg {
 
 impl Packet for BlendCfg {
     const SPEC: &'static PacketSpec = &BLEND_CFG_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -699,6 +742,7 @@ impl Packet for BlendCfg {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl BlendCfg {
     pub fn pack(&self) -> [u8; 5] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -714,11 +758,13 @@ pub struct ColorWriteMasks {
 
 impl Packet for ColorWriteMasks {
     const SPEC: &'static PacketSpec = &COLOR_WRITE_MASKS_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         vec![(Self::SPEC.field("Mask"), u(self.mask))]
     }
 }
 
+#[cfg(feature = "host-test")]
 impl ColorWriteMasks {
     pub fn pack(&self) -> [u8; 5] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -742,6 +788,7 @@ pub struct StencilCfg {
 
 impl Packet for StencilCfg {
     const SPEC: &'static PacketSpec = &STENCIL_CFG_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -758,6 +805,7 @@ impl Packet for StencilCfg {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl StencilCfg {
     pub fn pack(&self) -> [u8; 6] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -776,6 +824,7 @@ pub struct ClipWindow {
 
 impl Packet for ClipWindow {
     const SPEC: &'static PacketSpec = &CLIP_WINDOW_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -787,6 +836,7 @@ impl Packet for ClipWindow {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl ClipWindow {
     pub fn pack(&self) -> [u8; 9] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -806,6 +856,7 @@ pub struct ViewportOffset {
 
 impl Packet for ViewportOffset {
     const SPEC: &'static PacketSpec = &VIEWPORT_OFFSET_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -817,6 +868,7 @@ impl Packet for ViewportOffset {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl ViewportOffset {
     pub fn pack(&self) -> [u8; 9] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -832,12 +884,14 @@ pub struct ClipperZMinMax {
 
 impl Packet for ClipperZMinMax {
     const SPEC: &'static PacketSpec = &CLIPPER_Z_MIN_MAX_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![(s.field("Maximum Zw"), Val::F(self.maximum_zw)), (s.field("Minimum Zw"), Val::F(self.minimum_zw))]
     }
 }
 
+#[cfg(feature = "host-test")]
 impl ClipperZMinMax {
     pub fn pack(&self) -> [u8; 9] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -854,6 +908,7 @@ pub struct ClipperXy {
 
 impl Packet for ClipperXy {
     const SPEC: &'static PacketSpec = &CLIPPER_XY_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -863,6 +918,7 @@ impl Packet for ClipperXy {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl ClipperXy {
     pub fn pack(&self) -> [u8; 9] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -878,6 +934,7 @@ pub struct ClipperZ {
 
 impl Packet for ClipperZ {
     const SPEC: &'static PacketSpec = &CLIPPER_Z_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -887,6 +944,7 @@ impl Packet for ClipperZ {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl ClipperZ {
     pub fn pack(&self) -> [u8; 9] {
         pack_pairs(Self::SPEC, &self.pairs())
@@ -904,6 +962,7 @@ pub struct DepthOffset {
 
 impl Packet for DepthOffset {
     const SPEC: &'static PacketSpec = &DEPTH_OFFSET_SPEC;
+    #[cfg(feature = "host-test")]
     fn pairs(&self) -> Vec<(&'static Field, Val)> {
         let s = Self::SPEC;
         vec![
@@ -914,7 +973,81 @@ impl Packet for DepthOffset {
     }
 }
 
+#[cfg(feature = "host-test")]
 impl DepthOffset {
+    pub fn pack(&self) -> [u8; 9] {
+        pack_pairs(Self::SPEC, &self.pairs())
+    }
+}
+
+/// `Point Size`: the fixed-function size (glPointSize); a shader's
+/// gl_PointSize is not this packet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointSize {
+    pub size: f32,
+}
+
+impl Packet for PointSize {
+    const SPEC: &'static PacketSpec = &POINT_SIZE_SPEC;
+    #[cfg(feature = "host-test")]
+    fn pairs(&self) -> Vec<(&'static Field, Val)> {
+        vec![(Self::SPEC.field("Point Size"), Val::F(self.size))]
+    }
+}
+
+#[cfg(feature = "host-test")]
+impl PointSize {
+    pub fn pack(&self) -> [u8; 5] {
+        pack_pairs(Self::SPEC, &self.pairs())
+    }
+}
+
+/// `Line width` (glLineWidth).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LineWidth {
+    pub width: f32,
+}
+
+impl Packet for LineWidth {
+    const SPEC: &'static PacketSpec = &LINE_WIDTH_SPEC;
+    #[cfg(feature = "host-test")]
+    fn pairs(&self) -> Vec<(&'static Field, Val)> {
+        vec![(Self::SPEC.field("Line width"), Val::F(self.width))]
+    }
+}
+
+#[cfg(feature = "host-test")]
+impl LineWidth {
+    pub fn pack(&self) -> [u8; 5] {
+        pack_pairs(Self::SPEC, &self.pairs())
+    }
+}
+
+/// `Blend Constant Color`: the four F16 words (glBlendColor's half floats).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlendCcolor {
+    pub red: u16,
+    pub green: u16,
+    pub blue: u16,
+    pub alpha: u16,
+}
+
+impl Packet for BlendCcolor {
+    const SPEC: &'static PacketSpec = &BLEND_CCOLOR_SPEC;
+    #[cfg(feature = "host-test")]
+    fn pairs(&self) -> Vec<(&'static Field, Val)> {
+        let s = Self::SPEC;
+        vec![
+            (s.field("Alpha (F16)"), u(u32::from(self.alpha))),
+            (s.field("Blue (F16)"), u(u32::from(self.blue))),
+            (s.field("Green (F16)"), u(u32::from(self.green))),
+            (s.field("Red (F16)"), u(u32::from(self.red))),
+        ]
+    }
+}
+
+#[cfg(feature = "host-test")]
+impl BlendCcolor {
     pub fn pack(&self) -> [u8; 9] {
         pack_pairs(Self::SPEC, &self.pairs())
     }
@@ -1318,8 +1451,14 @@ pub fn translate(d: &DrawState) -> Result<StatePackets71, Refusal71> {
     let (cw, ch) = if maxx > minx && maxy > miny { (maxx - minx, maxy - miny) } else { (0, 0) };
     let clip = ClipWindow { left: minx as u16, bottom: miny as u16, width: cw as u16, height: ch as u16 };
 
-    /* the depth and the facing: no early-Z bits at 7.1, Z clipping -1..1 */
-    let (depth_func, z_updates) = if d.depth_test { (d.depth_func, d.depth_write) } else { (Compare::Always, false) };
+    /* the depth and the facing: no early-Z bits at 7.1, Z clipping -1..1.
+     * Z updates are off under GL_EQUAL whatever the depth mask, as Mesa packs
+     * them (3f499a50): a passing EQUAL test writes the value already there */
+    let (depth_func, z_updates) = if d.depth_test {
+        (d.depth_func, d.depth_write && d.depth_func != Compare::Equal)
+    } else {
+        (Compare::Always, false)
+    };
     let cull_front = matches!(d.cull, Cull::Front | Cull::FrontAndBack);
     let cull_back = matches!(d.cull, Cull::Back | Cull::FrontAndBack);
     /* gallium's front_ccw: glFrontFace == GL_CCW, inverted for a framebuffer

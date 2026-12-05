@@ -32,6 +32,11 @@ pub mod mesa_internal;
     clippy::pedantic
 )]
 pub mod csbgen;
+/// Test knobs that belong to no one backend table (`test-knobs` only).
+pub mod debug;
+/// Depth and stencil a blit wrote into an object no frame has drawn into
+/// yet, kept until its first frame loads them.
+pub mod ds_stage;
 pub mod ffi;
 /// Where up to four colour targets go: output registers or tile buffers, and
 /// the end-of-tile program that emits them (RC14, pure, not wired in yet).
@@ -44,3 +49,6 @@ pub mod spm;
 /// The per-target key list of a draw's colour targets and its mixed key
 /// (docs/notes/pvr-int-mixed-targets.md, sections 2.1, 3 and 5).
 pub mod target_keys;
+/// GL_TEXTURE_BASE_LEVEL, MAX_LEVEL, MIN_LOD and MAX_LOD in the texture
+/// state words (texstate.xml's baselevel, minlod and maxlod).
+pub mod texture;

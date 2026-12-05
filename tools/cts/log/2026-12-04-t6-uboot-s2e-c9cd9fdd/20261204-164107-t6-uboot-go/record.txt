@@ -1,0 +1,11 @@
+probe gl_test, image gl_test.bin (5296856 bytes, crc32 3a92d3b0, sha256 26a4b79c4af6b0b50d2c7cd733acd1b0ab861e8504919a3eaa506c5830084879), built at c9cd9fdd2 (origin/main); try 2 of 2 (try 1: 20261204-163732-t6-uboot-go, code 4)
+lease route (driver/tools/uboot-t6/lease-route.md), T6_HAND none
+16:41:07 UTC systemctl reboot; <start> 5880
+step 3 block: serial_expect 'uclasses' matched at 11610; the first ctrl-u went out at 11904, the second and third at 11945
+autoboot line "Hit any key to stop autoboot: 1" at 11873, ": 0" at 11909, prompt "=> " at 11942 with nothing after it: autoboot stopped (the key landed in the countdown, 31 bytes after the autoboot line)
+the five answers matched (prompt-go.py check after each); go 0x10000000 entered at 16:42:55 UTC (CR at 12291)
+"## Starting application at 0x10000000 ..." at 12293-12335; no byte after offset 12336 ever arrived (no T6:A, no image output, no U-Boot, no Linux)
+boot_id over ssh at 16:44:36 UTC: new. Linux's boot time from /proc/uptime: about 16:43:12 UTC, i.e. at most 17 s after go (U-Boot and SPL included), far before WDT0's 300 s lifetime: the image ended within seconds by a reset it caused itself (PSCI SYSTEM_RESET or another reset; which one is not visible)
+stream check after the run: a line written to the board's <uart> over ssh at 16:44:5x did not arrive; serial_status said connected. The adapter stream stayed stopped (issue #11874 kind); the lease tools have no reattach
+judge: code 10 = no Linux login in the transcript only; Linux IS back (new boot_id). The image's verdict cannot be read: VERDICT gl_test FAIL (4 of 4), all four lines "missing" because no image output was captured, not because the image printed a failure
+session stopped here (first failure); triangle and the dEQP rows were not run; staging undone, stage.sh undo exit 0

@@ -28,8 +28,8 @@
 window.YAKOGL_DATA = {
   "repo": "https://github.com/signal-slot/yakogl",
   "checkedAgainst": {
-    "commit": "3a45f7a8bc2d49a055e0d0355d9c78e396297cf2",
-    "date": "2026-11-23",
+    "commit": "faef80990104aebada65b99dde9a1e00c5b093dc",
+    "date": "2026-12-03",
     "source": "tools/cts/RESULTS.md"
   },
   "boards": [
@@ -223,33 +223,33 @@ window.YAKOGL_DATA = {
       "board": "pi4",
       "value": "13 / 13",
       "unit": "cases passed, 0 GPU resets",
-      "commit": "f784bfab",
+      "commit": "87881c78",
       "onMain": true,
-      "date": "2026-11-22",
+      "date": "2026-11-24",
       "source": "tools/cts/RESULTS.md",
       "section": "Common set (stage 2 input)",
       "status": "pass",
-      "note": "Run from main f784bfab (the common set Pi 4 row, tryboot). The glmark2 figure below is an earlier run.",
+      "note": "Run from main 87881c78 (the common set Pi 4 row, tryboot; records/pi4/common-87881c78). The glmark2 figure below is an earlier run.",
       "provenance": {
         "kind": "repository",
-        "recordCommit": "cb6d6db3df1130c14ad5a74d52626df0a780fa57"
+        "recordCommit": "80ae1752b51e3807ed05bc1958e7febcf6c3bf34"
       }
     },
     "glmark2.am62p": {
       "label": "glmark2-es2",
       "board": "am62p",
-      "value": 467,
+      "value": 489,
       "unit": "score at 800x600; 33 scenes, 0 failed, 0 GL errors",
-      "commit": "86d0b482",
+      "commit": "61b58efb",
       "onMain": true,
-      "date": "2026-10-28",
+      "date": "2026-12-03",
       "source": "tools/cts/RESULTS.md",
       "section": "Common set (stage 2 input)",
       "status": "warn",
-      "note": "Main 86d0b482 holds the PowerVR depth-texture fix of #40. All 33 scene picture values are recorded; none is black. Against the 445c5653 run, 28 of 33 match and 5 differ, all in animated scenes sampled at a different frame count. Per frame: shadow 10.63 ms, refract 37.05 ms, terrain 90.94 ms (terrain is still slow, mostly GL-call time on the CPU). 461 was the score at 445c5653. A later branch build (6a7021ec, 2026-11-01, not a main commit) read 468, terrain 83.06 ms.",
+      "note": "Main 61b58efb. Per frame: terrain 79.95 ms, shadow 10.58 ms, refract 34.91 ms (terrain is still slow, mostly GL-call time on the CPU). All 33 scene picture values are recorded and compared by value with the recorded reference: 27 of 33 match and 6 differ, all in scenes that move, each within 3 levels of the reference; terrain and refract are not black. 467 was the score at 86d0b482 (2026-10-28), the first main commit with the PowerVR depth-texture fix of #40.",
       "provenance": {
         "kind": "repository",
-        "recordCommit": "93ada07490dae879f9fb3903eafb8d66e1ddfc7e"
+        "recordCommit": "faef80990104aebada65b99dde9a1e00c5b093dc"
       }
     },
     "glmark2.imx8mp": {

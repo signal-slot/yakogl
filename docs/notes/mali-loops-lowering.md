@@ -397,7 +397,7 @@ A step is one commit with its tests un-ignored and its references byte-compared
 Today `kept_loop(f, m, body, locals) -> bool` (`nir_fs.rs:4923`) is the only
 decision, and the vertex walk has its own (`ir_folds` on the head,
 `nir.rs:4340`). Replace both by one pure function over the IR in a new file
-`src/shaderc/online/mali/loop_plan.rs`:
+`src/shaderc/online/mali/loop_plan.rs` (not in the tree: removed or never committed):
 
 ```text
 pub(super) enum LoopPlan {

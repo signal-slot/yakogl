@@ -45,9 +45,10 @@
 //! struct references were drawn without values); these references need it
 //! to compute gl_ref.py's member values before a byte-compare can pass.
 //!
-//! None compiles at the tip: each test is ignored with its refusal quoted;
-//! the lowering removes the `ignore` and moves the reference from
-//! `REFUSALS` to `MATCHED` together. `refusals_pinned` runs now: it asserts
+//! `struct_basic_int` is byte-equal since plan #402 item lower-fsunif-rest,
+//! `struct_basic_bool` since item lower-fsunif5 (`MATCHED`). The others are refused: each test is ignored with its
+//! refusal quoted; the lowering removes the `ignore` and moves the
+//! reference from `REFUSALS` to `MATCHED` together. `refusals_pinned` runs now: it asserts
 //! each ignored reference's exact current refusal and names every one that
 //! moved.
 //!
@@ -64,13 +65,11 @@ fn fclane2_struct_basic_float() {
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn fclane2_struct_basic_int() {
     mali_ref::assert_matches("deqp_fclane2_struct_basic_int");
 }
 
 #[test]
-#[ignore = "refused: a gl_FragColor lane other than the varying's own lane or a constant"]
 fn fclane2_struct_basic_bool() {
     mali_ref::assert_matches("deqp_fclane2_struct_basic_bool");
 }
@@ -100,14 +99,18 @@ const COLOUR_FORM: &str =
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_fclane2_struct_arrmember_float", COLOUR_FORM),
     ("deqp_fclane2_struct_array_float", COLOUR_FORM),
-    ("deqp_fclane2_struct_basic_bool", COLOUR_FORM),
     ("deqp_fclane2_struct_basic_float", COLOUR_FORM),
-    ("deqp_fclane2_struct_basic_int", COLOUR_FORM),
     ("deqp_fclane2_struct_nested_float", COLOUR_FORM),
 ];
 
-/// The references that compile byte-equal (their tests run): none yet.
-const MATCHED: &[&str] = &[];
+/// The references that compile byte-equal (their tests run): the int
+/// struct's compares as one `iand` tree (plan #402 item lower-fsunif-rest,
+/// nir_fs.rs `Fs::bool_product`), and the bool struct's since item
+/// lower-fsunif5 (its leaves paired in `mix_product`'s rounds).
+const MATCHED: &[&str] = &["deqp_fclane2_struct_basic_int", "deqp_fclane2_struct_basic_bool"];
+
+/// The references that compile with other words than Mesa's.
+const DIFFERS: &[&str] = &[];
 
 fn on_disk() -> Vec<String> {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
@@ -123,10 +126,21 @@ fn on_disk() -> Vec<String> {
 
 #[test]
 fn refusals_pinned() {
-    let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).collect();
+    let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).collect();
     named.sort();
     assert_eq!(on_disk(), named, "a deqp_fclane2_* reference is neither pinned nor matched here");
-    let moved: Vec<String> = REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
+    let mut moved: Vec<String> =
+        REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(name);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                moved.push(format!("{name}: now byte-equal; move it to MATCHED"))
+            }
+            Ok(_) => {}
+            Err(e) => moved.push(format!("{name}: now refused: {e}")),
+        }
+    }
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }
 

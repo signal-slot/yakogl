@@ -107,6 +107,36 @@
 #    refused with the same message, an empty seen address keeps the old rule
 #    (only this host's addresses are ours); the dry run reads the seen
 #    address right after who and without MP2_SUDO.
+# 11. MP2_RAMLOG=1 (cases in 1, 3 and 6): the dry run prints the UNDO's
+#    ramlog line before the arm's one edit, which carries
+#    preboot=run yako_ramlog; run yako_hook, the snippet of
+#    probes/stm32mp257f_dk/ramlog/uboot_snippet.txt and the .config's
+#    address and size, and after the reboot the ring save off, ramlog.bin
+#    read and deleted, the bootfs list and stock files checked and the
+#    decode, in that order; an image without CONFIG_YAKOGL_RAMLOG=y, without
+#    a .config, or with the ring in the load window is refused (rc 3);
+#    MP2_RAMLOG=yes is rc 2. The env edits: disarm, unhook and hook over a
+#    ring save left in the environment take it away. On the fake board (its
+#    reboot saves state/ramlog.src as /boot/yakogl/ramlog.bin when preboot
+#    is the ring save, as U-Boot's ext4write would): a blind run's verdict
+#    from the decoded ring (blind, console=ramlog, row_eligible=no), the
+#    ring save gone and ramlog.bin pulled and removed afterwards; no
+#    ramlog.bin gives verdict=done boot_verdict=unknown result=none; with a
+#    console the console decides and the ring is kept as ramlog.txt; a ring
+#    save left behind makes the next run refuse and disarm remove it; a TERM
+#    while armed writes the pre-arm environment (preboot included) back.
+# 12. The P10 gaps G3, G6, G7 and restore (runner-p10-gaps): the image's
+#    yk-record lines (consoles in tools/testdata/mp2-env-yk-record/) give
+#    result=record:<KIND> and resets=, record= after back_after; a fail or
+#    FAULT record is failed, an invalid one bad_record, garbled lines no
+#    record (the line as before); the NEEDS A PERSON line after not_back
+#    names the power-cycle through the farm's reset resource and says not to
+#    run again (tally and live); the G7 comment at the card lookup; restore
+#    prints the undo lines with the card's u-boot-env resolved now (the
+#    renumbered card's mmcblk2p7, never the stale mmcblk0p7), runs no dd and
+#    writes nothing, and refuses (rc 3, no undo line) when /boot resolves to
+#    the eMMC; its code path has dd only inside echo.
+#    yakogl-tools decodes the records: YAKOGL_TOOLS, else built here once.
 # Prints "board_stm32mp2_selftest: N checks, F failed"; exit 0 only when F is
 # 0 and N is the pinned count. About 90 s (the live runs poll every 5 s; the
 # watchdog case waits 12 s, and longer on a host too slow to reach the fake
@@ -116,7 +146,7 @@ export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 B="$HERE/board-stm32mp2.sh"
-WANT_CHECKS=220
+WANT_CHECKS=257
 
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
@@ -150,6 +180,14 @@ unset BOARD_HOST BOARD_UART MP2_NO_CONSOLE MP2_NO_WATCHDOG MP2_SUDO MP2_ENV_OFFS
     MP2_BACKUP_DIR RUN_BOUND RETURN_BOUND BOARD_END_RE LOCK BOARD_LOCK LOCK_WAIT HOLD_MAX
 
 echo "board_stm32mp2_selftest: build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)"
+# the record decoder the runner calls for a yk-record line (as tools/board_selftest.sh builds it)
+if [ -z "${YAKOGL_TOOLS:-}" ]; then
+    (cd "$REPO" && cargo build -q -p yakogl-tools) || { echo "board_stm32mp2_selftest: cannot build yakogl-tools"; exit 1; }
+    YAKOGL_TOOLS=$(cd "$REPO" && cargo metadata --no-deps --format-version 1 | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')/debug/yakogl-tools
+fi
+[ -x "$YAKOGL_TOOLS" ] || { echo "board_stm32mp2_selftest: no $YAKOGL_TOOLS"; exit 1; }
+export YAKOGL_TOOLS
+YKR=$REPO/tools/testdata/mp2-env-yk-record
 
 # ---- fake images: the AArch64 Image header, image_size, a marker ------------
 mkimg() { # mkimg FILE FOOTPRINT MARKER [NOHEADER]
@@ -169,6 +207,25 @@ mkimg "$S/img/mp2.bin" 4194304 'gc_wdog_arm: armed OP-TEE arm,smc-wdt fid 0xb200
 mkimg "$S/img/nomarker.bin" 4194304 'mp2: no watchdog armed by this image'
 mkimg "$S/img/huge.bin" $((300 * 1024 * 1024)) 'gc_wdog_arm: armed'
 mkimg "$S/img/noheader.bin" 4194304 'gc_wdog_arm: armed' 1
+# MP2_RAMLOG=1 images: a build directory's zephyr.bin with its .config
+# (older than the image, as a build leaves them): the ring on at ramlog-study's
+# address, the ring off, and the ring inside the load window
+for v in imgr imgn imgw; do mkdir -p "$S/$v"; cp "$S/img/mp2.bin" "$S/$v/zephyr.bin"; done
+printf 'CONFIG_YAKOGL_RAMLOG=y\nCONFIG_YAKOGL_RAMLOG_ADDR=0xb0100000\nCONFIG_YAKOGL_RAMLOG_SIZE=0x10000\n' > "$S/imgr/.config"
+printf '# CONFIG_YAKOGL_RAMLOG is not set\n' > "$S/imgn/.config"
+printf 'CONFIG_YAKOGL_RAMLOG=y\nCONFIG_YAKOGL_RAMLOG_ADDR=0xafff8000\nCONFIG_YAKOGL_RAMLOG_SIZE=0x10000\n' > "$S/imgw/.config"
+touch -d '2001-09-09 01:46:40' "$S/imgr/.config" "$S/imgn/.config" "$S/imgw/.config"
+RL_PREBOOT='run yako_ramlog; run yako_hook'
+# in_order TEXT STRING...: each STRING (fixed) on a line of TEXT after the previous one's
+in_order() {
+    local text=$1 s l last=0
+    shift
+    for s in "$@"; do
+        l=$(grep -nF -- "$s" <<<"$text" | cut -d: -f1 | awk -v a="$last" '$1 > a { print; exit }')
+        [ -n "$l" ] || return 1
+        last=$l
+    done
+}
 
 # ---- stubs: any of these running is a failure of --dry-run --------------------
 mkdir -p "$S/stub"
@@ -224,7 +281,7 @@ check "install (G1): the card is the disk /boot is on, and its sysfs type is rea
     eval 'grep -q "/sys/block/\${p##\*/}/device/type" <<<"$out"'
 out=$(BOARD_HOST=$FAKE_HOST dry uninstall 2>&1)
 check "uninstall: preboot and the variables unset (bootcmd never written), the UNDO first, the stock files checked, then the staging directory removed" \
-    eval 'grep -q "unset <env.bin> <env.new> preboot yako_hook yako_mmc yako_addr yako_part yako_bootcmd_prev yako_once yako_file   # preboot only when it is .run yako_hook. (another is never touched); bootcmd is ST.s: never written" <<<"$out" &&
+    eval 'grep -q "unset <env.bin> <env.new> preboot yako_hook yako_mmc yako_addr yako_part yako_bootcmd_prev yako_once yako_file yako_ramlog yako_ramlog_addr yako_ramlog_size   # preboot only when it is .run yako_hook. or .run yako_ramlog; run yako_hook., a run.s ring save (another is never touched); bootcmd is ST.s: never written" <<<"$out" &&
           u=$(grep -n "UNDO, should the uninstall" <<<"$out" | cut -d: -f1); w=$(grep -n "dd of=" <<<"$out" | head -1 | cut -d: -f1);
           c=$(grep -n "sha256sum -c /boot/yakogl/backup/boot-sha256.txt" <<<"$out" | cut -d: -f1); r=$(grep -n "rm -rf /boot/yakogl" <<<"$out" | cut -d: -f1);
           [ -n "$u" ] && [ -n "$w" ] && [ -n "$c" ] && [ -n "$r" ] && [ "$u" -lt "$w" ] && [ "$c" -lt "$r" ] && ! grep -q "bootcmd=<" <<<"$out"'
@@ -274,6 +331,36 @@ out=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 dry run "$S/img/mp2.bin" "$S/logs" 
 rc=$?
 check "run (blind, MP2_NO_CONSOLE=1): rc 0, no probe, no capture" \
     eval '[ "$rc" = 0 ] && ! grep -q "am62p_netboot_uart.py" <<<"$out" && ! grep -q "stty" <<<"$out"'
+# MP2_RAMLOG=1 (blind): the undo naming the ramlog preboot before the arm's edit
+out=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_RAMLOG=1 dry run "$S/imgr/zephyr.bin" "$S/logs" rl 2>&1)
+rc=$?
+check "ramlog dry run (blind): rc 0; the UNDO's ramlog line (preboot back to run yako_hook, ramlog.bin removed) before the arm's edit, which sets the ramlog preboot" \
+    eval '[ "$rc" = 0 ] && u=$(grep -n "(MP2_RAMLOG=1) the arm also sets preboot=.run yako_ramlog; run yako_hook. .*puts preboot=run yako_hook back, unsets yako_ramlog yako_ramlog_addr yako_ramlog_size and removes /boot/yakogl/ramlog.bin" <<<"$out" | cut -d: -f1) &&
+          e=$(grep -n "set <env.bin> <env.new> yako_once=rl-.* .preboot=run yako_ramlog; run yako_hook." <<<"$out" | cut -d: -f1) && [ -n "$u" ] && [ -n "$e" ] && [ "$u" -lt "$e" ] && untouched'
+check "ramlog dry run: the arm's one edit carries the snippet (magic check, ext4write to /yakogl/ramlog.bin, mw.l) and the .config's address and size; the read-back expects them" \
+    eval 'grep "set <env.bin> <env.new> yako_once=rl-" <<<"$out" | grep -qF "'"'"'yako_ramlog=if itest.l *\${yako_ramlog_addr} == 0x474C4B59; then if ext4write mmc \${boot_instance}:\${yako_part} \${yako_ramlog_addr} /yakogl/ramlog.bin \${yako_ramlog_size}; then" &&
+          grep "set <env.bin> <env.new> yako_once=rl-" <<<"$out" | grep -qF "'"'"'yako_ramlog_addr=0xb0100000'"'"' '"'"'yako_ramlog_size=0x10000'"'"'" &&
+          grep -q "print <env.back> yako_once yako_file preboot yako_ramlog_addr yako_ramlog_size   # must show the edit (arm)" <<<"$out"'
+check "ramlog dry run: after the reboot, in order: the ring save off (preboot=run yako_hook), ramlog.bin read and deleted, the bootfs list and stock files checked, the decode into console.txt, then the staged image removed" \
+    in_order "$(sed -n '/yako_once must be unset/,$p' <<<"$out")" "yako_once must be unset" "the ring save off" "cat /boot/yakogl/ramlog.bin" \
+        "rm -f /boot/yakogl/ramlog.bin" "find . -xdev" "sha256sum -c /boot/yakogl/backup/boot-sha256.txt" \
+        "ramlog_decode.py <rundir>/ramlog.bin > <rundir>/ramlog.txt   # console.txt, console_source=ramlog" "rm -f /boot/yakogl/once-rl-"
+out=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_RAMLOG=1 dry run "$S/imgn/zephyr.bin" "$S/logs" 2>&1)
+rc=$?
+check "ramlog: an image built without CONFIG_YAKOGL_RAMLOG=y is REFUSED (rc 3) before the board is touched" \
+    eval '[ "$rc" = 3 ] && grep -q "REFUSED: MP2_RAMLOG=1, but .* was not built with CONFIG_YAKOGL_RAMLOG=y" <<<"$out" && ! grep -q "^DRY board" <<<"$out" && untouched'
+out=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_RAMLOG=1 dry run "$S/img/mp2.bin" "$S/logs" 2>&1)
+rc=$?
+check "ramlog: an image with no .config beside it is REFUSED (rc 3), naming MP2_RAMLOG_CONFIG" \
+    eval '[ "$rc" = 3 ] && grep -q "needs the image.s Zephyr .config" <<<"$out" && grep -q MP2_RAMLOG_CONFIG <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+out=$(BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_RAMLOG=1 dry run "$S/imgw/zephyr.bin" "$S/logs" 2>&1)
+rc=$?
+check "ramlog: a ring overlapping the load window is REFUSED (rc 3); MP2_RAMLOG=yes is a usage error (rc 2)" \
+    eval '[ "$rc" = 3 ] && grep -q "overlaps the image.s load window" <<<"$out" && ! grep -q "^DRY board" <<<"$out" &&
+          { BOARD_HOST=$FAKE_HOST MP2_NO_CONSOLE=1 MP2_RAMLOG=yes dry run "$S/imgr/zephyr.bin" "$S/logs" >/dev/null 2>&1; [ $? = 2 ]; }'
+out=$(BOARD_HOST=$FAKE_HOST dry disarm 2>&1)
+check "ramlog: disarm also unsets yako_ramlog*, puts the ramlog preboot back and removes /boot/yakogl/ramlog.bin" \
+    eval 'grep -q "unset yako_ramlog yako_ramlog_addr yako_ramlog_size; preboot=run yako_hook where it is .run yako_ramlog; run yako_hook." <<<"$out" && grep -q "rm -f /boot/yakogl/once-\*.bin /boot/yakogl/once-\*.bin.part /boot/yakogl/ramlog.bin && ! test -e /boot/yakogl/ramlog.bin" <<<"$out"'
 out=$(BOARD_HOST=$FAKE_HOST BOARD_UART=$FAKE_UART MP2_NO_WATCHDOG=1 dry run "$S/img/nomarker.bin" "$S/logs" 2>&1)
 rc=$?
 check "run of an image without the marker, MP2_NO_WATCHDOG=1: rc 0 with the WARNING" eval '[ "$rc" = 0 ] && grep -q "WARNING: MP2_NO_WATCHDOG=1" <<<"$out"'
@@ -342,6 +429,21 @@ check "the selftest verb runs this script" grep -q '^selftest) exec bash "$HERE/
 out=$("$B" 2>&1)
 check "no arguments: rc 2" [ $? = 2 ]
 check "the refusals touched no stub and wrote nothing" eval '[ ! -e "$S/logs" ] && untouched'
+
+# G7: the comment at the card lookup; restore's code path (P10 gaps)
+check "P10 G7: the card lookup (where_env) carries the comment that mmcblkN names move across a one-shot reboot, so devices are found by label, never by a fixed name" \
+    eval 'c=$(awk "/^where_env\(\) \{/ { exit } { print }" "$B" | tail -8); grep -q "P10 gap G7: mmcblkN names move across a one-shot reboot" <<<"$c" && grep -q "mmcblk0 before it and mmcblk2 after it" <<<"$c" && grep -q "never found by a fixed name" <<<"$c" && grep -q "PARTLABEL" <<<"$c"'
+rs=$(sed -n "/^cmd_restore() {/,/^}/p" "$B")
+check "restore: its code path runs no dd and writes nothing: every line naming dd is an echo, no b/fgw/mp2_ssh/env_write/env_push/rm/cp/redirect to the board" \
+    eval '[ -n "$rs" ] && ! grep -E "(^|[^a-z_])dd " <<<"$rs" | grep -vqE "^ *echo " && ! grep -qE "(^|[^a-z_])(b|fgw|mp2_ssh|b_ssh|env_write|env_push|env_restore|take_lock|meta) " <<<"$rs" &&
+          ! grep -E "(^| )(rm|cp|mv|tee|dd) " <<<"$rs" | grep -vqE "^ *echo "'
+out=$(BOARD_HOST=$FAKE_HOST dry restore "$S/no-such-image.bin" 2>&1)
+rc=$?
+check "restore: an image that is not there: rc 2, no undo line, no stub" eval '[ "$rc" = 2 ] && grep -q "restore: no image" <<<"$out" && ! grep -q "dd of=" <<<"$out" && untouched'
+head -c 4096 /dev/zero > "$S/restore-short.bin"
+out=$(BOARD_HOST=$FAKE_HOST dry restore "$S/restore-short.bin" 2>&1)
+rc=$?
+check "restore: an image shorter than the copies' end: rc 2, no undo line" eval '[ "$rc" = 2 ] && grep -q "shorter than the environment.s end" <<<"$out" && ! grep -q "dd of=" <<<"$out" && untouched'
 
 # the device guard alone (dev_guard, its constants and die, extracted by
 # name as section 5 does), on the DK's layout as dk-linux-baseline read it
@@ -533,6 +635,19 @@ rc=$?
 check "the bootcmd fallback over another preboot: 'installed (bootcmd)', that preboot untouched by hook and by unhook" \
     eval '[ "$rc" = 0 ] && [ "$out" = "installed (bootcmd)" ] && [ "$(ENVT print "$S/xp1.bin" -n preboot)" = "usb start" ] && [ "$(ENVT print "$S/xp2.bin" -n preboot)" = "usb start" ] &&
           [ "$(ENVT diff "$S/env-preboot-p.bin" "$S/xp1.bin" | grep -c preboot)" = 0 ]'
+# MP2_RAMLOG=1: a run's ring save left in the environment (the arm's edit on the hooked image)
+"$B" env-edit arm "$S/vars.bin" "$S/rl-armed.bin" t-1 /yakogl/once-t-1.bin >/dev/null 2>&1
+ENVT set "$S/rl-armed.bin" "$S/rl-armed.bin" "preboot=$RL_PREBOOT" "yako_ramlog=echo ring" yako_ramlog_addr=0xb0100000 yako_ramlog_size=0x10000 >/dev/null
+out=$("$B" env-edit disarm "$S/rl-armed.bin" "$S/rl-disarmed.bin" 2>&1)
+rc=$?
+check "ramlog: disarm of an armed ring save gives the hooked image's variables back (preboot=run yako_hook, no yako_ramlog*, no one-shot), both CRCs check" \
+    eval '[ "$rc" = 0 ] && [ -z "$(ENVT diff "$S/vars.bin" "$S/rl-disarmed.bin")" ] && [ "$(ENVT print "$S/rl-disarmed.bin" -n preboot)" = "run yako_hook" ] && ENVT check "$S/rl-disarmed.bin" >/dev/null'
+"$B" env-edit unhook "$S/rl-armed.bin" "$S/rl-unhooked.bin" >/dev/null 2>&1
+"$B" env-edit hook "$S/rl-armed.bin" "$S/rl-rehooked.bin" 8 > "$S/rl-rehook.out" 2>&1
+rc=$?
+check "ramlog: unhook removes the ramlog preboot and yako_ramlog* (the input's variables back); hook over it is ours (no rc 7): preboot=run yako_hook, yako_ramlog* gone" \
+    eval '[ -z "$(ENVT diff "$S/env.bin" "$S/rl-unhooked.bin")" ] && [ "$rc" = 0 ] && grep -qx "upgraded (preboot)" "$S/rl-rehook.out" &&
+          [ "$(vals "$S/rl-rehooked.bin" preboot yako_ramlog yako_ramlog_addr | paste -sd"|" -)" = "run yako_hook|-|-" ]'
 out=$("$B" env-edit hook "$S/env-foreign.bin" "$S/x.bin" 8 2>&1)
 rc=$?
 check "hook over a foreign hook (yako_hook of another origin, no yako_bootcmd_prev): rc 3, 'not ours to touch', no output file" \
@@ -657,6 +772,19 @@ mkrun "$d" name=trial blind=0 back=1 t_reboot=1000 t_back=1090
 : > "$d/console.txt"
 out=$("$B" tally "$d" 2>&1)
 check "an empty console: no_end_line, no_lines" grep -q "verdict=no_end_line boot=uboot-sd row boot_verdict=no_lines" <<<"$out"
+# dk_verdict's testdata logs that it calls "verdict image FAIL:no-image": the
+# runner's judge must fail them too (never a pass), as no_end_line, rc 4
+VD="$REPO/tools/probes/stm32mp257f_dk/verdict/testdata"
+for t in banner-only cut-off; do
+    d="$S/runs/20261108-1210-trial-0123abcd"
+    rm -rf "$d"
+    mkrun "$d" name=trial blind=1 back=1 t_reboot=1000 t_back=1090
+    cp "$VD/image.$t-fail.log" "$S/ext-$t.log"
+    "$B" judge "$d" "$S/ext-$t.log" >"$S/out-$t.txt" 2>&1
+    rc=$?
+    check "judge: dk_verdict's $t log (no image end line): rc 4, no_end_line, never a pass" \
+        eval '[ "$rc" = 4 ] && grep -q " rc=4 verdict=no_end_line " "$S/out-'$t'.txt" && ! grep -q "result=pass" "$S/out-'$t'.txt"'
+done
 d="$S/runs/20261108-1206-trial-0123abcd"
 mkrun "$d" name=trial blind=0 back=1 t_reboot=1000 t_back=1090
 printf '%s\n%s\n12:00:06 mp2: mp2_identify done: PSCI SYSTEM_RESET at 4120 ms\n12:00:06 mp2: PSCI SYSTEM_RESET returned -1: halted\n' "$UBOOT" "$LAYER" > "$d/console.txt"
@@ -677,6 +805,9 @@ out=$("$B" tally "$d" 2>&1)
 rc=$?
 check "the board did not come back: rc 5, not_back, back_after absent, even with a PASS" \
     eval '[ "$rc" = 5 ] && grep -q " rc=5 verdict=not_back boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=absent$" <<<"$out"'
+check "P10 G6: after not_back the NEEDS A PERSON line names the reset step (power-cycle through the farm's reset resource), says not to run again, then status and disarm" \
+    eval 'l=$(grep "NEEDS A PERSON" <<<"$out"); [ "$(grep -c . <<<"$l")" = 1 ] && grep -q "power-cycle the board through the farm.s reset resource (resource:stm32mp257f-dk-reset)" <<<"$l" &&
+          grep -q "never retries: do not run it again" <<<"$l" && grep -q "then .tools/board-stm32mp2.sh status. and .disarm." <<<"$l" && ! grep -q "Nothing resets it from outside" <<<"$l"'
 d="$S/runs/20261108-1209-trial-0123abcd"
 mkrun "$d" name=trial blind=1 back=1 t_reboot=1000 t_back=1060
 out=$("$B" tally "$d" 2>&1)
@@ -736,6 +867,48 @@ out=$(BOARD_END_RE='^never matches' "$B" tally "$d" 2>&1)
 check "BOARD_END_RE overrides the end line" grep -q "verdict=no_end_line" <<<"$out"
 out=$("$B" tally "$d" 2>&1)
 check "the layer's lifetime reset is an end line too (any <why>)" grep -q "verdict=done .*boot_verdict=complete result=pass:mp2_identify" <<<"$out"
+d="$S/runs/20261108-1210-trial-0123abcd"
+mkrun "$d" name=trial blind=0 back=1 t_reboot=1000 t_back=1070
+printf '%s\n%s\n12:00:06 mp2_identify: PASS: ok\n12:01:40 mp2: lifetime over: PSCI SYSTEM_RESET at 100012 ms\n' "$UBOOT" "$LAYER" > "$d/console.txt"
+out=$("$B" tally "$d" 2>&1)
+rc=$?
+check "a run that hits the lifetime: rc 8, verdict=lifetime, elapsed seconds" \
+    eval '[ "$rc" = 8 ] && grep -q " rc=8 verdict=lifetime boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=70s lifetime_after=100s$" <<<"$out"'
+# G3: the image's yk-record lines (tools/testdata/mp2-env-yk-record/README.md)
+ykr() { # ykr FIXTURE: tally of a run that came back with that console
+    local dd="$S/runs/20261110-1200-ykr$1-0123abcd"
+    mkrun "$dd" name=ykr blind=0 back=1 t_reboot=1000 t_back=1070
+    cp "$YKR/$1.console.txt" "$dd/console.txt"
+    out=$("$B" tally "$dd" 2>&1)
+    rc=$?
+}
+ykr pass
+check "P10 G3: a CASE pass record: rc 0, done, result=record:CASE, resets= and record= its four words after back_after (the line byte for byte)" \
+    eval '[ "$rc" = 0 ] && [ "$out" = "board-stm32mp2.sh stm32mp257f-dk ykr rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=record:CASE back_after=70s resets=absent record=594b0101,00010101,00000001,00000000" ]'
+ykr fail
+check "P10 G3: a CASE record with status fail and no FAIL line: rc 4, failed, result=record:CASE" \
+    eval '[ "$rc" = 4 ] && grep -q " rc=4 verdict=failed boot=uboot-sd row boot_verdict=complete result=record:CASE back_after=70s resets=absent record=594b0102,00010203,ff0000ff,ff00ff00$" <<<"$out"'
+ykr fault
+check "P10 G3: a FAULT record: rc 4, failed, result=record:FAULT" \
+    eval '[ "$rc" = 4 ] && grep -q " verdict=failed .* result=record:FAULT back_after=70s resets=absent record=594b0305,96000045,40001234,00000010$" <<<"$out"'
+ykr invalid
+check "P10 G3: a record whose status is invalid: rc 4, bad_record, never done" \
+    eval '[ "$rc" = 4 ] && grep -q " rc=4 verdict=bad_record .* result=record:CASE back_after=70s resets=absent record=594b0103," <<<"$out"'
+ykr garbled
+check "P10 G3: garbled yk-record lines are no record: result=pass:gl_test from the tally, no resets= and no record= on the line" \
+    eval '[ "$rc" = 0 ] && grep -q " rc=0 verdict=done .* result=pass:gl_test back_after=70s$" <<<"$out" && ! grep -q "record=\|resets=\|result=record:" <<<"$out"'
+d="$S/runs/20261110-1210-ykrjudge-0123abcd"
+mkrun "$d" name=ykr blind=1 back=1 t_reboot=1000 t_back=1070
+out=$("$B" judge "$d" "$YKR/pass.console.txt" 2>&1)
+rc=$?
+check "P10 G3: judge of a blind run with a record console: result=record:CASE, resets= and record= before console=external" \
+    eval '[ "$rc" = 0 ] && grep -q " verdict=done boot=uboot-sd row boot_verdict=complete result=record:CASE back_after=70s resets=absent record=594b0101,00010101,00000001,00000000 console=external$" <<<"$out"'
+d="$S/runs/20261110-1211-ykrlost-0123abcd"
+mkrun "$d" name=ykr blind=0 back=1 t_reboot=1000 t_back=1070
+cp "$YKR/pass.console.txt" "$d/console.txt"
+out=$(YAKOGL_TOOLS=$S/no-such-yakogl-tools "$B" tally "$d" 2>&1)
+check "P10 G3: yakogl-tools missing: a WARNING, the record not decoded, the earlier result (pass:gl_test) and no record=" \
+    eval 'grep -q "WARNING: yakogl-tools is not available" <<<"$out" && grep -q " result=pass:gl_test back_after=70s$" <<<"$out"'
 HANG='12:00:03 mp2_hello: hanging on purpose with interrupts locked, the OP-TEE watchdog must reset'
 d="$S/runs/20261108-1212-wdog-0123abcd"
 mkrun "$d" name=wdog blind=0 back=1 t_reboot=1000 t_back=1070 expect_wdog=1
@@ -941,6 +1114,15 @@ reboot)
     *)
         python3 -I "$F/bin/uboot_saveenv" "$F/dev/mmcblk0p7" yako_once &&
             mv "$F/dev/mmcblk0p7.new" "$F/dev/mmcblk0p7"
+        # MP2_RAMLOG=1: the boot after the image's reset runs preboot; when it
+        # is the ring save and the image wrote a ring (state/ramlog.src),
+        # U-Boot's ext4write leaves it as /boot/yakogl/ramlog.bin
+        pb=\$(python3 -I "$HERE/uboot_env.py" --redundant --allow-blank-copy --size 0x2000 --offset 0x7e000 --offset2 0x7c000 print "$F/dev/mmcblk0p7" -n preboot 2>/dev/null)
+        printf '%s\n' "\$pb" > "$F/state/preboot.at-reboot"
+        python3 -I "$HERE/uboot_env.py" --redundant --allow-blank-copy --size 0x2000 --offset 0x7e000 --offset2 0x7c000 print "$F/dev/mmcblk0p7" -n yako_ramlog > "$F/state/ramlog.at-reboot" 2>/dev/null
+        if [ "\$pb" = "run yako_ramlog; run yako_hook" ] && grep -q "ext4write mmc " "$F/state/ramlog.at-reboot" && [ -f "$F/state/ramlog.src" ]; then
+            cp "$F/state/ramlog.src" "$F/boot/yakogl/ramlog.bin"
+        fi
         printf '1.00 1.00\n' > "$F/proc/uptime" ;;
     esac ;;
 *) echo "fake systemctl: \$*" >&2; exit 1 ;;
@@ -1013,6 +1195,23 @@ rc=$?
 check "live status (preboot): rc 0, 'install: ok' read from preboot=run yako_hook with bootcmd as ST has it, the env and bootfs devices on the SD card, 'stock boot files: unchanged since install', nothing left" \
     eval '[ "$rc" = 0 ] && grep -q "^install: ok" <<<"$out" && grep -qx "preboot=run yako_hook" <<<"$out" && grep -qx "bootcmd=run bootcmd_stm32mp" <<<"$out" && grep -q "^env partition: /dev/mmcblk0p7 .*bootfs: /dev/mmcblk0p8 (U-Boot part 8, card /dev/mmcblk0)" <<<"$out" &&
           grep -q "stock boot files: unchanged since install" <<<"$out" && grep -q "^left behind: nothing recorded" <<<"$out"'
+
+# restore (print-only): the undo lines with the card's u-boot-env resolved now
+out=$(BOARD_HOST=$FAKE_HOST dry restore "$S/env.bin" 2>&1)
+rc=$?
+check "restore --dry-run: rc 0, no stub, the board asked only findmnt/lsblk/sysfs/test -b (no DRY dd), the undo printed for /dev/mmcblk0p7 (seek 992, 16 KiB)" \
+    eval '[ "$rc" = 0 ] && untouched && ! grep "^DRY board" <<<"$out" | grep -q "dd " && grep -q "^DRY board.*findmnt" <<<"$out" && grep -q "^DRY board\$ test -b /dev/mmcblk0p7" <<<"$out" &&
+          grep -qF "  host\$ tail -c +507905 $S/env.bin | head -c 16384 | ssh <BOARD_HOST> '"'"'dd of=/dev/mmcblk0p7 bs=512 seek=992 conv=fsync'"'"'" <<<"$out" && ! leaks "$out"'
+cp "$PART" "$S/restore-before.bin"
+: > "$F/ssh.log"
+out=$(live restore 2>&1)
+rc=$?
+check "live restore: rc 0, the newest pristine image of install, the card's u-boot-env resolved now (/dev/mmcblk0p7 on /dev/mmcblk0, type SD), the dd and read-back lines printed with it" \
+    eval '[ "$rc" = 0 ] && p=$(ls "$S"/backup/*-u-boot-env.bin | tail -1) && grep -q "restore: the card.s u-boot-env is /dev/mmcblk0p7 now (PARTLABEL u-boot-env on /dev/mmcblk0, the disk /boot is mounted from, device type SD" <<<"$out" &&
+          grep -qF "  the image: $p (sha256 $(sha256sum "$p" | cut -d" " -f1)" <<<"$out" && grep -qF "  host\$ tail -c +507905 $p | head -c 16384 | ssh <BOARD_HOST> '"'"'dd of=/dev/mmcblk0p7 bs=512 seek=992 conv=fsync'"'"'" <<<"$out" &&
+          grep -qF "  host\$ ssh <BOARD_HOST> '"'"'dd if=/dev/mmcblk0p7 bs=64k status=none'"'"' | tail -c +507905 | head -c 16384 | cmp -" <<<"$out" && ! leaks_live "$out"'
+check "live restore: it ran no dd and wrote nothing on the board (the command log has no dd, rm, cp or cat >; the partition byte for byte)" \
+    eval '[ -s "$F/ssh.log" ] && ! grep -qE "(^| |;)(dd|rm|cp|mv|tee) |cat >|systemctl" "$F/ssh.log" && cmp -s "$S/restore-before.bin" "$PART" && ! grep -q "UNDO" <<<"$out"'
 
 : > "$F/ssh.log"
 : > "$F/ssh.opts"
@@ -1111,6 +1310,69 @@ check "live run whose boot left yako_once set: rc 6, verdict done, the one-shot 
           grep -qx "disarmed=after the cycle" "$rd/meta.txt" && [ ! -e "$LEFTF" ]'
 rm -f "$F/state/mode"
 
+# MP2_RAMLOG=1 against the fake board: the image's ring (the pass console,
+# no stamps, in ramlog.c's format at 0x10000 bytes) is what the fake U-Boot
+# saves on the boot after the reset when preboot is the ring save
+sed 's/^[0-9:]\{8\} //' "$F/console.txt" > "$S/rl-console.txt"
+python3 -I - "$F/state/ramlog.src" "$S/rl-console.txt" <<'PY'
+import struct, sys
+text = open(sys.argv[2], "rb").read()
+size = 0x10000 - 32
+data = bytearray(size)
+data[:len(text)] = text
+open(sys.argv[1], "wb").write(struct.pack("<8I", 0x474C4B59, 1, size, len(text), text.count(b"\n"), 0, 0, 0) + bytes(data))
+PY
+live_rl() { PATH="$S/fakebin:$PATH" BOARD_HOST=$FAKE_HOST BOARD_UART='' MP2_NO_CONSOLE=1 MP2_RAMLOG=1 LOCK=$S/board.lock LOCK_WAIT=0 MP2_BACKUP_DIR=$S/backup RUN_BOUND=1 RETURN_BOUND=1 "$B" "$@"; }
+: > "$F/ssh.log"
+out=$(live_rl run "$S/imgr/zephyr.bin" "$S/live-logs" rlpass 2>&1)
+rc=$?
+rd=$(ls -d "$S"/live-logs/*-rlpass-* 2>/dev/null | head -1)
+check "live ramlog run (blind): rc 0, the verdict computed from the ring's text: done, complete, pass:mp2_identify, still 'blind', marked console=ramlog" \
+    eval '[ "$rc" = 0 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk rlpass rc=0 verdict=done boot=uboot-sd blind boot_verdict=complete result=pass:mp2_identify back_after=[0-9]+s console=ramlog$" <<<"$out"'
+check "live ramlog run: the record: console.txt and ramlog.txt from the ring, console_source=ramlog, row_eligible=no, ramlog=decoded, ramlog_sha256, no ramlog.bin kept" \
+    eval '[ -n "$rd" ] && grep -q "^mp2_identify: PASS" "$rd/console.txt" && cmp -s "$rd/console.txt" "$rd/ramlog.txt" && grep -qx "console_source=ramlog" "$rd/meta.txt" && grep -qx "row_eligible=no" "$rd/meta.txt" &&
+          grep -qx "ramlog=decoded" "$rd/meta.txt" && grep -qx "ramlog_sha256=$(sha256sum < "$F/state/ramlog.src" | cut -d" " -f1)" "$rd/meta.txt" && [ ! -e "$rd/ramlog.bin" ] && grep -q "mp2_identify: PASS" "$rd/INDEX.txt"'
+check "live ramlog run: the boot ran preboot=run yako_ramlog; run yako_hook with the snippet; after the run preboot=run yako_hook again, yako_ramlog* and the one-shot unset" \
+    eval '[ "$(cat "$F/state/preboot.at-reboot")" = "$RL_PREBOOT" ] && grep -q "ext4write mmc \${boot_instance}:\${yako_part} \${yako_ramlog_addr} /yakogl/ramlog.bin" "$F/state/ramlog.at-reboot" &&
+          [ "$(vals "$PART" preboot yako_ramlog yako_ramlog_addr yako_ramlog_size yako_once | paste -sd"|" -)" = "run yako_hook|-|-|-|-" ] && grep -qx "ramlog_preboot=removed after the cycle (preboot=run yako_hook)" "$rd/meta.txt" && ENVT check "$PART" >/dev/null'
+check "live ramlog run: ramlog.bin read then deleted on the card, the bootfs list back to the staged one, the stock files unchanged, the staged image removed, no state left" \
+    eval 'in_order "$(cat "$F/ssh.log")" "systemctl reboot" "cat /boot/yakogl/ramlog.bin" "rm -f /boot/yakogl/ramlog.bin" "find . -xdev" "rm -f /boot/yakogl/once-rlpass-" &&
+          [ ! -e "$F/boot/yakogl/ramlog.bin" ] && grep -qx "bootfs_list=staged" "$rd/meta.txt" && grep -qx "stock_files=unchanged" "$rd/meta.txt" && grep -qx "ramlog_removed=yes" "$rd/meta.txt" &&
+          [ -z "$(ls "$F"/boot/yakogl/once-* 2>/dev/null)" ] && [ ! -e "$LEFTF" ] && ! leaks_live "$out"'
+# no ring came back (the image never wrote one, or DDR lost it): done, boot_verdict unknown, not a pass
+mv "$F/state/ramlog.src" "$F/state/ramlog.src.keep"
+: > "$F/ssh.log"
+out=$(live_rl run "$S/imgr/zephyr.bin" "$S/live-logs" rlnone 2>&1)
+rc=$?
+rd=$(ls -d "$S"/live-logs/*-rlnone-* 2>/dev/null | head -1)
+check "live ramlog run with no ramlog.bin: rc 0, verdict=done boot_verdict=unknown result=none (not a pass), blind, ramlog=missing named as the documented limit (line, meta, WARNING and NOTE), the ring save removed all the same" \
+    eval '[ "$rc" = 0 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk rlnone rc=0 verdict=done boot=uboot-sd blind boot_verdict=unknown result=none back_after=[0-9]+s ramlog=missing:ddr_lost_in_warm_reset$" <<<"$out" &&
+          grep -qx "ramlog_limit=ddr_lost_in_warm_reset" "$rd/meta.txt" && grep -q "WARNING: MP2_RAMLOG=1: the DK.s warm reset does not keep DDR" <<<"$out" && grep -q "NOTE: no ring came back (ramlog=missing), as documented" <<<"$out" &&
+          grep -qx "ramlog=missing" "$rd/meta.txt" && grep -qx "row_eligible=no" "$rd/meta.txt" && ! grep -q "^console_source=" "$rd/meta.txt" && [ ! -s "$rd/console.txt" ] &&
+          [ "$(vals "$PART" preboot yako_ramlog | paste -sd"|" -)" = "run yako_hook|-" ] && ! grep -q "rm -f /boot/yakogl/ramlog.bin" "$F/ssh.log"'
+mv "$F/state/ramlog.src.keep" "$F/state/ramlog.src"
+# alongside a console: the console is the verdict's, the ring is kept as ramlog.txt
+: > "$F/ssh.log"
+out=$(MP2_RAMLOG=1 live run "$S/imgr/zephyr.bin" "$S/live-logs" rlcon 2>&1)
+rc=$?
+rd=$(ls -d "$S"/live-logs/*-rlcon-* 2>/dev/null | head -1)
+check "live ramlog run alongside a console: rc 0, the row's verdict from the console (no console=ramlog), the ring's text kept as ramlog.txt, no row_eligible=no" \
+    eval '[ "$rc" = 0 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk rlcon rc=0 verdict=done boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=[0-9]+s$" <<<"$out" &&
+          grep -q "^mp2_identify: PASS" "$rd/ramlog.txt" && ! grep -q "^console_source=" "$rd/meta.txt" && ! grep -q "^row_eligible=" "$rd/meta.txt" && [ ! -e "$F/boot/yakogl/ramlog.bin" ]'
+# what a run cut off after the reset leaves (the ring save in preboot, a
+# saved ramlog.bin): the next run refuses, disarm takes both away
+ENVT set "$PART" "$PART.r" "preboot=$RL_PREBOOT" "yako_ramlog=echo ring" yako_ramlog_addr=0xb0100000 yako_ramlog_size=0x10000 >/dev/null && mv "$PART.r" "$PART"
+cp "$F/state/ramlog.src" "$F/boot/yakogl/ramlog.bin"
+: > "$F/ssh.log"
+out=$(live_rl run "$S/imgr/zephyr.bin" "$S/live-logs" rlleft 2>&1)
+rc=$?
+cp "$F/ssh.log" "$S/rlleft.ssh.log"
+out2=$(live disarm 2>&1)
+rc2=$?
+check "ramlog left behind: the next run refuses (rc 3, 'disarm' named, no write); disarm (rc 0) puts preboot=run yako_hook back, unsets yako_ramlog*, removes ramlog.bin" \
+    eval '[ "$rc" = 3 ] && grep -q "preboot is a run.s ring save .* .disarm. puts preboot=run yako_hook back" <<<"$out" && ! grep -q "dd of=" "$S/rlleft.ssh.log" &&
+          [ "$rc2" = 0 ] && [ "$(vals "$PART" preboot yako_ramlog yako_ramlog_addr yako_ramlog_size | paste -sd"|" -)" = "run yako_hook|-|-|-" ] && [ ! -e "$F/boot/yakogl/ramlog.bin" ] && ENVT check "$PART" >/dev/null'
+
 # G11: the lock's watchdog sends TERM while the reboot's ssh is in the
 # foreground (state/mode hang: it holds the session HOLD_MAX + 8 s); the run
 # must end at once through its undo, well inside the watchdog's 10 s before
@@ -1152,6 +1414,21 @@ check "G11: the lock's watchdog TERM during the reboot's ssh (HOLD_MAX 12 s, dou
 check "G11: the undo ran: the pre-arm environment back (no yako_once, yako_file not this run's), the staged image removed, the state file cleared, the lock free" \
     eval '[ "$(vals "$PART" yako_once | head -1)" = - ] && ! vals "$PART" yako_file | grep -q wdkill &&[ -z "$(ls "$F"/boot/yakogl/once-* 2>/dev/null)" ] && [ ! -e "$LEFTF" ] &&
           grep -q "writing the pre-arm environment back" <<<"$out" && ! [ -s "$S/board.lock" ]'
+# MP2_RAMLOG=1 and a TERM while the reboot's ssh holds (the one-shot still
+# the runner's): the pre-arm environment goes back, the ring save with it
+: > "$F/ssh.log"
+PATH="$S/fakebin:$PATH" BOARD_HOST=$FAKE_HOST BOARD_UART='' MP2_NO_CONSOLE=1 MP2_RAMLOG=1 LOCK=$S/board.lock LOCK_WAIT=0 MP2_BACKUP_DIR=$S/backup RUN_BOUND=1 RETURN_BOUND=1 \
+    "$B" run "$S/imgr/zephyr.bin" "$S/live-logs" rlterm > "$S/rlterm.out" 2>&1 &
+pid=$!
+wait_for "$F/ssh.log" "systemctl reboot" 15
+sleep 0.5
+kill -TERM "$pid"
+wait "$pid"
+rc=$?
+out=$(cat "$S/rlterm.out")
+check "ramlog: a TERM during the reboot's ssh (armed with the ring save): rc 143, the pre-arm environment back: preboot=run yako_hook, no yako_ramlog*, no one-shot; the staged image removed, no state left" \
+    eval '[ "$rc" = 143 ] && grep -q "writing the pre-arm environment back" <<<"$out" && [ "$(vals "$PART" preboot yako_ramlog yako_ramlog_addr yako_once | paste -sd"|" -)" = "run yako_hook|-|-|-" ] &&
+          [ -z "$(ls "$F"/boot/yakogl/once-* 2>/dev/null)" ] && [ ! -e "$LEFTF" ] && ! [ -s "$S/board.lock" ]'
 # a SIGKILL runs no trap: the state file written ahead says what is left,
 # the next run refuses and shows it, disarm applies the undo and clears it
 : > "$F/ssh.log"
@@ -1231,9 +1508,10 @@ rc=$?
 rd=$(ls -d "$S"/live-logs/*-gone-* 2>/dev/null | head -1)
 check "live run (never answers again): rc 5, verdict not_back, back_after absent" \
     eval '[ "$rc" = 5 ] && grep -qE "^board-stm32mp2.sh stm32mp257f-dk gone rc=5 verdict=not_back boot=uboot-sd row boot_verdict=complete result=pass:mp2_identify back_after=absent$" <<<"$out"'
-check "live run (never answers again): the NEEDS A PERSON line after the verdict, naming the wait, no retry and no outside reset" \
+check "live run (never answers again): the NEEDS A PERSON line after the verdict, naming the wait, no retry, and the reset step (P10 G6: a power-cycle through the farm's reset resource)" \
     eval 'v=$(grep -n "verdict=not_back" <<<"$out" | head -1 | cut -d: -f1); p=$(grep -n "NEEDS A PERSON" <<<"$out" | cut -d: -f1);
-          [ -n "$v" ] && [ -n "$p" ] && [ "$p" -gt "$v" ] && grep -q "within 2 s after the reboot" <<<"$out" && grep -q "never retries" <<<"$out" && grep -q "Nothing resets it from outside" <<<"$out"'
+          [ -n "$v" ] && [ -n "$p" ] && [ "$p" -gt "$v" ] && grep -q "within 2 s after the reboot" <<<"$out" && grep -q "never retries: do not run it again" <<<"$out" &&
+          grep -q "power-cycle the board through the farm.s reset resource (resource:stm32mp257f-dk-reset)" <<<"$out"'
 check "live run (never answers again): exactly one reboot, no command after the board went silent, the staged image left on the card" \
     eval '[ "$(grep -c "systemctl reboot" "$F/ssh.log")" = 1 ] && [ "$(tail -c 2000 "$F/ssh.log" | grep -c "cut -d. -f1 /proc/uptime")" -ge 1 ] &&
           [ -n "$(ls "$F"/boot/yakogl/once-gone-*.bin 2>/dev/null)" ] && grep -q "^back=0" "$rd/meta.txt" && grep -q "^cleanup=not done: Linux not back" "$rd/meta.txt"'
@@ -1261,6 +1539,13 @@ out=$(live install 2>&1)
 rc=$?
 check "live install with /boot on the eMMC (G1): rc 3, 'not SD', no write, the eMMC's u-boot-env byte for byte" \
     eval '[ "$rc" = 3 ] && grep -q "not SD" <<<"$out" && ! grep -q "dd of=" "$F/ssh.log" && cmp -s "$S/emmc-before.bin" "$F/dev/mmcblk1p5"'
+: > "$F/ssh.log"
+out=$(live restore 2>&1)
+rc=$?
+check "live restore with /boot on the eMMC (mmcblk1, type MMC): rc 3, REFUSED 'not SD' and restore's own refusal, no undo line (no host\$ and no dd of=/dev/mmcblk1p5), no dd sent, the eMMC byte for byte" \
+    eval '[ "$rc" = 3 ] && grep -q "REFUSED: /boot is on /dev/mmcblk1, whose /sys/block/mmcblk1/device/type is .MMC., not SD" <<<"$out" &&
+          grep -q "restore: REFUSED: the u-boot-env partition did not resolve to the SD card /boot is on; no undo line is printed. The eMMC is never a restore target" <<<"$out" &&
+          ! grep -q "host\\$\|dd of=" <<<"$out" && ! grep -q "dd " "$F/ssh.log" && cmp -s "$S/emmc-before.bin" "$F/dev/mmcblk1p5"'
 rm -f "$F/dev/mmcblk1p5"
 printf '/dev/mmcblk0p8 ext4\n' > "$F/state/findmnt"
 grep -v u-boot-env <<<"$CARD_TABLE" > "$F/state/lsblk"
@@ -1366,6 +1651,15 @@ card_home() {
 }
 after_reboot() { awk -v r="$(grep -n "systemctl reboot" "$F/ssh.log" | head -1 | cut -d: -f1)" 'NR > r' "$F/ssh.log"; }
 card_at2
+# restore on the renumbered card: the device resolved now (mmcblk2p7), never
+# a name of another boot (mmcblk0p7 was the eMMC's vendorfs in the session
+# emmc-env-audit read)
+out=$(live restore "$S/env.bin" 2>&1)
+rc=$?
+check "live restore on the card numbered mmcblk2: rc 0, the undo names /dev/mmcblk2p7 alone, never /dev/mmcblk0p7; no dd sent" \
+    eval '[ "$rc" = 0 ] && grep -q "is /dev/mmcblk2p7 now (PARTLABEL u-boot-env on /dev/mmcblk2" <<<"$out" && grep -qF "'"'"'dd of=/dev/mmcblk2p7 bs=512 seek=992 conv=fsync'"'"'" <<<"$out" &&
+          ! grep -q "mmcblk0p7" <<<"$out" && ! grep -q "dd " "$F/ssh.log"'
+: > "$F/ssh.log"
 echo flip > "$F/state/mode"
 out=$(live run "$S/img/mp2.bin" "$S/live-logs" flip 2>&1)
 rc=$?

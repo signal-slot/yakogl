@@ -300,8 +300,8 @@ static void rgx_layer_init(mm_reg_t regs)
 }
 
 /* The DDK firmware is embedded at build time from a LOCAL copy the integrator
- * makes with tools/mkfwblob.sh (src/fw/pvr_fw_blob.h, gitignored: the blob is
- * TI/Img property and is never committed). */
+ * makes with driver/tools/mkfwblob.sh (driver/src/fw/pvr_fw_blob.h, gitignored: the
+ * blob is TI/Img property and is never committed). */
 #include "fw/pvr_fw_blob.h"
 
 static int ddk_fw_get_blob(const uint8_t **fw_out, uint32_t *size_out)
@@ -427,12 +427,64 @@ static int pvr_fw_build_structs(void)
 #ifdef PVR_CTXSWITCH_OFF
 			 | YD_PVR_FWINIT_CTXSWITCH_OFF
 #endif
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+			 | YD_PVR_FWINIT_HWPERF
+#endif
 		,
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+		.hwperf_buf_size = CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF_BUF_KB * 1024u,
+#endif
 	};
 
 	yd_pvr_fwinit_build(&g_km, &cfg);
 	return 0;
 }
+
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+#ifndef K_MEM_ARM_NORMAL_NC
+/* The drain writes ui32HWPerfRIdx with a plain store (hwperf::store_ridx),
+ * safe only through the Normal non-cacheable map of pvr_fw_boot: through a
+ * cached one, the line's write-back puts a stale WIdx over the firmware's. */
+#error "CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF needs the carveout mapped K_MEM_ARM_NORMAL_NC"
+#endif
+/* The firmware's HWPerf stream (gpu::pvr::hwperf, docs/notes/pvr-hwperf.md):
+ * the record lines of the packets written since the previous call. Call it
+ * once before a scene (that stretch is the boot and the warm-up) and once at
+ * its end. Returns the buffer's write index or -ENODEV. */
+static uint32_t g_hwperf_from;
+
+int pvr_fw_hwperf_drain(void)
+{
+	int w = yd_pvr_hwperf_drain(&g_km, g_hwperf_from, PVR_CORE_CLOCK_HZ);
+
+	if (w >= 0) {
+		g_hwperf_from = (uint32_t)w;
+	}
+	return w;
+}
+
+void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c)
+{
+	uint64_t cnt, frq;
+
+	__asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(cnt)::"memory");
+	c->cr_timer = pvr_rd64(g_regs_saved, 0x0160) & 0xFFFFFFFFFFFFULL;
+	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(frq));
+	c->cpu_count = cnt;
+	c->cpu_hz = (uint32_t)frq;
+}
+
+int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c)
+{
+	int w = yd_pvr_hwperf_drain_join(&g_km, pvr_render_state(), g_hwperf_from, c->cpu_count,
+					 c->cpu_hz, c->cr_timer, PVR_CORE_CLOCK_HZ);
+
+	if (w >= 0) {
+		g_hwperf_from = (uint32_t)w;
+	}
+	return w;
+}
+#endif
 
 /* ---- firmware start / stop (the DDK's rgxstartstop.c) ------------------ */
 /* Start the firmware: the DDK's RGXStart (reset, SLC, ECC safety events, the

@@ -1,0 +1,16 @@
+uboot-s1d, prompt reads, try 1 of 2 (lease console route, driver/tools/uboot-t6/lease-route.md); measured on the NanoPC-T6
+images: main 7f8ef00ec (COMMIT, SHA256SUMS in the session directory); staged t6_cold, t6_gpu, t6_fw, t6_submit under /boot/yakogl
+/boot fingerprint before staging: 422 entries; stage x4 exit 0; prompt-go.sh dry run exit 0 on each (with this branch's marker fix)
+T6_HAND: none
+step 2: boot_id read over ssh (kept out of the record), systemctl reboot
+step 3 (changed for this try, see below): serial_expect on U-Boot proper's banner ('U-Boot 20yy.mm... (', not the SPL's),
+        then serial_write of one space as the next call, one model turn later
+        banner at stream offset 5764; the space landed at 6276: after "Hit any key to stop autoboot: 0", inside 'bootflow scan'.
+        From U-Boot's banner to the end of its 1 s countdown is about 500 bytes of console and shorter than one model turn.
+result: run's exit 4 (autoboot missed, Linux booted); nothing else was written to the line during the boot
+step 5: the UART showed no login (the stream had nothing after 'Loading Ramdisk', the kernel's handover); boot_id over ssh: NEW
+        a line written to <uart> from Armbian then arrived on the lease, and a CR to the serial root shell was answered:
+        the stream was alive, the kernel's boot output did not arrive
+prompt-reads.py record: not run (no prompt in this boot); this record was written by hand
+then: in Armbian, the lease's call order was checked at the root shell (a serial_expect and a serial_write in one block:
+      the write ran after the expect returned); stage.sh undo exit 0, stage.sh stage x4 exit 0; retry once (next record)

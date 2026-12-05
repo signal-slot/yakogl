@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Draft cause table and issue list from NanoPC-T6 dEQP-GLES2 slices.
+"""Draft cause table and issue list from Mali dEQP-GLES2 slices.
+
+The slices are those of the NanoPC-T6 (Linux, panthor) or of the Verdin iMX95
+(Zephyr, Mali-G310): the T6 layout, the kmsg/ directory optional, chunks.tsv
+read as rows.tsv when only that file exists (same columns).
 
   python3 -I tools/cts/mali-fail-triage.py [--forecast NOTE] [--mali-src FILE]...
                                            SLICE...
@@ -16,8 +20,10 @@ table a draft issue (title and body) for each cause marked NEW. A case has
 exactly one cause, the first that applies:
 
   1. a back end refusal: "refused <name>" in the detail, a MaliError or
-     src/mali message in the detail, or first_refused= / "refused <name>" of
-     the chunk's exit line. Row "refused <name>".
+     src/mali message in the detail, or the case's own line of the slice's
+     refusals.tsv. Only a slice without a refusals.tsv falls back to
+     first_refused= / "refused <name>" of the chunk's exit line (which marks
+     every non-Pass case of a refusing chunk). Row "refused <name>".
   2. a fragment loop of shaders.loops with a run-time bound in a hang, fault
      or crash chunk, or in a chunk whose kernel lines show a job timeout or a
      fault: the hang-risk of the forecast note's section 3.
@@ -27,6 +33,10 @@ exactly one cause, the first that applies:
      chunk-hang) in a crash, hang or fault chunk: the chunk's kernel class
      (mali-kmsg.py: mmu_faults, fw_faults, gpu_faults, cs_faults, timeouts,
      resets, other_panthor, or none), row "<status> chunk: <class>".
+  4a. a Lost, Crash, Timeout, InternalError or ResourceError of a chunk whose
+     exit line or detail says "WDOG3 feeding stopped" (verdin_imx95) or
+     "lifetime over": row "hang: WDOG3 feeding stopped" / "hang: lifetime
+     over", a known cause that is not a Fail (the row was lost to the hang).
   5. Lost (board-lost, not-run): "not run", no cause (the cases are rerun).
   6. NotSupported, QualityWarning, CompatibilityWarning: not a Fail, no cause.
   7. any other: "unexplained <status> in <group at depth 3>" (the three
@@ -68,6 +78,9 @@ MSG_RE = re.compile(r"(Valhall: .*?is not lowered yet|mali frame: .*|mali: .*)")
 FIRST_REFUSED = re.compile(r"first_refused=(.*?)(?:\s+gpu_faults=\d+.*)?\s*$")
 IPV4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b")
 USERHOST = re.compile(r"\b[\w.-]+@[\w.-]+\b")
+HANG_MARKERS = (("hang: WDOG3 feeding stopped", re.compile(r"WDOG3 feeding stopped", re.I)),
+                ("hang: lifetime over", re.compile(r"lifetime over", re.I)))
+HANG_STATUS = CHUNK_CAUSE_STATUS + ("Lost",)
 MAX_EXAMPLES = 3
 
 
@@ -172,12 +185,70 @@ def refusal(detail, exit_line):
     return None
 
 
+def refusal_text(text):
+    """The refusal of a refusals.tsv line: a back end message, a name, or the text."""
+    m = MSG_RE.search(text)
+    if m:
+        return "message", m.group(1).strip()
+    m = tally.REFUSED.search(re.sub(r"refused this\b", "", text))
+    if m:
+        return "name", m.group(1)
+    m = re.search(r"Mali\((.*)\)\s*$", text)
+    return "message", tally.normalize(m.group(1) if m else text)
+
+
 def group_of(case):
     parts = case.split(".")
     if parts and parts[0].startswith("dEQP-"):
         parts = parts[1:]
     parts = parts[:-1] or parts
     return ".".join(parts[:3])
+
+
+ROWS_COLS = ("row", "label", "cases", "status", "seconds", "lifetime_s", "bbm",
+             "exit_line")
+
+
+def read_rows_tsv(path):
+    """rows.tsv in the chunks.tsv column layout. Two headers are taken: the
+    chunks.tsv one, and imx95-rows-tsv.py's (lifetime_s and bbm in place of
+    kmsg, resets, ssh_after and boot_same, which a Zephyr row does not have:
+    they read as 0, 0, '-', '-')."""
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            first = f.readline().rstrip("\n").split("\t")
+    except OSError as e:
+        raise Fatal("%s: %s" % (path, e.strerror))
+    if tuple(first) != ROWS_COLS:
+        return tally.read_tsv(path, tally.CHUNK_COLS)
+    rows = []
+    for n, f, whole in tally.read_tsv(path, ROWS_COLS):
+        rows.append((n, f[:5] + ["0", "0", "-", "-", f[7]], whole))
+    return rows
+
+
+def load_slice(path):
+    """tally.load_slice, with rows.tsv read as chunks.tsv when only it exists."""
+    d = path.rstrip("/")
+    if os.path.exists(os.path.join(d, "chunks.tsv")) or \
+            not os.path.exists(os.path.join(d, "rows.tsv")):
+        return tally.load_slice(path)
+    meta = {}
+    try:
+        with open(os.path.join(d, "meta.txt"), encoding="utf-8") as f:
+            for ln in f.read().splitlines():
+                if "=" in ln:
+                    k, v = ln.split("=", 1)
+                    meta[k.strip()] = v.strip()
+    except OSError as e:
+        raise Fatal("%s/meta.txt: %s" % (d, e.strerror))
+    chunks = read_rows_tsv(os.path.join(d, "rows.tsv"))
+    results = tally.read_tsv(os.path.join(d, "results.tsv"), ("case", "status", "detail"))
+    refusals = None
+    if os.path.exists(os.path.join(d, "refusals.tsv")):
+        refusals = tally.read_tsv(os.path.join(d, "refusals.tsv"), tally.REFUSAL_COLS)
+    return {"path": d, "name": os.path.basename(d), "meta": meta,
+            "chunks": chunks, "results": results, "refusals": refusals}
 
 
 def chunk_kmsg(s, label, row):
@@ -256,6 +327,8 @@ def triage(slices, fc):
     for s in ordered:
         chunk_rows = chunk_of_results(s)
         km = {}
+        if s["refusals"] is not None:
+            s = dict(s, refusals={f[0]: f[1] for _n, f, _w in s["refusals"]})
         for i, (_ln, f, _w) in enumerate(s["results"]):
             if i in superseded[s["name"]] or f[1] == "Pass":
                 continue
@@ -267,7 +340,13 @@ def triage(slices, fc):
                 km[row[1]] = chunk_kmsg(s, row[1], row)
             r, noisy = km.get(row[1], (None, False)) if row else (None, False)
             first = r["first"] if r and r["first"] != "-" else ""
-            ref = refusal(detail, exit_line)
+            if s["refusals"] is not None:
+                rtext = s["refusals"].get(case)
+                ref = refusal(detail, "")
+                if ref is None and rtext is not None:
+                    ref = refusal_text(rtext)
+            else:
+                ref = refusal(detail, exit_line)
             if ref:
                 kind, text = ref
                 if kind == "name":
@@ -298,6 +377,13 @@ def triage(slices, fc):
                 add("MATRIX_ATTRIB", "matrix", True, hit[1] if hit else "see forecast",
                     s, case, status, detail)
                 continue
+            if status in HANG_STATUS:
+                hang = next((lab for lab, rx in HANG_MARKERS
+                             if rx.search(exit_line) or rx.search(detail)), None)
+                if hang:
+                    add(hang, "hang", True, "none (not a Fail: the row hung)", s, case,
+                        status, detail, first)
+                    continue
             lost_chunk = status == "Lost" and detail.strip() in ("chunk-crash", "chunk-hang")
             if cstatus in BAD_CHUNK and (status in CHUNK_CAUSE_STATUS or lost_chunk):
                 add("%s chunk: %s" % (cstatus, kmsg_class(r) if r else "none"), "kmsg",
@@ -414,7 +500,7 @@ def run(argv):
                 raise
     fc = Forecast(read_text(forecast), srcs)
     try:
-        slices = [tally.load_slice(p) for p in args]
+        slices = [load_slice(p) for p in args]
     except tally.Fatal as e:
         raise Fatal(str(e))
     return render(slices, triage(slices, fc)) + "\n", slices
@@ -481,6 +567,13 @@ def self_test():
     chk("mali-deqp/good: table sum equals the tally's non-Pass (%d)" % want, got == want)
     out3, _s = run(good)
     chk("default forecast note and sources load", "## Draft issues" in out3)
+    x = os.path.join(fx, "imx95")
+    if os.path.isdir(x):
+        out4, _s = run(base + [os.path.join(x, d) for d in sorted(os.listdir(x))])
+        chk("iMX95 WDOG3 hang row is a hang cause, not a Fail",
+            re.search(r"\| hang: WDOG3 feeding stopped \| 2 \|.*\| yes \|", out4) is not None)
+        chk("iMX95 lifetime row is a hang cause", "| hang: lifetime over | 1 |" in out4)
+        chk("iMX95 hang cause opens no draft issue", "Draft issue: Mali dEQP-GLES2: hang" not in out4)
     print("%d checks passed" % n_ok if not n_bad else
           "%d checks passed, %d FAILED" % (n_ok, n_bad))
     return 1 if n_bad else 0

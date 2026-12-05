@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the shader NIR, step 1 (straight-line float shaders in Mesa's pass loop, shadow mode)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `193e8cae7`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: design, no code** (issue #11253, part of #11251). It fixes the
 data structure, the generated tables, the translation from the front end's
 IR, the pass list, the bridge to the existing back half, shadow mode and
@@ -727,7 +729,7 @@ are the list of what M2, M3, M4, L and S14 must remove, one by one.
 - **In the product: nowhere.** `snir/` is not compiled without
   `host-test` (decision 1). `compile_stage` (`mod.rs:1345`) is unchanged
   until a class moves (7.4).
-- **In host tests:** a new test file `tests/mali_snir_shadow.rs` walks every
+- **In host tests:** a new test file `tests/mali_snir_shadow.rs` (not in the tree: removed or never committed) walks every
   committed pair (`tools/mali/testdata/<name>.{vert,frag,expect.json}`, the
   set `tests/mali_ref/mod.rs` reads). For each stage it runs the classifier;
   for a stage in class it compiles through the new path (an entry
@@ -871,7 +873,7 @@ current main and checked with `tools/check.sh --changed origin/main`.
 | **S11a** early BIR passes | `opt.rs`: `lower_swizzle`, `copy_prop`, `constant_fold`, `cse` (first), `finish_passes_nir` in `mod.rs` | 900 | 5 | BIR unit cases; the old path's words unchanged (all Mali rows) | none |
 | **S11b** selection, vertex | `snir/select.rs` (VS part), `snir/rows.rs`, `UboLayout::from_loads`, the `emit::Alu` move, VS record | 900 | 5 | VS words equal on the in-class pairs that are NIR-equal | S1, S9a, S11a |
 | **S11c** selection, fragment | `snir/select.rs` (FS part), FS record | 800 | 5 | FS words equal on the in-class pairs that are NIR-equal | S1, S9b, S11a |
-| **S12** references and shadow test | `tools/mali/nir_refs.sh` (+ normaliser), `tools/mali/testdata/*.nir.sha`, `tests/mali_snir_shadow.rs`, a self-test row in check.sh | 700 | 4 | the script's normalised text for `fbload_fbload` equals a hand-normalised copy (both the `ssa` point and the one at selection); the test runs on all pairs and reports counts | S1 (printer) |
+| **S12** references and shadow test | `tools/mali/nir_refs.sh` (+ normaliser), `tools/mali/testdata/*.nir.sha`, `tests/mali_snir_shadow.rs` (not in the tree: removed or never committed), a self-test row in check.sh | 700 | 4 | the script's normalised text for `fbload_fbload` equals a hand-normalised copy (both the `ssa` point and the one at selection); the test runs on all pairs and reports counts | S1 (printer) |
 | **S13** product hook and first move | `mod.rs` dispatch (`owns`, fallback), `cfg` widened | 300 | 3 | section 7.3 for the VS class | S11b, S12, #11252 |
 | **S14** (after step 1) look-ups | `pan_nir_lower_tex`, `nir_lower_tex` subset, `bi_emit_tex_valhall` (`bifrost_compile.c:3489`) | 1,500 | 6 | in-class pairs with `texture2D` equal | S11b/S11c |
 

@@ -28,7 +28,8 @@
 //!   in gl_ref.py), and Mesa uploads a mediump member as an fp32 word
 //!   ([`uniform_value`]). Only the references drawn since gl_ref.py could
 //!   do so carry those values; which ones is not in the expect.json, so it
-//!   is the explicit list [`STRUCT_VALUES`]. Any other reference whose
+//!   is the explicit list [`STRUCT_VALUES`] ([`differences_members`]
+//!   takes it from the caller instead). Any other reference whose
 //!   program has a struct-member uniform row (`deqp_unitype_vsstruct_*`,
 //!   drawn before) is compared against every uniform word 0.
 //!   `tests/mali_ref_selftest.rs` checks the member values against
@@ -54,7 +55,7 @@ use yakogl::mali::frame::{f32_to_f16, fb_wpos_y_transform};
 use yakogl::shaderc::online::mali::bir::Sysval;
 use yakogl::shaderc::online::mali::fau::FauWord;
 use yakogl::shaderc::online::mali::isa;
-use yakogl::shaderc::online::mali::MaliShader;
+use yakogl::shaderc::online::mali::{MaliShader, Secondary};
 use yakogl::shaderc::{ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 const LOG: usize = 4096;
@@ -124,6 +125,23 @@ pub struct Pair {
     pub fs: Stage,
 }
 
+impl Pair {
+    /// The digest of what a reference compares of the program (each
+    /// stage's words, work registers, preload, FAU words and varying
+    /// program): equal digests, equal programs. The facts are printed in
+    /// the form the unit tests' route measure printed them (tests.rs
+    /// `route_digest`), so a digest is the same on both sides of the move
+    /// of the measure to this module.
+    pub fn digest(&self) -> String {
+        let facts = |s: &Stage| {
+            let secondary =
+                s.secondary.map(|(offset, preload, work_reg_count)| Secondary { offset, preload, work_reg_count });
+            format!("{:?}", (&s.code, s.work_reg_count, s.preload, &s.fau, secondary))
+        };
+        format!("{:016x}", fnv1a(format!("{}|{}", facts(&self.vs), facts(&self.fs)).as_bytes()))
+    }
+}
+
 fn log_text(log: &[c_char]) -> String {
     let s: String = log.iter().take_while(|c| **c != 0).map(|c| *c as u8 as char).collect();
     s.trim().replace('\n', " / ")
@@ -142,6 +160,12 @@ fn message(log: &str) -> String {
 }
 
 fn compile(stage: u32, src: &str) -> Result<ShcShader, String> {
+    compile_rc(stage, src).map_err(|(_, log)| message(&log))
+}
+
+/// glCompileShader of `src`: Err is the entry point's return code and its
+/// whole log.
+fn compile_rc(stage: u32, src: &str) -> Result<ShcShader, (i32, String)> {
     let mut out = ShcShader::ZERO;
     let mut log = [0 as c_char; LOG];
     let z = format!("{src}\0");
@@ -151,8 +175,14 @@ fn compile(stage: u32, src: &str) -> Result<ShcShader, String> {
     if rc == 0 {
         Ok(out)
     } else {
-        Err(message(&log_text(&log)))
+        Err((rc, log_text(&log)))
     }
+}
+
+/// The FNV-1a hash of `bytes`: a digest that is the same in every build
+/// (std's hasher is not), so that two measures of two trees compare.
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
 }
 
 fn stage_of(sh: &ShcShader) -> Stage {
@@ -187,13 +217,83 @@ fn stage_of(sh: &ShcShader) -> Stage {
 /// the link. Err is the first refusal: the code generator's message, or the
 /// log when it is not the code generator's.
 pub fn compile_pair(vs_src: &str, fs_src: &str) -> Result<Pair, String> {
+    route(vs_src, fs_src).program.map_err(|r| match r.step {
+        Step::Link => r.log,
+        _ => message(&r.log),
+    })
+}
+
+/// A step of glCompileShader and glLinkProgram on the Mali.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// glCompileShader of the vertex shader (`compile`).
+    Vertex,
+    /// glCompileShader of the fragment shader (`compile`).
+    Fragment,
+    /// glLinkProgram's vertex shader for the fragment shader
+    /// (`compile_vs_linked` with no map).
+    VsLinked,
+    /// glLinkProgram's `link`.
+    Link,
+}
+
+impl Step {
+    /// The step's name in a measure row (tools/mali/route.sh).
+    pub fn name(self) -> &'static str {
+        match self {
+            Step::Vertex => "vs",
+            Step::Fragment => "fs",
+            Step::VsLinked => "vs_linked",
+            Step::Link => "link",
+        }
+    }
+}
+
+/// A program refused on the route: the step, its return code and the log
+/// the entry point wrote.
+#[derive(Clone, Debug)]
+pub struct Refusal {
+    pub step: Step,
+    pub rc: i32,
+    pub log: String,
+}
+
+/// A program as the GL core builds it, with each stage's own compile.
+pub struct Route {
+    /// glCompileShader of each stage, both made whatever the other's
+    /// outcome (the GL core compiles each shader object by itself): Err is
+    /// the return code and the log.
+    pub vs: Result<(), (i32, String)>,
+    pub fs: Result<(), (i32, String)>,
+    /// The program: Err is the first refusal in the GL core's order (the
+    /// vertex compile, the fragment compile, `compile_vs_linked`, `link`).
+    pub program: Result<Pair, Refusal>,
+}
+
+/// The program of `vs_src` and `fs_src` through the back end's entry
+/// points in the GL core's order ([`compile_pair`]), keeping each step.
+pub fn route(vs_src: &str, fs_src: &str) -> Route {
     /* the compiler's scratch arena and record cache are process-wide, and
      * the test harness runs tests on threads: one pair at a time */
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|p| p.into_inner());
     yakogl::shaderc::online::backend::forget_compiled();
-    let vs = compile(SHC_STAGE_VERTEX, vs_src)?;
-    let mut fs = compile(SHC_STAGE_FRAGMENT, fs_src)?;
+    let v = compile_rc(SHC_STAGE_VERTEX, vs_src);
+    let f = compile_rc(SHC_STAGE_FRAGMENT, fs_src);
+    let own = |r: &Result<ShcShader, (i32, String)>| r.as_ref().map(|_| ()).map_err(Clone::clone);
+    let (vs_own, fs_own) = (own(&v), own(&f));
+    let refused = |step, (rc, log)| Refusal { step, rc, log };
+    let program = match (v, f) {
+        (Err(e), _) => Err(refused(Step::Vertex, e)),
+        (_, Err(e)) => Err(refused(Step::Fragment, e)),
+        (Ok(vs), Ok(mut fs)) => link_pair(vs_src, vs, &mut fs).map(|vs| Pair { vs: stage_of(&vs), fs: stage_of(&fs) }),
+    };
+    Route { vs: vs_own, fs: fs_own, program }
+}
+
+/// glLinkProgram's two steps: the vertex shader for the fragment shader,
+/// then the link, which may replace `fs`. Ok is the program's vertex shader.
+fn link_pair(vs_src: &str, vs: ShcShader, fs: &mut ShcShader) -> Result<ShcShader, Refusal> {
     let mut log = [0 as c_char; LOG];
     let relink = yakogl::shaderc::online::SHC_ONLINE.compile_vs_linked.expect("the online back end relinks");
     let vs_z = format!("{vs_src}\0");
@@ -201,20 +301,20 @@ pub fn compile_pair(vs_src: &str, fs_src: &str) -> Result<Pair, String> {
     // SAFETY: a NUL-terminated source, no map, a valid fragment shader, a
     // real output and a log of the size announced.
     let rc = unsafe {
-        relink(vs_z.as_ptr() as *const c_char, core::ptr::null(), &fs, &mut out, log.as_mut_ptr(), log.len())
+        relink(vs_z.as_ptr() as *const c_char, core::ptr::null(), &*fs, &mut out, log.as_mut_ptr(), log.len())
     };
     let vs = match rc {
         0 => out,
         1 => vs,
-        _ => return Err(message(&log_text(&log))),
+        _ => return Err(Refusal { step: Step::VsLinked, rc, log: log_text(&log) }),
     };
     let link = yakogl::shaderc::online::SHC_ONLINE.link.expect("the online back end links");
     // SAFETY: two distinct valid shaders and a log of the size announced.
-    let rc = unsafe { link(&vs, &mut fs, log.as_mut_ptr(), log.len()) };
+    let rc = unsafe { link(&vs, fs, log.as_mut_ptr(), log.len()) };
     if rc != 0 {
-        return Err(log_text(&log));
+        return Err(Refusal { step: Step::Link, rc, log: log_text(&log) });
     }
-    Ok(Pair { vs: stage_of(&vs), fs: stage_of(&fs) })
+    Ok(vs)
 }
 
 /* ---- the reference's side --------------------------------------------- */
@@ -224,7 +324,11 @@ struct Region {
     words: Vec<u64>,
     work_reg_count: u8,
     preload: u64,
-    fau: Option<Vec<u32>>,
+    /// `None` for a whole list that is `null`; inside a list a `null`
+    /// word is `None`: pan_shc leaves the words the driver fills (the
+    /// viewport, the uniforms) unspecified, and they compare equal to
+    /// anything.
+    fau: Option<Vec<Option<u32>>>,
 }
 
 fn after<'a>(s: &'a str, key: &str) -> Option<&'a str> {
@@ -240,6 +344,23 @@ fn hex_array(s: &str) -> Option<Vec<u64>> {
     Some(s[1..end].split(',').filter_map(|x| u64::from_str_radix(x.trim().trim_matches('"'), 16).ok()).collect())
 }
 
+/// A `fau` list: a hex word is `Some`, a `null` entry `None`, so the list
+/// keeps its positions (a whole `null` list is `None`).
+pub fn fau_list(s: &str) -> Option<Vec<Option<u32>>> {
+    if s.starts_with("null") {
+        return None;
+    }
+    let end = s.find(']')?;
+    Some(
+        s[1..end]
+            .split(',')
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(|x| if x == "null" { None } else { u32::from_str_radix(x.trim_matches('"'), 16).ok() })
+            .collect(),
+    )
+}
+
 fn region(json: &str, name: &str) -> Option<Region> {
     let r = after(json, name)?;
     let end = r.find("\n  }").unwrap_or(r.len());
@@ -249,7 +370,7 @@ fn region(json: &str, name: &str) -> Option<Region> {
         words: hex_array(after(r, "words")?)?,
         work_reg_count: num("work_reg_count")?.parse().ok()?,
         preload: u64::from_str_radix(after(r, "preload")?.trim_matches('"').get(2..18)?, 16).ok()?,
-        fau: hex_array(after(r, "fau")?).map(|v| v.into_iter().map(|w| w as u32).collect()),
+        fau: fau_list(after(r, "fau")?),
     })
 }
 
@@ -457,12 +578,34 @@ pub fn uniform_leaves(vs: &str, fs: &str) -> Vec<(String, String)> {
 /// uniform 0. A reference redrawn with the members set joins this list in
 /// the commit that redraws it.
 pub const STRUCT_VALUES: &[&str] = &[
+    "deqp_arithres_vsmixz_struct_ivec4",
+    "deqp_boolpix_lk_uniform_struct",
+    "deqp_boolpix_lk_uniform_struct_fragment_only_vec4",
+    "deqp_boolpix_lk_uniform_struct_partial",
+    "deqp_boolpix_lk_uniform_struct_use_case_rip",
+    "deqp_boolpix_lk_uniform_struct_vec4",
     "deqp_fclane2_struct_arrmember_float",
     "deqp_fclane2_struct_array_float",
     "deqp_fclane2_struct_basic_bool",
     "deqp_fclane2_struct_basic_float",
     "deqp_fclane2_struct_basic_int",
     "deqp_fclane2_struct_nested_float",
+    "deqp_intval5_light_amount_2_2",
+    "deqp_intvalvs_bb_ais8",
+    "deqp_intvalvs_bb_nsa9",
+    "deqp_intvalvs_bb_sia6_fff",
+    "deqp_intvalvs_bb_sia6_tff",
+    "deqp_intvalvs_bb_struct2",
+    "deqp_intvalvs_fv_ais8",
+    "deqp_intvalvs_fv_nsa9",
+    "deqp_intvalvs_fv_sia6",
+    "deqp_intvalvs_multi_nsa27",
+    "deqp_intvalvs_rnd64",
+    "deqp_structmember_uniform_struct",
+    "deqp_structmember_uniform_struct_partial",
+    "deqp_structmember_uniform_struct_partial_vec4",
+    "deqp_vsuniarr2_struct_mat4_arr",
+    "deqp_vsuniarr2_struct_vec3_mat2",
 ];
 
 /// Dwords of one element of an array row of GL type `ty` (the front end's
@@ -569,8 +712,18 @@ fn facts(
         out.push(format!("{name}: preload ours {preload:#x}, reference {:#x}", r.preload));
     }
     let ours = fau_values(fau, uv);
-    if Some(&ours) != r.fau.as_ref() {
-        out.push(format!("{name}: FAU words ours {ours:08x?}, reference {:08x?}", r.fau));
+    let same = r.fau.as_ref().is_some_and(|t| {
+        /* pan_shc lists the words as they are (an odd count); ours is padded to an even one */
+        let pad = ours.len() == t.len() + 1 && t.len() % 2 == 1 && ours[t.len()] == 0;
+        (t.len() == ours.len() || pad) && t.iter().zip(&ours).all(|(t, o)| t.is_none_or(|t| t == *o))
+    });
+    if !same {
+        /* the reference as before ([w0, w1, ...], `null` for an unspecified word) */
+        let theirs = r.fau.as_ref().map(|t| {
+            let w: Vec<String> = t.iter().map(|w| w.map_or("null".into(), |w| format!("{w:08x}"))).collect();
+            format!("Some([{}])", w.join(", "))
+        });
+        out.push(format!("{name}: FAU words ours {ours:08x?}, reference {}", theirs.as_deref().unwrap_or("None")));
     }
 }
 
@@ -581,17 +734,25 @@ fn padded(words: usize) -> usize {
 /// Every difference of `pair` (built from `r`'s sources) against `r`'s
 /// expect.json, one entry each; empty when the words and facts are equal.
 pub fn differences(r: &Reference, pair: &Pair) -> Vec<String> {
+    differences_members(r, pair, STRUCT_VALUES.contains(&r.name.as_str()))
+}
+
+/// [`differences`] of a reference whose draw is known by other means than
+/// [`STRUCT_VALUES`]: `members_set` says that gl_ref.py set its struct
+/// members (a draw with `--uniform-values` since gl_ref.py could, as
+/// tools/mali/corpus_diff.py makes every reference).
+pub fn differences_members(r: &Reference, pair: &Pair, members_set: bool) -> Vec<String> {
     let mut d = Vec::new();
     let names: Vec<String> = uniform_leaves(&r.vs, &r.fs).into_iter().map(|l| l.0).collect();
     /* a reference with a struct-member uniform row is compared with
-     * gl_ref.py's member values when it is in [`STRUCT_VALUES`], else
+     * gl_ref.py's member values when `members_set` ([`differences`]: when
+     * it is in [`STRUCT_VALUES`]), else
      * against every uniform 0 (drawn before gl_ref.py set members:
      * deqp_unitype_vsstruct_*); so is one loaded with
      * [`Reference::load_unset`] (`uniform_values` false) */
     let member = |r: &(String, u16, u16, u16)| r.0.contains('.') && !r.0.starts_with("gl_");
-    let values = r.uniform_values
-        && (STRUCT_VALUES.contains(&r.name.as_str())
-            || !pair.vs.uniforms.iter().chain(pair.fs.uniforms.iter()).any(member));
+    let values =
+        r.uniform_values && (members_set || !pair.vs.uniforms.iter().chain(pair.fs.uniforms.iter()).any(member));
     let uv_v = |x: u16| if values { uniform_value(&names, &pair.vs.uniforms, x) } else { 0 };
     let uv_f = |x: u16| if values { uniform_value(&names, &pair.fs.uniforms, x) } else { 0 };
 
@@ -691,5 +852,251 @@ pub fn refusal_change(name: &str, text: &str) -> Option<String> {
         Ok(_) => Some(format!("{name}: now compiles; remove its #[ignore] and its pin")),
         Err(e) if e.contains(text) => None,
         Err(e) => Some(format!("{name}: expected a refusal containing {text:?}, got: {e}")),
+    }
+}
+
+/* ---- the measure: a list of programs, one row each ---------------------- */
+
+/// How a measure reads a reference's uniform words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    /// The draw set the uniforms (`--uniform-values`, as every `deqp_*`
+    /// reference is drawn), a struct uniform's members included
+    /// ([`differences_members`] with `members_set`).
+    Values,
+    /// A directory of references of both kinds (tools/mali/testdata): a
+    /// stage is equal when it is equal under `--uniform-values` or with
+    /// every uniform 0 ([`assert_matches_unset`]). The words, the facts and
+    /// the FAU layout are the same under both; only the uniform values
+    /// differ.
+    Either,
+}
+
+impl Rule {
+    pub fn parse(s: &str) -> Option<Rule> {
+        match s {
+            "values" => Some(Rule::Values),
+            "either" => Some(Rule::Either),
+            _ => None,
+        }
+    }
+}
+
+/// The stage a difference of [`differences`] is in: the vertex program's
+/// regions and the secondary offset, or the fragment program.
+fn stage_of_difference(d: &str) -> &'static str {
+    if d.starts_with("fs") {
+        "fs"
+    } else {
+        "vs"
+    }
+}
+
+/// The first line of a panic's message.
+fn panic_line(e: &(dyn std::any::Any + Send)) -> String {
+    let m = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()));
+    m.unwrap_or_default().lines().next().unwrap_or("").to_string()
+}
+
+/// One stage's verdict in a measure row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StageVerdict {
+    /// The program compiled and this stage is the reference's.
+    Equal,
+    /// The program compiled and this stage is not the reference's: its
+    /// first difference.
+    Differ(String),
+    /// This stage was refused (its own compile, or the link step whose log
+    /// names it): the step, the return code and the log.
+    Refused(String),
+    /// This stage compiled; the program was refused at the other's step.
+    Blocked,
+    /// The program compiled; there is no reference to compare it with.
+    NoRef,
+    /// The comparison itself failed (a reference this module cannot read):
+    /// the panic's first line.
+    Error(String),
+}
+
+impl StageVerdict {
+    fn fields(&self) -> (&'static str, String) {
+        match self {
+            StageVerdict::Equal => ("EQUAL", "-".into()),
+            StageVerdict::Differ(d) => ("DIFFER", d.clone()),
+            StageVerdict::Refused(d) => ("REFUSED", d.clone()),
+            StageVerdict::Blocked => ("BLOCKED", "-".into()),
+            StageVerdict::NoRef => ("NOREF", "-".into()),
+            StageVerdict::Error(d) => ("ERROR", d.clone()),
+        }
+    }
+}
+
+/// The measure of one program: the route's verdict (EQUAL, DIFFER,
+/// REFUSED or NOREF, as tools/mali/route.sh prints it), the digest of
+/// what it compiled, the route's detail, and each stage's verdict.
+pub struct Measure {
+    pub verdict: &'static str,
+    pub digest: Option<String>,
+    pub detail: String,
+    pub vs: StageVerdict,
+    pub fs: StageVerdict,
+}
+
+/// Program `vs`, `fs` on the route ([`route`]) against the reference
+/// `json` (None: no reference) under `rule`.
+pub fn measure(vs: &str, fs: &str, json: Option<&str>, rule: Rule) -> Measure {
+    let r = route(vs, fs);
+    let refused = |step: Step, rc: i32, log: &str| format!("{} ({rc}): {log}", step.name());
+    let pair = match r.program {
+        Err(e) => {
+            let text = refused(e.step, e.rc, &e.log);
+            /* a link step's log names the stage the code generator refused */
+            let stage = match e.step {
+                Step::Vertex => "vs",
+                Step::Fragment => "fs",
+                _ if e.log.contains("refused this fragment shader") => "fs",
+                _ if e.log.contains("refused this vertex shader") => "vs",
+                Step::VsLinked => "vs",
+                Step::Link => "both",
+            };
+            let own = |o: &Result<(), (i32, String)>, step: Step, me: &str| match o {
+                Err((rc, log)) => StageVerdict::Refused(refused(step, *rc, log)),
+                Ok(()) if stage == me || stage == "both" => StageVerdict::Refused(text.clone()),
+                Ok(()) => StageVerdict::Blocked,
+            };
+            let (v, f) = (own(&r.vs, Step::Vertex, "vs"), own(&r.fs, Step::Fragment, "fs"));
+            return Measure { verdict: "REFUSED", digest: None, detail: text, vs: v, fs: f };
+        }
+        Ok(p) => p,
+    };
+    let digest = Some(pair.digest());
+    let Some(json) = json else {
+        return Measure {
+            verdict: "NOREF",
+            digest,
+            detail: "-".into(),
+            vs: StageVerdict::NoRef,
+            fs: StageVerdict::NoRef,
+        };
+    };
+    let reference = |uniform_values| Reference {
+        name: String::new(),
+        vs: vs.to_string(),
+        fs: fs.to_string(),
+        json: json.to_string(),
+        uniform_values,
+    };
+    let diff = |uniform_values| {
+        let r = reference(uniform_values);
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| differences_members(&r, &pair, true)))
+            .map_err(|e| panic_line(&*e))
+    };
+    let first = diff(true);
+    let second = if rule == Rule::Either { Some(diff(false)) } else { None };
+    let stage = |me: &str| -> StageVerdict {
+        let of = |d: &Result<Vec<String>, String>| -> Result<Vec<String>, String> {
+            d.clone().map(|v| v.into_iter().filter(|x| stage_of_difference(x) == me).collect())
+        };
+        let a = of(&first);
+        if matches!(&a, Ok(v) if v.is_empty()) {
+            return StageVerdict::Equal;
+        }
+        if let Some(b) = second.as_ref().map(of) {
+            if matches!(&b, Ok(v) if v.is_empty()) {
+                return StageVerdict::Equal;
+            }
+        }
+        match a {
+            Ok(v) => {
+                /* the first word diff of the stage when there is one (a
+                 * region's FAU table is the stage's, so a varying
+                 * program's other words show as the position region's
+                 * FAU first): its count line, and the index of the first
+                 * word that differs (`*[ i]`) */
+                let first = v.iter().find(|d| d.lines().next().is_some_and(|l| l.contains(" words ours, ")));
+                let mut lines = first.unwrap_or(&v[0]).lines();
+                let head = lines.next().unwrap_or("").to_string();
+                match lines.find(|l| l.starts_with('*')).and_then(|l| l.split(']').next()) {
+                    Some(at) => StageVerdict::Differ(format!("{head}, first at word {}", at[2..].trim())),
+                    None => StageVerdict::Differ(head),
+                }
+            }
+            Err(e) => StageVerdict::Error(e),
+        }
+    };
+    let (v, f) = (stage("vs"), stage("fs"));
+    let (verdict, detail) = match (&v, &f) {
+        (StageVerdict::Equal, StageVerdict::Equal) => ("EQUAL", "-".to_string()),
+        (StageVerdict::Equal, d) => ("DIFFER", format!("fs: {}", d.fields().1)),
+        (d, _) => ("DIFFER", format!("vs: {}", d.fields().1)),
+    };
+    Measure { verdict, digest, detail, vs: v, fs: f }
+}
+
+/// One measure row, tab-separated: the key, the route's verdict, the
+/// digest (`-` when refused), the route's detail, then the vertex and the
+/// fragment stage's verdict and detail. The first four fields are
+/// tools/mali/route.sh's row.
+pub fn measure_row(key: &str, m: &Measure) -> String {
+    let flat = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    let (vv, vd) = m.vs.fields();
+    let (fv, fd) = m.fs.fields();
+    format!(
+        "{key}\t{}\t{}\t{}\t{vv}\t{}\t{fv}\t{}",
+        m.verdict,
+        m.digest.as_deref().unwrap_or("-"),
+        flat(&m.detail),
+        flat(&vd),
+        flat(&fd)
+    )
+}
+
+/// The measure of a list file, as tools/mali/route.sh runs it: each line `key<TAB>vs path<TAB>fs
+/// path<TAB>expect.json path or -<TAB>values|either`; per line `begin<TAB>key`
+/// before the compile (so that a driver can name a program that crashed
+/// the process) and `measure<TAB>`[`measure_row`] after it, on stdout.
+/// `shard` = (k, n) takes every n-th line from the k-th.
+pub fn measure_list(list: &std::path::Path, shard: (usize, usize)) {
+    /* a deep shader (dEQP's generated ones) recurses past a test thread's
+     * 2 MiB in a debug build: the measure runs on a thread of its own */
+    let list = list.to_path_buf();
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || measure_list_on(&list, shard))
+        .expect("the measure's thread")
+        .join()
+        .unwrap_or_else(|e| std::panic::resume_unwind(e));
+}
+
+fn measure_list_on(list: &std::path::Path, shard: (usize, usize)) {
+    use std::io::Write as _;
+    let text = std::fs::read_to_string(list).unwrap_or_else(|e| panic!("{}: {e}", list.display()));
+    let out = std::io::stdout();
+    for line in text.lines().filter(|l| !l.is_empty()).skip(shard.0).step_by(shard.1.max(1)) {
+        let f: Vec<&str> = line.split('\t').collect();
+        assert!(f.len() == 5, "{}: not a measure line: {line}", list.display());
+        let rule = Rule::parse(f[4]).unwrap_or_else(|| panic!("{}: not a rule: {}", list.display(), f[4]));
+        let read = |p: &str| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{p}: {e}"));
+        let (vs, fs) = (read(f[1]), read(f[2]));
+        let json = (f[3] != "-").then(|| read(f[3]));
+        {
+            let mut o = out.lock();
+            let _ = writeln!(o, "begin\t{}", f[0]);
+            let _ = o.flush();
+        }
+        let m = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| measure(&vs, &fs, json.as_deref(), rule)))
+            .unwrap_or_else(|e| {
+                let text = format!("panic: {}", panic_line(&*e));
+                Measure {
+                    verdict: "REFUSED",
+                    digest: None,
+                    detail: text.clone(),
+                    vs: StageVerdict::Refused(text.clone()),
+                    fs: StageVerdict::Refused(text),
+                }
+            });
+        let mut o = out.lock();
+        let _ = writeln!(o, "measure\t{}", measure_row(f[0], &m));
+        let _ = o.flush();
     }
 }

@@ -27,7 +27,7 @@ closed). Mustpass list: 17,165 cases.
 
 | Board | Pass | Fail | NotSupported | QualityWarning / CompatibilityWarning | GPU resets |
 |---|---:|---:|---:|---|---:|
-| AM62P, 17 images at 1x (re-run at `36c4305a`, 2026-11-05, `records/am62p/deqp-36c4305a/`, 17,371 cases begun: the list plus 206 outside it) | 17,332 | **0** | 34 | 5 / 0 | 0 |
+| AM62P, 17 images at 1x (re-run at `2330bad5`, 2026-12-01, `records/am62p/deqp-2330bad5/`, 17,371 cases begun: the list plus 206 outside it) | 17,332 | **0** | 34 | 5 / 0 | 0 |
 | AM62P, ms4 image (`multisample.*` on the 4x config) | 16 | **0** | 0 | 0 / 0 | 0 |
 | AM62P combined (ms4 replaces the 16 1x `multisample.*`) | 17,142 | **0** | 18 | 5 / 0 | 0 |
 | i.MX8MP, 29 entries (re-run at `0fbe61a3`, 2026-10-31, `records/imx8mp/deqp-0fbe61a3/`, 17,371 cases begun: the list plus 206 outside it) | 17,318 | **0** | 34 | 19 (other) | 0 |
@@ -38,10 +38,10 @@ closed). Mustpass list: 17,165 cases.
   `clip_control` 8, `negative_api.texture.compressedtexsubimage2d_*` 9,
   `multisampled_render_to_texture.readpixels` 1 and `multisample.*` 16 (no
   multisample surface at 1x; the AM62P runs them on its ms4 image).
-- The AM62P 1x row is from `36c4305a` (2026-11-05,
-  `records/am62p/deqp-36c4305a/`, 17 images, every case has a result, every
-  image's own summary counts every case begun with a result; image 12 was
-  re-armed once after an interrupted run). The numbers equal `18462c90`'s
+- The AM62P 1x row is from `2330bad5` (2026-12-01,
+  `records/am62p/deqp-2330bad5/`, 17 images, every case has a result, every
+  image's own summary counts every case begun with a result, no image re-run).
+  The numbers equal `36c4305a`'s and `18462c90`'s
   (2026-11-01). Against
   `177c62fd` (17,330 pass, 5 QualityWarning and 2 CompatibilityWarning) the
   two `flush_finish` timing cases pass without dEQP's warning: 17,332 pass,
@@ -80,9 +80,9 @@ is from the two-row set.
 
 | Board | glmark2-es2 | gl_test | GPU resets |
 |---|---|---|---:|
-| AM62P | 468, 33 scenes, 0 failed, 0 GL errors; `6a7021ec` (#42's path B, off by default, and the case 216 kick count; built before its rebase onto main `561bad55`, as `e4819b69` on main `61ad38a1`), 2026-11-01 (`records/am62p/common-e4819b69/20261101-1935-GM-4bcd9ff3/`, `verdict=done`, resets 0; the first run since `ce3354ac`, the HWRT second pair); **shadow 10.62 ms a frame (95 FPS), refract 35.09 ms (29 FPS), terrain 83.06 ms (13 FPS)** (10.63, 37.05, 90.94 at `86d0b482`); per-scene ms/frame below; pictures against `tools/cts/glmark2-pictures.txt` column `am62p` (the `445c5653` run's): 33 scenes, match 28, mismatch 5, each one probe of an animated scene (desktop blur tr, buffer map and interleaved map c, terrain c off 10, refract c — sampled at a different frame count), shadow a match, none black | 49 of 50 (rerun at `6a7021ec`, GT `20261101-1943-GT-0225c49e`, as at `86d0b482`): case 20 `etc` fails its first check alone — it wants 3 compressed formats, the build stores 5, the intended ES 3.0 list on the PowerVR (`tests/es3_caps.rs` `known_gaps`); the test's expectation is stale, its other 16 checks pass (below); `445c5653` read 50 of 50; case 215 `shadowmap` PASS on its own, below) | 0 |
+| AM62P | 488, 33 scenes, 0 failed, 0 unsupported, 0 GL errors, 0 out-of-memory scenes; main `e7a8e8af`, 2026-12-05 (`records/am62p/common-e7a8e8af/20261205-0359-GM-ea89e109/`; GM `verdict=done`, resets 0; an earlier GM run of the same image the same session read 489, `20261205-0352-GM-ea89e109`); slow-scene times (terrain, shadow, refract) not re-read at this commit, the `51091847` values stand (79.82, 10.56, 34.82 ms; #1199, #1006, #1198); pictures against `tools/cts/glmark2-pictures.txt` column `am62p`, checked by value (not by eye through the camera at this commit): 33 scenes, match 27, mismatch 6 (desktop blur, buffer map x2, jellyfish, terrain, refract: moving scenes, probe points off the reference); GT gl_test 50 of 50 | 50 of 50 at `e7a8e8af` (same session, 0 failed, 0 timed out; `20261205-0407-GT-87dcc9af`); earlier: gl_test default list with the partial-render knob off against on at `5f8b8dc9`, 2026-12-01 (`tools/cts/log/2026-11-pr-regress/` `gltest-off.log`, `gltest-on.log`): 50 of 50 off, 50 of 50 on, 0 cases differ, both `verdict=done` | 0 |
 | i.MX8MP | 42, 33 scenes, 0 failed, 0 GL errors (#814 fixed by #922); main `445c5653`, 2026-10-20, 1 screen buffer (the default); re-run from main `a917d123` (holds the GC mipmap offer `dc033dc44`, #1106) the same day: score 42 (`records/imx8mp/common-a917d123`, GM `verdict=done`, words `fc3f002a`); re-run from main `f87dde43` on 2026-11-07 (`tools/cts/board-stage.sh imx8mp common`, `uboot-mmc`, `records/imx8mp/common-f87dde43/`): score 42, 33 scenes, 0 failed, 0 GL errors, words `fc3f002a` again, gl_test 49 of 49 run, case 16 skipped, both rows `verdict=done`, resets absent (no per-scene record: the board has no console); per-scene record `records/imx8mp/20261020-2100-glmark2-a917d123/` (66 boots, ms a frame = 1000 / the integer FPS): **terrain 250 ms (4 FPS), shadow 500 ms (2 FPS), refract 500 ms (2 FPS)**, the other 30 scenes 16.95 to 35.71 ms; 1934.56 ms summed (1932.65 at `445c5653`), so the offer moved no scene at this resolution; all 33 pictures match the `imx8mp` column, none black, terrain and refract means equal to the `445c5653` ones (not looked at by eye); per-scene FPS and picture values from the SNVS record (below: terrain 4, shadow 2, refract 2 FPS), pictures in `tools/cts/glmark2-pictures.txt` column `imx8mp` (33 from this run, none black, not looked at by eye); 49 at 3 buffers, 46 at 2 (`bebce725`, below) | 49 of 49 run, case 16 skipped (#4); cases 10 and 17 nondeterministic (#5, #3: 11 boots of `work/egl-double-buffer`'s code, case 17 failed 3, case 10 failed 1; main `0247ac665`, 10 boots: case 17 failed 3, case 10 failed 3, case 44 once) | 0 where counted |
-| Pi 4 | 195, 33 scenes, 0 failed, 0 unsupported, 0 GL errors, 0 out-of-memory scenes; main `0ee17984` (the one commit of plan #392 / #1196), date not recorded (`board-stage.sh pi4 common`, tryboot; GM `verdict=done`, resets 0, record words `594b1201,fc3f00c3,6184003f,00258320`; record directory under `records/pi4/` not recorded, the records exist only in the run's workspace); 195 also at `c4af4917` and `f784bfab`, 193 at `445c5653`; **terrain 34.77 ms a frame, shadow not recorded, refract not recorded** (terrain 161.79 ms at `c4af4917`; slow-scene time recorded, not judged, #1209); pictures against `tools/cts/glmark2-pictures.txt` column `pi4`: 29 of 33 match, 4 differ in a probe (desktop blur, jellyfish, terrain, refract), 0 unreadable, none black (terrain and refract not looked at by eye: animation phase or a real change is open); the per-scene ms table below is of `c4af4917`, the 33 per-scene ms of `0ee17984` are not recorded | 13 of 13 (`0ee17984`, GT `verdict=done`, resets 0) | 0 |
+| Pi 4 | 195, 33 scenes, 0 failed, 0 unsupported, 0 GL errors, 0 out-of-memory scenes; main `0ee17984`, 2026-11-26 (`records/pi4/20261126-2107-glmark2-0ee17984/`; GM `verdict=done`, resets 0, record words `594b1201,fc3f00c3,6184003f,00258320`); **terrain 34.79 ms a frame (29 FPS), shadow 7.37 ms (136 FPS), refract 17.28 ms (58 FPS)** (slow-scene times recorded, not judged); pictures against `tools/cts/glmark2-pictures.txt` column `pi4`: 33 scenes, match 29, mismatch 4; terrain picture mismatch (probe c 575c0f vs 4e5411 (off 9); probe tr 799025 vs 6d841f (off 12); probe bl 5c6918 vs 737d1b (off 23); probe br 789625 vs 637f12 (off 23)), refract picture mismatch (probe c 5c386c vs 5a4eb6 (off 74)); the other two mismatches are desktop blur (probe tr off 62) and jellyfish (probe c off 51); the pi4 column is a regression baseline from 445c5653, never checked by eye; no frame dumps (#1209 for terrain) | 13 of 13 (`e555875f`, GT `verdict=done`, resets 0) | 0 |
 | NanoPC-T6 (Mali) | no score (1 of 33 scenes has an FPS), 33 of 33 scenes ran, 32 failed, 80 GL error lines, 0 out of GPU memory; main `a57d8104`, 2026-11-11 (the same outcome as the first record, main `da65355e` 2026-11-10), on the board's own Armbian trixie (kernel 6.18.55-current-rockchip64, panthor), `tools/cts/mali-glmark2-session.sh` over the `tools/cts/mali-glmark2-build.sh` tree (`dev=no`; one glmark2-es2 process a scene, 800x600 on an EGL pbuffer of the `tools/mali/panthor-gles` pair, libGLESv2.so.2 sha256 `283d99138184a8692cb09a24f194d2dc3b01bc43f43e63947bba1ee8a3383583`); **desktop shadow 0.96 ms a frame (1042 FPS), picture match; 31 scenes refused at `glCompileShader` by the online compiler (plan #309, #33); terrain aborts in glmark2 itself after its refusals**; per scene under "Mali: NanoPC-T6 ... glmark2-es2" below | see "Mali: NanoPC-T6 (RK3588, Valhall v10, panthor), gl_test sweep" | 0 (0 panthor kernel lines in every scene; same boot_id before and after; /boot and loaded modules unchanged, U-Boot env not compared: no fw_printenv on the board) |
 
 - i.MX8MP glmark2 at 1, 3 and 2 screen buffers (frame-floor step 2, GM half;
@@ -215,50 +215,50 @@ is from the two-row set.
 - The README glmark2 table's runs: the GM row of the common set on the
   i.MX8MP from main `445c5653` (2026-10-20); the README's AM62P score is the
   run of main `86d0b482` (2026-10-28) until a main commit is measured, and
-  the AM62P column below is the run of `6a7021ec` (2026-11-01, the row
+  the AM62P column below is the run of `b884868c` (2026-11-27, the row
   above); the Pi 4 column is the run of
   main `c4af4917` (2026-10-22, below). Per scene, ms/frame. The AM62P and Pi 4 columns are
   `glmark2-ms.py` / `common-tally.py --gm-table` (from `FrameTime`). The
   i.MX8MP column is 1000 / the integer FPS of its SNVS record, with the FPS
-  in brackets. The earlier columns are the AM62P's 467 run of `86d0b482`
+  in brackets. The earlier columns are the AM62P's 468 run of `6a7021ec`
   (this table before) and the Pi 4's 193 run of `445c5653`.
 
-  | Scene | AM62P | AM62P `86d0b482` | Pi 4 `c4af4917` | Pi 4 `445c5653` | i.MX8MP (FPS) |
+  | Scene | AM62P `b884868c` | AM62P `6a7021ec` | Pi 4 `c4af4917` | Pi 4 `445c5653` | i.MX8MP (FPS) |
   |---|---:|---:|---:|---:|---:|
-  | build use-vbo=false | 5.79 | 5.81 | 4.75 | 6.42 | 33.33 (30) |
-  | build use-vbo=true | 1.14 | 1.14 | 3.64 | 3.61 | 16.95 (59) |
-  | texture nearest | 1.07 | 1.07 | 3.78 | 3.74 | 16.95 (59) |
-  | texture linear | 1.08 | 1.08 | 3.72 | 3.70 | 16.95 (59) |
+  | build use-vbo=false | 5.95 | 5.79 | 4.75 | 6.42 | 33.33 (30) |
+  | build use-vbo=true | 1.11 | 1.14 | 3.64 | 3.61 | 16.95 (59) |
+  | texture nearest | 0.95 | 1.07 | 3.78 | 3.74 | 16.95 (59) |
+  | texture linear | 0.97 | 1.08 | 3.72 | 3.70 | 16.95 (59) |
   | texture mipmap | 1.09 | 1.09 | 3.70 | 3.67 | 16.95 (59) |
-  | shading gouraud | 1.42 | 1.42 | 3.69 | 3.66 | 16.95 (59) |
-  | shading blinn-phong-inf | 1.66 | 1.66 | 4.43 | 4.42 | 16.95 (59) |
-  | shading phong | 2.07 | 2.07 | 4.49 | 4.46 | 16.95 (59) |
-  | shading cel | 2.42 | 2.43 | 4.43 | 4.43 | 16.95 (59) |
-  | bump high-poly | 3.03 | 3.03 | 4.66 | 4.62 | 16.95 (59) |
-  | bump normals | 1.19 | 1.19 | 4.42 | 4.42 | 16.95 (59) |
-  | bump height | 1.41 | 1.42 | 4.48 | 4.46 | 16.95 (59) |
-  | effect2d edge (3x3) | 5.81 | 5.82 | 4.46 | 4.46 | 25.00 (40) |
-  | effect2d 5x5 | 8.99 | 8.98 | 4.47 | 4.47 | 35.71 (28) |
-  | pulsar | 1.13 | 1.14 | 4.54 | 4.52 | 18.18 (55) |
-  | desktop blur | 21.58 | 21.31 | 11.18 | 13.06 | 33.33 (30) |
-  | desktop shadow | 6.80 | 6.92 | 6.51 | 6.87 | 33.33 (30) |
-  | buffer map | 16.20 | 16.20 | 10.12 | 10.14 | 33.33 (30) |
-  | buffer subdata | 11.43 | 11.42 | 8.97 | 10.03 | 33.33 (30) |
-  | buffer interleaved map | 14.51 | 14.56 | 8.80 | 8.76 | 33.33 (30) |
-  | ideas | 5.60 | 5.77 | 12.40 | 11.85 | 33.33 (30) |
-  | jellyfish | 6.30 | 6.30 | 4.50 | 4.50 | 33.33 (30) |
-  | **terrain** | **83.06** | 90.94 | 161.79 | 179.26 | 250.00 (4) |
-  | **shadow** | **10.62** | 10.63 | 7.34 | 7.32 | 500.00 (2) |
-  | **refract** | **35.09** | 37.05 | 17.27 | 18.72 | 500.00 (2) |
-  | conditionals 0/0 | 1.06 | 1.07 | 4.37 | 4.36 | 17.54 (57) |
-  | conditionals frag 5 | 1.83 | 1.84 | 4.36 | 4.36 | 19.61 (51) |
-  | conditionals vtx 5 | 1.06 | 1.06 | 4.36 | 4.36 | 17.54 (57) |
-  | function low | 1.27 | 1.27 | 4.36 | 4.37 | 19.61 (51) |
-  | function medium | 1.79 | 1.79 | 4.37 | 4.37 | 19.61 (51) |
-  | loop fragment-loop=false | 1.35 | 1.35 | 4.37 | 4.37 | 17.54 (57) |
+  | shading gouraud | 1.30 | 1.42 | 3.69 | 3.66 | 16.95 (59) |
+  | shading blinn-phong-inf | 1.61 | 1.66 | 4.43 | 4.42 | 16.95 (59) |
+  | shading phong | 2.04 | 2.07 | 4.49 | 4.46 | 16.95 (59) |
+  | shading cel | 2.40 | 2.42 | 4.43 | 4.43 | 16.95 (59) |
+  | bump high-poly | 2.98 | 3.03 | 4.66 | 4.62 | 16.95 (59) |
+  | bump normals | 1.17 | 1.19 | 4.42 | 4.42 | 16.95 (59) |
+  | bump height | 1.41 | 1.41 | 4.48 | 4.46 | 16.95 (59) |
+  | effect2d edge (3x3) | 5.79 | 5.81 | 4.46 | 4.46 | 25.00 (40) |
+  | effect2d 5x5 | 8.96 | 8.99 | 4.47 | 4.47 | 35.71 (28) |
+  | pulsar | 1.03 | 1.13 | 4.54 | 4.52 | 18.18 (55) |
+  | desktop blur | 21.53 | 21.58 | 11.18 | 13.06 | 33.33 (30) |
+  | desktop shadow | 6.79 | 6.80 | 6.51 | 6.87 | 33.33 (30) |
+  | buffer map | 16.52 | 16.20 | 10.12 | 10.14 | 33.33 (30) |
+  | buffer subdata | 11.75 | 11.43 | 8.97 | 10.03 | 33.33 (30) |
+  | buffer interleaved map | 14.48 | 14.51 | 8.80 | 8.76 | 33.33 (30) |
+  | ideas | 5.87 | 5.60 | 12.40 | 11.85 | 33.33 (30) |
+  | jellyfish | 6.29 | 6.30 | 4.50 | 4.50 | 33.33 (30) |
+  | **terrain** | **79.90** | **83.06** | 161.79 | 179.26 | 250.00 (4) |
+  | **shadow** | **10.56** | **10.62** | 7.34 | 7.32 | 500.00 (2) |
+  | **refract** | **34.83** | **35.09** | 17.27 | 18.72 | 500.00 (2) |
+  | conditionals 0/0 | 0.90 | 1.06 | 4.37 | 4.36 | 17.54 (57) |
+  | conditionals frag 5 | 1.83 | 1.83 | 4.36 | 4.36 | 19.61 (51) |
+  | conditionals vtx 5 | 0.92 | 1.06 | 4.36 | 4.36 | 17.54 (57) |
+  | function low | 1.25 | 1.27 | 4.36 | 4.37 | 19.61 (51) |
+  | function medium | 1.80 | 1.79 | 4.37 | 4.37 | 19.61 (51) |
+  | loop fragment-loop=false | 1.36 | 1.35 | 4.37 | 4.37 | 17.54 (57) |
   | loop uniform=false | 1.36 | 1.36 | 4.37 | 4.37 | 19.61 (51) |
-  | loop uniform=true | 3.88 | 3.88 | 4.37 | 4.37 | 19.61 (51) |
-  | sum | 264.09 | 274.07 | 347.45 | 370.50 | 1932.65 |
+  | loop uniform=true | 4.55 | 3.88 | 4.37 | 4.37 | 19.61 (51) |
+  | sum | 261.23 | 264.09 | 347.45 | 370.50 | 1932.65 |
 
 - The AM62P row is from `6a7021ec` (2026-11-01, `records/am62p/common-e4819b69/`,
   GM `20261101-1935-GM-4bcd9ff3`, GT `20261101-1943-GT-0225c49e`), built
@@ -313,12 +313,12 @@ is from the two-row set.
   for the chain's kicks and the CPU tail's uncached reads (the note). So
   the tail is off by default (`Backend::mip_cpu_tail`), and this row runs
   every level on the GPU.
-- The Pi 4 row's run is from main `0ee17984`: score 195, 33 scenes, 0 failed, 0
-  unsupported, 0 GL errors, 0 out-of-memory scenes, GM `verdict=done`,
-  resets 0, gl_test 13 of 13; terrain 34.77 ms a frame. Its per-scene ms,
-  shadow and refract times and record directory were not in the report this
-  row was written from ("not recorded"). The text below is the earlier
-  `c4af4917` run, kept for the comparisons.
+- The Pi 4 row's run is from main `0ee17984` (2026-11-26,
+  `records/pi4/20261126-2107-glmark2-0ee17984/`): score 195, 33 scenes, 0
+  failed, 0 unsupported, 0 GL errors, 0 out-of-memory scenes, GM
+  `verdict=done`, resets 0; terrain 34.79 ms a frame, shadow 7.37 ms, refract
+  17.28 ms. The text below is the earlier `c4af4917` run (per-scene ms
+  table, frame dumps), kept for the per-scene comparisons.
 - The Pi 4 row is from main `c4af4917` (2026-10-22,
   `records/pi4/20261022-0308-glmark2-c4af4917/`, GM run
   `20261022-0308-GM-2e41f5e9`): the GM image of `cts-common.sh pi4 build`
@@ -568,12 +568,261 @@ picture against the `mali` column):
 | 32 | `[loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5` | - | - | refused: VS arithmetic | absent | 0 |
 | 33 | `[loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5` | - | - | refused: VS arithmetic | absent | 0 |
 
+## Mali: Verdin iMX95 on Zephyr (started by U-Boot)
+
+The Toradex Verdin iMX95 (i.MX 95, Mali-G310; module 0089, 8 GB, V1.1A) on
+the Mallow carrier, first session, 2026-11-25. Each image was staged by the
+module's Linux as a file on the eMMC's root file system, loaded by the
+module's own U-Boot at its prompt (`ext4load mmc 0:2 0xd0000000 <file>`,
+the md5 of the loaded bytes compared with the host's) and entered with
+`dcache off; icache flush; go 0xd0000000`, a person's session on the UART_3
+console (Mallow X11): the U-Boot route of `docs/standalone-boot.md`, typed by
+hand, not through `tools/board.sh imx95` and not from the boot command. The
+module ran Toradex's Reference Multimedia Image 7.8.0 (U-Boot
+2024.04-7.8.0+git.b7c747d8c084, System Manager build 574, commit cc7a8d2d);
+nothing in the boot partitions was changed. The images are those of
+`tools/probes/verdin_imx95/` and `driver/samples/zephyr/gl_test`
+(`-DYAKOGL_WERROR=ON`, display off), built from main `bd6cd44938a7`
+(`v0.1.0-3407-gbd6cd44938a7`) with the pinned `MALI_CSFFW`. All five runs
+ended by themselves and the board came back to its Linux login each time.
+The first five rows do not use the display (the 10.1" LVDS panel on X12). The
+next three rows use it: the probe `imx95_lvds_ids` of the display session of
+2026-11-27 (image built from main `472630df`), then the triangle and gl_test
+with the panel of board check 6 (images built from main
+`c71bf452d`, which contains the `FGSTCTRL.Force_Disable` stop of the
+FrameGen0 down (`2c46ac282`; Linux writes no FGSLR token at the disable);
+the image sha256s are in the records named in the rows), all started
+through the U-Boot prompt route of `docs/standalone-boot.md` as above. The
+last row is the one-shot of 2026-11-28 (main `92344e4d`).
+
+| Step | Image | Result | Image sha256 | Run | Record |
+|---|---|---|---|---|---|
+| WDOG3 resets the board | `imx95_wdog` | **PASS**: found `CS 0x00002900 TOVAL 0x00000400 (stopped)`, armed `rc 0 CS 0x000035e3 TOVAL 0x00001d4c timeout 60000 ms`; alive lines to 50 s, then U-Boot SPL's banner; U-Boot reports `LM Boot reason: fccu, origin: -1, errid: 19` | `c290dd1f6eb13d28` | 2026-11-25 01:24 JST | `records/verdin-imx95/20261125-0124-imx95_wdog-c290dd1f` |
+| What the System Manager tells the A55 agent (read only) | `imx95_scmi` | **PASS**: `imx95_scmi: PASS 146 facts, 2 answered with a status, 0 broken`; `imx95_scmi/check.sh`: `24 expected, 24 match, 0 differ, 0 missing; verdict PASS`; agent `2 AP-NS`, vendor `NXP` `IMX`, implementation `0x0000023e`; the GPU, display and camera domains off at entry; the PSCI reset at the end returns to U-Boot (`LM Boot reason: sw`) | `aa8869715ea2774a` | 2026-11-25 01:26 JST | `records/verdin-imx95/20261125-0126-imx95_scmi-aa886971` |
+| The GPU's identity after our power-on over SCMI | `imx95_ident` | **PASS**: `imx95_ident: PASS GPU_ID 0xac740001, SHADER_PRESENT 0x00000001, 1 of 9 mock.rs words differ` (the assumed `SHADER_PRESENT` was 0x3; `L2_FEATURES 0x07110306`, `TILER_FEATURES 0x00000809`, `MMU_FEATURES 0x00002830`, `AS_PRESENT 0xff`, `CORE_FEATURES 0x1`, `COHERENCY_FEATURES 0x0`); domain 14 on at perf level 2 (800 MHz), off again at the end | `9734aab313e3dcba` | 2026-11-25 01:27 JST | `records/verdin-imx95/20261125-0127-imx95_ident-9734aab3` |
+| The CSF firmware boots from our side | `imx95_fw` | **PASS**: `imx95_fw: PASS GLB 1.5.0, 8 groups, CS features 0x0007085f, suspend 21120/21120`; `MCU_STATUS 0 before, 1 after, booted in 21 us`; the file is the T6's (sha256 `a27847ea…405b`) | `3b1c3a4f1c9fb6a9` | 2026-11-25 01:29 JST | `records/verdin-imx95/20261125-0129-imx95_fw-3b1c3a4f` |
+| gl_test, the regression set, on the GL back end over our kernel side (read-back) | `gl_test` | **50 of 50 cases pass**: `gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; ...; 0 skipped ...); precompiled hits 0, compiler runs 529`, `gl_test: PASS`, `yk-record: 594b0201 00000001 00000000 00000000`; 166 kicks, 0 restarts, 0 tiler OOMs; `run over: PSCI SYSTEM_RESET at 15677 ms` | `7b3fd24ec664bd07` | 2026-11-25 01:35 JST | `records/verdin-imx95/20261125-0135-gl_test-7b3fd24e` |
+| The X12 LVDS path at reset (read only, DISPLAY on and off) | `imx95_lvds_ids` | **PASS**: `imx95_lvds_ids: PASS lvds csr 0x00000000 0x00000000 0x00000000 0x00000000, dpu id 0x21260400 (the dump's), LDB PLL and TPM5 permitted`; clocks 37/38/80/154 permissions 0xe0000000, 75 none; DISPLAY off at entry; display CSR +0x14/+0x18 reset values, +0x1C 0 (Linux writes 0x33); burst words 0x7fe00204 at reset; U2 (display clocks), U23, U26, U27 answered; U19 not used on X12 | `079c50c9ba66c113` | 2026-11-27 18:01 JST | `records/verdin-imx95/20261127-1801-imx95_lvds_ids-472630df` |
+| First triangle on the X12 LVDS panel, display down with FGSTCTRL Force_Disable | `examples/triangle` (`DISPLAY_X12_LVDS=y`) | **PASS, down returns 0** (main `c71bf452d`; board check 6, item vi95-panel-check6): `triangle: PASS`, the panel lit; the down stops FrameGen0 with `FGSTCTRL.Force_Disable` (with `FGENABLE` = 0), then gates the LDB clocks and turns the power off: `display down: 0`. The triangle holds 60 s before the down (`board: holding 60 s, then the reset`). Camera (`tailvision-imx95`, `rpicam-still`): the picture during the hold, and the panel dark after the down, through the reset and U-Boot. Not in the handoff text (in the record): image sha256, record name and JST time. | not in the handoff text (in the record) | 2026-12-02 (JST time not in the handoff text) | `records/verdin-imx95/<YYYYMMDD-HHMM>-triangle-c71bf452` (date and time not in the handoff text) |
+| gl_test with the panel lit, display down with FGSTCTRL Force_Disable | `gl_test` (`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y`) | **panel lit, down returns 0** (main `c71bf452d`; board check 6, item vi95-panel-check6): `gl_test: PASS` with the panel lit, `display down: 0`; the down is the triangle's (Force_Disable stops FrameGen0). gl_test holds the panel 30 s and then 0 s before the reset. The N/50 count and the camera's finding for gl_test are not in the handoff text (in the record; only the console's head and tail were saved, the full per-case console is in the bridge node's serial transcript). | not in the handoff text (in the record) | 2026-12-02 (JST time not in the handoff text) | `records/verdin-imx95/<YYYYMMDD-HHMM>-gl_test-panel-c71bf452` (date and time not in the handoff text) |
+| gl_test, one-shot from the eMMC root file system (read-back; `tools/board.sh imx95` refused, so typed by hand at the U-Boot prompt through the installed hook: `setenv yako_file /var/yakogl/<f>; run yako_mmc`, mmc 0:2, no saveenv), then the BBM record read back by a Zephyr reader image | `gl_test` (main `92344e4d`) | **50 of 50 cases pass**, `yk-record: 594b0201 00000001 00000000 00000000`, `run over: PSCI SYSTEM_RESET at 15513 ms`. The BBM GPR4..7 were cleared to 0 first (`imx95_bbm_clear: PASS`); after gl_test's PSCI reset `imx95_bbm_read: PASS record 594b0201 00000001 00000000 00000000`, equal to the console line (`yakogl-tools record --line`: `class=verdict kind=2 name=APP status=pass resets=absent`); the zeros also survived a Linux boot and reboot. The WDOG3 reset was not measured. `imx95_lvds_ids` after the one-shots: PASS. `tools/board.sh imx95 run` (`BOARD_BOOT=uboot-mmc`) refused with rc 3 before any change (`does not answer (ssh key login and sudo -n)`: the image has root and no sudo); its `uboot-mmc` route is on main since `7e77c5cb9` but has not run on the board yet (the board is off the farm, 2026-12-01). bootcmd, `fw_printenv` sha256 and both boot partitions' sha256 unchanged before and after | `b7e059e9…bcf` | 2026-11-28 00:15 JST | `records/verdin-imx95/20261128-0015-oneshot-92344e4d` |
+
+What these runs do not show:
+
+- The WDOG3 reset's effect on the BBM record is not measured (the PSCI reset
+  and a Linux reboot are, in the one-shot row). Linux cannot read the record
+  (no SCMI raw interface); the reader is a Zephyr image typed the same way.
+- `tools/board.sh imx95` has not run an image: it refused (rc 3, no sudo on
+  this image). The one-shot above was the hook's `yako_mmc` typed at the
+  prompt; the dEQP-GLES2 tree and the Slint cluster below were started from
+  U-Boot's boot command through the same installed hook's `yako_once`, armed
+  by hand over ssh without the runner. The direct route has not been tried.
+- The X12 panel shows our picture (the triangle and gl_test's colour bars,
+  camera-confirmed) and the display down works: at `c71bf452d` it returns 0,
+  FrameGen0 stopped by `FGSTCTRL.Force_Disable` with `FGENABLE` = 0, and the
+  camera shows the panel dark after the down. The values of check 6 not in
+  its handoff (image sha256s, record names, JST times, gl_test's N/50) are
+  in the records. The earlier -116 (main `14707e7e`) was history.
+
+### Mali: Verdin iMX95 glmark2-es2 (800x600 on the X12 panel)
+
+glmark2-es2 (`driver/samples/zephyr/glmark2`, `verdin_imx95/mimx9596/a55`, its
+`boards/verdin_imx95_mimx9596_a55.conf`, the panel on) from main `45cc999e`,
+2026-12-03 23:48 JST (glmark2 upstream `22c527cb`, CSF firmware sha256
+`a27847ea11f8efb3`), no source or conf change. Each image was staged on the
+eMMC's root file system (sha256 checked on the board after dropping the page
+cache) and started by U-Boot through the one-shot hook (`fw_setenv yako_file
+…; fw_setenv yako_once 1`, `yako_src=mmc`: `ext4load mmc 0:2` and `go`), as
+the dEQP rows below document; `bootcmd` and the boot partitions were not
+written, and after the runs `yako_once` is empty and `yako_file` is back to
+`row.bin`. `tools/board.sh` did not drive the runs. Run 1 used the default 33
+entries (image sha256
+`954dcaeed17865f228623fc3fab9ab10ed79991ce16c2e069d348fbaacad0ceb`). Run 2
+used the default list without terrain, set at build time by
+`CONFIG_GLMARK2_ARGS` in an extra conf file outside the tree (`-DEXTRA_CONF_FILE`,
+copied into the record; image sha256
+`6d614d76efb49b53eecd7fc02264bed1414b4929ff1c704df02e9a70e6d79965`).
+
+**Score 46**, from run 2, and it covers **32 scenes, not 33**: 27 ran, 5
+failed (refused at glCompileShader), 0 unsupported, 0 GPU resets, 0 GL errors
+recorded, 0 draws refused. The console then printed `glmark2: FAIL rc=-5`
+(the failed scenes), `verdin_imx95: display down: 0 after 0 flip(s)` after
+`FrameGen0 stopped after 10400 us (105 polls): FGENSTS 0`, then `board: run
+over: PSCI SYSTEM_RESET at 316462 ms` (316 s of the image's 1200 s). Against
+the run at main `e9ba85af` (2026-12-02, score 45, 26 ran and 6 refused):
+jellyfish now runs (51 FPS) and shadow runs at 48 FPS instead of 3 (the slow
+`textures` step of #23453 is gone: 27 us a frame), both from the shared Mali
+compiler and back-end work since then. The five refusals are phong, cel, bump
+height, ideas and refract. Scenes 1-22 gave the same figures in both runs.
+
+Terrain is left out of the total because it still has no end line (run 1):
+three of its fragment shaders are refused at glCompileShader, glmark2 raises
+16 GL errors 0x501 in glGetAttribLocation/glGetUniformLocation, then takes a
+NULL data abort (FAR 0) in `Mesh::render_vbo` (mesh.cpp:575, called from
+terrain-renderer.cpp:54; addr2line on the image's `zephyr.elf`),
+`ZEPHYR FATAL ERROR 0: CPU exception on CPU 0`, the image halts and WDOG3
+resets the board (U-Boot: `LM Boot reason: fccu`); Linux came back. The
+default 33-scene list therefore never prints a score. The NanoPC-T6's Linux
+run aborts in terrain the same way.
+
+The light scenes stay capped at 51 FPS (about 19.6 ms a frame, the panel's
+flip rate): the score is limited by the display, not the GPU. The camera (28
+pictures, judged by eye) has at least one picture of every scene that draws,
+all correct, none black or torn: build (horse), texture (crate), shading
+gouraud and blinn-phong-inf (the blue-lit cat, smooth and with a specular
+highlight: the first camera pictures of the shading scenes), bump high-poly
+and normals (lit asteroid, normal-map detail), effect2d (Linaro logo as edges,
+then blurred), pulsar (colour-graded quads), desktop blur and shadow (Tux
+windows over a blurred background, with drop shadows), buffer (waving grid),
+jellyfish (on its blue gradient, the last frame held on the panel after
+terrain halted run 1), shadow (horse with its shadow on the floor),
+conditionals, function and loop (rotating patterned planes). Colours cannot
+be judged from the stills (exposure, reflections on the panel glass). The
+console still prints `E: invalid file name!!` (unexplained, an observation).
+The refusal reasons are the online compiler's, the shared Mali compiler
+work's, not new defects.
+
+Record `records/verdin-imx95/20261203-1448-glmark2-45cc999e` (both consoles
+whole from U-Boot to the end, `images.sha256`, the run 2 conf; the pictures
+and their scene log in the sibling `.camera/` directory), redacted
+(`tools/cts/imx95-redact-check.py --check`: clean). The earlier runs' records
+are `records/verdin-imx95/20261202-1336-glmark2-e9ba85af` and
+`records/verdin-imx95/20261128-0813-glmark2-92344e4d`.
+
+| # | Scene | Verdin iMX95 | NanoPC-T6 (#33, 11-11) |
+| ---: | --- | --- | --- |
+| 1 | `[build] use-vbo=false` | 39 FPS (25.756 ms) | refused |
+| 2 | `[build] use-vbo=true` | 51 FPS (19.658 ms) | refused |
+| 3 | `[texture] texture-filter=nearest` | 51 FPS (19.796 ms) | refused |
+| 4 | `[texture] texture-filter=linear` | 51 FPS (19.791 ms) | refused |
+| 5 | `[texture] texture-filter=mipmap` | 51 FPS (19.780 ms) | refused |
+| 6 | `[shading] shading=gouraud` | 51 FPS (19.703 ms) | refused |
+| 7 | `[shading] shading=blinn-phong-inf` | 51 FPS (19.697 ms) | refused |
+| 8 | `[shading] shading=phong` | refused: FS operand form (a lane alone first in a sum, a uniform first) | refused |
+| 9 | `[shading] shading=cel` | refused: FS operand form (a lane alone first in a sum, a uniform first) | refused |
+| 10 | `[bump] bump-render=high-poly` | 51 FPS (19.765 ms) | refused |
+| 11 | `[bump] bump-render=normals` | 51 FPS (19.684 ms) | refused |
+| 12 | `[bump] bump-render=height` | refused: FS texture look-up beside another | refused |
+| 13 | `[effect2d] kernel=0,1,0;1,-4,1;0,1,0;` | 51 FPS (19.700 ms) | refused |
+| 14 | `[effect2d] kernel=1,1,1,1,1;…` | 51 FPS (19.673 ms) | refused |
+| 15 | `[pulsar] light=false:quads=5:texture=false` | 51 FPS (19.928 ms) | refused |
+| 16 | `[desktop] …effect=blur…` | 45 FPS (22.566 ms) | refused |
+| 17 | `[desktop] effect=shadow:windows=4` | 46 FPS (22.195 ms) | 1042 (the only T6 scene that ran) |
+| 18 | `[buffer] …map:interleave=false` | 29 FPS (34.737 ms) | refused |
+| 19 | `[buffer] …subdata:interleave=false` | 34 FPS (29.807 ms) | refused |
+| 20 | `[buffer] …map:interleave=true` | 31 FPS (33.145 ms) | refused |
+| 21 | `[ideas] speed=duration` | refused: FS operand form | refused |
+| 22 | `[jellyfish] <default>` | 51 FPS (19.746 ms; newly runs, refused at `e9ba85af`) | refused |
+| 23 | `[terrain] <default>` | no frame time: refused at glCompileShader (FS arithmetic other than + - *, then FS texture look-up beside another in two shaders), GL error 0x501 x16, then a NULL data abort in glmark2 `Mesh::render_vbo` (mesh.cpp:575 from terrain-renderer.cpp:54), no end line, image halted, WDOG3 reset (run 1) | refused, then glmark2 abort |
+| 24 | `[shadow] <default>` | 48 FPS (20.913 ms; 3 FPS at `e9ba85af`, #23453) | refused |
+| 25 | `[refract] <default>` | refused: FS texture look-up beside another | refused |
+| 26 | `[conditionals] fragment-steps=0:vertex-steps=0` | 51 FPS (19.657 ms) | refused |
+| 27 | `[conditionals] fragment-steps=5:vertex-steps=0` | 51 FPS (19.627 ms) | refused |
+| 28 | `[conditionals] fragment-steps=0:vertex-steps=5` | 51 FPS (19.656 ms) | refused |
+| 29 | `[function] fragment-complexity=low:fragment-steps=5` | 51 FPS (19.637 ms) | refused |
+| 30 | `[function] fragment-complexity=medium:fragment-steps=5` | 51 FPS (19.627 ms) | refused |
+| 31 | `[loop] fragment-loop=false:…` | 51 FPS (19.639 ms) | refused |
+| 32 | `[loop] fragment-uniform=false:…` | 51 FPS (19.641 ms) | refused |
+| 33 | `[loop] fragment-uniform=true:…` | 51 FPS (19.630 ms) | refused |
+| | **Total** | **46** at `45cc999e` (32 scenes, run 2: 27 ran, 5 refused; terrain left out; 45 at `e9ba85af`, 46 at `92344e4d`) | no score (one scene with a frame rate) |
+
+The module's own Linux and U-Boot, read on the first run's night, 2026-11-28
+(read only): the stock Linux drives the G310 with `mali_kbase` r50p0
+(`arch 10.12.7 r0p0`)
+and the LVDS panel at 1280x800 (71.1 MHz from `ldbpll` 497.7 MHz); its
+kernel has no kexec; `fuse read 2 2 2` gives `00000000 00000080`; DRAM is
+0x90000000 + 0x70000000 and 0x100000000 + 0x180000000; the eMMC's boot
+areas are 31.5 MiB each.
+
+### Verdin iMX95: dEQP-GLES2, the whole tree
+
+The 76 rows of `tools/cts/mali-gles2-tree.txt` (the NanoPC-T6's rows), one
+image per row, built by `tools/cts/imx95-deqp-images.sh` from origin/main
+`49dea89a0` (image build string `49dea89a0`, `-DYAKOGL_WERROR=ON`, the pinned
+`MALI_CSFFW`, stage 1 `tools/cts/deps-env.sh --build DEQP_WORK --board
+verdin_imx95`); main then held trains 4, 5a and IVS. Each image was staged by
+the module's Linux as `/var/yakogl/row.bin` on the eMMC's root file system
+(md5 against the host's), and the module's U-Boot started it through the
+installed one-shot hook (`yako_once`, `yako_src=mmc`: `ext4load mmc 0:2
+0xd0000000`, `dcache off; icache flush; go 0xd0000000`). There was one reboot
+per row; the boot partitions and `bootcmd` were not written, and the U-Boot
+environment after the session equalled the one before. The verdicts are from
+the UART_3 console (the BBM record cannot be read under the module's kernel),
+saved for every row through the serial bridge from before the reboot to the
+Linux login, read with the leased console's MCP `serial_read` (the task ran
+on a machine with no direct TCP route to the bridge); each row's console was
+cut from U-Boot SPL to the next boot's autoboot line and redacted with
+`tools/cts/imx95-redact-check.py --fix`. `tools/cts/imx95-gles2-analyze.sh`
+made the six slices (S1a, S1b, S2, S3a, S3b, S4) and ran its seven stages
+(all ok), and `tools/mali/refusal-rank.py` ranked the refusals. The previous
+whole tree, at `eea792067` (2026-11-28/29), had 12,545 pass, 4,172 fail, 445
+not supported and 3 quality warnings; the first, at `e63ab28e`
+(2026-11-24/25), 11,435, 5,233, 494 and 3.
+
+| Step | Image | Result | Build | Run | Record |
+|---|---|---|---|---|---|
+| dEQP-GLES2, the whole tree: 76 rows, one image per row | `vi95_deqp` (`driver/samples/zephyr/deqp`, `verdin_imx95/mimx9596/a55`) | **76 of 76 images reached their `deqp: done` line** (`complete=1`, and `deqp: summary: N cases begun, N with a result, 0 without` in every row; 17,368 begun, 0 without a result). Of the must-pass list's 17,165 cases, **13,908 pass, 2,889 fail, 365 are not supported and 3 end in a quality warning**, 0 lost (+1,363 pass, -1,283 fail, -80 not supported against `eea792067`). Every row reset the board itself (`verdin_imx95: board: run over: PSCI SYSTEM_RESET at N ms`; the longest was T6S2R06 at 65,940 ms of the 600 s lifetime), with `yakogl: draws refused 0`, `osal(mali): restarts 0` and `tiler OOMs 0 grown, 0 with no chunk` in every row. There was no WDOG3 reset, no lifetime end and no hang (`LM Boot reason: sw` after every image), and the module came back to its Linux each time. T6S2R06's first capture lost bytes mid-line (285 result lines for a summary of 288); the row was run once more and that run, 288 of 288, is the one counted. The filters ran 17,368 cases (14,109 pass, 2,891 fail, 365 not supported, 3 warnings); the 203 outside the must-pass list: 201 pass, 2 fail (`random.all_features.fragment.16` and `.56`, as before) | origin/main `49dea89a0` | 2026-12-02 21:28 UTC to 2026-12-03 00:31 UTC (2026-12-03 06:28 to 09:31 JST) | `records/verdin-imx95/20261202-2127-deqp-gles2-49dea89a` (`raw/<label>.raw`: the 76 consoles; `sessions/*`: the six sessions; `analysis/`: the analyze chain's output; `refusal-rank.md`) |
+
+Per slice of the filters (pass / fail / not supported / warning of the cases
+run): S1 4,551 / 608 / 34 / 3 of 5,196; S2 4,301 / 571 / 0 / 0 of 4,872;
+S3 2,778 / 1,395 / 306 / 0 of 4,479; S4 2,479 / 317 / 25 / 0 of 2,821.
+
+First refusal per must-pass case (`tools/mali/refusal-rank.py` over the six
+slices: 3,213 cases whose first refused compile or link is that text, 227
+texts as the console prints them cut at the OSAL's 256-byte line; the full
+table is `refusal-rank.md` in the record). The top 13, each text shortened
+here (stage vs / fs / both), with the count at `eea792067`:
+
+| Cases | At `eea792067` | Refusal |
+|--:|--:|---|
+| 1,067 | 1,419 | arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) (both) |
+| 577 | 972 | a gl_FragColor lane other than the varying's own lane or a constant (fs) |
+| 177 | 256 | a constant product in a shape Mesa's algebraic rules move or fold (vs) |
+| 174 | 198 | a texture coordinate other than a vec2 varying read whole or two constants (fs) |
+| 149 | 116 | a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane (fs; the text at `eea792067` ended at "int") |
+| 110 | 116 | a fused multiply-add other than a matrix product's (vs) |
+| 85 | 132 | a fragment varying load or conversion of a form no reference draws (fs) |
+| 71 | 68 | an integer or boolean value (both; 68 fs at `eea792067`) |
+| 69 | 103 | control flow (if, a loop, a return before the end) (both) |
+| 67 | 59 | a texture look-up other than texture2D(sampler2D, coordinate) (fs) |
+| 63 | 61 | a vertex shader texture look-up other than 2D or cube at a level (vs) |
+| 61 | 117 | a loop in a vertex shader (vs) |
+| 56 | 83 | a fragment shader that mixes highp and mediump or lowp float values (fs) |
+
+Six texts block 100 or more cases each (the first six rows; ten at
+`eea792067`). The fragment constant product fell from 103 to 22.
+
+### Verdin iMX95: the Slint cluster on the X12 panel
+
+`examples/slint` (Slint's FemtoVG renderer over YakoGL, the shaders compiled
+on the board) for `verdin_imx95/mimx9596/a55`, built from origin/main
+`e921c875` with no source change (`-DYAKOGL_WERROR=ON`, the pinned
+`MALI_CSFFW`; the Slint compiler took Noto Sans Light, Regular and SemiBold
+through `SLINT_FONT_PATH`). There are two images. The example's default
+1024x600 window is copied by the board layer to the panel's top-left. The
+panel's own 1280x800 is set at build time with
+`-DCONFIG_SLINT_WINDOW_WIDTH=1280 -DCONFIG_SLINT_WINDOW_HEIGHT=800`, and that
+window is scanned in place (one buffer). The example's first-frame check
+holds reference points for the 1024x600 design only, so it runs only in the
+first image. Each image was staged by the module's Linux under `/var/yakogl/`
+(md5 checked) and started by the module's U-Boot through the installed
+one-shot hook of `tools/board.sh imx95` (`yako_once`, `yako_src=mmc`: `ext4load
+mmc 0:2`, `go 0xd0000000`), armed by hand over ssh as for the dEQP tree. The
+boot partitions and `bootcmd` were not written. The verdicts are from the
+UART_3 console; the pictures are from the camera, which sees the panel
+rotated by 180 degrees.
+
+| Step | Image | Result | Image sha256 | Run | Record |
+|---|---|---|---|---|---|
+| The cluster at 1024x600, copied to the X12 panel | `examples/slint` | **PASS**: all 36 FemtoVG programs (72 shaders) compiled and linked, with no `glCompileShader` or `glLinkProgram` refusal; `display up: 1280x800 XRGB8888 …, FrameGen0 in sync after 49800 us`; `slint: check PASS (tolerance 1 per channel)` (the 5 points within 1 of the AM62P's, 0 sentinel pixels left, 0 of 8192 guard-row pixels changed, crc32 `0x0140cfad`; the NanoPC-T6 had `0xec78d0d0`, a fingerprint, not a verdict), `yakogl: draws refused 0`, `slint: PASS`. 92 frames in 10,057 ms (109.3 ms per frame, each frame copied into the screen buffer). Camera: the cluster (speedometer at 57 km/h, the Slint logo, ODO/TRIP, the fuel bar, tachometer, D2, READY) in the window at the panel's top-left. `display down: -116` (known), `run over: PSCI SYSTEM_RESET at 74216 ms`, back to Linux | `eae187d17fa41990` | 2026-11-29 15:27 JST | `records/verdin-imx95/20261129-1526-slint-e921c875` (`console-w1024.txt`) |
+| The cluster at the panel's 1280x800, scanned in place | `examples/slint` (`SLINT_WINDOW` 1280x800) | **PASS**: the same 36 programs, no refusal; `slint: first-frame check skipped` (by design at this size), `yakogl: draws refused 0`, `slint: PASS`. 164 frames in 10,036 ms (61.0 to 61.7 ms per frame). Camera: the cluster filling the panel (70 km/h, 2.8 x1000 rpm, D3, READY, the Slint logo). `display down: -116`, `run over … at 73810 ms`, back to Linux | `57f98b0d753bab2d` | 2026-11-29 15:32 JST | same record (`console-w1280.txt`) |
+
 ## Mali: NanoPC-T6 on Zephyr (by kexec)
 
 Zephyr images started out of the board's Armbian by kexec
 (`driver/tools/kexec-zephyr/nanopc-t6.sh`) and judged against the predicted
-record (`driver/tools/kexec-zephyr/t6-verdict.sh`). A development result: the
-sign-off form (U-Boot starting the image) has not run. The steps Z1 to Z4,
+record (`driver/tools/kexec-zephyr/t6-verdict.sh`). A development result;
+the runs by U-Boot's `go` are in the next section. The steps Z1 to Z4,
 their predicted records and the result of Z1's first half (`t6_hello`,
 2026-10-19) are in `driver/docs/nanopc-t6-mali.md`; a step gets its row
 here when it has run. The rows after Z4 are gl_test, the dEQP-GLES2 tree
@@ -590,7 +839,7 @@ record screen on the capture unit's pictures
 | Z3: the firmware boots | `t6_fw` | **PASS**, `VERDICT t6_fw PASS`: `t6_fw: Z3: rc 0 step 0, 4 ms`, `t6_fw: PASS` | `v0.1.0-986-g988639752` (main `988639752`) | 2026-11-12 11:41 JST | `records/nanopc-t6/20261112-114132-t6` |
 | Z4: one frame submitted from our kernel side | `t6_submit` | **PASS**, `VERDICT t6_submit PASS`: `t6_submit: Z4h: target red 2048 blue 2048 fill 0 other 0 of 4096 pixels`, `t6_submit: PASS` | `v0.1.0-1045-gef86672bf` (main `ef86672bf`) | 2026-11-12 16:42 JST | `records/nanopc-t6/20261112-1642-t6_submit-9dabc1c7` |
 | gl_test, the regression set, on the GL back end over our kernel side | `gl_test` | **50 of 50 cases pass**: `gl_test: all: 0 of 50 cases failed (50 passed; 0 timed out; ...)` | `v0.1.0-1780-g9ad07f55f` (main `9ad07f55f`) | 2026-11-16 02:54 JST | `records/nanopc-t6/20261116-0254-gl_test-6e41d680` |
-| dEQP-GLES2, the whole tree: the 76 rows of `tools/cts/mali-gles2-tree.txt`, one image per row (`tools/cts/t6-deqp-images.sh`) | `t6_deqp` | **76 of 76 images reached their `deqp: done` line**; of the must-pass list's 17,165 cases 6,644 pass, 9,545 fail, 973 are not supported, 3 end in a quality warning | `v0.1.0-2217-gde2f2c103` (main `de2f2c103`) | 2026-11-17 21:11 to 22:36 JST | `records/nanopc-t6/20261117-2111-T6S1R01-5660b27f` to `records/nanopc-t6/20261117-2235-T6S4R08-636f18f5`, one per row |
+| dEQP-GLES2, the whole tree: the 76 rows of `tools/cts/mali-gles2-tree.txt`, one image per row (`tools/cts/t6-deqp-images.sh --run`, unattended) | `t6_deqp` | **52 of 76 rows ran to their `deqp: done` line with a whole console; 18 more reached it with lost console lines (the adapter's silent link, #11686), 5 ended without it (3 hang, 2 reset), and row T6S1R20 did not run: the board did not come back after its jump and has been unreachable since**. Of the must-pass list's 17,165 cases 12,948 pass, 3,856 fail, 358 are not supported, 3 end in a quality warning; 834 of the failures are cases with no result line in any capture (Lost: T6S1R20 336, T6S1R05 146, T6S1R19 103, T6S2R03 96, T6S4R05 52, others 101), so the pass count is a lower bound. 3,358 must-pass cases have a refused shader compile or link as their first refusal (60 texts; 9,482 on 2026-11-17). Each row was run again until its console was whole, and a case takes its result from the cleanest capture that has it (242 run directories for 76 rows) | build `effdee0f6` (main `effdee0f6`) | 2026-12-01 21:09 to 2026-12-02 03:13 UTC | `records/nanopc-t6/20261201-2110-T6S1R01-f03ae4a8` to `records/nanopc-t6/20261202-0251-T6S1R20-47949d61`, one per row (the other row runs: `records/nanopc-t6-attempts/`) |
 | The triangle on HDMI: the first show adopts the screen Linux left (1920x1080, a 1024x600 window) | `examples/triangle` | **PASS**: `triangle: check PASS (every pixel read back)`, `triangle: PASS`; 0 of 614,400 pixels wrong, 0 of 23 glReadPixels points differ; the triangle is on 10 pictures of the capture unit | `v0.1.0-3106-g79cf24481` (PR #7016), sha256 `64aead21790f1b13` | 2026-11-23 19:27 JST | `records/nanopc-t6/20261123-1927-triangle-7016-64aead21` |
 | glmark2 on HDMI, two scenes (`-b build -b shading`, 800x600): the first double-buffered image, the flip | `driver/samples/zephyr/glmark2` | **PASS**: `glmark2: score 119: 2 scenes ran, 0 failed, 0 unsupported (2 list entries): window 800x600, shown yes, GPU resets 0`, `glmark2: PASS`, `board: screen state 1, 2400 flips`; 0 GL errors, 0 draws refused; the horse and the cat are on the pictures. The score is the display's flip rule (two flips per 60 Hz frame), not the GPU's speed | `v0.1.0-3108-g24e03e6ea` (PR #7016), sha256 `a11fab031a882409` | 2026-11-23 19:49 JST | `records/nanopc-t6/20261123-1949-glmark2-7016-a11fab03` |
 | The Slint cluster on HDMI (1024x600, one window shown in place, shaders compiled on the board) | `examples/slint` | **PASS**: `slint: check PASS (tolerance 1 per channel)`, `slint: PASS`; the five points are within 1 of the AM62P's, 0 sentinel pixels left, 0 of 8192 guard-row pixels changed, FINGERPRINT crc32 `0xec78d0d0`, 0 draws refused; the cluster is on the pictures. 252 frames in 10,017 ms (39.7 ms per frame, 25 per second): where the time goes is not measured yet (#11132) | `v0.1.0-3115-gc4927ee12` (#11130), sha256 `274aa9cfbe70f572` | 2026-11-23 20:10 JST | `records/nanopc-t6/20261123-2010-slint-11130-274aa9cf` |
@@ -683,7 +932,7 @@ record screen on the capture unit's pictures
   later). The model, the record and the verdict were corrected from that
   run, and the drain was added to measure the publish, before this run.
 - gl_test: the image (`driver/samples/zephyr/gl_test`,
-  `main_nanopc_t6.c`) is the library as a product has it: the GL core,
+  `main_mali.c`, then `main_nanopc_t6.c`) is the library as a product has it: the GL core,
   the in-process shader compiler and the Mali back end on the Zephyr
   OSAL over our own kernel side (the driver Z4 ran, no panthor), with
   the board's firmware file embedded (282624 bytes, sha256
@@ -706,26 +955,96 @@ record screen on the capture unit's pictures
   "no memory" (issue #6757). That was corrected (#6764) before this
   run.
 - Next: the dEQP-GLES2 image on Zephyr, then the display.
-- dEQP-GLES2: every image ran its row's cases to the `deqp: done` line and
-  the board came back to Armbian after each. The rows' filters also select
-  203 cases that are not in the must-pass list (184 pass, 19 fail), so the
-  images ran 17,368 cases.
-- dEQP-GLES2: 6,644 of the must-pass cases pass, 9,545 fail, 973 are not
-  supported and 3 are quality warnings; none ends in ResourceError. The tree
-  on Armbian above is from a later commit (main `8ff01055`: 10,950 Pass,
-  5,706 Fail, 506 NotSupported); this Zephyr tree has not been rerun since
-  `de2f2c103`.
-- dEQP-GLES2, the 9,564 failures (the 19 outside the must-pass list
-  included) by their result text: 9,482 are a shader compile or a program
-  link that failed, the online compiler's refusals by name (10,489 refused
-  compiles of 40 texts; the two most frequent are "an integer or boolean
-  value", 3,023, and "a `gl_FragColor` lane other than the varying's own lane
-  or a constant", 1,768). The other 82: `GL_INVALID_OPERATION` at the end of
-  `LightAmountTest` 18, "Got invalid error" 14, "Image comparison failed" 13,
-  an error at `glDrawElements` 11, "Failed to retrieve uniform location" 10,
-  `GL_INVALID_OPERATION` at a draw 8, "got invalid value" 4, "expected
-  GL_TRUE" 3, 1 without a text. The picture on the screen was not checked:
-  the images draw to their own surface and read it back.
+- dEQP-GLES2, the run of 2026-12-01/02 (main `effdee0f6`, every image built
+  from it, run by `t6-deqp-images.sh --run` without `T6_HAND`, the console
+  from the farm's RFC 2217 adapter): the helper tools `kexec_zephyr` and
+  `mmio_rd` were built on the board (no aarch64 compiler on the host; the
+  Zephyr SDK's bare-metal gcc does not link them). The adapter's link goes
+  silent in the middle of a row (#11686); the capture then drops and opens
+  the link again, which takes about 30 s, so the end of a row of at most
+  30 s is often lost, and the adapter sometimes refuses a new connection
+  (`REFUSED: cannot connect`, the row is not started). 52 rows have a whole
+  console; each of the other rows was run up to six times and every case
+  takes the status of the cleanest capture that has one. 834 must-pass
+  cases have no result line in any capture and count as failures here.
+  T6S1R20 (`texture.wrap.*`) jumped at 2026-12-02 02:51 UTC and the board
+  never came back (no Armbian after 803 s, the debug console silent, ssh
+  banner timeout); T6S1R19 (same group) has no end line in its capture after 240
+  results. Nobody could cut the power, so the tree stops there. 3 rows have
+  no end line in their best capture (T6S1R19, T6S2R03, T6S3R17 hang) and 2
+  a reset (T6S1R12, T6S4R06). Compared with 2026-11-17 (6,644 pass, 9,545
+  fail, 973 not supported, 3 quality warnings) the pass count is 6,304
+  higher and the refusals 6,124 fewer.
+- dEQP-GLES2, the first refusal of each must-pass case (`python3 -I
+  tools/mali/refusal-rank.py records/nanopc-t6`): 3,358 cases in 60 texts.
+  The top ones: "arithmetic other than +, -, * ..." 1,062; "a gl_FragColor lane
+  other than the varying's own lane or a constant" 686; "a fragment shader
+  operand of a form or in a place no reference draws" 224; "a constant
+  product in a shape Mesa's algebraic rules move or fold" (vs 170);
+  "a texture coordinate other than a vec2 varying read whole or two
+  constants" 160; "an integer or boolean value" 145; "a mediump fragment
+  shader uniform other than ..." 143; "a fused multiply-add other than a
+  matrix product's" 91; "a fragment varying load or conversion of a form no
+  reference draws" 79; "a loop in a vertex shader" 67; "a texture look-up
+  other than texture2D(sampler2D, coordinate)" 67; "control flow" 67. The
+  console carries 256 bytes of a refusal's text, so a few long texts end in
+  the middle of a word and a capture that lost lines leaves 10 or so garbled
+  texts of one case each.
+
+## Mali: NanoPC-T6 on Zephyr (by U-Boot's `go`)
+
+The same images read from the eMMC and started by U-Boot's `go`, with no
+Linux before them (`driver/tools/uboot-t6/prompt-go.sh`: the tool types the
+commands at the U-Boot prompt), judged by `t6-verdict.sh` with
+`T6_ROUTE=uboot`. A development result too: U-Boot starting the image by
+itself, with nothing typed, has not run. Not run on this route: gl_test,
+the dEQP-GLES2 tree, glmark2 and Slint. After the reset at the end of the
+two display runs the UART reader saw no Linux login (the network UART
+adapter's stream stopped); the tool proved the reboot over ssh by a new
+boot id.
+
+| Step | Image | Result | Build | Run | Record |
+|---|---|---|---|---|---|
+| Z1, first half: the counter | `t6_hello` | **PASS**, `VERDICT t6_hello PASS`: `t6_hello: PASS: counted 10 s in 10004 ms` | `v0.1.0-3259-g3dd1795214` | 2026-11-24 10:34 JST | `records/nanopc-t6/20261124-103406-t6-uboot-go` |
+| Z1, second half: the GPU power-on | `t6_gpu` | **PASS**, `VERDICT t6_gpu PASS`: `t6_gpu: PASS: GPU_ID 0xa8670005, L2 ready, 19 ms` | `v0.1.0-3259-g3dd1795214` | 2026-11-24 10:38 JST | `records/nanopc-t6/20261124-103839-t6-uboot-go` |
+| Z2: AS0 and a cache flush | `t6_mmu` | **PASS**, `VERDICT t6_mmu PASS`: `t6_mmu: PASS: AS0 on TRANSTAB 0x0000000010028000, three cache flush round trips, 13 ms` | `v0.1.0-3259-g3dd1795214` | 2026-11-24 10:40 JST | `records/nanopc-t6/20261124-104043-t6-uboot-go` |
+| Z3: the firmware boots | `t6_fw` | **PASS**, `VERDICT t6_fw PASS`: `t6_fw: PASS` | `v0.1.0-3259-g3dd1795214` | 2026-11-24 10:49 JST | `records/nanopc-t6/20261124-104930-t6-uboot-go` |
+| Z4: one frame submitted from our kernel side | `t6_submit` | **PASS**, `VERDICT t6_submit PASS`: `t6_submit: PASS` | `v0.1.0-3259-g3dd1795214` | 2026-11-24 10:51 JST | `records/nanopc-t6/20261124-105135-t6-uboot-go` |
+| D9: the display from cold, 1920x1080, the four-colour pattern | `t6_cold` | **PASS**, `VERDICT t6_cold PASS`: `t6_cold: chain rc 0 in 63 ms`, 60 frames in 999961 us, `HPD 1` after the 90 s hold, `t6_cold: PASS: Esmart0 of VP0 shows 0x10020000, frames run, no underflow, no bus error`; the pattern is on the capture unit's pictures | `v0.1.0-3328-g30aca2e5ea` | 2026-11-24 21:21 JST | `records/nanopc-t6/20261124-212159-t6-uboot-go` |
+| D9: the triangle on HDMI; no picture to adopt (stop 4), so the first show runs the cold chain | `examples/triangle` | **PASS**, `VERDICT triangle PASS`: `board: chain rc 0 in 64 ms`, `triangle: check PASS (every pixel read back)`, `triangle: PASS`; 0 wrong pixels, 0 of 23 glReadPixels points differ; the triangle is on the capture unit's pictures | `v0.1.0-3332-gd80ec98fce` | 2026-11-24 21:13 JST | `records/nanopc-t6/20261124-211350-t6-uboot-go` |
+
+## Vivante: STM32MP257F-DK (GC8000) on Zephyr (one-shot off the card's U-Boot)
+
+The DK's images (`stm32mp257f_dk/stm32mp257fxx/a35`, `-DYAKOGL_WERROR=ON`)
+loaded and started by ST's own U-Boot through the runner-owned `preboot` of
+`tools/board-stm32mp2.sh`, one boot each; the card's environment is put back
+afterwards. A bring-up result, not the sign-off (the boot from the DK's own
+storage through `tools/board.sh`, P10, has not run). The USART2 text was read
+through connected's serial tools (`MP2_NO_CONSOLE=1`) and judged by
+`tools/probes/stm32mp257f_dk/verdict/dk_verdict.py` and the runner's `judge`.
+The steps, their expected lines and the findings are in
+`docs/notes/stm32mp257f-dk-bringup.md`. The GPU reads model 0x8000, revision
+0x6205, product 0x80003, customer 0x15; every boot's BL2 reset reason was a
+warm SYSRST or IWDG1 one, never a supply event.
+
+| Step | Image | Result | Build | Run | Record |
+|---|---|---|---|---|---|
+| 1 return trial: banner, PSCI reset, back in ST's Linux | `mp2_hello` | **PASS**: `verdict=done rc=0`, back after 47 s | `e07d066a` | 2026-11-21 | `20261121-1054-mp2_hello-405d515b` |
+| 2 return trial: a hang caught by OP-TEE's SMC watchdog | `mp2_hello` (`CONFIG_MP2_HELLO_HANG=y`) | **PASS**: `verdict=watchdog_reset rc=0` (BL2: `IWDG1SYSRSTF`), back after 89 s | `e07d066a` | 2026-11-21 | `20261121-1055-mp2_hello_hang-832dda7e` |
+| 3 board layer and the OP-TEE watchdog armed | `mp2_identify` | **PASS**: `verdict=done rc=0`, `mp2_identify: PASS: watchdog armed (32 s), 3 PETs`, back after 59 s | `e07d066a` | 2026-11-21 | `20261121-1058-mp2_identify-58f413f3` |
+| 4 GPU power and identity | `mp2_gpu` | **PASS**: `mp2_gpu: verdict PASS model=0x8000 rev=0x6205 product=0x80003 eco=0x0 customer=0x15 intr=ok idle=ok` (`HI_INTR_ENBL` reads back 0xffffffff, reset reaches idle); the first run (`20261121-1059-mp2_gpu-e0ee66cb`) `verdict=failed rc=4`, fixed by `2da6568d` (the RCC reset) | `e07d066a` (image from the source of `2da6568d`) | 2026-11-21 | `20261121-1107-mp2_gpu-9e520020` |
+| 5 a fence retires and its interrupt arrives | `gc_fence` | **PASS**: `gc_fence: fence 1 irqs 1 elapsed 4169 us irq-latency 21 us`, SPI 183 `route=ours`; runner rc=6 from its own post-cycle fault (stale card device after the reboot), the board was fine | `6612c6cb` | 2026-11-21 | `20261121-1855-gc_fence-55ae8385` |
+| 6 a clear reads back through the resolve engine | `gc_clear` | **PASS**: `gc_clear: 256x128 wrong pixels 0 (clear 1 0, clear 2 0, guard 0)`, back after 45 s | `6612c6cb` | 2026-11-21 | `20261121-1859-gc_clear-e1a37b77` |
+| 7 the first triangle: three-apex read-back | `gc_triangle` | **PASS**: `gc_triangle: PASS (0 failing checks)`, all five checks PASS, back after 44 s | `8fe07a2a` | 2026-11-23 | `20261123-0451-gc_triangle-250f61d4` |
+| 8 GL core, `gl_test` case 1 (`uniform`) only | `gl_test` (`CONFIG_GL_TEST_MP2_SET_HEAD=y`) | **PASS**: `gl_test: case 1 uniform: PASS` (10 checks), back after 57 s; no `gl_test: all:` tally line (the one-case image prints none) | `8fe07a2a` | 2026-11-23 | `20261123-0454-gl_test_case1-ed1e6361` |
+
+- Q1, Q6 and Q8 are read: customer 0x15, `CNTFRQ_EL0` 40 MHz, U-Boot hands
+  over at EL2 with the MMU and caches off.
+- Not yet run: the gl_test regression set (P9), the dEQP-GLES2 sweep with the
+  line-width decision (P9, Q11), glmark2, the display (P8), and the boot from
+  the DK's own storage through `tools/board.sh` (P10). A cacheable carveout
+  mapping was not tried (the Normal non-cacheable mapping read back right in
+  steps 5 to 8).
 
 ## V3D 7.1: Raspberry Pi 5 on Zephyr
 
@@ -747,9 +1066,17 @@ probe's README quotes its console.
 | M5: the first triangle, Mesa's shaders | `rpi5_triangle` | **PASS**, `rc=0 verdict=done result=legacy:v3d_triangle_pass back_after=227s`: `v3d_triangle: PASS (64x64 read back, 0 of 4096 px wrong: 1012 inside, 2796 outside, 288 edge, tol 3; shaders mesa)`, max diff 1 inside, guard rows 0 of 512 bytes changed; the driver's 7.1 triangle job (BCL 126 / RCL 96 / indirect 187 bytes), record 0 fields off Mesa's | `0c58c457` (image `1a869765`) | 2026-11-20 11:38 JST | `tools/probes/rpi_5/rpi5_triangle/README.md`, "On the board" (run directory `20261120-0237-rpi5_triangle-1a869765`, not kept) |
 | M5: the first triangle, our shaders | `rpi5_triangle_ours` | **PASS**, `rc=0 verdict=done result=legacy:v3d_triangle_pass back_after=215s`: `v3d_triangle: PASS (64x64 read back, 0 of 4096 px wrong: 1012 inside, 2796 outside, 288 edge, tol 3; shaders ours)`, the same pixels as Mesa's run; our 7.1 compiler's pass-through FS / VS / CS (12, 28, 20 instructions; indirect 219 bytes) | `0c58c457` (image `0fb81874`) | 2026-11-20 11:47 JST | `tools/probes/rpi_5/rpi5_triangle/README.md`, "On the board" (run directory `20261120-0245-rpi5_triangle_ours-0fb81874`, not kept) |
 | P10: one TFU mip-chain job (IOC) | `rpi5_tfu` | **PASS**, `rc=0 verdict=done result=legacy:v3d_tfu_pass back_after=222s`: `v3d_tfu: PASS (levels 0-6 checked, 0 px wrong: level 0 exact, levels 1-6 (1365 px) within 2 of the 2x2 box (max 0); done by TFUC in 10 us; IOC 0x00086061; HUB_IDENT1 0x00081117 bit 17 0)`; the 7.1.10 TFU runs the job although `HUB_IDENT1` bit 17 (WITH_TFU) reads 0; `get_throttled` 0x0 before and after | `5857cc88` (image `0e963ee6`) | 2026-11-21 | `tools/probes/rpi_5/rpi5_tfu/README.md`, "On the board" (run directory `20261121-0044-rpi5_tfu-0e963ee6`, not kept) |
+| P10, U8: one textured quad and seamless cube-map samples | `rpi5_tex` | **PASS**, `rc=0 verdict=done result=legacy:rpi5_tex_pass back_after=203s`: `v3d_tex: PASS 0 of 4096 px wrong` (T1, 64x64 RGBA8 NEAREST, our 7.1 compiler's programs), `v3d_cube: PASS seamless=yes 0 of 54 samples wrong` (C1, 4x4 cube LINEAR at face centres, edges and corners: the 7.1.10 TMU filters across cube edges), `rpi5_tex: done (both parts ran)`; `get_throttled` 0x0 before and after; `rpi5_triangle_ours` from the same commit, image `4e23b31b`: `v3d_triangle: PASS` 0 of 4096 px wrong (readiness, row above stands) | origin/main `a6f49077` (image sha256 `4822a8ba`) | 2026-11-25 | `tools/probes/rpi_5/rpi5_tex/README.md`, "On the board" (run directory not kept) |
+| P10, U8 through our job builder: a seamless cube map and a TFU mip with IOC | `rpi5_cube_ours` | **PASS**, `rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:other resets=0 record=absent back_after=201s` (`record=absent` is expected: the probe prints no `yk-record` line): `v3d_cube71: PASS seamless=yes 0 of 3456 px wrong` (C1, a six-face 4x4 cube LINEAR through `v3d_job71` and `v3d_tex71`, each face `PASS 0 of 576 px wrong`; 48 of 48 edge and corner samples match seamless, 0 of 640 px outside the samples changed, guard rows unchanged), `v3d_cube71_tfu: PASS 0 of 24 px wrong (level 1 of 6 faces by 6 TFU jobs with IOC; level 0 0 px changed)` (C2, `v3d_tfu71`), `rpi5_cube_ours: done (C1 and C2 ran)`. Board identity: `IDENT1 VPM_SIZE 8 (65536 bytes) CTL_IDENT1 0x81001431 HUB_IDENT1 0x00081117`, `HUB_IDENT0..3` `0x42554856 0x00081117 0x00001900 0x00020a10`, log "V3D 7.1, 1 core(s), 12 QPUs, MMU yes" | origin/main `d6b35f00d` with `-DYAKOGL_WERROR=ON` (98640 bytes, image sha256 `af17c0c8aa2a`) | 2026-11-28 | `tools/probes/rpi_5/rpi5_cube_ours/README.md`, "On the board" (record directory not kept) |
+| P9, P10: gl_test cases 5, 58, 59, 66, 67 and 102 on one context, through `src/v3d`'s 7.1 table | `gl_test` (`driver/samples/zephyr/gl_test`, `rpi_5`) | **6 of 6 PASS**, no refusals: case 5 PASS, case 58 PASS, case 59 PASS, case 66 PASS, case 67 PASS, case 102 PASS; `v3d_gl_test: 6 of 6 cases passed (1245 ms)`, `jobs 27 submitted, 27 completed`, 27 of 27 jobs, 0 failed, 0 MMU faults. Verdict line `rc=0 verdict=done ... result=legacy:gl_test_record_end resets=0 record=absent back_after=369s`. The record's console copy lacks the px and check lines. Cases 59 and 67 are drawn, not refused (a D24S8 buffer kept by the table). Measured on the Pi 5 itself | origin/main `279e34a58` with `-DYAKOGL_WERROR=ON` (2889376 bytes, 93.11 % of sram0, image sha256 `30d0f2d5…0fb5`) | 2026-12-04 | `records/rpi5/20261204-0458-gltest-279e34a5-30d0f2d5` (gitignored); `driver/samples/zephyr/gl_test/README.md`, "On the board" |
+| P13, item 10: dEQP-GLES2 image SMALL (227 cases: info, prerequisite, color_clear, implementation_limits, read_pixels, depth_range, dither, default_vertex_attrib, shader_api, buffer) through the 7.1 table | `deqp` image SMALL (`tools/cts/pi5-deqp-images.sh`, `rpi_5`) | **221 Pass, 6 Fail, 0 NotSupported**, 227 of 227 with a result, 1542 of 1542 jobs completed, 0 failed, 0 MMU faults, 0 hung: `v3d_deqp: build 80351da69 DONE: 227 cases, P 221 F 6 R 0 N 0 other 0`; `board.sh pi5 SMALL rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:v3d_deqp_DONE resets=0 record=absent back_after=413s`. The 6 Fail are the table's refusal `DepthScaleTooSmall` ("a depth range whose Z scale is under 0.01 (it needs the no-guardband clipper packet)", `glDrawElements was not recorded (-134)`, GL_INVALID_OPERATION): `depth_range.compare.{half_to_half,one_to_one,zero_to_zero}` and `depth_range.write.{half_to_half,one_to_one,zero_to_zero}`; the image counts them F, not R, because the refusal is logged once. `GL_RENDERER` prints `Broadcom V3D 4.2 (YakoGL)` (`info.renderer` Pass). Tally: 221 Pass, 6 Fail. The 7.1 table is plan #384's; not fixed here. Measured on the Pi 5 itself (`board.sh pi5 tree`, one tryboot per image; no `get_throttled` fault: 0x0 before) | origin/main `80351da6907cc7631527a7d32a33c02f0f6ad133` (`80351da69`) with `tools/cts/pi5-deqp-images.sh`, rpi_5 stage 1 tree (`deps-env.sh --build --board rpi_5`) (image sha256 `b55453df…e88c`) | 2026-12-05 | `records/rpi5/20261205-1229-deqp10-80351da6/20261205-1216-SMALL-b55453df` (gitignored) |
+| P13, item 10: dEQP-GLES2 image FF (5 cases: flush_finish) through the 7.1 table | `deqp` image FF | **2 Pass, 0 Fail, 3 CompatibilityWarning** (`flush_finish.finish`, `finish_wait`, `flush`: "Suspicious performance behavior"), 5 of 5 with a result, 1024 of 1024 jobs completed, 0 failed, 0 MMU faults: `v3d_deqp: build 80351da69 DONE, none failed: 5 cases, P 2 F 0 R 0 N 0 other 3`; `board.sh pi5 FF rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:v3d_deqp_3 resets=0 record=absent back_after=415s`. The warnings are a timing verdict, not a refusal: the cases take 15 to 48 s each (169.9 s for 5), 25 jobs "render took 1200 ms (slow; past 1000 ms)", where the other images take 20 to 170 ms a case; a CompatibilityWarning is not a Fail (the tally's "Fail 0"), named as a new cause (the flush_finish cases' per-frame time on the 7.1 table). Measured on the Pi 5 itself (`board.sh pi5 tree`, one tryboot per image; no `get_throttled` fault: 0x0 before) | origin/main `80351da6907cc7631527a7d32a33c02f0f6ad133` (`80351da69`) with `tools/cts/pi5-deqp-images.sh`, rpi_5 stage 1 tree (`deps-env.sh --build --board rpi_5`) (image sha256 `f08bef30…0ca31`) | 2026-12-05 | `records/rpi5/20261205-1229-deqp10-80351da6/20261205-1200-FF-f08bef30` (gitignored) |
+| P13, item 10: dEQP-GLES2 image MISC (60 cases: depth_stencil_clear 11, lifetime 33, multisample 16) through the 7.1 table | `deqp` image MISC | **44 Pass, 0 Fail, 16 NotSupported**, 60 of 60 with a result, 89 of 89 jobs completed, 0 failed, 0 MMU faults: `v3d_deqp: build 80351da69 DONE, none failed: 60 cases, P 44 F 0 R 0 N 16 other 0`; `board.sh pi5 MISC rc=0 verdict=done boot=tryboot row boot_verdict=complete result=legacy:v3d_deqp_0 resets=0 record=absent back_after=417s`. The 16 NotSupported are all `functional.multisample.*` ("No multisample buffers": the platform has no multisample config, the same on every board). Measured on the Pi 5 itself (`board.sh pi5 tree`, one tryboot per image; no `get_throttled` fault: 0x0 before) | origin/main `80351da6907cc7631527a7d32a33c02f0f6ad133` (`80351da69`) with `tools/cts/pi5-deqp-images.sh`, rpi_5 stage 1 tree (`deps-env.sh --build --board rpi_5`) (image sha256 `180e49f4…72b6`) | 2026-12-05 | `records/rpi5/20261205-1229-deqp10-80351da6/20261205-1208-MISC-180e49f4` (gitignored) |
 | Display: the property mailbox (Q1 of `docs/notes/rpi5-display.md`) | `rpi5_mbox` | **PASS**, `PASS (GET_THROTTLED answered by clear board)`, `done (7 of 7 answered)`, `q1: cache maintenance`: the way without cache calls 0 of 7 answered (rc -5), the ways with clean and invalidate 7 of 7 (firmware revision 0x684bf1ce); the earlier `-EIO` was the missing cache maintenance, not the transport. Q2 is `rpi5_scanout16`'s (next row), Q4 waits for `rpi5_scanout32` | `0e7742f0` (image sha256 65ecd23b) | 2026-11-20 | `tools/probes/rpi_5/rpi5_mbox/README.md`, "On the board" (run directory not kept) |
 | Display stage 1: adopt the firmware's plane, frame 1 (Q2 of `docs/notes/rpi5-display.md`) | `rpi5_scanout16` | **PASS**, `rc=0 verdict=done result=legacy:rpi5_scanout16_pass back_after=406s`: `verdicts: PASS (plane adopted, both read-backs match, frcnt 35 -> 38 advanced, EN and VIDEN set)`; 1920x1080 RGB565 at 0x3f800000 on HDMI0, 16 text rows and the pattern, byte-equal after the draw and after a 238370 ms hold (first run 2026-11-21, image `2b88a9f6`, 4147200 bytes, same result); Q2 answered: `q2: yes, list changed (1 list words changed in 238370 ms); word 676 entry-off 4 was 0x8000005d now 0x800000d2 per-frame no: hvs-writeback`: the firmware does not edit its list and does not redraw the plane, word 676 is the plane entry's context word (entry offset 4) that the HVS writes back; proof by registers and bytes, no camera; `get_throttled` 0x0 before and after | `ed71b85b` (image `e4852862`) | 2026-11-22 | `tools/probes/rpi_5/rpi5_scanout16/README.md`, "Q2's list word (2026-11-22)" (run directory not kept) |
 | Display: pixel valve, clock and HDMI registers, read only (Q3, Q5, Q6 of `docs/notes/rpi5-display.md`) | `rpi5_dispregs` | **PASS**, `rpi5_dispregs: done (pv 2 of 2, clock tags 16 of 16, hdmi read)`, `verdicts.sh` exit 0; `q3: pv0 runs (both valves run) ...; two pixels per clock: unknown (valve active width 960, HVS FWIDTH 1919)`; `q5: hsm on measured 648006592, bvb off measured 324003296, disp off measured 648009856` (core on, 500000000 Hz set, 910010752 measured); `q6: displays: 1, settings: answered, hdmi: hdmi0 hotplug 1 hd_vid_ctl enable 1, hdmi1 hotplug 0 hd_vid_ctl enable 1; the firmware drives HDMI0` (GET_DISPLAY_SETTINGS 1920x1080, 16 bpp, pitch 3840); no register written; `get_throttled` 0x0 before and after, back to Linux after 168 s | `a9ca11e1` (image `e579e282`) | 2026-11-22 | `tools/probes/rpi_5/rpi5_dispregs/README.md`, "On the board" (run directory not kept) |
+| Display: map of the HVS6 list memory and the firmware list's END, read only | `rpi5_dlmap` | **done** (`rpi5_dlmap: done (mem_words 4096, channel 0 END found)`, `verdicts.sh` exit 0, `board.sh` `verdict=no_record` rc 4 only because its label table did not know the probe then): the list memory is 4096 words; channel 0's list starts at `HEADE` 672 and runs 9 entries of NEXT 32 (one VALID plane, seven with VALID clear), its END `0x80000000` is at word 928; channels 1 and 2 have `HEADE` 0, word 0 is a bare END (channel 1 is enabled on it); no 20-word zero span exists (zero words only at 33, 37, 673, 677), unused memory reads `0xb0b0b0b0` (4041 words with bit 31 set), so `q4place: none` by a zero-span test and a list has to go after the found END; no register written; back to Linux after 178 s | `22c5fc5f` (image sha256 `85c94c24`) | 2026-11-25 | `tools/probes/rpi_5/rpi5_dlmap/README.md`, "On the board" (run directory not kept) |
+| Display stage 2: our XRGB8888 plane, vblank list swap, restore (Q4 of `docs/notes/rpi5-display.md`) | `rpi5_scanout32` | **PASS, `q4: yes`**: `rc=0 verdict=done boot_verdict=complete result=legacy:rpi5_scanout32_pass resets=0 back_after=183s`; the whole-memory walk found the firmware list's END at word 928 (HEADE 672, 257 words, 8 entries) and placed our 20-word list at word 929 (slots A 929, B 939; the 20 saved words were all `0xb0b0b0b0`), XRGB8888 1920x1080 pitch 7680, buffers A at `0xa00000` and B at `0x217000`. 8 swaps alternated A and B, each written in the vblank (`u3 vblank k: landed=yes ... steps=1 invblank=yes tight=ok`), `DL.LACT` picked up each new head within the frame (`polls=0`), `FRCNT` advanced through every swap (14->15, 28->29, ... 52->53), `pointer-named-ours` each time, both buffers read back with 0 mismatches of 8160; `u3 restore: PASS byte-equal except hw words off 4 (1 differed: 1 skip, 0 expect)`: the hardware writes back only offset 4 of the plane entry (word 676 in the firmware's list, word 933 or 943 in ours), the default `RPI5_SCANOUT32_HW_WORDS=4:skip`; `verdicts.sh` exit 0: `q4: yes`, `verdicts: PASS`; main stack 16 KiB, 12108 unused. The board came back to Linux by itself through the PM watchdog and tryboot (`back=1`, `tools/board.sh pi5`, no `yakogl*` or `tryboot*` file left in `/boot/firmware`, every file under it unchanged), `get_throttled` 0x0 before and after. No camera saw the pixels; taking the `FRCNT` step as the start of vblank rests on no source | `c0b4f33b` (image sha256 `0ff2fc09860e`, Zephyr `af17c0c8aa2a`) | 2026-11-27 | `tools/probes/rpi_5/rpi5_scanout32/README.md`, "On the board" (run directory not kept) |
 
 ## ES 3.0: dEQP-GLES3 (stage 4)
 
@@ -789,26 +1116,27 @@ Mustpass list: 42,810 cases. Images report ES 3.0 (`REPORT_ES2` off).
 `usamp`, 202 `blitconv`, 203 `tfcap`, 204 `srgb` and 205 `mappbo` all pass, 0
 resets.
 
-**Pi 4, whole tree** on `b1b5b845` (`b1b5b8456ec69247c64d1bd07e42461266dc5136`; origin/main, tryboot, console
-through the UART bridge in `$BOARD_UART`; `tools/cts/pi4-gles3-tree.txt`, 114 rows: the 91
-images, re-split where dEQP aborted or overran; recipe `docs/es3/board-recipe-pi4.md`),
-2026-11-23: 114 of 114 images run, 42,810 mustpass cases: 35,922 Pass / 2,683 Fail /
-2,197 NotSupported / 29 other (QualityWarning, ResourceError) / 1,979 without a result
-(the case never began), 0 GPU recoveries, 0 hung jobs, 0 resets; the 114 consoles took
-2,094 s of dEQP time in all (longest T04 65 s, FO6 58 s, S12 55 s). Not final: nine
-images stop early because dEQP aborts on a refused draw (S03a, S07, T14a, T17a, TF1a,
-TF1b, TF2a, TF2b, TF2c: the V3D tile-memory refusal, the transform-feedback refusal and
-texture refusals); their 1,979 cases never began and one-case images that isolate them
-are still to run. Records:
-`tools/cts/log/2026-11-pi4-gles3-b1b5b845-{rows00-15,rows16-30,rows31-45,rows46-60,rows61-75,rows76-90,s32c,aborts}/`
-(S32c re-split into S32c1-S32c4 in `-s32c`; the S32c console of rows46-60 is superseded).
-Every case that is not Pass: `docs/es3/pi4-gles3-fails.tsv` (6,888 rows; by family:
-`texture.wrap` 1,368 (1,296 NotSupported), `shaders.builtin_functions` 1,147 (never began),
-`texture.specification` 468, `texture.shadow` 432, `transform_feedback` 759 (never began),
-`texture.filtering` 311, `fbo.render` 305, `shaders.texture_functions` 298,
-`texture.format` 298, `texture.compressed` 266 NotSupported). Not run on this commit: the
-ES 2.0 regression rows and the ES 3.0 gl_test cases. Remaining: the one-case images for the
-aborted cases, and a rerun of the images that plan #184's V3D work changes.
+**Pi 4, whole tree**, 151 of 151 images (`tools/cts/pi4-gles3-tree.txt`; recipe
+`docs/es3/board-recipe-pi4.md`; origin/main, tryboot, console through the UART bridge in
+`$BOARD_UART`; `docs/es3/pi4-gles3-fails.tsv`, commit `959fccb8a`): each case's result is
+from its newest run, at `02a2ed23` (20 images), `87881c78` (76) and `b1b5b845` only (55;
+2026-11-25, 131 rows, 35 min 09 s of dEQP time, 0 GPU recoveries, 0 hung jobs, 0 resets).
+42,810 mustpass cases, every one with a result: 39,519 Pass / 1,399 Fail /
+1,877 NotSupported / 4 QualityWarning / 11 ResourceError / 0 without a result. Of the
+1,877 NotSupported, 1,824 are allowed by ES 3.0 (ASTC 1,274, float render targets 334,
+indexed draw buffers 89, sRGB R8/RG8 64, samples above 4 18, no multisample default
+framebuffer 16, program binaries 14, separate depth and stencil 12, multiview 3) and 53
+are real gaps (RC8, plan #339). All 1,399 Fails and 11 ResourceErrors are open: no family
+is known to be fixed on main since its run (a host fix is not a board flip). 122 Fails
+are RC8 (plan #339), 6 are RC14 (plan #368); the largest of the rest are `texture.shadow`
+432 (RC5), `shaders.texture_functions` 294, `fbo.render` 275, `shaders.builtin_functions`
+54, `fbo.color` 50. Per family: `tools/cts/pi4-gles3-families.txt`,
+`docs/es3/pi4-gles3-notpass.tsv` (3,301 rows) and the 'Pi 4 (V3D) failures by cause
+family' section of `docs/es3-cts-failures.md`. Records:
+`tools/cts/log/2026-11-pi4-gles3-*/`. Not run on these commits: the ES 2.0 regression rows
+and the ES 3.0 gl_test cases. Next: the host fixes of plan #428 (HOST-ONLY, one per
+family), then a board rerun of the images they change on the reTerminal (CM4, same
+BCM2711 / V3D 4.2, to be said in the record) once plan #427's runner is on main.
 
 **Host, ES 3.0 back-end capability (HOST-ONLY, no GPU result)**: the GC7000UL
 samples eight more storage classes in the library (`541975a2`; descriptor

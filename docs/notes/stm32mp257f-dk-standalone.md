@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: standalone boot from its own storage (design, 2026-11-13)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `8be4df61`, `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: **design, written on the host from ST's source, and run once on the
 board on 2026-11-21: `default <mp2_hello> 2` end to end** (section "Board
 run" at the end). The facts the board gave replace the old
@@ -599,8 +601,10 @@ copies' flags would then go backwards.
   build has a 120 s lifetime, so a counted default of it ends every boot in a
   reset. **The `LIFETIME_S=0` build may only go with `forever`**: under a
   counted default it never resets, the count never runs out and the board is
-  stranded. Neither the runner nor `tools/mp2s_image_check.py` refuses that
-  case yet (new work, reported).
+  stranded. The runner refuses it by the text of its boot message;
+  `tools/mp2s_image_check.py IMAGE --require-bounded` refuses it by the
+  image's lifetime marker `yakogl-lifetime-s=<N>` (N = 0, or two markers that
+  disagree). An image without the marker is only a `skip:` line.
 
 ## 7. The interface contract
 

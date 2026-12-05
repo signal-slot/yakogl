@@ -2,9 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: Toradex Verdin iMX95 on the Mallow carrier (NXP i.MX 95, Mali-G310)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a27847ea`, `65e4fd942f72a9dba0e4e257290c4fa1aa756854`, `f9919c7a5892be53a36100fa18d8620b5fe7d6c4`, `3aa8a77a15d66701df5962e883b77ddd1db8c215`, `cc7a8d2d5c925dce3f1369e70d0d5dd63bb2449e`, `cc7a8d2`, `3aa8a77`, `eec232878ab7dd460f5a8f3767d39dc7e9412efa`, `b0b9f0fd9d3e4854e3d764bcd2b383b337318f3a`, `b7c747d8c084504a4096f9eeea9191e9acd6c5e2`, `e9a3ca6fbd6bd5fab7f00cdb87360be44373cf69`, `aa87f343`, `1b577853ae1afe1f26cdef27548da52fb424af48`, `af17c0c8aa2a82a0b714a423915ad3610063ee68`, `4f2d5263e21e731928ffe14ca1e8b366fdaeece8`, `1e91007b164c52b74d58d4e75a856efbc5d4de05`, `ece349ade297`, `4dd10fbb`, `cc7a8d2d`, `851ac0f9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-11-20, main `1d9022e7`. Host research only: no board was touched.
 The owner fixed the board on 2026-11-20: a Toradex Verdin iMX95 on a Mallow
-carrier. This note is the pre-study for that board. NXP's EVKs and FRDM and
+carrier; its display on 2026-11-24 (the 10.1" LVDS panel on X12). The
+board arrived on 2026-11-24; what its U-Boot, its Linux and our first images
+returned on 2026-11-25 is in section 6 ("What the board returned"). This note is the pre-study for that board. NXP's EVKs and FRDM and
 the other Verdin carriers appear only as a comparison.
 
 Five topics have their own documents, written in parallel. This note stays
@@ -61,10 +65,14 @@ item list with its ordering.
    the SNVS record is gone: the battery-backed block belongs to the SM. The
    AP-NS agent owns `GPR4`..`GPR7` of the BBSM mix through SCMI, the likely
    new record (U2).
-7. The display on Mallow is Verdin DSI: a DSI panel, or Toradex's
-   DSI-to-HDMI adapter (Lontium LT8912B). Mainline Linux has no i.MX 95
-   display driver or node at all. Toradex's 6.6 kernel and its overlays
-   carry it (survey: section 1.4; depth: `driver/docs/imx95-display.md`).
+7. The owner's display (2026-11-24) is the Toradex Capacitive Touch
+   Display 10.1" **LVDS on the Mallow's X12**, the SoC's native LVDS: no
+   bridge, no I2C. Mainline Linux has no i.MX 95 display driver or node at
+   all; the board's Toradex 6.6 BSP drives the panel (read on 2026-11-25:
+   `card0-LVDS-1`, 1280x800 at 71.1 MHz from the LDB PLL). Our cold path for
+   it is implemented and host-tested against that Linux's register dump, not
+   run (depth: `driver/docs/imx95-display.md` section 4(b'); the X4 DSI path
+   of the earlier statement stays, selectable).
 8. Zephyr, at the pin and on upstream main, has no Verdin iMX95. Our board
    is out of tree in `driver/boards/toradex/`, over the pin's i.MX 95 A55
    SoC support, as our other two Verdins are.
@@ -380,6 +388,7 @@ Reset and watchdog, which decide how an image of ours ends:
   read (U4). Our image should arm WDOG3, as Linux does on the Verdin
   (L: `imx95-verdin.dtsi:747-751`), so a hang ends in the same full reset
   that the i.MX8MP's WDOG1 gives (repo: `docs/standalone-boot.md:270-277`).
+  It does: section 1.6.
 
 What can start our image, and which route signs off:
 
@@ -394,6 +403,92 @@ Zephyr's own route for the EVK, a `flash.bin` whose TF-A starts Zephyr
 with no U-Boot (Z: `boards/nxp/imx95_evk/doc/index.rst:121-129`), is that
 direct route built with NXP's EVK firmware. It does not apply to the
 Verdin as it is (Toradex's OEI and SM differ).
+
+### 1.6 The watchdog
+
+Which watchdog the A55 image arms, and what its timeout does. Sources: SMT
+(the configuration and the board code), L, Z, mainline U-Boot `ece349ade297`
+(`UB:`, the revision of the U-Boot files in the board's directory; TU is the
+U-Boot the module ships, its watchdog driver not compared).
+
+- **Who owns what.** The "A55 non-secure EENV" section of
+  `configs/verdin-imx95.cfg` (SMT, agent `AP-NS`, the one U-Boot, Linux and
+  our image talk to) lists `WDOG3 OWNER` and `WDOG4 OWNER` (:898-899). The
+  logical machine `LM2 name="AP"` (:443) carries the faults: `FAULT_WDOG3
+  OWNER, reaction=sys_reset` and `FAULT_WDOG4 OWNER, reaction=lm_reset`
+  (:552-553; generated: `configs/verdin-imx95/config_lmm.h:221-222`). The
+  `WDOG_ANY` pin is the SM's own (`PIN_WDOG_ANY OWNER` in LM0, :320).
+- **What a WDOG3 timeout does.** The SM takes WDOG3's interrupt as the fault
+  (`devices/MIMX95/sm/dev_sm_handlers.c:396-399`, `WDOG3_IRQHandler` ->
+  `FaultHandler(DEV_SM_FAULT_WDOG3)`), so the WDOG3 must be armed with
+  `CS.INT` set: Linux sets it for `fsl,ext-reset-output` (L:
+  `drivers/watchdog/imx7ulp_wdt.c:292, 337`, at torvalds/linux `4dd10fbb`),
+  which the Verdin's `wdog3` has, and U-Boot sets it on every i.MX 9 (UB:
+  `drivers/watchdog/ulp_wdog.c:96-101`). The reaction `sys_reset` is
+  `LMM_SystemReset` (`sm/lmm/lmm_fault.c:79-80`): every LM is notified, the
+  reason is saved (`DEV_SM_SystemShutdownRecSet`, `sm/lmm/lmm_sys.c:267`),
+  and `SM_SYSTEMRESET` runs (:275), which on Toradex's boards is
+  `BRD_SM_SystemReset` (`boards/tdx-verdin-imx95/sm/brd_sm.h:76`): it drives
+  `WDOG_ANY` low as a GPIO "to reset PMIC", waits 2 ms, and falls back to the
+  SoC's warm reset, the M33's `SYSRESETREQ` (`boards/tdx-common/sm/
+  brd_sm_tdx_common.c:480-504`; `devices/MIMX95/sm/dev_sm_system.c:172-179`,
+  `drivers/fsl_reset.c:675-679`). So the whole board, M33 and SM included,
+  starts again as from power-on: ROM, OEI, SM, SPL, TF-A, U-Boot, and
+  U-Boot's `bootcmd`, which is Linux. Nothing of the image's SCMI requests
+  survives: the SM's power and clock votes (the GPU's power domain and
+  clocks our image turns on, the display's later) live in the SM's RAM,
+  which restarts, and the PMIC reset drops the rails. The board returns to
+  its normal boot without help, as the Verdin iMX8M Plus does through
+  `WDOG_B`.
+- **Why not WDOG4.** Its reaction is `lm_reset` of the AP machine
+  (`LMM_SystemLmReset`, `sm/lmm/lmm_sys.c:641`): the M33 and the SM keep
+  running, and which A55 boot path, and which votes, an LM reset leaves is
+  not read (U4). Zephyr's `imx95_evk` arms WDOG4 (Z:
+  `boards/nxp/imx95_evk/imx95_evk_mimx9596_a55.dts:17, 129`), which suits an
+  EVK with no Linux to return to, not this board.
+- **Why not the SM.** SCMI has no watchdog protocol, and NXP's vendor
+  protocols in the SM (`sm/rpc/scmi/`) have none either. AP-NS has the
+  system protocol for notifications only (`SYS NOTIFY`, :603; AP-S, TF-A, has
+  `SYS ALL`, :524), so even a reset request goes through PSCI to TF-A, as
+  our images' normal end already does (section 1.5). `LMM_1 ALL` (:597) is
+  the M7's machine, not the A55's.
+- **What Linux uses.** `&wdog3 { fsl,ext-reset-output; status = "okay"; }`
+  (L: `imx95-verdin.dtsi:747-751`; the node, `fsl,imx93-wdt` at
+  `0x42490000`, `imx95.dtsi:791-799`, `timeout-sec = <40>`). Mainline U-Boot
+  takes the same node (`bootph-all`; `CONFIG_DEFAULT_DEVICE_TREE=
+  "freescale/imx95-verdin-wifi-dev"`, `CONFIG_WDT=y`, `CONFIG_ULP_WATCHDOG=y`,
+  `CONFIG_WATCHDOG_TIMEOUT_MSECS=30000`, `CONFIG_SPL_WATCHDOG=y`: UB
+  `configs/verdin-imx95_defconfig:13, 26, 68, 185-186`), and the driver
+  model starts it unless `WATCHDOG_AUTOSTART` is off (not set there; default
+  y, UB `drivers/watchdog/Kconfig:14-20`). `go` does not stop it (UB
+  `cmd/boot.c` has no watchdog call). So WDOG3 is probably already counting U-Boot's
+  30 s when our image starts; the image does not rely on it.
+- **The counter.** The LPO (32 kHz) through the 256 prescaler: 125 ticks a
+  second, `TOVAL` 16 bits, at most 524 s (L: `imx7ulp_wdt.c:408-411`,
+  `imx93_wdt_hw`; UB: `ulp_wdog.c:210`). Zephyr's `nxp_mimx95_a55.dtsi`
+  describes the same (Z: :175-197, `clk-source = <1>`, `clk-divider =
+  <256>`).
+
+What the image does (`driver/zephyr/lib/board/verdin_imx95/
+verdin_imx95_wdog.c` over `driver/rust/src/ip/wdog32.rs`): at
+`PRE_KERNEL_1` 0, before any other init hook and with interrupts off, it
+unlocks WDOG3 in whichever command width it finds, writes Linux's `CS`
+(32-bit commands, LPO, prescaler, `UPDATE`, `WAIT`, `STOP`, `INT`) with `EN`
+and `TOVAL` for 60 s, refreshes it and reads both back; a refusal resets
+through PSCI at once. A 1 s timer refreshes it until the lifetime
+(`CONFIG_YAKOGL_VERDIN_IMX95_LIFETIME_S`) and while the board layer's alive
+window holds; the normal end stays the PSCI `SYSTEM_RESET` (section 1.5).
+Zephyr's own driver for the node (`wdt_mcux_wdog32`) is not used: it arms at
+`POST_KERNEL` only (its setup sleeps, Z: `drivers/watchdog/
+wdt_mcux_wdog32.c:84, 111, 289`), and it sets `CS.INT` only with a callback
+whose ISR on the A55 clears the flag the SM's fault is (:174, 205).
+
+What only the board can say: that WDOG3's timeout reaches the SM's fault
+with `INT` set and resets the board through `WDOG_ANY` (a proof run that
+arms and never feeds); whether U-Boot left WDOG3 running at `go` (the armed
+line's "was running" and `TOVAL` found, 0xea6 for U-Boot's 30 s); the
+`ULK`/`RCS` poll counts and the arming's time; and that Linux comes back
+after the bite.
 
 ## 2. The open-source stack (survey)
 
@@ -450,7 +545,7 @@ Torizon images and the U-Boot-from-eMMC sign-off (`docs/standalone-boot.md`,
 | The one-shot and the counted default | yes | none |
 | `board.sh <board>` entry (`BOOTS`, `NB_MMC`, `YAKO_ADDR`, `LOAD_END`, `MARKER`, record sink) | new entry | `YAKO_ADDR` must lie in AP-NS's executable DDR and outside U-Boot, TF-A and the M7's reservations (section 1.5): for example `0xD0000000`, the EVK board's link address (Z: `imx95_evk_mimx9596_a55.dts:50-52`), which is below 2 GB above DRAM start on every SKU |
 | The image arms its own watchdog (`docs/standalone-boot.md:255-277`) | yes, as a rule | WDOG3 (system reset), not WDOG4 (section 1.5); whether U-Boot leaves a watchdog running is a B1 read |
-| The result without a console (the i.MX8MP's SNVS record, `driver/rust/src/board/record.rs`) | the idea, not the block | the BBSM is the SM's (SMT: cfg :211); AP-NS owns the BBSM GPRs 4..7 (cfg :756-759; `devices/MIMX95/configtool/bbsmmix.cfg:45-48`), reachable through SCMI. Whether they survive the full reset and how they are read from Linux is U2 |
+| The result without a console (the i.MX8MP's SNVS record, `driver/rust/src/board/record.rs`) | the idea and the format, not the block | the BBSM is the SM's (SMT: cfg :211); AP-NS owns the BBSM GPRs 4..7 (cfg :756-759; `devices/MIMX95/configtool/bbsmmix.cfg:45-48`), reachable through SCMI. Built (H4): the same four record words in GPR4..7 over BBM_GPR_SET, read from Linux through the kernel's SCMI raw interface (`docs/standalone-boot.md`, "The record without a console"). Whether they survive the full reset, and whether the board's kernel has that interface, is U2 |
 | The direct boot (`docs/notes/imx8mp-direct-boot.md`) | the design | the container layout differs (section 1.5) |
 | `driver/boards/toradex/` board pattern (an `extend` of a Zephyr board, `driver/boards/toradex/verdin_imx8mp/board.yml:13-17`) | the pattern | no Zephyr board to extend (section 4): a full board over the pin's SoC |
 
@@ -481,9 +576,9 @@ Items the five parallel documents do not cover:
 | # | Item | Check |
 | --- | --- | --- |
 | H1 | The firmware: record in `tools/cts/deps.toml` that `MALI_CSFFW` serves the G310 too (the arch 10.12 file is the same bytes, section 2), so no second entry is needed | the note in `deps.toml` cites FW's commit and hash; `driver/tools/mkmalifw.sh`'s header unchanged |
-| H2 | `tools/board.sh` entry `imx95` (or `verdin-imx95`): `BOOTS="uboot-tftp uboot-mmc"`, `NB_MMC=0:1`, `MMC_PART=/dev/mmcblk0p1`, `YAKO_ADDR`/`LOAD_END` from the board's DTS, `MARKER` of the WDOG3 self-arm, the record sink from H4 | `tools/board_selftest.sh` passes with the entry (it checks `board.sh` without a board) |
-| H3 | WDOG3 self-arm for the image (the i.MX8MP's `gc_wdog_arm` pattern, `docs/standalone-boot.md:270-277`), with PSCI reset as the refusal path | a build of the board image that links it; the arming line is the `MARKER` |
-| H4 | The record without a console: the SCMI BBM GPR calls for GPR4..7 from Zephyr, and their read from Linux (Linux has `scmi_bbm`, L: `imx95-verdin.dtsi:29, 623`) | a design paragraph in `docs/standalone-boot.md` and a host test of the record format over a mocked SCMI; the board check is B3 |
+| H2 | `tools/board.sh` entry `imx95` (or `verdin-imx95`): `BOOTS="uboot-tftp uboot-mmc"`, `NB_MMC=0:1`, `MMC_PART=/dev/mmcblk0p1`, `YAKO_ADDR`/`LOAD_END` from the board's DTS, `MARKER` of the WDOG3 self-arm, the record sink from H4 | `tools/board_selftest.sh` passes with the entry (it checks `board.sh` without a board). Done: `tools/board.sh imx95` (`uboot-tftp` the default, `uboot-mmc`; `0xd0000000`..`0xe0000000`, the DTS's `zephyr,sram`; `MARKER='verdin_imx95: WDOG3 armed'`; the record `bbm.txt` through `tools/imx95_bbm_record.sh`, or the console with `BOARD_UART`; install and uninstall of the other Verdins' hook); the selftest runs every verb on it and replays its verdicts |
+| H3 | WDOG3 self-arm for the image (the i.MX8MP's `gc_wdog_arm` pattern, `docs/standalone-boot.md:270-277`), with PSCI reset as the refusal path | a build of the board image that links it; the arming line is the `MARKER`. Built: section 1.6; the image prints `board: watchdog armed` |
+| H4 | The record without a console: the SCMI BBM GPR calls for GPR4..7 from Zephyr, and their read from Linux (Linux has `scmi_bbm`, L: `imx95-verdin.dtsi:29, 623`) | a design paragraph in `docs/standalone-boot.md` and a host test of the record format over a mocked SCMI; the board check is B3. Done: `soc::imx95::bbm` (the messages; `bbm_tests.rs` over the mock SM with AP-NS's GPR rights), the sink `verdin_imx95_record.c` (`CONFIG_YAKOGL_VERDIN_IMX95_RECORD_BBM`), the reader `tools/imx95_bbm_record.sh` (its selftest against a fake SM). Linux's BBM driver exports no GPR (only the RTC and the button), so the reader needs `CONFIG_ARM_SCMI_RAW_MODE_SUPPORT_COEX` in the board's kernel: a B1 read |
 | H5 | The direct-boot container: how to replace `u-boot-hash.bin` in mkimage's second container with our loader (MK: `soc.mak:281-300`), against Toradex's OEI and SM | designed: `docs/notes/imx95-direct-boot.md` (the chain, the options, the fallback, the board steps D1-D6); `tools/imx95-mkboot.py` builds and checks the image, `tools/imx95_mkboot_selftest.py` tests it; nothing runs until B7 |
 
 ## 6. What needs the board
@@ -492,17 +587,82 @@ Day one, in order:
 
 | # | Try | Done when |
 | --- | --- | --- |
-| B1 | At Toradex's U-Boot prompt (a person or a bridge on X11): `version`, `fuse read 2 2 2` (GPU, DSI and LVDS presence, section 1.1), `printenv` (the env to back up before the hook, `bootcmd`, the watchdog state), `mmc list`, `bdinfo`. Then boot the stock Linux once and record `/proc/iomem`, `/proc/interrupts`, Panthor's probe lines and the firmware it loads, `findmnt -T /var` | the module's fuses, DRAM and env recorded in the board's issue; U-Boot's commands confirmed |
+| B1 | At Toradex's U-Boot prompt (a person or a bridge on X11): `version`, `fuse read 2 2 2` (GPU, DSI and LVDS presence, section 1.1), `printenv` (the env to back up before the hook, `bootcmd`, the watchdog state), `mmc list`, `bdinfo`. Then boot the stock Linux once and record `/proc/iomem`, `/proc/interrupts`, Panthor's probe lines and the firmware it loads, `findmnt -T /var` | the module's fuses, DRAM and env recorded in the board's issue; U-Boot's commands confirmed. **Done on 2026-11-25** (below) |
 | B2 | Our image through the hook (`BOARD_BOOT=uboot-mmc board.sh … run`): SCMI base protocol (agent name "AP-NS", protocol list), `PD_GPU` on, the GPU clocks, then **the GPU identity read by our code** (`mali::ident`) | `GPU_ID`, `CORE_FEATURES`, `SHADER_PRESENT`, `L2_FEATURES`, `TILER_FEATURES`, `MMU_FEATURES`, `COHERENCY_FEATURES` printed and stored in the record |
 | B3 | The firmware (the T6's Z3 path with the same file) | **the firmware's first answer**: the GLB version (1.5.0 expected, since the bytes are the T6's) and the CS features word |
+
+The images for B1 to B3, each with one verdict line, and B1's Linux reading
+are in `tools/probes/verdin_imx95/` (its README: `imx95_wdog` first, then
+`imx95_scmi`, `imx95_ident`, `imx95_fw`; `linux_day_one/` for B1's Linux
+half).
+
+**What the board returned (the owner's session, 2026-11-24/25).** The
+module: "Toradex Verdin iMX95 WB", "Model: Toradex 0089 Verdin iMX95 Hexa
+8GB WB IT V1.1A", "CPU: i.MX95 rev2.0 at 1800MHz", 8 GB (MemTotal 7,884,200
+kB; `bdinfo` DRAM 0x90000000 + 0x70000000 and 0x100000000 + 0x180000000),
+six cores.
+
+- **B1, U-Boot half**: U-Boot 2024.04-7.8.0+git.b7c747d8c084, `bootcmd=bootflow
+  scan -b`, `bootdelay` 1; "SM firmware Build 574, Commit cc7a8d2d", "ELE
+  firmware version 2.0.5-fe6641ef", TF-A "BL31: v2.10.0
+  (release):lf-6.6.52-2.2.1-dirty"; `fuse read 2 2 2` = `00000000 00000080`
+  (word 2, LVDS among it, all clear; word 3's GPU bit 17 and MIPI DSI bit 24
+  clear, its bit 7 set and not decoded here; the GPU and the LVDS panel both
+  run, so clear is present); the eMMC is `mmc 0`, partition 1 FAT (boot
+  files), partition 2 ext4 (root, with `/var`), boot areas 31.5 MiB each,
+  not write-protected; `dm tree` shows no video device; there is no `wdt`
+  command.
+- **B1, Linux half** (read only; `driver/docs/imx95-display.md` section 6
+  has the display's part): Toradex Reference Multimedia Image "TDX Wayland
+  with XWayland 7.8.0+build.17 (scarthgap)", kernel 6.6.157-7.8.0, overlays
+  `verdin-imx95_panel-cap-touch-10inch-lvds_overlay.dtbo
+  verdin-imx95_spidev_overlay.dtbo`, console `ttyLP2,115200` (Verdin
+  UART_3), root `/dev/mmcblk0p2`; the device tree says "on Verdin
+  Development Board" (`fdt_board=dev`, the default; the carrier is a
+  Mallow). SCMI: "SCMI Protocol v2.1 'NXP:IMX' Firmware version 0x23e",
+  "NXP SM MISC Version 1.1", "NXP SM BBM Version 1.0". **The GPU runs under
+  Arm's `mali_kbase` r50p0, not panthor**: "GPU identified as 0x4 arch
+  10.12.7 r0p0 status 0", at 0x4d900000, interrupts GICv3 320 (gpu), 321
+  (job), 322 (mmu), OPPs 500/800/1000 MHz, running at 500 MHz (so panthor's
+  probe lines and its firmware load, which B1 asked for, do not exist on
+  this image). `CONFIG_KEXEC` and `CONFIG_CRASH_DUMP` not set,
+  `CONFIG_STRICT_DEVMEM=y`; no SCMI raw interface
+  (`# CONFIG_ARM_SCMI_RAW_MODE_SUPPORT is not set`, no
+  `/sys/kernel/debug/scmi`: `tools/imx95_bbm_record.sh probe` says so).
+- **Our images**, staged by Linux under `/var/yakogl` on the eMMC's root,
+  loaded at U-Boot's prompt (`ext4load mmc 0:2 0xd0000000 <file>`, md5
+  compared) and entered with `dcache off; icache flush; go 0xd0000000`
+  (main `bd6cd44938a7`; the route is `docs/standalone-boot.md`'s): all ran to
+  their end and the board came back to Linux each time.
+  - `imx95_wdog`: WDOG3 found stopped (`CS 0x00002900 TOVAL 0x00000400`),
+    armed, alive to 50 s, then the System Manager's whole-board reset (U-Boot
+    SPL's banner, "LM Boot reason: fccu, origin: -1, errid: 19").
+  - `imx95_scmi` (B2, SCMI half): `PASS 146 facts, 2 answered with a status,
+    0 broken`, `check.sh` 24 of 24 match; agent 2 "AP-NS", implementation
+    0x23e; power domains 14 (GPU), 13 (DISPLAY) and 3 (CAMERA) off at entry
+    from U-Boot. The PSCI reset returns to U-Boot ("LM Boot reason: sw").
+  - `imx95_ident` (B2, GPU half): `GPU_ID 0xac740001`, **`SHADER_PRESENT
+    0x00000001`: one core** (the assumed 0x3 was wrong; one of the nine
+    `mock.rs` words differs); `L2_FEATURES 0x07110306`, `TILER_FEATURES
+    0x00000809`, `MMU_FEATURES 0x00002830`, `AS_PRESENT 0xff`,
+    `CORE_FEATURES 0x1`, `COHERENCY_FEATURES 0x0`, `TEXTURE_FEATURES_0
+    0xc3ffff9e`, `THREAD_FEATURES 0x04008000`.
+  - `imx95_fw` (B3): `PASS GLB 1.5.0, 8 groups, CS features 0x0007085f,
+    suspend 21120/21120`, booted in 21 µs.
+  - `gl_test` on read-back, display off (B5): 0 of 50 cases failed,
+    `yk-record: 594b0201 00000001 00000000 00000000`, "PSCI SYSTEM_RESET at
+    15677 ms". The board's results row is `tools/cts/RESULTS.md`'s.
+  The display was not part of any of these runs. The BBM record cannot be
+  read back under this Linux (no raw interface): runs are judged from the
+  console.
 
 Then the measurements that say the port is alive:
 
 - M1 the first submitted frame read back (the T6's Z4).
 - M2 the first `gl_test` case on read-back, then the 50 (the T6 reached
   50/50 on read-back with no display, repo: `tools/cts/STATUS.md:17`).
-- M3 the first clear on the Mallow's DSI panel (after
-  `driver/docs/imx95-display.md`).
+- M3 the first clear on the Mallow's X12 LVDS panel (after
+  `driver/docs/imx95-display.md`, section 4(b')).
 - M4 the first triangle on that panel.
 - M5 sign-off: the same image started by U-Boot from the eMMC as the
   product form (`default <image> N`), then the direct route (B6).
@@ -511,13 +671,13 @@ Then the measurements that say the port is alive:
 
 | # | Question | What answers it |
 | --- | --- | --- |
-| U1 | Is the SM on the lab's module built from Toradex's `verdin-imx95` configuration as read here (the Yocto pin `cc7a8d2d` or later; the configuration is the same at both), or an older build with other rights? | B1: the SM's version line on its console (UART_4), or SCMI base `DISCOVER_AGENT` from our image (B2) |
-| U2 | Is there a reset-surviving record for a console-less run? The BBSM GPRs 4..7 belong to AP-NS through SCMI; do they survive a WDOG3 system reset, and can Linux read them? | H4 then B3; until then a person or a bridge on X11 |
-| U3 | Which i.MX 95 part does Toradex fit, and is any SKU fused without the GPU or the DSI? | Toradex's data sheet (not read); B1's `fuse read` on the lab's module |
+| U1 | Answered (2026-11-25): U-Boot prints "SM firmware Build 574, Commit cc7a8d2d" (the Yocto pin read here), Linux "SCMI ... Firmware version 0x23e", and our `imx95_scmi` finds agent 2 "AP-NS" with the rights `expected.txt` holds (24 of 24) | answered |
+| U2 | Is there a reset-surviving record for a console-less run? The BBSM GPRs 4..7 belong to AP-NS through SCMI; do they survive a WDOG3 system reset, and can Linux read them? | H4 (built): Linux reads them only through the SCMI raw debugfs interface, which neither `imx_v8_defconfig` nor `defconfig` of Toradex's kernel tree enables (`CONFIG_ARM_SCMI_RAW_MODE_SUPPORT_COEX`; linux-toradex `toradex_6.18-2.1.x-imx` 851ac0f9; Torizon's own kernel fragments not read); B1 reads the board's kernel (`board.sh imx95 status`), B3 the survival. Until then a person or a bridge on X11 (`BOARD_UART`). Linux half read (2026-11-25): the board's kernel has no raw interface (`# CONFIG_ARM_SCMI_RAW_MODE_SUPPORT is not set`), so the record cannot be read back under this image; runs are judged from the console. Survival measured 2026-11-28: GPR4..7 survive the PSCI reset and a Linux reboot (cleared, then gl_test's record read back over SCMI by a Zephyr image); the WDOG3 reset is open |
+| U3 | Which i.MX 95 part does Toradex fit, and is any SKU fused without the GPU or the DSI? | Toradex's data sheet (not read); B1's `fuse read` on the lab's module: `00000000 00000080` (2026-11-25; the GPU, DSI and LVDS bits clear, and the GPU and the LVDS panel run). The part number is still not read |
 | U4 | What does an LM reset (WDOG4, or PSCI without Toradex's patch) do on this board: does the A55 side come back through U-Boot to Linux? | not needed if the image uses WDOG3 and PSCI full reset; else B-day test with a person |
-| U5 | Who releases `GPURESET` on the i.MX 95, given that the A55 cannot write the GPU blk-ctrl and the SM does not write it? | `docs/notes/imx95-gpu-power.md`; B2 |
-| U6 | The G310's configuration registers (variant, cores, tiler levels, coherency) | B2; their consequences are `docs/notes/mali-g310-vs-g610.md` |
-| U7 | Does the lab's Mallow have a serial bridge on X11, and is the 10-inch DSI panel free for this module? | the farm (`ask_farm`), not a document |
+| U5 | Who releases `GPURESET` on the i.MX 95, given that the A55 cannot write the GPU blk-ctrl and the SM does not write it? | `docs/notes/imx95-gpu-power.md`; B2: after our own power-on the GPU answered (`imx95_ident`, 2026-11-25) and its firmware booted (`imx95_fw`), so the reset is released on this board; by whom is still not read |
+| U6 | The G310's configuration registers (variant, cores, tiler levels, coherency) | Answered by B2 (`imx95_ident`, 2026-11-25): `GPU_ID 0xac740001`, `SHADER_PRESENT 0x1` (one core; the assumed 0x3 was wrong), `CORE_FEATURES 0x1`, `L2_FEATURES 0x07110306`, `TILER_FEATURES 0x00000809`, `MMU_FEATURES 0x00002830`, `COHERENCY_FEATURES 0x0`; their consequences are `docs/notes/mali-g310-vs-g610.md` |
+| U7 | Answered by the owner's session (2026-11-24/25): the console (Verdin UART_3) is reachable, U-Boot's prompt was typed on it; the panel is the owner's Toradex 10.1" **LVDS** display on X12 (not a DSI panel), free for this module. Which farm path reaches the console is the farm's (`ask_farm`), not a document | answered |
 
 ## 8. Proposed items, ordered
 
@@ -538,9 +698,9 @@ Host items:
 | P3 | SCMI GPU power with mock (`docs/notes/imx95-gpu-power.md`, parallel) | S | — | sequence pinned in a test |
 | P4 | Mesa comparison (`docs/notes/mali-g310-vs-g610.md`, parallel) | S | — | the difference table |
 | P5 | H1 firmware note in `deps.toml` | XS | — | committed |
-| P6 | H3 WDOG3 self-arm | S | P1 | builds; arming line defined |
-| P7 | H4 record over SCMI BBM GPRs | S | P1 | host test of the format; design in `docs/standalone-boot.md` |
-| P8 | H2 `board.sh` entry | S | P6, P7 | `tools/board_selftest.sh` green |
+| P6 | H3 WDOG3 self-arm (section 1.6) | S | P1 | builds; arming line defined (done: the gate row requires it) |
+| P7 | H4 record over SCMI BBM GPRs | S | P1 | host test of the format; design in `docs/standalone-boot.md` (done: `bbm_tests.rs`, `tools/imx95_bbm_record_selftest.sh`; the board's kernel interface is U2) |
+| P8 | H2 `board.sh` entry | S | P6, P7 | `tools/board_selftest.sh` green (done: `board.sh imx95`) |
 | P9 | Display design (`driver/docs/imx95-display.md`, parallel) | M | — | the document and its probe's build row |
 
 Board items:
@@ -551,10 +711,10 @@ Board items:
 | B2 | Identity and power from our image | S | P1-P3, P6, P8, B1 | `mali::ident` stored in the record |
 | B3 | Firmware boot; first record read back from Linux | S | B2, P7 | GLB answer and the record |
 | B4 | First frame (Z4 analogue) | M | B3, P2, P4 | read-back pixels as predicted |
-| B5 | `gl_test` on read-back to 50/50 | M | B4 | row in `tools/cts/RESULTS.md` |
-| B6 | Display bring-up on the Mallow's DSI panel | L | P9, B2 | first clear, then the first triangle |
-| B7 | Sign-off: `default <image> N` from the eMMC, then the direct route (steps D1-D6 of `docs/notes/imx95-direct-boot.md`) | S | B5 | both routes recorded |
-| B8 | dEQP-GLES2 tree as on the T6 | L (shared compiler work) | B5 | the tally in `RESULTS.md` |
+| B5 | `gl_test` on read-back to 50/50 (the image builds: `driver/samples/zephyr/gl_test` for `verdin_imx95/mimx9596/a55`, panel off, gate row `zephyr  verdin_imx95 gl_test image`) | M | B4 | row in `tools/cts/RESULTS.md` |
+| B6 | Display bring-up on the Mallow's X12 LVDS panel (`driver/docs/imx95-display.md` 4(b'), implemented and host-tested; the probe `imx95_lvds_ids` first). **Status (check 6): the X12 LVDS panel shows our picture; the display down works (returns 0).** Built from main `472630df`, through the U-Boot prompt route. `imx95_lvds_ids`: PASS (DPU id 0x21260400; LDB PLL, DISP1PIX and TPM5 permitted to AP-NS; DISPAPB not). `examples/triangle`: `display up: 1280x800 … 71100000 Hz … FrameGen0 in sync after 49800 us`, `triangle: PASS`, and the camera shows the red/green/blue triangle on the grey clear colour at the panel's top-left. **Board check 6** (main `c71bf452d`, which contains the `FGSTCTRL.Force_Disable` stop `2c46ac282`; item vi95-panel-check6; records `records/verdin-imx95/<YYYYMMDD-HHMM>-triangle-c71bf452` and `...-gl_test-panel-c71bf452`, image sha256s, JST times and gl_test's N/50 in them, not in the handoff text): the triangle (holds 60 s before the down) and gl_test (holds the panel 30 s, then 0 s) show their picture on the X12 panel and **the display down returns 0**. The down stops FrameGen0 with `FGSTCTRL.Force_Disable` and `FGENABLE` = 0; the FGSLR shadow token is history only (Linux writes none at the disable), and the ladder was removed from the code. The camera (`tailvision-imx95`) now shows the panel dark after the down, through the reset and U-Boot. The display is reached only through `board_show()` (`driver/zephyr/lib/board/verdin_imx95/board_verdin_imx95.c`), and `CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY` depends on `YAKOGL_GPU_MALI` (`driver/zephyr/lib/board/verdin_imx95/Kconfig`); the gate's `examples/triangle` row checks `DISPLAY_X12_LVDS=y` (`tools/check.sh`, `zephyr_verdin_imx95_triangle_image`). **Remaining:** none for B6: (1) and (3) done (U2's display clocks, U23, U26 and U27 closed; U19 does not apply to X12, open only for X4 DSI); (2) done for clear and triangle; (4) gl_test runs with the panel lit; the display down is closed (returns 0). | L | P9, B2 | first clear, then the first triangle |
+| B7 | Sign-off: `default <image> N` from the eMMC, then the direct route (steps D1-D6 of `docs/notes/imx95-direct-boot.md`). **Status (2026-12-01): step (2) done by hand on 2026-11-28; the `tools/board.sh imx95` run (`BOARD_BOOT=uboot-mmc`) is written (commit `7e77c5cb9`: the typed one-shot from the eMMC, with `tools/imx95_uboot_console.py`) but has not run on the board, which is off the farm.** The 2026-11-28 attempt refused with rc 3 before touching the board: it needed `sudo -n`, and the Reference Multimedia Image logs root in with no sudo; that sudo check is still to be confirmed gone, and the run needs a host with a direct TCP connection to the serial bridge, no MCP console holding it. The same one-shot was typed at the U-Boot prompt through the installed hook (`setenv yako_file /var/yakogl/<f>; run yako_mmc`, mmc 0:2, no saveenv): `gl_test` (main `92344e4d`, read-back) loaded from the eMMC root file system gave `all: 0 of 50 cases failed`, `yk-record: 594b0201 00000001 00000000 00000000`, then its PSCI reset. The BBM record was read back over SCMI BBM_GPR_GET by a Zephyr reader image at the next prompt (the kernel has no SCMI raw interface): `594b0201 00000001 00000000 00000000`, equal to the console line, after the GPRs had been cleared to 0 (U2: GPR4..7 survive the PSCI reset and a Linux boot and reboot; the WDOG3 reset is not measured). `imx95_lvds_ids` after the one-shots: PASS. The boot partitions and the persistent boot command were left unchanged (bootcmd, the env's sha256 and both boot partitions' sha256 equal before and after). Record `20261128-0015-oneshot-92344e4d`; the verdicts are the console's. Later sessions (the dEQP-GLES2 tree at `eea792067`, the Slint cluster at `e921c875`) were started from U-Boot's boot command through the same hook's `yako_once`, armed by hand over ssh without the runner (`tools/cts/RESULTS.md`). **Remaining:** (2') the `board.sh imx95` `uboot-mmc` session itself (no `bbm.txt` is expected, the kernel has no SCMI raw interface: the console's `yk-record:` lines stand in, and a reader image under `tools/probes/verdin_imx95/` for the GPR4..7 read-back does not exist yet), the BBM read-back from it, boot partitions and bootcmd to stay unchanged; (3) the direct route D2-D6, the first run being section 11 of `docs/notes/imx95-direct-boot.md`, with the counted way back to boot0 proven first. | S | B5 | both routes recorded |
+| B8 | dEQP-GLES2 tree as on the T6 (the images build: the T6's `mali-gles2-tree.txt` rows by `tools/cts/imx95-deqp-images.sh`, stage 1 `deps-env.sh --build DEQP_WORK --board verdin_imx95`). **Status (2026-11-27): the whole tree has run.** All 76 rows ran from images built at `e63ab28e`, in six sessions (S4, S1a, S1b, S2, S3a, S3b, `tools/cts/log/*-imx95-gles2-S*-e63ab28e/`). Each row was started by hand from the module's U-Boot. The tally is 17,165 mustpass cases: 11,435 Pass, 5,233 Fail, 494 NotSupported, 3 QualityWarning, 0 Lost (the T6 at `8ff01055`: 10,950 / 5,706 / 506 / 3). No row hung; the longest took 56.1 s of its 600 s lifetime. The BBM record was not read back (U2 stays open). Against the T6, 773 cases differ, and each is a compiler effect of `8ff01055..e63ab28e`: 0 hang or Lost, 0 G310-only (`docs/es2-cts-failures.md` section N). **Remaining:** the tally row in `tools/cts/RESULTS.md` (plan #392); the refusals wait on the compiler work of issue #11251, as on the T6. | L (shared compiler work) | B5 | the tally in `RESULTS.md` |
 
 Order logic: B1 comes first on the board because the fuses and the SM
 version (U1, U3) can turn the plan, and it needs nothing of ours. P6-P8
@@ -562,3 +722,62 @@ are the only host items that gate B2 beyond the parallel work: without
 the watchdog and a record, a console-less board strands on the first
 hang. B6 does not block B5: as on the T6, read-back carries the GL work
 until the display exists.
+
+First glmark2-es2 run on the board (2026-11-28, main `92344e4d`, X12 panel at 800x600, started by hand from U-Boot): score 46 over 32 scenes (terrain left out, it stops the image); 23 ran, 9 refused by the online compiler (`tools/cts/RESULTS.md`, "Mali: Verdin iMX95 glmark2-es2").
+
+Host state of B5 and B8 (2026-11-21): both images build with
+`-DYAKOGL_WERROR=ON` and wait for the board. gl_test is the T6's sample and
+main (`src/main_mali.c`) with the board layer's files and
+`gl_test/verdin_imx95.conf` (X4 panel off unless
+`-DCONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y`): RAM footprint 88.8 MiB of the
+256 MiB at 0xd0000000, `zephyr.bin` 4.4 MiB. A dEQP-GLES2 row image (the
+T6's rows as they are; T6S1R08, T6S4R01 and T6S1R06 built) takes 191.0 MiB
+with a 64 MiB GL carve-out plus the window memory, `zephyr.bin` 12.1 MiB:
+the memory layout holds it unchanged. What the run script has to provide
+(start, end lines, bounds, the record hook) is in `tools/cts/README.md`,
+section 5; the record over the BBM GPRs (P7, `verdin_imx95_record.c`) is
+the board layer's `board_sink_store()`, which both images reach through
+`board_finish()`.
+The G310's own limits reach neither image's expectations: gl_test and dEQP
+read every limit through GL. What still carries a G610 constant is the back
+end (`src/mali/frame.rs` `TIB_BUDGET` and `MEASURED_TILER_LEVELS`,
+`src/mali/backend.rs`'s renderer name), `docs/notes/mali-g310-vs-g610.md`
+section 5.
+
+Board state of B8 (2026-11-25): session S4 (rows 69-76, 2,675 cases) ran
+from images built at `e63ab28e`. Each image was loaded at the module's
+U-Boot prompt from the root file system (`ext4load mmc 0:2`) and started
+with `go`, as in B5. The result is 2,107 Pass, 537 Fail and 31 NotSupported,
+with every row ended by PSCI in 7.3 to 18.8 s of its 600 s lifetime. There
+were no hangs, and every non-Pass case but one is a compiler refusal. The
+record in the BBM GPRs was not read back: the stock kernel has no SCMI raw
+interface, which leaves U2 open. Against the T6, nothing in S4 is worse on
+the G310 (`tools/cts/log/2026-11-25-imx95-gles2-S4-e63ab28e/`,
+`docs/es2-cts-failures.md` section N). S1-S3 (68 rows) remain.
+
+Board state of B8 (2026-11-27): the whole tree has run. Sessions S1a, S1b,
+S2, S3a and S3b (rows 1-68) followed S4 by the same route. The images were
+loaded with `ext4load` from the root file system or with `fatload` from the
+boot-files partition, with the md5 of every image checked at the prompt
+against the host's. The six slices hold 17,165 mustpass cases: 11,435 Pass,
+5,233 Fail, 494 NotSupported and 3 QualityWarning, with none Lost. The
+images also ran 203 names outside the mustpass (201 Pass), which are not in
+the tally. Every row ended by PSCI in 0.4 to 56.1 s (T6S2R06) of its 600 s
+lifetime. Pooled over the 76 rows, the iMX95 took 2.54 times the T6's row
+time (1,141 s against 450 s).
+
+Findings: (1) no G310-only result. Of the 773 per-case differences from
+the T6's `8ff01055` tree, 526 are cases that a named commit of
+`8ff01055..e63ab28e` moves, and 247 stop on another refusal. 494 of them
+went from Fail to Pass. The biggest single group is cause BW (`c9eb0307`,
+`397351b3`), 277 bool and bvec cases. (2) 20 `matrix.*crement.dynamic_*_vertex`
+cases that Pass on the T6 are refused here, by a compiler regression
+(`3a45f7a8`, `vs_stored_sum`), not by the G310. (3) The tile-budget,
+tiler and core-count paths left no mark: `fbo`, `texture`, `clipping`,
+`rasterization` and `multisample` have the T6's counts except for the 4
+`fbo` cases of `c4df367f`. `GL_RENDERER` reads `Arm Mali-G310v2 (YakoGL)`.
+(4) U2 is still open: the module's Linux 6.6 has no SCMI raw interface,
+so each row's verdict is its console (`yk-record`, the PSCI line, the
+next `LM Boot reason`). The per-cause table and the diff are in
+`docs/es2-cts-failures.md` section N; the G310 side is in
+`docs/notes/mali-g310-vs-g610.md`.

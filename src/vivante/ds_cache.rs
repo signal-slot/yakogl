@@ -71,6 +71,12 @@ struct PlaneKey {
     plane: u8,
 }
 
+/// `k` is the plane `pk` at any scale: the contents follow the object from a
+/// 1x surface to a 4x one and back ([`copy_plane`]).
+fn same_plane(k: Option<PlaneKey>, pk: PlaneKey) -> bool {
+    k.is_some_and(|k| PlaneKey { scale: pk.scale, ..k } == pk)
+}
+
 impl DsKey {
     /// Plane `p`'s identity; `None` when that attachment point is empty.
     fn plane(&self, p: usize) -> Option<PlaneKey> {
@@ -273,6 +279,29 @@ pub fn pe_private(gl: &GlesDraw, scale: u32) -> bool {
         && [gl.depth_id, gl.stencil_id].iter().all(|id| id & (TEXTURE | WINDOW) == 0)
 }
 
+/// May the depth buffer of this draw, a depth-only pass, be laid out
+/// `SuperTiled` (W12a's no-colour arm, docs/notes/gc-tiled-wire.md; glmark2
+/// shadow's depth pass)? No colour surface (`target_gpu` 0: the pixel engine
+/// is given the dummy surface with no components, `ensure_no_colour_surface`
+/// in backend.rs), scale 1, a depth plane, neither plane the window's (bit
+/// 31), and no stencil plane but the depth object's own.
+///
+/// Unlike [`pe_private`] (which a draw into a tiled colour shadow needs, and
+/// which stays as it is), a depth texture (bit 30) and depth texels the CPU
+/// wrote are allowed: every CPU path reads and writes a `SuperTiled` surface
+/// through `layout::offset` ([`seed_depth`], [`resolve_depth`],
+/// [`copy_plane`]), and the texture unit samples it super-tiled
+/// (depth_sample.rs, [`depth_view_layout`]). The backend asks this only with
+/// `gc_tiled_rt` on (`backend::depth_only_tiled`).
+pub fn depth_only_tiled_ok(gl: &GlesDraw, scale: u32) -> bool {
+    const WINDOW: u32 = 1 << 31;
+    scale == 1
+        && gl.target_gpu == 0
+        && gl.depth_id != 0
+        && (gl.stencil_id == 0 || gl.stencil_id == gl.depth_id)
+        && [gl.depth_id, gl.stencil_id].iter().all(|id| id & WINDOW == 0)
+}
+
 /// What [`select`] made current.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Selected {
@@ -419,11 +448,11 @@ pub fn select_in(
              * would even refuse the draw), and no other surface or parked
              * entry holds it any more */
             for (j, e) in c.entries.iter_mut().enumerate() {
-                if let Some(e) = e.as_mut().filter(|e| j != slot && e.key.plane(p) == Some(pk)) {
+                if let Some(e) = e.as_mut().filter(|e| j != slot && same_plane(e.key.plane(p), pk)) {
                     e.planes[p] = Plane::UNDEFINED;
                 }
             }
-            let _ = c.parked.take(pk);
+            let _ = take_parked(&mut c.parked, pk);
             continue;
         }
         if c.entries[slot].as_ref().is_some_and(|e| e.planes[p] != Plane::UNDEFINED) {
@@ -431,7 +460,9 @@ pub fn select_in(
         }
         let holder = (0..ENTRIES).find(|&j| {
             j != slot
-                && c.entries[j].as_ref().is_some_and(|e| e.key.plane(p) == Some(pk) && e.planes[p] != Plane::UNDEFINED)
+                && c.entries[j]
+                    .as_ref()
+                    .is_some_and(|e| same_plane(e.key.plane(p), pk) && e.planes[p] != Plane::UNDEFINED)
         });
         let now = match holder {
             Some(j) => {
@@ -446,7 +477,8 @@ pub fn select_in(
                 }
                 from
             }
-            None => match c.parked.take(pk) {
+            /* parked at any scale: the clear is restored at this surface's */
+            None => match take_parked(&mut c.parked, pk) {
                 Some([parked, _]) => {
                     restore[p] = parked.cleared_value();
                     parked
@@ -563,6 +595,10 @@ fn copy_plane(
         );
         return Err(-crate::util::ENOTSUP);
     }
+    let (ss, ds) = (s.key.scale.max(1) as usize, d.key.scale.max(1) as usize);
+    if ss != ds {
+        return convert_plane(c, from, to, p, guard, finish);
+    }
     if s.stride != d.stride {
         crate::glog_once!(
             "vivante: the {} of object 0x{:x} is in a surface of another row stride ({} against {} bytes): not \
@@ -617,6 +653,114 @@ fn copy_plane(
     Ok(())
 }
 
+/// [`copy_plane`] between surfaces of another scale (a 1x one and a 4x one,
+/// the 4x one twice as wide and high, both `Linear`): going 2 to 1 pixel
+/// (x, y) takes the word (2x, 2y) of the source, sample 0 as
+/// [`resolve_plane`] reads it; going 1 to 2 gives all four words of the 2x2
+/// block the source's pixel, as colour's `SampleLoad::Broadcast` does. The
+/// pixels both surfaces have are converted, the destination's other plane's
+/// bits are kept, and the source is left as it is. Another layout, or a
+/// scale that is neither 1 nor 2, is `-ENOTSUP`.
+fn convert_plane(
+    c: &mut Cache,
+    from: usize,
+    to: usize,
+    p: usize,
+    guard: usize,
+    finish: &mut impl FnMut() -> i32,
+) -> Result<(), i32> {
+    let (Some(s), Some(d)) = (c.entries[from].as_ref(), c.entries[to].as_ref()) else { return Err(-1) };
+    let (ss, ds) = (s.key.scale as usize, d.key.scale as usize);
+    if s.layout != Layout::Linear || d.layout != Layout::Linear || !matches!((ss, ds), (1, 2) | (2, 1)) {
+        crate::glog_once!(
+            "vivante: the {} of object 0x{:x} moves between scale {} and {} surfaces ({:?} to {:?}): not \
+             converted, the draw is refused",
+            if p == DEPTH { "depth" } else { "stencil" },
+            if p == DEPTH { d.key.depth_id } else { d.key.stencil_id },
+            ss,
+            ds,
+            s.layout,
+            d.layout
+        );
+        return Err(-crate::util::ENOTSUP);
+    }
+    let (sstr, dstr) = (s.stride as usize, d.stride as usize);
+    let cols = (sstr / 4 / ss).min(dstr / 4 / ds);
+    let rows = (s.rows as usize / ss).min(d.rows as usize / ds);
+    let (src, dst) = (s.mem, d.mem);
+    let (sbytes, dbytes) = (sstr * s.rows as usize, dstr * d.rows as usize);
+    let rc = finish();
+    if rc != 0 {
+        return Err(rc);
+    }
+    // SAFETY: two live allocations of this cache (distinct surfaces); the
+    // GPU is idle (finish above).
+    let (Some(sb), Some(db)) = (unsafe { src.bytes_mut() }, unsafe { dst.bytes_mut() }) else {
+        crate::glog_once!("vivante: a depth/stencil surface has no CPU mapping: the plane is not copied");
+        return Err(-1);
+    };
+    // SAFETY: the whole CPU mappings.
+    unsafe {
+        osal::cache_invd(src.cpu, src.size);
+        osal::cache_invd(dst.cpu, dst.size);
+    }
+    let mask = PLANE_MASK[p];
+    let (Some(sb), Some(db)) = (sb.get(guard..guard + sbytes), db.get_mut(guard..guard + dbytes)) else {
+        return Err(-crate::util::EINVAL);
+    };
+    let rd = |b: &[u8], at: usize| u32::from_ne_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+    for y in 0..rows {
+        for x in 0..cols {
+            let sv = rd(sb, (y * ss * sstr) + x * ss * 4) & mask;
+            for (dy, dx) in (0..ds).flat_map(|dy| (0..ds).map(move |dx| (dy, dx))) {
+                let at = (y * ds + dy) * dstr + (x * ds + dx) * 4;
+                let dv = rd(db, at);
+                db[at..at + 4].copy_from_slice(&((dv & !mask) | sv).to_ne_bytes());
+            }
+        }
+    }
+    // SAFETY: as above.
+    unsafe { osal::cache_flush(dst.cpu, dst.size) };
+    Ok(())
+}
+
+/// The planes parked for `pk` at any scale, removed from the table: a clear
+/// value parked from a 1x surface is the same value in a 4x one (and the
+/// other way), restored by a clear of the surface it is selected into.
+fn take_parked(parked: &mut Parked<PlaneKey, Plane, PARKED>, pk: PlaneKey) -> Option<[Plane; 2]> {
+    let k = parked.iter().find(|q| same_plane(Some(q.key), pk))?.key;
+    parked.take(k)
+}
+
+/// Can the CPU write a plane of a surface at `scale` in `layout`? Scale 1
+/// `Linear` or `SuperTiled`; scale 2 (a 4x FBO) `Linear` only.
+fn cpu_writable(scale: u32, layout: Layout) -> bool {
+    matches!((scale, layout), (1, Layout::Linear | Layout::SuperTiled) | (2, Layout::Linear))
+}
+
+/// Put `v` (plane bits only, `mask`) into pixel (`x`, `y`) of a surface of
+/// `stride` bytes a row in `l` at `scale`: at scale 1 the word at its
+/// `layout::offset`; at scale 2 (`Linear`) every word of its 2x2 block, all
+/// four samples, the broadcast [`convert_plane`] makes going 1 to 2. The
+/// other plane's bits are kept; a word past `px` is left alone.
+fn put_pixel(px: &mut [u8], l: Layout, stride: u32, scale: u32, x: u32, y: u32, mask: u32, v: u32) {
+    let mut put = |at: usize| {
+        let Some(word) = px.get_mut(at..at + 4) else { return };
+        let old = u32::from_ne_bytes([word[0], word[1], word[2], word[3]]);
+        word.copy_from_slice(&((old & !mask) | (v & mask)).to_ne_bytes());
+    };
+    if scale == 1 {
+        put(layout::offset(l, x, y, 4, stride));
+        return;
+    }
+    let (s, stride) = (scale as usize, stride as usize);
+    for dy in 0..s {
+        for dx in 0..s {
+            put((y as usize * s + dy) * stride + (x as usize * s + dx) * 4);
+        }
+    }
+}
+
 /// Make texels `t` the depth plane of surface `slot` (a draw's
 /// `GlesDraw::depth_texels`: the CPU wrote the depth texture since the
 /// plane matched it), the reverse of [`resolve_depth`]: each word's bits
@@ -628,17 +772,18 @@ fn copy_plane(
 /// this is a guard). No tile status (TS mode 0): the pixel engine reads
 /// memory, so the next draw tests against the texels.
 ///
-/// `Err(-ENOTSUP)`, named once in the log, for a 4x surface (scale 2, a
-/// depth texture is single-sampled) or one with no CPU view: the draw is
-/// refused rather than tested against depth the texels no longer hold.
+/// A 4x surface (scale 2, `Linear`) takes texel (x, y) in all four words of
+/// pixel (x, y)'s 2x2 block (`put_pixel`): every sample holds it.
+/// `Err(-ENOTSUP)`, named once in the log, for a 4x `SuperTiled` surface or
+/// one with no CPU view: the draw is refused rather than tested against
+/// depth the texels no longer hold.
 ///
 /// A `SuperTiled` surface (W12a groundwork) takes each texel at its place
 /// there (`layout::offset`, the offsets `depth_format::write_super_tiled`
-/// writes, with the same rounding: `depth_unorm24`). No caller reaches that
-/// today: texels come only with `GlesDraw::depth_texels`, and a draw that
-/// carries them is not `pe_private` (above), the condition every
-/// `SuperTiled` surface was selected under (src/vivante/backend.rs:744 and
-/// :3374); a surface of a key keeps its layout while a plane is live.
+/// writes, with the same rounding: `depth_unorm24`). Texels come only with
+/// `GlesDraw::depth_texels`, which a `pe_private` draw (above) never carries;
+/// with `gc_tiled_rt` on, a depth-only pass into a depth texture
+/// ([`depth_only_tiled_ok`]) can bring them to a `SuperTiled` surface.
 fn seed_depth(
     c: &mut Cache,
     slot: usize,
@@ -668,7 +813,7 @@ fn seed_depth(
     let bytes = e.stride as usize * e.rows as usize;
     // SAFETY: a live allocation of this cache, guard + stride * rows + guard
     // bytes, which no kick uses (waited for above).
-    let all = if scale == 1 { unsafe { e.mem.bytes_mut() } } else { None };
+    let all = if cpu_writable(scale, e.layout) { unsafe { e.mem.bytes_mut() } } else { None };
     let Some(px) = all.and_then(|a| a.get_mut(guard..guard + bytes)) else {
         crate::glog_once!(
             "vivante: draw refused: the depth the CPU wrote into object 0x{:x} cannot go into its surface \
@@ -681,6 +826,19 @@ fn seed_depth(
     // SAFETY: the whole CPU mapping.
     unsafe { osal::cache_invd(e.mem.cpu, e.mem.size) };
     let stride = e.stride as usize;
+    if scale == 2 {
+        /* every sample of a pixel takes its texel */
+        let (cols, rows) = ((t.w as usize).min(stride / 8), (t.h as usize).min(e.rows as usize / 2));
+        for y in 0..rows as u32 {
+            for x in 0..cols as u32 {
+                put_pixel(px, e.layout, e.stride, 2, x, y, PLANE_MASK[DEPTH], t.unorm24(x, y) << 8);
+            }
+        }
+        // SAFETY: as above.
+        unsafe { osal::cache_flush(e.mem.cpu, e.mem.size) };
+        e.planes[DEPTH] = Plane::LIVE;
+        return Ok(());
+    }
     let (cols, rows) = ((t.w as usize).min(stride / 4), (t.h as usize).min(e.rows as usize));
     if e.layout == Layout::SuperTiled {
         for y in 0..rows as u32 {
@@ -710,7 +868,8 @@ fn seed_depth(
 }
 
 /// Write the depth plane of GL object `id` (a depth texture) into `w` x `h`
-/// floats at `dst`, `pitch` a row (`YakoglBackend::depth_resolve`).
+/// floats at `dst`, `pitch` a row (`YakoglBackend::depth_resolve`):
+/// [`resolve_plane`] with [`PlaneOut::Depth`].
 ///
 /// Live: the surface's D24S8 words (depth in bits 31..8), ROW-LINEAR at the
 /// surface's row stride, row 0 at GL's y 0. Measured on the i.MX8MP
@@ -720,8 +879,8 @@ fn seed_depth(
 /// (PE_DEPTH_CONFIG carries no SUPER_TILED here), and it put check 10 of
 /// case 169 at another pixel's depth. No tile status (TS mode 0), so memory
 /// holds every pixel. A plane that holds a whole clear only (here or
-/// parked) is that value everywhere. 1 when nothing holds it or it
-/// is multisampled.
+/// parked) is that value everywhere. 1 when nothing holds it. A 4x plane
+/// (scale 2) gives each pixel's sample 0 ([`resolve_plane`]).
 ///
 /// Before the words are read, `wait_kick` waits for the kick that last
 /// wrote the surface (`written_by`, [`drawn`]) and for nothing after it
@@ -732,13 +891,13 @@ fn seed_depth(
 ///
 /// A `SuperTiled` surface (W12a groundwork) is read through
 /// `depth_format::read_super_tiled`: the same floats, bit for bit, as the
-/// linear read of the same words (tests/gc_depth_resolve.rs). Only a
-/// surface whose objects carry neither bit 30 (texture) nor bit 31 (window)
-/// leaves `Linear` (`pe_private`, required at src/vivante/backend.rs:744 for
-/// the `SuperTiled` of src/vivante/backend.rs:3374, both behind
-/// `tiled_rt_on()`): with `gc_tiled_rt` off no surface reaches this path.
+/// linear read of the same words (tests/gc_depth_resolve.rs). A surface
+/// leaves `Linear` only behind `tiled_rt_on()`: a `pe_private` one under a
+/// tiled colour shadow, or a depth-only pass's ([`depth_only_tiled_ok`]);
+/// with `gc_tiled_rt` off no surface reaches this path.
 /// With it on, a depth texture's resolve (`ds_object_id(.., true)` at
-/// src/gl/texture.rs:738, bit 30) still never does; an ES 3.0 depth blit
+/// src/gl/texture.rs:738, bit 30) does when a depth-only pass drew it
+/// super-tiled ([`depth_only_tiled_ok`]); an ES 3.0 depth blit
 /// from a renderbuffer (src/gl/blit.rs:1035, bit 30 clear) does, and until
 /// W12a was answered 1 (nothing read). Any other layout answers 1.
 ///
@@ -753,27 +912,89 @@ pub unsafe fn resolve_depth(
     guard: usize,
     wait_kick: impl Fn(u32) -> i32,
 ) -> i32 {
-    if id == 0 || dst.is_null() || w > pitch {
+    // SAFETY: the caller's contract.
+    unsafe { resolve_plane(id, PlaneOut::Depth(dst), w, h, pitch, guard, wait_kick) }
+}
+
+/// Where [`resolve_plane`] writes, and which plane it reads: depth as `f32`
+/// in 0..=1, or stencil as bytes. `pitch` counts elements of that type.
+#[derive(Clone, Copy, Debug)]
+pub enum PlaneOut {
+    Depth(*mut f32),
+    Stencil(*mut u8),
+}
+
+/// Read plane `out` of GL object `id` into `w` x `h` elements, `pitch` a row
+/// (`YakoglBackend::depth_resolve` and `stencil_resolve`).
+///
+/// The plane is found by object id in the surface where it is not
+/// Undefined, at either scale: a plane lives in one surface at a time
+/// ([`select_in`] moves it). A whole clear's value (in that surface, or
+/// parked) fills every element. A live plane is read from the surface's
+/// D24S8 words, depth `unorm24_depth(word >> 8)` and stencil `word & 0xff`
+/// ([`PLANE_MASK`]):
+///
+/// - scale 1: pixel (x, y) is word (y, x), row-linear at the row stride, or
+///   at its `layout::offset` in a `SuperTiled` surface;
+/// - scale 2 (a 4x FBO, the surface twice as wide and high): pixel (x, y)'s
+///   four samples are the 2x2 block of words at row 2y, column 2x; the
+///   top-left one, word `2y * stride / 4 + 2x`, is taken as sample 0, which
+///   is what ES 3.0 lets a depth/stencil resolve give (docs/notes/
+///   es3-msaa-renderbuffers.md). Only a `Linear` 4x surface is read.
+///
+/// Elements past the surface are left as they were. 1 when no surface and
+/// no parked entry holds the plane, `id` is 0, `dst` is null, `w > pitch`,
+/// or the layout has no CPU reading. `wait_kick(written_by)` first, as
+/// [`resolve_depth`] says; a failed wait is its return code.
+///
+/// # Safety
+/// `out`'s pointer holds `h` rows of `pitch` elements, `w <= pitch`.
+pub unsafe fn resolve_plane(
+    id: u32,
+    out: PlaneOut,
+    w: u32,
+    h: u32,
+    pitch: u32,
+    guard: usize,
+    wait_kick: impl Fn(u32) -> i32,
+) -> i32 {
+    let (p, null) = match out {
+        PlaneOut::Depth(d) => (DEPTH, d.is_null()),
+        PlaneOut::Stencil(d) => (STENCIL, d.is_null()),
+    };
+    if id == 0 || null || w > pitch {
         return 1;
     }
     let c = cache();
-    let fill = |v: f32| {
-        // SAFETY: the caller's contract.
-        unsafe { ds_retention::write_depth_texels(dst, w, h, pitch, |_, _| Some(v)) };
+    let fill = |v: u32| {
+        match out {
+            // SAFETY: the caller's contract.
+            PlaneOut::Depth(d) => unsafe {
+                ds_retention::write_depth_texels(d, w, h, pitch, |_, _| Some(f32::from_bits(v)))
+            },
+            PlaneOut::Stencil(d) => {
+                for y in 0..h as usize {
+                    // SAFETY: the caller's contract: `h` rows of `pitch` bytes, `w <= pitch`.
+                    unsafe { core::ptr::write_bytes(d.add(y * pitch as usize), v as u8, w as usize) };
+                }
+            }
+        }
         0
     };
-    let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.scale == 1 && k.plane == DEPTH as u8);
-    let held = c.entries.iter().flatten().find(|e| mine(e.key.plane(DEPTH)) && e.planes[DEPTH] != Plane::UNDEFINED);
+    let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.plane == p as u8);
+    let held = c.entries.iter().flatten().find(|e| mine(e.key.plane(p)) && e.planes[p] != Plane::UNDEFINED);
     let Some(e) = held else {
         /* a clear value parked when its surface went to another pair */
-        let parked = c.parked.iter().find(|p| mine(Some(p.key))).and_then(|p| p.planes[0].cleared_value());
-        return parked.map_or(1, |v| fill(f32::from_bits(v)));
+        let parked = c.parked.iter().find(|q| mine(Some(q.key))).and_then(|q| q.planes[0].cleared_value());
+        return parked.map_or(1, fill);
     };
-    if let Some(v) = e.planes[DEPTH].cleared_value() {
-        return fill(f32::from_bits(v));
+    if let Some(v) = e.planes[p].cleared_value() {
+        return fill(v);
     }
-    if !matches!(e.layout, Layout::Linear | Layout::SuperTiled) {
-        return 1; /* no CPU reading of this layout */
+    let scale = e.key.scale;
+    match (scale, e.layout) {
+        (1, Layout::Linear | Layout::SuperTiled) | (2, Layout::Linear) => {}
+        _ => return 1, /* no CPU reading of this layout or scale */
     }
     /* the wait may submit the open frame: nothing in the cache moves */
     let rc = wait_kick(e.written_by);
@@ -787,57 +1008,243 @@ pub unsafe fn resolve_depth(
     // SAFETY: the whole CPU mapping.
     unsafe { osal::cache_invd(e.mem.cpu, e.mem.size) };
     let Some(px) = all.get(guard..guard + bytes) else { return -crate::util::EINVAL };
+    let depth = |w: u32| ds_retention::unorm24_depth(w >> 8);
+    let stencil = |w: u32| (w & PLANE_MASK[STENCIL]) as u8;
     if e.layout == Layout::SuperTiled {
-        // SAFETY: the caller's contract: `h` rows of `pitch` floats.
-        let out = unsafe { core::slice::from_raw_parts_mut(dst, h as usize * pitch as usize) };
-        depth_format::read_super_tiled(PeDepthFormat::D24S8, px, e.stride, w, h, out, pitch);
+        match out {
+            PlaneOut::Depth(d) => {
+                // SAFETY: the caller's contract: `h` rows of `pitch` floats.
+                let out = unsafe { core::slice::from_raw_parts_mut(d, h as usize * pitch as usize) };
+                depth_format::read_super_tiled(PeDepthFormat::D24S8, px, e.stride, w, h, out, pitch);
+            }
+            PlaneOut::Stencil(d) => {
+                let (cols, rows) = (w.min(e.stride / 4), h.min(e.rows));
+                for y in 0..rows {
+                    for x in 0..cols {
+                        let at = layout::offset(Layout::SuperTiled, x, y, 4, e.stride);
+                        let Some(s) = px.get(at..at + 4) else { continue };
+                        // SAFETY: the caller's contract, `x < w <= pitch`, `y < h`.
+                        unsafe {
+                            *d.add(y as usize * pitch as usize + x as usize) =
+                                stencil(u32::from_ne_bytes([s[0], s[1], s[2], s[3]]))
+                        };
+                    }
+                }
+            }
+        }
+        count_resolve_bytes(w as u64 * h as u64 * 4);
         return 0;
     }
-    /* a row at a time on plain slices: no closure, no checked index per
-     * texel (the per-texel form cost ~2 ms a 1024 x 1024 resolve on the
-     * i.MX8MP, docs/notes/gc-depth-resolve.md). A texel past the surface is
-     * left as it is. */
+    /* a row at a time on plain slices: no closure call left after inlining,
+     * no checked index per texel (the per-texel form cost ~2 ms a 1024 x
+     * 1024 resolve on the i.MX8MP, docs/notes/gc-depth-resolve.md). A texel
+     * past the surface is left as it is. A 4x surface's row y of pixels is
+     * its word row 2y, every other word of it. */
     let stride = e.stride as usize;
-    let (cols, rows) = ((w as usize).min(stride / 4), (h as usize).min(e.rows as usize));
+    let s = scale as usize;
+    let (cols, rows) = ((w as usize).min(stride / 4 / s), (h as usize).min(e.rows as usize / s));
     for y in 0..rows {
-        let src = &px[y * stride..y * stride + cols * 4];
-        // SAFETY: the caller's contract: `h` rows of `pitch` floats, `cols <= w <= pitch`.
-        let out = unsafe { core::slice::from_raw_parts_mut(dst.add(y * pitch as usize), cols) };
-        resolve_row(src, out);
+        let row = y * s * stride;
+        let src = &px[row..row + cols * 4 * s];
+        let at = y * pitch as usize;
+        match out {
+            PlaneOut::Depth(d) => {
+                // SAFETY: the caller's contract: `h` rows of `pitch` floats, `cols <= w <= pitch`.
+                let o = unsafe { core::slice::from_raw_parts_mut(d.add(at), cols) };
+                if s == 1 {
+                    resolve_row(src, o, depth)
+                } else {
+                    resolve_row_x2(src, o, depth)
+                }
+            }
+            PlaneOut::Stencil(d) => {
+                // SAFETY: as above, bytes.
+                let o = unsafe { core::slice::from_raw_parts_mut(d.add(at), cols) };
+                if s == 1 {
+                    resolve_row(src, o, stencil)
+                } else {
+                    resolve_row_x2(src, o, stencil)
+                }
+            }
+        }
+    }
+    count_resolve_bytes(rows as u64 * cols as u64 * 4);
+    0
+}
+
+/// Write the `w` x `h` rectangle at (`x`, `y`) of plane `p` ([`DEPTH`]: `f32`
+/// depth at `src`; [`STENCIL`]: bytes) of GL object `id`, `pitch` elements a
+/// row, into the surface that holds the plane (`YakoglBackend::ds_write`,
+/// the reverse of [`resolve_plane`]). Rows are top-down at GL's y, as
+/// [`seed_depth`] writes them: pixel (x, y) is word (y, x), row-linear at
+/// the row stride, or at its `layout::offset` in a `SuperTiled` surface. A
+/// depth element becomes bits 31..8 of the word
+/// ([`ds_retention::depth_unorm24`]), a stencil one bits 7..0; the other
+/// plane's bits are kept ([`PLANE_MASK`]). A 4x surface (scale 2, `Linear`)
+/// takes each element in all four words of its pixel's 2x2 block, every
+/// sample (`put_pixel`); `x`, `y`, `w` and `h` are in pixels there too.
+///
+/// The plane is found as [`resolve_plane`] finds it: the surface where it is
+/// not Undefined. A plane that holds a whole clear's value only is first
+/// filled with it over the whole surface, then the rectangle is written. The
+/// plane is then Live, and `written_by` moves to the surface's `used_by` (the
+/// last kick that used it, completed: a pending one is waited for first with
+/// `finish`, as [`seed_depth`] does; the GL core waited already, so this is a
+/// guard).
+///
+/// An empty rectangle (`w` or `h` 0) is the GL core's probe: it writes
+/// nothing and answers 0 when a write could be made (the plane is Live or
+/// Cleared in a surface), 1 when no surface holds it (Undefined: never
+/// drawn, or its contents gone; also a clear value parked when its surface
+/// went to another pair, which has no surface to write into). The answers
+/// in full: 0 written; 1 as the probe's; `-ENOTSUP` for a scale and layout
+/// with no CPU writing (a 4x `SuperTiled` surface, or any scale but 1 and
+/// 2; ES 3.0 forbids a multisample blit destination, so the GL core's blit
+/// does not ask for a 4x one); `-EINVAL` for a plane other than the two, a null `src`,
+/// `w > pitch` or a rectangle past the surface; a failed `finish`'s code.
+///
+/// # Safety
+/// `src` holds `h` rows of `pitch` elements of the plane's type, `w <= pitch`.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn write_plane(
+    id: u32,
+    p: usize,
+    src: *const core::ffi::c_void,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    pitch: u32,
+    guard: usize,
+    pending: impl Fn(u32) -> bool,
+    mut finish: impl FnMut() -> i32,
+) -> i32 {
+    if p != DEPTH && p != STENCIL {
+        return -crate::util::EINVAL;
+    }
+    if id == 0 {
+        return 1;
+    }
+    let c = cache();
+    let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.plane == p as u8);
+    let Some(slot) = (0..ENTRIES)
+        .find(|&j| c.entries[j].as_ref().is_some_and(|e| mine(e.key.plane(p)) && e.planes[p] != Plane::UNDEFINED))
+    else {
+        return 1;
+    };
+    let Some(e) = c.entries[slot].as_ref() else { return 1 };
+    let scale = e.key.scale;
+    if !cpu_writable(scale, e.layout) {
+        crate::glog_once!(
+            "vivante: a depth/stencil write into the plane of object 0x{:x} is refused: no CPU writing of a \
+             scale {} {:?} surface",
+            id,
+            scale,
+            e.layout
+        );
+        return -crate::util::ENOTSUP;
+    }
+    if w == 0 || h == 0 {
+        return 0;
+    }
+    if src.is_null() || w > pitch {
+        return -crate::util::EINVAL;
+    }
+    /* the rectangle is in pixels: a 4x surface has `scale` words a pixel
+     * on each axis */
+    if x as u64 + w as u64 > (e.stride / 4 / scale) as u64 || y as u64 + h as u64 > (e.rows / scale) as u64 {
+        return -crate::util::EINVAL;
+    }
+    if e.used_by != 0 && pending(e.used_by) {
+        let rc = finish();
+        if rc != 0 {
+            return rc;
+        }
+    }
+    let Some(e) = c.entries[slot].as_mut() else { return -1 };
+    let bytes = e.stride as usize * e.rows as usize;
+    // SAFETY: a live allocation of this cache, guard + stride * rows + guard
+    // bytes, which no kick uses (waited for above).
+    let Some(px) = (unsafe { e.mem.bytes_mut() }).and_then(|a| a.get_mut(guard..guard + bytes)) else {
+        crate::glog_once!("vivante: a depth/stencil surface has no CPU mapping: the plane is not written");
+        return -crate::util::ENOTSUP;
+    };
+    // SAFETY: the whole CPU mapping.
+    unsafe { osal::cache_invd(e.mem.cpu, e.mem.size) };
+    let mask = PLANE_MASK[p];
+    let bits = |v: u32| if p == DEPTH { v << 8 } else { v & mask };
+    if let Some(v) = e.planes[p].cleared_value() {
+        /* the clear's value over the whole plane first: the rectangle is
+         * all that changes */
+        let v = bits(if p == DEPTH { ds_retention::depth_unorm24(f32::from_bits(v)) } else { v });
+        for word in px.as_chunks_mut::<4>().0.iter_mut() {
+            *word = ((u32::from_ne_bytes(*word) & !mask) | v).to_ne_bytes();
+        }
+    }
+    let (stride, l) = (e.stride, e.layout);
+    for r in 0..h {
+        for col in 0..w {
+            let at = r as usize * pitch as usize + col as usize;
+            // SAFETY: the caller's contract: (col, r) is inside `src`'s rows.
+            let v = bits(unsafe {
+                if p == DEPTH {
+                    ds_retention::depth_unorm24((src as *const f32).add(at).read())
+                } else {
+                    u32::from((src as *const u8).add(at).read())
+                }
+            });
+            put_pixel(px, l, stride, scale, x + col, y + r, mask, v);
+        }
+    }
+    // SAFETY: as above.
+    unsafe { osal::cache_flush(e.mem.cpu, e.mem.size) };
+    e.planes[p] = Plane::LIVE;
+    if e.used_by != 0 {
+        e.written_by = e.used_by;
     }
     0
 }
 
-/// One row of D24S8 words at `src` into `out`'s depth floats, `src` holding
-/// `4 * out.len()` bytes. The surface lives in the non-cacheable carve-out:
-/// every load is a bus read, and `as_chunks::<4>` with `u32::from_ne_bytes`
-/// came out as four `ldrb` a word on aarch64-unknown-none (about 5.76 M
-/// uncached loads a shadow or refract frame, docs/notes/gc-slow-shadow-refract.md).
-/// The 16-byte aligned middle of the row is read with one volatile `u128`
-/// load (`ldp`) per four words, volatile so that the compiler cannot split
-/// it back into narrow loads; the head and tail around it, three words at
-/// most each, take one volatile `u32` load a word. A row that is not 4-byte
-/// aligned (no surface of this cache is) takes the old byte-wise loop. The
-/// values are the old loop's, bit for bit (tests/gc_depth_resolve.rs).
-fn resolve_row(src: &[u8], out: &mut [f32]) {
+/// PERF page 4 v3's counter (`mipmap::FallbackCounters::carveout_cpu_bytes`)
+/// gets the bytes a CPU depth resolve READS from the carve-out surface: 4
+/// bytes (one D24S8 word) a resolved texel, `w * h * 4` for a whole plane
+/// (the floats written to the texture's own storage are not added). One add a
+/// resolve, not a texel. A resolve that fills a clear value reads no surface
+/// and adds nothing.
+fn count_resolve_bytes(n: u64) {
+    super::mipmap::fallback_counters().carveout_cpu_bytes.fetch_add(n, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// One row of D24S8 words at `src` into `out`, `f` turning a word into an
+/// element (depth or stencil), `src` holding `4 * out.len()` bytes. The
+/// surface lives in the non-cacheable carve-out: every load is a bus read,
+/// and `as_chunks::<4>` with `u32::from_ne_bytes` came out as four `ldrb` a
+/// word on aarch64-unknown-none (about 5.76 M uncached loads a shadow or
+/// refract frame, docs/notes/gc-slow-shadow-refract.md). The 16-byte aligned
+/// middle of the row is read with one volatile `u128` load (`ldp`) per four
+/// words, volatile so that the compiler cannot split it back into narrow
+/// loads; the head and tail around it, three words at most each, take one
+/// volatile `u32` load a word. A row that is not 4-byte aligned (no surface
+/// of this cache is) takes the old byte-wise loop. The depth values are the
+/// old loop's, bit for bit (tests/gc_depth_resolve.rs).
+fn resolve_row<T>(src: &[u8], out: &mut [T], f: impl Fn(u32) -> T) {
     let n = out.len().min(src.len() / 4);
     let (src, out) = (&src[..n * 4], &mut out[..n]);
-    let depth = |w: u32| ds_retention::unorm24_depth(w >> 8);
     // SAFETY: every bit pattern is a valid u32 and u128.
     let ((pre, words, post), (head, mid, tail)) = unsafe { (src.align_to::<u32>(), src.align_to::<u128>()) };
     if !pre.is_empty() || !post.is_empty() {
         for (o, s) in out.iter_mut().zip(src.as_chunks::<4>().0) {
-            *o = depth(u32::from_ne_bytes(*s));
+            *o = f(u32::from_ne_bytes(*s));
         }
         return;
     }
     let (head, tail) = (&words[..head.len() / 4], &words[words.len() - tail.len() / 4..]);
     let (out_head, rest) = out.split_at_mut(head.len());
     let (out_mid, out_tail) = rest.split_at_mut(mid.len() * 4);
-    let narrow = |out: &mut [f32], words: &[u32]| {
+    let narrow = |out: &mut [T], words: &[u32]| {
         for (o, w) in out.iter_mut().zip(words) {
             // SAFETY: `w` is an aligned, live word of the row.
-            *o = depth(unsafe { core::ptr::read_volatile(w) });
+            *o = f(unsafe { core::ptr::read_volatile(w) });
         }
     };
     narrow(out_head, head);
@@ -845,10 +1252,53 @@ fn resolve_row(src: &[u8], out: &mut [f32]) {
         // SAFETY: `q` is an aligned, live u128 of the row.
         let v = unsafe { core::ptr::read_volatile(q) }.to_ne_bytes();
         for (o, s) in o.iter_mut().zip(v.as_chunks::<4>().0) {
-            *o = depth(u32::from_ne_bytes(*s));
+            *o = f(u32::from_ne_bytes(*s));
         }
     }
     narrow(out_tail, tail);
+}
+
+/// [`resolve_row`] for a 4x surface's word row: `out[x]` from word `2x` of
+/// `src` (each pixel's sample 0, the left word of its pair), `src` holding
+/// `8 * out.len()` bytes. The same loads: one volatile `u128` per two
+/// pixels in the 16-byte aligned middle, one volatile `u32` a pixel around
+/// it, the byte-wise loop for a row that is not 4-byte aligned. A head of an
+/// odd word count would put the pairs out of step with the `u128`s: that row
+/// takes one volatile `u32` a pixel (no surface here has one: rows start at
+/// a 256-byte multiple past a page-aligned guard).
+fn resolve_row_x2<T>(src: &[u8], out: &mut [T], f: impl Fn(u32) -> T) {
+    let n = out.len().min(src.len() / 8);
+    let (src, out) = (&src[..n * 8], &mut out[..n]);
+    // SAFETY: every bit pattern is a valid u32 and u128.
+    let ((pre, words, post), (head, mid, _)) = unsafe { (src.align_to::<u32>(), src.align_to::<u128>()) };
+    if !pre.is_empty() || !post.is_empty() {
+        for (o, s) in out.iter_mut().zip(src.as_chunks::<8>().0) {
+            *o = f(u32::from_ne_bytes([s[0], s[1], s[2], s[3]]));
+        }
+        return;
+    }
+    let narrow = |out: &mut [T], words: &[u32]| {
+        for (o, w) in out.iter_mut().zip(words.iter().step_by(2)) {
+            // SAFETY: `w` is an aligned, live word of the row.
+            *o = f(unsafe { core::ptr::read_volatile(w) });
+        }
+    };
+    let hw = head.len() / 4;
+    if hw % 2 != 0 {
+        narrow(out, words);
+        return;
+    }
+    let (out_head, rest) = out.split_at_mut(hw / 2);
+    let (out_mid, out_tail) = rest.split_at_mut(mid.len() * 2);
+    narrow(out_head, &words[..hw]);
+    for (o, q) in out_mid.as_chunks_mut::<2>().0.iter_mut().zip(mid) {
+        // SAFETY: `q` is an aligned, live u128 of the row.
+        let v = unsafe { core::ptr::read_volatile(q) }.to_ne_bytes();
+        let (a, b) = (&v[0..4], &v[8..12]);
+        o[0] = f(u32::from_ne_bytes([a[0], a[1], a[2], a[3]]));
+        o[1] = f(u32::from_ne_bytes([b[0], b[1], b[2], b[3]]));
+    }
+    narrow(out_tail, &words[hw + mid.len() * 4..]);
 }
 
 /// The surface of GL object `id`'s depth plane, for the depth-sampling
@@ -856,18 +1306,51 @@ fn resolve_row(src: &[u8], out: &mut [f32]) {
 /// stride in bytes and its rows. `None` unless the plane is Live here (not a
 /// clear value, parked or undefined) and single-sampled (`resolve_depth`'s
 /// `mine`). `kick` != 0 is a draw that samples it: the surface is not given
-/// away until that kick completed. No wait and no CPU access.
+/// away until that kick completed. No wait and no CPU access. A surface
+/// that is not `Linear` (super-tiled with `gc_tiled_rt`) is refused: the
+/// view is described linear.
 pub fn depth_view(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32)> {
+    depth_view_gen(id, guard, kick).map(|(gpu, stride, rows, _)| (gpu, stride, rows))
+}
+
+/// [`depth_view`] with the depth plane's generation (`DsKey::depth_gen`)
+/// fourth: what the RS copy of dtpu mode 3 (depth_sample.rs,
+/// `depth_copy::CopyPool`) keys its buffer by, so a respecified texture
+/// never samples the copy of its old contents.
+pub fn depth_view_gen(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32, u32)> {
     let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.scale == 1 && k.plane == DEPTH as u8);
     let e = cache()
         .entries
         .iter_mut()
         .flatten()
         .find(|e| id != 0 && mine(e.key.plane(DEPTH)) && e.planes[DEPTH].is_live())?;
+    if e.layout != Layout::Linear {
+        return None;
+    }
     if kick != 0 {
         e.used_by = kick;
     }
-    Some((e.mem.gpu + guard as u64, e.stride, e.rows))
+    Some((e.mem.gpu + guard as u64, e.stride, e.rows, e.key.depth_gen))
+}
+
+/// [`depth_view`] in either layout the texture unit can sample, with the
+/// layout last: `Linear` (what [`depth_view`] answers) or `SuperTiled` (a
+/// depth-only pass's surface with `gc_tiled_rt` on, [`depth_only_tiled_ok`]).
+/// `None` for no live single-sampled depth plane of `id`, or another layout.
+pub fn depth_view_layout(id: u32, guard: usize, kick: u32) -> Option<(u64, u32, u32, Layout)> {
+    let mine = |k: Option<PlaneKey>| k.is_some_and(|k| k.id == id && k.scale == 1 && k.plane == DEPTH as u8);
+    let e = cache()
+        .entries
+        .iter_mut()
+        .flatten()
+        .find(|e| id != 0 && mine(e.key.plane(DEPTH)) && e.planes[DEPTH].is_live())?;
+    if !matches!(e.layout, Layout::Linear | Layout::SuperTiled) {
+        return None;
+    }
+    if kick != 0 {
+        e.used_by = kick;
+    }
+    Some((e.mem.gpu + guard as u64, e.stride, e.rows, e.layout))
 }
 
 /// Keep the clear values of a surface that is let go.
@@ -930,27 +1413,27 @@ pub fn release_all() {
     g.depth_h = 0;
 }
 
-/// The planes of `key`'s surface (tests).
-#[cfg(test)]
+/// The planes of `key`'s surface (unit and host tests).
+#[cfg(any(test, feature = "host-test"))]
 pub fn planes_of(key: DsKey) -> Option<[Plane; 2]> {
     cache().entries.iter().flatten().find(|e| e.key == key).map(|e| e.planes)
 }
 
 /// `key`'s surface: its memory and the bytes of its pixels past the guard
-/// (tests).
-#[cfg(test)]
+/// (unit and host tests).
+#[cfg(any(test, feature = "host-test"))]
 pub fn memory_of(key: DsKey) -> Option<(OsalGpuMem, usize)> {
     cache().entries.iter().flatten().find(|e| e.key == key).map(|e| (e.mem, (e.stride * e.rows) as usize))
 }
 
-/// `key`'s surface's row stride in bytes (tests).
-#[cfg(test)]
+/// `key`'s surface's row stride in bytes (unit and host tests).
+#[cfg(any(test, feature = "host-test"))]
 pub fn stride_of(key: DsKey) -> Option<u32> {
     cache().entries.iter().flatten().find(|e| e.key == key).map(|e| e.stride)
 }
 
-/// Planes parked now (tests).
-#[cfg(test)]
+/// Planes parked now (unit and host tests).
+#[cfg(any(test, feature = "host-test"))]
 pub fn parked_len() -> usize {
     cache().parked.len()
 }

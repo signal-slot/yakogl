@@ -83,6 +83,9 @@
 #      /boot on the SD card's bootfs, the console free (BOARD_UART, a probe),
 #      no staged file left by an earlier run, the free space, and reads the
 #      stored environment (all variables) with dd of the u-boot-env partition
+#      (the 512 KiB partition labelled u-boot-env on the SD disk /boot is on,
+#      found by lsblk PARTLABEL before each read, never by mmcblk number or
+#      /dev/disk/by-partlabel, which is the eMMC's)
 #      and tools/uboot_env.py check and print (Linux's fw_printenv does not
 #      run on the DK): a bad CRC on either copy is a
 #      refusal (ST's env_check would store the RAM environment at the next
@@ -120,8 +123,19 @@
 # The verdict line (board.sh's shape; a run from U-Boot is a row, never DEV),
 # printed and written to the record as verdict.txt:
 #   board-stm32mp2-uboot.sh stm32mp257f-dk <name> rc=<rc> verdict=<v>
-#       boot=<uboot-mmc|uboot-tftp> row boot_verdict=<scan> result=<pass:<prog>|fail:<prog>|none>
+#       boot=<uboot-mmc|uboot-tftp> row boot_verdict=<scan>
+#       result=<record:<KIND>|pass:<prog>|fail:<prog>|none> resets=<n|absent> record=<w0,w1,w2,w3|absent>
 #       env_diff=<empty|changed|absent> boot_diff=<empty|changed|absent> back_after=<s>s|absent
+# result=, resets= and record= follow tools/board.sh's verdict line. The image's
+# last result "yk-record: w0 w1 w2 w3" line of the console (driver/zephyr/lib/
+# board/stm32mp2) is decoded with `yakogl-tools record` (YAKOGL_TOOLS, else
+# built here with cargo): result=record:<KIND>, record= its four words, resets=
+# its GPU reset count. A record whose status is fail makes verdict=failed, one
+# with another status than pass or n/a (invalid) verdict=bad_record (rc 4). A
+# console without a record line, or with a garbled one (not exactly four
+# 8-digit hex words), a breadcrumb or a checksum, keeps the earlier result=
+# (the image's last "<prog>: PASS: " or "FAIL: " line, else none) with
+# resets=absent record=absent: a garbled line is never a pass.
 # boot_verdict is mp2_uboot_console.py scan's (done, refused, watchdog_reset,
 # not_stopped, no_go, not_started, hang). verdict=done: the scan is done, no
 # FAIL line, both diffs empty; failed: a "<prog>: FAIL: " line; env_changed /
@@ -206,7 +220,6 @@ HANG_LINE='mp2_hello: hanging on purpose'
 STAGE_DIR=/boot/yakogl            # on bootfs; U-Boot sees it as /yakogl
 PREFIX=mp2z-                      # every staged file's name starts with it
 BOOT_LABEL=bootfs
-EMMC_RE='^/dev/mmcblk0(p[0-9]+)?$'
 UB_DIR="$REPO/driver/tools/uboot-mp2"
 CBSIZE=1024                       # ST's CONFIG_SYS_CBSIZE: the typed line must be shorter
 TFTP_TMO=2000                     # the typed line's script fetch: ms a timeout, and
@@ -524,7 +537,6 @@ prechecks() {
         '/dev/mmcblkDp8 ext4 /dev/mmcblkD SD bootfs' || die "cannot read the mount of /boot"
     read -r BOOT_DEV fstype CARD_DISK dtype label <<<"$m"
     [ "$fstype" = ext4 ] || die "/boot is '$fstype', not ext4 (U-Boot's ext4size/ext4load read bootfs)"
-    [[ $CARD_DISK =~ $EMMC_RE ]] && die "REFUSED: /boot is on the eMMC (mmcblk0): this runner stages on the microSD only"
     [ "$dtype" = SD ] || die "REFUSED: /boot's disk says '${dtype:-unreadable}', not SD: this runner stages on the microSD only"
     [ "$label" = "$BOOT_LABEL" ] || die "REFUSED: /boot's partition is labelled '${label:-nothing}', not $BOOT_LABEL"
     [[ $BOOT_DEV =~ p([0-9]+)$ ]] || die "/boot's source is not a partition"
@@ -543,10 +555,42 @@ prechecks() {
 # --allow-blank-copy, as tools/board-stm32mp2.sh does; any other bad copy is
 # refused), no bootcmd, a scriptaddr unset or not clear of the window.
 # ENV_TXT: the text file read (the dry run's sample under --dry-run).
-ENV_DEV=/dev/disk/by-partlabel/u-boot-env
+# The partition is never found by a number or through /dev/disk/ (by-partlabel
+# names the eMMC's partitions on the DK; tools/board-stm32mp2.sh:147-153; the
+# note's section 1): resolve_env_dev asks the board, fresh before every
+# read, for the disk /boot is mounted from, which must say SD in
+# /sys/block/<disk>/device/type, and takes the one partition of that disk
+# whose lsblk PARTLABEL is u-boot-env, 512 KiB. Linux numbers the card and the
+# eMMC differently from one boot to the next, so the "after" read resolves
+# again; both nodes go into meta.txt (env_dev_before, env_dev_after).
+ENV_DEV=
 ENV_PART_SIZE=$((512 * 1024))   # u-boot-env on the DK's microSD (the note, section 1)
 ENV_LAYOUT=(--size 0x2000 --redundant --offset 0x7e000 --offset2 0x7c000 --allow-blank-copy)
-ENV_DD="dd if=$ENV_DEV bs=64k status=none"
+# the disk of /boot and its type on the first line, then lsblk's NAME PARTLABEL SIZE rows of that disk
+RESOLVE_CMD='set -- $(findmnt -n -v -o SOURCE -T /boot); d=$1; p=${d%p*}; echo "$p $(cat /sys/block/${p##*/}/device/type 2>/dev/null)"; lsblk -brno NAME,PARTLABEL,SIZE "$p"'
+resolve_env_dev() {
+    local r disk dtype rows nrows name size
+    if [ "$DRY" = 1 ]; then
+        bget r "$RESOLVE_CMD" ''
+        echo "DRY host\$ take the one 'u-boot-env' row of that disk (type SD, 512 KiB); none or two: refused   # resolved fresh, never by number or /dev/disk/"
+        ENV_DEV=/dev/'<card>p<N>'
+        return 0
+    fi
+    bget r "$RESOLVE_CMD" || die "cannot read the disk of /boot on the board" 5
+    read -r disk dtype <<<"$(head -1 <<<"$r")"
+    [[ $disk == /dev/* ]] || die "REFUSED: cannot tell which disk /boot is on"
+    [ "$dtype" = SD ] || die "REFUSED: /boot's disk ${disk##*/} says '${dtype:-unreadable}', not SD: the u-boot-env of the microSD only"
+    rows=$(tail -n +2 <<<"$r" | awk '$2 == "u-boot-env" { print $1, $3 }')
+    nrows=0
+    [ -z "$rows" ] || nrows=$(wc -l <<<"$rows")
+    [ "$nrows" = 1 ] || die "REFUSED: $nrows partitions labelled u-boot-env on the card ${disk##*/} (exactly one expected)"
+    read -r name size <<<"$rows"
+    [[ $name == "${disk##*/}"p[0-9]* ]] || die "REFUSED: '$name' is not a partition of ${disk##*/}"
+    [ "$size" = "$ENV_PART_SIZE" ] ||
+        die "REFUSED: u-boot-env on ${disk##*/} is $size bytes, not the 512 KiB u-boot-env with its copies at 0x7e000 and 0x7c000"
+    ENV_DEV=/dev/$name
+}
+env_dd() { echo "dd if=$ENV_DEV bs=64k status=none"; }
 ENV_DRY='bootcmd=run bootcmd_stm32mp
 bootdelay=1
 scriptaddr=0x90100000'
@@ -555,18 +599,20 @@ env_read() {
     local out=$1 sa name bin msg sz
     name=$(basename "$out" .txt)
     bin=$TMP/$name.bin
+    resolve_env_dev
+    case $name in env-before) meta env_dev_before "${ENV_DEV##*/}" ;; env-after) meta env_dev_after "${ENV_DEV##*/}" ;; esac
     if [ "$DRY" = 1 ]; then
-        echo "DRY board\$ ${SU}$ENV_DD   # > <tmp>/$name.bin (read-only; not fw_printenv, which does not run on the DK)"
+        echo "DRY board\$ ${SU}$(env_dd)  # > <tmp>/$name.bin (read-only; not fw_printenv, which does not run on the DK)"
         echo "DRY host\$ python3 -I tools/uboot_env.py ${ENV_LAYOUT[*]} check <tmp>/$name.bin   # both copies' CRC, else refused"
         echo "DRY host\$ python3 -I tools/uboot_env.py ${ENV_LAYOUT[*]} print <tmp>/$name.bin | sort   # > ${out/#"$TMP"/<tmp>} (every variable)"
         printf '%s\n' "$ENV_DRY" > "$TMP/env.dry"
         out=$TMP/env.dry
     else
-        B_TIMEOUT=60 fgw b_ssh "${SU}$ENV_DD" > "$bin" 2>/dev/null ||
-            die "cannot read the environment (dd of $ENV_DEV over ssh failed)" 5
+        B_TIMEOUT=60 fgw b_ssh "${SU}$(env_dd)" > "$bin" 2>/dev/null ||
+            die "cannot read the environment (dd of ${ENV_DEV##*/} over ssh failed)" 5
         sz=$(stat -c %s "$bin")
         [ "$sz" = "$ENV_PART_SIZE" ] ||
-            die "REFUSED: $ENV_DEV read $sz bytes, not the 512 KiB u-boot-env with its copies at 0x7e000 and 0x7c000"
+            die "REFUSED: ${ENV_DEV##*/} read $sz bytes, not the 512 KiB u-boot-env with its copies at 0x7e000 and 0x7c000"
         msg=$(python3 -I "$TOOLS/uboot_env.py" "${ENV_LAYOUT[@]}" check "$bin" 2>&1) ||
             die "REFUSED: a bad CRC in the stored environment (tools/uboot_env.py check: $(tr '\n' ';' <<<"$msg" | cut -c1-160)): U-Boot runs on its defaults and ST's env_check would store the RAM environment at the next 'run bootcmd'"
         { python3 -I "$TOOLS/uboot_env.py" "${ENV_LAYOUT[@]}" print "$bin" 2>/dev/null || echo "uboot_env:print-failed"; } | sort > "$out"
@@ -755,6 +801,45 @@ cmd_disarm() {
 }
 
 # ---- run ------------------------------------------------------------------------------------
+# ytools ARGS...: yakogl-tools (the repository's record decoder), built once
+# from this checkout unless YAKOGL_TOOLS names the binary (as tools/board.sh).
+ytools_resolve() { # called outside $(...), so the variable stays set
+    local td
+    [ -z "${YAKOGL_TOOLS:-}" ] || return 0
+    (cd "$REPO" && cargo build -q -p yakogl-tools) >&2 || return 2
+    td=$(cd "$REPO" && cargo metadata --no-deps --format-version 1 2>/dev/null |
+        sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+    YAKOGL_TOOLS=$td/debug/yakogl-tools
+    [ -x "$YAKOGL_TOOLS" ] || { YAKOGL_TOOLS=; return 2; }
+    export YAKOGL_TOOLS
+}
+ytools() { "$YAKOGL_TOOLS" "$@"; }
+# decode_record FILE: the last result yk-record line of the console, decoded
+# by yakogl-tools. A line that is not "yk-record: " and four 8-digit hex words
+# is no record (a garbled one is absent, never a pass), nor is a breadcrumb or
+# a checksum. Sets REC_RES (record:<KIND>, else empty), REC_WORDS (w0,w1,w2,w3,
+# else absent), REC_RESETS (n, else absent) and REC_STATUS (the record's own
+# status: pass, fail, n/a, invalid; else empty).
+REC_RES= REC_WORDS=absent REC_RESETS=absent REC_STATUS=
+decode_record() {
+    local f=$1 w line cls kname
+    REC_RES= REC_WORDS=absent REC_RESETS=absent REC_STATUS=
+    [ -s "$f" ] && grep -aq 'yk-record: ' "$f" || return 0
+    ytools_resolve || { echo "$TAG: WARNING: yakogl-tools is not available: the image's yk-record lines are not decoded" >&2; return 0; }
+    w=$(ytools record --log "$f" 2>/dev/null | sed -n 's/^verdict record: //p')
+    [[ $w =~ ^[0-9a-f]{8}( [0-9a-f]{8}){3}$ ]] || return 0
+    # shellcheck disable=SC2086  # four words
+    line=$(ytools record --line $w 2>/dev/null) || return 0
+    cls=$(sed -n 's/^class=\([^ ]*\).*/\1/p' <<<"$line")
+    [ "$cls" = verdict ] || return 0
+    kname=$(sed -n 's/.* name=\([^ ]*\).*/\1/p' <<<"$line")
+    { [ -n "$kname" ] && [ "$kname" != '?' ]; } || return 0
+    REC_RES="record:$kname"
+    REC_WORDS=${w// /,}
+    REC_RESETS=$(sed -n 's/.* resets=\([^ ]*\).*/\1/p' <<<"$line")
+    REC_RESETS=${REC_RESETS:-absent}
+    REC_STATUS=$(sed -n 's/.* status=\([^ ]*\).*/\1/p' <<<"$line")
+}
 verdict_line() { # verdict_line DIR: V_LINE, V_RC
     local dir=$1 bv res v rc ed bd after l t0 t1 expect sl p hung ended
     bv=$(mget scan "$dir"); bv=${bv:-absent}
@@ -768,6 +853,9 @@ verdict_line() { # verdict_line DIR: V_LINE, V_RC
     t0=$(mget t_reboot "$dir"); t1=$(mget t_back "$dir")
     if [ "$(mget back "$dir")" = 1 ] && [ -n "$t0" ] && [ -n "$t1" ]; then after="$((t1 - t0))s"; else after=absent; fi
     expect=$(mget expect_wdog "$dir")
+    # the image's own record, when it printed one: result=record:<KIND>, record=, resets=
+    decode_record "$dir/console.ts"
+    [ -z "$REC_RES" ] || res=$REC_RES
     sl=" $(mget scan_line "$dir") "
     hung=0 ended=0
     if [ -s "$dir/console.ts" ]; then
@@ -780,7 +868,8 @@ verdict_line() { # verdict_line DIR: V_LINE, V_RC
     elif [ "$ed" != empty ]; then v=env_changed; rc=6
     elif [ "$bd" != empty ]; then v=boot_changed; rc=6
     elif [ "$(mget cleanup "$dir")" != removed ]; then v=not_cleaned; rc=5
-    elif [ "${res%%:*}" = fail ]; then v=failed; rc=4
+    elif [ "${res%%:*}" = fail ] || [ "$REC_STATUS" = fail ]; then v=failed; rc=4
+    elif [ -n "$REC_RES" ] && [ "$REC_STATUS" != pass ] && [ "$REC_STATUS" != n/a ]; then v=bad_record; rc=4
     elif [ "$(mget boot "$dir")" = uboot-tftp ] && [ "$bv" = no_go ] && ! grep -qE ' cycles=[01] ' <<<"$sl" &&
         grep -qE ' stopped=(yes|[+])' <<<"$sl" && grep -qF ' go=absent ' <<<"$sl" && grep -qF ' refused=absent ' <<<"$sl"; then
         v=fetch_reset; rc=4    # reset at the prompt, before go: the route refused, not the image
@@ -791,7 +880,7 @@ verdict_line() { # verdict_line DIR: V_LINE, V_RC
         else v=$bv; rc=4; fi
     elif [ "$bv" = done ]; then v=done; rc=0
     else v=$bv; rc=4; fi
-    V_LINE="$TAG $(mget name "$dir") rc=$rc verdict=$v boot=$BOOT row boot_verdict=$bv result=$res env_diff=$ed boot_diff=$bd back_after=$after"
+    V_LINE="$TAG $(mget name "$dir") rc=$rc verdict=$v boot=$BOOT row boot_verdict=$bv result=$res resets=$REC_RESETS record=$REC_WORDS env_diff=$ed boot_diff=$bd back_after=$after"
     V_RC=$rc
 }
 # make_rundir LOGDIR BASE: RD, a directory no other run has: BASE, else
@@ -889,7 +978,7 @@ cmd_run() {
         echo "DRY host\$ diff <rundir>/env-before.txt <rundir>/env-after.txt   # must be empty"
         echo "DRY host\$ diff <rundir>/boot-sha256.txt <rundir>/boot-sha256.after.txt   # must be empty"
         [ "$EXPECT_WDOG" = 0 ] || echo "DRY host\$ --expect-watchdog: verdict=watchdog_reset (rc 0) needs the scan's watchdog_reset, the hang line and no PSCI SYSTEM_RESET line; else psci_reset_before_wdog or no_hang (rc 4)"
-        echo "DRY host\$ the verdict line (also <rundir>/verdict.txt): $TAG $name rc=<rc> verdict=<v> boot=$BOOT row boot_verdict=<scan> result=<r> env_diff=<empty|changed> boot_diff=<empty|changed> back_after=<s>s"
+        echo "DRY host\$ the verdict line (also <rundir>/verdict.txt): $TAG $name rc=<rc> verdict=<v> boot=$BOOT row boot_verdict=<scan> result=<r> resets=<n|absent> record=<w0,w1,w2,w3|absent> env_diff=<empty|changed> boot_diff=<empty|changed> back_after=<s>s"
         BOARD_FILES=(); TFTP_FILES=()
         exit 0
     fi

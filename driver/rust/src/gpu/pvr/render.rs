@@ -33,7 +33,7 @@
 
 use super::ccb::{fwccb_service_with, kccb_doorbell, kccb_post, kccb_probe_slot, put32, KccbCmd};
 use super::fwif::*;
-use super::kick_times::{self, YdPvrKickTimes};
+use super::kick_times::{self, PostRing, YdPvrKickTimes};
 use super::km::{km, YdPvrKm, FL_MAX};
 use super::mem::{bo_alloc, bo_alloc_pm, heap_alloc, round_up, PvrGpuBo, L0_FLAGS_DATA};
 use super::mmu;
@@ -44,6 +44,7 @@ use crate::km_log;
 use crate::mmio::Mmio;
 use core::ffi::{c_char, c_void, CStr};
 use core::mem::{offset_of, size_of};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 /// Client CCB ring size per data master (32 KiB; wrap mask = size - 1).
 pub const CCCB_SIZE: u32 = 32 * 1024;
@@ -164,9 +165,11 @@ pub struct PvrRenderFragRegs {
 /// partial-render state, and [`submit`] builds the 3D_PR as a byte copy of
 /// the 3D command. Not all zero, with the knob: the 3D_PR takes its PBE
 /// register words (the whole array) and its EOT PDS data (dword 15) from
-/// here, and both commands carry [`FRAG_FLAGS_SPMSCRATCHBUFFER`].
+/// here, its ISP_ZLSCTL (dwords 24-25) from `isp_zlsctl` when that is not
+/// zero, and both commands carry `FRAG_FLAGS_SPMSCRATCHBUFFER`.
 /// `spm_scratch_*` and `eot_pds_data_bytes` are the backend's bookkeeping
-/// (no command word); `pds_pr_bgnd` is not written into the 3D_PR yet.
+/// (no command word); `pds_pr_bgnd` reaches the 3D and the 3D_PR only at a
+/// probe placement (`cfg.pr_bgnd_placement`), not at the default.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct PvrRenderFragPr {
@@ -180,8 +183,14 @@ pub struct PvrRenderFragPr {
     /// The PR EOT program's PDS DATA segment: heap offset and bytes.
     pub eot_pds_data: u32,
     pub eot_pds_data_bytes: u32,
-    /// CR_PDS_PR_BGRND0/1/3: the PR background-object PDS.
+    /// CR_PDS_PR_BGRND0/1/3: the PR background-object PDS. Written into
+    /// the 3D and the 3D_PR only at a probe placement
+    /// (`cfg.pr_bgnd_placement`, [`pr_bgnd_dw`]); at
+    /// [`PR_BGND_PLACEMENT_NONE`], the default, not.
     pub pds_pr_bgnd: [u64; 3],
+    /// The 3D_PR's CR_ISP_ZLSCTL: the frame's with the depth/stencil stores
+    /// on (src/pvr/pr_zs.rs, docs/notes/pvr-pr-zs.md). 0: the 3D's word.
+    pub isp_zlsctl: u64,
 }
 
 impl PvrRenderFragPr {
@@ -194,6 +203,7 @@ impl PvrRenderFragPr {
             && self.eot_pds_data == 0
             && self.eot_pds_data_bytes == 0
             && self.pds_pr_bgnd.iter().all(|&w| w == 0)
+            && self.isp_zlsctl == 0
     }
 }
 
@@ -209,8 +219,64 @@ impl PvrRenderFragPr {
 /// src/pvr/backend.rs's FRAG_FLAGS_GETVISRESULTS of the same flag set).
 const FRAG_FLAGS_SPMSCRATCHBUFFER: u32 = 0x0008_0000;
 
+/// `cfg.pr_bgnd_placement` (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`
+/// 0, the default): neither command carries `frag_pr.pds_pr_bgnd`, every word
+/// is what it was before the option existed.
+pub const PR_BGND_PLACEMENT_NONE: u32 = 0;
+/// Placement A (1, to try first): `pds_pr_bgnd[0..3]` at 3D and 3D_PR dwords
+/// 64..=69, just before `pds_bgnd` (dwords 70..=75): eight PBE slots of
+/// PBE_STRIDE_DW (dwords 30..=61), the 64-bit tpu_border_colour_table
+/// (62-63), then the PR words.
+pub const PR_BGND_PLACEMENT_A: u32 = 1;
+/// Placement B (2): `pds_pr_bgnd[0..3]` at 3D and 3D_PR dwords 62..=67, right
+/// after eight PBE slots (dwords 30..=61), the border table after them.
+pub const PR_BGND_PLACEMENT_B: u32 = 2;
+
+/// The first dword of `pds_pr_bgnd[0]` (lo/hi pairs, three words) in the
+/// 3D and the 3D_PR at placement `p`; `None` at [`PR_BGND_PLACEMENT_NONE`] and at any
+/// value Kconfig's range refuses. Neither candidate is measured: the
+/// firmware reads the PR background words from RGXFWIF_CMD3D's register
+/// block, a DDK user-mode struct (rgx_fwif_client.h) that the vendored
+/// headers name only in rgx_fwif_alignchecks.h (sizeof and the offset of
+/// s3DRegs), so driver/tools/offsetof pins neither. Case 217 on the AM62P
+/// decides (tools/cts/pr-configs/gl_test-217-bgnd{A,B}-on.conf). Both lie in
+/// the dwords the 3D command leaves zero (past the four PBE slots, dwords
+/// 30..=45, and before `pds_bgnd` at 70).
+pub const fn pr_bgnd_dw(p: u32) -> Option<usize> {
+    match p {
+        PR_BGND_PLACEMENT_A => Some(64),
+        PR_BGND_PLACEMENT_B => Some(62),
+        _ => None,
+    }
+}
+
+/// Set by the first kick with the knob on whose `frag_pr` is filled: its
+/// "render: frag_pr filled (placement N)" line is said once per boot, so a
+/// board log shows that the back end's fill reached the driver.
+static FRAG_PR_FILLED_LOGGED: AtomicBool = AtomicBool::new(false);
+
+/// True the first time it is called on `flag`, false after (the submit path
+/// is serialised; a load and a store, no read-modify-write).
+fn first_time(flag: &AtomicBool) -> bool {
+    if flag.load(Ordering::Relaxed) {
+        return false;
+    }
+    flag.store(true, Ordering::Relaxed);
+    true
+}
+
 const _: () = {
-    assert!(size_of::<PvrRenderKick>() == 344);
+    // Both placements clear the PBE slots and end before pds_bgnd (dw70).
+    let mut p = PR_BGND_PLACEMENT_A;
+    while p <= PR_BGND_PLACEMENT_B {
+        let Some(o) = pr_bgnd_dw(p) else { panic!("a placement without a dword") };
+        assert!(o >= 30 + EOT_MAX_RT * PBE_STRIDE_DW && o + 6 <= 70);
+        p += 1;
+    }
+};
+
+const _: () = {
+    assert!(size_of::<PvrRenderKick>() == 352);
     assert!(offset_of!(PvrRenderKick, geom) == 16);
     assert!(offset_of!(PvrRenderKick, frag) == 32);
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, pbe_word) == 80);
@@ -220,7 +286,7 @@ const _: () = {
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, cmd_flags) == 216);
     assert!(offset_of!(PvrRenderKick, frag) + offset_of!(PvrRenderFragRegs, isp_oclqry_base) == 224);
     assert!(offset_of!(PvrRenderKick, frag_pr) == 232);
-    assert!(size_of::<PvrRenderFragPr>() == 112);
+    assert!(size_of::<PvrRenderFragPr>() == 120);
     assert!(offset_of!(PvrRenderFragPr, spm_scratch_gpu) == 0);
     assert!(offset_of!(PvrRenderFragPr, spm_scratch_bytes) == 8);
     assert!(offset_of!(PvrRenderFragPr, reserved) == 12);
@@ -228,6 +294,7 @@ const _: () = {
     assert!(offset_of!(PvrRenderFragPr, eot_pds_data) == 80);
     assert!(offset_of!(PvrRenderFragPr, eot_pds_data_bytes) == 84);
     assert!(offset_of!(PvrRenderFragPr, pds_pr_bgnd) == 88);
+    assert!(offset_of!(PvrRenderFragPr, isp_zlsctl) == 112);
 };
 
 /// `struct yd_pvr_hwrt`: one render-target dataset (an HWRT data and its
@@ -301,6 +368,12 @@ pub struct YdPvrRenderCfg {
     /// "Design: the firmware's partial render"). Without it every command
     /// and word is what it was without the knob.
     pub partial_render: u32,
+    /// A board probe under `partial_render`: where a filled `frag_pr`'s
+    /// `pds_pr_bgnd` goes in the 3D command and the 3D_PR
+    /// ([`PR_BGND_PLACEMENT_NONE`] 0: not at all, [`PR_BGND_PLACEMENT_A`] 1,
+    /// [`PR_BGND_PLACEMENT_B`] 2; [`pr_bgnd_dw`])
+    /// (`CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT`).
+    pub pr_bgnd_placement: u32,
 }
 
 /// `struct yd_pvr_render_ops`: what the render side borrows from the C.
@@ -372,6 +445,9 @@ pub struct YdPvrRender {
     /// The application's scene mark (feature `pvr-grow-scene`; zero
     /// without it).
     pub grow_scene: YdPvrGrowScene,
+    /// Each kick's post time by `seq` (feature `pvr-hwperf`; zero without
+    /// it), for the HWPerf drain's kick-to-start join.
+    pub post_ring: PostRing,
 }
 
 /// `struct yd_pvr_grow_scene`: where the application's current scene began
@@ -394,9 +470,9 @@ const _: () = {
     assert!(offset_of!(YdPvrHwrt, mlist) == 128);
     assert!(offset_of!(YdPvrHwrt, tpc_alloc) == 152);
     assert!(offset_of!(YdPvrHwrt, next) == 168);
-    // cfg is 52 bytes, so `ops` (a pointer) starts at 56 with the 4 bytes of
-    // alignment after it on any target this crate is built for (lp64).
-    assert!(size_of::<YdPvrRenderCfg>() == 52);
+    // cfg is 56 bytes, so `ops` (a pointer) starts at 56 on any target this
+    // crate is built for (lp64).
+    assert!(size_of::<YdPvrRenderCfg>() == 56);
     assert!(size_of::<YdPvrRenderOps>() == 16);
     assert!(offset_of!(YdPvrRender, ops) == 56);
     assert!(offset_of!(YdPvrRender, inited) == 64);
@@ -412,8 +488,11 @@ const _: () = {
     assert!(offset_of!(YdPvrRender, hwrt) == 864);
     assert!(offset_of!(YdPvrRender, kick_times) == 864 + 176 * HWRT_SETS);
     assert!(offset_of!(YdPvrRender, grow_scene) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>());
+    assert!(offset_of!(YdPvrRender, post_ring) == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16);
     assert!(size_of::<YdPvrGrowScene>() == 16);
-    assert!(size_of::<YdPvrRender>() == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16);
+    assert!(
+        size_of::<YdPvrRender>() == 864 + 176 * HWRT_SETS + size_of::<YdPvrKickTimes>() + 16 + size_of::<PostRing>()
+    );
 };
 
 // ---- helpers ----------------------------------------------------------------------
@@ -985,6 +1064,7 @@ pub fn hwrt_get(k: &mut YdPvrKm, r: &mut YdPvrRender, w: u32, h: u32, samples: u
     let pr = r.cfg.partial_render != 0;
     if pr {
         let s = &mut r.hwrt[hs];
+        let counts_new = s.rta_partial_off == 0;
         for off in [&mut s.rta_valid_off, &mut s.rta_partial_off] {
             if *off == 0 {
                 *off = fw_alloc(k, 4 * RTA_MAX_RTS as u32);
@@ -993,8 +1073,18 @@ pub fn hwrt_get(k: &mut YdPvrKm, r: &mut YdPvrRender, w: u32, h: u32, samples: u
                 k.flush(k.heap_cpu(*off), 4 * RTA_MAX_RTS);
             }
         }
+        // The partial-render counts start at zero for every build: a
+        // rebuilt slot is a new dataset to the firmware (the DDK creates
+        // each from zeroed memory), so the counts the firmware left in it
+        // for the slot's previous target go (just allocated: zero already).
+        if !counts_new {
+            let p = k.heap_cpu(s.rta_partial_off);
+            // SAFETY: the RTA_MAX_RTS dwords of the slot's count array.
+            unsafe { core::ptr::write_bytes(p, 0, 4 * RTA_MAX_RTS) };
+            k.flush(p, 4 * RTA_MAX_RTS);
+        }
         // Valid render targets: the index array. The partial-render counts
-        // stay zero; the firmware counts them.
+        // are the firmware's to count from there.
         let v = k.heap_cpu(s.rta_valid_off);
         // SAFETY: RTA_MAX_RTS dwords.
         unsafe {
@@ -1122,8 +1212,10 @@ fn ring_reserve(k: &YdPvrKm, ring: *mut u8, wo: &mut u32, need: u32) {
     }
 }
 
-/// One command: header, body padded to 16 bytes.
-fn ring_put(k: &YdPvrKm, ring: *mut u8, wo: &mut u32, ty: u32, body: &[u8]) {
+/// One command: header, body padded to 16 bytes. `job_ref` is the kick's
+/// seq, written as the header's `ui32ExtJobRef` (the firmware copies it into
+/// the HWPerf packets of the kick, docs/notes/pvr-hwperf.md).
+fn ring_put(k: &YdPvrKm, ring: *mut u8, wo: &mut u32, ty: u32, job_ref: u32, body: &[u8]) {
     let h = ring.wrapping_add(*wo as usize);
     let padded = round_up(body.len() as u64, u64::from(CCB_CMD_ALIGN)) as u32;
     // SAFETY: the caller reserved the room.
@@ -1131,10 +1223,14 @@ fn ring_put(k: &YdPvrKm, ring: *mut u8, wo: &mut u32, ty: u32, body: &[u8]) {
         core::ptr::write_bytes(h, 0, CCB_CMD_HEADER_SIZE + padded as usize);
         wr32(h, CCB_CMD_HEADER_TYPE, ty);
         wr32(h, CCB_CMD_HEADER_SIZE_FIELD, padded);
+        wr32(h, CCB_CMD_HEADER_EXT_JOB_REF, job_ref);
         core::ptr::copy_nonoverlapping(body.as_ptr(), h.add(CCB_CMD_HEADER_SIZE), body.len());
     }
     k.flush(h, CCB_CMD_HEADER_SIZE + padded as usize);
-    *wo += CCB_CMD_HEADER_SIZE as u32 + padded;
+    // A command that ends at the ring's end leaves the offset at 0, the
+    // firmware's masked write offset (a CCCB_SIZE here would make the next
+    // reserve a zero-length padding command).
+    *wo = (*wo + CCB_CMD_HEADER_SIZE as u32 + padded) & (CCCB_SIZE - 1);
 }
 
 fn ufo_bytes(addr: u32, value: u32) -> [u8; 8] {
@@ -1461,10 +1557,10 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         }
         let mut gwo = r.gwo;
         ring_reserve(k, gring, &mut gwo, 16 + 64 + 16 + 16 + if pr { 16 + 16 } else { 0 }); // bodies padded to 16
-        ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_GEOM, &words_bytes::<16, 64>(&dk));
-        ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_UPDATE, &ufo_bytes(gufo_fa, seq));
+        ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_GEOM, seq, &words_bytes::<16, 64>(&dk));
+        ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(gufo_fa, seq));
         if pr {
-            ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_UPDATE, &ufo_bytes(timeline_fa, seq));
+            ring_put(k, gring, &mut gwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(timeline_fa, seq));
         }
         r.gwo = gwo;
     }
@@ -1522,8 +1618,12 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         // carry the scratch flag. CMDTA3D_SHARED.asPRBuffer (dwords 2-3)
         // stays 0 in both, as Mesa and Linux leave it: a non-zero slot
         // raises FWCCB requests the driver does not answer
-        // (docs/notes/pvr-render-pool.md, pr-fwccb-read). A zero block, or
-        // the knob off, leaves every word as it was.
+        // (docs/notes/pvr-render-pool.md, pr-fwccb-read). A non-zero
+        // `isp_zlsctl` replaces the 3D_PR's ISP_ZLSCTL (dwords 24-25): the
+        // frame's word with the depth/stencil stores on, which a swapped
+        // frame's 3D has off (docs/notes/pvr-pr-zs.md); the Z/S bases stay
+        // the 3D's. A zero block, or the knob off, leaves every word as it
+        // was.
         let pr_block = pr && !kick.frag_pr.is_zero();
         if pr_block {
             dk[76] |= FRAG_FLAGS_SPMSCRATCHBUFFER;
@@ -1536,6 +1636,24 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
                 let o = 30 + i * PBE_STRIDE_DW;
                 lohi(&mut dk_pr, o, pbe[0]);
                 lohi(&mut dk_pr, o + 2, pbe[1]);
+            }
+            if p.isp_zlsctl != 0 {
+                lohi(&mut dk_pr, 24, p.isp_zlsctl);
+            }
+            // The PR background PDS at the probe's placement (none by
+            // default), in both commands: Mesa carries pds_pr_bgnd in the
+            // fragment command and the PR command is a copy of it
+            // (pvr_arch_job_render.c:1077-1083, 1385-1406); the render that
+            // resumes after a partial render is the final 3D, so that is
+            // where the stored tiles are reloaded.
+            if let Some(o) = pr_bgnd_dw(r.cfg.pr_bgnd_placement) {
+                for (j, &w) in p.pds_pr_bgnd.iter().enumerate() {
+                    lohi(&mut dk, o + 2 * j, w);
+                    lohi(&mut dk_pr, o + 2 * j, w);
+                }
+            }
+            if first_time(&FRAG_PR_FILLED_LOGGED) {
+                km_log!(k, Inf, "render: frag_pr filled (placement {})", r.cfg.pr_bgnd_placement);
             }
         }
         if r.cfg.verbose != 0 {
@@ -1579,19 +1697,19 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
             // same seq (not seq + 1: the next kick's geometry fence names
             // seq by equality, and the firmware's UFO test is an equality
             // test, ctx_init) - a no-op while no partial render is pending.
-            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE_PR, &ufo_bytes(timeline_fa, seq));
-            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_3D_PR, &words_bytes::<80, 320>(&dk_pr));
-            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_UPDATE, &ufo_bytes(timeline_fa, seq));
+            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE_PR, seq, &ufo_bytes(timeline_fa, seq));
+            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_3D_PR, seq, &words_bytes::<80, 320>(&dk_pr));
+            ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(timeline_fa, seq));
         }
         // The FENCE on the geometry UFO first: the firmware schedules a 3D as
         // soon as its kick arrives, so without it the 3D can run before the
         // TA has tiled (observed: an empty frame).
-        ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE, &ufo_bytes(gufo_fa, seq));
+        ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_FENCE, seq, &ufo_bytes(gufo_fa, seq));
         r.last_frag_cmd = dk;
         r.last_frag_seq = seq;
-        ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_3D, &words_bytes::<80, 320>(&dk));
+        ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_3D, seq, &words_bytes::<80, 320>(&dk));
         let fufo_fa = k.heap_fwaddr(r.fufo_off);
-        ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_UPDATE, &ufo_bytes(fufo_fa, seq));
+        ring_put(k, fring, &mut fwo, CCB_CMD_TYPE_UPDATE, seq, &ufo_bytes(fufo_fa, seq));
         r.fwo = fwo;
     }
     k.fence();
@@ -1664,6 +1782,7 @@ pub fn submit(k: &mut YdPvrKm, r: &mut YdPvrRender, kick: &PvrRenderKick, fence_
         r.fwo
     );
     kick_times::posted(k, r, seq, t_submit, mmu_ticks, mmu_synced);
+    kick_times::post_recorded(r, seq);
     *fence_out = seq;
     0
 }
@@ -2126,7 +2245,7 @@ fn fwccb_service_r(k: &mut YdPvrKm, r: &mut YdPvrRender) -> i32 {
 }
 
 /// Grows served in one FWCCB batch from which the batch is a runaway's
-/// ([`runaway_dump`]). In every clean run each served grow was alone in
+/// (`runaway_dump`). In every clean run each served grow was alone in
 /// its batch; fwccb-2 served 12 in one batch, and ab3-on 12. d320c8a5's
 /// terrain served 2 in one, and its run was otherwise clean.
 pub const RUNAWAY_BATCH: u32 = 2;
@@ -2395,7 +2514,7 @@ fn stopped(k: &mut YdPvrKm, fence: u32, who: &str) -> i32 {
 /// firmware's FWCCB requests meanwhile; `who` names the call site in the
 /// log. The UFO is read every [`WAIT_POLL_US`]. 0, -EIO on a hardware
 /// recovery during the wait, -ESHUTDOWN once the render service stopped
-/// ([`stopped`]), -ETIMEDOUT.
+/// (`stopped`), -ETIMEDOUT.
 pub fn wait_for(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms: u32, who: &str) -> i32 {
     wait_for_at(k, r, fence, timeout_ms, who, who)
 }
@@ -2423,6 +2542,11 @@ pub fn wait_for_at(k: &mut YdPvrKm, r: &mut YdPvrRender, fence: u32, timeout_ms:
         // with the 20 s alive window (the common set's round 2).
         if i == STOP_WAIT_MS {
             super::freelist::stop(k, super::freelist::STOP_KICK_TIMEOUT, 0, 0);
+            // The cause-4 stop returns below, before the timeout path's
+            // dump: say the partial-render section once here (log only).
+            if r.cfg.partial_render != 0 {
+                pr_stall_dump(k, r);
+            }
         }
         if k.stop_cause != 0 {
             return stopped(k, fence, who);
@@ -3514,6 +3638,9 @@ mod wait_tests {
         let at = lines.iter().position(|l| *l == AWAIT_LINE).unwrap();
         let stop = lines.iter().position(|l| l.starts_with("render: stopped: a kick that did not complete")).unwrap();
         assert!(at < stop, "the wait line before the stop:\n{log}");
+        // the cause-4 stop prints the pr_diag stall section, once
+        assert_eq!(lines.iter().filter(|l| l.starts_with("render: stall: FW assert")).count(), 1, "log:\n{log}");
+        assert!(lines.iter().position(|l| l.starts_with("render: stall: FW assert")).unwrap() > stop, "log:\n{log}");
     }
 
     /// (iv) Knob on: a partial-render notice after the at-maximum notice
@@ -4525,6 +4652,7 @@ mod submit_tests {
         c.frag_pr.eot_pds_data = 0x6666_6666;
         c.frag_pr.eot_pds_data_bytes = 0x7777_7777;
         c.frag_pr.pds_pr_bgnd = [0x8080_8080_8080_8080, 0x8181_8181_8181_8181, 0x8282_8282_8282_8282];
+        c.frag_pr.isp_zlsctl = 0x9090_9090_9090_9090;
         // SAFETY: a repr(C) struct of integers, read as its own bytes.
         let b =
             unsafe { core::slice::from_raw_parts(&c as *const PvrRenderKick as *const u8, size_of::<PvrRenderKick>()) };
@@ -4546,6 +4674,189 @@ mod submit_tests {
         assert_eq!(u64_at(bg), 0x8080_8080_8080_8080);
         assert_eq!(u64_at(bg + 8), 0x8181_8181_8181_8181);
         assert_eq!(u64_at(bg + 16), 0x8282_8282_8282_8282);
+        assert_eq!(u64_at(offset_of!(PvrRenderFragPr, isp_zlsctl)), 0x9090_9090_9090_9090);
+        assert_eq!(
+            offset_of!(PvrRenderFragPr, isp_zlsctl) + 8,
+            size_of::<PvrRenderFragPr>(),
+            "isp_zlsctl ends the block"
+        );
+    }
+
+    /// G5 (pr-zs-wire): with the knob, a filled `frag_pr` whose `isp_zlsctl`
+    /// is not zero gives the 3D_PR that ISP_ZLSCTL (dwords 24-25); the 3D
+    /// command keeps the frame's, and every other 3D_PR word is as G3 has
+    /// it. Without the knob the field changes no command byte.
+    #[test]
+    fn g5_a_non_zero_frag_pr_isp_zlsctl_is_the_3d_pr_zlsctl() {
+        let mut c = filled_frag_pr();
+        c.frag.isp_zlsctl = 0x0000_0012_0003_0400;
+        c.frag_pr.isp_zlsctl = 0x0000_0012_0303_0400;
+        let mut base = filled_frag_pr();
+        base.frag.isp_zlsctl = c.frag.isp_zlsctl;
+        let (mut t, mut z) = (rig(1), rig(1));
+        let (mut f1, mut fz) = (0u32, 0u32);
+        assert_eq!(submit(&mut t.k, &mut t.r, &c, &mut f1), 0, "log:\n{}", t.log());
+        assert_eq!(submit(&mut z.k, &mut z.r, &base, &mut fz), 0, "log:\n{}", z.log());
+        let (d3, pr) = threed_bodies(&t);
+        let (zd3, zpr) = threed_bodies(&z);
+        let (pr, zpr) = (pr.expect("a 3D_PR"), zpr.expect("a 3D_PR"));
+        assert_eq!(d3, zd3, "the 3D command ignores frag_pr.isp_zlsctl");
+        assert_eq!((d3[24], d3[25]), (0x0003_0400, 0x12), "the 3D keeps the frame's ZLSCTL");
+        assert_eq!((pr[24], pr[25]), (0x0303_0400, 0x12), "the 3D_PR takes frag_pr's ZLSCTL");
+        for i in (0..80).filter(|&i| i != 24 && i != 25) {
+            assert_eq!(pr[i], zpr[i], "3D_PR dw{i}");
+        }
+        // Knob off: the field changes no byte of either ring.
+        let (mut t, mut z) = (rig(0), rig(0));
+        assert_eq!(submit(&mut t.k, &mut t.r, &c, &mut f1), 0, "log:\n{}", t.log());
+        assert_eq!(submit(&mut z.k, &mut z.r, &base, &mut fz), 0, "log:\n{}", z.log());
+        assert_eq!(t.cmds(FCCCB, t.r.fwo), z.cmds(FCCCB, z.r.fwo), "knob off: the fragment CCB");
+        assert_eq!(t.cmds(GCCCB, t.r.gwo), z.cmds(GCCCB, z.r.gwo), "knob off: the geometry CCB");
+    }
+
+    /// `filled_frag_pr` with `pds_pr_bgnd` words whose high halves are not
+    /// zero, so a lo/hi swap or a one-dword shift shows.
+    fn filled_frag_pr_bgnd() -> PvrRenderKick {
+        let mut c = filled_frag_pr();
+        c.frag_pr.pds_pr_bgnd = [0xD0D0_0001_D000_0010, 0xD1D1_0002_D100_0020, 0xD2D2_0003_D200_0030];
+        c
+    }
+
+    /// One kick of `c` on a knob-on rig at `placement`: (the 3D, the 3D_PR,
+    /// the fragment ring, the geometry ring).
+    #[allow(clippy::type_complexity)]
+    fn bgnd_run(
+        knob: u32,
+        placement: u32,
+        c: &PvrRenderKick,
+    ) -> (Vec<u32>, Option<Vec<u32>>, Vec<(u32, u32, Vec<u32>)>, Vec<(u32, u32, Vec<u32>)>) {
+        let mut t = rig(knob);
+        t.r.cfg.pr_bgnd_placement = placement;
+        let mut f = 0u32;
+        assert_eq!(submit(&mut t.k, &mut t.r, c, &mut f), 0, "log:\n{}", t.log());
+        let (d3, pr) = threed_bodies(&t);
+        assert_eq!(t.r.last_frag_cmd.to_vec(), d3, "the driver's record is the 3D's");
+        (d3, pr, t.cmds(FCCCB, t.r.fwo), t.cmds(GCCCB, t.r.gwo))
+    }
+
+    /// G6 (pr-bgnd-knob): at placement none (the default, 0, and any value
+    /// out of Kconfig's range) a filled `frag_pr` builds G3's 3D_PR: no
+    /// `pds_pr_bgnd` word anywhere, dwords 62..=69 zero, and both rings the
+    /// bytes of a rig whose option was never set.
+    #[test]
+    fn g6_at_placement_none_the_3d_pr_is_todays() {
+        let c = filled_frag_pr_bgnd();
+        assert_eq!(rig(1).r.cfg.pr_bgnd_placement, PR_BGND_PLACEMENT_NONE, "the rig's default");
+        assert_eq!(pr_bgnd_dw(PR_BGND_PLACEMENT_NONE), None);
+        let (d3, pr, fring, gring) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &c);
+        let pr = pr.expect("a 3D_PR with the knob");
+        assert_eq!(pr[62..70], [0; 8], "no pds_pr_bgnd word in the 3D_PR");
+        assert_eq!(d3[62..70], [0; 8], "nor in the 3D");
+        let words: Vec<u32> = c.frag_pr.pds_pr_bgnd.iter().flat_map(|&w| [w as u32, (w >> 32) as u32]).collect();
+        for w in words {
+            assert!(!pr.contains(&w) && !d3.contains(&w), "{w:#x} written");
+        }
+        // G3's 3D_PR: the frame's words but the PR EOT data and PBE array.
+        let pbe = 30..30 + EOT_MAX_RT * PBE_STRIDE_DW;
+        for i in (0..80).filter(|&i| i != 15 && !pbe.contains(&i)) {
+            assert_eq!(pr[i], d3[i], "3D_PR dw{i}");
+        }
+        for p in [3, 7, u32::MAX] {
+            assert_eq!(pr_bgnd_dw(p), None, "placement {p}");
+            let (_, _, f, g) = bgnd_run(1, p, &c);
+            assert_eq!((f, g), (fring.clone(), gring.clone()), "placement {p} is none");
+        }
+    }
+
+    /// G7 (pr-bgnd-knob, pr-bgnd-3dcmd): at placement A (dwords 64..=69)
+    /// or B (62..=67) a filled `frag_pr` puts its three `pds_pr_bgnd` words,
+    /// lo/hi, at those dwords of the 3D command and of the 3D_PR (the final
+    /// 3D is the render that resumes after a partial render); every other
+    /// word of either command, the fragment ring's command types and sizes
+    /// and the geometry ring are as at placement none. A zero block (the
+    /// 3D_PR a byte copy of the 3D) and the knob off change no byte of
+    /// either ring at either placement.
+    #[test]
+    fn g7_placements_a_and_b_put_pds_pr_bgnd_at_their_dwords_of_the_3d_and_the_3d_pr() {
+        let c = filled_frag_pr_bgnd();
+        let (n3, npr, nf, ng) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &c);
+        let npr = npr.expect("a 3D_PR with the knob");
+        let w = c.frag_pr.pds_pr_bgnd;
+        let want_words =
+            [w[0] as u32, (w[0] >> 32) as u32, w[1] as u32, (w[1] >> 32) as u32, w[2] as u32, (w[2] >> 32) as u32];
+        for (p, dw) in [(PR_BGND_PLACEMENT_A, 64usize), (PR_BGND_PLACEMENT_B, 62)] {
+            assert_eq!(pr_bgnd_dw(p), Some(dw), "placement {p}");
+            let (d3, pr, f, g) = bgnd_run(1, p, &c);
+            let pr = pr.expect("a 3D_PR with the knob");
+            assert_eq!(g, ng, "placement {p}: the geometry ring");
+            let shape = |r: &[(u32, u32, Vec<u32>)]| r.iter().map(|x| (x.0, x.1)).collect::<Vec<_>>();
+            assert_eq!(shape(&f), shape(&nf), "placement {p}: the fragment ring's commands and sizes");
+            assert_eq!(d3[dw..dw + 6], want_words, "placement {p}: pds_pr_bgnd at dw{dw} of the 3D");
+            assert_eq!(pr[dw..dw + 6], want_words, "placement {p}: pds_pr_bgnd at dw{dw} of the 3D_PR");
+            for i in (0..80).filter(|&i| !(dw..dw + 6).contains(&i)) {
+                assert_eq!(d3[i], n3[i], "placement {p}: 3D dw{i}");
+                assert_eq!(pr[i], npr[i], "placement {p}: 3D_PR dw{i}");
+            }
+            // Only the 3D and 3D_PR bodies differ in the fragment ring.
+            for (a, b) in f.iter().zip(&nf) {
+                if a.0 != CCB_CMD_TYPE_3D_PR && a.0 != CCB_CMD_TYPE_3D {
+                    assert_eq!(a, b, "placement {p}: command type {:#x}", a.0);
+                }
+            }
+            // A zero block: neither command changes, the 3D_PR stays the
+            // byte copy of the 3D.
+            let zero = kick(1);
+            let (z3, zpr, zf, zg) = bgnd_run(1, p, &zero);
+            let (zn3, _, zfn, zgn) = bgnd_run(1, PR_BGND_PLACEMENT_NONE, &zero);
+            assert_eq!(z3, zn3, "placement {p}, zero block: the 3D");
+            assert_eq!(zpr.as_ref(), Some(&z3), "placement {p}, zero block: the 3D_PR is the 3D's copy");
+            assert_eq!((zf, zg), (zfn, zgn), "placement {p}, zero block: both rings");
+            // The knob off: the option changes no byte either.
+            let (o3, opr, of, og) = bgnd_run(0, p, &c);
+            let (on3, _, ofn, ogn) = bgnd_run(0, PR_BGND_PLACEMENT_NONE, &c);
+            assert!(opr.is_none(), "knob off: no 3D_PR");
+            assert_eq!(o3, on3, "placement {p}, knob off: the 3D");
+            assert_eq!(o3[62..70], [0; 8], "placement {p}, knob off: no pds_pr_bgnd word in the 3D");
+            assert_eq!((of, og), (ofn, ogn), "placement {p}, knob off: both rings");
+        }
+    }
+
+    /// pr-bgnd-3dcmd: the once flag answers true exactly once.
+    #[test]
+    fn first_time_is_true_once() {
+        let f = AtomicBool::new(false);
+        assert!(first_time(&f));
+        assert!(!first_time(&f));
+        assert!(!first_time(&f));
+    }
+
+    /// pr-bgnd-3dcmd: the "frag_pr filled" line is said at most once per
+    /// boot (the flag is the process's, so another test may have taken it:
+    /// at most once here), names the placement when it is said, and never
+    /// comes from a zero block or the knob off.
+    #[test]
+    fn the_frag_pr_filled_line_is_said_at_most_once_and_only_for_a_filled_block() {
+        let line = "render: frag_pr filled";
+        let mut t = rig(1);
+        t.r.cfg.pr_bgnd_placement = PR_BGND_PLACEMENT_B;
+        let c = filled_frag_pr_bgnd();
+        let (mut f1, mut f2) = (0u32, 0u32);
+        assert_eq!(submit(&mut t.k, &mut t.r, &c, &mut f1), 0, "log:\n{}", t.log());
+        assert_eq!(submit(&mut t.k, &mut t.r, &c, &mut f2), 0, "log:\n{}", t.log());
+        assert!(FRAG_PR_FILLED_LOGGED.load(Ordering::Relaxed), "a filled block sets the flag");
+        let log = t.log();
+        let said: Vec<&str> = log.lines().filter(|l| l.contains(line)).collect();
+        assert!(said.len() <= 1, "said {} times:\n{log}", said.len());
+        for l in said {
+            assert!(l.contains("(placement 2)"), "{l}");
+        }
+        for knob in [0, 1] {
+            let mut z = rig(knob);
+            let mut f = 0u32;
+            let k = if knob == 0 { filled_frag_pr_bgnd() } else { kick(1) };
+            assert_eq!(submit(&mut z.k, &mut z.r, &k, &mut f), 0, "log:\n{}", z.log());
+            assert!(!z.log().contains(line), "knob {knob}:\n{}", z.log());
+        }
     }
 
     /// Without the knob, none of that is written: the sRTACtl words and the
@@ -4561,6 +4872,241 @@ mod submit_tests {
             assert_eq!(t.words(hrt as usize + HWRTDATA_RTA_CTL, HWRTDATA_RTA_CTL_SIZE / 4), [0; 8]);
             assert_eq!(t.words(rtav as usize, RTA_MAX_RTS), [0; RTA_MAX_RTS]);
             assert_eq!(t.words(rtap as usize, RTA_MAX_RTS), [0; RTA_MAX_RTS]);
+        }
+    }
+
+    /// Kicks 1 and 2 build the 8x8 pair; then every other pair is taken by
+    /// another size with later kicks, both 8x8 kicks complete (the fragment
+    /// UFO at 2), and kick 3, at 16x16, recycles pair 0: member 0 is built
+    /// again (the slot's HWRT data, common and RTA arrays already exist).
+    /// Between the builds, `seed` writes into the carveout what the
+    /// firmware left there. Returns the geometry commands' HWRT data of the
+    /// three kicks.
+    fn rebuild_member0(t: &mut Rig, seed: impl FnOnce(&mut Rig)) -> [u32; 3] {
+        let mut f = [0u32; 3];
+        assert_eq!(submit(&mut t.k, &mut t.r, &kick(1), &mut f[0]), 0, "log:\n{}", t.log());
+        assert_eq!(submit(&mut t.k, &mut t.r, &kick(2), &mut f[1]), 0, "log:\n{}", t.log());
+        seed(t);
+        for s in &mut t.r.hwrt[2..HWRT_SETS] {
+            (s.used, s.w, s.h, s.samples, s.last_seq) = (1, 99, 99, 1, 100);
+        }
+        // SAFETY: the UFO word of the rig's carveout, written as the GPU
+        // writes it.
+        unsafe { (t.k.cpu.wrapping_add(FUFO as usize) as *mut u32).write_volatile(2) };
+        let mut c = kick(3);
+        (c.width, c.height) = (2 * KICK_W, 2 * KICK_H);
+        assert_eq!(submit(&mut t.k, &mut t.r, &c, &mut f[2]), 0, "log:\n{}", t.log());
+        assert_eq!(f, [1, 2, 3]);
+        assert!(t.log().contains("HWRT pair 0 (8x8) recycled for 16x16"), "log:\n{}", t.log());
+        let g = t.cmds(GCCCB, t.r.gwo);
+        let per_kick = g.len() / 3;
+        [0, 1, 2].map(|n| g[per_kick * n].2[1])
+    }
+
+    /// With the knob, a rebuilt slot's partial-render count array is zero
+    /// again: counts the firmware left for the slot's previous dataset do
+    /// not carry over (pvr-pr-landed open item 4). The valid array is the
+    /// index array again, and sRTACtl names both.
+    #[test]
+    fn with_the_knob_a_rebuilt_hwrt_slot_zeroes_its_partial_render_counts() {
+        let mut t = rig(1);
+        let hrts = rebuild_member0(&mut t, |t| {
+            for i in 0..RTA_MAX_RTS {
+                t.mem[RTA0P as usize / 4 + i] = 5 + i as u32;
+                t.mem[RTA0V as usize / 4 + i] = 0xDEAD_0000 + i as u32;
+            }
+        });
+        let fa = |o: u32| t.k.heap_fwaddr(o);
+        assert_eq!(hrts, [fa(HRT0), fa(HRT1), fa(HRT0)], "kick 3 rebuilds member 0; log:\n{}", t.log());
+        assert_eq!(t.words(RTA0P as usize, RTA_MAX_RTS), [0; RTA_MAX_RTS]);
+        assert_eq!(t.words(RTA0V as usize, RTA_MAX_RTS), [0, 1, 2]);
+        let ctl = HRT0 as usize + HWRTDATA_RTA_CTL;
+        assert_eq!(t.word(ctl + RTA_CTL_VALID_RENDER_TARGETS), fa(RTA0V));
+        assert_eq!(t.word(ctl + RTA_CTL_NUM_PARTIAL_RENDERS), fa(RTA0P));
+        assert_eq!(t.word(ctl + RTA_CTL_MAX_RTS), RTA_MAX_RTS as u32);
+    }
+
+    /// Without the knob, the rebuild writes none of it: whatever the RTA
+    /// regions and sRTACtl held stays, byte for byte, and the rings are the
+    /// ones of a knob-off rig that saw no such words.
+    #[test]
+    fn without_the_knob_a_rebuilt_hwrt_slot_leaves_the_rta_words_alone() {
+        let seeded: Vec<u32> = (0..RTA_MAX_RTS as u32).map(|i| 5 + i).collect();
+        let mut t = rig(0);
+        let hrts = rebuild_member0(&mut t, |t| {
+            for i in 0..RTA_MAX_RTS {
+                t.mem[RTA0P as usize / 4 + i] = seeded[i];
+                t.mem[RTA0V as usize / 4 + i] = seeded[i];
+            }
+        });
+        let fa = |o: u32| t.k.heap_fwaddr(o);
+        assert_eq!(hrts, [fa(HRT0), fa(HRT1), fa(HRT0)], "kick 3 rebuilds member 0; log:\n{}", t.log());
+        assert_eq!(t.words(RTA0P as usize, RTA_MAX_RTS), seeded);
+        assert_eq!(t.words(RTA0V as usize, RTA_MAX_RTS), seeded);
+        assert_eq!(t.words(HRT0 as usize + HWRTDATA_RTA_CTL, HWRTDATA_RTA_CTL_SIZE / 4), [0; 8]);
+        let mut z = rig(0);
+        rebuild_member0(&mut z, |_| {});
+        assert_eq!(t.cmds(GCCCB, t.r.gwo), z.cmds(GCCCB, z.r.gwo), "knob off: the geometry CCB");
+        assert_eq!(t.cmds(FCCCB, t.r.fwo), z.cmds(FCCCB, z.r.fwo), "knob off: the fragment CCB");
+        // The HWRT data and common of the rebuilt member, the same bytes.
+        let n = (RTA0V - HC0) as usize / 4;
+        assert_eq!(t.words(HC0 as usize, n), z.words(HC0 as usize, n));
+    }
+
+    /// The commands of a client CCB between two offsets, as (offset, type,
+    /// size): the wrap tests read a ring that did wrap.
+    fn ring_walk(t: &Rig, ring: u32, from: u32, to: u32) -> Vec<(u32, u32, u32)> {
+        let mut out = Vec::new();
+        let mut o = from;
+        while o < to {
+            let b = (ring + o) as usize / 4;
+            out.push((o, t.mem[b], t.mem[b + 1]));
+            o += 16 + t.mem[b + 1];
+        }
+        out
+    }
+
+    /// The fragment kick's group at the end of the ring, knob on and off.
+    /// The firmware reads a command whole, so a group that does not fit is
+    /// preceded by a PADDING command that runs to the end of the ring (its
+    /// size field the bytes after its header: rgxfwif's PADDING, "skip
+    /// without action"), and the group starts at 0. Knob off the group is
+    /// today's 400 bytes, knob on 800.
+    #[test]
+    fn a_fragment_group_at_the_ring_end_follows_a_padding_command() {
+        let off_types = [CCB_CMD_TYPE_FENCE, CCB_CMD_TYPE_3D, CCB_CMD_TYPE_UPDATE];
+        let on_types = [CCB_CMD_TYPE_FENCE_PR, CCB_CMD_TYPE_3D_PR, CCB_CMD_TYPE_UPDATE]
+            .into_iter()
+            .chain(off_types)
+            .collect::<Vec<_>>();
+        for (knob, group, group_types) in [(0u32, FRAG_BYTES[0], &off_types[..]), (1, FRAG_BYTES[1], &on_types[..])] {
+            for room in [group - 16, group / 2, 16] {
+                let mut t = rig(knob);
+                t.r.fwo = CCCB_SIZE - room;
+                let mut f = 0u32;
+                assert_eq!(submit(&mut t.k, &mut t.r, &kick(1), &mut f), 0, "log:\n{}", t.log());
+                assert_eq!(t.r.fwo, group, "knob {knob} room {room}: the group starts at 0");
+                let pad = ring_walk(&t, FCCCB, CCCB_SIZE - room, CCCB_SIZE);
+                assert_eq!(pad, [(CCCB_SIZE - room, CCB_CMD_TYPE_PADDING, room - 16)], "knob {knob} room {room}");
+                assert_eq!(t.types(FCCCB, t.r.fwo), group_types, "knob {knob} room {room}");
+                let body = FCCCB + CCCB_SIZE - room + 16;
+                assert!(t.words(body as usize, (room as usize - 16) / 4).iter().all(|&w| w == 0));
+                assert_eq!(t.words((FCCCB + CCCB_SIZE) as usize, 4), [0; 4], "knob {knob} room {room}");
+            }
+        }
+    }
+
+    /// A group that fits to the last byte is not padded: knob off with 400
+    /// bytes of room, knob on with 800. A following kick must start at 0
+    /// without writing a zero-length padding header past the ring.
+    #[test]
+    fn a_fragment_group_that_fits_exactly_is_not_padded_and_the_next_kick_wraps() {
+        for (knob, group) in [(0u32, FRAG_BYTES[0]), (1, FRAG_BYTES[1])] {
+            let mut t = rig(knob);
+            t.r.fwo = CCCB_SIZE - group;
+            let (mut f1, mut f2) = (0u32, 0u32);
+            assert_eq!(submit(&mut t.k, &mut t.r, &kick(1), &mut f1), 0, "log:\n{}", t.log());
+            let walk = ring_walk(&t, FCCCB, CCCB_SIZE - group, CCCB_SIZE);
+            assert!(walk.iter().all(|c| c.1 != CCB_CMD_TYPE_PADDING), "knob {knob}: {walk:?}");
+            assert_eq!(walk.len(), if knob == 1 { 6 } else { 3 });
+            let end = t.r.fwo;
+            assert!(end == CCCB_SIZE || end == 0, "knob {knob}: write offset {end}");
+            assert_eq!(submit(&mut t.k, &mut t.r, &kick(2), &mut f2), 0, "log:\n{}", t.log());
+            assert_eq!(t.r.fwo, group, "knob {knob}: the second kick's group starts at 0");
+            assert_eq!(t.words((FCCCB + CCCB_SIZE) as usize, 4), [0; 4], "knob {knob}: nothing past the ring");
+            assert_eq!(t.cmds(FCCCB, group).len(), if knob == 1 { 6 } else { 3 });
+        }
+    }
+
+    /// The geometry ring wraps the same way (knob on 144 bytes, off 112).
+    #[test]
+    fn a_geometry_group_at_the_ring_end_follows_a_padding_command() {
+        for (knob, group) in [(0u32, GEOM_BYTES[0]), (1, GEOM_BYTES[1])] {
+            let mut t = rig(knob);
+            let room = group - 16;
+            t.r.gwo = CCCB_SIZE - room;
+            let mut f = 0u32;
+            assert_eq!(submit(&mut t.k, &mut t.r, &kick(1), &mut f), 0, "log:\n{}", t.log());
+            assert_eq!(t.r.gwo, group);
+            assert_eq!(
+                ring_walk(&t, GCCCB, CCCB_SIZE - room, CCCB_SIZE),
+                [(CCCB_SIZE - room, CCB_CMD_TYPE_PADDING, room - 16)]
+            );
+            assert_eq!(t.types(GCCCB, t.r.gwo).len(), if knob == 1 { 3 } else { 2 });
+        }
+    }
+
+    // ---- ui32ExtJobRef (docs/notes/pvr-hwperf.md, "Still to do") ----
+
+    /// The header dword `i` (0 type, 1 size, 2 ext job ref, 3 int job ref)
+    /// of every command written into a client CCB so far.
+    fn header_dw(t: &Rig, ring: u32, woff: u32, i: usize) -> Vec<u32> {
+        let mut out = Vec::new();
+        let mut o = 0u32;
+        while o < woff {
+            let b = (ring + o) as usize / 4;
+            out.push(t.mem[b + i]);
+            o += CCB_CMD_HEADER_SIZE as u32 + t.mem[b + 1];
+        }
+        out
+    }
+
+    /// FNV-1a over the whole carveout with every client-CCB command's
+    /// `ui32ExtJobRef` dword set to zero.
+    fn carveout_hash_without_ext_job_ref(t: &Rig) -> u64 {
+        let mut mem = t.mem.clone();
+        for (ring, woff) in [(GCCCB, t.r.gwo), (FCCCB, t.r.fwo)] {
+            let mut o = 0u32;
+            while o < woff {
+                let b = (ring + o) as usize / 4;
+                mem[b + CCB_CMD_HEADER_EXT_JOB_REF / 4] = 0;
+                o += CCB_CMD_HEADER_SIZE as u32 + mem[b + 1];
+            }
+        }
+        mem.iter()
+            .flat_map(|w| w.to_le_bytes())
+            .fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+    }
+
+    /// Three kicks, knob off and on: every command a kick writes (GEOM and
+    /// its UPDATEs; FENCE_PR, 3D_PR, FENCE, 3D and UPDATEs) carries the
+    /// kick's seq in `ui32ExtJobRef`, so consecutive kicks carry consecutive
+    /// refs, the same number as the kick's fence and kick_times' seq.
+    /// `ui32IntJobRef` (the services' own) stays zero.
+    #[test]
+    fn each_kick_writes_its_seq_as_the_ext_job_ref() {
+        for (knob, per) in [(0u32, [2usize, 3]), (1, [3, 6])] {
+            let mut t = rig(knob);
+            for tag in 1..=3u32 {
+                let mut f = 0u32;
+                assert_eq!(submit(&mut t.k, &mut t.r, &kick(tag), &mut f), 0, "log:\n{}", t.log());
+                assert_eq!(f, tag);
+            }
+            for ((ring, woff), n) in [(GCCCB, t.r.gwo), (FCCCB, t.r.fwo)].into_iter().zip(per) {
+                let want: Vec<u32> = (1..=3u32).flat_map(|s| core::iter::repeat_n(s, n)).collect();
+                assert_eq!(
+                    header_dw(&t, ring, woff, CCB_CMD_HEADER_EXT_JOB_REF / 4),
+                    want,
+                    "knob {knob}, ring {ring:#x}"
+                );
+                assert_eq!(header_dw(&t, ring, woff, 3), vec![0; 3 * n], "knob {knob}, ring {ring:#x}");
+            }
+        }
+    }
+
+    /// Apart from the `ui32ExtJobRef` dwords, the carveout after three kicks
+    /// (knob off and on) is the bytes the code wrote before the field was
+    /// written: the hashes were taken from the parent of the commit that
+    /// added the write, where the field was zero.
+    #[test]
+    fn apart_from_the_ext_job_ref_every_byte_is_as_before() {
+        for (knob, before) in [(0u32, 5242436709775769920u64), (1, 6689609043291008108u64)] {
+            let mut t = rig(knob);
+            for tag in 1..=3u32 {
+                let mut f = 0u32;
+                assert_eq!(submit(&mut t.k, &mut t.r, &kick(tag), &mut f), 0, "log:\n{}", t.log());
+            }
+            assert_eq!(carveout_hash_without_ext_job_ref(&t), before, "knob {knob}");
         }
     }
 }

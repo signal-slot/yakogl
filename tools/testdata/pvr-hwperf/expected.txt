@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+core clock 800.000 MHz (--core-mhz); 1 tick = 256 clocks
+
+drain 1 (line 10): block case216, drain 1 (the start mark: boot and warm-up)
+  from=0 widx=52800 wrap=0 size=1048576 fw_drops=0 packets=600 dropped=0 other=12 tasks=120 unmatched=0 open=0 overflow=0 err=None
+  span 400000.000 us
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry           60      2880.000       48.000          -     60       480.000        8.000
+  3d     fragment           60     14400.000      240.000          -     60       768.000       12.800
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+
+drain 2 (line 14): block case216, drain 2 (measured)
+  from=52800 widx=150360 wrap=0 size=1048576 fw_drops=0 packets=1109 dropped=0 other=31 tasks=230 unmatched=0 open=0 overflow=0 err=None
+  span 832000.000 us
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry           50      2400.000       48.000          -     50       400.000        8.000
+  3d     fragment          165     44880.000      272.000          -    160      3072.000       19.200
+  tdm    transfer           15       672.000       44.800          -     15        96.000        6.400
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+
+drain 3 (line 20): unmarked
+  from=150360 widx=4200 wrap=1046000 size=1048576 fw_drops=3 packets=40 dropped=2 other=0 tasks=8 unmatched=1 open=1 overflow=0 err=Some(Truncated { off: 4048, need: 88, have: 40 })
+  span 23040.000 us
+  note: the log's *_ns are not at 800.000 MHz (implied 720.000 MHz); the table uses the ticks at --core-mhz
+  warning: packets lost (fw_drops=3, dropped=2)
+  warning: reader stopped: Some(Truncated { off: 4048, need: 88, have: 40 })
+  warning: unpaired tasks (unmatched=1, open=1, overflow=0)
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            4       288.000       72.000          -      4        57.600       14.400
+  3d     fragment            4      1152.000      288.000          -      3       115.200       38.400
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+
+drain 4 (line 23): unmarked
+  HWPerf off (no buffer; CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)
+warning: line 24: lane line with no totals line before it

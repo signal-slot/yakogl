@@ -584,6 +584,81 @@ fn zero_texture(t: &mut GlTexture) {
     unsafe { core::ptr::write_bytes(t as *mut GlTexture, 0, 1) };
 }
 
+/// GL_TEXTURE_SRGB_DECODE_EXT of a texture (EXT_texture_sRGB_decode): true
+/// is SKIP_DECODE_EXT. Per context slot and texture slot, with the texture's
+/// `serial` it was set for: an entry of another serial (the slot was freed and
+/// reused) reads as the default, DECODE_EXT. A table here rather than a field
+/// of `GlTexture` keeps that struct and its C view (`struct gl_texture`) as
+/// they are.
+#[derive(Clone, Copy)]
+struct SrgbSkip {
+    serial: u32,
+    skip: bool,
+}
+static SRGB_SKIP: Global<[[SrgbSkip; MAX_TEXTURES]; MAX_CONTEXTS]> = Global::zeroed();
+
+fn srgb_skip_row(index: u8) -> &'static mut [SrgbSkip; MAX_TEXTURES] {
+    // SAFETY: single-threaded by contract; no other reference is live.
+    let rows = unsafe { SRGB_SKIP.get() };
+    &mut rows[index as usize % MAX_CONTEXTS]
+}
+
+/// Test knob: expose GL_EXT_texture_sRGB_decode on a build whose extension
+/// list does not name it (none does yet), so the state can be tested on the
+/// host. Not part of any shipped build.
+#[cfg(feature = "host-test")]
+pub static SRGB_DECODE_FORCED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Is GL_EXT_texture_sRGB_decode exposed: named in this build's extension
+/// list (the gate every extension-only parameter follows)?
+pub(super) fn srgb_decode_exposed() -> bool {
+    #[cfg(feature = "host-test")]
+    if SRGB_DECODE_FORCED.load(core::sync::atomic::Ordering::Relaxed) {
+        return true;
+    }
+    super::state::extension_listed("GL_EXT_texture_sRGB_decode")
+}
+
+/// GL_TEXTURE_SRGB_DECODE_EXT of texture slot `ti` of context `index` as the
+/// texture object holds it: GL_DECODE_EXT (the default) or GL_SKIP_DECODE_EXT.
+/// A bound sampler object overrides it ([`srgb_decode_for_unit`]).
+pub(super) fn srgb_decode_of(index: u8, t: &GlTexture, ti: usize) -> GLenum {
+    let skip = srgb_skip_row(index).get(ti).is_some_and(|e| e.serial == t.serial && e.skip);
+    if skip {
+        GL_SKIP_DECODE_EXT
+    } else {
+        GL_DECODE_EXT
+    }
+}
+
+/// The srgb_decode a draw uses for texture `t` (slot `ti`) on texture unit
+/// `unit` of context `index`: the bound sampler object's when one is bound
+/// (EXT_texture_sRGB_decode: the sampler's value overrides the texture's),
+/// else the texture's. GL_DECODE_EXT or GL_SKIP_DECODE_EXT; GL_DECODE_EXT on a
+/// build that does not expose the extension.
+pub(crate) fn srgb_decode_for_unit(index: u8, unit: usize, t: &GlTexture, ti: usize) -> GLenum {
+    if !srgb_decode_exposed() {
+        return GL_DECODE_EXT;
+    }
+    super::es3::sampler_srgb_decode(index, unit).unwrap_or_else(|| srgb_decode_of(index, t, ti))
+}
+
+/// The srgb_decode a draw uses for the GL_TEXTURE_2D bound on texture unit
+/// `unit` of the current context ([`srgb_decode_for_unit`]), for a back end's
+/// bind and for the host test; GL_DECODE_EXT with no context, no such unit or
+/// no texture bound.
+pub fn srgb_decode_bound_2d(unit: usize) -> GLenum {
+    let Some(c) = context::current() else { return GL_DECODE_EXT };
+    let Some(&name) = c.bound_texture_2d.get(unit) else { return GL_DECODE_EXT };
+    let ti = if name == 0 { default_slot(GL_TEXTURE_2D) } else { c.texture_ref(name).map(|_| name as usize) };
+    let Some(ti) = ti else { return GL_DECODE_EXT };
+    let (index, t) = (c.index, &c.objs_ref().textures[ti]);
+    if !t.used {
+        return GL_DECODE_EXT;
+    }
+    srgb_decode_for_unit(index, unit, t, ti)
+}
+
 /// A fresh texture object with the GL defaults.
 fn init_texture(t: &mut GlTexture) {
     zero_texture(t);
@@ -868,16 +943,30 @@ pub(crate) fn depth_for_draw(c: &mut GlContext, ti: usize) -> u32 {
 }
 
 /// A glClear waiting to be merged into the next draw renders into texture
-/// `ti` when it is the bound framebuffer's colour or depth attachment: it
-/// goes out now, before a CPU access of the texels that comes after it in
-/// GL's order (it then is one of the kicks waited for).
+/// `ti` when it is one of the colour attachments (any of
+/// COLOR_ATTACHMENT0..3, not only the first: a clear of draw buffer 3 is as
+/// pending as one of draw buffer 0) or the depth attachment of the bound
+/// framebuffer, or of the framebuffer the pending clear was recorded for (a
+/// clear of a framebuffer with texture attachments is not parked, so it
+/// stays pending across a glBindFramebuffer that leaves it): it goes out
+/// now, to its own framebuffer, before a CPU access of the texels that comes
+/// after it in GL's order (it then is one of the kicks waited for).
 fn flush_clear_into(c: &mut GlContext, ti: usize) {
-    let is_target = c.bound_framebuffer != 0
-        && c.framebuffer_ref(c.bound_framebuffer).is_some_and(|fb| {
-            [&fb.color, &fb.depth].into_iter().any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti)
-        });
-    if is_target {
-        draw::flush_bound_clear(c); /* a parked clear holds no texture */
+    let has = |c: &GlContext, f: GLuint| {
+        f != 0
+            && c.framebuffer_ref(f).is_some_and(|fb| {
+                core::iter::once(&fb.color)
+                    .chain(fb.color_n.iter())
+                    .chain(core::iter::once(&fb.depth))
+                    .any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti)
+            })
+    };
+    let pc = draw::pending_clear_of(c);
+    let pending_fb = if pc.color || pc.depth || pc.stencil { pc.fb } else { 0 };
+    if has(c, c.bound_framebuffer) || has(c, pending_fb) {
+        /* a parked clear holds no texture; a pending clear of another
+         * framebuffer goes out to that framebuffer (settle_pending_clear) */
+        draw::flush_bound_clear(c);
     }
 }
 
@@ -1300,27 +1389,87 @@ pub(crate) const NPOT_RESTRICTED: bool = crate::REPORT_ES2 && !super::state::NPO
 /// layered texture themselves. The PowerVR's TPU is handed level 0 alone and
 /// finds level i+1 by its own power-of-two arithmetic: a 2D NPOT chain is
 /// laid out as the chain of its power-of-two extent, as Mesa's pvr driver
-/// lays a multi-level image out ([`chain_layout_npot`]). A stacked NPOT cube
-/// there keeps its base level: the emulated cube samples level l as one tall
-/// image of (6h) >> l rows, which is not six faces of h >> l rows once h is
-/// not a power of two. GL's chain is then recorded as present and the draw
-/// samples level 0.
+/// lays a multi-level image out ([`chain_layout_npot`]). Its six stacked
+/// faces of a NPOT cube are not walked by that arithmetic: the emulated cube
+/// samples level l as one tall image of (6h) >> l rows, which is not six
+/// faces of h >> l rows once h is not a power of two. Such a cube holds its
+/// chain packed for the native cube's copy instead ([`packed_npot_cube`]).
+/// The Mali names every level's address too, but only of a single image
+/// (level l in place on level 0's pitch, docs/notes/mali-npot-mip.md): its
+/// stacked NPOT faces or layers keep one level.
 fn npot_mip_chains(layers: u32) -> bool {
-    backend::native_layered_textures() || (backend::mip_level_align() == 0 && layers <= 1)
+    backend::native_layered_textures() || layers <= 1
 }
 
-/// A non-power-of-two 2D array of a decoded ETC2/EAC name on a back end that
-/// does not walk layers itself ([`npot_mip_chains`] false). Its GL levels all
-/// have texels (a decoded name's uploads must land somewhere): the chain is
-/// laid out packed, level i of `layers` images of max(w >> i, 1) x max(h >> i,
-/// 1), and the array copy (`native_array::copy`) puts it layer-major for the
-/// TPU. Uncompressed arrays keep one level there ([`npot_mip_chains`]).
-fn stacked_decoded_array(t: &GlTexture) -> bool {
-    t.target == GL_TEXTURE_2D_ARRAY
-        && t.decoded_from != 0
-        && t.layers > 1
+/// A non-power-of-two 2D array of `w x h` layers on a back end that does
+/// not walk layers itself and packs its levels ([`npot_mip_chains`] false
+/// for `layers` > 1: the PowerVR). Its chain is laid out packed, level i the
+/// `layers` images of max(w >> i, 1) x max(h >> i, 1) stacked: the TPU never
+/// walks this storage's chain itself. The array copy (`native_array::copy`)
+/// re-lays every level from `level_off` into the layer-major twiddled chain
+/// of the power-of-two extent the TPU walks (Mesa 26.2.1
+/// pvr_image_plane_setup_mip_levels), and a stacked-array program samples
+/// level 0 alone (`gl::draw`, [`packed_npot_array_of`]). Until this held
+/// the chain of an uncompressed array (it held a decoded ETC2/EAC one's
+/// only), such an array kept one level, its levels >= 1 recorded and
+/// dropped, and every LOD read level 0 (dEQP-GLES3 texture.specification
+/// *_2d_array 57x44x5 and 57x63x5, AM62P; tests/pvr_npot_array_chain.rs).
+fn packed_npot_array(target: GLenum, w: u32, h: u32, layers: u32) -> bool {
+    target == GL_TEXTURE_2D_ARRAY
+        && layers > 1
+        && !(is_pot(w) && is_pot(h))
+        && (w > 1 || h > 1)
         && !backend::native_layered_textures()
         && backend::mip_level_align() == 0
+}
+
+/// [`packed_npot_array`] of texture `t`, uncompressed (a decoded ETC2/EAC
+/// array included: its storage is the decoded texels). The name is the one
+/// the decoded array had alone, kept so the callers read as before.
+fn stacked_decoded_array(t: &GlTexture) -> bool {
+    t.block_bytes == 0 && packed_npot_array(t.target, t.width, t.height, u32::from(t.layers))
+}
+
+/// [`stacked_decoded_array`] of texture `t` as it is laid out now (a chain
+/// of more than one level): the draw keeps a stacked-array bind of it to
+/// level 0.
+pub(crate) fn packed_npot_array_of(t: &GlTexture) -> bool {
+    t.chain_levels > 1 && stacked_decoded_array(t)
+}
+
+/// A non-power-of-two cube map of `w x h` faces on a back end that does not
+/// walk layers itself and packs its levels ([`npot_mip_chains`] false for
+/// its six stacked faces: the PowerVR). Its chain is laid out packed, level
+/// i the six faces of max(w >> i, 1) x max(h >> i, 1) stacked, as for a
+/// [`stacked_decoded_array`]: the TPU never walks this storage's chain
+/// itself. The native cube's copy (`gl::native_cube::copy`) re-lays every
+/// level from `level_off` into the face-major twiddled chain of the
+/// power-of-two side the TPU's own cube walks (Mesa 26.2.1
+/// pvr_image_plane_setup_mip_levels), and a stacked-cube program samples
+/// level 0 alone (`gl::draw`, [`packed_npot_cube_of`]). Until this held the
+/// chain, such a cube kept one level, its levels >= 1 recorded and dropped,
+/// and every LOD read level 0 (dEQP-GLES3 texture.specification
+/// *cube_57x57*, AM62P; tests/pvr_npot_cube.rs).
+fn packed_npot_cube(target: GLenum, w: u32, h: u32, layers: u32) -> bool {
+    target == GL_TEXTURE_CUBE_MAP
+        && layers == 6
+        && !(is_pot(w) && is_pot(h))
+        && (w > 1 || h > 1)
+        && !backend::native_layered_textures()
+        && backend::mip_level_align() == 0
+}
+
+/// [`packed_npot_cube`] of texture `t`, uncompressed, as it is laid out now
+/// (a chain of more than one level).
+pub(crate) fn packed_npot_cube_of(t: &GlTexture) -> bool {
+    t.block_bytes == 0 && t.chain_levels > 1 && packed_npot_cube(t.target, t.width, t.height, u32::from(t.layers))
+}
+
+/// A NPOT texture whose chain is laid out packed though its back end does
+/// not walk layers: a [`stacked_decoded_array`] or a [`packed_npot_cube`].
+fn packed_stack(t: &GlTexture) -> bool {
+    stacked_decoded_array(t)
+        || (t.block_bytes == 0 && packed_npot_cube(t.target, t.width, t.height, u32::from(t.layers)))
 }
 
 /// Whether a layout asks for the whole chain of a non-power-of-two size
@@ -1359,7 +1508,7 @@ fn texture_alloc_storage(t: &mut GlTexture, w: u32, h: u32, layers: u32, texfmt:
 fn grow_npot_chain(t: &mut GlTexture, oom: &mut bool) -> bool {
     *oom = false;
     let (w, h) = (t.width, t.height);
-    let stacked = stacked_decoded_array(t);
+    let stacked = packed_stack(t);
     if !(npot_mip_chains(t.layers as u32) || stacked)
         || !matches!(t.target, GL_TEXTURE_2D | GL_TEXTURE_CUBE_MAP | GL_TEXTURE_2D_ARRAY)
         || t.chain_levels != 1
@@ -1813,12 +1962,14 @@ pub(crate) fn chain_layout(
 /// A non-power-of-two size gets one level, unless `npot_chain` asks for its
 /// whole chain ([`npot_mip_chains`]): level i is then max(w >> i, 1) x
 /// max(h >> i, 1) (ES 2.0 3.7.7 with GL_OES_texture_npot, floor at every
-/// step). A backend that is not `pot_stack` lays it out by the same rules as
-/// a power-of-two chain. The PowerVR (`pot_stack`, `lvl_align` 0, one layer)
-/// lays it out as the chain of the power-of-two extent, which is how Mesa
-/// 26.2.1's pvr driver lays out every image with more than one level and
-/// what its TPU walks from level 0's address ([`pot_chain_layout`]); the
-/// levels are GL's count, the bytes the whole power-of-two chain's.
+/// step). A backend that is not `pot_stack`, or one that names every level's
+/// address from one pitch (`lvl_align` != 0: the Mali, for a single image),
+/// lays it out by the same rules as a power-of-two chain. The PowerVR
+/// (`pot_stack`, `lvl_align` 0, one layer) lays it out as the chain of the
+/// power-of-two extent, which is how Mesa 26.2.1's pvr driver lays out every
+/// image with more than one level and what its TPU walks from level 0's
+/// address ([`pot_chain_layout`]); the levels are GL's count, the bytes the
+/// whole power-of-two chain's.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn chain_layout_npot(
     w: u32,
@@ -1847,7 +1998,8 @@ pub(crate) fn chain_layout_npot(
     let row_align = backend::linear_row_align();
     let chain_pitch =
         if lvl_align != 0 || row_align != 0 { context::row_aligned(tex_pitch(w), bpp, row_align) } else { 0 };
-    let multi = !one_level && ((is_pot(w) && is_pot(h)) || (npot_chain && !pot_stack)) && (w > 1 || h > 1);
+    let multi =
+        !one_level && ((is_pot(w) && is_pot(h)) || (npot_chain && (!pot_stack || lvl_align != 0))) && (w > 1 || h > 1);
     /* GlTexture::level_pitch, which every reader and writer uses */
     let level_pitch = |lw: u32| if chain_pitch != 0 { chain_pitch } else { one_wide_level_pitch(w, lw, multi) };
     let mut off = [0u32; CAP_MIP_LEVELS];
@@ -1955,7 +2107,10 @@ fn texture_alloc_storage_ex(
     one_level: bool,
     npot_chain: bool,
 ) -> i32 {
-    let Some(layout) = storage_layout(w, h, layers, texfmt, one_level, NpotChain::from(npot_chain, false)) else {
+    /* glTexStorage2D of a NPOT cube, glTexStorage3D of a NPOT 2D array,
+     * with levels: packed (packed_npot_cube, packed_npot_array) */
+    let stacked = npot_chain && (packed_npot_cube(t.target, w, h, layers) || packed_npot_array(t.target, w, h, layers));
+    let Some(layout) = storage_layout(w, h, layers, texfmt, one_level, NpotChain::from(npot_chain, stacked)) else {
         return -1;
     };
     texture_alloc_laid_out(t, w, h, layers, texfmt, layout)
@@ -2534,9 +2689,9 @@ pub(crate) fn level_size(t: &GlTexture, level: u32) -> (u32, u32) {
 }
 
 /// A level GL has (glTexStorage*, or a glTexImage* that fit its chain) but
-/// the backend is not told of: a chain the backend cannot hold (a NPOT array
-/// or cube on the PowerVR, `npot_mip_chains`), whose sub-images are checked
-/// and then dropped, as its images are; or a level above 0 of a 3D grid,
+/// the backend is not told of: a chain the backend cannot hold (storage that
+/// could not grow), whose sub-images are checked and then dropped, as its
+/// images are; or a level above 0 of a 3D grid,
 /// which the store does hold ([`grid_level_held`]).
 fn recorded_unheld(t: &GlTexture, level: GLint) -> bool {
     level as u32 >= t.levels as u32
@@ -3044,7 +3199,7 @@ unsafe fn tex_image_2d(
             && (level as u32) < u32::from(context::gl_mip_levels(t.width, t.height))
             && (width as u32, height as u32) == level_size(t, level as u32)
             && t.format == format;
-        if npot_level && npot_mip_chains(t.layers as u32) {
+        if npot_level && (npot_mip_chains(t.layers as u32) || packed_stack(t)) {
             if !settle_texture(c, ti) {
                 c.set_error(GL_OUT_OF_MEMORY, FUNC);
                 return false;
@@ -3059,7 +3214,7 @@ unsafe fn tex_image_2d(
         let t = &mut c.objs().textures[ti];
         let (lw, lh) = level_size(t, level as u32);
         /* GL's level, which a backend that keeps one level of a NPOT image
-         * (a PowerVR NPOT cube, npot_mip_chains) cannot hold: recorded as there, its
+         * (a compressed or external one, or storage that could not grow) cannot hold: recorded as there, its
          * texels dropped, so the chain is complete and samples its base, as
          * after glGenerateMipmap. */
         if npot_level && t.chain_levels == 1 {
@@ -3332,6 +3487,11 @@ pub unsafe extern "C" fn glCopyTexImage2D(
     }
     gl_trace!(glCopyTexImage2D);
     let Some(c) = context::current() else { return };
+    /* ES 3.0 3.8.5: a read framebuffer with a sample buffer */
+    if read_has_samples(c) {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
 
     if target != GL_TEXTURE_2D && !is_face_target(target) {
         c.set_error(GL_INVALID_ENUM, FUNC);
@@ -3448,6 +3608,11 @@ pub unsafe extern "C" fn glCopyTexSubImage2D(
     }
     gl_trace!(glCopyTexSubImage2D);
     let Some(c) = context::current() else { return };
+    /* ES 3.0 3.8.5: a read framebuffer with a sample buffer */
+    if read_has_samples(c) {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
 
     if target != GL_TEXTURE_2D && !is_face_target(target) {
         c.set_error(GL_INVALID_ENUM, FUNC);
@@ -4793,7 +4958,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
      * the texture, whose texels are copied across. Elsewhere nothing is
      * waited for: glmark2's terrain asks again every frame for a texture it
      * has just rendered into. */
-    if npot && filtered && t.chain_levels < 2 && npot_mip_chains(t.layers as u32) {
+    if npot && filtered && t.chain_levels < 2 && (npot_mip_chains(t.layers as u32) || packed_stack(t)) {
         if !settle_texture(c, ti) {
             c.set_error(GL_OUT_OF_MEMORY, FUNC);
             return;
@@ -4808,7 +4973,7 @@ pub unsafe extern "C" fn glGenerateMipmap(target: GLenum) {
     let t = &mut c.objs().textures[ti];
     if t.chain_levels < 2 {
         /* No chain in the store: a NPOT image where the backend keeps one
-         * level (a PowerVR NPOT cube, npot_mip_chains), or a 1x1. GL's chain exists
+         * level (a PowerVR NPOT array, npot_mip_chains), or a 1x1. GL's chain exists
          * all the same (ES 2.0 3.7.11), so the texture is complete under a
          * mipmap filter and samples its base level. It was left incomplete,
          * and an ES 3.0 build sampled such a texture black. */
@@ -5201,6 +5366,7 @@ pub(super) fn valid_tex_param(pname: GLenum, param: GLint) -> bool {
                 | GL_LINEAR_MIPMAP_LINEAR
         ),
         GL_TEXTURE_MAG_FILTER => matches!(p, GL_NEAREST | GL_LINEAR),
+        GL_TEXTURE_SRGB_DECODE_EXT => matches!(p, GL_DECODE_EXT | GL_SKIP_DECODE_EXT),
         GL_TEXTURE_WRAP_S | GL_TEXTURE_WRAP_T => matches!(p, GL_REPEAT | GL_CLAMP_TO_EDGE | GL_MIRRORED_REPEAT),
         GL_TEXTURE_SWIZZLE_R | GL_TEXTURE_SWIZZLE_G | GL_TEXTURE_SWIZZLE_B | GL_TEXTURE_SWIZZLE_A => {
             matches!(p, GL_RED | GL_GREEN | GL_BLUE | GL_ALPHA | GL_ZERO | GL_ONE)
@@ -5225,6 +5391,10 @@ pub(super) fn valid_tex_param(pname: GLenum, param: GLint) -> bool {
 /// TEXTURE_MAG_FILTER. 6.1.3, GetTexParameter: "value must be one of the
 /// symbolic values in table 3.10."
 fn es3_only_tex_param(pname: GLenum) -> bool {
+    /* an extension's parameter follows the extension, not the version */
+    if pname == GL_TEXTURE_SRGB_DECODE_EXT {
+        return !srgb_decode_exposed();
+    }
     crate::REPORT_ES2
         && !matches!(pname, GL_TEXTURE_WRAP_S | GL_TEXTURE_WRAP_T | GL_TEXTURE_MIN_FILTER | GL_TEXTURE_MAG_FILTER)
 }
@@ -5281,6 +5451,12 @@ fn tex_parameter(c: &mut GlContext, target: GLenum, pname: GLenum, param: GLint,
         GL_TEXTURE_BASE_LEVEL => t.base_level = param,
         GL_TEXTURE_COMPARE_MODE => t.compare_mode = param as GLenum,
         GL_TEXTURE_COMPARE_FUNC => t.compare_func = param as GLenum,
+        GL_TEXTURE_SRGB_DECODE_EXT => {
+            let serial = t.serial;
+            if let Some(e) = srgb_skip_row(c.index).get_mut(ti) {
+                *e = SrgbSkip { serial, skip: param as GLenum == GL_SKIP_DECODE_EXT };
+            }
+        }
         GL_TEXTURE_SWIZZLE_R => t.swizzle[0] = param as u16,
         GL_TEXTURE_SWIZZLE_G => t.swizzle[1] = param as u16,
         GL_TEXTURE_SWIZZLE_B => t.swizzle[2] = param as u16,
@@ -5392,6 +5568,7 @@ fn get_tex_parameter(c: &mut GlContext, target: GLenum, pname: GLenum) -> Option
         GL_TEXTURE_MAX_LEVEL => t.max_level_set,
         GL_TEXTURE_COMPARE_MODE => t.compare_mode as GLint,
         GL_TEXTURE_COMPARE_FUNC => t.compare_func as GLint,
+        GL_TEXTURE_SRGB_DECODE_EXT => srgb_decode_of(c.index, t, ti) as GLint,
         GL_TEXTURE_SWIZZLE_R => t.swizzle[0] as GLint,
         GL_TEXTURE_SWIZZLE_G => t.swizzle[1] as GLint,
         GL_TEXTURE_SWIZZLE_B => t.swizzle[2] as GLint,
@@ -5882,9 +6059,9 @@ unsafe fn tex_image_3d(
         /* A level of a non-power-of-two array's chain (ES 3.0 3.8.14: floor
          * sizes down to 1x1, the layer count the same at every level). The
          * store has one level of such an array until a backend that holds
-         * the chain is asked for it (grow_npot_chain); one that cannot (the
-         * PowerVR's stacked NPOT layers, npot_mip_chains) records the level
-         * as GL has it and keeps no texels, as for a NPOT cube. */
+         * the chain is asked for it (grow_npot_chain; the PowerVR's stacked
+         * NPOT layers packed, packed_npot_array). Storage that cannot grow
+         * records the level as GL has it and keeps no texels. */
         let npot_level = t.level_defined & 1 != 0
             && t.level_bad & 1 == 0
             && t.chain_levels == 1
@@ -5906,13 +6083,10 @@ unsafe fn tex_image_3d(
             }
         }
         let t = &mut c.objs().textures[ti];
-        /* Only the PowerVR's tall stacked storage gets here (npot_mip_chains
-         * false: layers > 1, no native layers): a stacked NPOT array cannot
-         * hold its chain, so the level is recorded and its texels dropped,
-         * and draws sample level 0. Left as it is on purpose: plan item
-         * pvr-2darray (docs/es3/pvr-2darray.md) lays PowerVR arrays out
-         * layer-major, and their levels >= 1 get storage there. Every other
-         * array keeps the texels of each level (grown above, or a
+        /* Storage that could not grow above (no CPU view, an external
+         * image): the level is recorded and its texels dropped, and draws
+         * sample level 0. Every other array keeps the texels of each level
+         * (grown above, packed on the PowerVR (packed_npot_array), or a
          * power-of-two chain). */
         if npot_level && t.chain_levels == 1 {
             t.level_defined |= 1u16 << (level as u32).min(15);
@@ -6023,8 +6197,8 @@ unsafe fn tex_sub_image_3d(
     }
     let t = &c.objs_ref().textures[ti];
     let grid_cols = t.grid_cols as u32;
-    /* a level the store keeps no texels for (a PowerVR NPOT array's above
-     * 0, see glTexImage3D); a 3D grid's levels above 0 are held after level
+    /* a level the store keeps no texels for (storage that could not grow,
+     * see glTexImage3D); a 3D grid's levels above 0 are held after level
      * 0's grid though the backend is told of level 0 alone */
     let unheld = recorded_unheld(t, level) && !grid_level_held(t, level as u32);
     let (lw, lh) = level_size(t, level as u32);
@@ -6276,6 +6450,11 @@ pub unsafe extern "C" fn glCopyTexSubImage3D(
     }
     gl_trace!(glCopyTexSubImage3D);
     let Some(c) = context::current() else { return };
+    /* ES 3.0 3.8.5: a read framebuffer with a sample buffer */
+    if read_has_samples(c) {
+        c.set_error(GL_INVALID_OPERATION, FUNC);
+        return;
+    }
 
     if target != GL_TEXTURE_3D && target != GL_TEXTURE_2D_ARRAY {
         c.set_error(GL_INVALID_ENUM, FUNC);
@@ -6467,6 +6646,18 @@ fn es3_image_check(c: &mut GlContext, internalformat: GLenum, format: GLenum, ty
     true
 }
 
+/// Does the READ framebuffer have a sample buffer (GL_SAMPLE_BUFFERS 1)? The
+/// copy entry points call this after `as_read` has made the read framebuffer
+/// the current binding, so `bound_framebuffer` is the read one here: a 4x
+/// framebuffer object, or the window when it is multisampled.
+fn read_has_samples(c: &GlContext) -> bool {
+    if c.bound_framebuffer == 0 {
+        c.default_samples > 1
+    } else {
+        framebuffer::framebuffer_samples(c) > 0
+    }
+}
+
 /// May the read framebuffer's colour buffer be copied into an image of this
 /// format (ES 3.0 3.8.5, "Alternate Texture Image Specification Commands":
 /// the component types must agree)? Colour buffers here are unsigned
@@ -6543,18 +6734,23 @@ static TEST_RGBA32F_OWN_CLASS: core::sync::atomic::AtomicBool = core::sync::atom
 /// holds the class (`backend::GC_SAMPLED_TEXFMTS`, `8f019dae`): it
 /// samples the class as two G32R32 planes (docs/notes/gc-128bit-swizzle.md),
 /// and RG32F / RGB32F take the class there too (es3_formats `F32_ST`). The
-/// PowerVR and the V3D sample the class as well but keep GL_RGBA32F as
-/// halves, byte for byte as before, except where GL_EXT_color_buffer_float
-/// makes GL_RGBA32F colour-renderable (`framebuffer::ext_float_color_renderable`):
-/// a render target of the name holds 32-bit floats, so the texture is
-/// stored as the RGBA32F surface it is drawn as. The Mali samples no class
-/// of its own yet. Never under `report-es2`, which keeps its answers.
+/// PowerVR opts in as well (its TPU samples the class as R32G32B32A32_FLOAT;
+/// dEQP fills float textures with values beyond the half maximum 65504, as
+/// the V3D's cdb74fd2 did for it). So does the V3D (its TMU samples the
+/// class as RGBA32F at the 32-bit output, as it does RG32F and RGB32F): held
+/// as halves, the 25 Pi 4 GL_RGBA32F rows of dEQP-GLES3 texture.format.sized
+/// and texture.specification stored infinities (plan #428, fix-tex-spec,
+/// tests/es3_tex_spec_pi4_v3d.rs). Elsewhere GL_EXT_color_buffer_float
+/// making GL_RGBA32F colour-renderable (`framebuffer::ext_float_color_renderable`)
+/// opts in too: a render target of the name holds 32-bit floats, so the
+/// texture is stored as the RGBA32F surface it is drawn as. The Mali samples
+/// no class of its own yet. Never under `report-es2`, which keeps its answers.
 fn rgba32f_own_class() -> bool {
     let renderable = framebuffer::ext_float_color_renderable(GL_RGBA32F);
     #[cfg(not(test))]
-    let opted_in = cfg!(feature = "gpu-vivante") || renderable;
+    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d")) || renderable;
     #[cfg(test)]
-    let opted_in = cfg!(feature = "gpu-vivante")
+    let opted_in = cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d"))
         || renderable
         || TEST_RGBA32F_OWN_CLASS.load(core::sync::atomic::Ordering::Relaxed);
     !crate::REPORT_ES2 && opted_in && backend::sampled_texfmts() & backend::gles_texfmt_bit(GLES_TEXFMT_RGBA32F) != 0
@@ -10712,10 +10908,14 @@ mod tests {
         assert!(t.mem.size >= size as usize);
     }
 
-    /// A NPOT cube map keeps its base level on the PowerVR's shape: the
-    /// emulated cube samples level l as one tall image (6h) >> l rows high,
-    /// which is not six faces of h >> l rows once h is not a power of two
-    /// (`npot_mip_chains`). GL's chain is recorded, the texture complete.
+    /// A NPOT cube map keeps its base level on the PowerVR's shape and,
+    /// since the texture.specification cube_57x57 cases
+    /// (tests/pvr_npot_cube.rs), the levels after it: the chain is laid out
+    /// packed ([`packed_npot_cube`]), level l the six faces of
+    /// max(6 >> l, 1) rows stacked right after level l - 1 (not at the
+    /// power-of-two step of the stacked height, 64 rows for 36), which the
+    /// native cube's copy re-lays for the TPU. Until then it kept its base
+    /// level alone.
     #[test]
     fn a_powervr_npot_cube_keeps_its_base_level() {
         let gl = TestGl::new(4, 4);
@@ -10742,8 +10942,25 @@ mod tests {
         }
         assert_eq!(gl.error(), GL_NO_ERROR);
         let t = &gl.ctx().objs().textures[name as usize];
-        assert_eq!((t.chain_levels, t.pot_chain), (1, false));
+        assert_eq!((t.chain_levels, t.levels, t.pot_chain), (3, 3, false));
         assert_eq!((t.level_defined, t.level_bad), (0b111, 0), "GL's chain recorded");
+        assert!(packed_npot_cube_of(t));
+        for l in 1..3u32 {
+            let (_, ph) = level_size(t, l - 1);
+            let prev = t.level_off[l as usize - 1] + t.level_pitch_at(l - 1) * ph * 6 * 4;
+            assert_eq!(t.level_off[l as usize], prev, "level {l} right after level {}", l - 1);
+        }
+        /* level 1 face 2 (3x3) is face 2's 2x2 boxes, as for a 2D chain */
+        // SAFETY: the storage's CPU view, which the generation wrote.
+        let s = unsafe { core::slice::from_raw_parts(t.mem.cpu as *const u8, t.mem.size) };
+        let at = |l: u32, f: u32, x: u32, y: u32| {
+            (t.level_off[l as usize] + ((f * level_size(t, l).1 + y) * t.level_pitch_at(l) + x) * 4) as usize
+        };
+        for c in 0..4 {
+            let sum: u32 =
+                [(0, 0), (1, 0), (0, 1), (1, 1)].iter().map(|&(x, y)| u32::from(s[at(0, 2, x, y) + c])).sum();
+            assert_eq!(u32::from(s[at(1, 2, 0, 0) + c]), (sum + 2) / 4, "level 1 face 2 (0, 0) channel {c}");
+        }
     }
 
     /// The level sizes of glmark2 terrain's 800x600 chain (GL_OES_texture_npot:
@@ -12258,7 +12475,8 @@ mod tests {
         let gl = TestGl::new(4, 4);
         /* the GC build as it is (its mask holds the class); any other build
          * through the hooks */
-        let _own = (!cfg!(feature = "gpu-vivante")).then(|| OwnClass::set(true, true));
+        let _own = (!cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d")))
+            .then(|| OwnClass::set(true, true));
         for (ifmt, format, comps) in [(GL_RGBA32F, GL_RGBA, 4), (GL_RGB32F, GL_RGB, 3), (GL_RG32F, GL_RG, 2)] {
             /* glTexImage2D: the floats as given, 16 bytes a texel */
             let name = new_tex();
@@ -12325,11 +12543,15 @@ mod tests {
             let half = if ifmt == GL_RGBA32F { float_to_half } else { es3_formats::f32_to_half };
             widened(&wide_floats(comps), comps).into_iter().flat_map(|f| half(f).to_ne_bytes()).collect()
         };
-        /* this build as it is, on a back end other than the GC: GL_RGBA32F
-         * is halves (they do not opt in); then the GC's choice with the
-         * class out of the mask, where the three names are halves alike */
+        /* this build as it is, on a back end that does not opt in (the
+         * Mali): GL_RGBA32F is halves; then the GC's choice with the class
+         * out of the mask, where the three names are halves alike */
         let cases: &[(bool, Option<bool>)] =
-            if cfg!(feature = "gpu-vivante") { &[(true, Some(false))] } else { &[(false, None), (true, Some(false))] };
+            if cfg!(any(feature = "gpu-vivante", feature = "gpu-powervr", feature = "gpu-v3d")) {
+                &[(true, Some(false))]
+            } else {
+                &[(false, None), (true, Some(false))]
+            };
         for &(own, sampled) in cases {
             let _own = sampled.map(|s| OwnClass::set(own, s));
             let names: &[(GLenum, GLenum, usize)] = if sampled.is_some() {

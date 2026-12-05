@@ -1,0 +1,97 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+#   tools/cts/pi4-rerun-set-selftest.sh
+#
+# Host-only check of tools/cts/pi4-rerun-set.py on the real tree and mustpass
+# list; fixtures (case lists, a families file, a not-pass tsv) are made under
+# mktemp -d in $TMPDIR. Nothing here is a board run. It checks:
+#   - a case in a re-split label (T17aa) names that label alone
+#   - a glob spanning two images (texture.shadow: T08 + T09, 432 cases)
+#   - a case or glob not in the mustpass list is an error (exit 1, no output)
+#   - --fixed-after: the globs of the families whose 4th column is a commit;
+#     pending:, '-' and an empty 4th column left out; a commit already in the
+#     build left out
+#   - --notpass limits the cases to the not-Pass rows
+#   - stdin input, tree order of the output, no input (exit 2)
+set -u
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+TOOL=$HERE/pi4-rerun-set.py
+fail=0
+pass=0
+ok()  { printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
+bad() { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
+chk() { local l=$1; shift; if "$@"; then ok "$l"; else bad "$l"; fi; }
+
+WORK=$(mktemp -d "${TMPDIR:-.}/pi4-rerun-set.XXXXXX") || exit 2
+trap 'rm -rf "$WORK"' EXIT
+T() { python3 -I "$TOOL" "$@"; }
+eq() { [ "$1" = "$2" ]; }
+
+F=dEQP-GLES3.functional.
+TAB=$(printf '\t')
+
+# a case in a re-split label
+RS=${F}texture.wrap.etc2_eac_rgba8.clamp_clamp_nearest_npot
+echo "$RS" > "$WORK/resplit.txt"
+chk "re-split case -> T17aa 1" eq "$(T "$WORK/resplit.txt")" "T17aa${TAB}1"
+
+# a glob spanning two images, from stdin
+chk "shadow glob -> T08 288, T09 144" eq "$(echo "${F}texture.shadow.*" | T)" "T08${TAB}288
+T09${TAB}144"
+chk "shadow glob from file '-' -> 432 cases" eq "$(echo "${F}texture.shadow.*" | T - | awk -F'\t' '{n+=$2} END {print n}')" 432
+
+# tree order, not input order; a name and a glob of the same image counted once
+printf '%s\n%s\n%s\n' "${F}texture.shadow.2d.*" "$RS" "${F}texture.shadow.*" > "$WORK/two.txt"
+chk "output in tree order" eq "$(T "$WORK/two.txt" | cut -f1 | tr '\n' ' ')" "T08 T09 T17aa "
+
+# errors: not in the mustpass list
+echo "${F}texture.no_such_group.case" > "$WORK/bad.txt"
+out=$(T "$WORK/bad.txt" 2>"$WORK/err"); rc=$?
+chk "unknown case: exit 1, no output" test "$rc" = 1 -a -z "$out"
+chk "unknown case named in the error" grep -q 'texture.no_such_group.case is not a case' "$WORK/err"
+echo "${F}texture.no_such_group.*" > "$WORK/badglob.txt"
+out=$(T "$WORK/badglob.txt" 2>/dev/null); rc=$?
+chk "glob matching nothing: exit 1" test "$rc" = 1 -a -z "$out"
+printf '%s\n%s\n' "$RS" "${F}nope.x" > "$WORK/mixed.txt"
+out=$(T "$WORK/mixed.txt" 2>/dev/null); rc=$?
+chk "one bad line spoils the run, nothing printed" test "$rc" = 1 -a -z "$out"
+
+# no input
+chk "no input: exit 2" test "$(T </dev/null >/dev/null 2>&1; echo $?)" = 2
+
+# --notpass
+cat > "$WORK/np.tsv" <<EOT
+# header
+T08.console.txt:Fail ${F}texture.shadow.2d.linear.always_depth24_stencil8
+T09.console.txt:NotSupported ${F}texture.shadow.cube.linear.always_depth24_stencil8
+EOT
+chk "--notpass keeps only the listed rows" eq "$(echo "${F}texture.shadow.*" | T --notpass "$WORK/np.tsv" | tr '\n' ' ')" "T08${TAB}1 T09${TAB}1 "
+printf '%s\n' "T08.console.txt:Pass ${F}texture.shadow.2d.linear.always_depth24_stencil8" > "$WORK/np2.tsv"
+chk "--notpass: a Pass row is not not-Pass" eq "$(echo "${F}texture.shadow.*" | T --notpass "$WORK/np2.tsv")" ""
+
+# --fixed-after
+HEAD=$(git -C "$HERE" rev-parse HEAD 2>/dev/null)
+PREV=$(git -C "$HERE" rev-parse HEAD~1 2>/dev/null)
+{
+  echo '# a families file'
+  printf 'fam-shadow\t%s\t-\tdeadbeef0000\n' "${F}texture.shadow.2d.*"
+  printf 'fam-wrap\t%s\t-\tpending:fix-x\n' "$RS"
+  printf 'fam-open\t%s\n' "${F}texture.size.*"
+  printf 'fam-dash\t%s\t-\t-\n' "${F}texture.size.*"
+} > "$WORK/fam.txt"
+chk "--fixed-after: only the commit rule (T08 only)" eq "$(T --families "$WORK/fam.txt" --fixed-after 1234abcd)" "T08${TAB}144"
+chk "--fixed-after needs --families" test "$(T --fixed-after abc </dev/null >/dev/null 2>&1; echo $?)" = 1
+if [ -n "$HEAD" ] && [ -n "$PREV" ]; then
+  printf 'fam-old\t%s\t-\t%s\n' "${F}texture.shadow.2d.*" "$PREV" > "$WORK/fam2.txt"
+  printf 'fam-self\t%s\t-\t%s@2026-12-04\n' "$RS" "$HEAD" >> "$WORK/fam2.txt"
+  chk "--fixed-after HEAD: commits in the build are left out" eq "$(T --families "$WORK/fam2.txt" --fixed-after "$HEAD")" ""
+  chk "--fixed-after HEAD~1: HEAD (with @date) is after it" eq "$(T --families "$WORK/fam2.txt" --fixed-after "$PREV")" "T17aa${TAB}1"
+else
+  ok "(no git history: the ancestor checks are skipped)"
+fi
+
+printf '\n%d ok, %d failed\n' "$pass" "$fail"
+[ "$fail" = 0 ]

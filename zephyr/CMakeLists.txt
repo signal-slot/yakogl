@@ -98,13 +98,22 @@ if(CONFIG_YAKOGL)
   elseif(CONFIG_YAKOGL_GPU_V3D71)
     # The V3D 7.1 (Raspberry Pi 5): its own OSAL over the driver's hardware
     # steps (v3d_hw.c's BCM2712 path) and the board's clock switch
-    # (rpi5/rpi5_v3d.c), all at V3D_CL_VER 71 (below). The 7.1 job builder
-    # and its FFI pins join this list with the 7.1 table.
-    set(YAKOGL_GPU "v3d")
+    # (rpi5/rpi5_v3d.c), the 7.1 job builder the backend calls through FFI
+    # (v3d_job71.c, with the frame builder whose tiling, allocation sizes and
+    # window-position uniforms it takes, v3d_frame.c) and the C pins of its
+    # structs (ffi71_layout_check.c, against src/v3d/ffi71.rs), all at
+    # V3D_CL_VER 71 (below). The library is linked whole-archive, so every
+    # symbol these objects reference must be defined in the image.
+    # The crate is built with `gpu-v3d71` (it implies `gpu-v3d`); the C
+    # define stays YAKOGL_GPU_V3D.
+    set(YAKOGL_GPU "v3d71")
     set(YAKOGL_GPU_DEF "YAKOGL_GPU_V3D")
     set(_yakogl_osal_c "${YAKOGL_SRC}/osal/zephyr_v3d71.c")
     set(_yakogl_gpu_c
       "${PVR_DRIVER_SRC}/v3d/v3d_hw.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_frame.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_job71.c"
+      "${YAKOGL_SRC}/v3d/ffi71_layout_check.c"
       "${PVR_DRIVER_SRC}/../zephyr/lib/board/rpi5/rpi5_v3d.c")
     set_source_files_properties(${_yakogl_osal_c} ${_yakogl_gpu_c}
       PROPERTIES COMPILE_DEFINITIONS "V3D_CL_VER=71")
@@ -167,6 +176,13 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_TEST_KNOBS OFF)
   endif()
+  # ES 3.0 multisample renderbuffers (the crate's `msaa-fbo` feature), opt-in:
+  # yakogl_add_capi_archive() reads this variable too.
+  if(CONFIG_YAKOGL_MSAA_FBO)
+    set(YAKOGL_MSAA_FBO ON)
+  else()
+    set(YAKOGL_MSAA_FBO OFF)
+  endif()
   # The gl_test runner (the crate's `gl-test-runner` feature), which the
   # gl_test sample selects: the walker of tools/pvrlab/gl_test.c.
   if(CONFIG_YAKOGL_GL_TEST_RUNNER)
@@ -181,6 +197,13 @@ if(CONFIG_YAKOGL)
     set(YAKOGL_PVR_INSTANCE_DIVISOR ON)
   else()
     set(YAKOGL_PVR_INSTANCE_DIVISOR OFF)
+  endif()
+  # The Vivante back end's STM32MP257F profile (the crate's `vivante-st`
+  # feature), off unless the image selects it.
+  if(CONFIG_YAKOGL_VIVANTE_ST)
+    set(YAKOGL_VIVANTE_ST ON)
+  else()
+    set(YAKOGL_VIVANTE_ST OFF)
   endif()
 
   # ---- the C part: the Zephyr OSAL + the ABI/FFI layout pins ---------------------
@@ -275,5 +298,5 @@ if(CONFIG_YAKOGL)
     add_dependencies(yakogl yakogl_rust)
     zephyr_link_libraries(yakogl_rust_lib)
   endif()
-  message(STATUS "YakoGL: GPU=${YAKOGL_GPU} shaderc=${YAKOGL_SHADERC} no-table=${YAKOGL_NO_SHADER_TABLE} test-knobs=${YAKOGL_TEST_KNOBS} gl-test-runner=${YAKOGL_GL_TEST_RUNNER} linkage=${YAKOGL_RUST_LINKAGE} rust-target=${YAKOGL_RUST_TARGET_RESOLVED} cpu='${YAKOGL_RUST_TARGET_CPU}'")
+  message(STATUS "YakoGL: GPU=${YAKOGL_GPU} shaderc=${YAKOGL_SHADERC} no-table=${YAKOGL_NO_SHADER_TABLE} test-knobs=${YAKOGL_TEST_KNOBS} msaa-fbo=${YAKOGL_MSAA_FBO} gl-test-runner=${YAKOGL_GL_TEST_RUNNER} vivante-st=${YAKOGL_VIVANTE_ST} linkage=${YAKOGL_RUST_LINKAGE} rust-target=${YAKOGL_RUST_TARGET_RESOLVED} cpu='${YAKOGL_RUST_TARGET_CPU}'")
 endif()

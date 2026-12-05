@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali dEQP-GLES2: lowering the uniform array, struct and type refusals to Mesa's words (unif2-design)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `fffffff7`, `c60dc60d`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item unif2-design: a design, no code. It takes the 15 shapes of
 `docs/notes/mali-deqp-unif2.md` (`tools/mali/testdata/deqp_unif2_*`,
 `tests/mali_deqp_unif2.rs`) and says how Mesa 26.2.1 lays out and loads each

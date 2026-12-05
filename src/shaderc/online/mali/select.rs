@@ -38,9 +38,19 @@ use super::MaliError;
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::Module;
 
+/// The fp32 lane a mediump pass past a read array's end stores (nir_fs.rs
+/// `past_end_lanes`): a NaN of its own payload, which no folding makes
+/// (Rust's and NIR's NaN results are the canonical `0x7FC00000`), so only
+/// that rule's lanes become Mesa's fp16 NaN `0x7E00` ([`f16_exact`]); any
+/// other NaN stays refused.
+pub const PAST_END_NAN: u32 = 0x7FC0_7E00;
+
 /// `f2f16` of a constant (NIR folds it), refused unless fp16 holds the
 /// value exactly: then the rounding mode cannot matter.
 pub fn f16_exact(bits: u32) -> Option<u16> {
+    if bits == PAST_END_NAN {
+        return Some(0x7E00);
+    }
     let sign = ((bits >> 16) & 0x8000) as u16;
     let exp = ((bits >> 23) & 0xff) as i32;
     let man = bits & 0x7f_ffff;
@@ -307,12 +317,29 @@ pub struct UboLayout {
     /// Empty in the walks' layouts.
     loads: [(u16, u16); MAX_LOADS],
     nloads: usize,
+    /// Bit k % 32 of word k / 32: row k is a struct member's (a vertex
+    /// shader's layout, [`UboLayout::vs`]); its split loads join.
+    member: [u32; MAX_LAYOUT_ROWS / 32],
+}
+
+/// The struct variable a uniform row is a member of (`s` of `s[1].b[0].a`).
+fn struct_var(name: &str) -> Option<&str> {
+    let (base, _) = name.split_once('.')?;
+    (!base.starts_with("gl_")).then(|| base.split_once('[').map_or(base, |(b, _)| b))
 }
 
 /// The joined loads a vertex shader's layout names
-/// ([`UboLayout::vectorized`]); one past them is left apart, as before
-/// the pass was modelled.
-const MAX_JOINED: usize = 8;
+/// ([`UboLayout::vectorized`]). A load past them would be left apart, so
+/// the limit holds every join a block of [`JOIN_LOADS`] loads makes: each
+/// join takes two loads at least (a mediump struct's matrix members,
+/// each word a load of its own and joined by alignment:
+/// deqp_vsuarr_init_struct_mat's 104 member words in about 40 joins).
+const MAX_JOINED: usize = JOIN_LOADS / 2;
+
+/// The loads [`UboLayout::join_loads`] reads, in word order: every word
+/// of a [`MAX_LAYOUT_ROWS`] block alone at worst. Past them nothing
+/// joins.
+const JOIN_LOADS: usize = 256;
 
 /// The block's `load_ubo`s one variant of the shader NIR keeps
 /// ([`UboLayout::from_loads`]): a load is a word or more, and more words
@@ -341,6 +368,7 @@ impl UboLayout {
         njoined: 0,
         loads: [(0, 0); MAX_LOADS],
         nloads: 0,
+        member: [0; MAX_LAYOUT_ROWS / 32],
     };
 
     /// The rows the layout holds, one per uniform or array element (its
@@ -398,6 +426,18 @@ impl UboLayout {
         comps: u16,
         halves: bool,
     ) -> Result<(), MaliError> {
+        /* a matrix array: one row a column of each element, in order
+         * (nir.rs `matrix_array`; fp16, each column from a word of its
+         * own: deqp_vsuarr_init_mat4's 24 words) */
+        if let Some((cols, rows, stride, elem)) = nir::matrix_array(u) {
+            for e in 0..u16::from(u.array_len) {
+                for c in 0..cols {
+                    self.push(u.dword_off + e * elem + c * stride, rows, halves)?;
+                    self.split_last();
+                }
+            }
+            return Ok(());
+        }
         match (nir::matrix_cols(u.gl_type), nir::array_element(u)) {
             (Some((cols, rows, stride)), _) if stride != rows => {
                 for c in 0..cols {
@@ -428,19 +468,32 @@ impl UboLayout {
     /// A vertex shader's: the uniforms its program reads.
     pub fn vs(m: &Module<'_>, vs: &nir::Nir<'_>) -> Result<UboLayout, MaliError> {
         let mut l = UboLayout::NONE;
-        for u in m.uniforms.iter().filter(|u| u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
-            let used = vs.order[..vs.len].iter().any(|&id| match vs.nodes[id as usize].kind {
+        let reads = |u: &crate::shaderc::online::ir::UniformDecl<'_>| {
+            vs.order[..vs.len].iter().any(|&id| match vs.nodes[id as usize].kind {
                 nir::Kind::Uniform { dword, .. } => dword >= u.dword_off && dword < u.dword_off + u.dwords.max(1),
                 nir::Kind::UniformIdx { dword, .. } => dword == u.dword_off,
                 _ => false,
-            });
+            })
+        };
+        let in_block =
+            |u: &&crate::shaderc::online::ir::UniformDecl<'_>| u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK;
+        for u in m.uniforms.iter().filter(in_block) {
+            /* a struct variable's member the shader does not read keeps
+             * its words when another member is read: Mesa's block holds
+             * every member of a used struct uniform, packed
+             * (deqp_unif2_arr_struct_array: `s[0].b[1].a` at word 6 beside
+             * `s[0].b[1].b[0].x` at 7, one load); it is never pushed */
+            let used = reads(u)
+                || struct_var(u.name).is_some_and(|v| {
+                    m.uniforms.iter().filter(in_block).any(|o| struct_var(o.name) == Some(v) && reads(o))
+                });
             if !used {
                 continue;
             }
             /* a float array read at a run-time index: one fp32 word an
              * element (uniarray_vs: `ui_two` at word 0, `u_arr` from word 1,
              * the varying program's `IADD_IMM.i32 #0x4`) */
-            let (_, comps) = super::nir_fs::uniform_extent(m, u.dword_off)?;
+            let (_, comps) = nir::uniform_of_stage(m, u.dword_off, true)?;
             /* an fp16 uniform (nir.rs `fp16_uniform`): two components a
              * word, the low first, a mat4 its columns in order with no
              * padding (vsfp16_19_hello: `transformationMatrix` in words
@@ -458,7 +511,13 @@ impl UboLayout {
                     _ => false,
                 }
             });
+            let first = l.n;
             l.push_uniform(u, comps, halves)?;
+            if struct_var(u.name).is_some() {
+                for k in first..l.n {
+                    l.member[k / 32] |= 1 << (k % 32);
+                }
+            }
         }
         l.join_loads(vs);
         Ok(l)
@@ -503,13 +562,18 @@ impl UboLayout {
         }
         /* the loads in word order: (first word, words), None once joined
          * into an earlier one */
-        let mut loads = [None::<(u16, u16)>; 64];
+        let mut loads = [None::<(u16, u16)>; JOIN_LOADS];
         let mut nloads = 0;
         let mut w = 0u16;
         while usize::from(w) < WORDS.min(usize::from(self.words)) {
             let Some((first, n)) = self.load_of(w) else { break };
             let row = self.rows[..self.n].iter().position(|r| w >= r.word && w < r.word + r.words());
-            let apart = row.is_none_or(|k| self.rows[k].halves || self.split[k / 32] & (1 << (k % 32)) != 0);
+            /* a struct member's split row joins: its element's offset is a
+             * constant (`nir_lower_uniforms_to_ubo` aligns the load by it) */
+            let apart = row.is_none_or(|k| {
+                self.rows[k].halves
+                    || (self.split[k / 32] & (1 << (k % 32)) != 0 && self.member[k / 32] & (1 << (k % 32)) == 0)
+            });
             let last = (first..first + n).rev().find(|&x| read.get(usize::from(x)) == Some(&true));
             if let (false, Some(last), Some(l)) = (apart, last, loads.get_mut(nloads)) {
                 *l = Some((first, last + 1 - first));
@@ -681,15 +745,15 @@ impl UboLayout {
                 continue;
             }
             let (comps, halves) = match u.gl_type as u32 {
-                GL_INT | GL_BOOL if u.array_len <= 1 => (1, false),
+                GL_INT | GL_BOOL => (1, false),
                 /* a bvec's lanes are 32-bit words, as a bool's (intbool_76_boolany);
                  * an ivec's too (`caps->int16` is false, pan_screen.c:591:
                  * lower_precision narrows no integer; fsivec4's `u2.w0`,
                  * `u2.w1`; deqp_intval_reslib_mixed_fs's `uniform ivec3
                  * ref_out0`, `ICMP_OR.u32.eq.m1 r1, r1^, u2.w1, 0x0`) */
-                GL_BOOL_VEC2 | GL_INT_VEC2 if u.array_len <= 1 => (2, false),
-                GL_BOOL_VEC3 | GL_INT_VEC3 if u.array_len <= 1 => (3, false),
-                GL_BOOL_VEC4 | GL_INT_VEC4 if u.array_len <= 1 => (4, false),
+                GL_BOOL_VEC2 | GL_INT_VEC2 => (2, false),
+                GL_BOOL_VEC3 | GL_INT_VEC3 => (3, false),
+                GL_BOOL_VEC4 | GL_INT_VEC4 => (4, false),
                 GL_FLOAT => (1, true),
                 /* an array of them too, one element from a word of its own
                  * (deqp_uniarray_vec2_const_fs, vec3_const_fs) */
@@ -700,12 +764,12 @@ impl UboLayout {
                  * load of its own (gm2_fsarith_1's `nm`: `FMA.v2f16 r2,
                  * u2.w0, r0.h11, u2.w1`), as the vertex stage's fp16 matrix
                  * ([`UboLayout::vs`]) */
-                GL_FLOAT_MAT4 if u.array_len <= 1 => (16, true),
+                GL_FLOAT_MAT4 => (16, true),
                 /* a mat2 one word a column, a mat3 two (its third half
                  * alone, a zero pad half): fsmat2_mediump, fsmat3_mediump
                  * ([`UboLayout::push_uniform`]) */
-                GL_FLOAT_MAT2 if u.array_len <= 1 => (4, true),
-                GL_FLOAT_MAT3 if u.array_len <= 1 => (9, true),
+                GL_FLOAT_MAT2 => (4, true),
+                GL_FLOAT_MAT3 => (9, true),
                 _ => return Err(MaliError::FsUniform),
             };
             /* a float uniform Mesa keeps fp32 (declared highp, a struct's
@@ -723,6 +787,20 @@ impl UboLayout {
             } else {
                 halves
             };
+            /* a matrix array: an element's columns as the matrix's own
+             * rows, element after element (deqp_fsunif_arr_mat4's `mediump
+             * mat4 u_var[3]`: `u2.w0` to `u13.w1`, a column two words) */
+            if let (Some((cols, rows, stride)), true) = (nir::matrix_cols(u.gl_type), u.array_len > 1) {
+                let n = u16::from(u.array_len);
+                if u.dwords != n * cols * stride && u.dwords != (n * cols - 1) * stride + rows {
+                    return Err(MaliError::FsUniform);
+                }
+                for c in 0..n * cols {
+                    l.push(u.dword_off + c * stride, rows, halves)?;
+                    l.split_last();
+                }
+                continue;
+            }
             if is_matrix(u.gl_type) || (u.array_len > 1 && !halves) {
                 l.push_uniform(
                     u,
@@ -735,8 +813,11 @@ impl UboLayout {
             let stride = nir::array_element(u).map_or(comps, |(s, _)| s);
             for e in 0..u16::from(u.array_len.max(1)) {
                 l.push(u.dword_off + e * stride, comps, halves)?;
-                /* as the other two layouts mark them */
-                if u.array_len > 1 || is_matrix(u.gl_type) {
+                /* as the other two layouts mark them; a struct's member too:
+                 * Mesa loads each word of it the shader reads alone
+                 * (linkage.uniform_struct_partial_vec4's `val.b.y` is the
+                 * FAU word `u2.w0`, `val.b.x` is not pushed) */
+                if u.array_len > 1 || is_matrix(u.gl_type) || u.name.contains('.') {
                     l.split_last();
                 }
             }
@@ -770,6 +851,12 @@ impl UboLayout {
         let r = self.row(dword).filter(|r| r.halves)?;
         let k = dword - r.dword;
         Some((r.word + k / 2, (k % 2) as u8, r.word))
+    }
+
+    /// The component count of the row that holds front-end dword `dword`
+    /// (1 for a float uniform or a float array's element).
+    pub fn row_comps(&self, dword: u16) -> Option<u16> {
+        self.row(dword).map(|r| r.comps)
     }
 
     /// The words of the `load_ubo` that reads Mesa's word `w` once
@@ -966,7 +1053,8 @@ pub fn vs_variant(
              * `vs_alu16`; deqp_intval_opvs_add_int_highp's `F16_TO_F32 r1,
              * r0.h0` and `r0, r0^.h1`) */
             nir::Val::Lane(n, c)
-                if matches!(vs.nodes[n as usize].kind, nir::Kind::Alu(_)) && vs.nodes[n as usize].bits == 16 =>
+                if matches!(vs.nodes[n as usize].kind, nir::Kind::Alu(_) | nir::Kind::Phi)
+                    && vs.nodes[n as usize].bits == 16 =>
             {
                 let s = lanes[n as usize][0];
                 if s.idx == Idx::Null {
@@ -1140,20 +1228,33 @@ pub fn vs_variant(
                 lanes[id][0] = Src::ssa(lo);
                 lanes[id][1] = Src::ssa(hi);
             }
-            nir::Kind::VsTex { explicit, cube, index, .. } => {
+            /* no code: a layered look-up reads its sources (below) */
+            nir::Kind::VsTexLayer { .. } => {}
+            nir::Kind::VsTex { explicit, cube, layers, index, .. } => {
                 /* `bi_emit_tex_valhall` (bifrost_compile.c:3488-3574): the
                  * staging words collected (the coordinate, or a cube's
                  * descriptor pair, then the level), TEX_SINGLE of the
                  * handle at the texture's dimension, its fp32 result split;
-                 * a staging word not in a register is moved there first */
-                let n = if explicit { 3 } else { 2 };
-                let mut sr = [Src::NULL; 3];
+                 * a staging word not in a register is moved there first.
+                 * A `layers` look-up (the `cube_noseam` read) stages
+                 * the face's S and T, the layer, then the level, a 2D
+                 * array's order (`VA_TEX_SR_ARRAY` before `VA_TEX_SR_LOD`,
+                 * pan_nir_lower_tex.c:787-799) */
+                let mut words = [nd.src[0], nd.src[1], nd.src[2], nir::Val::Undef];
+                if layers {
+                    let nir::Val::Lane(p, 0) = nd.src[2] else { return Err(MaliError::Defect(super::Defect::IrIndex)) };
+                    let pn = vs.nodes.get(p as usize).ok_or(MaliError::Defect(super::Defect::IrIndex))?;
+                    words[2] = pn.src[0];
+                    words[3] = pn.src[1];
+                }
+                let n = 2 + usize::from(layers) + usize::from(explicit);
+                let mut sr = [Src::NULL; 4];
                 /* a constant goes to the COLLECT as it is: the constant
                  * passes make it a FAU word and the vector's lowering moves
                  * it into each staging register (unitype_100.expect.json:
                  * `MOV.i32 r2, u6.w0`, `MOV.i32 r3, u6.w0`) */
                 for (k, x) in sr.iter_mut().enumerate().take(n) {
-                    let s = src(lanes, nd.src[k])?;
+                    let s = src(lanes, words[k])?;
                     *x = if s.ssa_value().is_some() || matches!(s.idx, Idx::Const(_)) {
                         s
                     } else {
@@ -1162,7 +1263,11 @@ pub fn vs_variant(
                 }
                 let c = alu(p, Op::Collect, &sr[..n])?;
                 let lod = if explicit { LodMode::Explicit } else { LodMode::Zero };
-                let dim = if cube { TexDim::Cube } else { TexDim::D2 };
+                let dim = match (cube, layers) {
+                    (_, true) => TexDim::D2Array,
+                    (true, false) => TexDim::Cube,
+                    (false, false) => TexDim::D2,
+                };
                 /* the texels the live users read, one register each in
                  * lane order (`nir_opt_shrink_vectors` and the write mask;
                  * unitype_100.expect.json's `TEX_SINGLE.slot0.reserved.32
@@ -1273,6 +1378,12 @@ pub fn vs_variant(
             p.ins[k].src[1] = s;
         }
     }
+    /* the pass counters' values, which the scheduler looks past */
+    for &n in &vs.cap_nodes[..usize::from(vs.ncap)] {
+        if let Some(v) = lanes.get(usize::from(n)).and_then(|l| l[0].ssa_value()) {
+            p.cap.set(v);
+        }
+    }
     preloads(p)
 }
 
@@ -1353,14 +1464,15 @@ fn idx16_offset(p: &mut Prog<'_>, ubo: &UboLayout, dword: u16, comps: u8, idx: S
     Ok(off)
 }
 
-/// The fp16 element's load at its byte offset ([`idx16_offset`]): a vec2's
+/// The fp16 element's load at its byte offset ([`idx16_offset`]): a
+/// float's half `LD_PKA.i16` (deqp_res_runtime_index_float_dyn_vs); a vec2's
 /// pair `LD_PKA.i32`; a vec3's six bytes `LD_PKA.i48` (two registers, the z
 /// in the second's low half); a vec4's eight `LD_PKA.i64`; split into its
 /// words (nir_fs.rs `ubo_fetch`).
 fn idx16_fetch(p: &mut Prog<'_>, off: u16, comps: u8) -> Result<[u16; 4], MaliError> {
     let s = [Src::ssa(off), Src::of(Idx::Const(0))];
     if comps <= 2 {
-        let ld = alu(p, Op::LdPka { words: 1, half: false }, &s)?;
+        let ld = alu(p, Op::LdPka { words: 1, half: comps == 1 }, &s)?;
         return Ok([ld; 4]);
     }
     let ld = alu(p, Op::LdPka { words: 2, half: comps == 3 }, &s)?;

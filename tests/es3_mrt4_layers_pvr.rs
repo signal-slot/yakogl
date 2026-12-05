@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! PowerVR (BXS-4-64) COLOR_ATTACHMENT3 as a texture layer, a 3D slice, a
-//! cube face, mip level 1 or a renderbuffer, under the four-target stand-in
-//! (`backend::HOST_DRAW_TARGETS` = 4), on the host (item pvr-layers4-test of
+//! cube face, mip level 1 or a renderbuffer, at four draw targets (the test
+//! knob `pvr_debug_set_draw_targets(4)`), on the host (item pvr-layers4-test of
 //! plan #368; the PowerVR mirror of v3d-layers4-test).
 //!
 //! The GL core is driven through the API into a stand-in back end that records
@@ -24,14 +24,19 @@
 //! pitch (`slot_pitch_ok`), so nothing draws into it.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_layers_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_layers_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -167,7 +172,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

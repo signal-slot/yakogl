@@ -7,10 +7,12 @@
 //! for, every kick kept).
 //!
 //! The back end fills the block (`pr_fill`, src/pvr/backend.rs) only for a
-//! frame the SPM background-load shader can reload: one attachment of one
-//! output dword, one sample, no tile buffer, no sample store, not a mipmap
-//! chain level (the guard before `pr_fill` in `flush`: `nrt == 1`,
-//! `!tb_emit`, `!store_samples`, `samples <= 1`, `frame_clip == (0, 0)`).
+//! frame a shipped SPM background-load shader can reload
+//! (`spm::spm_load_for`): one attachment (a 4x one with or without its sample
+//! store) of one output dword at one sample or 4x, or of two (RGBA16F) at one
+//! sample, no tile buffer, not a mipmap chain level (the guard before
+//! `pr_fill` in `flush`). tests/pvr_pr_eligibility.rs pins the RGBA16F and 4x
+//! blocks' words.
 //! Every other frame carries an all-zero block even with the knob on, and
 //! the firmware then has nothing to partially render with. Pinned, for a
 //! cleared frame of each kind (the in-crate tests in
@@ -19,20 +21,27 @@
 //!
 //! - one RGBA8 attachment at 800x600: a non-zero block (the scratch size
 //!   1_920_000 B is Mesa's);
-//! - an all-zero block: two and four colour attachments, an RGBA16F target
-//!   (two output dwords), a 4x multisampled target, a three-RGBA16F frame
+//! - a non-zero block: an RGBA16F target (two output dwords) and a 4x
+//!   multisampled RGBA8 target;
+//! - an all-zero block: two and four colour attachments, a three-RGBA16F frame
 //!   that overruns the output registers (the tile-buffer path when the
 //!   stand-in offers one; it is also `nrt > 1`: a lone tile-buffer frame
 //!   cannot be built, a single attachment never overruns four registers),
 //!   a mipmap-chain level's frame;
 //! - with the knob off every one of those frames carries an all-zero block.
 //!
+//! The 4x cases need the PowerVR's 4x framebuffer objects, kept only with the
+//! `msaa-fbo` feature (`max_samples` 4; 0 without it, where a pin says a
+//! request of 4 samples is refused and one of 1 sample gets the block).
+//!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_pr_fill_guard
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_pr_fill_guard
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test pvr_pr_fill_guard
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -46,7 +55,6 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::consts::*;
@@ -533,13 +541,13 @@ static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 static mut CTX: *mut GlContext = core::ptr::null_mut();
 
-/// The one context of the file, with `targets` draw targets stood in (0:
-/// the build's own three) and the back end brought up for it: a change of
+/// The one context of the file, with `targets` draw targets set by the knob
+/// (0: the build's own count) and the back end brought up for it: a change of
 /// count restarts the back end, as a board brings the driver and the back
 /// end up after the knob. The tests take turns.
 fn rig(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    yakogl::backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(targets));
     ONCE.call_once(|| {
         // SAFETY: statics; the lock serialises every GL call of the file.
         unsafe {
@@ -676,6 +684,7 @@ fn is_zero(p: &PvrRenderFragPr) -> bool {
         && p.eot_pds_data == 0
         && p.eot_pds_data_bytes == 0
         && p.pds_pr_bgnd == [0; 3]
+        && p.isp_zlsctl == 0
 }
 
 /// One RGBA8 attachment at 800x600, one sample: the block is filled with
@@ -692,6 +701,7 @@ fn one_rgba8_attachment_at_800x600_gets_the_block() {
     assert_ne!(p.spm_scratch_gpu, 0);
     assert_ne!(p.eot_pds_data, 0);
     assert!(p.pds_pr_bgnd.iter().all(|&w| w != 0), "{:x?}", p.pds_pr_bgnd);
+    assert_eq!(p.isp_zlsctl, 0, "no depth/stencil buffer: the 3D_PR keeps the 3D's ZLSCTL");
     for k in kicks_of(&[GL_RGBA8], 1, 0) {
         assert!(is_zero(&k.frag_pr), "knob off: {:?}", k.frag_pr);
     }
@@ -702,11 +712,9 @@ fn one_rgba8_attachment_at_800x600_gets_the_block() {
 #[test]
 fn ineligible_frames_carry_a_zero_block_knob_on_and_off() {
     let _g = rig(4);
-    let cases: [(&str, &[GLenum], GLsizei); 7] = [
+    let cases: [(&str, &[GLenum], GLsizei); 5] = [
         ("two RGBA8 attachments", &[GL_RGBA8, GL_RGBA8], 1),
         ("four RGBA8 attachments", &[GL_RGBA8; 4], 1),
-        ("RGBA16F (two output dwords)", &[GL_RGBA16F], 1),
-        ("4x multisampled RGBA8", &[GL_RGBA8], 4),
         ("three RGBA16F (overruns the output registers)", &[GL_RGBA16F; 3], 1),
         ("RGBA16F then RGBA8", &[GL_RGBA16F, GL_RGBA8], 1),
         /* a non-RGBA8-class attachment (R16F) makes the clear fall back to the one-dword clear program (so the
@@ -714,6 +722,10 @@ fn ineligible_frames_carry_a_zero_block_knob_on_and_off() {
         ("two R16F attachments", &[GL_R16F, GL_R16F], 1),
     ];
     for (what, formats, samples) in cases {
+        /* the PowerVR keeps a 4x framebuffer object only with msaa-fbo */
+        if samples > 1 && !cfg!(feature = "msaa-fbo") {
+            continue;
+        }
         for knob in [1, 0] {
             for k in kicks_of(formats, samples, knob) {
                 assert!(is_zero(&k.frag_pr), "{what}, knob {knob}: {:?}", k.frag_pr);
@@ -731,9 +743,15 @@ fn the_block_follows_the_frame_not_the_previous_one() {
         (&[GL_RGBA8][..], 1, true),
         (&[GL_RGBA8; 2][..], 1, false),
         (&[GL_RGBA8][..], 1, true),
-        (&[GL_RGBA8][..], 4, false),
+        (&[GL_RGBA8][..], 4, true),
+        (&[GL_RGBA8; 2][..], 1, false),
+        (&[GL_RGBA16F][..], 1, true),
         (&[GL_RGBA8][..], 1, true),
     ] {
+        /* the PowerVR keeps a 4x framebuffer object only with msaa-fbo */
+        if samples > 1 && !cfg!(feature = "msaa-fbo") {
+            continue;
+        }
         let k = kicks_of(formats, samples, 1);
         assert_eq!(!is_zero(&k.last().unwrap().frag_pr), want, "{formats:x?} x{samples}");
     }
@@ -777,9 +795,11 @@ fn a_mipmap_chain_levels_frame_gets_no_block() {
 
 /// A 4x frame that is not a sample-store one (the store's allocation is
 /// refused: it reloads its resolved colour) has one attachment and the
-/// one-dword clear program, so only `samples <= 1` refuses it.
+/// one-dword clear program: the 4x load shader reloads it, as it does the
+/// sample-store frame.
+#[cfg(feature = "msaa-fbo")]
 #[test]
-fn a_4x_frame_without_a_sample_store_gets_no_block() {
+fn a_4x_frame_without_a_sample_store_gets_the_block() {
     let _g = rig(4);
     /* a fresh back end: an earlier 4x test leaves the sample store allocated (test order is not fixed) */
     pvr_backend_shutdown();
@@ -788,7 +808,43 @@ fn a_4x_frame_without_a_sample_store_gets_no_block() {
     let k = kicks_of(&[GL_RGBA8], 4, 1);
     assert!(!with_platform(|p| p.refuse_big_once), "the sample store was asked for and refused");
     assert_eq!(k[0].samples, 4);
-    for k in &k {
-        assert!(is_zero(&k.frag_pr), "{:?}", k.frag_pr);
+    assert!(!is_zero(&k.last().unwrap().frag_pr), "{:?}", k.last().unwrap().frag_pr);
+    assert_eq!(k.last().unwrap().frag_pr.spm_scratch_bytes, 7_680_000);
+}
+
+/// Without `msaa-fbo` (the PowerVR's `max_samples` 0) there is no 4x frame:
+/// 4 samples are GL_INVALID_OPERATION, and a request of 1 sample is a
+/// one-sample frame that gets the block like a plain renderbuffer's.
+#[cfg(not(feature = "msaa-fbo"))]
+#[test]
+fn without_msaa_fbo_a_one_sample_request_gets_the_block() {
+    let _g = rig(4);
+    let mut rb = 0;
+    // SAFETY: plain GL calls; room for the name.
+    unsafe {
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, 4, GL_RGBA8, SIZE, HEIGHT);
+        assert_eq!(glGetError(), GL_INVALID_OPERATION, "4 samples without msaa-fbo");
+        glDeleteRenderbuffers(1, &rb);
     }
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
+    let mut fbo = 0;
+    // SAFETY: plain GL calls; room for the names.
+    unsafe {
+        glGenFramebuffers(1, &mut fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glGenRenderbuffers(1, &mut rb);
+        glBindRenderbuffer(GL_RENDERBUFFER, rb);
+        glRenderbufferStorageMultisample(GL_RENDERBUFFER, 1, GL_RGBA8, SIZE, HEIGHT);
+        assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, ATT[0], GL_RENDERBUFFER, rb);
+        glDrawBuffers(1, ATT.as_ptr());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "{:?}", logs());
+    }
+    let f = clear_all();
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 0);
+    assert_eq!(f.kicks.len(), 1, "{:?}", logs());
+    assert!(f.kicks[0].samples <= 1, "a one-sample frame: {}", f.kicks[0].samples);
+    assert!(!is_zero(&f.kicks[0].frag_pr), "{:?}", f.kicks[0].frag_pr);
 }

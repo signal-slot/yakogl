@@ -28,11 +28,39 @@ next draw's `emit_flushes` adds the RA-PE stall before the new PE address.
 That is more than Mesa's colour and depth flush and RA-PE stall: it keeps
 what a kick boundary gave the GPU until the board (B1, B2) shows the
 lighter rule is enough. A change with no room for the boundary submits.
-Still open: C4 (`ds_cache::drawn` stamped with the kick that holds the
-draw, after resolve-wide), C5 (the mipmap chain stays in the open kick,
-after fb-counters; `GcState::chain_stream` is no longer read by
-`draw_one` and goes with it), C6, C9 and `gc-scene-kicks`' ceilings
-(`tests/gc_scene_kicks.rs`, another item's file).
+Open when that commit landed (C4, C5, C6, C9 and `gc-scene-kicks`' ceilings
+in `tests/gc_scene_kicks.rs`): see the State paragraph below for what has
+landed since.
+
+**State at `45cc999e7` (2026-12-03), plan #355.** The text above and the
+design below are as written on 2026-11-07; this paragraph names what has
+landed since, checked with `git grep` at that tip. Line numbers in the
+design are those of `c707598d` and are not kept current.
+
+- **C1-C3, C7 (landed in plan #328, no knob):** `src/vivante/backend.rs`
+  (`emit_target_boundary`, `:2671`), pinned by `a_target_change_keeps_the_groups_and_rewrites_the_pixel_engine`
+  (`src/vivante/backend_tests.rs:1183`) and `tests/gc_tiled_copy_reuse.rs`
+  (T3; `--features host-test,gpu-vivante,shaderc-online`).
+- **C4 (landed, no knob):** `backend.rs` stamps `ds_cache::drawn` with
+  `gc_kick_id()` after the draw is recorded (`:4432`), exercised by
+  `src/vivante/backend_tests_tiled_rt.rs` (`:459` and on).
+- **C5 (landed, knob `gc_chain_open_kick` / `gc_debug_set_chain_open_kick`,
+  default off, `test-knobs` only; `b83a1add8`, C setter `a9653e46b`):**
+  `src/vivante/mipmap.rs` (`:643`, `:791`) and `backend.rs` (`mip_kick`,
+  `:207`; `mip_fence` stays for the knob-off path, `chain_stream` is still
+  read, `:577`). Pinned by `tests/gc_chain_open_kick.rs` (`--features
+  host-test,gpu-vivante,shaderc-online,test-knobs`): terrain 11 kicks to 1
+  and 11 waits to 0, shadow 2 to 2, refract 3 to 2. The knob is also set in
+  `tests/gc_tiled_chain_wire.rs` and `gc_scene_kicks_tiled.rs`.
+- **C6 (landed, no knob):** `kick::wait_kick` (`src/vivante/kick.rs:70`) and
+  the `YakoglBackend::wait_kick` entry `gc_wait_kick`
+  (`backend.rs:4802`, table `:4951`), pinned by `a_sync_wait_waits_for_its_kick_and_submits_nothing_recorded_since`
+  (`backend_tests.rs:4572`). Whether the sync objects of `src/gl` call it
+  instead of `finish()` was not checked for this paragraph.
+- **C9 (not done):** `src/gl/texture.rs:934` still flushes a pending depth
+  kick before `samples_rendered_depth` is asked.
+- **Counts:** `gc-slow-host-counts.md` and `gc-tiled-wire.md` "Status" hold
+  the host kick counts per knob setting.
 
 ## Summary
 
@@ -196,7 +224,14 @@ applies to.
   select still protects the surface it may have filled (seed or copy). The
   file is resolve-wide's while that item runs. Land C4 after it.
 - **C5. The mipmap chain stays in the open kick.** Applies on top of
-  mip-one-kick.
+  mip-one-kick. Built behind the knob `gc_chain_open_kick`
+  (`gc_debug_chain_open_kick` and its C setter
+  `gc_debug_set_chain_open_kick`, `test-knobs` only, default off, both in
+  `tools/check.sh`'s `KNOB_VIVANTE_SYMBOLS`; `tests/gc_chain_open_kick.rs`),
+  so a `test-knobs` board image can set it.
+  With the knob on, `mip_fence` stays for the knob-off path and a new
+  `mip_kick` holds the chain's kick; the error paths keep their
+  `gc_finish`.
   - mip-one-kick will need a way past A1 for the levels (a flag, or a state
     that the target check skips). Delete it: C1 removes the check.
   - Delete `mipmap.rs:278-281` (`gc_flush` at the chain's end) and the

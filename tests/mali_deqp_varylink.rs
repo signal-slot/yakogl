@@ -19,8 +19,9 @@ fn swz_xx() {
     mali_ref::assert_matches("deqp_varylink_swz_xx");
 }
 
+/// Byte-equal since plan #387 mali-train-5e's CT-2: the mediump discard
+/// under `0.0 < x + y` (the words of `deqp_ctrlflow_disc_basic_dynamic`).
 #[test]
-#[ignore = "refused: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (the fragment shader's mediump discard, another family); pinned by refusals_pinned"]
 fn discard() {
     mali_ref::assert_matches("deqp_varylink_discard");
 }
@@ -49,10 +50,11 @@ fn op_abs_vec2() {
 }
 
 /// Shape U: the program's fragment shader takes the unwritten `var` as an
-/// undef and is Mesa's; the fragment shader alone, which selects its colour
-/// under the boolean uniform `u_false`, is refused (control flow).
+/// undef and is Mesa's. The fragment shader alone, which selects its colour
+/// under the boolean uniform `u_false`, is refused for control flow, but
+/// compiles with its varyings as undefs, so the refusal waits for the link
+/// (mali/mod.rs `compile_linked_blocks`), which compiles it with the undef.
 #[test]
-#[ignore = "refused: control flow, the fragment shader alone's colour select under a boolean uniform (shape U's program is Mesa's); pinned by refusals_pinned"]
 fn unwritten() {
     mali_ref::assert_matches("deqp_varylink_unwritten");
 }
@@ -76,12 +78,11 @@ fn gm2_ideas_equal_uniform_lanes() {
     mali_ref::assert_matches("gm2_varylink_dup_uniform");
 }
 
-/// The refusal each ignored reference meets at the tip.
+/// The refusal each ignored reference meets at the tip (none is left:
+/// `discard` compiles byte-equal since plan #387 mali-train-5e's CT-2).
 #[test]
 fn refusals_pinned() {
-    const DISCARD: &str = "Valhall: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's) is not lowered yet";
-    const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
-    let pins = [("discard", DISCARD), ("unwritten", CONTROL_FLOW)];
+    let pins: [(&str, &str); 0] = [];
     for (name, text) in pins {
         mali_ref::assert_refused_ref(&format!("deqp_varylink_{name}"), text);
     }

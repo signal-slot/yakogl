@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR: 3D textures as the TPU's own type (`pvr_native_3d`)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3b634e98`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Roadmap stage 4 (ES 3.0, host first), plans #147 and #748. Code:
 `src/gl/native_vol.rs`, the `Sample`/`SampleZ { vol }` arms in
 `src/shaderc/online/powervr/select.rs`, `src/pvr/backend.rs` (the
@@ -134,17 +136,57 @@ With `pvr_native_3d` on: `texture`, `texture` with bias, `textureLod`,
 `textureProj`, `texelFetch` (centre of the texel, level replaced) and
 `textureSize` (width and height at the level, depth from the image word's
 `depth + 1` shifted by the level). The record says `native_cube` bit 2; the
-draw binds the copy only for such a program (`sh.native_cube & 4`). Not
-native yet: gradients (`textureGrad`), offsets, integer and shadow 3D
-samplers; they take the existing grid arms or the existing refusal.
+draw binds the copy only for such a program (`sh.native_cube & 4`). Since
+then also native: integer `isampler3D` / `usampler3D` look-ups, `textureGrad`
+(pco's txd over three axes) and constant offsets (the lookup word's w field)
+(`tests/es3_pvr_3d_fix.rs`, `tests/es3_pvr_texoffset.rs`); the arm is
+`select.rs`'s `TexDim::D3` sample under `native_3d_enabled()`.
 
 ## Switch and default
 
-`pvr_native_3d` (`pvr_set_native_3d`, `CONFIG_DEQP_PVR_NATIVE_3D`), default
-OFF, read when a shader compiles; the precompiled table is used only while it
-stands at its default. Every `report-es2` answer is therefore unchanged:
-nothing in the default path moved, and the ES 2.0 build has no 3D entry
-points that reach it.
+`pvr_native_3d` (`pvr_set_native_3d`, `CONFIG_DEQP_PVR_NATIVE_3D`, the
+host's `YAKOGL_PVR_NATIVE_3D`), default ON (`PVR_NATIVE_3D_DEFAULT` 1 in
+`src/shaderc/mod.rs`), read when a shader compiles; the precompiled table is
+used only while it stands at its default, so the table is now made with
+native 3D on. Off (`pvr_set_native_3d(0)`, `CONFIG_DEQP_PVR_NATIVE_3D=0`,
+`YAKOGL_PVR_NATIVE_3D=0`) is still the grid of slices, unchanged, for the
+host tests' off arms and a board A/B. The ES 2.0 build has no 3D entry
+points that reach it, so every `report-es2` answer is unchanged.
+
+The default was turned on (the same steps as the 2D array's,
+`docs/es3/pvr-2darray.md` sections 8 and 9) once these had landed:
+
+- the online compile cache key covers the switch
+  (`tests/pvr_native_switch_cache.rs`): a program compiled with it off is
+  not handed back after it is turned on;
+- a volume rendered into in the open frame is bound as the image that was
+  drawn (`tests/es3_pvr_3d_rt.rs`);
+- the forms in "The shader forms" and the fixes of `tests/es3_pvr_3d_fix.rs`
+  (integer volumes, `textureGrad`, `texelFetch` centres) sample natively, and
+  `tests/es3_pvr_3d_lod.rs` the level range and LOD clamps.
+
+What moved with the flip (host only; no board ran the new default):
+
+- pins that said "boots off": `es3_pvr_3d_fix`
+  (`the_environment_switch_takes_0_or_1_and_the_default_is_on`, and
+  `at_the_default_every_form_samples_natively` added),
+  `pvr_native3d_sampler_words` (`the_default_is_the_native_3d_texture`; the
+  grid's words are pinned with the switch off) and `es3_tex_filtering`
+  (a 3D bind at the default is `GLES_TEXTYPE_3D_TWIDDLED` on the PowerVR);
+- `tests/usc_limits.rs`: the survey over the Mesa table
+  (`what_the_usc_path_asks_of_the_machine_over_every_source_it_accepts`) and
+  `stacked_against_ir_with` set `pvr_native_3d` 0 under their lock, as they
+  do for the 2D array: the host machine model runs no native 3D `smp`
+  (`dmn` 3d; at the default the table's `vol.frag` came out "SELECTION
+  UNRUNNABLE by the model"), so the census compares the grid form and its
+  numbers do not move. The native form is pinned by `tests/es3_pvr_3d*.rs`
+  and `tests/pvr_native3d_sampler_words.rs`, not by the census;
+- `tests/fixtures/precompile_counts.txt`: `powervr es2=0` `app=all`
+  2,749,192 -> 2,724,776 code bytes and `app=gl_test_es100` 1,608,040 ->
+  1,583,624 (24,416 bytes less each, rows unchanged: the list's sampler3D
+  programs now take the native `smp` instead of the grid's two slice
+  samples and their mix). `femtovg`, every `es2=1` line, the refusal fixtures and
+  `src/pvr/internal.rs` are unchanged.
 
 ## What is not verified
 
@@ -161,7 +203,9 @@ run (`texture.mipmap.3d`, `texture.filtering.3d`, one image per arm of
   array's; Mesa's 3D fetch path is not read here.
 - the cost: dEQP's 64x64x64 cases copy 262,144 texels per level-0 write.
 
-On a wrong answer set the switch to 0: the grid path is unchanged.
+On a wrong answer set the switch to 0 (`CONFIG_DEQP_PVR_NATIVE_3D=0`): the
+grid path is unchanged. The default being on does not answer these: the
+first AM62P run of the default-on images does.
 
 ## Host dEQP of the 3D texture groups, native 3D off (2026-11-05)
 
@@ -248,3 +292,18 @@ the sum of case times is about 40% higher in `filtering.3d` (8.7 s against
 6.3 s), so on the host the switch changes neither the verdicts nor the
 runtime in a way that matters; only the board, which renders, can show
 whether the picture is now right.
+
+## AM62P board run, native 3D on against off (0b9d63dda)
+
+The board session board-ps1 (AM62P, images built from `0b9d63dda`, pixel-case
+row PS1 of `tools/cts/am62p-pixel-cases.txt`) ran the dEQP-GLES3 3D-texture
+wrap/filter cases (mirrored repeat) once per arm of
+`CONFIG_DEQP_PVR_NATIVE_3D`: they Pass with it 1 and Fail with it 0. The
+cause (inv-ps1): the grid of slices clamps all three axes, so it loses
+WRAP_R and REPEAT/MIRRORED_REPEAT on S and T; the native 3D words are
+Mesa's (FLIP 1, `addrmode_w` at bit 56, set only for
+`GLES_TEXTYPE_3D_TWIDDLED`). This is the run that turned the default on.
+`tests/es3_pvr_wrap3d.rs` pins those words in the default configuration,
+REPEAT and MIRRORED_REPEAT on S, T and R, and the off arm's clamped R. The
+other open questions of "What is not verified" (NPOT level extents,
+`texelFetch` centres, the copy's cost) were not part of that run.

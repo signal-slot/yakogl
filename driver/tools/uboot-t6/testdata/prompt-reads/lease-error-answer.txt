@@ -1,0 +1,13 @@
+# Lease-route fixture for prompt-reads.py --self-test (next, record).
+# SYNTHETIC: a made-up console transcript, not a measurement. The plan's
+# first command (version) is answered, then the PMU's PWR_GATE read (the first
+# md.l, before any other answer) is answered by an error: the plan stops and
+# reset is the next command.
+# expect next=3 record=3
+U-Boot 2026.07
+
+=> version
+U-Boot 2026.07
+=> md.l 0xfd8d814c 1
+Unknown command 'md.l' - try 'help'
+=> 

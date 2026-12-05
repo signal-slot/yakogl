@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: glmark2 terrain and refract and the PowerVR render pool
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c854e0ae`, `504d4fae`, `e3749a25`, `ab43a20c5`, `cd738b1a`, `f8741799`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan item baseline3-am62p, 2026-10-17, written at main `c854e0ae`. Host
 investigation only: no code changed. Moved from the investigations directory
 to `docs/notes/` by plan item pvr-pool-npot (2026-10-17), which built the host
@@ -34,7 +36,7 @@ built (`driver/rust/src/gpu/pvr/pool/tests/replay/carveout.rs`).
   tree on 2026-10-16, `docs/README.md`):
   - `ab43a20c5:docs/board-sessions/am62p-common-int.md` (cd738b1a, 64 MiB): lines
     132, 140, 144, 154, 170;
-  - `tools/cts/log/benchmarks-baseline/am62p.md` (f8741799, 64 MiB): line
+  - `tools/cts/log/benchmarks-baseline/am62p.md` (not in the tree: removed or never committed) (f8741799, 64 MiB): line
     90, the same two refusals with timestamps and entry numbers;
   - `ab43a20c5:docs/board-sessions/am62p-common-carveout.md` (e3749a25, 256 MiB):
     lines 183, 191.

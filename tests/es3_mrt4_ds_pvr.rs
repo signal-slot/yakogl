@@ -3,7 +3,7 @@
 //! Depth/stencil beside four colour attachments on the PowerVR (BXS-4-64,
 //! AM62P), through the GL API, on the host (pvr-ds4-test, plan #368).
 //!
-//! `backend::HOST_DRAW_TARGETS` stands in a draw-target count of 4 (the
+//! The test knob `pvr_debug_set_draw_targets(4)` sets a draw-target count of 4 (the
 //! shipped `DRAW_TARGETS` is 3). As in tests/es3_msaa_pvr.rs the GL core is
 //! driven into a stand-in back end that records what it is handed and fills
 //! no pixels of its own; the PowerVR's draw needs the board's job memory. What
@@ -18,14 +18,19 @@
 //! Defects found are `#[ignore = "defect: ..."]`; none is fixed here.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_ds_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_ds_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -191,7 +196,7 @@ static ONCE: Once = Once::new();
 /// put back to its default, so the result does not depend on the test order.
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {

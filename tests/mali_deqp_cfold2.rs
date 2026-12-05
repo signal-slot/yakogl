@@ -18,21 +18,40 @@
 //! - `rcp`/`rsq` of 0.0, an infinity Mesa clamps or folds away
 //!   (`nir.rs:2274`, `:2214`): `zero_operand_rcp_inf`, `random_mixed_rcp_inf`,
 //!   `random_mixed_rsq_inf`;
-//! - a mediump `rcp` of a constant not exact in fp16 (`nir_fs.rs:6104`):
-//!   `zero_operand_rcp16`, `const_other_rcp16`, `random_mixed_rcp16`.
+//! - a mediump `rcp` of a constant not exact in fp16 (`nir_fs.rs`
+//!   `fold_rcp16`, CONST_RCP16): `zero_operand_rcp16`, `const_other_rcp16`,
+//!   `random_mixed_rcp16`.
 //!
 //! The dEQP pairs are verbatim from the `.qpa` of
 //! `tools/mali/deqp-host-measure.sh` (VK-GL-CTS 93bca018); the references
 //! are `tools/mali/deqp_ref.sh --instrument shim`.
 //!
 //! `const_other_ior` compiles byte-equal (the constrnd lowering's `ior` of
-//! constants), and so does `random_mixed_f2i` (its constants fold, and its
-//! mediump int uniform is the unitype lowering's); `random_mixed_rcp_inf`
-//! and `random_mixed_rsq_inf` fold their constants and refuse later. Every other
-//! test is ignored with its refusal quoted; the lowering removes the `ignore`, moves the name from `REFUSALS` to
-//! `MATCHED` in the same commit. `refusals_pinned` runs now: it asserts each
-//! ignored reference's exact current refusal, names every one that moved,
-//! and fails when a `deqp_cfold2_*` reference is in neither list.
+//! constants), and so do `random_mixed_f2i` (its constants fold, and its
+//! mediump int uniform is the unitype lowering's) and `zero_operand_rcp_inf`
+//! (the viewport transform's clamp of `1/w` of a constant zero w), and so do
+//! `zero_operand_rcp16` and `const_other_rcp16` (plan #367 CONST_RCP16: the
+//! 16-bit fold of the reciprocal of the rounded half);
+//! `random_mixed_rcp_inf` and `random_mixed_rsq_inf` fold their constants and
+//! refuse later. `random_mixed_rcp16` compiles since its `rcp` is dead and
+//! left out of the walk (`nir_fs.rs` `ir_live`), byte-equal since plan #387
+//! mali-train-3c (mixprec2 M2-1: the link's reads leave out a varying only
+//! a replaced `gl_FragColor` store loads). Step A of the note (the
+//! vertex walk's integer and boolean constants through `nir::fold_int`)
+//! makes `const_call_other_bvec` and `const_call_other_ivec` byte-equal and
+//! moves `zero_operand_inot`, `random_mixed_icmp`, `random_mixed_inot`,
+//! `const_other_inot` and `const_other_iabs` to their next refusal;
+//! `zero_operand_icmp` compiles and differs by the vertex walk's fp32
+//! mediump sums ([`DIFFERS`]); `const_call_transcendental_log2`, `_pow`
+//! and `_atan` are byte-equal since the fragment walk folds a libm call of
+//! constants once at fp32, as the GLSL front end does (`nir_fs.rs`
+//! `libm_call` and the `atan_sign` arm; `docs/notes/mali-deqp-constop.md`,
+//! "The libm calls of constants"). Every other test is ignored
+//! with its refusal quoted; the lowering removes the `ignore`, moves the name
+//! from `REFUSALS` to `MATCHED` in the same commit. `refusals_pinned` runs
+//! now: it asserts each ignored reference's exact current refusal, that each
+//! of `DIFFERS` still compiles and differs, names every one that moved, and
+//! fails when a `deqp_cfold2_*` reference is in no list.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_cfold2
@@ -40,34 +59,87 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-macro_rules! cfold_ref {
-    ($($test:ident => $name:literal,)*) => {
-        $(
-            #[test]
-            #[ignore = "refused: a constant operation on or to a value that is not a finite normal float"]
-            fn $test() {
-                mali_ref::assert_matches($name);
-            }
-        )*
-    };
+/// `log2(float(100.0))`: the GLSL front end's `log2f` of the constant
+/// (`nir_fs.rs` `libm_call`), the compare against the uniform left.
+#[test]
+fn cfold2_const_call_transcendental_log2() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_transcendental_log2");
 }
 
-cfold_ref! {
-    cfold2_zero_operand_icmp => "deqp_cfold2_zero_operand_icmp",
-    cfold2_zero_operand_inot => "deqp_cfold2_zero_operand_inot",
-    cfold2_zero_operand_rcp_inf => "deqp_cfold2_zero_operand_rcp_inf",
-    cfold2_zero_operand_rcp16 => "deqp_cfold2_zero_operand_rcp16",
-    cfold2_random_mixed_icmp => "deqp_cfold2_random_mixed_icmp",
-    cfold2_random_mixed_inot => "deqp_cfold2_random_mixed_inot",
-    cfold2_random_mixed_rcp16 => "deqp_cfold2_random_mixed_rcp16",
-    cfold2_const_other_inot => "deqp_cfold2_const_other_inot",
-    cfold2_const_other_iabs => "deqp_cfold2_const_other_iabs",
-    cfold2_const_other_rcp16 => "deqp_cfold2_const_other_rcp16",
-    cfold2_const_call_transcendental_log2 => "deqp_cfold2_const_call_transcendental_log2",
-    cfold2_const_call_transcendental_pow => "deqp_cfold2_const_call_transcendental_pow",
-    cfold2_const_call_transcendental_atan => "deqp_cfold2_const_call_transcendental_atan",
-    cfold2_const_call_other_bvec => "deqp_cfold2_const_call_other_bvec",
-    cfold2_const_call_other_ivec => "deqp_cfold2_const_call_other_ivec",
+/// `pow(1.7, 3.5)`: one `powf` (0x40ccfc0f), not our expansion's `exp2`,
+/// `fmul` and `log2` folded op by op (0x40ccfc0e).
+#[test]
+fn cfold2_const_call_transcendental_pow() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_transcendental_pow");
+}
+
+/// `atan(2.0)`: `atanf` at the sign fix-up (0x3f8db70d), not the
+/// polynomial folded op by op (0x3f8db716).
+#[test]
+fn cfold2_const_call_transcendental_atan() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_transcendental_atan");
+}
+
+/// The unrolled counter's compares fold and the selects of `arr[i]` with
+/// them (step A, nir.rs `fold_int_alu`): the program is the products and
+/// sums, 29 words against Mesa's 30, because Mesa adds the mediump lanes at
+/// fp16 and the vertex walk at fp32 (the compiled audit's cause V1, which
+/// the same shader with the loop written out already had).
+#[test]
+#[ignore = "differs: Mesa adds the mediump vertex lanes at fp16, the vertex walk at fp32 (audit cause V1); pinned by refusals_pinned"]
+fn cfold2_zero_operand_icmp() {
+    mali_ref::assert_matches("deqp_cfold2_zero_operand_icmp");
+}
+
+/// Its counter's `inot` folds (step A): a constant product is next.
+#[test]
+#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold"]
+fn cfold2_zero_operand_inot() {
+    mali_ref::assert_matches("deqp_cfold2_zero_operand_inot");
+}
+
+/// Its constant lanes' `ieq` folds (step A), and the `if` of the folded
+/// condition is its taken side (cfdead.rs).
+#[test]
+fn cfold2_random_mixed_icmp() {
+    mali_ref::assert_matches("deqp_cfold2_random_mixed_icmp");
+}
+
+/// Its `inot` of a constant false folds (step A): vertex arithmetic is next.
+#[test]
+#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
+fn cfold2_random_mixed_inot() {
+    mali_ref::assert_matches("deqp_cfold2_random_mixed_inot");
+}
+
+/// Its unrolled write loop's counter folds (step A): a constant product is
+/// next.
+#[test]
+#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold"]
+fn cfold2_const_other_inot() {
+    mali_ref::assert_matches("deqp_cfold2_const_other_inot");
+}
+
+/// `5-1 + 2*3 - 9/3` folds in the vertex shader (step A; the quotient in
+/// `vs_idiv`), and the fragment shader's `isOk(float, int)` compare of the
+/// folded constant is `FCMP_AND.f32` with it in opposite places: byte-equal.
+#[test]
+fn cfold2_const_other_iabs() {
+    mali_ref::assert_matches("deqp_cfold2_const_other_iabs");
+}
+
+/// `equal(bvec2(true), bvec2(false)).y` folds in the vertex shader (step A),
+/// and the fragment shader's `false == ref_out0` is the select with its arms
+/// swapped (`nir_fs.rs` `int_lane`, `float(!b)`): byte-equal.
+#[test]
+fn cfold2_const_call_other_bvec() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_other_bvec");
+}
+
+/// The same for `equal(ivec2, ivec2)`: byte-equal.
+#[test]
+fn cfold2_const_call_other_ivec() {
+    mali_ref::assert_matches("deqp_cfold2_const_call_other_ivec");
 }
 
 /// `(!false || false) && (true ^^ false)`: the `ior` of constants folds (nir.rs
@@ -99,32 +171,73 @@ fn cfold2_random_mixed_rsq_inf() {
     mali_ref::assert_matches("deqp_cfold2_random_mixed_rsq_inf");
 }
 
-/// `MaliError::ConstantFold`.
-const CONSTANT_FOLD: &str = "a constant operation on or to a value that is not a finite normal float";
+/// dEQP's smallest vertex shader, `gl_Position = vec4(0.0)`: the viewport
+/// transform's `frcp` of the zero w is +inf, clamped to 2^15 (issue #11328).
+#[test]
+fn cfold2_zero_operand_rcp_inf() {
+    mali_ref::assert_matches("deqp_cfold2_zero_operand_rcp_inf");
+}
+
+/// A mediump `mat3 / mat3` of constants: each `rcp` of a constant not exact
+/// in fp16 is NIR's 16-bit fold of the rounded half (CONST_RCP16,
+/// docs/notes/mali-const-rcp16.md), the colour a constant: byte-equal.
+#[test]
+fn cfold2_zero_operand_rcp16() {
+    mali_ref::assert_matches("deqp_cfold2_zero_operand_rcp16");
+}
+
+/// A mediump `mat2 / mat2` of constants, `fmul(a, frcp(b))` at fp16 with
+/// each op rounded: lanes `bccd 4100 37fe 3c00` (CONST_RCP16): byte-equal.
+#[test]
+fn cfold2_const_other_rcp16() {
+    mali_ref::assert_matches("deqp_cfold2_const_other_rcp16");
+}
+
+/// Its `rcp` is dead and left out of the walk (`nir_fs.rs` `ir_live`), and
+/// the vertex program stores no varying only a replaced `gl_FragColor`
+/// store loads (`nir_fs.rs` `live_values`).
+#[test]
+fn cfold2_random_mixed_rcp16() {
+    mali_ref::assert_matches("deqp_cfold2_random_mixed_rcp16");
+}
+
+/// The next refusals of the references whose constants fold (step A).
+const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product";
+const CONSTANT_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
 
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_cfold2_zero_operand_icmp", CONSTANT_FOLD),
-    ("deqp_cfold2_zero_operand_inot", CONSTANT_FOLD),
-    ("deqp_cfold2_zero_operand_rcp_inf", CONSTANT_FOLD),
-    ("deqp_cfold2_zero_operand_rcp16", CONSTANT_FOLD),
-    ("deqp_cfold2_random_mixed_icmp", CONSTANT_FOLD),
-    ("deqp_cfold2_random_mixed_inot", CONSTANT_FOLD),
+    ("deqp_cfold2_zero_operand_inot", CONSTANT_PRODUCT),
+    ("deqp_cfold2_random_mixed_inot", ARITH),
     ("deqp_cfold2_random_mixed_rcp_inf", "a fused multiply-add other than a matrix product's (a built-in function's)"),
-    ("deqp_cfold2_random_mixed_rsq_inf", "arithmetic other than +, -, * and a dot or matrix product"),
-    ("deqp_cfold2_random_mixed_rcp16", CONSTANT_FOLD),
-    ("deqp_cfold2_const_other_inot", CONSTANT_FOLD),
-    ("deqp_cfold2_const_other_iabs", CONSTANT_FOLD),
-    ("deqp_cfold2_const_other_rcp16", CONSTANT_FOLD),
-    ("deqp_cfold2_const_call_transcendental_log2", CONSTANT_FOLD),
-    ("deqp_cfold2_const_call_transcendental_pow", CONSTANT_FOLD),
-    ("deqp_cfold2_const_call_transcendental_atan", CONSTANT_FOLD),
-    ("deqp_cfold2_const_call_other_bvec", CONSTANT_FOLD),
-    ("deqp_cfold2_const_call_other_ivec", CONSTANT_FOLD),
+    ("deqp_cfold2_random_mixed_rsq_inf", ARITH),
+    ("deqp_cfold2_const_other_inot", CONSTANT_PRODUCT),
 ];
 
 /// The references that compile byte-equal (their tests run).
-const MATCHED: &[&str] = &["deqp_cfold2_const_other_ior", "deqp_cfold2_random_mixed_f2i"];
+const MATCHED: &[&str] = &[
+    "deqp_cfold2_const_call_other_bvec",
+    "deqp_cfold2_const_call_other_ivec",
+    "deqp_cfold2_const_other_ior",
+    "deqp_cfold2_random_mixed_f2i",
+    "deqp_cfold2_zero_operand_rcp_inf",
+    "deqp_cfold2_zero_operand_rcp16",
+    "deqp_cfold2_const_other_rcp16",
+    "deqp_cfold2_random_mixed_rcp16",
+    /* plan #377 item lower-intval-fs-rest: `isOk`'s crossed constant */
+    "deqp_cfold2_const_other_iabs",
+    /* the libm calls of constants, folded once at fp32 (`libm_call`) */
+    "deqp_cfold2_const_call_transcendental_log2",
+    "deqp_cfold2_const_call_transcendental_pow",
+    "deqp_cfold2_const_call_transcendental_atan",
+    /* plan #387 mali-train-4, cf-dead (cfdead.rs) */
+    "deqp_cfold2_random_mixed_icmp",
+];
+
+/// The references that compile with other words than Mesa's:
+/// `zero_operand_icmp` adds its mediump lanes at fp32 where Mesa narrows
+/// them to fp16 (the compiled audit's cause V1).
+const DIFFERS: &[&str] = &["deqp_cfold2_zero_operand_icmp"];
 
 #[test]
 fn refusals_pinned() {
@@ -136,9 +249,21 @@ fn refusals_pinned() {
         .filter_map(|f| f.strip_suffix(".expect.json").map(str::to_string))
         .collect();
     on_disk.sort();
-    let mut named: Vec<&str> = REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).collect();
+    let mut named: Vec<&str> =
+        REFUSALS.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).chain(DIFFERS.iter().copied()).collect();
     named.sort();
     assert_eq!(on_disk, named, "a deqp_cfold2_* reference is neither pinned nor matched here");
-    let moved: Vec<String> = REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
+    let mut moved: Vec<String> =
+        REFUSALS.iter().filter_map(|(name, text)| mali_ref::refusal_change(name, text)).collect();
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(name);
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) if mali_ref::differences(&r, &pair).is_empty() => {
+                moved.push(format!("{name}: now byte-equal; move it to MATCHED"))
+            }
+            Ok(_) => {}
+            Err(e) => moved.push(format!("{name}: now refused: {e}")),
+        }
+    }
     assert!(moved.is_empty(), "{}", moved.join("\n"));
 }

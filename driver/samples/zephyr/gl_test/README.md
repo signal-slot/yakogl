@@ -1,20 +1,25 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# gl_test (Zephyr: Verdin AM62P, Verdin iMX8M Plus, Armadillo-X2, STM32MP257F-DK, Raspberry Pi 4, NanoPC-T6)
+# gl_test (Zephyr: Verdin AM62P, Verdin iMX8M Plus, Armadillo-X2, STM32MP257F-DK, Raspberry Pi 4, Raspberry Pi 5, NanoPC-T6, Verdin iMX95)
 
 Runs `driver/tools/pvrlab/gl_test.c`, YakoGL's on-silicon test suite, on the
 GPUs: the Verdin AM62P's PowerVR, the i.MX8M Plus's Vivante GC7000UL, the
-STM32MP257F-DK's Vivante GCNanoUltra31, the Pi 4's V3D and the NanoPC-T6's
-Mali-G610. It is one sample for every board: the Zephyr board (`-b`) picks the
-GPU, `main_am62p.c`, `main_imx8mp.c`, `main_stm32mp2.c`, `main_rpi4.c` or
-`main_nanopc_t6.c` (the lines that start the back end and the board's way to
-give a verdict) and the files in `boards/` (`imx8mp.conf` and
+STM32MP257F-DK's Vivante GCNanoUltra31, the Pi 4's V3D, the NanoPC-T6's
+Mali-G610 and the Verdin iMX95's Mali-G310 (built only). It is one sample for
+every board: the Zephyr board (`-b`) picks the GPU, `main_am62p.c`,
+`main_imx8mp.c`, `main_stm32mp2.c`, `main_rpi4.c` or `main_mali.c` (the
+NanoPC-T6 and the Verdin iMX95; the lines that start the back end and the
+board's way to give a verdict) and the files in `boards/` (`imx8mp.conf` and
 `armadillo_x2.conf` are added by `CMakeLists.txt` for the i.MX8M Plus boards,
-the board layer's `stm32mp2/app.conf` for the DK). The options of each GPU are in
+the board layer's `stm32mp2/app.conf` for the DK, the board layer's
+`verdin_imx95/app.conf` and `app.overlay` and then `verdin_imx95.conf` here
+for the Verdin iMX95, `../common/verdin_imx95.cmake`). The options of each GPU are in
 their own menu of `Kconfig`. Every case reads its pixels back and prints
 `gl_test: case N <name>: PASS/FAIL`; a run ends with
-`gl_test: all: N of M cases failed`. The header comment of `gl_test.c` lists
-every case. Current results are in `tools/cts/STATUS.md`.
+`gl_test: all: N of M cases failed` (the STM32MP257F-DK's one-case image
+prints it too, as `gl_test: all: <0|1> of 1 cases failed ...`; see its
+section below). The header comment of `gl_test.c` lists every case. Current
+results are in `tools/cts/STATUS.md`.
 
 ```sh
 # once per checkout: embed the board's DDK firmware (TI/Img property, never
@@ -139,6 +144,11 @@ files are the board layer's `app.conf` (added by `CMakeLists.txt`) and
 and `boards/stm32mp257f_dk_stm32mp257fxx_a35.conf` for gl_test's own (the
 board layer on, the lifetime).
 
+The DK image's libyakogl is built with the crate feature `vivante-st`
+(`CONFIG_YAKOGL_VIVANTE_ST=y` in the DK's board conf, as the deqp and glmark2
+samples do), so the active Vivante profile is the GCNanoUltra31_VIP2's; the
+i.MX8MP image keeps its own.
+
 ```sh
 # from the top of a west workspace made from yakogl's west.yml (../README.md)
 # the first board run: case 1 ("uniform") alone
@@ -153,10 +163,10 @@ back into ST's Linux; its header comment has the steps).
 Kconfig (`Kconfig`, the STM32MP257F-DK menu):
 
 - `GL_TEST_MP2_CASE`: the case to run, 7 the regression set (the default).
-- `GL_TEST_MP2_SKIP` (default "10"): cases the set leaves out; the set is the
-  i.MX8MP's (case 7, `SET_ORDER`) minus this list. Only case 10 (prims,
-  a 3 px wide LINE_LOOP) is out, until the Q11 line-width decision. Set it
-  to "" for the whole set.
+- `GL_TEST_MP2_SKIP` (default ""): cases the set leaves out; the set is the
+  i.MX8MP's (case 7, `SET_ORDER`) minus this list. The default leaves
+  nothing out: case 10 (prims, a 3 px wide LINE_LOOP), the one case held
+  out while the Q11 line-width decision was open, passes on the DK.
 - `GL_TEST_MP2_SET_HEAD` (off by default): run only the first
   `GL_TEST_MP2_SET_HEAD_CASES` cases of the regression set, in its order
   (`SET_ORDER`, `driver/tools/pvrlab/runner/src/lib.rs`), instead of
@@ -165,6 +175,25 @@ Kconfig (`Kconfig`, the STM32MP257F-DK menu):
   (`gc_gl_triangle`, `docs/notes/pre-study-stm32mp257f-dk.md` row P7). 2 adds
   case 2 (texture), and so on; more than one case runs on one context as a
   list.
+- `GL_TEST_MP2_CASES` (default ""): an explicit comma list of case numbers
+  (`"1,2,3"`, at most 64), one shard of the regression set: it overrides
+  `GL_TEST_MP2_CASE` and `GL_TEST_MP2_SET_HEAD`, one number runs that case
+  alone and more are walked on one context.
+  `tools/cts/mp2-gltest-shards.py` writes one `shard-NNNN.conf` fragment
+  with it per shard (build with `-DEXTRA_CONF_FILE=<out>/shard-NNNN.conf`).
+  Anything but a comma-separated list of decimal case numbers makes the
+  image print `gl_test: FAIL: CONFIG_GL_TEST_MP2_CASES is not a list of
+  cases: <value>` and run nothing. Empty: as before.
+
+A one-case run (`GL_TEST_MP2_CASE` other than 7, a `SET_HEAD` of one case,
+or a one-number `GL_TEST_MP2_CASES`) has no set tally of its own, so the
+image prints the runner's line for it, the same fields as its `all_line`:
+`gl_test: all: <0|1> of 1 cases failed (<0|1> passed; 0 timed out; first
+failure case <N|-1> at index <0|-1>; second failure case -1; <0|1> skipped,
+first skip case <N|-1>); precompiled hits H, compiler runs R`. 0 failed is
+a pass, 1 a failure; a case the image skips reads as 0 of 1 failed with 1
+skipped. `tools/probes/stm32mp257f_dk/verdict/dk_verdict.py` reads the
+verdict from this line.
 
 The console has every case's line and `gl_test: all:`; the record is the
 `yk-record:` line on USART2, kind CASE as on the i.MX8MP: one case gives
@@ -175,7 +204,15 @@ one case gives the set summary (status 7). Raise the lifetime (and the
 runner's `RUN_BOUND`, 120 s) for anything longer than a few cases: past it
 the layer resets the board in the middle of the suite.
 
-Built for the DK with `-Werror`; not run on the board yet.
+Built for the DK with `-Werror`. The one-case tally line is confirmed on the
+board: the one-case image built with `GL_TEST_MP2_SET_HEAD=y` from origin/main
+`dd6cfa02` printed `gl_test: all: 0 of 1 cases failed (1 passed; ...)` and
+passed, record
+`records/stm32mp257f-dk/20261126-0118-gl_test_case1_tally-d3a5c59e`, console
+excerpt committed in `08f03625`
+(`docs/notes/stm32mp257f-dk-bringup.md`, "Board verdicts", step 8). The
+`CONFIG_GL_TEST_MP2_CASES` single-number form builds (host build, `269e1839`)
+but has not been run on the board.
 
 ## Raspberry Pi 4 (V3D 4.2)
 
@@ -201,6 +238,105 @@ prints SKIP unless `GL_MAX_DRAW_BUFFERS` is 4). The setters are the Rust
 `knob` item's (`src/v3d/knob.rs`, `src/pvr/knob.rs`): an image with a knob on
 links once they have merged; default images never reference them
 (`docs/notes/mrt4-v3d-pvr.md`, "The image knobs").
+
+## Raspberry Pi 5 (V3D 7.1)
+
+The suite runs through YakoGL's GL core, its in-process compiler (the GL ES
+1.00 shader set) and the V3D backend's 7.1 table (cargo feature `gpu-v3d71`)
+on the OSAL `src/osal/zephyr_v3d71.c`. The table is chosen when the image is
+built, not at run time (`docs/notes/v3d71-gl-table.md`, section 4).
+
+Board files: `boards/rpi_5.conf` sets `CONFIG_YAKOGL_GPU_V3D` and
+`CONFIG_YAKOGL_GPU_V3D71` and the 48 MiB carve-out, as on the Pi 4.
+`CONFIG_YAKOGL_GPU_V3D71` (`zephyr/Kconfig`; it depends on `YAKOGL_GPU_V3D`
+and `SOC_BCM2712`) selects the board layer's PM watchdog (`YAKOGL_RPI5_WDOG`)
+and firmware mailbox (`YAKOGL_RPI5_MBOX`, the V3D clock), both defined in
+`driver/zephyr/lib/board/Kconfig`. `boards/rpi_5.overlay` makes `sram0`
+96 MiB from 0x200000, below 4 GiB and below the DTB the firmware places
+above the image.
+
+The image has no screen. The console is uart10, as in the
+`tools/probes/rpi_5` probes, because the Pi 5's mailbox framebuffer
+(`YAKOGL_BOARD_RPI5`) is not proven on the board yet. The options are the
+Pi 4's menu, with these differences:
+
+- `V3D_GL_TEST_CASES` defaults to P9's six cases, `5,58,59,66,67,102`, the
+  list the Pi 4 started with (`docs/notes/pi4-v3d-bringup.md`, "gl_test on
+  the V3D").
+- `V3D_GL_TEST_HOLD_S` (200 s) is also the board layer watchdog's hold
+  (`YAKOGL_RPI5_WDOG_HOLD_S`, 30 s in the probes).
+
+```sh
+# from the top of the west workspace, as tools/check.sh's zephyr_werror_image
+# builds it (the module list comes from tools/cts/zephyr-modules.sh)
+west build -p always -b rpi_5 -d build/rpi5_gl_test yakogl/driver/samples/zephyr/gl_test -- \
+    "-DZEPHYR_MODULES=$(yakogl/tools/cts/zephyr-modules.sh "$PWD")" \
+    "-DYAKOGL_DIR=$PWD/yakogl" -DYAKOGL_WERROR=ON
+# in short (module list and YAKOGL_DIR as the workspace sets them):
+#   west build -p always -b rpi_5 driver/samples/zephyr/gl_test -- -DYAKOGL_WERROR=ON
+```
+
+Result of the six cases on the board (2026-12-04, image built from
+origin/main `279e34a58`, run through `tools/board.sh pi5`): **6 of 6 PASS**,
+cases 5, 58, 59, 66, 67 and 102, `v3d_gl_test: 6 of 6 cases passed (1245
+ms)`. Cases 59 and 67 are not refused: the 7.1 table keeps a D24S8 buffer
+for them (`docs/notes/v3d71-gl-table.md`, section 5). The OSAL line reads
+`jobs 27 submitted, 27 completed (last rc 0)`, failed 0, MMU faults 0, hung
+none, and the run ends `v3d_gl_test RECORD end` (build `279e34a58`). Any
+further refusal must carry a name.
+
+The PM watchdog is armed for the run: `YAKOGL_RPI5_WDOG_HOLD_S` takes
+`V3D_GL_TEST_HOLD_S`, so the run and its record end before it fires. It
+then brings Linux back, about 210 to 230 s after the image started. That is
+the watchdog reset itself. `back_after` in `board.sh pi5`'s verdict line is
+a different number: the time from the tryboot reboot to ssh answering, which
+includes the firmware and boot time before the image starts: about 380 s on
+this board (369 s in the 2026-12-04 run, 375 s on 2026-12-02).
+
+The record is UART only (no file, no screen). A run ends with the line
+`v3d_gl_test RECORD end`, which `tools/board.sh pi5` waits for
+(`END_RE_DEFAULT`).
+
+Run (one shot through the Pi firmware's tryboot):
+
+```sh
+tools/board.sh pi5 run <image> <logdir>
+```
+
+The board's ssh host and console come from the environment only:
+`BOARD_HOST` and `BOARD_UART` (or `PI5_HOST` and `PI5_UART`). Never write a
+value into a file or a commit.
+
+Leased console (`tools/board.sh` header, "The pi5 console file"). While the
+farm leases the Pi 5's console to a task, the console's MCP server holds the
+bridge and a capture from board.sh gets "busy". Then the console comes from a
+file the session agent fills: note the console's offset (`serial_status`
+`current_offset`), start in the background
+`BOARD_UART=file:$TMPDIR/pi5.console tools/board.sh pi5 run <image> <logdir>
+<name>` (or `BOARD_CONSOLE_LOG=<path>`, which names the same mode), and
+loop `serial_read since=<next_offset>`, appending each reply through
+`python3 -I tools/console_unescape.py --json --since <since>` into the file,
+until board.sh exits or the end line is in the file. board.sh opens no
+bridge or device and takes the file's new bytes every 2 s. The path is
+redacted in the record.
+
+On the board:
+
+- 2026-12-04, image built from origin/main `279e34a58` (`west build -p
+  always -b rpi_5`, `-DYAKOGL_WERROR=ON`, 2889376 bytes, 93.11% of sram0,
+  sha256 `30d0f2d5…0fb5`), run in console-file mode: 6 of 6 PASS as above
+  (27 of 27 jobs, 0 failed, 0 MMU faults, no refusals); verdict line
+  `rc=0 verdict=done ... result=legacy:gl_test_record_end resets=0
+  record=absent back_after=369s`. Record
+  `records/rpi5/20261204-0458-gltest-279e34a5-30d0f2d5` (gitignored,
+  redacted). Its console copy lacks the px and check lines, so
+  `tools/board_selftest.sh` row N8 keeps the 2026-12-02 run's testdata
+  (`49dea89a`, record `20261202-2103-gltest-49dea89a-17dcff80`, commit
+  `cf5b732e1`).
+- 2026-11-27, `d2dbaa7e`, image `85afd0cf`: all six cases FAIL for one named
+  cause, logged once before case 5, `V3D 7.1: the table records no draw or
+  clear in this build (the 7.1 modules are host-test only)`: the product
+  build had no recording path, `jobs 0 submitted`, `0 of 6 cases passed`.
 
 ## NanoPC-T6 (Mali-G610)
 
@@ -245,3 +381,51 @@ most 16 times in an image. An error that needs a GPU reset, or one past the
 later case fails. The OSAL's two close lines (`osal(mali): kicks ...` and
 `osal(mali): restarts ...`) give the counts. The run ends with
 `gl_test: OK|FAILED (rc=N)` and `t6: gl_test done: PSCI SYSTEM_RESET`.
+
+## Verdin iMX95 (Mali-G310, built only)
+
+The same suite, the same `src/main_mali.c` and the same Kconfig menu
+(`T6_GL_TEST_CASE`, `T6_GL_TEST_CASES`) as the NanoPC-T6: the GPU code is
+the T6's (`docs/notes/mali-g310-vs-g610.md`). What differs is the board's
+part, which `main_mali.c` takes from the board glue and the board layer
+(`driver/zephyr/lib/board/verdin_imx95`): WDOG3 armed at `PRE_KERNEL_1`, the
+GPU powered over SCMI and the CSF firmware booted (`verdin_imx95_mali.c`; the
+G310's firmware is the G610's file, so the same
+`driver/src/fw/mali_csffw_blob.h`), and the end through `board_finish()`:
+`gl_test: OK|FAILED (rc=N)`, then `gl_test: PASS|FAIL`, the `yk-record`
+line and `verdin_imx95: board: run over: PSCI SYSTEM_RESET`.
+
+The board files are the board layer's `app.conf` and `app.overlay` (as every
+example's), then `verdin_imx95.conf` here
+(`../common/verdin_imx95.cmake`). That file turns the X12 LVDS panel off
+(`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=n`): the suite reads its pixels back and
+the image never brings the panel up unless asked
+(`-DCONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y`): then, after the suite (same
+cases, same lines), `src/main_mali.c` draws three colour bars into a
+1280x800 window, `board_show()`s it and holds it for a camera
+(`CONFIG_GL_TEST_VI95_PANEL_HOLD_S`, 30 s by default, 0 to 120; the console
+prints `gl_test: panel: holding N s`, then `gl_test: panel: OK`). A panel
+step that fails prints `gl_test: panel: FAIL (...)` and makes the run's
+`gl_test: PASS|FAIL` line FAIL even when the suite passed. The
+runner's `panel` argument is not used (it replaces the suite by the AM62P's
+demo scene). It sets the
+board layer's lifetime to 300 s and its alive window to 30 s, as the T6's
+image, and no hold.
+
+```sh
+driver/tools/mkmalifw.sh <mali_csffw.bin>      # the header, never committed
+west build -p always -b verdin_imx95/mimx9596/a55 -d build/vi95_gl_test \
+    yakogl/driver/samples/zephyr/gl_test -- -DYAKOGL_WERROR=ON
+```
+
+Memory (2026-11-21): the image's RAM footprint (the AArch64 header's
+`image_size`) is 93,069,312 bytes (88.8 MiB) of the 256 MiB at 0xd0000000
+(`verdin_imx95_mimx9596_a55.dts`, `zephyr,sram`), of it the carve-out of
+`app.conf` (40.6 MiB: the T6's 32 MiB for the GL side plus 8800 KiB of window
+memory) and the tiler heap's 10 MiB. `zephyr.bin` is 4,612,216 bytes: the
+OSAL's memory is `.noinit`. `tools/check.sh` (`zephyr  verdin_imx95 gl_test
+image`) checks the footprint against `zephyr,sram`, the file against the
+carve-out, the display off, and the build, WDOG3 and GPU bring-up lines once
+each. Not run on a board yet (`docs/notes/pre-study-imx95.md`, B5).
+
+**Multisample overlay (`msaa-fbo.conf`).** `gl_test/msaa-fbo.conf` sets `CONFIG_YAKOGL_MSAA_FBO=y`, which turns on the yakogl `msaa-fbo` cargo feature (ES 3.0 multisample renderbuffers, `docs/notes/es3-msaa-renderbuffers.md`) in this image. It is opt-in and host-tested only, so no board file selects it. Build with `west build ... -- -DEXTRA_CONF_FILE=msaa-fbo.conf` (several files: `-DEXTRA_CONF_FILE="a.conf;msaa-fbo.conf"`). A back end reports `GL_MAX_SAMPLES` 4 only when its capability is gated on under `msaa-fbo`; without the option every back end reports no multisample FBOs. On the Pi 4 (V3D 4.2) the option works as on the other back ends: the V3D back end (`src/v3d/backend.rs`) reports `GL_MAX_SAMPLES` 4 and draws 4x FBOs, host-tested (`tests/es3_msaa_v3d.rs`) and not yet checked on a board; the V3D 7.1 table of the Pi 5 reports 0 either way. The Verdin i.MX8MP is away, so i.MX8MP / GC7000UL board runs are done on the Armadillo-X2 (same SoC and GPU); a record of such a run must say it was measured on the X2.

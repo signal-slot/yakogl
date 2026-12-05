@@ -105,8 +105,8 @@ pub const NPLL: Pll = Pll { con: 120, mode_shift: 0 };
 pub const XIN24M_HZ: u64 = 24_000_000;
 
 /// The rate of a `pll_rk3588` from its three `PLL_CON` words:
-/// 24 MHz · (m + k / 65535) / p >> s, with m = CON0[9:0], p = CON1[5:0],
-/// s = CON1[8:6], k = CON2[15:0] (clk-pll.c:856-864, 887-927). `None`
+/// 24 MHz · (m + k / 65535) / p >> s, with m = CON0\[9:0\], p = CON1\[5:0\],
+/// s = CON1\[8:6\], k = CON2\[15:0\] (clk-pll.c:856-864, 887-927). `None`
 /// for p = 0 (no rate).
 pub const fn pll_hz(con0: u32, con1: u32, con2: u32) -> Option<u64> {
     let m = (con0 & 0x3ff) as u64;
@@ -124,10 +124,10 @@ pub const fn pll_hz(con0: u32, con1: u32, con2: u32) -> Option<u64> {
 }
 
 /// What the CRU says of the GPU's clock: `CLK_GPU_SRC` is a 3-bit mux
-/// (CLKSEL_CON(158)[7:5]: gpll, cpll, aupll, npll, spll) and a 5-bit
-/// divider ([4:0]); `CLK_GPU`, `CLK_GPU_COREGROUP` and `CLK_GPU_STACKS` are
+/// (CLKSEL_CON(158)\[7:5\]: gpll, cpll, aupll, npll, spll) and a 5-bit
+/// divider (\[4:0\]); `CLK_GPU`, `CLK_GPU_COREGROUP` and `CLK_GPU_STACKS` are
 /// gates 4, 6 and 7 of CLKGATE_CON(66) after it, `CLK_GPU_SRC`'s own gate
-/// is bit 1, and `CLK_GPU_STACKS` has its own divider in CLKSEL_CON(159)[4:0]
+/// is bit 1, and `CLK_GPU_STACKS` has its own divider in CLKSEL_CON(159)\[4:0\]
 /// (clk-rk3588.c:1353-1363). Bit 14 of CLKSEL_CON(158) switches the GPU to
 /// the GPU PVTPLL (a ring oscillator in the GPU GRF), a field Linux does not
 /// name: TF-A's rk3588 SCMI clock driver sets it to put the GPU on the
@@ -379,7 +379,7 @@ pub struct ClockSet {
 ///
 /// Kept, nothing written: `CLK_GPU_SRC` is a PLL this reads, in normal
 /// mode, whose rate over the divider is exactly an OPP rate
-/// ([`gpu_opp_rate`]), and the stacks divider (CLKSEL_CON(159)[4:0]) is 1.
+/// ([`gpu_opp_rate`]), and the stacks divider (CLKSEL_CON(159)\[4:0\]) is 1.
 /// Whether that PLL is powered is not this decision's: the caller powers it
 /// ([`pll_on`]) as it does today.
 ///
@@ -1464,6 +1464,197 @@ mod tests {
         assert_moved_to_cpll_over_5(&soc, r);
     }
 
+    /// The CRU words the T6's U-Boot prompt read on 2026-11-12 (note
+    /// nanopc-t6-uboot-handover.md section 4 (c), record
+    /// `20261112-184729-t6-uboot-reads`): `CLKSEL_CON(158)` 0x1f80 (SPLL,
+    /// divider field 0, bit 14 clear), `CLKSEL_CON(159)` 0, `CLKGATE_CON(66)`
+    /// 0x4, `MODE_CON0` 0x545, CPLL words 0xfa 0x42 0 0 0 0 0x9c00, GPLL
+    /// 0xc6 0x42 0 0 0 0 0x9400; PD_GPU off: `PWR_GATE` 0xfff9, request 0,
+    /// ack and state 0x21fff, `REPAIR_STATUS` 0xfff70001. `sel158`,
+    /// `sel159` and `gate66` replace the measured words.
+    fn u_boot_state(sel158: u32, sel159: u32, gate66: u32) -> Soc {
+        let soc = Soc::t6_suspended(0);
+        {
+            let mut r = soc.regs.borrow_mut();
+            for (a, v) in [
+                (SEL158, sel158),
+                (SEL159, sel159),
+                (CRU_BASE + clkgate_con(66), gate66),
+                (CRU_BASE + MODE_CON0, 0x545),
+                (CRU_BASE + pll_con(104), 0xfa),
+                (CRU_BASE + pll_con(105), 0x42),
+                (CRU_BASE + pll_con(106), 0),
+                (CRU_BASE + pll_con(110), 0x9c00),
+                (CRU_BASE + pll_con(112), 0xc6),
+                (CRU_BASE + pll_con(113), 0x42),
+                (CRU_BASE + pll_con(114), 0),
+                (CRU_BASE + pll_con(118), 0x9400),
+                (PMU + pd_gpu::PWR_GATE, 0xfff9),
+                (PMU + pd_gpu::BUS_IDLE_REQ, 0),
+                (PMU + pd_gpu::BUS_IDLE_ACK, 0x0002_1fff),
+                (PMU + pd_gpu::BUS_IDLE_ST, 0x0002_1fff),
+                (PMU + pd_gpu::REPAIR_STATUS, 0xfff7_0001),
+            ] {
+                r.insert(a, v);
+            }
+        }
+        soc
+    }
+
+    fn u_boot_set(soc: &Soc) -> Result<ClockSet, ClockRefusal> {
+        let found = gpu_clock(soc, CRU_BASE);
+        gpu_clock_set(soc, CRU_BASE, &found)
+    }
+
+    #[test]
+    fn u_boot_state_as_measured_is_read_as_the_spll_with_no_rate_and_a_cpll_at_1500_mhz() {
+        let soc = u_boot_state(0x1f80, 0, 0x4);
+        let c = gpu_clock(&soc, CRU_BASE);
+        assert_eq!(gpu_src(c.sel158), (GpuSrc::Spll, 1));
+        assert_eq!((c.sel158, c.sel159, c.gate66, c.mode_con0), (0x1f80, 0, 0x4, 0x545));
+        assert_eq!(c.src_hz, 0, "the SPLL has no rate this reads");
+        assert_eq!(pll_mode(c.mode_con0, CPLL), 1);
+        assert_eq!(pll_mode(c.mode_con0, GPLL), 1);
+        assert_eq!(pll_hz(0xfa, 0x42, 0), Some(SET_CPLL_HZ));
+    }
+
+    /// The prediction for the T6 from U-Boot: MOVE. Exactly one CRU write,
+    /// `SET_SEL158`; CLKSEL_CON(159) already reads 0 and is not written; the
+    /// bits outside `SET_MASK` (12:8 = 0x1f) keep their value.
+    #[test]
+    fn u_boot_state_as_measured_takes_move_with_one_write() {
+        let soc = u_boot_state(0x1f80, 0, 0x4);
+        let r = u_boot_set(&soc);
+        assert_moved_to_cpll_over_5(&soc, r);
+        assert_eq!(soc.get(SEL159), 0);
+        // the gates are not this function's: CLKGATE_CON(66) is as measured
+        assert_eq!(soc.get(CRU_BASE + clkgate_con(66)), 0x4);
+    }
+
+    #[test]
+    fn u_boot_state_writes_nothing_outside_clksel_158() {
+        let soc = u_boot_state(0x1f80, 0, 0x4);
+        u_boot_set(&soc).unwrap();
+        assert!(soc.writes.borrow().iter().all(|(a, _)| *a == SEL158));
+    }
+
+    #[test]
+    fn a_closed_gpu_gate_does_not_change_the_decision_or_get_written() {
+        // CLKGATE_CON(66) 0xd6 is Linux's runtime-suspended value: gates 1, 2, 4, 6, 7 closed
+        for gate in [0xd6, 0xffff, 0] {
+            // the SPLL: moved
+            let soc = u_boot_state(0x1f80, 0, gate);
+            let r = u_boot_set(&soc);
+            assert_moved_to_cpll_over_5(&soc, r);
+            assert_eq!(soc.get(CRU_BASE + clkgate_con(66)), gate);
+            // CPLL / 5: kept, nothing written
+            let soc = u_boot_state(0x1f24, 0, gate);
+            assert_eq!(u_boot_set(&soc).map(|s| (s.kept, s.src_hz)), Ok((true, 300_000_000)));
+            assert!(soc.writes.borrow().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_different_parent_mux_from_u_boot_is_moved_unless_it_lands_on_the_table() {
+        // GPLL 1188 MHz / 1..32: no OPP rate for any divider
+        for div_field in [0u32, 1, 2, 3, 4, 5, 0x1f] {
+            let soc = u_boot_state(0x1f00 | div_field, 0, 0x4);
+            let r = u_boot_set(&soc);
+            assert_moved_to_cpll_over_5(&soc, r);
+        }
+        // AUPLL and NPLL are not modelled in U-Boot's measured words: not tested here
+        // SPLL at any divider: no rate
+        for div_field in [0u32, 4, 0x1f] {
+            let soc = u_boot_state(0x1f80 | div_field, 0, 0x4);
+            let r = u_boot_set(&soc);
+            assert_moved_to_cpll_over_5(&soc, r);
+        }
+        // CPLL as the parent: only /3 (500 MHz) and /5 (300 MHz) are table rates
+        for (div_field, kept) in [(0u32, false), (1, false), (2, true), (3, false), (4, true), (0x1f, false)] {
+            let soc = u_boot_state(0x1f20 | div_field, 0, 0x4);
+            let r = u_boot_set(&soc);
+            if kept {
+                assert_eq!(r.map(|s| s.kept), Ok(true), "div field {div_field}");
+                assert!(soc.writes.borrow().is_empty());
+            } else {
+                assert_moved_to_cpll_over_5(&soc, r);
+            }
+        }
+    }
+
+    #[test]
+    fn the_divider_at_its_limits_from_u_boot_is_moved_and_the_move_writes_both_fields_at_once() {
+        // field 0 (/1: 1500 MHz, over the table) and field 0x1f (/32: 46.875 MHz)
+        for sel in [0x1f20, 0x1f3f, 0x1f00, 0x1f1f, 0x1f80, 0x1f9f, 0x5f20 | 0x1f] {
+            let soc = u_boot_state(sel, 0, 0x4);
+            let r = u_boot_set(&soc);
+            assert_eq!(r.map(|s| (s.kept, s.wrote, s.src_hz)), Ok((false, [0x40ff_0024, 0], 300_000_000)), "{sel:#x}");
+            assert_eq!(soc.writes.borrow().len(), 1, "{sel:#x}");
+        }
+    }
+
+    #[test]
+    fn a_stacks_divider_other_than_1_in_u_boot_state_is_written_after_158() {
+        // U-Boot's 0 measured; a CPLL / 5 source with the stacks divider at its limits
+        for (sel159, kept_sel158) in [(0x1, 0x1f24), (0x1f, 0x1f24)] {
+            let soc = u_boot_state(kept_sel158, sel159, 0x4);
+            let r = u_boot_set(&soc);
+            assert_eq!(r.map(|s| (s.kept, s.wrote)), Ok((false, [0x40ff_0024, 0x001f_0000])));
+            assert_eq!(*soc.writes.borrow(), vec![(SEL158, 0x40ff_0024), (SEL159, 0x001f_0000)]);
+            assert_eq!(soc.get(SEL159), 0);
+        }
+    }
+
+    #[test]
+    fn a_cpll_out_of_normal_mode_or_off_rate_in_u_boot_state_refuses_without_a_write() {
+        // CPLL in slow mode: MODE_CON0 bits 9:8 = 0
+        let soc = u_boot_state(0x1f80, 0, 0x4);
+        soc.regs.borrow_mut().insert(CRU_BASE + MODE_CON0, 0x445);
+        assert_eq!(u_boot_set(&soc), Err(ClockRefusal::NoTableRate(0)));
+        assert!(soc.writes.borrow().is_empty());
+        // CPLL words at 1188 MHz (the GPLL's)
+        let soc = u_boot_state(0x1f80, 0, 0x4);
+        soc.regs.borrow_mut().insert(CRU_BASE + pll_con(104), 0xc6);
+        assert_eq!(u_boot_set(&soc), Err(ClockRefusal::NoTableRate(1_188_000_000)));
+        assert!(soc.writes.borrow().is_empty());
+    }
+
+    /// The QoS choice from U-Boot's reset values. PD_GPU is off at the
+    /// prompt, so the blocks were not read there (note section 4 (c)); the
+    /// values the image leaves are `QosPolicy::Reset`'s ([3, 0x12d, 0x40]).
+    /// From those, `Reset` rewrites the same words (the values do not move),
+    /// and `LinuxZero`, the policy `gpu_up` applies, zeroes exactly the
+    /// three policy words of each of the four blocks.
+    #[test]
+    fn qos_from_u_boot_reset_values_linux_zero_changes_three_words_and_reset_none() {
+        const MAPPED: usize = 0x7000_0000;
+        let build = || {
+            let q = Qos { regs: RefCell::new(Default::default()), writes: RefCell::new(vec![]) };
+            for i in 0..4 {
+                let b = MAPPED + 0x200 * i;
+                for (o, v) in [(0x08, 0x8000_0000), (0x0c, 3), (0x10, 0x12d), (0x14, 0x40), (0x18, 0)] {
+                    q.regs.borrow_mut().insert(b + o, v);
+                }
+            }
+            q
+        };
+        assert_eq!(QosPolicy::Reset.values(), [3, 0x12d, 0x40]);
+        let before = build().regs.borrow().clone();
+        let q = build();
+        qos_apply(&q, MAPPED, QosPolicy::Reset);
+        assert_eq!(*q.regs.borrow(), before, "Reset from reset values changes no word");
+        let q = build();
+        qos_apply(&q, MAPPED, QosPolicy::LinuxZero);
+        let after = q.regs.borrow().clone();
+        let changed: Vec<usize> = before.keys().filter(|a| before[*a] != after[*a]).copied().collect();
+        let mut want: Vec<usize> = (0..4).flat_map(|i| QOS_POLICY_WORDS.map(|o| MAPPED + 0x200 * i + o)).collect();
+        let mut changed = changed;
+        changed.sort();
+        want.sort();
+        assert_eq!(changed, want);
+        assert!(want.iter().all(|a| after[a] == 0));
+    }
+
     #[test]
     fn the_stacks_divider_is_set_to_1_after_the_source() {
         let soc = Soc::t6_suspended(0);
@@ -1677,5 +1868,185 @@ mod tests {
         assert_eq!(slept, pd_gpu::WAIT_US + 1);
         // it stopped there: the idle request was not released
         assert_eq!(soc.writes.borrow().last(), Some(&(PMU + pd_gpu::PWR_GATE, 0x0001_0000)));
+    }
+
+    // ---- WDT0 arming from the states U-Boot may leave (handover note, section 6) ----
+    //
+    // The arming is `ffi::rk3588::dw_wdt_arm_with`: `gate_open` on PCLK_WDT0
+    // then TCLK_WDT0, then `dw_wdt::arm`. None of it names GLB_RST_CON, so
+    // the mock fails any access to it: whatever U-Boot routed there, the
+    // arming neither reads nor writes it.
+
+    use crate::errno::EIO;
+    use crate::ffi::{
+        dw_wdt_arm_with, YdDwWdtArm, YD_DW_WDT_PCLK_OPENED, YD_DW_WDT_REFUSED_GATE, YD_DW_WDT_TCLK_OPENED,
+        YD_DW_WDT_WAS_RUNNING,
+    };
+    use crate::ip::dw_wdt::tests::{Wdt, BASE as WDT_BASE};
+
+    const GLB_RST_CON: usize = CRU_BASE + 0xc10;
+
+    /// WDT0, CLKGATE_CON(15) with the hiword mask (gates in `stuck` ignore
+    /// writes) and GLB_RST_CON, which any access fails.
+    struct Wdt0Board {
+        wdt: Wdt,
+        con15: RefCell<u32>,
+        stuck: u32,
+        cru_writes: RefCell<Vec<u32>>,
+    }
+    impl Mmio for Wdt0Board {
+        fn read32(&self, addr: usize) -> u32 {
+            assert_ne!(addr, GLB_RST_CON, "GLB_RST_CON read");
+            if addr == CRU_BASE + 0x83c {
+                return *self.con15.borrow();
+            }
+            self.wdt.read32(addr)
+        }
+        fn write32(&self, addr: usize, val: u32) {
+            assert_ne!(addr, GLB_RST_CON, "GLB_RST_CON written");
+            if addr == CRU_BASE + 0x83c {
+                self.cru_writes.borrow_mut().push(val);
+                let mask = (val >> 16) & !self.stuck;
+                let mut r = self.con15.borrow_mut();
+                *r = (*r & !mask) | (val & mask);
+                return;
+            }
+            self.wdt.write32(addr, val);
+        }
+        fn read8(&self, _: usize) -> u8 {
+            unreachable!()
+        }
+        fn write8(&self, _: usize, _: u8) {
+            unreachable!()
+        }
+    }
+    fn wdt0(con15: u32, stuck: u32, cr: u32, torr: u32) -> Wdt0Board {
+        let wdt = Wdt::t6();
+        wdt.regs.borrow_mut()[0] = cr;
+        wdt.regs.borrow_mut()[1] = torr;
+        Wdt0Board { wdt, con15: RefCell::new(con15), stuck, cru_writes: RefCell::new(vec![]) }
+    }
+    fn arm0(b: &Wdt0Board) -> (i32, YdDwWdtArm) {
+        let mut out = YdDwWdtArm::default();
+        (dw_wdt_arm_with(b, WDT_BASE, CRU_BASE, 13, &mut out), out)
+    }
+    /// The three writes of a successful arming: TORR with top 13 in both
+    /// nibbles, CR = RPL as found | WDT_EN, the restart key.
+    fn arm_writes(cr: u32) -> Vec<(usize, u32)> {
+        vec![(0x04, 0xdd), (0x00, (cr & 0x1c) | 1), (0x0c, 0x76)]
+    }
+
+    /// The `period_ms 22369` of the `T6:A3` line. The TOP the images arm with
+    /// (13) is `CONFIG_YAKOGL_NANOPC_T6_WDT_TOP`, a Kconfig value in C, not a
+    /// Rust constant: `arm0` and `arm_writes` pass it as 13. What Rust owns is
+    /// the period of that TOP at `TCLK_WDT0_HZ` and the TOP the arming writes.
+    #[test]
+    fn wdt0_top_13_period_is_22369_ms_at_the_wdt_clock() {
+        use crate::ip::dw_wdt;
+        assert_eq!(dw_wdt::period_ms(13, TCLK_WDT0_HZ), Some(22369));
+        let b = wdt0(0x2ff8, 0, 0x08, 0x0e);
+        let (rc, out) = arm0(&b);
+        assert_eq!((rc, out.period_ms), (0, 22369));
+        // TOP 13 in both nibbles of TORR
+        assert_eq!(out.torr_now, 0xdd);
+        assert!(b.wdt.writes().contains(&(0x04, 0xdd)));
+    }
+
+    #[test]
+    fn wdt0_gates_open_as_under_linux_arm_with_no_cru_write() {
+        let b = wdt0(0x2ff8, 0, 0x08, 0x0e);
+        let (rc, out) = arm0(&b);
+        assert_eq!((rc, out.flags, out.refusal, out.period_ms), (0, 0, 0, 22369));
+        assert!(b.cru_writes.borrow().is_empty());
+        assert_eq!(b.wdt.writes(), arm_writes(0x08));
+        assert_eq!(*b.con15.borrow(), 0x2ff8);
+    }
+
+    #[test]
+    fn wdt0_pclk_gated_is_opened_alone_then_armed() {
+        let b = wdt0(0x2ff9, 0, 0x08, 0x0e);
+        let (rc, out) = arm0(&b);
+        assert_eq!((rc, out.flags, out.refusal), (0, YD_DW_WDT_PCLK_OPENED, 0));
+        // only PCLK's write-enable twin; TCLK is not written
+        assert_eq!(*b.cru_writes.borrow(), vec![0x0001_0000]);
+        assert_eq!(*b.con15.borrow(), 0x2ff8);
+        assert_eq!(b.wdt.writes(), arm_writes(0x08));
+    }
+
+    #[test]
+    fn wdt0_tclk_gated_is_opened_alone_then_armed() {
+        let b = wdt0(0x2ffa, 0, 0x08, 0x0e);
+        let (rc, out) = arm0(&b);
+        assert_eq!((rc, out.flags, out.refusal), (0, YD_DW_WDT_TCLK_OPENED, 0));
+        assert_eq!(*b.cru_writes.borrow(), vec![0x0002_0000]);
+        assert_eq!(*b.con15.borrow(), 0x2ff8);
+        assert_eq!(b.wdt.writes(), arm_writes(0x08));
+    }
+
+    #[test]
+    fn wdt0_a_gate_that_stays_closed_refuses_before_any_wdt0_access() {
+        // PCLK stuck: TCLK is not tried, WDT0 is never read or written
+        let b = wdt0(0x2fff, 0x1, 0x08, 0x0e);
+        let (rc, out) = arm0(&b);
+        assert_eq!(rc, -EIO);
+        assert_eq!((out.refusal, out.cr_now, out.flags, out.period_ms), (YD_DW_WDT_REFUSED_GATE, 0x2fff, 0, 0));
+        assert_eq!(*b.cru_writes.borrow(), vec![0x0001_0000]);
+        assert!(b.wdt.ops().is_empty());
+        // TCLK stuck after PCLK opened: the opened one's flag is kept
+        let b = wdt0(0x2ffb, 0x2, 0x08, 0x0e);
+        let (rc, out) = arm0(&b);
+        assert_eq!(rc, -EIO);
+        assert_eq!((out.refusal, out.cr_now, out.flags), (YD_DW_WDT_REFUSED_GATE, 0x2ffa, YD_DW_WDT_PCLK_OPENED));
+        assert_eq!(*b.cru_writes.borrow(), vec![0x0001_0000, 0x0002_0000]);
+        assert!(b.wdt.ops().is_empty());
+    }
+
+    #[test]
+    fn wdt0_arming_never_touches_glb_rst_con_on_any_path() {
+        // GLB_RST_CON routed to the first or second global reset reads as
+        // some word; the code reads none, so the writes are the Linux
+        // state's. The mock panics on an access to 0xfd7c0c10.
+        let linux = {
+            let b = wdt0(0x2ff8, 0, 0x08, 0x0e);
+            arm0(&b);
+            b.wdt.writes()
+        };
+        assert_eq!(linux, arm_writes(0x08));
+        // a refusal path as well (not a DW_apb_wdt)
+        let b = wdt0(0x2ff8, 0, 0x08, 0x0e);
+        b.wdt.regs.borrow_mut()[0xfc / 4] = 0;
+        assert_eq!(arm0(&b).0, -EIO);
+        assert!(b.wdt.writes().is_empty());
+    }
+
+    #[test]
+    fn wdt0_already_running_in_reset_mode_is_re_topped_restarted_and_flagged() {
+        // U-Boot left WDT_EN, reset mode, RPL 2, a different TOP
+        let b = wdt0(0x2ff8, 0, 0x09, 0x0b);
+        let (rc, out) = arm0(&b);
+        assert_eq!((rc, out.flags, out.cr_found, out.torr_found), (0, YD_DW_WDT_WAS_RUNNING, 0x09, 0x0b));
+        assert_eq!(b.wdt.writes(), arm_writes(0x09));
+        assert_eq!((out.cr_now, out.torr_now, out.period_ms), (0x09, 0xdd, 22369));
+        assert!(b.cru_writes.borrow().is_empty());
+    }
+
+    #[test]
+    fn wdt0_already_running_in_interrupt_mode_is_moved_to_reset_mode_keeping_rpl() {
+        // WDT_EN | RMOD | RPL 5: the first timeout would only interrupt
+        let b = wdt0(0x2ff8, 0, 0x17, 0x0f);
+        let (rc, out) = arm0(&b);
+        assert_eq!((rc, out.flags, out.cr_found), (0, YD_DW_WDT_WAS_RUNNING, 0x17));
+        assert_eq!(b.wdt.writes(), arm_writes(0x17));
+        assert_eq!((out.cr_now, out.torr_now), (0x15, 0xdd));
+    }
+
+    #[test]
+    fn wdt0_running_with_both_gates_gated_opens_apb_first_and_reports_all_three() {
+        let b = wdt0(0x2ffb, 0, 0x09, 0x0b);
+        let (rc, out) = arm0(&b);
+        let all = YD_DW_WDT_WAS_RUNNING | YD_DW_WDT_PCLK_OPENED | YD_DW_WDT_TCLK_OPENED;
+        assert_eq!((rc, out.flags), (0, all));
+        assert_eq!(*b.cru_writes.borrow(), vec![0x0001_0000, 0x0002_0000]);
+        assert_eq!(b.wdt.writes(), arm_writes(0x09));
     }
 }

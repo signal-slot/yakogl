@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D: sampled copies of the depth texture and the colour chain, and Mesa's way
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `262fa921`, `c6f17516`, `22c527cb`, `a9bb71b5`, `b4e5f46e`, `c451ca46`, `0fbc81b0`, `dcbfb30b`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study, no code change. The question: why did glmark2 shadow and refract tile
 a fresh copy of the depth texture and of the colour chain every frame, and
 how does Mesa's v3d avoid it? The finding that decides the rest: **at main

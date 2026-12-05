@@ -209,6 +209,36 @@ fn is_comparison(op: AluOp) -> bool {
     )
 }
 
+/// `x` is a comparison [`Sel::compare`] can push.
+fn is_comparison_op(p: &Prepared<'_>, x: S) -> bool {
+    matches!(p.ops[x.0 as usize], SOp::Alu(c, _) if is_comparison(c))
+}
+
+/// The comparison a B2f of `x` can take its flag from: `x` itself (not
+/// inverted) or the operand of a Bnot `x` (inverted), as step() is lowered
+/// (builtin_call.rs: Flt, Bnot, B2f).
+fn step_compare(p: &Prepared<'_>, x: S) -> Option<(AluOp, [S; 3], bool)> {
+    match p.ops[x.0 as usize] {
+        SOp::Alu(c, cs) if is_comparison(c) => Some((c, cs, false)),
+        SOp::Alu(AluOp::Bnot, s) => match p.ops[s[0].0 as usize] {
+            SOp::Alu(c, cs) if is_comparison(c) => Some((c, cs, true)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The condition that holds exactly where `c` does not.
+fn invert(c: Cond) -> Cond {
+    match c {
+        Cond::IfA => Cond::IfNA,
+        Cond::IfNA => Cond::IfA,
+        Cond::IfB => Cond::IfNB,
+        Cond::IfNB => Cond::IfB,
+        Cond::None => Cond::None,
+    }
+}
+
 /// A virtual register.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct V(pub u32);
@@ -545,6 +575,15 @@ struct Sel<'a> {
     /// the end of each arm, and after such a loop, where the load has not
     /// run on the other path.
     cached: AVec<'a, u32>,
+    /// The reciprocal square roots made since the last control-flow point,
+    /// (operand, result): a second `rsqrt` of the same operand reads the
+    /// first one's result instead of issuing the SFU again (terrain.frag's
+    /// `length(lVector)`, `fsqrt` = `frcp(frsq)`, and `normalize(lVector)`
+    /// on one dot product). Forgotten at every branch, label, loop head or
+    /// back edge, and when an op writes the operand or the result again
+    /// ([`Sel::push`]), so a reuse reads the value the same `rsqrt` would.
+    /// An `r5` or payload operand is never remembered ([`Sel::rsqrt`]).
+    rsqrts: AVec<'a, (Operand, V)>,
 }
 
 /// One open counted loop (select.rs [`Sel::body`], SOp::LoopHead).
@@ -635,8 +674,10 @@ impl<'a> Sel<'a> {
         match op {
             VOp::Flags { .. } if self.last_push == Some(op) => return Ok(()),
             VOp::Flags { .. } => self.last_push = Some(op),
-            VOp::Thrsw | VOp::LoopHead | VOp::BackEdge { .. } | VOp::FwdBranch { .. } | VOp::Label(_) => {
-                self.last_push = None
+            VOp::Thrsw => self.last_push = None,
+            VOp::LoopHead | VOp::BackEdge { .. } | VOp::FwdBranch { .. } | VOp::Label(_) => {
+                self.last_push = None;
+                while self.rsqrts.pop().is_some() {}
             }
             _ => {
                 /* a write to a pushed operand: the flags no longer say what
@@ -645,6 +686,12 @@ impl<'a> Sel<'a> {
                     VOp::CondMov { dst, .. } | VOp::Copy { dst, .. } => Some(dst),
                     _ => op.def(),
                 };
+                /* a write to a remembered rsqrt's operand or result */
+                if let Some(d) = wrote {
+                    if self.rsqrts.as_slice().iter().any(|&(x, r)| x.vreg() == Some(d) || r == d) {
+                        while self.rsqrts.pop().is_some() {}
+                    }
+                }
                 if let (Some(d), Some(VOp::Flags { a: x, b: y, .. })) = (wrote, self.last_push) {
                     if x.vreg() == Some(d) || y.vreg() == Some(d) {
                         self.last_push = None;
@@ -872,6 +919,23 @@ impl<'a> Sel<'a> {
         self.push(a, VOp::Add { op, dst: Dst::V(d), a: x, b: y })?;
         Ok(Operand::V(d))
     }
+    /// `rsqrt(x)`: the result of an earlier `rsqrt` of the same operand
+    /// when [`Sel::rsqrts`] still holds it, else a new one (remembered).
+    fn rsqrt(&mut self, a: &Arena<'a>, x: Operand) -> Result<Operand, SelectError> {
+        if let Some(&(_, r)) = self.rsqrts.as_slice().iter().find(|e| e.0 == x) {
+            return Ok(Operand::V(r));
+        }
+        let r = self.add(a, AddOp::Rsqrt, x, Operand::None)?;
+        /* only an operand whose value lasts: r5 is the C term of the last
+         * `ldvary` and a payload register may be reused, so those two are
+         * never shared */
+        if let Operand::V(v) = r {
+            if !matches!(x, Operand::R5 | Operand::Payload(_) | Operand::None) {
+                self.rsqrts.push(a, (x, v))?;
+            }
+        }
+        Ok(r)
+    }
     /// The arithmetic and constants of `p`, in its order. The loads are
     /// selected already (their operands are in `of`).
     fn body(&mut self, p: &Prepared<'_>, small_imms: bool, a: &Arena<'a>) -> Result<(), SelectError> {
@@ -889,10 +953,38 @@ impl<'a> Sel<'a> {
                 }
             }
         }
+        /* step() (builtin_call.rs: B2f(Bnot(Flt))) and bool-to-float of a
+         * comparison: the B2f pushes the comparison's flag itself and
+         * selects 1.0 or 0.0 (the condition inverted under a Bnot), so
+         * neither the comparison nor the Bnot is made a value for it. A
+         * Bnot of a comparison is selected only when something other than
+         * such a B2f reads it (`bnot_read`); it then reads the comparison
+         * as a value. */
+        let bnot_read = a.alloc_filled(p.ops.len(), false)?;
+        for r in p.color.iter().flatten().chain(&p.position).chain(p.varyings.iter().flatten()) {
+            bnot_read[r.0 as usize] = true;
+        }
+        for r in p.psiz.iter().chain(&p.discard).chain(&p.depth) {
+            bnot_read[r.0 as usize] = true;
+        }
+        for op in p.ops {
+            for (k, x) in op.operands().iter().enumerate() {
+                if !(matches!(op, SOp::Alu(AluOp::B2f, _)) && k == 0) {
+                    bnot_read[x.0 as usize] = true;
+                }
+            }
+        }
         for op in p.ops {
             if let SOp::Alu(alu, s) = *op {
                 for (k, x) in s.iter().enumerate().take(alu.arity()) {
-                    if !(alu == AluOp::Bcsel && k == 0) {
+                    let fused = k == 0
+                        && match alu {
+                            AluOp::Bcsel => true,
+                            AluOp::B2f => step_compare(p, *x).is_some(),
+                            AluOp::Bnot => is_comparison_op(p, *x),
+                            _ => false,
+                        };
+                    if !fused {
                         as_value[x.0 as usize] = true;
                     }
                 }
@@ -900,6 +992,14 @@ impl<'a> Sel<'a> {
             if let SOp::Tex { srcs, cube, layer, vol, bias, lod, shadow, .. } = *op {
                 for x in srcs.iter().take(super::prepare::tex_operands(cube || layer || vol, bias || lod, shadow)) {
                     as_value[x.0 as usize] = true;
+                }
+            }
+        }
+        /* A Bnot of a comparison that is selected reads it as a value. */
+        for (i, op) in p.ops.iter().enumerate() {
+            if let SOp::Alu(AluOp::Bnot, s) = *op {
+                if bnot_read[i] && is_comparison_op(p, s[0]) {
+                    as_value[s[0].0 as usize] = true;
                 }
             }
         }
@@ -915,6 +1015,10 @@ impl<'a> Sel<'a> {
             }
             /* A comparison only a select reads is fused into that select. */
             if matches!(op, SOp::Alu(c, _) if is_comparison(*c)) && !as_value[i] {
+                continue;
+            }
+            /* A Bnot of a comparison only fused B2f's read (step()). */
+            if matches!(*op, SOp::Alu(AluOp::Bnot, s) if is_comparison_op(p, s[0])) && !bnot_read[i] {
                 continue;
             }
             let o = match *op {
@@ -1381,8 +1485,11 @@ impl<'a> Sel<'a> {
                     let mut v = [Operand::None; 3];
                     for (k, o) in v.iter_mut().enumerate().take(alu.arity()) {
                         let fused = k == 0
-                            && alu == AluOp::Bcsel
-                            && matches!(p.ops[s[0].0 as usize], SOp::Alu(c, _) if is_comparison(c));
+                            && match alu {
+                                AluOp::Bcsel => is_comparison_op(p, s[0]),
+                                AluOp::B2f => step_compare(p, s[0]).is_some(),
+                                _ => false,
+                            };
                         if !fused {
                             *o = self.val(a, s[k])?;
                         }
@@ -1484,7 +1591,22 @@ impl<'a> Sel<'a> {
                          * assumes a bool is exactly ~0 or 0; a bool the GL
                          * core stored as 1 would give 1.4e-45 there. */
                         AluOp::B2f => {
-                            let cond = self.nonzero(a, x)?;
+                            /* Of a comparison, or of a Bnot of one (step()):
+                             * the comparison's own flag, inverted for the
+                             * Bnot; a NaN operand fails the comparison as
+                             * before, so the Bnot still gives 1.0. */
+                            let cond = match step_compare(p, s[0]) {
+                                Some((c, cs, inverted)) => {
+                                    let (cx, cy) = (self.val(a, cs[0])?, self.val(a, cs[1])?);
+                                    let cond = self.compare(a, c, cx, cy)?;
+                                    if inverted {
+                                        invert(cond)
+                                    } else {
+                                        cond
+                                    }
+                                }
+                                None => self.nonzero(a, x)?,
+                            };
                             let one = self.constant(a, 1f32.to_bits(), small_imms)?;
                             let zero = self.constant(a, 0, small_imms)?;
                             self.select(a, cond, one, zero)?
@@ -1578,13 +1700,13 @@ impl<'a> Sel<'a> {
                         }
                         /* nir_to_vir.c:1742-1753 */
                         AluOp::Frcp => self.add(a, AddOp::Recip, x, Operand::None)?,
-                        AluOp::Frsq => self.add(a, AddOp::Rsqrt, x, Operand::None)?,
+                        AluOp::Frsq => self.rsqrt(a, x)?,
                         AluOp::Fexp2 => self.add(a, AddOp::Exp, x, Operand::None)?,
                         AluOp::Flog2 => self.add(a, AddOp::Log, x, Operand::None)?,
                         /* lower_fsqrt (v3d_screen.c:585): fsqrt(a) is
                          * frcp(frsq(a)) (nir_opt_algebraic.py:1908) */
                         AluOp::Fsqrt => {
-                            let r = self.add(a, AddOp::Rsqrt, x, Operand::None)?;
+                            let r = self.rsqrt(a, x)?;
                             self.add(a, AddOp::Recip, r, Operand::None)?
                         }
                         AluOp::Fsin => self.sincos(a, x, false, small_imms)?,
@@ -2293,6 +2415,7 @@ pub fn select_fragment_keyed<'a>(
         ifs: AVec::new(),
         merges: AVec::new(),
         cached: AVec::new(),
+        rsqrts: AVec::new(),
     };
     /* gl_PointCoord: the two implicit point varyings come before every
      * declared one (Mesa nir_to_vir.c:4869-4873, before ntq_setup_fs_inputs
@@ -2584,6 +2707,7 @@ pub fn select_vertex_keyed<'a>(
         ifs: AVec::new(),
         merges: AVec::new(),
         cached: AVec::new(),
+        rsqrts: AVec::new(),
     };
     if pressure >= Pressure::LazyAttributes {
         s.attr_rows = attr_rows;

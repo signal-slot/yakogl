@@ -11,8 +11,9 @@
 //! from the dEQP generators (`es2fShaderIndexingTests.cpp`,
 //! `es2fShaderStructTests.cpp`), as each `.license` says.
 //!
-//! No reference compiles at the tip: [`refusals_pinned`] asserts each pair's
-//! exact first refusal, the loop text. The note gives the refusal measured
+//! [`refusals_pinned`] asserts each refused pair's exact first refusal;
+//! [`matched`] byte-compares [`MATCHED`], [`differences_pinned`] pins
+//! [`DIFFERS`]. The note gives the refusal measured
 //! after the loop (the loop folded by hand) per shape. The lowering that
 //! lifts one moves its entry from [`REFUSALS`] to [`MATCHED`] in the same
 //! commit. Mesa keeps a loop in eight of them (`fs_tmp_float_cd`,
@@ -40,12 +41,16 @@ const LOOP_VERTEX: &str = "a loop in a vertex shader";
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 /// A gl_FragColor lane that is not the varying's own or a constant.
 const FRAGCOLOR: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
+/// A uniform read at a run-time index of another form.
+const UNIFORM_INDEXED: &str = "a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform,";
 /// Control flow.
 const CTRL: &str = "control flow (if, a loop, a return before the end)";
 /// A loop past Mesa's unroll limits.
 const UNROLL: &str = "a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside,";
-/// A constant operation on a value that is not a finite normal float.
-const NONFINITE: &str = "a constant operation on or to a value that is not a finite normal float";
+/// A constant product Mesa's algebraic rules move or fold (the next refusal
+/// of the vertex references once the unrolled counter's integer constants
+/// fold, ConstantFold step A).
+const CONST_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)";
 
 /// Every reference (without the `deqp_idxloc_` prefix) still refused, with the
 /// first refusal of its pair at the tip, without the "Valhall: " prefix and
@@ -58,21 +63,26 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_struct_nested_loop_assign", CTRL),
     ("fs_struct_uni_nested_array", LOOP_MEDIUMP),
     ("fs_tmp_float_cd", LOOP_MEDIUMP),
-    ("fs_tmp_vec3_sl_dl", LOOP_MEDIUMP),
-    ("fs_uni_vec3", LOOP_MEDIUMP),
-    ("fs_var_float_sd", LOOP_MEDIUMP),
-    ("fs_var_vec3_sd", LOOP_MEDIUMP),
+    ("fs_uni_vec3", UNIFORM_INDEXED),
+    ("fs_var_float_sd", ARITH),
+    ("fs_var_vec3_sd", ARITH),
     ("fs_vec2_dl_static", UNROLL),
-    ("fs_vec3_component_dl", LOOP_MEDIUMP),
-    ("vs_mat2_dl_d", NONFINITE),
-    ("vs_tmp_vec2_dl_sl", NONFINITE),
-    ("vs_var_float_dl_s", NONFINITE),
+    ("fs_vec3_component_dl", ARITH),
+    ("vs_mat2_dl_d", CONST_PRODUCT),
+    ("vs_tmp_vec2_dl_sl", CONST_PRODUCT),
+    ("vs_var_float_dl_s", CONST_PRODUCT),
     ("vs_vec3_dl_component", LOOP_VERTEX),
 ];
 
 /// References whose pair compiles and matches Mesa's words byte for byte
-/// (`mali_ref::assert_matches`). Empty until a lowering lifts a refusal.
-const MATCHED: &[&str] = &[];
+/// (`mali_ref::assert_matches`). `fs_tmp_vec3_sl_dl`: a mediump loop that
+/// reads a local array by its counter under a run-time bound, unrolled by
+/// the array's length (nir_fs.rs `read_trips`; docs/notes/mali-deqp-loops.md
+/// section 15). `fs_tmp_vec2_dl_sl`: its second fp16 `FMA` took its
+/// operands in the other order until the pair's `fmul(#a, fmul(b, #c))` was
+/// reassociated as nir_opt_algebraic.py:2406 does, the folded constant
+/// first (nir_fs.rs `walk_nodes`; plan #387 mali-train-fsunires, step FR1).
+const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl"];
 
 fn refusal(name: &str) -> Result<(), String> {
     let r = mali_ref::Reference::load(&format!("deqp_idxloc_{name}"));
@@ -103,10 +113,9 @@ fn compares() {
     }
 }
 
-/// References that compile at the tip with other words than Mesa's:
-/// `fs_tmp_vec2_dl_sl`'s second fp16 `FMA` takes its operands in the other
-/// order. Not refused, so not in [`REFUSALS`].
-const DIFFERS: &[&str] = &["fs_tmp_vec2_dl_sl"];
+/// References that compile at the tip with other words than Mesa's: none.
+/// Not refused, so not in [`REFUSALS`].
+const DIFFERS: &[&str] = &[];
 
 #[test]
 fn differences_pinned() {
@@ -114,6 +123,13 @@ fn differences_pinned() {
         let r = mali_ref::Reference::load(&format!("deqp_idxloc_{name}"));
         let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
         assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; add it to MATCHED");
+    }
+}
+
+#[test]
+fn matched() {
+    for name in MATCHED {
+        mali_ref::assert_matches(&format!("deqp_idxloc_{name}"));
     }
 }
 

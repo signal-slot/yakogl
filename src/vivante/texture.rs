@@ -174,7 +174,7 @@ pub fn gc_texfmt(format: u8) -> GcTexfmt {
         GLES_TEXFMT_R32F => f.format_ext = GC_TEX_FORMAT_EXT_R32F,
         /* a depth surface read in place (depth_sample.rs, test knob only): no
          * INT_FILTER for a Z/S format (etnaviv_format.c:320) */
-        super::depth_sample::GC_TEXFMT_DEPTH_VIEW => {
+        super::depth_sample::GC_TEXFMT_DEPTH_VIEW | super::depth_sample::GC_TEXFMT_DEPTH_COPY => {
             f.format = super::depth_sample::GC_TEX_FORMAT_D24X8;
             f.no_alpha = true;
         }
@@ -327,6 +327,19 @@ pub fn descriptor_swizzle(fmt: &GcTexfmt, t: &GlesTextureBind) -> [u32; 4] {
     })
 }
 
+/// Seamless cube-map filtering in this build's context: CONFIG1's
+/// SEAMLESS_CUBE_MAP goes on a cube map's descriptor in an ES 3.0 build only.
+/// ES 3.0 3.8.11 filters across face edges; ES 2.0 3.7.5 selects one face and
+/// filters within it, with the face's wrap modes. Mesa turns it on in a GLES 3
+/// context only (main/version.c, `CubeMapSeamless = _mesa_is_gles3(ctx)`), and
+/// dEQP-GLES2's references filter seamlessly only for an ES 3.0-capable
+/// context (es2fVertexTextureTests.cpp, `seamlessCubeMap = m_isES3Capable`).
+/// An ES 2.0 build (`report-es2`) is not one: with the bit set the GC7000UL
+/// failed 17 linear-filtered cube cases of the dEQP-GLES2 tree at b8b50d7f
+/// (measured on the Armadillo-X2). The Mali's `frame::SEAMLESS_CUBE_MAP` is
+/// the same rule.
+pub const SEAMLESS_CUBE_MAP: bool = !crate::REPORT_ES2;
+
 /// TEXDESC_CONFIG0, CONFIG1 and CONFIG2 of a binding: type, format,
 /// addressing, swizzle, array bit and the integer sign. `tiled` is the
 /// addressing of what is sampled (a block format, or the tiled copy).
@@ -380,6 +393,13 @@ pub fn format_words(t: &GlesTextureBind, tiled: bool) -> [u32; 3] {
         | texdesc_swizzle_b(sw[2])
         | texdesc_swizzle_a(sw[3])
         | if t.type_ == GLES_TEXTYPE_2D_ARRAY { GC_TEXDESC_TEXTURE_ARRAY } else { 0 }
+        /* ES 3.0 3.8.11 (Texture Cube Maps): a cube map's edge texels are
+         * shared with the adjacent face, so filtering that reaches past an
+         * edge samples the neighbouring face, not the edge texel again.
+         * The GC7000UL does this when CONFIG1's SEAMLESS_CUBE_MAP bit is
+         * set; without it a cube filtered near an edge comes back wrong.
+         * An ES 2.0 build filters within the one face ([`SEAMLESS_CUBE_MAP`]). */
+        | if t.type_ == GLES_TEXTYPE_CUBE && SEAMLESS_CUBE_MAP { GC_TEXDESC_SEAMLESS_CUBE_MAP } else { 0 }
         | texdesc_halign(0);
     [config0, config1, GC_TEXDESC_CONFIG2_BASE | fmt.config2]
 }
@@ -446,13 +466,62 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
     let desc: &mut [u32] = unsafe { core::slice::from_raw_parts_mut(cpu as *mut u32, GC_TEXDESC_BYTES / 4) };
     desc.fill(0);
 
-    let tiled = fmt.compressed || copy.is_some();
+    /* W11 (`gc_tiled_chain`): a texture whose mip chain is held tiled, or a
+     * level of such a chain a level draw samples, is read from the chain with
+     * `tex_layout::tiled_chain`'s words (TILED, HALIGN SIXTEEN, each level's
+     * own address). None (always with the knob off): the words below. */
+    if let Some(c) = super::mipmap::tiled_sample(t) {
+        let [config0, config1, config2] = format_words(t, true);
+        desc[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
+        desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | c.config1_halign;
+        desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
+        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] = c.linear_stride;
+        desc[GC_TEXDESC_SIZE as usize / 4] = texdesc_size_width(t.width) | texdesc_size_height(t.height);
+        desc[GC_TEXDESC_LOG_SIZE_EXT as usize / 4] =
+            texdesc_log_width(log2_fixp88(t.width)) | texdesc_log_height(log2_fixp88(t.height));
+        desc[GC_TEXDESC_BASELOD as usize / 4] = texdesc_baselod_base(0) | texdesc_baselod_max(c.levels - 1);
+        desc[GC_TEXDESC_VOLUME as usize / 4] = log2_fixp88(1);
+        desc[GC_TEXDESC_SLICE as usize / 4] = c.slice;
+        desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(1);
+        for (lod, a) in c.lod.iter().enumerate().take(c.levels as usize) {
+            desc[texdesc_lod_addr(lod as u32) as usize / 4] = *a as u32;
+        }
+        return gpu;
+    }
+
+    /* W10 (`gc_tiled_sample`): a single-level RGBA8 texture whose storage
+     * has a TILED shadow in the open stream is sampled from the shadow, with
+     * `tiled_rt::sampler_words_of`'s words (TILED, HALIGN SIXTEEN, level 0
+     * the shadow; TX_CTRL stays 0, no tile status). None: today's words. */
+    if let Some(sw) = super::backend::tiled_rt_sample(t) {
+        let [_, _, config2] = format_words(t, true);
+        desc[GC_TEXDESC_CONFIG0 as usize / 4] = sw.config0;
+        desc[GC_TEXDESC_CONFIG1 as usize / 4] = sw.config1;
+        desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
+        desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] = sw.linear_stride;
+        desc[GC_TEXDESC_SIZE as usize / 4] = texdesc_size_width(t.width) | texdesc_size_height(t.height);
+        desc[GC_TEXDESC_LOG_SIZE_EXT as usize / 4] =
+            texdesc_log_width(log2_fixp88(t.width)) | texdesc_log_height(log2_fixp88(t.height));
+        desc[GC_TEXDESC_BASELOD as usize / 4] = texdesc_baselod_base(0) | texdesc_baselod_max(0);
+        desc[GC_TEXDESC_VOLUME as usize / 4] = log2_fixp88(1);
+        desc[GC_TEXDESC_SLICE as usize / 4] = sw.slice;
+        desc[GC_TEXDESC_3D_CONFIG as usize / 4] = texdesc_3d_depth(1);
+        desc[texdesc_lod_addr(0) as usize / 4] = sw.lod0 as u32;
+        return gpu;
+    }
+
+    /* dtpu mode 3's SUPER_TILED copy of a depth surface (depth_sample.rs
+     * `copy_binding`): TILED addressing with HALIGN SUPER_TILED, the words of
+     * `depth_sample::copy_sampler_words` */
+    let depth_copy = t.format == super::depth_sample::GC_TEXFMT_DEPTH_COPY;
+    let tiled = fmt.compressed || copy.is_some() || depth_copy;
     let [config0, config1, config2] = format_words(t, tiled);
     desc[GC_TEXDESC_CONFIG0 as usize / 4] = config0;
     /* a copy the resolve engine made is padded to 16x4 (tiled_copy.rs
      * `rs_fits`), Mesa's TILED layout when the RS may touch it
      * (etnaviv_resource.c:382) */
-    desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | copy.map_or(0, |(_, _, _, halign)| texdesc_halign(halign));
+    let halign = copy.map_or(if depth_copy { GC_TEXTURE_HALIGN_SUPER_TILED } else { 0 }, |(_, _, _, h)| h);
+    desc[GC_TEXDESC_CONFIG1 as usize / 4] = config1 | texdesc_halign(halign);
     desc[GC_TEXDESC_CONFIG2 as usize / 4] = config2;
     /* A block format's rows are rows of blocks, not of texels: the GL core
      * lays ceil(w/4) of them side by side
@@ -482,6 +551,10 @@ fn build_descriptor(f: &mut GcFrame, t: &GlesTextureBind, plane: u32) -> u64 {
     desc[GC_TEXDESC_SLICE as usize / 4] = match copy {
         /* the copy's level-0 layer, tile-padded */
         Some((_, _, slice, _)) => slice,
+        /* a 64x64-padded level's layer (etnaviv_resource.c:331) */
+        None if depth_copy => {
+            desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * super::layout::align_up(t.height, super::layout::SUPER_TILE)
+        }
         None => {
             desc[GC_TEXDESC_LINEAR_STRIDE as usize / 4] * if fmt.compressed { t.height.div_ceil(4) } else { t.height }
         }
@@ -603,6 +676,9 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
             mip_levels: 1,
             wrap_s: GLES_WRAP_CLAMP_TO_EDGE,
             wrap_t: GLES_WRAP_CLAMP_TO_EDGE,
+            /* no compare: ZERO's 0 would be GL_NEVER under
+             * COMPARE_REF_TO_TEXTURE, and the stand-in reads (0,0,0,1) */
+            compare_op: 16,
             ..GlesTextureBind::ZERO
         };
         &black
@@ -664,11 +740,6 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
      * third coordinate and keeps S there (tests/gc_npot_repeat.rs pins it);
      * a 2D array's layer is selected, not wrapped. */
     let wwrap = if t.type_ == GLES_TEXTYPE_3D { gc_wrap(t.wrap_r, t.layers <= 1) } else { uwrap };
-    let mip = match t.mip_filter {
-        2 => GC_TEX_FILTER_LINEAR,
-        1 => GC_TEX_FILTER_NEAREST,
-        _ => GC_TEX_FILTER_NONE,
-    };
 
     if desc_gpu == 0 || companion_gpu == 0 {
         /* The arena is full: `build_descriptor` allocates there and returns 0
@@ -681,14 +752,7 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
         );
         return -ENOMEM;
     }
-    let samp_ctrl0 = samp_uwrap(uwrap)
-        | samp_vwrap(vwrap)
-        | samp_wwrap(wwrap)
-        | samp_min(if t.min_linear != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
-        | samp_mip(mip)
-        | samp_mag(if t.linear_filter != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
-        | GC_SAMP_CTRL0_UNK21
-        | if int_filter_wanted(t) { GC_SAMP_INT_FILTER } else { 0 };
+    let samp_ctrl0 = samp_ctrl0_word(t, uwrap, vwrap, wwrap);
     write_sampler(c, slot, samp_ctrl0, samp_ctrl1(t), desc_gpu as u32);
     /* the companion takes the same sampler state, written right after its
      * binding's, as Mesa writes it (etnaviv_texture_desc.c:499-513) */
@@ -696,6 +760,63 @@ fn emit_slot(f: &mut GcFrame, slot: u32, t: &GlesTextureBind, companion: Option<
         write_sampler(c, y, samp_ctrl0, samp_ctrl1(t), companion_gpu as u32);
     }
     0
+}
+
+/// SAMP_CTRL0 for `t` with its wraps already chosen: the wraps, the MIN, MIP
+/// and MAG filters, UNK21, INT_FILTER and the depth compare.
+///
+/// The compare (docs/notes/gc-shadow-compare.md 4.1, Mesa's texture-engine
+/// route for a HALTI2+ core): under GL_COMPARE_REF_TO_TEXTURE
+/// (`compare_op & 16 == 0`) COMPARE_ENABLE and the function by name
+/// ([`GC_COMPARE_FUNC`]; etnaviv_texture_desc.c:112-113), and a LINEAR mip
+/// filter becomes NEAREST, as Mesa does for a depth view
+/// (etnaviv_texture_desc.c:324-328; only a depth texture has a compare mode
+/// in GL). MIN and MAG stay: the texture engine filters the compare results
+/// (PCF). `compare_op & 8` (fixed-point depth) does not reach the word: the
+/// texture engine compares fixed and float depth alike in this first cut
+/// (the note's 4.1; float depth's unclamped compare is the shader route,
+/// not done). Under GL_NONE (bit 4) the word is what it was before compares.
+///
+/// Only a depth binding compares ([`compares_depth`]): ES 3.0.6 3.8.15 applies
+/// the compare mode to a DEPTH_COMPONENT or DEPTH_STENCIL texture alone, and
+/// the back end's own draws (mipmap.rs's generator, backend.rs's MSAA
+/// reload) build their RGBA8 / RGB565 binds from `GlesTextureBind::ZERO`,
+/// whose `compare_op` 0 would otherwise read as GL_NEVER under
+/// COMPARE_REF_TO_TEXTURE.
+fn samp_ctrl0_word(t: &GlesTextureBind, uwrap: u32, vwrap: u32, wwrap: u32) -> u32 {
+    let compare = compares_depth(t);
+    let mip = match t.mip_filter {
+        2 if compare => GC_TEX_FILTER_NEAREST,
+        2 => GC_TEX_FILTER_LINEAR,
+        1 => GC_TEX_FILTER_NEAREST,
+        _ => GC_TEX_FILTER_NONE,
+    };
+    samp_uwrap(uwrap)
+        | samp_vwrap(vwrap)
+        | samp_wwrap(wwrap)
+        | samp_min(if t.min_linear != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
+        | samp_mip(mip)
+        | samp_mag(if t.linear_filter != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
+        | GC_SAMP_CTRL0_UNK21
+        | if int_filter_wanted(t) { GC_SAMP_INT_FILTER } else { 0 }
+        | if compare {
+            GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[(t.compare_op & 7) as usize])
+        } else {
+            0
+        }
+}
+
+/// Does the texture engine compare for `t`: GL_COMPARE_REF_TO_TEXTURE
+/// (`compare_op` bit 4 clear) on a depth binding? A depth texture is the R32F
+/// class here (src/gl/texture.rs stores every DEPTH_COMPONENT* and
+/// DEPTH*_STENCIL8 texture as `GLES_TEXFMT_R32F`), or depth_sample.rs's D24X8
+/// view or copy of the depth surface.
+fn compares_depth(t: &GlesTextureBind) -> bool {
+    t.compare_op & 16 == 0
+        && matches!(
+            t.format,
+            GLES_TEXFMT_R32F | super::depth_sample::GC_TEXFMT_DEPTH_VIEW | super::depth_sample::GC_TEXFMT_DEPTH_COPY
+        )
 }
 
 /// One slot's sampler registers and its descriptor address.
@@ -833,7 +954,7 @@ fn emit_textures_inner(f: &mut GcFrame, d: &GcDraw) -> i32 {
      * texel. Before, nothing was written and the slot kept the previous
      * draw's descriptor: gl_test 61's "nothing bound" sampled the texture
      * bound before it (0xff0000ff where black was wanted, i.MX8MP). */
-    let black = GlesTextureBind { incomplete: 1, ..GlesTextureBind::ZERO };
+    let black = GlesTextureBind { incomplete: 1, compare_op: 16, ..GlesTextureBind::ZERO };
     for (sh, bound, base) in [(d.fs, d.textures, 0u32), (d.vs, d.vs_textures, vs_base)] {
         for binding in declared_samplers(sh) {
             if bound.iter().any(|t| t.unit == binding) || binding as usize >= GC_MAX_SAMPLERS {
@@ -1033,5 +1154,245 @@ mod tests {
         let t = swz_bind(GLES_TEXFMT_RGBA32F, [4, 3, 2, 1]);
         assert_eq!(swz(&t), IDENT);
         assert_eq!(format_words(&t, false), format_words(&swz_bind(GLES_TEXFMT_RGBA32F, [0; 4]), false));
+    }
+}
+
+/* ---- the depth compare in SAMP_CTRL0 (docs/notes/gc-shadow-compare.md 4.1, 5) ---- */
+
+#[cfg(test)]
+mod shadow_compare_tests {
+    use super::*;
+    use crate::backend::{GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_WRAP_REPEAT};
+    use crate::vivante::depth_sample::{self, DepthView, GC_TEXFMT_DEPTH_COPY, GC_TEXFMT_DEPTH_VIEW};
+
+    const COMMON_3D: &str = include_str!("../../driver/src/vivante/hw/common_3d.xml.h");
+    const STATE_3D: &str = include_str!("../../driver/src/vivante/hw/state_3d.xml.h");
+
+    /// A `#define NAME value` of an rnndb header.
+    fn rnndb(header: &str, name: &str) -> u32 {
+        let line = header
+            .lines()
+            .find(|l| l.split_whitespace().take(2).eq(["#define", name]))
+            .unwrap_or_else(|| panic!("{name} is not defined"));
+        let v = line.split_whitespace().nth(2).unwrap();
+        u32::from_str_radix(v.trim_start_matches("0x"), if v.starts_with("0x") { 16 } else { 10 }).unwrap()
+    }
+
+    /// GL's functions in `compare_op` order (GL_NEVER + op).
+    const GL_NAMES: [&str; 8] = ["NEVER", "LESS", "EQUAL", "LEQUAL", "GREATER", "NOTEQUAL", "GEQUAL", "ALWAYS"];
+
+    /// The compare bits of SAMP_CTRL0: COMPARE_ENABLE and COMPARE_FUNC.
+    const COMPARE_BITS: u32 = GC_SAMP_COMPARE_ENABLE | 0x7 << 18;
+    /// SAMP_CTRL0's MIP field (bits 11-12).
+    const MIP_BITS: u32 = 0x3 << 11;
+
+    /// A depth binding of `type_` (the R32F class every depth texture is),
+    /// with all filters LINEAR, the mip one `mip_filter`.
+    fn depth(type_: u8, compare_op: u8, mip_filter: u8) -> GlesTextureBind {
+        GlesTextureBind {
+            format: GLES_TEXFMT_R32F,
+            type_,
+            layers: if type_ == GLES_TEXTYPE_CUBE { 6 } else { 4 },
+            width: 16,
+            height: 16,
+            stride_texels: 16,
+            mip_levels: 5,
+            mip_filter,
+            linear_filter: 1,
+            min_linear: 1,
+            wrap_s: GLES_WRAP_REPEAT,
+            wrap_t: GLES_WRAP_CLAMP_TO_EDGE,
+            wrap_r: GLES_WRAP_MIRRORED_REPEAT,
+            compare_op,
+            ..GlesTextureBind::ZERO
+        }
+    }
+
+    fn word(t: &GlesTextureBind) -> u32 {
+        samp_ctrl0_word(t, GC_TEX_WRAP_REPEAT, GC_TEX_WRAP_CLAMP_TO_EDGE, GC_TEX_WRAP_MIRROR_REPEAT)
+    }
+
+    /// The word as it was before the compare existed (the expression
+    /// `emit_slot` had), for the compare-off cases to equal bit for bit.
+    fn word_before(t: &GlesTextureBind) -> u32 {
+        let mip = match t.mip_filter {
+            2 => GC_TEX_FILTER_LINEAR,
+            1 => GC_TEX_FILTER_NEAREST,
+            _ => GC_TEX_FILTER_NONE,
+        };
+        samp_uwrap(GC_TEX_WRAP_REPEAT)
+            | samp_vwrap(GC_TEX_WRAP_CLAMP_TO_EDGE)
+            | samp_wwrap(GC_TEX_WRAP_MIRROR_REPEAT)
+            | samp_min(if t.min_linear != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
+            | samp_mip(mip)
+            | samp_mag(if t.linear_filter != 0 { GC_TEX_FILTER_LINEAR } else { GC_TEX_FILTER_NEAREST })
+            | GC_SAMP_CTRL0_UNK21
+            | if int_filter_wanted(t) { GC_SAMP_INT_FILTER } else { 0 }
+    }
+
+    /// GL's `ref FUNC texel` for compare_op `op` (ES 3.0.6 table 3.20).
+    fn gl_compare(op: u32, r: f32, d: f32) -> bool {
+        match op {
+            0 => false,
+            1 => r < d,
+            2 => r == d,
+            3 => r <= d,
+            4 => r > d,
+            5 => r != d,
+            6 => r >= d,
+            _ => true,
+        }
+    }
+
+    /// The hardware's TEXTURE_COMPARE_FUNC_* value `hw` applied to
+    /// `(ref, texel)`, by its name in common_3d.xml.h, as Mesa reads it
+    /// (`translate_texture_compare` keeps gallium's `ref FUNC texel` order).
+    fn hw_compare(hw: u32, r: f32, d: f32) -> bool {
+        let name = ["LEQUAL", "GEQUAL", "LESS", "GREATER", "EQUAL", "NOTEQUAL", "ALWAYS", "NEVER"]
+            .into_iter()
+            .find(|n| rnndb(COMMON_3D, &format!("TEXTURE_COMPARE_FUNC_{n}")) == hw)
+            .expect("a named value");
+        match name {
+            "LEQUAL" => r <= d,
+            "GEQUAL" => r >= d,
+            "LESS" => r < d,
+            "GREATER" => r > d,
+            "EQUAL" => r == d,
+            "NOTEQUAL" => r != d,
+            "ALWAYS" => true,
+            _ => false,
+        }
+    }
+
+    /// Case 1: the register bits by name in state_3d.xml.h, the table by name
+    /// in common_3d.xml.h, and by GL's meaning over a few (ref, depth) pairs;
+    /// every compare-on op (with and without bit 3) sets the enable bit and
+    /// the table's value.
+    #[test]
+    fn shadow_compare_table_is_mesas_by_name_and_gls_by_meaning() {
+        assert_eq!(GC_SAMP_COMPARE_ENABLE, rnndb(STATE_3D, "VIVS_NTE_DESCRIPTOR_SAMP_CTRL0_COMPARE_ENABLE"));
+        assert_eq!(samp_compare_func(7), rnndb(STATE_3D, "VIVS_NTE_DESCRIPTOR_SAMP_CTRL0_COMPARE_FUNC__MASK"));
+        assert_eq!(18, rnndb(STATE_3D, "VIVS_NTE_DESCRIPTOR_SAMP_CTRL0_COMPARE_FUNC__SHIFT"));
+        for (op, gl) in GL_NAMES.iter().enumerate() {
+            assert_eq!(GC_COMPARE_FUNC[op], rnndb(COMMON_3D, &format!("TEXTURE_COMPARE_FUNC_{gl}")), "GL_{gl}");
+        }
+        let pairs = [(0.25, 0.5), (0.5, 0.5), (0.75, 0.5), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+        for op in 0..8u32 {
+            for (r, d) in pairs {
+                assert_eq!(hw_compare(GC_COMPARE_FUNC[op as usize], r, d), gl_compare(op, r, d), "op {op}, ({r}, {d})");
+            }
+            for fixed in [0, 8] {
+                let w = word(&depth(GLES_TEXTYPE_2D, op as u8 | fixed, 1));
+                assert_eq!(
+                    w & COMPARE_BITS,
+                    GC_SAMP_COMPARE_ENABLE | GC_COMPARE_FUNC[op as usize] << 18,
+                    "op {op}|{fixed}"
+                );
+            }
+        }
+    }
+
+    /// Case 2: compare off (bit 4, with or without bit 3) leaves the word bit
+    /// for bit what it was, for 2D, cube, 3D and 2D array depth binds and for
+    /// RGBA8; an RGBA8 bind built from `ZERO` (compare_op 0, as the back
+    /// end's mipmap and MSAA reload draws build theirs) does not compare
+    /// either.
+    #[test]
+    fn shadow_compare_off_leaves_the_word_unchanged() {
+        for type_ in [GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_3D, GLES_TEXTYPE_2D_ARRAY] {
+            for op in [16, 16 | 8] {
+                for mip in 0..=2 {
+                    let t = depth(type_, op, mip);
+                    assert_eq!(word(&t), word_before(&t), "type {type_}, op {op}, mip {mip}");
+                    let rgba = GlesTextureBind { format: GLES_TEXFMT_RGBA8, ..t };
+                    assert_eq!(word(&rgba), word_before(&rgba), "RGBA8 type {type_}, op {op}, mip {mip}");
+                    let int_filter = word(&rgba) & GC_SAMP_INT_FILTER != 0;
+                    assert_eq!(int_filter, type_ != GLES_TEXTYPE_3D, "RGBA8 INT_FILTER, not on 3D");
+                }
+            }
+            for op in 0..8 {
+                let rgba = GlesTextureBind { format: GLES_TEXFMT_RGBA8, ..depth(type_, op, 2) };
+                assert_eq!(word(&rgba), word_before(&rgba), "RGBA8 is no depth texture: op {op}");
+            }
+        }
+    }
+
+    /// Case 3: with the compare on, the wraps, MIN, MAG, UNK21 and
+    /// INT_FILTER are the compare-off word's; MIP LINEAR becomes NEAREST
+    /// (etnaviv_texture_desc.c:324-328), NEAREST and NONE stay. The D24X8
+    /// view and copy classes compare as R32F does.
+    #[test]
+    fn shadow_compare_on_touches_only_compare_and_a_linear_mip() {
+        for format in [GLES_TEXFMT_R32F, GC_TEXFMT_DEPTH_VIEW, GC_TEXFMT_DEPTH_COPY] {
+            for type_ in [GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_2D_ARRAY] {
+                for op in 0..8u8 {
+                    for (mip, want) in [(0, GC_TEX_FILTER_NONE), (1, GC_TEX_FILTER_NEAREST), (2, GC_TEX_FILTER_NEAREST)]
+                    {
+                        let on = GlesTextureBind { format, ..depth(type_, op | 8, mip) };
+                        let off = GlesTextureBind { compare_op: 16 | 8, ..on };
+                        let (w, w0) = (word(&on), word(&off));
+                        let at = format!("format {format}, type {type_}, op {op}, mip {mip}");
+                        assert_eq!(w & !(COMPARE_BITS | MIP_BITS), w0 & !MIP_BITS, "{at}: the other fields");
+                        assert_eq!(w & MIP_BITS, samp_mip(want), "{at}: MIP");
+                        assert_eq!(w0 & MIP_BITS, samp_mip(if mip == 2 { GC_TEX_FILTER_LINEAR } else { want }));
+                        assert_eq!(
+                            w & COMPARE_BITS,
+                            GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[op as usize])
+                        );
+                        let lin = GC_TEX_FILTER_LINEAR;
+                        assert_eq!(
+                            w & (samp_min(3) | samp_mag(3)),
+                            samp_min(lin) | samp_mag(lin),
+                            "{at}: PCF keeps LINEAR"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Case 4: bit 3 (fixed-point depth, reference clamped) does not change
+    /// the word in the texture-engine route: fixed and float depth alike.
+    #[test]
+    fn shadow_compare_fixed_bit_does_not_move_the_word() {
+        for type_ in [GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE, GLES_TEXTYPE_2D_ARRAY] {
+            for op in (0..8).chain([16]) {
+                for mip in 0..=2 {
+                    assert_eq!(word(&depth(type_, op, mip)), word(&depth(type_, op | 8, mip)), "op {op}, mip {mip}");
+                }
+            }
+        }
+    }
+
+    /// The reconciliation with depth_sample.rs (7c35f9fb0): through the
+    /// D24X8 view a compare that reads the depth (LESS .. NOTEQUAL) is still
+    /// refused (the view may hold 16 of 24 bits, exact_depth_reader); NEVER
+    /// and ALWAYS take the view and keep their compare in the view's word,
+    /// and no compare takes it with no compare bits.
+    #[test]
+    fn shadow_compare_through_the_depth_view() {
+        let surface = DepthView { gpu: 0x0010_0000, stride: 64 * 4, rows: 64 };
+        let tex = |op| GlesTextureBind {
+            width: 64,
+            height: 64,
+            mip_levels: 1,
+            depth_id: (1 << 30) | 1,
+            ..depth(GLES_TEXTYPE_2D, op, 0)
+        };
+        for mode in [depth_sample::DEPTH_TPU_D24X8, depth_sample::DEPTH_TPU_D24X8_FLUSH] {
+            for op in 1..=6u8 {
+                assert!(depth_sample::view_binding(&tex(op | 8), mode, Some(surface)).is_err(), "mode {mode}, op {op}");
+            }
+            for op in [0u8, 7] {
+                let v = depth_sample::view_binding(&tex(op | 8), mode, Some(surface)).expect("a constant compare");
+                assert_eq!(v.format, GC_TEXFMT_DEPTH_VIEW);
+                assert_eq!(
+                    word(&v) & COMPARE_BITS,
+                    GC_SAMP_COMPARE_ENABLE | samp_compare_func(GC_COMPARE_FUNC[op as usize])
+                );
+            }
+            let v = depth_sample::view_binding(&tex(16 | 8), mode, Some(surface)).expect("no compare");
+            assert_eq!(word(&v) & COMPARE_BITS, 0, "mode {mode}: glmark2's binding has no compare bits");
+        }
     }
 }

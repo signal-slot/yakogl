@@ -125,4 +125,99 @@ if python3 -I "$tri" "$tmp/real4.tsv" --check >"$tmp/rc.txt" 2>/dev/null; then
   [ "$(tail -n1 "$tmp/rc.txt")" = "$(printf 'total\t%s' "$rows")" ] || fail "real check total"
 fi
 
+# 6. stale class. The shas are ones no repository has, so the dates decide and
+#    the test does not depend on git: rows 0-1 built 2026-10-01, row 2 built
+#    2026-12-01 (after every fix below).
+fa=1111111111111111111111111111111111111111
+fb=2222222222222222222222222222222222222222
+printf '# t\ndEQP-GLES3.functional.s.*\ndEQP-GLES3.functional.t.*,dEQP-GLES3.functional.v.*\ndEQP-GLES3.functional.u.*\n' >"$tmp/stree.txt"
+printf '# stale rules\nS-old\tdEQP-GLES3.functional.s.*\tbad pic\t%s@2026-11-27\nS-any\tdEQP-GLES3.functional.t.*\t-\t%s@2026-11-12\nS-new\tdEQP-GLES3.functional.u.*\t-\t%s@2026-11-27\nS-pend\tdEQP-GLES3.functional.v.*\t-\tpending:item\n' \
+  "$fb" "$fb" "$fb" >"$tmp/stale.txt"
+cat >"$tmp/sn.tsv" <<T
+# rows 0-1: build $fa, run 2026-09-29/30
+# rows 2-2: build $fa, run 2026-12-01
+Fail	dEQP-GLES3.functional.s.a.one	bad picture here
+Fail	dEQP-GLES3.functional.s.a.two	other message
+NotSupported	dEQP-GLES3.functional.s.a.three	bad pic but not supported
+Fail	dEQP-GLES3.functional.t.b.four	m
+Fail	dEQP-GLES3.functional.u.c.five	m
+Fail	dEQP-GLES3.functional.v.d.six	m
+Fail	dEQP-GLES3.functional.w.e.seven	m
+T
+python3 -I "$tri" "$tmp/sn.tsv" --stale "$tmp/stale.txt" --tree "$tmp/stree.txt" --depth 3 >"$tmp/sn.md"
+grep -qx -- '- stale: 2' "$tmp/sn.md" || fail "stale: total"
+grep -qx -- '- open: 5' "$tmp/sn.md" || fail "stale: open total"
+grep -qx -- '- total: 7' "$tmp/sn.md" || fail "stale: total line"
+grep -qx -- "  - S-old: 1 (stale: expected flip on rerun ($fb))" "$tmp/sn.md" || fail "stale: message match"
+grep -qx -- "  - S-any: 1 (stale: expected flip on rerun ($fb))" "$tmp/sn.md" || fail "stale: '-' regex"
+grep -q 'S-new' "$tmp/sn.md" && fail "stale: a row built after the fix is stale"
+grep -q 'S-pend' "$tmp/sn.md" && fail "stale: a pending fix marks a row stale"
+sec=$(awk '/^## functional.s.a$/{f=1;next}/^## /{f=0}f' "$tmp/sn.md")
+grep -qx -- "- stale: expected flip on rerun ($fb): S-old 1" <<<"$sec" || fail "stale: group line"
+grep -qx -- '- open: 2' <<<"$sec" || fail "stale: message non-match and NotSupported stay open"
+grep -q '^- suggested title: `dEQP-GLES3 functional.s.a: 2 Fail' <<<"$sec" || fail "stale: title counts open rows"
+sec=$(awk '/^## functional.t.b$/{f=1;next}/^## /{f=0}f' "$tmp/sn.md")
+grep -qx -- '- suggested title: none (every row stale)' <<<"$sec" || fail "stale: all-stale group title"
+for g in u.c v.d w.e; do  # built after the fix, pending, no rule: open, no stale line
+  sec=$(awk "/^## functional.$g\$/{f=1;next}/^## /{f=0}f" "$tmp/sn.md")
+  grep -q '^- cases: 1$' <<<"$sec" || fail "stale: group $g missing"
+  grep -q '^- stale' <<<"$sec" && fail "stale: group $g has a stale line"
+done
+# --no-stale, and an input without build headers, print what they printed before
+python3 -I "$tri" "$tmp/sn.tsv" --stale "$tmp/stale.txt" --tree "$tmp/stree.txt" --depth 3 --no-stale >"$tmp/sn2.md"
+grep -qi 'stale' "$tmp/sn2.md" && fail "--no-stale still prints stale"
+grep -v '^# rows' "$tmp/sn.tsv" >"$tmp/sn3.tsv"
+python3 -I "$tri" "$tmp/sn3.tsv" --stale "$tmp/stale.txt" --tree "$tmp/stree.txt" --depth 3 >"$tmp/sn3.md"
+diff <(sed 's/sn3\.tsv/X/' "$tmp/sn3.md") <(sed 's/sn\.tsv/X/' "$tmp/sn2.md") >/dev/null || fail "no build headers: output changed"
+# a bad rule line is refused
+printf 'S-bad\tdEQP-GLES3.functional.s.*\t-\n' >"$tmp/bad.txt"
+if python3 -I "$tri" "$tmp/sn.tsv" --stale "$tmp/bad.txt" --tree "$tmp/stree.txt" >/dev/null 2>&1; then fail "stale: rule without a commit accepted"; fi
+# the real list through the built-in rules: stale and open totals, adding up
+python3 -I "$tri" "$np" >"$tmp/real_s.md"
+st=$(sed -n 's/^- stale: \([0-9]*\)$/\1/p' "$tmp/real_s.md")
+op=$(sed -n 's/^- open: \([0-9]*\)$/\1/p' "$tmp/real_s.md" | head -n1)
+[ -n "$st" ] && [ -n "$op" ] || fail "real list: no stale/open totals"
+[ $((st + op)) = "$rows" ] || fail "real list: stale $st + open $op != $rows"
+grep -qx -- "- total: $rows" "$tmp/real_s.md" || fail "real list: total line"
+
+# 7. output-budget NotSupported: the message names the refusal, a Fail row keeps RC14-mrt.
+printf '# h\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.8\tFramebuffer not supported at es3fFragmentOutputTests.cpp:1\nNotSupported\tdEQP-GLES3.functional.fragment_out.random.9\tFramebuffer not supported\nFail\tdEQP-GLES3.functional.fragment_out.random.24\tImage comparison failed\n' >"$tmp/ob.tsv"
+python3 -I "$tri" "$tmp/ob.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/ob4.tsv"
+grep -q "$(printf 'random.8\tFramebuffer.*\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: seed 8"
+grep -q "$(printf 'random.9\tFramebuffer not supported\tlegit-notsupported-pvr-output-budget$')" "$tmp/ob4.tsv" || fail "output budget: other seed"
+grep -q "$(printf 'random.24\tImage comparison failed\tRC14-mrt$')" "$tmp/ob4.tsv" || fail "output budget: Fail seed 24 keeps RC14-mrt"
+
+# 8. tree rows 7-9 (the precision matrix reruns on ab961f4e): a case with a result is
+# never RC16-resourceerror-image7, which is only for a precision case that never ran.
+PM=dEQP-GLES3.functional.shaders.builtin_functions.precision
+OR='Shader output 0 is outside acceptable range'
+{ printf '# h\n'
+  printf 'Fail\t%s.transpose.highp_fragment.mat3\t%s\n' "$PM" "$OR"
+  printf 'Fail\t%s.outerproduct.lowp_vertex.mat2x4\t%s\n' "$PM" "$OR"
+  printf 'Fail\t%s.matrixcompmult.mediump_fragment.mat3x2\t%s\n' "$PM" "$OR"
+  printf 'Fail\t%s.transpose.highp_fragment.mat4x3\t%s\n' "$PM" "$OR"
+  printf 'QualityWarning\t%s.outerproduct.highp_vertex.mat2x3\tShader output 0 has low-quality shader precision\n' "$PM"
+  printf 'Fail\t%s.matrixcompmult.lowp_fragment.mat4\tShader compilation failed at glsBuiltinPrecisionTests.cpp:4967\n' "$PM"
+  printf 'NoResult\t%s.transpose.lowp_vertex.mat3\n' "$PM"
+  printf 'Fail\t%s.sinh.highp_fragment.vec2\twrong\n' "$PM"
+  printf 'Fail\tdEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth\tImage comparison failed\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.random.27\tglDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810\n'
+} >"$tmp/r79.tsv"
+python3 -I "$tri" "$tmp/r79.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r79o.tsv" >/dev/null
+fam() { awk -F'\t' -v c="$1" '$2==c {print $4}' "$tmp/r79o.tsv"; }
+for c in transpose.highp_fragment.mat3 outerproduct.lowp_vertex.mat2x4 matrixcompmult.mediump_fragment.mat3x2 \
+    transpose.highp_fragment.mat4x3 outerproduct.highp_vertex.mat2x3; do
+  [ "$(fam "$PM.$c")" = pvr-int-outputs-past-4-regs ] || fail "rows 7-9: $c is $(fam "$PM.$c")"
+done
+[ "$(fam "$PM.matrixcompmult.lowp_fragment.mat4")" = pvr-draw-targets-3 ] || fail "rows 7-9: mat4 link refusal"
+[ "$(fam "$PM.transpose.lowp_vertex.mat3")" = RC16-resourceerror-image7 ] || fail "rows 7-9: NoResult is RC16"
+[ "$(fam "$PM.sinh.highp_fragment.vec2")" = uninvestigated-shaders-builtin-precision ] || fail "precision with a result: not RC16"
+[ "$(fam dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth)" = pvr-msaa-ds-resolve-blit ] || fail "row 2: msaa depth resolve blit"
+[ "$(fam dEQP-GLES3.functional.fragment_out.random.27)" = pvr-int-mix-past-4-regs ] || fail "row 4: random seed refused at :810"
+# the real list with its family column cleared: no precision matrix row is RC16
+awk -F'\t' 'BEGIN{OFS="\t"} /^#/{print;next} NF{print $1,$2,$3}' "$np" >"$tmp/r79real.tsv"
+python3 -I "$tri" "$tmp/r79real.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r79real4.tsv" >/dev/null
+n=$(awk -F'\t' '$2 ~ /precision\.(matrixcompmult|outerproduct|transpose)\./ && $4 == "RC16-resourceerror-image7"' "$tmp/r79real4.tsv" | wc -l)
+[ "$n" = 0 ] || fail "real list: $n precision matrix row(s) map to RC16"
+
 echo "gles3-triage-selftest: ok"

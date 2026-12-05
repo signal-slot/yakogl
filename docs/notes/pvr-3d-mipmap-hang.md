@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: the dEQP-GLES3 "GPU hang" on 3D `linear_mipmap_linear` (images 20 and 21)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `cd738b1a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #144, item `pvr-3d-hang`. Investigation only: no file under `src/` or
 `driver/` changed, and nothing ran on a board. Integration tip `cd738b1a`,
 2026-10-14.
@@ -570,6 +572,96 @@ all 30 cases of image 21 pass in under 0.05 s.
   watchdog bound plus 60 s plus the boot (about 700 s). Then a run that
   reaches the bound shows the RTI reset in its own capture, and `no_reset`
   means a reset that really never came.
+
+## 9. Host state at the origin/main tip (before the board run)
+
+Checked in the tree at the tip, before any board run of the new table.
+
+- **Native 3D textures exist, and are off by default.** Section 8's fix (a)
+  landed as `e179ad48` (NPOT level twiddle, integer and textureGrad volumes)
+  and `e90122b8` (BASE_LEVEL, MAX_LEVEL, MIN_LOD, MAX_LOD). But
+  `src/shaderc/mod.rs:339` has `PVR_NATIVE_3D_DEFAULT = 0`, so a stock image
+  still samples a 3D texture as the level-0 slice grid. Only an image built
+  with `CONFIG_DEQP_PVR_NATIVE_3D=1` (`DEQP_PVR_NATIVE_3D=1` for
+  `tools/cts/am62p-deqp-images.sh`) takes the native path.
+  `tests/pvr_native3d_sampler_words.rs` pins that path's sampler words.
+- **Host A/B.** `tools/cts/host-deqp-run.sh --native-3d=0` and `--native-3d=1`
+  on the 3D families changed no case's status; no case crashed or ran over
+  60 s.
+- **The tree.** `tools/cts/am62p-gles3-tree.txt` has 46 rows. The
+  `3d.formats` and `3d.sizes` `*_linear_mipmap_linear` cases are isolated in
+  rows 22-38 (rows 22 and 34 are the prefix images of the other `3d.formats`
+  and `3d.sizes` cases; the 15 single-case images sit between them). The old
+  images 20 and 21 map to those rows.
+
+### Board outcome at 472630df (#1285)
+
+Both arms ran on the Verdin AM62P from images built from `472630df`, with
+`uboot-mmc`, the GLES3 mustpass list, `RUN_BOUND=900` and `RETURN_BOUND=240`.
+The rows are rows 22-38 of the table. They are the same in the 46-row and
+49-row tables, because `6f58ed4b` re-split only rows 39 onward.
+
+- **Default arm.** `DEQP_PVR_NATIVE_3D` was unset, and every image reported
+  `pvr_native_3d=0`, the slice grid.
+- **Native-3D arm.** The images were built with `DEQP_PVR_NATIVE_3D=1`.
+
+"Board s" is the Zephyr uptime when dEQP finished (`dss stats before hold
+t=`). `back_after` is the runner's time from boot back to Linux. In the
+default arm, the console relay inflated it, so it is not a timing there.
+`lml` stands for `*_linear_mipmap_linear`.
+
+| row | image | content | default: P/F/NS | verdict | resets | board s | native 3D: P/F/NS | verdict | resets | back_after |
+|---:|---|---|---|---|---:|---:|---|---|---:|---:|
+| 22 | img23 | `3d.formats`, all but `lml` (60) | 0/50/10 | done | 0 | 23.9 | 50/0/10 | done | 0 | 110 s |
+| 23 | img24 | `r11f_g11f_b10f_lml` | 0/1/0 | done | 0 | 157.7 | 1/0/0 | done | 0 | 125 s |
+| 24 | img25 | `rgb10_a2_lml` | 0/1/0 | done | 0 | 272.3 | 1/0/0 | done | 0 | 89 s |
+| 25 | img26 | `rgb565_lml` | 0/1/0 | done | 0 | 272.2 | 1/0/0 | done | 0 | 93 s |
+| 26 | img27 | `rgb5_a1_lml` | 0/1/0 | done | 0 | 272.2 | 1/0/0 | done | 0 | 84 s |
+| 27 | img28 | `rgb9_e5_lml` | 0/1/0 | done | 0 | 158.3 | 1/0/0 | done | 0 | 84 s |
+| 28 | img29 | `rgba4_lml` | 0/1/0 | done | 0 | 274.4 | 1/0/0 | done | 0 | 98 s |
+| 29 | img30 | `rgba8_lml` | 0/1/0 | done | 0 | 272.1 | 1/0/0 | done | 0 | 84 s |
+| 30 | img31 | `rgba8_snorm_lml` | 0/1/0 | done | 0 | 272.5 | 1/0/0 | done | 0 | 89 s |
+| 31 | img32 | `srgb8_alpha8_lml` | 0/1/0 | done | 0 | 281.0 | 1/0/0 | done | 0 | 88 s |
+| 32 | img33 | `srgb_r8_lml` | 0/0/1 | done | 0 | 0.6 | 0/0/1 | done | 0 | 109 s |
+| 33 | img34 | `srgb_rg8_lml` | 0/0/1 | done | 0 | 0.6 | 0/0/1 | done | 0 | 90 s |
+| 34 | img35 | `3d.sizes`, all but `lml` (22) | 0/22/0 | done | 0 | 6.2 | 22/0/0 | done | 0 | 92 s |
+| 35 | img36 | `128x32x64_lml` | 0/1/0 | done | 0 | 286.6 | 1/0/0 | done | 0 | 89 s |
+| 36 | img37 | `32x64x16_lml` | 0/1/0 | done | 0 | 279.0 | 1/0/0 | done | 0 | 89 s |
+| 37 | img38 | `3x7x5_lml` | 0/1/0 | done | 0 | 261.2 | 1/0/0 | done | 0 | 84 s |
+| 38 | img39 | `4x8x8_lml` | 0/1/0 | done | 0 | 262.3 | 1/0/0 | done | 0 | 84 s |
+| **all** | | 97 mustpass cases | **0/85/12** | 17 done | **0** | | **85/0/12** | 17 done | **0** | |
+
+- **No hang in either arm.** All 34 runs ended `verdict=done` with 0 resets,
+  and no GPU recovery line appeared on any console. The goal's "images 20
+  and 21 end with 0 resets" holds in both arms.
+- **Default arm: slow and wrong.** Every supported case fails with "Image
+  verification failed". Each of the 13 supported `lml` cases takes 157 to
+  287 s of board time, about 58 min in all. This is the "slow check of a
+  wrong picture" of sections 3 to 6: the slice grid samples level 0 only and
+  has no REPEAT on R. The cost stays inside the 600 s watchdog.
+- **Native-3D arm: correct and fast.** Native 3D (section 8, fix (a):
+  `e179ad48`, `e90122b8`) removes all 85 failures. Each image runs in about
+  1.5 min from boot back to Linux, the 17 rows in about 39 minutes.
+- **NotSupported in both arms.** The 12 cases are the `srgb_r8` and
+  `srgb_rg8` formats. `GL_EXT_texture_sRGB_R8` and `GL_EXT_texture_sRGB_RG8`
+  are not claimed, which ES 3.0 allows.
+- **Beyond rows 22-38 (native-3D arm).** One extra image held
+  `texture.mipmap.3d.*` and `texture.vertex.3d.*`, 121 mustpass cases, and
+  was not in the table. It ended `done` with 0 resets: 116 Pass and 5 Fail.
+  The fails are "Image verification failed" in `texture.mipmap.3d.projected`:
+  `linear_nearest_mirror`, `nearest_linear_clamp`, `nearest_linear_repeat`,
+  `nearest_nearest_clamp` and `nearest_nearest_repeat`. Every
+  `texture.vertex.3d` case passed.
+
+What follows:
+
+- The not-pass TSV keeps the default arm, because that is the tip's
+  behaviour. The native-3D arm is only the A/B above.
+- The plan item `pvr-n3d-default` makes native 3D the default:
+  `PVR_NATIVE_3D_DEFAULT` 0 → 1 in `src/shaderc/mod.rs`. Until it lands, a
+  stock image still fails the 85 cases.
+- Once native 3D is the default, the 13 isolated `lml` images can go back
+  into the two prefix images.
 
 ## Appendix: scratch sources (not committed)
 

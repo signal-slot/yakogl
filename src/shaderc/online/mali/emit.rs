@@ -107,7 +107,9 @@ pub enum Alu {
     Imax,
     Imin,
     /// `umax` and `umin` of two 32-bit unsigned integers (`CSEL.u32.gt a,
-    /// b, a, b` and `.lt`, bifrost_compile.c:3061-3071).
+    /// b, a, b` and `.lt`, bifrost_compile.c:3061-3071). The vertex walk
+    /// makes `umax` of Mesa's `iand(ieq(a, 0), ieq(b, 0))` ->
+    /// `ieq(umax(a, b), 0)` (deqp_vs16ref_uapi_ivec3).
     Umax,
     Umin,
     /// `uadd_sat` of two 32-bit unsigned integers (`IADD.u32.saturate`,
@@ -357,7 +359,7 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 }
 
 /// The rows [`emit`] selects, each with the `bi_emit_alu` case it is.
-pub const ROWS: [(Row, &str); 101] = [
+pub const ROWS: [(Row, &str); 103] = [
     (row(Alu::Fadd, 32, 1), "nir_op_fadd: FADD.f32"),
     (row(Alu::Fmul, 32, 1), "nir_op_fmul: FMA.f32 a, b, -0.0"),
     (row(Alu::Ffma, 32, 1), "nir_op_ffma: FMA.f32"),
@@ -386,6 +388,9 @@ pub const ROWS: [(Row, &str); 101] = [
     (row(Alu::Icmp(Cmpf::Lt), 32, 1), "nir_op_ilt_pan: ICMP.s32.lt.m1"),
     (row(Alu::B2f, 32, 1), "nir_op_b2f32 as bcsel_pan(c, 1.0, 0.0): MUX.i32.int_zero 0.0, 1.0, c"),
     (row(Alu::B2f, 16, 1), "nir_op_b2f16 as bcsel_pan(i2i16(c), 1.0, 0.0): MUX.v2i16.int_zero 0, 1.0, c.h00"),
+    /* a bvec2's two lanes as floats (tools/mali/testdata/deqp_irindex_b2f16_pair:
+     * the `MUX.v2i16` opt.rs folds into its compare, `FCMP_OR.v2f16.ne.f1`) */
+    (row(Alu::B2f, 16, 2), "nir_op_b2f16 of two lanes as bcsel_pan(c, 1.0, 0.0): MUX.v2i16.int_zero 0, 1.0, c"),
     (row(Alu::Bcsel, 32, 1), "nir_op_bcsel_pan: MUX.i32.int_zero else, then, c"),
     (row(Alu::F2i, 32, 1), "nir_op_f2i32: F32_TO_S32.rtz"),
     (row(Alu::I2f, 32, 1), "nir_op_i2f32: S32_TO_F32"),
@@ -433,6 +438,7 @@ pub const ROWS: [(Row, &str); 101] = [
      * log2 b))` with `isign` lowered (gl_test's isamp, tools/mali/testdata/
      * fbload_isamp: `ivec2(gl_FragCoord.xy) / 32`) */
     (row(Alu::Imax, 32, 1), "nir_op_imax: CSEL.s32.gt a, b, a, b"),
+    (row(Alu::Umax, 32, 1), "nir_op_umax: CSEL.u32.gt a, b, a, b"),
     (row(Alu::Imin, 32, 1), "nir_op_imin: CSEL.s32.lt a, b, a, b"),
     (row(Alu::Iabs, 32, 1), "nir_op_iabs: IABS.s32"),
     (row(Alu::Ushr, 32, 1), "nir_op_ushr: RSHIFT_OR.i32 a, #0, b.b0"),
@@ -556,7 +562,7 @@ pub const ROWS: [(Row, &str); 101] = [
 /// reference that selects equal through the shader NIR and draws it
 /// (snir/select_alu_tests.rs). Their bits in a set of rows follow
 /// [`ROWS`]' ([`bit`]).
-pub const NIR_ROWS: [(Row, &str); 19] = [
+pub const NIR_ROWS: [(Row, &str); 18] = [
     /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
      * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
      * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
@@ -578,8 +584,6 @@ pub const NIR_ROWS: [(Row, &str); 19] = [
     (row(Alu::Fcos, 32, 1), "nir_op_fcos: bi_lower_fsincos_32 (FSIN_TABLE.u6, FCOS_TABLE.u6, Taylor terms)"),
     (row(Alu::Fexp2, 32, 1), "nir_op_fexp2: bi_fexp_32 of the operand by 1.0"),
     (row(Alu::Flog2, 32, 1), "nir_op_flog2: bi_flog2_32"),
-    /* an unsigned `max` (tools/mali/testdata/deqp_fclane_bcast_compare_float) */
-    (row(Alu::Umax, 32, 1), "nir_op_umax: CSEL.u32.gt a, b, a, b"),
     /* a saturating unsigned add (tools/mali/testdata/fsarith_int_div_es300) */
     (row(Alu::UaddSat, 32, 1), "nir_op_uadd_sat: IADD.u32.saturate"),
     /* an unsigned `<` (tools/mali/testdata/intuni_ifelse_uint) */
@@ -634,33 +638,44 @@ pub fn fexp2(p: &mut Prog<'_>, x: Src, log2_base: Src) -> Result<u16, MaliError>
     ins(p, Op::FexpF32, &[fixed, scale])
 }
 
-/// The fraction bits of `bi_fexp_32`'s fixed point (`bi_imm_u32(24)`).
-const EXP2_FIXED_BITS: u32 = 24;
-
-/// `bi_lower_fsincos_32`'s constants (bifrost_compile.c:2547-2549): the f32
-/// roundings of `2.0f / 3.14159f`, `-3.14159f / 2.0` and the bias that puts
-/// the argument's sixty-fourths of a quarter turn in the low bits.
-const TWO_OVER_PI: u32 = 0x3f22_f98c;
-const MPI_OVER_TWO: u32 = 0xbfc9_0fd0;
-const SINCOS_BIAS: u32 = 0x4940_0000;
-
-/// `bi_lower_fsincos_32(b, dst, x, cos)` (bifrost_compile.c:2551-2580) of
-/// the fp32 value `x`: the table argument `FMA.f32 x, 2/pi, bias`, the
-/// domain error `e`, `FSIN_TABLE.u6` and `FCOS_TABLE.u6` of the argument,
-/// `e^2 / 2` (`FMA_RSCALE.f32 e, e, -0.0, -1`), then the Taylor terms, the
-/// last but one clamped to [-1, 1], in the call order (fsarith_77_transc
-/// words 0-22; docs/notes/mali-transcendentals.md).
+/// `bi_lower_fsincos_32(dst, x, cos)` (bifrost_compile.c:2552) of the fp32
+/// value `x`: the argument's sixty-fourths of a quarter turn (`FMA.f32 x,
+/// 2/pi, bias`), the residue (`FADD.f32 -bias`, `FMA.f32 t, -pi/2, x`), the
+/// two table reads, `e * e / 2` (`FMA_RSCALE.f32`, scale -1), then the
+/// result's three instructions (deqp_arith_op_angle_sin_vs_highp words
+/// 2-10). `sin` and `cos` of one `x` (`tan`'s quotient) share everything
+/// before those three: `nir_opt_cse` of the lowered expansions, here a
+/// look-up of the instructions already made in the block
+/// (deqp_arith_op_angle_tan_vs_highp: one `FSIN_TABLE.u6`, one
+/// `FCOS_TABLE.u6`).
 pub fn fsincos(p: &mut Prog<'_>, x: Src, cos: bool) -> Result<u16, MaliError> {
+    const TWO_OVER_PI: u32 = 0x3f22_f98c;
+    const MPI_OVER_TWO: u32 = 0xbfc9_0fd0;
+    const SINCOS_BIAS: u32 = 0x4940_0000;
     let c = |bits: u32| Src::of(Idx::Const(bits));
     let neg = |s: Src| Src { neg: !s.neg, ..s };
-    let x_u6 = Src::ssa(ins(p, Op::FmaF32, &[x, c(TWO_OVER_PI), c(SINCOS_BIAS)])?);
+    let shared = |p: &mut Prog<'_>, op: Op, s: &[Src]| -> Result<Src, MaliError> {
+        let made = p.as_slice().iter().find(|i| {
+            i.op == op
+                && i.block == p.cur
+                && i.nd == 1
+                && i.clamp == 0
+                && i.ns as usize == s.len()
+                && i.src[..s.len()] == *s
+        });
+        match made.map(|i| i.dest[0].idx) {
+            Some(Idx::Ssa(v, 0)) => Ok(Src::ssa(v)),
+            _ => Ok(Src::ssa(ins(p, op, s)?)),
+        }
+    };
+    let x_u6 = shared(p, Op::FmaF32, &[x, c(TWO_OVER_PI), c(SINCOS_BIAS)])?;
     /* `FADD_IMM` once fused (opt.rs `fuse_add_imm`) */
-    let t = Src::ssa(ins(p, Op::FaddF32, &[x_u6, neg(c(SINCOS_BIAS))])?);
-    let e = Src::ssa(ins(p, Op::FmaF32, &[t, c(MPI_OVER_TWO), x])?);
-    let sinx = Src::ssa(ins(p, Op::FsinTableU6, &[x_u6])?);
-    let cosx = Src::ssa(ins(p, Op::FcosTableU6, &[x_u6])?);
-    /* e * e * 2^-1, the scale an integer source (`bi_imm_u32(-1)`) */
-    let e2h = Src::ssa(ins(p, Op::FmaRscaleF32, &[e, e, NEG_ZERO, c(0xffff_ffff)])?);
+    let t = shared(p, Op::FaddF32, &[x_u6, neg(c(SINCOS_BIAS))])?;
+    let e = shared(p, Op::FmaF32, &[t, c(MPI_OVER_TWO), x])?;
+    let sinx = shared(p, Op::FsinTableU6, &[x_u6])?;
+    let cosx = shared(p, Op::FcosTableU6, &[x_u6])?;
+    /* e * e * 2^-1, the scale an integer source */
+    let e2h = shared(p, Op::FmaRscaleF32, &[e, e, NEG_ZERO, c(0xffff_ffff)])?;
     let quad = Src::ssa(ins(p, Op::FmaF32, &[neg(e2h), if cos { cosx } else { sinx }, NEG_ZERO])?);
     let t = p.temp()?;
     let mut i = Ins::new(Op::FmaF32, &[Dest::ssa(t)], &[e, if cos { neg(sinx) } else { cosx }, quad]);
@@ -668,6 +683,9 @@ pub fn fsincos(p: &mut Prog<'_>, x: Src, cos: bool) -> Result<u16, MaliError> {
     p.push(i)?;
     ins(p, Op::FaddF32, &[Src::ssa(t), if cos { cosx } else { sinx }])
 }
+
+/// The fraction bits of `bi_fexp_32`'s fixed point (`bi_imm_u32(24)`).
+const EXP2_FIXED_BITS: u32 = 24;
 
 /// `row`'s bit in a set of [`ROWS`] and then [`NIR_ROWS`] (a program's
 /// rows drawn).
@@ -785,6 +803,10 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
          * else value, the then value, the condition */
         (Alu::B2f, 32, 1) => ins(p, Op::MuxI32, &[ZERO, ONE, s[0]])?,
         (Alu::B2f, 16, 1) => ins(p, Op::MuxV2i16, &[ZERO, ONE_F16, s[0].swz(Swz::H00)])?,
+        /* of two lanes (`vec2(bvec2(v))`): the mask whole, 1.0 in both
+         * halves; opt.rs folds it into its compare's `.f1` (deqp_irindex
+         * _b2f16_pair: `FCMP_OR.v2f16.ne.f1 r0, r0^, 0x0, 0x0`) */
+        (Alu::B2f, 16, 2) => ins(p, Op::MuxV2i16, &[ZERO, ONE_F16, s[0]])?,
         (Alu::Bcsel, 32, 1) => ins(p, Op::MuxI32, &[s[2], s[1], s[0]])?,
         /* f2i16 of a 32-bit source is the same instruction, its low half
          * the value (:3127-3135) */
@@ -839,7 +861,12 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::I2i32, 32, 1) => ins(p, Op::S16ToS32, &s[..1])?,
         /* `bi_mux_to(.., s2, s1, s0, BI_MUX_INT_ZERO)` as the 32-bit row,
          * each source's half in both (the caller's swizzle) */
-        (Alu::Bcsel, 16, 1 | 2) => ins(p, Op::MuxV2i16, &[s[2], s[1], s[0]])?,
+        (Alu::Bcsel, 16, 2) => ins(p, Op::MuxV2i16, &[s[2], s[1], s[0]])?,
+        /* one lane: the mask's low half in both where the caller selects
+         * none, a 32-bit compare's mask read by a 16-bit select (the
+         * `continue` of a kept vertex loop, deqp_vsloop2_for_dyn_conditional_continue:
+         * `MUX.v2i16 r5, r2.h00, r1.h11, r4.h00` of `ICMP_OR.u32.eq.m1 r4`) */
+        (Alu::Bcsel, 16, 1) => ins(p, Op::MuxV2i16, &[s[2], s[1], lone(s[0])])?,
         (Alu::Ffloor, 16, 2) => ins(p, Op::FroundV2f16 { round: Round::Rtn }, &s[..1])?,
         (Alu::F2i32, 32, 1) => ins(p, Op::F16ToS32, &s[..1])?,
         /* `bi_arshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0))`

@@ -62,32 +62,50 @@ runs, and its 4x image was not run again (`tools/cts/RESULTS.md`):
 The not-supported cases are features ES 2.0 does not have, or a multisample
 surface the 1x configuration lacks (`docs/es2-cts-failures.md` section C).
 
-glmark2-es2 at 800x600 runs all 33 scenes on every board, with 0 failed
-scenes and 0 GL errors. The Pi 4 and i.MX8MP scores are from main
+glmark2-es2 at 800x600 runs all 33 scenes on the AM62P, the Pi 4 and the
+i.MX8MP, with 0 failed scenes and 0 GL errors. The Pi 4 and i.MX8MP scores are from main
 `445c5653`; the AM62P's is from main `86d0b482`, which holds the PowerVR
 depth-texture fix of #40 (`tools/cts/RESULTS.md`):
 
 | Board | Score |
 | --- | --- |
-| AM62P | 467 (main `86d0b482`, 2026-10-28; 461 at `445c5653`, 2026-10-20) |
+| AM62P | 489 (main `61b58efb`, 2026-12-03; 467 at `86d0b482`) |
 | Raspberry Pi 4 | 193 (`445c5653`, 2026-10-20) |
 | i.MX8MP | 42 (`445c5653`, 2026-10-20) |
+
+The Verdin iMX95 (Mali-G310, under Zephyr, 800x600 on its X12 LVDS panel)
+has a score (46) over 32 of the 33 scenes: terrain is left out, because its
+shaders are refused and glmark2 then crashes the image with no end line
+(`tools/cts/RESULTS.md`, "Mali: Verdin iMX95 glmark2-es2"). It has its own
+table because `tools/website-check.sh` compares the first one with the web
+site's figures:
+
+| Board (Zephyr) | Score |
+| --- | --- |
+| Verdin iMX95 | 46 (main `45cc999e`, 2026-12-03; 32 scenes: 27 ran, 5 refused by the online compiler; terrain has no end line) |
 
 Each scene's picture value and frame time are recorded on all three boards
 (`tools/cts/glmark2-pictures.txt`, columns `am62p`, `pi4` and `imx8mp`, 33
 scenes each from this commit; `tools/cts/RESULTS.md`). No scene is black. The
 AM62P's scenes were looked at on its panel through a camera at `bc43ea09`, and
 the `86d0b482` run's pictures match those in 28 of 33 scenes. The other 5 are
-animated scenes, sampled at a different frame count. The Pi 4 and i.MX8MP pictures are judged
-by value only. The slow scenes are terrain, shadow and refract: on the AM62P
+animated scenes, sampled at a different frame count. The Pi 4's pictures have
+since been looked at by eye, without a camera, from the image's own frame
+dumps: 33 of 33 right (`docs/notes/pi4-glmark2-pictures-by-eye.md`, recorded
+in `d1e77916`). Only the i.MX8MP's pictures are judged by value only for now
+(#17). The slow scenes are terrain, shadow and refract: on the AM62P
 terrain takes 91 ms a frame, mostly GL-call time on the CPU, while shadow
 and refract take 10.6 and 37.1 ms since #40 (353 and 376 before). On the
-Pi 4, terrain takes 179 ms (shadow 7.3, refract 18.7). On the i.MX8MP they run
+Pi 4 terrain takes about 34.5 ms a frame at main `bdd2ba1c` (shadow about
+7.3 ms, refract about 17.2 ms); terrain took 179.26 ms at `445c5653` and
+161.79 at `c4af4917`, and is no longer a slow scene there (#1209,
+`docs/notes/pi4-slow-terrain.md`). On the i.MX8MP they run
 at 1 to 2 FPS. The i.MX8MP's other scenes are capped by a wait for the panel's
 VSYNC on every frame (`docs/notes/imx8mp-frame-floor.md`).
 
 The Slint sample (`examples/slint/`) is kept working on the boards but is no
-row of `tools/cts/RESULTS.md`; no run of it is recorded there.
+row of the common set; its runs on the NanoPC-T6 and the Verdin iMX95 are
+recorded in `tools/cts/RESULTS.md`.
 
 `tools/cts/RESULTS.md` has the current board results and `tools/cts/STATUS.md`
 the summary in Japanese. Commit hashes cited from before the first public

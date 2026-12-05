@@ -2,18 +2,494 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Verdin iMX95 on Mallow: the picture from Zephyr
 
-Status: design (2026-11-20; the display fixed 2026-11-21), host reading
-only. No i.MX 95 display code exists and nothing here was run on a board.
-The board is fixed by the owner: a Toradex Verdin iMX95 module on a Toradex
-Mallow carrier, with a **Toradex Capacitive Touch Display 10.1" DSI on the
-Mallow's X4 (MIPI DSI) connector** and no LVDS panel on X12 (owner,
-2026-11-21; U1). The goal is the
-other boards' screen path on it: a Zephyr image puts a GPU-rendered picture
-on a display, with the console beside it, in the product form (U-Boot starts
-Zephyr, no Linux before it). This note names the display hardware, what the
-Mallow puts behind it, three routes in the order the house method takes them
-(adopt, cold, none), the cold DSI path in enough detail to implement it
-(section 4(b)), the board checks, and what is still open.
+Status: design (2026-11-20), the board's display fixed by the owner on
+2026-11-24, the board's own Linux read on 2026-11-25. Both cold paths are
+implemented and host-tested. **The X12 LVDS path comes up from Zephyr on the
+board and, since the Force_Disable stop, comes down: `display down: 0`**
+(board session 7, 2026-12-01, origin/main 19ad0c3c4, which carries
+vi95-force-disable-fix as 2c46ac282; "Session 7" below; records
+`20261201-1844-triangle-19ad0c3c` and `20261201-1846-gl_test-panel-19ad0c3c`
+under `records/verdin-imx95/`, gitignored). Session 9 (2026-12-01, origin/main 6be494d5) repeated both runs with the same result; its records `20261201-2200-triangle-6be494d5` and `20261201-2200-gl_test-panel-6be494d5` pass `tools/cts/imx95-redact-check.py --check`. Up to session 6 (d6a14ec3) it
+did not come down. The rest of this paragraph and the next ones are that
+history. First seen 2026-11-27, main 70a3f06f, images started from U-Boot
+with `ext4load` and `go` (records `20261127-1520-triangle-70a3f06f` and
+`20261127-1523-gl_test-panel-70a3f06f`): `examples/triangle` prints
+`verdin_imx95: display up: 1280x800 XRGB8888 ... pixel clock 71100000 Hz
+(DISP level 3), FrameGen0 in sync after 49800 us`, reads every pixel back
+(`triangle: PASS`), and the camera sees the triangle through its 60 s hold.
+`gl_test` with `CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY=y` passes 50 of 50 cases,
+then puts its colour bars on the panel (`gl_test: panel: OK`,
+`gl_test: PASS`), which the camera sees lit. The down fails in both images
+with `Display(NotStopped(FgStatus { fgenable: 0, fgensts: 1, fgchstat: 257
+}))` and `display down: -5`. It failed the same way at 472630df, before
+7790a11e moved the FrameGen0 stop ahead of the LDB clock gate, so the LDB
+clocks were not the cause (U28). The down returns early, so the LDB PLL and
+the display domain are not turned off by it; the PSCI reset follows, and the
+board returns to Linux.
+
+Two fixes for it were tried on the board and did not clear it: the FrameGen0
+stop ahead of the LDB clock gate (7790a11e) and the `FGSLR` shadow token
+after `FGENABLE` = 0 (e10f44b8); `NotStopped(fgensts: 1)` stayed. The stop
+budget was about two frames (33 ms) where Linux waits up to 1 s. The stop now
+waits up to 1 s (`display::STOP_WAIT_US`, `dpu::wait_stopped` in 100 us
+steps) and reads `FGTIMESTAMP` (frame index 31:14, line index 13:0) when the
+wait starts and ends. At 3dbc4ac9 the down waited for SeqComplete0 in the
+common-control `IRQ_INTERRUPTSTATUS0` (DPU + 0x102C) and timed out on the
+board after 1 s (`SeqTimeout`, that word 0x000d8018: bits 18 and 19, never
+20; record `20261128-0030-triangle-3dbc4ac9`), and it returned before the
+frame counter was read. Since 152eebf4c the down waits where Linux's
+`dpu95_crtc_disable` does: bit 20 of `DISPIRQ0_INTERRUPTSTATUS0` (DPU +
+0x38102C), enabled and cleared in that block, `FGENABLE` = 0 with no `FGSLR`
+token. Both waits of the down (the sequence complete, then `FGENSTS`) read
+`FGTIMESTAMP` when they start and end. On the board the down still returned
+-116 (`SeqTimeout`) with `FGENSTS` 0x1, and the console cut the long error
+lines. **Board session 4 (2026-11-30, main de7ba37b, records
+`20261130-1920-triangle-de7ba37b` and `20261130-1935-gl_test-panel-de7ba37b`)**:
+the bring-up and the pictures hold (`triangle: PASS`; `gl_test: all: 0 of 50
+cases failed`, `display up`, `gl_test: panel: OK`, the camera sees the
+triangle and the colour bars), and the down fails the same way in both
+images: `no SeqComplete0 in 1000000 us`, `FGENABLE 0 FGENSTS 0x1`, `frame
+counter 3620 -> 3680 (60 frames)`, `moving: FrameGen0 still runs frames`
+(gl_test: 1808 -> 1868), `DPU+0x2B0008 FGSTCTRL 0x00000001`, `DPU+0x201C`
+and `DPU+0x2020` both 0, `DISPIRQ0 LOCKSTATUS 0x0: unlocked`,
+`INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)`, and `DISPIRQ0
+INTERRUPTSTATUS0 0x000d8018`, the same word as the common-control
+`COMCTRL 0x000d8018`; then `display down: -116 after 0 flip(s)` with "the LDB
+and the power stay on". So FrameGen0 keeps running at the panel's 60 Hz after
+`FGENABLE` = 0: the disable is not taken (U28). Every line the down prints is now under 100 characters
+(`board::verdin_imx95_lvds::DIAG_LINE_MAX`), one value group per line. Either
+failure prints (`log_stop_wait`): `X12: <no SeqComplete0 | FrameGen0 still
+running> after N us (P polls)`, `X12: FGENABLE e FGENSTS s`, `X12: DISPIRQ0
+INTERRUPTSTATUS0 0x...`, `X12: frame counter A -> B (K frames)`, `X12:
+<frozen: the pixel clock is dead | moving: FrameGen0 still runs frames>`,
+`X12: FGTIMESTAMP start 0x... (frame A line L)`, `X12: FGTIMESTAMP end 0x...
+(frame B line M)`, `X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x...`, `X12:
+DPU+0x2020 EXTDST0_STATIC 0x...`, `X12: DPU+0x2B0008 FGSTCTRL 0x...`; the
+caller's last line is `X12: the down stopped: <SeqTimeout | NotStopped> (the
+wait: lines above)`. On success: `LVDS down: SeqComplete0 after N us (P
+polls)`, `LVDS down: frame A -> B, FGENSTS stopped`, then `X12: FrameGen0
+stopped after N us (P polls)`, `X12: frame counter A -> B`, `X12: FGTIMESTAMP
+0x... -> 0x...`.
+
+The DISPIRQ0 lock: before the block is written the down reads
+`DISPIRQ0_LOCKSTATUS` (DPU + 0x381004; hal_nxp `PERI_DISPLAY_SEERIS.h`:
+LockStatus bit 0, PrivilegeStatus bit 4, FreezeStatus bit 8; `LOCKUNLOCK` at
+0x381000 is write-only and never read), and it reads
+`DISPIRQ0_INTERRUPTENABLE0` back after enabling bit 20. It prints `X12:
+DISPIRQ0 LOCKSTATUS 0x...: <unlocked | locked>[, frozen]` and `X12: DISPIRQ0
+INTERRUPTENABLE0 0x... (wrote 0x00100000)` before FrameGen0 is stopped, and
+again as the last lines of a timeout's report. Linux never writes the
+`LOCKUNLOCK` key (NXP `dpu95-core.c` touches the block only at
+`INTERRUPTENABLE`, `INTERRUPTCLEAR` and `INTERRUPTSTATUS`), so a locked block
+is left locked and three error lines say so: that it is locked, that the
+`INTERRUPTCLEAR0`/`ENABLE0` writes are not taken, and that a SeqComplete0
+seen may be stale or never show. An unlocked block whose enable does not read
+back gets its own line. On the board (session 4, 2026-11-30) the block read
+unlocked and the enable read back as written.
+
+**The FrameGen0 disable fix (vi95-fgdisable-fix, after session 4).** Session
+4 read `DPU+0x2020 EXTDST0_STATIC 0x00000000`: ExtDst0 was never made the
+display master. NXP's Linux (`dpu95.h:44` `EXTDST_MASTER`, `dpu95-core.c`
+`dpu95_dm_extdst0_master`, lf-6.12.y df24f942) and NXP's U-Boot
+(`imx95_dpu.c:297`, `:791`, lf_v2025.04 99518e6b) both write 0x8000 there
+and 0 at `DOMAINMASK_SEERIS_DISPLAY_STATIC` (+0x201C) before FrameGen0
+starts. vi95-fgdisable-study found that, without the master bit, nothing
+latches `FGENABLE` = 0. `FGENABLE` is not a shadowed word: Linux, U-Boot and
+the i.MX 8 DPU driver write it alone. The down's register order already
+matched `dpu95_crtc_disable`. Since this fix, `dpu::configure` writes both
+words right after ExtDst0's domain mask (`DPU_Init`), so the X4 path gets
+them too. The board up no longer writes them itself (b1b0bab3 did), and
+`dpu::stop` is `FGENABLE` = 0 alone: e10f44b8's `FGSLR` token is gone. The
+up and the down also read the DomainMask block's lock,
+`DOMAINMASK_MASKLOCKSTATUS` (DPU + 0x2004; same bits as DISPIRQ0's;
+`MASKLOCKUNLOCK` at 0x2000 is write-only and never read). Right after the
+disable write, the down reads `FGENABLE`, `FGENSTS` and `FGSTCTRL` and prints
+them on one line. The DISPIRQ0 window is the right one: Linux maps it at DPU
++ 0x381000, and the shared 0x000d8018 decodes as stream 0's per-frame events
+in both blocks, not as an alias (vi95-dispirq0-alias-study, from the
+sources; not checked on the board).
+
+What session 5 should print for the down (`I:`/`E:` level prefixes left
+out). On success:
+
+```
+verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)
+verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop
+verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)
+verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL 0x00000001
+verdin-imx95 LVDS down: waiting up to 1000000 us for SeqComplete0
+verdin-imx95 LVDS down: polling DISPIRQ0 at DPU+0x38102c bit 20
+verdin-imx95 LVDS down: SeqComplete0 after N us (P polls)       (N up to a frame, ~17000)
+verdin-imx95 LVDS down: frame A -> B, FGENSTS stopped
+verdin-imx95 X12: frame counter stopped: frame F over 50000 us
+verdin-imx95 X12: FrameGen0 stopped after N us (P polls)
+verdin-imx95 X12: frame counter A -> B
+verdin-imx95 X12: FGTIMESTAMP 0x... -> 0x...
+verdin_imx95: display down: 0 after N flip(s)
+```
+
+The `after the disable` line may read `FGENSTS 0x0` if the frame ended
+between the write and the read. Before this, the up prints `X12: DOMAINMASK
+MASKLOCKSTATUS 0x0: unlocked` and `X12: EXTDST0_STATIC 0x00008000
+DISPLAY_STATIC 0x00000000 after the write`.
+
+On failure, the line that decides is `EXTDST0_STATIC ... before the stop`:
+
+- `EXTDST0_STATIC 0x00000000` with `X12: ExtDst0 is not the display master:
+  the disable will not latch`: the master write was not taken. A `DOMAINMASK
+  MASKLOCKSTATUS 0x1: locked` line and `X12: DOMAINMASK is locked: its writes
+  (the master bit) are not taken` say why. That is not a failure of the fix:
+  next, unlock the block or find what locked it.
+- `after the disable FGENABLE 1 ...` with `X12: FGENABLE still reads 1: the
+  disable write was not taken`: the `FGENABLE` write itself was dropped.
+- `EXTDST0_STATIC 0x00008000` and `FGENABLE 0`, and still `no SeqComplete0
+  in 1000000 us: COMCTRL 0x...`, then `log_stop_wait`'s lines with `moving:
+  FrameGen0 still runs frames`, `X12: frame counter NOT stopped: frame A ->
+  B in 50000 us`, `X12: the down stopped: SeqTimeout (the wait: lines
+  above)`, and `display down: -116`: the master bit was not enough. The
+  study's candidates 2 to 4 come next (U28).
+
+**Board session 5 (2026-12-01, main f3c96af4, records
+`20261201-0223-triangle-f3c96af4` and `20261201-0225-gl_test-panel-f3c96af4`,
+started from U-Boot with `ext4load` and `go`): the third outcome, the master
+bit was not enough.** The bring-up and the pictures hold: `triangle: PASS`
+with `display up` and the camera seeing the triangle; `gl_test: all: 0 of 50
+cases failed`, `display up`, `gl_test: panel: OK`, `gl_test: PASS`, and the
+camera sees the lit colour bars. The up reads `DOMAINMASK MASKLOCKSTATUS 0x0:
+unlocked` and `EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 after the
+write`, and the down reads the same `before the stop`. `FGENABLE` reads 0
+right after the disable (`after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL
+0x00000001`), yet FrameGen0 runs on in both images: `no SeqComplete0 in
+1000000 us: COMCTRL 0x000d8018`, `FGCHSTAT 0x1`, `frame counter 3621 -> 3681
+(60 frames)` (gl_test: 1809 -> 1869), `moving: FrameGen0 still runs frames`,
+`frame counter NOT stopped: frame 3686 -> 3689 in 50000 us`, `DISPIRQ0
+INTERRUPTSTATUS0 0x000d8018`, then `the down stopped: SeqTimeout` and
+`display down: -116 after 0 flip(s)`; the LDB PLL and the display domain stay
+on until the PSCI reset, after which the board boots its Linux. So the master
+bit is written and read back, the `FGENABLE` write reads back as 0, and the
+generator still does not stop (U28).
+
+**The stop ladder (vi95-stop-ladder, after session 5).** Four board
+sessions each tried one variant. The down now tries every remaining
+candidate in one image and names the one that stops FrameGen0. Step 0 is
+the Linux disable as before (`FGENABLE` = 0, SeqComplete0 polled in
+DISPIRQ0), with its wait cut to 200 ms
+(`board::verdin_imx95_lvds::SEQ_COMPLETE_BUDGET_US`, twelve frames). After
+it, and after each later step, the down reads `FGTIMESTAMP`'s frame index,
+waits 50 ms (`FRAME_CHECK_US`, three frames at 60 Hz), and reads it again.
+The verdict is the counter: `frozen` if it stood, `moving` if it ran. A
+SeqComplete0 alone does not decide. The steps add up (step n runs with the
+writes of the steps before it still in place), in this order
+(`dpu::StopStep::LADDER`, `dpu::stop_step`; sources in the commit and on each
+variant). The line numbers are from the branch tips of NXP's linux-imx
+lf-6.12.y and uboot-imx lf_v2025.04 as read on 2026-12-01. They are not
+the df24f942 and 99518e6b this note cites elsewhere, and the line numbers
+may differ between the two:
+
+| n | name | writes (console form) | source |
+|---|---|---|---|
+| 0 | `linux` | `FGENABLE` = 0 (`FGEN=0`) | Linux `dpu95_crtc_disable` (`dpu95-crtc.c:459`), U-Boot `imx95_dpu_remove` (`imx95_dpu.c:1028`) |
+| 1 | `token` | `FGENABLE` = 0, `FGSLR.ShdTokGen` (`FGEN=0 SLR`), with the master bit already set | Linux sends the token right before `FGENABLE` = 1 (`dpu95-crtc.c:432-433`); the board tried it only without the master bit (e10f44b8) |
+| 2 | `shden-off` | `FGSTCTRL.ShdEn` cleared, `FGENABLE` = 0 (`SHDEN=0 FGEN=0`) | Linux sets `ShdEn` (`dpu95_fg_hw_init`, `dpu95-framegen.c:373-377`); U-Boot never writes `FGSTCTRL` (`imx95_dpu.c:785-830`) |
+| 3 | `pipeline` | ExtDst0 `PIXENGCFG` `Sync_Trigger`, DomainBlend0 `CONTROLTRIGGER.ShdTokGen`, `FGSLR.ShdTokGen` (`ED0TRIG DB0TOK SLR`) | Linux's order around `FGENABLE` = 1 (`dpu95-crtc.c:430-432`), and its `atomic_flush` trigger to a disabled CRTC (`:399-408`); U-Boot `imx95_dpu.c:821-822` |
+| 4 | `seq-trigger` | ExtDst0 `PIXENGCFG` `trigger_sequence_complete`, bit 4 (`ED0TRIG=0x10`) | defined by Linux (`dpu95-extdst.c:31`), U-Boot (`imx95_dpu.c:190`) and the header; written by neither driver |
+| 5 | `force-disable` | `FGSTCTRL.Force_Disable` (bit 30) set, `FGENABLE` = 0 (`FORCEDIS=1 FGEN=0`) | the header only (`PERI_DISPLAY_SEERIS.h` 1e91007b, no text); written by neither driver |
+
+The order goes from what Linux does at the disable, to what NXP's two
+drivers write around FrameGen0, to what only the header names. Step 0's
+200 ms plus six 50 ms windows is 500 ms, within the 1 s budget
+(`STOP_LADDER_BUDGET_US`). The FrameGen0 offsets and bits were checked
+against the header and against Linux's and U-Boot's: FrameGen0 at DPU +
+0x2B0000, `FGSTCTRL` +0x8 (`ShdEn` bit 0, `Force_Disable` bit 30),
+`FGENABLE` +0x8C (`FgEn` bit 0), `FGSLR` +0x90 (`ShdTokGen` bit 0),
+`FGENSTS` +0x94, `FGTIMESTAMP` +0x98 (frame index 31:14). All are right, so
+no regs change was needed. The first frozen step ends the ladder; the
+steps after it are not written. Only then are `FGENSTS` waited for, the
+LDB's clocks gated (0x1E), and stream 0, the LDB PLL and DISPLAY turned off.
+If no step freezes the counter, no LDB register is written and the down
+returns -116 (`SeqTimeout`), as before (c1).
+
+What session 6 should print for the down (`I:`/`E:` prefixes left out; A, B
+are frame indexes, which move about 3 in a 50 ms window at 60 Hz). Every
+outcome starts the same:
+
+```
+verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)
+verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop
+verdin-imx95 LVDS down: FGENABLE 0 (no FGSLR token)
+verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL 0x00000001
+verdin-imx95 LVDS down: waiting up to 200000 us for SeqComplete0
+verdin-imx95 LVDS down: polling DISPIRQ0 at DPU+0x38102c bit 20
+verdin-imx95 LVDS down: no SeqComplete0 in 200000 us: COMCTRL 0x000d8018
+```
+
+(or `LVDS down: SeqComplete0 after N us (P polls)` in place of the last
+line). Then one line per step tried, each `moving` until the one that
+stops it:
+
+```
+X12: stop step 0 linux: FGEN=0; EN 0 STS 1 ST 0x1; A->A+3 moving
+X12: stop step 1 token: FGEN=0 SLR; EN 0 STS 1 ST 0x1; A->A+3 moving
+X12: stop step 2 shden-off: SHDEN=0 FGEN=0; EN 0 STS 1 ST 0x0; A->A+3 moving
+X12: stop step 3 pipeline: ED0TRIG DB0TOK SLR; EN 0 STS 1 ST 0x0; A->A+3 moving
+X12: stop step 4 seq-trigger: ED0TRIG=0x10; EN 0 STS 1 ST 0x0; A->A+3 moving
+X12: stop step 5 force-disable: FORCEDIS=1 FGEN=0; EN 0 STS 1 ST 0x40000000; A->A+3 moving
+```
+
+`ST` is `FGSTCTRL` read back after the window: 0x1 until step 2 clears
+`ShdEn`, then 0x0, and 0x40000000 once step 5 set `Force_Disable` (a value
+that does not change says the write was not taken).
+
+- **Step k stops it** (k = 0 to 5): step k's line ends `B->B frozen`, and
+  then:
+
+  ```
+  X12: FrameGen0 stopped by step k <name>
+  verdin-imx95 LVDS down: frame A -> B, FGENSTS stopped
+  verdin-imx95 X12: FrameGen0 stopped after N us (P polls)
+  verdin-imx95 X12: frame counter B -> B
+  verdin-imx95 X12: FGTIMESTAMP 0x... -> 0x...
+  verdin_imx95: display down: 0 after N flip(s)
+  ```
+
+  No step after k is printed. The LDB PLL and DISPLAY are off.
+- **Step k freezes the counter but `FGENSTS` stays 1**: `LVDS down: frame
+  A -> B, FGENSTS running`, `log_stop_wait`'s report headed `X12: FrameGen0
+  still running after 1000000 us (10001 polls)`, `X12: the down stopped:
+  NotStopped (the wait: lines above)`, `display down: -5`. The LDB is down;
+  the LDB PLL and DISPLAY stay on.
+- **No step stops it** (all six `moving`):
+
+  ```
+  verdin-imx95 LVDS down: no stop step froze FrameGen0
+  verdin-imx95 LVDS down: FGCHSTAT 0x...
+  verdin-imx95 LVDS down: the LDB and the power stay on
+  verdin-imx95 X12: no SeqComplete0 after 200000 us (2001 polls)
+  verdin-imx95 X12: FGENABLE 0 FGENSTS 0x1
+  verdin-imx95 X12: DISPIRQ0 INTERRUPTSTATUS0 0x000d8018
+  verdin-imx95 X12: frame counter A -> A+12 (12 frames)
+  verdin-imx95 X12: moving: FrameGen0 still runs frames
+  verdin-imx95 X12: FGTIMESTAMP start 0x... (frame A line L)
+  verdin-imx95 X12: FGTIMESTAMP end 0x... (frame A+12 line M)
+  verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x00000000
+  verdin-imx95 X12: DPU+0x2020 EXTDST0_STATIC 0x00008000
+  verdin-imx95 X12: DPU+0x2B0008 FGSTCTRL 0x00000001
+  verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked
+  verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)
+  verdin-imx95 X12: the down stopped: SeqTimeout (the wait: lines above)
+  verdin_imx95: display down: -116 after 0 flip(s)
+  ```
+
+  If SeqComplete0 was seen but no step froze the counter, the report is
+  headed `X12: SeqComplete0 but no stop after N us (P polls)`. `FGSTCTRL`
+  in that report is the word read when step 0's wait ended, before the
+  ladder wrote it.
+
+The step lines (no `verdin-imx95 ` prefix, so they fit) and every other line
+are under 100 characters (`DIAG_LINE_MAX`). The host tests check this with
+the widest values.
+
+**Board session 6 (2026-12-01, main d6a14ec3, records
+`20261201-0833-triangle-d6a14ec3` and `20261201-0835-gl_test-panel-d6a14ec3`,
+started from U-Boot with `ext4load` and `go`): `FGSTCTRL.Force_Disable`
+stops FrameGen0, and the ladder's frozen test misses it.** The bring-up and
+the pictures hold: `triangle: PASS` with `display up` and the camera seeing
+the triangle; `gl_test: all: 0 of 50 cases failed`, `display up`,
+`gl_test: panel: OK`, `gl_test: PASS`, and the camera sees the lit colour
+bars. The down printed, in the triangle image (gl_test the same, frames
+1821 to 1839):
+
+```
+E: X12: stop step 0 linux: FGEN=0; EN 0 STS 1 ST 0x1; 3633->3636 moving
+E: X12: stop step 1 token: FGEN=0 SLR; EN 0 STS 1 ST 0x1; 3637->3640 moving
+E: X12: stop step 2 shden-off: SHDEN=0 FGEN=0; EN 0 STS 1 ST 0x0; 3640->3643 moving
+E: X12: stop step 3 pipeline: ED0TRIG DB0TOK SLR; EN 0 STS 1 ST 0x0; 3644->3647 moving
+E: X12: stop step 4 seq-trigger: ED0TRIG=0x10; EN 0 STS 1 ST 0x0; 3647->3650 moving
+E: X12: stop step 5 force-disable: FORCEDIS=1 FGEN=0; EN 0 STS 0 ST 0x40000000; 3650->3651 moving
+E: verdin-imx95 LVDS down: no stop step froze FrameGen0
+E: verdin-imx95 LVDS down: FGCHSTAT 0x0
+```
+
+then `X12: FGENABLE 0 FGENSTS 0x0`, `the down stopped: SeqTimeout` and
+`display down: -116 after 0 flip(s)`; the LDB PLL and the display domain
+stay on until the PSCI reset, after which the board boots its Linux. Steps
+0 to 4 ran three frames in each 50 ms window with `FGENSTS` 1. Step 2's
+`ST 0x0` shows `ShdEn` was cleared, so the shadow was not what kept
+FrameGen0 running. Step 5 is different: its `ST 0x40000000` shows the
+`Force_Disable` write was taken, `FGENSTS` read 0 at the end of its window,
+`FGCHSTAT` read 0x0 (no sync), and the counter moved one frame, not three.
+That is FrameGen0 finishing the frame it was in and stopping. The ladder
+calls a step `frozen` only if the counter did not move at all, so it
+judged step 5 `moving` and wrote no LDB register (c1 held). No
+SeqComplete0 came in any image (`INTERRUPTSTATUS0` 0x000d8018). So c3 is
+still open on the board, but the step that stops FrameGen0 is now known:
+step 5, `FGSTCTRL.Force_Disable` with `FGENABLE` = 0 (U28).
+
+**The Force_Disable stop (vi95-force-disable-fix, after session 6).** The
+ladder is gone from the down (`dpu::StopStep`, `stop_ladder` and the
+200 ms SeqComplete0 wait removed); its step 5 is the down's one stop.
+This replaces vi95-down-fgslr-fix (95f312f6), which kept the ladder and
+accepted step 5 by an `ended` window and a second frozen one; neither ran
+on the board. `dpu::stop` sets `FGSTCTRL.Force_Disable` (bit 30) by read-modify-write,
+keeping the word's other bits (`ShdEn` stays 1: session 6's step 5 ran with
+`ShdEn` already cleared by step 2, so this is the one difference from what
+the board showed), then writes `FGENABLE` = 0. `dpu::configure` clears the
+bit with the other `FGSTCTRL` fields it sets (0x1 after it), so a
+`display up` after a down starts FrameGen0 again (host test: up, down, up,
+down). The X4 path's `display::stop` uses the same `dpu::stop`. The down,
+in order:
+
+1. the backlight off; `DISPIRQ0_LOCKSTATUS` read, a stale SeqComplete0
+   cleared and the event enabled in DISPIRQ0, `INTERRUPTENABLE0` read back;
+   the DomainMask lock and ExtDst0's master bit read back (all as before);
+2. `FGSTCTRL` |= `Force_Disable`, `FGENABLE` = 0 (`dpu::stop`), and
+   `FGENABLE`, `FGENSTS`, `FGSTCTRL` read back at once;
+3. the wait (`dpu::wait_halted`, up to `display::STOP_WAIT_US`, 1 s):
+   `FGENSTS` polled every 100 us, the frame index read at the end of every
+   50 ms window (`dpu::STOP_WINDOW_US`, `FRAME_CHECK_US`). FrameGen0 is
+   stopped when `FGENSTS` reads 0, or when the frame index did not move
+   over a window after the first; the first window is never judged by the
+   counter, since the frame in flight ends in it. A == B in the first
+   window decides nothing;
+4. `DISPIRQ0_INTERRUPTSTATUS0` (read at the end of the wait) reported as
+   `SeqComplete0 seen` or `not seen`, cleared if seen, the event masked;
+   nothing waits for it;
+5. only once FrameGen0 was judged stopped: the LDB (PHYs, mapper, then
+   `LVDS_PHY_CLOCK_CONTROL` 0x1E), then `display::stop` (the pixel link
+   off, `dpu::stop` again, `FGENSTS` waited for, LDBPLL, LDBPLL_VCO,
+   DISPLAY). c1 holds: the host tests pin `Force_Disable`, `FGENABLE` 0
+   and the read that judged the stop before the first LDB write.
+
+What session 7 should print for the down (`I:`/`E:` prefixes left out; A,
+B frame indexes). Every outcome starts:
+
+```
+verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)
+verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked
+verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop
+verdin-imx95 LVDS down: FGSTCTRL Force_Disable, FGENABLE 0
+verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL 0x40000001
+verdin-imx95 LVDS down: waiting up to 1000000 us for FGENSTS 0 or a still counter
+verdin-imx95 LVDS down: SeqComplete0 not seen
+```
+
+(`FGENSTS 0x0` in the `after the disable` line if the frame ended between
+the write and the read; `SeqComplete0 seen` if bit 20 came.)
+
+- **Success** (expected: one frame, about 17 ms, as session 6's step 5):
+
+  ```
+  verdin-imx95 X12: FrameGen0 stopped after N us (P polls): FGENSTS 0
+  verdin-imx95 X12: frame counter A -> B
+  verdin-imx95 X12: FGTIMESTAMP 0x... -> 0x...
+  verdin_imx95: display down: 0 after N flip(s)
+  ```
+
+  **Session 7 printed this outcome** in both images (2026-12-01, origin/main
+  19ad0c3c4, md5 of each image checked at the U-Boot prompt). triangle, after
+  its 60 s hold: `after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL
+  0x40000001`, `SeqComplete0 seen`, `FrameGen0 stopped after 12100 us (122
+  polls): FGENSTS 0`, `frame counter 3621 -> 3622`, `display down: 0 after 0
+  flip(s)`. gl_test (50 of 50, then the colour bars for 30 s): the same
+  `after the disable` line, `SeqComplete0 seen`, `FrameGen0 stopped after
+  0 us (1 polls): FGENSTS 0`, `frame counter 1809 -> 1809`, `display down: 0
+  after 0 flip(s)`. No `NotStopped`, `SeqTimeout` or `FgRunning` anywhere.
+  The console has no line of its own for the LDB PLL and DISPLAY. The 0 says
+  they are off: `display::stop` returns 0 only after the SCMI disables of
+  LDBPLL and LDBPLL_VCO, the DISPLAY power-off and its read-back as OFF
+  (`display_power::power_off`). SeqComplete0 came this time. Session 6's
+  step 5 ran with `ShdEn` cleared and saw none; why it now comes was not
+  studied. Both images then
+  reset by PSCI and the board returned to Linux.
+
+  N up to about 17000 and B = A or A + 1. `: counter still` in place of
+  `: FGENSTS 0` (N 100000, P 1001) says `FGENSTS` stayed 1 while the
+  counter stood over the second window; the LDB then goes down and
+  `display::stop`'s own `FGENSTS` wait follows, which may fail as below.
+  The LDB PLL and DISPLAY are off after `display down: 0`.
+- **FrameGen0 not stopped** (`FGENSTS` 1 and the counter moving in every
+  window for 1 s; for example the bit not taken, `FGSTCTRL 0x00000001` in
+  the `after the disable` line with `X12: FGSTCTRL Force_Disable reads 0:
+  the write was not taken`, or the bit needing `ShdEn` cleared):
+
+  ```
+  verdin-imx95 LVDS down: FrameGen0 not stopped: the LDB and the power stay on
+  verdin-imx95 LVDS down: FGCHSTAT 0x...
+  verdin-imx95 X12: FrameGen0 still running after 1000000 us (10001 polls)
+  verdin-imx95 X12: FGENABLE 0 FGENSTS 0x1
+  verdin-imx95 X12: DISPIRQ0 INTERRUPTSTATUS0 0x000d8018
+  verdin-imx95 X12: frame counter A -> A+K (K frames)
+  verdin-imx95 X12: moving: FrameGen0 still runs frames
+  verdin-imx95 X12: FGTIMESTAMP start 0x... (frame A line L)
+  verdin-imx95 X12: FGTIMESTAMP end 0x... (frame A+K line M)
+  verdin-imx95 X12: DPU+0x201C SEERIS_DISPLAY_STATIC 0x00000000
+  verdin-imx95 X12: DPU+0x2020 EXTDST0_STATIC 0x00008000
+  verdin-imx95 X12: DPU+0x2B0008 FGSTCTRL 0x40000001
+  verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked
+  verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)
+  verdin-imx95 X12: the down stopped: FgRunning (the wait: lines above)
+  verdin_imx95: display down: -116 after 0 flip(s)
+  ```
+
+  No LDB register is written; the LDB PLL and DISPLAY stay on until the
+  PSCI reset. K about 60 at 60 Hz.
+- **Stopped, then `display::stop`'s `FGENSTS` wait fails** (only after
+  `counter still`): `log_stop_wait`'s report headed `X12: FrameGen0 still
+  running after 1000000 us (10001 polls)` with `frozen: FrameGen0 or its
+  pixel clock stopped`, then `X12: the down stopped: NotStopped (the wait:
+  lines above)` and `display down: -5`. The LDB is down; the LDB PLL and
+  DISPLAY stay on.
+
+Every line is under 100 characters (`DIAG_LINE_MAX`; host-tested with the
+widest values).
+
+**The board** (owner, 2026-11-24; this replaces the statement of
+2026-11-21 the X4 work was built on): a Toradex Verdin iMX95 module ("Toradex
+Verdin iMX95 WB", 8 GB) on a Toradex Mallow carrier with a **Toradex
+Capacitive Touch Display 10.1" LVDS on the Mallow's X12 (native LVDS)
+connector**; nothing on X4. The board's Linux confirms it (section 6, "What
+the board showed": `card0-LVDS-1` connected and enabled, 1280x800, the LVDS
+panel overlay applied).
+
+- **X12 LVDS, this board's path** (section 4(b')): `soc::imx95::ldb` (the
+  LDB and LVDS PHY 0) with the shared `soc::imx95::{display_power, display,
+  dpu}` (the LDB PLL over SCMI, the engine clock select, the interleaver, the
+  DPU's one plane), and `board::verdin_imx95_lvds` (the order, the backlight
+  on TPM5 channel 0 with its enable on GPIO5_IO04), behind `yd_imx95_lvds_up`
+  / `_flip` / `_down` (`ffi::imx95_lvds`). Host tests: the steps in their
+  order against the mock System Manager and the display model, the
+  refusals, the LDB PLL arithmetic, and the register state after the
+  bring-up against the board's Linux dump through the allow list
+  (`soc::imx95::lvds_tests`, `board::verdin_imx95_lvds_tests`). The Verdin's
+  board layer shows `examples/triangle`'s window with it by default
+  (`driver/zephyr/lib/board/verdin_imx95/verdin_imx95_lvds.c`,
+  `CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X12_LVDS`), built by the gate's Verdin
+  iMX95 row.
+- **X4 DSI, kept** (section 4(b)): `soc::imx95::{dsi_power, combo_phy, dsi}`
+  and `board::verdin_imx95_{dsi, display}` behind `yd_imx95_display_*`,
+  selectable with `CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X4_DSI`, its tests
+  unchanged. Not this board's setup.
+
+What was read on the board (2026-11-25, the owner's session, under the
+module's own Linux, read only): the day-one checks M1-M4 (section 6) and
+the golden dump of the running LVDS panel
+(`driver/docs/imx95-display-dump-linux.txt`). Our Zephyr images ran on the
+board the same week (the SCMI, GPU identity, firmware, watchdog probes and
+`gl_test` on read-back, `docs/standalone-boot.md`), none of them with the
+display.
+
+The goal is the other boards' screen path on it: a Zephyr image puts a
+GPU-rendered picture on a display, with the console beside it, in the
+product form (U-Boot starts Zephyr, no Linux before it). This note names the
+display hardware, what the Mallow puts behind it, three routes in the order
+the house method takes them (adopt, cold, none), both cold paths in enough
+detail to implement them (sections 4(b) and 4(b')), the board checks with
+what they returned, and what is still open.
 The overall i.MX 95 pre-study is a separate note; this one is the display
 only.
 
@@ -233,30 +709,34 @@ What the Verdin iMX95 brings to the Verdin edge connector:
 
 | Mallow connector | Signals | What sits between the SoC and it | I2C | What the SoC must drive | Source |
 |---|---|---|---|---|---|
-| X12 LVDS, Hirose DF13 40-pin; X13 touch (FFC 10-pin). **Not this board's setup** (nothing on X12) | `LVDS_1_A` = Verdin pins 88-114 = **LVDS0**; `LVDS_1_B` = pins 118-144 = LVDS1; backlight PWM pin 35 (Verdin 16, `PWM_2`), enable pin 37 (Verdin 46); +12 V backlight through jumper JP1 | **nothing**: native LVDS, no bridge | touch only (the panel needs none) | DPU, interleaver, LDB, LVDS PHY 0, LDB PLL; TPM5 PWM and one GPIO for the backlight | `MAL:` 2.9.3, Tables 16-17, pages 24-25; `V95:` Table 23 |
-| X4 MIPI DSI, Würth 687134149022 34-pin FFC (Toradex "Simple MIPI DSI"). **This board: the Toradex Capacitive Touch Display 10.1" DSI** | `DSI_1` clock and 4 lanes (pins 2-15), `GPIO_10_DSI` (pin 17, "display is OFF when the signal is Low", pull-up on the display), `PWM_3_DSI` (18, 10K to GND), `GPIO_9_DSI` (19, from the display), `I2C_DSI` (20/21 = Verdin 55/53, 1.8K to 1.8 V), `DSI_RESET_CON#` (22 = Verdin 42), 1.8/3.3/5 V | the display carries a **TI SN65DSI83** DSI-to-LVDS bridge and a Riverdi RVT101HVDNWC00-B LVDS panel (Toradex's 7" DSI display the same bridge with an RVT70HSLNWCA0) | SN65DSI83 at 0x2C and the touch controller (Ilitek ILI2132) at 0x41, both on `I2C_2_DSI` (LPI2C3) | DPU, interleaver, pixel link, DW MIPI DSI, combo PHY, then the bridge over I2C; `GPIO_10_DSI` and `GPIO_9_DSI` sit on the module's I/O expander (section 4(b)) | `MAL:` 2.9.1, Table 14, pages 22-23; `tdx:imx95-verdin-panel-cap-touch-10inch-dsi.dtso:32-60,86-125`, `tdx:imx95-verdin-panel-cap-touch-7inch-dsi.dtso:33` |
+| X12 LVDS, Hirose DF13 40-pin; X13 touch (FFC 10-pin). **This board: the Toradex Capacitive Touch Display 10.1" LVDS** (owner, 2026-11-24; Linux's `card0-LVDS-1`) | `LVDS_1_A` = Verdin pins 88-114 = **LVDS0**; `LVDS_1_B` = pins 118-144 = LVDS1; backlight PWM pin 35 (Verdin 16, `PWM_2` = pad GPIO_IO06, TPM5 channel 0), enable pin 37 (Verdin 46, `I2S_2_D_OUT` = pad XSPI1_DATA4, GPIO5_IO04); +12 V backlight through jumper JP1 | **nothing**: native LVDS, no bridge | touch only (the panel needs none; X13, out of scope) | DPU, interleaver, LDB, LVDS PHY 0, LDB PLL; TPM5 PWM and one GPIO for the backlight | `MAL:` 2.9.3, Tables 16-17, pages 24-25; `V95:` Table 23; pads hal_nxp `fsl_iomuxc.h` (MIMX9596) `IOMUXC_PAD_GPIO_IO06__TPM5_CH0`, `IOMUXC_PAD_XSPI1_DATA4__GPIO5_IO_BIT4` |
+| X4 MIPI DSI, Würth 687134149022 34-pin FFC (Toradex "Simple MIPI DSI"). **Not this board's setup** since 2026-11-24 (the owner's statement of 2026-11-21 had the Toradex Capacitive Touch Display 10.1" DSI here; under Linux nothing answers on `I2C_2_DSI`) | `DSI_1` clock and 4 lanes (pins 2-15), `GPIO_10_DSI` (pin 17, "display is OFF when the signal is Low", pull-up on the display), `PWM_3_DSI` (18, 10K to GND), `GPIO_9_DSI` (19, from the display), `I2C_DSI` (20/21 = Verdin 55/53, 1.8K to 1.8 V), `DSI_RESET_CON#` (22 = Verdin 42), 1.8/3.3/5 V | the display carries a **TI SN65DSI83** DSI-to-LVDS bridge and a Riverdi RVT101HVDNWC00-B LVDS panel (Toradex's 7" DSI display the same bridge with an RVT70HSLNWCA0) | SN65DSI83 at 0x2C and the touch controller (Ilitek ILI2132) at 0x41, both on `I2C_2_DSI` (LPI2C3) | DPU, interleaver, pixel link, DW MIPI DSI, combo PHY, then the bridge over I2C; `GPIO_10_DSI` and `GPIO_9_DSI` sit on the module's I/O expander (section 4(b)) | `MAL:` 2.9.1, Table 14, pages 22-23; `tdx:imx95-verdin-panel-cap-touch-10inch-dsi.dtso:32-60,86-125`, `tdx:imx95-verdin-panel-cap-touch-7inch-dsi.dtso:33` |
 | X14 HDMI | fed from the Verdin `HDMI_1` pins | nothing, and the module leaves those pins unconnected | | **dead with this module** | `MAL:` 2.9.2, Table 15, pages 23-24; `V95:` Table 8 |
 
 So the Mallow has no HDMI with this module, and the owner's board takes its
-picture from **X4**: the Toradex 10.1" DSI display, whose chain Toradex's
-overlay `imx95-verdin-panel-cap-touch-10inch-dsi.dtso` names (DPU, pixel
-link, interleaver channel 0, DW MIPI DSI, SN65DSI83, panel-lvds; section
-4(b) takes it apart). X4 is a Toradex "Simple MIPI DSI" FFC, so the display
-plugs in directly; the "DSI Display Adapter" the overlay's header mentions is
-for the Development Board's and Dahlia's Samtec connector (`:5-8`).
+picture from **X12**: the Toradex 10.1" LVDS display, the shortest path to a
+picture, with no bridge, no I2C, no DSI PHY and one power domain (section
+4(b') takes it apart). The X4 path (the 10.1" DSI display through an
+SN65DSI83, Toradex's `imx95-verdin-panel-cap-touch-10inch-dsi.dtso`;
+section 4(b)) was built for the owner's statement of 2026-11-21 and is kept;
+X4 is a Toradex "Simple MIPI DSI" FFC, so such a display plugs in directly
+(the "DSI Display Adapter" the overlay's header mentions is for the
+Development Board's and Dahlia's Samtec connector, `:5-8`).
 
-X12, for the record (not this board's setup): it would have been the
-shortest path to a picture, with no bridge, no I2C, no DSI PHY and one power
-domain. Toradex's overlay for it (`imx95-verdin-panel-cap-touch-10inch-lvds.dtso`,
+X12, this board: Toradex's overlay for it (`imx95-verdin-panel-cap-touch-10inch-lvds.dtso`,
 "carrier boards with a Toradex standard LVDS display connector (e.g.,
 Mallow)", `:3-6`) names the whole chain: panel 1280x800 at 71.1 MHz, VESA
 24-bit (`:34-62`); DPU, pixel link, interleaver channel 0, LDB channel 0,
 LVDS PHY 0 (`:65-106,126-137`); LDBPLL_VCO 2,986.2 MHz and LDBPLL 497.7 MHz
 ("LDBPLL_VCO = 6 * 7 * pixelclk, LDBPLL = 7 * pixelclk", `:80-83`);
 backlight `PWM_2` on TPM5 and enable `I2S_2_D_OUT` (GPIO5_IO04) (`:22-32`).
-The pixel link enabled there is questioned upstream: Liu Ying (NXP) says the
-pixel link belongs only to the DSI path (dri-devel RFC thread, 2026-07-06);
-U5 below. On the DSI path the pixel link is certainly used (section 4(b)).
+The board's Linux runs exactly that (2026-11-25: the clocks, the LVDS CSR,
+FrameGen0 at 1440 x 823 total, `platform/42500000.pwm` channel 0 with
+inverse polarity; section 6). The pixel link enabled there is questioned
+upstream: Liu Ying (NXP) says the pixel link belongs only to the DSI path
+(dri-devel RFC thread, 2026-07-06); the board's Linux has it valid and
+enabled under the LVDS panel (U5). On the DSI path the pixel link is
+certainly used (section 4(b)).
 
 Mainline's Mallow file enables `I3C2`, `LPI2C3` and `LPI2C4` and puts only a
 temperature sensor (0x4F) and the carrier EEPROM (0x57) on `I2C_1`
@@ -287,9 +767,10 @@ needs no adapter; it is also the one path validated by the upstream port
 | `ip::adv7535` | the STM32MP257F-DK | no (NXP's EVK adapter only) |
 | `ip::lcdifv3`, `ip::samsung_dsim`, `ip::cdns_dsi`, `ip::ti_dss7` | i.MX8MP, AM62P | no: different controller and DSI host |
 | LT8912B | none in the tree | only for the DSI-to-HDMI adapter, which does not fit the Mallow's X4 |
-| an LPI2C, a PCAL6416A and a TPM PWM driver | none in Rust (`ip::stm32_i2c`, `ip::imx_pwm` are other blocks) | needed: LPI2C3 for the bridge, LPI2C2 for the module's I/O expander that holds the bridge enable, TPM6 for the backlight (section 4(b)). The bridge driver already reaches I2C and GPIOs through `Env::i2c_write`, `i2c_write_read`, `gpio_set` (`driver/rust/src/env.rs:54-55`, served by the C side), so Zephyr's own LPI2C, PCA-series GPIO and TPM drivers would do, if they build for this A55 board (U19) |
+| an LPI2C, a PCAL6416A and a TPM PWM driver | none in Rust (`ip::stm32_i2c`, `ip::imx_pwm` are other blocks) | LPI2C3 for the bridge, LPI2C2 for the module's I/O expander that holds the bridge enable, TPM6 for the backlight (section 4(b)). The bridge driver reaches I2C and GPIOs through `Env::i2c_write`, `i2c_write_read`, `gpio_set` (`driver/rust/src/env.rs:54-55`, served by the C side): Zephyr's `nxp,lpi2c` and PCA-series GPIO (`nxp,pcal6416`) drivers serve them on this A55 board (U19, answered by the build); the TPM PWM is ours (`ip::tpm_pwm`) |
 
-The X12 LVDS path would have needed no bridge code; the X4 path reuses the
+The X12 LVDS path needs no bridge code (new: `soc::imx95::ldb`, about 170
+lines, and the board module with the backlight); the X4 path reuses the
 bridge and the DSI host and adds the combo D-PHY.
 
 ## 3. What exists upstream, and what U-Boot leaves
@@ -336,6 +817,13 @@ Who could leave one on the Mallow:
 | Linux (Toradex's 6.18 BSP with the overlay `imx95-verdin-panel-cap-touch-10inch-dsi.dtbo`), then a crash kexec into Zephyr | yes, if the board runs that kernel with that overlay applied | the T6's development route (`driver/docs/nanopc-t6-display.md`, 2(a)); the crash path skips the drivers' shutdown, so the DPU keeps scanning; the logical machine is not reset (section 1). Needs kexec and a crash reservation in that kernel (U8) |
 | mainline Linux | no (no driver) | |
 
+**(a) cannot run on the board's image** (2026-11-25, M3): Toradex's
+Reference Multimedia Image 7.8.0 (kernel 6.6.157-7.8.0) has
+`# CONFIG_KEXEC is not set` and `# CONFIG_CRASH_DUMP is not set`, so there is
+no crash kexec to keep the panel running into Zephyr (U8). Its Linux does
+drive the X12 panel, so the golden dump, (a)'s main value, came from M4's
+reads instead (section 6). (a) would need a kernel of our own build: not proposed.
+
 Needs: a SCMI transport only to read the DISPLAY domain state first; no
 clock or power change. Size: small, as on the T6: a reader of a dozen
 registers, a pattern, a read-back. Value: it gives the golden dump (the
@@ -344,10 +832,13 @@ camera-side CSRs, DW host, and the bridge's I2C registers) that the cold path
 is checked against, and it settles the points where NXP's two sources
 disagree (U13-U16). It is development only; it is not the product.
 
-### (b) Cold: X4 DSI from Zephyr (the product form)
+### (b) Cold: X4 DSI from Zephyr (kept; not this board's setup since 2026-11-24)
 
-Everything below is for the owner's display: the Toradex Capacitive Touch
-Display 10.1" DSI on X4, as Toradex's overlay
+Implemented for the owner's statement of 2026-11-21 and kept, selectable
+(`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X4_DSI`); its shared steps (SCMI, the
+display CSR, the interleaver, the DPU) are the X12 path's too. Everything
+below is for the Toradex Capacitive Touch Display 10.1" DSI on X4, as
+Toradex's overlay
 `tdx:imx95-verdin-panel-cap-touch-10inch-dsi.dtso` (cited `dsi.dtso:N`)
 describes it. Register maps are hal_nxp's BSD headers; the sequences are
 hal_nxp's `fsl_mipi_dsi.c` (BSD-3, cited `fsl_mipi_dsi.c:N`), Zephyr's
@@ -522,7 +1013,7 @@ steps inside it):
 | Step | What | Registers | Permissive source |
 |---|---|---|---|
 | 1 | SCMI: power DISPLAY (13) and CAMERA (3) on; read perf DISP (12) and CAM (11) (ODV expected); VIDEOPLL1_VCO 3,360 MHz, VIDEOPLL1 420 MHz; DISP1PIX parent VIDEOPLL1, 70 MHz; MIPIPHYCFG and MIPIPHYPLLREF parent 24M, 24 MHz; MIPIPHYPLLBYPASS parent VIDEOPLL1; enable DISP1PIX, 66, 67, 68, LPI2C2/3, TPM6 | (SCMI) | `firmware::scmi` + MU transport + CLOCK_PARENT_SET |
-| 2 | Expander: `GPIO_10_DSI` output low (bridge in reset, display off) for at least 10 ms; backlight PWM at 0 | PCAL6416A over LPI2C2; TPM6 | (U19) |
+| 2 | Expander: `GPIO_10_DSI` output low (bridge in reset, display off) for at least 10 ms; backlight PWM at 0 | PCAL6416A over LPI2C2; TPM6 | Zephyr's `gpio_pca_series.c` (U19) |
 | 3 | Display CSR: `DSIP_CLK0_SEL` 0 (CCM); interleaver control `Mode` 0 (bypass) | 0x4B010000, 0x4B010004 | `PERI_DISPLAY_BLK_CTRL_DISPLAYMIX.h` |
 | 4 | Pixel interleaver channel 0, as for LVDS | `PERI_DISPLAY_INTERLEAVER.h:411-421` | |
 | 5 | DPU configured, not started: one plane, LayerBlend1 over ConstFrame0, ExtDst0, DomainBlend0, FrameGen0 1280 x 800 in 1404 x 840 | `PERI_DISPLAY_SEERIS.h` | `fsl_dpu.c`; `display_socionext_dpu.c:256-327` |
@@ -542,41 +1033,84 @@ the board layer for the bridge, the expander and the PWM (about 150), and
 host tests for the PLL search and the CSR values, with both sources' values
 as cases. The DW host and the bridge are already ours.
 
-### (b') Cold: X12 LVDS from Zephyr (not this board's setup)
+### (b') Cold: X12 LVDS from Zephyr (this board; the product form)
 
-Kept for a board with an LVDS panel on X12; nothing below is on the owner's
-path except steps shared with the DSI path (SCMI, display CSR, interleaver,
-DPU).
-
-The list, in the order U-Boot's and hal_nxp's sequences agree on
+The owner's display since 2026-11-24: the Toradex Capacitive Touch Display
+10.1" LVDS on X12. Implemented in Rust from hal_nxp's BSD headers (the
+`PERI_LDB.h` block is generated into `soc::imx95::regs::ldb` with the
+others, `tools/hal-nxp/gen_regs.py`) and `fsl_ldb.c` / `fsl_dpu.c`, its
+values checked against the board's Linux dump (section 6). The order, in
+the sequence U-Boot's and hal_nxp's agree on
 (`tub:drivers/video/nxp/imx/imx95_dpu.c:880-1006`;
 `hal:mcux/mcux-sdk-ng/drivers/ldb_1/fsl_ldb.c:33-95`;
-`z:drivers/display/display_socionext_dpu.c:256-327`):
+`z:drivers/display/display_socionext_dpu.c:256-327`), with the LDB placed
+where the DSI side's steps are (after the DPU is configured, before
+FrameGen0 starts), and what the code writes:
 
-| Step | Block | Registers (BSD header) | Permissive sequence | GPL cross-check (lines) |
+| Step | What | Values (the dump's, where it has the word) | Code |
+|---|---|---|---|
+| 1 | SCMI as AP-NS: DISPLAY (13) on and read back; the DISP level read (ODV, 3); LDBPLL_VCO (37) 2,986,200,000 Hz and LDBPLL (38) 497,700,000 Hz (CLOCK_RATE_SET, flags 0), both enabled, LDBPLL read back and divided by 7: 71,100,000 Hz. DISP1PIX (80) is not sent (Linux: 24 MHz, no user); DISPAPB/AXI/OCRAM never (section 1) | the dump's clocks | `display_power::power_on`, `PixelSource::LdbPll`, `ldb_rates` |
+| 2 | display CSR: `DSIP_CLK0_SEL` = 2 (LVDS PLL Div/7), interleaver control 0 (bypass) | +0x0 = 0x2, +0x4 = 0 | `display::prepare` (`CLK_SEL_LDB`) |
+| 4 | interleaver channel 0: `SW_RST` pulse (10 µs), CTRL 0x600 (HSYNC, VSYNC active low, DE high, RGB) | CTRL 0x600, SWRST 0, ICTRL 0 | `display::prepare` |
+| 5 | the DPU's one plane (FetchLayer0 into LayerBlend1 over ConstFrame0, ExtDst0, DomainBlend0, FrameGen0), configured, not started; the panel's timing as FrameGen0 holds it, no DSI quirk: H 1280 + 60 + 40 + 60 = 1440, V 800 + 7 + 9 + 7 = 823, 59.99 Hz (`display::VERDIN_LVDS_10INCH`, U24) | HTCFG1 0x059F0500, HTCFG2 0x80630027, VTCFG1 0x03360320, VTCFG2 0x800F0008, the fetch words | `dpu::configure` with `dpu::Form::Hal` (U22) |
+| 5' | pixel link 0 valid, then enable (as Linux has it; `Route::Lvds { pixel_link: false }` leaves it off, U5) | +0x8 = 0x3 | `display::prepare` |
+| 3 | the LDB: `LVDS_PHY_CLOCK_CONTROL` 0x14 (channel 1's serializer and DI1's mapper gated, U4), the pixel mapper 0x00082221 (channel 0 to DI0, 24 bit, SPWG, DI0 HSYNC and VSYNC active low, `VSYNC_ADJ_EN`), LVDS PHY 0 "disabled" (0x7) for 100 ms, then 0x1075 (`fsl_ldb.c`'s final word); PHY 1 not touched | 0x14, 0x00082221, 0x1075, 0 | `ldb::up` with `ldb::Form::Linux` |
+| 5'' | FrameGen0 enabled, `PrimSyncStat` waited for (100 ms) | FGENABLE 1, FGCHSTAT 0x100 | `display::start` |
+| 6 | the backlight: TPM5's clock (154) enabled and read over SCMI; TPM5 channel 0 edge-aligned **low-true** (CnSC 0x24), 150 Hz, 119/255 (Linux: period 6,666,667 ns, duty 3,111,111 ns, polarity inverse, brightness 4 of 7); then GPIO5_IO04 high (RGPIO PSOR, then PDDR); the pads GPIO_IO06 (TPM5_CH0) and XSPI1_DATA4 (GPIO5_IO04) from the board devicetree | Linux's pwm | `board::verdin_imx95_lvds::backlight_on`, `ip::tpm_pwm` (`Pwm::low_true`) |
+
+Down: the enable low, the PWM stopped, TPM5's clock off. Then FrameGen0 is
+stopped as in Linux's `dpu95_crtc_disable` with the one write the board
+needs (Status, "The Force_Disable stop"): SeqComplete0 enabled in DISPIRQ0,
+`FGSTCTRL.Force_Disable` set and `FGENABLE` = 0 (`dpu::stop`, no `FGSLR`
+token; ExtDst0 is the display master, which `dpu::configure` set), then up
+to 1 s for `FGENSTS` 0 or a frame counter that stands over a 50 ms window
+after the first (`dpu::wait_halted`; its frame ends only on the LDB's
+clock). SeqComplete0 is reported, not waited for. After that the LDB's
+PHYs and mapper go off and every gate is set (0x1E), then the pixel link
+goes off, then LDBPLL and LDBPLL_VCO, then DISPLAY. If FrameGen0 does not
+stop, no LDB register is written, the power stays on, and the down returns
+`FgRunning` (-116). The board has not yet confirmed that the down completes
+(U28; session 7). The host tests pin the order, the two writes, the
+judgement, no LDB write before it, the up/down/up restart, and the
+not-stopped path (`board::verdin_imx95_lvds_tests`,
+`soc::imx95::display_tests`).
+
+**Where the sources disagree and what the code does** (the rule: the dump
+settles a value when it is a fact of this board's wiring or of what Linux
+runs that our path is meant to equal; where two values may both work and
+the dump shows only one, hal_nxp's is the default and the other is a named,
+tested option):
+
+| What | hal_nxp | the dump (Linux) | Code | Settled by |
 |---|---|---|---|---|
-| 1 | SCMI as agent AP-NS: DISPLAY (13) on, which runs DISPAPB, DISPAXI and DISPOCRAM (not ours to switch, section 1; perf DISP at ODV); LDBPLL_VCO (37) 2,986.2 MHz, LDBPLL (38) 497.7 MHz for 71.1 MHz, both enabled | (SCMI) | `repo:driver/rust/src/firmware/scmi.rs` codec; a new MU transport | `nxp:imx95.dtsi:2696-2703`; `tdx:...10inch-lvds.dtso:80-83`; permissions `tsm:` (section 1) |
-| 2 | display CSR: engine 0 clock select = LDB PLL / 7; interleaver control | `PERI_DISPLAY_BLK_CTRL_DISPLAYMIX.h:408-415,430-468` | | `ml:clk-imx95-blk-ctl.c:226-251`; `tub:imx95_dpu.c:595-598` |
-| 3 | LVDS CSR: PHY clock divider, the four clock gates (U4), LDB control (channel 0 to DI0, 24 bit, SPWG or JEIDA, sync polarities, `VSYNC_ADJ_EN`), LVDS PHY 0 enable | `PERI_LDB.h:408-412` and its field masks | `fsl_ldb.c:33-95` (96 lines) | `nxp:imx95-ldb.c` (578), `phy-fsl-imx8mp-lvds.c` (317); `tub:imx95-ldb.c` (551) |
-| 4 | pixel interleaver channel 0: reset, polarities, format | `PERI_DISPLAY_INTERLEAVER.h:411-421` | | `nxp:imx95-pixel-interleaver.c:24-43,84-147` (402); `tub:` (283) |
-| 5 | DPU: one plane (FetchLayer0 or FetchYUV0), LayerBlend1 over ConstFrame0, ExtDst0, DomainBlend0, FrameGen0 timing and kick, shadow loads, FrameGen enable, wait for `PrimSyncStat` | `PERI_DISPLAY_SEERIS.h` | `fsl_dpu.c` (`dpu_1`, 4,918 lines for the whole DPU; the one-plane subset Zephyr uses is about 120 lines of calls, `display_socionext_dpu.c:256-327`) | `tub:imx95_dpu.c` (1,082); `nxp:dpu95/` (about 8,400 lines without the blitter, LD and other SoCs) |
-| 6 | backlight: TPM5 PWM on `PWM_2`, GPIO5_IO04 high | (TPM, GPIO) | | `tdx:...10inch-lvds.dtso:22-32` |
+| LDB channel 1, PHY 1, sync polarities, `VSYNC_ADJ_EN`, clock gates | `LDB_Init` routes channel 1 to DI0 too (mapper 0x2A5), enables PHY 1 (0x1075), sets only DI0's VSYNC polarity, never writes the gates | channel 0 only, PHY 1 off, both polarities, `VSYNC_ADJ_EN`, ch1/DI1 gated | **the dump's** (`ldb::Form::Linux`, the default); `ldb::Form::HalInit` is `LDB_Init` from reset, tested | the dump (one panel on channel 0 is this board's wiring) |
+| FrameGen0 primary kick | (vtotal, htotal) = (823, 1440) | (800, 1281) | **hal's** (`dpu::Form::Hal`); `dpu::Form::Linux` reproduces the dump | U22 |
+| FrameGen0 secondary kick | enabled at the primary's point | disabled (0x00F00140, not written) | hal's; Linux's in `Form::Linux` | U22 |
+| panic mode and colour | white with test pattern (6), white | constant colour (1), green 0x000FFC00 | hal's; Linux's in `Form::Linux` (only seen in a FIFO panic) | U22 |
+| FetchLayer0 `BURSTBUFFERMANAGEMENT` | the whole word 0x1010 (`SetMaxBurstLength`, `CombinerTimeout` 0) | 0x1FE7F010 (63 and 255; the unused FetchYUV0 reads the same, likely the reset value) | hal's; 0x1FE7F010 in `Form::Linux` | U22 (the probe `imx95_lvds_ids` reads the reset value) |
+| FetchLayer0 `LAYERPROPERTY0.AlphaConstEnable0` | not written | set (0x80000200) | hal's; set in `Form::Linux` | U22 |
+| pixel link 0 under LVDS | (no LVDS pixel-link code) | valid and enabled (0x3) | **the dump's** (on); `Route::Lvds { pixel_link: false }` tested | U5 |
+| display CSR +0x14..+0x1C | +0x14 is reserved in the header; AXCACHE and QOS are not written by `fsl_dpu.c` | 0x1A150A00, 0x00330303, 0x33 | not written | U27 |
 
-Not needed for X12: the pixel link (U5), the DSI host and combo PHY, the
-CAMERA domain, any I2C. Not needed for a first picture: the irqsteer (poll
-`FGCHSTAT`), the signature unit.
+Every word of the dump the path writes equals the dump with `Form::Linux`
+on both (the buffer's address aside), and with the defaults the words that
+differ are exactly the rows above (host test
+`with_the_defaults_the_words_that_differ_are_the_named_options_and_the_allow_list_covers_them`;
+the allow list `driver/docs/imx95-display-allow.txt` names their bits).
+The dumped words the path does not write at all are listed in the test
+`the_dumped_words_the_path_does_not_write_are_these` (reset values or
+Linux's own: the display CSR's +0xC..+0x20, FetchYUV0, the FrameGen0 skew
+regulation and interrupt words, Signature0, the status words).
 
-Expected size, on the AM62P and i.MX8MP precedents, shared with the DSI
-path: a register module generated from hal_nxp as `regs.rs` is today (new
-header list in the generator), about 600 lines of Rust for the DPU one-plane
-path, about 300 for the MU transport and the SCMI calls, a board layer, and
-host tests against the golden dump; LVDS only: about 200 for LDB, PHY and
-interleaver. One more open choice:
-vendoring `fsl_dpu.c`/`fsl_ldb.c` unmodified under `third_party/` and calling
-them, as the AM62P vendors TI's Zephyr DSI driver
-(`driver/docs/am62p-display-cold.md`, "Documents"), against writing the
-subset in Rust from the header. The house rule (`docs/source-form.md`)
-allows either; the Rust subset is smaller than the 4,918-line driver.
+Not needed for X12: the DSI host and combo PHY, the CAMERA domain, any I2C.
+Not needed for a first picture: the irqsteer (poll `FGCHSTAT`), the signature
+unit (the proof reads it, U7).
+
+Size, as built: `soc::imx95::ldb` 170 lines; the LVDS route in `display`,
+`display_power` and `dpu` about 150; `board::verdin_imx95_lvds` 220;
+`ffi::imx95_lvds` 400 with its tests; `verdin_imx95_lvds.c` 140; host tests
+about 750 lines. hal_nxp's `fsl_dpu.c`/`fsl_ldb.c` are not vendored: the
+Rust subset follows them (`docs/source-form.md` allows either).
 
 The same vendoring choice applies to hal_nxp's `fsl_mipi_dsi.c` (1,317
 lines) on the DSI path; there the Rust host already exists, so only the
@@ -611,7 +1145,9 @@ From the BSD header, all readable by the image: `FGENABLE` and `FGENSTS`
 (the FrameGen runs), `FGCHSTAT.PrimSyncStat` (the primary channel is in
 sync), `FGTIMESTAMP` read twice (frames advance), FetchLayer0's address,
 stride and size read back equal to our buffer, the control words equal to
-the golden dump. On the DSI path also: `COMBO_PHY_TEST_MODE_STATUS.phy_lock`
+the golden dump. On the LVDS path also: the LVDS CSR's four words read
+back after the start (`Up::ldb`, the dump's 0x14, 0x00082221, 0x1075, 0). On
+the DSI path also: `COMBO_PHY_TEST_MODE_STATUS.phy_lock`
 and the DW host's `PHY_STATUS` (lock, lanes in stop state or HS), its
 `INT_ST0/1` and `VID_PKT_STATUS` (no FIFO errors), and the bridge's
 `PLL_EN_STAT` and `IRQ_STAT` (0xE5: no SoT, ECC, CRC or sync error once
@@ -629,38 +1165,35 @@ capture device for this panel.
 ## 5. Recommendation
 
 1. **(c) from day one**: the GPU bring-up and its sign-off do not depend on
-   the display.
-2. **The day-one reads (section 6)**, which say whether the board's Linux
-   drives the X4 display and read the values NXP's two sources disagree on.
-3. **(a) by crash kexec, if M1-M2 show Toradex's kernel driving the DSI
-   display**: a few days, and it yields the golden dump (DPU, CSRs, DW host,
-   bridge) and a working reference link. Skip it otherwise; it is not worth
-   building a Linux setup for. The M4 reads alone already give most of the
-   dump.
-4. **(b) cold on X4** from hal_nxp's headers and drivers, with
-   `ip::dw_mipi_dsi`, a new combo D-PHY `Phy` and `ip::sn65dsi8x`, checked
-   against the dump: the product form, signed off with U-Boot starting the
-   image.
+   the display. Done on the board on 2026-11-25: `gl_test` 50 of 50 on
+   read-back, display off (`docs/standalone-boot.md`).
+2. **The day-one reads (section 6)**: done on 2026-11-25; Linux drives the
+   X12 LVDS panel, the golden dump is recorded, and (a) cannot run on this
+   image (no kexec).
+3. **(b') cold on X12**, implemented and host-tested against the dump: the
+   next board session runs the probe `imx95_lvds_ids` (the X12 path's
+   identity before the cold run, U22 and U26-U27), then `examples/triangle`
+   with the board layer's default output, X12. The product form is signed off
+   with U-Boot starting the image (the `go` route works on this board,
+   `docs/standalone-boot.md`).
+4. **(b) on X4** stays in the tree, selectable, for a DSI display.
 
-Why DSI on X4: it is the owner's display (2026-11-21); X12 is empty and X14
-is dead on this module. The DSI path costs more than LVDS would have (a
-second power domain, the combo D-PHY and its PLL, the bridge and the expander
-over two I2C buses), but the DW host and the bridge driver are ours already
-and the i.MX8MP runs the same panel through the same bridge family. Why cold
-rather than a U-Boot that lights the panel: Toradex's U-Boot does not, and
-carrying our own U-Boot build for it is the cost the T6 note refused.
-Toradex's System Manager configuration (section 1) leaves the order as it
-was: our agent holds every domain, clock and block the X4 path needs
-(DISPLAY and CAMERA, the video PLL, DISP1PIX, the MIPI PHY clocks, MIPI_DSI,
-MIPI_PHY, LPI2C2/3, LPTPM6, GPIO5 and their pins), and nothing between Linux
-and our image (a crash kexec) or between U-Boot and our image (`go`) turns
-the display off.
+Why LVDS on X12: it is the owner's display (2026-11-24) and the shortest
+path: one power domain, the LDB PLL, the LDB and one PHY, no bridge, no
+I2C. Why cold rather than a U-Boot that lights the panel: Toradex's U-Boot
+does not (its `dm tree` shows no video device, 2026-11-25), and carrying our
+own U-Boot build for it is the cost the T6 note refused. Toradex's System
+Manager configuration (section 1) leaves the order as it was: our agent
+holds DISPLAY, the LDB PLL, the LVDS block, TPM5 (as a resource) and GPIO5
+and their pins, and nothing between U-Boot and our image (`go`) turns the
+display off; at `go` from U-Boot the DISPLAY domain is off (our probe
+`imx95_scmi`, 2026-11-25), so the cold path starts from reset values.
 
 What would change it:
 
-- **An LVDS panel on X12 instead** (not the owner's setup): (b') without the
-  bridge, the expander, the D-PHY and the CAMERA domain.
-- **Toradex's 7" DSI display instead of the 10.1"**: the same path with its
+- **A DSI display on X4 instead**: (b), already built
+  (`CONFIG_YAKOGL_VERDIN_IMX95_DISPLAY_X4_DSI`).
+- **Toradex's 7" DSI display instead of the 10.1"**: the X4 path with its
   mode (1024 x 600 at 60 MHz, 2 lanes, `tdx:...7inch-dsi.dtso:39-53,100`):
   720 Mbit/s a lane, a new PLL point and timing row.
 - **An HDMI monitor is required**: the Mallow cannot give it with this
@@ -682,14 +1215,118 @@ Under the board's Linux, over ssh, nothing written:
 
 | Check | What is read | What it gives |
 |---|---|---|
-| M1 | `/proc/device-tree/model` and `compatible` (expected "Toradex Verdin iMX95 ... on Mallow Board"); `uname -r`; `/etc/os-release`; the applied overlays (Toradex's `overlays.txt`) | the carrier; whether the kernel is Toradex's BSP (has `dpu95`) or mainline (has no display) |
-| M2 | `/sys/class/drm/*/status` and `modes` (expected 1280x800); `dmesg` lines of `dpu95`, `imx95-mipi-dsi` ("Using Pixel Link0"), `sn65dsi83`, `panel`; `i2cdetect -r -y` on the `I2C_2_DSI` bus (LPI2C3): 0x2C (SN65DSI83) and 0x41 (ILI2132 touch); `i2cdump -y -r 0x00-0xff <bus> 0x2c b` (reads only) | **does Linux drive the X4 display?**, and the bridge's registers (U20) |
-| M3 | `dmesg` SCMI and System Manager lines (protocol versions, firmware build); `/sys/kernel/debug/clk/clk_summary` rows for `dispapb`, `dispaxi`, `dispocram`, `disp1pix`, `videopll1`, `videopll1_vco`, `mipiphycfg`, `mipiphypllref`, `mipiphypllbypass`, `camapb`; `/sys/kernel/debug/pm_genpd/pm_genpd_summary` for display and camera; `/proc/config.gz` for `KEXEC`, `CRASH_DUMP`; `/proc/iomem` for a crash reservation | what the System Manager lets the AP set; whether (a) can run |
-| M4 | only if M2 shows a running panel and M3 the display domain on: one 32-bit read each of DPU `COMCTRL_IPIDENTIFIER` (0x4B400000); FetchLayer0 0x4B5D0008-0x4B5D004C and FetchYUV0's first block; ExtDst0 0x4B510008-0x4B510014; FrameGen0 0x4B6B0008-0x4B6B00A0; Signature0 0x4B6D0008-0x4B6D0028 and 0x4B6D0400-0x4B6D0408; display CSR 0x4B010000-0x4B010020; interleaver 0x4B0D0000, +0x20, +0x50; with CAMERA on: DSI stream CSR 0x4AD00000-0x4AD0000C, DSI master CSR 0x4AD10000-0x4AD10008, combo PHY CSR 0x4AD20100-0x4AD20110 (U13, U16), DW host 0x4ACF0000-0x4ACF0110 (`VERSION` for U18, the timing and PHY words) | the golden dump, with an allow list as the T6's and X2's (`driver/docs/nanopc-t6-display-allow.txt`) |
+| M1 | `/proc/device-tree/model` and `compatible`; `uname -r`; `/etc/os-release`; the applied overlays (Toradex's `overlays.txt`) | the carrier; whether the kernel is Toradex's BSP (has the DPU driver) or mainline (has no display) |
+| M2 | `/sys/class/drm/*/status` and `modes` (expected 1280x800): which connector, LVDS or DSI; `dmesg` lines of the DPU, the LDB, `imx95-mipi-dsi`, `sn65dsi83`, `panel`; the backlight (`/sys/class/backlight`, `/sys/kernel/debug/pwm`); `i2cdetect -r -y` on the `I2C_2_DSI` bus (LPI2C3); the DSI bridge's registers (reads only) | **which display Linux drives**, the backlight as it runs, the DSI bridge (U20) |
+| M3 | `dmesg` SCMI and System Manager lines; `/sys/kernel/debug/clk/clk_summary` rows of the display's clocks (the LDB PLL, its dividers and gates, DISP1PIX, the video PLL, the bus clocks, the MIPI PHY clocks, TPM5/6); `pm_genpd_summary` for display and camera; `/proc/config.gz` for `KEXEC`, `CRASH_DUMP`, `STRICT_DEVMEM`; `/proc/iomem` for a crash reservation | what the System Manager lets the AP set; whether (a) can run |
+| M4 | behind the gates (a display connector live and DISPLAY on; the LVDS CSR behind an LVDS connector, the DSI side behind a DSI connector and CAMERA): one 32-bit read each of the `#@read` blocks of the allow list (the LVDS CSR, the DPU's units, the display CSR, the interleaver, the DSI side), never a `#@noread` word | the golden dump, with an allow list as the T6's and X2's (`driver/docs/nanopc-t6-display-allow.txt`) |
 
-Under U-Boot, at its prompt: `dm tree` (no `video` device expected),
-`bdinfo` (DRAM banks, where a buffer may live). No register reads: U-Boot
-has not powered the display domain.
+M1 to M4 are one script, `tools/probes/verdin_imx95/linux_day_one/day_one.sh`
+(its README; M4's read list and gates are the `#@read` lines of
+`driver/docs/imx95-display-allow.txt`). Three defects of it showed on the
+board on 2026-11-25 and are fixed: the wrapper sent the whole script as one
+ssh argument, which the board's Dropbear (v2022.83) answered with a
+connection reset (it now copies the script and the list to a fresh
+directory under the board's `/tmp`, a tmpfs, runs them there and removes
+them); the reader was `python3`, whose `mmap` module the board's image
+lacks, and the image has no busybox `devmem` but `/usr/bin/devmem2` (the
+reader is now chosen by reading the first gated word with each of python3,
+devmem2 and devmem, and devmem2 is one of them); and M4's gate asked for a
+DSI connector, which the LVDS panel never gives, while seven words of the
+old list faulted on read (the gates now know LVDS, and those words are
+`#@noread`).
+
+Under U-Boot, at its prompt: `dm tree` (no `video` device), `bdinfo` (DRAM
+banks, where a buffer may live). No register reads: U-Boot has not powered
+the display domain.
+
+### What the board showed (2026-11-25, under its own Linux, read only)
+
+Read by the owner's session with the board's tools (not yet with the fixed
+`day_one.sh`), the panel showing Toradex's Qt demo. **Nothing of ours ran
+the display.**
+
+| Check | Result |
+|---|---|
+| M1 | "Toradex Verdin iMX95 WB", 8 GB (MemTotal 7,884,200 kB), six cores; the device tree says "on Verdin Development Board" (`fdt_board=dev`, the default; the carrier is a Mallow); Toradex Reference Multimedia Image "TDX Wayland with XWayland 7.8.0+build.17 (scarthgap)", kernel 6.6.157-7.8.0, U-Boot 2024.04-7.8.0+git.b7c747d8c084, `bootcmd=bootflow scan -b`; overlays `verdin-imx95_panel-cap-touch-10inch-lvds_overlay.dtbo verdin-imx95_spidev_overlay.dtbo`; console `ttyLP2,115200` (Verdin UART_3); root `/dev/mmcblk0p2` |
+| M2 | `card0-LVDS-1` connected, enabled, 1280x800: **Linux drives the X12 LVDS panel**; nothing answers on `I2C_2_DSI` (no bridge, as expected); the backlight `platform/42500000.pwm` channel 0 "backlight-lvds-native", period 6,666,667 ns, duty 3,111,111 ns, polarity inverse, brightness 4 of 7 |
+| M3 | "SCMI Protocol v2.1 'NXP:IMX' Firmware version 0x23e", "NXP SM MISC Version 1.1", "NXP SM BBM Version 1.0"; clocks `ldbpll_vco` 2,986,200,000, `ldbpll` 497,700,000, `ldb_phy_div` 497,700,000, `lvds_ch0_gate` on, `lvds_ch1_gate` off, `ldb_pll_div7` 71,100,000, `lvds_di0_gate` on, `lvds_di1_gate` off, `disp1pix` 24,000,000 with no user, `dispapb` 133,333,333, `dispocram` 400,000,000, `dispaxi` 800,000,000; domains display and camera on; `CONFIG_KEXEC` not set, `CONFIG_CRASH_DUMP` not set, `CONFIG_STRICT_DEVMEM=y`, `CONFIG_IO_STRICT_DEVMEM` not set, `CONFIG_DRM_IMX95_DPU=m`: **(a) cannot run** |
+| M4 | the dump, `driver/docs/imx95-display-dump-linux.txt` (one `devmem2` read each); seven words faulted (below) |
+
+The GPU under the same Linux: Arm's `mali_kbase` r50p0 (no panthor), "GPU
+identified as 0x4 arch 10.12.7 r0p0 status 0", at 0x4d900000, interrupts
+GICv3 320 (gpu), 321 (job), 322 (mmu), OPPs 500/800/1000 MHz, running at
+500 MHz (`docs/notes/pre-study-imx95.md`).
+
+**The dump, decoded** against hal_nxp's BSD headers (`PERI_LDB.h`,
+`PERI_DISPLAY_BLK_CTRL_DISPLAYMIX.h`, `PERI_DISPLAY_INTERLEAVER.h`,
+`PERI_DISPLAY_SEERIS.h`, hal 1e91007b):
+
+| Word | Value | Decode | Our path |
+|---|---|---|---|
+| LVDS CSR +0x0 `LVDS_PHY_CLOCK_CONTROL` | 0x14 | `LVDS_PHY_DIV` 0 (PHY clock = PLL clock); `Serializer_Ch0_clock_Ctrl` 0, `Ch1` 1, `PixelMapper_Di0_clock_Ctrl` 0, `Di1` 1: "1: not clocked" in the header. With Linux's clk_summary (ch0 and DI0 gates on, ch1 and DI1 off) this answers U4: four set-to-gate clock gates in bits 1-4 | writes 0x14 |
+| +0x4 `PIXEL_MAPPER_CONTROL` | 0x00082221 | `CH0_MODE` 1 (enabled, to DI0), `CH1_MODE` 0, no split, `CH0_DATA_WIDTH` 1 (24 bit), `CH0_BIT_MAPPING` 0 (SPWG), `DI0_VSYNC_POLARITY` 1 and `DI0_HSYNC_POLARITY` 1 (active low), `VSYNC_ADJ_EN` 1; async FIFO off, external bandgap resistor | writes it (`ldb::Form::Linux`) |
+| +0x8 `LVDS0_CONTROL` | 0x1075 | `CH0_EN`, `LVDS_EN` 0 (= enabled: the header's "0: Enable"), `BG_EN`, `PRE_EMPH_EN`, `PRE_EMPH_ADJ` 3, `CM_ADJ` 0, `CC_ADJ` 2: `fsl_ldb.c`'s final word exactly | writes it after the 100 ms park |
+| +0xC `LVDS1_CONTROL` | 0 | PHY 1 off | not touched |
+| display CSR +0x0 | 0x2 | `DSIP_CLK0_SEL` 2: LVDS PLL Div/7; engine 1 select 0 | writes 2 |
+| +0x4 | 0 | interleaver bypass | writes 0 |
+| +0x8 `PIXEL_LINK_CTRL` | 0x3 | `PL0_enable`, `PL0_valid`: Linux has pixel link 0 on under LVDS (U5) | writes 0x2 then 0x3 (option off) |
+| +0xC, +0x10 | 0, 0 | reserved in the header | not written |
+| +0x14 | 0x1A150A00 | **reserved in the header** (`RESERVED_0` covers +0xC..+0x17): not decoded | not written (U27) |
+| +0x18 `AXCACHE_CONTROL` | 0x00330303 | ArCache 3, AwCache 3, CmdSeq ArCache 3, AwCache 3 | not written (U27) |
+| +0x1C `QOS_SETTING` | 0x33 | Display ArQoS 3, panic QoS 3 | not written (U27) |
+| +0x20 `DISPLAYENGINE_PLANE_ASSOCIATION` | 0 | every fetch unit on engine 0 | not written |
+| interleaver CTRL (ch 0) | 0x600 | HSYNC, VSYNC active low; DE high; RGB | writes 0x600 |
+| interleaver +0x20 SWRST, +0x50 ICTRL | 0, 0 | | pulses SWRST; ICTRL not written |
+| DPU `COMCTRL_IPIDENTIFIER` | 0x21260400 | the IP's identity (family 2, configuration 1, application 2, feature set 6, evolution 0, maturity 4) | read in the proof |
+| FetchLayer0 +0x8..+0x10 | 0x1, 0xFF, 0x1FE7F010 | ShdEn; the sublayers' sticky shadow-load requests; burst word: 16 buffers, burst 16, `SetMaxBurstLength` 63, `CombinerTimeout` 255 | 0x1, 0xFF, **0x1010** (hal; U22) |
+| FetchLayer0 +0x18..+0x48 | 0xA2700000, 0, 0, 0, 0x002013FF, 0x031F04FF, 0x08080800, 0x10080000, 0, 0, 0, 0xFF, 0x80000200 | Linux's buffer (below 4 GiB, U12), no auto-update address, 32 bpp, stride 5120, 1280x800, R8 G8 B8 A0 at 16/8/0, offset 0, no clip window, constant alpha 0xFF, `SourceBufferEnable0` and `AlphaConstEnable0` | the same but `AlphaConstEnable0` (hal; U22) |
+| FetchYUV0 | 0x1, 0x1FE7F010, ..., 0x002004FF, 0x3FFF3FFF, 0x08080808, 0x18100800 | unused by Linux: its reset or idle state (the same burst word as FetchLayer0's) | not touched |
+| ExtDst0 +0x8, +0xC, +0x14 | 0x101, 0, 0 | ShdEn, `KICK_MODE` external | writes 0x101 |
+| FrameGen0 +0x8..+0x18 | 0x1, 0x059F0500, 0x80630027, 0x03360320, 0x800F0008 | ShdEn; htotal 1440, hactive 1280; HsEn, hsync + hback 100, hsync 40; vtotal 823, vactive 800; VsEn, vsync + vback 16, vsync 9: the panel at 71.1 MHz, 59.99 Hz (U24) | the same words |
+| FrameGen0 +0x1C..+0x28 (INT0-3) | 0 | no interrupt points | not written |
+| FrameGen0 +0x2C `PKICKCONFIG` | 0x83200501 | enabled at row 800, column 1281 | **0x833705A0** (hal: row 823, column 1440; U22) |
+| FrameGen0 +0x30 `SKICKCONFIG` | 0x00F00140 | disabled (row 240, column 320 left in it) | **0x833705A0** (hal; U22) |
+| FrameGen0 +0x34..+0x74 | 0x112, then the skew regulation words (`FGSRCR1` 0: off) and `FGKSDR` 0x00020002 | not used by this path | not written |
+| FrameGen0 +0x78..+0x80 | 0x00010001, 0x00010001, 0x2 | areas at (1, 1); primary input only | the same |
+| FrameGen0 +0x84, +0x88 | 0x1, 0x000FFC00 | panic: constant colour, green | **0x6, 0x7FFFFFFF** (hal; U22) |
+| FrameGen0 +0x8C, +0x94, +0x98, +0x9C | 0x1, 0x1, (time stamp), 0x100 | enabled, running, `PrimSyncStat` | what `start` waits for |
+| Signature0 | 0 and the reset thresholds; CRCs 0xFFFFFFFF | Linux does not run it (U7 needs our image) | the proof starts window 0 |
+
+**The words that faulted** (one read killed the reader; the board went on
+running): FetchLayer0 +0x14 and +0x4C, FetchYUV0 +0x24 (reserved words in
+the header's typedef), ExtDst0 +0x10 `SOFTWAREKICK`, FrameGen0 +0x90
+`FGSLR` and +0xA0 `FGCHSTATCLR`, Signature0 +0x20 `SOFTWAREKICK`
+(write-only, `__O`). A read of a write-only or reserved DPU word is a bus
+fault on this SoC: the read list leaves them out (`#@noread`), the display
+model refuses them, and no code of ours reads them (the probes and the
+proof read only `__IO`/`__I` words).
+
+**Where the dump disagrees with what the note or the shared code assumed**,
+and what was done:
+
+- The note (U4) said hal_nxp's `PERI_LDB.h` names only the PHY divider bit
+  of the LVDS CSR's first word. At hal 1e91007b the header names all five
+  bits (the divider and the four gates, "1: not clocked"); the dump and
+  Linux's clk_summary agree with it. Corrected (U4); the path writes the
+  dump's 0x14.
+- The note's step 3 and `fsl_ldb.c` would enable channel 1 and PHY 1 too;
+  the board runs channel 0 and PHY 0 only. The path follows the dump;
+  `fsl_ldb.c`'s form is `ldb::Form::HalInit`.
+- The shared DPU code (`fsl_dpu.c`'s values, run on the X4 path) differs
+  from Linux's in five words (the table above). Kept as the default, named
+  `dpu::Form::Linux` for the alternative; U22.
+- The shared display model knew only engine clock select 0 (DISP1PIX); it
+  now runs FrameGen0 from select 2 with LDBPLL on, and refuses the seven
+  faulting words.
+- The DSI path's `timing` moves the vertical sync one line (Linux's DSI
+  quirk); on LVDS the dump holds the panel's timing unchanged, so the LVDS
+  route does not.
+- The backlight: the note said "TPM5 `PWM_2`"; the pad tables give channel
+  0 (GPIO_IO06's mux 1 is `TPM5_CH0`) and Linux runs channel 0 with inverse
+  polarity: `ip::tpm_pwm` gained low-true pulses (`Pwm::low_true`).
+- The display CSR's +0x14 word (0x1A150A00) sits in a reserved range of the
+  header and is not decoded; AXCACHE and QOS hold non-zero values our path
+  does not write. Whether Linux wrote them or they are reset values is U27.
 
 Under Zephyr (the first probe image, later):
 
@@ -697,30 +1334,55 @@ Under Zephyr (the first probe image, later):
 |---|---|---|
 | Z0 | SCMI base discovery (agent id, expected 2 "AP-NS"; protocols); power state of domains 13 and 3; the perf DISP and CAM levels (expected 3, ODV); rate and state of clocks 75, 76, 78, 80, 18, 19, 62, 66, 67, 68; `CLOCK_GET_PERMISSIONS` on 18, 19, 66-68, 80 (expected all) and 75 (expected none) | does our image reach the System Manager, and is the display domain on? |
 | Z1 | only if Z0 says DISPLAY is on: FrameGen0/1 enable and status, the fetch unit's address, stride and size | after a crash kexec: **a scanout to adopt?** |
-| Z2 | the cold X4 path of section 4(b), step by step (a stop-after per step, as the i.MX8MP's `STOP_AFTER`), with the read-backs of "Proof without a camera"; the bridge's test pattern first, then our stream | **our own picture** |
+| Z2 | the cold X12 path of section 4(b') (`examples/triangle` with the board layer's default output), with the read-backs of "Proof without a camera"; the X4 path of 4(b) for a DSI display | **our own picture** |
+
+Z0 is the probe `tools/probes/verdin_imx95/imx95_scmi` (read only, all
+three domains and the clocks the port uses; `check.sh` compares it with
+Toradex's configuration): run on 2026-11-25, PASS, agent 2 "AP-NS",
+implementation 0x23e, power domains 14 (GPU), 13 (DISPLAY) and 3 (CAMERA)
+**off** at entry from U-Boot. Z1 is moot on this board (no kexec; DISPLAY
+off after U-Boot). The X12 side's identity before Z2 (U22, U26, U27) is
+`imx95_lvds_ids`: the LDB PLL's and TPM5's SCMI state and permissions, then
+DISPLAY on and the LVDS CSR, the display CSR and the DPU words the options
+concern, as reset leaves them. The DSI side's (U13, U16, U18, U19, U21) is
+`imx95_dsi_ids`.
+
+**The first board run's expected lines** (X12, `examples/triangle`; the
+values the host tests give, the pixel clock as the SM makes it):
+
+```
+verdin_imx95: display: X12 LVDS, the Toradex 10.1" LVDS panel
+verdin-imx95 LVDS: 1280x800 at 71100 kHz (LDB PLL / 7), LDB 0x00000014 0x00082221 0x00001075 0x00000000, backlight 119/255 low-true
+verdin_imx95: display up: 1280x800 XRGB8888 at 0x... stride 5120, pixel clock 71100000 Hz (DISP level 3), FrameGen0 in sync after N us, LDB 0x00000014 0x00082221 0x00001075 0x00000000, backlight 119/255 (TPM5 at 24000000 Hz)
+```
+
+or `verdin_imx95: display stopped: rc -5, DPU side` (or `backlight side`)
+after the line `verdin-imx95 X12: the up stopped: ...` that names the step;
+then a person sees the triangle at the panel's top left on black, the
+backlight lit. TPM5's rate is the mock's 24 MHz assumption (U26).
 
 Which result picks which route:
 
-| M2: the X4 display driven by Linux | M3: kexec and crash reservation | Route |
+| M2: the display driven by Linux | M3: kexec and crash reservation | Route |
 |---|---|---|
-| yes | yes | (a) by crash kexec for the dump and the reference, then (b) |
-| yes | no | the dump from M4, then (b) directly |
-| no (mainline, or no overlay) | | (b) from the sources alone, Linux's values first |
+| yes | yes | (a) by crash kexec for the dump and the reference, then cold |
+| **yes (X12 LVDS, 2026-11-25)** | **no** | **the dump from M4, then (b') directly: this board** |
+| no (mainline, or no overlay) | | cold from the sources alone, Linux's values first |
 
 ## 7. Unknowns
 
 | # | Question | What answers it |
 |---|---|---|
-| U1 | Answered by the owner (2026-11-21): the Toradex Capacitive Touch Display 10.1" DSI on X4; no LVDS panel on X12 | (M2 confirms it under Linux) |
+| U1 | Answered by the owner on 2026-11-24, replacing the statement of 2026-11-21 (the 10.1" DSI on X4): the **Toradex Capacitive Touch Display 10.1" LVDS on X12**, nothing on X4. M2 confirmed it on 2026-11-25 (`card0-LVDS-1` connected, enabled, 1280x800; the LVDS overlay applied; nothing on `I2C_2_DSI`) | answered |
 | U2 | Answered from `tsm:` (section 1): AP-NS (agent 2) holds DISPLAY, CAMERA, perf DISP and CAM, DISP1PIX, the LDB and video PLLs and the MIPI PHY clocks with ALL, and owns the DPU, LVDS, DSI and the pins; DISPAPB/AXI/OCRAM are the System Manager's; only a reset of the AP machine clears the votes, so a `go` or a kexec keeps them. Still open: that the board runs this configuration | Z0 (agent id, permissions, domain state); the System Manager's build line in Linux's `dmesg` (M3) |
-| U3 | Which Linux does the board run: Toradex's BSP (with `dpu95` and the 10.1" DSI overlay) or mainline? | M1 |
-| U4 | LVDS only, not on this board's path. The LVDS CSR word at +0x0: Linux's clock driver has the PHY divider in bit 0 and four set-to-disable gates in bits 1-4 (`ml:clk-imx95-blk-ctl.c:163-218`); hal_nxp's `PERI_LDB.h` names only the divider bit. Which is right? | M4 value under a running panel |
-| U5 | LVDS only (on the DSI path the pixel link is used). Is the pixel link part of the LVDS path? Toradex's LVDS overlay enables it; NXP's Liu Ying says it is DSI only | M4 read of display CSR + 0x8 under a running LVDS panel; a cold run without it |
+| U3 | Answered by M1 (2026-11-25): Toradex's BSP, Reference Multimedia Image 7.8.0, kernel 6.6.157-7.8.0 with the DPU driver as a module (`CONFIG_DRM_IMX95_DPU=m`) and the 10.1" LVDS overlay; the GPU under Arm's `mali_kbase` r50p0, not panthor | answered |
+| U4 | Answered by M4 (2026-11-25): the LVDS CSR's +0x0 reads 0x14 under the running panel while Linux reports `lvds_ch0_gate` and `lvds_di0_gate` on, `lvds_ch1_gate` and `lvds_di1_gate` off: bits 1-4 are set-to-gate clock gates (serializer ch0, ch1, pixel mapper DI0, DI1), bit 0 the PHY divider, as Linux's clock driver has them. hal_nxp's `PERI_LDB.h` at 1e91007b names all five too (this note said it named only the divider: wrong). The path writes 0x14 | answered |
+| U5 | Half answered by M4 (2026-11-25): Linux runs the LVDS panel with pixel link 0 valid and enabled (display CSR + 0x8 = 0x3), as Toradex's overlay asks; NXP's Liu Ying says the link is DSI only. Whether the LVDS picture needs it is not settled by a read: the path turns it on as Linux has it (`Route::Lvds { pixel_link: true }`) | a cold run with `pixel_link: false` (`board::verdin_imx95_lvds::Config::stream.route`) showing the same picture |
 | U6 | What does a read of a DPU register do with the DISPLAY domain off: a bus error, a stall, zero? | do not try it; Z0 reads the domain first |
 | U7 | Is Signature0's CRC usable as a proof: stable over frames, sensitive to one pixel, equal to the value under Linux for the same pattern? Its CRC polynomial is not stated in the header | a board run of the signature unit in Z2, and the same windows under Linux |
-| U8 | Does Toradex's kernel support kexec with a crash reservation on the i.MX 95 (as Armbian's does on the T6)? | M3 |
+| U8 | Answered by M3 (2026-11-25): no. The board's image has `# CONFIG_KEXEC is not set` and `# CONFIG_CRASH_DUMP is not set` (and `CONFIG_STRICT_DEVMEM=y`, `CONFIG_IO_STRICT_DEVMEM` not set, which let `devmem2` read the display's registers): route (a) cannot run on this image | answered |
 | U9 | If a video U-Boot were ever used: does `go` or `booti` leave the FrameGen running, or does pre-boot device removal run the driver's `remove`? | not on the recommended path; a U-Boot run only if (a) through U-Boot is ever wanted |
-| U10 | For the X4 display, answered: the touch (ILI2132, 0x41) is on LPI2C3 with the bridge, X4's only I2C (`dsi.dtso:115-125`, `MAL:` Table 14). The open question was X12/X13's (LPI2C4 by the Mallow, LPI2C3 by Toradex's LVDS overlay) and no longer matters | M2 `i2cdetect` shows 0x41 |
+| U10 | Out of scope: the X12 panel's touch is on X13 and not part of the picture; under Linux nothing answers on `I2C_2_DSI` (M2, 2026-11-25), so the X4 display's bus is empty on this board. Which bus X13's touch uses (LPI2C4 by the Mallow's datasheet, LPI2C3 by Toradex's LVDS overlay) was not read | an `i2cdetect` of LPI2C3 and LPI2C4 under Linux, if touch is ever wanted |
 | U11 | Does the IMX95RM, with an NXP account, have the DPU chapter, and is it needed now that hal_nxp's header exists? | someone with an account reads its table of contents; until then the header is the documentation |
 | U12 | hal_nxp's `DPU_SetFetchUnitSrcBufferAddr` takes a 32-bit address (`fsl_dpu.c:2518`); the hardware has an MSB register. Is the A55's frame buffer below 4 GiB on this board? | the image's memory map (DRAM starts at 0x80000000; its first 16 MiB are reserved for the M7, `ml:imx95-verdin.dtsi:162-165`); `bdinfo` |
 | U13 | `Phy_hsfreqrange` for 420 Mbit/s: 0x16 (Linux and U-Boot, `glue:262-263`) or 0x05 (hal and Zephyr, `fsl_mipi_dsi.c:1078`)? The two tables put the 420 Mbit/s point on opposite sides of a range edge | M4: `COMBO_PHY_FREQ_CONTROL` (0x4AD20104) under Linux, a plain CSR read |
@@ -729,6 +1391,13 @@ Which result picks which route:
 | U16 | `COMBO_PHY_MODE_CONTROL` with the four lane enables (0xF3, Linux) or without (0x03, Zephyr), `COMBO_PHY_TEST_MODE_CONTROL.turndisable_0`, and the CSI-1 clock-lane termination bypass (Linux only): which are needed for TX? | M4 reads 0x4AD20100 and 0x4AD20108 under Linux; the CSI-1 test register is behind its test interface (as U14) |
 | U17 | Does the zero-margin link (420 Mbit/s for 70 MHz x 24 / 4) give a stable picture through the DW host, where the i.MX8MP's DSIM needed 2.6 %? | M2 (Linux's picture is stable, a person looks); Z2's error counters over a minute |
 | U18 | The i.MX 95 DW host's `VERSION` (`ip::dw_mipi_dsi::probe` accepts 1.30, 1.31, 1.41); hal writes `PHY_TMR_RD_CFG`, so 1.31 or later | M4 read of 0x4ACF0000 |
-| U19 | The PCAL6416A's register map (output and configuration ports) and whether Zephyr's LPI2C, PCA-series GPIO and TPM PWM drivers build for this A55 board; NXP's PCAL6416A data sheet was not read | the data sheet; a Zephyr build |
+| U19 | Answered by the build at the workspace pin (zephyr af17c0c8aa2a): the A55's `nxp_mimx95_a55.dtsi` has LPI2C1-8 (`nxp,lpi2c`, clocks from the SCMI clock protocol) and the SCMI pin control (`nxp,imx95-pinctrl`), and `i2c_mcux_lpi2c.c`, `gpio_pca_series.c` (`nxp,pcal6416`, whose part table is the expander's register map) and `pinctrl_imx_scmi.c` build into the Verdin's image. Two gaps, handled in the board glue: the dtsi has no TPM node (the backlight is `ip::tpm_pwm`, only its pad is Zephyr's), and the LPI2C driver neither enables its SCMI clock nor waits for one, so the buses and the expander are `zephyr,deferred-init` and the first show turns LPI2C2/3 on over SCMI before it initialises them. Still open: that the SM leaves those clocks to AP-NS as read (`tsm:`), and the expander's answer on the board | Z2 (the first show's lines) |
 | U20 | Bridge `LVDS_FMT` (0x18): 0x18 (our plan; the i.MX8MP's Linux dump of the same panel) or 0x78 (NXP's driver from the panel's active-low syncs)? An LVDS panel with DE likely ignores it | M2 `i2cdump` of 0x2C |
 | U21 | The display's power-up after `GPIO_10_DSI` rises: how long until the bridge answers on I2C (the AM62P's adapter needed about 50 ms, `ip::sn65dsi8x` retries for a second) | Z2's ID retry count |
+| U22 | Half answered on the board (2026-11-27, 70a3f06f): with `Form::Hal` FrameGen0 is in sync after 49,800 us and the panel shows the picture, so hal's words are enough for the bring-up. Still open: which of the DPU words `fsl_dpu.c` and Linux disagree on matter: the primary kick point, the secondary kick, the panic mode and colour, FetchLayer0's burst word (`SetMaxBurstLength`, `CombinerTimeout`), `AlphaConstEnable0` (section 4(b')'s table). The path writes hal's (`dpu::Form::Hal`, also the X4 path's); `dpu::Form::Linux` writes the dump's | the probe `imx95_lvds_ids` reads the reset values (is 0x1FE7F010 FetchLayer0's reset burst word?); the first cold run with `Form::Hal` (`FGCHSTAT`, the picture), and with `Form::Linux` if it fails |
+| U23 | X12: Linux's Dither0 `POLARITYCTRL0` (0x4B711008) under the LVDS panel was not read. The path writes 0x4 (DE high, syncs low), consistent with the interleaver's 0x600 and the LDB's active-low DI0 syncs | the next `day_one.sh` run (the word is in the read list now); the probe `imx95_lvds_ids` reads its reset value |
+| U24 | X12: the panel's timing is FrameGen0's (H 60/40/60, V 7/9/7 around 1280x800); the totals and the sync-plus-back-porch sums are fixed by the words, the split into front porch, sync and back porch is the reading of the `Hsync`/`Vsync` fields (`fsl_dpu.c`'s: value = width - 1). Toradex's overlay's `panel-timing` (`tdx:...10inch-lvds.dtso:34-62`) was not re-read for this change (no network access) | read the overlay's panel-timing node, or `/sys/kernel/debug/dri/*/state` under Linux |
+| U25 | X12: the backlight pads' settings (GPIO_IO06, XSPI1_DATA4): the board devicetree uses TPM6's (FSEL "slightly fast", DSE x4); Linux's pinctrl words for them were not read | `/proc/device-tree` under Linux (the overlay's pinctrl group), or `ml:imx95-verdin.dtsi` |
+| U26 | Half answered on the board (2026-11-27, 70a3f06f): the up line reads `TPM5 at 24000000 Hz` and the camera sees the panel lit, so the clock is AP-NS's to enable and the enable on GPIO5_IO04 rises. Still open, as read: TPM5's SCMI clock (154): AP-NS's permission (Toradex's configuration gives AP-NS the LPTPM5 resource; the clock line was not found in `config_scmi.h` as read) and its rate (24 MHz assumed, as TPM6's); whether GPIO5's registers answer without a clock of ours (Linux drives the enable; our image does not turn any GPIO clock on) | `imx95_lvds_ids` (clock 154's state, rate, permissions); the first cold run (the backlight lights, the enable rises) |
+| U27 | X12: the display CSR's +0x14 (0x1A150A00, a reserved word in the header), `AXCACHE_CONTROL` 0x00330303 and `QOS_SETTING` 0x33 under Linux: written by Linux or reset values? The path writes none of them | `imx95_lvds_ids` reads them after DISPLAY comes on, before any write |
+| U28 | X12: why FrameGen0 does not stop. After `FGENABLE` = 0, `FGENSTS` still reads 1 (`FGCHSTAT` 0x101) when the two-frame wait (about 33 ms) runs out, with the LDB clocks still on (7790a11e's order, on the board 2026-11-27 at 70a3f06f: `display down: -5`, records `20261127-1520-triangle-70a3f06f` and `20261127-1523-gl_test-panel-70a3f06f`). `dpu::stop` wrote `FGENABLE` alone while `FGSTCTRL.SHDEN` is set, so the write may wait in the shadow. Linux writes no token there (`dc_crtc_atomic_disable` in `drivers/gpu/drm/imx/dc/dc-crtc.c` and NXP's `dpu95_crtc_disable`: `FGENABLE` 0, then up to 1 s for the sequence-complete interrupt); the token is ours. `dpu::stop` writes `FGSLR.SHDTOKGEN` after `FGENABLE` = 0 (e10f44b8): the board still read `fgensts 1` with it. The stop now waits up to 1 s as Linux does and reports `FGTIMESTAMP`'s frame index at the start and the end of the wait and the time waited. At 3dbc4ac9 the sequence-complete wait in the common-control word timed out first (`SeqTimeout`, record `20261128-0030-triangle-3dbc4ac9`) and the counter was never logged; since 152eebf4c that wait is on `DISPIRQ0_INTERRUPTSTATUS0` bit 20 as in Linux, and both failure paths print the frame counter, its verdict, `FGTIMESTAMP` and the raw `DISPIRQ0` status (`log_stop_wait`). On the board at de7ba37b (2026-11-30, records `20261130-1920-triangle-de7ba37b`, `20261130-1935-gl_test-panel-de7ba37b`): **moving**. In 1 s the counter ran 60 frames (3620 -> 3680, `FGTIMESTAMP` 0x038900e5 -> 0x03980165), `FGENSTS` 0x1, `FGSTCTRL` 0x1 (SHDEN), DISPIRQ0 unlocked with bit 20 enabled, and its `INTERRUPTSTATUS0` read 0x000d8018, equal to the common-control word. The pixel clock lives; FrameGen0 does not take `FGENABLE` = 0. Session 4 also read `DPU+0x2020 EXTDST0_STATIC` 0: ExtDst0 was not the display master, which Linux and U-Boot set (`dpu95.h:44`, `imx95_dpu.c:791`). Since vi95-fgdisable-fix, `dpu::configure` writes it (0x8000, with +0x201C = 0) and `dpu::stop` drops the `FGSLR` token. The down also prints `DOMAINMASK MASKLOCKSTATUS` (+0x2004) and an `after the disable FGENABLE e FGENSTS s FGSTCTRL 0x...` line. On the board at f3c96af4 (session 5, 2026-12-01, records `20261201-0223-triangle-f3c96af4`, `20261201-0225-gl_test-panel-f3c96af4`): the master bit does not stop it. `EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000` both after the up's write and before the stop, `DOMAINMASK MASKLOCKSTATUS 0x0`, `after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL 0x00000001`, and still **moving** (3621 -> 3681 in 1 s, then 3686 -> 3689 in 50 ms; gl_test 1809 -> 1869), no bit 20 (`INTERRUPTSTATUS0` 0x000d8018), `display down: -116` in both images. Since vi95-stop-ladder the down does not try one more variant. It tries them all in one image, in order, and stops at the first one whose frame counter stands over 50 ms: 0 `linux` (`FGENABLE` = 0, up to 200 ms for SeqComplete0), 1 `token` (`FGSLR` with the master bit), 2 `shden-off` (`FGSTCTRL.ShdEn` cleared, `FGENABLE` = 0 again), 3 `pipeline` (ExtDst0 sync trigger, DomainBlend0 token, `FGSLR`), 4 `seq-trigger` (ExtDst0 `trigger_sequence_complete`), 5 `force-disable` (`FGSTCTRL.Force_Disable`, bit 30, header only). Each step prints `X12: stop step <n> <name>: ...; A->B <frozen/moving>`, and a stop prints `X12: FrameGen0 stopped by step <n> <name>`. The FrameGen0 offsets and bits match the header, Linux and U-Boot (Status, "The stop ladder"). On the board at d6a14ec3 (session 6, 2026-12-01, records `20261201-0833-triangle-d6a14ec3`, `20261201-0835-gl_test-panel-d6a14ec3`): steps 0 to 4 (`linux`, `token`, `shden-off`, `pipeline`, `seq-trigger`) all **moving**, three frames a 50 ms window with `FGENSTS` 1; step 2 read `ST 0x0`, so `ShdEn` was cleared and the shadow is not the cause. Step 5 `force-disable` read `ST 0x40000000` (the write taken), `STS 0`, then `FGCHSTAT 0x0` and `FGENSTS 0x0`, with the counter one frame on (3650->3651; gl_test 1838->1839): FrameGen0 finished the frame in flight and stopped. The ladder needs zero frames for `frozen`, so it judged step 5 `moving`, wrote no LDB register, and the down returned -116 in both images (c3 still open). Since vi95-force-disable-fix the ladder is gone: `dpu::stop` sets `FGSTCTRL.Force_Disable` (read-modify-write, `ShdEn` kept) and writes `FGENABLE` = 0, the down waits up to 1 s for `FGENSTS` 0 or a counter that stands over a 50 ms window after the first (`dpu::wait_halted`), SeqComplete0 is reported and not waited for, and `dpu::configure` clears the bit again (host-tested up, down, up). The not-stopped path returns `FgRunning` (-116) with the same report (Status, "The Force_Disable stop") | answered by session 7 (2026-12-01, origin/main 19ad0c3c4, records `20261201-1844-triangle-19ad0c3c`, `20261201-1846-gl_test-panel-19ad0c3c`): FrameGen0 needs `FGSTCTRL.Force_Disable` with `FGENABLE` = 0. Both images printed `FGSTCTRL 0x40000001`, `SeqComplete0 seen`, `FrameGen0 stopped after 12100 us (122 polls): FGENSTS 0` (gl_test: `0 us (1 polls)`) and `display down: 0 after 0 flip(s)`, so the LDB PLL and DISPLAY were turned off (the 0 needs DISPLAY read back OFF) |

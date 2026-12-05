@@ -39,9 +39,9 @@ use super::sched71_cf::{branches_are_structured71, schedule71, Scheduled71};
 use super::select::{
     select_fragment_keyed, select_vertex_keyed, tmu_input_writes, Pressure, SelectError, Selected, VOp,
 };
-use super::select71::{interleave71, select71, Select71Error};
+use super::select71::{interleave71, interleave71_sig, select71, Select71Error};
 use super::verify71::{registers_fit_threads71, verify71, VerifyError};
-use super::vop71::{Instr71, Op71, Selected71, Uniform};
+use super::vop71::{AddOp71, Dst71, Instr71, MulOp71, Op71, Selected71, Src71, Uniform};
 use crate::shaderc::online::arena::{AVec, Arena, ArenaError};
 use crate::shaderc::online::ir::{self, IoKind};
 use crate::shaderc::online::powervr::unroll::Trip;
@@ -57,7 +57,8 @@ pub enum V3d71Error {
     Chain(V3dError),
     Select(Select71Error),
     /// [`Alloc71Error::DoesNotFit`] here: the values did not fit 2 threads'
-    /// registers at any selection pressure (no spilling yet).
+    /// registers at any selection pressure, in select71's order or
+    /// [`sunk71`]'s (no spilling yet).
     Alloc(Alloc71Error),
     Sched(Sched71Error),
     /// Instruction `.0` does not encode.
@@ -198,27 +199,67 @@ pub const TARGET71: Target = Target { vpm_size: 65536 };
 /// than 16 / 4 TMU inputs, else 2 (chain.rs `build`, chain.rs:277-322).
 /// Then encode71 of every word, verify71 and registers_fit_threads71.
 ///
-/// The operations go through twice: in select71's order, and in
-/// [`interleave71`]'s, which sched71 pairs better. The interleaved build is
-/// kept when it is no fewer threads and fewer words; the in-order one
-/// decides every refusal (its error is the stage's), and the interleaved
-/// one is tried only when the scratch left holds twice what the first took.
+/// The operations go through two or three times: in select71's order, in
+/// [`interleave71`]'s, which sched71 pairs better, and for a fragment shader
+/// in [`interleave71_sig`]'s when that is another order. An interleaved
+/// build replaces the one kept so far when it is no fewer threads and fewer
+/// words, and gives its scratch back otherwise; the in-order one decides
+/// every refusal (its error is the stage's), and each interleaved one is
+/// tried only when the scratch left holds twice what the first took. (Over
+/// es100 and qpu_corpus_71 the signal-aware order never shortened a vertex
+/// or coordinate shader, so those are not built a third time.)
 pub fn build71<'a>(sel: &Selected<'_>, single_seg: bool, a: &Arena<'a>) -> Result<(Code71<'a>, u32), V3d71Error> {
-    let sel71 = select71(sel, a)?;
+    build71_order(sel, single_seg, false, true, a)
+}
+
+/// [`build71`], with select71's operations first [`sunk71`] when `sink`,
+/// and the in-order build alone unless `orders` (no interleaved one).
+fn build71_order<'a>(
+    sel: &Selected<'_>,
+    single_seg: bool,
+    sink: bool,
+    orders: bool,
+    a: &Arena<'a>,
+) -> Result<(Code71<'a>, u32), V3d71Error> {
+    let mut sel71 = select71(sel, a)?;
+    if sink {
+        sel71 = sunk71(&sel71, a)?;
+    }
     let four = tmu_input_writes(sel.ops) <= 16 / 4;
     let before = a.used();
     let plain = finish71(&sel71, four, single_seg, a)?;
     let cost = a.used().saturating_sub(before);
-    if a.left() < 2 * cost {
-        return Ok(plain);
-    }
-    let Ok(moved) = interleave71(&sel71, a) else {
-        return Ok(plain);
+    let mut best = plain;
+    /* the build of `moved` when it is better than `best`; else its scratch
+     * goes back */
+    let attempt = |moved: &Selected71<'_>, best: &mut (Code71<'a>, u32)| {
+        let mark = a.used();
+        match finish71(moved, four, single_seg, a) {
+            Ok(alt) if alt.1 >= best.1 && alt.0.words.len() < best.0.words.len() => *best = alt,
+            _ => {
+                // SAFETY: what finish71 allocated above `mark` is referred
+                // to only by its result, dropped here; `best`, `sel71` and
+                // the orders were allocated below `mark`. `a` is the
+                // compile's bottom-up scratch, which 4.2's build resets the
+                // same way (order.rs `reorder`, through chain.rs `build`).
+                unsafe { a.reset_to(mark) };
+            }
+        }
     };
-    match finish71(&moved, four, single_seg, a) {
-        Ok(alt) if alt.1 >= plain.1 && alt.0.words.len() < plain.0.words.len() => Ok(alt),
-        _ => Ok(plain),
+    if !orders || a.left() < 2 * cost {
+        return Ok(best);
     }
+    let Ok(first) = interleave71(&sel71, a) else { return Ok(best) };
+    attempt(&first, &mut best);
+    if !sel71.fragment || a.left() < 2 * cost {
+        return Ok(best);
+    }
+    if let Ok(second) = interleave71_sig(&sel71, a) {
+        if second.ops != first.ops {
+            attempt(&second, &mut best);
+        }
+    }
+    Ok(best)
 }
 
 /// [`build71`] of one order of the operations: allocation at 4 threads
@@ -292,21 +333,163 @@ fn starts_in_last_section(sel: &Selected<'_>) -> bool {
 
 /* chain-hook replaces this: chain.rs:249-264 `under_pressure`, with
  * build71 for build and alloc71's DoesNotFit (2 threads) for chain.rs's
- * DOES_NOT_FIT. */
+ * DOES_NOT_FIT. Then, 7.1 only, every pressure again with the operations
+ * [`sunk71`]: the last resort for a stage 4.2 fits only through its
+ * accumulators (none at 7.1), so a stage that fits today is built as
+ * before. */
 fn under_pressure71<'a>(
     stages: &[Pressure],
     select: impl Fn(Pressure) -> Result<Selected<'a>, SelectError>,
     single_seg: bool,
+    orders: bool,
     a: &Arena<'a>,
 ) -> Result<(Selected<'a>, (Code71<'a>, u32)), V3d71Error> {
-    for &pr in stages {
-        let sel = select(pr)?;
-        match build71(&sel, single_seg && starts_in_last_section(&sel), a) {
-            Err(V3d71Error::Alloc(Alloc71Error::DoesNotFit)) => continue,
-            r => return Ok((sel, r?)),
+    for sink in [false, true] {
+        for &pr in stages {
+            let sel = select(pr)?;
+            match build71_order(&sel, single_seg && starts_in_last_section(&sel), sink, orders, a) {
+                Err(V3d71Error::Alloc(Alloc71Error::DoesNotFit)) => continue,
+                r => return Ok((sel, r?)),
+            }
         }
     }
     Err(V3d71Error::Alloc(Alloc71Error::DoesNotFit))
+}
+
+/// An operation [`sunk71`] may move later: a plain ALU operation or a
+/// uniform load into a virtual register, reading only virtual registers
+/// and small immediates. Left in place: SFU operations (their latency),
+/// the VPM, TMU, TLB and flag operations, `multop`/`umul24` (a pair
+/// through rtop), lane-crossing and per-lane-state operations, and every
+/// reader of the payload or of ldvary's C term.
+fn sinkable71(o: &Op71) -> bool {
+    use AddOp71 as A;
+    use MulOp71 as M;
+    let plain = |s: &Src71| matches!(s, Src71::V(_) | Src71::Unpacked(..) | Src71::SmallImm(_) | Src71::None);
+    match *o {
+        Op71::Ldunif { .. } => true,
+        Op71::Add { op, dst: Dst71::V(_), a, b } => {
+            plain(&a)
+                && plain(&b)
+                && matches!(
+                    op,
+                    A::Fadd
+                        | A::Faddnf
+                        | A::Vfpack
+                        | A::Add
+                        | A::Sub
+                        | A::Fsub
+                        | A::Min
+                        | A::Max
+                        | A::Umin
+                        | A::Umax
+                        | A::Shl
+                        | A::Shr
+                        | A::Asr
+                        | A::Ror
+                        | A::Fmin
+                        | A::Fmax
+                        | A::Vfmin
+                        | A::Vfmax
+                        | A::Vfadd
+                        | A::Vfsub
+                        | A::Vfmov
+                        | A::Vfabs
+                        | A::Vfneg
+                        | A::Vfnab
+                        | A::And
+                        | A::Or
+                        | A::Xor
+                        | A::Vadd
+                        | A::Vsub
+                        | A::Not
+                        | A::Neg
+                        | A::Fround
+                        | A::Ftoin
+                        | A::Ftrunc
+                        | A::Ftoiz
+                        | A::Ffloor
+                        | A::Ftouz
+                        | A::Fceil
+                        | A::Ftoc
+                        | A::Itof
+                        | A::Clz
+                        | A::Utof
+                        | A::Fmov
+                        | A::Mov
+                        | A::Vpack
+                        | A::V8pack
+                        | A::V10pack
+                        | A::V11fpack
+                )
+        }
+        Op71::Mul { op, dst: Dst71::V(_), a, b } => {
+            plain(&a)
+                && plain(&b)
+                && matches!(
+                    op,
+                    M::Add
+                        | M::Sub
+                        | M::Vfmul
+                        | M::Smul24
+                        | M::Fmov
+                        | M::Mov
+                        | M::Fmul
+                        | M::Ftounorm16
+                        | M::Ftosnorm16
+                        | M::Vftounorm8
+                        | M::Vftosnorm8
+                        | M::Funpackunormlo
+                        | M::Funpackunormhi
+                        | M::Funpacksnormlo
+                        | M::Funpacksnormhi
+                        | M::Vftounorm10lo
+                        | M::Vftounorm10hi
+                        | M::V8dot
+                )
+        }
+        _ => false,
+    }
+}
+
+/// `sel` with each [`sinkable71`] operation moved down to just before the
+/// first operation that reads its result, the last first, so that a chain
+/// of them follows its consumer down: a vertex shader that computes every
+/// varying before its first `stvpmv` then computes each one next to its
+/// store, and holds a few values at a time where it held them all. (Mesa
+/// emits each output's VPM write where NIR stores it, `store_output` at
+/// nir_to_vir.c:3734-3736 through `emit_store_output_vs`, :3016-3034, so its
+/// register pressure is that of this order; for the GLES2 varyings limit
+/// shapes of tests/shaderc71_limits.rs its 7.1 vertex shaders and ours are
+/// the same length at the same 4 threads.) An operation stays above every [`Op71::CondMov`] or
+/// [`Op71::Copy`] that rewrites one of its operands (the value it reads
+/// would change), and a uniform load above every `ldvary` and read of its
+/// C term (its implicit rf0 write would land on C). A program with control
+/// flow, and one where nothing moves, is returned as it is.
+fn sunk71<'a>(sel: &Selected71<'_>, a: &Arena<'a>) -> Result<Selected71<'a>, ArenaError> {
+    let ops = a.alloc_filled(sel.ops.len(), Op71::Thrsw)?;
+    ops.copy_from_slice(sel.ops);
+    if !sel.ops.iter().any(Op71::is_control_flow) {
+        for i in (0..ops.len()).rev() {
+            let o = ops[i];
+            let Some(v) = o.def() else { continue };
+            if !sinkable71(&o) {
+                continue;
+            }
+            let reads = o.uses();
+            let stop = ops[i + 1..].iter().position(|n| {
+                n.uses().iter().any(|u| u.vreg() == Some(v))
+                    || matches!(*n, Op71::CondMov { dst, .. } | Op71::Copy { dst, .. }
+                        if reads.iter().any(|r| r.vreg() == Some(dst)))
+                    || (matches!(o, Op71::Ldunif { .. })
+                        && (matches!(n, Op71::Ldvary { .. }) || n.uses().contains(&Src71::LdvaryC)))
+            });
+            /* a result nothing reads stays where it is */
+            let Some(k) = stop else { continue };
+            ops[i..=i + k].rotate_left(1);
+        }
+    }
+    Ok(Selected71 { ops, fragment: sel.fragment, vregs: sel.vregs })
 }
 
 /* chain-hook replaces this: chain.rs:266-276 `vertex`. */
@@ -317,7 +500,7 @@ fn vertex71<'a>(
     key: crate::shaderc::LodKey,
     a: &Arena<'a>,
 ) -> Result<(Selected<'a>, (Code71<'a>, u32)), V3d71Error> {
-    under_pressure71(&PRESSURES, |pr| select_vertex_keyed(p, records, coord, key, pr, a), true, a)
+    under_pressure71(&PRESSURES, |pr| select_vertex_keyed(p, records, coord, key, pr, a), true, true, a)
 }
 
 /* chain-hook replaces this: chain.rs:324-347 `vpm_fields`
@@ -513,15 +696,38 @@ pub fn compile_program71_keyed<'a>(
     }
 
     /* chain-hook replaces this: chain.rs:504-513, the three stages, with
-     * build71. */
-    let (fsel, (fs_code, fs_threads)) = under_pressure71(
-        &[Pressure::None, Pressure::Remat, Pressure::Serial],
-        |pr| select_fragment_keyed(&fsp, inputs, flat, centroid, fs_key, pr, a),
-        false,
-        a,
-    )?;
-    let (vsel, vs_code) = vertex71(&vsp, records, false, vs_key, a)?;
-    let (csel, cs_code) = vertex71(&csp, records, true, vs_key, a)?;
+     * build71. The fragment shader's interleaved builds keep the scratch of
+     * the one that wins (build71_order): in a program whose front end
+     * already holds much of the scratch, that can leave too little for the
+     * vertex or coordinate shader (dEQP-GLES2 uniform_api.random.79: 1.7 of
+     * the 4 MiB after the front end, 1.2 MiB more kept by the fragment
+     * shader's orders, OutOfScratch in the vertex shader). Such a program is
+     * built again from the same mark with the fragment shader in select71's
+     * order alone, so a program that fits today keeps every word. */
+    let stages = |fs_orders: bool| -> Result<_, V3d71Error> {
+        let fs = under_pressure71(
+            &[Pressure::None, Pressure::Remat, Pressure::Serial],
+            |pr| select_fragment_keyed(&fsp, inputs, flat, centroid, fs_key, pr, a),
+            false,
+            fs_orders,
+            a,
+        )?;
+        let vs = vertex71(&vsp, records, false, vs_key, a)?;
+        let cs = vertex71(&csp, records, true, vs_key, a)?;
+        Ok((fs, vs, cs))
+    };
+    let mark = a.used();
+    let built = match stages(true) {
+        Err(V3d71Error::OutOfScratch) => {
+            // SAFETY: the failed build's results were dropped with its
+            // error; everything it allocated is above `mark`, and nothing
+            // kept (the prepared stages, `inputs`, `records`, `attrs`) is.
+            unsafe { a.reset_to(mark) };
+            stages(false)
+        }
+        r => r,
+    };
+    let ((fsel, (fs_code, fs_threads)), (vsel, vs_code), (csel, cs_code)) = built?;
 
     /* chain-hook replaces this: chain.rs:515-553, the prog_data. */
     let slots = a.alloc_filled(inputs.len(), (0u8, 0u8))?;
@@ -873,5 +1079,344 @@ mod tests {
             compile_stage71(&sel, &a).err(),
             Some(V3d71Error::Verify(VerifyError { ip: 2, rule: "No program-end THRSW found" }))
         );
+    }
+
+    /* sunk71's operations: vregs as numbers */
+    fn sv(n: u32) -> Src71 {
+        Src71::V(super::super::vop71::V(n))
+    }
+    fn un(d: u32, data: u32) -> Op71 {
+        Op71::Ldunif { dst: super::super::vop71::V(d), u: Uniform { contents: 0, data } }
+    }
+    fn fadd(d: u32, x: u32, y: u32) -> Op71 {
+        Op71::Add { op: AddOp71::Fadd, dst: Dst71::V(super::super::vop71::V(d)), a: sv(x), b: sv(y) }
+    }
+    fn st(addr: u32, x: u32) -> Op71 {
+        Op71::Add { op: AddOp71::Stvpmv, dst: Dst71::None, a: sv(addr), b: sv(x) }
+    }
+    fn sunk(ops: &[Op71], fragment: bool) -> std::vec::Vec<Op71> {
+        let mut buf = std::vec![0u8; 1 << 16];
+        let a = Arena::new(&mut buf);
+        let sel = Selected71 { ops, fragment, vregs: 64 };
+        sunk71(&sel, &a).unwrap().ops.to_vec()
+    }
+
+    #[test]
+    fn sunk71_computes_each_output_next_to_its_store() {
+        /* the shape of the GLES2 varyings limit: every output computed,
+         * then every output stored */
+        let ops = [un(0, 0), fadd(1, 0, 0), un(2, 1), fadd(3, 2, 2), un(4, 9), st(4, 1), un(5, 9), st(5, 3)];
+        let want = [un(4, 9), un(0, 0), fadd(1, 0, 0), st(4, 1), un(5, 9), un(2, 1), fadd(3, 2, 2), st(5, 3)];
+        assert_eq!(sunk(&ops, false), want);
+        /* each value already next to its reader: nothing moves */
+        let tight = [un(0, 0), fadd(1, 0, 0), st(0, 1)];
+        assert_eq!(sunk(&tight, false), tight);
+        /* a result nothing reads stays where it is */
+        let dead = [un(0, 0), fadd(1, 0, 0), un(2, 1), st(2, 0)];
+        assert_eq!(sunk(&dead, false), dead);
+    }
+
+    #[test]
+    fn sunk71_keeps_side_effects_rewrites_and_ldvary_c_in_order() {
+        /* a read of an operand stays above a CondMov that rewrites it */
+        let cm = Op71::CondMov { dst: super::super::vop71::V(0), src: sv(9), cond: super::super::isa::Cond::IfA };
+        let ops = [un(0, 0), fadd(1, 0, 0), cm, un(2, 1), st(2, 1)];
+        assert_eq!(sunk(&ops, false), [un(0, 0), fadd(1, 0, 0), cm, un(2, 1), st(2, 1)]);
+        /* a uniform load stays above an ldvary and a read of its C */
+        let lv = Op71::Ldvary { dst: super::super::vop71::V(3) };
+        let c = Op71::Add { op: AddOp71::Fadd, dst: Dst71::V(super::super::vop71::V(4)), a: sv(3), b: Src71::LdvaryC };
+        let ops = [un(0, 0), lv, c, fadd(5, 0, 4)];
+        let got = sunk(&ops, true);
+        assert_eq!(got[0], un(0, 0), "{got:?}");
+        /* an SFU, a VPM read and a stvpmv never move */
+        let rcp = Op71::Sfu { op: super::super::vop71::Sfu71::Recip, dst: super::super::vop71::V(1), a: sv(0) };
+        let ld =
+            Op71::Add { op: AddOp71::LdvpmvIn, dst: Dst71::V(super::super::vop71::V(2)), a: sv(0), b: Src71::None };
+        let ops = [un(0, 0), rcp, ld, un(3, 1), st(3, 3), st(3, 1), st(3, 2)];
+        let got = sunk(&ops, false);
+        assert_eq!(&got[1..3], &[rcp, ld]);
+        assert_eq!(&got[4..], &[st(3, 3), st(3, 1), st(3, 2)]);
+    }
+
+    #[test]
+    fn sunk71_leaves_a_program_with_control_flow_as_it_is() {
+        let ops = [un(0, 0), fadd(1, 0, 0), Op71::LoopHead, un(2, 1), st(2, 1)];
+        assert_eq!(sunk(&ops, false), ops);
+    }
+
+    /// A vertex shader with `n` vec4 attributes, all read.
+    fn attrs_vs(n: usize) -> std::string::String {
+        let mut s = std::string::String::new();
+        for i in 0..n {
+            s += &std::format!("attribute vec4 a{i}; ");
+        }
+        s += "varying vec4 v_color; void main() { vec4 s = vec4(0.0); ";
+        for i in 0..n {
+            s += &std::format!("s += a{i}; ");
+        }
+        s += "v_color = s; gl_Position = s; }";
+        s
+    }
+
+    /// A fragment shader reading `n` vec4 varyings, each combined with a
+    /// uniform twice, all the results summed last: a great many values live
+    /// at once.
+    fn wide_fs(n: usize) -> std::string::String {
+        let mut s = std::string::String::from("precision mediump float; uniform vec4 u; ");
+        for i in 0..n {
+            s += &std::format!("varying vec4 v{i}; ");
+        }
+        s += "void main() { ";
+        for i in 0..n {
+            s += &std::format!("vec4 p{i} = v{i} * u; vec4 q{i} = v{i} + u; ");
+        }
+        s += "vec4 s = vec4(0.0); ";
+        for i in 0..n {
+            s += &std::format!("s += p{i} * q{i}; ");
+        }
+        s += "gl_FragColor = s; }";
+        s
+    }
+
+    fn wide_vs(n: usize) -> std::string::String {
+        let mut s = std::string::String::from("attribute vec4 a_pos; ");
+        for i in 0..n {
+            s += &std::format!("varying vec4 v{i}; ");
+        }
+        s += "void main() { gl_Position = a_pos; ";
+        for i in 0..n {
+            s += &std::format!("v{i} = a_pos; ");
+        }
+        s += "}";
+        s
+    }
+
+    const OPTS: (Prim, LodKey, LodKey) = (Prim::Triangles, LodKey::NONE, LodKey::NONE);
+
+    fn tri_result(vs: &str, fs: &str) -> Result<(), V3d71Error> {
+        let mut r = Ok(());
+        with_modules(vs, fs, |v, f, a| {
+            r = compile_program71_keyed(v, f, OPTS.0, TARGET71, OPTS.1, OPTS.2, a).map(|_| ());
+        });
+        r
+    }
+
+    /// `records.len() > 16` (the check after the attribute records are
+    /// collected): 16 attribute locations compile, 17 are refused by name,
+    /// as the 4.2 chain does.
+    #[test]
+    fn more_than_16_attribute_records_is_refused() {
+        assert_eq!(tri_result(&attrs_vs(16), INTERP_FS), Ok(()));
+        let want = V3dError::NotYet("more than 16 vertex attributes");
+        assert_eq!(tri_result(&attrs_vs(17), INTERP_FS), Err(V3d71Error::Chain(want)));
+        with_modules(&attrs_vs(17), INTERP_FS, |v, f, a| {
+            let r = chain::compile_program_keyed(v, f, OPTS.0, TARGET71, OPTS.1, OPTS.2, a).map(|_| ());
+            assert_eq!(r, Err(want));
+        });
+    }
+
+    /// A fragment shader reading 65 scalar varying inputs is past
+    /// MAX_FS_INPUTS (64): refused before selection, in the chain's error.
+    #[test]
+    fn more_than_64_fragment_inputs_is_refused() {
+        let mut fs = std::string::String::from("precision mediump float; varying float extra; ");
+        let mut vs = wide_vs(16);
+        vs = vs.replace("void main() {", "varying float extra; void main() { extra = 1.0;");
+        for i in 0..16 {
+            fs += &std::format!("varying vec4 v{i}; ");
+        }
+        fs += "void main() { gl_FragColor = extra";
+        for i in 0..16 {
+            fs += &std::format!(" + v{i}");
+        }
+        fs += "; }";
+        assert_eq!(tri_result(&vs, &fs), Err(V3d71Error::Chain(V3dError::TooManyFragmentInputs)));
+    }
+
+    /// A vertex shader the program's fragment shader reads no varying of is
+    /// still a program; but a varying the vertex shader lacks is
+    /// VaryingWithoutVertexOutput, in the chain's own error.
+    #[test]
+    fn a_varying_without_a_vertex_output_is_the_chains_error() {
+        let vs = "attribute vec4 a_pos; void main() { gl_Position = a_pos; }";
+        assert_eq!(tri_result(vs, INTERP_FS), Err(V3d71Error::Chain(V3dError::VaryingWithoutVertexOutput)));
+        let fs = "precision mediump float; void main() { gl_FragColor = vec4(1.0); }";
+        assert_eq!(tri_result(vs, fs), Ok(()));
+    }
+
+    /// A vertex stage with no viewport x/y pair is select71's defect
+    /// refusal, [`V3d71Error::Select`], not an unfinished stage.
+    #[test]
+    fn a_select71_refusal_is_the_select_variant() {
+        let sel = super::super::vop71::empty_selected(false);
+        let mut buf = std::vec![0u8; 4096];
+        let a = Arena::new(&mut buf);
+        assert_eq!(compile_stage71(&sel, &a).err(), Some(V3d71Error::Select(Select71Error::ViewportXyMissing)));
+        assert_eq!(build71(&sel, true, &a).err(), Some(V3d71Error::Select(Select71Error::ViewportXyMissing)));
+    }
+
+    /// Every stage error converts as the `From` impls say: the arena's and
+    /// the stages' own out-of-scratch to [`V3d71Error::OutOfScratch`], the
+    /// rest to the stage's variant.
+    #[test]
+    fn stage_errors_convert_to_their_variant() {
+        assert_eq!(V3d71Error::from(ArenaError::OutOfScratch), V3d71Error::OutOfScratch);
+        assert_eq!(V3d71Error::from(Select71Error::OutOfScratch), V3d71Error::OutOfScratch);
+        assert_eq!(V3d71Error::from(Alloc71Error::OutOfScratch), V3d71Error::OutOfScratch);
+        assert_eq!(V3d71Error::from(Sched71Error::OutOfScratch), V3d71Error::OutOfScratch);
+        assert_eq!(V3d71Error::from(Select71Error::NotOn71("x")), V3d71Error::Select(Select71Error::NotOn71("x")));
+        assert_eq!(V3d71Error::from(Alloc71Error::Threads), V3d71Error::Alloc(Alloc71Error::Threads));
+        assert_eq!(V3d71Error::from(Sched71Error::ControlFlow(3)), V3d71Error::Sched(Sched71Error::ControlFlow(3)));
+        assert_eq!(V3d71Error::from(V3dError::VpmTooSmall), V3d71Error::Chain(V3dError::VpmTooSmall));
+        assert_eq!(
+            V3d71Error::from(SelectError::NotSelected),
+            V3d71Error::Chain(V3dError::from(SelectError::NotSelected))
+        );
+    }
+
+    /// A scratch arena with nothing left: every compile that reaches
+    /// allocation ends in an out-of-scratch error (the stage's own, or the
+    /// chain's), never a panic, and never a program.
+    #[test]
+    fn an_arena_with_no_room_left_is_out_of_scratch() {
+        for left in [0usize, 64, 1024] {
+            let mut r = Ok(());
+            with_modules(PASSTHROUGH_VS, INTERP_FS, |v, f, a| {
+                let keep = a.left().saturating_sub(left);
+                let _ = a.alloc_filled(keep, 0u8);
+                r = compile_program71_keyed(v, f, OPTS.0, TARGET71, OPTS.1, OPTS.2, a).map(|_| ());
+            });
+            let oom = r.err().is_some_and(|e| std::format!("{e:?}").contains("OutOfScratch"));
+            assert!(oom, "{left} bytes left: {r:?}");
+        }
+    }
+
+    /// Too many values live at once at any pressure and either order:
+    /// DoesNotFit at 2 threads, the allocator's own refusal (no spilling).
+    #[test]
+    fn values_that_fit_no_register_file_are_refused_as_alloc_does_not_fit() {
+        assert_eq!(tri_result(&wide_vs(16), &wide_fs(16)), Err(V3d71Error::Alloc(Alloc71Error::DoesNotFit)));
+        /* fifteen of them fit, at some pressure or order */
+        assert_eq!(tri_result(&wide_vs(15), &wide_fs(15)), Ok(()));
+    }
+
+    /// The fragment shader's [`Selected`] at pressure `pr`, as
+    /// compile_program71_keyed selects it (no flat or centroid inputs).
+    fn fs_selected<'a>(f: &'a ir::Module<'a>, pr: Pressure, a: &'a Arena<'a>) -> Result<Selected<'a>, SelectError> {
+        let fsp = prepare_fragment_with(f, &[], 0, a).unwrap();
+        let inputs = fragment_inputs(&fsp, a).unwrap();
+        select_fragment_keyed(&fsp, inputs, 0, 0, LodKey::NONE, pr, a)
+    }
+
+    /// under_pressure71 asks for each pressure in the order given, with
+    /// select71's order of operations; when none fits it asks for them all
+    /// again with the operations sunk, then gives DoesNotFit. A stage that
+    /// fits stops the walk at once.
+    #[test]
+    fn under_pressure71_walks_the_pressures_twice_then_gives_up() {
+        use std::cell::RefCell;
+        let stages = [Pressure::None, Pressure::Remat, Pressure::Serial];
+        with_modules(&wide_vs(16), &wide_fs(16), |_, f, a| {
+            let asked = RefCell::new(std::vec::Vec::new());
+            let r = under_pressure71(
+                &stages,
+                |pr| {
+                    asked.borrow_mut().push(pr);
+                    fs_selected(f, pr, a)
+                },
+                false,
+                true,
+                a,
+            );
+            assert_eq!(r.err(), Some(V3d71Error::Alloc(Alloc71Error::DoesNotFit)));
+            let want: std::vec::Vec<Pressure> = stages.iter().chain(stages.iter()).copied().collect();
+            assert_eq!(*asked.borrow(), want);
+        });
+        with_modules(PASSTHROUGH_VS, INTERP_FS, |_, f, a| {
+            let asked = RefCell::new(0);
+            let (sel, (code, threads)) = under_pressure71(
+                &stages,
+                |pr| {
+                    *asked.borrow_mut() += 1;
+                    fs_selected(f, pr, a)
+                },
+                false,
+                true,
+                a,
+            )
+            .unwrap();
+            assert_eq!(*asked.borrow(), 1, "the first pressure fits");
+            assert!(sel.fragment);
+            check71("fs", &code, threads, false);
+        });
+    }
+
+    /// A selection error is the walk's end: its own variant, no further
+    /// pressure asked; an empty list of pressures is DoesNotFit.
+    #[test]
+    fn under_pressure71_stops_at_a_selection_error() {
+        with_modules(PASSTHROUGH_VS, INTERP_FS, |_, f, a| {
+            let n = std::cell::Cell::new(0);
+            let r = under_pressure71(
+                &[Pressure::None, Pressure::Remat],
+                |_| {
+                    n.set(n.get() + 1);
+                    Err(SelectError::NotSelected)
+                },
+                false,
+                true,
+                a,
+            );
+            let _ = f;
+            assert_eq!(r.err(), Some(V3d71Error::Chain(V3dError::from(SelectError::NotSelected))));
+            assert_eq!(n.get(), 1);
+            let r = under_pressure71(&[], |_| Err(SelectError::NotSelected), false, true, a);
+            assert_eq!(r.err(), Some(V3d71Error::Alloc(Alloc71Error::DoesNotFit)));
+        });
+    }
+
+    /// A fragment shader reading nothing but gl_PointCoord: the points
+    /// variant takes the two implicit varyings (and no declared one), the
+    /// lines variant none, and the triangles build is the points one.
+    #[test]
+    fn a_point_coord_only_shader_in_each_variant() {
+        let fs = "precision mediump float; void main() { gl_FragColor = vec4(gl_PointCoord, 0.0, 1.0); }";
+        with_modules(PASSTHROUGH_VS, fs, |v, f, a| {
+            let tri = compile71(v, f, Prim::Triangles, a);
+            let pts = compile71(v, f, Prim::Points, a);
+            let lines = compile71(v, f, Prim::Lines, a);
+            assert_eq!(pts.fs.code.words, tri.fs.code.words);
+            assert!(pts.fs.uses_implicit_point_line_varyings && tri.fs.uses_implicit_point_line_varyings);
+            assert_eq!(pts.fs.num_inputs, 0);
+            assert_eq!(ldvarys(&pts.fs.code), 2);
+            assert!(!lines.fs.uses_implicit_point_line_varyings);
+            assert_eq!(lines.fs.num_inputs, 0);
+            assert_eq!(ldvarys(&lines.fs.code), 0);
+            assert_ne!(lines.fs.code.words, pts.fs.code.words);
+        });
+    }
+
+    /// Every word of a wide set of programs decodes with codec71 to its
+    /// instruction and passes verify71 at the stage's thread count, for each
+    /// primitive: 16 attribute records, 15 live varyings (built sunk or at a
+    /// higher pressure), a loop with a branch.
+    #[test]
+    fn every_word_of_other_programs_decodes_and_verifies() {
+        let looped = include_str!("../../../../tools/shaders/es100/databreak.frag");
+        let progs: [(&str, std::string::String, std::string::String); 3] = [
+            ("attrs16", attrs_vs(16), INTERP_FS.into()),
+            ("wide15", wide_vs(15), wide_fs(15)),
+            ("loop", PASSTHROUGH_VS.into(), looped.into()),
+        ];
+        for (what, vs, fs) in &progs {
+            with_modules(vs, fs, |v, f, a| {
+                for prim in [Prim::Triangles, Prim::Points, Prim::Lines] {
+                    let p = compile71(v, f, prim, a);
+                    for c in [&p.fs.code, &p.vs.code, &p.cs.code] {
+                        assert!(!c.words.is_empty(), "{what} {prim:?}");
+                    }
+                }
+            });
+        }
     }
 }

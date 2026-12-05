@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! `glDrawBuffers` lists with gaps that reach colour attachment 3, with the
-//! PowerVR build and a four-target stand-in (plan #368 item `pvr-gaps4-test`;
+//! PowerVR build at four draw targets (plan #368 item `pvr-gaps4-test`;
 //! RC14, docs/notes/mrt4-v3d-pvr.md section 2).
 //!
-//! `backend::HOST_DRAW_TARGETS` = 4 stands in for the knob. The GL core is
+//! The test knob `pvr_debug_set_draw_targets(4)` sets four draw targets. The GL core is
 //! driven through the API into a recording back end (as `es3_msaa_pvr`): the
 //! PowerVR's own draw needs the board's job memory, so what is checked is what
 //! the core hands it (target list, `out_shift`, `clear_target_mask`), the
@@ -22,24 +22,33 @@
 //! | {NONE, ATT1, NONE, ATT3} | three slots from attachment 1, slot 1 gpu 0 | 1 |
 //! | only attachment 3 attached, {NONE, NONE, NONE, ATT3} | one | 3 |
 //!
-//! Known defect (the `#[ignore]`d test): the PowerVR back end refuses any draw
-//! with `out_shift` != 0 (`ENOTSUP`, "draw buffer 0 is GL_NONE while a later
-//! draw buffer is written", review R-09), so the first and third list draw
-//! nothing on the PowerVR, and the output-register placement for them would
-//! need a remap of fragment output `k + out_shift` to register 0. Only the
-//! list with attachment 0 written (the second) can be drawn. The register
-//! placements below are what `mrt_layout::layout` gives the written targets;
-//! `src/pvr/backend.rs` does not call it yet.
+//! The register placements of the list tests are what `mrt_layout::layout`
+//! gives the written targets, dense; `src/pvr/backend.rs` does not call it
+//! yet. What the back end does with the list the core hands it is the last
+//! test's: a list that starts past draw buffer 0 (`out_shift` != 0, review
+//! R-09) is drawn, target k emitted from the register fragment output
+//! k + `out_shift` is written to (`pvr::backend::draw_target_out_reg`,
+//! `shifted_list_drawn`); a GL_NONE slot inside the list keeps its register
+//! and is not stored. The PowerVR's own draw of those lists (emit source
+//! positions, background clear, frame load, clear quad) is pinned on the
+//! back end's host rig, `src/pvr/backend_tests.rs`
+//! (`shifted_lists_are_emitted_from_the_registers_of_their_outputs` and its
+//! neighbours).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_gaps_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_gaps_pvr
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "test-knobs",
+    feature = "shaderc-online",
+    feature = "gpu-powervr",
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend, *};
 use yakogl::gl::buffer::glBindBuffer;
@@ -53,6 +62,7 @@ use yakogl::gl::state::*;
 use yakogl::gl::types::*;
 use yakogl::gl::vertex::{glEnableVertexAttribArray, glVertexAttribPointer};
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+use yakogl::pvr::backend::{draw_target_out_reg, shifted_list_drawn};
 use yakogl::pvr::mrt_layout::{layout, Place};
 
 /* ---- a context on the host: the smallest OSAL and back end that make one -- */
@@ -78,7 +88,7 @@ unsafe extern "C" fn b_ok() -> i32 {
 }
 
 /// What the back end was handed by one draw or clear.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Seen {
     /// An application draw (vertices), not a clear alone.
     draws: bool,
@@ -87,6 +97,18 @@ struct Seen {
     /// `targets[..num_targets]`: (gpu, format).
     targets: Vec<(u64, u8)>,
     out_shift: u8,
+    /// The fields of the draw the PowerVR's target walk reads: `target_gpu`,
+    /// `target_format`, `num_targets`, `samples` and every target slot.
+    frame: (u64, u8, u8, u8, [GlesDrawTarget; GLES_MAX_TARGETS]),
+}
+
+impl Seen {
+    /// The draw's target fields as a `GlesDraw` (nothing else set).
+    fn draw(&self) -> GlesDraw {
+        let mut d = GlesDraw::ZERO;
+        (d.target_gpu, d.target_format, d.num_targets, d.samples, d.targets) = self.frame;
+        d
+    }
 }
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
@@ -112,6 +134,7 @@ unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
         clear_target_mask: d.clear_target_mask,
         targets: d.targets[..n].iter().map(|t| (t.gpu, t.format)).collect(),
         out_shift: d.targets[0].out_shift,
+        frame: (d.target_gpu, d.target_format, d.num_targets, d.samples, d.targets),
     });
     0
 }
@@ -187,7 +210,7 @@ static ONCE: Once = Once::new();
 
 fn context() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
@@ -326,6 +349,20 @@ fn clear_buffer(buf: GLint, rgba: [f32; 4]) -> Seen {
     s.into_iter().rev().find(|s| s.do_clear).expect("the clear reached the back end")
 }
 
+/// The clear of draw buffer `buf`, which is GL_NONE or has no image: ES 3.0
+/// 4.2.3 makes it no error and no effect, so nothing reaches the back end,
+/// not even at the flush.
+fn clear_buffer_none(buf: GLint) {
+    SEEN.lock().unwrap().clear();
+    // SAFETY: four readable floats.
+    unsafe {
+        glClearBufferfv(GL_COLOR, buf, YELLOW.as_ptr());
+        glFinish();
+    }
+    assert_eq!(err(), GL_NO_ERROR, "draw buffer {buf} names nothing: no error");
+    assert!(SEEN.lock().unwrap().is_empty(), "draw buffer {buf} names nothing: nothing reaches the back end");
+}
+
 /// A pixel of colour attachment `att` of the bound framebuffer, read back.
 fn read_pixel(att: GLenum) -> [u8; 4] {
     let mut px = [0u8; 4];
@@ -395,8 +432,7 @@ fn none_none_none_att3_clears_and_reads_back_attachment_3() {
     assert_eq!((a3.out_shift, a3.clear_target_mask, a3.targets.len()), (3, 1, 1), "draw buffer 3 is target 0");
     assert_ne!(a3.targets[0].0, 0);
     for b in 0..3 {
-        let c = clear_buffer(b, YELLOW);
-        assert_eq!(c.clear_target_mask, 1 << 7, "draw buffer {b} is not in the list: it names nothing");
+        clear_buffer_none(b);
     }
     assert_eq!(read_pixel(GL_COLOR_ATTACHMENT3), [255, 255, 0, 255]);
     release(fb, &rbs);
@@ -419,12 +455,11 @@ fn att0_none_none_att3_keeps_four_slots_with_holes() {
      * and output 3 to register 1 (mrt_layout holds no hole) */
     assert_eq!(registers(&d), [(0, 0), (3, 1)]);
 
-    /* clears: draw buffer 3 is slot 3 (mask bit 3), the holes name nothing */
+    /* clears: draw buffer 3 is slot 3 (mask bit 3), the holes clear nothing */
     let c = clear_buffer(3, YELLOW);
     assert_eq!((c.out_shift, c.clear_target_mask), (0, 1 << 3));
     assert_eq!(read_pixel(GL_COLOR_ATTACHMENT3), [255, 255, 0, 255]);
-    let c = clear_buffer(1, YELLOW);
-    assert_eq!((c.clear_target_mask, c.targets[1].0), (1 << 1, 0), "draw buffer 1 is a hole: its bit names no target");
+    clear_buffer_none(1);
     release(fb, &rbs);
 }
 
@@ -471,31 +506,53 @@ fn only_attachment_3_is_complete_and_is_the_frame_target() {
     assert_eq!(registers(&d), [(0, 0)]);
     assert_eq!(read_pixel(GL_COLOR_ATTACHMENT3), [255, 255, 0, 255]);
 
-    /* a list naming attachment 0, which has no image: today the error
-     * comes at the flush (glFinish), not at the clear */
+    /* a list naming attachment 0, which has no image: the clear of draw
+     * buffer 0 is no error and records nothing (ES 3.0 4.2.3), so the flush
+     * has nothing to refuse either */
     draw_buffers(&[GL_COLOR_ATTACHMENT0]);
-    SEEN.lock().unwrap().clear();
-    // SAFETY: four readable floats.
-    unsafe { glClearBufferfv(GL_COLOR, 0, YELLOW.as_ptr()) };
-    assert_eq!(err(), GL_NO_ERROR, "the clear itself is accepted: the clear is recorded, not drawn");
-    // SAFETY: plain GL call.
-    unsafe { glFinish() };
-    assert_eq!(err(), GL_INVALID_FRAMEBUFFER_OPERATION, "the flush finds no image behind draw buffer 0");
-    assert!(SEEN.lock().unwrap().is_empty(), "nothing reached the back end");
+    clear_buffer_none(0);
     release(fb, &rbs);
 }
 
-/* ---- the defect ---------------------------------------------------------- */
+/* ---- the PowerVR back end with these lists ------------------------------ */
 
-/// The PowerVR back end draws `out_shift` != 0 lists with the output
-/// remapped. Today `src/pvr/backend.rs` refuses them (`ENOTSUP`, review
-/// R-09), so {NONE, NONE, NONE, ATT3} and {NONE, ATT1, NONE, ATT3} draw
-/// nothing on the PowerVR. The draw itself needs the board's job memory, so
-/// this test fails until the refusal is gone.
+/// The PowerVR back end draws the lists the core hands it, `out_shift` != 0
+/// ones included (review R-09): each draw and clear passes the back end's
+/// test (`shifted_list_drawn`, four draw targets: a four-pair back end), and
+/// its targets are emitted from the registers their fragment outputs are
+/// written to (`draw_target_out_reg`): output k + `out_shift` at register
+/// k + `out_shift` for RGBA8, a GL_NONE slot inside the list not emitted.
+/// {NONE, NONE, NONE, ATT3}: attachment 3 from register 3; {NONE, ATT1,
+/// NONE, ATT3}: attachments 1 and 3 from registers 1 and 3; {ATT0, NONE,
+/// NONE, ATT3}: 0 and 3 (unshifted, the hole keeps its register).
 #[test]
-#[ignore = "defect: the PowerVR back end refuses a draw whose draw buffer 0 is GL_NONE (out_shift != 0, review R-09), so lists that start past attachment 0 draw nothing"]
 fn the_powervr_backend_draws_shifted_lists() {
-    panic!(
-        "src/pvr/backend.rs refuses a draw with out_shift != 0 (draw buffer 0 is GL_NONE while a later one is written)"
-    );
+    let _g = context();
+    let (fb, rbs) = framebuffer(&[0, 1, 2, 3]);
+    let all = addresses();
+    program();
+    type List = ([GLenum; 4], u8, &'static [(usize, usize, u32)]);
+    let lists: [List; 3] = [
+        ([GL_NONE, GL_NONE, GL_NONE, GL_COLOR_ATTACHMENT3], 3, &[(0, 3, 3)]),
+        ([GL_NONE, GL_COLOR_ATTACHMENT1, GL_NONE, GL_COLOR_ATTACHMENT3], 1, &[(0, 1, 1), (2, 3, 3)]),
+        ([GL_COLOR_ATTACHMENT0, GL_NONE, GL_NONE, GL_COLOR_ATTACHMENT3], 0, &[(0, 0, 0), (3, 3, 3)]),
+    ];
+    for (bufs, shift, placed) in lists {
+        draw_buffers(&bufs);
+        let what = format!("{bufs:x?}");
+        let d = draw();
+        let c = clear_buffer(3, YELLOW);
+        for (s, kind) in [(&d, "draw"), (&c, "clear")] {
+            assert_eq!(s.out_shift, shift, "{what} {kind}");
+            let g = s.draw();
+            assert!(shift == 0 || shifted_list_drawn(&g, 4), "{what} {kind}: the PowerVR draws it");
+            let regs: Vec<(usize, u64, u32)> = (0..s.targets.len())
+                .filter_map(|k| draw_target_out_reg(&g, k).map(|r| (k, s.targets[k].0, r)))
+                .collect();
+            let want: Vec<(usize, u64, u32)> = placed.iter().map(|&(k, att, r)| (k, all[att], r)).collect();
+            assert_eq!(regs, want, "{what} {kind}: (target, attachment, register)");
+        }
+        assert_eq!(read_pixel(GL_COLOR_ATTACHMENT3), [255, 255, 0, 255], "{what}");
+    }
+    release(fb, &rbs);
 }

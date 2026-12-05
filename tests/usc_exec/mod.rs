@@ -369,6 +369,13 @@ fn run_binary_decoded(
                 let at = base.checked_add(o.index >> 3).ok_or("idx0 overflows")?;
                 inp.shared.get(at as usize).copied().ok_or(format!("shared[{at}] through idx0 is out of range"))
             }
+            /* `TILED_LD_COMP0..3`, `4..7` (54..57, 119..122): the end-of-tile
+             * instance's offset of output dword c in a tile buffer
+             * ([`set_eot_tile`]); pco's `flush_tile_buffer` reads COMP0. */
+            Some("special") if matches!(o.index, 54..=57 | 119..=122) => {
+                let c = if o.index < 119 { o.index - 54 } else { o.index - 119 + 4 };
+                Ok(EOT_TILE.with(|t| t.borrow().ld_comp[c as usize]))
+            }
             /* An unwritten temporary reads as a poison value (see
              * `POISON_SELECTED` in usc_limits.rs, which differs). */
             Some("temp") => Ok(temp.get(&o.index).copied().unwrap_or(POISON_BINARY)),
@@ -384,6 +391,12 @@ fn run_binary_decoded(
             Some("special") if o.index == 33 => Ok(inp.pixout1),
             Some("special") if matches!(o.index, 34 | 35) => Ok(pixout_hi()[o.index as usize - 34]),
             Some("special") if o.index == 44 => Ok(inp.face_ccw),
+            /* `TILED_ST_COMP0..3`, `4..7`: the pixel's offset of output
+             * dword c in a tile buffer ([`set_tile_store`]). */
+            Some("special") if matches!(o.index, 58..=61 | 123..=126) => {
+                let c = if o.index < 123 { o.index - 58 } else { o.index - 123 + 4 };
+                Ok(tile_store().comp[c as usize])
+            }
             Some("special") if matches!(o.index, 97 | 98 | 100 | 101) => {
                 Ok(inp.frag_xy[[97, 98, 100, 101].iter().position(|r| *r == o.index).unwrap_or(0)])
             }
@@ -628,12 +641,39 @@ fn run_binary_decoded(
                 let d = g.dst.as_ref().map(dsts).unwrap_or([None; 2])[0].ok_or("fsinc with no destination")?;
                 temp.insert(d.index, t.to_bits());
             }
+            /* `savmsk.vm` gives the sample coverage mask; `.icm` the input
+             * coverage mask, which the tile-buffer store takes when the
+             * draw is multisampled ([`set_tile_store`]). */
             "savmsk" => {
-                if fname(r, "msk_mode") != Some("vm") {
-                    return Err("a savmsk other than vm".into());
-                }
+                let v = match fname(r, "msk_mode") {
+                    Some("vm") => inp.savmsk,
+                    Some("icm") => tile_store().icm,
+                    _ => return Err("a savmsk other than vm or icm".into()),
+                };
                 let d = g.dst.as_ref().map(dsts).unwrap_or([None; 2])[0].ok_or("savmsk with no destination")?;
-                temp.insert(d.index, inp.savmsk);
+                temp.insert(d.index, v);
+            }
+            /* `st.tiled` (`assemble::build_st_tiled`, pco's `st_immbl_tiled`):
+             * one dword from s0 to the 64-bit address in the pair
+             * `srcseladd` selects, under the mask in `srcmask`'s slot.
+             * Recorded in order ([`take_tile_stores`]); nothing reads the
+             * tile buffer back here. Only the form the builder emits runs. */
+            "st" | "st.tiled" if r.variant().name == "st_immbl_tiled" => {
+                if g.hdr.get("rpt").unwrap_or(1) != 1 || r.get("burstlen") != Some(1) {
+                    return Err("an st.tiled other than one dword, unrepeated".into());
+                }
+                let up = g.upper.as_ref().map(srcs).unwrap_or([None; 6]);
+                let all = [s[0], s[1], s[2], up[3], up[4], up[5]];
+                let slot = |f: &str| -> Result<Operand, String> {
+                    let i = r.get(f).ok_or(format!("st.tiled with no {f}"))? as usize;
+                    all.get(i).copied().flatten().ok_or(format!("st.tiled whose {f} slot s{i} is empty"))
+                };
+                let a = slot("srcseladd")?;
+                let lo = read(a, &temp, &vtx)?;
+                let hi = read(Operand { bank: a.bank, index: a.index + 1 }, &temp, &vtx)?;
+                let data = read(slot("srcseldata")?, &temp, &vtx)?;
+                let mask = read(slot("srcmask")?, &temp, &vtx)?;
+                TILE_STORES.with(|c| c.borrow_mut().push((u64::from(hi) << 32 | u64::from(lo), data, mask)));
             }
             /* The pass feedback: the fragment is kept. Recorded as an
              * output of its own, so a comparison sees whether it was given. */
@@ -714,6 +754,13 @@ fn run_binary_decoded(
             "wdf" => {
                 let drc = g.hdr.get("miscctl").unwrap_or(0);
                 pending.borrow_mut().retain(|_, d| *d != drc);
+                /* and an `ld.regbl`'s burst into the tile's pixel outputs */
+                EOT_TILE.with(|t| {
+                    let mut t = t.borrow_mut();
+                    if t.pending == Some(drc) {
+                        t.pending = None;
+                    }
+                });
             }
             /* `ld` with an immediate burst length (pco's `I_LD_IMMBL`,
              * `docs/notes/pvr-ubo-memory-load.md` §1): `burstlen` dwords from
@@ -750,6 +797,77 @@ fn run_binary_decoded(
                     temp.insert(d.index + k, inp.mem_word(at)?);
                     pending.borrow_mut().insert(d.index + k, drc);
                 }
+            }
+            /* `ld.regbl` (pco's `flush_tile_buffer`, the end-of-tile reload
+             * of a spilled target): a burst of dwords from the 64-bit byte
+             * address in the pair `srcseladd` selects into the TILE's pixel
+             * output file ([`set_eot_tile`]) from `idx0 + offset`, the
+             * destination being idx0-indexed `pixout` (idxbank 7) in s3. The
+             * burst length is the register `srcselbl` selects, 0 meaning
+             * 1024. The data is pending until a `wdf` on `drc`: an `emitpix`
+             * before it is the missing wait the model reports. */
+            "ld.regbl" => {
+                if g.hdr.get("rpt").unwrap_or(1) != 1 {
+                    return Err("a repeated ld.regbl".into());
+                }
+                let up = g.upper.as_ref().map(srcs).unwrap_or([None; 6]);
+                let all = [s[0], s[1], s[2], up[3], up[4], up[5]];
+                let slot = |f: &str| -> Result<Operand, String> {
+                    let i = r.get(f).ok_or(format!("ld.regbl with no {f}"))? as usize;
+                    all.get(i).copied().flatten().ok_or(format!("ld.regbl whose {f} slot s{i} is empty"))
+                };
+                let a = slot("srcseladd")?;
+                let lo = read(a, &temp, &vtx)?;
+                let hi = read(Operand { bank: a.bank, index: a.index + 1 }, &temp, &vtx)?;
+                let addr = u64::from(hi) << 32 | u64::from(lo);
+                let n = match read(slot("srcselbl")?, &temp, &vtx)? {
+                    0 => 1024,
+                    n => n,
+                };
+                let d = up[3].ok_or("ld.regbl with no destination in s3")?;
+                if regbank.name_of(d.bank) != Some("idx0") || d.index & 7 != 7 {
+                    return Err("an ld.regbl writing other than idx0-indexed pixel outputs".into());
+                }
+                let base = idx0.get().ok_or("an ld.regbl through idx0 before anything set it")?;
+                let first = base.checked_add(d.index >> 3).ok_or("idx0 overflows")?;
+                let drc = r.get("drc").unwrap_or(0);
+                for k in 0..n {
+                    let at =
+                        addr.checked_add(4 * u64::from(k)).ok_or("an ld.regbl past the end of the address space")?;
+                    let v = inp.mem_word(at)?;
+                    EOT_TILE.with(|t| -> Result<(), String> {
+                        let mut t = t.borrow_mut();
+                        let i = (first + k) as usize;
+                        *t.pixout.get_mut(i).ok_or(format!("an ld.regbl of pixel output {i}, past the tile's"))? = v;
+                        t.pending = Some(drc);
+                        Ok(())
+                    })?;
+                }
+            }
+            /* `wop`: the wait for the previous emit's PBE write; it changes
+             * no register here. */
+            "wop" => {}
+            /* `emitpix`: hands the PBE the state pair in s0 and s2 and the
+             * tile's pixel outputs as they are now ([`take_emits`]); `freep`
+             * frees them, so it must be the last. */
+            "emitpix" => {
+                let state = [
+                    read(s[0].ok_or("emitpix with no s0")?, &temp, &vtx)?,
+                    read(s[2].ok_or("emitpix with no s2")?, &temp, &vtx)?,
+                ];
+                EOT_TILE.with(|t| -> Result<(), String> {
+                    let mut t = t.borrow_mut();
+                    if t.freed {
+                        return Err("an emitpix after the one that freed the pixel outputs".into());
+                    }
+                    if let Some(drc) = t.pending {
+                        return Err(format!("an emitpix before the wdf on drc{drc} that its ld.regbl needs"));
+                    }
+                    t.freed = r.get("freep") == Some(1);
+                    let pixout = t.pixout.clone();
+                    t.emits.push(EotEmit { state, pixout });
+                    Ok(())
+                })?;
             }
             /* A `nop` does nothing; the one that ends a program is seen by
              * `ends_program` below. */
@@ -982,13 +1100,16 @@ fn run_binary_decoded(
                     return Err("an smp reading its descriptor or data from the wrong file".into());
                 }
                 /* The descriptor layout every smp of the corpus uses: the
-                 * image at a multiple of 20, its sampler state 8 after it,
-                 * and special register 0 in s3. */
+                 * image at a multiple of 20, its sampler state 8 after it
+                 * -- 16 after it for a gather, which reads the descriptor's
+                 * gather sampler (chain.rs GATHER_SAMPLER_DWORD) -- and
+                 * special register 0 in s3. */
                 let sampler = lo[2].ok_or("smp with no sampler")?;
                 let s3 = up[3].ok_or("smp with no s3")?;
+                let state = if gather { 16 } else { 8 };
                 if image.index % 20 != 0
                     || regbank.name_of(sampler.bank) != Some("shared")
-                    || sampler.index != image.index + 8
+                    || sampler.index != image.index + state
                     || regbank.name_of(s3.bank) != Some("special")
                     || s3.index != 0
                 {
@@ -1247,6 +1368,40 @@ pub fn set_smp_meta(words: [u32; 2]) {
 /// [`set_smp_meta`]'s words.
 pub fn smp_meta() -> [u32; 2] {
     SMP_META.with(|c| c.get())
+}
+
+/// What the tile-buffer store of a fragment program reads on this thread:
+/// the special registers `TILED_ST_COMP0..7` (the pixel's byte offset of
+/// output dword c in a tile buffer) and `savmsk.icm`'s input coverage mask.
+#[derive(Clone, Copy, Debug)]
+pub struct TileStore {
+    pub comp: [u32; 8],
+    pub icm: u32,
+}
+
+/// [`TileStore`]'s default: dword c at byte 4c, one sample covered.
+pub const TILE_STORE_DEFAULT: TileStore = TileStore { comp: [0, 4, 8, 12, 16, 20, 24, 28], icm: 1 };
+
+std::thread_local! {
+    static TILE_STORE: std::cell::Cell<TileStore> = const { std::cell::Cell::new(TILE_STORE_DEFAULT) };
+    static TILE_STORES: std::cell::RefCell<Vec<(u64, u32, u32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Sets what [`TileStore`] the byte model reads on this thread.
+#[allow(dead_code)]
+pub fn set_tile_store(t: TileStore) {
+    TILE_STORE.with(|c| c.set(t));
+}
+
+fn tile_store() -> TileStore {
+    TILE_STORE.with(|c| c.get())
+}
+
+/// Every `st.tiled` this thread has run since the last call, in program
+/// order: (address, data dword, mask); taking them clears the list.
+#[allow(dead_code)]
+pub fn take_tile_stores() -> Vec<(u64, u32, u32)> {
+    TILE_STORES.with(|c| std::mem::take(&mut *c.borrow_mut()))
 }
 
 std::thread_local! {
@@ -1869,4 +2024,67 @@ pub fn sample_model_at(marker: u32, u: u32, v: u32, offset: [i32; 2], k: u32) ->
         h = (h ^ x).wrapping_mul(0x0100_0193).rotate_left(13);
     }
     ((h % 1000) as f32 / 1000.0).to_bits()
+}
+
+/// The tile an end-of-tile program runs over ([`set_eot_tile`]): the pixel
+/// output file of every pixel of the tile, which `ld.regbl` refills from a
+/// tile buffer and each `emitpix` hands the PBE, and what the special
+/// registers `TILED_LD_COMP0..7` hold for the end-of-tile instance.
+///
+/// The layout is the model's, not the hardware's (which the host cannot
+/// see): pixel p's output register r at `pixout[regs * p + r]`, the width
+/// `regs` being CR_USC_PIXEL_OUTPUT_CTRL's (4 here); a fragment program's
+/// `TILED_ST_COMP_c` for pixel p is then the byte offset `4 * (regs * p +
+/// c)` and the end-of-tile instance's `TILED_LD_COMP0` is 0, so a store and
+/// the reload agree by construction, as pco's pair relies on. What the model
+/// checks is everything else: which buffer each spilled target goes to and
+/// is reloaded from, which dword, the order of emits and reloads, and the
+/// waits.
+pub struct EotTile {
+    pub pixout: Vec<u32>,
+    pub ld_comp: [u32; 8],
+    /// Every `emitpix` run, in order.
+    pub emits: Vec<EotEmit>,
+    /// The data-return channel of an `ld.regbl` no `wdf` waited for yet.
+    pub pending: Option<u32>,
+    /// An `emitpix` with `freep` ran.
+    pub freed: bool,
+}
+
+/// One `emitpix`: its PBE state pair (s0, s2) and the tile's pixel output
+/// file at that point.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EotEmit {
+    pub state: [u32; 2],
+    pub pixout: Vec<u32>,
+}
+
+std::thread_local! {
+    static EOT_TILE: std::cell::RefCell<EotTile> = const {
+        std::cell::RefCell::new(EotTile { pixout: Vec::new(), ld_comp: [0; 8], emits: Vec::new(), pending: None, freed: false })
+    };
+}
+
+/// The model's `TILED_ST_COMP0..7` of pixel `p` of a tile whose pixels have
+/// `regs` output registers ([`EotTile`]'s layout), for [`set_tile_store`].
+#[allow(dead_code)]
+pub fn tiled_st_comp_of(p: u32, regs: u32) -> [u32; 8] {
+    core::array::from_fn(|c| 4 * (regs * p + c as u32))
+}
+
+/// Sets the tile the next end-of-tile program runs over on this thread: its
+/// pixel output file (what the fragment programs left in the registers),
+/// `TILED_LD_COMP0..7` 0 (see [`EotTile`]), no emits yet.
+#[allow(dead_code)]
+pub fn set_eot_tile(pixout: Vec<u32>) {
+    EOT_TILE.with(|t| {
+        *t.borrow_mut() = EotTile { pixout, ld_comp: [0; 8], emits: Vec::new(), pending: None, freed: false }
+    });
+}
+
+/// Every `emitpix` this thread has run since [`set_eot_tile`], in order;
+/// taking them clears the list.
+#[allow(dead_code)]
+pub fn take_emits() -> Vec<EotEmit> {
+    EOT_TILE.with(|t| std::mem::take(&mut t.borrow_mut().emits))
 }

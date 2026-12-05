@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Varyings computed from no attribute, and gl_FragColor lane shapes (Mali)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study of nine cases of the 2026-10-23 sweep
 (`board-ref record 2026-10-23-s6-discard/ours/03-panthor-gltest--sweep-1.log`)
 that the online Mali compiler refuses:

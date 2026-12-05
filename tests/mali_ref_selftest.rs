@@ -51,11 +51,10 @@ fn a_point_size_shader_is_compared_by_its_no_psiz_program() {
 
 #[test]
 fn a_refused_shape_stays_refused() {
-    /* an int uniform's arithmetic (its conversion alone compiles,
-     * deqp_uniarray_struct_member_vs) */
-    let vs = "attribute vec2 pos; uniform int n; void main(){ gl_Position = vec4(pos, float(n + 1), 1.0); }";
+    /* a vertex loop of a run-time bound that stores an output */
+    let vs = "attribute vec2 pos; uniform int n; void main(){ for (int i = 0; i < n; i++) gl_Position = vec4(pos, 0.0, 1.0); }";
     let fs = "precision mediump float; void main(){ gl_FragColor = vec4(1.0); }";
-    mali_ref::assert_refused(vs, fs, "a uniform other than a float, vec2, vec3, vec4 or mat4");
+    mali_ref::assert_refused(vs, fs, "a loop in a vertex shader");
 }
 
 #[test]
@@ -237,4 +236,79 @@ fn an_older_struct_reference_keeps_zero_uniforms() {
     assert!(pair.vs.uniforms.iter().any(|u| u.0.contains('.')), "a struct-member row");
     let d = mali_ref::differences(&r, &pair);
     assert!(d.is_empty(), "{}", d.join("\n"));
+}
+
+/// The measure of tools/mali/route.sh ([`mali_ref::measure_list`]): with YAKOGL_MALI_MEASURE_LIST naming a
+/// list file, one row per line on stdout (YAKOGL_MALI_MEASURE_SHARD=k/n
+/// takes the k-th of n shares). Without it, the self-test of the rows.
+#[test]
+fn the_measure_reads_a_list() {
+    if let Some(list) = std::env::var_os("YAKOGL_MALI_MEASURE_LIST") {
+        let shard = std::env::var("YAKOGL_MALI_MEASURE_SHARD")
+            .ok()
+            .and_then(|s| s.split_once('/').and_then(|(k, n)| Some((k.parse().ok()?, n.parse().ok()?))))
+            .unwrap_or((0, 1));
+        mali_ref::measure_list(std::path::Path::new(&list), shard);
+        return;
+    }
+    use mali_ref::{measure, measure_row, Rule, StageVerdict};
+    let tri = mali_ref::Reference::load("tri");
+    let m = measure(&tri.vs, &tri.fs, Some(&tri.json), Rule::Either);
+    assert_eq!((m.verdict, &m.vs, &m.fs), ("EQUAL", &StageVerdict::Equal, &StageVerdict::Equal));
+    let digest = m.digest.clone().expect("a digest");
+    assert_eq!(measure_row("tri", &m), format!("tri\tEQUAL\t{digest}\t-\tEQUAL\t-\tEQUAL\t-"));
+    /* the same program against another program's reference: one digest */
+    let other = mali_ref::Reference::load("tri_varying");
+    let m = measure(&tri.vs, &tri.fs, Some(&other.json), Rule::Values);
+    assert_eq!(m.verdict, "DIFFER", "{}", m.detail);
+    assert_eq!(m.digest.as_deref(), Some(digest.as_str()));
+    assert!(m.detail.starts_with("vs: vs.varying: 0 words ours, 11 reference, first at word 0"), "{}", m.detail);
+    let m = measure(&tri.vs, &tri.fs, None, Rule::Values);
+    assert_eq!((m.verdict, &m.vs, &m.fs), ("NOREF", &StageVerdict::NoRef, &StageVerdict::NoRef));
+    /* a refused vertex shader (the loop of `a_refused_shape_stays_refused`):
+     * its stage REFUSED with the log, the other stage compiled and BLOCKED */
+    let vs = "attribute vec2 pos; uniform int n; void main(){ for (int i = 0; i < n; i++) gl_Position = vec4(pos, 0.0, 1.0); }";
+    let m = measure(vs, &tri.fs, Some(&tri.json), Rule::Values);
+    assert_eq!(m.verdict, "REFUSED", "{}", m.detail);
+    assert!(m.detail.starts_with("vs (") && m.detail.contains("a loop in a vertex shader"), "{}", m.detail);
+    assert!(matches!(&m.vs, StageVerdict::Refused(d) if d == &m.detail), "{:?}", m.vs);
+    assert_eq!(m.fs, StageVerdict::Blocked);
+    let row = measure_row("x", &m);
+    assert!(row.starts_with("x\tREFUSED\t-\tvs ("), "{row}");
+    assert_eq!(row.matches('\t').count(), 7, "eight fields: {row}");
+}
+
+/// Issue #8783: the measure reads each uniform word by the rule
+/// [`mali_ref::differences`] uses (an `int` is its integer, a `bool` all
+/// ones or 0, `gl_DepthRange` near, far, diff are 0, 1, 1, a mat3 is
+/// counted packed over its 4-dword columns), so these references, which
+/// their own tests assert byte-equal, measure EQUAL under both rules.
+#[test]
+fn the_measure_reads_uniform_words_as_the_tests_do() {
+    for name in [
+        "deqp_misc_cmp_ine0_hp",
+        "deqp_unitype_depthrange_vs",
+        "deqp_unitype_vsmat3_highp",
+        "deqp_unitype_vsmat3_mediump",
+        "deqp_intval_reslib_bvec_fs",
+        "deqp_intval_uniapi_bool_vs",
+    ] {
+        let r = mali_ref::Reference::load(name);
+        for rule in [mali_ref::Rule::Values, mali_ref::Rule::Either] {
+            let m = mali_ref::measure(&r.vs, &r.fs, Some(&r.json), rule);
+            assert_eq!(m.verdict, "EQUAL", "{name} ({rule:?}): {}", m.detail);
+        }
+    }
+}
+
+/// A `null` entry in a reference's FAU list keeps its position (pan_shc
+/// writes `null` for the words the driver fills): `fau_list` returns it as
+/// `None`, so the words after it stay aligned.
+#[test]
+fn a_null_fau_entry_keeps_its_position() {
+    let l = mali_ref::fau_list("[\"3f800000\", null, \"00000010\", null]").expect("a list");
+    assert_eq!(l, vec![Some(0x3f80_0000), None, Some(0x10), None]);
+    assert_eq!(mali_ref::fau_list("null"), None);
+    /* the reference of deqp_res_algebraic_rewrite holds nulls and matches */
+    mali_ref::assert_matches("deqp_res_algebraic_rewrite");
 }

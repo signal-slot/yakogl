@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GC7000: four dEQP-GLES3 ubo cases need more than 320 constant registers
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `cd738b1ae7cf`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-10-14, tip `cd738b1ae7cf`. Plan #144 item `gc-ubo-const`. Investigation
 only: no file under `src/` or `tests/` changed (the temporary prints used for
 the measurements were removed again; `git status` was clean before this note).

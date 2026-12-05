@@ -269,8 +269,8 @@ fn known_gaps() -> Vec<(&'static str, &'static str)> {
         // the PowerVR reports 4 (src/pvr/backend.rs max_samples)
         v.push(("MAX_SAMPLES", "1: the back end table's max_samples is 0 (gl/msaa.rs backend_max_samples)"));
     }
-    if !cfg!(feature = "gpu-mali") {
-        // the Mali reports 4 (gl/context.rs CAP_COLOR_ATTACHMENTS)
+    if !cfg!(any(feature = "gpu-mali", feature = "gpu-powervr")) {
+        // the Mali and the PowerVR report 4 (backend.rs DRAW_TARGETS)
         v.extend_from_slice(&[
             ("MAX_COLOR_ATTACHMENTS", "3, not 4: gl/context.rs CAP_COLOR_ATTACHMENTS; the mrt4 item"),
             ("MAX_DRAW_BUFFERS", "3, not 4: gl/context.rs MAX_DRAW_BUFFERS = CAP_COLOR_ATTACHMENTS; the mrt4 item"),
@@ -312,9 +312,9 @@ fn known_gaps() -> Vec<(&'static str, &'static str)> {
             ("MAX_FRAGMENT_INPUT_COMPONENTS", "32 = 8 vectors * 4, ES 3.0 needs 60 (gl/context.rs)"),
         ]);
     }
-    // the V3D reports 64 vertex output components (gl/context.rs); the GC7000 and the PowerVR report
+    // the V3D and the PowerVR report 64 vertex output components (gl/context.rs); the GC7000 reports
     // 15 varyings but 60, and Mali 32
-    if cfg!(feature = "gpu-v3d") {
+    if cfg!(any(feature = "gpu-v3d", feature = "gpu-powervr")) {
         // none: 64
     } else {
         v.push(("MAX_VERTEX_OUTPUT_COMPONENTS", if fifteen { "60 = 15 * 4, ES 3.0 needs 64" } else { "32 = 8 * 4" }));
@@ -523,6 +523,8 @@ fn es2_report_answers_are_unchanged() {
         512.0
     } else if cfg!(feature = "gpu-vivante") {
         64.0
+    } else if cfg!(feature = "gpu-mali") {
+        4095.9375 // mali::backend::POINT_SIZE_MAX, Mesa's max_point_size
     } else {
         511.0
     }; // gl/state.rs POINT_SIZE_MAX
@@ -569,7 +571,8 @@ fn es2_report_answers_are_unchanged() {
     {
         assert_eq!(error_of(p), GL_INVALID_ENUM, "{name} must be GL_INVALID_ENUM in an ES 2.0 report");
     }
-    assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), 3, "MAX_COLOR_ATTACHMENTS(_NV)");
+    /* the back end's count: 3, or 4 on the Mali (mali::backend::DRAW_TARGETS) */
+    assert_eq!(geti(GL_MAX_COLOR_ATTACHMENTS), yakogl::backend::DRAW_TARGETS as GLint, "MAX_COLOR_ATTACHMENTS(_NV)");
     assert_eq!(geti_n(GL_MAX_VIEWPORT_DIMS), [4096, 4096], "MAX_VIEWPORT_DIMS");
     assert_eq!(getf_n(GL_ALIASED_LINE_WIDTH_RANGE), [1.0, 16.0], "ALIASED_LINE_WIDTH_RANGE");
     assert_eq!(getf_n(GL_ALIASED_POINT_SIZE_RANGE), [1.0, point_max], "ALIASED_POINT_SIZE_RANGE");

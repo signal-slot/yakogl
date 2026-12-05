@@ -1,0 +1,6 @@
+rc 1
+glmark2 pictures against column pi4: 4 scenes, match 1, mismatch 1, absent 1, unreadable 1
+scene [jellyfish] <default>: picture match (crc16 a1b2, as the reference)
+scene [terrain] <default>: picture mismatch (probe c 202020 vs 7a9ec0 (off 160); mean 10 10 10 vs 90 120 100 (off 110))
+scene [shadow] <default>: picture absent (the readback failed)
+scene [refract] <default>: picture unreadable (does not parse: 800x600; probes c zz)

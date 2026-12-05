@@ -28,15 +28,25 @@ prints nothing), so the counts are origin/main's too.
 - **Rank 3 needs no hand-off from `codegen.rs`.** `select_blocks` holds the
   module (`select.rs:3999-4004`), so it can read `ir::IoDecl::invariant`
   (`ir.rs:601-610`) itself. Contraction is safe when no output of the
-  shader is `invariant`. `gc-terrain-shaders.md` "What to do" assumed the
-  pass would live in `vivante/` and need `codegen.rs` to pass the flag on.
+  shader is `invariant`. `gc-terrain-shaders.md`'s plan section
+  (replaced by "What landed" in `f67e0c41`) assumed the pass would live in
+  `vivante/` and need `codegen.rs` to pass the flag on. As landed
+  (`02b3bc2b`, `gc-terrain-shaders.md` "What landed"), `Sel::fuse_mul_add`
+  sits in `select.rs`, reads `IoDecl::is_invariant` and leaves `codegen.rs`
+  untouched.
 - **tilt_v's 9 extra instructions come from a retarget that is refused.** In
   `vec2(0.0, k * stepY)` the `mov t.x, 0.0` of the constant lane is emitted
   between the `mul` and the store of its lane. `retarget_last_to`
   (`select.rs:781-788`) only retargets the last instruction, so each tap
   pays one `mov t.y, tmp.y`. `bloom_v`'s 5 extra over `bloom_h` have the same
-  cause. This is a new item ("rank T" below). It removes 9 in tilt_v and 5
-  in bloom_v (2.8 ms). The sr patch does not remove them (71 against 62).
+  cause. This was a new item when the note was written ("rank T" below). It
+  landed in `a0497f7e`: a product is retargeted past a constant-lane store,
+  removing 9 in tilt_v and 5 in bloom_v (2.8 ms modelled). tilt_v is 29
+  instructions today (after rank 5', `148091b1`; etnaviv 46). The sr patch
+  alone did not remove them (71 against 62). See "What landed" in
+  `gc-terrain-shaders.md` (line "a product retargeted past a constant-lane
+  store (T)") and "What landed after the sr patch and the unroll" in
+  `gc-terrain-shaders-rest.md`.
 - **Rank 5 as ranked (pack the offset `mul`s four to a vec4) removes
   nothing on our selection.** Our per-tap `mul` already writes the vec2's
   lane through the retarget, where etnaviv spends a `mov` per tap to take

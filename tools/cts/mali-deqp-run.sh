@@ -7,7 +7,7 @@
 # per row of a tree table, into one slice directory.
 #
 #   BOARD_HOST=root@<t6> tools/cts/mali-deqp-run.sh --build DIR --out SLICEDIR \
-#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--dry-run]
+#       --rows A-B [--tree tools/cts/mali-gles2-tree.txt] [--session S1..S4|smoke] [--reruns NAME[,NAME...]] [--replaces NAME[,NAME...]] [--dry-run]
 #   tools/cts/mali-deqp-run.sh --dry-run --rows A-B [--tree T] [--session S]
 #
 # --dry-run prints the plan and touches nothing: no ssh or scp, no board lock,
@@ -26,6 +26,14 @@
 # as reruns=NAME,NAME in meta.txt, which mali-deqp-tally.py reads to let this
 # slice replace those slices' Lost rows. Anything else is a usage error (exit
 # 1). The dry run prints it. Without the option meta.txt has no reruns key.
+#
+# --replaces NAME[,NAME...] is the same for a partial rerun of whole rows of
+# earlier slices from a newer commit: the list is written as replaces=NAME,NAME
+# in meta.txt, and mali-deqp-tally.py lets each chunk label this run ran
+# replace the chunk of the same label in those slices (replaces= of its
+# docstring), whatever the status of the old cases. Same NAME form and usage
+# error as --reruns; without the option meta.txt has no replaces key. Both
+# options may be given.
 #
 # BOARD_HOST comes from the lease (target:nanopc-t6), never from a file;
 # BOARD_SSH_OPTS (optional) is passed to ssh and scp, as run-on-board.sh does.
@@ -73,7 +81,7 @@
 #
 # The slice (the format mali-deqp-tally.py reads), everything redacted (no
 # host names, addresses, user names or serials):
-#   meta.txt     commit, session, rows, [reruns,] tree, boot_id_before, boot_id_after,
+#   meta.txt     commit, session, rows, [reruns,] [replaces,] tree, boot_id_before, boot_id_after,
 #                kernel, lib, started, ended (key=value)
 #   chunks.tsv   row label cases status seconds kmsg resets ssh_after
 #                boot_same exit_line; status done|crash|hang|fault|lost,
@@ -84,8 +92,24 @@
 #   refusals.tsv case refusal: for each case whose log holds one, the first
 #                shader or program info log in which the library refuses
 #                ("... refused this vertex shader: ..."), whitespace folded.
+#                A link refusal of the library has no such word ("online
+#                shaderc: a Mali link whose stages place a varying at different
+#                offsets is not lowered yet ('v')"): it is recorded too, by the
+#                forms of MaliError and of the link in src/shaderc/online/mali
+#                (qpa_refusal's LINK_REFUSAL). Other info log text is not.
 #                The exit line of chunks.tsv names only the chunk's first
 #                refusal; this file names each case's own.
+#   shaders.tsv  case stage source: for each case with a row in refusals.tsv,
+#                the GLSL of every <Shader> of its <ShaderProgram>s, as dEQP
+#                writes it in <ShaderSource> to the case's .qpa section (the
+#                generated shaders.random.* cases' text exists nowhere else).
+#                stage is the Shader's Type, lower-cased without "Shader"
+#                (vertex, fragment); source is on one line with backslash,
+#                tab and newline escaped as \\, \t, \n, then redacted like the
+#                other files (GLSL holds no board data). A case without a
+#                refusal row, Pass or not, has none. Only for the reader of
+#                the refusals: mali-deqp-tally.py ignores the file. Written
+#                (header only when no case was refused) for every slice.
 #   refusals/<label>.txt  the chunk's stdout and stderr merged in print order
 #                (each process of the chunk in turn): dEQP's "Test case" lines
 #                and the library's "yakogl-mali-refusal: <errno> <reason>"
@@ -143,7 +167,7 @@ usage() {
   exit 1
 }
 
-build= out= rows= reruns= tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
+build= out= rows= reruns= replaces= tree=${MALI_DEQP_TREE:-$HERE/mali-gles2-tree.txt} session=adhoc dry=0
 while [ $# -gt 0 ]; do
   case $1 in
     --build) build=${2:?}; shift 2 ;;
@@ -152,6 +176,7 @@ while [ $# -gt 0 ]; do
     --tree) tree=${2:?}; shift 2 ;;
     --session) session=${2:?}; shift 2 ;;
     --reruns) reruns=${2:?}; shift 2 ;;
+    --replaces) replaces=${2:?}; shift 2 ;;
     --dry-run) dry=1; shift ;;
     -h | --help) usage ;;
     *) echo "$me: unknown argument '$1'" >&2; usage ;;
@@ -165,14 +190,16 @@ case $session in
   S1 | S2 | S3 | S4 | smoke | adhoc) ;;
   *) echo "$me: --session is S1..S4 or smoke, not '$session'" >&2; exit 1 ;;
 esac
-if [ -n "$reruns" ]; then
-  # One anchored match of the whole value: a newline or a stray character fails.
-  rerun_re="[0-9]{4}-[0-9]{2}-[0-9]{2}-$MALI_BOARD_TAG-gles2-[A-Za-z0-9]+(-[A-Za-z0-9._]+)*"
-  if [[ $reruns == *$'\n'* ]] || ! [[ $reruns =~ ^$rerun_re(,$rerun_re)*$ ]]; then
-    echo "$me: --reruns wants slice directory names <YYYY-MM-DD>-$MALI_BOARD_TAG-gles2-<session>[-suffix], comma-separated, not '${reruns//$'\n'/ }'" >&2
+# One anchored match of the whole value: a newline or a stray character fails.
+rerun_re="[0-9]{4}-[0-9]{2}-[0-9]{2}-$MALI_BOARD_TAG-gles2-[A-Za-z0-9]+(-[A-Za-z0-9._]+)*"
+for opt in reruns replaces; do
+  val=${!opt}
+  [ -n "$val" ] || continue
+  if [[ $val == *$'\n'* ]] || ! [[ $val =~ ^$rerun_re(,$rerun_re)*$ ]]; then
+    echo "$me: --$opt wants slice directory names <YYYY-MM-DD>-$MALI_BOARD_TAG-gles2-<session>[-suffix], comma-separated, not '${val//$'\n'/ }'" >&2
     exit 1
   fi
-fi
+done
 [ -f "$tree" ] || { echo "$me: no tree table $tree (the default is tools/cts/mali-gles2-tree.txt; \$MALI_DEQP_TREE or --tree name another)" >&2; exit 1; }
 mustpass=${MALI_DEQP_MUSTPASS:-$HERE/gles2-mustpass.txt}
 [ -f "$mustpass" ] || { echo "$me: no mustpass list $mustpass" >&2; exit 1; }
@@ -239,6 +266,20 @@ def plan(tree, mustpass, a, b, casedir):
         print('%d\t%s\t%d' % (i, lab, len(cases)))
 
 
+# The library's refusals that do not say "refused": a link's ("<who>: <why>
+# ('<varying>')", mali/link.rs MALI_* and the pairing's own) and a bare
+# MaliError, always after "online shaderc: ". MaliError gaps and the link's
+# end "is not lowered yet"; the others are MALI_NO_VERTEX_SLOT ("(a back-end
+# defect)"), Defect, OutOfScratch, TooManyUniforms and the pairing's
+# "not compiled by the in-process compiler". mali-deqp-tally.py has the same
+# pattern (LINK_REFUSAL); keep them equal.
+LINK_REFUSAL = re.compile(
+    r"\bonline shaderc: [^\n]*?(?:\bis not lowered yet\b|\(a back-end defect\)"
+    r"|\bValhall back end defect\b|\bValhall: the scratch arena ran out\b"
+    r"|\bValhall: a shader with more than 65535 uniform rows\b"
+    r"|\bnot compiled by the in-process compiler\b)")
+
+
 def qpa_refusal(body):
     """The first info log of a case's log in which the library refuses a
     shader or a program, or ''. dEQP writes an info log in two forms:
@@ -247,15 +288,29 @@ def qpa_refusal(body):
     for m in re.finditer(r'<InfoLog>(.*?)</InfoLog>'
                          r'|<Section Name="Info Log"[^>]*>\s*<Text>(.*?)</Text>', body, re.S):
         text = html.unescape(m.group(1) if m.group(1) is not None else m.group(2))
-        if re.search(r'\brefused\b', text):
+        if re.search(r'\brefused\b', text) or LINK_REFUSAL.search(text):
             return text
     return ''
 
 
+def qpa_shaders(body):
+    """[(stage, source)] of the <Shader> elements of a case's log: dEQP writes
+    <Shader Type="VertexShader" ...><ShaderSource>text</ShaderSource> inside
+    each <ShaderProgram>. Unescaped; the stage is the Type attribute lower-cased
+    without "Shader" ("vertex", "fragment")."""
+    out = []
+    for m in re.finditer(r'<Shader\b([^>]*)>\s*<ShaderSource>(.*?)</ShaderSource>', body, re.S):
+        t = re.search(r'\bType="([^"]*)"', m.group(1))
+        stage = re.sub(r'(?i)shader$', '', t.group(1)).lower() if t else '?'
+        out.append((stage or '?', html.unescape(m.group(2))))
+    return out
+
+
 def qpa_cases(path):
-    """[(case, status, detail, refusal)] of one .qpa; status None for a case
-    begun and never closed (the process stopped inside it); refusal is
-    qpa_refusal of the case's log."""
+    """[(case, status, detail, refusal, shaders)] of one .qpa; status None for
+    a case begun and never closed (the process stopped inside it); refusal is
+    qpa_refusal of the case's log; shaders is qpa_shaders of it when the case
+    has a refusal, else []."""
     out, cur, buf = [], None, []
     try:
         lines = open(path, encoding='utf-8', errors='replace').read().splitlines()
@@ -264,30 +319,32 @@ def qpa_cases(path):
     for l in lines:
         if l.startswith('#beginTestCaseResult'):
             if cur is not None:
-                out.append((cur, None, '', ''))
+                out.append((cur, None, '', '', []))
             parts = l.split()
             cur, buf = (parts[1] if len(parts) > 1 else '?'), []
         elif l.startswith('#endTestCaseResult') and cur is not None:
             body = '\n'.join(buf)
             m = re.search(r'<Result StatusCode="([^"]*)"[^>]*>(.*?)</Result>', body, re.S)
-            out.append((cur, m.group(1), html.unescape(m.group(2)), qpa_refusal(body)) if m
-                       else (cur, 'Unknown', 'no Result element', ''))
+            why = qpa_refusal(body)
+            out.append((cur, m.group(1), html.unescape(m.group(2)), why,
+                        qpa_shaders(body) if why else []) if m
+                       else (cur, 'Unknown', 'no Result element', '', []))
             cur = None
         elif l.startswith('#terminateTestCaseResult') and cur is not None:
             st = (l.split() + ['Terminated'])[1]
-            out.append((cur, st, 'terminated: ' + st, ''))
+            out.append((cur, st, 'terminated: ' + st, '', []))
             cur = None
         elif cur is not None:
             buf.append(l)
     if cur is not None:
-        out.append((cur, None, '', ''))
+        out.append((cur, None, '', '', []))
     return out
 
 
 def rest(caselist, *qpas):
     begun = set()
     for q in qpas:
-        begun |= {c for c, _, _, _ in qpa_cases(q)}
+        begun |= {x[0] for x in qpa_cases(q)}
     for l in open(caselist):
         c = l.strip()
         if c and c not in begun:
@@ -352,6 +409,13 @@ def redactor():
     return red
 
 
+def esc_src(s):
+    """A shader source on one line: backslash, tab and newline escaped
+    (\\\\, \\t, \\n), carriage returns dropped."""
+    return (s.replace('\r', '').replace('\\', '\\\\').replace('\t', '\\t')
+            .replace('\n', '\\n'))
+
+
 def field(s, n=240):
     s = re.sub(r'\s+', ' ', s).strip()
     return (s[:n] if s else '-')
@@ -385,7 +449,7 @@ def finalize(raw, out):
     meta = [l.rstrip('\n') for l in open(os.path.join(raw, 'meta.txt'))]
     with open(os.path.join(out, 'meta.txt'), 'w') as f:
         f.writelines(red(l) + '\n' for l in meta)
-    res, chk, ref = [], [], []
+    res, chk, ref, shd = [], [], [], []
     for row, lab, n in plan_rows:
         c = chunks.get(lab)
         if c is None:
@@ -400,11 +464,11 @@ def finalize(raw, out):
         for q in sorted(glob.glob(os.path.join(raw, 'qpa', lab + '.r*.qpa')),
                         key=lambda p: int(re.search(r'\.r(\d+)\.qpa$', p).group(1))):
             k = re.search(r'\.r(\d+)\.qpa$', q).group(1)
-            for case, st, det, why in qpa_cases(q):
+            for case, st, det, why, shaders in qpa_cases(q):
                 if st is None:
-                    got.setdefault(case, ('Lost', attempts.get((lab, k), 'chunk-crash'), ''))
+                    got.setdefault(case, ('Lost', attempts.get((lab, k), 'chunk-crash'), '', []))
                 else:
-                    got[case] = (st, det, why)
+                    got[case] = (st, det, why, shaders)
         mrg = sorted(glob.glob(os.path.join(raw, 'log', lab + '.r*.mrg')),
                      key=lambda p: int(re.search(r'\.r(\d+)\.mrg$', p).group(1)))
         if mrg and not wrong:
@@ -417,14 +481,16 @@ def finalize(raw, out):
             if not case:
                 continue
             if wrong:
-                st, det, why = 'Lost', 'wrong-lib', ''
+                st, det, why, shaders = 'Lost', 'wrong-lib', '', []
             elif case in lost:
-                st, det, why = 'Lost', lost[case], ''
+                st, det, why, shaders = 'Lost', lost[case], '', []
             else:
-                st, det, why = got.get(case, ('Lost', 'not-run', ''))
+                st, det, why, shaders = got.get(case, ('Lost', 'not-run', '', []))
             res.append('%s\t%s\t%s' % (case, st, field(red(det))))
             if why:
                 ref.append('%s\t%s' % (case, field(red(why), 600)))
+                shd.extend('%s\t%s\t%s' % (case, stage, esc_src(red(src)))
+                           for stage, src in shaders)
     with open(os.path.join(out, 'chunks.tsv'), 'w') as f:
         f.write('row\tlabel\tcases\tstatus\tseconds\tkmsg\tresets\tssh_after\tboot_same\texit_line\n')
         f.writelines(l + '\n' for l in chk)
@@ -434,8 +500,11 @@ def finalize(raw, out):
     with open(os.path.join(out, 'refusals.tsv'), 'w') as f:
         f.write('case\trefusal\n')
         f.writelines(l + '\n' for l in ref)
+    with open(os.path.join(out, 'shaders.tsv'), 'w') as f:
+        f.write('case\tstage\tsource\n')
+        f.writelines(l + '\n' for l in shd)
     # A .license sidecar beside each file, so the slice is committed as written.
-    names = ['meta.txt', 'chunks.tsv', 'results.tsv', 'refusals.tsv']
+    names = ['meta.txt', 'chunks.tsv', 'results.tsv', 'refusals.tsv', 'shaders.tsv']
     names += [os.path.join('kmsg', r[1] + '.txt') for r in plan_rows]
     names += [os.path.join('refusals', r[1] + '.txt') for r in plan_rows
               if os.path.exists(os.path.join(out, 'refusals', r[1] + '.txt'))]
@@ -511,6 +580,7 @@ if [ "$dry" = 1 ]; then
   echo "$me: library $lib_id"
   echo "$me: session $session, rows $row_a-$row_b of $tree_rel: $nrows row(s), $total case(s)"
   [ -z "$reruns" ] || echo "$me: reruns=$reruns"
+  [ -z "$replaces" ] || echo "$me: replaces=$replaces"
   while IFS=$'\t' read -r row lab n; do
     echo "$me:   row $row $lab: $n case(s), limit $(limit_for "$n") s a process"
   done < "$work/plan.tsv"
@@ -591,8 +661,8 @@ fix_meta() {
   local k
   [ -f "$raw/meta.txt" ] || return 0
   cp "$raw/meta.txt" "$raw/meta.kv"
-  for k in commit session rows reruns board tree boot_id_before boot_id_after kernel lib started ended; do
-    case $k in reruns | board) grep -q "^$k=" "$raw/meta.kv" || continue ;; esac
+  for k in commit session rows reruns replaces board tree boot_id_before boot_id_after kernel lib started ended; do
+    case $k in reruns | replaces | board) grep -q "^$k=" "$raw/meta.kv" || continue ;; esac
     printf '%s=%s\n' "$k" "$(sed -n "s/^$k=//p" "$raw/meta.kv" | tail -1)"
   done > "$raw/meta.txt"
 }
@@ -607,6 +677,7 @@ mkdir -p "$raw/qpa" "$raw/kmsg" "$raw/log" "$out"
   echo "session=$session"
   echo "rows=$row_a-$row_b"
   [ -z "$reruns" ] || echo "reruns=$reruns"
+  [ -z "$replaces" ] || echo "replaces=$replaces"
   [ "$MALI_BOARD" = nanopc-t6 ] || echo "board=$MALI_BOARD"
   echo "tree=$tree_rel"
   echo "lib=$lib_id"

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# every verdict line tools/board.sh x2 printed for this slice on the Armadillo-X2 (pass 1: rows e00-e12 with NAMES=0, printed by the run; no pass 2, see the README); the stopped container name is written <container>
+board.sh x2 e00 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0814,0000012a,00000000 back_after=40s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e01 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b082e,000002b7,00000000 back_after=54s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e02 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b087a,001802c5,00000000 back_after=87s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e03 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08e0,0007013d,0000004c back_after=54s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e04 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08cc,00220100,00000064 back_after=55s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e05 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08de,003c00a5,0000002e back_after=51s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e06 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08ce,00600106,00000021 back_after=61s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e07 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b089a,000100ec,00000000 back_after=35s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e08 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08dc,00310152,0000000b back_after=49s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e09 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08e0,006a00e5,00000041 back_after=65s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e10 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0848,000001c4,00000000 back_after=51s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e11 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b08b4,000000fa,00000000 back_after=39s containers_stopped=<container> (kexec-dev: a development run, never a row)
+board.sh x2 e12 rc=0 verdict=done boot=kexec-dev DEV boot_verdict=complete result=record:DEQP resets=absent record=594b0848,000201c2,00000000 back_after=55s containers_stopped=<container> (kexec-dev: a development run, never a row)

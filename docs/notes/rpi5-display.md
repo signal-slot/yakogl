@@ -152,15 +152,29 @@ ran. The three probes below are proposals, named as they would sit under
 | `rpi5_scanout32` (stage 2) | builds the XRGB8888 plane, takes the firmware's list start from `LPTRS.HEADE` and places it at or above word 32 clear of the firmware span (`swap_check.h:89`, `verdicts.sh:257`), swaps channel 0's pointer at vblank, alternates two buffers, then restores the firmware's list | `u3 snapshot: … heade=<n> words=<n> …`, `u3 dlist: placed word <n> len <n>`, `u3 plane: addr=… fmt=XRGB8888`, `FRCNT` per swap, `u3 restore: PASS` | the list names our buffer, `FRCNT` advances through each swap, the firmware's list is restored byte-equal at the end, the watchdog returns the board |
 | `rpi5_gl_scanout` (after the GL probes) | renders with the 7.1 job (the `rpi5_triangle` path) into a render target, converts or copies it into the plane, reads it back | `rpi5_gl_scanout: 4096 px, 0 wrong` and the plane readback line | the plane holds the rendered image byte-equal |
 
-Observation. The Pi 5 has **no display-observation device**: the farm lists no
-HDMI capture target for it as a resource a session can lease, and the board's
-HDMI0 capture device cannot be read by a probe (`dd:412-434`). So no check
-needs a camera, and none is claimed. Verification is by registers and bytes:
-the list names the buffer, `FRCNT` advances, the pixel valve and HDMI enable
-bits are set, and every byte reads back as written through the CPU mapping
-(`dd:412-434`). A frame from a capture device or a monitor, if someone with
-access takes one, is a confirmation, never the proof (`dd:430-434`). The Linux
-side, under ssh before the Zephyr run, supplies the references
+Observation. Since 2026-11 the farm has `target:rpi5-display`, a NanoKVM on
+the Pi 5's HDMI output (screenshots at 1920x1080; lease it with `target:rpi5`
+when a session must see the picture). What it lets a session check, and what
+it does not:
+
+- It can show that **something scans out**: the firmware's picture before the
+  Zephyr run, a changed picture after hand-over (stage 2's pattern, text rows
+  or the GL triangle), and that the picture returns after the restore. It
+  also shows a black screen or a sink that lost sync, which no register read
+  says (`dd:430-434`).
+- It cannot prove byte equality (a screenshot is scaled, compressed and taken
+  at one instant) nor a torn or one-frame-late swap (Q4's limit). So it is a
+  confirmation, never the proof; registers and byte read-backs stay the
+  verdict (`dd:412-434`), and the capture is attached to the record.
+- Procedure: take a screenshot while Linux runs (reference), lease the
+  capture beside `target:rpi5` for the tryboot run, take one while the image
+  holds its pattern (after the `u3 plane:` line, before the watchdog), and
+  one after the return to Linux. No address of the KVM goes in a file. The
+  serial console (`target:rpi5-console`) is for observing or recovering only.
+- A sink on HDMI0 is what Q6's with-sink half needs; the capture device is the
+  sink, so a no-sink boot cannot be run through it.
+
+The Linux side, under ssh before the Zephyr run, supplies the references
 (`dd:363-376`).
 
 ## 4. Open questions only the board can answer
@@ -211,20 +225,169 @@ side, under ssh before the Zephyr run, supplies the references
 3. **Which pixel valve feeds HDMI0, and does the firmware run it at two
    pixels per clock?** Linux reads 1920 active pixels, the firmware's valve
    960 (`dd:559-562`). Matters only for option (ii) and for any plane resize.
+   Answered 2026-11-22 by `rpi5_dispregs` (read-only, tryboot, image built
+   from `a9ca11e1`; record in `tools/probes/rpi_5/rpi5_dispregs/README.md`,
+   "On the board"). Both valves run: pv0 `clk_select 0 pixel_rep 0`, active
+   960x1080, HVS channel 0 FWIDTH 1919 and 1079 lines; pv1 active 320x480,
+   channel 1 FWIDTH 639 and 479 lines. The repo's mapping is pv0 to HDMI0
+   and pv1 to HDMI1, and with Q6's HDMI0 the firmware's picture comes from
+   pv0 and channel 0. The valve's active width (960) is half the channel's
+   1920 pixels, which is consistent with two pixels per clock, but the
+   probe's verdict is `two pixels per clock: unknown`: no register read
+   names it. Not needed for stage 1 or 2, which program neither valve.
 4. **Can channel 0's list pointer be changed under a running scanout without
    a visible glitch, and is the vblank the safe point?** Not read anywhere
-   (`facts:354-383` shows Linux's enable path, not a hot swap). Stage 2's gate. The probe now prints `heade=` in its snapshot line.
+   (`facts:354-383` shows Linux's enable path, not a hot swap). Stage 2's gate. The probe prints `heade=` in its snapshot line.
+   *Board runs on stage 2: the first two runs did not answer Q4 (history
+   here); the third run did ("Board answer" after the bullets below).*
+   `rpi5_scanout32` ran on the Pi 5 three times (records in `tools/probes/rpi_5/rpi5_scanout32/README.md`,
+   "On the board"). The first run (2026-11-25, image of `458834ea`) refused
+   to place its list and wrote nothing, because the 256-word walk found no
+   END. The second run (2026-11-26, image built from `77ddb606`, default
+   `4:skip`) **failed: the placement worked, swap 1 landed in vblank, then
+   the image took a CPU exception.** `board.sh pi5` reported
+   `rc=4 verdict=no_end_line`; the board came back to Linux by itself through
+   the watchdog and tryboot (`back=1`).
+   *Where the lists are* (the `rpi5_dlmap` read-only map, 2026-11-25, image
+   of `22c5fc5f`; its README): the firmware's list is words 672..928, eight
+   entries of NEXT 32 (only entry 0 at word 672 has VALID set; entries 1..7
+   are `0x20000000`, VALID clear) and its END at **word 928**
+   (`0x80000000`); unused list memory holds a `0xb0b0b0b0` fill, not zeros
+   (so zeros are no proof of free room), and word 0 is a bare END that
+   channel 1 uses while enabled. The first run's walk stopped at word 896,
+   one entry short of that END. With the whole-memory walk the probe found
+   it: `S3 list read from word 672: 4096 words; END at word 928 (list index 256)`,
+   `u3 walk: heade=672 end=928 words=257 entries=8 invalid=7 mem=4096 len=20 place=929`.
+   **Our list went to word 929**, right after the END (slot A 929, slot B 939,
+   20 words each; the 20 saved words 929..948 were all `0xb0b0b0b0`):
+   `u3 dlist: placed word 929 len 20 (slot A 929, slot B 939)`.
+   *Swap 1* wrote `LPTRS` just after a vblank found by reads and the HVS
+   picked it up: `dlswap lact-pickup ok polls=0 frcnt=14..15 want=929 lact=929`,
+   `u3 vblank 1: landed=yes why=landed frcnt 14 -> 15 steps=1 invblank=yes tight=ok pickup_reads=127834 pickup_us=16666.629 ...`,
+   `u3 named: yes LPTRS 0x000003a1 after swap 1, our list at word 929 ... DL.LACT pickup ok (want 929 lact 929)`.
+   The library's restore of the firmware's list inside swap 1 also read
+   right (`dlswap restore-lact ok ... want=672 lact=672`, `dlswap restore-words ok fw 672..928 byte-equal except hw words off 4 (1 differed)`;
+   the one differing word 676 is the declared `4:skip` word). Then, at about
+   1.6 s of Zephyr time, between swap 1 and swap 2: `ELR_ELn: 0x0000000000000020`,
+   `EC: 0x20 (Instruction Abort ...)`, `FAR_ELn: 0x0000000000000020`,
+   `lr: 0x000000000020bd18`, `ZEPHYR FATAL ERROR 0: CPU exception on CPU 0`,
+   `Halting system`: an instruction fetch from address 0x20, a jump through a
+   null pointer. The image printed no `u3 swap 2`, no `u3 restore` and no end
+   line. The verdict lines are `q4: unanswered (incomplete log)` and
+   `verdicts: incomplete (the run did not print all expected verdict lines)`.
+   *What this shows, and what not:* one pointer swap at vblank was picked up
+   by the HVS (`LACT` reached the new head, FRCNT advanced by one). It does
+   **not** answer Q4: the two-buffer alternation over 8 swaps, FRCNT through
+   each, and `u3 restore: PASS` were not reached, so there is no `q4: yes`,
+   and nobody looked at the picture. The fault is a code defect in the probe
+   or the library (a null callback or function pointer after swap 1), not
+   shown to be a display effect; the fix is a code change, then another board
+   run.
+   *How stage 2 measures it* (the merged method, reads and one LPTRS write;
+   the second run reached swap 1 only):
+   - *Frame edge, by reads only.* `hvs6v_wait_frame`
+     (`driver/zephyr/lib/board/rpi5_scanout/hvs6_vblank.h:124-166`) reads
+     channel 0's STATUS (`DISP0_STATUS`, `:54`) and polls until FRCNT (bits
+     21:16, six bits, `:56-57`) differs from the first read; that step is the
+     edge, with the poll interval's resolution. `struct hvs6v_io` has no
+     `write32` (`:59-65`), and `PV_INTSTAT` is not used because
+     `pv_wait_vblank` clears it, a write (`hvs6_vblank.h:17-19`). YLINE is
+     not used either (`:31-35`). `hvs6_dlist_swap.h` reaches it through
+     `hvs6s_find_step` (`:1255`, calling `hvs6v_wait_frame` at `:1266`).
+   - *When LPTRS is written, and the pickup.* `hvs6s_swap` finds the edge
+     first (`hvs6s_wait_vblank_reads`, `hvs6_dlist_swap.h:1283`), samples,
+     then writes `LPTRS.HEADE` once (`:1356`). A tight loop with no
+     `io->wait` (`hvs6s_tight_loop`, `:1335`; the call at `:1466`) reads DL
+     then STATUS per iteration until `DISP0_DL.LACT` (bits 11:0,
+     `:263`) equals the new head, at most `tight_reads` iterations. This
+     times the pickup: the iteration of the first FRCNT step, and the
+     clock from write to pickup when one is given. Linux's own check is the
+     same read of LACT (`facts:497-503`); the facts say nothing of a latch bit
+     and do not assume a vblank-only latch (`facts:530-532`).
+   - *Which lines count a swap as landed.* The probe prints per swap
+     `u3 vblank <k>: landed=yes|no why=<reason> frcnt <w> -> <p> steps=<n>
+     invblank=yes|no tight=ok|miss ...` (`rpi5_scanout32/src/main.c:99`,
+     printed at `:441`) next to the library's `dlswap lact-pickup ok|FAIL`,
+     `dlswap vblank` and `dlswap lact-timing` lines
+     (`hvs6_dlist_swap.h:159-203`). `verdicts.sh` (header `:61-109`) counts
+     swap k as landed when its line says `landed=yes`, `invblank=yes`,
+     `tight=ok` and FRCNT stepped at most once from w to p, and its
+     `lact-pickup` line is ok. `q4: yes` needs every swap landed and
+     every pickup ok (`verdicts.sh:600-602`); a missing or non-ok line,
+     a missed frame, `tight=miss` or a write outside the vblank gives
+     `q4: no` naming the first. YLINE, `boundary=` and the times are printed
+     and decide nothing.
+   - *Restore.* `hvs6s_restore` (`hvs6_dlist_swap.h:1568`) finds a frame edge
+     by reads again, then writes the firmware's `LPTRS` and runs the same
+     tight loop until `DL.LACT` is back on the firmware's `HEADE`
+     (`dlswap restore-lact ok|FAIL`, `dlswap restore-vblank ...`, `:161`,
+     `:224`). A vblank not found still writes and fails nothing by itself
+     (`:1468-1470`). The compare is byte-equal over the firmware's span except
+     the declared hardware word: the probe builds with
+     `RPI5_SCANOUT32_HW_WORDS=4:skip` (`CMakeLists.txt:34`), which is Q2's
+     entry offset 4, and the lines carry `hwskip=4:skip`.
+   - *What this cannot prove.* Registers show that LPTRS was written right
+     after an FRCNT step, that `DL.LACT` reached the new head, and that FRCNT
+     went on advancing. They do not show a glitch on the screen (a torn or
+     one-frame-late picture): the edge is seen only to the poll interval,
+     the facts leave open whether a mid-frame write is latched at the next
+     line or frame (`facts:510-517`), and a camera or capture frame would be
+     a confirmation, never the proof. `landed=yes` is "no register shows a
+     problem", not "no glitch".
+   - *Board answer (2026-11-27, third run).* **Q4: yes, as far as registers
+     can say.** `rpi5_scanout32` (image built from `c0b4f33b`, the
+     integration tip with s32-nullfix's 16 KiB main stack, default
+     `4:skip`; record in `tools/probes/rpi_5/rpi5_scanout32/README.md`, "2026-11-27")
+     swapped channel 0's list pointer 8 times under the running scanout,
+     alternating buffer A (list at word 929) and B (word 939). Every one of
+     the 8 `u3 vblank <k>` lines says `landed=yes why=landed` with
+     `steps=1 invblank=yes tight=ok`, every `dlswap lact-pickup` is ok
+     (`polls=0`, `DL.LACT` equal to the new head), and FRCNT advanced by one
+     across each write (14 -> 15 ... 52 -> 53). `verdicts.sh` gave `q4: yes`
+     and the probe `u3 restore: PASS byte-equal except hw words off 4 (1
+     differed: 1 skip, 0 expect)`; `DL.LACT` came back to 672, and
+     `board.sh pi5` gave `rc=0 verdict=done` with the watchdog returning the
+     board to Linux by tryboot. This is a register answer: nobody looked at
+     the picture, and the limits in the previous bullet stand.
+     The Q2 list half agrees: the hardware wrote back only plane-entry
+     offset 4, word 676 in the firmware's list (`0x80000188` -> `0x8000037c`,
+     skipped) and, in our own list, word 933 or 943 (`0xc0c0c0c0` ->
+     `0x800003c2`), so `4:skip` is enough for both. The main stack used 4276
+     of 16384 bytes (`unused 12108`), more than the old 4 KiB, which fits the
+     overflow diagnosis of the second run's fault.
 5. **Do the disp (16) and HSM (13) clocks matter to HVS register reads?** The
    HSM rate was never answered, so HDMI registers were skipped
    (`dd:541-543`); the HVS ones were read with the disp clock unknown
-   (`dd:456-458`).
+   (`dd:456-458`). Partly answered 2026-11-22 by `rpi5_dispregs` (image
+   built from `a9ca11e1`, same README): `q5: hsm on measured 648006592, bvb
+   off measured 324003296, disp off measured 648009856`. Per tag: core (4)
+   state on, rate 500000000, measured 910010752; hsm (13) state on, rate 0,
+   measured 648006592; bvb (14) state off, rate 0, measured 324003296; disp
+   (16) state off, rate 0, measured 648009856 (max 910000000, 648000000,
+   324000000, 648000000). GET_CLOCK_RATE answers 0 for hsm, bvb and disp
+   while the measured rates sit at the max, so the rate tag does not tell
+   the HDMI path's clocks; the HSM is on and measured, which is why the
+   HDMI registers could be read (`hdmi read`). The probe's HVS and pixel
+   valve reads came back live with disp reporting off, so the state tag is
+   not a gate for them. Whether a full mode set must enable disp or bvb
+   itself stays an option (ii) question.
 6. **HDMI0 or HDMI1, and a board without a sink.** The firmware drove HDMI0
    with hotplug seen on one port only (`dd:517-530`); with no sink or the other
    port the picture of the firmware may not exist, and option (ii) becomes
    necessary. On 2026-11-21 the boot loader again saw hotplug on HDMI0 and
    none on HDMI1, and logged `FB0 ... 1920x1080 stride 3840 base 0x3f800000`.
    That is the plane `rpi5_scanout16` adopted. The case with no sink, or a sink
-   on the other port, is still open.
+   on the other port, is still open. The registers answered the with-sink
+   half on 2026-11-22 (`rpi5_dispregs`, image built from `a9ca11e1`, same
+   README): `q6: displays: 1, settings: answered, hdmi: hdmi0 hotplug 1
+   hd_vid_ctl enable 1, hdmi1 hotplug 0 hd_vid_ctl enable 1; the firmware
+   drives HDMI0`. GET_DISPLAY_SETTINGS answered 1920x1080 at 16 bpp, pitch
+   3840, so the firmware leaves a picture without any mode set by Zephyr,
+   and the Decision stands. HDMI1 reads HD_VID_CTL enabled (0x98010000
+   against HDMI0's 0x80010000) with no hotplug, so that bit alone does not
+   say which port has a sink; hotplug does. A boot with no sink or with the
+   sink on HDMI1 was not run; the Decision's fallback (point 5) stays
+   unscheduled.
 7. **Is a 32 MiB 3840x2160 buffer ever wanted?** The board layer must take the
    granted size from the answer and refuse by name a window that does not fit
    the image's `sram0` (`dd:442-451`).
@@ -236,3 +399,35 @@ side, under ssh before the Zephyr run, supplies the references
 10. **P12/P13 interaction.** Whether the CTS stages need the screen at all:
     a headless `gl_test` does not, so P11 is not on the critical path of
     `board71` (`pre:614`: "may be a separate item after the CTS").
+
+## 5. P11's items, in order
+
+One order answers U3 (`pre:572`) and ends with a GL frame on the screen. The
+detail of the last four is in `docs/notes/rpi5-gl-scanout.md:447-486`
+(items G1-G5); the first rows are what the board already answered above.
+
+1. **Hand-over and plane adopt** (done): `rpi5_display`, `rpi5_mbox`,
+   `rpi5_scanout16`, `rpi5_dispregs` (Q1, Q2 plane half, Q5, Q6 with-sink).
+   Decision: take over the firmware's mode (section 2, option (i)).
+2. **Own list and vblank swap, 32 bpp** (done): `rpi5_scanout32`, Q2 list
+   half and Q4 `yes` (2026-11-27). Registers say it; a `target:rpi5-display`
+   screenshot is a confirmation to add on the next session, not a new probe.
+3. **G1, XBGR8888 plane format** (host, merged as g1-xbgr). Needs nothing.
+4. **G2, probe skeleton `rpi5_gl_scanout`**: two buffers, `gpu_map`, one 7.1
+   render into buffer A, read-back lines, no swap. Needs P9 (the 7.1 table
+   drawing on the board, plan #384's `board71`).
+5. **G3, frame loop**: render into the plane's buffer, swap at vblank, restore.
+   Needs G1 and G2.
+6. **G4, board session** on `target:rpi5` with `target:rpi5-console` (observe
+   only) and, new, `target:rpi5-display` for the three screenshots of
+   section 3. Verdict: byte-equal read-back, `FRCNT` through each swap,
+   `u3 restore: PASS`; the screenshot is attached.
+7. **G5, records**: probe README, the U3 row of `pre:575`, RESULTS.md and
+   STATUS.md in a commit of their own (`CLAUDE.md`, "Board results replace
+   their row").
+8. **Only if a session shows the need**: option (ii), a full mode set for a
+   boot with no sink or HDMI1 (Q6, Q9), and the 3840x2160 buffer of Q7.
+
+U3 is answered when item 6 passes: the Zephyr image shows its own GL frame
+through the firmware's HDMI0 chain and returns the board to Linux. P11 is
+not on `board71`'s path (open question 10).

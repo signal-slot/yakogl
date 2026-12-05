@@ -22,12 +22,17 @@
 //!   its copy back before the mipmap chain reads the target: 2 copies back
 //!   and 1 tile-in, 3 RS jobs a frame more. Its depth is a 16-bit
 //!   renderbuffer, private to the pixel engine (`ds_cache::pe_private`).
-//! * shadow and refract: nothing changes. Their offscreen depth is a depth
-//!   *texture*, which the next pass samples, so it is not private to the
-//!   pixel engine and no draw qualifies (`backend.rs` `tiled_rt_spec`); the
-//!   window's draws do not qualify either. W4 and W5 cannot make these two
-//!   scenes faster: their gain has to come from elsewhere (depth-sample-gc,
-//!   gc-depth-sample.md), and session A on the X2 measures only terrain's.
+//! * shadow: its depth pass has no colour target and writes a depth
+//!   texture, so it takes W12a's no-colour arm (`backend::depth_only_tiled`,
+//!   `ds_cache::depth_only_tiled_ok`): a super-tiled depth surface with
+//!   early depth, sampled in place by the window's draws (depth_sample.rs
+//!   `tiled_view_binding`). One early-depth draw a frame more; no RS job,
+//!   kick or wait, since there is no colour shadow to tile in or copy back.
+//! * refract: nothing changes. Its 1600x1200 distance pass has a colour
+//!   target and a depth *texture*, which the next pass samples, so it is
+//!   not private to the pixel engine (`backend.rs` `tiled_rt_spec`) and not
+//!   a depth-only pass; the window's draws do not qualify either. Its gain
+//!   has to come from elsewhere (depth-sample-gc, gc-depth-sample.md).
 //!
 //! A change that makes another draw qualify, or one stop, fails here and
 //! moves the pins in the same commit, with the note's account.
@@ -106,10 +111,12 @@ fn terrain_with_the_knob_takes_two_shadow_draws_and_no_kick_more() {
     check("terrain", terrain, added);
 }
 
-/// shadow: the depth pass writes a depth texture, which no shadow takes.
+/// shadow: the depth-only pass writes a super-tiled depth texture with
+/// early depth (W12a's no-colour arm); no RS job and no kick more.
 #[test]
-fn shadow_with_the_knob_is_unchanged() {
-    check("shadow", shadow, StreamTally::default());
+fn shadow_with_the_knob_takes_early_depth_in_its_depth_pass() {
+    let added = StreamTally { early_z_draws: 1, ..StreamTally::default() };
+    check("shadow", shadow, added);
 }
 
 /// refract: the distance pass's depth is a texture too.

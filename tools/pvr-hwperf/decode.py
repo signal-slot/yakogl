@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+"""Decode the PowerVR HWPerf drain's console lines into per-lane tables.
+
+usage: tools/pvr-hwperf/decode.py [--core-mhz MHZ] [LOG]
+
+LOG is a console capture (a file, or stdin when absent or "-"). The lines
+read are the ones hwperf::drain_log prints (driver/rust/src/gpu/pvr/hwperf.rs,
+called through pvr_fw_hwperf_drain in driver/src/pvr_fw_boot.c), anywhere in a
+line, so a Zephyr log prefix ("[..] <inf> gpu_pvr: ") and colour codes do not
+matter:
+
+  pvr-hwperf: from=.. widx=.. wrap=.. size=.. fw_drops=.. packets=.. dropped=..
+      other=.. tasks=.. unmatched=.. open=.. overflow=.. span_ticks=.. span_ns=..
+      err=..                                          (one drain's totals)
+  pvr-hwperf lane=L tasks=.. gpu_ticks=.. gpu_ns=.. k2s_n=.. k2s_ticks=..
+      k2s_ns=..                                       (one lane of that drain)
+  pvr-hwperf: off (no buffer; ...)                    (a drain with HWPerf off)
+  pvr-hwperf-NAME: begin / pvr-hwperf-NAME: end       (gl_test's block markers)
+
+For each drain it prints the totals and one row per lane: the task count, the
+total and mean GPU time and the total and mean kick-to-start (k2s) time, in
+microseconds at the core clock of --core-mhz (default 800, PVR_CORE_CLOCK_HZ of
+pvr_fw_boot.c), recomputed from the raw ticks (1 tick = 256 core clocks,
+hwperf::ticks_to_ns). The log's own *_ns fields are checked against that clock.
+
+The drain prints lane totals only (it summarises with no task slice), so the
+max GPU time and job-ref rows are not in the log: the max column prints "-"
+and the drain says that no job refs are present. Standard library only.
+"""
+import argparse
+import re
+import sys
+from fractions import Fraction
+
+CLOCKS_PER_TICK = 256  # hwperf::CLOCKS_PER_TICK
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+TOTALS = re.compile(r"pvr-hwperf: (from=\S.*)$")
+OFF = re.compile(r"pvr-hwperf: off\b(.*)$")
+LANE = re.compile(r"pvr-hwperf (lane=\S.*)$")
+MARK = re.compile(r"pvr-hwperf-([A-Za-z0-9_.]+): (begin|end)\b")
+# hwperf::Lane::name, in Lane::ALL's order, and what each lane runs
+LANES = ("ta", "3d", "3dspm", "3dtq", "cdm", "tla", "tdm")
+LANE_WHAT = {
+    "ta": "geometry",
+    "3d": "fragment",
+    "3dspm": "partial render",
+    "3dtq": "3D transfer",
+    "cdm": "compute",
+    "tla": "TLA",
+    "tdm": "transfer",
+}
+TOTAL_KEYS = ("from", "widx", "wrap", "size", "fw_drops", "packets", "dropped",
+              "other", "tasks", "unmatched", "open", "overflow", "span_ticks",
+              "span_ns")
+LANE_KEYS = ("tasks", "gpu_ticks", "gpu_ns", "k2s_n", "k2s_ticks", "k2s_ns")
+
+
+class Bad(Exception):
+    pass
+
+
+def fields(text, keys):
+    out = {}
+    for tok in text.split():
+        k, sep, v = tok.partition("=")
+        if not sep:
+            raise Bad(f"token without '=': {tok!r}")
+        if k in keys:
+            if not v.isdigit():
+                raise Bad(f"{k}={v!r} is not a number")
+            out[k] = int(v)
+        else:
+            out[k] = v
+    missing = [k for k in keys if k not in out]
+    if missing:
+        raise Bad("missing " + ", ".join(missing))
+    return out
+
+
+def parse_totals(text):
+    # err= is a Rust Debug value (None, Some(Truncated { off: .. })) with spaces
+    head, sep, err = text.partition(" err=")
+    if not sep:
+        raise Bad("missing err")
+    f = fields(head, TOTAL_KEYS)
+    f["err"] = err.strip()
+    return f
+
+
+def ticks_ns(ticks, hz):
+    """hwperf::ticks_to_ns: floor(ticks * 256 * 1e9 / hz)."""
+    return ticks * CLOCKS_PER_TICK * 1_000_000_000 // hz
+
+
+def us(ticks, hz, n=1):
+    """ticks / n at hz, in us to 3 decimals (rounded to the ns); "-" for n=0."""
+    if n == 0:
+        return "-"
+    ns = round(Fraction(ticks * CLOCKS_PER_TICK * 1_000_000_000, hz * n))
+    return f"{ns // 1000}.{ns % 1000:03d}"
+
+
+def mhz(hz):
+    khz = round(Fraction(hz, 1000))
+    return f"{khz // 1000}.{khz % 1000:03d}"
+
+
+def read(lines):
+    """Drains in log order, and warnings (line numbers are 1-based)."""
+    drains, warns = [], []
+    block, block_n = None, 0
+    cur = None
+    for no, raw in enumerate(lines, 1):
+        line = ANSI.sub("", raw).rstrip("\r\n")
+        m = MARK.search(line)
+        if m:
+            name, what = m.groups()
+            if what == "begin":
+                block, block_n = name, 0
+            else:
+                if block != name:
+                    warns.append(f"line {no}: end of block {name} that did not begin")
+                block = None
+            cur = None
+            continue
+        m = TOTALS.search(line)
+        if m:
+            try:
+                tot = parse_totals(m.group(1))
+            except Bad as e:
+                warns.append(f"line {no}: totals line not read ({e})")
+                cur = None
+                continue
+            block_n += 1 if block else 0
+            cur = {"line": no, "block": block, "nth": block_n, "off": False,
+                   "tot": tot, "lanes": {}}
+            drains.append(cur)
+            continue
+        m = OFF.search(line)
+        if m:
+            block_n += 1 if block else 0
+            drains.append({"line": no, "block": block, "nth": block_n,
+                           "off": True, "why": m.group(1).strip(), "lanes": {}})
+            cur = None
+            continue
+        m = LANE.search(line)
+        if m:
+            if cur is None:
+                warns.append(f"line {no}: lane line with no totals line before it")
+                continue
+            try:
+                f = fields(m.group(1), LANE_KEYS)
+            except Bad as e:
+                warns.append(f"line {no}: lane line not read ({e})")
+                continue
+            name = f["lane"]
+            if name not in LANES:
+                warns.append(f"line {no}: unknown lane {name!r}")
+            if name in cur["lanes"]:
+                warns.append(f"line {no}: lane {name} twice in drain at line {cur['line']}")
+            cur["lanes"][name] = f
+    if block is not None:
+        warns.append(f"end of log: block {block} has no end marker")
+    return drains, warns
+
+
+def label(d):
+    if d["block"] is None:
+        return "unmarked"
+    if d["nth"] == 1:
+        return f"block {d['block']}, drain 1 (the start mark: boot and warm-up)"
+    return f"block {d['block']}, drain {d['nth']} (measured)"
+
+
+def show(drains, warns, hz, out):
+    w = out.write
+    w(f"core clock {mhz(hz)} MHz (--core-mhz); 1 tick = {CLOCKS_PER_TICK} clocks\n")
+    for i, d in enumerate(drains, 1):
+        w(f"\ndrain {i} (line {d['line']}): {label(d)}\n")
+        if d["off"]:
+            w(f"  HWPerf off {d['why']}\n".rstrip() + "\n")
+            continue
+        t = d["tot"]
+        w("  " + " ".join(f"{k}={t[k]}" for k in TOTAL_KEYS[:12]) + f" err={t['err']}\n")
+        w(f"  span {us(t['span_ticks'], hz)} us\n")
+        # the log's ns at the clock pvr_fw_boot.c passed: same as ours?
+        pairs = [(t["span_ticks"], t["span_ns"])]
+        for f in d["lanes"].values():
+            pairs += [(f["gpu_ticks"], f["gpu_ns"]), (f["k2s_ticks"], f["k2s_ns"])]
+        if any(ticks_ns(tk, hz) != ns for tk, ns in pairs):
+            tk, ns = max(pairs)
+            implied = f"{mhz(Fraction(tk * CLOCKS_PER_TICK * 10**9, ns))} MHz" if ns else "unknown"
+            w(f"  note: the log's *_ns are not at {mhz(hz)} MHz (implied {implied});"
+              " the table uses the ticks at --core-mhz\n")
+        notes = []
+        if t["fw_drops"] or t["dropped"]:
+            notes.append(f"packets lost (fw_drops={t['fw_drops']}, dropped={t['dropped']})")
+        if t["err"] != "None":
+            notes.append(f"reader stopped: {t['err']}")
+        if t["unmatched"] or t["open"] or t["overflow"]:
+            notes.append(f"unpaired tasks (unmatched={t['unmatched']}, open={t['open']},"
+                         f" overflow={t['overflow']})")
+        lane_sum = sum(f["tasks"] for f in d["lanes"].values())
+        if lane_sum != t["tasks"]:
+            notes.append(f"lane tasks sum to {lane_sum}, totals line says {t['tasks']}")
+        for n in notes:
+            w(f"  warning: {n}\n")
+        w(f"  {'lane':<6} {'engine':<14} {'count':>6} {'gpu_total_us':>13} {'gpu_mean_us':>12}"
+          f" {'gpu_max_us':>10} {'k2s_n':>6} {'k2s_total_us':>13} {'k2s_mean_us':>12}\n")
+        order = [n for n in LANES if n in d["lanes"]] + sorted(n for n in d["lanes"] if n not in LANES)
+        for n in order:
+            f = d["lanes"][n]
+            w(f"  {n:<6} {LANE_WHAT.get(n, '?'):<14} {f['tasks']:>6}"
+              f" {us(f['gpu_ticks'], hz):>13} {us(f['gpu_ticks'], hz, f['tasks']):>12}"
+              f" {'-':>10} {f['k2s_n']:>6} {us(f['k2s_ticks'], hz):>13}"
+              f" {us(f['k2s_ticks'], hz, f['k2s_n']):>12}\n")
+        if not d["lanes"]:
+            w("  (no lane lines)\n")
+        w("  job refs: none in the log (drain_log prints lane totals, not tasks)\n")
+    if not drains:
+        w("\nno pvr-hwperf drain lines in the log\n")
+    for m in warns:
+        w(f"warning: {m}\n")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("log", nargs="?", default="-", help="console log (default stdin)")
+    ap.add_argument("--core-mhz", type=Fraction, default=Fraction(800),
+                    help="GPU core clock in MHz (default 800)")
+    a = ap.parse_args(argv)
+    hz = round(a.core_mhz * 1_000_000)
+    if hz <= 0:
+        ap.error("--core-mhz must be positive")
+    if a.log == "-":
+        lines = sys.stdin.read().splitlines()
+    else:
+        with open(a.log, encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()
+    drains, warns = read(lines)
+    show(drains, warns, hz, sys.stdout)
+    return 0 if drains else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

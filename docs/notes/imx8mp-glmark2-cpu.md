@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # i.MX8MP glmark2: CPU time of the GL calls on the GC7000 host build
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3adf39e3`, `c6f17516`, `b4e5f46e`, `4b057224`, `22c527cb`, `5ed9e1c2`, `55b7486c`, `a917d123`, `dc033dc44`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The i.MX8MP glmark2 score is 42 (`tools/cts/RESULTS.md`, "Common set"). Until
 now only the frame floor (`docs/notes/imx8mp-frame-floor.md`: a VSYNC wait
 under every show) was looked at as a cause. This note is the host profile of
@@ -319,6 +321,21 @@ hold the numbers and the confirming records, estimates until the X2 measures.
 - shadow (500 to 1000 ms): the CPU D24S8 to R32F depth resolve over the non-cacheable carve-out, three `ldrb` loads a texel (fix: no CPU resolve, the TPU samples the depth surface, `gc-depth-sample.md`), then cache maintenance on the two 7.7 MB ranges, the CPU waits outside the swap, the GPU work.
 - refract (500 to 1000 ms): the same depth resolve first, then as shadow; its mipmap chains are on the GPU. The shared cause comes first for both scenes.
 - "500 ms" is a lower bound of the FPS rounding (2 FPS is 500 to under 1000 ms), not a fixed wait.
+
+The board measurements of these scenes were made on the Armadillo-X2 (the same
+i.MX8MP / GC7000UL), because the Verdin is away; they are development
+measurements (kexec-dev, console readings), not rows of RESULTS.md. They are in
+[x2-glmark2-slow-scenes.md](x2-glmark2-slow-scenes.md): the before at `72972ba4`
+(terrain only: 247.6 ms a frame; shadow and refract were not run there), the
+origin/main tip `5ebda616` with plan #328's fixes, and session A, `gc_tiled_rt`
+off and on at that one commit. They answer the open point below, a per-scene
+board number for terrain, shadow and refract: terrain 153.3 ms, shadow 33.3 ms
+and refract 46.6 ms a frame at the tip, so the ranked estimates above (shadow
+and refract at 500 to 1000 ms) describe the board before plan #328's fixes, not
+the tip. They also show that `gc_tiled_rt` moves no scene by more than 0.1 ms.
+They do not answer which texture `tiled_copy::tile` copies in terrain, nor
+the ranked causes' split of the remaining frame (no PERF page was read, and no
+run ended `verdict=done`).
 
 ### Further notes
 

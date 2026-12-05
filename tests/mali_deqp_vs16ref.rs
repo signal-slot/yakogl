@@ -19,7 +19,7 @@
 //! - R9: uapi_bvec4_mix, uapi_bvec3_mix: `uniform_api` `bvec4`/`bvec3` with a true/false mix
 //!
 //! Drawn once on Mesa's drm-shim (`tools/mali/deqp_ref.sh --instrument
-//! shim`, uniform values from `gl_ref.py`). None is byte-equal at the tip:
+//! shim`, uniform values from `gl_ref.py`). [`MATCHED`] are byte-equal;
 //! [`REFUSALS`] pins the ones the compiler refuses with the text it gives,
 //! [`DIFFERS`] the ones it compiles to other words than Mesa. The lowering
 //! removes a reference from its list, lists it in [`MATCHED`] and drops the
@@ -56,7 +56,6 @@ fn vs16ref_bany_bvec4() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
 fn vs16ref_bcmp_eq_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_bcmp_eq_bvec3");
 }
@@ -68,7 +67,6 @@ fn vs16ref_bcmp_eq_bvec4() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
 fn vs16ref_bcmp_ne_bvec3() {
     mali_ref::assert_matches("deqp_vs16ref_bcmp_ne_bvec3");
 }
@@ -128,39 +126,44 @@ fn vs16ref_not_bool() {
 }
 
 #[test]
-#[ignore = "compiles, but to other words than Mesa's"]
 fn vs16ref_or_bool() {
     mali_ref::assert_matches("deqp_vs16ref_or_bool");
 }
 
+/// Plan #387 mali-train-3b: a `bvecN ==` against a constant of true and
+/// false lanes, cut last lane first (nir.rs `vs_reduce`).
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
 fn vs16ref_uapi_bvec3_mix() {
     mali_ref::assert_matches("deqp_vs16ref_uapi_bvec3_mix");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product"]
 fn vs16ref_uapi_bvec4_mix() {
     mali_ref::assert_matches("deqp_vs16ref_uapi_bvec4_mix");
 }
 
 #[test]
-#[ignore = "refused: a uniform other than a float, vec2, vec3, vec4 or mat4"]
 fn vs16ref_uapi_int() {
     mali_ref::assert_matches("deqp_vs16ref_uapi_int");
 }
 
 #[test]
-#[ignore = "refused: a vertex shader uniform that is not highp (Mesa's fp16 uniform)"]
 fn vs16ref_uapi_ivec3() {
     mali_ref::assert_matches("deqp_vs16ref_uapi_ivec3");
 }
 
+/// The five words' `umax` tree (plan #387 mali-train-3b, nir.rs
+/// `vs_chain_step`): `compare_ivec4`'s own product is `umax(umax(w, z),
+/// umax(x, y))`, and the struct's `int` joins it last.
 #[test]
-#[ignore = "refused: a uniform other than a float, vec2, vec3, vec4 or mat4"]
 fn vs16ref_uapi_struct_int_ivec4() {
-    mali_ref::assert_matches("deqp_vs16ref_uapi_struct_int_ivec4");
+    /* drawn with its struct members set: compared with their values, as
+     * `mali_ref::STRUCT_VALUES` does for the references it lists */
+    let name = "deqp_vs16ref_uapi_struct_int_ivec4";
+    let r = mali_ref::Reference::load(name);
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: the pair is refused: {e}"));
+    let d = mali_ref::differences_members(&r, &pair, true);
+    assert!(d.is_empty(), "{name}: differs from its reference:\n{}", d.join("\n"));
 }
 
 #[test]
@@ -170,8 +173,6 @@ fn vs16ref_xor_bool() {
 }
 
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet";
-const UNIFORM: &str = "a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet";
-const VS_UNIFORM: &str = "a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member, is not lowered yet";
 
 /// Every reference the compiler refuses and the text it gives now.
 const REFUSALS: &[(&str, &str)] = &[
@@ -179,16 +180,9 @@ const REFUSALS: &[(&str, &str)] = &[
     ("deqp_vs16ref_ball_bvec4", ARITH),
     ("deqp_vs16ref_bany_bvec3", ARITH),
     ("deqp_vs16ref_bany_bvec4", ARITH),
-    ("deqp_vs16ref_bcmp_eq_bvec3", ARITH),
     ("deqp_vs16ref_bcmp_eq_bvec4", ARITH),
-    ("deqp_vs16ref_bcmp_ne_bvec3", ARITH),
     ("deqp_vs16ref_bcmp_ne_bvec4", ARITH),
     ("deqp_vs16ref_eq_mediump_vec4", ARITH),
-    ("deqp_vs16ref_uapi_bvec3_mix", ARITH),
-    ("deqp_vs16ref_uapi_bvec4_mix", ARITH),
-    ("deqp_vs16ref_uapi_int", UNIFORM),
-    ("deqp_vs16ref_uapi_struct_int_ivec4", UNIFORM),
-    ("deqp_vs16ref_uapi_ivec3", VS_UNIFORM),
 ];
 
 /// References that compile at the tip, to other words than Mesa's (the
@@ -201,12 +195,28 @@ const DIFFERS: &[&str] = &[
     "deqp_vs16ref_lt_mediump_float",
     "deqp_vs16ref_ne_mediump_float",
     "deqp_vs16ref_not_bool",
-    "deqp_vs16ref_or_bool",
     "deqp_vs16ref_xor_bool",
 ];
 
-/// The references that compile byte-equal (their tests run): none yet.
-const MATCHED: &[&str] = &[];
+/// The references that compile byte-equal (their tests run): plan #387
+/// intval-vs16 step vs16-1, the mediump compares of an attribute against a
+/// constant at 16 bits, the `fmax` rule of `||` and the width-three
+/// `bvec` `==` / `!=` chain.
+const MATCHED: &[&str] = &[
+    "deqp_vs16ref_bcmp_eq_bvec3",
+    "deqp_vs16ref_bcmp_ne_bvec3",
+    "deqp_vs16ref_or_bool",
+    /* plan #387 mali-train-3b: `bvecN ==` against true and false lanes */
+    "deqp_vs16ref_uapi_bvec3_mix",
+    "deqp_vs16ref_uapi_bvec4_mix",
+    /* vs16-2: an int / ivec uniform read as its words, `compare_ivec3`'s
+     * product the `CSEL.u32.gt` chain */
+    "deqp_vs16ref_uapi_int",
+    "deqp_vs16ref_uapi_ivec3",
+    /* plan #387 mali-train-3b: the product of compare results as Mesa's
+     * selects join it */
+    "deqp_vs16ref_uapi_struct_int_ivec4",
+];
 
 #[test]
 fn refusals_pinned() {

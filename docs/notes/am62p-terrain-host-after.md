@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P terrain: host harness at the tip, and the board values to expect
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329, item `am62p-terrain-host-after` (#1199). Host only: nothing ran on
 a board and no code changed. It does for the AM62P what
 `pi4-terrain-host-after.md` did for the Pi 4: it reruns the host harness of

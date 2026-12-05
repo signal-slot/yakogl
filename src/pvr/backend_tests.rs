@@ -2981,25 +2981,185 @@ fn an_instance_drawn_on_its_own_that_reads_gl_instance_id_starts_at_its_instance
     );
 }
 
-/// glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (review R-09): the GL
-/// core's list starts at attachment 1 (`out_shift` 1), and the program's
-/// output registers are read in target order from output 0. The draw is
-/// refused by name with -ENOTSUP (GL_INVALID_OPERATION), not drawn with
-/// output 0. Revert check: without the refusal the first draw goes in.
-#[test]
-fn a_draw_whose_draw_buffer_0_is_none_is_refused_by_name() {
-    let rig = Rig::new();
+/// A draw whose list starts past draw buffer 0: `shift` leading GL_NONE
+/// draw buffers (`targets[0].out_shift`), then RGBA8 targets at the 64x64
+/// addresses `gpus` (0: a GL_NONE slot), the first the rig's target.
+fn shifted_draw(rig: &Rig, shift: u8, gpus: &[u64]) -> GlesDraw {
     let mut d = rig.draw(3);
-    d.num_targets = 1;
-    d.targets[0] =
-        GlesDrawTarget { gpu: d.target_gpu, w: d.target_w, h: d.target_h, format: d.target_format, out_shift: 1 };
+    d.clear_rgba = [1.0, 0.5, 0.25, 1.0];
+    d.target_gpu = gpus[0];
+    d.num_targets = gpus.len() as u8;
+    for (i, &gpu) in gpus.iter().enumerate() {
+        d.targets[i] = if gpu == 0 {
+            GlesDrawTarget::ZERO
+        } else {
+            GlesDrawTarget { gpu, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 }
+        };
+    }
+    d.targets[0].out_shift = shift;
+    d
+}
+
+/// The (source_pos, mrt_index) of the first `n` emits of the last
+/// end-of-tile program built.
+fn last_emit_sources(rig: &Rig, n: usize) -> Vec<(u32, u32)> {
+    let emits = rig.eot_emits();
+    let e = emits.last().expect("an end-of-tile program");
+    e.chunks(2).take(n).map(|p| ((p[1] >> 14) & 3, (p[1] >> 16) & 7)).collect()
+}
+
+/// glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (review R-09): the GL
+/// core's list starts at attachment 1 (`out_shift` 1), target 0 takes
+/// fragment output 1, which the program writes at register 1. The frame
+/// keeps the shift: the end-of-tile emit reads target 0 from register 1,
+/// and the background clear is the two-dword one with the clear colour at
+/// register 1 (register 0, the dropped draw buffer's, starts from 0).
+/// Revert check: with the refusal back the draw answers -ENOTSUP; with the
+/// walk from register 0 the emit's source_pos is 0.
+#[test]
+fn a_list_that_starts_at_attachment_1_is_emitted_from_register_1() {
+    let rig = Rig::new();
+    let a = HEAP_GENERAL_BASE + 0x2000_0000;
+    let d = shifted_draw(&rig, 1, &[a]);
+    assert_eq!(draw(&d), 0, "{:?}", rig.logs());
+    let b = rig.b();
+    assert_eq!(frame_out_base(b), 1);
+    assert_eq!(attachment_out_reg(b, 0), Some(1));
+    assert_eq!(mrt_clear_dwords(b), 2, "the background clear writes registers 0 and 1");
+    let packed = pack_rgba8(&d.clear_rgba);
+    assert_eq!(mrt_clear_registers(b), [0, packed, 0, 0], "the colour at register 1");
+    let two = b.bg_kick2_off;
+    let (k, col, one) = background_clear(&rig);
+    assert_eq!(col, [0, packed, 0, 0]);
+    assert_eq!(k.frag.usc_clear_register, [0, packed, 0, 0]);
+    assert!(!one && (k.frag.pds_bgnd[0] & 0xffff_ffff) as u32 == two, "the two-dword kick program");
+    assert_eq!(k.frag.num_rt, 1, "one target stored");
+    let emits = rig.eot_emits();
+    let e = emits.last().expect("an end-of-tile program");
+    assert_eq!(e[..2], pbe_emit_words(a, GLES_SURF_RGBA8888, 1, 0), "target 0 from register 1");
+    assert!(!rig.logs().iter().any(|l| l.contains("refused")), "{:?}", rig.logs());
+}
+
+/// Shifted lists on a three-pair and a four-pair backend: target k is
+/// emitted from register shift + k (a GL_NONE slot inside the list keeps
+/// its register and is not stored), and the background clear writes the
+/// registers up to the last one. {NONE, ATT1, ATT2} is two targets from 1;
+/// at four draw targets {NONE, ATT1, NONE, ATT3} is targets 1 and 3, and
+/// {NONE, NONE, NONE, ATT3} one target from register 3, the four-dword
+/// background clear.
+#[test]
+fn shifted_lists_are_emitted_from_the_registers_of_their_outputs() {
+    let (a, b2, c) =
+        (HEAP_GENERAL_BASE + 0x2000_0000, HEAP_GENERAL_BASE + 0x2100_0000, HEAP_GENERAL_BASE + 0x2200_0000);
+    for four in [false, true] {
+        let rig = Rig::new();
+        if four {
+            rig.gl.backend_draws_targets(4);
+            restart_with_arenas(4, 1024, 768);
+        }
+        /* (shift, target addresses, (source_pos, mrt_index) each, background clear dwords) */
+        type List<'a> = (u8, &'a [u64], &'a [(u32, u32)], u32);
+        let lists: &[List] = if four {
+            &[(1, &[a, 0, c], &[(1, 0), (3, 1)], 4), (3, &[c], &[(3, 0)], 4), (2, &[a, b2], &[(2, 0), (3, 1)], 4)]
+        } else {
+            &[(1, &[a, b2], &[(1, 0), (2, 1)], 3), (2, &[a], &[(2, 0)], 3)]
+        };
+        for &(shift, gpus, sources, dwords) in lists {
+            let what = format!("four {four}, shift {shift}, {} slots", gpus.len());
+            let d = shifted_draw(&rig, shift, gpus);
+            assert_eq!(draw(&d), 0, "{what}: {:?}", rig.logs());
+            assert_eq!(mrt_clear_dwords(rig.b()), dwords, "{what}: the background clear's dwords");
+            assert_eq!(pvr_backend_flush(), 0);
+            let (k, _) = *rig.kicks().last().expect("a kick");
+            assert_eq!(k.frag.num_rt as usize, sources.len(), "{what}: the stored targets");
+            assert_eq!(last_emit_sources(&rig, sources.len()), sources, "{what}: (source_pos, mrt_index)");
+            let regs: Vec<u32> = (0..gpus.len()).filter_map(|k| draw_target_out_reg(&d, k)).collect();
+            assert_eq!(regs, sources.iter().map(|s| s.0).collect::<Vec<_>>(), "{what}: draw_target_out_reg");
+        }
+        assert!(!rig.logs().iter().any(|l| l.contains("refused")), "{:?}", rig.logs());
+    }
+}
+
+/// A shifted frame that keeps its colour loads attachment 0 into the
+/// register it is emitted from: the frame load's program with its output
+/// write moved to register `shift` ([`fbload_program_at`]). A draw into the
+/// same target with another shift is another frame (its outputs are in
+/// other registers).
+#[test]
+fn a_shifted_frame_loads_attachment_0_at_its_register_and_a_new_shift_is_a_new_frame() {
+    let rig = Rig::new();
+    let a = HEAP_GENERAL_BASE + 0x2000_0000;
+    let mut d = shifted_draw(&rig, 2, &[a]);
+    d.do_clear = false;
+    assert_eq!(draw(&d), 0, "{:?}", rig.logs());
+    let b = rig.b();
+    assert!(b.frame_loads_color, "the frame keeps its colour");
+    let l = rig.fbload().loads[0];
+    assert_eq!(l.out_reg, 2, "the load writes register 2");
+    assert_eq!(l.fs_usc_gpu, b.fbload_fs_at[0][1].gpu, "the RGBA8 load moved to register 2");
+    assert_ne!(l.fs_usc_gpu, 0);
+    let n = rig.kicks().len();
+    let mut e = d;
+    e.targets[0].out_shift = 0;
+    assert_eq!(draw(&e), 0);
+    assert_eq!(rig.kicks().len(), n + 1, "the shift changed: the shifted frame was kicked");
+    assert_eq!(frame_out_base(rig.b()), 0);
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(last_emit_sources(&rig, 1), [(0, 0)], "unshifted: from register 0");
+}
+
+/// A scissored clear of a shifted list is attachment 0's clear quad, whose
+/// program writes the register the target is emitted from (the
+/// clear-attach program moved there, [`clear_program_at`]). The masked
+/// clear programs write register 0 and are not moved: a clear under a
+/// colour mask that keeps some channels is refused by name.
+#[test]
+fn a_scissored_clear_of_a_shifted_list_writes_its_register() {
+    let rig = Rig::new();
+    let a = HEAP_GENERAL_BASE + 0x2000_0000;
+    let mut d = shifted_draw(&rig, 1, &[a]);
+    d.index_count = 0;
+    d.clear_quad = true;
+    d.scissor = true;
+    d.scissor_rect = [0, 0, 16, 16];
+    forget_frame_programs();
+    assert_eq!(draw(&d), 0, "{:?}", rig.logs());
+    let moved = rig.b().clear_fs_at[0][0].gpu;
+    assert_ne!(moved, 0, "the one-dword clear program moved to register 1");
+    assert!(frame_programs().contains(&(heap_off_of(moved) as u64)), "the quad runs it: {:?}", frame_programs());
+    assert_eq!(pvr_backend_flush(), 0);
+    assert_eq!(last_emit_sources(&rig, 1), [(1, 0)]);
+    assert!(!rig.logs().iter().any(|l| l.contains("refused") || l.contains("not cleared")), "{:?}", rig.logs());
+
+    d.clear_color_mask = 0b0111;
     assert_eq!(draw(&d), -util::ENOTSUP);
-    assert_eq!(draw(&d), -util::ENOTSUP);
+    assert!(rig.logs().iter().any(|l| l.contains("draw buffer 0 GL_NONE")), "{:?}", rig.logs());
+}
+
+/// A shifted list the register walk from `shift` does not hold is still
+/// refused by name with -ENOTSUP (GL_INVALID_OPERATION), once: a target
+/// that is not one 8-bit output register (RGBA16F: its program does not
+/// place output n at register n), a multisampled one, and a list past the
+/// pixel's four registers. Unshifted, the same draws go in.
+#[test]
+fn a_shifted_list_the_walk_does_not_hold_is_refused_by_name() {
+    let rig = Rig::new();
+    let a = HEAP_GENERAL_BASE + 0x2000_0000;
+    let mut f16 = shifted_draw(&rig, 1, &[a]);
+    f16.target_format = GLES_SURF_RGBA16F;
+    f16.targets[0].format = GLES_SURF_RGBA16F;
+    let mut ms = shifted_draw(&rig, 1, &[a]);
+    ms.samples = 4;
+    let past = shifted_draw(&rig, 3, &[a, a + 0x10_0000]);
+    for d in [f16, ms, past] {
+        assert!(!shifted_list_drawn(&d, rig.b().eot_pairs));
+        assert_eq!(draw(&d), -util::ENOTSUP);
+        assert_eq!(draw(&d), -util::ENOTSUP);
+    }
     let named = rig.logs().iter().filter(|l| l.contains("draw buffer 0 is GL_NONE")).count();
     assert_eq!(named, 1, "one line: {:?}", rig.logs());
-    /* no shift: drawn */
-    d.targets[0].out_shift = 0;
-    assert_eq!(draw(&d), 0);
+    f16.targets[0].out_shift = 0;
+    assert_eq!(draw(&f16), 0, "unshifted: drawn");
     assert_eq!(pvr_backend_flush(), 0);
 }
 
@@ -3958,10 +4118,10 @@ fn ds_write_and_stencil_resolve_round_trip_through_the_packed_words() {
     assert_eq!((stencil_at(5, 5), stencil_at(6, 5), stencil_at(7, 5)), (0x11, 0x22, 0xcd));
     assert_eq!(depth_at(6, 5), before);
     assert_eq!(depth_at(3, 5), 8_388_608.0 / 16_777_215.0, "a stencil write leaves the depth");
-    /* nothing held, a bad plane, a rectangle outside the buffer */
+    /* a bad plane, a rectangle outside the buffer (an object nothing holds
+     * is staged: ds_write_into_an_object_no_frame_drew_into_is_staged) */
     // SAFETY: as above.
     unsafe {
-        assert_eq!(pvr_backend_ds_write(id + 1, 0, f.as_ptr().cast(), 0, 0, 1, 1, 1), 1);
         assert_eq!(pvr_backend_ds_write(id, 2, f.as_ptr().cast(), 0, 0, 1, 1, 1), -crate::util::EINVAL);
         assert_eq!(pvr_backend_ds_write(id, 0, f.as_ptr().cast(), 64, 0, 1, 1, 1), -crate::util::EINVAL);
     }
@@ -3975,21 +4135,52 @@ fn ds_write_and_stencil_resolve_round_trip_through_the_packed_words() {
     assert_eq!((depth_at(3, 4), stencil_at(5, 5)), before);
 }
 
-/// A renderbuffer no frame has drawn into has no buffer: the write answers 1
-/// and so does the probe (the GL core then refuses the blit instead of
-/// reporting a write that did not happen), and neither allocates.
+/// A renderbuffer no frame has drawn into has no buffer: its planes are
+/// staged (`ds_stage`, fbo-msaablit), so the probe and the write answer 0,
+/// no buffer is allocated, and the resolves read what was written (depth
+/// 1.0 and stencil 0 where nothing was). Once the staging entries are all
+/// taken, another object's probe answers 1, as before (the GL core refuses
+/// the blit), and deleting a staged object frees its entry.
 #[test]
-fn ds_write_probe_answers_1_for_an_object_no_frame_drew_into() {
+fn ds_write_into_an_object_no_frame_drew_into_is_staged() {
     let rig = Rig::new();
     let id = 0x0000_0066;
     let f = [0.5f32];
-    // SAFETY: an empty rectangle reads no element; the write reads one float.
+    let st = [0x5au8];
+    // SAFETY: an empty rectangle reads no element; each write reads one element.
     unsafe {
-        assert_eq!(pvr_backend_ds_write(id, 0, f.as_ptr().cast(), 0, 0, 0, 0, 0), 1);
-        assert_eq!(pvr_backend_ds_write(id, 1, f.as_ptr().cast(), 0, 0, 0, 0, 0), 1);
-        assert_eq!(pvr_backend_ds_write(id, 0, f.as_ptr().cast(), 0, 0, 1, 1, 1), 1);
+        assert_eq!(pvr_backend_ds_write(id, 0, f.as_ptr().cast(), 0, 0, 0, 0, 0), 0);
+        assert_eq!(pvr_backend_ds_write(id, 1, f.as_ptr().cast(), 0, 0, 0, 0, 0), 0);
+        assert_eq!(pvr_backend_ds_write(id, 0, f.as_ptr().cast(), 1, 0, 1, 1, 1), 0);
+        assert_eq!(pvr_backend_ds_write(id, 1, st.as_ptr().cast(), 1, 0, 1, 1, 1), 0);
     }
-    assert!(ds_of(&rig, id).is_none());
+    assert!(ds_of(&rig, id).is_none(), "staged, not a buffer");
+    let (mut d, mut s) = ([7.0f32; 6], [7u8; 6]);
+    // SAFETY: 2 rows of 3 floats and of 3 bytes.
+    unsafe {
+        assert_eq!(pvr_backend_depth_resolve(id, d.as_mut_ptr(), 3, 2, 3), 0);
+        assert_eq!(pvr_backend_stencil_resolve(id, s.as_mut_ptr(), 3, 2, 3), 0);
+    }
+    assert_eq!(d, [1.0, 8_388_608.0 / 16_777_215.0, 1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(s, [0, 0x5a, 0, 0, 0, 0]);
+    /* every entry taken: a fifth object answers 1 */
+    for k in 1..crate::pvr::ds_stage::STAGED_MAX as u32 {
+        // SAFETY: one float.
+        assert_eq!(unsafe { pvr_backend_ds_write(id + k, 0, f.as_ptr().cast(), 0, 0, 1, 1, 1) }, 0);
+    }
+    let other = id + crate::pvr::ds_stage::STAGED_MAX as u32;
+    // SAFETY: as above.
+    unsafe {
+        assert_eq!(pvr_backend_ds_write(other, 0, f.as_ptr().cast(), 0, 0, 0, 0, 0), 1);
+        assert_eq!(pvr_backend_ds_write(other, 0, f.as_ptr().cast(), 0, 0, 1, 1, 1), 1);
+    }
+    /* gone: the entry is free again, and the object reads nothing */
+    pvr_backend_attachment_gone(id);
+    // SAFETY: as above.
+    unsafe {
+        assert_eq!(pvr_backend_depth_resolve(id, d.as_mut_ptr(), 3, 2, 3), 1);
+        assert_eq!(pvr_backend_ds_write(other, 0, f.as_ptr().cast(), 0, 0, 0, 0, 0), 0);
+    }
 }
 
 /// A buffer whose plane held only a whole clear takes a write as live (the
@@ -4802,6 +4993,22 @@ fn the_pbe_twiddle_probe_sets_the_memlayout_and_log2_sizes_and_is_off_by_default
     assert_eq!((tw.frag.pbe_word[0][1] >> 32) & 0x3fff, 15, "maxclip_x unchanged");
 }
 
+/// The program a draw into a mix of float classes runs: the variant of the
+/// draw's mixed key writing the registers its layout spans (the gate of
+/// [`int_targets_drawn`] checks both, a draw without one is refused).
+fn mixed_fs(d: &GlesDraw) -> ShcShader {
+    use super::super::target_keys::*;
+    let (keys, k) = draw_target_keys(d).expect("target keys");
+    let (_, span) = crate::target_key::shc_mixed_out_layout(&keys[..k]).expect("a layout");
+    ShcShader {
+        meta_off: SHC_NO_META,
+        temps: 3,
+        num_outputs: span,
+        blend_key: draw_mixed_key(d).expect("a mix"),
+        ..ShcShader::ZERO
+    }
+}
+
 /// [`mrt_clear_dwords`]: a clear of several 8-bit attachments uploads the
 /// packed colour once per attachment, kicks the background object with the
 /// program of as many output dwords (two: the RGBA16F one, which is the same
@@ -4830,6 +5037,10 @@ fn a_clear_of_several_8bit_attachments_writes_every_output() {
             };
         }
         d.target_gpu = d.targets[0].gpu;
+        let fs = if float_last { Some(mixed_fs(&d)) } else { None };
+        if let Some(f) = fs.as_ref() {
+            d.fs = f;
+        }
         assert_eq!(draw(&d), 0);
         let (bg, own) = (rig.b().bg_color.gpu, rig.b().bg_kick_off);
         assert_eq!(pvr_backend_flush(), 0);
@@ -5437,9 +5648,9 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     d.samples = 4;
     assert_eq!(draw(&d), 0);
     assert_eq!(pvr_backend_flush(), 0);
-    let store = rig.b().ms.mem.gpu;
+    let store = rig.b().ms.slot[0].mem.gpu;
     assert_ne!(store, 0, "the sample store was allocated");
-    assert_eq!(rig.b().ms.mem.size, 4 * 64 * 64 * 4, "four RGBA8 images' worth");
+    assert_eq!(rig.b().ms.slot[0].mem.size, 4 * 64 * 64 * 4, "four RGBA8 images' worth");
     let (k, _) = rig.kicks()[0].clone();
     assert_eq!(k.frag.num_rt, 2, "the resolved target and the samples");
     let e = rig.eot_emits()[0].clone();
@@ -5452,7 +5663,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(k.frag.pbe_word[1][0] & PBE_WORD0_DOWNSCALE, 0, "the store takes every sample");
     assert_eq!(k.frag.pbe_word[1][0], k.frag.pbe_word[0][0] & !PBE_WORD0_DOWNSCALE, "the same stride and layout");
     assert_eq!(k.frag.pbe_word[1][1], k.frag.pbe_word[0][1], "over the target's extent");
-    assert!(rig.b().ms.holds(&d));
+    assert!(rig.b().ms.holding(&d).is_some());
     /* the owner report claims the store's bytes too */
     let _ = rig.logs();
     let kib = pvr_backend_pool_owners();
@@ -5472,7 +5683,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(load_rates(&rig), [PDS_DOUTU_SAMPLE_RATE_FULL], "each instance its own sample");
     assert_eq!(rig.kicks()[1].0.frag.num_rt, 2, "stored again: the frame may go on once more");
-    assert!(rig.b().ms.holds(&d));
+    assert!(rig.b().ms.holding(&d).is_some());
 
     /* a frame that clears does not read them, and holds them when it ends */
     let mut c = d;
@@ -5480,7 +5691,7 @@ fn a_4x_kick_before_a_readback_stores_its_samples_and_the_next_kick_loads_them()
     assert_eq!(draw(&c), 0);
     assert_eq!(rig.b().frame_quads, 0, "no load quad");
     assert_eq!(pvr_backend_flush(), 0);
-    assert!(rig.b().ms.holds(&d), "the clear's kick stored its samples too");
+    assert!(rig.b().ms.holding(&d).is_some(), "the clear's kick stored its samples too");
 }
 
 /// A swap ends the frame: its kick stores the resolved colour only (the
@@ -5495,11 +5706,11 @@ fn a_swap_kick_keeps_no_samples_and_the_next_frame_reloads_the_resolved_colour()
     assert_eq!(pvr_backend_flush(), 0);
     d.do_clear = false;
     assert_eq!(draw(&d), 0);
-    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.mem.gpu, "the split's reload");
+    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.slot[0].mem.gpu, "the split's reload");
     pvr_backend_surface_swapped(d.target_gpu);
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(rig.kicks()[1].0.frag.num_rt, 1, "the swap's kick: the resolved colour alone");
-    assert!(!rig.b().ms.holds(&d), "the samples are stale");
+    assert!(rig.b().ms.holding(&d).is_none(), "the samples are stale");
     with_platform(|p| p.kick_usc_rates.clear());
     assert_eq!(draw(&d), 0);
     assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, d.target_gpu, "the resolved colour");
@@ -5529,7 +5740,7 @@ fn a_4x_frame_split_at_the_draw_cap_or_a_full_arena_keeps_its_samples() {
     }
     assert_eq!(rig.kicks().len(), 1, "the draw past the cap split the frame");
     assert_eq!(rig.kicks()[0].0.frag.num_rt, 2, "the first kick stored its samples");
-    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.mem.gpu);
+    assert_eq!(rig.fbload().load_draw.textures[0].base_gpu, rig.b().ms.slot[0].mem.gpu);
     assert_eq!(pvr_backend_flush(), 0);
     assert_eq!(load_rates(&rig), [PDS_DOUTU_SAMPLE_RATE_FULL]);
 
@@ -5699,18 +5910,18 @@ fn a_clear_of_two_integer_attachments_writes_each_ones_packed_dwords() {
 /// register after the one-dword one, as the emit lays them out, so the
 /// clear writes four registers with register 1 left 0. On a four-pair
 /// backend (the GL core's draw-target count 4, `backend_draws_targets`)
-/// that is the four-dword background program; a three-pair backend has no
-/// kick for it, so the clear is the per-attachment quads over the frame's
-/// load ([`clear_by_target_quads`]), attachment 1's quad writing registers
-/// 2 and 3.
+/// that is the four-dword background program; a three-pair backend (the
+/// count 3: a `report-es2` build's own) has no kick for it, so the clear is
+/// the per-attachment quads over the frame's load
+/// ([`clear_by_target_quads`]), attachment 1's quad writing registers 2 and
+/// 3. The count is set either way, so both arms run whatever
+/// `backend::DRAW_TARGETS` the build has.
 #[test]
 fn a_clear_of_an_aligned_integer_attachment_pair_fills_four_registers_or_falls_back() {
     for four in [false, true] {
         let rig = Rig::new();
-        if four {
-            rig.gl.backend_draws_targets(4);
-            restart_with_arenas(4, 1024, 768);
-        }
+        rig.gl.backend_draws_targets(if four { 4 } else { 3 });
+        restart_with_arenas(4, 1024, 768);
         assert_eq!(rig.b().eot_pairs, if four { 4 } else { 3 }, "the backend's pairs");
         let mut d = rig.draw(0);
         two_targets(&mut d, [GLES_SURF_RGBA8UI, GLES_SURF_RGBA16UI]);
@@ -5945,6 +6156,10 @@ fn a_frame_into_several_float_targets_loads_each_back() {
         d.num_targets = 2;
         d.targets[0] = GlesDrawTarget { gpu: d.target_gpu, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
         d.targets[1] = GlesDrawTarget { gpu: d.target_gpu + 0x10_0000, w: 32, h: 32, format: second, out_shift: 0 };
+        let fs = (second != GLES_SURF_RGBA8888).then(|| mixed_fs(&d));
+        if let Some(f) = fs.as_ref() {
+            d.fs = f;
+        }
         assert_eq!(draw(&d), 0, "{}", gles_surf_name(second));
         let (b, fl) = (rig.b(), rig.fbload());
         assert_eq!(b.frame_quads, 2, "{}: one load per attachment", gles_surf_name(second));
@@ -6009,8 +6224,8 @@ fn integer_targets_refuse_partial_masks_and_company() {
 
     /* the same RGBA8 + R32UI draw under the program of its mixed key is
      * drawn; under blending or a colour mask that keeps some channels (the
-     * mixed key carries neither) it is refused by name, and so are layouts
-     * past the pixel's four registers and an sRGB attachment in the mix */
+     * mixed key carries neither) it is refused by name, and so is an sRGB
+     * attachment in the mix */
     use super::super::target_keys::*;
     let mut fs = ShcShader::ZERO;
     fs.meta_off = SHC_NO_META;
@@ -6043,16 +6258,30 @@ fn integer_targets_refuse_partial_masks_and_company() {
     /* every channel off is the ISP's: nothing of the mask reaches the program */
     let off = GlesDraw { color_write: false, color_mask: 0, ..m };
     assert_eq!(int_targets_drawn(&off, Some(&fs)), Ok(()));
-    for (why, formats) in [
-        (REFUSE_FOUR_REGISTERS, [GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]),
-        (REFUSE_ONE_LAYOUT_PAST_FOUR, [GLES_SURF_RGBA32UI, GLES_SURF_RGBA32UI]),
-        (REFUSE_SRGB, [GLES_SURF_SRGB8_A8, GLES_SURF_R32UI]),
-    ] {
+    /* a mix past the pixel's four registers (RGBA8 beside RGBA32UI): the
+     * second attachment is stored to tile buffer 0 (`eot2_tb1`). Under
+     * another list's program the draw is refused; the program of its own
+     * mixed key, which spans RGBA8's one register and stores one target, is
+     * accepted, and one that stores nothing is not */
+    {
         let mut w = m;
-        two_targets(&mut w, formats);
-        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(why));
-        assert_eq!(draw(&w), -util::ENOTSUP, "{why}");
-        assert!(rig.logs().iter().any(|l| l == why), "{why}: {:?}", rig.logs());
+        two_targets(&mut w, [GLES_SURF_RGBA8888, GLES_SURF_RGBA32UI]);
+        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(REFUSE_NOT_A_MIX));
+        assert_eq!(draw(&w), -util::ENOTSUP);
+        let key = super::super::target_keys::draw_mixed_key(&w).expect("a mix");
+        let own = ShcShader { blend_key: key, num_outputs: 1, num_tile_buffers: 1, ..fs };
+        assert_eq!(int_targets_drawn(&w, Some(&own)), Ok(()));
+        let stores_nothing = ShcShader { num_tile_buffers: 0, ..own };
+        assert_eq!(int_targets_drawn(&w, Some(&stores_nothing)), Err(REFUSE_NOT_A_MIX));
+    }
+    /* two RGBA32UI, one layout past the four registers: the second is
+     * stored to a tile buffer (tests/pvr_int_spill.rs), so the list is
+     * refused here only for its program, `fs` being another list's */
+    {
+        let mut w = m;
+        two_targets(&mut w, [GLES_SURF_RGBA32UI, GLES_SURF_RGBA32UI]);
+        assert_eq!(int_targets_drawn(&w, Some(&fs)), Err(REFUSE_NOT_A_MIX));
+        assert_eq!(draw(&w), -util::ENOTSUP);
     }
     /* an integer attachment 0: `blend` is off for it whatever GL_BLEND is
      * (ES 3.0 4.1.8), so the factors decide; the replace is drawn */
@@ -6075,10 +6304,13 @@ fn integer_targets_refuse_partial_masks_and_company() {
 /// (`shc_mixed_out_layout`, the compiler's walk) are the ones the
 /// end-of-tile emit and the frame load use for each attachment
 /// ([`attachment_out_reg`], [`surf_out_dwords`]): every colour format that
-/// has a per-target key takes as many registers either way.
+/// has a per-target key takes as many registers either way, RGB10_A2's own
+/// key (`target_key::SHC_TARGET_KEY_RGB10A2`, two dwords of halves)
+/// included.
 #[test]
 fn a_mixs_target_keys_take_the_emits_registers() {
-    use crate::target_key::{gles_surf_target_key, shc_target_key_dwords};
+    use crate::target_key::{gles_surf_target_key, shc_target_key_dwords, SHC_TARGET_KEY_RGB10A2};
+    assert_eq!(gles_surf_target_key(GLES_SURF_RGB10_A2), Some(SHC_TARGET_KEY_RGB10A2));
     let mut keyed = 0;
     for fmt in 0..=u8::MAX {
         if let Some(k) = gles_surf_target_key(fmt) {
@@ -6685,7 +6917,8 @@ fn surf_out_dwords_holds_the_pinned_target_key_counts() {
         (GLES_SURF_RGBA32I, 4),
         (GLES_SURF_RGBA32UI, 4),
         (GLES_SURF_RGB10_A2UI, 1),
-        (GLES_SURF_RGB10_A2, 1),
+        /* its halves, as Mesa's R10G10B10A2_UNORM (pco_nir_pvfio.c:103-104) */
+        (GLES_SURF_RGB10_A2, 2),
     ];
     for &(fmt, dwords) in PINNED {
         assert_eq!(surf_out_dwords(fmt), dwords, "{}", gles_surf_name(fmt));
@@ -6730,6 +6963,75 @@ fn an_srgb_frame_clears_linear_halves_and_the_pbe_encodes_them() {
     let (k, _) = rig.kicks().last().cloned().expect("a kick");
     assert_eq!((k.frag.pbe_word[0][0] >> 4) & 1, 1, "REG_WORD0 gamma");
     assert_eq!((k.frag.pds_bgnd[0] & 0xffff_ffff) as u32, bg2, "the two-dword background program");
+}
+
+/// A frame into an RGB10_A2 target: the sRGB target's frame without the
+/// gamma -- cleared by a quad through the two-dword clear program with the
+/// colour as clamped halves, the two-dword background program, and the
+/// end-of-tile emit A2R10B10G10 (Mesa's FORMAT(R10G10B10A2_UNORM,
+/// A2R10B10G10, F16), pvr_arch_formats.c:223), normalised, F16 per channel,
+/// with no `gamma` in REG_WORD0.
+#[test]
+fn an_rgb10a2_frame_clears_halves_and_the_pbe_packs_a2r10b10g10() {
+    let rig = Rig::new();
+    let mut d = rig.draw(0);
+    d.target_format = GLES_SURF_RGB10_A2;
+    d.num_targets = 1;
+    d.targets[0] = GlesDrawTarget { gpu: d.target_gpu, w: 64, h: 64, format: GLES_SURF_RGB10_A2, out_shift: 0 };
+    d.clear_rgba = [0.2, 1.5, -0.5, 1.0];
+    assert_eq!(draw(&d), 0);
+    let (b, fl) = (rig.b(), rig.fbload());
+    let ld = &fl.load_draw;
+    assert_eq!((ld.fs_usc_gpu, ld.fs_uniform_dwords), (b.clear_fs2.gpu, 2), "the two-dword clear");
+    let h = |v: f32| super::f32_to_f16_bits(v);
+    assert_eq!(fl.clear_pack, [h(0.2) | h(1.0) << 16, h(0.0) | h(1.0) << 16, 0, 0], "clamped halves");
+    let bg2 = b.bg_kick2_off;
+    assert_eq!(pvr_backend_flush(), 0);
+    let emits = rig.eot_emits();
+    let w1 = emits.last().expect("an end-of-tile program")[1] as u64;
+    assert_eq!((w1 >> 7) & 0x3f, u64::from(csb::ROGUE_PBESTATE_PACKMODE_A2R10B10G10), "packmode");
+    assert_eq!((w1 >> 13) & 1, 1, "normalised");
+    assert_eq!((w1 >> 19) & 1, u64::from(csb::ROGUE_PBESTATE_SOURCE_FORMAT_F16_PER_CHANNEL), "F16 source");
+    let (k, _) = rig.kicks().last().cloned().expect("a kick");
+    assert_eq!((k.frag.pbe_word[0][0] >> 4) & 1, 0, "no gamma");
+    assert_eq!((k.frag.pds_bgnd[0] & 0xffff_ffff) as u32, bg2, "the two-dword background program");
+}
+
+/// A frame into an RGB10_A2 target that does not clear it loads the pixels
+/// through the RGBA16F load program from a texture of the RGB10A2 class
+/// (the TPU's A2R10B10G10 decode). Beside another attachment it is drawn
+/// only by the program of the draw's mixed key (`int_targets_drawn`; the
+/// rig's program is not one, so the draw is refused as not a mix). Beside
+/// an sRGB attachment it is the same mix: the sRGB slot is keyed as RGBA8
+/// (`target_key::gles_surf_mixed_target_key`), so the list has a mixed key
+/// and the rig's program is refused the same way, not as
+/// [`REFUSE_RGB10A2_MRT`].
+#[test]
+fn an_rgb10a2_frame_loads_it_and_is_drawn_alone() {
+    let rig = Rig::new();
+    let mut d = rig.draw(3);
+    d.do_clear = false;
+    d.target_format = GLES_SURF_RGB10_A2;
+    d.num_targets = 1;
+    d.targets[0] = GlesDrawTarget { gpu: d.target_gpu, w: 64, h: 64, format: GLES_SURF_RGB10_A2, out_shift: 0 };
+    assert_eq!(draw(&d), 0);
+    let (b, fl) = (rig.b(), rig.fbload());
+    assert_eq!(b.frame_quads, 1, "the frame starts with the load quad");
+    let ld = &fl.load_draw;
+    assert_eq!(ld.fs_usc_gpu, b.fbload_fs_rt[0].gpu, "RGBA16F's load");
+    assert_eq!(ld.textures[0].format, GLES_TEXFMT_RGB10A2);
+    assert_eq!(pvr_backend_flush(), 0);
+    let mut m = d;
+    m.num_targets = 2;
+    m.targets[1] =
+        GlesDrawTarget { gpu: d.target_gpu + 0x10_0000, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
+    assert_eq!(draw(&m), -util::ENOTSUP);
+    assert!(rig.logs().iter().any(|l| l == crate::pvr::target_keys::REFUSE_NOT_A_MIX), "{:?}", rig.logs());
+    assert!(!rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
+    m.targets[1].format = GLES_SURF_SRGB8_A8;
+    assert!(crate::pvr::target_keys::draw_mixed_key(&m).is_ok(), "sRGB is keyed as RGBA8 in a mix");
+    assert_eq!(draw(&m), -util::ENOTSUP);
+    assert!(!rig.logs().iter().any(|l| l == REFUSE_RGB10A2_MRT), "{:?}", rig.logs());
 }
 
 /// A frame into an sRGB target that does not clear it loads the pixels
@@ -6780,18 +7082,95 @@ fn a_masked_srgb_clear_takes_the_f16x4_program_and_a_clamped_colour() {
     assert_eq!(u, [1.0, 0.5, 0.0, 1.0]);
 }
 
-/// An sRGB attachment beside another one is refused by name: the
-/// several-output path packs RGBA8 bytes where the PBE would read halves.
+/// An sRGB attachment beside an RGBA8 one is drawn as RGBA8 whose PBE
+/// state encodes, per render target (`srgb_beside_other_as_rgba8`): U8
+/// sources, REG_WORD0 `gamma` on the sRGB slot alone, the background clear
+/// the linear colour's bytes (the PBE encodes them), and the next frame's
+/// load of the sRGB attachment decodes (TPU gamma). With the sRGB
+/// attachment as draw buffer 0, a program of the sRGB class (it encodes or
+/// writes halves for every output) is refused by name.
 #[test]
-fn an_srgb_attachment_beside_another_is_refused_by_name() {
+fn an_srgb_attachment_beside_another_encodes_its_own_target() {
     let rig = Rig::new();
     let mut m = rig.draw(3);
     m.num_targets = 2;
+    m.clear_rgba = [0.5, 0.25, 0.0, 1.0];
     m.targets[0] = GlesDrawTarget { gpu: m.target_gpu, w: 64, h: 64, format: GLES_SURF_RGBA8888, out_shift: 0 };
     m.targets[1] =
         GlesDrawTarget { gpu: m.target_gpu + 0x10_0000, w: 64, h: 64, format: GLES_SURF_SRGB8_A8, out_shift: 0 };
-    assert_eq!(draw(&m), -util::ENOTSUP);
-    assert!(rig.logs().iter().any(|l| l.contains("SRGB8_ALPHA8 colour attachment beside")), "{:?}", rig.logs());
+    assert_eq!(draw(&m), 0, "{:?}", rig.logs());
+    let bg = rig.b().bg_color.gpu;
+    assert_eq!(pvr_backend_flush(), 0);
+    let (k, _) = rig.kicks()[0];
+    assert_eq!(k.frag.num_rt, 2);
+    let want = u32::from_le_bytes([128, 64, 0, 255]);
+    let col: Vec<u32> = (0..2).map(|i| rig.gpu_u32(bg + 4 * i)).collect();
+    assert_eq!(col, [want, want], "the linear clear colour's bytes, once per attachment");
+    let emits = rig.eot_emits();
+    let e = emits.last().expect("an end-of-tile program");
+    for i in 0..2 {
+        let a = m.targets[i].gpu;
+        assert_eq!(e[2 * i..2 * i + 2], pbe_emit_words(a, GLES_SURF_RGBA8888, i as u32, i as u32), "attachment {i}");
+        assert_eq!((k.frag.pbe_word[i][0] >> 4) & 1, i as u64, "attachment {i}: PBE gamma");
+    }
+
+    /* the next frame loads both: attachment 1 through the TPU's gamma */
+    let mut l = m;
+    l.do_clear = false;
+    assert_eq!(draw(&l), 0, "{:?}", rig.logs());
+    assert!(rig.b().frame_loads_color, "the frame loads its colour");
+    let fl = rig.fbload();
+    assert_eq!(fl.loads[1].tex.base_gpu, m.targets[1].gpu, "attachment 1 loaded");
+    assert_eq!(fl.loads[1].tex.format, GLES_TEXFMT_SRGB8_A8, "decoded by the TPU");
+    assert_eq!(pvr_backend_flush(), 0);
+
+    let mut s = m;
+    s.target_format = GLES_SURF_SRGB8_A8;
+    s.targets[0].format = GLES_SURF_SRGB8_A8;
+    s.targets[1].format = GLES_SURF_RGBA8888;
+    // SAFETY: the rig's fragment record outlives the draw.
+    let enc = ShcShader { blend_key: shaderc::SHC_BLEND_KEY_SRGB_ENCODED, ..unsafe { *s.fs } };
+    s.fs = &enc;
+    assert_eq!(draw(&s), -util::ENOTSUP);
+    assert!(rig.logs().iter().any(|l| l.contains("SRGB8_ALPHA8 draw buffer 0 beside")), "{:?}", rig.logs());
+}
+
+/// An sRGB attachment beside an integer one (the mixed key's sRGB slot,
+/// `target_key::SHC_TARGET_KEY_SRGB`) is drawn as it is, not as RGBA8
+/// (`srgb_slot_in_int_mix`): its halves on the even pair after the integer
+/// attachment, its clear its own quad of the linear colour's clamped halves
+/// through the two-dword clear program moved to register 2 (the background
+/// object cannot carry the mix, `clear_by_target_quads`), its load decoded
+/// by the TPU, and its end-of-tile emit the SRGB8_ALPHA8 one (F16 source)
+/// with the PBE's `gamma` on its slot alone.
+#[test]
+fn an_srgb_attachment_beside_an_integer_one_clears_and_stores_its_own_halves() {
+    let rig = Rig::new();
+    let mut d = rig.draw(0);
+    two_targets(&mut d, [GLES_SURF_R32UI, GLES_SURF_SRGB8_A8]);
+    d.clear_rgba = [0.2, 1.5, -0.5, 1.0];
+    assert_eq!(draw(&d), 0, "{:?}", rig.logs());
+    let b = rig.b();
+    assert_eq!((b.draw_gamma, b.frame_gamma), (0, 0), "no attachment drawn as RGBA8 with gamma");
+    assert_eq!(b.targets[1].format, GLES_SURF_SRGB8_A8, "the attachment kept as it is");
+    assert_eq!(attachment_out_reg(b, 1), Some(2), "the halves on the even pair");
+    assert!(b.frame_loads_color && !b.frame_cleared, "per-attachment quads over the frame's load");
+    let fl = rig.fbload();
+    assert_eq!(fl.loads[1].tex.base_gpu, d.targets[1].gpu, "attachment 1 loaded");
+    assert_eq!(fl.loads[1].tex.format, GLES_TEXFMT_SRGB8_A8, "decoded by the TPU");
+    let h = |v: f32| super::f32_to_f16_bits(v);
+    assert_eq!(fl.clear_pack, [h(0.2) | h(1.0) << 16, h(0.0) | h(1.0) << 16, 0, 0], "attachment 1's clamped halves");
+    assert_eq!(fl.load_draw.fs_usc_gpu, b.clear_fs_at[1][1].gpu, "the two-dword program moved to register 2");
+    assert_eq!(pvr_backend_flush(), 0);
+    let (k, _) = rig.kicks().last().cloned().expect("a kick");
+    assert_eq!(k.frag.num_rt, 2);
+    let emits = rig.eot_emits();
+    let e = emits.last().expect("an end-of-tile program");
+    assert_eq!(e[2..4], pbe_emit_words(d.targets[1].gpu, GLES_SURF_SRGB8_A8, 2, 1), "attachment 1 from register 2");
+    for i in 0..2 {
+        assert_eq!((k.frag.pbe_word[i][0] >> 4) & 1, i as u64, "attachment {i}: PBE gamma");
+    }
+    assert!(!rig.logs().iter().any(|l| l.contains("refused") || l.contains("not cleared")), "{:?}", rig.logs());
 }
 
 /// `n` sRGB attachments, the first the rig's target, each 64x64.
@@ -7388,6 +7767,7 @@ fn frag_pr_is_zero(p: &PvrRenderFragPr) -> bool {
         && p.eot_pds_data == 0
         && p.eot_pds_data_bytes == 0
         && p.pds_pr_bgnd == [0; 3]
+        && p.isp_zlsctl == 0
 }
 
 /// With the option off a kick's frag_pr block is zero and the backend
@@ -7418,27 +7798,126 @@ fn pr_knob_off_frag_pr_zero_and_words_unchanged() {
     assert_eq!(kick_bytes(&on_cleared), kick_bytes(&off_cleared), "the option adds frag_pr and changes nothing else");
 }
 
-/// pds_pr_bgnd is non-zero only with the option, and only for a frame the
-/// load shader can reload (one attachment of one output dword, one sample).
+/// pds_pr_bgnd is non-zero only with the option, and only for a frame a
+/// shipped load shader can reload (one attachment of one output dword at
+/// one sample or 4x, or of two at one sample: super::spm::spm_load_for).
 #[test]
 fn pr_pds_pr_bgnd_only_with_the_option() {
     let rig = Rig::new();
     assert_eq!(pr_frame(&rig, 0).frag_pr.pds_pr_bgnd, [0; 3]);
     let on = pr_frame(&rig, 1).frag_pr.pds_pr_bgnd;
     assert!(on.iter().all(|&w| w != 0), "{on:x?}");
-    /* a two-dword target (RGBA16F): the load shader's one dword does not
-     * cover it, so no partial-render state */
+    /* a two-dword target (RGBA16F) and a 4x frame: their own load shaders
+     * (pr_frag_pr_for_the_2dw_and_msaa4_loads); at 2x no shipped load
+     * shader covers the frame, so no partial-render state */
     let mut d = rig.draw(3);
-    d.target_format = GLES_SURF_RGBA16F;
+    d.samples = 2;
     assert_eq!(draw(&d), 0);
     assert_eq!(pvr_backend_flush(), 0);
-    assert!(frag_pr_is_zero(&rig.kicks().last().unwrap().0.frag_pr));
-    /* a multisampled frame: the load shader is not multisampled */
-    let mut d = rig.draw(3);
-    d.samples = 4;
-    assert_eq!(draw(&d), 0);
-    assert_eq!(pvr_backend_flush(), 0);
-    assert!(frag_pr_is_zero(&rig.kicks().last().unwrap().0.frag_pr));
+    let k = rig.kicks().last().unwrap().0;
+    assert_eq!(k.samples, 2);
+    assert!(frag_pr_is_zero(&k.frag_pr));
+}
+
+/// The two-dword (RGBA16F) and 4x (RGBA8) frames with the option: each
+/// reloaded by its own load shader (spm_load_2dw_blob, spm_load_msaa4_blob,
+/// built on first use in the PR page after the scratches' DMA data), over a
+/// scratch of Mesa's size for its dwords and samples, with the PR PBE words
+/// of spm.rs and the image words of its R32G32_UINT or 4-sample R32_UINT
+/// view. With the option off neither frame has a block.
+#[test]
+fn pr_frag_pr_for_the_2dw_and_msaa4_loads() {
+    let rig = Rig::new();
+    let frame = |fmt: u8, samples: u32, knob: u32| {
+        pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, knob);
+        let mut d = rig.draw(3);
+        (d.target_w, d.target_h) = (800, 600);
+        d.viewport = [0, 0, 800, 600];
+        d.target_format = fmt;
+        d.samples = samples as u8;
+        assert_eq!(draw(&d), 0);
+        assert_eq!(pvr_backend_flush(), 0);
+        pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 0);
+        rig.kicks().last().expect("a kick").0
+    };
+    for (fmt, samples) in [(GLES_SURF_RGBA16F, 1), (GLES_SURF_RGBA8888, 4)] {
+        assert!(frag_pr_is_zero(&frame(fmt, samples, 0).frag_pr), "knob off: {fmt} x{samples}");
+    }
+    assert!(!rig.b().pr.tried, "nothing built for the partial render with the option off");
+
+    for (fmt, samples, load, v, bytes, img0, rate) in [
+        /* 800 x 600 x 4 B x 2 dwords; U32U32 (35) at bit 27, swizzle
+         * X, Y, 0, 1; INSTANCE */
+        (GLES_SURF_RGBA16F, 1u32, SpmLoad::TwoDwords, 0usize, 3_840_000u32, 0x0257_0c7d_1800_0d84u64, 0u32),
+        /* 800 x 600 x 4 B x 4 samples; U32, smpcnt log2(4) = 2 at bit 62;
+         * FULL (sample shading) */
+        (GLES_SURF_RGBA8888, 4, SpmLoad::OneDwordMsaa4, 1, 7_680_000, 0x8257_0c7c_c000_2d84, 2),
+    ] {
+        let k = frame(fmt, samples, 1);
+        assert_eq!(k.samples, samples);
+        let b = rig.b();
+        let p = &k.frag_pr;
+        assert!(!frag_pr_is_zero(p), "{load:?}: {p:?}");
+        assert_eq!(p.spm_scratch_bytes, bytes, "{load:?}");
+        assert_eq!(p.spm_scratch_bytes as u64, load.scratch_size(800, 600));
+        let s = p.spm_scratch_gpu;
+        assert_eq!(with_platform(|pl| pl.allocs.get(&s).map(|a| a.size)), Some(bytes as usize));
+        let pbe = crate::pvr::spm::pbe_state(800, 600, load.output_dwords(), 0, samples, s).unwrap();
+        assert_eq!(p.pbe_word[0], [pbe.reg[0], pbe.reg[1]]);
+        assert!(p.pbe_word[1..].iter().all(|w| *w == [0, 0]));
+        assert_eq!(&rig.eot_emits().last().unwrap()[..2], &pbe.state, "{load:?}: the PR emit");
+        assert_eq!(*rig.eot_doutus().last().unwrap(), 0x1001, "{load:?}: the one-target DOUTU");
+        assert_eq!(p.eot_pds_data, b.eot_pr_data_off);
+
+        /* the load: this variant's kick, in its place of the PR page */
+        let page = heap_off_of(b.pr.pds.gpu);
+        let kick = page + PDS_ALIGN * (2 + PR_SCRATCH_SLOTS as u32 + v as u32);
+        assert_eq!(b.pr.variant_kick_off[v], kick);
+        let i = b.pr.scratch.iter().position(|x| x.mem.gpu == s).unwrap();
+        assert_eq!(b.pr.scratch[i].load, load);
+        assert_eq!(p.pds_pr_bgnd, pr_bgnd_words(&b.pr, i));
+        let bg0 = csb_pack!(
+            ROGUE_CR_PDS_BGRND0_BASE_pack,
+            2,
+            csb::ROGUE_CR_PDS_BGRND0_BASE {
+                shader_addr: dev_addr(kick as u64),
+                texunicode_addr: dev_addr((page + PDS_ALIGN) as u64)
+            }
+        );
+        assert_eq!(p.pds_pr_bgnd[0], dw64(bg0));
+        let usc = heap_off_of(b.pr.variant_fs[v].gpu) as u64;
+        let (words, _, temps, _) = spm_load_blob(load);
+        assert_eq!(rig.gpu_u32(b.pr.variant_fs[v].gpu), words[0]);
+        assert!(with_platform(
+            |pl| pl.kick_usc_temps.contains(&(usc, temps)) && pl.kick_usc_rates.contains(&(usc, rate))
+        ));
+        assert_eq!(rig.gpu_u32(b.pr.pds.gpu + (kick - page) as u64), usc as u32, "the fake kick's first data dword");
+
+        /* the constants: the one-dword sampler, the image of this view */
+        let c = b.pr.scratch[i].consts.gpu;
+        let got: Vec<u32> = (0..8).map(|j| rig.gpu_u32(c + 4 * j)).collect();
+        let a = s >> 2;
+        let want = [
+            0x0000_0fff,
+            0x0002_2400,
+            0,
+            0,
+            img0 as u32,
+            (img0 >> 32) as u32,
+            0x0000_031f | ((a & 0xffff) << 16) as u32,
+            0x1000_0000 | (a >> 16) as u32,
+        ];
+        assert_eq!(got, want, "{load:?}: {got:08x?}");
+    }
+    /* the one-dword frame still takes the one-dword load at its old place */
+    let k = pr_frame(&rig, 1);
+    let b = rig.b();
+    let page = heap_off_of(b.pr.pds.gpu);
+    assert_eq!(b.pr.kick_off, page);
+    let i = b.pr.scratch.iter().position(|x| x.mem.gpu == k.frag_pr.spm_scratch_gpu).unwrap();
+    assert_eq!(b.pr.scratch[i].load, SpmLoad::OneDword);
+    assert_eq!(k.frag_pr.spm_scratch_bytes, 1_920_000);
+    pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 0);
 }
 
 /// The frag_pr block of an 800x600 RGBA8 frame: the scratch (Mesa's size,
@@ -7593,5 +8072,100 @@ fn spm_load_blob_matches_its_generator() {
             groups += 1;
         }
         assert_eq!(off, 200, "{groups} groups end at the last byte");
+    }
+}
+
+/// The two further load shaders' table entries are the generator's output
+/// too: tools/pco_shc/spm_load_2dw and spm_load_msaa4, words, counts and
+/// sample shading, decoded group by group to the last byte.
+#[test]
+fn spm_load_variant_blobs_match_their_generator() {
+    for (load, hex, meta, bytes) in [
+        (
+            SpmLoad::TwoDwords,
+            include_str!("../../tools/pco_shc/spm_load_2dw/spm_load.hex"),
+            include_str!("../../tools/pco_shc/spm_load_2dw/spm_load.meta.txt"),
+            208,
+        ),
+        (
+            SpmLoad::OneDwordMsaa4,
+            include_str!("../../tools/pco_shc/spm_load_msaa4/spm_load.hex"),
+            include_str!("../../tools/pco_shc/spm_load_msaa4/spm_load.meta.txt"),
+            232,
+        ),
+    ] {
+        let (usc, entry, temps, rate) = spm_load_blob(load);
+        let words: Vec<u32> = hex
+            .lines()
+            .filter(|l| !l.starts_with('#'))
+            .flat_map(|l| l.split_whitespace())
+            .map(|w| u32::from_str_radix(w.trim_start_matches("0x"), 16).unwrap())
+            .collect();
+        assert_eq!(words, usc, "{load:?}");
+        let line = |k: &str| -> &str {
+            let v = meta.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' ')));
+            v.unwrap_or_else(|| panic!("{load:?}: the meta file has {k}")).trim()
+        };
+        let one = |k: &str| -> u32 { line(k).parse().unwrap() };
+        let props = format!(
+            "output_reg_count={} tile_buffer_count=0 is_multisampled={}",
+            load.output_dwords(),
+            u32::from(load.samples() > 1)
+        );
+        assert_eq!(line("props"), props, "{load:?}");
+        assert_eq!(one("usc_dwords") as usize, usc.len());
+        assert_eq!(one("usc_bytes"), bytes);
+        assert_eq!(one("entry_offset"), entry);
+        assert_eq!(one("temps"), temps);
+        assert_eq!(one("consts_dwords"), SPM_LOAD_CONSTS_DWORDS);
+        let shading = line("uses").split_whitespace().any(|f| f == "sample_shading=1");
+        assert_eq!(rate, if shading { PDS_DOUTU_SAMPLE_RATE_FULL } else { PDS_DOUTU_SAMPLE_RATE_INSTANCE });
+        #[cfg(feature = "shaderc-online")]
+        {
+            use crate::shaderc::online::powervr::decode::decode_group;
+            let b: Vec<u8> = usc.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let mut off = entry as usize;
+            while off < b.len() {
+                let g = decode_group(&b, off).unwrap_or_else(|e| panic!("{load:?}: the group at {off}: {e:?}"));
+                off += g.total;
+            }
+            assert_eq!(off, bytes as usize, "{load:?}: the groups end at the last byte");
+        }
+    }
+    assert_eq!(spm_load_blob(SpmLoad::OneDword).0, &SPM_LOAD_USC[..]);
+}
+
+/// `ds_sample0`'s layout as the row resolves take it: the row stride (the
+/// ZLS-tile-aligned width, doubled at 4x), the 4x / 2x / 1x steps, the word
+/// count, and `None` (-EINVAL in the resolves) one byte short of it. With
+/// `crate::msaa_hw::pvr::ds_sample0_word` naming the same word for the last
+/// pixel, the rows read what the per-texel `at(x, y)` read.
+#[test]
+fn ds_sample0_gives_the_row_layout_the_resolves_read() {
+    for (samples, sx, sy) in [(1, 1, 1), (2, 1, 2), (4, 2, 2)] {
+        let (w, h) = (33u32, 5u32);
+        let bytes = ds_bytes(w, h, samples).unwrap();
+        let s = DsBuf { w, h, samples, mem: OsalGpuMem { size: bytes, ..OsalGpuMem::ZERO }, ..DsBuf::ZERO };
+        let l = ds_sample0(&s).unwrap();
+        assert_eq!(l, DsSample0 { n: bytes / 4, row: 64 * sx, sx, sy }, "{samples} samples");
+        let last = (h as usize - 1) * l.sy * l.row + (w as usize - 1) * l.sx;
+        assert_eq!(last as u64, crate::msaa_hw::pvr::ds_sample0_word(w, samples, w - 1, h - 1), "{samples} samples");
+        assert!(last < l.n);
+        let short = DsBuf { mem: OsalGpuMem { size: bytes - 1, ..OsalGpuMem::ZERO }, ..s };
+        assert!(ds_sample0(&short).is_none(), "{samples} samples");
+    }
+}
+
+/// `ds_dst_rows` covers `h` rows of `pitch` less the last row's padding, and
+/// nothing when `h` is 0 (the pointer then is never read).
+#[test]
+fn ds_dst_rows_ends_at_the_last_rows_width() {
+    let mut buf = [0f32; 3 * 8];
+    // SAFETY: `buf` holds 3 rows of 8.
+    unsafe {
+        assert_eq!(ds_dst_rows(buf.as_mut_ptr(), 5, 3, 8).len(), 2 * 8 + 5);
+        assert_eq!(ds_dst_rows(buf.as_mut_ptr(), 8, 3, 8).len(), 3 * 8);
+        assert_eq!(ds_dst_rows(buf.as_mut_ptr(), 5, 0, 8).len(), 0);
+        assert_eq!(ds_dst_rows(buf.as_mut_ptr(), 0, 1, 0).len(), 0);
     }
 }

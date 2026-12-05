@@ -28,10 +28,14 @@
 //!
 //! `constglobal_reduced` compiles byte-equal (the -0.0 rule walks constant
 //! chains of any depth, folds `float()` of int and bool literals and reads a
-//! local's reaching store in `main`'s block). The others are ignored with
-//! their refusal quoted; only `mainbuiltin_fs` still stops at the -0.0 rule
-//! (`log` and `sqrt` of constants are not folded); the rest stop at
-//! arithmetic or a fused multiply-add after it. The lowering removes the
+//! local's reaching store in `main`'s block), and so does `mainplain_fs`
+//! since the walk leaves out the dead values whose arithmetic it refused
+//! (`nir_fs.rs` `ir_live`). The others are ignored with
+//! their refusal quoted; none stops at the -0.0 rule any more (negzero N2:
+//! the rule folds `sqrt`, `inversesqrt`, `exp2`, `log2`, `sin` and `cos` of
+//! constants through `mesa_fold`, so `mainbuiltin_fs`'s `log2(float(18.625))`
+//! and `sqrt(float(6))` are known not to be -0.0); they stop at arithmetic
+//! after it. The lowering removes the
 //! `ignore` and the reference's entry in `REFUSALS` together.
 //! `refusals_pinned` runs now: it asserts each ignored reference's exact
 //! current refusal and names every one that moved.
@@ -54,7 +58,7 @@ fn negzero_constglobal_reduced() {
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (its constant fused multiply-adds fold now)"]
+#[ignore = "refused: control flow (its vertex kernels are lowered, arith step 2; an `if` is next)"]
 fn negzero_constglobal_vs() {
     mali_ref::assert_matches("deqp_negzero_constglobal_vs");
 }
@@ -66,19 +70,18 @@ fn negzero_mainbuiltin_vs() {
 }
 
 #[test]
-#[ignore = "refused: a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there)"]
+#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
 fn negzero_mainbuiltin_fs() {
     mali_ref::assert_matches("deqp_negzero_mainbuiltin_fs");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
+#[ignore = "refused: an integer or boolean value"]
 fn negzero_mainplain_vs() {
     mali_ref::assert_matches("deqp_negzero_mainplain_vs");
 }
 
 #[test]
-#[ignore = "refused: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"]
 fn negzero_mainplain_fs() {
     mali_ref::assert_matches("deqp_negzero_mainplain_fs");
 }
@@ -95,23 +98,22 @@ fn negzero_array_inout_vs() {
     mali_ref::assert_matches("deqp_negzero_array_inout_vs");
 }
 
-const NEG_ZERO: &str = "a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there)";
 const ARITH: &str = "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
 
 /// Every ignored reference above and the refusal the compiler gives it now.
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_negzero_constglobal_fs", ARITH),
-    ("deqp_negzero_constglobal_vs", ARITH),
+    ("deqp_negzero_constglobal_vs", "control flow (if, a loop, a return before the end)"),
     ("deqp_negzero_mainbuiltin_vs", ARITH),
-    ("deqp_negzero_mainbuiltin_fs", NEG_ZERO),
-    ("deqp_negzero_mainplain_vs", ARITH),
-    ("deqp_negzero_mainplain_fs", ARITH),
+    ("deqp_negzero_mainbuiltin_fs", ARITH),
+    /* past the `if`s cfdead.rs removes */
+    ("deqp_negzero_mainplain_vs", "an integer or boolean value"),
     ("deqp_negzero_array_inout_fs", ARITH),
     ("deqp_negzero_array_inout_vs", ARITH),
 ];
 
 /// The references that compile byte-equal (their tests run).
-const MATCHED: &[&str] = &["deqp_negzero_constglobal_reduced"];
+const MATCHED: &[&str] = &["deqp_negzero_constglobal_reduced", "deqp_negzero_mainplain_fs"];
 
 #[test]
 fn refusals_pinned() {

@@ -18,7 +18,7 @@
 #
 #   tools/cts/deps-env.sh [board]
 #     Print NAME=value lines for `$GITHUB_ENV` or `export $(...)`: the gate's
-#     entries, and with a board (am62p | imx8mp | rpi_4b | nanopc_t6 |
+#     entries, and with a board (am62p | imx8mp | rpi_4b | rpi_5 | nanopc_t6 |
 #     verdin_imx95) that board's too.
 #   tools/cts/deps-env.sh --present [board]
 #     The same lines for the entries whose marker is there only (a missing
@@ -40,7 +40,10 @@
 #     into <layout>/downloads (sha256 checked; a download that is cut or
 #     meets a busy server is tried up to four times, 5, 20 and 60 s apart),
 #     run its `build` with $DEPS set to the layout, and check the marker
-#     afterwards. An entry that is
+#     afterwards. A build's whole output goes to
+#     <layout>/logs/<NAME>-<utc>.log; a timestamped start and end line (exit
+#     status, seconds) frame it, and a failed build prints the log's last 200
+#     lines and its path before its 'failed' line. An entry that is
 #     present is never touched; entries it `requires` are made first; an
 #     entry without a build (the firmware header) is reported and fails the
 #     run. For hosts and images, run on purpose: the gate never builds these.
@@ -58,11 +61,29 @@
 # tools/vivante/mesa-etna-build.sh under <layout>/mesa-etna-26.2.1. The
 # printing forms add it only when that script's --check says the tree is
 # complete, so a host without it sees it unset (a gap), and --check, --build
-# and the gate workflow's refusal of a missing entry do not count it.
+# and the gate workflow's refusal of a missing entry do not count it. --check
+# still names it, in one `note` line after the table: where the tree goes,
+# what builds it and what tells its state. The line is the same text whether
+# the tree is built or not, and never changes --check's exit status:
+# tools/check.sh's test cache key reads every line of --check, and the three
+# ST tree rows (tools/vivante/gate_st_tree.sh) build a missing tree during a
+# run (network once, about 10 minutes; a gap only when that fails), so a line
+# that followed the tree's state would change the key in the middle of a run.
 set -euo pipefail
 HERE=$(dirname "${BASH_SOURCE[0]}")
+etna_check_line() {
+  local layout
+  layout=$(python3 -I "$HERE/deps_env.py" --layout 2>/dev/null) || return 0
+  printf 'note     MESA_ETNA_TREE  outside deps.toml, not counted here: %s/mesa-etna-26.2.1/mesa-26.2.1, built by tools/vivante/mesa-etna-build.sh (its --check says whether the tree is complete)\n' "$layout"
+}
 for a in "$@"; do
-  case $a in --check | --layout | --build | --build-missing | --packages)
+  case $a in
+  --check)
+    rc=0
+    python3 -I "$HERE/deps_env.py" "$@" || rc=$?
+    etna_check_line
+    exit "$rc" ;;
+  --layout | --build | --build-missing | --packages)
     exec python3 -I "$HERE/deps_env.py" "$@" ;;
   esac
 done

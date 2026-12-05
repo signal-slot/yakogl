@@ -10,13 +10,23 @@
  *
  * The firmware's list is wherever channel 0's LPTRS.HEADE names, read at run
  * time (on the board it was word 672), never assumed to be words 0..31.
- * hvs6_dlist_swap.h (dlplace) finds it and walks it entry by entry to its
- * END; it places our list only in words that read zero, clear of words 0..31
- * and of the firmware's span, within the list memory (mem_words, from
- * CXM_SIZE). With no END within HVS6S_FW_MAX words (the board, s32dumprun)
- * the span is the fixed window [HEADE, HEADE + min(256, mem_words - HEADE))
- * and our list goes only wholly before HEADE, clear of the other channels'
- * LPTRS.HEADE (s32noend); the restore compares the whole window.
+ * hvs6_dlist_swap.h's hvs6s_snapshot walks it entry by entry (VALID-clear
+ * entries included) over the whole list memory past HEADE (cfg.walk_words 0,
+ * scanout32-fold) to its END; the snapshot, the S5 hash and every restore
+ * compare cover that whole walked list, END included (on the board, from
+ * rpi5_dlmap: HEADE 672, END at word 928, 257 words).
+ *
+ * Placement (selftests-s32b): the board's unused list memory holds a
+ * 0xb0b0b0b0 fill, not zeros, and word 0 is a bare END that channel 1 runs
+ * while enabled. The library's placement wants all-zero words, so the probe
+ * places itself (swap_check.h's swap_place_after_end): only with an END
+ * found, from the word after it, at or above word 32, inside the list memory
+ * and the 12-bit LPTRS field, clear of the other channels' lists (each walked
+ * to its END by hvs6s_snapshot; a channel not walked to an END refuses) and
+ * of their LPTRS.HEADE and DL.LACT. No word value decides it: neither zeros
+ * nor the fill are taken as free. The words of our pair are saved at S6,
+ * checked unchanged before each slot's first write, and written back at
+ * S10. No END in the walk: placement refused, nothing written.
  *
  *   S1  the HVS VERSION word and the stepping it names, CXM_SIZE
  *   S2  channel 0's CTRL0, LPTRS, STATUS (FRCNT) and DL words, decoded, and
@@ -26,23 +36,29 @@
  *   S4  pixel valve 0 (HDMI0's) PV_CONTROL and PV_V_CONTROL, read only
  *   S5  the plan's snapshot (hvs6s_snapshot, read only): LPTRS and the
  *       firmware's list [HEADE, HEADE + fw_len), hashed   -> u3 snapshot
- *   S6  the plan's placement (hvs6s_place_io, read only): one span for slot
- *       A and slot B, 10 words each (hvs6_dlist_write.h's entry), every word
- *       read zero, clear of words 0..31 and the firmware's span; then no
- *       channel's LPTRS.HEADE or DL.LACT inside it            -> u3 dlist
+ *   S6  the plan's placement (read only): one span for slot A and slot B,
+ *       10 words each (hvs6_dlist_write.h's entry), right after the END
+ *       (above); then no channel's LPTRS.HEADE or DL.LACT inside it; the
+ *       pair's words saved                        -> u3 walk, u3 dlist
  *   S7  buffers A and B filled (pattern.h, A as XRGB8888, B with red and
  *       blue exchanged) and cleaned to memory          -> u3 plane
- *   S8  swap 1 is hvs6s_run with cfg.start = slot A: its own snapshot, the
- *       placement checked again, the swap to buffer A and its restore, with
- *       the dlswap record of that run. Then slot B checked (hvs6s_place_io)
- *       and swaps 2..SWAPS, B, A, B ... (hvs6s_swap). Every swap judged by
- *       swap_check.h                          -> u3 swap <k>, u3 named
+ *   S8  swap 1 is run_swap1 at slot A (hvs6s_run's sequence): its own
+ *       snapshot, the placement checked again and the pair's words unchanged,
+ *       the swap to buffer A and its restore, with the dlswap record of that
+ *       run. Then slot B checked the same way
+ *       and swaps 2..SWAPS, B, A, B ... (hvs6s_swap), only while swap 1's
+ *       DL.LACT picked our list up and came back to the firmware's head, and
+ *       up to the first failed swap. Every swap judged by swap_check.h,
+ *       DL.LACT pickup included          -> u3 swap <k>, u3 named
  *   S9  a sample of each buffer read back after a clean+invalidate
  *   S10 the restore (hvs6s_restore) after swaps 2..SWAPS: the firmware's
- *       LPTRS written back, two frames; then LPTRS and the firmware's words
- *       compared with the snapshot through swap_check.h's swap_restore_judge,
- *       and our span written back to zero once channel 0 is off it
+ *       LPTRS written back, two frames and DL.LACT back on the firmware's
+ *       head; then LPTRS and the firmware's words compared with the snapshot
+ *       through swap_check.h's swap_restore_judge, and our span written back
+ *       to the words S6 saved once channel 0 is off it and DL.LACT is back
  *                                                        -> u3 restore
+ *   S11 the main stack's size and its never-touched bytes (s32-nullfix,
+ *       swap_check.h (h)); within the margin the end line is FAIL
  *   then the end line.
  *
  * The restore runs whenever something was written, whatever failed after
@@ -53,6 +69,20 @@
  *
  * The console lines named u3 and the end line are the formats of
  * verdicts.sh's header.
+ *
+ * DL.LACT pickup (lact-probe-a, after swap-lact-lib): a swap counts only once
+ * channel 0's DL.LACT read the head just written, and a restore only once
+ * DL.LACT read the firmware's LPTRS.HEADE again (hvs6_dlist_swap.h's
+ * lact_pickup and restore_lact_ok). Each swap prints
+ *   dlswap lact-pickup ok|FAIL polls=N frcnt=A..B want=W lact=L
+ * (swap 1's inside run_swap1's record, swaps 2.. after their dlswap swap<k>
+ * line: the k-th such line of the log is swap k's), each restore
+ *   dlswap restore-lact ok|FAIL polls=N frcnt=A..B want=W lact=L
+ * (swap 1's restore inside the record, the final one after restore-frcnt).
+ * 'u3 named: yes' needs swap 1's pickup; 'u3 restore: PASS' needs the
+ * restore's DL.LACT back (the final restore's, or swap 1's own when only
+ * swap 1 ran) and every swap made picked up; our list words are cleared only
+ * once the restore's DL.LACT is back. verdicts.sh judges q4 by the same lines.
  *
  * Hardware-written words (swap-hwword): RPI5_SCANOUT32_HW_WORDS, the CMake
  * knob of the same name ("" by default, e.g. "4:skip" or "4:skip,7:expect"),
@@ -67,6 +97,28 @@
  * PASS with a non-empty set reads "byte-equal except hw words off <offs>".
  * A knob that does not parse refuses the run before anything is read or
  * written (the build refuses it first).
+ *
+ * Vblank-timed swap (swap-lact-probe, on swap-vblank-lib): every swap writes
+ * LPTRS with cfg.write_at = HVS6S_AT_VBLANK, just after an FRCNT step of
+ * channel 0's STATUS found by reads only (no pixel valve register is read
+ * or written for it; pv_wait_vblank, which writes PV_INTSTAT, is not used),
+ * and the DL.LACT pickup is timed by hvs6_dlist_swap.h's tight loop, with
+ * io.now_ns from the cycle counter. Each swap prints the library's two
+ * record lines
+ *   dlswap vblank ok|FAIL mode=vblank reads=N ... invblank=yes|no
+ *   dlswap lact-timing tight=ok|miss reads=K step=J ... boundary=yes|no
+ * (swap 1's inside run_swap1's record, the others after their at-write and
+ * after lines) and, after its 'u3 swap <k>' line, one summary line
+ *   u3 vblank <k>: landed=yes|no why=<reason> frcnt <w> -> <p> steps=<n>
+ *     invblank=yes|no tight=ok|miss pickup_reads=<n> pickup_us=<us|none>
+ *     read_us=<us|none> boundary=yes|no since_us=<us|none> yline <a> -> <b>
+ *     (yline record only)
+ * judged by swap_check.h's swap_vblank_judge: the write in the vblank, the
+ * pickup inside the tight loop, at most one FRCNT step from the write to
+ * the pickup and, with the clock, within SWAP_VB_DT_US_MAX. boundary= and
+ * YLINE are a record and decide nothing. The probe's own PASS and
+ * verdicts.sh's 'q4: yes' need every swap landed. A swap that found no
+ * FRCNT step does not write LPTRS (HVS6S_ERR_VBLANK) and stops the swaps.
  */
 #include <zephyr/kernel.h>
 #include <zephyr/cache.h>
@@ -114,6 +166,18 @@
 #define PAIR_WORDS (2u * SLOT_WORDS)
 #define FRCNT_READS  6u  /* S2: STATUS reads to show FRCNT advancing */
 #define FRCNT_GAP_MS 20u /* about 1.2 frames at 60 Hz: well under 64 frames */
+/* cfg.lact_frames: the HVS takes a list pointer at a frame start, so DL.LACT
+ * should read the new head one frame after the write; a write just after a
+ * frame edge and the 1 ms poll gap can add one more. Four frames leave margin
+ * and stay well under MAX_POLLS' ~12 frames and FRCNT's 64-frame aliasing.
+ * A pickup later than that is a FAIL, not a late pass. */
+#define LACT_FRAMES 4u
+
+/* s32-nullfix: main()'s record lines (hvs6s_lines -> printk) need more than
+ * Zephyr's default 4096-byte main stack, which overflowed into the idle
+ * thread's stack on the board (swap_check.h section (h)); prj.conf sets it. */
+BUILD_ASSERT(CONFIG_MAIN_STACK_SIZE >= SWAP_MAIN_STACK_MIN,
+	     "rpi5_scanout32: CONFIG_MAIN_STACK_SIZE below SWAP_MAIN_STACK_MIN (swap_check.h)");
 
 /* The hardware-written words, from CMakeLists.txt (empty by default). */
 #ifndef RPI5_SCANOUT32_HW_WORDS
@@ -216,6 +280,13 @@ static void io_wait(void *ctx)
 	k_busy_wait(POLL_US);
 }
 
+/* The tight loop's clock (swap-vblank-lib): the system cycle counter in ns. */
+static uint64_t io_now_ns(void *ctx)
+{
+	ARG_UNUSED(ctx);
+	return k_cyc_to_ns_floor64(k_cycle_get_64());
+}
+
 static const struct hvs6s_io io = {
 	.read32 = io_read32,
 	.write32 = io_write32,
@@ -223,6 +294,7 @@ static const struct hvs6s_io io = {
 	.barrier = io_barrier,
 	.wait = io_wait,
 	.ctx = NULL,
+	.now_ns = io_now_ns,
 };
 
 static void emit_line(void *ctx, const char *text)
@@ -301,13 +373,177 @@ static uint64_t slot_read(uint32_t start, const struct hvs6w_plane *plane, unsig
 }
 
 /* plansnap: the read-only plan's snapshot (S5/S6), before anything is
- * written. fwsnap: hvs6s_run's own (S8), the one every restore compares
+ * written. fwsnap: run_swap1's own (S8), the one every restore compares
  * against. */
 static struct hvs6s_snap plansnap, fwsnap;
 static struct swap_step steps[SWAPS];
+static bool pickups[SWAPS]; /* DL.LACT reached swap k's head (report.lact_pickup) */
+static struct swap_vblank vbs[SWAPS]; /* swap k's vblank record (swap_vblank_judge) */
 static struct swap_slot slots[SWAPS];
 static struct swap_diffs rdiffs;
 static uint32_t fw_rb[HVS6S_FW_MAX];
+/* another channel's list, walked for the placement (selftests-s32b) */
+static struct hvs6s_snap chsnap;
+/* the words of our pair as S6 read them, before any write: what S8 checks
+ * is still there before each slot's first write, and what S10 writes back */
+static uint32_t pair_saved[PAIR_WORDS];
+
+/* The placement's input (swap_check.h's swap_place_after_end) from snapshot
+ * s of channel CHAN's list and the other channels read now: each one's list
+ * walked by hvs6s_snapshot to its END, its LPTRS.HEADE and its DL.LACT. Only
+ * reads; no word value enters it. With verbose, one S6 line per channel. */
+static void place_input(const struct hvs6s_cfg *c, const struct hvs6s_snap *s, uint32_t len,
+			bool verbose, struct swap_place_in *in)
+{
+	*in = (struct swap_place_in){
+		.mem_words = c->mem_words,
+		.fw_head = s->fw_head,
+		.fw_words = s->fw_len,
+		.end_found = s->taken && s->fw_end_found && !s->fw_noend,
+		.unknown_chan = -1,
+		.len = len,
+	};
+	for (unsigned int ch = 0; ch < YD5_HVS6_NUM_CHANNELS; ch++) {
+		struct hvs6s_cfg oc = *c;
+		uint32_t lp, la;
+		enum hvs6s_err e;
+
+		if (ch == c->chan) {
+			continue;
+		}
+		lp = hvs_rd(hvs6s_lptrs_reg(ch)) & YD5_HVS6_LPTRS_HEADE_MASK;
+		la = hvs_rd(hvs6s_dl_reg(ch)) & HVS6S_DL_LACT_MASK;
+		oc.chan = ch;
+		e = hvs6s_snapshot(&io, &oc, &chsnap);
+		if (in->nbusy + 3u > SWAP_PLACE_BUSY_MAX) {
+			/* not reached with three channels: refuse rather than guess */
+			if (in->unknown_chan < 0) {
+				in->unknown_chan = (int)ch;
+			}
+			continue;
+		}
+		in->busy[in->nbusy++] = (struct swap_span){ lp, 1u };
+		in->busy[in->nbusy++] = (struct swap_span){ la, 1u };
+		if (e == HVS6S_OK && chsnap.fw_end_found && !chsnap.fw_noend) {
+			in->busy[in->nbusy++] = (struct swap_span){ chsnap.fw_head, chsnap.fw_len };
+		} else if (in->unknown_chan < 0) {
+			in->unknown_chan = (int)ch;
+		}
+		if (verbose) {
+			printk("rpi5_scanout32: S6 ch%u heade %u lact %u list %s %u..%u (%u entries, "
+			       "walk stopped at word %u = 0x%08x%s)\n",
+			       ch, lp, la,
+			       e != HVS6S_OK ? "NOT walked:"
+			       : chsnap.fw_end_found ? "END-walked"
+						     : "NOT walked to an END:",
+			       chsnap.fw_head, chsnap.fw_head + (chsnap.fw_len ? chsnap.fw_len - 1u : 0u),
+			       chsnap.fw_entries, chsnap.walk_stop, chsnap.walk_word,
+			       e != HVS6S_OK ? ", refused by the walk" : "");
+		}
+	}
+}
+
+/* The placement from input in, checked once more against the library's
+ * geometry (words 0..31, the firmware's span, the memory). */
+static enum swap_place_reason place_after_end(const struct hvs6s_cfg *c, const struct hvs6s_snap *s,
+					      const struct swap_place_in *in, uint32_t *start)
+{
+	enum swap_place_reason why = swap_place_after_end(in, start);
+
+	if (why == SWAP_PLACE_OK && hvs6s_check_span(c, s, *start, in->len) != HVS6S_OK) {
+		why = SWAP_PLACE_NO_ROOM;
+	}
+	return why;
+}
+
+static enum hvs6s_err place_err_of(enum swap_place_reason why)
+{
+	switch (why) {
+	case SWAP_PLACE_OK: return HVS6S_OK;
+	case SWAP_PLACE_NO_END: return HVS6S_ERR_PLACE_NOEND;
+	case SWAP_PLACE_OTHER_UNKNOWN: return HVS6S_ERR_PLACE_CHAN;
+	case SWAP_PLACE_NO_ROOM: return HVS6S_ERR_PLACE_FIT;
+	case SWAP_PLACE_BAD_ARG: break;
+	}
+	return HVS6S_ERR_ARG;
+}
+
+/* Before the first write to words [pair + from, pair + to): the placement,
+ * computed again from snapshot s and the other channels read now, is still
+ * pair, and those words still hold what S6 saved. HVS6S_OK, or the refusal
+ * with a reason in why_txt and, for a changed word, the word in
+ * r->place_bad_word/_val. Only reads. */
+static enum hvs6s_err recheck_pair(const struct hvs6s_cfg *c, const struct hvs6s_snap *s,
+				   uint32_t pair, uint32_t from, uint32_t to,
+				   struct hvs6s_report *r, char *why_txt, size_t why_len)
+{
+	struct swap_place_in in;
+	enum swap_place_reason pw;
+	uint32_t st = 0;
+
+	place_input(c, s, PAIR_WORDS, false, &in);
+	pw = place_after_end(c, s, &in, &st);
+	if (pw != SWAP_PLACE_OK) {
+		snprintk(why_txt, why_len, "placement now refused: %s", swap_place_reason_name(pw));
+		return place_err_of(pw);
+	}
+	if (st != pair) {
+		snprintk(why_txt, why_len, "placement moved from word %u to word %u", pair, st);
+		return HVS6S_ERR_PLACE_FW;
+	}
+	for (uint32_t i = from; i < to; i++) {
+		uint32_t now = hvs_rd(hvs6s_word_off(pair + i));
+
+		if (now != pair_saved[i]) {
+			r->place_bad_word = pair + i;
+			r->place_bad_val = now;
+			snprintk(why_txt, why_len, "word %u changed since S6: saved 0x%08x now 0x%08x",
+				 pair + i, pair_saved[i], now);
+			return HVS6S_ERR_PLACE_USED;
+		}
+	}
+	return HVS6S_OK;
+}
+
+/* Swap 1: hvs6s_run's sequence with the probe's placement in place of the
+ * library's zero-word test (hvs6s_place_io refuses the board's 0xb0b0b0b0
+ * fill): snapshot, the pair rechecked (recheck_pair), the swap to slot A and
+ * the restore. The restore runs whenever the swap was called; nothing is
+ * written when the snapshot or the recheck refused. *wrote: the swap was
+ * called (our words may be written). Returns r->err. */
+static enum hvs6s_err run_swap1(const struct hvs6s_cfg *c, struct hvs6s_snap *s, uint32_t pair,
+				struct hvs6s_report *r, bool *wrote)
+{
+	enum hvs6s_err e;
+	char why_txt[96];
+
+	hvs6s_report_init(r);
+	r->hw = c->hw;
+	*wrote = false;
+	e = hvs6s_snapshot(&io, c, s);
+	if (e != HVS6S_OK) {
+		hvs6s_fail(r, e);
+		return r->err;
+	}
+	r->place_err = recheck_pair(c, s, pair, 0, PAIR_WORDS, r, why_txt, sizeof(why_txt));
+	if (r->place_err != HVS6S_OK) {
+		printk("rpi5_scanout32: S8 slot A place FAIL: %s; nothing is written\n", why_txt);
+		hvs6s_fail(r, r->place_err);
+		return r->err;
+	}
+	r->start = pair;
+	r->len = SLOT_WORDS;
+	*wrote = true;
+	e = hvs6s_swap(&io, c, pair, r);
+	if (e != HVS6S_OK) {
+		hvs6s_fail(r, e);
+	}
+	e = hvs6s_restore(&io, c, s, r);
+	if (e != HVS6S_OK) {
+		hvs6s_fail(r, e);
+	}
+	return r->err;
+}
 
 /* The firmware's span in words for swap_check.h: the snapshot's fw_len, the
  * walked list to its END or, with no END in view, the fixed window, so that
@@ -358,33 +594,77 @@ static void fill_step(struct swap_step *st, struct swap_slot *sl, unsigned int k
 	}
 }
 
-/* The dlswap summary and u3 swap lines of swap k (and u3 named after swap
- * 1); returns the judge's reason. */
+/* Swap k's vblank record for swap_check.h, from hvs6s_swap's report. */
+static void to_swap_vblank(const struct hvs6s_report *r, struct swap_vblank *v)
+{
+	*v = (struct swap_vblank){
+		.tried = r->vb_tried,
+		.found = r->vb_found,
+		.swapped = r->swapped,
+		.in_vblank = r->write_in_vblank,
+		.tight_pickup = r->tight_pickup,
+		.boundary = r->lact_boundary,
+		.timed = r->timed,
+		.frcnt_write = r->write_frcnt,
+		.frcnt_pickup = r->pickup_frcnt,
+		.pickup_reads = r->tight_reads,
+		.dt_ns = r->lact_dt_ns,
+		.read_ns = r->read_ns,
+	};
+}
+
+/* The u3 vblank line of swap k (verdicts.sh's header). */
+static void vblank_line(unsigned int k, const struct swap_vblank *v, const struct hvs6s_report *r)
+{
+	enum swap_vb_reason why = swap_vblank_judge(v);
+	char dt[32], rd[32], since[32];
+
+	printk("u3 vblank %u: landed=%s why=%s frcnt %u -> %u steps=%u invblank=%s tight=%s "
+	       "pickup_reads=%u pickup_us=%s read_us=%s boundary=%s since_us=%s yline %u -> %u "
+	       "(yline record only)\n",
+	       k + 1u, why == SWAP_VB_LANDED ? "yes" : "no", swap_vb_reason_name(why),
+	       v->frcnt_write, v->frcnt_pickup, swap_vb_steps(v), v->in_vblank ? "yes" : "no",
+	       v->tight_pickup ? "ok" : "miss", v->pickup_reads,
+	       hvs6s_us_text(v->timed && v->tight_pickup, v->dt_ns, dt, sizeof(dt)),
+	       hvs6s_us_text(v->timed && v->pickup_reads, v->read_ns, rd, sizeof(rd)),
+	       v->boundary ? "yes" : "no",
+	       hvs6s_us_text(v->timed && v->swapped, r->vb_since_ns, since, sizeof(since)),
+	       r->write_yline, r->pickup_yline);
+}
+
+/* The dlswap summary, DL.LACT pickup and u3 swap lines of swap k (and u3
+ * named after swap 1); returns the judge's reason. Swap 1's pickup line is
+ * in run_swap1's record (hvs6s_lines), so the k-th 'dlswap lact-pickup' line
+ * of the log is swap k's. */
 static enum swap_reason swap_lines(unsigned int k, const struct swap_step *st,
 				   const struct hvs6s_report *r, enum hvs6s_err e, bool *named)
 {
 	enum swap_reason why = swap_judge(&st->sample);
 	uint32_t slot_word = st->sample.expected_word;
 
-	printk("dlswap swap%u %s %s lptrs-readback %s frcnt-advance %s settle %s "
-	       "lact-follows %s (record only)\n",
+	printk("dlswap swap%u %s %s lptrs-readback %s frcnt-advance %s settle %s\n",
 	       k + 1u, e == HVS6S_OK ? "ok" : "FAIL", hvs6s_err_name(e),
 	       r->lptrs_ok ? "ok" : "FAIL", r->frcnt_ok ? "ok" : "FAIL",
-	       r->settle_ok ? "ok" : (r->frcnt_ok ? "FAIL" : "skip"),
-	       r->lact_follows ? "yes" : "no");
+	       r->settle_ok ? "ok" : (r->frcnt_ok ? "FAIL" : "skip"));
+	if (k != 0) {
+		hvs6s_lact_line(&emit, "lact-pickup", r->lact_pickup, r->lact_polls,
+				r->lact_frcnt_write, r->lact_frcnt_pickup, r->lact_want,
+				r->lact_seen);
+	}
 	printk("u3 swap %u: buf %c list-ptr=0x%08x frcnt %u -> %u judge=%s slot=%u "
 	       "plane=0x%010llx fw=%u+%u ours=%u\n",
 	       k + 1u, (k & 1u) ? 'B' : 'A', st->sample.ptr_after,
 	       swap_frcnt(st->sample.status_before), swap_frcnt(st->sample.status_after),
 	       swap_reason_name(why), slot_word, (unsigned long long)st->plane_addr,
 	       st->sample.fw_start, st->sample.fw_words, st->sample.our_words);
+	to_swap_vblank(r, &vbs[k]);
+	vblank_line(k, &vbs[k], r);
 	if (k == 0) {
-		*named = st->sample.ptr_after != ALL_ONES &&
-			 (st->sample.ptr_after & SWAP_LPTRS_MASK) == slot_word;
+		*named = swap_named(st->sample.ptr_after, slot_word, r->lact_pickup);
 		printk("u3 named: %s LPTRS 0x%08x after swap 1, our list at word %u, "
-		       "first read 0x%08x poll %u\n",
+		       "first read 0x%08x poll %u, DL.LACT pickup %s (want %u lact %u)\n",
 		       *named ? "yes" : "no", st->sample.ptr_after, slot_word, r->lptrs_first,
-		       r->lptrs_poll);
+		       r->lptrs_poll, r->lact_pickup ? "ok" : "FAIL", r->lact_want, r->lact_seen);
 	}
 	return why;
 }
@@ -413,14 +693,15 @@ int main(void)
 	bool same_snap = false, hw_bad = false;
 	unsigned int nsteps = 0, swaps_ok = 0;
 	const char *fail = NULL;
-	char failbuf[192];
-	char why[96];
+	char failbuf[256];
+	char why[192];
 
 	printk("rpi5_scanout32: build %s\n", RPI5_SCANOUT32_BUILD);
 	rpi_wdog_announce();
-	printk("rpi5_scanout32: stage 2: our XRGB8888 list in zero words at or after word 32, "
-	       "clear of the firmware's list at LPTRS.HEADE (read and checked first), %u swaps A/B on "
-	       "channel %u, then the firmware's list restored; no pixel valve, HDMI or PHY write\n",
+	printk("rpi5_scanout32: stage 2: our XRGB8888 list right after the END of the firmware's "
+	       "list (walked from LPTRS.HEADE over the list memory), at or after word 32, its words "
+	       "saved and written back, %u swaps A/B on channel %u, then the firmware's list "
+	       "restored; no pixel valve, HDMI or PHY write\n",
 	       SWAPS, CHAN);
 
 	/* S1 */
@@ -572,6 +853,16 @@ int main(void)
 	cfg.list_arm = HVS_BASE + HVS6_DLIST_OFFSET;
 	cfg.cache_line = (uint32_t)sys_cache_data_line_size_get();
 	cfg.max_polls = MAX_POLLS;
+	cfg.lact_polls = 0; /* the pickup's poll bound: max_polls */
+	cfg.lact_frames = LACT_FRAMES;
+	/* LPTRS just after an FRCNT step found by reads, the pickup timed by the
+	 * tight loop; the read bounds and the vblank window are the library's
+	 * defaults (HVS6S_VBLANK_READS_DEF, HVS6S_TIGHT_READS_DEF, 667 us) */
+	cfg.write_at = HVS6S_AT_VBLANK;
+	/* scanout32-fold: the walk covers the whole list memory past HEADE (the
+	 * board's END is at word 928, 257 words from HEADE 672), and the snapshot
+	 * is the whole walked list, END included */
+	cfg.walk_words = 0;
 	hvs6s_report_init(&plan);
 	{
 		int hrc = hvs6s_hw_parse(RPI5_SCANOUT32_HW_WORDS, &cfg.hw);
@@ -632,16 +923,32 @@ int main(void)
 			      : "no snapshot of the firmware's list";
 	}
 
-	/* S6: the plan's placement, read only: one span for slot A and slot B,
-	 * every word zero, clear of words 0..31 and the firmware's span
-	 * (hvs6s_place_io); then no channel's list pointer inside it. */
+	/* S6: the plan's placement, read only (selftests-s32b): one span for
+	 * slot A and slot B right after the END the walk found (swap_check.h's
+	 * swap_place_after_end), at or above word 32, inside the list memory,
+	 * clear of the other channels' lists, LPTRS.HEADE and DL.LACT. No word
+	 * value decides it: on the board the words after the END hold a
+	 * 0xb0b0b0b0 fill, and zeros below HEADE are not taken either. The words
+	 * are saved here and written back at S10. */
 	for (unsigned int c = 0; c < YD5_HVS6_NUM_CHANNELS; c++) {
 		printk("rpi5_scanout32: S6 ch%u LPTRS 0x%08x DL 0x%08x\n", c,
 		       hvs_rd(hvs6s_lptrs_reg(c)), hvs_rd(hvs6s_dl_reg(c)));
 	}
 	if (snap_err == HVS6S_OK) {
-		place_err = hvs6s_place_io(&io, &cfg, &plansnap, PAIR_WORDS, &pair, &plan);
+		struct swap_place_in pin;
+		enum swap_place_reason pw;
+
+		place_input(&cfg, &plansnap, PAIR_WORDS, true, &pin);
+		pw = place_after_end(&cfg, &plansnap, &pin, &pair);
+		place_err = place_err_of(pw);
+		if (pw == SWAP_PLACE_OTHER_UNKNOWN) {
+			snprintk(why, sizeof(why), "%s (channel %d)", swap_place_reason_name(pw),
+				 pin.unknown_chan);
+		} else {
+			snprintk(why, sizeof(why), "%s", swap_place_reason_name(pw));
+		}
 		if (place_err == HVS6S_OK) {
+			/* every channel's list pointer, channel 0's included, once more */
 			for (unsigned int c = 0; c < YD5_HVS6_NUM_CHANNELS; c++) {
 				uint32_t lp = hvs_rd(hvs6s_lptrs_reg(c)) & YD5_HVS6_LPTRS_HEADE_MASK;
 				uint32_t la = hvs_rd(hvs6s_dl_reg(c)) & HVS6S_DL_LACT_MASK;
@@ -656,36 +963,57 @@ int main(void)
 					break;
 				}
 			}
-		} else if (plan.place_chan >= 0) {
-			snprintk(why, sizeof(why), "%s: channel %d's LPTRS 0x%08x (HEADE %lld)",
-				 hvs6s_err_name(place_err), plan.place_chan, plan.place_bad_val,
-				 (long long)plan.place_bad_word);
-		} else if (plan.place_bad_word >= 0) {
-			snprintk(why, sizeof(why), "%s: word %lld reads 0x%08x",
-				 hvs6s_err_name(place_err), (long long)plan.place_bad_word,
-				 plan.place_bad_val);
+		}
+		/* the walk's result: verdicts.sh's 'u3 walk' line */
+		if (place_err == HVS6S_OK) {
+			printk("u3 walk: heade=%u end=%u words=%u entries=%u invalid=%u mem=%u len=%u "
+			       "place=%u\n",
+			       plansnap.fw_head, plansnap.fw_head + plansnap.fw_len - 1u,
+			       plansnap.fw_len, plansnap.fw_entries, plansnap.fw_invalid,
+			       cfg.mem_words, PAIR_WORDS, pair);
+		} else if (pin.end_found) {
+			printk("u3 walk: heade=%u end=%u words=%u entries=%u invalid=%u mem=%u len=%u "
+			       "place=refused (%s)\n",
+			       plansnap.fw_head, plansnap.fw_head + plansnap.fw_len - 1u,
+			       plansnap.fw_len, plansnap.fw_entries, plansnap.fw_invalid,
+			       cfg.mem_words, PAIR_WORDS, why);
 		} else {
-			snprintk(why, sizeof(why), "%s (%u non-zero words stepped past)",
-				 hvs6s_err_name(place_err), plan.place_skipped);
+			printk("u3 walk: heade=%u end=none words=%u entries=%u invalid=%u mem=%u len=%u "
+			       "place=refused (%s, walk stopped at word %u = 0x%08x)\n",
+			       plansnap.fw_head, plansnap.fw_len, plansnap.fw_entries,
+			       plansnap.fw_invalid, cfg.mem_words, PAIR_WORDS, why,
+			       plansnap.walk_stop, plansnap.walk_word);
 		}
 		plan.place_err = place_err;
 		placed = place_err == HVS6S_OK;
 	} else {
 		snprintk(why, sizeof(why), "no snapshot: %s", hvs6s_err_name(snap_err));
+		printk("u3 walk: heade=%u end=none words=0 entries=%u invalid=%u mem=%u len=%u "
+		       "place=refused (%s)\n",
+		       plansnap.fw_head, plansnap.fw_entries, plansnap.fw_invalid, cfg.mem_words,
+		       PAIR_WORDS, why);
 	}
 	if (placed) {
 		slot[0] = pair;
 		slot[1] = pair + SLOT_WORDS;
 		plan.start = pair;
 		plan.len = PAIR_WORDS;
-		printk("rpi5_scanout32: S6 placement check ok: words %u..%u read zero, clear of "
-		       "words 0..%u, the firmware's %s %u..%u (%u entries, %s word %u) and "
-		       "every channel's list pointer; %u non-zero word(s) stepped past\n",
-		       pair, pair + PAIR_WORDS - 1u, HVS6S_KEPT - 1u,
-		       plansnap.fw_noend ? "window (no END, ours wholly before HEADE)" : "list",
-		       plansnap.fw_head, plansnap.fw_head + plansnap.fw_len - 1u,
-		       plansnap.fw_entries, plansnap.fw_noend ? "walk stopped at" : "END at",
-		       plansnap.walk_stop, plan.place_skipped);
+		for (i = 0; i < PAIR_WORDS; i++) {
+			pair_saved[i] = hvs_rd(hvs6s_word_off(pair + i));
+		}
+		printk("rpi5_scanout32: S6 placement check ok: words %u..%u right after the "
+		       "firmware's list %u..%u (%u entries, %u with VALID clear, END at word %u), "
+		       "at or above word %u, inside the %u-word list memory, clear of every "
+		       "channel's list and list pointer; their words are not assumed free: saved "
+		       "and written back at S10\n",
+		       pair, pair + PAIR_WORDS - 1u, plansnap.fw_head,
+		       plansnap.fw_head + plansnap.fw_len - 1u, plansnap.fw_entries,
+		       plansnap.fw_invalid, plansnap.walk_stop, HVS6S_KEPT, cfg.mem_words);
+		printk("rpi5_scanout32: S6 saved words %u..%u:", pair, pair + PAIR_WORDS - 1u);
+		for (i = 0; i < PAIR_WORDS; i++) {
+			printk(" 0x%08x", pair_saved[i]);
+		}
+		printk("\n");
 		printk("rpi5_scanout32: S6 dlswap place ok: slot A word %u, slot B word %u, %u "
 		       "words each\n", slot[0], slot[1], SLOT_WORDS);
 		printk("u3 dlist: placed word %u len %u (slot A %u, slot B %u)\n", pair, PAIR_WORDS,
@@ -699,7 +1027,7 @@ int main(void)
 		}
 		if (first_err == HVS6S_OK) {
 			first_err = place_err;
-			fail = "our list was refused: its words are not known free";
+			fail = "our list was refused: no place after the firmware list's END";
 		}
 	}
 
@@ -731,9 +1059,10 @@ int main(void)
 		fail = "buffers A/B not ready";
 	}
 
-	/* S8: swap 1 is hvs6s_run at slot A (its own snapshot, the placement
-	 * checked again, the swap to buffer A and the restore); then slot B is
-	 * checked the same way and swaps 2.. alternate B, A, B ... */
+	/* S8: swap 1 is run_swap1 at slot A (hvs6s_run's sequence: its own
+	 * snapshot, the placement checked again with the saved words unchanged,
+	 * the swap to buffer A and the restore); then slot B is checked the same
+	 * way and swaps 2.. alternate B, A, B ... */
 	hvs6s_report_init(&runrep);
 	hvs6s_report_init(&rrest);
 	cfg.plane.format = HVS6W_XRGB8888;
@@ -748,13 +1077,11 @@ int main(void)
 		uint32_t pre_lptrs = hvs_rd(hvs6s_lptrs_reg(CHAN));
 		enum swap_reason w;
 
-		cfg.start = slot[0];
 		ran = true;
-		run_err = hvs6s_run(&io, &cfg, &fwsnap, &runrep);
 		/* our list's words are written once the run's placement passed */
-		wrote_list = fwsnap.taken && runrep.place_err == HVS6S_OK;
+		run_err = run_swap1(&cfg, &fwsnap, slot[0], &runrep, &wrote_list);
 		same_snap = snaps_equal(&plansnap, &fwsnap);
-		printk("rpi5_scanout32: S8 hvs6s_run %s (%s) at slot A word %u: swapped %d "
+		printk("rpi5_scanout32: S8 swap 1 run %s (%s) at slot A word %u: swapped %d "
 		       "restored %d; its snapshot %s the plan's\n",
 		       run_err == HVS6S_OK ? "ok" : "FAIL", hvs6s_err_name(run_err), slot[0],
 		       runrep.swapped, runrep.restored, same_snap ? "equals" : "DIFFERS from");
@@ -763,11 +1090,12 @@ int main(void)
 			  hvs_rd(hvs6s_lptrs_reg(CHAN)), hvs_rd(hvs6s_status_reg(CHAN)), slot[0],
 			  bus[0], &fwsnap);
 		nsteps = 1;
+		pickups[0] = runrep.lact_pickup;
 		w = swap_lines(0, &steps[0], &runrep, run_err, &named);
 		if (run_err != HVS6S_OK && first_err == HVS6S_OK) {
 			first_err = run_err;
 		}
-		if (run_err == HVS6S_OK && w == SWAP_OURS) {
+		if (run_err == HVS6S_OK && w == SWAP_OURS && runrep.lact_pickup) {
 			swaps_ok++;
 		}
 		if (!same_snap && fail == NULL) {
@@ -778,42 +1106,39 @@ int main(void)
 
 	/* Slot B, read and checked before its first write, as slot A was. */
 	{
-		bool go = ran && runrep.swapped && runrep.restore_equal && same_snap;
+		/* swaps 2.. only after swap 1's list was picked up and DL.LACT came
+		 * back to the firmware's head at its restore */
+		bool go = ran && runrep.swapped && runrep.lact_pickup && runrep.restore_lact_ok &&
+			  runrep.restore_equal && same_snap;
 
 		if (go) {
 			static struct hvs6s_report bplace;
-			uint32_t sb = 0;
+			char btxt[96];
 			enum hvs6s_err be;
 
 			hvs6s_report_init(&bplace);
-			cfg.start = slot[1];
-			be = hvs6s_place_io(&io, &cfg, &fwsnap, SLOT_WORDS, &sb, &bplace);
-			if (be == HVS6S_OK && sb != slot[1]) {
-				be = HVS6S_ERR_PLACE_FIT;
-			}
+			be = recheck_pair(&cfg, &fwsnap, pair, SLOT_WORDS, PAIR_WORDS, &bplace, btxt,
+					  sizeof(btxt));
 			if (be == HVS6S_OK) {
-				printk("rpi5_scanout32: S8 slot B place ok: word %u..%u read zero\n",
+				printk("rpi5_scanout32: S8 slot B place ok: words %u..%u still after "
+				       "the END and as saved at S6\n",
 				       slot[1], slot[1] + SLOT_WORDS - 1u);
 			} else {
 				go = false;
-				if (bplace.place_bad_word >= 0) {
-					snprintk(why, sizeof(why), "slot B refused: %s: word %lld reads "
-						 "0x%08x", hvs6s_err_name(be),
-						 (long long)bplace.place_bad_word, bplace.place_bad_val);
-				} else {
-					snprintk(why, sizeof(why), "slot B refused: %s",
-						 hvs6s_err_name(be));
-				}
+				snprintk(why, sizeof(why), "slot B refused: %s: %s", hvs6s_err_name(be),
+					 btxt);
 				printk("rpi5_scanout32: S8 slot B place FAIL: %s; nothing more is "
 				       "written\n", why);
 				if (first_err == HVS6S_OK) {
 					first_err = be;
-					fail = "slot B was refused: its words are not known free";
+					fail = "slot B was refused: its place or words changed since S6";
 				}
 			}
 		} else if (ran) {
 			snprintk(why, sizeof(why), "swap 1: %s",
 				 !runrep.swapped ? "LPTRS was not written"
+				 : !runrep.lact_pickup ? "DL.LACT did not reach the new head"
+				 : !runrep.restore_lact_ok ? "DL.LACT not back on the firmware's head"
 				 : !runrep.restore_equal ? "the run's restore was not byte-equal"
 				 : "the run's snapshot differed from the plan's");
 		} else {
@@ -839,6 +1164,14 @@ int main(void)
 			e = hvs6s_swap(&io, &cfg, slot[b], &r);
 			hvs6s_regs_line(&emit, "at-write", &r.at_write);
 			hvs6s_regs_line(&emit, "after", &r.after);
+			if (r.vb_tried) {
+				/* the vblank wait and, once LPTRS was written, the tight
+				 * pickup loop, as hvs6s_lines prints them for swap 1 */
+				hvs6s_vblank_line(&emit, &r);
+				if (r.swapped) {
+					hvs6s_timing_line(&emit, &r);
+				}
+			}
 			if (r.ldiff.total != 0) {
 				/* hvs6s_swap's own read-back, before LPTRS */
 				(void)hvs6s_diff_lines(&emit, "readback", &r.ldiff, &cfg.hw);
@@ -847,6 +1180,7 @@ int main(void)
 				  hvs_rd(hvs6s_lptrs_reg(CHAN)), hvs_rd(hvs6s_status_reg(CHAN)), slot[b],
 				  bus[b], &fwsnap);
 			nsteps = k + 1u;
+			pickups[k] = r.lact_pickup;
 			w = swap_lines(k, &steps[k], &r, e, &named);
 			if (e != HVS6S_OK && first_err == HVS6S_OK) {
 				first_err = e;
@@ -856,7 +1190,7 @@ int main(void)
 				go = false;
 				snprintk(why, sizeof(why), "swap %u failed", k + 1u);
 			}
-			if (e == HVS6S_OK && w == SWAP_OURS) {
+			if (e == HVS6S_OK && w == SWAP_OURS && r.lact_pickup) {
 				swaps_ok++;
 			}
 			k_msleep(HOLD_MS);
@@ -865,7 +1199,7 @@ int main(void)
 	if (!ran) {
 		printk("u3 named: no (no swap was made)\n");
 	} else {
-		struct swap_seq_verdict v = swap_seq_judge_hw(steps, slots, nsteps, &shw);
+		struct swap_seq_verdict v = swap_seq_judge_lact(steps, slots, pickups, nsteps, &shw);
 
 		printk("rpi5_scanout32: S8 sequence %s (%s) index %d swap %s, %u of %u swaps ok\n",
 		       v.pass ? "ok" : "FAIL", swap_seq_reason_name(v.reason), v.index,
@@ -886,13 +1220,31 @@ int main(void)
 			}
 			fail = failbuf;
 		}
+		{
+			enum swap_vb_reason vw = SWAP_VB_LANDED;
+			int vi = swap_vblank_first_miss(vbs, nsteps, &vw);
+
+			if (vi < 0) {
+				printk("rpi5_scanout32: S8 vblank ok: every swap written in the "
+				       "vblank and picked up within one frame step\n");
+			} else {
+				printk("rpi5_scanout32: S8 vblank FAIL: swap %d %s\n", vi + 1,
+				       swap_vb_reason_name(vw));
+			}
+			if (vi >= 0 && fail == NULL) {
+				snprintk(failbuf, sizeof(failbuf),
+					 "swap %d did not land in vblank (%s)", vi + 1,
+					 swap_vb_reason_name(vw));
+				fail = failbuf;
+			}
+		}
 		if (nsteps < SWAPS && fail == NULL) {
 			snprintk(failbuf, sizeof(failbuf), "%u of %u swaps made (%s)", nsteps, SWAPS,
 				 why);
 			fail = failbuf;
 		}
 		if (!named && fail == NULL) {
-			fail = "channel 0 did not name our list after swap 1";
+			fail = "channel 0 did not name our list after swap 1 (LPTRS and DL.LACT)";
 		}
 	}
 
@@ -919,9 +1271,9 @@ int main(void)
 	}
 
 	/* S10: the restore after swaps 2.., and the compare whenever a snapshot
-	 * was taken. Swap 1's restore is hvs6s_run's own. When nothing more
+	 * was taken. Swap 1's restore is run_swap1's own. When nothing more
 	 * was written, no register or word is written here: the compare alone
-	 * runs (and our words go back to zero). */
+	 * runs (and our words go back to the words S6 saved). */
 	{
 		const struct hvs6s_snap *ref = fwsnap.taken ? &fwsnap : &plansnap;
 
@@ -929,20 +1281,31 @@ int main(void)
 			enum hvs6s_err e = HVS6S_OK;
 			struct swap_restore_verdict vf;
 			uint32_t rb_ptr, rb_lact;
-			bool cleared = true, settled;
+			bool cleared = true, settled, lact_ok, picked;
 
 			if (wrote_more) {
 				e = hvs6s_restore(&io, &cfg, &fwsnap, &rrest);
 				hvs6s_regs_line(&emit, "restore-after", &rrest.after_restore);
 				printk("dlswap restore-frcnt %s polls=%u\n",
 				       rrest.restore_frcnt_ok ? "ok" : "FAIL", rrest.restore_polls);
+				hvs6s_lact_line(&emit, "restore-lact", rrest.restore_lact_ok,
+						rrest.restore_lact_polls, rrest.restore_frcnt_write,
+						rrest.restore_frcnt_pickup, rrest.restore_lact_want,
+						rrest.restore_lact_seen);
 				settled = rrest.restore_frcnt_ok;
 			} else if (ran) {
 				printk("rpi5_scanout32: S10 restore write skip: no swap after swap 1; "
-				       "hvs6s_run's own restore %s; compare only\n",
+				       "swap 1's own restore %s, its DL.LACT %s; compare only\n",
 				       runrep.restored ? "wrote the firmware's LPTRS back"
-				       : "did not run");
+				       : "did not run",
+				       runrep.restore_lact_ok ? "back on the firmware's head"
+				       : "NOT back on the firmware's head");
 				settled = runrep.restore_frcnt_ok;
+				/* swap 1's own restore (its restore-lact line is in the
+				 * record) decides the restore's DL.LACT here */
+				if (!runrep.restore_lact_ok) {
+					e = HVS6S_ERR_RESTORE_LACT;
+				}
 			} else {
 				printk("rpi5_scanout32: S10 restore write skip: nothing was written; "
 				       "read-only compare\n");
@@ -957,37 +1320,58 @@ int main(void)
 						   &shw, ref->fw_head, &rdiffs);
 			print_diffs("restore", &rdiffs, "");
 
-			/* Our span back to zero (it read zero before the first write),
-			 * once channel 0 is back on the firmware's list, frames have
-			 * passed and neither its LPTRS nor DL.LACT is inside it. */
+			/* Our span back to the words S6 saved (they were not assumed
+			 * free: on the board the 0xb0b0b0b0 fill), once channel 0 is
+			 * back on the firmware's list, frames have passed and neither
+			 * its LPTRS nor DL.LACT is inside it. */
+			lact_ok = swap_restore_lact(wrote_more, ran, rrest.restore_lact_ok,
+						    runrep.restore_lact_ok);
+			picked = swap_pickups_all(pickups, nsteps);
 			if (wrote_list) {
-				bool back = settled &&
-					    (rb_ptr & YD5_HVS6_LPTRS_HEADE_MASK) == ref->fw_head &&
-					    !hvs6s_overlap(pair, PAIR_WORDS,
-							   rb_ptr & YD5_HVS6_LPTRS_HEADE_MASK, 1) &&
-					    !hvs6s_overlap(pair, PAIR_WORDS, rb_lact, 1);
+				/* only once the restore's DL.LACT is back (a positive
+				 * check), the frames passed and LPTRS is the firmware's */
+				bool back = swap_clear_ok(settled, lact_ok, rb_ptr, rb_lact,
+							  ref->fw_head, pair, PAIR_WORDS);
 				int bad = -1;
+				uint32_t badv = 0;
 
 				if (back) {
 					for (i = 0; i < PAIR_WORDS; i++) {
-						io_write32(NULL, hvs6s_word_off(pair + i), 0u);
+						io_write32(NULL, hvs6s_word_off(pair + i), pair_saved[i]);
 					}
 					barrier_dsync_fence_full();
 					for (i = 0; i < PAIR_WORDS && bad < 0; i++) {
-						if (hvs_rd(hvs6s_word_off(pair + i)) != 0u) {
+						uint32_t v = hvs_rd(hvs6s_word_off(pair + i));
+
+						if (v != pair_saved[i]) {
 							bad = (int)i;
+							badv = v;
 						}
 					}
 				}
 				cleared = back && bad < 0;
-				printk("rpi5_scanout32: S10 our words %u..%u %s\n", pair,
-				       pair + PAIR_WORDS - 1u,
-				       !back ? "left in place: channel 0 is not back on the firmware's "
-					       "list"
-				       : bad < 0 ? "back to zero" : "NOT back to zero");
+				if (!back) {
+					printk("rpi5_scanout32: S10 our words %u..%u left in place: "
+					       "channel 0 is not back on the firmware's list (frames, "
+					       "LPTRS or DL.LACT)\n", pair, pair + PAIR_WORDS - 1u);
+				} else if (bad < 0) {
+					printk("rpi5_scanout32: S10 our words %u..%u back to the words "
+					       "saved at S6\n", pair, pair + PAIR_WORDS - 1u);
+				} else {
+					printk("rpi5_scanout32: S10 our words %u..%u NOT back to the "
+					       "words saved at S6: word %u saved 0x%08x reads 0x%08x\n",
+					       pair, pair + PAIR_WORDS - 1u, pair + (uint32_t)bad,
+					       pair_saved[bad], badv);
+				}
 			}
 
-			restore_pass = e == HVS6S_OK && vf.pass && cleared;
+			restore_pass = swap_restore_pass(e == HVS6S_OK, vf.pass, cleared, lact_ok,
+							 picked);
+			if (e == HVS6S_OK && !picked) {
+				/* the restore went through, but some swap's list was
+				 * never picked up by the HVS: not a PASS */
+				e = HVS6S_ERR_LACT_PICKUP;
+			}
 			printk("rpi5_scanout32: S10 dlswap restore %s (%s); fw %u..+%u %s index %d "
 			       "want 0x%08x got 0x%08x\n",
 			       !wrote_more ? "skip" : e == HVS6S_OK ? "ok" : "FAIL",
@@ -1008,11 +1392,13 @@ int main(void)
 				       swap_words_hash(&shw, ref->fw, fw_rb, ref->fw_len), hwtxt,
 				       wrote_list ? "" : " (nothing was written)");
 			} else {
-				printk("u3 restore: FAIL %s list-ptr=0x%08x want 0x%08x (%s%s) "
+				printk("u3 restore: FAIL %s list-ptr=0x%08x want 0x%08x (%s%s%s%s) "
 				       "hash=0x%08x hwskip=%s undeclared=%u\n",
 				       hvs6s_err_name(e), rb_ptr, ref->lptrs,
 				       swap_restore_reason_name(vf.reason),
-				       cleared ? "" : " / our words not cleared",
+				       lact_ok ? "" : " / DL.LACT not back",
+				       picked ? "" : " / a swap's DL.LACT never reached its head",
+				       cleared ? "" : " / our words not written back",
 				       swap_words_hash(&shw, ref->fw, fw_rb, ref->fw_len), hwtxt,
 				       rdiffs.undeclared);
 			}
@@ -1035,19 +1421,36 @@ int main(void)
 		fail = failbuf;
 	}
 
-	/* The dlswap record of the plan when hvs6s_run did not run (it printed
+	/* The dlswap record of the plan when run_swap1 did not run (it printed
 	 * its own record after swap 1): snapshot, placement, nothing written. */
 	if (!ran) {
 		hvs6s_fail(&plan, first_err);
 		(void)hvs6s_lines(&plansnap, &plan, &emit);
 	}
 
+	/* the main stack's high-water mark (CONFIG_INIT_STACKS), after every
+	 * record line was printed */
+	{
+		size_t unused = 0;
+		int src = k_thread_stack_space_get(k_current_get(), &unused);
+		bool sok = src == 0 && swap_stack_ok(CONFIG_MAIN_STACK_SIZE, (uint32_t)unused);
+
+		printk("rpi5_scanout32: S11 main stack size %u unused %u (%s, need %u unused)\n",
+		       (unsigned)CONFIG_MAIN_STACK_SIZE, (unsigned)unused,
+		       src != 0 ? "unmeasured" : sok ? "ok" : "low", (unsigned)SWAP_STACK_MARGIN);
+		if (!sok && fail == NULL) {
+			fail = "the main stack came within its margin (S11)";
+		}
+	}
+
 	if (fail == NULL && first_err != HVS6S_OK) {
 		fail = hvs6s_err_name(first_err);
 	}
 	if (fail == NULL) {
-		printk("rpi5_scanout32: PASS (%u swaps alternating A/B, list at word %u, FRCNT "
-		       "advanced, buffers read back, firmware list restored byte-equal%s%s)\n",
+		printk("rpi5_scanout32: PASS (%u swaps alternating A/B, list at word %u, each "
+		       "written in the vblank and picked up within one frame step, DL.LACT "
+		       "picked up each and came back, FRCNT advanced, buffers read back, firmware "
+		       "list restored byte-equal%s%s)\n",
 		       nsteps, pair, shw.n ? " except hw words off " : "", shw.n ? hwoffs : "");
 	} else {
 		printk("rpi5_scanout32: FAIL (%s)\n", fail);

@@ -28,7 +28,7 @@
 #             has (an empty directory or a venv without west is "missing").
 #             "." is the layout directory itself.
 #   board     the entry belongs to a board's set only: a board name
-#             (am62p | imx8mp | rpi_4b | nanopc_t6 | verdin_imx95), or "*"
+#             (am62p | imx8mp | rpi_4b | rpi_5 | nanopc_t6 | verdin_imx95), or "*"
 #             for every named board.
 #             Without it the entry is in every set.
 #   create    deps-env.sh (printing) makes the directory when it is absent.
@@ -56,9 +56,11 @@
 # deps-env.sh --check is what every host and image is judged by. --build is
 # for hosts and images, run on purpose; the gate never builds these, but for
 # MALI_CSFFW (one pinned file), LZ4 (one small program), MP2_QEMU (one QEMU
-# binary from pinned sources) and DEQP_GLES3_TEST_DIR (one directory at a
-# pinned commit), fetched by .github/workflows/gate.yml when a runner lacks
-# them (their notes).
+# binary from pinned sources), DEQP_GLES3_TEST_DIR and DEQP_GLES2_TEST_DIR
+# (one directory each at a pinned commit) and DEQP_ES2_PROGRAMS (a host
+# dEQP-GLES2 harvest at a pinned commit, with the HOST_DEQP_CTS tree it
+# requires), fetched or made by .github/workflows/gate.yml when a runner
+# lacks them (their notes).
 
 [[dep]]
 name = "ZEPHYR_WS"
@@ -275,6 +277,60 @@ packages.apt = ["git"]
 packages.portage = ["dev-vcs/git"]
 
 [[dep]]
+name = "DEQP_GLES2_TEST_DIR"
+path = "VK-GL-CTS-gles2-data/data/gles2/shaders"
+marker = "VK-GL-CTS-gles2-data/data/gles2/shaders/conditionals.test"
+note = "the dEQP GLES2 shader library (*.test) of VK-GL-CTS at 93bca01, the commit DEQP_WORK pins: tests/shaderc71_es2_corpus.rs (check.sh's shaderc71_es2_corpus row) compiles its expect-pass version 100 programs at V3D 7.1, and tools/cts/es2lib-ref71.sh reads the same directory (its $CONNECTED_DEPS_DIR/VK-GL-CTS-gles2-data default). DEQP_GLES3_TEST_DIR's recipe with the gles2 directory: a sparse checkout of data/gles2/shaders alone, in a directory of its own (DEQP_WORK takes any $DEPS/VK-GL-CTS/.git as a complete tree); DEQP_WORK's clone is the source when it has the commit, else one blobless commit from GitHub. Test data: read it, never run anything from it"
+build = '''
+want=93bca01861b0e3ef3c387027a9791e6d065f900c
+part="$DEPS/VK-GL-CTS-gles2-data.part"
+rm -rf "$part"
+if git -C "$DEPS/VK-GL-CTS" cat-file -e "$want^{commit}" 2>/dev/null; then
+  git clone -q --no-checkout "$DEPS/VK-GL-CTS" "$part"
+else
+  git init -q "$part"
+  git -C "$part" remote add origin https://github.com/KhronosGroup/VK-GL-CTS
+  git -C "$part" fetch -q --depth 1 --filter=blob:none origin "$want"
+fi
+git -C "$part" sparse-checkout set --no-cone /data/gles2/shaders/
+git -C "$part" checkout -q --detach "$want"
+mv "$part" "$DEPS/VK-GL-CTS-gles2-data"
+'''
+packages.apt = ["git"]
+packages.portage = ["dev-vcs/git"]
+
+[[dep]]
+name = "DEQP_ES2_PROGRAMS"
+path = "deqp-es2-programs-da11eb6b"
+marker = "deqp-es2-programs-da11eb6b/index.tsv"
+requires = ["HOST_DEQP_CTS"]
+note = "every shader program dEQP-GLES2 compiles, harvested by tools/cts/deqp-es2-programs.sh (index.tsv, programs/<id>.vert and .frag, cases-without-program.txt, commit): tests/shaderc71_deqp_programs.rs (check.sh's shaderc71_deqp_programs row) compiles each at V3D 7.1, and tools/cts/deqp-es2-programs-ref71.sh reads the same directory. The harvest runs the whole gles2 mustpass on the host against the V3D 4.2 library, whose outcome is index.tsv's 4.2 column, so it is made at the yakogl commit the test's pins come from, da11eb6b: a harvest at another commit is not this entry. The build clones this repository at that commit into a .part directory (--shared when this checkout has the commit, else that one commit fetched from github.com/signal-slot/yakogl) and runs that commit's deqp-es2-programs.sh there with HOST_DEQP_CTS as its CTS; deqp-gles2 and the library are built inside the .part directory and removed with it, and the .qpa logs (run/) are not kept. A run that left any case not run (a crashed or timed-out chunk) is refused. Once per host: HOST_DEQP_CTS (network) plus the deqp-gles2 and library builds and a mustpass run of minutes. dEQP's output, never committed"
+build = '''
+tip=da11eb6b5881bf96bd64bffe9fe103d96e1ed515
+part="$DEPS/deqp-es2-programs-da11eb6b.part"
+rm -rf "$part"
+mkdir -p "$part"
+if git cat-file -e "$tip^{commit}" 2>/dev/null; then
+  git clone -q --shared --no-checkout "$PWD" "$part/yakogl"
+else
+  git init -q "$part/yakogl"
+  GIT_TERMINAL_PROMPT=0 git -C "$part/yakogl" fetch -q --depth 1 https://github.com/signal-slot/yakogl "$tip"
+fi
+git -C "$part/yakogl" checkout -q --detach "$tip"
+PATH="$HOME/.cargo/bin:$PATH" "$part/yakogl/tools/cts/deqp-es2-programs.sh" \
+  --cts "$DEPS/VK-GL-CTS-host" --out "$part/out"
+if grep -q "$(printf '\tnot-run$')" "$part/out/cases-without-program.txt"; then
+  echo "DEQP_ES2_PROGRAMS: the harvest left cases not run ($part/out/cases-without-program.txt): not kept" >&2
+  exit 1
+fi
+rm -rf "$part/out/run"
+mv "$part/out" "$DEPS/deqp-es2-programs-da11eb6b"
+rm -rf "$part"
+'''
+packages.apt = ["git", "python3", "cmake", "ninja-build", "g++"]
+packages.portage = ["dev-vcs/git", "dev-lang/python", "dev-build/cmake", "dev-build/ninja", "sys-devel/gcc"]
+
+[[dep]]
 name = "LZ4"
 path = "lz4/bin/lz4"
 marker = "lz4/bin/lz4"
@@ -384,7 +440,7 @@ note = "not reproducible: the header is made from the board's PowerVR firmware f
 name = "MALI_CSFFW"
 path = "mali-csffw/mali_csffw.bin"
 marker = "mali-csffw/mali_csffw.bin"
-note = "the Mali-G610's CSF firmware (Arm's, LICENCE.mali_csffw of linux-firmware): the NanoPC-T6's Armbian file /lib/firmware/arm/mali/arch10.8/mali_csffw.bin is byte for byte linux-firmware's at 930ef904 (282624 bytes, the sha256 below, checked 2026-10-28), so it is fetched from there; never committed; driver/tools/mkmalifw.sh makes the header; without it the firmware row of tools/check.sh is a gap. The gate workflow builds this one entry when it is absent (a single pinned file, no tree)"
+note = "the Mali-G610's CSF firmware (Arm's, LICENCE.mali_csffw of linux-firmware): the NanoPC-T6's Armbian file /lib/firmware/arm/mali/arch10.8/mali_csffw.bin is byte for byte linux-firmware's at 930ef904 (282624 bytes, the sha256 below, checked 2026-10-28), so it is fetched from there; it is the Mali-G310's (i.MX 95, arch 10.12) too: linux-firmware's arm/mali/arch10.12/mali_csffw.bin is the same bytes (f9919c7a, docs/notes/pre-study-imx95.md section 2), so the Verdin iMX95 image embeds this file; never committed; driver/tools/mkmalifw.sh makes the header; without it the firmware rows of tools/check.sh (the NanoPC-T6's and the Verdin iMX95's images) are gaps. The gate workflow builds this one entry when it is absent (a single pinned file, no tree)"
 build = '''
 mkdir -p "$DEPS/mali-csffw"
 cp "$DEPS/downloads/mali_csffw.bin" "$DEPS/mali-csffw/mali_csffw.bin.part"
@@ -409,8 +465,10 @@ case "$BOARD_NAME" in
   am62p)  zboard=verdin_am62p/am62p54/a53 ;;
   imx8mp) zboard=verdin_imx8mp/mimx8ml8/a53 ;;
   rpi_4b) zboard=rpi_4b ;;
+  rpi_5) zboard=rpi_5 ;;
   nanopc_t6) zboard=nanopc_t6 ;;
-  *) echo "DEQP_WORK: name a board (--board am62p | imx8mp | rpi_4b | nanopc_t6)" >&2; exit 2 ;;
+  verdin_imx95) zboard=verdin_imx95/mimx9596/a55 ;;
+  *) echo "DEQP_WORK: name a board (--board am62p | imx8mp | rpi_4b | rpi_5 | nanopc_t6 | verdin_imx95)" >&2; exit 2 ;;
 esac
 repo=$PWD
 if [ ! -d "$DEPS/VK-GL-CTS/.git" ]; then
@@ -431,6 +489,32 @@ CTS="$DEPS/VK-GL-CTS" WORK="$work" BOARD="$zboard" tools/cts/cts-build-zephyr.sh
 '''
 packages.apt = ["git", "python3-venv", "cmake", "ninja-build", "gperf", "ccache", "device-tree-compiler"]
 packages.portage = ["dev-vcs/git", "dev-build/cmake", "dev-build/ninja", "dev-util/gperf", "dev-util/ccache", "sys-apps/dtc"]
+
+[[dep]]
+name = "HOST_DEQP_CTS"
+path = "VK-GL-CTS-host"
+marker = "VK-GL-CTS-host/targets/yakogl/yakogl.cmake"
+board = "*"
+note = "the host VK-GL-CTS tree of tools/cts/host-deqp-run.sh (its CTS when CTS is unset and HOST_DEQP_CTS is set, e.g. after set -a; eval \"$(tools/cts/deps-env.sh am62p)\"; set +a; MODULE=gles3 builds deqp-gles3 from it in build/host-deqp/deqp-gles3 of the repository and reads its android/cts/main/gles3-main-*.txt): VK-GL-CTS at 93bca01, the commit DEQP_WORK pins, with external/fetch_sources.py run and tools/cts/cts-yakogl-target.patch applied, uncommitted, as tools/cts/cts-build.sh does; about 2.1 GB, in about 95 s on a 4-core host. A directory of its own: DEQP_WORK takes any $DEPS/VK-GL-CTS/.git as its board tree, and VK-GL-CTS-gles3 is a sparse corpus checkout. DEQP_WORK's clone is the source when it has the commit, else one shallow commit from GitHub; fetch_sources.py needs network either way. The marker is the target file host-deqp-run.sh checks for; it is there only once the tree is complete (built in a .part directory and renamed). In every named board's set and in no board-less one: no gate row reads it, so its --check and a gate image's --build-missing leave it out (`deps-env.sh --build HOST_DEQP_CTS` or `--build-missing <board>` makes it); the gate's job builds it only as the requirement of DEQP_ES2_PROGRAMS, whose harvest runs on it"
+build = '''
+want=93bca01861b0e3ef3c387027a9791e6d065f900c
+repo=$PWD
+part="$DEPS/VK-GL-CTS-host.part"
+rm -rf "$part"
+if git -C "$DEPS/VK-GL-CTS" cat-file -e "$want^{commit}" 2>/dev/null; then
+  git clone -q --no-checkout "$DEPS/VK-GL-CTS" "$part"
+else
+  git init -q "$part"
+  git -C "$part" remote add origin https://github.com/KhronosGroup/VK-GL-CTS
+  git -C "$part" fetch -q --depth 1 origin "$want"
+fi
+git -C "$part" checkout -q --detach "$want"
+(cd "$part" && python3 external/fetch_sources.py)
+git -C "$part" apply "$repo/tools/cts/cts-yakogl-target.patch"
+mv "$part" "$DEPS/VK-GL-CTS-host"
+'''
+packages.apt = ["git", "python3", "cmake", "ninja-build", "g++"]
+packages.portage = ["dev-vcs/git", "dev-lang/python", "dev-build/cmake", "dev-build/ninja", "sys-devel/gcc"]
 
 [[dep]]
 name = "SLINT_NOSTD_DIR"

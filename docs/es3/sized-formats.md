@@ -25,11 +25,11 @@ hold: `R8/RG8/RGB8/RGBA8_SNORM`, `R11F_G11F_B10F`, `RGB9_E5`, `RGB16F`,
 (`R8`, `RG8`, `RGB8`, `RGBA8`, `SRGB8`, `SRGB8_ALPHA8`, `RGB565`, `RGBA4`,
 `RGB5_A1`, `R16F`, `RG16F`, `RGBA16F`, `R32F`, `RGBA32F`) behave as before
 (the sRGB pair in its own class, `docs/es3/srgb.md`; `RGBA32F` in
-`GLES_TEXFMT_RGBA32F` on the GC7000UL, whose mask holds that class
-(`texture.rs` `rgba32f_own_class`), under the row `es3_formats::RGBA32F_OWN`
+`GLES_TEXFMT_RGBA32F` on the GC7000UL, the PowerVR and the V3D, whose masks
+hold that class (`texture.rs` `rgba32f_own_class`), under the row `es3_formats::RGBA32F_OWN`
 that `find` never returns, so it follows the ES 3.0 rules there: not
-filterable, no `glGenerateMipmap`, table 3.2's one pair; as halves on every
-other back end);
+filterable, no `glGenerateMipmap`, table 3.2's one pair; as halves on the
+Mali, which samples no class of its own yet);
 `sized_format()` / `texfmt_of()` consult `es3_formats` only for a name they
 do not know.
 
@@ -59,15 +59,16 @@ every one four components wide, linear rows, 4/8/16 bytes a texel).
 | `R11F_G11F_B10F`, `RGB9_E5` | its own packed word, `RGBA16F` (exact) |
 | `RGB16F` | `RGBA16F` |
 | `RG32F`, `RGB32F` | `RGBA32F`, `RGBA16F` (the same loss `RGBA32F` already has) |
-| `RGB10_A2` | `RGB10A2`, `RGBA8` (two bits lost; the V3D samples the class) |
+| `RGB10_A2` | `RGB10A2`, `RGBA8` (two bits lost; the V3D and the PowerVR sample the class) |
 | `RGB10_A2UI`, every integer format | its own class only |
 
-The PowerVR samples every new class but `RGB10A2` (`PVR_SAMPLED_TEXFMTS`; the
+The PowerVR samples every new class (`PVR_SAMPLED_TEXFMTS`; the
 TPU formats are Mesa's, `docs/es3/pvr-formats.md` section 2, and the integer
 classes are read by `isampler2D`/`usampler2D`), so there each format is
-stored in its own class except `RGB10_A2`, which stays in `RGBA8` because a
-texture of the `RGB10A2` class is no render target and has no
-glGenerateMipmap here. The GC7000 and the V3D masks list only the classes
+stored in its own class, `RGB10_A2` too: the class's bit makes the
+10/10/10/2 surface a render target, and its glGenerateMipmap is the
+field-wise CPU chain (`docs/es3/pvr-formats.md` 10.1,
+`tests/pvr_rgb10a2_rb.rs`). The GC7000 and the V3D masks list only the classes
 their samplers already read (the GC7000UL's also lists the 8/16-bit, the R32/RG32 and the narrow R8/RG8/R16/RG16
 and snorm classes and `RGB10_A2UI`, its descriptor decodes them, so it refuses
 no format of ES 3.0): on the V3D and the PowerVR the other integer
@@ -76,9 +77,9 @@ this back end samples none of its storage classes` and GL_INVALID_OPERATION,
 in glTexImage2D/3D, glTexStorage2D/3D and glCopyTexImage2D); the float,
 packed-float and snorm formats land in `RGBA16F` on the GC7000 and are
 refused on the V3D (whose TMU binding reads no half float yet); `RGB10_A2`
-lands in `RGBA8` except on the V3D, which samples and renders the `RGB10A2`
-class (10/10/10/2 surface, field-wise CPU `glGenerateMipmap`;
-`docs/notes/v3d-rgb10a2.md`).
+lands in `RGBA8` except on the V3D and the PowerVR, which sample and render
+the `RGB10A2` class (10/10/10/2 surface, field-wise CPU `glGenerateMipmap`;
+`docs/notes/v3d-rgb10a2.md`, `docs/es3/pvr-formats.md` 10.1).
 
 **To make a back end sample a class**: make its texture state decode the class
 (`GlesTextureBind::format` carries the `GLES_TEXFMT_*`), then add the class to

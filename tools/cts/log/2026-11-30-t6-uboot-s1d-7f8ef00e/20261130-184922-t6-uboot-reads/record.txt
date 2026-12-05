@@ -1,0 +1,14 @@
+uboot-s1d, prompt reads, try 2 of 2 (the one retry after try 1's exit 4); measured on the NanoPC-T6
+step 2: boot_id read over ssh, systemctl reboot
+step 3: serial_expect 'Hit any key to stop autoboot' and serial_write of one space (newline none) in one tool-call block:
+        the autoboot line at offset 14086, the space at 14117, U-Boot's prompt '=> ' after "Hit any key to stop autoboot: 0"
+step 4: version, help, printenv, bdinfo typed as prompt-reads.py next printed them, each echo matched byte for byte, each answer
+        ended at a fresh prompt (answers.txt). Then 'dm tree' (844 devices): its echo matched, the CR was sent at offset 21779,
+        and from then on the lease delivered no byte at all (30 s expect, then reads over about 15 min)
+        one ctrl-c (the runbook's key to drop a line) was sent after 60 s of silence to see whether the stream was alive: no byte came back
+        the adapter itself answered a read-only TCP probe with "busy: another client is connected": the lease still holds its slot
+        ssh: no answer (the board is not in Linux; it is at U-Boot, its last known state the prompt with 'dm tree' entered)
+prompt-reads.py record on the transcript (6 chunks, offsets 14060-21779): exit 5, "no prompt after 'dm tree' yet"
+result: run's exit 5: stopped at the U-Boot prompt, needs a person (T6_HAND none). Not retried, nothing reset, staging not undone
+        (/boot/yakogl holds t6_cold, t6_gpu, t6_fw, t6_submit: undo with stage.sh undo once the board is back in Armbian)
+session stopped here: t6_cold, t6_gpu, t6_fw and t6_submit were not run

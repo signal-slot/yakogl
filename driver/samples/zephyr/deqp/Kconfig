@@ -89,6 +89,25 @@ config DEQP_ECHO_QPA
 	  (random.texture.vertex.41, 2026-09-25). The V3D image has its own
 	  raw tee (CONFIG_V3D_DEQP_QPA_UART, the Pi 4).
 
+config DEQP_QUIET_STAMPS
+	bool "Quiet console: uptime progress stamps instead of per-case result lines"
+	depends on YAKOGL_BOARD_STM32MP2
+	default n
+	help
+	  For a dEQP run on the STM32MP257F-DK whose console is too slow or
+	  too small to carry one line per case. The image prints no
+	  "deqp: <status> <case>" lines; it prints
+	  "deqp: stamp uptime_ms=<u64> case=<index> done=<n> pass=<p> fail=<f>
+	  other=<o>" every DEQP_STAMP_EVERY finished cases and once more at the
+	  end, before the usual "deqp: summary" line. tools/cts/mp2-case-times.py
+	  reads the stamps. Off (the default) changes nothing.
+
+config DEQP_STAMP_EVERY
+	int "Finished cases between two stamps"
+	depends on DEQP_QUIET_STAMPS
+	range 1 100000
+	default 50
+
 config DEQP_PVR_NATIVE_CUBE
 	int "PowerVR: the native cube (pvr_native_cube): -1 the library's default, 0 off, 1 on"
 	depends on YAKOGL_GPU_POWERVR
@@ -107,9 +126,10 @@ config DEQP_PVR_NATIVE_ARRAY
 	default -1
 	help
 	  Passed to pvr_set_native_array before the run when it is 0 or 1;
-	  -1 leaves the library's default (off until a board run says
-	  otherwise, docs/es3/pvr-2darray.md). Read when a shader compiles:
-	  1 makes the online compiler sample a sampler2DArray by layer
+	  -1 leaves the library's default, which is on since 02c5c9af
+	  (PVR_NATIVE_ARRAY_DEFAULT is 1 in src/shaderc/mod.rs); 0 turns it
+	  off, the stacked image (docs/es3/pvr-2darray.md). Read when a
+	  shader compiles: on (-1 or 1) makes the online compiler sample a sampler2DArray by layer
 	  address (smp tao) over a twiddled layer-major copy instead of the
 	  stacked image (texture.filtering.2d_array, texture.shadow.2d_array,
 	  texture.vertex.2d_array, the sampler2darray texture_functions).
@@ -122,11 +142,13 @@ config DEQP_PVR_NATIVE_3D
 	default -1
 	help
 	  Passed to pvr_set_native_3d before the run when it is 0 or 1; -1
-	  leaves the library's default (off until a board run says
-	  otherwise, docs/notes/pvr-3d-native.md). Read when a shader
-	  compiles: 1 makes the online compiler sample a sampler3D as the
-	  TPU's own 3D texture (smp 3d over a twiddled TEXTYPE_3D copy), with
-	  its mip levels and wrap modes, instead of the grid of slices
+	  leaves the library's default, which is on since 00d2b81d1
+	  (PVR_NATIVE_3D_DEFAULT is 1 in src/shaderc/mod.rs,
+	  docs/notes/pvr-3d-native.md); 0 turns it off, the grid of slices.
+	  Read when a shader compiles: on (-1 or 1) makes the online compiler
+	  sample a sampler3D as the TPU's own 3D texture (smp 3d over a
+	  twiddled TEXTYPE_3D copy), with its mip levels and wrap modes,
+	  instead of the grid of slices
 	  (texture.mipmap.3d, texture.filtering.3d). One image per arm is the
 	  A/B of a 3D case.
 

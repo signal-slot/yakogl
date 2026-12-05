@@ -557,7 +557,21 @@ fn a_draw_submits_the_frame_the_builder_makes_at_the_osal_s_vas() {
             };
             let mut open = frame::begin_frame(&mut a.desc, &mut cs).unwrap();
             let attrs = MaliShader::of(vs).unwrap().attributes;
-            add_gl_draw(&mut open, &d, progs, attrs, &ctx, &target, false, None, None, &mut a, &mut cs).unwrap();
+            add_gl_draw(
+                &mut open,
+                &d,
+                progs,
+                attrs,
+                &ctx,
+                &target,
+                false,
+                None,
+                None,
+                &DepthViews::NONE,
+                &mut a,
+                &mut cs,
+            )
+            .unwrap();
             frame::end_frame(&open, &mut a.desc, &mut cs, &ctx, &target, d.clear_rgba, None).unwrap();
             n = cs.words().len();
         }
@@ -942,6 +956,8 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         let rgba16f_masked = state(|d| (d.target_format, d.color_mask) = (backend::GLES_SURF_RGBA16F, 0x7));
         let mut rgb565_min = min_blend;
         rgb565_min.target_format = backend::GLES_SURF_RGB565;
+        let mut rgb565_min_4x = rgb565_min;
+        rgb565_min_4x.samples = 4;
         let mut rgba16f_min = min_blend;
         rgba16f_min.target_format = backend::GLES_SURF_RGBA16F;
         let mut bad_blend = blend;
@@ -1021,7 +1037,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("two targets of different sizes", why(&two_sizes), not_built(NOT_BUILT_TARGET_SIZES)),
             ("an R16F second target", why(&two_r16f), not_built(NOT_BUILT_TARGET_FORMAT)),
             ("two targets, the first at another pitch", why(&two_level), not_built(NOT_BUILT_TARGETS_PITCH)),
-            ("two targets at 4x", why(&two_4x), not_built(frame::NOT_BUILT_MRT)),
+            ("two targets at 4x are built", why(&two_4x), built),
             ("two targets and no clear", why(&two_no_clear), not_built(NOT_BUILT_TARGETS_PRELOAD)),
             ("a masked clear of two targets", why(&two_masked), not_built(NOT_BUILT_TARGETS_CLEAR)),
             ("a scissored clear of two targets", why(&two_scissored), not_built(NOT_BUILT_TARGETS_CLEAR)),
@@ -1056,9 +1072,10 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("a D24S8 smaller than the target", why(&small_ds), not_built(NOT_BUILT_ZS_SIZE)),
             ("a fixed-function blend is built", why(&blend), built),
             ("a min blend runs in Mesa's blend shader", why(&min_blend), built),
+            ("a min blend into RGB565 runs in its blend shader", why(&rgb565_min), built),
             (
-                "a min blend into RGB565 needs a blend shader not built",
-                why(&rgb565_min),
+                "a min blend into RGB565 at 4x needs a blend shader not built",
+                why(&rgb565_min_4x),
                 not_built(frame::NOT_BUILT_BLEND_SHADER),
             ),
             ("a constant colour of three values runs in a blend shader", why(&const_blend), built),
@@ -1092,7 +1109,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("a float32 attribute in a buffer object", why(&vbo_attrib), built),
             ("a buffer object of 4 GiB", why(&huge_vbo), not_built(NOT_BUILT_ATTRIBUTE_BUFFER_SIZE)),
             ("an attribute with neither staged data nor a buffer", why(&no_data), not_built(NOT_BUILT_ATTRIBUTE)),
-            ("the shader's location is not staged", why(&moved_attrib), not_built(NOT_BUILT_ATTRIBUTE_RECORDS)),
+            ("the shader's location is not staged: its initial current value is read", why(&moved_attrib), built),
             ("an instanced draw is built", why(&instanced), built),
             ("a divisor-1 attribute in a buffer object, 40 instances, is built", why(&per_instance), built),
             ("a staged per-instance attribute (divisor 0 read as 1) is built", why(&per_instance_staged), built),
@@ -1264,8 +1281,16 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             ("R32F storage", why(&tex(|t| t.format = backend::GLES_TEXFMT_R32F)), built),
             ("a 16x16 chain of 5 levels, in place", why(&tex(|t| (t.mip_filter, t.mip_levels) = (1, 5))), built),
             (
-                "a chain of an NPOT image",
+                "a chain of an NPOT image: in place (docs/notes/mali-npot-mip.md)",
                 why(&tex(|t| (t.width, t.stride_texels, t.mip_levels) = (12, 16, 2))),
+                built,
+            ),
+            (
+                "a chain of an NPOT 2D array",
+                why(&tex(|t| {
+                    (t.type_, t.layers, t.width, t.height, t.stride_texels, t.mip_levels) =
+                        (backend::GLES_TEXTYPE_2D_ARRAY, 2, 12, 32, 16, 2)
+                })),
                 not_built(NOT_BUILT_TEXTURE_NPOT_CHAIN),
             ),
             ("mirrored repeat", why(&tex(|t| t.wrap_t = backend::GLES_WRAP_MIRRORED_REPEAT)), built),
@@ -1290,15 +1315,18 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
     // SAFETY: the texels the mock gave above; no frame holds them now.
     unsafe { m_free(&mut texels) };
     /* a vertex shader reading two samplers (vslookup_149_rank: `u_s2`,
-     * `u_s0`): the vertex tables hold one */
+     * `u_s0`): built, texture i at index i of the vertex tables as for the
+     * fragment stage (`stage_textures`; #11308), its `u_w` in the vertex
+     * uniform storage */
     let two_vs = include_str!("../../tools/mali/testdata/vslookup_149_rank.vert");
     let two_fs = include_str!("../../tools/mali/testdata/vslookup_149_rank.frag");
+    let weights: [f32; 4] = [0.5, 0.5, 0.0, 0.0];
     with_programs(two_vs, two_fs, |vs, fs| {
         let mut draw = base;
         (draw.vs, draw.fs) = (vs, fs);
+        (draw.vs_uniform_cpu, draw.vs_uniform_dwords) = (weights.as_ptr().cast(), 4);
         let got = why(&draw);
-        assert_eq!(got, not_built(NOT_BUILT_VERTEX_TEXTURES), "two vertex samplers");
-        reached.push(NOT_BUILT_VERTEX_TEXTURES);
+        assert_eq!(got, built, "two vertex samplers");
     });
     /* a cube look-up (fstex_cube_whole: `textureCube(u_s, v_dir)`, its
      * direction an attribute passed through): a complete cube of six faces
@@ -1368,7 +1396,6 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         NOT_BUILT_CLEAR_PROGRAM,
         NOT_BUILT_ATTRIBUTE,
         NOT_BUILT_ATTRIBUTE_BUFFER_SIZE,
-        NOT_BUILT_ATTRIBUTE_RECORDS,
         NOT_BUILT_PRELOAD_PROGRAM,
         frame::NOT_BUILT_PRELOAD_STRIDE,
         INVALID_INDEX_SIZE,
@@ -1378,7 +1405,6 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
         NOT_BUILT_TEXTURE_NPOT_CHAIN,
         INVALID_TEXTURE_STORAGE,
         NOT_BUILT_TEXTURE_FEEDBACK,
-        NOT_BUILT_VERTEX_TEXTURES,
         frame::INVALID_TEXTURE_ALIGN,
         frame::NOT_BUILT_TEXTURE_SIZE,
     ];
@@ -1395,6 +1421,7 @@ fn each_refusal_is_the_exact_line_of_its_cause() {
             frame::INVALID_TEXTURE,
             frame::NOT_BUILT_NO_CLEAR,
             frame::INVALID_BLEND_SHADER,
+            INVALID_ATTRIBUTE_RECORDS,
         ],
     ]
     .concat();
@@ -1527,6 +1554,75 @@ fn a_highp_colour_s_blend_shader_reads_it_as_fp32() {
         .expect("a buffer at the shader's address");
         let got: Vec<u64> = code.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
         assert_eq!(got, want, "the fp32 colour's blend shader");
+    });
+}
+
+/// An RGB565 and an XRGB8888 surface (no alpha): a constant colour blend
+/// whose channels differ draws with Mesa's blend shader for that target
+/// (tools/mali/testdata/pan_blend_ref/rgb565/, xrgb8888/, state 151), word
+/// for word at the address the descriptor names; and case 190's column 4
+/// (ONE_MINUS_DST_ALPHA, a blend shader into RGBA8) runs in the blend unit
+/// as Mesa's does once st/mesa's `fix_xrgb_alpha` makes the factor ZERO
+/// (`blend::without_dst_alpha`).
+#[test]
+fn a_surface_without_alpha_blends_with_mesa_s_shader_for_it() {
+    use crate::mali::genxml::v10::Blend;
+    use crate::shaderc::{
+        SHC_BF_CONST_COLOR, SHC_BF_INV_CONST_COLOR, SHC_BF_INV_DST_ALPHA, SHC_BF_INV_SRC_ALPHA, SHC_BF_ONE, SHC_BF_ZERO,
+    };
+    let words_of = |text: &str| -> Vec<u64> {
+        text.lines().map(|l| u64::from_str_radix(l.trim(), 16).expect("a hex word")).collect()
+    };
+    let _rig = Rig::new(true);
+    assert_eq!(mali_init(), 0);
+    let t = target();
+    with_programs(TRI_VS, TRI_FS, |vs, fs| {
+        for (format, text) in [
+            (
+                backend::GLES_SURF_RGB565,
+                include_str!("../../tools/mali/testdata/pan_blend_ref/rgb565/shaders/0347f4e59d1faa22.words"),
+            ),
+            (
+                backend::GLES_SURF_XRGB8888,
+                include_str!("../../tools/mali/testdata/pan_blend_ref/xrgb8888/shaders/9a9eaf603164ac14.words"),
+            ),
+        ] {
+            let want = words_of(text);
+            let mut d = triangle(t, &VERTICES);
+            (d.vs, d.fs, d.blend, d.target_format) = (vs, fs, true, format);
+            (d.blend_src_rgb, d.blend_dst_rgb) = (SHC_BF_CONST_COLOR as u8, SHC_BF_INV_CONST_COLOR as u8);
+            (d.blend_src_alpha, d.blend_dst_alpha) = (SHC_BF_CONST_COLOR as u8, SHC_BF_INV_CONST_COLOR as u8);
+            d.blend_color = [0.2, 0.4, 0.6, 0.8];
+            let before = with(|m| m.submits.len());
+            assert_eq!(draw_flush(&d), 0, "format {format}");
+            let stream = with(|m| m.submits[before..].last().expect("a frame").1.clone());
+            let blend_va = reg_at_idvs(&stream, 50).expect("a blend descriptor") & !63;
+            let bd = with(|m| m.read(blend_va, Blend::LENGTH));
+            assert_eq!(bd[..12], [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "format {format}: mode Shader");
+            let pc = u64::from(u32::from_le_bytes(bd[12..16].try_into().unwrap()));
+            let code = with(|m| {
+                m.bufs
+                    .iter()
+                    .map(|b| (b.gpu & !0xffff_ffff) | pc)
+                    .find(|&va| m.find(va, 8 * want.len()).is_some())
+                    .map(|va| m.read(va, 8 * want.len()))
+            })
+            .expect("a buffer at the shader's address");
+            let got: Vec<u64> = code.chunks(8).map(|c| u64::from_le_bytes(c.try_into().unwrap())).collect();
+            assert_eq!(got, want, "format {format}: Mesa's blend shader");
+            /* case 190 column 4: ONE_MINUS_DST_ALPHA is ZERO, fixed function */
+            let mut c4 = d;
+            c4.blend_src_rgb = SHC_BF_INV_DST_ALPHA as u8;
+            c4.blend_dst_rgb = SHC_BF_INV_SRC_ALPHA as u8;
+            (c4.blend_src_alpha, c4.blend_dst_alpha) = (SHC_BF_ONE as u8, SHC_BF_ZERO as u8);
+            let before = with(|m| m.submits.len());
+            assert_eq!(draw_flush(&c4), 0, "format {format}: column 4");
+            let stream = with(|m| m.submits[before..].last().expect("a frame").1.clone());
+            let blend_va = reg_at_idvs(&stream, 50).expect("a blend descriptor") & !63;
+            let bd = with(|m| m.read(blend_va, Blend::LENGTH));
+            assert_ne!(bd[8..12], [0; 4], "format {format}: column 4 is not in mode Shader");
+            assert_ne!(bd[4..8], [0; 4], "format {format}: column 4 has an equation");
+        }
     });
 }
 
@@ -2275,7 +2371,7 @@ fn a_4x_depth_frame_averages_its_d24s8_and_preloads_it() {
         assert_eq!(params.sample_count, 4);
         assert!(params.has_zs_crc_extension && params.z_write_enable);
         let ext = ZsTarget::unpack(&with(|m| m.read(fbd + 128, 64)).try_into().unwrap()).unwrap();
-        assert_eq!((ext.msaa, ext.row_stride), (Msaa::AVERAGE, 256));
+        assert_eq!((ext.msaa, ext.row_stride), (Msaa::SINGLE, 256));
         let mut again = d;
         (again.do_clear_depth, again.do_clear_stencil) = (false, false);
         // SAFETY: as in `fresh`.
@@ -3221,6 +3317,7 @@ mod gl {
     /// themselves are Mesa's, `case_55s_draw_into_two_targets_is_mesa_s_frame`).
     #[test]
     fn case_55s_draw_writes_both_attachments() {
+        use crate::gl::framebuffer::glDrawBuffers;
         use crate::gl::program::{glGetUniformLocation, glUniform4f};
         use crate::gl::state::glFinish;
         use crate::mali::genxml::v10::{DcdFlags1, FramebufferParameters};
@@ -3250,6 +3347,8 @@ mod gl {
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex[0], 0);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, tex[1], 0);
+            /* as case 55 does: a new object draws to attachment 0 alone */
+            glDrawBuffers(2, [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1].as_ptr());
             assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
             glUseProgram(p);
             glEnableVertexAttribArray(0);

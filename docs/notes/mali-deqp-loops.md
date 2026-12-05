@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall v10): the dEQP-GLES2 loop refusals, Mesa 26.2.1's loops, and a two-step lowering plan
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5bb4c7e8`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #377, item study-loops (issue #20; stage 5, issue #7). A study:
 nothing under `src/` or `tools/` changed and no reference was made. It
 covers four refusal texts of section M of `docs/es2-cts-failures.md`, the
@@ -1572,3 +1574,211 @@ HOST-ONLY. Five references move; no glmark2 verdict moves
 
 `CapEdit::Add` now takes any immediate for the pre-header limit, because a
 counted loop's limit is its own entry count.
+
+## 13. The bool uniform's select and the fp16 float counter (spike-loops-rest4, at 7c30276c)
+
+HOST-ONLY. Two references become Mesa's words with the cap
+(`CapEdit` compares in `src/shaderc/online/mali/tests.rs`); no glmark2
+verdict moves (`mali_glmark2_corpus`).
+
+1. **`fs_select`.** The bound `ub_true ? ui_three : 0` is a select of a
+   32-bit int uniform word and a constant on the bool uniform's word: a
+   32-bit `bcsel` node (`Fs::int32`), Mesa's `MOV.i32 r1, u2.w1` and
+   `CSEL.u32.eq r1, u2.w0, 0x0, 0x0, r1^` in the header (nir_fs.rs, the
+   walk's `Bcsel` arm, `Fs::int_word`). The scalar select's lanes past its
+   word (the `ConstI32` arm has four) have no value. `check_deqp_loop`
+   gives a `bool` uniform gl_ref.py's word (`~0` where its component is
+   even). `deqp_loops2_fs_do_uni_select_iteration_count`, the do-while
+   form, compiles too; its counter's step stands before the select (Mesa's
+   after), so it is not Mesa's words with the cap alone.
+2. **`fs_float_uni`.** A lone fp16 lane carried by a constant (the
+   `mediump float ndx = 0.05` counter) is one 16-bit phi of one lane, its
+   start the constant's fp16 bits (`#0x2A66`, `mesa_fold::f32_to_f16`);
+   the head test `ndx < uf_one` is the inverse compare of a 16-bit mask
+   (`FCMP_OR.v2f16.ge`, `Fs::inverse_compare`), and the cap's `LSHIFT_OR`
+   ORs its compare in. A lone lane entering with a computed value
+   (glmark2's `gm2_intloop_uniform_fs`, `U16_TO_U32` copies, #367's) stays
+   `LoopMediump`.
+3. **A kept loop's tests are liveness roots** (`Fs::mark_live`): the
+   varying lanes the head test reads are then converted by
+   `convert_inputs16`. Without this, `deqp_loops2_fs_for_dyn_basic_mediump_float`
+   (`ndx < uf_one * one`, `one` a varying) compiled to an `FMA.v2f16` on
+   the fp32 load. With it, that reference and
+   `deqp_loops2_fs_do_uni_basic_mediump_float` are Mesa's words with the cap.
+
+**Left:** `fs_vec_dyn` (F10 ladders, a second kept loop), `fs_idx_dyn`
+(FMA, #367), `vs_idx_dyn` and `vs_idx_static` (Mesa's reassociated FMA
+chains of the unrolled constant products, `FMA.v2f16 r2, r0,
+0x38000000.h11, r0`, and immediate varying offsets: constop/FMA), every
+vertex kept loop (`vs_for_uni`, `vs_float_uni`, `vs_dowhile_uni`,
+`vs_select`, `vs_vector`, loops4: `vs_kept_begin` refuses a mediump float
+local carried from a run-time value), loops3 `vs_fn_*` (a loop that is not
+`vs_loop_shape`, `put_loop`), gaps `loops_fs_kept_for_index` (a local array
+read by the counter in a mediump kept loop, `array_read_by_counter`).
+
+## 14. The kept vertex loop in 16-bit pairs (spike-vsloop-rest, lower-vsloop, at 92344e4d)
+
+HOST-ONLY. spike-vsloop-rest's diff (50bc21ed) is already at the
+tip, so lower-vsloop changed no code. This section records the design
+the tip now has. No glmark2 verdict moves (`mali_glmark2_corpus`,
+`tests/fixtures/mali_glmark2_verdicts.txt` unchanged).
+`tools/mali/corpus-verdicts.txt` moves one shader forward:
+`loop_uniform.dowhile.vert` now compiles.
+
+1. **A mediump float local carried from a run-time value** (an
+   attribute's lanes) no longer makes `vs_kept_begin` refuse. Each
+   aligned pair of lanes the body stores whole becomes one 16-bit `vec2`
+   phi, as Mesa carries it. The pair is narrowed in the pre-header
+   (`V2F32_TO_V2F16`) and its latch `vec2` is the `MKVEC.v2i16` in the
+   body (`vs_latch_vec16`). The phi's lane in `KeptLoop::phis` is flagged
+   `VS_PAIR` (lanes `c`, `c + 1`). Two things still refuse: a half-stored
+   pair, and a lane that is not 32 bits before the loop. At most
+   `VS_PAIR_LOCALS` (4) locals are carried this way.
+2. **Where the latch `vec2`s stand.** `KeptLoop::pair_at`/`npair` give,
+   per paired local, the place right after the body's last store to it
+   (the walk's `StoreLocal` arm updates it). `vs_kept_end` puts the
+   later pair's `vec2` first, as `deqp_loops_vs_for_uni` has `res.zw`'s
+   `MKVEC` before `res.xy`'s. A local stored before the head test (a
+   `do .. while`) has its `vec2`s after the test, in the latch
+   (`deqp_loops_vs_dowhile_uni`).
+3. **A lone mediump float lane carried from a constant**, in a loop that
+   also carries pairs, is a one-lane 16-bit phi whose start is the
+   constant's fp16 bits. This is the fragment walk's `fs_float_uni` form
+   (section 13). The head test `ndx < uf_one` of an fp16 counter stays a
+   16-bit compare (`vs_kept_cmp16`, `FCMP_OR.v2f16.ge.m1`), and the
+   walk's `Head` arm takes it unwidened. An fp32 float counter's `flt`
+   inverts to `fge` (`FCMP_OR.f32.ge.m1`, `deqp_loops_vs_float_uni`).
+4. **A mediump float local the body only reads**, holding an
+   attribute's lanes, is narrowed before the loop. That is where Mesa's
+   `f2fmp` of its assignment stands
+   (`deqp_loops4_vs_wh_dyn_basic_mediump_float`).
+5. **A counted loop past `max_unroll_iterations`** (the 101-pass
+   `for`/`do_while`) is kept when it carries fp16 pairs. `walk` rotates
+   its steps in place into Mesa's do-while (that is why `vs_steps` now
+   returns `&mut [Step]`). A highp one with no pair has no reference and
+   stays `LoopVertex` (`mali_int_loops.rs`
+   `a_counted_loop_of_33_passes_stays_refused`).
+
+**Compares.** A kept loop carries a pass counter (the cap) in its words,
+which `mali_ref::assert_matches` does not edit. So every lowered kept
+vertex loop has two checks:
+- a compile check in its `tests/mali_deqp_*.rs`;
+- a `CapEdit` compare against Mesa's words in
+  `src/shaderc/online/mali/tests.rs` (`check_deqp_vs_loop`,
+  `*_is_mesa_26_2_1_with_the_loop_cap`).
+
+These compares cover:
+- loops: `vs_for_uni`, `vs_vector`, `vs_select`, `vs_float_uni` and
+  `vs_dowhile_uni`;
+- loops2: `vs_do_uni_basic_{highp,mediump}_float`,
+  `vs_for_dyn_basic_mediump_float`, `vs_for_uni_basic_lowp_float`,
+  `vs_wh_dyn_basic_highp_float` and `vs_do_con_101_iterations`;
+- loops4: all nine former `LoopVertex` pins (its `CAPPED` list);
+- the measure's `loops_vs_for_constant` (deqp_shapes).
+
+For the two `deqp_missing` references:
+- `loops_vs_for_constant` (the 101-pass `for`) is byte-equal (`MATCHED`).
+- `loops_vs_for_uniform` compiles and differs only by the cap: 27 words
+  against Mesa's 24. It is pinned in `DIFFERS`, and the same pair is
+  compared with the cap as `deqp_loops_vs_for_uni`.
+
+**Left.**
+- loops2 has two "compiles, differs" pins: `vs_do_dyn_basic_highp_float`
+  and `vs_wh_con_101_iterations`. Both differ in instruction order, like
+  the fragment pins.
+- Plan #402 holds the `LoopVertex` pins that remain: `mali_deqp_vsloop`
+  (8), `mali_deqp_vsloop2` (8, the divergent `break`/`continue` and
+  nested forms), and one each in idxloc, loops3, unif2 and vsmix. They
+  need the constant guard, and the `break`/`continue` unroll and kept
+  forms. loops2 still has 95 `LoopVertex` rows.
+
+## 15. The mediump loop that reads a local array by its counter (lower-fsloop-kept, at 349f989f)
+
+HOST-ONLY: compile and word comparisons, no board run. This lowers the
+`LoopMediump` shape that `array_read_by_counter` refused: a mediump
+fragment loop under a run-time bound (`i < ui_four`) whose body reads a
+local array at its counter (`res += arr[i]`). Mesa keeps no loop there.
+`nir_loop_analyze` guesses the trip count from the array's length
+(`guess_loop_limit`). `nir_opt_loop_unroll` unrolls that many passes, each
+behind its test on the bound, plus one pass past the end whose read is
+undefined. The result is a ladder of `ICMP_OR.s32.lt` of `0..=len` with the
+bound and `MUX.v2i16` selects. The innermost select's side is the fp16 NaN
+`0x7E00` (a FAU word): deqp_loops2_fs_idx_tmp_float_dldl has five guards
+for `arr[4]`.
+
+**Design** (`src/shaderc/online/mali/nir_fs.rs`, `nir.rs`, `mod.rs`,
+`select.rs`):
+
+1. `read_trips` (`array_trips` with `read`, the twin of `guessed_trips`):
+   the array's length for a body that reads it by the counter and writes
+   no array through the ladder. `kept_loop` does not keep such a loop in
+   a mediump shader, so `walk_loop` unrolls it.
+2. In each pass, the head test `if (i < x) {} else break;` is a guard
+   (`walk_guard`, then side the `break`, on the inverse compare). The rest
+   of the pass and the later passes form its continue side. The pass with
+   the counter at the array's length is the last (`Fs::past_end`). Its
+   float lanes stored from an array element are the NaN
+   (`past_end_lanes`, `stores_from_array`). The NaN is
+   `select::PAST_END_NAN`, a payload no folding makes, which `f16_exact`
+   alone turns into `0x7E00`. Any other NaN constant stays refused.
+3. The guards are `single` regions (merged-terminator ladders).
+   `invert_ladder(.., partial)` inverts every one of them, the last
+   included: `partial_unroll` clones no lcssa values, so every compare
+   reaches the selects as `ilt`.
+4. Route (`mod.rs`, `read16`): `convert_inputs16`, then `select_highp`.
+   `ladder_forms` and the lone-fp16-product refusal do not apply. A
+   guard's phi with a varying lane on a side is 16-bit (`Fs::phi`), and
+   `convert_inputs16` converts the lanes such phis read.
+5. Pairing (`vectorize16`):
+   - A lone product that only sums read is not paired with another
+     operation's (Mesa fuses it into the pass's `ffma` before it
+     vectorises: dldl's chain of three `FMA.v2f16` of `.h00` lanes).
+     Lanes of one IR operation in one pass still pair.
+   - A select pairs on its 32-bit integer mask (`lane_key`,
+     `MUX.v2i16 .., r9.h00`).
+   - The selects of one mask that read more than one pair of converted
+     varying lanes stay apart (a `vec4` local's level next to the varying
+     it starts as, deqp_loops2_fs_idx_tmp_vec4_sd: four `MUX.v2i16` of
+     `.h00`/`.h11` lanes, then the outer level's four and two `MKVEC`).
+     A `vec2` local's level pairs.
+   - The colour lanes are re-read from the stores after the pairing.
+6. `fmul(#a, fmul(b, #c))` puts its folded constant first in these shaders
+   (`FMA.v2f16 r2, 0x34000000.h11, r0.h00, r1.h00`). The mediump walk's
+   other shaders keep the order they had: their references were not
+   re-measured for this.
+7. `Fs::read16` is set from the module before the walk. It needs a loop
+   with `read_trips` and a non-constant bound (`constant_bound`), so a
+   constant-bound loop reading an array (deqp_fclane_vec3_local) keeps its
+   route and its refusal.
+
+**Results.** Byte-equal: `deqp_loops2_fs_idx_tmp_float_dldl`,
+`deqp_loops2_fs_idx_tmp_vec4_sd` and `deqp_idxloc_fs_tmp_vec3_sl_dl`
+(`MATCHED` in `tests/mali_deqp_loops2.rs` and `tests/mali_deqp_idxloc.rs`).
+Two more compile and differ:
+
+- `deqp_loops2_fs_idx_mat4_sd` (`COMPILED`, `false`).
+- `deqp_gaps_loops_fs_kept_for_index` (`DIFFERS`).
+
+Both have a swizzled vector product (`coords.yzwx * 0.5`). Mesa computes it
+as `vec2` products of each converted pair (`FMA.v2f16 r2, r0.h10, ..`,
+dead lanes included), then an `MKVEC.v2i16` and an unfused `FADD.v2f16`.
+Ours is scalar products fused into the sums.
+
+No other reference moved: every `deqp_*` and every other
+`tools/mali/testdata` pair compiled to the same state before and after.
+`mali_glmark2_corpus` passes, its fixture unchanged.
+
+**Left:**
+
+- The swizzled vector products above.
+- `deqp_loops2_fs_struct_local`, which reads one array and writes another
+  by the counter. Mesa has three guards and no pass past the end there, a
+  `CSEL.u32.eq` ladder of its int lanes. It stays `LoopMediump`
+  (`array_trips`' `ladder_store`).
+- `deqp_loops2_fs_idx_tmp_vec4_cd`: Mesa keeps the 40-element array in
+  scratch.
+- The nested and sequenced kept loops (S6).
+- The highp twin of this shape, still kept as a loop with the cap.
+- The NaN rule takes a lane only when its store reads an array element.
+  A body updating a float from the array and from something else in one
+  store would take NaN for both; no reference has one.

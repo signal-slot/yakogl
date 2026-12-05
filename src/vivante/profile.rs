@@ -14,9 +14,10 @@
 //! the `GCNANOULTRA31_VIP2` entry at :4720. The comparison is section 3 of
 //! docs/notes/pre-study-stm32mp257f-dk.md.
 //!
-//! The backend is built for one part, [`ACTIVE`], which is the i.MX8MP's:
-//! nothing carries the GPU's identity to the backend at run time yet, so
-//! the ST profile is data and its test, not a path.
+//! The backend is built for one part, [`ACTIVE`]: the i.MX8MP's, or the
+//! STM32MP257F's with the `vivante-st` feature (Cargo.toml). Nothing carries
+//! the GPU's identity to the backend at run time yet, so the part is chosen
+//! when the library is built.
 
 use core::ffi::CStr;
 
@@ -60,7 +61,9 @@ pub struct ChipProfile {
     pub non_power_of_two: bool,
     /// `gcFEATURE_BIT_WIDELINE_TRIANGLE_EMU`: wide lines are drawn as
     /// triangles by the driver, so Mesa reports a line width of 1.0 at most
-    /// (`etnaviv_screen.c:366-368`), and so does [`Self::line_width_range`].
+    /// (`etnaviv_screen.c:366-368`). Kept as the hwdb bit only: nothing reads
+    /// it, and [`Self::line_width_range`] is the part's measured range (the
+    /// ST part, which sets it, draws wide lines with the wide-line registers).
     pub wideline_triangle_emu: bool,
     /// `gcFEATURE_BIT_SH_NO_ONECONST_LIMIT`: one instruction may read two
     /// different uniforms (Mesa `etnaviv_screen.c:893-894`). Our compiler
@@ -160,16 +163,22 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     multiview_render: true,            // :5199
     pe_advance_blend_part0: true,      // :5160
     tx_unnormalized_coord: true,       // :5202
-    /* Mesa's range on an emulating core (etnaviv_screen.c:366-368), until a
-     * board test says what the wide-line registers do on this part (Q11) */
-    line_width_range: [1.0, 1.0],
+    /* measured, not Mesa's [1, 1] for an emulating core: the wide-line
+     * registers draw every width 1..16 at the requested width on this part
+     * (Q11, record 20261125-1540-q11-be8802a9), so wideline_triangle_emu
+     * above is kept only as the hwdb bit */
+    line_width_range: [1.0, 16.0],
 };
 
 /// Every part this backend knows.
 pub const PROFILES: [&ChipProfile; 2] = [&GC7000UL_IMX8MP, &GCNANOULTRA31_VIP2_ST];
 
-/// The part the backend is built for.
+/// The part the backend is built for: the i.MX8MP's GC7000UL by default.
+#[cfg(not(feature = "vivante-st"))]
 pub const ACTIVE: &ChipProfile = &GC7000UL_IMX8MP;
+/// The part the backend is built for: the STM32MP257F's GPU (`vivante-st`).
+#[cfg(feature = "vivante-st")]
+pub const ACTIVE: &ChipProfile = &GCNANOULTRA31_VIP2_ST;
 
 /// The profile of the part with these ids (`CHIP_MODEL`, `CHIP_REV`,
 /// `CHIP_PRODUCT_ID`), or `None` for a part this backend does not know.

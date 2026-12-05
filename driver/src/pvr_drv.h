@@ -81,6 +81,29 @@ uint32_t  pvr_fwccb_ctl_off(void); /* FW-heap offsets of the FWCCB control and r
 uint32_t  pvr_fwccb_cmds_off(void);
 /* ActivePMLatency written at firmware boot (ms, default PVR_FW_PM_LATENCY_MS = 5; pvr_fw_boot.c). */
 extern uint32_t pvr_fw_pm_latency_ms;
+#ifdef CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF
+/* The firmware's HWPerf record lines since the previous call (pvr_fw_boot.c;
+ * docs/notes/pvr-hwperf.md): the buffer's write index or -ENODEV. */
+int pvr_fw_hwperf_drain(void);
+
+/* The CPU/GPU clock pair for the joined drain: the CPU counter (cntvct_el0)
+ * and its frequency (cntfrq_el0) and RGX_CR_TIMER (48 bits, 1 tick = 256 core
+ * clocks), read back to back. Take it just before the frames to measure. */
+struct yd_pvr_render;
+/* The render service's state (pvr_render.c), read-only, for the join. */
+const struct yd_pvr_render *pvr_render_state(void);
+struct pvr_hwperf_clock {
+	uint64_t cpu_count;
+	uint64_t cr_timer;
+	uint32_t cpu_hz;
+};
+void pvr_fw_hwperf_clock(struct pvr_hwperf_clock *c);
+
+/* pvr_fw_hwperf_drain() with the kick-to-start measured from each task's own
+ * kick (yd_pvr_hwperf_drain_join; needs the crate's pvr-hwperf feature, which
+ * the same Kconfig knob turns on). Returns the write index or -ENODEV. */
+int pvr_fw_hwperf_drain_join(const struct pvr_hwperf_clock *c);
+#endif
 /* Print-only: where KCCB slot `slot` and the KCCB write offset live (heap
  * offset, firmware address, physical address, 64-byte line numbers), the
  * read/write offsets, and the slot's command type and MMUCACHE value as the

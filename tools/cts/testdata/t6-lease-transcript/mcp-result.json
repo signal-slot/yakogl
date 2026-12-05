@@ -1,0 +1,12 @@
+{
+ "content": [
+  {
+   "type": "text",
+   "text": "{\"text\": \"\\\\xff\\\\xffDDR synthetic-ddr-banner\\\\x0d\\\\nU-Boot SPL synthetic\\\\x0d\\\\n\\\\x0d\\\\nU-Boot 2017.09 (synthetic build)\\\\x0d\\\\n\\\\x0d\\\\nModel: FriendlyElec NanoPC-T6\\\\x0d\\\\nHit any key to stop autoboot:  0 \\\\x0d\\\\n=> \\\\x00\\\\x0d\\\\n=> md.l 0xfd8d814c 1\\\\x0d\\\\nfd8d814c: 0000fff9                             ....\\\\x0d\\\\n=> md.l 0xfd8d810c 1\\\\x0d\\\\nfd8d\", \"offset\": 4096, \"next_offset\": 4357, \"truncated\": true}"
+  },
+  {
+   "type": "text",
+   "text": "{\"text\": \"810c: 00000000\\\\xff                             ....\\\\x0d\\\\n## synthetic line with a backslash: a\\\\\\\\b\\\\x0d\\\\n=> md.l 0xfd7c083c 1\\\\x0d\\\\nfd7c083c: 0000a003                             ....\\\\x0d\\\\n=> \", \"since\": 4357, \"next_offset\": 4526, \"truncated\": false}"
+  }
+ ]
+}

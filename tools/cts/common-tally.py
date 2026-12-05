@@ -60,7 +60,8 @@ the fields above (glmark2 score, cell and each scene's known-bad line counts,
 gl_test failing cases added and removed).
 
 --gm-pictures judges the pictures of one console against a column (exit 1 unless
-every scene matches); --gm-picture-lines prints the console's pictures as table
+every scene matches), a line per scene, a match too (its crc16 named, the
+reference's when it differs); --gm-picture-lines prints the console's pictures as table
 lines for that column, to review and paste into glmark2-pictures.txt.
 
 --gm-table and --gm-diff read speed, not a verdict (tools/cts/README.md): per
@@ -85,7 +86,10 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 BOARD_SH = os.path.join(REPO, "tools", "board.sh")
-BOARDS = ("am62p", "pi4", "imx8mp")
+BOARDS = ("am62p", "pi4", "imx8mp", "x2")
+# The Armadillo-X2 carries the i.MX8MP's GC7000UL: its glmark2 pictures are judged against the
+# imx8mp column of glmark2-pictures.txt (a column named x2 maps there too)
+PICTURE_COLUMN = {"x2": "imx8mp"}
 RUN_RE = re.compile(r"^[0-9]{8}-[0-9]{4}-(.+)-([0-9a-f]{8}|probe)$")
 
 # The glmark2 console lines that say a scene drew wrong while its record stays green: one row
@@ -183,7 +187,8 @@ def kv(line):
 
 # ---- the details per kind ---------------------------------------------------------
 
-GLMARK2_RE = re.compile(r"score (\d+) status (\d+) \(([^)]*)\) scenes ran (\d+) failed (\d+) unsupported (\d+)")
+# the X2 stores three record words: its describe line has no "(name)" after the status number
+GLMARK2_RE = re.compile(r"score (\d+) status (\d+)(?: \(([^)]*)\))? scenes ran (\d+) failed (\d+) unsupported (\d+)")
 # a GLMARK2 record with GLMARK2_SCENES (record.rs) also names its entries
 GLMARK2_SCENES_RE = re.compile(r"; first failed: (.*?); unsupported: (.*)$")
 PROBES_RE = re.compile(r"PROBES \(\d+\) tag \d+: status (\S+)")
@@ -294,6 +299,9 @@ PICTURE_TOLERANCE = 8  # levels per channel, used when the table has no "toleran
 
 
 PAGE_MISSING_RE = re.compile(r"absent \((page P[01] of scene \d+ missing)\)")
+# driver/zephyr/lib/board/rpi4/board_rpi4.c: printk("board: record, %lld s after boot\n", ...), then
+# the replay of the record ("board: record screen, " is another line and does not stop reading)
+RECORD_REPLAY_RE = re.compile(r"board: record, ")
 
 
 def parse_picture_value(text):
@@ -310,15 +318,23 @@ def glmark2_pictures(text):
     """the picture lines of a glmark2 console: {"order": [info, ...], "scenes": {info: value}} where
     value is parse_picture_value()'s dict, or None for an "absent" line or one that does not
     parse; "raw" is {info: the value's text}, which tells the two apart (judge_one_picture); a
-    scene printed twice keeps its last line. "missing" is {info: why} for the scenes whose line says a page of
-    glmark2-pages.txt is missing"""
+    scene printed twice keeps its last line, except that a line that does not parse never
+    replaces one that did. "missing" is {info: why} for the scenes whose line says a page of
+    glmark2-pages.txt is missing.
+    Reading stops at the firmware's "board: record, " line (board_rpi4.c): what follows is its
+    replay of the record, whose picture-like lines are cut short (the Pi 4 record at dfabc888)"""
     order, scenes, raw, missing = [], {}, {}, {}
     for line in plain_lines(text):
+        if RECORD_REPLAY_RE.search(line):
+            break
         m = GM_PICTURE_RE.search(line)
         if m:
+            value = parse_picture_value(m.group(2))
             if m.group(1) not in scenes:
                 order.append(m.group(1))
-            scenes[m.group(1)] = parse_picture_value(m.group(2))
+            elif value is None and scenes[m.group(1)] is not None:
+                continue  # an earlier line of this scene parsed: keep it
+            scenes[m.group(1)] = value
             raw[m.group(1)] = m.group(2)
             # glmark2-pages.txt: "absent (page P0 of scene N missing)" is a page that was never run
             # (nothing to judge), not a readback that failed
@@ -408,9 +424,11 @@ def picture_states(judged):
     return counts
 
 
-def picture_lines(judged):
+def picture_lines(judged, pictures=None):
     """the printed picture verdict of a GM row: a summary, then each scene that is not a match;
-    nothing when the console has no picture line"""
+    nothing when the console has no picture line. With pictures (glmark2_pictures() of the same
+    console: the --gm-pictures listing) every scene has a line, so the lines add up to the
+    scenes count; a match whose crc16 equals the reference says so"""
     if judged is None:
         return []  # a console from before the picture value: nothing to say
     counts = picture_states(judged)
@@ -420,8 +438,11 @@ def picture_lines(judged):
                       if k in counts))]
     for s in judged["order"]:
         state, why = judged["scenes"][s]
-        if state != "match" or why:
-            out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
+        if state == "match" and not why:
+            if pictures is None:
+                continue
+            why = "crc16 %s, as the reference" % pictures["scenes"][s]["crc16"]
+        out.append("scene %s: picture %s (%s)" % (s, state.replace("-", " "), why))
     return out
 
 
@@ -444,6 +465,7 @@ def gm_pictures_main(argv):
     as table lines for COLUMN (to review and paste into glmark2-pictures.txt). SRC is a console
     file or a run directory"""
     mode, src, column = argv[:3]
+    column = PICTURE_COLUMN.get(column, column)
     table_path = argv[4] if len(argv) == 5 else PICTURE_TABLE
     text = read_text(os.path.join(src, "console.txt") if os.path.isdir(src) else src)
     pictures = glmark2_pictures(text) if text is not None else None
@@ -460,7 +482,7 @@ def gm_pictures_main(argv):
                 print("%s | %s | %s" % (column, s, pictures["raw"][s]))
         return 0
     judged = judge_pictures(pictures, read_picture_table(table_path), column)
-    print("\n".join(picture_lines(judged)))
+    print("\n".join(picture_lines(judged, pictures)))
     return 0 if picture_cell(judged) is None else 1
 
 
@@ -795,6 +817,8 @@ def detail_from_record(decoded):
     m = GLMARK2_RE.search(decoded)
     if m:
         score, st, stname, ran, failed, unsup = m.groups()
+        if stname is None:
+            stname = {"1": "pass", "2": "fail"}.get(st, "invalid")  # record.rs status(): 1 pass, 2 fail
         d = {"kind": "glmark2", "score": int(score), "status": stname, "ran": int(ran),
              "failed": int(failed), "unsupported": int(unsup),
              "text": "glmark2 score %s; scenes ran %s, failed %s, unsupported %s; status %s (%s)"
@@ -904,22 +928,25 @@ def row_summary(board, label, rundir):
              result=v.get("result", "none"), resets=v.get("resets", "absent"),
              record=v.get("record", "absent"), differs=differs)
     console = read_text(os.path.join(rundir, "console.txt"))
+    column = PICTURE_COLUMN.get(board, board)
     record_resets = None
     if s["record"] != "absent":
-        p = subprocess.run([ytools(), "record"] + s["record"].split(","), capture_output=True, text=True)
+        words = s["record"].split(",")
+        w3 = ["--words", "3"] if len(words) == 3 else []  # the X2's record has three words
+        p = subprocess.run([ytools(), "record"] + w3 + words, capture_output=True, text=True)
         s["detail"] = detail_from_record(p.stdout + p.stderr)
-        p = subprocess.run([ytools(), "record", "--line"] + s["record"].split(","), capture_output=True, text=True)
+        p = subprocess.run([ytools(), "record", "--line"] + w3 + words, capture_output=True, text=True)
         record_resets = kv(p.stdout).get("resets")
         if s["detail"]["kind"] == "glmark2":
             # the per-scene verdict from the console (the AM62P and the Pi 4; the i.MX8MP has none)
             sc = glmark2_scenes(console) if console is not None else None
             # the pictures are judged against the board's column of glmark2-pictures.txt
-            pics = judge_pictures(glmark2_pictures(console), read_picture_table(), board) \
+            pics = judge_pictures(glmark2_pictures(console), read_picture_table(), column) \
                 if console is not None else None
             pages = read_pages(rundir) if console is None else None
             if pages is not None:
                 # the i.MX8MP: no console, the speed and the pictures come from the page records
-                pics = judge_pictures(glmark2_pictures(pages[1]), read_picture_table(), board)
+                pics = judge_pictures(glmark2_pictures(pages[1]), read_picture_table(), column)
                 s["detail"]["speed"] = glmark2_speed(pages[1])
             s["detail"]["scenes"] = sc
             s["detail"]["pictures"] = pics
@@ -1057,7 +1084,7 @@ def diff(prev, now):
     return lines
 
 
-USAGE = ("usage: common-tally.py <am62p|pi4|imx8mp> <outdir> | --row LABEL=<rundir>... "
+USAGE = ("usage: common-tally.py <am62p|pi4|imx8mp|x2> <outdir> | --row LABEL=<rundir>... "
          "[--prev <outdir> | --prev-row LABEL=<rundir>...] | --self-test | "
          "--gm-table <console|rundir> | --gm-diff <A> <B> | "
          "--gm-pictures <console|rundir> <column> [--table <file>] | "

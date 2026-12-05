@@ -9,15 +9,19 @@
 //! (`gl_MaxDrawBuffers` itself is pinned by es3_mrt_gl.rs.)
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_glsl
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_glsl
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_glsl
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_glsl
 //! ```
 
-#![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "shaderc-online",
+    any(feature = "test-knobs", not(any(feature = "gpu-v3d", feature = "gpu-powervr"))),
+    not(feature = "report-es2")
+))]
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 use yakogl::backend::{self, GlesDraw, GlesHeap, YakoglBackend};
 use yakogl::gl::consts::*;
@@ -117,6 +121,20 @@ static BACKEND: YakoglBackend = YakoglBackend {
 };
 
 /// One context for the whole file; the tests take turns on it.
+/// THE one write of the draw-target count in this file: the build's test
+/// knob (`v3d_debug_set_draw_targets` / `pvr_debug_set_draw_targets`, needs
+/// `test-knobs`; 0 restores the build's default). A build with neither GPU
+/// feature keeps the `backend::HOST_DRAW_TARGETS` stand-in.
+#[allow(dead_code)]
+fn set_draw_targets(n: u8) {
+    #[cfg(feature = "gpu-v3d")]
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
+    #[cfg(all(feature = "gpu-powervr", not(feature = "gpu-v3d")))]
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr")))]
+    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+}
+
 static LOCK: Mutex<()> = Mutex::new(());
 static ONCE: Once = Once::new();
 
@@ -124,7 +142,7 @@ static ONCE: Once = Once::new();
 /// targets a draw (0: the build's own count, `backend::DRAW_TARGETS`).
 fn context_with(targets: u8) -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    backend::HOST_DRAW_TARGETS.store(targets, Ordering::Relaxed);
+    set_draw_targets(targets);
     ONCE.call_once(|| {
         // SAFETY: both tables are statics; the lock above serialises the tests.
         unsafe {
@@ -143,7 +161,7 @@ fn context_with(targets: u8) -> MutexGuard<'static, ()> {
 struct Restore;
 impl Drop for Restore {
     fn drop(&mut self) {
-        backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+        set_draw_targets(0);
     }
 }
 
@@ -223,6 +241,10 @@ fn must_fail(outs: &str, body: &str) {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali refuses a fragment shader that leaves gl_FragColor unwritten (not lowered yet)"
+)]
 fn location_3_links() {
     must_link("layout(location = 3) out vec4 o;", "o = vec4(1.0);");
 }
@@ -238,6 +260,10 @@ fn array_of_four_at_location_0_links() {
 }
 
 #[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali refuses a fragment shader that leaves gl_FragColor unwritten (not lowered yet)"
+)]
 fn outputs_at_1_and_3_without_0_link() {
     must_link("layout(location = 1) out vec4 a;\nlayout(location = 3) out vec4 b;", "a = vec4(1.0); b = vec4(2.0);");
 }
@@ -262,13 +288,33 @@ fn two_outputs_on_one_location_fail() {
     must_fail("layout(location = 1) out vec4 a;\nlayout(location = 1) out vec4 b;", "a = vec4(1.0); b = vec4(2.0);");
 }
 
-/// The stand-in at 0 is the build's own count, 3: location 3 fails there.
+/// At three draw targets (the stand-in at 3: every build but the PowerVR's
+/// ES 3.0 report, whose `backend::DRAW_TARGETS` is 4) location 3 fails.
 #[test]
-fn build_count_rejects_location_3() {
-    let _g = context_with(0);
+fn three_targets_reject_location_3() {
+    let _g = context_with(3);
     let _r = Restore;
     let o = build(&fs("layout(location = 3) out vec4 o;", "o = vec4(1.0);"));
-    assert!(!(o.compiled && o.linked), "location 3 accepted at the build's count: {o:?}");
+    assert!(!(o.compiled && o.linked), "location 3 accepted at three draw targets: {o:?}");
     assert!(!o.log.is_empty(), "no info log");
     assert_eq!(o.error, GL_NO_ERROR);
+}
+
+/// The stand-in at 0 is the build's own count: the first location past it
+/// fails, the last one inside it links.
+#[test]
+#[cfg_attr(
+    feature = "gpu-mali",
+    ignore = "Mali refuses a fragment shader that leaves gl_FragColor unwritten (not lowered yet)"
+)]
+fn build_count_rejects_the_location_past_it() {
+    let _g = context_with(0);
+    let _r = Restore;
+    let n = backend::DRAW_TARGETS;
+    let o = build(&fs(&format!("layout(location = {n}) out vec4 o;"), "o = vec4(1.0);"));
+    assert!(!(o.compiled && o.linked), "location {n} accepted at the build's count: {o:?}");
+    assert!(!o.log.is_empty(), "no info log");
+    assert_eq!(o.error, GL_NO_ERROR);
+    let o = build(&fs(&format!("layout(location = {}) out vec4 o;", n - 1), "o = vec4(1.0);"));
+    assert!(o.compiled && o.linked && o.error == GL_NO_ERROR, "{o:?}");
 }

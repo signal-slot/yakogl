@@ -204,6 +204,102 @@ pub unsafe fn write_depth_texels(dst: *mut f32, w: u32, h: u32, pitch: u32, dept
     }
 }
 
+/// Write `v` into the `w` x `h` floats at `dst`, `pitch` floats a row (the
+/// padding of a row stays as it is). `dst` holds `h` rows of `pitch` floats
+/// less the last row's padding, `w <= pitch`; a shorter slice panics.
+pub fn fill_depth_rows(dst: &mut [f32], w: u32, h: u32, pitch: u32, v: f32) {
+    let (w, pitch) = (w as usize, pitch as usize);
+    if w == 0 || h == 0 {
+        return;
+    }
+    for row in dst.chunks_mut(pitch.max(1)).take(h as usize) {
+        row[..w].fill(v);
+    }
+}
+
+/// [`fill_depth_rows`] for bytes (a stencil plane).
+pub fn fill_stencil_rows(dst: &mut [u8], w: u32, h: u32, pitch: u32, v: u8) {
+    let (w, pitch) = (w as usize, pitch as usize);
+    if w == 0 || h == 0 {
+        return;
+    }
+    for row in dst.chunks_mut(pitch.max(1)).take(h as usize) {
+        row[..w].fill(v);
+    }
+}
+
+/// Convert destination row `y` of `n` texels from its source words (`sy`
+/// source rows of `stride` words a row, every `sx`-th word): pixel (x, y)
+/// is the word at `y * sy * stride + x * sx`, as the PowerVR's `ds_sample0`
+/// has it. A source shorter than `n` words converts what it has. One word
+/// a pixel (`sx` 1) walks plain slices, which the compiler vectorises; a
+/// `step_by` there costs more than the conversion.
+#[inline(always)]
+fn d24s8_row<T>(words: &[u32], stride: usize, sx: usize, sy: usize, y: usize, row: &mut [T], f: impl Fn(u32) -> T) {
+    let src = &words[y * sy * stride..];
+    if sx <= 1 {
+        let n = row.len().min(src.len());
+        for (d, &word) in row[..n].iter_mut().zip(&src[..n]) {
+            *d = f(word);
+        }
+    } else {
+        for (d, word) in row.iter_mut().zip(src.iter().copied().step_by(sx)) {
+            *d = f(word);
+        }
+    }
+}
+
+/// Convert a packed D24S8 buffer's depth into `dst`'s texels by rows, the
+/// bit-identical form of [`write_depth_texels`] over `unorm24_depth(words[
+/// y * sy * stride + x * sx])` for `x < sw && y < sh`: only the
+/// `min(w, sw)` x `min(h, sh)` corner is written, the rest (and the row
+/// padding) is left as it is. `dst` holds `h` rows of `pitch` floats less
+/// the last row's padding, `w <= pitch`.
+#[allow(clippy::too_many_arguments)]
+pub fn d24s8_depth_rows(
+    words: &[u32],
+    stride: usize,
+    sx: usize,
+    sy: usize,
+    sw: u32,
+    sh: u32,
+    dst: &mut [f32],
+    w: u32,
+    h: u32,
+    pitch: u32,
+) {
+    let (n, rows) = (w.min(sw) as usize, h.min(sh) as usize);
+    if n == 0 || rows == 0 {
+        return;
+    }
+    for (y, row) in dst.chunks_mut((pitch as usize).max(1)).take(rows).enumerate() {
+        d24s8_row(words, stride, sx, sy, y, &mut row[..n], unorm24_depth);
+    }
+}
+
+/// [`d24s8_depth_rows`] for the stencil byte, `(word >> 24) as u8`.
+#[allow(clippy::too_many_arguments)]
+pub fn d24s8_stencil_rows(
+    words: &[u32],
+    stride: usize,
+    sx: usize,
+    sy: usize,
+    sw: u32,
+    sh: u32,
+    dst: &mut [u8],
+    w: u32,
+    h: u32,
+    pitch: u32,
+) {
+    let (n, rows) = (w.min(sw) as usize, h.min(sh) as usize);
+    if n == 0 || rows == 0 {
+        return;
+    }
+    for (y, row) in dst.chunks_mut((pitch as usize).max(1)).take(rows).enumerate() {
+        d24s8_row(words, stride, sx, sy, y, &mut row[..n], |word| (word >> 24) as u8);
+    }
+}
+
 /// One parked entry: planes whose buffer was given to another target while
 /// they held only a clear value.
 #[derive(Clone, Copy, Debug)]

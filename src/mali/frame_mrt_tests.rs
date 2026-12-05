@@ -286,7 +286,7 @@ fn build_on(budget: TileBudget, n: u64, outputs: u32) -> Result<Built, FrameErro
             vs_uniforms: &[],
             fs_uniforms: &[],
             textures: &[],
-            vs_texture: None,
+            vs_textures: &[],
             occlusion_query: None,
             alpha_to_coverage: false,
             blend_shader: None,
@@ -650,8 +650,19 @@ fn what_several_targets_do_not_build_is_refused_by_name() {
     open.colour_preload = Some(FrameShader { binary: 0x7fff_ffff_c000, preload: 0 });
     let e = end_frame(&open, &mut desc, &mut cs, &ctx, &target(0), [0.0; 4], None);
     assert!(matches!(e, Err(FrameError::NotBuilt(NOT_BUILT_MRT))));
+    /* targets of different sample counts are refused; two 4x targets are
+     * built (each averaged, or written to its own sample store) */
     let four = Target { samples: 4, ..target(0) };
+    let open = begin_frame_targets(&mut desc, &mut cs, &[target(1)]).unwrap();
+    let e = end_frame(&open, &mut desc, &mut cs, &ctx, &four, [0.0; 4], None);
+    assert!(matches!(e, Err(FrameError::NotBuilt(NOT_BUILT_MRT))));
     let open = begin_frame_targets(&mut desc, &mut cs, &[Target { samples: 4, ..target(1) }]).unwrap();
+    end_frame(&open, &mut desc, &mut cs, &ctx, &four, [0.0; 4], None).expect("two 4x targets");
+    /* a store of target 1 that reloads is what a frame of several does not
+     * build: it starts cleared */
+    let mut open = begin_frame_targets(&mut desc, &mut cs, &[Target { samples: 4, ..target(1) }]).unwrap();
+    let store = SampleStore { gpu: 0x7fff_fff0_0000, surface_stride: 0x1_0000, reload: true, resolve: false };
+    open.more_stores[0] = Some(store);
     let e = end_frame(&open, &mut desc, &mut cs, &ctx, &four, [0.0; 4], None);
     assert!(matches!(e, Err(FrameError::NotBuilt(NOT_BUILT_MRT))));
 }

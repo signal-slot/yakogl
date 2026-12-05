@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # dEQP colour pairs: a constant then a varying lane, a varying lane and 0.0 (Mali)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5bb4c7e8`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Study (plan #377, item study-colourpair). No code, no references made. Source
 of the counts: `refusals.tsv` of the four slices
 `tools/cts/log/2026-11-15-t6-gles2-S{1..4}-37305608/` (whole tree at

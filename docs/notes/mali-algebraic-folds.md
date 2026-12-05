@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: the algebraic folds of constant products (cases 189 mulone, 192 predlive)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `22c527cb`, `3aaa3aaa`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 What Mesa 26.2.1 (panfrost, G610, drm-shim) emits for the shapes that the
 fragment compiler refuses as `MaliError::ArithConstant`, so that a compiler
 item can lower them byte-equal. Nothing here changes the compiler.
@@ -363,3 +365,16 @@ mediump compare (fp16 folding, no reference); `h < 0.0 ? 1.0 : 0.25` of a
 highp texel chain, and a chain of distinct scalar locals into a select, hit
 a back-end defect (`IrIndex`, at 74308a71 too), a new cause.
 
+
+`CONST_FOLD` of the lit fragment shaders (`994f`, `fea0`, `d442`, `487d`,
+`77c5`) was a built-in on constants that Mesa's GLSL front end folds at fp32
+before lower_precision rounds it once. That fold is now the mediump walk's
+own (plan #367 lower-nonfinite-const, docs/notes/mali-nonfinite-const.md:
+gm2_nonfin_2 and _4 byte-equal, scenes 6 and 9 compile).
+
+`CONST_RCP16`: a mediump `1.0 / c` of a constant that fp16 does not hold
+exactly (refract `3fae`'s `1.0 / RefractiveIndex`). It is NIR's 16-bit fold
+of `frcp`: `c` rounded to fp16, the reciprocal taken in f32, then rounded to
+nearest even (plan #367 lower-train-2, docs/notes/mali-const-rcp16.md:
+`gm2_nbshrf_7`'s `3aaa3aaa` is byte-equal, and so are
+`deqp_cfold2_zero_operand_rcp16` and `_const_other_rcp16`).

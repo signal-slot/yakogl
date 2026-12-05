@@ -1,5 +1,11 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014-2017 Broadcom
+// SPDX-FileCopyrightText: 2012 Rob Clark
+//
+// `layout_compressed` transcribes `v3d_setup_slices` of Mesa 26.2.1
+// src/gallium/drivers/v3d/v3d_resource.c (MIT, Copyright © 2014-2017
+// Broadcom, Copyright (C) 2012 Rob Clark).
 //! The V3D's textures, from the GL core's `GlesTextureBind` to what the TMU
 //! reads (docs/online-shaderc/v3d-backend.md, "M6 textures", T2): where the
 //! GL core keeps each level, the tiled image the TMU samples instead (laid
@@ -134,12 +140,13 @@ pub fn level_depth(depth: u32, level: u32) -> u32 {
 /// level is the caller's job; this saturates whatever it is given, so a
 /// level past the chain still gives 1 for the three minified words.
 ///
-/// Not called yet: `texture_units` (src/v3d/backend.rs) computes the four
-/// words inline at level 0; basefix (plan #382) replaces those lines with
-/// a call here at the binding's first level, the plan's rules
-/// (docs/notes/v3d-texture-size-words.md, (b) and (e),
-/// tests/es3_texsize_lod_v3d.rs). With `first_level` 0 this is exactly
-/// what `texture_units` computes today, pinned below for 2D, cube, 3D, 2D
+/// `texture_units` (src/v3d/backend.rs) calls it for every unit of every
+/// stage (fragment, vertex, and the compute stage sharing the vertex table)
+/// at the binding's GL_TEXTURE_BASE_LEVEL (`GlesTextureBind::base_level`)
+/// clamped to its last level, the level the TMU record starts at
+/// ([`state_at`]; docs/notes/v3d-texture-size-words.md, (b) and (e),
+/// tests/es3_texsize_lod_v3d.rs). With `first_level` 0 it gives level 0's
+/// words, pinned below for 2D, cube, 3D, 2D
 /// array and incomplete binds. The words' depth is `u_minify` of the real
 /// depth, not [`level_depth`]'s slice count: from level 1 that is Mesa's
 /// power-of-two padding (a depth of 6 allocates 4 slices at level 1 where
@@ -549,12 +556,12 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
         GLES_TEXFMT_RGB10A2 => (V3D_TEXTURE_DATA_FORMAT_RGB10_A2, XYZW),
         GLES_TEXFMT_RGB10A2UI => (V3D_TEXTURE_DATA_FORMAT_RGB10_A2UI, XYZW),
         GLES_TEXFMT_RGBA8_SNORM => (V3D_TEXTURE_DATA_FORMAT_RGBA8_SNORM, XYZW),
-        GLES_TEXFMT_RGBA8UI => (V3D_TEXTURE_DATA_FORMAT_RGBA8UI, XYZW),
-        GLES_TEXFMT_RGBA8I => (V3D_TEXTURE_DATA_FORMAT_RGBA8I, XYZW),
-        GLES_TEXFMT_RGBA16UI => (V3D_TEXTURE_DATA_FORMAT_RGBA16UI, XYZW),
-        GLES_TEXFMT_RGBA16I => (V3D_TEXTURE_DATA_FORMAT_RGBA16I, XYZW),
-        GLES_TEXFMT_RGBA32UI => (V3D_TEXTURE_DATA_FORMAT_RGBA32UI, XYZW),
-        GLES_TEXFMT_RGBA32I => (V3D_TEXTURE_DATA_FORMAT_RGBA32I, XYZW),
+        GLES_TEXFMT_RGBA8UI => (V3D_TEXTURE_DATA_FORMAT_RGBA8UI, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA8I => (V3D_TEXTURE_DATA_FORMAT_RGBA8I, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA16UI => (V3D_TEXTURE_DATA_FORMAT_RGBA16UI, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA16I => (V3D_TEXTURE_DATA_FORMAT_RGBA16I, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA32UI => (V3D_TEXTURE_DATA_FORMAT_RGBA32UI, int_store_swizzle(b)),
+        GLES_TEXFMT_RGBA32I => (V3D_TEXTURE_DATA_FORMAT_RGBA32I, int_store_swizzle(b)),
         _ if b.bgra != 0 => (V3D_TEXTURE_DATA_FORMAT_RGBA8, [V3D_SWIZZLE_BLUE, V3D_SWIZZLE_GREEN, R, V3D_SWIZZLE_ONE]),
         _ => (V3D_TEXTURE_DATA_FORMAT_RGBA8, XYZW),
     }
@@ -562,6 +569,30 @@ pub fn tmu_format(b: &GlesTextureBind) -> (u32, [u8; 4]) {
 
 const XYZW: [u8; 4] = [V3D_SWIZZLE_RED, V3D_SWIZZLE_GREEN, V3D_SWIZZLE_BLUE, V3D_SWIZZLE_ALPHA];
 const XYZ1: [u8; 4] = [V3D_SWIZZLE_RED, V3D_SWIZZLE_GREEN, V3D_SWIZZLE_BLUE, V3D_SWIZZLE_ONE];
+
+/// The swizzle of a four-channel integer class (RGBA8I .. RGBA32UI) bound
+/// as `b`. The GL core holds GL_R8I .. GL_RG32UI (and the RGB integer
+/// formats) in the four-channel class of the same width and sign, and the
+/// V3D draws such a texture as that class's surface with the format's
+/// channels as the write mask (`WIDE_INT_RT`, src/gl/framebuffer.rs). The
+/// store's alpha lane is then not GL's 1: glTexImage2D(..., NULL) leaves it
+/// 0 and the masked draw keeps it, so an `isampler*` / `usampler*` read
+/// (r, 0, 0, 0) where ES 3.0.6 3.8.15 and table 3.24 give (r, 0, 0, 1)
+/// (dEQP-GLES3 fbo.color.{tex2d,texcube,tex2darray,tex3d}.{r,rg}{8,16,32}{i,ui}
+/// on the Pi 4 at 87881c78). A bind whose GL format has no alpha
+/// (`GlesTextureBind::no_alpha`: GL_RED_INTEGER, GL_RG_INTEGER,
+/// GL_RGB_INTEGER) reads alpha 1, an integer 1 at every return size, as
+/// Mesa's R8I .. RG32UI rows (SWIZ_X001, SWIZ_XY01) read it. The PowerVR
+/// does the same (`int_store_alpha`, src/pvr/backend.rs). Green and blue
+/// stay the store's: an upload stores 0 there and the draw's write mask
+/// keeps them.
+fn int_store_swizzle(b: &GlesTextureBind) -> [u8; 4] {
+    if b.no_alpha != 0 {
+        XYZ1
+    } else {
+        XYZW
+    }
+}
 
 /// Does a look-up of `b` need the TMU's 32-bit output (TMU Config
 /// Parameter 1, "Output Type 32-bit", v3d_packet.xml)? Mesa's return size
@@ -624,10 +655,17 @@ pub fn tmu_swizzle(b: &GlesTextureBind) -> [u8; 4] {
 }
 
 /// The sampler state of a binding, as st/mesa's sampler state reaches
-/// `v3d_upload_sampler_state_variant`: GL ES 2.0 has no LOD range and no
-/// bias, so the LOD range is GL's default (-1000, 1000), clamped there; no
-/// border colour (BORDER_0000, the variant Mesa picks for a zero border).
+/// `v3d_upload_sampler_state_variant`: the LOD range is the binding's
+/// GL_TEXTURE_MIN_LOD / GL_TEXTURE_MAX_LOD (`GlesTextureBind::lod_range`,
+/// the sampler object's when one is bound; GL's default (-1000, 1000)
+/// without one), which `v3d_tex_pack_sampler` clamps to [0, 15] with max
+/// not below min, as Mesa does. It is relative to the texture record's Base
+/// Level ([`state_at`]), as GL's range is relative to level_base (ES 3.0.6
+/// 3.8.11), so it is not re-based. GL ES has no texture LOD bias (a
+/// shader's bias is the look-up's own); no border colour (BORDER_0000, the
+/// variant Mesa picks for a zero border).
 pub fn sampler(b: &GlesTextureBind) -> V3dSampler {
+    let (min_lod, max_lod) = b.lod_range();
     V3dSampler {
         wrap_s: wrap(b.wrap_s),
         wrap_t: wrap(b.wrap_t),
@@ -636,8 +674,8 @@ pub fn sampler(b: &GlesTextureBind) -> V3dSampler {
         min_nearest: b.min_linear == 0,
         mip_nearest: b.mip_filter != 2,
         mip_none: b.mip_filter == 0,
-        min_lod: -1000.0,
-        max_lod: 1000.0,
+        min_lod,
+        max_lod,
         lod_bias: 0.0,
         border_color_mode: V3D_BORDER_COLOR_0000,
     }
@@ -758,8 +796,10 @@ pub fn state(b: &GlesTextureBind, layout: &V3dTexLayout, image_gpu: u32) -> V3dT
 /// (`v3d_setup_texture_shader_state` sets base_level from the view's first
 /// level, v3dx_state.c), clamped to the state's last level: a first level
 /// past the last stored one reads the last. Everything else, `max_level`
-/// included, is [`state`]'s. Not wired yet: the caller must pair it with the
-/// base-relative size words of [`size_words`] in the same change.
+/// included, is [`state`]'s. `tex_state_for` (src/v3d/backend.rs) calls it
+/// with the binding's base level, paired with the base-relative size words
+/// of [`size_words`]; a textureGrad or textureLod lod is then relative to
+/// this level in the TMU, as in Mesa, so nothing applies the base twice.
 pub fn state_at(b: &GlesTextureBind, layout: &V3dTexLayout, image_gpu: u32, first_level: u32) -> V3dTexState {
     let s = state(b, layout, image_gpu);
     V3dTexState { base_level: first_level.min(s.max_level), ..s }

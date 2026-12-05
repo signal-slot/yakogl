@@ -12,7 +12,7 @@
 // under MIT; LICENSES/MIT.txt). asinf, acosf, atanf and atan2f are
 // translated from CORE-MATH (MIT; LICENSES/MIT.txt) in the copies glibc
 // 2.44 carries with CORE-MATH's MIT text. glibc 2.44 is only the library
-// whose bits the results equal: it is run, not translated. NOTICE, entry 14.
+// whose bits the results equal: it is run, not translated. NOTICE, entry 15.
 //
 //! The binary32 `sinf`, `cosf`, `exp2f`, `log2f` and `powf` that Mesa's
 //! constant folds of `fsin`, `fcos`, `fexp2`, `flog2` and `fpow` call

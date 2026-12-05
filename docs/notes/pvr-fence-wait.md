@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The PowerVR fence wait: where a swap spends its time
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5398fb14`, `9d4f63c8`, `ab43a20c5`, `78c4c208`, `e7906077`, `ff062a35`, `263aa966`, `e92a7f20`, `256969fe`, `d2ba18b2`, `e4cb0903`, `fcaa9f39`, `b25c9ebc`, `10d9b083`, `b5218d6f`, `762cf0c4`, `f6897390`, `ae4d84e2`, `196d4286`, `ac1f8006`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Status: finished record, moved here from the driver docs on 2026-10-11. Measurements of 2026-10-03 and 10-04 on the AM62P. The defaults they led to (the 1 ms poll, the swap dropping depth/stencil) and the open knobs are driver/docs/pvr-render.md.
 
 Written 2026-10-03 from the code at 5398fb14 (line numbers are that commit's) and
@@ -507,7 +509,7 @@ What could tell the difference:
 - dEQP-GLES2, as run here: nothing. dEQP swaps only window surfaces
   (`framework/egl/egluGLContextFactory.cpp:540`, `RenderContext::postIterate`:
   `if (m_window)`), and our runs use `--deqp-surface-type=pbuffer`
-  (`driver/samples/zephyr/deqp/src/main.cpp:134`, `tools/cts/cts-run.sh`).
+  (`driver/samples/zephyr/deqp/src/main.cpp:134`, `tools/cts/cts-run.sh` (not in the tree: removed or never committed)).
   No dEQP-GLES2 case calls eglSwapBuffers in our configuration. A green
   dEQP-GLES2 run says nothing about this knob either way.
 - dEQP-EGL: of the modules that swap (swap_buffers, buffer_age,

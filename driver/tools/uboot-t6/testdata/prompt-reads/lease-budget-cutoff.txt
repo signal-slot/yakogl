@@ -1,0 +1,139 @@
+# Lease-route fixture for prompt-reads.py --self-test (next, record).
+# SYNTHETIC: a made-up console transcript, not a measurement: every md.l word
+# of the plan answered, then bdinfo with an answer that takes the session past
+# the 6000-byte answer budget. `next` then offers no further optional command
+# (wdt list, mmc ..., help, printenv, ...): it prints reset, and says why.
+# expect next=0 cmd=reset budget=6000
+
+U-Boot SPL 2026.07
+
+U-Boot 2026.07
+
+Model: made up
+Hit any key to stop autoboot:  1 
+=> version
+answer to version
+=> md.l 0xfd8d814c 1
+fd8d814c: 0000ffff                             ....
+=> md.l 0xfd8d810c 1
+fd8d810c: 00000000                             ....
+=> md.l 0xfd8d8118 1
+fd8d8118: 00000000                             ....
+=> md.l 0xfd8d8120 1
+fd8d8120: 00000000                             ....
+=> md.l 0xfd8d8290 1
+fd8d8290: fad50001                             ....
+=> md.l 0xfd7c0578 1
+fd7c0578: 00000000                             ....
+=> md.l 0xfd7c057c 1
+fd7c057c: 00000000                             ....
+=> md.l 0xfd7c0908 1
+fd7c0908: 00000000                             ....
+=> md.l 0xfd7c0280 1
+fd7c0280: 00000000                             ....
+=> md.l 0xfd7c01a0 7
+fd7c01a0: 00000000 00000000 00000000 00000000  ................
+fd7c01b0: 00000000 00000000 00000000           ............
+=> md.l 0xfd7c01c0 7
+fd7c01c0: 00000000 00000000 00000000 00000000  ................
+fd7c01d0: 00000000 00000000 00000000           ............
+=> md.l 0xfd7c083c 1
+fd7c083c: 00000000                             ....
+=> md.l 0xfd7c0c04 1
+fd7c0c04: 00000000                             ....
+=> md.l 0xfd7c0c10 1
+fd7c0c10: 00000000                             ....
+=> md.l 0xfeb5000c 1
+feb5000c: 00000003                             ....
+=> md.l 0xfeb5007c 1
+feb5007c: 00000000                             ....
+=> md.l 0xfd7c03ac 3
+fd7c03ac: 00000000 00000000 00000000           ............
+=> md.l 0xfd7c0830 2
+fd7c0830: 00000000 00000000                    ........
+=> md.l 0xfeaf0000 2
+feaf0000: 00000000 00000000                    ........
+=> md.l 0xfeaf00f4 3
+feaf00f4: 00000000 00000000 00000000           ............
+=> bdinfo
+bd000 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd001 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd002 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd003 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd004 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd005 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd006 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd007 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd008 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd009 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd010 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd011 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd012 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd013 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd014 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd015 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd016 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd017 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd018 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd019 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd020 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd021 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd022 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd023 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd024 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd025 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd026 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd027 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd028 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd029 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd030 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd031 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd032 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd033 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd034 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd035 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd036 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd037 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd038 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd039 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd040 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd041 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd042 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd043 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd044 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd045 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd046 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd047 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd048 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd049 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd050 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd051 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd052 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd053 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd054 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd055 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd056 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd057 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd058 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd059 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd060 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd061 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd062 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd063 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd064 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd065 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd066 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd067 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd068 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd069 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd070 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd071 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd072 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd073 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd074 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd075 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd076 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd077 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd078 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+bd079 = 0x0000000000000000 made-up board info line, padded to fill the answer.
+=> 

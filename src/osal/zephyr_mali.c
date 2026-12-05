@@ -1,19 +1,24 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* SPDX-FileCopyrightText: 2026 Signal Slot, Inc. */
 /*
- * zephyr_mali.c - Zephyr OSAL backend for YakoGL on the Arm Mali-G610
- * (NanoPC-T6, RK3588). The sibling of zephyr.c (PowerVR), zephyr_gc.c
- * (GC7000) and zephyr_v3d.c (V3D); the build compiles exactly one of them,
- * and all define `osal_zephyr_ops`, so nothing above the OSAL changes with
- * the GPU.
+ * zephyr_mali.c - Zephyr OSAL backend for YakoGL on the Arm Mali (the
+ * NanoPC-T6's Mali-G610, RK3588; the Verdin iMX95's Mali-G310, i.MX 95, built
+ * and host-tested, not run on a board yet: zephyr_mali_board.h). The sibling of zephyr.c
+ * (PowerVR), zephyr_gc.c (GC7000) and zephyr_v3d.c (V3D); the build compiles
+ * exactly one of them, and all define `osal_zephyr_ops`, so nothing above
+ * the OSAL changes with the GPU.
  *
  * The OSAL's logic is Rust (driver/rust, board::nanopc_t6_osal, through the
  * yd_t6_osal_* entries of yakogl_drivers.h); this file holds what is the
- * image's: the memory the GPU uses (one static, made uncached), the register
- * mappings, the delay that feeds the board's watchdog, the log and the
- * table. Every op forwards to one call:
+ * image's: the memory the GPU uses (one static, made uncached), the delay
+ * that feeds the board's watchdog, the log and the table. What depends on
+ * the SoC (its register mappings, the GPU's power-on, the call that brings
+ * the group up, the watchdog) is the board's (zephyr_mali_board.h). Every op
+ * forwards to one call:
  *
- *   init        -> yd_t6_osal_up: Z1 to Z3 (power, AS0, the CSF firmware
+ *   init        -> osal_zephyr_mali_board_up; on the NanoPC-T6 that is
+ *                  yd_t6_osal_up (on the Verdin iMX95 yd_imx95_osal_up,
+ *                  whose Z1 is the SCMI power-on): Z1 to Z3 (power, AS0, the CSF firmware
  *                  booted from the init argument's image), then CSG 0 / CS 0
  *                  started over a group VM of four regions (the ring, the
  *                  heap's pool and chunks, the carve-out); Z4's record is
@@ -43,17 +48,21 @@
  *                  caches
  *   present, display_busy
  *               -> the board layer's screen (osal_internal.h,
- *                  yakogl_zephyr_present; osal_mali_board_window below is
- *                  its window)
+ *                  yakogl_zephyr_present; osal_mali_board_window and
+ *                  osal_zephyr_mali_window_mem below are its window)
  *
- * Absent: mmu_map, gpu_read/write, reg_*, wait_vblank (the board's show
- * never waits). A tiler out-of-memory event grows the heap, up to
+ * Absent: mmu_map, gpu_read/write, reg_*, wait_vblank (the NanoPC-T6's show
+ * never waits; the Verdin iMX95's waits for its own flip, board_show()). A
+ * tiler out-of-memory event grows the heap, up to
  * CONFIG_YAKOGL_MALI_HEAP_CHUNKS; a GPU fault, fatal or the job timeout
  * loses the kicks in flight and restarts the group; what needs a GPU reset
  * stops the OSAL (board::nanopc_t6_osal, "Recovery").
  *
  * Memory: one .noinit block of the image, whose mapping init makes uncached
- * ("The GPU's memory" below).
+ * ("The GPU's memory" below). The carve-out's last pages are the board's
+ * window memory, never allocated: as many as osal_mali_board_window was
+ * asked for (the NanoPC-T6), or CONFIG_YAKOGL_MALI_WINDOW_BYTES handed out
+ * by osal_zephyr_mali_window_mem (the Verdin iMX95).
  */
 
 #include <stdarg.h>
@@ -73,19 +82,8 @@
 #include "gles_osal.h"
 #include "osal_internal.h"
 #include "osal_log.h"
-#include <nanopc_t6.h>
+#include "zephyr_mali_board.h"
 #include <yakogl_drivers.h>
-
-/* The RK3588's blocks Z1 to Z3 touch (soc::rk3588, board::nanopc_t6_gpu:
- * the CRU, the PMU, SPI2 to the RK806 PMIC, the GPU's QoS, the GPU), and
- * the GPU mapping's size: the doorbells are at 0x80000 and up. */
-#define T6_CRU_PHYS  0xfd7c0000UL
-#define T6_PMU_PHYS  0xfd8d8000UL
-#define T6_SPI2_PHYS 0xfeb20000UL
-#define T6_QOS_PHYS  0xfdf35000UL
-#define T6_GPU_PHYS  0xfb000000UL
-#define T6_GPU_MAP   0x280000
-#define T6_TIMER_HZ  24000000 /* CNTFRQ_EL0 */
 
 #define PAGE 4096u
 
@@ -100,6 +98,7 @@
  * buffers; 1 MiB is far over what the firmware asks (t6_submit). */
 #define MALI_QUEUE_MEM (1024u * 1024u)
 #define MALI_CARVE CONFIG_YAKOGL_MALI_CARVEOUT_BYTES
+#define MALI_WINDOW CONFIG_YAKOGL_MALI_WINDOW_BYTES
 #define MALI_CHUNKS CONFIG_YAKOGL_MALI_HEAP_CHUNKS
 #define MALI_CHUNKS_INITIAL CONFIG_YAKOGL_MALI_HEAP_INITIAL_CHUNKS
 /* The group VM's tables, 4 KiB pages only: one level-3 table per 2 MiB of
@@ -111,6 +110,8 @@ BUILD_ASSERT(MALI_CARVE % PAGE == 0, "the carve-out is whole pages");
 BUILD_ASSERT(MALI_CHUNKS_INITIAL >= 1 && MALI_CHUNKS_INITIAL <= MALI_CHUNKS,
 	     "the heap starts with 1 to YAKOGL_MALI_HEAP_CHUNKS chunks");
 BUILD_ASSERT(MALI_CARVE <= YD_T6_OSAL_CARVE_MAX, "the carve-out is at most YD_T6_OSAL_CARVE_MAX");
+BUILD_ASSERT(MALI_WINDOW % PAGE == 0 && MALI_WINDOW < MALI_CARVE,
+	     "the board's window memory is whole pages at the carve-out's end, not all of it");
 
 /* The GPU's memory: one block of the image's .noinit, which lies after
  * .bss and so is not in zephyr.bin. (A __nocache static is in the file:
@@ -194,7 +195,10 @@ static struct yd_t6_fw_backing backing(size_t off, size_t size)
  * does on the other boards. The block is made uncached here when init has
  * not run yet: it is zeroed only once, so what the caller writes into the
  * window before init stays. The size is kept for a later init (shutdown
- * leaves the memory the image's). */
+ * leaves the memory the image's). -ENOTSUP on an image whose window memory
+ * has the build's size (CONFIG_YAKOGL_MALI_WINDOW_BYTES,
+ * osal_zephyr_mali_window_mem below): both are the carve-out's last pages,
+ * so an image has one of the two. */
 int osal_mali_board_window(size_t bytes, uint64_t *phys, void **cpu)
 {
 	size_t reserved = ROUND_UP(bytes, PAGE);
@@ -203,6 +207,8 @@ int osal_mali_board_window(size_t bytes, uint64_t *phys, void **cpu)
 
 	if (!phys || !cpu || bytes == 0 || reserved < bytes || reserved >= MALI_CARVE)
 		return -EINVAL;
+	if (MALI_WINDOW != 0)
+		return -ENOTSUP;
 	if (s.inited)
 		return -EBUSY;
 	if (s.window != 0)
@@ -217,16 +223,40 @@ int osal_mali_board_window(size_t bytes, uint64_t *phys, void **cpu)
 	return 0;
 }
 
+/* The board's window memory of the build's size (zephyr_mali_board.h): the
+ * carve-out's last CONFIG_YAKOGL_MALI_WINDOW_BYTES, the same pages
+ * osal_mali_board_window takes on an image where the option is 0. */
+int osal_zephyr_mali_window_mem(uintptr_t *phys, void **cpu, size_t *bytes)
+{
+	uint8_t *at = mali_mem + OFF_CARVE + MALI_CARVE - MALI_WINDOW;
+	int rc;
+
+	*phys = 0;
+	*cpu = NULL;
+	*bytes = 0;
+	if (MALI_WINDOW == 0)
+		return -ENOTSUP;
+	/* zeroed and uncached once; z_init's call is then a no-op, so what
+	 * the board wrote into its windows before eglInitialize stays */
+	rc = mem_uncache();
+	if (rc)
+		return rc;
+	*phys = k_mem_phys_addr(at);
+	*cpu = at;
+	*bytes = MALI_WINDOW;
+	return 0;
+}
+
 /* The Rust waits poll through this (Z3's bring-up, the 5 s job timeout):
- * the board glue wants t6_watchdog_feed() at most
- * CONFIG_YAKOGL_NANOPC_T6_ALIVE_S apart, so every delay feeds it, in slices
- * of at most 100 ms, as t6_submit's does. */
+ * the board glue wants its feed (on the NanoPC-T6 t6_watchdog_feed(), at
+ * most CONFIG_YAKOGL_NANOPC_T6_ALIVE_S apart), so every delay feeds it, in
+ * slices of at most 100 ms, as t6_submit's does. */
 static void delay_us(uint32_t us)
 {
 	do {
 		uint32_t slice = us > 100000U ? 100000U : us;
 
-		t6_watchdog_feed();
+		osal_zephyr_mali_board_feed();
 		k_busy_wait(slice);
 		us -= slice;
 	} while (us > 0U);
@@ -241,7 +271,7 @@ static int clean(uintptr_t addr, size_t len)
 static void on_handover(const struct yd_t6_gpu_up *h)
 {
 	ARG_UNUSED(h);
-	t6_watchdog_feed();
+	osal_zephyr_mali_board_feed();
 }
 
 /* ---- lifecycle ---------------------------------------------------------- */
@@ -257,7 +287,6 @@ static int z_init(void *platform_arg)
 	static struct yd_t6_submit_up o;
 	static struct yd_t6_gpu_up z1; /* hundreds of bytes: not on the caller's stack */
 	struct yd_t6_osal_mem mem = { 0 };
-	mm_reg_t cru, pmu, spi2, qos, gpu;
 	int rc;
 
 	if (s.inited)
@@ -268,13 +297,7 @@ static int z_init(void *platform_arg)
 		printk("osal(mali): init needs struct osal_zephyr_mali_init with the CSF firmware\n");
 		return -EINVAL;
 	}
-	device_map(&cru, T6_CRU_PHYS, 0x1000, K_MEM_CACHE_NONE);
-	device_map(&pmu, T6_PMU_PHYS, 0x1000, K_MEM_CACHE_NONE);
-	device_map(&spi2, T6_SPI2_PHYS, 0x1000, K_MEM_CACHE_NONE);
-	device_map(&qos, T6_QOS_PHYS, 0x1000, K_MEM_CACHE_NONE);
-	device_map(&gpu, T6_GPU_PHYS, T6_GPU_MAP, K_MEM_CACHE_NONE);
-
-	t6_watchdog_feed();
+	osal_zephyr_mali_board_feed();
 	rc = mem_uncache();
 	if (rc) {
 		printk("osal(mali): the GPU's memory was not made uncached: rc %d\n", rc);
@@ -293,12 +316,16 @@ static int z_init(void *platform_arg)
 	mem.vm_pool_pages = MALI_VM_POOL_PAGES;
 	mem.vm_tables_pa = k_mem_phys_addr(mali_mem + OFF_VM_POOL);
 	mem.heap_initial_chunks = MALI_CHUNKS_INITIAL;
-	mem.carve_reserved = s.window;
+	/* the build's window memory, or what osal_mali_board_window took */
+	mem.carve_reserved = MALI_WINDOW != 0 ? MALI_WINDOW : s.window;
 
-	t6_watchdog_feed();
-	rc = yd_t6_osal_up(cru, pmu, spi2, qos, gpu, T6_GPU_MAP, arg->fw, arg->fw_len, T6_TIMER_HZ,
-			   &mem, clean, delay_us, on_handover, &z1, &o);
-	t6_watchdog_feed();
+	osal_zephyr_mali_board_feed();
+	rc = osal_zephyr_mali_board_up(arg, &mem, clean, delay_us, on_handover, &z1, &o);
+	osal_zephyr_mali_board_feed();
+	if (rc == -ENOTSUP) {
+		/* no bring-up on this board yet: its line said what is missing */
+		return rc;
+	}
 	if (rc) {
 		printk("osal(mali): up: rc %d step %u refusal %u detail 0x%llx; Z3 step %u stop %u "
 		       "refusal %u\n",
@@ -315,7 +342,7 @@ static int z_init(void *platform_arg)
 	       "carve-out %u KiB at 0x%llx (%u KiB of it the board window), csg ack %u us\n",
 	       o.fw.gpu_id, (unsigned long long)o.heap_ctx, (unsigned int)MALI_CHUNKS_INITIAL,
 	       (unsigned int)MALI_CHUNKS, o.heap_chunk_size, (unsigned int)(MALI_CARVE / 1024),
-	       (unsigned long long)YD_T6_OSAL_CARVE_VA, s.window / 1024u, o.csg_ack_us);
+	       (unsigned long long)YD_T6_OSAL_CARVE_VA, mem.carve_reserved / 1024u, o.csg_ack_us);
 	return 0;
 }
 

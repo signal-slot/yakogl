@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# Cases a sweep record under tools/cts/log lacks because the compiler had
+# regressed at its commit, fixed on the host since, read by
+# tools/mali/sweep_passsets.py:
+#   <record> <case> <host test that pins the fix against its Mesa reference>
+# A line counts only while its record is the newest: the case is then named
+# `HOST-FIXED` instead of a SHRINK. The board has not run the fix; the next
+# sweep record must PASS the case itself, and this line is deleted with it. A
+# line is never added for a case nothing fixed (docs/notes/mali-sweep-shrink.md).
+2026-11-26-t6-sweep-d9efa418 128 tests/mali_sweep_shrink.rs

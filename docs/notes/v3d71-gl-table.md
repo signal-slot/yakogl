@@ -66,8 +66,16 @@ type for both.
 ## 3. What P10 needs from the 7.1 table (texture state)
 
 Not built in P9; recorded so the table's shape leaves room for it. The pure
-modules below are merged since (not yet hooked into a 7.1 table: `src/v3d/mod.rs`
-has no `mod` line for them; each test includes its module with `#[path]`).
+modules below are merged since, and are hooked into the 7.1 table (their
+`mod` lines in `src/v3d/mod.rs`, `host-test` builds; each test still
+includes its module with `#[path]`): `src/v3d/table71tex.rs` samples every
+texture unit a program reads through a tiled copy of the GL core's storage
+(texglue71, texfill71, backend71tex's records), binds the black stand-in for
+an incomplete texture, and makes `glGenerateMipmap`'s chain with the TFU
+(mip71, `v3d_tfu71_pack`, the OSAL's `osal_v3d71_tfu`). The host test is
+`tests/v3d71_table_tex.rs` (the records and the TFU job against Mesa's
+`gl_tex2d` and `gl_mipgen`); the refusals are `docs/notes/v3d71-refusals.md`
+section 10.
 
 | Item | 4.2 | 7.1 | Citation | Module and test |
 |---|---|---|---|---|
@@ -157,9 +165,9 @@ The Pi 4's run, and the refusal strings the shared code produces:
 |---|---|---|
 | 5 scissor | PASS | pass; scissored draw through the 7.1 job (items 1 to 3, 5) |
 | 58 clear with scissor | PASS | pass; the clear quad (a draw) |
-| 59 clear with write masks | **refused**: "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in" (`src/v3d/backend.rs:3791`; the host pin `backend_tests.rs:6276`) | **refused, the same string**: `state.rs`/the shared decision, not the 7.1 builder. Stencil kept between jobs is a separate item |
+| 59 clear with write masks | **refused**: "the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in" (`src/v3d/backend.rs:3984-3988`, in `fn record` `:3977`; the host pin `backend_tests.rs:6433`, test `:6425`) | **refused, the same string**: the shared decision, not the 7.1 builder. Its 7.1 twin is `ZsRefusal71::ReadLost(Plane71::Stencil).message()` (`src/v3d/zskeep71.rs:484-486`), pinned to the 4.2 string in `backend.rs` by `tests/v3d71_zskeep.rs:466-467`; `tests/v3d71_glue.rs:1117-1131` gives that refusal for case 59 on a window whose depth/stencil stays in the tile buffer. Stencil kept between jobs is a separate item. **Board (board71b, 2026-12-02, `49dea89a`): case 59 PASSES, not refused** (after `lift59`) |
 | 66 clear not bounded by viewport | PASS | pass |
-| 67 FBO limits | **refused**: "a colour format with fewer than 8 alpha bits" (`src/v3d/state.rs:969`, `backend_tests.rs:3359`: the GL_RGB frame) | **refused, the same string** |
+| 67 FBO limits | **refused** in that run: "a colour format with fewer than 8 alpha bits" (the GL_RGB frame). **That refusal is gone**: it is absent from the root commit `381b0f09` already (`git log -S'fewer than 8 alpha bits' -- src` names no later commit that removes it). At the tip a target with fewer than 8 alpha bits is drawn: `src/v3d/state.rs:1121-1136` (`a_format_with_fewer_alpha_bits_is_drawn_and_one_with_none_keeps_alpha`: no refusal, alpha masked) and `backend_tests.rs:3418-3456` (an RGB565 and an RGBA4 FBO drawn, alpha loaded as 1, `logs_with("alpha bits") == 0`). Case 67's stencil frames (6 to 8, `driver/tools/pvrlab/gl_test.c:8883-8960`) use a `GL_STENCIL_INDEX8` renderbuffer, so the framebuffer keeps a depth/stencil buffer (`src/gl/draw.rs:3113-3116`, `ds_persist`) and its stencil is `ZsKnown::Stored`, not `Written` (`src/v3d/backend.rs:475-481`, `:2804-2805`): the stencil refusal of 59 (`backend.rs:3984-3988`) is not reached | **frames 1 to 7 drawn, refused at frame 8 with 59's string**: no alpha-bits refusal on the 7.1 path (`tests/v3d71_refuse67.rs`; `tests/v3d71_glue.rs:1149-1164` fills case 67 through glue71 with no refusal, its GL_RGB texture an RGBA8 target loaded with alpha 1). Through the 7.1 table (`yakogl_backend_v3d71` as `g_backend`), `tests/v3d71_case59_67_refusal.rs` (then `case_67_is_refused_with_the_same_reason_at_frame_8`, now `case_67_is_not_refused_at_frame_8`, the lift59 update below) pinned it: frames 1 to 7 submit eight jobs, the GL_RGB frame among them, and frame 8's stencil-testing draw, one `glFinish` after the scissored stencil clear that wrote its box, is refused with `ZsRefusal71::ReadLost(Plane71::Stencil)`, logged `yakogl/v3d71: draw refused: the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in`. The case stops at its "stencil box across a kick" check with GL error 0x502. **Board (board71b, 2026-12-02, origin/main `49dea89a`, record `20261202-2103-gltest-49dea89a-17dcff80`): case 67 PASSES, not refused** (after `lift59`; 6 of 6, 27 jobs) |
 | 102 clear under partial colour mask | PASS (maskclear 0 of 4096 wrong) | pass; the clear quad under a partial mask, and its program compiles (below) |
 
 Two host answers bear on this table, both pinned in the tree:
@@ -210,13 +218,46 @@ Two host answers bear on this table, both pinned in the tree:
   stencil frames. Mesa stores the window's D24S8 as Z only (case 59's
   depth-only job) and as stencil only (case 59's stencil job, case 67's
   `GL_STENCIL_INDEX8`) and loads it as stencil only in the job after
-  (`tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif`). The two cases are
-  still refused by the shared decision (the two rows above), because that
-  decision is in `state.rs`/`backend.rs`, not in the builder; when it is
-  lifted, the 7.1 builder will not be what stops them.
+  (`tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif`). Case 59 is still
+  refused by the shared decision (its row above), because that decision is
+  in `backend.rs` (`:3984-3988`), not in the builder; when it is lifted, the
+  7.1 builder will not be what stops it. Case 67's frames 6 and 7 reach
+  these packets. Its frame 8 draw meets the same shared read-lost refusal
+  on the 7.1 table (its row above, `tests/v3d71_case59_67_refusal.rs`).
 
-Expectation: **4 of 6 pass, 59 and 67 refused by the same names**, as the Pi 4
-started. Further refusals are allowed only with a name: a program the 7.1
+**Update (lift59):** the 7.1 table now keeps a D24S8 buffer per
+`GlesDraw::ds_id` (`src/v3d/table71.rs`, `ds_place`, `ZS_BUFS` slots), so
+the job that writes stencil stores it and the next job loads it: on the host
+table **all six cases pass**, 59 in four jobs and 67 in nine
+(`tests/v3d71_case59_draws.rs`; `tests/v3d71_table_cases.rs` records both as
+all of Mesa's jobs of `gl_writemask.clif` and `gl_fbods.clif`;
+`tests/v3d71_case59_67_refusal.rs` pins that neither is refused; the
+`tests/v3d71_gl_table.rs` test is now
+`the_six_cases_in_the_boards_order_are_all_recorded`). The read-lost
+stencil string is still the refusal of a target that gets no kept buffer
+(every slot taken, or no memory; `tests/v3d71_table_draw.rs`). A kept buffer
+is freed when the GL core says its object's contents are gone:
+`attachment_gone` is hooked on 7.1 (`src/v3d/table71.rs:2893` ->
+`v3d71_attachment_gone` `:2804` -> `rec::attachment_gone` `:1003`; it flushes
+and waits for the jobs that name the buffer, frees it once neither half's
+object lives, and frees the slot). All kept buffers are freed when the
+context is destroyed (`shutdown` `:827` -> `free_all` `:702-712`;
+`tests/v3d71_gl_zs_free.rs`). The limit that remains: at most `ZS_BUFS` (16,
+`:238`) buffers are held at once; a draw needing a 17th gets the read-lost
+refusal. The rest of this section is the expectation before that change.
+
+Expectation on the 7.1 host table: **4 of 6 pass (5, 58, 66, 102), 59 and 67
+refused by the 4.2 stencil name** ("the draw reads stencil an earlier job
+wrote, and the target has no depth/stencil buffer to keep it in",
+`src/v3d/backend.rs:3984-3988`; 7.1 twin `src/v3d/zskeep71.rs:484-486`).
+`tests/v3d71_case59_67_refusal.rs` and `tests/v3d71_gl_table.rs` (then `the_six_cases_in_the_boards_order_give_four_recorded_and_two_named_refusals`) pinned both: case 59 stops at its "stencil
+read-back" check after three jobs, and case 67 draws frames 1 to 7 (eight jobs)
+and stops at frame 8 ("stencil box across a kick"). The Pi 4's "fewer than 8
+alpha bits" refusal of case 67 is not the one given: it is absent from the root
+commit `381b0f09` already, a target with fewer alpha bits is drawn
+(`src/v3d/state.rs:1121-1136`, `backend_tests.rs:3418-3456`,
+`tests/v3d71_refuse67.rs`), and glue71 alone fills the case with no refusal
+(`tests/v3d71_glue.rs:1149-1164`). Board (board71b, 2026-12-02, origin/main `49dea89a`, record `20261202-2103-gltest-49dea89a-17dcff80`): 59 and 67 were not refused, both PASS (6 of 6, 27 jobs), after `lift59`. Further refusals are allowed only with a name: a program the 7.1
 online compiler cannot emit yet falls back to Mesa's offline 7.1 binaries (as
 the Pi 4 started, `v3d_triangle` "Mesa's shaders" before "ours") and a case
 that needs a 7.1 packet the builder lacks (an 8-target frame, a non-raster
@@ -234,7 +275,14 @@ row after the board session, not before.
   `driver/docs/rpi4-v3d.md:161`). The bit therefore does not say whether a
   7.x TFU exists; the table must not gate the TFU on it. What stays open is
   the GL path: the plan (`src/v3d/tfuplan71.rs:130`) is host-tested, but
-  `glGenerateMipmap` through the 7.1 table is item `mip71`.
+  `glGenerateMipmap` through the 7.1 table is item `mip71`: its job inputs
+  (`src/v3d/mip71.rs`, `plan`) are host-tested against `gl_mipgen`
+  (`tests/v3d71_mip.rs`: Mesa's 12 words, `IOC` 0x00086061), and the 7.1
+  table calls it (`table71tex::Textures::generate`, the table's
+  `generate_mipmap` hook): a 64x64 RGBA8 `glGenerateMipmap` through the GL
+  core is one TFU job with Mesa's registers (`tests/v3d71_table_tex.rs`).
+  `mip71` takes no identity: the TFU is not gated on `HUB_IDENT1` bit 17.
+  What stays open is the board run of it through the table.
 - Seamless cube filtering (U8) and the transfer-function column of section 3
   need the board.
 
@@ -261,3 +309,100 @@ are not cited.
 | `Clear Render Targets` (item 5) | `X:485`; Mesa `v3dx_rcl.c:331-340`, `:646-655` | `v3d_job71.c:962`, `:1092`; `src/v3d/rt71.rs:49-51`; `src/v3d/frame71.rs:262`, `:594` (`tests/v3d71_frame.rs`) |
 | TFU `IOC` 0x00086061 (item 6) | `rpi5-v3d71-facts.md:70`, `:186`; Mesa `v3dx_tfu.c:165-202`; `tools/v3d/pi5/gl_mipgen.stdout:2` | `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`; `tools/v3d/tfu71_check.c:579`; `check71.d/tfu71.sh:44,72`; board: `tools/cts/RESULTS.md:729` (`rpi5_tfu` PASS, same word) |
 | G1 (D24S8 Z-only / stencil-only) | Mesa `zs_buffer_from_pipe_bits`; `tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif` | `v3d_job71.c:838-859`, `v3d_job71.h:236-238`; `check71.d/job71.sh:28-33`, `:214-216`; `tools/v3d/job71_check.c:1143,1185` |
+| Section 5 expectation, as of `lift5967`: all six drawn (2+3+4+3+9+6 = 27 jobs), 59 and 67 through the table's kept D24S8 buffers; the stencil read-lost name is now only for a target with no kept buffer (the section 5 text "4 of 6" was written before it) | the Pi 4 run, `pi4-v3d-bringup.md:322-335` (67 refused there by the alpha-bits name, absent since `381b0f09`) | kept buffers: `src/v3d/table71.rs:238` (`ZS_BUFS` = 16), `:945` (`ds_place`); 59 and 67 drawn: `tests/v3d71_case59_draws.rs:498,503`, `tests/v3d71_gl_5967.rs:66,86` (all six on one context, then 59 and 67 repeated past `ZS_BUFS`); the refusal remains for a tile-only window: `src/v3d/backend.rs:3984-3988`, `zskeep71.rs:484-486` (`tests/v3d71_zskeep.rs:466-467`, `tests/v3d71_glue.rs:1117-1131`); 67's GL_RGB frame drawn: `src/v3d/state.rs:1121-1136`, `backend_tests.rs:3418-3456`, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs:1149-1164`. The host checks only that the stencil is loaded, not the pixels |
+
+## 8. State on main (textures, cube, srgb_decode, gl_test verdicts)
+
+Added after sections 1 to 7, which are left as written (their line numbers
+are cited elsewhere). Everything below was read on `41ae431e5`; each
+`file:line` exists there. Section 7's last row (59 and 67 refused) was
+true of main until `lift5967`; section 8.4 and `v3d71-refusals.md` give the
+verdicts after it (both cases drawn through kept D24S8 buffers).
+
+### 8.1 Texture copy cache and the TFU mip chain
+
+- The table samples no GL storage directly. `table71tex::Textures`
+  (`src/v3d/table71tex.rs:297`, `NEW`) keeps a tiled copy per sampled
+  texture, tiled by `copy` (`:367`), keyed by storage, size, levels, layers,
+  type, format, `content_gen` and `target_kick` (`Key`, `:142-153`). A
+  binding with `content_gen` 0 is copied for one draw (`:419-422`).
+- At most `MAX_COPIES` = 64 copies are live (`:66`). `evict` (`:349-364`)
+  marks the least recently used one dead, a copy without a TFU chain first;
+  it does not free it. Dead copies are freed only by `free_dead` (`:312`),
+  which the table calls with an empty queue (`src/v3d/table71.rs:2002`), and
+  `free_all` (`:320`, `table71.rs:1997-1999`).
+- `bind` (`:430`) returns the copy and both records' values or a named
+  refusal. The six `TABLE71TEX_REFUSALS` are at `:71-79`. An incomplete
+  texture binds a 1x1 black stand-in (`:449-455`), 6-layer for a cube.
+- `generate` (`:549`) is the `glGenerateMipmap` answer: 1 when the TFU made
+  levels 1.. in a copy, 0 (named log line, `:553-556`) when the GL core
+  filters. `try_generate` (`:559-622`) copies level 0 into a chain-sized
+  layout, plans the jobs with `mip71::plan`, packs each with
+  `v3d_tfu71_pack` (IOC word, section 3) and runs it with `osal_v3d71_tfu`
+  (`:137`, `TFU_TIMEOUT_US` at `:68`); a failed job kills the copy and the
+  core filters. `return_chain` (`:625`) and `chain_back` (`:329`) write the
+  levels back when the core reads or writes them. The table's hooks are
+  `table71.rs:2394-2421` (`generate_mipmap`, `return_mipmap_chain`,
+  `texture_released`).
+- The assembly of a textured draw is `src/v3d/backend71tex.rs`: records in
+  an `Arena71` (`:100`), `plan_draw` (`:333`), the `TexBuilder71` trait
+  (`:405`) with the C builders behind `CTexBuilder71` (`:435`), and the
+  `check_draw` re-check of every stream and record (module docs `:25-46`).
+  Its host tests are `tests/v3d71_backend71_tex.rs`; the level layout is
+  `tests/v3d71_slices.rs`.
+
+### 8.2 Seamless cube through the GL core
+
+`tests/v3d71_gl_cube.rs` draws six 4x4 faces with NEAREST then LINEAR
+(header `:3-23`) through `yakogl_backend_v3d71` and checks the job
+(`:340-386`): no refusal line (`:353`), one copy of 6 x 64 bytes
+(`:355-358`), the sampler record equal to Mesa's `gl_cube` whole (`:363`),
+texture words 1-3 equal (`:366`), the base the copy's level 0 (`:365`),
+size 4x4x6 and a 64-byte face stride (`:376-378`). There is no seamless bit
+on 7.1; the cube type is the whole of it (`:21-22`), and the wraps are
+CLAMP_TO_EDGE. The cube binding reads its own unit slot
+(`table71tex.rs:165-166`). The board's U8 verdict is the `rpi5_cube_ours`
+row of `tools/cts/RESULTS.md`, not repeated here.
+
+### 8.3 srgb_decode from the core
+
+`bound_srgb_decode` (`table71tex.rs:161-179`) asks the GL core: the bound
+sampler's value first, then the texture's, via
+`gl::texture::srgb_decode_for_unit` (`src/gl/texture.rs:639-643`, `true`
+when the extension is not exposed or there is no context). `bind` passes it
+to the glue as `srgb_decode` (`:473`), so SKIP_DECODE gives the RGBA8
+record's transfer function on a `GL_SRGB8_ALPHA8` texture. Only 2D and cube
+bindings are read (`:162-167`). `tests/v3d71_srgb_decode.rs` checks DECODE
+(`:218`), SKIP_DECODE (`:230`), a sampler over the texture (`:246`), an
+RGBA8 texture unchanged (`:275`) and the extension off (`:289`), against
+the `gl_texfmt` and `gl_tex2d` record words (`:209`).
+
+### 8.4 gl_test cases: drawn or refused on main
+
+From `tests/v3d71_gl_table.rs` (`:76-95`, all six drawn since `lift5967`) and `tests/v3d71_table_cases.rs`:
+
+| Case | Verdict on main | Where |
+|---|---|---|
+| 5 scissor | drawn, Mesa's 2 jobs, no texture copy | `v3d71_table_cases.rs:1303-1317`; `v3d71_gl_table.rs:79` |
+| 58 clear with scissor | drawn (3 jobs) | `v3d71_table_cases.rs:1319`; `v3d71_gl_table.rs:80` |
+| 66 clear vs viewport | drawn (3 jobs) | `v3d71_table_cases.rs:1333`; `v3d71_gl_table.rs:82` |
+| 102 partial colour mask | drawn (6 jobs) | `v3d71_table_cases.rs:1344`; `v3d71_gl_table.rs:84` |
+| 59 clear with write masks | drawn (4 jobs): the third job stores the stencil into the table's kept D24S8 (`table71.rs` `ds_place`, `ZS_BUFS` = 16 slots at `:238`) and the fourth loads it | `v3d71_table_cases.rs:1366-1372`; `tests/v3d71_case59_draws.rs`; `v3d71_gl_table.rs:81` |
+| 67 FBO limits | drawn (9 jobs), frame 8's stencil box loaded from the kept buffer after the `glFinish` | `v3d71_table_cases.rs:1380-1386`; `tests/v3d71_case59_draws.rs`; `v3d71_gl_table.rs:83` |
+
+All six on one context in the board's order, and 59 and 67 alternated past
+`ZS_BUFS` rounds without running out of slots: `tests/v3d71_gl_5967.rs`. The
+named differences from Mesa's jobs are `CLEARALL` and `D16`
+(`v3d71_table_cases.rs:673-679`). The read-lost stencil string
+(`READS_STENCIL`, `v3d71_table_cases.rs:731`) is still given when the table
+keeps no buffer for a target (every slot taken, or no memory;
+`tests/v3d71_table_draw.rs`); `v3d71_gl_table.rs:94` checks that
+`docs/notes/v3d71-refusals.md` lists it. The same file refuses a 3D texture
+and a 2D array texture with `GL_INVALID_OPERATION` and one named log line
+each (`v3d71_gl_table.rs:153-174`; the reasons are `texglue71`'s,
+`:155-156`). Instanced draws and `gl_PointSize` programs are drawn, not
+refused (`v3d71_gl_table.rs:32-35`). The GL core's budget of 8 "was not
+recorded" lines (`src/gl/draw.rs:663` `DRAW_FAIL_LOGS`) was used up by this
+file's tests before `lift5967` (1 + 1 for 59 and 67, 2 + 4 for the shapes);
+59 and 67 no longer spend it, but a new refusing case still gets its own
+test binary, as `tests/v3d71_gl_5967.rs` does for the one-context checks.

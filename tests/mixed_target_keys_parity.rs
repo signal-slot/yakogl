@@ -16,11 +16,11 @@
 //! `pvr_backend_draw`, so the back end's recomputation in `backend.rs` is not
 //! exercised, only the functions it calls.
 //!
-//! One difference is pinned, not resolved: `gl::target_keys::draw_target_keys`
-//! does not check the four-register layout, so for a list that fits no layout
-//! (RGBA8 + RGBA32UI) the GL list is `Some` while the back end refuses with
-//! `REFUSE_FOUR_REGISTERS`. The GL mixed key is `None` there
-//! (`shc_blend_key_mixed` rejects the list), which agrees with the refusal.
+//! `gl::target_keys::draw_target_keys` does not check the layout and the back
+//! end's does (`REFUSE_FOUR_REGISTERS`), but every list of up to three
+//! targets has one since the tile-buffer spills have their end-of-tile
+//! programs (item fix-int-spill: RGBA8 + RGBA32UI spills its second target),
+//! so the two agree on every list here.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test mixed_target_keys_parity
@@ -249,15 +249,17 @@ fn a_three_target_mix() {
     agree(&[GL_R32UI, GL_RGBA8, GL_RGBA16F]);
 }
 
+/// A mix of float classes (no integer layout) has a key on both sides too.
+#[test]
+fn a_float_class_mix() {
+    agree(&[GL_RGBA8, GL_RGBA16F]);
+    agree(&[GL_RGBA8, GL_R32F]);
+}
+
 #[test]
 fn not_a_mix_agrees_on_no_key() {
-    let lists: [&[u32]; 5] = [
-        &[GL_R32UI],
-        &[GL_R32UI, GL_R32UI],
-        &[GL_R32UI, GL_R32UI, GL_R32UI],
-        &[GL_RGBA8, GL_RGBA8],
-        &[GL_RGBA8, GL_RGBA16F],
-    ];
+    let lists: [&[u32]; 4] =
+        [&[GL_R32UI], &[GL_R32UI, GL_R32UI], &[GL_R32UI, GL_R32UI, GL_R32UI], &[GL_RGBA8, GL_RGBA8]];
     for f in lists {
         let (gl_list, gl_mixed) = gl_side(f);
         let d = draw_of(f);
@@ -278,24 +280,32 @@ fn a_gl_none_gap_is_refused_by_name() {
 }
 
 #[test]
-fn srgb_beside_integer_is_refused_by_name() {
+fn srgb_beside_integer_is_keyed_as_rgba8_on_both_sides() {
     for f in [[GL_SRGB8_ALPHA8, GL_R32UI], [GL_R32UI, GL_SRGB8_ALPHA8]] {
-        assert_eq!(gl_side(&f), (None, None));
-        assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)), Err(pvr_keys::REFUSE_SRGB));
+        agree(&f);
     }
 }
 
 #[test]
-fn past_four_registers_is_refused_by_name() {
-    // RGBA8 (one register) + RGBA32UI (four): the GL list stays Some (the
-    // pinned difference of the header) but there is no mixed key.
-    let f = [GL_RGBA8, GL_RGBA32UI];
-    let (gl_list, gl_mixed) = gl_side(&f);
-    assert_eq!(gl_list.map(|l| l.1), Some(2));
-    assert_eq!(gl_mixed, None);
-    assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)), Err(pvr_keys::REFUSE_FOUR_REGISTERS));
-    // three RGBA16F: two registers each
+fn past_four_registers_spills_on_both_sides() {
+    // RGBA8 (one register) + RGBA32UI (four): the RGBA32UI target spills to
+    // a tile buffer (`eot2_tb1`), and both sides give the list its mixed key.
+    agree(&[GL_RGBA8, GL_RGBA32UI]);
+    // RGBA32UI first: the two after it both spill (`eot3_tb12`)
+    agree(&[GL_RGBA32UI, GL_R32UI, GL_RGBA8]);
+    // three RGBA16F, two registers each: the last one spills to a tile
+    // buffer, so the list has its keys, and one class everywhere is no mix
     let f = [GL_RGBA16F, GL_RGBA16F, GL_RGBA16F];
     assert_eq!(gl_side(&f).1, None);
-    assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)), Err(pvr_keys::REFUSE_FOUR_REGISTERS));
+    assert_eq!(pvr_keys::draw_target_keys(&draw_of(&f)).map(|l| l.1), Ok(3));
+    assert_eq!(pvr_keys::draw_mixed_key(&draw_of(&f)), Err(pvr_keys::REFUSE_NOT_A_MIX));
+}
+
+/// Three targets whose last passes the four registers: it spills to a tile
+/// buffer (`eot3_tb`), and both sides give the list its mixed key.
+#[test]
+fn the_last_of_three_spilled_agrees() {
+    // the shape of dEQP fragment_out.random.9: two registers, then four dwords
+    agree(&[GL_R32I, GL_R32UI, GL_RGBA32UI]);
+    agree(&[GL_RGBA8, GL_RGBA16F, GL_RG32UI]);
 }

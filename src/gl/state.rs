@@ -145,10 +145,10 @@ const ALL_EXTENSION_NAMES: &[&[u8]] = &[
      * npot_mip_chains); the PowerVR's TPU finds level i+1 by its own
      * power-of-two arithmetic, so a 2D chain there is laid out as the chain
      * of its power-of-two extent, as Mesa's pvr driver lays one out
-     * (texture.rs pot_chain_layout). A stacked NPOT cube map on the PowerVR
-     * keeps its base level, complete, and is sampled from it: the one way
-     * the PowerVR falls short of the extension, right at level 0 and
-     * aliased where minified. */
+     * (texture.rs pot_chain_layout). A NPOT cube map on the PowerVR holds
+     * its chain packed (texture.rs packed_npot_cube), which the native
+     * cube's copy re-lays for the TPU; a stacked-cube program (the native
+     * cube off) samples its level 0 alone. */
     b"GL_OES_texture_npot\0",
     /* GL_OES_depth_texture and GL_OES_packed_depth_stencil.
      *
@@ -186,14 +186,24 @@ const ALL_EXTENSION_NAMES: &[&[u8]] = &[
 /// GL_EXT_color_buffer_float: R32F, RG32F, RGBA32F, R11F_G11F_B10F (and the
 /// 16F formats) colour-renderable. Listed only in an ES 3.0 build with the
 /// `color-buffer-float` feature on a back end that draws and reads back every
-/// one of them (`backend::color_buffer_float_capable`, false on every GPU
-/// today). Its name sits in [`ALL_EXTENSION_NAMES`] just before the ES 2.0-only
-/// tail; [`EXTENSION_NAMES`] leaves it out when unclaimed.
+/// one of them (`backend::color_buffer_float_capable`: true only on the V3D,
+/// a `gpu-v3d` build with the `color-buffer-float` feature, whose
+/// `FLOAT_RT_FORMATS` hold every float surface; false on the PowerVR, Vivante
+/// and Mali back ends and in a build without the feature). Its name sits in
+/// [`ALL_EXTENSION_NAMES`] just before the ES 2.0-only tail;
+/// [`EXTENSION_NAMES`] leaves it out when unclaimed.
 pub(crate) const COLOR_BUFFER_FLOAT_EXTENSION: bool =
     cfg!(feature = "color-buffer-float") && !crate::REPORT_ES2 && crate::backend::color_buffer_float_capable();
 /// How many names at the end of the list are the ES 2.0 surface's own:
 /// GL_OES_texture_npot and the depth-texture pair.
 const ES2_ONLY_NAMES: usize = 3;
+/// `GL_ALIASED_LINE_WIDTH_RANGE`: the Vivante part's profile
+/// (`vivante::profile::ACTIVE`: [1.0, 16.0] on the i.MX8MP and, measured,
+/// with `vivante-st`), [1.0, 16.0] elsewhere.
+#[cfg(feature = "gpu-vivante")]
+pub(crate) const ALIASED_LINE_WIDTH_RANGE: [f32; 2] = crate::vivante::backend::LINE_WIDTH_RANGE;
+#[cfg(not(feature = "gpu-vivante"))]
+pub(crate) const ALIASED_LINE_WIDTH_RANGE: [f32; 2] = [1.0, 16.0];
 /// GL_OES_texture_npot is claimed on the ES 2.0 surface of every GPU (the
 /// list above says how each backend holds the chain); ES 3.0 has it in core.
 /// On the GC7000 the claim is the part's: it holds only while the hardware's
@@ -493,6 +503,7 @@ pub unsafe extern "C" fn glColorMask(r: GLboolean, g: GLboolean, b: GLboolean, a
     gl_trace!(glColorMask);
     let Some(c) = context::current() else { return };
     c.color_writemask = [r, g, b, a].map(|v| if v != 0 { 1.0 } else { 0.0 });
+    context::dbi(c).set_color_mask([r, g, b, a].map(|v| v != 0));
 }
 
 /* --------------------------------------------------------------------------- */
@@ -512,7 +523,10 @@ fn set_cap(cap: GLenum, on: bool) {
     }
     match cap {
         GL_DEPTH_TEST => c.depth_test = on,
-        GL_BLEND => c.blend = on,
+        GL_BLEND => {
+            c.blend = on;
+            context::dbi(c).set_blend_enable(on);
+        }
         GL_CULL_FACE => c.cull_face = on,
         GL_SCISSOR_TEST => c.scissor_test = on,
         GL_STENCIL_TEST => c.stencil_test = on,
@@ -722,6 +736,13 @@ fn valid_blend_factor(f: GLenum, dst: bool) -> bool {
     }
 }
 
+/// ES 3.0 4.1.7 adds MIN and MAX to the ES 2.0 three; GL_EXT_blend_minmax
+/// is not in ALL_EXTENSION_NAMES, so a report-es2 build refuses them.
+fn valid_blend_equation(m: GLenum) -> bool {
+    matches!(m, GL_FUNC_ADD | GL_FUNC_SUBTRACT | GL_FUNC_REVERSE_SUBTRACT)
+        || (!crate::REPORT_ES2 && matches!(m, GL_MIN | GL_MAX))
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn glBlendFuncSeparate(srcRGB: GLenum, dstRGB: GLenum, srcAlpha: GLenum, dstAlpha: GLenum) {
     gl_trace!(glBlendFuncSeparate);
@@ -738,6 +759,7 @@ pub unsafe extern "C" fn glBlendFuncSeparate(srcRGB: GLenum, dstRGB: GLenum, src
     c.blend_dst = dstRGB;
     c.blend_src_a = srcAlpha;
     c.blend_dst_a = dstAlpha;
+    context::dbi(c).set_blend_func_separate(srcRGB, dstRGB, srcAlpha, dstAlpha);
 }
 
 #[no_mangle]
@@ -752,22 +774,186 @@ pub unsafe extern "C" fn glBlendEquationSeparate(modeRGB: GLenum, modeAlpha: GLe
     let Some(c) = context::current() else { return };
     /* ES 3.0 4.1.7 adds MIN and MAX to the ES 2.0 three; GL_EXT_blend_minmax
      * is not in ALL_EXTENSION_NAMES, so a report-es2 build refuses them */
-    let valid = |m: GLenum| {
-        matches!(m, GL_FUNC_ADD | GL_FUNC_SUBTRACT | GL_FUNC_REVERSE_SUBTRACT)
-            || (!crate::REPORT_ES2 && matches!(m, GL_MIN | GL_MAX))
-    };
-    if !valid(modeRGB) || !valid(modeAlpha) {
+    if !valid_blend_equation(modeRGB) || !valid_blend_equation(modeAlpha) {
         c.set_error(GL_INVALID_ENUM, "glBlendEquationSeparate");
         return;
     }
     c.blend_eq = modeRGB;
     c.blend_eq_a = modeAlpha;
+    context::dbi(c).set_blend_equation_separate(modeRGB, modeAlpha);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn glBlendEquation(mode: GLenum) {
     gl_trace!(glBlendEquation);
     glBlendEquationSeparate(mode, mode);
+}
+
+/* ---- GL_EXT/OES_draw_buffers_indexed (not advertised) -------------------------
+ * The per-draw-buffer state lives in `context::dbi`; the non-indexed calls
+ * above set every buffer. Draws do not read it yet. Enum errors are checked
+ * before the index (GL_INVALID_VALUE), as in the extension's Errors list. */
+
+/// Record `r` (an error code from the module) on the context.
+fn dbi_result(c: &mut GlContext, r: Result<(), GLenum>, name: &'static str) {
+    if let Err(e) = r {
+        c.set_error(e, name);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glEnableiEXT(target: GLenum, index: GLuint) {
+    gl_trace!(glEnableiEXT);
+    let Some(c) = context::current() else { return };
+    let r = context::dbi(c).enablei(target, index);
+    dbi_result(c, r, "glEnableiEXT");
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glDisableiEXT(target: GLenum, index: GLuint) {
+    gl_trace!(glDisableiEXT);
+    let Some(c) = context::current() else { return };
+    let r = context::dbi(c).disablei(target, index);
+    dbi_result(c, r, "glDisableiEXT");
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glIsEnablediEXT(target: GLenum, index: GLuint) -> GLboolean {
+    gl_trace!(glIsEnablediEXT);
+    let Some(c) = context::current() else { return GL_FALSE_B };
+    match context::dbi(c).is_enabledi(target, index) {
+        Ok(on) => on as GLboolean,
+        Err(e) => {
+            c.set_error(e, "glIsEnablediEXT");
+            GL_FALSE_B
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glBlendEquationSeparateiEXT(buf: GLuint, modeRGB: GLenum, modeAlpha: GLenum) {
+    gl_trace!(glBlendEquationSeparateiEXT);
+    let Some(c) = context::current() else { return };
+    let r = if !valid_blend_equation(modeRGB) || !valid_blend_equation(modeAlpha) {
+        Err(GL_INVALID_ENUM)
+    } else {
+        context::dbi(c).blend_equation_separatei(buf, modeRGB, modeAlpha)
+    };
+    dbi_result(c, r, "glBlendEquationSeparateiEXT");
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glBlendEquationiEXT(buf: GLuint, mode: GLenum) {
+    gl_trace!(glBlendEquationiEXT);
+    glBlendEquationSeparateiEXT(buf, mode, mode);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glBlendFuncSeparateiEXT(
+    buf: GLuint,
+    srcRGB: GLenum,
+    dstRGB: GLenum,
+    srcAlpha: GLenum,
+    dstAlpha: GLenum,
+) {
+    gl_trace!(glBlendFuncSeparateiEXT);
+    let Some(c) = context::current() else { return };
+    let r = if !valid_blend_factor(srcRGB, false)
+        || !valid_blend_factor(dstRGB, true)
+        || !valid_blend_factor(srcAlpha, false)
+        || !valid_blend_factor(dstAlpha, true)
+    {
+        Err(GL_INVALID_ENUM)
+    } else {
+        context::dbi(c).blend_func_separatei(buf, srcRGB, dstRGB, srcAlpha, dstAlpha)
+    };
+    dbi_result(c, r, "glBlendFuncSeparateiEXT");
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glBlendFunciEXT(buf: GLuint, sfactor: GLenum, dfactor: GLenum) {
+    gl_trace!(glBlendFunciEXT);
+    glBlendFuncSeparateiEXT(buf, sfactor, dfactor, sfactor, dfactor);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glColorMaskiEXT(index: GLuint, r: GLboolean, g: GLboolean, b: GLboolean, a: GLboolean) {
+    gl_trace!(glColorMaskiEXT);
+    let Some(c) = context::current() else { return };
+    let res = context::dbi(c).color_maski(index, [r, g, b, a].map(|v| v != 0));
+    dbi_result(c, res, "glColorMaskiEXT");
+}
+
+/* The OES names are the same functions under a second symbol. */
+
+#[no_mangle]
+pub unsafe extern "C" fn glEnableiOES(target: GLenum, index: GLuint) {
+    glEnableiEXT(target, index);
+}
+#[no_mangle]
+pub unsafe extern "C" fn glDisableiOES(target: GLenum, index: GLuint) {
+    glDisableiEXT(target, index);
+}
+#[no_mangle]
+pub unsafe extern "C" fn glIsEnablediOES(target: GLenum, index: GLuint) -> GLboolean {
+    glIsEnablediEXT(target, index)
+}
+#[no_mangle]
+pub unsafe extern "C" fn glBlendEquationiOES(buf: GLuint, mode: GLenum) {
+    glBlendEquationiEXT(buf, mode);
+}
+#[no_mangle]
+pub unsafe extern "C" fn glBlendEquationSeparateiOES(buf: GLuint, modeRGB: GLenum, modeAlpha: GLenum) {
+    glBlendEquationSeparateiEXT(buf, modeRGB, modeAlpha);
+}
+#[no_mangle]
+pub unsafe extern "C" fn glBlendFunciOES(buf: GLuint, sfactor: GLenum, dfactor: GLenum) {
+    glBlendFunciEXT(buf, sfactor, dfactor);
+}
+#[no_mangle]
+pub unsafe extern "C" fn glBlendFuncSeparateiOES(
+    buf: GLuint,
+    srcRGB: GLenum,
+    dstRGB: GLenum,
+    srcAlpha: GLenum,
+    dstAlpha: GLenum,
+) {
+    glBlendFuncSeparateiEXT(buf, srcRGB, dstRGB, srcAlpha, dstAlpha);
+}
+#[no_mangle]
+pub unsafe extern "C" fn glColorMaskiOES(index: GLuint, r: GLboolean, g: GLboolean, b: GLboolean, a: GLboolean) {
+    glColorMaskiEXT(index, r, g, b, a);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn glGetBooleani_v(target: GLenum, index: GLuint, data: *mut GLboolean) {
+    gl_trace!(glGetBooleani_v);
+    let Some(c) = context::current() else { return };
+    if data.is_null() {
+        return;
+    }
+    match target {
+        GL_COLOR_WRITEMASK => match context::dbi(c).get_color_maski(index) {
+            Ok(m) => {
+                for (i, v) in m.iter().enumerate() {
+                    // SAFETY: GL_COLOR_WRITEMASK yields four values; the application provides room.
+                    util::app_set(data, i, *v as GLboolean);
+                }
+            }
+            Err(e) => c.set_error(e, "glGetBooleani_v"),
+        },
+        /* the other indexed state is integer: value != 0, as glGetBooleanv */
+        GL_BLEND_EQUATION_RGB
+        | GL_BLEND_EQUATION_ALPHA
+        | GL_BLEND_SRC_RGB
+        | GL_BLEND_DST_RGB
+        | GL_BLEND_SRC_ALPHA
+        | GL_BLEND_DST_ALPHA => match context::dbi(c).get_integeri(target, index) {
+            Ok(v) => util::app_set(data, 0, (v != 0) as GLboolean),
+            Err(e) => c.set_error(e, "glGetBooleani_v"),
+        },
+        _ => c.set_error(GL_INVALID_ENUM, "glGetBooleani_v"),
+    }
 }
 
 #[no_mangle]
@@ -1038,8 +1224,9 @@ fn get_floatv(c: &GlContext, pname: GLenum, out: &mut [GLfloat; STATE_VALUES]) -
             1
         }
         GL_ALIASED_LINE_WIDTH_RANGE => {
-            out[0] = 1.0;
-            out[1] = 16.0;
+            let [lo, hi] = ALIASED_LINE_WIDTH_RANGE;
+            out[0] = lo;
+            out[1] = hi;
             2
         }
         GL_ALIASED_POINT_SIZE_RANGE => {
@@ -1479,6 +1666,17 @@ pub unsafe extern "C" fn glGetInteger64v(pname: GLenum, data: *mut GLint64) {
 /// as many values as that pname yields into a caller expecting one -- and
 /// `Err(GL_INVALID_VALUE)` for an index past the points.
 fn indexed_state(c: &GlContext, target: GLenum, index: GLuint) -> Result<GLint64, GLenum> {
+    if matches!(
+        target,
+        GL_BLEND_EQUATION_RGB
+            | GL_BLEND_EQUATION_ALPHA
+            | GL_BLEND_SRC_RGB
+            | GL_BLEND_DST_RGB
+            | GL_BLEND_SRC_ALPHA
+            | GL_BLEND_DST_ALPHA
+    ) {
+        return context::dbi(c).get_integeri(target, index).map(GLint64::from);
+    }
     let ubo = |i: GLuint| context::uniform_buffers(c).get(i as usize).copied().ok_or(GL_INVALID_VALUE);
     match target {
         GL_UNIFORM_BUFFER_BINDING => Ok(GLint64::from(names::name_of(c, Kind::Buffer, ubo(index)?.buffer))),
@@ -2579,6 +2777,20 @@ mod tests {
         assert_eq!(gl.ctx().line_width, 2.5);
     }
 
+    /// GL ES 2.0 6.1.2 (dEQP-GLES2 state_query.floats.line_width_*): the
+    /// width is returned as set, also above ALIASED_LINE_WIDTH_RANGE; the
+    /// back end clamps it where it programs the width
+    /// (`vivante::backend::programmed_line_width`).
+    #[test]
+    fn line_width_above_the_range_reads_back_as_set() {
+        let gl = TestGl::new(8, 8);
+        // SAFETY: plain GL calls.
+        unsafe { glLineWidth(40.0) };
+        assert_eq!(gl.error(), GL_NO_ERROR);
+        assert_eq!(getf(GL_LINE_WIDTH)[0], 40.0);
+        const { assert!(ALIASED_LINE_WIDTH_RANGE[1] < 40.0) };
+    }
+
     #[test]
     fn float_state_rounds_to_nearest_in_get_integerv() {
         let gl = TestGl::new(8, 8);
@@ -2628,7 +2840,10 @@ mod tests {
             511.0
         };
         assert_eq!(ps[..2], [1.0, want]);
-        assert_eq!(geti(GL_ALIASED_LINE_WIDTH_RANGE)[..2], [1, 16]);
+        /* the STM32MP257F's row (`vivante-st`) draws 1..16 too (Q11) */
+        let lines = [1, 16];
+        assert_eq!(geti(GL_ALIASED_LINE_WIDTH_RANGE)[..2], lines);
+        assert_eq!(lw[..2], [lines[0] as f32, lines[1] as f32]);
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 
@@ -3239,20 +3454,23 @@ mod tests {
         /* GC7000: 15 varyings reach the fragment stage (16 io rows, one the
          * position); PowerVR: 15, what its records, coefficient program and
          * `ditrp` offsets carry (context.rs MAX_VARYING_VECTORS); V3D: 15
-         * (60 of the 64 fragment inputs the record carries) and 64 vertex
-         * output components; Mali: 8, ES 2.0's minimum, until more are
-         * measured on the board */
+         * (60 of the 64 fragment inputs the record carries); Mali: 8, ES
+         * 2.0's minimum, until more are measured on the board. The V3D and
+         * the PowerVR report 64 vertex output components, one vec4 more
+         * than the varyings (context.rs MAX_VERTEX_OUTPUT_COMPONENTS) */
         let vectors = if fifteen { 15 } else { 8 };
         assert_eq!(geti1(GL_MAX_VARYING_VECTORS), vectors);
         for q in [GL_MAX_VARYING_COMPONENTS, GL_MAX_FRAGMENT_INPUT_COMPONENTS] {
             assert_eq!(geti1(q), vectors * 4, "{q:#x}");
         }
-        let outputs = if cfg!(feature = "gpu-v3d") { 64 } else { vectors * 4 };
+        let outputs = if cfg!(any(feature = "gpu-v3d", feature = "gpu-powervr")) { 64 } else { vectors * 4 };
         assert_eq!(geti1(GL_MAX_VERTEX_OUTPUT_COMPONENTS), outputs);
-        /* every colour attachment: three, and four on the Mali, whose draw
-         * writes four targets (`mali::backend::DRAW_TARGETS`); the query
-         * itself is ES 3.0's (see es2_has_no_draw_buffer_queries) */
-        let targets = if cfg!(feature = "gpu-mali") { 4 } else { 3 };
+        /* every colour attachment: three, and four on the Mali and the
+         * PowerVR, whose draws write four targets (`backend::DRAW_TARGETS`;
+         * this test is the ES 3.0 report's, the PowerVR's ES 2.0 report
+         * stays at three); the query itself is ES 3.0's (see
+         * es2_has_no_draw_buffer_queries) */
+        let targets = if cfg!(any(feature = "gpu-mali", feature = "gpu-powervr")) { 4 } else { 3 };
         if !crate::REPORT_ES2 {
             assert_eq!(geti1(GL_MAX_DRAW_BUFFERS), targets);
         }

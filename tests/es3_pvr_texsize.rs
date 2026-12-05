@@ -15,11 +15,16 @@
 //! copy's word says so in the record (`native_cube` bits 0, 1, 2), so the
 //! draw binds that copy; a stacked one says nothing. No program samples.
 //!
-//! Not here: dEQP's three "with lod base" rows set `GL_TEXTURE_BASE_LEVEL`
-//! 1 and expect level `lod + 1`'s size. The compiler adds the base level
-//! the image word carries (`tex_size_2d`), but no PowerVR bind writes one
-//! (`src/gl/draw.rs` `mip_levels_needed`: the draw does not apply the base
-//! level), so those rows fail on a board until the bind does.
+//! dEQP's "with lod base" rows set `GL_TEXTURE_BASE_LEVEL` and expect level
+//! `base + lod`'s size. The compiler adds the base level the image word
+//! carries (`tex_size_2d`), which the backend writes for a 2D image and for
+//! the chain's copy of a native cube or array. dEQP's textures are NEAREST,
+//! though, so a native cube or array is bound as a one-level copy whose word
+//! names no base level: `mod gl` below makes the draw through the GL core
+//! and checks that this copy is the base level's image and extent
+//! (`gl::native_cube::copy_from`, `gl::native_array::copy_from`), so the
+//! size is right from the copy's own word (the 10 cube and 10 2D-array
+//! texturesize cases that failed on the AM62P with level 0's size).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_texsize
@@ -471,5 +476,354 @@ fn a_sampled_native_cube_sizes_one_face() {
         assert_eq!(flag, 1, "the copy, once");
         let px = *out.get(&0).expect("a pixel");
         assert_eq!((px & 0xff) + ((px >> 8) & 0xff) * 256, (SWEEP.w >> lod).max(1), "the face's height at level {lod}");
+    }
+}
+
+/// The GL core's half: a real draw on a stand-in back end with the
+/// PowerVR's flags (the pattern of tests/es3_pvr_texlod.rs), whose bind for
+/// a native cube and a native 2D array at GL_TEXTURE_BASE_LEVEL 0, 1, 2 and
+/// past the last level is then sized by the compiled `textureSize` programs
+/// above.
+#[cfg(feature = "host-test")]
+mod gl {
+    use super::{dims, size_of, source, with_native, Size};
+    use core::ffi::{c_char, c_void};
+    use std::ffi::CString;
+    use std::sync::Mutex;
+    use yakogl::backend::{
+        GlesDraw, GlesHeap, GlesTextureBind, YakoglBackend, GLES_TEXTYPE_2D_ARRAY_TWIDDLED,
+        GLES_TEXTYPE_CUBE_TWIDDLED_PROBE,
+    };
+    use yakogl::gl::consts::*;
+    use yakogl::gl::draw::*;
+    use yakogl::gl::program::*;
+    use yakogl::gl::shader::*;
+    use yakogl::gl::state::*;
+    use yakogl::gl::texture::*;
+    use yakogl::gl::types::*;
+    use yakogl::gl::vertex::*;
+    use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
+    use yakogl::shaderc::online::sema::Stage;
+
+    // SAFETY (Send): GlesTextureBind holds a raw `cpu` pointer; the tests
+    // read only its plain fields.
+    struct SendBind(GlesTextureBind);
+    unsafe impl Send for SendBind {}
+    static BIND_SLOT: Mutex<Option<SendBind>> = Mutex::new(None);
+
+    unsafe extern "C" fn b_init() -> i32 {
+        0
+    }
+    unsafe extern "C" fn b_heap_base(_h: GlesHeap) -> u64 {
+        0x1000_0000
+    }
+    unsafe extern "C" fn b_ok() -> i32 {
+        0
+    }
+    unsafe extern "C" fn b_draw(d: *const GlesDraw) -> i32 {
+        // SAFETY: the core passes a live job.
+        let d = unsafe { &*d };
+        if d.num_textures > 0 {
+            *BIND_SLOT.lock().unwrap_or_else(|e| e.into_inner()) = Some(SendBind(d.textures[0]));
+        }
+        0
+    }
+
+    /* Built from zero with the fields used here set, so a field another
+     * change adds to YakoglBackend needs no edit (CLAUDE.md). Zero is the
+     * PowerVR's shape for the flags that matter: packed levels, no layered
+     * TPU walk. */
+    static PVR_SHAPE: YakoglBackend = {
+        // SAFETY: all-zero is a valid YakoglBackend (null, None, false, 0).
+        let mut b: YakoglBackend = unsafe { core::mem::zeroed() };
+        b.name = c"pvr texsize stand-in".as_ptr() as *const c_char;
+        b.init = Some(b_init);
+        b.draw = Some(b_draw);
+        b.flush = Some(b_ok);
+        b.finish = Some(b_ok);
+        b.heap_base = Some(b_heap_base);
+        b.max_instance_divisor = 1;
+        b
+    };
+
+    /// GPU memory is host memory: a copy's `base_gpu` is its address.
+    unsafe extern "C" fn o_gpu_alloc(_heap: u64, size: usize, _flags: u32, out: *mut OsalGpuMem) -> i32 {
+        let mem = Box::leak(vec![0u64; size.div_ceil(8)].into_boxed_slice());
+        let cpu = mem.as_mut_ptr() as *mut c_void;
+        // SAFETY: `out` is the core's.
+        unsafe { *out = OsalGpuMem { cpu, gpu: cpu as u64, phys: cpu as u64, size, impl_: cpu } };
+        0
+    }
+    unsafe extern "C" fn o_gpu_free(_m: *mut OsalGpuMem) -> i32 {
+        0
+    }
+    unsafe extern "C" fn o_cache(_cpu: *mut c_void, _n: usize) {}
+
+    static OSAL: OsalOps = {
+        // SAFETY: all-zero OsalOps is every hook None.
+        let mut o: OsalOps = unsafe { core::mem::zeroed() };
+        o.gpu_alloc = Some(o_gpu_alloc);
+        o.gpu_free = Some(o_gpu_free);
+        o.cache_flush = Some(o_cache);
+        o.cache_invd = Some(o_cache);
+        o
+    };
+
+    /// `case` with a GL context on the stand-in, the native cube and array
+    /// on (the caller holds the compiler through `with_native`).
+    fn on_powervr<T>(case: impl FnOnce() -> T) -> T {
+        // SAFETY: `with_native`'s guard serialises the tests; the tables
+        // are statics.
+        let ctx = unsafe {
+            osal_set_ops(&OSAL);
+            yakogl::backend::g_backend = &PVR_SHAPE;
+            yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
+            let c = yakogl::gl::context::gl_context_create(64, 64);
+            assert!(!c.is_null(), "context pool exhausted");
+            c
+        };
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(case));
+        // SAFETY: the context made above.
+        unsafe { yakogl::gl::context::gl_context_destroy(ctx) };
+        match r {
+            Ok(v) => v,
+            Err(e) => std::panic::resume_unwind(e),
+        }
+    }
+
+    fn no_error(what: &str) {
+        // SAFETY: a plain GL call.
+        let e = unsafe { glGetError() };
+        assert_eq!(e, GL_NO_ERROR, "{what}: 0x{e:x}");
+    }
+
+    fn shader(ty: GLenum, text: &str) -> GLuint {
+        let c = CString::new(text).unwrap();
+        // SAFETY: plain GL calls; one NUL-terminated source.
+        unsafe {
+            let s = glCreateShader(ty);
+            let p: [*const c_char; 1] = [c.as_ptr()];
+            glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
+            glCompileShader(s);
+            let mut ok: GLint = 0;
+            glGetShaderiv(s, GL_COMPILE_STATUS, &mut ok);
+            assert_eq!(ok, 1, "{text} did not compile");
+            s
+        }
+    }
+
+    static QUAD: [f32; 16] = [-1.0, -1.0, 0.5, 1.0, 1.0, -1.0, 0.5, 1.0, -1.0, 1.0, 0.5, 1.0, 1.0, 1.0, 0.5, 1.0];
+
+    /// A program whose fragment shader takes `textureSize` of sampler
+    /// `kind` (the shader the size checks compile), in use, sampler unit 0.
+    fn program(kind: &str, lanes: usize) {
+        // SAFETY: plain GL calls.
+        unsafe {
+            let p = glCreateProgram();
+            glAttachShader(
+                p,
+                shader(GL_VERTEX_SHADER, "#version 300 es\nin vec4 p;\nvoid main() { gl_Position = p; }\n"),
+            );
+            glAttachShader(p, shader(GL_FRAGMENT_SHADER, &source(Stage::Fragment, kind, lanes, None)));
+            glBindAttribLocation(p, 0, c"p".as_ptr());
+            glLinkProgram(p);
+            let mut ok: GLint = 0;
+            glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+            assert_eq!(ok, 1, "link failed");
+            glUseProgram(p);
+            glUniform1i(glGetUniformLocation(p, c"s".as_ptr()), 0);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, QUAD.as_ptr() as *const c_void);
+        }
+        no_error("the program");
+    }
+
+    fn draw() -> GlesTextureBind {
+        *BIND_SLOT.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        // SAFETY: plain GL call; the program and attribute were set up.
+        unsafe { glDrawArrays(GL_TRIANGLE_STRIP, 0, 4) };
+        no_error("the quad");
+        BIND_SLOT.lock().unwrap_or_else(|e| e.into_inner()).take().expect("drawn with a texture").0
+    }
+
+    const FACES: [GLenum; 6] = [
+        GL_TEXTURE_CUBE_MAP_POSITIVE_X,
+        GL_TEXTURE_CUBE_MAP_NEGATIVE_X,
+        GL_TEXTURE_CUBE_MAP_POSITIVE_Y,
+        GL_TEXTURE_CUBE_MAP_NEGATIVE_Y,
+        GL_TEXTURE_CUBE_MAP_POSITIVE_Z,
+        GL_TEXTURE_CUBE_MAP_NEGATIVE_Z,
+    ];
+
+    /// The byte every texel of level `l` holds.
+    fn mark(l: u32) -> u8 {
+        0x10 * (l as u8 + 1)
+    }
+
+    /// An immutable RGBA8 texture of `target` (a cube of `w x w`, or an
+    /// array of `w x h`, `n` layers) with `levels` levels, as dEQP's
+    /// TextureSizeCase makes it: glTexStorage, NEAREST. Level l's texels
+    /// are all `mark(l)`.
+    fn texture(target: GLenum, [w, h, n]: [u32; 3], levels: u32) {
+        let mut name = 0;
+        // SAFETY: plain GL calls; each level's pixels are a live Vec.
+        unsafe {
+            glGenTextures(1, &mut name);
+            glBindTexture(target, name);
+            if target == GL_TEXTURE_CUBE_MAP {
+                glTexStorage2D(target, levels as GLsizei, GL_RGBA8, w as GLsizei, w as GLsizei);
+            } else {
+                glTexStorage3D(target, levels as GLsizei, GL_RGBA8, w as GLsizei, h as GLsizei, n as GLsizei);
+            }
+            for l in 0..levels {
+                let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
+                let px = vec![mark(l); (lw * lw.max(lh) * n.max(1) * 4) as usize];
+                let ptr = px.as_ptr() as *const c_void;
+                let (l, lw, lh) = (l as GLint, lw as GLsizei, lh as GLsizei);
+                if target == GL_TEXTURE_CUBE_MAP {
+                    for f in FACES {
+                        glTexSubImage2D(f, l, 0, 0, lw, lw, GL_RGBA, GL_UNSIGNED_BYTE, ptr);
+                    }
+                } else {
+                    glTexSubImage3D(target, l, 0, 0, 0, lw, lh, n as GLsizei, GL_RGBA, GL_UNSIGNED_BYTE, ptr);
+                }
+            }
+            glTexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_NEAREST as GLint);
+            glTexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_NEAREST as GLint);
+        }
+        no_error("the texture");
+    }
+
+    /// The first texel's first byte of the copy a bind names.
+    fn first_byte(t: &GlesTextureBind) -> u8 {
+        // SAFETY: the stand-in's GPU addresses are host addresses
+        // (`o_gpu_alloc`), and a copy is never empty or freed.
+        unsafe { *(t.base_gpu as *const u8) }
+    }
+
+    /// The binds the draw makes for `kind` over a `levels`-level texture of
+    /// `size` at each GL_TEXTURE_BASE_LEVEL of `bases`, with the texture's
+    /// filter `min`: (base level asked, the bind, its copy's first byte).
+    fn binds(
+        target: GLenum,
+        kind: &str,
+        lanes: usize,
+        size: [u32; 3],
+        levels: u32,
+        min: GLenum,
+        bases: &[u32],
+    ) -> Vec<(u32, GlesTextureBind, u8)> {
+        with_native(true, true, true, || {
+            on_powervr(|| {
+                texture(target, size, levels);
+                program(kind, lanes);
+                // SAFETY: a plain GL call.
+                unsafe { glTexParameteri(target, GL_TEXTURE_MIN_FILTER, min as GLint) };
+                bases
+                    .iter()
+                    .map(|&b| {
+                        // SAFETY: a plain GL call.
+                        unsafe { glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, b as GLint) };
+                        let t = draw();
+                        (b, t, first_byte(&t))
+                    })
+                    .collect()
+            })
+        })
+    }
+
+    /// A row of [`KINDS`].
+    type Kind = (GLenum, &'static str, usize, u8, [u32; 3], u32);
+
+    /// The two native kinds: the GL target, the sampler, its lanes, the
+    /// copy's bind type, the texture (width, height, layers; a cube's faces
+    /// are width-square) and its level count: dEQP's "with lod base" rows
+    /// are its 128x64x32 texture, powers of two, whose levels the storage
+    /// holds (a NPOT array's storage on the PowerVR is level 0 alone, so
+    /// its one-level copy stays level 0: `gl::native_cube::one_level_base`).
+    const KINDS: [Kind; 2] = [
+        (GL_TEXTURE_CUBE_MAP, "samplerCube", 2, GLES_TEXTYPE_CUBE_TWIDDLED_PROBE, [64, 64, 6], 5),
+        (GL_TEXTURE_2D_ARRAY, "sampler2DArray", 3, GLES_TEXTYPE_2D_ARRAY_TWIDDLED, [128, 64, 5], 5),
+    ];
+
+    /// `textureSize(s, lod)` of `kind` in both stages over the descriptor of
+    /// bind `t`, for every `lod` the texture has from `base` on: level
+    /// `base + lod`'s size (GLSL ES 3.00 8.8 with ES 3.0.6 3.8.13's base
+    /// level), an array's third lane its layer count.
+    fn sizes_from(t: &GlesTextureBind, kind: &str, lanes: usize, [w, h, n]: [u32; 3], levels: u32, base: u32) {
+        let desc = yakogl::pvr::backend::texture_descriptor(t);
+        let cube = kind.contains("Cube");
+        for lod in 0..levels - base {
+            let at = |x: u32| (x >> (base + lod)).max(1);
+            let mut want = vec![at(w), at(if cube { w } else { h })];
+            if lanes == 3 {
+                want.push(n);
+            }
+            for stage in [Stage::Fragment, Stage::Vertex] {
+                let (got, _) = with_native(true, true, true, || size_of(stage, kind, lanes, &desc, lod, n, false));
+                assert_eq!(got, want, "{stage:?} {kind}: textureSize(s, {lod}) at base level {base}");
+            }
+        }
+    }
+
+    /// dEQP's texturesize cases (NEAREST, glTexStorage): the one-level copy
+    /// of a native cube or 2D array is GL_TEXTURE_BASE_LEVEL's image -- its
+    /// texels and its extent in the bind -- so `textureSize(s, lod)` is
+    /// level `base + lod`'s size. Base level 9 of a five-level immutable
+    /// texture is level 4 (ES 3.0.6 3.8.4 clamps it). Level 0's copy and
+    /// size at base level 1 and 2 was the AM62P's "Got unexpected texture
+    /// size".
+    fn a_one_level_native_copy_is_the_base_level(k: usize) {
+        let (target, kind, lanes, ty, size, levels) = KINDS[k];
+        for (asked, t, byte) in binds(target, kind, lanes, size, levels, GL_NEAREST, &[0, 1, 2, 9]) {
+            let base = asked.min(levels - 1);
+            let [w, h, _] = size;
+            let h = if target == GL_TEXTURE_CUBE_MAP { w } else { h };
+            assert_eq!(t.type_, ty, "{kind}: the native copy");
+            assert_eq!(
+                (t.width, t.height, t.stride_texels),
+                ((w >> base).max(1), (h >> base).max(1), (w >> base).max(1)),
+                "{kind}: the bind's extent at base level {asked}"
+            );
+            assert_eq!(byte, mark(base), "{kind}: the copy's texels at base level {asked}");
+            sizes_from(&t, kind, lanes, size, levels, base);
+        }
+    }
+
+    #[test]
+    fn a_one_level_native_cube_copy_is_the_base_level() {
+        a_one_level_native_copy_is_the_base_level(0);
+    }
+
+    #[test]
+    fn a_one_level_native_array_copy_is_the_base_level() {
+        a_one_level_native_copy_is_the_base_level(1);
+    }
+
+    /// Under a mipmap filter nothing moved: the copy is the whole chain from
+    /// level 0, the bind level 0's extent, and the backend's image word
+    /// names the base level, which the compiled `textureSize` adds.
+    #[test]
+    fn a_chain_native_copy_still_starts_at_level_0() {
+        for (target, kind, lanes, ty, size, levels) in KINDS {
+            for (base, t, byte) in binds(target, kind, lanes, size, levels, GL_NEAREST_MIPMAP_NEAREST, &[0, 1, 2]) {
+                let [w, h, _] = size;
+                let h = if target == GL_TEXTURE_CUBE_MAP { w } else { h };
+                assert_eq!(t.type_, ty, "{kind}: the native copy");
+                assert_eq!((t.width, t.height, t.base_level), (w, h, base as u8), "{kind}: level 0's extent");
+                assert_eq!(byte, mark(0), "{kind}: the chain's copy starts at level 0");
+                sizes_from(&t, kind, lanes, size, levels, base);
+            }
+        }
+    }
+
+    /// The table the other tests size is the one these kinds come from.
+    #[test]
+    fn the_native_kinds_are_the_tables() {
+        let d = dims(Size { w: 64, h: 64, n: 6, levels: 1, mip: false });
+        for (_, kind, lanes, ty, _, _) in KINDS {
+            let row = d.iter().find(|r| r.kinds[0] == kind).expect("a row");
+            assert_eq!((row.lanes, row.native.as_ref().map(|n| n.0.type_)), (lanes, Some(ty)), "{kind}");
+        }
     }
 }

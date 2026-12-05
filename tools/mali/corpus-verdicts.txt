@@ -17,7 +17,7 @@ tools/shaders/es100/branchlane.frag: ok
 tools/shaders/es100/branchquad.frag: ok
 tools/shaders/es100/clipping.frag: ok
 tools/shaders/es100/clipping.vert: ok
-tools/shaders/es100/cond_complex.frag: Valhall: an integer or boolean value is not lowered yet
+tools/shaders/es100/cond_complex.frag: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 tools/shaders/es100/cond_sequence.frag: Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet
 tools/shaders/es100/contloops.frag: Valhall: a break or continue behind a run-time condition in a loop a mediump fragment shader unrolls (Mesa's ladder of fp16 selects) is not lowered yet
 tools/shaders/es100/cubebias.frag: ok
@@ -33,7 +33,7 @@ tools/shaders/es100/discard_dynloop.frag: Valhall: a discard other than a highp 
 tools/shaders/es100/discard_dynloop.vert: ok
 tools/shaders/es100/dynidx.frag: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
 tools/shaders/es100/dynidx.vert: ok
-tools/shaders/es100/dynidx_loop.frag: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet
+tools/shaders/es100/dynidx_loop.frag: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
 tools/shaders/es100/dynvec4.frag: Valhall: a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform, is not lowered yet
 tools/shaders/es100/equirect.frag: ok
 tools/shaders/es100/f2b.frag: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
@@ -60,14 +60,14 @@ tools/shaders/es100/int_div.frag: Valhall: arithmetic other than +, -, * and a d
 tools/shaders/es100/intlit.frag: ok
 tools/shaders/es100/ioswap.vert: ok
 tools/shaders/es100/light_amount.frag: ok
-tools/shaders/es100/light_amount_0_16.vert: Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet
-tools/shaders/es100/light_amount_2_2.vert: Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet
-tools/shaders/es100/loop_full.frag: Valhall: an integer or boolean value is not lowered yet
+tools/shaders/es100/light_amount_0_16.vert: Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet
+tools/shaders/es100/light_amount_2_2.vert: ok
+tools/shaders/es100/loop_full.frag: Valhall: a break or continue behind a run-time condition in a loop a mediump fragment shader unrolls (Mesa's ladder of fp16 selects) is not lowered yet
 tools/shaders/es100/loop_nested.dowhile.frag: Valhall: control flow (if, a loop, a return before the end) is not lowered yet
 tools/shaders/es100/loop_nested.frag: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet
 tools/shaders/es100/loop_nested.vert: Valhall: a loop in a vertex shader is not lowered yet
 tools/shaders/es100/loop_nested.while.frag: Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet
-tools/shaders/es100/loop_uniform.dowhile.vert: Valhall: a vertex shader uniform that is not highp (Mesa's fp16 uniform), other than a float, vec2, vec3, vec4 or mat4 that is neither an array nor a struct member, is not lowered yet
+tools/shaders/es100/loop_uniform.dowhile.vert: ok
 tools/shaders/es100/loop_uniform.frag: ok
 tools/shaders/es100/loopcarry.frag: ok
 tools/shaders/es100/matattr.frag: ok
@@ -87,25 +87,25 @@ tools/shaders/es100/rasterization.frag: ok
 tools/shaders/es100/rasterization.vert: ok
 tools/shaders/es100/ret_dynloop_never.frag: Valhall: a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside, is not lowered yet
 tools/shaders/es100/ret_nested.frag: ok
-tools/shaders/es100/ret_nested.vert: Valhall: a loop in a vertex shader is not lowered yet
+tools/shaders/es100/ret_nested.vert: ok
 tools/shaders/es100/selects.frag: ok
 tools/shaders/es100/sharedint.frag: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
-tools/shaders/es100/sharedint.vert: Valhall: a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet
+tools/shaders/es100/sharedint.vert: ok
 tools/shaders/es100/swizzled_broadcast.frag: ok
 tools/shaders/es100/texbranch.frag: ok
 tools/shaders/es100/texfill.vert: ok
 tools/shaders/es100/textured.frag: ok
 tools/shaders/es100/textured.vert: ok
 tools/shaders/es100/tmparr_const.frag: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
-tools/shaders/es100/tmparr_const.vert: Valhall: a uniform other than a float, vec2, vec3, vec4 or mat4 is not lowered yet
+tools/shaders/es100/tmparr_const.vert: ok
 tools/shaders/es100/transc.frag: ok
-tools/shaders/es100/tri_discard.frag: Valhall: an integer or boolean value is not lowered yet
+tools/shaders/es100/tri_discard.frag: Valhall: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's) is not lowered yet
 tools/shaders/es100/tri_discard.vert: ok
 tools/shaders/es100/tri_fragcoord.frag: ok
 tools/shaders/es100/tri_fragcoord.vert: ok
 tools/shaders/es100/tri_if.frag: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet
 tools/shaders/es100/tri_if.vert: ok
-tools/shaders/es100/tri_int.frag: Valhall: an integer or boolean value is not lowered yet
+tools/shaders/es100/tri_int.frag: Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet
 tools/shaders/es100/tri_int.vert: ok
 tools/shaders/es100/unibranch.frag: ok
 tools/shaders/es100/uniform_idx.frag: Valhall: a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform, is not lowered yet
@@ -118,7 +118,7 @@ tools/shaders/es100/uniidx_f.vert: ok
 tools/shaders/es100/uniidx_g.frag: ok
 tools/shaders/es100/uniidx_h.frag: ok
 tools/shaders/es100/uniidx_i.frag: ok
-tools/shaders/es100/uniidx_j.frag: Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet
+tools/shaders/es100/uniidx_j.frag: ok
 tools/shaders/es100/utri.frag: ok
 tools/shaders/es100/utri.vert: ok
 tools/shaders/es100/va.frag: ok
@@ -169,7 +169,7 @@ tools/shaders/es300/texfetch.frag: Valhall: a texture look-up other than texture
 tools/shaders/es300/texoffset.frag: Valhall: three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree) is not lowered yet
 tools/shaders/es300/texsize.frag: ok
 tools/shaders/es300/tmpidx.frag: ok
-tools/shaders/es300/uniidx.frag: Valhall: a uniform array is not lowered yet
+tools/shaders/es300/uniidx.frag: Valhall: a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform, is not lowered yet
 tools/shaders/es300/uniloop.frag: ok
 tools/shaders/es300/uops.frag: Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet
 tools/shaders/es300/vcolor.frag: ok
@@ -300,6 +300,7 @@ tools/shaders/internal/es/clear.frag: ok
 tools/shaders/internal/es/fbload.frag: ok
 tools/shaders/internal/es/fbload_int.frag: ok
 tools/shaders/internal/es/mipgen.frag: ok
+tools/shaders/internal/es/mipgen3.frag: Valhall: an if whose condition is not a comparison (a constant, a boolean operator) is not lowered yet
 tools/shaders/internal/es/quad.vert: ok
 tools/shaders/internal/fbload.frag: front end: Rejected { line: 1, tok: "#version", msg: "desktop GLSL source; this is an OpenGL ES compiler" }
 tools/shaders/internal/fbload.vert: front end: Rejected { line: 1, tok: "#version", msg: "desktop GLSL source; this is an OpenGL ES compiler" }

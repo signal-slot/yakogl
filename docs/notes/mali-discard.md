@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): `discard`, the frame side and the compiler side
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `bc17288cb`, `a52638c5`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Date 2026-10-22, tip `bc17288cb`. Plan #152 item `notes-discard`, for step S6
 of issue #31 (`gh` was not run; the scope is `driver/docs/nanopc-t6-mali.md`,
 "The general lowering (approved 2026-10-19)"). It is a reading of Mesa

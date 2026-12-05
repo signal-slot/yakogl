@@ -62,20 +62,10 @@ pub fn unsupported(d: &GlesDraw) -> Option<Refusal> {
     if d.alpha_to_coverage {
         return Some("alpha-to-coverage is not implemented");
     }
-    /* glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (ES 3.0 4.2.1): the
-     * list starts at attachment 1 (`out_shift`), and the job's RT k is
-     * `targets[k]`. A clear has no fragment outputs: the TLB clear and the
-     * clear quad (`clear_mrt`, one output per RT of the job) both address
-     * the RTs in that order, so a shifted clear reaches the right
-     * attachments. A draw's shader writes output i to RT i (Mesa's mapping,
-     * draw buffer i is RT i), so its output 1 would reach RT 0.
-     * [`draw_buffer_order`] gives the draw with its RTs in draw-buffer order
-     * (out_shift 0, so this does not refuse it); until the back end's
-     * `draw_call` applies it, the draw is refused rather than drawn with the
-     * wrong output (review R-09). */
-    if d.targets[0].out_shift != 0 && d.index_count != 0 {
-        return Some("draw buffer 0 is GL_NONE while a later draw buffer is written");
-    }
+    /* glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (ES 3.0 4.2.1,
+     * review R-09) is not refused: the back end's `draw_call` puts the
+     * job's RTs in draw-buffer order first ([`draw_buffer_order`]), so the
+     * shader's output i reaches draw buffer i. */
     /* the GL core's second index list of one draw (`index_count2`): not
      * recorded here; a clear has none */
     if d.index_count != 0 && d.index_count2 != 0 {
@@ -729,7 +719,21 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
     }
 
     if d.blend {
-        let dst_alpha_one = d.target_alpha_bits == 0;
+        /* `target_alpha_bits` is target 0's. A target 0 that does not blend
+         * (an integer one beside a blended target: draw.rs
+         * `draw_blends_a_target`) says nothing of the alpha the one
+         * BLEND_CFG's DST_ALPHA factors read in the RTs that blend, and the
+         * job state carries no other target's alpha width: such factors are
+         * refused by name, the others need none. */
+        let rt0_blends = rt_blendable(d, 0);
+        let reads_dst_alpha = |x: u8| blend_factor(x as u32, true) != blend_factor(x as u32, false);
+        if !rt0_blends
+            && [d.blend_src_rgb, d.blend_dst_rgb, d.blend_src_alpha, d.blend_dst_alpha].into_iter().any(reads_dst_alpha)
+        {
+            return Err("a blend factor reading the destination alpha with target 0 not blending (its alpha \
+                        width is target 0's, not the blended targets')");
+        }
+        let dst_alpha_one = rt0_blends && d.target_alpha_bits == 0;
         let f = |x: u8| blend_factor(x as u32, dst_alpha_one).ok_or("an unknown blend factor");
         if d.blend_eq_rgb as u32 > SHC_BLEND_MAX || d.blend_eq_alpha as u32 > SHC_BLEND_MAX {
             return Err("an unknown blend equation");
@@ -745,6 +749,7 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
         st.alpha_dst = f(d.blend_dst_alpha)?;
     }
     st.colormask = if d.color_write { (d.color_mask & 0xf) as u32 } else { 0 };
+    let app_mask = st.colormask;
     /* A format with no alpha (GL_RGB, GL_RGB565) is stored as RGBA8 and reads
      * alpha 1 (ES 2.0 4.3.1); the GL core samples and reads that storage
      * as RGBA8, so the stored alpha must BE 1. The job loads it as 1
@@ -766,6 +771,16 @@ pub fn job_state(d: &GlesDraw) -> Result<V3dJobState, Refusal> {
         st.rt_colormask = (1..GLES_MAX_TARGETS)
             .map(|k| u32::from(d.target_color_mask[k] & 0xf) << (4 * (k - 1)))
             .fold(0, |a, m| a | m);
+    } else if st.colormask != app_mask && d.num_targets >= 2 {
+        /* The alpha rule above is target 0's: `target_alpha_bits` is its
+         * width, not the other targets'. Without a mask of their own
+         * COLOR_WRITE_MASKS gives RT 1..3 RT 0's nibble (v3d_job.c), so an
+         * RG32I or RG8I target 0 used to take the alpha writes of an RGBA
+         * target 1..3 away too (dEQP-GLES3 fragment_out.random.11, 27, 31,
+         * 43, 64: "Image comparison failed" on the Pi 4). RT 1..3 keep the
+         * application's mask, as the per-target masks above do. */
+        st.rt_colormask_own = true;
+        st.rt_colormask = (1..GLES_MAX_TARGETS).fold(0, |a, k| a | app_mask << (4 * (k - 1)));
     }
     rt_masks(d, &mut st);
     st.blend_color_f16 = d.blend_color.map(f32_to_f16);
@@ -1105,6 +1120,32 @@ mod tests {
         assert!(!st.blend_enabled && !st.rt_blend_own);
     }
 
+    /// An integer target 0 beside a blended RGBA8 target 1 (draw.rs
+    /// `draw_blends_a_target`): RT 1 alone blends; a factor reading the
+    /// destination alpha is refused by name (target 0's alpha width is not
+    /// the blended target's).
+    #[test]
+    fn an_integer_target_0_leaves_target_1_blending() {
+        let mut d = draw();
+        d.blend = true;
+        (d.blend_src_rgb, d.blend_dst_rgb, d.blend_src_alpha, d.blend_dst_alpha) =
+            (SHC_BF_SRC_ALPHA as u8, SHC_BF_INV_SRC_ALPHA as u8, 1, 1);
+        d.target_format = GLES_SURF_RGBA8I;
+        d.target_alpha_bits = 0;
+        let t = |gpu, format| GlesDrawTarget { gpu, w: 64, h: 64, format, out_shift: 0 };
+        d.targets[0] = t(d.target_gpu, d.target_format);
+        d.targets[1] = t(0x0200_0000, GLES_SURF_RGBA8888);
+        d.num_targets = 2;
+        let st = job_state(&d).unwrap();
+        assert!(st.blend_enabled);
+        assert_eq!((st.rt_blend_own, st.rt_blend_mask), (true, 0b0010), "RT 1 blends, integer RT 0 does not");
+        assert_eq!((st.rgb_src, st.rgb_dst), (V3D_BLEND_FACTOR_SRC_ALPHA, V3D_BLEND_FACTOR_INV_SRC_ALPHA));
+        for f in [SHC_BF_DST_ALPHA, SHC_BF_INV_DST_ALPHA, SHC_BF_SRC_ALPHA_SATURATE] {
+            d.blend_src_rgb = f as u8;
+            assert!(job_state(&d).is_err(), "factor {f:#x} reads RT 1's alpha: refused");
+        }
+    }
+
     #[test]
     fn depth_off_is_always_and_no_write() {
         let mut d = draw();
@@ -1170,26 +1211,25 @@ mod tests {
     }
 
     /// glDrawBuffers({GL_NONE, GL_COLOR_ATTACHMENT1}) (review R-09): the GL
-    /// core's list starts at attachment 1 (`out_shift` 1), and the job reads
-    /// output 0 into RT 0, so the draw is refused; no shift is not. A clear
-    /// of the same list (no index count, no fragment outputs) is not
-    /// refused: its RTs are the list's targets in order.
+    /// core's list starts at attachment 1 (`out_shift` 1). Neither the draw
+    /// nor a clear of it is refused: the back end draws it in draw-buffer
+    /// order ([`draw_buffer_order`]), which is not refused either.
     #[test]
-    fn a_draw_whose_draw_buffer_0_is_none_is_unsupported() {
+    fn a_draw_whose_draw_buffer_0_is_none_is_supported() {
         let mut d = GlesDraw::ZERO;
         d.target_gpu = 0x2000;
         d.num_targets = 1;
         d.index_count = 3;
         d.targets[0] = GlesDrawTarget { gpu: 0x2000, w: 8, h: 8, format: GLES_SURF_RGBA8888, out_shift: 1 };
-        assert_eq!(unsupported(&d), Some("draw buffer 0 is GL_NONE while a later draw buffer is written"));
+        assert_eq!(unsupported(&d), None, "a shifted draw is drawn");
         d.targets[0].out_shift = 0;
         assert_eq!(unsupported(&d), None);
         (d.targets[0].out_shift, d.index_count, d.do_clear) = (1, 0, true);
         assert_eq!(unsupported(&d), None, "a shifted clear is drawn");
-        /* the same draw in draw-buffer order is not refused */
+        /* the same draw in draw-buffer order */
         (d.targets[0].out_shift, d.index_count, d.do_clear) = (1, 3, false);
         let r = draw_buffer_order(&d).expect("a shifted list moves");
-        assert_eq!(unsupported(&r), None);
+        assert_eq!((refusal(&r), unsupported(&r)), (None, None));
     }
 
     /// [`draw_buffer_order`]: RT n is draw buffer n. {NONE, ATT1, NONE,
@@ -1210,7 +1250,7 @@ mod tests {
         d.per_target_mask = true;
         d.target_color_mask = [0xf, 0, 0x3, 0];
         d.clear_target_mask = 0b100;
-        assert_eq!(unsupported(&d), Some("draw buffer 0 is GL_NONE while a later draw buffer is written"));
+        assert_eq!(unsupported(&d), None, "the back end orders it, not refuses it");
 
         let r = draw_buffer_order(&d).expect("a shifted list moves");
         let gpus: Vec<u64> = r.targets.iter().map(|t| t.gpu).collect();

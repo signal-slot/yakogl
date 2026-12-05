@@ -208,10 +208,12 @@ const BASE_SAMPLED_TEXFMTS: u64 = texfmts(&[
 /// `smp` without `fcnorm`); the other integer sampler dimensions are refused
 /// by name at compile time.
 ///
-/// Not `GLES_TEXFMT_RGB10A2`, which the descriptor decodes too: a texture of
-/// that class is no render target and has no glGenerateMipmap in the GL core
-/// (docs/es3/sized-formats.md), and ES 3.0 makes GL_RGB10_A2 both, so it
-/// stays in RGBA8 (two bits lost) until the PowerVR renders the class.
+/// `GLES_TEXFMT_RGB10A2` is the descriptor's A2R10B10G10 UNORM (Mesa's
+/// `FORMAT(R10G10B10A2_UNORM, A2R10B10G10, F16)`, pvr_arch_formats.c:223),
+/// and its bit makes [`rt_format_drawable`] hand `GLES_SURF_RGB10_A2` over:
+/// the PowerVR renders it through the PBE's A2R10B10G10 pack over F16
+/// halves (`pvr::backend::rt_class`, docs/es3/pvr-formats.md 10.1), and the
+/// GL core's box filter makes its glGenerateMipmap levels field by field.
 pub const PVR_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
     | texfmts(&[
         GLES_TEXFMT_SRGB8_A8,
@@ -219,6 +221,7 @@ pub const PVR_SAMPLED_TEXFMTS: u64 = BASE_SAMPLED_TEXFMTS
         GLES_TEXFMT_ETC2_SRGB_RGBA,
         GLES_TEXFMT_R11G11B10F,
         GLES_TEXFMT_RGB9E5,
+        GLES_TEXFMT_RGB10A2,
         GLES_TEXFMT_RGB10A2UI,
         GLES_TEXFMT_RGBA8_SNORM,
         GLES_TEXFMT_RGBA8UI,
@@ -887,11 +890,15 @@ pub const GLES_MAX_TARGETS: usize = 4;
 /// ([`draw_targets`]). The GL core's arrays hold [`GLES_MAX_TARGETS`]; a
 /// back end that writes fewer keeps the points past its count unnamed, so
 /// nothing is advertised that it cannot draw. ES 3.0 asks for 4 (Table
-/// 6.34); all three stay at 3 until their own half lands:
+/// 6.34); the GC7000 and the V3D stay at 3 until their own half lands:
 ///
-/// - PowerVR: the end-of-tile programs and the kick's PBE words exist for
-///   three targets (`PVR_RENDER_MAX_RT`, driver/src/pvr_render.h); a fourth
-///   needs its PBE state per render target (docs/es3/pvr-formats.md).
+/// - PowerVR: four in the ES 3.0 report: four end-of-tile pairs and four
+///   PBE states (`PVR_RENDER_MAX_RT`, driver/src/pvr_render.h;
+///   `pvr::backend::eot_four_rt`), the pixel's four output registers shared
+///   by the targets (`pvr::mrt_layout`; a list past them is refused by
+///   name, docs/notes/pvr-mrt4-budget.md). Three in the ES 2.0 report
+///   (`report-es2`): GL_MAX_COLOR_ATTACHMENTS_NV and the three end-of-tile
+///   pairs of every dEQP-GLES2 run stay as they were.
 /// - GC7000: the PE has four render targets (etnaviv `num_rts`) and
 ///   `vivante::backend::mrt_targets` takes four, but no board has drawn four.
 /// - V3D: the TLB takes targets 0-3 and the compiler writes four
@@ -909,7 +916,11 @@ pub const DRAW_TARGETS: usize = {
     }
     #[cfg(feature = "gpu-powervr")]
     {
-        3
+        if cfg!(feature = "report-es2") {
+            3
+        } else {
+            4
+        }
     }
     #[cfg(feature = "gpu-mali")]
     {
@@ -925,12 +936,26 @@ const _: () = assert!(DRAW_TARGETS >= 1 && DRAW_TARGETS <= GLES_MAX_TARGETS);
 #[cfg(feature = "host-test")]
 pub static HOST_DRAW_TARGETS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 
+/// A `test-knobs` build's runtime override of [`DRAW_TARGETS`] (0: not set;
+/// at most [`GLES_MAX_TARGETS`]), set by a GPU's `*_debug_set_draw_targets`
+/// (PowerVR: `pvr_debug_set_draw_targets`, docs/notes/mrt4-deqp-cases.md).
+#[cfg(feature = "test-knobs")]
+pub static KNOB_DRAW_TARGETS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
 /// The colour targets one draw of this build's back end writes:
-/// [`DRAW_TARGETS`], or a host test's [`HOST_DRAW_TARGETS`].
+/// [`DRAW_TARGETS`], a host test's [`HOST_DRAW_TARGETS`], or a `test-knobs`
+/// build's [`KNOB_DRAW_TARGETS`] (the host stand-in wins).
 pub fn draw_targets() -> usize {
     #[cfg(feature = "host-test")]
     {
         let n = HOST_DRAW_TARGETS.load(core::sync::atomic::Ordering::Relaxed) as usize;
+        if n != 0 {
+            return n.min(GLES_MAX_TARGETS);
+        }
+    }
+    #[cfg(feature = "test-knobs")]
+    {
+        let n = KNOB_DRAW_TARGETS.load(core::sync::atomic::Ordering::Relaxed) as usize;
         if n != 0 {
             return n.min(GLES_MAX_TARGETS);
         }
@@ -1013,6 +1038,12 @@ pub struct GlesTextureBind {
     pub base_level: u8,
     /// Images in the stack: 6 for a cube, 1 for plain 2D.
     pub layers: u16,
+    /// 1: [`min_lod`](Self::min_lod) and [`max_lod`](Self::max_lod) hold
+    /// GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD; 0: GL's defaults (-1000,
+    /// 1000), which a zeroed bind keeps. Offset 6, what was padding; read
+    /// and written through [`lod_range`](Self::lod_range) and
+    /// [`set_lod_range`](Self::set_lod_range).
+    pub lod_set: u8,
     pub base_gpu: u64,
     pub width: u32,
     pub height: u32,
@@ -1090,6 +1121,21 @@ pub struct GlesTextureBind {
     /// a swizzle), as Mesa composes a view's swizzle with the format's
     /// (`util_format_compose_swizzles`). All zero is the identity.
     pub swizzle: [u8; 4],
+    /// GL_TEXTURE_MIN_LOD under [`lod_set`](Self::lod_set): the sampler
+    /// object's when one is bound to the unit, else the texture's (ES 3.0.6
+    /// 3.8.2), in 1/[`LOD_ONE`](Self::LOD_ONE) of a level, rounded down and
+    /// saturated to +-127 levels (offset 68, what was padding). A level
+    /// past the 15th or a LOD below 0 clamps the same as GL's value; the
+    /// PowerVR's u4.6 clamp reads the same 1/64 steps.
+    pub min_lod: i16,
+    /// GL_TEXTURE_MAX_LOD, as [`min_lod`](Self::min_lod) (offset 70).
+    ///
+    /// GL_TEXTURE_MAX_LEVEL has no field: [`mip_levels`](Self::mip_levels)
+    /// counts the levels from level 0 up to it already
+    /// (`gl::draw::sampling_fields`), and [`base_level`](Self::base_level)
+    /// is the effective GL_TEXTURE_BASE_LEVEL. A backend that applies none
+    /// of them samples from level 0 as before.
+    pub max_lod: i16,
 }
 
 /// GL's texture wrap modes, one per axis. The values are GL's three modes,
@@ -1174,7 +1220,46 @@ impl GlesTextureBind {
         depth_id: 0,
         cpu: core::ptr::null(),
         swizzle: [GLES_SWIZZLE_SAME; 4],
+        lod_set: 0,
+        min_lod: 0,
+        max_lod: 0,
     };
+
+    /// One level in [`min_lod`](Self::min_lod) and
+    /// [`max_lod`](Self::max_lod).
+    pub const LOD_ONE: f32 = 256.0;
+
+    /// GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD of this bind: GL's defaults
+    /// (-1000, 1000) unless [`lod_set`](Self::lod_set).
+    pub fn lod_range(&self) -> (f32, f32) {
+        if self.lod_set == 0 {
+            return (-1000.0, 1000.0);
+        }
+        (f32::from(self.min_lod) / Self::LOD_ONE, f32::from(self.max_lod) / Self::LOD_ONE)
+    }
+
+    /// Store GL_TEXTURE_MIN_LOD and GL_TEXTURE_MAX_LOD (any floats GL
+    /// accepted): in 1/[`LOD_ONE`](Self::LOD_ONE) of a level, rounded down,
+    /// saturated to +-127 levels, a NaN 0.
+    pub fn set_lod_range(&mut self, min: f32, max: f32) {
+        fn fixed(v: f32) -> i16 {
+            if v.is_nan() {
+                return 0;
+            }
+            /* rounded down without f32::floor, which core lacks (the
+             * library is no_std): `as` truncates toward zero, so a
+             * negative value with a fraction steps one further down.
+             * +-127 levels is +-32512, inside i16. */
+            let x = v.clamp(-127.0, 127.0) * GlesTextureBind::LOD_ONE;
+            let t = x as i16;
+            if f32::from(t) > x {
+                t - 1
+            } else {
+                t
+            }
+        }
+        (self.lod_set, self.min_lod, self.max_lod) = (1, fixed(min), fixed(max));
+    }
 }
 
 /// `struct gles_draw`: the fully resolved draw the backend renders. Field
@@ -1426,6 +1511,27 @@ pub struct GlesDraw {
     pub depth_texels: *const f32,
     /// Floats a row of [`GlesDraw::depth_texels`] (at least `ds_w`).
     pub depth_texels_pitch: u32,
+    /// The GL object of the frame's own colour target (`targets[0]`, the
+    /// `target_*` image): `ds_object_id(rb.serial, false)` for a
+    /// renderbuffer attachment, the [`GlesDraw::depth_id`] form. 0 for the
+    /// window, a texture, an EGLImage renderbuffer and no colour target: the
+    /// back end's own surface rule applies (docs/notes/es3-msaa-renderbuffers.md
+    /// (b)5). A back end keys what it keeps for the attachment, the samples
+    /// of a 4x renderbuffer above all, by `(target_id, target_gen)`, never by
+    /// the address: a freed `rb.mem` can come back at the same address and
+    /// size. [`attachment_gone`] names the same id when the contents go.
+    /// Sits in what was tail padding.
+    pub target_id: u32,
+    /// The storage generation of `target_id` (`GlRenderbuffer::storage_gen`,
+    /// moved by every glRenderbufferStorage*): another generation is new
+    /// storage whose old samples must not be loaded. 0 with `target_id` 0.
+    pub target_gen: u32,
+    /// `target_id` / `target_gen` of each `targets[k]` (`[0]` is
+    /// `target_id`/`target_gen`; 0 for a slot with no renderbuffer, a
+    /// GL_NONE draw buffer and past `num_targets`): for a back end that keeps
+    /// the samples of several 4x colour attachments of one draw (the V3D).
+    pub target_ids: [u32; GLES_MAX_TARGETS],
+    pub target_gens: [u32; GLES_MAX_TARGETS],
 }
 
 /// Attachment 0's row pitch in pixels: [`GlesDraw::target_pitch`], else the
@@ -1541,6 +1647,10 @@ impl GlesDraw {
         target_cpu: core::ptr::null_mut(),
         depth_texels: core::ptr::null(),
         depth_texels_pitch: 0,
+        target_id: 0,
+        target_gen: 0,
+        target_ids: [0; GLES_MAX_TARGETS],
+        target_gens: [0; GLES_MAX_TARGETS],
     };
 }
 
@@ -1796,10 +1906,20 @@ pub static mut g_backend: *const YakoglBackend = &crate::pvr::backend::yakogl_ba
 #[no_mangle]
 pub static mut g_backend: *const YakoglBackend = &crate::vivante::backend::yakogl_backend_vivante;
 
+/// The V3D table a `gpu-v3d` build links as `g_backend`: the Raspberry Pi
+/// 4's 4.2 table, or with `gpu-v3d71` (which implies `gpu-v3d`) the Pi 5's
+/// 7.1 table (docs/notes/v3d71-gl-table.md section 4). Also in a host-test
+/// build, where `g_backend` starts null, so a test can see the pick.
+#[cfg(all(feature = "gpu-v3d", not(feature = "gpu-v3d71")))]
+pub use crate::v3d::backend::yakogl_backend_v3d as v3d_table;
+/// The V3D table a `gpu-v3d` build links as `g_backend`; see above.
+#[cfg(feature = "gpu-v3d71")]
+pub use crate::v3d::table71::yakogl_backend_v3d71 as v3d_table;
+
 /// The GPU backend of this build; see above.
 #[cfg(all(not(feature = "host-test"), feature = "gpu-v3d"))]
 #[no_mangle]
-pub static mut g_backend: *const YakoglBackend = &crate::v3d::backend::yakogl_backend_v3d;
+pub static mut g_backend: *const YakoglBackend = &v3d_table;
 
 /// The GPU backend of this build; see above.
 #[cfg(all(not(feature = "host-test"), feature = "gpu-mali"))]
@@ -2034,11 +2154,20 @@ pub fn narrow_la_texels() -> bool {
 /// `id` holds stored depth of that size, single-sampled. The PowerVR's
 /// (`pvr_depth_sampled`): yes when the buffer owned by `id` holds depth a
 /// submitted kick stored, single-sampled, at that size; the TPU reads the
-/// ISP's packed D24S8 as X8U24 (docs/notes/pvr-depth-sample.md). The GC7000
-/// and the Mali keep the CPU resolve (their texture units are not known to
-/// read their depth layouts, `gl::texture::resolve_depth`); the GC7000's
-/// answer is yes only while gl_test's `dtpu` experiment sets its test knob
-/// (`vivante::depth_sample`, docs/notes/gc-depth-sample.md). Not an entry of
+/// ISP's packed D24S8 as X8U24 (docs/notes/pvr-depth-sample.md). The
+/// Mali's (`mali_depth_sampled`): yes when the attachment pair's linear
+/// D24S8 buffer holds the depth a submitted frame stored, at that size, on
+/// a row stride its texture unit reads; the draw's texture reads it as
+/// Z24X8 UNORM, as panfrost samples a depth resource and as the Mali's own
+/// depth preload reads the same buffer. The GC7000 answers yes for a Live,
+/// row-linear depth plane that covers the texture
+/// (`vivante::depth_sample::gc_depth_sampled`): its product default, dtpu
+/// mode 4, samples the surface in place as D24X8 behind a texture-cache
+/// flush (gl_test `dtpu` verdict code 3 with check 7 failing, measured on the
+/// Armadillo-X2; docs/notes/gc-depth-sample-wire.md). Its test knob also
+/// selects mode 0 (the CPU resolve), modes 1 and 2 (in place, no flush) and
+/// mode 3 (an RS copy the backend records before the draw, outcome (b).1).
+/// Not an entry of
 /// the table: the backends with an answer are named here, as
 /// `DEPTH_ONLY_TARGETS` and `narrow_la_texels` name theirs, and the host
 /// tests' mock tables (`testutil`) keep the resolve. Each answers only
@@ -2059,7 +2188,11 @@ pub fn samples_rendered_depth(id: u32, w: u32, h: u32) -> bool {
     {
         crate::vivante::depth_sample::gc_depth_sampled(id, w, h)
     }
-    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante")))]
+    #[cfg(feature = "gpu-mali")]
+    {
+        crate::mali::backend::mali_depth_sampled(id, w, h)
+    }
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-mali")))]
     {
         let _ = (id, w, h);
         false
@@ -2094,14 +2227,18 @@ pub fn defers_depth_storage() -> bool {
 /// describes on the CPU: a backend that left level 0 of a render target in
 /// its own image writes it into the storage first. The V3D's lazy raster
 /// store (`v3d_storage_current`, docs/notes/v3d-lazy-raster.md): its jobs
-/// store a sampled render target's render image alone. Not an entry of the
-/// table, as [`samples_rendered_depth`] is not: the one backend with work
-/// to do is named here, and it does nothing unless it is initialised (the
-/// mock tables of the host tests never initialise it).
+/// store a sampled render target's render image alone. The GC's lazy TILED
+/// shadow (`vivante::storage`, W10; nothing makes one yet) is written back
+/// by its resolve engine. Not an entry of the table, as
+/// [`samples_rendered_depth`] is not: the backends with work to do are named
+/// here, and each does nothing unless it is initialised and holds such an
+/// image (the mock tables of the host tests never initialise one).
 pub fn storage_current(b: &GlesTextureBind) {
     #[cfg(feature = "gpu-v3d")]
     crate::v3d::backend::v3d_storage_current(b);
-    #[cfg(not(feature = "gpu-v3d"))]
+    #[cfg(feature = "gpu-vivante")]
+    crate::vivante::storage::gc_storage_current(b);
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-vivante")))]
     let _ = b;
 }
 
@@ -2206,6 +2343,12 @@ pub fn texture_released(base_gpu: u64, bytes: u64) {
 /// and when a surface is destroyed. A backend never learns this any other
 /// way, and keeps a buffer that holds contents until it does: ES 2.0 4.4.3
 /// keeps a renderbuffer's image across framebuffer switches.
+///
+/// The same id names a colour renderbuffer ([`GlesDraw::target_id`]): what
+/// the backend keeps for it, the samples of a 4x renderbuffer, goes too
+/// (docs/notes/es3-msaa-renderbuffers.md (b)6). For a multisample
+/// renderbuffer the GL core also calls it on a whole-attachment
+/// glInvalidateFramebuffer (not glInvalidateSubFramebuffer).
 pub fn attachment_gone(id: u32) {
     if let Some(f) = table().and_then(|t| t.attachment_gone) {
         // SAFETY: a static table's entry, called with a plain value.

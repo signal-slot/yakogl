@@ -37,8 +37,8 @@
 //!   back end then does with them is not run here (see the report).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_scissor
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_scissor
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_scissor
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_scissor
 //! ```
 //!
 //! The file compiles to nothing under report-es2 (three draw buffers).
@@ -47,6 +47,7 @@
     feature = "host-test",
     feature = "shaderc-online",
     any(feature = "gpu-v3d", feature = "gpu-powervr"),
+    feature = "test-knobs",
     not(feature = "report-es2"),
     target_os = "linux",
     any(target_arch = "x86_64", target_arch = "aarch64")
@@ -55,7 +56,6 @@
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
 use yakogl::gl::buffer::glBindBuffer;
@@ -109,6 +109,20 @@ fn bytes(c: [f32; 4]) -> Px {
 }
 
 /// The back end under test and its fakes.
+/// THE one write of the draw-target count in this file: the build's test
+/// knob (`v3d_debug_set_draw_targets` / `pvr_debug_set_draw_targets`, needs
+/// `test-knobs`; 0 restores the build's default). A build with neither GPU
+/// feature keeps the `backend::HOST_DRAW_TARGETS` stand-in.
+#[allow(dead_code)]
+fn set_draw_targets(n: u8) {
+    #[cfg(feature = "gpu-v3d")]
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(i32::from(n));
+    #[cfg(all(feature = "gpu-powervr", not(feature = "gpu-v3d")))]
+    yakogl::pvr::debug::pvr_debug_set_draw_targets(i32::from(n));
+    #[cfg(not(any(feature = "gpu-v3d", feature = "gpu-powervr")))]
+    yakogl::backend::HOST_DRAW_TARGETS.store(n, core::sync::atomic::Ordering::Relaxed);
+}
+
 #[cfg(feature = "gpu-v3d")]
 mod be {
     use super::*;
@@ -684,7 +698,7 @@ mod trampolines {
 
     impl Drop for Rig {
         fn drop(&mut self) {
-            yakogl::backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+            crate::set_draw_targets(0);
         }
     }
 
@@ -692,7 +706,7 @@ mod trampolines {
     /// turns and each starts with nothing recorded.
     pub fn rig() -> Rig {
         let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        yakogl::backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+        crate::set_draw_targets(4);
         ONCE.call_once(|| {
             // SAFETY: statics; the lock serialises every GL call of the file.
             unsafe {
@@ -895,7 +909,7 @@ mod be {
 
     impl Drop for Rig {
         fn drop(&mut self) {
-            backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+            crate::set_draw_targets(0);
         }
     }
 
@@ -903,7 +917,7 @@ mod be {
     /// each starts with nothing recorded.
     pub fn rig() -> Rig {
         let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+        crate::set_draw_targets(4);
         ONCE.call_once(|| {
             // SAFETY: both tables are statics; the lock above serialises the tests.
             unsafe {

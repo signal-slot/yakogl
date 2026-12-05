@@ -635,6 +635,23 @@ fn restamp_draw(kicks: Option<&mut StagingKicks<'_>>) {
     }
 }
 
+/// Is texture slot `ti` attached (any point, level or face) to the
+/// framebuffer a draw of `c` renders into? The default surface holds no
+/// texture. Attachments name a texture by its slot, as the render-into
+/// stamp does (`framebuffer::texture_target_use`).
+#[cfg(feature = "gpu-powervr")]
+fn draw_target_holds(c: &GlContext, ti: usize) -> bool {
+    if c.bound_framebuffer == 0 {
+        return false;
+    }
+    c.framebuffer_ref(c.bound_framebuffer).is_some_and(|fb| {
+        [&fb.color, &fb.depth, &fb.stencil]
+            .into_iter()
+            .chain(fb.color_n.iter())
+            .any(|a| a.type_ == GL_TEXTURE && a.name as usize == ti)
+    })
+}
+
 /// Does draw `d` clear its whole depth plane before it draws (the
 /// background clear, not a scissored or masked quad: `ds_retention`'s
 /// `draw_clears`)? The plane then holds the clear value whatever it held.
@@ -784,6 +801,23 @@ fn texture_fixed_depth(t: &GlTexture) -> bool {
         && !matches!(t.type_, GL_FLOAT | GL_FLOAT_32_UNSIGNED_INT_24_8_REV)
 }
 
+/// [`GlesTextureBind::base_level`] of texture `t`: the effective
+/// GL_TEXTURE_BASE_LEVEL (Mesa st's first_level). An immutable texture
+/// clamps it to its last level; a mutable one uses it when the texture has
+/// an image at that level and it is at most 15, else 0 (that texture is
+/// incomplete: [`incomplete_reason`], which starts at the same base level).
+pub(crate) fn bind_base_level(t: &GlTexture) -> u8 {
+    let base = t.base_level.max(0);
+    let v = if t.immutable && t.immutable_levels > 0 {
+        base.min(t.immutable_levels as i32 - 1)
+    } else if base <= 15 && (t.level_defined >> base) & 1 != 0 {
+        base
+    } else {
+        0
+    };
+    v.min(u8::MAX as i32) as u8
+}
+
 pub(crate) fn texture_bind_2d(t: &GlTexture) -> GlesTextureBind {
     let (linear_filter, min_linear, mip_filter, mip_levels) = sampling_fields(t);
     GlesTextureBind {
@@ -811,6 +845,7 @@ pub(crate) fn texture_bind_2d(t: &GlTexture) -> GlesTextureBind {
         no_alpha: texture_has_no_alpha(t) as u8,
         depth_luminance: texture_depth_luminance(t) as u8,
         swizzle: bind_swizzle(t),
+        base_level: bind_base_level(t),
         ..GlesTextureBind::ZERO
     }
 }
@@ -1443,6 +1478,23 @@ fn several_targets(c: &GlContext) -> bool {
     (1..GLES_MAX_TARGETS as u8).any(|i| i != first && framebuffer::fb_target_n(c, i).is_some())
 }
 
+/// The render-target class a fragment shader drawing into `fmt` is compiled
+/// for: [`gles_surf_rt_class`], but the back end's own on the PowerVR, which
+/// accumulates RGB10_A2 as the sRGB class's four halves
+/// (`pvr::backend::rt_class`, docs/es3/pvr-formats.md 10.1) -- for the one
+/// target only: beside others the format keeps the core's class, the
+/// one-dword slot `target_key.rs` gives it, and the PowerVR back end refuses
+/// that draw by name (`REFUSE_RGB10A2_MRT`) rather than the compiler a
+/// halves variant of several outputs.
+fn target_rt_class(c: &GlContext, fmt: u8) -> u32 {
+    #[cfg(feature = "gpu-powervr")]
+    if !several_targets(c) {
+        return crate::pvr::backend::rt_class(fmt);
+    }
+    let _ = c;
+    gles_surf_rt_class(fmt)
+}
+
 /// The blend state and colour mask of the context as a variant key; 0 when no
 /// FS variant is needed (blending off or ONE/ZERO, which is a plain replace,
 /// and every channel written). A mask with every channel off is handled by
@@ -1478,6 +1530,16 @@ fn current_blend_key(c: &GlContext) -> u32 {
         let mask = if off != 0 && disabled_channels(c) != 0xf { shc_blend_key_mask_off(off) } else { 0 };
         return shc_blend_key_int_rt(rt) | mask;
     }
+    /* GL_RGBA32F: four 32-bit lanes, the RGBA32UI variant, whose 32-bit
+     * channels are copied as they are, so the floats land unconverted (the
+     * PowerVR's `RGBA32F_LANES`; the one GPU that asks for a key here). A
+     * blended draw into it was refused before (`blends_a_32f_draw_buffer`);
+     * a colour mask keeps the masked lanes as for an integer target. */
+    if fmt == GLES_SURF_RGBA32F {
+        let rt = ShcIntRt { channels: 4, bits: 32, signed: false };
+        let mask = if off != 0 && off != 0xf { shc_blend_key_mask_off(off) } else { 0 };
+        return shc_blend_key_int_rt(rt) | mask;
+    }
 
     if c.blend && !gles_surf_is_integer(fmt) {
         key = shc_blend_key(
@@ -1503,7 +1565,7 @@ fn current_blend_key(c: &GlContext) -> u32 {
     /* a float or sRGB render target takes the fragment shader variant that
      * packs its output for that class (a non-zero key even for plain
      * replace) */
-    key |= shc_blend_key_target(gles_surf_rt_class(fmt), off);
+    key |= shc_blend_key_target(target_rt_class(c, fmt), off);
     if key == SHC_BLEND_KEY_REPLACE {
         0
     } else {
@@ -2722,6 +2784,36 @@ fn refuse_undrawable_targets(d: &GlesDraw, mask: u8) -> Result<(), DrawError> {
 /// target and read neither field.
 const PER_TARGET_MASK: bool = cfg!(feature = "gpu-v3d");
 
+/// Does the back end take a blend enable per render target? The V3D 4.2
+/// does: its BLEND_ENABLES packet is a mask of the RTs that blend (Mesa's
+/// v3d_packet.xml "Blend Enables", field "Mask", 8 bits; v3dx_emit.c:525-568
+/// emits `v3d->blend->blend_enables`, which v3d_create_blend_state,
+/// v3dx_state.c:148-156, builds per RT over an independent blend state), and
+/// `state::job_state` (`rt_masks`) leaves the integer and 32F targets out
+/// of `V3dJobState::rt_blend_mask` (driver/src/v3d/v3d_job.c emit_blend).
+/// BLEND_CFG stays one blend state for the RTs that blend. The V3D 7.1
+/// build (`gpu-v3d71`, which implies `gpu-v3d`) gives every target the same
+/// enable (src/v3d/glue71.rs `draw_state`) and is not one. The other back
+/// ends blend through a shader variant or one pixel-engine state and read
+/// neither field.
+const PER_TARGET_BLEND_ENABLE: bool = cfg!(all(feature = "gpu-v3d", not(feature = "gpu-v3d71")));
+
+/// Does the draw blend any target while glEnable(GL_BLEND) is on? An
+/// integer target never blends (ES 3.0 4.1.8). With one blend enable for
+/// every target the frame target (target 0) answers for all, as before;
+/// with one per target ([`PER_TARGET_BLEND_ENABLE`]) any written non-integer
+/// target does, so an integer target 0 beside an RGBA8 target 1 leaves
+/// target 1 blended (the back end drops target 0's enable). Target 0 counts
+/// by its format alone, as before, so a one-target draw answers what it did.
+fn draw_blends_a_target(d: &GlesDraw) -> bool {
+    if !PER_TARGET_BLEND_ENABLE {
+        return !gles_surf_is_integer(d.target_format);
+    }
+    let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
+    !gles_surf_is_integer(d.target_format)
+        || d.targets[1..n].iter().any(|t| t.gpu != 0 && !gles_surf_is_integer(t.format))
+}
+
 /// [`per_target_masks`] has logged its refusal (one line, not one per
 /// draw).
 static REFUSED_UNEVEN_BLEND: Global<bool> = Global::new(false);
@@ -2737,13 +2829,15 @@ static REFUSED_UNEVEN_BLEND: Global<bool> = Global::new(false);
 /// (`per_target_mask`, `target_color_mask`); where all agree, nothing is set
 /// and every target takes `color_mask`, as before.
 ///
-/// Blending is one state for every RT on the V3D (BLEND_ENABLES 0xf, one
-/// BLEND_CFG for all, driver/src/v3d/v3d_job.c emit_blend), and ES 3.0
-/// 4.1.8 ignores it for an integer target only. A draw with uneven masks,
-/// glEnable(GL_BLEND) on and both integer and non-integer targets would
-/// blend the integer store, or not blend the other target: it is refused
-/// by name with GL_INVALID_OPERATION, as every uneven draw was before the
-/// V3D took a mask per RT.
+/// ES 3.0 4.1.8 ignores blending for an integer target only. The V3D 4.2
+/// has a blend enable per RT ([`PER_TARGET_BLEND_ENABLE`]): a draw with
+/// uneven masks, glEnable(GL_BLEND) on and both integer and non-integer
+/// targets is taken, the integer RTs left out of BLEND_ENABLES and the
+/// others blended with the one BLEND_CFG. A back end with one blend enable
+/// for every RT (the V3D 7.1 build) would blend the integer store, or not
+/// blend the other target: there the draw is refused by name with
+/// GL_INVALID_OPERATION, as every uneven draw was before the V3D took a
+/// mask per RT.
 fn per_target_masks(c: &GlContext, d: &mut GlesDraw, app: u8) -> Result<(), DrawError> {
     let lead = d.targets[0].out_shift;
     let n = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
@@ -2768,7 +2862,7 @@ fn per_target_masks(c: &GlContext, d: &mut GlesDraw, app: u8) -> Result<(), Draw
     if !uneven {
         return Ok(());
     }
-    if c.blend && int && other {
+    if c.blend && int && other && !PER_TARGET_BLEND_ENABLE {
         // SAFETY: single-threaded by contract; no other reference is live.
         let reported = unsafe { REFUSED_UNEVEN_BLEND.get() };
         if !*reported {
@@ -2832,6 +2926,22 @@ fn resolve_targets(c: &GlContext, d: &mut GlesDraw) {
             d.num_targets = i as u8 + 1;
         }
     }
+    resolve_target_identity(c, d, lead);
+}
+
+/// `GlesDraw::target_id` / `target_gen` and their per-target arrays: the GL
+/// object of each colour target the list holds (target `k` is attachment
+/// `k + lead`), 0 for a slot with no memory, the window and a texture
+/// ([`framebuffer::fb_target_identity`]). The back end keys a 4x
+/// renderbuffer's samples by them (docs/notes/es3-msaa-renderbuffers.md (b)5).
+fn resolve_target_identity(c: &GlContext, d: &mut GlesDraw, lead: usize) {
+    (d.target_ids, d.target_gens) = ([0; GLES_MAX_TARGETS], [0; GLES_MAX_TARGETS]);
+    for k in 0..GLES_MAX_TARGETS - lead {
+        if d.targets[k].gpu != 0 {
+            (d.target_ids[k], d.target_gens[k]) = framebuffer::fb_target_identity(c, (k + lead) as u8);
+        }
+    }
+    (d.target_id, d.target_gen) = (d.target_ids[0], d.target_gens[0]);
 }
 
 /// A clear's target mask (bit k = draw buffer k, [`clear_target_mask`]) as
@@ -2872,7 +2982,7 @@ fn dense_target_mask(d: &GlesDraw, mask: u8) -> u8 {
  * fused into a draw -- into that quad before the draw (measured on the
  * AM62P: dEQP color_clear 19/19). Every backend that draws applies the
  * mask. */
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct ClearPlan {
     /// The buffers this clear still changes.
     color: bool,
@@ -2953,74 +3063,86 @@ fn plan_clear(
 /// TLB clear from `GlesDraw::clear_rgba`'s four words (`v3d::state::
 /// clear_words`) and the clear quad from the same four, so the GL core hands
 /// it the format's channels and 0 (G, B) and 1 (A) in the others
-/// ([`int_clear_channels`]). The PowerVR and the GC7000 get the values as
+/// ([`clear_channel_groups`]). The PowerVR and the GC7000 get the values as
 /// before.
 const NARROW_INT_CLEAR: bool = cfg!(feature = "gpu-v3d");
 
-/// [`int_clear_channels`] has logged its refusal (one line, not one per
-/// clear).
+/// A clear fused into a draw has found targets in several channel groups
+/// ([`clear_channel_groups`]) and logged its refusal (one line, not one per
+/// clear). The draw entry points split such a clear before the draw
+/// ([`settle_split_clear`]), so this is the named answer for one that reached
+/// the draw unsplit, not a path a glClear is expected to take.
 static REFUSED_UNEVEN_CLEAR: Global<bool> = Global::new(false);
 
-/// The channels (bit 0 R .. 3 A) of the colour clear's value that keep the
-/// application's values on a back end that narrows ([`NARROW_INT_CLEAR`]);
-/// 0xf, every channel, elsewhere and for every clear that names no R or RG
-/// integer texture drawn as its wide store. `mask` is the clear's target mask
-/// as targets of the draw's dense list (0: every target).
+/// The colour clear's targets, one group per set of channels that keep the
+/// application's values ([`clear_channel_groups`]): (channels, target mask)
+/// for each of the first `.1` entries.
+type ClearGroups = ([(u8, u8); GLES_MAX_TARGETS], usize);
+
+/// The cleared colour targets grouped by the channels (bit 0 R .. 3 A) of the
+/// clear's value that keep the application's values on a back end that
+/// narrows ([`NARROW_INT_CLEAR`]). `mask` is the clear's target mask as
+/// targets of the draw's dense list (0: every target).
 ///
 /// Every cleared integer target takes the format's channels of its
 /// attachment ([`framebuffer::fb_target_channel_mask_n`]), every other target
-/// all four. The clear has one value for every target (`clear_rgba`), so a
-/// clear whose targets disagree (an R8I texture beside an RGBA8
-/// renderbuffer under glClear) cannot be narrowed for one without changing
-/// the other: it is refused by name with GL_INVALID_OPERATION rather than
-/// writing the application's B and A into the texture's store.
-fn int_clear_channels(c: &GlContext, d: &GlesDraw, mask: u8) -> Result<u8, DrawError> {
+/// all four; the channels outside them are given 0 (G, B) and 1 (A)
+/// ([`apply_clear_plan`]).
+///
+/// One group (every target agrees, no R or RG integer texture is cleared, or
+/// the back end does not narrow) is `(channels, mask)`, the clear's own mask
+/// unchanged: the clear is one pass, as it always was. The clear has one
+/// value for every target (`clear_rgba`), so targets that disagree (an R8I
+/// texture beside an RGBA8 renderbuffer under glClear) are several groups,
+/// each with the dense target mask of its own targets: the clear is emitted
+/// once per group ([`emit_pending_clear`]), as a run of glClearBuffer calls
+/// would be. Channel sets are 0x1, 0x3 and 0xf, so there are at most three
+/// groups, and never more than [`GLES_MAX_TARGETS`].
+fn clear_channel_groups(c: &GlContext, d: &GlesDraw, mask: u8) -> ClearGroups {
+    let mut g = [(0xf, mask); GLES_MAX_TARGETS];
     if !NARROW_INT_CLEAR {
-        return Ok(0xf);
+        return (g, 1);
     }
     let lead = d.targets[0].out_shift;
-    let mut channels: Option<(u8, usize)> = None;
-    for (i, t) in d.targets[..d.num_targets.max(1) as usize].iter().enumerate() {
+    let mut n = 0;
+    let count = (d.num_targets.max(1) as usize).min(GLES_MAX_TARGETS);
+    for (i, t) in d.targets[..count].iter().enumerate() {
         if t.gpu == 0 || (mask != 0 && mask & (1u8 << i.min(7)) == 0) {
             continue;
         }
-        let own =
-            if gles_surf_is_integer(t.format) { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
-        match channels {
-            None => channels = Some((own, i)),
-            Some((first, _)) if first == own => {}
-            Some((first, at)) => {
-                // SAFETY: single-threaded by contract; no other reference is live.
-                let reported = unsafe { REFUSED_UNEVEN_CLEAR.get() };
-                if !*reported {
-                    *reported = true;
-                    glog!(
-                        "clear refused: draw buffer {} takes channels {:#x}, draw buffer {} channels {:#x} (an R \
-                         or RG integer texture keeps 0, 0, 1 in the channels its format lacks), and this back \
-                         end has one clear value for every target",
-                        lead as usize + at,
-                        first,
-                        lead as usize + i,
-                        own
-                    );
-                }
-                return Err((GL_INVALID_OPERATION, "int_clear_channels"));
+        /* ...and an R8, RG8 or RG16F texture held as RGBA8888 or RGBA16F
+         * (`framebuffer::narrow_color_channels`): green and blue alone are
+         * narrowed there, and 0 is the same word as a float and as a raw
+         * integer. (An RG32F texture's mask lacks alpha, whose 1 is a raw
+         * integer below: it is left as it was.) */
+        let narrows = gles_surf_is_integer(t.format) || matches!(t.format, GLES_SURF_RGBA8888 | GLES_SURF_RGBA16F);
+        let own = if narrows { framebuffer::fb_target_channel_mask_n(c, lead + i as u8) } else { 0xf };
+        match g[..n].iter().position(|&(m, _)| m == own) {
+            Some(k) => g[k].1 |= 1u8 << i,
+            None => {
+                g[n] = (own, 1u8 << i);
+                n += 1;
             }
         }
     }
-    Ok(channels.map_or(0xf, |(m, _)| m))
+    if n <= 1 {
+        let channels = if n == 1 { g[0].0 } else { 0xf };
+        return ([(channels, mask); GLES_MAX_TARGETS], 1);
+    }
+    (g, n)
 }
 
 /// Fill the clear fields of a draw from the plan (and clear the pending one).
 /// `channels`: the channels that keep the clear's values
-/// ([`int_clear_channels`]); the others are given 0 (G, B) and 1 (A).
-fn apply_clear_plan(d: &mut GlesDraw, cp: &ClearPlan, pc: &mut PendingClear, channels: u8) {
+/// ([`clear_channel_groups`]); the others are given 0 (G, B) and 1 (A).
+/// `target_mask`: the targets this pass clears, as targets of the draw's
+/// dense list (the clear's own, `dense_target_mask`, or one group's).
+fn apply_clear_plan(d: &mut GlesDraw, cp: &ClearPlan, pc: &mut PendingClear, channels: u8, target_mask: u8) {
     d.do_clear = cp.color;
     d.clear_color_mask = cp.color_mask;
     /* The clear's target mask as targets of the draw's dense list: the same
      * shift resolve_targets applied (`dense_target_mask`), so "the clear
      * names the frame target" means the same thing here as there. */
-    let target_mask = dense_target_mask(d, pc.state.target_mask);
     d.clear_target_mask = if cp.color { target_mask } else { 0 };
     d.clear_rgba = if cp.color { pc.rgba } else { [0.0; 4] };
     /* an R or RG integer texture in a four-channel store: the channels its
@@ -3203,49 +3325,74 @@ fn emit_pending_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32, w
         return;
     };
     /* an R or RG integer texture's clear keeps its absent channels at 0, 0,
-     * 1, or a clear of it beside a target that keeps all four is refused */
-    let mut cp = cp;
-    let mut channels = 0xf;
-    if cp.color {
-        match int_clear_channels(c, d, dense_target_mask(d, pc.state.target_mask)) {
-            Ok(m) => channels = m,
-            Err((e, func)) => {
-                if !quiet {
-                    c.set_error(e, func);
-                }
-                pc.color = false;
-                if !(cp.depth || cp.stencil) {
-                    return;
-                }
-                (cp.color, cp.color_mask) = (false, 0);
-            }
+     * 1; beside a target that keeps other channels the clear is one pass per
+     * channel group, each naming its own targets (`clear_channel_groups`).
+     * A clear of one group is the one pass it always was. */
+    let mask = dense_target_mask(d, pc.state.target_mask);
+    let (groups, n) = if cp.color { clear_channel_groups(c, d, mask) } else { ([(0xf, mask); GLES_MAX_TARGETS], 1) };
+    let base = *d;
+    for (k, &(channels, target_mask)) in groups[..n].iter().enumerate() {
+        let mut cp = cp;
+        if k > 0 {
+            /* the next group's pass: the same target, colour only (depth
+             * and stencil went with the first) */
+            *d = base;
+            (cp.depth, cp.stencil) = (false, false);
         }
-    }
-    let color = cp.color;
-    apply_clear_plan(d, &cp, pc, channels);
-    d.clear_quad = cp.quad;
-    d.scissor = cp.scissor;
-    d.scissor_rect = cp.scissor_rect;
-    d.stencil_write_mask = cp.stencil_write_mask;
-    d.stencil_back_write_mask = cp.stencil_write_mask;
-    resolve_ds_storage(c, d);
-    /* A depth- or stencil-only clear must leave the colour buffer alone, so
-     * the mask follows the colour clear rather than being opened up. */
-    d.color_write = color;
-    d.color_mask = if color { 0xf } else { 0x0 };
-    d.flip_y = framebuffer::fb_flip_y(c);
-    d.prim = GLES_PRIM_TRIANGLES;
-    d.index_count = 0; /* clear-only kick, no geometry */
-    d.viewport = c.viewport;
-    /* The depth range matters here as much as the viewport: a backend that
-     * clears with a quad puts it through the same viewport transform as
-     * geometry, and a zeroed range is not "the default", it is a range of no
-     * width. Left unset, the Vivante backend derived PA_VIEWPORT_SCALE_Z =
-     * far - near = 0, which collapses every z to the offset, so a clear with
-     * no draw behind it wrote depth 0 whatever value it was given. */
-    d.depth_range = c.depth_range;
+        let color = cp.color;
+        apply_clear_plan(d, &cp, pc, channels, target_mask);
+        d.clear_quad = cp.quad;
+        d.scissor = cp.scissor;
+        d.scissor_rect = cp.scissor_rect;
+        d.stencil_write_mask = cp.stencil_write_mask;
+        d.stencil_back_write_mask = cp.stencil_write_mask;
+        resolve_ds_storage(c, d);
+        /* A depth- or stencil-only clear must leave the colour buffer alone, so
+         * the mask follows the colour clear rather than being opened up. */
+        d.color_write = color;
+        d.color_mask = if color { 0xf } else { 0x0 };
+        d.flip_y = framebuffer::fb_flip_y(c);
+        d.prim = GLES_PRIM_TRIANGLES;
+        d.index_count = 0; /* clear-only kick, no geometry */
+        d.viewport = c.viewport;
+        /* The depth range matters here as much as the viewport: a backend that
+         * clears with a quad puts it through the same viewport transform as
+         * geometry, and a zeroed range is not "the default", it is a range of no
+         * width. Left unset, the Vivante backend derived PA_VIEWPORT_SCALE_Z =
+         * far - near = 0, which collapses every z to the offset, so a clear with
+         * no draw behind it wrote depth 0 whatever value it was given. */
+        d.depth_range = c.depth_range;
 
-    submit_draw(c, reported, d, "the pending clear", None);
+        submit_draw(c, reported, d, "the pending clear", None);
+    }
+}
+
+/// A pending colour clear whose targets fall into several channel groups
+/// ([`clear_channel_groups`]: an R or RG integer texture drawn as its wide
+/// store beside a target that keeps other channels) cannot be fused into
+/// one draw, which carries one clear value. It is emitted before the draw,
+/// one pass per group with depth and stencil in the first
+/// ([`emit_pending_clear`]), as [`settle_quad_clear`] does for a clear the
+/// background object cannot carry out; the draw then has no clear to fuse.
+/// A clear of one group is left for the draw as before. Only on a back end
+/// that narrows ([`NARROW_INT_CLEAR`]).
+fn settle_split_clear(c: &mut GlContext, d: &mut GlesDraw, reported: &mut u32) {
+    if !NARROW_INT_CLEAR || !pending_clear_of(c).color {
+        return;
+    }
+    *d = GlesDraw::ZERO;
+    if resolve_target(c, d).is_err() {
+        return; /* the target is the draw's problem to report */
+    }
+    set_target_format(c, d);
+    resolve_targets(c, d);
+    let (has_depth, has_stencil) = framebuffer::fb_target_depth_stencil(c);
+    let pc = pending_clear_of(c);
+    let split = plan_clear(pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil)
+        .is_some_and(|cp| cp.color && clear_channel_groups(c, d, dense_target_mask(d, pc.state.target_mask)).1 > 1);
+    if split {
+        emit_pending_clear(c, d, reported, true, false);
+    }
 }
 
 /// A glClear applies to the framebuffer bound when it was called. A clear
@@ -3579,7 +3726,7 @@ fn live_texture(textures: &mut [GlTexture; TEXTURE_SLOTS], h: usize) -> Option<&
  * every build that reports ES 2.0 claims since 2026-10-07 -- so it applies
  * only where texture::NPOT_RESTRICTED holds, which no build does any more.
  * Where the backend keeps one level of a NPOT image (the PowerVR's stacked
- * NPOT cube maps, texture.rs npot_mip_chains) such a texture samples its
+ * NPOT 2D arrays, texture.rs npot_mip_chains) such a texture samples its
  * base level under a mipmap filter.
  *
  * This replaces demoting the filter and sampling level 0, which showed an
@@ -3603,39 +3750,74 @@ fn min_filter_uses_mipmaps(f: GLenum) -> bool {
 /// the texture. Saying which rule was broken, once, turns that into a one-line
 /// answer. (It is what the i.MX8MP's case 20 needed, and it will be what the
 /// next one needs.)
-/// The levels a mipmap filter needs, from level 0 on. ES 3.0 3.8.13: the
-/// base level up to q = min(p, GL_TEXTURE_MAX_LEVEL), p the last level of
-/// the base image's chain; for an immutable texture no further than its last
-/// level (3.8.4, "levels - 1" clamps the maximum level). ES 2.0 3.7.10 has no
-/// GL_TEXTURE_MAX_LEVEL: the whole chain. The base level is level 0 here:
-/// the draw does not apply GL_TEXTURE_BASE_LEVEL (`GlTexture::base_level`).
+/// The levels completeness looks at, as (base, end): the base level, and
+/// one past the last level q a mipmap filter needs (`end <= base` when that
+/// range is empty). `None` when the base level cannot hold an image.
+///
+/// ES 3.0 3.8.13: the base level GL_TEXTURE_BASE_LEVEL up to
+/// q = min(p, GL_TEXTURE_MAX_LEVEL), p the last level of the base image's
+/// chain (the same level whichever level is the base: each level halves the
+/// one before). An immutable texture clamps both (3.8.4): the base level to
+/// [0, levels - 1] and the maximum level to [base, levels - 1], so its range
+/// is never empty. A mutable texture clamps nothing: a base level past the
+/// chain has no image, and GL_TEXTURE_MAX_LEVEL below the base level leaves
+/// a mipmap filter no level (incomplete), while NEAREST and LINEAR read the
+/// base level alone (as Mesa's _mesa_test_texobj_completeness: only its
+/// mipmap branch looks at the maximum level). The base level is
+/// [`bind_base_level`]'s wherever the texture is complete.
+///
+/// ES 2.0 3.7.10 has neither parameter: level 0 and the whole chain.
 ///
 /// dEQP-GLES3 texture.specification samples every texture it makes with
 /// NEAREST_MIPMAP_NEAREST and GL_TEXTURE_MAX_LEVEL at its last level; with
 /// the whole chain required, every one-level texture (teximage2d_pbo,
 /// texsubimage2d_pbo, the *_unpack_params and *_align groups) and every
 /// short glTexStorage2D chain was incomplete and read (0,0,0,1).
-fn mip_levels_needed(t: &GlTexture) -> u32 {
+fn mip_levels_needed(t: &GlTexture) -> Option<(u32, u32)> {
     let p = u32::from(super::context::gl_mip_levels(t.width, t.height).min(15));
     if crate::REPORT_ES2 {
-        return p;
+        return Some((0, p));
     }
-    let mut q = p.min(u32::try_from(t.max_level_set).unwrap_or(0).saturating_add(1));
+    let max = u32::try_from(t.max_level_set).unwrap_or(0);
     if t.immutable && t.immutable_levels > 0 {
-        q = q.min(u32::from(t.immutable_levels));
+        let last = u32::from(t.immutable_levels) - 1;
+        let base = u32::try_from(t.base_level).unwrap_or(0).min(last);
+        /* p stays the bound it was, but never below the base level, which
+         * an immutable texture always has */
+        let q = max.clamp(base, last).min(p.max(1) - 1).max(base);
+        return Some((base, q + 1));
     }
-    q.max(1)
+    let base = u32::try_from(t.base_level).ok().filter(|&b| b < 16)?;
+    if max < base {
+        return Some((base, base));
+    }
+    /* never fewer than the base level itself: with base level 0 this is the
+     * `max(1)` the count from level 0 always had */
+    Some((base, p.min(max.saturating_add(1)).max(base + 1)))
 }
 
 fn incomplete_reason(t: &GlTexture) -> Option<&'static str> {
     let mips = min_filter_uses_mipmaps(t.min_filter);
-    let needed = mip_levels_needed(t);
+    let Some((base, end)) = mip_levels_needed(t) else {
+        return Some("the base level (GL_TEXTURE_BASE_LEVEL) has no image");
+    };
 
-    if t.target == GL_TEXTURE_CUBE_MAP && t.faces_set != 0x3f {
-        return Some("cube map without all six faces");
+    /* a cube map's faces at the base level: `faces_set` is level 0's record,
+     * `level_faces` the other levels' */
+    let base_faces = if base == 0 { t.faces_set } else { t.level_faces.get(base as usize).copied().unwrap_or(0) };
+    if t.target == GL_TEXTURE_CUBE_MAP && base_faces != 0x3f {
+        return Some(if base == 0 {
+            "cube map without all six faces"
+        } else {
+            "cube map without all six faces at the base level (GL_TEXTURE_BASE_LEVEL)"
+        });
     }
-    if t.level_defined & 1 == 0 || t.level_bad & 1 != 0 {
-        return Some("level 0 has no image, or one with a zero side");
+    if (t.level_defined >> base) & 1 == 0 || (t.level_bad >> base) & 1 != 0 {
+        return Some(if base == 0 {
+            "level 0 has no image, or one with a zero side"
+        } else {
+            "the base level (GL_TEXTURE_BASE_LEVEL) has no image, or one that does not fit the chain"
+        });
     }
     /* ES 3.0 3.8.13: an integer (or 32-bit float) texture is complete only
      * with nearest filtering */
@@ -3644,29 +3826,35 @@ fn incomplete_reason(t: &GlTexture) -> Option<&'static str> {
             return Some("an integer or 32-bit float texture filtered by anything but NEAREST (ES 3.0 3.8.13)");
         }
     }
-    if mips && u32::from(t.levels) < u32::from(t.chain_levels).min(needed) {
+    if mips && end <= base {
+        return Some("a mipmap min filter, but GL_TEXTURE_MAX_LEVEL is below GL_TEXTURE_BASE_LEVEL");
+    }
+    if mips && u32::from(t.levels) < u32::from(t.chain_levels).min(end) {
         return Some("a mipmap min filter, but fewer levels uploaded than the chain needs");
     }
     /* ES 2.0 3.7.10 / ES 3.0 3.8.13: with a mipmap filter every level of
-     * the chain must have an image, of the chain's size and level 0's
-     * format. `levels` is the highest level plus one and cannot see a hole
-     * (dEQP texture.completeness.2d.missing_level_1) or a level of another
-     * format (format_mismatch_*); the per-level record can. */
+     * the chain from the base level must have an image, of the chain's size
+     * and level 0's format. `levels` is the highest level plus one and
+     * cannot see a hole (dEQP texture.completeness.2d.missing_level_1) or a
+     * level of another format (format_mismatch_*); the per-level record
+     * can. Levels below the base level are not looked at. */
     if mips {
         /* GL's chain, not the store's: where the backend keeps one level of
-         * a NPOT image (a PowerVR NPOT cube), GL still wants its whole chain, which
+         * a NPOT image (a PowerVR NPOT array), GL still wants its whole chain, which
          * glGenerateMipmap, glTexStorage2D or the application's own levels
          * record as present without holding them */
-        let chain = ((1u32 << needed) - 1) as u16;
+        let chain = (((1u32 << end) - 1) & !((1u32 << base) - 1)) as u16;
         if t.level_defined & chain != chain {
             return Some("a mipmap min filter, but a level of the chain has no image");
         }
         if t.level_bad & chain != 0 {
             return Some("a mipmap min filter, but a level of the chain has another size or format");
         }
-        /* a cube map's level is complete only when all six faces hold it */
-        let levels = (needed as usize).min(t.level_faces.len());
-        if t.target == GL_TEXTURE_CUBE_MAP && t.level_faces[1..levels.max(1)].iter().any(|&f| f != 0x3f) {
+        /* a cube map's level is complete only when all six faces hold it
+         * (the base level's faces were looked at above) */
+        let levels = (end as usize).min(t.level_faces.len());
+        let first = (base as usize + 1).min(levels);
+        if t.target == GL_TEXTURE_CUBE_MAP && t.level_faces[first..levels].iter().any(|&f| f != 0x3f) {
             return Some("a mipmap min filter, but a cube map face lacks a level of the chain, or has one of another size or format");
         }
     }
@@ -4289,8 +4477,10 @@ fn build_common(
 
     /* blending: swap in the FS variant compiled for this blend state, and
      * pass the state on as well for a backend that blends in hardware */
-    /* blending is ignored for an integer buffer (ES 3.0 4.1.8) */
-    d.blend = c.blend && !gles_surf_is_integer(d.target_format);
+    /* blending is ignored for an integer buffer (ES 3.0 4.1.8); on a back
+     * end with a blend enable per target ([`PER_TARGET_BLEND_ENABLE`]) an
+     * integer target 0 does not keep the others from blending */
+    d.blend = c.blend && draw_blends_a_target(d);
     d.blend_src_rgb = map_blend_factor(c.blend_src) as u8;
     d.blend_dst_rgb = map_blend_factor(c.blend_dst) as u8;
     d.blend_src_alpha = map_blend_factor(c.blend_src_a) as u8;
@@ -4337,7 +4527,7 @@ fn build_common(
             let cls = if gles_surf_is_srgb(d.target_format) && several_targets(c) {
                 SHC_RT_RGBA8
             } else {
-                gles_surf_rt_class(d.target_format)
+                target_rt_class(c, d.target_format)
             };
             key = shc_blend_key(SHC_BF_ZERO, SHC_BF_ONE, SHC_BF_ZERO, SHC_BF_ONE, SHC_BLEND_ADD, SHC_BLEND_ADD)
                 | shc_blend_key_target(cls, 0);
@@ -4392,20 +4582,34 @@ fn build_common(
         let (has_depth, has_stencil) = framebuffer::fb_target_depth_stencil(c);
         match plan_clear(pc, (d.target_w, d.target_h, d.target_gpu != 0), has_depth, has_stencil) {
             Some(mut cp) => {
-                /* as in emit_pending_clear: a refused colour clear is
-                 * dropped with its error, the draw and the depth/stencil
+                /* a clear of several channel groups was emitted before the
+                 * draw (settle_split_clear); one that reaches it anyway is
+                 * refused by name: its colour clear is dropped with
+                 * GL_INVALID_OPERATION, the draw and the depth/stencil
                  * clears go on */
+                let mask = dense_target_mask(d, pc.state.target_mask);
                 let mut channels = 0xf;
                 if cp.color {
-                    match int_clear_channels(c, d, dense_target_mask(d, pc.state.target_mask)) {
-                        Ok(m) => channels = m,
-                        Err((e, func)) => {
-                            c.set_error(e, func);
-                            (cp.color, cp.color_mask) = (false, 0);
+                    let (groups, n) = clear_channel_groups(c, d, mask);
+                    if n == 1 {
+                        channels = groups[0].0;
+                    } else {
+                        // SAFETY: single-threaded by contract; no other reference is live.
+                        let logged = unsafe { REFUSED_UNEVEN_CLEAR.get() };
+                        if !*logged {
+                            *logged = true;
+                            glog!(
+                                "clear refused: its targets take channels {:#x?} (an R or RG integer texture keeps \
+                                 0, 0, 1 in the channels its format lacks), a draw carries one clear value, and \
+                                 the clear was not split before the draw",
+                                &groups[..n]
+                            );
                         }
+                        c.set_error(GL_INVALID_OPERATION, FUNC);
+                        (cp.color, cp.color_mask) = (false, 0);
                     }
                 }
-                apply_clear_plan(d, &cp, pc, channels)
+                apply_clear_plan(d, &cp, pc, channels, mask)
             }
             None => {
                 pc.color = false;
@@ -4826,6 +5030,11 @@ fn build_common(
             let sampler = super::es3::sampler_state(c.index, unit);
             /* the render-into stamp is kept by texture NAME (its slot) */
             let target_kick = slot.map_or(0, |s| framebuffer::texture_target_use(c, s));
+            /* the texture is an attachment of the framebuffer this draw
+             * renders into (a feedback loop, undefined in GL): asked only
+             * for a texture some kick rendered into */
+            #[cfg(feature = "gpu-powervr")]
+            let draws_into = target_kick != 0 && slot.is_some_and(|s| draw_target_holds(c, s));
             let Some((ti, t)) =
                 slot.and_then(|s| live_texture(&mut context::objects(c.group).textures, s).map(|t| (s, t)))
             else {
@@ -4905,9 +5114,16 @@ fn build_common(
              * asked HERE, at every draw, not at bind: the texels' stamp moves
              * at every CPU write, and a kick that rendered into the cube
              * (framebuffer::texture_target_use) makes it stale too -- that
-             * kick is waited for before the copy reads the texels. A render
-             * into the cube in the frame being recorded (a feedback loop,
-             * undefined in GL) keeps the stacked image. */
+             * kick is waited for before the copy reads the texels. A face
+             * rendered into by the frame still being recorded, for another
+             * framebuffer than this draw's (dEQP renders a face, binds
+             * another framebuffer and samples the cube with no glFlush in
+             * between), has that frame submitted and waited for here, so
+             * the copy is made from the image that was drawn: the stacked
+             * image it would otherwise keep is not what a native-cube
+             * program reads. Only a render into the cube by this draw's own
+             * framebuffer (a feedback loop, undefined in GL) keeps the
+             * stacked image. */
             /* The program decides, and only the program: one the online
              * compiler built with the native cube, or a table row
              * pco compiled from a real samplerCube (glsl2usc since step C;
@@ -4923,21 +5139,27 @@ fn build_common(
                  * target_kick, filled above, which the GC7000's tiled copy
                  * reads too (one staleness source for both copies) */
                 let rendered = tb.target_kick;
-                let open = rendered != 0 && rendered == backend::kick_id();
+                let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
                 if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
                     /* one level sampled (no mipmap filter, or a one-level
                      * chain): a one-level copy, which the backend describes
                      * as one level (the same rule, pvr/backend.rs) */
                     let (_, _, mip_filter, mip_levels) = sampling_fields(t);
                     let single = !(mip_filter != 0 && mip_levels > 1);
-                    if let Some((gpu, bytes)) = super::native_cube::copy(t, rendered, single) {
+                    /* a one-level copy is the base level alone, and the
+                     * bind's extent that level's: the level the sampler
+                     * reads and textureSize(s, 0) sizes (ES 3.0.6 3.8.13);
+                     * the chain's copy is from level 0, its base level in
+                     * the backend's image word */
+                    let base = if single { super::native_cube::one_level_base(t) } else { 0 };
+                    if let Some((gpu, bytes)) = super::native_cube::copy_from(t, rendered, single, base) {
                         tb.type_ = GLES_TEXTYPE_CUBE_TWIDDLED_PROBE;
                         tb.base_gpu = gpu;
                         tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
                         tb.bytes = bytes;
-                        tb.width = t.width;
-                        tb.height = t.height;
-                        tb.stride_texels = t.width;
+                        tb.width = (t.width >> base).max(1);
+                        tb.height = (t.height >> base).max(1);
+                        tb.stride_texels = tb.width;
                     }
                 }
             }
@@ -4946,38 +5168,68 @@ fn build_common(
              * the cube's -- the program alone decides (the record's bit 1,
              * set by the online compiler when it sampled the array by layer
              * address), the copy's staleness is asked at every draw, and a
-             * render into the array in the frame being recorded keeps the
-             * stacked image. The copy is layer-major, each layer a full
-             * twiddled chain: the backend describes it as a TEXTYPE_2D of
-             * one layer's size with the layer count in the image word. */
+             * layer rendered into by the frame still being recorded, for
+             * another framebuffer than this draw's, has that frame submitted
+             * and waited for so the copy is made from what was drawn (the
+             * cube's rule); only this draw's own framebuffer holding the
+             * array (a feedback loop, undefined in GL) keeps the stacked
+             * image. The copy is layer-major, each layer a full twiddled
+             * chain: the backend describes it as a TEXTYPE_2D of one
+             * layer's size with the layer count in the image word. */
             #[cfg(feature = "gpu-powervr")]
             if tb.type_ == GLES_TEXTYPE_2D_ARRAY && sh.native_cube & 2 != 0 {
                 let rendered = tb.target_kick;
-                let open = rendered != 0 && rendered == backend::kick_id();
+                let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
                 if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
                     let (_, _, mip_filter, mip_levels) = sampling_fields(t);
                     let single = !(mip_filter != 0 && mip_levels > 1);
-                    if let Some((gpu, bytes)) = super::native_array::copy(t, rendered, single) {
+                    /* the base level alone in a one-level copy, as the
+                     * cube's above */
+                    let base = if single { super::native_cube::one_level_base(t) } else { 0 };
+                    if let Some((gpu, bytes)) = super::native_array::copy_from(t, rendered, single, base) {
                         tb.type_ = GLES_TEXTYPE_2D_ARRAY_TWIDDLED;
                         tb.base_gpu = gpu;
                         tb.content_gen = 0; /* a copy kept here: not the texture's stamp */
                         tb.bytes = bytes;
-                        tb.width = t.width;
-                        tb.height = t.height;
-                        tb.stride_texels = t.width;
+                        tb.width = (t.width >> base).max(1);
+                        tb.height = (t.height >> base).max(1);
+                        tb.stride_texels = tb.width;
                     }
                 }
             }
             /* A sampler object bound to the unit replaces the texture's own
              * filters and wraps (ES 3.0 3.8.2), completeness included; the
-             * texture's are put back below. Its LOD range is not applied;
-             * its compare mode and function are (`compare_op`). The swizzle
-             * is the texture's alone (3.8.2 lists it under texture state). */
+             * texture's are put back below. Its LOD range and its compare
+             * mode and function are applied too (`lod_range`, `compare_op`).
+             * The swizzle is the texture's alone (3.8.2 lists it under
+             * texture state). */
             let own = (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r);
             if let Some(s) = sampler {
                 (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = s;
             }
             (tb.linear_filter, tb.min_linear, tb.mip_filter, tb.mip_levels) = sampling_fields(t);
+            /* A PowerVR NPOT cube's chain is laid out packed
+             * (texture.rs packed_npot_cube), which only the native cube's
+             * copy re-lays for the TPU. Sampled as the stacked image (a
+             * stacked-cube program, or no copy could be made) the TPU would
+             * find level l at its power-of-two step of (6h) >> l rows, which
+             * is not where it is: level 0 alone, as before the chain was
+             * held. Not gated on the feature: packed_npot_cube is the back
+             * end's flags (no layers walked, packed levels), which only the
+             * PowerVR sets, as the layout in texture.rs is. */
+            if tb.type_ == GLES_TEXTYPE_CUBE && super::texture::packed_npot_cube_of(t) {
+                (tb.mip_filter, tb.mip_levels) = (0, 1);
+            }
+            /* The same for a PowerVR NPOT 2D array (texture.rs
+             * packed_npot_array): only the native array's copy re-lays its
+             * packed chain for the TPU (the bind is then
+             * GLES_TEXTYPE_2D_ARRAY_TWIDDLED, untouched here). A stacked-array
+             * program, or a draw with no copy, walks the stacked image by
+             * the power-of-two step of its height and would not find the
+             * packed levels: level 0 alone, as before the chain was held. */
+            if tb.type_ == GLES_TEXTYPE_2D_ARRAY && super::texture::packed_npot_array_of(t) {
+                (tb.mip_filter, tb.mip_levels) = (0, 1);
+            }
             /* The Mali's 3D texture: its back end copies every level of the
              * grid the GL core holds after level 0 (`volume_of`,
              * `grid_level_at`; docs/notes/mali-3d-levels.md section 4), so it
@@ -4998,15 +5250,19 @@ fn build_common(
             /* The PowerVR's native 3D texture (gl::native_vol,
              * pvr_native_3d; docs/notes/pvr-3d-native.md), by the same rules
              * as the 2D array's: the program alone decides (the record's bit
-             * 2), the copy's staleness is asked at every draw, and a render
-             * into the volume in the frame being recorded keeps the grid.
+             * 2), the copy's staleness is asked at every draw, and a slice
+             * rendered into by the frame still being recorded, for another
+             * framebuffer than this draw's, has that frame submitted and
+             * waited for so the copy is made from what was drawn (the
+             * cube's rule); only this draw's own framebuffer holding the
+             * volume (a feedback loop, undefined in GL) keeps the grid.
              * Here, after the sampler object's filters are in force: the
              * copy holds the levels a mipmap filter walks, which the GL core
              * does not count for a 3D grid (its `levels` stays 1). */
             #[cfg(feature = "gpu-powervr")]
             if tb.type_ == GLES_TEXTYPE_3D && sh.native_cube & 4 != 0 {
                 let rendered = tb.target_kick;
-                let open = rendered != 0 && rendered == backend::kick_id();
+                let open = rendered != 0 && rendered == backend::kick_id() && (draws_into || backend::flush() != 0);
                 if !open && (rendered == 0 || !backend::kick_pending(rendered) || backend::finish() == 0) {
                     let levels = super::native_vol::sampled_levels(t);
                     if let Some((gpu, bytes)) = super::native_vol::copy(t, rendered, levels) {
@@ -5032,6 +5288,13 @@ fn build_common(
             tb.wrap_t = map_wrap(t.wrap_t);
             tb.wrap_r = map_wrap(t.wrap_r);
             tb.swizzle = bind_swizzle(t);
+            tb.base_level = bind_base_level(t);
+            /* GL_TEXTURE_MIN_LOD and MAX_LOD, the sampler object's when one
+             * is bound (ES 3.0.6 3.8.2); GL_TEXTURE_MAX_LEVEL is in
+             * `mip_levels` (`sampling_fields`). A backend that does not read
+             * them samples as before (the PowerVR does: pvr::texture). */
+            let (min_lod, max_lod) = super::es3::sampler_lod(c.index, unit).unwrap_or((t.min_lod, t.max_lod));
+            tb.set_lod_range(min_lod, max_lod);
             let incomplete = incomplete_reason(t);
             (t.min_filter, t.mag_filter, t.wrap_s, t.wrap_t, t.wrap_r) = own;
             if let Some(why) = incomplete {
@@ -5256,6 +5519,7 @@ fn draw_arrays(c: Option<&mut GlContext>, st: &mut DrawState, mode: GLenum, firs
      * upload) by build_common: the backend fetches vertices sequentially. */
     settle_pending_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
     settle_quad_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
+    settle_split_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
     let d = &mut st.arrays_draw;
     if culls_everything(c, prim) {
         if let Err((e, func)) = resolve_target(c, d) {
@@ -5663,6 +5927,7 @@ fn draw_elements(
     /* indexed draws address vertices 0..max_index absolutely */
     settle_pending_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
     settle_quad_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
+    settle_split_clear(c, &mut st.clear_draw, &mut st.draw_fail_reported);
     let d = &mut st.elements_draw;
     if culls_everything(c, prim) {
         if let Err((e, func)) = resolve_target(c, d) {
@@ -8118,14 +8383,31 @@ mod tests {
     }
 
     /// (f) glClearBuffer(GL_COLOR, n) clears draw buffer n alone (it was
-    /// dropped for n > 0); glClear clears every target (mask 0).
+    /// dropped for n > 0). Draw buffer n names a real attachment here:
+    /// ES 3.0 4.2.3 makes a clear of a GL_NONE draw buffer no effect and no
+    /// error (src/gl/es3.rs, 2026-11-26; pinned by tests/v3d_clear_mrt4.rs
+    /// and tests/es3_mrt4_clear_pvr.rs), so an unattached draw buffer would
+    /// record no clear at all.
     #[test]
     fn clear_buffer_names_its_one_target() {
         let gl = Gl::new(16, 16);
         basic(&gl);
         fbo_8x8();
         let red = [1.0f32, 0.0, 0.0, 1.0];
-        let n = (context::max_draw_buffers() as u32 - 1).min(2);
+        let m = context::max_draw_buffers() as u32;
+        let n = (m - 1).min(2);
+        /* attachments and draw buffers 0..m, every draw buffer naming a real
+         * image, so the clear below has an image to clear (m is 3 on every
+         * GPU today, and 1 with GL_MAX_DRAW_BUFFERS of 1) */
+        let tex: Vec<GLuint> = (1..m).map(|_| texture_rgba(8, 8)).collect();
+        let bufs: Vec<GLenum> = (0..m).map(|i| GL_COLOR_ATTACHMENT0 + i).collect();
+        // SAFETY: plain GL calls; `bufs` holds m enums, `tex` m - 1 textures.
+        unsafe {
+            for (i, t) in tex.iter().enumerate() {
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1 + i as GLuint, GL_TEXTURE_2D, *t, 0);
+            }
+            glDrawBuffers(m as GLsizei, bufs.as_ptr());
+        }
         // SAFETY: four readable floats; plain GL calls.
         unsafe {
             /* the last draw buffer this GPU has (2 on the PowerVR, 0 where
@@ -8136,7 +8418,12 @@ mod tests {
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
         let masks: Vec<(bool, u8)> = gl.draws().iter().map(|d| (d.draw.do_clear, d.draw.clear_target_mask)).collect();
-        assert_eq!(masks, [(true, 1 << n), (true, 0)], "the draw buffer's clear kept apart from the glClear");
+        /* glClear clears the m draw buffers it names and no other (a
+         * draw buffer past m is GL_NONE): the mask is 0 -- all -- only when
+         * every slot of the list names an image, else one bit per named
+         * slot (`clear_target_mask`) */
+        let all_mask: u8 = if m as usize >= crate::backend::GLES_MAX_TARGETS { 0 } else { (1u8 << m) - 1 };
+        assert_eq!(masks, [(true, 1 << n), (true, all_mask)], "the draw buffer's clear kept apart from the glClear");
     }
 
     /// glClear clears only the draw buffers that are not GL_NONE.
@@ -13849,11 +14136,11 @@ mod tests {
         drop(gl);
         let gl = Gl::new(8, 8);
         mixed_fbo(&gl, &[GL_SRGB8_ALPHA8, GL_R32UI], &a01);
-        assert!(!shc_blend_key_is_mixed(current_blend_key(gl.ctx())), "an sRGB slot");
+        assert!(shc_blend_key_is_mixed(current_blend_key(gl.ctx())), "an sRGB slot is keyed as RGBA8");
         drop(gl);
         let gl = Gl::new(8, 8);
         mixed_fbo(&gl, &[GL_R32UI, GL_SRGB8_ALPHA8], &a01);
-        assert_eq!(current_blend_key(gl.ctx()), shc_blend_key_int_rt(rt), "an sRGB slot");
+        assert!(shc_blend_key_is_mixed(current_blend_key(gl.ctx())), "an sRGB slot is keyed as RGBA8");
 
         drop(gl);
         let gl = Gl::new(8, 8);
@@ -13927,8 +14214,11 @@ mod tests {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, tex, 0);
             }
         }
-        /* both attachments are drawn until glDrawBuffers says otherwise
+        /* a new object draws to attachment 0 alone: both are named
          * (`framebuffer::fb_target_n`) */
+        let both = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1];
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, both.as_ptr()) };
         assert_eq!(current_blend_key(gl.ctx()), SHC_BLEND_KEY_SRGB_ENCODED);
         let one = SHC_BLEND_KEY_REPLACE | shc_blend_key_target(SHC_RT_SRGB, 0);
         // SAFETY: one draw buffer.
@@ -14068,6 +14358,9 @@ mod tests {
         unsafe {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, t1, 0);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT2, GL_TEXTURE_2D, t2, 0);
+            /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+            let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2];
+            glDrawBuffers(3, all.as_ptr());
         }
         basic(&gl);
         let d = draw_tri(&gl).draw;
@@ -14095,6 +14388,11 @@ mod tests {
             }
         }
         assert_eq!(gl.error(), GL_NO_ERROR, "GL_COLOR_ATTACHMENT3 is a point");
+        /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+        let all = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3];
+        // SAFETY: four readable enums.
+        unsafe { glDrawBuffers(4, all.as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR, "four draw buffers");
         basic(&gl);
         let d = draw_tri(&gl).draw;
         let gpu = |t: GLuint| gl.ctx().objs().textures[t as usize].mem.gpu;
@@ -14310,11 +14608,15 @@ mod tests {
         assert_eq!(d.clear_target_mask, 1, "draw buffer 1 is target 0");
         assert_eq!(d.clear_rgba, [0.2, 0.0, 0.0, 1.0], "alpha the target does not have reads 1");
 
-        /* a clear of draw buffer 0, dropped from the list, touches nothing */
+        /* a clear of draw buffer 0, dropped from the list: the draw buffer
+         * is GL_NONE, so ES 3.0 4.2.3 makes it no error and no effect, and
+         * the back end sees no clear at all (the next draw arrives without
+         * one; it used to arrive merged with mask bit 7) */
         // SAFETY: four readable floats.
         unsafe { crate::gl::es3::glClearBufferfv(GL_COLOR, 0, v.as_ptr()) };
+        assert_eq!(gl.error(), GL_NO_ERROR, "a GL_NONE draw buffer is no error");
         let Some(d) = shifted_tri(&gl) else { return };
-        assert_eq!(d.clear_target_mask, 0x80, "a clear naming a dropped draw buffer touches nothing");
+        assert!(!d.do_clear, "a clear of a GL_NONE draw buffer records no clear");
     }
 
     /// The other form of the case: attachment 0 absent. ES 2.0 has no colour
@@ -14383,6 +14685,10 @@ mod tests {
             assert!(gl.draws().is_empty());
             return;
         }
+        /* a new object draws to attachment 0 alone (ES 3.0 4.2.1) */
+        let both = [GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1];
+        // SAFETY: two readable enums.
+        unsafe { glDrawBuffers(2, both.as_ptr()) };
         let d = draw_tri(&gl).draw;
         let gpu = |t: GLuint| gl.ctx().objs().textures[t as usize].mem.gpu;
         assert_eq!((d.target_gpu, d.target_w, d.target_h), (gpu(t0), 8, 8));

@@ -2,17 +2,33 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Pre-study: NVIDIA Jetson Orin Nano (Tegra234, GA10B)
 
-Date 2026-10-28, main `788d5ae7`. Host research only: no file under `src/`
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `65ba8f34ec886ec72b2c07ddc8cf3d815c32869d`, `21d928824dc7ca3dc17603a53b11edc6641ace2d`, `65ba8f34`, `21d92882`, `6e071c0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
+Date 2026-10-28, main `788d5ae7`; the `nvgpu` route and the firmware licence
+added 2026-12-03, main `27e620ab54`. Host research only: no file under `src/`
 or `tools/` changed, no board run, no board yet.
 
-**Verdict: no open route exists today, and the port is not scheduled.**
-Mesa's NVK and NAK know the GA10B chip by name, but Mesa marks Tegra "not
-currently supported", and the Linux `nouveau` driver has no GA10B at all: its
-chipset table has no `0x17b`, its Tegra platform match lists only
-`nvidia,gk20a`, `nvidia,gm20b` and `nvidia,gp10b`, and the in-tree Tegra234
-device tree has no GPU node and no display node (section 2). What would have
-to appear upstream first is in section 7, question 3. Section 8 is the list to
-use if that happens.
+**Verdict: the GPU has an open route, through NVIDIA's own `nvgpu` driver;
+the display and the boot route are not answered yet. The port is not
+scheduled.** The route does not go through Linux `nouveau`, which has no
+GA10B at all: its chipset table has no `0x17b`, its Tegra platform match lists
+only `nvidia,gk20a`, `nvidia,gm20b` and `nvidia,gp10b`, and the in-tree
+Tegra234 device tree has no GPU node and no display node (section 2). It goes
+through three things that were read on disk:
+
+- **GPU control:** the common and hardware layers of `nvgpu`, GA10B included,
+  are MIT-licensed, and only the Linux layer is GPL (section 2, "NVIDIA's
+  `nvgpu` driver"). MIT may be mixed with this project's Apache-2.0.
+- **GPU firmware:** NVIDIA's Jetson package ships the GA10B firmware under a
+  licence that allows its use on a Jetson and its unmodified distribution for
+  an open-source kernel (section 2, "The GPU firmware and its licence"). It
+  stays out of this tree.
+- **Shader compiler and command stream:** NAK and the class headers in Mesa
+  are MIT and know the chip (section 2).
+
+What is still open, and can each stop the port: the display (section 7,
+question 9), the boot route (question 8) and the power and clock firmware
+client (question 10). Section 8 is the item list.
 
 ## How this note was made
 
@@ -34,6 +50,23 @@ Four kinds of source:
 - **Zephyr** `VERSION` 4.4.99 (the project's workspace), searched for Tegra
   support in the earlier pass of this note; the review of that pass accepted
   it. Not re-run here (the workspace is outside this session's reach).
+
+Added on 2026-12-03, both downloaded and read on disk:
+
+- **`nvgpu`**, NVIDIA's GPU driver for Tegra: the OE4T mirror
+  `https://github.com/OE4T/linux-nvgpu`, branch `patches-rel-36`, commit
+  `21d928824dc7ca3dc17603a53b11edc6641ace2d` (2025-01-26), a shallow clone.
+  The licence of each `.c` and `.h` file was counted with `grep` for the MIT
+  text or SPDX tag and for the GPL text or SPDX tag. The code itself was not
+  read beyond file names, the class list and one file header.
+- **The Jetson firmware package** `nvidia-l4t-firmware`
+  `36.5.2-20260716114719` for arm64, from NVIDIA's Jetson package repository
+  (`repo.download.nvidia.com/jetson/t234`, distribution `r36.5`), sha256
+  `41ad327c9b40aa915b1dba40a6f7c2784aaeb9ea75e36ca736338e2721fb61fb`. Its
+  file list and its `copyright` file were read. No firmware file was opened.
+
+The reading of the licences below is this project's own reading of the
+texts, not legal advice.
 
 **Not read, and why:** the Orin Nano data sheet and the Tegra234 technical
 reference manual (not fetched; the TRM is not known to be public, see
@@ -149,9 +182,68 @@ depends on one.
 
 **Reading of the evidence.** `nouveau` cannot bind to GA10B in this tree:
 no chipset case, no Tegra234 compatible, no GPU node to bind. Its Ampere
-path needs the GSP, and no GA10B GSP image is named anywhere read. Whether
-NVIDIA ships one is UNREAD. The Jetson stack runs `nvgpu` and NVIDIA's
-proprietary user space; their sources were not read.
+path needs the GSP, and no GA10B GSP image is named anywhere read. The
+Jetson stack runs `nvgpu` and NVIDIA's proprietary user space. The user
+space is closed; `nvgpu` is not (next).
+
+**NVIDIA's `nvgpu` driver** (commit `21d92882`, see "How this note was
+made"). Licence per `.c`/`.h` file under `drivers/gpu/nvgpu/`:
+
+| Directory | What it is | Files | MIT | GPL |
+|---|---|---|---|---|
+| `common/` | channels, memory, firmware loading (ACR), PMU, scheduling | 409 | 407 | 1 |
+| `hal/` | per-chip register code, GA10B included | 682 | 681 | 1 |
+| `include/` | headers | 628 | 608 | 20 |
+| `os/linux/` | the Linux layer | 178 | 0 | 178 |
+| `os/posix/` | a second OS layer, for a POSIX host | 41 | 41 | 0 |
+
+- 180 tracked files have `ga10b` in their name, among them
+  `hal/init/hal_ga10b.c` (MIT header read), `common/acr/acr_sw_ga10b.c` and
+  the `hal/fifo/*_ga10b*` files.
+- The driver is split so that `common/` and `hal/` call an OS layer. The
+  Linux layer is one such layer and `os/posix/` is another (its file list:
+  locks, timers, threads, memory, firmware, register I/O, a device-tree
+  stand-in). A Zephyr port needs a third layer of the same shape, written by
+  us. Whether `common/` and `hal/` build and run on GA10B outside Linux was
+  not tried and no such run was found: a question for the board.
+- `include/nvgpu/class.h` names the classes GA10B takes: `AMPERE_A` `0xC697`
+  and `AMPERE_B` `0xC797` (3D), `AMPERE_COMPUTE_A/B` `0xC6C0`/`0xC7C0`,
+  `AMPERE_CHANNEL_GPFIFO_A/B` `0xC56F`/`0xC76F`. Which of each pair
+  `hal/class/class_ga10b.c` accepts was not read (section 7, question 5).
+- The firmware files it asks for by name include `acr-gsp.*.encrypt.bin.prod`,
+  `fecs_encrypt_prod.bin`, `gpccs_encrypt_prod.bin`,
+  `gpmu_ucode_next_prod_{desc,image}.bin` and the `NET?_img_prod_encrypted.bin`
+  netlists: the files of the package below.
+
+So the kernel half has a reference that may be read, ported and mixed with
+Apache-2.0 code. The GPL files (`os/linux/`, and the 22 others) are not a
+source for our code.
+
+**The GPU firmware and its licence.** `nvidia-l4t-firmware` 36.5.2 holds 17
+files under `lib/firmware/nvidia/ga10b/`, all encrypted or signed (`*_encrypt*`,
+`*_pkc_sig*`, `*.prod`). `linux-firmware` does not carry them (the Talos pull
+request above says so; not re-checked). The package's `copyright` file puts
+every file without a licence of its own under the "NVIDIA Driver License
+Agreement" and prints it. What that text says for this port:
+
+- 1.1(a): install and use is granted.
+- 1.1(d): distribution is granted "for use with operating system kernels
+  distributed under the terms of an OSI-approved open source license",
+  provided the binary files are not modified and the agreement goes to each
+  recipient. Zephyr is Apache-2.0.
+- 2.1: use only with processors, SoCs and GPUs designed and sold by NVIDIA;
+  "You may only use firmware in NVIDIA Platforms." A Jetson is one.
+- 2.2: no reverse engineering, decompiling or disassembling of binaries. The
+  port loads the files as `nvgpu` does and does not look inside.
+- 2.6: no bypassing of encryption or authentication in the software.
+- 2.9: the software must not be used in a way that makes it subject to an
+  open-source licence. So the files are never committed and never built into
+  an Apache-2.0 artefact as source; they are supplied by the user from
+  NVIDIA's package and loaded at run time, as `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed)
+  is kept out of the tree for the PowerVR.
+- 2.10: not tested or certified by NVIDIA for critical applications; the
+  text names automotive products among them. This is a disclaimer, not a
+  prohibition, and it matters when a cluster demo is described as a product.
 
 **ISA and command-stream knowledge we could rely on.** All in Mesa 26.2.1
 (MIT-licensed, read, not copied):
@@ -311,13 +403,14 @@ Each item names its check.
    `ZEPHYR_WS` lacks it, never silenced).
 6. **Read the UNREAD items** of sections 1, 2, 4 and 7 that need only
    documents: the Orin Nano carrier design (which display output, which
-   debug UART), the `linux-firmware` tree and its licence, the nouveau list
-   archive. Check: each item in section 7 gets an answer with a path and a
-   version.
+   debug UART), the licence of the display driver sources
+   (`nv-kernel-display-driver`) and of the boot firmware, and
+   `hal/class/class_ga10b.c` for the 3D class. Check: each item in section 7
+   gets an answer with a path and a version.
 
 ## 6. What needs the board
 
-Assumes section 7, question 3 has landed; not scheduled.
+Not scheduled. The reference for the GPU steps is `nvgpu` (section 2).
 
 1. **Day one, in order.** (a) A UART banner from a Zephyr image that the
    boot chain loads. (b) Through the BPMP: read the GPU clock and power
@@ -343,19 +436,25 @@ Each is a question and the source that would answer it.
    on it.
 2. Does Ampere in `nouveau` need GSP firmware, and is there a GA10B image?
    Read: the GSP path names GA102-family boosters and `.fwsignature_ga10x`;
-   no GA10B. Open: the `linux-firmware` `nvidia/` tree and its licence.
-3. What would have to appear upstream first? Read from the gaps above: a
+   no GA10B. Not on this port's path: `nvgpu` boots GA10B with the firmware
+   of NVIDIA's Jetson package, whose licence is read (section 2).
+3. What would `nouveau` need before it could drive GA10B? (No longer a
+   condition of the port, see question 4.) Read from the gaps above: a
    `0x17b` case in `base.c`; a Tegra234 compatible in `nouveau_platform.c`
    with SoC clock, reset and power glue through the BPMP; a GPU node in
    `tegra234.dtsi`; a GA10B init path (GSP or not); and a Tegra234 display
    driver (`tegra_dc_of_match` stops at Tegra194). Whether any patch exists:
    two web searches found none; the list archive (`lore.kernel.org/nouveau`,
-   HTTP 403) and the Mesa issue tracker (Anubis page) could not be read. Search
-   them for "GA10B" and "Tegra234" by hand before reopening.
-4. Can a channel be created and run without the kernel's `nvkm`? NVIDIA's
-   Jetson kernel tree (`nvgpu`) and open-gpu-doc.
-5. GA10B 3D class, `0xC697` or `0xC797`? The class list a Jetson kernel
-   returns; Mesa reads it at run time.
+   HTTP 403) and the Mesa issue tracker (Anubis page) could not be read. A
+   third search on 2026-12-03 found none either: GA100 and GB10 work, no
+   GA10B. The port no longer waits for this (question 4).
+4. Can a channel be created and run without the kernel's `nvkm`? Yes on
+   paper: `nvgpu`'s `common/` and `hal/` (MIT) hold the whole path, firmware
+   boot included (section 2). Open: does that code run on GA10B behind an OS
+   layer of ours? Needs the board.
+5. GA10B 3D class, `0xC697` or `0xC797`? `nvgpu` names both
+   (`include/nvgpu/class.h`); read `hal/class/class_ga10b.c` for which it
+   accepts, then confirm with the class list a Jetson kernel returns.
 6. Does NAK need an SM87 case? Compile a corpus with `NOUVEAU_CHIPSET=17b`
    (section 5, item 1) and watch for asserts.
 7. Does NVK enumerate a Tegra GPU behind `NVK_I_WANT_A_BROKEN_VULKAN_DRIVER`
@@ -371,28 +470,37 @@ Each is a question and the source that would answer it.
    Bring-up" (Orin page names the AGX DCB only); the carrier design.
 10. Is the BPMP IVC channel usable by a second client while the BPMP firmware
     still talks to UEFI? `drivers/firmware/tegra/ivc.c` shows the protocol;
-    the answer needs the board.
-11. Licence: NAK and the headers are MIT in Mesa. Anything from NVIDIA's
-    Jetson SDK (BSP, kernel modules, firmware) is non-redistributable unless
-    its licence says otherwise, and does not go into the tree. The licence of
-    the Jetson boot firmware: UNREAD.
+    the answer needs the board. The message definitions are a licence
+    question too: `include/soc/tegra/bpmp-abi.h` in NVIDIA's out-of-tree
+    module sources (`OE4T/linux-nv-oot`, `patches-rel-36`, `6e071c0`) is
+    `GPL-2.0-only`, so it is not copied; the header of mainline Linux was not
+    read. Our client is written from the protocol, not from that file.
+11. Licence. Read: NAK and the class headers are MIT in Mesa; `nvgpu`'s
+    `common/`, `hal/` and `os/posix/` are MIT; the GPU firmware may be used
+    on a Jetson and distributed unmodified for an open-source kernel, and
+    stays out of the tree (section 2). UNREAD: the licence of the display
+    driver sources (NVIDIA's guide says they are public, in
+    `nv-kernel-display-driver`; the server did not answer on 2026-12-03) and
+    of the Jetson boot firmware.
 
 ## 8. A proposed item list
 
-Only after section 7, question 3 has landed upstream. Sizes are against the
-done ports (`tools/cts/STATUS.md`, `CHANGELOG.md`).
+The list does not wait for `nouveau`: item 3 takes `nvgpu` as its reference.
+Item 0 comes first and needs a board for questions 8 to 10. Sizes are against
+the done ports (`tools/cts/STATUS.md`, `CHANGELOG.md`).
 
 | # | Item | Size, against the done ports |
 |---|---|---|
 | 0 | Close the UNREAD items of sections 1, 2, 4, 7 (a note, no code) | small; decides whether the rest exists |
 | 1 | Zephyr SoC, board, console, memory map, BPMP client, built not run | larger than the AM62P / i.MX8MP definitions: they needed no firmware client for clocks |
 | 2 | Boot route and a loadable image (UEFI or U-Boot) | as the netboot / direct-boot notes; the unknown is the vendor chain |
-| 3 | `src/nvidia` channel, memory, semaphore, one clear | the "first light" of Mali / PowerVR; GPFIFO setup is the new risk |
+| 3 | `src/nvidia` power-up, firmware boot (ACR, PMU, FECS/GPCCS), channel, memory, one clear, after `nvgpu`'s `common/` and `hal/` behind our own OS layer | larger than the "first light" of Mali / PowerVR: the secure firmware boot and the GPFIFO setup are the new risks |
 | 4 | NAK-based reference tool and host row (section 5, item 1) | as `pan_shc` |
-| 5 | Online back end `src/shaderc/online/nvidia`: ISA tables, register allocation, scoreboards, SPH | the largest item; the Mali back end's per-feature notes (`docs/notes/mali-*.md`, over 30 files) show the long tail |
+| 5 | Online back end `src/shaderc/online/nvidia` (not in the tree: removed or never committed): ISA tables, register allocation, scoreboards, SPH | the largest item; the Mali back end's per-feature notes (`docs/notes/mali-*.md`, over 30 files) show the long tail |
 | 6 | Frame: 3D class state, vertex fetch, textures (TIC/TSC), blend, depth | comparable to `src/mali/frame*.rs` |
 | 7 | Display scan-out | UNREAD; may be as large as the Vivante or PowerVR display bring-up |
 | 8 | `gl_test` sweep, glmark2, dEQP-GLES2 on the board | the dEQP stage reached 0 failures on the three ports by the same route |
 
-No item above is scheduled. Reopen this note when a GA10B chipset case and a
-Tegra234 platform match appear in Linux `nouveau`.
+No item above is scheduled. The next step, when the port is wanted, is item 0
+on a board: the boot route, the display and the BPMP client decide whether
+the rest exists.

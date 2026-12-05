@@ -96,7 +96,7 @@
 //! [`SEQNO`], 1, the first of a fresh queue (panthor_sched.c:3165-3169).
 
 use super::nanopc_t6_frame as gen;
-use super::nanopc_t6_fw::{self, fw_up_with, FwUp};
+use super::nanopc_t6_fw::{self, fw_up_on, FwUp, Power, Rk3588Power};
 use super::nanopc_t6_gpu::GPU_QOS_POLICY;
 use super::nanopc_t6_gpu::{Bases, GpuUp};
 use super::nanopc_t6_mmu::MEMATTR_LIVE;
@@ -962,7 +962,7 @@ pub fn group_up(
     )
 }
 
-/// [`group_up`] with Z3's power-on applying `qos` ([`fw_up_with`]).
+/// [`group_up`] with Z3's power-on applying `qos` ([`nanopc_t6_fw::fw_up_with`]).
 #[allow(clippy::too_many_arguments)]
 pub fn group_up_with(
     qos: QosPolicy,
@@ -983,8 +983,53 @@ pub fn group_up_with(
     z1: &mut GpuUp,
     o: &mut SubmitUp,
 ) -> Option<GroupUp> {
+    let mut power = Rk3588Power { b, qos };
+    group_up_on(
+        m,
+        b.gpu,
+        &mut power,
+        blob,
+        backings,
+        pool,
+        tables_pa,
+        timer_hz,
+        mem,
+        regions,
+        queue_va,
+        heap,
+        clean,
+        delay_us,
+        on_handover,
+        z1,
+        o,
+    )
+}
+
+/// [`group_up`] over any SoC's [`Power`] ([`nanopc_t6_fw::fw_up_on`]) and
+/// the GPU at `gpu`: everything after the power-on touches that GPU's
+/// registers alone. `z1` receives the power-on's whole record.
+#[allow(clippy::too_many_arguments)]
+pub fn group_up_on<P: Power>(
+    m: &impl Mmio,
+    gpu: usize,
+    power: &mut P,
+    blob: &[u8],
+    backings: &[Backing],
+    pool: &mut [Table],
+    tables_pa: u64,
+    timer_hz: u32,
+    mem: Z4Mem<'_>,
+    regions: &[Region],
+    queue_va: u64,
+    heap: &HeapPlace,
+    clean: &impl Fn(usize, usize) -> i32,
+    delay_us: &mut impl FnMut(u32),
+    on_handover: &mut impl FnMut(&P::Record),
+    z1: &mut P::Record,
+    o: &mut SubmitUp,
+) -> Option<GroupUp> {
     // Z3
-    o.fw = fw_up_with(qos, m, b, blob, backings, pool, tables_pa, timer_hz, clean, delay_us, on_handover, z1);
+    o.fw = fw_up_on(m, gpu, power, blob, backings, pool, tables_pa, timer_hz, clean, delay_us, on_handover, z1);
     if o.fw.step != nanopc_t6_fw::STEP_NONE {
         o.stopped(STEP_FW, o.fw.step, 0);
         return None;
@@ -1006,7 +1051,7 @@ pub fn group_up_with(
             return None;
         }
     };
-    let id: Ident = mali::ident(m, b.gpu);
+    let id: Ident = mali::ident(m, gpu);
     o.as_present = id.as_present;
     o.l2_features = id.l2_features;
     if id.as_present & (1 << GROUP_AS) == 0 {
@@ -1067,7 +1112,7 @@ pub fn group_up_with(
         }
     }
     // panthor_vm_map_pages: the flush after a map into a live VM
-    if let Err((why, v)) = mmu::hw_do_operation(m, b.gpu, 0, u64::from(q.va), need, FlushOp::Pt, delay_us) {
+    if let Err((why, v)) = mmu::hw_do_operation(m, gpu, 0, u64::from(q.va), need, FlushOp::Pt, delay_us) {
         o.stopped(STEP_AS0_FLUSH, why as u32, u64::from(v));
         return None;
     }
@@ -1102,7 +1147,7 @@ pub fn group_up_with(
         t.root_pa()
     };
     let transcfg = mmu::transcfg(shape.va_bits, false);
-    if let Err((why, v)) = mmu::as_enable(m, b.gpu, GROUP_AS, root, transcfg, MEMATTR_LIVE, delay_us) {
+    if let Err((why, v)) = mmu::as_enable(m, gpu, GROUP_AS, root, transcfg, MEMATTR_LIVE, delay_us) {
         o.stopped(STEP_VM_ENABLE, why as u32, u64::from(v));
         return None;
     }
@@ -1149,11 +1194,11 @@ pub fn group_up_with(
         priority: QUEUE_PRIORITY,
     };
     let qmem = QueueMcu { fw: &fw_mem, q };
-    let s: Started = match sched::start(m, b.gpu, &qmem, &vmap, &id, &iface, &csg, &cs, &group, &queue, delay_us) {
+    let s: Started = match sched::start(m, gpu, &qmem, &vmap, &id, &iface, &csg, &cs, &group, &queue, delay_us) {
         Ok(s) => s,
         Err((why, v)) => {
             o.stopped(STEP_START, why as u32, u64::from(v));
-            o.ended(&sched::stop_and_terminate(m, b.gpu, &iface, &csg, &cs, delay_us));
+            o.ended(&sched::stop_and_terminate(m, gpu, &iface, &csg, &cs, delay_us));
             return None;
         }
     };
@@ -1567,6 +1612,10 @@ pub(crate) mod tests {
         /// CS 0's stop requests the firmware does not acknowledge (its state
         /// field stays as it was; the group's terminate still is).
         pub(crate) deaf_to_stop: Cell<bool>,
+        /// Identity registers that read as given (offset from the GPU,
+        /// value) before anything else answers them: another GPU's table
+        /// (`mali::mock`), board::imx95_gpu's test.
+        pub(crate) ident: Vec<(usize, u32)>,
     }
 
     /// An error the model raises at a `CALL` ([`Z4::fail_at`]).
@@ -1667,6 +1716,7 @@ pub(crate) mod tests {
                 deaf_to_start: Cell::new(false),
                 terminates_left: Cell::new(None),
                 deaf_to_stop: Cell::new(false),
+                ident: vec![],
             }
         }
         /// Raise `f` at the `n`-th `CALL` counted from the model's start
@@ -1965,6 +2015,9 @@ pub(crate) mod tests {
             self.tick(&self.csg_due, || self.answer_csg());
             self.tick(&self.job_due, || self.answer_job());
             self.tick(&self.publish_due, || self.publish());
+            if let Some(&(_, v)) = self.ident.iter().find(|&&(off, _)| GPU + off == a) {
+                return v;
+            }
             match a {
                 _ if a == GPU + mali::GPU_ID && self.gpu_id.is_some() => self.gpu_id.unwrap(),
                 _ if a == GPU + mali::GPU_AS_PRESENT => self.as_present,
@@ -2705,6 +2758,106 @@ pub(crate) mod tests {
             &mut GpuUp::default(),
         );
         assert_eq!((o.step, o.refusal, o.detail), (STEP_AS0_MAP, PtRefusal::AlreadyMapped as u32, 0x0400_0000));
+    }
+
+    /// The run over `z` (whose `t6` the caller set to a U-Boot state) with
+    /// Z1's record kept: the Z4 record, Z1's record as `submit_up` returns
+    /// it, and how often `on_handover` was called.
+    fn run_from_uboot(z: &Z4, blob: &[u8]) -> (SubmitUp, GpuUp, u32) {
+        let mut pool = vec![[0u64; ENTRIES]; 16];
+        let mut vm_pool = vec![[0u64; ENTRIES]; 16];
+        let vm = z.backings();
+        let mem = Z4Mem { queue: QUEUE, vm: &vm, vm_pool: &mut vm_pool, vm_tables_pa: VM_TABLES_PA };
+        let (mut z1, mut seen) = (GpuUp::default(), 0u32);
+        let o = submit_up(
+            z,
+            B,
+            blob,
+            &backings(&synth::small()),
+            &mut pool,
+            TABLES_PA,
+            RK3588_TIMER_HZ,
+            mem,
+            &frame(),
+            &|a, n| z.t6.clean(a, n),
+            &mut |_| {},
+            &mut |_| seen += 1,
+            &mut z1,
+        );
+        (o, z1, seen)
+    }
+
+    /// Nothing of Z4 beyond Z3's GPU step ran: no group address space, no
+    /// doorbell, no heap, no pixel.
+    fn assert_z4_untouched(z: &Z4, o: &SubmitUp) {
+        let as1 = GPU + mmu_as(GROUP_AS);
+        let doorbells = [GPU + csf::doorbell(0), GPU + csf::doorbell(1)];
+        assert!(z.log.borrow().iter().all(|&(a, _)| !(as1..as1 + 0x40).contains(&a) && !doorbells.contains(&a)));
+        assert_eq!((o.heap_ctx, o.pixels, o.insert, o.seqno), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn from_u_boot_with_the_supply_off_and_the_clock_on_the_pvtpll_the_run_passes_and_carries_z1_over() {
+        let blob = synth::small();
+        // vdd_gpu_s0 off at 675 mV (0x1c), PD_GPU off, the GPU clock on the
+        // PVTPLL: gpu_up enables the supply, powers the domain, moves the clock
+        let mut z = Z4::new(blob.clone());
+        z.t6 = T6::uboot_supply_off(blob.clone(), 0x1c)
+            .with_clock(0x1f24 | 1 << 14)
+            .with_csg_suspend(BOARD_SUSPEND_SIZE, BOARD_SUSPEND_SIZE);
+        let (o, z1, seen) = run_from_uboot(&z, &blob);
+        assert_eq!((o.step, o.refusal, o.detail), (STEP_NONE, 0, 0));
+        // Z3's hand-over fields in the Z4 record: the supply enabled once and
+        // read on at the voltage the OPP asks for, the GPU answering
+        assert_eq!((o.fw.step, o.fw.stop, o.fw.version), (0, 0, 0x0105_0000));
+        assert_eq!((o.fw.supply_enabled, o.fw.supply_after), (1, [0x0f, 0x1c]));
+        assert_eq!((o.fw.gpu_id, o.fw.shader_present), (0xa867_0005, [0x50005, 0]));
+        // Z1's own record, as the caller keeps it: the clock moved onto the
+        // table, the supply enabled, the handler called once before any write
+        assert_eq!(seen, 1);
+        assert!(!z1.clock_set.kept);
+        assert_eq!(z1.clock_set.wrote[0], 0x40ff_0024);
+        assert_eq!(z1.clock_set.sel[0], 0x1f24);
+        assert!(z1.supply_enabled);
+        assert_eq!((z1.supply_after, z1.vdd_gpu_uv), ([0x0f, 0x1c], 675_000));
+        // the rest of the run is the handed-over run's: a pass
+        assert_eq!((o.seqno, o.sync_status, o.insert, o.extract_at_end), (1, 0, 128, 128));
+        assert_eq!((o.red, o.blue, o.fill, o.other, o.pixels), (2048, 2048, 0, 0, 4096));
+        assert_eq!((o.stop_refusal, o.terminate_refusal), (0, 0));
+    }
+
+    #[test]
+    fn from_u_boot_with_the_supply_on_and_the_clock_on_the_table_nothing_is_enabled_or_moved() {
+        let blob = synth::small();
+        let mut z = Z4::new(blob.clone());
+        z.t6 = T6::uboot_supply_on(blob.clone()).with_csg_suspend(BOARD_SUSPEND_SIZE, BOARD_SUSPEND_SIZE);
+        let (o, z1, seen) = run_from_uboot(&z, &blob);
+        assert_eq!((o.step, o.refusal, o.detail), (STEP_NONE, 0, 0));
+        assert_eq!((o.fw.supply_enabled, o.fw.supply_after, o.fw.supply_waited_us), (0, [0, 0], 0));
+        assert_eq!(seen, 1);
+        assert!(z1.clock_set.kept && !z1.supply_enabled);
+        assert_eq!(z1.clock_set.wrote, [0, 0]);
+        assert_eq!(o.fw.gpu_id, 0xa867_0005);
+        assert_eq!((o.seqno, o.pixels, o.extract_at_end), (1, 4096, 128));
+    }
+
+    #[test]
+    fn from_u_boot_a_supply_below_the_opp_stops_the_run_as_z3_s_gpu_step_and_z4_does_not_start() {
+        let blob = synth::small();
+        // 0x17 = 643.75 mV, under 300 MHz's 675 mV: gpu_up writes nothing
+        let mut z = Z4::new(blob.clone());
+        z.t6 = T6::uboot_supply_off(blob.clone(), 0x17).with_csg_suspend(BOARD_SUSPEND_SIZE, BOARD_SUSPEND_SIZE);
+        let (o, z1, seen) = run_from_uboot(&z, &blob);
+        let below = nanopc_t6_gpu::Stop::SupplyBelowOpp as u32;
+        assert_eq!((o.step, o.refusal, o.detail), (STEP_FW, nanopc_t6_fw::STEP_GPU, 0));
+        assert_eq!((o.fw.step, o.fw.stop, o.fw.refusal), (nanopc_t6_fw::STEP_GPU, below, 0));
+        assert_eq!(o.fw.detail, [300_000_000, 0x17]);
+        // the stop comes before the handler's point (no write that could
+        // fault was reached), and nothing was enabled
+        assert_eq!(seen, 0);
+        assert!(!z1.supply_enabled);
+        assert_z4_untouched(&z, &o);
+        assert_eq!((o.fw.tables_used, o.fw.version), (0, 0));
     }
 
     #[test]

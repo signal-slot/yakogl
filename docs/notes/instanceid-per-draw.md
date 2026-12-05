@@ -2,7 +2,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # gl_InstanceID per draw on the PowerVR and the GC7000UL (design note)
 
-**Status (2026-10-14): investigation only, host-checked at `e0eb883d`. No
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6730b25`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
+**Status (2026-10-14): investigation only, host-checked on 2026-10-14 (before the 2026-10-27 history restart; that commit is not on main). No
 source was changed.** Plan #144 item `instanceid-design`, a follow-up to
 `es3-instanced` (`6730b25` and its hand-over note,
 `tests/es3_instanced.rs`).
@@ -42,10 +44,34 @@ only streams of equal divisor. A chunk of a split draw starts at its first
 instance through P1's modifier (`PVR_PDS_ID_BASE_TO_STREAMS` = 0x100, set
 when a stream is per instance), never a base move. A divisor above 0xffff
 still takes the GL core's per-instance split. Pieces: the generator and its C
-test `0fbc924d`, the feature declaration `02e6fdfb`, gl_test case 243
+test `0fbc924d`, the feature declaration `3ef0bbef`, gl_test case 243
 `divmix` (`driver/tools/pvrlab/gl_test_es3_divmix.inc`, wired in `8b6b05ff`,
 built not run). Host results, HOST-ONLY, in sections 3 and 5. Not measured on
 a board.
+
+**Update (2026-11-27): the P3 vertex PDS program is bounded (`a34b6647`).**
+Under the feature, many divided streams overran it two ways. Mesa's instance
+divide grew the code segment past the buffer (8 divided streams made 41
+(mixed) / 53 (odd) code dwords against the 21 of `VCODE_DWORDS`, copied
+unchecked), and Mesa's temp allocator only asserts its 32-temp block
+(`PVR_PDS_TEMPS_BLOCK_SIZE`, `pvr_pds.c:305`), which the driver's `NDEBUG`
+let overrun. `driver/src/pvr_pds_render_gen.h` now names the limits every
+vertex program is checked against before a word is written:
+`PVR_PDS_VERTEX_MAX_DATA_DW` 138 (the multiplier sits in its stream's data
+block, word `8s+3`, so the data side does not move),
+`PVR_PDS_VERTEX_MAX_CODE_DW` 21 plus `PVR_PDS_VERTEX_DIVIDE_CODE_DW` 5 for
+every stream with divisor > 1 (101 for all 16), and
+`PVR_PDS_VERTEX_MAX_TEMPS` 32, counted the way Mesa's `pvr_pds_get_temps()`
+allocates them before Mesa runs. A program above them is refused (-1). The
+back end bounds its stream sets the same way (`pds_vertex_temps`,
+`instance_divides_overrun_temps`): a draw above the temps — possible only
+when all 16 attributes are per instance with a divisor > 1 (16 mixed take 33
+temps, 16 odd 34; 15 fit whatever their divisors) — is drawn instance by
+instance with its per-instance attributes as constants
+(`draw_instances_flattened`), the GL core's own split for divisors above
+`max_instance_divisor`. A program without divisors never exceeded 138 / 21,
+so no feature-off program is refused. Host dEQP recheck after the fix at
+`fee1b6ef`: unchanged (section 5). Not measured on a board.
 
 ## Summary
 
@@ -141,6 +167,19 @@ Related sites:
         return -crate::util::EINVAL;
     }
 ```
+
+DRAW_INSTANCED carries 24-bit counts: the instance count is split over the
+header (low 16 bits, `src/vivante/regs.rs:33-35`) and the top byte of the count
+word, and the vertex count is the low 24 bits of that word
+(`src/vivante/regs.rs:37-39`, `& 0x00ff_ffff`). Counts above `0xffffff` used to
+be encoded modulo 2^24, an empty draw, silently. Since `ef5ce720`, `draw_parts`
+(`src/vivante/backend.rs`) decides before any state is emitted: instances above
+`0xffffff` are split by instance when no stream has a divisor and the program
+does not read `gl_InstanceID` (both restart at 0 in every part), else refused;
+vertices above `0xffffff` of one non-indexed instance are split on primitive
+boundaries (fans and loops refused); an indexed draw above `0xffffff` is
+refused. A refusal returns `-EINVAL` and is counted in `gc_refused_draws`.
+Tests: `tests/gc_instance_count_wide.rs`, `tests/gc_vertex_count_wide.rs`.
 
 Until V0 landed this check never fired for a GC7000UL program (section 4 is
 that world's scratch record):
@@ -276,6 +315,37 @@ split, every stream divisor 0). The split-pin tests of
 compiled out under the feature by design; `es3_pvr_divisor.rs` is their
 replacement.
 
+The size bounds landed after P3 itself (`a34b6647`, 2026-11-27). Mesa's
+instance divide costs one SFTLP32 for a power of two and two LIMM, the MAD
+and two SFTLP64 for any other divisor (the shift is `shift + 31 > 31`, so
+always two): at most 5 code dwords per divided stream, and the multiplier
+sits in its stream's data block (word `8s+3`), so the data side never grew.
+The generator refuses (-1), before writing a word, a program above
+`PVR_PDS_VERTEX_MAX_DATA_DW` (138), above `PVR_PDS_VERTEX_MAX_CODE_DW` (21)
+plus `PVR_PDS_VERTEX_DIVIDE_CODE_DW` (5) per divided stream, or needing more
+than `PVR_PDS_VERTEX_MAX_TEMPS` (32) temps — counted the way Mesa's
+`pvr_pds_get_temps()` allocates them, because Mesa only asserts the block
+and the driver builds with `NDEBUG`. `VCODE_DWORDS` in `src/pvr/backend.rs`
+carries the worst case (101 with the feature; without it no stream has a
+divisor and it stays 21, as before). `src/pvr/backend.rs` bounds the streams
+before the generator runs: `pds_vertex_temps` counts divisors the way Mesa
+allocates them, and `instance_divides_overrun_temps` counts the draw's
+attributes as streams in vi register order — coalescing only removes
+streams, and removing one never raises the count, so it is an upper bound.
+A draw above 32 temps (16 mixed streams take 33, 16 odd 34; 15 fit whatever
+their divisors, so it needs all 16 attributes per instance with divisor > 1)
+goes to `draw_instances_flattened`: each instance drawn alone, its
+per-instance arrays as constants (per vertex, stride 0) at element
+instance / divisor, `gl_InstanceID` base + instance through P1's modifier,
+the clear with the first instance only — the GL core's own split for
+divisors above `max_instance_divisor`, done in the back end because the core
+decides that split from the table's static `max_instance_divisor`, not per
+draw. `record_draw` refuses (`-EINVAL`, never generates) a stream set above
+the temps should one reach it. `tests/es3_pvr_divisor_pds_many.rs` (11 cases
+with the feature, 7 without) pins the four limits, the 8-divided-stream
+programs at 41 / 53 code dwords, the 16-stream refusals (exit 1, not an
+assert), and the per-instance fallback.
+
 Two lib tests in `src/pvr/backend_tests.rs` encode the **feature-off**
 chunking and fail under `test-knobs,pvr-instance-divisor` by design:
 `a_draw_that_reads_gl_instance_id_is_split_with_each_chunk_as_the_base`
@@ -363,7 +433,7 @@ same up to the compile. Then:
     std::println!("SCRATCH viv: refused draws {}", gc_refused_draws().wrapping_sub(base));
 ```
 
-Commands and output at `e0eb883d` (x86_64 host, nightly toolchain):
+Commands and output on 2026-10-14 (x86_64 host, nightly toolchain):
 
 ```text
 $ cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --lib scratch_instanceid_mixed -- --nocapture
@@ -480,7 +550,7 @@ Expected verdicts:
 
 | Build | AM62P, 6 mixed.{2,4,20} | i.MX8MP, 6 mixed.{2,4,20} | the 39 others (both) |
 |---|---|---|---|
-| today (`e0eb883d`) | Fail. Each case logs `yakogl/pvr: draw refused: an instance drawn on its own ...` once per boot. | Fail (predicted; no GLES3 board run of this group yet). The image is wrong, with no refusal and `gc_refused_draws` unchanged. | Pass (AM62P measured, `docs/es3-cts-failures.md` Appendix A). i.MX8MP not measured. |
+| today (2026-10-14 state) | Fail. Each case logs `yakogl/pvr: draw refused: an instance drawn on its own ...` once per boot. | Fail (predicted; no GLES3 board run of this group yet). The image is wrong, with no refusal and `gc_refused_draws` unchanged. | Pass (AM62P measured, `docs/es3-cts-failures.md` Appendix A). i.MX8MP not measured. |
 | PowerVR P1 | **Pass** | (unchanged) | Pass |
 | PowerVR P1 + P3 (`4f4310a6`, build with `pvr-instance-divisor`; without it the P1 row applies) | **Pass**, one draw per case (expected, unmeasured: no AM62P run yet) | (unchanged) | Pass. The `attrib_divisor` cases (divisor 3/2/1) now use the PDS divide: a failure there points at P3's multiplier/shift. |
 | GC7000UL V0 only | (unchanged) | Fail, now refused and counted (`gc_refused_draws` > 0) | Pass |
@@ -493,8 +563,14 @@ Expected verdicts:
 `pvr-instance-divisor`; before that was added the run had to pass
 `-DYAKOGL_EXTRA_FEATURES=yakogl/pvr-instance-divisor`), the patched VK-GL-CTS at `93bca01`:
 
-- Before P3 (`03a923ed`): `dEQP-GLES3.functional.instanced.*` is 111 cases,
-  0 Pass / 111 Fail / 0 NotSupported. Every picture verdict is Fail on the
+- Before P3 (`03a923ed`): 111 cases, 0 Pass / 111 Fail / 0 NotSupported. The
+  111 are the two instanced groups together: `dEQP-GLES3.functional.instanced.*`
+  (45 cases) plus `dEQP-GLES3.functional.draw.draw_{arrays,elements}_instanced.*`
+  (66 cases), counted in the pinned VK-GL-CTS `93bca01` mustpass union
+  (`android/cts/main/gles3-main-*.txt`). Neither glob alone is 111:
+  `draw.*instanced*` is 97 cases, because it also matches 21 `draw_arrays.*`/
+  `draw_elements.*`/`draw_range_elements.*` cases and the 10
+  `draw.instancing.*` cases. Every picture verdict is Fail on the
   host, because the host back end renders no real picture (the same on v3d
   and Vivante). The one `draw refused` line of the P1-less tip is gone since
   P1's wiring (`db633936`): state "0 refusals" only against tips from
@@ -503,6 +579,17 @@ Expected verdicts:
   shows 0 case changes in the instanced groups, reproduced twice. The 1,100
   non-instanced stream cases are
   case-for-case identical with and without the feature.
+- After the bounds (`a34b6647`), re-measured at `fee1b6ef` in both arms
+  (`GPU=powervr`, with and without the feature): unchanged against the
+  numbers above. Per set: `dEQP-GLES3.functional.instanced.*` 45 cases,
+  `dEQP-GLES3.functional.draw.draw_{arrays,elements}_instanced.*` 66 cases,
+  111 together — the same 0 Pass / 111 Fail / 0 NotSupported in both arms,
+  0 case changes, no crash and no `draw refused` line. The refusals and the
+  per-instance fallback of `a34b6647` are host-test facts
+  (`tests/es3_pvr_divisor_pds_many.rs`); what they protect is not
+  host-visible: the six cases' expected Fail to Pass and the
+  `attrib_divisor` cases staying Pass on the PDS divide are picture
+  verdicts on the AM62P, still unmeasured (#313 holds the board).
 - PowerVR host-test sweep at `4f4310a6`: 213 of 213 rows pass without the
   feature. With it the only failures are the two `test-knobs` lib tests named
   under the P3 row of section 3, which encode the feature-off chunking.

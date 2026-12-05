@@ -10,8 +10,10 @@ about 2 hours or less. They are listed in order.
 
 Sources:
 
-- **The back end** as of `723a75c8`. Every `file:line` below is at that
-  commit. Items that are running now will move the lines: tiled-copy-rs
+- **The back end** as of `723a75c8`, with every `file:line` re-pointed on
+  2026-12-03 to the integration tip `084c39fd2` (a name beside a line is the
+  thing to grep if the line has moved again; the rows of "What exists today"
+  still describe `723a75c8`, at the tip's lines). Items that are running now will move the lines: tiled-copy-rs
   (`backend.rs`, `tiled_copy.rs`, `texture.rs`), resolve-wide (`ds_cache.rs`),
   mip-one-kick (`mipmap.rs`). The function names stay valid. Two rule texts
   were corrected against the built code and cite the tree as it stands, and
@@ -19,7 +21,7 @@ Sources:
 - **The three pure modules**: `src/vivante/layout.rs`, `ts.rs` and
   `early_z.rs` (items gc-layout, gc-ts-words, gc-early-z). They are **not on
   the integration tip** this note was written from. No `src/vivante/layout.rs`
-  exists, `src/vivante/mod.rs:31-54` does not name them, and the remote could
+  exists, `src/vivante/mod.rs` did not name them, and the remote could
   not be reached from this host. So this note uses the contracts in
   "The interfaces this design assumes", and the items adapt to the names that
   get merged. Joining them to the module tree is item gc-groundwork-mod.
@@ -57,12 +59,18 @@ host count, not a board measurement):
   blended into the same target (one tile-in). Each pass ends with its copy
   back: 3 RS jobs a frame more, and the same kicks, waits, `finish()` calls,
   CPU copies and depth resolves as off.
-- **shadow and refract**: nothing changes. Their offscreen depth is a depth
-  texture the next pass samples, so it is not private to the pixel engine
-  (`ds_cache::pe_private`) and no draw qualifies; the window's draws do not
-  either. W4 and W5 cannot speed these two scenes up; session A measures
-  terrain's gain only, and theirs has to come from depth-sample-gc
-  (`gc-depth-sample.md`).
+- **shadow and refract**: their offscreen depth is a depth texture the next
+  pass samples, so it is not private to the pixel engine
+  (`ds_cache::pe_private`) and no shadow draw qualifies; the window's draws
+  do not either. Since W12a's no-colour arm (`backend::depth_only_tiled`,
+  `ds_cache::depth_only_tiled_ok`), shadow's depth pass, which has no colour
+  target, draws into a super-tiled depth surface with early depth, and the
+  window's draws sample it in place in dtpu modes 1 and 4
+  (`depth_sample::tiled_view_binding`): one early-depth draw a frame more,
+  no RS job, kick or wait. Refract's distance pass has a colour target, so
+  nothing changes there; its gain has to come from depth-sample-gc
+  (`gc-depth-sample.md`). The texture unit reading a PE-written super-tiled
+  D24S8 surface with the MMU off is W12's open board question.
 
 Where the code differs from the design below:
 
@@ -95,15 +103,47 @@ Where the code differs from the design below:
   and a draw that cannot take a shadow, without clearing it, is refused.
 - **Discard keeps the test early.** Mesa's rule (`etna_update_zsa`) for a
   program that discards is an early test and a late write; the host test pins
-  that, not "no early depth at all" (`early_z.rs:141`, `:150`; W5).
+  that, not "no early depth at all" (`early_z.rs:146`, `:155`; W5).
 - **A stencil test never reaches the rule.** `tiled_ez` keeps today's "never"
-  for any draw whose stencil test is on, KEEP ops or not (`backend.rs:653`);
+  for any draw whose stencil test is on, KEEP ops or not (`tiled_ez`, `backend.rs:1055`);
   the rule itself is not that strict -- Mesa takes a non-KEEP stencil early,
   and only a discard makes it both-late (W5, the rule's fourth bullet).
 - **The TEXKILL scan** is not cached by code address (the `DiscardCache` of
   `shader.rs` stays unused): a scan is one pass over the program words per
   shadow draw, and a stale answer after a program's memory is reused would
   render wrongly.
+
+## Status at `084c39fd2` (2026-12-03): what of W10 to W12a and C5 is landed
+
+Everything below is behind a knob that defaults to **off**; with every knob
+off the streams are today's. The counts are host counts from the stand-in
+OSAL of `tests/gc_scene_kicks_tiled.rs` and `tests/gc_tiled_chain_wire.rs`
+(warm frame, the most over frames 3..=6), not board measurements. The X2 has
+not run any of these knob settings green (`x2-glmark2-slow-scenes.md`).
+
+| item | landed | knob (default) | host counts and tests |
+|---|---|---|---|
+| W10, a single-level shadow sampled directly | `524344221` (groundwork: `ae54c4812`, the Vivante arm of `backend::storage_current`, `vivante::storage::gc_storage_current`) | `gc_tiled_sample`, `gc_debug_set_tiled_sample` (off; acts only with `gc_tiled_rt` on) | Terrain with rt + sample: RS 3 tile-in, 2 copy back, 9 other = 14, the same as rt alone (`gc_scene_kicks_tiled.rs:247`): sampling directly does not remove terrain's copy backs, which end the shadow's span at each of its two chains (plan #355's `terrain-copyback-cause`; the test header does not trace the `Sampled` path). Shadow and refract: no colour shadow, nothing to sample (`:275`, `:299`). Stream tests: `tests/gc_tiled_sample.rs:647`, `:666`, `:693`, `:730`, `:747`. |
+| C5, the mipmap chain in the open kick (`gc-kick-continue.md`) | `b83a1add8`; made a `test-knobs` C knob a board image can set by `a9653e46b` | `gc_chain_open_kick`, `gc_debug_set_chain_open_kick` (off) | Terrain 11 kicks to 1 and its 11 waits to 0 (`tests/gc_chain_open_kick.rs:110`); shadow 2 to 2 (`:116`); refract 3 to 2 kicks (`:124`). With rt + sample + C5 on, terrain's RS is 2 tile-in, 2 copy back, 9 other = **13** (`gc_scene_kicks_tiled.rs:248`; one tile-in less than without C5, the copy backs stay), refract 4 RS fills and 12 draws as before (`:300`). |
+| W11, a tiled mip chain for a sampled texture | `8ba73f258` (the pure layout `tex_layout::tiled_chain` and the CPU untile: `71f861def`, tests `tests/gc_tiled_chain.rs:31`, `:68`, `:93`, `:127`) | `gc_tiled_chain`, `gc_debug_set_tiled_chain` (off; needs `gc_tiled_rt` and `gc_tiled_sample`; alone it changes nothing) | Terrain with rt + sample + chain (C5 on or off): RS 2 tile-in, **0 copy back**, 9 other = 11, no CPU copy, wait or finish added (`tests/gc_tiled_chain_wire.rs:104`); knob off and chain alone are today's 2 / 0 / 9 (`:90`); shadow and refract do not move (`:123`). |
+| W12 and W12a, depth textures tiled | W12a groundwork `9f77146da` (`ds_cache` resolves and seeds a `SuperTiled` surface through `depth_format`); the no-colour arm `44d81e41f` | `gc_tiled_rt` (off) | Shadow's depth pass takes the super-tiled depth surface and early depth: 1 draw in each of the tiled-shadow and early-depth columns, kicks, waits and RS jobs as off (`gc_scene_kicks_tiled.rs:274`, `:310`; `tests/gc_tiled_rt.rs:1032`). Refract's colour pass is not depth-only and stays linear (`:298`). |
+| W12b, the TS-aware CPU depth read | `25674e9c8` (`depth_format::read_super_tiled_ts`), tests `6a3f36a5f` | none: **not wired**; `src/` has no caller | Bit-exact against the full read on synthetic and seeded random tile status (`tests/gc_depth_format_ts.rs:162`, `tests/gc_depth_format_ts_props.rs:102`). Needs W9's depth TS and the unanswered probe gate (W12's "Gate answer"). |
+
+Terrain's RS total by knob setting (tile-in / copy back / other), from the
+tests above:
+
+| knobs | RS tile-in | copy back | other | total |
+|---|---|---|---|---|
+| none | 2 | 0 | 9 | 11 |
+| `gc_tiled_rt`, or + `gc_tiled_sample` | 3 | 2 | 9 | 14 |
+| + `gc_chain_open_kick` (all three) | 2 | 2 | 9 | 13 |
+| + `gc_tiled_chain` (rt + sample + chain, C5 on or off) | 2 | 0 | 9 | 11 |
+
+So terrain keeps two copy backs with `gc_tiled_rt`, with `gc_tiled_sample` and
+with C5 (14, or 13 with C5); only W11's `gc_tiled_chain` removes them. Shadow
+and refract are the same in every setting but for shadow's one depth-only
+draw (W12a) and C5's refract kick. W6 (the knob on by default) and W7 to W9
+are not decided here.
 
 ## Answer in short
 
@@ -115,7 +155,7 @@ Where the code differs from the design below:
     generalised to 32-bit pixels.
   - The same stream then copies the shadow back into the GL core's linear
     storage with the resolve engine (RS), in `frame_submit`, where the 4x
-    MSAA resolve already sits (`backend.rs:2297-2303`).
+    MSAA resolve already sits (`frame_submit`, the `ms_dest_gpu != 0` block, `backend.rs:3264`).
   - Every reader downstream is unchanged: the mipmap chain, the overlay,
     tilt_h's sampling, `tiled_copy`, glReadPixels and the CPU readers. Each
     already waits for the render's kick, and that kick holds the copy back.
@@ -124,7 +164,7 @@ Where the code differs from the design below:
     sampled"). Its layout under SINGLE_BUFFER(2) therefore only has to agree
     between the PE and the rasteriser (RA). It is set super-tiled, as Mesa
     sets every depth surface (`etnaviv_resource.c:572-576`). The 64x64-padded
-    allocation (`ds_cache.rs:277-278`) already fits that layout.
+    allocation (`ds_cache.rs:367-368`) already fits that layout.
   - Early depth is then Mesa's rule (`early_z.rs`), applied only to draws into
     such a shadow.
   - Gain: terrain 0.75 to 1.6 ms a frame (`gc-terrain-overdraw.md`: 2.5 % of
@@ -157,16 +197,16 @@ wiring needs. If the merged modules differ, the items take the merged names.
 `layout.rs` (item gc-layout):
 
 - `enum Layout { Linear, Tiled, SuperTiled }`. `Tiled` is 4x4 tiles,
-  row-major, the layout of `wide_target.rs:128-131` and `tiled_copy.rs:242-245`.
+  row-major, the layout of `wide_target::tiled_offset_bpp` (`wide_target.rs:205`) and `tiled_copy::tiled_offset` (`tiled_copy.rs:265`).
   `SuperTiled` is the 64x64 super-tile of a CACHE128B256BPERLINE core
-  (`SUPER_TILED_NEW`, `regs.rs:514-515`).
+  (`SUPER_TILED_NEW`, `regs.rs:519-520`).
 - `padded(layout, w, h) -> (u32, u32)`: 16x4 for `Tiled` with RS alignment
-  (`wide_target.rs:115-117`), 64x64 for `SuperTiled`, `(w, h)` for `Linear`.
+  (`wide_target::padded`, `wide_target.rs:153`), 64x64 for `SuperTiled`, `(w, h)` for `Linear`.
 - `offset(layout, x, y, padded_w, bpp) -> usize`: the byte offset of a pixel.
 - `pe_stride(layout, padded_w, bpp) -> u32` (Mesa's `level->stride`) and
   `rs_stride(layout, stride) -> u32`. A tiled RS stride is the stride times 4,
   ORed with `TILING` and, for `SuperTiled`, `SUPER_TILED_NEW`
-  (`backend.rs:1015-1017`).
+  (`emit_resolve`'s comment on a tiled source's stride, `backend.rs:1693`).
 
 `ts.rs` (item gc-ts-words):
 
@@ -195,7 +235,7 @@ wiring needs. If the merged modules differ, the items take the merged names.
   - `shader_writes_depth`, `shader_discards`.
 
   This is `etna_update_zsa`, `etnaviv_state.c:992-1080`.
-- `pe_bits(&EarlyZ) -> u32`: `GC_PE_DEPTH_EARLY_Z` (`regs.rs:417`), and
+- `pe_bits(&EarlyZ) -> u32`: `GC_PE_DEPTH_EARLY_Z` (`regs.rs:422`), and
   `GC_PE_DEPTH_DISABLE_ZS` when nothing happens late.
 - `ra_word(&EarlyZ) -> u32`: `GC_RA_EARLY_DEPTH_BASE | FORWARD_Z | FORWARD_W`,
   plus `TEST_ENABLE` when `test`, plus `WRITE_DISABLE` unless `write`
@@ -205,35 +245,35 @@ wiring needs. If the merged modules differ, the items take the merged names.
 
 | piece | where (723a75c8) | what it does now |
 |---|---|---|
-| SINGLE_BUFFER choice | `backend.rs:567-579` `single_buffer` | 2 for a 64-bit shadow, else 1 (or the opt-in MSAA value) |
-| colour surface words | `backend.rs:1647-1683` (format, stride), `:1717-1731` (pipe addresses), `:1734-1745` (PE_LOGIC_OP) | linear at the GL core's pitch; the 64-bit shadow at `wide_target::stride`; `wide_target::bind` is called from inside the PE writer (`:1664`) |
-| depth words | `backend.rs:1513-1525` | D24S8, no `SUPER_TILED` bit, so the PE writes the surface row-linear (case 169, `:1507-1511`) |
-| TS words | `backend.rs:1751-1752`, `texture.rs:597`, `backend.rs:1794` | `PE_MEM_CONFIG` 0, `TS_MEM_CONFIG` 0, `TX_CTRL` 0, `TS_FLUSH_CACHE` with every draw's flushes |
-| early depth | `backend.rs:1770-1784` `emit_ra_state` | never: `WRITE_DISABLE` always, no `TEST_ENABLE`, no `PE_DEPTH_CONFIG_EARLY_Z` |
-| clear | `backend.rs:2349-2396` `emit_clear`, from `record` `:3097` | a full-target quad, fused in front of the draw |
-| RS | `backend.rs:938-960` `emit_rs_copy` (flip study), `:998-1035` `emit_resolve` (4x MSAA, from `frame_submit` `:2300-2303`) | linear to linear, and super-tiled to linear with downsample |
-| 64-bit shadow | `wide_target.rs` (`prepare` `:155`, `tile_in` `:239`, `bind` `:262`, `retire` `:272`, `released` `:302`); called from `draw_one` `backend.rs:2880-2887`, `finish` `:3207`, `gc_finish_previous` `:3232`, `kick_pending_retired` `:3256-3261` | CPU tile-in before the first draw, CPU untile when the kick retires |
-| depth surfaces | `ds_cache.rs` (`Surface` `:80-92`, `select` `:264-393`, `copy_plane` `:435-481`, `seed_depth` `:497-543`, `resolve_depth` `:562-615`) | one D24S8 surface a (depth, stencil) pair, 64-aligned, row-linear, no TS (`:20-25`) |
-| tiled sampling copies | `tiled_copy.rs` (`wanted` `:118`, `wanted_vs` `:174-180`, `refresh` `:357-434`, `lookup` `:498-512`) | 4x4 CPU copies for layered, 64/128-bit and vertex-stage textures |
-| descriptor | `texture.rs:251-300` `format_words` (ADDRESSING `:271-273`, HALIGN 0 `:298`), `:306-449` `build_descriptor` (LINEAR_STRIDE `:375-384`, level addresses `:422-447`) | linear, or the tiled copy at HALIGN FOUR |
-| GPU mipmap | `mipmap.rs:129-206` `record_level`, `:243-287` `chain_gpu` | one linear quad a level into the GL core's storage |
-| state dedup | `backend.rs:1986-2048` `pe_key`, `dedup.rs:87-102` | the PE group is keyed; `pe_key` returns false for a 64-bit shadow draw because `bind` runs inside the writer |
-| GL-core hooks | `src/backend.rs:1906-1911` `storage_current` (V3D arm only), called by `src/gl/texture.rs:893-898` `storage_back` from `settle_texture` `:926` (every CPU write) and `src/gl/framebuffer.rs:2944` `gpu_idle_for_cpu` (glReadPixels, glCopyTex*, blits) | the V3D's lazy raster store; nothing for the GC |
+| SINGLE_BUFFER choice | `backend.rs:1107-1119` `single_buffer` | 2 for a 64-bit shadow, else 1 (or the opt-in MSAA value) |
+| colour surface words | `backend.rs:2475` `emit_pe_state` (format, stride), `:2566-2582` (pipe addresses), `:2585-2596` (PE_LOGIC_OP) | linear at the GL core's pitch; the 64-bit shadow at `wide_target::stride`; `wide_target::bind` is called from inside the PE writer (`:2502`) |
+| depth words | `backend.rs:2324-2353` | D24S8, no `SUPER_TILED` bit, so the PE writes the surface row-linear (case 169, `:2318-2322`) |
+| TS words | `backend.rs:2602-2603`, `vivante/texture.rs:776` (`write_sampler`), `backend.rs:2650` | `PE_MEM_CONFIG` 0, `TS_MEM_CONFIG` 0, `TX_CTRL` 0, `TS_FLUSH_CACHE` with every draw's flushes |
+| early depth | `backend.rs:2621` `emit_ra_state` | never: `WRITE_DISABLE` always, no `TEST_ENABLE`, no `PE_DEPTH_CONFIG_EARLY_Z` |
+| clear | `backend.rs:3479-3526` `emit_clear`, from `record` `:4608` | a full-target quad, fused in front of the draw |
+| RS | `backend.rs:1587` `emit_rs_copy` (flip study), `:1657` `emit_resolve` (4x MSAA, from `frame_submit` `:3232`, the block at `:3264`) | linear to linear, and super-tiled to linear with downsample |
+| 64-bit shadow | `wide_target.rs` (`prepare` `:424`, `tile_in` `:519`, `bind` `:548`, `retire` `:617`, `released` `:660`); called from `draw_one` `backend.rs:4206-4209`, `finish` `:4717`, `gc_finish_previous` `:4751`, `kick_pending_retired` `:4787-4792` (all through `retire_wide_targets`, `:4833`) | CPU tile-in before the first draw, CPU untile when the kick retires |
+| depth surfaces | `ds_cache.rs` (`Surface` `:88`, `select` `:334`, `copy_plane` `:577`, `seed_depth` `:787`, `resolve_depth` `:906`) | one D24S8 surface a (depth, stencil) pair, 64-aligned, row-linear, no TS (`:20-25`) |
+| tiled sampling copies | `tiled_copy.rs` (`wanted` `:141`, `wanted_vs` `:197`, `refresh` `:462`, `lookup` `:640`) | 4x4 CPU copies for layered, 64/128-bit and vertex-stage textures |
+| descriptor | `vivante/texture.rs:349` `format_words` (ADDRESSING `:371`, HALIGN 0 `:403`), `:411` `build_descriptor` (LINEAR_STRIDE `:532`, level addresses `:595`) | linear, or the tiled copy at HALIGN FOUR |
+| GPU mipmap | `mipmap.rs:162` `record_level`, `:611` `chain_gpu` | one linear quad a level into the GL core's storage |
+| state dedup | `backend.rs:2868` `pe_key`, `dedup.rs:87` `ROOM` | the PE group is keyed; `pe_key` returns false for a 64-bit shadow draw because `bind` runs inside the writer |
+| GL-core hooks | `src/backend.rs:2229` `storage_current` (V3D arm only at that commit; the GC arm landed with W10, `vivante::storage::gc_storage_current`), called by `src/gl/texture.rs:991-996` `storage_back` from `settle_texture` `:1024` (every CPU write) and `src/gl/framebuffer.rs:3454` `gpu_idle_for_cpu` (glReadPixels, glCopyTex*, blits) | the V3D's lazy raster store; nothing for the GC at that commit (since W10 and W11 `vivante::storage::gc_storage_current` writes a tiled shadow or chain back) |
 
 The CPU readers of render targets, and what each one waits for:
 
 - **glReadPixels and glCopyTexImage2D**: `read_pixels_sync` →
-  `gpu_idle_for_cpu` (`src/gl/framebuffer.rs:2851`, `:2925-2944`). This calls
-  `backend::finish` (all four slots, `backend.rs:3197-3209`) and then
+  `gpu_idle_for_cpu` (`src/gl/framebuffer.rs:3361`, `:3435-3454`). This calls
+  `backend::finish` (all four slots, `backend.rs:4717`) and then
   `storage_back`.
-- **The depth resolve**: `src/gl/texture.rs:698-739` `resolve_depth` waits for
-  the render's kick (`:709`), then `gc_depth_resolve` (`backend.rs:2995-3004`)
+- **The depth resolve**: `src/gl/texture.rs:779-823` `resolve_depth` waits for
+  the render's kick (`:795`), then `gc_depth_resolve` (`backend.rs:4473`)
   calls `ds_cache::resolve_depth`. glBlitFramebuffer's depth reaches the same
-  function through `src/gl/blit.rs:874`.
+  function through `src/gl/blit.rs:1078`.
 - **`tiled_copy::refresh`** waits for the target's kick, or a chain's kicks,
-  with `finish()` (`tiled_copy.rs:369-374`). It then reads the linear storage
-  on the CPU (`:424-430`).
-- **The CPU mipmap filter and `gc_return_mipmap_chain`** (`mipmap.rs:352-365`)
+  with `finish()` (`tiled_copy::refresh`, `tiled_copy.rs:478`). It then reads the linear storage
+  on the CPU (`:549`).
+- **The CPU mipmap filter and `gc_return_mipmap_chain`** (`mipmap.rs:780`)
   wait for the chain's fence.
 - **The window copy at present**: `eglSwapBuffers` →
   `finish`/`finish_previous` (`src/gl/egl.rs:2413`) → `swap_window_buffers`
@@ -255,8 +295,8 @@ Board checks are on the Armadillo-X2 only, under plan #323's rules
 item x2-gm-after; no item here runs the board.
 
 The host tests take Mesa's words from the golden modes, by number. The tree
-keeps no golden fixtures: tests such as `backend_tests.rs:2399`, `:2736` and
-`:2936` copy the golden mode's words into their asserts, with the mode named.
+keeps no golden fixtures: tests such as `backend_tests.rs:2611`, `:2939` and
+`:3139` copy the golden mode's words into their asserts, with the mode named.
 Where the stand-in OSAL cannot run the GPU, a test runs a small **RS
 interpreter** over the captured stream instead. The interpreter is a test
 helper with Mesa's semantics for the subset used: a linear or tiled source and
@@ -267,7 +307,7 @@ agree with `layout.rs`. It does not show what the hardware does.
 ### W1. The TS, RS and sampler-TS registers (regs only; about 1 h)
 
 - **Touches**: `src/vivante/regs.rs`, which today stops at `GC_TS_MEM_CONFIG`
-  (`:634-638`) and `GC_RS_FORMAT_*` (`:1087-1091`).
+  (`:643`) and `GC_RS_FORMAT_*` (`:1150`).
 - **Registers added**, values from `state_3d.xml.h`:
   - `GC_PE_MEM_CONFIG_COLOR_TS_MODE(x)` (bit 24) and `_DEPTH_TS_MODE(x)`
     (bit 26), `:1180-1186`;
@@ -289,7 +329,7 @@ agree with `layout.rs`. It does not show what the hardware does.
   - `GC_TX_CTRL_TS_ENABLE` 0x2, `tx_ctrl_ts_mode(x)` and `tx_ctrl_ts_index(x)`,
     `:1931-1938`;
   - `GC_TEX_HALIGN_SIXTEEN` 1 and `GC_TEX_HALIGN_SUPER_TILED` 2, from
-    `common_3d.xml.h:124-128`, for `texdesc_halign` (`regs.rs:829`).
+    `common_3d.xml.h:124-128`, for `texdesc_halign` (`regs.rs:867`).
 - **Allocation**: none.
 - **CPU readers**: none.
 - **Host test**: a `mod mesa_header` twin for `state_3d.xml.h`, in the style of
@@ -299,8 +339,8 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W2. One RS emitter (about 1.5 h; after tiled-copy-rs)
 
-- **Touches**: `backend.rs` `emit_rs_copy` (`:938-960`) and `emit_resolve`
-  (`:998-1035`). Both become callers of one `emit_rs(c, &RsJob)`:
+- **Touches**: `backend.rs` `emit_rs_copy` (`:1587`) and `emit_resolve`
+  (`:1657`). Both become callers of one `emit_rs(c, &RsJob)`:
   - `RsJob` holds the source and destination addresses, their `Layout`,
     strides and format, `w` and `h`;
   - an optional fill: `clear_bits`, `fill`, `MODE_ENABLED1`;
@@ -314,7 +354,7 @@ agree with `layout.rs`. It does not show what the hardware does.
   to `backend.rs` and `tiled_copy.rs`. W2 makes that copy the third caller,
   not a fourth copy of the block. If tiled-copy-rs merges first, W2 only folds
   the existing blocks into its emitter.
-- **Registers**: the `GC_RS_*` set of `regs.rs:1030-1086`, plus W1's
+- **Registers**: the `GC_RS_*` set of `regs.rs:1078-1149`, plus W1's
   `DEST_STRIDE_TILING`, `CLEAR_CONTROL` bits and `EXTRA_CONFIG` TS mode.
 - **Allocation**: none.
 - **CPU readers**: none.
@@ -336,16 +376,16 @@ agree with `layout.rs`. It does not show what the hardware does.
 ### W3. Depth surfaces carry a layout; PE-private surfaces (about 1.5 h)
 
 - **Touches**: `ds_cache.rs`:
-  - `Surface` (`:80-92`) gets `layout: Layout`, `Linear` at allocation;
-  - `select` (`:264-393`) gets the draw's wanted layout and returns it;
-  - `copy_plane` (`:435-481`), `seed_depth` (`:497-543`) and `resolve_depth`
-    (`:562-615`) refuse any surface that is not `Linear`. `copy_plane` returns
-    `-ENOTSUP` with a line, as it already does for another stride (`:444-454`).
+  - `Surface` (`:88`) gets `layout: Layout`, `Linear` at allocation;
+  - `select` (`:334-509`) gets the draw's wanted layout and returns it;
+  - `copy_plane` (`:577-654`), `seed_depth` (`:787-868`) and `resolve_depth`
+    (`:906-1073`) refuse any surface that is not `Linear`. `copy_plane` returns
+    `-ENOTSUP` with a line, as it already does for another stride (`:602-612`).
     `resolve_depth` and `seed_depth` answer as for a multisampled surface:
     1 or `-ENOTSUP`.
 
   Add a predicate `pe_private(key)`: no plane comes from a texture, so neither
-  id has bit 30 (the GL core's texture bit, `src/gl/context.rs:554-556`). It
+  id has bit 30 (the GL core's texture bit, `src/gl/context.rs:664-666`). It
   is not the window, so neither id has bit 31. And scale is 1.
 - **Coordination**: resolve-wide and resolve-own-kick (running or ready) change
   `resolve_depth`. W3 adds only the early return at its top, so rebase it after
@@ -361,11 +401,11 @@ agree with `layout.rs`. It does not show what the hardware does.
     another layout makes the draw keep the linear path (W4 asks `select`
     first).
 - **Registers**: none in W3. W4 writes them.
-- **Allocation**: unchanged. `align64(w) * 4` by `align64(h)` (`:277-278`)
+- **Allocation**: unchanged. `align64(w) * 4` by `align64(h)` (`ds_cache.rs:367`)
   already holds a 64x64 super-tiled surface at that stride. Mesa's super-tile
   padding is 64x64 (`etnaviv_resource.c:389-393`).
 - **CPU readers**: the three in `ds_cache.rs` refuse a non-linear surface, and
-  so does glBlitFramebuffer's depth (`src/gl/blit.rs:874`, through
+  so does glBlitFramebuffer's depth (`src/gl/blit.rs:1078`, through
   `resolve_depth`). This cannot happen for a private surface: only texture
   ids reach `resolve_depth` and `seed_depth`. The guard keeps a wrong read from
   being silent.
@@ -381,7 +421,7 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 - **What**: a draw qualifies for a shadow when all of these hold:
   - it has one colour target of 4 bytes a pixel, of a format `pe_color_format`
-    draws (`backend.rs:307`);
+    draws (`backend.rs:360`);
   - `w % 16 == 0` and `h % 4 == 0`, so the padded shadow is exactly the target
     and the RS writes nothing past the GL core's rows;
   - not MSAA, not drawn upward (`ms_via_scratch`, `negative_stride`);
@@ -403,11 +443,11 @@ agree with `layout.rs`. It does not show what the hardware does.
   the linear path marks the shadow stale.
 - **Touches**:
   - `wide_target.rs`:
-    - `BPP` (`:60`) becomes a field of `Entry` and `Key`;
-    - `padded` and `stride` (`:115-124`) take the bpp, or call
+    - `BPP` (`:79`) becomes a field of `Entry` and `Key`;
+    - `padded` and `stride` (`:153-194`) take the bpp, or call
       `layout::padded` and `pe_stride`;
-    - `wanted` (`:137-143`) takes the bpp set;
-    - `prepare` (`:155-220`) skips the tile-in when the shadow is in step or
+    - `wanted` (`:283-289`) takes the bpp set;
+    - `prepare` (`:424`) skips the tile-in when the shadow is in step or
       the draw opens with a full, unscissored, unmasked colour clear (terrain
       clears first, `terrain-renderer.cpp:46-47`). Otherwise the tile-in is
       the RS linear→tiled job of W2, recorded before the draw, not the CPU
@@ -417,16 +457,16 @@ agree with `layout.rs`. It does not show what the hardware does.
     - a new `state: InStep | ShadowNewer(kick) | StorageNewer`;
     - `ENTRIES` 8 (`:64`) is shared; the 64-bit entries keep their rules.
   - `backend.rs`:
-    - `wide_target()` (`:552-554`) also asks the W4 rule, and `single_buffer`
-      (`:567-579`) gives 2 for it;
-    - `draw_one`: the `wide_target` block (`:2880-2887`) calls `prepare`
+    - `wide_target()` (`backend.rs:836`) also asks the W4 rule, and `single_buffer`
+      (`:1107-1119`) gives 2 for it;
+    - `draw_one`: the `wide_target` block (`:4206-4209`) calls `prepare`
       before the frame opens. The shadow is bound **in `draw_one`, not in
       `emit_pe_state`**. Its address goes into a field the PE writer reads
       (`g().shadow_gpu`, beside `ms_dest_gpu`), so that `pe_key`
-      (`:1986-2048`) can key it (`k.u64(shadow_gpu)`, `k.u32(sb)`) instead of
+      (`pe_key`, `:2868`) can key it (`k.u64(shadow_gpu)`, `k.u32(sb)`) instead of
       returning false. Today `pe_key` returns false for the 64-bit shadow at
-      `:1988-1990`; once `bind` has moved, that case becomes keyed too;
-    - `frame_submit` (`:2297-2306`): after `emit_resolve`, if
+      its early return (`:2870-2872`); once `bind` has moved, that case becomes keyed too;
+    - `frame_submit` (`:3232`): after `emit_resolve`, if
       `g.shadow_dest != 0`, call `emit_rs(Tiled → Linear, A8R8G8B8, w, h)`
       into the target's storage at its pitch, then clear it. One frame has
       one target (`draw_one` `:2903`), so there is at most one shadow resolve
@@ -436,9 +476,9 @@ agree with `layout.rs`. It does not show what the hardware does.
       a new frame still resolves;
     - `emit_pe_state`: `PE_COLOR_STRIDE` = `layout::pe_stride(Tiled, w, 4)`
       at `:1665-1672`, and the colour address at `:1721-1722`. For depth,
-      `pe_depth |= GC_PE_DEPTH_SUPER_TILED` (`:1513-1517`; `regs.rs:423`)
+      `pe_depth |= GC_PE_DEPTH_SUPER_TILED` (`backend.rs:2347`; `regs.rs:428`)
       when the draw's surface layout is `SuperTiled`.
-  - `src/backend.rs` `storage_current` (`:1906-1911`): one `gpu-vivante` arm
+  - `src/backend.rs` `storage_current` (`:2229`): one `gpu-vivante` arm
     that calls `vivante::backend::gc_storage_current(b)`, which marks the
     shadow of `b.base_gpu` `StorageNewer`. This is the only GL-core change,
     and it does not touch the texture classes.
@@ -456,7 +496,7 @@ agree with `layout.rs`. It does not show what the hardware does.
   while depth stays super-tiled (`:572-576`), under the mode
   `etnaviv_state.c:532-540` gives a target that is not linear.
 - **Allocation**: one shadow a target, `w * h * 4` from a page boundary, as
-  `wide_target.rs:193-204`. Terrain adds 1.92 MB to the carve-out. No TS yet.
+  `wide_target::wanted` and `prepare` (`wide_target.rs:283`, `:424`). Terrain adds 1.92 MB to the carve-out. No TS yet.
 - **CPU readers**:
   - **glReadPixels and glCopyTexImage2D**: they wait for every kick
     (`gpu_idle_for_cpu`), and the kick that rendered the shadow also wrote the
@@ -464,14 +504,14 @@ agree with `layout.rs`. It does not show what the hardware does.
   - **A CPU write** (glTexSubImage2D and the others through `settle_texture`):
     `storage_back` → `storage_current` marks the shadow `StorageNewer`, and the
     next shadow draw that does not clear tiles it in.
-  - **`tiled_copy::refresh`**: it waits for `target_kick` (`:369-374`), and
+  - **`tiled_copy::refresh`**: it waits for `target_kick` (`tiled_copy::refresh`, `tiled_copy.rs:478`), and
     that kick holds the copy back. Unchanged.
   - **`mipmap.rs`**: the chain reads level 0 from the storage in a later kick.
     The RS ran earlier in GPU order, and every draw flushes the texture cache
-    (`emit_flushes`, `:1790-1795`). Unchanged.
+    (`emit_flushes`, `backend.rs:2646`). Unchanged.
   - **The depth resolve**: never reaches the surface (W3).
   - **The window copy**: not involved.
-  - **`texture_released`** (`backend.rs:3293-3295`) drops the shadow, as
+  - **`texture_released`** (`gc_texture_released`, `backend.rs:4839`) drops the shadow, as
     today.
 - **Host tests**, a new `tests/gc_tiled_rt.rs` in the stand-in-OSAL style of
   `tests/gc_tiled_copy_reuse.rs`:
@@ -486,7 +526,7 @@ agree with `layout.rs`. It does not show what the hardware does.
     (render into a texture through an FBO) for `PE_LOGIC_OP` and the
     colour format, and from mode 8 for the depth bits. Mesa's mode 9 target
     is super-tiled, so the colour format's `SUPER_TILED` and
-    `SUPER_TILED_NEW` bits (`regs.rs:513-515`) are expected to differ, and
+    `SUPER_TILED_NEW` bits (`regs.rs:518-520`) are expected to differ, and
     the test says so;
   - the RS interpreter on that stream: a pattern laid into the shadow through
     `layout::offset(Tiled, ..)` ends up linear at the storage's pitch;
@@ -503,66 +543,66 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 - **What** (built; these `file:line` are at the tree as it stands, not at
   `723a75c8`): one decision per draw from Mesa's rule (`early_z::early_z`,
-  `early_z.rs:131-179`), taken wherever the draw's words are emitted, not
-  stored on `GcDraw`. `tiled_ez` (`backend.rs:651-664`) answers for a draw
+  `early_z.rs:136-184`), taken wherever the draw's words are emitted, not
+  stored on `GcDraw`. `tiled_ez` (`backend.rs:1055`) answers for a draw
   only when it opens no clear quad, the stencil test is off, the depth test
-  is on, and the target takes a tiled shadow (`:653`,
-  `tiled_rt::Track::takes`, `tiled_rt.rs:100`); every other draw keeps
-  today's "never" through `draw_ez` (`:667-669`, `draw_early_z`,
-  `early_z.rs:186-188`). What the rule reads of a draw that passes that gate
-  (`EarlyZInput`, `early_z.rs:55-75`, built at `backend.rs:656-663`):
+  is on, and the target takes a tiled shadow (`trt_takes`,
+  `tiled_rt::Track::takes`, `tiled_rt.rs:116`); every other draw keeps
+  today's "never" through `draw_ez` (`backend.rs:1079`, `draw_early_z`,
+  `early_z.rs:191-193`). What the rule reads of a draw that passes that gate
+  (`EarlyZInput`, `early_z.rs:60-80`, built in `tiled_ez`):
   - colour layout `Tiled`, and `depth_func_always`, `depth_write`;
   - `writes_z` = `fs.viv.ps_depth_out_reg != SHC_VIV_NO_REG`
-    (`src/shaderc/mod.rs:1057`, `:1082`);
-  - `uses_discard` = `fs_discards` (`backend.rs:673-682`): the compiler's
+    (`src/shaderc/mod.rs:1140`, `:1165`);
+  - `uses_discard` = `fs_discards` (`backend.rs:1085-1094`): the compiler's
     `uses_discard` flag, or a TEXKILL in the program words
-    (`shader::discards`, `src/vivante/shader.rs:421`, the opcode in
+    (`shader::discards`, `src/vivante/shader.rs:459`, the opcode in
     `src/shaderc/online/vivante/isa_tables.rs:177-179`). One pass over the
     words per shadow draw, uncached (Status, "The TEXKILL scan"); no
     `ShcViv` field.
 
   And what the rule says of a shadow draw (`early_z.rs`; each case is a row
-  of `the_decision_table_follows_etna_update_zsa`, `:221-314`):
+  of `the_decision_table_follows_etna_update_zsa`, `:226-319`):
 
   - a plain depth-testing, depth-writing draw with neither: the test and the
-    write are both early (`:139-155`; row "terrain tiled", `:229`) --
+    write are both early (`:144-160`; row "terrain tiled", `:234`) --
     `PE_DEPTH_CONFIG` `EARLY_Z` and `DISABLE_ZS`, `RA_EARLY_DEPTH`
     `TEST_ENABLE` without `WRITE_DISABLE`;
   - a program that discards: an early test and a late write -- the Status
-    section's "Discard keeps the test early". `:141` withholds the early
-    write from `uses_discard`; the early test at `:150` does not look at it.
+    section's "Discard keeps the test early". `:146` withholds the early
+    write from `uses_discard`; the early test at `:155` does not look at it.
     Words: `EARLY_Z` without `DISABLE_ZS`, `TEST_ENABLE` with `WRITE_DISABLE`
-    (row "discard tiled", `:246-247`). Not "no early depth at all";
+    (row "discard tiled", `:251-252`). Not "no early depth at all";
   - a program writing `gl_FragDepth`: no early depth, both halves late
-    (`:141`, `:150`; row "writes z tiled", `:249-250`);
+    (`:146`, `:155`; row "writes z tiled", `:254-255`);
   - an enabled stencil test, whatever its ops: no early depth at all -- and
     not from the rule but from the gate: `tiled_ez` refuses such a draw
-    before consulting Mesa's rule (`backend.rs:653`), so `draw_ez` answers
+    before consulting Mesa's rule (`tiled_ez`, `backend.rs:1055`), so `draw_ez` answers
     today's words. The design's `stencil_late` input does not exist. Mesa's
     rule is not that strict: a stencil with non-KEEP ops is enabled and
-    modified (`stencil_flags`, `early_z.rs:115-128`), its write is early on
-    this part (`:140-142`), and the early test follows an early write
-    (`!stencil_modified || early_zs`, `:150`; row "stencil replace tiled",
-    `:271-279`). Only a discard pushes the modified stencil's write late and
+    modified (`stencil_flags`, `early_z.rs:120-133`), its write is early on
+    this part (`:145-147`), and the early test follows an early write
+    (`!stencil_modified || early_zs`, `:155`; row "stencil replace tiled",
+    `:276-284`). Only a discard pushes the modified stencil's write late and
     takes the test with it -- a fragment the early test killed could not
     carry out the stencil update the late pass owed it (row "stencil replace
-    + discard tiled", `:280-288`). The back end keeps the whole stencil
+    + discard tiled", `:285-293`). The back end keeps the whole stencil
     family out of the rule;
-  - a clear quad (`is_clear`) is always "no" (`backend.rs:653`): Mesa has no
+  - a clear quad (`is_clear`) is always "no" (`tiled_ez`, `backend.rs:1055`): Mesa has no
     clear quad to copy, and both halves stay off as today.
 
   The two halves leave one decision and the stream says so: `emit_pe_state`
-  ORs `early_z.pe_bits` in (`backend.rs:1670-1677`), `emit_ra_state` writes
-  `early_z.ra_word` (`:1947-1966`, the fallback equal to today's word
-  asserted at `:1962-1964`), and `pe_key` keys both words (`:2199-2208`).
+  ORs `early_z.pe_bits` in (`backend.rs:2332-2339`), `emit_ra_state` writes
+  `early_z.ra_word` (`:2621-2640`, the fallback equal to today's word
+  asserted at `:2637`), and `pe_key` keys both words (`:2873-2882`).
 - **Touches**: `backend.rs`:
   - `emit_pe_state` ORs in `early_z::pe_bits`, next to the existing
-    `DISABLE_ZS` rule (`:1518-1520`);
-  - `emit_ra_state` (`:1770-1784`) writes `early_z::ra_word` instead of the
-    constant `WRITE_DISABLE`. The comment at `:1755-1769` stays: it is the
+    `DISABLE_ZS` rule (`:2330`);
+  - `emit_ra_state` (`:2621`) writes `early_z::ra_word` instead of the
+    constant `WRITE_DISABLE`. The comment at `:2606-2620` stays: it is the
     reason both halves come from one decision;
   - `pe_key` adds the decision (`k.u32(ez.bits())`), because the fragment
-    shader is not in the PE key today (`:1991-2047`). The RA group is unkeyed
+    shader is not in the PE key today (`pe_key`, `:2868`). The RA group is unkeyed
     (`dedup.rs` `Group::Ra`) and compares words, so it needs nothing.
 - **Registers**: `PE_DEPTH_CONFIG` `EARLY_Z` (and `DISABLE_ZS`) and
   `RA_EARLY_DEPTH` `TEST_ENABLE` and `WRITE_DISABLE`.
@@ -579,11 +619,11 @@ agree with `layout.rs`. It does not show what the hardware does.
     `a_draw_into_a_tiled_shadow_takes_early_depth_and_nothing_else_does`
     (`backend_tests_tiled_rt.rs:239-291`), and the halves never disagree over
     any input of the rule (`both_halves_follow_one_decision`,
-    `early_z.rs:332-352`). Mode 8 is a sound reference for the early-depth
+    `early_z.rs:337-357`). Mode 8 is a sound reference for the early-depth
     fields even though Mesa renders super-tiled, not TILED: the rule asks
-    only whether the first colour target is linear (`early_z.rs:136`,
-    `ColorLayout`, `:32-41`);
-  - the same test (`:257-288`): a discarding program -- the compiler's flag,
+    only whether the first colour target is linear (`early_z.rs:141`,
+    `ColorLayout`, `:37-46`);
+  - the same test (`:262-293`): a discarding program -- the compiler's flag,
     and a TEXKILL in the words -- keeps the test early and the write late;
     only a shader writing `gl_FragDepth`, a stencil test, the knob off (a
     linear target) and the clear quad keep today's words (`WRITE_DISABLE`, no
@@ -613,12 +653,37 @@ agree with `layout.rs`. It does not show what the hardware does.
 - **Touches**: the knob's default in `backend.rs`.
 - **Host test**: `tests/gc_tiled_rt.rs` without the knob set. The glmark2 host
   harness's 33 entries keep their GL errors and fallback counts.
+- **W6: not taken (2026-12-04, plan #355 item w6-default, at `3e5216d1`).**
+  `gc_tiled_rt` stays default off and no code changed. The cause is that
+  session A is not green. `x2-glmark2-slow-scenes.md`'s latest verdict,
+  "Session A, gl_test knob off/on at the tip, 2026-12-03", measured on the
+  Armadillo-X2 at `9cb29324`, says: "session A not green". No run has ended
+  `verdict=done`: the lent machine's ssh key is lost at the board's reset, so
+  every first jump ends `not_back` and the stop rule ends the session. gl_test
+  cases 3, 44 and 169 have no knob-on run. No glmark2 off/on pair exists at a
+  commit that carries `44d81e41` (W12a, shadow's depth pass takes the knob).
+  The only one-commit pair, `5ebda616` (2026-12-02), predates that commit. Its
+  picture means match and every scene moved by less than 0.1 ms, but none of
+  its runs ended `verdict=done`. So the "Green, and a picture match" rule
+  below is not met. W6 can be taken again once a session A ends green, by one
+  of the routes `x2-glmark2-slow-scenes.md` lists under "Why no turn from a
+  lent machine can make session A green". The edit lists of w6-prep-c and
+  w6-rehearsal still apply then (form A: the static's initial value 1, a
+  default-restore used by every test epilogue that sets the knob to 0, and
+  the pins those items listed).
 
 ### W7. TS buffers for shadow colour surfaces, programmed but never valid (about 1.5 h; after the probe)
 
 - **Gate**: gt-tiled-probe (iii) shows a TS clear and resolve landing at the
   back end's addresses with the MMU off. Mesa never runs that configuration
   (`gc-tiled-targets.md`, "Risks").
+- **Gate answer (2026-11-25): stop, unanswered.** The probe session at
+  `bd687f62` (item x2-ts-probe-session; `gc-ts-probe.md`, "Result") made no
+  jump: `tools/board.sh x2 run` refused arm 0 (`SEL=0x10d0`) at its readiness
+  check, `rc=3`, "something is running (containers 1)", no `verdict=` line, no
+  record words. Arm 0 gave no outcome, so neither "go" (`YES`) nor "stays
+  off" (`IGNORED`, `NO_WRITE`, `FILL_MISS`, `HANG`) applies. W7 is not wired
+  until a session gives arm 0's page.
 - **What**: every W4 shadow gets a TS buffer of `ts::ts_bytes(w * h * 4)`,
   aligned to `0x100` inside the shadow's allocation, after the pixels. The
   shadow's draws then program:
@@ -628,14 +693,14 @@ agree with `layout.rs`. It does not show what the hardware does.
 
   `TS_MEM_CONFIG` stays 0 while the TS is not valid. This is Mesa's order
   (`etnaviv_emit.c:586-597`): `TS_FLUSH_CACHE` before any change of TS state
-  (`:294-297`). Every draw already sends that flush (`backend.rs:1794`).
+  (`:294-297`). Every draw already sends that flush (`backend.rs:2650`).
   Before the first fast clear, the TS is filled with the "not cleared" code by
   zeroing it on the CPU.
 - **Touches**:
   - `wide_target.rs`: the allocation, and `ts_gpu` and `ts_valid` in `Entry`;
-  - `backend.rs`: the TS writes in `emit_pe_state` replace `:1751-1752`, and
+  - `backend.rs`: the TS writes in `emit_pe_state` replace `:2602-2603`, and
     `pe_key` keys `ts_gpu` and the valid bit;
-  - `dedup.rs`: the PE `ROOM` of 128 words (`:94`) holds about 12 more words;
+  - `dedup.rs`: the PE `ROOM` of 128 words (`:93`) holds about 12 more words;
     check it in the test.
 - **Registers**: `PE_MEM_CONFIG`, `TS_MEM_CONFIG`, `TS_COLOR_*`,
   `TS_FLUSH_CACHE`.
@@ -649,7 +714,43 @@ agree with `layout.rs`. It does not show what the hardware does.
 
 ### W8. Fast colour clear of shadow targets, and the TS-sourced resolve (about 2 h)
 
-- **What**: in `record` (`backend.rs:3097`), a colour clear of a shadow
+- **Gate answer (2026-11-25): stop, unanswered**, as W7 (`gc-ts-probe.md`,
+  "Result": arm 0 refused at readiness, `rc=3`, no record). W8 needs arm 0
+  `YES` (the TS fill lands and the TS-sourced resolve honours the clear code)
+  and, for its `AUTO_DISABLE` words, arm 1; neither ran.
+- **What it saves: bytes, not RS jobs.** At the tip a clear is already an RS
+  fill (`rs_clear.rs`, plan #328), not a quad. `tests/gc_scene_kicks_tiled.rs`
+  pins "RS other" (fills and linear copies) at **9, 3 and 4** a frame for
+  terrain, shadow and refract, knob off and on alike. W8 turns the fill of a
+  W4 shadow's colour into a fill of its tile status: still **one RS job**,
+  writing 7 680 bytes (800x600x4 / 128 B tiles x 4 bit, `0x100`-aligned)
+  instead of **1.92 MB**. Terrain's pass is the only W4 shadow in the three
+  scenes, so W8 as wired removes 1.92 MB a frame from terrain, 0.24 to 0.96 ms
+  at the assumed 2 to 8 GB/s RS rate. The TS-sourced resolve skips reading
+  cleared tiles: 0 to 0.96 ms more. Total **0.24 to 1.9 ms**. Shadow and
+  refract: 0 bytes, 0 ms (their targets are textures). Source:
+  `gc-slow-host-counts.md`, "Predicted effect of W7 to W9". No RS job count
+  in any scene moves.
+- **Host-priced (commit 4a03e8bc, plan #355 item w8w9-host-price).** Scratch
+  instrumentation (not committed) in the scene harness of
+  `tests/gc_scene_kicks_tiled.rs` (`tests/common/gc_scenes.rs`, the stand-in
+  OSAL, GPU model Done, frame 6) printed every RS fill of a frame: window
+  size, `RS_CLEAR_CONTROL` bits, destination. Fills write window width x
+  height x 4 bytes. Knob off and on give the same fills for shadow and
+  refract; terrain's knob-on stream adds only the W4 tile-in and copy-back
+  jobs. Colour fills (bits `0xffff`) a frame:
+
+  | Scene | Window | Offscreen colour | Of which W8 replaces |
+  |---|---|---|---|
+  | terrain | 1.92 MB (800x600) | four 256x256 targets, 0.26 MB each, and two 800x600 targets, 1.92 MB each (one fused with the depth pass's depth clear, the W4 shadow's; one without depth); 4.89 MB, 6.81 MB with the window | **1.92 MB** (the shadow's colour) as wired |
+  | shadow | 1.92 MB | none (its offscreen clear has colour mask 0) | **0 B** |
+  | refract | 1.92 MB | 1600x1200, 7.68 MB: a texture target, not a W4 shadow | **0 B** as wired; 7.68 MB only after W10 to W12 let a texture target carry a TS |
+
+  So W8 as wired saves 1.92 MB a frame on terrain and 0 B on shadow and
+  refract, as the paragraph above predicted. The window's 1.92 MB is W13's,
+  not W8's. The clear W8 replaces is the full, unscissored, all-channel
+  colour clear of a W4 shadow, an RS fill today.
+- **What**: in `record` (`backend.rs:4608`), a colour clear of a shadow
   target that is full, unscissored and has every channel
   (`clear_components == 0xf`) becomes:
   - the RS TS fill of the shadow's TS (W2's fill job:
@@ -678,7 +779,7 @@ agree with `layout.rs`. It does not show what the hardware does.
   write outside the PE) and after `StorageNewer`. The TS stays valid after a
   resolve without compression (`etnaviv_rs.c:933-939`).
 - **Compression, an open point**: the README's measurement of Mesa's GC7000UL
-  row (`tools/vivante/README.md:694-701`) shows Mesa writing
+  row (`tools/vivante/README.md:720-727`) shows Mesa writing
   `TS_MEM_CONFIG` 0x43c2 in mode 8. That includes `COLOR_COMPRESSION` 0x80
   and `DEPTH_COMPRESSION` 0x40. `gc-tiled-targets.md` read V4Compression 0
   from the hwdb, and Mesa compresses only with v4 or MSAA
@@ -687,7 +788,7 @@ agree with `layout.rs`. It does not show what the hardware does.
   ts-golden settles which row is right, the W8 tests compare `TS_MEM_CONFIG`
   with bits 0x40, 0x80, 0xf00 and 0x4000 masked, and say so.
 - **Touches**:
-  - `backend.rs`: `emit_clear` (`:2349-2396`) is split into
+  - `backend.rs`: `emit_clear` (`:3479-3526`) is split into
     `emit_fast_clear` and the quad;
   - `record` picks between them;
   - `frame_submit` passes the TS to the resolve;
@@ -705,11 +806,45 @@ agree with `layout.rs`. It does not show what the hardware does.
     is the clear code reads the clear value), gives the clear colour where the
     draw did not cover, and the drawn pixels where it did;
   - a scissored clear keeps the quad.
-- **Board check**: terrain's ms a frame (a W4 shadow's 1.92 MB colour fill,
-  0.24 to 1.9 ms, `gc-slow-host-counts.md`; gl_test's clear cases).
+- **Board check**: terrain's ms a frame (a W4 shadow's 1.92 MB colour fill
+  shrunk to a 7 680-byte TS fill in the same RS job, 0.24 to 1.9 ms,
+  `gc-slow-host-counts.md`; gl_test's clear cases). The RS job count stays;
+  the bytes-written page falls by 1.92 MB.
 
 ### W9. Depth TS and fast depth clear for PE-private surfaces (about 2 h)
 
+- **Gate answer (2026-11-25): stop, unanswered.** W9 comes after W8, whose
+  gate (probe arm 0) has no outcome (`gc-ts-probe.md`, "Result": refused at
+  readiness, `rc=3`). Even an arm 0 `YES` would not cover depth: the probe has
+  no depth-TS arm, so W9's own board check stays. As with W8, it saves bytes,
+  not RS jobs: terrain's pass's depth fill, 1.92 MB, becomes a 7 680-byte TS
+  fill in the same job (0.24 to 0.96 ms). Shadow and refract get 0 without W12.
+- **Host-priced (commit 4a03e8bc, same run as W8's figures).** Depth fills
+  (bits `0xeeee`: depth bytes only) a frame, window and padded surface size
+  as the RS writes it:
+
+  | Scene | Window depth | Offscreen depth | Of which W9 replaces |
+  |---|---|---|---|
+  | terrain | 832x640, 2.13 MB (800x600 unpadded, 1.92 MB) | one more 832x640, 2.13 MB (the pass's depth clear, fused with its 800x600 colour clear) | **2.13 MB** (1.92 MB unpadded) as wired |
+  | shadow | 2.13 MB | 1600x1216, **7.78 MB** (1600x1200 unpadded, 7.68 MB), depth only, colour mask 0 | **0 B** as wired; 7.78 MB only with W12 |
+  | refract | 2.13 MB | 1600x1216, **7.78 MB**, fused with a 7.68 MB colour clear | **0 B** as wired; 7.78 MB only with W12 |
+
+  - The window clears are 3.84 MB a frame unpadded (two 800x600x4 fills), 4.05
+    MB as the RS writes them (1.92 MB colour + 2.13 MB depth). Window
+    surfaces stay linear, so neither W8 nor W9 touches them (W13 would).
+  - The earlier figure "about 7.65 MB" for the offscreen depth is this run's
+    7.68 MB unpadded, 7.78 MB padded (about 1.7 % apart).
+  - **W12 dependency.** The offscreen depth of shadow and refract is a depth
+    texture (`tiled_rt::spec_of` refuses it), so it is not a PE-private
+    surface and W9 as written does not reach it. W9's TS fill replaces it only
+    once W12 makes that surface super-tiled with a TS and gives the CPU depth
+    resolve (`resolve_depth`) a TS-aware read (W12b). At the TS ratio
+    above (7 680 B for 1.92 MB) the 7.78 MB fill becomes about 31 KB. Without
+    W12, W9's saving on shadow and refract is 0 B a frame.
+  - Together, as wired, W8 and W9 remove 1.92 MB colour + 2.13 MB depth
+    (4.05 MB) a frame from terrain's fills (of 11.07 MB) and 0 B from shadow
+    and refract. After W12, W9 adds about 7.78 MB a frame to each of shadow
+    and refract.
 - **What**: a `SuperTiled` (private) `ds_cache` surface gets a TS buffer of
   `ts::ts_bytes(stride * rows)`. A depth clear for which
   `ts::whole_word_clear` holds becomes:
@@ -729,12 +864,12 @@ agree with `layout.rs`. It does not show what the hardware does.
     `RS_KICKER_INPLACE` with the tile count, `etnaviv_rs.c:164-181`), then
     `finish`. A smaller first step is to drop the TS (set it invalid after an
     in-place resolve) before the copy.
-  - `Plane::cleared_value` and `Selected::restore` (`ds_cache.rs:237-244`) are
+  - `Plane::cleared_value` and `Selected::restore` (`ds_cache.rs:307-314`) are
     unchanged in meaning. A restore is a clear like any other, so it becomes a
     TS fill.
 - **Touches**:
   - `ds_cache.rs`: `Surface` gets `ts: Option<(gpu, valid)>`, `alloc`
-    (`:626-629`) adds the TS bytes, and `copy_plane` resolves first;
+    (`:1365-1368`) adds the TS bytes, and `copy_plane` resolves first;
   - `backend.rs`: `emit_pe_state` adds the depth TS bits to `PE_MEM_CONFIG`
     (`DEPTH_TS_MODE`) and writes `TS_DEPTH_*`; `record` and `emit_clear` route
     the depth clear; `pe_key` keys the TS.
@@ -760,17 +895,17 @@ agree with `layout.rs`. It does not show what the hardware does.
   for a single-level TILED 32-bit shadow, terrain's 256x256 RGBA8 height and
   normal maps as the size:
   - CONFIG0, ADDRESSING `TILED` is the field's value **0**
-    (`GC_TEX_ADDRESSING_TILED`, `regs.rs:829`, shift 20 `:826-828`;
+    (`GC_TEX_ADDRESSING_TILED`, `regs.rs:838`, shift 20 `:835-837`;
     `TEXTURE_ADDRESSING_MODE_TILED` 0x0, `common_3d.xml.h:131`;
     `VIVS_TE_SAMPLER_CONFIG0_ADDRESSING_MODE`, `state_3d.xml.h:1605-1607`).
     Mesa writes the field only for a linear resource
     (`etnaviv_texture_desc.c:179-182`), and `format_words` writes the same
-    zero for a tiled side (`texture.rs:356-358`);
+    zero for a tiled side (`vivante/texture.rs:371`);
   - CONFIG1 **0x04321000** = HALIGN SIXTEEN (`TEXTURE_HALIGN_SIXTEEN` 1,
     `common_3d.xml.h:125`; field bits 28:26: `texdesc_halign`,
-    `regs.rs:858-860`, `VIVS_TE_SAMPLER_CONFIG1_HALIGN` mask 0x1c000000,
+    `regs.rs:867-869`, `VIVS_TE_SAMPLER_CONFIG1_HALIGN` mask 0x1c000000,
     `state_3d.xml.h:1682-1684`) over the RGBA8 base `0x00321000` -- the base
-    of Mesa's own words without SWIZZLE_A = ONE (`texture.rs:361-363`).
+    of Mesa's own words without SWIZZLE_A = ONE (`vivante/texture.rs:394`, SWIZZLE_A).
     Mesa takes HALIGN from the resource: a TILED resource the resolve engine
     may touch is 16x4-padded and gets SIXTEEN (`etna_layout_multiple`,
     `etnaviv_resource.c:357-362`, `:384-388` -- W4's qualification
@@ -779,21 +914,21 @@ agree with `layout.rs`. It does not show what the hardware does.
   - LINEAR_STRIDE **0x400** = 256 x 4: Mesa's `levels[0].stride`
     (`etnaviv_texture_desc.c:190`, laid out by `setup_miptree`,
     `etnaviv_resource.c:327-332`); the copy path computes the same number for
-    the same size (`texture.rs:463-472`);
+    the same size (`vivante/texture.rs:532`);
   - SLICE **0x40000** = the whole 256x256 layer: Mesa's
     `levels[0].layer_stride` (`etnaviv_texture_desc.c:192`); the copy's is
     `align4(w) * align4(h) * bpp` (`tiled_copy.rs:652`, used at
-    `texture.rs:482-484`);
+    `vivante/texture.rs:553`);
   - LOD 0 = the shadow -- and it is the only word that differs from the RS
     tiled copy's descriptor of the same size and format: Mesa's LOD words are
     `bo + levels[lod].offset` (`etnaviv_texture_desc.c:204-205`), and every
     other word of that copy is in place today
-    (`texture.rs:449-455` with `tiled_copy::lookup`'s SIXTEEN,
+    (`vivante/texture.rs:595` with `tiled_copy::lookup`'s SIXTEEN,
     `tiled_copy.rs:640-654`).
 
   TX_CTRL stays **0** without W8: `write_sampler` writes 0, "no tile status"
-  (`texture.rs:702-703`). With W8 it is **`0x42 | slot << 2`**: TS_ENABLE 0x2
-  and TS_INDEX `slot << 2` (`state_3d.xml.h:1931-1938`, `regs.rs:1144-1150`)
+  (`vivante/texture.rs:776`). With W8 it is **`0x42 | slot << 2`**: TS_ENABLE 0x2
+  and TS_INDEX `slot << 2` (`state_3d.xml.h:1931-1938`, `regs.rs:1158-1164`)
   plus 128B_TILE 0x40 (`state_3d.xml.h:1939`), which Mesa sets whenever the
   TS mode field is 0 (`etnaviv_texture_desc.c:302-307`) -- and 0 is the
   128-byte TS mode W7 programs. 0x42 is Mesa's own word from the board:
@@ -801,7 +936,7 @@ agree with `layout.rs`. It does not show what the hardware does.
   `slot << 2` vanishes (`gc-slow-terrain-stream-diff.md:165`, `:231`).
 
   This replaces `tiled_copy`'s vertex-stage copy for terrain's height and
-  normal maps (`tiled_copy.rs:174-180`), and the RS copy tiled-copy-rs adds in
+  normal maps (`tiled_copy.rs:197-203`), and the RS copy tiled-copy-rs adds in
   its place. The frame-end resolve of W4 is then left out for a target nobody
   samples linear: it becomes lazy, done by `gc_storage_current` (an RS
   tiled→linear job and a `finish`) before a CPU reader. With W8 in, the
@@ -812,21 +947,21 @@ agree with `layout.rs`. It does not show what the hardware does.
   The shadow rule of W4 widens to such textures even without a depth test.
   Height and normal are 256x256, which is RS-sized.
 - **Touches**:
-  - `texture.rs`: `build_descriptor` (`:306-449`) asks
-    `wide_target::sampled(t)` next to `tiled_copy::lookup` (`:310`);
-    `write_sampler` (`:596-617`) writes TX_CTRL;
-  - `tiled_copy.rs`: `wanted_vs` (`:174-180`) is false for a texture with a
+  - `texture.rs`: `build_descriptor` (`:411`) asks
+    `wide_target::sampled(t)` next to `tiled_copy::lookup` (`:415`);
+    `write_sampler` (`:775`) writes TX_CTRL;
+  - `tiled_copy.rs`: `wanted_vs` (`:197-203`) is false for a texture with a
     shadow;
   - `wide_target.rs`: a `sampled_by` kick, so a shadow a pending kick samples
-    is never freed (as `tiled_copy::busy`, `:488-490`);
+    is never freed (as `tiled_copy::busy`, `tiled_copy.rs:629`);
   - `backend.rs`: the frame-end resolve is skipped for lazy entries.
 - **CPU readers**: this is the first item where the storage is behind the
   shadow after a kick. Every CPU reader must go through `storage_current`:
   - glReadPixels and glCopyTexImage2D through `gpu_idle_for_cpu`
-    (`src/gl/framebuffer.rs:2944`) do already;
-  - so does a CPU write through `settle_texture` (`src/gl/texture.rs:926`);
+    (`src/gl/framebuffer.rs:3454`) do already;
+  - so does a CPU write through `settle_texture` (`src/gl/texture.rs:1024`);
   - `tiled_copy::refresh` of a layered texture never meets a 2D shadow;
-  - `mipmap.rs` `chain_gpu` (`:243-287`) reads level 0 linear, so it resolves
+  - `mipmap.rs` `chain_gpu` (`:611-708`) reads level 0 linear, so it resolves
     first (record the RS job before the level kicks);
   - `src/gl/texture.rs` `resolve_depth` is not involved (colour only).
 
@@ -840,8 +975,8 @@ agree with `layout.rs`. It does not show what the hardware does.
     descriptor's words equal the RS tiled copy's of the same size and format
     with LOD 0 alone changed (the list above) -- *not* golden mode 26's.
     Mode 26 cannot pin this case: its CONFIG1 is `0x08521000`
-    (`texture.rs:367-369`), whose HALIGN field is 2 = SUPER_TILED
-    (`regs.rs:858-865`, `state_3d.xml.h:1682-1684`), and HALIGN 2 comes only
+    (`vivante/texture.rs:381-383`), whose HALIGN field is 2 = SUPER_TILED
+    (`regs.rs:867-874`, `state_3d.xml.h:1682-1684`), and HALIGN 2 comes only
     from a super-tiled resource (`etnaviv_resource.c:389-393`): Mesa samples
     that dEQP texture from a super-tiled one, and the word's base is the
     GL_RGB one with SWIZZLE_A = ONE, not RGBA8's. No golden word in the tree
@@ -871,14 +1006,14 @@ agree with `layout.rs`. It does not show what the hardware does.
   chain's levels are laid out as `layout::padded(Tiled, ..)` at 64-byte
   boundaries, `tiled_copy::tiled_layout`'s rule with 16x4 padding. The
   descriptor samples it: TILED, HALIGN SIXTEEN, one level address each
-  (`texture.rs:422-428`, the same path the copy uses).
+  (`vivante/texture.rs:586` and `:595`, the same path the copy uses).
   - Host test: a unit test of the chain layout against `layout::offset`, and
     the descriptor words for a 3-level chain.
-- **W11b, the chain drawn tiled**: `record_level` (`mipmap.rs:129-206`)
+- **W11b, the chain drawn tiled**: `record_level` (`mipmap.rs:162`)
   renders level `l` into the tiled chain under SINGLE_BUFFER(2), sampling
   level `l - 1` tiled. Levels smaller than 16x4 are still drawn: the PE pads,
   only the RS needs 16x4. Level 0 is the W4 shadow.
-  - `gc_return_mipmap_chain` (`:352-365`) and `storage_current` untile the
+  - `gc_return_mipmap_chain` (`:780`) and `storage_current` untile the
     chain on the CPU: through `layout::offset`, after the fence, levels RS-sized
     by the RS, and the rest on the CPU. Mesa does the same: a HALIGN_FOUR or
     small level is detiled in software, `etnaviv_transfer.c:357-361`.
@@ -887,6 +1022,11 @@ agree with `layout.rs`. It does not show what the hardware does.
     depth texture), so it waits for W12.
   - Coordination: mip-one-kick (ready) records the chain in one kick. W11b
     goes after it.
+  - Landed, unwired (71f861de): `tex_layout::tiled_chain` (each level's
+    size, offset, pitch and span from `tex_words`) and
+    `Chain::untile_level` / `tile_level`, the CPU untile through
+    `layout::offset` (`tests/gc_tiled_chain.rs`). `record_level` and
+    `gc_return_mipmap_chain` do not call them yet.
   - Host tests: `tests/gc_mipmap_gpu.rs` with tiled levels (the target
     addresses step through the tiled chain, `PE_LOGIC_OP` SINGLE_BUFFER 2);
     glReadPixels of level 2 after the chain returns the box filter's pixels
@@ -898,6 +1038,17 @@ agree with `layout.rs`. It does not show what the hardware does.
 - **Gate**: gt-tiled-probe (ii) dumps the D24S8 surface under SINGLE_BUFFER(2)
   with and without `SUPER_TILED`. depth-sample-design and the X2 depth-TPU
   session decide whether the CPU resolve stays at all.
+- **Gate answer (2026-11-25): stop, unanswered**, on both halves
+  (`gc-ts-probe.md`, "Result"; commit `bd687f62`, `tools/board.sh x2 run`
+  refused at readiness, `rc=3`, "something is running (containers 1)", no
+  `verdict=` line, no record words).
+  - **Does TS work with the MMU off?** Not known. Case 246 arm 0 did not run.
+  - **Which granule and order?** Arm 2 (256B granules, Mesa's `0x382`) and
+    arm 3 (super-tiled, `Drm` or `Interleaved`) did not run. Case 247 (the D24S8
+    layout under SINGLE_BUFFER(2)) is built on `origin/main`, but modes 1 and 3
+    did not run, and modes 0 and 2 are not built (the hook refuses them).
+  - So `layout::SUPER_ORDER` stays the host's assumption, W12a gets no layout
+    answer and W12b no TS answer. The CPU depth resolve stays as it is.
 - **W12a**: a depth texture's surface (not private) may be `SuperTiled` when
   its draws are shadow draws (refract's colour pass with W11), or when it has
   no colour target (shadow's depth pass, under SINGLE_BUFFER(2) with Mesa's
@@ -905,7 +1056,7 @@ agree with `layout.rs`. It does not show what the hardware does.
   - `ds_cache::resolve_depth` and `seed_depth` read and write through
     `layout::offset(SuperTiled, ..)` instead of refusing (W3).
   - `copy_plane` converts between layouts on the CPU.
-  - `ensure_no_colour_surface` (`backend.rs:785-797`) gets a tiled dummy.
+  - `ensure_no_colour_surface` (`backend.rs:1372-1384`) gets a tiled dummy.
   - Host test: `tests/gc_depth_resolve.rs` extended, bit-exact floats from a
     surface filled through the layout, at its (w, h, pitch) cases.
 - **W12b**: depth TS on those surfaces (W9's code), and `resolve_depth` reads
@@ -941,12 +1092,12 @@ window goes through `gpu_idle_for_cpu`'s `finish`.
 | W4 | W2, W3 | session A (knob) | none by itself; costs three 800x600 RS copies in the host model (`gc-slow-host-counts.md`) |
 | W5 | W4, gc-early-z | session A | terrain 0.75 to 1.6 ms (`gc-terrain-overdraw.md`) |
 | W6 | session A | none | as W5 |
-| W7 | W4, gc-ts-words | gt-tiled-probe (iii) | none |
-| W8 | W7 | an X2 run | terrain 0.24 to 1.9 ms as wired, -1.3 to +3.4 ms with W10 to W12; refract 0 as wired, -1.9 to +7.7 ms with W10 to W12 (`gc-slow-host-counts.md`) |
-| W9 | W3, W8 | an X2 run | terrain's depth fill 0.24 to 0.96 ms, 0.5 to 2.9 ms with W8's colour; shadow 0.96 to 3.84 ms only with W12 (`gc-slow-host-counts.md`) |
+| W7 | W4, gc-ts-words | gt-tiled-probe (iii): **stop, unanswered** (2026-11-25, `bd687f62`: arm 0 refused at readiness, `rc=3`; `gc-ts-probe.md` "Result") | none |
+| W8 | W7 | probe arm 0 `YES`, then an X2 run: **stop, unanswered** (as W7) | RS-fill bytes, not jobs ("RS other" 9, 3, 4 a frame unchanged, `gc_scene_kicks_tiled`): terrain's 1.92 MB colour fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, plus 0 to 0.96 ms of resolve read, 0.24 to 1.9 ms as wired; -1.3 to +3.4 ms with W10 to W12; shadow, refract 0 as wired, refract -1.9 to +7.7 ms with W10 to W12 (`gc-slow-host-counts.md`) |
+| W9 | W3, W8 | W8's gate, then an X2 run with a depth-TS check: **stop, unanswered** (as W7) | RS-fill bytes, not jobs: terrain's 1.92 MB depth fill becomes a 7 680-byte TS fill, 0.24 to 0.96 ms, 0.5 to 2.9 ms with W8's colour; shadow 0.96 to 3.84 ms only with W12 (`gc-slow-host-counts.md`) |
 | W10 | W4, tiled-copy-rs | an X2 run | terrain 4 to 6 ms (the part tiled-copy-rs has not already taken) |
 | W11a, W11b | W10, mip-one-kick | an X2 run | the chains' resolves, and texture-cache locality (unmodelled) |
-| W12a, W12b | gt-tiled-probe (ii), depth-sample-design | an X2 run | shadow and refract 30 to 150 ms, if the CPU resolve stays |
+| W12a, W12b | gt-tiled-probe (ii), depth-sample-design | gt-tiled-probe (ii) and (iii), then an X2 run: **stop, unanswered** (2026-11-25, as W7; case 247 not run) | shadow and refract 30 to 150 ms, if the CPU resolve stays |
 | W13 | W8 | an X2 run, every scene | terrain about 2 ms |
 
 Why W1 to W5 is the least risk for terrain's early depth:
@@ -973,20 +1124,20 @@ Why W1 to W5 is the least risk for terrain's early depth:
 Plan #310 is changing the `src/vivante` texture formats for ES 3.0 and the GL
 core's texture classes (`docs/notes/gl-texture-classes-es3.md`). The overlap:
 
-- **`texture.rs` `format_words`** (`:251-300`). #310 adds `gc_texfmt` arms
-  (`:96`) and format_ext words. W10 and W11 change the ADDRESSING argument and
-  CONFIG1's HALIGN (`:271-273`, `:298`). Keep HALIGN a parameter of
+- **`texture.rs` `format_words`** (`vivante/texture.rs:349`). #310 adds `gc_texfmt` arms
+  (`gc_texfmt`, `vivante/texture.rs:98`) and format_ext words. W10 and W11 change the ADDRESSING argument and
+  CONFIG1's HALIGN (`:371`, `:403`). Keep HALIGN a parameter of
   `format_words` (today the `tiled` flag is its only layout input), so the two
   edits touch different lines.
 - **`texture.rs` `build_descriptor`'s LINEAR_STRIDE and level addresses**
-  (`:375-384`, `:422-447`). #310's 64-bit and 128-bit classes go through the
+  (`vivante/texture.rs:532`, `:586-595`). #310's 64-bit and 128-bit classes go through the
   tiled copy here (`copy_bpp`). W10 and W11 add a third source, the shadow, in
   the same `match`.
-- **`tiled_copy.rs` `wide_texels` and `copy_bpp`** (`:144-155`). #310's
+- **`tiled_copy.rs` `wide_texels` and `copy_bpp`** (`:167-178`). #310's
   classes decide which textures copy. W10 narrows `wanted_vs` for shadowed 2D
   textures only.
-- **`backend.rs` `pe_color_format`** (`:307`), `GC_INTEGER_RT_FORMATS`
-  (`:340-356`) and `ms_rs_format` (`:988-994`). W4's "4 bytes a pixel, a
+- **`backend.rs` `pe_color_format`** (`:360`), `GC_INTEGER_RT_FORMATS`
+  (`:393-409`) and `ms_rs_format` (`:1619-1625`). W4's "4 bytes a pixel, a
   format the PE draws" rule and the RS format of the resolve come from these.
   Make the RS format one function, `rs_format_of(surf)`: A8R8G8B8 for every
   4-byte class (a bit copy), R5G6B5 or A4R4G4B4 for 16-bit, and none for
@@ -997,7 +1148,7 @@ core's texture classes (`docs/notes/gl-texture-classes-es3.md`). The overlap:
   CPU-retire path.
 - **The GL core**: only `src/backend.rs` `storage_current` (W4, one arm). No
   texture-class or `src/gl/texture.rs` change is needed. `storage_back` and
-  `settle_texture` already call it (`src/gl/texture.rs:893-898`, `:926`).
+  `settle_texture` already call it (`src/gl/texture.rs:991-996`, `:1024`).
 
 Rebase each W item on the current origin/main before the pull request's CI gate
 runs. Grep `tests/` and `src` for struct literals of anything that
@@ -1005,6 +1156,40 @@ gains a field (`GcDraw`, `wide_target::Entry`, `ds_cache::Surface` are
 private; `YakoglBackend` is not touched by any item).
 
 ## Session A: the run sheet
+
+**Session A (2026-11-29): the knob-on arm ran, measured on the Armadillo-X2.**
+The run is at origin/main `0951039c`, one three-scene glmark2 image with
+`CONFIG_GLMARK2_GC_TILED_RT=y`, read from the console. On against off
+(`7183f671`, 2026-11-28): terrain 153.017 against 153.233 ms a frame, shadow
+33.328 against 33.329, refract 46.545 against 46.602. The picture means match,
+and both runs pass with 0 GL errors, 0 GPU resets and 0 refused draws. W4 and
+W5 cost nothing on the board and gain nothing measurable. Details and the
+verdict line: `x2-glmark2-slow-scenes.md`, "Session A, knob on, 2026-11-29".
+It is **not green** by the rule below. The lent machine's key does not
+survive the reset, so there is no `verdict=done`. There is no same-commit off
+arm and no gl_test cases 3, 44 or 169. W6 stays undecided, and W7 to W9 stay
+closed: TS with the MMU off is not answered.
+
+**Session A (2026-11-25): stopped, not run.** The podman container
+`slint-launcher` runs with autostart on, and `tools/board.sh x2 run` refuses a
+jump while a container runs; the plan's rules forbid stopping it and the owner
+did not answer. No measurement exists (`x2-glmark2-slow-scenes.md`, "Stop,
+2026-11-25: session A not run"). **W6, W7, W8 and W9 stay undecided because
+session A stopped.** The rule for when a session runs (noise threshold
++-3 ms per scene; the table's W6 to W9 rows above hold the gates):
+
+- W6 (default on): go if session A is green, the on arm's pictures match, and
+  terrain on minus off is at most +3 ms with shadow and refract within +-3 ms.
+  Hold if a picture or a case differs or the delta is above +3 ms (narrow the
+  W4 rule first). Drop if the knob costs more than +3 ms on terrain and no
+  narrowing recovers it.
+- W7: go only if probe (iii) shows a TS clear and resolve landing with the MMU
+  off (arm 0 `YES`); hold while that is unanswered (case 243 and an X2 run);
+  drop if it answers no.
+- W8: go only after W7 is go and an X2 run confirms the colour TS; otherwise
+  hold; drop with W7.
+- W9: go only after W8 and a depth-TS check on an X2 run; otherwise hold; drop
+  with W8. Session A moves only W6.
 
 The X2 session that W4 and W5 name ("Board check (session A ...)", above). It
 only measures: no code changes, and no default moves (W6 is a separate item,
@@ -1020,8 +1205,8 @@ and none may go into a record.
    - `git grep -n 'TS_COLOR_STATUS_BASE' $SHA -- src/` (W1; today it finds
      nothing, "What exists today" above);
    - `git grep -n 'gc_debug_set_tiled_rt' $SHA -- src/ driver/samples/` (the
-     knob and both samples' calls, `driver/samples/zephyr/glmark2/src/main.cpp:1469-1472`,
-     `driver/samples/zephyr/gl_test/src/main_imx8mp.c:471-478`);
+     knob and both samples' calls, `driver/samples/zephyr/glmark2/src/main.cpp:1783-1786`,
+     `driver/samples/zephyr/gl_test/src/main_imx8mp.c:597-604`);
    - `git grep -n 'early_z::' $SHA -- src/vivante/backend.rs` (W5's
      `early_z::pe_bits` and `early_z::ra_word`, W5 "Touches" above);
    - `git ls-tree --name-only $SHA tests/gc_tiled_rt.rs` (the host test of
@@ -1029,7 +1214,7 @@ and none may go into a record.
 
    Write down `SHA` and `<sha8>` (its first eight characters).
 2. **Reachability from the leased worker, first.** This is the cause of the
-   2026-11-11 stop (`docs/notes/x2-glmark2-slow-scenes.md:11-24`): ping by the
+   2026-11-11 stop (`docs/notes/x2-glmark2-slow-scenes.md:41-54`): ping by the
    board's name (`BOARD_HOST` from the environment) and ssh with the
    persisted key, not a per-task forward. Then `tools/board.sh x2 status`
    (reads the board, no jump). Any failure: no image is built for the board,
@@ -1037,25 +1222,25 @@ and none may go into a record.
 3. **Two images from `SHA`, knob off and on, both from `origin/main` only.**
    `tools/cts/x2-glmark2-scenes.sh` refuses a commit that is not an ancestor of
    `origin/main`, tracked changes when it builds `HEAD`, and an image without
-   `gc_wdog_arm: armed` (`tools/cts/x2-glmark2-scenes.sh:29-32`, `:108-119`,
-   `:156-157`); `tools/board.sh` refuses such an image too (`tools/board.sh:56-58`).
+   `gc_wdog_arm: armed` (`tools/cts/x2-glmark2-scenes.sh:29-32`, `:357-368`,
+   `:405-406`); `tools/board.sh` refuses such an image too (`tools/board.sh:127-129`).
    Check each image with `grep -aF 'gc_wdog_arm: armed' <zephyr.bin>`.
    `NETBOOT_NO_WATCHDOG=1` is never set; the script unsets it and
-   `BOARD_UART` for every board call (`:33-34`, `:171-172`).
+   `BOARD_UART` for every board call (`x2-glmark2-scenes.sh:33`, `:421`).
    - glmark2: `--commit "$SHA"` is the off image; the on image adds
      `--conf CONFIG_GLMARK2_GC_TILED_RT=y`, the only key accepted
-     (`:18-23`, `:72`). On rows read `<sha8>+tiled_rt` in the commit column
+     (`x2-glmark2-scenes.sh:19-22`, `:321`). On rows read `<sha8>+tiled_rt` in the commit column
      and their directories get `-tiled_rt`, so both arms share one `<outdir>`.
    - gl_test: `IMX8MP_BOARD=x2 tools/cts/imx8mp-gltest-build.sh <name> <first case> [-D...]`
      builds `armadillo_x2/mimx8ml8/a53` into `$IMX8MP_OUT/x2/<name>` with
      `CONFIG_GC_BOARD_WDOG_SELF_ARM=y` by default
      (`tools/cts/imx8mp-gltest-build.sh:21-23`, `:56-59`;
      `tools/cts/imx8mp-env.sh:18-22`). A sweep covers 48 case numbers from
-     the first case (`driver/samples/zephyr/gl_test/Kconfig:198-210`), so
+     the first case (`GC_GL_TEST_SWEEP_FIRST`, `driver/samples/zephyr/gl_test/Kconfig:237`), so
      cases 3 and 44 come from first case 0 and case 169 from first case 144
      (selector = case - first, `imx8mp-gltest-build.sh:8-9`: 3, 44, 25). Four
      images, each pair off and on, the on ones with
-     `-DCONFIG_GL_TEST_GC_TILED_RT=y` (`Kconfig:365-374`). Build from a
+     `-DCONFIG_GL_TEST_GC_TILED_RT=y` (`GL_TEST_GC_TILED_RT`, `Kconfig:395`). Build from a
      `git worktree add --detach` of `SHA`, never from a tree with changes.
    - `--dry-run` (the script) and `DRYRUN=1` (the build script) touch no board;
      run them first (`x2-glmark2-scenes.sh:40-41`,
@@ -1063,11 +1248,11 @@ and none may go into a record.
 4. **Resources and the console.** `target:x2` and `target:x2-console`, and
    optionally `target:x2-display`. The console only reads: no character is
    sent to it, and `target:x2-display` (the NanoKVM) is observation only.
-   `BOARD_UART` comes from the environment only (`tools/board.sh:189-191`).
+   `BOARD_UART` comes from the environment only (`tools/board.sh:205-211`).
    Never `target:imx8mp*`, `am62p*`, `rpi4*`, `rpi5*`, the NanoPC-T6 or the
    STM32MP257F-DK. Nothing is installed or persisted, the eMMC boot
    partitions, the U-Boot environment and swupdate are not touched, and the
-   board is left as found (`docs/notes/gc-ts-probe.md:97-99`, `:472-484`).
+   board is left as found (`docs/notes/gc-ts-probe.md:106-108`, `:683-697`).
 
 ### The order
 
@@ -1076,7 +1261,7 @@ then on, from the one `SHA`:
 
 | # | what | off, then on |
 |---|---|---|
-| 1 | terrain | one script call each: a run without a selector, then PERF pages `0x1000`, `0x1001`, `0x1003` (and `0x1004` when `gm_perf_page.h` has five pages), `x2-glmark2-scenes.sh:128-132` |
+| 1 | terrain | one script call each: a run without a selector, then PERF pages `0x1000`, `0x1001`, `0x1003` (and `0x1004` when `gm_perf_page.h` has five pages), `x2-glmark2-scenes.sh:377-381` |
 | 2 | shadow | the same |
 | 3 | refract | the same |
 | 4 | gl_test case 3 (the case that hung when the two halves disagreed, W5 above) | one boot each |
@@ -1089,7 +1274,7 @@ still leaves their numbers.
 ### The invocations
 
 From the checkout of `SHA` with `ZEPHYR_WS` and `GLMARK2_SRC` set
-(`x2-glmark2-scenes.sh:43-46`, `:105-106`), `BOARD_HOST` from the environment,
+(`x2-glmark2-scenes.sh:43-46`, `:354-355`), `BOARD_HOST` from the environment,
 and `<outdir>` outside the tree. One scene a call, so a stop is read between
 scenes:
 
@@ -1102,7 +1287,7 @@ tools/cts/x2-glmark2-scenes.sh --commit "$SHA" --conf CONFIG_GLMARK2_GC_TILED_RT
 ```
 
 Each call runs `tools/board.sh x2 run <image> <logdir> <name>` once a run
-(`x2-glmark2-scenes.sh:165-176`; usage `tools/board.sh:10`), with `SEL` set to
+(`x2-glmark2-scenes.sh:414-425`; usage `tools/board.sh:10`), with `SEL` set to
 the page selector. The gl_test boots, one case each, the image of its first
 case:
 
@@ -1113,26 +1298,26 @@ env -u NETBOOT_NO_WATCHDOG -u BOARD_UART SEL=3  tools/board.sh x2 run <gt0-on im
 ```
 
 `tools/board.sh x2 stage <image> <logdir>` goes as far as the jump and never
-calls it (`tools/board.sh:45-49`): use it to check an image and the board
+calls it (`tools/board.sh:86`): use it to check an image and the board
 again without a jump.
 
 ### The words to quote
 
-- **The verdict line**, verbatim, one per run (`tools/board.sh:96-99`, `:895`):
+- **The verdict line**, verbatim, one per run (`tools/board.sh:168-171`, `:1439`):
   `board.sh x2 <name> rc=<rc> verdict=<v> boot=kexec-dev DEV boot_verdict=<bv> result=<...> resets=<n> record=<w0,w1,w2> back_after=<s>s`.
-  A kexec-dev run says `DEV` and is never a row (`tools/board.sh:23-28`).
+  A kexec-dev run says `DEV` and is never a row (`tools/board.sh:34`).
   `verdict=done` is the only pass; `done_with_resets` is not clean
-  (`tools/board.sh:101-107`).
+  (`tools/board.sh:173`).
 - **The record words**: the `record=` field, three words on the X2, w3 is not
-  stored (`tools/board.sh:1128`). For a PERF page, quote the words and the
+  stored (`tools/board.sh:1698`). For a PERF page, quote the words and the
   decoded `v0..v3` (`yakogl-tools record --words 3`,
-  `x2-glmark2-scenes.sh:185-193`): page 0's `v1` is the frame in us and gives
+  `x2-glmark2-scenes.sh:280-288`): page 0's `v1` is the frame in us and gives
   `ms/frame` (`:25`); pages 1, 3 and 4 give the swap and kicks, the GPU and
   the CPU fallbacks (`driver/samples/zephyr/glmark2/src/gm_perf_page.h:17-34`).
 - **gl_test**: the CASE record of cases 3, 44 and 169 (status, first bad check,
   got, want; `imx8mp-gltest-build.sh:8-9`).
 - **The arm is the console's**: the on images print `glmark2: gc_tiled_rt=1 ...`
-  (`main.cpp:1472`) or `gc_gl_test: gc_tiled_rt=1 ...` (`main_imx8mp.c:477`).
+  (`main.cpp:1786`) or `gc_gl_test: gc_tiled_rt=1 ...` (`main_imx8mp.c:603`).
   An "on" row without its line is not an on row; an off row has neither.
 - The `resets=` field is quoted as it is, never folded into a pass.
 
@@ -1140,9 +1325,9 @@ again without a jump.
 
 `<logdir>` is `records/x2/`. Each run writes
 `records/x2/<YYYYMMDD-HHMM>-<name>-<sha8>/` with `meta.txt`, `console.txt`,
-`INDEX.txt` and the backend's files (`tools/board.sh:118-124`), gitignored
+`INDEX.txt` and the backend's files (`tools/board.sh:196-203`), gitignored
 (`.gitignore:9-10`); the copies are redacted (IPv4 to 192.0.2.n, the board's
-host name to `<board-host>`, `tools/board.sh:124-125`). A note quotes
+host name to `<board-host>`, `tools/board.sh:203-204`). A note quotes
 the verdict line and the words only. The `*.out` and `table.tsv` of
 `x2-glmark2-scenes.sh` are read before anything of them is quoted: no address,
 UART path or credential.
@@ -1159,8 +1344,8 @@ UART path or credential.
 - **A picture match**: the on arm's picture equals the off arm's for terrain,
   shadow and refract. The compared value is the scene's picture value
   (five probes, crc16 of a 40x30 grid, the crc of the channels `>> 4`, the
-  mean colour, `black`; `main.cpp:231-246`), which a console prints as the
-  `glmark2-picture:` line (`tools/board.sh:167-168`, `main.cpp:87-89`).
+  mean colour, `black`; `main.cpp:357-435`), which a console prints as the
+  `glmark2-picture:` line (`tools/board.sh:284-285`, `main.cpp:105`, `:512`).
   Quote it for both arms from the X2 console record; `target:x2-display`
   corroborates by eye and a picture seen without a value is written as such.
   Equal crc16 is a match; a different one is a match only inside the picture
@@ -1169,22 +1354,65 @@ UART path or credential.
   case that passes in one arm only, is a mismatch: the knob stays off and the
   row says so.
 
+### Console-green (X2, one-boot A/B images)
+
+A grade of its own, for the X2 only, and never written as `green`. A lent task
+machine's ssh key goes into the board's tmpfs for one lease and is lost at the
+first reset, so a jump from a lent worker always ends `verdict=not_back` and
+the stop rules then end the session
+(`x2-glmark2-slow-scenes.md`, "Why no turn from a lent machine can make
+session A green"); this is plan #355's planner decision for that third route.
+An arm is console-green when all four of these hold:
+
+- **(a) One-boot A/B image.** The arm is read from a single boot that runs both
+  knob states, from the A/B options added by plan #355's items `ab-glmark2` and
+  `ab-gltest` (glmark2's `CONFIG_GLMARK2_GC_TILED_RT_AB`, or the gl_test A/B
+  option; their exact spelling is those items' to settle and this rule does not
+  depend on it). An arm whose two knob states came from two separate images or
+  two separate boots is not console-green.
+- **(b) The one boot's console record is whole.** It carries the watchdog
+  marker `gc_wdog_arm: armed` (`x2-glmark2-scenes.sh:119`, `tools/board.sh:588`),
+  both knob lines — the on arm's `glmark2: gc_tiled_rt=1 ...` or
+  `gc_gl_test: gc_tiled_rt=1 ...`, and the off arm's own line ("The words to
+  quote" above) — and then either an `ms/frame` and a `glmark2-picture:` line
+  (`main.cpp:1421`) for every scene and every arm of that boot, or the CASE
+  pass record for every case and every arm. A scene or a case missing from the
+  record leaves the arm not console-green.
+- **(c) The board is shown back in Linux.** The same console record shows the
+  board back in Linux after the reset, inside the runner's limit, so the
+  `not_back` comes from ssh finding no key and not from a hang. Without that
+  line the run is the hang the stop rules name, and no grade is given.
+- **(d) The verdict line is quoted as it is.** The run's own
+  `verdict=not_back` line, with its `resets=`, `record=` and `back_after=`
+  fields, quoted verbatim beside the console record ("The words to quote"
+  above). The verdict is never rewritten to `done`.
+
+Console-green may support W6 only as the input to a later W6 decision item. It
+changes no default by itself, it does not make session A green (session A is
+green only when every run ends `verdict=done`), and it does not answer W7 to
+W9: TS with the MMU off is the probe's answer, not the console's.
+
+The stop rules are unchanged. A lease that gets one jump yields one
+console-green grade per image and no further jump ("The stop rules" below); a
+hang, a `failed` or `died_after` verdict, and a fence timeout are still the
+finding, and a run that ends any other verdict is still a row.
+
 ### The stop rules
 
 - A run that does not come back (`board.sh` rc 5 or 6, `verdict=not_back`): the
   whole session stops, no retry, the board is released and the report says it
-  needs a person (`x2-glmark2-scenes.sh:35-38`, `:218-221`; `tools/board.sh:112-114`).
+  needs a person (`x2-glmark2-scenes.sh:35-38`, `:467-470`; `tools/board.sh:2774`).
   The runner's limit is the limit (1500 s in all for x2 kexec-dev,
-  `tools/board.sh:206-209`): it is not raised and `NETBOOT_NO_WATCHDOG=1`
+  `tools/board.sh:370-371`, `run_kexec` `:2774`): it is not raised and `NETBOOT_NO_WATCHDOG=1`
   is not set.
 - A refused run (rc 3): stop, nothing retried (`x2-glmark2-scenes.sh:36-37`);
   the cause is reported.
 - A hang or `failed`/`died_after` verdict of an on arm run: that is the
   finding. No retry and no further on run in the session; the off rows taken
-  stay valid. A fence timeout is the hang's own sign (`gc-ts-probe.md:91-96`).
+  stay valid. A fence timeout is the hang's own sign (`gc-ts-probe.md:100-105`).
 - Any other verdict that is not `done` (rc 4) is a row, and the next run goes
   on (`x2-glmark2-scenes.sh:37-38`).
-- The frame is `gc-ts-probe.md:78-99`: the supervisor feeds the self-armed
+- The frame is `gc-ts-probe.md:87-108`: the supervisor feeds the self-armed
   WDOG1 and resets the SoC, so a hang is a verdict, never something to wait out.
 - At every stop the board is left as found, `tools/board.sh x2 status` is run
   once more and quoted, and nothing goes into `tools/cts/RESULTS.md`,
@@ -1198,7 +1426,10 @@ X2 numbers are development measurements (`x2-glmark2-scenes.sh:25-27`). With
 - `docs/notes/x2-glmark2-slow-scenes.md`: a row per scene and arm (ms a frame,
   the pages 1, 3 and 4 words, the picture line, the verdict line) and a row
   per gl_test case and arm with its CASE record. The "What is left" section
-  there is replaced by them.
+  there is replaced by them. A `console-green` grade
+  ("Console-green (X2, one-boot A/B images)" above) goes into the table's
+  verdict column beside the `verdict=` line, as its own word, never in place
+  of it and never as `green`.
 - `docs/notes/gc-slow-terrain.md` and `docs/notes/gc-slow-shadow-refract.md`:
   the off/on ms a frame for their scenes, beside the prediction (terrain:
   0.75 to 1.6 ms, `gc-terrain-overdraw.md`), which is compared and not edited.
@@ -1209,6 +1440,24 @@ X2 numbers are development measurements (`x2-glmark2-scenes.sh:25-27`). With
 - The report gives the comment texts for #1204, #1106 and #15, and the title
   and text of a new issue for each new defect. Agents never run `gh`.
 
+## Rule: TS register writes belong to the PE group, and a change of TS state must reach it
+
+W7 to W9 write the `TS_COLOR_*` and `TS_DEPTH_*` registers from
+`emit_pe_state`, so they sit in `Group::Pe` (`dedup.rs`, `enum Group`), the group that
+`dedup::group_keyed` skips when its key is equal (`backend.rs:3081`). Two
+consequences, both checked by the W7 host test:
+
+- `pe_key` (`backend.rs:2868`) must key every input of those words: the TS
+  base, the valid bit and the clear value. A TS word the key does not name is
+  skipped on a draw that needs it written.
+- A TS state that changes outside a draw (a fast clear, a resolve that
+  leaves the TS valid or not, a CPU zeroing of the TS buffer) calls
+  `dedup::invalidate()` (`dedup.rs:166`), as every kick that touches colour or
+  depth state already does, so the next draw writes the group whole.
+
+Room is speed only: a group longer than its `ROOM` is written whole and not
+kept (`dedup.rs` tests, `TS_REGISTERS_W7_W9`).
+
 ## What this note does not settle
 
 - The RS rate for an 800x600 tiled→linear copy, and so W4's cost. Session A
@@ -1217,9 +1466,16 @@ X2 numbers are development measurements (`x2-glmark2-scenes.sh:25-27`). With
   the colour is TILED under SINGLE_BUFFER(2). Mesa emits that combination only
   for 128-bit targets. Session A answers it.
 - TS with the MMU off (gt-tiled-probe (iii)), and the compression bits Mesa's
-  shim row writes (W8, "Compression, an open point").
+  shim row writes (W8, "Compression, an open point"). The probe session of
+  2026-11-25 (`bd687f62`) made no jump: refused at readiness, a podman
+  container running on the X2 (`gc-ts-probe.md`, "Result").
 - The depth layout under SINGLE_BUFFER(2) for depth textures (gt-tiled-probe
-  (ii)), and whether the CPU resolve survives depth-sample-design.
+  (ii), case 247: not run in the same session), and whether the CPU resolve survives depth-sample-design.
 - How many of terrain's fragments early depth rejects: `gc-terrain-overdraw.md`
   models 0.019 to 0.030 of them in `make_grid`'s order, which the model finds
   already at the per-pixel floor. Session A measures it on the board.
+  The knob-on arm of 2026-11-29 (`0951039c`) bounds it from above. Terrain
+  with W4 and W5 on is 0.2 ms faster than off (153.0 against 153.2 ms, a
+  different commit). The `gc frame` wait is 1.4 ms lower, about 1 % of it.
+  Early depth rejects too little to show in the frame, as the model said.
+  No counter of rejected fragments was read.

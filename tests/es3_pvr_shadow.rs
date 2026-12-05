@@ -85,7 +85,9 @@ fn smps(image: &[u8]) -> Vec<BTreeMap<&'static str, u32>> {
             if ops_for(r, ph).any(|o| o.name == "smp") {
                 let mut f: BTreeMap<&str, u32> = NAMES.iter().map(|n| (*n, r.get(n).unwrap_or(0))).collect();
                 let lo = g.lower.as_ref().map(srcs).unwrap_or([None; 6]);
+                f.insert("image", lo[0].map_or(u32::MAX, |o| o.index));
                 f.insert("data", lo[1].map_or(u32::MAX, |o| o.index));
+                f.insert("state", lo[2].map_or(u32::MAX, |o| o.index));
                 out.push(f);
             }
         }
@@ -231,6 +233,108 @@ fn a_shadow_look_up_is_the_plain_sample_and_a_one_channel_gather() {
     let fields = with_native_array(false, || compile_with(Stage::Fragment, &fs, |_, image| smps(image)).unwrap());
     assert_eq!(fields.len(), 3, "the stacked array shadow look-up: the plain sample and two gathers");
     assert!(fields[1..].iter().all(|g| g["sbmode"] == rawdata && g["tao"] == 0), "{fields:?}");
+}
+
+/// The sampler state each sample reads (`smp` s2): the descriptor's words
+/// 8..11 (image + 8) for the plain compare sample, and for every PCF gather
+/// -- 2D, native and stacked 2D array, cube -- its gather sampler, words
+/// 16..19 (image + 16: Mesa's `gather_words`, LINEAR with no mipmap
+/// filter, src/pvr/backend.rs `tex_desc_gather`). Through words 8..11 a
+/// `*_MIPMAP_*` bind handed the TPU its mipmap filter or a POINT filter with
+/// a gather at a replaced level: texture.shadow 2d_array linear_mipmap_*
+/// faulted on the AM62P (pixel case PM1) and the 2D and cube *_mipmap_*
+/// cases failed (G-POINT, G-MIP, docs/notes/pvr-shadow-es3.md). The gathers
+/// keep their form (`tao`, the level replaced).
+#[test]
+fn every_gather_reads_the_gather_sampler() {
+    let rawdata = enum_value("sbmode", "rawdata");
+    let replace = enum_value("lodm", "replace");
+    /* (sampler, expression, native array, gathers read the gather sampler) */
+    let cases: &[(&str, &str, bool, bool)] = &[
+        ("sampler2DArrayShadow", "texture(s, c)", true, true),
+        ("sampler2DArrayShadow", "textureGrad(s, c, g, g.yx)", true, true),
+        ("sampler2DArrayShadow", "textureGradOffset(s, c, g, g.yx, ivec2(1, -1))", true, true),
+        ("sampler2DArrayShadow", "texture(s, c)", false, true),
+        ("sampler2DShadow", "texture(s, c.xyz)", true, true),
+        ("sampler2DShadow", "textureLod(s, c.xyz, l)", true, true),
+        ("sampler2DShadow", "textureGrad(s, c.xyz, g, g.yx)", true, true),
+        ("samplerCubeShadow", "texture(s, c)", true, true),
+    ];
+    for (sampler, e, native, gather_words) in cases {
+        let mut fs = fragment(sampler, &format!("o = vec4({e});"));
+        if *sampler == "sampler2DArrayShadow" && !native {
+            fs = fs.replace("uniform highp", "uniform float pvr_layers_s;\nuniform highp");
+        }
+        let fields = with_native_array(*native, || {
+            compile_with(Stage::Fragment, &fs, |_, image| smps(image)).unwrap_or_else(|m| panic!("{e}: {m}"))
+        });
+        assert!(fields.len() >= 3, "{sampler} {e}: the plain sample and the gathers: {fields:?}");
+        let image = fields[0]["image"];
+        assert_eq!(image % 20, 0, "{sampler} {e}: a descriptor slot");
+        assert_eq!(fields[0]["sbmode"], 0, "{sampler} {e}: the plain sample first");
+        assert_eq!(fields[0]["state"], image + 8, "{sampler} {e}: the plain sample reads words 8..11");
+        let want = image + if *gather_words { 16 } else { 8 };
+        for g in &fields[1..] {
+            assert_eq!((g["sbmode"], g["chan"], g["image"]), (rawdata, 1, image), "{sampler} {e}: a gather");
+            assert_eq!(g["state"], want, "{sampler} {e} native {native}: the gather's sampler state");
+            if *sampler == "sampler2DArrayShadow" {
+                assert_eq!(
+                    (g["tao"], g["lodm"], g["pplod"]),
+                    (u32::from(*native), replace, 1),
+                    "{sampler} {e}: the gather's layer address and level"
+                );
+            }
+        }
+    }
+    /* textureLod, like a bias, has no sampler2DArrayShadow form in GLSL
+     * ES 3.00 (section 8.8): the level comes from the quad or textureGrad,
+     * and the front end refuses it */
+    let fs = fragment("sampler2DArrayShadow", "o = vec4(textureLod(s, c, l));");
+    assert!(
+        with_native_array(true, || compile_with(Stage::Fragment, &fs, |_, _| ())).is_err(),
+        "textureLod(sampler2DArrayShadow) is not ES 3.00"
+    );
+}
+
+/// Cube mipmap PCF (texture.shadow.cube.*_mipmap_*, the native cube's
+/// `pcf_cube_taps`): every `samplerCubeShadow` form ES 3.00 has -- the
+/// quad's level, a bias, gradients -- is the compare sample through the
+/// sampler words 8..11 (image + 8) and eight one-texel gathers, four taps at
+/// each of the two levels a MIPMAP_LINEAR filter blends, all through the
+/// gather sampler, words 16..19 (image + 16), which the back end fills for
+/// the native cube (tests/es3_pvr_pcf.rs
+/// a_native_cube_descriptor_carries_the_gather_sampler). The cube does not
+/// follow the native-array switch: the same with it off.
+#[test]
+fn a_cube_mipmap_pcf_gathers_through_the_gather_sampler() {
+    let rawdata = enum_value("sbmode", "rawdata");
+    let replace = enum_value("lodm", "replace");
+    let dmn3d = enum_value("dmn", "3d");
+    let forms = ["texture(s, c)", "texture(s, c, l)", "textureGrad(s, c, g.xyx, g.yxy)"];
+    for e in forms {
+        let fs = fragment("samplerCubeShadow", &format!("o = vec4({e});"));
+        for native in [true, false] {
+            let fields = with_native_array(native, || {
+                compile_with(Stage::Fragment, &fs, |_, image| smps(image)).unwrap_or_else(|m| panic!("{e}: {m}"))
+            });
+            assert_eq!(fields.len(), 9, "{e}: the compare sample and eight gathers: {fields:?}");
+            let image = fields[0]["image"];
+            assert_eq!(image % 20, 0, "{e}: a descriptor slot");
+            assert_eq!(
+                (fields[0]["sbmode"], fields[0]["dmn"], fields[0]["state"]),
+                (0, dmn3d, image + 8),
+                "{e}: the compare sample reads words 8..11"
+            );
+            for (i, g) in fields[1..].iter().enumerate() {
+                assert_eq!(
+                    (g["sbmode"], g["chan"], g["dmn"], g["lodm"], g["pplod"], g["image"]),
+                    (rawdata, 1, dmn3d, replace, 1, image),
+                    "{e} native {native}: gather {i}'s form"
+                );
+                assert_eq!(g["state"], image + 16, "{e} native {native}: gather {i} reads words 16..19");
+            }
+        }
+    }
 }
 
 type InputFn<'a> = dyn Fn(&str, u32) -> u32 + 'a;
@@ -425,4 +529,52 @@ fn a_texel_centre_takes_the_first_tap_alone() {
         let px = run_against_ir(&src, [1, 1], &[&coord])[0] & 0xff;
         assert!(px.abs_diff(want) <= 1, "reference {reference}: {px}, wanted about {want}");
     }
+}
+
+/* ---- the sampler words of a depth-compare sampler, all six min filters ---- */
+
+/// Sampler meta dword 13 of a depth-compare sampler over six levels, for each
+/// of GL's six minification filters (mag NEAREST and LINEAR), as the public
+/// texture descriptor carries it: bit 0 compare per texel, bit 1 NEAREST
+/// mag, bit 2 NEAREST within the level, bit 3 the nearest level, bit 4 two
+/// levels, bits 8.. the last level. NEAREST_MIPMAP_NEAREST over a chain is the
+/// program's own level pick (`1|2|4|8`), not word 0, which would leave the
+/// level to the TPU's rounding (dEQP texture.shadow.*.nearest_mipmap_nearest).
+#[test]
+fn a_depth_compare_sampler_words_all_six_min_filters() {
+    use yakogl::backend::*;
+    use yakogl::pvr::backend::texture_descriptor;
+    let word = |linear: u8, min_linear: u8, mip: u8, levels: u8| {
+        let t = GlesTextureBind {
+            format: GLES_TEXFMT_R32F,
+            type_: GLES_TEXTYPE_2D,
+            base_gpu: 0x1_0000_0000,
+            width: 32,
+            height: 32,
+            stride_texels: 32,
+            bytes: 32 * 32 * 4 * 2,
+            linear_filter: linear,
+            min_linear,
+            mip_filter: mip,
+            mip_levels: levels,
+            compare_op: 1,
+            ..GlesTextureBind::ZERO
+        };
+        texture_descriptor(&t)[13]
+    };
+    let top = 5 << 8;
+    /* NEAREST / LINEAR: no mipmap filter, the chain is not walked */
+    assert_eq!(word(0, 0, 0, 6), 0, "NEAREST");
+    assert_eq!(word(1, 1, 0, 6), 1, "LINEAR");
+    /* the mipmap filters, NEAREST and LINEAR magnification */
+    assert_eq!(word(0, 0, 1, 6), 1 | 2 | 4 | 8 | top, "NEAREST_MIPMAP_NEAREST, mag NEAREST");
+    assert_eq!(word(1, 0, 1, 6), 1 | 4 | 8 | top, "NEAREST_MIPMAP_NEAREST, mag LINEAR");
+    assert_eq!(word(0, 1, 1, 6), 1 | 2 | 8 | top, "LINEAR_MIPMAP_NEAREST, mag NEAREST");
+    assert_eq!(word(1, 1, 1, 6), 1 | 8 | top, "LINEAR_MIPMAP_NEAREST");
+    assert_eq!(word(0, 0, 2, 6), 1 | 2 | 4 | 16 | top, "NEAREST_MIPMAP_LINEAR, mag NEAREST");
+    assert_eq!(word(1, 0, 2, 6), 1 | 4 | 16 | top, "NEAREST_MIPMAP_LINEAR");
+    assert_eq!(word(0, 1, 2, 6), 1 | 2 | 16 | top, "LINEAR_MIPMAP_LINEAR, mag NEAREST");
+    assert_eq!(word(1, 1, 2, 6), 1 | 16 | top, "LINEAR_MIPMAP_LINEAR");
+    /* a mipmap filter over one level walks no chain */
+    assert_eq!(word(0, 0, 1, 1), 0, "NEAREST_MIPMAP_NEAREST over one level");
 }

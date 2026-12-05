@@ -10,7 +10,7 @@ tools/mali/drm_shim_ref.sh).
         [--second-frame] [--depth-stencil] [--second-clear depth|stencil]
         [--blend-func SRC,DST] [--blend-color R,G,B,A] [--mrt N] [--levels N]
         [--samples 4] [--mat-columns] [--instances N] [--divisors D0,D1,...]
-        [--attrib-bindings NAME=LOC,NAME=LOC,...]
+        [--attrib-bindings NAME=LOC,NAME=LOC,...] [--struct-samplers]
 
 <libdir> holds the libEGL.so.1 and libGLESv2.so.2 to use. The program runs on
 an EGL surfaceless display (EGL_PLATFORM_SURFACELESS_MESA) into a WxH RGBA8
@@ -43,6 +43,11 @@ member count less one; a program without a struct numbers as before
 (`uniform_settings()`). A sampler member is not set (the run stops), nor is
 a struct defined inline in the uniform declaration. A plain array uniform
 (`uniform vec4 u[3];`) stays unset, as before: its location lookup is -1.
+
+`--struct-samplers` binds the sampler members of a struct uniform: each
+sampler leaf of `uniform_leaves()` (`u.m0`, `u.m2[1]`, ...) gets the next
+texture unit after the plain samplers, as a plain sampler does, and
+`--uniform-values` skips it instead of stopping.
 
 `--second-frame` draws again after the glFlush, without a clear, and flushes:
 the second frame starts from the first one's image, which Mesa reloads
@@ -354,7 +359,22 @@ def uniform_leaves(decl, ty, structs, defines=None):
     return expand(m.group(1), ty, u._resolve_size(m.group(2), defines or {}))
 
 
-def uniform_settings(vs_text, fs_text):
+def sampler_leaves(vs_text, fs_text, struct_samplers=False):
+    """The (GL name, type) of every sampler to bind, in unit order: the
+    plain sampler uniforms of `uniforms()`; with struct_samplers also the
+    sampler leaves of the struct uniforms, each at its declaration's place."""
+    structs = struct_types(vs_text, fs_text)
+    defines = u._scan_defines(u.strip_comments(vs_text) + "\n" + u.strip_comments(fs_text))
+    out = []
+    for name, ty in uniforms(vs_text, fs_text):
+        if ty in SAMPLERS:
+            out.append((name, ty))
+        elif struct_samplers:
+            out += [(l, t) for l, t in uniform_leaves(name, ty, structs, defines) if t in SAMPLERS]
+    return out
+
+
+def uniform_settings(vs_text, fs_text, struct_samplers=False):
     """What --uniform-values sets, in order: (GL name, type, floats, values),
     floats False for glUniform*iv. Value index k counts the uniforms of
     `uniforms()` in declaration order, each sampler keeping its place, and
@@ -369,6 +389,9 @@ def uniform_settings(vs_text, fs_text):
             k += 1
             continue
         for leaf, lty in uniform_leaves(name, ty, structs, defines):
+            if struct_samplers and lty in SAMPLERS:
+                k += 1
+                continue
             given = None if lty in SAMPLERS else uniform_components(k, lty)
             if given is None:
                 raise SystemExit("gl_ref: --uniform-values does not set a %s uniform (%s)" % (lty, leaf))
@@ -445,6 +468,9 @@ def main():
     mat_columns = "--mat-columns" in args
     if mat_columns:
         args.remove("--mat-columns")
+    struct_samplers = "--struct-samplers" in args
+    if struct_samplers:
+        args.remove("--struct-samplers")
     set_uniforms = "--uniform-values" in args
     if set_uniforms:
         args.remove("--uniform-values")
@@ -588,7 +614,7 @@ def main():
         raise SystemExit("gl_ref: link failed: %s" % log.value.decode())
     gl.glUseProgram(prog)
     gl.glGetUniformLocation.argtypes = [C.c_uint, C.c_char_p]
-    samplers = [(name, ty) for name, ty in uniforms(open(vs_path).read(), open(fs_path).read()) if ty in SAMPLERS]
+    samplers = sampler_leaves(open(vs_path).read(), open(fs_path).read(), struct_samplers)
     for unit, (name, ty) in enumerate(samplers):
         t = C.c_uint()
         gl.glActiveTexture(GL_TEXTURE0 + unit)
@@ -674,7 +700,7 @@ def main():
         print("gl_ref: %s %s at unit %d: %s" % (ty, name, unit, what))
     gl.glActiveTexture(GL_TEXTURE0)
     if set_uniforms:
-        for name, ty, floats, values in uniform_settings(open(vs_path).read(), open(fs_path).read()):
+        for name, ty, floats, values in uniform_settings(open(vs_path).read(), open(fs_path).read(), struct_samplers):
             n = len(values)
             loc = gl.glGetUniformLocation(prog, name.encode())
             if not floats:

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2014 The Android Open Source Project
 //! dEQP-GLES2.functional.shaders.invariance.{lowp,mediump,highp}.
 //! common_subexpression_{1,2,3}: two vertex shaders that both declare
 //! `invariant gl_Position` and compute it with the same expression, one of
@@ -36,6 +37,17 @@
 //! since then every case of every back end must pass. The shaders are dEQP's (VK-GL-CTS, Apache-2.0),
 //! es2fShaderInvarianceTests.cpp:558-660, with each precision's literals
 //! (:485-491) substituted as dEQP's formatGLSL does.
+//!
+//! One back end's cases run per feature set (each runs 12 tests):
+//!
+//! ```text
+//! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es2_invariance
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es2_invariance
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online --test es2_invariance
+//! ```
+//!
+//! Compiled only with `shaderc-online` and without `gpu-mali`: otherwise the
+//! file runs zero tests.
 
 #![cfg(all(feature = "shaderc-online", not(feature = "gpu-mali")))]
 

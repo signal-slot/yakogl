@@ -19,7 +19,7 @@
  * render in pvr_fw_boot.c (pvr_render_ta3d), made reusable and per-frame.
  *
  * Who calls it:
- *   - YakoGL's Zephyr OSAL (yakogl/src/osal/zephyr.c) forwards
+ *   - YakoGL's Zephyr OSAL (src/osal/zephyr.c) forwards
  *     gpu_alloc / submit / wait / query here.
  *   - The YakoGL PowerVR backend fills `struct pvr_render_kick` (the
  *     per-render register block it generates: VDM stream base, PPP control,
@@ -85,7 +85,10 @@ struct pvr_render_static {
 	/* The same, for a render whose LAST attachment comes from a tile buffer:
 	 * a pixel has four output registers, so a fragment shader with more
 	 * outputs than fit stores the rest to memory and the end-of-tile program
-	 * loads each one back before emitting it. */
+	 * loads each one back before emitting it. [2] is two attachments, the
+	 * second from tile buffer 0. [1], which no render of one attachment
+	 * uses, is THREE attachments, the last TWO from tile buffers 0 and 1
+	 * (its PDS info is the three-attachment one, [3]). */
 	uint64_t eot_doutu_src0_tb_n[PVR_RENDER_EOT_MAX_RT + 1];
 	uint32_t event_pixel_pds_info_tb_n[PVR_RENDER_EOT_MAX_RT + 1];
 	/* Four attachments, the last k (index 1..PVR_RENDER_TILE_BUFFERS) from
@@ -150,8 +153,10 @@ struct pvr_render_frag_regs {
  * state for this frame": the 3D_PR is then a byte copy of the 3D command, as
  * every firmware word is without the partial-render knob. With the knob a
  * filled block gives the 3D_PR its pbe_word and eot_pds_data (and both
- * commands the SPM scratch flag); pds_pr_bgnd is not written yet. Fixed-width
- * fields with explicit padding (112 bytes), mirrored by src/osal/render.rs and
+ * commands the SPM scratch flag), and its ISP_ZLSCTL when isp_zlsctl is not
+ * zero; pds_pr_bgnd is written only at a probe placement
+ * (pvr_render_pr_bgnd_placement), not by default. Fixed-width fields with
+ * explicit padding (120 bytes), mirrored by src/osal/render.rs and
  * driver/rust/src/gpu/pvr/render.rs. */
 struct pvr_render_frag_pr {
 	/* The SPM colour scratch the PR EOT stores the tiles to and the
@@ -174,6 +179,11 @@ struct pvr_render_frag_pr {
 	/* The PR background-object PDS (CR_PDS_PR_BGRND0/1/3, next to the 3D
 	 * command's pds_bgnd): the program that loads the scratch back. */
 	uint64_t pds_pr_bgnd[3];
+	/* The 3D_PR's CR_ISP_ZLSCTL: the frame's word with the depth/stencil
+	 * stores on (pr_zs_words, src/pvr/pr_zs.rs; docs/notes/pvr-pr-zs.md), so
+	 * a frame whose 3D drops the stores at a swap keeps its depth across the
+	 * partial render. 0: the 3D_PR keeps the 3D command's word. */
+	uint64_t isp_zlsctl;
 };
 
 /* One render = one GEOM kick + one FRAG kick on the same HWRT dataset. */
@@ -305,6 +315,10 @@ extern bool pvr_render_fl_ready_pages;
  * docs/notes/pvr-render-pool.md, "Design: the firmware's partial render").
  * Off until gl_test case 175 (refusehang) and glmark2 have run with it. */
 extern bool pvr_render_partial_render;
+/* CONFIG_YAKOGL_DRV_GPU_PVR_PR_BGND_PLACEMENT: a board probe under the
+ * partial-render knob, where the 3D_PR carries frag_pr.pds_pr_bgnd (0 none,
+ * the default; 1 placement A, dwords 64..69; 2 placement B, dwords 62..67). */
+extern uint32_t pvr_render_pr_bgnd_placement;
 /* Build the static end-of-tile PDS program for four PBE states
  * (PVR_RENDER_MAX_RT pairs) rather than PVR_RENDER_EOT_PDS_PAIRS (three).
  * The firmware runs that one program, at PVR_RENDER_EOT_PDS_CODE_OFF, for

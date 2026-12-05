@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall): the small dEQP-GLES2 refusals (study)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `c47e81bd`, `79b6d6b8`, `fdbe94b2`, `22c527cb`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 **Status: study** (plan #377, item `study-misc`; issues #20, #7). This note
 changes no code; its references are the `deqp_misc_*` of "References"
 (item `ref-misc`) at the end. It covers the seven small compile
@@ -15,7 +17,7 @@ Mesa paths are relative to `src/` of the 26.2.1 tree (`$MESA_PAN_TREE`).
 |---|---|---|
 | an invariant output (`Invariant`) | 12 | later: every case refuses again in another family |
 | more than the split file's 32 work registers (`Spill`) | 2 | **lower now**, once the reference shows whether the fix is the full file or where the widenings go |
-| more than 2048 IR values (`TooManyValues`) | 3 (VS 2, FS 1) | later |
+| more than 2048 IR values (`TooManyValues`) | 3 (VS 2, FS 1) | later; the tables raised by `lower-irvalues` (section 3, "Result") |
 | a comparison other than `<`, `<=`, `>`, `>=`, `==` (`CompareForm`) | 3 | **lower now**: highp `!=` |
 | a texture result's lanes other than its own pairs (`TexLanes`) | 2 | later: waits on #367's TEX_COORD |
 | a built-in input (`SpecialInput`) | 1 | **lower now**: mediump `gl_FragCoord.z` |
@@ -218,6 +220,43 @@ also dense in the shapes the unitype, uniarray and intval families refuse
 larger table alone would only move them to another refusal. Reconsider once
 those families are lowered, with the `measure` item's sizes for these three
 pairs.
+
+**Result (plan #377 `lower-irvalues`, from `spike-res2-3`).** At the tip
+the shape is 2 vertex cases, `uniform_api.random.3` and `.79`
+(`random.23` refuses `fs_struct_uniform` first now). random.79's vertex
+shader takes 3272 IR values and 391 locals. `MAX_VALUES` is now 4608 and
+`MAX_LOCALS` 512 (`nir.rs`). The refusal texts still say 2048 and 256:
+they are the keys of the board logs' refusals and of
+`tools/cts/mali-family-refusals.txt`.
+
+Raising the tables alone put the deepest compile stack over
+`tests/mali_locals.rs`'s 240 KiB bound (265 KiB; 236 KiB before). That
+bound guards the 256 KiB a compiling thread gets on Zephyr. The deepest
+chain was the fragment walk's 24 nested guarded passes of
+`fvg_filter_image`. At the top of that chain, `kept_local` rebuilt
+`grafted_locals`, whose search stack holds `MAX_VALUES` entries. The fix:
+
+- `Fs::grafted` holds that table, made once before the walk, in the
+  scratch arena.
+- Both walks' tables of every local's lanes are in the scratch arena
+  (`nir_fs.rs` `local_table`, `Walk::locals`).
+- `select_highp`'s `late` table is in the scratch arena too.
+
+The survey now measures 228 KiB (`fvg_filter_image`). The scratch arena
+(4 MiB) takes the tables at their new sizes. Raising `MAX_LOCALS` past 256
+also widened the vertex kept loop's local index from `u8` to `u16`
+(`KeptLoop::phis`, `pair_at`). Otherwise a local past 255 would have been
+cut short.
+
+Neither case compiles yet. random.79 refuses next with "an integer or
+boolean value" (the vertex compare chain, `lower-vsuniarr2-rest`'s
+shape). `tests/mali_deqp_irvalues.rs` pins that, and
+`tests/mali_deqp_newtext.rs` re-pins `values_random79`. The test also
+checks the tables with made shaders: 400 unread locals of about eight
+values each compile, and 512 locals compile in both stages while 513 are
+refused. random.3 has no pair in the tree and no reference:
+`gl_ref.py` cannot draw its struct sampler members. No glmark2 verdict
+moved.
 
 ## 4. `CompareForm`: "a comparison other than <, <=, >, >= and == of floats and < of ints"
 
@@ -598,3 +637,157 @@ ignored passes now; the `shaderc::online::mali` unit tests pass, including
 move). `tests/mali_glmark2_corpus.rs` gives the same verdicts with and
 without these changes (`run.sh` corpus of glmark2 22c527cb, written into a
 scratch copy with `MALI_GLMARK2_WRITE=1`, equal to the committed fixture).
+
+## What `lower-invariant` found (per-value exactness, 2026-11-27)
+
+Item `lower-invariant` (plan #377), on main 69d67922 and again on ad2b6cc9
+(no change to `src/shaderc/online/mali/` or the two tests between them), to land
+the `invariant_cse` approach of spike `spike-invariant-cse`. Host only.
+**The approach was already in the tree**, landed by 9f5f6e76 (spike
+`spike-mixmisc-rest3`, turn 2), so this item changes no code. The
+interface, in `src/shaderc/online/mali/nir.rs`:
+
+- `Nir::exact`: one flag per node. Only `Nir::mark_exact` sets it, called
+  in `build` just before `fuse`, from the lanes of every output
+  `is_invariant()` (`gl_Position`, `gl_PointSize`, invariant varyings).
+  It marks every node those lanes read, through every source, as a
+  fixpoint. Mesa's `nir_opt_cse` ORs `exact` into the instruction it
+  keeps, so a term that an invariant output shares with another output is
+  exact in both (deqp_misc2_invariant_cse's `v_unrelated`). `fuse` makes no
+  late fusion of an exact node: an exact `fmul` stays `FMA.f32 a, b, -0`
+  and its `fadd` stays a separate `FADD.f32`.
+- `Nir::exact_build`: set per IR value from `invariant_values` (the IR
+  values an invariant output's stores read, locals through every store,
+  as `propagate_invariance` does). While it is set, the inexact rules of
+  `Nir::alu` are not applied. The viewport transform resets it to false,
+  so the transform of an invariant `gl_Position` stays fused, as in Mesa
+  (deqp_misc_invariant_position: `FMA.f32 r0, r0^, u0.w0, u0.w1`).
+- `MaliError::Invariant` is now left only for an output made invariant by
+  `#pragma STDGL invariant(all)` (`Invariance::Pragma`) whose stores are
+  not all copies. Mesa gives the pragma to no built-in
+  (`mesa_invariant`), so this refuses more than Mesa does. The unit pin
+  is `tests.rs` (`gl_Position = p * p` under the pragma). An invariant
+  output whose every store is a copy (`invariant_copies` /
+  `output_copies`) is built as the non-invariant program.
+
+**References at ad2b6cc9** (feature set
+`host-test,gpu-mali,shaderc-online,no-shader-table`):
+- `tests/mali_deqp_misc.rs`: `misc_invariant_position` is byte-equal and not
+  ignored. The two ignored tests left (`spill_*`) are `Spill`, not this
+  text.
+- `tests/mali_deqp_misc2.rs`: `misc2_invariant_cse` (the whole pair,
+  verbatim `shaders.invariance.highp.common_subexpression_0`),
+  `misc2_invariant_cse_vertex` and `misc2_invariant_posonly` are
+  byte-equal and not ignored. None of the eight ignored references refuses
+  `Invariant`: `rebalance_*` four (`Rebalance`, one of them
+  `rebalance_invariant`), `algebraic_random13` (`LaneCycle`),
+  `algebraic_random46` (`FragColorLane`), `attrnum_*` two (`numbering`).
+  `refusals_pinned` passes, so nothing needed to be un-ignored or re-pinned.
+- `tests/mali_glmark2_corpus.rs` (run at 69d67922) against glmark2 22c527cb's corpus
+  (`tools/hostharness/glmark2/run.sh`, 69 shaders): verdicts unchanged
+  (52 compiled, 31 of 31 pairs linked, 23 of 33 scenes clean).
+  `tests/fixtures/mali_glmark2_verdicts.txt` and
+  `tools/mali/corpus-verdicts.txt` do not move. The `shaderc::online::mali`
+  unit tests pass (361).
+
+**The 12 dEQP cases** (`shaders.invariance.{highp,mediump,lowp}.common_subexpression_{0,2,3}`,
+two `qualification_order`, one `preprocessor.pragmas`). Only a vertex
+shader under the pragma, with arithmetic, can still give this text (it
+was not checked which of the three non-invariance cases does). The
+invariance cases now refuse in other families (spike `spike-invariant-cse`, not re-measured
+here: the CTS checkout in `$CONNECTED_DEPS_DIR` holds only the gles3 data,
+not the invariance cases' C++ generator):
+- unitype: the mediump fragment uniform `u_color` read as `.r .g . .a`
+  (the mediump and lowp `common_subexpression_*` fragment side).
+- ARITH_CONST: `c / M / M` in `common_subexpression_2`.
+- Rebalance: `common_subexpression_1` (deqp_misc2_rebalance_invariant).
+  That case is not one of the 12: it refused `Rebalance` first already.
+
+Open: only the highp `common_subexpression_0` programs are byte-checked
+against Mesa. The other invariance programs that compile have not been
+compared to Mesa yet. Counting the 12 cases again belongs to a host
+re-measure (families-refresh-4).
+
+## `algebraic_rewrite`: the factored column sums (`lower-algrewrite-factor`, 2026-12-01)
+
+**The shape.** At `14e7a742`, 28 cases had misc `algebraic_rewrite` as their first refusal (spike
+`spike-res3`, a HOST-ONLY measure). They fall into three sub-shapes:
+- **A, 25 cases:** `shaders.matrix.{mul,div}.{dynamic,uniform}_{lowp,mediump}_mat{2,3,4}_float_fragment`
+  and `mul.uniform_highp_mat3_float_fragment`. The colour sums the columns of a matrix times (or over) a float, so
+  it adds two products that share the float's lane: `fadd(fmul(a, b), fmul(a, c))`. Mesa rewrites this into
+  `fmul(a, fadd(b, c))` (`nir_opt_algebraic.py:246`). Our `Fs::op` refused it with `AlgebraicForm`.
+- **B, 2 cases:** `random.basic_expression.{fragment,combined}.4`. A `neg_sum_const` folds to 0.0 (`Fs::op`).
+- **C, 1 case:** `random.conditionals.vertex.8`. A vertex `iadd`/`imul` of a constant and a `bcsel` of two
+  constants (`nir.rs`).
+
+The example pair `deqp_shapes/misc_algebraic_rewrite.{vert,frag}` used to be `matrix.mul.const_highp_mat2_float_fragment`,
+which was lowered long ago. It is now `matrix.div.dynamic_lowp_mat2_float_fragment`. That pair was generated from
+`ShaderMatrixCase::init` (`es2fShaderMatrixTests.cpp`, VK-GL-CTS 93bca01). For a `div` case the float is the uniform
+`u_in1`.
+
+**The lowering (sub-shape A).** It is in `nir_fs.rs`:
+- **The factoring.** When the shared factor is not a constant (and the two products do not both have a constant),
+  `Fs::shared_factor` returns the triple (shared, `x`'s other, `y`'s other). `Fs::op` then makes
+  `fadd(b, c)` first and `fmul(a, sum)` second.
+- **Which triple is taken.** It follows `nir_search`'s order of commutative flips (`nir_search.c:660-672`,
+  `:360-376`): bit 0 flips the `fadd`'s sources, bit 1 the first product's, bit 2 the second's, and the first
+  combination that binds one `a` in both products wins. That order is why a three-term mat3 column sum comes out
+  `fadd(c, fadd(a, b))`: `FADD.v2f16 r1, u2.w0, u2.w1`, then `FADD.v2f16 r1, u4.w0, r1^`.
+- **Ordering.** A new factored `fmul` gets `pass + 1`, so it is ordered after every lane's sum of the same IR
+  instruction (`Fs::key`). This is the spike's device. It works because the low bits of `keys` are sparse here.
+  It has not been checked inside an unrolled loop.
+- **Admission in `select`.** A uniform first in a sum and an operation second in a sum (`(Uniform, AddA)`,
+  `(Op, AddB)`) are admitted only when a sum of a uniform and a sum of two uniforms is present (the factored
+  uniform mat3). Admitting `(Op, AddB)` everywhere made `deqp_arith_matrix_storeout_fs_mediump` and
+  `deqp_posvary_flat_sep_kau_bs26` compile with words that differ from Mesa's.
+
+**Byte-checked** (`tests/mali_deqp_algrewrite.rs`, Mesa 26.2.1):
+- **`deqp_res_algebraic_rewrite`:** the old const pair, a pan_shc reference. The test reads pan_shc's `null` FAU
+  words (driver-filled) as any value, because `tests/mali_ref`'s reader drops them.
+- **`deqp_res_algebraic_rewrite_mul_uniform_lowp_mat3`:** shim. It is byte-equal now and was refused before.
+- **`deqp_irindex_mat3_uniform_conv`:** the mediump mat3 case, now byte-equal (moved to `LOWERED` in
+  `tests/mali_deqp_irindex.rs`).
+- **`deqp_res_algebraic_rewrite_div_dynamic_lowp_mat2`:** the shape pair, shim. It is ignored. `refusals_pinned`
+  pins `ColourForm` for it and for the `deqp_shapes` pair.
+- **`deqp_highpfs_m4_mul_float`** (`mul.dynamic_mediump_mat4`) now refuses `Defect(LaneCycle)` and is re-pinned so.
+- **`tests/mali_deqp_constres.rs`:** its four CR-4 references (`sf_*`) are pinned at their next refusals:
+  `ColourForm` (`sf_div_dynamic_mediump_mat3`, `sf_mul_dynamic_mediump_mat2`), `FsOperandForm`
+  (`sf_mul_uniform_highp_mat3`) and `FsUniform` (`sf_mul_uniform_lowp_mat4`).
+- **glmark2:** the corpus verdicts did not move (52 of 69 compiled, 23 of 33 scenes clean), so
+  `tests/fixtures/mali_glmark2_verdicts.txt` is unchanged.
+
+**What is left.** The spike's counts at `14e7a742` were not re-measured here. After the factoring, the 25 A cases
+refuse elsewhere:
+- **`ColourForm`, 14 cases:** the colour lanes of a factored product (div.dynamic ×6, div.uniform mat3/mat4 ×4,
+  mul.dynamic mat2/mat3 ×4).
+- **`FsUniform`, 6 cases:** matrix-uniform lanes across words (mat2/mat4 uniforms).
+- **`Defect(LaneCycle)`, 2 cases:** mul.dynamic mat4.
+- **`FsOperandForm`, 1 case:** the highp mat3.
+- **Byte-equal, 2 cases:** the mediump and lowp uniform mat3.
+
+Sub-shapes B and C have no study yet.
+
+## `texture_lanes`: two texels of different words (`lower-texlanes`, 2026-12-03)
+
+The misc shape `texture_lanes` (`MaliError::TexLanes`) refused three dEQP
+cases at one site, the texel arm of `vectorise` (`nir_fs.rs`). The
+references are plan #387's `deqp_newtext_texlanes_{tex44,tex55,struct_sampler_nested}`
+(`tests/mali_deqp_newtext.rs`, NT4 of `mali-newtext-lowering.md`).
+
+Lowered (2, byte-equal): `shaders.random.texture.fragment.44` (`.qspt`) and
+`.55` (`.sqtp`). Two texels of one fp16 look-up from its two words, one a
+first half and one a second, are each a lane alone (`Leaf::TexLane`), and
+the colour word is their `Leaf::Pack`: Mesa's `MKVEC.v2i16 r2, r1.h1, r0.h0`
+and `MKVEC.v2i16 r1, r1^.h0, r0^.h1`. Two first or two second halves
+(`.xzyw`) and one texel twice have no reference and stay refused. No
+glmark2 verdict moved.
+
+Still pinned (1): `shaders.struct.uniform.sampler_nested_fragment`. Its
+second colour word is a texel beside `float(s.c)`, a lane that is no texel
+(Mesa: `S32_TO_F32 r2, u3.w1`, `FADD.f32 r2.h0, r2, 0x0.neg`, then
+`MKVEC.v2i16 r1, r1^.h0, r2^.h0`), so it stays `TexLanes`. Admitting that
+pair in the same arm moves the refusal to `FragColorLane` (the converted
+integer uniform has no lane leaf beside a texel), and behind it the
+computed coordinate's fp32 struct members pair out of order
+(`V2F32_TO_V2F16 r1, u2.w1, u2.w0`), which `wide_uniform` refuses as
+`FsUniform`. Neither step has a lowering yet.

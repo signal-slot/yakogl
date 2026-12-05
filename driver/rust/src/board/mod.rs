@@ -16,12 +16,18 @@
 //! the Zephyr Mali OSAL's logic over the same group ([`nanopc_t6_osal`]),
 //! and the display a crash kexec left running, adopted and then shown on
 //! ([`nanopc_t6_display`]), or brought up from cold after a normal kexec
-//! ([`nanopc_t6_display_cold`]).
+//! ([`nanopc_t6_display_cold`]); the pins and the supply its start sets
+//! up itself on every route, HDMI0's pin functions and the USB Type-A ports'
+//! 5 V ([`nanopc_t6_pins`]).
 //! The record screen, the console's last lines drawn over the picture when a
-//! run ends, is any board's ([`record_screen`]).
+//! run ends, is any board's ([`record_screen`]); the glmark2 sample's
+//! one line per scene at a run's end is worded by [`glmark2_list`].
 //! The C side reaches both through `ffi::board`.
 
+pub mod glmark2_list;
 pub mod imx8mp;
+#[cfg(any(all(feature = "imx95", feature = "rk3588", feature = "mali"), test))]
+pub mod imx95_gpu;
 pub mod nanopc_t6;
 #[cfg(any(feature = "rk3588", test))]
 pub mod nanopc_t6_display;
@@ -31,6 +37,8 @@ pub mod nanopc_t6_display_cold;
 pub mod nanopc_t6_early;
 #[cfg(any(all(feature = "rk3588", feature = "mali"), test))]
 pub mod nanopc_t6_frame;
+#[cfg(test)]
+mod nanopc_t6_frame_tests;
 #[cfg(any(all(feature = "rk3588", feature = "mali"), test))]
 pub mod nanopc_t6_fw;
 #[cfg(any(feature = "rk3588", test))]
@@ -43,6 +51,8 @@ mod nanopc_t6_gpu_stops;
 pub mod nanopc_t6_mmu;
 #[cfg(any(all(feature = "rk3588", feature = "mali"), test))]
 pub mod nanopc_t6_osal;
+#[cfg(any(feature = "rk3588", test))]
+pub mod nanopc_t6_pins;
 #[cfg(any(all(feature = "rk3588", feature = "mali"), test))]
 pub mod nanopc_t6_sections;
 #[cfg(any(all(feature = "rk3588", feature = "mali"), test))]
@@ -51,6 +61,18 @@ pub mod record;
 pub mod record_screen;
 pub mod rpi4;
 pub mod rpi_fb;
+#[cfg(any(feature = "imx95", test))]
+pub mod verdin_imx95_display;
+#[cfg(test)]
+pub(crate) mod verdin_imx95_display_tests;
+#[cfg(any(feature = "imx95", test))]
+pub mod verdin_imx95_dsi;
+#[cfg(test)]
+mod verdin_imx95_dsi_tests;
+#[cfg(any(feature = "imx95", test))]
+pub mod verdin_imx95_lvds;
+#[cfg(test)]
+pub(crate) mod verdin_imx95_lvds_tests;
 
 #[cfg(test)]
 mod tests {

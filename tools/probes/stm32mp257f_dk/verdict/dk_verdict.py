@@ -37,7 +37,8 @@ STATUS_PASS = 1
 # board-stm32mp2.sh plain(): a leading "HH:MM:SS " or "<secs>.<frac> " stamp.
 STAMP = re.compile(r"^([0-9:]{8}|[0-9]{9,}\.[0-9]+) ")
 # Zephyr LOG_INF: "[00:00:01.234,000] <inf> gpu_gc: " before the message.
-ZLOG = re.compile(r"^\[[0-9:.,]+\] <[a-z]{3}> [A-Za-z0-9_]+: ")
+# CONFIG_LOG_MODE_MINIMAL=y (gc_fence, gc_clear, gc_triangle): "I: " before the message.
+ZLOG = re.compile(r"^(?:\[[0-9:.,]+\] <[a-z]{3}> [A-Za-z0-9_]+: |[IWEFM]: )")
 
 
 def clean(text, last_run=True):
@@ -365,6 +366,11 @@ APPLIES = {
 }
 
 
+# Lines only the image prints (MP2:A/A1 never reach the RAM ring; MP2:B does).
+IMAGE_MARKS = [("MP2:A", r"^MP2:A EL\d"), ("MP2:A1", r"^MP2:A1$"),
+               ("MP2:B", r"^MP2:B console up"), ("Zephyr-boot", r"^\*\*\* Booting Zephyr")]
+
+
 def run(text, expect, only, ring=False):
     raw = text.replace("\0", "").replace("\r", "").split("\n")
     lost, no_ring, kept = 0, None, []
@@ -386,6 +392,12 @@ def run(text, expect, only, ring=False):
     log = Log(clean(text), ring)
     whole = Log(clean(text, last_run=False), ring)  # supply: also the BL2 lines
     results = []
+    # A log with no output from the image (a TF-A/U-Boot banner only, a dead or
+    # never-booted board) is no pass, whatever the banner's own lines say.
+    missing = [name for name, pat in IMAGE_MARKS if not whole.has(pat)]
+    ran = any(APPLIES[c](whole) for c in CHECKS if c != "supply")
+    if len(missing) == len(IMAGE_MARKS) and not ran:
+        results.append(("verdict image FAIL:no-image missing=" + ",".join(missing), True, True))
     if lost:
         results.append(("verdict ring FAIL:ring-wrapped:%d-bytes-lost" % lost, True, True))
     for c in CHECKS:
@@ -394,7 +406,11 @@ def run(text, expect, only, ring=False):
             fields = FUNCS[c](subject)
             if lost:
                 fields.append(("ring", "FAIL:ring-wrapped:%d-bytes-lost" % lost))
-            bad = any(v.startswith("FAIL") or (k, v) == ("igroupr", "mismatch") or
+            # igroupr=mismatch is the expected pair with route=ours: from
+            # non-secure EL1 on the GIC-400 with security extensions
+            # GICD_IGROUPRn reads as zero (gc_irq_mp2.c).
+            ours = ("route", "PASS:ours") in fields
+            bad = any(v.startswith("FAIL") or ((k, v) == ("igroupr", "mismatch") and not ours) or
                       (k in ("intr", "idle") and v != "ok") for k, v in fields)
             judged = fields != [("boot", "not-in-ring")]
             line = "verdict %s %s" % (c, " ".join("%s=%s" % kvp for kvp in fields))

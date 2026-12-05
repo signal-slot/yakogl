@@ -1,0 +1,7 @@
+Fail	dEQP-GLES3.functional.texture.specification.texstorage3d.size.2d_array_64x32x3_7_levels	Image comparison failed
+NotSupported	dEQP-GLES3.functional.fbo.multiview.samples_2	Multiview is not supported
+Fail	dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.clamp_clamp_linear_pot	Image verification failed
+Fail	dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_pot	Image comparison failed
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.highp_vertex.vec3	Image comparison failed
+QualityWarning	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mat4_highp_vertex	Low-quality result
+Fail	dEQP-GLES3.functional.shaders.fragdepth.write.fragment.in_if	Image comparison failed

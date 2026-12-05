@@ -30,6 +30,12 @@ use crate::errno;
 /// Kicks tracked at once (indexed by sequence modulo this).
 pub const KT_RING: usize = 8;
 
+/// Kicks the post-time ring ([`PostRing`]) keeps: one frame of glmark2
+/// terrain (about 5 mip chains of 9 kicks plus the scene's, about 50) with
+/// room. A separate constant from [`KT_RING`]: it sizes only [`PostRing`]
+/// (64 x 16 bytes = 1 KiB a render), not the stamp ring.
+pub const POST_RING: usize = 64;
+
 /// One kick's stamps, in counter ticks (0: not yet).
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -121,7 +127,11 @@ const _: () = {
 
 // ---- the clock -------------------------------------------------------------
 
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), target_arch = "aarch64", not(test)))]
+#[cfg(all(
+    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
+    target_arch = "aarch64",
+    not(test)
+))]
 fn now() -> u64 {
     let v: u64;
     // SAFETY: reads the virtual counter, readable at EL1 (Zephyr, the Linux
@@ -137,7 +147,11 @@ fn hz() -> u32 {
     v as u32
 }
 /// A host build that is not a test has no counter: nothing is stamped.
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), not(target_arch = "aarch64"), not(test)))]
+#[cfg(all(
+    any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"),
+    not(target_arch = "aarch64"),
+    not(test)
+))]
 fn now() -> u64 {
     0
 }
@@ -145,7 +159,7 @@ fn now() -> u64 {
 fn hz() -> u32 {
     0
 }
-#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene"), test))]
+#[cfg(all(any(feature = "pvr-kick-times", feature = "pvr-grow-scene", feature = "pvr-hwperf"), test))]
 fn now() -> u64 {
     test_clock::get()
 }
@@ -268,6 +282,65 @@ pub fn poll(k: &YdPvrKm, r: &mut YdPvrRender) {
         kt.done = kt.done.wrapping_add(1);
         kt.ring[p] = YdPvrKickStamp::default();
     }
+}
+
+// ---- post times that outlive the kick (HWPerf's join) -----------------------
+
+/// The post time of each of the last [`POST_RING`] kicks, kept after the kick
+/// completes (the stamp ring above is cleared then), for the HWPerf reader's
+/// join through `ext_job_ref` = `seq` ([`super::hwperf::Join`]). Slot
+/// `seq % POST_RING`; a later kick on the same slot overwrites it, and
+/// [`PostRing::get`] then answers `None` for the older `seq`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostRing {
+    pub slot: [PostSlot; POST_RING],
+}
+
+/// `struct yd_pvr_post_slot`: one kick's post time (`seq` 0: free).
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct PostSlot {
+    pub t: u64,
+    pub seq: u32,
+    pub pad: u32,
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<PostSlot>() == 16);
+    assert!(core::mem::size_of::<PostRing>() == 16 * POST_RING);
+};
+
+impl Default for PostRing {
+    fn default() -> Self {
+        Self { slot: [PostSlot::default(); POST_RING] }
+    }
+}
+
+impl PostRing {
+    /// Kick `seq` was posted at counter value `t` (`seq` 0 is no kick).
+    pub fn record(&mut self, seq: u32, t: u64) {
+        if seq != 0 {
+            self.slot[seq as usize % POST_RING] = PostSlot { t, seq, pad: 0 };
+        }
+    }
+
+    /// The post time of kick `seq`, or `None` for ref 0, a kick never
+    /// recorded or one whose slot a later kick took.
+    pub fn get(&self, seq: u32) -> Option<u64> {
+        let e = self.slot[seq as usize % POST_RING];
+        (seq != 0 && e.seq == seq).then_some(e.t)
+    }
+}
+
+/// The kick-posted hook of the HWPerf join (feature `pvr-hwperf`, the
+/// Kconfig knob `CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF`): kick `seq` was posted
+/// now, by the CPU counter. Without the feature nothing is read or written.
+pub fn post_recorded(r: &mut YdPvrRender, seq: u32) {
+    #[cfg(feature = "pvr-hwperf")]
+    r.post_ring.record(seq, now());
+    #[cfg(not(feature = "pvr-hwperf"))]
+    let _ = (r, seq);
 }
 
 // ---- the reader ------------------------------------------------------------

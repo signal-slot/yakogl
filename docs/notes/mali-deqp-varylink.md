@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the varying link refusals in dEQP-GLES2 shapes
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #377, item study-varylink (ROADMAP stage 5, issues #7 and #20). This
 note covers the four refusals of section M of `docs/es2-cts-failures.md`
 (the 37305608 tree, 2026-11-15) that come from the varying layout of a
@@ -871,7 +873,7 @@ rename would move section M's rows.
 | `deqp_varylink_va_multi3` (C) | byte-equal |
 | `deqp_varylink_draw_multi` (C) | byte-equal |
 | `deqp_varylink_op_abs_vec2` (P) | compiles; the fragment program is Mesa's, the vertex program is fp32 where Mesa's is fp16 (mixprec's vertex side). Pinned as a difference |
-| `deqp_varylink_discard` (E1) | refused by the fragment shader's mediump discard (another family) |
+| `deqp_varylink_discard` (E1) | byte-equal (the mediump discard compiles since CT-2; see the E1 section below) |
 | `deqp_varylink_unwritten` (U) | refused, `a varying lane left unwritten`: left to lower-misc |
 | `varymerge_structsampler` (C, struct arm) | refused, `a varying lane computed from no attribute`: the texel's lanes beside a uniform that is a scalar of its own. This is the study's step 6 proper, which no dEQP row of the measure needs |
 
@@ -937,24 +939,307 @@ of an `if` takes the other side's lane (`walk_if16`'s `agree`,
   that select under a 32-bit boolean mask, or a fragment-shader record
   whose refusal waits until the link. Neither has a reference here.
 
-**E1, `discard`: refused, unchanged.** Mesa rewrites `0.0 < x + y` to
-`-x < y` (nir_opt_algebraic.py:3663, `fadd(is_used_once)`). The compare's
-operands are then the two halves of the colour's own `V2F32_TO_V2F16 r0`
-of `v_coords.xy` (v_color.xyz is merged into v_coords by the link):
-`DISCARD.f32.lt r0.neg.h0, r0.h1`, before z is narrowed. With the rewrite
-done by hand in the source, it is still refused, so three pieces are
-missing:
+**U, the dead read: the refusal waits for the link.** Both references are
+now byte-equal (`unwritten` in `tests/mali_deqp_varylink.rs`,
+`unwritten_declared_dead_read` in `tests/mali_deqp_posvary.rs`). Mesa
+compiles a fragment shader only for its program, so no code of the
+fragment shader alone is ever drawn and none has a reference. The second
+way above is taken, not a lowering of the select. All of it is in
+`src/shaderc/online/mali/mod.rs` (`compile_linked_blocks`); the shared
+online back end (`backend.rs`) is unchanged:
 
-1. the rewrite, after liveness, on a discard's compare;
-2. a `cmp_leaf` operand that is a negated varying lane;
-3. compare operands that are halves of a pair the colour converts
-   (`Leaf::Half`), which `Fs::discard` refuses today as "two varying
-   lanes" (`discard16_two_lanes`, where Mesa compares at fp32 because
-   `flt(f2fmp a, f2fmp b)` goes back to fp32; the `fneg` stops that rule
-   here).
+- glCompileShader: a fragment shader alone (no varying-order key, no zero
+  list) refused for control flow is compiled again with every varying
+  lane it declares as an undef lane (`fs_undef_inputs`, the lanes a vertex
+  shader that writes none of them gives it,
+  `VaryingConsts::push_undef`). When that compiles, the compile succeeds
+  and the record is marked `MaliShader::undef_inputs`. Every other
+  refusal, and a control-flow one that the undefs do not lift, stands at
+  glCompileShader with its text unchanged.
+- The program's vertex shader (`compile_vs_linked`, backend.rs
+  `vs_for_fragment`, before the link). A vertex shader that declares
+  `var` and never writes it gives an undef lane for it, so the fragment
+  shader is compiled again with the vertex shader's lanes
+  (`compile_fs_for_vs`). That is the shape U program, Mesa's 7 words. A
+  vertex shader that writes `var` gives no lane that reaches the fragment
+  shader, so the record itself would be the program's.
+  `program_reads` refuses a marked record with the new gap
+  `ControlFlowAtLink`. glLinkProgram fails ("link error: the vertex shader
+  for the program's fragment shader: ...").
+  `unwritten_dead_read_written_refused_at_link` pins this.
+- The link (`link_by_sources`) recompiles the program's fragment shader
+  with the zero list of the varyings the vertex shader never writes. That
+  compile, refused for control flow with them read as 0, is compiled
+  again with those varyings as undefs (unmarked; the same code as the
+  `compile_fs_for_vs` above when the vertex shader stores no other
+  constant lane). A compile that does not need it keeps its code: the
+  unit test `a_varying_declared_and_never_written_reads_as_zero` (backend.rs) still
+  reads a never-written varying as 0 through the zero list.
+- Unit tests in `mali/tests.rs`: `an_undef_control_flow_link_is_refused`
+  reaches the new gap through the entry points, and
+  `an_undef_control_flow_fragment_shader_links_with_an_unwritten_varying`
+  checks the mark (set alone, clear on the program's fragment shader).
 
-Moved beside them: no glmark2 verdict (69 shaders, 42 compiled, 14 of 33
-scenes compile-clean, as before) and no `tools/mali/corpus-verdicts.txt`
-line. The unit test `each_mali_link_outcome_is_its_own_line` now asserts
-that an unwritten varying has no stored slot, where it used to assert a
-refusal.
+What else moved: no glmark2 verdict (`tests/mali_glmark2_corpus.rs`
+passes unchanged), no `tools/mali/corpus-verdicts.txt` line, and no other
+`mali_deqp_*` reference's result or pin. (`deqp_varylink_discard` was
+ignored at that time; it is byte-equal now, see the E1 section below.)
+
+A limit this inherits from the zero-list link: the program's vertex shader
+is built for the fragment shader compiled with all of the vertex shader's
+lanes (constants and undefs). The link's zero-list compile folds only the
+undefs. They are the same program unless the vertex shader also stores a
+constant lane that the fragment shader reads. That case is not handled
+here, as it was not before for a zero-list compile that needs no undef.
+
+**E1, `discard`: compiles byte-equal (checked at 238dd53e9).** The
+refusal this section once described is gone: `deqp_varylink_discard`
+matches its Mesa 26.2.1 reference through CT-2 (plan #387 mali-train-5e,
+`a3c292973`, `docs/notes/mali-ctrlres-lowering.md` section 6), the words
+of `deqp_ctrlflow_disc_basic_dynamic`. Mesa rewrites `0.0 < x + y` to
+`-x < y` (nir_opt_algebraic.py:3663); the compare reads the two halves of
+the colour's own `V2F32_TO_V2F16 r0` of `v_coords.xy` (v_color.xyz is
+merged into v_coords by the link): `DISCARD.f32.lt r0.neg.h0, r0.h1`.
+`Fs::discard` and `select` in `nir_fs.rs` now take that form (a sum of the
+two lanes of one aligned pair), so the three pieces listed before (the
+rewrite, the negated varying lane, the halves as compare operands) are
+not missing. Run at 238dd53e9 with `--no-default-features --features
+host-test,gpu-mali,shaderc-online,no-shader-table`:
+`tests/mali_deqp_varylink.rs` 10 passed, 0 ignored (`discard` among them,
+`refusals_pinned` has no pin left); `tests/mali_deqp_varylink2.rs` 10
+passed, 6 ignored (none is a discard case). The spike patch to `nir_fs.rs`
+was not needed.
+
+Still refused through `DiscardForm`, none with a varylink reference: a
+highp shader's unconditional discard, these forms on the 32-bit route
+(`select_highp`), an integer compare of a computed value, and a sum of
+lanes that are not one aligned pair. The `discard.*` vertex shaders (25
+cases) need only the equal-lane link, which `varymerge_equal` and `swz_xx`
+pin.
+
+Moved beside it: no glmark2 verdict and no `tools/mali/corpus-verdicts.txt`
+line. The unit test `each_mali_link_outcome_is_its_own_line` asserts that
+an unwritten varying has no stored slot, where it used to assert a refusal.
+
+## Lowering: a varying lane computed from no attribute (item lower-noattr, 2026-11-27)
+
+Mesa's link (`fs_assign_slot_groups`, nir_opt_varyings.c:5228-5290)
+lays out the interpolated lanes first, in their order, then the
+convergent ones (a constant or uniforms alone): those fill the words
+left free in the last interpolated vec4 and the rest are flat in vec4s
+of their own after them. Until now `nir::fill` refused a convergent lane
+laid out *before* an interpolated one (`VaryingNotFromAttribute`),
+because a varying was one record at one offset. Now the lane moves:
+
+- `nir::fill(lanes, &mut words)` gives each lane its 32-bit word as well
+  as the convergent lanes left interpolated; `Nir::lane_words` keeps the
+  word of each stored component.
+- The vertex shader stores its outputs in word order, not varying order
+  (deqp_varylink2_vec_uniform's uniform `g` is stored last, at word 3).
+- `nir::runs` splits one varying's components into runs of consecutive
+  words, one `VaryingSlot` (vertex side, `mod.rs`) and one `FsRead`
+  (fragment side, `nir_fs.rs`) each. Both stages build them with the
+  same `fill` and `runs`, so `link::pair` comparing the first record of
+  a location is enough.
+
+Byte-equal now: `deqp_posvary_flat_lane_vec4_v86` (`vec4(c, c, b, a -
+5.0)`, the uniform `c` at word 2, one `.v3` load). Its vertex shader
+alone compiles in `bs51`, `c30`, `vec_uniform` and `scalar_uniform`;
+each is refused next in its fragment shader, re-pinned:
+
+| reference | refused now |
+|---|---|
+| posvary `flat_sep_vec4_bs51` | arithmetic (`int(d)`) |
+| posvary `flat_lane_vec4_c30` | a fragment varying load form |
+| varylink2 `vec_uniform` | a gl_FragColor lane form (the load's lanes read `x, w, y, z`) |
+| varylink2 `scalar_uniform` | a fragment varying load form |
+
+The unit tests in `tests.rs` that asserted the refusal now assert the
+vertex shader compiles (`a_varying_lane_of_uniforms_alone_is_loaded_flat`,
+`a_vertex_shader_refused_without_its_equal_lanes_reports_that_refusal`,
+whose program refusals are now `FsVaryingLoad` and `ColourForm` at the
+linked vertex step); the gap case of the refusal is now a phi of
+uniforms alone, the shape still refused.
+
+Still `VaryingNotFromAttribute`: `loop_uniform` and posvary
+`loop_phi_array` (one dEQP case, NotSupported on the board): Mesa
+interpolates a phi over a uniform-bound loop (step M4 of
+`mali-posvary-lowering.md`), which needs the int-uniform loop lowered
+first. Not covered by the tests: the descriptor layout of a mixed
+program (`bs51`'s smooth vec4 plus a flat word at byte 16);
+`tests/mali_ref` does not compare descriptors. No glmark2 verdict moved
+(`mali_glmark2_corpus` passes against the unchanged fixture).
+
+## Equal lanes beside a distinct lane (item lower-smallrest, 2026-11-28)
+
+Patch A of spike-smallrest, in `convert_inputs16` (nir_fs.rs). Until now a
+mediump fragment shader refused the read of a varying in which some lanes
+were merged by the link and others were not (`VaryingDuplicate`, "two
+varying lanes of equal value"). Only the case where every lane read was
+one lane (deqp_varylink_swz_xx) compiled. The rule is now:
+
+- Each lane equal to an earlier lane of the same varying (the same
+  `(slot, lane)` in `lane_of`) reads that earlier lane's conversion
+  (`from[c]`, Mesa's `nir_opt_cse` of the one load). The other lanes are
+  converted.
+- With a lane merged, the converted lanes pair by their **place in the
+  slot**, not their GLSL lane. The link compacts the slot, so a lane at an
+  even place pairs with the lane at the next place. `out0 = in0.yyw` stores
+  y and w as `VAR0.xy`, and Mesa converts them as one `V2F32_TO_V2F16 r0,
+  r0^, r1^` (GLSL lanes 0 and 2). Pairing by GLSL lane, as the first version
+  of the patch did, gives two single conversions and fails `yyw`, `bbg` and
+  `aaag`. With no lane merged, the old rule (aligned GLSL pairs) holds.
+- Equal lanes of **two** varyings still have no reference and are still
+  refused by name.
+
+Byte-equal in `tests/mali_deqp_varylink2.rs`: `swz_mixed` (`in0.grg`),
+`mediump_vec4_yyw`, `mediump_vec3_bbg` and `mediump_vec4_aaag` (the Mesa
+26.2.1 references of item ref-varylink2-swz). spike-smallrest found all 33
+swizzle cases of this refusal byte-equal against scratch references. Only
+these four are committed.
+
+`prec_mixed` now compiles, but with other words than Mesa's: its fragment
+sum adds the merged lane `z` twice (two `FADD.v2f16`), where Mesa rewrites
+`(a + b) + b` into `FMA.v2f16 z, 2.0, x + y`. It stays ignored, and the
+`DIFFERS` list in `refusals_pinned` checks that it still compiles and does
+not yet match.
+
+Moved beside it: no glmark2 verdict (`mali_glmark2_corpus` passes
+unchanged) and no `tools/mali/corpus-verdicts.txt` line. The unit test
+`merged_lanes_of_a_result_check_without_a_reference_are_refused` keeps its
+name, but now asserts that `xxy` compiles. Only its two-varying case is
+still refused.
+
+Left: `mat2` and the other `scalar_to_matrix` cases (spike-smallrest's
+patch B: the conversion of a shared-slot column must be placed at its first
+reader, and the `bool_to_mat*` / `int_to_mat*` vertex programs must be
+studied; `mat2` and `float_to_mat4` taken by lower-equal-lanes below), `prec_mixed`'s rewrite, and the 9 NS `loop_bcast` cases (the
+vertex fp16 loop).
+
+## Lowering: equal lanes of a matrix varying (item lower-equal-lanes, 2026-11-30)
+
+Plan #377, from spike-equal-lanes' handoff and section 5 of
+`mali-deqp-varylink2.md` (steps 2 and 3). First made on 7183f671; redone
+on the tip after lower-smallrest (above) had landed the equal lanes beside
+a distinct lane in `convert_inputs16`. Two changes on top of it:
+
+- **A mediump matrix varying stored with a constant lane** (`nir.rs` walk,
+  `matrix`). Each column is one `f2f32` of a vector to the link, so its
+  lanes resolve to the conversion's components: none is an equal class
+  (`lane_at`), none trips the `seen` check, and the constant lanes stay
+  stored (`kept`, as before). The GLSL linker packs the columns into one
+  varying (`packed:out0[0],out0[1]`). `mat2(in0)`: four stores `in0, 0.0,
+  0.0, in0`; `mat4(in0)`: sixteen. A matrix with no `kept` lane (an int's
+  `mat2(in0)`, whose `i2f` is one scalar) merges and propagates as any
+  varying does: one store, as Mesa's.
+- **A matrix column's conversion where the column is read** (`nir_fs.rs`
+  `convert_inputs16`, new `matrix` argument; `mod.rs` `matrix_inputs`, one
+  bit per fragment varying location that is a matrix column). The
+  conversion stands right before the column's first fp16 reader, at that
+  reader's key, not after the load (GLSL's `lower_precision` converts the
+  column inside the expression): the load, column 0's conversions and
+  subtraction, then column 1's. A lane of a later column that the link
+  merged into an earlier column's lane reads that column's conversion
+  (`other`; `int_to_mat2`'s diagonal). Each place now keeps its lane's
+  conversion so the later column can find it.
+
+Results (`tests/mali_deqp_varylink2.rs`):
+
+| reference | before | now |
+|---|---|---|
+| `mat2` | refused, equal | byte-equal, un-ignored |
+| `float_to_mat4` (new test) | refused, equal | byte-equal |
+| `mediump_vec4_abba` (new test) | no test (lower-smallrest's rule; not measured) | byte-equal |
+| `mediump_vec3_xyyx` (new test) | no test (lower-smallrest's rule; not measured) | byte-equal |
+| `int_to_mat2` (new test) | refused, equal | compiles, differs (`DIFFERS`): the vertex program is Mesa's; the fragment shader pairs the loaded lane with the propagated 0.0 differently (Mesa: `U16_TO_U32` for column 0's `(x, 0.0)`, `MKVEC.v2i16` for column 1's `(0.0, x)`) |
+| `loop_bcast` | refused, equal | unchanged |
+
+No glmark2 verdict moved (`mali_glmark2_corpus` passes against the
+unchanged fixture), so neither `tests/fixtures/mali_glmark2_verdicts.txt`
+nor `tools/mali/corpus-verdicts.txt` changed.
+
+**Part 4 of the spike (step 4: `loop_bcast`, a component of a vector op
+over a kept loop's phi) is not landed.** The spike's handoff says
+`loop_bcast` would then compile but differ until the kept loop's mediump
+scalar is carried as fp16 (lower-vsloop or its successor). It waits for
+that loop item, which should move `loop_bcast` from `PINS` to `DIFFERS` or
+to byte-equal. `fsload_dup_phi` (equal lanes out of `if` joins,
+`random.conditionals.combined.85`) stays refused and still has no
+reference.
+
+## Lowering: stores at a run-time index into a local not yet written (item lower-dynwrite, 2026-12-01)
+
+Plan #377 item `lower-dynwrite`, from spike-posunwritten's patch. HOST-ONLY:
+compile, link and byte-compare results; nothing ran on a board.
+
+**The cause.** At the integration tip no case refused with `a gl_Position
+lane left unwritten` (`MaliError::PositionLane`) or `a varying lane left
+unwritten` (`MaliError::VaryingForm`) is a varying that is declared and never
+written. Each one is a vertex shader that stores into a local vector, array,
+matrix or varying array at a run-time index (`tmp[ui_zero] = x`) before
+anything else writes it. The front end turns the store into
+`bcsel(index == k, x, tmp[k])` for each element, and `tmp[k]` is still undef.
+In the vertex walk (`nir.rs` `walk`, just before the undef-operand check), an
+undef operand made the whole lane undef. That lane then reached `alu_sized`,
+which is why the text says "gl_Position" for `dot`'s three cases, or reached a
+varying store (`VaryingForm`). These are `mali-posvaryres-lowering.md`'s PV1
+to PV4 and `mali-vsunif-lowering.md`'s V2.
+
+**The change.** In the vertex walk, a `Bcsel` with a defined condition and
+exactly one undef arm becomes its other arm. This is the rule of Mesa 26.2.1's
+`nir_opt_undef.c` (`opt_undef_csel`), checked in the vendored tree. The fold
+is exact: the undef arm may take any value, so taking the other arm is a valid
+choice for every index, and it is the one Mesa makes. This change is in
+`nir.rs` only. The fragment walk already did the same (`nir_fs.rs`,
+deqp_varylink_unwritten).
+
+**Most of the newly compiling programs differ from Mesa's words.** Every
+byte-compare stays exact; the ones that differ are pinned as `DIFFERS`, not
+compared loosely. They differ in two ways:
+
+- **fp16.** For a mediump local, Mesa narrows the values and selects at fp16
+  (`V2F32_TO_V2F16`, `FMA.v2f16`, `MUX.v2i16`, a `0x30003000` FAU constant
+  where ours is `0x3e000000`). The vertex walk computes them at fp32. This is
+  step V3 of `mali-vsunif-lowering.md`, not done at the tip.
+- **The index.** For an array, a matrix or a varying array, Mesa splits the
+  index with the `ICMP_OR.s32.lt` bisection of `nir_lower_indirect_derefs`.
+  Our front end compares the index with each element in turn (an equality
+  select per element). PV3's varying arrays are fp32 in both, so this is
+  their only difference.
+
+These programs should compute the right values: the fold is exact, and fp32
+holds every fp16 value. But no reference confirms their words, and about 48
+dEQP-GLES2 cases that the T6 reported NotSupported (a refused compile of the
+optional indexing shaders) will now run on the board.
+
+Results at `e9c11a3a`, feature set
+`host-test,gpu-mali,shaderc-online,no-shader-table`:
+
+| test | moved |
+|---|---|
+| `tests/mali_deqp_posvaryres.rs` | `struct_local_loop` byte-equal (`LOWERED`, un-ignored); `struct_unif_loop` byte-equal with its struct members set as drawn (`LOWERED_MEMBERS`, `mali_ref::differences_members(.., true)`, un-ignored); 40 compile and differ (`DIFFERS`): `vec{2,3,4}_*` (fp16), `tmp_*` and `mat*` (fp16 and the `lt` bisection), `var_*_static`, `var_*_sloop` except `vec3` (the bisection), `struct_unif_dloop` (no guarded region for its uniform bound, PV4b); 9 now refused with another text: the eight `var_*_{dyn,dloop}` with `arithmetic other than ...` (their fragment shader's run-time read), `var_vec3_sloop` with the gl_FragColor lane text; the three `rnd_*` are unchanged |
+| `tests/mali_deqp_vsunif.rs` | `varying_array` refused → `DIFFERS`; `DESIGN` `vec2_dynwrite`, `tmp_dynwrite`, `mat2_dynwrite` refused → `Ok(false)` |
+| `tests/mali_deqp_unif2.rs` | `vs_int_uniform` (refused with `a loop in a vertex shader`: the first `arr[i] = ...` of its unrolled loop) → `DIFFERS_DYNWRITE` (fp16) |
+| `tests/mali_deqp_loops2.rs` | `vs_idx_{tmp_float,tmp_vec4,mat3}_dynw_dlr` leave `OPEN_STEPS` for `IDX_DIFFERS` (fp16, the bisection); `vs_idx_vec3_dynsubw_dlr` moves to `two varying lanes of equal value` |
+| `tests/mali_deqp_intvalvs.rs` | `rnd75`'s pin was already red at the tip (it meets the gl_FragColor lane text, unrelated to this change). Re-pinned with the same lines as plan #387 mali-train-4 |
+
+Every `tests/mali_deqp_*.rs` passes (682 passed, 0 failed, 890 ignored).
+`mali_glmark2_corpus` passes against a corpus built with
+`tools/hostharness/glmark2/run.sh` (powervr), with the same verdicts with and
+without the change (57 of 69 shaders compile, 36 of 36 pairs link, 24 of 33
+scenes are compile-clean). So neither `tests/fixtures/mali_glmark2_verdicts.txt`
+nor `tools/mali/corpus-verdicts.txt` changed. `--lib` under the same feature
+set: 28 tests fail at the tip and 17 with the change, and no test that passed
+starts failing. The 11 it fixes are `gl::tf_tests::online::*` and
+`gl::tf_capture_tests::separate_buffers_take_every_type`, whose ES3 vertex
+shader stores `arr[i] = a.xy` in a loop. The 17 that still fail are plan
+#360's `src/gl` tests.
+
+What this leaves: V3 (fp16 mediump vertex values) would make the `vec*`,
+`tmp_*`, `mat*` and `vsunif_*_dynwrite` cases and `vs_int_uniform`
+byte-equal, with VT3's read tree for the `_dyn` reads. Mesa's `lt` bisection
+for stores at a run-time index would then fix `var_*` and the select trees of
+`tmp_*`/`mat*`. spike-posunwritten measured, at `04a636b8`, that both texts
+have 0 first refusals once the change lands. Of its 55 cases, 41 compile; 8
+move to `arithmetic other than ...`, 4 to `a fragment varying load ...`, 2
+to the gl_FragColor lane text and 3 to `two varying lanes of equal value`.

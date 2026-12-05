@@ -23,14 +23,21 @@
 //! GL_EXT_color_buffer_float, plan #360). `register_layout` is the arbiter:
 //! every OVER row it refuses by name, every fitting one it places.
 //!
-//! Today the GL core has no budget in glCheckFramebufferStatus
-//! (src/gl/framebuffer.rs answers UNSUPPORTED only for pitch and
-//! depth-stencil planes), so an over-budget frame is complete. The draw then
-//! answers one of four ways, and the pinned `today` table holds all of
-//! them:
+//! Since item pvr-budget-fb (plan #368) glCheckFramebufferStatus has the
+//! budget (src/gl/framebuffer.rs `pvr_output_budget_ok`, gpu-powervr only):
+//! every renderable OVER row but four RGBA32UI is
+//! GL_FRAMEBUFFER_UNSUPPORTED, and its draw and clears are refused as an
+//! incomplete framebuffer (GL_INVALID_FRAMEBUFFER_OPERATION, no kick). The
+//! RGBA32F rows stay GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT (not renderable,
+//! plan #360). Four RGBA32UI, four attachments of ONE integer layout, stay
+//! GL_FRAMEBUFFER_COMPLETE: the back end draws them past the registers from
+//! tile buffers (issue #313's integer spill, tests/pvr_int_spill.rs), so
+//! the budget does not hold them. Before it, an over-budget frame was
+//! complete and the draw answered one of five ways, which the table's
+//! `before` column records:
 //!
 //! - an RGBA8-class frame, and RGBA16F x4, is drawn short: the back end
-//!   keeps four attachments under the stand-in (item pvr-backend, plan #368;
+//!   keeps four attachments under the knob (item pvr-backend, plan #368;
 //!   three before it) and stops emitting where the next target would pass
 //!   register 3 (only the last attachment of three is emitted from a tile
 //!   buffer) — GL_NO_ERROR, a short kick;
@@ -38,24 +45,33 @@
 //!   lays every output out as RGBA16F's (issue #313's per-target build), so
 //!   the back end does not store the RGBA8 targets from it —
 //!   GL_INVALID_OPERATION, no kick;
-//! - an integer frame (the 16-dword RGBA32UI x4 layout, RGBA32UI beside
-//!   RGBA8) never reaches the back end: the online compiler has no variant
-//!   for it (`mrt_layout` refuses the four-RGBA32UI walk), so the GL core
-//!   drops the draw as a missing variant — counted, logged, no GL error, no
-//!   kick;
+//! - four RGBA32UI (16 dwords) are drawn: the program of the layout's key
+//!   writes attachment 0 to the four registers and stores the other three
+//!   to tile buffers, and the end-of-tile program `eot4_tb3` loads each
+//!   back — GL_NO_ERROR, one kick of four emits (issue #313's integer
+//!   spill; before it the compiler had no variant and the draw was dropped).
+//!   This is the one row that is still so;
+//! - RGBA32UI beside three RGBA8 is refused by name: a mixed key carries
+//!   three targets, so the GL core keys the draw with attachment 0's
+//!   layout, whose program packs every output as RGBA32UI, and the back end
+//!   does not store the RGBA8 targets from it — GL_INVALID_OPERATION, no
+//!   kick (before the integer spill that program did not compile and the
+//!   draw was dropped with no error);
 //! - an RGBA32F attachment is not renderable at all (plan #360):
 //!   GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT and GL_INVALID_FRAMEBUFFER_-
 //!   OPERATION for draw and clear.
 //!
 //! A clear of a fitting float frame reaches every target today (its frame
 //! runs the back end's own program and emits all attachments on their
-//! budget registers); a GL program's draw reaches both of RGBA16F x2 and is
-//! refused for RGBA16F + RGBA8 x2 (second family above).
-//! The `#[ignore = "defect: ..."]` tests hold the recommendation: over-budget
-//! combinations answer UNSUPPORTED, and the fitting combinations draw and
-//! clear every target. No out-of-range register is written: the emitted
-//! sources of every over-budget kick are checked to land inside registers
-//! 0-3, and no kick names a target the budget leaves no room for.
+//! budget registers); a GL program's draw reaches both of RGBA16F x2 and,
+//! through the per-target key of a mix of float classes (item fix-float-mix),
+//! all three of RGBA16F + RGBA8 x2.
+//! `over_budget_combinations_answer_framebuffer_unsupported` holds the
+//! recommendation of pvr-budget-note, met. The `#[ignore = "defect: ..."]`
+//! tests hold the rest: the fitting combinations draw and clear every
+//! target. No out-of-range register is written: no over-budget row kicks at
+//! all but four RGBA32UI, whose kick reads register 0 and tile buffers, and
+//! the fitting rows' emitted sources land inside registers 0-3.
 //!
 //! The GL calls run against the REAL PowerVR back end on the host platform
 //! of tests/es3_mrt4_formats_pvr.rs (cut from it): GPU memory is host
@@ -64,11 +80,12 @@
 //! (pack mode, norm, source format, `source_pos`, `mrt_index`).
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_mrt4_budget_pvr
+//! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_budget_pvr
 //! ```
 
 #![cfg(all(
     feature = "host-test",
+    feature = "test-knobs",
     feature = "gpu-powervr",
     feature = "shaderc-online",
     not(feature = "report-es2"),
@@ -81,10 +98,8 @@
 
 use core::ffi::{c_char, c_void, CStr};
 use std::collections::BTreeMap;
-use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, Once};
 
-use yakogl::backend;
 use yakogl::gl::consts::*;
 use yakogl::gl::context::{self, GlContext};
 use yakogl::gl::draw::glDrawArrays;
@@ -614,7 +629,7 @@ fn shader(type_: GLenum, src: &CStr) -> GLuint {
 }
 
 /// The one context and backend of the file, set up once; the tests take
-/// turns. The four-target stand-in is on for the whole file.
+/// turns. Four draw targets (the test knob) are on for the whole file.
 fn rig() -> MutexGuard<'static, ()> {
     let g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ONCE.call_once(|| {
@@ -623,7 +638,7 @@ fn rig() -> MutexGuard<'static, ()> {
             osal_set_ops(osal());
             yakogl::backend::g_backend = &yakogl_backend_pvr;
             yakogl::shaderc::g_shaderc = &yakogl::shaderc::online::SHC_ONLINE;
-            backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+            yakogl::pvr::debug::pvr_debug_set_draw_targets(4);
             assert_eq!(yakogl::backend::init(), 0, "{:?}", logs());
             CTX = context::gl_context_create(CANVAS as u32, CANVAS as u32);
             assert!(!CTX.is_null(), "{:?}", logs());
@@ -769,6 +784,8 @@ fn rgba8_emit(reg: u32) -> Emit {
 fn emit_want(fmt: GLenum, pos: u32, mrt: u32) -> Emit {
     let (packmode, norm, source_format) = match fmt {
         F16 => (PACKMODE_F16F16F16F16, 0, SOURCE_F16_PER_CHANNEL),
+        /* pbestate.xml PACKMODE U32U32U32U32: the raw dwords */
+        U4 => (0x0b, 0, SOURCE_8_PER_CHANNEL),
         _ => (PACKMODE_U8U8U8U8, 1, SOURCE_8_PER_CHANNEL),
     };
     Emit { packmode, norm, source_format, source_pos: pos, mrt_index: mrt }
@@ -864,24 +881,25 @@ fn cleared(target: usize, class: Class) -> Obs {
 
 /* ---- the over-budget table ------------------------------------------------------ */
 
-/// Today's answer to an over-budget combination.
+/// The answer to an over-budget combination before the budget check of
+/// item pvr-budget-fb (all of them GL_FRAMEBUFFER_UNSUPPORTED since, but the
+/// RGBA32F rows and the `Spilled` one, which is drawn as before): why each
+/// row needed it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Today {
+enum Before {
     /// Complete; the draw kicks, its targets are emitted at these output
     /// registers (`source_pos`; each as the next `mrt_index`), and the rest
     /// of the frame is dropped: the back end stops emitting where the next
     /// target would pass register 3 (the glog_once line naming it
     /// fires once for the process, so it is not asserted per row).
     Emitted(&'static [u32]),
-    /// Complete, but the draw is refused before the back end sees it: the
-    /// online compiler has no fragment variant for a multi-output program
-    /// of the frame's class (an integer variant, or the 16-dword
-    /// four-RGBA32UI layout `mrt_layout` refuses). A
-    /// missing variant is counted (yakogl_draws_refused), logged, and
-    /// raises no GL error (src/gl/draw.rs). No kick, so nothing out of
-    /// range: attachment 0 of the frame decides, hence the RGBA8-class
-    /// rows above kick short while these disappear.
-    NoVariant,
+    /// Complete and drawn, the attachments past the first from tile buffers:
+    /// one kick of every target, each PBE state's `source_pos` as listed (0
+    /// for a target the end-of-tile program loads back from its tile
+    /// buffer, so the positions are not disjoint register spans). One
+    /// integer layout on every attachment: not held to the budget, so this
+    /// is the row's answer still.
+    Spilled(&'static [u32]),
     /// Complete, attachment 0 is RGBA16F and another attachment RGBA8: the
     /// GL core keys the draw with attachment 0's class, the online compiler
     /// lays every output out as RGBA16F's (one target of that class each,
@@ -889,7 +907,9 @@ enum Today {
     /// name rather than store the RGBA8 targets from registers holding
     /// halves (`GL_INVALID_OPERATION`, no kick; the glog_once line fires
     /// once for the process, so it is not asserted per row). A mix of float
-    /// classes has no key of its own yet.
+    /// classes has no key of its own yet. Likewise RGBA32UI beside three
+    /// RGBA8: four targets have no mixed key, attachment 0's layout keys the
+    /// draw, and the back end refuses it by name.
     MixRefused,
     /// The RGBA32F storage is refused (`GL_INVALID_ENUM`), the framebuffer
     /// is `GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT` and the draw is
@@ -898,37 +918,38 @@ enum Today {
     NotRenderable,
 }
 
-/// A four-target combination over the budget, and today's answer to it:
+/// A four-target combination over the budget, and its answer before the
+/// budget check:
 /// the twelve RGBA8 + RGBA16F orders of six and eight registers, the
 /// RGBA32UI combinations (a target of four registers), and the RGBA32F ones.
-/// `Emitted` lists the `source_pos` of the targets the back end emits today;
+/// `Emitted` lists the `source_pos` of the targets the back end emitted;
 /// every row passes register 3 by its fourth target at the latest, so the
 /// lists are the same with the back end's four-target clamp (item
 /// pvr-backend) as they were with the three-target one before it.
 struct Over {
     label: &'static str,
     fmts: [GLenum; 4],
-    today: Today,
+    before: Before,
 }
 
-use Today::*;
+use Before::*;
 
 const OVER: [Over; 15] = [
-    Over { label: "RGBA8 x3 + RGBA16F", fmts: [A8, A8, A8, F16], today: Emitted(&[0, 1, 2]) },
-    Over { label: "RGBA8 x2 + RGBA16F + RGBA8", fmts: [A8, A8, F16, A8], today: Emitted(&[0, 1, 2]) },
-    Over { label: "RGBA8 + RGBA16F + RGBA8 x2", fmts: [A8, F16, A8, A8], today: Emitted(&[0, 2]) },
-    Over { label: "RGBA16F + RGBA8 x3", fmts: [F16, A8, A8, A8], today: MixRefused },
-    Over { label: "RGBA8 x2 + RGBA16F x2", fmts: [A8, A8, F16, F16], today: Emitted(&[0, 1, 2]) },
-    Over { label: "RGBA16F + RGBA8 + RGBA16F + RGBA8", fmts: [F16, A8, F16, A8], today: MixRefused },
-    Over { label: "RGBA16F x2 + RGBA8 x2", fmts: [F16, F16, A8, A8], today: MixRefused },
-    Over { label: "RGBA8 + RGBA16F x3", fmts: [A8, F16, F16, F16], today: Emitted(&[0, 2]) },
-    Over { label: "RGBA16F + RGBA8 x2 + RGBA16F", fmts: [F16, A8, A8, F16], today: MixRefused },
-    Over { label: "RGBA16F x3 + RGBA8", fmts: [F16, F16, F16, A8], today: MixRefused },
-    Over { label: "RGBA16F x4", fmts: [F16, F16, F16, F16], today: Emitted(&[0, 2]) },
-    Over { label: "RGBA32UI x4", fmts: [U4, U4, U4, U4], today: NoVariant },
-    Over { label: "RGBA32UI + RGBA8 x3", fmts: [U4, A8, A8, A8], today: NoVariant },
-    Over { label: "RGBA8 x3 + RGBA32F", fmts: [A8, A8, A8, F4], today: NotRenderable },
-    Over { label: "RGBA32F + RGBA8 x3", fmts: [F4, A8, A8, A8], today: NotRenderable },
+    Over { label: "RGBA8 x3 + RGBA16F", fmts: [A8, A8, A8, F16], before: Emitted(&[0, 1, 2]) },
+    Over { label: "RGBA8 x2 + RGBA16F + RGBA8", fmts: [A8, A8, F16, A8], before: Emitted(&[0, 1, 2]) },
+    Over { label: "RGBA8 + RGBA16F + RGBA8 x2", fmts: [A8, F16, A8, A8], before: Emitted(&[0, 2]) },
+    Over { label: "RGBA16F + RGBA8 x3", fmts: [F16, A8, A8, A8], before: MixRefused },
+    Over { label: "RGBA8 x2 + RGBA16F x2", fmts: [A8, A8, F16, F16], before: Emitted(&[0, 1, 2]) },
+    Over { label: "RGBA16F + RGBA8 + RGBA16F + RGBA8", fmts: [F16, A8, F16, A8], before: MixRefused },
+    Over { label: "RGBA16F x2 + RGBA8 x2", fmts: [F16, F16, A8, A8], before: MixRefused },
+    Over { label: "RGBA8 + RGBA16F x3", fmts: [A8, F16, F16, F16], before: Emitted(&[0, 2]) },
+    Over { label: "RGBA16F + RGBA8 x2 + RGBA16F", fmts: [F16, A8, A8, F16], before: MixRefused },
+    Over { label: "RGBA16F x3 + RGBA8", fmts: [F16, F16, F16, A8], before: MixRefused },
+    Over { label: "RGBA16F x4", fmts: [F16, F16, F16, F16], before: Emitted(&[0, 2]) },
+    Over { label: "RGBA32UI x4", fmts: [U4, U4, U4, U4], before: Spilled(&[0, 0, 0, 0]) },
+    Over { label: "RGBA32UI + RGBA8 x3", fmts: [U4, A8, A8, A8], before: MixRefused },
+    Over { label: "RGBA8 x3 + RGBA32F", fmts: [A8, A8, A8, F4], before: NotRenderable },
+    Over { label: "RGBA32F + RGBA8 x3", fmts: [F4, A8, A8, A8], before: NotRenderable },
 ];
 
 /// The four-target combinations the budget leaves room for.
@@ -950,7 +971,7 @@ const FITS: [Fit; 4] = [
 
 /* ---- the tests ------------------------------------------------------------------- */
 
-/// The stand-in gives the GL core four draw buffers, and every OVER row is a
+/// The knob gives the GL core four draw buffers, and every OVER row is a
 /// layout `mrt_layout::register_layout` refuses by name (past the fourth
 /// output register), while every FITS row it places on `regs`.
 #[test]
@@ -979,88 +1000,92 @@ fn the_standin_offers_four_targets_and_the_table_matches_the_layout_rule() {
     }
 }
 
-/// An over-budget frame's `glCheckFramebufferStatus` today: no row answers
-/// `GL_FRAMEBUFFER_UNSUPPORTED` — the combinations draw (COMPLETE) or fail
-/// for another reason (RGBA32F not renderable).
+/// An over-budget frame's `glCheckFramebufferStatus`: every renderable row
+/// answers `GL_FRAMEBUFFER_UNSUPPORTED` (item pvr-budget-fb; before it they
+/// were COMPLETE), the RGBA32F rows `GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT`
+/// (not renderable, plan #360), which the completeness walk finds first,
+/// and four RGBA32UI `GL_FRAMEBUFFER_COMPLETE` (drawn spilled).
 #[test]
-fn over_budget_framebuffer_statuses_today() {
+fn over_budget_framebuffer_statuses() {
     let _g = rig();
     for row in OVER {
         let f = Fbo::new(&row.fmts);
-        match row.today {
+        match row.before {
             NotRenderable => {
                 assert_eq!(f.build_err, GL_INVALID_ENUM, "{}: storage", row.label);
                 assert_eq!(f.status, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, "{}", row.label);
             }
-            _ => {
+            Spilled(_) => {
                 assert_eq!(f.build_err, GL_NO_ERROR, "{}: building", row.label);
                 assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE, "{}", row.label);
             }
-        }
-    }
-}
-
-/// The draw of every over-budget combination today: no panic and no
-/// out-of-range register anywhere.
-///
-/// - `Emitted`: GL_NO_ERROR, one kick whose PBE states sit exactly at the
-///   listed registers, each numbered by emission.
-/// - `MixRefused`: GL_INVALID_OPERATION, no kick (refused by name).
-/// - `NoVariant`: no kick and no GL error (the missing variant is refused
-///   and counted, src/gl/draw.rs; the refusal's log line is a glog_once for
-///   the process, so it is not asserted here).
-/// - `NotRenderable`: GL_INVALID_FRAMEBUFFER_OPERATION, no kick.
-#[test]
-fn over_budget_draws_today() {
-    let _g = rig();
-    for row in OVER {
-        let _f = Fbo::new(&row.fmts);
-        let obs = drawn(4, class_of(&row.fmts));
-        match row.today {
-            Emitted(pos) => {
-                assert_eq!(obs.err, GL_NO_ERROR, "{}: {:?}", row.label, obs.log);
-                let (num_rt, emits) = obs.one(row.label);
-                assert_eq!(num_rt as usize, pos.len(), "{}: kick num_rt: {obs:?}", row.label);
-                assert_eq!(emits, want_emits(&row.fmts, pos), "{}: PBE states: {obs:?}", row.label);
-            }
-            NoVariant => {
-                assert_eq!(obs.err, GL_NO_ERROR, "{}: {:?}", row.label, obs.log);
-                assert!(obs.kicks.is_empty() && obs.emits.is_empty(), "{}: no kick: {obs:?}", row.label);
-            }
-            MixRefused => {
-                assert_eq!(obs.err, GL_INVALID_OPERATION, "{}: {:?}", row.label, obs.log);
-                assert!(obs.kicks.is_empty() && obs.emits.is_empty(), "{}: no kick: {obs:?}", row.label);
-            }
-            NotRenderable => {
-                assert_eq!(obs.err, GL_INVALID_FRAMEBUFFER_OPERATION, "{}: {:?}", row.label, obs.log);
-                assert!(obs.kicks.is_empty(), "{}: no kick: {obs:?}", row.label);
+            _ => {
+                assert_eq!(f.build_err, GL_NO_ERROR, "{}: building", row.label);
+                assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{}", row.label);
             }
         }
     }
 }
 
-/// No over-budget kick writes past the fourth output register: the emitted
-/// sources of every row occupy disjoint, in-range spans (an RGBA16F source
-/// covers registers `source_pos` and `source_pos + 1`), so no PBE store can
-/// read a fifth one.
+/// Attachments of ONE integer layout past the four registers are not held
+/// to the budget: the frame is complete and the draw kicks every target,
+/// attachment 0 from the registers and the others from tile buffers (issue
+/// #313's integer spill; `source_pos` 0 for each).
 #[test]
-fn over_budget_emits_stay_within_four_output_registers() {
+fn one_integer_layout_past_the_registers_is_drawn_spilled() {
     let _g = rig();
+    let mut rows = 0;
     for row in OVER {
-        let Today::Emitted(pos) = row.today else { continue };
+        let Spilled(pos) = row.before else { continue };
+        rows += 1;
         let f = Fbo::new(&row.fmts);
         assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE, "{}", row.label);
         let obs = drawn(4, class_of(&row.fmts));
-        let (_, emits) = obs.one(row.label);
-        let mut used = [false; 4];
-        for (i, e) in emits.iter().enumerate() {
-            assert_eq!(e.source_pos, pos[i], "{}: source of target {i}", row.label);
-            for r in e.source_pos..e.source_pos + regs_of(row.fmts[i]) {
-                assert!(r < 4, "{}: target {i} reads register {r}", row.label);
-                assert!(!used[r as usize], "{}: register {r} used twice", row.label);
-                used[r as usize] = true;
-            }
+        assert_eq!(obs.err, GL_NO_ERROR, "{}: {:?}", row.label, obs.log);
+        let (num_rt, emits) = obs.one(row.label);
+        assert_eq!(num_rt as usize, pos.len(), "{}: kick num_rt: {obs:?}", row.label);
+        assert_eq!(emits, want_emits(&row.fmts, pos), "{}: PBE states: {obs:?}", row.label);
+    }
+    assert_eq!(rows, 1);
+}
+
+/// Every per-buffer clear of an over-budget frame is refused as an
+/// incomplete framebuffer (`GL_INVALID_FRAMEBUFFER_OPERATION`) and kicks
+/// nothing, whatever the row answered before the budget check (a clear
+/// frame drawn short, a refused mix, not renderable). The `Spilled` row is
+/// a complete frame and is left out.
+#[test]
+fn over_budget_clears_are_refused() {
+    let _g = rig();
+    for row in OVER {
+        let _f = Fbo::new(&row.fmts);
+        if matches!(row.before, Spilled(_)) {
+            continue;
         }
+        for k in 0..row.fmts.len() {
+            let class = if row.fmts[k] == U4 { Class::Uint } else { Class::Float };
+            let c = cleared(k, class);
+            assert_eq!(c.err, GL_INVALID_FRAMEBUFFER_OPERATION, "{}: clear {k}: {:?}", row.label, c.log);
+            assert!(c.kicks.is_empty() && c.emits.is_empty(), "{}: clear {k}: no kick: {c:?}", row.label);
+        }
+    }
+}
+
+/// No over-budget draw writes past the fourth output register: the rows the
+/// back end used to draw short (`Before::Emitted`, fewer than their four
+/// targets emitted, the rest dropped) are now not kicked at all, so no PBE
+/// store reads a register the budget leaves no room for.
+#[test]
+fn over_budget_rows_drawn_short_before_are_not_kicked() {
+    let _g = rig();
+    for row in OVER {
+        let Before::Emitted(pos) = row.before else { continue };
+        assert!(pos.len() < row.fmts.len(), "{}: was drawn short", row.label);
+        let f = Fbo::new(&row.fmts);
+        assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{}", row.label);
+        let obs = drawn(4, class_of(&row.fmts));
+        assert_eq!(obs.err, GL_INVALID_FRAMEBUFFER_OPERATION, "{}: {:?}", row.label, obs.log);
+        assert!(obs.kicks.is_empty() && obs.emits.is_empty(), "{}: no kick: {obs:?}", row.label);
     }
 }
 
@@ -1087,9 +1112,8 @@ fn fitting_combinations_are_complete_today() {
 /// honoured); before it each buffer took the clear with the others.
 /// The draw with a GL program: RGBA16F x2 draws both targets on those
 /// registers (the online compiler builds the RGBA16F key of a two-output
-/// shader per target, issue #313); RGBA16F + RGBA8 x2 is refused by name
-/// (the `MixRefused` rows above: a mix of float classes has no key yet,
-/// `fitting_float_combinations_draw_every_target`).
+/// shader per target, issue #313); RGBA16F + RGBA8 x2 draws too, through the
+/// per-target key of a mix of float classes (item fix-float-mix).
 #[test]
 fn fitting_float_combinations_clear_every_target_today() {
     let _g = rig();
@@ -1103,15 +1127,12 @@ fn fitting_float_combinations_clear_every_target_today() {
             assert_eq!(emits, want_emits(row.fmts, row.regs), "{}: clear {k} emits: {c:?}", row.label);
         }
         let obs = drawn(row.fmts.len(), class_of(row.fmts));
-        if row.fmts.iter().all(|f| *f == F16) {
-            assert_eq!(obs.err, GL_NO_ERROR, "{}: {:?}", row.label, obs.log);
-            let (num_rt, emits) = obs.one(row.label);
-            assert_eq!(num_rt as usize, row.fmts.len(), "{}: {obs:?}", row.label);
-            assert_eq!(emits, want_emits(row.fmts, row.regs), "{}: PBE states: {obs:?}", row.label);
-        } else {
-            assert_eq!(obs.err, GL_INVALID_OPERATION, "{}: {:?}", row.label, obs.log);
-            assert!(obs.kicks.is_empty(), "{}: refused, no kick: {obs:?}", row.label);
-        }
+        /* a mix of float classes has its own per-target key (item
+         * fix-float-mix): RGBA16F + RGBA8 x2 draws as RGBA16F x2 does */
+        assert_eq!(obs.err, GL_NO_ERROR, "{}: {:?}", row.label, obs.log);
+        let (num_rt, emits) = obs.one(row.label);
+        assert_eq!(num_rt as usize, row.fmts.len(), "{}: {obs:?}", row.label);
+        assert_eq!(emits, want_emits(row.fmts, row.regs), "{}: PBE states: {obs:?}", row.label);
     }
 }
 
@@ -1133,21 +1154,34 @@ fn rgba32f_alone_is_not_renderable_today() {
     assert!(c.kicks.is_empty());
 }
 
-/* ---- defects: what the handoff recommends ------------------------------------------- */
+/* ---- the recommendation, and the defects left ---------------------------------------- */
 
 /// The recommendation of pvr-budget-note (issue #6237, docs/notes/
-/// mrt4-v3d-pvr.md section 2.3): GL_FRAMEBUFFER_UNSUPPORTED is the GL answer
-/// for an over-budget layout, and a draw to such a frame is refused as an
-/// incomplete framebuffer. Spilling the targets past the budget to tile
-/// buffers (eot3_tb, eot4_tb, eot4_tb2, eot4_tb3 of mrt_layout) is the
-/// back-end goal that will replace UNSUPPORTED layout by layout.
+/// mrt4-v3d-pvr.md section 2.3), met by item pvr-budget-fb:
+/// GL_FRAMEBUFFER_UNSUPPORTED is the GL answer for an over-budget layout,
+/// and a draw to such a frame is refused as an incomplete framebuffer.
+/// The two RGBA32F rows are GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT while
+/// RGBA32F is not renderable (plan #360, found before the budget); once it
+/// is, the budget makes them UNSUPPORTED (four registers beside three
+/// more), so either answer passes for them. Spilling the targets past the
+/// budget to tile buffers (eot3_tb, eot4_tb, eot4_tb2, eot4_tb3 of
+/// mrt_layout) is the back-end goal that replaces UNSUPPORTED layout by
+/// layout: four RGBA32UI are there already (`Spilled`, one integer layout;
+/// one_integer_layout_past_the_registers_is_drawn_spilled), so fourteen of
+/// the fifteen rows are checked here.
 #[test]
-#[ignore = "defect: plan #368 pvr-budget4: glCheckFramebufferStatus has no output-register budget (src/gl/framebuffer.rs answers UNSUPPORTED for pitch and depth-stencil planes only) and the back end draws over-budget layouts short. The fix is the budget check the note recommends (GL core completeness plus a PowerVR answer) naming GL_FRAMEBUFFER_UNSUPPORTED; the spill programs of pvr-pack replace it per layout once pvr-backend wires them"]
 fn over_budget_combinations_answer_framebuffer_unsupported() {
     let _g = rig();
     for row in OVER {
+        if matches!(row.before, Spilled(_)) {
+            continue;
+        }
         let f = Fbo::new(&row.fmts);
-        assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{}", row.label);
+        if row.before == NotRenderable && f.status == GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT {
+            assert_eq!(f.build_err, GL_INVALID_ENUM, "{}: storage", row.label);
+        } else {
+            assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{}", row.label);
+        }
         let obs = drawn(4, class_of(&row.fmts));
         assert_eq!(obs.err, GL_INVALID_FRAMEBUFFER_OPERATION, "{}: {:?}", row.label, obs.log);
         assert!(obs.kicks.is_empty(), "{}: {obs:?}", row.label);
@@ -1179,8 +1213,9 @@ fn four_rgba8_targets_reach_the_hardware() {
 /// RGBA16F x2 and RGBA16F + RGBA8 x2 fit the budget (a pair, and a pair
 /// with two singles): a GL program draws them with every target emitted on
 /// its budget register, as the back end's own clear frame already does.
+/// (An `#[ignore]`d defect of plan #388 until item fix-float-mix gave a mix
+/// of float classes its per-target key.)
 #[test]
-#[ignore = "defect: plan #388 fix-float-mix: RGBA16F + RGBA8 x2 is keyed with attachment 0's class (0x40088621), whose program lays every output out as RGBA16F's, so the back end refuses the draw by name (RGBA16F x2 draws since issue #313's per-target RGBA16F key, pinned in fitting_float_combinations_clear_every_target_today). The fix is a per-target key for a mix of float classes, as the integer mixes have (docs/notes/pvr-int-mixed-targets.md)"]
 fn fitting_float_combinations_draw_every_target() {
     let _g = rig();
     for row in FITS.iter().filter(|r| r.fmts[0] == F16) {

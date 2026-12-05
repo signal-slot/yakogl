@@ -44,9 +44,15 @@
 //!   `state::rt_format` has no row for them.
 //!
 //! ```text
-//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_mrt4_formats_v3d
+//! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test es3_mrt4_formats_v3d
 //! ```
-#![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
+#![cfg(all(
+    feature = "host-test",
+    feature = "shaderc-online",
+    feature = "gpu-v3d",
+    not(feature = "report-es2"),
+    feature = "test-knobs"
+))]
 
 use core::ffi::{c_char, c_int, c_void, CStr};
 use std::collections::BTreeMap;
@@ -444,7 +450,7 @@ fn rig() -> Rig {
         while glGetError() != GL_NO_ERROR {}
     }
     seen(|s| *s = Seen::default());
-    yakogl::backend::HOST_DRAW_TARGETS.store(4, Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(4);
     yakogl::gl::framebuffer::HOST_R32F_RT.store(true, Ordering::Relaxed);
     Rig(g)
 }
@@ -454,7 +460,7 @@ struct Rig(#[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        yakogl::backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+        yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
         yakogl::gl::framebuffer::HOST_R32F_RT.store(false, Ordering::Relaxed);
     }
 }
@@ -868,7 +874,7 @@ fn the_stand_in_is_four_and_goes_back_to_zero() {
     // releases the lock, so this is what the last rig left. Without the lock
     // the next test's rig may have stored its 4 already.
     let _l = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    assert_eq!(yakogl::backend::HOST_DRAW_TARGETS.load(Ordering::Relaxed), 0);
+    assert_eq!(yakogl::backend::KNOB_DRAW_TARGETS.load(Ordering::Relaxed), 0);
 }
 
 /// Whether `name` is in glGetString(GL_EXTENSIONS).
@@ -1021,7 +1027,9 @@ fn rt3_alone_sets_the_tile_bpp() {
 /// glReadBuffer(GL_COLOR_ATTACHMENT3) + glReadPixels reads RT 3's own
 /// memory, at its address and stride, whatever the format: with the memory
 /// seeded after the clear (this job builder draws nothing), the bytes of an
-/// RGBA8-held and sRGB target come back as they are.
+/// RGBA8-held and sRGB target come back as they are, except the channels the
+/// format lacks, which read 0 (alpha 255) whatever the byte holds (ES 3.0
+/// 4.3.2).
 #[test]
 fn readback_of_attachment_3_reads_rt3s_memory_as_bytes() {
     let _g = rig();
@@ -1031,7 +1039,19 @@ fn readback_of_attachment_3_reads_rt3s_memory_as_bytes() {
     {
         let r = run(fm.gl, fm.class);
         assert_eq!(r.read_error, GL_NO_ERROR, "{}", fm.name);
-        assert_eq!(r.read[..r.seeded.len()], r.seeded[..], "{}: the bytes of RT 3", fm.name);
+        let channels = match fm.name {
+            "R8" => 1,
+            "RG8" => 2,
+            "RGB565" => 3,
+            _ => 4,
+        };
+        let mut want = r.seeded.clone();
+        for px in want.as_chunks_mut::<4>().0 {
+            for (ch, b) in px.iter_mut().enumerate().skip(channels) {
+                *b = if ch == 3 { 255 } else { 0 };
+            }
+        }
+        assert_eq!(r.read[..want.len()], want[..], "{}: the bytes of RT 3", fm.name);
     }
 }
 
@@ -1104,7 +1124,7 @@ fn readback_of_attachment_3_rgb10_a2ui() {
 #[test]
 fn without_the_stand_in_attachment_3_is_refused() {
     let _g = rig();
-    yakogl::backend::HOST_DRAW_TARGETS.store(0, Ordering::Relaxed);
+    yakogl::v3d::debug::v3d_debug_set_draw_targets(0);
     let mut rb = 0;
     // SAFETY: plain GL calls.
     let e = unsafe {

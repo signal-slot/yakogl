@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the varying link refusals left at the tip, in dEQP-GLES2 shapes
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0e3ef3c387027a9791e6d065f900c`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #387, item varylink2-ref (ROADMAP stage 5, issue #7). The varying
 layout refusals (the varylink family of `docs/notes/mali-deqp-families.md`
 sections 2, 5 and 17) were studied and partly lowered by plan #377

@@ -216,7 +216,7 @@ impl Builder71 for Harness {
             inp.extend(raw(&d.fs));
             inp.extend(raw(&d.vs));
             inp.extend(raw(&d.cs));
-            for x in [d.prim, d.count, d.first] {
+            for x in [d.prim, d.count, d.first, d.vs_writes_psiz as u32] {
                 w(&mut inp, x);
             }
             for n in [d.fs_uniforms.len(), d.vs_uniforms.len(), d.cs_uniforms.len(), d.fs_gl.len(), d.vs_gl.len()] {
@@ -617,8 +617,8 @@ fn table() -> backend71::Table71 {
 /// fill71's descriptor for a w x h frame of `n` GL_RGBA8 UIF targets.
 fn rgba8_target(w: u32, h: u32, n: u32, p: &Place) -> ffi71::V3dJob71Target {
     let mut t = ffi71::V3dJob71Target { width: w, height: h, tile_alloc: p.tile_alloc, rts: n, ..Default::default() };
-    for i in 0..n.min(8) as usize {
-        t.rt[i] = ffi71::V3dJob71Rt {
+    for (i, rt) in t.rt.iter_mut().take(n.min(8) as usize).enumerate() {
+        *rt = ffi71::V3dJob71Rt {
             address: p.target + 0x10_0000 * i as u32,
             format: ffi71::V3D_OUTPUT_IMAGE_FORMAT_RGBA8,
             memory_format: ffi71::V3D_MEMORY_FORMAT_UIF_NO_XOR,
@@ -879,15 +879,18 @@ fn triangle_job_is_mesas() {
         fs: prog.fs,
         vs: prog.vs,
         cs: prog.cs,
+        instances: 1,
         fs_uniforms: &[],
         vs_uniforms: &prog.vs_u,
         cs_uniforms: &prog.cs_u,
         fs_gl: &[],
         vs_gl: &[],
+        vs_writes_psiz: false,
         attrs: &prog.attrs,
         prim: ffi71::V3D_PRIM_TRIANGLES,
         count: 3,
         first: 0,
+        indices: None,
     };
     let mut h = harness_at(p);
     let a = backend71::assemble(&t, &frame, &[draw], &mut h).unwrap_or_else(|e| panic!("triangle: {e}"));
@@ -1061,15 +1064,18 @@ fn draw_refusals_are_named() {
         fs: prog.fs,
         vs: prog.vs,
         cs: prog.cs,
+        instances: 1,
         fs_uniforms: &[],
         vs_uniforms: &prog.vs_u,
         cs_uniforms: &prog.cs_u,
         fs_gl: &[],
         vs_gl: &[],
+        vs_writes_psiz: false,
         attrs: &prog.attrs,
         prim: ffi71::V3D_PRIM_TRIANGLES,
         count: 3,
         first: 0,
+        indices: None,
     };
     backend71::plan_draw(&t, &base, TRI_PLACE.ind).expect("Mesa's triangle");
     // a TMU configuration uniform: the 7.1 texture state is not written here

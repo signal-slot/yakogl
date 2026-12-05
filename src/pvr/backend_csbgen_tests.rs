@@ -216,6 +216,17 @@ fn old_tex_desc_sampler(w: &mut [u32], t: &GlesTextureBind, levels: u32) {
     }
 }
 
+/// The gather sampler, dwords 16..19, by hand: sampler word 0 with both
+/// filters LINEAR and no mipmap filter (magfilter [36:37], minfilter
+/// [38:39], mipfilter [40], in dword 9), sampler word 1 copied.
+fn old_tex_desc_gather(w: &mut [u32]) {
+    const FILTERS_HI: u32 = 0x0000_01F0;
+    w[16] = w[8];
+    w[17] = (w[9] & !FILTERS_HI) | TEX_SAMPLER_MAG_LINEAR_HI | TEX_SAMPLER_MIN_LINEAR_HI;
+    w[18] = w[10];
+    w[19] = w[11];
+}
+
 /* ---- the old fragment-register formulas (7296d8a3 src/pvr/backend.rs) ---- */
 
 fn old_emit(a: u64, fmt: u8, spos: u32, j: u32) -> [u32; 2] {
@@ -464,6 +475,7 @@ fn csbgen_texture_descriptors_equal_the_hand_packed_ones() {
         let mut old = [0u32; TEX_DESC_DWORDS as usize];
         build_tex_desc(&mut new, &t, &mut wn);
         old_build_tex_desc(&mut old, &t, &mut wo);
+        old_tex_desc_gather(&mut old);
         assert_eq!(new, old, "{i}: format {} type {} {}x{}", t.format, t.type_, t.width, t.height);
     }
 }

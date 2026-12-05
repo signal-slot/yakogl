@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The Linux route on the Verdin iMX95: panthor, not the stock driver
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `b0b9f0fd`, `99e13a1b`, `faa3f90b`, `48fa4fcb`, `8b6230f1`, `fc8f0831`, `44fb1b89`, `30b82266`, `851ac0f9`, `62c1c040`, `2c0d0a81`, `6918b7e8`, `67934f24`, `fc61fdfd`, `676d7ce2`, `930ef904`, `1a95c0de`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 The `gpu-mali` back end has a second way to run besides our own Zephyr
 kernel side: our user-space library on the board's own Linux, through the
 upstream `panthor` DRM driver (`tools/mali/panthor/`, the NanoPC-T6's first

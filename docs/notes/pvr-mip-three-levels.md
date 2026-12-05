@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # AM62P: three mip levels a render for the PowerVR mipmap chain (design of candidate 2)
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6a7021ec`, `074492c5`, `8b837abd`, `76ef6dac`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #329 item pvr-mip-three-levels-design, issue #1199. Written 2026-11-07
 at main `0afc6847`. Every line number is that commit's. Since `4370107f` and
 `ea371491`, the commits of `am62p-slow-terrain.md` and `pvr-mip-tail-e1.md`,
@@ -331,10 +333,17 @@ gate's `--changed` rows include it).
 - In scope: dEQP-GLES2 `functional.texture.mipmap.2d.generate.rgba8888_fastest`,
   `_nicest`, `_non_square_fastest` and `_non_square_nicest`
   (`tools/cts/gles2-mustpass.txt:14907-14910`).
-  - They are 4 of the 32 `generate.*` cases. They are the only ones the GPU
-    chain takes: plain RGBA8 2D (`src/pvr/backend.rs:6242-6247`).
-  - The a8, l8, la88, rgb565, rgb888, rgba4444 and rgba5551 cases, and every
-    cube case, stay with the GL core's CPU box.
+  - Correction (am62p-deqp, from `tests/pvr_mip_formats.rs`): not 4 but
+    20 of the 32 `generate.*` cases offer their chain to the GPU.
+    rgb565, rgb888, rgba4444 and rgba5551 are stored as RGBA8 too, so
+    those four formats and rgba8888 offer it, each with the fastest and
+    nicest hints, square and `non_square`. Of these 20, only the 10
+    square 64x64 chains take three levels a render. The 10 `non_square`
+    32x64 chains are refused by the backend at either setting (their 1x2
+    level: the PBE writes pixel pairs), so the GL core's CPU filter makes
+    them.
+  - The a8, l8 and la88 cases (12), and every cube case, stay with the GL
+    core's CPU box.
   - Any other `texture.mipmap.2d.*` or `texture.filtering.*` case that calls
     `glGenerateMipmap` on an RGBA8 2D texture also changes, as soon as its
     chain has 3 or more levels above 0 (render 2 exists).
@@ -444,19 +453,480 @@ From images built from origin/main commits, with `target:am62p` and
 If the kicks fall and the milliseconds do not, the frame is not kick-bound:
 it is the waits, as path B showed (`am62p-pvr-mipmap-kicks.md:201-210`).
 
+**Measured 2026-11-27 on the Verdin AM62P** (A `02a2ed23`, E `074492c5`;
+the table under "The board A/B" below):
+
+- case 216 read 21.00 kicks and PASS, but 44.20 ms a frame on both arms;
+- terrain 80.011 -> 74.189 ms with 51.01 -> 28.01 kicks a frame;
+- refract 34.915 -> 36.426 ms;
+- c = 0.35 ms;
+- the same 27 / 6 picture split.
+
+**Missed** on the case 216 milliseconds: the frame is not kick-bound.
+
 A level-by-level read-back on the board, like E1's step 3
 (`pvr-mip-tail-e1.md:703-715`), would turn "the same dEQP answers" into
 "differing bytes N, max |d| M" per ALU level. It is a new gl_test case, not
 part of this change.
 
+## Implemented
+
+Plan #329 item pvr-mip-three-levels, on main `558ac8db`: the commit
+`pvr: three mip levels a render for the mipmap chain, behind a knob that is
+off by default`. Host only: no board was used.
+
+**The knob.** `pvr_backend_set_mip_three_levels(on: bool)`
+(`src/pvr/backend.rs`), a switch beside `pvr_backend_set_pds_once`, not a
+`PVR_BACKEND_OPT_*` (that would move `src/pvr/pvr_backend.h` and
+`ffi_layout_check.c`). It is read at each chain and survives
+`pvr_backend_init` and `pvr_backend_shutdown`. Its start value is the
+constant `MIP_THREE_LEVELS_DEFAULT`, `false`.
+
+With it off, nothing changes:
+
+- `mip_chain_gpu` calls `record_mip_level` for every level, as before;
+  that draw is now `record_mip_levels` with one level, which fills the same
+  `GlesDraw` fields with the same values.
+- `mipgen3_fs` is uploaded only at the first chain drawn with the knob on,
+  so no allocation moves.
+- `mip_pitch` and `frame_pitch` stay zero, so `flush` derives a secondary
+  target's pitch as before.
+- `tests/pvr_terrain_kicks.rs` and `tests/pvr_mip_chain_pin.rs` pass
+  unchanged.
+
+With it on, the four parts of the design are built:
+
+1. **Pitch.** `Backend::mip_pitch` is set by the mip draw, moved into
+   `frame_pitch` by `frame_begin_with`, and reset as `mip_clip` is. `flush`
+   uses it for slots 1 and 2 (way 2 of part (a)).
+2. **Program.** `tools/shaders/internal/es/mipgen3.frag`, the list line
+   `internal powervr mipgen3`, and row 37 `PVR_INTERNAL_MIPGEN3` of the
+   regenerated `src/pvr/internal.rs`. The row has 2114 dwords, 95
+   temporaries, 3 outputs, a 12-dword block (`u_l1` 0, `u_l2` 4, `u_l3` 8),
+   and gl_FragCoord.y's pair at 32..33. The generator is our compiler alone
+   (`yakogl-precompile --internal`): it needs no PCO_SHC. Its `--verify`
+   reads "47 lines". `tests/reference/pvr_internal.rs` did not move.
+3. **Draw.** `record_mip_levels`: `num_targets` 2 or 3, `targets[1..]` at
+   each level's address and GL extent, and the levels' pitches in
+   `mip_pitch`.
+4. **Grouping.** `mip_chain_gpu` draws level 1 alone, then groups of up to
+   three levels. A group of one is a `record_mip_level` kick. The grouping
+   applies only on the all-GPU arm, so path B's prefix keeps a kick a level.
+
+`Q` is `floor(v * 255 + 0.5)`, E1's choice. The tie question of "Open"
+below is still open.
+
+**Host results** (`tests/pvr_mip_three_levels.rs`, features
+`host-test,gpu-powervr,shaderc-online`):
+
+The kick and store-word tests also run in the `report-es2` build. The
+level-content test compiles `mipgen3.frag`, which is GLSL ES 3.00, in the
+IR evaluator. A `report-es2` build refuses that source, so the test is left
+out of that build (`mod levels`). The precompiled row it checks is the same
+in both builds. The first try of this change (pull request #13922) did not
+leave it out, and the test failed in that build.
+
+- **Kicks.** Terrain's steady frame has **28** kicks: 20 mip renders and 8
+  passes. Each chain takes 4 renders, which store 1, 3, 3 and 2 levels on
+  800x600 and 1, 3, 3 and 1 on 256x256. Part (d)'s 52 -> 29 counted the
+  window's dead clear kick, which `pvr-dead-clear-kick` removed. So the
+  pairs are 51 -> 28 now: 51 - 43 + 20 = 28.
+- **Store words.** Each level stored by a knob-on render has the PBE
+  register words of the knob-off kick for that level, at 800x600 and
+  256x256. This pins the pitch fix: level 2 of 800x600 has a row pitch of
+  256, not 200.
+- **Level contents.** The program runs in the reference IR evaluator. Its
+  look-ups go to the ES 3.0.6 four-weight bilinear model (appendix B of
+  `pvr-mip-tail-e1.md`), with smooth and random level 0 content.
+  - Levels 1 and 2 are byte-identical to the knob-off chain at both sizes.
+  - The 256x256 chain is identical at every level.
+  - On 800x600, levels 3..9 differ by at most 1, in 125 of 7500 texels
+    (level 3, smooth) or fewer. Even steps differ too there, because
+    1/100 and 1/50 are not exact in f32, so the weights are near 1/2 but
+    not exactly 1/2.
+  - Levels 5 and 8 are **not** identical to the knob-off chain, unlike
+    pin (i) of part (e) claims. Each is the TPU's sample of an ALU level (4
+    or 7), so it inherits that level's 1-LSB moves.
+  - The test pins every level from 3 on by its FNV-1a 64 hash. These are
+    the model's bytes, not the board's.
+
+**The board A/B** (`am62p-board-runbook.md`, arm 7, image E):
+
+- **Arm A (off).** An image built from the origin/main commit that
+  carries this change, as it is. The runbook's image A serves if it is the
+  same commit.
+- **Arm E (on).** The same commit plus a one-line commit that sets
+  `MIP_THREE_LEVELS_DEFAULT` to `true`. That is the single changed
+  variable, as image B's one-line re-ring commit is. Build both arms the
+  same way (`tools/cts/pr-session.sh <name> --knob off --cases '216'
+  --glmark2` from a tree at that commit, or `tools/board.sh am62p gm`). An
+  app may instead call `pvr_backend_set_mip_three_levels(true)` before its
+  first GL call.
+- Run gl_test case 216 first and alone: a store fault would show there as
+  a hang or a wrong probe.
+
+**Record values that confirm it (the predictions, made before the board
+run; the measured A and E values are in the table of "Measured on the
+Verdin AM62P (2026-11-27)" below).** These are the lines
+`am62p-slow-terrain.md` names for candidate 2 (`:262-265`) and part (f)
+above.
+
+| record line | A (off), predicted | E (on), predicted (not measured: see the measured table below) |
+|---|---|---|
+| gl_test 216 `per frame: N kicks` | 40.00 | **21.00** (4 + 4 + 4 + 4 + 5) |
+| gl_test 216 `mipchains: 20 frames, X ms a frame` | A's, about 46.15 | at least 19c - 2 ms lower, with c from case 219 |
+| gl_test 216 quadrant probes, `case 216 mipchains: PASS` | PASS | **PASS** |
+| `glmark2-counters: ... [terrain] ... kicks K` | 51 a frame | **28** a frame (the host figure above) |
+| terrain `FPS:` / `FrameTime` | A's | at least 23c - 3 ms below A's: about 57 ms at c = 1.15 |
+| pictures (`verdict=`, column `am62p`, tolerance 8) | A's split | the same split |
+
+If the kicks fall and the milliseconds do not, the frame is not
+kick-bound (part (f)).
+
+### Measured on the Verdin AM62P (2026-11-27): missed, the knob stays off
+
+Plan #420 item am62p-gm. Measured on the Verdin AM62P (PowerVR
+BXS-4-64), with one lease of `target:am62p` and `target:am62p-console`.
+
+- **Arm A**: origin/main `02a2ed23` as it is (it holds `f740f881`).
+- **Arm E**: `074492c5`, which is `02a2ed23` plus one commit,
+  `pvr: arm e sets three mip levels a render on by default`. That commit
+  changes only `const MIP_THREE_LEVELS_DEFAULT: bool = false;` to `true`.
+  It was built with `--allow-local` and never pushed.
+
+Both arms were built and run the same way:
+`tools/cts/pr-session.sh three-a --knob off --cases '216' --glmark2`, and
+`three-e ... --allow-local` for arm E. Case 216 ran alone first, then
+glmark2. A second gl_test image per arm with `--cases '216 219'`
+(`three-a-219`, `three-e-219`) measured c.
+
+The board.sh records were in the session's build tree (untracked):
+
+    build/pr/three-a-02a2ed23/run-gltest/20261127-1439-pr-three-a-gltest-b9766cf5
+    build/pr/three-a-02a2ed23/run-glmark2/20261127-1443-pr-three-a-glmark2-1acac1c8
+    build/pr/three-e-074492c5/run-gltest/20261127-1455-pr-three-e-gltest-c33d0b02
+    build/pr/three-e-074492c5/run-glmark2/20261127-1459-pr-three-e-glmark2-fac00eed
+    build/pr/three-a-219-02a2ed23/run-gltest/20261127-1511-pr-three-a-219-gltest-14b56292
+    build/pr/three-e-219-074492c5/run-gltest/20261127-1515-pr-three-e-219-gltest-d4d458bd
+
+Those directories went with the task's work tree and are **not kept**
+(the paths are only a name for what was read). No console log was
+committed. The verdict lines and every measured value below are quoted
+from them, in this note.
+
+`verdict=` lines (board.sh):
+
+    A gltest (02a2ed23, Verdin AM62P):  rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=78s
+    A glmark2 (02a2ed23, Verdin AM62P): rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=418s unsupported=0
+    E gltest (074492c5, Verdin AM62P):  rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=84s
+    E glmark2 (074492c5, Verdin AM62P): rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:GLMARK2 resets=0 record=594b1201,fc3f01e9,6184003f,00258320 back_after=416s unsupported=0
+    A 216+219 (02a2ed23, Verdin AM62P): rc=0 verdict=done ... resets=0 back_after=78s
+    E 216+219 (074492c5, Verdin AM62P): rc=0 verdict=done ... resets=0 back_after=81s
+
+Both glmark2 records read score 489, 33 scenes ran, 0 failed, 0
+unsupported, 0 GL errors and 0 draws that sampled an incomplete texture.
+
+| record line | A `02a2ed23` (off) | E `074492c5` (on) | predicted for E |
+|---|---|---|---|
+| gl_test 216 `per frame: N kicks` | 40.00 (800 over 20 frames) | **21.00** (420 over 20) | 21.00 |
+| gl_test 216 `mipchains: 20 frames, X ms a frame` | 44.20 (both runs) | **44.20** (both runs) | at least 19c - 2 = 4.65 ms lower |
+| gl_test 216 `TA busy, 3D busy, TA\|3D, wall` us | 659, 7341, 7799, 44214 | 522, 8847, 9009, 44207 | TA\|3D about the same |
+| gl_test 216 reposts over 20 frames | 0 | 0 | not more |
+| `case 216 mipchains: PASS` | PASS | **PASS** | PASS |
+| case 219 `kickpair` two / one ms a rep, c | 0.90 / 0.55, **c = 0.35** | 0.95 / 0.55, c = 0.40 | (1.15 was the prior) |
+| terrain `FPS:` / `FrameTime` | 13 / 80.011 ms | 14 / **74.189** ms | at least 23c - 3 = 5.05 ms lower; about 57 ms at c = 1.15 |
+| `glmark2-counters [terrain]` kicks / frames | 6427 / 126 = **51.01** | 3781 / 135 = **28.01** | 28 |
+| `glmark2-counters [terrain]` waits, reposts | 6159, 126 (1 a frame) | 3497, 135 (1 a frame) | not more |
+| `glmark2-frame [terrain]` gl, swap us | 78983, 906 | 73060, 1022 | gl falls with the kicks |
+| re-post lines over terrain | 8, `site=frame set` | 8, `site=frame set` | not more |
+| refract `FrameTime` | 34.915 ms | 36.426 ms (**+1.51**) | about 6c lower |
+| `glmark2-counters [refract]` kicks a frame | 3744 / 288 = 13.00 | 1932 / 276 = 7.00 | 7 |
+| `glmark2-frame [refract]` gl, swap us | 33976, 859 | 31284, 5046 | |
+| pictures, column `am62p`, tolerance 8 | match 27, mismatch 6 | match 27, mismatch 6 | the same split |
+
+`python3 -I tools/cts/mip3-ab-verdict.py <A> <E>`, with c from arm A's
+case 219, prints:
+
+    case216-kicks-pass: ok: E 21.00 kicks (want 21.00, off by +0.00), E case 216 PASS
+    case216-ms: miss: fell 0.00 ms, want >= 19c - 2 = 4.65 ms (missed by 4.65 ms)
+    terrain-ms: ok: terrain fell 5.82 ms (E 74.19), want >= 23c - 3 = 5.05 ms (met by 0.77 ms)
+    pictures: ok: same split: match 27, mismatch 6
+    kick-bound: no, ... case 216: kicks -19.00, ms -0.00 = 0.00 ms a kick (c 0.35); terrain: kicks -23.00, ms -5.82 = 0.25 ms a kick (c 0.35)
+    mip3-ab: missed (case216-ms)
+
+With the prior c = 1.15 (`--c 1.15`), terrain misses too: it fell 5.82 ms
+where 23.45 ms was wanted (missed by 17.63 ms).
+
+**Verdict: missed.** The kicks fell exactly as designed: 40 -> 21 in case
+216, 51 -> 28 in terrain, 13 -> 7 in refract. The case 216 renders with
+three targets of different pitches and maxclips stored without a hang, a
+reset or a wrong probe. The milliseconds did not follow:
+
+- Case 216's frame is 44.20 ms with 40 kicks and with 21. It is **not
+  kick-bound**, in the sense of `am62p-pvr-mipmap-kicks.md`. The GPU is
+  busy 7.8 ms (A) or 9.0 ms (E) of that frame, with no re-post. So about
+  35 ms a frame go neither to the GPU nor to the kick count. That cost is
+  new, and the 1.15 ms a queued kick of `61ad38a1` hid it.
+- Terrain gained 5.82 ms (-7 %), 0.25 ms a kick removed. That is under c
+  (0.35 ms, case 219 at this commit) and far from the 23 ms predicted at
+  the old c.
+- Refract lost 1.51 ms. Its GL time fell by 2.69 ms, but its swap wait
+  rose by 4.19 ms: the frame waits for the GPU at the swap instead.
+- The extra shading of the 3-target renders is visible: case 216's TA|3D
+  rose 1.21 ms a frame for 4 chains. Part (b) predicted under 0.3 ms a
+  chain.
+
+So the knob stays **off**: `MIP_THREE_LEVELS_DEFAULT` is still `false`, and
+the `mip3-flip` item has nothing to flip. That session did not read the
+per-case dEQP-GLES2 `functional.texture.mipmap.2d.*` verdicts of the
+two arms. They are in the next section.
+
+**Pictures, read against `pvr-mip-three-levels-es2.md`.** The split is the
+same: 27 match, 6 mismatch. The set of mismatching scenes moved:
+
+- A's mismatches are desktop blur, the two buffer map scenes, jellyfish,
+  terrain and refract.
+- E's mismatches are the same, except that terrain now matches and
+  conditionals `fragment-steps=0:vertex-steps=5` now mismatches, with
+  probe tr `000000` against `fdfdfd`.
+
+None of these moves is a mip move:
+
+- Conditionals calls no `glGenerateMipmap`. In glmark2's source
+  (`GLMARK2_SRC`), only scene-refract.cpp, texture.cpp and the
+  scene-terrain directory do. It is a grid
+  rotating with time, and `tools/cts/glmark2-pictures.txt` already names
+  that probe "tr of conditionals vertex-steps=5 off 253 where an edge falls
+  on another pixel".
+- Terrain's and refract's probe c are animated-scene probes.
+- Every scene's mean is within 2 of the other arm's. Terrain's mean is
+  `119 129 44` on both. Refract's is `24 20 33` against `25 20 33`.
+
+That is what the es2 note expects: TPU levels 1 and 2 unchanged, and the
+ALU levels 1 to 3 LSB, inside tolerance 8.
+
+### dEQP mipmap.2d and case 250 on the Verdin AM62P (2026-11-27)
+
+Plan #420 item am62p-deqp. Measured on the Verdin AM62P (PowerVR
+BXS-4-64), in one lease of `target:am62p` and `target:am62p-console`.
+
+- **Arm A**: `472630df`, an origin/main commit as it is. It holds
+  `f740f881` (the knob), `f54e70f2` (case 250) and `facb5b54`
+  (mip3-deqp-diff.py).
+- **Arm E**: `8b837abd`, which is `472630df` plus one commit,
+  `pvr: arm e sets three mip levels a render on by default`. That commit
+  changes only `const MIP_THREE_LEVELS_DEFAULT: bool = false;` to `true`.
+  It recreates `76ef6dac`, which no longer exists. Both commits are the
+  same change on the same parent. Arm E was built locally and never
+  pushed.
+
+How both arms were built and run:
+
+- dEQP: one image with `CONFIG_DEQP_CASE`
+  `dEQP-GLES2.functional.texture.mipmap.2d.*`. It was built by
+  `tools/cts/am62p-deqp-images.sh` with a one-row table
+  (`# image MIP2D:`), the form of `am62p-full-tree.txt`. It was run by
+  `TREE_IMAGE_DIR=... tools/board.sh am62p tree` with
+  `BOARD_BOOT=uboot-mmc`. The dEQP stage 1 was built for this session
+  (`tools/cts/deps-env.sh --build --board am62p DEQP_WORK`).
+- Case 250: `tools/cts/pr-session.sh mip250-a --knob off --cases '250'`,
+  and `mip250-e ... --allow-local` for arm E. The results were read
+  from the console log in each board.sh record.
+
+The records stayed in the session's work trees, which are untracked
+and **not kept**. No console log was committed. In each record name the
+last eight hex digits are the image's sha256 prefix, not the commit:
+
+    A dEQP:     records/am62p/deqp-mip2d-472630df/20261127-2010-MIP2D-1a000fc4/
+    E dEQP:     records/am62p/deqp-mip2d-8b837abd/20261127-2014-MIP2D-6cad6599/
+    A case 250: build/pr/mip250-a-472630df/run-gltest/20261127-2004-pr-mip250-a-gltest-a1179fe0/
+    E case 250: build/pr/mip250-e-8b837abd/run-gltest/20261127-2000-pr-mip250-e-gltest-bdeb7361/
+
+`verdict=` lines (board.sh):
+
+    A dEQP (472630df, Verdin AM62P):     board.sh am62p MIP2D rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=84s
+    E dEQP (8b837abd, Verdin AM62P):     board.sh am62p MIP2D rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=legacy:deqp_summary resets=0 record=absent back_after=69s
+    A case 250 (472630df, Verdin AM62P): board.sh am62p pr-mip250-a-gltest rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=77s
+    E case 250 (8b837abd, Verdin AM62P): board.sh am62p pr-mip250-e-gltest rc=4 verdict=failed boot=uboot-mmc row boot_verdict=done result=legacy:gl_test_all resets=0 record=absent back_after=90s
+
+**dEQP-GLES2 `functional.texture.mipmap.2d.*`, per case.** Both arms
+read `deqp: done: 84 passed, 0 failed, 0 not supported, 0 warnings,
+complete=1`, with 84 cases begun, 84 with a result and 0 GPU reset lines.
+Every one of the 84 mipmap.2d cases is **Pass on A and Pass on E**. The
+count of mipmap.2d cases whose verdict differs is **0**. All 84 cases, by
+family (`{a,b}` is both forms):
+
+| mipmap.2d family | cases, verdict A / E | differ |
+|---|---|---|
+| mipmap.2d.affine.* (12) | `{linear,nearest}_{linear,nearest}_{clamp,mirror,repeat}`: Pass / Pass | 0 |
+| mipmap.2d.basic.* (24) | `{linear,nearest}_{linear,nearest}_{clamp,mirror,repeat}` and each `_non_square`: Pass / Pass | 0 |
+| mipmap.2d.bias.* (4) | `{linear,nearest}_{linear,nearest}`: Pass / Pass | 0 |
+| mipmap.2d.generate.* (32) | `{a8,l8,la88,rgb565,rgb888,rgba4444,rgba5551,rgba8888}` x `{,non_square_}{fastest,nicest}`: Pass / Pass | 0 |
+| mipmap.2d.projected.* (12) | `{linear,nearest}_{linear,nearest}_{clamp,mirror,repeat}`: Pass / Pass | 0 |
+
+`python3 -I tools/cts/mip3-deqp-diff.py <A dEQP record> <E dEQP record>`
+ends with the line below and exits 0:
+
+    mipmap.2d: 84 cases, 0 differ (new failures 0, new passes 0, other 0)
+
+No case differed, so no basic, projected or bias case needed a rerun.
+These verdicts are the ones the knob can change: the 10 square 64x64
+`generate.*` chains of rgb565, rgb888, rgba4444, rgba5551 and rgba8888
+(part (e)). They pass with three levels a render, so dEQP's threshold
+sees no ALU level off. The `non_square` 32x64 chains are refused at
+either setting, so dEQP does not exercise a non-square three-level
+render.
+
+**gl_test case 250 (`miplevels`), level by level.** On both arms checks
+1 to 3 are ok (program linked, framebuffers `0x7`, no GL error), and the
+case FAILs. 800x600 level 1 has max |d| 2 **on both arms**, so the
+failure is not the knob's (below, and the Handoff). Each level line
+reads `differ N, max |d| M, ties-even E, ties-up U`. The ALU levels of
+arm E are marked with `*`:
+
+| level | A `472630df` (off) | E `8b837abd` (on) |
+|---|---|---|
+| 800x600 L0 | 0, 0, 0, 0 | 0, 0, 0, 0 |
+| 800x600 L1 | 125873, **2**, 29741, 30282 | 125873, **2**, 29741, 30282 |
+| 800x600 L2 | 13741, 1, 7367, 7700 | 13741, 1, 7367, 7700 |
+| 800x600 L3 | 1763, 1, 1858, 2077 | 694, 1, 735, 3200 * |
+| 800x600 L4 | 294, 1, 71, 54 | 8, 1, 12, 110 * |
+| 800x600 L5 | 45, 1, 15, 11 | 44, 1, 13, 16 |
+| 800x600 L6 | 7, 1, 6, 8 | 0, 0, 0, 10 * |
+| 800x600 L7 | 0, 0, 1, 2 | 0, 0, 0, 6 * |
+| 800x600 L8 | 0, 0, 0, 2 | 0, 0, 0, 1 |
+| 800x600 L9 | 0, 0, 0, 1 | 0, 0, 0, 2 * |
+| 256x256 L0 | 0, 0, 0, 0 | 0, 0, 0, 0 |
+| 256x256 L1 | 668, 1, 718, 7536 | 668, 1, 718, 7536 |
+| 256x256 L2 | 144, 1, 144, 1853 | 144, 1, 144, 1853 |
+| 256x256 L3 | 32, 1, 34, 529 | 0, 0, 0, 563 * |
+| 256x256 L4 | 13, 1, 3, 118 | 0, 0, 0, 121 * |
+| 256x256 L5 | 4, 1, 2, 29 | 4, 1, 2, 28 |
+| 256x256 L6 | 0, 0, 0, 12 | 0, 0, 0, 12 * |
+| 256x256 L7 | 0, 0, 0, 2 | 0, 0, 0, 2 * |
+| 256x256 L8 | 0, 0, 0, 0 | 0, 0, 0, 0 |
+
+The total lines:
+
+    A: gl_test: miplevels 800x600: levels 10, differ 141723, max |d| 2, ties-even 39059, ties-up 40137
+    A: gl_test: miplevels 256x256: levels 9, differ 861, max |d| 1, ties-even 901, ties-up 10079
+    E: gl_test: miplevels 800x600: levels 10, differ 140360, max |d| 2, ties-even 37868, ties-up 41327
+    E: gl_test: miplevels 256x256: levels 9, differ 816, max |d| 1, ties-even 864, ties-up 10115
+
+Both arms print the same first texel at max |d| 2:
+`miplevel 800x600 L1: first at (173, 9) got 0x63b9975c up 0x63b9975e
+even 0x63b8965e`. Its red byte is 0x5c, where both rules give 0x5e.
+
+How to read the table:
+
+- **The TPU levels are the same on both arms.** 800x600 L1 and L2 and
+  256x256 L1 and L2 are byte statistics for byte statistics equal. L2
+  is render 2's `o0` on arm E and a level kick on arm A, so a
+  three-target render stores its first level exactly as the level kick
+  does.
+- **The ALU levels of arm E are closer to the exact reference than arm
+  A's TPU levels.** On 256x256 they read differ 0 and ties-even 0: every
+  tie byte is the `floor(v * 255 + 0.5)` byte, and every other byte is
+  exact. On 800x600, L3 drops from 1763 differing bytes to 694, L4 from
+  294 to 8, and L6 from 7 to 0, all within one LSB.
+- **The 800x600 level-1 failure is the TPU's.** 26 % of its bytes equal
+  neither rule's byte, with ties split about evenly between E and U.
+  The 256x256 level 1 has the same exact quarter weights and reads 668
+  differing bytes. The likely cause is that the TPU's sub-texel position
+  is not exact at 800 and 600, where 1/400 and 1/300 are not binary
+  fractions. The case's header expected 0 differing bytes on the even
+  steps (from a host model in doubles), and its FAIL bound, max |d| > 1,
+  is tighter than this. That is a new defect, for both arms (Handoff).
+  It is not a regression of the knob.
+
+`tests/pvr_mip_ties.rs`'s `PINNED` hashes cannot be compared. Case 250
+prints no hash, and its level 0 (xorshift32 noise drawn by a pass) is
+not that file's `level0`.
+
+None of this changes `am62p-slow-terrain.md` candidate 2's conclusion.
+The knob stays off because the frame is not kick-bound. dEQP sees no
+difference.
+
 ## Open
 
 - How ties round in the pack, and whether the TPU's bilinear equals the
   ALU's on odd steps. E1's board session answers both, and part (b)'s `Q`
-  macro takes the answer.
+  macro takes the answer. **Still open after 2026-11-27.** The session's
+  evidence cannot tell `floor(v * 255 + 0.5)` from round-to-even. Case 216's
+  probes see only quadrant centres of one colour, and glmark2's means moved
+  by at most 2. The answer needs gl_test case 250's level read-back and
+  the dEQP mipmap cases, both item am62p-deqp's.
+  **Answered in part by am62p-deqp, measured on the Verdin AM62P on
+  2026-11-27** (case 250 at `472630df` / `8b837abd`, records above):
+  - The pack does **not** round half to even. On 256x256, where every
+    step weighs 1/4 exactly, the TPU levels put 7536 of the 8254 tie
+    bytes that read as one of the two rules (L1), and 1853 of 1997 (L2),
+    on the half-up byte: 91 % and 93 %, on both arms.
+  - The rest read neither a clean half-up nor a half-even rule. The
+    ties-even counts (718, 144) match the differ counts (668, 144), so
+    on those ties the TPU's sum lands just under the tie and rounds
+    down whatever the parity. That points to the TPU filter's precision,
+    not to the pack's rule.
+  - mipgen3.frag's `Q` (`floor(v * 255 + 0.5)`) is the right macro.
+    Arm E's ALU levels on 256x256 read ties-up only, with 0 differing
+    bytes, and the pack of an ALU output does not round a second time.
+    Part (b) keeps `Q` as written.
+  - The 800x600 chain cannot answer the tie question. Its level 1
+    differs on 26 % of its bytes (max |d| 2) on both arms, so the tie
+    split there (29741 E, 30282 U) measures the TPU's sample position,
+    not the rounding.
+  - The odd-step half: **the TPU's bilinear is not the ALU's**, but the
+    two differ by 1 LSB at most. On 800x600's odd steps, arm A's TPU
+    levels differ from the exact reference on 294 bytes (L4) and 7
+    (L6). Arm E's ALU levels differ on 8 and 0.
+
+  Still open: why the TPU misses the exact box at 800x600 level 1 (the
+  Handoff names the defect). A per-texel tie answer on an NPOT chain
+  waits for that.
 - Whether a render whose emits have different pitches and maxclips stores
   correctly on the board. It is first run by E1's patch (two emits) or by
-  this change (three).
+  this change (three). **Answered in part on 2026-11-27, on the Verdin
+  AM62P at `074492c5`:**
+  - Case 216's 800x600 chains ran 20 frames of 3-target renders. Those
+    renders had pitches 256/128/64 and maxclips 200x150/100x75/50x37 on a
+    400x300 grid.
+  - They ran with no hang, 0 resets and 0 re-posts, and the four quadrant
+    probes PASSed.
+  - glmark2 terrain kept its picture mean (`119 129 44`).
+  - Refract's mean moved by 1, and both glmark2 runs had 0 GL errors.
+
+  A wrong pitch would shear a level and move those probes and means, so
+  the store is right to that resolution. A per-texel answer needs case
+  250's read-back.
+
+  **Answered by am62p-deqp, for the chains it reads, measured on the
+  Verdin AM62P on 2026-11-27** (`8b837abd`, records above): yes, those
+  renders store correctly.
+  - In arm E's case 250, every level that a three-target render stored
+    reads back within 1 LSB of the exact reference at every texel. The
+    800x600 chain's renders store L2 to L4 at pitches 256/128/64 and
+    maxclips 200x150/100x75/50x37 on a 400x300 grid. Then L5 to L7, then
+    L8 and L9. Render 2's pitches are padded past the widths (256 for
+    200, 128 for 100, 64 for 50), and the odd sizes include 50x37,
+    25x18, 12x9 and 3x2. The ALU levels differ on
+    fewer bytes than arm A's level kicks. On 256x256 they differ on 0.
+    A wrong pitch or maxclip would shear a level or cut it, which
+    shows as max |d| far above 1. The worst on any arm-E level is 1,
+    except 800x600 L1, which is the same on arm A and is not a
+    three-target render.
+  - dEQP: the 10 square 64x64 `generate.*` chains that take three levels
+    a render all Pass on arm E, as on arm A (0 of 84 differ).
+  - On the host, `tests/pvr_mip_mixed_pitch.rs` pins the same store
+    words for NPOT, odd-width, one-texel-wide, one-texel-high and
+    padded-pitch chains.
+
+  Not covered on the board: a non-square three-level chain. dEQP's
+  `non_square` 32x64 chains are refused at either setting, and the
+  64x32 shape runs only on the host (`tests/pvr_mip_formats.rs`). That
+  part is still open.
+- Why case 216's frame is 44.20 ms with 40 kicks and with 21, while the
+  GPU is busy only 7.8 to 9.0 ms of it (above). Until that is known, fewer
+  kicks cannot pay.
 - The combination with E1's tail, {1}, {2-4} and a tail kick for 5..9,
   would be 3 kicks a chain (15 mip kicks a frame, 52 -> 24). It is not
   designed here.

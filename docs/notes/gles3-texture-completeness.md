@@ -2,7 +2,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # GLES 3.0 texture completeness with GL_TEXTURE_BASE_LEVEL and GL_TEXTURE_MAX_LEVEL
 
-The rules the planned `basecompl` change implements in `src/gl/draw.rs`,
+The rules the `basecompl` change implements in `src/gl/draw.rs`,
 with where each comes from. Spec is OpenGL ES 3.0.6, 3.8.13 "Texture
 Completeness" and 3.8.10 "Texture Minification" (the mipmapping rules, with
 the level-of-detail clamps to the base and max levels). Mesa is 26.2.1,
@@ -15,17 +15,23 @@ vendored); check the function names against the 26.2.1 tree before relying
 on a detail. Line numbers
 drift; the names are the address.
 
-## What the tip does today
+## What `src/gl/draw.rs` does
 
-`src/gl/draw.rs` ignores `GL_TEXTURE_BASE_LEVEL` in its completeness check.
-`incomplete_reason` (`draw.rs:3630`) tests level 0: `level_defined & 1 == 0`
-(`draw.rs:3637`); the chain it demands under a mipmap filter is
-`(1 << needed) - 1` from bit 0 (`draw.rs:3661`) and a cube's faces are
-checked from level 1 up (`draw.rs:3669`); `mip_levels_needed`
-(`draw.rs:3618`) counts from level 0 and says so in its comment, "the base
-level is level 0 here: the draw does not apply GL_TEXTURE_BASE_LEVEL
-(`GlTexture::base_level`)". The field exists (`src/gl/context.rs:534`) and
-is only read by the native-volume and transform-feedback code.
+Before `basecompl`, `incomplete_reason` tested level 0 whatever
+`GL_TEXTURE_BASE_LEVEL` was: `level_defined & 1`, the chain `(1 << needed) - 1`
+from bit 0 under a mipmap filter, a cube's faces from level 1 up, and
+`mip_levels_needed` counted from level 0.
+
+Since `basecompl` they follow the rules below. `mip_levels_needed` returns
+the base level and one past q (nothing when a mutable texture's base level
+cannot hold an image); `incomplete_reason` tests bits base..q of
+`level_defined` and `level_bad`, and a cube's faces at the base level
+(`faces_set` for level 0, `level_faces` above it) and from base + 1 to q.
+ES 2.0 reporting (`REPORT_ES2`) keeps level 0 and the whole chain. p is
+taken from the width and height (a 3D texture's depth is not counted, as
+before). `GlesTextureBind::mip_levels` stays the count from level 0, and
+`bind_base_level` gives 0 exactly where a mutable texture's base level has
+no image, which is where the texture is now incomplete.
 
 ## The rules
 
@@ -84,8 +90,12 @@ and `get_texture_format`/`st_finalize_texture`) then makes the sampler view
 with `u.tex.first_level = BaseLevel` and `u.tex.last_level = min(_MaxLevel,
 storage last level)` (also clamped by the resource's `last_level`). The
 V3D driver's `v3dx_state.c` turns that pair into the TMU's base level and
-max level, and `v3d_uniforms.c` writes words 44-47 from `first_level`
-(`docs/notes/v3d-texture-size-words.md` (e) and `basefix`).
+max level, and `v3d_uniforms.c` writes words 44-47 from `first_level`. Our
+V3D back end does the same since `basefix`: `texture::state_at` at the
+binding's base level (clamped to the last level of the image it samples)
+and `texture::size_words` at that level, words 44-46 minified and 47 whole
+(`docs/notes/v3d-texture-size-words.md` (e), which also names the limit
+left: a non-mipmapped draw samples a copy of level 0 alone).
 
 ## For the implementation
 
@@ -93,6 +103,10 @@ max level, and `v3d_uniforms.c` writes words 44-47 from `first_level`
   clamp of rule 4) and test bits `B..B+n` of `level_defined`, `level_bad`
   and `level_faces`, instead of `0..n`.
 * The same B and q go to the backend (`GlesTextureBind::base_level`,
-  `basefield`), which is what the TMU base level and the size words need.
-* Pins that flip with it are the `GL_TEXTURE_BASE_LEVEL` pins in `tests/`
-  (`flipmap`, `flipmap2` list them).
+  `basefield`), which is what the TMU base level and the size words need;
+  the V3D back end applies both (`basefix`).
+* The base-level pins in `tests/` (`flipmap`, `flipmap2` list them) are
+  flipped. The ones left are glGenerateMipmap's
+  (`tests/es3_genmip_base_level_v3d.rs`,
+  `_flip_when_generate_mipmap_follows_the_base_level`): the GL core still
+  derives the chain from level 0.

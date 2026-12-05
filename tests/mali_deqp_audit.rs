@@ -8,9 +8,8 @@
 //! `tools/mali/deqp_ref.sh <vert> <frag> tools/mali/testdata/deqp_audit_<name> --instrument shim`
 //! (`drm_shim_ref.sh run ... --uniform-values` on Mesa 26.2.1's G610
 //! drm-shim, then `pan_ref_diff.py extract --draw`). `tests/mali_ref` does the
-//! compare. At the tip every one compiles and none is byte-equal, so each
-//! compare test is `#[ignore]`d and `differs_pinned` holds the shapes in
-//! [`DIFFERS`]. The lowering step that makes one byte-equal moves it to
+//! compare. A reference that compiles to other words has its compare test
+//! `#[ignore]`d, and `differs_pinned` holds the shapes in [`DIFFERS`]. The lowering step that makes one byte-equal moves it to
 //! [`LOWERED`] in the same commit and drops its `#[ignore]`; the cause tags
 //! (D1, V1, F1, S1, A1, M1, L1, R1, K1) are the audit note's section 4.
 //!
@@ -51,35 +50,56 @@ mod mali_ref;
 
 /// The references a lowering step made byte-equal, without the
 /// `deqp_audit_` prefix: each has a byte-compare test below.
-const LOWERED: &[&str] = &["l1_matrix_sub_uniform_mediump_mat3_vs"];
+const LOWERED: &[&str] = &[
+    "d1_conv_bvec2_int_to_ivec3_fs",
+    "d1_conv_bvec3_to_ivec3_fs",
+    "d1_conv_bvec4_to_ivec2_fs",
+    "d1_conv_vec2_bvec2_to_ivec4_fs",
+    /* the fp32 compare of the highp varyings' island (plan #402's lower-mixprec3) */
+    "f1_op_greaterthan_lowp_vec4_fs",
+    "l1_matrix_sub_uniform_mediump_mat3_vs",
+    /* plan #387 mali-train-3b: `compare_vec4`'s and `compare_mat4`'s
+     * products as Mesa's selects join them (nir.rs `vs_chain_step`) */
+    /* plan #387 mali-train-5f, FM-K6c h: `fadd(fadd(a, b), c)` over a
+     * two-column product is `ffma(a, ffma(b, c))` (nir.rs `vs_fadd`) */
+    "m1_matrix_mul_uniform_highp_mat2_vs",
+    "m1_uniform_initial_mat4_vs",
+    /* plan #402 lower-fsunif-rest: the bvec's `== false` lanes as De
+     * Morgan's `inot(ior(..))`, its colour one `MUX.v2i16` (nir_fs.rs
+     * `bool_colour`) */
+    "m1_cexpr_greaterthan_ivec2_vs",
+    /* plan #387 mali-train-4 (kfold K4): `sqrt` of a constant is the front
+     * end's `sqrtf` in the fragment walk too */
+    "k1_cexpr_length_vec3_fs",
+    /* plan #402 lower-mixprec5: a highp varying kept whole beside one whose
+     * read lanes alone are kept, packed after the other's as Mesa's link
+     * does (nir_fs.rs `layout`) */
+    "l1_op_mul_highp_int_ivec2_fs",
+];
+
+/// The references the compiler refuses, with the text of the refusal: a
+/// shape that compiled to other words than Mesa's and is now named instead.
+const REFUSED: &[(&str, &str)] = &[
+    /* two struct members' words apart, narrowed as a pair (tests/mali_deqp_structmember.rs) */
+    ("o_linkage_uniform_struct_vec4", "a mediump fragment shader uniform other than"),
+];
 
 /// The references that compile with other words than Mesa's.
 const DIFFERS: &[&str] = &[
     "a1_op_greater_or_equal_highp_float_vs",
     "a1_op_greaterthan_highp_ivec2_vs",
     "d1_conv_bool_bool_to_ivec2_fs",
-    "d1_conv_bvec2_int_to_ivec3_fs",
-    "d1_conv_bvec3_to_ivec3_fs",
-    "d1_conv_bvec4_to_ivec2_fs",
-    "d1_conv_vec2_bvec2_to_ivec4_fs",
     "f1_conv_float_to_mat3_fs",
     "f1_conv_vec3_float_to_mat2_fs",
     "f1_op_distance_mediump_float_fs",
     "f1_op_equal_mediump_vec4_fs",
-    "f1_op_greaterthan_lowp_vec4_fs",
     "f1_swz_mediump_vec3_rb_fs",
     "f1_swz_mediump_vec3_sp_fs",
     "f1_swz_mediump_vec3_x_fs",
     "f1_swz_mediump_vec4_wwwy_fs",
     "f1_uniform_info_mat4_fs",
-    "k1_cexpr_length_vec3_fs",
     "l1_op_greaterthan_mediump_ivec2_fs",
-    "l1_op_mul_highp_int_ivec2_fs",
-    "m1_cexpr_greaterthan_ivec2_vs",
-    "m1_matrix_mul_uniform_highp_mat2_vs",
-    "m1_uniform_initial_mat4_vs",
     "o_fragdata_valid_dynamic_index",
-    "o_linkage_uniform_struct_vec4",
     "r1_idx_vec2_static_loop_write_component_read_fs",
     "r1_swz_mediump_vec4_qpts_vs",
     "r1_swz_mediump_vec4_xyzw_vs",
@@ -94,15 +114,14 @@ const DIFFERS: &[&str] = &[
     "v1_uniform_initial_float_vs",
 ];
 
-/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec2_int_to_ivec3_fragment` (cause D1): the odd-lane miscompile: `ivec3(in0, in1)` reads lane x of the bvec2 for lane y (`nir_fs.rs:12205-12210`).
+/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bvec2_int_to_ivec3_fragment` (cause D1): the odd-lane miscompile: `ivec3(in0, in1)` read lane x of the bvec2 for lane y; `b2i32` of a 16-bit mask now widens the lane's own half (`IADD.v2u16 r2, r0.h11, 0x0`).
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn d1_conv_bvec2_int_to_ivec3_fs() {
     mali_ref::assert_matches("deqp_audit_d1_conv_bvec2_int_to_ivec3_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_ivec2_fragment` (cause D1): D1 again: two bool inputs widened to an ivec2.
+/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_ivec2_fragment` (cause D1): two bool inputs widened to an ivec2. Each lane now widens its own mask; the words still differ: Mesa narrows and compares the two varyings as one pair (`V2F32_TO_V2F16`, `FCMP_OR.v2f16`), ours one at a time.
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
 #[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
@@ -113,7 +132,6 @@ fn d1_conv_bool_bool_to_ivec2_fs() {
 /// `dEQP-GLES2.functional.shaders.conversions.vector_to_vector.bvec3_to_ivec3_fragment` (cause D1): D1 again: a whole bvec3 widened.
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn d1_conv_bvec3_to_ivec3_fs() {
     mali_ref::assert_matches("deqp_audit_d1_conv_bvec3_to_ivec3_fs");
 }
@@ -121,7 +139,6 @@ fn d1_conv_bvec3_to_ivec3_fs() {
 /// `dEQP-GLES2.functional.shaders.conversions.vector_to_vector.bvec4_to_ivec2_fragment` (cause D1): D1 again: a bvec4 truncated to an ivec2.
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn d1_conv_bvec4_to_ivec2_fs() {
     mali_ref::assert_matches("deqp_audit_d1_conv_bvec4_to_ivec2_fs");
 }
@@ -129,7 +146,6 @@ fn d1_conv_bvec4_to_ivec2_fs() {
 /// `dEQP-GLES2.functional.shaders.conversions.vector_combine.vec2_bvec2_to_ivec4_fragment` (cause D1): D1 again: a vec2 and a bvec2 into an ivec4.
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn d1_conv_vec2_bvec2_to_ivec4_fs() {
     mali_ref::assert_matches("deqp_audit_d1_conv_vec2_bvec2_to_ivec4_fs");
 }
@@ -193,7 +209,6 @@ fn v1_uniform_info_float_both() {
 /// `dEQP-GLES2.functional.uniform_api.value.initial.get_uniform.basic.mat4_vertex` (cause M1/V1): the mat4 form of the fp16 uniform compare.
 /// Rebuilt from es2fUniformApiTests.cpp `generateVertexSource`/`generateFragmentSource` (the uniform's value is a fixed literal, see the header).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn m1_uniform_initial_mat4_vs() {
     mali_ref::assert_matches("deqp_audit_m1_uniform_initial_mat4_vs");
 }
@@ -201,7 +216,6 @@ fn m1_uniform_initial_mat4_vs() {
 /// `dEQP-GLES2.functional.shaders.operator.float_compare.greaterThan.lowp_vec4_fragment` (cause F1): two fp32 varyings compared at fp16 (`nir_fs.rs:5950-6005`); Mesa `FCMP_OR.f32` and `MUX.v2i16`.
 /// Rebuilt from es2fShaderOperatorTests.cpp `ShaderOperatorCase`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn f1_op_greaterthan_lowp_vec4_fs() {
     mali_ref::assert_matches("deqp_audit_f1_op_greaterthan_lowp_vec4_fs");
 }
@@ -313,15 +327,14 @@ fn a1_op_greater_or_equal_highp_float_vs() {
 /// `dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec2_vertex` (cause M1): `LSHIFT_OR .not` and `MUX(0, 1.0, ~b)` where Mesa has `MOV` and `MUX(1.0, 0, b)`; ours has a varying program, Mesa none.
 /// Rebuilt from es2fShaderConstExprTests.cpp row through the template of the existing `deqp_constop_ce_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn m1_cexpr_greaterthan_ivec2_vs() {
     mali_ref::assert_matches("deqp_audit_m1_cexpr_greaterthan_ivec2_vs");
 }
 
-/// `dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_vertex` (cause M1): two FMA chains and an `FADD` where Mesa has one chain of four FMAs.
+/// `dEQP-GLES2.functional.shaders.matrix.mul.uniform_highp_mat2_mat2_vertex` (cause M1): one chain of four FMAs,
+/// byte-equal since `vs_fadd`'s reassociation over a two-column product (plan #387 mali-train-5f, FM-K6c h).
 /// Rebuilt from es2fShaderMatrixTests.cpp `ShaderMatrixCase::init`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn m1_matrix_mul_uniform_highp_mat2_vs() {
     mali_ref::assert_matches("deqp_audit_m1_matrix_mul_uniform_highp_mat2_vs");
 }
@@ -329,7 +342,6 @@ fn m1_matrix_mul_uniform_highp_mat2_vs() {
 /// `dEQP-GLES2.functional.shaders.operator.binary_operator.mul.highp_int_ivec2_fragment` (cause L1): varying load `.v3` where Mesa keeps `.v4`.
 /// Rebuilt from es2fShaderOperatorTests.cpp `ShaderOperatorCase`.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn l1_op_mul_highp_int_ivec2_fs() {
     mali_ref::assert_matches("deqp_audit_l1_op_mul_highp_int_ivec2_fs");
 }
@@ -376,7 +388,6 @@ fn r1_swz_mediump_vec4_qpts_vs() {
 /// `dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.geometric.length_vec3_fragment` (cause K1): `length(vec3(1.0))` folds to FAU `3fddb3d8`; Mesa `3fddb3d7` (1 ulp).
 /// Rebuilt from es2fShaderConstExprTests.cpp row through the template of the existing `deqp_constop_ce_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn k1_cexpr_length_vec3_fs() {
     mali_ref::assert_matches("deqp_audit_k1_cexpr_length_vec3_fs");
 }
@@ -389,10 +400,10 @@ fn o_fragdata_valid_dynamic_index() {
     mali_ref::assert_matches("deqp_audit_o_fragdata_valid_dynamic_index");
 }
 
-/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (cause other): a varying computed from uniforms only, which Mesa's link moves into the fragment shader; Mesa cancels `(s+d)-d`.
+/// `dEQP-GLES2.functional.shaders.linkage.uniform_struct_vec4` (cause other): a varying computed from uniforms only, which Mesa's link moves into the fragment shader; Mesa cancels `(s+d)-d`. Refused now: the fragment shader reads two members' words apart (`val.b.y + val.a.x`), which Mesa narrows apart and this route pairs (`MaliError::FsUniform`).
 /// Rebuilt from linkage.test `uniform_struct_vec4` (the vertex and fragment bodies verbatim, the output check as the ShaderLibrary writes it).
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
+#[ignore = "refused: two struct members' words apart, narrowed as a pair; pinned by differs_pinned"]
 fn o_linkage_uniform_struct_vec4() {
     mali_ref::assert_matches("deqp_audit_o_linkage_uniform_struct_vec4");
 }
@@ -430,9 +441,9 @@ fn region_words(json: &str, region: &str) -> Option<Result<usize, String>> {
 #[test]
 fn references_parse() {
     let names = on_disk();
-    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().collect();
+    let mut listed: Vec<&str> = LOWERED.iter().chain(DIFFERS).copied().chain(REFUSED.iter().map(|r| r.0)).collect();
     listed.sort_unstable();
-    assert_eq!(names, listed, "a deqp_audit_* reference is in neither LOWERED nor DIFFERS");
+    assert_eq!(names, listed, "a deqp_audit_* reference is in none of LOWERED, DIFFERS and REFUSED");
     let mut bad = Vec::new();
     for name in &names {
         let r = mali_ref::Reference::load(&format!("deqp_audit_{name}"));
@@ -456,8 +467,8 @@ fn references_parse() {
 }
 
 /// Each DIFFERS shape still compiles and still is not Mesa's words; each
-/// LOWERED one is byte-equal. A lowering step that moves one changes the
-/// lists in the same commit.
+/// LOWERED one is byte-equal; each REFUSED one is refused with its text. A
+/// step that moves one changes the lists in the same commit.
 #[test]
 fn differs_pinned() {
     let mut changed = Vec::new();
@@ -483,6 +494,9 @@ fn differs_pinned() {
             }
             Err(e) => changed.push(format!("{name}: now refused: {e}")),
         }
+    }
+    for (name, text) in REFUSED {
+        changed.extend(mali_ref::refusal_change(&format!("deqp_audit_{name}"), text));
     }
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }

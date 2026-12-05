@@ -59,8 +59,10 @@
 //! copy -- stencil into or out of a cube face, an array layer or another
 //! level of a texture, a multisampled window, the window's or a
 //! renderbuffer's plane on a back end without the entries, or into a
-//! renderbuffer or window the back end holds no buffer for (`ds_write` of an empty
-//! rectangle answers other than 0: no frame has drawn into it yet) -- is
+//! renderbuffer or window the back end still holds no buffer for after the
+//! GL core cleared it (`ds_write` of an empty rectangle answers other than 0:
+//! no frame has drawn into it yet, and [`clear_undrawn_dst`] first clears
+//! such a plane to depth 1.0 and stencil 0 so the back end makes one) -- is
 //! refused with GL_INVALID_OPERATION, said once in the log per cause
 //! (docs/notes/blit-depth-window.md, docs/notes/blit-depth-layers.md).
 
@@ -68,6 +70,7 @@ use core::ffi::c_void;
 
 use super::consts::*;
 use super::context::{ds_object_id, heap_data, GlAttachment, GlContext, CAP_COLOR_ATTACHMENTS, CAP_MIP_LEVELS};
+use super::draw;
 use super::framebuffer::{
     self, attached_samples, attachment_storage, check_status, loc_pitch, mem_at, mem_at_mut, quantise_unorm,
     renderbuffer_bits, renderbuffer_surf_format, texture_bits, AttachmentBits, ColorKind, MemLoc,
@@ -75,8 +78,9 @@ use super::framebuffer::{
 use super::types::*;
 use crate::backend::{
     self, gles_surf_bytes_per_pixel, gles_surf_int_layout, GLES_SURF_R16F, GLES_SURF_R32F, GLES_SURF_RGB10_A2,
-    GLES_SURF_RGB565, GLES_SURF_RGBA16F, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888, GLES_TEXFMT_R16F,
-    GLES_TEXFMT_R32F, GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8,
+    GLES_SURF_RGB565, GLES_SURF_RGBA16F, GLES_SURF_RGBA32F, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888,
+    GLES_TEXFMT_R16F, GLES_TEXFMT_R32F, GLES_TEXFMT_RGB10A2, GLES_TEXFMT_RGBA16F, GLES_TEXFMT_RGBA32F,
+    GLES_TEXFMT_RGBA8, GLES_TEXFMT_SRGB8_A8,
 };
 use crate::osal::{self, OsalGpuMem, OSAL_MEM_DATA};
 use crate::util::Global;
@@ -178,6 +182,9 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
                 GLES_TEXFMT_RGBA16F => GLES_SURF_RGBA16F,
                 GLES_TEXFMT_R16F => GLES_SURF_R16F,
                 GLES_TEXFMT_R32F => GLES_SURF_R32F,
+                /* four floats a texel, where RGBA32F is its own class
+                 * (RG32F is held in it too, its blue and alpha absent) */
+                GLES_TEXFMT_RGBA32F => GLES_SURF_RGBA32F,
                 GLES_TEXFMT_SRGB8_A8 => GLES_SURF_SRGB8_A8,
                 /* the class of the 10/10/10/2 word, where GL_RGB10_A2 is its
                  * own surface (`framebuffer::rgb10a2_texture_surface`); a
@@ -203,8 +210,36 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
             if bits.rgba == [0; 4] {
                 return None; /* a depth or stencil renderbuffer */
             }
-            (surf, bits, surf == GLES_SURF_RGBA8888 && backend::rt_rgba8888_is_bgra(), false, None)
+            (
+                surf,
+                bits,
+                (surf == GLES_SURF_RGBA8888 || surf == GLES_SURF_SRGB8_A8) && backend::rt_rgba8888_is_bgra(),
+                false,
+                None,
+            )
         }
+    };
+    /* the format the application gave a texture, not the one it is stored in
+     * (RGB8 and RGBA4 are held as RGBA8): the multisample rule compares the
+     * application-level formats (Mesa compatible_resolve_formats, which looks
+     * at the renderbuffer's InternalFormat, not its Mesa format) */
+    let internalformat = match (a.type_, tex) {
+        (GL_TEXTURE, _) => c
+            .texture_ref(a.name)
+            .filter(|t| t.texfmt == GLES_TEXFMT_RGBA8)
+            .and_then(|t| {
+                super::es3_formats::by_index(t.es3_fmt).map(|e| e.internalformat).or(match (t.format, t.type_) {
+                    /* the packed upload types name the sized format of
+                     * the unsized internal formats (ES 3.0 table 3.3) */
+                    (GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4) => Some(GL_RGBA4),
+                    (GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1) => Some(GL_RGB5_A1),
+                    (GL_RGB, GL_UNSIGNED_SHORT_5_6_5) => Some(GL_RGB565),
+                    (GL_RGB, _) => Some(GL_RGB8),
+                    _ => None,
+                })
+            })
+            .unwrap_or(s.internalformat),
+        _ => s.internalformat,
     };
     let kind = match bits.component_type {
         GL_INT => ColorKind::Int,
@@ -224,7 +259,7 @@ fn attachment_image(c: &GlContext, a: &GlAttachment) -> Option<Image> {
         flip: false,
         kind,
         bits: bits.rgba,
-        internalformat: s.internalformat,
+        internalformat,
         tex,
     })
 }
@@ -602,6 +637,9 @@ fn decode_float(img: &Image, raw: &[u8; 16]) -> [f32; 4] {
         GLES_SURF_RGBA16F => [half(0), half(2), half(4), half(6)],
         GLES_SURF_R16F => [half(0), 0.0, 0.0, 1.0],
         GLES_SURF_R32F => [f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]), 0.0, 0.0, 1.0],
+        GLES_SURF_RGBA32F => core::array::from_fn(|ch| {
+            f32::from_le_bytes([raw[4 * ch], raw[4 * ch + 1], raw[4 * ch + 2], raw[4 * ch + 3]])
+        }),
         GLES_SURF_RGB10_A2 => {
             let w = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
             let c = |s: u32, max: f32| ((w >> s) & if max > 3.0 { 0x3ff } else { 3 }) as f32 / max;
@@ -664,6 +702,11 @@ fn encode_float(img: &Image, mut v: [f32; 4], raw: &mut [u8; 16]) {
         }
         GLES_SURF_R16F => half(raw, 0, v[0]),
         GLES_SURF_R32F => raw[..4].copy_from_slice(&v[0].to_le_bytes()),
+        GLES_SURF_RGBA32F => {
+            for (ch, &x) in v.iter().enumerate() {
+                raw[4 * ch..4 * ch + 4].copy_from_slice(&x.to_le_bytes());
+            }
+        }
         GLES_SURF_RGB10_A2 => {
             /* round(clamp(v) * (2^b - 1)); NaN clamps through and casts to 0 */
             let q = |x: f32, max: f32| (x.clamp(0.0, 1.0) * max + 0.5) as u32;
@@ -1066,6 +1109,60 @@ fn dst_writable(job: &DepthCopy) -> bool {
     }
 }
 
+/// A destination plane that `dst_writable` refuses because no frame has drawn
+/// into it yet (dEQP-GLES3 fbo.msaa's `resolveFbo`: its depth/stencil
+/// renderbuffer is new). Its contents are undefined, so the GL core clears it
+/// over the whole plane to depth 1.0 and stencil 0 by an ordinary internal
+/// clear of the draw framebuffer (msaa-ds-design Option B). The clear goes out
+/// as a draw that carries the plane's `depth_id`/`stencil_id`, so the back end
+/// records a buffer for it and the probe can then answer 0. The GL core keeps
+/// no record of which planes were drawn, so the probe's answer 1 is the sign.
+/// No scissor, every depth and stencil bit, no colour; the application's
+/// scissor, masks and clear values are put back afterwards, and only the
+/// refused planes are cleared. False when the GPU's work was lost.
+fn clear_undrawn_dst(c: &mut GlContext, copies: &[Option<DepthCopy>; 2]) -> bool {
+    let unheld = |plane: u32| {
+        copies.iter().flatten().any(|j| j.plane == plane && !matches!(j.dst, PlaneDst::Texels(_)) && !dst_writable(j))
+    };
+    let (depth, stencil) = (unheld(backend::DS_PLANE_DEPTH), unheld(backend::DS_PLANE_STENCIL));
+    if !depth && !stencil {
+        return true;
+    }
+    let saved = (
+        c.scissor_test,
+        c.depth_mask,
+        c.stencil_writemask,
+        c.stencil_back_writemask,
+        c.color_writemask,
+        c.clear_depth,
+        c.clear_stencil,
+        c.rasterizer_discard,
+    );
+    (c.scissor_test, c.depth_mask, c.stencil_writemask, c.stencil_back_writemask) = (false, true, 0xff, 0xff);
+    (c.color_writemask, c.clear_depth, c.clear_stencil, c.rasterizer_discard) = ([0.0; 4], 1.0, 0, false);
+    /* recorded as glClear(DEPTH | STENCIL) would record it, then carried out
+     * by the flush gpu_idle_for_cpu starts with */
+    let pc = draw::pending_clear_for(c);
+    if depth {
+        (pc.depth, pc.depth_value) = (true, c.clear_depth);
+    }
+    if stencil {
+        (pc.stencil, pc.stencil_value) = (true, (c.clear_stencil & 0xff) as u8);
+    }
+    let idle = framebuffer::gpu_idle_for_cpu(c);
+    (
+        c.scissor_test,
+        c.depth_mask,
+        c.stencil_writemask,
+        c.stencil_back_writemask,
+        c.color_writemask,
+        c.clear_depth,
+        c.clear_stencil,
+        c.rasterizer_discard,
+    ) = saved;
+    idle
+}
+
 /// Copy the plane of `job` from its source (cut to `src_rect`) into its
 /// destination (cut to `dst_rect` and the scissor), NEAREST: the colour
 /// path's mapping, the value as it is. False when the source could not be
@@ -1278,8 +1375,16 @@ pub(super) fn blit_framebuffer(c: &mut GlContext, k: Corners, mut mask: GLbitfie
             }
         }
     }
-    let src = read_image(c, read);
-    let (dsts, ndst) = draw_images(c);
+    /* each image is cut to its framebuffer's size, the smallest of its
+     * attachments (`framebuffer::fb_extent`); the pitch stays the image's */
+    let src = read_image(c, read).map(|mut s| {
+        (s.w, s.h) = framebuffer::clip_to_extent(c, read, s.w, s.h);
+        s
+    });
+    let (mut dsts, ndst) = draw_images(c);
+    for d in dsts.iter_mut().flatten() {
+        (d.w, d.h) = framebuffer::clip_to_extent(c, draw, d.w, d.h);
+    }
     /* what the GL core cannot copy, refused after every check below */
     let mut refused = 0u8;
     /* an integer image the GL core has no copy for is refused by name, never
@@ -1414,8 +1519,12 @@ pub(super) fn blit_framebuffer(c: &mut GlContext, k: Corners, mut mask: GLbitfie
     if !framebuffer::gpu_idle_for_cpu(c) {
         return;
     }
-    /* a destination plane the back end cannot write is refused before
-     * anything (the colour too) is copied */
+    /* a destination plane no frame has drawn into is cleared first; one the
+     * back end still cannot write is refused before anything (the colour
+     * too) is copied */
+    if !clear_undrawn_dst(c, &copies) {
+        return;
+    }
     if !copies.iter().flatten().all(dst_writable) {
         refuse_ds(c, REFUSED_DS_UNHELD);
         return;
@@ -1854,6 +1963,10 @@ mod tests {
     /// copies its bytes as RGBA8, as before: to an RGBA8 renderbuffer, and
     /// texture to texture, NEAREST and LINEAR.
     #[test]
+    #[cfg_attr(
+        feature = "gpu-mali",
+        ignore = "Mali: no ES 3.0 texture class is sampled yet (mali::backend::SAMPLED_TEXFMTS is 0), so this format is GL_INVALID_OPERATION"
+    )]
     fn rgb10a2_texture_without_a_class_blits_as_rgba8() {
         let gl = TestGl::new(8, 8);
         if rgb10a2_class() {

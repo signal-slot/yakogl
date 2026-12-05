@@ -1,0 +1,3 @@
+SPDX-License-Identifier: Apache-2.0
+SPDX-FileCopyrightText: Signal Slot, Inc.
+A vertex shader in the shape of dEQP-GLES2.functional.shaders.random.exponential.vertex.99 (sqrt of an exp2) with the exponent an attribute and a uniform instead of a constant product; written for the general branch of the vertex walk's fsqrt(exp2) rewrite.

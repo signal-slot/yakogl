@@ -2,6 +2,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali (Valhall, v10): the dEQP-GLES2 "integer or boolean value" refusals, Mesa 26.2.1, and a lowering plan
 
+> Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01861b0`, `93bca01`, `3d4ccccd`, `2a662a66`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
 Plan #377, item study-intval (issue #20; stage 5, issue #7). A study: nothing
 under `src/` or `tools/` changed and no reference was made. It covers the
 refusal `Valhall: an integer or boolean value is not lowered yet`
@@ -1045,3 +1047,281 @@ refusals at de2f2c10, before the later lowerings moved some of them.
 - `||` of two fp32 compares (`FCMP_OR.f32` with a third source) and `&&`
   of two 32-bit integer compares outside `all()` are not taken: no
   reference.
+
+## 10. The fragment `&&` / `||`, an int's `-1`, and the uniform `bool(float)` (report-draft-2), done
+
+Plan #377 item report-draft-2 (HOST-ONLY). It redoes the read-only spike
+spike-intval-rest2, first at b6280bdd and again at 9c29a448, past plan
+#367's BOOL_AND (`Fs::and16`, `resized_and_order`,
+`docs/notes/mali-bool-and.md`). The tip already held M1 of
+`docs/notes/mali-intval-rest-lowering.md` (`!=` and `bool()` of run-time
+ints), which took part of that spike's result. This text is the third
+round, on f018180f. By then plan #402's lower-fsint (4289bd9d) had taken
+the decrements' `iadd(x, -1)` (its own `Iadd` arm), and `mask_op`'s
+widening of a 32-bit mask first (`I2i32`, `deqp_fsint_conv_vec2_ivec2_to_
+bvec4`). This round keeps both and adds only the forms below that main
+did not have yet. All the changes are in
+`nir_fs.rs` (`Fs::int_lane`, `Fs::and16`, `Fs::mask_op`,
+`resized_and_order`). Each step
+takes Mesa's form from the `deqp_intval3/4/5_*` references
+(`mali-intval-rest-lowering.md` sections 4.4, 7 and 12):
+
+- **`||` of two fp16 compares** (M2): `Fs::logic_masks`. With the
+  constant first, `flt(c, a) | flt(c, b)` is `flt(c, fmax(a, b))`; with
+  it second, `flt(fmin(a, b), c)`, the mirror of `Fs::and_masks`. The `&&`
+  forms (the shared first operand's `fmin`, two `==` / `!=` left a plain
+  16-bit `iand`) were taken by plan #367's lower-train-2 (a27396fa) in
+  BOOL_AND's `Fs::and16` and `Fs::and_masks` before this landed, so this
+  step adds none of its own. Of two 32-bit booleans (int compares, bool
+  words), `&&` / `||` is a 32-bit `iand` / `ior`, which `va_fuse_cmp`
+  makes the `ICMP_AND` accumulator or `LSHIFT_AND.i32`.
+- **A 16-bit mask `&&` a 32-bit compare of two ints**:
+  `LSHIFT_AND.v2i16 r0, m16.h00, 0x0.b00, m32` (`deqp_intval5_mask1632`).
+  Its two compares are in the order BOOL_AND's `resized_and_order` gives
+  a 16-bit `iand` of a 16-bit and a 32-bit fp compare (the 32-bit one
+  first: `pan_nir_lower_bool_to_bitsize`'s `i2i16` keeps the compile's
+  `nir_move_comparisons` from moving it); that function now takes a
+  32-bit `icmp` in that place too. A 32-bit side of another kind (a compare of booleans,
+  a bool word) and the `||` of the mix are still refused.
+  `deqp_fsint_conv_*_to_bvec*` would compile with other words than
+  Mesa's, so they stay refused. The unit test's gap probe is now the `||`.
+- **`!=` / `==` of two bool uniforms' words**: `ICMP_OR.u32.ne.m1` of the
+  two words.
+- **`inot(fneu)` is `feq`, and the reverse**, for a 16-bit mask
+  (`reslib_func_bool_fs`), but not when another fp16 compare reads another
+  lane of the same varying load (`Fs::cmp16_other_lane`). There Mesa keeps
+  the `fneu` and its `inot` (`deqp_fsintres_fn_arr_bool`'s `!bvec4(v)`
+  lanes: `FCMP_OR.v2f16.ne.m1`, then `LSHIFT_OR.v2i16 .not`). With the fold,
+  that reference would compile with other words than Mesa's, so it stays
+  refused.
+- **A constant is an int operand**. The `~0` of `in0 - 1` is no boolean,
+  so it becomes `IADD_IMM.i32 #0xFFFFFFFF` (pre- and post-decrement; plan
+  #402's arm now draws those first).
+  `imul(a, -1)` is `ineg(a)` and `imul(a, 1)` is `a` (`ISUB.s32 0, a`,
+  `reslib_inout_int_fs`).
+- **`bool(uniform float)`** of a mediump shader is the fp16 compare of the
+  uniform's lane (`FCMP_OR.v2f16.ne.f1 r0, u2.w0.h00`, `rsg_sconv72_fs`).
+
+Byte-equal now, with their `#[ignore]` dropped
+(`deqp_intval3_opfs_logical_and_bool` was already, by plan #367; the
+decrements of `deqp_intval3` and `deqp_fsint`, by plan #402):
+
+- `deqp_intval3`: `reslib_func_bool_fs`, `reslib_inout_int_fs`,
+  `rsg_sconv72_fs`.
+- `deqp_intval4`: `and_icmp_fs`, `logical_or_fs`.
+- `deqp_intval5`: `mask1632`.
+- `deqp_fsintres` (plan #387's references, `mali-fsintres-lowering.md`):
+  `fn_arr_int` (form B: `imul(a, -1)`) and `inter_96` (form I).
+
+Ignored across intval3, intval4 and intval5: 40 before this round, 34
+after; in fsintres 11 before, 9 after.
+
+These moved to a later refusal and were re-pinned:
+
+- To control flow: intval3 `rsg_cond12_fs`; intrnd
+  `bool_uniform_select_comb`.
+- Past the `if` that BOOL_AND's `walk_if16` flattens: intval3
+  `cond_complex_fs` stays at the integer text, now at the `b2f` of `RES &&
+  isOk(..)`'s select of two masks. (gm2_ideas_2 and gm2_ideas_3 had
+  already moved by plan #367: `tests/mali_int_value_ideas.rs`.)
+- To arithmetic: intval3 `idx_tmp_vec3_dynwrite_fs`; fsintres
+  `idx_float_dyn_dyn`, `idx_mat4_dyn_static`, `idx_vec2_static_loop`,
+  `idx_vec4_dyn_dyn`, `idx_vec4_dyn_loop` (form A, past the index
+  compares: the selects of the dynamic write). `rsg_exp76_fs`,
+  `trunc_atan_fs` and `rnd_trig93` were already there (plan #402).
+- To control flow: fsintres `inter_85` (form K).
+- To the gl_FragColor lane text: intval4 `uni_bool_and_or_fs`; intval5
+  `c_bool3`, `c_bool_not`, `c_int3`, `c_int_two`; intrnd `trunc_lane_fs`.
+  These need fclane's `float(mask32) * varying` form, with `v_vtxOut`
+  folded by the link.
+
+`tools/mali/corpus-verdicts.txt` does not move (265 ok before and after;
+BOOL_AND had already moved `cond_complex.frag`, `loop_full.frag` and
+`tri_discard.frag`), nor does `tests/fixtures/mali_glmark2_verdicts.txt`
+(plan #367 had already moved ideas fs 1aca and c565 past the integer
+text).
+
+Not taken here:
+
+- The integer select (`deqp_intval4_sel_int_fs`, `sel_ivec2_fs`: M4,
+  `CSEL.u32.eq` of the widened mask). With a 32-bit `bcsel` of the int arms,
+  the colour path (`int_colour16`) still refuses the fp16 compare of a
+  varying lane, and letting that through reaches a `Defect(IrIndex)`.
+- `step`, `cond_compound_fs`, `reslib_const_int_vs` (the link's constant
+  varying), `rsg_swizzle12_fs` (a uniform form), `light_amount_0_16`
+  (UBO), `bvec4_cmp_fs` (IrIndex), and the colour-lane references.
+
+## 11. The fragment `step`'s `b2f` of fp32 compares, and `isOk` of a constant varying (lower-intval-fs-rest), done
+
+Plan #377 item lower-intval-fs-rest (HOST-ONLY, at ad99d0d2). It takes
+two of the three fragment shapes spike-intval-fs-rest measured at
+349f989f (`b2f(compare) * const`, 27 cases; the link's constant varying
+in an int compare, 9; the 16/32-bit mask mix in `bvecN`, 8). No new
+reference was needed: the existing `deqp_intval3_*`, `deqp_fsint2_*`,
+`deqp_mixres_*` and `deqp_cfold2_*` ones are the byte-equal targets. All
+the changes are in `nir_fs.rs`:
+
+- **`b2f` of an fp32 compare of two varyings' lanes** (`Fs::int_lane`'s
+  `B2f` and `Bnot` arms on `Fs::varying_fcmp32`). Of a highp `step(edge,
+  x)` beside the mediump colour, the front end's `b2f(!(x < edge))` folds
+  its `inot` into `fge` (`Fs::inverse_compare`), and `f2fmp(b2f32(c))` is
+  `b2f16(c)` (nir_opt_algebraic.py:1980): `FCMP_OR.f32.ge.m1`, then
+  `MUX.v2i16 r, 0x0, 0x3C000000.h11, m.h00` per lane, the form the lowp
+  scalar `step` already had. The highp local that holds it
+  (`highp vec3 res`) is no fp32 value meeting a fp16 one
+  (`highp_locals_copy`'s island now takes the `b2f`).
+- **The link of those varyings** (`kept_whole`, `hp_compares_only`). A
+  highp varying read only by `step`'s lane-by-lane compares (GLSL's
+  builtin compares each lane, builtin_functions.cpp `_step`) keeps only
+  the lanes read: `.v3` stores in the vertex shader, the six lanes packed
+  in a `.v4` and a `.v2` slot. A vector compare (`greaterThan`, a lane of
+  one IR instruction that no `Bnot` reads) still keeps the varying whole,
+  as deqp_mixprec4_gt_vec2 and deqp_irindex_load_vec3_cmp measure.
+- **The load order** (`compare_slot_rank`). When only such compares read
+  the varyings and two slots have the same first read, the slot the first
+  compare reads first is loaded first (`nir_opt_move`: slot 1's
+  `v_in1.y` of `v_in1.y >= v_in0.z`, `LD_VAR_BUF_IMM ... .v2 ... index:0x10`
+  before slot 0).
+- **The colour pairs of such a `b2f`** (`vectorise`). Two of them in one
+  word: each compare and `MUX` alone, the word packed (`MKVEC.v2i16 r0,
+  r0^.h0, r1^.h0`). A constant then one, as a word or as an operation's
+  operand: `MKVEC.v2i16 r1, 0x0.h0, r1^.h0` (the lowp `step(v_in0.wy,
+  v_in1.yx)`, whose `w` and `y` lanes pair no way, so each compare is
+  fp32). Where Mesa's `nir_opt_vectorize` would pair the two lanes' compares
+  (`step(v_in0.z, v_in1.yx)`: one scalar operand, one aligned pair) Mesa
+  keeps one `FCMP_OR.v2f16.ge.f1` (`fp16_cmp_pairs`), which these nodes do
+  not draw: that colour stays refused with the gl_FragColor lane text.
+- **`isOk` of the link's constant varying** (`and_fcmp32`, the compare
+  arm's integer operand). `a + 0.5` of the constant `v_out0` folds to one
+  fp32 constant read through the local `atemp`; the `&&` of `float(b) <=
+  c` and `c <= float(b + 1)` has the one constant in opposite places, which
+  no rule of nir_opt_algebraic.py rewrites: `FCMP_OR.f32.ge.m1 r1, r1^,
+  u2.w1, 0x0`, then `FCMP_AND.f32.ge.m1 r0, u2.w1, r0^, r1^`.
+
+Byte-equal now, with their `#[ignore]` dropped:
+
+- `deqp_intval3`: `opfs_step_vec3_highp` (`step.highp_*`, 7 cases in
+  `mali-deqp-intval3.md` section 2), `reslib_const_int_vs`
+  (`constants.int_0..4_vertex`, `constant_expressions.trivial.int_vertex`,
+  6 cases there).
+- `deqp_fsint2`: `step_lowp_vec2`.
+- `deqp_mixres`: `hp_step` (its pin was the mixed-precision text).
+- `deqp_cfold2`: `const_other_iabs` (the same `isOk` of a folded
+  constant).
+
+The case counts are those of the shapes' rows in the earlier measures;
+this item ran no new HOST-ONLY dEQP measure. Ignored across intval3,
+intval4 and intval5: 34 before this item, 32 after.
+
+`tools/mali/corpus-verdicts.txt` and `tests/fixtures/mali_glmark2_verdicts.txt`
+do not move (`mali_glmark2_corpus` on a corpus generated from
+`$GLMARK2_SRC`: 52 of 69 shaders compile, 23 of 33 scenes compile-clean,
+no verdict changed).
+
+Left (the integer/boolean text, or the colour lanes past it):
+
+- `step` of a scalar edge and an aligned pair at mediump
+  (`deqp_intval3_opfs_step_float_vec2_mediump`, `step.mediump_float_vec*`):
+  the two-lane `FCMP_OR.v2f16.ge.f1` whose halves two colour words read.
+- The 16/32-bit mask mix in `bvecN` (`deqp_fsint_conv_bool_float_int_to_bvec3`,
+  `deqp_fsintres_vcomb_int_bool_bvec2`), `cond_complex_fs`,
+  `cond_compound_fs`, `deqp_intrnd_int_uniform_lanes_fs` and
+  `deqp_fsintres_fn_arr_bool`, as section 10 left them.
+- fclane's `float(mask32) * varying` colour lanes (the 22 intval4/intval5
+  references of report-draft-2).
+
+## 12. The `uniform_api` sub-shapes (lower-intval-uniapi): one vertex chain lowered, the references' state
+
+Plan #377 item lower-intval-uniapi (HOST-ONLY, at 543777a5, time-boxed).
+families-refresh-5 counted two new intval shapes, `float_compare` (75) and
+`bvec_relational` (58); spike-intval-uniapi corrected them (41
+`float_compare`, all `uniform_api` vertex texture chains; 0
+`bvec_relational`) and ref-intval-uniapi (261a751e) made four references,
+`deqp_intval_uniapi_{texmixed,mixvec,mixm16,mixm16odd}`. `texchain` could
+not be drawn. `tests/mali_deqp_intval_uniapi.rs` compares all six
+`deqp_intval_uniapi_*` references (the two `bool_*` ones of section 8 are
+byte-equal as before).
+
+### Where they refuse
+
+All four refused in the vertex shader at one site, `vs_chain_step`
+(nir.rs): the statement chain `v_vtxOut *= compare_T(..)` whose factors no
+model takes (`model` and `boolean` both empty) turns pairwise, and a
+pairwise chain of more than three factors, or one with a vector's `==`, is
+the integer/boolean refusal.
+
+| Reference | Case (`uniform_api.`) | Why no model takes the chain |
+|---|---|---|
+| `mixm16odd` | `random.74` | a struct's mediump `mat3` member (`Nir::members16`) beside boolean leaves: the boolean model was shut for every such chain |
+| `mixm16` | `random.8` | the same, in a chain of 13 factors (`mat2` and `mat3` members, `ivecN` and `bvecN` compares) |
+| `texmixed` | `random.51` | `compare_vec4(textureCube(..), ..)`: the texture's lanes are no fp16 compare of a uniform (`vs_model_ok`) |
+| `mixvec` | `random.41` | the same, beside `bvecN`/`ivec2` compares and a `mat4` member |
+
+### What was lowered
+
+`mixm16odd`'s vertex shader. Its chain is four factors: a float's compare
+(`Mask::Cmp16`), a bool word's `== false` (`Mask::Neg` of a uniform word),
+the product of the `mat3` member's nine compares (`Mask::Cmp16` of an
+`ExprProd`) and `ivec3 == ivec3(0)` (`Mask::Zero`). `vs_model_mixed`
+already builds it in Mesa's order, with the member's words narrowed and
+paired by load pieces (`pair_narrowings`, lower-vsuniarr2-struct); only the
+guard `!vs.members16` kept it out. The guard now lets exactly this
+arrangement through (`vs_member16_measured`: four leaves of these kinds in
+this order, `simple == 0b1011`, `nested == 0b0100`, one compare constant).
+The position and varying programs, their facts and FAU words are byte-equal
+to Mesa 26.2.1's drm-shim draw of the same shaders,
+`deqp_vsuniarr2_struct_nested` (35 words of varying program:
+`V2F32_TO_V2F16` of the member's word pairs, the `FMAX.v2f16` tree, one
+`FCMP_OR.v2f16.lt.m1`, `LSHIFT_OR.i32 .. u11.w0.not`, the `CSEL.u32.gt`
+pair and `ICMP_OR.u32.eq.m1` of the `ivec3`, three `LSHIFT_AND.i32`).
+`mixm16odd_vertex_matches_shim` holds it. Lifting the guard for every chain
+is not safe: `mixm16`'s 13 factors then end in the back end's `IrIndex`
+defect, so every other arrangement beside a matrix member stays refused
+with the integer/boolean text.
+
+The pair still refuses, now in the fragment shader with the gl_FragColor
+lane text: `Fs::mix_product` builds no product of more than two masks when
+one is a bool word's `inot` (`compare_bool(u, false)`; nir_fs.rs, "With
+more masks it pairs otherwise"). The pins of `deqp_vsuniarr2_struct_nested`
+(tests/mali_deqp_vsuniarr2.rs) and `uniapi_mixm16odd`
+(tests/mali_deqp_intval.rs) moved to that text.
+
+### The two pan_shc references are fp32 programs
+
+`mixm16` and `mixm16odd` were made with `--instrument pan_shc`. pan_shc's
+SPIR-V path has no lower_precision (`tools/mali/deqp_ref.sh`'s header; the
+default instrument for a mediump shader is the shim for that reason), and
+both shaders are mediump: the references are fp32 programs (`mixm16odd`'s
+varying program: 25 words, `FCMP_OR.f32.lt.m1 r1, u6.w1.abs, r0, 0x0`
+against the fp32 constant `3d4ccccd`), not what Mesa's GL path compiles
+(35 words at fp16 against the pair `2a662a66`, the drm-shim reference
+above). A compiler that is right for the GL path cannot be byte-equal to
+them. `mixm16odd_pan_shc_reference_is_fp32` holds the difference between
+the two references of the same shaders, so a remake on drm-shim shows up
+there. Both stay `#[ignore]`d; they need remaking on drm-shim before a
+lowering can be compared to them (`mixm16odd`'s remake would be
+`deqp_vsuniarr2_struct_nested`'s words).
+
+### Left
+
+- `mixm16odd` / `deqp_vsuniarr2_struct_nested`: the fragment shader's
+  product of four masks with a bool word's `inot` (36 words in the
+  drm-shim reference). Not the integer/boolean refusal any more.
+- `mixm16` (`random.8`): the 13-factor chain beside matrix members; needs
+  a drm-shim reference first, then `vs_model_mixed` with members among
+  more leaves (today: `IrIndex` when let through).
+- `texmixed`, `mixvec` and the 41 `float_compare` cases: a texture
+  look-up's lanes as fp16 compare leaves in a vertex chain. The
+  references' varying program draws the cube look-up with constant
+  coordinates in the vertex shader (`CUBEFACE1`, `CUBE_SSEL`,
+  `TEX_SINGLE .. cube.zero`) and joins its four compares into the chain's
+  `FMAX.v2f16` tree; past the chain the vertex texture forms (`TexVertex`)
+  gate them, and their fragment shaders refuse too (`texmixed`: the
+  gl_FragColor lane text; `mixvec`: a cube look-up through a sampler array
+  element other than the first).
+
+`tools/mali/corpus-verdicts.txt` and
+`tests/fixtures/mali_glmark2_verdicts.txt` do not move (`mali_glmark2_corpus`
+on a corpus generated from `$GLMARK2_SRC`: 60 of 69 shaders compile, 27 of
+33 scenes compile-clean, no verdict changed): no glmark2 shader has a
+struct's matrix member.
