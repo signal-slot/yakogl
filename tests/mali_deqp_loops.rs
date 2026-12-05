@@ -159,7 +159,7 @@ fn fs_uncond_break() {
 }
 
 #[test]
-#[ignore = "refused: a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside, (an indexed store in a kept loop; then a second, sequenced kept loop), lowered by lower-loops-2"]
+#[ignore = "refused: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) (the second, sequenced kept loop; the indexed store in the first is lowered by lower-loopundef)"]
 fn fs_vec_dyn() {
     mali_ref::assert_matches("deqp_loops_fs_vec_dyn");
 }
@@ -270,7 +270,7 @@ fn compiles(name: &str) {
 /// The first refusal of each reference at the tip, without the "Valhall: "
 /// prefix and the " is not lowered yet" suffix.
 const REFUSALS: &[(&str, &str)] = &[
-    ("deqp_loops_fs_vec_dyn", "a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside,"),
+    ("deqp_loops_fs_vec_dyn", "a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge)"),
     ("deqp_loops_vs_idx_dyn", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
     ("deqp_loops_vs_idx_static", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
 ];
