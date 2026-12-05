@@ -68,6 +68,38 @@ def load_board_of(here):
     return m.board_of
 
 
+BOARD_NAME = {"x2": "Armadillo-X2", "verdin": "Verdin i.MX8MP"}
+
+
+def entries_of(d):
+    """Entry ids ('e12') a slice directory recorded: results.tsv rows that are not dash placeholders."""
+    ents = set()
+    try:
+        with open(os.path.join(d, "results.tsv"), encoding="utf-8", errors="replace") as f:
+            for ln in f:
+                p = ln.rstrip("\n").split("\t")
+                if ln.startswith("#") or len(p) < 8 or all(x == "-" for x in p[2:8]) or not p[0].isdigit():
+                    continue
+                ents.add("e%s" % int(p[0]))
+    except OSError:
+        pass
+    return ents
+
+
+def board_label(ents, entry_boards, boards):
+    """'the Verdin i.MX8MP (e3, e7) and the Armadillo-X2 (e52)': the board of each entry's slice."""
+    by = {}
+    for e in ents:
+        bs = entry_boards.get(e) or (set(boards) if len(set(boards)) == 1 else {None})
+        for b in bs:
+            by.setdefault(b, []).append(e)
+    parts = []
+    for b in sorted(by, key=lambda b: (b is None, b != "verdin", b or "")):
+        es = ", ".join(sorted(by[b], key=lambda e: int(e[1:]) if e[1:].isdigit() else 1 << 30))
+        parts.append("the %s (%s)" % (BOARD_NAME[b], es) if b else "a board not named by --slices (%s)" % es)
+    return " and ".join(parts)
+
+
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -87,6 +119,10 @@ def main():
         board_of = load_board_of(here)
         boards = {d: board_of(d) for d in a.slices}
     x2 = "x2" in boards.values()
+    entry_boards = {}
+    for d, b in boards.items():
+        for e in entries_of(d):
+            entry_boards.setdefault(e, set()).add(b)
     records = ", ".join(os.path.basename(d.rstrip("/")) for d in a.slices) if x2 else ""
     if x2 and not (len(a.commit) >= 8 and all(c in "0123456789abcdef" for c in a.commit.lower())):
         print("imx8mp-gles3-issues: an Armadillo-X2 draft needs --commit with the 8-hex campaign commit",
@@ -184,7 +220,8 @@ def main():
             for e, o, c in sorted(rows, key=lambda r: (eidx(r[0]), r[2]))[:a.examples]:
                 print("  - `%s` (%s, %s)" % (c, e, o))
         if x2:
-            print("- Board: measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2")
+            print("- Board: measured on %s (i.MX 8M Plus, GC7000UL) with tools/board.sh"
+                  % board_label(ents, entry_boards, boards.values()))
             print("- Campaign commit: %s" % commit[:8])
             print("- Records: %s" % records)
         elif kind:
