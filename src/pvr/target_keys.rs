@@ -21,10 +21,11 @@ pub const REFUSE_SRGB: &str =
 pub const REFUSE_MIX_TARGETS: &str =
     "yakogl/pvr: draw refused: an integer colour attachment beside another colour attachment, past the draw buffers a mixed key carries";
 /// A layout past the pixel's four output registers that the mixed key does
-/// not spill (`shc_mixed_layout` gives none): every list of four targets
-/// that passes the registers (`target_key::spill_has_program`; the four-target
-/// spill waits for the budget lift, inv-mrt4-budget step 4). Every spill of
-/// two or three targets has a captured program.
+/// not spill (`shc_mixed_layout` gives none). Since the budget lift
+/// (inv-mrt4-budget step 4) every spill of two, three or four targets has a
+/// captured program (`target_key::spill_has_program`), so no list of
+/// per-target keys reaches this line; it stays for a layout a later table
+/// loses.
 pub const REFUSE_FOUR_REGISTERS: &str =
     "yakogl/pvr: draw refused: integer and other colour attachments past the pixel's four output registers";
 /// The list is not a mix (or a format has no per-target key): the line the
@@ -44,6 +45,26 @@ pub const REFUSE_MIX_BLEND: &str =
 /// colour mask.
 pub const REFUSE_MIX_MASK: &str =
     "yakogl/pvr: draw refused: a colour mask that keeps some channels with an integer colour attachment beside another (not built)";
+/// A colour clear (glClear or glClearBuffer, alone or fused into a draw) that
+/// names an attachment of a four-target mix which the layout spills to a
+/// tile buffer ([`draw_spilled_slots`]). The clear programs write output
+/// registers, and the end-of-tile program stores a spilled attachment from
+/// its tile buffer, which no clear fills: refused by name rather than
+/// stored with the pixels the tile buffer held.
+pub const REFUSE_SPILLED_CLEAR: &str =
+    "yakogl/pvr: clear refused: a colour attachment of four that is spilled to a tile buffer (not built)";
+
+/// The slots (bit `i`: draw buffer `i`) of a four-target mix that its layout
+/// spills to tile buffers (`ShcMixedLayout::spilled_slots`, the budget lift);
+/// 0 for every other list (fewer targets, not a mix, nothing spilled, or
+/// refused).
+pub fn draw_spilled_slots(d: &GlesDraw) -> u8 {
+    let Ok((keys, n)) = draw_target_keys(d) else { return 0 };
+    if n != SHC_MIXED_MAX_TARGETS || shc_blend_key_mixed(&keys[..n]).is_none() {
+        return 0;
+    }
+    shc_mixed_layout(&keys[..n]).map_or(0, |l| l.spilled_slots(n))
+}
 
 /// The dense per-target keys of draw buffers 0.. and how many are present.
 /// `Err` is the refusal line: a GL_NONE gap, an sRGB target, more than
@@ -181,14 +202,28 @@ mod tests {
         assert!(REFUSE_MIX_TARGETS.starts_with(REFUSE_NOT_A_MIX));
     }
 
-    /// A four-target list past the four registers keeps today's refusal: the
-    /// four-target spill is the budget lift's (inv-mrt4-budget step 4).
+    /// A four-target list past the four registers spills its last targets
+    /// to tile buffers (the budget lift, inv-mrt4-budget step 4): it has its
+    /// keys, a mix of them its mixed key, and the spilled slots are marked.
     #[test]
-    fn four_targets_past_four_registers_are_refused() {
+    fn four_targets_past_four_registers_spill() {
         let d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA8888, GLES_SURF_RGBA8888, GLES_SURF_RGBA16F]);
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS));
+        assert_eq!(draw_target_keys(&d).map(|l| l.1), Ok(4));
+        assert!(draw_mixed_key(&d).is_ok());
+        assert_eq!(draw_spilled_slots(&d), 0b1000);
         let d = draw(&[GLES_SURF_RGBA32UI, GLES_SURF_RGBA8888, GLES_SURF_R8UI, GLES_SURF_RGBA8888]);
-        assert_eq!(draw_mixed_key(&d), Err(REFUSE_FOUR_REGISTERS));
+        assert!(shc_blend_key_is_mixed(draw_mixed_key(&d).unwrap()));
+        assert_eq!(draw_spilled_slots(&d), 0b1110);
+        let d = draw(&[GLES_SURF_RGBA16F, GLES_SURF_RGBA16F, GLES_SURF_RGBA8888, GLES_SURF_RGBA8888]);
+        assert_eq!(draw_spilled_slots(&d), 0b1100);
+        /* one class everywhere: no mix, no spilled slots of a mix */
+        let d = draw(&[GLES_SURF_RGBA16F; 4]);
+        assert_eq!((draw_mixed_key(&d), draw_spilled_slots(&d)), (Err(REFUSE_NOT_A_MIX), 0));
+        /* within the registers, and three targets: nothing marked */
+        let d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA8888, GLES_SURF_RGBA8888, GLES_SURF_R8UI]);
+        assert_eq!(draw_spilled_slots(&d), 0);
+        let d = draw(&[GLES_SURF_RGBA32UI, GLES_SURF_R32I, GLES_SURF_R16I]);
+        assert_eq!(draw_spilled_slots(&d), 0);
     }
 
     #[test]

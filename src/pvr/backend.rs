@@ -5268,6 +5268,25 @@ fn mix_clear_refused(d: &GlesDraw, max_rt: u32) -> bool {
     })
 }
 
+/// Whether the colour clear of `d` is refused
+/// ([`super::target_keys::REFUSE_SPILLED_CLEAR`]): it writes some channel of
+/// an attachment (within `max_rt`) that the draw's four-target mix spills
+/// to a tile buffer ([`super::target_keys::draw_spilled_slots`]). A clear
+/// quad of the back end's own is not one.
+fn spilled_clear_refused(d: &GlesDraw, max_rt: u32) -> bool {
+    if !d.do_clear || d.clear_quad {
+        return false;
+    }
+    let spilled = super::target_keys::draw_spilled_slots(d);
+    if spilled == 0 {
+        return false;
+    }
+    let (slots, _) = clear_slots(d, max_rt);
+    let fmt = |i: usize| if i == 0 { d.target_format } else { d.targets[i].format };
+    (0..PVR_BACKEND_MAX_RT as usize)
+        .any(|i| slots & spilled & (1 << i) != 0 && clear_mask_of(fmt(i), d.clear_color_mask) != 0)
+}
+
 /// The frame slots (bit i: attachment i) a colour clear of `d` writes, and
 /// the slots `d` has (a slot with no target, a GL_NONE draw buffer, is not
 /// one), both within the `max_rt` attachments a frame keeps.
@@ -7686,8 +7705,9 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   stored to tile buffers 0.. and read back by the end-of-tile program of
 ///   that layout, as for one layout (R32I, R16I, RGBA32UI: `eot3_tb`; RGBA8
 ///   beside RGBA32UI: `eot2_tb1`; RGBA32UI before two others: `eot3_tb12`;
-///   four targets: `eot4_tb`, `eot4_tb2`, `eot4_tb3`, whose lists get a key
-///   with the budget lift, inv-mrt4-budget step 4). Four targets within the
+///   four targets: `eot4_tb`, `eot4_tb2`, `eot4_tb3`, whose lists have a key
+///   since the budget lift, inv-mrt4-budget step 4; a clear of a spilled
+///   one is refused, [`spilled_clear_refused`]). Four targets within the
 ///   registers (dEQP `fragment_out.random.24`, `.94`) are `eot4`'s.
 pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'static str> {
     use super::target_keys::*;
@@ -7847,6 +7867,15 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
      * drawn with lost samples. */
     if d.samples > 1 && d.targets[1..ntargets.max(1)].iter().any(|t| t.gpu != 0) {
         glog_once!("yakogl/pvr: draw refused: several colour attachments of a multisampled framebuffer (not built)");
+        return -util::ENOTSUP;
+    }
+    /* A colour clear that names an attachment a four-target mix spills to a
+     * tile buffer (the budget lift): the clear programs write output
+     * registers, which the end-of-tile emit does not read for it. Refused by
+     * name, the clear alone or fused into a draw, before any part of it is
+     * recorded, never stored with the tile buffer's stale pixels. */
+    if spilled_clear_refused(d, p.b.eot_pairs) {
+        glog_once!("{}", super::target_keys::REFUSE_SPILLED_CLEAR);
         return -util::ENOTSUP;
     }
     /* A colour clear of a mix under a mask that keeps some channels of an

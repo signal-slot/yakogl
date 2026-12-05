@@ -11,13 +11,16 @@
 //! bytes, one register. Three RGBA8 targets plus RG16F at attachment 3
 //! therefore overrun yakogl's four-register budget while they fit in Mesa.
 //!
-//! On this tip the framebuffer is GL_FRAMEBUFFER_UNSUPPORTED since item
-//! pvr-budget-fb (src/gl/framebuffer.rs `pvr_output_budget_ok`: five dwords
-//! do not fit the pixel's four output registers), and its draw and clear are
-//! refused as an incomplete framebuffer, nothing kicked. Before it the
-//! framebuffer was COMPLETE and the draw short (three PBE states, the kick's
-//! `num_rt` 3, attachment 3 not emitted). The `#[ignore]`d case states what
-//! Mesa's layout gives.
+//! From item pvr-budget-fb (src/gl/framebuffer.rs `pvr_output_budget_ok`:
+//! five dwords do not fit the pixel's four output registers) the framebuffer
+//! was GL_FRAMEBUFFER_UNSUPPORTED. Since the budget lift (plan #325 item
+//! mrt4-budget-lift) the list is a mix (RGBA8 beside RGBA16F's halves) and
+//! complete again: attachment 3 is spilled to a tile buffer and emitted from
+//! it (four PBE states), and a clear that names it is refused by name
+//! (`REFUSE_SPILLED_CLEAR`). Before pvr-budget-fb the framebuffer was
+//! COMPLETE and the draw short (three PBE states, the kick's `num_rt` 3,
+//! attachment 3 not emitted). The `#[ignore]`d case states what Mesa's
+//! layout gives (one register, no spill).
 //!
 //! Run: cargo test --test es3_mrt4_rg16f_pvr --features
 //! host-test,gpu-powervr,shaderc-online,test-knobs
@@ -765,12 +768,13 @@ fn fbo(formats: &[GLenum]) -> Fbo {
 /// The GL core hands RG16F over as four halves, which the back end places in
 /// two output registers; RGBA8 and every other one-register format take one.
 /// Register-only placement of [R, R, R, RG16F] overruns the four registers at
-/// the fourth target, so the framebuffer is UNSUPPORTED (item pvr-budget-fb).
+/// the fourth target (it was UNSUPPORTED from item pvr-budget-fb); since the
+/// budget lift the fourth target spills, so the framebuffer is complete.
 #[test]
 fn rg16f_at_attachment_3_is_placed_with_width_2() {
     let _g = rig();
     let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
-    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_UNSUPPORTED));
+    assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE));
     for a in 0..3 {
         assert_eq!(fb_target_format_n(ctx(), a), GLES_SURF_RGBA8888, "attachment {a}");
     }
@@ -790,17 +794,40 @@ fn rg16f_at_attachment_3_is_placed_with_width_2() {
     assert_eq!(l.output_regs, 4);
 }
 
-/// The draw is refused as an incomplete framebuffer
-/// (GL_INVALID_FRAMEBUFFER_OPERATION), nothing kicked. Before item
-/// pvr-budget-fb the framebuffer was COMPLETE and the draw short: three PBE
-/// states, `num_rt` 3, the fourth pair zero.
+/// Since the budget lift a draw (no clear) kicks four PBE states, 0-2 on
+/// registers 0-2 and attachment 3 from dword 0 of tile buffer 0
+/// (`source_pos` 0, `mrt_index` 3, `eot4_tb`). A draw after a glClear of
+/// every draw buffer is refused (the clear names the spilled attachment,
+/// `REFUSE_SPILLED_CLEAR`: GL_INVALID_OPERATION), nothing kicked. From item
+/// pvr-budget-fb until the lift both were GL_INVALID_FRAMEBUFFER_OPERATION;
+/// before it the draw was short: three PBE states, `num_rt` 3, the fourth
+/// pair zero.
 #[test]
-fn rg16f_at_attachment_3_is_not_drawn_today() {
+fn rg16f_at_attachment_3_is_drawn_from_a_tile_buffer() {
     let _g = rig();
     let f = fbo(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_RG16F]);
-    assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED);
-    assert_eq!(drawn(Class::Float).err(), Some(GL_INVALID_FRAMEBUFFER_OPERATION), "{:?}", logs());
+    assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE);
+    assert_eq!(drawn(Class::Float).err(), Some(GL_INVALID_OPERATION), "{:?}", logs());
     assert!(KICKS.lock().unwrap().is_empty(), "no kick: {:?}", logs());
+    EMITS.lock().unwrap().clear();
+    let prog = CLASSES.iter().position(|c| *c == Class::Float).unwrap();
+    // SAFETY: plain GL calls; POS is a static.
+    unsafe {
+        while glGetError() != GL_NO_ERROR {}
+        glUseProgram(PROGRAMS[prog]);
+        glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
+        glEnableVertexAttribArray(0);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
+        glFlush();
+    }
+    let kicks = KICKS.lock().unwrap().clone();
+    assert_eq!(kicks.len(), 1, "one kick: {:?}", logs());
+    assert_eq!(kicks[0].0, 4, "kick num_rt");
+    let emits: Vec<Emit> = EMITS.lock().unwrap()[0].chunks(2).map(|p| decode(p[1])).collect();
+    assert_eq!(&emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)], "PBE states 0-2");
+    assert_eq!((emits[3].source_pos, emits[3].mrt_index), (0, 3), "attachment 3 from its tile buffer");
+    assert_ne!(emits[3].packmode, PACKMODE_U8U8U8U8, "attachment 3 is packed as halves");
 }
 
 /// RG16F alone at attachment 0 works: complete, one PBE state, one target,
