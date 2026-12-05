@@ -845,8 +845,9 @@ pub struct FragmentOptions<'o> {
     pub arch: u32,
     /// What the link knows of the vertex shader.
     pub link: VaryingLink<'o>,
-    /// `key->fs.nr_cbufs_for_fragcolor`: the framebuffer's colour buffers
-    /// when the shader writes gl_FragColor (pan_shader.c:139-142).
+    /// The framebuffer's colour buffers, which `key->fs.nr_cbufs_for_fragcolor`
+    /// takes when the shader writes gl_FragColor (pan_shader.c:139-142,
+    /// :318-321); the pipeline leaves the key 0 otherwise.
     pub nr_cbufs_for_fragcolor: u32,
 }
 
@@ -928,8 +929,11 @@ pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions
         }
     };
     vs_state_tracker(&mut run, sh, opts.arch)?;
+    /* so->fragcolor_lowered (pan_shader.c:555-561): the shader writes
+     * gl_FragColor, which fs_driver_create lowers */
+    let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
     let info = fs_driver_create(&mut run, sh)?;
-    fs_compile(&mut run, sh, opts, layout.as_ref().map(|l| &l[..]))?;
+    fs_compile(&mut run, sh, opts, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
     Ok(info)
 }
 
@@ -1067,11 +1071,15 @@ fn fs_compile(
     run: &mut Run,
     sh: &mut Shader,
     opts: &FragmentOptions,
+    fragcolor_lowered: bool,
     varying_layout: Option<&[Option<VaryingSlot>]>,
 ) -> R<()> {
     /* panfrost_shader_compile clones the shader (pan_shader.c:105) */
     sh.clone_uses_order();
-    if opts.nr_cbufs_for_fragcolor != 0 {
+    /* key->fs.nr_cbufs_for_fragcolor is set only when gl_FragColor was
+     * lowered (panfrost_build_fs_key, pan_shader.c:318-321; the
+     * precompile, :490-491) */
+    if fragcolor_lowered && opts.nr_cbufs_for_fragcolor != 0 {
         run.pass(sh, "panfrost_nir_remove_fragcolor_stores", |sh| {
             io_fs::panfrost_nir_remove_fragcolor_stores(sh, opts.nr_cbufs_for_fragcolor)
         })?;
