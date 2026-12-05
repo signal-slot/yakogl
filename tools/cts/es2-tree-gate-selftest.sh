@@ -10,8 +10,12 @@
 # case that is not accepted, and an accepted one that passed instead; an
 # i.MX8MP selector form record (results.tsv and consoles) that passes, one
 # whose results.tsv disagrees with its console and one whose row has no
-# console; and a directory that is no record (exit 2). Each must give the exit
-# status and the fields named here.
+# console; and a directory that is no record (exit 2). The Armadillo-X2's own
+# tree (--board x2, records/x2/<YYYYMMDD-HHMM>-deqp-gles2-<sha8>, the 29 entries
+# of tools/cts/imx8mp-full-tree.txt, boot=uboot-mmc): a pass with its x2-own
+# line, one Fail, a missing entry, an entry from another commit, and a kexec-dev
+# tree refused (exit 2) that the plain gate still reads as before. Each must
+# give the exit status and the fields named here.
 set -u
 
 HERE=$(dirname "$0")
@@ -131,6 +135,76 @@ run "i.MX8MP row without a console: names not checkable, exit 1" 1 '^NotSupporte
 
 mkdir -p "$D/empty"
 run "no record: exit 2" 2 "$D/empty"
+
+# The Armadillo-X2's own tree: one image, the selector picks entry i of the 29 of imx8mp-full-tree.txt.
+# x2_rec DIR BOOT: e00 and e01 hold the mustpass cases and the accepted NotSupported ones, the
+# others one Pass each; every run directory has the meta.txt and INDEX.txt board.sh writes.
+X2N=$(grep -cvE '^[[:space:]]*(#|$)' "$HERE/imx8mp-full-tree.txt")
+x2_rec() {
+    local rec=$1 boot=$2 i n row=row commit=c0ffee12 d
+    [ "$boot" = kexec-dev ] && row=DEV
+    mkdir -p "$rec"
+    : > "$rec/tree.txt"
+    for i in $(seq 0 $((X2N - 1))); do
+        n=$(printf 'e%02d' "$i")
+        printf '%s	img.bin	%d	%s.x.%s.*\n' "$n" "$i" "$P" "$n" >> "$rec/tree.txt"
+        case $i in
+        0) row "$rec" "$n" "Pass $P.a.one" "Pass $P.a.two" ;;
+        1) row "$rec" "$n" "Pass $P.b.one" "Pass $P.b.two" "$NS1" "$NS2" ;;
+        *) row "$rec" "$n" "Pass $P.x.$n.one" ;;
+        esac
+        d=$rec/20261112-1200-$n-abcd1234
+        printf 'board=x2\nboot=%s\nname=%s\nimage=zephyr.bin\nimage_build=YAKOGL_SAMPLE_TREE=%s\n' "$boot" "$n" "$commit" > "$d/meta.txt"
+        printf 'board: x2\nboot: %s\nverdict: board.sh x2 %s rc=0 verdict=done boot=%s %s boot_verdict=ok result=legacy:summary resets=0 record=absent back_after=60s\n' \
+            "$boot" "$n" "$boot" "$row" > "$d/INDEX.txt"
+    done
+}
+# x2run NAME WANT_RC REGEX... DIR: run with --board x2 (the default table, imx8mp-full-tree.txt)
+x2run() {
+    local name=$1 want=$2 rec out rc pat
+    shift 2
+    rec=${!#}
+    out=$(python3 "$GATE" --board x2 --accepted "$D/accepted.txt" --mustpass "$D/mustpass.txt" "$rec" 2>&1)
+    rc=$?
+    if [ "$rc" != "$want" ]; then
+        bad "$name: exit $rc, wanted $want"
+        printf '%s\n' "$out" | sed 's/^/        /'
+        return
+    fi
+    for pat in "${@:1:$#-1}"; do
+        if ! grep -qE -- "$pat" <<<"$out"; then
+            bad "$name: no line matching '$pat'"
+            printf '%s\n' "$out" | sed 's/^/        /'
+            return
+        fi
+    done
+    ok "$name"
+}
+X2R=$D/x2pass/records/x2/20261203-1200-deqp-gles2-c0ffee12
+x2_rec "$X2R" uboot-mmc
+x2run "x2 own tree, uboot-mmc: exit 0, the x2-own line" 0 '^Fail 0$' '^NotSupported 2$' '^stage1: PASS$' \
+    "^x2-own: PASS records/x2/20261203-1200-deqp-gles2-c0ffee12/ boot=uboot-mmc commit=c0ffee12 entries $X2N/$X2N Fail 0 NotSupported 2\$" "$X2R"
+
+X2R=$D/x2fail/records/x2/20261203-1200-deqp-gles2-c0ffee12
+x2_rec "$X2R" uboot-mmc
+sed -i "s/deqp: Pass $P.x.e07.one/deqp: Fail $P.x.e07.one/" "$X2R"/*-e07-*/console.txt
+x2run "x2 own tree with one Fail: exit 1" 1 '^Fail 1$' '^stage1: FAIL \(.*Fail 1' '^x2-own: FAIL \(.*stage 1 FAIL' "$X2R"
+
+X2R=$D/x2missing/records/x2/20261203-1200-deqp-gles2-c0ffee12
+x2_rec "$X2R" uboot-mmc
+rm -r "$X2R"/*-e17-*
+x2run "x2 own tree with an entry missing: exit 1" 1 '^x2-own: FAIL \(1 entry missing: e17' "$X2R"
+
+X2R=$D/x2mixed/records/x2/20261203-1200-deqp-gles2-c0ffee12
+x2_rec "$X2R" uboot-mmc
+sed -i 's/YAKOGL_SAMPLE_TREE=c0ffee12/YAKOGL_SAMPLE_TREE=deadbeef/' "$X2R"/*-e20-*/meta.txt
+x2run "x2 own tree from two commits: exit 1" 1 '^stage1: PASS$' '^x2-own: FAIL \(not one image commit c0ffee12: c0ffee12 .*; deadbeef e20' "$X2R"
+
+X2R=$D/x2dev/records/x2/20261203-1200-deqp-gles2-c0ffee12
+x2_rec "$X2R" kexec-dev
+x2run "x2 kexec-dev tree refused: exit 2" 2 'development run, not a row' "$X2R"
+# the same tree without --board x2 (tools/board.sh x2 tally's call): stage 1 as before
+run "x2 kexec-dev tree, plain gate (board.sh x2 tally): unchanged, exit 0" 0 '^stage1: PASS$' "$X2R"
 
 echo "es2-tree-gate-selftest: $pass ok, $fail failed"
 [ "$fail" = 0 ]

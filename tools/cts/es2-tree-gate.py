@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Stage 1's five fields of a whole dEQP-GLES2 tree record, as one verdict.
 
-    tools/cts/es2-tree-gate.py [--accepted FILE] [--mustpass FILE] [--table FILE] RECORD_DIR
+    tools/cts/es2-tree-gate.py [--accepted FILE] [--mustpass FILE] [--table FILE] [--board x2] RECORD_DIR
 
 RECORD_DIR is a tree record as tools/cts/board-stage.sh <board> deqp writes it
 (records/<board>/deqp-<sha8>/): tree.txt (one row per image or table entry:
@@ -34,6 +34,24 @@ dEQP ended early, no lost lines, no fatal), every NotSupported case is in the ac
 that list is NotSupported (exactly the agreed set: 34 on 2026-11-12). Names of
 NotSupported cases come from consoles only; a record without them cannot pass.
 Exit status: 0 PASS, 1 FAIL, 2 the record is unreadable.
+
+--board x2 judges the Armadillo-X2's own whole tree, the support gate's
+condition 2 (issue #23138): RECORD_DIR is records/x2/<YYYYMMDD-HHMM>-deqp-gles2-<sha8>/
+as `tools/board.sh x2 tree tools/cts/imx8mp-full-tree.txt` writes it with
+BOARD_BOOT=uboot-mmc (Atmark's U-Boot starts the image from the eMMC). On top
+of stage 1 (--table defaults to tools/cts/imx8mp-full-tree.txt, 29 entries) it
+needs every table entry to have a run directory whose INDEX.txt verdict line
+("verdict: board.sh x2 <name> ... boot=<form> ...") names boot=uboot-mmc, and
+every entry's image to come from one commit, the record's <sha8> (the image's
+YAKOGL_SAMPLE_TREE in meta.txt image_build or INDEX.txt, else the console's
+"sample: build tree=" line; a -dirty tree is no row). A tree with a kexec-dev
+run (tools/board.sh x2's default boot) is refused with exit 2: a development
+run, not a row. After the stage 1 line it prints the line the RESULTS row cites,
+
+    x2-own: PASS records/x2/<dir>/ boot=uboot-mmc commit=<sha8> entries 29/29 Fail 0 NotSupported N
+
+or "x2-own: FAIL (<reasons>)". Without --board x2 nothing of this applies (the
+tally of tools/board.sh x2, kexec-dev trees included, is unchanged).
 """
 import argparse
 import fnmatch
@@ -45,10 +63,17 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 CRASH = ("Crash", "Timeout", "InternalError", "ResourceError")
 RUN_DIR = re.compile(r"^[0-9]{8}-[0-9]{4}-(.+)-([0-9a-f]{8}|probe)$")
+X2_BOOT = "uboot-mmc"  # the only boot form an X2 row comes from; kexec-dev is development (common-row.py the same)
+X2_REC = re.compile(r"^[0-9]{8}-[0-9]{4}-deqp-gles2-([0-9a-f]{8})$")
+X2_TABLE = os.path.join(HERE, "imx8mp-full-tree.txt")
 
 
 class Unreadable(Exception):
     pass
+
+
+class Refused(Exception):
+    """a record that can never be the X2's row (a kexec-dev tree); exit 2"""
 
 
 def load_tally():
@@ -236,22 +261,120 @@ def gate(rec, accepted, mustpass, table_rows, tally):
     return out, not reasons
 
 
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read(1 << 20)
+    except OSError:
+        return ""
+
+
+def run_facts(d):
+    """(verdict line or None, boot or None, commit or None, dirty) of one run directory"""
+    idx = read(os.path.join(d, "INDEX.txt"))
+    meta = read(os.path.join(d, "meta.txt"))
+    m = re.search(r"^verdict: (board\.sh .*)$", idx, re.M)
+    line = m.group(1) if m else None
+    b = re.search(r"\bboot=(\S+)", line) if line else None
+    boot = b.group(1) if b else None
+    commit, dirty = None, False
+    con = console_of(d)
+    for t, rx in ((meta, r"YAKOGL_SAMPLE_TREE=([0-9a-f]{7,40})(-dirty)?"),
+                  (idx, r"YAKOGL_SAMPLE_TREE=([0-9a-f]{7,40})(-dirty)?"),
+                  (read(con) if con else "", r": build tree=([0-9a-f]{7,40})(-dirty)?")):
+        c = re.search(rx, t)
+        if c:
+            commit, dirty = c.group(1)[:8], bool(c.group(2))
+            break
+    return line, boot, commit, dirty
+
+
+def x2_own(rec, rows, tally):
+    """the X2's own-tree conditions: (reasons, cite, commit); raises Refused for a kexec-dev tree"""
+    rec = os.path.abspath(rec.rstrip("/"))
+    base, parent = os.path.basename(rec), os.path.basename(os.path.dirname(rec))
+    m = X2_REC.match(base)
+    if parent != "x2" or not m:
+        raise Unreadable("%s: an X2 own tree is records/x2/<YYYYMMDD-HHMM>-deqp-gles2-<sha8>/" % rec)
+    sha8, cite = m.group(1), "records/x2/%s/" % base
+    reasons, dev, other, noline, commits, dirty, missing = [], [], [], [], {}, [], []
+    for name, _ in rows:
+        dirs = run_dirs(rec, name)
+        if not dirs:
+            missing.append(name)
+            continue
+        for d in dirs:
+            line, boot, _, _ = run_facts(d)
+            if line is None:
+                continue
+            if boot == "kexec-dev" or " DEV " in line:
+                dev.append(name)
+            elif boot != X2_BOOT:
+                other.append("%s boot=%s" % (name, boot))
+        run = pick_run(tally, dirs)
+        d = run[0] if run else dirs[-1]
+        line, _, commit, drt = run_facts(d)
+        if line is None:
+            noline.append(name)
+        if drt:
+            dirty.append(name)
+        commits.setdefault(commit or "none", []).append(name)
+    if dev:
+        raise Refused("%s: development run, not a row: entr%s %s booted by kexec-dev; only boot=%s "
+                      "(tools/board.sh x2 with BOARD_BOOT=%s) gives the Armadillo-X2's row"
+                      % (cite, "y" if len(set(dev)) == 1 else "ies", ", ".join(sorted(set(dev))[:6]), X2_BOOT, X2_BOOT))
+    if missing:
+        reasons.append("%d entr%s missing: %s" % (len(missing), "y" if len(missing) == 1 else "ies", ", ".join(missing[:6])))
+    if noline:
+        reasons.append("no board.sh verdict line (INDEX.txt): %s" % ", ".join(noline[:6]))
+    if other:
+        reasons.append("not boot=%s: %s" % (X2_BOOT, ", ".join(other[:6])))
+    if dirty:
+        reasons.append("image from a -dirty tree: %s" % ", ".join(dirty[:6]))
+    if len(commits) > 1 or (commits and next(iter(commits)) != sha8):
+        reasons.append("not one image commit %s: %s" % (sha8, "; ".join(
+            "%s %s" % (c, ",".join(n[:4]) + (",..." if len(n) > 4 else "")) for c, n in sorted(commits.items()))))
+    return reasons, cite, sha8
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("record")
     ap.add_argument("--accepted", default=os.path.join(HERE, "es2-accepted.txt"))
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles2-mustpass.txt"))
     ap.add_argument("--table", help="the board's full-tree table (imx8mp-full-tree.txt, pi4-full-tree.txt): "
-                    "the record must have one row per non-comment line")
+                    "the record must have one row per non-comment line (--board x2: imx8mp-full-tree.txt)")
+    ap.add_argument("--board", choices=["x2"], help="x2: the Armadillo-X2's own tree (uboot-mmc, one commit, "
+                    "every table entry); a kexec-dev tree is refused")
     a = ap.parse_args()
+    if a.board == "x2" and not a.table:
+        a.table = X2_TABLE
     try:
         if not os.path.isdir(a.record):
             raise Unreadable("%s is not a directory" % a.record)
         accepted = names_of(a.accepted, "--accepted")
         mustpass = names_of(a.mustpass, "--mustpass")
         table_rows = len(names_of(a.table, "--table")) if a.table else None
-        out, ok = gate(a.record, accepted, mustpass, table_rows, load_tally())
-    except (Unreadable, OSError) as e:
+        tally = load_tally()
+        x2 = None
+        if a.board == "x2":
+            rows = tree_rows(a.record)
+            if not rows:
+                raise Unreadable("%s: an X2 own tree needs its tree.txt" % a.record)
+            x2 = x2_own(a.record, rows, tally)
+        out, ok = gate(a.record, accepted, mustpass, table_rows, tally)
+        if x2 is not None:
+            reasons, cite, sha8 = x2
+            if not ok:
+                reasons = reasons + ["stage 1 FAIL"]
+            if reasons:
+                out.append("x2-own: FAIL (%s)" % "; ".join(reasons))
+            else:
+                n_ns = next(l for l in out if l.startswith("NotSupported ")).split()[1]
+                out.append("x2-own: PASS %s boot=%s commit=%s entries %d/%d Fail 0 NotSupported %s"
+                           % (cite, X2_BOOT, sha8, len(rows), table_rows, n_ns))
+            ok = ok and not reasons
+    except (Unreadable, Refused, OSError) as e:
         print("es2-tree-gate.py: %s" % e, file=sys.stderr)
         return 2
     print("\n".join(out))
