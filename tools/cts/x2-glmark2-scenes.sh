@@ -383,7 +383,7 @@ SELS=("" 0x1000 0x1001 0x1003)
 ytools() {
     local bin=${X2SC_YAKOGL_TOOLS:-${YAKOGL_TOOLS:-}}
     if [ -z "$bin" ]; then
-        (cd "$REPO" && cargo build -q -p yakogl-tools) >&2 || die "cannot build yakogl-tools"
+        (cd "$REPO" && timeout -k 30 "${X2SC_BUILD_TIMEOUT:-1500}" cargo build -q -p yakogl-tools) >&2 || die "cannot build yakogl-tools"
         bin=$(cd "$REPO" && cargo metadata --no-deps --format-version 1 2> /dev/null |
             sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')/debug/yakogl-tools
         [ -x "$bin" ] || die "no yakogl-tools binary at $bin"
@@ -397,7 +397,7 @@ build_image() {
     local scene=$1 b=$OUT/build/$1$DSUF mods
     mods=$("${X2SC_MODULES_SH:-$HERE/zephyr-modules.sh}" "$ZEPHYR_WS") || die "zephyr-modules.sh failed"
     mkdir -p "$OUT/build"
-    (cd "$ZEPHYR_WS" && "$WEST" build -p always -b "$ZBOARD" -d "$b" "$SRC/driver/samples/zephyr/glmark2" -- \
+    (cd "$ZEPHYR_WS" && timeout -k 30 "${X2SC_BUILD_TIMEOUT:-1500}" "$WEST" build -p always -b "$ZBOARD" -d "$b" "$SRC/driver/samples/zephyr/glmark2" -- \
         "-DZEPHYR_MODULES=$mods" "-DGLMARK2_SRC=$GLMARK2_SRC" \
         "-DCONFIG_GLMARK2_ARGS=\"-b $scene\"" ${CONFS[@]+"${CONFS[@]}"}) > "$b.log" 2>&1 < /dev/null ||
         die "build of $scene failed (see $b.log)" 4
@@ -422,8 +422,11 @@ run_one() {
     [ -n "$sel" ] && envc+=("SEL=$sel")
     local -a dry=()
     [ "$DRY" = 1 ] && dry=(--dry-run)
-    "${envc[@]}" "$BOARD_SH" ${dry[@]+"${dry[@]}"} x2 run "$IMG" "$logdir" "$name" < /dev/null > "$logdir/$name.out"
+    # board.sh's own worst case is about 45 min with LOCK_WAIT 300 (1500 s wait for ssh); 3300 s is the cap here,
+    # and the record directory exists from board.sh's start, so a cut-off run still has its name
+    timeout -k 60 "${X2SC_RUN_TIMEOUT:-3300}" "${envc[@]}" "$BOARD_SH" ${dry[@]+"${dry[@]}"} x2 run "$IMG" "$logdir" "$name" < /dev/null > "$logdir/$name.out"
     rc=$?
+    case $rc in 124 | 137) echo "x2-glmark2-scenes: $name: board.sh cut off after ${X2SC_RUN_TIMEOUT:-3300} s (record dir: $(ls -d "$logdir"/*-"$name"-* 2> /dev/null | tail -1))" >&2; rc=5 ;; esac
     line=$(grep -a ' verdict=' "$logdir/$name.out" | tail -1)
     verdict=$(sed -n 's/.* verdict=\([^ ]*\).*/\1/p' <<< "$line")
     rec=$(sed -n 's/.* record=\([^ ]*\).*/\1/p' <<< "$line")
