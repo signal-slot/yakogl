@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# A cheap check of main between the nightly runs (docs/ci.md, "The scheduled
+# check of main"). The gate runs on pull requests and once a night; a change
+# that breaks a row outside its own scope (the gate's `--changed` runs only the
+# rows a diff reaches) stays on main until the next night's run, and every pull
+# request that reaches the row fails meanwhile (2026-11-30: 15.5 h). This
+# workflow runs the `tools` and `docs` rows, the ones such a break came from, a
+# few times a day, and only when main moved since the last green run:
+#
+#   - the first step (tools/ci/main_watch.py) asks the API for a successful
+#     run of gate.yml or main-watch.yml on main's tip; if there is one the job
+#     ends there, before the environment step;
+#   - else it prepares the environment as gate.yml does and runs
+#     `tools/check.sh --no-clippy --changed HEAD` with YAKOGL_CHECK_PATHS naming
+#     one path of each scope wanted (tools, docs and the three one-document
+#     rows of the docs scope), so check.sh selects those rows and no GPU,
+#     test or archive row. No new option of check.sh is needed;
+#   - a red run calls tools/ci/red_main_issue.py, as the nightly does.
+#
+# It never runs a row the pull request path does not run, never raises a
+# timeout, and leaves gate.yml's pull-request path alone.
+name: main-watch
+
+on:
+  schedule:
+    # 05:00, 11:00 and 23:00 UTC: between the nightly gate (17:00) and not on it.
+    - cron: "0 5,11,23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # the first step reads the earlier runs of this workflow and gate.yml
+
+# One run per commit, never cancelled; a dispatch while one runs waits.
+concurrency:
+  group: main-watch-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # The schedule runs on the default branch only; a dispatch from another
+    # branch would check that branch, which is not what this watches.
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, X64, yakogl-gate]
+    # The rows are about a fifth of the full run's; the limit is well under
+    # the gate's 300 minutes (a hung row is the only thing it guards).
+    timeout-minutes: 90
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      LC_ALL: C
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Rows at once, from the cores
+        run: |
+          jobs=$(( $(nproc) / 2 ))
+          [ "$jobs" -ge 1 ] || jobs=1
+          echo "YAKOGL_CHECK_JOBS=$jobs" >> "$GITHUB_ENV"
+      # The skip: main's tip has a passed run already. The script is read from
+      # the API's answer only; nothing of the tree runs before this step ends
+      # the job, and the checkout is of the tip.
+      - id: seen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # no checkout yet: fetch the one script of main's tip
+          mkdir -p "$RUNNER_TEMP/mw"
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/tools/ci/main_watch.py?ref=$GITHUB_SHA" \
+            -o "$RUNNER_TEMP/mw/main_watch.py" ||
+            { echo "could not read the script: the check goes ahead"; echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          GITHUB_TOKEN=$GH_TOKEN python3 -I "$RUNNER_TEMP/mw/main_watch.py" >> "$GITHUB_OUTPUT"
+      - name: a git configuration of this run's own
+        if: steps.seen.outputs.run == 'true'
+        run: |
+          : > "$RUNNER_TEMP/gitconfig"
+          echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        if: steps.seen.outputs.run == 'true'
+        with:
+          fetch-depth: 0
+      - name: the distro packages deps.toml names, when the runner lacks one
+        if: steps.seen.outputs.run == 'true'
+        run: tools/setup-gate-host.sh --install-packages
+      # The same entries as gate.yml's step (see there for why each is built
+      # here); keep the two lists equal.
+      - name: the project environment (ccfarm's dependency layout, tools/cts/deps-env.sh)
+        if: steps.seen.outputs.run == 'true'
+        run: |
+          for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
+          tools/cts/deps-env.sh --build MALI_CSFFW DEQP_GLES3_TEST_DIR DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS \
+            PCO_SPM_LOAD_CAPTURE LZ4 MP2_QEMU
+          tools/cts/deps-env.sh --check
+          tools/cts/deps-env.sh >> "$GITHUB_ENV"
+          {
+            echo "TMPDIR=$HOME/.cache/yakogl/tmp"
+            echo "CARGO_TARGET_DIR=$HOME/.cache/yakogl/ci-target"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.cache/yakogl/tmp" "$HOME/.cache/yakogl/ci-target"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          deps=$(tools/cts/deps-env.sh --layout)
+          [ -d "$deps/hosttools/bin" ] && echo "$deps/hosttools/bin" >> "$GITHUB_PATH"
+          for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH"; done
+          true
+      - name: the firmware blob (never committed)
+        if: steps.seen.outputs.run == 'true'
+        run: |
+          mkdir -p driver/src/fw && cp "$PVR_FW_BLOB" driver/src/fw/
+      - name: the Rust toolchain this run uses (reported, never installed or pinned)
+        if: steps.seen.outputs.run == 'true'
+        run: |
+          rustc -V
+          cargo -V
+          rustup show active-toolchain
+      - name: the gate host has every tool
+        if: steps.seen.outputs.run == 'true'
+        run: tools/setup-gate-host.sh --check
+      # YAKOGL_CHECK_PATHS stands in for the diff (check.sh): one path per
+      # scope wanted. tools/ci/main_watch.py is in the `tools` scope; the
+      # three documents are the docs scope's own rows (ctsdoc, gmverdicts,
+      # onecommit). `--changed HEAD` has an empty diff, so only these paths count.
+      - name: tools/check.sh, the tools and docs rows only
+        if: steps.seen.outputs.run == 'true'
+        env:
+          YAKOGL_CHECK_PATHS: >-
+            tools/ci/main_watch.py docs/ci.md docs/es2-cts-failures.md
+            docs/notes/imx8mp-glmark2-pictures-by-eye.md README.md
+        run: |
+          mkdir -p build
+          setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$RUNNER_TEMP/gate.pgid" \
+            tools/check.sh --no-clippy --changed HEAD 2>&1 | tee build/gate-ci.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: end the check's process group (cancel or timeout)
+        if: always() && steps.seen.outputs.run == 'true'
+        run: |
+          pgfile="$RUNNER_TEMP/gate.pgid"
+          [ -s "$pgfile" ] || exit 0
+          pg=$(cat "$pgfile")
+          case "$pg" in ''|*[!0-9]*|0|1) echo "bad pgid '$pg'; not killing"; exit 0;; esac
+          kill -TERM -- "-$pg" 2>/dev/null || { rm -f "$pgfile"; exit 0; }
+          for _ in $(seq 20); do kill -0 -- "-$pg" 2>/dev/null || { rm -f "$pgfile"; exit 0; }; sleep 1; done
+          kill -KILL -- "-$pg" 2>/dev/null
+          rm -f "$pgfile"
+      - name: the log and the whole output of each failed row
+        if: always() && steps.seen.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-watch-${{ github.sha }}
+          path: |
+            build/gate-ci.log
+            build/check-fail/
+          if-no-files-found: ignore
+  # A red run is a fix task, as the nightly's (gate.yml, job red-main): the
+  # same script, on a GitHub-hosted runner, with the issue token this job alone has.
+  red-main:
+    needs: check
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
+      - name: the log of the failed run
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: main-watch-${{ github.sha }}
+          path: build
+      - name: open or comment on the main-red issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ needs.check.result }}
+        run: python3 -I tools/ci/red_main_issue.py --job-status "$JOB_STATUS" --log build/gate-ci.log
