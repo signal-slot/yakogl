@@ -102,6 +102,9 @@ pub mod lower_wpos_ytransform;
 mod lower_wpos_ytransform_tests;
 pub mod nir_builder;
 pub mod opcodes;
+pub mod opt_combine_stores;
+#[cfg(test)]
+mod opt_combine_stores_tests;
 pub mod opt_constant_folding;
 pub mod opt_copy_prop;
 pub mod opt_copy_prop_vars;
