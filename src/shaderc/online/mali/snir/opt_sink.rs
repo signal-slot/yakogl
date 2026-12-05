@@ -18,15 +18,15 @@
 //!
 //! The walk is Mesa's (`nir_foreach_block_reverse`,
 //! `nir_foreach_instr_reverse_safe`), with its choice of instructions
-//! ([`can_sink_instr`], which `nir_opt_move` reads too). The control flow
-//! is the vertex shader's IDVS `if`s at most ([`Shader::flat_ifs`]: the
-//! second call runs while pan_nir_lower_vs_outputs's stores are under
-//! `load_shader_output_pan` bits), whose dominance the core gives
-//! ([`Shader::flat_dominance_lca`]); other control flow is refused.
+//! ([`can_sink_instr`], which `nir_opt_move` reads too). The block is the
+//! dominance tree's least common ancestor of the uses
+//! ([`Shader::dominance_lca`]), moved up out of the loops it would enter
+//! (`adjust_block_for_loops`), and out of the loop the instruction is in
+//! when it may not leave it.
 
 use super::{
-    intrinsics::flags, lower_system_values, metadata, mode, op_is_vec, BlockId, DerefType, InstrId, Kind, NirIndex,
-    NirIntrinsic, NirOp, PassError, Shader, TexOp,
+    intrinsics::flags, lower_system_values, metadata, mode, op_is_vec, BlockId, CfId, CfKind, DerefType, InstrId, Kind,
+    NirIndex, NirIntrinsic, NirOp, PassError, Shader, TexOp,
 };
 
 type R<T> = Result<T, PassError>;
@@ -141,88 +141,149 @@ pub fn check_options(pass: &'static str, options: u32) -> R<()> {
     Ok(())
 }
 
-/// `can_sink_instr` (nir_opt_sink.c:58-282) without the loop answer (no
-/// loops in the core), for the options [`check_options`] lets through.
-pub fn can_sink_instr(sh: &Shader, i: InstrId, options: u32) -> R<bool> {
+/// `can_sink_instr` (nir_opt_sink.c:58-300), for the options
+/// [`check_options`] lets through: whether the instruction may move, and
+/// `can_mov_out_of_loop`, whether it may leave the loop it is in.
+pub fn can_sink_instr(sh: &Shader, i: InstrId, options: u32) -> R<(bool, bool)> {
     let on = |bit: u32| options & bit != 0;
     match sh.instr(i).kind {
-        Kind::LoadConst { .. } | Kind::Undef => Ok(on(mo::CONST_UNDEF)),
+        Kind::LoadConst { .. } | Kind::Undef => Ok((on(mo::CONST_UNDEF), true)),
         Kind::Alu { op, .. } => {
             if op == NirOp::Mov || op_is_vec(op) || op == NirOp::B2i32 {
                 if op_is_vec(op) && sh.def(sh.instr(i).def).bits < 32 && on(mo::DONT_MOVE_BYTE_WORD_VECS) {
-                    return Ok(false);
+                    return Ok((false, true));
                 }
-                return Ok(on(mo::COPIES));
+                return Ok((on(mo::COPIES), true));
             }
-            /* ballot(true) sources (:85-93): ballot is not in the
+            /* ballot(true) sources (:83-93): ballot is not in the
              * intrinsic table, so no source is one. */
             if is_comparison(op) {
-                return Ok(on(mo::COMPARISONS));
+                return Ok((on(mo::COMPARISONS), true));
             }
             /* nir_move_alu is refused by check_options. */
-            Ok(false)
+            Ok((false, true))
         }
-        Kind::Tex(n) => Ok(match sh.tex(n).op {
-            TexOp::Tex | TexOp::Txb | TexOp::Txl | TexOp::Txd | TexOp::Tg4 => on(mo::TEX_SAMPLE),
-            TexOp::Txf | TexOp::TxfMs | TexOp::TxfMsFb | TexOp::TxfMsMcsIntel => on(mo::TEX_LOAD),
-            TexOp::SamplesIdentical | TexOp::FragmentFetchAmd | TexOp::FragmentMaskFetchAmd => {
-                on(mo::TEX_LOAD_FRAGMENT_MASK)
-            }
-            TexOp::Lod => on(mo::TEX_LOD),
-            TexOp::Txs | TexOp::QueryLevels | TexOp::TextureSamples => on(mo::TEX_QUERY),
-            _ => false,
-        }),
+        /* :130-131 */
+        Kind::Tex(n) => Ok((
+            match sh.tex(n).op {
+                TexOp::Tex | TexOp::Txb | TexOp::Txl | TexOp::Txd | TexOp::Tg4 => on(mo::TEX_SAMPLE),
+                TexOp::Txf | TexOp::TxfMs | TexOp::TxfMsFb | TexOp::TxfMsMcsIntel => on(mo::TEX_LOAD),
+                TexOp::SamplesIdentical | TexOp::FragmentFetchAmd | TexOp::FragmentMaskFetchAmd => {
+                    on(mo::TEX_LOAD_FRAGMENT_MASK)
+                }
+                TexOp::Lod => on(mo::TEX_LOD),
+                TexOp::Txs | TexOp::QueryLevels | TexOp::TextureSamples => on(mo::TEX_QUERY),
+                _ => false,
+            },
+            false,
+        )),
         Kind::Intrinsic { op, .. } => {
             if !intrinsic_can_reorder(sh, i)? {
-                return Ok(false);
+                return Ok((false, true));
             }
-            /* The intrinsics of the table that the switch names (:186-276);
-             * every other one is the default, false. */
+            /* The intrinsics of the table that the switch names (:186-295);
+             * every other one is the default, false. can_mov_out_of_loop
+             * is false (:183) unless a case sets it. */
             Ok(match op {
                 NirIntrinsic::LoadInput
                 | NirIntrinsic::LoadInterpolatedInput
                 | NirIntrinsic::LoadAttributePan
                 | NirIntrinsic::LoadVarPan
                 | NirIntrinsic::LoadVarBufPan
-                | NirIntrinsic::LoadVarBufFlatPan => on(mo::LOAD_INPUT),
-                NirIntrinsic::LoadUbo => on(mo::LOAD_UBO),
+                | NirIntrinsic::LoadVarBufFlatPan => (on(mo::LOAD_INPUT), true),
+                /* :248-250: only the global_constant forms leave a loop */
+                NirIntrinsic::LoadUbo => (on(mo::LOAD_UBO), false),
                 NirIntrinsic::LoadFragCoord | NirIntrinsic::LoadVarSpecialPan | NirIntrinsic::LoadPixelCoord => {
-                    on(mo::LOAD_FRAG_COORD)
+                    (on(mo::LOAD_FRAG_COORD), true)
                 }
-                NirIntrinsic::LoadShaderOutputPan => true,
-                _ => false,
+                NirIntrinsic::LoadShaderOutputPan => (true, true),
+                _ => (false, false),
             })
         }
-        _ => Ok(false),
+        _ => Ok((false, true)),
     }
 }
 
-/// `nir_can_move_instr` (nir_opt_sink.c:284-289).
+/// `nir_can_move_instr` (nir_opt_sink.c:302-307).
 pub fn can_move_instr(sh: &Shader, i: InstrId, options: u32) -> R<bool> {
-    can_sink_instr(sh, i, options)
+    Ok(can_sink_instr(sh, i, options)?.0)
 }
 
-/// `get_preferred_block` (:359-383): the dominance tree's least common
-/// ancestor of the uses' blocks (a phi source's is its predecessor,
-/// [`Shader::src_block`]; [`Shader::flat_dominance_lca`]), none
-/// without a use. With no loop, `adjust_block_for_loops` keeps it.
-fn get_preferred_block(sh: &Shader, i: InstrId) -> Option<BlockId> {
-    let mut lca: Option<BlockId> = None;
-    for s in sh.foreach_use_including_if(sh.instr(i).def) {
-        let b = sh.src_block(s);
-        lca = Some(match lca {
-            None => b,
-            Some(l) => sh.flat_dominance_lca(l, b),
-        });
+/// `get_innermost_loop` (:309-320): the innermost loop with a back edge
+/// around the node, `NONE` when there is none.
+fn get_innermost_loop(sh: &Shader, node: CfId) -> CfId {
+    let mut node = node;
+    while !node.is_none() {
+        if matches!(sh.cf(node).kind, CfKind::Loop { .. }) && sh.loop_has_back_edge(node) {
+            return node;
+        }
+        node = sh.cf(node).parent;
     }
-    lca
+    CfId::NONE
 }
 
-/// `nir_opt_sink` (:385-436): true when an instruction moved.
+/// `loop_contains_block` (:322-330), by the block indices between the
+/// blocks around the loop. Mesa asserts the loop has no continue
+/// construct; the port refuses one.
+fn loop_contains_block(sh: &Shader, lp: CfId, block: BlockId) -> R<bool> {
+    let CfKind::Loop { cont, .. } = sh.cf(lp).kind else { return Ok(false) };
+    if !cont.first.is_none() {
+        return Err(PassError::Refused { pass: "nir_opt_sink", shape: "a loop with a continue construct" });
+    }
+    let (CfKind::Block(before), CfKind::Block(after)) = (sh.cf(sh.cf(lp).prev).kind, sh.cf(sh.cf(lp).next).kind) else {
+        return Err(PassError::Refused { pass: "nir_opt_sink", shape: "a loop not between two blocks" });
+    };
+    let index = sh.block(block).index;
+    Ok(index > sh.block(before).index && index < sh.block(after).index)
+}
+
+/// `adjust_block_for_loops` (:332-366): from the uses' common ancestor up
+/// the dominance tree to the definition's block, the block outside as many
+/// loops as possible; with `sink_out_of_loops` false, not outside the
+/// loop the definition is in.
+fn adjust_block_for_loops(sh: &Shader, use_block: BlockId, def_block: BlockId, sink_out_of_loops: bool) -> R<BlockId> {
+    let mut use_block = use_block;
+    let def_loop = if sink_out_of_loops { CfId::NONE } else { get_innermost_loop(sh, sh.block(def_block).cf) };
+    let stop = sh.block(def_block).idom;
+    let mut cur_block = use_block;
+    while cur_block != stop {
+        if !sink_out_of_loops && !def_loop.is_none() && !loop_contains_block(sh, def_loop, use_block)? {
+            use_block = cur_block;
+        } else {
+            let next = sh.cf(sh.block(cur_block).cf).next;
+            if !next.is_none()
+                && matches!(sh.cf(next).kind, CfKind::Loop { .. })
+                && sh.loop_has_back_edge(next)
+                && loop_contains_block(sh, next, use_block)?
+            {
+                use_block = cur_block;
+            }
+        }
+        cur_block = sh.block(cur_block).idom;
+    }
+    Ok(use_block)
+}
+
+/// `get_preferred_block` (:368-396): the dominance tree's least common
+/// ancestor of the uses' blocks (a phi source's is its predecessor,
+/// [`Shader::src_block`]), none without a reachable use, then moved out
+/// of loops (`adjust_block_for_loops`).
+fn get_preferred_block(sh: &Shader, i: InstrId, sink_out_of_loops: bool) -> R<Option<BlockId>> {
+    let mut lca = BlockId::NONE;
+    for s in sh.foreach_use_including_if(sh.instr(i).def) {
+        lca = sh.dominance_lca(lca, sh.src_block(s));
+    }
+    if lca.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(adjust_block_for_loops(sh, lca, sh.instr(i).block, sink_out_of_loops)?))
+}
+
+/// `nir_opt_sink` (:398-436): true when an instruction moved.
 pub fn opt_sink(sh: &mut Shader, options: u32) -> R<bool> {
     check_options("nir_opt_sink", options)?;
-    sh.flat_ifs("nir_opt_sink")?;
-    sh.index_blocks();
+    /* nir_metadata_require: block indices and dominance */
+    sh.calc_dominance();
     /* nir_foreach_block_reverse */
     let mut last = sh.start_block();
     while !sh.block_cf_tree_next(last).is_none() {
@@ -234,14 +295,15 @@ pub fn opt_sink(sh: &mut Shader, options: u32) -> R<bool> {
         let mut i = sh.block_last_instr(block);
         while !i.is_none() {
             let prev = sh.instr_prev(i);
-            if can_sink_instr(sh, i, options)? {
-                if let Some(use_block) = get_preferred_block(sh, i) {
+            let (can_sink, sink_out_of_loops) = can_sink_instr(sh, i, options)?;
+            if can_sink {
+                if let Some(use_block) = get_preferred_block(sh, i, sink_out_of_loops)? {
                     if use_block != sh.instr(i).block {
                         /* nir_instr_remove, nir_instr_insert(nir_after_phis):
                          * the sources leave their use lists and come back
                          * at the tails */
                         sh.instr_remove(i);
-                        let at = sh.before_block_after_phis(use_block);
+                        let at = sh.after_phis(use_block);
                         sh.instr_insert(at, i)?;
                         progress = true;
                     }
@@ -255,7 +317,7 @@ pub fn opt_sink(sh: &mut Shader, options: u32) -> R<bool> {
     Ok(progress)
 }
 
-/// `nir_block_cf_tree_prev` on the shape of [`Shader::flat_ifs`].
+/// `nir_block_cf_tree_prev`: the block before `b` in program order.
 fn block_cf_tree_prev(sh: &Shader, b: BlockId) -> BlockId {
     let mut prev = BlockId::NONE;
     let mut x = sh.start_block();
@@ -396,6 +458,73 @@ impl main {
     }
     block b3:  // preds: b1 b2, succs: b4
     block b4:
+}
+";
+    /// In a loop that `break`s from an `if`, a constant and a UBO load are
+    /// read only after the loop. The constant may leave the loop and moves
+    /// to the block after it; the UBO load may not (`can_mov_out_of_loop`
+    /// false, nir_opt_sink.c:248-250), so `adjust_block_for_loops` stops
+    /// at the `break` block, the last block on the dominance path inside
+    /// the loop. The constants before the loop, read in it, stay before it.
+    /// The result is traced by hand through Mesa 26.2.1's source.
+    #[test]
+    fn loads_leave_a_loop_only_when_they_may() {
+        check(Stage::Fragment, LOOP_BEFORE, Some(LOOP_AFTER), &mut |sh: &mut Shader| {
+            opt_sink(sh, move_options::PAN_POSTPROCESS)
+        });
+    }
+
+    const LOOP_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %2 = load_const (0x3f800000 = 1.000000)
+        32    %3 = @load_ubo (%1 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+        1     %4 = ilt %0 (0x0), %1 (0x1)
+                   // succs: b2 b3
+        if %4 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3, succs: b1
+    }
+    block b5:  // preds: b2
+    32    %5 = fadd %2 (1.000000), %3
+               // succs: b6
+    block b6:
+}
+";
+
+    const LOOP_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        1     %2 = ilt %0 (0x0), %1 (0x1)
+                   // succs: b2 b3
+        if %2 {
+            block b2:  // preds: b1
+            32    %3 = @load_ubo (%1 (0x1), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+                       break
+                       // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3, succs: b1
+    }
+    block b5:  // preds: b2
+    32    %4 = load_const (0x3f800000 = 1.000000)
+    32    %5 = fadd %4 (1.000000), %3
+               // succs: b6
+    block b6:
 }
 ";
 }
