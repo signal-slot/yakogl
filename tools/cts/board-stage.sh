@@ -10,6 +10,7 @@
 #   tools/cts/board-stage.sh <board> deqp     the whole dEQP-GLES2 tree
 #   tools/cts/board-stage.sh am62p ms4        the AM62P's 4x multisample tree
 #   tools/cts/board-stage.sh am62p gles3      the AM62P's whole dEQP-GLES3 tree
+#   tools/cts/board-stage.sh pi4 gles3        the Pi 4's whole dEQP-GLES3 tree (tools/cts/pi4-gles3-tree.txt), built and run
 #   tools/cts/board-stage.sh x2 common        the Armadillo-X2's gl_test and glmark2 images (build only)
 #   tools/cts/board-stage.sh x2 deqp          the Armadillo-X2's dEQP-GLES2 tree image (build only)
 #   tools/cts/board-stage.sh x2 gles3         the Armadillo-X2's dEQP-GLES3 tree image (build only)
@@ -83,6 +84,20 @@
 # DEQP_STAGE1_GLES3 (default $IMX8MP_OUT/deqp-stage1-gles3, shared with the
 # Verdin), not the layout's DEQP_STAGE1; a missing one stops the stage (exit 2)
 # before any build. ms4 has no X2 tree and is refused (exit 2).
+#
+# gles3 on the Pi 4 builds the images of tools/cts/pi4-gles3-tree.txt with
+# `DEQP_MODULE=gles3 tools/cts/pi4-deqp-images.sh` into build/deqp/pi4-gles3-<sha8>
+# and runs `tools/board.sh pi4 tree` (TREE_IMAGE_DIR, BOARD_MUSTPASS = the
+# absolute tools/cts/gles3-mustpass.txt) into records/pi4/deqp-gles3-<sha8>. It
+# boots by tryboot like the Pi 4 deqp stage (no BOARD_BOOT, no clear_stale_once).
+# Its gles3 stage 1 is GLES3_WORK, else the sibling <DEQP_WORK>-gles3
+# (docs/es3/board-recipe-pi4.md section 2: deqp-stage1-rpi_4b-gles3). Unlike the
+# am62p arm it does not build one: a stage 1 without
+# build/modules/gles3/libdeqp-gles3-package.a stops the stage (exit 2, naming it).
+# TREE_ROWS (board.sh tree's row selection) is passed to board.sh tree and to the
+# image builder's environment; pi4-deqp-images.sh itself builds the whole table
+# (it takes labels, not rows). The dry run prints both commands, touches no
+# board and needs no deps. BOARD_MUSTPASS from the caller wins.
 #
 # <board> is am62p, imx8mp, pi4, pi5, x2 or stm32mp257f-dk, as tools/board.sh names them. The images
 # are built from HEAD (build/common/<board>-<sha8>, build/deqp/<board>-<sha8>)
@@ -307,7 +322,7 @@ dated_record() {
 }
 [ "${BOARD_STAGE_SOURCE_ONLY:-}" = 1 ] && return 0 2>/dev/null
 
-usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp|pi4 common|deqp|ms4|gles3 | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
+usage() { echo "usage: tools/cts/board-stage.sh am62p|imx8mp common|deqp|ms4|gles3 | pi4 common|deqp|gles3 | pi5 common|deqp | x2 common|deqp|gles3 | stm32mp257f-dk common|deqp" >&2; exit 2; }
 die() { echo "board-stage.sh: $1" >&2; exit "${2:-2}"; }
 [ $# -eq 2 ] || usage
 board=$1 what=$2
@@ -326,7 +341,7 @@ fi
 case "$what" in common | deqp) ;; ms4 | gles3)
     [ "$board:$what" = x2:ms4 ] && die "ms4 is the AM62P's tree; the x2 stage builds the gl_test image, the dEQP-GLES2 and the dEQP-GLES3 tree images, and runs no board"
     [ "$board" = pi5 ] && die "$what is not staged for the pi5: only 'common' (gl_test; glmark2 a named gap) and 'deqp' (tools/cts/pi5-full-tree.txt)"
-    [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || die "$what is the AM62P's tree only" ;; *) usage ;; esac
+    [ "$board" = am62p ] || [ "$board:$what" = x2:gles3 ] || [ "$board:$what" = pi4:gles3 ] || die "$what is the AM62P's tree only (and gles3 also the pi4's and the x2's)" ;; *) usage ;; esac
 
 # dry run: name the directory a killed run's stale once-*.bin are looked for,
 # before the layout and the board are read (board_stage_dir's rule is the one
@@ -350,6 +365,18 @@ fi
 
 cd "$(git rev-parse --show-toplevel)" || die "not in the repository"
 H8=$(git rev-parse --short=8 HEAD)
+
+# pi4 gles3: the directories and the two commands' environments, built once so
+# the dry run prints the words the real run prints and runs.
+P4_BUILD=build/deqp/pi4-gles3-$H8
+P4_REC=records/pi4/deqp-gles3-$H8
+P4_TREE=tools/cts/pi4-gles3-tree.txt
+P4_MUSTPASS=${BOARD_MUSTPASS:-$PWD/tools/cts/gles3-mustpass.txt}
+P4_IMG_ENV=(DEQP_MODULE=gles3)
+P4_BOARD_ENV=("TREE_IMAGE_DIR=$P4_BUILD" "BOARD_MUSTPASS=$P4_MUSTPASS")
+[ -z "${TREE_ROWS:-}" ] || { P4_IMG_ENV+=("TREE_ROWS=$TREE_ROWS"); P4_BOARD_ENV=("TREE_ROWS=$TREE_ROWS" "${P4_BOARD_ENV[@]}"); }
+p4_img_line() { echo "board-stage.sh\$ ${P4_IMG_ENV[*]} DEQP_WORK=$1 tools/cts/pi4-deqp-images.sh $P4_TREE $P4_BUILD"; }
+p4_board_line() { echo "board-stage.sh\$ ${P4_BOARD_ENV[*]} tools/board.sh pi4 tree $P4_TREE $P4_REC"; }
 
 # gles3: the arm and the directories, and the dry run, before the layout is read
 if [ "$what" = gles3 ] && [ "$board" = am62p ]; then
@@ -531,6 +558,10 @@ if [ "${BOARD_STAGE_DRY_RUN:-}" = 1 ]; then
     pi4:deqp)
         echo "board-stage.sh\$ tools/cts/pi4-deqp-images.sh tools/cts/pi4-full-tree.txt build/deqp/pi4-$H8"
         echo "board-stage.sh\$ TREE_IMAGE_DIR=build/deqp/pi4-$H8 tools/board.sh pi4 tree tools/cts/pi4-full-tree.txt records/pi4/deqp-$H8" ;;
+    pi4:gles3)
+        echo "board-stage.sh: pi4 gles3 needs the gles3 stage 1 at ${GLES3_WORK:-<DEQP_WORK>-gles3} (docs/es3/board-recipe-pi4.md section 2); the stage does not build it"
+        p4_img_line "${GLES3_WORK:-<DEQP_WORK>-gles3}"
+        p4_board_line ;;
     esac
     exit 0
 fi
@@ -730,6 +761,20 @@ gles3)
         run tools/cts/imx8mp-deqp-build.sh --gles3 "es3-$H8" 'dEQP-GLES3.info.*' --table tools/cts/imx8mp-gles3-tree.txt ||
             die "X2 dEQP-GLES3 image build failed ($IMX8MP_OUT/x2/es3-$H8.log)" 1
         echo "board-stage.sh: X2 image: $IMX8MP_OUT/x2/es3-$H8/zephyr/zephyr.bin"
+        echo "board-stage.sh: $board $what at $H8 done"
+        exit 0
+    fi
+    if [ "$board" = pi4 ]; then
+        # the gles3 stage 1 (not built here), the images, the tree on the board
+        P4_WORK=${GLES3_WORK:-${DEQP_WORK%/}-gles3}
+        [ -f "$P4_WORK/build/modules/gles3/libdeqp-gles3-package.a" ] && [ -d "$P4_WORK/cts" ] ||
+            die "no complete gles3 stage 1 at $P4_WORK (no build/modules/gles3/libdeqp-gles3-package.a or cts/): build it as docs/es3/board-recipe-pi4.md section 2 says, or set GLES3_WORK"
+        mkdir -p "$P4_BUILD" "$P4_REC"
+        p4_img_line "$P4_WORK"
+        env "${P4_IMG_ENV[@]}" DEQP_WORK="$P4_WORK" tools/cts/pi4-deqp-images.sh "$P4_TREE" "$P4_BUILD" || die "dEQP-GLES3 image build failed" 1
+        p4_board_line
+        env "${P4_BOARD_ENV[@]}" tools/board.sh pi4 tree "$P4_TREE" "$P4_REC" || die "dEQP-GLES3 tree failed" 1
+        lossy_check "$P4_REC"
         echo "board-stage.sh: $board $what at $H8 done"
         exit 0
     fi
