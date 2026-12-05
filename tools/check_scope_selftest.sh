@@ -725,5 +725,23 @@ out=$(cat "$pl/rows.refused")
 expect "rows, a refused base: every row" "^      every row: " "$out"
 expect "rows, a refused base: the heavy row runs" "$heavy" "$out"
 check_wants
+# the gate resolves its root physically (cd -P) and runs under LC_ALL=C: the
+# --quick plan is the same from a symlink to the checkout and under a host
+# locale that is not installed (docs/notes/gate-symlinked-path.md)
+quick_plan() {
+  env -u YAKOGL_CHECK_CONFIGS ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 \
+    MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 "$@" --quick 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep '^plan '
+}
+real_root=$PWD
+link_dir=$(mktemp -d)
+ln -s "$real_root" "$link_dir/yk"
+plan_real=$(quick_plan tools/check.sh)
+plan_link=$(cd "$link_dir/yk" && quick_plan "$link_dir/yk/tools/check.sh")
+plan_loc=$(quick_plan env LANG=xx_XX.UTF-8 LC_ALL= tools/check.sh)
+rm -rf "$link_dir"
+checks=$((checks + 3))
+[ -n "$plan_real" ] && printf '%s\n' "$plan_real" | grep -q '^plan ' || { echo "FAIL quick plan: empty"; fails=$((fails + 1)); }
+[ "$plan_link" = "$plan_real" ] || { echo "FAIL quick plan from a symlinked path differs from the real path"; fails=$((fails + 1)); }
+[ "$plan_loc" = "$plan_real" ] || { echo "FAIL quick plan under an uninstalled locale differs from LC_ALL=C"; fails=$((fails + 1)); }
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
