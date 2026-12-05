@@ -7,7 +7,8 @@
 use super::parse::check;
 use super::Stage;
 use super::{
-    lower_phis_to_scalar, lower_vars_to_ssa, opt_constant_folding, opt_dce, opt_if, opt_loop, opt_loop_unroll, Shader,
+    lower_phis_to_scalar, lower_vars_to_ssa, opt_constant_folding, opt_dce, opt_dead_cf, opt_if, opt_loop,
+    opt_loop_unroll, Shader,
 };
 
 /// A compare nothing reads goes from a loop body; the counter's `iadd`,
@@ -77,6 +78,17 @@ fn a_loop_of_a_guessed_count_is_partly_unrolled() {
 #[test]
 fn an_out_of_bounds_load_of_a_partly_unrolled_loop_is_an_undef() {
     check(Stage::Fragment, PARTIAL_LOAD_BEFORE, Some(PARTIAL_LOAD_AFTER), &mut opt_loop_unroll::opt_loop_unroll);
+}
+
+/// A dead loop goes, and then each deref is copied into every block that
+/// uses it: the `deref_var` of the array, used by the `deref_array`s of
+/// the nested `if`s, gets a copy in each of their blocks
+/// (`nir_rematerialize_derefs_in_use_blocks_impl` after a change).
+/// deqp_idxloc_fs_uni_vec3 (fragment), the nir_opt_dead_cf that removes
+/// the loop the partial unroll left.
+#[test]
+fn derefs_are_copied_into_their_use_blocks_after_dead_cf() {
+    check(Stage::Fragment, REMAT_BEFORE, Some(REMAT_AFTER), &mut opt_dead_cf::opt_dead_cf);
 }
 
 /// A `demote_if` of a constant goes, a `demote` in its place when the
@@ -1210,5 +1222,255 @@ impl main {
                 @store_deref (%61, %63) (wrmask=xyzw, access=none)
                 // succs: b23
     block b23:
+}
+";
+const REMAT_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_four (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump f16vec3[4] u_arr (1, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    32     %1 = load_const (0x00000001)
+    32     %2 = deref_var &ui_four (uniform mediump int)
+    32     %3 = @load_deref (%2) (access=none)
+    1      %4 = ilt %0 (0x0), %3
+                // succs: b1 b19
+    if %4 {
+        block b1:   // preds: b0
+        32     %5 = deref_var &u_arr (uniform mediump f16vec3[4])
+        32     %6 = deref_array &(*%5)[0] (uniform mediump f16vec3)  // &u_arr[0]
+        16x3   %7 = @load_deref (%6) (access=none)
+        1      %8 = ilt %1 (0x1), %3
+                    // succs: b2 b17
+        if %8 {
+            block b2:   // preds: b1
+            32     %9 = deref_array &(*%5)[1] (uniform mediump f16vec3)  // &u_arr[1]
+            16x3  %10 = @load_deref (%9) (access=none)
+            16x3  %11 = fadd %7, %10
+            32    %12 = load_const (0x00000002)
+            1     %13 = ilt %12 (0x2), %3
+                        // succs: b3 b15
+            if %13 {
+                block b3:   // preds: b2
+                32    %14 = deref_array &(*%5)[2] (uniform mediump f16vec3)  // &u_arr[2]
+                16x3  %15 = @load_deref (%14) (access=none)
+                16x3  %16 = fadd %11, %15
+                32    %17 = load_const (0x00000003)
+                1     %18 = ilt %17 (0x3), %3
+                            // succs: b4 b13
+                if %18 {
+                    block b4:   // preds: b3
+                    32    %19 = deref_array &(*%5)[3] (uniform mediump f16vec3)  // &u_arr[3]
+                    16x3  %20 = @load_deref (%19) (access=none)
+                    16x3  %21 = fadd %16, %20
+                    32    %22 = load_const (0x00000004)
+                    1     %23 = ilt %22 (0x4), %3
+                                // succs: b5 b11
+                    if %23 {
+                        block b5:  // preds: b4, succs: b6
+                        loop {
+                            block b6:   // preds: b5 b9
+                            32    %24 = phi b5: %22 (0x4), b9: %25
+                            32    %25 = iadd %24, %1 (0x1)
+                            1     %26 = ige %25, %3
+                                        // succs: b7 b8
+                            if %26 {
+                                block b7:// preds: b6
+                                break
+                                // succs: b10
+                            } else {
+                                block b8:  // preds: b6, succs: b9
+                            }
+                            block b9:  // preds: b8, succs: b6
+                        }
+                        block b10:  // preds: b7
+                        16    %27 = load_const (0x7e00 = nan)
+                        16    %28 = load_const (0x7e00 = nan)
+                        16    %29 = load_const (0x7e00 = nan)
+                                    // succs: b12
+                    } else {
+                        block b11:  // preds: b4
+                        16    %30 = mov %21.x
+                        16    %31 = mov %21.y
+                        16    %32 = mov %21.z
+                                    // succs: b12
+                    }
+                    block b12:  // preds: b10 b11
+                    16    %33 = phi b10: %27 (nan), b11: %30
+                    16    %34 = phi b10: %28 (nan), b11: %31
+                    16    %35 = phi b10: %29 (nan), b11: %32
+                                // succs: b14
+                } else {
+                    block b13:  // preds: b3
+                    16    %36 = mov %16.x
+                    16    %37 = mov %16.y
+                    16    %38 = mov %16.z
+                                // succs: b14
+                }
+                block b14:  // preds: b12 b13
+                16    %39 = phi b12: %33, b13: %36
+                16    %40 = phi b12: %34, b13: %37
+                16    %41 = phi b12: %35, b13: %38
+                            // succs: b16
+            } else {
+                block b15:  // preds: b2
+                16    %42 = mov %11.x
+                16    %43 = mov %11.y
+                16    %44 = mov %11.z
+                            // succs: b16
+            }
+            block b16:  // preds: b14 b15
+            16    %45 = phi b14: %39, b15: %42
+            16    %46 = phi b14: %40, b15: %43
+            16    %47 = phi b14: %41, b15: %44
+                        // succs: b18
+        } else {
+            block b17:  // preds: b1
+            16    %48 = mov %7.x
+            16    %49 = mov %7.y
+            16    %50 = mov %7.z
+                        // succs: b18
+        }
+        block b18:  // preds: b16 b17
+        16    %51 = phi b16: %45, b17: %48
+        16    %52 = phi b16: %46, b17: %49
+        16    %53 = phi b16: %47, b17: %50
+                    // succs: b20
+    } else {
+        block b19:  // preds: b0
+        16    %54 = load_const (0x0000 = 0.000000)
+        16    %55 = load_const (0x0000 = 0.000000)
+        16    %56 = load_const (0x0000 = 0.000000)
+                    // succs: b20
+    }
+    block b20:  // preds: b18 b19
+    16    %57 = phi b18: %51, b19: %54 (0.000000)
+    16    %58 = phi b18: %52, b19: %55 (0.000000)
+    16    %59 = phi b18: %53, b19: %56 (0.000000)
+    16    %60 = load_const (0x3c00 = 1.000000)
+    16x4  %61 = vec4 %57, %58, %59, %60 (0x3c00)
+    32x4  %62 = f2f32 %61
+                @store_output (%62, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b21
+    block b21:
+}
+";
+const REMAT_AFTER: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_four (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump f16vec3[4] u_arr (1, 0, 0)
+impl main {
+    block b0:   // preds:
+    1      %0 = undefined
+    32     %1 = undefined
+    32     %2 = undefined
+    32     %3 = load_const (0x00000000)
+    32     %4 = load_const (0x00000001)
+    32     %5 = deref_var &ui_four (uniform mediump int)
+    32     %6 = @load_deref (%5) (access=none)
+    1      %7 = ilt %3 (0x0), %6
+                // succs: b1 b14
+    if %7 {
+        block b1:   // preds: b0
+        32     %8 = deref_var &u_arr (uniform mediump f16vec3[4])
+        32     %9 = deref_array &(*%8)[0] (uniform mediump f16vec3)  // &u_arr[0]
+        16x3  %10 = @load_deref (%9) (access=none)
+        1     %11 = ilt %4 (0x1), %6
+                    // succs: b2 b12
+        if %11 {
+            block b2:   // preds: b1
+            32    %12 = deref_var &u_arr (uniform mediump f16vec3[4])
+            32    %13 = deref_array &(*%12)[1] (uniform mediump f16vec3)  // &u_arr[1]
+            16x3  %14 = @load_deref (%13) (access=none)
+            16x3  %15 = fadd %10, %14
+            32    %16 = load_const (0x00000002)
+            1     %17 = ilt %16 (0x2), %6
+                        // succs: b3 b10
+            if %17 {
+                block b3:   // preds: b2
+                32    %18 = deref_var &u_arr (uniform mediump f16vec3[4])
+                32    %19 = deref_array &(*%18)[2] (uniform mediump f16vec3)  // &u_arr[2]
+                16x3  %20 = @load_deref (%19) (access=none)
+                16x3  %21 = fadd %15, %20
+                32    %22 = load_const (0x00000003)
+                1     %23 = ilt %22 (0x3), %6
+                            // succs: b4 b8
+                if %23 {
+                    block b4:   // preds: b3
+                    32    %24 = deref_var &u_arr (uniform mediump f16vec3[4])
+                    32    %25 = deref_array &(*%24)[3] (uniform mediump f16vec3)  // &u_arr[3]
+                    16x3  %26 = @load_deref (%25) (access=none)
+                    16x3  %27 = fadd %21, %26
+                    32    %28 = load_const (0x00000004)
+                    1     %29 = ilt %28 (0x4), %6
+                                // succs: b5 b6
+                    if %29 {
+                        block b5:   // preds: b4
+                        16    %30 = load_const (0x7e00 = nan)
+                        16    %31 = load_const (0x7e00 = nan)
+                        16    %32 = load_const (0x7e00 = nan)
+                                    // succs: b7
+                    } else {
+                        block b6:   // preds: b4
+                        16    %33 = mov %27.x
+                        16    %34 = mov %27.y
+                        16    %35 = mov %27.z
+                                    // succs: b7
+                    }
+                    block b7:   // preds: b5 b6
+                    16    %36 = phi b5: %30 (nan), b6: %33
+                    16    %37 = phi b5: %31 (nan), b6: %34
+                    16    %38 = phi b5: %32 (nan), b6: %35
+                                // succs: b9
+                } else {
+                    block b8:   // preds: b3
+                    16    %39 = mov %21.x
+                    16    %40 = mov %21.y
+                    16    %41 = mov %21.z
+                                // succs: b9
+                }
+                block b9:   // preds: b7 b8
+                16    %42 = phi b7: %36, b8: %39
+                16    %43 = phi b7: %37, b8: %40
+                16    %44 = phi b7: %38, b8: %41
+                            // succs: b11
+            } else {
+                block b10:  // preds: b2
+                16    %45 = mov %15.x
+                16    %46 = mov %15.y
+                16    %47 = mov %15.z
+                            // succs: b11
+            }
+            block b11:  // preds: b9 b10
+            16    %48 = phi b9: %42, b10: %45
+            16    %49 = phi b9: %43, b10: %46
+            16    %50 = phi b9: %44, b10: %47
+                        // succs: b13
+        } else {
+            block b12:  // preds: b1
+            16    %51 = mov %10.x
+            16    %52 = mov %10.y
+            16    %53 = mov %10.z
+                        // succs: b13
+        }
+        block b13:  // preds: b11 b12
+        16    %54 = phi b11: %48, b12: %51
+        16    %55 = phi b11: %49, b12: %52
+        16    %56 = phi b11: %50, b12: %53
+                    // succs: b15
+    } else {
+        block b14:  // preds: b0
+        16    %57 = load_const (0x0000 = 0.000000)
+        16    %58 = load_const (0x0000 = 0.000000)
+        16    %59 = load_const (0x0000 = 0.000000)
+                    // succs: b15
+    }
+    block b15:  // preds: b13 b14
+    16    %60 = phi b13: %54, b14: %57 (0.000000)
+    16    %61 = phi b13: %55, b14: %58 (0.000000)
+    16    %62 = phi b13: %56, b14: %59 (0.000000)
+    16    %63 = load_const (0x3c00 = 1.000000)
+    16x4  %64 = vec4 %60, %61, %62, %63 (0x3c00)
+    32x4  %65 = f2f32 %64
+                @store_output (%65, %3 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b16
+    block b16:
 }
 ";
