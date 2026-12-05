@@ -1111,6 +1111,47 @@ pub fn vs_variant(
                          * whole word; deqp_misc_spill_*'s `res[1].yzw`
                          * across the fp16 product's pairs) */
                         let vec2 = nd.kind == nir::Kind::Alu(nir::Alu::Vec2);
+                        /* a `vec2` of the halves of one pair read by a
+                         * two-lane operation is the pair under a swizzle
+                         * (`FMA.v2f16 r0, r0^.h10, ..` of `coords.yx * 0.5`,
+                         * `MUX.v2i16 .., r0.h00, ..` of a lane in both;
+                         * deqp_vsloop4_*) */
+                        if let nir::Val::Lane(m, 0) = v {
+                            if let nir::NirNode {
+                                kind: nir::Kind::Alu(nir::Alu::Vec2),
+                                src: [nir::Val::Lane(a, i), nir::Val::Lane(b, j), nir::Val::Undef],
+                                bits: 16,
+                                width: 2,
+                            } = vs.nodes[m as usize]
+                            {
+                                let pn = vs.nodes[a as usize];
+                                if a == b
+                                    && !vec2
+                                    && nd.width == 2
+                                    && pn.width == 2
+                                    && pn.bits == 16
+                                    && pn.kind != nir::Kind::Alu(nir::Alu::Vec2)
+                                {
+                                    let sw = match (i, j) {
+                                        (0, 0) => Some(Swz::H00),
+                                        (1, 1) => Some(Swz::H11),
+                                        (1, 0) => Some(Swz::H10),
+                                        _ => None,
+                                    };
+                                    if let Some(sw) = sw {
+                                        *x = src(lanes, nir::Val::Lane(a, 0))?.swz(sw);
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+                        /* a 32-bit compare's mask in a `vec2` of 16-bit
+                         * masks: its low half (`MKVEC.v2i16 r3, r3^.h0,
+                         * r4^.h0`, deqp_vsloop4_*, [`nir::vs_pair_bcsel16`]) */
+                        if vec2 && matches!(v, nir::Val::Lane(m, _) if vs.nodes[m as usize].bits == 32) {
+                            *x = x.swz(Swz::H00);
+                            continue;
+                        }
                         let whole = matches!(v, nir::Val::Lane(m, _)
                             if nd.width == 2 && vs.nodes[m as usize].width == 2 && !vec2)
                             || nir::vs_tex16_word(vs, &nd, v);

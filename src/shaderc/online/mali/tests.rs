@@ -7894,6 +7894,107 @@ fn deqp_vsloop3_wh_uni_function_call_inout_is_mesa_26_2_1_with_the_loop_cap() {
     );
 }
 
+/// deqp_vsloop4_idx_vec2_dl_static
+/// (`indexing.vector_subscript.vec2_dynamic_loop_subscript_write_static_subscript_read_vertex`,
+/// VL4-A of docs/notes/mali-deqp-vsloop4.md; plan #402 `lower-vsloop4`):
+/// the undefined `mediump vec2 tmp` carried as one fp16 pair from 0
+/// (`IADD_IMM.i32 r1, 0x0, #0x0`), the run-time lane write `tmp[i] =
+/// coords.x` one two-lane select (nir.rs `vs_pair_bcsel16`: `MKVEC.v2i16`
+/// of the two compares' masks, `MUX.v2i16 r1, r1^, r0.h00, ..`),
+/// `coords.yx * 0.5` one `FMA.v2f16` of the swizzled pair. The cap moves the
+/// body's compares one register on.
+#[test]
+fn deqp_vsloop4_idx_vec2_dl_static_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop4_idx_vec2_dl_static.vert"),
+        td!("deqp_vsloop4_idx_vec2_dl_static.frag"),
+        td!("deqp_vsloop4_idx_vec2_dl_static.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Add(5, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(6, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(7, 0x00f8c40280448b02), // ICMP_OR.s32.ge.m1 r4, r2, u5.w1, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(8, 0x501fc02000000744), // BRANCHZ.reconverge r4^.h0, offset:7 (Mesa: r3^.h0)
+            CapEdit::Fix(9, 0x00f0c40080c0c002), // ICMP_OR.u32.eq.m1 r4, r2, 0x0, 0x0 (Mesa: r3)
+            CapEdit::Fix(10, 0x00f0c5009cc0c402), // ICMP_OR.u32.eq.m1 r5, r2, 0x1000000.b3, 0x0 (Mesa: r4)
+            CapEdit::Fix(11, 0x00a1c40000054544), // MKVEC.v2i16 r4, r4^.h0, r5^.h0 (Mesa: r3, r3^.h0, r4^.h0)
+            CapEdit::Fix(12, 0x00b9c10122440041), // MUX.v2i16 r1, r1^, r0.h00, r4^ (Mesa: r3^)
+            CapEdit::Fix(15, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: offset:-9)
+        ],
+    );
+}
+
+/// deqp_vsloop4_idx_vec2_dl_dl
+/// (`indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_loop_subscript_read_vertex`,
+/// VL4-B): the first loop as
+/// [`deqp_vsloop4_idx_vec2_dl_static_is_mesa_26_2_1_with_the_loop_cap`]'s,
+/// the second a kept loop of its own whose mediump sum `res` is a 16-bit
+/// phi from 0 (`IADD_IMM.i32 r0, 0x0, #0x0`; the body reads `tmp`'s fp16
+/// pair) and whose run-time read `tmp[i]` is Mesa's bisection
+/// (`ICMP_OR.s32.lt.m1 .., 0x1000000.b3`, `MUX.v2i16 .., r1.h11, r1.h00, ..`).
+/// Each loop has its own cap.
+#[test]
+fn deqp_vsloop4_idx_vec2_dl_dl_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop4_idx_vec2_dl_dl.vert"),
+        td!("deqp_vsloop4_idx_vec2_dl_dl.frag"),
+        td!("deqp_vsloop4_idx_vec2_dl_dl.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Add(5, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(6, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(7, 0x00f8c40280448b02), // ICMP_OR.s32.ge.m1 r4, r2, u5.w1, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(8, 0x501fc02000000744), // BRANCHZ.reconverge r4^.h0, offset:7 (Mesa: r3^.h0)
+            CapEdit::Fix(9, 0x00f0c40080c0c002), // ICMP_OR.u32.eq.m1 r4, r2, 0x0, 0x0 (Mesa: r3)
+            CapEdit::Fix(10, 0x00f0c5009cc0c402), // ICMP_OR.u32.eq.m1 r5, r2, 0x1000000.b3, 0x0 (Mesa: r4)
+            CapEdit::Fix(11, 0x00a1c40000054544), // MKVEC.v2i16 r4, r4^.h0, r5^.h0 (Mesa: r3, r3^.h0, r4^.h0)
+            CapEdit::Fix(12, 0x00b9c10122440041), // MUX.v2i16 r1, r1^, r0.h00, r4^ (Mesa: r3^)
+            CapEdit::Fix(15, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: offset:-9)
+            CapEdit::Fix(17, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(18, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Add(19, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(20, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(21, 0x00f8c40280448b02), // ICMP_OR.s32.ge.m1 r4, r2, u5.w1, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u5.w1, 0x0)
+            CapEdit::Fix(22, 0x501fc02000000544), // BRANCHZ.reconverge r4^.h0, offset:5 (Mesa: r3^.h0)
+            CapEdit::Fix(23, 0x00f8c4049cc0c402), // ICMP_OR.s32.lt.m1 r4, r2, 0x1000000.b3, 0x0 (Mesa: r3)
+            CapEdit::Fix(24, 0x00b9c40130440101), // MUX.v2i16 r4, r1.h11, r1.h00, r4^.h00 (Mesa: r3, .., r3^.h00)
+            CapEdit::Fix(25, 0x00a5c00000004440), // FADD.v2f16 r0, r0^.h00, r4^.h00 (Mesa: r3^.h00)
+            CapEdit::Fix(27, 0x501fc017fffff7c0), // BRANCHZ.eq.reconverge 0x0, offset:-9 (Mesa: offset:-7)
+        ],
+    );
+}
+
+/// deqp_vsloop4_idx_vec2_dl_dynsub
+/// (`indexing.vector_subscript.vec2_dynamic_loop_subscript_write_dynamic_subscript_read_vertex`,
+/// VL4-C): the loop as
+/// [`deqp_vsloop4_idx_vec2_dl_static_is_mesa_26_2_1_with_the_loop_cap`]'s
+/// (the bound `u6.w1`), the reads `tmp[ui_zero] + tmp[ui_one]` after it
+/// each Mesa's bisection of the uniform index (`ICMP_OR.s32.lt.m1 r2,
+/// u5.w1, 0x1000000.b3, r0`, then `MUX.v2i16`).
+#[test]
+fn deqp_vsloop4_idx_vec2_dl_dynsub_is_mesa_26_2_1_with_the_loop_cap() {
+    check_deqp_vs_loop(
+        td!("deqp_vsloop4_idx_vec2_dl_dynsub.vert"),
+        td!("deqp_vsloop4_idx_vec2_dl_dynsub.frag"),
+        td!("deqp_vsloop4_idx_vec2_dl_dynsub.expect.json"),
+        &[
+            CapEdit::Fix(3, 0x0110c200000000c0), // IADD_IMM.i32 r2, 0x0, #0x0 (Mesa: IADD_IMM.i32.reconverge r2, 0x0, #0x0)
+            CapEdit::Add(4, 0x5110c300001000c0), // IADD_IMM.i32.reconverge r3, 0x0, #0x1000
+            CapEdit::Add(5, 0x0110c3ffffffff43), // IADD_IMM.i32 r3, r3^, #0xFFFFFFFF
+            CapEdit::Add(6, 0x00f8c40480c0c003), // ICMP_OR.s32.lt.m1 r4, r3, 0x0, 0x0
+            CapEdit::Fix(7, 0x00f8c40280448d02), // ICMP_OR.s32.ge.m1 r4, r2, u6.w1, r4^ (Mesa: ICMP_OR.s32.ge.m1 r3, r2, u6.w1, 0x0)
+            CapEdit::Fix(8, 0x501fc02000000744), // BRANCHZ.reconverge r4^.h0, offset:7 (Mesa: r3^.h0)
+            CapEdit::Fix(9, 0x00f0c40080c0c002), // ICMP_OR.u32.eq.m1 r4, r2, 0x0, 0x0 (Mesa: r3)
+            CapEdit::Fix(10, 0x00f0c5009cc0c402), // ICMP_OR.u32.eq.m1 r5, r2, 0x1000000.b3, 0x0 (Mesa: r4)
+            CapEdit::Fix(11, 0x00a1c40000054544), // MKVEC.v2i16 r4, r4^.h0, r5^.h0 (Mesa: r3, r3^.h0, r4^.h0)
+            CapEdit::Fix(12, 0x00b9c10122440041), // MUX.v2i16 r1, r1^, r0.h00, r4^ (Mesa: r3^)
+            CapEdit::Fix(15, 0x501fc017fffff5c0), // BRANCHZ.eq.reconverge 0x0, offset:-11 (Mesa: offset:-9)
+        ],
+    );
+}
+
 /// deqp_loops2_vs_for_uni_function_call_inout
 /// (`loops.for_uniform_iterations.function_call_inout_vertex`, step LP6 of
 /// docs/notes/mali-loops2-lowering.md; plan #402 `lower-vsloop3`): `func`
