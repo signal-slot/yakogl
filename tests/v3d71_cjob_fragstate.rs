@@ -46,9 +46,7 @@
 //! * G8 dirty tracking (the C builder emits all four packets on every draw,
 //!   Mesa only when dirty): the packets are the state in effect at the draw,
 //!   never counted.
-#![allow(dead_code)]
-
-//! harness.
+//!   harness.
 #![allow(dead_code)]
 
 #[path = "../src/v3d/admit71.rs"]
@@ -306,7 +304,7 @@ fn state_of(mut st: draw71::DrawState) -> V3dJob71State {
 
 /// What the C job writes for one draw of `st`: its binning list, decoded.
 fn c_job(st: &draw71::DrawState) -> Vec<Pk> {
-    let draw = Draw { st: state_of(st.clone()), prim: V3D_PRIM_TRIANGLES, count: 6, first: 0 };
+    let draw = Draw { st: state_of(*st), prim: V3D_PRIM_TRIANGLES, count: 6, first: 0 };
     decode_list(&build(&target(true), &clear(true), &[draw]).bcl, "bcl")
 }
 
