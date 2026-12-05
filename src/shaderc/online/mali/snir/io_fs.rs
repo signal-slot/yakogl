@@ -31,12 +31,13 @@
 //!
 //! What a pass does not port is a refusal by name ([`PassError::Refused`]),
 //! checked before the pass changes anything, so a refused shader is left
-//! as it was. Each pass also refuses an intrinsic it does not know (one
-//! outside [`KNOWN`]: discard, a system value), since no Mesa dump of this
-//! step has checked the pass with one. A texture look-up is passed over:
-//! the four walk only intrinsics (`nir_shader_intrinsics_pass`,
-//! `nir_function_intrinsics_pass`) and build only after the start or at
-//! the end of the shader.
+//! as it was. Every other instruction is passed over, as in Mesa: the four
+//! walk only intrinsics (`nir_shader_intrinsics_pass`,
+//! `nir_function_intrinsics_pass`), return false for each intrinsic they
+//! do not lower (a discard's `demote_if`, a system value; e.g.
+//! nir_lower_fragcolor.c:56-57, pan_nir_remove_fragcolor_stores.c:12-13)
+//! and build only after the lowered intrinsic, at the start or at the end
+//! of the shader.
 
 use super::io_vs::{slot, VaryingSlot};
 use super::nir_builder::{channel, intrinsics_pass, load_var, src_as_const, store_var};
@@ -53,23 +54,6 @@ pub const FRAG_RESULT_SAMPLE_MASK: u8 = 3;
 pub const FRAG_RESULT_DATA0: u8 = 4;
 
 type R<T> = Result<T, PassError>;
-
-/// The intrinsics these passes find or make. Any other one is refused.
-pub const KNOWN: [NirIntrinsic; 13] = [
-    NirIntrinsic::LoadDeref,
-    NirIntrinsic::StoreDeref,
-    NirIntrinsic::LoadInput,
-    NirIntrinsic::LoadInterpolatedInput,
-    NirIntrinsic::LoadBarycentricPixel,
-    NirIntrinsic::LoadUbo,
-    NirIntrinsic::StoreOutput,
-    NirIntrinsic::LoadVarBufPan,
-    NirIntrinsic::LoadVarBufFlatPan,
-    NirIntrinsic::LoadCumulativeCoveragePan,
-    NirIntrinsic::AtestPan,
-    NirIntrinsic::LoadBlendDescriptorPan,
-    NirIntrinsic::BlendPan,
-];
 
 /// The `shader_info` fields of a fragment shader the passes and the
 /// selection read: those [`nir_lower_fragcolor`] keeps up to date, and the
@@ -100,24 +84,6 @@ fn intrinsic_op(sh: &Shader, i: InstrId) -> Option<NirIntrinsic> {
         Kind::Intrinsic { op, .. } => Some(op),
         _ => None,
     }
-}
-
-/// Refuses the first intrinsic `pass` was not checked with: one outside
-/// [`KNOWN`] (by its name). The blocks in program order
-/// (`nir_foreach_block`).
-fn known_instructions(sh: &Shader, pass: &'static str) -> R<()> {
-    let mut b: BlockId = sh.start_block();
-    while !b.is_none() {
-        for i in sh.block_instrs(b) {
-            if let Kind::Intrinsic { op, .. } = sh.instr(i).kind {
-                if !KNOWN.contains(&op) {
-                    return Err(PassError::Refused { pass, shape: op.name() });
-                }
-            }
-        }
-        b = sh.block_cf_tree_next(b);
-    }
-    Ok(())
 }
 
 fn index(sh: &Shader, i: InstrId, idx: NirIndex) -> i32 {
@@ -157,7 +123,6 @@ pub fn nir_lower_fragcolor(sh: &mut Shader, max_draw_buffers: u32, info: &mut Fs
     if max_draw_buffers as usize > FRAG_DATA_NAMES.len() {
         return Err(PassError::Refused { pass: PASS, shape: "more than 8 draw buffers" });
     }
-    known_instructions(sh, PASS)?;
     intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
         if intrinsic_op(sh, i) != Some(NirIntrinsic::StoreDeref) {
             return Ok(false);
@@ -224,7 +189,6 @@ fn lower_fragcolor_intrin(sh: &mut Shader, instr: InstrId, max_draw_buffers: u32
 /// the framebuffer's `nr_cbufs_for_fragcolor` when that is not 0
 /// (pan_shader.c:139-142).
 pub fn panfrost_nir_remove_fragcolor_stores(sh: &mut Shader, nr_cbufs: u32) -> R<bool> {
-    known_instructions(sh, "panfrost_nir_remove_fragcolor_stores")?;
     intrinsics_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| {
         if intrinsic_op(sh, i) != Some(NirIntrinsic::StoreOutput) {
             return Ok(false);
@@ -319,7 +283,6 @@ fn io_offset_src(sh: &Shader, load: InstrId) -> u32 {
 /// reference has).
 pub fn pan_nir_lower_fs_inputs(sh: &mut Shader, arch: u32, varying_layout: Option<&[Option<VaryingSlot>]>) -> R<bool> {
     const PASS: &str = "pan_nir_lower_fs_inputs";
-    known_instructions(sh, PASS)?;
     let refuse = |shape| Err(PassError::Refused { pass: PASS, shape });
     intrinsics_pass(sh, metadata::NONE, &mut |sh, i| {
         let flat = match intrinsic_op(sh, i) {
@@ -421,7 +384,8 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     const PASS: &str = "pan_nir_lower_fs_outputs";
     /* a shader without store_output that has the Panfrost output
      * intrinsics already (a blend shader), or is a blit shader, is left as
-     * it is (:96-101) */
+     * it is (:96-101). Of the four Mesa checks (:23-27), zs_emit_pan and
+     * blend2_pan are not in snir's intrinsic table, so no shader has them. */
     let any = |sh: &Shader, ops: &[NirIntrinsic]| {
         let mut b: BlockId = sh.start_block();
         while !b.is_none() {
@@ -437,7 +401,6 @@ pub fn pan_nir_lower_fs_outputs(sh: &mut Shader, skip_atest: bool) -> R<bool> {
     {
         return Ok(false);
     }
-    known_instructions(sh, PASS)?;
     let refuse = |shape| Err(PassError::Refused { pass: PASS, shape });
     if skip_atest {
         return refuse("skip_atest (a blit shader)");
