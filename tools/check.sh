@@ -218,6 +218,11 @@ path_scopes() {
   # the slices under tools/cts/log/; the row that compares the two (ctsdoc) is
   # reached by an edit of the document alone, and no other tools row is.
   docs/es2-cts-failures.md) echo "docs ctsdoc" ;;
+  # The AM62P not-pass TSV and the es3-cts-failures.md family table are read as
+  # they are by the rows tagged es3doc (the doc check's self-test, cts-selftest,
+  # the not-pass diff and compare self-tests). #23219: 0640100260 edited the
+  # document, the docs scope alone selected none of them and main went red.
+  docs/es3-cts-failures.md | docs/es3/am62p-gles3-notpass.tsv) echo "docs es3doc" ;;
   # The i.MX8MP glmark2 by-eye note's verdict table (the 33 verdicts) is linted
   # by tools/cts/imx8mp-glmark2-verdicts.py; the row that lints it (gmverdicts)
   # is reached by an edit of the document alone, and no other tools row is.
@@ -227,7 +232,15 @@ path_scopes() {
   # in `tools` already) and runs the one-commit docs edit and the website
   # comparison on them: an edit of one alone can make that row fail, so it
   # reaches the row (onecommit) and no other tools row.
-  README.md | ROADMAP.md | website/data.js | docs/release/checklist.md) echo "docs onecommit" ;;
+  # tools/website-check.sh compares README.md's glmark2 table with
+  # website/data.js and reads the pages of website/ as they are; the row that
+  # runs it on the tree (website: the 'unmodified tree' case of
+  # tools/website_check_selftest.sh) is reached by an edit of one of them
+  # alone. faef8099 changed the AM62P score in README.md, the docs and
+  # onecommit scopes did not select that row and main went red on 2026-12-03.
+  README.md | website/data.js) echo "docs onecommit website" ;;
+  ROADMAP.md | docs/release/checklist.md) echo "docs onecommit" ;;
+  website/*) echo "docs website" ;;
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo docs ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
@@ -320,6 +333,14 @@ fi
 CHANGED_BASE=
 LOCAL=0
 [ "${1-}" = "--local" ] && { LOCAL=1; set -- --changed "${2-}"; }
+# --main-push: the rows every changed path reaches and no other (the rows of
+# scope all, the licence audit and the redaction scan, the tools rows without
+# `slow`: wanted() below), on the tree as it is. The gate runs it for each
+# push to main (.github/workflows/gate.yml): two pull requests that are each
+# green can make main red together, and these rows, a few minutes in all, say
+# so at the merge and not at the next nightly run.
+MAIN_PUSH=0
+[ "${1-}" = "--main-push" ] && { MAIN_PUSH=1; set -- --changed HEAD; }
 if [ "${1-}" = "--changed" ]; then
   CHANGED_BASE=${2:?usage: tools/check.sh --changed <base-commit>}
   git rev-parse --verify "$CHANGED_BASE^{commit}" >/dev/null 2>&1 ||
@@ -434,10 +455,10 @@ fails=0
 gaps=0
 gap() {
   if is_clippy_row "$*"; then
-    if wanted; then clippy_left "$*"; else skip "$*"; fi
+    if wanted "$*"; then clippy_left "$*"; else skip "$*"; fi
     return
   fi
-  if ! wanted; then skip "$*"; return; fi
+  if ! wanted "$*"; then skip "$*"; return; fi
   queue_line "$(printf '\033[33mgap   %s\033[0m' "$*")"
   gaps=$((gaps + 1))
   rc=1
@@ -507,13 +528,20 @@ TEST_TARGETS=
 TESTS_NARROW=0
 if [ -n "$CHANGED_BASE" ]; then
   # YAKOGL_CHECK_PATHS="<path> ..." stands in for the diff (the self-test).
-  if [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
+  if [ "$MAIN_PUSH" -eq 1 ]; then
+    # no diff and no scope: a name that is no path stands for "any path"
+    changed_paths="(--main-push)"
+  elif [ -n "${YAKOGL_CHECK_PATHS-}" ]; then
     changed_paths=$(printf '%s\n' $YAKOGL_CHECK_PATHS)
   else
     changed_paths=$( { git diff --name-only "$CHANGED_BASE" HEAD
       git status --porcelain | cut -c4- | sed 's/^.* -> //'; } | sort -u | grep . )
   fi
-  SCOPES=$(for cp in $changed_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
+  if [ "$MAIN_PUSH" -eq 1 ]; then
+    SCOPES=
+  else
+    SCOPES=$(for cp in $changed_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
+  fi
   case " $SCOPES " in *" all "*) SCOPES=all ;; esac
   # `tests`: which integration test targets the paths confined to tests/ reach.
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
@@ -529,7 +557,11 @@ if [ -n "$CHANGED_BASE" ]; then
     *) TEST_TARGETS=$(printf '%s\n' $TEST_TARGETS redaction_scan | sort -u | tr '\n' ' '); TESTS_NARROW=1 ;;
     esac ;;
   esac
-  echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"
+  if [ "$MAIN_PUSH" -eq 1 ]; then
+    echo "check.sh: --main-push: the rows every change reaches, on the tree as it is"
+  else
+    echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"
+  fi
   if [ "$SCOPES" = all ]; then
     for cp in $changed_paths; do
       case " $(scope_of_path "$cp") " in *" all "*) echo "      every row: $cp" ;; *" tests "*) echo "      every row: $cp (read outside tests/)" ;; esac
@@ -556,7 +588,8 @@ tests_narrow_row() {
   done
   return 0
 }
-# 0 when the rows under the current `scope` line are selected.
+# 0 when the row under the current `scope` line is selected; $1 is its label
+# when the caller is a row (step, gap).
 wanted() {
   local s
   if [ "$SCOPES" = all ]; then
@@ -568,6 +601,18 @@ wanted() {
   if [ -n "$ROW_TESTS" ] && [ -n "$TEST_TARGETS" ]; then
     [ "$TEST_TARGETS" = ALL ] && return 0
     for s in $ROW_TESTS; do case " $TEST_TARGETS " in *" $s "*) return 0 ;; esac; done
+  fi
+  # A tools row (its label starts with "tools ", $1) under a `tools` scope
+  # line without `slow` is reached by any changed path. Most tools rows compare tracked files with each other (a table with its data, the web
+  # site's figures with README.md, a tool with its fixtures), and a hand-kept
+  # map from paths to the rows that read them missed such a reader five times
+  # (#23219, #4199, faef8099, the AM62P not-pass TSV on 2026-12-01 and
+  # 2026-12-03): the pull request was green and main went red. Measured in the
+  # nightly gate of 2026-12-03 the 266 tools rows of at most 10 s take 287 s
+  # together, so every pull request runs them; the rows over 10 s carry `slow`
+  # and are reached through `tools` or their own scope word as before.
+  if [ -n "$changed_paths" ] && [[ "${1-}" == "tools "* ]]; then
+    case " $ROW_SCOPES " in *" slow "*) ;; *" tools "*) return 0 ;; esac
   fi
   for s in $ROW_SCOPES; do
     [ "$s" = all ] && return 0
@@ -786,7 +831,7 @@ step() {
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
     pt=$ta
   done
-  if ! wanted; then ROW_TESTS=; skip "$label"; return 0; fi
+  if ! wanted "$label"; then ROW_TESTS=; skip "$label"; return 0; fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
   if [ -n "${YAKOGL_CHECK_PLAN-}" ]; then queue_line "plan  $label"; oks=$((oks + 1)); return 0; fi
@@ -1676,6 +1721,7 @@ summary() {
   mode="every row"
   [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE, scopes: $SCOPES"
   [ "$LOCAL" -eq 1 ] && mode="--local $CHANGED_BASE, scopes: $SCOPES"
+  [ "$MAIN_PUSH" -eq 1 ] && mode="--main-push"
   # The test binaries the rows ran and the ones they did not run because the
   # same binary passed on main (cargo_test), apart from the rows `--changed`
   # skipped.
@@ -4444,7 +4490,9 @@ if command -v python3 >/dev/null 2>&1; then
   # failing cases), on synthetic runs through board.sh's own tally.
   # No input key (about 28 s): it runs tools/board.sh's tally, which runs
   # cargo and git over the whole checkout (strace, 2026-10-12).
+  scope tools slow
   step "tools   common-tally row verdicts" python3 tools/cts/common-tally.py --self-test
+  scope tools
   # The .qpa rebuilt from a CONFIG_DEQP_ECHO_QPA console: a case whose end
   # or an image the bridge lost is named, never read as a picture.
   step "tools   qpa-from-uart rebuild verdicts" python3 tools/cts/qpa-from-uart.py --self-test
@@ -4460,7 +4508,9 @@ if command -v python3 >/dev/null 2>&1; then
   step "tools   am62p netboot TFTP server" python3 tools/tftp_oneshot.py --self-test
   rowkey key_python_row tools/am62p_netboot_uart.py tools/board.sh driver/zephyr/lib/board/am62p/rti_arm.c \
     ':(glob)tools/testdata/am62p-netboot-*'
+  scope tools slow
   step "tools   am62p netboot UART phases" python3 tools/am62p_netboot_uart.py --self-test
+  scope tools
   # The AM62P direct boot (docs/notes/am62p-direct-boot.md): u-boot.img with
   # Zephyr in place of U-Boot proper, on a synthetic FIT in the prebuilt's form
   # (the payload, load/entry, crc32, fdt-0 and its certificate kept, external
@@ -4498,7 +4548,9 @@ if command -v python3 >/dev/null 2>&1; then
   # tools/am62p-mkboot.py), or the ZEPHYR_WS entry's packages, brought by
   # tools/setup-gate-host.sh --install.
   if { [ -f "${LZ4:-}" ] && [ -x "$LZ4" ]; } || command -v lz4 > /dev/null 2>&1; then
+  scope tools slow
     step "tools   am62p second stage: mkboot images (stored, deflate, LZ4) decoded by the loader's Rust" stage2_vectors_check
+  scope tools
   else
     gap "am62p second stage: mkboot images decoded by the loader's Rust: no lz4 command and no \$LZ4 (tools/cts/deps-env.sh --build LZ4; or the ZEPHYR_WS packages Debian lz4, app-arch/lz4 via tools/setup-gate-host.sh --install): the second-stage vectors were NOT decoded"
   fi
@@ -4524,12 +4576,16 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # fit is split in the generator, not in the table.
   # Keyed by the generator, the list and the table (strace, 2026-10-12).
   rowkey key_python_row tools/cts/gen-am62p-gles3-tree.py tools/cts/gles3-mustpass.txt tools/cts/am62p-gles3-tree.txt
+  scope tools slow
   step "tools   am62p-gles3-tree: generator self-test and table check" sh -c \
     'python3 tools/cts/gen-am62p-gles3-tree.py --self-test && python3 tools/cts/gen-am62p-gles3-tree.py --check'
   # tools/cts/cts-selftest.sh: the CTS tools' own checks (refusal parsing,
   # the image .config check, the tallies, the GLES3 tables, and check 20:
   # images-selftest.sh, the image builders against a fake west). Host only.
+  scope tools es3doc
+  scope tools es3doc slow
   step "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" no_board_env tools/cts/cts-selftest.sh
+  scope tools
   # tools/cts/es2-tree-gate-selftest.sh: es2-tree-gate.py (the five stage-1
   # fields of a whole dEQP-GLES2 tree record) on synthetic records. Host only.
   # cts-selftest.sh runs it as its check 58 as well, with the count pinned.
@@ -4564,15 +4620,24 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   scope tools
   # tools/cts/imx8mp-gles3-*-selftest.sh that tools/cts/cts-selftest.sh's gl3check
   # rows do not run. Host only, no board; an edit of any tools/cts file reaches them.
+  scope tools slow
   step "tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check)" no_board_env bash tools/cts/imx8mp-gles3-acceptance-selftest.sh
+  scope tools es3doc
   step "tools   imx8mp-gles3-compare-selftest.sh (the 9bc82915 comparison on synthetic lists, the cause map and the entry map)" no_board_env bash tools/cts/imx8mp-gles3-compare-selftest.sh
+  scope tools
+  scope tools slow
   step "tools   imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign)" no_board_env bash tools/cts/imx8mp-gles3-e2e-selftest.sh
+  scope tools
   step "tools   imx8mp-gles3-env-selftest.sh (the i.MX8MP env, stage-1 and artefact scripts refusing by variable name)" no_board_env bash tools/cts/imx8mp-gles3-env-selftest.sh
+  scope tools slow
   step "tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists)" no_board_env bash tools/cts/imx8mp-gles3-finish-selftest.sh
+  scope tools
   step "tools   imx8mp-gles3-issues-selftest.sh (the cause-grouped issue lister on synthetic compare output)" no_board_env bash tools/cts/imx8mp-gles3-issues-selftest.sh
   step "tools   imx8mp-gles3-redact-selftest.sh (the board-record redactor and the committed i.MX8MP logs clean)" no_board_env bash tools/cts/imx8mp-gles3-redact-selftest.sh
+  scope tools slow
   step "tools   imx8mp-gles3-slice-selftest.sh (the slice README builder against its own fixture)" no_board_env bash tools/cts/imx8mp-gles3-slice-selftest.sh
   step "tools   imx8mp-gles3-times-selftest.sh (the per-entry run-time estimator on a synthetic slice)" no_board_env bash tools/cts/imx8mp-gles3-times-selftest.sh
+  scope tools
   # The AM62P GLES3 stage's tools, each self-test on fixtures or a throwaway
   # tree (tools/cts/<name>-selftest.sh). Host only, no board. A change of the
   # script or of its self-test is a tools/cts change, which reaches the tools
@@ -4580,7 +4645,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
   step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+  scope tools es3doc
   step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  scope tools
   step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
@@ -4588,7 +4655,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # fake board (ssh, scp and deqp-gles2 stubs: a clean run, a crash with
   # resume, a hang, a panthor reset, lost ssh, --dry-run without ssh, the hold
   # deadline, a slice with no host name). Host only, about 20 s.
+  scope tools slow
   step "tools   mali-deqp-selftest.sh (NanoPC-T6 dEQP-GLES2 runner, fake board)" tools/cts/mali-deqp-selftest.sh
+  scope tools
   # tools/cts/mali-kmsg.py, the panthor kernel message classifier the runner
   # logs per chunk (resets, job timeouts, MMU and CS faults), on its fixtures.
   step "tools   mali-kmsg-selftest.sh (panthor kernel message classifier)" bash tools/cts/mali-kmsg-selftest.sh
@@ -4606,15 +4675,20 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # pair, each on its own fixtures. Host only; a part that needs GLMARK2_SRC or
   # a C compiler prints skip without it, never a gap.
   step "tools   mali-glmark2-build-selftest.sh (NanoPC-T6 glmark2-es2 build recipe, dry run)" no_board_env bash tools/cts/mali-glmark2-build-selftest.sh
+  scope tools slow
   step "tools   glmark2-mali-tally-selftest.sh (Mali glmark2 per-scene tally)" no_board_env bash tools/cts/glmark2-mali-tally-selftest.sh
+  scope tools
   step "tools   glmark2-mali-symbols-selftest.sh (glmark2-es2 symbols against the panthor-gles pair)" no_board_env bash tools/cts/glmark2-mali-symbols-selftest.sh
   # The rest of the Mali glmark2 tools, each against fake ssh/scp and stubs:
   # the per-scene runner, the read-only preflight, the /boot + U-Boot env +
   # module snapshot, the session wrapper that chains them, and the end to end
   # chain (build --dry-run, runner on the fake board, tally). Host only.
+  scope tools slow
   step "tools   mali-glmark2-selftest.sh (NanoPC-T6 glmark2-es2 runner, fake board)" no_board_env bash tools/cts/mali-glmark2-selftest.sh
+  scope tools
   step "tools   mali-glmark2-preflight-selftest.sh (NanoPC-T6 glmark2 preflight, fake ssh)" no_board_env bash tools/cts/mali-glmark2-preflight-selftest.sh
   step "tools   mali-board-state-selftest.sh (NanoPC-T6 /boot, U-Boot env and module snapshot, fake ssh)" no_board_env bash tools/cts/mali-board-state-selftest.sh
+  scope tools slow
   step "tools   mali-glmark2-session-selftest.sh (NanoPC-T6 glmark2 session wrapper, fake board)" no_board_env bash tools/cts/mali-glmark2-session-selftest.sh
   step "tools   glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end)" no_board_env bash tools/cts/glmark2-mali-e2e-selftest.sh
   # The licence audit (check 25 of the script above) on its own, so that a diff
@@ -4665,17 +4739,23 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # TMPDIR).
   scope tools
   step "tools   tools/board_session_selftest.sh" selftest_row tools/board_session_selftest.sh
+  scope tools slow
   step "tools   tools/board_stm32mp2_standalone_selftest.sh" selftest_row tools/board_stm32mp2_standalone_selftest.sh
   step "tools   tools/board_stm32mp2_uboot_selftest.sh" selftest_row tools/board_stm32mp2_uboot_selftest.sh
+  scope tools
   step "tools   tools/check_live_tests_selftest.py" selftest_row tools/check_live_tests_selftest.py
   step "tools   tools/check_selftests_selftest.sh" selftest_row tools/check_selftests_selftest.sh
   step "tools   tools/cts/am62p-console-redact-selftest.sh" selftest_row tools/cts/am62p-console-redact-selftest.sh
+  scope tools slow
   step "tools   tools/cts/am62p-gles3-acceptance-selftest.sh" selftest_row tools/cts/am62p-gles3-acceptance-selftest.sh
   step "tools   tools/cts/am62p-gles3-e2e-selftest.sh" selftest_row tools/cts/am62p-gles3-e2e-selftest.sh
+  scope tools
   step "tools   tools/cts/am62p-gles3-issues-selftest.sh" selftest_row tools/cts/am62p-gles3-issues-selftest.sh
   step "tools   tools/cts/am62p-gles3-preflight-selftest.sh" selftest_row tools/cts/am62p-gles3-preflight-selftest.sh
   step "tools   tools/cts/am62p-gles3-report-selftest.sh" selftest_row tools/cts/am62p-gles3-report-selftest.sh
+  scope tools slow
   step "tools   tools/cts/am62p-gles3-resplit-selftest.sh" selftest_row tools/cts/am62p-gles3-resplit-selftest.sh
+  scope tools
   step "tools   tools/cts/am62p-gltest-es3-verdicts-selftest.sh" selftest_row tools/cts/am62p-gltest-es3-verdicts-selftest.sh
   step "tools   tools/cts/am62p-notpass-causes-selftest.sh" selftest_row tools/cts/am62p-notpass-causes-selftest.sh
   step "tools   tools/cts/am62p-session-readme-selftest.sh" selftest_row tools/cts/am62p-session-readme-selftest.sh
@@ -4692,13 +4772,17 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/deqp-uart-tally-selftest.sh" selftest_row tools/cts/deqp-uart-tally-selftest.sh
   step "tools   tools/cts/forcedpr-expected-selftest.sh" selftest_row tools/cts/forcedpr-expected-selftest.sh
   step "tools   tools/cts/gles3-issue-drafts-selftest.sh" selftest_row tools/cts/gles3-issue-drafts-selftest.sh
+  scope tools es3doc
   step "tools   tools/cts/gles3-notpass-diff-selftest.sh" selftest_row tools/cts/gles3-notpass-diff-selftest.sh
+  scope tools
   step "tools   tools/cts/gles3-results-row-selftest.sh" selftest_row tools/cts/gles3-results-row-selftest.sh
   step "tools   tools/cts/gles3-results-section-selftest.sh" selftest_row tools/cts/gles3-results-section-selftest.sh
   step "tools   tools/cts/gles3-rows-selftest.sh" selftest_row tools/cts/gles3-rows-selftest.sh
   step "tools   tools/cts/gles3-status-section-selftest.sh" selftest_row tools/cts/gles3-status-section-selftest.sh
   step "tools   tools/cts/glmark2-ms-selftest.sh" selftest_row tools/cts/glmark2-ms-selftest.sh
+  scope tools slow
   step "tools   tools/cts/glmark2-photo-probes-selftest.sh" selftest_row tools/cts/glmark2-photo-probes-selftest.sh
+  scope tools
   step "tools   tools/cts/glmark2-photo-tolerance-selftest.sh" selftest_row tools/cts/glmark2-photo-tolerance-selftest.sh
   step "tools   tools/cts/glmark2-pictures-column-selftest.sh" selftest_row tools/cts/glmark2-pictures-column-selftest.sh
   step "tools   tools/cts/host-deqp-compare-selftest.sh" selftest_row tools/cts/host-deqp-compare-selftest.sh
@@ -4728,7 +4812,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/imx95-t6-diff-selftest.sh" selftest_row tools/cts/imx95-t6-diff-selftest.sh
   step "tools   tools/cts/imx95-uart-slice-selftest.sh" selftest_row tools/cts/imx95-uart-slice-selftest.sh
   step "tools   tools/cts/imx95-uboot-row-selftest.sh" selftest_row tools/cts/imx95-uboot-row-selftest.sh
+  scope tools slow
   step "tools   tools/cts/mali-deqp-run-selftest.sh" selftest_row tools/cts/mali-deqp-run-selftest.sh
+  scope tools
   step "tools   tools/cts/mali-sweep-record-check-selftest.sh" selftest_row tools/cts/mali-sweep-record-check-selftest.sh
   step "tools   tools/cts/mali-sweep-tally-selftest.sh" selftest_row tools/cts/mali-sweep-tally-selftest.sh
   step "tools   tools/cts/mp2-deqp-compare-selftest.sh" selftest_row tools/cts/mp2-deqp-compare-selftest.sh
@@ -4740,7 +4826,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/mp2_deqp_results_selftest.sh" selftest_row tools/cts/mp2_deqp_results_selftest.sh
   step "tools   tools/cts/mp2_deqp_shards_selftest.sh" selftest_row tools/cts/mp2_deqp_shards_selftest.sh
   step "tools   tools/cts/mp2_deqp_slot_selftest.sh" selftest_row tools/cts/mp2_deqp_slot_selftest.sh
+  scope tools slow
   step "tools   tools/cts/mp2_deqp_sweep_selftest.sh" selftest_row tools/cts/mp2_deqp_sweep_selftest.sh
+  scope tools
   step "tools   tools/cts/mp2_gltest_diff_selftest.sh" selftest_row tools/cts/mp2_gltest_diff_selftest.sh
   step "tools   tools/cts/mp2_gltest_shards_selftest.sh" selftest_row tools/cts/mp2_gltest_shards_selftest.sh
   step "tools   tools/cts/mp2_group_resplit_selftest.sh" selftest_row tools/cts/mp2_group_resplit_selftest.sh
@@ -4751,11 +4839,15 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/mp2_p9_record_check_selftest.sh" selftest_row tools/cts/mp2_p9_record_check_selftest.sh
   step "tools   tools/cts/mrt4-verdict-selftest.sh" selftest_row tools/cts/mrt4-verdict-selftest.sh
   step "tools   tools/cts/pi4-abort-causes-selftest.sh" selftest_row tools/cts/pi4-abort-causes-selftest.sh
+  scope tools slow
   step "tools   tools/cts/pi4-console-file-selftest.sh" selftest_row tools/cts/pi4-console-file-selftest.sh
+  scope tools
   step "tools   tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh" selftest_row tools/cts/pi4-gles3-aborts2-acceptance-selftest.sh
   step "tools   tools/cts/pi4-gles3-resplit-selftest.sh" selftest_row tools/cts/pi4-gles3-resplit-selftest.sh
   step "tools   tools/cts/pi4-session-readme-selftest.sh" selftest_row tools/cts/pi4-session-readme-selftest.sh
+  scope tools slow
   step "tools   tools/cts/pi4-tally-selftest.sh" selftest_row tools/cts/pi4-tally-selftest.sh
+  scope tools
   step "tools   tools/cts/pi5-gltest-verdicts-selftest.sh" selftest_row tools/cts/pi5-gltest-verdicts-selftest.sh
   step "tools   tools/cts/pi5-images-selftest.sh" selftest_row tools/cts/pi5-images-selftest.sh
   step "tools   tools/cts/pr-c2-check-selftest.sh" selftest_row tools/cts/pr-c2-check-selftest.sh
@@ -4778,9 +4870,11 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/testdata/am62p-gles3-merge/selftest.py" selftest_row tools/cts/testdata/am62p-gles3-merge/selftest.py
   step "tools   tools/cts/testdata/check-tree-log/selftest.py" selftest_row tools/cts/testdata/check-tree-log/selftest.py
   step "tools   tools/cts/tree-verdicts-check-selftest.sh" selftest_row tools/cts/tree-verdicts-check-selftest.sh
+  scope tools slow
   step "tools   tools/cts/x2-common-selftest.sh" selftest_row tools/cts/x2-common-selftest.sh
   step "tools   tools/cts/x2-deqp-selftest.sh" selftest_row tools/cts/x2-deqp-selftest.sh
   step "tools   tools/cts/x2-glmark2-pictures-selftest.sh" selftest_row tools/cts/x2-glmark2-pictures-selftest.sh
+  scope tools
   step "tools   tools/cts/x2-glmark2-scenes-selftest.sh" selftest_row tools/cts/x2-glmark2-scenes-selftest.sh
   step "tools   tools/cts/x2-scene-table-selftest.sh" selftest_row tools/cts/x2-scene-table-selftest.sh
   step "tools   tools/env/gate_probe_selftest.sh" selftest_row tools/env/gate_probe_selftest.sh
@@ -4798,7 +4892,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/mp2s_boot_manifest_selftest.py" selftest_row tools/mp2s_boot_manifest_selftest.py
   step "tools   tools/mp2s_bootfs_check_selftest.py" selftest_row tools/mp2s_bootfs_check_selftest.py
   step "tools   tools/mp2s_build_repro_selftest.sh" selftest_row tools/mp2s_build_repro_selftest.sh
+  scope tools slow
   step "tools   tools/mp2s_card_roundtrip_selftest.sh" selftest_row tools/mp2s_card_roundtrip_selftest.sh
+  scope tools
   step "tools   tools/mp2s_card_undo_selftest.sh" selftest_row tools/mp2s_card_undo_selftest.sh
   step "tools   tools/mp2s_comeback_selftest.sh" selftest_row tools/mp2s_comeback_selftest.sh
   step "tools   tools/mp2s_console_watch_selftest.py" selftest_row tools/mp2s_console_watch_selftest.py
@@ -4807,7 +4903,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/mp2s_env_capacity_selftest.sh" selftest_row tools/mp2s_env_capacity_selftest.sh
   step "tools   tools/mp2s_env_diff_selftest.sh" selftest_row tools/mp2s_env_diff_selftest.sh
   step "tools   tools/mp2s_env_plan_selftest.sh" selftest_row tools/mp2s_env_plan_selftest.sh
+  scope tools slow
   step "tools   tools/mp2s_fakeboard_selftest.sh" selftest_row tools/mp2s_fakeboard_selftest.sh
+  scope tools
   step "tools   tools/mp2s_fixture_matrix_selftest.sh" selftest_row tools/mp2s_fixture_matrix_selftest.sh
   step "tools   tools/mp2s_fwenv_check_selftest.py" selftest_row tools/mp2s_fwenv_check_selftest.py
   step "tools   tools/mp2s_guard_selftest.sh" selftest_row tools/mp2s_guard_selftest.sh
@@ -4826,25 +4924,40 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/mp2s_redact_check_selftest.sh" selftest_row tools/mp2s_redact_check_selftest.sh
   step "tools   tools/mp2s_report_selftest.sh" selftest_row tools/mp2s_report_selftest.sh
   step "tools   tools/mp2s_reset_reason_selftest.sh" selftest_row tools/mp2s_reset_reason_selftest.sh
+  scope tools slow
   step "tools   tools/mp2s_runner_transcript_selftest.sh" selftest_row tools/mp2s_runner_transcript_selftest.sh
+  scope tools
   step "tools   tools/mp2s_script_sim_selftest.sh" selftest_row tools/mp2s_script_sim_selftest.sh
   step "tools   tools/mp2s_selftest_all_selftest.sh" selftest_row tools/mp2s_selftest_all_selftest.sh
+  scope tools slow
   step "tools   tools/mp2s_session_e2e_selftest.sh" selftest_row tools/mp2s_session_e2e_selftest.sh
   step "tools   tools/mp2s_session_selftest.sh" selftest_row tools/mp2s_session_selftest.sh
+  scope tools
   step "tools   tools/mp2s_sim_qemu_diff_selftest.sh" selftest_row tools/mp2s_sim_qemu_diff_selftest.sh
   step "tools   tools/mp2s_stage_selftest.py" selftest_row tools/mp2s_stage_selftest.py
   step "tools   tools/mp2s_tree_redact_selftest.py" selftest_row tools/mp2s_tree_redact_selftest.py
   step "tools   tools/mp2s_uimg_check_selftest.sh" selftest_row tools/mp2s_uimg_check_selftest.sh
   step "tools   tools/mp2s_undo_order_selftest.sh" selftest_row tools/mp2s_undo_order_selftest.sh
   step "tools   tools/mp2s_varname_check_selftest.sh" selftest_row tools/mp2s_varname_check_selftest.sh
+  scope tools slow
   step "tools   tools/mp2s_wdt_facts_check_selftest.sh" selftest_row tools/mp2s_wdt_facts_check_selftest.sh
+  scope tools
   step "tools   tools/mp2s_written_vars_selftest.sh" selftest_row tools/mp2s_written_vars_selftest.sh
   step "tools   tools/pvr-hwperf/decode_selftest.sh" selftest_row tools/pvr-hwperf/decode_selftest.sh
   step "tools   tools/redact-diff-scan-selftest.sh" selftest_row tools/redact-diff-scan-selftest.sh
+  scope tools slow
   step "tools   tools/setup-gate-host_selftest.sh" selftest_row tools/setup-gate-host_selftest.sh
+  scope tools
   step "tools   tools/testdata/efi_varfile_selftest.sh" selftest_row tools/testdata/efi_varfile_selftest.sh
   step "tools   tools/vc4/vc4_selftest.py" selftest_row tools/vc4/vc4_selftest.py
+  # Its first case runs tools/website-check.sh on the tree as it is: an edit of
+  # README.md or of a file under website/ alone reaches this row (scope
+  # website, path_scopes).
+  scope tools website
+  scope tools website slow
   step "tools   tools/website_check_selftest.sh" selftest_row tools/website_check_selftest.sh
+  scope tools
+  scope tools slow
   step "tools   tools/x2_uboot_console_selftest.py" selftest_row tools/x2_uboot_console_selftest.py
   scope drivers
   step "tools   driver/tools/mp2-standalone/selftest.sh" selftest_row driver/tools/mp2-standalone/selftest.sh
@@ -5453,6 +5566,7 @@ step "gen     src/vivante/internal.rs == yakogl-precompile --internal (our compi
 # No input key: what it reads has not been traced (it runs board.sh on
 # every board and backend), so it runs every time.
 scope tools
+scope tools slow
 step "tools   board.sh dry-run matrix and replays" no_board_env tools/board_selftest.sh
 # tools/board-stm32mp2.sh, the STM32MP257F-DK's one-shot runner (its U-Boot
 # environment edited on the host with tools/uboot_env.py: the board has no
@@ -5464,7 +5578,9 @@ step "tools   board.sh dry-run matrix and replays" no_board_env tools/board_self
 # redaction of a run directory. 68 checks, pinned in the script (about 10 s).
 # No input key: it runs the runner on fake images every time, as the row above.
 scope tools
+scope tools slow
 step "tools   board-stm32mp2.sh dry-run matrix, env edits and replays" tools/board_stm32mp2_selftest.sh
+scope tools
 step "tools   board.sh BOARD_UART=rfc2217:// for pi4, am62p and imx8mp (fake RFC 2217 server)" tools/board_rfc2217_selftest.sh
 step "tools   uart_rfc2217.py client (fake RFC 2217 server)" tools/uart_rfc2217_selftest.sh
 # The STM32MP257F-DK's U-Boot one-shot (driver/tools/uboot-mp2, docs/notes/
@@ -5477,6 +5593,7 @@ step "tools   uart_rfc2217.py client (fake RFC 2217 server)" tools/uart_rfc2217_
 scope tools
 step "tools   uboot-mp2 selftest.sh: one-shot scripts and mkimage step" driver/tools/uboot-mp2/selftest.sh
 scope tools
+scope tools slow
 step "tools   uboot-mp2 oneshot.sh dry-run matrix and replays" driver/tools/uboot-mp2/oneshot_selftest.sh
 scope tools
 step "tools   mp2_uboot_console.py: typed one-shot and phase scan" python3 -I tools/mp2_uboot_console.py --self-test
@@ -5511,6 +5628,7 @@ mp2_qemu_row() {
   }
 }
 scope tools
+scope tools slow
 step "tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a gap)" mp2_qemu_row
 # The board lock every board runner takes (driver/tools/kexec-zephyr/
 # board_lock.sh), without a board: a second taker refuses at once and names
@@ -5519,6 +5637,7 @@ step "tools   uboot-mp2 qemu: DK one-shot scripts in U-Boot v2023.10 (skip is a 
 # check for remote sessions on the board, leaves out the ssh command it runs
 # in and names every other. Every check line of the script must run.
 scope tools drivers
+scope tools drivers slow
 step "tools   board_lock.sh: a refusal names the holder; nanopc-t6.sh never waits" \
   driver/tools/kexec-zephyr/board_lock_selftest.sh
 # tools/release/make-snapshot.py, the snapshot tool of the public repository
@@ -5563,11 +5682,14 @@ step "host    glmark2 PERF page: packed and decoded by yakogl-tools record" \
 # The map --changed selects rows by, pinned path by path, and the plans of
 # a docs, a V3D, a gl_test and a shared-layer change.
 scope tools local
+scope tools local slow
 step "tools   check.sh --changed: the path-to-scope map and four plans" tools/check_scope_selftest.sh
+scope tools local
 # cargo_test's cache: a recorded binary is skipped, a new key runs it again,
 # a failing binary is named and never recorded.
 # It writes probe files into the checkout, so it runs alone (w:tree).
 uses w:tree
+scope tools local slow
 step "tools   check.sh test cache: record, skip, run again on a new key" tools/check_testcache_selftest.sh
 # The row pool (--jobs): the same log with one job and four, and a lane
 # that orders a writer before its reader.

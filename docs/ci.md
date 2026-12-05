@@ -221,6 +221,26 @@ that already passed one: the owner, 2026-10-25). A document or a one-GPU
 change is already small this way. A shared-layer change is not, and the
 next two mechanisms carry it.
 
+The map is kept by hand, so it can miss a reader of a changed file. Most
+tools rows compare tracked files with each other (a table with its data, the
+web site's figures with `README.md`, a tool with its fixtures), and the map
+missed such a reader five times: the pull request was green and main went
+red (#23219, #4199, the AM62P not-pass TSV on 2026-12-01 and 2026-12-03,
+`README.md`'s glmark2 score on 2026-12-03). Since 2026-12-04 the map no
+longer decides for those rows:
+
+- **Every pull request runs the tools rows of at most 10 s**, whatever its
+  paths (`wanted()` of `tools/check.sh`). In the nightly run of 2026-12-03
+  they were 266 rows and 287 s together. A tools row over 10 s carries the
+  scope word `slow` and is reached through `tools` or its own scope word.
+  A new tools row runs for every pull request unless it is marked `slow`.
+- **Each push to main runs the same rows** on main's tip
+  (`check.sh --no-clippy --main-push`, the workflow's `push` trigger): two
+  pull requests that are each green can still make main red together, and
+  this run says so within minutes, not at the next nightly run. One such
+  run at a time, never cancelled; a red one opens the main-red issue (the
+  section "The nightly: a red one is a fix task").
+
 **A change confined to `tests/`** (the scope `tests`; any `tests/` path the
 GPU-named scopes above do not claim, and `tools/release/redaction-scan.allow`)
 runs the cargo test rows, the rows every change reaches (fmt, the licence

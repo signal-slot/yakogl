@@ -144,13 +144,17 @@ class Api:
     def r(self, rest):
         return f"/repos/{self.repo}{rest}"
 
-    def last_green(self, run_id):
+    def last_green(self, run_id, event=""):
         """The newest successful run of the gate on main other than this one:
-        (sha, run URL), or None."""
+        (sha, run URL), or None. A run started by a push to main runs only the
+        rows every change reaches (check.sh --main-push), so it is a green run
+        for another push run only: a nightly or dispatched run reads the last
+        green run of every row."""
+        skip = ("pull_request",) if event == "push" else ("pull_request", "push")
         got = self.http("GET", self.r(f"/actions/workflows/{WORKFLOW}/runs"),
                         {"branch": BRANCH, "status": "success", "per_page": 30})
         for run in (got or {}).get("workflow" "_runs", []):
-            if str(run.get("id")) != str(run_id) and run.get("event") != "pull_request":
+            if str(run.get("id")) != str(run_id) and run.get("event") not in skip:
                 return run["head_sha"], run.get("html_url", "")
         return None
 
@@ -247,7 +251,7 @@ def run(api, env, job_status, log_path):
     text = open(log_path, encoding="utf-8", errors="replace").read() if log_found else ""
     fails, gaps, summary = failed_rows(text)
     steps = [] if fails or gaps else api.failed_steps(env["run_id"])
-    green = api.last_green(env["run_id"])
+    green = api.last_green(env["run_id"], env.get("event", ""))
     commits = api.commits_between(green[0], env["sha"]) if green and green[0] != env["sha"] else []
     body = body_of(env, fails, gaps, summary, steps, green, commits, log_found)
     number = api.open_issue()
@@ -266,6 +270,7 @@ def env_of():
     missing = [need[k] for k, v in env.items() if not v]
     if missing:
         sys.exit(f"red_main_issue: {', '.join(missing)} not set")
+    env["event"] = os.environ.get("GITHUB_EVENT_NAME", "")
     env["server"] = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
     env["api"] = os.environ.get("GITHUB_API_URL", "https://api.github.com")
     return env

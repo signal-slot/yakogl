@@ -17,6 +17,8 @@
 #   green       a run that did not fail: no call at all
 #   two-rows    two failed rows (one with warnings) both named; the FAIL lines
 #               of a check.sh run inside a row's output are not rows
+# and, on the function alone: a green run started by a push to main (the rows
+# every change reaches) is the last green run for another push run only.
 # No case may mention anyone: every `@` in a body or title is defused.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
@@ -121,6 +123,19 @@ t = m.title_of(["a", "b", "c", "d"], ["z"], [])
 check("parse", t == "main red: a, b, c (+2 more)", f"title {t!r}")
 t = m.title_of([], [], ["check: the project environment"])
 check("parse", t == "main red: step check: the project environment", f"title {t!r}")
+
+# the last green run: a push run's green counts for a push run only
+runs = {"GET /repos/signal-slot/yakogl/actions/workflows/gate.yml/runs": {"workflow" "_runs": [
+    {"id": 900, "event": "schedule", "head_sha": "c" * 40, "html_url": "u900"},
+    {"id": 890, "event": "pull_request", "head_sha": "9" * 40, "html_url": "u890"},
+    {"id": 880, "event": "push", "head_sha": "8" * 40, "html_url": "u880"},
+    {"id": 870, "event": "schedule", "head_sha": "7" * 40, "html_url": "u870"}]}}
+g = Stub(runs).last_green("900", "schedule")
+check("last-green", g == ("7" * 40, "u870"), f"a nightly run reads {g}")
+g = Stub(runs).last_green("900", "")
+check("last-green", g == ("7" * 40, "u870"), f"a run of no named event reads {g}")
+g = Stub(runs).last_green("900", "push")
+check("last-green", g == ("8" * 40, "u880"), f"a push run reads {g}")
 
 import shutil
 shutil.rmtree(tmp)
