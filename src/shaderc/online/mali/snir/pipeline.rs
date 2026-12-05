@@ -438,8 +438,8 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
      * (bifrost_nir.c:400-432), then nir_lower_tex */
     run.guard(sh, "nir_split_var_copies", no_copy_deref)?;
     run.guard(sh, "nir_lower_terminate_to_demote", not_in_the_table)?;
-    run.guard(sh, "nir_lower_halt_to_return", no_jump)?;
-    run.guard(sh, "nir_lower_returns", no_jump)?;
+    run.guard(sh, "nir_lower_halt_to_return", no_halt)?;
+    run.pass(sh, "nir_lower_returns", lower_returns)?;
     run.pass(sh, "nir_lower_global_vars_to_local", io_link::lower_global_vars_to_local)?;
     bi_optimize_loop(run, sh, true)?;
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
@@ -477,7 +477,9 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     bi_optimize_late(run, sh)?;
     run.pass(sh, "nir_lower_load_const_to_scalar", lower_load_const_to_scalar::lower_load_const_to_scalar)?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
-    run.guard(sh, "nir_lower_phis_to_scalar", no_phi)?;
+    run.pass(sh, "nir_lower_phis_to_scalar", |sh| {
+        lower_phis_to_scalar::lower_phis_to_scalar(sh, lower_phis_to_scalar::Filter::Bifrost)
+    })?;
     run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
     run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
     /* bi_compile_variant_nir with BI_IDVS_NONE: no specialisation */
@@ -1841,20 +1843,6 @@ fn no_pack_op(sh: &Shader, pass: &'static str) -> R<()> {
 fn no_wide_phi(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| match sh.instr(i).kind {
         Kind::Phi if sh.def(sh.instr(i).def).bits > 32 => refuse(pass, "a phi wider than 32 bits"),
-        _ => Ok(()),
-    })
-}
-
-fn no_phi(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Phi => refuse(pass, "a phi"),
-        _ => Ok(()),
-    })
-}
-
-fn no_jump(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Jump { .. } => refuse(pass, "a jump"),
         _ => Ok(()),
     })
 }
