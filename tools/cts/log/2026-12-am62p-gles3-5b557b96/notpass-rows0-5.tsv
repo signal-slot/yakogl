@@ -1,0 +1,694 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# rows 0-5: build 5b557b96, run 2026-12-04
+# dEQP-GLES3 on the TI AM62P (Verdin, PowerVR), rows 0-5 of tools/cts/am62p-gles3-tree.txt: every mustpass case
+# (tools/cts/gles3-mustpass.txt) of those rows whose result is not Pass. One case per line, tab separated:
+# <outcome> <case> <first message line>. Written by tools/cts/gles3-notpass.py; rows 6 onward are not in this file.
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_separate_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_advanced_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_eq_buffer_separate_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_blend_func_buffer_separate_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_color_mask_buffer_color_mask	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_disable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_disable_buffer_enable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_disable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_enable_buffer_enable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_advanced_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_eq_buffer_separate_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_separate_blend_func_buffer_separate_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_advanced_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_advanced_blend_eq_buffer_separate_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_advanced_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_eq_buffer_separate_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_separate_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_color_mask_buffer_color_mask	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_disable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_disable_buffer_enable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_disable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_enable_buffer_enable	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_advanced_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_eq_buffer_separate_blend_eq	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_separate_blend_func_buffer_separate_blend_func	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.0	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.1	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.10	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.11	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.12	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.13	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.14	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.15	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.16	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.17	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.18	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.19	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.2	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.3	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.4	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.5	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.6	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.7	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.8	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.9	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.0	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.1	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.10	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.11	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.12	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.13	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.14	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.15	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.16	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.17	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.18	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.19	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.2	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.3	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.4	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.5	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.6	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.7	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.8	
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.9	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rg16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rg8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb10_a2	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb565	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb5_a1	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgb8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba4	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_rgba8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_srgb8_alpha8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r16f_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_r8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rg16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rg8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb10_a2	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb565	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb5_a1	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgb8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba4	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rgba8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_srgb8_alpha8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r8_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r8_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r8_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg16f_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_r8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rg16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rg8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb10_a2	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb565	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb5_a1	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgb8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba4	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rgba8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_srgb8_alpha8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg8_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb10_a2_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb565_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb8_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba16f_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_r8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rg16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rg8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb10_a2	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb565	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb5_a1	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgb8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba16f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba4	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_rgba8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_srgb8_alpha8	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba4_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba8_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.srgb8_alpha8_to_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_out_of_bounds_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_out_of_bounds_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_scale_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_linear_scale_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_nearest_scale_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r11f_g11f_b10f_nearest_scale_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out_of_bounds_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_out_of_bounds_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.r32f_nearest_scale_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_out_of_bounds_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_scale_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f_nearest_scale_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_of_bounds_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_out_of_bounds_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_from_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rgba32f_nearest_scale_blit_to_default	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_basic	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_depth_only	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_scale	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_stencil_only	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_basic	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_depth_only	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_scale	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component24_stencil_index8_stencil_only	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_basic	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_depth_only	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_scale	
+NotSupported	dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component32f_stencil_index8_stencil_only	
+NotSupported	dEQP-GLES3.functional.fbo.color.blend.r11f_g11f_b10f_src_over	
+NotSupported	dEQP-GLES3.functional.fbo.color.clear.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.clear.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.clear.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.clear.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.rbo.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.blit.tex2d.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.repeated_clear.sample.tex2d.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2d.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex2darray.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.texcube.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.color.texcube.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.texcube.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.color.texcube.rgba32f	
+Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth24_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth32f_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component16	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component24	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_test_clamp.depth_component32f	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth24_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth32f_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component16	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component24	Fail
+Fail	dEQP-GLES3.functional.fbo.depth.depth_write_clamp.depth_component32f	Fail
+NotSupported	dEQP-GLES3.functional.fbo.invalidate.format.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.invalidate.format.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.invalidate.format.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.invalidate.format.rgba32f	
+Fail	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color	Fail
+Fail	dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_stencil	Fail
+Fail	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_color	Fail
+Fail	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_depth	Fail
+Fail	dEQP-GLES3.functional.fbo.invalidate.whole.unbind_blit_msaa_stencil	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth24_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component16	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component24	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth_component32f	Fail
+NotSupported	dEQP-GLES3.functional.fbo.msaa.2_samples.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.2_samples.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.2_samples.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.2_samples.rgba16f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.2_samples.rgba32f	
+Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.stencil_index8	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.4_samples.depth24_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.4_samples.depth32f_stencil8	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component16	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component24	Fail
+Fail	dEQP-GLES3.functional.fbo.msaa.4_samples.depth_component32f	Fail
+NotSupported	dEQP-GLES3.functional.fbo.msaa.4_samples.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.4_samples.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.4_samples.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.4_samples.rgba32f	
+Fail	dEQP-GLES3.functional.fbo.msaa.4_samples.stencil_index8	Fail
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component16	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component24	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.depth_component32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.r16f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.r32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.r8	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rg16f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rg8	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgb10_a2	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgb565	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgb5_a1	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgb8	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgba16f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgba4	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.rgba8	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.srgb8_alpha8	
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.stencil_index8	
+NotSupported	dEQP-GLES3.functional.fbo.multiview.samples_1	
+NotSupported	dEQP-GLES3.functional.fbo.multiview.samples_2	
+NotSupported	dEQP-GLES3.functional.fbo.multiview.samples_4	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r11f_g11f_b10f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rg32f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.rbo_rgba32f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r11f_g11f_b10f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r32f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rg32f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_rgba32f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.rbo_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.rbo_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.rbo_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.rbo_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.tex2d_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.tex2d_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.tex2d_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.resize.tex2d_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r11f_g11f_b10f_depth_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.rbo_r11f_g11f_b10f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r11f_g11f_b10f_depth_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer.tex2d_r11f_g11f_b10f_depth_stencil_rbo_depth24_stencil8	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.rbo_rgba32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r11f_g11f_b10f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_r32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rg32f	
+NotSupported	dEQP-GLES3.functional.fbo.render.shared_colorbuffer_clear.tex2d_rgba32f	
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_lowp_vec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_mediump_vec4	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r11f_g11f_b10f_mediump_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_mediump_vec4	
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_highp_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_highp_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_highp_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_highp_vec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_lowp_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_lowp_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_lowp_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_lowp_vec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_mediump_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_mediump_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_mediump_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rg16f_mediump_vec4	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_mediump_vec4	
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_highp_vec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_lowp_vec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_float	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_vec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_vec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.float.rgba16f_mediump_vec4	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_mediump_vec4	
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_highp_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_lowp_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rg32i_mediump_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_highp_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_mediump_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_highp_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_highp_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_highp_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_highp_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_lowp_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_lowp_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_lowp_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_lowp_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_mediump_int	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_mediump_ivec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_mediump_ivec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba32i_mediump_ivec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_highp_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_mediump_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_highp_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_lowp_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba16ui_mediump_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_highp_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_highp_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_highp_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_highp_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_lowp_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_lowp_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_lowp_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_lowp_uvec4	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_mediump_uint	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_mediump_uvec2	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_mediump_uvec3	Fail
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_mediump_uvec4	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r11f_g11f_b10f_mediump_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_mediump_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rg32f_mediump_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_highp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_lowp_vec4	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_float	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec2	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec3	
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_vec4	
+Fail	dEQP-GLES3.functional.fragment_out.random.0	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.1	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.11	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.17	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.18	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.21	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.24	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.25	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.26	
+Fail	dEQP-GLES3.functional.fragment_out.random.27	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.28	
+Fail	dEQP-GLES3.functional.fragment_out.random.29	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.31	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.32	
+Fail	dEQP-GLES3.functional.fragment_out.random.33	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.37	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.39	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.40	
+Fail	dEQP-GLES3.functional.fragment_out.random.41	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.42	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.43	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.45	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.46	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.48	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.5	
+Fail	dEQP-GLES3.functional.fragment_out.random.50	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.51	
+Fail	dEQP-GLES3.functional.fragment_out.random.52	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.53	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.55	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.56	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.59	
+Fail	dEQP-GLES3.functional.fragment_out.random.6	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.62	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.63	
+Fail	dEQP-GLES3.functional.fragment_out.random.64	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.66	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.67	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.69	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.7	
+Fail	dEQP-GLES3.functional.fragment_out.random.70	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.71	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.72	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.73	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.74	
+Fail	dEQP-GLES3.functional.fragment_out.random.75	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.76	
+Fail	dEQP-GLES3.functional.fragment_out.random.78	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.79	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.8	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.80	
+NotSupported	dEQP-GLES3.functional.fragment_out.random.81	
+Fail	dEQP-GLES3.functional.fragment_out.random.82	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.85	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.86	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.87	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.88	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.89	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.9	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.90	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.92	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.93	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.94	Fail
+NotSupported	dEQP-GLES3.functional.fragment_out.random.95	
+Fail	dEQP-GLES3.functional.fragment_out.random.96	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.97	Fail
+Fail	dEQP-GLES3.functional.fragment_out.random.98	Fail
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_big_quad	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_small_quads	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_viewport_quad	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.constancy_alpha_to_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.constancy_both	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.constancy_both_inverted	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.constancy_sample_coverage_inverted	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.depth	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.num_samples_line	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.num_samples_polygon	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_alpha_to_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.proportionality_sample_coverage_inverted	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.sample_coverage_invert	
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.stencil	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_big_quad	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_small_quads	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.common_edge_viewport_quad	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_alpha_to_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_both	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_both_inverted	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.constancy_sample_coverage_inverted	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.depth	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.num_samples_line	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.num_samples_polygon	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_alpha_to_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage_inverted	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.sample_coverage_invert	
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.stencil	
+NotSupported	dEQP-GLES3.functional.negative_api.fragment.blend_equation_separatei	
+NotSupported	dEQP-GLES3.functional.negative_api.fragment.blend_equationi	
+NotSupported	dEQP-GLES3.functional.negative_api.fragment.blend_func_separatei	
+NotSupported	dEQP-GLES3.functional.negative_api.fragment.blend_funci	
+NotSupported	dEQP-GLES3.functional.pbo.renderbuffer.r11f_g11f_b10f_clears	
+NotSupported	dEQP-GLES3.functional.pbo.renderbuffer.r11f_g11f_b10f_triangles	
+NotSupported	dEQP-GLES3.functional.pbo.renderbuffer.rg32f_clears	
+NotSupported	dEQP-GLES3.functional.pbo.renderbuffer.rg32f_triangles	
+NotSupported	dEQP-GLES3.functional.pbo.renderbuffer.rgba32f_clears	
+NotSupported	dEQP-GLES3.functional.pbo.renderbuffer.rgba32f_triangles	
+QualityWarning	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.interpolation.lines_wide	
+QualityWarning	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_4.primitives.lines_wide	
+QualityWarning	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.interpolation.lines_wide	
+QualityWarning	dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.primitives.lines_wide	
+QualityWarning	dEQP-GLES3.functional.rasterization.fbo.rbo_singlesample.interpolation.lines	
+QualityWarning	dEQP-GLES3.functional.rasterization.fbo.texture_2d.interpolation.lines	
+QualityWarning	dEQP-GLES3.functional.rasterization.interpolation.basic.line_strip	
+QualityWarning	dEQP-GLES3.functional.rasterization.interpolation.basic.lines	
+QualityWarning	dEQP-GLES3.functional.rasterization.interpolation.projected.lines	
+Fail	dEQP-GLES3.functional.samplers.multi_tex_3d.diff_max_lod	Fail
+Fail	dEQP-GLES3.functional.samplers.multi_tex_3d.diff_min_lod	Fail
+Fail	dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod	Fail
+Fail	dEQP-GLES3.functional.samplers.single_tex_3d.diff_min_lod	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_highp_fragment	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_highp_vertex	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_lowp_fragment	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_lowp_vertex	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_mediump_fragment	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec3_mediump_vertex	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_highp_fragment	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_highp_vertex	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_lowp_fragment	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_lowp_vertex	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_mediump_fragment	Fail
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.common.modf.vec4_mediump_vertex	Fail
