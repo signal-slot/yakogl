@@ -315,6 +315,7 @@ fn the_extension_list_of_the_es2_build_is_exact() {
             "GL_OES_texture_npot",
             "GL_OES_depth_texture",
             "GL_OES_packed_depth_stencil",
+            "GL_OES_depth24",
         ];
         let got = extensions();
         assert_eq!(got, want, "GL_EXTENSIONS of the ES 2.0 build");

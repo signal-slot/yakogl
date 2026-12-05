@@ -370,7 +370,7 @@ fn the_extension_string_is_pinned() {
         "GL_OES_vertex_array_object",
     ];
     if yakogl::REPORT_ES2 {
-        want.extend(["GL_OES_depth_texture", "GL_OES_packed_depth_stencil", "GL_OES_texture_npot"]);
+        want.extend(["GL_OES_depth_texture", "GL_OES_packed_depth_stencil", "GL_OES_texture_npot", "GL_OES_depth24"]);
         want.sort_unstable();
     }
     let all = gl_string(GL_EXTENSIONS);
