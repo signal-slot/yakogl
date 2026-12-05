@@ -33,6 +33,13 @@ expect sum 'counts add up to 11, mustpass has 10'
 expect rows 'says 46 rows, pi4-gles3-tree.txt has 3'
 expect commit 'STATUS.md Pi 4 entry names commit 9999aaaa, RESULTS.md names abcdef12'
 expect tsv 'fail: RESULTS.md says 2, TSV has 1 Fail rows'
+# A board note (reTerminal (CM4)) before or after the commit, ASCII or
+# full-width brackets, nested: the entries are still found and checked, and
+# the note is neither the commit nor a count.
+run reterminal
+[ "$rc" = 0 ] || fail "the reTerminal set did not pass ($rc): $out"
+# One entry names the reTerminal, STATUS.md does not: all three must.
+expect reterminal-status 'STATUS.md Pi 4 entry names board none, another entry names reTerminal (CM4)'
 
 # --git: a commit that is not in the repository is not an ancestor.
 g=$(mktemp -d "${TMPDIR:-/tmp}/check-pi4-gles3-results.XXXXXX")
