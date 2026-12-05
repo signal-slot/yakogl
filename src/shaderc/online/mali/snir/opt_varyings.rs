@@ -29,8 +29,9 @@
 //! (tessellation, geometry, mesh, transform feedback, indirect indexing,
 //! colours, texture coordinates, 16-bit IO, centroid and sample
 //! interpolation) are refused by name; so is control flow in the vertex
-//! shader (one block, as the producer's parts here assume: its divergence,
-//! its stores, the moved store at its end), and a code motion through a
+//! shader (one block, as the producer's parts here assume: its stores,
+//! the moved store at its end; its divergence covers control flow), and
+//! a code motion through a
 //! uniform array or structure element. The fragment shader may have
 //! control flow: Mesa gathers its loads in every block and its use
 //! post-dominance is over the SSA use graph, the blocks only ordering the
@@ -375,8 +376,10 @@ fn gather_outputs(vs: &Shader, lk: &mut Linkage) -> R<()> {
             return refuse("an output other than of 32 bits");
         }
         let value = scalar_resolved(vs, value, 0);
-        /* the block is not divergent (one block) */
-        let divergent = vs.def(vs.src_def(vs.instr_src(i, 0))).divergent;
+        /* :1721-1728: a store in a divergent block stores a divergent
+         * value */
+        let divergent =
+            vs.block(vs.instr(i).block).divergent || divergence_analysis::src_is_divergent(vs, vs.instr_src(i, 0));
         let s = &mut lk.slot[slot];
         match s.value {
             None => {
