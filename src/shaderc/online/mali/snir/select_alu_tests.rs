@@ -211,6 +211,26 @@ fn ldexp_selects_as_mesa() {
     rows_select_as_mesa(&LDEXP);
 }
 
+/// The walks' entry refuses the rows only the shader NIR selection has a
+/// case for ([`emit::NIR_ONLY`], each a row of [`emit::NIR_ROWS`]), with
+/// the error a row without a case gives; the shader NIR's entry selects
+/// them.
+#[test]
+fn the_walks_refuse_the_shader_nir_only_rows() {
+    use super::super::bir::{Idx, Src};
+    use super::super::{Defect, MaliError};
+    let mut buf = std::vec![0u8; 1 << 22];
+    let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
+    for r in emit::NIR_ONLY {
+        assert!(emit::NIR_ROWS.iter().any(|x| x.0 == r), "{r:?} is not a row of NIR_ROWS");
+        assert!(!emit::ROWS.iter().any(|x| x.0 == r), "{r:?} is a walk row");
+        let s = [Src::of(Idx::Const(0)); 3];
+        let mut p = super::super::prog(&arena).expect("a program");
+        assert_eq!(emit::emit(&mut p, r, &s), Err(MaliError::Defect(Defect::IrIndex)), "{r:?}");
+        assert!(emit::emit_row(&mut p, r, &s).is_ok(), "{r:?}");
+    }
+}
+
 /// Every row of [`emit::NIR_ROWS`] is one of the lists above.
 #[test]
 fn every_nir_row_is_drawn_by_an_equal_reference() {
