@@ -11,20 +11,30 @@
 //! known count becomes a ladder of `if`s (`complex_unroll`), as does a
 //! loop whose one terminator has only a bound
 //! (`complex_unroll_single_terminator`); a `do { } while (false)` loop
-//! goes (`wrapper_unroll`). The loop's phis go through registers while it
-//! is copied (`loop_prepare_for_unroll`), and back to SSA at the end.
+//! goes (`wrapper_unroll`); a loop whose one terminator has only a count
+//! guessed from an array it indexes is copied that many times and a new
+//! loop follows in the innermost continue branch (`partial_unroll`). The
+//! loop's phis go through registers while it is copied
+//! (`loop_prepare_for_unroll`), and back to SSA at the end.
 //!
 //! The GLSL linker runs it at the end of `gl_nir_opts`
 //! (gl_nir_linker.c:113-117), panfrost in `bi_optimize_loop`
 //! (bifrost_nir.c:268).
 //!
-//! Refused by name: a partial unroll of a loop whose count is only
-//! guessed from an array it indexes (`partial_unroll`, not ported).
+//! Refused by name, where Mesa would read past an instruction's sources
+//! or assert: in `is_access_out_of_bounds`, a terminator whose condition
+//! is not an ALU instruction, a one-source `inot` read at its second
+//! source, an array deref with no parent deref, and a guessed terminator
+//! without an initial value.
 
 use super::clone::Remap;
 use super::loop_analyze::{self, Analysis, LoopInfo, Terminator, MAX_UNROLL_ITERATIONS};
-use super::opt_loop::{ends_in_break, loop_first_block, loop_last_block};
-use super::{metadata, BlockId, CfId, CfKind, CfList, Cursor, Kind, PassError, Shader};
+use super::opt_loop::{ends_in_break, if_condition, loop_first_block, loop_last_block};
+use super::opt_sink::is_comparison;
+use super::{
+    metadata, BlockId, Builder, CfId, CfKind, CfList, Cursor, DefId, DerefType, InstrId, JumpKind, Kind, NirIntrinsic,
+    NirOp, PassError, Shader,
+};
 
 const PASS: &str = "nir_opt_loop_unroll";
 
@@ -290,6 +300,206 @@ fn wrapper_unroll(sh: &mut Shader, an: &Analysis, info: &LoopInfo) -> R<bool> {
     Ok(true)
 }
 
+/// The deref an intrinsic's source `k` reads (`nir_src_as_deref`), if it
+/// is one.
+fn deref_src(sh: &Shader, i: InstrId, k: u32) -> Option<InstrId> {
+    let d = sh.def_instr(sh.src_def(sh.instr_src(i, k)));
+    matches!(sh.instr(d).kind, Kind::Deref(_)).then_some(d)
+}
+
+/// `is_access_out_of_bounds` (:610-640): the first array deref of the
+/// chain indexed by the terminator's induction source decides; the access
+/// is out of bounds when the array is no longer than the initial value
+/// plus the trip count (a non-constant initial value counts as 0).
+fn is_access_out_of_bounds(sh: &Shader, term: &Terminator, deref: Option<InstrId>, trip_count: u32) -> R<bool> {
+    let mut d = deref;
+    while let Some(di) = d {
+        let Kind::Deref(dr) = sh.instr(di).kind else { break };
+        /* nir_deref_instr_parent: none past a variable */
+        let parent = if dr.deref_type == DerefType::Var { None } else { deref_src(sh, di, 0) };
+        if dr.deref_type != DerefType::Array {
+            d = parent;
+            continue;
+        }
+        let Kind::Alu { op, .. } = sh.instr(term.conditional_instr).kind else {
+            return refuse("a terminator whose condition is not an ALU instruction (is_access_out_of_bounds)");
+        };
+        let k = if term.induction_rhs { 1 } else { 0 };
+        if k >= op.info().num_inputs as u32 {
+            /* Mesa reads alu->src[1] of a one-source inot here */
+            return refuse("an inverted terminator with the induction variable on the right (is_access_out_of_bounds)");
+        }
+        let src = sh.src_def(sh.instr_src(term.conditional_instr, k));
+        if sh.src_def(sh.instr_src(di, 1)) != src {
+            d = parent;
+            continue;
+        }
+        let Some(p) = parent else { return refuse("an array deref of no parent deref (is_access_out_of_bounds)") };
+        let Kind::Deref(pd) = sh.instr(p).kind else { unreachable!("a deref") };
+        let length = loop_analyze::type_length(pd.ty);
+        if term.init.is_none() {
+            return refuse("a guessed terminator without an initial value (is_access_out_of_bounds)");
+        }
+        let ii = sh.def_instr(term.init);
+        let init_value = if matches!(sh.instr(ii).kind, Kind::LoadConst { .. }) {
+            /* nir_src_as_uint */
+            let bits = sh.def(term.init).bits as u32;
+            let v = sh.const_values(ii)[0];
+            (if bits >= 64 { v } else { v & ((1u64 << bits) - 1) }) as u32
+        } else {
+            0
+        };
+        return Ok(length <= init_value.wrapping_add(trip_count));
+    }
+    Ok(false)
+}
+
+/// `comparison_contains_instr` (:642-653).
+fn comparison_contains_instr(sh: &Shader, cond: DefId, instr: InstrId) -> bool {
+    let ci = sh.def_instr(cond);
+    /* nir_is_terminator_condition_with_two_inputs */
+    let Kind::Alu { op, .. } = sh.instr(ci).kind else { return false };
+    if !(is_comparison(op) && op.info().num_inputs == 2) {
+        return false;
+    }
+    sh.def_instr(sh.src_def(sh.instr_src(ci, 0))) == instr || sh.def_instr(sh.src_def(sh.instr_src(ci, 1))) == instr
+}
+
+/// `remove_out_of_bounds_induction_use` (:655-752): the header and the
+/// body go back into the emptied loop; a `load_deref` known out of bounds
+/// becomes an `undef` (or, when the terminator's `ior` compares it, that
+/// comparison becomes `true`), a `store_deref` or `copy_deref` goes; then
+/// the header and the body are taken out again.
+fn remove_out_of_bounds_induction_use(
+    sh: &mut Shader,
+    info: &LoopInfo,
+    term: &Terminator,
+    lp_header: CfList,
+    lp_body: CfList,
+    trip_count: u32,
+) -> R<(CfList, CfList)> {
+    let lp = info.lp;
+    if info.guessed_trip_count == 0 {
+        return Ok((lp_header, lp_body));
+    }
+    /* Temporarily recreate the original loop so we can alter it */
+    let at = Cursor::AfterBlock(loop_last_block(sh, lp));
+    sh.cf_reinsert(lp_header, at)?;
+    let at = Cursor::AfterBlock(loop_last_block(sh, lp));
+    sh.cf_reinsert(lp_body, at)?;
+
+    /* nir_foreach_block_in_cf_node, nir_foreach_instr_safe */
+    let last = sh.cf_tree_last(lp);
+    let mut b = sh.cf_tree_first(lp);
+    loop {
+        let mut i = sh.block_first_instr(b);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            let Kind::Intrinsic { op, .. } = sh.instr(i).kind else {
+                i = next;
+                continue;
+            };
+            if !matches!(op, NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref | NirIntrinsic::CopyDeref) {
+                i = next;
+                continue;
+            }
+            if is_access_out_of_bounds(sh, term, deref_src(sh, i, 0), trip_count)? {
+                if op == NirIntrinsic::LoadDeref {
+                    let cond = if_condition(sh, term.nif);
+                    let ci = sh.def_instr(cond);
+                    let Kind::Alu { op: term_op, .. } = sh.instr(ci).kind else {
+                        return refuse("a terminator whose condition is not an ALU instruction (remove_out_of_bounds_induction_use)");
+                    };
+                    let mut bld = Builder::at(sh, Cursor::BeforeInstr(ci));
+                    /* If the out of bounds load is used in the comparison of
+                     * the loop terminator replace the condition with true so
+                     * that the loop can be removed.
+                     */
+                    let exit_on_true = !term.continue_from_then;
+                    if term_op == NirOp::Ior && exit_on_true {
+                        let mut replaced_comparison = false;
+                        for k in 0..2 {
+                            let s = bld.sh.src_def(bld.sh.instr_src(ci, k));
+                            if comparison_contains_instr(bld.sh, s, i) {
+                                /* nir_imm_true */
+                                let t = bld.imm(1, 1)?;
+                                bld.sh.def_rewrite_uses(s, t);
+                                replaced_comparison = true;
+                            }
+                        }
+                        if replaced_comparison {
+                            i = next;
+                            continue;
+                        }
+                    }
+                    let d = bld.sh.instr(i).def;
+                    let (comps, bits) = (bld.sh.def(d).comps, bld.sh.def(d).bits);
+                    let undef = bld.undef(comps, bits)?;
+                    sh.def_rewrite_uses(d, undef);
+                } else {
+                    sh.instr_remove(i);
+                    i = next;
+                    continue;
+                }
+            }
+            if op == NirIntrinsic::CopyDeref && is_access_out_of_bounds(sh, term, deref_src(sh, i, 1), trip_count)? {
+                sh.instr_remove(i);
+            }
+            i = next;
+        }
+        if b == last {
+            break;
+        }
+        b = sh.block_cf_tree_next(b);
+    }
+
+    /* Now that we are done extract the loop header and body again */
+    let end = sh.before_cf_node(term.nif);
+    let (lp_header, _) = sh.cf_extract(Cursor::BeforeBlock(loop_first_block(sh, lp)), end)?;
+    let (lp_body, _) =
+        sh.cf_extract(Cursor::BeforeBlock(loop_first_block(sh, lp)), Cursor::AfterBlock(loop_last_block(sh, lp)))?;
+    Ok((lp_header, lp_body))
+}
+
+/// `partial_unroll` (:754-819): the loop's single terminator has only a
+/// guessed trip count; the body is copied that many times as a ladder of
+/// `if`s (`complex_unroll_loop_body`), and a new loop marked
+/// `partially_unrolled`, holding the header and the body, goes into the
+/// innermost continue branch with the terminator's `break` put back.
+fn partial_unroll(sh: &mut Shader, an: &Analysis, info: &LoopInfo, trip_count: u32) -> R<()> {
+    let lp = info.lp;
+    let Some(k) = an.terms_of(info).next() else { unreachable!("one terminator") };
+    let term = an.terms[k];
+    loop_prepare_for_unroll(sh, lp)?;
+    /* Pluck out the loop header */
+    let end = sh.before_cf_node(term.nif);
+    let (lp_header, _) = sh.cf_extract(Cursor::BeforeBlock(loop_first_block(sh, lp)), end)?;
+    let mut remap = Remap::new();
+    let (unroll_loc, lp_body) = complex_unroll_loop_body(sh, lp, &term, lp_header, &mut remap, trip_count)?;
+    /* Attempt to remove out of bounds array access */
+    let (lp_header, lp_body) = remove_out_of_bounds_induction_use(sh, info, &term, lp_header, lp_body, trip_count)?;
+    let cursor = complex_unroll_insert_location(sh, unroll_loc, term.continue_from_then);
+    /* Reinsert the loop in the innermost nested continue branch of the
+     * unrolled loop.
+     */
+    let new_loop = sh.loop_create()?;
+    sh.cf_node_insert(cursor, new_loop)?;
+    if let Some((_, _, pu)) = sh.loop_flags_mut(new_loop) {
+        *pu = true;
+    }
+    let at = Cursor::AfterBlock(loop_last_block(sh, new_loop));
+    sh.cf_list_clone_and_reinsert(lp_header, at, &mut remap)?;
+    let at = Cursor::AfterBlock(loop_last_block(sh, new_loop));
+    sh.cf_list_clone_and_reinsert(lp_body, at, &mut remap)?;
+    /* Insert break back into terminator */
+    let brk = sh.jump_create(JumpKind::Break)?;
+    sh.instr_insert(Cursor::AfterBlock(remap.block(term.break_block)), brk)?;
+    sh.cf_delete(lp_header)?;
+    sh.cf_delete(lp_body)?;
+    sh.cf_node_remove(lp)?;
+    Ok(())
+}
+
 /// `check_unrolling_restrictions` (:906-944) with panfrost's options (no
 /// `max_unroll_iterations_aggressive`, no soft fp64).
 fn check_unrolling_restrictions(sh: &Shader, info: &LoopInfo) -> bool {
@@ -432,7 +642,8 @@ fn process_loops(
                 && info.guessed_trip_count != 0
                 && check_unrolling_restrictions(sh, &info)
             {
-                return refuse("a loop whose trip count is guessed from an array it indexes (partial_unroll)");
+                partial_unroll(sh, an, &info, info.guessed_trip_count)?;
+                progress = true;
             }
         }
         let breaks_after_first_iteration =
