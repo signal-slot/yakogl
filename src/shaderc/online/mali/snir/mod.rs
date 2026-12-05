@@ -320,6 +320,10 @@ pub struct Def {
     /// 1, 8, 16, 32 or 64; booleans are 1 (M2).
     pub bits: u8,
     pub divergent: bool,
+    /// `nir_def::loop_invariant` (nir.h:1074-1079): set by the divergence
+    /// analysis for a def in a loop that does not change between
+    /// iterations.
+    pub loop_invariant: bool,
     first_use: SrcId,
     last_use: SrcId,
 }
@@ -774,6 +778,7 @@ pub enum CfKind {
         body: CfList,
         cont: CfList,
         control: u8,
+        divergent_continue: bool,
         divergent_break: bool,
         do_while: bool,
         partially_unrolled: bool,
@@ -1038,6 +1043,14 @@ impl<'r, 'a> Shader<'r, 'a> {
         &self.cfs[c.ix()]
     }
 
+    pub fn block_mut(&mut self, b: BlockId) -> &mut Block {
+        &mut self.blocks[b.ix()]
+    }
+
+    pub fn cf_mut(&mut self, c: CfId) -> &mut Cf {
+        &mut self.cfs[c.ix()]
+    }
+
     pub fn var(&self, v: VarId) -> &Var<'a> {
         &self.vars[v.ix()]
     }
@@ -1238,6 +1251,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                     comps,
                     bits,
                     divergent: true,
+                    loop_invariant: false,
                     first_use: SrcId::NONE,
                     last_use: SrcId::NONE,
                 },
@@ -2909,6 +2923,7 @@ impl<'r, 'a> Shader<'r, 'a> {
                         body: empty,
                         cont: empty,
                         control: 0,
+                        divergent_continue: true,
                         divergent_break: true,
                         do_while: false,
                         partially_unrolled: false,
