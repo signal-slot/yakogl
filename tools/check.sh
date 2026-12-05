@@ -4869,6 +4869,8 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dispregs/verdicts_selftest.sh
   step "tools   tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dlmap/verdicts_selftest.sh
   step "tools   tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_dtb/verdicts_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_gl_scanout/layout_selftest.sh
+  step "tools   tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_gl_scanout/verdicts_selftest.sh
   step "tools   tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_hello/verdicts_selftest.sh
   step "tools   tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_ident/verdicts_selftest.sh
   step "tools   tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh" selftest_row tools/probes/rpi_5/rpi5_mbox/verdicts_selftest.sh
