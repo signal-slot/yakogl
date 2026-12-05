@@ -73,7 +73,8 @@ fn instr_divergence(sh: &Shader, i: InstrId) -> R<bool> {
                 _ => refuse("a deref of a variable other than a uniform"),
             },
             DerefType::Array => Ok(src_divergent(sh, i, 1) || src_divergent(sh, i, 0)),
-            _ => refuse("a deref other than of a variable or an array element"),
+            DerefType::Struct(_) | DerefType::ArrayWildcard => Ok(src_divergent(sh, i, 0)),
+            _ => refuse("a cast or ptr_as_array deref"),
         },
         /* visit_tex (:1134-1180) */
         Kind::Tex(n) => {
