@@ -2563,6 +2563,15 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_groups.rs)"
 # Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_cube.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_cube
+# GLSL ES 3.00 modf in a fragment and vertex shader on the PowerVR (dEQP-GLES3
+# common.modf, 24 cases): both results through two integer attachments.
+# Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_modf.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_modf
+# ES 3.0 sRGB colour buffers and textures through the GL API on the PowerVR
+# (docs/es3/srgb.md): the class the PowerVR back end claims.
+step "test    host-test,gpu-powervr (tests/es3_srgb.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr --test es3_srgb
 # PowerVR textureSize (the 38 dEQP shaders.texture_functions.texturesize
 # cases): every sampler kind in both stages, with the TPU's own cube, array
 # and volume on and off, run in the byte model over the descriptor words the
