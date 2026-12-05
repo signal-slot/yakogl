@@ -27,7 +27,7 @@ bootcmd change, no write to the eMMC (its boot areas or any partition).
         ext4size and the window checked by U-Boot, ext4load, md5sum). When
         U-Boot's md5 is MD5 it types the go line; otherwise it types the
         refusal line, which echoes why and runs bootcmd (Linux). Defaults:
-        --part 0:2, --addr 0xd0000000, --window 0x10000000 (the DTS's
+        --part 0:2, --addr 0xd0000000, --window 0x20000000 (the DTS's
         zephyr,sram; driver/boards/toradex/verdin_imx95).
     imx95_uboot_console.py lines FILE MD5 [--part D:P] [--addr A] [--window S]
         Prints the load line, the go line and the refusal line "oneshot"
@@ -114,7 +114,7 @@ BAUD = int(os.environ.get("IMX95_BAUD", "115200"))
 
 DEF_PART = "0:2"
 DEF_ADDR = "0xd0000000"
-DEF_WINDOW = "0x10000000"
+DEF_WINDOW = "0x20000000"
 BACK_LINE = "echo vi95z: back to bootcmd; run bootcmd"
 
 START_RX = re.compile(rb"Net: |Hit any key to stop autoboot")
@@ -793,7 +793,7 @@ def _cases():
     boot = SPL + ATF + UBOOT
     return {
         "done": _log(boot, stop, LOAD_OUT, [_md5_line(H)], go, IMAGE, ["\x00\x1b"], SPL, ATF, UBOOT[:4], KERNEL),
-        "refused": _log(boot, stop, ["vi95z: refused: /var/yakogl/x.bin missing, 0x10000000 bytes or more, or not loaded"],
+        "refused": _log(boot, stop, ["vi95z: refused: /var/yakogl/x.bin missing, 0x20000000 bytes or more, or not loaded"],
                         [pr + BACK_LINE, "vi95z: back to bootcmd"], KERNEL),
         "no_prompt": _log(boot, KERNEL),
         "not_armed": _log(boot, stop, LOAD_OUT, go, ["*** Booting Zephyr OS build v4.0 ***",
@@ -899,10 +899,10 @@ def check_self_test(check):
         check("check allows %r" % ln[:48], check_line(ln) is None, repr(check_line(ln)))
     load, go, refuse = oneshot_lines("/var/yakogl/gl_test.bin", H)
     check("oneshot load line", load == (
-        "if ext4size mmc 0:2 /var/yakogl/gl_test.bin && itest ${filesize} -lt 0x10000000 && "
+        "if ext4size mmc 0:2 /var/yakogl/gl_test.bin && itest ${filesize} -lt 0x20000000 && "
         "ext4load mmc 0:2 0xd0000000 /var/yakogl/gl_test.bin; then echo vi95z: loaded ${filesize}; "
         "md5sum 0xd0000000 ${filesize}; else echo vi95z: refused: /var/yakogl/gl_test.bin missing, "
-        "0x10000000 bytes or more, or not loaded; fi"), load)
+        "0x20000000 bytes or more, or not loaded; fi"), load)
     check("oneshot go line", go == "echo vi95z: go 0xd0000000; dcache off; icache flush; go 0xd0000000", go)
     for bad in (("../x", H), ("/var/yakogl/../../x", H), ("/x;saveenv", H), ("/x y", H), ("/x", "ABC"),
                 ("/x", H.upper())):
@@ -1041,7 +1041,7 @@ class _FakeVerdin:
         if line.startswith("if ext4size"):
             if self.mode == "missing":
                 self.out("** File not found /var/yakogl/x.bin **")
-                self.out("vi95z: refused: /var/yakogl/x.bin missing, 0x10000000 bytes or more, or not loaded")
+                self.out("vi95z: refused: /var/yakogl/x.bin missing, 0x20000000 bytes or more, or not loaded")
             else:
                 for ln in LOAD_OUT:
                     self.out(ln)
@@ -1178,7 +1178,7 @@ def cli_self_test(check):
         with contextlib.redirect_stderr(err):
             try:
                 rc = main(["oneshot", "%s:%d" % (_loopback(), port), os.path.join(d, "raw"), os.path.join(d, "st"),
-                           "/var/yakogl/x.bin", H, "--part", "0:2", "--addr", "0xd0000000", "--window", "0x10000000"])
+                           "/var/yakogl/x.bin", H, "--part", "0:2", "--addr", "0xd0000000", "--window", "0x20000000"])
             except TypeError as e:
                 rc = "TypeError: %s" % e
         check("cli oneshot with --part --addr --window: unreachable console, rc 4", rc == 4, "rc %r %s" % (rc, err.getvalue()))

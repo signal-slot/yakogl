@@ -21,7 +21,7 @@ fatload with the file name relative to the partition: --stage must lie under
 --mount (the partition's mount point in the module's Linux, default /boot) and
 the prefix is stripped (--stage /boot/ gives fatload mmc 0:1 0xd0000000
 <LABEL>.bin); the ssh-side lines keep the full path.
-A row whose AArch64 header image_size (offset 16) or file exceeds the 256 MiB
+A row whose AArch64 header image_size (offset 16) or file exceeds the 512 MiB
 window, or that has no header, is refused (exit 1); other rows still print.
 """
 import argparse
@@ -33,7 +33,7 @@ import struct
 import sys
 
 LOAD_ADDR = 0xD0000000
-WINDOW = 256 * 1024 * 1024
+WINDOW = 512 * 1024 * 1024
 DEFAULT_CONF = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "..", "..", "driver", "samples", "zephyr", "deqp",
                             "verdin_imx95.conf")
@@ -79,7 +79,7 @@ def row(img, label, storage, stage, conf, fs="ext4", mount="/boot"):
         return None, "%s: %s has no AArch64 Image header" % (label, zb)
     isize = struct.unpack_from("<Q", data, 16)[0]
     if isize > WINDOW or len(data) > WINDOW:
-        return None, ("%s: image_size %d (file %d) exceeds the 256 MiB window "
+        return None, ("%s: image_size %d (file %d) exceeds the 512 MiB window "
                       "(%d), refused" % (label, isize, len(data), WINDOW))
     cfg = os.path.join(d, "zephyr", ".config")
     life = kconfig(cfg, "YAKOGL_BOARD_LIFETIME_S")

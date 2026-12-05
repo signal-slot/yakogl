@@ -185,9 +185,9 @@ There are four ways to fill the slot; two are kept.
   `boards/verdin_imx95_mimx9596_a55.{overlay,conf}` and Kconfig defaults.
   The loader's RAM is 0x90200000 + 32 MiB, ending at 0x92200000; a
   `BUILD_ASSERT` keeps it below 0x93200000, OP-TEE's overlay. The payload
-  region is the board's `memory@d0000000`, 256 MiB, identity-mapped
+  region is the board's `memory@d0000000`, 512 MiB, identity-mapped
   write-back; `BOOT_STAGE2_LOAD` 0xd0000000, `_STAGING` 0xdc000000 (192 MiB
-  of image at most), `_REGION_END` 0xe0000000. `KERNEL_VM_SIZE` 32 MiB
+  of image at most), `_REGION_END` 0xf0000000. `KERNEL_VM_SIZE` 32 MiB
   inside the loader's RAM, `MAX_XLAT_TABLES` 64. Built with the
   `imx95_wdog` probe as payload: 127616 bytes, AArch64 header with
   `text_offset` 0 and `image_size` 0x89000 (RAM to 0x92289000).
@@ -224,7 +224,7 @@ devicetree has no watchdog node, so SPL starts none (its DT in `TZ:
 imx-boot-sd` has only the gpio, i2c, mmc, serial and usb aliases).
 
 **What U-Boot proper did that we lose:** the DRAM size probe (not needed:
-0xd0000000 + 256 MiB is below 4 GiB on every SKU, pre-study 1.1), the
+0xd0000000 + 512 MiB is below 4 GiB on every SKU, pre-study 1.1), the
 watchdog it arms (WDOG3, `CONFIG_ULP_WATCHDOG`, 30 s, `TU:
 configs/verdin-imx95_defconfig:180-181`), the device tree fix-ups and
 fused-off node deletion (our devicetree is built in), and the
