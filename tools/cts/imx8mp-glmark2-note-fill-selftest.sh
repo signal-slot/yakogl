@@ -6,7 +6,7 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(dirname "$(dirname "$HERE")")"
 FILL="$HERE/imx8mp-glmark2-note-fill.py"
-NOTE="$ROOT/docs/notes/imx8mp-glmark2-pictures-by-eye.md"
+NOTE="$HERE/testdata/imx8mp-glmark2-verdicts/skeleton.md"  # fixture, not the live docs/notes note
 T="$(mktemp -d "${TMPDIR:-$ROOT}/notefill.XXXXXX")" || exit 2
 trap 'rm -rf "$T"' EXIT
 fail=0
