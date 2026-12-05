@@ -402,6 +402,34 @@ config GL_TEST_GC_TILED_RT
 	  RS in the same stream, and early depth into them. Off, the cases run
 	  as before.
 
+config GL_TEST_GC_TILED_RT_AB
+	bool "gc_tiled_rt off, then on, in one boot (a measurement, off in products)"
+	depends on GC_GL_TEST_SWEEP && !GL_TEST_GC_TILED_RT
+	select YAKOGL_TEST_KNOBS
+	default n
+	help
+	  Session A of docs/notes/gc-tiled-wire.md in one boot: the chosen
+	  cases run twice on one context, first with gc_debug_set_tiled_rt(0),
+	  then with (1) (switched after the first half's last case), so one
+	  lease's one jump gives both arms. Excludes GL_TEST_GC_TILED_RT (the
+	  single-arm knob). Needs the sweep image (prj_sweep.conf).
+
+	  The cases are the ones the run would run alone: selector SEL = case -
+	  GC_GL_TEST_SWEEP_FIRST picks one case; selector 0x200 + k
+	  (GC_RESULT_SWEEP_SEL_LIST) picks the k-th list of
+	  GC_GL_TEST_SWEEP_LISTS, which is the small case list ("3,44" on a
+	  first-case-0 image, SEL=512). With no selector the whole range runs,
+	  twice; a list that names no case in the range logs "no case chosen".
+
+	  Console, per case and arm: "gc_gl_test: CASE <n> arm=off|on
+	  PASS|FAIL|SKIP", and "gc_gl_test: AB arm=off|on: p of t passed" per
+	  arm. The runner's own "gl_test: case N name: PASS" lines are not
+	  tagged: they lie between the "arm off first" line and the "arm=on"
+	  switch line. The result record holds one record, not two: a case's
+	  two SWEEP bits keep the first arm that did not pass (arm off first),
+	  the CASE record is the run's last; the per-arm words are on the
+	  console only. Off, the output is unchanged.
+
 config GL_TEST_GC_TS_PROBE
 	bool "gl_test 246 tsprobe and 247 dlayout: tile status and depth layout (a measurement)"
 	depends on YAKOGL_TEST_KNOBS

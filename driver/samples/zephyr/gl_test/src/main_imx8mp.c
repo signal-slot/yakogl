@@ -220,15 +220,66 @@ static uint64_t s_sweep_pass;   /* bit i: case FIRST + i passed */
 static int s_sweep_last = -1;   /* the last case run */
 extern uint32_t gl_test_leaked_error_cases[4];
 
+#ifdef CONFIG_GL_TEST_GC_TILED_RT_AB
+/*
+ * CONFIG_GL_TEST_GC_TILED_RT_AB: the run's case list is the chosen cases
+ * twice over, on one context in one boot. The knob is off for the first
+ * half and is switched on after the first half's last case; the walker
+ * calls gl_test_case_result after every case, which is the only hook
+ * between two cases. Console lines, one per case and one per arm:
+ *   gc_gl_test: CASE <n> arm=off|on <PASS|FAIL|SKIP>
+ *   gc_gl_test: AB arm=off|on: <p> of <t> passed
+ */
+extern void gc_debug_set_tiled_rt(int on);
+static unsigned s_ab_half;     /* cases per arm */
+static unsigned s_ab_seen;     /* cases finished, both arms */
+static unsigned s_ab_pass[2];
+
+static void ab_case_done(int c, int rc)
+{
+	unsigned arm = s_ab_half && s_ab_seen >= s_ab_half ? 1u : 0u;
+
+	if (s_ab_half == 0) {
+		return;
+	}
+	if (rc == 0) {
+		s_ab_pass[arm]++;
+	}
+	LOG_INF("gc_gl_test: CASE %d arm=%s %s", c, arm ? "on" : "off",
+		rc == 0 ? "PASS" : rc == -3 ? "SKIP" : "FAIL");
+	s_ab_seen++;
+	if (s_ab_seen == s_ab_half || s_ab_seen == 2 * s_ab_half) {
+		LOG_INF("gc_gl_test: AB arm=%s: %u of %u passed", arm ? "on" : "off",
+			s_ab_pass[arm], s_ab_half);
+	}
+	if (s_ab_seen == s_ab_half) {
+		gc_debug_set_tiled_rt(1);
+		LOG_INF("gc_gl_test: gc_tiled_rt=1 (arm on)");
+	}
+}
+#endif
+
 /* gl_test's walker calls this after each case (the weak default is a no-op). */
 void gl_test_case_result(int c, int rc)
 {
 	int i = c - CONFIG_GC_GL_TEST_SWEEP_FIRST;
 	uint32_t st = rc == 0 ? 1u : rc == -1 ? 2u : 3u;
 
+#ifdef CONFIG_GL_TEST_GC_TILED_RT_AB
+	ab_case_done(c, rc);
+#endif
 	if (i < 0 || i >= GC_RESULT_SWEEP_CASES) {
 		return;
 	}
+#ifdef CONFIG_GL_TEST_GC_TILED_RT_AB
+	/* one record, two arms: a case's two bits keep the first arm that did
+	 * not pass (arm off first), so the second arm cannot hide a failure */
+	if (((s_sweep_w[i / 16] >> (2 * (i % 16))) & 3u) > 1u) {
+		st = 0;
+	} else if (st != 1u) {
+		s_sweep_w[i / 16] &= ~(3u << (2 * (i % 16)));
+	}
+#endif
 	s_sweep_w[i / 16] |= st << (2 * (i % 16));
 	if (st == 1u) {
 		s_sweep_pass |= 1ull << i;
@@ -631,7 +682,7 @@ int main(void)
 		s_stage = 1;
 #ifdef CONFIG_GC_GL_TEST_SWEEP
 		{
-			static int list[GC_RESULT_SWEEP_CASES];
+			static int list[GC_RESULT_SWEEP_CASES * 2];
 			unsigned n = 0;
 
 			/* A reader's selector (gc_result.h) picks one case of
@@ -694,6 +745,21 @@ int main(void)
 				}
 				list[n++] = c;
 			}
+#ifdef CONFIG_GL_TEST_GC_TILED_RT_AB
+			/* the chosen cases twice: knob off, then on */
+			if (n == 0) {
+				LOG_ERR("gc_gl_test: tiled_rt A/B: no case chosen (selector or list)");
+			} else {
+				for (unsigned i = 0; i < n; i++) {
+					list[n + i] = list[i];
+				}
+				s_ab_half = n;
+				n *= 2;
+				gc_debug_set_tiled_rt(0);
+				LOG_INF("gc_gl_test: gc_tiled_rt A/B: %u cases, arm off first (gc_tiled_rt=0)",
+					s_ab_half);
+			}
+#endif
 			rc = gl_test_run(gl_test_set_list(list, n, NULL), 0, 0, 0, 0, 0);
 		}
 #else
