@@ -13,9 +13,12 @@
 //! become SSA values.
 //!
 //! The deref nodes are Mesa's (`struct deref_node`, :30-64): a node per
-//! variable and per element reached at a constant index (an array
-//! element, a matrix column), a node for an element at a run-time index
-//! and one for a wildcard; a component of a vector is its vector's node.
+//! variable, per structure member and per element reached at a constant
+//! index (an array element, a matrix column), a node for an element at a
+//! run-time index and one for a wildcard; a component of a vector is its
+//! vector's node. A member's node is found by the member's index; Mesa
+//! never walks a node's children in order, so the index being the
+//! shader's own (`StructEntry`) changes nothing.
 //! A node read or written directly is lowered unless an element at a
 //! run-time index or a complex use of the variable may alias it
 //! (`path_may_be_aliased`, :330-412). An element out of bounds is an
@@ -81,7 +84,8 @@ const WILDCARD: u32 = u32::MAX - 1;
 struct Node {
     var: VarId,
     parent: u32,
-    /// The element index, [`INDIRECT`] or [`WILDCARD`]; unused on a root.
+    /// The element or member index, [`INDIRECT`] or [`WILDCARD`]; unused
+    /// on a root.
     key: u32,
     ty: Type,
     is_direct: bool,
@@ -159,15 +163,18 @@ impl<'a> State<'a> {
         let dr = deref::deref(sh, d);
         match dr.deref_type {
             DerefType::Var => return self.node_for_var(sh, dr.var),
-            DerefType::Array | DerefType::ArrayWildcard => {}
+            DerefType::Array | DerefType::ArrayWildcard | DerefType::Struct(_) => {}
             DerefType::Cast => return Ok(NO_NODE),
-            _ => return Err(PassError::Refused { pass: PASS, shape: "a deref of a structure member" }),
+            DerefType::PtrAsArray => return Err(PassError::Refused { pass: PASS, shape: "a ptr_as_array deref" }),
         }
         let parent = self.node_recur(sh, deref::parent(sh, d))?;
         if parent == NO_NODE || parent == UNDEF_NODE {
             return Ok(parent);
         }
         let p = self.nodes[parent as usize];
+        if let DerefType::Struct(index) = dr.deref_type {
+            return self.child_or_create(sh, parent, index, dr.ty, p.is_direct);
+        }
         if dr.deref_type == DerefType::ArrayWildcard {
             self.nodes[parent as usize].has_wildcard = true;
             return self.child_or_create(sh, parent, WILDCARD, dr.ty, false);
@@ -214,6 +221,10 @@ impl<'a> State<'a> {
             return false;
         }
         let n = self.nodes[node as usize];
+        if let DerefType::Struct(index) = deref::deref(sh, path.p[k]).deref_type {
+            let c = self.child(node, index);
+            return c != NO_NODE && self.path_may_be_aliased_node(sh, c, path, k + 1);
+        }
         /* an indirect component of a vector: bcsels, not aliasing */
         if deref::is_vector_or_scalar(n.ty) {
             return false;
@@ -470,6 +481,13 @@ fn lower_copies_matching<'a>(
     if deref::is_vector_or_scalar(ty) {
         return lower_copies_to_load_store(sh, st, node);
     }
+    if let DerefType::Struct(index) = deref::deref(sh, path.p[k]).deref_type {
+        let c = st.child(node, index);
+        if c != NO_NODE {
+            lower_copies_matching(sh, st, c, path, k + 1)?;
+        }
+        return Ok(());
+    }
     let Some(index) = deref::const_index(sh, path.p[k]) else {
         return Err(PassError::Refused { pass: PASS, shape: "a direct deref with a run-time index" });
     };
@@ -612,6 +630,65 @@ mod tests {
     use super::super::{mode, Builder, Shader, Stage, VarId};
     use super::lower_vars_to_ssa;
     use crate::shaderc::online::arena::Arena;
+
+    /// Structure members are nodes of their own, found by their index
+    /// (get_deref_node_recur, :163-172; path_may_be_aliased_node,
+    /// :332-338). A store to `t.v[%i]` makes `t.v[1]` aliased (an
+    /// indirect at `v`'s level), so it stays in memory; `t.x` is another
+    /// member, so its load becomes a `mov` of the value stored and its
+    /// store goes. The case is made up; the result follows Mesa's code
+    /// as written (no Mesa print of it is drawn).
+    #[test]
+    fn a_member_is_lowered_unless_an_indirect_reaches_it() {
+        const BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none highp float u (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp int i (~0, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none T t
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    32     %1 = deref_var &u (uniform highp float)
+    32     %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &i (uniform highp int)
+    32     %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &t (function_temp T)
+    32     %6 = deref_struct &%5->x (function_temp float)  // &t.x
+                @store_deref (%6, %2) (wrmask=x, access=none)
+    32     %7 = deref_struct &%5->v (function_temp float[2])  // &t.v
+    32     %8 = deref_array &(*%7)[1] (function_temp float)  // &t.v[1]
+                @store_deref (%8, %2) (wrmask=x, access=none)
+    32     %9 = deref_array &(*%7)[%4] (function_temp float)  // &t.v[%4]
+                @store_deref (%9, %2) (wrmask=x, access=none)
+    32    %10 = @load_deref (%6) (access=none)
+    32    %11 = @load_deref (%8) (access=none)
+    32    %12 = fadd %10, %11
+                // succs: b1
+    block b1:
+}
+";
+        const AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none T t
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    32     %1 = deref_var &u (uniform highp float)
+    32     %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &i (uniform highp int)
+    32     %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &t (function_temp T)
+    32     %6 = deref_struct &%5->x (function_temp float)  // &t.x
+    32     %7 = deref_struct &%5->v (function_temp float[2])  // &t.v
+    32     %8 = deref_array &(*%7)[1] (function_temp float)  // &t.v[1]
+                @store_deref (%8, %2) (wrmask=x, access=none)
+    32     %9 = deref_array &(*%7)[%4] (function_temp float)  // &t.v[%4]
+                @store_deref (%9, %2) (wrmask=x, access=none)
+    32    %10 = mov %2
+    32    %11 = @load_deref (%8) (access=none)
+    32    %12 = fadd %10, %11
+                // succs: b1
+    block b1:
+}
+";
+        check(Stage::Fragment, BEFORE, Some(AFTER), &mut lower_vars_to_ssa);
+    }
 
     /// [`vec_ctor`] after `nir_lower_vars_to_ssa`, as Mesa 26.2.1 printed
     /// it in the linker's `gl_nir_opts` (`NIR_DEBUG=print_vs`): the undef
