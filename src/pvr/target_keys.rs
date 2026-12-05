@@ -16,13 +16,15 @@ pub const REFUSE_GL_NONE: &str =
 /// The name stays for the log match.
 pub const REFUSE_SRGB: &str =
     "yakogl/pvr: draw refused: an SRGB8_ALPHA8 colour attachment beside an integer one (not built)";
-/// More targets than a mixed key carries (`SHC_MIXED_MAX_TARGETS`).
+/// More targets than a mixed key carries (`SHC_MIXED_MAX_TARGETS`, four:
+/// one per colour attachment, so no draw of `GLES_MAX_TARGETS` reaches this
+/// line; it stays for a wider draw-buffer list and the log match).
 pub const REFUSE_MIX_TARGETS: &str =
-    "yakogl/pvr: draw refused: an integer colour attachment beside another colour attachment, past the three draw buffers a mixed key carries";
-/// A layout past the pixel's four output registers that no end-of-tile
-/// program spills (`shc_mixed_layout` gives none). Every list of up to
-/// SHC_MIXED_MAX_TARGETS targets has a captured program, so no list reaches
-/// this line today; it stays for a spill without one.
+    "yakogl/pvr: draw refused: an integer colour attachment beside another colour attachment, past the draw buffers a mixed key carries";
+/// A layout past the pixel's four output registers that the mixed key does
+/// not spill (`shc_mixed_layout` gives none): a list of four targets with
+/// more than its last past the registers (`target_key::spill_has_program`).
+/// Every spill of two or three targets has a captured program.
 pub const REFUSE_FOUR_REGISTERS: &str =
     "yakogl/pvr: draw refused: integer and other colour attachments past the pixel's four output registers";
 /// The list is not a mix (or a format has no per-target key): the line the
@@ -45,8 +47,8 @@ pub const REFUSE_MIX_MASK: &str =
 
 /// The dense per-target keys of draw buffers 0.. and how many are present.
 /// `Err` is the refusal line: a GL_NONE gap, an sRGB target, more than
-/// `SHC_MIXED_MAX_TARGETS` targets, or a layout past four registers that no
-/// end-of-tile program spills.
+/// `SHC_MIXED_MAX_TARGETS` targets, or a layout past four registers that the
+/// mixed key does not spill (four targets with more than the last past them).
 pub fn draw_target_keys(d: &GlesDraw) -> Result<([u32; SHC_MIXED_MAX_TARGETS], usize), &'static str> {
     let n = (d.num_targets as usize).clamp(1, d.targets.len());
     // Target 0 is the frame's own (`target_*`), as `int_targets_drawn` reads it.
@@ -120,7 +122,7 @@ mod tests {
     fn three_target_mix() {
         let d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_R32I, GLES_SURF_RGBA16F]);
         let (k, n) = draw_target_keys(&d).unwrap();
-        assert_eq!((n, k), (3, [tk(GLES_SURF_RGBA8888), tk(GLES_SURF_R32I), tk(GLES_SURF_RGBA16F)]));
+        assert_eq!((n, k), (3, [tk(GLES_SURF_RGBA8888), tk(GLES_SURF_R32I), tk(GLES_SURF_RGBA16F), 0]));
         assert!(shc_blend_key_is_mixed(draw_mixed_key(&d).unwrap()));
     }
 
@@ -166,11 +168,26 @@ mod tests {
     }
 
     #[test]
-    fn past_three_targets() {
-        // four one-register targets fit the registers, not the key
+    fn four_target_mix() {
+        // four one-register targets fit the registers and the four-slot key
         let d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA8888, GLES_SURF_RGBA8888, GLES_SURF_R8UI]);
-        assert_eq!(draw_target_keys(&d), Err(REFUSE_MIX_TARGETS));
+        let (k, n) = draw_target_keys(&d).unwrap();
+        assert_eq!(
+            (n, k),
+            (4, [tk(GLES_SURF_RGBA8888), tk(GLES_SURF_RGBA8888), tk(GLES_SURF_RGBA8888), tk(GLES_SURF_R8UI)])
+        );
+        assert_eq!(shc_blend_key_mixed_targets(draw_mixed_key(&d).unwrap()), Some((k, 4)));
+        // the last of four past the registers spills (`eot4_tb`)
+        let d = draw(&[GLES_SURF_SRGB8_A8, GLES_SURF_RG16UI, GLES_SURF_RGB10_A2UI, GLES_SURF_R16I]);
+        assert!(draw_mixed_key(&d).is_ok());
         assert!(REFUSE_MIX_TARGETS.starts_with(REFUSE_NOT_A_MIX));
+    }
+
+    #[test]
+    fn four_targets_spilling_two_are_refused() {
+        let d = draw(&[GLES_SURF_RGBA16F, GLES_SURF_RGBA16F, GLES_SURF_R32UI, GLES_SURF_RGBA8888]);
+        assert_eq!(draw_target_keys(&d), Err(REFUSE_FOUR_REGISTERS));
+        assert_eq!(draw_mixed_key(&d), Err(REFUSE_FOUR_REGISTERS));
     }
 
     #[test]

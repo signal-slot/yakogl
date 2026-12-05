@@ -100,15 +100,18 @@ it is exactly one of the values above (an integer one with its mask bits
 
 ### 2.2 The mixed key: bit layout
 
-| bits | [26:31] | [25] | [20:24] | [15:19] | [10:14] | [0:9] |
-|---|---|---|---|---|---|---|
-| holds | 0 | 1 (tag) | slot 2 | slot 1 | slot 0 | 0 |
+| bits | [31] | [26:30] | [25] | [20:24] | [15:19] | [10:14] | [0:9] |
+|---|---|---|---|---|---|---|---|
+| holds | 0 | slot 3 | 1 (tag) | slot 2 | slot 1 | slot 0 | 0 |
 
 - [0:9]: zero.
 - [10:14], [15:19], [20:24]: draw buffer 0, 1, 2, a 5-bit **slot code**
   each (slot `i` at `10 + 5 * i`).
 - [25]: the tag, set (`SHC_BLEND_KEY_MIXED_TAG`).
-- [26:31]: zero.
+- [26:30]: draw buffer 3's slot code (item fix-mixkey4 of plan #388,
+  `target_key::shc_mixed_slot_shift`); zero for two or three targets, so
+  those keys keep their values.
+- [31]: zero.
 
 Slot code, from the per-target key `t`:
 
@@ -131,10 +134,10 @@ A mixed key is **canonical**: the decoder accepts a key only when the
 constructor would build it from the list it decodes to. The conditions
 (all of them):
 
-1. [0:9] and [26:31] are zero and [25] is set;
+1. [0:9] and [31] are zero and [25] is set;
 2. every slot decodes (no invalid or reserved code), and the slots that are
    present are dense from slot 0 (no `0x00` before a non-zero code);
-3. two or three slots are present;
+3. two, three or four slots are present;
 4. at least one is an integer layout, and they are not all the **same**
    integer layout (one layout everywhere keeps today's
    `shc_blend_key_int_rt` key, section 2.4);
@@ -195,9 +198,16 @@ consumer (record keys, the precompiled table's key list, fixtures) reads
 a key's bits is the subject of the read-only item `survey-keys`; this
 design adds no precompiled rows.
 
-The 32-bit key has no room for RC14's fourth draw buffer: a slot 3 at
-[26:30] would collide with the tag, and [26:31] must stay zero for this
-argument. The fourth slot lives in the 64-bit multi key of section 2.6.
+RC14's fourth draw buffer sits at [26:30] (item fix-mixkey4 of plan
+#388). None of the shapes above needs [26:30] to tell itself apart: a
+blend key differs in [0:4], an integer target's key in [5:6] and in bit
+25 (its [10:25] are zero), `SHC_BLEND_KEY_SRGB_ENCODED`, the one-class
+keys and 0 in bit 25. With [31] zero, `shc_blend_key_class` of a mixed key
+is RGBA8 or F16X4, never the sRGB class (which needs [31]), and the
+compiler decodes a mixed key before anything else reads it (it builds the
+variant with blend key 0). Section 2.6 below is the earlier design that
+put the fourth slot in the 64-bit multi key; the 32-bit key is what is
+built.
 
 ### 2.4 Which draws keep their keys
 
@@ -260,7 +270,15 @@ goes through the items above. `const fn` because the GL core's tests
 and the back end compare constants; the bodies need only loops and
 matches.
 
-### 2.6 Four draw buffers: the mixed key past three targets (RC14; key built, draw not wired)
+### 2.6 Four draw buffers: the mixed key past three targets (RC14; superseded)
+
+Superseded by item fix-mixkey4 of plan #388: the bit-25 mixed key carries
+four slots (slot 3 at [26:30], section 2.2), `SHC_MIXED_MAX_TARGETS` is 4,
+and a four-target list is keyed when it fits the four output registers or
+only its last target passes them (tile buffer 0, `eot4_tb`;
+`target_key::spill_has_program`). Four-target lists that put more than
+the last past the registers stay refused (`REFUSE_FOUR_REGISTERS`). The
+rest of this section is the multi-key design as it was written.
 
 State on the integration tip: the 64-bit multi key and its decoder exist
 (`shc_blend_key_multi`, `shc_blend_key_multi_slots`, `src/target_key.rs:325,347`,
