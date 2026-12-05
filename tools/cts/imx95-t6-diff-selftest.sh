@@ -139,13 +139,13 @@ python3 -I "$D" --tsv --limit 1 --imx95 "$B" --t6 "$A" > "$t/tsvl" 2>/dev/null
 python3 -I "$here/imx95-g310-cause.py" --summary "$t/tsv" > "$t/tsvc" 2>&1 && ok "--tsv: the cause tool reads it" || bad "--tsv: the cause tool reads it"
 python3 -I "$D" --imx95 "$A" --t6 "$A" > "$t/self" 2>&1
 has "a slice against itself: 0 differences" "$t/self" "differences: 0"
-R=$here/log/2026-11-24-t6-gles2-S1-8ff01055
+R=$here/testdata/imx95-t6-diff/log/2026-11-24-t6-gles2-S1-8ff01055
 if [ -d "$R" ]; then
 	python3 -I "$D" --imx95 "$R" --t6 "$R" > "$t/real" 2>&1
 	has "the T6's 8ff01055 S1 slice against itself: 0 differences" "$t/real" "differences: 0"
 	has "the T6's slice against itself: nothing Lost, nothing extra" "$t/real" "Lost (T6 case of a run row, missing from the iMX95 results): 0; extra (iMX95 case not in the T6 map, no difference): 0"
 else
-	echo "  skip  the T6's 8ff01055 S1 slice is not in this tree"
+	bad "the T6's 8ff01055 S1 slice fixture is missing"
 fi
 python3 -I "$D" --imx95 "$t/none" --t6 "$A" > /dev/null 2>&1
 [ $? -eq 2 ] && ok "an unreadable slice exits 2" || bad "an unreadable slice exits 2"

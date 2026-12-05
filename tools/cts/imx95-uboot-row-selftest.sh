@@ -45,8 +45,9 @@ echo "$o" | grep -F -q -- 'rm -f '"$t/vi95.bin" || { echo "single-label --stage 
 # no per-image .config: the bound comes from driver/samples/zephyr/deqp/verdin_imx95.conf
 mk TS1R05 100000 good
 rm "$t/img/TS1R05/zephyr/.config"
-o=$(run "$t/img" TS1R05)
-[ "$(grep -c 'LIFETIME_S=600' "$here/../../driver/samples/zephyr/deqp/verdin_imx95.conf")" -eq 1 ] || { echo "conf moved"; exit 1; }
+conf=$here/testdata/imx95-uboot-row/verdin_imx95.conf
+o=$(run --conf "$conf" "$t/img" TS1R05)
+[ "$(grep -c 'LIFETIME_S=600' "$conf")" -eq 1 ] || { echo "conf moved"; exit 1; }
 echo "$o" | grep -F -q -- '600 s lifetime + 60 s WDOG3 = 660 s' || { echo "conf fallback"; exit 1; }
 # --fs fat: fatload with the name relative to the partition (S1a's route)
 fat() { python3 -I "$here/imx95-uboot-row.py" --storage 0:1 --stage /boot/ --fs fat "$@"; }

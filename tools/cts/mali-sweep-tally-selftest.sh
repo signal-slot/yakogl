@@ -6,8 +6,8 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/mali-sweep-tally.py"
-old="$here/log/2026-11-t6-sweep-1a22bd38/sweep-1.verdicts.txt"
-mid="$here/log/2026-11-t6-sweep336/sweep-1.verdicts.txt"
+old="$here/testdata/mali-sweep-tally/log/2026-11-t6-sweep-1a22bd38/sweep-1.verdicts.txt"
+mid="$here/testdata/mali-sweep-tally/log/2026-11-t6-sweep336/sweep-1.verdicts.txt"
 tmp=$(mktemp -d -t mali-sweep-tally.XXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "mali-sweep-tally-selftest: FAIL: $*" >&2; exit 1; }
