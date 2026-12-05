@@ -157,7 +157,7 @@ void yakogl_gl_error_tag(uint32_t tag);
 uint32_t yakogl_gl_errors_kept(void);
 int yakogl_gl_error_first(uint32_t i, uint32_t *code, uint32_t *tag, char *name, size_t cap);
 }
-#if defined(CONFIG_GLMARK2_GC_TILED_RT)
+#if defined(CONFIG_GLMARK2_GC_TILED_RT) || defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
 extern "C" void gc_debug_set_tiled_rt(int on); /* the Vivante backend's test knob */
 #endif
 #if defined(CONFIG_YAKOGL_GPU_V3D)
@@ -187,6 +187,12 @@ int yakogl_zephyr_wait_vblank(int64_t timeout_us);
 #endif
 
 namespace {
+
+/* The arm of a one-boot A/B image (CONFIG_GLMARK2_GC_TILED_RT_AB): "arm=off "
+ * or "arm=on " before the scene's name in every per-scene line, so one
+ * console log holds both arms apart. "" in every other image: its lines are
+ * those of before the option. */
+const char *s_arm = "";
 
 /* ---- the frame's cost ---------------------------------------------------- */
 
@@ -1234,7 +1240,7 @@ public:
 #endif
 #if defined(CONFIG_GLMARK2_FRAME_DUMP)
             if (picture_.valid) {
-                frame_dump(scene_->info_string().c_str(), canvas_.width(), canvas_.height());
+                frame_dump(label().c_str(), canvas_.width(), canvas_.height());
             }
 #endif
             readback = k_cycle_get_64() - t1;
@@ -1322,10 +1328,13 @@ public:
 #if defined(GM_PERF)
         /* first: the page's counters end with the scene's last frame */
         if (s_perf.asked && scene_setup_status_ == SceneSetupStatusSuccess && s_cost.frames != 0) {
-            perf_scene_end(scene_->info_string().c_str());
+            perf_scene_end(label().c_str());
         }
 #endif
         MainLoop::log_scene_result(); /* upstream's own line, unchanged */
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+        print_arm_result();
+#endif
         print_cost();
         print_steps();
         print_counters();
@@ -1346,7 +1355,7 @@ public:
             }
             out_.unsupported++;
             e.result = YD_GM_LIST_UNSUPPORTED;
-            printk("glmark2: entry %u %s: unsupported\n", entry, scene_->info_string().c_str());
+            printk("glmark2: entry %u %s: unsupported\n", entry, label().c_str());
             break;
         default:
             if (out_.failed == 0u) {
@@ -1357,7 +1366,7 @@ public:
             e.result = YD_GM_LIST_FAILED;
             e.why = setup_why_;
             e.error = s_setup_errors.error();
-            printk("glmark2: entry %u %s: failed, why %u\n", entry, scene_->info_string().c_str(),
+            printk("glmark2: entry %u %s: failed, why %u\n", entry, label().c_str(),
                    setup_why_);
             break;
         }
@@ -1365,6 +1374,13 @@ public:
     }
 
 private:
+    /* The scene's name in its lines: upstream's info_string(), after the
+     * arm tag of a one-boot A/B image (s_arm). */
+    std::string label()
+    {
+        return s_arm + scene_->info_string();
+    }
+
     /* The entry's index in the full benchmark list, option-only entries
      * counted. */
     uint32_t entry() const
@@ -1427,8 +1443,25 @@ private:
     {
         char line[256];
         osal_mem_line(line, sizeof(line));
-        printk("glmark2-mem: entry %u %s: %s\n", static_cast<unsigned int>(entry()), when, line);
+        printk("glmark2-mem: entry %u %s: %s\n", static_cast<unsigned int>(entry()),
+               (std::string(s_arm) + when).c_str(), line);
     }
+
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+    /* Upstream's result line once more, with the arm tag its own lacks:
+     * the FPS integer and the frame time (main-loop.cpp:178, from the same
+     * Scene::stats()), the time in whole us. */
+    void print_arm_result()
+    {
+        if (scene_setup_status_ != SceneSetupStatusSuccess) {
+            return;
+        }
+        const double t = scene_->stats().average_frame_time;
+        const uint64_t us = t > 0.0 ? static_cast<uint64_t>(t * 1e6 + 0.5) : 0u;
+        printk("glmark2-result: %s: FPS: %u FrameTime: %llu.%03llu ms\n", label().c_str(), scene_fps(),
+               (unsigned long long)(us / 1000u), (unsigned long long)(us % 1000u));
+    }
+#endif
 
     /* One line per scene that ran: the last frame's picture value. */
     void print_picture()
@@ -1438,7 +1471,7 @@ private:
         }
         char text[256];
         picture_text(picture_, text, sizeof(text));
-        printk("glmark2-picture: %s: %s\n", scene_->info_string().c_str(), text);
+        printk("glmark2-picture: %s: %s\n", label().c_str(), text);
     }
 
     /* The library's draw steps over the scene's frames (src/draw_steps.rs
@@ -1456,7 +1489,7 @@ private:
         }
         uint64_t now[OSAL_DRAW_STEPS] = {};
         uint32_t untimed = 0;
-        printk("glmark2-steps: %s: ", scene_->info_string().c_str());
+        printk("glmark2-steps: %s: ", label().c_str());
         if (!osal_draw_stats(now, &untimed)) {
             printk("absent (no draw reported its steps)\n");
             return;
@@ -1483,12 +1516,12 @@ private:
     defined(CONFIG_YAKOGL_DRV_GPU_PVR)
         SceneCounters now;
         now.read();
-        printk("glmark2-counters: %s: frames %llu", scene_->info_string().c_str(),
+        printk("glmark2-counters: %s: frames %llu", label().c_str(),
                (unsigned long long)s_cost.frames);
         now.print_diff(s_ctr0);
         printk("\n");
 #else
-        printk("glmark2-counters: %s: absent\n", scene_->info_string().c_str());
+        printk("glmark2-counters: %s: absent\n", label().c_str());
 #endif
     }
 
@@ -1512,7 +1545,7 @@ private:
         const uint64_t inside = gl + swap + show;
         printk("glmark2-frame: %s: %llu frames; us per frame: gl %llu, swap %llu, show %llu, "
                "other %llu, frame %llu",
-               scene_->info_string().c_str(), (unsigned long long)n, (unsigned long long)gl,
+               label().c_str(), (unsigned long long)n, (unsigned long long)gl,
                (unsigned long long)swap, (unsigned long long)show,
                (unsigned long long)(frame > inside ? frame - inside : 0),
                (unsigned long long)frame);
@@ -1568,10 +1601,10 @@ private:
         typedef unsigned long long ull;
         if (c.jobs_at == 0) {
             printk("glmark2-jobs: %s: frame %u: absent (the scene ran fewer frames)\n",
-                   scene_->info_string().c_str(), (unsigned)FrameCost::JOBS_LINE_FRAME);
+                   label().c_str(), (unsigned)FrameCost::JOBS_LINE_FRAME);
             return;
         }
-        printk("glmark2-jobs: %s: frame %llu: %u job(s):", scene_->info_string().c_str(), (ull)c.jobs_at,
+        printk("glmark2-jobs: %s: frame %llu: %u job(s):", label().c_str(), (ull)c.jobs_at,
                c.jobs_n);
         for (unsigned i = 0; i < c.jobs_n; i++) {
             const osal_v3d_recent_job_us &j = c.jobs_ring[i];
@@ -1800,6 +1833,9 @@ int run()
     pvr_backend_set_option(PVR_BACKEND_OPT_PARTIAL_RENDER, 1);
     printk("glmark2: PVR_BACKEND_OPT_PARTIAL_RENDER=1\n");
 #endif
+#if defined(CONFIG_GLMARK2_GC_TILED_RT) && defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+#error "CONFIG_GLMARK2_GC_TILED_RT and CONFIG_GLMARK2_GC_TILED_RT_AB exclude each other"
+#endif
 #if defined(CONFIG_GLMARK2_GC_TILED_RT)
     /* A measurement arm: tiled render targets and early depth (gc_tiled_rt). */
     gc_debug_set_tiled_rt(1);
@@ -1847,14 +1883,39 @@ int run()
         return -EINVAL;
     }
 #endif
-    Outcomes out;
-    unsigned int score;
-    {
-        RecordingLoop loop(canvas, list, page.asked ? page.first : 0u, out);
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+    /* One boot, both arms (docs/notes/gc-tiled-wire.md, session A): the list
+     * with gc_tiled_rt off, then again with it on. Each scene sets its
+     * targets up anew, so the on arm draws as the CONFIG_GLMARK2_GC_TILED_RT
+     * image does (tests/gc_tiled_rt_runtime_switch.rs). The end block, the
+     * records and a GM or PERF page are the on arm's; the pass needs both. */
+    constexpr int ARMS = 2;
+#else
+    constexpr int ARMS = 1;
+#endif
+    Outcomes outs[ARMS];
+    unsigned int scores[ARMS];
+    for (int arm = 0; arm < ARMS; arm++) {
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+        s_arm = arm == 0 ? "arm=off " : "arm=on ";
+        gc_debug_set_tiled_rt(arm);
+        /* the knob line of the arm; worded apart from the single-arm image's
+         * "gc_tiled_rt=1" line, which tools read as a knob-on image */
+        printk("glmark2: arm=%s: gc_debug_set_tiled_rt(%d) (one boot, both arms; a measurement, "
+               "not a score)\n",
+               arm == 0 ? "off" : "on", arm);
+#endif
+        RecordingLoop loop(canvas, list, page.asked ? page.first : 0u, outs[arm]);
         while (loop.step()) {
         }
-        score = loop.score();
+        scores[arm] = loop.score();
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+        printk("glmark2: arm=%s: score %u, ran %u, failed %u, unsupported %u\n", arm == 0 ? "off" : "on",
+               scores[arm], outs[arm].ran, outs[arm].failed, outs[arm].unsupported);
+#endif
     }
+    Outcomes &out = outs[ARMS - 1];
+    const unsigned int score = scores[ARMS - 1];
     Log::info("=======================================================\n");
     Log::info("                                  glmark2 Score: %u \n", score);
     Log::info("=======================================================\n");
@@ -1873,7 +1934,13 @@ int run()
     /* An entry with an empty scene name only sets options and never reaches
      * log_scene_result, so the outcomes are what is compared. */
     const unsigned int seen = out.ran + out.failed + out.unsupported;
-    const bool pass = seen != 0 && out.ran != 0 && out.failed == 0 && score != 0;
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+    /* the off arm's outcomes are its console line; the pass needs it too */
+    const bool off_pass = outs[0].ran != 0 && outs[0].failed == 0 && scores[0] != 0;
+#else
+    const bool off_pass = true;
+#endif
+    const bool pass = seen != 0 && out.ran != 0 && out.failed == 0 && score != 0 && off_pass;
     struct yd_gm_end end {};
     end.score = score;
     end.ran = out.ran;
@@ -1910,9 +1977,21 @@ int run()
     board_result(YK_RECORD_KIND_GLMARK2, rec[0], rec[1], rec[2]);
     store_gl_error_record(gl_errors);
     if (page.asked) {
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+        /* a page holds one arm's scenes: the on arm's */
+        printk("glmark2: arm=on: GM page 0x%02x holds the on arm only (no room for both; the off "
+               "arm is on the console)\n",
+               page.tag);
+#endif
         store_gm_page(page, out.scenes);
     }
 #if defined(GM_PERF)
+#if defined(CONFIG_GLMARK2_GC_TILED_RT_AB)
+    if (s_perf.asked) {
+        printk("glmark2: arm=on: the PERF page is the on arm's last scene (the off arm's is its "
+               "glmark2-perf line)\n");
+    }
+#endif
     store_perf_page();
 #endif
     return pass ? 0 : -EIO;

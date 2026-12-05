@@ -47,6 +47,27 @@ config GLMARK2_GC_TILED_RT
 	  exists only with CONFIG_YAKOGL_TEST_KNOBS, which this selects.
 	  A measurement knob: off for a score.
 
+config GLMARK2_GC_TILED_RT_AB
+	bool "GC7000: one boot runs the scenes with gc_tiled_rt off, then on (measurement)"
+	depends on YAKOGL_DRV_GPU_VIVANTE
+	depends on !GLMARK2_GC_TILED_RT
+	select YAKOGL_TEST_KNOBS
+	help
+	  Runs the benchmark list twice in one boot: first after
+	  gc_debug_set_tiled_rt(0) (arm off), then after gc_debug_set_tiled_rt(1)
+	  (arm on), so one board jump measures both arms of
+	  docs/notes/gc-tiled-wire.md's session A. A line
+	  "glmark2: arm=off|on: gc_debug_set_tiled_rt(0|1) ..." starts each arm, every
+	  per-scene line names the scene as "arm=off <info>" or "arm=on <info>"
+	  (glmark2-frame, -picture, -steps, -counters, -perf, -mem, and a
+	  glmark2-result line with upstream's FPS and frame time), and
+	  "glmark2: arm=off|on: score ..., ran ..., failed ..., unsupported ..."
+	  ends each arm. The end block, the GLMARK2 record and a GM or PERF page
+	  are the on arm's (a page has no room for both arms; the console line
+	  says so); the run passes only when both arms do.
+	  tools/cts/x2-glmark2-scenes.sh reads the console into one table row an
+	  arm. Excludes GLMARK2_GC_TILED_RT. A measurement knob: off for a score.
+
 config GLMARK2_FRAME_DUMP
 	bool "Print each scene's last frame as text on the console"
 	help

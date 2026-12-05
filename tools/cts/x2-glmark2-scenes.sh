@@ -22,6 +22,36 @@
 # y), and the build and record directories of a scene get a -tiled_rt suffix,
 # so an off and an on run share one <outdir>.
 #
+# --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y: the glmark2 sample's one-boot A/B
+# image (its Kconfig): one boot runs the scene with gc_tiled_rt off, then on.
+# With CONFIG_GLMARK2_GC_TILED_RT=y as well it is refused (exit 2). The build
+# and record directories get -ab_tiled_rt. One run a scene, without a
+# selector: a PERF page would hold the on arm only, the console holds both.
+# The scene's rows are read from the run's console, board.sh's
+# <run dir>/console.txt (board.sh fills it from X2_CONSOLE_LOG, which is passed
+# through): one row an arm, the commit column <sha8>+tiled_rt=off and
+# <sha8>+tiled_rt=on, ms/frame the arm's glmark2-frame 'frame' us / 1000,
+# decoded 'console: <n> frames, FPS <fps>', record words '-' (the verdict
+# line's record= is the on arm's alone). After the table, one 'picture:
+# <scene> <commit>: <text>' line a row (the arm's glmark2-picture line,
+# 'absent' without one) and one 'outcome: arm=off|on: ...' line an arm; they
+# also go into <outdir>/pictures.txt. A run whose console has no arm-tagged
+# glmark2-frame line is one row as without the option (ms/frame '-'), and an
+# 'ab: ' line below the table says why.
+#
+#   tools/cts/x2-glmark2-scenes.sh --ab-console <log> [--commit <sha>] [--selector <label>] [--verdict <line>]
+#
+# The same rows from a console log alone, with no build and no board: the
+# console.txt of an earlier run, or any capture of an A/B image, one scene or
+# several (one image with "-b terrain -b shadow -b refract" gives six rows).
+# The scene column is glmark2's -b form of the console's scene ("[shadow]
+# <default>" -> shadow, "[build] use-vbo=false" -> build:use-vbo=false); the
+# commit column reads <sha8>+tiled_rt=off|on with --commit (8 to 40 hex
+# digits), else console+tiled_rt=off|on; selector and verdict line are
+# --selector (default none) and --verdict (default 'console only, no verdict
+# line'). Exit 0 with at least one row, 1 when the log has no arm-tagged
+# glmark2-frame line, 2 usage.
+#
 # ms/frame is page 0's v1 (the frame, t2 - t0, in us) / 1000; '-' elsewhere.
 # These are X2 development numbers: they go into commit messages, docs/notes/
 # and issue comments, never into a document.
@@ -119,6 +149,84 @@ ZBOARD=armadillo_x2/mimx8ml8/a53
 MARKER='gc_wdog_arm: armed'
 
 die() { echo "x2-glmark2-scenes: $1" >&2; exit "${2:-2}"; }
+
+# ---- the one-boot A/B console (CONFIG_GLMARK2_GC_TILED_RT_AB) -------------------
+
+# ab_scene INFO: glmark2's -b form of a console scene name ("[terrain] <default>")
+ab_scene() {
+    local info=$1 name opts re='^\[([^]]*)\] ?(.*)$'
+    [[ $info =~ $re ]] || { printf '%s' "$info"; return; }
+    name=${BASH_REMATCH[1]} opts=${BASH_REMATCH[2]}
+    if [ -z "$opts" ] || [ "$opts" = '<default>' ]; then printf '%s' "$name"; else printf '%s:%s' "$name" "$opts"; fi
+}
+
+# ab_rows CONSOLE COMMIT8 SELECTOR VERDICT: one row an arm and scene into ROWS
+# (scene order of first appearance, off before on), one line a row and an arm
+# into PICS. 1 when the console has no arm-tagged glmark2-frame line.
+ab_rows() {
+    local log=$1 c8=$2 sel=$3 verdict=$4 l arm info key us ms sc
+    local -A frame=() frames=() fps=() pic=()
+    local -a order=() outc=()
+    local re_frame='glmark2-frame: arm=(off|on) (.*): ([0-9]+) frames; us per frame: .*, frame ([0-9]+)'
+    local re_result='glmark2-result: arm=(off|on) (.*): FPS: ([0-9]+) '
+    local re_pic='glmark2-picture: arm=(off|on) (.*): ([^:]*)$'
+    local re_out='glmark2: (arm=(off|on): score .*)$'
+    while IFS= read -r l; do
+        if [[ $l =~ $re_frame ]]; then
+            arm=${BASH_REMATCH[1]} info=${BASH_REMATCH[2]}
+            key=$info
+            [ -n "${frame[off:$key]+x}${frame[on:$key]+x}" ] || order+=("$key")
+            frames[$arm:$key]=${BASH_REMATCH[3]} frame[$arm:$key]=${BASH_REMATCH[4]}
+        elif [[ $l =~ $re_result ]]; then
+            fps[${BASH_REMATCH[1]}:${BASH_REMATCH[2]}]=${BASH_REMATCH[3]}
+        elif [[ $l =~ $re_pic ]]; then
+            pic[${BASH_REMATCH[1]}:${BASH_REMATCH[2]}]=${BASH_REMATCH[3]}
+        elif [[ $l =~ $re_out ]]; then
+            outc+=("outcome: ${BASH_REMATCH[1]}")
+        fi
+    done < <(grep -a -e 'glmark2-frame: arm=' -e 'glmark2-result: arm=' -e 'glmark2-picture: arm=' -e 'glmark2: arm=' "$log" 2> /dev/null | tr -d '\r')
+    [ "${#order[@]}" -gt 0 ] || return 1
+    for key in "${order[@]}"; do
+        sc=$(ab_scene "$key")
+        for arm in off on; do
+            if [ -n "${frame[$arm:$key]+x}" ]; then
+                us=${frame[$arm:$key]}
+                ms=$(printf '%d.%03d' $((us / 1000)) $((us % 1000)))
+                ROWS+=("$(printf '%s\t' "$sc" "$c8+tiled_rt=$arm" "$sel" "$verdict" - \
+                    "console: ${frames[$arm:$key]} frames, FPS ${fps[$arm:$key]:--}" "$ms")")
+            else
+                ROWS+=("$(printf '%s\t' "$sc" "$c8+tiled_rt=$arm" "$sel" "$verdict" - \
+                    "console: no arm=$arm glmark2-frame line for $key" -)")
+            fi
+            PICS+=("picture: $sc $c8+tiled_rt=$arm: ${pic[$arm:$key]:-absent}")
+        done
+    done
+    PICS+=(${outc[@]+"${outc[@]}"})
+    return 0
+}
+
+ab_console_main() {
+    local log='' c8=console sel=none verdict='console only, no verdict line'
+    while [ $# -gt 0 ]; do
+        case $1 in
+        --ab-console) [ $# -ge 2 ] || die "--ab-console needs a console log"; log=$2; shift 2 ;;
+        --commit)
+            [ $# -ge 2 ] || die "--commit needs a commit"
+            [[ $2 =~ ^[0-9a-f]{8,40}$ ]] || die "--ab-console --commit '$2': 8 to 40 lowercase hex digits (the column's text; nothing is checked out)"
+            c8=${2:0:8}; shift 2 ;;
+        --selector) [ $# -ge 2 ] || die "--selector needs a label"; sel=$2; shift 2 ;;
+        --verdict) [ $# -ge 2 ] || die "--verdict needs a line"; verdict=$2; shift 2 ;;
+        *) die "--ab-console: unknown argument '$1' (--ab-console <log> [--commit <sha>] [--selector <label>] [--verdict <line>])" ;;
+        esac
+    done
+    [ -f "$log" ] || die "--ab-console: $log is not a file"
+    ROWS=() PICS=()
+    ab_rows "$log" "$c8" "$sel" "$verdict" || die "--ab-console: no arm-tagged glmark2-frame line in $log (not a CONFIG_GLMARK2_GC_TILED_RT_AB console)" 1
+    printf 'scene\tcommit\tselector\tverdict line\trecord words\tdecoded\tms/frame\n'
+    printf '%s\n' "${ROWS[@]}" | sed 's/\t$//'
+    printf '%s\n' "${PICS[@]}"
+    exit 0
+}
 
 # ---- collect mode: everything of it is in this block; with --collect among
 # the arguments nothing below the block runs, without it nothing of the block
@@ -313,12 +421,14 @@ collect_one() {
 for a in "$@"; do
     [ "$a" = -- ] && break
     [ "$a" != --collect ] || collect_main "$@"
+    [ "$a" != --ab-console ] || ab_console_main "$@"
 done
 unset a
 
 DRY=0 COMMIT=HEAD
 CONFS=() TAG= DSUF=
-CONF_ALLOW=(CONFIG_GLMARK2_GC_TILED_RT)
+CONF_ALLOW=(CONFIG_GLMARK2_GC_TILED_RT CONFIG_GLMARK2_GC_TILED_RT_AB)
+AB=0 KNOB1=0
 while [ $# -gt 0 ]; do
     case $1 in
     --dry-run) DRY=1; shift ;;
@@ -332,18 +442,26 @@ while [ $# -gt 0 ]; do
         *) die "refused: --conf key '$ckey' is not in the allowlist (${CONF_ALLOW[*]})" ;;
         esac
         CONFS+=("-D$ckey=$cval")
+        if [ "$ckey" = CONFIG_GLMARK2_GC_TILED_RT_AB ] && [ "$cval" = y ]; then
+            # the commit column's tag is the arm's, per row (ab_rows)
+            AB=1 DSUF=$DSUF-ab_tiled_rt
+            shift 2
+            continue
+        fi
+        [ "$ckey$cval" != CONFIG_GLMARK2_GC_TILED_RTy ] || KNOB1=1
         ctag=${ckey#CONFIG_GLMARK2_GC_}
         ctag=$(tr '[:upper:]' '[:lower:]' <<< "$ctag")
         [ "$cval" = y ] || ctag=$ctag=$cval
         TAG=$TAG+$ctag
         DSUF=$DSUF-${ctag//=/_}
         shift 2 ;;
-    -h | --help) sed -n '5,58p' "$0"; exit 0 ;;
+    -h | --help) sed -n '5,/^# ---- collect mode (added/p' "$0" | sed '$d'; exit 0 ;;
     --) shift; break ;;
     -*) die "unknown option $1" ;;
     *) break ;;
     esac
 done
+[ "$AB$KNOB1" != 11 ] || die "refused: CONFIG_GLMARK2_GC_TILED_RT_AB=y and CONFIG_GLMARK2_GC_TILED_RT=y exclude each other (the A/B image sets the knob itself)"
 [ $# -ge 2 ] || die "usage: x2-glmark2-scenes.sh [--dry-run] [--commit <rev>] [--conf KEY=VAL]... <outdir> <scene>..."
 OUT=$1
 shift
@@ -379,6 +497,8 @@ if git -C "$REPO" show "$SHA:driver/samples/zephyr/glmark2/src/gm_perf_page.h" 2
     grep -Eq '^#define[[:space:]]+GM_PERF_PAGES[[:space:]]+[5-9]'; then PAGE4=1; fi
 SELS=("" 0x1000 0x1001 0x1003)
 [ "$PAGE4" = 1 ] && SELS+=(0x1004)
+# the A/B image: one run a scene; its console holds both arms, a page one
+[ "$AB" = 0 ] || SELS=("")
 
 ytools() {
     local bin=${X2SC_YAKOGL_TOOLS:-${YAKOGL_TOOLS:-}}
@@ -407,7 +527,7 @@ build_image() {
     IMG=$b/zephyr/zephyr.bin
 }
 
-ROWS=()
+ROWS=() PICS=() ABNOTES=()
 STOP=0
 row() { ROWS+=("$(printf '%s\t' "$@")"); }
 
@@ -445,7 +565,20 @@ run_one() {
         fi
     fi
     [ "$DRY" = 1 ] && [ -z "$line" ] && line="(dry-run, rc=$rc)"
-    row "$scene" "$SHORT$TAG" "$label" "${line:-no verdict line, rc=$rc}" "$words" "$dec" "$ms"
+    if [ "$AB" = 1 ]; then
+        # the arms from the run's console (board.sh's console.txt, newest run of this name)
+        local rd con
+        rd=$(find "$logdir" -mindepth 1 -maxdepth 1 -type d -name "*-$name-*" 2> /dev/null | LC_ALL=C sort | tail -1)
+        con=${rd:+$rd/console.txt}
+        if [ -n "$con" ] && [ -f "$con" ] && ab_rows "$con" "$SHORT$TAG" "$label" "${line:-no verdict line, rc=$rc}"; then
+            :
+        else
+            ABNOTES+=("ab: $scene: no arm-tagged glmark2-frame line in ${con:-console.txt (no run directory)}: one row, no arms (set X2_CONSOLE_LOG so board.sh writes console.txt)")
+            row "$scene" "$SHORT$TAG+tiled_rt=ab" "$label" "${line:-no verdict line, rc=$rc}" "$words" "$dec" "$ms"
+        fi
+    else
+        row "$scene" "$SHORT$TAG" "$label" "${line:-no verdict line, rc=$rc}" "$words" "$dec" "$ms"
+    fi
     case $rc in
     0 | 4) ;;
     *) STOP=$rc ;;
@@ -465,6 +598,10 @@ done
     printf 'scene\tcommit\tselector\tverdict line\trecord words\tdecoded\tms/frame\n'
     printf '%s\n' "${ROWS[@]}" | sed 's/\t$//'
 } | tee "$OUT/table.tsv"
+if [ "$AB" = 1 ]; then
+    printf '%s\n' ${PICS[@]+"${PICS[@]}"} | tee "$OUT/pictures.txt"
+    printf '%s\n' ${ABNOTES[@]+"${ABNOTES[@]}"}
+fi
 
 case $STOP in
 0) exit 0 ;;
