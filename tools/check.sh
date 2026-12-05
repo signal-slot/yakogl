@@ -3285,6 +3285,16 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{algrewrite,ar4dyn,constfdot,fcf2c,f
     --test mali_deqp_fcf2c --test mali_deqp_fcr4 --test mali_deqp_fr6u \
     --test mali_deqp_fsunires --test mali_deqp_intvalvs --test mali_deqp_irx \
     --test mali_deqp_tc5 --test mali_deqp_uniarr_dyn --test mali_deqp_vlx
+# The fifth part (plan #387's checksh-mali-row): the residue and train-5
+# reference pins added after the fourth part, same feature set (each file's
+# header) and form; tools/mali/run-deqp-tests.sh --list names the same files.
+step "test    $MALI_CONFIG (tests/mali_deqp_{fmares2,fsarx,fsint3,fsopform,fsunif5,fsunif6,fsunif7,intval_uniapi,irvalues,mixprec6,varyload2,vrinflow,vsconst3,vsloop4}.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
+    --test mali_deqp_fmares2 --test mali_deqp_fsarx --test mali_deqp_fsint3 \
+    --test mali_deqp_fsopform --test mali_deqp_fsunif5 --test mali_deqp_fsunif6 \
+    --test mali_deqp_fsunif7 --test mali_deqp_intval_uniapi --test mali_deqp_irvalues \
+    --test mali_deqp_mixprec6 --test mali_deqp_varyload2 --test mali_deqp_vrinflow \
+    --test mali_deqp_vsconst3 --test mali_deqp_vsloop4
 step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
   cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_glmark2_corpus
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
