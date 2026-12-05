@@ -96,6 +96,9 @@ pub mod lower_tex;
 pub mod lower_undef_to_zero;
 pub mod lower_var_copies;
 pub mod lower_vars_to_ssa;
+pub mod lower_wpos_ytransform;
+#[cfg(test)]
+mod lower_wpos_ytransform_tests;
 pub mod nir_builder;
 pub mod opcodes;
 pub mod opt_constant_folding;
