@@ -86,7 +86,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 BOARD_SH = os.path.join(REPO, "tools", "board.sh")
-BOARDS = ("am62p", "pi4", "imx8mp", "x2")
+BOARDS = ("am62p", "pi4", "imx8mp", "x2", "pi5")
 # The Armadillo-X2 carries the i.MX8MP's GC7000UL: its glmark2 pictures are judged against the
 # imx8mp column of glmark2-pictures.txt (a column named x2 maps there too)
 PICTURE_COLUMN = {"x2": "imx8mp"}
@@ -911,6 +911,49 @@ def resets_label(record_resets, line_resets):
     return "resets absent"
 
 
+# ---- the Raspberry Pi 5 (V3D 7.1): GT from the gl_test end lines, GM's counters ------------------
+# GT: tools/cts/pi5-gltest-verdicts.sh reads the console (the "gl_test: case N" lines, the record's
+# "v3d_gl_test: case N" lines, the named "draw refused:" lines and "v3d_gl_test RECORD end").
+# GM: the record is the GLMARK2 record as on the Pi 4 (board.sh's done rule); the Pi 5 has no screen,
+# so there is no picture column and no picture is judged. The counters line of a gpu-v3d71 build is
+# "glmark2-counters: <scene>: absent" (glmark2 main.cpp print_counters): absent is not zero.
+PI5_GT_SCRIPT = os.path.join(HERE, "pi5-gltest-verdicts.sh")
+GM_COUNTERS_RE = re.compile(r"glmark2-counters: (\[[\w-]+\] .*?): (absent|frames (\d+)\b.*)$")
+
+
+def pi5_gl_test(rundir):
+    """the detail of a Pi 5 GT row: pi5-gltest-verdicts.sh's verdicts of console.txt"""
+    p = subprocess.run(["sh", PI5_GT_SCRIPT, os.path.join(rundir, "console.txt")],
+                       capture_output=True, text=True)
+    cases = [l for l in p.stdout.splitlines() if l.startswith("pi5 gl_test: case ")]
+    defects = [l.split(": ", 1)[1] for l in p.stderr.splitlines()
+               if l.startswith("pi5-gltest-verdicts: ") and not re.match(r"pi5-gltest-verdicts: build ", l)]
+    summary = next((l for l in p.stderr.splitlines() if l.startswith("pi5-gltest-verdicts: build ")), None)
+    d = {"kind": "gl_test", "source": "pi5-gltest-verdicts.sh", "failing": [], "passed": None, "total": None}
+    if p.returncode not in (0, 1) or summary is None:
+        d["text"] = "pi5 gl_test: pi5-gltest-verdicts.sh gave no verdict (rc %d)" % p.returncode
+        return d
+    d["passed"] = sum(1 for l in cases if l.endswith(": PASS"))
+    d["total"] = len(cases)
+    d["text"] = "pi5 gl_test (%s)" % summary.split(": ", 1)[1]
+    d["scene_lines"] = cases + ["defect: %s" % x for x in defects]
+    return d
+
+
+def pi5_counters_lines(text):
+    """the counters verdict of a Pi 5 GM console: how many scenes say absent, how many give values"""
+    absent, valued = [], []
+    for line in plain_lines(text):
+        m = GM_COUNTERS_RE.search(line)
+        if m:
+            (absent if m.group(2) == "absent" else valued).append((m.group(1), m.group(2)))
+    out = ["glmark2 counters: %d scenes absent (the gpu-v3d71 build has no counters: not zero), %d with values"
+           % (len(absent), len(valued))]
+    out.extend("scene %s: counters %s" % kv_ for kv_ in valued)
+    out.append("glmark2 pictures: none for the Pi 5 (no screen: no column in glmark2-pictures.txt, no picture judged)")
+    return out
+
+
 def row_summary(board, label, rundir):
     s = {"label": label, "dir": rundir}
     meta = read_meta(rundir)
@@ -942,7 +985,7 @@ def row_summary(board, label, rundir):
             sc = glmark2_scenes(console) if console is not None else None
             # the pictures are judged against the board's column of glmark2-pictures.txt
             pics = judge_pictures(glmark2_pictures(console), read_picture_table(), column) \
-                if console is not None else None
+                if console is not None and board != "pi5" else None
             pages = read_pages(rundir) if console is None else None
             if pages is not None:
                 # the i.MX8MP: no console, the speed and the pictures come from the page records
@@ -952,12 +995,14 @@ def row_summary(board, label, rundir):
             s["detail"]["pictures"] = pics
             s["detail"]["cell"] = glmark2_cell(s["verdict"], sc, pics)
             s["detail"]["scene_lines"] = glmark2_scene_lines(s["detail"]["cell"], sc)
-            if sc is not None:
+            if sc is not None and board == "pi5":
+                s["detail"]["scene_lines"] += pi5_counters_lines(console)
+            elif sc is not None:
                 s["detail"]["scene_lines"] += picture_lines(pics)
             elif pages is not None:
                 s["detail"]["scene_lines"] = pages_lines(s["detail"]["cell"], pages[0], s["detail"]["speed"], pics)
     elif s["result"].startswith("legacy:gl_test") and console is not None:
-        s["detail"] = gl_test_from_console(console)
+        s["detail"] = pi5_gl_test(rundir) if board == "pi5" else gl_test_from_console(console)
     else:
         s["detail"] = {"kind": "none", "text": "no result (result=%s)" % s["result"]}
     s["resets_label"] = resets_label(record_resets, s["resets"])
@@ -1084,7 +1129,7 @@ def diff(prev, now):
     return lines
 
 
-USAGE = ("usage: common-tally.py <am62p|pi4|imx8mp|x2> <outdir> | --row LABEL=<rundir>... "
+USAGE = ("usage: common-tally.py <am62p|pi4|imx8mp|x2|pi5> <outdir> | --row LABEL=<rundir>... "
          "[--prev <outdir> | --prev-row LABEL=<rundir>...] | --self-test | "
          "--gm-table <console|rundir> | --gm-diff <A> <B> | "
          "--gm-pictures <console|rundir> <column> [--table <file>] | "

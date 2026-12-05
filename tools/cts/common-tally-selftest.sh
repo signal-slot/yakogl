@@ -10,6 +10,8 @@
 #   x2     an Armadillo-X2 record: three record words (snvs.txt, the devmem
 #          record; the describe line has no "(pass)" after the status number),
 #          pictures judged against the imx8mp column of glmark2-pictures.txt
+#   pi5    a Raspberry Pi 5 gl_test (GT) and glmark2 (GM) record from console.txt
+#          (the yk-record: line; no picture column, counters absent)
 #   pi4    the Raspberry Pi 4 (tryboot) and am62p (kexec-dev): four words
 # For each case the exit code and output (the "build" line, which names the
 # checkout, left out) are compared with testdata/common-tally/expected/<case>.out.
@@ -23,7 +25,7 @@ D=$HERE/testdata/common-tally
 update=0; [ "${1:-}" = "--update" ] && update=1
 command -v python3 > /dev/null || { echo "common-tally-selftest: python3 missing" >&2; exit 2; }
 # the run directory of a board's fixture, relative to testdata/ so the output is the same anywhere
-run_of() { local d; d=$(cd "$D" && ls -d "$1"/2*-*-*) || return 1; echo "testdata/common-tally/$d"; }
+run_of() { local d; d=$(cd "$D" && ls -d "$1"/2*-${2:-*}-*) || return 1; echo "testdata/common-tally/$d"; }
 fail=0
 
 check() {  # check <case> <args...>: run common-tally.py from tools/cts, compare with expected/<case>.out
@@ -41,13 +43,15 @@ check() {  # check <case> <args...>: run common-tally.py from tools/cts, compare
     fi
 }
 
-X2=$(run_of x2) PI4=$(run_of pi4) AM=$(run_of am62p) || { echo "common-tally-selftest: a fixture is missing" >&2; exit 2; }
+X2=$(run_of x2) PI4=$(run_of pi4) AM=$(run_of am62p) PI5GT=$(run_of "pi5" "gl_test") PI5GM=$(run_of "pi5" "glmark2") || { echo "common-tally-selftest: a fixture is missing" >&2; exit 2; }
 check x2-tally x2 --row "GM=$X2"
 check x2-pictures --gm-pictures "$X2" imx8mp
 check x2-pictures-as-x2 --gm-pictures "$X2" x2
 check x2-picture-lines --gm-picture-lines "$X2" imx8mp
 check pi4-tally pi4 --row "GM=$PI4"
 check am62p-tally am62p --row "GM=$AM"
+# the Pi 5: GT from pi5-gltest-verdicts.sh, GM's counters absent (not zero) and no picture column
+check pi5-tally pi5 --row "GT=$PI5GT" --row "GM=$PI5GM"
 
 # the verdict for the imx8mp column, said in so many words
 if [ "$update" != 1 ]; then

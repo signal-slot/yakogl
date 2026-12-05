@@ -1,0 +1,18 @@
+rc 1
+common-tally: pi5, 2 rows from --row
+GT gl_test rc=4 verdict=failed result=legacy:gl_test_record_end record=absent; resets (console count) 0; image=0000000000000000 build=build,53e28ab5
+    pi5 gl_test (build 0123abcd: 4 PASS, 2 refused by name, 0 SKIP, 0 defect(s))
+    pi5 gl_test: case 5 scissor: PASS
+    pi5 gl_test: case 58 clearscis: PASS
+    pi5 gl_test: case 59 clearmask: REFUSED (the draw reads stencil an earlier job wrote, and the target has no depth/stencil buffer to keep it in)
+    pi5 gl_test: case 66 clearvp: PASS
+    pi5 gl_test: case 67 fbods: REFUSED (the draw reads depth an earlier job wrote, and the target has no depth/stencil buffer to keep it in)
+    pi5 gl_test: case 102 maskclear: PASS
+    run testdata/common-tally/pi5/20261205-1000-gl_test-53e28ab5
+GM glmark2 rc=0 verdict=done result=record:GLMARK2 record=594b1201,000000c9,011d0004,03200258; resets (console count) 0; image=0000000000000000 build=build,53e28ab5
+    glmark2 score 201; scenes ran 29, failed 0, unsupported 4; status 1 (pass)
+    glmark2 cell green; scenes in the console 2, clean 2, with known-bad lines 0 (no glmark2-mem lines: a line goes to the next scene's result)
+    glmark2 counters: 2 scenes absent (the gpu-v3d71 build has no counters: not zero), 0 with values
+    glmark2 pictures: none for the Pi 5 (no screen: no column in glmark2-pictures.txt, no picture judged)
+    run testdata/common-tally/pi5/20261205-1000-glmark2-53e28ab5
+common-tally: rows 2, with a run 2, without 0; verdict done 1, other 1

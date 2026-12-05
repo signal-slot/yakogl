@@ -1,0 +1,7 @@
+12:00:00 glmark2: upstream 22c527cb (2023.01), size 800x600, args ""
+12:00:01 [build] use-vbo=false: FPS: 250 FrameTime: 4.000 ms
+12:00:01 glmark2-counters: [build] use-vbo=false: absent
+12:00:02 [build] use-vbo=true: FPS: 181 FrameTime: 5.500 ms
+12:00:02 glmark2-counters: [build] use-vbo=true: absent
+12:00:03 glmark2: score 201: 29 scenes ran, 0 failed, 4 unsupported (33 list entries)
+12:00:04 yk-record: 594b1201 000000c9 011d0004 03200258
