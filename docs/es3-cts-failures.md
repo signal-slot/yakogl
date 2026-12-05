@@ -58,26 +58,29 @@ upload refusals 200 -> 64 (compile 0, image 434); `texture.specification`
 1,163 cases, 6 pass / 1,157 fail, upload refusals 448 -> 141 (compile 0,
 image 1,013, framebuffer incomplete 3). `docs/es3/gc-formats.md` section 5.
 
-**i.MX8MP**: the first GC7000UL board run, 48 of the 133 entries of `tools/cts/imx8mp-gles3-tree.txt`,
-in three slices of one campaign commit `9bc82915` (2026-11-14 and 11-15, plan #316; `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13/`,
-`-rows17-34/`, `-rows35-51/`, recipe `docs/es3/board-recipe-imx8mp.md`): 28,459 mustpass cases, 29,594 begun,
-**27,201 pass / 1,851 fail / 530 NotSupported / 12 other / 123 without a result**, 0 resets, no entry out of
-its 600 s window (longest 338 s). Of the 1,851 fails 873 are named — the CRC pages name at most 240 cases of a
-row, and e25 (364 fails), e26 (277) and e29 (328) were left with counts only — plus 25 unresolved CRCs; the 530
-NotSupported and 12 other cases have no names, because the board's A53 console delivered no text in any of the
-three sessions (recipe, "What the three sessions measured"). e26 stops at its first `precision.reflect` case
-with an `other` status and never begins the 123 cases after it, the same record on a rerun: not a watchdog end.
-Entries 13-15 ran at `9bc82915` on the Armadillo-X2 (same SoC and GPU; the Verdin is off the farm) on
-2026-11-27, `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16/`: 1,183 begun, 79 pass / 1,104 fail, 0
-without a result, counts only (each row has more fails than 40 name pages cover); not yet in the tables below.
-Entries 51-132 have not run. Per cause: "GC7000UL (i.MX8MP) failures
-by group" below; per case against the host: `docs/es3/imx8mp-gles3-compare-9bc82915.tsv`. The cause map
-`tools/cts/imx8mp-gles3-causes.tsv` gives every one of the 873 named fails a cause (0 unclassified), per cause:
-RC1 240, RC8 108, R and RG integer texture attachments 116, GC 64-bit integer targets beside another
-draw buffer 63, sRGB targets 58, RC14 52, 16F targets 51, blits from the default framebuffer 30, RC17 26,
-narrow targets 27, RC13 25, `default_vertex_attrib` 24, the rest 53; none sits on an `unexplained-*` line any
-more (the root-cause investigations of plan #410 named them) and 5 are CRC pair mates that did not fail
-("Per cause" below).
+**i.MX8MP**: the first GC7000UL board run, 56 of the 133 entries of `tools/cts/imx8mp-gles3-tree.txt`
+(55 complete; e26's record stops short), in five slices of one campaign commit `9bc82915`, recipe
+`docs/es3/board-recipe-imx8mp.md`. Three were measured on the Verdin i.MX8MP (2026-11-14 and 11-15, plan #316):
+`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13/`, `-rows17-34/`, `-rows35-51/` (entries 0-12, 16-50); two on
+the Armadillo-X2 (same SoC and GPU; the Verdin is off the farm since 2026-11-16, and by the owner's decision of
+2026-11-27 its runs are rows of this campaign): `-rows14-16/` (entries 13-15, 2026-11-27) and `-rows129-133/` (entries
+128-132, 2026-11-28). Together: 32,844 mustpass cases, 33,980 begun, **30,480 pass / 2,958 fail / 530 NotSupported /
+12 other / 123 without a result** (record counts, which include the non-mustpass cases a wildcard also begins), 0
+resets; no Verdin entry out of its 600 s window (longest 338 s), every X2 entry `verdict=done`. Of the 2,958 fails
+875 mustpass fails are named, plus `uniform_api.random.23` of e128 outside the mustpass — the CRC pages name at most
+240 cases of a row, and e13 (430 fails), e14 (224), e15 (450), e25 (364), e26 (277) and e29 (328) were left with
+counts only (2,073) — plus 25 unresolved CRCs of the Verdin slices; the 530 NotSupported and 12 other cases have no
+names, because the Verdin's A53 console delivered no text in any of its three sessions (recipe, "What the three
+sessions measured"). e26 stops at its first `precision.reflect` case with an `other` status and never begins the
+123 cases after it, the same record on a rerun: not a watchdog end. Entry 26 (its rerun on the Armadillo-X2) and
+entries 51-127 are pending. Per cause: "GC7000UL (i.MX8MP) failures by group" below; per case against the host:
+`docs/es3/imx8mp-gles3-compare-9bc82915.tsv`. The cause map `tools/cts/imx8mp-gles3-causes.tsv` gives every one of
+the 875 named fails a cause (0 unclassified), per cause: RC1 240, RC8 108, R and RG integer texture attachments 116,
+GC 64-bit integer targets beside another draw buffer 63, sRGB targets 58, RC14 52, 16F targets 51, blits from the
+default framebuffer 30, RC17 26, narrow targets 27, RC13 27, `default_vertex_attrib` 24, the rest 53; none sits on
+an `unexplained-*` line (the root-cause investigations of plan #410 named them) and 5 are CRC pair mates that did
+not fail ("Per cause" below). Against the HOST-ONLY GC7000UL column at `5454be1b`: 474 host-predicted, 401
+board-only.
 
 ## Feature state
 
@@ -254,15 +257,22 @@ NotSupported real gaps: no 4-sample renderbuffer on the board image), plan
 #368 (RC14) 6 Fail. The MRT4 part of `fragment_out.random` is #368's and the
 TSV does not tell it apart (per case not proven).
 
-## GC7000UL (i.MX8MP) failures by group, 48 of 133 entries at `9bc82915`
+## GC7000UL (i.MX8MP) failures by group, 56 of 133 entries (55 complete) at `9bc82915`
 
-The first board numbers for this GPU ("Current state" above; the three
-slice READMEs under `tools/cts/log/` carry the per-entry tables and the
-verdict lines). Counts are the SNVS records' (they include the cases outside
+The first board numbers for this GPU, the GC7000UL board run of campaign
+commit `9bc82915` ("Current state" above; the five slice READMEs under
+`tools/cts/log/2026-11-imx8mp-gles3-9bc82915-*` carry the per-entry tables
+and the verdict lines). Entries 0-12 and 16-50 were measured on the Verdin
+i.MX8MP (`rows01-13`, `rows17-34`, `rows35-51`), entries 13-15 and 128-132 on
+the Armadillo-X2 (`rows14-16`, `rows129-133`; same SoC and GPU, standing in
+for the Verdin, which is off the farm). e26's record stops short (below);
+entry 26 (its rerun on the Armadillo-X2) and entries 51-127 are pending. Counts are the SNVS records' (they include the cases outside
 the mustpass list that an entry's wildcards also begin). Failing names come
 from the CRC pages (`results.tsv` of each slice), which `board.sh` reads for
-at most 40 pages (240 names) of a row: entries 25, 26 and 29 have more
-fails than that and were not paged, so 969 of the 1,851 fails have no name.
+at most 40 pages (240 names; 160 on the Armadillo-X2, whose record names
+four a page) of a row: entries 13-15, 25, 26 and 29 have more fails than
+that and were not paged, so 2,073 of the 2,958 fails have no name (counts
+only).
 
 | Group (entries) | Fail | NotSupported | Where the named fails are | Causes |
 |---|---:|---:|---|---|
@@ -274,18 +284,20 @@ fails than that and were not paged, so 969 of the 1,851 fails have no name.
 | multisample .. pbo (23) | 17 | 58 | `negative_api` 7 (`buffer.blit_framebuffer_multisample`, `clear_bufferiv`/`uiv`, `read_pixels_fbo_format_mismatch`, `shader.uniformui{,v}_incompatible_type`, `texture.texsubimage2d`/`3d`), `pbo.renderbuffer.rgba32{i,ui}_{clears,triangles}` 4, `multisample.fbo_max_samples` 4 | RC1, RC8, RC10 (n-negapi: 17 fails = `negative_api` 9, counting the CRC-named `shader.program_parameteri` outside the mustpass, `pbo` 4, `multisample` 4; 6 fixed on main after `9bc82915` (`clear_bufferiv`/`uiv` by `8f019dae`, `program_parameteri` by `ab8b7cbf`, `uniformui{,v}` by `bc200f21`, `texsubimage2d`/`3d` by `bece11ec`) and 11 open behind GC multisample (`max_samples` 0: `blit_framebuffer_multisample`, the 4x step of `read_pixels_fbo_format_mismatch`, `fbo_max_samples` 4) and the 128-bit render target (`pbo` 4, the RGBA32I/UI step of `read_pixels_fbo_format_mismatch`)) |
 | draw, draw_buffers_indexed (3) | 7 | 76 | `draw.random` 14, 72, 141, 162, 179, 200, 209 | `gc-draw-int-byte-short-attrib`: integer byte/short buffer arrays fetched in place (board evidence: the 7 in-place cases fail, the 15 converted ones pass); the 76 NotSupported are `draw_buffers_indexed` (RC14, host-predicted) |
 | instanced (21) | 6 | 0 | `draw_arrays_instanced.mixed.*`, `draw_elements_instanced.mixed.*` (2, 4, 20 instances) | `appendix-a-t6-instanced`: the campaign image predates V1 (`6c4759ea`); the divisor-2 draw was split per instance and V0 refused instances 1.. reading `gl_InstanceID`; fixed on main, the divisor above 1 is unmeasured on the board |
-| fragment_ops (10-12, 16, 17) | 2 | 0 | `blend.fbo_srgb.equation_src_func_dst_func.max` and `.min` (e12); the other 1,991 cases these five entries began pass | RC7 (`max`/`min` on an sRGB target); entries 13-15 (the rest of `fbo_srgb`) not run |
+| fragment_ops (10-17) | 1,106 | 0 | `blend.fbo_srgb.equation_src_func_dst_func.max` and `.min` (e12); the other 1,991 cases e10-12, e16 and e17 began pass. Unnamed (Armadillo-X2, counts only): e13 430 of 450 (`fbo_srgb.equation_src_func_dst_func.add_*`, `reverse_*`), e14 224 of 250 (`subtract_*`, `rgb_equation_alpha_equation`), e15 450 of 483 (its mustpass: `fbo_srgb.rgb_func_alpha_func` 450, `depth` 8, `depth_stencil.random` 25); every Fail the console showed at the start of e13 was `Image compare failed` on an `fbo_srgb` case | RC7 (`max`/`min` on an sRGB target). e13-15: no name, so no cause in the map; the host list has none of these cases (it renders nothing), and the recipe's host reading predicts the `fbo_srgb` image compares fail because `pe_logic_op_srgb` writes the sRGB bit with its mask bit set (`src/vivante/backend.rs`, recipe "Expected"); no hang, no reset, contrary to the cause map's predicted `gc-gpu-hang-fbo-srgb-blend` |
 | lifetime (22) | 2 | 0 | `attach.deleted_output.buffer_transform_feedback` (RC3's known case) and one case outside the list | RC3 |
 | implementation_limits (in 20) | 8 | 0 | `compressed_texture_formats`, `num_compressed_texture_formats`, `max_color_attachments`, `max_draw_buffers`, `max_combined_{fragment,vertex}_uniform_components`, `max_uniform_block_size`, `max_vertex_output_components` | RC10, RC14 (the host tip at `26d1c4a2` fails 8 of the 49 `implementation_limits` cases as well, value verdicts the counting list does not carry; the limits moved after the campaign commit, plan #359) |
-| attribute_location, buffer, fence_sync, primitive_restart, rasterizer_discard, samplers, occlusion_query, shaders e28, e30-e42, e44, e46, e48-e50 | 0 | 0 | | pass in full |
-| **total** | **1,851** | **530** | | |
+| uniform_api (128-130, Armadillo-X2) | 3 | 0 | `random.21` and `random.83` (e128), and `random.23`, outside the mustpass; `info_query` and every `value` case pass | RC13 (`random.83`: the compiler refuses it on the host too; `random.21`: the host refused it at `26d1c4a2`, not from `5454be1b` on, so board-only against the `5454be1b` column) |
+| attribute_location, buffer, fence_sync, primitive_restart, rasterizer_discard, samplers, occlusion_query, shaders e28, e30-e42, e44, e46, e48-e50; vertex_array_objects, vertex_arrays, info (131-132, Armadillo-X2) | 0 | 0 | | pass in full |
+| **total** | **2,958** | **530** | | |
 
-**Board against the host (HOST-ONLY GC7000UL column).** The 873 named
-fails were compared case by case with the host's counting not-pass list
+**Board against the host (HOST-ONLY GC7000UL column).** The 875 named
+mustpass fails were compared case by case with the host's counting not-pass list
 (`tools/cts/imx8mp-gles3-compare.py`, causes `tools/cts/imx8mp-gles3-causes.tsv`;
 host rows: the `vivante` rows of `docs/es3/host-gles3-notpass.tsv` at
-`26d1c4a2`, 4,171 cases): **473 host-predicted, 400 board-only**,
-0 with another outcome; the per-case verdicts are
+`26d1c4a2`, 4,171 cases): **475 host-predicted, 400 board-only**,
+0 with another outcome (against the `5454be1b` column below: 474 and 401,
+`uniform_api.random.21` moving to board-only); the per-case verdicts are
 `docs/es3/imx8mp-gles3-compare-9bc82915.tsv`. The host predicted: the 32-bit
 integer targets (148: `fbo.blit.conversion` 36, `fragment_out` int/uint 48,
 `read_pixels` 24, `fbo.color` 16, `fbo.completeness` 12, `fbo.render` 8,
@@ -296,7 +308,8 @@ on the draw, RC1, and 18 `transpose` `mat4*` with `GL_INVALID_ENUM` on its
 framebuffer in the measured three-draw-buffer build, RC14; four targets are drawn with the knob on, `tests/es3_mrt4_v3d.rs`, `docs/notes/mrt4-v3d-pvr.md`), `fragment_out.random` (54), `fbo.msaa` and the multisample cases
 (35), `fbo.blit.depth_stencil` (16), `random.texture` and three `random`
 compile refusals (25), `fbo.invalidate.*.unbind_blit_*` (6), `negative_api`
-(3). Board-only, by cause (the host renders nothing, so every one is a
+(3), `uniform_api.random.21` and `.83` (2, RC13 compile refusals). The
+2,073 unnamed fails (e13-15, e25, e26, e29) are in neither count. Board-only, by cause (the host renders nothing, so every one is a
 picture or read-back verdict the host could not see):
 
 | Cause (board-only) | Cases | Entries | What fails |
@@ -318,12 +331,13 @@ picture or read-back verdict the host could not see):
 | `negative_api` | 4 | e23 | `shader.uniformui{,v}_incompatible_type`, `texture.texsubimage2d`, `texture.texsubimage3d` |
 | RGBA32I/UI `fbo.invalidate.format` (RC1) | 2 | e8 | the host has no row for these two |
 | `lifetime.attach.deleted_output.buffer_transform_feedback` (RC3) | 1 | e22 | fixed on main by `da0eede3` (`move_orphan`), absent from the `9bc82915` image |
-| **total** | **400** | | |
+| `uniform_api.random.21` (RC13), against the `5454be1b` column only | 1 | e128 | the `26d1c4a2` list has it (above); the cause map's `uniform_api.random.21` line keeps it on `rc13-shader-compiler` |
+| **total** | **401** against `5454be1b` (400 against `26d1c4a2`, which has the e128 case) | | |
 
-**Per cause (cause map).** `imx8mp-gles3-compare.py --causes tools/cts/imx8mp-gles3-causes.tsv` over the 873 named
-fails (the `--notpass` list of the three slices without its `NoResult` rows) against the HOST-ONLY GC7000UL column
-`docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv` (3,930 rows; the same 473 / 400 split as the `26d1c4a2`
-vivante rows). The first matching line of the map decides; 0 cases are unclassified.
+**Per cause (cause map).** `imx8mp-gles3-compare.py --causes tools/cts/imx8mp-gles3-causes.tsv` over the 875 named
+fails (the `--notpass` list of the five slices without its `NoResult` rows) against the HOST-ONLY GC7000UL column
+`docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv` (its vivante rows, 3,930; 474 / 401, against 475 / 400 for
+the `26d1c4a2` vivante rows: `uniform_api.random.21`). The first matching line of the map decides; 0 cases are unclassified.
 
 | Cause id | Host-predicted | Board-only | Total | Issue named in the tree |
 |---|---:|---:|---:|---|
@@ -340,7 +354,7 @@ vivante rows). The first matching line of the map decides; 0 cases are unclassif
 | `gc-blit-default-fb` | 0 | 30 | 30 | none |
 | `rc17-fbo-completeness` | 12 | 14 | 26 | #335, #355, #354 |
 | `gc-narrow-target` | 0 | 27 | 27 | none |
-| `rc13-shader-compiler` | 25 | 0 | 25 | none |
+| `rc13-shader-compiler` | 26 | 1 | 27 | none |
 | `gc-select-nonsquare-attrib` | 0 | 24 | 24 | none (host fix text in `src/shaderc/online/select.rs`) |
 | `gc-depth-clamp` | 0 | 10 | 10 | none |
 | `gc-draw-int-byte-short-attrib` | 0 | 7 | 7 | none |
@@ -353,7 +367,7 @@ vivante rows). The first matching line of the map decides; 0 cases are unclassif
 | `crc-pair-mate` (not a fail) | 0 | 5 | 5 | none |
 | `rc7-srgb` | 0 | 2 | 2 | none |
 | `rc3-transform-feedback` | 0 | 1 | 1 | none |
-| **total** | **473** | **400** | **873** | |
+| **total** | **474** | **401** | **875** | |
 
 Against the earlier map, 151 cases moved: the 138 e27 `precision` cases from `rc13-shader-compiler` to
 `rc1-int-color-rt` (120) and `rc14-mrt-draw-buffers` (18), since the host reads a GL error on the executor's draw or
@@ -370,8 +384,13 @@ by first match. 30 board cases moved from `rc8-blit-msaa` to `gc-blit-default-fb
 (46 → 58). The "Board-only, by cause" table above had already counted the 30 default-framebuffer blits and the 12
 sRGB conversions as their own groups, so that table and the per-cause table now agree.
 
-**Not named: entries 25, 26 and 29 (969 fails).** Each has more fails than
-40 pages hold. e25 (`shaders.arrays`, `builtin_functions.common`,
+**Not named: entries 13-15, 25, 26 and 29 (2,073 fails).** Each has more
+fails than its 40 pages hold. e13 430, e14 224 and e15 450 (Armadillo-X2,
+the rest of `fragment_ops.blend.fbo_srgb` plus `fragment_ops.depth` and
+`depth_stencil.random`; 1,183 mustpass cases, all begun, 79 pass): the
+host list has none of them; e15's 33 passes equal its 33 non-`fbo_srgb`
+cases, which fits every `fbo_srgb` case failing but is not a name; naming
+them needs the console or a split entry (slice README). e25 (`shaders.arrays`, `builtin_functions.common`,
 `pack_unpack`, `precision.abs` .. `precision.cos`; 1,000 mustpass cases,
 1,080 begun) 364 fails; e29 (`conversions.vector_to_vector`, `declarations`,
 `derivate`, `discard`, `fragdata`, `fragdepth`, `function`, `functions`; 882
@@ -410,8 +429,9 @@ counted per entry by matching `tools/cts/gles3-mustpass.txt` against the
 entry's comma-separated `*` patterns the way `tools/cts/imx8mp-gles3-merge.py`
 counts them (the tree file itself carries no per-entry counts; every mustpass
 case is matched by exactly one entry, `tools/cts/check-imx8mp-gles3-tree.py`):
-42,810 in all, 28,459 in the 48 recorded entries (0-12, 16-33 and 34-50, the
-three recorded slices) and 14,351 in the 85 entries outside the three Verdin slices. The
+42,810 in all, 32,844 in the 56 recorded entries (0-50 and 128-132, the
+five recorded slices; e26's record stops short) and 9,966 in the 77 pending
+entries 51-127. The
 triage item replaces the `pending` statuses with per-entry Fail and
 NotSupported counts once all slices are merged.
 
@@ -444,9 +464,9 @@ e128-132.
 | 10 | `dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.equation_src_func_dst_func.max,dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.equation_src_func_dst_func.min,dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.equation_src_func_dst_func.add_*,dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.equation_src_func_dst_func.reverse_*` | 452 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13` |
 | 11 | `dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.equation_src_func_dst_func.subtract_*,dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.rgb_equation_alpha_equation.*` | 250 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13` |
 | 12 | `dEQP-GLES3.functional.fragment_ops.blend.default_framebuffer.rgb_func_alpha_func.*,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.max,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.min` | 452 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows01-13` |
-| 13 | `dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_*,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_*` | 450 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16` |
-| 14 | `dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.subtract_*,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.rgb_equation_alpha_equation.*` | 250 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16` |
-| 15 | `dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.rgb_func_alpha_func.*,dEQP-GLES3.functional.fragment_ops.depth.*,dEQP-GLES3.functional.fragment_ops.depth_stencil.random.*` | 483 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16` |
+| 13 | `dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.add_*,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.reverse_*` | 450 | recorded | Armadillo-X2 | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16` |
+| 14 | `dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.equation_src_func_dst_func.subtract_*,dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.rgb_equation_alpha_equation.*` | 250 | recorded | Armadillo-X2 | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16` |
+| 15 | `dEQP-GLES3.functional.fragment_ops.blend.fbo_srgb.rgb_func_alpha_func.*,dEQP-GLES3.functional.fragment_ops.depth.*,dEQP-GLES3.functional.fragment_ops.depth_stencil.random.*` | 483 | recorded | Armadillo-X2 | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows14-16` |
 | 16 | `dEQP-GLES3.functional.fragment_ops.depth_stencil.stencil_depth_funcs.*,dEQP-GLES3.functional.fragment_ops.depth_stencil.stencil_ops.decr_*,dEQP-GLES3.functional.fragment_ops.depth_stencil.stencil_ops.incr_*,dEQP-GLES3.functional.fragment_ops.depth_stencil.stencil_ops.invert_*,dEQP-GLES3.functional.fragment_ops.depth_stencil.stencil_ops.keep_*` | 465 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34` |
 | 17 | `dEQP-GLES3.functional.fragment_ops.depth_stencil.stencil_ops.replace_*,dEQP-GLES3.functional.fragment_ops.depth_stencil.stencil_ops.zero_*,dEQP-GLES3.functional.fragment_ops.depth_stencil.write_mask.*,dEQP-GLES3.functional.fragment_ops.interaction.*,dEQP-GLES3.functional.fragment_ops.random.*,dEQP-GLES3.functional.fragment_ops.scissor.*,dEQP-GLES3.functional.fragment_ops.stencil.*` | 368 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34` |
 | 18 | `dEQP-GLES3.functional.fragment_out.array.fixed.*,dEQP-GLES3.functional.fragment_out.array.float.*,dEQP-GLES3.functional.fragment_out.array.int.*` | 300 | recorded | Verdin | `tools/cts/log/2026-11-imx8mp-gles3-9bc82915-rows17-34` |

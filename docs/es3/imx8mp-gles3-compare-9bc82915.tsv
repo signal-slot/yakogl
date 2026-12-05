@@ -3,9 +3,10 @@
 # i.MX8MP (GC7000UL) dEQP-GLES3 board fails at campaign commit 9bc82915e06367b46e3a62b644dbf2bb659d72ad against the HOST-ONLY
 # GC7000UL not-pass column of docs/es3/host-gc-gles3-5454be1b/host-gc-gles3-notpass.tsv (host commit 5454be1b), per case:
 # tools/cts/imx8mp-gles3-compare.py --tsv (causes tools/cts/imx8mp-gles3-causes.tsv, table tools/cts/imx8mp-gles3-tree.txt).
-# Board side: imx8mp-gles3-merge.py --notpass over the three 9bc82915 slices of tools/cts/log/ (entries 0-12, 16-33, 34-50),
-# NoResult rows filtered out (recipe step 14); the 873 named fails; the 969 fails of entries 25, 26 and 29 have no name and the
-# 530 NotSupported no names. Host side: the whole-mustpass host-only run at 5454be1b, not at the campaign commit.
+# Board side: imx8mp-gles3-merge.py --notpass over the five 9bc82915 slices of tools/cts/log/ (56 entries: 0-12, 16-33, 34-50 on
+# the Verdin, 13-15 and 128-132 on the Armadillo-X2), NoResult rows filtered out (recipe step 14); the 875 named mustpass fails; the
+# 2,073 fails of entries 13-15, 25, 26 and 29 have no name (counts only) and the 530 NotSupported no names. Host side: the
+# whole-mustpass host-only run at 5454be1b, not at the campaign commit; only its vivante rows (awk, as imx8mp-gles3-finish.sh does).
 # verdict: host-predicted = the host list has the case with a fail-like outcome; board-only = the host list lacks it
 # (the host renders nothing, so its render verdicts are meaningless: a picture or read-back verdict is never on its list). cause: the
 # first matching glob of imx8mp-gles3-causes.tsv, else unclassified (the hand grouping is in docs/es3-cts-failures.md, "GC7000UL (i.MX8MP) failures").
