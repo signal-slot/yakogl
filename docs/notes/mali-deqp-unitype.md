@@ -1137,7 +1137,7 @@ The other matrix references stay refused:
   u2.w0, u2.w1.h00, r0^`) and reads the colour's word from the two columns'
   low halves (`MKVEC.v2i16 r0, r0^.h0, r1^.h0`). Our `vectorise` pairs
   the colour's lanes, not the columns, so it would need a column-first
-  pairing.
+  pairing (done since, see lower-fsunif-colfirst below).
 - `deqp_fsunif5_mat4_div_float` (`FsUniform`). Mesa factors `a * r + b * r`
   into `(a + b) * r`, and pairs some column lanes again (`FMA.v2f16 r1,
   u4.w1, r0.h00, r1^`), mixed with sums of lone halves.
@@ -1145,6 +1145,48 @@ The other matrix references stay refused:
   alone first in a sum, a uniform first"). The products are lanes alone
   now, and the column sums over them are of a form no reference draws.
 - `deqp_fsunif_mat4_add_float` was already byte-equal at the tip.
+
+No glmark2 verdict moves: `mali_glmark2_corpus` and `--lib
+shaderc::online::mali` pass, so the fixture and the corpus verdicts are
+unchanged.
+
+## lower-fsunif-colfirst (at 80351da6)
+
+The column-first pairing the `deqp_fsunif_mat2_mul_mat2` bullet above
+asked for. In `mat2 res = u_in0 * u_in1`, each column `res[j]` is one
+vector IR instruction (`ffma(u_in0[0], u_in1[j].xx, fmul(u_in0[1],
+u_in1[j].yy))`), and `nir_opt_vectorize` keeps it one operation of two
+lanes: Mesa draws `FMA.v2f16 r0, u3.w0, r0^.h11, 0x0.neg` then `FMA.v2f16
+r0, u2.w0, u2.w1.h00, r0^` for column 0, the same for column 1 into `r1`.
+The colour `vec4(res[0][0], res[1][0], res[0][1] + res[1][1], 1.0)` then
+reads the columns' halves: its first word `MKVEC.v2i16 r0, r0^.h0,
+r1^.h0`, its third lane the one-lane sum `FADD.v2f16 r2, r0.h11, r1.h11`.
+
+Our `vectorise` was handed the row `(res[0][0], res[1][0])` and paired
+it as one operation, whose operands are halves of two words of `u_in1`
+(`FsUniform` at the two-halves arm of the uniform leaf). In `nir_fs.rs`, a
+new first arm of `vectorise` takes such a pair when `column_first` holds:
+both lanes are the same lane `i` of two different vector instructions
+(`Fs::pair_lane`, each with its mate lane `i ^ 1`), the same `ffma`,
+`fadd` or `fmul`, one operand pair is `matrix_halves`, and no direct
+operand is a varying's lane. Each lane is then built by `lane_tree`,
+which finds its column's pair (`pair_node`, cached) and returns the
+half (`Leaf::Part`), and the word is their `Leaf::Pack`. The third lane's
+sum needs nothing new: `lane_tree` of each operand finds the same cached
+column pairs. The varying-factor guard keeps
+`deqp_fsunires_mat4_compmult_dyn` refused as before.
+
+Byte-equal now: `deqp_fsunif_mat2_mul_mat2`
+(`shaders.matrix.mul.uniform_mediump_mat2_mat2_fragment`), and two more
+of the `mat16` shape the arm reaches: `deqp_fsunif6_mat2_sub_float`
+(`shaders.matrix.sub.uniform_mediump_mat2_float_fragment`) and
+`deqp_mpunif_sub_lp_mat2_float` (`..._lowp_mat2_float_fragment`). Every
+other `tests/mali_deqp_*.rs` pin holds. The matrix references still
+refused (`deqp_fsunif6_mat4_mul_float`, `mat2_add_float_lowp`,
+`deqp_mpunif_mul_*`, `div_lp_mat4_float`, `cmult_dyn_lp_mat4`,
+`deqp_fsunif5_mat4_div_float`) keep their `FsUniform` or `FsOperandForm`
+refusal; a mat3/mat4 product column of three or four lanes has no
+reference through this arm yet.
 
 No glmark2 verdict moves: `mali_glmark2_corpus` and `--lib
 shaderc::online::mali` pass, so the fixture and the corpus verdicts are

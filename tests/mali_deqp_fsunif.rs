@@ -50,7 +50,6 @@ mod mali_ref;
 /// (plan #377 spike-uniform-rest3, select.rs `UboLayout::fs16`): the
 /// broadcast colour of tests/mali_deqp_fclane.rs.
 const COLOUR_LANE: &str = "a gl_FragColor lane other than the varying's own lane or a constant";
-const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
 /// The references the compiler makes byte-equal: `highp_mat4_add_float`,
 /// a shader whose floats are all highp, since a matrix local is not
@@ -62,12 +61,22 @@ const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, 
 /// one `iand` tree (plan #402 item lower-fsunif-rest, nir_fs.rs
 /// `Fs::bool_product`); `mat4_add_float`, the column sums of a uniform
 /// `mat4` plus a uniform float read through swizzles (plan #387
-/// mali-train-5a, step IR-R1, nir_fs.rs `vector_mates`).
-const MATCHED: &[&str] =
-    &["arr_bvec4", "arr_ivec4", "highp_mat4_add_float", "mat4_add_float", "struct_basic", "struct_int_ivec4"];
+/// mali-train-5a, step IR-R1, nir_fs.rs `vector_mates`); `mat2_mul_mat2`,
+/// the product's columns vectorised column-first and the colour's words
+/// packed from their halves (plan #377 item lower-fsunif-colfirst,
+/// nir_fs.rs `column_first`).
+const MATCHED: &[&str] = &[
+    "arr_bvec4",
+    "arr_ivec4",
+    "highp_mat4_add_float",
+    "mat2_mul_mat2",
+    "mat4_add_float",
+    "struct_basic",
+    "struct_int_ivec4",
+];
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("arr_mat4", COLOUR_LANE), ("mat2_mul_mat2", FS_UNIFORM)];
+const REFUSED: &[(&str, &str)] = &[("arr_mat4", COLOUR_LANE)];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -150,9 +159,11 @@ fn mat4_add_float() {
 /// declarations': `u_in0`'s columns are u2.w0 and u3.w0, `u_in1`'s u2.w1
 /// and u3.w1. The product's column is `FMA.v2f16` of a column word of
 /// `u_in0` with one half of `u_in1`'s (`u2.w1.h00`, `r0.h11` of a `MOV.i32`
-/// of the word).
+/// of the word). The colour's first word packs the two columns' low halves
+/// (`MKVEC.v2i16 r0, r0^.h0, r1^.h0`), its third lane is a one-lane sum of
+/// their high halves (`FADD.v2f16 r2, r0.h11, r1.h11`): nir_fs.rs
+/// `column_first`.
 #[test]
-#[ignore = "refused: a mediump fragment shader uniform other than ... (a mat2's halves across its fp16 pairs, nir_fs.rs:13704; Mesa pairs the columns, then reads the products' halves)"]
 fn mat2_mul_mat2() {
     mali_ref::assert_matches("deqp_fsunif_mat2_mul_mat2");
 }
