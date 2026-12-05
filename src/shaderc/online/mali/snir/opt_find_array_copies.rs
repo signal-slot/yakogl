@@ -12,6 +12,12 @@
 //! variable with a child per element and one for a wildcard, built from
 //! the reads and the writes of each block (`opt_find_array_copies_block`,
 //! :483-623). An ES 2 shader has no casts.
+//!
+//! A structure's node has a child per field (:74-76). Mesa sizes it by
+//! `glsl_get_length`; here it has a slot per field the shader knows
+//! (`StructEntry`): a structure's children are only ever found by their
+//! index (:130-132, :216-221), never walked in order, so the slots no
+//! deref reaches change nothing.
 
 use super::super::MaliError;
 use super::deref::{self, Path};
@@ -59,7 +65,11 @@ struct State<'a> {
 impl<'a> State<'a> {
     /// `create_match_node` (:73-93).
     fn create(&mut self, sh: &Shader<'_, 'a>, ty: Type) -> R<u32> {
-        let num_children = if deref::is_array_or_matrix(ty) { deref::length(ty) + 1 } else { 0 };
+        let num_children = match ty.base {
+            _ if deref::is_array_or_matrix(ty) => deref::length(ty) + 1,
+            super::BaseType::Struct(s) => sh.struct_num_known_fields(s),
+            _ => 0,
+        };
         let children = self.children.len() as u32;
         for _ in 0..num_children {
             self.children.push(sh.arena, NONE).map_err(oos)?;
@@ -121,6 +131,7 @@ impl<'a> State<'a> {
                 }
                 None => self.nodes[parent as usize].num_children - 1,
             },
+            DerefType::Struct(index) => index,
             _ => return Err(PassError::Refused { pass: PASS, shape: "a deref other than of a variable or element" }),
         };
         self.child_or_create(sh, parent, idx, dr.ty)
@@ -159,6 +170,13 @@ impl<'a> State<'a> {
         }
         let d = path.p[k];
         let n = self.nodes[node as usize];
+        if let DerefType::Struct(index) = deref::deref(sh, d).deref_type {
+            let c = self.child(node, index);
+            if c != NONE {
+                self.clobber_aliasing(sh, path, k + 1, c);
+            }
+            return;
+        }
         let index = match deref::deref(sh, d).deref_type {
             DerefType::Array => deref::const_index(sh, d),
             _ => None,
@@ -239,6 +257,9 @@ fn try_match_deref(sh: &Shader, base: &Path, path_array_idx: &mut i32, d: &Path,
                 return false;
             }
             DerefType::ArrayWildcard => {}
+            /* the member indices are equal: the deref types compared
+             * equal above (:379-382) */
+            DerefType::Struct(_) => {}
             _ => return false,
         }
     }
@@ -501,6 +522,63 @@ impl main {
                 @store_deref (%10, %11) (wrmask=xy, access=none)
     32    %12 = deref_array &(*%1)[*] (function_temp vec2)  // &flattening_tmp[*]
     32    %13 = deref_array &(*%0)[*] (function_temp highp vec2)  // &res[*]
+                @copy_deref (%13, %12) (dst_access=0, src_access=0)
+                // succs: b1
+    block b1:
+}
+";
+        check(Stage::Fragment, TEXT, Some(AFTER), &mut opt_find_array_copies);
+    }
+
+    /// `t.v = s.v` of a member array element by element: the path runs
+    /// through the member (node_for_deref, :130-132; try_match_deref,
+    /// :379-382), and the copy is of the two members' wildcards. The
+    /// case is made up on the matrix case above.
+    #[test]
+    fn a_member_array_copied_element_by_element_becomes_a_copy_deref() {
+        const TEXT: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none T t
+    decl_var  INTERP_MODE_NONE none T s
+    block b0:   // preds:
+    32     %0 = deref_var &t (function_temp T)
+    32     %1 = deref_var &s (function_temp T)
+    32     %2 = deref_struct &%1->v (function_temp float[2])  // &s.v
+    32     %3 = deref_struct &%0->v (function_temp float[2])  // &t.v
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = deref_array &(*%2)[0] (function_temp float)  // &s.v[0]
+    32     %6 = deref_array &(*%3)[0] (function_temp float)  // &t.v[0]
+    32     %7 = @load_deref (%5) (access=none)
+                @store_deref (%6, %7) (wrmask=x, access=none)
+    32     %8 = load_const (0x00000001 = 0.000000)
+    32     %9 = deref_array &(*%2)[1] (function_temp float)  // &s.v[1]
+    32    %10 = deref_array &(*%3)[1] (function_temp float)  // &t.v[1]
+    32    %11 = @load_deref (%9) (access=none)
+                @store_deref (%10, %11) (wrmask=x, access=none)
+                // succs: b1
+    block b1:
+}
+";
+        const AFTER: &str = r"
+impl main {
+    decl_var  INTERP_MODE_NONE none T t
+    decl_var  INTERP_MODE_NONE none T s
+    block b0:   // preds:
+    32     %0 = deref_var &t (function_temp T)
+    32     %1 = deref_var &s (function_temp T)
+    32     %2 = deref_struct &%1->v (function_temp float[2])  // &s.v
+    32     %3 = deref_struct &%0->v (function_temp float[2])  // &t.v
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = deref_array &(*%2)[0] (function_temp float)  // &s.v[0]
+    32     %6 = deref_array &(*%3)[0] (function_temp float)  // &t.v[0]
+    32     %7 = @load_deref (%5) (access=none)
+                @store_deref (%6, %7) (wrmask=x, access=none)
+    32     %8 = load_const (0x00000001 = 0.000000)
+    32     %9 = deref_array &(*%2)[1] (function_temp float)  // &s.v[1]
+    32    %10 = deref_array &(*%3)[1] (function_temp float)  // &t.v[1]
+    32    %11 = @load_deref (%9) (access=none)
+                @store_deref (%10, %11) (wrmask=x, access=none)
+    32    %12 = deref_array &(*%2)[*] (function_temp float)  // &s.v[*]
+    32    %13 = deref_array &(*%3)[*] (function_temp float)  // &t.v[*]
                 @copy_deref (%13, %12) (dst_access=0, src_access=0)
                 // succs: b1
     block b1:
