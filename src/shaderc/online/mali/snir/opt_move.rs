@@ -17,22 +17,24 @@
 //! ([`Shader::exec_node_move`]): use lists do not change.
 //!
 //! Panfrost's two calls and their options are `opt_sink`'s
-//! ([`super::opt_sink`]). The pass is per block; the control flow is the
-//! vertex shader's IDVS `if`s at most ([`Shader::flat_ifs`]), so no block
-//! ends in a jump, and the condition of the `if` after a block is not
-//! moved past what it already precedes (:57-59, :91).
+//! ([`super::opt_sink`]). The pass is per block, over any control flow: a
+//! block's jump stays last (the first place an instruction without a user
+//! goes before, :58), and the condition of the `if` after a block is not
+//! moved past what it already precedes (:59-60, :89).
 
 use super::opt_sink::{can_move_instr, check_options};
 use super::{metadata, BlockId, Cursor, InstrId, Kind, Parent, PassError, Shader};
 
 const PASS: &str = "nir_opt_move";
 
-/// `nir_opt_move_block` (:52-128) on a block without a jump or a
-/// following `if`.
+/// `nir_opt_move_block` (:54-133).
 fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool, PassError> {
     let mut progress = false;
-    let mut last_instr = InstrId::NONE;
-    /* the condition of the `if` after the block stays last (:57-59) */
+    /* nir_block_ends_in_jump (:58) */
+    let last = sh.block_last_instr(block);
+    let ends_in_jump = !last.is_none() && matches!(sh.instr(last).kind, Kind::Jump { .. });
+    let mut last_instr = if ends_in_jump { last } else { InstrId::NONE };
+    /* the condition of the `if` after the block stays last (:59-60) */
     let iff = sh.block_following_if(block);
     let mut if_cond_instr = InstrId::NONE;
     if !iff.is_none() {
@@ -83,7 +85,11 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
             continue;
         }
 
-        /* No user in this block: to the end of it. */
+        /* No user in this block: to the end of it. Mesa asserts the
+         * block does not end in a jump (:118). */
+        if ends_in_jump {
+            return Err(PassError::Refused { pass: PASS, shape: "an instruction to move past a block's jump" });
+        }
         if i == sh.block_last_instr(block) {
             i = prev;
             continue;
@@ -97,10 +103,9 @@ fn opt_move_block(sh: &mut Shader, block: BlockId, options: u32) -> Result<bool,
     Ok(progress)
 }
 
-/// `nir_opt_move` (:130-160): true when an instruction moved.
+/// `nir_opt_move` (:135-160): true when an instruction moved.
 pub fn opt_move(sh: &mut Shader, options: u32) -> Result<bool, PassError> {
     check_options(PASS, options)?;
-    sh.flat_ifs(PASS)?;
     /* Every refusal of can_move_instr before the first move. */
     let mut block = sh.start_block();
     while !block.is_none() {
@@ -288,6 +293,71 @@ impl main {
     }
     block b3:  // preds: b1 b2, succs: b4
     block b4:
+}
+";
+    /// A block that ends in a `break`: the jump is the first place an
+    /// instruction without a user in the block goes before (:58), so the
+    /// first constant moves before the `break`, after the second (in b0,
+    /// with no jump, the first constant goes to the end). Traced
+    /// by hand through Mesa 26.2.1's source.
+    #[test]
+    fn a_jump_stays_last() {
+        check(Stage::Fragment, JUMP_BEFORE, Some(JUMP_AFTER), &mut |sh: &mut Shader| {
+            opt_move(sh, move_options::PAN_POSTPROCESS)
+        });
+    }
+
+    const JUMP_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000001)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        1     %2 = ilt %0 (0x0), %1 (0x1)
+                   // succs: b2 b3
+        if %2 {
+            block b2:  // preds: b1
+            32    %3 = load_const (0x3f800000 = 1.000000)
+            32    %4 = load_const (0x40000000 = 2.000000)
+                       break
+                       // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3, succs: b1
+    }
+    block b5:  // preds: b2
+    32    %5 = fadd %3 (1.000000), %4 (2.000000)
+               // succs: b6
+    block b6:
+}
+";
+
+    const JUMP_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000001)
+    32    %1 = load_const (0x00000000)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        1     %2 = ilt %1 (0x0), %0 (0x1)
+                   // succs: b2 b3
+        if %2 {
+            block b2:  // preds: b1
+            32    %3 = load_const (0x40000000 = 2.000000)
+            32    %4 = load_const (0x3f800000 = 1.000000)
+                       break
+                       // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3, succs: b1
+    }
+    block b5:  // preds: b2
+    32    %5 = fadd %4 (1.000000), %3 (2.000000)
+               // succs: b6
+    block b6:
 }
 ";
 }
