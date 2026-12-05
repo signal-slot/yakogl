@@ -392,6 +392,9 @@
 #                      the console; read when BOARD_UART's bridge is held or refused
 #                      (or unset): what it gains from the run's start is console.txt
 #   X2_CONSOLE_WAIT    x2: seconds a held bridge is retried (default 30)
+#   X2_KEEP_KEY        x2: 1 persists the lease's ssh key for the reset that ends
+#                      the run and puts the persisted authorized_keys back byte for
+#                      byte once ssh is back (x2_key_keep; driver/docs/x2-ssh-key.md)
 #   X2_SCP_TIMEOUT     x2: seconds each scp to the board may take (default 300)
 #   X2_STOP_APPS       x2: 1 stops the running containers for the run (above)
 #   X2_STOP_CONTAINERS x2: the same as X2_STOP_APPS (above)
@@ -2919,6 +2922,10 @@ run_kexec() {
         0 | 1) ;;
         *) die "X2_STOP_APPS='$X2_STOP_APPS': 1 (the running containers stopped for this run, each undo printed first) or 0 (a running container refuses the run)" 2 ;;
         esac
+        case ${X2_KEEP_KEY:-0} in
+        0 | 1) ;;
+        *) die "X2_KEEP_KEY='$X2_KEEP_KEY': 1 (the lease key persisted for the reset, the persisted copy put back after the return) or 0 (nothing persisted)" 2 ;;
+        esac
         # the console is opt-in (BOARD_UART): probed before the board is touched
         UCAP=0
         if [ "$VERB" != stage ]; then x2_console_prepare; fi
@@ -3295,6 +3302,70 @@ x2_apps_back() {
     done
 }
 
+# ---- x2: X2_KEEP_KEY, the lease key across the reset ----------------------------
+# The Armadillo-X2's / is an overlay over a tmpfs: a key connected puts into
+# /root/.ssh/authorized_keys for one lease is gone after the reset that ends a
+# kexec-dev run, so the runner's wait sees "Permission denied" and the run
+# ends not_back (every lent-machine turn since 2026-11-29). X2_KEEP_KEY=1
+# persists the live file (persist_file) just before the jump when it holds
+# lines the persisted copy lacks, after keeping the persisted copy on the
+# host (base64) and on the board's eMMC (X2_AK_ORIG: /var/log, since
+# bootmisc empties /var/tmp at every boot) and printing the undo; once ssh
+# is back the host's copy is put back byte for byte (sha256 checked) and
+# the live file keeps the lease key. Unset or 0: nothing persisted, as before.
+X2_AK=/root/.ssh/authorized_keys
+X2_AKP=/live/rootfs/root/.ssh/authorized_keys # the persisted copy under the overlay
+X2_AK_ORIG=/var/log/yakogl-authorized_keys.persisted
+X2_AK_B64=
+X2_AK_KEPT=0
+X2_AK_SHA=
+X2_AK_UNDO="t=/tmp/.yk-ak; cp $X2_AK \$t.live && cp $X2_AK_ORIG $X2_AK && persist_file $X2_AK; cp \$t.live $X2_AK; rm -f \$t.live $X2_AK_ORIG"
+x2_key_keep() {
+    local n
+    [ "${X2_KEEP_KEY:-0}" = 1 ] || return 0
+    if [ "$DRY" = 1 ]; then
+        echo "DRY board\$ grep -cvxF -f $X2_AKP $X2_AK   # live key lines the persisted copy lacks; none: nothing kept"
+        echo "UNDO (board, as root): $X2_AK_UNDO"
+        echo "DRY board\$ cp -p $X2_AKP $X2_AK_ORIG && persist_file $X2_AK && cmp -s $X2_AK $X2_AKP"
+        return 0
+    fi
+    bget n "[ -f $X2_AKP ] && command -v persist_file > /dev/null && grep -cvxF -f $X2_AKP $X2_AK" || true
+    case $n in
+    '' | *[!0-9]*) die "X2_KEEP_KEY: cannot compare $X2_AK with $X2_AKP (or no persist_file on the board); nothing changed" 3 ;;
+    0)
+        meta key_keep "every live key already persisted: nothing kept"
+        note "X2_KEEP_KEY: every live key is persisted already; nothing to keep"
+        return 0
+        ;;
+    esac
+    bget X2_AK_SHA "sha256sum < $X2_AKP | cut -d' ' -f1" || die "X2_KEEP_KEY: cannot read $X2_AKP; nothing changed" 3
+    bget X2_AK_B64 "base64 < $X2_AKP | tr -d '\n'" || X2_AK_B64=
+    [ -n "$X2_AK_B64" ] && [ -n "$X2_AK_SHA" ] || die "X2_KEEP_KEY: cannot read $X2_AKP; nothing changed" 3
+    echo "UNDO (board, as root): $X2_AK_UNDO"
+    b "cp -p $X2_AKP $X2_AK_ORIG && sync && persist_file $X2_AK && cmp -s $X2_AK $X2_AKP" > /dev/null ||
+        { x2_key_restore "the failed keep"; die "X2_KEEP_KEY: persist_file failed (the persisted copy put back)" 3; }
+    X2_AK_KEPT=1
+    meta key_keep "$n live key line(s) persisted for the reset; persisted copy sha256 ${X2_AK_SHA:0:16} kept on the board"
+    note "X2_KEEP_KEY: $n live key line(s) persisted for the reset; the persisted copy goes back after the return"
+}
+# x2_key_restore WHEN: the kept persisted copy back, byte for byte
+x2_key_restore() {
+    local got
+    [ "$X2_AK_KEPT" = 1 ] || [ "${1:-}" = "the failed keep" ] || return 0
+    [ -n "$X2_AK_B64" ] || return 1
+    got=$(b "t=/tmp/.yk-ak; echo $X2_AK_B64 | base64 -d > \$t.orig && cp $X2_AK \$t.live && cp \$t.orig $X2_AK && persist_file $X2_AK; r=\$?; [ -f \$t.live ] && cp \$t.live $X2_AK; rm -f \$t.live \$t.orig; [ \$r = 0 ] && sha256sum < $X2_AKP | cut -d' ' -f1") || got=
+    if [ -n "$X2_AK_SHA" ] && [ "$got" = "$X2_AK_SHA" ]; then
+        b "rm -f $X2_AK_ORIG" > /dev/null || true
+        X2_AK_KEPT=0
+        meta key_restore "persisted copy back after $1 (sha256 ${got:0:16})"
+        note "X2_KEEP_KEY: the persisted $X2_AK is back as it was after $1"
+        return 0
+    fi
+    meta key_restore "NOT restored after $1 (sha256 '${got:-no answer}', want ${X2_AK_SHA:0:16})"
+    note "X2_KEEP_KEY: the persisted $X2_AK is NOT back after $1: run the UNDO line above on the board" >&2
+    return 1
+}
+
 x2_stage_steps() {
     local why rsha
     # 2. the board is ours to use (x2_kexec_ready)
@@ -3419,6 +3490,9 @@ kexec_x2() {
     fi
     # 6. jump: the loader as root, bounded. From here a refusal no longer
     # undoes X2_STOP_APPS's stop: the return check after the reboot does.
+    # X2_KEEP_KEY: the lease key persisted for the reset (its UNDO printed
+    # first); a refusal here still undoes X2_STOP_APPS's stop
+    x2_key_keep
     X2_APPS_JUMPED=$X2_APPS_STOPPED
     X2_APPS_STOPPED=
     t0=$(date +%s)
@@ -3444,6 +3518,7 @@ kexec_x2() {
         meta jump "refused (exit $rc)"
         run_refused "$why" 3
         x2_apps_back "the refusal" "$X2_APPS_JUMPED"
+        x2_key_restore "the refusal" || true
         stop_cap
         if [ "$UCAP" = 1 ] && uart_is_bridge; then console_from_ts; fi
         x2_console_log_read
@@ -3470,8 +3545,11 @@ kexec_x2() {
         meta up "$(b "cut -d' ' -f1 /proc/uptime")"
         # X2_STOP_APPS: the stopped containers again (their autostart, or the undo once)
         x2_apps_back "the return" "$X2_APPS_JUMPED"
+        x2_key_restore "the return" || true
     else
         meta rc_cycle 5
+        [ "$X2_AK_KEPT" != 1 ] ||
+            meta key_restore "not run: Linux did not come back; the lease key stays persisted, the UNDO line above restores the copy"
         [ -z "$X2_APPS_JUMPED" ] ||
             meta app_back "not read: Linux did not come back; the undo lines above restore $X2_APPS_JUMPED"
     fi
