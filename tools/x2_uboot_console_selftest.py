@@ -69,13 +69,14 @@ class FakeX2:
     garble    {line: n}: the first n echoes of that line lose a character
     hang      a line after which no prompt comes until Ctrl-C
     slow      {line: seconds} before its output
+    late      seconds it is late for each read at its prompt (a loaded host)
     size      what `load` says it read
     crc       what `crc32` prints
     """
 
     def __init__(self, **opt):
         self.opt = dict(stop="space", prompt=x2.PROMPT_TEXT, trigger=None, silent=False, busy=False,
-                        garble={}, hang=None, slow={}, size=1024, crc="1a2b3c4d")
+                        garble={}, hang=None, slow={}, late=0.0, size=1024, crc="1a2b3c4d")
         self.opt.update(opt)
         self.garble = dict(self.opt["garble"])
         self.rx = b""               # every byte received
@@ -114,6 +115,8 @@ class FakeX2:
 
     def read(self, c, secs):
         """Bytes received within `secs` (b"" on silence), None when closed."""
+        if self.pre is not None and self.opt["late"]:
+            time.sleep(self.opt["late"])
         t_end, got = time.time() + secs, b""
         while time.time() < t_end and not got:
             try:
@@ -425,6 +428,12 @@ def test_sessions(tmp):
     code, sess, ev = drive(fake, cmds, tmp, wait=30, tail=0.2)
     check("a prompt it cannot read: Ctrl-C and boot blind, exit 7, no command",
           code == 7 and fake.lines == ["boot"] and "blind" in sess.verdict, (code, fake.lines, sess.verdict))
+
+    fake = FakeX2(prompt="# ", late=0.5)
+    code, sess, ev = drive(fake, cmds, tmp, wait=30, tail=0.2)
+    check("the same with a board side late for each read: the blind boot still arrives before the console closes",
+          code == 7 and fake.lines == ["boot"] and sess.verdict.endswith("boot typed blind, the kernel started"),
+          (code, fake.lines, sess.verdict))
 
     fake = FakeX2(prompt="Armadillo => ")
     code, sess, ev = drive(fake, cmds[:2], tmp, wait=30, tail=0.2)

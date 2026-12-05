@@ -79,7 +79,9 @@ SIGTERM, an error of the tool): Ctrl-C drops what is on the line, then
 `boot`, echo checked; after ECHO_TRIES wrong echoes it is typed blind. When
 the autoboot line came, no kernel started and no prompt was recognised, the
 board may sit at a prompt this tool cannot read: Ctrl-C and `boot` are typed
-blind then as well (at a Linux login that is a wrong user name, no more).
+blind then as well (at a Linux login that is a wrong user name, no more),
+and the session stays on the console until the kernel line (KERNEL_BOUND):
+a console closed at once could drop the `boot` line before the board read it.
 The tool never sends a CR of its own: at U-Boot's prompt an empty line
 repeats the last command.
 
@@ -541,6 +543,19 @@ class Session:
         except (_Closed, _Stop, OSError):
             return False
 
+    def after_blind_boot(self):
+        """`boot` went out blind. Stay on the console until the kernel line: a
+        console closed with bytes unread resets the connection, and the far side
+        then drops what it has not read yet, the `boot` line included."""
+        try:
+            back = self.until(lambda: KERNEL_RX.search(self.since), KERNEL_BOUND)
+            if back:
+                self.until(lambda: False, self.tail)
+        except _Stop:
+            back = None
+        self.verdict += ", " + ("the kernel started" if back else "no kernel line")
+        return 7
+
     def run(self):
         try:
             return self._run()
@@ -555,7 +570,7 @@ class Session:
         code, why = 0, None
         try:
             if not self.stop_autoboot():
-                return 7 if self.left else 5
+                return self.after_blind_boot() if self.left else 5
             if not self.run_commands():
                 code, why = 6, "a command did not run"
             elif self.start:
