@@ -1287,6 +1287,18 @@ else
     printf '%s\n' "$oca_out" | tail -8 | sed 's/^/        | /'
 fi
 
+# 77: board-stage-dated-selftest.sh checks that `board-stage.sh <board> common`
+# also leaves a dated, citable record directory (bash/python3 only, scratch
+# files under $TMPDIR); this row is its exit status.
+echo
+echo "== 77. board-stage-dated-selftest.sh"
+if bsd_out=$(bash "$HERE/board-stage-dated-selftest.sh" 2>&1); then
+    ok "board-stage-dated: board-stage.sh common leaves a dated, citable record"
+else
+    bad "board-stage-dated-selftest.sh failed"
+    printf '%s\n' "$bsd_out" | tail -8 | sed 's/^/        | /'
+fi
+
 # 74: glmark2-one-commit-issues-selftest.sh builds synthetic common records
 # and judges the issue comment texts of glmark2-one-commit-issues.py against
 # its .expected files, the commit-agreement refusals and the redaction scan.
