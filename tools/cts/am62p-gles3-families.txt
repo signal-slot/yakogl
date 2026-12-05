@@ -72,7 +72,10 @@ uninvestigated-shaders-qualification-order	dEQP-GLES3.functional.shaders.qualifi
 metamorphic-bubblesort-nondeterministic	dEQP-GLES3.functional.shaders.metamorphic.*
 RC13-compile	dEQP-GLES3.functional.shaders.*	ompile|link
 # ---- fragment_out ----
-RC7-srgb	dEQP-GLES3.functional.fragment_out.*.fixed.*
+# fixed-point fragment_out cases of GL_RGB10_A2 are not sRGB: a family of their own
+# (the 10/10/10/2 target through the mixed output key; code site not yet named).
+pvr-rgb10a2-fragout	dEQP-GLES3.functional.fragment_out.*.fixed.rgb10_a2_*
+RC7-srgb	dEQP-GLES3.functional.fragment_out.*.fixed.srgb*
 RC1-int-mix	dEQP-GLES3.functional.fragment_out.*.int.*,dEQP-GLES3.functional.fragment_out.*.uint.*
 RC1-float-target	dEQP-GLES3.functional.fragment_out.*.float.*
 # a random seed whose draw is refused (GL_INVALID_OPERATION at :810): the mixed

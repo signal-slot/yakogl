@@ -220,4 +220,13 @@ python3 -I "$tri" "$tmp/r79real.tsv" --families "$here/am62p-gles3-families.txt"
 n=$(awk -F'\t' '$2 ~ /precision\.(matrixcompmult|outerproduct|transpose)\./ && $4 == "RC16-resourceerror-image7"' "$tmp/r79real4.tsv" | wc -l)
 [ "$n" = 0 ] || fail "real list: $n precision matrix row(s) map to RC16"
 
+# 7. fragment_out fixed rgb10_a2 is its own family; only sRGB formats are RC7-srgb.
+{
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4\tImage comparison failed\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4\tImage comparison failed\n'
+} >"$tmp/r10.tsv"
+python3 -I "$tri" "$tmp/r10.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r10o.tsv" >/dev/null
+[ "$(awk -F'\t' '$2 ~ /rgb10_a2/ {print $4}' "$tmp/r10o.tsv")" = pvr-rgb10a2-fragout ] || fail "rgb10_a2 fixed row is not pvr-rgb10a2-fragout"
+[ "$(awk -F'\t' '$2 ~ /srgb8_alpha8/ {print $4}' "$tmp/r10o.tsv")" = RC7-srgb ] || fail "srgb8_alpha8 fixed row is not RC7-srgb"
+
 echo "gles3-triage-selftest: ok"
