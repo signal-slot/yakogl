@@ -58,6 +58,27 @@ fn a_loop_of_one_iteration_is_unrolled() {
     check(Stage::Fragment, UNROLL_BEFORE, Some(UNROLL_AFTER), &mut opt_loop_unroll::opt_loop_unroll);
 }
 
+/// A loop whose count is known only from the array it stores to (a
+/// `mat2` indexed by the counter: 2) is copied twice as a ladder of `if`s
+/// and a new loop follows in the innermost continue branch; there the
+/// store, out of bounds from the start value 0 plus 2, goes
+/// (`partial_unroll`, `remove_out_of_bounds_induction_use`).
+/// deqp_idxloc_fs_mat2_dd (fragment), the 1st nir_opt_loop_unroll.
+#[test]
+fn a_loop_of_a_guessed_count_is_partly_unrolled() {
+    check(Stage::Fragment, PARTIAL_BEFORE, Some(PARTIAL_AFTER), &mut opt_loop_unroll::opt_loop_unroll);
+}
+
+/// The same for a loop that loads from the array: in the new loop the
+/// load, out of bounds, is read as an undef made at the top of the impl
+/// (`remove_out_of_bounds_induction_use`, `nir_undef`).
+/// deqp_gaps_loops_fs_kept_for_index (fragment), the 2nd
+/// nir_opt_loop_unroll.
+#[test]
+fn an_out_of_bounds_load_of_a_partly_unrolled_loop_is_an_undef() {
+    check(Stage::Fragment, PARTIAL_LOAD_BEFORE, Some(PARTIAL_LOAD_AFTER), &mut opt_loop_unroll::opt_loop_unroll);
+}
+
 /// A `demote_if` of a constant goes, a `demote` in its place when the
 /// constant is true; the folded `ilt` and the dead constants go with
 /// it. deqp_ctrlflow_disc_function_static_loop_always (fragment), the
@@ -788,5 +809,406 @@ const PHIS_AFTER: &str = r"impl main {
     @store_output (%20, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
     // succs: b6
     block b6:
+}
+";
+const PARTIAL_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_zero (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_one (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_coords (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16mat2 tmp
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    16     %1 = load_const (0x3800 = 0.500000)
+    32     %2 = load_const (0x00000001)
+    32     %3 = deref_var &v_coords (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        16x4   %6 = phi b0: %5, b4: %15
+        32     %7 = phi b0: %0 (0x0), b4: %16
+        32     %8 = deref_var &ui_two (uniform mediump int)
+        32     %9 = @load_deref (%8) (access=none)
+        1     %10 = ilt %7, %9
+        1     %11 = ige %7, %9
+                    // succs: b2 b3
+        if %11 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %12 = deref_var &tmp (function_temp mediump f16mat2)
+        32    %13 = deref_array &(*%12)[%7] (function_temp mediump f16vec2)  // &tmp[%7]
+        16x2  %14 = mov %6.xy
+                    @store_deref (%13, %14) (wrmask=xy, access=none)
+        16x4  %15 = fmul %6.yzwx, %1 (0.500000).xxxx
+        32    %16 = iadd %7, %2 (0x1)
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    16x2  %17 = load_const (0x0000, 0x0000) = (0.000000, 0.000000)
+    32    %18 = deref_var &ui_zero (uniform mediump int)
+    32    %19 = @load_deref (%18) (access=none)
+    32    %20 = deref_var &tmp (function_temp mediump f16mat2)
+    32    %21 = deref_array &(*%20)[%19] (function_temp mediump f16vec2)  // &tmp[%19]
+    16x2  %22 = @load_deref (%21) (access=none)
+    16x2  %23 = fadd %17 (0.000000, 0.000000), %22
+    32    %24 = deref_var &ui_one (uniform mediump int)
+    32    %25 = @load_deref (%24) (access=none)
+    32    %26 = deref_array &(*%20)[%25] (function_temp mediump f16vec2)  // &tmp[%25]
+    16x2  %27 = @load_deref (%26) (access=none)
+    16x2  %28 = fadd %23, %27
+    16x2  %29 = load_const (0x0000, 0x3c00) = (0.000000, 1.000000)
+    32    %30 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %31 = vec4 %28.x, %28.y, %29 (0x0, 0x3c00).x, %29 (0x0, 0x3c00).y
+    32x4  %32 = f2f32 %31
+                @store_deref (%30, %32) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
+}
+";
+const PARTIAL_AFTER: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_zero (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_one (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_coords (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16mat2 tmp
+    block b0:   // preds:
+    32     %0 = undefined
+    16x4   %1 = undefined
+    16x2   %2 = undefined
+    32     %3 = undefined
+    32     %4 = undefined
+    1      %5 = undefined
+    1      %6 = undefined
+    32     %7 = undefined
+    32     %8 = undefined
+    32     %9 = undefined
+    16x4  %10 = undefined
+    32    %11 = load_const (0x00000000)
+    16    %12 = load_const (0x3800 = 0.500000)
+    32    %13 = load_const (0x00000001)
+    32    %14 = deref_var &v_coords (shader_in mediump vec4)
+    32x4  %15 = @load_deref (%14) (access=none)
+    16x4  %16 = f2fmp %15
+    32    %17 = deref_var &ui_two (uniform mediump int)
+    32    %18 = @load_deref (%17) (access=none)
+    1     %19 = ilt %11 (0x0), %18
+    1     %20 = ige %11 (0x0), %18
+                // succs: b1 b2
+    if %20 {
+        block b1:  // preds: b0, succs: b11
+    } else {
+        block b2:   // preds: b0
+        32    %21 = deref_var &tmp (function_temp mediump f16mat2)
+        32    %22 = deref_array &(*%21)[0] (function_temp mediump f16vec2)  // &tmp[0]
+        16x2  %23 = mov %16.xy
+                    @store_deref (%22, %23) (wrmask=xy, access=none)
+        16x4  %24 = fmul %16.yzwx, %12 (0.500000).xxxx
+        32    %25 = iadd %11 (0x0), %13 (0x1)
+        32    %26 = deref_var &ui_two (uniform mediump int)
+        32    %27 = @load_deref (%26) (access=none)
+        1     %28 = ilt %25, %27
+        1     %29 = ige %25, %27
+                    // succs: b3 b4
+        if %29 {
+            block b3:  // preds: b2, succs: b10
+        } else {
+            block b4:   // preds: b2
+            32    %30 = deref_var &tmp (function_temp mediump f16mat2)
+            32    %31 = deref_array &(*%30)[%25] (function_temp mediump f16vec2)  // &tmp[%25]
+            16x2  %32 = mov %24.xy
+                        @store_deref (%31, %32) (wrmask=xy, access=none)
+            16x4  %33 = fmul %24.yzwx, %12 (0.500000).xxxx
+            32    %34 = iadd %25, %13 (0x1)
+                        // succs: b5
+            loop {
+                block b5:   // preds: b4 b8
+                16x4  %35 = phi b4: %33, b8: %44
+                32    %36 = phi b4: %34, b8: %45
+                32    %37 = deref_var &ui_two (uniform mediump int)
+                32    %38 = @load_deref (%37) (access=none)
+                1     %39 = ilt %36, %38
+                1     %40 = ige %36, %38
+                            // succs: b6 b7
+                if %40 {
+                    block b6:// preds: b5
+                    break
+                    // succs: b9
+                } else {
+                    block b7:   // preds: b5
+                    32    %41 = deref_var &tmp (function_temp mediump f16mat2)
+                    32    %42 = deref_array &(*%41)[%36] (function_temp mediump f16vec2)  // &tmp[%36]
+                    16x2  %43 = mov %35.xy
+                    16x4  %44 = fmul %35.yzwx, %12 (0.500000).xxxx
+                    32    %45 = iadd %36, %13 (0x1)
+                                // succs: b8
+                }
+                block b8:  // preds: b7, succs: b5
+            }
+            block b9:  // preds: b6, succs: b10
+        }
+        block b10:  // preds: b3 b9, succs: b11
+    }
+    block b11:  // preds: b1 b10
+    16x2  %46 = load_const (0x0000, 0x0000) = (0.000000, 0.000000)
+    32    %47 = deref_var &ui_zero (uniform mediump int)
+    32    %48 = @load_deref (%47) (access=none)
+    32    %49 = deref_var &tmp (function_temp mediump f16mat2)
+    32    %50 = deref_array &(*%49)[%48] (function_temp mediump f16vec2)  // &tmp[%48]
+    16x2  %51 = @load_deref (%50) (access=none)
+    16x2  %52 = fadd %46 (0.000000, 0.000000), %51
+    32    %53 = deref_var &ui_one (uniform mediump int)
+    32    %54 = @load_deref (%53) (access=none)
+    32    %55 = deref_array &(*%49)[%54] (function_temp mediump f16vec2)  // &tmp[%54]
+    16x2  %56 = @load_deref (%55) (access=none)
+    16x2  %57 = fadd %52, %56
+    16x2  %58 = load_const (0x0000, 0x3c00) = (0.000000, 1.000000)
+    32    %59 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %60 = vec4 %57.x, %57.y, %58 (0x0, 0x3c00).x, %58 (0x0, 0x3c00).y
+    32x4  %61 = f2f32 %60
+                @store_deref (%59, %61) (wrmask=xyzw, access=none)
+                // succs: b12
+    block b12:
+}
+";
+const PARTIAL_LOAD_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_coords (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16mat2 tmp
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000)
+    16     %1 = load_const (0x3800 = 0.500000)
+    32     %2 = load_const (0x00000001)
+    32     %3 = deref_var &v_coords (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+    32     %6 = deref_var &ui_two (uniform mediump int)
+    32     %7 = @load_deref (%6) (access=none)
+    1      %8 = ige %0 (0x0), %7
+    1      %9 = ilt %0 (0x0), %7
+                // succs: b1 b10
+    if %9 {
+        block b1:   // preds: b0
+        32    %10 = deref_var &tmp (function_temp mediump f16mat2)
+        32    %11 = deref_array &(*%10)[0] (function_temp mediump f16vec2)  // &tmp[0]
+        16x2  %12 = mov %5.xy
+                    @store_deref (%11, %12) (wrmask=xy, access=none)
+        16x4  %13 = fmul %5.yzwx, %1 (0.500000).xxxx
+        1     %14 = ige %2 (0x1), %7
+        1     %15 = ilt %2 (0x1), %7
+                    // succs: b2 b8
+        if %15 {
+            block b2:   // preds: b1
+            32    %16 = deref_array &(*%10)[1] (function_temp mediump f16vec2)  // &tmp[1]
+            16x2  %17 = mov %13.xy
+                        @store_deref (%16, %17) (wrmask=xy, access=none)
+            32    %18 = load_const (0x00000002 = 0.000000)
+            32    %19 = load_const (0x00000002)
+                        // succs: b3
+            loop {
+                block b3:   // preds: b2 b6
+                32    %20 = phi b2: %19 (0x2), b6: %22
+                1     %21 = ige %20, %7
+                            // succs: b4 b5
+                if %21 {
+                    block b4:// preds: b3
+                    break
+                    // succs: b7
+                } else {
+                    block b5:  // preds: b3, succs: b6
+                }
+                block b6:   // preds: b5
+                32    %22 = iadd %20, %2 (0x1)
+                            // succs: b3
+            }
+            block b7:  // preds: b4, succs: b9
+        } else {
+            block b8:  // preds: b1, succs: b9
+        }
+        block b9:   // preds: b7 b8
+        32    %23 = phi b7: %7, b8: %7
+                    // succs: b11
+    } else {
+        block b10:  // preds: b0, succs: b11
+    }
+    block b11:  // preds: b9 b10
+    32    %24 = phi b9: %23, b10: %7
+    16x2  %25 = load_const (0x0000, 0x0000) = (0.000000, 0.000000)
+                // succs: b12
+    loop {
+        block b12:  // preds: b11 b15
+        16x2  %26 = phi b11: %25 (0.000000, 0.000000), b15: %32
+        32    %27 = phi b11: %0 (0x0), b15: %33
+        1     %28 = ige %27, %24
+                    // succs: b13 b14
+        if %28 {
+            block b13:// preds: b12
+            break
+            // succs: b16
+        } else {
+            block b14:  // preds: b12, succs: b15
+        }
+        block b15:  // preds: b14
+        32    %29 = deref_var &tmp (function_temp mediump f16mat2)
+        32    %30 = deref_array &(*%29)[%27] (function_temp mediump f16vec2)  // &tmp[%27]
+        16x2  %31 = @load_deref (%30) (access=none)
+        16x2  %32 = fadd %26, %31
+        32    %33 = iadd %27, %2 (0x1)
+                    // succs: b12
+    }
+    block b16:  // preds: b13
+    16x2  %34 = load_const (0x0000, 0x3c00) = (0.000000, 1.000000)
+    32    %35 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %36 = vec4 %26.x, %26.y, %34 (0x0, 0x3c00).x, %34 (0x0, 0x3c00).y
+    32x4  %37 = f2f32 %36
+                @store_deref (%35, %37) (wrmask=xyzw, access=none)
+                // succs: b17
+    block b17:
+}
+";
+const PARTIAL_LOAD_AFTER: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int ui_two (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_coords (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16mat2 tmp
+    block b0:   // preds:
+    32     %0 = undefined
+    16x2   %1 = undefined
+    16x2   %2 = undefined
+    32     %3 = undefined
+    32     %4 = undefined
+    1      %5 = undefined
+    32     %6 = undefined
+    16x2   %7 = undefined
+    16x2   %8 = undefined
+    32     %9 = load_const (0x00000000)
+    16    %10 = load_const (0x3800 = 0.500000)
+    32    %11 = load_const (0x00000001)
+    32    %12 = deref_var &v_coords (shader_in mediump vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+    16x4  %14 = f2fmp %13
+    32    %15 = deref_var &ui_two (uniform mediump int)
+    32    %16 = @load_deref (%15) (access=none)
+    1     %17 = ige %9 (0x0), %16
+    1     %18 = ilt %9 (0x0), %16
+                // succs: b1 b10
+    if %18 {
+        block b1:   // preds: b0
+        32    %19 = deref_var &tmp (function_temp mediump f16mat2)
+        32    %20 = deref_array &(*%19)[0] (function_temp mediump f16vec2)  // &tmp[0]
+        16x2  %21 = mov %14.xy
+                    @store_deref (%20, %21) (wrmask=xy, access=none)
+        16x4  %22 = fmul %14.yzwx, %10 (0.500000).xxxx
+        1     %23 = ige %11 (0x1), %16
+        1     %24 = ilt %11 (0x1), %16
+                    // succs: b2 b8
+        if %24 {
+            block b2:   // preds: b1
+            32    %25 = deref_var &tmp (function_temp mediump f16mat2)
+            32    %26 = deref_array &(*%25)[1] (function_temp mediump f16vec2)  // &tmp[1]
+            16x2  %27 = mov %22.xy
+                        @store_deref (%26, %27) (wrmask=xy, access=none)
+            32    %28 = load_const (0x00000002 = 0.000000)
+            32    %29 = load_const (0x00000002)
+                        // succs: b3
+            loop {
+                block b3:   // preds: b2 b6
+                32    %30 = phi b2: %29 (0x2), b6: %32
+                1     %31 = ige %30, %16
+                            // succs: b4 b5
+                if %31 {
+                    block b4:// preds: b3
+                    break
+                    // succs: b7
+                } else {
+                    block b5:  // preds: b3, succs: b6
+                }
+                block b6:   // preds: b5
+                32    %32 = iadd %30, %11 (0x1)
+                            // succs: b3
+            }
+            block b7:  // preds: b4, succs: b9
+        } else {
+            block b8:  // preds: b1, succs: b9
+        }
+        block b9:   // preds: b7 b8
+        32    %33 = phi b7: %9 (0x0), b8: %9 (0x0)
+        32    %34 = phi b7: %16, b8: %16
+                    // succs: b11
+    } else {
+        block b10:  // preds: b0, succs: b11
+    }
+    block b11:  // preds: b9 b10
+    32    %35 = phi b9: %33, b10: %9 (0x0)
+    32    %36 = phi b9: %34, b10: %16
+    16x2  %37 = load_const (0x0000, 0x0000) = (0.000000, 0.000000)
+    1     %38 = ige %35, %36
+                // succs: b12 b13
+    if %38 {
+        block b12:  // preds: b11, succs: b22
+    } else {
+        block b13:  // preds: b11
+        32    %39 = deref_var &tmp (function_temp mediump f16mat2)
+        32    %40 = deref_array &(*%39)[%35] (function_temp mediump f16vec2)  // &tmp[%35]
+        16x2  %41 = @load_deref (%40) (access=none)
+        16x2  %42 = fadd %37 (0.000000, 0.000000), %41
+        32    %43 = iadd %35, %11 (0x1)
+        1     %44 = ige %43, %36
+                    // succs: b14 b15
+        if %44 {
+            block b14:  // preds: b13, succs: b21
+        } else {
+            block b15:  // preds: b13
+            32    %45 = deref_var &tmp (function_temp mediump f16mat2)
+            32    %46 = deref_array &(*%45)[%43] (function_temp mediump f16vec2)  // &tmp[%43]
+            16x2  %47 = @load_deref (%46) (access=none)
+            16x2  %48 = fadd %42, %47
+            32    %49 = iadd %43, %11 (0x1)
+                        // succs: b16
+            loop {
+                block b16:  // preds: b15 b19
+                16x2  %50 = phi b15: %48, b19: %56
+                32    %51 = phi b15: %49, b19: %57
+                1     %52 = ige %51, %36
+                            // succs: b17 b18
+                if %52 {
+                    block b17:// preds: b16
+                    break
+                    // succs: b20
+                } else {
+                    block b18:  // preds: b16
+                    32    %53 = deref_var &tmp (function_temp mediump f16mat2)
+                    32    %54 = deref_array &(*%53)[%51] (function_temp mediump f16vec2)  // &tmp[%51]
+                    16x2  %55 = @load_deref (%54) (access=none)
+                    16x2  %56 = fadd %50, %8
+                    32    %57 = iadd %51, %11 (0x1)
+                                // succs: b19
+                }
+                block b19:  // preds: b18, succs: b16
+            }
+            block b20:  // preds: b17, succs: b21
+        }
+        block b21:  // preds: b14 b20
+        16x2  %58 = phi b14: %42, b20: %50
+                    // succs: b22
+    }
+    block b22:  // preds: b12 b21
+    16x2  %59 = phi b12: %37 (0.000000, 0.000000), b21: %58
+    16x2  %60 = load_const (0x0000, 0x3c00) = (0.000000, 1.000000)
+    32    %61 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %62 = vec4 %59.x, %59.y, %60 (0x0, 0x3c00).x, %60 (0x0, 0x3c00).y
+    32x4  %63 = f2f32 %62
+                @store_deref (%61, %63) (wrmask=xyzw, access=none)
+                // succs: b23
+    block b23:
 }
 ";
