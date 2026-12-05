@@ -337,3 +337,12 @@ cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no
 
 The 144 pairs are the `.vert` / `.frag` beside each `expect.json` verbatim from the
 dEQP log of the host run (a case's `.qpa` shader sources).
+
+## 7. Lowered since this study: `op_common_mod_fs_highp` (plan #402 `lower-fraglane`)
+
+`deqp_arith_op_common_mod_fs_highp` is byte-equal (`LOWERED` in
+`tests/mali_deqp_arith.rs`). `mod` of highp lanes in a mediump shader takes
+its `ffma` into the highp island (nir_fs.rs `walk_nodes`, nir.rs `is_fmod`),
+with Mesa's negation on the first factor: `FMA.f32 r0, r1^.neg, r2^, r0^`.
+`op_common_smoothstep_fs_highp` and the refract and reflect references keep
+their pins: only `mod`'s `ffma` enters the island. HOST-ONLY.

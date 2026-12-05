@@ -2686,6 +2686,27 @@ pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) ->
         if out.reads().iter().any(|&(l, _)| l == loc) {
             continue;
         }
+        /* a varying only an expression the link moved into the vertex
+         * shader reads, which the record no longer loads: Mesa's
+         * `try_move_postdominator` removes its store with the dead load
+         * (nir_opt_varyings.c:4440-4494; deqp_mixprec3_hp2_sum's `v_in1`,
+         * whose `.x` the moved `in0 + in1` took: the vertex shader stores
+         * the sum alone). A load with another live use keeps its store
+         * there, the dead use an undef: one the back end folds later
+         * (route_folded_read's product with a constant of a zero lane)
+         * keeps it here too, so a lane the front end's live IR reads more
+         * often than the moved expressions do keeps the varying */
+        let moved_lane = |c: u8| {
+            let lane =
+                |n: &motion::Node| matches!(*n, motion::Node::Lane { location, comp } if location == loc && comp == c);
+            r.moved.iter().map(|m| m.nodes().iter().filter(|n| lane(n)).count()).sum::<usize>()
+        };
+        if (0..4u8).any(|c| moved_lane(c) != 0) {
+            let reads = live_lane_reads(&f.module, loc, scratch)?;
+            if (0..4u8).all(|c| usize::from(reads[c as usize]) <= moved_lane(c)) {
+                continue;
+            }
+        }
         let slot = out.reads.get_mut(out.n).ok_or(refused(MaliError::VaryingLocation))?;
         *slot = (loc, mask);
         out.n += 1;
@@ -2705,6 +2726,27 @@ pub fn program_reads(r: &MaliShader<'_>, fs_glsl: &[u8], scratch: &Arena<'_>) ->
 /// what Mesa's pre-link DCE keeps; a local nothing live loads, and what
 /// only it reads, is dead (femtovg's `scissor` in the stencil program).
 fn live_varying_loads(m: &ir_mod::Module<'_>, scratch: &Arena<'_>) -> Result<[u8; select::MAX_VARYINGS], CompileError> {
+    with_live_values(m, scratch, |m, live, _| {
+        let mut out = [0u8; select::MAX_VARYINGS];
+        for (op, _) in m.instrs.iter().zip(live.iter()).filter(|(_, l)| **l) {
+            if let ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Varying(loc), comps } = *op {
+                let d = out.get_mut(loc as usize).ok_or(refused(MaliError::VaryingLocation))?;
+                *d |= ((1u16 << comps.min(4)) - 1) as u8;
+            }
+        }
+        Ok(out)
+    })
+}
+
+/// `body` on module `m` as [`live_varying_loads`] sees it (Mesa's dead
+/// `if`s removed, cfdead.rs) with its live values ([`nir_fs::live_values`],
+/// a zero product Mesa folds before its link reading nothing: `body`'s
+/// third argument, by instruction index).
+fn with_live_values<R>(
+    m: &ir_mod::Module<'_>,
+    scratch: &Arena<'_>,
+    body: impl FnOnce(&ir_mod::Module<'_>, &[bool], &dyn Fn(usize) -> bool) -> Result<R, CompileError>,
+) -> Result<R, CompileError> {
     let oom = |_| CompileError::OutOfMemory { which: Which::Scratch, left: 0 };
     /* an `if` Mesa removes reads nothing (cfdead.rs) */
     let cf = cfdead::pass(m, &|_| true, scratch).map_err(refused)?.map(|f| f.module(m));
@@ -2712,14 +2754,81 @@ fn live_varying_loads(m: &ir_mod::Module<'_>, scratch: &Arena<'_>) -> Result<[u8
     let exact = exact_values(m, scratch)?;
     let folded = |i: usize| exact.get(i) == Some(&false) && zero_product(m, ir_mod::ValueId(i as u32));
     let live = nir_fs::live_values(m, scratch, false, folded).ok_or_else(|| oom(()))?;
-    let mut out = [0u8; select::MAX_VARYINGS];
-    for (op, _) in m.instrs.iter().zip(live.iter()).filter(|(_, l)| **l) {
-        if let ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Varying(loc), comps } = *op {
-            let d = out.get_mut(loc as usize).ok_or(refused(MaliError::VaryingLocation))?;
-            *d |= ((1u16 << comps.min(4)) - 1) as u8;
+    body(m, live, &folded)
+}
+
+/// How often the live values of module `m` ([`with_live_values`]) read
+/// each lane of varying `loc`, one count per lane (saturating): each live
+/// source whose swizzle takes the lane from a load of `loc` once, and a
+/// local such a store fills through the sources that read that local's
+/// lanes instead of the store (`in1 = v_in1.x; ... in0 + in1` reads `.x`
+/// once); a zero product Mesa folds before its link reads nothing. A source whose swizzle names the lane in a lane its value does
+/// not have counts too: the count is never below the reads Mesa's load
+/// keeps, so a varying is kept rather than dropped ([`program_reads`]).
+fn live_lane_reads(m: &ir_mod::Module<'_>, loc: u8, scratch: &Arena<'_>) -> Result<[u8; 4], CompileError> {
+    with_live_values(m, scratch, |m, live, folded| {
+        let is_load = |v: ir_mod::ValueId| matches!(m.def(v), Some(ir_mod::Op::LoadInput { slot: ir_mod::IoSlot::Varying(l), .. }) if *l == loc);
+        /* a folded zero product reads neither operand */
+        let live_ops = || {
+            m.instrs.iter().zip(live.iter()).enumerate().filter(|&(i, (_, l))| *l && !folded(i)).map(|(_, (op, _))| op)
+        };
+        /* each local's lanes that hold a lane of `loc`: lane `k` of the
+         * local holds lane `local_lane[l][k]` */
+        let mut local_lane = [[None::<u8>; 4]; 64];
+        let mut other_locals = false;
+        for op in live_ops() {
+            if let ir_mod::Op::StoreLocal { local, index: None, src, write_mask } = *op {
+                if is_load(src.val) {
+                    match local_lane.get_mut(local.0 as usize) {
+                        Some(lanes) => {
+                            for (k, d) in lanes.iter_mut().enumerate().filter(|(k, _)| write_mask & 1 << k != 0) {
+                                *d = Some(src.swizzle[k] & 3);
+                            }
+                        }
+                        None => other_locals = true,
+                    }
+                }
+            }
         }
-    }
-    Ok(out)
+        let mut out = [0u8; 4];
+        let mut count = |c: u8| {
+            if let Some(o) = out.get_mut(c as usize) {
+                *o = o.saturating_add(1);
+            }
+        };
+        for op in live_ops() {
+            let filled = |local: ir_mod::LocalId| {
+                local_lane.get(local.0 as usize).is_some_and(|l| l.iter().any(Option::is_some))
+            };
+            let store_to_lanes = matches!(*op, ir_mod::Op::StoreLocal { local, index: None, src, .. }
+                if is_load(src.val) && filled(local));
+            op.for_each_src(|s| {
+                if is_load(s.val) {
+                    if store_to_lanes {
+                        return;
+                    }
+                    for c in 0..4u8 {
+                        if s.swizzle.contains(&c) {
+                            count(c);
+                        }
+                    }
+                } else if let Some(ir_mod::Op::LoadLocal { local, index: None, .. }) = m.def(s.val) {
+                    if let Some(lanes) = local_lane.get(local.0 as usize) {
+                        for c in 0..4u8 {
+                            if s.swizzle.iter().any(|&k| lanes[(k & 3) as usize] == Some(c)) {
+                                count(c);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        if other_locals {
+            /* a local past the table: every lane kept */
+            out = [u8::MAX; 4];
+        }
+        Ok(out)
+    })
 }
 
 /// The stores of fragment module `m` that a later store overwrites whole

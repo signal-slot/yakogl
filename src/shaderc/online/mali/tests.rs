@@ -12071,3 +12071,45 @@ fn equal_lanes_merged_at_link_pair_through_the_entry_points() {
     let generic = |s: &Stage| s.info.varyings.iter().filter(|x| x.section == Section::Generic).count();
     assert_eq!(generic(&v), 1, "p alone: {:?}", v.info.varyings);
 }
+
+/// A varying only an expression the link moved into the vertex shader
+/// reads loses its store ([`super::program_reads`]; Mesa's
+/// `try_move_postdominator`, nir_opt_varyings.c:4440-4494:
+/// deqp_mixprec3_hp2_sum's `v_in1`, whose `.x` the moved `v_in0.z + v_in1.x`
+/// takes, byte-equal in tests/mali_deqp_mixprec3.rs). A varying the moved
+/// expression reads and another live use reads too keeps it, even when our
+/// back end folds that other use away and the fragment shader loads nothing
+/// of it (`vec4(v_in1.x, 1.0, 0.0, 0.0) * vec4(0.0, 1.0, 0.0, 0.0)`, a
+/// product with a constant of a zero lane, which Mesa's link keeps as
+/// route_folded_read measures): Mesa's load keeps that use, so its store
+/// stays.
+#[test]
+fn a_varying_read_only_by_a_moved_expression_loses_its_store_and_one_with_another_use_keeps_it() {
+    const VS: &str = "attribute highp vec4 a_position;\nattribute highp vec4 a_in0;\nattribute highp vec4 a_in1;\n\
+        varying highp vec4 v_in0;\nvarying highp vec4 v_in1;\n\
+        void main()\n{\n    gl_Position = a_position;\n    v_in0 = a_in0;\n    v_in1 = a_in1;\n}\n";
+    let fs = |colour: &str| {
+        format!(
+            "precision highp float;\nvarying vec4 v_in0;\nvarying vec4 v_in1;\n\
+             void main()\n{{\n    float res = v_in0.z + v_in1.x;\n    gl_FragColor = {colour};\n}}\n"
+        )
+    };
+    let stored = |colour: &str| {
+        let (v, f) = link_stages(VS, &fs(colour)).unwrap_or_else(|r| panic!("{colour}: refused: {r:?}"));
+        /* the sum moved: the fragment shader loads `v_in0`'s `.z` lane alone */
+        let read: Vec<_> =
+            f.info.varyings.iter().filter(|s| s.section == Section::Generic).map(|s| s.varying).collect();
+        let mask0 = f.info.varyings.iter().find(|s| s.varying == Some(0)).map(|s| s.mask);
+        assert_eq!(mask0, Some(0b100), "{colour}: the moved sum in v_in0.z: {read:?}");
+        v.info.varyings.iter().any(|s| s.section == Section::Generic && s.varying == Some(1))
+    };
+    /* only the moved sum reads `v_in1` */
+    assert!(!stored("vec4(res, 0.0, 0.0, 1.0)"), "v_in1 is stored");
+    /* a zero product Mesa folds before its link: no use */
+    assert!(!stored("vec4(res, v_in1.x * 0.0, 0.0, 1.0)"), "v_in1 is stored");
+    /* another use of the same lane, folded by our back end only */
+    assert!(
+        stored("vec4(res, 0.0, 0.0, 1.0) + vec4(v_in1.x, 1.0, 0.0, 0.0) * vec4(0.0, 1.0, 0.0, 0.0)"),
+        "v_in1 is not stored"
+    );
+}
