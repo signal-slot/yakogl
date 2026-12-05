@@ -33,4 +33,19 @@ drain 3 (line 20): unmarked
 
 drain 4 (line 23): unmarked
   HWPerf off (no buffer; CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)
+
+drain 5 (line 27): unmarked
+  from=0 widx=900 wrap=0 size=1048576 fw_drops=0 packets=20 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 err=None
+  span 20000.000 us
+  lane   engine          count  gpu_total_us  gpu_mean_us gpu_max_us  k2s_n  k2s_total_us  k2s_mean_us
+  ta     geometry            4       200.000       50.000          -      4       320.000       80.000
+  3d     fragment            0         0.000            -          -      0         0.000            -
+  job refs: none in the log (drain_log prints lane totals, not tasks)
+  kicks with a post time field (4 lines; the drain prints at most 80):
+     seq lane   src         post_us  post_to_start_us     gpu_us
+       1 ta     ref         990.000            40.000     50.000
+       2 ta     ref        1500.000           530.000     50.000
+       3 ta     fb                -                 -     50.000
+       4 ta     fb         2100.000                 -     50.000
+  post-to-start: 2 of 4 kicks, mean 285.000 us a kick, sum 570.000 us
 warning: line 24: lane line with no totals line before it
