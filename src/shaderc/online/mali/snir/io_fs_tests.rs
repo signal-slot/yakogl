@@ -321,21 +321,10 @@ impl main {
     );
 }
 
-/// A shader with only a system value (gl_FragCoord is one; discard's
-/// intrinsics are not in snir's table yet).
-const SYSVAL: &str = r"impl main {
-    block b0:  // preds:
-    32    %0 = @load_sample_id
-               // succs: b1
-    block b1:
-}
-";
-
 /// A texture look-up is passed over (Mesa's pass walks the intrinsics
-/// only); an intrinsic outside `KNOWN` is one these passes were not
-/// checked with.
+/// only); more than 8 draw buffers are refused.
 #[test]
-fn fragcolor_passes_a_look_up_and_refuses_a_system_value() {
+fn fragcolor_passes_a_look_up_and_refuses_nine_buffers() {
     let mut buf = std::vec![0u8; 1 << 16];
     let arena = Arena::new(&mut buf);
     let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
@@ -348,10 +337,7 @@ fn fragcolor_passes_a_look_up_and_refuses_a_system_value() {
     b.insert(i).unwrap();
     let mut info = FsInfo::default();
     assert_eq!(nir_lower_fragcolor(&mut sh, 8, &mut info), Ok(false));
-
-    let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 8, &mut info));
-    assert_eq!(err, PassError::Refused { pass: "nir_lower_fragcolor", shape: "load_sample_id" });
-    let err = refused(SYSVAL, |sh| nir_lower_fragcolor(sh, 9, &mut info));
+    let err = refused(FRAGCOLOR_DEMOTE_BEFORE, |sh| nir_lower_fragcolor(sh, 9, &mut info));
     assert_eq!(err, PassError::Refused { pass: "nir_lower_fragcolor", shape: "more than 8 draw buffers" });
 }
 
@@ -627,13 +613,6 @@ fn remove_stores_keeps_the_stores_of_bound_buffers() {
     let (progress, text) = run(REMOVE_GREEN_BEFORE, |sh| panfrost_nir_remove_fragcolor_stores(sh, 8));
     assert!(!progress);
     assert_eq!(text, impl_of(REMOVE_GREEN_BEFORE));
-}
-
-/// An intrinsic outside `KNOWN` is refused here too.
-#[test]
-fn remove_stores_refuses_a_system_value() {
-    let err = refused(SYSVAL, |sh| panfrost_nir_remove_fragcolor_stores(sh, 1));
-    assert_eq!(err, PassError::Refused { pass: "panfrost_nir_remove_fragcolor_stores", shape: "load_sample_id" });
 }
 
 // ---- pan_nir_lower_fs_inputs (bifrost_nir.c:927-928, arch 10) ----
@@ -1030,7 +1009,6 @@ fn fs_inputs_refusals() {
     assert_eq!(inputs_refusal(var0, Some(&[None])), "a varying the vertex shader's layout does not have");
     assert_eq!(inputs_refusal(var0, Some(&[generic(slot::VAR0, -1)])), "a varying layout without offsets");
     assert_eq!(inputs_refusal(var0, Some(&[generic(slot::VAR0, 256)])), "LD_VAR (an offset past LD_VAR_BUF's range)");
-    assert_eq!(inputs_refusal(SYSVAL, Some(&LAYOUT)), "load_sample_id");
 }
 
 /// The vertex layout a Mesa dump after `pan_nir_lower_fs_inputs` shows:
@@ -1464,7 +1442,6 @@ fn fs_outputs_refusals() {
 }
 ";
     assert_eq!(outputs_refusal(NOTHING, false), "a fragment shader without a colour store");
-    assert_eq!(outputs_refusal(SYSVAL, false), "load_sample_id");
 }
 
 /// A shader without `store_output` that has the Panfrost output
@@ -1498,4 +1475,328 @@ fn fs_outputs_leave_a_blend_shader_and_an_empty_blit() {
     let (progress, after) = run(EMPTY, |sh| pan_nir_lower_fs_outputs(sh, true));
     assert!(!progress);
     assert_eq!(after, impl_of(EMPTY));
+}
+
+// ---- a discard: each pass goes past the demote_if ----
+//
+// Mesa 26.2.1's dumps (NIR_DEBUG=print_fs on the drm-shim, uncut) of
+//   varying vec2 v; void main() { if (v.y < v.x) discard;
+//                                 gl_FragColor = vec4(v, 0.0, 1.0); }
+// (precision highp). The four passes take only their own intrinsics
+// (nir_lower_fragcolor.c:56-57, pan_nir_remove_fragcolor_stores.c:12-13,
+// pan_nir_lower_fs_inputs.c:24-26, pan_nir_lower_fs_outputs.c:29-30) and
+// leave the demote_if where it was.
+
+/// demote, nir_lower_fragcolor: before.
+const FRAGCOLOR_DEMOTE_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32x2  %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32    %1 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2  %2 = @load_deref (%1) (access=none)
+    1     %3 = flt %2.y, %2.x // preserve:inf
+               @demote_if (%3)
+    32x4  %4 = vec4 %2.x, %2.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32    %5 = deref_var &gl_FragColor (shader_out mediump vec4)
+               @store_deref (%5, %4) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+/// demote, nir_lower_fragcolor: after.
+const FRAGCOLOR_DEMOTE_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %2 = @load_deref (%1) (access=none)
+    1      %3 = flt %2.y, %2.x // preserve:inf
+                @demote_if (%3)
+    32x4   %4 = vec4 %2.x, %2.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32     %5 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+                @store_deref (%5, %4) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &gl_FragData[1] (shader_out vec4)
+                @store_deref (%6, %4) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &gl_FragData[2] (shader_out vec4)
+                @store_deref (%7, %4) (wrmask=xyzw, access=none)
+    32     %8 = deref_var &gl_FragData[3] (shader_out vec4)
+                @store_deref (%8, %4) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &gl_FragData[4] (shader_out vec4)
+                @store_deref (%9, %4) (wrmask=xyzw, access=none)
+    32    %10 = deref_var &gl_FragData[5] (shader_out vec4)
+                @store_deref (%10, %4) (wrmask=xyzw, access=none)
+    32    %11 = deref_var &gl_FragData[6] (shader_out vec4)
+                @store_deref (%11, %4) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &gl_FragData[7] (shader_out vec4)
+                @store_deref (%12, %4) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+";
+/// demote, panfrost_nir_remove_fragcolor_stores: before.
+const REMOVE_DEMOTE_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %4 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
+    1      %5 = flt %4.y, %4.x // preserve:inf
+                @demote_if (%5)
+    32x4   %6 = vec4 %4.x, %4.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32     %7 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32     %8 = load_const (0x00000000)
+                @store_output (%6, %8 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %9 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %10 = load_const (0x00000000)
+                @store_output (%6, %10 (0x0)) (base=1, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA1 slots=1, xfb())  // gl_FragData[1]
+    32    %11 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %12 = load_const (0x00000000)
+                @store_output (%6, %12 (0x0)) (base=2, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA2 slots=1, xfb())  // gl_FragData[2]
+    32    %13 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %14 = load_const (0x00000000)
+                @store_output (%6, %14 (0x0)) (base=3, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA3 slots=1, xfb())  // gl_FragData[3]
+    32    %15 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %16 = load_const (0x00000000)
+                @store_output (%6, %16 (0x0)) (base=4, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA4 slots=1, xfb())  // gl_FragData[4]
+    32    %17 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %18 = load_const (0x00000000)
+                @store_output (%6, %18 (0x0)) (base=5, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA5 slots=1, xfb())  // gl_FragData[5]
+    32    %19 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %20 = load_const (0x00000000)
+                @store_output (%6, %20 (0x0)) (base=6, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA6 slots=1, xfb())  // gl_FragData[6]
+    32    %21 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %22 = load_const (0x00000000)
+                @store_output (%6, %22 (0x0)) (base=7, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA7 slots=1, xfb())  // gl_FragData[7]
+                // succs: b1
+    block b1:
+}
+";
+/// demote, panfrost_nir_remove_fragcolor_stores: after.
+const REMOVE_DEMOTE_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32x2   %0 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %1 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32x2   %4 = @load_interpolated_input (%3, %2 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
+    1      %5 = flt %4.y, %4.x // preserve:inf
+                @demote_if (%5)
+    32x4   %6 = vec4 %4.x, %4.y, %0 (0x0, 0x3f800000).x, %0 (0x0, 0x3f800000).y
+    32     %7 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32     %8 = load_const (0x00000000)
+                @store_output (%6, %8 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32     %9 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %10 = load_const (0x00000000 = 0.000000)
+    32    %11 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %12 = load_const (0x00000000 = 0.000000)
+    32    %13 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %14 = load_const (0x00000000 = 0.000000)
+    32    %15 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %16 = load_const (0x00000000 = 0.000000)
+    32    %17 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %18 = load_const (0x00000000 = 0.000000)
+    32    %19 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %20 = load_const (0x00000000 = 0.000000)
+    32    %21 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %22 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+/// demote, pan_nir_lower_fs_inputs: before.
+const INPUTS_DEMOTE_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %2 = load_const (0x00000000)
+    32x2   %3 = @load_interpolated_input (%1, %2 (0x0)) (base=16777216, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // VARYING_SLOT_VAR0
+    1      %4 = flt %3.y, %3.x // preserve:inf
+                @demote_if (%4)
+    32     %5 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32     %6 = load_const (0x00000000)
+    32x2   %7 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32x4   %8 = vec4 %3.x, %3.y, %7 (0x0, 0x3f800000).x, %7 (0x0, 0x3f800000).y
+    16x4   %9 = f2fmp %8
+                @store_output (%9, %6 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32    %10 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %11 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %12 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %13 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %14 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %15 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %16 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %17 = load_const (0x00000000 = 0.000000)
+    32    %18 = load_const (0x00000000 = 0.000000)
+    32    %19 = load_const (0x00000000 = 0.000000)
+    32    %20 = load_const (0x00000000 = 0.000000)
+    32    %21 = load_const (0x00000000 = 0.000000)
+    32    %22 = load_const (0x00000000 = 0.000000)
+    32    %23 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+/// demote, pan_nir_lower_fs_inputs: after.
+const INPUTS_DEMOTE_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32x2   %4 = @load_var_buf_pan (%3 (0x0), %1) (src_type=float32, io location=32 slots=1)
+    1      %5 = flt %4.y, %4.x // preserve:inf
+                @demote_if (%5)
+    32     %6 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32     %7 = load_const (0x00000000)
+    32x2   %8 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32x4   %9 = vec4 %4.x, %4.y, %8 (0x0, 0x3f800000).x, %8 (0x0, 0x3f800000).y
+    16x4  %10 = f2fmp %9
+                @store_output (%10, %7 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32    %11 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %12 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %13 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %14 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %15 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %16 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %17 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %18 = load_const (0x00000000 = 0.000000)
+    32    %19 = load_const (0x00000000 = 0.000000)
+    32    %20 = load_const (0x00000000 = 0.000000)
+    32    %21 = load_const (0x00000000 = 0.000000)
+    32    %22 = load_const (0x00000000 = 0.000000)
+    32    %23 = load_const (0x00000000 = 0.000000)
+    32    %24 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+/// demote, pan_nir_lower_fs_outputs: before.
+const OUTPUTS_DEMOTE_BEFORE: &str = r"decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32x2   %4 = @load_var_buf_pan (%3 (0x0), %1) (src_type=float32, io location=32 slots=1)
+    1      %5 = flt %4.y, %4.x // preserve:inf
+                @demote_if (%5)
+    32     %6 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32     %7 = load_const (0x00000000)
+    32x2   %8 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32x4   %9 = vec4 %4.x, %4.y, %8 (0x0, 0x3f800000).x, %8 (0x0, 0x3f800000).y
+    16x4  %10 = f2fmp %9
+                @store_output (%10, %7 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float16, io location=FRAG_RESULT_DATA0 slots=1 mediump, xfb())  // gl_FragData[0]
+    32    %11 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %12 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %13 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %14 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %15 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %16 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %17 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %18 = load_const (0x00000000 = 0.000000)
+    32    %19 = load_const (0x00000000 = 0.000000)
+    32    %20 = load_const (0x00000000 = 0.000000)
+    32    %21 = load_const (0x00000000 = 0.000000)
+    32    %22 = load_const (0x00000000 = 0.000000)
+    32    %23 = load_const (0x00000000 = 0.000000)
+    32    %24 = load_const (0x00000000 = 0.000000)
+                // succs: b1
+    block b1:
+}
+";
+/// demote, pan_nir_lower_fs_outputs: after.
+const OUTPUTS_DEMOTE_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32     %2 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32x2   %6 = @load_var_buf_pan (%5 (0x0), %3) (src_type=float32, io location=32 slots=1)
+    1      %7 = flt %6.y, %6.x // preserve:inf
+                @demote_if (%7)
+    32     %8 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32     %9 = load_const (0x00000000 = 0.000000)
+    32x2  %10 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32x4  %11 = vec4 %6.x, %6.y, %10 (0x0, 0x3f800000).x, %10 (0x0, 0x3f800000).y
+    16x4  %12 = f2fmp %11
+    32    %13 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%13, %12) (wrmask=xyzw, access=none)
+    32    %14 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %15 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %16 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %17 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %18 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %19 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %20 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %21 = load_const (0x00000000 = 0.000000)
+    32    %22 = load_const (0x00000000 = 0.000000)
+    32    %23 = load_const (0x00000000 = 0.000000)
+    32    %24 = load_const (0x00000000 = 0.000000)
+    32    %25 = load_const (0x00000000 = 0.000000)
+    32    %26 = load_const (0x00000000 = 0.000000)
+    32    %27 = load_const (0x00000000 = 0.000000)
+    32    %28 = @load_cumulative_coverage_pan
+    32    %29 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %30 = @load_deref (%29) (access=none)
+    16    %31 = mov %30.w
+    32    %32 = @atest_pan (%28, %31)
+    32    %33 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %34 = @load_deref (%33) (access=none)
+    64    %35 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%32, %35, %34) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+
+#[test]
+fn fragcolor_goes_past_a_demote_if() {
+    fragcolor(FRAGCOLOR_DEMOTE_BEFORE, FRAGCOLOR_DEMOTE_AFTER);
+}
+
+#[test]
+fn remove_stores_go_past_a_demote_if() {
+    remove(REMOVE_DEMOTE_BEFORE, REMOVE_DEMOTE_AFTER);
+}
+
+#[test]
+fn fs_inputs_go_past_a_demote_if() {
+    inputs(INPUTS_DEMOTE_BEFORE, INPUTS_DEMOTE_AFTER);
+}
+
+#[test]
+fn fs_outputs_go_past_a_demote_if() {
+    outputs(OUTPUTS_DEMOTE_BEFORE, OUTPUTS_DEMOTE_AFTER);
 }
