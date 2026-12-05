@@ -80,7 +80,7 @@ use super::nir_builder::scalar_chase_movs;
 use super::opt_sink::move_options as mv;
 use super::opt_varyings;
 use super::{
-    io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
+    io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_frag_coord, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa,
     lower_wpos_ytransform, metadata, mode, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce,
     opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize,
@@ -458,8 +458,8 @@ pub fn blend(sh: &mut Shader, trace: Trace) -> R<()> {
     run.guard(sh, "pan_nir_lower_helper_invocation", not_in_the_table)?;
     run.guard(sh, "pan_nir_lower_sample_pos", not_in_the_table)?;
     run.guard(sh, "pan_nir_lower_noperspective_fs", no_noperspective_load)?;
-    run.guard(sh, "nir_lower_frag_coord_to_pixel_coord", no_frag_coord)?;
-    run.guard(sh, "pan_nir_lower_var_special_pan", not_in_the_table)?;
+    run.pass(sh, "nir_lower_frag_coord_to_pixel_coord", lower_frag_coord::nir_lower_frag_coord_to_pixel_coord)?;
+    run.pass(sh, "pan_nir_lower_var_special_pan", lower_frag_coord::pan_nir_lower_var_special_pan)?;
     /* bi_fp32_varying_mask: a blend shader has no input */
     run.pass(sh, "nir_lower_mediump_io", |sh| {
         lower_mediump_io::lower_mediump_io(sh, mode::SHADER_IN | mode::SHADER_OUT, !0)
@@ -1076,8 +1076,8 @@ fn fs_compile(
     run.guard(sh, "pan_nir_lower_helper_invocation", not_in_the_table)?;
     run.guard(sh, "pan_nir_lower_sample_pos", not_in_the_table)?;
     run.guard(sh, "pan_nir_lower_noperspective_fs", no_noperspective_load)?;
-    run.guard(sh, "nir_lower_frag_coord_to_pixel_coord", no_frag_coord)?;
-    run.guard(sh, "pan_nir_lower_var_special_pan", not_in_the_table)?;
+    run.pass(sh, "nir_lower_frag_coord_to_pixel_coord", lower_frag_coord::nir_lower_frag_coord_to_pixel_coord)?;
+    run.pass(sh, "pan_nir_lower_var_special_pan", lower_frag_coord::pan_nir_lower_var_special_pan)?;
     /* bi_fp32_varying_mask: the flat inputs (none here) and the texture
      * coordinates stay 32-bit */
     let fp32 = texcoord_varyings(sh);
@@ -2081,17 +2081,6 @@ fn no_builtin_input(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// No `load_frag_coord`: `nir_lower_frag_coord_to_pixel_coord`
-/// (nir_lower_frag_coord_to_pixel_coord.c:10-36) would build
-/// `load_pixel_coord`, `load_frag_coord_z` and `load_frag_coord_w` for it;
-/// the pass is not ported.
-fn no_frag_coord(sh: &Shader, pass: &'static str) -> R<()> {
-    if has_intrinsic(sh, NirIntrinsic::LoadFragCoord) {
-        return refuse(pass, "a load_frag_coord (gl_FragCoord)");
-    }
-    Ok(())
-}
-
 /// No store to `FRAG_RESULT_SAMPLE_MASK` (`lower_sample_mask_writes`,
 /// pan_shader.c:66-91).
 fn no_sample_mask_store(sh: &Shader, pass: &'static str) -> R<()> {
@@ -3069,39 +3058,6 @@ impl main {{
                 "a system value's deref is not a block's"
             );
         });
-    }
-
-    /// gl_FragCoord's `load_frag_coord` (after `nir_lower_system_values`)
-    /// stops the guard of `nir_lower_frag_coord_to_pixel_coord`; a `ddy`
-    /// does not.
-    #[test]
-    fn the_frag_coord_guard_names_its_trigger() {
-        let mut buf = vec![0u8; 1 << 20];
-        let arena = Arena::new(&mut buf);
-        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
-        let sh = &mut sh;
-        let v = var(sh, mode::SYSTEM_VALUE, 4, 0, "gl_FragCoord");
-        sh.var_mut(v).location = super::super::lower_system_values::SYSTEM_VALUE_FRAG_COORD;
-        let at = sh.after_impl();
-        let mut b = Builder::at(sh, at);
-        let d = b.deref_var(v).unwrap();
-        b.intrinsic(NirIntrinsic::LoadDeref, 4, 32, &[d], &[Ix::Set(NirIndex::Access, 0)]).unwrap();
-        assert_eq!(no_frag_coord(sh, "nir_lower_frag_coord_to_pixel_coord"), Ok(()));
-        assert_eq!(super::super::lower_system_values::lower_system_values(sh), Ok(true));
-        assert_eq!(
-            no_frag_coord(sh, "nir_lower_frag_coord_to_pixel_coord"),
-            refused("nir_lower_frag_coord_to_pixel_coord", "a load_frag_coord (gl_FragCoord)")
-        );
-
-        let mut buf = vec![0u8; 1 << 20];
-        let arena = Arena::new(&mut buf);
-        let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
-        let sh = &mut sh;
-        let at = sh.after_impl();
-        let mut b = Builder::at(sh, at);
-        let x = b.imm_f32(1.0).unwrap();
-        b.intrinsic(NirIntrinsic::Ddy, 1, 32, &[x], &[]).unwrap();
-        assert_eq!(no_frag_coord(sh, "nir_lower_frag_coord_to_pixel_coord"), Ok(()));
     }
 
     #[test]
