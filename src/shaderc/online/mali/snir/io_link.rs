@@ -410,8 +410,16 @@ const INTERP_MODE_FLAT: u8 = 2;
 pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
     const PASS: &str = "nir_lower_io";
     let n = sh.num_vars();
+    let mut state_seen = false;
     for v in (0..n).map(VarId) {
         let var = sh.var(v);
+        if var.mode == mode::UNIFORM {
+            let state = super::lower_wpos_ytransform::is_state_var(var);
+            if state_seen && !state {
+                return refuse(PASS, "a uniform after a state variable (its parameter place is not known)");
+            }
+            state_seen |= state;
+        }
         if var.mode == mode::UNIFORM && var.ty.holds_struct() {
             return refuse(PASS, "a uniform of a structure type (its layout is not known)");
         }
@@ -432,6 +440,17 @@ pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
         if matches!(var.ty.base, BaseType::Sampler(_)) {
             sh.var_mut(v).driver_location = samplers;
             samplers += var.ty.array.max(1);
+            continue;
+        }
+        /* a state variable (gl_FbWposYTransform) is a parameter
+         * `_mesa_add_state_reference` added after the uniforms' (it is made
+         * later, at the end of the variable list), padded and aligned to a
+         * vec4 (prog_parameter.c:280-283, 474-478); its driver_location is
+         * that ValueOffset (st_glsl_to_nir.cpp:120-129) */
+        if super::lower_wpos_ytransform::is_state_var(&var) {
+            dword = dword.next_multiple_of(4);
+            sh.var_mut(v).driver_location = dword;
+            dword += type_size_dwords(var.ty).next_multiple_of(4);
             continue;
         }
         sh.var_mut(v).driver_location = dword;
