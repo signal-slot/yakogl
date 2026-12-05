@@ -2544,6 +2544,12 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_array_chain.r
 # in the byte model. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_shadow.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_shadow
+# PowerVR shadow PCF gathers (docs/notes/pvr-shadow-es3.md G-POINT, G-MIP):
+# every raw-data smp names the descriptor's gather sampler (dwords 16..19,
+# LINEAR, mipfilter clear), so a *_MIPMAP_* bind compares the right texels.
+# Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_shadow_gather.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_shadow_gather
 # The PowerVR's native 3D texture (docs/notes/pvr-3d-native.md): the smp each
 # sampler3D form compiles to, the record bit, textureSize, and the grid of
 # slices with the switch off. Compiles to nothing under report-es2.
