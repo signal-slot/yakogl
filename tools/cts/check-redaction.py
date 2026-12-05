@@ -22,11 +22,19 @@ plus the classes that scanner lacks:
                  example.invalid, localhost, the documentation ranges, the
                  words board and host, and github.com (the public remote).
                  Board variables in the repo: BOARD_HOST, BOARD_UART,
-                 PI4_HOST, PI4_UART, PI5_HOST, PI5_UART, T6_UART.
+                 PI4_HOST, PI4_UART, PI5_HOST, PI5_UART, T6_UART,
+                 RETERMINAL_HOST, RETERMINAL_UART, RETERMINAL_CONSOLE_LOG,
+                 RETERMINAL_END_RE, RETERMINAL_HDMI_TIMINGS (written as
+                 $NAME or ${NAME}, which pass like any other variable).
                  A placeholder user does not hide a literal host: the
                  user may be $VAR, ${VAR}, $(cmd) or <name>, the host is
                  still checked. The -l USER HOST form of ssh is read the
                  same way as USER at HOST.
+    pi-serial    a Raspberry Pi board serial number: /proc/cpuinfo
+                 `Serial : <16 hex>`, the `vcgencmd otp_dump` serial rows
+                 (28: and 29: with 8 hex digits), and serialno=<value> or
+                 serial=0x<hex> on a kernel command line. Placeholders
+                 ($VAR, <serial>) and all-zero values pass.
 
 Each line is scanned twice: as written, and as the shell reads it once
 quoting is gone (shell_words below), so a value split or wrapped by quotes
@@ -66,6 +74,10 @@ RE_SSH_L = re.compile(
     r"\bssh\s+(?:-[bcDEeFIiJmOopQRSWw]\s*\S+\s+|-\w+\s+)*?-l\s*\S+\s+"
     r"(?:-[bcDEeFIiJLmOopQRSWw]\s*\S+\s+|-\w+\s+)*"
     r"([^\s'\"\\`;|&)>-][^\s'\"\\`;|&)>]*)")
+# Raspberry Pi board serial (cpuinfo, otp_dump rows 28/29, kernel command line).
+RE_PISER = re.compile(
+    r"(?:\bSerial\s*:\s*|^\s*(?:28|29):|\bserialno=|\bserial=0x)"
+    r"([0-9A-Fa-f]{8,16})(?![\w])")
 PLACEHOLDER_HOSTS = {"board", "host", "localhost", "github.com"}
 
 
@@ -96,6 +108,9 @@ def extra_hits(line):
         hits.append((m.start(1), "usb-serial", m.group(1)))
     for m in RE_USBLINK.finditer(line):
         hits.append((m.start(), "usb-serial", m.group(0)))
+    for m in RE_PISER.finditer(line):
+        if m.group(1).strip("0"):
+            hits.append((m.start(1), "pi-serial", m.group(1)))
     c = RE_SSHCMD.search(line)
     if c:
         for m in RE_USERHOST.finditer(line, c.end()):
