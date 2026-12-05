@@ -125,6 +125,11 @@ const LOWERED: &[&str] = &[
     "op_binary_mul_fs_mediump",
     "op_binary_sub_assign_fs_mediump",
     "op_unary_incdec_fs_mediump",
+    /* plan #377 lower-mixprec2-g23: `mod` of highp varyings in a mediump
+     * shader stays in the fp32 island, its `ffma` with the floor's
+     * negation moved to `y` (docs/notes/mali-mixprec2-lowering.md
+     * section 9) */
+    "op_common_mod_fs_highp",
 ];
 
 /// The references that compile with other words than Mesa's:
@@ -261,9 +266,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("op_common_min_vs_mediump", ARITH),
     /* op.common.mix fs mediump: 4 cases of shaders.operator.common_functions.mix.mediump_vec3_float_fragment */
     ("op_common_mix_fs_mediump", OPERAND),
-    /* op.common.mod fs highp: 7 cases of shaders.operator.common_functions.mod.highp_float_fragment */
-    /* past its load since plan #402's lower-mixprec3 */
-    ("op_common_mod_fs_highp", MIXED),
     /* op.common.mod fs mediump: 7 cases of shaders.operator.common_functions.mod.mediump_float_fragment */
     /* op.common.sign fs highp: 4 cases of shaders.operator.common_functions.sign.highp_float_fragment */
     ("op_common_sign_fs_highp", ARITH),
@@ -817,7 +819,6 @@ fn op_common_mix_fs_mediump() {
 }
 
 #[test]
-#[ignore = "refused: a varying load of a form no reference draws (op.common.mod, fs, highp; 7 cases)"]
 fn op_common_mod_fs_highp() {
     mali_ref::assert_matches("deqp_arith_op_common_mod_fs_highp");
 }

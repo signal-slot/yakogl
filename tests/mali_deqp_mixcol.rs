@@ -68,8 +68,13 @@ const LOWERED: &[&str] = &["ck_scale", "ck_sum", "lz_scale"];
 /// fp32 (`FCMP_OR.f32`, nir_fs.rs `walk_nodes`); `lz_rnd_other`, a slot of
 /// two variables converted where they are first read, the pair with its
 /// odd lane low when that lane is read first (nir_fs.rs `select`'s flush).
+///
+/// Since plan #377's lower-mixprec2-g23 (mixprec2 G2): `hp_param`, the
+/// mediump varying's lane a highp parameter takes an island root
+/// (nir_fs.rs `Fs::hp_root`).
 const MATCHED: &[&str] = &[
     "hp_mat",
+    "hp_param",
     "hp_loop",
     "f2i_seq",
     "hp_scale",
@@ -89,9 +94,6 @@ const DIFFERS: &[&str] = &["f2i_dead"];
 /// Every reference (without the `deqp_mixcol_` prefix) and the whole
 /// `MaliError` message the compiler refuses its pair with now.
 const REFUSALS: &[(&str, &str)] = &[
-    /* mixprec, declared highp: Mesa computes the highp values at fp32 and
-     * narrows each where it meets a mediump value (FADD.f32 .h0) */
-    ("hp_param", MIX),
     /* mixprec, an int read as a float beside two mediump float members
      * Mesa widens (`F16_TO_F32 r, u.w0.h0`) */
     ("int_uniform_struct", MIX),
@@ -116,8 +118,11 @@ fn mixcol_hp_mat() {
     mali_ref::assert_matches("deqp_mixcol_hp_mat");
 }
 
+/// Byte-equal since plan #377's lower-mixprec2-g23 (mixprec2 G2): Mesa
+/// computes the highp parameter's `2.0 * -a` at fp32 on the mediump
+/// varying's raw word and narrows it where the mediump `g` takes it
+/// (`FADD.f32 r1.h0, r1^.neg, 0x0.neg`).
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) (hp_param)"]
 fn mixcol_hp_param() {
     mali_ref::assert_matches("deqp_mixcol_hp_param");
 }

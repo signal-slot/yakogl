@@ -57,6 +57,11 @@ const LOWERED: &[&str] = &[
     "pt_mul_vec4",
     "pt_mul_assign_vec3_float",
     "pt_mul_vec3_float",
+    /* plan #377 lower-mixprec2-g23 (mixprec2 G3): `mod` of highp varyings
+     * stays in the fp32 island, the `ffma`'s negation on `y` (nir_fs.rs
+     * `hp_mod`) */
+    "hp_mod_vec3",
+    "hp_mod_vec3_float",
 ];
 
 /// The references that compile with other words than Mesa's (hazards):
@@ -85,9 +90,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("hp_exp_vec3", ARITH),
     ("hp_log2_vec3", MIXED),
     ("hp_log_vec3", MIXED),
-    ("hp_mod_vec3", FORM),
-    /* past its varying load since plan #402's lower-mixprec5 */
-    ("hp_mod_vec3_float", FORM),
     ("hp_pow_vec3", ARITH),
     ("hp_sign_vec3", ARITH),
     ("hp_sin_vec2", MIXED),
@@ -223,14 +225,12 @@ fn hp_log_vec3() {
 
 /// `dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_fragment` (step HF2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_mod_vec3() {
     mali_ref::assert_matches("deqp_highpfs_hp_mod_vec3");
 }
 
 /// `dEQP-GLES2.functional.shaders.operator.common_functions.mod.highp_vec3_float_fragment` (step HF2).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn hp_mod_vec3_float() {
     mali_ref::assert_matches("deqp_highpfs_hp_mod_vec3_float");
 }
