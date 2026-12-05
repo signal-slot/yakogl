@@ -2124,11 +2124,17 @@ step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test
 # tests/pvr_eot_words_pin.rs the load and the end-of-tile words of every
 # layout. Every #[test] of each must pass (tests_as_declared).
 for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
-  es3_pvr_mrt_load pvr_eot_words_pin; do
+  es3_pvr_mrt_load pvr_eot_words_pin es3_pvr_srgb_int_mix es3_pvr_rgb10a2_mrt es3_mrt4_spill_pvr; do
   tests_row "$t"
   step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
     knobs_file_tests "$t" "$KNOBS_POWERVR_CONFIG"
 done
+# tests/es3_mrt4_budget_pvr.rs keeps one #[ignore]d defect pin (GL_RGBA32F is
+# not colour-renderable), which tests_as_declared refuses; its row is a plain
+# cargo test of the file with the knobs.
+tests_row es3_mrt4_budget_pvr
+step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_budget_pvr.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG" --test es3_mrt4_budget_pvr
 # The partial-render files of the same change declare tests under msaa-fbo
 # and under its absence, so no one feature set runs every declared test:
 # each runs with the knobs alone and with msaa-fbo beside them.
