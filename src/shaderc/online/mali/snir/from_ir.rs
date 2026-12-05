@@ -2459,7 +2459,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         location: i32,
         name: &'a str,
     ) -> Result<VarId, PassError> {
-        let ty = Type { base: BaseType::Float, vec: if cols > 1 { vec } else { vec.max(1) }, cols, array };
+        let ty = Type {
+            base: BaseType::Float,
+            vec: if cols > 1 { vec } else { vec.max(1) },
+            cols,
+            unsized_array: false,
+            array,
+        };
         Ok(self.b.sh.var_create(Var {
             mode,
             ty,

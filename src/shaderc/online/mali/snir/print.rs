@@ -1523,14 +1523,28 @@ fn print_intrinsic_var_comment(sh: &Shader, st: &mut State, i: InstrId) -> R {
 
 // ---- derefs ----
 
-/// `glsl_get_type_name` of the types [`Type`] holds.
-fn print_type_name(st: &mut State, t: Type) -> R {
+/// `glsl_get_type_name` of the types [`Type`] holds: the element's name,
+/// then `[n]` of an array, `[]` of an unsized one (`make_array_type`,
+/// glsl_types.c:531-535).
+fn print_type_name(sh: &Shader, st: &mut State, t: Type) -> R {
+    print_element_type_name(sh, st, t)?;
+    if t.unsized_array {
+        st.out.write_str("[]")?;
+    } else if t.array != 0 {
+        write!(st.out, "[{}]", t.array)?;
+    }
+    Ok(())
+}
+
+/// `glsl_get_type_name` of `glsl_without_array`.
+fn print_element_type_name(sh: &Shader, st: &mut State, t: Type) -> R {
     let (scalar, prefix) = match t.base {
         BaseType::Float => ("float", ""),
         BaseType::Float16 => ("float16_t", "f16"),
         BaseType::Int => ("int", "i"),
         BaseType::Uint => ("uint", "u"),
         BaseType::Bool => ("bool", "b"),
+        BaseType::Struct(s) => return st.out.write_str(sh.struct_name(s)).map_err(Into::into),
         BaseType::Sampler(s) => {
             let dim = SamplerType::dim_name(s.dim).ok_or(PrintError::Unsupported("a sampler dimension"))?;
             let prefix = match s.sampled {
@@ -1544,9 +1558,6 @@ fn print_type_name(st: &mut State, t: Type) -> R {
             }
             if s.shadow {
                 st.out.write_str("Shadow")?;
-            }
-            if t.array != 0 {
-                write!(st.out, "[{}]", t.array)?;
             }
             return Ok(());
         }
@@ -1563,21 +1574,19 @@ fn print_type_name(st: &mut State, t: Type) -> R {
     } else {
         write!(st.out, "{}vec{}", prefix, t.vec)?;
     }
-    if t.array != 0 {
-        write!(st.out, "[{}]", t.array)?;
-    }
     Ok(())
 }
 
-/// `print_deref_instr` (nir_print.c:1149-1213) for variable, array and
-/// array wildcard derefs (the forms ES 2 locals take).
+/// `print_deref_instr` (nir_print.c:1149-1213) for variable, array,
+/// array wildcard and structure member derefs (the forms ES 2 takes).
 fn print_deref(sh: &Shader, st: &mut State, i: InstrId) -> R {
     let Kind::Deref(dr) = sh.instr(i).kind else { return Ok(()) };
     print_def(sh, st, sh.instr(i).def)?;
     match dr.deref_type {
         DerefType::Var => st.out.write_str(" = deref_var &")?,
         DerefType::Array | DerefType::ArrayWildcard => st.out.write_str(" = deref_array &")?,
-        _ => return Err(PrintError::Unsupported("a deref other than of a variable or an array element")),
+        DerefType::Struct(_) => st.out.write_str(" = deref_struct &")?,
+        _ => return Err(PrintError::Unsupported("a deref other than of a variable, an array element or a member")),
     }
     print_deref_link(sh, st, i, false)?;
     st.out.write_str(" (")?;
@@ -1590,26 +1599,28 @@ fn print_deref(sh: &Shader, st: &mut State, i: InstrId) -> R {
     let var = sh.var(dr.var);
     st.out.write_str(["", " highp", " mediump", " lowp"][var.precision as usize & 3])?;
     st.out.write_str(" ")?;
-    print_type_name(st, dr.ty)?;
+    print_type_name(sh, st, dr.ty)?;
     st.out.write_str(")")?;
-    if matches!(dr.deref_type, DerefType::Array | DerefType::ArrayWildcard) {
+    if dr.deref_type != DerefType::Var {
         st.out.write_str("  // &")?;
         print_deref_link(sh, st, i, true)?;
     }
     Ok(())
 }
 
-/// `print_deref_link` (nir_print.c:1093-1147) for variable, array and
-/// array wildcard derefs.
+/// `print_deref_link` (nir_print.c:1067-1147) for variable, array, array
+/// wildcard and structure member derefs.
 fn print_deref_link(sh: &Shader, st: &mut State, i: InstrId, whole_chain: bool) -> R {
     let Kind::Deref(dr) = sh.instr(i).kind else { return Ok(()) };
     if dr.deref_type == DerefType::Var {
         return print_var_name(sh, st, dr.var);
     }
     let parent = sh.instr_src(i, 0);
-    /* An array deref's parent is a deref, never a cast here: the parent
-     * is a pointer only when the chain is not printed whole. */
-    let need_deref = !whole_chain;
+    /* A deref's parent is a deref, never a cast here: the parent is a
+     * pointer only when the chain is not printed whole. A member is
+     * written `->` of a pointer, `.` else, with no `(*...)`. */
+    let is_parent_pointer = !whole_chain;
+    let need_deref = is_parent_pointer && !matches!(dr.deref_type, DerefType::Struct(_));
     if need_deref {
         st.out.write_str("(*")?;
     }
@@ -1623,6 +1634,15 @@ fn print_deref_link(sh: &Shader, st: &mut State, i: InstrId, whole_chain: bool) 
     }
     if dr.deref_type == DerefType::ArrayWildcard {
         return st.out.write_str("[*]").map_err(Into::into);
+    }
+    if let DerefType::Struct(index) = dr.deref_type {
+        let pdr = sh.instr(sh.def_instr(sh.src_def(parent))).kind;
+        let Kind::Deref(super::Deref { ty: Type { base: BaseType::Struct(s), .. }, .. }) = pdr else {
+            return Err(PrintError::Unsupported("a member deref of other than a structure"));
+        };
+        let (name, _) = sh.struct_field(s, index).ok_or(PrintError::Unsupported("a member the structure has not"))?;
+        write!(st.out, "{}{}", if is_parent_pointer { "->" } else { "." }, name)?;
+        return Ok(());
     }
     let index = sh.instr_src(i, 1);
     let idx_def = sh.src_def(index);
@@ -1742,7 +1762,7 @@ fn print_local_var_decl(sh: &Shader, st: &mut State, v: VarId) -> R {
     let var = sh.var(v);
     st.out.write_str("decl_var  INTERP_MODE_NONE none ")?;
     st.out.write_str(["", "highp ", "mediump ", "lowp "][var.precision as usize & 3])?;
-    print_type_name(st, var.ty)?;
+    print_type_name(sh, st, var.ty)?;
     st.out.write_str(" ")?;
     print_var_name(sh, st, v)?;
     st.out.write_str("\n")?;

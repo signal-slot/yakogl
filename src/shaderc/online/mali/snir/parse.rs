@@ -8,8 +8,11 @@
 //! passes, after the header of a whole shader's print (skipped): the
 //! `decl_var` lines of the variables, the impl's body with
 //! `if`s, loops, `break` and `continue`, and instructions of the kinds
-//! ALU, `load_const`, `undefined`, phi, intrinsic, texture and `deref_var`,
-//! an ALU instruction's `fp_math_ctrl` comment too. A phi's sources are
+//! ALU, `load_const`, `undefined`, phi, intrinsic, texture, `deref_var`,
+//! `deref_array` and `deref_struct`, an ALU instruction's `fp_math_ctrl`
+//! comment too. A type is a built-in one, a structure (by its name, with
+//! the fields its `deref_struct` lines name) or an array of one, sized
+//! or not. A phi's sources are
 //! added when the whole body is read (a loop header's come from later
 //! blocks). A texture instruction's fields that `print_tex_instr` does
 //! not write are read as `nir_tex_instr_create` leaves them, but
@@ -614,21 +617,11 @@ fn sampler_type(s: &str) -> Option<SamplerType> {
     Some(SamplerType { dim, array, shadow, sampled })
 }
 
-/// A GLSL type name as `glsl_get_type_name` writes it.
-fn glsl_type(s: &str) -> Rd<Type> {
-    /* a printed `type#n` is Mesa's rename of a shared type name (the
-     * uniform block's interface, `vec4[2]#0 uniform_0`) */
-    let s = s.split('#').next().unwrap_or(s);
-    /* `T[n]` (glsl_get_type_name); `T[]` is an unsized array, which
-     * the core's Type cannot hold (its `array` 0 is "not an array") */
-    let (s, array) = match s.find('[') {
-        Some(k) if &s[k..] == "[]" => return unread("an unsized array type (the core's Type has none)"),
-        Some(k) if s[k + 1..].contains('[') => return unread("an array of arrays"),
-        Some(k) => (&s[..k], num(&s[k + 1..s.len() - 1], "an array type of other than a constant length")?),
-        None => (s, 0),
-    };
-    let scalar = |base| Type { base, vec: 1, cols: 1, array };
-    let t = match s {
+/// The type a built-in type's name names (builtin_types.py), without an
+/// array; `None` for a name that is no built-in type's the reader reads.
+fn builtin_type(s: &str) -> Rd<Option<Type>> {
+    let scalar = |base| Some(Type::vec(base, 1));
+    Ok(match s {
         "float" => scalar(BaseType::Float),
         "float16_t" => scalar(BaseType::Float16),
         "int" => scalar(BaseType::Int),
@@ -636,32 +629,77 @@ fn glsl_type(s: &str) -> Rd<Type> {
         "bool" => scalar(BaseType::Bool),
         _ if sampler_type(s).is_some() => scalar(BaseType::Sampler(sampler_type(s).unwrap())),
         _ => {
-            let (base, rest) = if let Some(r) = s.strip_prefix("f16vec") {
-                (BaseType::Float16, r)
-            } else if let Some(r) = s.strip_prefix("ivec") {
-                (BaseType::Int, r)
-            } else if let Some(r) = s.strip_prefix("uvec") {
-                (BaseType::Uint, r)
-            } else if let Some(r) = s.strip_prefix("bvec") {
-                (BaseType::Bool, r)
-            } else if let Some(r) = s.strip_prefix("vec") {
-                (BaseType::Float, r)
-            } else if let Some(r) = s.strip_prefix("f16mat") {
+            /* `<prefix><n>`, `<prefix><n>x<m>` of a matrix: one digit,
+             * as builtin_types.py names them */
+            let tail_is_size = |r: &str| r.bytes().next().is_some_and(|c| c.is_ascii_digit());
+            let vector = [
+                ("f16vec", BaseType::Float16),
+                ("ivec", BaseType::Int),
+                ("uvec", BaseType::Uint),
+                ("bvec", BaseType::Bool),
+                ("vec", BaseType::Float),
+            ];
+            if let Some((r, base)) = vector.iter().find_map(|&(p, b)| s.strip_prefix(p).map(|r| (r, b))) {
+                if !tail_is_size(r) {
+                    return Ok(None);
+                }
+                return Ok(Some(Type::vec(base, num(r, "a vector type")?)));
+            }
+            let matrix = [("f16mat", BaseType::Float16), ("mat", BaseType::Float)];
+            if let Some((r, base)) = matrix.iter().find_map(|&(p, b)| s.strip_prefix(p).map(|r| (r, b))) {
+                if !tail_is_size(r) {
+                    return Ok(None);
+                }
                 let n: u8 = num(r, "a matrix type of other than n by n")?;
-                return Ok(Type { base: BaseType::Float16, vec: n, cols: n, array });
-            } else if let Some(r) = s.strip_prefix("mat") {
-                let n: u8 = num(r, "a matrix type of other than n by n")?;
-                return Ok(Type { base: BaseType::Float, vec: n, cols: n, array });
-            } else if BUILTIN_TYPE_PREFIXES.iter().any(|p| s.starts_with(p)) {
+                return Ok(Some(Type { base, vec: n, cols: n, unsized_array: false, array: 0 }));
+            }
+            if BUILTIN_TYPE_PREFIXES.iter().any(|p| s.starts_with(p)) {
                 return Err(format!("the GLSL type `{s}`"));
-            } else {
-                /* any other name is a structure's (or an interface's) */
-                return unread("a structure type (the core's Type has none)");
-            };
-            Type { base, vec: num(rest, "a vector type")?, cols: 1, array }
+            }
+            None
         }
-    };
-    Ok(t)
+    })
+}
+
+impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
+    /// A GLSL type name as `glsl_get_type_name` writes it: a built-in
+    /// type's, or a structure's, and `[n]` of an array of one, `[]` of an
+    /// unsized array (`make_array_type`, glsl_types.c:511-540). A name
+    /// that is no built-in type's is a structure's (`glsl_struct_type`;
+    /// GLSL gives a structure no built-in type's name): the shader's
+    /// structure of that name, made at the first mention. Its fields are
+    /// what the `deref_struct` lines name ([`super::StructEntry`]).
+    fn glsl_type(&mut self, s: &'static str) -> Rd<Type> {
+        /* a printed `type#n` is Mesa's rename of a shared type name (the
+         * uniform block's interface, `vec4[2]#0 uniform_0`, get_name,
+         * nir_print.c:556-588) */
+        let (s, renamed) = match s.split_once('#') {
+            Some((s, _)) => (s, true),
+            None => (s, false),
+        };
+        let (elem, array, unsized_array) = match s.find('[') {
+            Some(k) if s[k + 1..].contains('[') => return unread("an array of arrays"),
+            Some(k) if &s[k..] == "[]" => (&s[..k], 0, true),
+            Some(k) => (&s[..k], num(&s[k + 1..s.len() - 1], "an array type of other than a constant length")?, false),
+            None => (s, 0, false),
+        };
+        let t = match builtin_type(elem)? {
+            Some(t) => t,
+            None => {
+                /* two structure types of one name print the second
+                 * `name#n`; the reader keys them by their name */
+                if renamed {
+                    return unread("a structure type the print renames (`#n`)");
+                }
+                let id = match self.sh.struct_by_name(elem) {
+                    Some(id) => id,
+                    None => self.sh.struct_create(elem).map_err(built)?,
+                };
+                Type::structure(id)
+            }
+        };
+        Ok(Type { unsized_array, array, ..t })
+    }
 }
 
 /// A location as `get_location_str` writes it for a vertex or fragment
@@ -774,7 +812,12 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
         if precision != 0 {
             w = words.next().unwrap_or("");
         }
-        let ty = glsl_type(w)?;
+        let ty = self.glsl_type(w)?;
+        /* a block's variable has its interface's type (GLSL_TYPE_INTERFACE),
+         * which the core does not hold */
+        if m == mode::MEM_UBO && ty.holds_struct() {
+            return unread("a block's interface type");
+        }
         let Some(name) = words.next() else { return unread("a variable declaration without a name") };
         /* A printed `name#n` is Mesa's rename of a shared name: the
          * variable keeps `name`, the print's uses name it `name#n`. */
@@ -821,6 +864,33 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             .map_err(built)?;
         self.vars.push((printed_name, v));
         Ok(())
+    }
+
+    /// `deref_struct &%p->field (<modes>[ <precision>] <type>)` after its
+    /// `&%` (print_deref_instr, nir_print.c:1149-1213; the link
+    /// print_deref_link writes, :1117-1124). The field is the parent
+    /// structure's of that name; one the print names first is added to
+    /// the structure with the printed type, at the next index.
+    fn deref_struct(&mut self, r: &'static str) -> Rd<InstrId> {
+        let Some((p, r)) = r.split_once("->") else { return unread("a `deref_struct` line") };
+        let parent = self.def(num(p, "a `deref_struct` parent")?)?;
+        let Some((field, r)) = r.split_once(' ') else { return unread("a `deref_struct` line") };
+        let (inner, _) = paren(r)?;
+        let ty = self.glsl_type(inner.rsplit(' ').next().unwrap_or(""))?;
+        let pi = self.sh.def_instr(parent);
+        let s = match self.sh.instr(pi).kind {
+            Kind::Deref(d) if d.ty.is_struct() => match d.ty.base {
+                BaseType::Struct(s) => s,
+                _ => unreachable!("is_struct holds of a structure"),
+            },
+            _ => return unread("a `deref_struct` of other than a structure"),
+        };
+        let index = match self.sh.struct_field_index(s, field) {
+            Some(k) if self.sh.struct_field(s, k).map(|f| f.1) == Some(ty) => k,
+            Some(_) => return unread("a structure field the print gives two types"),
+            None => self.sh.struct_field_add(s, field, ty).map_err(built)?,
+        };
+        self.sh.deref_struct_create(parent, index).map_err(built)
     }
 
     /// The variable the print names `name`. `get_name` (nir_print.c:
@@ -984,6 +1054,8 @@ impl<'s, 'r, 'a> Reader<'s, 'r, 'a> {
             let name = r.split(' ').next().unwrap_or("");
             let v = self.var_by_name(name)?;
             self.sh.deref_var_create(v).map_err(built)?
+        } else if let Some(r) = rest.strip_prefix("deref_struct &%") {
+            self.deref_struct(r)?
         } else if rest.starts_with("deref_") {
             let kind = rest.split(' ').next().unwrap_or(rest);
             return Err(format!("a `{kind}` instruction"));
@@ -1825,30 +1897,99 @@ impl main {
     );
 }
 
-/// What the core's [`Type`] cannot hold stops the reader by its name: a
-/// structure (deqp_uniarray_struct's `structType`) and an unsized array
-/// (the `vec4[] gl_TexCoord` of deqp_colourpair_rnd_vs_vecop_fs_uniform's
-/// fragment shader); a built-in type it does not read by the type's name.
+/// Structures and unsized arrays read back as Mesa printed them: a
+/// structure in a structure, an array of structures and a member of its
+/// element, a field of an array type, a local array of structures, and
+/// an unsized array's declaration. The lines are cut from the `ssa`
+/// prints of deqp_fcf2c_nested_float_vec4_fs (`u_var`, with a constant
+/// index for the run-time one), deqp_t3gap_vsunif_nested_struct_array_dynidx
+/// (`s`) and deqp_colourpair_rnd_vs_vecop_fs_uniform (`gl_TexCoord`).
+/// Each field takes the next index of its structure where the print
+/// first names it.
 #[test]
-fn types_the_core_cannot_hold_are_named() {
-    for (decl, want) in [
-        (
-            "decl_var uniform INTERP_MODE_NONE none structType u_var (~0, 0, 0)",
-            "a structure type (the core's Type has none)",
-        ),
-        (
-            "decl_var shader_in INTERP_MODE_NONE none vec4[] gl_TexCoord (VARYING_SLOT_TEX0.xyzw, 0, 0)",
-            "an unsized array type (the core's Type has none)",
-        ),
-        ("decl_var uniform INTERP_MODE_NONE none dvec4 u (~0, 0, 0)", "the GLSL type `dvec4`"),
-    ] {
+fn structures_and_unsized_arrays_read_back() {
+    const TEXT: &str = "decl_var uniform INTERP_MODE_NONE none structType u_var (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_coords (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4[] gl_TexCoord (VARYING_SLOT_TEX0.xyzw, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none S[2] s
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    32     %1 = deref_var &u_var (uniform structType)
+    32     %2 = deref_struct &%1->m1 (uniform subStructType)  // &u_var.m1
+    32     %3 = deref_struct &%2->ms2 (uniform subSubStructType[2])  // &u_var.m1.ms2
+    32     %4 = deref_array &(*%3)[1] (uniform subSubStructType)  // &u_var.m1.ms2[1]
+    32     %5 = deref_struct &%4->mss0 (uniform float)  // &u_var.m1.ms2[1].mss0
+    32     %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &s (function_temp S[2])
+    32     %8 = deref_array &(*%7)[1] (function_temp S)  // &s[1]
+    32     %9 = deref_struct &%8->b (function_temp T[3])  // &s[1].b
+    32    %10 = deref_array &(*%9)[1] (function_temp T)  // &s[1].b[1]
+    32    %11 = deref_struct &%10->a (function_temp float)  // &s[1].b[1].a
+                @store_deref (%11, %6) (wrmask=x, access=none)
+    32    %12 = deref_struct &%8->a (function_temp float)  // &s[1].a
+                @store_deref (%12, %6) (wrmask=x, access=none)
+                // succs: b1
+    block b1:
+}
+";
+    let mut buf = std::vec![0u8; 1 << 16];
+    let arena = Arena::new(&mut buf);
+    let mut sh = shader(&arena, Stage::Vertex, TEXT);
+    let st = |name| sh.struct_by_name(name).unwrap_or_else(|| panic!("a structure `{name}`"));
+    assert_eq!(sh.var(VarId(0)).ty, Type::structure(st("structType")));
+    let gl_tex_coord = sh.var(VarId(2)).ty;
+    assert!(gl_tex_coord.is_unsized_array() && gl_tex_coord.without_array() == Type::vec(BaseType::Float, 4));
+    let s = sh.var(VarId(3)).ty;
+    assert_eq!((s.without_array(), s.array), (Type::structure(st("S")), 2));
+    /* `S` is named `b` first, then `a`; `T` only `a` */
+    assert_eq!(sh.struct_field(st("S"), 0).map(|f| f.0), Some("b"));
+    assert_eq!(sh.struct_field(st("S"), 1), Some(("a", Type::vec(BaseType::Float, 1))));
+    assert_eq!(sh.struct_field(st("T"), 1), None);
+    let ms2 = sh.struct_field(st("subStructType"), 0).unwrap().1;
+    assert_eq!((ms2.without_array(), ms2.array), (Type::structure(st("subSubStructType")), 2));
+    assert_eq!(printed(&mut sh), impl_of(TEXT));
+}
+
+/// What the reader does not read stops it by its name: a built-in type
+/// the core does not hold, a block's interface type, a structure field
+/// the print gives two types, a member of other than a structure.
+#[test]
+fn types_the_reader_does_not_read_are_named() {
+    let read = |decl: &str, body: &str| {
         let text: &'static str = std::boxed::Box::leak(
-            std::format!("shader: MESA_SHADER_FRAGMENT\n{decl}\ndecl_function main () (entrypoint)\n").into_boxed_str(),
+            std::format!(
+                "shader: MESA_SHADER_FRAGMENT\n{decl}\ndecl_function main () (entrypoint)\n\nimpl main {{\n    block b0:  // preds:\n{body}               // succs: b1\n    block b1:\n}}\n"
+            )
+            .into_boxed_str(),
         );
         let mut buf = std::vec![0u8; 1 << 16];
         let arena = Arena::new(&mut buf);
-        assert_eq!(try_shader(&arena, Stage::Fragment, text).err().as_deref(), Some(want));
+        try_shader(&arena, Stage::Fragment, text).err()
+    };
+    let u = "decl_var uniform INTERP_MODE_NONE none structType u_var (~0, 0, 0)";
+    for (decl, body, want) in [
+        ("decl_var uniform INTERP_MODE_NONE none dvec4 u (~0, 0, 0)", "", "the GLSL type `dvec4`"),
+        ("decl_var ubo INTERP_MODE_NONE none Block b (0, 0, 0)", "", "a block's interface type"),
+        (
+            u,
+            "    32    %0 = deref_var &u_var (uniform structType)
+    32    %1 = deref_struct &%0->m0 (uniform float)  // &u_var.m0
+    32    %2 = deref_struct &%0->m0 (uniform vec4)  // &u_var.m0
+",
+            "a structure field the print gives two types",
+        ),
+        (
+            "decl_var uniform INTERP_MODE_NONE none structType[2] u_var (~0, 0, 0)",
+            "    32    %0 = deref_var &u_var (uniform structType[2])
+    32    %1 = deref_struct &%0->m0 (uniform float)  // &u_var.m0
+",
+            "a `deref_struct` of other than a structure",
+        ),
+    ] {
+        assert_eq!(read(decl, body).as_deref(), Some(want), "{decl}");
     }
+    assert_eq!(read(u, ""), None);
 }
 
 /// The IO declarations of matrix varyings as Mesa prints them (`decl_var`

@@ -1046,7 +1046,7 @@ fn the_printer_writes_function_temporaries_and_a_matrix_column() {
     let mut sh = Shader::new(&arena, Stage::Vertex).unwrap();
     let var = |mode, base, vec, cols, precision, name| Var {
         mode,
-        ty: Type { base, vec, cols, array: 0 },
+        ty: Type { base, vec, cols, unsized_array: false, array: 0 },
         precision,
         location: -1,
         location_frac: 0,
