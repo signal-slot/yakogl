@@ -25,9 +25,11 @@
 //! `load_ubo`s of one block become one at the first bit size the
 //! callback takes (`vectorize_loads`, :993-1114, with `nir_extract_bits`,
 //! which unpacks 16-bit parts of a 32- or 64-bit load and packs two
-//! 16-bit parts into a 32-bit one). Refused by name: a pair of stores
-//! (`vectorize_stores`), a pair with a load of a predecessor block (the
-//! speculation and robustness checks), access flags, and two groups of
+//! 16-bit parts into a 32-bit one). A load of the predecessors (the last
+//! load of the block before a loop, or the one all predecessors agree on)
+//! takes part, with `check_for_robustness` when it is the high one.
+//! Refused by name: a pair of stores (`vectorize_stores`), access flags,
+//! and two groups of
 //! one block that both combine (their order is Mesa's hash table's). UBO loads alias nothing, so the aliasing check
 //! never stops a pair here.
 //!
@@ -39,9 +41,16 @@
 
 use super::super::MaliError;
 use super::nir_builder::extract_bits;
+use super::opt_sink::intrinsic_can_reorder;
 use super::{
-    metadata, BlockId, Builder, Cursor, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader,
+    metadata, BlockId, Builder, CfId, CfKind, Cursor, DefId, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
+    Shader,
 };
+
+/// `ACCESS_CAN_REORDER` and `ACCESS_CAN_SPECULATE` (shader_enums.h:1144,
+/// :1188).
+const ACCESS_CAN_REORDER: i32 = 1 << 6;
+const ACCESS_CAN_SPECULATE: i32 = 1 << 12;
 
 const PASS: &str = "nir_opt_load_store_vectorize";
 
@@ -423,6 +432,12 @@ fn vectorize_sorted_entries(sh: &mut Shader, slots: &mut [Option<Entry>]) -> R<b
 /// and an entry of a predecessor block (the robustness and speculation
 /// checks, :1479-1486, :1525-1530).
 fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, second: &Entry) -> R<Option<Entry>> {
+    /* can_vectorize (:1466-1513): panfrost's bounds_checked_modes is
+     * empty, so an entry of the predecessors pairs only with one that can
+     * speculate (:1479-1486). */
+    if first.index == -1 && !instr_can_speculate(sh, second.instr)? {
+        return Ok(None);
+    }
     let Some(new_bit_size) = new_bit_size(sh, low, high) else {
         return Ok(None);
     };
@@ -434,14 +449,78 @@ fn try_vectorize(sh: &mut Shader, low: &Entry, high: &Entry, first: &Entry, seco
         /* ACCESS_KEEP_SCALAR and ACCESS_VOLATILE stop it (:1469-1491) */
         return refused("a load with access flags the callback lets it combine");
     }
-    if first.index < 0 || second.index < 0 {
-        return refused("a load combined with a predecessor block's (the robustness checks are not ported)");
-    }
+    /* get_offset_diff (:1381-1389) */
     let diff = (high.offset - low.offset) as u32;
+    /* No robust mode here: only a high entry from the predecessors, which
+     * hoists the low load, needs the check (:1523-1527). */
+    if high.index == -1 && check_for_robustness(sh, low, diff as u64)? {
+        return Ok(None);
+    }
     let new_size = (diff * 8 + high.num_components * high.bit_size).max(low.num_components * low.bit_size);
     /* calc_new_num_components (:855-872) */
     let new_num_components = round_up_components((new_size / new_bit_size).max(1));
     vectorize_loads(sh, low, high, first, second, (new_bit_size, new_num_components), diff * 8).map(Some)
+}
+
+/// `nir_instr_can_speculate` (nir.c:2958-2993) of an access here (an
+/// intrinsic with an access index).
+fn instr_can_speculate(sh: &Shader, i: InstrId) -> R<bool> {
+    if !intrinsic_can_reorder(sh, i)? {
+        return Ok(false);
+    }
+    Ok(match sh.index(i, NirIndex::Access) {
+        Some(access) => access & ACCESS_CAN_SPECULATE != 0,
+        None => true,
+    })
+}
+
+/// `calc_gcd` (:1390-1399), with its `int` temporary.
+fn calc_gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let tmp_a = a as i32;
+        a = b;
+        b = (tmp_a as i64 as u64) % b;
+    }
+    a
+}
+
+/// `addition_wraps` (:1407-1412).
+fn addition_wraps(a: u64, b: u64, bits: u32) -> bool {
+    let mask = if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
+    (a.wrapping_add(b) & mask) < (a & mask)
+}
+
+/// `check_for_robustness` (:1414-1452): whether the low access's offset
+/// plus `high_offset` could wrap around, from the alignment, then from
+/// the strides of the offset's terms.
+fn check_for_robustness(sh: &Shader, low: &Entry, high_offset: u64) -> R<bool> {
+    let align_mul = low.align_mul as u64;
+    let max_low = (u64::MAX / align_mul * align_mul).wrapping_add(low.align_offset as u64);
+    if !addition_wraps(max_low, high_offset, 64) {
+        return Ok(false);
+    }
+    /* base_src is set for both intrinsics here (:1433-1434) */
+    let mut stride = 0u64;
+    for t in &low.terms[..low.nterms] {
+        let lsb_zero = num_lsb_zero(sh, t.def, t.comp)?;
+        if lsb_zero != 64 {
+            stride = calc_gcd(t.mul << lsb_zero, stride);
+        }
+    }
+    let base_src = info_base_src(sh, low.instr);
+    let addition_bits = sh.def(sh.src_def(sh.instr_src(low.instr, base_src))).bits as u32;
+    let mut max_low = low.offset as u64;
+    if stride != 0 {
+        let mask = if addition_bits >= 64 { u64::MAX } else { (1u64 << addition_bits) - 1 };
+        max_low = (mask / stride * stride).wrapping_add((low.offset as u64) % stride);
+    }
+    Ok(addition_wraps(max_low, high_offset, addition_bits))
+}
+
+/// The base (offset) source of an access here (`info->base_src`).
+fn info_base_src(sh: &Shader, i: InstrId) -> u32 {
+    let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return 0 };
+    info(op).map_or(0, |x| x.2 as u32)
 }
 
 /// Whether `a` is `b` or before it in program order (`hoist_base_addr`'s
@@ -580,7 +659,6 @@ const MAX_ENTRIES: usize = 256;
 /// (bifrost_nir.c:298-310): the alignment of each access updated; refused
 /// when two accesses would be combined.
 pub fn opt_load_store_vectorize(sh: &mut Shader) -> R<bool> {
-    sh.flat_ifs(PASS)?;
     sh.index_blocks();
     let mut nblocks = 0;
     let mut b = sh.start_block();
@@ -605,19 +683,43 @@ pub fn opt_load_store_vectorize(sh: &mut Shader) -> R<bool> {
 fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 2]]) -> R<bool> {
     let mut entries = [None::<Entry>; MAX_ENTRIES];
     let mut n = 0;
-    /* add_entries_from_predecessor: the predecessors' last load, if they
-     * all have the same one */
+    /* add_entries_from_predecessor (:1871-1920) */
+    let parent = sh.cf(sh.block(block).cf).parent;
+    let lp = if !parent.is_none()
+        && matches!(sh.cf(parent).kind, CfKind::Loop { .. })
+        && sh.cf_tree_first(parent) == block
+    {
+        parent
+    } else {
+        CfId::NONE
+    };
     for mode in [MODE_UBO, MODE_GLOBAL] {
         let mut entry: Option<InstrId> = None;
-        let mut first = true;
-        for &p in sh.block_preds(block) {
-            let pe = last[sh.block(p).index as usize][mode];
-            if !first && entry != pe {
-                entry = None;
-                break;
+        if !lp.is_none() {
+            /* A loop header: the last entry of the preheader, unless it
+             * may not be reordered and a store in the loop could reach it
+             * by the back edge. */
+            let preheader = super::opt_loop::block_cf_tree_prev(sh, block);
+            entry = last[sh.block(preheader).index as usize][mode];
+            if let Some(i) = entry {
+                let can_reorder = sh.index(i, NirIndex::Access).unwrap_or(0) & ACCESS_CAN_REORDER != 0
+                    || intrinsic_can_reorder(sh, i)?;
+                if !can_reorder && sh.loop_has_back_edge(lp) {
+                    entry = None;
+                }
             }
-            entry = pe;
-            first = false;
+        } else {
+            /* the predecessors' last load, if they all have the same one */
+            let mut first = true;
+            for &p in sh.block_preds(block) {
+                let pe = last[sh.block(p).index as usize][mode];
+                if !first && entry != pe {
+                    entry = None;
+                    break;
+                }
+                entry = pe;
+                first = false;
+            }
         }
         if let Some(i) = entry {
             if let Some(e) = create_entry(sh, i, -1)? {
@@ -626,6 +728,10 @@ fn process_block(sh: &mut Shader, block: BlockId, last: &mut [[Option<InstrId>; 
             }
         }
     }
+    /* handle_barrier (:1773-1838): of its intrinsics only demote and
+     * demote_if are in the table; they release (the stores before them
+     * pair apart, and a store pair is refused) and do not acquire, so the
+     * loads here do not see them. */
     let mut index = 0;
     for i in sh.block_instrs(block) {
         index += 1;
@@ -1180,6 +1286,67 @@ impl main {
                 @blend_pan (%18, %20, %19) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
                 // succs: b1
     block b1:
+}
+";
+    /// A UBO load before a loop and one at the next word in the loop's
+    /// header: the header takes the preheader's last load as an entry
+    /// (`add_entries_from_predecessor`, :1871-1920; the load may be
+    /// reordered), but the pair needs the second load to speculate
+    /// (`can_vectorize`, :1479-1486; panfrost checks no bounds), which a
+    /// load without `ACCESS_CAN_SPECULATE` may not. Only the alignments
+    /// change. Traced by hand through Mesa 26.2.1's source.
+    #[test]
+    fn a_load_in_a_loop_does_not_join_the_one_before_it() {
+        check(Stage::Fragment, LOOP_BEFORE, Some(LOOP_AFTER), &mut opt_load_store_vectorize);
+    }
+
+    const LOOP_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000004)
+    32    %2 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=4, align_offset=0, range_base=0, range=8)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %3 = @load_ubo (%0 (0x0), %1 (0x4)) (access=none, align_mul=4, align_offset=0, range_base=0, range=8)
+        1     %4 = flt %2, %3
+                   // succs: b2 b3
+        if %4 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3, succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+";
+
+    const LOOP_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000004)
+    32    %2 = @load_ubo (%0 (0x0), %0 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=8)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %3 = @load_ubo (%0 (0x0), %1 (0x4)) (access=none, align_mul=1073741824, align_offset=4, range_base=0, range=8)
+        1     %4 = flt %2, %3
+                   // succs: b2 b3
+        if %4 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3, succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
 }
 ";
 }

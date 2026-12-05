@@ -311,21 +311,10 @@ pub fn opt_sink(sh: &mut Shader, options: u32) -> R<bool> {
             }
             i = prev;
         }
-        block = block_cf_tree_prev(sh, block);
+        block = super::opt_loop::block_cf_tree_prev(sh, block);
     }
     sh.progress(true, metadata::CONTROL_FLOW);
     Ok(progress)
-}
-
-/// `nir_block_cf_tree_prev`: the block before `b` in program order.
-fn block_cf_tree_prev(sh: &Shader, b: BlockId) -> BlockId {
-    let mut prev = BlockId::NONE;
-    let mut x = sh.start_block();
-    while !x.is_none() && x != b {
-        prev = x;
-        x = sh.block_cf_tree_next(x);
-    }
-    prev
 }
 
 #[cfg(test)]
