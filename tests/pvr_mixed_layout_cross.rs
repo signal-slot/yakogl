@@ -19,7 +19,10 @@
 //!   `shc_blend_key_is_mixed(k)` holds;
 //! - (c) when `shc_mixed_layout(t)` is `None`, `layout` has no end-of-tile
 //!   program for the list's spill (`LayoutError::NoProgram`): the key
-//!   refuses exactly the lists the emit has no program for;
+//!   refuses exactly the lists the emit has no program for, which since the
+//!   budget lift (inv-mrt4-budget step 4, plan #325 item mrt4-budget-lift)
+//!   is none: four-target lists that spill have their layout too
+//!   (`eot4_tb`, `eot4_tb2`, `eot4_tb3`);
 //! - (d) `shc_blend_key_mixed` is `Some` exactly when the list has two or
 //!   more targets, is not one class or layout repeated (RGB10_A2's own key
 //!   repeated is a mix), and has a layout.
@@ -43,6 +46,7 @@ struct Seen {
     spilled: usize,
     mixed_keys: usize,
     refused_mixes: usize,
+    four_spills: usize,
 }
 
 fn check(fmts: &[u8], keys: &[u32], seen: &mut Seen) {
@@ -71,6 +75,7 @@ fn check(fmts: &[u8], keys: &[u32], seen: &mut Seen) {
         for &s in &m.start[keys.len()..] {
             assert_eq!(s, 0, "{ctx}: unused start");
         }
+        seen.four_spills += usize::from(m.spilled != 0 && keys.len() == 4);
         let regs_only = (m.spilled == 0).then_some((m.start, m.span));
         assert_eq!(shc_mixed_out_layout(keys), regs_only, "{ctx}: the register-only layout");
     }
@@ -123,10 +128,12 @@ fn mixed_functions_agree_with_mrt_layout_for_every_format_list() {
     let mut seen = Seen::default();
     walk(&formats, &mut Vec::new(), &mut Vec::new(), &mut seen);
     let n = formats.len();
-    assert_eq!(seen.lists, n + n * n + n * n * n);
-    // Every branch ran: every list places, some of them with a spill, some
-    // become mixed keys. No list of up to three targets is without a program
-    // for its spill (`eot2_tb1`, `eot3_tb`, `eot3_tb12`).
+    assert_eq!(seen.lists, n + n * n + n * n * n + n * n * n * n);
+    // Every branch ran: every list places, some of them with a spill (four
+    // targets among them since the budget lift), some become mixed keys. No
+    // list is without a program for its spill (`eot2_tb1`, `eot3_tb`,
+    // `eot3_tb12`, `eot4_tb`, `eot4_tb2`, `eot4_tb3`).
+    assert!(seen.four_spills > 0, "no four-target spill");
     assert_eq!(seen.placed, seen.lists, "a list without a layout");
     assert!(seen.spilled > 0, "no list spilled");
     assert!(seen.mixed_keys > 0, "no mixed key");
