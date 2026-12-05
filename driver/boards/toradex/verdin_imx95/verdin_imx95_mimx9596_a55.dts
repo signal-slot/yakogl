@@ -22,10 +22,14 @@
  *   loaded at 0xd0000000, the address of the pin's imx95_evk A55 board and
  *   of its U-Boot "go" route, clear of the U-Boot environment's load
  *   addresses (0x90400000 to 0x9c800000 and the ramdisk above it) and of
- *   U-Boot itself, which relocates below 4 GiB. 256 MiB, as the
- *   NanoPC-T6's window: the GL image with the Mali OSAL's .noinit carve-out
- *   (zephyr/Kconfig, YAKOGL_MALI_CARVEOUT_BYTES) needs about 81 MiB. Below
- *   4 GiB on every module size.
+ *   U-Boot itself, which relocates to the top of the first bank, below
+ *   4 GiB (U-Boot arch/arm/mach-imx/imx9/scmi/soc.c, get_effective_memsize:
+ *   "We will relocate u-boot to Top of dram1"). 512 MiB, ending at
+ *   0xf0000000: the largest image, glmark2 with its 96 MiB heap and the
+ *   Mali OSAL's .noinit carve-out (zephyr/Kconfig,
+ *   YAKOGL_MALI_CARVEOUT_BYTES; 104.6 MiB there), needs 259 MiB and did not
+ *   fit the 256 MiB this node had (issue #25233). The 256 MiB above the
+ *   window, up to 4 GiB, are U-Boot's. Below 4 GiB on every module size.
  * - GPU: the Mali-G310 node as Linux's imx95.dtsi has it (gpu@4d900000).
  *   Nothing in Zephyr drives it: the Mali OSAL reads its register block
  *   from here (driver/zephyr/lib/board/verdin_imx95/verdin_imx95_mali.c).
@@ -93,7 +97,7 @@
 	};
 
 	dram: memory@d0000000 {
-		reg = <0xd0000000 DT_SIZE_M(256)>;
+		reg = <0xd0000000 DT_SIZE_M(512)>;
 	};
 
 	/* Linux imx95.dtsi: "nxp,imx95-mali", "arm,mali-valhall-csf";

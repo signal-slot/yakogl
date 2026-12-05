@@ -606,8 +606,8 @@ imx95)
     # the board and refuses another
     NB_MMC=0:2; MMC_PART=/dev/mmcblk0p2
     # driver/boards/toradex/verdin_imx95/verdin_imx95_mimx9596_a55.dts
-    # zephyr,sram (&dram): 256 MiB at 0xd0000000, the link, load and go address
-    YAKO_ADDR=0xd0000000; LOAD_END=0xe0000000
+    # zephyr,sram (&dram): 512 MiB at 0xd0000000, the link, load and go address
+    YAKO_ADDR=0xd0000000; LOAD_END=0xf0000000
     # driver/zephyr/lib/board/verdin_imx95/verdin_imx95_wdog.c, the WDOG3
     # self-arm's line ("verdin_imx95: WDOG3 armed: CS 0x%08x ..."); an image
     # with the board layer carries "board: watchdog armed" too

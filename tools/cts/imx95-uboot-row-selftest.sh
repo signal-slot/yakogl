@@ -20,7 +20,7 @@ PY
 }
 mk TS1R01 100000 good
 mk TS1R02 200000 good
-mk TS1R03 268435457 good
+mk TS1R03 536870913 good
 mk TS1R04 100000 bad
 run() { python3 -I "$here/imx95-uboot-row.py" --storage 0:2 --stage /mnt/vi95/ "$@"; }
 o=$(run "$t/img" TS1R01-TS1R02)

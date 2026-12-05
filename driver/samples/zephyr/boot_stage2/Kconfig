@@ -135,7 +135,7 @@ config BOOT_STAGE2_STAGING
 config BOOT_STAGE2_REGION_END
 	hex "End of the mapped region (exclusive)"
 	default 0x58000000 if BOARD_VERDIN_IMX8MP
-	default 0xe0000000 if BOARD_VERDIN_IMX95
+	default 0xf0000000 if BOARD_VERDIN_IMX95
 	default 0x97800000
 	help
 	  The overlay's stage2_payload node ends here (the GPU carveout).
