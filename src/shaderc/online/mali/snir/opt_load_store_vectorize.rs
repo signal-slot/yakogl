@@ -510,9 +510,10 @@ fn check_for_robustness(sh: &Shader, low: &Entry, high_offset: u64) -> R<bool> {
     let base_src = info_base_src(sh, low.instr);
     let addition_bits = sh.def(sh.src_def(sh.instr_src(low.instr, base_src))).bits as u32;
     let mut max_low = low.offset as u64;
-    if stride != 0 {
-        let mask = if addition_bits >= 64 { u64::MAX } else { (1u64 << addition_bits) - 1 };
-        max_low = (mask / stride * stride).wrapping_add((low.offset as u64) % stride);
+    let mask = if addition_bits >= 64 { u64::MAX } else { (1u64 << addition_bits) - 1 };
+    /* a stride of 0 keeps the offset */
+    if let Some(q) = mask.checked_div(stride) {
+        max_low = (q * stride).wrapping_add((low.offset as u64) % stride);
     }
     Ok(addition_wraps(max_low, high_offset, addition_bits))
 }
