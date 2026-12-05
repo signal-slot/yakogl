@@ -20,7 +20,7 @@
 #   tools/board.sh [--dry-run] stm32mp257f-dk run <image> <logdir> [name] | probe <logdir> | disarm | uboot-status
 #      (the DK's U-Boot one-shot verbs, BOARD_BOOT uboot-mmc|uboot-tftp: tools/board-stm32mp2-uboot.sh;
 #       uboot-status is that runner's status, probe is the same read)
-#      board = pi4 | pi5 | am62p | imx8mp | imx95 | x2 | nanopc-t6 | stm32mp257f-dk
+#      board = pi4 | reterminal (alias cm4) | pi5 | am62p | imx8mp | imx95 | x2 | nanopc-t6 | stm32mp257f-dk
 #      BOARD_BOOT = tryboot | uboot-tftp | uboot-mmc | kexec-dev
 #
 # Only the boot backend differs between the boards; everything else is one
@@ -120,6 +120,22 @@
 #      Every x2 record says board_measured=Armadillo-X2 (i.MX 8M Plus,
 #      GC7000UL), stands in for the Verdin iMX8MP (the owner's rule of
 #      2026-11-27: X2 runs stand in for the Verdin's).
+# reterminal (alias cm4: one board, two names; the records say reterminal) is
+# the Seeed reTerminal, a Compute Module 4: BCM2711 / V3D 4.2, the Pi 4's SoC
+# and GPU, a second runner for the Pi 4's work (docs/notes/reterminal-cm4.md,
+# the board's measured facts). It runs the pi4 tryboot path as it is: the
+# rpi_4b images, the same load window, watchdog marker and end lines,
+# /boot/firmware on its eMMC. What differs is its own: the env names
+# (RETERMINAL_HOST, RETERMINAL_UART, RETERMINAL_CONSOLE_LOG, RETERMINAL_END_RE,
+# RETERMINAL_HDMI_TIMINGS, each behind its BOARD_* form), no stock
+# tryboot.txt (the run removes its own), a pre-check that no USB disk is
+# attached (its BOOT_ORDER tries USB before the eMMC), a run that refuses
+# without a console (BOARD_UART or the console file), and its records under
+# records/reterminal/: meta.txt board_measured=, the verdict line's
+# measured_on=reTerminal(CM4) and INDEX.txt's board line say the run was
+# measured on the reTerminal (CM4), not on the Pi 4. Its output and records
+# name no host, address or console path (scrubbed as the pi5's). It has no
+# remote power control: a run that does not come back is left for a person.
 # --dry-run prints every command that would touch a board, the TFTP
 # root or a serial bridge and runs none of them (board reads included); it
 # still checks the image on the host. tools/board_selftest.sh runs every verb
@@ -237,13 +253,16 @@
 #      from next_offset loses nothing. Bytes appended before step 2's capture
 #      starts are skipped, so the loop may begin at once.
 #   4. wait for board.sh's verdict line and exit code as for a bridge run.
-# BOARD_CONSOLE_LOG=<path> (pi5 only) names the same mode: board.sh then runs
+# BOARD_CONSOLE_LOG=<path> (pi5, reterminal) names the same mode: board.sh then runs
 # as with BOARD_UART=file:<path>, whatever BOARD_UART or PI5_UART say, so a
 # task that leases the console but has no BOARD_UART can make a record. No
 # UART or bridge is opened; the file is followed for the end line (BOARD_END_RE,
 # else the pi5 default) within the run's bound (RUN_BOUND), and meta.txt adds
 # console_via=the farm's console connection (BOARD_CONSOLE_LOG). Unset or empty:
-# nothing changes. Other boards ignore it (x2 has X2_CONSOLE_LOG).
+# nothing changes. Other boards ignore it (x2 has X2_CONSOLE_LOG). The
+# reTerminal takes the same file mode (BOARD_UART=file:<path>, or
+# BOARD_CONSOLE_LOG / RETERMINAL_CONSOLE_LOG) from the farm's
+# reterminal-console, which takes one client at a time.
 #
 # "tree" runs a table of images one after the other (resumable: a row whose
 # run directory has an INDEX.txt is skipped), then tallies. The table is one
@@ -310,13 +329,16 @@
 # (results.tsv).
 #
 # Environment (no default for a machine or an address):
-#   BOARD_HOST         user@host of the board's Linux (pi4: PI4_HOST also read; pi5: PI5_HOST)
+#   BOARD_HOST         user@host of the board's Linux (pi4: PI4_HOST also read; pi5: PI5_HOST;
+#                      reterminal: RETERMINAL_HOST)
 #   BOARD_UART         pi4, pi5: the serial device wired to the Pi, or host:port of
 #                      a serial bridge (pi4, am62p, imx8mp also take
 #                      rfc2217://<host>:<port> of a network serial adapter, read
 #                      through tools/uart_rfc2217.py at 115200 8N1; the address is
 #                      never printed or recorded: <BOARD_UART>, <uart-bridge>;
-#                      not with the typed route; PI4_UART / PI5_UART also read; the pi5's is
+#                      not with the typed route; PI4_UART / PI5_UART also read; reterminal:
+#                      as pi4 (a device, host:port, rfc2217:// or file:<path>),
+#                      RETERMINAL_UART also read, required by a run; the pi5's is
 #                      its debug connector, read only: the runner never writes to it); am62p: host:port
 #                      of the serial bridge (UART_ADDR also read); imx8mp: optional,
 #                      host:port of a bridge or a local device; when set, a uboot-
@@ -365,7 +387,7 @@
 #                      as docs/notes/am62p-netboot.md and imx8mp-netboot.md describe
 #                      (uboot-mmc needs no server, TFTP root, log or route)
 #   RUN_BOUND, RETURN_BOUND  seconds to the image's end and to Linux after it
-#                      (pi4 420/300, pi5 420/420 (a reboot takes ~150 s to ssh), am62p U-Boot 420/180 (780/180 for a dEQP image:
+#                      (pi4 and reterminal 420/300, pi5 420/420 (a reboot takes ~150 s to ssh), am62p U-Boot 420/180 (780/180 for a dEQP image:
 #                      600 s RTI bound + 60 s + 120 s boot), imx8mp and imx95
 #                      U-Boot 600 in all (imx95 uboot-mmc: 600/180, 1200/180
 #                      for a glmark2 image, the image's run plus 300 s of
@@ -374,11 +396,14 @@
 #                      the image's own, from its watchdog marker)
 #   BOARD_CONSOLE_LOG  pi5 run and probe: the console file the session agent fills from
 #                      the leased console's MCP; the same as BOARD_UART=file:<path>,
-#                      and it wins over BOARD_UART ('The pi5 console file' above)
+#                      and it wins over BOARD_UART ('The pi5 console file' above);
+#                      reterminal the same (RETERMINAL_CONSOLE_LOG also read)
 #   BOARD_END_RE       extended regex of the image's last line (pi4: PI4_END_RE
-#                      also read); BOARD_TAIL_S seconds kept after it (5)
+#                      also read; reterminal: RETERMINAL_END_RE); BOARD_TAIL_S seconds kept after it (5)
 #   BOARD_HDMI_TIMINGS pi4 only (pi5: ignored): the panel's hdmi_timings, 17 integers (PI4_HDMI_TIMINGS
-#                      also read); any other shape is refused before the board is touched
+#                      also read); any other shape is refused before the board is touched;
+#                      reterminal: the same, RETERMINAL_HDMI_TIMINGS also read, empty
+#                      by default (the scoring is on the console)
 #   BOARD_MUSTPASS     the mustpass list the console tally and diff read
 #                      (default tools/cts/gles2-mustpass.txt; a dEQP-GLES3
 #                      tree names tools/cts/gles3-mustpass.txt)
@@ -422,11 +447,16 @@ usage() {
         "tools/console_unescape.py from the MCP's serial_read ('The pi5 console file' in this file's header)" >&2
     echo "   pi5 without BOARD_UART: BOARD_CONSOLE_LOG=<path> is the same file mode (no UART opened; the end line" \
         "and RUN_BOUND as usual; the record notes the farm's console connection)" >&2
+    echo "   reterminal (alias cm4; the reTerminal, a CM4: the pi4 tryboot path, records under records/reterminal):" \
+        "RETERMINAL_HOST, RETERMINAL_UART or RETERMINAL_CONSOLE_LOG (docs/notes/reterminal-cm4.md)" >&2
     exit 2
 }
 [ $# -ge 2 ] || usage
 BOARD=$1 VERB=$2
 shift 2
+# cm4 is the reTerminal's other name (a Compute Module 4): one board, so its
+# facts, env names, messages and records are reterminal's
+[ "$BOARD" = cm4 ] && BOARD=reterminal
 
 # ---- BOARD_BOOT=standalone: the DK's one-shot runner tools/board-stm32mp2.sh
 # (not board-stm32mp2-standalone.sh, the standalone *boot* below). Only run and
@@ -473,6 +503,15 @@ if [ "$BOARD" = stm32mp257f-dk ]; then
     esac
 fi
 
+# pi4_path: the board runs the Pi 4's tryboot path with its V3D 4.2 images
+# (pi4, and the reTerminal: a CM4, the same SoC and GPU)
+pi4_path() { [ "$BOARD" = pi4 ] || [ "$BOARD" = reterminal ]; }
+# scrubbed: the board's output and records name no host, address or console
+# path (the pi5's rule; the reTerminal's console is a farm device too).
+# scrub, redact_run and pi4_uart_free spell the test out (the self-test
+# evaluates them alone).
+scrubbed() { [ "$BOARD" = pi5 ] || [ "$BOARD" = reterminal ]; }
+
 # ---- the board facts: everything that differs per board is here ----------
 NEW_MARKER='board: watchdog armed'   # the board layer's literal (one-method.md section 4, step 1)
 NV=
@@ -488,6 +527,8 @@ X2_TOOLS=${X2_TOOLS:-}
 # to check after the jump (x2_apps_stop, x2_apps_back)
 X2_APPS_STOPPED=
 X2_APPS_JUMPED=
+TRY_HAD_DRY=1       # tryboot: the dry run's answer to "is there a stock tryboot.txt" (reterminal: 0)
+BOARD_MEASURED=     # reterminal: the board the record was measured on (meta.txt, INDEX.txt)
 case "$BOARD" in
 pi4)
     BOOTS="tryboot"
@@ -507,6 +548,41 @@ pi4)
     BOARD_HDMI_TIMINGS=${BOARD_HDMI_TIMINGS:-${PI4_HDMI_TIMINGS:-}}
     RUN_BOUND_DEFAULT=420; RETURN_BOUND_DEFAULT=300
     TREE_RETRIES_DEFAULT=0
+    ;;
+reterminal)
+    # The Seeed reTerminal, a Compute Module 4 (BCM2711, V3D 4.2): the pi4's
+    # tryboot path and its rpi_4b images unchanged. Its facts were read on the
+    # board (docs/notes/reterminal-cm4.md): /boot/firmware on the eMMC (the
+    # pi4's), 4 GB with System RAM 0..0x3b3fffff, so the pi4's window fits;
+    # the same PM watchdog; the mini UART carries Linux's and the image's
+    # console (the farm's reterminal-console).
+    BOOTS="tryboot"
+    NB_MMC=-
+    YAKO_ADDR=0x200000; LOAD_END=0x10200000
+    MARKER='board: PM watchdog resets'   # driver/zephyr/lib/board/rpi4/rpi_wdog.c, the rpi_4b images
+    NB_WATCHDOG="the PM watchdog"
+    RESET_RE='GPU reset (recovery'
+    END_RE_DEFAULT='^(deqp: summary: |v3d_deqp: build [^ ]+ (DONE|INCOMPLETE|STOPPED)|v3d_gl_test RECORD end)'
+    LEGACY_RE=$END_RE_DEFAULT
+    BOARD_HOST=${BOARD_HOST:-${RETERMINAL_HOST:-}}
+    BOARD_UART=${BOARD_UART:-${RETERMINAL_UART:-}}
+    # BOARD_CONSOLE_LOG (or RETERMINAL_CONSOLE_LOG): the console file mode,
+    # as the pi5's; it wins over BOARD_UART
+    BOARD_CONSOLE_LOG=${BOARD_CONSOLE_LOG:-${RETERMINAL_CONSOLE_LOG:-}}
+    if [ -n "$BOARD_CONSOLE_LOG" ]; then BOARD_UART="file:$BOARD_CONSOLE_LOG"; fi
+    UART_VAR=RETERMINAL_UART
+    BOARD_END_RE=${BOARD_END_RE:-${RETERMINAL_END_RE:-}}
+    # empty by default: the images set their own mode and the scoring is on
+    # the console; a value is checked as the pi4's (17 integers)
+    BOARD_HDMI_TIMINGS=${BOARD_HDMI_TIMINGS:-${RETERMINAL_HDMI_TIMINGS:-}}
+    # the pi4's bounds until a watchdog return is timed on the board (the
+    # note: Linux has ssh ~8 s after the kernel; the firmware stage unmeasured)
+    RUN_BOUND_DEFAULT=420; RETURN_BOUND_DEFAULT=300
+    TREE_RETRIES_DEFAULT=0
+    # the eMMC's boot partition has no stock tryboot.txt (read 2026-12-03):
+    # the dry run shows that case (TRY_HAD=0, the run's own file removed)
+    TRY_HAD_DRY=0
+    BOARD_MEASURED="reTerminal (CM4: Compute Module 4, BCM2711, V3D 4.2), the Raspberry Pi 4's SoC and GPU; not measured on the Raspberry Pi 4"
     ;;
 pi5)
     # The Raspberry Pi 5 (BCM2712, V3D 7.1): the pi4's tryboot sequence with the
@@ -816,7 +892,7 @@ if [ "$BOARD" = x2 ]; then
 fi
 
 note() {
-    if [ "$BOARD" = pi5 ] || uart_is_rfc2217; then echo "board.sh $BOARD: $*" | scrub; else echo "board.sh $BOARD: $*"; fi
+    if scrubbed || uart_is_rfc2217; then echo "board.sh $BOARD: $*" | scrub; else echo "board.sh $BOARD: $*"; fi
 }
 
 # scrub: stdin to stdout with the pi5's host names, addresses and UART paths
@@ -830,7 +906,7 @@ note() {
 # "board.sh pi5:").
 scrub() {
     local e=() pair s esc as
-    if [ "$BOARD" != pi5 ]; then
+    if [ "$BOARD" != pi5 ] && [ "$BOARD" != reterminal ]; then
         # the other boards: only an rfc2217:// console's address (URL, host:port,
         # host), nothing else (their own addresses print as before)
         uart_is_rfc2217 || { cat; return; }
@@ -857,7 +933,7 @@ scrub() {
         -e 's/(^|[^0-9.])([0-9]{1,3}\.){3}[0-9]{1,3}([^0-9.]|$)/\1<address>\3/g'
 }
 # uart_shown: BOARD_UART as the dry run and the messages print it
-uart_shown() { if [ "$BOARD" = pi5 ] || uart_is_rfc2217 || uart_is_file; then echo '<BOARD_UART>'; else echo "$BOARD_UART"; fi; }
+uart_shown() { if scrubbed || uart_is_rfc2217 || uart_is_file; then echo '<BOARD_UART>'; else echo "$BOARD_UART"; fi; }
 UART_REAL=
 # die MESSAGE [RC]: the library's die (the pi5's message scrubbed, as note),
 # and a run's refusal kept in its record (run_refused)
@@ -872,7 +948,7 @@ die() {
     run_refused "$1" "${2:-3}"
     exit "${2:-3}"
 }
-if [ "$BOARD" = pi5 ]; then
+if scrubbed; then
     # the library's act and b, with what they print scrubbed: the dry run's
     # host commands and ssh's own errors
     act() {
@@ -896,7 +972,7 @@ uart_is_bridge() { ! uart_is_file && { uart_is_rfc2217 || [[ $BOARD_UART =~ ^[^/
 # tools/uart_rfc2217.py at the board's console speed; the address is never
 # printed or recorded (<BOARD_UART>, <uart-bridge>).
 uart_is_rfc2217() {
-    case "$BOARD" in pi4 | am62p | imx8mp | x2) [[ ${BOARD_UART:-} =~ ^rfc2217://[^/:]+:[0-9]+$ ]] ;; *) return 1 ;; esac
+    case "$BOARD" in pi4 | reterminal | am62p | imx8mp | x2) [[ ${BOARD_UART:-} =~ ^rfc2217://[^/:]+:[0-9]+$ ]] ;; *) return 1 ;; esac
 }
 # uart_rfc2217_hp: host:port of an rfc2217:// BOARD_UART
 uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
@@ -908,7 +984,7 @@ uart_rfc2217_hp() { echo "${BOARD_UART#rfc2217://}"; }
 # (tools/console_unescape.py); it may grow while the run reads it
 # (console_from_file takes the new bytes every 2 s); no bridge or device is
 # opened. Every other board: never (BOARD_UART as before).
-uart_is_file() { { [ "$BOARD" = pi5 ] || [ "$BOARD" = pi4 ]; } && [[ ${BOARD_UART:-} == file:?* ]]; }
+uart_is_file() { { [ "$BOARD" = pi5 ] || pi4_path; } && [[ ${BOARD_UART:-} == file:?* ]]; }
 # uart_file: the path of the console file
 uart_file() { printf '%s\n' "${BOARD_UART#file:}"; }
 # the path is redacted and scrubbed as the device path is (<BOARD_UART>)
@@ -1010,7 +1086,7 @@ bridge_capture() {
     fi
     for try in $(seq 1 12); do
         # (the pi5: its errors name the bridge, so they go through scrub)
-        if [ "$BOARD" = pi5 ] || uart_is_rfc2217; then
+        if scrubbed || uart_is_rfc2217; then
             "${UART_CLI[@]}" capture "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" "${UART_TAIL[@]}" 2> >(scrub >&2) &
         else
             "${UART_CLI[@]}" capture "$BOARD_UART" "$RD/console.raw" "$RD/console.ts" &
@@ -1148,7 +1224,7 @@ redact_words() {
 # every address; the pi5's console path and bridge too (its console is a
 # farm device, named in no record)
 redact_run() {
-    if [ "$BOARD" = pi5 ]; then
+    if [ "$BOARD" = pi5 ] || [ "$BOARD" = reterminal ]; then
         redact_words "$1" "<BOARD_UART>" "$BOARD_UART" "${UART_REAL:-}"
         if uart_is_bridge; then redact_words "$1" "<uart-bridge>" "${BOARD_UART%:*}"; fi
     fi
@@ -1538,6 +1614,8 @@ verdict_line() {
     [ -n "$shown" ] && recf=${shown// /,}
     V_VERDICT=$verdict
     V_LINE="board.sh $BOARD $name rc=$V_RC verdict=$verdict boot=$boot $ROW boot_verdict=$bv result=$result resets=$resets record=$recf back_after=${ba}s"
+    # the reTerminal's line says where it was measured (a CM4, not the Pi 4)
+    if [ "$BOARD" = reterminal ]; then V_LINE+=" measured_on=reTerminal(CM4)"; fi
     # what the run could not measure, its own outcome beside the verdict (kind GLMARK2)
     if [ -n "${unsup:-}" ] && [ "$unsup" != absent ]; then V_LINE+=" unsupported=$unsup"; fi
     if [ "${lost:-0}" -gt 0 ] 2>/dev/null; then V_LINE+=" lost=$lost"; fi
@@ -1564,7 +1642,7 @@ write_index() {
     {
         echo "# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)"
         echo "runner: tools/board.sh build $(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)"
-        echo "board: $BOARD"
+        echo "board: $BOARD${BOARD_MEASURED:+ (measured on the $BOARD_MEASURED)}"
         echo "boot: $(mget boot "$dir") ($kind)"
         echo "name: $(mget name "$dir")"
         echo "image: $(mget image "$dir") sha256 $(mget image_sha256 "$dir") size $(mget image_size "$dir") footprint $(mget footprint "$dir")"
@@ -1948,7 +2026,7 @@ pi4_uart_free() {
         uart_cli_set
         for try in 1 2 3 4 5; do
             rc=0
-            if [ "$BOARD" = pi5 ] || uart_is_rfc2217; then
+            if [ "$BOARD" = pi5 ] || [ "$BOARD" = reterminal ] || uart_is_rfc2217; then
                 "${UART_CLI[@]}" probe "$BOARD_UART" "${UART_TAIL[@]}" 2> >(scrub >&2) || rc=$?
             else
                 "${UART_CLI[@]}" probe "$BOARD_UART" || rc=$?
@@ -1962,7 +2040,7 @@ pi4_uart_free() {
         done
         case $rc in
         3) die "BOARD_UART bridge refused or unreachable (wrong route to the relay; retrying will not help)" ;;
-        4) die "BOARD_UART bridge is busy (another client holds it) after $try tries$([ "$BOARD" = pi5 ] && echo ". A leased console's MCP holds the bridge: run with BOARD_UART=file:<path> and append the MCP's serial_read replies to that file through tools/console_unescape.py --json (the procedure: 'The pi5 console file' in tools/board.sh's header)")" ;;
+        4) die "BOARD_UART bridge is busy (another client holds it) after $try tries$({ [ "$BOARD" = pi5 ] || [ "$BOARD" = reterminal ]; } && echo ". A leased console's MCP holds the bridge: run with BOARD_UART=file:<path> and append the MCP's serial_read replies to that file through tools/console_unescape.py --json (the procedure: 'The pi5 console file' in tools/board.sh's header)")" ;;
         5) die "BOARD_UART bridge accepted and closed at once, after $try tries" ;;
         *) die "BOARD_UART bridge probe failed (rc $rc)" ;;
         esac
@@ -1994,6 +2072,16 @@ pi4_prechecks() {
     # a full boot partition once left the board at the firmware splash, with no watchdog
     [ "$avail" -ge $((2 * IMG_SIZE)) ] || die "/boot/firmware has $avail bytes free, less than twice the image ($IMG_SIZE)"
     meta boot_firmware_free "$avail"
+    # reterminal: its BOOT_ORDER (0xf15) tries USB before the eMMC, so a
+    # bootable USB disk would win the tryboot and Linux's eMMC would not come
+    # back by itself (docs/notes/reterminal-cm4.md): no USB disk may be attached
+    if [ "$BOARD" = reterminal ]; then
+        local usb
+        bget usb 'lsblk -dnro TRAN 2>/dev/null | grep -cx usb; true' 0 || die "cannot read the board's block devices (lsblk)"
+        usb=${usb// /}
+        [[ $usb =~ ^[0-9]+$ ]] || die "cannot read the board's USB disks ('$usb')"
+        [ "$usb" = 0 ] || die "a USB disk is attached ($usb, lsblk TRAN usb): the CM4's boot order tries USB before the eMMC, so the tryboot could boot it and Linux would not come back; detach it first"
+    fi
     if [ "$DRY" = 1 ]; then
         b "test ! -e /boot/firmware/$STAGED   # a leftover of a run that did not clean up refuses"
         b "test ! -e $TRY_BAK   # a leftover backup of the stock tryboot.txt refuses"
@@ -2099,7 +2187,7 @@ pi4_try_check() {
 pi4_stage() {
     local tmpd got gottry
     TRY_HAD=1
-    bget TRY_HAD 'test -e /boot/firmware/tryboot.txt && echo 1 || echo 0' 1
+    bget TRY_HAD 'test -e /boot/firmware/tryboot.txt && echo 1 || echo 0' "$TRY_HAD_DRY"
     [ "$TRY_HAD" = 0 ] || TRY_HAD=1
     pi4_try_backup
     TRY="# tools/board.sh: $NAME, one-shot boot (reboot \"0 tryboot\"); config.txt stays the Linux default
@@ -2117,7 +2205,7 @@ $(pi4_config "$STAGED")"
         { pi4_undo; die "writing tryboot.txt failed (previous one put back)"; }
     # the pi5's dry run shows the file it would write (the firmware boots
     # kernel= from it; a line it cannot read leaves the board at the firmware)
-    if [ "$DRY" = 1 ] && [ "$BOARD" = pi5 ]; then sed 's/^/    /' <<<"$TRY" | scrub; fi
+    if [ "$DRY" = 1 ] && scrubbed; then sed 's/^/    /' <<<"$TRY" | scrub; fi
     bget got "sha256sum /boot/firmware/$STAGED" "$IMG_SHA  /boot/firmware/$STAGED"
     got=${got%% *}
     [ "$got" = "$IMG_SHA" ] || { pi4_undo; die "staged image reads back as '$got', not $IMG_SHA (removed again; no reboot)"; }
@@ -2223,7 +2311,7 @@ run_tryboot() {
         fi
     else
         meta cleanup "not done: Linux not back"
-        [ "$BOARD" = pi5 ] && note "the board did not answer within $((bound + backs)) s of the reboot: it has no remote power or reset, so a person must power-cycle it. Nothing was retried; no other run may take it until the owner says it is back." >&2
+        scrubbed && note "the board did not answer within $((bound + backs)) s of the reboot: it has no remote power or reset, so a person must power-cycle it. Nothing was retried; no other run may take it until the owner says it is back." >&2
     fi
     finish
 }
@@ -3492,6 +3580,11 @@ cmd_run() {
     fi
     [[ $NAME =~ ^[A-Za-z0-9_-]+$ ]] || die "name '$NAME': letters, digits, _ and - only" 2
     need_board
+    # reterminal: no console, no verdict; refused before any board command
+    # (the dry run names /dev/RETERMINAL_UART as the pi4's names its own)
+    if [ "$BOARD" = reterminal ] && [ "$DRY" != 1 ] && [ -z "${BOARD_UART:-}" ]; then
+        die "no console: set BOARD_UART (or RETERMINAL_UART) to the console's device, host:port or rfc2217://host:port, or BOARD_UART=file:<path> / RETERMINAL_CONSOLE_LOG=<path> to the file the farm's reterminal-console transcript is appended to (docs/notes/reterminal-cm4.md); nothing was done on the board"
+    fi
     if [ "$PROBE" = 1 ]; then
         IMG_SHA=none; IMG_SIZE=0; footprint=none; sha8=probe
         IMG_BUILD="absent (probe: no image)"; IMG_ZEPHYR="absent (probe: no image)"
@@ -3540,6 +3633,12 @@ cmd_run() {
     if [ "$BOARD" = x2 ]; then
         meta board_measured "Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP"
         [ "$DRY" != 1 ] || echo "DRY host\$ meta.txt: board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP"
+    fi
+    # reterminal: every record says it was measured on the reTerminal (CM4)
+    if [ -n "$BOARD_MEASURED" ]; then
+        meta board_measured "$BOARD_MEASURED"
+        [ "$DRY" != 1 ] || echo "DRY host\$ meta.txt: board_measured=$BOARD_MEASURED"
+        note "$NAME: measured on the $BOARD_MEASURED"
     fi
     meta boot "$BOOT"
     meta name "$NAME"
@@ -3764,6 +3863,8 @@ pi4_nodefault() {
 default_undo() {
     note "UNDO, from Linux (before the reboot, or once Linux is back): tools/board.sh $BOARD nodefault"
     case "$BOARD:$BOOTS_N" in
+    reterminal:*)
+        note "UNDO, without Linux (a person): the CM4's eMMC is no card: put the reTerminal in USB boot mode (rpiboot), and on the eMMC's FAT partition, seen from a PC, copy config-linux.txt over config.txt" ;;
     pi4:* | pi5:*)
         note "UNDO, without Linux (a person): the SD card in a PC; on its FAT partition copy config-linux.txt over config.txt" ;;
     *:forever)
@@ -3784,6 +3885,8 @@ cmd_default() {
         [ $# -eq 2 ] || usage
         IMG=$1 BOOTS_N=$2
         case "$BOARD:$BOOTS_N" in
+        reterminal:forever) ;;
+        reterminal:*) die "$BOARD: the firmware has no boot count: 'forever' only, with a person (docs/standalone-boot.md)" 2 ;;
         pi4:forever | pi5:forever | am62p:forever | imx8mp:forever | imx95:forever) ;;
         pi4:* | pi5:*) die "$BOARD: the firmware has no boot count: 'forever' only, with a person (docs/standalone-boot.md)" 2 ;;
         x2:forever) die "x2: no 'forever': the X2 has no remote power control and its U-Boot prompt is reached only through the console; give a boot count (1-9)" 2 ;;
@@ -3791,7 +3894,7 @@ cmd_default() {
         *) die "boots must be 1-9 or forever, not '$BOOTS_N'" 2 ;;
         esac
         if [ "$BOOTS_N" = forever ] && [ "${BOARD_PERSON_PRESENT:-0}" != 1 ]; then
-            die "'forever' makes the image every boot's: Linux comes back only through a person (docs/standalone-boot.md). Set BOARD_PERSON_PRESENT=1 when one is at the board$([ "$BOARD" != pi4 ] && [ "$BOARD" != pi5 ] && echo ", or give a boot count (1-9): the board then returns to Linux by itself")."
+            die "'forever' makes the image every boot's: Linux comes back only through a person (docs/standalone-boot.md). Set BOARD_PERSON_PRESENT=1 when one is at the board$(! pi4_path && [ "$BOARD" != pi5 ] && echo ", or give a boot count (1-9): the board then returns to Linux by itself")."
         fi
         check_image "$IMG"
         default_undo
@@ -3803,6 +3906,8 @@ cmd_default() {
     trap 'lease_release; rm -rf "$TMP"; [ -n "${BOARD_LOCK_WATCHDOG:-}" ] && kill "$BOARD_LOCK_WATCHDOG" 2>/dev/null' EXIT
     common_prechecks
     case "$BOARD:$VERB" in
+    reterminal:default) pi4_default ;;
+    reterminal:nodefault) pi4_nodefault ;;
     pi4:default | pi5:default) pi4_default ;;
     pi4:nodefault | pi5:nodefault) pi4_nodefault ;;
     *:default) uboot_default ;;
@@ -4139,14 +4244,14 @@ consoles_with_deqp() {
 # other board or tree: nothing printed, 0.
 es2_stage1() {
     local dir=$1 table=()
-    if [ "$BOARD" = pi4 ]; then
+    if pi4_path; then
         # the Pi 4's rows are images (tree.txt's filter column is the table line, or there is no
         # tree.txt): the gate reads the consoles, the table says how many rows there must be
         table=(--table "$HERE/cts/pi4-full-tree.txt")
     else
         [ "$BOARD" = x2 ] && [ -f "$dir/tree.txt" ] || return 0
     fi
-    [ "$BOARD" = pi4 ] || awk -F'\t' '/^[[:space:]]*(#|$)/ { next } { n++ } $4 !~ /^dEQP-GLES2\./ { bad = 1 } END { exit bad || !n }' \
+    pi4_path || awk -F'\t' '/^[[:space:]]*(#|$)/ { next } { n++ } $4 !~ /^dEQP-GLES2\./ { bad = 1 } END { exit bad || !n }' \
         "$dir/tree.txt" || return 0
     echo "== stage 1 (tools/cts/es2-tree-gate.py; NotSupported against ${BOARD_ACCEPTED:-tools/cts/es2-accepted.txt})"
     python3 "$HERE/cts/es2-tree-gate.py" --accepted "${BOARD_ACCEPTED:-$HERE/cts/es2-accepted.txt}" \
@@ -4183,7 +4288,7 @@ cmd_tally() {
     mapfile -t cons < <(consoles_with_deqp "${runs[@]}")
     if [ ${#cons[@]} -eq 0 ]; then
         echo "== no dEQP lines in these consoles"
-        [ "$BOARD" = pi4 ] && { es2_stage1 "$dir"; return; }
+        pi4_path && { es2_stage1 "$dir"; return; }
         return 0
     fi
     echo "== per record (deqp-uart-tally.py)"
@@ -4199,7 +4304,7 @@ cmd_tally() {
     done
     python3 "$HERE/cts/deqp-uart-tally.py" --mustpass "${BOARD_MUSTPASS:-$HERE/cts/gles2-mustpass.txt}" --table "${cons[@]}"
     # the Pi 4's whole tree ends with stage 1's verdict too (its exit status is the gate's)
-    [ "$BOARD" = pi4 ] && { es2_stage1 "$dir"; return; }
+    pi4_path && { es2_stage1 "$dir"; return; }
     return 0
 }
 
