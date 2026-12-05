@@ -2010,7 +2010,7 @@ pub fn build_fragment_shader_blended(
                     ),
                     2 => super::shapes::build_opt(&super::shapes::ALPHA_FEEDBACK, &[None; 3], None),
                     3 if depth.is_some() => super::shapes::build_opt(
-                        &super::shapes::DEPTH_FEEDBACK_KEPT,
+                        &super::shapes::DEPTH_FEEDBACK,
                         &[Some(Operand { bank: TEMP, index: depth.unwrap_or(0) as u32 }), None, None],
                         None,
                     ),
@@ -2018,17 +2018,20 @@ pub fn build_fragment_shader_blended(
                 }
                 .map(Some);
             }
-            /* A written gl_FragDepth: the clamped depth (a temporary the
-             * arithmetic left it in) handed to the ISP by `depthf`, then
-             * the wait for it, before the pixel write -- as pco orders the
-             * feedback ahead of the first colour store, and the kill path
-             * above ends its feedback with the same `wdf`. */
-            let depth_steps: u8 = if depth.is_some() && discard.is_none() { 2 } else { 0 };
+            /* A written gl_FragDepth: a fresh p0 test (`tstz` of zero, as
+             * pco tests its discard flag right before the feedback), the
+             * clamped depth (a temporary the arithmetic left it in) handed
+             * to the ISP by `depthf` under that p0, then the wait for it,
+             * before the pixel write -- as pco orders the feedback ahead of
+             * the first colour store, and the kill path above ends its
+             * feedback with the same `wdf`. */
+            let depth_steps: u8 = if depth.is_some() && discard.is_none() { 3 } else { 0 };
             let t = t - packs - kills;
             if t <= depth_steps {
                 let src = depth.ok_or(BuildError::Unsupported("a depth feedback with no depth"))?;
                 return match t {
-                    1 => super::shapes::build_opt(
+                    1 => super::shapes::build_opt(&super::shapes::DEPTH_P0_TEST, &[None; 3], None),
+                    2 => super::shapes::build_opt(
                         &super::shapes::DEPTH_FEEDBACK,
                         &[Some(Operand { bank: TEMP, index: src as u32 }), None, None],
                         None,
@@ -2149,7 +2152,8 @@ pub fn build_fragment_shader_outputs(
     /* moves: output j component c at step 4j + c; then packs, kills, writes */
     let mut step = 0u16;
     let kills: u16 = if discard.is_some() { 3 } else { 0 };
-    let dsteps: u16 = if depth.is_some() && discard.is_none() { 2 } else { 0 };
+    /* without a discard: tstz of zero into p0, depthf under it, wdf */
+    let dsteps: u16 = if depth.is_some() && discard.is_none() { 3 } else { 0 };
     let kills = kills + u16::from(discard.is_some() && depth.is_some());
     let len = encode_closed(
         || {
@@ -2195,7 +2199,7 @@ pub fn build_fragment_shader_outputs(
                     ),
                     1 => super::shapes::build_opt(&super::shapes::ALPHA_FEEDBACK, &[None; 3], None),
                     3 => super::shapes::build_opt(
-                        &super::shapes::DEPTH_FEEDBACK_KEPT,
+                        &super::shapes::DEPTH_FEEDBACK,
                         &[Some(Operand { bank: TEMP, index: depth.unwrap_or(0) as u32 }), None, None],
                         None,
                     ),
@@ -2207,7 +2211,8 @@ pub fn build_fragment_shader_outputs(
             if s < dsteps {
                 let src = depth.ok_or(BuildError::Unsupported("a depth feedback with no depth"))?;
                 return match s {
-                    0 => super::shapes::build_opt(
+                    0 => super::shapes::build_opt(&super::shapes::DEPTH_P0_TEST, &[None; 3], None),
+                    1 => super::shapes::build_opt(
                         &super::shapes::DEPTH_FEEDBACK,
                         &[Some(Operand { bank: 1, index: src as u32 }), None, None],
                         None,
@@ -2516,8 +2521,10 @@ pub fn build_fragment_shader_targets(
             push(Step::Kill(k));
         }
     } else if depth.is_some() {
+        /* tstz of zero into p0, depthf under it, wdf */
         push(Step::Depth(0));
         push(Step::Depth(1));
+        push(Step::Depth(2));
     }
     for &(index, src) in &writes[..nw] {
         push(Step::Write { index, src });
@@ -2574,7 +2581,7 @@ pub fn build_fragment_shader_targets(
                         ),
                         1 => super::shapes::build_opt(&super::shapes::ALPHA_FEEDBACK, &[None; 3], None),
                         3 => super::shapes::build_opt(
-                            &super::shapes::DEPTH_FEEDBACK_KEPT,
+                            &super::shapes::DEPTH_FEEDBACK,
                             &[Some(Operand { bank: TEMP, index: depth.unwrap_or(0) as u32 }), None, None],
                             None,
                         ),
@@ -2584,7 +2591,8 @@ pub fn build_fragment_shader_targets(
                 Step::Depth(s) => {
                     let src = depth.ok_or(BuildError::Unsupported("a depth feedback with no depth"))?;
                     match s {
-                        0 => super::shapes::build_opt(
+                        0 => super::shapes::build_opt(&super::shapes::DEPTH_P0_TEST, &[None; 3], None),
+                        1 => super::shapes::build_opt(
                             &super::shapes::DEPTH_FEEDBACK,
                             &[Some(Operand { bank: 1, index: src as u32 }), None, None],
                             None,
