@@ -12,8 +12,8 @@
 //! | `bool_initial_vs` | `value.initial.render.basic.bool_vertex` | drm-shim | byte-equal (lower-intval-2) |
 //! | `mixm16odd` | `random.74` | drm-shim | vertex shader lowered (below); the pair is refused in the fragment shader |
 //! | `mixm16` | `random.8` | drm-shim | refused, vertex shader |
-//! | `mixvec` | `random.41` | drm-shim | refused, vertex shader (`textureCube` in it) |
-//! | `texmixed` | `random.51` | drm-shim | refused, vertex shader (`textureCube` in it) |
+//! | `mixvec` | `random.41` | drm-shim | refused, vertex shader (a struct's `mediump mat4` beside the chain) |
+//! | `texmixed` | `random.51` | drm-shim | vertex shader byte-equal (lower-intval-vs-texmodel); the pair is refused in the fragment shader |
 //!
 //! The refused ones are `#[ignore]`d and their whole refusal text is
 //! pinned ([`REFUSED`], `refusals_pinned`): the lowering that lifts one
@@ -30,7 +30,11 @@
 //! reference's vertex regions (byte-equal since plan #377
 //! lower-intval-uniapi, nir.rs `vs_member16_measured`), and
 //! `mixm16odd_words_equal_shim_twin` pins that the remade words are the
-//! twin's.
+//! twin's. `texmixed_vertex_matches` compares `texmixed`'s vertex shader
+//! with a plain fragment shader against its own reference's vertex regions
+//! (byte-equal since plan #377 lower-intval-vs-texmodel: the look-up of a
+//! struct's sampler stored only to mediump parameters is fp16, nir.rs
+//! `vs_tex_narrowed`).
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_intval_uniapi
@@ -47,7 +51,7 @@ const LOWERED: &[&str] = &["bool_initial_vs", "bool_vs"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] =
-    &[("mixm16", INT_VALUE), ("mixm16odd", FRAG_LANE), ("mixvec", INT_VALUE), ("texmixed", INT_VALUE)];
+    &[("mixm16", INT_VALUE), ("mixm16odd", FRAG_LANE), ("mixvec", INT_VALUE), ("texmixed", FRAG_LANE)];
 
 /// The drm-shim reference of `mixm16odd`'s shaders.
 const SHIM_TWIN: &str = "deqp_vsuniarr2_struct_nested";
@@ -90,7 +94,7 @@ fn mixvec() {
 
 /// Refused today (see [`REFUSED`]); the lowering that lifts it removes the `ignore`.
 #[test]
-#[ignore = "an integer or boolean value is not lowered yet"]
+#[ignore = "a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet"]
 fn texmixed() {
     mali_ref::assert_matches("deqp_intval_uniapi_texmixed");
 }
@@ -112,6 +116,20 @@ fn mixm16odd_vertex_matches_shim() {
     let d: Vec<String> =
         mali_ref::differences_members(&shim, &pair, true).into_iter().filter(|l| !l.starts_with("fs")).collect();
     assert!(d.is_empty(), "mixm16odd's vertex shader differs from {SHIM_TWIN}:\n{}", d.join("\n"));
+}
+
+/// `texmixed`'s vertex shader, compiled with [`PLAIN_FS`] (the case's own
+/// fragment shader is refused, [`FRAG_LANE`]): the position and varying
+/// programs, their facts and FAU words are those of its reference. The
+/// `textureCube(u_var2.m0, ..)` of a struct's sampler is fp16
+/// (`TEX_SINGLE...16.cube.zero`) and its four compares join the chain's
+/// `fmax` tree.
+#[test]
+fn texmixed_vertex_matches() {
+    let r = mali_ref::Reference::load("deqp_intval_uniapi_texmixed");
+    let pair = mali_ref::compile_pair(&r.vs, PLAIN_FS).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
+    let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    assert!(d.is_empty(), "texmixed's vertex shader differs from its reference:\n{}", d.join("\n"));
 }
 
 /// The text of a region's `words` list in an expect.json.

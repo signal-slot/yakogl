@@ -5098,6 +5098,39 @@ fn ir_same(m: &Module<'_>, a: ValueId, b: ValueId, depth: u8) -> bool {
     }
 }
 
+/// The vertex look-up `id` is read by stores of mediump locals alone, the
+/// whole value with no index: Mesa's `f2fmp` of each store is every reader,
+/// so `nir_fold_16bit_tex_image` makes the look-up fp16 whatever its own
+/// class (a struct member's sampler, which `variable_referenced` reads as
+/// the struct's variable of no precision: High). dEQP's uniform_api
+/// vertex shaders, `compare_vec4(textureCube(u_var2.m0, vec3(0.0)), ..)`
+/// (deqp_intval_uniapi_texmixed: `TEX_SINGLE.slot0.reserved.16.cube.zero`).
+fn vs_tex_narrowed(m: &Module<'_>, id: ir::InstrId) -> Result<bool, MaliError> {
+    let me = ValueId(id.0);
+    let mut stores = 0usize;
+    let mut other = false;
+    for op in m.instrs.iter() {
+        match *op {
+            IrOp::StoreLocal { local, index: None, src, .. } if src.val == me => {
+                /* the local's class (an inlined parameter's is not
+                 * recorded as its own) by its loads: each one Medium */
+                let mut loads = m.instrs.iter().enumerate().filter_map(|(k, o)| match *o {
+                    IrOp::LoadLocal { local: l, .. } if l == local => Some(m.prec_of(ValueId(k as u32))),
+                    _ => None,
+                });
+                let first = loads.next();
+                if first == Some(Prec::Medium) && loads.all(|p| p == Prec::Medium) {
+                    stores += 1;
+                } else {
+                    other = true;
+                }
+            }
+            _ => op.for_each_src(|x| other |= x.val == me),
+        }
+    }
+    Ok(stores > 0 && !other)
+}
+
 /// The vertex look-up `id` of a lowp or mediump sampler is fp16 in
 /// Mesa's code ([`Kind::VsTex`]`::medium`): a mediump `fmul`, `fadd`,
 /// `ffma` or `fneg` reads it, or reads a look-up `nir_opt_cse` makes one
@@ -11188,6 +11221,13 @@ fn walk<'s>(
                  * after `nir_opt_cse` that holds for each copy of one
                  * look-up (gm2_texvert_4) */
                 let medium = vs_class_of(&vs, m, ValueId(id.0))? == Prec::Medium;
+                /* a look-up of a struct's sampler is High (the struct's
+                 * variable has no precision), but when it is only stored
+                 * to mediump locals (dEQP's `compare_vec4(textureCube(..),
+                 * ..)` parameter) every reader is an `f2fmp`, which
+                 * `nir_fold_16bit_tex_image` folds into the look-up:
+                 * fp16 as a mediump sampler's ([`vs_tex_narrowed`]) */
+                let medium = medium || vs_tex_narrowed(m, id)?;
                 let half = medium && vs_tex_read16(&vs, m, id)?;
                 /* `nir_scalar_is_zero`: the bits 0 */
                 let explicit = level != Val::Const(F32_ZERO);
