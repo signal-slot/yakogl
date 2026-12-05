@@ -634,6 +634,9 @@ struct Sel<'a> {
     reg_of: &'a [u16],
     /// The first register after the uniform registers kept in the file.
     first_literal: usize,
+    /// [`SelectOptions::f20_literals`]: a float literal may be an f20
+    /// immediate. False reads every one from the constant file.
+    f20_literals: bool,
 }
 
 /// `Sel::reg_of` entry of a register left out of the constant file.
@@ -2173,13 +2176,37 @@ impl<'a> Sel<'a> {
     /// accepts it, which it does for a value whose low 12 mantissa bits are
     /// zero and refuses otherwise rather than rounding. A rounded colour is a
     /// picture that is merely wrong.
+    ///
+    /// Never an immediate when [`SelectOptions::f20_literals`] is false (the
+    /// STM32MP257F's lane-z literal fault): the constant file then, which
+    /// [`push_one_constant_register`] and `within_caps` keep to one register
+    /// per instruction as for any uniform.
     fn literal_src(&mut self, bits: [u32; 4], swizzle: [u8; 4]) -> Result<SelSrc, SelectError> {
-        if let Some(one) = one_value(bits) {
-            if let Ok(imm) = build::Src::imm_f32(f32::from_bits(one)) {
-                return Ok(SelSrc::Physical(imm));
+        if self.f20_literals {
+            if let Some(one) = one_value(bits) {
+                if let Ok(imm) = build::Src::imm_f32(f32::from_bits(one)) {
+                    return Ok(SelSrc::Physical(imm));
+                }
             }
         }
         self.const_file_src(bits, swizzle)
+    }
+
+    /// One float value in every lane as an operand: [`Self::literal_src`]'s
+    /// f20 immediate, or the constant file where that cannot be used.
+    fn float_literal(&mut self, v: f32) -> Result<SelSrc, SelectError> {
+        self.literal_src([v.to_bits(); 4], ir::SWIZZLE_IDENTITY)
+    }
+
+    /// The constant a lowering's `B2f` (1.0) or `F2b` (0.0) reads, from the
+    /// constant file, when [`SelectOptions::f20_literals`] is false; `None`
+    /// (the lowering's own f20 immediate) otherwise and for every other
+    /// operation.
+    fn lowering_literal(&mut self, op: ir::AluOp) -> Result<Option<SelSrc>, SelectError> {
+        match builtins::float_literal_of(op) {
+            Some(v) if !self.f20_literals => Ok(Some(self.const_file_src([v.to_bits(); 4], ir::SWIZZLE_IDENTITY)?)),
+            _ => Ok(None),
+        }
     }
 
     /// `s` without a negate or absolute: itself when it carries none, else a
@@ -2262,7 +2289,7 @@ impl<'a> Sel<'a> {
             ir::AluOp::Fmul if k == minus_one => negated(other),
             ir::AluOp::Fmul if zero => {
                 self.const_of[id.0 as usize] = Some([0; 4]);
-                build::Src::imm_f32(0.0).ok().map(SelSrc::Physical)
+                self.float_literal(0.0).ok()
             }
             ir::AluOp::Fadd if zero => Some(other),
             _ => None,
@@ -2486,6 +2513,7 @@ impl<'a> Sel<'a> {
             }
             _ => None,
         };
+        let literal = self.lowering_literal(op)?;
         let arena = self.arena;
         let mov = self.mov;
         let instrs = &mut self.instrs;
@@ -2502,10 +2530,11 @@ impl<'a> Sel<'a> {
                 next.set(next.get() + 1);
                 v
             };
-            match udiv_k {
-                Some(k) if op == ir::AluOp::Imod => builtins::imod(dst, &flat[..n], k, &mut out, &mut fresh),
-                Some(k) => builtins::udiv(op == ir::AluOp::Umod, dst, &flat[..n], k, &mut out, &mut fresh),
-                None => builtins::lower(op, ty, dst, &flat[..n], &mut out, &mut fresh),
+            match (udiv_k, literal) {
+                (Some(k), _) if op == ir::AluOp::Imod => builtins::imod(dst, &flat[..n], k, &mut out, &mut fresh),
+                (Some(k), _) => builtins::udiv(op == ir::AluOp::Umod, dst, &flat[..n], k, &mut out, &mut fresh),
+                (None, Some(k)) => builtins::lower_with_literal(op, ty, dst, &flat[..n], k, &mut out, &mut fresh),
+                (None, None) => builtins::lower(op, ty, dst, &flat[..n], &mut out, &mut fresh),
             }
         };
         self.next_vreg = next.get();
@@ -2582,8 +2611,15 @@ impl<'a> Sel<'a> {
         let c = self.src(coord)?;
         let c = self.plain(c)?;
         let literal = match self.m.def(lod.val) {
-            Some(ir::Op::ConstI32(bits)) => {
+            Some(ir::Op::ConstI32(bits)) if self.f20_literals => {
                 build::Src::imm_f32(bits[usize::from(lod.swizzle[0])] as f32).ok().map(SelSrc::Physical)
+            }
+            /* From the constant file where f20 literals are misread;
+             * `legalise_operands` copies it to a temporary, as `txf` takes
+             * no uniform. */
+            Some(ir::Op::ConstI32(bits)) => {
+                let level = (bits[usize::from(lod.swizzle[0])] as f32).to_bits();
+                Some(self.const_file_src([level; 4], ir::SWIZZLE_IDENTITY)?)
             }
             _ => None,
         };
@@ -2859,12 +2895,7 @@ impl<'a> Sel<'a> {
                  * 4096 (GL_MAX_RENDERBUFFER_SIZE). max against the floor, then
                  * min against the ceiling, as the PowerVR compiler does. */
                 let s = self.src(src)?;
-                let imm = |v: f32| {
-                    build::Src::imm_f32(v)
-                        .map(SelSrc::Physical)
-                        .map_err(|_| SelectError::Unsupported("a point size bound that is not an immediate"))
-                };
-                let (lo_bound, hi_bound) = (imm(POINT_SIZE_MIN)?, imm(POINT_SIZE_MAX)?);
+                let (lo_bound, hi_bound) = (self.float_literal(POINT_SIZE_MIN)?, self.float_literal(POINT_SIZE_MAX)?);
                 let lo = VReg(self.next_vreg);
                 self.next_vreg += 1;
                 let whole = SelSrc::Virtual { v: lo, swizzle: ir::SWIZZLE_IDENTITY, neg: false, abs: false };
@@ -2894,12 +2925,7 @@ impl<'a> Sel<'a> {
                     return Err(SelectError::Unsupported("gl_FragDepth written outside a fragment shader"));
                 }
                 let s = splat_first_lane(self.src(src)?);
-                let imm = |v: f32| {
-                    build::Src::imm_f32(v)
-                        .map(SelSrc::Physical)
-                        .map_err(|_| SelectError::Unsupported("a depth bound that is not an immediate"))
-                };
-                let (lo_bound, hi_bound) = (imm(0.0)?, imm(1.0)?);
+                let (lo_bound, hi_bound) = (self.float_literal(0.0)?, self.float_literal(1.0)?);
                 let lo = VReg(self.next_vreg);
                 self.next_vreg += 1;
                 let whole = SelSrc::Virtual { v: lo, swizzle: ir::SWIZZLE_IDENTITY, neg: false, abs: false };
@@ -3879,6 +3905,7 @@ impl<'a> Sel<'a> {
     /// Emit one lowered operation, the same way [`Select::alu`] does.
     fn lower_one(&mut self, op: ir::AluOp, dst: SelDst, srcs: &[SelSrc]) -> Result<(), SelectError> {
         let ty = op_type(op).ok_or(SelectError::Unsupported("an operation with no settled type"))?;
+        let literal = self.lowering_literal(op)?;
         let arena = self.arena;
         let mov = self.mov;
         let instrs = &mut self.instrs;
@@ -3895,7 +3922,10 @@ impl<'a> Sel<'a> {
                 next.set(next.get() + 1);
                 v
             };
-            builtins::lower(op, ty, dst, srcs, &mut out, &mut fresh)
+            match literal {
+                Some(k) => builtins::lower_with_literal(op, ty, dst, srcs, k, &mut out, &mut fresh),
+                None => builtins::lower(op, ty, dst, srcs, &mut out, &mut fresh),
+            }
         };
         self.next_vreg = next.get();
         r?;
@@ -4441,11 +4471,24 @@ impl<'a> Sel<'a> {
                 fused.dst = a.dst;
                 self.instrs.as_mut_slice()[j] = fused;
             } else if !self.tap_zero_read_directly(j, c, texld, tc, &*dead) {
-                let Ok(zero) = build::Src::imm_f32(0.0) else { continue };
-                let mut sum = SelInstr::new(add, OpType::F32).operand(0, c).operand(1, SelSrc::Physical(zero));
+                /* The zero: an f20 immediate, or, where those are misread
+                 * (`SelectOptions::f20_literals`), the constant file, the
+                 * caps checked with a stand-in as for the `mad` above. */
+                let zero = if self.f20_literals {
+                    let Ok(zero) = build::Src::imm_f32(0.0) else { continue };
+                    SelSrc::Physical(zero)
+                } else {
+                    SelSrc::Physical(build::Src::reg(build::RGROUP_UNIFORM_0, u16::MAX))
+                };
+                let mut sum = SelInstr::new(add, OpType::F32).operand(0, c).operand(1, zero);
                 sum.dst = a.dst;
                 if !within_caps(&sum.srcs) || !sum.srcs.iter().flatten().all(|r| add.takes_group(group_of(r))) {
                     continue;
+                }
+                if !self.f20_literals {
+                    let zero = self.const_file_src([0; 4], ir::SWIZZLE_IDENTITY)?;
+                    sum = SelInstr::new(add, OpType::F32).operand(0, c).operand(1, zero);
+                    sum.dst = a.dst;
                 }
                 self.instrs.as_mut_slice()[j] = sum;
             } else {
@@ -5178,6 +5221,36 @@ fn one_row_per_location<'a>(arena: &'a Arena<'a>, rows: &'a [IoReg<'a>]) -> Resu
     Ok(v.into_slice())
 }
 
+/// What selection is told about the core it compiles for, per call.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SelectOptions {
+    /// A float literal may be encoded in the instruction as an f20 immediate
+    /// (`build::Src::imm_f32`). The built part's
+    /// `ChipProfile::reads_lane_z_literals`, through
+    /// `vivante::backend::READS_LANE_Z_LITERALS`. When false every float
+    /// literal is read from the constant file (`Sel::literal_src`): the
+    /// STM32MP257F's core reads an f20 immediate wrong in lane z
+    /// (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures",
+    /// not yet board-confirmed). The integer immediates (s20, u20) are not
+    /// affected.
+    pub f20_literals: bool,
+}
+
+impl SelectOptions {
+    /// The options of the part this library is built for
+    /// (`vivante::profile::ACTIVE`).
+    pub const BUILT: SelectOptions = SelectOptions { f20_literals: crate::vivante::backend::READS_LANE_Z_LITERALS };
+
+    /// The options a compile takes now: [`Self::BUILT`], unless a test has
+    /// set the lane-z literal knob (`vivante::knobs_lane_z`,
+    /// `gc_debug_set_lane_z_literals`, `test-knobs` builds and host tests
+    /// only), which forces the float literals into f20 immediates or the
+    /// constant file. Without the knob it is [`Self::BUILT`].
+    pub fn now() -> SelectOptions {
+        SelectOptions { f20_literals: crate::vivante::knobs_lane_z::f20_literals() }
+    }
+}
+
 pub fn select<'a>(m: &'a ir::Module<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, SelectError> {
     select_keyed(m, arena, false)
 }
@@ -5199,7 +5272,7 @@ pub fn select_keyed<'a>(
 /// allocator's live ranges round a back edge), on shapes short enough that
 /// [`select`] would expand them.
 pub fn select_rolled<'a>(m: &'a ir::Module<'a>, arena: &'a Arena<'a>) -> Result<Selected<'a>, SelectError> {
-    select_from(m, arena, false, &[])
+    select_from(m, arena, false, &[], SelectOptions::now())
 }
 
 /// The longest constant `for` loop selection expands into its passes: Mesa
@@ -5265,20 +5338,33 @@ pub fn select_blocks<'a>(
     front_flipped: bool,
     members: &[(u16, u16)],
 ) -> Result<Selected<'a>, SelectError> {
+    select_with(m, arena, front_flipped, members, SelectOptions::now())
+}
+
+/// [`select_blocks`] with the core's [`SelectOptions`] given by the caller
+/// rather than the built part's, so one build can select for either part.
+pub fn select_with<'a>(
+    m: &'a ir::Module<'a>,
+    arena: &'a Arena<'a>,
+    front_flipped: bool,
+    members: &[(u16, u16)],
+    opts: SelectOptions,
+) -> Result<Selected<'a>, SelectError> {
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
         return Err(SelectError::Unsupported("a stage that is neither vertex nor fragment"));
     }
     /* Constant-count loops first: expanded, so `loop_convert` meets only the
      * loops that stay loops (`unrolled`). */
-    select_from(unrolled(m, arena), arena, front_flipped, members)
+    select_from(unrolled(m, arena), arena, front_flipped, members, opts)
 }
 
-/// [`select_blocks`] on `m` as it is.
+/// [`select_with`] on `m` as it is.
 fn select_from<'a>(
     m: &'a ir::Module<'a>,
     arena: &'a Arena<'a>,
     front_flipped: bool,
     members: &[(u16, u16)],
+    opts: SelectOptions,
 ) -> Result<Selected<'a>, SelectError> {
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
         return Err(SelectError::Unsupported("a stage that is neither vertex nor fragment"));
@@ -5335,6 +5421,7 @@ fn select_from<'a>(
         arm_flags,
         reg_of: &[],
         first_literal: 0,
+        f20_literals: opts.f20_literals,
     };
     s.uniform_block(members)?;
     /* gl_FragDepth and gl_FragCoord share r0 (FS_DEPTH_REG): a shader doing
@@ -7401,7 +7488,8 @@ mod tests {
             ..ir::Module::empty(SHC_STAGE_VERTEX)
         };
         store::with_scratch(|a| {
-            let s = select(&m, a).expect("selects");
+            /* the i.MX8MP's row: the ST row has no f20 immediates */
+            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true }).expect("selects");
             let imm = s
                 .instrs
                 .iter()
@@ -7782,7 +7870,8 @@ mod tests {
             ..ir::Module::empty(SHC_STAGE_FRAGMENT)
         };
         store::with_scratch(|a| {
-            let s = select(&m, a).expect("selects");
+            /* the i.MX8MP's row: the ST row has no f20 immediates */
+            let s = select_with(&m, a, false, &[], SelectOptions { f20_literals: true }).expect("selects");
             assert!(s.consts.is_empty(), "an immediate needs no constant file");
             assert_eq!(s.instrs.len(), 1);
         })
@@ -8631,7 +8720,10 @@ mod loop_guard_tests {
                 "{ty}: {n} literal seeds left in registers, the vec4 variant leaves {vec4}: {seeds:?}"
             );
         }
-        assert_eq!(vec4, 4, "the accumulator, the write index and the two counters: {seeds:?}");
+        /* The accumulator's 0.0 is a float literal: an f20 seed on the
+         * i.MX8MP's row, a constant-file read on the ST row (no seed). */
+        let want = if SelectOptions::BUILT.f20_literals { 4 } else { 3 };
+        assert_eq!(vec4, want, "the accumulator, the write index and the two counters: {seeds:?}");
     }
 }
 
@@ -8705,5 +8797,225 @@ mod dead_marking_tests {
         assert_eq!(dead, [true], "v1 feeds only itself");
         let (dead, _) = marked(&[add(Some(1), konst(), konst()), add(None, vr(1), konst())]);
         assert_eq!(dead, [false, false], "the output reads v1");
+    }
+}
+
+/// [`SelectOptions::f20_literals`]: the STM32MP257F's lane-z literal fault
+/// (docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures", not
+/// yet board-confirmed). With the option true a float literal is an f20
+/// immediate, as before; with it false no instruction of the compiled
+/// program carries one, every literal is in the constant file with its
+/// value, and no instruction reads two constant registers.
+#[cfg(test)]
+mod lane_z_literal_tests {
+    use super::super::sema::Stage;
+    use super::super::vivante::{decode, listing};
+    use super::super::{codegen, lower, reflect, store};
+    use super::*;
+    use crate::shaderc::online::abi::ConstSlot;
+
+    /// The STM32MP257F's row (`reads_lane_z_literals` false).
+    const ST: SelectOptions = SelectOptions { f20_literals: false };
+    /// The i.MX8MP's row.
+    const IMX8MP: SelectOptions = SelectOptions { f20_literals: true };
+
+    fn is_f20(p: &build::Src) -> bool {
+        p.is_immediate() && (p.amode >> 1) & 3 == 0
+    }
+
+    fn f20_value(p: &build::Src) -> f32 {
+        f32::from_bits(p.imm_payload_bits().expect("an immediate") << 12)
+    }
+
+    /// One stage compiled for `opts`, as the back end compiles it.
+    struct Compiled {
+        /// The f20 immediates among the selected instructions' sources.
+        sel_f20: Vec<f32>,
+        /// The literal dwords of the selected constant file.
+        literals: Vec<u32>,
+        /// The f20 immediates among the ENCODED program's sources.
+        encoded_f20: Vec<f32>,
+        /// The most distinct constant registers one encoded instruction reads.
+        max_const_regs: usize,
+        /// The encoded program, one listing line an instruction.
+        listing: String,
+    }
+
+    fn compile(stage: Stage, src: &str, opts: SelectOptions) -> Compiled {
+        let _k = store::test_keep();
+        store::with_scratch(|a| {
+            let text = a.alloc_str(src).unwrap();
+            let l = lower::compile_to_ir(a, stage, text).map_err(|e| e.msg).expect("the front end takes it");
+            let m = a.alloc_copy(core::slice::from_ref(&l.module)).unwrap();
+            let m: &ir::Module<'_> = &m[0];
+            let sel = select_with(m, a, false, &[], opts).expect("selects");
+            let mut sel_f20 = Vec::new();
+            for ins in sel.instrs {
+                for s in ins.srcs.iter().flatten() {
+                    if let SelSrc::Physical(p) = s {
+                        if is_f20(p) {
+                            sel_f20.push(f20_value(p));
+                        }
+                    }
+                }
+            }
+            let literals =
+                sel.consts.iter().filter(|c| c.contents == ConstSlot::literal(0).contents).map(|c| c.data).collect();
+            let uniforms = reflect::uniform_rows(&l.reflection, a).unwrap();
+            let sh = codegen::assemble_from_ir_with(m, a, uniforms, false, &[], opts).expect("assembles");
+            let (mut encoded_f20, mut max_const_regs, mut listing) = (Vec::new(), 0, String::new());
+            for (i, q) in sh.usc_words().as_chunks::<4>().0.iter().enumerate() {
+                let instr = decode::decode_instr(q).expect("our own output decodes");
+                listing::instr_text(&mut listing, i, &instr).unwrap();
+                let mut regs: Vec<(u8, u16)> = Vec::new();
+                for n in 0..3 {
+                    let Some(s) = instr.src(n) else { continue };
+                    if is_f20(&s) {
+                        encoded_f20.push(f20_value(&s));
+                    }
+                    let constant = s.group == build::RGROUP_UNIFORM_0 || s.group == build::RGROUP_UNIFORM_1;
+                    if constant && !s.is_immediate() && !regs.contains(&(s.group, s.reg)) {
+                        regs.push((s.group, s.reg));
+                    }
+                }
+                max_const_regs = max_const_regs.max(regs.len());
+            }
+            Compiled { sel_f20, literals, encoded_f20, max_const_regs, listing }
+        })
+        .unwrap()
+    }
+
+    /// gl_test case 189's `mulone_half` (check 2): `M * vec3(0.5)`.
+    const MULONE_HALF: &str = "precision highp float;\n\
+        uniform float u_x, u_q, u_a, u_b;\n\
+        void main() { gl_FragColor = vec4(mat3(vec3(u_q, u_a, 0.0), vec3(u_a, u_a, u_q), \
+        vec3(u_b, -u_q, u_x)) * vec3(0.5), 1.0); }\n";
+    /// gl_test case 189's `mulone_mods` (check 3): `(u_b * 1.0) * u_q * 8.0`.
+    const MULONE_MODS: &str = "precision highp float;\n\
+        uniform float u_x, u_q, u_a, u_b;\n\
+        void main() {\n\
+          gl_FragColor = vec4(abs(u_x - 2.0 * u_a) * 1.0, 1.0 * -(u_q - u_a),\n\
+                              (u_b * 1.0) * u_q * 8.0, 1.0);\n\
+        }\n";
+    /// gl_test cases 6 and 11's fragment shader: blue is `v_color.b * 1.0`.
+    const VARYING_UV: &str = "precision mediump float;\n\
+        varying vec4 v_color;\n\
+        varying vec2 v_uv;\n\
+        void main() { gl_FragColor = v_color * vec4(v_uv, 1.0, 1.0); }\n";
+
+    fn assert_no_f20(c: &Compiled, what: &str) {
+        assert!(c.sel_f20.is_empty(), "{what}: selected f20 sources {:?}", c.sel_f20);
+        assert!(c.encoded_f20.is_empty(), "{what}: encoded f20 sources {:?}\n{}", c.encoded_f20, c.listing);
+        assert!(!c.listing.contains(":f20"), "{what}:\n{}", c.listing);
+        assert!(c.max_const_regs <= 1, "{what}: an instruction reads two constant registers\n{}", c.listing);
+    }
+
+    fn has_literal(c: &Compiled, v: f32) -> bool {
+        c.literals.contains(&v.to_bits())
+    }
+
+    /// Case 189: the i.MX8MP row reads 0.5 and 8.0 as f20 immediates (as
+    /// before); the ST row reads them, and 1.0, from the constant file.
+    #[test]
+    fn case_189_literals_are_immediates_on_the_imx8mp_and_constants_on_the_st_part() {
+        for (src, want) in [(MULONE_HALF, &[0.5f32][..]), (MULONE_MODS, &[8.0f32][..])] {
+            let imx = compile(Stage::Fragment, src, IMX8MP);
+            for v in want {
+                assert!(imx.encoded_f20.contains(v), "i.MX8MP: {v} is an f20 immediate\n{}", imx.listing);
+                assert!(!has_literal(&imx, *v), "i.MX8MP: {v} takes no constant dword");
+            }
+            let st = compile(Stage::Fragment, src, ST);
+            assert_no_f20(&st, "ST");
+            for v in want.iter().chain(&imx.encoded_f20) {
+                assert!(has_literal(&st, *v), "ST: {v} is in the constant file: {:?}", st.literals);
+            }
+        }
+    }
+
+    /// `v_color * vec4(v_uv, 1.0, 1.0)`: the literal lanes z and w.
+    #[test]
+    fn a_varying_times_literal_lanes_reads_them_from_the_constant_file_on_the_st_part() {
+        let imx = compile(Stage::Fragment, VARYING_UV, IMX8MP);
+        assert!(imx.encoded_f20.contains(&1.0), "i.MX8MP: 1.0 is an f20 immediate\n{}", imx.listing);
+        let st = compile(Stage::Fragment, VARYING_UV, ST);
+        assert_no_f20(&st, "ST");
+        assert!(has_literal(&st, 1.0), "ST: 1.0 in the constant file: {:?}", st.literals);
+    }
+
+    /// A uniform times a literal in one `mul` would read two constant
+    /// registers on the ST row; `push_one_constant_register` copies one of
+    /// them to a temporary first.
+    #[test]
+    fn a_uniform_times_a_literal_reads_one_constant_register_per_instruction() {
+        let src = "precision highp float;\nuniform vec4 u_a;\n\
+            void main() { gl_FragColor = u_a * 0.5; }\n";
+        let imx = compile(Stage::Fragment, src, IMX8MP);
+        assert_eq!(imx.encoded_f20, [0.5], "i.MX8MP: one mul by 0.5:f20\n{}", imx.listing);
+        let st = compile(Stage::Fragment, src, ST);
+        assert_no_f20(&st, "ST");
+        assert!(has_literal(&st, 0.5));
+        assert!(st.listing.contains("mov"), "ST: one register copied first\n{}", st.listing);
+    }
+
+    /// The direct sites: B2f's 1.0 mask and F2b's 0.0 (builtins), the
+    /// gl_PointSize and gl_FragDepth clamps, a literal `texelFetch` level
+    /// and `x * 0.0`. None leaves an f20 immediate on the ST row.
+    #[test]
+    fn no_site_leaves_an_f20_immediate_on_the_st_part() {
+        let cases: [(Stage, &str, &[f32]); 6] = [
+            (
+                Stage::Fragment,
+                "precision highp float;\nuniform float u;\n\
+                 void main() { float b = float(u > 0.5); gl_FragColor = vec4(b, 0.25, 0.0, 1.0); }\n",
+                &[1.0],
+            ),
+            (
+                Stage::Fragment,
+                "precision highp float;\nuniform float u;\n\
+                 void main() { gl_FragColor = bool(u) ? vec4(1.0) : vec4(0.25); }\n",
+                &[0.0],
+            ),
+            (
+                Stage::Vertex,
+                "attribute vec4 a;\nvoid main() { gl_Position = a; gl_PointSize = a.x; }\n",
+                &[POINT_SIZE_MIN, POINT_SIZE_MAX],
+            ),
+            (
+                Stage::Fragment,
+                "#version 300 es\nprecision highp float;\nin vec4 v;\nout vec4 o;\n\
+                 void main() { o = v; gl_FragDepth = v.x; }\n",
+                &[0.0, 1.0],
+            ),
+            (
+                Stage::Fragment,
+                "#version 300 es\nprecision highp float;\nuniform highp sampler2D s;\nin vec2 v;\n\
+                 out vec4 o;\nvoid main() { o = texelFetch(s, ivec2(v), 0); }\n",
+                &[0.0],
+            ),
+            (
+                Stage::Fragment,
+                "precision highp float;\nuniform float u;\n\
+                 void main() { gl_FragColor = vec4(u * 0.0, u, u, u); }\n",
+                &[],
+            ),
+        ];
+        for (stage, src, want) in cases {
+            let imx = compile(stage, src, IMX8MP);
+            for v in want {
+                assert!(imx.encoded_f20.contains(v), "i.MX8MP: {v}:f20 in\n{src}\n{}", imx.listing);
+            }
+            let st = compile(stage, src, ST);
+            assert_no_f20(&st, src);
+            for v in want {
+                assert!(has_literal(&st, *v), "ST: {v} in the constant file of\n{src}: {:?}", st.literals);
+            }
+        }
+    }
+
+    /// The built default: the i.MX8MP's row unless `vivante-st`.
+    #[test]
+    fn the_built_options_are_the_active_profiles() {
+        assert_eq!(SelectOptions::BUILT.f20_literals, crate::vivante::profile::ACTIVE.reads_lane_z_literals);
+        assert_eq!(SelectOptions::BUILT.f20_literals, !cfg!(feature = "vivante-st"));
     }
 }

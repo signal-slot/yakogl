@@ -1966,6 +1966,7 @@ KNOBS_TESTS=(
   gl::egl::tests::the_gc7000_offers_the_multisampled_config_while_msaa_is_on
   gl::texture::tests::the_gc7000_narrow_la_knob_selects_the_rgba8_store
   gl::framebuffer::tests::kick_diff_arm_target_sees_a_late_write_through_the_cpu_cache
+  vivante::knobs_lane_z::tests::the_c_setter_selects_each_placement_and_returns_the_previous_mode
 )
 # knobs_lib_tests <features> <test names...>
 knobs_lib_tests() {
@@ -5013,7 +5014,7 @@ step "tools   board-sudo-setup.sh --dry-run runs from a clean environment" \
 # archive (check_knobs_absent, below); here because that row's key holds
 # them.
 KNOB_VIVANTE_SYMBOLS="gc_debug_chain_open_kick gc_debug_depth_dump gc_debug_depth_tpu gc_debug_flip_experiment gc_debug_msaa gc_debug_msaa_scratch gc_debug_msaa_scratch_map
-gc_debug_msaa_scratch_zero gc_debug_narrow_la gc_debug_set_chain_open_kick gc_debug_set_depth_tpu gc_debug_set_flip_experiment gc_debug_set_msaa
+gc_debug_msaa_scratch_zero gc_debug_narrow_la gc_debug_set_chain_open_kick gc_debug_set_depth_tpu gc_debug_set_flip_experiment gc_debug_set_lane_z_literals gc_debug_set_msaa
 gc_debug_set_narrow_la gc_debug_set_tiled_chain gc_debug_set_tiled_rt gc_debug_set_tiled_sample gc_debug_tiled_chain gc_debug_tiled_rt gc_debug_tiled_sample gc_debug_ts_probe gc_kick_diff_after_fence gc_kick_diff_arm_target gc_kick_diff_enable gc_kick_diff_stats"
 KNOB_POWERVR_SYMBOLS="pvr_debug_narrow_la pvr_debug_set_draw_targets pvr_debug_set_narrow_la pvr_debug_set_split_zs pvr_debug_split_zs"
 # The V3D's v3d_debug_msaa and v3d_debug_set_msaa are product code (the

@@ -209,6 +209,45 @@ pub fn lower(
     out: &mut dyn FnMut(SelInstr),
     fresh: &mut dyn FnMut() -> VReg,
 ) -> Result<(), LowerError> {
+    lower_inner(op, ty, dst, srcs, None, out, fresh)
+}
+
+/// The float constant [`lower`]'s sequence for `op` reads as an f20
+/// immediate: 1.0 for `B2f` (the `and` mask), 0.0 for `F2b` (the compare).
+/// `None` for every other operation, whose sequences carry no float literal.
+pub fn float_literal_of(op: AluOp) -> Option<f32> {
+    match op {
+        AluOp::B2f => Some(1.0),
+        AluOp::F2b => Some(0.0),
+        _ => None,
+    }
+}
+
+/// [`lower`], with the operand that carries [`float_literal_of`]`(op)` given
+/// by the caller (a constant-file read) in place of the f20 immediate: for a
+/// core that misreads f20 immediates in lane z (`select::SelectOptions`).
+/// The same sequence as [`lower`] otherwise.
+pub fn lower_with_literal(
+    op: AluOp,
+    ty: OpType,
+    dst: SelDst,
+    srcs: &[SelSrc],
+    literal: SelSrc,
+    out: &mut dyn FnMut(SelInstr),
+    fresh: &mut dyn FnMut() -> VReg,
+) -> Result<(), LowerError> {
+    lower_inner(op, ty, dst, srcs, Some(literal), out, fresh)
+}
+
+fn lower_inner(
+    op: AluOp,
+    ty: OpType,
+    dst: SelDst,
+    srcs: &[SelSrc],
+    literal: Option<SelSrc>,
+    out: &mut dyn FnMut(SelInstr),
+    fresh: &mut dyn FnMut() -> VReg,
+) -> Result<(), LowerError> {
     use AluOp::*;
 
     let want = op.arity();
@@ -297,7 +336,10 @@ pub fn lower(
          * the same class of defect as PMODE, and it was the last thing
          * between these sequences and byte-identity with the reference. */
         B2f => {
-            let one = imm(Src::imm_f32(1.0))?;
+            let one = match literal {
+                Some(k) => k,
+                None => imm(Src::imm_f32(1.0))?,
+            };
             out(inst("and", ty)?.dst(dst).operand(0, srcs[0]).operand(1, one));
             Ok(())
         }
@@ -313,7 +355,10 @@ pub fn lower(
          * equal to 0.0 and therefore gives false. That is the required
          * answer. */
         F2b => {
-            let zero = imm(Src::imm_f32(0.0))?;
+            let zero = match literal {
+                Some(k) => k,
+                None => imm(Src::imm_f32(0.0))?,
+            };
             compare(Cond::Ne, OpType::F32, dst, srcs[0], zero, out)
         }
         I2b => {
@@ -948,7 +993,10 @@ fn apply_modifier(s: &mut SelSrc, want_neg: bool, want_abs: bool) -> Result<(), 
 fn modify_immediate(p: Src, want_neg: bool, want_abs: bool) -> Result<Src, LowerError> {
     let payload = p.imm_payload_bits().ok_or(LowerError::Immediate(ImmError::OutOfRange))?;
     match (p.amode >> 1) & 3 {
-        /* f20: the top 20 bits of an f32, so the sign is payload bit 19. */
+        /* f20: the top 20 bits of an f32, so the sign is payload bit 19.
+         * Never met where selection has no f20 immediates
+         * (`select::SelectOptions::f20_literals` false): only an f20
+         * source becomes one here. */
         0 => {
             let mut bits = payload << 12;
             if want_abs {

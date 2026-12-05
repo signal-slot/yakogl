@@ -386,7 +386,22 @@ pub fn assemble_from_ir_blocks(
     front_flipped: bool,
     members: &[(u16, u16)],
 ) -> Result<ShcShader, CompileError> {
-    let sel = select::select_blocks(m, scratch, front_flipped, members)?;
+    assemble_from_ir_with(m, scratch, uniforms, front_flipped, members, select::SelectOptions::now())
+}
+
+/// [`assemble_from_ir_blocks`] for the core `opts` describes rather than the
+/// built part (`select::SelectOptions::BUILT`, from
+/// `vivante::backend::READS_LANE_Z_LITERALS`): one build compiles for either.
+#[cfg(feature = "gpu-vivante")]
+pub fn assemble_from_ir_with(
+    m: &ir::Module<'_>,
+    scratch: &Arena<'_>,
+    uniforms: &[crate::shaderc::ShcUniform],
+    front_flipped: bool,
+    members: &[(u16, u16)],
+    opts: select::SelectOptions,
+) -> Result<ShcShader, CompileError> {
+    let sel = select::select_with(m, scratch, front_flipped, members, opts)?;
 
     /* The stage, because the fragment file's r0 is gl_FragCoord whether the
      * shader names it or not; the allocator cannot see that from `sel`. */
@@ -2017,6 +2032,13 @@ mod lowered_ops {
             let txf: std::vec::Vec<&[u32; 4]> =
                 ws.iter().filter(|w| decode_instr(w).expect("decodes").op().name == "txf").collect();
             assert_eq!(txf.len(), 1, "{name}: one texelFetch, one txf: {:#?}", listing(&sh));
+            if !crate::vivante::backend::READS_LANE_Z_LITERALS {
+                /* The ST row: the level 0.0 is read from a temporary filled
+                 * from the constant file, not the f20 immediate. */
+                let src1 = decode_instr(txf[0]).expect("decodes").src(1).expect("txf reads SRC1");
+                assert!(!src1.is_immediate(), "{name}: {:#?}", listing(&sh));
+                continue;
+            }
             assert_eq!(differing_fields(txf[0], &REF_TXF), std::vec::Vec::<&str>::new(), "{name}: {:#?}", listing(&sh));
             /* The comparison can fail: a txf is not the reference's texld. */
             assert!(!differing_fields(txf[0], &REF_TEXLD).is_empty());

@@ -196,6 +196,20 @@ config GL_TEST_MP2_CASES
 	  GL_TEST_MP2_SET_HEAD. tools/cts/mp2-gltest-shards.py writes one
 	  list per shard of the regression set. Empty: as before.
 
+config GL_TEST_MP2_LANE_Z_AB
+	bool "Run the cases under each lane-z literal placement (a measurement)"
+	depends on GL_TEST_KNOBS
+	help
+	  The lane-z A/B of plan #426 (docs/notes/stm32mp257f-dk-p9.md,
+	  "Cause of the DK-only failures"): the selected cases (with
+	  GL_TEST_MP2_CASES, for example "189" or "6,11,47,182,189") run
+	  three times on one context, the library's test knob
+	  gc_debug_set_lane_z_literals forcing every float literal into an
+	  f20 immediate (arm 1), into the constant file (arm 2), and then
+	  where the ST profile puts it (arm 0, the image's own result, last).
+	  Each arm starts with a "gl_test: lane-z arm N <name>" line; a
+	  "gl_test: lane-z A/B:" line gives the three rcs. Off by default.
+
 config GL_TEST_MP2_SET_HEAD
 	bool "Run only the first cases of the regression set"
 	help
