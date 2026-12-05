@@ -22,7 +22,7 @@
 //! outermost such loop then removes what stayed dead.
 
 use super::super::MaliError;
-use super::{intrinsics::flags, metadata, BlockId, CfId, CfKind, CfList, DefId, InstrId, Kind, PassError, Shader};
+use super::{intrinsics::flags, metadata, BlockId, CfKind, CfList, DefId, InstrId, Kind, PassError, Shader};
 
 const PASS: &str = "nir_opt_dce";
 
@@ -103,16 +103,6 @@ fn dce_block(sh: &mut Shader, live: &mut Live, lp: &mut LoopState, block: BlockI
     progress
 }
 
-/// `nir_loop_has_back_edge` (nir.c:4029-4039): the header has a
-/// predecessor other than the block before the loop.
-fn loop_has_back_edge(sh: &Shader, lp: CfId, body: CfList) -> bool {
-    let header = sh.cf_tree_first(body.first);
-    let CfKind::Block(preheader) = sh.cf(sh.cf(lp).prev).kind else { return true };
-    let preds = sh.block_preds(header);
-    let has_preheader = preds.contains(&preheader);
-    preds.len() - has_preheader as usize > 0
-}
-
 /// `dce_cf_list` (:171-238).
 fn dce_cf_list(sh: &mut Shader, live: &mut Live, parent: &mut LoopState, list: CfList) -> Result<bool, PassError> {
     let mut progress = false;
@@ -135,7 +125,7 @@ fn dce_cf_list(sh: &mut Shader, live: &mut Live, parent: &mut LoopState, list: C
                 };
                 let mut inner = LoopState { header_phis_changed: false, preheader };
                 /* No back edge: removed while marked, as outside a loop. */
-                if !loop_has_back_edge(sh, c, body) {
+                if !sh.loop_has_back_edge(c) {
                     progress |= dce_cf_list(sh, live, parent, body)?;
                 } else {
                     loop {

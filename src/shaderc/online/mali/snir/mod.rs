@@ -2292,35 +2292,6 @@ impl<'r, 'a> Shader<'r, 'a> {
         a == b || (self.cf(self.block(a).cf).parent.is_none() && self.block(a).index < self.block(b).index)
     }
 
-    /// `nir_dominance_lca` on the shape of [`Shader::flat_ifs`], the block
-    /// indices valid: a block itself, else the earlier of the two blocks'
-    /// body blocks (a block inside an `if` is dominated by the body block
-    /// right before the `if`, the body blocks by every one before them).
-    pub fn flat_dominance_lca(&self, a: BlockId, b: BlockId) -> BlockId {
-        if a == b {
-            return a;
-        }
-        let (ta, tb) = (self.body_block_of(a), self.body_block_of(b));
-        if self.block(ta).index <= self.block(tb).index {
-            ta
-        } else {
-            tb
-        }
-    }
-
-    /// The block of the function body a block is in or after: itself, or
-    /// for a block inside an `if` the block before that `if`.
-    pub fn body_block_of(&self, b: BlockId) -> BlockId {
-        let parent = self.cf(self.block(b).cf).parent;
-        if parent.is_none() {
-            return b;
-        }
-        match self.cf(self.cf(parent).prev).kind {
-            CfKind::Block(p) => p,
-            _ => b,
-        }
-    }
-
     /// `nir_src_get_block` (nir.c:1653-1662): an instruction source's
     /// block, a phi source's predecessor, or for an `if` condition the
     /// block before the `if`.
@@ -3176,6 +3147,44 @@ impl<'r, 'a> Shader<'r, 'a> {
     pub fn block_dominates(&self, parent: BlockId, child: BlockId) -> bool {
         let (p, c) = (self.block(parent), self.block(child));
         c.dom_pre >= p.dom_pre && c.dom_post <= p.dom_post
+    }
+
+    /// `nir_block_is_reachable` (nir.h:3518-3523), after
+    /// [`Shader::calc_dominance`]: the dominance walk reached the block.
+    pub fn block_is_reachable(&self, b: BlockId) -> bool {
+        self.block(b).dom_post != 0
+    }
+
+    /// `nir_dominance_lca` (nir_dominance_lca.c:153-176), after
+    /// [`Shader::calc_dominance`]: the closest block that dominates both;
+    /// an unreachable or `NONE` block gives the other one when that is
+    /// reachable, else `NONE`. Mesa answers with a range-minimum table;
+    /// the least common ancestor is one block, so the port climbs the
+    /// immediate dominators.
+    pub fn dominance_lca(&self, b1: BlockId, b2: BlockId) -> BlockId {
+        let reachable = |b: BlockId| !b.is_none() && self.block_is_reachable(b);
+        if !reachable(b1) {
+            return if reachable(b2) { b2 } else { BlockId::NONE };
+        }
+        if !reachable(b2) {
+            return b1;
+        }
+        let mut a = b1;
+        while !self.block_dominates(a, b2) {
+            a = self.block(a).idom;
+        }
+        a
+    }
+
+    /// `nir_loop_has_back_edge` (nir.c:4029-4039): the header has a
+    /// predecessor other than the block before the loop.
+    pub fn loop_has_back_edge(&self, lp: CfId) -> bool {
+        let CfKind::Loop { body, .. } = self.cf(lp).kind else { return false };
+        let header = self.cf_tree_first(body.first);
+        let CfKind::Block(preheader) = self.cf(self.cf(lp).prev).kind else { return true };
+        let preds = self.block_preds(header);
+        let has_preheader = preds.contains(&preheader);
+        preds.len() - has_preheader as usize > 0
     }
 
     /// `nir_block_is_unreachable` (nir_dominance.c:237-247), after
