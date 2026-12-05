@@ -254,7 +254,8 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
     loop {
         let mut progress = false;
         progress |= run.pass(sh, "nir_split_array_vars", |sh| split_vars::split_array_vars(sh, mode::FUNCTION_TEMP))?;
-        progress |= run.guard(sh, "nir_shrink_vec_array_vars", no_array_deref)?;
+        progress |=
+            run.pass(sh, "nir_shrink_vec_array_vars", |sh| split_vars::shrink_vec_array_vars(sh, mode::FUNCTION_TEMP))?;
         progress |= run.guard(sh, "nir_opt_deref", no_array_deref)?;
         progress |= run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
         progress |= run.guard(sh, "nir_lower_wrmasks", contiguous_write_masks)?;
@@ -3008,8 +3009,8 @@ impl main {{
             let e = b.sh.deref_array_create(d, k).unwrap();
             b.insert(e).unwrap();
             assert_eq!(
-                no_array_deref(sh, "nir_shrink_vec_array_vars"),
-                refused("nir_shrink_vec_array_vars", "a deref of an array or matrix element")
+                no_array_deref(sh, "nir_opt_deref"),
+                refused("nir_opt_deref", "a deref of an array or matrix element")
             );
         });
         with_shader(&mut |sh| {
