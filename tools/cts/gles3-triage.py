@@ -175,8 +175,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 DEFAULT_TREE = os.path.join(HERE, "am62p-gles3-tree.txt")
 
 # Families of the AM62P not-pass list that a fix on main covers (rows recorded
-# before it are expected to flip on rerun). The 3D cases wait for
-# fix-3d-default (native 3D textures by default, #1285).
+# before it are expected to flip on rerun). The 3D cases follow
+# fix-3d-default (native 3D textures by default, merged as 00d2b81d1, #1285).
 STALE_RULES = """\
 stale-2d-array-stacked\tdEQP-GLES3.functional.texture.filtering.2d_array.*,dEQP-GLES3.functional.texture.shadow.2d_array.*\t-\t02c5c9af@2026-11-27
 stale-vertex-2d-array\tdEQP-GLES3.functional.texture.vertex.2d_array.*\t-\t2df189df@2026-11-12
@@ -186,7 +186,7 @@ stale-units-compile\tdEQP-GLES3.functional.texture.units.*\tCompile failed at sg
 stale-draw-random\tdEQP-GLES3.functional.draw.random.*\t-\t381b0f09@2026-10-27
 stale-vertex-arrays\tdEQP-GLES3.functional.vertex_arrays.*\t-\t381b0f09@2026-10-27
 stale-attribute-location\tdEQP-GLES3.functional.attribute_location.*\t-\t381b0f09@2026-10-27
-stale-3d-default\tdEQP-GLES3.functional.texture.filtering.3d.*,dEQP-GLES3.functional.texture.vertex.3d.*,dEQP-GLES3.functional.texture.mipmap.3d.*\t-\tpending:fix-3d-default
+stale-3d-default\tdEQP-GLES3.functional.texture.filtering.3d.*,dEQP-GLES3.functional.texture.vertex.3d.*,dEQP-GLES3.functional.texture.mipmap.3d.*\t-\t00d2b81d1@2026-12-02
 """
 # Commit dates of the builds in the AM62P TSV's headers, for when git does not
 # know them (a shallow or a git-less copy): b25997e4's rows ran on 2026-11-27,
@@ -195,6 +195,11 @@ BUILD_DATES = {"b25997e4": "2026-11-21"}
 BUILD_RE = re.compile(r"^#\s*rows\s+(\d+)(?:-(\d+))?:\s*build\s+([0-9a-fA-F]{7,40})"
                       r"(?:,\s*run\s+(\d{4}-\d{2}-\d{2})((?:/\d{1,2})*))?")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+NUMBERING_RE = re.compile(r"^#\s*(?:tree\s+)?numbering:\s*(\d+)\s*rows", re.I)
+# The TSV's per-row ranges of the 46-row tree (before 6f58ed4bf split texture.shadow
+# and texture.vertex) -> rows of the current 49-row tree. Rows 0-38 are unchanged.
+OLD46_TO_NEW = {39: (39, 41), 40: (42, 43), 41: (44, 44), 42: (45, 45), 43: (46, 46),
+                44: (47, 47), 45: (48, 48)}
 
 
 def parse_stale(lines, where):
@@ -219,8 +224,38 @@ def parse_stale(lines, where):
     return rules
 
 
-def parse_builds(path):
-    """[(first row, last row, build sha, last run day or '')] from the header lines."""
+def _numbering(path, ranges, ntree):
+    """Row count of the tree the TSV's ranges are numbered against: its
+    '# numbering: N rows' header, else inferred (one whole run 0..45 is the
+    46-row tree, any row above 45 the 49-row one); a range that could be
+    either numbering stops the tool."""
+    decl = None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for raw in f:
+            m = NUMBERING_RE.match(raw)
+            if m:
+                decl = int(m.group(1))
+    top = max((b for _, b in ranges), default=0)
+    if decl is None:
+        if top <= 38 or top >= 46:
+            decl = ntree
+        elif top == 45 and min(a for a, _ in ranges) == 0:
+            decl = 46
+        else:
+            sys.exit(f"{path}: row ranges up to {top} fit both the 46-row and the 49-row tree "
+                     "numbering; add a header line '# numbering: 46 rows' or '# numbering: 49 rows'")
+    if decl == ntree and top <= 38:
+        return decl  # rows 0-38 are the same in both numberings (and in a test fixture's tree)
+    if decl not in (46, 49):
+        sys.exit(f"{path}: numbering: {decl} rows is not a known tree (46 or 49)")
+    if decl == 49 and ntree != 49 or decl == 46 and top > 45:
+        sys.exit(f"{path}: rows up to {top} do not fit numbering {decl} rows (tree has {ntree})")
+    return decl
+
+
+def parse_builds(path, ntree=49):
+    """[(first row, last row, build sha, last run day or '')] from the header lines,
+    in the rows of the current tree (a 46-row numbering is mapped to it)."""
     out = []
     with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
@@ -234,6 +269,10 @@ def parse_builds(path):
             if run and m.group(5):  # 2026-10-13/14 -> 2026-10-14
                 run = run[:8] + "%02d" % int(m.group(5).split("/")[-1])
             out.append((a, int(m.group(2) or a), m.group(3), run))
+    if out and _numbering(path, [(a, b) for a, b, _, _ in out], ntree) == 46:
+        def new(r, hi):
+            return OLD46_TO_NEW[r][1 if hi else 0] if r >= 39 else r
+        out = [(new(a, 0), new(b, 1), sha, run) for a, b, sha, run in out]
     return out
 
 
@@ -385,7 +424,7 @@ def main():
     ents = parse_table(a.table) if a.table else None
 
     srules = None
-    builds = [] if a.no_stale else parse_builds(a.notpass)
+    builds = [] if a.no_stale else parse_builds(a.notpass, len(parse_table(a.tree or DEFAULT_TREE)))
     if builds:
         if a.stale:
             with open(a.stale, encoding="utf-8") as f:
