@@ -491,3 +491,77 @@ Results:
     stores only the one difference lane (5 `vs.varying` words, ours 21).
 - No glmark2 verdict moves (`mali_glmark2_corpus` with the corpus, and
   `MALI_GLMARK2_WRITE=1` leaves the fixture as it is).
+
+## 9. G2 and G3 on M2-4c's island (plan #377, item `lower-mixprec2-g23`)
+
+HOST-ONLY: byte-compares against the references, no board run.
+
+spike-mixprec2-pieces grouped mixcol's `hp_param` as G2 and mixprec5's
+`mod_vec2_float` and `refract_vec2` as G3. Both groups use the fp32 island
+from section 7, `Fs::hp32`, and its narrowing at the mediump reader. The
+changes are in `nir_fs.rs`.
+
+### G2: a mediump varying's lane in a highp parameter (`hp_param`)
+
+`func(in highp float a) { a = -a; return 2.0 * a; }` is called with the
+mediump `f = in0`. Mesa loads `in0` once, at fp32. It computes `2.0 * -a`
+at fp32 on the raw word (`FADD.f32 r1, r0, r0`), and it folds the
+negation into the narrowing (`FADD.f32 r1.h0, r1^.neg, 0x0.neg`). Then it
+narrows `f` from the same word (`FADD.f32 r0.h0, r0^, 0x0.neg`), and the
+rest is fp16 (`FADD.v2f16` and the `isOk` compare).
+
+- `Fs::hp_root`: a store of a mediump varying's lane, taken raw, to a
+  local the shader declares highp sets that lane's bit. A local is
+  declared highp when its name is in `FsPrecision::highp_locals`; M2-4a's
+  highp parameters are in that list. `hp_lane` then counts the lane as an
+  island root, as it counts a highp varying's lane. So the parameter's
+  `Fneg` and `Fmul` take `walk_nodes`' highp-varying arm (`alu32`), and
+  the narrowing at the mediump `g` comes from section 7. The local must
+  be named in `highp_locals`. Without that check, `local_class_of` alone
+  also caught the unnamed-precision array parameters of
+  `deqp_arith_other_bcsel_fs_mediump` and moved its pin.
+- The mediump reader of the same lane (`f + g`) still sees the raw lane as
+  a mediump varying's. `convert_inputs16` makes Mesa's lone `FADD.f32
+  rN.h0` from it, because the fp32 users keep the load at `.f32`.
+- `bool_colour` (the `isOk` route) also takes 32-bit float arithmetic that
+  is `hp32` when the shader has a root. Everything else on that route is
+  as before.
+- Caveat: a root is set at the highp store, so a mediump store of the
+  same lane earlier in the walk does not see it (as in `hp_param`, where
+  `f = in0` comes first). A mediump store after the highp one narrows the
+  lane at the store (the section 7 rule), and no reference shows that
+  order.
+
+### G3: `mod` of highp varyings (`mod_vec2_float`)
+
+The front end's `mod(x, y)` is `ffma(y, fneg(floor(x * rcp(y))), x)`
+(builtin_call.rs). `Ffma` is not in `hp32_op`: as a plain island op it
+gave its sources in order (`FMA.f32 r0, r0^, r2^.neg, r3^`), and it also
+let `deqp_arith_op_common_smoothstep_fs_highp` and
+`op_geometric_reflect_fs_highp` compile with other words than Mesa's.
+Only the `mod` form takes the arm now (`hp_mod`). Mesa's `fsub(x,
+fmul(y, floor))` puts the negation on `y`. This is the fp16 arm's rule at
+fp32: `FMA.f32 r0, r0^.neg, r2^, r3^`. The colour pairs (narrowed lane,
+the `1.0` half) and (`0x0`, narrowed lane) already follow, so no
+`vectorise` arm was needed.
+
+### Results
+
+- Byte-equal: `deqp_mixcol_hp_param` and `deqp_mixprec5_mod_vec2_float`.
+  These also became byte-equal: `deqp_arith_op_common_mod_fs_highp`,
+  `deqp_highpfs_hp_mod_vec3` and `hp_mod_vec3_float`. Their pins moved
+  to `LOWERED` in `tests/mali_deqp_arith.rs` and
+  `tests/mali_deqp_highpfs.rs`.
+- Still refused: `deqp_mixprec5_refract_vec2`, pinned with the
+  `gl_FragColor` lane text. Adding `Flt` and `Bcsel` to the island (with
+  an `Fcmp` of island values as an operand, and `Bcsel` in `hp32`) gets
+  it to `Defect(IrIndex)`. Mesa's words also need more than the island
+  ops:
+  - the dot product as two `FMA.f32`;
+  - `eta * eta * (1 - d * d)` reassociated as `eta * (eta * x)`
+    (`FMA.f32 r4, r6, r4^, 0x0.neg`, then `FMA.f32 r4, r6.neg, r4^,
+    0x3F800000`);
+  - `FRSQ.f32` and `FRCP.f32` of `k`;
+  - `FCMP_OR.f32.lt.m1` with two `CSEL.u32.eq`.
+
+  This did not fit the item's time box.

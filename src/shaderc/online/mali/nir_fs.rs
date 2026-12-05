@@ -1398,6 +1398,19 @@ const fn hp32_op(a: AluOp) -> bool {
     )
 }
 
+/// An `ffma` whose first and second operands' lanes are `ys` and `nfs` is
+/// the front end's `mod(x, y)`, `ffma(y, fneg(floor(x / y)), x)` (the
+/// fp32 island's case, [`Fs::hp32`]): in each of its `w` lanes the second
+/// operand is the negation of a floor and the first no constant.
+fn hp_mod(f: &Fs<'_>, ys: [Val; 4], nfs: [Val; 4], w: usize) -> bool {
+    (0..w.min(4)).all(|i| {
+        let (y, nf) = (ys[i], nfs[i]);
+        y == Val::Undef
+            || (!matches!(y, Val::Const(_))
+                && matches!(f.alu_of(nf), Some((Alu::Fneg, [fl, ..])) if matches!(f.alu_of(fl), Some((Alu::Ffloor, _)))))
+    })
+}
+
 /// Every -0.0 the walk holds is a folded constant expression's (`float(
 /// false) * -1.5`, folded by the front end or by the walk): the module
 /// has no GLSL `-0.0`, the `fneg` of a 0.0 constant, which Mesa keeps a
@@ -1957,6 +1970,11 @@ pub struct Fs<'s> {
     /// island of fp32 as a mediump ES 3.00 shader's ([`Fs::fc32`];
     /// docs/notes/mali-fragcoord-fp16.md).
     fc_copy: bool,
+    /// The lanes (bit `4 * location + component`) of mediump varyings a
+    /// highp local or parameter of a mediump shader took raw: island roots
+    /// as a highp varying's lanes are ([`Fs::hp_lane`]; deqp_mixcol_hp_param's
+    /// `func(in highp float a)` called with the mediump `in0`).
+    hp_root: u128,
     /// Each local's rank by its first load or store in the walk, and the
     /// colour's by its first store (`u32::MAX`: none yet): the order
     /// `nir_lower_vars_to_ssa` registers the variables in
@@ -4911,8 +4929,10 @@ impl<'s> Fs<'s> {
     /// (`handle_precision`'s `CANT_LOWER`, lower_precision.cpp:304-305).
     fn hp_lane(&self, v: Val) -> bool {
         !self.prec.highp
-            && self.input_lane(v).is_some_and(|(loc, _)| {
-                (loc as usize) < MAX_VARYINGS && self.prec.other >> (self.mat_base(loc) & 31) & 1 != 0
+            && self.input_lane(v).is_some_and(|(loc, c)| {
+                (loc as usize) < MAX_VARYINGS
+                    && (self.prec.other >> (self.mat_base(loc) & 31) & 1 != 0
+                        || (loc < 32 && self.hp_root >> (4 * loc as u32 + (c as u32 & 3)) & 1 != 0))
             })
     }
 
@@ -7181,6 +7201,7 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
         frag_zw: None,
         frag16: None,
         fc_copy: false,
+        hp_root: 0,
         rank: [u32::MAX; MAX_LOCALS],
         colour_rank: u32::MAX,
         next_rank: 0,
@@ -9125,6 +9146,22 @@ fn walk_nodes(
                  * `S32_TO_F32 r0, r0^` then `FADD.f32 r0.h0, r0^, 0x0.neg`;
                  * [`Fs::narrowed`], [`int_colour16`]) */
                 let temporary = m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty());
+                /* a mediump varying's lane a local the shader declares highp
+                 * takes raw ([`FsPrecision::highp_locals`], a highp parameter
+                 * too): a root of the fp32 island ([`Fs::hp_root`]) */
+                let declared = m.locals.get(local.0 as usize).is_some_and(|d| {
+                    let h = super::name_hash(d.name);
+                    h != 0 && prec.highp_locals.contains(&h)
+                });
+                if !prec.highp && !temporary && declared && super::nir::local_class_of(m, local)? == ir::Prec::High {
+                    for (i, &t) in lanes.iter().enumerate() {
+                        if let Some((loc, c)) = f.input_lane(t).filter(|_| write_mask & (1 << i) != 0) {
+                            if loc < 32 && (loc as usize) < MAX_VARYINGS {
+                                f.hp_root |= 1 << (4 * loc as u32 + (c as u32 & 3));
+                            }
+                        }
+                    }
+                }
                 /* a local declared highp keeps the fp32 lanes (glmark2's
                  * `highp vec2 FragCoord`, [`highp_copy`]) */
                 if !prec.highp && !temporary && super::nir::local_class_of(m, local)? != ir::Prec::High {
@@ -9359,7 +9396,14 @@ fn walk_nodes(
              * no reference: left to the arms below, which refuse it */
             ir::Op::Alu(a, s)
                 if !prec.highp
-                    && hp32_op(a)
+                    && (hp32_op(a)
+                        || (a == AluOp::Ffma
+                            && hp_mod(
+                                f,
+                                [0, 1, 2, 3].map(|i| lane(vals, s[0], i)),
+                                [0, 1, 2, 3].map(|i| lane(vals, s[1], i)),
+                                width_of(m, ir::ValueId(id.0)),
+                            )))
                     && (0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
                     && (0..ir_arity(a)).all(|k| {
                         (0..4).all(|i| {
@@ -9395,6 +9439,21 @@ fn walk_nodes(
                     }
                     for o in out.iter_mut().take(w) {
                         *o = f.op32(Alu::Frcp, [*o, u, u], at)?;
+                    }
+                } else if a == AluOp::Ffma {
+                    /* the front end's `mod(x, y)`, `ffma(y, fneg(floor(x /
+                     * y)), x)`: NIR's `fsub(x, fmul(y, floor))` negates the
+                     * product's first operand (the fp16 arm's rule at fp32;
+                     * deqp_mixprec5_mod_vec2_float's `FMA.f32 r0, r0^.neg,
+                     * r2^, r3^`) */
+                    let w = width_of(m, ir::ValueId(id.0));
+                    let u = Val::Undef;
+                    for (i, o) in out.iter_mut().enumerate().take(w) {
+                        let Some((Alu::Fneg, [fl, ..])) = f.alu_of(lane(vals, s[1], i)) else {
+                            return Err(MaliError::Defect(Defect::IrIndex));
+                        };
+                        let ny = f.op32(Alu::Fneg, [lane(vals, s[0], i), u, u], at)?;
+                        *o = f.op32(Alu::Ffma, [ny, fl, lane(vals, s[2], i)], at)?;
                     }
                 } else {
                     out = f.alu32(m, a, &s, vals, at)?;
@@ -20632,6 +20691,13 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
         NirNode { kind: Kind::Preload { .. } | Kind::Uniform { .. }, .. } => true,
         NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
         NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f | Alu::F2f32), bits: 32, .. } => cmp_operand(k),
+        /* or fp32 arithmetic on a mediump varying's lane a highp parameter
+         * took ([`Fs::hp_root`]), narrowed where a mediump variable takes
+         * it (deqp_mixcol_hp_param's `2.0 * -a`: `FADD.f32 r1, r0, r0`,
+         * then `FADD.f32 r1.h0, r1^.neg, 0x0.neg`) */
+        NirNode { kind: Kind::Alu(op), bits: 32, .. } if f.hp_root != 0 && float32_op(op) => {
+            f.hp32(Val::Lane(k as u16, 0), 0)
+        }
         NirNode { kind: Kind::Alu(op), bits: 32, .. } => op.is_int() || matches!(op, Alu::B2f | Alu::Bcsel),
         NirNode { kind: Kind::Alu(op), bits: 16, .. } => {
             matches!(
