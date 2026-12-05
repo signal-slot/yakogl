@@ -330,6 +330,30 @@ extern uint32_t pvr_render_pr_bgnd_placement;
  * four-target board run (RC14, docs/es3-cts-failures.md). */
 extern bool pvr_render_eot_four_rt;
 
+/* TEST KNOBS of the tile-buffer spill board probe (gl_test cases 251-255,
+ * spillprobe): defined only with CONFIG_YAKOGL_TEST_KNOBS (YAKOGL_TEST_KNOBS
+ * on a CMake or host build), read once by pvr_render_init, every one 0 by
+ * default, and 0 is the service as it is without them. A spilled colour
+ * output passes on the host model and draws wrong on the AM62P; each knob
+ * moves one piece of the state the render service owns:
+ *   tb_scale        H1, the tile buffers' size: 0 or 1 Mesa's
+ *                   PVR_TILE_BUFFER_BYTES each, n (2..16) n times that
+ *   tb_slc          H3, the tile buffers' MMU mapping: 0 SLC-bypassed (every
+ *                   render-pool object), 1 SLC-cached (Mesa's tile buffers,
+ *                   allocated without PVR_BO_ALLOC_FLAG_GPU_UNCACHED)
+ *   eot_tb_temps    H3, the tile-buffer end-of-tile programs' DOUTU
+ *                   temporaries: 0 PVR_USC_EOT_TB_TEMPS, n (1..
+ *                   PVR_PDS_DOUTU_MAX_TEMPS) n
+ *   tb_fill         the instrument: 0 tile buffers zeroed, w every dword w
+ * pvr_render_debug_tile_buffer: tile buffer i's words and size in bytes for
+ * the CPU dump (cache invalidated first; refill writes the fill word and
+ * flushes). -EINVAL before init or past PVR_RENDER_TILE_BUFFERS. */
+extern uint32_t pvr_render_debug_tb_scale;
+extern uint32_t pvr_render_debug_tb_slc;
+extern uint32_t pvr_render_debug_eot_tb_temps;
+extern uint32_t pvr_render_debug_tb_fill;
+int pvr_render_debug_tile_buffer(unsigned int i, bool refill, const uint32_t **words, uint32_t *bytes);
+
 /* The emit-word pairs the static end-of-tile PDS program moves for the
  * switch's value: the count pvr_render_init generates that program and the
  * event_pixel_pds_info_n words for (tests/pvr_render_rt4.rs). */

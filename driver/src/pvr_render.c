@@ -55,6 +55,27 @@ _Static_assert(PVR_USC_EOT_TB_MAX_SPILLS <= PVR_RENDER_TILE_BUFFERS,
  * spilled end-of-tile emit flushes (PVR_USC_EOT_TB_DWORDS). */
 #define TILE_BUFFER_ALLOC_BYTES MAX(PVR_TILE_BUFFER_BYTES, PVR_USC_EOT_TB_DWORDS * 4u)
 
+/* The spill probe's test knobs (pvr_render.h): what pvr_render_init took from
+ * them. Without the test knobs the macros are the constants and the calls
+ * the service always made. */
+#if defined(CONFIG_YAKOGL_TEST_KNOBS) || defined(YAKOGL_TEST_KNOBS)
+#define PVR_RENDER_SPILL_KNOBS 1
+uint32_t pvr_render_debug_tb_scale;
+uint32_t pvr_render_debug_tb_slc;
+uint32_t pvr_render_debug_eot_tb_temps;
+uint32_t pvr_render_debug_tb_fill;
+static uint32_t tb_bytes_k = TILE_BUFFER_ALLOC_BYTES, eot_tb_temps_k = PVR_USC_EOT_TB_TEMPS;
+#define TB_BYTES()     tb_bytes_k
+#define EOT_TB_TEMPS() eot_tb_temps_k
+#define TB_ALLOC()                                                                             \
+	pvr_gpu_bo_alloc_f(PVR_GENERAL_HEAP_BASE, &RR.gen_b, tb_bytes_k,                       \
+			   pvr_render_debug_tb_slc ? 0 : PVR_L0_FLAGS_DATA)
+#else
+#define TB_BYTES()     TILE_BUFFER_ALLOC_BYTES
+#define EOT_TB_TEMPS() PVR_USC_EOT_TB_TEMPS
+#define TB_ALLOC()     pvr_gpu_bo_alloc(PVR_GENERAL_HEAP_BASE, &RR.gen_b, TILE_BUFFER_ALLOC_BYTES)
+#endif
+
 LOG_MODULE_DECLARE(gpu_pvr, CONFIG_YAKOGL_DRV_GPU_PVR_LOG_LEVEL);
 
 
@@ -295,7 +316,7 @@ uint64_t pvr_render_pool_owners(void)
 	}
 	for (unsigned i = 0; i < PVR_RENDER_TILE_BUFFERS; i++) {
 		if (R.tile_buf[i].cpu) {
-			st[0] += ROUND_UP(TILE_BUFFER_ALLOC_BYTES, 0x1000);
+			st[0] += ROUND_UP(TB_BYTES(), 0x1000);
 			n++;
 		}
 	}
@@ -560,6 +581,33 @@ int pvr_render_static_get(struct pvr_render_static *out)
  * One-time objects
  * ---------------------------------------------------------------------- */
 
+#ifdef PVR_RENDER_SPILL_KNOBS
+/* The spill probe (pvr_render.h): tile buffer i, every dword the fill word. */
+static void tb_refill(unsigned int i)
+{
+	uint32_t *w = (uint32_t *)R.tile_buf[i].cpu;
+
+	if (!w)
+		return;
+	for (uint32_t n = 0; n < tb_bytes_k / 4u; n++)
+		w[n] = pvr_render_debug_tb_fill;
+	flush(w, tb_bytes_k);
+}
+
+int pvr_render_debug_tile_buffer(unsigned int i, bool refill, const uint32_t **words, uint32_t *bytes)
+{
+	if (!R.inited || i >= PVR_RENDER_TILE_BUFFERS || !R.tile_buf[i].cpu || !words || !bytes)
+		return -EINVAL;
+	if (refill)
+		tb_refill(i);
+	else
+		sys_cache_data_invd_range(R.tile_buf[i].cpu, tb_bytes_k);
+	*words = (const uint32_t *)R.tile_buf[i].cpu;
+	*bytes = tb_bytes_k;
+	return 0;
+}
+#endif
+
 /* Upload one end-of-tile program that reads tile buffers: the program carries
  * each buffer's address as two immediates, so each one is a patched copy.
  * Its k-th spilled emit reads tile buffer k, the immediates at the byte
@@ -586,7 +634,7 @@ static void eot_tb_upload(const uint32_t *words, uint32_t dwords,
 		memcpy(bo->cpu + addr[k][0], &lo, 4);
 		memcpy(bo->cpu + addr[k][1], &hi, 4);
 	}
-	*doutu = pvr_pds_pe_build_doutu_src0(bo->heap_off, PVR_USC_EOT_TB_TEMPS,
+	*doutu = pvr_pds_pe_build_doutu_src0(bo->heap_off, EOT_TB_TEMPS(),
 					     PVR_PDS_PE_SAMPLE_RATE_INSTANCE, 0);
 	flush_bo(bo, bytes);
 }
@@ -640,9 +688,25 @@ static void static_areas_init(void)
 	 * usc_min_output_registers_per_pix dwords for this core's one cluster
 	 * (Mesa pvr_get_tile_buffer_size_per_core), and no less than one
 	 * spilled emit's flush. */
-	for (unsigned i = 0; i < PVR_RENDER_TILE_BUFFERS; i++)
-		R.tile_buf[i] = pvr_gpu_bo_alloc(PVR_GENERAL_HEAP_BASE, &RR.gen_b,
-						 TILE_BUFFER_ALLOC_BYTES);
+#ifdef PVR_RENDER_SPILL_KNOBS
+	{
+		const uint32_t s = pvr_render_debug_tb_scale, t = pvr_render_debug_eot_tb_temps;
+
+		tb_bytes_k = TILE_BUFFER_ALLOC_BYTES * (s >= 2 && s <= 16 ? s : 1);
+		eot_tb_temps_k = t >= 1 && t <= PVR_PDS_DOUTU_MAX_TEMPS ? t : PVR_USC_EOT_TB_TEMPS;
+		if (s || t || pvr_render_debug_tb_slc || pvr_render_debug_tb_fill)
+			LOG_WRN("render: PROBE: tile buffers %u bytes each, SLC %s, filled 0x%08x; tile-buffer end-of-tile temps %u",
+				tb_bytes_k, pvr_render_debug_tb_slc ? "cached" : "bypassed",
+				pvr_render_debug_tb_fill, eot_tb_temps_k);
+	}
+#endif
+	for (unsigned i = 0; i < PVR_RENDER_TILE_BUFFERS; i++) {
+		R.tile_buf[i] = TB_ALLOC();
+#ifdef PVR_RENDER_SPILL_KNOBS
+		if (pvr_render_debug_tb_fill)
+			tb_refill(i);
+#endif
+	}
 	for (unsigned n = 1; n <= PVR_RENDER_EOT_MAX_RT; n++)
 		eot_tb_upload(pvr_usc_eot_tb_n_words[n], pvr_usc_eot_tb_n_dwords[n],
 			      pvr_usc_eot_tb_n_addr_bytes[n], pvr_usc_eot_tb_n_spills[n],
