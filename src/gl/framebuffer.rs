@@ -4135,13 +4135,14 @@ fn invalidate_framebuffer(
 /// allowed to keep them, tests/es3_fbo_invalidate.rs). The default
 /// framebuffer's samples follow the back end's surface rule.
 fn multisample_contents_gone(c: &mut GlContext, named: impl Iterator<Item = GLenum>) {
+    let named: Vec<GLenum> = named.collect();
     if c.bound_framebuffer == 0 {
         return;
     }
     let Some(fb) = c.framebuffer_ref(c.bound_framebuffer) else { return };
     let mut gone = [0u32; CAP_COLOR_ATTACHMENTS + 2];
     let mut n = 0;
-    for a in named {
+    for &a in &named {
         let points: [Option<&GlAttachment>; 2] = match a {
             GL_COLOR_ATTACHMENT0 => [Some(&fb.color), None],
             a if a > GL_COLOR_ATTACHMENT0 && a < GL_COLOR_ATTACHMENT0 + CAP_COLOR_ATTACHMENTS as GLenum => {
@@ -4161,6 +4162,35 @@ fn multisample_contents_gone(c: &mut GlContext, named: impl Iterator<Item = GLen
             }
         }
     }
+    /* The back end's entry carries no plane and frees depth and stencil
+     * both: a renderbuffer that is also attached at the depth or stencil
+     * point the call did not name keeps its contents (the plane not named
+     * is not undefined, ES 3.0 4.5.1). */
+    let mut named_depth = false;
+    let mut named_stencil = false;
+    for &a in &named {
+        match a {
+            GL_DEPTH_ATTACHMENT => named_depth = true,
+            GL_STENCIL_ATTACHMENT => named_stencil = true,
+            GL_DEPTH_STENCIL_ATTACHMENT => (named_depth, named_stencil) = (true, true),
+            _ => {}
+        }
+    }
+    let kept_id = |p: &GlAttachment, named: bool| {
+        (!named && p.type_ == GL_RENDERBUFFER)
+            .then(|| c.renderbuffer_ref(p.name))
+            .flatten()
+            .map(|rb| context::ds_object_id(rb.serial, false))
+    };
+    let kept = [kept_id(&fb.depth, named_depth), kept_id(&fb.stencil, named_stencil)];
+    let mut m = 0;
+    for i in 0..n {
+        if !kept.contains(&Some(gone[i])) {
+            gone[m] = gone[i];
+            m += 1;
+        }
+    }
+    let n = m;
     for &id in &gone[..n] {
         crate::backend::attachment_gone(id);
     }

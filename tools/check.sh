@@ -2715,6 +2715,8 @@ step "test    host-test,gpu-vivante (tests/msaa_hw_gc_api.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante --test msaa_hw_gc_api
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_msaa_rb.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_msaa_rb
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_invalidate_unbind_blit_msaa.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_invalidate_unbind_blit_msaa
 # The graphicsfuzz bubblesort_flag shaders through the PowerVR online chain and the USC byte model.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_metamorph_bubblesort.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_metamorph_bubblesort
