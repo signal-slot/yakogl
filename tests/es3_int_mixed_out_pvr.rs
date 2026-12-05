@@ -172,7 +172,7 @@ fn rgba8_rg16ui_r32f_hold_their_values() {
                layout(location = 2) out highp float o2;\n\
                void main() { o0 = vec4(0.25, 0.5, 0.75, 1.0); o1 = uvec2(v, v + 0x1000u); o2 = 0.5; }\n";
     let targets = [shc_blend_key_rt(SHC_RT_RGBA8), shc_blend_key_int_rt(RG16UI), shc_blend_key_rt(SHC_RT_F32)];
-    assert_eq!(shc_mixed_out_layout(&targets), Some(([0, 1, 2], 3)));
+    assert_eq!(shc_mixed_out_layout(&targets), Some(([0, 1, 2, 0], 3)));
     let out = run(src, &targets, 0x234);
     assert_eq!(out.get(&0), Some(&PACKED_F), "RGBA8 bytes: {out:x?}");
     assert_eq!(out.get(&1), Some(&0x1234_0234), "RG16UI, red low: {out:x?}");
@@ -188,7 +188,7 @@ fn r32i_and_rgba16f_pair_skip_a_register() {
                layout(location = 1) out vec4 o1;\n\
                void main() { o0 = v - 50; o1 = vec4(0.5, 1.0, 2.0, -1.0); }\n";
     let targets = [shc_blend_key_int_rt(R32I), shc_blend_key_rt(SHC_RT_F16X4)];
-    assert_eq!(shc_mixed_out_layout(&targets), Some(([0, 2, 0], 4)));
+    assert_eq!(shc_mixed_out_layout(&targets), Some(([0, 2, 0, 0], 4)));
     let out = run(src, &targets, 8);
     assert_eq!(out.get(&0), Some(&(-42i32 as u32)), "R32I as it is: {out:x?}");
     /* halves of 0.5, 1.0, 2.0, -1.0: 0x3800, 0x3C00, 0x4000, 0xBC00 */

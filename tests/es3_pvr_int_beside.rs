@@ -32,11 +32,14 @@
 //! - **SRGB8_ALPHA8 in a mix** (`REFUSE_SRGB`): the sRGB class has no slot
 //!   code in the mixed key (plan #368 item `pvr-srgb-mix`,
 //!   docs/notes/pvr-blend-multi.md section 3).
-//! - **A fourth draw buffer in a mix** (`REFUSE_MIX_TARGETS`): the mixed key
-//!   carries three targets (`target_key::SHC_MIXED_MAX_TARGETS`; the
-//!   four-target key is docs/notes/pvr-blend-multi.md's, plan #368). The
-//!   back end names this before it looks at the registers; fourteen of the
-//!   sixteen lists are past the four registers as well, and two fit them.
+//! - **A fourth draw buffer in a mix**: the mixed key carries four targets
+//!   (`target_key::SHC_MIXED_MAX_TARGETS`, slot 3 at [26:30]; item mrt4-key
+//!   of plan #325). The two of the sixteen lists that fit the pixel's four
+//!   output registers have their key and are accepted under its variant;
+//!   since the budget lift (inv-mrt4-budget step 4, item mrt4-budget-lift)
+//!   the fourteen past them have their key too, their last targets spilled
+//!   to tile buffers, and are accepted under the variant that stores them
+//!   (they were refused by name, `REFUSE_FOUR_REGISTERS`, before).
 //!
 //! A mix inside the budget is drawn: the last test gives the lists of the
 //! same group that are, with the program the key names.
@@ -55,7 +58,7 @@ use yakogl::pvr::backend::{int_targets_drawn, surf_out_dwords};
 use yakogl::pvr::mrt_layout::{layout, register_layout, EotProgram, LayoutError};
 use yakogl::pvr::target_keys::*;
 use yakogl::shaderc::ShcShader;
-use yakogl::target_key::{shc_mixed_layout, shc_mixed_out_layout};
+use yakogl::target_key::{shc_blend_key_mixed_targets, shc_mixed_layout, shc_mixed_out_layout};
 
 /* The surfaces the GL core keeps dEQP's renderbuffers as
  * (`renderbuffer_surf_format`, src/gl/framebuffer.rs): GL_R8, GL_RG8,
@@ -210,14 +213,36 @@ fn an_srgb_attachment_in_a_mix_is_keyed_as_rgba8() {
 }
 
 #[test]
-fn a_fourth_draw_buffer_in_a_mix_is_refused_by_the_key() {
+fn a_fourth_draw_buffer_in_a_mix_is_keyed_within_and_past_the_registers() {
     for &(case, fmts, fits) in FOUR_IN_A_MIX {
         let d = draw(fmts);
         assert_eq!(fmts.len(), 4, "random.{case}");
-        assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_MIX_TARGETS), "random.{case}");
-        assert_eq!(draw_mixed_key(&d), Err(REFUSE_MIX_TARGETS), "random.{case}");
-        /* what the budget says of the list, behind the key's answer */
+        /* what the budget says of the list */
         assert_eq!(register_layout(&dwords(fmts)).is_ok(), fits, "random.{case}: {:?}", dwords(fmts));
+        if fits {
+            /* the four-slot key, and the draw under its variant */
+            let key = draw_mixed_key(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+            assert_eq!(shc_blend_key_mixed_targets(key).map(|t| t.1), Some(4), "random.{case}");
+            assert_eq!(int_targets_drawn(&d, Some(&variant_of(&d))), Ok(()), "random.{case}");
+            assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX), "random.{case}");
+        } else {
+            /* the budget lift: the key, the last targets spilled as
+             * `mrt_layout::layout` spills them, and the draw under the
+             * variant that stores them (random.70 and 82 too: RGB10_A2's own
+             * key takes two dwords, `SHC_TARGET_KEY_RGB10A2`, item
+             * rgb10a2-mrt, as its surface) */
+            let key = draw_mixed_key(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+            assert_eq!(shc_blend_key_mixed_targets(key).map(|t| t.1), Some(4), "random.{case}");
+            let l = layout(&dwords(fmts)).unwrap_or_else(|e| panic!("random.{case}: {e:?}"));
+            let (keys, n) = draw_target_keys(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+            let m = shc_mixed_layout(&keys[..n]).unwrap_or_else(|| panic!("random.{case}: no layout"));
+            assert_eq!((m.span, m.spilled), (l.output_regs, l.tile_buffers), "random.{case}");
+            assert!(m.spilled > 0, "random.{case}");
+            assert_eq!(draw_spilled_slots(&d), m.spilled_slots(4), "random.{case}");
+            let fs = ShcShader { blend_key: key, num_outputs: m.span, num_tile_buffers: m.spilled, ..ShcShader::ZERO };
+            assert_eq!(int_targets_drawn(&d, Some(&fs)), Ok(()), "random.{case}");
+            assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX), "random.{case}");
+        }
     }
     /* the two that fit are four one-dword attachments in registers 0-3 */
     let fitting = FOUR_IN_A_MIX.iter().filter(|r| r.2).map(|r| r.0).collect::<Vec<_>>();

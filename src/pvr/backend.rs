@@ -5203,6 +5203,37 @@ fn frame_int_beside_another(b: &Backend) -> u8 {
     }
 }
 
+/// Whether the frame's attachments are drawn by the program of their mixed
+/// key or of their one integer layout, which stores every attachment past
+/// the pixel's four output registers to its own tile buffer
+/// ([`int_targets_drawn`]): an integer attachment beside another
+/// ([`frame_int_beside_another`]), or a dense list of two or more whose
+/// per-target keys differ (RGBA8 beside RGBA16F, a float-class mix of four
+/// targets past the registers) or are RGB10_A2's
+/// (`target_key::shc_blend_key_mixed`'s rule). The end-of-tile emit reads
+/// several spilled attachments back only for such a frame
+/// ([`spill_emit_program`]).
+fn frame_spills_per_target(b: &Backend) -> bool {
+    if frame_int_beside_another(b) != 0 {
+        return true;
+    }
+    let n = (b.num_targets as usize).min(b.targets.len());
+    let slot =
+        |i: usize| if i == 0 { (b.target_gpu, b.target_format) } else { (b.targets[i].gpu, b.targets[i].format) };
+    if n < 2 || (0..n).any(|i| slot(i).0 == 0) {
+        return false;
+    }
+    let Some(k0) = crate::target_key::gles_surf_mixed_target_key(slot(0).1) else { return false };
+    let mut differ = false;
+    for i in 1..n {
+        match crate::target_key::gles_surf_mixed_target_key(slot(i).1) {
+            Some(k) => differ |= k != k0,
+            None => return false,
+        }
+    }
+    differ || k0 == crate::target_key::SHC_TARGET_KEY_RGB10A2
+}
+
 /// The channels a colour clear under `mask` (bit 0 R .. 3 A) writes in an
 /// attachment of `fmt`, as the clear quads take it: a one-channel float
 /// target has red alone, written or not; an integer one its own channels,
@@ -5254,6 +5285,25 @@ fn mix_clear_refused(d: &GlesDraw, max_rt: u32) -> bool {
         let m = clear_mask_of(fmt(i), d.clear_color_mask);
         slots & (1 << i) != 0 && m != 0 && m != 0xf && (i != 0 || gles_surf_is_integer(fmt(i)))
     })
+}
+
+/// Whether the colour clear of `d` is refused
+/// ([`super::target_keys::REFUSE_SPILLED_CLEAR`]): it writes some channel of
+/// an attachment (within `max_rt`) that the draw's four-target mix spills
+/// to a tile buffer ([`super::target_keys::draw_spilled_slots`]). A clear
+/// quad of the back end's own is not one.
+fn spilled_clear_refused(d: &GlesDraw, max_rt: u32) -> bool {
+    if !d.do_clear || d.clear_quad {
+        return false;
+    }
+    let spilled = super::target_keys::draw_spilled_slots(d);
+    if spilled == 0 {
+        return false;
+    }
+    let (slots, _) = clear_slots(d, max_rt);
+    let fmt = |i: usize| if i == 0 { d.target_format } else { d.targets[i].format };
+    (0..PVR_BACKEND_MAX_RT as usize)
+        .any(|i| slots & spilled & (1 << i) != 0 && clear_mask_of(fmt(i), d.clear_color_mask) != 0)
 }
 
 /// The frame slots (bit i: attachment i) a colour clear of `d` writes, and
@@ -7675,7 +7725,11 @@ fn frame_ends_here(b: &Backend, d: &GlesDraw, any_clear: bool) -> bool {
 ///   first attachment past the four registers and every one after it are
 ///   stored to tile buffers 0.. and read back by the end-of-tile program of
 ///   that layout, as for one layout (R32I, R16I, RGBA32UI: `eot3_tb`; RGBA8
-///   beside RGBA32UI: `eot2_tb1`; RGBA32UI before two others: `eot3_tb12`).
+///   beside RGBA32UI: `eot2_tb1`; RGBA32UI before two others: `eot3_tb12`;
+///   four targets: `eot4_tb`, `eot4_tb2`, `eot4_tb3`, whose lists have a key
+///   since the budget lift, inv-mrt4-budget step 4; a clear of a spilled
+///   one is refused, [`spilled_clear_refused`]). Four targets within the
+///   registers (dEQP `fragment_out.random.24`, `.94`) are `eot4`'s.
 pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'static str> {
     use super::target_keys::*;
     let n = (d.num_targets as usize).min(d.targets.len());
@@ -7746,8 +7800,12 @@ pub fn int_targets_drawn(d: &GlesDraw, fs: Option<&ShcShader>) -> Result<(), &'s
 /// `eot3_tb12`; `eot4_tb`, `eot4_tb2` and `eot4_tb3`. The end-of-tile emit
 /// ([`flush`]'s emit loop) takes one spilled attachment, the last, from
 /// `eot_doutu_src0_tb_n[targets]` as it always did, and several only for a
-/// frame with an integer attachment ([`int_targets_drawn`] accepted its
-/// draws): the float classes' frames are emitted as before.
+/// frame drawn per target ([`frame_spills_per_target`]: an integer
+/// attachment beside another, or a mix of float classes, whose draws
+/// [`int_targets_drawn`] accepted): a frame of one float class is emitted
+/// as before. Four targets with two or three spilled (`eot4_tb2`,
+/// `eot4_tb3`) are a mix's only past the budget lift (inv-mrt4-budget step
+/// 4, `target_key::spill_has_program`).
 fn spill_emit_program(targets: u8, spilled: u8) -> Option<super::mrt_layout::EotProgram> {
     if spilled == 0 {
         return None;
@@ -7830,6 +7888,15 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
      * drawn with lost samples. */
     if d.samples > 1 && d.targets[1..ntargets.max(1)].iter().any(|t| t.gpu != 0) {
         glog_once!("yakogl/pvr: draw refused: several colour attachments of a multisampled framebuffer (not built)");
+        return -util::ENOTSUP;
+    }
+    /* A colour clear that names an attachment a four-target mix spills to a
+     * tile buffer (the budget lift): the clear programs write output
+     * registers, which the end-of-tile emit does not read for it. Refused by
+     * name, the clear alone or fused into a draw, before any part of it is
+     * recorded, never stored with the tile buffer's stale pixels. */
+    if spilled_clear_refused(d, p.b.eot_pairs) {
+        glog_once!("{}", super::target_keys::REFUSE_SPILLED_CLEAR);
         return -util::ENOTSUP;
     }
     /* A colour clear of a mix under a mask that keeps some channels of an
@@ -11023,8 +11090,9 @@ fn flush(p: &mut Pvr) -> i32 {
                 /* The compiler spills in output order, this attachment and
                  * every one after it (`chain::target_layout`), the k-th
                  * spilled one read back from tile buffer k: the last
-                 * attachment alone, or, in a frame with an integer
-                 * attachment, the last several ([`spill_emit_program`]).
+                 * attachment alone, or, in a frame drawn per target
+                 * ([`frame_spills_per_target`]), the last several
+                 * ([`spill_emit_program`]).
                  * Those are all present (no GL_NONE slot,
                  * [`int_targets_drawn`]), and the program stored each. */
                 let rest = nrt_want - i;
@@ -11033,7 +11101,7 @@ fn flush(p: &mut Pvr) -> i32 {
                  * one-attachment one) */
                 let last = rest == 1 && nrt_want >= 2 && b.st.eot_doutu_src0_tb_n[nrt_want as usize] != 0;
                 let several = rest >= 2
-                    && frame_int_beside_another(b) != 0
+                    && frame_spills_per_target(b)
                     && b.frame_tile_buffers >= rest
                     && a != 0
                     && (i + 1..nrt_want).all(|k| b.targets[k as usize].gpu != 0)

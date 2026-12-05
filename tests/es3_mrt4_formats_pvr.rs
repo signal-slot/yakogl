@@ -677,15 +677,24 @@ struct Frame {
 /// Clears and draws over the bound framebuffer with the program of `class`,
 /// then submits.
 fn drawn(class: Class) -> Result<Frame, GLenum> {
+    let prog = CLASSES.iter().position(|c| *c == class).unwrap();
+    // SAFETY: written once in `rig`, read under the lock.
+    drawn_with(unsafe { PROGRAMS[prog] }, true)
+}
+
+/// Draws over the bound framebuffer with `prog`, after a glClear of every
+/// draw buffer when `clear`, then submits.
+fn drawn_with(prog: GLuint, clear: bool) -> Result<Frame, GLenum> {
     EMITS.lock().unwrap().clear();
     KICKS.lock().unwrap().clear();
-    let prog = CLASSES.iter().position(|c| *c == class).unwrap();
     // SAFETY: plain GL calls; POS is a static.
     unsafe {
         glViewport(0, 0, SIZE, SIZE);
-        glClearColor(0.0, 0.0, 0.0, 1.0);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glUseProgram(PROGRAMS[prog]);
+        if clear {
+            glClearColor(0.0, 0.0, 0.0, 1.0);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
+        glUseProgram(prog);
         glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
         glEnableVertexAttribArray(0);
         glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -749,21 +758,26 @@ enum Outcome {
     /// Complete and drawn: four PBE states when attachment 3 takes one
     /// output register, three when it takes two (it does not fit).
     Draws,
-    /// Complete; the back end refuses the draw by name: an integer
-    /// attachment beside another one (`GL_INVALID_OPERATION`).
-    RefusedInteger,
+    /// Complete and drawn as a mix: an integer attachment 3 beside three
+    /// RGBA8 targets, through the draw's four-slot mixed key
+    /// (`target_key::shc_blend_key_mixed`; refused by name, past the three
+    /// draw buffers the key carried, until item mrt4-key of plan #325).
+    IntegerMix,
     /// The renderbuffer storage is refused (`GL_INVALID_ENUM`), so the
     /// framebuffer is incomplete.
     NotRenderable,
     /// Attachment 3 takes two output registers and does not fit beside
-    /// three RGBA8 targets: `GL_FRAMEBUFFER_UNSUPPORTED` (item pvr-budget-fb,
-    /// plan #368, the budget of tests/es3_mrt4_budget_pvr.rs), and a draw or
-    /// clear is `GL_INVALID_FRAMEBUFFER_OPERATION`. Before it the frame was
-    /// complete: RG16F drawn as three targets, attachment 3 not emitted;
-    /// RGB10_A2 (the 10/10/10/2 surface, two dwords of halves) refused by
-    /// name by the back end (`REFUSE_RGB10A2_MRT`, `GL_INVALID_OPERATION`),
-    /// its clear beside the others refused at the read's flush.
-    OverBudget,
+    /// three RGBA8 targets, so it is spilled to tile buffer 0 (`eot4_tb`):
+    /// the list is a mix (its per-target keys differ), complete since the
+    /// budget lift (plan #325 item mrt4-budget-lift), and a draw is four PBE
+    /// states, attachment 3's from dword 0 of the tile buffer. A clear that
+    /// names attachment 3 is refused by name (`REFUSE_SPILLED_CLEAR`,
+    /// `GL_INVALID_OPERATION` when the pending clear is recorded). From item
+    /// pvr-budget-fb (plan #368) until the lift: `GL_FRAMEBUFFER_UNSUPPORTED`
+    /// with a draw or clear `GL_INVALID_FRAMEBUFFER_OPERATION`; before it,
+    /// RG16F drawn as three targets (attachment 3 not emitted) and RGB10_A2
+    /// refused by name (`REFUSE_RGB10A2_MRT`).
+    Spills,
 }
 
 use Outcome::*;
@@ -779,32 +793,33 @@ const ROWS: [(GLenum, &str, u8, Outcome, bool); 25] = [
     (GL_SRGB8_ALPHA8, "SRGB8_ALPHA8", GLES_SURF_SRGB8_A8, Draws, true),
     /* the 10/10/10/2 surface (tests/pvr_rgb10a2_rb.rs): two output dwords
      * of halves, drawn alone only */
-    (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGB10_A2, OverBudget, false),
-    (GL_RGB10_A2UI, "RGB10_A2UI", GLES_SURF_RGB10_A2UI, RefusedInteger, true),
+    (GL_RGB10_A2, "RGB10_A2", GLES_SURF_RGB10_A2, Spills, false),
+    (GL_RGB10_A2UI, "RGB10_A2UI", GLES_SURF_RGB10_A2UI, IntegerMix, true),
     (GL_R8, "R8", GLES_SURF_RGBA8888, Draws, true),
     (GL_RG8, "RG8", GLES_SURF_RGBA8888, Draws, true),
     (GL_RGB8, "RGB8", GLES_SURF_RGBA8888, Draws, true),
-    (GL_R8I, "R8I", GLES_SURF_R8I, RefusedInteger, true),
-    (GL_R8UI, "R8UI", GLES_SURF_R8UI, RefusedInteger, true),
-    (GL_R16I, "R16I", GLES_SURF_R16I, RefusedInteger, true),
-    (GL_R16UI, "R16UI", GLES_SURF_R16UI, RefusedInteger, true),
-    (GL_R32I, "R32I", GLES_SURF_R32I, RefusedInteger, true),
-    (GL_R32UI, "R32UI", GLES_SURF_R32UI, RefusedInteger, true),
-    (GL_RG8I, "RG8I", GLES_SURF_RG8I, RefusedInteger, true),
-    (GL_RG8UI, "RG8UI", GLES_SURF_RG8UI, RefusedInteger, true),
-    (GL_RG16I, "RG16I", GLES_SURF_RG16I, RefusedInteger, true),
-    (GL_RG16UI, "RG16UI", GLES_SURF_RG16UI, RefusedInteger, true),
-    (GL_RGBA8I, "RGBA8I", GLES_SURF_RGBA8I, RefusedInteger, true),
-    (GL_RGBA8UI, "RGBA8UI", GLES_SURF_RGBA8UI, RefusedInteger, true),
+    (GL_R8I, "R8I", GLES_SURF_R8I, IntegerMix, true),
+    (GL_R8UI, "R8UI", GLES_SURF_R8UI, IntegerMix, true),
+    (GL_R16I, "R16I", GLES_SURF_R16I, IntegerMix, true),
+    (GL_R16UI, "R16UI", GLES_SURF_R16UI, IntegerMix, true),
+    (GL_R32I, "R32I", GLES_SURF_R32I, IntegerMix, true),
+    (GL_R32UI, "R32UI", GLES_SURF_R32UI, IntegerMix, true),
+    (GL_RG8I, "RG8I", GLES_SURF_RG8I, IntegerMix, true),
+    (GL_RG8UI, "RG8UI", GLES_SURF_RG8UI, IntegerMix, true),
+    (GL_RG16I, "RG16I", GLES_SURF_RG16I, IntegerMix, true),
+    (GL_RG16UI, "RG16UI", GLES_SURF_RG16UI, IntegerMix, true),
+    (GL_RGBA8I, "RGBA8I", GLES_SURF_RGBA8I, IntegerMix, true),
+    (GL_RGBA8UI, "RGBA8UI", GLES_SURF_RGBA8UI, IntegerMix, true),
     (GL_R32F, "R32F", GLES_SURF_R32F, Draws, true),
     /* not colour-renderable in ES 3.0 without GL_EXT_color_buffer_float */
     (GL_R11F_G11F_B10F, "R11F_G11F_B10F", GLES_SURF_RGBA8888, NotRenderable, true),
     /* RG16F is kept as four halves (the GL core hands RGBA16F over): two
      * registers, so it does NOT fit beside three RGBA8 targets in four
-     * (pvr-budget4-test's): GL_FRAMEBUFFER_UNSUPPORTED since item
-     * pvr-budget-fb (before it, drawn as three targets, attachment 3 not
-     * emitted), where the one-register rows draw four */
-    (GL_RG16F, "RG16F", GLES_SURF_RGBA16F, OverBudget, false),
+     * (pvr-budget4-test's): spilled to a tile buffer since the budget lift
+     * (GL_FRAMEBUFFER_UNSUPPORTED from item pvr-budget-fb until then; before
+     * it, drawn as three targets, attachment 3 not emitted), where the
+     * one-register rows draw four from the registers */
+    (GL_RG16F, "RG16F", GLES_SURF_RGBA16F, Spills, false),
     (GL_RGB565, "RGB565", GLES_SURF_RGBA8888, Draws, true),
     (GL_RGBA4, "RGBA4", GLES_SURF_RGBA8888, Draws, true),
     (GL_RGB5_A1, "RGB5_A1", GLES_SURF_RGBA8888, Draws, true),
@@ -844,9 +859,9 @@ fn four_draw_buffers_are_offered() {
 }
 
 /// Completeness and the surface the GL core hands over for attachment 3, for
-/// each format: every name but GL_R11F_G11F_B10F (not renderable) and
-/// GL_RG16F (past the four output registers, GL_FRAMEBUFFER_UNSUPPORTED, its
-/// draw and clears refused) is a complete framebuffer beside RGBA8 on 0-2.
+/// each format: every name but GL_R11F_G11F_B10F (not renderable) is a
+/// complete framebuffer beside RGBA8 on 0-2, RG16F and RGB10_A2 (past the
+/// four output registers) since the budget lift spills them.
 #[test]
 fn completeness_and_surface_of_attachment_3() {
     let _g = rig();
@@ -855,14 +870,6 @@ fn completeness_and_surface_of_attachment_3() {
         if outcome == NotRenderable {
             assert_eq!(f.build_err, GL_INVALID_ENUM, "{name}: storage");
             assert_eq!(f.status, GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT, "{name}: status");
-            continue;
-        }
-        if outcome == OverBudget {
-            assert_eq!(f.build_err, GL_NO_ERROR, "{name}: building");
-            assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{name}: status");
-            assert_eq!(drawn(class_of(internal)).err(), Some(GL_INVALID_FRAMEBUFFER_OPERATION), "{name}: draw");
-            assert!(KICKS.lock().unwrap().is_empty(), "{name}: no kick");
-            assert_eq!(clear_and_read(internal).0, GL_INVALID_FRAMEBUFFER_OPERATION, "{name}: clear");
             continue;
         }
         assert_eq!(f.build_err, GL_NO_ERROR, "{name}: building");
@@ -885,8 +892,9 @@ fn completeness_and_surface_of_attachment_3() {
 /// driver's four-pair program, `pvr::backend::eot_four_rt`). RG16F, kept as
 /// four halves, takes two registers and does not fit beside three RGBA8
 /// targets: it was drawn short (three PBE states, the fourth pair zero)
-/// until item pvr-budget-fb made it GL_FRAMEBUFFER_UNSUPPORTED (`OverBudget`,
-/// not drawn here). Before pvr-backend every row came to three states
+/// until item pvr-budget-fb made it GL_FRAMEBUFFER_UNSUPPORTED, and is
+/// spilled since the budget lift (`Spills`,
+/// `an_attachment_3_past_the_registers_is_drawn_from_a_tile_buffer`). Before pvr-backend every row came to three states
 /// (`num_targets` clamped to three).
 #[test]
 fn four_pbe_states_reach_the_hardware() {
@@ -910,26 +918,6 @@ fn four_pbe_states_reach_the_hardware() {
     }
 }
 
-/// The back end refuses, by name, an integer attachment 3 beside RGBA8
-/// targets: `GL_INVALID_OPERATION`, no kick. (An sRGB one was refused the
-/// same way until item pvr-srgb-mix of plan #368; an RGB10_A2 one, by its
-/// own name, until item pvr-budget-fb made that framebuffer
-/// GL_FRAMEBUFFER_UNSUPPORTED, `OverBudget`.)
-#[test]
-fn integer_attachment_3_is_refused_by_name_today() {
-    let _g = rig();
-    let want = "an integer colour attachment beside another colour attachment";
-    for (internal, name, _, outcome, _) in ROWS {
-        if outcome != RefusedInteger {
-            continue;
-        }
-        let f = Fbo::new(internal);
-        assert_eq!(f.status, GL_FRAMEBUFFER_COMPLETE, "{name}");
-        assert_eq!(drawn(class_of(internal)).err(), Some(GL_INVALID_OPERATION), "{name}");
-        assert!(logs().iter().any(|l| l.contains(want)), "{name}: {want}: {:?}", logs());
-    }
-}
-
 /// `glClearBuffer{f,i,ui}v` of attachment 3 raises no error for any complete
 /// format (the type must match the format's class), and a `glReadPixels` of
 /// it, in the read pair valid for the format, reads for every format: the
@@ -942,7 +930,7 @@ fn integer_attachment_3_is_refused_by_name_today() {
 fn clear_buffer_and_read_of_attachment_3() {
     let _g = rig();
     for (internal, name, _, outcome, _) in ROWS {
-        if outcome == NotRenderable || outcome == OverBudget {
+        if outcome == NotRenderable || outcome == Spills {
             continue;
         }
         let _f = Fbo::new(internal);
@@ -990,13 +978,13 @@ fn attachment_3_gets_its_pbe_state_on_register_3() {
 }
 
 /// An integer attachment 3 beside RGBA8 targets draws: one packed dword on
-/// register 3, not normalised, not sRGB-style F16.
+/// register 3, not normalised, not sRGB-style F16 (the four-slot mixed key,
+/// item mrt4-key of plan #325; tests/es3_pvr_mrt4_mixed.rs pins the key).
 #[test]
-#[ignore = "plan #361 (docs/notes/pvr-int-mixed-targets.md): an integer attachment beside other classes draws up to three draw buffers; past the three draw buffers a mixed key carries the draw is refused by name (GL_INVALID_OPERATION), only its clears are accepted"]
 fn integer_attachment_3_beside_rgba8_draws() {
     let _g = rig();
     for (internal, name, _, outcome, _) in ROWS {
-        if outcome != RefusedInteger {
+        if outcome != IntegerMix {
             continue;
         }
         let _f = Fbo::new(internal);
@@ -1047,5 +1035,128 @@ fn read_of_integer_and_srgb_attachment_3() {
         }
         let _f = Fbo::new(internal);
         assert_eq!(clear_and_read(internal), (GL_NO_ERROR, GL_NO_ERROR), "{name}: clear, read");
+    }
+}
+
+/* ---- past the four output registers: the budget lift ------------------------------ */
+
+/// A program writing `o{i}` of the type each of `formats` takes (vec4,
+/// ivec4, uvec4), each output a value of its own, linked.
+fn typed_program(formats: [GLenum; 4]) -> GLuint {
+    let mut src = String::from("#version 300 es\nprecision highp float;\nprecision highp int;\n");
+    let mut body = String::new();
+    for (i, &f) in formats.iter().enumerate() {
+        let (ty, val) = match class_of_any(f) {
+            Class::Float => ("vec4", format!("vec4(0.25, 0.5, 0.75, {}.0)", i)),
+            Class::Int => ("ivec4", format!("ivec4(-1, 2, -3, {})", i + 4)),
+            Class::Uint => ("uvec4", format!("uvec4(1u, 2u, 3u, {}u)", i + 4)),
+        };
+        src += &format!("layout(location = {i}) out {ty} o{i};\n");
+        body += &format!("    o{i} = {val};\n");
+    }
+    src += &format!("void main() {{\n{body}}}\n");
+    let src = std::ffi::CString::new(src).unwrap();
+    let vs = shader(GL_VERTEX_SHADER, VS);
+    let f = shader(GL_FRAGMENT_SHADER, &src);
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, vs);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "{formats:x?}: link failed: {:?}", logs());
+        p
+    }
+}
+
+/// [`class_of`] over the 128- and 64-bit integer formats too.
+fn class_of_any(internal: GLenum) -> Class {
+    match internal {
+        GL_RG32I | GL_RGBA16I | GL_RGBA32I => Class::Int,
+        GL_RG32UI | GL_RGBA16UI | GL_RGBA32UI => Class::Uint,
+        f => class_of(f),
+    }
+}
+
+/// RG16F and RGB10_A2 at attachment 3 beside three RGBA8 targets (`Spills`):
+/// the framebuffer is complete and a draw (no clear) is one kick of four PBE
+/// states, 0-2 at their registers and attachment 3 from dword 0 of tile
+/// buffer 0 (`source_pos` 0, `mrt_index` 3) through `eot4_tb`. The glClear
+/// before a draw names attachment 3, so that draw is refused
+/// (`REFUSE_SPILLED_CLEAR`, GL_INVALID_OPERATION) with nothing kicked.
+#[test]
+fn an_attachment_3_past_the_registers_is_drawn_from_a_tile_buffer() {
+    let _g = rig();
+    for (internal, name, _, outcome, _) in ROWS {
+        if outcome != Spills {
+            continue;
+        }
+        let f = Fbo::new(internal);
+        assert_eq!((f.status, f.build_err), (GL_FRAMEBUFFER_COMPLETE, GL_NO_ERROR), "{name}: {:?}", logs());
+        let prog = typed_program([GL_RGBA8, GL_RGBA8, GL_RGBA8, internal]);
+        let frame = drawn_with(prog, false).unwrap_or_else(|e| panic!("{name}: draw error {e:#x}: {:?}", logs()));
+        assert_eq!(frame.num_rt, 4, "{name}: kick num_rt: {:?}", logs());
+        assert_eq!(&frame.emits[..3], [rgba8_emit(0), rgba8_emit(1), rgba8_emit(2)], "{name}: PBE states 0-2");
+        let e = frame.emits[3];
+        assert_eq!((e.source_pos, e.mrt_index), (0, 3), "{name}: attachment 3 from its tile buffer");
+        assert_ne!(e, decode(0), "{name}: attachment 3 is emitted");
+        /* a clear before the draw names the spilled attachment */
+        let err = drawn_with(prog, true).err();
+        assert_eq!(err, Some(GL_INVALID_OPERATION), "{name}: a clear of attachment 3: {:?}", logs());
+        assert!(KICKS.lock().unwrap().is_empty(), "{name}: nothing kicked for the refused clear");
+        // SAFETY: plain GL calls.
+        unsafe {
+            glDeleteProgram(prog);
+            while glGetError() != GL_NO_ERROR {}
+        }
+    }
+}
+
+/// Four-target mixes of wide integer and float targets past the registers
+/// (the budget lift): four 128-bit targets of two integer layouts (RGBA32UI,
+/// RGBA32I, RGBA32UI, RGBA32I: target 0 in the four registers, 1-3 in tile
+/// buffers 0-2, `eot4_tb3`), RGBA32UI before RGBA8, RGBA16F and R32I (the
+/// same), and RGBA16I, RG32UI, RGBA8, R8UI (0-1 and 2-3 in the registers,
+/// the last two in tile buffers, `eot4_tb2`). Each is complete and drawn
+/// with every target emitted, a register target from its first register,
+/// a spilled one from dword 0, each to its own render target index. Four
+/// RGBA32UI (one layout) are drawn the same way (tests/pvr_int_spill.rs),
+/// so are not repeated here.
+#[test]
+fn four_wide_target_mixes_past_the_registers_are_drawn() {
+    let _g = rig();
+    for (formats, regs) in [
+        ([GL_RGBA32UI, GL_RGBA32I, GL_RGBA32UI, GL_RGBA32I], [0, 0, 0, 0]),
+        ([GL_RGBA32UI, GL_RGBA8, GL_RGBA16F, GL_R32I], [0, 0, 0, 0]),
+        ([GL_RGBA16I, GL_RG32UI, GL_RGBA8, GL_R8UI], [0, 2, 0, 0]),
+    ] {
+        let f = Fbo::with(formats);
+        assert_eq!((f.status, f.build_err), (GL_FRAMEBUFFER_COMPLETE, GL_NO_ERROR), "{formats:x?}: {:?}", logs());
+        let prog = typed_program(formats);
+        let frame = drawn_with(prog, false).unwrap_or_else(|e| panic!("{formats:x?}: draw error {e:#x}: {:?}", logs()));
+        assert!(!logs().iter().any(|l| l.contains("not emitted")), "{formats:x?}: {:?}", logs());
+        assert_eq!(frame.num_rt, 4, "{formats:x?}: kick num_rt: {:?}", logs());
+        for (i, e) in frame.emits.iter().enumerate() {
+            assert_ne!(*e, decode(0), "{formats:x?}: attachment {i} is emitted");
+            assert_eq!((e.source_pos, e.mrt_index), (regs[i], i as u32), "{formats:x?}: attachment {i}");
+        }
+        // SAFETY: plain GL call.
+        unsafe { glDeleteProgram(prog) };
+    }
+}
+
+/// RGBA32F beside other targets past the registers has no mixed key (its
+/// lanes are drawn raw for one target alone, `REFUSE_RGBA32F_MRT`), so the
+/// lift leaves it GL_FRAMEBUFFER_UNSUPPORTED where its storage is accepted.
+#[test]
+fn rgba32f_beside_others_is_not_lifted() {
+    let _g = rig();
+    let f = Fbo::with([GL_RGBA32F, GL_RGBA8, GL_RGBA8, GL_R32UI]);
+    if f.build_err == GL_NO_ERROR {
+        assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{:?}", logs());
+    } else {
+        assert_ne!(f.status, GL_FRAMEBUFFER_COMPLETE, "{:?}", logs());
     }
 }
