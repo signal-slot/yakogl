@@ -1354,6 +1354,49 @@ UART path or credential.
   case that passes in one arm only, is a mismatch: the knob stays off and the
   row says so.
 
+### Console-green (X2, one-boot A/B images)
+
+A grade of its own, for the X2 only, and never written as `green`. A lent task
+machine's ssh key goes into the board's tmpfs for one lease and is lost at the
+first reset, so a jump from a lent worker always ends `verdict=not_back` and
+the stop rules then end the session
+(`x2-glmark2-slow-scenes.md`, "Why no turn from a lent machine can make
+session A green"); this is plan #355's planner decision for that third route.
+An arm is console-green when all four of these hold:
+
+- **(a) One-boot A/B image.** The arm is read from a single boot that runs both
+  knob states, from the A/B options added by plan #355's items `ab-glmark2` and
+  `ab-gltest` (glmark2's `CONFIG_GLMARK2_GC_TILED_RT_AB`, or the gl_test A/B
+  option; their exact spelling is those items' to settle and this rule does not
+  depend on it). An arm whose two knob states came from two separate images or
+  two separate boots is not console-green.
+- **(b) The one boot's console record is whole.** It carries the watchdog
+  marker `gc_wdog_arm: armed` (`x2-glmark2-scenes.sh:119`, `tools/board.sh:588`),
+  both knob lines — the on arm's `glmark2: gc_tiled_rt=1 ...` or
+  `gc_gl_test: gc_tiled_rt=1 ...`, and the off arm's own line ("The words to
+  quote" above) — and then either an `ms/frame` and a `glmark2-picture:` line
+  (`main.cpp:1421`) for every scene and every arm of that boot, or the CASE
+  pass record for every case and every arm. A scene or a case missing from the
+  record leaves the arm not console-green.
+- **(c) The board is shown back in Linux.** The same console record shows the
+  board back in Linux after the reset, inside the runner's limit, so the
+  `not_back` comes from ssh finding no key and not from a hang. Without that
+  line the run is the hang the stop rules name, and no grade is given.
+- **(d) The verdict line is quoted as it is.** The run's own
+  `verdict=not_back` line, with its `resets=`, `record=` and `back_after=`
+  fields, quoted verbatim beside the console record ("The words to quote"
+  above). The verdict is never rewritten to `done`.
+
+Console-green may support W6 only as the input to a later W6 decision item. It
+changes no default by itself, it does not make session A green (session A is
+green only when every run ends `verdict=done`), and it does not answer W7 to
+W9: TS with the MMU off is the probe's answer, not the console's.
+
+The stop rules are unchanged. A lease that gets one jump yields one
+console-green grade per image and no further jump ("The stop rules" below); a
+hang, a `failed` or `died_after` verdict, and a fence timeout are still the
+finding, and a run that ends any other verdict is still a row.
+
 ### The stop rules
 
 - A run that does not come back (`board.sh` rc 5 or 6, `verdict=not_back`): the
@@ -1383,7 +1426,10 @@ X2 numbers are development measurements (`x2-glmark2-scenes.sh:25-27`). With
 - `docs/notes/x2-glmark2-slow-scenes.md`: a row per scene and arm (ms a frame,
   the pages 1, 3 and 4 words, the picture line, the verdict line) and a row
   per gl_test case and arm with its CASE record. The "What is left" section
-  there is replaced by them.
+  there is replaced by them. A `console-green` grade
+  ("Console-green (X2, one-boot A/B images)" above) goes into the table's
+  verdict column beside the `verdict=` line, as its own word, never in place
+  of it and never as `green`.
 - `docs/notes/gc-slow-terrain.md` and `docs/notes/gc-slow-shadow-refract.md`:
   the off/on ms a frame for their scenes, beside the prediction (terrain:
   0.75 to 1.6 ms, `gc-terrain-overdraw.md`), which is compared and not edited.
