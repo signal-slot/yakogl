@@ -316,6 +316,12 @@ lowering each one needs, in IR terms.
   (`in0 - 2in0 < 0` -> `in0 < 2in0`, an algebraic rewrite). The two masks
   are joined by `LSHIFT_AND.v2i16`, then follows the `cond_compound_fs`
   tail. Needed: the literal-`false` fold and that compare rewrite.
+- Status, plan #402 lower-fsint3 (`e482e21d2`): `cond_compound_fs` is
+  byte-equal (the `&&` of `RES` and `isOk(..)` is the masks' `iand`, and the
+  one-armed `if` selects the two outputs, `nir_fs.rs` `walk_if16`).
+  `cond_complex_fs` compiles but differs: the rewrite of `in0 - 2.0*in0 <
+  0.0` to `in0 < in0 + in0` (`fmul(a, 2.0)` to `fadd(a, a)`, then `flt(a - b,
+  0)` to `flt(a, b)`) is not lowered. Its pin says so.
 
 ## 4. Proposed lowering order for `intval-rest` (by cases unblocked)
 

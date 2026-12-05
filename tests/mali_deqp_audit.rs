@@ -75,6 +75,10 @@ const LOWERED: &[&str] = &[
      * read lanes alone are kept, packed after the other's as Mesa's link
      * does (nir_fs.rs `layout`) */
     "l1_op_mul_highp_int_ivec2_fs",
+    /* plan #402 lower-fsint-next: the two scalar varyings packed in one
+     * slot converted as one pair (`V2F32_TO_V2F16`) and compared as one
+     * (nir_fs.rs `convert_inputs16`) */
+    "d1_conv_bool_bool_to_ivec2_fs",
 ];
 
 /// The references the compiler refuses, with the text of the refusal: a
@@ -88,7 +92,6 @@ const REFUSED: &[(&str, &str)] = &[
 const DIFFERS: &[&str] = &[
     "a1_op_greater_or_equal_highp_float_vs",
     "a1_op_greaterthan_highp_ivec2_vs",
-    "d1_conv_bool_bool_to_ivec2_fs",
     "f1_conv_float_to_mat3_fs",
     "f1_conv_vec3_float_to_mat2_fs",
     "f1_op_distance_mediump_float_fs",
@@ -121,10 +124,9 @@ fn d1_conv_bvec2_int_to_ivec3_fs() {
     mali_ref::assert_matches("deqp_audit_d1_conv_bvec2_int_to_ivec3_fs");
 }
 
-/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_ivec2_fragment` (cause D1): two bool inputs widened to an ivec2. Each lane now widens its own mask; the words still differ: Mesa narrows and compares the two varyings as one pair (`V2F32_TO_V2F16`, `FCMP_OR.v2f16`), ours one at a time.
+/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_ivec2_fragment` (cause D1): two bool inputs widened to an ivec2. Each lane widens its own mask, and since plan #402 lower-fsint-next the two varyings are narrowed and compared as one pair (`V2F32_TO_V2F16`, `FCMP_OR.v2f16`), as Mesa does.
 /// Rebuilt from conversions.test through the ShaderLibrary template of the existing `deqp_intval3_reslib_*` pairs.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn d1_conv_bool_bool_to_ivec2_fs() {
     mali_ref::assert_matches("deqp_audit_d1_conv_bool_bool_to_ivec2_fs");
 }

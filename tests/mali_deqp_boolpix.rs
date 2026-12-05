@@ -54,11 +54,13 @@ const LOWERED: &[&str] = &[
     "lk_uniform_struct",
     "lk_uniform_struct_partial",
     "lk_uniform_struct_use_case_rip",
+    /* plan #402 lower-fsint-next: the two scalar varyings converted and
+     * compared as one pair (nir_fs.rs `convert_inputs16`) */
+    "bw_conv_bool_bool_to_bvec2_fs",
 ];
 
 /// The references that compile with other words or facts than Mesa's.
 const DIFFERS: &[&str] = &[
-    "bw_conv_bool_bool_to_bvec2_fs",
     "bw_conv_bool_to_bool_vs",
     "bw_conv_bvec3_float_to_bvec4_fs",
     "bw_conv_bvec4_to_bool_vs",
@@ -86,9 +88,8 @@ const FS_UNIFORM: &str = "Valhall: a mediump fragment shader uniform other than 
 const REFUSED: &[(&str, &str)] =
     &[("lk_uniform_struct_fragment_only_vec4", FS_UNIFORM), ("lk_uniform_struct_vec4", FS_UNIFORM)];
 
-/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_bvec2_fragment` (BW+FP): two scalar varyings narrowed one by one (`FADD.f32.discard r0.h0`) and compared in two one-lane `FCMP_OR.v2f16`, where Mesa pairs them (`V2F32_TO_V2F16`, one compare); the same values.
+/// `dEQP-GLES2.functional.shaders.conversions.vector_combine.bool_bool_to_bvec2_fragment` (BW+FP): two scalar varyings narrowed as one pair (`V2F32_TO_V2F16`) and compared in one `FCMP_OR.v2f16`, as Mesa does, since plan #402 lower-fsint-next.
 #[test]
-#[ignore = "compiles with other words than Mesa's; pinned by differs_pinned"]
 fn bw_conv_bool_bool_to_bvec2_fs() {
     mali_ref::assert_matches("deqp_boolpix_bw_conv_bool_bool_to_bvec2_fs");
 }
