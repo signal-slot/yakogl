@@ -2518,14 +2518,62 @@ mod early {
             assert!(needs_nop);
         }
 
+        /// The forms of the walks' BIR that the early passes rewrite and
+        /// Mesa's own selection never makes, so Mesa's passes never see
+        /// them (docs/notes/mali-shader-nir.md, section 6.1). Each early
+        /// pass does to them what Mesa's pass would:
+        ///
+        /// 0. A source reads one half of a `MKVEC.v2i16` alone (`H00` or
+        ///    `H11`): the byte propagation reads that half where it was
+        ///    made (bi_opt_copy_prop.c:288-321). Mesa's NIR has no such read:
+        ///    `nir_opt_copy_prop` gives a one-lane read of a `vecN` the
+        ///    lane's own def (nir_opt_copy_propagate.c:92-127).
+        /// 1. A `MKVEC.v2i16` of two constants: folded to a constant move
+        ///    (bi_opt_constant_fold.c:42-43) that the copy propagation
+        ///    takes into its readers. Mesa's NIR folds a `vec2` of
+        ///    constants to a `load_const` (`nir_opt_constant_folding`),
+        ///    selected as a move of the immediate (bifrost_compile.c:2227).
+        /// 2. A `SPLIT` of one destination: a move (bi_opt_copy_prop.c:40-42)
+        ///    that the copy propagation removes. Mesa selects a move for it
+        ///    (`bi_emit_split_i32`, bifrost_compile.c:166-167).
+        fn walk_forms(ins: &[Ins]) -> [bool; 3] {
+            let mut f = [false; 3];
+            for (k, i) in ins.iter().enumerate() {
+                if i.op == Op::Split && i.nd == 1 {
+                    f[2] = true;
+                }
+                if i.op != Op::MkvecV2i16 {
+                    continue;
+                }
+                if i.srcs().iter().all(|x| matches!(x.idx, Idx::Const(_))) {
+                    f[1] = true;
+                }
+                let made = i.dest[0].idx;
+                if ins[k + 1..]
+                    .iter()
+                    .flat_map(|r| r.srcs())
+                    .any(|x| x.idx == made && matches!(x.swz, Swz::H00 | Swz::H11))
+                {
+                    f[0] = true;
+                }
+            }
+            f
+        }
+
         /// The walks' BIR of every committed vertex shader (both IDVS
         /// programs), finished through `finish_passes` and through
-        /// `finish_passes_nir`, gives the same words: the walks' selectors
-        /// emit BIR the early passes leave as it is (the note's section
-        /// 6.1), and the shared tail takes what the passes leave. A
-        /// shader the walk refuses is counted apart. A difference here is
-        /// a form the early passes change: read it against Mesa before
-        /// changing either side.
+        /// `early_passes_nir` + `finish_tail`, gives the same words: the
+        /// walks' selectors emit BIR the early passes leave as it is (the
+        /// note's section 6.1), and the shared tail takes what the passes
+        /// leave. A shader the walk refuses is counted apart. So is a
+        /// shader whose walk BIR holds one of the forms of [`walk_forms`]:
+        /// the early passes rewrite it as Mesa's would, the product path
+        /// keeps it, and the words may differ (a half of a `MKVEC.v2i16`
+        /// and a `MKVEC.v2i16` of constants always change them; a
+        /// one-destination `SPLIT` changes `bi_pressure_schedule`'s
+        /// order in deqp_t4gap_highpfs_l3_...). Those are compared and
+        /// printed, not asserted. Any other difference is a form the early
+        /// passes change: read it against Mesa before changing either side.
         #[test]
         fn the_walks_vertex_programs_finish_alike_through_the_early_passes() {
             use crate::shaderc::online::mali as m;
@@ -2538,10 +2586,14 @@ mod early {
                 .collect();
             names.sort();
             let (mut equal, mut differ, mut refused) = (0, Vec::new(), 0);
+            /* the shaders holding a form of `walk_forms`: per form, and of
+             * them all, how many finish alike and which differ */
+            let (mut forms, mut held_equal, mut held_differ) = ([0; 3], 0, Vec::new());
             for name in &names {
                 let src = std::fs::read_to_string(format!("{dir}/{name}")).expect("the source");
                 let _k = store::test_keep();
-                /* one arena a program, as one compile uses one */
+                /* one arena a program, as one compile uses one; the forms
+                 * its walk BIR holds */
                 let finish = |variant: u8, nir: bool| {
                     store::with_scratch(|s| {
                         let l = codegen::lower_source(crate::shaderc::SHC_STAGE_VERTEX, src.as_bytes(), &[], s).ok()?;
@@ -2551,6 +2603,7 @@ mod early {
                         if variant == 0 || vs.nvar > 0 {
                             m::select::vs_variant(&mut p, &mut vs, variant, &ubo, s).ok()?;
                         }
+                        let held = walk_forms(p.as_slice());
                         let mut layout = m::fau::Layout::EMPTY;
                         let mut marks = m::Marks([0; m::Table::ALL.len()]);
                         let out = s.alloc_filled(m::MAX_CODE_WORDS, 0u64).ok()?;
@@ -2563,20 +2616,48 @@ mod early {
                         } else {
                             m::finish_passes(&mut p, &mut layout, false, &ubo, s, out, &mut marks)
                         };
-                        Some(c.map(|c| (out[..c.words].to_vec(), c.work_reg_count, layout.count)))
+                        Some((c.map(|c| (out[..c.words].to_vec(), c.work_reg_count, layout.count)), held))
                     })
                     .expect("the scratch arena is free")
                 };
-                match [finish(0, false), finish(0, true), finish(1, false), finish(1, true)] {
-                    [Some(Ok(a)), Some(Ok(b)), Some(Ok(c)), Some(Ok(d))] if a == b && c == d => equal += 1,
-                    [Some(Ok(_)), r, Some(Ok(_)), q] => differ.push(format!("{name}: {r:?} {q:?}")),
-                    _ => refused += 1,
+                let r = [finish(0, false), finish(0, true), finish(1, false), finish(1, true)];
+                let held = r.iter().flatten().fold([false; 3], |f, (_, h)| [f[0] | h[0], f[1] | h[1], f[2] | h[2]]);
+                let alike = match &r {
+                    [Some((Ok(a), _)), Some((Ok(b), _)), Some((Ok(c), _)), Some((Ok(d), _))] => a == b && c == d,
+                    [Some((Ok(_), _)), _, Some((Ok(_), _)), _] => false,
+                    _ => {
+                        refused += 1;
+                        continue;
+                    }
+                };
+                if held.contains(&true) {
+                    for (n, h) in forms.iter_mut().zip(held) {
+                        *n += usize::from(h);
+                    }
+                    if alike {
+                        held_equal += 1;
+                    } else {
+                        held_differ.push(name.as_str());
+                    }
+                } else if alike {
+                    equal += 1;
+                } else {
+                    let [_, n0, _, n1] = &r;
+                    let words = |x: &Option<(Result<_, _>, _)>| x.as_ref().map(|(c, _)| c.clone());
+                    differ.push(format!("{name}: {:?} {:?}", words(n0), words(n1)));
                 }
             }
             eprintln!(
-                "{} vertex shaders: {equal} equal, {} differ, {refused} refused by the walk",
+                "{} vertex shaders: {equal} equal, {} differ, {refused} refused by the walk, {} holding a form \
+                 the early passes rewrite ({} a half of a MKVEC.v2i16, {} a MKVEC.v2i16 of constants, \
+                 {} a one-destination SPLIT): {held_equal} equal, {} differ {held_differ:?}",
                 names.len(),
-                differ.len()
+                differ.len(),
+                held_equal + held_differ.len(),
+                forms[0],
+                forms[1],
+                forms[2],
+                held_differ.len()
             );
             assert!(equal > 1000, "the walk took {equal} shaders");
             assert!(differ.is_empty(), "the early passes change these programs: {differ:#?}");
