@@ -40,6 +40,15 @@ use super::vivante::builtins;
 use super::vivante::peephole;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
+/* The ES 3.00 look-ups `instr` does not select itself: the dispatcher, and
+ * one module per family so that each family is changed in its own file
+ * (select/tex_es3.rs says which form each owns). */
+mod tex_es3;
+mod tex_grad;
+mod tex_offset;
+mod tex_proj;
+mod tex_shadow;
+
 /* The interface-A types are `vivante::alloc`'s, not this file's.
  *
  * Both of us defined them from the same specification and both were right;
@@ -3252,18 +3261,16 @@ impl<'a> Sel<'a> {
                 Err(SelectError::Unsupported("an indexed local slot: arrays need a dynamic register index"))
             }
             /* IR v1's look-ups: the five ES 1.00 shapes select as before, one
-             * to one (`Op::es100_tex`); every other shape is refused by name
-             * until this back end selects it. */
+             * to one (`Op::es100_tex`), and so do the three-lane shapes and
+             * texelFetch; every other shape goes to `tex_es3`, which hands it
+             * to the look-up family that owns it (select/tex_es3.rs). */
             op @ ir::Op::Tex { sampler, coord, .. } => match (op.es100_tex(), three_lane_lookup(&op), fetch_level(&op))
             {
                 (Some((kind, extra)), _, _) | (None, Some((kind, extra)), _) => {
                     self.tex(id, kind, sampler, coord, extra)
                 }
                 (None, None, Some(lod)) => self.tex_fetch(id, sampler, coord, lod),
-                (None, None, None) => Err(SelectError::Unsupported(
-                    "an ES 3.00 texture look-up (a shadow sampler, an integer result, a gradient, an offset or a \
-                     cube fetch) is not selected yet",
-                )),
+                (None, None, None) => self.tex_es3(id, &op),
             },
             ir::Op::TexSize { sampler, lod, .. } => self.tex_size(id, sampler, lod),
             /* `discard` is one `texkill`, with no operands and no
