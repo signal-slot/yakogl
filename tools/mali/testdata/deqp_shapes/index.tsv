@@ -1,16 +1,16 @@
 family	shape	owner	cases	fail	notsupported	example	held
 intval	ivec_operator	this plan	4	4	0	dEQP-GLES2.functional.uniform_api.random.2	unheld
-intval	random_mixed	this plan	7	7	0	dEQP-GLES2.functional.shaders.random.conditionals.combined.24	unheld
+intval	random_mixed	this plan	5	5	0	dEQP-GLES2.functional.shaders.random.conditionals.combined.24	unheld
 intval	harness_isok	this plan	0	0	0	dEQP-GLES2.functional.shaders.preprocessor.basic.empty_directive_fragment	unheld
 intval	bvec_relational	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_both	unheld
 intval	int_uniform	this plan	6	6	0	dEQP-GLES2.functional.uniform_api.random.24	unheld
-intval	bool_uniform	this plan	12	12	0	dEQP-GLES2.functional.uniform_api.random.21	unheld
+intval	bool_uniform	this plan	11	11	0	dEQP-GLES2.functional.uniform_api.random.21	unheld
 intval	scalar_conversion	this plan	0	0	0	dEQP-GLES2.functional.shaders.operator.binary_operator.logical_and.bool_fragment	unheld
 intval	step_sign	this plan	0	0	0	dEQP-GLES2.functional.shaders.operator.common_functions.step.highp_float_fragment	unheld
-intval	bool_literal	this plan	2	2	0	dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_fragment	unheld
-intval	float_compare	this plan	41	41	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_both	unheld
+intval	bool_literal	this plan	0	0	0	dEQP-GLES2.functional.shaders.conditionals.if.complex_condition_fragment	unheld
+intval	float_compare	this plan	41	41	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_both	lower-intval-vs-texmodel
 intval	other	this plan	0	0	0	dEQP-GLES2.functional.shaders.preprocessor.predefined_macros.line_1_fragment	unheld
-intval	bool_logic	this plan (#367 holds only && of two float compares in a one-armed if, gm2_cf_ifand_vs)	2	2	0	dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_fragment	unheld
+intval	bool_logic	this plan (#367 holds only && of two float compares in a one-armed if, gm2_cf_ifand_vs)	0	0	0	dEQP-GLES2.functional.shaders.conditionals.if.compound_statement_fragment	unheld
 varylink	equal_lanes	this plan	1	1	0	dEQP-GLES2.functional.shaders.random.conditionals.combined.85	unheld
 varylink	lane_no_attribute	this plan	5	2	3	dEQP-GLES2.functional.shaders.random.conditionals.combined.37	unheld
 varylink	position_unwritten	this plan	0	0	0	dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_subscript_write_direct_read_vertex	unheld
@@ -18,16 +18,16 @@ varylink	equal_lanes_broadcast	this plan	12	0	12	dEQP-GLES2.functional.shaders.i
 varylink	varying_unwritten	this plan	0	0	0	dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_write_dynamic_read_vertex	unheld
 unitype	vs_mat_uniform	this plan	0	0	0	dEQP-GLES2.functional.shaders.matrix.add.dynamic_highp_mat2_mat2_vertex	unheld
 unitype	vs_struct_uniform	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.int_ivec4_both	unheld
-unitype	fs_mat_uniform	this plan	30	30	0	dEQP-GLES2.functional.shaders.matrix.add.uniform_lowp_mat2_float_fragment	spike-fsunif-mat
+unitype	fs_mat_uniform	this plan	30	30	0	dEQP-GLES2.functional.shaders.matrix.add.uniform_lowp_mat2_float_fragment	spike-fsunif-mat, lower-res3-select
 unitype	vs_int_uniform	this plan	0	0	0	dEQP-GLES2.functional.shaders.indexing.matrix_subscript.mat2_dynamic_write_dynamic_loop_read_vertex	unheld
 unitype	vs_bool_uniform	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.by_pointer.get_uniform.basic.bvec2_api_float_both	unheld
-unitype	fs_struct_uniform	this plan	68	67	1	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_both	unheld
+unitype	fs_struct_uniform	this plan	35	34	1	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.bool_bvec4_fragment	lower-fsunif5-n1
 unitype	vs_mediump_struct	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.by_pointer.get_uniform.nested_structs_arrays.float_vec4_both	unheld
-unitype	fs_int_uniform	this plan	23	23	0	dEQP-GLES2.functional.shaders.random.basic_expression.combined.14	unheld
+unitype	fs_int_uniform	this plan	25	25	0	dEQP-GLES2.functional.shaders.random.basic_expression.combined.14	lower-unitype-other-int
 unitype	fs_bool_uniform	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.bool_fragment	unheld
 unitype	vs_mediump_array	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.vec4_both	unheld
 unitype	fs_highp_uniform	this plan	0	0	0	dEQP-GLES2.functional.fragment_ops.scissor.clear_color	unheld
-unitype	fs_other	this plan	34	34	0	dEQP-GLES2.functional.shaders.random.basic_expression.combined.10	unheld
+unitype	fs_other	this plan	34	34	0	dEQP-GLES2.functional.shaders.random.basic_expression.combined.10	lower-unitype-other-int
 unitype	fs_vec_array	this plan	0	0	0	dEQP-GLES2.functional.shaders.indexing.uniform_array.vec2_static_read_fragment	unheld
 unitype	vs_mediump_basic	this plan	0	0	0	dEQP-GLES2.functional.shaders.builtin_variable.depth_range_vertex	unheld
 uniarray	bool_array	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.random.24	unheld
@@ -39,7 +39,7 @@ uniarray	runtime_index	this plan	7	0	7	dEQP-GLES2.functional.shaders.indexing.un
 uniarray	struct_array	this plan	0	0	0	dEQP-GLES2.functional.shaders.struct.uniform.nested_struct_array_vertex	unheld
 uniarray	mat_array	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.basic_array.mat4_both	unheld
 constop	zero_operand	this plan	0	0	0	dEQP-GLES2.functional.shaders.matrix.div.const_highp_mat3_mat3_fragment	unheld
-constop	random_mixed	this plan	8	8	0	dEQP-GLES2.functional.shaders.random.all_features.fragment.40	unheld
+constop	random_mixed	this plan	7	7	0	dEQP-GLES2.functional.shaders.random.all_features.fragment.40	unheld
 constop	neg_zero_variable	this plan	33	33	0	dEQP-GLES2.functional.shaders.random.all_features.fragment.32	lower-negzero-r
 constop	const_call_common	this plan	0	0	0	dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.common.ceil_float_fragment	unheld
 constop	const_call_transcendental	this plan	0	0	0	dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.exponential.log2_float_fragment	unheld
@@ -49,12 +49,12 @@ constop	const_call_other	this plan	0	0	0	dEQP-GLES2.functional.shaders.constant_
 constop	fp16_constant	this plan	1	1	0	dEQP-GLES2.functional.shaders.matrix.sub.const_highp_mat3_mat3_vertex	lower-rcp16-zero
 mixprec	fs_uniform_compare_harness	this plan	0	0	0	dEQP-GLES2.functional.uniform_api.value.assigned.basic_array_assign_full.array_in_struct.sampler2D_samplerCube_both	unheld
 mixprec	fs_varying_rgb_one	this plan	0	0	0	dEQP-GLES2.functional.shaders.loops.do_while_constant_iterations.basic_highp_int_fragment	unheld
-mixprec	fs_mixed_other	this plan	9	9	0	dEQP-GLES2.functional.shaders.random.conditionals.combined.1	spike-mixprec2
+mixprec	fs_mixed_other	this plan	8	8	0	dEQP-GLES2.functional.shaders.random.conditionals.combined.1	spike-mixprec2
 mixprec	fs_varying_other	this plan	0	0	0	dEQP-GLES2.functional.shaders.operator.binary_operator.add.highp_float_vec2_fragment	spike-mixprec2
 mixprec	fs_varying_plain	this plan	0	0	0	dEQP-GLES2.functional.shaders.random.basic_expression.vertex.8	unheld
 colourpair	constant_then_varying	this plan	0	0	0	dEQP-GLES2.functional.shaders.operator.binary_operator.add.highp_float_vec2_vertex	unheld
 colourpair	varying_and_zero	this plan	0	0	0	dEQP-GLES2.functional.shaders.operator.binary_operator.add.highp_float_vertex	unheld
-loops	vs_for_index	this plan	18	0	18	dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_vertex	unheld
+loops	vs_for_index	this plan	18	0	18	dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_vertex	lower-loopundef, lower-pair16-odd
 loops	vs_while	this plan	10	0	10	dEQP-GLES2.functional.shaders.loops.while_dynamic_iterations.nested_sequence_vertex	unheld
 loops	vs_do_while	this plan	14	0	14	dEQP-GLES2.functional.shaders.loops.do_while_dynamic_iterations.conditional_break_vertex	unheld
 loops	fs_kept_for_index	this plan	8	0	8	dEQP-GLES2.functional.shaders.indexing.tmp_array.float_const_write_dynamic_loop_read_fragment	unheld
@@ -62,7 +62,7 @@ loops	fs_kept_while	this plan	10	0	10	dEQP-GLES2.functional.shaders.loops.while_
 loops	fs_kept_do_while	this plan	4	0	4	dEQP-GLES2.functional.shaders.loops.do_while_dynamic_iterations.nested_sequence_fragment	unheld
 loops	vs_for_dynamic	this plan	0	0	0	dEQP-GLES2.functional.shaders.loops.for_constant_iterations.basic_highp_float_vertex	unheld
 loops	fs_unrolled_break	this plan	10	0	10	dEQP-GLES2.functional.shaders.loops.do_while_dynamic_iterations.conditional_break_fragment	unheld
-loops	fs_past_limits	this plan	21	0	21	dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_fragment	unheld
+loops	fs_past_limits	this plan	21	0	21	dEQP-GLES2.functional.shaders.indexing.vector_subscript.vec2_dynamic_loop_subscript_write_component_read_fragment	lower-loopundef, lower-pair16-odd
 misc	invariant_output	this plan	0	0	0	dEQP-GLES2.functional.shaders.invariance.highp.common_subexpression_0	unheld
 misc	algebraic_rewrite	this plan	1	1	0	dEQP-GLES2.functional.shaders.random.conditionals.vertex.8	unheld
 misc	comparison_form	this plan	0	0	0	dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec2_fragment	unheld
