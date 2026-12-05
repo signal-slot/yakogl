@@ -343,9 +343,9 @@ fn depthf_headers(image: &[u8]) -> Vec<(Option<u32>, Option<u32>)> {
 /// uniform loop, dEQP's two programs) and the straight-line one: every
 /// `depthf` group carries the output-lock check, as pco's `isp_feedback`
 /// sets it (`.olchk = tctx->olchk`) and the discard feedback `alphaf`
-/// already does. With a discard as well, `depthf` keeps its predicate
-/// (`if(p0)`, the kill test's) beside the check; without one it is not
-/// predicated, as before.
+/// already does. Every `depthf` is under p0 (`if(p0)`) beside the check, as
+/// pco's always is: the kill test's p0 with a discard, a fresh `tstz` of
+/// zero without one (`tests/es3_pvr_depthf_p0.rs` pins that test).
 #[test]
 fn depthf_carries_the_output_lock_check_after_control_flow() {
     let deqp = |n: &str| {
@@ -359,7 +359,7 @@ fn depthf_carries_the_output_lock_check_after_control_flow() {
         ("dEQP uniform_loop_write", deqp("uniform_loop_write")),
         ("straight line", fragment("gl_FragDepth = d;")),
     ];
-    let mut cc_free = None;
+    let mut cc_p0 = None;
     for (what, src) in &cases {
         let r = compile(src).unwrap_or_else(|e| panic!("{what}: {e}"));
         assert_eq!(r.writes_depth, 1, "{what}");
@@ -367,12 +367,13 @@ fn depthf_carries_the_output_lock_check_after_control_flow() {
         assert!(!h.is_empty(), "{what}: no depthf group");
         for (olchk, cc) in &h {
             assert_eq!(*olchk, Some(1), "{what}: a depthf group without olchk: {h:?}");
-            cc_free.get_or_insert(*cc);
-            assert_eq!(*cc, cc_free.unwrap(), "{what}: depthf predicated without a discard: {h:?}");
+            assert!(cc.is_some_and(|c| c != 0), "{what}: depthf not predicated: {h:?}");
+            cc_p0.get_or_insert(*cc);
+            assert_eq!(*cc, cc_p0.unwrap(), "{what}: depthf under another condition: {h:?}");
         }
     }
-    /* with a discard, under p0 and with the check: cc differs from the
-     * unpredicated groups above. */
+    /* with a discard, under the kill test's p0 and with the check: the same
+     * cc as the groups above. */
     for body in [
         "if (v.x < 0.5) discard; if (v.y < 0.5) gl_FragDepth = v.x; else gl_FragDepth = d;",
         "if (v.x < 0.5) discard; gl_FragDepth = d;",
@@ -382,7 +383,7 @@ fn depthf_carries_the_output_lock_check_after_control_flow() {
         assert!(!h.is_empty(), "{body}: no depthf group");
         for (olchk, cc) in &h {
             assert_eq!(*olchk, Some(1), "{body}: a depthf group without olchk: {h:?}");
-            assert_ne!(*cc, cc_free.unwrap(), "{body}: depthf not under the kill test's p0: {h:?}");
+            assert_eq!(*cc, cc_p0.unwrap(), "{body}: depthf not under the kill test's p0: {h:?}");
         }
     }
 }
