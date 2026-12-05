@@ -2016,8 +2016,14 @@ pi4_prechecks() {
 # pi4_config KERNEL: the configuration that boots KERNEL, the same lines for a
 # tryboot (tryboot.txt) and for the permanent default (config.txt)
 pi4_config() {
+    if [ "$BOARD" = pi5 ]; then
+        # shellcheck source=rpi5/pi5-config.sh
+        . "$HERE/rpi5/pi5-config.sh"
+        pi5_config "$1" "$BOARD_HDMI_TIMINGS"
+        return
+    fi
     printf '%s\n' '[all]' "kernel=$1"
-    [ "$BOARD" = pi5 ] || printf '%s\n' arm_64bit=1   # ignored by the Pi 5's firmware
+    printf '%s\n' arm_64bit=1
     printf '%s\n' enable_uart=1 uart_2ndstage=1
     if [ -n "$BOARD_HDMI_TIMINGS" ]; then
         printf '%s\n' hdmi_group=2 hdmi_mode=87 "hdmi_timings=$BOARD_HDMI_TIMINGS"
