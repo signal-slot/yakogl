@@ -504,7 +504,7 @@ fn emit_alu_to(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: 
                 *x = cx.extract(idx, usize::from(swizzle(0)[c]))?;
             }
             let row = emit::Row { op: emit::Alu::F2f16, bits: 16, width: comps as u8 };
-            let t = emit::emit(p, row, &s)?;
+            let t = emit::emit_row(p, row, &s)?;
             rename(p, t, dst)?;
             cx.rec.rows |= emit::bit(row);
             Ok(())
@@ -755,7 +755,7 @@ fn emit_fs_intrinsic(
         NirIntrinsic::LoadFrontFace => {
             let dst = def_index(sh, sh.instr(i).def)?;
             let row = emit::Row { op: emit::Alu::Icmp(Cmpf::Eq), bits: 32, width: 1 };
-            let t = emit::emit(p, row, &[Src::of(Idx::Reg(PRELOAD_PRIMITIVE_FLAGS)), Src::of(Idx::Const(0))])?;
+            let t = emit::emit_row(p, row, &[Src::of(Idx::Reg(PRELOAD_PRIMITIVE_FLAGS)), Src::of(Idx::Const(0))])?;
             rename(p, t, dst)?;
             cx.rec.rows |= emit::bit(row);
             Ok(())
@@ -941,7 +941,7 @@ fn emit_derivative(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, 
     let alu = if op == NirIntrinsic::Ddx { emit::Alu::Fddx } else { emit::Alu::Fddy };
     let row = emit::Row { op: alu, bits: 16, width: 1 };
     let dst = def_index(sh, d)?;
-    let t = emit::emit(p, row, &[src_index(sh, sh.instr_src(i, 0))?])?;
+    let t = emit::emit_row(p, row, &[src_index(sh, sh.instr_src(i, 0))?])?;
     rename(p, t, dst)?;
     cx.rec.rows |= emit::bit(row);
     Ok(())
@@ -1035,7 +1035,7 @@ fn emit_cube(p: &mut Prog<'_>, cx: &mut Ctx<'_>, sh: &Shader, i: InstrId, op: Ni
     let mut one = |p: &mut Prog<'_>, alu| -> R<u16> {
         let row = emit::Row { op: alu, bits: 32, width: 1 };
         cx.rec.rows |= emit::bit(row);
-        Ok(emit::emit(p, row, &s)?)
+        Ok(emit::emit_row(p, row, &s)?)
     };
     match op {
         NirIntrinsic::CubefacePan => {
