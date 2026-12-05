@@ -218,6 +218,11 @@ path_scopes() {
   # the slices under tools/cts/log/; the row that compares the two (ctsdoc) is
   # reached by an edit of the document alone, and no other tools row is.
   docs/es2-cts-failures.md) echo "docs ctsdoc" ;;
+  # The AM62P not-pass TSV and the es3-cts-failures.md family table are read as
+  # they are by the rows tagged es3doc (the doc check's self-test, cts-selftest,
+  # the not-pass diff and compare self-tests). #23219: 0640100260 edited the
+  # document, the docs scope alone selected none of them and main went red.
+  docs/es3-cts-failures.md | docs/es3/am62p-gles3-notpass.tsv) echo "docs es3doc" ;;
   # The i.MX8MP glmark2 by-eye note's verdict table (the 33 verdicts) is linted
   # by tools/cts/imx8mp-glmark2-verdicts.py; the row that lints it (gmverdicts)
   # is reached by an edit of the document alone, and no other tools row is.
@@ -4529,7 +4534,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # tools/cts/cts-selftest.sh: the CTS tools' own checks (refusal parsing,
   # the image .config check, the tallies, the GLES3 tables, and check 20:
   # images-selftest.sh, the image builders against a fake west). Host only.
+  scope tools es3doc
   step "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" no_board_env tools/cts/cts-selftest.sh
+  scope tools
   # tools/cts/es2-tree-gate-selftest.sh: es2-tree-gate.py (the five stage-1
   # fields of a whole dEQP-GLES2 tree record) on synthetic records. Host only.
   # cts-selftest.sh runs it as its check 58 as well, with the count pinned.
@@ -4565,7 +4572,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # tools/cts/imx8mp-gles3-*-selftest.sh that tools/cts/cts-selftest.sh's gl3check
   # rows do not run. Host only, no board; an edit of any tools/cts file reaches them.
   step "tools   imx8mp-gles3-acceptance-selftest.sh (the campaign acceptance script on a fake repository, one case per check)" no_board_env bash tools/cts/imx8mp-gles3-acceptance-selftest.sh
+  scope tools es3doc
   step "tools   imx8mp-gles3-compare-selftest.sh (the 9bc82915 comparison on synthetic lists, the cause map and the entry map)" no_board_env bash tools/cts/imx8mp-gles3-compare-selftest.sh
+  scope tools
   step "tools   imx8mp-gles3-e2e-selftest.sh (the end-of-campaign chain over a synthetic 133-entry campaign)" no_board_env bash tools/cts/imx8mp-gles3-e2e-selftest.sh
   step "tools   imx8mp-gles3-env-selftest.sh (the i.MX8MP env, stage-1 and artefact scripts refusing by variable name)" no_board_env bash tools/cts/imx8mp-gles3-env-selftest.sh
   step "tools   imx8mp-gles3-finish-selftest.sh (the campaign finish script, partial run, against the committed notpass and compare lists)" no_board_env bash tools/cts/imx8mp-gles3-finish-selftest.sh
@@ -4580,7 +4589,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
   step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
+  scope tools es3doc
   step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  scope tools
   step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
@@ -4692,7 +4703,9 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/deqp-uart-tally-selftest.sh" selftest_row tools/cts/deqp-uart-tally-selftest.sh
   step "tools   tools/cts/forcedpr-expected-selftest.sh" selftest_row tools/cts/forcedpr-expected-selftest.sh
   step "tools   tools/cts/gles3-issue-drafts-selftest.sh" selftest_row tools/cts/gles3-issue-drafts-selftest.sh
+  scope tools es3doc
   step "tools   tools/cts/gles3-notpass-diff-selftest.sh" selftest_row tools/cts/gles3-notpass-diff-selftest.sh
+  scope tools
   step "tools   tools/cts/gles3-results-row-selftest.sh" selftest_row tools/cts/gles3-results-row-selftest.sh
   step "tools   tools/cts/gles3-results-section-selftest.sh" selftest_row tools/cts/gles3-results-section-selftest.sh
   step "tools   tools/cts/gles3-rows-selftest.sh" selftest_row tools/cts/gles3-rows-selftest.sh
