@@ -701,7 +701,7 @@ pub fn bit(row: Row) -> u128 {
     }
 }
 
-/// [`emit`] as the shader NIR selection takes it: where the walks lower a
+/// [`emit_row`] as the shader NIR selection takes it: where the walks lower a
 /// row's source swizzles themselves (they run no `bi_lower_swizzle`), the
 /// instruction Mesa's `bi_emit_alu` makes, its swizzles left for
 /// `opt::lower_swizzle` as Mesa leaves them for `bi_lower_swizzle`.
@@ -721,12 +721,41 @@ pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError>
          * half `bi_alu_src_index` names, where the walks' row reads the
          * low half */
         (Alu::U2u32, 32, 1) => ins(p, Op::U16ToU32, &s[..1])?,
-        _ => emit(p, row, s)?,
+        _ => emit_row(p, row, s)?,
     })
 }
 
-/// The value of `row` over sources `s` (its arity read), appended to `p`.
+/// The rows of [`NIR_ROWS`] that only the shader NIR selection has a case
+/// for. The walks never draw them; a walk that reaches one has met a shape
+/// it does not model, and before the shader NIR added the case it was
+/// refused at [`emit_row`]'s last arm. [`emit`] keeps that refusal, so the
+/// walks' words do not move: the 16-bit `ieq_pan` of two lanes, for one,
+/// would select deqp_intval4_bvec4_cmp_fs with other words than Mesa's.
+/// The other rows of [`NIR_ROWS`] (the 16-bit float compares, the fp32
+/// transcendentals, `ult_pan`) have cases the walks use too.
+pub const NIR_ONLY: [Row; 8] = [
+    row(Alu::Icmp(Cmpf::Eq), 16, 2),
+    row(Alu::Icmp(Cmpf::Ne), 16, 2),
+    row(Alu::UaddSat, 32, 1),
+    row(Alu::Extract8(0), 32, 1),
+    row(Alu::Extract8(1), 32, 1),
+    row(Alu::Umin, 32, 1),
+    row(Alu::Insert16(1), 32, 1),
+    row(Alu::Ldexp, 32, 1),
+];
+
+/// The value of `row` over sources `s` (its arity read), appended to `p`,
+/// as the walks select it: a row of [`NIR_ONLY`] is refused.
 pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
+    if NIR_ONLY.contains(&row) {
+        return Err(MaliError::Defect(super::Defect::IrIndex));
+    }
+    emit_row(p, row, s)
+}
+
+/// The value of `row` over sources `s` (its arity read), appended to `p`:
+/// every row, the shader NIR selection's entry.
+pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
     Ok(match (row.op, row.bits, row.width) {
         (Alu::Fadd, 32, 1) => ins(p, Op::FaddF32, &s[..2])?,
         (Alu::Fmul, 32, 1) => ins(p, Op::FmaF32, &[s[0], s[1], NEG_ZERO])?,
