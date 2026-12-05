@@ -29,6 +29,9 @@
 # Armadillo-X2: IMX8MP_BOARD=x2 builds armadillo_x2/mimx8ml8/a53 into $IMX8MP_OUT/x2/<name> (imx8mp-env.sh; the
 # stage 1 is shared, DEQP_STAGE1 as before). The image has CONFIG_GC_BOARD_WDOG_SELF_ARM=y as the board's run needs
 # (WDOG_SELF_ARM=0 turns it off). The console is UART2 from the sample's board conf: IMX8MP_CONSOLE=1 is refused.
+# MSAA_FBO=1 adds driver/samples/zephyr/deqp/msaa-fbo.conf (the crate's msaa-fbo feature, BOARD-UNVERIFIED) to the
+# EXTRA_CONF_FILE list, after the fragment and the console file; unset or 0: the command is unchanged. i.MX8MP images run
+# on the Armadillo-X2 (IMX8MP_BOARD=x2) while the Verdin i.MX8MP is away.
 # DRYRUN=1 prints the west command and builds nothing (the table form still writes its fragment only when not dry).
 #
 # Needs: the variables of imx8mp-env.sh (Zephyr part) and DEQP_STAGE1 (from imx8mp-deqp-stage1.sh).
@@ -79,6 +82,14 @@ if [ "${IMX8MP_CONSOLE:-}" = 1 ]; then
 		extra=(-DEXTRA_CONF_FILE="$frag;$con")
 	else
 		extra=(-DEXTRA_CONF_FILE="$con")
+	fi
+fi
+if [ "${MSAA_FBO:-}" = 1 ]; then
+	msaa=$YAKOGL_DIR/driver/samples/zephyr/deqp/msaa-fbo.conf
+	if [ ${#extra[@]} -gt 0 ]; then
+		extra=(-DEXTRA_CONF_FILE="${extra[0]#-DEXTRA_CONF_FILE=};$msaa")
+	else
+		extra=(-DEXTRA_CONF_FILE="$msaa")
 	fi
 fi
 modargs=()

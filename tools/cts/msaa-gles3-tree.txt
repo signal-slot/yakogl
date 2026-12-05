@@ -1,0 +1,19 @@
+# The three dEQP-GLES3 groups multisample renderbuffers move
+# (docs/notes/es3-msaa-renderbuffers.md): fbo.msaa, multisample.fbo_max_samples
+# and rasterization.fbo.rbo_multisample_max. Build the images with the
+# multisample overlay, MSAA_FBO=1 (driver/samples/zephyr/deqp/msaa-fbo.conf, the
+# crate's msaa-fbo feature, BOARD-UNVERIFIED): without it GL_MAX_SAMPLES is 1 and
+# fbo.msaa is NotSupported. The same three filters suit every board, so there is
+# one image row, with no board-specific rows (the Pi 4 and the AM62P differ only
+# in the build, not in the filter). One filter per line ('#' lines and blank
+# lines skipped), the form of tools/cts/imx8mp-gles3-tree.txt, which
+# imx8mp-deqp-build.sh --table reads; the "# image" marker below is the form
+# deqp-tree-images.sh (Pi 4: DEQP_MODULE=gles3) reads and am62p-deqp-images.sh
+# (DEQP_MODULE=gles3, filters matched against gles3-mustpass.txt) reads, with
+# the comma-separated patterns as one row:
+#
+#   MSAA_FBO=1 DEQP_MODULE=gles3 tools/cts/deqp-tree-images.sh rpi_4b tools/cts/msaa-gles3-tree.txt <img-dir>
+#   MSAA_FBO=1 DEQP_MODULE=gles3 tools/cts/am62p-deqp-images.sh tools/cts/msaa-gles3-tree.txt <img-dir>
+#
+# image MSAA: the three multisample groups of the GLES3 mustpass
+dEQP-GLES3.functional.fbo.msaa.*,dEQP-GLES3.functional.multisample.fbo_max_samples.*,dEQP-GLES3.functional.rasterization.fbo.rbo_multisample_max.*

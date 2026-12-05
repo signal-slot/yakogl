@@ -35,6 +35,13 @@
 #            waits for (TREE_IMAGE_DIR=<img-dir>), so a tree can start while
 #            later images still build.
 # LABEL...   build only these images (all when none).
+# MSAA_FBO=1 (environment): every image also gets msaa-fbo.conf
+#            (driver/samples/zephyr/deqp/msaa-fbo.conf: the crate's msaa-fbo
+#            feature, BOARD-UNVERIFIED), in the same -DEXTRA_CONF_FILE list as
+#            texture-2048.conf ("texture-2048.conf;msaa-fbo.conf"). Unset or 0:
+#            nothing changes. A table for it: tools/cts/msaa-gles3-tree.txt.
+#            (i.MX8MP images run on the Armadillo-X2 while the Verdin i.MX8MP is
+#            away: imx8mp-deqp-build.sh, not this script.)
 # --dry-run  print "<LABEL> <filter>" per selected image, followed by
 #            " [<the cmake arguments this image gets beyond the common ones>]"
 #            when there are any (texture-2048.conf's, DEQP_MODULE=gles3's), and
@@ -119,7 +126,11 @@ selected() { # the images, narrowed to the labels given (all when none)
 # row_args CONF: EXTRA = the cmake arguments of one image beyond the common ones
 row_args() {
 	EXTRA=("${MODARGS[@]}")
-	[ "$1" != - ] && EXTRA+=("-DEXTRA_CONF_FILE=$1")
+	local confs=
+	[ "$1" = - ] || confs=$1
+	[ "${MSAA_FBO:-}" != 1 ] || confs=${confs:+$confs;}msaa-fbo.conf
+	[ -z "$confs" ] || EXTRA+=("-DEXTRA_CONF_FILE=$confs")
+	return 0
 }
 
 if [ "$DRY" = 1 ]; then
