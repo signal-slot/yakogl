@@ -2089,6 +2089,17 @@ step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob test
 tests_row pvr_draw_targets_knob
 step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_draw_targets_knob.rs, every declared test)" \
   knobs_file_tests pvr_draw_targets_knob "$KNOBS_POWERVR_CONFIG"
+# The dEQP-GLES3 precision matrixcompmult / outerproduct / transpose cases
+# (plan #388): the mat4, mat4x2 and mat4x3 shapes (tests/pvr_mat4_precision.rs,
+# four draw targets through the test knob) and the mat2, mat3, mat2x3, mat3x2,
+# mat2x4 and mat3x4 shapes (tests/pvr_mat23_precision.rs). Both files need
+# test-knobs, so no other row runs them; every #[test] of each must pass.
+tests_row pvr_mat4_precision
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_mat4_precision.rs, every declared test)" \
+  knobs_file_tests pvr_mat4_precision "$KNOBS_POWERVR_CONFIG"
+tests_row pvr_mat23_precision
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_mat23_precision.rs, every declared test)" \
+  knobs_file_tests pvr_mat23_precision "$KNOBS_POWERVR_CONFIG"
 
 # The draw-target knob of each GPU that has one, seen through the GL core
 # (plan #368 RC14, docs/notes/mrt4-v3d-pvr.md section 3): the V3D's
