@@ -4,12 +4,12 @@
 //! 26.2.1 on drm-shim, plan #402 item `ref-fsunif6`,
 //! `docs/notes/mali-deqp-fsunif6.md`) against the Mali online compiler:
 //! shapes of the mediump fragment-shader uniform refusal that neither
-//! `deqp_fsunif5` nor any older `deqp_*` reference covers. `mat2_div_float_lowp` is taken now (byte-equal at the tip, the
+//! `deqp_fsunif5` nor any older `deqp_*` reference covers. `mat2_div_float_lowp` and `mat2_sub_float` are taken now (byte-equal at the tip, the
 //! first refusal moved on). Plan #402 item `lower-fsunif6` takes the two N1i
 //! `initial` references (`nir_fs.rs` `Fs::bool_product`: two `inot`s paired
 //! are the `inot` of their `ior`, De Morgan, the operand of more words first
 //! (`Fs::mask_words`), and the `b2f` of an `inot` is the select with its arms
-//! swapped). The other five are `#[ignore]`d, and `refusals_pinned` runs now
+//! swapped). The other four are `#[ignore]`d, and `refusals_pinned` runs now
 //! and holds each one's exact refusal text.
 //!
 //! HOST-ONLY at 45cc999e7: `tools/mali/deqp-host-measure.sh` over the 5,838
@@ -39,8 +39,9 @@
 mod mali_ref;
 
 /// The references the compiler makes byte-equal: `mat2_div_float_lowp` since the tip moved past 45cc999e7;
-/// the two N1i `initial` ones since plan #402 lower-fsunif6.
-const MATCHED: &[&str] = &["mat2_div_float_lowp", "initial_struct_in_array_fs", "initial_nested_fs"];
+/// the two N1i `initial` ones since plan #402 lower-fsunif6; `mat2_sub_float` since the
+/// column-first matrix lanes (plan #377 item lower-fsunif-colfirst, nir_fs.rs `column_first`).
+const MATCHED: &[&str] = &["mat2_div_float_lowp", "initial_struct_in_array_fs", "initial_nested_fs", "mat2_sub_float"];
 
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
@@ -49,7 +50,6 @@ const FS_OPERAND: &str = "Valhall: a fragment shader operand of a form or in a p
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
     ("mat2_add_float_lowp", FS_UNIFORM),
-    ("mat2_sub_float", FS_UNIFORM),
     ("mat4_mul_float", FS_UNIFORM),
     ("mat4_div_mat4_lowp", FS_OPERAND),
     ("rsg_basic_expr14", FS_UNIFORM),
@@ -109,7 +109,6 @@ fn mat2_add_float_lowp() {
 
 /// M1: mediump mat2 - varying float.
 #[test]
-#[ignore = "refused: FsUniform"]
 fn mat2_sub_float() {
     mali_ref::assert_matches("deqp_fsunif6_mat2_sub_float");
 }

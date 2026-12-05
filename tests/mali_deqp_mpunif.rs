@@ -4,8 +4,8 @@
 //! 26.2.1 on drm-shim, plan #402 item `ref-mpunif`,
 //! `docs/notes/mali-deqp-mpunif.md`) against the Mali online compiler: the
 //! shapes of the mediump fragment-shader uniform refusal (`MaliError::
-//! FsUniform`) that no existing `deqp_*` reference covers. None is taken by
-//! a lowering yet: every reference is `#[ignore]`d, and `refusals_pinned`
+//! FsUniform`) that no existing `deqp_*` reference covers. One is taken by
+//! a lowering (`sub_lp_mat2_float`); the rest are `#[ignore]`d, and `refusals_pinned`
 //! runs now and holds each one's exact refusal text, so a lowering must move
 //! its pin.
 //!
@@ -43,8 +43,10 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 
-/// The references the compiler makes byte-equal (none yet).
-const MATCHED: &[&str] = &[];
+/// The references the compiler makes byte-equal: `sub_lp_mat2_float`, the
+/// column-first matrix lanes (plan #377 item lower-fsunif-colfirst, nir_fs.rs
+/// `column_first`).
+const MATCHED: &[&str] = &["sub_lp_mat2_float"];
 
 /// The refusal of every refused one, without the `Valhall: ` prefix and the
 /// ` is not lowered yet` suffix.
@@ -59,7 +61,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("muas_dyn_mat2", FS_UNIFORM),
     ("div_lp_mat4_float", FS_UNIFORM),
     ("cmult_dyn_lp_mat4", FS_UNIFORM),
-    ("sub_lp_mat2_float", FS_UNIFORM),
 ];
 
 #[test]
@@ -135,7 +136,6 @@ fn cmult_dyn_lp_mat4() {
 
 /// lowp `mat2` uniform minus a varying `float`; stands for `sub.uniform_lowp_mat2_float_fragment` (1 case).
 #[test]
-#[ignore = "refused: FsUniform (matrix halves of two words)"]
 fn sub_lp_mat2_float() {
     mali_ref::assert_matches("deqp_mpunif_sub_lp_mat2_float");
 }
