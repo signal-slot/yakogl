@@ -14,7 +14,8 @@
 #   tools/check.sh --local <base>    the same, but a diff that reaches everything
 #                                    runs the local set only (what tools/land.sh
 #                                    runs before a push: about ten minutes)
-#   tools/check.sh --quick           the short gate (about 147 rows), for a
+#   tools/check.sh --quick           the short gate (`YAKOGL_CHECK_PLAN=1
+#                                    tools/check.sh --quick` prints its rows), for a
 #                                    tight edit loop: fmt, the no_std capi
 #                                    build, clippy in every GPU configuration,
 #                                    the full test suite in the PowerVR
@@ -116,7 +117,10 @@
 # stays warm.
 set -u
 
-cd "$(dirname "$0")/.." || exit 2
+cd -P "$(dirname "$0")/.." || exit 2
+# A locale that is always installed: a host locale that is not installed
+# fails the tools/ rows that sort or match text.
+export LC_ALL=C
 
 # The external inputs (ZEPHYR_WS, HAL_NXP_DIR, PCO_SHC, GLMARK2_SRC,
 # DEQP_GLES3_TEST_DIR, DEQP_GLES2_TEST_DIR, DEQP_ES2_PROGRAMS, ...) are the
