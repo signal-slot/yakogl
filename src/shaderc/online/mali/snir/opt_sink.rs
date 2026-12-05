@@ -203,7 +203,8 @@ pub fn can_move_instr(sh: &Shader, i: InstrId, options: u32) -> R<bool> {
 }
 
 /// `get_preferred_block` (:359-383): the dominance tree's least common
-/// ancestor of the uses' blocks ([`Shader::flat_dominance_lca`]), none
+/// ancestor of the uses' blocks (a phi source's is its predecessor,
+/// [`Shader::src_block`]; [`Shader::flat_dominance_lca`]), none
 /// without a use. With no loop, `adjust_block_for_loops` keeps it.
 fn get_preferred_block(sh: &Shader, i: InstrId) -> Option<BlockId> {
     let mut lca: Option<BlockId> = None;
@@ -238,9 +239,10 @@ pub fn opt_sink(sh: &mut Shader, options: u32) -> R<bool> {
                     if use_block != sh.instr(i).block {
                         /* nir_instr_remove, nir_instr_insert(nir_after_phis):
                          * the sources leave their use lists and come back
-                         * at the tails; no phis here */
+                         * at the tails */
                         sh.instr_remove(i);
-                        sh.instr_insert(super::Cursor::BeforeBlock(use_block), i)?;
+                        let at = sh.before_block_after_phis(use_block);
+                        sh.instr_insert(at, i)?;
                         progress = true;
                     }
                 }
