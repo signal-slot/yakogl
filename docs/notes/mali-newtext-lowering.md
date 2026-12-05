@@ -244,6 +244,38 @@ step adds a texel-lane leaf that reads any half of any texel word, built as
 
 Forecast (host): 3.
 
+State: all three byte-equal. Plan #377 lower-texlanes made `texlanes_tex44`
+and `texlanes_tex55` equal (two texels of one fp16 look-up from different
+words, each a lane of the word's `MKVEC.v2i16`, in `vectorise`'s texel arm).
+Plan #377 lower-texlanes-nested made `texlanes_struct_sampler_nested` equal
+with two more steps (found by spike-texlanes-nested):
+
+1. A texel beside an int uniform's float (`vec4(texture2D(..).rgb, s.c)`).
+   Mesa makes each lane alone and then packs them: `S32_TO_F32 r2, u3.w1`,
+   `FADD.f32 r2.h0`, ATEST reads `r2.h0`, then
+   `MKVEC.v2i16 r1, r1^.h0, r2^.h0`. Our compiler adds `Leaf::IntLane`
+   (`nir_fs.rs`, emitted after the colour's store conversions and before
+   ATEST) and a (texel, int-uniform float) arm in `vectorise`'s texel arm.
+   `lane_tree` takes the new leaf.
+2. The coordinate `v_coords.xy * s.b.b + s.a`. `nir_opt_vectorize`
+   (`nir_opt_vectorize.c:55-66`, `:651-686`) pairs the `f2f16` of one load
+   by the aligned component pair they read, first come first served, while
+   the struct's members are still one load. So `s.b.b.x` (word 1) pairs
+   with `s.a` (word 0) as `V2F32_TO_V2F16 r1, u2.w1, u2.w0`, and `s.b.b.y`
+   (word 2) is narrowed alone. The addend `s.a` is then read as `r1^.h11`.
+   Our compiler adds `Leaf::WidePair` (read through `Leaf::Part`),
+   `wide_mate` and `wide_lane` (`nir_fs.rs`), and
+   `UboLayout::struct_word` (`select.rs`). The mediump fragment-shader layout
+   marks only plain struct-member words (not arrays or matrices); without
+   that limit, highp mat3 column words found partners. The coordinate check
+   (`varying_coord_tree`) takes this form, and a vec2 of packed uniform
+   words is admitted as the FMA's second factor for this coordinate only.
+   `wide_mate` uses the absolute word's aligned pair (`w / 2`), which
+   assumes the struct starts at an even word. That holds for every
+   reference.
+
+No glmark2 verdict moved.
+
 ### 3.6 NT5, `TooManyValues` (2)
 
 Shape: `uniform_api.random.3` and `.79`. These are vertex shaders with many
@@ -379,7 +411,7 @@ from `tools/mali/nir_refs.sh 'deqp_newtext_*'` (30 written, 0 no draw). Each
 | `lanecycle_tex83` | shaders.random.texture.fragment.83 | Defect(LaneCycle) | 10 |
 | `ubo_light_10omni`, `_12omni`, `_14omni`, `_16dir` | light_amount.{10omni,12omni,14omni,16dir} | UboFallback | 8 each |
 | `texlanes_tex44`, `texlanes_tex55` | shaders.random.texture.fragment.{44,55} | TexLanes | 11, 11 |
-| `texlanes_struct_sampler_nested` | shaders.struct.uniform.sampler_nested_fragment | TexLanes | 20 |
+| `texlanes_struct_sampler_nested` | shaders.struct.uniform.sampler_nested_fragment | TexLanes (byte-equal since plan #377 lower-texlanes-nested) | 20 |
 | `values_random79` | uniform_api.random.79 | TooManyValues | 825 |
 | `precision_trig51` | shaders.random.trigonometric.fragment.51 | PrecisionUnknown | 52 |
 | `texhighp_sampler_value` | state_query.shader.uniform_value_sampler | TexHighp | 11 |

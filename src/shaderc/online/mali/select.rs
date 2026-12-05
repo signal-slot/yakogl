@@ -739,6 +739,12 @@ impl UboLayout {
                 if u.array_len > 1 || is_matrix(u.gl_type) || u.name.contains('.') {
                     l.split_last();
                 }
+                /* a struct's member: its word's load is split only after
+                 * `nir_opt_vectorize` ([`UboLayout::struct_word`]) */
+                if u.array_len <= 1 && !is_matrix(u.gl_type) && struct_var(u.name).is_some() {
+                    let k = l.n - 1;
+                    l.member[k / 32] |= 1 << (k % 32);
+                }
             }
         }
         /* gl_FbWposYTransform, as [`UboLayout::fs32`] places it: a state
@@ -751,6 +757,19 @@ impl UboLayout {
             l.push(wpos, 4, false)?;
         }
         Ok(l)
+    }
+
+    /// Word `w` is a struct member's (a vertex shader's layout, and a
+    /// mediump fragment shader's member that is no array or matrix): Mesa
+    /// loads the struct's members as one before `bifrost_postprocess_nir`
+    /// splits the loads, so `nir_opt_vectorize` sees their words as lanes
+    /// of one load (deqp_newtext_texlanes_struct_sampler_nested's
+    /// `V2F32_TO_V2F16 r1, u2.w1, u2.w0` of `s.b.b.x` and `s.a`).
+    pub fn struct_word(&self, w: u16) -> bool {
+        self.rows[..self.n]
+            .iter()
+            .position(|r| w >= r.word && w < r.word + r.words())
+            .is_some_and(|k| self.member[k / 32] & (1 << (k % 32)) != 0)
     }
 
     /// The row that holds front-end dword `dword`.
