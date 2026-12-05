@@ -2118,12 +2118,12 @@ step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test
 # count through pvr_debug_set_draw_targets (fbb08b8b3): each file's
 # crate-level cfg needs test-knobs since then, so the whole-suite rows compile
 # it to nothing and these rows are the only ones that run it.
-# tests/es3_pvr_int_mixed_gl.rs and tests/pvr_mat4_precision.rs are the
+# tests/es3_pvr_int_mixed_gl.rs , tests/pvr_mat4_precision.rs and tests/pvr_mat23_precision.rs are the
 # spill's mixed layouts and its 54 dEQP programs, tests/pvr_f16_mrt_gl.rs and
 # tests/es3_pvr_float_mix_gl.rs the float half, tests/es3_pvr_mrt_load.rs and
 # tests/pvr_eot_words_pin.rs the load and the end-of-tile words of every
 # layout. Every #[test] of each must pass (tests_as_declared).
-for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
+for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_mat23_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
   es3_pvr_mrt_load pvr_eot_words_pin; do
   tests_row "$t"
   step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
