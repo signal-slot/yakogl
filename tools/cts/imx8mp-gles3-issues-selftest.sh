@@ -74,7 +74,7 @@ printf 'slice\n' > "$x2d/README.md"
 printf '0\tdEQP-GLES3.a.*\t11\t10\t1\t0\t0\t0\tdEQP-GLES3.a.x1\n' > "$vd/results.tsv"
 printf 'slice\n' > "$vd/README.md"
 run --commit c29a5ffe84f7d891fc84fe8b151b9eefedbb351d --slices "$x2d" > "$tmp/x2.md"
-[ "$(grep -c 'measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL) with tools/board.sh x2' "$tmp/x2.md")" = 3 ] || fail "x2 line per draft"
+[ "$(grep -c 'measured on the Armadillo-X2 (e[0-9, e]*) (i.MX 8M Plus, GC7000UL) with tools/board.sh$' "$tmp/x2.md")" = 3 ] || fail "x2 line per draft"
 grep -q 'Campaign commit: c29a5ffe$' "$tmp/x2.md" || fail "x2 8-hex commit"
 grep -q 'Records: 20261127-imx8mp-gles3-x2-c29a5ffe-rows01-13$' "$tmp/x2.md" || fail "x2 records"
 run --commit abcd1234 --slices "$vd" > "$tmp/vd.md"
@@ -83,6 +83,20 @@ cmp -s "$tmp/vd.md" "$tmp/nos.md" || fail "Verdin slices changed the text"
 if grep -q Armadillo "$tmp/vd.md"; then fail "Verdin draft names the X2"; fi
 if run --slices "$x2d" >/dev/null 2>&1; then fail "x2 draft without a commit"; fi
 echo "ok: Armadillo-X2 drafts, Verdin text unchanged"
+
+# Per-entry boards: slices of both boards; each cause names the board of the slice that recorded each entry.
+# Dash placeholder rows (a slice that did not run the entry) do not count.
+mx="$tmp/2026-11-imx8mp-gles3-x2-c29a5ffe-rows07-13"; mv="$tmp/2026-11-imx8mp-gles3-9bc82915-rows01-13"
+mkdir "$mx" "$mv"
+printf '3\tdEQP-GLES3.a.*\t5\t4\t1\t0\t0\t0\t-\n7\tdEQP-GLES3.b.*\t5\t4\t1\t0\t0\t0\t-\n8\tdEQP-GLES3.b.*\t-\t-\t-\t-\t-\t-\t-\n' > "$mv/results.tsv"
+printf '7\tdEQP-GLES3.b.*\t-\t4\t1\t0\t0\t0\t-\n8\tdEQP-GLES3.b.*\t-\t4\t1\t0\t0\t0\t-\n12\tdEQP-GLES3.a.*\t-\t4\t1\t0\t0\t0\t-\n' > "$mx/results.tsv"
+printf 'slice\n' > "$mv/README.md"; printf 'slice\n' > "$mx/README.md"
+run --commit c29a5ffe --slices "$mv" "$mx" > "$tmp/mix.md"
+grep -q 'Board: measured on the Verdin i.MX8MP (e3) and the Armadillo-X2 (e12) (i.MX' "$tmp/mix.md" || fail "mixed cause c1 board"
+grep -q 'Board: measured on the Verdin i.MX8MP (e7) and the Armadillo-X2 (e7, e8) (i.MX' "$tmp/mix.md" || fail "mixed cause c2 board"
+run --commit c29a5ffe --slices "$mv" "$mx" | grep -c '^- Board:' | grep -qx 3 || fail "board line per draft"
+grep -q 'Board: measured on a board not named by --slices (e9)' "$tmp/mix.md" || fail "unplaced entry"
+echo "ok: per-entry board labels, mixed cause"
 
 # Event ids (hang, WDOG1, abort words): event title, every glob, table entries, Vivante area, record and
 # commit placeholders; --events drafts the event ids without cases, entries from --table.
