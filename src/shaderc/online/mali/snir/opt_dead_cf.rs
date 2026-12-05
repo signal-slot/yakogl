@@ -95,7 +95,12 @@ fn block_in_cf_node(sh: &Shader, block: BlockId, node: CfId) -> bool {
 fn def_only_used_in_cf_node(sh: &Shader, def: DefId, node: CfId) -> bool {
     let def_block = sh.instr(sh.def_instr(def)).block;
     for s in sh.foreach_use_including_if(def) {
-        let block = sh.src_block(s);
+        /* a phi's use is in the phi's own block, not its predecessor's
+         * (:140-149: the value escapes through the phi) */
+        let block = match sh.src_parent(s) {
+            super::Parent::Instr(u) => sh.instr(u).block,
+            super::Parent::If(_) => sh.src_block(s),
+        };
         if block != def_block && !block_in_cf_node(sh, block, node) {
             return false;
         }

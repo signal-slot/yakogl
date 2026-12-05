@@ -2147,10 +2147,12 @@ impl<'r, 'a> Shader<'r, 'a> {
         }
     }
 
-    /// `nir_src_get_block`: an instruction source's block, or for an `if`
-    /// condition the block before the `if`.
+    /// `nir_src_get_block` (nir.c:1653-1662): an instruction source's
+    /// block, a phi source's predecessor, or for an `if` condition the
+    /// block before the `if`.
     pub fn src_block(&self, s: SrcId) -> BlockId {
         match self.src(s).parent {
+            Parent::Instr(i) if matches!(self.instr(i).kind, Kind::Phi) => self.src(s).pred,
             Parent::Instr(i) => self.instr(i).block,
             Parent::If(c) => match self.cf(self.cf(c).prev).kind {
                 CfKind::Block(p) => p,
