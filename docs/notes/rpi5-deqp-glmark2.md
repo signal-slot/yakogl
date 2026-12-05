@@ -405,49 +405,71 @@ separate item, because it edits `board-stage.sh`, `deps.toml`,
 
 Size as in `pre-study-rpi5.md:601`: S a day or less once its inputs exist, M
 a few days, L a week or more. "Depends on" names plan items and says for
-each whether it is merged at `d2dbaa7e` (re-checked with `git log` and the
-files on 2026-11-27). Of the P13 items below, **1 and 3 are done** (1 as
-`35c98f25`, 3 as `95eb8c3b`), 4
-merged as `e4001734`, 5's image builds `-Werror` but its run is blocked (below the table), and **7 is done** (6 of 6 pass on the board, `cf5b732e1`).
+each whether it is merged at `30273bfb3` (re-checked with `git log` and the
+files on 2026-12-05). Of the P13 items below, **1, 2, 3, 4, 6 and 7 are
+done** (1 as `35c98f25`, 2 as `7f0258a7b` and `38f29e958`, 3 as `95eb8c3b`,
+4 as `e4001734`, 6 as `6ff559e9a`, 7 as `cf5b732e1`: 6 of 6 gl_test cases
+pass on the board). Item 5's image builds `-Werror` (`c9cd9fdd2`) but its
+run is blocked (below the table). Items 10 to 14 have no board record yet.
 
-At the tip `d2dbaa7e`, **merged**: `backend71` (`f1df7fe7`, `7f791cde`),
-`fill71` (`90776db5`), `glue71` (`699353e9`), `texuni71` (`b066d160`),
-`link71` (`966a39a5`), `refs71b` (`9e8c8fc9`) and its check `compose71d`
-(`tests/v3d71_compose5.rs`, `8bc24775`), the Mesa-reference compares of the
-stencil ops, instanced draws, four targets, prims and textured draw
-(`bac626fa`, `0e13f9fc`, `050001cc`, `ed36498d`, `512f3297`), the OSAL's
-7.1 TFU (`osaltfu71`, `eeb4e485`), `mip71` (`e6f6e56d`, a pure module, not
-wired), `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`), the two
-texture assembly modules, pure and not wired; `gpu-v3d71` in `Cargo.toml`
+At the tip `30273bfb3`, **merged** (the earlier list kept as it was at
+`d2dbaa7e`): `backend71` (`f1df7fe7`, `7f791cde`), `fill71` (`90776db5`),
+`glue71` (`699353e9`), `link71` (`966a39a5`), `refs71b` (`9e8c8fc9`) and its
+check `compose71d` (`tests/v3d71_compose5.rs`, `8bc24775`), the
+Mesa-reference compares of the stencil ops, instanced draws, four targets,
+prims and textured draw (`bac626fa`, `0e13f9fc`, `050001cc`, `ed36498d`,
+`512f3297`), the OSAL's 7.1 TFU (`osaltfu71`, `eeb4e485`), `texglue71`
+(`e7737914`) and `backend71tex` (`5bde3959`); `gpu-v3d71` in `Cargo.toml`
 with `table71` as the build's `g_backend` (`feat71`, `9f286b5e`), the
 table recording clears and draws (`dc6bca24`) and the six gl_test shapes
 (`fa704233`), `link71` behind a `gpu-v3d71` build (`c3216765`), the zephyr
 7.1 library build passing `gpu-v3d71` to cargo (`79c8e4f2`), and a
 `gpu-v3d71` archive referencing no 4.2 job-builder symbol (`f5a64ebc`); the
 gl_test image (board files `1bb98759`, CMake branch and `main_rpi5.c`
-`dec352ac`, the link `-Werror` `85afd0cf`), the deqp image (`35c98f25`:
-`boards/rpi_5.*`, `v3d71_board.c`, the `CONFIG_YAKOGL_GPU_V3D71` branch of
-`deqp/CMakeLists.txt`) and the glmark2 board files with the board layer's
-BCM2712 arm (`a6bb122f`, `d4f95c29`, `glmk71bl`); the stage-1 case in
-`deps.toml` and `deps-env.sh` (`95eb8c3b`); `tree71` (`e4001734`:
-`pi5-full-tree.txt`, `pi5-deqp-images.sh`, the `rpi_5` arm of
-`deqp-tree-images.sh`, item 4); `tfu140` (`e8d59f40`: gl_test case 140 is
-left out of 7.1 builds). The first `gl_test` board run happened
-(`board71`, `d2dbaa7e`). **Not on main**: the recording path in a **product
-`gpu-v3d71` build** (the pure modules are `host-test`-only, section 2: a
-product image refuses every draw and clear by name — a new defect, and
-what gates the board items 7 and 10 to 13), `stage71` (no `pi5` arm in
-`board-stage.sh`), `texverdict71`, the P10 wiring (`mip71` and `texuni71`
-still have no `mod` line; `shaders71tex`, `board71-tex`), `gate71plan`.
+`dec352ac`, the link `-Werror` `85afd0cf`), the deqp image (`35c98f25`) and
+the glmark2 board files with the board layer's BCM2712 arm (`a6bb122f`,
+`d4f95c29`, `glmk71bl`); the stage-1 case in `deps.toml` and `deps-env.sh`
+(`95eb8c3b`); `tree71` (`e4001734`: `pi5-full-tree.txt`,
+`pi5-deqp-images.sh`, the `rpi_5` arm of `deqp-tree-images.sh`, item 4);
+`tfu140` (`e8d59f40`). Merged since `d2dbaa7e`, each re-checked:
+
+- `stage71`: `board-stage.sh pi5 common|deqp` with its dry-run selftest,
+  `7f0258a7b`; GT on the `board71` build line and GM a named gap,
+  `38f29e958`.
+- The product recording path: the product `gpu-v3d71` table records clears
+  and draws and passed the six gl_test cases on the board (`49dea89a`,
+  `cf5b732e1`, item 7). It still refuses a draw that samples a texture
+  (`table71::REF_NO_TEXTURES`): the texture path is behind
+  `host-test`.
+- The P10 wiring in the table: `mip71`, `texuni71`, `table71tex` and the
+  texture state, `f7cc337bf` (the table samples textures and makes TFU mip
+  chains), with `mod` lines `5f4f51eff`. `mip71`, `table71tex` and
+  `texglue71` are `#[cfg(all(feature = "gpu-v3d71", feature = "host-test"))]`
+  in `src/v3d/mod.rs`; `texuni71` is in a product build. So textures are
+  merged on the host, **not in a product image**.
+- The `board.sh pi5` GM dry run (item 6): `6ff559e9a`.
+- glmark2 `rpi_5` image (item 5): `c9cd9fdd2` (builds `-Werror`, run
+  blocked).
+- The Pi 5 gate design: `docs/notes/rpi5-gate-rows.md` (`80b85a5a0` is its
+  last change). It is a design: the rows are not in `tools/check.sh`.
+
+**Not on main**: `shaders71tex` (no `src/v3d/shaders71tex.rs`; `git log`
+finds no commit by that name), `board71-tex` (no board run of the texture
+path), `texverdict71` (the `v3d_tex` and `v3d_cube` verdict lines;
+`pi5-gltest-verdicts.sh`, `6fc39a31b`, reads the six gl_test lines only),
+`gate71plan` as `check.sh` rows (only the design above is merged), and the
+texture path in a product build (the `host-test` gate above). The
+`--off-screen` depth fix, a `gpu-v3d71` arm of the host harness and a
+`GL_RENDERER` naming V3D 7.1 are not on main either (below the table).
 
 | # | Item | Size | Depends on | Files (new unless said) | Done when |
 |---|---|---|---|---|---|
 | 1 | **D0 `deqp-rpi5-sample`**: the deqp sample configures and builds for `rpi_5` (no board run): `boards/rpi_5.conf` and `.overlay`, `driver/samples/zephyr/deqp/src/v3d71_board.c` (UART record, watchdog, no screen, section 3.2), the `CONFIG_YAKOGL_GPU_V3D71` branch of `deqp/CMakeLists.txt:95`; `-DYAKOGL_WERROR=ON`, the image prints `v3d_deqp: build` and the end lines | M | `backend71` (merged); `feat71` (merged `9f286b5e`); `gltest71` (merged `85afd0cf`) | deqp sample only; `CMakeLists.txt` edited at the V3D branch (Pi 4 branch unchanged) | **Done (2026-11-27)**: `west build -b rpi_5 ... deqp -DYAKOGL_WERROR=ON` links and `strings` has the two end formats (measured after `9f286b5e` and `79c8e4f2`); the files are `35c98f25`. The image still links with `-DYAKOGL_WERROR=ON` at the integration tip (`link71chk` measured it) |
-| 2 | **`stage71`**: `board-stage.sh pi5 common`, then `deqp` (items 3-4 plug in) | S | `gltest71` (link not on main) | `tools/cts/board-stage.sh`, `cts-common.sh`, `common-images.sh` (`pi5`), `deps-env.sh`, `deps.toml` | `board-stage.sh pi5 common` builds GT; `--dry-run` runs; selftests row in the same commit |
+| 2 | **`stage71`**: `board-stage.sh pi5 common`, then `deqp` (items 3-4 plug in) | S | `gltest71` (merged, `85afd0cf`) | `tools/cts/board-stage.sh`, `cts-common.sh`, `common-images.sh` (`pi5`), `deps-env.sh`, `deps.toml` | **Done**: `board-stage.sh pi5 common|deqp` and its dry-run selftest in `7f0258a7b`; GT on the `board71` build line and GM a named gap in `38f29e958`. No board run yet |
 | 3 | **Stage 1 for `rpi_5`**: the stage-1 case in `deps.toml`, one full build of VK-GL-CTS for the A76 (about 1.9 GB, a farm build, not a board; never the sparse `VK-GL-CTS-gles3` checkout) | S (a long build) | 1, 2 | `tools/cts/deps.toml`, `deps-env.sh` | **Done (2026-11-27)**: `95eb8c3b` names the `rpi_5` case (it did not need 2), and `deps-env.sh --build --board rpi_5 DEQP_WORK` produced one full stage-1 tree for the A76 on the farm (its own `deqp-stage1-rpi_5` tree in the runner's dependency cache, the sparse `VK-GL-CTS-gles3` untouched, the A76 flags read back from the build); `check-deqp-images.py` accepts the rpi_5 config. No board |
 | 4 | **`pi5-full-tree.txt` and `pi5-deqp-images.sh`**; the `deqp-tree-images.sh` board arm `rpi_5` | S | 1, 3 | `tools/cts/pi5-full-tree.txt`, `pi5-deqp-images.sh`, `deqp-tree-images.sh:78-81`, `images-selftest.sh:403-404` | `--dry-run` lists the table's images; the table check (`cts-selftest`) covers every mustpass name once. Done in the commit `cts: pi5-full-tree.txt and the rpi_5 arm of deqp-tree-images.sh`: 31 images (the Pi 4's 29 with T1 split into T1 + TV and MISC into MISC + PO, sections 4 and 6), 17165 mustpass cases matched once (`check-gles3-tree.py --mustpass gles2-mustpass.txt`), `images-selftest.sh` section 7h |
-| 5 | **glmark2 image for `rpi_5`**: the board files, the `YAKOGL_BOARD` question (section 3.2), `--off-screen`, the counters line `absent` | M | 2, `gltest71` (link not on main), `mip71` (merged, not wired), P10 | `glmark2/boards/rpi_5.{conf,overlay}`, a Pi 5 branch of `main.cpp`/`platform.c` or the board layer; `Kconfig` `depends on` if chosen | the image builds `-Werror`; the host harness prints 33 scenes. **Build done, harness blocked (2026-12-04, origin/main `77956ef0`)**: the image links with `-DYAKOGL_WERROR=ON` unchanged, the `YAKOGL_BOARD` question and the counters line are settled on main; `--off-screen` cannot start on any `report-es2` build, and the host harness has no `gpu-v3d71` arm. Below the table, "Item 5 at `77956ef0`" |
-| 6 | **`board.sh` pi5 windows and end rule for GM/deqp** (done: `LOAD_END` 0x12200000; a pi5 `v3d_deqp: build B DONE|INCOMPLETE|STOPPED` end, only DONE is done; selftest sections 3i2 and the pi5 run checks) | S | 5 (and `texverdict71`, not on main, same file) | `tools/board.sh` | `board.sh --dry-run pi5 tree` for a GM row |
+| 5 | **glmark2 image for `rpi_5`**: the board files, the `YAKOGL_BOARD` question (section 3.2), `--off-screen`, the counters line `absent` | M | 2 (done, `7f0258a7b`), `gltest71` (merged, `85afd0cf`), `mip71` (merged `e6f6e56d`, wired for the host only: `5f4f51eff`, `f7cc337bf`), P10 (texture path host-test only) | `glmark2/boards/rpi_5.{conf,overlay}`, a Pi 5 branch of `main.cpp`/`platform.c` or the board layer; `Kconfig` `depends on` if chosen | the image builds `-Werror`; the host harness prints 33 scenes. **Build done, harness blocked (2026-12-04, origin/main `77956ef0`)**: the image links with `-DYAKOGL_WERROR=ON` unchanged, the `YAKOGL_BOARD` question and the counters line are settled on main; `--off-screen` cannot start on any `report-es2` build, and the host harness has no `gpu-v3d71` arm. Below the table, "Item 5 at `77956ef0`" |
+| 6 | **`board.sh` pi5 windows and end rule for GM/deqp** (done: `LOAD_END` 0x12200000; a pi5 `v3d_deqp: build B DONE|INCOMPLETE|STOPPED` end, only DONE is done; selftest sections 3i2 and the pi5 run checks) | S | 5 (image built, `c9cd9fdd2`); `texverdict71` not on main | `tools/board.sh` | **Done**: `board.sh --dry-run pi5 tree` with a GM row pinned (glmark2 end rule, 288 MiB window, done rule by the GLMARK2 record), `6ff559e9a` with its selftest in `tools/board_selftest.sh` |
 | 7 | **7.1 table: P9 complete** (`backend71`, `cases71`, `gltest71`, `board71`): the six gl_test cases pass, or a non-pass is named (59 expected) | M (running) | `backend71`, `fill71`, `glue71`, `feat71` (`9f286b5e`), `cases71` (as `fa704233`) and the gl_test link (`85afd0cf`) merged | n/a | **Done (2026-12-02, `cf5b732e1`)**: the gl_test image built from origin/main `49dea89a` ran on the Pi 5: **6 of 6 PASS** (5, 58, 59, 66, 67, 102; 59 and 67 are not refused), `jobs 27 submitted, 27 completed`, MMU faults 0, hung none, `back_after=375s`; U11's record layout is confirmed (`docs/notes/v3d71-record-u11.md` section 5), record `20261202-2103-gltest-49dea89a-17dcff80` (gitignored), replayed by `tools/board_selftest.sh` row N8. The first run (2026-11-27, `d2dbaa7e`, image `85afd0cf`) had passed 0 of 6 for one named cause, the product table recording nothing (`table71::REF_NO_RECORDING`). The `RESULTS.md` Pi 5 row waits for its holder |
 | 8 | **P10 complete** (`mip71`, `texuni71`, `shaders71tex`, `osaltfu71`, `board71-tex`): textures, TFU mip chains, the first cube-map case | M (running) | 7; `texuni71` (`b066d160`), `osaltfu71` (`eeb4e485`) and `mip71` (`e6f6e56d`) merged as modules, `mip71` and `texuni71` still not wired (no `mod` line in `src/v3d/mod.rs`; only `tests/v3d71_mip.rs` and `v3d71_texuni.rs` use them, through `#[path]`); `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`) merged, pure; `glue71`'s textured draw is pinned by `tests/v3d71_glue_tex.rs` (`512f3297`); `shaders71tex`, `board71-tex` not on main | n/a | `boardtex71` verdict |
 | 9 | **7.1 draw state for fragment ops**: `refs71b` then `compose71d`, then the table takes blend, depth/stencil ops, indexed/instanced, points/lines; a gl_test case per group | M | 7, `refs71b` (merged, `9e8c8fc9`), `compose71d` (merged, `tests/v3d71_compose5.rs`, `8bc24775`); Mesa references pinned on the host since: stencil ops (`bac626fa`), instanced draws (`0e13f9fc`), four targets (`050001cc`), indexed draws, points and lines through `glue71` (`ed36498d`); the table taking these states waits for `feat71` | `src/v3d/*71*.rs`, tests | host compare equal; new cases pass |
@@ -458,6 +480,8 @@ still have no `mod` line; `shaders71tex`, `board71-tex`), `gate71plan`.
 | 14 | **The whole tree from one origin/main commit** and the Pi 5 rows of `RESULTS.md`, STATUS.md (Japanese Pi 5 line), `ROADMAP.md` stage 5 (the stage 5 bar), the comment for #7 | M | 10-13, P11 (for on-screen glmark2 only), P12 | docs only | stage 5 recorded |
 
 **Item 5 at `77956ef0` (2026-12-04, host only, no board).**
+
+*2026-12-05, tip `30273bfb3`: unchanged. `GL_OES_depth24` is still not listed (`src/gl/framebuffer.rs:3080`), `GL_RENDERER` of a `gpu-v3d71` build still reads V3D 4.2 (`src/gl/state.rs:1113`), `tools/hostharness/glmark2/run.sh` last changed at `98fc970a9`. The texture refusal below is still `REF_NO_TEXTURES`.*
 
 - **Build.** `west build -b rpi_5 driver/samples/zephyr/glmark2 --
   -DGLMARK2_SRC=<glmark2 22c527cb> -DYAKOGL_WERROR=ON` links from origin/main
