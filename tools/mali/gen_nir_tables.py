@@ -76,6 +76,9 @@ INTRINSICS = [
     # (nir_intrinsic_from_system_value, nir.c:2412-2600; gl_FrontFacing's
     # load_front_face is above)
     'load_vertex_id', 'load_instance_id', 'load_frag_coord',
+    # nir_lower_frag_coord_to_pixel_coord (bifrost_nir.c:910): gl_FragCoord
+    # as load_pixel_coord and these two (load_pixel_coord is above)
+    'load_frag_coord_z', 'load_frag_coord_w',
     # the registers of the loop passes (step S7x): nir_opt_loop, nir_opt_if
     # and nir_opt_loop_unroll lower phis to them and back to SSA within one
     # pass (nir_from_ssa.c:1075-1200, nir_lower_reg_intrinsics_to_ssa.c)
