@@ -2569,6 +2569,12 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_cube.rs)" \
 # draw's bind gets. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_texsize.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_texsize
+# A glTexStorage2D texture never filled binds every level it named, so
+# GL_TEXTURE_BASE_LEVEL above 0 sizes it from the base level (dEQP-GLES3
+# texturesize on 2D samplers, family gl-texsize-base-level); one filled in
+# part keeps the levels-written clamp. Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_texsize_storage_only.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_texsize_storage_only
 # Four-target MRT on PowerVR (tests/es3_mrt4_pvr.rs); needs the test knobs.
 step "test    host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_mrt4_pvr.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_pvr
