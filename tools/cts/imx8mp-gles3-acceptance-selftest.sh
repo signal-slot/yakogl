@@ -72,13 +72,18 @@ PYEOF
 
 # expect <case> <expected exit> <expected FAIL list, space separated or ''>
 run_case() {
-	local name=$1 want_rc=$2 want_fail=$3 out rc got
+	local name=$1 want_rc=$2 want_fail=$3 out rc got want_sum nf ncf
+	nf=$(printf '%s\n' "$want_fail" | wc -w)
+	# 'summary: <ok> ok, <fail> FAIL of 8' counts only the eight c checks in
+	# <ok>; a failed p1 adds to <fail> without taking anything from <ok>.
+	ncf=$(printf '%s\n' "$want_fail" | tr ' ' '\n' | grep -c '^c')
+	want_sum="summary: $((8 - ncf)) ok, $nf FAIL of 8"
 	out=$(sh "$ACC" --since base ${ARGS:-} "$R" 2>"$WORK/stderr")
 	rc=$?
 	got=$(printf '%s\n' "$out" | sed -n 's/^\([cp][0-9]\) FAIL.*/\1/p' | tr '\n' ' ' | sed 's/ $//')
 	lines=$(printf '%s\n' "$out" | grep -Ec '^[cp][0-9] (ok|FAIL) ')
 	if [ "$rc" = "$want_rc" ] && [ "$got" = "$want_fail" ] && [ "$lines" = 9 ] &&
-		printf '%s\n' "$out" | grep -q '^summary: ' && ! grep -Eiq 'not found|syntax|unbound|: line [0-9]|Traceback' "$WORK/stderr"; then
+		printf '%s\n' "$out" | grep -q '^summary: ' && [ "$(printf '%s\n' "$out" | tail -1)" = "$want_sum" ] && ! grep -Eiq 'not found|syntax|unbound|: line [0-9]|Traceback' "$WORK/stderr"; then
 		echo "ok   $name"
 	else
 		echo "FAIL $name: rc=$rc (want $want_rc), failing '$got' (want '$want_fail'), $lines lines"
