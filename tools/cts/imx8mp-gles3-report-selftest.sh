@@ -16,11 +16,21 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPORT=$HERE/imx8mp-gles3-report.py
+# the three docs the drafts are anchored in are read from the frozen copies, never from the live ones
+FIX=$HERE/testdata/imx8mp-gles3-report
 : "${TMPDIR:?set TMPDIR to a directory (synthetic records are never written to /tmp)}"
 [ -d "$TMPDIR" ] || { echo "TMPDIR is not a directory" >&2; exit 2; }
 case $(cd "$TMPDIR" && pwd -P) in /tmp|/tmp/*|/var/tmp|/var/tmp/*) echo "TMPDIR must not be under /tmp" >&2; exit 2 ;; esac
 work=$(mktemp -d "$TMPDIR/imx8mp-report-XXXXXX") || exit 2
 trap 'rm -rf "$work"' EXIT
+# every run of the report reads the anchored docs from the fixture unless the call names its own --root
+REAL_REPORT=$REPORT
+REPORT=$work/report-fixture-root.py
+cat > "$REPORT" <<PYW
+import runpy, sys
+sys.argv = [sys.argv[0], '--root', '$FIX'] + sys.argv[1:]
+runpy.run_path('$REAL_REPORT', run_name='__main__')
+PYW
 
 fails=0
 ok() { printf 'ok   %s\n' "$1"; }
@@ -135,13 +145,13 @@ python3 "$REPORT" "${S[0]}" "$rs" "${S[2]}" > "$work/rs.out" 2>&1; rc=$?
 
 echo "== anchors and --apply (scratch copy of the three docs)"
 ROOT=$(cd "$HERE/../.." && pwd)
-mkroot() { rm -rf "$1"; mkdir -p "$1/tools/cts"; cp "$ROOT/ROADMAP.md" "$1/"; cp "$ROOT/tools/cts/RESULTS.md" "$ROOT/tools/cts/STATUS.md" "$1/tools/cts/"; }
+mkroot() { rm -rf "$1"; mkdir -p "$1/tools/cts"; cp "$FIX/ROADMAP.md" "$1/"; cp "$FIX/tools/cts/RESULTS.md" "$FIX/tools/cts/STATUS.md" "$1/tools/cts/"; }
 mkroot "$work/r1"; mkroot "$work/r1.orig"
 grep -q '^--- anchors' "$work/full.out"; expect "anchors block printed" $?
 python3 "$REPORT" --date 2026-11-10 --root "$work/r1" "${S[@]}" > "$work/anc.out" 2>&1
 grep -q 'RESULTS.md line [0-9]*, replaces' "$work/anc.out" && grep -q 'ROADMAP.md line [0-9]*, replaces' "$work/anc.out" \
 	&& grep -q 'STATUS.md line [0-9]*, replaces' "$work/anc.out"; expect "anchors name the lines of all three docs" $?
-cmp -s "$work/r1/tools/cts/RESULTS.md" "$ROOT/tools/cts/RESULTS.md" && cmp -s "$work/r1/ROADMAP.md" "$ROOT/ROADMAP.md"; expect "without --apply nothing is written" $?
+cmp -s "$work/r1/tools/cts/RESULTS.md" "$FIX/tools/cts/RESULTS.md" && cmp -s "$work/r1/ROADMAP.md" "$FIX/ROADMAP.md"; expect "without --apply nothing is written" $?
 python3 "$REPORT" --date 2026-11-10 --apply "$work/r1" "${S[@]}" > "$work/app.out" 2>&1; rc=$?
 expect "--apply exits 0" "$rc"
 grep -n 'i.MX8MP\*\*: not run on the board' "$work/r1/tools/cts/RESULTS.md" > /dev/null; [ $? = 1 ]; expect "c3 grep RESULTS.md has no match" $?
@@ -157,21 +167,21 @@ for f in ROADMAP.md:1 tools/cts/RESULTS.md:1 tools/cts/STATUS.md:2; do
 	[ "$(grep -c '^[<>]' "$work/d.diff")" -gt 0 ] || { bad "$f changed by --apply"; continue; }
 	[ "$(grep -c '^[0-9]' "$work/d.diff")" = "$h" ]; expect "$f: exactly $h changed hunk(s)" $?
 done
-cmp -s "$work/r1.orig/ROADMAP.md" "$ROOT/ROADMAP.md"; expect "the scratch original is the repository's ROADMAP.md" $?
+cmp -s "$work/r1.orig/ROADMAP.md" "$FIX/ROADMAP.md"; expect "the scratch original is the fixture's ROADMAP.md" $?
 
 mkroot "$work/r2"; sed -i '/^\*\*i\.MX8MP\*\*: not run on the board/d' "$work/r2/tools/cts/RESULTS.md"
 mkroot "$work/r2.orig"; cp "$work/r2/tools/cts/RESULTS.md" "$work/r2.orig/tools/cts/RESULTS.md"
 python3 "$REPORT" --apply "$work/r2" "${S[@]}" > "$work/miss.out" 2>&1; rc=$?
 { [ "$rc" != 0 ] && grep -q 'missing' "$work/miss.out" && grep -q 'RESULTS.md' "$work/miss.out"; }; expect "missing anchor: --apply fails and names it" $?
-cmp -s "$work/r2/ROADMAP.md" "$ROOT/ROADMAP.md" && cmp -s "$work/r2/tools/cts/STATUS.md" "$ROOT/tools/cts/STATUS.md" \
+cmp -s "$work/r2/ROADMAP.md" "$FIX/ROADMAP.md" && cmp -s "$work/r2/tools/cts/STATUS.md" "$FIX/tools/cts/STATUS.md" \
 	&& cmp -s "$work/r2/tools/cts/RESULTS.md" "$work/r2.orig/tools/cts/RESULTS.md"; expect "missing anchor: nothing written" $?
 
 mkroot "$work/r3"; printf '\n- i.MX8MP: not run on the board yet (#24)\n' >> "$work/r3/ROADMAP.md"
 mkroot "$work/r3.orig"; cp "$work/r3/ROADMAP.md" "$work/r3.orig/"
 python3 "$REPORT" --apply "$work/r3" "${S[@]}" > "$work/dup.out" 2>&1; rc=$?
 { [ "$rc" != 0 ] && grep -q 'matches 2 times' "$work/dup.out"; }; expect "duplicate anchor: --apply fails and names it" $?
-cmp -s "$work/r3/ROADMAP.md" "$work/r3.orig/ROADMAP.md" && cmp -s "$work/r3/tools/cts/RESULTS.md" "$ROOT/tools/cts/RESULTS.md" \
-	&& cmp -s "$work/r3/tools/cts/STATUS.md" "$ROOT/tools/cts/STATUS.md"; expect "duplicate anchor: nothing written" $?
+cmp -s "$work/r3/ROADMAP.md" "$work/r3.orig/ROADMAP.md" && cmp -s "$work/r3/tools/cts/RESULTS.md" "$FIX/tools/cts/RESULTS.md" \
+	&& cmp -s "$work/r3/tools/cts/STATUS.md" "$FIX/tools/cts/STATUS.md"; expect "duplicate anchor: nothing written" $?
 
 cat > "$work/gen1.py" <<'PY'
 # one record rerunning entry <i>: begun and passed k+<add> times (k = its mustpass cases), same commit
@@ -340,7 +350,7 @@ if [ -n "${MIXED:-}" ]; then
 fi
 
 echo "== drafts in the layout of their target files"
-python3 - "$REPORT_FMT" "$ROOT" "$work/part.out" <<'PY'
+python3 - "$REPORT_FMT" "$FIX" "$work/part.out" <<'PY'
 import re, sys
 out, root, part = sys.argv[1:4]
 t = open(out).read()
