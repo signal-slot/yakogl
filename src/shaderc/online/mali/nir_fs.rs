@@ -4082,11 +4082,35 @@ impl<'s> Fs<'s> {
                  * words and `u4.w1.not`; [`Fs::mix_product`] the same) */
                 let word_not =
                     |f: &Self, m: Val| matches!(f.alu_of(m), Some((Alu::Inot, [w, ..])) if f.alu_of(w).is_none());
+                /* (and after a mask of more words, the `inot` of an `ior`
+                 * the round before made: deqp_unif2_fs_struct_uniform's
+                 * `LSHIFT_AND.i32 r1, r1^, 0x0.b00, r2^` of five words
+                 * and `m2[0]`, `m2[1]`'s `inot(ior(..))`) */
                 let (a, b) = match (word_not(self, leaves[i - 1]), word_not(self, leaves[i - 2])) {
+                    _ if self.inot32(leaves[i - 1]).is_some_and(|o| matches!(self.alu_of(o), Some((Alu::Ior, _))))
+                        && self.mask_words(leaves[i - 2]) > self.mask_words(leaves[i - 1]) =>
+                    {
+                        (leaves[i - 2], leaves[i - 1])
+                    }
                     (true, false) => (leaves[i - 2], leaves[i - 1]),
                     _ => (leaves[i - 1], leaves[i - 2]),
                 };
-                next[k] = self.op32(Alu::Iand, [a, b, u], at)?;
+                /* two `inot`s are the `inot` of their `ior` (De Morgan,
+                 * nir_opt_algebraic.py:1783): every member compared with
+                 * `false` (deqp_fsunif6_initial_struct_in_array_fs: one
+                 * `LSHIFT_OR.i32` tree of the words, paired as the `iand`s
+                 * would be). The operand of more words is first, the later
+                 * leaf on a tie (deqp_fsunif6_initial_nested_fs's
+                 * `LSHIFT_OR.i32 r1, r1^, 0x0.b00, r2^`: five words, then
+                 * two) */
+                next[k] = match (self.inot32(leaves[i - 1]), self.inot32(leaves[i - 2])) {
+                    (Some(p), Some(q)) => {
+                        let (p, q) = if self.mask_words(q) > self.mask_words(p) { (q, p) } else { (p, q) };
+                        let o = self.int32(Alu::Ior, [p, q, u], at)?;
+                        self.int32(Alu::Inot, [o, u, u], at)?
+                    }
+                    _ => self.op32(Alu::Iand, [a, b, u], at)?,
+                };
                 k += 1;
                 i -= 2;
             }
@@ -4101,12 +4125,29 @@ impl<'s> Fs<'s> {
             len = k;
         }
         let mask = leaves[0];
-        let r = self.op32(Alu::B2f, [mask, u, u], at)?;
+        /* `b2f(inot(m))` is `bcsel(m, 0.0, 1.0)`, the select's arms
+         * swapped (deqp_fsunif6_initial_nested_fs: `MUX.v2i16 r0,
+         * 0x3C000000.h11, 0x0, r0^.h00`) */
+        let r = match self.inot32(mask) {
+            Some(m) => self.op32(Alu::Bcsel, [m, Val::Const(0), Val::Const(F32_ONE)], at)?,
+            _ => self.op32(Alu::B2f, [mask, u, u], at)?,
+        };
         if self.nbool_chain < MAX_CMP_CHAIN && !self.bool_chain[..self.nbool_chain].iter().any(|e| e.0 == r) {
             self.bool_chain[self.nbool_chain] = (r, factors[0], factors[1]);
             self.nbool_chain += 1;
         }
         Ok(r)
+    }
+
+    /// The words a 32-bit mask tree reads: an `ior`'s or `iand`'s, its two
+    /// sources' summed, an `inot`'s its source's, anything else one
+    /// ([`Fs::bool_product`]'s pair order).
+    fn mask_words(&self, v: Val) -> usize {
+        match self.alu_of(v) {
+            Some((Alu::Ior | Alu::Iand, [a, b, _])) => self.mask_words(a) + self.mask_words(b),
+            Some((Alu::Inot, [a, ..])) => self.mask_words(a),
+            _ => 1,
+        }
     }
 
     /// Appends the leaves of `v` in source order to `leaves[..*n]`: an
