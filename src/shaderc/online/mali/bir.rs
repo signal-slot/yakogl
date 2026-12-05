@@ -329,6 +329,8 @@ pub enum TexDim {
 pub enum VaryingName {
     /// gl_PointCoord.
     Point = 0,
+    /// gl_FragCoord.w.
+    FragW = 2,
     /// gl_FragCoord.z.
     FragZ = 3,
 }

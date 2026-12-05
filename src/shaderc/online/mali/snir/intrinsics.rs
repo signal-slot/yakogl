@@ -253,6 +253,8 @@ pub enum NirIntrinsic {
     LoadCumulativeCoveragePan,
     LoadDeref,
     LoadFragCoord,
+    LoadFragCoordW,
+    LoadFragCoordZ,
     LoadFrontFace,
     LoadIdvsOutputBufIndexPan,
     LoadInput,
@@ -301,7 +303,7 @@ pub struct NirIntrinsicInfo {
     pub sysval: bool,
 }
 
-pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 46] = [
+pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 48] = [
     NirIntrinsicInfo { name: "atest_pan", src_components: &[1, 1], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_pan", src_components: &[1, 1, 4], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::IoSemantics, 0), (NirIndex::SrcType, 2)], num_index_slots: 3, flags: 0, sysval: false },
     NirIntrinsicInfo { name: "blend_return_pan", src_components: &[], has_dest: false, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 0, sysval: false },
@@ -322,6 +324,8 @@ pub static NIR_INTRINSIC_INFOS: [NirIntrinsicInfo; 46] = [
     NirIntrinsicInfo { name: "load_cumulative_coverage_pan", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_deref", src_components: &[-1], has_dest: true, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::Access, 0)], num_index_slots: 1, flags: 1, sysval: false },
     NirIntrinsicInfo { name: "load_frag_coord", src_components: &[], has_dest: true, dest_components: 4, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
+    NirIntrinsicInfo { name: "load_frag_coord_w", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
+    NirIntrinsicInfo { name: "load_frag_coord_z", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_front_face", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 33, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_idvs_output_buf_index_pan", src_components: &[], has_dest: true, dest_components: 1, dest_bit_sizes: 32, bit_size_src: -1, indices: &[], num_index_slots: 0, flags: 3, sysval: true },
     NirIntrinsicInfo { name: "load_input", src_components: &[1], has_dest: true, dest_components: 0, dest_bit_sizes: 0, bit_size_src: -1, indices: &[(NirIndex::Base, 0), (NirIndex::Range, 1), (NirIndex::Component, 2), (NirIndex::DestType, 3), (NirIndex::IoSemantics, 4)], num_index_slots: 6, flags: 3, sysval: false },
