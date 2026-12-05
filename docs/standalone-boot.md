@@ -775,7 +775,7 @@ The sources are U-Boot's `doc/board/toradex/verdin-imx95.rst` and
 ### How U-Boot would start the image
 
 - The image is `zephyr.bin` with an AArch64 Image header, linked and loaded at
-  **0xd0000000** (`zephyr,sram`, 256 MiB, in
+  **0xd0000000** (`zephyr,sram`, 512 MiB, in
   `verdin_imx95_mimx9596_a55.dts`), the address of the pin's `imx95_evk` A55
   board and of its documented U-Boot route ("Option 2": `fatload mmc 1:1
   0xd0000000 zephyr.bin`, then `dcache off; icache flush; go 0xd0000000`).

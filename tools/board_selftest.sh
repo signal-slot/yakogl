@@ -195,7 +195,7 @@ mkimg "$S/img/am62p-deqp.bin" 4194304 'rti_arm: armed preload 0xef deqp: summary
 mkimg "$S/img/imx8mp.bin" 4194304 'gc_wdog_arm: armed'
 mkimg "$S/img/imx95.bin" 4194304 'verdin_imx95: WDOG3 armed: CS 0x%08x TOVAL 0x%04x'
 mkimg "$S/img/imx95-glmark2.bin" 4194304 'verdin_imx95: WDOG3 armed: CS 0x%08x glmark2: upstream'
-mkimg "$S/img/imx95-huge.bin" $((256 * 1024 * 1024 + 4096)) 'verdin_imx95: WDOG3 armed: CS 0x%08x'
+mkimg "$S/img/imx95-huge.bin" $((512 * 1024 * 1024 + 4096)) 'verdin_imx95: WDOG3 armed: CS 0x%08x'
 mkimg "$S/img/x2.bin" 4194304 'gc_wdog_arm: armed'
 mkimg "$S/img/stm32mp257f-dk.bin" 4194304 'gc_wdog_arm: armed'
 mkimg "$S/img/nanopc-t6.bin" 4194304 'yakogl-wdt: nanopc_t6 WDT0 armed at boot; top 13; lifetime_s 60; alive_s 5; proof 0; load 0x10000000'
@@ -297,10 +297,10 @@ rc=$?
 md5=$(md5sum "$S/img/imx95.bin" | cut -d' ' -f1)
 check "imx95 uboot-mmc run: the helper probes the bridge and runs oneshot on it with the staged file and the host's md5" \
     eval '[ "$rc" = 0 ] && grep -q "imx95_uboot_console.py probe bridge.invalid:1" <<<"$out" &&
-          grep -qE "imx95_uboot_console.py oneshot bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts /var/yakogl/once-[A-Za-z0-9._-]+\.bin $md5 --part 0:2 --addr 0xd0000000 --window 0x10000000 2> <rundir>/typed.log &" <<<"$out" &&
+          grep -qE "imx95_uboot_console.py oneshot bridge.invalid:1 <rundir>/console.raw <rundir>/console.ts /var/yakogl/once-[A-Za-z0-9._-]+\.bin $md5 --part 0:2 --addr 0xd0000000 --window 0x20000000 2> <rundir>/typed.log &" <<<"$out" &&
           ! grep -q "am62p_netboot_uart.py\|stty" <<<"$out"'
 check "imx95 uboot-mmc run: the typed lines: ext4size, the window, ext4load and md5sum from mmc 0:2; go with the caches off; the refusal boots Linux" \
-    eval 'grep -qE "^    typed: if ext4size mmc 0:2 /var/yakogl/once-[^ ]+\.bin && itest \\\$\{filesize\} -lt 0x10000000 && ext4load mmc 0:2 0xd0000000 /var/yakogl/once-[^ ]+\.bin; then echo vi95z: loaded \\\$\{filesize\}; md5sum 0xd0000000 \\\$\{filesize\}; else " <<<"$out" &&
+    eval 'grep -qE "^    typed: if ext4size mmc 0:2 /var/yakogl/once-[^ ]+\.bin && itest \\\$\{filesize\} -lt 0x20000000 && ext4load mmc 0:2 0xd0000000 /var/yakogl/once-[^ ]+\.bin; then echo vi95z: loaded \\\$\{filesize\}; md5sum 0xd0000000 \\\$\{filesize\}; else " <<<"$out" &&
           grep -qxF "    typed: echo vi95z: go 0xd0000000; dcache off; icache flush; go 0xd0000000" <<<"$out" &&
           grep -qxF "    typed: echo vi95z: refused: the md5 at the prompt is not the host one; run bootcmd" <<<"$out" &&
           [ "$(grep -c "^    typed: " <<<"$out")" = 3 ]'
@@ -365,8 +365,8 @@ check "imx95 run with SEL: rc 2 (the image reads no selector), nothing written, 
     eval '[ "$rc" = 2 ] && grep -q "reads no selector" <<<"$out" && ! grep -q "fw_setenv\|systemctl reboot" <<<"$out"'
 out=$(dry imx95 run "$S/img/imx95-huge.bin" "$S/logs" 2>&1)
 rc=$?
-check "imx95 run of an image past 0xd0000000 + 256 MiB (zephyr,sram): rc 3, refused before the board" \
-    eval '[ "$rc" = 3 ] && grep -q "does not fit 0xd0000000..0xe0000000" <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
+check "imx95 run of an image past 0xd0000000 + 512 MiB (zephyr,sram): rc 3, refused before the board" \
+    eval '[ "$rc" = 3 ] && grep -q "does not fit 0xd0000000..0xf0000000" <<<"$out" && ! grep -q "^DRY board" <<<"$out"'
 out=$(BOARD_BOOT=uboot-mmc dry imx95 run "$S/img/imx95.bin" "$S/logs" 2>&1)
 check "imx95 uboot-mmc run: root logs in on the board's Linux (no sudo): no 'sudo' in any command, the stage made and removed as root" \
     eval '! grep -q "sudo" <<<"$out" && grep -qF "mkdir -p /var/yakogl" <<<"$out" && grep -q "rm -f /var/yakogl/once-" <<<"$out"'
@@ -1589,7 +1589,7 @@ for r in open(sys.argv[1]):
     print(time.strftime("%H:%M:%S", time.localtime(int(float(t)))), x)' "$d/console.ts" > "$d/console.txt"
 check "imx95 typed, no raw interface: the console's yk-record line -> done" \
     says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:APP"
-mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x10000000 bytes or more, or not loaded' 'Starting kernel ...'
+mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x20000000 bytes or more, or not loaded' 'Starting kernel ...'
 : > "$d/console.txt"
 check "imx95 typed: U-Boot's load line refused -> refused rc 4" says imx95 "$d" "rc=4 verdict=refused boot=uboot-mmc row boot_verdict=refused"
 mkts "$d/console.ts" "$SPL95" "$UB95" 'Net:   eth0: ethernet@4ccb0000' 'Starting kernel ...'
@@ -1611,7 +1611,7 @@ for r in open(sys.argv[1]):
 check "imx95 typed glmark2: the score line and a pass record -> done" says imx95 "$d" "rc=0 verdict=done boot=uboot-mmc row boot_verdict=done"
 d="$S/imx95/20261128-1200-probe-probe"
 mkrun "$d" board=imx95 boot=uboot-mmc route=typed name=probe probe=1 back=1 up=40 t_reboot=100 t_back=200 "rec0=00000000 00000000 00000000 00000000"
-mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x10000000 bytes or more, or not loaded' 'Starting kernel ...'
+mkts "$d/console.ts" "${PRE95[@]}" 'vi95z: refused: /var/yakogl/once-x.bin missing, 0x20000000 bytes or more, or not loaded' 'Starting kernel ...'
 echo "00000000 00000000 00000000 00000000" > "$d/bbm.txt"
 check "imx95 typed probe: the missing file refused at the prompt, Linux back, the record untouched -> probe_ok rc 0" says imx95 "$d" "rc=0 verdict=probe_ok"
 mkts "$d/console.ts" "$SPL95" "$UB95" 'Starting kernel ...'
