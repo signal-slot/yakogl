@@ -1131,3 +1131,87 @@ The arm also ignores `medium` and `vs.medium_build`, so a mediump vertex
 `sqrt(exp(...))` that Mesa computes at 16 bits would take this fp32 form.
 The fragment walk has no such rewrite. If a fragment reference needs it, it
 belongs beside the `exp`/`log` handling in `nir_fs.rs`.
+
+## 17. A scalar mediump chain at 16 bits in the vertex walk (spike-vsconst-algrule)
+
+**Item spike-vsconst-algrule, plan #377.** The `shaders.indexing` loops
+halve a scalar mediump local again and again: `coords = coords * 0.5`,
+with `mediump float coords = float(a_coords)`. Once the loop is unrolled,
+every pass after the first is a constant times a product with a constant.
+`Nir::alu`'s fold of that (nir_opt_algebraic.py:2406) refused it, because
+the shader has a mediump tree (`Nir::medium_build`). The fp32 fold would
+also be wrong: Mesa narrows the local's tree first (lower_precision), so it
+folds the two constants at fp16 and puts the folded one first.
+
+**What landed (`src/shaderc/online/mali/nir.rs`).**
+
+- `vs_chain16_ok` sets `Nir::chain16` once per vertex shader. It is true
+  when the shader stores into a scalar mediump local its own value times a
+  constant.
+- In such a shader, a walk arm before `vs_fmul16_input` takes each scalar
+  mediump `fmul` and `fadd` whose operands are constants fp16 can hold,
+  16-bit lanes, the `f2f32` of one (an array element widened at its store)
+  or a 32-bit attribute lane through a mediump source
+  (`vs_chain16_operands`). `vs_chain16` computes it at 16 bits:
+  - The attribute lane is narrowed alone (`SCALAR_F2F16`), so the load
+    stays one lane (`LD_ATTR_IMM.f32`, `FADD.f32 r0.h0, r0^, 0x0.neg`).
+  - `fadd(a, 0.0)` and `fmul(a, 1.0)` are `a`, as it was read.
+  - A constant times a one-lane fp16 product with a constant is one
+    product, `fold16` of the two constants first: the passes give `x *
+    0.5`, `0.25 * x`, `0.125 * x`. An invariant output's exact product
+    keeps both factors.
+- In these shaders only, `dce` runs before `fuse`. The dead fp32 and
+  widened nodes would otherwise count as uses and keep the products from
+  fusing into the sums (`FMA.v2f16 r1, r0.h00, 0x38000000.h11, r0.h00`).
+- `vectorize_cprod16` runs after the late `dce`, in these shaders only. Two
+  one-lane fp16 products of one value by constants that nothing fused
+  become one two-lane product where the later one stood, as
+  `nir_opt_vectorize` does. The constants go in one word in lane order.
+- The `Nir::alu` guard, the pair refusal in `vs_alu16` and the fp32-path
+  refusal are unchanged. Every shader without the chain keeps its walk.
+
+**References moved (HOST-ONLY; every `tests/mali_*.rs` run under
+host-test,gpu-mali,shaderc-online,no-shader-table, and these are all it
+moves):**
+
+| Reference | Before | Now |
+|---|---|---|
+| `deqp_vscprod_idx_tmp_float_static` | constant product | byte-equal (`LOWERED`) |
+| `deqp_vsconst_mixloop_tmp_array` | constant product | byte-equal (`MATCHED`) |
+| `deqp_vsconst_mixloop_varying_array` | constant product | byte-equal (`MATCHED`) |
+| `deqp_idxloc_vs_var_float_dl_s` | constant product | byte-equal (`MATCHED`); `var[2]` and `var[3]` are one `FMA.v2f16 r0, u5.w1, r0^.h00, 0x0.neg`, u5.w1 = 0x30003400 (`vectorize_cprod16`) |
+| `deqp_vsconst_dynloop_tmp_array` | constant product | compiles, differs (`DIFFERS`): we keep the read loop to `ui_four`, which Mesa unrolls by the trip count it guesses from `arr[4]` (40 words against 34) |
+| `deqp_vsconst_dynloop_varying_array` | constant product | refused in its fragment shader's loop over the four varyings (the fragment arithmetic text) |
+| `deqp_loops_vs_idx_dyn` | constant product | byte-equal (its `#[ignore]` and `REFUSALS` entry gone); its constant-bound twin compiles to the same words |
+| `deqp_nonfin_tmp_float_static_dynread` | constant product | compiles, differs (`DIFFERS`): the dynamic read loop is kept, so neither Mesa's NaN element `7e007e00` nor its `MUX.v2i16` is there |
+| `deqp_nonfin_varying_float_static_dynread` | constant product | refused in its fragment shader (the fragment arithmetic text, `NEXT`) |
+
+`deqp_vsconst_dynloop_matrix_subscript`, `_mixloop_vector_subscript` and
+the vector `deqp_vscprod_idx_*` references keep the constant-product text:
+their chains are vectors (`coords.yzwx * 0.5`, vec2 to vec4), which
+`vs_alu16`'s pair path still refuses.
+
+**glmark2 verdicts: none moved.** `mali_glmark2_corpus` passes against a
+corpus from `tools/hostharness/glmark2/run.sh` (glmark2 22c527cb, powervr
+run). `MALI_GLMARK2_WRITE=1` leaves `tests/fixtures/mali_glmark2_verdicts.txt`
+byte-identical. `tools/mali/corpus-verdicts.txt` is unchanged (the lib's
+`the_corpus_verdicts_are_pinned` passes).
+
+**Still open.**
+
+- Vector chains: the same fold in `vs_alu16`'s pair path, for the other
+  `deqp_vscprod_idx_*` references, `rnd_expr24` and `rnd_sconv4`. Per
+  `docs/notes/mali-vscprod-lowering.md` section 5a they also differ in how
+  `coords` is narrowed and in the element stores.
+- The never-read last product of the swizzled vector chains
+  (`dynloop_matrix_subscript`, `mixloop_vector_subscript`, vscprod
+  `idx_matrix_mat2_static`).
+- A read loop to a uniform bound unrolled by the guessed trip count
+  (`ICMP_OR.s32.lt` + `MUX.v2i16`, an unwritten element as fp16 `0x7e00`),
+  for `dynloop_tmp_array`, `dynloop_matrix_subscript`,
+  `deqp_nonfin_tmp_float_static_dynread` and the fragment shaders of
+  `dynloop_varying_array` and `deqp_nonfin_varying_float_static_dynread`. Once it is unrolled,
+  `dynloop_tmp_array`'s products should fuse into the sums. Today its
+  `0.25` and `0.125` products are joined into one word only because
+  nothing fuses them: ours has `30003400` where Mesa has `30003000`.
+  Re-check its FAU words then.

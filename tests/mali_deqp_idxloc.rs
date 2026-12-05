@@ -70,7 +70,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_vec3_component_dl", ARITH),
     ("vs_mat2_dl_d", CONST_PRODUCT),
     ("vs_tmp_vec2_dl_sl", CONST_PRODUCT),
-    ("vs_var_float_dl_s", CONST_PRODUCT),
     ("vs_vec3_dl_component", LOOP_VERTEX),
 ];
 
@@ -82,7 +81,11 @@ const REFUSALS: &[(&str, &str)] = &[
 /// operands in the other order until the pair's `fmul(#a, fmul(b, #c))` was
 /// reassociated as nir_opt_algebraic.py:2406 does, the folded constant
 /// first (nir_fs.rs `walk_nodes`; plan #387 mali-train-fsunires, step FR1).
-const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl"];
+/// `vs_var_float_dl_s`: `coords = coords * 0.5` at fp16, each pass's
+/// constants folded and `var[2]`, `var[3]` one two-lane product (nir.rs
+/// `vs_chain16`, `vectorize_cprod16`; docs/notes/mali-deqp-constop.md
+/// section 17).
+const MATCHED: &[&str] = &["fs_tmp_vec3_sl_dl", "fs_tmp_vec2_dl_sl", "vs_var_float_dl_s"];
 
 fn refusal(name: &str) -> Result<(), String> {
     let r = mali_ref::Reference::load(&format!("deqp_idxloc_{name}"));
