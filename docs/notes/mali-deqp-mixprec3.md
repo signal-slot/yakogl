@@ -348,6 +348,33 @@ kept in `LOWERED`). Moves made on top of the tip:
 - intrnd: no move. `bool_uniform_select_comb` and `trunc_lane_fs` keep
   main's pins.
 
+### 5.1 `hp2_sum` (plan #402 `lower-fraglane`)
+
+`hp2_sum` is byte-equal since plan #402's lower-fraglane (proto-fraglane's
+diff; every mixprec3 reference is in `MATCHED` now). It needed three
+pieces, HOST-ONLY:
+
+- nir_fs.rs `lane_tree`: the lane of the sum the link moved into the
+  vertex shader reaches the colour as `F2f16` of a highp varying's lane
+  (`color.x = res`). It is drawn as that lane's own conversion
+  (`FADD.f32 r0.h0, r0^, 0x0.neg`, then `U16_TO_U32 r0, r0^.h0`); before,
+  it was refused as a gl_FragColor lane (ColourForm).
+- mod.rs `program_reads`: `v_in1`, whose `.x` only the moved `in0 + in1`
+  reads, loses its store, as Mesa's `try_move_postdominator` removes it
+  with the dead load (nir_opt_varyings.c:4440-4494). Without this the
+  vertex shader still stored `v_in1` whole (21 words where Mesa has 5).
+  The rule counts the reads of each lane in the front end's live IR
+  (`live_lane_reads`). A lane read more often than the moved expressions
+  read it keeps the varying. So does a use our back end folds and Mesa's
+  link does not, such as a product with a constant of a zero lane
+  (route_folded_read). The lib test
+  `a_varying_read_only_by_a_moved_expression_loses_its_store_and_one_with_another_use_keeps_it`
+  holds both sides.
+- nir.rs `walk`: a vertex shader carrying moved expressions runs
+  `opt_move` twice. Mesa clones the moved code before the link's own
+  `nir_opt_move` (bifrost_nir.c:889), so `a_in0`'s `.v3` load stands
+  before `a_in1`'s. This is measured on `hp2_sum` only.
+
 ## 6. Reproducing
 
 ```sh

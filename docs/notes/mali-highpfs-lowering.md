@@ -236,6 +236,11 @@ as their byte-compares too.
   `hp_mod_vec3_float`, `hp_smoothstep_vec3`, `hp_smoothstep_float_float_vec3`,
   `deqp_arith_op_common_{mod,smoothstep}_fs_highp`.
 - **Forecast.** 16 cases. Needs HF1 (the island's kernels and narrowing).
+- **Status (plan #402 `lower-fraglane`).** `hp_mod_vec3` and
+  `hp_mod_vec3_float` are byte-equal (`LOWERED`), and so is
+  `deqp_arith_op_common_mod_fs_highp`. The island takes `mod`'s `ffma`
+  only (nir.rs `is_fmod`), with the negation on the first factor (`FMA.f32
+  y.neg, q, x`). `smoothstep` and `exp2` keep their pins.
 
 ### PT0: the pair trees that already compile byte-equal (28 cases, no work)
 

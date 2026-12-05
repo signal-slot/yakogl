@@ -1376,7 +1376,9 @@ const F16X2_TWO: u32 = 0x4000_4000;
 /// Mesa's words differ from the highp path's there
 /// (deqp_arith_op_common_mod_fs_highp's `FMA.f32 r0, r1^.neg, r2^, r0^`,
 /// deqp_irindex_sqrt_op_value's three `FRSQ.f32` before the three
-/// `FRCP.f32`), so they stay out of the island and are refused.
+/// `FRCP.f32`), so they stay out of the island and are refused; but
+/// `mod`'s `ffma` is taken where the walk meets it, with Mesa's negation
+/// on the first factor (deqp_mixprec5_mod_vec2_float, nir.rs `is_fmod`).
 const fn hp32_op(a: AluOp) -> bool {
     matches!(
         a,
@@ -9359,7 +9361,7 @@ fn walk_nodes(
              * no reference: left to the arms below, which refuse it */
             ir::Op::Alu(a, s)
                 if !prec.highp
-                    && hp32_op(a)
+                    && (hp32_op(a) || (a == AluOp::Ffma && super::nir::is_fmod(m, &s)))
                     && (0..ir_arity(a)).any(|k| (0..4).any(|i| f.hp32(lane(vals, s[k], i), 0)))
                     && (0..ir_arity(a)).all(|k| {
                         (0..4).all(|i| {
@@ -9395,6 +9397,27 @@ fn walk_nodes(
                     }
                     for o in out.iter_mut().take(w) {
                         *o = f.op32(Alu::Frcp, [*o, u, u], at)?;
+                    }
+                } else if a == AluOp::Ffma && super::nir::is_fmod(m, &s) {
+                    /* GLSL's `mod(x, y)`, the front end's `ffma(y,
+                     * fneg(ffloor(x * frcp(y))), x)` (nir.rs `is_fmod`): Mesa's
+                     * `x - y * floor(x / y)` with the negation taken onto the
+                     * first factor (nir_opt_algebraic's `fneg(fmul(a, b))`),
+                     * `FMA.f32 r1, r0.neg, r4^, r1^`
+                     * (deqp_mixprec5_mod_vec2_float), as the vertex shader's
+                     * `vs_fmod` */
+                    let w = width_of(m, ir::ValueId(id.0));
+                    let u = Val::Undef;
+                    for (i, o) in out.iter_mut().enumerate().take(w.min(4)) {
+                        let (y, nf, x) = (lane(vals, s[0], i), lane(vals, s[1], i), lane(vals, s[2], i));
+                        if y == u || x == u {
+                            break;
+                        }
+                        let Some((Alu::Fneg, [fl, ..])) = f.alu_of(nf) else {
+                            return Err(MaliError::Defect(Defect::IrIndex));
+                        };
+                        let ny = f.op32(Alu::Fneg, [y, u, u], at)?;
+                        *o = f.op32(Alu::Ffma, [ny, fl, x], at)?;
                     }
                 } else {
                     out = f.alu32(m, a, &s, vals, at)?;
@@ -16411,6 +16434,18 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
             P::Op(op, [lane_tree(f, pr, s[0], pair, ubo)?, 0, 0])
         }
         (None, Some((j, c)), _) => P::Leaf(Leaf::TexLane(j as u8, c)),
+        /* a highp varying's lane narrowed where a mediump local takes it
+         * (dEQP's `color.x = res` of a highp `res` the link made a varying
+         * of its own, deqp_mixprec3_hp2_sum: `FADD.f32 r0.h0, r0^, 0x0.neg`
+         * of the fp32 load, then `U16_TO_U32 r0, r0^.h0`): the lane's own
+         * conversion, as a mediump varying's lane alone */
+        (Some((Alu::F2f16, [s, ..])), ..)
+            if f.narrowed(v) && f.input_lane(s).is_some_and(|(loc, _)| (loc as usize) < MAX_VARYINGS) =>
+        {
+            let (loc, c) = f.input_lane(s).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let (k, c) = index(f, loc, c)?;
+            P::Leaf(Leaf::Splat { k, c })
+        }
         /* a varying's lane: its half of the pair's conversion when the
          * other lane of the pair is read too ([`pair_read`]; `r0.h11` of
          * `v.y`), else its own conversion's (`r1^.h00` of `v.z`) */
