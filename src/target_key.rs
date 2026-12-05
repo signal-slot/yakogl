@@ -202,15 +202,35 @@ pub struct ShcMixedLayout {
 /// Whether an end-of-tile program was captured for `targets` targets whose
 /// last `spilled` come from tile buffers (`src/pvr/mrt_layout.rs`
 /// `program_for`: two targets with the last spilled is `eot2_tb1`, three
-/// with the last `eot3_tb`, three with the last two `eot3_tb12`). Every
-/// spill of up to three targets has one. Four targets keep their layout only
-/// in the registers: the four-target spill programs (`eot4_tb`, `eot4_tb2`,
-/// `eot4_tb3`) are captured, but the back end does not draw a four-target
-/// mix through them yet (the budget lift, inv-mrt4-budget step 4), so such
-/// a list has no layout and no mixed key, and the back end refuses it by
-/// name (`pvr::target_keys::REFUSE_FOUR_REGISTERS`).
+/// with the last `eot3_tb`, three with the last two `eot3_tb12`, four with
+/// the last one, two or three `eot4_tb`, `eot4_tb2`, `eot4_tb3`). Every
+/// spill the layout rule makes has one: since the budget lift
+/// (inv-mrt4-budget step 4, plan #325 item mrt4-budget-lift) a four-target
+/// list past the registers has a layout and a mixed key too, its spilled
+/// slots marked by [`ShcMixedLayout::spilled_slots`], and the back end
+/// draws it through the four-target spill program.
 const fn spill_has_program(targets: usize, spilled: u8) -> bool {
-    matches!((targets, spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2))
+    matches!((targets, spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2) | (4, 1..=3))
+}
+
+impl ShcMixedLayout {
+    /// The slots (bit `i`: draw buffer `i` of the dense list of `targets`)
+    /// that are spilled to a tile buffer: the last [`Self::spilled`] of
+    /// them, the k-th spilled one in tile buffer k. 0 when nothing spills.
+    pub const fn spilled_slots(&self, targets: usize) -> u8 {
+        if targets > SHC_MIXED_MAX_TARGETS || self.spilled as usize > targets {
+            return 0;
+        }
+        let all = ((1u16 << targets) - 1) as u8;
+        let kept = ((1u16 << (targets - self.spilled as usize)) - 1) as u8;
+        all & !kept
+    }
+
+    /// Whether slot `i` of a dense list of `targets` is spilled to a tile
+    /// buffer ([`Self::spilled_slots`]).
+    pub const fn is_spilled(&self, targets: usize, i: usize) -> bool {
+        i < targets && self.spilled_slots(targets) & (1 << i) != 0
+    }
 }
 
 /// The layout of a per-target list (section 3, and the spill of
@@ -620,9 +640,8 @@ mod tests {
         assert_eq!(shc_blend_key_mixed(&[u, u, u]), None);
         assert_eq!(shc_blend_key_mixed(&[u, u, u, u]), None);
         assert!(shc_blend_key_mixed(&[u, u, RGBA8, u]).is_some(), "four one-register targets");
-        // four targets past the registers: no layout (the four-target spill
-        // is not drawn yet), so no key
-        assert_eq!(shc_blend_key_mixed(&[RGBA8, RGBA8, RGBA8, F16X4]), None);
+        // four targets past the registers spill (the budget lift): a key
+        assert!(shc_blend_key_mixed(&[RGBA8, RGBA8, RGBA8, F16X4]).is_some());
         assert_eq!(shc_blend_key_mixed(&[RGBA8, u, RGBA8, RGBA8, u]), None, "five targets");
         // a masked integer key, a blend key, a masked sRGB key
         assert_eq!(shc_blend_key_mixed(&[RGBA8, u | shc_blend_key_mask_off(1)]), None);
@@ -727,6 +746,36 @@ mod tests {
         assert_eq!(l(&[wide, RGBA8, RGBA8]), Some(ShcMixedLayout { start: [0, 0, 0, 0], span: 4, spilled: 2 }));
         assert_eq!(l(&[RGBA8, wide, i32k]), Some(ShcMixedLayout { start: [0, 0, 0, 0], span: 1, spilled: 2 }));
         assert!(shc_blend_key_mixed(&[wide, i32k, i16k]).is_some());
+        assert_eq!(l(&[wide, RGBA8, RGBA8]).unwrap().spilled_slots(3), 0b110);
+    }
+
+    /// The budget lift (inv-mrt4-budget step 4): four targets past the
+    /// registers keep a layout whose spilled slots are the last one, two or
+    /// three, and a mixed key that decodes back to the list.
+    #[test]
+    fn four_targets_past_four_registers_spill() {
+        let l = shc_mixed_layout;
+        let (u8k, wide) = (tk(GLES_SURF_R8UI), tk(GLES_SURF_RGBA32UI));
+        let (f32k, rg) = (tk(GLES_SURF_R32F), tk(GLES_SURF_RG32I));
+        for (list, start, span, spilled, slots) in [
+            ([RGBA8, RGBA8, RGBA8, F16X4], [0, 1, 2, 0], 3, 1, 0b1000),
+            ([F16X4, F16X4, RGBA8, RGBA8], [0, 2, 0, 0], 4, 2, 0b1100),
+            ([tk(GLES_SURF_RG8I), rg, rg, rg], [0, 2, 0, 0], 4, 2, 0b1100),
+            ([wide, RGBA8, u8k, f32k], [0, 0, 0, 0], 4, 3, 0b1110),
+            ([RGBA8, wide, wide, wide], [0, 0, 0, 0], 1, 3, 0b1110),
+        ] {
+            let lay = l(&list).unwrap_or_else(|| panic!("{list:x?}"));
+            assert_eq!(lay, ShcMixedLayout { start, span, spilled }, "{list:x?}");
+            assert_eq!(lay.spilled_slots(4), slots, "{list:x?}");
+            assert!(lay.is_spilled(4, 3) && !lay.is_spilled(4, 0) && !lay.is_spilled(4, 4), "{list:x?}");
+            let k = shc_blend_key_mixed(&list).unwrap_or_else(|| panic!("{list:x?}"));
+            assert_eq!(shc_blend_key_mixed_targets(k), Some((list, 4)), "{list:x?}");
+            assert_eq!(shc_mixed_out_layout(&list), None, "{list:x?}: not a register layout");
+        }
+        // one class everywhere is still no mixed key, spilled or not
+        assert_eq!(shc_blend_key_mixed(&[F16X4; 4]), None);
+        assert!(l(&[F16X4; 4]).is_some());
+        assert_eq!(l(&[RGBA8; 4]).unwrap().spilled_slots(4), 0);
     }
 
     #[test]
@@ -746,7 +795,7 @@ mod tests {
         assert_eq!(l(&[tk(GLES_SURF_RGBA32UI), tk(GLES_SURF_R8UI)]), None);
         assert_eq!(l(&[]), None);
         assert_eq!(l(&[RGBA8; 4]), Some(([0, 1, 2, 3], 4)), "four one-register targets");
-        assert_eq!(l(&[RGBA8, RGBA8, RGBA8, F16X4]), None, "a four-target spill");
+        assert_eq!(l(&[RGBA8, RGBA8, RGBA8, F16X4]), None, "a four-target spill is no register layout");
         assert_eq!(l(&[RGBA8; 5]), None);
         assert_eq!(l(&[1]), None);
     }
@@ -985,9 +1034,11 @@ mod tests {
         assert!(!r(0, [u32c, f, 0, 0]));
         assert!(!r(0, [f, u32c, h, 0]));
         assert!(!r(0, [f, u32c, f, u8c]));
-        assert!(r(0, [f, u32c, h, f]));
+        // four past the registers keep it since the budget lift: their last
+        // targets spill to tile buffers
+        assert!(!r(0, [f, u32c, h, f]));
         assert!(r(0, [f, 0, u32c, 0]));
-        assert!(r(0, [u8c, u32c, f, h]));
+        assert!(!r(0, [u8c, u32c, f, h]));
         // Invalid arguments.
         assert_eq!(shc_blend_key_needs_multi(0, [0x04, 0, 0, 0]), None);
     }

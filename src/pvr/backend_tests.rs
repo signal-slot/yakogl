@@ -3675,9 +3675,9 @@ fn a_spilled_output_takes_the_tile_buffer_end_of_tile_program() {
 /// tile buffers 0 and 1, `eot4_tb2`) with a program that stores both:
 /// every attachment is emitted, the spilled ones from dword 0 through the
 /// four-target program of two spilled (plan #325 item mrt4-mix-backend,
-/// inv-mrt4-budget step 3). The GL core gives such a list no mixed key until
-/// the budget lift (step 4), so the program here is the rig's. Four
-/// RGBA16F of one class are emitted as before: up to the registers.
+/// inv-mrt4-budget step 3). Since the budget lift (step 4) the list has a
+/// mixed key, which the rig's program carries for the mix. Four RGBA16F of
+/// one class are emitted as before: up to the registers.
 #[test]
 fn a_four_target_float_mix_emits_both_spilled_attachments_from_tile_buffers() {
     use super::super::mrt_layout::{layout, EotProgram};
@@ -3696,7 +3696,6 @@ fn a_four_target_float_mix_emits_both_spilled_attachments_from_tile_buffers() {
         ffs.tile_buffer_sh = 40;
         let mut d = rig.draw(3);
         d.do_clear = false;
-        d.fs = &ffs;
         d.num_targets = 4;
         for (i, &f) in fmts.iter().enumerate() {
             d.targets[i] = GlesDrawTarget {
@@ -3709,6 +3708,10 @@ fn a_four_target_float_mix_emits_both_spilled_attachments_from_tile_buffers() {
         }
         d.target_gpu = d.targets[0].gpu;
         d.target_format = fmts[0];
+        if let Ok(key) = super::super::target_keys::draw_mixed_key(&d) {
+            ffs.blend_key = key;
+        }
+        d.fs = &ffs;
         assert_eq!(draw(&d), 0, "{fmts:?}: {:?}", rig.logs());
         assert_eq!(pvr_backend_flush(), 0);
         let (k, _) = rig.kicks()[0];

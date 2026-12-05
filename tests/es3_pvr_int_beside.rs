@@ -34,11 +34,12 @@
 //!   docs/notes/pvr-blend-multi.md section 3).
 //! - **A fourth draw buffer in a mix**: the mixed key carries four targets
 //!   (`target_key::SHC_MIXED_MAX_TARGETS`, slot 3 at [26:30]; item mrt4-key
-//!   of plan #325), but only within the pixel's four output registers: the
-//!   fourteen of the sixteen lists past them are refused by name
-//!   (`REFUSE_FOUR_REGISTERS`) until the four-target spill is drawn (the
-//!   budget lift, inv-mrt4-budget step 4); the two that fit have their key
-//!   and are accepted under its variant.
+//!   of plan #325). The two of the sixteen lists that fit the pixel's four
+//!   output registers have their key and are accepted under its variant;
+//!   since the budget lift (inv-mrt4-budget step 4, item mrt4-budget-lift)
+//!   the fourteen past them have their key too, their last targets spilled
+//!   to tile buffers, and are accepted under the variant that stores them
+//!   (they were refused by name, `REFUSE_FOUR_REGISTERS`, before).
 //!
 //! A mix inside the budget is drawn: the last test gives the lists of the
 //! same group that are, with the program the key names.
@@ -212,7 +213,7 @@ fn an_srgb_attachment_in_a_mix_is_keyed_as_rgba8() {
 }
 
 #[test]
-fn a_fourth_draw_buffer_in_a_mix_is_keyed_within_the_registers() {
+fn a_fourth_draw_buffer_in_a_mix_is_keyed_within_and_past_the_registers() {
     for &(case, fmts, fits) in FOUR_IN_A_MIX {
         let d = draw(fmts);
         assert_eq!(fmts.len(), 4, "random.{case}");
@@ -225,10 +226,22 @@ fn a_fourth_draw_buffer_in_a_mix_is_keyed_within_the_registers() {
             assert_eq!(int_targets_drawn(&d, Some(&variant_of(&d))), Ok(()), "random.{case}");
             assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX), "random.{case}");
         } else {
-            /* random.70 and 82 too: RGB10_A2's own key takes two dwords
-             * (`SHC_TARGET_KEY_RGB10A2`, item rgb10a2-mrt), as its surface */
-            assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
-            assert_eq!(draw_mixed_key(&d), Err(REFUSE_FOUR_REGISTERS), "random.{case}");
+            /* the budget lift: the key, the last targets spilled as
+             * `mrt_layout::layout` spills them, and the draw under the
+             * variant that stores them (random.70 and 82 too: RGB10_A2's own
+             * key takes two dwords, `SHC_TARGET_KEY_RGB10A2`, item
+             * rgb10a2-mrt, as its surface) */
+            let key = draw_mixed_key(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+            assert_eq!(shc_blend_key_mixed_targets(key).map(|t| t.1), Some(4), "random.{case}");
+            let l = layout(&dwords(fmts)).unwrap_or_else(|e| panic!("random.{case}: {e:?}"));
+            let (keys, n) = draw_target_keys(&d).unwrap_or_else(|e| panic!("random.{case}: {e}"));
+            let m = shc_mixed_layout(&keys[..n]).unwrap_or_else(|| panic!("random.{case}: no layout"));
+            assert_eq!((m.span, m.spilled), (l.output_regs, l.tile_buffers), "random.{case}");
+            assert!(m.spilled > 0, "random.{case}");
+            assert_eq!(draw_spilled_slots(&d), m.spilled_slots(4), "random.{case}");
+            let fs = ShcShader { blend_key: key, num_outputs: m.span, num_tile_buffers: m.spilled, ..ShcShader::ZERO };
+            assert_eq!(int_targets_drawn(&d, Some(&fs)), Ok(()), "random.{case}");
+            assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX), "random.{case}");
         }
     }
     /* the two that fit are four one-dword attachments in registers 0-3 */

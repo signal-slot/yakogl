@@ -353,9 +353,11 @@ fn every_32_bit_format_on_slot_3_is_complete() {
      * surface is accumulated as four halves in two output registers
      * (`pvr::backend::surf_out_dwords`), five with the three before it, past
      * the pixel's four (src/gl/framebuffer.rs `pvr_output_budget_ok`, plan
-     * #368 item pvr-budget-fb) */
+     * #368 item pvr-budget-fb). Beside RGBA8 it is a mix, so since the
+     * budget lift (plan #325 item mrt4-budget-lift) it is complete again,
+     * drawn from a tile buffer (tests/es3_mrt4_formats_pvr.rs) */
     let (fb, texs, rb) = fbo(true, GL_RGB10_A2, W, W);
-    assert_eq!(status(), GL_FRAMEBUFFER_UNSUPPORTED, "GL_RGB10_A2");
+    assert_eq!(status(), GL_FRAMEBUFFER_COMPLETE, "GL_RGB10_A2");
     release(fb, &texs, rb);
 }
 
