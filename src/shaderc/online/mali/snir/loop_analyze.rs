@@ -444,7 +444,7 @@ fn loop_body(sh: &Shader, lp: CfId) -> CfList {
 
 /// `glsl_get_length` of an array (0 of an unsized one) or matrix,
 /// `glsl_get_vector_elements` of a vector.
-fn type_length(ty: super::Type) -> u32 {
+pub(super) fn type_length(ty: super::Type) -> u32 {
     if ty.array != 0 || ty.unsized_array {
         ty.array
     } else if ty.cols > 1 {
