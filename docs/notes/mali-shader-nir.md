@@ -669,9 +669,36 @@ are the list of what M2, M3, M4, L and S14 must remove, one by one.
   follows `bi_compile_variant_nir` from `mod_prop`. It does **not** run
   `bi_lower_swizzle`, `bi_opt_copy_prop`, `bi_opt_constant_fold` or the
   first `bi_opt_cse` + `bi_opt_dce` (`bifrost_compile.c:4442-4476`): the
-  walks' selectors emit BIR that is already in that form (for example
-  "copy propagation takes the immediates into the COLLECT",
-  `blend.rs:281-284`).
+  walks' selectors emit BIR that is mostly already in that form (for
+  example "copy propagation takes the immediates into the COLLECT",
+  `blend.rs:281-284`). Three forms of the walks' BIR are not, and Mesa's
+  own selection never makes them, so Mesa's passes never see them; the
+  early passes rewrite them as Mesa's passes would, and the product path
+  keeps them (its words do not move):
+  1. a source reads one half of a `MKVEC.v2i16` alone (`H00`/`H11`): the
+     byte propagation reads the half where it was made
+     (`bi_opt_copy_prop.c:288-321`); in Mesa's NIR `nir_opt_copy_prop`
+     already gave the read the lane's own def
+     (`nir_opt_copy_propagate.c:92-127`). Since the merge of main at
+     `e21d9332f1` the vertex walk makes it for mediump uniforms (an fp32
+     word narrowed by `FADD.f32` to a half, two halves joined by
+     `MKVEC.v2i16`, each half read by a 16-bit op): 18 committed vertex
+     shaders, all with other words on the two paths;
+  2. a `MKVEC.v2i16` of two constants: folded to a move
+     (`bi_opt_constant_fold.c:42-43`) and propagated; Mesa's NIR folds the
+     `vec2` to a `load_const`, a move of the immediate
+     (`bifrost_compile.c:2227`). One shader (deqp_posvaryres_rnd_basic70);
+  3. a `SPLIT` of one destination: a move (`bi_opt_copy_prop.c:40-42`) the
+     propagation removes; Mesa selects a move for it
+     (`bifrost_compile.c:166-167`). 480 shaders (one-component
+     `LD_ATTR_IMM`); the words differ in one,
+     deqp_t4gap_highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs,
+     where the missing node changes `bi_pressure_schedule`'s order.
+
+  The test `opt::early::tests::the_walks_vertex_programs_finish_alike_through_the_early_passes`
+  asserts equal words on both paths only for the shaders whose walk BIR
+  holds none of the three (`walk_forms`); the others are compared and
+  counted apart.
 - **The record** (`StageCode`, `mod.rs:960-990`): attributes, varyings,
   samplers, colour outputs, `compacted`, `helper_threads`, `can_discard`,
   `rows`, `marks`, `prods`.
