@@ -18,11 +18,11 @@
 //! not `_safe`: the `vec`s a split inserts before the instruction are
 //! visited next).
 //!
-//! The control flow is the vertex shader's IDVS `if`s at most
-//! ([`Shader::flat_ifs`]); other control flow and a sparse texture
-//! result are refused by name.
+//! Any control flow; a phi read only by ALU instructions drops its unread
+//! lanes too. A sparse texture result is refused by name.
 
 use super::super::MaliError;
+use super::nir_builder::mov_alu;
 use super::{
     metadata, op_is_vec, op_vec, AluSrc, Builder, Cursor, DefId, InstrId, Kind, NirIntrinsic, NirOp, Parent, PassError,
     Shader,
@@ -348,7 +348,80 @@ fn opt_shrink_vectors_intrinsic(sh: &mut Shader, i: InstrId) -> bool {
     }
 }
 
-/// `opt_shrink_vectors_instr` (:577-610).
+/// `opt_shrink_vectors_phi` (:492-582): a phi read only by ALU
+/// instructions drops the lanes they do not read (a read by an ALU
+/// instruction whose only reader is the phi itself, through trivial
+/// swizzles, does not count: a loop's update). Each source becomes a
+/// `mov` of the kept lanes after its definition.
+fn opt_shrink_vectors_phi(sh: &mut Shader, i: InstrId) -> Result<bool, MaliError> {
+    let def = sh.instr(i).def;
+    let n = sh.def(def).comps;
+    if n == 1 {
+        return Ok(false);
+    }
+    /* Ignore large vectors for now. */
+    if n > 4 {
+        return Ok(false);
+    }
+    let mut mask = 0u32;
+    for s in sh.foreach_use(def) {
+        let Parent::Instr(alu) = sh.src_parent(s) else { continue };
+        let Kind::Alu { op, .. } = sh.instr(alu).kind else { return Ok(false) };
+        let src_idx = sh.instr_srcs(alu).position(|x| x == s).unwrap_or(0) as u32;
+        let src_read_mask = sh.alu_instr_src_read_mask(alu, src_idx);
+        let alu_def = sh.instr(alu).def;
+        /* Channels read only by the phi itself are not marked. */
+        if sh.foreach_use(alu_def).any(|u| sh.src_parent(u) != Parent::Instr(i)) {
+            mask |= src_read_mask;
+        }
+        /* Even so, the swizzles must be trivial. */
+        let swz = sh.src(s).swizzle;
+        if op_is_vec(op) {
+            if src_idx != swz[0] as u32 {
+                mask |= src_read_mask;
+            }
+        } else {
+            /* nir_alu_has_trivial_src (nir.c:661-668) */
+            let comps = sh.ssa_alu_instr_src_components(alu, src_idx);
+            let trivial = sh.def(def).comps as u32 == comps && (0..comps as usize).all(|c| swz[c] as usize == c);
+            if !trivial {
+                mask |= src_read_mask;
+            }
+        }
+    }
+    /* If nothing was read, DCE. If everything was read, early out. */
+    if mask == 0 || mask == (1 << n) - 1 {
+        return Ok(false);
+    }
+    let mut num_components = 0u8;
+    let mut reswizzle = [0u8; 16];
+    let mut src_reswizzle = [0u8; 16];
+    for c in 0..n {
+        if (mask >> c) & 1 == 0 {
+            continue;
+        }
+        src_reswizzle[num_components as usize] = c;
+        reswizzle[c as usize] = num_components;
+        num_components += 1;
+    }
+    sh.def_mut(def).comps = num_components;
+    /* No swizzle on a phi source: a mov after its definition. */
+    let mut s = sh.instr_srcs(i).next();
+    while let Some(src) = s {
+        s = sh.instr_srcs_after(src);
+        let sd = sh.src_def(src);
+        let at = sh.after_instr_and_phis(sh.def_instr(sd));
+        let mut b = Builder::at(sh, at);
+        let mut alu_src = AluSrc { def: sd, swizzle: [0; 16] };
+        alu_src.swizzle[..num_components as usize].copy_from_slice(&src_reswizzle[..num_components as usize]);
+        let mov = mov_alu(&mut b, alu_src, num_components)?;
+        sh.src_rewrite(src, mov);
+    }
+    reswizzle_alu_uses(sh, def, &reswizzle);
+    Ok(true)
+}
+
+/// `opt_shrink_vectors_instr` (:584-614).
 fn opt_shrink_vectors_instr(sh: &mut Shader, i: InstrId) -> Result<bool, PassError> {
     match sh.instr(i).kind {
         Kind::Alu { .. } => {
@@ -367,14 +440,14 @@ fn opt_shrink_vectors_instr(sh: &mut Shader, i: InstrId) -> Result<bool, PassErr
             let d = sh.instr(i).def;
             Ok(shrink_dest_to_read_mask(sh, d))
         }
+        Kind::Phi => Ok(opt_shrink_vectors_phi(sh, i)?),
         _ => Ok(false),
     }
 }
 
-/// `nir_opt_shrink_vectors(shader, false)` (:612-634): true when a def
+/// `nir_opt_shrink_vectors(shader, false)` (:616-634): true when a def
 /// lost a lane or a vec split.
 pub fn opt_shrink_vectors(sh: &mut Shader) -> Result<bool, PassError> {
-    sh.flat_ifs(PASS)?;
     /* The blocks, for nir_foreach_block_reverse; the refusal before any
      * change. */
     let mut n = 0;
@@ -719,6 +792,61 @@ impl main {
         block b2:  // preds: b0, succs: b3
     }
     block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+";
+    /// A vec4 phi of an `if` read only in lanes y and w by an `fadd`
+    /// becomes a vec2 phi (`opt_shrink_vectors_phi`, :492-582): each
+    /// source is a `mov` of lanes y and w after its constant, and the
+    /// `fadd` reads lanes x and y. The constants, read only by the movs
+    /// now, then shrink too. Traced by hand through Mesa 26.2.1's source.
+    #[test]
+    fn a_phi_drops_its_unread_lanes() {
+        check(Stage::Fragment, PHI_BEFORE, Some(PHI_AFTER), &mut opt_shrink_vectors);
+    }
+
+    const PHI_BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    1     %1 = ieq %0 (0x0), %0 (0x0)
+               // succs: b1 b2
+    if %1 {
+        block b1:  // preds: b0
+        32x4  %2 = load_const (0x3f800000, 0x40000000, 0x40400000, 0x40800000) = (1.000000, 2.000000, 3.000000, 4.000000)
+                   // succs: b3
+    } else {
+        block b2:  // preds: b0
+        32x4  %3 = load_const (0x40a00000, 0x40c00000, 0x40e00000, 0x41000000) = (5.000000, 6.000000, 7.000000, 8.000000)
+                   // succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32x4  %4 = phi b1: %2 (1.000000, 2.000000, 3.000000, 4.000000), b2: %3 (5.000000, 6.000000, 7.000000, 8.000000)
+    32    %5 = fadd %4.y, %4.w
+               // succs: b4
+    block b4:
+}
+";
+
+    const PHI_AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    1     %1 = ieq %0 (0x0), %0 (0x0)
+               // succs: b1 b2
+    if %1 {
+        block b1:  // preds: b0
+        32x2  %2 = load_const (0x40000000, 0x40800000) = (2.000000, 4.000000)
+        32x2  %3 = mov %2 (0x40000000, 0x40800000)
+                   // succs: b3
+    } else {
+        block b2:  // preds: b0
+        32x2  %4 = load_const (0x40c00000, 0x41000000) = (6.000000, 8.000000)
+        32x2  %5 = mov %4 (0x40c00000, 0x41000000)
+                   // succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32x2  %6 = phi b1: %3, b2: %5
+    32    %7 = fadd %6.x, %6.y
+               // succs: b4
     block b4:
 }
 ";
