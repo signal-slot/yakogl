@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014, 2016 Intel Corporation
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_copy_prop_vars.c,
-// nir.c (nir_scalar_chase_movs) and nir_builder.c (nir_vec_scalars) (MIT;
-// holders from those files' headers).
+// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_copy_prop_vars.c and
+// nir_builder.c (nir_vec_scalars) (MIT; holders from those files'
+// headers).
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
 // are Apache-2.0. See NOTICE.
 //! `nir_opt_copy_prop_vars`: a load of a variable whose value is known
@@ -37,10 +37,10 @@
 
 use super::super::MaliError;
 use super::deref::{self, cmp, Path};
-use super::nir_builder::channel;
+use super::nir_builder::{channel, scalar_chase_movs as chase_movs};
 use super::{
-    metadata, mode, op_is_vec, op_vec, AluSrc, Builder, CfId, CfKind, CfList, Cursor, DefId, DerefType, InstrId, Kind,
-    NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, VarId,
+    metadata, mode, op_vec, AluSrc, Builder, CfId, CfKind, CfList, Cursor, DefId, DerefType, InstrId, Kind, NirIndex,
+    NirIntrinsic, PassError, Shader, Stage, VarId,
 };
 use crate::shaderc::online::arena::AVec;
 
@@ -131,26 +131,6 @@ impl<'a> Copies<'a> {
 struct State {
     progress: bool,
     has_non_ssa_src_entries: bool,
-}
-
-/// `nir_scalar_chase_movs` (nir.c:3152-3168).
-fn chase_movs(sh: &Shader, mut def: DefId, mut comp: u8) -> (DefId, u8) {
-    loop {
-        let i = sh.def_instr(def);
-        let Kind::Alu { op, .. } = sh.instr(i).kind else { break };
-        if op == NirOp::Mov {
-            let s = sh.instr_src(i, 0);
-            comp = sh.src(s).swizzle[comp as usize];
-            def = sh.src_def(s);
-        } else if op_is_vec(op) {
-            let s = sh.instr_src(i, comp as u32);
-            comp = sh.src(s).swizzle[0];
-            def = sh.src_def(s);
-        } else {
-            break;
-        }
-    }
-    (def, comp)
 }
 
 /// `value_equals_store_src` (:131-148). For a deref value Mesa reads the
