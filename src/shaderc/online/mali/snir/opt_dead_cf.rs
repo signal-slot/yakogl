@@ -16,9 +16,9 @@
 //! here holds one yet): code after a jump (`nir_remove_after_cf_node`), a
 //! taken side that ends in a jump, a loop whose exit has no predecessor,
 //! a function that ends in a jump (`delete_final_return`); and after a
-//! change, a deref used in another block than its own
-//! (`nir_rematerialize_derefs_in_use_blocks_impl` would copy it) or a def
-//! that does not dominate a use (`nir_repair_ssa_impl` would add phis).
+//! change, a def that does not dominate a use (`nir_repair_ssa_impl`
+//! would add phis). After a change each deref is copied into the blocks
+//! that use it (`nir_rematerialize_derefs_in_use_blocks_impl`, :431).
 
 use super::intrinsics::flags;
 use super::{metadata, mode, BlockId, CfId, CfKind, CfList, DefId, Kind, NirIntrinsic, PassError, Shader};
@@ -265,9 +265,7 @@ fn dead_cf_list(sh: &mut Shader, list_of: &dyn Fn(&Shader) -> CfList) -> R<(bool
 }
 
 /// Whether every def dominates its uses (a phi source: its predecessor),
-/// so that `nir_repair_ssa_impl` has nothing to do, and every deref is
-/// used in its own block only, so that
-/// `nir_rematerialize_derefs_in_use_blocks_impl` has nothing to do.
+/// so that `nir_repair_ssa_impl` has nothing to do.
 fn repair_has_nothing_to_do(sh: &mut Shader) -> R<()> {
     sh.calc_dominance();
     let mut b = sh.start_block();
@@ -277,7 +275,6 @@ fn repair_has_nothing_to_do(sh: &mut Shader) -> R<()> {
             if d.is_none() {
                 continue;
             }
-            let is_deref = matches!(sh.instr(i).kind, Kind::Deref(_));
             for s in sh.foreach_use_including_if(d) {
                 let use_block = match sh.src_parent(s) {
                     super::Parent::Instr(u) if matches!(sh.instr(u).kind, Kind::Phi) => sh.src(s).pred,
@@ -287,12 +284,6 @@ fn repair_has_nothing_to_do(sh: &mut Shader) -> R<()> {
                     return Err(PassError::Refused {
                         pass: "nir_repair_ssa",
                         shape: "a def that does not dominate a use after nir_opt_dead_cf",
-                    });
-                }
-                if is_deref && use_block != b {
-                    return Err(PassError::Refused {
-                        pass: "nir_rematerialize_derefs_in_use_blocks",
-                        shape: "a deref used in another block",
                     });
                 }
             }
@@ -315,6 +306,7 @@ pub fn opt_dead_cf(sh: &mut Shader) -> R<bool> {
     }
     if progress {
         sh.metadata_preserve(metadata::NONE);
+        sh.rematerialize_derefs_in_use_blocks_impl()?;
         repair_has_nothing_to_do(sh)?;
     }
     Ok(progress)
