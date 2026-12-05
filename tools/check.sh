@@ -2821,6 +2821,36 @@ step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_ds_gc.rs)" \
 step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo" \
     --test es3_msaa_mali_formats --test es3_msaa_mali_invalidate --test es3_msaa_mali_invalidate_ds --test es3_msaa_mali_life --test es3_msaa_mali_region --test es3_msaa_mali_switch
+# The multisample test files no row above names, each in the feature sets of
+# its header. The suite rows build some of them too; a row of its own says
+# which file failed and is what a change of the file alone reaches.
+# tests/depth_resolve_pvr_{edges,rows}.rs name three sets (plain, `report-es2`
+# for the separate stencil, `msaa-fbo` for the 4x layout);
+# tests/pvr_msaa_ds_blit.rs runs only with `msaa-fbo`;
+# tests/es3_rgb10a2_packmsaa_fallback.rs is compiled only where the RGB10_A2
+# class falls back (the GC7000UL with the knobs, the V3D under `report-es2`).
+scope pvr
+for t in depth_resolve_pvr_edges depth_resolve_pvr_rows; do
+  for pk in host-test,gpu-powervr,shaderc-online host-test,gpu-powervr,shaderc-online,report-es2 \
+    host-test,gpu-powervr,shaderc-online,msaa-fbo; do
+    step "test    $pk (tests/$t.rs)" \
+      cargo_test --no-fail-fast --no-default-features --features "$pk" --test "$t"
+  done
+done
+step "test    host-test,gpu-powervr,shaderc-online,msaa-fbo (tests/pvr_msaa_ds_blit.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test pvr_msaa_ds_blit
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_invalidate_unbind_blit_msaa.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_invalidate_unbind_blit_msaa
+scope vivante
+step "test    host-test,gpu-vivante,shaderc-online,test-knobs (tests/es3_rgb10a2_packmsaa_fallback.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test es3_rgb10a2_packmsaa_fallback
+scope v3d
+for t in es3_rgb10a2_msaa_v3d es3_v3d_int_rg_msaa; do
+  step "test    $V3D_CONFIG (tests/$t.rs)" \
+    cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test "$t"
+done
+step "test    $V3D_CONFIG,report-es2 (tests/es3_rgb10a2_packmsaa_fallback.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,report-es2" --test es3_rgb10a2_packmsaa_fallback
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs
