@@ -27,7 +27,7 @@
 //! `gl_nir_lower_samplers_as_deref` (gl_nir_lower_samplers_as_deref.c:
 //! 333-377) looks up each variable's binding and rewrites the two deref
 //! sources to the same derefs (a structure member would make a new
-//! variable; ES 2 has no structure of samplers here), and on progress
+//! variable, which is not ported: [`chain`] refuses it), and on progress
 //! removes the derefs nothing uses (`nir_remove_dead_derefs`,
 //! nir_deref.c:384-410); `nir_lower_samplers` (nir_lower_samplers.c:
 //! 27-149) adds a constant array index to the binding and removes the
@@ -70,13 +70,40 @@ impl Bindings {
 /// `gl_nir_link_uniforms` gives them (the module's text): its uniform
 /// variables in list order (`nir_foreach_gl_uniform_variable`), each
 /// sampler the next index, an array as many as its elements.
+///
+/// A uniform of a structure type (or an array of one) takes the indices
+/// of the samplers in it first (`get_next_index`, :797-829, as the type is
+/// walked field by field); its fields here are only those a print names
+/// ([`super::StructEntry`]), so a sampler after it is refused. So is a
+/// sampler array `update_array_sizes` left no element (an unsized
+/// array).
 pub fn opaque_indices(sh: &Shader) -> R<Bindings> {
     let mut b = Bindings::NONE;
     let mut next = 0u32;
+    let mut after_struct = false;
     for v in (0..sh.num_vars()).map(VarId) {
         let var = sh.var(v);
-        if var.mode != super::mode::UNIFORM || !matches!(var.ty.base, super::BaseType::Sampler(_)) {
+        if var.mode != super::mode::UNIFORM {
             continue;
+        }
+        if var.ty.holds_struct() {
+            after_struct = true;
+            continue;
+        }
+        if !matches!(var.ty.base, super::BaseType::Sampler(_)) {
+            continue;
+        }
+        if after_struct {
+            return Err(PassError::Refused {
+                pass: "gl_nir_link_uniforms",
+                shape: "a sampler uniform after a uniform of a structure type (the samplers in it are not known)",
+            });
+        }
+        if var.ty.is_unsized_array() {
+            return Err(PassError::Refused {
+                pass: "gl_nir_link_uniforms",
+                shape: "a sampler uniform of an unsized array type",
+            });
         }
         if b.n == MAX_SAMPLERS {
             return Err(PassError::Refused { pass: "gl_nir_link_uniforms", shape: "more than 32 sampler uniforms" });
@@ -245,6 +272,32 @@ mod tests {
     fn lower(sh: &mut Shader) -> R<bool> {
         let b = opaque_indices(sh)?;
         gl_nir_lower_samplers(sh, &b)
+    }
+
+    /// A sampler after a uniform of a structure type is refused: the
+    /// structure's samplers take their units first, and its fields are
+    /// only those a print names. Before it, a sampler takes its unit.
+    #[test]
+    fn a_sampler_after_a_structure_is_refused() {
+        let indices = |decls: &str| {
+            let t: &'static str = std::boxed::Box::leak(
+                std::format!(
+                    "{decls}impl main {{\n    block b0:  // preds:\n               // succs: b1\n    block b1:\n}}\n"
+                )
+                .into_boxed_str(),
+            );
+            super::super::parse::run(Stage::Fragment, t, &mut |sh| opaque_indices(sh).map(|b| b.n == 1))
+        };
+        let s = "decl_var uniform INTERP_MODE_NONE none lowp sampler2D u_tex0 (0, 0, 0)\n";
+        let st = "decl_var uniform INTERP_MODE_NONE none structType u_var (~0, 0, 0)\n";
+        assert_eq!(indices(&std::format!("{s}{st}")), Ok(true));
+        assert_eq!(
+            indices(&std::format!("{st}{s}")),
+            Err(PassError::Refused {
+                pass: "gl_nir_link_uniforms",
+                shape: "a sampler uniform after a uniform of a structure type (the samplers in it are not known)",
+            })
+        );
     }
 
     /// Two samplers take units 0 and 1 in declaration order; the deref

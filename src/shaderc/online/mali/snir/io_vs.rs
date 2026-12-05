@@ -912,7 +912,11 @@ pub fn lower_mem_access_bit_sizes(sh: &mut Shader) -> R<bool> {
 /// order is the order the translation created them in, which must be
 /// glsl_to_nir's.
 ///
-/// Refused by name: an output of a matrix type, or an array of them.
+/// Refused by name: an output of a matrix type, or an array of them; one
+/// of a structure type (`nir_split_var_copies` splits its copy by field,
+/// and the fields here are only those a print names,
+/// [`super::StructEntry`]); one of an unsized array type (its copy has no
+/// element).
 pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
     let n = sh.num_vars();
     let mut pairs = [(VarId::NONE, VarId::NONE); PAN_MAX_VARYINGS];
@@ -921,6 +925,18 @@ pub fn lower_outputs_to_temporaries(sh: &mut Shader) -> R<bool> {
         let var = *sh.var(v);
         if var.mode != mode::SHADER_OUT {
             continue;
+        }
+        if var.ty.holds_struct() {
+            return Err(PassError::Refused {
+                pass: "nir_lower_io_vars_to_temporaries",
+                shape: "an output of a structure type",
+            });
+        }
+        if var.ty.is_unsized_array() {
+            return Err(PassError::Refused {
+                pass: "nir_lower_io_vars_to_temporaries",
+                shape: "an output of an unsized array type",
+            });
         }
         if var.ty.cols != 1 {
             return Err(PassError::Refused {
