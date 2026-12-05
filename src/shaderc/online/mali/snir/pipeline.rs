@@ -84,10 +84,10 @@ use super::{
     lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa,
     metadata, mode, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf,
     opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize, opt_loop,
-    opt_loop_unroll, opt_move, opt_peephole_select, opt_phi_precision, opt_phi_to_bool, opt_remove_phis,
-    opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, pan_lower_tex, remove_dead_variables, search, AluType,
-    Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage,
-    TexSrcType,
+    opt_loop_unroll, opt_move, opt_move_to_top, opt_peephole_select, opt_phi_precision, opt_phi_to_bool,
+    opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, pan_lower_tex, remove_dead_variables,
+    search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
+    Shader, Stage, TexSrcType,
 };
 
 type R<T> = Result<T, PassError>;
@@ -949,7 +949,7 @@ fn fs_link_head(run: &mut Run, sh: &mut Shader, link: &VaryingLink) -> R<()> {
     run.counts = counts;
 
     /* nir_opt_varyings_bulk with the vertex shader (:6191-6270) */
-    run.guard(sh, "nir_opt_move_to_top", input_loads_in_the_start_block)?;
+    run.pass(sh, "nir_opt_move_to_top", opt_move_to_top::opt_move_to_top)?;
     run.pass(sh, "nir_lower_io_to_scalar", |sh| io_link::lower_io_to_scalar(sh, mode::SHADER_IN))?;
     gl_nir_opts(run, sh, 0)
 }
@@ -2027,26 +2027,6 @@ fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
         }
         _ => Ok(()),
     })
-}
-
-/// `nir_opt_move_to_top` with `nir_move_to_entry_block_only` moves no load
-/// that is in the start block already (nir_opt_move_to_top.c:133-135).
-fn input_loads_in_the_start_block(sh: &Shader, pass: &'static str) -> R<()> {
-    let start = sh.start_block();
-    let mut b = start;
-    while !b.is_none() {
-        for i in sh.block_instrs(b) {
-            if let Kind::Intrinsic { op: NirIntrinsic::LoadInterpolatedInput | NirIntrinsic::LoadInput, .. } =
-                sh.instr(i).kind
-            {
-                if b != start {
-                    return refuse(pass, "an input load outside the start block");
-                }
-            }
-        }
-        b = sh.block_cf_tree_next(b);
-    }
-    Ok(())
 }
 
 /// No fragment input at a built-in location (gl_FragCoord,
