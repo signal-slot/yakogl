@@ -82,9 +82,9 @@ use super::opt_varyings;
 use super::{
     io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
     lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa,
-    metadata, mode, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf,
-    opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize, opt_loop,
-    opt_loop_unroll, opt_move, opt_move_to_top, opt_peephole_select, opt_phi_precision, opt_phi_to_bool,
+    lower_wpos_ytransform, metadata, mode, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce,
+    opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize,
+    opt_loop, opt_loop_unroll, opt_move, opt_move_to_top, opt_peephole_select, opt_phi_precision, opt_phi_to_bool,
     opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, pan_lower_tex, remove_dead_variables,
     search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
     Shader, Stage, TexSrcType,
@@ -413,7 +413,7 @@ pub fn vertex(sh: &mut Shader, fs: Option<&mut Shader>, variant: Variant, opts: 
             link_uniforms_sizes(&mut run, sh, None)?;
         }
     }
-    vs_state_tracker(&mut run, sh)?;
+    vs_state_tracker(&mut run, sh, opts.arch)?;
     let layout = vs_driver_create(&mut run, sh)?;
     vs_compile(&mut run, sh, opts, &layout[..], variant)
 }
@@ -579,15 +579,23 @@ fn final_places(run: &mut Run, sh: &mut Shader, places: Option<&[link_varyings::
 
 /// The state tracker: `st_link_glsl_to_nir` (st_glsl_to_nir.cpp:516-569),
 /// `st_glsl_to_nir_post_opts` (:236-366), `st_finalize_nir` (:723-760)
-/// and the variant's IO (st_program.c:862-874).
-fn vs_state_tracker(run: &mut Run, sh: &mut Shader) -> R<()> {
+/// and the variant's IO (st_program.c:862-874). `arch` gives the screen's
+/// caps `st_nir_lower_wpos_ytransform` reads.
+fn vs_state_tracker(run: &mut Run, sh: &mut Shader, arch: u32) -> R<()> {
     run.pass(sh, "nir_remove_dead_variables", |sh| {
         remove_dead_variables::remove_dead_variables(sh, mode::SHADER_IN | mode::SHADER_OUT)
     })?;
     run.guard(sh, "gl_nir_lower_buffers", no_deref_left_but_uniform)?;
-    /* st_nir_lower_wpos_ytransform (st_glsl_to_nir.cpp:393-436) acts on a
-     * fragment shader only */
-    run.guard(sh, "st_nir_lower_wpos_ytransform", no_wpos_ytransform_trigger)?;
+    /* st_nir_lower_wpos_ytransform (st_glsl_to_nir.cpp:554): a fragment
+     * shader only; GLSL ES sets neither origin_upper_left nor
+     * pixel_center_integer */
+    run.pass(sh, "st_nir_lower_wpos_ytransform", |sh| {
+        lower_wpos_ytransform::st_nir_lower_wpos_ytransform(
+            sh,
+            &lower_wpos_ytransform::Options::panfrost(arch),
+            lower_wpos_ytransform::FsCoordInfo::default(),
+        )
+    })?;
     run.pass(sh, "nir_lower_system_values", super::lower_system_values::lower_system_values)?;
     /* nir_lower_compute_system_values returns at once on a stage without
      * workgroups (nir_lower_system_values.c:815-816) */
@@ -890,7 +898,7 @@ pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions
             fs_link_tail(&mut run, sh, p.consumer)?;
             let other = link_uniforms::add_var_use_shader(vs)?;
             link_uniforms_sizes(&mut run, sh, Some(other.as_slice()))?;
-            vs_state_tracker(&mut vrun, vs)?;
+            vs_state_tracker(&mut vrun, vs, opts.arch)?;
             Some(vs_driver_create(&mut vrun, vs)?)
         }
         None => {
@@ -902,7 +910,7 @@ pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions
             None
         }
     };
-    vs_state_tracker(&mut run, sh)?;
+    vs_state_tracker(&mut run, sh, opts.arch)?;
     let info = fs_driver_create(&mut run, sh)?;
     fs_compile(&mut run, sh, opts, layout.as_ref().map(|l| &l[..]))?;
     Ok(info)
@@ -2031,8 +2039,7 @@ fn no_int_division(sh: &Shader, pass: &'static str) -> R<()> {
 
 /// No fragment input at a built-in location (gl_FragCoord,
 /// gl_PointCoord, gl_FrontFacing), as a variable or a load: what
-/// `st_nir_lower_wpos_ytransform` and `nir_lower_texcoord_replace_late`
-/// act on.
+/// `nir_lower_texcoord_replace_late` acts on.
 fn no_builtin_input(sh: &Shader, pass: &'static str) -> R<()> {
     const SHAPE: &str = "a built-in input (gl_FragCoord, gl_PointCoord, gl_FrontFacing)";
     if sh.stage != Stage::Fragment {
@@ -2050,41 +2057,6 @@ fn no_builtin_input(sh: &Shader, pass: &'static str) -> R<()> {
         {
             refuse(pass, SHAPE)
         }
-        _ => Ok(()),
-    })
-}
-
-/// No input [`no_builtin_input`] refuses, and none of the intrinsics
-/// `st_nir_lower_wpos_ytransform` (st_glsl_to_nir.cpp:393-436) rewrites in
-/// a fragment shader: `nir_lower_wpos_ytransform`'s loads of gl_FragCoord
-/// and gl_SamplePosition, `load_frag_coord` and `ddy`
-/// (nir_lower_wpos_ytransform.c:270-314), `nir_lower_pntc_ytransform`'s
-/// load of gl_PointCoord (nir_lower_pntc_ytransform.c:94-107). The pass is
-/// not ported.
-fn no_wpos_ytransform_trigger(sh: &Shader, pass: &'static str) -> R<()> {
-    use super::lower_system_values::{
-        SYSTEM_VALUE_FRAG_COORD, SYSTEM_VALUE_FRAG_COORD_XY, SYSTEM_VALUE_POINT_COORD, SYSTEM_VALUE_SAMPLE_POS,
-    };
-    no_builtin_input(sh, pass)?;
-    if sh.stage != Stage::Fragment {
-        return Ok(());
-    }
-    each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
-            let d = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
-            let Kind::Deref(dr) = sh.instr(d).kind else { return Ok(()) };
-            if dr.modes != mode::SYSTEM_VALUE {
-                return Ok(());
-            }
-            match sh.var(dr.var).location {
-                SYSTEM_VALUE_FRAG_COORD | SYSTEM_VALUE_FRAG_COORD_XY => refuse(pass, "a load of gl_FragCoord"),
-                SYSTEM_VALUE_SAMPLE_POS => refuse(pass, "a load of gl_SamplePosition"),
-                SYSTEM_VALUE_POINT_COORD => refuse(pass, "a load of gl_PointCoord"),
-                _ => Ok(()),
-            }
-        }
-        Kind::Intrinsic { op: NirIntrinsic::LoadFragCoord, .. } => refuse(pass, "a load_frag_coord"),
-        Kind::Intrinsic { op: NirIntrinsic::Ddy, .. } => refuse(pass, "a ddy (its source takes the y transform)"),
         _ => Ok(()),
     })
 }
@@ -3079,10 +3051,11 @@ impl main {{
         });
     }
 
-    /// gl_FragCoord, its later `load_frag_coord` and a `ddy` stop the
-    /// guards of the passes that rewrite them in a fragment shader.
+    /// gl_FragCoord's `load_frag_coord` (after `nir_lower_system_values`)
+    /// stops the guard of `nir_lower_frag_coord_to_pixel_coord`; a `ddy`
+    /// does not.
     #[test]
-    fn the_frag_coord_guards_name_their_triggers() {
+    fn the_frag_coord_guard_names_its_trigger() {
         let mut buf = vec![0u8; 1 << 20];
         let arena = Arena::new(&mut buf);
         let mut sh = Shader::new(&arena, Stage::Fragment).unwrap();
@@ -3093,15 +3066,8 @@ impl main {{
         let mut b = Builder::at(sh, at);
         let d = b.deref_var(v).unwrap();
         b.intrinsic(NirIntrinsic::LoadDeref, 4, 32, &[d], &[Ix::Set(NirIndex::Access, 0)]).unwrap();
-        assert_eq!(
-            no_wpos_ytransform_trigger(sh, "st_nir_lower_wpos_ytransform"),
-            refused("st_nir_lower_wpos_ytransform", "a load of gl_FragCoord")
-        );
+        assert_eq!(no_frag_coord(sh, "nir_lower_frag_coord_to_pixel_coord"), Ok(()));
         assert_eq!(super::super::lower_system_values::lower_system_values(sh), Ok(true));
-        assert_eq!(
-            no_wpos_ytransform_trigger(sh, "st_nir_lower_wpos_ytransform"),
-            refused("st_nir_lower_wpos_ytransform", "a load_frag_coord")
-        );
         assert_eq!(
             no_frag_coord(sh, "nir_lower_frag_coord_to_pixel_coord"),
             refused("nir_lower_frag_coord_to_pixel_coord", "a load_frag_coord (gl_FragCoord)")
@@ -3115,10 +3081,6 @@ impl main {{
         let mut b = Builder::at(sh, at);
         let x = b.imm_f32(1.0).unwrap();
         b.intrinsic(NirIntrinsic::Ddy, 1, 32, &[x], &[]).unwrap();
-        assert_eq!(
-            no_wpos_ytransform_trigger(sh, "st_nir_lower_wpos_ytransform"),
-            refused("st_nir_lower_wpos_ytransform", "a ddy (its source takes the y transform)")
-        );
         assert_eq!(no_frag_coord(sh, "nir_lower_frag_coord_to_pixel_coord"), Ok(()));
     }
 
