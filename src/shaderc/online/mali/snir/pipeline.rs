@@ -82,9 +82,9 @@ use super::opt_varyings;
 use super::{
     deref, io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_frag_coord, lower_load_const_to_scalar,
     lower_mediump_io, lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies,
-    lower_vars_to_ssa, lower_wpos_ytransform, metadata, mode, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars,
-    opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if,
-    opt_load_store_vectorize, opt_loop, opt_loop_unroll, opt_move, opt_move_to_top, opt_peephole_select,
+    lower_vars_to_ssa, lower_wpos_ytransform, metadata, mode, opt_combine_stores, opt_constant_folding, opt_copy_prop,
+    opt_copy_prop_vars, opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_idiv_const,
+    opt_if, opt_load_store_vectorize, opt_loop, opt_loop_unroll, opt_move, opt_move_to_top, opt_peephole_select,
     opt_phi_precision, opt_phi_to_bool, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize,
     pan_lower_tex, remove_dead_variables, search, split_vars, AluType, Builder, CfKind, Cursor, DerefType, InstrId,
     Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader, Stage, TexSrcType,
@@ -264,7 +264,9 @@ fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()>
         }
         progress |= run.pass(sh, "nir_opt_copy_prop_vars", opt_copy_prop_vars::opt_copy_prop_vars)?;
         progress |= run.pass(sh, "nir_opt_dead_write_vars", opt_dead_write_vars::opt_dead_write_vars)?;
-        progress |= run.guard(sh, "nir_opt_combine_stores", vars_written_once)?;
+        progress |= run.pass(sh, "nir_opt_combine_stores", |sh| {
+            opt_combine_stores::opt_combine_stores(sh, opt_combine_stores::ALL_MODES)
+        })?;
         progress |= run.pass(sh, "nir_lower_alu_width", lower_alu_width::lower_alu_width)?;
         progress |= run.pass(sh, "nir_opt_vectorize", opt_vectorize::opt_vectorize)?;
         progress |= run.pass(sh, "nir_opt_copy_prop", opt_copy_prop::opt_copy_prop)?;
@@ -1709,46 +1711,6 @@ fn no_array_deref(sh: &Shader, pass: &'static str) -> R<()> {
     })
 }
 
-/// `nir_opt_copy_prop_vars`, `nir_opt_dead_write_vars` and
-/// `nir_opt_combine_stores` find nothing: no variable they track (an
-/// output, a temporary) is stored twice or stored and loaded. Loads of
-/// inputs and uniforms (read-only modes, nir_opt_copy_prop_vars.c:
-/// 1133-1139) do not count.
-fn vars_written_once(sh: &Shader, pass: &'static str) -> R<()> {
-    let n = sh.num_vars() as usize;
-    if n > 256 {
-        return refuse(pass, "more than 256 variables");
-    }
-    let mut stores = [0u8; 256];
-    let mut loads = [0u8; 256];
-    each(sh, &mut |i| {
-        let Kind::Intrinsic { op, .. } = sh.instr(i).kind else { return Ok(()) };
-        if op != NirIntrinsic::LoadDeref && op != NirIntrinsic::StoreDeref {
-            return Ok(());
-        }
-        let d = sh.src_def(sh.instr_src(i, 0));
-        let Kind::Deref(dr) = sh.instr(sh.def_instr(d)).kind else {
-            return refuse(pass, "an access through a non-deref");
-        };
-        if dr.modes & (mode::SHADER_IN | mode::UNIFORM) != 0 {
-            return Ok(());
-        }
-        let v = dr.var.0 as usize;
-        if op == NirIntrinsic::StoreDeref {
-            stores[v] = stores[v].saturating_add(1);
-        } else {
-            loads[v] = loads[v].saturating_add(1);
-        }
-        if stores[v] > 1 {
-            return refuse(pass, "a variable stored twice");
-        }
-        if stores[v] > 0 && loads[v] > 0 {
-            return refuse(pass, "a variable stored and loaded");
-        }
-        Ok(())
-    })
-}
-
 /// `nir_lower_const_arrays_to_uniforms` (nir_lower_const_arrays_to_uniforms.c:
 /// 237-405; called at gl_nir_linker.c:4141-4144, `GLSLLowerConstArrays`
 /// is `prefer_imm_arrays_as_constbuf`, true by default, u_screen.c:121)
@@ -3021,10 +2983,6 @@ impl main {{
             let c = b.load_const(32, &[0; 4]).unwrap();
             store(&mut b, d, c, 4, 0xf);
             load(&mut b, d, 4);
-            assert_eq!(
-                vars_written_once(sh, "nir_opt_dead_write_vars"),
-                refused("nir_opt_dead_write_vars", "a variable stored and loaded")
-            );
             assert_eq!(
                 no_local_variables(sh, "nir_lower_explicit_io"),
                 refused("nir_lower_explicit_io", "a local variable left after nir_lower_vars_to_ssa")
