@@ -133,6 +133,7 @@ pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
 pub mod print;
+pub mod range_analysis;
 pub mod regs;
 pub mod remove_dead_variables;
 pub mod rows;
