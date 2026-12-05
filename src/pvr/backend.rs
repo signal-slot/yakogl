@@ -7839,6 +7839,15 @@ pub unsafe extern "C" fn pvr_backend_draw(draw: *const GlesDraw) -> i32 {
         glog_once!("{}", REFUSE_MIX_CLEAR_MASK);
         return -util::ENOTSUP;
     }
+    /* An sRGB attachment beside an RGB10_A2 one: the mixed key keys the
+     * sRGB slot as RGBA8 (`target_key::gles_surf_mixed_target_key`), but
+     * RGB10_A2's mix was built and checked without it. Refused by name
+     * before the mix check, which would take it for a mix. */
+    let has = |f: fn(u8) -> bool| d.targets[..ntargets].iter().any(|t| t.gpu != 0 && f(t.format));
+    if ntargets > 1 && has(|f| f == GLES_SURF_RGB10_A2) && has(gles_surf_is_srgb) {
+        glog_once!("{}", REFUSE_RGB10A2_MRT);
+        return -util::ENOTSUP;
+    }
     if ntargets > 1
         && d.index_count != 0
         && (d.targets[..ntargets].iter().any(|t| t.gpu != 0 && gles_surf_is_integer(t.format))
