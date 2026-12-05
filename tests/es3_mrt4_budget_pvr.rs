@@ -61,6 +61,16 @@
 //!   GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT and GL_INVALID_FRAMEBUFFER_-
 //!   OPERATION for draw and clear.
 //!
+//! Since the budget lift (plan #325 item mrt4-budget-lift, inv-mrt4-budget
+//! step 4) the OVER rows that are a MIX (formats that differ: RGBA8 beside
+//! RGBA16F, RGBA32UI beside RGBA8; [`lifted`]) are GL_FRAMEBUFFER_COMPLETE
+//! again and drawn with the targets past the registers spilled to tile
+//! buffers (`mrt_layout::layout`: `eot4_tb`, `eot4_tb2`, `eot4_tb3`), every
+//! target emitted; a clear that names a spilled target is refused by name
+//! (`REFUSE_SPILLED_CLEAR`, GL_INVALID_OPERATION, no kick), one of a target
+//! in the registers is drawn. RGBA16F x4 (one float class, no mixed key)
+//! stays GL_FRAMEBUFFER_UNSUPPORTED.
+//!
 //! A clear of a fitting float frame reaches every target today (its frame
 //! runs the back end's own program and emits all attachments on their
 //! budget registers); a GL program's draw reaches both of RGBA16F x2 and,
@@ -969,6 +979,13 @@ const FITS: [Fit; 4] = [
     Fit { label: "RGBA16F + RGBA8 x2", fmts: &[F16, A8, A8], regs: &[0, 2, 3] },
 ];
 
+/// Is the OVER row a mix the budget lift draws spilled (plan #325 item
+/// mrt4-budget-lift): renderable, not one integer layout (`Spilled`), and
+/// formats that differ (a mixed key, `target_key::shc_blend_key_mixed`)?
+fn lifted(row: &Over) -> bool {
+    !matches!(row.before, NotRenderable | Spilled(_)) && row.fmts.iter().any(|f| *f != row.fmts[0])
+}
+
 /* ---- the tests ------------------------------------------------------------------- */
 
 /// The knob gives the GL core four draw buffers, and every OVER row is a
@@ -1021,7 +1038,9 @@ fn over_budget_framebuffer_statuses() {
             }
             _ => {
                 assert_eq!(f.build_err, GL_NO_ERROR, "{}: building", row.label);
-                assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{}", row.label);
+                /* a mix is complete again since the budget lift */
+                let want = if lifted(&row) { GL_FRAMEBUFFER_COMPLETE } else { GL_FRAMEBUFFER_UNSUPPORTED };
+                assert_eq!(f.status, want, "{}", row.label);
             }
         }
     }
@@ -1052,14 +1071,16 @@ fn one_integer_layout_past_the_registers_is_drawn_spilled() {
 /// Every per-buffer clear of an over-budget frame is refused as an
 /// incomplete framebuffer (`GL_INVALID_FRAMEBUFFER_OPERATION`) and kicks
 /// nothing, whatever the row answered before the budget check (a clear
-/// frame drawn short, a refused mix, not renderable). The `Spilled` row is
-/// a complete frame and is left out.
+/// frame drawn short, a refused mix, not renderable). The `Spilled` row and
+/// the mixes the budget lift draws ([`lifted`],
+/// `lifted_mixes_clear_only_the_targets_in_the_registers`) are complete
+/// frames and are left out.
 #[test]
 fn over_budget_clears_are_refused() {
     let _g = rig();
     for row in OVER {
         let _f = Fbo::new(&row.fmts);
-        if matches!(row.before, Spilled(_)) {
+        if matches!(row.before, Spilled(_)) || lifted(&row) {
             continue;
         }
         for k in 0..row.fmts.len() {
@@ -1074,12 +1095,17 @@ fn over_budget_clears_are_refused() {
 /// No over-budget draw writes past the fourth output register: the rows the
 /// back end used to draw short (`Before::Emitted`, fewer than their four
 /// targets emitted, the rest dropped) are now not kicked at all, so no PBE
-/// store reads a register the budget leaves no room for.
+/// store reads a register the budget leaves no room for. The mixes among
+/// them are drawn whole since the budget lift ([`lifted`]): RGBA16F x4 is
+/// the one left here.
 #[test]
 fn over_budget_rows_drawn_short_before_are_not_kicked() {
     let _g = rig();
     for row in OVER {
         let Before::Emitted(pos) = row.before else { continue };
+        if lifted(&row) {
+            continue;
+        }
         assert!(pos.len() < row.fmts.len(), "{}: was drawn short", row.label);
         let f = Fbo::new(&row.fmts);
         assert_eq!(f.status, GL_FRAMEBUFFER_UNSUPPORTED, "{}", row.label);
@@ -1167,13 +1193,15 @@ fn rgba32f_alone_is_not_renderable_today() {
 /// budget to tile buffers (eot3_tb, eot4_tb, eot4_tb2, eot4_tb3 of
 /// mrt_layout) is the back-end goal that replaces UNSUPPORTED layout by
 /// layout: four RGBA32UI are there already (`Spilled`, one integer layout;
-/// one_integer_layout_past_the_registers_is_drawn_spilled), so fourteen of
-/// the fifteen rows are checked here.
+/// one_integer_layout_past_the_registers_is_drawn_spilled) and so are the
+/// eleven mixes since the budget lift ([`lifted`],
+/// `lifted_mixes_are_drawn_spilled`), so RGBA16F x4 and the two RGBA32F rows
+/// are checked here.
 #[test]
 fn over_budget_combinations_answer_framebuffer_unsupported() {
     let _g = rig();
     for row in OVER {
-        if matches!(row.before, Spilled(_)) {
+        if matches!(row.before, Spilled(_)) || lifted(&row) {
             continue;
         }
         let f = Fbo::new(&row.fmts);
@@ -1244,4 +1272,108 @@ fn rgba32f_alone_is_complete_and_drawn() {
     let c = cleared(0, Class::Float);
     assert_eq!(c.err, GL_NO_ERROR, "clear: {:?}", c.log);
     assert_eq!(c.one("RGBA32F, clear").0, 1);
+}
+
+/* ---- the budget lift (plan #325 item mrt4-budget-lift) ------------------------------- */
+
+/// A program of four outputs, `uvec4` where the row has RGBA32UI and `vec4`
+/// elsewhere, each written its own constant.
+fn row_program(fmts: &[GLenum; 4]) -> GLuint {
+    let mut src = String::from("#version 300 es\nprecision highp float;\nprecision highp int;\n");
+    let mut body = String::new();
+    for (i, f) in fmts.iter().enumerate() {
+        if *f == U4 {
+            src += &format!("layout(location = {i}) out uvec4 o{i};\n");
+            body += &format!("    o{i} = uvec4({}u, 2u, 3u, 4u);\n", i + 1);
+        } else {
+            src += &format!("layout(location = {i}) out vec4 o{i};\n");
+            body += &format!("    o{i} = vec4({}.0, 0.0, 0.0, 1.0);\n", i + 1);
+        }
+    }
+    src += &format!("void main() {{\n{body}}}\n");
+    let src = std::ffi::CString::new(src).unwrap();
+    let (v, f) = (shader(GL_VERTEX_SHADER, VS), shader(GL_FRAGMENT_SHADER, &src));
+    // SAFETY: plain GL calls.
+    unsafe {
+        let p = glCreateProgram();
+        glAttachShader(p, v);
+        glAttachShader(p, f);
+        glLinkProgram(p);
+        let mut ok: GLint = 0;
+        glGetProgramiv(p, GL_LINK_STATUS, &mut ok);
+        assert_eq!(ok, 1, "{fmts:x?}: link failed: {:?}", logs());
+        p
+    }
+}
+
+/// The places `mrt_layout::layout` gives the row: each target's PBE source
+/// position (0 for a spilled one) and which are spilled.
+fn spilled_layout(fmts: &[GLenum; 4]) -> (Vec<u32>, Vec<bool>) {
+    use yakogl::pvr::mrt_layout::{layout, Place};
+    let dwords: Vec<u8> = fmts.iter().map(|f| regs_of(*f) as u8).collect();
+    let l = layout(&dwords).unwrap_or_else(|e| panic!("{fmts:x?}: {e:?}"));
+    let pos = (0..4).map(|i| u32::from(l.place[i].source_pos())).collect();
+    let spilled = (0..4).map(|i| matches!(l.place[i], Place::TileBuffer { .. })).collect();
+    (pos, spilled)
+}
+
+/// The eleven OVER mixes (RGBA8 beside RGBA16F in ten orders, RGBA32UI
+/// before three RGBA8) are complete and a draw kicks every target once:
+/// four PBE states, each target in its own format's packing from the
+/// position `mrt_layout::layout` gives it (its register, or dword 0 of its
+/// tile buffer), each its own render target index.
+#[test]
+fn lifted_mixes_are_drawn_spilled() {
+    let _g = rig();
+    let mut rows = 0;
+    for row in OVER.iter().filter(|r| lifted(r)) {
+        rows += 1;
+        let f = Fbo::new(&row.fmts);
+        assert_eq!((f.build_err, f.status), (GL_NO_ERROR, GL_FRAMEBUFFER_COMPLETE), "{}", row.label);
+        let prog = row_program(&row.fmts);
+        // SAFETY: plain GL calls; POS is a static.
+        let obs = observed(|| unsafe {
+            glViewport(0, 0, SIZE, SIZE);
+            glUseProgram(prog);
+            glVertexAttribPointer(0, 4, GL_FLOAT, 0, 0, POS.as_ptr() as *const c_void);
+            glEnableVertexAttribArray(0);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+        });
+        assert_eq!(obs.err, GL_NO_ERROR, "{}: {:?}", row.label, obs.log);
+        let (num_rt, emits) = obs.one(row.label);
+        let (pos, spilled) = spilled_layout(&row.fmts);
+        assert!(spilled.iter().any(|s| *s), "{}: past the registers", row.label);
+        assert_eq!(num_rt, 4, "{}: kick num_rt: {obs:?}", row.label);
+        assert_eq!(emits, want_emits(&row.fmts, &pos), "{}: PBE states: {obs:?}", row.label);
+        // SAFETY: plain GL call.
+        unsafe { glDeleteProgram(prog) };
+    }
+    assert_eq!(rows, 11);
+}
+
+/// A per-buffer clear of a lifted mix: of a target in the registers it is
+/// drawn, one kick that emits the targets in the registers (a clear frame
+/// runs no program that fills a tile buffer, so the spilled attachments are
+/// not stored and keep their pixels); of a spilled one it is refused by name
+/// (`REFUSE_SPILLED_CLEAR`): GL_INVALID_OPERATION when the pending clear is
+/// recorded, and nothing kicked.
+#[test]
+fn lifted_mixes_clear_only_the_targets_in_the_registers() {
+    let _g = rig();
+    for row in OVER.iter().filter(|r| lifted(r)) {
+        let _f = Fbo::new(&row.fmts);
+        let (_, spilled) = spilled_layout(&row.fmts);
+        for k in 0..4 {
+            let class = if row.fmts[k] == U4 { Class::Uint } else { Class::Float };
+            let c = cleared(k, class);
+            if spilled[k] {
+                assert_eq!(c.err, GL_INVALID_OPERATION, "{}: clear {k}: {:?}", row.label, c.log);
+                assert!(c.kicks.is_empty() && c.emits.is_empty(), "{}: clear {k}: no kick: {c:?}", row.label);
+            } else {
+                assert_eq!(c.err, GL_NO_ERROR, "{}: clear {k}: {:?}", row.label, c.log);
+                let in_regs = spilled.iter().filter(|s| !**s).count() as u32;
+                assert_eq!(c.one(&format!("{}: clear {k}", row.label)).0, in_regs, "{}: clear {k}", row.label);
+            }
+        }
+    }
 }

@@ -8766,7 +8766,7 @@ mod tests {
         let (t, n) = shc_blend_key_mixed_targets(key).unwrap();
         assert_eq!(&t[..n], &[shc_blend_key_rt(SHC_RT_RGBA8), shc_blend_key_int_rt(rgba8ui)]);
         assert_eq!(ShcIntRt::of_key(t[1]), Some(rgba8ui), "output 1 is the integer layout");
-        assert_eq!(shc_mixed_out_layout(&t[..n]), Some(([0, 1, 0], 2)), "one register each");
+        assert_eq!(shc_mixed_out_layout(&t[..n]), Some(([0, 1, 0, 0], 2)), "one register each");
 
         drop(gl);
         let gl = Gl::new(8, 8);

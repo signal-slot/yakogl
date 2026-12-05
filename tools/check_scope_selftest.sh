@@ -595,6 +595,9 @@ expect "float rt: it reaches the MRT pin too" '^plan  test    host-test,gpu-viva
 expect "float rt: a GC7000UL change skips the V3D float rows" '^skip  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_half_float_rt_v3d.rs\)$' "$out"
 out=$(plan tests/es3_half_float_rt_pvr.rs)
 expect "float rt: the PowerVR test reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_half_float_rt_pvr.rs\)$' "$out"
+# the AM62P output-budget family (#313): its file reaches its knobs row
+out=$(plan tests/pvr_output_budget.rs)
+expect "output budget: the PowerVR test reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,test-knobs \(tests/pvr_output_budget.rs, every declared test\)$' "$out"
 out=$(plan tests/es3_v3d_clear_float_words.rs)
 expect "float clear: the V3D test reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_v3d_clear_float_words.rs\)$' "$out"
 out=$(plan tests/es3_color_buffer_float_v3d.rs)

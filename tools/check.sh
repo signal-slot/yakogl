@@ -2120,6 +2120,16 @@ step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)
 tests_row pvr_int_spill
 step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test)" \
   knobs_file_tests pvr_int_spill "$KNOBS_POWERVR_CONFIG"
+# The AM62P dEQP-GLES3 family legit-notsupported-pvr-output-budget (#313,
+# plan #388 item fix-output-budget): the 19 fragment_out.random cases whose
+# four attachments are all of ES 3.0's required colour formats are complete
+# and drawn through the real back end (the budget lift: the four-slot mixed
+# key and the mixed spill to tile buffers), the 3 half-float ones pinned.
+# Four draw buffers through pvr_debug_set_draw_targets, so test-knobs only;
+# every #[test] of it must pass, none ignored.
+tests_row pvr_output_budget
+step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_output_budget.rs, every declared test)" \
+  knobs_file_tests pvr_output_budget "$KNOBS_POWERVR_CONFIG"
 # Its neighbours, the other PowerVR MRT host tests that set the draw-target
 # count through pvr_debug_set_draw_targets (fbb08b8b3): each file's
 # crate-level cfg needs test-knobs since then, so the whole-suite rows compile
