@@ -721,3 +721,54 @@ subtraction of `op_val`, and the `x * 0.0` lane Mesa keeps in the
   already changed otherwise is left alone. `deqp_irindex4_u2_not_bvec3`
   and `_bvec4` are byte-equal (`FCMP_OR.v2f16.ge.f1 r0, 0x0, r0^, 0x0`, the
   colour's words its halves), and so are `deqp_irdef_not_bvec{3,4}`.
+
+### 5.10 An unrolled pass's look-up and discard stand at the loop's IR instruction (`deqp_irx_disc_static_loop_texture`, `_function_static_loop_texture`; with `deqp_texcoord_disc_texture`'s shared pair)
+
+- **Site.** `operand` (`nir_fs.rs:22698` before the fix, `:22751` after):
+  the look-up's texel (`lv.tex`) had no value when the discard's compare
+  read it. Found by triage-irindex2; fix prototyped by proto-irindex3 (base
+  `f24b0b6ff`), landed by lower-irindex3 (plan #402).
+- **Root cause.** `select` placed a look-up and a discard at the key of
+  their own IR instruction: `events[ne] = (key_of(t.at)?, 0, TEX, ..)`
+  (`nir_fs.rs:17900` before) and `f.keys[f.origin[id] as usize]` for each
+  discard (`:17618`, `:17645`, `:17667`, `:17674` before). In a loop that
+  `walk_loop` unrolls, the pass's nodes (the coordinate's `FMA` among them)
+  all stand where the loop's last instruction does (`Fs::key`), so the
+  look-up was ordered before its own coordinate and the discard before its
+  texel. A second, link-side half: when the colour reads the same converted
+  pair as the computed coordinate (`v_color = vec4(a_coords.xyz, 1.0)`,
+  `v_coords = a_coords`), `varying_coord_tree` (`:17076` before) counted
+  the colour's reader as another reader of the coordinate's load and the
+  shader was refused with the texture coordinate text.
+- **Minimal pair** (vertex shader `gl_Position = a_position; v_color =
+  a_position; v_coords = a_coords;`, fragment varyings `mediump vec4
+  v_color, v_coords`, `uniform sampler2D ut_brick`). Measured with
+  `tests/mali_ref` `compile_pair` at `b7c820fb3`, with and without the fix:
+
+  ```glsl
+  void main() { gl_FragColor = v_color; for (int i = 0; i < 2; i++) { if (i > 0) if (texture2D(ut_brick, v_coords.xy*0.25+0.5).x < 0.7) discard; } }  // was Defect(IrIndex); compiles with the fix
+  void main() { gl_FragColor = v_color; if (texture2D(ut_brick, v_coords.xy*0.25+0.5).x < 0.7) discard; }                                            // compiles (before and after)
+  ```
+
+  With the dEQP vertex shader (`v_color = vec4(a_coords.xyz, 1.0)`) the
+  second one was refused with "a texture coordinate other than a vec2
+  varying read whole or two constants" before the fix (the shared pair);
+  it compiles with it, and so does the first.
+- **Fix** (lower-irindex3). `select` keys each discard with `disc_key`
+  (`nir_fs.rs:17226`, `f.key(Val::Lane(id, 0))`: the pass's key in an
+  unrolled loop) at `:17651`, `:17677`, `:17699`, `:17706`; a look-up whose
+  node origin differs from its own instruction (`unrolled`, `:17948`)
+  stands at its node's key (`:17950`) and ranks after the pass's nodes
+  (`rank`, `:18011`: `2 * (NODE + 1) + 1`). `varying_coord_tree` (`:17074`)
+  no longer counts the colour's `Half { h: 0 }` reader and the lane-2 `Mk`
+  of the same load (`shared`, `:17099`); `select` passes that load as
+  `coord_load` to `conversion_order` (`:17785`), which puts the colour's
+  lanes of it at the load (`:15465`), after the pair, as Mesa does
+  (`V2F32_TO_V2F16 r0, r0^, r1^`, `FADD.f32 r1.h0, r2^, 0x0.neg`, then the
+  coordinate's `FMA.v2f16`). `deqp_irx_disc_static_loop_texture`,
+  `deqp_irx_disc_function_static_loop_texture` and
+  `deqp_texcoord_disc_texture` are byte-equal (`tests/mali_deqp_irx.rs`,
+  `tests/mali_deqp_texcoord.rs`, `LOWERED`). No glmark2 verdict moved.
+- **Caveat.** The colour-lane rule rests on these three references; ctrlflow
+  `disc_basic_dynamic`, which narrows its colour at the store, does not
+  take it. Other colour-plus-computed-coordinate shapes need re-measuring.
