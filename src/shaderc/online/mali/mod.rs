@@ -1488,9 +1488,11 @@ fn member_precision(decls: &[super::reflect::UniformDecl<'_>], name: &str) -> Op
 /// `gl_type` is not an int, uint or bool (scalar or vector) uniform: those
 /// are one 32-bit word at any precision (Mesa's `LowerPrecisionFloat16Uniforms`
 /// touches float uniforms only), so only a float one can make a highp shader
-/// mixed. An unknown type counts as float.
+/// mixed. `GL_BOOL_VEC4` (0x8B59) is a bool vector too (the range once ended
+/// at `bvec3`, so a `bvec4` uniform counted as float). An unknown type counts
+/// as float.
 fn is_float_uniform(gl_type: u16) -> bool {
-    !matches!(gl_type, 0x1404 | 0x1405 | 0x8B53..=0x8B58 | 0x8DC6..=0x8DC8)
+    !matches!(gl_type, 0x1404 | 0x1405 | 0x8B53..=0x8B59 | 0x8DC6..=0x8DC8)
 }
 
 /// A mediump fragment shader's walk `f` reads two words of a struct's float
@@ -1505,17 +1507,15 @@ fn is_float_uniform(gl_type: u16) -> bool {
 /// anyway: a value Mesa's, words not. A built-in's members (`gl_DepthRange`)
 /// are not a struct uniform's here, nor a bool or bvec member's words: Mesa
 /// reads each one whole as an operand of the `LSHIFT_AND/OR.i32` chains,
-/// with no narrowing to pair (deqp_fsunif5_struct_in_array_fs; a `bvec4`,
-/// 0x8B59, is no float either, which [`is_float_uniform`]'s range misses).
-/// With `bools` they count as before (`Fs::bool_words_apart`).
+/// with no narrowing to pair (deqp_fsunif5_struct_in_array_fs). With `bools`
+/// a `bvec4` member's words count as before (`Fs::bool_words_apart`).
 fn reads_member_words_apart(m: &ir_mod::Module<'_>, f: &nir_fs::Fs<'_>, bools: bool) -> bool {
     let member = |d: u16| {
         m.uniforms.iter().any(|u| {
             u.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK
                 && u.name.contains('.')
                 && !u.name.starts_with("gl_")
-                && is_float_uniform(u.gl_type)
-                && (bools || !matches!(u.gl_type, 0x8B56..=0x8B59))
+                && (is_float_uniform(u.gl_type) || (bools && u.gl_type == 0x8B59))
                 && d >= u.dword_off
                 && d < u.dword_off + u.dwords.max(1)
         })

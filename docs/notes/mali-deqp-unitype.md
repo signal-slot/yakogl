@@ -855,7 +855,8 @@ their pin from `FS_MEDIUMP` to the new text. `fsmulti` also needs M7's mat3.
 (f) Risks: `mod.rs:is_float_uniform` (`:1224-1226`) lists the int vector types
 `0x8B53..=0x8B58` and `0x8DC6..=0x8DC8`; `GL_BOOL_VEC4` (`0x8B59`) is not in
 it, so a `bvec4` uniform counts as float for the `mixed` test
-(`mod.rs:1442-1447`). Add it when bvec4 is taken.
+(`mod.rs:1442-1447`). Add it when bvec4 is taken. (Added by plan #377
+`lower-fsunif5-n1`, at `mod.rs:1494`; see `mali-deqp-fsunif5.md` 4.2.)
 
 ### M9. Step 0 (a decision) and the int read
 
@@ -1149,3 +1150,26 @@ The other matrix references stay refused:
 No glmark2 verdict moves: `mali_glmark2_corpus` and `--lib
 shaderc::online::mali` pass, so the fixture and the corpus verdicts are
 unchanged.
+
+## lower-fsunif5-n1 (unitype S1, at 6dd73c16f)
+
+`fs_struct_uniform` (59 cases at spike-unitype-fsstruct's tip): the
+fragment shader compares a struct of `bool`, `bvec4`, `bool[3]` and
+`bvec4[3]` members (`deqp_unif2_fs_struct_uniform`, and the
+`uniform_api` struct `bool_bvec4` programs of `deqp_fsunif5_*`). Plan
+#402's `lower-fsunif5` had already lifted five of them by the time this
+item ran. The rest stopped at `word_not_order`'s guard, which refuses an
+`iand` of two `inot`s. Two changes land together:
+
+- `is_float_uniform` (`mod.rs`) counts `GL_BOOL_VEC4` (0x8B59) as a bool
+  type, as the risk in (f) above asked. A `bvec4` uniform no longer makes
+  a highp fragment shader `mixed`. The `bools` count of
+  `reads_member_words_apart` still takes a `bvec4` member's words.
+- `Fs::bool_product` (`nir_fs.rs`) builds the De Morgan `inot(ior(..))`
+  pairs and the swapped select. This is plan #402 `lower-fsunif6`'s change
+  (`c9ea70bbd`), so no `iand` of two `inot`s is left for the guard.
+
+`deqp_unif2_fs_struct_uniform` and `deqp_fsunif5_array_in_struct_initial`
+are byte-equal (`LOWERED` and `MATCHED`). The details are in
+`mali-deqp-fsunif5.md` 4.2. No `tests/mali_deqp_unitype.rs` pin moved, and
+no glmark2 verdict moved.

@@ -17,7 +17,12 @@
 //! and with a varying the link keeps (`_both`) the chain is `mix_product`'s
 //! with the 16-bit select of the narrowed lane. `array_in_struct_initial`
 //! (every member `== false`) is Mesa's De Morgan `inot(ior(..))` of all the
-//! words, not built: still `FS_UNIFORM`, now from `word_not_order`.
+//! words, built since plan #402 lower-fsunif6 (`bool_product` pairs two
+//! `inot`s as the `inot` of their `ior`, the `b2f` of it a swapped select).
+//! Plan #377 item `lower-fsunif5-n1` brought that `bool_product` change to
+//! main and made `GL_BOOL_VEC4` (0x8B59) no float uniform in `mod.rs`
+//! `is_float_uniform` (only the `bools` count of `reads_member_words_apart`,
+//! `Fs::bool_words_apart`, still takes a `bvec4` member's words).
 //!
 //! HOST-ONLY at 37c92674: `tools/mali/deqp-host-measure.sh` over the 5,838
 //! cases of `refusals.tsv` of the slices
@@ -33,12 +38,12 @@
 //! | Shape | Site | Cases | Example case | Covered by | Refusal |
 //! |---|---|--:|---|---|---|
 //! | A1-A6: a uniform half beside a constant or a lane (operand, colour x,y) | `nir_fs.rs:13289` | 71 | `shaders.random.basic_expression.fragment.14` | `deqp_fsunires_*`, `deqp_fsunif4_*`, `deqp_unifmp_rsg_expr10`, `deqp_unif2_fs_other`, ... | `FS_UNIFORM` |
-//! | **N1**: bool/bvec4 struct members in the `bool_colour` route, words read apart | `mod.rs:1838` | 46 | `uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_fragment` | **`struct_in_array_fs`, `struct_in_array_both`, `nested_fs`, `nested_both`, `array_in_struct_both`, `array_in_struct_initial`**; `deqp_unif2_fs_struct_uniform` (7) | `FS_UNIFORM` |
+//! | **N1**: bool/bvec4 struct members in the `bool_colour` route, words read apart | `mod.rs:1838` (`:1861` at plan #377 lower-fsunif5-n1) | 46 | `uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_fragment` | **`struct_in_array_fs`, `struct_in_array_both`, `nested_fs`, `nested_both`, `array_in_struct_both`, `array_in_struct_initial`**; `deqp_unif2_fs_struct_uniform` (7) | `FS_UNIFORM` |
 //! | B1-B4: halves of two words of one matrix or vector | `nir_fs.rs:13250` | 30 | `shaders.matrix.mul.uniform_lowp_mat4_mat4_fragment` | `deqp_fsunires_*`, `deqp_fsunif_*`, `deqp_unifmp_*`, `deqp_constres_sf_mul_uniform_lowp_mat4` | `FS_UNIFORM` |
 //! | **N2**: a `mat2`/`mat4` uniform divided by a float uniform (mat2 lowered by plan #377 lower-fsunif-mat) | `nir_fs.rs:13250` | 4 | `shaders.matrix.div.uniform_mediump_mat2_float_fragment` | **`mat2_div_float`, `mat4_div_float`** | `FS_UNIFORM` |
 //! | C1/C2: fp32 words not consecutive (highp mat3, struct members) | `nir_fs.rs:12518` | 8 | `shaders.matrix.mul_assign.dynamic_highp_mat3_fragment` | `deqp_fsunires_*`, `deqp_unifmp_*` | `FS_UNIFORM` |
 //! | D: an fp32 member beside a sampler struct's lane | `nir_fs.rs:12535` | 2 | `shaders.struct.uniform.sampler_fragment` | `deqp_fsunires_struct_sampler_array`, `deqp_unifmp_struct_sampler` | `FS_UNIFORM` |
-//! | F: a float uniform past the 64th row | `mod.rs:1757` | 1 | `uniform_api.random.23` | none (no Mesa draw) | `FS_UNIFORM` |
+//! | F: a float uniform past the 64th row | `mod.rs:1757` (`:1780` at lower-fsunif5-n1) | 1 | `uniform_api.random.23` | none (no Mesa draw) | `FS_UNIFORM` |
 //!
 //! The references, each the program dEQP-GLES2 writes for its case, verbatim
 //! (`.license` names the case); all drawn with `tools/mali/deqp_ref.sh`
@@ -63,7 +68,8 @@ mod mali_ref;
 
 /// The references the compiler makes byte-equal. `mat2_div_float` since
 /// plan #377 lower-fsunif-mat (nir_fs.rs `matrix_halves`); the five N1 ones
-/// since plan #402 lower-fsunif5.
+/// since plan #402 lower-fsunif5; `array_in_struct_initial` since plan
+/// #402 lower-fsunif6.
 const MATCHED: &[&str] = &[
     "mat2_div_float",
     "struct_in_array_fs",
@@ -71,6 +77,7 @@ const MATCHED: &[&str] = &[
     "nested_fs",
     "nested_both",
     "array_in_struct_both",
+    "array_in_struct_initial",
 ];
 
 /// The refusal of every refused one, without the `Valhall: ` prefix and the ` is
@@ -78,7 +85,7 @@ const MATCHED: &[&str] = &[
 const FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
 
 /// Every refused reference with its refusal.
-const REFUSED: &[(&str, &str)] = &[("array_in_struct_initial", FS_UNIFORM), ("mat4_div_float", FS_UNIFORM)];
+const REFUSED: &[(&str, &str)] = &[("mat4_div_float", FS_UNIFORM)];
 
 /// [`mali_ref::assert_matches`] of a reference whose struct members
 /// gl_ref.py set (`--uniform-values`): its FAU words are compared with the
@@ -147,9 +154,8 @@ fn array_in_struct_both() {
 }
 
 /// N1: the `initial` form: every member compared with `false`, so Mesa ORs
-/// the words and selects 0.0 or 1.0 once.
+/// the words and selects 0.0 or 1.0 once (plan #402 lower-fsunif6).
 #[test]
-#[ignore = "refused: FsUniform (De Morgan of every member's word not built, nir_fs.rs word_not_order)"]
 fn array_in_struct_initial() {
     assert_matches_members("deqp_fsunif5_array_in_struct_initial");
 }

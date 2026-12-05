@@ -51,12 +51,12 @@ steps FR1-FR7; this note keeps its names.
 | A4: operand, another lane then uniform half | `nir_fs.rs:13289` | 7 | `shaders.random.texture.fragment.141` | `deqp_fsunif4_s5_*` | FsUniform |
 | A5: colour x,y, a constant then uniform half | `nir_fs.rs:13289` | 2 | `shaders.random.scalar_conversion.fragment.94` | `deqp_fsunif4_s9_*` | FsUniform |
 | A6: colour x,y, uniform half then a constant | `nir_fs.rs:13289` | 2 | `shaders.random.basic_expression.combined.46` | `deqp_fsunires_inter_64` | FsUniform |
-| **N1**: bool/bvec4 struct members in the `bool_colour` route, words read apart (`reads_member_words_apart`) | `mod.rs:1838` | **46** | `uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_fragment` | **`deqp_fsunif5_{struct_in_array_fs,struct_in_array_both,nested_fs,nested_both,array_in_struct_both,array_in_struct_initial}`**; `deqp_unif2_fs_struct_uniform` (7 cases, program-equal) | FsUniform |
+| **N1**: bool/bvec4 struct members in the `bool_colour` route, words read apart (`reads_member_words_apart`) | `mod.rs:1838` (`:1861` at plan #377 `lower-fsunif5-n1`) | **46** | `uniform_api.value.assigned.by_value.render.struct_in_array.bool_bvec4_fragment` | **`deqp_fsunif5_{struct_in_array_fs,struct_in_array_both,nested_fs,nested_both,array_in_struct_both,array_in_struct_initial}`**; `deqp_unif2_fs_struct_uniform` (7 cases, program-equal) | FsUniform |
 | B1-B4: halves of two words of one matrix or vector | `nir_fs.rs:13250` | 30 | `shaders.matrix.mul.uniform_lowp_mat4_mat4_fragment` | `deqp_fsunires_{mat4_add_mat4,mat4_div_mat4,mat4_compmult_dyn,mat2_add_float,mat2_div_mat2,vec3_mat3_mul,rsg_cond61}`, `deqp_fsunif_{mat4_add_float,mat2_mul_mat2}`, `deqp_unifmp_*`, `deqp_constres_sf_mul_uniform_lowp_mat4` | FsUniform |
 | **N2**: a `mat2`/`mat4` uniform divided by a `float` uniform | `nir_fs.rs:13250` | **4** | `shaders.matrix.div.uniform_mediump_mat2_float_fragment` | **`deqp_fsunif5_{mat2_div_float,mat4_div_float}`** | FsUniform |
 | C1/C2: fp32 words not consecutive | `nir_fs.rs:12518` | 8 | `shaders.matrix.mul_assign.dynamic_highp_mat3_fragment` | `deqp_fsunires_{highp_mat3_dyn_mul,struct_loop_array}`, `deqp_unifmp_*` | FsUniform |
 | D: an fp32 member beside a sampler struct's lane | `nir_fs.rs:12535` | 2 | `shaders.struct.uniform.sampler_fragment` | `deqp_fsunires_struct_sampler_array`, `deqp_unifmp_struct_sampler` | FsUniform |
-| F: a float uniform past the 64th row | `mod.rs:1757` | 1 | `uniform_api.random.23` | none (Mesa's shim cannot draw it) | FsUniform |
+| F: a float uniform past the 64th row | `mod.rs:1757` (`:1780` at `lower-fsunif5-n1`) | 1 | `uniform_api.random.23` | none (Mesa's shim cannot draw it) | FsUniform |
 | | | **162** | | | |
 
 The operand-arm cases outside `mali-fsunires-lowering.md`'s lists
@@ -80,7 +80,8 @@ These are dEQP's `uniform_api` struct cases of `bool_bvec4`, in the
 
 The struct's bool members are fp32 words, and the walk reads more than
 four of them, or reads them not consecutive. `reads_member_words_apart`
-refuses that in the `bool_colour` route (`mod.rs:1838`, the FR7 site of
+refuses that in the `bool_colour` route (`mod.rs:1838`, `:1861` at
+`lower-fsunif5-n1`; the FR7 site of
 `mali-fsunires-lowering.md`, whose E shapes were `shaders.linkage` float
 members).
 
@@ -124,7 +125,8 @@ text above.
 
 ## 4. Where the lowering goes
 
-- **N1** is the `bool_colour` route at `mod.rs:1838`. Mesa reads each bool
+- **N1** is the `bool_colour` route at `mod.rs:1838` (`:1861` at
+  `lower-fsunif5-n1`). Mesa reads each bool
   member as a whole FAU word (`uN.wM`) in integer `LSHIFT_AND/OR.i32`
   chains, so the walk does not have to keep the words consecutive. The
   route would lay out the struct's bool and bvec4 member words as Mesa's
@@ -165,7 +167,36 @@ landed, so the lowering stands on this tip's route:
 refused with the same text, now raised by `word_not_order`: Mesa folds each
 `iand` of two `inot`s into `inot(ior(..))` (De Morgan) and ends in one
 `ior` chain of all the words and a select with its sides swapped. That
-lowering is left open.
+lowering is left open (built since 4.2).
+
+### 4.2 The rest of N1 (plan #377 `lower-fsunif5-n1`)
+
+HOST-ONLY, on main at `6dd73c16f`. Plan #377's spikes
+`spike-unitype-fsstruct` and `spike-boolcolour-order` were made before 4.1
+landed: 4.1 already lays the bool member words as Mesa reads them and pairs
+the leaves in Mesa's order, so their two steps came down to:
+
+- **N1 step 1** (`mod.rs` `is_float_uniform`): `GL_BOOL_VEC4` (0x8B59)
+  joins the int and bool types, so a `bvec4` uniform no longer makes a highp
+  fragment shader `mixed`. `reads_member_words_apart` keeps its `bools`
+  count (`Fs::bool_words_apart`, the guard of `word_not_order`) as it was:
+  a `bvec4` member's words still count there.
+- **The tree** (`nir_fs.rs` `Fs::bool_product`): plan #402's
+  `lower-fsunif6` change (`c9ea70bbd`, on its branch, not on main), taken
+  as it was. Two 32-bit `inot`s paired are the `inot` of their `ior` (De
+  Morgan, nir_opt_algebraic.py:1783), the operand of more words first
+  (`Fs::mask_words`), the later leaf on a tie; an `iand`'s later leaf that
+  is an `inot(ior)` goes second when the earlier leaf reads more words; the
+  `b2f` of an `inot` is `bcsel(m, 0.0, 1.0)`. These order rules are fitted
+  to the references, not traced in Mesa.
+
+Byte-equal now: `deqp_fsunif5_array_in_struct_initial` (so all six N1
+references), `deqp_unif2_fs_struct_uniform` (compared with its member
+values), and `deqp_fsunif6_initial_struct_in_array_fs` and
+`initial_nested_fs`. `mat4_div_float` (N2) stays refused. No other
+reference moved (every `tests/mali_*.rs` target: 1509 passed, 0 failed),
+and no glmark2 verdict moved (`mali_glmark2_corpus`: 27 of 33 scenes
+compile-clean, as before).
 
 ## 5. Caveats
 
