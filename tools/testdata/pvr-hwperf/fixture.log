@@ -22,3 +22,13 @@ gl_test:   mipchains: 41.60 ms a frame
 [00:00:05.000,131] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=4 gpu_ticks=3600 gpu_ns=1280000 k2s_n=3 k2s_ticks=360 k2s_ns=128000
 [1;33m[00:00:06.000,000] <wrn> gpu_pvr: pvr-hwperf: off (no buffer; CONFIG_YAKOGL_DRV_GPU_PVR_HWPERF)[0m
 [00:00:06.000,010] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=1 gpu_ticks=1 gpu_ns=320 k2s_n=0 k2s_ticks=0 k2s_ns=0
+# A drain from a log with the post time field (kick lines of drain_log_with, KICK_LINES 80):
+# kick 1 and 2 joined to their own post, kick 3 has no post time, kick 4 fell back.
+[00:00:07.000,100] <inf> gpu_pvr: pvr-hwperf: from=0 widx=900 wrap=0 size=1048576 fw_drops=0 packets=20 dropped=0 other=0 tasks=4 unmatched=0 open=0 overflow=0 span_ticks=62500 span_ns=20000000 err=None
+[00:00:07.000,110] <inf> gpu_pvr: pvr-hwperf lane=ta tasks=4 gpu_ticks=625 gpu_ns=200000 k2s_n=4 k2s_ticks=1000 k2s_ns=320000 k2s_ref_n=2 k2s_fb_n=2
+[00:00:07.000,120] <inf> gpu_pvr: pvr-hwperf lane=3d tasks=0 gpu_ticks=0 gpu_ns=0 k2s_n=0 k2s_ticks=0 k2s_ns=0 k2s_ref_n=0 k2s_fb_n=0
+[00:00:07.000,130] <inf> gpu_pvr: pvr-hwperf-k2s: source=mixed ref_n=2 fb_n=2 neg_n=0 k2s_ns=320000 clock_cpu_hz=1000000000 clock_core_hz=800000000
+[00:00:07.000,140] <inf> gpu_pvr: pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=40000 gpu_ns=50000 post_ns=990000
+[00:00:07.000,150] <inf> gpu_pvr: pvr-hwperf kick seq=2 lane=ta src=ref k2s_ns=530000 gpu_ns=50000 post_ns=1500000
+[00:00:07.000,160] <inf> gpu_pvr: pvr-hwperf kick seq=3 lane=ta src=fb k2s_ns=30000 gpu_ns=50000 post_ns=none
+[00:00:07.000,170] <inf> gpu_pvr: pvr-hwperf kick seq=4 lane=ta src=fb k2s_ns=30000 gpu_ns=50000 post_ns=2100000
