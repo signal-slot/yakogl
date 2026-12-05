@@ -80,14 +80,14 @@ use super::nir_builder::scalar_chase_movs;
 use super::opt_sink::move_options as mv;
 use super::opt_varyings;
 use super::{
-    deref, io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_load_const_to_scalar, lower_mediump_io,
-    lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies, lower_vars_to_ssa,
-    metadata, mode, opt_combine_stores, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars, opt_cse, opt_dce,
-    opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize,
-    opt_loop, opt_loop_unroll, opt_move, opt_peephole_select, opt_phi_precision, opt_phi_to_bool, opt_remove_phis,
-    opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, pan_lower_tex, remove_dead_variables, search, split_vars,
-    AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError, Shader,
-    Stage, TexSrcType,
+    deref, io_fs, lower_alu_width, lower_bit_size, lower_flrp, lower_indirect_derefs, lower_load_const_to_scalar,
+    lower_mediump_io, lower_packed_varyings, lower_phis_to_scalar, lower_tex, lower_undef_to_zero, lower_var_copies,
+    lower_vars_to_ssa, metadata, mode, opt_combine_stores, opt_constant_folding, opt_copy_prop, opt_copy_prop_vars,
+    opt_cse, opt_dce, opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if,
+    opt_load_store_vectorize, opt_loop, opt_loop_unroll, opt_move, opt_peephole_select, opt_phi_precision,
+    opt_phi_to_bool, opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, pan_lower_tex,
+    remove_dead_variables, search, split_vars, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex,
+    NirIntrinsic, NirOp, PassError, Shader, Stage, TexSrcType,
 };
 
 type R<T> = Result<T, PassError>;
@@ -641,7 +641,10 @@ fn vs_driver_create(run: &mut Run, sh: &mut Shader) -> R<[Option<VaryingSlot>; i
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     /* pan_preprocess_nir's nir_lower_tex (pan_compiler.c:118-129) */
     run.pass(sh, "nir_lower_tex", |sh| lower_tex::lower_tex(sh, &lower_tex::Options::PAN))?;
-    run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
+    /* pan_shader.c:568-569 */
+    run.pass(sh, "nir_lower_indirect_derefs_to_if_else_trees", |sh| {
+        lower_indirect_derefs::lower_indirect_derefs_to_if_else_trees(sh, mode::SHADER_IN | mode::SHADER_OUT, u32::MAX)
+    })?;
     run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Glsl))?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
     /* pan_varying_collect_formats, pan_build_varying_layout_compact
@@ -734,7 +737,10 @@ fn postprocess_tail(run: &mut Run, sh: &mut Shader, arch: u32) -> R<()> {
     run.guard(sh, "pan_nir_lower_image", not_in_the_table)?;
     run.guard(sh, "nir_lower_scratch_to_var", not_in_the_table)?;
     if has_local_variables(sh) {
-        run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
+        /* bifrost_nir.c:981-982 */
+        run.pass(sh, "nir_lower_indirect_derefs_to_if_else_trees", |sh| {
+            lower_indirect_derefs::lower_indirect_derefs_to_if_else_trees(sh, mode::FUNCTION_TEMP, 8)
+        })?;
         run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
         run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
         run.pass(sh, "nir_opt_dce", opt_dce::opt_dce)?;
@@ -1029,7 +1035,10 @@ fn fs_driver_create(run: &mut Run, sh: &mut Shader) -> R<io_fs::FsInfo> {
     run.pass(sh, "nir_lower_var_copies", lower_var_copies::lower_var_copies)?;
     /* pan_preprocess_nir's nir_lower_tex (pan_compiler.c:118-129) */
     run.pass(sh, "nir_lower_tex", |sh| lower_tex::lower_tex(sh, &lower_tex::Options::PAN))?;
-    run.guard(sh, "nir_lower_indirect_derefs_to_if_else_trees", no_array_deref)?;
+    /* pan_shader.c:568-569 */
+    run.pass(sh, "nir_lower_indirect_derefs_to_if_else_trees", |sh| {
+        lower_indirect_derefs::lower_indirect_derefs_to_if_else_trees(sh, mode::SHADER_IN | mode::SHADER_OUT, u32::MAX)
+    })?;
     run.pass(sh, "nir_lower_io", |sh| io_link::lower_io(sh, TypeSize::Glsl))?;
     run.pass(sh, "nir_opt_constant_folding", opt_constant_folding::opt_constant_folding)?;
     /* pan_nir_collect_noperspective_varyings_fs (pan_shader.c:575-577)
@@ -1682,18 +1691,6 @@ fn has_implicit_derivative_look_up(sh: &Shader) -> bool {
 
 fn has_local_variables(sh: &Shader) -> bool {
     (0..sh.num_vars()).any(|v| sh.var(super::VarId(v)).mode == mode::FUNCTION_TEMP)
-}
-
-/// The array and copy passes find nothing: every deref is of a whole
-/// variable.
-fn no_array_deref(sh: &Shader, pass: &'static str) -> R<()> {
-    each(sh, &mut |i| match sh.instr(i).kind {
-        Kind::Deref(super::Deref { deref_type: DerefType::Struct(_), .. }) => {
-            refuse(pass, "a deref of a structure member")
-        }
-        Kind::Deref(dr) if dr.deref_type != DerefType::Var => refuse(pass, "a deref of an array or matrix element"),
-        _ => Ok(()),
-    })
 }
 
 /// `nir_lower_const_arrays_to_uniforms` (nir_lower_const_arrays_to_uniforms.c:
@@ -3014,19 +3011,6 @@ impl main {{
 
     #[test]
     fn the_deref_guards_name_their_triggers() {
-        with_shader(&mut |sh| {
-            let u = var(sh, mode::UNIFORM, 4, 1, "u");
-            let at = sh.after_impl();
-            let mut b = Builder::at(sh, at);
-            let d = b.deref_var(u).unwrap();
-            let k = b.imm(32, 0).unwrap();
-            let e = b.sh.deref_array_create(d, k).unwrap();
-            b.insert(e).unwrap();
-            assert_eq!(
-                no_array_deref(sh, "nir_lower_indirect_derefs_to_if_else_trees"),
-                refused("nir_lower_indirect_derefs_to_if_else_trees", "a deref of an array or matrix element")
-            );
-        });
         with_shader(&mut |sh| {
             let t = var(sh, mode::FUNCTION_TEMP, 4, 1, "t");
             let at = sh.after_impl();
