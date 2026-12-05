@@ -86,8 +86,8 @@ use super::{
     opt_dead_cf, opt_dead_write_vars, opt_find_array_copies, opt_idiv_const, opt_if, opt_load_store_vectorize,
     opt_loop, opt_loop_unroll, opt_move, opt_move_to_top, opt_peephole_select, opt_phi_precision, opt_phi_to_bool,
     opt_remove_phis, opt_shrink_vectors, opt_sink, opt_undef, opt_vectorize, pan_lower_tex, remove_dead_variables,
-    search, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp, PassError,
-    Shader, Stage, TexSrcType,
+    search, split_vars, AluType, Builder, CfKind, Cursor, DerefType, InstrId, Kind, NirIndex, NirIntrinsic, NirOp,
+    PassError, Shader, Stage, TexSrcType,
 };
 
 type R<T> = Result<T, PassError>;
@@ -253,7 +253,7 @@ fn gl_nir_opts(run: &mut Run, sh: &mut Shader, from: u32) -> R<()> {
 fn bi_optimize_loop(run: &mut Run, sh: &mut Shader, allow_copies: bool) -> R<()> {
     loop {
         let mut progress = false;
-        progress |= run.guard(sh, "nir_split_array_vars", no_array_deref)?;
+        progress |= run.pass(sh, "nir_split_array_vars", |sh| split_vars::split_array_vars(sh, mode::FUNCTION_TEMP))?;
         progress |= run.guard(sh, "nir_shrink_vec_array_vars", no_array_deref)?;
         progress |= run.guard(sh, "nir_opt_deref", no_array_deref)?;
         progress |= run.pass(sh, "nir_lower_vars_to_ssa", lower_vars_to_ssa::lower_vars_to_ssa)?;
@@ -3008,8 +3008,8 @@ impl main {{
             let e = b.sh.deref_array_create(d, k).unwrap();
             b.insert(e).unwrap();
             assert_eq!(
-                no_array_deref(sh, "nir_split_array_vars"),
-                refused("nir_split_array_vars", "a deref of an array or matrix element")
+                no_array_deref(sh, "nir_shrink_vec_array_vars"),
+                refused("nir_shrink_vec_array_vars", "a deref of an array or matrix element")
             );
         });
         with_shader(&mut |sh| {

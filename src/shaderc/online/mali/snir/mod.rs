@@ -151,6 +151,9 @@ pub mod select;
 mod select_alu_tests;
 #[cfg(test)]
 mod select_tests;
+pub mod split_vars;
+#[cfg(test)]
+mod split_vars_tests;
 #[cfg(test)]
 mod tables_tests;
 #[cfg(test)]
