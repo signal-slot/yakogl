@@ -153,6 +153,64 @@ def find_results(d):
     return os.path.join(d, found[0]) if len(found) == 1 else None
 
 
+def slice_date(d):
+    m = re.match(r'\d{4}-\d{2}(?:-\d{2})?', os.path.basename(os.path.normpath(d)))
+    return m.group(0) if m else ''
+
+
+def slice_entries(d, table):
+    """Entries with a real row (a valid index, the table's filter, not a '-' placeholder) in a slice directory."""
+    path = find_results(d) if os.path.isdir(d) else None
+    out = set()
+    if path:
+        for idx, filt, tally, names, raw, groups in read_rows(path, []):
+            if 0 <= idx < len(table) and filt == table[idx] and (
+                    tally is not None or names or any(x != '-' for x in raw)):
+                out.add(idx)
+    return out
+
+
+def select_campaign(dirs, table, campaign=None):
+    """(kept dirs, messages, error). Slices naming more than one commit (or any commit other than `campaign`)
+    are cut to one campaign commit: `campaign` (a prefix of 8+ hex digits), else the commit whose slices
+    record the most distinct entries, ties to the newer slice date. Slices of other commits are left out, one
+    message each. Slices naming no commit are kept (the check reports them). One commit and no `campaign`:
+    nothing changes."""
+    commit = {d: (find_commit(d) if os.path.isdir(d) else None) for d in dirs}
+    reps = []
+    for c in commit.values():
+        if c and not any(same_commit(c, r) for r in reps):
+            reps.append(c)
+    if campaign is not None:
+        campaign = campaign.lower()
+        if len(campaign) < 8 or not re.fullmatch(r'[0-9a-f]+', campaign):
+            return dirs, [], '--campaign needs 8 or more hex digits, got %s' % campaign
+        if not any(same_commit(campaign, r) for r in reps):
+            return dirs, [], '--campaign %s matches no input (commits: %s)' % (campaign, ', '.join(r[:8] for r in reps) or 'none')
+        chosen = campaign
+    elif len(reps) < 2:
+        return dirs, [], None
+    else:
+        best = None
+        for r in reps:
+            ds = [d for d in dirs if commit[d] and same_commit(commit[d], r)]
+            ents = set()
+            for d in ds:
+                ents |= slice_entries(d, table)
+            key = (len(ents), max(slice_date(d) for d in ds))
+            if best is None or key > best[0]:
+                best = (key, r)
+        chosen = best[1]
+    kept, msgs = [], []
+    for d in dirs:
+        c = commit[d]
+        if c and not same_commit(c, chosen):
+            msgs.append('campaign %s: ignoring %s (commit %s)' % (chosen[:8], d, c[:8]))
+        else:
+            kept.append(d)
+    return kept, msgs, None
+
+
 def parse_int(s):
     return int(s) if re.fullmatch(r'\d+', s) else None
 
@@ -523,9 +581,17 @@ def run(argv, out=None):
     ap.add_argument('--skip-noresult', action='store_true',
                     help='--notpass: leave out the e<i>:NoResult rows of entries without a usable record (interim views)')
     ap.add_argument('--partial', action='store_true', help='--check: allow entries no input has a record for')
+    ap.add_argument('--campaign', metavar='SHA8', help='use only the slices of this commit (default when the inputs '
+                    'name several: the commit with the most distinct entries, ties to the newer slice date)')
     ap.add_argument('dirs', nargs='+')
     a = ap.parse_args(argv)
     table = load_table(a.table)
+    a.dirs, msgs, err = select_campaign(a.dirs, table, a.campaign)
+    if err:
+        print('error:', err, file=sys.stderr)
+        return 2
+    for l in msgs:
+        print(l, file=sys.stderr)
     m = Merge(table, entry_cases(table, a.mustpass), a.dirs)
     shortfalls = []
     for i in range(len(table)):
@@ -630,6 +696,7 @@ def selftest():
         D = slice_('dup', c1, [(1, entries[1], 4, 4, 0, 0, 0, 0, '-')])               # entry 1 again
         X = slice_('mixed', c2, [(2, entries[2], 5, 5, 0, 0, 0, 0, '-')])             # other commit
         base_args = ['--table', table, '--mustpass', must]
+        table_l = load_table(table)
 
         rc, out, _ = call(*base_args, '--check', '--partial', A, B)
         expect('check --partial accepts disjoint slices of one commit (full and 8-char hash)', rc == 0)
@@ -663,8 +730,26 @@ def selftest():
         expect('check fails on a slice without verdict lines', rc == 1 and 'no verdict lines' in out)
         rc, out, _ = call(*base_args, '--check', '--partial', A, D)
         expect('check flags a duplicate entry', rc == 1 and 'entry 1 is in both' in out)
-        rc, out, _ = call(*base_args, '--check', '--partial', A, X)
-        expect('check flags mixed commits', rc == 1 and 'different commits' in out)
+        expect('Merge itself flags mixed commits', any('different commits' in p for p in
+               Merge(table_l, entry_cases(table_l, must), [A, X]).problems))
+        # campaign selection: the commit with the most distinct entries wins, the other slice is ignored
+        rc, out, err = call(*base_args, '--check', '--partial', A, X)
+        expect('check on two commits with a clear winner uses it and names the ignored slice',
+               rc == 0 and 'FAIL' not in out and 'checked 1 inputs, 2 entries with a record: OK' in out
+               and err.count('ignoring') == 1 and X in err and 'campaign aaaaaaaa' in err)
+        rc, out, err = call(*base_args, '--check', '--partial', '--campaign', 'b' * 8, A, X)
+        expect('--campaign picks the other commit', rc == 0 and 'checked 1 inputs, 1 entries with a record: OK' in out
+               and A in err and X not in err)
+        rc, out, err = call(*base_args, '--check', '--partial', '--campaign', 'c' * 8, A, X)
+        expect('--campaign matching no input is an error', rc == 2 and 'matches no input' in err)
+        rc, out, err = call(*base_args, '--check', '--partial', '--campaign', 'aaaa', A, X)
+        expect('--campaign needs 8 hex digits', rc == 2)
+        rc, out, err = call(*base_args, '--check', '--partial', A, B)
+        expect('one commit: no campaign line', 'campaign' not in err)
+        T1 = slice_('2026-11-01-tie1', c1, [(0, entries[0], 2, 2, 0, 0, 0, 0, '-')])
+        T2n = slice_('2026-11-09-tie2', c2, [(0, entries[0], 2, 2, 0, 0, 0, 0, '-')])
+        rc, out, err = call(*base_args, '--check', '--partial', T1, T2n)
+        expect('a tie goes to the newer slice date', rc == 0 and 'ignoring %s' % T1 in err)
 
         b0, b1 = 'dEQP-GLES3.b.0', 'dEQP-GLES3.b.1'
 
@@ -818,9 +903,8 @@ def selftest():
         expect('mixed boards: a README stating the X2 outright wins over the verdict-line board name',
                board_of(XRD) == 'x2')
         XO = slice_('x2-other', c2, [(2, entries[2], 1, 1, 0, 0, 0, 0, '-')], board='x2')
-        rc, out, _ = call(*base_args, '--check', '--partial', A, XO)
-        expect('mixed boards: a Verdin and an x2 slice of different commits are refused',
-               rc == 1 and 'different commits' in out)
+        expect('mixed boards: a Verdin and an x2 slice of different commits are refused by Merge',
+               any('different commits' in p for p in Merge(table_l, entry_cases(table_l, must), [A, XO]).problems))
         XD = slice_('x2-dup', c1, [(1, entries[1], 1, 1, 0, 0, 0, 0, '-')], board='x2')
         rc, out, _ = call(*base_args, '--check', '--partial', A, XD)
         expect('mixed boards: an entry in both a Verdin and an x2 slice is refused', rc == 1 and 'entry 1 is in both' in out)
