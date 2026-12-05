@@ -84,6 +84,7 @@ mod loop_tests;
 pub mod lower_alu_width;
 pub mod lower_bit_size;
 pub mod lower_flrp;
+pub mod lower_frag_coord;
 pub mod lower_load_const_to_scalar;
 pub mod lower_mediump_io;
 pub mod lower_packed_varyings;
