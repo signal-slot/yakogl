@@ -20,18 +20,19 @@
 //!   `cube_tsel_pan`), the array index, the comparator;
 //! - `backend_flags`, the `pan_va_tex_flags` bits (pan_nir.h:236-248):
 //!   the LOD mode (`BI_VA_LOD_MODE_*`: 0 a LOD of the constant 0, 1 the
-//!   computed LOD), the array and compare bits.
+//!   computed LOD, 2 an explicit LOD, 3 the computed LOD with a bias or a
+//!   minimum), the array and compare bits. An explicit LOD, a bias and a
+//!   minimum LOD are 8.8 fixed point words in `backend1` after the
+//!   comparator (`build_sfixed_8_8`, `build_lod_bias_clamp`, :137-149).
 //!
 //! Refused by name, before the shader changes, are the forms this port
 //! does not have: a size, level or sample query (`va_lower_tex_query`, it
 //! reads the descriptor with `load_ssbo`), a `lod` query, a texel buffer
 //! fetch, a `tg4`, a run-time texture or sampler index (wide indices), a
 //! texel offset or multisample index, a `txf` at a run-time LOD, a
-//! gradient (`build_va_gradient_desc` makes a `gradient_pan` look-up), and
-//! an explicit LOD other than the constant 0 or a bias or minimum LOD
-//! (`build_sfixed_8_8` builds `f2i16` and `pack_32_2x16`, which are not in
-//! tools/mali/snir_ops.txt).
+//! gradient (`build_va_gradient_desc` makes a `gradient_pan` look-up).
 
+use super::io_vs::imm_float_n;
 use super::nir_builder::{channel, scalar_chase_movs, vec};
 use super::{
     metadata, Builder, Cursor, DefId, InstrId, Kind, NirIntrinsic, NirOp, PassError, SamplerDim, Shader, TexOp,
@@ -45,6 +46,8 @@ type R<T> = Result<T, PassError>;
 /// `BI_VA_LOD_MODE_*` (bi_opcodes.h).
 const LOD_MODE_ZERO_LOD: u32 = 0;
 const LOD_MODE_COMPUTED_LOD: u32 = 1;
+const LOD_MODE_EXPLICIT: u32 = 2;
+const LOD_MODE_COMPUTED_BIAS: u32 = 3;
 
 /// `struct pan_va_tex_flags` (pan_nir.h:236-248) as its bits.
 mod flags {
@@ -81,27 +84,19 @@ fn not_ported(sh: &Shader, i: InstrId, n: u32, arch: u32) -> Option<&'static str
     let mut lod = None;
     for s in sh.instr_srcs(i) {
         match sh.src(s).tex_src_type {
-            TexSrcType::Coord | TexSrcType::Comparator => {}
+            TexSrcType::Coord | TexSrcType::Comparator | TexSrcType::Bias | TexSrcType::MinLod => {}
             TexSrcType::Lod => lod = Some(sh.src_def(s)),
             TexSrcType::TextureOffset | TexSrcType::SamplerOffset => {
                 return Some("a texture or sampler index at a run-time offset (wide indices)")
             }
             TexSrcType::Offset | TexSrcType::MsIndex => return Some("a texel offset or multisample index"),
             TexSrcType::Ddx | TexSrcType::Ddy => return Some("a gradient (build_va_gradient_desc)"),
-            TexSrcType::Bias | TexSrcType::MinLod => {
-                return Some("a bias or minimum LOD (f2i16 and pack_32_2x16 are not in snir_ops.txt)")
-            }
             _ => return Some("a texture source steal_tex_srcs does not take"),
         }
     }
     if let Some(d) = lod {
-        let zero = const_component(sh, d).is_some_and(|v| v == 0);
-        let constant = const_component(sh, d).is_some();
-        if t.op == TexOp::Txf && !constant {
+        if t.op == TexOp::Txf && const_component(sh, d).is_none() {
             return Some("a txf at a run-time LOD");
-        }
-        if t.op != TexOp::Txf && !zero {
-            return Some("an explicit LOD other than 0 (f2i16 is not in snir_ops.txt)");
         }
     }
     let coord = sh.tex_src_index(i, TexSrcType::Coord).map(|k| sh.src_def(sh.instr_src(i, k)));
@@ -155,6 +150,46 @@ fn build_cube_desc(b: &mut Builder, coord: DefId) -> R<DefId> {
     Ok(vec(b, &[s, t])?)
 }
 
+/// `nir_fmul_imm` (nir_builder.h): `x * y`, the constant at `x`'s bit size
+/// made first.
+fn fmul_imm(b: &mut Builder, x: DefId, y: f32) -> R<DefId> {
+    let bits = b.sh.def(x).bits;
+    let c = imm_float_n(b, y, bits)?;
+    Ok(b.alu(NirOp::Fmul, &[x.into(), c.into()])?)
+}
+
+/// `build_sfixed_8_8` (:136-141): `x` as a signed 8.8 fixed point 16-bit
+/// integer, `f2i16(fsat_signed(x / 16) * 4096)`.
+fn build_sfixed_8_8(b: &mut Builder, x: DefId) -> R<DefId> {
+    let x_div16 = fmul_imm(b, x, 1.0 / 16.0)?;
+    let x_div16_sat = b.alu(NirOp::FsatSigned, &[x_div16.into()])?;
+    let scaled = fmul_imm(b, x_div16_sat, 16.0 * 256.0)?;
+    Ok(b.alu(NirOp::F2i16, &[scaled.into()])?)
+}
+
+/// `build_lod_bias_clamp` (:143-149): the bias and the minimum LOD (0 for
+/// one not given) as 8.8 fixed point, packed into one word, bias low.
+fn build_lod_bias_clamp(b: &mut Builder, bias: Option<DefId>, min: Option<DefId>) -> R<DefId> {
+    let bias = match bias {
+        Some(d) => build_sfixed_8_8(b, d)?,
+        None => b.imm(16, 0)?,
+    };
+    let min = match min {
+        Some(d) => build_sfixed_8_8(b, d)?,
+        None => b.imm(16, 0)?,
+    };
+    let v = vec(b, &[bias, min])?;
+    Ok(b.alu(NirOp::Pack32_2x16, &[v.into()])?)
+}
+
+/// `nir_u2u32`: the value itself at 32 bits, else a `u2u32`.
+fn u2u32(b: &mut Builder, x: DefId) -> R<DefId> {
+    if b.sh.def(x).bits == 32 {
+        return Ok(x);
+    }
+    Ok(b.alu(NirOp::U2u32, &[x.into()])?)
+}
+
 /// `va_lower_tex` (:802-973) for the forms [`not_ported`] lets through.
 fn va_lower_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<()> {
     /* steal_tex_srcs (:34-66) */
@@ -162,6 +197,7 @@ fn va_lower_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<()> {
     let count = sh.tex_clear_srcs(i, &mut srcs)?;
     let find = |t: TexSrcType| srcs[..count].iter().find(|s| s.0 == t).map(|s| s.1);
     let (coord, z_cmpr, mut lod) = (find(TexSrcType::Coord), find(TexSrcType::Comparator), find(TexSrcType::Lod));
+    let (bias, min_lod) = (find(TexSrcType::Bias), find(TexSrcType::MinLod));
     let tex = *sh.tex(n);
     let mut b = Builder::at(sh, Cursor::BeforeInstr(i));
     /* combine_index (:25-32) without an offset */
@@ -221,8 +257,26 @@ fn va_lower_tex(sh: &mut Shader, i: InstrId, n: u32) -> R<()> {
             lod = None;
         }
     } else {
-        /* a LOD source here is the constant 0 (`not_ported`) */
-        let mode = if lod.is_some() { LOD_MODE_ZERO_LOD } else { LOD_MODE_COMPUTED_LOD };
+        /* :930-950, without the gradient (refused in `not_ported`); the
+         * LOD word is VA_TEX_SR_LOD, after the comparator (no texel offset
+         * here) */
+        let mode = if let Some(l) = lod {
+            /* nir_scalar_is_zero(nir_get_scalar(lod, 0)) */
+            if const_component(b.sh, l) == Some(0) {
+                LOD_MODE_ZERO_LOD
+            } else {
+                let fixed = build_sfixed_8_8(&mut b, l)?;
+                sr[count_sr] = u2u32(&mut b, fixed)?;
+                count_sr += 1;
+                LOD_MODE_EXPLICIT
+            }
+        } else if bias.is_some() || min_lod.is_some() {
+            sr[count_sr] = build_lod_bias_clamp(&mut b, bias, min_lod)?;
+            count_sr += 1;
+            LOD_MODE_COMPUTED_BIAS
+        } else {
+            LOD_MODE_COMPUTED_LOD
+        };
         fl |= mode << flags::LOD_MODE_SHIFT;
     }
     debug_assert!(lod.is_none() || tex.op != TexOp::Txf);
@@ -568,6 +622,499 @@ impl main {
                 @blend_pan (%60, %63, %62) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
                 // succs: b1
     block b1:
+}
+";
+
+    /// A bias from a uniform: an 8.8 fixed point bias, a minimum of 0,
+    /// packed into the word after the coordinate, LOD mode 3 (flags 0x60).
+    /// Mesa's print of
+    /// `uniform float b; ... texture2D(s, v, b)` (precision highp).
+    #[test]
+    fn a_bias() {
+        check(Stage::Fragment, BIAS_BEFORE, Some(BIAS_AFTER), &mut v10);
+    }
+
+    /// A constant bias in a mediump shader (`texture2D(s, v, 1.5)`).
+    #[test]
+    fn a_constant_bias() {
+        check(Stage::Fragment, BIAS16_BEFORE, Some(BIAS16_AFTER), &mut v10);
+    }
+
+    /// An explicit LOD from a uniform in a vertex shader
+    /// (`texture2DLod(s, p.xy, l)`): its 8.8 fixed point word made 32-bit,
+    /// LOD mode 2 (flags 0x40).
+    #[test]
+    fn an_explicit_lod() {
+        check(Stage::Vertex, LOD_BEFORE, Some(LOD_AFTER), &mut v10);
+    }
+
+    const BIAS_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none lowp sampler2D s (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float b (1, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none highp vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[1] uniform_0 (0, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32     %2 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32x2   %6 = @load_var_buf_pan (%5 (0x0), %3) (src_type=float32, io location=32 slots=1)
+    32     %7 = load_const (0x00000000)
+    32     %8 = @load_ubo (%7 (0x0), %7 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    16x4   %9 = (float16)txb %6 (coord), %8 (bias), 67108864 (texture), 50331648 (sampler), 2D
+    32    %10 = f2f32 %9.x
+    32    %11 = f2f32 %9.y
+    32    %12 = f2f32 %9.z
+    32    %13 = f2f32 %9.w
+    32    %14 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32    %15 = load_const (0x00000000 = 0.000000)
+    32x4  %16 = vec4 %10, %11, %12, %13
+    16x4  %17 = f2fmp %16
+    32    %18 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%18, %17) (wrmask=xyzw, access=none)
+    32    %19 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %20 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %21 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %22 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %23 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %24 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %25 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %26 = load_const (0x00000000 = 0.000000)
+    32    %27 = load_const (0x00000000 = 0.000000)
+    32    %28 = load_const (0x00000000 = 0.000000)
+    32    %29 = load_const (0x00000000 = 0.000000)
+    32    %30 = load_const (0x00000000 = 0.000000)
+    32    %31 = load_const (0x00000000 = 0.000000)
+    32    %32 = load_const (0x00000000 = 0.000000)
+    32    %33 = @load_cumulative_coverage_pan
+    32    %34 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %35 = @load_deref (%34) (access=none)
+    16    %36 = mov %35.w
+    32    %37 = @atest_pan (%33, %36)
+    32    %38 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %39 = @load_deref (%38) (access=none)
+    64    %40 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%37, %40, %39) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    const BIAS_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32     %2 = deref_var &VARYING_SLOT_VAR0 (shader_in highp vec2)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32x2   %6 = @load_var_buf_pan (%5 (0x0), %3) (src_type=float32, io location=32 slots=1)
+    32     %7 = load_const (0x00000000)
+    32     %8 = @load_ubo (%7 (0x0), %7 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32     %9 = load_const (0x04000000 = 0.000000 = 67108864)
+    32    %10 = load_const (0x03000000 = 0.000000 = 50331648)
+    32    %11 = load_const (0x20001800 = 536877056)
+    32    %12 = mov %6.x
+    32    %13 = mov %6.y
+    32    %14 = load_const (0x3d800000 = 0.062500)
+    32    %15 = fmul %8, %14 (0.062500)
+    32    %16 = fsat_signed %15
+    32    %17 = load_const (0x45800000 = 4096.000000)
+    32    %18 = fmul %16, %17 (4096.000000)
+    16    %19 = f2i16 %18
+    16    %20 = load_const (0x0000)
+    16x2  %21 = vec2 %19, %20 (0x0)
+    32    %22 = pack_32_2x16 %21
+    32    %23 = load_const (0x00000000)
+    32x2  %24 = vec2 %11 (0x20001800), %23 (0x0)
+    32x3  %25 = vec3 %12, %13, %22
+    16x4  %26 = (float16)txb %24 (texture_handle), %25 (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x60, 2D
+    32    %27 = f2f32 %26.x
+    32    %28 = f2f32 %26.y
+    32    %29 = f2f32 %26.z
+    32    %30 = f2f32 %26.w
+    32    %31 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32    %32 = load_const (0x00000000 = 0.000000)
+    32x4  %33 = vec4 %27, %28, %29, %30
+    16x4  %34 = f2fmp %33
+    32    %35 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%35, %34) (wrmask=xyzw, access=none)
+    32    %36 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %37 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %38 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %39 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %40 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %41 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %42 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %43 = load_const (0x00000000 = 0.000000)
+    32    %44 = load_const (0x00000000 = 0.000000)
+    32    %45 = load_const (0x00000000 = 0.000000)
+    32    %46 = load_const (0x00000000 = 0.000000)
+    32    %47 = load_const (0x00000000 = 0.000000)
+    32    %48 = load_const (0x00000000 = 0.000000)
+    32    %49 = load_const (0x00000000 = 0.000000)
+    32    %50 = @load_cumulative_coverage_pan
+    32    %51 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %52 = @load_deref (%51) (access=none)
+    16    %53 = mov %52.w
+    32    %54 = @atest_pan (%50, %53)
+    32    %55 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %56 = @load_deref (%55) (access=none)
+    64    %57 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%54, %57, %56) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    const BIAS16_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none lowp sampler2D s (0, 0, 0)
+decl_var shader_in INTERP_MODE_SMOOTH none mediump vec2 VARYING_SLOT_VAR0 (VARYING_SLOT_VAR0.xy, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragData[0] (FRAG_RESULT_DATA0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[1] (FRAG_RESULT_DATA1.xyzw, 1, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[2] (FRAG_RESULT_DATA2.xyzw, 2, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[3] (FRAG_RESULT_DATA3.xyzw, 3, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[4] (FRAG_RESULT_DATA4.xyzw, 4, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[5] (FRAG_RESULT_DATA5.xyzw, 5, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[6] (FRAG_RESULT_DATA6.xyzw, 6, 0)
+decl_var shader_out INTERP_MODE_NONE none vec4 gl_FragData[7] (FRAG_RESULT_DATA7.xyzw, 7, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32     %2 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec2)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32x2   %6 = @load_var_buf_pan (%5 (0x0), %3) (src_type=float32, io location=32 slots=1)
+    32     %7 = load_const (0x3fc00000 = 1.500000)
+    16x4   %8 = (float16)txb %6 (coord), %7 (1.500000) (bias), 67108864 (texture), 50331648 (sampler), 2D
+    32     %9 = f2f32 %8.x
+    32    %10 = f2f32 %8.y
+    32    %11 = f2f32 %8.z
+    32    %12 = f2f32 %8.w
+    32    %13 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32    %14 = load_const (0x00000000 = 0.000000)
+    32x4  %15 = vec4 %9, %10, %11, %12
+    16x4  %16 = f2fmp %15
+    32    %17 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%17, %16) (wrmask=xyzw, access=none)
+    32    %18 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %19 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %20 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %21 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %22 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %23 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %24 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %25 = load_const (0x00000000 = 0.000000)
+    32    %26 = load_const (0x00000000 = 0.000000)
+    32    %27 = load_const (0x00000000 = 0.000000)
+    32    %28 = load_const (0x00000000 = 0.000000)
+    32    %29 = load_const (0x00000000 = 0.000000)
+    32    %30 = load_const (0x00000000 = 0.000000)
+    32    %31 = load_const (0x00000000 = 0.000000)
+    32    %32 = @load_cumulative_coverage_pan
+    32    %33 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %34 = @load_deref (%33) (access=none)
+    16    %35 = mov %34.w
+    32    %36 = @atest_pan (%32, %35)
+    32    %37 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %38 = @load_deref (%37) (access=none)
+    64    %39 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%36, %39, %38) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    const BIAS16_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none f16vec4 data_tmp
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000)
+    32     %1 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%1, %0 (0.000000, 0.000000, 0.000000, 1.000000)) (wrmask=w, access=none)
+    32     %2 = deref_var &VARYING_SLOT_VAR0 (shader_in mediump vec2)
+    32x2   %3 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %4 = load_const (0x00000000 = 0.000000)
+    32     %5 = load_const (0x00000000 = 0.000000)
+    32x2   %6 = @load_var_buf_pan (%5 (0x0), %3) (src_type=float32, io location=32 slots=1)
+    32     %7 = load_const (0x3fc00000 = 1.500000)
+    32     %8 = load_const (0x04000000 = 0.000000 = 67108864)
+    32     %9 = load_const (0x03000000 = 0.000000 = 50331648)
+    32    %10 = load_const (0x20001800 = 536877056)
+    32    %11 = mov %6.x
+    32    %12 = mov %6.y
+    32    %13 = load_const (0x3d800000 = 0.062500)
+    32    %14 = fmul %7 (1.500000), %13 (0.062500)
+    32    %15 = fsat_signed %14
+    32    %16 = load_const (0x45800000 = 4096.000000)
+    32    %17 = fmul %15, %16 (4096.000000)
+    16    %18 = f2i16 %17
+    16    %19 = load_const (0x0000)
+    16x2  %20 = vec2 %18, %19 (0x0)
+    32    %21 = pack_32_2x16 %20
+    32    %22 = load_const (0x00000000)
+    32x2  %23 = vec2 %10 (0x20001800), %22 (0x0)
+    32x3  %24 = vec3 %11, %12, %21
+    16x4  %25 = (float16)txb %23 (texture_handle), %24 (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x60, 2D
+    32    %26 = f2f32 %25.x
+    32    %27 = f2f32 %25.y
+    32    %28 = f2f32 %25.z
+    32    %29 = f2f32 %25.w
+    32    %30 = deref_var &gl_FragData[0] (shader_out mediump vec4)
+    32    %31 = load_const (0x00000000 = 0.000000)
+    32x4  %32 = vec4 %26, %27, %28, %29
+    16x4  %33 = f2fmp %32
+    32    %34 = deref_var &data_tmp (function_temp f16vec4)
+                @store_deref (%34, %33) (wrmask=xyzw, access=none)
+    32    %35 = deref_var &gl_FragData[1] (shader_out vec4)
+    32    %36 = deref_var &gl_FragData[2] (shader_out vec4)
+    32    %37 = deref_var &gl_FragData[3] (shader_out vec4)
+    32    %38 = deref_var &gl_FragData[4] (shader_out vec4)
+    32    %39 = deref_var &gl_FragData[5] (shader_out vec4)
+    32    %40 = deref_var &gl_FragData[6] (shader_out vec4)
+    32    %41 = deref_var &gl_FragData[7] (shader_out vec4)
+    32    %42 = load_const (0x00000000 = 0.000000)
+    32    %43 = load_const (0x00000000 = 0.000000)
+    32    %44 = load_const (0x00000000 = 0.000000)
+    32    %45 = load_const (0x00000000 = 0.000000)
+    32    %46 = load_const (0x00000000 = 0.000000)
+    32    %47 = load_const (0x00000000 = 0.000000)
+    32    %48 = load_const (0x00000000 = 0.000000)
+    32    %49 = @load_cumulative_coverage_pan
+    32    %50 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %51 = @load_deref (%50) (access=none)
+    16    %52 = mov %51.w
+    32    %53 = @atest_pan (%49, %52)
+    32    %54 = deref_var &data_tmp (function_temp f16vec4)
+    16x4  %55 = @load_deref (%54) (access=none)
+    64    %56 = @load_blend_descriptor_pan (base=0)
+                @blend_pan (%53, %56, %55) (io location=FRAG_RESULT_DATA0 slots=1, src_type=float16)
+                // succs: b1
+    block b1:
+}
+";
+    const LOD_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none lowp sampler2D s (0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none highp float l (1, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 p (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 c (VARYING_SLOT_VAR0.xyzw, 1, 0)
+decl_var ubo INTERP_MODE_NONE none vec4[1] uniform_0 (0, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 vs_out_tmp
+    decl_var  INTERP_MODE_NONE none vec4 vs_out_tmp#0
+    block b0:   // preds:
+    32     %0 = deref_var &p (shader_in highp vec4)
+    32     %1 = load_const (0x00000000)
+    32x4   %2 = @load_input (%1 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // p
+    32     %3 = load_const (0x00000000)
+    32     %4 = @load_ubo (%3 (0x0), %3 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32x2   %5 = vec2 %2.x, %2.y
+    16x4   %6 = (float16)txl %5 (coord), %4 (lod), 67108864 (texture), 50331648 (sampler), 2D
+    32     %7 = f2f32 %6.x
+    32     %8 = f2f32 %6.y
+    32     %9 = f2f32 %6.z
+    32    %10 = f2f32 %6.w
+    32    %11 = deref_var &gl_Position (shader_out highp vec4)
+    32    %12 = load_const (0x00000000 = 0.000000)
+    32x3  %13 = @load_viewport_scale
+    32x3  %14 = @load_viewport_offset
+    32    %15 = mov %2.w
+    32    %16 = frcp %15
+    32    %17 = load_const (0x47000000 = 32768.000000)
+    32    %18 = load_const (0xc7000000 = -32768.000000)
+    32    %19 = fmax %16, %18 (-32768.000000)
+    32    %20 = fmin %19, %17 (32768.000000)
+    32x3  %21 = mov %2.xyz
+    32x3  %22 = fmul %21, %20.xxx
+    32x3  %23 = fmul %22, %13
+    32x3  %24 = fadd %23, %14
+    32    %25 = mov %24.z
+    32    %26 = mov %24.y
+    32    %27 = mov %24.x
+    32x4  %28 = vec4 %27, %26, %25, %20
+    32    %29 = mov %28.w
+    32    %30 = frcp %29
+    32    %31 = @load_noperspective_varyings_pan
+    32    %32 = deref_var &vs_out_tmp (function_temp vec4)
+                @store_deref (%32, %28) (wrmask=xyzw, access=none)
+    32    %33 = deref_var &c (shader_out mediump vec4)
+    32    %34 = load_const (0x00000000 = 0.000000)
+    32x4  %35 = vec4 %7, %8, %9, %10
+    32    %36 = load_const (0x00000001)
+    32    %37 = iand %31, %36 (0x1)
+    32    %38 = load_const (0x00000000)
+    1     %39 = ine %37, %38 (0x0)
+    32x4  %40 = fmul %35, %30.xxxx
+    32x4  %41 = bcsel %39.xxxx, %40, %35
+    32    %42 = deref_var &vs_out_tmp#0 (function_temp vec4)
+                @store_deref (%42, %41) (wrmask=xyzw, access=none)
+    32    %43 = @load_shader_output_pan
+    32    %44 = load_const (0x00000001)
+    32    %45 = iand %43, %44 (0x1)
+    32    %46 = load_const (0x00000000)
+    1     %47 = ine %45, %46 (0x0)
+                // succs: b1 b2
+    if %47 {
+        block b1:   // preds: b0
+        32    %48 = deref_var &vs_out_tmp (function_temp vec4)
+        32x4  %49 = @load_deref (%48) (access=none)
+        32    %50 = @load_idvs_output_buf_index_pan
+        32    %51 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %52 = @lea_buf_pan (%51 (0x3d000000), %50)
+        64    %53 = pack_64_2x32 %52
+        64    %54 = load_const (0x0000000000000000)
+        64    %55 = iadd %53, %54 (0x0)
+                    @store_global (%49, %55) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %56 = load_const (0x00000004)
+    32    %57 = iand %43, %56 (0x4)
+    32    %58 = load_const (0x00000000)
+    1     %59 = ine %57, %58 (0x0)
+                // succs: b4 b5
+    if %59 {
+        block b4:   // preds: b3
+        32    %60 = deref_var &vs_out_tmp#0 (function_temp vec4)
+        32x4  %61 = @load_deref (%60) (access=none)
+        32    %62 = @load_idvs_output_buf_index_pan
+        32    %63 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %64 = @lea_buf_pan (%63 (0x3d000000), %62)
+        64    %65 = pack_64_2x32 %64
+        64    %66 = load_const (0x0000000000000000)
+        64    %67 = iadd %65, %66 (0x0)
+                    @store_global (%61, %67) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
+}
+";
+    const LOD_AFTER: &str = r"impl main {
+    decl_var  INTERP_MODE_NONE none vec4 vs_out_tmp
+    decl_var  INTERP_MODE_NONE none vec4 vs_out_tmp#0
+    block b0:   // preds:
+    32     %0 = deref_var &p (shader_in highp vec4)
+    32     %1 = load_const (0x00000000)
+    32x4   %2 = @load_input (%1 (0x0)) (base=16777216, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // p
+    32     %3 = load_const (0x00000000)
+    32     %4 = @load_ubo (%3 (0x0), %3 (0x0)) (access=none, align_mul=1073741824, align_offset=0, range_base=0, range=4)
+    32x2   %5 = vec2 %2.x, %2.y
+    32     %6 = load_const (0x04000000 = 0.000000 = 67108864)
+    32     %7 = load_const (0x03000000 = 0.000000 = 50331648)
+    32     %8 = load_const (0x20001800 = 536877056)
+    32     %9 = mov %5.x
+    32    %10 = mov %5.y
+    32    %11 = load_const (0x3d800000 = 0.062500)
+    32    %12 = fmul %4, %11 (0.062500)
+    32    %13 = fsat_signed %12
+    32    %14 = load_const (0x45800000 = 4096.000000)
+    32    %15 = fmul %13, %14 (4096.000000)
+    16    %16 = f2i16 %15
+    32    %17 = u2u32 %16
+    32    %18 = load_const (0x00000000)
+    32x2  %19 = vec2 %8 (0x20001800), %18 (0x0)
+    32x3  %20 = vec3 %9, %10, %17
+    16x4  %21 = (float16)txl %19 (texture_handle), %20 (backend1), 67108864 (texture), 50331648 (sampler), backend_flags=0x40, 2D
+    32    %22 = f2f32 %21.x
+    32    %23 = f2f32 %21.y
+    32    %24 = f2f32 %21.z
+    32    %25 = f2f32 %21.w
+    32    %26 = deref_var &gl_Position (shader_out highp vec4)
+    32    %27 = load_const (0x00000000 = 0.000000)
+    32x3  %28 = @load_viewport_scale
+    32x3  %29 = @load_viewport_offset
+    32    %30 = mov %2.w
+    32    %31 = frcp %30
+    32    %32 = load_const (0x47000000 = 32768.000000)
+    32    %33 = load_const (0xc7000000 = -32768.000000)
+    32    %34 = fmax %31, %33 (-32768.000000)
+    32    %35 = fmin %34, %32 (32768.000000)
+    32x3  %36 = mov %2.xyz
+    32x3  %37 = fmul %36, %35.xxx
+    32x3  %38 = fmul %37, %28
+    32x3  %39 = fadd %38, %29
+    32    %40 = mov %39.z
+    32    %41 = mov %39.y
+    32    %42 = mov %39.x
+    32x4  %43 = vec4 %42, %41, %40, %35
+    32    %44 = mov %43.w
+    32    %45 = frcp %44
+    32    %46 = @load_noperspective_varyings_pan
+    32    %47 = deref_var &vs_out_tmp (function_temp vec4)
+                @store_deref (%47, %43) (wrmask=xyzw, access=none)
+    32    %48 = deref_var &c (shader_out mediump vec4)
+    32    %49 = load_const (0x00000000 = 0.000000)
+    32x4  %50 = vec4 %22, %23, %24, %25
+    32    %51 = load_const (0x00000001)
+    32    %52 = iand %46, %51 (0x1)
+    32    %53 = load_const (0x00000000)
+    1     %54 = ine %52, %53 (0x0)
+    32x4  %55 = fmul %50, %45.xxxx
+    32x4  %56 = bcsel %54.xxxx, %55, %50
+    32    %57 = deref_var &vs_out_tmp#0 (function_temp vec4)
+                @store_deref (%57, %56) (wrmask=xyzw, access=none)
+    32    %58 = @load_shader_output_pan
+    32    %59 = load_const (0x00000001)
+    32    %60 = iand %58, %59 (0x1)
+    32    %61 = load_const (0x00000000)
+    1     %62 = ine %60, %61 (0x0)
+                // succs: b1 b2
+    if %62 {
+        block b1:   // preds: b0
+        32    %63 = deref_var &vs_out_tmp (function_temp vec4)
+        32x4  %64 = @load_deref (%63) (access=none)
+        32    %65 = @load_idvs_output_buf_index_pan
+        32    %66 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %67 = @lea_buf_pan (%66 (0x3d000000), %65)
+        64    %68 = pack_64_2x32 %67
+        64    %69 = load_const (0x0000000000000000)
+        64    %70 = iadd %68, %69 (0x0)
+                    @store_global (%64, %70) (wrmask=xyzw, access=istream-pan, align_mul=4, align_offset=0)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %71 = load_const (0x00000004)
+    32    %72 = iand %58, %71 (0x4)
+    32    %73 = load_const (0x00000000)
+    1     %74 = ine %72, %73 (0x0)
+                // succs: b4 b5
+    if %74 {
+        block b4:   // preds: b3
+        32    %75 = deref_var &vs_out_tmp#0 (function_temp vec4)
+        32x4  %76 = @load_deref (%75) (access=none)
+        32    %77 = @load_idvs_output_buf_index_pan
+        32    %78 = load_const (0x3d000000 = 0.031250 = 1023410176)
+        32x2  %79 = @lea_buf_pan (%78 (0x3d000000), %77)
+        64    %80 = pack_64_2x32 %79
+        64    %81 = load_const (0x0000000000000000)
+        64    %82 = iadd %80, %81 (0x0)
+                    @store_global (%76, %82) (wrmask=xyzw, access=estream-pan, align_mul=4, align_offset=0)
+                    // succs: b6
+    } else {
+        block b5:  // preds: b3, succs: b6
+    }
+    block b6:  // preds: b4 b5, succs: b7
+    block b7:
 }
 ";
 }
