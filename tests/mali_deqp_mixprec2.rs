@@ -47,8 +47,21 @@ mod mali_ref;
 /// value stay fp32 in a mediump shader (nir_fs.rs `hp32_op` takes `Fsqrt`
 /// and `Ffract`; `sqrt` is every lane's `FRSQ.f32`, then every lane's
 /// `FRCP.f32`), narrowed once at the mediump colour.
-const LOWERED: &[&str] =
-    &["hp_fract", "hp_length_vec2", "hp_mat2_add", "hp_out_param", "hp_sqrt_vec3", "rnd_sconv36", "seq_side"];
+/// `struct_nested` since lower-mixprec2-g1 (plan #377, mixprec2 G1): the
+/// fp32 sum of an int's float and two mediump uniforms widened
+/// (`F16_TO_F32`, the subtraction's negation a modifier at fp32), narrowed
+/// at the mediump local's store, beside the fp16 lanes of the converted
+/// varying (nir_fs.rs `int_sum_colour16`, `int_sum_order`, `fuse16_lanes`).
+const LOWERED: &[&str] = &[
+    "hp_fract",
+    "hp_length_vec2",
+    "hp_mat2_add",
+    "hp_out_param",
+    "hp_sqrt_vec3",
+    "rnd_sconv36",
+    "seq_side",
+    "struct_nested",
+];
 
 /// The references that compile with other words than Mesa's (hazards).
 const DIFFERS: &[&str] = &[];
@@ -58,7 +71,6 @@ const REFUSED: &[(&str, &str)] = &[
     /* past their replaced stores (M2-1): the last store's own forms */
     ("rnd_swz4", OPERAND),
     ("rnd_tex140", FRAGCOLOR),
-    ("struct_nested", MIX),
 ];
 
 const MIX: &str = "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
@@ -157,7 +169,6 @@ fn seq_side() {
 /// - s[1].b[1].a`, an int uniform converted plus two mediump float uniforms
 ///   Mesa widens (`F16_TO_F32 r, u.wN.h0`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn struct_nested() {
     mali_ref::assert_matches("deqp_mixprec2_struct_nested");
 }

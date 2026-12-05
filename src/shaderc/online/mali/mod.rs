@@ -1874,6 +1874,18 @@ fn compile_stage<'s>(
             member
                 .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
                 .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
+        } else if nir_fs::int_sum_colour16(&f) {
+            /* a mediump shader's fp32 sum of an integer's float and widened
+             * fp16 uniforms, narrowed where a mediump variable takes it,
+             * beside fp16 lanes on varying lanes (deqp_mixprec2_struct_nested):
+             * the lanes converted as `nir_lower_mediump_io` does, then a
+             * highp shader's program */
+            let highp = |name: &str| fp32(name);
+            nir_fs::fuse16_lanes(&mut f);
+            nir_fs::int_sum_order(&mut f);
+            nir_fs::convert_inputs16(&mut f, matrix_inputs(m))
+                .and_then(|()| select::UboLayout::fs16(m, &f.nir, &highp))
+                .and_then(|ubo| nir_fs::select_highp(&mut p, &mut f, &ubo, scratch).map(|()| ubo))
         } else if nir_fs::loop16(&f) {
             /* a mediump shader's kept loop (docs/notes/mali-deqp-loops.md
              * section 10): a highp shader's blocks, its carried pairs two

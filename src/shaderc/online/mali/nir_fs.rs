@@ -4960,7 +4960,7 @@ impl<'s> Fs<'s> {
              * 1.00 shader ([`Fs::frag_coord16`], fp32 arithmetic too): the
              * pair graph's leaf ([`Leaf::Frag`]) */
             NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src } => {
-                self.fc32_float(src[0]) || self.int_float(src[0]) || self.hp32(src[0], 0)
+                self.fc32_float(src[0]) || self.int_float(src[0]) || self.hp32(src[0], 0) || self.int_sum(src[0])
             }
             NirNode { kind: Kind::Alu(_), bits: 16, width: 2, .. } => !self.prec.highp,
             _ => false,
@@ -5002,6 +5002,39 @@ impl<'s> Fs<'s> {
     /// conversion from an integer).
     fn int_float(&self, v: Val) -> bool {
         matches!(self.alu_of(v), Some((Alu::I2f | Alu::U2f, _))) && !self.prec.highp
+    }
+
+    /// `v` is an fp32 sum of a mediump shader over an integer's float and
+    /// fp16 uniforms' widenings (`f2f32`, negated or not): dEQP's
+    /// `float(s[0].c) + s[1].b[2].a - s[1].b[1].a` of a struct local, whose
+    /// float members lower_precision leaves fp32
+    /// (deqp_mixprec2_struct_nested, [`int_sum_colour16`]). `int` is
+    /// whether an integer's float was met.
+    fn int_sum32(&self, v: Val, depth: u8, int: &mut bool) -> bool {
+        let Val::Lane(n, _) = v else { return false };
+        if self.prec.highp || depth > 8 {
+            return false;
+        }
+        match self.nir.nodes[n as usize] {
+            NirNode { kind: Kind::Alu(Alu::I2f | Alu::U2f), bits: 32, .. } => {
+                *int = true;
+                true
+            }
+            NirNode { kind: Kind::Alu(Alu::F2f32), bits: 32, src: [Val::Lane(u, _), ..], .. } => {
+                matches!(self.nir.nodes[u as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })
+            }
+            NirNode { kind: Kind::Alu(Alu::Fneg), bits: 32, src: [x, ..], .. } => self.int_sum32(x, depth + 1, int),
+            NirNode { kind: Kind::Alu(Alu::Fadd), bits: 32, src: [x, y, _], .. } => {
+                self.int_sum32(x, depth + 1, int) && self.int_sum32(y, depth + 1, int)
+            }
+            _ => false,
+        }
+    }
+
+    /// [`Fs::int_sum32`] of a sum that met an integer's float.
+    fn int_sum(&self, v: Val) -> bool {
+        let mut int = false;
+        matches!(self.alu_of(v), Some((Alu::Fadd, _))) && self.int_sum32(v, 0, &mut int) && int
     }
 
     /// The `x` of the lanes `p + q` when they are `(x + d) + -d` or `(d +
@@ -9132,7 +9165,9 @@ fn walk_nodes(
                         /* and arithmetic of a highp varying's island
                          * ([`Fs::hp32_float`]; dEQP's `color.yz = res` of a
                          * highp `res`, deqp_fclane_op_pair_yz) */
-                        if write_mask & (1 << i) != 0 && (f.fc32_float(*t) || f.int_float(*t) || f.hp32(*t, 0)) {
+                        if write_mask & (1 << i) != 0
+                            && (f.fc32_float(*t) || f.int_float(*t) || f.hp32(*t, 0) || f.int_sum(*t))
+                        {
                             *t = f.narrow_stored(*t, at)?;
                         }
                     }
@@ -9543,10 +9578,22 @@ fn walk_nodes(
                 };
                 for (i, o) in out.iter_mut().enumerate().take(w) {
                     let (x, y) = (lane(vals, s[0], i), lane(vals, s[1], i));
-                    let ok = |v: Val| {
-                        f.fp32_lane(v) || f.select32(v) || f.is_f16(v) || matches!(v, Val::Const(_)) || raw(f, v)
+                    let u16 = |f: &Fs<'_>, v: Val| matches!(v, Val::Lane(n, _) if matches!(f.nir.nodes[n as usize], NirNode { kind: Kind::Uniform { .. }, bits: 16, .. }));
+                    /* an fp16 uniform's lane beside an integer's float or
+                     * a sum of one ([`Fs::int_sum32`]) */
+                    let intish = |f: &Fs<'_>, v: Val| {
+                        let mut int = false;
+                        f.int_sum32(v, 0, &mut int) && int
                     };
-                    if !ok(x) || !ok(y) {
+                    let ok = |v: Val, o: Val| {
+                        f.fp32_lane(v)
+                            || f.select32(v)
+                            || f.is_f16(v)
+                            || matches!(v, Val::Const(_))
+                            || raw(f, v)
+                            || (u16(f, v) && intish(f, o))
+                    };
+                    if !ok(x, y) || !ok(y, x) {
                         return Err(MaliError::MixedPrecision);
                     }
                     /* a product by a constant -0.0 (a folded constant
@@ -9589,6 +9636,26 @@ fn walk_nodes(
                         *o = f.bool_product(x, y, at)?;
                         continue;
                     }
+                    /* an fp16 uniform's lane, or its negation (the walk's
+                     * `a - u` is `fadd(a, fneg(u))`), is widened first and
+                     * the negation taken at fp32, a source modifier of the
+                     * sum (deqp_mixprec2_struct_nested's `F16_TO_F32 r3,
+                     * u2.w1.h0`, then `FADD.f32 r1, r1^, r3^.neg`) */
+                    let neg_u16 = |f: &Fs<'_>, v: Val| match f.alu_of(v) {
+                        Some((Alu::Fneg, [u, ..])) if f.is_f16(v) && u16(f, u) => Some(u),
+                        _ => None,
+                    };
+                    let wide = |f: &mut Fs<'_>, v: Val| -> Result<Val, MaliError> {
+                        if u16(f, v) {
+                            f.widen_any(v, at)
+                        } else if let Some(u) = neg_u16(f, v) {
+                            let w = f.widen_any(u, at)?;
+                            f.op32(Alu::Fneg, [w, Val::Undef, Val::Undef], at)
+                        } else {
+                            Ok(v)
+                        }
+                    };
+                    let (x, y) = if intish(f, x) || intish(f, y) { (wide(f, x)?, wide(f, y)?) } else { (x, y) };
                     *o = match (pz(x), pz(y)) {
                         (Val::Const(p), Val::Const(q)) if op == Alu::Fmul && (p == 0 || q == 0) => Val::Const(0),
                         (p, q) => f.op32(op, [p, q, Val::Undef], at)?,
@@ -20385,6 +20452,54 @@ pub fn fuse16(f: &mut Fs<'_>) {
     if !array_look_ups(f) {
         return;
     }
+    fuse16_lanes(f);
+}
+
+/// The order of an [`int_sum_colour16`] shader: the widenings of its fp16
+/// uniforms (`f2f32`) stand first, in the uniforms' order. A struct
+/// member is not lowered (lower_precision.cpp:1029-1031), so a mediump
+/// uniform stored to one is widened at that store, ahead of the colour's
+/// arithmetic; the pressure scheduler then places them
+/// (deqp_mixprec2_struct_nested: `F16_TO_F32 r1, u3.w0.h0` first).
+pub fn int_sum_order(f: &mut Fs<'_>) {
+    let widening = |f: &Fs<'_>, id: u16| match f.nir.nodes[id as usize] {
+        NirNode { kind: Kind::Alu(Alu::F2f32), bits: 32, src: [Val::Lane(u, _), ..], .. } => {
+            match f.nir.nodes[u as usize] {
+                NirNode { kind: Kind::Uniform { dword, .. }, bits: 16, .. } => Some(dword),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let len = f.nir.len;
+    let mut first = [(0u16, 0u16); 8];
+    let mut nfirst = 0;
+    let mut rest = 0;
+    for k in 0..len {
+        let id = f.nir.order[k];
+        match widening(f, id) {
+            Some(d) if nfirst < first.len() => {
+                first[nfirst] = (d, id);
+                nfirst += 1;
+            }
+            _ => {
+                f.nir.order[rest] = id;
+                rest += 1;
+            }
+        }
+    }
+    first[..nfirst].sort_unstable();
+    f.nir.order.copy_within(0..rest, nfirst);
+    for (k, &(_, id)) in first[..nfirst].iter().enumerate() {
+        f.nir.order[k] = id;
+    }
+}
+
+/// [`fuse16`]'s fusion on every one-lane fp16 sum of a product read once,
+/// whatever the route (an [`int_sum_colour16`] shader's `w + w + w`, the
+/// walk's `w * 2.0 + w`: deqp_mixprec2_struct_nested's `FMA.v2f16 r2,
+/// r2^.h11, 0x40000000.h11, r2^.h11`).
+pub fn fuse16_lanes(f: &mut Fs<'_>) {
     for x in 0..f.nir.n {
         let NirNode { kind: Kind::Alu(Alu::Fadd), src, bits: 16, width: 1 } = f.nir.nodes[x] else { continue };
         for s in 0..2 {
@@ -20660,6 +20775,51 @@ pub fn bool_colour(f: &Fs<'_>) -> bool {
         && f.discards == 0
         && f.nir.nifs == 0
         && f.nir.nloops == 0
+}
+
+/// The mediump shader `f` stores to a mediump variable an fp32 sum of an
+/// integer's float and fp16 uniforms widened (`F16_TO_F32 r, uN.wM.h0`,
+/// [`Fs::widen_any`]), narrowed at the store ([`Fs::narrow_stored`]),
+/// beside fp16 lanes of one-lane operations on varying lanes: dEQP's
+/// `float(s[0].c) + s[1].b[2].a - s[1].b[1].a` of a struct local
+/// (deqp_mixprec2_struct_nested, deqp_mixcol_int_uniform_struct: the
+/// `S32_TO_F32`, two `FADD.f32` and `FADD.f32 r1.h0` beside `FMA.v2f16` of
+/// the varying's converted lanes). Mesa loads the varying at fp32 and
+/// converts the lanes the fp16 operations read (`nir_lower_mediump_io`,
+/// [`convert_inputs16`]); the program is a highp shader's over them
+/// ([`select_highp`]). No look-up, branch, loop or discard.
+pub fn int_sum_colour16(f: &Fs<'_>) -> bool {
+    if f.prec.highp || f.nlook != 0 || f.discards != 0 || f.nir.nifs != 0 || f.nir.nloops != 0 {
+        return false;
+    }
+    let Some(c) = f.colour else { return false };
+    let node = |v: Val| match v {
+        Val::Lane(n, _) => Some(f.nir.nodes[n as usize]),
+        _ => None,
+    };
+    let sum32 = |v: Val| {
+        matches!(node(v), Some(NirNode { kind: Kind::Alu(Alu::F2f16), bits: 16, width: 1, src })
+        if matches!(f.alu_of(src[0]), Some((Alu::Fadd, _))) && f.fp32_lane(src[0]))
+    };
+    let lane16 = |v: Val| matches!(node(v), Some(NirNode { kind: Kind::Alu(op), bits: 16, .. }) if !op.is_int());
+    if !c.iter().all(|&v| matches!(v, Val::Const(_)) || lane16(v)) || !c.iter().any(|&v| sum32(v)) {
+        return false;
+    }
+    let live = |k: usize| f.live[k / 64] >> (k % 64) & 1 != 0;
+    (0..f.nir.n).filter(|&k| live(k)).all(|k| match f.nir.nodes[k] {
+        NirNode { kind: Kind::Preload { .. } | Kind::Uniform { .. }, .. } => true,
+        NirNode { kind: Kind::Input { loc, .. }, bits: 32, .. } => (loc as usize) < MAX_VARYINGS,
+        NirNode { kind: Kind::Alu(op), bits: 32, src, .. } => {
+            op.is_int()
+                || matches!(op, Alu::I2f | Alu::U2f | Alu::Fadd | Alu::Fneg)
+                || (op == Alu::F2f32
+                    && matches!(node(src[0]), Some(NirNode { kind: Kind::Uniform { .. }, bits: 16, .. })))
+        }
+        NirNode { kind: Kind::Alu(op), bits: 16, .. } => {
+            matches!(op, Alu::F2f16 | Alu::Fadd | Alu::Fmul | Alu::Ffma | Alu::Fneg)
+        }
+        _ => false,
+    })
 }
 
 /// The mediump shader `f` computes its colour from integers: the operator
