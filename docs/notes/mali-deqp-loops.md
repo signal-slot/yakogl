@@ -1782,3 +1782,95 @@ No other reference moved: every `deqp_*` and every other
 - The NaN rule takes a lane only when its store reads an array element.
   A body updating a float from the array and from something else in one
   store would take NaN for both; no reference has one.
+
+## 16. Undefined lanes of a local a kept loop carries (lower-loopundef, at 87be7d27)
+
+**Shape.** `indexing.vector_subscript.vecN_dynamic_loop_subscript_write_*`:
+an uninitialised mediump `tmp` written at the counter of a loop with a
+run-time bound, `tmp[i] = coords.x`, then read after it. Mesa keeps the
+loop. The lanes of `tmp` enter it undefined. References:
+`tools/mali/testdata/deqp_loops_undef_*` (ref-loopundef), and the same
+programs as `deqp_idxloc_fs_vec2_dl_static` and
+`deqp_loops2_fs_idx_vec_{direct_w,w_direct}`. The first refusal was
+`LoopForm` in `walk_kept_loop` (fragment) and `LoopVertex` in
+`vs_kept_begin` (vertex): no value reaches the header for those lanes.
+
+**What Mesa does.**
+
+1. The header phi of an undefined lane takes an `undef`.
+   `nir_lower_undef_to_zero` makes it 0. The pair's start is the zero word,
+   `IADD_IMM.i32 r1, 0x0, #0x0` in the pre-header.
+2. The store is one `bcsel` per lane on the 32-bit mask of `i == c`
+   (`ICMP_OR.u32.eq.m1`).
+3. `nir_opt_vectorize` pairs two lanes' selects. The condition of the pair
+   is the `vec2` of the two masks (`MKVEC.v2i16 r3, r3^.h0, r4^.h0`). The
+   pair is one select of the whole phi word: `MUX.v2i16 r1, r1^, r0.h00,
+   r3^`.
+
+**Lowering (fragment, nir_fs.rs).**
+
+1. `walk_kept_loop`: a lane the body stores that holds `Val::Undef` before
+   the loop, and that the body does not declare, starts as the constant 0.
+   A pair whose two lanes are such zeros takes the 32-bit zero word as its
+   phi's source; it gets no `vec2` of constants.
+2. `walk_nodes`, the mediump `Bcsel` arm: in a kept loop, a select on a
+   32-bit mask (`Fs::mask_lane`) whose two sides are fp16 is a 16-bit
+   select. Before, no arm took this form, so the walk refused it as
+   `Arithmetic`.
+3. `vectorize16`: `phi_store` is an fp16 select whose mask is a 32-bit
+   `Icmp` and whose second side is a lane of a 16-bit `vec2` phi. Two such
+   selects whose other sources pair are one select. Their masks become a
+   new `Vec2` node right before the pair. The pairing needs the later
+   mask to stand before the earlier select.
+4. `src32`: a `Val::Pair` of a 16-bit `vec2` phi is its word. In
+   `select_highp`, a `Vec2`'s 32-bit `Icmp` sources are their low halves
+   (`.h0`).
+
+The read-side twin needs only step 2: `deqp_loops2_fs_idx_vec_direct_w`,
+`res += coords[i]` in the kept loop.
+
+**Results** (`tests/mali_deqp_loopundef.rs`):
+
+| Reference | State |
+|---|---|
+| `deqp_loops_undef_vec2_direct_fs` | Mesa's words with the cap's (`CapEdit`) |
+| `deqp_idxloc_fs_vec2_dl_static` | the same program, the same edits |
+| `deqp_loops2_fs_idx_vec_direct_w` | Mesa's words with the cap's |
+| `deqp_loops_undef_vec4_comp_fs` | compiles, differs |
+| `deqp_loops2_fs_idx_vec_w_direct` | compiles, differs |
+| `deqp_loops_undef_vec3_dldl_fs` | `LoopMediump` (second kept loop, S6) |
+| `deqp_loops_fs_vec_dyn` | moved from `LoopForm` to `LoopMediump` (the same) |
+| `deqp_loops2_fs_idx_vec_w_dynsub` | moved from `LoopForm` to `Arithmetic` |
+| `deqp_loops_undef_{vec2_comp,vec4_direct,vec4_dldl}_vs` | `LoopVertex` |
+
+In the cap's edits, the counter's three words follow the pre-header's start
+and take `.reconverge`. The head test reads `rs^`. Every register after the
+counter's moves up by one, and the back branch's offset grows by two.
+
+The two `vec4` programs that differ are each pair's words with the cap's.
+Mesa's program puts the `z`/`w` pair first: its two compares, its `MKVEC`
+and then its `MUX` stand before the `x`/`y` pair's. Ours puts the pairs the
+other way round. Within a pair, the compares stand in the same order
+(`c + 1` first) on both sides. This was not traced further. It may be
+`nir_opt_vectorize`'s placement of the combined select, or the pre-RA
+scheduler.
+
+`tools/mali/corpus-verdicts.txt` and the glmark2 fixture did not move.
+`dynidx_loop.frag` keeps its `Arithmetic` verdict.
+
+**Left.**
+
+- **Vertex.** `vs_kept_begin` can carry the undefined lanes as zero pairs.
+  A patch was tried and then dropped. The vertex walk's store is a 32-bit
+  `Bcsel` of the widened lanes (`F2f32` of the coordinate and of the phi
+  lane). The latch's `vs_is_f16` then refuses it (nir.rs `vs_kept_end`).
+  Mesa has the fragment form: `MKVEC.v2i16` of the masks and
+  `MUX.v2i16 r2, r2^, r0.h00, r6^`. Three steps are needed:
+  1. A 16-bit select on the fp16 sides.
+  2. The pairing of the two lanes' selects with the `vec2` of their masks.
+  3. Its selection in the vertex program, which `vs_latch_vec16` and
+     select.rs do not have today.
+- **The `vec4` pair order** above.
+- **The `static_subscript` and `dynamic_subscript` reads** have no
+  reference yet: ref-loopundef counted about 20 of the generator's 36
+  cases.
