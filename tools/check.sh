@@ -3005,6 +3005,13 @@ step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_texslot_ma
 # sampler overrides the texture; no back end reads it yet).
 step "test    host-test,gpu-powervr,shaderc-online (tests/gl_srgb_decode_state.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_srgb_decode_state
+# A sampler object's MIN_LOD and MAX_LOD on the PowerVR's native 3D texture
+# (family pvr-sampler-3d-lod, dEQP-GLES3 samplers.*_tex_3d.diff_{min,max}_lod):
+# the descriptor takes the bind's range, not the copy's view of the texture's.
+# Every #[test] of the file must pass (tests_as_declared).
+tests_row pvr_sampler_3d_lod
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_sampler_3d_lod.rs, every declared test)" \
+  knobs_file_tests pvr_sampler_3d_lod "host-test,gpu-powervr,shaderc-online"
 scope v3d
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_more_clears.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_more_clears

@@ -7332,18 +7332,26 @@ fn build_tex_desc_lod(w: &mut [u32], t: &GlesTextureBind, warned: &mut u32, lod:
          * sampler clamps the LOD to MIN_LOD and MAX_LOD -- what a Vulkan
          * view of an image whose level 0 is that level, with a sampler of
          * that minLod and maxLod, packs (baselevel 0). A bind no copy has
-         * recorded (a test's) is described as the bind says. */
+         * recorded (a test's) is described as the bind says.
+         *
+         * MIN_LOD and MAX_LOD are the bind's when the draw set them
+         * (`lod_set`; gl::draw `set_lod_range`): the sampler object's when
+         * one is bound to the unit, else the texture's (ES 3.0.6 3.8.2). The
+         * view records the texture's own, which a sampler object overrides
+         * (dEQP-GLES3 samplers.*_tex_3d.diff_{min,max}_lod). A bind without
+         * them (a test's) takes the view's. */
         let view = crate::gl::native_vol::bound_view(t.base_gpu);
         let mut vt = *t;
+        let bind_lod = if t.lod_set != 0 { Some(t.lod_range()) } else { None };
         /* without a recorded copy, the bind's own MIN_LOD and MAX_LOD */
-        let mut lod = Some((lod.min_lod, lod.max_lod));
+        let mut lod = bind_lod.or(Some((lod.min_lod, lod.max_lod)));
         if let Some(v) = view {
             (vt.width, vt.height, vt.layers) = (v.extent.0, v.extent.1, v.extent.2.min(u32::from(u16::MAX)) as u16);
             /* a format that walks no chain (`levels` 1 above) stays one */
             let single_format = levels == 1 && t.mip_filter != 0 && t.mip_levels > 1;
             (vt.mip_filter, vt.mip_levels) = if single_format { (0, 1) } else { (v.mip_filter, v.levels as u8) };
             levels = if vt.mip_filter != 0 && vt.mip_levels > 1 { u32::from(vt.mip_levels) } else { 1 };
-            lod = Some((v.min_lod, v.max_lod));
+            lod = bind_lod.or(Some((v.min_lod, v.max_lod)));
         }
         let t = &vt;
         let iw0 = tex_image_word0(fmt, csb::ROGUE_TEXSTATE_TEXTYPE_3D, t.width, t.height);
