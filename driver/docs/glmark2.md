@@ -108,6 +108,17 @@ the results are in `tools/cts/RESULTS.md`):
   The run's verdict (`board_finish`) is a fail when a scene failed or the
   score is 0; an unsupported scene does not fail it (see the criterion
   above).
+- A scene whose set-up logged a failed shader compile or program link
+  (glmark2's `Error: Failed to add vertex shader`, `... fragment shader`,
+  `Failed to link program`, from `Scene::load_shaders_from_strings`,
+  `scene.cpp:313-339`) fails, like a set-up that returned false: its result
+  is `Set up failed`, it draws no frame and is left out of the score. Most
+  scenes stop their set-up there themselves; terrain goes on and draws
+  with the program that did not link, and glmark2 then reads its mesh's
+  attribute locations, never set, at address 0 (#11424). The sample
+  (`after_scene_setup` in `main.cpp`) and the host harness
+  (`tools/hostharness/glmark2/host_main.cpp`) apply the rule to the same
+  lines. A scene that builds all its shaders is not touched by it.
 - The printed per-scene FPS is `ceil(1 / average frame time)`
   (`main-loop.cpp:178`), which rounds the other way from the score's
   truncation.
@@ -193,6 +204,15 @@ glmark2-list: why 12: fragment shader: a fragment shader texture look-up beside 
 glmark2-list: why 20: vertex shader: control flow (if, a loop, a return before the end) is not low..
 glmark2-list: why 21: fragment shader: a fragment shader operand of a form or in a place no refere..
 ```
+
+That image drew terrain after its fragment shaders were refused and read
+address 0 in glmark2's `Mesh::render_vbo` ("The score", above). With the
+rule of #11424 terrain ends `failed fragment` and the run goes on to entry
+32: on the host harness's Mali build terrain now ends `failed` (exit 3, no
+frame) where it ended with signal 11. On a board the rule has run once, a
+development run on the NanoPC-T6 (a jump from Linux, 2026-11-24, #11424):
+entries 0 to 32 were listed and the score line printed. No run booted from
+a board's storage has it yet.
 
 - The score line ends at the list's size; the window, whether it was shown,
   the GPU resets and the GL errors recorded follow on a line of their own.
