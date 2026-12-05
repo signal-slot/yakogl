@@ -330,8 +330,8 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       opt_dead_write_vars.rs, opt_find_array_copies.rs and
       lower_var_copies.rs: transcribed from src/compiler/nir/nir_deref.c,
       nir_deref.h, src/compiler/glsl_types.h, nir_builder.h (the deref
-      builders), nir_opt_copy_prop_vars.c, nir.c (nir_scalar_chase_movs),
-      nir_builder.c (nir_vec_scalars), nir_opt_dead_write_vars.c,
+      builders), nir_opt_copy_prop_vars.c, nir_builder.c
+      (nir_vec_scalars), nir_opt_dead_write_vars.c,
       nir_opt_find_array_copies.c and nir_lower_var_copies.c. Copyright
       (C) 2009, 2014, 2016, 2018 Intel Corporation; Copyright (C)
       2014-2015 Broadcom (nir_builder.h, nir_builder.c); Apache-2.0 AND
