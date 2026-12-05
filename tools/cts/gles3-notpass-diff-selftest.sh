@@ -8,12 +8,13 @@
 # written to $TMPDIR (default: a mktemp directory): the output compared
 # exactly (totals, family table, --cases lists), --rows with --tree, bad
 # input (exit 2), and the git:<rev>:<path> form and the totals of the current
-# docs/es3/am62p-gles3-notpass.tsv against grep -c per outcome.
+# fixture slice (testdata/gles3-notpass-diff) against grep -c per outcome.
 set -u
 
 HERE=$(dirname "$0")
 TOOL=$HERE/gles3-notpass-diff.py
-REAL=$HERE/../../docs/es3/am62p-gles3-notpass.tsv
+FX=$HERE/testdata/gles3-notpass-diff
+REAL=$FX/am62p-gles3-notpass.tsv   # a fixture slice of the real list, not today's file
 fail=0
 pass=0
 ok()  { printf '  ok    %s\n' "$1"; pass=$((pass + 1)); }
@@ -133,9 +134,9 @@ python3 "$TOOL" git:HEAD "$WORK/new.tsv" --mustpass "$WORK/must.txt" >/dev/null 
 
 # The current TSV: totals against grep -c, and the git: form (HEAD's copy of
 # the same file against the working copy: nothing differs when it is clean).
-out=$(python3 "$TOOL" "$REAL" "$REAL")
+out=$(python3 "$TOOL" "$REAL" "$REAL" --mustpass "$FX/mustpass.txt")
 rc=$?
-must=$(grep -c . "$HERE/gles3-mustpass.txt")
+must=$(grep -c . "$FX/mustpass.txt")
 np=0
 okall=1
 for o in Fail NotSupported QualityWarning NoResult; do
@@ -150,9 +151,9 @@ want=$(printf '%-15s %8d %8d %+8d' Pass $((must - np)) $((must - np)) 0)
 [ "$line" = "$want" ] || { okall=0; bad "totals Pass: '$line' want '$want'"; }
 [ "$rc" = 0 ] && [ "$okall" = 1 ] && ok "current TSV totals match grep -c"
 
-if git -C "$HERE" cat-file -e HEAD:docs/es3/am62p-gles3-notpass.tsv 2>/dev/null \
-   && git -C "$HERE" diff --quiet HEAD -- ../../docs/es3/am62p-gles3-notpass.tsv; then
-  git_out=$(python3 "$TOOL" git:HEAD:docs/es3/am62p-gles3-notpass.tsv "$REAL")
+if git -C "$HERE" cat-file -e HEAD:tools/cts/testdata/gles3-notpass-diff/am62p-gles3-notpass.tsv 2>/dev/null \
+   && git -C "$HERE" diff --quiet HEAD -- testdata/gles3-notpass-diff/am62p-gles3-notpass.tsv; then
+  git_out=$(python3 "$TOOL" git:HEAD:tools/cts/testdata/gles3-notpass-diff/am62p-gles3-notpass.tsv "$REAL" --mustpass "$FX/mustpass.txt")
   [ "$git_out" = "$out" ] && ok "git:HEAD:<path> reads the same file" || bad "git:HEAD:<path> differs"
 else
   ok "git:<rev>:<path> check skipped (TSV not in a clean HEAD)"

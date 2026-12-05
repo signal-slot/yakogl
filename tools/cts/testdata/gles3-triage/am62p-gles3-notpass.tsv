@@ -1,0 +1,277 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# dEQP-GLES3 on the TI AM62P (Verdin, PowerVR): every mustpass case
+# (tools/cts/gles3-mustpass.txt) whose result is not Pass. One case per line, tab separated:
+# <outcome> <case> <first message line>. NoResult: the case never ran
+# (no status in any source). Written by gles3-notpass.py --splice; the build and
+# the run date per row range of tools/cts/am62p-gles3-tree.txt (counted from 0):
+# rows 0-0: build 5b557b96, run 2026-12-04
+# rows 1-4: build ab961f4e, run 2026-12-03
+# rows 5-6: build 5b557b96, run 2026-12-04
+# rows 7-9: build ab961f4e, run 2026-12-03
+# rows 10-10: build 5b557b96, run 2026-12-04
+# rows 11-19: build b25997e4, run 2026-11-27
+# rows 20-20: build ab961f4e, run 2026-12-03
+# rows 21-38: build 5b557b96, run 2026-12-04
+# rows 39-39: build b25997e4, run 2026-11-28
+# rows 40-40: build df957890, run 2026-12-01
+# rows 41-41: build 5b557b96, run 2026-12-04
+# rows 42-45: build b25997e4, run 2026-11-28
+# 4th column: the cause family (docs/es3-cts-failures.md, 'AM62P failures by cause
+# family'); 'legit-notsupported-*' is a NotSupported that ES 3.0 allows.
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_common.common_advanced_blend_eq_buffer_advanced_blend_eq	Extension GL_KHR_blend_equation_advanced not supported at es3fDrawBuffersIndexedTests.cpp:1245	legit-notsupported-draw-buffers-indexed
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.overwrite_indexed.common_blend_func_buffer_separate_blend_func	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1248	legit-notsupported-draw-buffers-indexed
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_implementation_draw_buffers.4	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1470	legit-notsupported-draw-buffers-indexed
+NotSupported	dEQP-GLES3.functional.draw_buffers_indexed.random.max_required_draw_buffers.9	Extension GL_EXT_draw_buffers_indexed not supported at es3fDrawBuffersIndexedTests.cpp:1426	legit-notsupported-draw-buffers-indexed
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.r32f_to_rg16f	Format not supported	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rg32f_to_rg32f	Format not supported	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgb5_a1_to_rg32f	Format not supported	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fbo.blit.conversion.rgba32f_to_srgb8_alpha8	Format not supported	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fbo.blit.default_framebuffer.rg32f	Format not supported	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fbo.color.clear.rg32f	Format not supported	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fbo.color.tex3d.rgba32f	Format not supported	legit-notsupported-color-buffer-float
+Fail	dEQP-GLES3.functional.fbo.msaa.2_samples.depth32f_stencil8	Image comparison failed	pvr-msaa-ds-resolve-blit
+NotSupported	dEQP-GLES3.functional.fbo.msaa.8_samples.r11f_g11f_b10f	Format not supported	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fbo.render.recreate_color.tex2d_r32f_depth_stencil_rbo_depth24_stencil8	Format not supported, requires GL_EXT_color_buffer_float	legit-notsupported-color-buffer-float
+Fail	dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_float	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC7-srgb
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.r32f_highp_vec2	Unsupported attachment format	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rg32f_highp_vec3	Unsupported attachment format	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fragment_out.array.float.rgba32f_highp_vec4	Unsupported attachment format	legit-notsupported-color-buffer-float
+Fail	dEQP-GLES3.functional.fragment_out.array.int.rgba16i_lowp_int	Image comparison failed	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rg32ui_lowp_uvec2	Image comparison failed	pvr-int-outputs-past-4-regs
+Fail	dEQP-GLES3.functional.fragment_out.array.uint.rgba32ui_lowp_uvec3	Image comparison failed	pvr-int-outputs-past-4-regs
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.r32f_lowp_vec4	Unsupported attachment format	legit-notsupported-color-buffer-float
+NotSupported	dEQP-GLES3.functional.fragment_out.basic.float.rgba32f_mediump_float	Unsupported attachment format	legit-notsupported-color-buffer-float
+Fail	dEQP-GLES3.functional.fragment_out.random.24	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.fragment_out.random.27	glDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810	RC14-mrt
+Fail	dEQP-GLES3.functional.fragment_out.random.43	Image comparison failed	pvr-int-mix-past-4-regs
+NotSupported	dEQP-GLES3.functional.fragment_out.random.75	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+NotSupported	dEQP-GLES3.functional.fragment_out.random.8	Framebuffer not supported: '' at es3fFragmentOutputTests.cpp:290	legit-notsupported-pvr-output-budget
+Fail	dEQP-GLES3.functional.fragment_out.random.9	Image comparison failed	pvr-int-mix-past-4-regs
+NotSupported	dEQP-GLES3.functional.multisample.default_framebuffer.constancy_alpha_to_coverage	No multisample buffers	legit-notsupported-default-fb-msaa
+NotSupported	dEQP-GLES3.functional.multisample.fbo_8_samples.proportionality_sample_coverage	Maximum sample count returned by glGetInternalformativ() for GL_RGBA8 is only 4	legit-notsupported-samples-above-4
+Fail	dEQP-GLES3.functional.samplers.single_tex_3d.diff_max_lod	Fail	uninvestigated-samplers-3d-lod
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.matrixcompmult.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.outerproduct.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.highp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.lowp_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_fragment.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat2x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x2	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat3x4	Shader output 0 is outside acceptable range	RC16-resourceerror-image7
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x2	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.builtin_functions.precision.transpose.mediump_vertex.mat4x3	Shader output 0 is outside acceptable range	pvr-draw-targets-3
+Fail	dEQP-GLES3.functional.shaders.qualification_order.variables.valid.storage_precision	Image comparison failed	pvr-uvsw-repeat-over-constants
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x6_srgb	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x5	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.8x8_srgb	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.8x6	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.5x4	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.6x5	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.5x4_srgb	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.8x6	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.8x5_srgb	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.weight_grid.6x6	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.compressed.astc.weight_ise.5x5_srgb	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_linear_mipmap_nearest	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75	legit-notsupported-srgb-r8-rg8
+NotSupported	dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_linear_mipmap_linear	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75	legit-notsupported-srgb-r8-rg8
+NotSupported	dEQP-GLES3.functional.texture.format.sized.2d_array.srgb_rg8_npot	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78	legit-notsupported-srgb-r8-rg8
+Fail	dEQP-GLES3.functional.texture.mipmap.2d.min_lod.nearest_nearest	Image verification failed	gl-base-level-lod-not-applied
+Fail	dEQP-GLES3.functional.texture.mipmap.3d.basic.nearest_linear_clamp	Image verification failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.mipmap.3d.min_lod.linear_nearest	Image verification failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.shadow.2d.linear_mipmap_linear.equal_depth_component16	Image verification failed	pvr-shadow-gather-sampler-words
+Fail	dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_linear.greater_or_equal_depth_component32f	Image verification failed	pvr-shadow-gather-sampler-words
+Fail	dEQP-GLES3.functional.texture.shadow.2d.nearest_mipmap_nearest.not_equal_depth24_stencil8	Image verification failed	pvr-shadow-gather-sampler-words
+Fail	dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_linear.greater_depth_component16	Image verification failed	pvr-2darray-stacked-default
+Fail	dEQP-GLES3.functional.texture.shadow.2d_array.linear_mipmap_nearest.less_depth_component32f	Image verification failed	pvr-2darray-stacked-default
+Fail	dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_linear.equal_depth24_stencil8	Image verification failed	pvr-2darray-stacked-default
+Fail	dEQP-GLES3.functional.texture.shadow.2d_array.nearest_mipmap_nearest.greater_or_equal_depth_component16	Image verification failed	pvr-2darray-stacked-default
+Fail	dEQP-GLES3.functional.texture.shadow.cube.linear_mipmap_linear.less_or_equal_depth_component32f	Image verification failed	pvr-shadow-gather-sampler-words
+Fail	dEQP-GLES3.functional.texture.specification.basic_teximage3d.r16i_2d_array	Image comparison failed	gl-npot-2darray-levels
+Fail	dEQP-GLES3.functional.texture.specification.basic_teximage3d.rg8i_2d_array	Image comparison failed	gl-npot-2darray-levels
+Fail	dEQP-GLES3.functional.texture.specification.basic_teximage3d.rgba16i_2d_array	Image comparison failed	gl-npot-2darray-levels
+Fail	dEQP-GLES3.functional.texture.specification.basic_texsubimage3d.r8i_3d	Image comparison failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.specification.basic_texsubimage3d.rgb8ui_3d	Image comparison failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.specification.texstorage3d.format.r32i_3d	Image comparison failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.specification.texstorage3d.format.rgb16i_2d_array	Image comparison failed	gl-npot-2darray-levels
+Fail	dEQP-GLES3.functional.texture.specification.texstorage3d.format.rgba8ui_3d	Image comparison failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.units.2_units.only_3d.7	Image comparison failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.units.8_units.only_3d.1	Image comparison failed	pvr-3d-slice-grid-default
+Fail	dEQP-GLES3.functional.texture.vertex.3d.filtering.linear_mipmap_nearest_nearest_mirror	Image comparison failed	RC15-3d
+Fail	dEQP-GLES3.functional.texture.vertex.3d.wrap.clamp_repeat_repeat	Image comparison failed	RC15-3d
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x10.clamp_mirror_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x10.repeat_mirror_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x10_srgb.mirror_repeat_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x5.clamp_repeat_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x5.repeat_repeat_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x5_srgb.mirror_repeat_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x6.mirror_clamp_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.clamp_clamp_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x6_srgb.repeat_clamp_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x8.mirror_clamp_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.clamp_mirror_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_10x8_srgb.repeat_mirror_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_12x10.mirror_mirror_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.clamp_mirror_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_12x10_srgb.repeat_repeat_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_12x12.mirror_repeat_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.clamp_repeat_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_12x12_srgb.repeat_repeat_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_4x4.repeat_clamp_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_4x4_srgb.mirror_clamp_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_5x4.clamp_clamp_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_5x4.repeat_clamp_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_5x4_srgb.mirror_mirror_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_5x5.clamp_mirror_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_5x5.repeat_mirror_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_5x5_srgb.mirror_mirror_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_6x5.clamp_repeat_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_6x5.repeat_repeat_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_6x5_srgb.mirror_repeat_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_6x6.clamp_repeat_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.clamp_clamp_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_6x6_srgb.repeat_clamp_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x5.mirror_clamp_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.clamp_clamp_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x5_srgb.repeat_mirror_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x6.mirror_mirror_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.clamp_mirror_nearest_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x6_srgb.repeat_mirror_nearest_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x8.mirror_repeat_linear_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.clamp_repeat_linear_not_divisible	ASTC not supported	legit-notsupported-astc
+NotSupported	dEQP-GLES3.functional.texture.wrap.astc_8x8_srgb.repeat_repeat_nearest_divisible	ASTC not supported	legit-notsupported-astc
+Fail	dEQP-GLES3.functional.texture.wrap.etc2_eac_srgb8_alpha8.mirror_repeat_nearest_pot	Image verification failed	pvr-etc2-srgb8-alpha8-alpha-msb
