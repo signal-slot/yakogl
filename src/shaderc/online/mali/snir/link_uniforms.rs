@@ -20,9 +20,9 @@
 //! stage's table after its link, and the pipeline's own stage takes the
 //! other's in [`update_array_sizes`] (`pipeline::link_uniforms_sizes`).
 //!
-//! What ES 2 has not, and the type here cannot hold, is left out, each
-//! with Mesa's condition: arrays of arrays and of structures, the blocks,
-//! the atomic counters, the subroutines, the images, an initializer.
+//! What ES 2 has not is left out, each with Mesa's condition: arrays of
+//! arrays, the blocks, the atomic counters, the subroutines, the images,
+//! an initializer.
 
 use super::io_offset::as_const;
 use super::{mode, DerefType, InstrId, Kind, NirIntrinsic, PassError, Shader, TexSrcType, VarId};
@@ -110,10 +110,9 @@ fn array_use(sh: &Shader, deref: InstrId) -> R<Option<(VarId, InstrId, u32)>> {
     let Kind::Deref(ud) = sh.instr(u).kind else { unreachable!("the chain is derefs") };
     match ud.deref_type {
         DerefType::Array => {}
-        DerefType::Struct(_) => {
-            return refuse("a member of a uniform array of structures (the type here has no structure)")
-        }
-        /* neither an element nor a member (:513-561): nothing counted */
+        /* not an element (:513-561; a member, :556-559, ends the walk):
+         * nothing counted. A deref of an element of an array of
+         * structures has the element first, the member after it. */
         _ => return Ok(Some((vd.var, at, 0))),
     }
     let size = var.ty.array;
@@ -168,10 +167,13 @@ pub fn add_var_use_shader<'n>(sh: &Shader<'_, 'n>) -> R<UniformArrays<'n>> {
 /// `nir_lower_const_arrays_to_uniforms`, gl_nir_linker.c:4141-4144, which
 /// makes uniforms with one, is not modelled before this point).
 ///
+/// An array no stage references by element takes no element: Mesa makes
+/// its type an unsized array (`glsl_array_type` of length 0, :258-259),
+/// which the passes after it refuse.
+///
 /// Refused: the other stage's table not known while this stage does not
 /// reference an array up to its end (the other stage may, then Mesa keeps
-/// the size, or not); an array no stage references by element (Mesa gives
-/// it no element, an unsized array the type here cannot hold).
+/// the size, or not).
 pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[(&str, u32)]>) -> R<bool> {
     let mut progress = false;
     for v in (0..sh.num_vars()).map(VarId) {
@@ -194,12 +196,11 @@ pub fn update_array_sizes(sh: &mut Shader, own: &UniformArrays, other: Option<&[
         if max == size {
             continue;
         }
-        if max == 0 {
-            return refuse("a uniform array no stage references by element (update_array_sizes leaves it no element)");
-        }
         /* :242-266; `num_state_slots` is a built-in's, and no built-in
-         * uniform of ES 2 is an array */
-        sh.var_mut(v).ty.array = max;
+         * uniform of ES 2 is an array; a size of 0 is an unsized array */
+        let ty = &mut sh.var_mut(v).ty;
+        ty.array = max;
+        ty.unsized_array = max == 0;
         progress = true;
     }
     if progress {
@@ -317,6 +318,55 @@ impl main {{
             assert_eq!(r.map(|r| r.0), Ok(14));
         }
         assert_eq!(link("    32    %2 = load_const (0x0000000d = 0.000000)\n", None).1.map(|r| r.0), Ok(14));
+    }
+
+    /// An array of structures shrinks as any array: the element index
+    /// right under the variable counts, the member after it ends the walk
+    /// (gl_nir_link_uniforms.c:513-561). deqp_uniarray_struct's
+    /// `structType[3]` read at `[1].m`.
+    #[test]
+    fn an_array_of_structures_shrinks_to_its_last_element_read() {
+        const TEXT: &str = "decl_var uniform INTERP_MODE_NONE none structType[3] u (~0, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000001 = 0.000000)
+    32    %1 = deref_var &u (uniform structType[3])
+    32    %2 = deref_array &(*%1)[1] (uniform structType)  // &u[1]
+    32    %3 = deref_struct &%2->m (uniform vec4)  // &u[1].m
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &gl_Position (shader_out highp vec4)
+               @store_deref (%5, %4) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+";
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Vertex, TEXT);
+        let own = add_var_use_shader(&sh).expect("the table");
+        assert_eq!(own.as_slice(), [("u", 2)]);
+        assert_eq!(update_array_sizes(&mut sh, &own, Some(&[])), Ok(true));
+        assert_eq!(sh.var(VarId(0)).ty.array, 2);
+        let printed = parse::printed(&mut sh);
+        assert!(printed.contains("%1 = deref_var &u (uniform structType[2])"), "{printed}");
+    }
+
+    /// An array no stage references by element takes no element: an
+    /// unsized array (:258-259), which `nir_lower_io` of the uniforms
+    /// then refuses by name.
+    #[test]
+    fn an_array_no_stage_reads_by_element_becomes_unsized() {
+        let mut buf = vec![0u8; 1 << 20];
+        let arena = Arena::new(&mut buf);
+        let mut sh = parse::shader(&arena, Stage::Vertex, text(SIX));
+        assert_eq!(update_array_sizes(&mut sh, &UniformArrays::NONE, Some(&[])), Ok(true));
+        let ty = sh.var(VarId(0)).ty;
+        assert!(ty.is_unsized_array() && ty.array == 0);
+        assert_eq!(
+            super::super::io_link::lower_uniforms(&mut sh),
+            Err(PassError::Refused { pass: "nir_lower_io", shape: "a uniform of an unsized array type" })
+        );
     }
 
     /// Short of its end here and the other stage's references not known:

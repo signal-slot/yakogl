@@ -382,6 +382,30 @@ pub enum BaseType {
     Uint,
     Bool,
     Sampler(SamplerType),
+    /// `GLSL_TYPE_STRUCT`: its name and fields are in the shader's table
+    /// ([`Shader::struct_name`], [`Shader::struct_field`]).
+    Struct(StructId),
+}
+
+/// A structure type of the shader ([`Shader::struct_create`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct StructId(pub u16);
+
+/// One entry of a shader's structure types: a structure (its name), or
+/// a field of one (`glsl_struct_field`: its name and type).
+///
+/// Only Mesa's print makes structures here (`parse.rs`), and the print
+/// names a structure's fields only where a `deref_struct` reaches them
+/// (`print_deref_link`, nir_print.c:1117-1124): a field holds the place
+/// the print first names it, which is not `glsl_struct_field`'s order,
+/// and a field no deref reaches is not there. So a field's index
+/// ([`DerefType::Struct`]) tells fields apart and nothing more, and a
+/// pass that needs the layout (each field's place, the structure's size)
+/// refuses it.
+#[derive(Clone, Copy, Debug)]
+pub enum StructEntry<'a> {
+    Struct { name: &'a str },
+    Field { owner: StructId, name: &'a str, ty: Type },
 }
 
 /// The base type of a sampler's look-ups (`glsl_type::sampled_type`).
@@ -421,24 +445,63 @@ impl SamplerType {
     }
 }
 
-/// A `glsl_type`, the part ES 2 uses: a scalar, vector or matrix, or an
-/// array of one (`array` elements, 0 for none).
+/// A `glsl_type`, the part ES 2 uses: a scalar, vector, matrix or
+/// structure, or an array of one (`array` elements, 0 for none).
+///
+/// A structure has no components: `vec` and `cols` are 0, as
+/// `vector_elements` and `matrix_columns` of Mesa's (zeroed by
+/// `make_struct_type`, glsl_types.c:103-124). An unsized array
+/// (`glsl_type_is_unsized_array`: `length` 0, glsl_types.h:716-720) is
+/// `unsized_array` with `array` 0; a pass that needs its length or its
+/// slots refuses it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Type {
     pub base: BaseType,
     pub vec: u8,
     pub cols: u8,
+    pub unsized_array: bool,
     pub array: u32,
 }
 
+/* The type is in every deref instruction and variable; a structure's
+ * index and the unsized mark fit in the room it had. */
+const _: () = assert!(core::mem::size_of::<Type>() == 12);
+
 impl Type {
     pub const fn vec(base: BaseType, n: u8) -> Type {
-        Type { base, vec: n, cols: 1, array: 0 }
+        Type { base, vec: n, cols: 1, unsized_array: false, array: 0 }
     }
 
-    /// `glsl_get_components`: 0 for an array.
+    /// A structure, not an array.
+    pub const fn structure(s: StructId) -> Type {
+        Type { base: BaseType::Struct(s), vec: 0, cols: 0, unsized_array: false, array: 0 }
+    }
+
+    /// The type without its array (`glsl_without_array`).
+    pub const fn without_array(self) -> Type {
+        Type { unsized_array: false, array: 0, ..self }
+    }
+
+    /// `glsl_type_is_unsized_array`.
+    pub const fn is_unsized_array(&self) -> bool {
+        self.unsized_array
+    }
+
+    /// `glsl_type_is_struct` (of the type itself, not of an array of
+    /// one).
+    pub const fn is_struct(&self) -> bool {
+        matches!(self.base, BaseType::Struct(_)) && self.array == 0 && !self.unsized_array
+    }
+
+    /// `glsl_type_is_struct` of `glsl_without_array`: a structure or an
+    /// array of one.
+    pub const fn holds_struct(&self) -> bool {
+        matches!(self.base, BaseType::Struct(_))
+    }
+
+    /// `glsl_get_components`: 0 for an array or a structure.
     pub fn components(&self) -> u32 {
-        if self.array != 0 {
+        if self.array != 0 || self.unsized_array {
             0
         } else {
             self.vec as u32 * self.cols as u32
@@ -447,7 +510,7 @@ impl Type {
 
     /// `nir_get_nir_type_for_glsl_type`.
     pub fn alu_type(&self) -> AluType {
-        if self.array != 0 {
+        if self.array != 0 || self.unsized_array {
             return AluType::INVALID;
         }
         match self.base {
@@ -456,7 +519,7 @@ impl Type {
             BaseType::Int => AluType::INT32,
             BaseType::Uint => AluType::UINT32,
             BaseType::Bool => AluType::BOOL1,
-            BaseType::Sampler(_) => AluType::INVALID,
+            BaseType::Sampler(_) | BaseType::Struct(_) => AluType::INVALID,
         }
     }
 }
@@ -879,6 +942,8 @@ pub struct Shader<'r, 'a> {
     /// Shader variables and the impl's function-temp locals, in the order
     /// they were added (Mesa keeps two lists; each is in this order).
     vars: AVec<'a, Var<'a>>,
+    /// The structure types and their fields ([`StructEntry`]).
+    structs: AVec<'a, StructEntry<'a>>,
 }
 
 impl<'r, 'a> Shader<'r, 'a> {
@@ -905,6 +970,7 @@ impl<'r, 'a> Shader<'r, 'a> {
             consts: AVec::new(),
             texs: AVec::new(),
             vars: AVec::new(),
+            structs: AVec::new(),
         };
         let start = sh.block_create(CfId::NONE)?;
         let end = sh.block_create(CfId::NONE)?;
@@ -991,6 +1057,58 @@ impl<'r, 'a> Shader<'r, 'a> {
 
     pub fn num_vars(&self) -> u32 {
         self.vars.len() as u32
+    }
+
+    // ---- structure types ----
+
+    /// A new structure type named `name`, with no field yet.
+    pub fn struct_create(&mut self, name: &'a str) -> Result<StructId, MaliError> {
+        let n = self.structs.len();
+        let id = u16::try_from(n).map_err(|_| MaliError::OutOfScratch)?;
+        self.structs.push(self.arena, StructEntry::Struct { name }).map_err(oos)?;
+        Ok(StructId(id))
+    }
+
+    /// The structure type named `name`, if the shader has one.
+    pub fn struct_by_name(&self, name: &str) -> Option<StructId> {
+        (0..self.structs.len()).find_map(|k| match self.structs[k] {
+            StructEntry::Struct { name: n } if n == name => Some(StructId(k as u16)),
+            _ => None,
+        })
+    }
+
+    /// `glsl_get_type_name` of a structure.
+    pub fn struct_name(&self, s: StructId) -> &'a str {
+        match self.structs[usize::from(s.0)] {
+            StructEntry::Struct { name } => name,
+            StructEntry::Field { .. } => unreachable!("a StructId names a structure entry"),
+        }
+    }
+
+    /// The fields of `s` in index order: (name, type).
+    fn struct_fields(&self, s: StructId) -> impl Iterator<Item = (&'a str, Type)> + '_ {
+        (0..self.structs.len()).filter_map(move |k| match self.structs[k] {
+            StructEntry::Field { owner, name, ty } if owner == s => Some((name, ty)),
+            _ => None,
+        })
+    }
+
+    /// The field `index` of `s` (`glsl_get_struct_elem_name`,
+    /// `glsl_get_struct_field`).
+    pub fn struct_field(&self, s: StructId, index: u32) -> Option<(&'a str, Type)> {
+        self.struct_fields(s).nth(index as usize)
+    }
+
+    /// The index of the field `name` of `s` (`glsl_get_field_index`).
+    pub fn struct_field_index(&self, s: StructId, name: &str) -> Option<u32> {
+        self.struct_fields(s).position(|f| f.0 == name).map(|k| k as u32)
+    }
+
+    /// Add the field `name` of type `ty` to `s`, at the next index.
+    pub fn struct_field_add(&mut self, s: StructId, name: &'a str, ty: Type) -> Result<u32, MaliError> {
+        let index = self.struct_fields(s).count() as u32;
+        self.structs.push(self.arena, StructEntry::Field { owner: s, name, ty }).map_err(oos)?;
+        Ok(index)
     }
 
     pub fn tex(&self, n: u32) -> &Tex {
@@ -1342,14 +1460,46 @@ impl<'r, 'a> Shader<'r, 'a> {
             return Err(MaliError::Defect(super::Defect::IrIndex));
         };
         let ty = match p.ty {
-            Type { array: 0, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
-            Type { array: 0, .. } => Type::vec(p.ty.base, 1),
-            _ => Type { array: 0, ..p.ty },
+            /* a structure has no elements */
+            Type { base: BaseType::Struct(_), array: 0, unsized_array: false, .. } => {
+                return Err(MaliError::Defect(super::Defect::IrIndex))
+            }
+            Type { array: 0, unsized_array: false, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
+            Type { array: 0, unsized_array: false, .. } => Type::vec(p.ty.base, 1),
+            _ => p.ty.without_array(),
         };
         let i =
             self.instr_create(Kind::Deref(Deref { deref_type: DerefType::Array, modes: p.modes, var: p.var, ty }))?;
         self.src_append(i, parent, IDENTITY)?;
         self.src_append(i, index, IDENTITY)?;
+        let bits = self.def(parent).bits;
+        let d = self.def_create(i, 1, bits)?;
+        self.instrs[i.ix()].def = d;
+        Ok(i)
+    }
+
+    /// `nir_deref_instr_create` of a structure member
+    /// (`nir_build_deref_struct`, nir_builder.h:1827-1847): the parent its
+    /// one source, the type the field's (`glsl_get_struct_field`).
+    pub fn deref_struct_create(&mut self, parent: DefId, index: u32) -> Result<InstrId, MaliError> {
+        let pi = self.def_instr(parent);
+        let Kind::Deref(p) = self.instr(pi).kind else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let BaseType::Struct(s) = p.ty.base else { return Err(MaliError::Defect(super::Defect::IrIndex)) };
+        if !p.ty.is_struct() {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        }
+        let Some((_, ty)) = self.struct_field(s, index) else {
+            return Err(MaliError::Defect(super::Defect::IrIndex));
+        };
+        let i = self.instr_create(Kind::Deref(Deref {
+            deref_type: DerefType::Struct(index),
+            modes: p.modes,
+            var: p.var,
+            ty,
+        }))?;
+        self.src_append(i, parent, IDENTITY)?;
         let bits = self.def(parent).bits;
         let d = self.def_create(i, 1, bits)?;
         self.instrs[i.ix()].def = d;
@@ -1366,9 +1516,13 @@ impl<'r, 'a> Shader<'r, 'a> {
             return Err(MaliError::Defect(super::Defect::IrIndex));
         };
         let ty = match p.ty {
-            Type { array: 0, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
-            Type { array: 0, .. } => return Err(MaliError::Defect(super::Defect::IrIndex)),
-            _ => Type { array: 0, ..p.ty },
+            /* a structure has no elements */
+            Type { base: BaseType::Struct(_), array: 0, unsized_array: false, .. } => {
+                return Err(MaliError::Defect(super::Defect::IrIndex))
+            }
+            Type { array: 0, unsized_array: false, cols: 2.., .. } => Type::vec(p.ty.base, p.ty.vec),
+            Type { array: 0, unsized_array: false, .. } => return Err(MaliError::Defect(super::Defect::IrIndex)),
+            _ => p.ty.without_array(),
         };
         let i = self.instr_create(Kind::Deref(Deref {
             deref_type: DerefType::ArrayWildcard,

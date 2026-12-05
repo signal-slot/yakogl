@@ -13,9 +13,11 @@
 //! builders of derefs, loads, stores and copies (nir_builder.h).
 //!
 //! The chains of an ES 2 shader start at a variable (no casts, no
-//! `ptr_as_array`, no struct members: the translation splits structures)
-//! and have at most three array steps (an array element, a matrix column,
-//! a vector component). A chain of another shape is refused by name.
+//! `ptr_as_array`) and have at most three array steps (an array element,
+//! a matrix column, a vector component). A structure member (of a print
+//! that `parse.rs` read; the translation splits structures) is not
+//! followed: [`path`] refuses it. A chain of another shape is refused by
+//! name.
 
 use super::super::MaliError;
 use super::nir_builder::ty_bits;
@@ -131,9 +133,10 @@ pub fn path(sh: &Shader, pass: &'static str, i: InstrId) -> R<Path> {
 
 // ---- glsl_types.h on the types an ES 2 deref has ----
 
-/// `glsl_type_is_vector_or_scalar`.
+/// `glsl_type_is_vector_or_scalar`: not a structure (its `cols` is 0),
+/// not an array.
 pub fn is_vector_or_scalar(t: Type) -> bool {
-    t.array == 0 && t.cols == 1
+    t.array == 0 && !t.unsized_array && t.cols == 1
 }
 
 /// `glsl_type_is_vector`.
@@ -143,13 +146,16 @@ pub fn is_vector(t: Type) -> bool {
 
 /// `glsl_type_is_array_or_matrix`.
 pub fn is_array_or_matrix(t: Type) -> bool {
-    t.array != 0 || t.cols > 1
+    t.array != 0 || t.unsized_array || t.cols > 1
 }
 
-/// `glsl_get_length`: an array's elements, a matrix's columns, a vector's
-/// components.
+/// `glsl_get_length` (glsl_types.c:3548-3555): an array's elements (0 of
+/// an unsized one), a matrix's columns, a vector's components. Every
+/// caller asks it of an array deref's parent, never of a structure (the
+/// fields here are not all of its fields, [`super::StructEntry`]).
 pub fn length(t: Type) -> u32 {
-    if t.array != 0 {
+    debug_assert!(!t.is_struct(), "glsl_get_length of a structure");
+    if t.array != 0 || t.unsized_array {
         t.array
     } else if t.cols > 1 {
         t.cols as u32
@@ -159,9 +165,9 @@ pub fn length(t: Type) -> u32 {
 }
 
 /// `glsl_get_vector_elements`: a vector's or scalar's components, a
-/// matrix's rows, 0 for an array.
+/// matrix's rows, 0 for an array or a structure.
 pub fn vector_elements(t: Type) -> u32 {
-    if t.array != 0 {
+    if t.array != 0 || t.unsized_array {
         0
     } else {
         t.vec as u32
