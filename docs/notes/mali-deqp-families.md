@@ -14,7 +14,7 @@ outcome and our info log, the text of a `MaliError`
 (`src/shaderc/online/mali/mod.rs`). A board status quoted here (Fail,
 NotSupported) is the NanoPC-T6's own, from the slices, never the host's.
 
-- Section 0d is the newest refresh (tip `f85f45512`), 0c the one before (`faef80990`), 0b the one before that (`c71bf452d`), 0a the one before that; section 0 below is the refresh at the tip `aea9d10d`; the rest of the note
+- Section 0e is the newest refresh (tip `510918479`), 0d the one before (`f85f45512`), 0c the one before that (`faef80990`), 0b the one before that (`c71bf452d`), 0a the one before that; section 0 below is the refresh at the tip `aea9d10d`; the rest of the note
   keeps the earlier measure's counts.
 - Tip of the earlier measure: `abcc9013` (plan #377's integration tip at the time of the run, a
   descendant of origin/main `1f051a7b` with the merged items of plans #373
@@ -45,6 +45,39 @@ refusal, its family, its shape and both shader sources (`measure.tsv`,
 `src/<case>.vert|.frag`), per shape one representative pair (`shapes/`), and
 `summary.md` with the tables below. The per-case list (2.6 MB) is not
 committed: rerun the command to get it.
+
+## 0e. Refresh at the tip `510918479` (HOST-ONLY), against `37305608`
+
+Item `families-refresh-9`. **HOST-ONLY**, same method and command as section 0
+(`tools/mali/deqp-host-measure.sh --jobs 4 --chunk 100`, CTS `93bca018`, no local
+change to the tree). The measured commit is **`510918479`**
+(`510918479238de224ecebb4d7988cbc3f43d6ab7` as `git rev-parse HEAD` printed it:
+plan #377's integration tip, with `lower-intval-uniapi`, the constrnd and varylink
+items merged on top of 0d's). This section and
+`tools/mali/testdata/deqp_shapes/index.tsv` hold the counts at that commit.
+Counts and `held` flags only: the 76 rows are the same shapes, every row
+re-measured.
+
+Result: all 10,597 cases began; 2,593 have a first refusal on the host (2,641 at
+`f85f45512`), 9,802 are not reproduced; 106 process exits with code 1. Cases per
+taken family (Fail / NS): intval 67 / 0, varylink 3 / 15, unitype 123 / 1,
+uniarray 0 / 7, constop 41 / 0, mixprec 38 / 6, loops 2 / 122, misc 2 / 0.
+Rows that moved from 0d: unitype `fs_struct_uniform` 68 to 35, `fs_int_uniform`
+23 to 25; intval `bool_literal` and `bool_logic` 2 to 0, `bool_uniform` 12 to
+11, `random_mixed` 7 to 5; constop `random_mixed` 8 to 7; mixprec
+`fs_mixed_other` 9 to 8. Every other row is unchanged.
+
+Held flags now set: unitype `fs_struct_uniform` by `lower-fsunif5-n1`, intval
+`float_compare` by `lower-intval-vs-texmodel`, unitype `fs_other` and
+`fs_int_uniform` by `lower-unitype-other-int`, loops `fs_past_limits` and
+`vs_for_index` by `lower-loopundef` (`vs_for_index` also `lower-pair16-odd`),
+unitype `fs_mat_uniform` also by `lower-res3-select`.
+
+Largest shapes marked `unheld` (cases): loops `vs_do_while` 14, varylink
+`equal_lanes_broadcast` 12, intval `bool_uniform` 11, loops `vs_while` 10,
+`fs_unrolled_break` 10, `fs_kept_while` 10, `fs_kept_for_index` 8, constop
+`random_mixed` 7, intval `int_uniform` 6, varylink `lane_no_attribute` 5 (and
+intval `random_mixed` 5).
 
 ## 0d. Refresh at the tip `f85f45512` (HOST-ONLY), against `37305608`
 
