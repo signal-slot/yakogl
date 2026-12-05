@@ -1241,3 +1241,25 @@ byte-identical. `tools/mali/corpus-verdicts.txt` is unchanged (the lib's
   `0.25` and `0.125` products are joined into one word only because
   nothing fuses them: ours has `30003400` where Mesa has `30003000`.
   Re-check its FAU words then.
+
+## 18. The vertex half of `sqrt(exp2(a))`'s general branch (lower-constrnd-sqrtgen-vs)
+
+**Item lower-constrnd-sqrtgen-vs, plan #377** (from spike-constrnd-sqrtgen).
+`deqp_constrnd_sqrtexp2_gen` (`v_color = vec4(sqrt(exp2(c)), sqrt(exp2(u)), c,
+u)`) differed in `vs.varying` by the order of two instructions: Mesa has the
+`MOV.i32 r1, u6.w0` (the FAU repair of `FMA_RSCALE`'s scale 24) before the
+`FMA` of `0.5 * c`, and `.wait0` on that move instead of on `LD_ATTR_IMM`; we
+had them the other way round (27 words against 29). The pre-RA scheduler is
+the same; its input differs. Mesa's `MOV` of the lone uniform `u` for the
+store (a FAU word cannot be a staging source) stands where the load is read
+first, not at the store. `select.rs` now makes that move at the load for a
+live one-lane 32-bit uniform in a single-block vertex program with no other
+uniform load within 4 dwords (`lone_uniform`, approximating
+`nir_opt_load_store_vectorize`); the store reads it. A program with control
+flow keeps the move at the store.
+
+**Tests.** `constrnd_sqrtexp2_gen_vs` checks both vertex programs and the
+secondary offset byte-equal. `constrnd_sqrtexp2_gen` stays ignored (and is
+now in `DIFFERS`): its fragment shader still narrows the varying word by word,
+where Mesa narrows adjacent pairs (`V2F32_TO_V2F16`); that is
+lower-constrnd-sqrtgen-fs (`nir_fs.rs`).

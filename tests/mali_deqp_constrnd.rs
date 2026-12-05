@@ -66,8 +66,20 @@ fn constrnd_sqrt_zero_vs() {
     mali_ref::assert_matches("deqp_constrnd_sqrt_zero_vs");
 }
 
+/// The vertex half of `constrnd_sqrtexp2_gen` is done (lower-constrnd-sqrtgen-vs,
+/// select.rs `lone_uniform`: the store's move of a lone one-lane uniform is
+/// made where Mesa leaves it, ahead of the arithmetic): both vertex programs
+/// and the secondary offset are byte-equal. Only the fragment stage differs.
 #[test]
-#[ignore = "differs: vs.varying word 0, LD_ATTR_IMM carries .wait0 in ours and not in the reference (27 words against 29; ours then issues the attribute-driven FMA before the uniform MOV)"]
+fn constrnd_sqrtexp2_gen_vs() {
+    let r = mali_ref::Reference::load("deqp_constrnd_sqrtexp2_gen");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("the pair compiles");
+    let d: Vec<String> = mali_ref::differences(&r, &pair).into_iter().filter(|l| !l.starts_with("fs")).collect();
+    assert!(d.is_empty(), "the vertex stage differs:\n{}", d.join("\n"));
+}
+
+#[test]
+#[ignore = "differs: fs.fragment (the vertex half is done; ours narrows the highp varying word by word with FADD.f32 r.h0, 0x0.neg and MKVEC, Mesa in pairs of adjacent words with V2F32_TO_V2F16 then a vec4 of the halves; lower-constrnd-sqrtgen-fs)"]
 fn constrnd_sqrtexp2_gen() {
     mali_ref::assert_matches("deqp_constrnd_sqrtexp2_gen");
 }
@@ -99,7 +111,7 @@ fn constrnd_atan_const_vs() {
 }
 
 /// The ignored references that compile and differ from their reference.
-const DIFFERS: &[&str] = &[];
+const DIFFERS: &[&str] = &["deqp_constrnd_sqrtexp2_gen"];
 
 /// Every ignored reference above that is refused, and the refusal the
 /// compiler gives it now.
