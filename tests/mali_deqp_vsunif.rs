@@ -22,7 +22,10 @@
 //! struct's member (`s.b.b`) is fp32 in the block whatever its precision,
 //! as a plain struct's member already was. Plan #377's `lower-dynwrite`
 //! makes `varying_array` compile with other words than Mesa's
-//! ([`DIFFERS`]).
+//! ([`DIFFERS`]). Plan #402's `lower-vsunif-dynidx` makes `struct_dynidx`
+//! byte-equal ([`MATCHED`]): a member of a uniform struct array at a
+//! run-time index is Mesa's `LD_PKA.i32` at `base + index * stride`, not a
+//! select tree.
 //!
 //! The shapes, HOST-ONLY at `e65567ea` (`tools/mali/deqp-host-measure.sh
 //! --cases` over the 463 cases whose `refusals.tsv` text in the four slices
@@ -89,10 +92,10 @@ const ARITHMETIC: &str = "Valhall: arithmetic other than +, -, * and a dot or ma
 
 /// The references the compiler makes byte-equal, without the
 /// `deqp_vsunif_` prefix.
-const MATCHED: &[&str] = &["random_dead_int", "struct_int", "struct_local"];
+const MATCHED: &[&str] = &["random_dead_int", "struct_dynidx", "struct_int", "struct_local"];
 
 /// The references that compile with other words than Mesa's.
-const DIFFERS: &[&str] = &["struct_dynidx", "tmp_array", "varying_array", "vec_subscript"];
+const DIFFERS: &[&str] = &["tmp_array", "varying_array", "vec_subscript"];
 
 /// Every refused reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[("struct_cmp", ARITHMETIC)];
@@ -278,13 +281,12 @@ fn vec_subscript() {
     assert_matches("vec_subscript");
 }
 
-/// Compiles. The FAU words of `vs.position` differ. The first differing
-/// instruction is `[0]`: ours `MOV.i32 r0, 0x0`, Mesa's `MOV.i32 r0,
-/// 0x3020100`; then Mesa addresses the struct array with `LSHIFT_OR.i32`
-/// and `IADD_IMM` where ours is an `ICMP_OR.u32.eq` / `CSEL.u32.eq` select
-/// tree. The varying is 42 words ours, 37 Mesa's.
+/// Byte-equal since plan #402's `lower-vsunif-dynidx`: the front end's
+/// select tree over `s[k].a` is one `LoadUniformIdx` (glsl.rs
+/// `struct_array_reads`), read as Mesa's `LSHIFT_OR.i32` / `IADD_IMM.i32`
+/// addressing and `LD_PKA.i32` (select.rs `struct_offset`); the struct's
+/// words are no longer pushed.
 #[test]
-#[ignore = "compiles but differs: vs.position FAU words, instruction 0 (MOV 0x0 against 0x3020100; select tree against LSHIFT_OR / IADD_IMM addressing)"]
 fn struct_dynidx() {
     assert_matches("struct_dynidx");
 }
