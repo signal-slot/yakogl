@@ -62,7 +62,7 @@ if [ "$dry" = 1 ]; then
 	exit 0
 fi
 cd "$ZEPHYR_WS" || exit 1
-"${cmd[@]}" > "$IMX8MP_IMG_OUT/$name.log" 2>&1
+timeout -k 30 "${IMX8MP_BUILD_TIMEOUT:-1500}" "${cmd[@]}" > "$IMX8MP_IMG_OUT/$name.log" 2>&1 < /dev/null
 rc=$?
 # a build that exits 0 but wrote no image is not a build
 if [ "$rc" = 0 ] && [ ! -s "$IMX8MP_IMG_OUT/$name/zephyr/zephyr.bin" ]; then rc=no_image; fi
