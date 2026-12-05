@@ -26,7 +26,7 @@
 //! constants (`opt_peel_loop_initial_if`, not ported), a merge or swap next
 //! to a jump, and the uniform-use rewrite of a vector value.
 
-use super::nir_builder::channel;
+use super::nir_builder::{channel, scalar_chase_movs as chase_movs};
 use super::opt_remove_phis::remove_single_src_phis_block;
 use super::{
     metadata, op_is_vec, BlockId, Builder, CfId, CfKind, CfList, Cursor, DefId, InstrId, Kind, NirOp, Parent,
@@ -270,24 +270,6 @@ fn opt_if_evaluate_condition_use(sh: &mut Shader, nif: CfId) -> R<bool> {
         }
     }
     Ok(progress)
-}
-
-/// `nir_scalar_chase_movs` (nir.c:3152-3167).
-fn chase_movs(sh: &Shader, mut d: DefId, mut c: u8) -> (DefId, u8) {
-    while let Some((i, op)) = alu_of(sh, d) {
-        if op == NirOp::Mov {
-            let s = sh.instr_src(i, 0);
-            c = sh.src(s).swizzle[c as usize];
-            d = sh.src_def(s);
-        } else if op_is_vec(op) {
-            let s = sh.instr_src(i, c as u32);
-            c = sh.src(s).swizzle[0];
-            d = sh.src_def(s);
-        } else {
-            break;
-        }
-    }
-    (d, c)
 }
 
 /// `nir_scalar_chase_alu_src` (nir.h:3275-3300).
