@@ -2125,7 +2125,7 @@ fn mark_dead(m: &ir_mod::Module<'_>, r: ir_mod::Range, dead: &mut [bool]) {
                 mark_dead(m, then_, dead);
                 mark_dead(m, else_, dead);
             }
-            ir_mod::Node::Loop { body } => mark_dead(m, body, dead),
+            ir_mod::Node::Loop { body, .. } => mark_dead(m, body, dead),
             ir_mod::Node::Break | ir_mod::Node::Continue | ir_mod::Node::Return => {}
         }
     }

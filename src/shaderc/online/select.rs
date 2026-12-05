@@ -672,7 +672,7 @@ fn slots_under_control_flow<'a>(m: &ir::Module<'_>, arena: &Arena<'a>) -> Result
                     walk(m, then_, true, out);
                     walk(m, else_, true, out);
                 }
-                ir::Node::Loop { body } => walk(m, body, true, out),
+                ir::Node::Loop { body, .. } => walk(m, body, true, out),
                 _ => {}
             }
         }
@@ -1485,7 +1485,7 @@ impl<'a> Sel<'a> {
                 ir::Node::If { then_, else_, .. } => {
                     go(m, then_, local, in_loop) || go(m, else_, local, in_loop)
                 }
-                ir::Node::Loop { body } => go(m, body, local, true),
+                ir::Node::Loop { body, .. } => go(m, body, local, true),
                 _ => false,
             })
         }
@@ -1522,7 +1522,7 @@ impl<'a> Sel<'a> {
                             return true;
                         }
                     }
-                    ir::Node::Loop { body } if go(m, body, local, load, seen) => return true,
+                    ir::Node::Loop { body, .. } if go(m, body, local, load, seen) => return true,
                     _ => {}
                 }
             }
@@ -1592,7 +1592,7 @@ impl<'a> Sel<'a> {
                 }
                 /* A loop's slot cannot be a select at a join: the value has
                  * to survive the back edge. */
-                ir::Node::Loop { body } => {
+                ir::Node::Loop { body, .. } => {
                     !(s.stores_local(body, local) || s.reads_or_partly_writes(body, local)) && walk(s, body, local)
                 }
                 _ => true,
@@ -3373,7 +3373,7 @@ impl<'a> Sel<'a> {
                 matches!(self.m.instr(*id), Some(ir::Op::Tex { .. } | ir::Op::Discard | ir::Op::StoreOutput { .. }))
             }
             ir::Node::If { then_, else_, .. } => self.must_not_speculate(*then_) || self.must_not_speculate(*else_),
-            ir::Node::Loop { body } => self.must_not_speculate(*body),
+            ir::Node::Loop { body, .. } => self.must_not_speculate(*body),
             /* A `break` is a jump. If-conversion runs both arms, so an arm
              * holding one would take the jump whatever the condition said --
              * the loop would stop on its first iteration, silently and with a
@@ -3405,7 +3405,7 @@ impl<'a> Sel<'a> {
                         stores(m, then_, bit, flags);
                         stores(m, else_, bit, flags);
                     }
-                    ir::Node::Loop { body } => stores(m, body, bit, flags),
+                    ir::Node::Loop { body, .. } => stores(m, body, bit, flags),
                     _ => {}
                 }
             }
@@ -3440,7 +3440,7 @@ impl<'a> Sel<'a> {
                 matches!(self.m.instr(*id), Some(ir::Op::StoreLocal { local: l, .. }) if *l == local)
             }
             ir::Node::If { then_, else_, .. } => self.stores_local(*then_, local) || self.stores_local(*else_, local),
-            ir::Node::Loop { body } => self.stores_local(*body, local),
+            ir::Node::Loop { body, .. } => self.stores_local(*body, local),
             _ => false,
         })
     }
@@ -5139,7 +5139,7 @@ impl<'a> Sel<'a> {
                     }
                 }
                 ir::Node::If { cond, then_, else_ } => self.if_convert(cond, then_, else_)?,
-                ir::Node::Loop { body } => {
+                ir::Node::Loop { body, .. } => {
                     let before = &self.m.nodes_of(r)[..i];
                     self.loop_convert(before, body)?
                 }
@@ -5290,7 +5290,7 @@ fn unrolled<'a>(m: &'a ir::Module<'a>, arena: &'a Arena<'a>) -> &'a ir::Module<'
     fn short_loop(m: &ir::Module<'_>, r: ir::Range) -> bool {
         let nodes = m.nodes_of(r);
         nodes.iter().enumerate().any(|(k, n)| match *n {
-            ir::Node::Loop { body } => {
+            ir::Node::Loop { body, .. } => {
                 let init = |i, float| super::loop_count::init_from_preceding(m, &nodes[..k], i, float);
                 super::loop_count::constant_loop_entries(m, body, &init)
                     .is_some_and(|e| (2..=UNROLL_PASSES_MAX + 1).contains(&e))
@@ -7204,7 +7204,7 @@ mod tests {
             ir::Node::Instr(ir::InstrId(3)),
             ir::Node::Instr(ir::InstrId(4)),
             ir::Node::Break,
-            ir::Node::Loop { body: ir::Range { first: 0, len: 6 } },
+            ir::Node::Loop { body: ir::Range { first: 0, len: 6 }, do_while: false },
         ];
         let m = ir::Module { locals: &locals, ..while_loop_module(&looped, &loop_nodes, SHC_STAGE_FRAGMENT) };
         store::with_scratch(|a| {
@@ -7579,7 +7579,7 @@ mod tests {
             ir::Node::Instr(ir::InstrId(2)),
             ir::Node::Instr(ir::InstrId(3)),
             ir::Node::Break,
-            ir::Node::Loop { body: ir::Range { first: 0, len: 5 } },
+            ir::Node::Loop { body: ir::Range { first: 0, len: 5 }, do_while: false },
         ];
         let outputs = [io("gl_FragColor", ir::IoKind::Colour, 0)];
         let m = ir::Module {
@@ -8132,7 +8132,7 @@ mod tests {
     #[test]
     fn a_loop_with_no_way_out_is_refused_rather_than_emitted() {
         let _s = store::test_lock();
-        let nodes = [ir::Node::Loop { body: ir::Range::EMPTY }];
+        let nodes = [ir::Node::Loop { body: ir::Range::EMPTY, do_while: false }];
         let m =
             ir::Module { nodes: &nodes, body: ir::Range { first: 0, len: 1 }, ..ir::Module::empty(SHC_STAGE_FRAGMENT) };
         let e = store::with_scratch(|a| select(&m, a).map(|_| ())).unwrap().expect_err("refused");
@@ -8184,7 +8184,7 @@ mod tests {
             /* 3: the break, the `else` arm of the test */
             ir::Node::Break,
             /* 4: the loop itself */
-            ir::Node::Loop { body: ir::Range { first: 0, len: 3 } },
+            ir::Node::Loop { body: ir::Range { first: 0, len: 3 }, do_while: false },
         ];
         let m = while_loop_module(&instrs, &nodes, SHC_STAGE_FRAGMENT);
         store::with_scratch(|a| {
@@ -8251,7 +8251,7 @@ mod tests {
             ir::Node::Instr(ir::InstrId(3)),
             ir::Node::Instr(ir::InstrId(4)),
             ir::Node::Break,
-            ir::Node::Loop { body: ir::Range { first: 0, len: 6 } },
+            ir::Node::Loop { body: ir::Range { first: 0, len: 6 }, do_while: false },
         ];
         let m = ir::Module { locals: &locals, ..while_loop_module(&instrs, &nodes, SHC_STAGE_FRAGMENT) };
         store::with_scratch(|a| {

@@ -413,15 +413,17 @@ impl<'a> Unroll<'a> {
                  * are kept or dropped; it stores no output and ends at the
                  * cap). One that leaves on data under a constant count is
                  * kept only outside the arms, as it always was. */
-                Node::Loop { body } if matches!(self.rules, Rules::Counted { .. }) => self.counted(body, out)?,
-                Node::Loop { body }
+                Node::Loop { body, do_while } if matches!(self.rules, Rules::Counted { .. }) => {
+                    self.counted(body, do_while, out)?
+                }
+                Node::Loop { body, do_while }
                     if (self.arms == 0 && self.rolls(body))
                         || self.counted_at_run_time(body)
                         || self.too_long_to_expand(body) =>
                 {
-                    self.roll(body, out)?
+                    self.roll(body, do_while, out)?
                 }
-                Node::Loop { body } => self.expand(body, out)?,
+                Node::Loop { body, .. } => self.expand(body, out)?,
                 Node::Break | Node::Continue => {
                     let brk = matches!(n, Node::Break);
                     let Some(f) = self.frame() else { return Err(UnrollError::DataDependentExit) };
@@ -527,8 +529,9 @@ impl<'a> Unroll<'a> {
     /// value on entry from what the walk knows, so it is the number select.rs
     /// `loop_convert` would have given the guard. With one exit the walk
     /// follows the head test pass by pass, as [`Unroll::expand`] does for
-    /// the PowerVR, and no flag is ever made.
-    fn counted(&mut self, body: ir::Range, out: &mut AVec<'a, Node>) -> Result<(), UnrollError> {
+    /// the PowerVR, and no flag is ever made. A loop copied keeps its
+    /// `do_while`.
+    fn counted(&mut self, body: ir::Range, do_while: bool, out: &mut AVec<'a, Node>) -> Result<(), UnrollError> {
         let Rules::Counted { max } = self.rules else { return Err(UnrollError::DataDependentExit) };
         let known = |i: ir::LocalId, _float: bool| self.env.as_slice().get(i.0 as usize).and_then(|k| k[0]);
         let passes = crate::shaderc::online::loop_count::constant_loop_entries(self.m, body, &known)
@@ -553,7 +556,7 @@ impl<'a> Unroll<'a> {
         self.forget_stores(body);
         let kept = self.verbatim(body)?;
         self.forget_stores(body);
-        out.push(self.a, Node::Loop { body: kept })?;
+        out.push(self.a, Node::Loop { body: kept, do_while })?;
         Ok(())
     }
 
@@ -581,7 +584,7 @@ impl<'a> Unroll<'a> {
                     before.release(self.a);
                     here.push(self.a, Node::If { cond: c, then_: t, else_: e })?;
                 }
-                Node::Loop { body } => self.counted(body, &mut here)?,
+                Node::Loop { body, do_while } => self.counted(body, do_while, &mut here)?,
                 Node::Break | Node::Continue | Node::Return => here.push(self.a, *n)?,
             }
         }
@@ -646,8 +649,8 @@ impl<'a> Unroll<'a> {
     /// the reason the expansion's is: the entries after a flag was set run
     /// under it and keep nothing. Every entry runs under the flags from its
     /// first node, so the one that breaks at its head computes the compare
-    /// and nothing else.
-    fn roll(&mut self, body: ir::Range, out: &mut AVec<'a, Node>) -> Result<(), UnrollError> {
+    /// and nothing else. The loop kept keeps its `do_while`.
+    fn roll(&mut self, body: ir::Range, do_while: bool, out: &mut AVec<'a, Node>) -> Result<(), UnrollError> {
         /* A kept loop may sit inside another: `break` and `continue` in
          * GLSL leave the innermost loop only, so each loop's flags are its
          * own (made at its head, inside the outer body, afresh on every
@@ -711,7 +714,7 @@ impl<'a> Unroll<'a> {
             return Err(UnrollError::ReturnInLoop);
         }
         self.trips.push(self.a, Trip { first, count, exit: flagged.then_some(brk), divergent })?;
-        out.push(self.a, Node::Loop { body: ir::Range { first, len } })?;
+        out.push(self.a, Node::Loop { body: ir::Range { first, len }, do_while })?;
         Ok(())
     }
 
@@ -841,7 +844,7 @@ impl<'a> Unroll<'a> {
                 /* An inner loop: what it stores is not known after it, and
                  * the outer pass goes on (its `break` and `continue` are
                  * its own). A `return` inside is still refused. */
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     if self.has_return(body) {
                         return Err(UnrollError::ReturnInLoop);
                     }
@@ -857,7 +860,7 @@ impl<'a> Unroll<'a> {
         self.m.nodes_of(r).iter().any(|n| match *n {
             Node::Return => true,
             Node::If { then_, else_, .. } => self.has_return(then_) || self.has_return(else_),
-            Node::Loop { body } => self.has_return(body),
+            Node::Loop { body, .. } => self.has_return(body),
             _ => false,
         })
     }
@@ -878,7 +881,7 @@ impl<'a> Unroll<'a> {
                     self.forget_in(then_, env);
                     self.forget_in(else_, env);
                 }
-                Node::Loop { body } => self.forget_in(body, env),
+                Node::Loop { body, .. } => self.forget_in(body, env),
                 _ => {}
             }
         }
@@ -899,7 +902,7 @@ impl<'a> Unroll<'a> {
                     self.forget_stores(then_);
                     self.forget_stores(else_);
                 }
-                Node::Loop { body } => self.forget_stores(body),
+                Node::Loop { body, .. } => self.forget_stores(body),
                 _ => {}
             }
         }
@@ -975,7 +978,7 @@ impl<'a> Unroll<'a> {
                             return false;
                         }
                     }
-                    Node::Loop { body } if !walk(u, body, conds, n, bad) => return false,
+                    Node::Loop { body, .. } if !walk(u, body, conds, n, bad) => return false,
                     _ => {}
                 }
             }
@@ -1316,7 +1319,7 @@ mod tests {
                             *s = *a && *b;
                         }
                     }
-                    Node::Loop { body } => {
+                    Node::Loop { body, .. } => {
                         if let Some(x) = walk(m, *body, set, from) {
                             return Some(x);
                         }
@@ -1380,7 +1383,7 @@ mod tests {
                 .map(|n| match n {
                     Node::Instr(id) => usize::from(m.instr(*id).is_some_and(want)),
                     Node::If { then_, else_, .. } => walk(m, *then_, want) + walk(m, *else_, want),
-                    Node::Loop { body } => walk(m, *body, want),
+                    Node::Loop { body, .. } => walk(m, *body, want),
                     _ => 0,
                 })
                 .sum()
