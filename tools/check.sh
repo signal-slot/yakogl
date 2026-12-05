@@ -39,6 +39,14 @@
 #                                    counted apart in the summary ("N clippy
 #                                    rows left to the nightly"), never a gap.
 #                                    YAKOGL_CHECK_NO_CLIPPY=1 does the same.
+#   tools/check.sh --only <ERE> ...  run only the rows whose step title (the
+#                                    label, e.g. "tools   tools/vivante/gate_st...")
+#                                    matches the extended regex, before the mode;
+#                                    it combines with --quick, --changed and
+#                                    --local. The others are "left" rows, counted
+#                                    apart ("N rows left out by --only"), neither
+#                                    ok nor gap; a matching row that is a gap
+#                                    still reports its gap.
 #   tools/check.sh --jobs N ...      up to N rows at once (YAKOGL_CHECK_JOBS);
 #                                    the log stays in the script's order
 #
@@ -295,6 +303,7 @@ path_scopes() {
 # mode: leave out every clippy row (YAKOGL_CHECK_NO_CLIPPY=1 does the same).
 # The two may come in either order.
 NO_CLIPPY=0
+ONLY=
 [ -n "${YAKOGL_CHECK_NO_CLIPPY-}" ] && [ "$YAKOGL_CHECK_NO_CLIPPY" != 0 ] && NO_CLIPPY=1
 while :; do
   case "${1-}" in
@@ -305,6 +314,10 @@ while :; do
   --no-clippy)
     NO_CLIPPY=1
     shift
+    ;;
+  --only)
+    ONLY=${2:?usage: tools/check.sh --only <ERE> [...]}
+    shift 2
     ;;
   *) break ;;
   esac
@@ -590,6 +603,13 @@ clippy_left() {
   queue_line "$(printf '\033[2mleft  %s (clippy: left to the nightly)\033[0m' "$*")"
   clippy_left_n=$((clippy_left_n + 1))
 }
+# --only <ERE>: a row whose label does not match is left out by choice,
+# counted apart (never ok, never a gap, never a skip of the scope map).
+only_left_n=0
+only_left() {
+  queue_line "$(printf '\033[2mleft  %s (--only: not matching)\033[0m' "$*")"
+  only_left_n=$((only_left_n + 1))
+}
 skip() {
   queue_line "$(printf '\033[2mskip  %s\033[0m' "$*")"
   skips=$((skips + 1))
@@ -786,6 +806,7 @@ step() {
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
     pt=$ta
   done
+  if [ -n "$ONLY" ] && ! [[ "$label" =~ $ONLY ]]; then ROW_TESTS=; only_left "$label"; return 0; fi
   if ! wanted; then ROW_TESTS=; skip "$label"; return 0; fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
@@ -1687,7 +1708,7 @@ summary() {
     bins_run=$((bins_run + r))
     bins_cached=$((bins_cached + c))
   done < "$TEST_STATE/counts"
-  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
+  echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly, ${ONLY:+$only_left_n rows left out by --only, }$rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
   if [ "$rc" -eq 0 ]; then
     green "check.sh: clean"
   else
