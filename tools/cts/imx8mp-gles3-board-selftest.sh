@@ -66,5 +66,33 @@ else bad "SIGTERM: rc=$rc $(cat "$tmp/e")"; fi
 sleep 0.3
 if pgrep -f "$tmp/stub.sh" > /dev/null; then bad "SIGTERM: the stub child still runs"; else ok "SIGTERM: the child is gone"; fi
 
+# --table: another table (the dEQP-GLES2 tree) through the same chain; the stub records the table it was given
+printf '# two rows\ndEQP-X.*\ndEQP-Y.*\n' > "$tmp/other.txt"
+cat > "$tmp/stub2.sh" <<'STUB'
+#!/bin/bash
+[ "$1" = --dry-run ] && shift
+echo "${TREE_ROWS:-all} $3" >> "$STUB_LOG"
+echo "board.sh x2 e0${TREE_ROWS:-0} rc=0 verdict=done boot=x"
+STUB
+chmod +x "$tmp/stub2.sh"
+trun() { : > "$tmp/ran"; env -u TREE_IMAGE IMX8MP_GLES3_BOARD_SH="$tmp/stub2.sh" STUB_LOG="$tmp/ran" "$@" > "$tmp/o" 2> "$tmp/e"; }
+trun TREE_IMAGE=/x.bin "$w" --board x2 --table "$tmp/other.txt" tree "$tmp/out"; rc=$?
+if [ $rc -eq 0 ] && [ "$(tr '\n' ' ' < "$tmp/ran")" = "0 $tmp/other.txt 1 $tmp/other.txt " ] && grep -qF "x2 tree $tmp/other.txt $tmp/out" "$tmp/e"; then
+	ok "--table: its two entries, one by one, with that table"
+else bad "--table: rc=$rc ran=$(tr '\n' ' ' < "$tmp/ran") $(cat "$tmp/e")"; fi
+trun TREE_IMAGE=/x.bin "$w" --board x2 --table="$tmp/other.txt" --dry-run tree "$tmp/out"; rc=$?
+if [ $rc -eq 0 ] && [ "$(cat "$tmp/ran")" = "all $tmp/other.txt" ]; then ok "--table=<file> --dry-run: one board.sh call with that table"
+else bad "--table= dry run: rc=$rc ran=$(tr '\n' ' ' < "$tmp/ran") $(cat "$tmp/e")"; fi
+mkdir -p "$tmp/imgs/x2/es3-aaaaaaaa/zephyr"; : > "$tmp/imgs/x2/es3-aaaaaaaa/zephyr/zephyr.bin"
+trun IMX8MP_OUT="$tmp/imgs" "$w" --board x2 --table "$tmp/other.txt" tree "$tmp/out"; rc=$?
+if [ $rc -eq 2 ] && [ ! -s "$tmp/ran" ] && grep -q -- '--table needs TREE_IMAGE' "$tmp/e"; then ok "--table without TREE_IMAGE: exit 2, no es3-* image stands in, board.sh not run"
+else bad "--table without TREE_IMAGE: rc=$rc $(cat "$tmp/e")"; fi
+trun TREE_IMAGE=/x.bin "$w" --board x2 --table "$tmp/absent.txt" tree "$tmp/out"; rc=$?
+if [ $rc -eq 2 ] && [ ! -s "$tmp/ran" ] && grep -q "no file '$tmp/absent.txt'" "$tmp/e"; then ok "--table with a missing file: exit 2, board.sh not run"
+else bad "--table missing file: rc=$rc $(cat "$tmp/e")"; fi
+trun TREE_IMAGE=/x.bin "$w" --board x2 --table; rc=$?
+if [ $rc -eq 2 ] && grep -q usage "$tmp/e"; then ok "--table without a value: exit 2 and usage line"
+else bad "--table without a value: rc=$rc $(cat "$tmp/e")"; fi
+
 [ $nfail -eq 0 ] && echo "imx8mp-gles3-board-selftest: all ok" || echo "imx8mp-gles3-board-selftest: $nfail failed" >&2
 exit $((nfail > 0))
