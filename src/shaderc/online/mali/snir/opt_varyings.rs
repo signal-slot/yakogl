@@ -28,15 +28,16 @@
 //! values become new varyings. The shapes of the other stage pairs
 //! (tessellation, geometry, mesh, transform feedback, indirect indexing,
 //! colours, texture coordinates, 16-bit IO, centroid and sample
-//! interpolation) are refused by name; so is control flow in the vertex
-//! shader (one block, as the producer's parts here assume: its stores,
-//! the moved store at its end; its divergence covers control flow), and
-//! a code motion through a
+//! interpolation) are refused by name; so is a code motion through a
 //! uniform array or structure element. The fragment shader may have
 //! control flow: Mesa gathers its loads in every block and its use
 //! post-dominance is over the SSA use graph, the blocks only ordering the
 //! numbering (`nir_calc_use_dominance_impl`); a phi is not movable
-//! (`update_movable_flags`, :4000-4002).
+//! (`update_movable_flags`, :4000-4002). So may the vertex shader: its
+//! stores are gathered in every block, a store in a divergent block stores
+//! a divergent value (:1721-1728), deduplication compares the stores'
+//! blocks too (:3331-3357), and a moved expression goes to the end of the
+//! block of its stores, which must be one block (:4115-4139, :4395-4413).
 
 use super::super::MaliError;
 use super::nir_builder::src_as_const;
@@ -335,9 +336,19 @@ fn gather_block_inputs(fs: &Shader, lk: &mut Linkage, b: super::BlockId) -> R<()
 }
 
 /// `gather_outputs` (:1582-1800) on the vertex shader, its divergence
-/// computed.
+/// computed: the output stores of every block
+/// (`nir_shader_intrinsics_pass`, :5966).
 fn gather_outputs(vs: &Shader, lk: &mut Linkage) -> R<()> {
-    let b = vs.one_block(PASS)?;
+    let mut b = vs.start_block();
+    while !b.is_none() {
+        gather_block_outputs(vs, lk, b)?;
+        b = vs.block_cf_tree_next(b);
+    }
+    Ok(())
+}
+
+/// [`gather_outputs`] on one block.
+fn gather_block_outputs(vs: &Shader, lk: &mut Linkage, b: super::BlockId) -> R<()> {
     for i in vs.block_instrs(b) {
         let Some(op) = intrinsic_op(vs, i) else { continue };
         match op {
@@ -781,12 +792,12 @@ fn input_qualifier(fs: &Shader, load: InstrId) -> R<u8> {
 /// same input qualifier, store the same values in the same blocks as an
 /// output met before is a duplicate: its loads move to the first one's
 /// slot (its location and component, and the base of its first load so
-/// that `nir_opt_cse` merges them) and its stores go. With one block and
-/// one store per slot, the set of <block, value> entries is the store's
-/// resolved value. Returns whether a consumer load changed.
+/// that `nir_opt_cse` merges them) and its stores go. With one store per
+/// slot, the set of <block, value> entries (:3331-3357) is the store's
+/// block and resolved value. Returns whether a consumer load changed.
 fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<bool> {
     let mut consumer_progress = false;
-    let mut seen = [(0u8, DefId::NONE, 0u8, 0usize); NUM_SCALAR_SLOTS / 2];
+    let mut seen = [(0u8, super::BlockId::NONE, DefId::NONE, 0u8, 0usize); NUM_SCALAR_SLOTS / 2];
     let mut n = 0;
     for i in lk.removable.ones() {
         let qual = match lk.slot[i].loads.get().first() {
@@ -796,9 +807,11 @@ fn deduplicate_outputs(vs: &mut Shader, fs: &mut Shader, lk: &mut Linkage) -> R<
         if lk.slot[i].stores.n != 1 {
             return refuse("an output stored more than once");
         }
-        let (d, c) = scalar_resolved(vs, vs.src_def(vs.instr_src(lk.slot[i].stores.at[0], 0)), 0);
-        let Some(&(_, _, _, found)) = seen[..n].iter().find(|e| (e.0, e.1, e.2) == (qual, d, c)) else {
-            seen[n] = (qual, d, c, i);
+        let store = lk.slot[i].stores.at[0];
+        let block = vs.instr(store).block;
+        let (d, c) = scalar_resolved(vs, vs.src_def(vs.instr_src(store, 0)), 0);
+        let Some(&(_, _, _, _, found)) = seen[..n].iter().find(|e| (e.0, e.1, e.2, e.3) == (qual, block, d, c)) else {
+            seen[n] = (qual, block, d, c, i);
             n += 1;
             continue;
         };
@@ -1234,7 +1247,24 @@ fn try_move_postdominator(
     for &l in &loads[..nloads] {
         fs.instr_mut(l).pass_flags &= !flag::GATHER_LOADS_VISITED;
     }
-    /* the stores are in one block (the vertex shader has one) */
+    /* For all the loads, the previous shader must have the corresponding
+     * output stores in the same basic block because they are replaced with
+     * 1 store (:4115-4139). */
+    let mut block = super::BlockId::NONE;
+    for &l in &loads[..nloads] {
+        let slot = &lk.slot[scalar_slot(fs, l)];
+        if slot.stores.n != 1 {
+            return refuse("an output stored more than once");
+        }
+        let store_block = vs.instr(slot.stores.at[0]).block;
+        if block.is_none() {
+            block = store_block;
+            continue;
+        }
+        if block != store_block {
+            return Ok(false);
+        }
+    }
     let final_slot = scalar_slot(fs, first_load);
     let postdom_def = fs.instr(postdom).def;
     let alu_interp = fs.instr(postdom).pass_flags & flag::INTERP_MASK;
@@ -1317,11 +1347,12 @@ fn try_move_postdominator(
     }
     fs.def_rewrite_uses(postdom_def, new_input);
 
-    /* the clone at the end of the vertex shader's block */
-    let vb = vs.one_block(PASS)?;
+    /* Clone the post-dominator at the end of the block in the producer
+     * where the output stores are (:4395-4401). */
     let mut memo = [(InstrId::NONE, DefId::NONE); 64];
     let mut nmemo = 0;
-    let mut b = Builder::at(vs, Cursor::AfterBlock(vb));
+    let at = vs.after_block_before_jump(block);
+    let mut b = Builder::at(vs, at);
     let mut clone = clone_into_producer(fs, &mut b, lk, postdom_def, &mut memo, &mut nmemo)?;
     if b.sh.def(clone).comps > 1 {
         return refuse("a moved expression of a vector");
@@ -1329,8 +1360,10 @@ fn try_move_postdominator(
     if b.sh.def(clone).bits == 1 {
         clone = b.alu(NirOp::B2b32, &[clone.into()])?;
     }
+    /* Move the existing store to the end of the block (b->cursor) */
+    let cursor = b.cursor;
     let store = lk.slot[final_slot].stores.at[0];
-    vs.instr_move(Cursor::AfterBlock(vb), store)?;
+    vs.instr_move(cursor, store)?;
     let store_bits = vs.def(vs.src_def(vs.instr_src(store, 0))).bits;
     if store_bits != vs.def(clone).bits {
         let t = vs.index(store, NirIndex::SrcType).unwrap_or(0) as u8 & super::alu_type::BASE_TYPE_MASK;
@@ -1744,8 +1777,18 @@ pub fn opt_varyings(
 /// shader's own change does not reach the vertex shader). A generic
 /// varying is refused.
 pub fn opt_varyings_alone(vs: &mut Shader) -> R<Progress> {
-    let b = vs.one_block(PASS)?;
     let mut progress = Progress::default();
+    let mut b = vs.start_block();
+    while !b.is_none() {
+        opt_block_alone(vs, b, &mut progress)?;
+        b = vs.block_cf_tree_next(b);
+    }
+    vs.progress(progress.producer, metadata::CONTROL_FLOW);
+    Ok(progress)
+}
+
+/// [`opt_varyings_alone`] on the stores of one block.
+fn opt_block_alone(vs: &mut Shader, b: super::BlockId, progress: &mut Progress) -> R<()> {
     let mut i = vs.block_first_instr(b);
     while !i.is_none() {
         if intrinsic_op(vs, i) == Some(NirIntrinsic::StoreOutput) {
@@ -1761,8 +1804,7 @@ pub fn opt_varyings_alone(vs: &mut Shader) -> R<Progress> {
         }
         i = vs.instr_next(i);
     }
-    vs.progress(progress.producer, metadata::CONTROL_FLOW);
-    Ok(progress)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1900,5 +1942,159 @@ impl main {
 ",
             &["fmul", "fadd", "ffma"]
         ));
+    }
+
+    /// The prints of a vertex shader and a fragment shader after
+    /// `nir_opt_varyings` links them.
+    fn linked_pair(vs_text: &'static str, fs_text: &'static str) -> (std::string::String, std::string::String) {
+        let mut buf = std::vec![0u8; 1 << 20];
+        let arena = crate::shaderc::online::arena::Arena::new(&mut buf);
+        let mut fbuf = std::vec![0u8; 1 << 20];
+        let farena = crate::shaderc::online::arena::Arena::new(&mut fbuf);
+        let mut vs = super::super::parse::shader(&arena, Stage::Vertex, vs_text);
+        let mut fs = super::super::parse::shader(&farena, Stage::Fragment, fs_text);
+        opt_varyings(&mut vs, &mut fs, &mut |_| Ok(())).unwrap();
+        (super::super::parse::printed(&mut vs), super::super::parse::printed(&mut fs))
+    }
+
+    /// The (location, component) pairs the fragment shader's input loads
+    /// read, without repeats.
+    fn fs_slots(fs: &str) -> std::vec::Vec<(std::string::String, std::string::String)> {
+        let mut v = std::vec::Vec::new();
+        for l in fs.lines().filter(|l| l.contains("@load_interpolated_input") || l.contains("@load_input")) {
+            let comp = l.split("component=").nth(1).unwrap().split(',').next().unwrap().to_string();
+            let loc = l.split("io location=").nth(1).unwrap().split(' ').next().unwrap().to_string();
+            if !v.contains(&(loc.clone(), comp.clone())) {
+                v.push((loc, comp));
+            }
+        }
+        v
+    }
+
+    /// A fragment shader that adds `v.x` and `w.x`.
+    const FS_V_W: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32x2  %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
+    32    %3 = @load_interpolated_input (%1, %0 (0x0)) (base=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1)  // w
+    32    %4 = fadd %2, %3
+    32x4  %5 = vec4 %4, %4, %4, %4
+               @store_output (%5, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+               // succs: b1
+    block b1:
+}
+";
+
+    /// Two outputs that store the same value in different blocks are not
+    /// duplicates (`deduplicate_outputs`, nir_opt_varyings.c:3311-3357,
+    /// Mesa's "VS proof"): both slots stay.
+    #[test]
+    fn stores_of_a_value_in_two_blocks_are_not_duplicates() {
+        const VS: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a
+    1     %2 = flt %0 (0x0), %1
+               // succs: b1 b2
+    if %2 {
+        block b1:  // preds: b0
+                   @store_output (%1, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // w
+                   // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2
+               @store_output (%1, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+               // succs: b4
+    block b4:
+}
+";
+        let (_, fs) = linked_pair(VS, FS_V_W);
+        assert_eq!(fs_slots(&fs).len(), 2, "{fs}");
+    }
+
+    /// The same two stores in one block are duplicates: the load of `w.x`
+    /// reads `v.x`.
+    #[test]
+    fn stores_of_a_value_in_one_block_are_duplicates() {
+        const VS: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 w (VARYING_SLOT_VAR1.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a
+    1     %2 = flt %0 (0x0), %1
+               // succs: b1 b2
+    if %2 {
+        block b1:  // preds: b0, succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2
+               @store_output (%1, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR1 slots=1, xfb())  // w
+               @store_output (%1, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+               // succs: b4
+    block b4:
+}
+";
+        let (_, fs) = linked_pair(VS, FS_V_W);
+        assert_eq!(fs_slots(&fs).len(), 1, "{fs}");
+    }
+
+    /// A product of a load by a constant moves into the vertex shader at
+    /// the end of the block of the load's store, after the `if`
+    /// (`try_move_postdominator`, :4395-4413), and the store follows it.
+    #[test]
+    fn a_moved_product_goes_to_its_stores_block() {
+        const VS: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 a (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x3f800000)
+    32    %2 = @load_input (%0 (0x0)) (base=0, range=1, component=0, dest_type=float32, io location=VERT_ATTRIB_GENERIC0 slots=1)  // a
+    1     %3 = flt %0 (0x0), %2
+               // succs: b1 b2
+    if %3 {
+        block b1:  // preds: b0, succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2
+    32    %4 = phi b1: %2, b2: %1 (0x3f800000)
+               @store_output (%4, %0 (0x0)) (base=0, range=0, wrmask=x, component=0, src_type=float32, io location=VARYING_SLOT_VAR0 slots=1, xfb())  // v
+               // succs: b4
+    block b4:
+}
+";
+        const FS: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 v (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32x2  %1 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %2 = @load_interpolated_input (%1, %0 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1)  // v
+    32    %3 = load_const (0x3fb8aa3b = 1.442695)
+    32    %4 = fmul %2, %3 (1.442695)
+    32    %5 = fexp2 %4
+    32x4  %6 = vec4 %5, %5, %5, %5
+               @store_output (%6, %0 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+               // succs: b1
+    block b1:
+}
+";
+        let (vs, _) = linked_pair(VS, FS);
+        let b3 = vs.find("block b3").unwrap();
+        let fmul = vs.find(" = fmul ").expect(&vs);
+        let store = vs.find("@store_output").unwrap();
+        assert!(b3 < fmul && fmul < store, "{vs}");
     }
 }
