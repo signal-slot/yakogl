@@ -50,25 +50,41 @@ const LOWERED: &[&str] = &[
      * of a `mat3` compare and a `bvec4` mask (nir_fs.rs
      * `Fs::mix_product`, two masks). */
     "rnd90",
+    /* Plan #377 lower-intval-vs-texmodel: a look-up of a struct's sampler
+     * stored only to mediump parameters is fp16 (nir.rs
+     * `vs_tex_narrowed`), so its lanes are fp16 compares the products
+     * take. */
+    "tex_ais8",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
-const DIFFERS: &[&str] = &[];
+/// `tex_nsa9` and `tex_sia6` since plan #377 lower-intval-vs-texmodel: the
+/// program words are Mesa's, only the FAU words of the sampler descriptors
+/// stand in another order ([`TEX_FAU_ONLY`], `tex_words_equal`).
+const DIFFERS: &[&str] = &["tex_nsa9", "tex_sia6"];
+
+/// The references whose program words are Mesa's in every region and whose
+/// differences are FAU words alone: the descriptors of a struct's samplers
+/// in another order than Mesa's uniform locations give them.
+const TEX_FAU_ONLY: &[&str] = &["tex_nsa9", "tex_sia6"];
 
 /// Every ignored reference with its whole `MaliError` message: the vertex
 /// shader's, from `nir.rs` `vs_chain_step`, or the fragment shader's once
 /// the vertex shader compiles ([`TEXT_LANE`]).
-const REFUSED: &[(&str, &str)] = &[
-    ("rnd71", TEXT_LANE),
-    ("rnd75", TEXT_LANE),
-    ("rnd82", TEXT_INT),
-    ("rnd94", TEXT_INT),
-    ("tex_ais8", TEXT_INT),
-    ("tex_nsa9", TEXT_INT),
-    ("tex_sia6", TEXT_INT),
-];
+const REFUSED: &[(&str, &str)] =
+    &[("rnd71", TEXT_LANE), ("rnd75", TEXT_LANE), ("rnd82", TEXT_CUBE_ELEM), ("rnd94", TEXT_INT)];
 
 const TEXT_INT: &str = "Valhall: an integer or boolean value is not lowered yet";
+
+/// rnd82's vertex shader compiles since plan #377 lower-intval-vs-texmodel
+/// (its program words are Mesa's, `rnd82_vertex_words_equal`); the pair
+/// stops at the fragment shader's look-up of `u_var3.m0[2]`.
+const TEXT_CUBE_ELEM: &str =
+    "Valhall: a cube map look-up through a sampler array element other than the first is not lowered yet";
+
+/// A fragment shader that reads the cases' varying and nothing else.
+const PLAIN_FS: &str = "varying mediump float v_vtxOut;\n\
+    void main (void) { gl_FragColor = vec4(v_vtxOut, v_vtxOut, v_vtxOut, 1.0); }\n";
 
 /// (rnd90's fragment chain is lowered since F2C-5, [`LOWERED`].)
 /// The vertex shader compiles (rnd75 since IVS1, rnd71 and rnd90 since
@@ -218,6 +234,23 @@ fn rnd82() {
     mali_ref::assert_matches("deqp_intvalvs_rnd82");
 }
 
+/// rnd82's vertex shader, compiled with [`PLAIN_FS`] (the case's own
+/// fragment shader is refused, [`TEXT_CUBE_ELEM`]): the position and
+/// varying programs are Mesa's word for word, the fp16 look-up of
+/// `u_var3.m0[2]` among the product's compares (plan #377
+/// lower-intval-vs-texmodel). The FAU words are not compared: without the
+/// case's fragment shader the look-up's descriptor word is element 0's.
+#[test]
+fn rnd82_vertex_words_equal() {
+    let r = mali_ref::Reference::load("deqp_intvalvs_rnd82");
+    let pair = mali_ref::compile_pair(&r.vs, PLAIN_FS).unwrap_or_else(|e| panic!("the vertex shader is refused: {e}"));
+    let d: Vec<String> = mali_ref::differences(&r, &pair)
+        .into_iter()
+        .filter(|l| !l.starts_with("fs") && !l.contains(": FAU words"))
+        .collect();
+    assert!(d.is_empty(), "rnd82's vertex shader differs:\n{}", d.join("\n"));
+}
+
 /// `uniform_api.random.90`: `compare_mat3` then `compare_bvec4` (MV, two
 /// factors).
 #[test]
@@ -235,9 +268,9 @@ fn rnd94() {
 
 /// `uniform_api.info_query.array_in_struct.sampler2D_samplerCube_vertex`: a
 /// struct of samplers and sampler arrays: eight `compare_vec4` of look-ups
-/// (NP). Drawn as `tex_sia6`.
+/// (NP). Drawn as `tex_sia6`. Byte-equal since plan #377
+/// lower-intval-vs-texmodel.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn tex_ais8() {
     mali_ref::assert_matches("deqp_intvalvs_tex_ais8");
 }
@@ -245,9 +278,10 @@ fn tex_ais8() {
 ///
 /// `uniform_api.info_query.nested_structs_arrays.sampler2D_samplerCube_vertex`:
 /// the nested structs with sampler leaves: nine `compare_vec4` of look-ups
-/// (NP). Drawn as `tex_sia6`.
+/// (NP). Drawn as `tex_sia6`. Compiles since plan #377
+/// lower-intval-vs-texmodel; differs in FAU words only ([`TEX_FAU_ONLY`]).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs in the FAU words only; pinned by tex_words_equal"]
 fn tex_nsa9() {
     mali_ref::assert_matches("deqp_intvalvs_tex_nsa9");
 }
@@ -255,11 +289,34 @@ fn tex_nsa9() {
 /// `uniform_api.info_query.struct_in_array.sampler2D_samplerCube_vertex`:
 /// three structs of a `sampler2D` and a `samplerCube`: six `compare_vec4` of
 /// vertex texture look-ups, products only (NP). Drawn with struct-member
-/// samplers bound (the note, section 6).
+/// samplers bound (the note, section 6). Compiles since plan #377
+/// lower-intval-vs-texmodel; differs in FAU words only ([`TEX_FAU_ONLY`]).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
+#[ignore = "differs in the FAU words only; pinned by tex_words_equal"]
 fn tex_sia6() {
     mali_ref::assert_matches("deqp_intvalvs_tex_sia6");
+}
+
+/// Each of [`TEX_FAU_ONLY`] compiles with its own fragment shader, and every
+/// difference from its reference is a region's FAU words: the program words
+/// and the facts of all three regions are Mesa's.
+#[test]
+fn tex_words_equal() {
+    let mut bad = Vec::new();
+    for name in TEX_FAU_ONLY {
+        let r = mali_ref::Reference::load(&format!("deqp_intvalvs_{name}"));
+        match mali_ref::compile_pair(&r.vs, &r.fs) {
+            Ok(pair) => {
+                let d = mali_ref::differences(&r, &pair);
+                if d.is_empty() {
+                    bad.push(format!("{name}: now byte-equal; move it to LOWERED"));
+                }
+                bad.extend(d.into_iter().filter(|l| !l.contains(": FAU words")).map(|l| format!("{name}: {l}")));
+            }
+            Err(e) => bad.push(format!("{name}: refused: {e}")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 fn on_disk() -> Vec<String> {

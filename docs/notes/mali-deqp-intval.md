@@ -1325,3 +1325,97 @@ lowering can be compared to them (`mixm16odd`'s remake would be
 on a corpus generated from `$GLMARK2_SRC`: 60 of 69 shaders compile, 27 of
 33 scenes compile-clean, no verdict changed): no glmark2 shader has a
 struct's matrix member.
+
+## 13. A struct's sampler in a vertex chain (lower-intval-vs-texmodel), done
+
+remeasure-intval-ops left 12 `uniform_api.random` vertex shaders and the 41
+`float_compare` cases (`uniform_api.value.*.array_in_struct.sampler2D_samplerCube_*`
+and their like) at `vs_chain_step`'s refusal, every one with a vertex
+texture look-up whose four lanes `compare_vec4(texture(..), ..)` compares.
+It read that as `vs_model_ok` and `vs_model_mixed` taking no texture lanes
+as leaves. They do take them, and `vs_chain_step` needs no other rule, once
+the look-up is the width Mesa gives it.
+
+### Why the chain was refused
+
+Every one of these samplers is a struct member (`mediump samplerCube m0`
+of a `structType`). GLSL IR's `variable_referenced` gives a look-up through
+it the struct variable's precision, which is none, so the look-up is
+highp (src/shaderc/online/precision.rs `medium_sampler`) and the walk built
+it fp32 (`Kind::VsTex { medium: false }`, 32-bit lanes). Its lanes then made
+32-bit `flt(fabs(x), c)` compares joined by a 32-bit `iand`
+(`Mask::Pos`), which neither model takes, and the chain turned pairwise.
+
+Mesa does not keep it fp32. The look-up is only stored to `compare_vec4`'s
+mediump parameter, so lower_precision gives each store an `f2fmp`, and
+those are every reader of the look-up. `nir_fold_16bit_tex_image` folds the
+conversions into it: `TEX_SINGLE.slot0.reserved.16.cube.zero` in every
+reference here (deqp_intval_uniapi_texmixed's varying program). Its lanes
+are fp16, each compare is a `Mask::Cmp16` with an `ExprProd` of four, and
+`vs_model_tree` / `vs_model_mixed` join them into the chain's `FMAX.v2f16`
+tree as they do a uniform's lanes.
+
+### What was lowered (src/shaderc/online/mali/nir.rs)
+
+- `vs_tex_narrowed`: a vertex look-up whose only readers are stores of the
+  whole value (no index) to locals that every load reads as Medium (an
+  inlined mediump parameter, whose own class the front end does not
+  record) is fp16. Any other reader keeps it as its class says.
+- The look-up arm of `walk` treats such a look-up as a mediump sampler's
+  (`medium`), so `vs_tex_read16` decides it as before. A look-up of a
+  plain mediump or lowp sampler takes the same path as before.
+
+Before and after the change, the full pair of every reference in
+`tools/mali/testdata` whose vertex shader samples a texture (62) was
+compared HOST-ONLY. Only the cases below moved. No `gm2_*`, `deqp_texmisc*`,
+`deqp_vsuarr*` or other texture reference changed its verdict or its words.
+
+### What moved
+
+| Reference | Case (`uniform_api.`) | Before | Now |
+|---|---|---|---|
+| `deqp_intvalvs_tex_ais8` | `info_query.array_in_struct.sampler2D_samplerCube_vertex` | refused (integer/boolean) | byte-equal, the whole pair (`LOWERED`) |
+| `deqp_intvalvs_tex_nsa9` | `info_query.nested_structs_arrays.sampler2D_samplerCube_vertex` | refused (integer/boolean) | compiles; every program word and fact is Mesa's, only the FAU words of the sampler descriptors stand in another order (`DIFFERS`, `tex_words_equal`) |
+| `deqp_intvalvs_tex_sia6` | `info_query.struct_in_array.sampler2D_samplerCube_vertex` | refused (integer/boolean) | the same as `tex_nsa9` |
+| `deqp_intval_uniapi_texmixed` | `random.51` | refused (integer/boolean) | the vertex shader is byte-equal with its FAU words (`texmixed_vertex_matches`); the pair stops at the fragment shader's gl_FragColor lane refusal |
+| `deqp_intvalvs_rnd82` | `random.82` | refused (integer/boolean) | the vertex program words are Mesa's (`rnd82_vertex_words_equal`); the pair stops at the fragment shader's "cube map look-up through a sampler array element other than the first" |
+
+The descriptor order in `tex_nsa9` and `tex_sia6` is the order of the
+samplers' FAU words (`2005_1805` before `2006_1806` in ours, after it in
+Mesa's). Mesa takes it from the uniform locations its linker gives nested
+struct and array members. It is not the chain, and this item does not move
+it.
+
+ref-intval-texmodel's drafts (commit c0f216dd, under review, not in this
+tree) were also compared. Measured only, nothing is pinned here:
+`arrinstruct` is byte-equal; `nested` and `structinarr` differ only in the
+same descriptor order; `rand29`, `rand37` and `rand72` compile in the
+vertex shader and stop at the fragment shader's gl_FragColor lane refusal
+(`rand72`'s varying program has 66 words where Mesa's has 63, and `rand29`
+differs within 159 words); `rand82` is `rnd82`'s shape; `rand3` now stops
+at the 2048 IR values limit.
+
+### Left
+
+- **A struct's mediump matrix member beside the chain** (`Nir::members16`;
+  `vs_member16_measured` lets one arrangement through): `mixvec`
+  (`random.41`), `rnd94` (`random.94`) and the drafts `rand6`, `rand21`,
+  `rand24`, `rand25`, `rand79` and `rand94`. They still refuse with the
+  integer/boolean text. Letting them past that guard was tried and left
+  out: `mixvec` and `rnd94` then compile to other words than Mesa's (88 and
+  74 varying words, the same counts as Mesa's), `rand6` to 112 words where
+  Mesa's has 118, and `rand94` differs too. Only `rand25`'s vertex shader
+  would be byte-equal, and `rand21` and `rand79` would stop at the 2048 IR
+  values limit. This is lower-intval-m16's work (section 12's `mixm16`).
+- `random.83` and `random.2` (no texture; matrix members) are the same item's.
+- The fragment shaders: the gl_FragColor lane refusal (`texmixed`,
+  `rand29`, `rand37`, `rand72`) and the cube look-up through a sampler
+  array element other than the first (`rnd82`, `mixvec`).
+- The sampler descriptor order of nested struct and array samplers
+  (`tex_nsa9`, `tex_sia6`).
+
+`tools/mali/corpus-verdicts.txt` and
+`tests/fixtures/mali_glmark2_verdicts.txt` do not move. `mali_glmark2_corpus`
+was run on a corpus generated from `$GLMARK2_SRC` at 22c527cb: 60 of 69
+shaders compile, 27 of 33 scenes are compile-clean, and no verdict changed.
+glmark2's vertex look-ups read plain samplers, not struct members.
