@@ -6,49 +6,56 @@
 // licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
 //! `nir_opt_vectorize` with panfrost's `bi_vectorize_filter`: two ALU
 //! operations that do the same thing to lanes of the same group of a
-//! value (or to constants) become one operation over both, up to the
+//! value (or to constants) become one operation over both, and two phis
+//! of a block whose sources are such lanes become one phi, up to the
 //! filter's width.
 //!
 //! Panfrost calls it in `bi_optimize_loop` (bifrost_nir.c:229) and
 //! `bi_optimize_late` (:352), each right after `nir_lower_alu_width`
 //! (docs/notes/mali-shader-nir.md 5.4, 5.5). With the filter's width 1 at
 //! 32 bits nothing of 32 bits is a candidate (`instr_can_rewrite` wants
-//! fewer components than the width); 16-bit operations pair up (the blend
-//! shader, the fp16 code of M3).
+//! fewer components than the width); 16-bit operations and phis pair up
+//! (the blend shader, the fp16 code of M3), 8-bit phis up to four.
 //!
-//! Mesa keeps the candidates in a hash set keyed by `instrs_equal`
-//! (:229-265): same op and bit size, and per source the same lane group
-//! of the same def, or two constants. The set holds one instruction per
-//! class (`_mesa_set_add` replaces an equal key, util/set.c:527-545), so
-//! the result does not depend on the hash: the port keeps a list and
-//! finds the class by `instrs_equal`. The walk is Mesa's (blocks in
-//! order, `nir_foreach_instr_safe`); a combined instruction goes after the
-//! first one, the uses move as `rewrite_uses` (:310-375) moves them.
+//! Mesa keeps the candidates in a hash set: `hash_instr` (:125-156) and
+//! `instrs_equal` (:225-272). The set holds one instruction per class
+//! (`_mesa_set_add` replaces an equal key, util/set.c:527-545), so the
+//! result does not depend on the hash values: the port keeps a list and
+//! finds the class by what the hash reads ([`hashes_equal`]) and by
+//! `instrs_equal`. Both are needed: the two disagree in places (a phi's
+//! constant sources hash their lane group, `phi_srcs_equal` ignores it;
+//! `instrs_equal` masks the swizzles with the new instruction's width,
+//! the hash with each one's own), and Mesa finds an entry only when both
+//! say equal (util/set.c:338-341). The walk is Mesa's (blocks in order,
+//! `nir_foreach_instr_safe`); a combined ALU instruction goes after the
+//! first one, a combined phi after the first phi.
 //!
-//! Dominance is computed first (`nir_metadata_require`); an entry that
-//! does not dominate is replaced (:663-672). Phis are vectorized too in
-//! Mesa (a 16-bit or 8-bit phi narrower than `bi_vectorize_filter`'s
-//! width, :311-323); that is not ported: a block with two phis it could
-//! combine is refused by name.
+//! Dominance is computed first (`nir_metadata_require`, with the block
+//! indices the phi part compares); an entry that does not dominate is
+//! replaced (:665-673).
 
 use super::super::MaliError;
 use super::lower_alu_width::bi_vectorize_filter;
-use super::nir_builder::swizzle;
-use super::{metadata, AluSrc, Builder, Cursor, DefId, InstrId, Kind, NirOp, Parent, PassError, Shader};
+use super::nir_builder::{def_rewrite_uses_with_alu_src, scalar_chase_movs, swizzle, vec_scalars};
+use super::{metadata, AluSrc, BlockId, Builder, Cursor, DefId, InstrId, Kind, NirOp, Parent, PassError, Shader};
 
-/// The set of candidates: one instruction per `instrs_equal` class.
+type R<T> = Result<T, PassError>;
+
+/// The set of candidates: one instruction per class.
 struct InstrSet<'s> {
     entries: &'s mut [InstrId],
     len: usize,
 }
 
 impl InstrSet<'_> {
-    /// `_mesa_set_search`: the entry of `i`'s class.
+    /// `_mesa_set_search` (util/set.c:323-357): the entry whose hash is
+    /// `i`'s and that `instrs_equal(i, entry)` says is equal.
     fn search(&self, sh: &Shader, i: InstrId) -> Option<usize> {
-        (0..self.len).find(|&k| instrs_equal(sh, self.entries[k], i))
+        (0..self.len).find(|&k| hashes_equal(sh, i, self.entries[k]) && instrs_equal(sh, i, self.entries[k]))
     }
 
-    /// `_mesa_set_add`: replace the entry of `i`'s class, or add one.
+    /// `_mesa_set_add` (util/set.c:527-545): replace the entry of `i`'s
+    /// class, or add one.
     fn add(&mut self, sh: &Shader, i: InstrId) -> Result<(), MaliError> {
         if let Some(k) = self.search(sh, i) {
             self.entries[k] = i;
@@ -77,65 +84,213 @@ fn is_const(sh: &Shader, d: DefId) -> bool {
     matches!(sh.instr(sh.def_instr(d)).kind, Kind::LoadConst { .. })
 }
 
-/// `instrs_equal` (:229-265) for ALU instructions, with `instr1`'s width
-/// (its `pass_flags`).
-fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
-    let (Kind::Alu { op: op1, .. }, Kind::Alu { op: op2, .. }) = (sh.instr(i1).kind, sh.instr(i2).kind) else {
-        return false;
+fn block_index(sh: &Shader, b: BlockId) -> u32 {
+    sh.block(b).index
+}
+
+/// What `hash_alu_src` (:54-67) and `hash_src` (:46-52) hash of an ALU
+/// source: the lane group of its first lane, and its def (none for a
+/// constant).
+fn alu_src_hash_key(sh: &Shader, i: InstrId, n: u32) -> (u32, Option<DefId>) {
+    let max_vec = sh.instr(i).pass_flags as u32;
+    let s = sh.instr_src(i, n);
+    let d = sh.src_def(s);
+    (sh.src(s).swizzle[0] as u32 & !max_vec.wrapping_sub(1), if is_const(sh, d) { None } else { Some(d) })
+}
+
+/// What `hash_phi_src` (:99-123) hashes of the source of `phi` from
+/// `pred`, after the predecessor: the lane group of its chased first
+/// lane, and a constant as such, an earlier block's def as itself, a
+/// later block's (a loop back edge) as its instruction type and ALU op.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PhiSrcHash {
+    Const,
+    Def(DefId),
+    Instr(core::mem::Discriminant<Kind>, Option<NirOp>),
+}
+
+fn phi_src_hash_key(sh: &Shader, phi: InstrId, s: super::SrcId) -> (u32, PhiSrcHash) {
+    let max_vec = sh.instr(phi).pass_flags as u32;
+    let pred = sh.src(s).pred;
+    let chased = scalar_chase_movs(sh, sh.src_def(s), 0);
+    let swizzle = chased.1 as u32 & !max_vec.wrapping_sub(1);
+    let what = if is_const(sh, chased.0) {
+        PhiSrcHash::Const
+    } else if block_index(sh, pred) < block_index(sh, sh.instr(phi).block) {
+        PhiSrcHash::Def(chased.0)
+    } else {
+        let kind = sh.instr(sh.def_instr(chased.0)).kind;
+        let op = if let Kind::Alu { op, .. } = kind { Some(op) } else { None };
+        PhiSrcHash::Instr(core::mem::discriminant(&kind), op)
     };
-    if op1 != op2 || sh.def(sh.instr(i1).def).bits != sh.def(sh.instr(i2).def).bits {
+    (swizzle, what)
+}
+
+/// `hash_instr(i1) == hash_instr(i2)` (:125-156), up to collisions of
+/// the hash function: the same data hashed, each instruction with its
+/// own width. A phi's hash is the product of its sources' (:137-139),
+/// which does not depend on their order: every phi of a block has one
+/// source per predecessor, so the sources are compared by predecessor.
+fn hashes_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
+    match (sh.instr(i1).kind, sh.instr(i2).kind) {
+        (Kind::Phi, Kind::Phi) => {
+            if sh.instr(i1).block != sh.instr(i2).block
+                || sh.def(sh.instr(i1).def).bits != sh.def(sh.instr(i2).def).bits
+                || sh.instr_srcs(i1).count() != sh.instr_srcs(i2).count()
+            {
+                return false;
+            }
+            sh.instr_srcs(i1).all(|s1| match sh.phi_get_src_from_block(i2, sh.src(s1).pred) {
+                Some(s2) => phi_src_hash_key(sh, i1, s1) == phi_src_hash_key(sh, i2, s2),
+                None => false,
+            })
+        }
+        (Kind::Alu { op: op1, .. }, Kind::Alu { op: op2, .. }) => {
+            op1 == op2
+                && sh.def(sh.instr(i1).def).bits == sh.def(sh.instr(i2).def).bits
+                && (0..op1.info().num_inputs as u32).all(|n| alu_src_hash_key(sh, i1, n) == alu_src_hash_key(sh, i2, n))
+        }
+        _ => false,
+    }
+}
+
+/// `phi_srcs_equal` (:177-223) of `s1` and `s2`, sources of phis of
+/// `block` from the same predecessor.
+fn phi_srcs_equal(sh: &Shader, block: BlockId, s1: super::SrcId, s2: super::SrcId, max_vec: u32) -> bool {
+    if sh.src(s1).pred != sh.src(s2).pred {
         return false;
     }
-    let mask = !(sh.instr(i1).pass_flags as u32).wrapping_sub(1);
-    for n in 0..op1.info().num_inputs as u32 {
-        let (s1, s2) = (sh.instr_src(i1, n), sh.instr_src(i2, n));
-        if (sh.src(s1).swizzle[0] as u32 & mask) != (sh.src(s2).swizzle[0] as u32 & mask) {
-            return false;
+    /* Phi sources have no swizzle: they are swizzled with movs. */
+    let chased1 = scalar_chase_movs(sh, sh.src_def(s1), 0);
+    let chased2 = scalar_chase_movs(sh, sh.src_def(s2), 0);
+    if is_const(sh, chased1.0) && is_const(sh, chased2.0) {
+        return true;
+    }
+    let mask = !max_vec.wrapping_sub(1);
+    if (chased1.1 as u32 & mask) != (chased2.1 as u32 & mask) {
+        return false;
+    }
+    /* A def already walked: the same def, as for ALU sources. */
+    if block_index(sh, sh.src(s1).pred) < block_index(sh, block) {
+        return chased1.0 == chased2.0;
+    }
+    /* A loop back edge, not walked yet: Mesa's guess that the two may be
+     * vectorized later, the same instruction type and ALU op. */
+    let (k1, k2) = (sh.instr(sh.def_instr(chased1.0)).kind, sh.instr(sh.def_instr(chased2.0)).kind);
+    if core::mem::discriminant(&k1) != core::mem::discriminant(&k2) {
+        return false;
+    }
+    match (k1, k2) {
+        (Kind::Alu { op: op1, .. }, Kind::Alu { op: op2, .. }) => op1 == op2,
+        _ => true,
+    }
+}
+
+/// `instrs_equal` (:225-272): `i1` is the key looked for, `i2` the
+/// entry (util/set.c:339); the widths are `i1`'s.
+fn instrs_equal(sh: &Shader, i1: InstrId, i2: InstrId) -> bool {
+    let max_vec = sh.instr(i1).pass_flags as u32;
+    match (sh.instr(i1).kind, sh.instr(i2).kind) {
+        (Kind::Phi, Kind::Phi) => {
+            let block = sh.instr(i1).block;
+            if block != sh.instr(i2).block || sh.def(sh.instr(i1).def).bits != sh.def(sh.instr(i2).def).bits {
+                return false;
+            }
+            sh.instr_srcs(i1).all(|s1| match sh.phi_get_src_from_block(i2, sh.src(s1).pred) {
+                Some(s2) => phi_srcs_equal(sh, block, s1, s2, max_vec),
+                /* Mesa asserts the predecessor is one of the phi's. */
+                None => false,
+            })
         }
-        let (d1, d2) = (sh.src_def(s1), sh.src_def(s2));
-        if !(d1 == d2 || (is_const(sh, d1) && is_const(sh, d2))) {
+        (Kind::Alu { op: op1, .. }, Kind::Alu { op: op2, .. }) => {
+            if op1 != op2 || sh.def(sh.instr(i1).def).bits != sh.def(sh.instr(i2).def).bits {
+                return false;
+            }
+            let mask = !max_vec.wrapping_sub(1);
+            (0..op1.info().num_inputs as u32).all(|n| {
+                /* alu_srcs_equal (:166-175) and srcs_equal (:158-164) */
+                let (s1, s2) = (sh.instr_src(i1, n), sh.instr_src(i2, n));
+                if (sh.src(s1).swizzle[0] as u32 & mask) != (sh.src(s2).swizzle[0] as u32 & mask) {
+                    return false;
+                }
+                let (d1, d2) = (sh.src_def(s1), sh.src_def(s2));
+                d1 == d2 || (is_const(sh, d1) && is_const(sh, d2))
+            })
+        }
+        _ => false,
+    }
+}
+
+/// `phi_src_is_compatible` (:69-97): every component of the source is a
+/// constant, or every one comes from one def within one lane group.
+fn phi_src_is_compatible(sh: &Shader, def: DefId, max_vec: u32) -> bool {
+    let first = scalar_chase_movs(sh, def, 0);
+    let first_is_const = is_const(sh, first.0);
+    let mask = !max_vec.wrapping_sub(1);
+    for c in 1..sh.def(def).comps {
+        let chased = scalar_chase_movs(sh, def, c);
+        let chased_is_const = is_const(sh, chased.0);
+        if first_is_const || chased_is_const {
+            if first_is_const != chased_is_const {
+                return false;
+            }
+            continue;
+        }
+        if chased.0 != first.0 || (chased.1 as u32 & mask) != (first.1 as u32 & mask) {
             return false;
         }
     }
     true
 }
 
-/// `instr_can_rewrite` (:267-308) for ALU instructions.
+/// `instr_can_rewrite` (:274-330).
 fn instr_can_rewrite(sh: &Shader, i: InstrId) -> bool {
-    let Kind::Alu { op, .. } = sh.instr(i).kind else { return false };
-    if op == NirOp::Mov {
-        return false;
-    }
     let width = sh.instr(i).pass_flags as u32;
-    let comps = sh.def(sh.instr(i).def).comps as usize;
-    if comps as u32 >= width {
-        return false;
-    }
-    let info = op.info();
-    if info.output_size != 0 {
-        return false;
-    }
-    let mask = !(width.wrapping_sub(1));
-    for n in 0..info.num_inputs as u32 {
-        if info.input_sizes[n as usize] != 0 {
-            return false;
+    /* The def's components, of the two kinds that have one here. */
+    let comps = || sh.def(sh.instr(i).def).comps as usize;
+    match sh.instr(i).kind {
+        Kind::Alu { op, .. } => {
+            let comps = comps();
+            if op == NirOp::Mov {
+                return false;
+            }
+            if comps as u32 >= width {
+                return false;
+            }
+            let info = op.info();
+            if info.output_size != 0 {
+                return false;
+            }
+            let mask = !(width.wrapping_sub(1));
+            for n in 0..info.num_inputs as u32 {
+                if info.input_sizes[n as usize] != 0 {
+                    return false;
+                }
+                let swz = sh.src(sh.instr_src(i, n)).swizzle;
+                if (1..comps).any(|j| (swz[0] as u32 & mask) != (swz[j] as u32 & mask)) {
+                    return false;
+                }
+            }
+            true
         }
-        let swz = sh.src(sh.instr_src(i, n)).swizzle;
-        if (1..comps).any(|j| (swz[0] as u32 & mask) != (swz[j] as u32 & mask)) {
-            return false;
+        Kind::Phi => {
+            if comps() as u32 >= width {
+                return false;
+            }
+            sh.instr_srcs(i).all(|s| phi_src_is_compatible(sh, sh.src_def(s), width))
         }
+        _ => false,
     }
-    true
 }
 
 /// `nir_swizzle` of `new_def`'s lanes `first..first + n` for the uses
-/// that are not ALU sources (:377-386).
+/// that are not ALU sources (:372-387).
 fn swizzle_lanes(b: &mut Builder, new_def: DefId, first: u8, n: u8) -> Result<DefId, MaliError> {
     let swz: [u8; 16] = core::array::from_fn(|k| first + k as u8);
     swizzle(b, new_def, &swz[..n as usize])
 }
 
-/// `rewrite_uses` (:310-375).
+/// `rewrite_uses` (:332-391).
 fn rewrite_uses(
     sh: &mut Shader,
     set: &mut InstrSet,
@@ -194,7 +349,132 @@ fn rewrite_uses(
     Ok(())
 }
 
-/// `instr_try_combine_alu` (:551-617).
+/// `get_first_non_const_phi_pred` (:393-414): of the predecessors that
+/// are not loop back edges and whose source is not a constant, the first
+/// in source order of the lowest index; `NONE` when there is none.
+fn get_first_non_const_phi_pred(sh: &Shader, phi: InstrId) -> BlockId {
+    let index = block_index(sh, sh.instr(phi).block);
+    let mut result = BlockId::NONE;
+    for s in sh.instr_srcs(phi) {
+        let pred = sh.src(s).pred;
+        /* A loop back edge source might not be a vector. */
+        if index < block_index(sh, pred) {
+            continue;
+        }
+        if !result.is_none() && block_index(sh, pred) > block_index(sh, result) {
+            continue;
+        }
+        if is_const(sh, scalar_chase_movs(sh, sh.src_def(s), 0).0) {
+            continue;
+        }
+        result = pred;
+    }
+    result
+}
+
+/// The refusal for an `assert` of `instr_try_combine_phi` that does not
+/// hold (`instrs_equal` and `instr_can_rewrite` make them hold).
+const PHI_ASSERT: PassError = PassError::Refused {
+    pass: "nir_opt_vectorize",
+    shape: "a phi pair that breaks an assert of instr_try_combine_phi",
+};
+
+/// `instr_try_combine_phi` (:430-546).
+fn instr_try_combine_phi(sh: &mut Shader, phi1: InstrId, phi2: InstrId) -> R<Option<InstrId>> {
+    let (def1, def2) = (sh.instr(phi1).def, sh.instr(phi2).def);
+    let (c1, c2) = (sh.def(def1).comps, sh.def(def2).comps);
+    let total = c1 + c2;
+    let width = sh.instr(phi1).pass_flags;
+    if total > width {
+        return Ok(None);
+    }
+    let block = sh.instr(phi1).block;
+    let bits = sh.def(def1).bits;
+    let new_phi = sh.phi_create(total, bits)?;
+    let mut b = Builder::at(sh, Cursor::AfterInstr(phi1));
+    b.insert(new_phi)?;
+    b.sh.instr_mut(new_phi).pass_flags = width;
+    let new_def = b.sh.instr(new_phi).def;
+
+    let mut dest_swizzle: [u8; 16] = core::array::from_fn(|k| k as u8);
+    /* Avoid reverse swizzles at the new phi's sources: the lanes in the
+     * order of the components they read at one predecessor
+     * (`util_qsort_r` with `compare_scalar`, :416-428, a total order). */
+    let swizzle_pred = get_first_non_const_phi_pred(b.sh, phi1);
+    if !swizzle_pred.is_none() {
+        let s1 = b.sh.phi_get_src_from_block(phi1, swizzle_pred).ok_or(PHI_ASSERT)?;
+        let s2 = b.sh.phi_get_src_from_block(phi2, swizzle_pred).ok_or(PHI_ASSERT)?;
+        let mut comp = [0u8; 16];
+        for i in 0..c1 {
+            comp[i as usize] = scalar_chase_movs(b.sh, b.sh.src_def(s1), i).1;
+        }
+        for i in 0..c2 {
+            comp[(c1 + i) as usize] = scalar_chase_movs(b.sh, b.sh.src_def(s2), i).1;
+        }
+        dest_swizzle[..total as usize].sort_by_key(|&k| (comp[k as usize], k));
+    }
+
+    let mut s = b.sh.instr_srcs(phi1).next();
+    while let Some(src1) = s {
+        s = b.sh.instr_srcs_after(src1);
+        let pred = b.sh.src(src1).pred;
+        let src2 = b.sh.phi_get_src_from_block(phi2, pred).ok_or(PHI_ASSERT)?;
+        let (d1, d2) = (b.sh.src_def(src1), b.sh.src_def(src2));
+        let mut new_srcs = [(DefId::NONE, 0u8); 16];
+        for (i, n) in new_srcs.iter_mut().enumerate().take(total as usize) {
+            let comp = dest_swizzle[i];
+            *n = if comp < c1 { scalar_chase_movs(b.sh, d1, comp) } else { scalar_chase_movs(b.sh, d2, comp - c1) };
+        }
+        let new_srcs = &new_srcs[..total as usize];
+        let new_src = if is_const(b.sh, new_srcs[0].0) {
+            let mut value = [0u64; 16];
+            for (v, &(d, c)) in value.iter_mut().zip(new_srcs) {
+                if !is_const(b.sh, d) {
+                    return Err(PHI_ASSERT);
+                }
+                *v = b.sh.const_values(b.sh.def_instr(d))[c as usize];
+            }
+            b.cursor = b.sh.after_block_before_jump(pred);
+            let bit_size = b.sh.def(d1).bits;
+            b.load_const(bit_size, &value[..total as usize])?
+        } else if block_index(b.sh, pred) < block_index(b.sh, block) {
+            let def = new_srcs[0].0;
+            let mut src_swizzle = [0u8; 16];
+            for (z, &(d, c)) in src_swizzle.iter_mut().zip(new_srcs) {
+                if d != def {
+                    return Err(PHI_ASSERT);
+                }
+                *z = c;
+            }
+            b.cursor = b.sh.after_instr_and_phis(b.sh.def_instr(def));
+            swizzle(&mut b, def, &src_swizzle[..total as usize])?
+        } else {
+            /* A loop back edge, not vectorized yet: a vec that copy
+             * propagation cleans up if it is vectorized later. */
+            b.cursor = b.sh.after_block_before_jump(pred);
+            vec_scalars(&mut b, new_srcs)?
+        };
+        b.sh.phi_add_src(new_phi, pred, new_src)?;
+    }
+
+    b.cursor = b.sh.after_phis(block);
+    let mut replace_phi1 = AluSrc { def: new_def, swizzle: [0; 16] };
+    let mut replace_phi2 = AluSrc { def: new_def, swizzle: [0; 16] };
+    for (i, &comp) in dest_swizzle.iter().enumerate().take(total as usize) {
+        if comp < c1 {
+            replace_phi1.swizzle[comp as usize] = i as u8;
+        } else {
+            replace_phi2.swizzle[(comp - c1) as usize] = i as u8;
+        }
+    }
+    def_rewrite_uses_with_alu_src(&mut b, def1, replace_phi1)?;
+    def_rewrite_uses_with_alu_src(&mut b, def2, replace_phi2)?;
+    sh.instr_remove(phi1);
+    sh.instr_remove(phi2);
+    Ok(Some(new_phi))
+}
+
+/// `instr_try_combine_alu` (:548-612).
 fn instr_try_combine_alu(
     sh: &mut Shader,
     set: &mut InstrSet,
@@ -222,7 +502,7 @@ fn instr_try_combine_alu(
         let (da, dz) = (b.sh.src_def(a), b.sh.src_def(z));
         let (sa, sz) = (b.sh.src(a).swizzle, b.sh.src(z).swizzle);
         if da != dz {
-            /* Two constants: one constant of the lanes read (:577-591). */
+            /* Two constants: one constant of the lanes read (:577-595). */
             let mut value = [0u64; 16];
             for (j, v) in value.iter_mut().enumerate().take(total as usize) {
                 *v = if j < c1 as usize {
@@ -255,8 +535,8 @@ fn instr_try_combine_alu(
     Ok(Some(new))
 }
 
-/// `vec_instr_set_add_or_rewrite` (:647-683): true when `i` was combined.
-fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId) -> Result<bool, MaliError> {
+/// `vec_instr_set_add_or_rewrite` (:650-686): true when `i` was combined.
+fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId) -> R<bool> {
     /* The width, for the swizzle groups. */
     let width = bi_vectorize_filter(sh, i);
     sh.instr_mut(i).pass_flags = width;
@@ -265,13 +545,18 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
     }
     if let Some(k) = set.search(sh, i) {
         let old = set.entries[k];
-        /* An entry that does not dominate is replaced (:663-672). */
+        /* An entry that does not dominate is replaced (:665-673). */
         if !sh.block_dominates(sh.instr(old).block, sh.instr(i).block) {
             set.entries[k] = i;
             return Ok(false);
         }
         set.remove(k);
-        if let Some(new) = instr_try_combine_alu(sh, set, old, i)? {
+        /* instr_try_combine (:614-636) */
+        let new = match sh.instr(old).kind {
+            Kind::Phi => instr_try_combine_phi(sh, old, i)?,
+            _ => instr_try_combine_alu(sh, set, old, i)?,
+        };
+        if let Some(new) = new {
             if instr_can_rewrite(sh, new) {
                 set.add(sh, new)?;
             }
@@ -282,61 +567,10 @@ fn vec_instr_set_add_or_rewrite(sh: &mut Shader, set: &mut InstrSet, i: InstrId)
     Ok(false)
 }
 
-/// `phi_src_is_compatible` (:69-96): every component of the source is a
-/// constant, or every one comes from one def within one lane group.
-fn phi_src_is_compatible(sh: &Shader, def: DefId, max_vec: u32) -> bool {
-    let chase = |c: u8| super::opt_shrink_vectors::scalar_resolved(sh, def, c);
-    let is_const = |d: DefId| matches!(sh.instr(sh.def_instr(d)).kind, Kind::LoadConst { .. });
-    let first = chase(0);
-    let mask = !(max_vec - 1);
-    for c in 1..sh.def(def).comps {
-        let chased = chase(c);
-        if is_const(first.0) || is_const(chased.0) {
-            if is_const(first.0) != is_const(chased.0) {
-                return false;
-            }
-            continue;
-        }
-        if chased.0 != first.0 || (chased.1 as u32 & mask) != (first.1 as u32 & mask) {
-            return false;
-        }
-    }
-    true
-}
-
-/// The phi case of `instr_can_rewrite` (:311-323) with
-/// `bi_vectorize_filter`'s width of a phi (bifrost_nir.c:111-118): two
-/// such phis in a block may be combined, which is not ported.
-fn refuse_phi_pairs(sh: &Shader) -> Result<(), PassError> {
-    let mut b = sh.start_block();
-    while !b.is_none() {
-        let mut n = 0;
-        for i in sh.block_instrs(b) {
-            if !matches!(sh.instr(i).kind, Kind::Phi) {
-                break;
-            }
-            let d = sh.def(sh.instr(i).def);
-            let width: u32 = match d.bits {
-                8 => 4,
-                16 => 2,
-                _ => 1,
-            };
-            if (d.comps as u32) < width && sh.instr_srcs(i).all(|s| phi_src_is_compatible(sh, sh.src_def(s), width)) {
-                n += 1;
-            }
-        }
-        if n >= 2 {
-            return Err(PassError::Refused { pass: "nir_opt_vectorize", shape: "two phis it could combine" });
-        }
-        b = sh.block_cf_tree_next(b);
-    }
-    Ok(())
-}
-
-/// `nir_opt_vectorize(shader, bi_vectorize_filter, &gpu_id)` for v10: true
-/// when two operations were combined.
-pub fn opt_vectorize(sh: &mut Shader) -> Result<bool, PassError> {
-    refuse_phi_pairs(sh)?;
+/// `nir_opt_vectorize(shader, bi_vectorize_filter, &gpu_id)` for v10
+/// (`nir_opt_vectorize_impl`, :688-710): true when two instructions were
+/// combined.
+pub fn opt_vectorize(sh: &mut Shader) -> R<bool> {
     sh.calc_dominance();
     let mut n = 0;
     let mut block = sh.start_block();
@@ -542,6 +776,191 @@ impl main {
     fn the_idvs_if_is_walked_and_left() {
         super::super::parse::check(super::super::Stage::Vertex, IDVS_IF, None, &mut opt_vectorize);
     }
+
+    /// Two 16-bit phis of an `if`'s merge, of lanes z and w of one value
+    /// on one side and of constants on the other, become one 16x2 phi
+    /// (`instr_try_combine_phi`, :430-546): its source from the then side
+    /// a swizzle made after the value (`nir_after_instr_and_phis`), from
+    /// the else side one constant at the end of that side; the `fadd`
+    /// reads the new phi's lanes. The result is traced by hand through
+    /// Mesa 26.2.1's source.
+    #[test]
+    fn two_phis_of_an_if_become_one() {
+        super::super::parse::check(super::super::Stage::Fragment, IF_BEFORE, Some(IF_AFTER), &mut opt_vectorize);
+    }
+
+    /// The same, with the else side's constants read from lanes x and z
+    /// of one constant: `phi_srcs_equal` calls them equal (:190-191), but
+    /// `hash_phi_src` hashes their lane groups 0 and 2 (:105-107), so
+    /// Mesa's set does not find the first phi and nothing is combined.
+    #[test]
+    fn constants_of_two_lane_groups_hash_apart() {
+        super::super::parse::check(super::super::Stage::Fragment, GROUPS_BEFORE, None, &mut opt_vectorize);
+    }
+
+    /// Two 16-bit loop header phis, of lanes x and y before the loop and
+    /// of two `fadd`s on the back edge, become one phi (`phi_srcs_equal`'s
+    /// guess for a back edge, :203-222): the back-edge source a `vec2` of
+    /// the two at the end of the loop body (:512-518). Then the two
+    /// `fadd`s, reading lanes x and y of the new phi, become one, and the
+    /// `vec2` reads its lanes (`rewrite_uses`). Traced by hand through
+    /// Mesa 26.2.1's source.
+    #[test]
+    fn two_loop_phis_become_one_with_a_vec_on_the_back_edge() {
+        super::super::parse::check(super::super::Stage::Fragment, LOOP_BEFORE, Some(LOOP_AFTER), &mut opt_vectorize);
+    }
+
+    const IF_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump f16vec4 u (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &u (uniform mediump f16vec4)
+    16x4   %1 = @load_deref (%0) (access=none)
+    16     %2 = load_const (0x0000 = 0.000000)
+    1      %3 = feq %1.x, %2 (0.000000)
+                // succs: b1 b2
+    if %3 {
+        block b1:   // preds: b0
+        16     %4 = mov %1.z
+        16     %5 = mov %1.w
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        16     %6 = load_const (0x3c00 = 1.000000)
+        16     %7 = load_const (0x4000 = 2.000000)
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    16     %8 = phi b1: %4, b2: %6 (1.000000)
+    16     %9 = phi b1: %5, b2: %7 (2.000000)
+    16    %10 = fadd %8, %9
+                // succs: b4
+    block b4:
+}
+";
+
+    const IF_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &u (uniform mediump f16vec4)
+    16x4   %1 = @load_deref (%0) (access=none)
+    16x2   %2 = mov %1.zw
+    16     %3 = load_const (0x0000 = 0.000000)
+    1      %4 = feq %1.x, %3 (0.000000)
+                // succs: b1 b2
+    if %4 {
+        block b1:   // preds: b0
+        16     %5 = mov %1.z
+        16     %6 = mov %1.w
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        16     %7 = load_const (0x3c00 = 1.000000 = 15360)
+        16     %8 = load_const (0x4000 = 2.000000 = 16384)
+        16x2   %9 = load_const (0x3c00, 0x4000) = (1.000000, 2.000000)
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    16x2  %10 = phi b1: %2, b2: %9 (1.000000, 2.000000)
+    16    %11 = fadd %10.x, %10.y
+                // succs: b4
+    block b4:
+}
+";
+
+    const GROUPS_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump f16vec4 u (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &u (uniform mediump f16vec4)
+    16x4   %1 = @load_deref (%0) (access=none)
+    16     %2 = load_const (0x0000 = 0.000000)
+    1      %3 = feq %1.x, %2 (0.000000)
+                // succs: b1 b2
+    if %3 {
+        block b1:   // preds: b0
+        16     %4 = mov %1.z
+        16     %5 = mov %1.w
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        16x4   %6 = load_const (0x3c00, 0x4000, 0x4200, 0x4400) = (1.000000, 2.000000, 3.000000, 4.000000)
+        16     %7 = mov %6 (0x3c00, 0x4000, 0x4200, 0x4400).x
+        16     %8 = mov %6 (0x3c00, 0x4000, 0x4200, 0x4400).z
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    16     %9 = phi b1: %4, b2: %7
+    16    %10 = phi b1: %5, b2: %8
+    16    %11 = fadd %9, %10
+                // succs: b4
+    block b4:
+}
+";
+
+    const LOOP_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump f16vec4 u (0, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &u (uniform mediump f16vec4)
+    16x4   %1 = @load_deref (%0) (access=none)
+    16     %2 = load_const (0x3c00 = 1.000000)
+    16     %3 = mov %1.x
+    16     %4 = mov %1.y
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        16     %5 = phi b0: %3, b4: %8
+        16     %6 = phi b0: %4, b4: %9
+        1      %7 = flt %5, %2 (1.000000)
+                    // succs: b2 b3
+        if %7 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        16     %8 = fadd %5, %2 (1.000000)
+        16     %9 = fadd %6, %2 (1.000000)
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    16    %10 = fadd %5, %6
+                // succs: b6
+    block b6:
+}
+";
+
+    const LOOP_AFTER: &str = r"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &u (uniform mediump f16vec4)
+    16x4   %1 = @load_deref (%0) (access=none)
+    16x2   %2 = mov %1.xy
+    16     %3 = load_const (0x3c00 = 1.000000)
+    16     %4 = mov %1.x
+    16     %5 = mov %1.y
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        16x2   %6 = phi b0: %2, b4: %9
+        1      %7 = flt %6.x, %3 (1.000000)
+                    // succs: b2 b3
+        if %7 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        16x2   %8 = fadd %6, %3 (1.000000).xx
+        16x2   %9 = vec2 %8.x, %8.y
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    16    %10 = fadd %6.x, %6.y
+                // succs: b6
+    block b6:
+}
+";
 
     const IDVS_IF: &str = r"decl_var shader_in INTERP_MODE_NONE none highp vec4 dEQP_Position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
 impl main {

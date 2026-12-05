@@ -266,11 +266,6 @@ fn list_is_empty_block(sh: &Shader, l: super::CfList) -> bool {
         }
 }
 
-/// The source of `phi` from `pred` (`nir_phi_get_src_from_block`).
-fn phi_src_from(sh: &Shader, phi: InstrId, pred: BlockId) -> Option<super::SrcId> {
-    sh.instr_srcs(phi).find(|&s| sh.src(s).pred == pred)
-}
-
 /// `nir_opt_collapse_if` (:408-503).
 fn collapse_if(sh: &mut Shader, nif: CfId, o: &Options) -> R<bool> {
     let parent = sh.cf(nif).parent;
@@ -304,11 +299,11 @@ fn collapse_if(sh: &mut Shader, nif: CfId, o: &Options) -> R<bool> {
     /* all outer phis become trivial after merging the ifs */
     if pcontrol != SELECTION_FLATTEN {
         for phi in sh.block_instrs(last) {
-            let Some(else_src) = phi_src_from(sh, phi, ib.first_else) else { return Ok(false) };
+            let Some(else_src) = sh.phi_get_src_from_block(phi, ib.first_else) else { return Ok(false) };
             let else_def = sh.src_def(else_src);
             for u in sh.foreach_use(sh.instr(phi).def) {
                 let super::Parent::Instr(user) = sh.src_parent(u) else { return Ok(false) };
-                let Some(ps) = phi_src_from(sh, user, pib.first_else) else { return Ok(false) };
+                let Some(ps) = sh.phi_get_src_from_block(user, pib.first_else) else { return Ok(false) };
                 if sh.src_def(ps) != else_def {
                     return Ok(false);
                 }
@@ -326,12 +321,12 @@ fn collapse_if(sh: &mut Shader, nif: CfId, o: &Options) -> R<bool> {
     while !phi.is_none() {
         let next_phi = sh.instr_next(phi);
         let pdef = sh.instr(phi).def;
-        let else_def = sh.src_def(phi_src_from(sh, phi, ib.first_else).expect("checked above"));
+        let else_def = sh.src_def(sh.phi_get_src_from_block(phi, ib.first_else).expect("checked above"));
         let mut u = sh.first_use(pdef);
         while !u.is_none() {
             let next = sh.next_use(u);
             if let super::Parent::Instr(user) = sh.src_parent(u) {
-                if let Some(ps) = phi_src_from(sh, user, pib.first_else) {
+                if let Some(ps) = sh.phi_get_src_from_block(user, pib.first_else) {
                     if sh.src_def(ps) == else_def {
                         sh.src_rewrite(ps, pdef);
                     }

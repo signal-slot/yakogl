@@ -53,6 +53,64 @@ pub fn swizzle(b: &mut Builder, src: DefId, swiz: &[u8]) -> Result<DefId, MaliEr
     mov_alu(b, alu_src, n)
 }
 
+/// `nir_vec_scalars` (nir_builder.c:402-425): a `vecN` (a `mov` of one)
+/// of the scalars `(def, comp)`, its bit size the first one's, inserted
+/// as it is (no constant folding).
+pub fn vec_scalars(b: &mut Builder, comps: &[(DefId, u8)]) -> Result<DefId, MaliError> {
+    let n = comps.len();
+    let op = op_vec(n as u32).ok_or(MaliError::Arithmetic)?;
+    let mut srcs = [AluSrc::from(comps[0].0); 16];
+    for (src, &(def, comp)) in srcs.iter_mut().zip(comps) {
+        *src = AluSrc::swz(def, &[comp]);
+    }
+    let bits = b.sh.def(comps[0].0).bits;
+    let i = b.sh.alu_create(op, &srcs[..n], n as u8, bits)?;
+    b.insert(i)?;
+    Ok(b.sh.instr(i).def)
+}
+
+/// `nir_def_rewrite_uses_with_alu_src` (nir_builder.c:427-456): every use
+/// of `def` reads `src` instead. An ALU use takes the swizzle through
+/// `src`'s; any other use (an `if` too) reads one `mov` of `src`, made at
+/// the cursor for the first of them. Returns that `mov`.
+pub fn def_rewrite_uses_with_alu_src(b: &mut Builder, def: DefId, src: AluSrc) -> Result<Option<DefId>, MaliError> {
+    let num_components = b.sh.def(def).comps;
+    /* nir_alu_src_is_trivial_ssa (nir.c:651-659) */
+    if b.sh.def(src.def).comps == num_components && (0..num_components).all(|i| src.swizzle[i as usize] == i) {
+        b.sh.def_rewrite_uses(def, src.def);
+        return Ok(None);
+    }
+    let mut mov = None;
+    let mut s = b.sh.first_use(def);
+    while !s.is_none() {
+        let next = b.sh.next_use(s);
+        let alu_use = match b.sh.src_parent(s) {
+            Parent::Instr(user) => matches!(b.sh.instr(user).kind, Kind::Alu { .. }),
+            Parent::If(_) => false,
+        };
+        if alu_use {
+            let swizzle = &mut b.sh.src_mut(s).swizzle;
+            let old = *swizzle;
+            for (c, &o) in swizzle.iter_mut().zip(old.iter()) {
+                *c = src.swizzle[o as usize];
+            }
+            b.sh.src_rewrite(s, src.def);
+        } else {
+            let m = match mov {
+                Some(m) => m,
+                None => {
+                    let m = mov_alu(b, src, num_components)?;
+                    mov = Some(m);
+                    m
+                }
+            };
+            b.sh.src_rewrite(s, m);
+        }
+        s = next;
+    }
+    Ok(mov)
+}
+
 /// `nir_channel`.
 pub fn channel(b: &mut Builder, src: DefId, c: u8) -> Result<DefId, MaliError> {
     swizzle(b, src, &[c])

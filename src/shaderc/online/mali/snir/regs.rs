@@ -53,6 +53,31 @@ impl<'a> Shader<'_, 'a> {
         }
     }
 
+    /// `nir_after_phis` (nir.h:4675-4683).
+    pub fn after_phis(&self, b: BlockId) -> Cursor {
+        for i in self.block_instrs(b) {
+            if !matches!(self.instr(i).kind, Kind::Phi) {
+                return Cursor::BeforeInstr(i);
+            }
+        }
+        Cursor::AfterBlock(b)
+    }
+
+    /// `nir_after_instr_and_phis` (nir.h:4685-4692).
+    pub fn after_instr_and_phis(&self, i: InstrId) -> Cursor {
+        if matches!(self.instr(i).kind, Kind::Phi) {
+            self.after_phis(self.instr(i).block)
+        } else {
+            Cursor::AfterInstr(i)
+        }
+    }
+
+    /// `nir_phi_get_src_from_block` (nir.h:3013-3023): the source of `phi`
+    /// from `pred` (Mesa asserts there is one).
+    pub fn phi_get_src_from_block(&self, phi: InstrId, pred: BlockId) -> Option<SrcId> {
+        self.instr_srcs(phi).find(|&s| self.src(s).pred == pred)
+    }
+
     /// `nir_before_src` (nir.h:4628-4655): an `if` condition after the
     /// block before the `if`, a phi source at the end of its predecessor
     /// (before a jump), else before the reader.
