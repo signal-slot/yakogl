@@ -167,9 +167,10 @@ fn walk(m: &ir::Module, r: ir::Range, depth: usize, c: &mut Counts) {
                 println!("{pad}  else:");
                 walk(m, *else_, depth + 2, c);
             }
-            ir::Node::Loop { body } => {
+            ir::Node::Loop { body, do_while } => {
                 c.loops += 1;
-                println!("{pad}[{i}] Loop body={{first:{},len:{}}}", body.first, body.len);
+                let dw = if *do_while { "  do_while" } else { "" };
+                println!("{pad}[{i}] Loop body={{first:{},len:{}}}{dw}", body.first, body.len);
                 walk(m, *body, depth + 2, c);
             }
             ir::Node::Return => {

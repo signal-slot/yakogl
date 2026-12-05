@@ -2422,7 +2422,7 @@ impl<'a> Lower<'_, 'a> {
                 self.fold_depth -= 1;
                 r?;
                 let lb = self.commit(items)?;
-                out.push(self.a, Node::Loop { body: lb })?;
+                out.push(self.a, Node::Loop { body: lb, do_while: true })?;
                 self.after_loop(body, out)
             }
             /* Likewise for the init statement and the test (4.2.2):
@@ -2597,7 +2597,7 @@ impl<'a> Lower<'_, 'a> {
         res?;
         items.push(self.a, Node::Break)?;
         let lb = self.commit(items)?;
-        out.push(self.a, Node::Loop { body: lb })?;
+        out.push(self.a, Node::Loop { body: lb, do_while: false })?;
 
         if let Some(c) = cont {
             let f = self.push_instr(Op::LoadLocal { local: c.id, index: None, comps: 1 })?;
@@ -2693,7 +2693,7 @@ impl<'a> Lower<'_, 'a> {
         self.break_unless(cond, &mut items)?;
         self.loop_body(body, None, None, &mut items)?;
         let lb = self.commit(items)?;
-        out.push(self.a, Node::Loop { body: lb })?;
+        out.push(self.a, Node::Loop { body: lb, do_while: false })?;
         self.after_loop(body, out)
     }
 
@@ -2729,7 +2729,7 @@ impl<'a> Lower<'_, 'a> {
         self.fold_depth -= 1;
         r?;
         let lb = self.commit(items)?;
-        out.push(self.a, Node::Loop { body: lb })?;
+        out.push(self.a, Node::Loop { body: lb, do_while: false })?;
         self.after_loop(body, out)
     }
 
@@ -11825,7 +11825,7 @@ mod control_flow_tests {
             ir(&mut buf, "precision mediump float;\nvoid main() { while (true) { gl_FragColor = vec4(1.0); break; } }");
         let m = &l.module;
         let body: Vec<Node> = m.nodes_of(m.body).to_vec();
-        let Some(&Node::Loop { body: lb }) = body.iter().find(|n| matches!(n, Node::Loop { .. })) else {
+        let Some(&Node::Loop { body: lb, .. }) = body.iter().find(|n| matches!(n, Node::Loop { .. })) else {
             panic!("no Loop node: {body:?}");
         };
         let inner: Vec<Node> = m.nodes_of(lb).to_vec();
@@ -11840,7 +11840,7 @@ mod control_flow_tests {
             ir(&mut buf2, "precision mediump float;\nvoid main() { do { gl_FragColor = vec4(1.0); } while (true); }");
         let m2 = &l2.module;
         let body2: Vec<Node> = m2.nodes_of(m2.body).to_vec();
-        let Some(&Node::Loop { body: lb2 }) = body2.iter().find(|n| matches!(n, Node::Loop { .. })) else {
+        let Some(&Node::Loop { body: lb2, .. }) = body2.iter().find(|n| matches!(n, Node::Loop { .. })) else {
             panic!("no Loop node: {body2:?}");
         };
         let inner2: Vec<Node> = m2.nodes_of(lb2).to_vec();
@@ -12576,7 +12576,7 @@ mod return_rule_tests {
                         return Some(v);
                     }
                 }
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     if let Some(v) = first_executed_store_is_zero(m, *body) {
                         return Some(v);
                     }
@@ -16749,7 +16749,7 @@ mod switch_tests {
         /* The switch's loop is the only loop; its body's direct `if`s are
          * the tested groups. */
         let lp = m.nodes.iter().find_map(|n| match n {
-            ir::Node::Loop { body } => Some(*body),
+            ir::Node::Loop { body, .. } => Some(*body),
             _ => None,
         });
         let lp = lp.expect("the switch is a loop");

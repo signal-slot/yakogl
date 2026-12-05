@@ -576,7 +576,7 @@ fn uniform_locals<'a>(m: &ir::Module<'_>, a: &Arena<'a>) -> Result<&'a [bool], P
                     walk(m, then_, c, uni, memo, changed);
                     walk(m, else_, c, uni, memo, changed);
                 }
-                Node::Loop { body } => walk(m, body, ctl, uni, memo, changed),
+                Node::Loop { body, .. } => walk(m, body, ctl, uni, memo, changed),
                 Node::Break | Node::Continue | Node::Return => {}
             }
         }
@@ -1727,7 +1727,7 @@ impl<'m, 'a> Walk<'m, 'a> {
                 /* The end of `main`: the front end closes the body with one. */
                 Node::Return if top && n + 1 == list.len() => {}
                 Node::If { cond, then_, else_ } => self.if_convert(a, cond, then_, else_)?,
-                Node::Loop { body } => self.counted_loop(a, body)?,
+                Node::Loop { body, .. } => self.counted_loop(a, body)?,
                 Node::Break => return Err(PrepError::NotYet("break")),
                 Node::Continue => return Err(PrepError::NotYet("continue")),
                 Node::Return => return Err(PrepError::NotYet("return")),
@@ -1906,7 +1906,7 @@ impl<'m, 'a> Walk<'m, 'a> {
         self.m.nodes_of(range).iter().any(|node| match *node {
             Node::Instr(id) => matches!(self.m.instr(id), Some(Op::Discard)),
             Node::If { then_, else_, .. } => self.discards(then_) || self.discards(else_),
-            Node::Loop { body } => self.discards(body),
+            Node::Loop { body, .. } => self.discards(body),
             _ => false,
         })
     }
@@ -1916,7 +1916,7 @@ impl<'m, 'a> Walk<'m, 'a> {
         self.m.nodes_of(range).iter().any(|node| match *node {
             Node::Instr(id) => matches!(self.m.instr(id), Some(Op::StoreOutput { slot: IoSlot::FragDepth, .. })),
             Node::If { then_, else_, .. } => self.stores_depth(then_) || self.stores_depth(else_),
-            Node::Loop { body } => self.stores_depth(body),
+            Node::Loop { body, .. } => self.stores_depth(body),
             _ => false,
         })
     }
@@ -1944,7 +1944,7 @@ impl<'m, 'a> Walk<'m, 'a> {
                     self.written_lanes(a, then_, out)?;
                     self.written_lanes(a, else_, out)?;
                 }
-                Node::Loop { body } => self.written_lanes(a, body, out)?,
+                Node::Loop { body, .. } => self.written_lanes(a, body, out)?,
                 _ => {}
             }
         }

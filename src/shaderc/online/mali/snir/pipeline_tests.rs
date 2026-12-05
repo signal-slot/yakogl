@@ -24,9 +24,9 @@ use super::from_ir_tests::normalise;
 use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
 use super::link_varyings::{self, Place, Placement};
 use super::pipeline::{self, Options, Variant};
-use super::{parse, PassError, Stage};
+use super::{parse, CfId, CfKind, CfList, PassError, Stage};
 use crate::shaderc::online::arena::Arena;
-use crate::shaderc::online::{codegen, store};
+use crate::shaderc::online::{codegen, ir, store};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// What one stage gives.
@@ -54,11 +54,15 @@ struct Link {
     places: Vec<Place>,
 }
 
+/// Each varying's name and its two places ([`link_places`]).
+type Named = Vec<(String, Place)>;
+
 /// The program's varyings from its sources, as the link places them
 /// ([`Placement::of`] of the front end's modules, [`Placement::places`]):
-/// (the varying's name, its two places), in the pairs' order. `Err`: the
-/// refusal of the link's model.
-fn link_places(vs: &str, fs: &str) -> Result<Vec<(String, Place)>, String> {
+/// (the varying's name, its two places), in the pairs' order; and the
+/// loops of each stage's module ([`loops_of`]). `Err`: the refusal of the
+/// link's model.
+fn link_places(vs: &str, fs: &str) -> Result<(Named, Loops, Loops), String> {
     let _k = store::test_keep();
     store::with_scratch(|s| {
         let front = |stage, src: &str| {
@@ -69,13 +73,99 @@ fn link_places(vs: &str, fs: &str) -> Result<Vec<(String, Place)>, String> {
         let f = front(SHC_STAGE_FRAGMENT, fs)?;
         let p = Placement::of(&v.module, &f.module, s).map_err(refusal)?;
         let places = p.places(&f.module, s).map_err(refusal)?;
-        Ok(p.matches()
+        let named = p
+            .matches()
             .iter()
             .zip(places)
             .map(|(m, pl)| (v.module.outputs[usize::from(m.output)].name.to_string(), *pl))
-            .collect())
+            .collect();
+        Ok((named, loops_of(&v.module), loops_of(&f.module)))
     })
     .expect("the scratch arena is free")
+}
+
+/// The loops of a stage as our front end lowered it: each `ir::Node::Loop`
+/// of the module's body in preorder, as (its depth in loops, its
+/// `do_while`). Preorder is the order glsl_to_nir visits GLSL's `ir_loop`s
+/// (glsl_to_nir.cpp:788-797) and so the order of the `loop`s in Mesa's
+/// print, functions inlined in both (docs/notes/mali-shader-nir.md,
+/// section 4.7).
+type Loops = Vec<(u32, bool)>;
+
+fn loops_of(m: &ir::Module<'_>) -> Loops {
+    fn walk(m: &ir::Module<'_>, r: ir::Range, depth: u32, out: &mut Loops) {
+        for n in m.nodes_of(r) {
+            match *n {
+                ir::Node::Loop { body, do_while } => {
+                    out.push((depth, do_while));
+                    walk(m, body, depth + 1, out);
+                }
+                ir::Node::If { then_, else_, .. } => {
+                    walk(m, then_, depth, out);
+                    walk(m, else_, depth, out);
+                }
+                ir::Node::Instr(_) | ir::Node::Break | ir::Node::Continue | ir::Node::Return => {}
+            }
+        }
+    }
+    let mut out = Loops::new();
+    walk(m, m.body, 0, &mut out);
+    out
+}
+
+/// The loops of one stage's source ([`loops_of`]), for a tool that has
+/// the source but not the pair's link. `None`: the front end refuses it.
+fn front_loops(stage: u32, src: &str) -> Option<Loops> {
+    let _k = store::test_keep();
+    store::with_scratch(|s| codegen::lower_source_nir(stage, src.as_bytes(), &[], s).ok().map(|l| loops_of(&l.module)))
+        .expect("the scratch arena is free")
+}
+
+/// The front end's `do_while` (`loops`, [`loops_of`]) set on the loops of
+/// a shader read from Mesa's print. Mesa's print does not show the flag
+/// (nir_print.c `print_loop`), so the reader leaves every loop's false;
+/// the front end knows it from the source (`Stmt::DoWhile`). The loops
+/// are matched one to one in preorder, and only when both lists have the
+/// same depths in the same order. Otherwise, when the front end has a
+/// do/while loop the flag would be a guess, and the shader is refused by
+/// name; without one there is no flag to set.
+fn mark_do_while(sh: &mut super::Shader, loops: &[(u32, bool)]) -> Result<(), String> {
+    fn walk(sh: &super::Shader, l: CfList, depth: u32, out: &mut Vec<(u32, CfId)>) {
+        let mut c = l.first;
+        while !c.is_none() {
+            match sh.cf(c).kind {
+                CfKind::Block(_) => {}
+                CfKind::If { then_list, else_list, .. } => {
+                    walk(sh, then_list, depth, out);
+                    walk(sh, else_list, depth, out);
+                }
+                CfKind::Loop { body, cont, .. } => {
+                    out.push((depth, c));
+                    walk(sh, body, depth + 1, out);
+                    walk(sh, cont, depth + 1, out);
+                }
+            }
+            c = sh.cf(c).next;
+        }
+    }
+    let mut read = Vec::new();
+    walk(sh, sh.imp.body, 0, &mut read);
+    let same = read.len() == loops.len() && read.iter().zip(loops).all(|(r, l)| r.0 == l.0);
+    if !same {
+        if loops.iter().any(|l| l.1) {
+            return Err(
+                "the reference: a do/while loop, and the print's loops are not the front end's (the print has no do_while)"
+                    .to_string(),
+            );
+        }
+        return Ok(());
+    }
+    for (&(_, c), &(_, do_while)) in read.iter().zip(loops) {
+        if let Some((_, dw, _)) = sh.loop_flags_mut(c) {
+            *dw = do_while;
+        }
+    }
+    Ok(())
 }
 
 /// The varyings of `mode` (`shader_out` of a vertex shader, `shader_in`
@@ -207,6 +297,7 @@ fn io_precisions(ssa: &str, mode: &str) -> Vec<(u8, u8, u8)> {
 fn run_vertex(
     ssa: &'static str,
     fs_ssa: &'static str,
+    loops: [&[(u32, bool)]; 2],
     variant: Variant,
     opts: &Options,
     trace: pipeline::Trace,
@@ -217,11 +308,19 @@ fn run_vertex(
         Ok(sh) => sh,
         Err(r) => return Ok(Err(r)),
     };
+    if let Err(r) = mark_do_while(&mut sh, loops[0]) {
+        return Ok(Err(r));
+    }
     let mut fbuf = std::vec![0u8; 16 << 20];
     let farena = Arena::new(&mut fbuf);
     /* a fragment print the reader does not read is a fragment shader not
      * known */
     let mut fsh = (!fs_ssa.is_empty()).then(|| read_back(&farena, Stage::Fragment, fs_ssa).ok()).flatten();
+    if let Some(f) = fsh.as_mut() {
+        if let Err(r) = mark_do_while(f, loops[1]) {
+            return Ok(Err(r));
+        }
+    }
     pipeline::vertex(&mut sh, fsh.as_mut(), variant, opts, trace)?;
     Ok(Ok(normalise(&parse::printed(&mut sh))))
 }
@@ -230,14 +329,16 @@ fn run_vertex(
 fn vertex_verdicts(
     ssa: &'static str,
     fs_ssa: &'static str,
+    loops: [&[(u32, bool)]; 2],
     position: &str,
     varying: &str,
     link: &Link,
 ) -> [Verdict; 2] {
     let opts = vertex_options(link);
     let one = |variant, want: &str| {
-        let got =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_vertex(ssa, fs_ssa, variant, &opts, None)));
+        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_vertex(ssa, fs_ssa, loops, variant, &opts, None)
+        }));
         match got {
             /* the reader refuses by text; a panic is a pass's defect */
             Err(_) => Verdict::Differ("a pass panicked".to_string()),
@@ -301,6 +402,8 @@ struct PairLink {
     vs_ssa: String,
     fs_ssa: String,
     link: Link,
+    vs_loops: Loops,
+    fs_loops: Loops,
 }
 
 /// The one place the tests take the varying link from: every test,
@@ -322,13 +425,13 @@ fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLin
             "the reference: a vertex input the print has not placed (the link's attribute locations)".to_string()
         );
     }
-    let named = link_places(vs, fs)?;
+    let (named, vs_loops, fs_loops) = link_places(vs, fs)?;
     let vs_ssa = at_temporary_places(&vs_ssa, "shader_out", &named)?;
     let fs_ssa = if fs_ssa.is_empty() { String::new() } else { at_temporary_places(fs_ssa, "shader_in", &named)? };
     let places: Vec<Place> = named.iter().map(|n| n.1).collect();
     let fs_precision = io_precisions(&fs_ssa, "shader_in").iter().map(|p| (p.0, p.2)).collect();
     let vs_precision = io_precisions(&vs_ssa, "shader_out");
-    Ok(PairLink { vs_ssa, fs_ssa, link: Link { fs_precision, vs_precision, places } })
+    Ok(PairLink { vs_ssa, fs_ssa, link: Link { fs_precision, vs_precision, places }, vs_loops, fs_loops })
 }
 
 /// One pair's vertex verdicts from its sources and Mesa's texts: the
@@ -336,7 +439,9 @@ fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLin
 /// selection.
 fn pair_verdicts(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str, position: &str, varying: &str) -> [Verdict; 2] {
     match pair_link(vs, fs, vs_ssa, fs_ssa) {
-        Ok(p) => vertex_verdicts(leak(p.vs_ssa), leak(p.fs_ssa), position, varying, &p.link),
+        Ok(PairLink { vs_ssa, fs_ssa, link, vs_loops, fs_loops }) => {
+            vertex_verdicts(leak(vs_ssa), leak(fs_ssa), [&vs_loops, &fs_loops], position, varying, &link)
+        }
         Err(r) => [Verdict::Refused(r.clone()), Verdict::Refused(r)],
     }
 }
@@ -369,17 +474,21 @@ fn run_fragment(p: &PairLink, trace: pipeline::Trace) -> Result<(String, u64), S
     let link = varying_link(&p.link);
     {
         let mut fsh = read_back(&arena, Stage::Fragment, fs_text)?;
+        mark_do_while(&mut fsh, &p.fs_loops)?;
         if let Err(e) = pipeline::fragment_at_link(&mut fsh, &link) {
             return Err(format!("the fragment shader at the link: {}", refusal(e)));
         }
         let mut vsh = read_back(&varena, Stage::Vertex, vs_text)?;
+        mark_do_while(&mut vsh, &p.vs_loops)?;
         if let Err(e) = pipeline::vertex_at_link(&mut vsh, &link) {
             return Err(format!("the vertex shader: {}", refusal(e)));
         }
     }
     let opts = pipeline::FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
     let mut fsh = read_back(&arena, Stage::Fragment, fs_text)?;
+    mark_do_while(&mut fsh, &p.fs_loops)?;
     let mut vsh = read_back(&varena, Stage::Vertex, vs_text)?;
+    mark_do_while(&mut vsh, &p.vs_loops)?;
     let info = pipeline::fragment(&mut fsh, Some(&mut vsh), &opts, trace).map_err(refusal)?;
     Ok((normalise(&parse::printed(&mut fsh)), info.outputs_written))
 }
@@ -745,7 +854,7 @@ fn the_pipeline_follows_a_stream() {
             return;
         }
     };
-    let (ssa, fs_ssa, link) = (p.vs_ssa, p.fs_ssa, p.link);
+    let PairLink { vs_ssa: ssa, fs_ssa, link, vs_loops, fs_loops } = p;
     let opts = vertex_options(&link);
     let (ssa, fs_ssa) = (leak(ssa), leak(fs_ssa));
     let mut at = 0usize;
@@ -778,7 +887,7 @@ fn the_pipeline_follows_a_stream() {
         std::eprintln!("ok {at} {last}");
         at += 1;
     };
-    let r = run_vertex(ssa, fs_ssa, Variant::Position, &opts, Some(&mut trace));
+    let r = run_vertex(ssa, fs_ssa, [&vs_loops, &fs_loops], Variant::Position, &opts, Some(&mut trace));
     std::eprintln!("position: {:?}", r.as_ref().map(|r| r.as_ref().map(|_| "done")).map_err(|e| refusal(*e)));
 }
 
@@ -1043,6 +1152,10 @@ fn the_link_loop_follows_the_streams() {
         let (Some(pair), Some(kind)) = (it.next(), it.next()) else { continue };
         let Ok(text) = std::fs::read_to_string(format!("{dir}/{pair}.{kind}.stdout")) else { continue };
         let stage = if kind == "vs" { Stage::Vertex } else { Stage::Fragment };
+        /* the loops' do_while, from the pair's source ([`mark_do_while`]) */
+        let (shc, ext) = if kind == "vs" { (SHC_STAGE_VERTEX, "vert") } else { (SHC_STAGE_FRAGMENT, "frag") };
+        let src = std::fs::read_to_string(format!("{}/tools/mali/testdata/{pair}.{ext}", env!("CARGO_MANIFEST_DIR")));
+        let loops = src.ok().and_then(|src| front_loops(shc, &src));
         let dumps = stream_dumps(&text);
         let Some(first) = dumps.iter().position(|d| d.0 == "nir_opt_find_array_copies") else { continue };
         let Some(ssa) = dumps[..first].iter().rev().find(|d| !d.1.is_empty()).map(|d| d.1.clone()) else { continue };
@@ -1059,6 +1172,12 @@ fn the_link_loop_follows_the_streams() {
                 Ok(sh) => sh,
                 Err(e) => return (1, e),
             };
+            let Some(loops) = loops.as_ref() else {
+                return (1, "the test: no source the front end compiles, for the loops' do_while".to_string());
+            };
+            if let Err(e) = mark_do_while(&mut sh, loops) {
+                return (1, e);
+            }
             let mut at = 0usize;
             let mut bad: Option<String> = None;
             let mut trace = |names: &[&'static str], sh: &mut super::Shader| {
@@ -1112,4 +1231,150 @@ fn the_link_loop_follows_the_streams() {
         counts[3]
     );
     assert!(differ.is_empty(), "differ: {differ:?}");
+}
+
+/// A do/while loop whose body starts with a `break` under an `if`, as a
+/// `for` loop's head test looks (intloop_contloops' last loop, cut to
+/// itself). Mesa's print gives no sign of the do/while form.
+const DO_WHILE_FRAG: &str = "precision mediump float;
+varying vec4 v_color;
+void main()
+{
+	float r = 0.0;
+	int n = int(v_color.w * 4.0 + 3.5);
+	int m = 0;
+	do {
+		if (m == 4)
+			break;
+		r += 0.0625;
+	} while (++m < n);
+	gl_FragColor = vec4(r);
+}
+";
+
+/// [`DO_WHILE_FRAG`] in Mesa 26.2.1 right before the link's first
+/// `nir_opt_loop` (the print after `nir_opt_dce`, `NIR_DEBUG=print_fs`,
+/// drm_shim_ref.sh run with intloop_contloops.vert). Mesa prints nothing
+/// after that `nir_opt_loop`: it made no progress, because the loop is a
+/// do/while (nir_opt_loop.c:366-368).
+const DO_WHILE_BEFORE_OPT_LOOP: &str = r"decl_var shader_in INTERP_MODE_NONE none mediump vec4 v_color (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000000 = 0.000000)
+    16     %1 = load_const (0x4400 = 4.000000)
+    16     %2 = load_const (0x4300 = 3.500000)
+    32     %3 = load_const (0x00000000)
+    32     %4 = load_const (0x00000004)
+    16     %5 = load_const (0x2c00 = 0.062500)
+    32     %6 = load_const (0x00000001)
+    16     %7 = f2fmp %0 (0.000000)
+    32     %8 = deref_var &v_color (shader_in mediump vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    16x4  %10 = f2fmp %9
+    16    %11 = fmul %10.w, %1 (4.000000)
+    16    %12 = fadd %11, %2 (3.500000)
+    32    %13 = f2f32 %12
+    32    %14 = f2i32 %13
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b7
+        16    %15 = phi b0: %7, b7: %18
+        32    %16 = phi b0: %3 (0x0), b7: %19
+        1     %17 = ieq %16, %4 (0x4)
+                    // succs: b2 b3
+        if %17 {
+            block b2:// preds: b1
+            break
+            // succs: b8
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        16    %18 = fadd %15, %5 (0.062500)
+        32    %19 = iadd %16, %6 (0x1)
+        1     %20 = ilt %19, %14
+        1     %21 = inot %20
+                    // succs: b5 b6
+        if %21 {
+            block b5:// preds: b4
+            break
+            // succs: b8
+        } else {
+            block b6:  // preds: b4, succs: b7
+        }
+        block b7:  // preds: b6, succs: b1
+    }
+    block b8:   // preds: b2 b5
+    16    %22 = phi b2: %15, b5: %18
+    32    %23 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %24 = f2f32 %22.xxxx
+                @store_deref (%23, %24) (wrmask=xyzw, access=none)
+                // succs: b9
+    block b9:
+}
+";
+
+/// The front end marks a `do`/`while` loop and no other: a `for`, a
+/// `while` and a `do`/`while` inside the `for`, in preorder with their
+/// depths ([`loops_of`]).
+#[test]
+fn the_front_end_marks_do_while_loops() {
+    let src = "precision mediump float;
+varying vec4 v_color;
+void main()
+{
+	vec4 r = v_color;
+	int n = int(v_color.w * 4.0);
+	for (int i = 0; i < 8; i++) {
+		if (i >= n)
+			break;
+		int j = 0;
+		do {
+			r = r.yzwx;
+		} while (++j < n);
+	}
+	int k = 0;
+	while (k < n) {
+		k++;
+		r.x += 0.125;
+	}
+	gl_FragColor = r;
+}
+";
+    assert_eq!(front_loops(SHC_STAGE_FRAGMENT, src), Some(std::vec![(0, false), (1, true), (0, false)]));
+    assert_eq!(front_loops(SHC_STAGE_FRAGMENT, DO_WHILE_FRAG), Some(std::vec![(0, true)]));
+}
+
+/// Mesa's `nir_opt_loop` leaves a do/while loop's initial break where it
+/// is (nir_opt_loop.c:366-368) and ours does too once the front end's
+/// flag is on the loop read from Mesa's print; without the flag ours
+/// peels it, which is what intloop_contloops differed by.
+#[test]
+fn a_do_while_loop_keeps_its_initial_break() {
+    let loops = front_loops(SHC_STAGE_FRAGMENT, DO_WHILE_FRAG).expect("the front end takes it");
+    let mut buf = std::vec![0u8; 1 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Fragment, DO_WHILE_BEFORE_OPT_LOOP);
+    mark_do_while(&mut sh, &loops).expect("the loops match");
+    assert_eq!(super::opt_loop::opt_loop(&mut sh), Ok(false), "Mesa's nir_opt_loop makes no progress");
+    assert_eq!(parse::printed(&mut sh), parse::impl_of(DO_WHILE_BEFORE_OPT_LOOP));
+
+    let mut buf = std::vec![0u8; 1 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut unmarked = parse::shader(&arena, Stage::Fragment, DO_WHILE_BEFORE_OPT_LOOP);
+    assert_eq!(super::opt_loop::opt_loop(&mut unmarked), Ok(true), "without the flag the break is peeled");
+}
+
+/// Loops that do not match the print's one to one: refused when the front
+/// end has a do/while loop among them, else left as read.
+#[test]
+fn the_flag_is_not_guessed() {
+    let mut buf = std::vec![0u8; 1 << 20];
+    let arena = Arena::new(&mut buf);
+    let mut sh = parse::shader(&arena, Stage::Fragment, DO_WHILE_BEFORE_OPT_LOOP);
+    assert!(mark_do_while(&mut sh, &[(0, true), (0, false)]).is_err());
+    assert!(mark_do_while(&mut sh, &[(0, false), (1, false)]).is_ok());
+    assert!(mark_do_while(&mut sh, &[(1, true)]).is_err());
+    assert!(mark_do_while(&mut sh, &[]).is_ok());
 }

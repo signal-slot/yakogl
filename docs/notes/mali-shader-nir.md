@@ -168,7 +168,8 @@ Kind   = Alu { op: NirOp, fp_math_ctrl: u8, nsw: bool, nuw: bool }
        | Deref { .. }                                       // var and array derefs; step 1: var only
 Block  { cf: CfId, first: InstrId, last: InstrId, succ: [BlockId; 2],
          preds: (first, count) /* ordered, as util_dynarray */, idom: BlockId, index: u32 }
-Cf     = Block(BlockId) | If { cond: SrcId, then_: CfList, else_: CfList } | Loop { body: CfList, cont: CfList }
+Cf     = Block(BlockId) | If { cond: SrcId, then_: CfList, else_: CfList }
+       | Loop { body: CfList, cont: CfList, control, do_while, partially_unrolled, .. }  // do_while: section 4.7
 Var    { mode: FunctionTemp | ShaderIn | ShaderOut | Uniform, comps, bits, precision, location, name }
 Impl   { body: CfList, end_block: BlockId, ssa_alloc: u32, valid_metadata: u32 }
 ```
@@ -447,6 +448,7 @@ translation puts back what Mesa has at that point, or step 1 refuses.
 | invariance spread to temporaries (`propagate_invariance`, `glsl_parser_extras.cpp:2597`, `:2612`) and so `exact` (`glsl_to_nir.cpp:1899-1902`) | wrong `fp_math_ctrl` on an invariant output's tree | guard: no invariant output in step 1 |
 | which GLSL variable a local was (a user variable or a constructor's temporary) | none in one block: both become SSA | none |
 | when a constant appeared (folded early vs folded by NIR) | instruction positions during the loop | Q1 |
+| that a loop is a GLSL `do`/`while` | `nir_opt_loop` peels a do/while loop's initial break, which Mesa does not | not lost: `ir::Node::Loop::do_while` (4.7) |
 
 ### 4.4 The origin table (front end change, step S10b)
 
@@ -530,6 +532,64 @@ tip; branch `issue/11254`):
   ports `nir_lower_mediump_io` and the 16-bit paths of the passes already in
   section 5 (vectorize width 2, `nir_lower_bit_size`, `pan_nir_fuse_io_cvt`),
   not `nir_lower_mediump_vars`.
+
+### 4.7 The do/while flag of a loop
+
+Mesa's `nir_loop` has a `do_while` flag (nir.h:3766). It changes no
+semantics: the loop's body already ends in its test. But one pass reads
+it:
+
+- **The writers.** `ast_to_hir` sets `ir_loop::do_while` for a GLSL
+  `do B while (c)` and for nothing else (ast_to_hir.cpp:7418-7421; a
+  `for`, a `while` and the loop around a `switch`, :7032, keep it
+  false: an `ir_instruction` is zero-allocated, ir.h:119); glsl_to_nir copies it to the `nir_loop` (glsl_to_nir.cpp:793).
+  `nir_opt_loop` sets it on the loop it has peeled
+  (`opt_loop_peel_initial_break`, nir_opt_loop.c:492, ported in
+  `snir/opt_loop.rs`). `nir_clone` and `nir_serialize` copy it
+  (nir_clone.c:619, nir_serialize.c:1894/1911; `snir/clone.rs` copies
+  it, the line has no serialize). spirv's `vtn_structured_cfg.c:1234`
+  is not on our path.
+- **The one reader.** `should_peel_initial_break` returns false for a
+  do/while loop (nir_opt_loop.c:366-368). Without the flag, a do/while
+  whose body starts with `if (c) break;` looks like a `for` loop's head
+  test and is peeled (intloop_contloops, #25249). No other pass of Mesa
+  26.2.1 reads the flag (a grep of `do_while` over `src/compiler` and
+  `src/panfrost`).
+
+How the flag travels:
+
+1. **Front end.** `ir::Node::Loop` has `do_while: bool`. `lower.rs` sets
+   it for `Stmt::DoWhile` only; the `while`, `for` and `switch` loops set
+   false. A pass that rebuilds a loop keeps the flag (`cfdead.rs`,
+   `mali/glsl.rs`, `lodkey.rs`, `vivante/wide128*.rs`,
+   `powervr/unroll.rs`); a pass that only reads loops ignores it. No old
+   walk and no other back end reads it, so their words do not move (the
+   powervr, vivante and v3d corpus and library tests are the check).
+2. **Translation.** `CfKind::Loop::do_while` is the flag in the shader
+   NIR. The translation (`from_ir.rs`) still refuses control flow; when
+   M4 builds a `Node::Loop` it sets `do_while` from the node, as
+   glsl_to_nir.cpp:793 does.
+3. **The reader of Mesa's prints.** `nir_print.c` `print_loop` does not
+   print the flag, so `parse.rs` reads every loop with `do_while` false
+   and cannot know better from the text: after
+   `nir_lower_continue_constructs` (glsl_to_nir.cpp:192) a do/while loop
+   prints the same as `while (true) { B; if (!c) break; }`. A path that
+   reads loops only from Mesa's print (the stream tools without a source,
+   `parse::check` cases) has the flag false; a case that needs it sets it
+   on the shader read (`Shader::loop_flags_mut`).
+4. **The measure.** The pipeline tests read Mesa's `ssa` print, but they
+   also compile the pair's sources with our front end (for the link,
+   `pipeline_tests.rs` `link_places`). From that module they take the
+   loops in preorder with their depths (`loops_of`). Preorder is the
+   order glsl_to_nir visits the `ir_loop`s, and so the order of the
+   `loop`s in the print; both have the functions inlined. When the two
+   lists have the same depths in the same order, each print loop gets
+   the flag of its module loop (`mark_do_while`), before the pipeline
+   runs, for both stages of a pair. When they do not match and the module
+   has a do/while loop, the pair is refused by name ("the print's loops
+   are not the front end's"): the flag would be a guess. When they do not
+   match and there is no do/while loop, nothing is set. Over the 2,702
+   pairs no stage had a mismatch (2026-12-06).
 
 ## 5. The pass list, in Mesa's order
 

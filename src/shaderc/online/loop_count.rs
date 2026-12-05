@@ -128,7 +128,7 @@ fn steps_ok(
                     return false;
                 }
             }
-            ir::Node::Loop { body } if writes_local(m, body, i) => return false,
+            ir::Node::Loop { body, .. } if writes_local(m, body, i) => return false,
             _ => {}
         }
     }
@@ -162,7 +162,7 @@ fn writes_local(m: &ir::Module<'_>, r: ir::Range, local: ir::LocalId) -> bool {
     m.nodes_of(r).iter().any(|n| match *n {
         ir::Node::Instr(id) => matches!(m.instr(id), Some(ir::Op::StoreLocal { local: l, .. }) if *l == local),
         ir::Node::If { then_, else_, .. } => writes_local(m, then_, local) || writes_local(m, else_, local),
-        ir::Node::Loop { body } => writes_local(m, body, local),
+        ir::Node::Loop { body, .. } => writes_local(m, body, local),
         _ => false,
     })
 }
@@ -229,7 +229,7 @@ pub fn init_from_preceding(m: &ir::Module<'_>, before: &[ir::Node], i: ir::Local
                     return None;
                 }
             }
-            ir::Node::Loop { body } if writes_local(m, body, i) => return None,
+            ir::Node::Loop { body, .. } if writes_local(m, body, i) => return None,
             _ => {}
         }
     }
