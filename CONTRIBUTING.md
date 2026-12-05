@@ -75,9 +75,10 @@ pull request (step 1 above).
   about 2 h 45 min (`.github/workflows/gate.yml`, comment above
   `timeout-minutes`); `--quick` takes from tens of minutes to over an hour
   depending on the host and the tree (cold or warm). No file keeps the row
-  counts: `YAKOGL_CHECK_PLAN=1 tools/check.sh [--quick]` lists the rows and
-  runs none, and its summary line gives the counts. A docs-only change
-  reaches only a few rows.
+  counts: `YAKOGL_CHECK_PLAN=1 tools/check.sh --quick` lists the quick
+  plan's rows and runs none, `YAKOGL_CHECK_PLAN=1 tools/check.sh` the full
+  plan's, and each summary line's first number is that plan's row count. A
+  docs-only change reaches only a few rows.
 - A self-test (a tracked file named `*selftest.sh` or `*selftest.py`) needs
   no row of its own: the gate gives one to each that no row names
   (`tools/check_selftests.py` lists them), under the scope of its path. The
