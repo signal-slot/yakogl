@@ -562,6 +562,14 @@ pub enum Node {
     },
     Loop {
         body: Range,
+        /// The loop is a GLSL `do B while (c)`. Its body already ends in
+        /// the test, so the flag changes nothing in how the loop runs; it
+        /// is Mesa's `ir_loop::do_while` (ast_to_hir.cpp:7418-7421, made
+        /// `nir_loop::do_while` at glsl_to_nir.cpp:793), which
+        /// `nir_opt_loop` reads (nir_opt_loop.c:366-368: such a loop has
+        /// its initial break not peeled). The Mali shader NIR carries it
+        /// (docs/notes/mali-shader-nir.md, section 4.7); no walk reads it.
+        do_while: bool,
     },
     Break,
     Continue,
@@ -1242,7 +1250,7 @@ impl<'a> Module<'a> {
                         return None;
                     }
                 }
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     if self.subtree_writes_position_or_returns(body) {
                         return None;
                     }
@@ -1262,7 +1270,7 @@ impl<'a> Module<'a> {
             Node::If { then_, else_, .. } => {
                 self.subtree_writes_position_or_returns(then_) || self.subtree_writes_position_or_returns(else_)
             }
-            Node::Loop { body } => self.subtree_writes_position_or_returns(body),
+            Node::Loop { body, .. } => self.subtree_writes_position_or_returns(body),
             Node::Break | Node::Continue => false,
         })
     }
@@ -1279,7 +1287,7 @@ impl<'a> Module<'a> {
             Node::If { then_, else_, .. } => {
                 self.subtree_stores_local(then_, local, mask) || self.subtree_stores_local(else_, local, mask)
             }
-            Node::Loop { body } => self.subtree_stores_local(body, local, mask),
+            Node::Loop { body, .. } => self.subtree_stores_local(body, local, mask),
             Node::Return | Node::Break | Node::Continue => false,
         })
     }
@@ -1321,7 +1329,7 @@ impl<'a> Module<'a> {
                                 value = None;
                             }
                         }
-                        Node::Loop { body } => {
+                        Node::Loop { body, .. } => {
                             if self.subtree_stores_local(body, local, bit) {
                                 value = None;
                             }

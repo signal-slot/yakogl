@@ -183,7 +183,7 @@ impl<'s> Pass<'_, '_, 's> {
         straight(self.m.body)
             || self.m.nodes.iter().any(|n| match *n {
                 IrNode::If { then_, else_, .. } => straight(then_) || straight(else_),
-                IrNode::Loop { body } => straight(body),
+                IrNode::Loop { body, .. } => straight(body),
                 _ => false,
             })
     }
@@ -258,7 +258,7 @@ impl<'s> Pass<'_, '_, 's> {
             IrNode::If { then_, else_, .. } => {
                 self.dead_in(then_, live, in_loop, depth + 1) && self.dead_in(else_, live, in_loop, depth + 1)
             }
-            IrNode::Loop { body } => in_loop && self.dead_in(body, live, true, depth + 1),
+            IrNode::Loop { body, .. } => in_loop && self.dead_in(body, live, true, depth + 1),
             IrNode::Break | IrNode::Continue => in_loop,
             IrNode::Return => false,
         })
@@ -316,7 +316,7 @@ impl<'s> Pass<'_, '_, 's> {
                         }
                     }
                 }
-                IrNode::Loop { body } => {
+                IrNode::Loop { body, .. } => {
                     /* a loop none of whose stores is read after it, with
                      * no discard and no `return`: `nir_opt_dead_cf` deletes
                      * it (loops2 LP1: `for (..) { continue; }`,
@@ -494,7 +494,7 @@ impl<'s> Pass<'_, '_, 's> {
                 IrNode::If { then_, else_, .. } => {
                     self.twins(then_, kept, depth + 1) || self.twins(else_, kept, depth + 1)
                 }
-                IrNode::Loop { body } => self.twins(body, kept, depth + 1),
+                IrNode::Loop { body, .. } => self.twins(body, kept, depth + 1),
                 _ => false,
             })
     }
@@ -520,7 +520,7 @@ impl<'s> Pass<'_, '_, 's> {
                         self.kept(else_, kept, depth + 1);
                     }
                 },
-                IrNode::Loop { body } if self.verdict.get(r.first as usize + j) != Some(&DROP) => {
+                IrNode::Loop { body, .. } if self.verdict.get(r.first as usize + j) != Some(&DROP) => {
                     self.kept(body, kept, depth + 1)
                 }
                 _ => {}
@@ -552,13 +552,13 @@ impl<'s> Pass<'_, '_, 's> {
                         any |= self.ban(else_, kept, depth + 1);
                     }
                 },
-                IrNode::Loop { body } if self.verdict.get(at) == Some(&DROP) => {
+                IrNode::Loop { body, .. } if self.verdict.get(at) == Some(&DROP) => {
                     if self.twins(body, kept, 0) {
                         self.banned[at] = true;
                         any = true;
                     }
                 }
-                IrNode::Loop { body } => any |= self.ban(body, kept, depth + 1),
+                IrNode::Loop { body, .. } => any |= self.ban(body, kept, depth + 1),
                 _ => {}
             }
         }
@@ -573,7 +573,7 @@ impl<'s> Pass<'_, '_, 's> {
                     Some(&KEEP) => self.changed(then_, depth + 1) || self.changed(else_, depth + 1),
                     _ => true,
                 },
-                IrNode::Loop { body } => {
+                IrNode::Loop { body, .. } => {
                     self.verdict.get(r.first as usize + j) == Some(&DROP) || self.changed(body, depth + 1)
                 }
                 _ => false,
@@ -596,7 +596,7 @@ impl<'s> Pass<'_, '_, 's> {
                     self.clear(then_, instrs, depth + 1);
                     self.clear(else_, instrs, depth + 1);
                 }
-                IrNode::Loop { body } => self.clear(body, instrs, depth + 1),
+                IrNode::Loop { body, .. } => self.clear(body, instrs, depth + 1),
                 _ => {}
             }
         }
@@ -630,7 +630,7 @@ impl<'s> Pass<'_, '_, 's> {
                     _ => {}
                 }
             }
-            if let IrNode::Loop { body } = *nd {
+            if let IrNode::Loop { body, .. } = *nd {
                 if self.verdict.get(r.first as usize + j) == Some(&DROP) {
                     self.clear(body, instrs, depth + 1);
                     continue;
@@ -657,7 +657,9 @@ impl<'s> Pass<'_, '_, 's> {
                     let else_ = self.layout(else_, out, n, instrs, depth + 1)?;
                     IrNode::If { cond, then_, else_ }
                 }
-                IrNode::Loop { body } => IrNode::Loop { body: self.layout(body, out, n, instrs, depth + 1)? },
+                IrNode::Loop { body, do_while } => {
+                    IrNode::Loop { body: self.layout(body, out, n, instrs, depth + 1)?, do_while }
+                }
                 o => o,
             };
             out[q] = nd;
