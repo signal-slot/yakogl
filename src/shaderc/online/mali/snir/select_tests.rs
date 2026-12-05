@@ -852,8 +852,8 @@ fn each_fragment_refusal_is_by_name() {
 
 /// The refusals of the fragment intrinsics of step S11d, each on the few
 /// instructions that make it: a flat load of 16 bits (no committed print
-/// has one), a special varying other than gl_FragCoord.z (`frag_w`, flags
-/// 2: deqp_arith_other_frcp_fs_none's `1.0 / gl_FragCoord.w`) or at a
+/// has one), a special varying other than gl_FragCoord.z and .w (`point`,
+/// flags 0: no reference has gl_PointCoord) or at a
 /// barycentric other than `load_barycentric_pixel`, a `demote_if` of an
 /// 8-bit condition, a derivative of 32 bits (fsarith_derivs_es300) or of
 /// a pair, a derivative whose one use is an `fabs` (Mesa leaves out the
@@ -870,8 +870,8 @@ fn each_fragment_intrinsic_refusal_is_by_name() {
             "a load_var_buf_flat_pan other than of 32 bits into 32 bits",
         ),
         (
-            format!("{bary}    32     %1 = @load_var_special_pan (%0) (flags=2)\n"),
-            "a load_var_special_pan of a varying other than frag_z",
+            format!("{bary}    32     %1 = @load_var_special_pan (%0) (flags=0)\n"),
+            "a load_var_special_pan of a varying other than frag_z or frag_w",
         ),
         (
             "    32x2   %0 = load_const (0x00000000, 0x00000000)\n    32     %1 = @load_var_special_pan (%0) (flags=3)\n".into(),
