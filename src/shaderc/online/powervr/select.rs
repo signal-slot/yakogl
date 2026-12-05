@@ -2457,7 +2457,7 @@ impl<'a> Sel<'a> {
                 /* The end of the program, which the builder marks. */
                 ir::Node::Return => {}
                 ir::Node::If { cond, then_, else_ } => self.if_convert(cond, then_, else_)?,
-                ir::Node::Loop { body } if self.trips.iter().any(|t| t.first == body.first) => self.loop_(body)?,
+                ir::Node::Loop { body, .. } if self.trips.iter().any(|t| t.first == body.first) => self.loop_(body)?,
                 ir::Node::Loop { .. } | ir::Node::Break | ir::Node::Continue => {
                     return Err(SelectError::Unsupported(
                         "a loop or a jump: the USC half has no branch, and `SelGroup` carries no target",
@@ -2624,7 +2624,7 @@ impl<'a> Sel<'a> {
         self.m.nodes_of(r).iter().any(|n| match *n {
             ir::Node::Instr(id) => matches!(self.m.instr(id), Some(ir::Op::StoreOutput { .. })),
             ir::Node::If { then_, else_, .. } => self.stores_output(then_) || self.stores_output(else_),
-            ir::Node::Loop { body } => self.stores_output(body),
+            ir::Node::Loop { body, .. } => self.stores_output(body),
             _ => false,
         })
     }
@@ -2659,7 +2659,7 @@ impl<'a> Sel<'a> {
                     self.mark_carried(then_, carried);
                     self.mark_carried(else_, carried);
                 }
-                ir::Node::Loop { body } => self.mark_carried(body, carried),
+                ir::Node::Loop { body, .. } => self.mark_carried(body, carried),
                 _ => {}
             }
         }
@@ -4606,7 +4606,7 @@ impl<'a> Sel<'a> {
             .map(|n| match *n {
                 ir::Node::Instr(_) => 1,
                 ir::Node::If { then_, else_, .. } => self.ir_instrs(then_) + self.ir_instrs(else_),
-                ir::Node::Loop { body } => self.ir_instrs(body),
+                ir::Node::Loop { body, .. } => self.ir_instrs(body),
                 _ => 0,
             })
             .sum()
@@ -4629,7 +4629,7 @@ impl<'a> Sel<'a> {
         self.m.nodes_of(r).iter().any(|n| match n {
             ir::Node::Instr(_) => false,
             ir::Node::If { then_, else_, .. } => self.arm_has_non_if_flow(*then_) || self.arm_has_non_if_flow(*else_),
-            ir::Node::Loop { body } => self.arm_has_non_if_flow(*body),
+            ir::Node::Loop { body, .. } => self.arm_has_non_if_flow(*body),
             _ => true,
         })
     }
@@ -7210,7 +7210,7 @@ void main() {{ colour = vec4(0.0); {body} }}
                 then_: ir::Range { first: 0, len: 1 },
                 else_: ir::Range::EMPTY,
             },
-            ir::Node::Loop { body: ir::Range { first: 1, len: 3 } },
+            ir::Node::Loop { body: ir::Range { first: 1, len: 3 }, do_while: false },
             ir::Node::Instr(ir::InstrId(0)),
             ir::Node::If {
                 cond: ir::Src::id(ir::ValueId(0)),

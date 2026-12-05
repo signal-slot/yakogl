@@ -371,7 +371,7 @@ fn touched_under_cf(m: &yakogl::shaderc::online::ir::Module<'_>, local: yakogl::
                     && matches!(m.instr(id), Some(Op::LoadLocal { local: l, .. } | Op::StoreLocal { local: l, .. }) if *l == local)
             }
             Node::If { then_, else_, .. } => go(m, then_, local, true) || go(m, else_, local, true),
-            Node::Loop { body } => go(m, body, local, true),
+            Node::Loop { body, .. } => go(m, body, local, true),
             _ => false,
         })
     }
@@ -614,7 +614,7 @@ fn join_reach(m: &yakogl::shaderc::online::ir::Module<'_>, local: yakogl::shader
                     walk(m, then_, local, out);
                     walk(m, else_, local, out);
                 }
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     let touches = m.nodes_of(body).iter().any(|x| match *x {
                         Node::Instr(id) => matches!(
                             m.instr(id),

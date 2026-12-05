@@ -431,7 +431,7 @@ fn same_block(nodes: &[IrNode], r: Range, a: usize, b: usize, depth: usize) -> b
             IrNode::If { then_, else_, .. } => {
                 same_block(nodes, then_, a, b, depth + 1) || same_block(nodes, else_, a, b, depth + 1)
             }
-            IrNode::Loop { body } => same_block(nodes, body, a, b, depth + 1),
+            IrNode::Loop { body, .. } => same_block(nodes, body, a, b, depth + 1),
             _ => false,
         })
 }
@@ -454,7 +454,7 @@ fn ascending(nodes: &[IrNode], r: Range, last: &mut Option<u32>, count: &mut usi
             IrNode::If { then_, else_, .. } => {
                 ascending(nodes, then_, last, count, depth + 1) && ascending(nodes, else_, last, count, depth + 1)
             }
-            IrNode::Loop { body } => ascending(nodes, body, last, count, depth + 1),
+            IrNode::Loop { body, .. } => ascending(nodes, body, last, count, depth + 1),
             _ => true,
         };
         if !ok {
@@ -673,7 +673,7 @@ fn find(m: &Module<'_>, uses: &[u16], pos: &[u32], r: Range, f: &mut Found<'_>, 
                 find(m, uses, pos, else_, f, depth + 1);
                 None
             }
-            IrNode::Loop { body } => {
+            IrNode::Loop { body, .. } => {
                 find(m, uses, pos, body, f, depth + 1);
                 None
             }
@@ -1062,7 +1062,7 @@ impl Renumber<'_> {
                     self.number(then_, map, next, depth + 1);
                     self.number(else_, map, next, depth + 1);
                 }
-                IrNode::Loop { body } => self.number(body, map, next, depth + 1),
+                IrNode::Loop { body, .. } => self.number(body, map, next, depth + 1),
                 _ => {}
             }
         }
@@ -1106,7 +1106,9 @@ impl Renumber<'_> {
                     let else_ = self.layout(else_, map, out, n, depth + 1)?;
                     IrNode::If { cond, then_, else_ }
                 }
-                IrNode::Loop { body } => IrNode::Loop { body: self.layout(body, map, out, n, depth + 1)? },
+                IrNode::Loop { body, do_while } => {
+                    IrNode::Loop { body: self.layout(body, map, out, n, depth + 1)?, do_while }
+                }
                 o => o,
             };
             out[q] = nd;
@@ -2538,7 +2540,7 @@ impl Tree<'_, '_, '_> {
                         return None;
                     }
                 }
-                IrNode::Loop { body } => {
+                IrNode::Loop { body, .. } => {
                     if self.block_writes(body, local, 0) & open != 0 {
                         return None;
                     }
@@ -2572,7 +2574,7 @@ impl Tree<'_, '_, '_> {
                 Some(&IrNode::If { then_, else_, .. }) => {
                     self.block_writes(then_, local, depth + 1) | self.block_writes(else_, local, depth + 1)
                 }
-                Some(&IrNode::Loop { body }) => self.block_writes(body, local, depth + 1),
+                Some(&IrNode::Loop { body, .. }) => self.block_writes(body, local, depth + 1),
                 Some(_) => 0,
                 None => 0xf,
             };
