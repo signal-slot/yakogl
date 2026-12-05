@@ -1783,10 +1783,13 @@ pub fn target_layout(targets: &[TargetPack]) -> Option<TargetLayout> {
 /// each clamped to [0, 1] here (`fsat`, as pco's `nir_fsat` before the F16
 /// pack of an sRGB format), and the tail packs them as RGBA16F's halves.
 ///
+/// A colour output at a location past the list (a draw buffer with no
+/// attachment, ES 3.0 4.2.1) is dropped: the program writes nothing for it.
+///
 /// Refused by name: a class outside RGBA8, F16X4, F16, F32 and sRGB, a list
 /// that [`target_layout`] cannot lay out (empty or too long), an output that
-/// is neither the depth nor a colour at a location the list has, and a
-/// masked integer target spilled to a tile buffer.
+/// is neither the depth nor a colour, and a masked integer target spilled to
+/// a tile buffer.
 fn pack_target_outputs<'a>(
     sel: Selected<'a>,
     targets: &[TargetPack],
@@ -1806,13 +1809,8 @@ fn pack_target_outputs<'a>(
     if target_layout(targets).is_none() {
         return Err(unsupported("attachments of different classes with no layout (none, or more than four)"));
     }
-    if sel.outputs.iter().any(|(slot, _)| {
-        !matches!(*slot, ir::IoSlot::FragColor(loc) if usize::from(loc) < targets.len())
-            && *slot != ir::IoSlot::FragDepth
-    }) {
-        return Err(unsupported(
-            "a fragment output with no attachment in a draw into attachments of different classes",
-        ));
+    if sel.outputs.iter().any(|(slot, _)| !matches!(*slot, ir::IoSlot::FragColor(_) | ir::IoSlot::FragDepth)) {
+        return Err(unsupported("a fragment output that is neither a colour nor the depth"));
     }
     let mut groups: AVec<'a, SelGroup> = AVec::with_capacity(a, sel.groups.len() + 15 * targets.len()).map_err(oom)?;
     for g in sel.groups {
@@ -1829,7 +1827,19 @@ fn pack_target_outputs<'a>(
         Ok(super::sel::SelSrc::Virtual { v, mods: super::sel::Mods::default() })
     };
     let lay = target_layout(targets).ok_or(ChainError::FragmentOutputsNotBuilt)?;
+    /* A colour output at a location the list has no target for (no draw
+     * buffer, or no attachment behind it) is discarded (ES 3.0 4.2.1): its
+     * store is dropped here, and the groups that computed it are left to
+     * the allocator as values nothing reads. */
     let outputs = a.alloc_copy(sel.outputs).map_err(oom)?;
+    let mut kept = 0;
+    for i in 0..outputs.len() {
+        if !matches!(outputs[i].0, ir::IoSlot::FragColor(loc) if usize::from(loc) >= targets.len()) {
+            outputs[kept] = outputs[i];
+            kept += 1;
+        }
+    }
+    let outputs = &mut outputs[..kept];
     for (slot, comps) in outputs.iter_mut() {
         let ir::IoSlot::FragColor(loc) = *slot else { continue };
         if targets[usize::from(loc)] == TargetPack::Class(SHC_RT_SRGB) {
@@ -3093,9 +3103,14 @@ mod tests {
         let out = pack_target_outputs(sel, &t, &[], &a).expect("packs");
         assert_eq!(out.groups.len(), 1);
         assert_eq!((out.groups[0].op, out.groups[0].srcs[0]), (SelOp::Copy, v(4)));
-        /* an output with no attachment, a class with no per-target pack */
+        /* an output with no attachment is dropped (ES 3.0 4.2.1), the two
+         * bound ones packed as before */
         let sel = Selected { groups: &[], vregs: 10, outputs: &outs, inputs: &[], discard: None, alpha_to_one: None };
-        assert!(pack_target_outputs(sel, &t, &[], &a).is_err());
+        let out = pack_target_outputs(sel, &t, &[], &a).expect("drops the unbound output");
+        assert_eq!(out.outputs.len(), 2, "location 2 has no target");
+        assert_eq!(out.outputs[0], outs[0]);
+        assert_eq!(out.outputs[1].0, ir::IoSlot::FragColor(1));
+        /* a class with no per-target pack */
         let sel =
             Selected { groups: &[], vregs: 10, outputs: &outs[..1], inputs: &[], discard: None, alpha_to_one: None };
         assert!(pack_target_outputs(sel, &[Class(crate::shaderc::SHC_RT_SRGB + 1)], &[], &a).is_err());
