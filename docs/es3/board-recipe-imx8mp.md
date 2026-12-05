@@ -1796,11 +1796,25 @@ es2a2 and es2b2, with the procedure x2keys2 finds.
 - **The ssh key does not survive the first jump.** The board's `/root` is an overlay over a tmpfs. A key that
   the lease added for a task machine lives only in that layer, so the reboot that ends every row erases it.
   Every row after the first, and even the first row's read-back, then ends with rc 5.
-- **`board.sh` is called directly here**, because the GLES3 wrapper's table is the GLES3 one. So the wrapper's
-  `X2_KEEP_KEY` is not available, and writing the key with `persist_file` would be an eMMC write the board's
-  rules do not allow a task.
-- Until x2keys2 gives a procedure, run these rows only from a farm node whose key is in the board's persisted
-  `authorized_keys`, or after the owner has saved the task machine's key there. Never by retrying.
+- **From a lent machine, run the table through the wrapper**: `tools/cts/imx8mp-gles3-board.sh --board x2 --table
+  tools/cts/imx8mp-full-tree.txt tree "$REC"` with `TREE_IMAGE=$IMG X2_PING=ssh X2_KEEP_KEY=1` (`--table` needs
+  `TREE_IMAGE`). It is the GLES3 wrapper's chain with this table: entry by entry, stopped at the first
+  `not_back`, `refused` or reset, the persisted `authorized_keys` kept for the session and put back byte for byte
+  afterwards (sha256 checked). connected does not put a lease key back by itself: a key line taken out of the
+  live file stayed out (six refused logins in 90 s, 2026-12-05). The first whole tree run this way is main
+  `64af0c76` on 2026-12-05, measured on the Armadillo-X2: 29 of 29 entries `verdict=done`, 17,371 begun, 17,318
+  passed, 0 failed, 34 not supported, 19 other, every entry equal to the baseline and the 19 names the
+  baseline's (`imx8mp-es2-regress.py` on `results.tsv` with the unknown no-result column as 0: `29/29 entries, 0
+  worse, 0 missing`); the persisted file read the same sha256 before and after.
+- A farm node whose key is in the board's persisted `authorized_keys` needs no `X2_KEEP_KEY` and may call
+  `board.sh` directly, as the block above does. Never retry a `not_back`.
+- **Without a console the tally's stage-1 gate cannot pass.** The three-word record holds counts and the names of
+  the cases that are neither Pass nor NotSupported, no NotSupported names and no begun count, so `tools/board.sh
+  x2 tally` ends `stage1: FAIL (NoResult 17165; crashes 19; NotSupported names not checkable)` on a clean tree:
+  17,165 is the whole list unread by name, and the 19 are the `other` cases it cannot tell from crashes. Judge
+  such a record by the per-entry counts against the baseline, or run with a console (`NAMES=0`).
+- **`imx8mp-es2-regress.py` refuses a `DEQP_CASES` verdict line** (kind 9, entries 0 and 1 of an X2 tree: `w0 is
+  kind 9, not a DEQP record`); give it the record's `results.tsv` instead.
 - **The console cannot be captured from a task** while the lease's console tool holds the bridge's single
   connection: `board.sh x2`'s probe gets "busy", and `BOARD_UART` does not accept an `rfc2217://` address.
   Leave `BOARD_UART` unset and read the console through the console tool, as es2a did for e00. The README then

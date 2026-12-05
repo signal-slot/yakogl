@@ -5,6 +5,13 @@
 #
 #   tools/cts/imx8mp-gles3-board.sh [--dry-run] [--board imx8mp|x2] tree <outdir>     the whole 133-row table
 #   tools/cts/imx8mp-gles3-board.sh [--board imx8mp|x2] tally <outdir>
+#   tools/cts/imx8mp-gles3-board.sh [--dry-run] [--board imx8mp|x2] --table <table> tree <outdir>   another table
+#
+# --table <table> runs another table image through the same chain (entry by entry, stopping at the first entry
+# that did not run) and the same X2 knobs: the whole dEQP-GLES2 tree is `--table tools/cts/imx8mp-full-tree.txt`
+# with TREE_IMAGE the image of `IMX8MP_BOARD=x2 tools/cts/imx8mp-deqp-build.sh deqp-<hash8> 'dEQP-GLES2.info.*'
+# --table tools/cts/imx8mp-full-tree.txt` (tools/cts/board-stage.sh x2 deqp). With --table, TREE_IMAGE is required:
+# no image is picked from IMX8MP_OUT (an es3-* image is the GLES3 table's only). Without it nothing changes.
 #
 # The board: --board, else IMX8MP_BOARD, else imx8mp (the Toradex Verdin iMX8M Plus, tools/board.sh imx8mp).
 # x2 is the Armadillo-X2 (same i.MX 8M Plus and GC7000UL): tools/board.sh x2, the crash-route kexec, staged in
@@ -32,14 +39,17 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 BOARD_SH=${IMX8MP_GLES3_BOARD_SH:-$ROOT/tools/board.sh}	# the selftest points it at a stub
-USAGE="usage: $0 [--dry-run] [--board imx8mp|x2] tree|tally <outdir>"
+USAGE="usage: $0 [--dry-run] [--board imx8mp|x2] [--table <table>] tree|tally <outdir>"
 dry=()
+table=
 board=${IMX8MP_BOARD:-imx8mp}
 while [ $# -gt 0 ]; do
 	case $1 in
 		--dry-run) dry=(--dry-run); shift ;;
 		--board) board=${2:-}; [ $# -ge 2 ] || { echo "$USAGE" >&2; exit 2; }; shift 2 ;;
 		--board=*) board=${1#--board=}; shift ;;
+		--table) table=${2:-}; [ $# -ge 2 ] && [ -n "$table" ] || { echo "$USAGE" >&2; exit 2; }; shift 2 ;;
+		--table=*) table=${1#--table=}; [ -n "$table" ] || { echo "$USAGE" >&2; exit 2; }; shift ;;
 		*) break ;;
 	esac
 done
@@ -48,6 +58,13 @@ case $board in
 	x2) imgs=x2/es3-* ;;
 	*) echo "imx8mp-gles3-board: the board is imx8mp or x2, not '$board'" >&2; exit 2 ;;
 esac
+# the table: the GLES3 one, or --table's (TABLE_NAME is what the printed command lines show)
+if [ -n "$table" ]; then
+	[ -f "$table" ] || { echo "imx8mp-gles3-board: --table: no file '$table'" >&2; exit 2; }
+	TABLE=$table TABLE_NAME=$table
+else
+	TABLE=$HERE/imx8mp-gles3-tree.txt TABLE_NAME=tools/cts/imx8mp-gles3-tree.txt
+fi
 verb=${1:?$USAGE}
 
 # ---- X2 only: X2_PING and X2_KEEP_KEY (see the header)
@@ -106,6 +123,9 @@ x2_restore_key() {
 out=${2:?$USAGE}
 case "$verb" in
 	tree)
+		if [ -z "${TREE_IMAGE:-}" ] && [ -n "$table" ]; then
+			echo "imx8mp-gles3-board: --table needs TREE_IMAGE (that table's image); none is picked from IMX8MP_OUT" >&2; exit 2
+		fi
 		if [ -z "${TREE_IMAGE:-}" ]; then
 			: "${IMX8MP_OUT:?IMX8MP_OUT or TREE_IMAGE is not set}"
 			# shellcheck disable=SC2086  # the glob is the point
@@ -125,10 +145,10 @@ case "$verb" in
 			if [ "$keep" = 1 ]; then x2_restore_key || { [ "$code" != 0 ] || code=7; }; fi
 			exit "$code"
 		}
-		echo "imx8mp-gles3-board: tools/board.sh ${dry[*]:+${dry[*]} }$board tree tools/cts/imx8mp-gles3-tree.txt $out" >&2
+		echo "imx8mp-gles3-board: tools/board.sh ${dry[*]:+${dry[*]} }$board tree $TABLE_NAME $out" >&2
 		if [ ${#dry[@]} -gt 0 ]; then
-			[ "$keep" = 1 ] || exec "$BOARD_SH" "${dry[@]}" "$board" tree "$HERE/imx8mp-gles3-tree.txt" "$out"
-			"$BOARD_SH" "${dry[@]}" "$board" tree "$HERE/imx8mp-gles3-tree.txt" "$out"; end $?
+			[ "$keep" = 1 ] || exec "$BOARD_SH" "${dry[@]}" "$board" tree "$TABLE" "$out"
+			"$BOARD_SH" "${dry[@]}" "$board" tree "$TABLE" "$out"; end $?
 		fi
 		# A real run goes entry by entry (board.sh's own TREE_ROWS), so the chain can stop at the first
 		# entry that failed to run: board.sh exits non-zero, or its verdict line says not_back, refused or a
@@ -137,7 +157,7 @@ case "$verb" in
 		# INT/TERM stop the running board.sh and exit 130/143: `kill <pid>` ends a session, no pkill -f.
 		rows=${TREE_ROWS:-}
 		if [ -z "$rows" ]; then
-			n=$(grep -cvE '^[[:space:]]*(#|$)' "$HERE/imx8mp-gles3-tree.txt")
+			n=$(grep -cvE '^[[:space:]]*(#|$)' "$TABLE")
 			rows=0-$((n - 1))
 		fi
 		list=()
@@ -158,7 +178,7 @@ case "$verb" in
 		for cur in "${list[@]}"; do
 			: > "$log"
 			exec {fd}> >(tee "$log"); teepid=$!
-			TREE_ROWS=$cur "$BOARD_SH" "$board" tree "$HERE/imx8mp-gles3-tree.txt" "$out" < /dev/null >&"$fd" 2>&1 &
+			TREE_ROWS=$cur "$BOARD_SH" "$board" tree "$TABLE" "$out" < /dev/null >&"$fd" 2>&1 &
 			child=$!
 			wait "$child"; rc=$?
 			child=0
