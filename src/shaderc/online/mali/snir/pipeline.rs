@@ -1652,6 +1652,9 @@ fn has_local_variables(sh: &Shader) -> bool {
 /// variable.
 fn no_array_deref(sh: &Shader, pass: &'static str) -> R<()> {
     each(sh, &mut |i| match sh.instr(i).kind {
+        Kind::Deref(super::Deref { deref_type: DerefType::Struct(_), .. }) => {
+            refuse(pass, "a deref of a structure member")
+        }
         Kind::Deref(dr) if dr.deref_type != DerefType::Var => refuse(pass, "a deref of an array or matrix element"),
         _ => Ok(()),
     })
