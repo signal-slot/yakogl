@@ -2570,8 +2570,8 @@ impl Tree<'_, '_, '_> {
     /// The lanes of value `id` ([`Tree::fold`]), unswizzled, and what the
     /// walk under it read.
     fn fold_value(&self, id: usize, depth: usize, assumed: &Assumed) -> ([Lane; 4], Reach) {
-        const UNKNOWN: [Lane; 4] = [Lane::Var { konst: true, neg0: true }; 4];
-        const NONE: [Lane; 4] = [Lane::Var { konst: false, neg0: false }; 4];
+        const UNKNOWN: [Lane; 4] = [Lane::Var { konst: true, neg0: true, zero: true }; 4];
+        const NONE: [Lane; 4] = [Lane::Var { konst: false, neg0: false, zero: false }; 4];
         if let Some(v) = self.folds.get(id).and_then(Cell::get) {
             return (v, Reach::WHOLE);
         }
@@ -2582,9 +2582,12 @@ impl Tree<'_, '_, '_> {
         let mut reach = Reach::WHOLE;
         let v = match *op {
             IrOp::ConstF32(v) => v.map(Lane::K),
-            /* an int or a bool constant: a constant, never -0.0 (its
-             * conversion to float is +0.0 at most) */
-            IrOp::ConstI32(_) | IrOp::ConstBool(_) => [Lane::Var { konst: true, neg0: false }; 4],
+            /* an int or a bool constant: its bits (a bool is 0 or 1), as
+             * [`Tree::exact_lane`] reads them; the operation reading a
+             * lane says its type, and no float rule reads an int's or a
+             * bool's lane */
+            IrOp::ConstI32(k) => k.map(|x| Lane::K(x as u32)),
+            IrOp::ConstBool(k) => k.map(|x| Lane::K(u32::from(x))),
             IrOp::LoadInput { .. }
             | IrOp::LoadUniform { .. }
             | IrOp::LoadUniformIdx { .. }
@@ -2607,13 +2610,13 @@ impl Tree<'_, '_, '_> {
                     })
                 })
             }
-            /* a negated zero is -0.0 */
+            /* a negated zero is -0.0, and only a zero is */
             IrOp::Alu(AluOp::Fneg, [a, ..]) => {
                 let (v, r) = self.fold(a, depth + 1, assumed);
                 reach = reach.and(r);
                 v.map(|l| match l {
                     Lane::K(x) => Lane::K(x ^ F32_NEG_ZERO),
-                    Lane::Var { konst, .. } => Lane::Var { konst, neg0: konst },
+                    Lane::Var { konst, zero, .. } => Lane::Var { konst, neg0: zero, zero },
                     Lane::Bot => Lane::Bot,
                 })
             }
@@ -2637,12 +2640,8 @@ impl Tree<'_, '_, '_> {
                     if l.contains(&Lane::Bot) {
                         return Lane::Bot;
                     }
-                    if let ([Lane::K(p), Lane::K(q)], AluOp::Fmul | AluOp::Fadd) = (l, op) {
-                        let (p, q) = (f32::from_bits(*p), f32::from_bits(*q));
-                        return Lane::K(if op == AluOp::Fmul { (p * q).to_bits() } else { (p + q).to_bits() });
-                    }
-                    if let ([Lane::K(x)], Some(f)) = (l, libm_of(op)) {
-                        return self.libm_lane(f, f32::from_bits(*x));
+                    if let Some(k) = self.exact_lane(op, l) {
+                        return k;
                     }
                     let maybe_const = |x: &Lane| matches!(x, Lane::K(_) | Lane::Var { konst: true, .. });
                     let zero_k = |x: &Lane| matches!(x, Lane::K(k) if k & !F32_NEG_ZERO == 0);
@@ -2656,15 +2655,27 @@ impl Tree<'_, '_, '_> {
                      * a -0.0 operand, a negative constant or a zero constant
                      * (by an unknown constant); a select is one of its
                      * operands; a sum of a value and its negation is 0.0
-                     * (`+0.0`); anything else from a negative constant */
+                     * (`+0.0`); anything else from a negative constant;
+                     * and only with a factor that may be a zero: a factor
+                     * no fold makes zero (a nonzero constant, a union of
+                     * nonzero constants and run-time values) gives none */
                     let neg0 = konst
                         && match op {
                             AluOp::Bcsel => l.iter().skip(1).any(|x| x.may_be_neg0()),
                             _ if cancel || never_neg0(op) => false,
-                            _ if product => l.iter().any(|x| sign(x) || zero_k(x)),
+                            _ if product => l.iter().any(|x| sign(x) || zero_k(x)) && l.iter().any(|x| x.may_be_zero()),
                             _ => l.iter().any(sign),
                         };
-                    Lane::Var { konst, neg0 }
+                    /* the lane may fold to a zero: a product with a factor
+                     * that may, a select with an arm that may, anything
+                     * else that may fold at all */
+                    let zero = konst
+                        && match op {
+                            AluOp::Bcsel => l.iter().skip(1).any(|x| x.may_be_zero()),
+                            AluOp::Fmul => l.iter().any(|x| x.may_be_zero()),
+                            _ => true,
+                        };
+                    Lane::Var { konst, neg0, zero }
                 })
             }
             /* a local is the union of its stores. A store that reads the
@@ -2678,7 +2689,7 @@ impl Tree<'_, '_, '_> {
                     return (v, Reach { assumed: 1 << k, cut: false });
                 }
                 if let Some(stores) = self.reaching_stores(id) {
-                    let mut v = [Lane::Var { konst: false, neg0: false }; 4];
+                    let mut v = [Lane::Var { konst: false, neg0: false, zero: false }; 4];
                     for (l, st) in stores.iter().enumerate() {
                         if let Some(src) = st {
                             let (x, r) =
@@ -2711,7 +2722,9 @@ impl Tree<'_, '_, '_> {
                 }
                 match settled {
                     /* a lane no store writes has no value */
-                    Some(v) => v.map(|l| if l == Lane::Bot { Lane::Var { konst: false, neg0: false } } else { l }),
+                    Some(v) => {
+                        v.map(|l| if l == Lane::Bot { Lane::Var { konst: false, neg0: false, zero: false } } else { l })
+                    }
                     None => return (UNKNOWN, Reach::CUT),
                 }
             }
@@ -2723,6 +2736,102 @@ impl Tree<'_, '_, '_> {
             }
         }
         (v, reach)
+    }
+
+    /// A lane of `op` on constant lanes `l`, as NIR's constant folding
+    /// computes it (`nir_opcodes.py`'s constant expressions, fp32): the
+    /// float arithmetic and rounding, the int and bool operations and
+    /// conversions, the compares and a select whose condition is known.
+    /// `None`: an operand is no constant, or the operation is not folded
+    /// here (the dot products and `any`/`all` reduce lanes, `idiv`/`imod`,
+    /// the unsigned ones). A NaN, a zero whose sign NIR's folding may give
+    /// otherwise (`fmin`/`fmax` of two zeros, `fsign` of -0.0, an `ffma`
+    /// that gives a zero, `rcp(0.0)`), and in a mediump fragment shader a
+    /// result fp16 may round to a zero, is a constant of unknown sign. A
+    /// sum and a product keep their fp32 bits, infinities too, as the
+    /// rule read them before (deqp_constop_cf_inf_fs). The random dEQP
+    /// shaders' constant globals (`tan` as `sin(x) * rcp(cos(x))`, `abs`,
+    /// `sign`, `int(..)` arithmetic) before a compare: the
+    /// `neg_zero_variable` shape of mali-deqp-families.md.
+    fn exact_lane(&self, op: AluOp, l: &[Lane]) -> Option<Lane> {
+        use crate::shaderc::online::fmath;
+        use AluOp::*;
+        let mut k = [0u32; 3];
+        for (d, x) in k.iter_mut().zip(l) {
+            let Lane::K(v) = *x else { return None };
+            *d = v;
+        }
+        let (a, b, c) = (k[0], k[1], k[2]);
+        let (fa, fb, fc) = (f32::from_bits(a), f32::from_bits(b), f32::from_bits(c));
+        let (ia, ib) = (a as i32, b as i32);
+        let unknown = Lane::Var { konst: true, neg0: true, zero: true };
+        let float = |r: f32| -> Lane {
+            let fp16 = self.m.stage == crate::shaderc::SHC_STAGE_FRAGMENT && !self.highp_fragment;
+            if r.is_nan() || (fp16 && r != 0.0 && r.abs() < 5.960_464_5e-8) {
+                return unknown;
+            }
+            Lane::K(r.to_bits())
+        };
+        let finite = |x: f32| x.is_finite();
+        let zero = |x: f32| x == 0.0;
+        let boolean = |x: bool| Lane::K(u32::from(x));
+        Some(match op {
+            /* as before this rule: the fp32 bits, whatever they are */
+            Fadd => Lane::K((fa + fb).to_bits()),
+            Fmul => Lane::K((fa * fb).to_bits()),
+            /* `fmaf` (`mesa_fold::fma32`); a zero result's sign is the
+             * rounding's */
+            Ffma if zero(mesa_fold::fma32(fa, fb, fc)) => unknown,
+            Ffma => float(mesa_fold::fma32(fa, fb, fc)),
+            Fmin | Fmax if zero(fa) && zero(fb) => unknown,
+            Fmin => float(fa.min(fb)),
+            Fmax => float(fa.max(fb)),
+            Fabs => Lane::K(a & !F32_NEG_ZERO),
+            /* `fsign` keeps a zero as it is (nir_opcodes.py:242): +0.0
+             * stays +0.0; a -0.0 is left unknown */
+            Fsign if a == 0 => Lane::K(0),
+            Fsign if zero(fa) || !finite(fa) => unknown,
+            Fsign => float(if fa > 0.0 { 1.0 } else { -1.0 }),
+            Frcp if zero(fa) => unknown,
+            Frcp => float(1.0 / fa),
+            Ffloor => float(fmath::floor(fa)),
+            Fceil => float(fmath::ceil(fa)),
+            Ftrunc => float(fmath::trunc(fa)),
+            Ffract => float(fa - fmath::floor(fa)),
+            Flt | Fle | Feq | Fne if !finite(fa) || !finite(fb) => return None,
+            Flt => boolean(fa < fb),
+            Fle => boolean(fa <= fb),
+            Feq => boolean(fa == fb),
+            Fne => boolean(fa != fb),
+            Iadd => Lane::K(ia.wrapping_add(ib) as u32),
+            Imul => Lane::K(ia.wrapping_mul(ib) as u32),
+            Ineg => Lane::K(ia.wrapping_neg() as u32),
+            Imin => Lane::K(ia.min(ib) as u32),
+            Imax => Lane::K(ia.max(ib) as u32),
+            Iand => Lane::K(a & b),
+            Ior => Lane::K(a | b),
+            Ixor => Lane::K(a ^ b),
+            Inot => Lane::K(!a),
+            Ilt => boolean(ia < ib),
+            Ile => boolean(ia <= ib),
+            Ieq => boolean(ia == ib),
+            Ine => boolean(ia != ib),
+            I2f => float(ia as f32),
+            B2f => float(if a != 0 { 1.0 } else { 0.0 }),
+            B2i => Lane::K(u32::from(a != 0)),
+            F2i if !finite(fa) || !(-2_147_483_648.0..2_147_483_648.0).contains(&fa) => return None,
+            F2i => Lane::K(fmath::trunc(fa) as i32 as u32),
+            F2b => boolean(fa != 0.0),
+            I2b => boolean(a != 0),
+            Bnot => boolean(a == 0),
+            Bcsel => Lane::K(if a != 0 { b } else { c }),
+            _ => {
+                return match (l, libm_of(op)) {
+                    ([Lane::K(x)], Some(f)) => Some(self.libm_lane(f, f32::from_bits(*x))),
+                    _ => None,
+                };
+            }
+        })
     }
 
     /// A lane of built-in `f` on the constant `x`, as Mesa folds it
@@ -2740,8 +2849,8 @@ impl Tree<'_, '_, '_> {
         let fp16 = self.m.stage == crate::shaderc::SHC_STAGE_FRAGMENT && !self.highp_fragment;
         /* fp16's smallest subnormal and largest finite value */
         let a = r.abs();
-        if !r.is_finite() || (fp16 && (a < 5.960_464_5e-8 || a > 65504.0)) {
-            return Lane::Var { konst: true, neg0: true };
+        if !r.is_finite() || (fp16 && r != 0.0 && (a < 5.960_464_5e-8 || a > 65504.0)) {
+            return Lane::Var { konst: true, neg0: true, zero: true };
         }
         Lane::K(r.to_bits())
     }
@@ -2836,6 +2945,7 @@ impl Tree<'_, '_, '_> {
                     (a, b) => Lane::Var {
                         konst: a.maybe_const() || b.maybe_const(),
                         neg0: a.may_be_neg0() || b.may_be_neg0(),
+                        zero: a.may_be_zero() || b.may_be_zero(),
                     },
                 };
             }
@@ -2904,6 +3014,8 @@ enum Lane {
     Var {
         konst: bool,
         neg0: bool,
+        /// It may fold to +0.0 or -0.0 (`konst` too).
+        zero: bool,
     },
     /// No value yet: a local's lane no store has made, while
     /// [`Tree::fold`] runs a loop's stores to their fixed point.
@@ -3029,7 +3141,7 @@ impl Lane {
     fn may_be_zero(self) -> bool {
         match self {
             Lane::K(x) => x & !F32_NEG_ZERO == 0,
-            Lane::Var { konst, .. } => konst,
+            Lane::Var { zero, .. } => zero,
             Lane::Bot => false,
         }
     }
