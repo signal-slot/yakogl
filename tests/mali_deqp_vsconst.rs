@@ -36,8 +36,13 @@
 //! `highp_tree32`, `highp_const16`; mod.rs `FsPrecision::highp_consts`):
 //! `fsdiv_highp_mat2` and `_mat3` are byte-equal. HOST-ONLY at 59422d42 no
 //! vertex-shader case of the slices refuses with this text first; the six
-//! loop references stop at the constant-product text, a loop lowering's
-//! (lower-vsloop2).
+//! loop references stopped at the constant-product text. The scalar chain
+//! `coords = coords * 0.5` is now fp16 with each pass's constants folded
+//! (nir.rs `vs_chain16`, `docs/notes/mali-deqp-constop.md` section 17):
+//! `mixloop_tmp_array` and `mixloop_varying_array` are byte-equal,
+//! `dynloop_tmp_array` compiles with its read loop kept ([`DIFFERS`]),
+//! `dynloop_varying_array` stops in its fragment shader, and the two
+//! swizzled vector chains keep the constant-product text.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsconst
@@ -49,16 +54,25 @@ mod mali_ref;
 /// constants fold now (ConstantFold step A, `docs/notes/mali-deqp-cfold2.md`).
 const CONSTANT_PRODUCT: &str = "a constant product in a shape Mesa's algebraic rules move or fold";
 
-/// The references the compiler makes byte-equal.
-const MATCHED: &[&str] = &["fsdiv_highp_mat2", "fsdiv_highp_mat3"];
+/// `dynloop_varying_array`'s next refusal, in its fragment shader's loop
+/// over the four varyings once the vertex chain is fp16.
+const FS_ARITH: &str =
+    "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)";
+
+/// The references the compiler makes byte-equal. The `mixloop_*` scalar
+/// chains: `coords = coords * 0.5` at fp16, each pass's constants folded
+/// (nir.rs `vs_chain16`; docs/notes/mali-deqp-constop.md section 17).
+const MATCHED: &[&str] = &["fsdiv_highp_mat2", "fsdiv_highp_mat3", "mixloop_tmp_array", "mixloop_varying_array"];
+
+/// The references that compile with other words than Mesa's:
+/// `dynloop_tmp_array` keeps its read loop to `ui_four`, which Mesa
+/// unrolls by the trip count it guesses from `arr[4]` (a loop lowering's).
+const DIFFERS: &[&str] = &["dynloop_tmp_array"];
 
 /// Every refused reference with its refusal.
 const REFUSED: &[(&str, &str)] = &[
-    ("dynloop_tmp_array", CONSTANT_PRODUCT),
-    ("dynloop_varying_array", CONSTANT_PRODUCT),
+    ("dynloop_varying_array", FS_ARITH),
     ("dynloop_matrix_subscript", CONSTANT_PRODUCT),
-    ("mixloop_tmp_array", CONSTANT_PRODUCT),
-    ("mixloop_varying_array", CONSTANT_PRODUCT),
     ("mixloop_vector_subscript", CONSTANT_PRODUCT),
 ];
 
@@ -74,7 +88,7 @@ fn refusals_pinned() {
         .collect();
     on_disk.sort();
     let mut listed: Vec<String> =
-        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().copied()).map(str::to_string).collect();
+        REFUSED.iter().map(|(n, _)| *n).chain(MATCHED.iter().chain(DIFFERS).copied()).map(str::to_string).collect();
     listed.sort();
     assert_eq!(on_disk, listed, "every deqp_vsconst_* reference has a test and a pin");
     let changed: Vec<String> = REFUSED
@@ -84,12 +98,22 @@ fn refusals_pinned() {
     assert!(changed.is_empty(), "{}", changed.join("\n"));
 }
 
+/// Each of [`DIFFERS`] compiles and is not byte-equal.
+#[test]
+fn differences_pinned() {
+    for name in DIFFERS {
+        let r = mali_ref::Reference::load(&format!("deqp_vsconst_{name}"));
+        let pair = mali_ref::compile_pair(&r.vs, &r.fs).unwrap_or_else(|e| panic!("{name}: refused: {e}"));
+        assert!(!mali_ref::differences(&r, &pair).is_empty(), "{name}: now byte-equal; move it to MATCHED");
+    }
+}
+
 /// Mesa partially unrolls the loop by the trip count it guesses from
 /// `arr[4]` (`nir_opt_loop_unroll.c:1079-1087`), one `ICMP_OR.s32.lt`
 /// against `ui_four` (FAU u5.w1) and one `MUX.v2i16` per element; the
 /// unwritten element is `nir_opt_undef`'s NaN, fp16 `0x7e00` in u6.w1.
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (the loop to a uniform bound; lower-vsloop2)"]
+#[ignore = "differs: the read loop to ui_four is kept, Mesa unrolls it by its guessed trip count; pinned by differences_pinned"]
 fn dynloop_tmp_array() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_tmp_array");
 }
@@ -98,13 +122,13 @@ fn dynloop_tmp_array() {
 /// sums them under four `ICMP_OR.s32.lt` of `ui_four` (FAU u2.w0) with fp16
 /// NaN `0x7e00` for the unwritten one.
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (the loop to a uniform bound; lower-vsloop2)"]
+#[ignore = "refused: the fragment shader's arithmetic over the four varyings; pinned by refusals_pinned"]
 fn dynloop_varying_array() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_varying_array");
 }
 
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (the loop to a uniform bound; lower-vsloop2)"]
+#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (a swizzled vector chain; pinned by refusals_pinned)"]
 fn dynloop_matrix_subscript() {
     mali_ref::assert_matches("deqp_vsconst_dynloop_matrix_subscript");
 }
@@ -113,13 +137,11 @@ fn dynloop_matrix_subscript() {
 /// an unwritten element folds away (the varying is `x + x/2 + x/4 + x/8` in
 /// fp16, `0x3000` = 0.125 in FAU).
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (the loop to a uniform bound; lower-vsloop2)"]
 fn mixloop_tmp_array() {
     mali_ref::assert_matches("deqp_vsconst_mixloop_tmp_array");
 }
 
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (the loop to a uniform bound; lower-vsloop2)"]
 fn mixloop_varying_array() {
     mali_ref::assert_matches("deqp_vsconst_mixloop_varying_array");
 }
@@ -128,7 +150,7 @@ fn mixloop_varying_array() {
 /// access to guess a trip count from, so the read loop to `ui_two` stays
 /// (`BRANCHZ.reconverge ... offset:-7`).
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (the loop to a uniform bound; lower-vsloop2)"]
+#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold (a swizzled vector chain in a kept loop; pinned by refusals_pinned)"]
 fn mixloop_vector_subscript() {
     mali_ref::assert_matches("deqp_vsconst_mixloop_vector_subscript");
 }

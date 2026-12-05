@@ -43,6 +43,10 @@ const LOWERED: &[&str] = &[
     /* step VC1, form F4: the products of an invariant output's exact
      * arithmetic are kept, fp16 on the attribute's narrowed pairs */
     "inv_loop0_mediump",
+    /* `coords = coords * 0.5` of a scalar mediump local at fp16, each
+     * pass's constants folded, the folded one first (nir.rs `vs_chain16`;
+     * docs/notes/mali-deqp-constop.md section 17) */
+    "idx_tmp_float_static",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -51,7 +55,6 @@ const DIFFERS: &[&str] = &[];
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
     ("idx_matrix_mat2_static", TEXT_CPROD),
-    ("idx_tmp_float_static", TEXT_CPROD),
     ("idx_tmp_vec3_dynwrite", TEXT_CPROD),
     ("idx_tmp_vec4_staticloop", TEXT_CPROD),
     ("idx_varying_vec2_static", TEXT_CPROD),
@@ -116,7 +119,6 @@ fn idx_matrix_mat2_static() {
 /// `coords = coords * 0.5` written to a float[4] in a static loop
 /// (`indexing.tmp_array.float_static_loop_write_static_read_vertex`).
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn idx_tmp_float_static() {
     mali_ref::assert_matches("deqp_vscprod_idx_tmp_float_static");
 }

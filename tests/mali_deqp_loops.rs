@@ -107,7 +107,7 @@ fn fs_idx_dyn() {
 /// `float arr[4]` is unrolled by the array's length with its run-time
 /// bound dropped, as Mesa's `partial_unroll` leaves it. Both stages are the
 /// program of the same pair with the bound `4`, word for word, or refuse
-/// alike (the vertex twin's constop refusal).
+/// alike.
 #[test]
 fn fs_idx_dyn_is_its_constant_bound_twin() {
     for name in ["deqp_loops_fs_idx_dyn", "deqp_loops_vs_idx_dyn"] {
@@ -213,8 +213,11 @@ fn vs_for_uni() {
     compiles("deqp_loops_vs_for_uni");
 }
 
+/// The vertex twin of the array rule (`fs_idx_dyn_is_its_constant_bound_twin`):
+/// unrolled by the array's length, `coords = coords * 0.5` at fp16 with
+/// each pass's constants folded (nir.rs `vs_chain16`;
+/// docs/notes/mali-deqp-constop.md section 17).
 #[test]
-#[ignore = "refused: a constant product in a shape Mesa's algebraic rules move or fold, the vertex twin's of the array rule (`fs_idx_dyn_is_its_constant_bound_twin`; its counter's integer constants fold, ConstantFold step A)"]
 fn vs_idx_dyn() {
     mali_ref::assert_matches("deqp_loops_vs_idx_dyn");
 }
@@ -271,7 +274,6 @@ fn compiles(name: &str) {
 /// prefix and the " is not lowered yet" suffix.
 const REFUSALS: &[(&str, &str)] = &[
     ("deqp_loops_fs_vec_dyn", "a loop past Mesa's unroll limits or with two run-time breaks, or a kept loop with more than two breaks, a continue other than the step's at its top or the colour written inside,"),
-    ("deqp_loops_vs_idx_dyn", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
     ("deqp_loops_vs_idx_static", "a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add)"),
 ];
 
