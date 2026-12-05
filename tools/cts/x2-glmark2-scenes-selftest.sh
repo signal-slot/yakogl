@@ -34,6 +34,11 @@ echo "args=$* SEL=${SEL-unset} NNW=${NETBOOT_NO_WATCHDOG-unset} UART=${BOARD_UAR
 # the record directory as board.sh names it: <logdir>/<YYYYMMDD-HHMM>-<name>-<sha8 of the image>
 a=("$@"); [ "${a[0]}" = --dry-run ] && a=("${a[@]:1}")
 echo "rd=${a[3]}/$(date +%Y%m%d-%H%M)-${a[4]-x}-$(sha256sum "${a[2]}" | cut -c1-8)" >> "$STUB_LOG"
+# STUB_CONSOLE: the run's console.txt, as board.sh writes it from X2_CONSOLE_LOG
+if [ -n "${STUB_CONSOLE-}" ] && [ "$1" != --dry-run ]; then
+    d=${a[3]}/$(date +%Y%m%d-%H%M)-${a[4]-x}-$(sha256sum "${a[2]}" | cut -c1-8)
+    mkdir -p "$d" && cp "$STUB_CONSOLE" "$d/console.txt"
+fi
 [ "$1" = --dry-run ] && { echo "DRY host\$ would run"; exit 0; }
 name=${5:-x}
 rc=0 verdict=done rec=absent
@@ -479,6 +484,100 @@ check "collect --help: the mode's own text" "tools/cts/x2-glmark2-scenes.sh --co
 run "$T/o7"
 rc_is "without --collect: the jump path's usage (exit 2)" 2 "$rc"
 check "without --collect: its usage text" "usage: x2-glmark2-scenes.sh [--dry-run] [--commit <rev>]" "$out"
+
+# ---- the one-boot A/B image (CONFIG_GLMARK2_GC_TILED_RT_AB) ---------------------------------
+# A console of the A/B image with "-b terrain -b shadow -b refract", in
+# board.sh's console.txt form ('HH:MM:SS line'), the lines as the sample's
+# printk strings make them (the numbers made up).
+AB=$T/ab-console.txt
+cat > "$AB" <<'EOF'
+10:00:01 glmark2: upstream 1234abcd (2023.01), size 800x600, args "-b terrain -b shadow -b refract"
+10:00:02 glmark2: arm=off: gc_debug_set_tiled_rt(0) (one boot, both arms; a measurement, not a score)
+10:00:03 glmark2-mem: entry 0 arm=off before setup: carve-out 1 MiB live
+10:00:13 [terrain] <default>: FPS: 9 FrameTime: 111.111 ms
+10:00:13 glmark2-result: arm=off [terrain] <default>: FPS: 9 FrameTime: 111.111 ms
+10:00:13 glmark2-frame: arm=off [terrain] <default>: 90 frames; us per frame: gl 60000, swap 1000, show 100, other 50000, frame 111100; g 111.000 ms
+10:00:13 glmark2-picture: arm=off [terrain] <default>: 800x600; probes c ff102030, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 1a2b, crc16q 3c4d; mean 10 20 30; black no
+10:00:23 [shadow] <default>: FPS: 40 FrameTime: 25.000 ms
+10:00:23 glmark2-result: arm=off [shadow] <default>: FPS: 40 FrameTime: 25.000 ms
+10:00:23 glmark2-frame: arm=off [shadow] <default>: 400 frames; us per frame: gl 20000, swap 1000, show 100, other 3900, frame 25000; g 25.000 ms
+10:00:23 glmark2-picture: arm=off [shadow] <default>: 800x600; probes c ff405060, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 5555, crc16q 6666; mean 40 50 60; black no
+10:00:33 [refract] <default>: FPS: 20 FrameTime: 50.000 ms
+10:00:33 glmark2-result: arm=off [refract] <default>: FPS: 20 FrameTime: 50.000 ms
+10:00:33 glmark2-frame: arm=off [refract] <default>: 200 frames; us per frame: gl 40000, swap 1000, show 100, other 8900, frame 50000; g 50.000 ms
+10:00:33 glmark2-picture: arm=off [refract] <default>: 800x600; probes c ff708090, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 7777, crc16q 8888; mean 70 80 90; black no
+10:00:33 glmark2: arm=off: score 23, ran 3, failed 0, unsupported 0
+10:00:34 glmark2: arm=on: gc_debug_set_tiled_rt(1) (one boot, both arms; a measurement, not a score)
+10:00:44 [terrain] <default>: FPS: 10 FrameTime: 100.000 ms
+10:00:44 glmark2-result: arm=on [terrain] <default>: FPS: 10 FrameTime: 100.000 ms
+10:00:44 glmark2-frame: arm=on [terrain] <default>: 100 frames; us per frame: gl 50000, swap 1000, show 100, other 48900, frame 100000; g 100.000 ms
+10:00:44 glmark2-picture: arm=on [terrain] <default>: 800x600; probes c ff102030, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 1a2b, crc16q 3c4d; mean 10 20 30; black no
+10:00:54 [shadow] <default>: FPS: 42 FrameTime: 23.810 ms
+10:00:54 glmark2-result: arm=on [shadow] <default>: FPS: 42 FrameTime: 23.810 ms
+10:00:54 glmark2-frame: arm=on [shadow] <default>: 420 frames; us per frame: gl 19000, swap 1000, show 100, other 3710, frame 23810; g 23.810 ms
+10:00:54 glmark2-picture: arm=on [shadow] <default>: 800x600; probes c ff405060, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 5555, crc16q 6666; mean 40 50 60; black no
+10:01:04 [refract] <default>: FPS: 21 FrameTime: 47.619 ms
+10:01:04 glmark2-result: arm=on [refract] <default>: FPS: 21 FrameTime: 47.619 ms
+10:01:04 glmark2-frame: arm=on [refract] <default>: 210 frames; us per frame: gl 38000, swap 1000, show 100, other 8519, frame 47619; g 47.619 ms
+10:01:04 glmark2-picture: arm=on [refract] <default>: 800x600; probes c ff708090, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 7777, crc16q 8888; mean 70 80 90; black no
+10:01:04 glmark2: arm=on: score 25, ran 3, failed 0, unsupported 0
+10:01:04 glmark2: PASS
+EOF
+abc() { : > "$STUB_LOG"; out=$(cd "$T" && env -u ZEPHYR_WS -u GLMARK2_SRC bash "$SCRIPT" "$@" 2>&1); rc=$?; }
+abc --ab-console "$AB" --commit "$MAIN2"
+rc_is "ab-console: exit 0" 0 "$rc"
+[ ! -s "$STUB_LOG" ] && ok "ab-console: no build, no board call" || bad "ab-console: a stub was called"
+if [ "$(grep -c "+tiled_rt=o[nf]*	" <<< "$out")" = 6 ]; then ok "ab-console: six rows"; else bad "ab-console: rows: $out"; fi
+check "ab-console: the header" "scene	commit	selector	verdict line	record words	decoded	ms/frame" "$out"
+check "ab-console: terrain off" "terrain	${MAIN2:0:8}+tiled_rt=off	none	console only, no verdict line	-	console: 90 frames, FPS 9	111.100" "$out"
+check "ab-console: terrain on" "terrain	${MAIN2:0:8}+tiled_rt=on	none	console only, no verdict line	-	console: 100 frames, FPS 10	100.000" "$out"
+check "ab-console: shadow off" "shadow	${MAIN2:0:8}+tiled_rt=off	none	console only, no verdict line	-	console: 400 frames, FPS 40	25.000" "$out"
+check "ab-console: shadow on" "shadow	${MAIN2:0:8}+tiled_rt=on	none	console only, no verdict line	-	console: 420 frames, FPS 42	23.810" "$out"
+check "ab-console: refract off" "refract	${MAIN2:0:8}+tiled_rt=off	none	console only, no verdict line	-	console: 200 frames, FPS 20	50.000" "$out"
+check "ab-console: refract on" "refract	${MAIN2:0:8}+tiled_rt=on	none	console only, no verdict line	-	console: 210 frames, FPS 21	47.619" "$out"
+if [ "$(sed -n 's/^\([a-z]*\)\t[0-9a-f]*+tiled_rt=\(o[nf]*\)\t.*/\1-\2/p' <<< "$out" | xargs)" = \
+    "terrain-off terrain-on shadow-off shadow-on refract-off refract-on" ]; then
+    ok "ab-console: two rows a scene, off before on, in console order"
+else bad "ab-console: row order: $out"; fi
+if [ "$(grep -c '^picture: ' <<< "$out")" = 6 ]; then ok "ab-console: one picture line a row"; else bad "ab-console: picture lines: $out"; fi
+check "ab-console: shadow on's picture" "picture: shadow ${MAIN2:0:8}+tiled_rt=on: 800x600; probes c ff405060, tl ff000000, tr ff000000, bl ff000000, br ff000000; crc16 5555, crc16q 6666; mean 40 50 60; black no" "$out"
+check "ab-console: the off arm's outcome" "outcome: arm=off: score 23, ran 3, failed 0, unsupported 0" "$out"
+check "ab-console: the on arm's outcome" "outcome: arm=on: score 25, ran 3, failed 0, unsupported 0" "$out"
+abc --ab-console "$AB"
+check "ab-console without --commit: console in the commit column" "terrain	console+tiled_rt=off" "$out"
+grep -v 'glmark2-picture: arm=on .shadow' "$AB" > "$T/ab-nopic.txt"
+abc --ab-console "$T/ab-nopic.txt" --commit "$MAIN2"
+check "ab-console: a missing picture reads absent" "picture: shadow ${MAIN2:0:8}+tiled_rt=on: absent" "$out"
+sed 's/ arm=o[nf]*//' "$AB" > "$T/ab-single.txt"
+abc --ab-console "$T/ab-single.txt"
+rc_is "ab-console: a single-arm console: exit 1" 1 "$rc"
+abc --ab-console "$T/no-such-console"
+rc_is "ab-console: no file: usage (exit 2)" 2 "$rc"
+abc --ab-console "$AB" --commit HEAD
+rc_is "ab-console: --commit not hex: usage (exit 2)" 2 "$rc"
+# the jump path: one run a scene (no page selectors), the rows from console.txt
+grep -v -e '\[shadow\]' -e '\[refract\]' "$AB" > "$T/ab-terrain.txt"
+STUB_CONSOLE=$T/ab-terrain.txt run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y "$T/o20" terrain
+rc_is "ab run: exit 0" 0 "$rc"
+check "ab run: -D of the option to west" "-DCONFIG_GLMARK2_GC_TILED_RT_AB=y" "$(grep '^west' "$STUB_LOG")"
+n=$(grep -c 'x2 run' "$STUB_LOG")
+[ "$n" = 1 ] && ok "ab run: one board call a scene (no page selectors)" || bad "ab run: board calls: $n"
+check "ab run: off row with the verdict line" "terrain	${MAIN2:0:8}+tiled_rt=off	none	board.sh x2 terrain-nosel rc=0 verdict=done" "$out"
+check "ab run: on row with the verdict line" "terrain	${MAIN2:0:8}+tiled_rt=on	none	board.sh x2 terrain-nosel rc=0 verdict=done" "$out"
+check "ab run: on row's ms a frame" "console: 100 frames, FPS 10	100.000" "$out"
+check "ab run: the picture line" "picture: terrain ${MAIN2:0:8}+tiled_rt=off: 800x600; probes c ff102030" "$out"
+[ -d "$T/o20/terrain-ab_tiled_rt" ] && ok "ab run: record dir suffixed -ab_tiled_rt" || bad "ab run: no $T/o20/terrain-ab_tiled_rt"
+check "ab run: pictures.txt" "picture: terrain ${MAIN2:0:8}+tiled_rt=on" "$(cat "$T/o20/pictures.txt" 2> /dev/null)"
+run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y "$T/o21" terrain
+rc_is "ab run without a console: exit 0" 0 "$rc"
+check "ab run without a console: one row, tagged ab" "terrain	${MAIN2:0:8}+tiled_rt=ab	none" "$out"
+check "ab run without a console: the note" "ab: terrain: no arm-tagged glmark2-frame line" "$out"
+run --dry-run --conf CONFIG_GLMARK2_GC_TILED_RT_AB=y --conf CONFIG_GLMARK2_GC_TILED_RT=y "$T/o22" terrain
+rc_is "ab with the single-arm knob: refused (exit 2)" 2 "$rc"
+check "ab with the single-arm knob: the message" "exclude each other" "$out"
+[ ! -s "$STUB_LOG" ] && ok "ab refused: no build, no board call" || bad "ab refused: a stub was called"
+run --help
+check "--help: the A/B mode's text" "--ab-console <log>" "$out"
 
 echo
 if [ "$fail" = 0 ]; then echo "x2-glmark2-scenes-selftest: all ok"; else echo "x2-glmark2-scenes-selftest: $fail failed"; exit 1; fi
