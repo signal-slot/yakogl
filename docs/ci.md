@@ -879,3 +879,40 @@ line), a `tools/*_selftest.sh` the map did not know in 102 (alone in 52),
   then. In the three measured builds of the row above, none of the 595
   targets it calls empty ran a test and each of the other 347 ran at least
   one.
+
+## 7. The scheduled check of main (`main-watch.yml`)
+
+The gate runs the rows a pull request's diff reaches, and the full set once a
+night. A change that breaks a row outside its own scope therefore stays on
+main until the nightly (2026-11-30: 15.5 h of red pull requests).
+`.github/workflows/main-watch.yml` closes most of that gap at a small cost.
+
+- **When.** `0 5,11,23 * * *` UTC (three runs a day, away from the nightly
+  at 17:00), and by hand from main.
+- **Skip when unchanged.** The first step runs `tools/ci/main_watch.py`
+  (self-test `tools/ci/main_watch_selftest.sh`, a `tools` row). It asks the API
+  for a successful run of `gate.yml` or `main-watch.yml` on main by a
+  schedule or by hand whose head is main's tip. If there is one, the job ends
+  there: no checkout, no environment step. An unreadable API answer runs the
+  check. The cost of a skipped run is a few seconds on a runner; it still
+  takes a self-hosted runner slot, so the rest of the job is conditional.
+- **Rows.** The environment steps are those of `gate.yml` (keep the two
+  lists equal), then `tools/check.sh --no-clippy --changed HEAD` with
+  `YAKOGL_CHECK_PATHS` naming `tools/ci/main_watch.py` and four documents
+  (`docs/ci.md`, `docs/es2-cts-failures.md`, the i.MX8MP glmark2 by-eye note,
+  `README.md`): the `tools` and `docs` scopes and the three one-document rows
+  (`ctsdoc`, `gmverdicts`, `onecommit`), plus the rows every diff reaches.
+  No GPU, test, archive or Zephyr row and no clippy row. No option of
+  `check.sh` was added (`YAKOGL_CHECK_PATHS` already stands in for the diff).
+- **Red.** A failed run calls `tools/ci/red_main_issue.py` in a job of its
+  own, as the nightly does (section above): an issue labelled `nightly-red`,
+  or a comment on the open one. The script's "last green run" is looked up in
+  `gate.yml` only (`WORKFLOW` in it); a main-watch green is not seen there.
+- **Cost per day.** At most 3 runs, each about 25–30 minutes of one 8-vCPU
+  machine when it runs (the `tools` rows were 75 row-minutes of the full run's
+  529, in 305 rows, run 4 at a time; plus a warm environment step of a few
+  minutes): **at most about 1.5 runner-hours a day, about 0.5 on a day main
+  does not move or the nightly has just passed, against about 3.2 for one
+  full run.** These are estimates from the full run's row times, not
+  measured runs: the first runs of the workflow should replace them here.
+- Left alone: `gate.yml`'s pull-request path and every timeout.
