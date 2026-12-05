@@ -80,6 +80,14 @@ fn the_components_never_read_are_dropped() {
     check(Stage::Vertex, VEC_BEFORE, Some(VEC_AFTER), &mut |sh| shrink_vec_array_vars(sh, mode::FUNCTION_TEMP));
 }
 
+/// `nir_opt_deref` after them: Mesa's stream prints nothing after it
+/// (no progress), and no deref has modes other than its parent's.
+#[test]
+fn opt_deref_finds_nothing_after_the_shrink() {
+    check(Stage::Vertex, SHRINK_AFTER, None, &mut super::deref::opt_deref);
+    check(Stage::Vertex, VEC_AFTER, None, &mut super::deref::opt_deref);
+}
+
 #[test]
 fn a_constant_index_out_of_bounds_loads_an_undef() {
     check(Stage::Vertex, OOB_BEFORE, Some(OOB_AFTER), &mut pass);

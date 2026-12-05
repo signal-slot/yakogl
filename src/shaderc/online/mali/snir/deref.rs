@@ -398,6 +398,64 @@ pub fn remove_if_unused(sh: &mut Shader, mut d: InstrId) -> bool {
     progress
 }
 
+// ---- nir_opt_deref (nir_deref.c:1476-1575) ----
+
+/// `nir_opt_deref` (nir_deref.c:1565-1575) on `main`, as
+/// `bi_optimize_loop` calls it (bifrost_nir.c:211). Of its steps only
+/// `opt_restrict_deref_modes` (:1093-1115) can act on an ES 2 shader: the
+/// others start from a cast (`opt_alu_of_cast`, `opt_propagate_undef_cast`,
+/// `opt_deref_cast`, the vector bitcasts and undef pointers of the loads
+/// and stores), a `ptr_as_array` or a `deref_mode_is`, which this IR does
+/// not make; a cast or a `ptr_as_array` is refused by name. No mode here
+/// is a heap mode.
+pub fn opt_deref(sh: &mut Shader) -> R<bool> {
+    let mut progress = false;
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        let mut i = sh.block_first_instr(block);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            match sh.instr(i).kind {
+                Kind::Alu { .. } => {
+                    /* opt_alu_of_cast (:941-959) */
+                    for s in sh.instr_srcs(i) {
+                        let src = sh.def_instr(sh.src_def(s));
+                        if let Kind::Deref(d) = sh.instr(src).kind {
+                            if d.deref_type == DerefType::Cast {
+                                return Err(PassError::Refused { pass: "nir_opt_deref", shape: "a cast deref" });
+                            }
+                        }
+                    }
+                }
+                Kind::Deref(dr) => {
+                    if matches!(dr.deref_type, DerefType::Cast | DerefType::PtrAsArray) {
+                        return Err(PassError::Refused {
+                            pass: "nir_opt_deref",
+                            shape: "a cast or ptr_as_array deref",
+                        });
+                    }
+                    /* opt_restrict_deref_modes (:1093-1115) */
+                    if dr.deref_type != DerefType::Var {
+                        let p = sh.def_instr(sh.src_def(sh.instr_src(i, 0)));
+                        if let Kind::Deref(pd) = sh.instr(p).kind {
+                            if pd.modes != dr.modes {
+                                if let Kind::Deref(d) = &mut sh.instr_mut(i).kind {
+                                    d.modes &= pd.modes;
+                                }
+                                progress = true;
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+            i = next;
+        }
+        block = sh.block_cf_tree_next(block);
+    }
+    Ok(sh.progress(progress, super::metadata::CONTROL_FLOW))
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
