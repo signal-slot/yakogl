@@ -1359,15 +1359,48 @@ fn resize_bool_alu_source(sh: &mut Shader, alu: InstrId, k: u32, bits: u8) -> R<
     Ok(())
 }
 
+/// `lower_phi_instr` (pan_nir_lower_bool_to_bitsize.c:233-267): a 1-bit
+/// phi takes the size of its first source that is not 1 bit (one already
+/// visited); every source of another size becomes an `i2iN` of it at the
+/// end of its predecessor (`nir_before_src`). With no such source Mesa
+/// reaches `UNREACHABLE` (`get_bool_convert_opcode`); the port refuses.
+fn lower_bool_phi(sh: &mut Shader, phi: InstrId) -> R<bool> {
+    const PASS: &str = "pan_nir_lower_bool_to_bitsize";
+    let def = sh.instr(phi).def;
+    if sh.def(def).bits != 1 {
+        return Ok(false);
+    }
+    let dst_bits = sh.instr_srcs(phi).map(|s| sh.def(sh.src_def(s)).bits).find(|&b| b != 1).unwrap_or(0);
+    let op = match dst_bits {
+        32 => NirOp::I2i32,
+        16 => NirOp::I2i16,
+        8 => NirOp::I2i8,
+        _ => return refuse(PASS, "a phi of no source of 8, 16 or 32 bits"),
+    };
+    let mut s = sh.instr_srcs(phi).next();
+    while let Some(src) = s {
+        s = sh.instr_srcs_after(src);
+        let d = sh.src_def(src);
+        if sh.def(d).bits != dst_bits {
+            let at = sh.before_src(src);
+            let mut b = Builder::at(sh, at);
+            let new = b.alu(op, &[d.into()])?;
+            sh.src_rewrite(src, new);
+        }
+    }
+    sh.def_mut(def).bits = dst_bits;
+    Ok(true)
+}
+
 /// `pan_nir_lower_bool_to_bitsize` (pan_nir_lower_bool_to_bitsize.c:
 /// 112-318): every 1-bit def becomes 32-bit, a compare its `_pan` twin
 /// (whose result is the canonical boolean of its sources' size), `bcsel`
 /// `bcsel_pan`, `b2b1` a `mov`, `b2b32` an `i2i32`, a 1-bit constant 0 or
 /// ~0. A boolean source of another size than the canonical one (or than
-/// a `bcsel`'s value) is converted first (`resize_bool_alu_source`).
-/// Refused: a phi.
+/// a `bcsel`'s value) is converted first (`resize_bool_alu_source`). A
+/// 1-bit phi takes its first source of another size, the others are
+/// converted (`lower_phi_instr`).
 fn lower_bool_to_bitsize(sh: &mut Shader) -> R<bool> {
-    const PASS: &str = "pan_nir_lower_bool_to_bitsize";
     super::nir_builder::instructions_pass(sh, metadata::CONTROL_FLOW, &mut |sh, i| match sh.instr(i).kind {
         Kind::Alu { op, fp_math_ctrl, .. } => {
             let def = sh.instr(i).def;
@@ -1460,7 +1493,7 @@ fn lower_bool_to_bitsize(sh: &mut Shader) -> R<bool> {
             sh.def_mut(def).bits = 32;
             Ok(true)
         }
-        Kind::Phi => refuse(PASS, "a phi"),
+        Kind::Phi => lower_bool_phi(sh, i),
         Kind::Undef | Kind::Intrinsic { .. } => {
             let def = sh.instr(i).def;
             if !def.is_none() && sh.def(def).bits == 1 {
@@ -3243,6 +3276,66 @@ impl main {{
             assert_eq!(opt_dead_cf::opt_dead_cf(sh), Ok(true));
             assert!(sh.one_block("test").is_ok());
         });
+    }
+
+    /// A 1-bit loop header phi: its source from before the loop, a
+    /// constant already made 32-bit, gives the size; the back-edge
+    /// source, still 1-bit, becomes an `i2i32` of it at the end of the
+    /// loop body (`lower_phi_instr`, pan_nir_lower_bool_to_bitsize.c:
+    /// 233-267), which then reads the 32-bit `ieq_pan`. Traced by hand
+    /// through Mesa 26.2.1's source.
+    #[test]
+    fn a_boolean_loop_phi_takes_its_first_sized_source() {
+        const BEFORE: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    1     %1 = load_const (false)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        1     %2 = phi b0: %1 (false), b4: %3
+                   // succs: b2 b3
+        if %2 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3
+        1     %3 = ieq %0 (0x0), %0 (0x0)
+                   // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+";
+        const AFTER: &str = r"impl main {
+    block b0:  // preds:
+    32    %0 = load_const (0x00000000)
+    32    %1 = load_const (0x00000000)
+               // succs: b1
+    loop {
+        block b1:  // preds: b0 b4
+        32    %2 = phi b0: %1 (0x0), b4: %4
+                   // succs: b2 b3
+        if %2 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:  // preds: b3
+        32    %3 = ieq_pan %0 (0x0), %0 (0x0)
+        32    %4 = i2i32 %3
+                   // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+";
+        parse::check(Stage::Fragment, BEFORE, Some(AFTER), &mut lower_bool_to_bitsize);
     }
 
     /// An `if` of a constant becomes the side it takes, the blocks before
