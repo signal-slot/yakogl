@@ -98,12 +98,14 @@ fn is_vector_or_scalar(t: Type) -> bool {
 }
 
 /// `glsl_get_array_element` (glsl_types.c:3475-3482): an array's element,
-/// a matrix's column.
+/// a matrix's column, a vector's scalar.
 fn array_element(t: Type) -> Type {
     if t.array != 0 || t.unsized_array {
         t.without_array()
-    } else {
+    } else if t.cols > 1 {
         Type::vec(t.base, t.vec)
+    } else {
+        Type::vec(t.base, 1)
     }
 }
 
@@ -721,6 +723,642 @@ fn split_array_vars_impl<'a>(sh: &mut Shader<'_, 'a>, st: &mut State<'a>, modes:
         Ok(sh.progress(true, metadata::CONTROL_FLOW))
     } else {
         /* nir_no_progress */
+        Ok(sh.progress(false, metadata::NONE))
+    }
+}
+
+// ---- nir_shrink_vec_array_vars (:994-1811) ----
+
+const SHRINK: &str = "nir_shrink_vec_array_vars";
+
+fn refuse_shrink<T>(shape: &'static str) -> R<T> {
+    Err(PassError::Refused { pass: SHRINK, shape })
+}
+
+/// `struct array_level_usage` (:1012-1024). `levels_copied` is a list
+/// of edges in [`Usages::level_copies`].
+#[derive(Clone, Copy, Default)]
+struct LevelUsage {
+    array_len: u32,
+    max_read_constant: u32,
+    max_read_indirect: u32,
+    max_written_constant: u32,
+    max_written_indirect: u32,
+    /* True if there is a copy that isn't to/from a shrinkable array */
+    has_external_copy: bool,
+}
+
+/// `struct vec_var_usage` (:1026-1042) of one variable. `vars_copied` is
+/// a list of edges in [`Usages::var_copies`].
+#[derive(Clone, Copy, Default)]
+struct VecUsage {
+    /// In `var_usage_map`.
+    present: bool,
+    all_comps: u32,
+    comps_read: u32,
+    comps_written: u32,
+    comps_kept: u32,
+    has_external_copy: bool,
+    has_complex_use: bool,
+    num_levels: usize,
+    levels: [LevelUsage; MAX_LEVELS],
+}
+
+/// `var_usage_map` by variable, the `vars_copied` and `levels_copied`
+/// sets as edges (a set's order does not change the fixed point below,
+/// which only joins), and `range_ht`.
+struct Usages<'a> {
+    map: AVec<'a, VecUsage>,
+    /// (variable, the variable its copies read or write)
+    var_copies: AVec<'a, (VarId, VarId)>,
+    /// (variable, level, copied variable, its level)
+    level_copies: AVec<'a, (VarId, usize, VarId, usize)>,
+    range_ht: super::range_analysis::RangeHt<'a>,
+}
+
+impl<'a> Usages<'a> {
+    fn get(&self, v: VarId) -> Option<VecUsage> {
+        let u = *self.map.as_slice().get(v.ix())?;
+        u.present.then_some(u)
+    }
+
+    fn at(&mut self, v: VarId) -> &mut VecUsage {
+        &mut self.map.as_mut_slice()[v.ix()]
+    }
+
+    /// `get_vec_var_usage` (:1044-1082): with `add`, made for an array of
+    /// vectors the first time.
+    fn get_vec_var_usage(&mut self, sh: &Shader, v: VarId, add: bool) -> R<Option<VecUsage>> {
+        if let Some(u) = self.get(v) {
+            return Ok(Some(u));
+        }
+        if !add {
+            return Ok(None);
+        }
+        /* Check to make sure that we are working with an array of
+         * vectors.  We don't bother to shrink single vectors (...) */
+        let ty = sh.var(v).ty;
+        let num_levels = num_array_levels_in_array_of_vector_type(ty);
+        if num_levels < 1 {
+            return Ok(None); /* Not an array of vectors */
+        }
+        let num_levels = num_levels as usize;
+        if num_levels > MAX_LEVELS {
+            return refuse_shrink("an array of more than two levels");
+        }
+        let mut u = VecUsage { present: true, num_levels, ..VecUsage::default() };
+        let mut t = ty;
+        for level in u.levels.iter_mut().take(num_levels) {
+            level.array_len = deref::length(t);
+            t = array_element(t);
+        }
+        u.all_comps = (1u32 << t.components()) - 1;
+        *self.at(v) = u;
+        Ok(Some(u))
+    }
+
+    /// `get_vec_deref_usage` (:1084-1099).
+    fn get_vec_deref_usage(&mut self, sh: &Shader, d: InstrId, modes: u32, add: bool) -> R<Option<VecUsage>> {
+        if !deref::mode_may_be(sh, d, modes) {
+            return Ok(None);
+        }
+        let var = deref::deref(sh, d).var;
+        if var.is_none() {
+            return Ok(None);
+        }
+        self.get_vec_var_usage(sh, var, add)
+    }
+}
+
+/// `mark_deref_if_complex` (:1101-1125).
+fn mark_deref_if_complex(sh: &Shader, u: &mut Usages, d: InstrId, modes: u32) -> R<()> {
+    /* Only bother with var derefs because nir_deref_instr_has_complex_use
+     * is recursive. */
+    let dr = deref::deref(sh, d);
+    if dr.deref_type != DerefType::Var {
+        return Ok(());
+    }
+    if sh.var(dr.var).mode & modes == 0 {
+        return Ok(());
+    }
+    if !deref_instr_has_complex_use(sh, d) {
+        return Ok(());
+    }
+    if u.get_vec_var_usage(sh, dr.var, true)?.is_none() {
+        return Ok(());
+    }
+    u.at(dr.var).has_complex_use = true;
+    Ok(())
+}
+
+/// `mark_deref_used` (:1127-1233).
+fn mark_deref_used<'a>(
+    sh: &Shader<'_, 'a>,
+    u: &mut Usages<'a>,
+    d: InstrId,
+    mut comps_read: u32,
+    mut comps_written: u32,
+    copy_deref: Option<InstrId>,
+    modes: u32,
+) -> R<()> {
+    if !deref::mode_may_be(sh, d, modes) {
+        return Ok(());
+    }
+    let var = deref::deref(sh, d).var;
+    if var.is_none() {
+        return Ok(());
+    }
+    let Some(usage) = u.get_vec_var_usage(sh, var, true)? else { return Ok(()) };
+    if is_array_deref_of_vec(sh, d) {
+        if comps_read != 0 {
+            comps_read = usage.all_comps;
+        }
+        if comps_written != 0 {
+            comps_written = usage.all_comps;
+        }
+    }
+    u.at(var).comps_read |= comps_read & usage.all_comps;
+    u.at(var).comps_written |= comps_written & usage.all_comps;
+
+    let mut copy_var = VarId::NONE;
+    let mut copy_usage = None;
+    if let Some(cd) = copy_deref {
+        copy_usage = u.get_vec_deref_usage(sh, cd, modes, true)?;
+        if copy_usage.is_some() {
+            copy_var = deref::deref(sh, cd).var;
+            u.var_copies.push(sh.arena, (var, copy_var)).map_err(|_| MaliError::OutOfScratch)?;
+        } else {
+            u.at(var).has_external_copy = true;
+        }
+    }
+
+    let path = deref::path(sh, SHRINK, d)?;
+    if path.n < usage.num_levels + 1 {
+        return refuse_shrink("an access of a whole array or matrix level");
+    }
+    let copy_path = match (copy_usage, copy_deref) {
+        (Some(_), Some(cd)) => Some(deref::path(sh, SHRINK, cd)?),
+        _ => None,
+    };
+
+    let mut copy_i = 0;
+    for i in 0..usage.num_levels {
+        let p = path.p[i + 1];
+        let mut indirect = false;
+        let max_used;
+        match deref::deref(sh, p).deref_type {
+            DerefType::Array => {
+                indirect = deref::const_index(sh, p).is_none();
+                let index = deref::index(sh, p);
+                max_used = super::range_analysis::unsigned_upper_bound(sh, &mut u.range_ht, (index, 0))?;
+            }
+            DerefType::ArrayWildcard => {
+                /* For wildcards, we read or wrote the whole thing. */
+                max_used = usage.levels[i].array_len.wrapping_sub(1);
+                if let (Some(cu), Some(cp)) = (copy_usage, copy_path.as_ref()) {
+                    /* Match each wildcard level with the level on
+                     * copy_usage */
+                    while let Some(q) = cp.get(copy_i + 1) {
+                        if deref::deref(sh, q).deref_type == DerefType::ArrayWildcard {
+                            break;
+                        }
+                        copy_i += 1;
+                    }
+                    if copy_i >= cu.num_levels {
+                        /* Mesa reads past its levels */
+                        return refuse_shrink("a wildcard copy past the copied variable's levels");
+                    }
+                    u.level_copies.push(sh.arena, (var, i, copy_var, copy_i)).map_err(|_| MaliError::OutOfScratch)?;
+                    copy_i += 1;
+                } else {
+                    /* We have a wildcard and it comes from a variable we
+                     * aren't tracking; flag it and we'll know to not
+                     * shorten this array. */
+                    u.at(var).levels[i].has_external_copy = true;
+                }
+            }
+            _ => return refuse_shrink("a structure member in an array of vectors"),
+        }
+        let level = &mut u.at(var).levels[i];
+        if comps_written != 0 {
+            if indirect {
+                level.max_written_indirect = level.max_written_indirect.max(max_used);
+            } else {
+                level.max_written_constant = level.max_written_constant.max(max_used);
+            }
+        }
+        if comps_read != 0 {
+            if indirect {
+                level.max_read_indirect = level.max_read_indirect.max(max_used);
+            } else {
+                level.max_read_constant = level.max_read_constant.max(max_used);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `src_is_load_deref` (:1235-1243): `def` is a `load_deref` of the deref
+/// `deref_def`.
+fn src_is_load_deref(sh: &Shader, def: super::DefId, deref_def: super::DefId) -> bool {
+    let i = sh.def_instr(def);
+    match sh.instr(i).kind {
+        Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => sh.src_def(sh.instr_src(i, 0)) == deref_def,
+        _ => false,
+    }
+}
+
+/// `get_non_self_referential_store_comps` (:1245-1289).
+fn get_non_self_referential_store_comps(sh: &Shader, store: InstrId) -> u32 {
+    let mut comps = sh.index(store, super::NirIndex::WriteMask).unwrap_or(0) as u32;
+    let value = sh.src_def(sh.instr_src(store, 1));
+    let deref_def = sh.src_def(sh.instr_src(store, 0));
+    let src_instr = sh.def_instr(value);
+    let Kind::Alu { op, .. } = sh.instr(src_instr).kind else { return comps };
+    if op == super::NirOp::Mov {
+        /* If it's just a swizzle of a load from the same deref, discount
+         * any channels that don't move in the swizzle. */
+        let s = sh.instr_src(src_instr, 0);
+        if src_is_load_deref(sh, sh.src_def(s), deref_def) {
+            for i in 0..16 {
+                if sh.src(s).swizzle[i] as usize == i {
+                    comps &= !(1u32 << i);
+                }
+            }
+        }
+    } else if super::op_is_vec(op) {
+        /* If it's a vec, discount any channels that are just loads from
+         * the same deref put in the same spot. */
+        for i in 0..op.info().num_inputs as u32 {
+            let s = sh.instr_src(src_instr, i);
+            if src_is_load_deref(sh, sh.src_def(s), deref_def) && sh.src(s).swizzle[0] as u32 == i {
+                comps &= !(1u32 << i);
+            }
+        }
+    }
+    comps
+}
+
+/// `find_used_components_impl` (:1291-1343).
+fn find_used_components_impl<'a>(sh: &Shader<'_, 'a>, u: &mut Usages<'a>, modes: u32) -> R<()> {
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        for i in sh.block_instrs(block) {
+            match sh.instr(i).kind {
+                Kind::Deref(_) => mark_deref_if_complex(sh, u, i, modes)?,
+                Kind::Intrinsic { op: NirIntrinsic::LoadDeref, .. } => {
+                    let read = sh.def_components_read(sh.instr(i).def);
+                    mark_deref_used(sh, u, src_deref_of(sh, i, 0)?, read, 0, None, modes)?;
+                }
+                Kind::Intrinsic { op: NirIntrinsic::StoreDeref, .. } => {
+                    let written = get_non_self_referential_store_comps(sh, i);
+                    mark_deref_used(sh, u, src_deref_of(sh, i, 0)?, 0, written, None, modes)?;
+                }
+                Kind::Intrinsic { op: NirIntrinsic::CopyDeref, .. } => {
+                    /* Just mark everything used for copies. */
+                    let dst = src_deref_of(sh, i, 0)?;
+                    let src = src_deref_of(sh, i, 1)?;
+                    mark_deref_used(sh, u, dst, 0, !0, Some(src), modes)?;
+                    mark_deref_used(sh, u, src, !0, 0, Some(dst), modes)?;
+                }
+                /* no deref atomics in this IR */
+                _ => {}
+            }
+        }
+        block = sh.block_cf_tree_next(block);
+    }
+    Ok(())
+}
+
+/// The deref an intrinsic's source `n` is, refused in the shrink pass's
+/// name.
+fn src_deref_of(sh: &Shader, i: InstrId, n: u32) -> R<InstrId> {
+    deref::deref_of(sh, SHRINK, sh.src_def(sh.instr_src(i, n)))
+}
+
+/// `shrink_vec_var_list` (:1345-1530) of the impl's locals. A local has
+/// no constant initializer here (`nir_lower_variable_initializers` ran
+/// before), so `zero_init` is false.
+fn shrink_vec_var_list(sh: &mut Shader, u: &mut Usages) -> R<bool> {
+    let n = sh.num_vars();
+    /* Initialize the components kept field of each variable. (...) */
+    for v in 0..n {
+        let var = VarId(v);
+        if sh.var(var).mode & mode::FUNCTION_TEMP == 0 {
+            continue;
+        }
+        if u.get(var).is_none() {
+            continue;
+        }
+        let usage = u.at(var);
+        if usage.has_external_copy || usage.has_complex_use {
+            usage.comps_kept = usage.all_comps;
+        } else {
+            usage.comps_kept = usage.comps_read & usage.comps_written;
+        }
+        let complex = usage.has_complex_use;
+        for level in usage.levels.iter_mut().take(usage.num_levels) {
+            if level.has_external_copy || complex {
+                continue; /* Can't shrink */
+            }
+            let max_read = level.max_read_indirect.max(level.max_read_constant);
+            let max_written_constant = level.max_written_constant;
+            /* Constant OOB writes will be removed, but indirect writes
+             * must remain in bounds. */
+            let max_used = max_read.min(max_written_constant).max(level.max_written_indirect);
+            level.array_len = max_used.min(level.array_len.wrapping_sub(1)).wrapping_add(1);
+        }
+    }
+
+    /* In order for variable copies to work, we have to have the same data
+     * type on the source and the destination. (...) a little fixed-point
+     * algorithm */
+    loop {
+        let mut fp_progress = false;
+        for v in 0..n {
+            let var = VarId(v);
+            if sh.var(var).mode & mode::FUNCTION_TEMP == 0 || u.get(var).is_none() {
+                continue;
+            }
+            for k in 0..u.var_copies.len() {
+                let (a, b) = u.var_copies.as_slice()[k];
+                if a != var {
+                    continue;
+                }
+                let (ka, kb) = (u.at(a).comps_kept, u.at(b).comps_kept);
+                if ka != kb {
+                    u.at(a).comps_kept = ka | kb;
+                    u.at(b).comps_kept = ka | kb;
+                    fp_progress = true;
+                }
+            }
+            for k in 0..u.level_copies.len() {
+                let (a, la, b, lb) = u.level_copies.as_slice()[k];
+                if a != var {
+                    continue;
+                }
+                let (x, y) = (u.at(a).levels[la].array_len, u.at(b).levels[lb].array_len);
+                if x != y {
+                    u.at(a).levels[la].array_len = x.max(y);
+                    u.at(b).levels[lb].array_len = x.max(y);
+                    fp_progress = true;
+                }
+            }
+        }
+        if !fp_progress {
+            break;
+        }
+    }
+
+    let mut vars_shrunk = false;
+    for v in 0..n {
+        let var = VarId(v);
+        if sh.var(var).mode & mode::FUNCTION_TEMP == 0 {
+            continue;
+        }
+        let Some(mut usage) = u.get(var) else { continue };
+        let mut shrunk = false;
+        let mut vec_type = sh.var(var).ty;
+        for i in 0..usage.num_levels {
+            /* If we've reduced the array to zero elements at some level,
+             * just set comps_kept to 0 and delete the variable. */
+            if usage.levels[i].array_len == 0 {
+                usage.comps_kept = 0;
+                break;
+            }
+            if usage.levels[i].array_len < deref::length(vec_type) {
+                shrunk = true;
+            }
+            vec_type = array_element(vec_type);
+        }
+        u.at(var).comps_kept = usage.comps_kept;
+        if usage.comps_kept != usage.all_comps {
+            shrunk = true;
+        }
+        if usage.comps_kept == 0 {
+            /* This variable is dead, remove it */
+            vars_shrunk = true;
+            sh.var_remove(var);
+            continue;
+        }
+        if !shrunk {
+            /* This variable doesn't need to be shrunk.  Remove it from the
+             * hash table so later steps will ignore it. */
+            u.at(var).present = false;
+            continue;
+        }
+        /* Build the new var type */
+        let new_num_comps = usage.comps_kept.count_ones() as u8;
+        let var_ty = sh.var(var).ty;
+        let mut new_type = Type::vec(vec_type.base, new_num_comps);
+        for i in (0..usage.num_levels).rev() {
+            let len = usage.levels[i].array_len;
+            /* If the original type was a matrix type, we'd like to keep
+             * that so we don't convert matrices into arrays. */
+            if i == usage.num_levels - 1 && is_matrix(var_ty.without_array()) && new_num_comps > 1 && len > 1 {
+                new_type = Type { cols: len as u8, ..new_type };
+            } else {
+                if new_type.array != 0 {
+                    return refuse_shrink("an array of matrices that becomes an array of arrays");
+                }
+                new_type = Type { array: len, ..new_type };
+            }
+        }
+        sh.var_mut(var).ty = new_type;
+        vars_shrunk = true;
+    }
+    Ok(vars_shrunk)
+}
+
+/// `vec_deref_is_oob` (:1532-1555).
+fn vec_deref_is_oob(sh: &Shader, d: InstrId, usage: &VecUsage) -> R<bool> {
+    let path = deref::path(sh, SHRINK, d)?;
+    if path.n < usage.num_levels + 1 {
+        return refuse_shrink("an access of a whole array or matrix level");
+    }
+    for i in 0..usage.num_levels {
+        let p = path.p[i + 1];
+        if deref::deref(sh, p).deref_type == DerefType::ArrayWildcard {
+            continue;
+        }
+        if deref::const_index(sh, p).is_some_and(|k| k >= usage.levels[i].array_len as u64) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `vec_deref_is_dead_or_oob` (:1557-1568).
+fn vec_deref_is_dead_or_oob(sh: &Shader, u: &mut Usages, d: InstrId, modes: u32) -> R<bool> {
+    let Some(usage) = u.get_vec_deref_usage(sh, d, modes, false)? else { return Ok(false) };
+    Ok(usage.comps_kept == 0 || vec_deref_is_oob(sh, d, &usage)?)
+}
+
+/// `shrink_vec_var_access_impl` (:1570-1720).
+fn shrink_vec_var_access_impl(sh: &mut Shader, u: &mut Usages, modes: u32) -> R<()> {
+    let mut block = sh.start_block();
+    while !block.is_none() {
+        let mut i = sh.block_first_instr(block);
+        while !i.is_none() {
+            let next = sh.instr_next(i);
+            match sh.instr(i).kind {
+                Kind::Deref(dr) => {
+                    if deref::mode_may_be(sh, i, modes) && !deref::remove_if_unused(sh, i) {
+                        /* Update the type in the deref to keep the types
+                         * consistent as you walk down the chain. */
+                        let ty = match dr.deref_type {
+                            DerefType::Var => Some(sh.var(dr.var).ty),
+                            DerefType::Array | DerefType::ArrayWildcard => {
+                                Some(array_element(deref::deref(sh, deref::parent(sh, i)).ty))
+                            }
+                            _ => None,
+                        };
+                        if let (Some(ty), Kind::Deref(d)) = (ty, &mut sh.instr_mut(i).kind) {
+                            d.ty = ty;
+                        }
+                    }
+                }
+                Kind::Intrinsic { op: NirIntrinsic::CopyDeref, .. } => {
+                    /* If we have a copy whose source or destination has
+                     * been deleted (...), then we just delete the copy
+                     * instruction. */
+                    let dst = src_deref_of(sh, i, 0)?;
+                    let src = src_deref_of(sh, i, 1)?;
+                    if vec_deref_is_dead_or_oob(sh, u, dst, modes)? || vec_deref_is_dead_or_oob(sh, u, src, modes)? {
+                        sh.instr_remove(i);
+                        deref::remove_if_unused(sh, dst);
+                        deref::remove_if_unused(sh, src);
+                    }
+                }
+                Kind::Intrinsic { op: op @ (NirIntrinsic::LoadDeref | NirIntrinsic::StoreDeref), .. } => {
+                    shrink_vec_var_access(sh, u, modes, i, op)?;
+                }
+                _ => {}
+            }
+            i = next;
+        }
+        block = sh.block_cf_tree_next(block);
+    }
+    Ok(())
+}
+
+/// The load and store case of `shrink_vec_var_access_impl` (:1640-1712).
+fn shrink_vec_var_access(sh: &mut Shader, u: &mut Usages, modes: u32, intrin: InstrId, op: NirIntrinsic) -> R<()> {
+    let d = src_deref_of(sh, intrin, 0)?;
+    if !deref::mode_may_be(sh, d, modes) {
+        return Ok(());
+    }
+    let Some(usage) = u.get_vec_deref_usage(sh, d, modes, false)? else { return Ok(()) };
+    if usage.comps_kept == 0 || vec_deref_is_oob(sh, d, &usage)? {
+        if op == NirIntrinsic::LoadDeref {
+            let def = sh.instr(intrin).def;
+            let (comps, bits) = (sh.def(def).comps, sh.def(def).bits);
+            /* nir_undef inserts at the top of the impl wherever the
+             * cursor is */
+            let mut b = Builder::at(sh, Cursor::BeforeInstr(intrin));
+            let un = b.undef(comps, bits)?;
+            sh.def_rewrite_uses(def, un);
+        }
+        sh.instr_remove(intrin);
+        deref::remove_if_unused(sh, d);
+        return Ok(());
+    }
+    /* If we're not dropping any components, there's no need to compact
+     * vectors. */
+    if usage.comps_kept == usage.all_comps {
+        return Ok(());
+    }
+    let Kind::Intrinsic { num_components, .. } = sh.instr(intrin).kind else { return Ok(()) };
+    if op == NirIntrinsic::LoadDeref {
+        let def = sh.instr(intrin).def;
+        let bits = sh.def(def).bits;
+        let mut b = Builder::at(sh, Cursor::AfterInstr(intrin));
+        let undef = b.undef(1, bits)?;
+        let mut vec_srcs = [super::DefId::NONE; 16];
+        let mut c = 0u8;
+        for (i, src) in vec_srcs.iter_mut().enumerate().take(num_components as usize) {
+            if usage.comps_kept & (1u32 << i) != 0 {
+                *src = super::nir_builder::channel(&mut b, def, c)?;
+                c += 1;
+            } else {
+                *src = undef;
+            }
+        }
+        let vec = super::nir_builder::vec(&mut b, &vec_srcs[..num_components as usize])?;
+        sh.def_rewrite_uses_after(def, vec);
+        /* The SSA def is now only used by the swizzle.  It's safe to
+         * shrink the number of components. */
+        if let Kind::Intrinsic { ref mut num_components, .. } = sh.instr_mut(intrin).kind {
+            *num_components = c;
+        }
+        sh.def_mut(def).comps = c;
+    } else {
+        let write_mask = sh.index(intrin, super::NirIndex::WriteMask).unwrap_or(0) as u32;
+        let mut swizzle = [0u8; 16];
+        let mut new_write_mask = 0u32;
+        let mut c = 0usize;
+        for i in 0..num_components as usize {
+            if usage.comps_kept & (1u32 << i) != 0 {
+                swizzle[c] = i as u8;
+                if write_mask & (1u32 << i) != 0 {
+                    new_write_mask |= 1u32 << c;
+                }
+                c += 1;
+            }
+        }
+        let value = sh.src_def(sh.instr_src(intrin, 1));
+        let mut b = Builder::at(sh, Cursor::BeforeInstr(intrin));
+        let swizzled = super::nir_builder::swizzle(&mut b, value, &swizzle[..c])?;
+        /* Rewrite to use the compacted source */
+        let s = sh.instr_src(intrin, 1);
+        sh.src_rewrite(s, swizzled);
+        sh.set_index(intrin, super::NirIndex::WriteMask, new_write_mask as i32);
+        if let Kind::Intrinsic { ref mut num_components, .. } = sh.instr_mut(intrin).kind {
+            *num_components = c as u8;
+        }
+    }
+    Ok(())
+}
+
+/// `nir_shrink_vec_array_vars` (:1740-1811) with `modes`
+/// `nir_var_function_temp`, the one call Mesa's pipeline makes
+/// (bifrost_nir.c:210).
+pub fn shrink_vec_array_vars(sh: &mut Shader, modes: u32) -> R<bool> {
+    if modes != mode::FUNCTION_TEMP {
+        return refuse_shrink("a mode other than function_temp (only bifrost_nir.c:210's call is ported)");
+    }
+    /* function_impl_has_vars_with_modes (:1722-1738): Don't even bother
+     * crawling the IR if we don't have any variables. */
+    if !(0..sh.num_vars()).any(|v| sh.var(VarId(v)).mode == mode::FUNCTION_TEMP) {
+        return Ok(sh.progress(false, metadata::NONE));
+    }
+    let n = sh.num_vars() as usize;
+    let mut map = AVec::with_capacity(sh.arena, n).map_err(|_| MaliError::OutOfScratch)?;
+    for _ in 0..n {
+        map.push(sh.arena, VecUsage::default()).map_err(|_| MaliError::OutOfScratch)?;
+    }
+    let mut u = Usages {
+        map,
+        var_copies: AVec::new(),
+        level_copies: AVec::new(),
+        range_ht: super::range_analysis::RangeHt::new(),
+    };
+    let r = shrink_vec_array_vars_impl(sh, &mut u, modes);
+    let Usages { map, var_copies, level_copies, range_ht } = u;
+    range_ht.release(sh);
+    level_copies.release(sh.arena);
+    var_copies.release(sh.arena);
+    map.release(sh.arena);
+    r
+}
+
+fn shrink_vec_array_vars_impl<'a>(sh: &mut Shader<'_, 'a>, u: &mut Usages<'a>, modes: u32) -> R<bool> {
+    find_used_components_impl(sh, u, modes)?;
+    let locals_shrunk = shrink_vec_var_list(sh, u)?;
+    if locals_shrunk {
+        shrink_vec_var_access_impl(sh, u, modes)?;
+        Ok(sh.progress(true, metadata::CONTROL_FLOW))
+    } else {
         Ok(sh.progress(false, metadata::NONE))
     }
 }
