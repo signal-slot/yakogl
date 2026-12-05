@@ -72,6 +72,16 @@ check "stop at 10: two calls, later labels unrun" eq "$(lines "$FAKE_CALLS")" 2
 check "stop says a person may be needed" grep -q 'may need a person' "$T/stderr"
 check "no --go without --go" test -z "$(grep -- '--go' "$FAKE_CALLS")"
 
+# 13 (console lost after go): UNREAD, stop; its row is never a failing row.
+: > "$FAKE_CALLS"
+printf '0\n13\n0\n' > "$FAKE_CODES"
+run "$T/img" "$T/o4" T6S1R01 T6S1R02 T6S1R03 T6S1R04
+check "stop at 13 exits 3" eq $? 3
+check "stop at 13: two rows" eq "$(lines "$T/o4/rows.tsv")" 2
+check "stop at 13: two calls, later labels unrun" eq "$(lines "$FAKE_CALLS")" 2
+check "13 row is UNREAD, not a failing row" awk -F'\t' '$1 == "T6S1R02" && $2 == 13 && $3 ~ /UNREAD/ && $3 !~ /FAIL/ { f = 1 } END { exit !f }' "$T/o4/rows.tsv"
+check "13 stop names a new console connection" grep -q 'new console connection' "$T/stderr"
+
 # resume: R01 done (0), R02 stopped at 10 (not done): R02..R04 run.
 : > "$FAKE_CALLS"
 printf '0\n11\n0\n' > "$FAKE_CODES"

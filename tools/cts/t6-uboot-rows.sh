@@ -17,7 +17,9 @@
 # <out-dir>/rows.tsv gets one line per row: label, exit code, meaning, record
 # directory (the one prompt-go printed, or "-"). 0 (PASS) and 11 (FAIL) are
 # answers with Armbian back: the next label runs. Any other code stops at
-# once (never retried): the board may need a person. A rerun with the same
+# once (never retried): the board may need a person. 13 (console lost after
+# go) is UNREAD, not a verdict: its row means UNREAD, never a failing row,
+# and runs again on a new console connection. A rerun with the same
 # out-dir skips the labels already in rows.tsv with 0 or 11.
 #
 # Exit: 0 every label done, 2 usage or a refused label/image (nothing run),
@@ -46,6 +48,7 @@ meaning() {
 	10) echo "image started, no sign of Linux: needs T6_HAND" ;;
 	11) echo "FAIL, Armbian back" ;;
 	12) echo "no autoboot line after the reboot" ;;
+	13) echo "console lost after go: UNREAD, stop; next run needs a new console connection" ;;
 	40) echo "UART bridge: could not open the session" ;;
 	41) echo "UART bridge failed during the run" ;;
 	*) echo "unknown exit code" ;;
