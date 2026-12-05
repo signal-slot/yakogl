@@ -1111,6 +1111,7 @@ pub fn vs_variant(
      * `load_ubo` down to its first reader (bifrost_nir.c:375-381;
      * unitype_100.expect.json's varying program: the offset, the look-up,
      * then `LD_PKA.i64`) */
+    let stored = scratch.alloc_filled(nir::MAX_NODES, None::<u16>).map_err(|_| MaliError::OutOfScratch)?;
     let pending = scratch.alloc_filled(nir::MAX_NODES, None::<u16>).map_err(|_| MaliError::OutOfScratch)?;
     /* the nodes block by block, each block's in the program's order (a
      * pass that moved a node before a user of another block leaves it in
@@ -1185,6 +1186,19 @@ pub fn vs_variant(
                     let swz = if half == 0 { Swz::H00 } else { Swz::H11 };
                     lanes[id][c as usize] = Src::of(Idx::Ubo { base, comp: (w - base) as u8 }).swz(swz);
                 }
+            }
+            nir::Kind::Uniform { dword, comps }
+                if !blocks && comps == 1 && nd.bits == 32 && lone_uniform(vs, id, dword) =>
+            {
+                /* `nir_opt_move` leaves a one-lane load whose neighbours
+                 * `nir_opt_load_store_vectorize` does not merge where it is
+                 * read first; the move a store needs is made there, ahead of
+                 * the arithmetic read after it (the FMA's operand order in
+                 * deqp_constrnd_sqrtexp2_gen's varying program: the scheduler
+                 * takes the move first from the creation order) */
+                let base = ubo.word(dword).ok_or(MaliError::Defect(super::Defect::IrIndex))?;
+                lanes[id][0] = Src::of(Idx::Ubo { base, comp: 0 });
+                stored[id] = Some(alu(p, Op::MovI32, &[lanes[id][0]])?);
             }
             nir::Kind::Uniform { dword, comps } => {
                 /* the words Mesa pushes for them are the layout's rule
@@ -1426,7 +1440,12 @@ pub fn vs_variant(
             | nir::Kind::Phi
             | nir::Kind::Discard => return Err(MaliError::Defect(super::Defect::IrIndex)),
             nir::Kind::Store { out: o, word } => {
-                let data = src(lanes, nd.src[0])?;
+                let mut data = src(lanes, nd.src[0])?;
+                if let nir::Val::Lane(n, 0) = nd.src[0] {
+                    if let Some(m) = stored[n as usize] {
+                        data = Src::ssa(m);
+                    }
+                }
                 let st =
                     outs.get(o as usize).and_then(|x| x.as_ref()).ok_or(MaliError::Defect(super::Defect::IrIndex))?;
                 let at = match nd.src[1] {
@@ -1621,6 +1640,22 @@ pub(super) fn read_mask(g: &nir::Nir<'_>, id: u16) -> u8 {
         }
     }
     mask
+}
+
+/// A one-lane 32-bit uniform load that a store reads directly, with no other
+/// uniform load of the shader (live in this variant or not) within four
+/// dwords of it: `nir_opt_load_store_vectorize` has nothing to merge it with.
+fn lone_uniform(g: &nir::Nir<'_>, id: usize, dword: u16) -> bool {
+    let stored = g
+        .uses(id as u16)
+        .any(|(u, _)| g.live[u as usize] && matches!(g.nodes[u as usize].kind, nir::Kind::Store { .. }));
+    stored
+        && !g.order[..g.len].iter().any(|&o| {
+            o as usize != id
+                && matches!(g.nodes[o as usize].kind,
+                nir::Kind::Uniform { dword: d, .. } | nir::Kind::UniformIdx { dword: d, .. }
+                    if d.abs_diff(dword) < 4)
+        })
 }
 
 /// The write mask of the fp16 vertex look-up `id` (nir.rs `vs_is_tex16`):
