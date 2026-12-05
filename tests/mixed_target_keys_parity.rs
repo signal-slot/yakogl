@@ -21,9 +21,9 @@
 //! targets has one since the tile-buffer spills have their end-of-tile
 //! programs (item fix-int-spill: RGBA8 + RGBA32UI spills its second target),
 //! and so does every four-target list within the pixel's four output
-//! registers (the four-slot key, item mrt4-key of plan #325). A four-target
-//! list past them is where the two differ: the GL side lists its targets,
-//! the back end refuses it by name, and neither has a mixed key.
+//! registers (the four-slot key, item mrt4-key of plan #325) and, since the
+//! budget lift (item mrt4-budget-lift), past them, its last targets spilled
+//! to tile buffers: both sides give every such mix the same key.
 //!
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test mixed_target_keys_parity
@@ -177,6 +177,7 @@ fn gl_side(formats: &[u32]) -> GlKeys {
         .map(|(i, &f)| if f == GL_NONE { GL_NONE } else { GL_COLOR_ATTACHMENT0 + i as u32 })
         .collect();
     let mut fb = 0;
+    let mut rbs = Vec::new();
     // SAFETY: plain GL calls on the one context, room for one name each.
     unsafe {
         glGenFramebuffers(1, &mut fb);
@@ -190,6 +191,7 @@ fn gl_side(formats: &[u32]) -> GlKeys {
             glBindRenderbuffer(GL_RENDERBUFFER, rb);
             glRenderbufferStorage(GL_RENDERBUFFER, f, 4, 4);
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i as u32, GL_RENDERBUFFER, rb);
+            rbs.push(rb);
         }
         glDrawBuffers(bufs.len() as i32, bufs.as_ptr());
     }
@@ -198,6 +200,8 @@ fn gl_side(formats: &[u32]) -> GlKeys {
     unsafe {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glDeleteFramebuffers(1, &fb);
+        /* the context's renderbuffer names are a fixed pool: give them back */
+        glDeleteRenderbuffers(rbs.len() as i32, rbs.as_ptr());
     }
     r
 }
@@ -314,12 +318,17 @@ fn the_last_of_three_spilled_agrees() {
 }
 
 /// Four targets: within the four registers both sides give the four-slot
-/// key; past them neither has a key and the back end names the refusal.
+/// key, and since the budget lift past them too (the last targets spilled
+/// to tile buffers: `eot4_tb`, `eot4_tb2`, `eot4_tb3`).
 #[test]
-fn four_targets_agree_within_the_registers() {
+fn four_targets_agree_within_and_past_the_registers() {
     agree(&[GL_RGBA8, GL_RGBA8, GL_RGBA8, GL_R32UI]);
     agree(&[GL_R32UI, GL_R32F, GL_R32I, GL_RGBA8]);
-    let f = [GL_RGBA8, GL_RGBA8, GL_R32UI, GL_RGBA16F];
+    agree(&[GL_RGBA8, GL_RGBA8, GL_R32UI, GL_RGBA16F]);
+    agree(&[GL_RGBA16F, GL_RGBA16F, GL_RGBA8, GL_R32UI]);
+    agree(&[GL_RGBA32UI, GL_RGBA8, GL_R32I, GL_RG32UI]);
+    /* one float class everywhere is no mix on either side */
+    let f = [GL_RGBA16F; 4];
     assert_eq!(gl_side(&f).1, None);
-    assert_eq!(pvr_keys::draw_mixed_key(&draw_of(&f)), Err(pvr_keys::REFUSE_FOUR_REGISTERS));
+    assert_eq!(pvr_keys::draw_mixed_key(&draw_of(&f)), Err(pvr_keys::REFUSE_NOT_A_MIX));
 }
