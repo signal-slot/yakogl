@@ -45,6 +45,27 @@ else
 	fail=1
 fi
 
+# A log of the old format (no post_ns on a kick line, or no kick lines) decodes
+# with no kick table.
+sed '/^\[00:00:07/,$d;/^# A drain from a log/d' "$data/fixture.log" >"$tmp/old.log"
+"$py" -I "$here/decode.py" "$tmp/old.log" >"$tmp/old"
+if ! grep -q 'post' "$tmp/old" && grep -q 'post-to-start: 2 of 4 kicks, mean 285.000 us a kick, sum 570.000 us' "$tmp/got"; then
+	echo "ok   post-to-start summary; an old-format log has no kick table"
+else
+	echo "FAIL post-to-start or old-format check"
+	fail=1
+fi
+printf '%s\n' '[x] pvr-hwperf: from=0 widx=0 wrap=0 size=1 fw_drops=0 packets=0 dropped=0 other=0 tasks=1 unmatched=0 open=0 overflow=0 span_ticks=0 span_ns=0 err=None' \
+	'pvr-hwperf lane=ta tasks=1 gpu_ticks=0 gpu_ns=0 k2s_n=1 k2s_ticks=0 k2s_ns=0' \
+	'pvr-hwperf kick seq=1 lane=ta src=ref k2s_ns=40000 gpu_ns=50000' >"$tmp/nopost.log"
+"$py" -I "$here/decode.py" "$tmp/nopost.log" >"$tmp/nopost"
+if ! grep -q 'post' "$tmp/nopost"; then
+	echo "ok   a kick line without post_ns adds nothing"
+else
+	echo "FAIL kick line without post_ns"
+	fail=1
+fi
+
 if printf 'no drain here\n' | "$py" -I "$here/decode.py" >/dev/null; then
 	echo "FAIL a log with no drain exited 0"
 	fail=1

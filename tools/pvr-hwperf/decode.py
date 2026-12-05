@@ -39,6 +39,7 @@ ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 TOTALS = re.compile(r"pvr-hwperf: (from=\S.*)$")
 OFF = re.compile(r"pvr-hwperf: off\b(.*)$")
 LANE = re.compile(r"pvr-hwperf (lane=\S.*)$")
+KICK = re.compile(r"pvr-hwperf kick (seq=\S.*)$")
 MARK = re.compile(r"pvr-hwperf-([A-Za-z0-9_.]+): (begin|end)\b")
 # hwperf::Lane::name, in Lane::ALL's order, and what each lane runs
 LANES = ("ta", "3d", "3dspm", "3dtq", "cdm", "tla", "tdm")
@@ -54,6 +55,7 @@ LANE_WHAT = {
 TOTAL_KEYS = ("from", "widx", "wrap", "size", "fw_drops", "packets", "dropped",
               "other", "tasks", "unmatched", "open", "overflow", "span_ticks",
               "span_ns")
+KICK_KEYS = ("seq", "k2s_ns", "gpu_ns")
 LANE_KEYS = ("tasks", "gpu_ticks", "gpu_ns", "k2s_n", "k2s_ticks", "k2s_ns")
 
 
@@ -145,6 +147,27 @@ def read(lines):
                            "off": True, "why": m.group(1).strip(), "lanes": {}})
             cur = None
             continue
+        m = KICK.search(line)
+        if m:
+            if cur is None:
+                warns.append(f"line {no}: kick line with no totals line before it")
+                continue
+            try:
+                f = fields(m.group(1), KICK_KEYS)
+            except Bad as e:
+                warns.append(f"line {no}: kick line not read ({e})")
+                continue
+            post = f.get("post_ns")
+            if post is None:
+                continue  # a log from before the post time was printed
+            if post != "none" and not post.isdigit():
+                warns.append(f"line {no}: kick line not read (post_ns={post!r} is not a number)")
+                continue
+            cur.setdefault("kicks", []).append(
+                {"seq": f["seq"], "lane": f.get("lane", "?"), "src": f.get("src", "?"),
+                 "k2s_ns": f["k2s_ns"], "gpu_ns": f["gpu_ns"],
+                 "post_ns": None if post == "none" else int(post)})
+            continue
         m = LANE.search(line)
         if m:
             if cur is None:
@@ -172,6 +195,39 @@ def label(d):
     if d["nth"] == 1:
         return f"block {d['block']}, drain 1 (the start mark: boot and warm-up)"
     return f"block {d['block']}, drain {d['nth']} (measured)"
+
+
+def ns_us(ns):
+    return f"{ns // 1000}.{ns % 1000:03d}"
+
+
+def show_kicks(d, w):
+    """The kick lines that carry post_ns: post time, post-to-start, GPU time.
+
+    A kick's post-to-start is its k2s_ns when src=ref: that k2s runs from the
+    kick's own post to its start. With src=fb (no usable post time) k2s is
+    from the firmware's BGSTART, so the column prints "-" and the summary
+    leaves the kick out.
+    """
+    kicks = d["kicks"]
+    w(f"  kicks with a post time field ({len(kicks)} lines; the drain prints at most 80):\n")
+    w(f"  {'seq':>6} {'lane':<6} {'src':<5} {'post_us':>13} {'post_to_start_us':>17} {'gpu_us':>10}\n")
+    ref = []
+    for k in kicks:
+        p2s = k["k2s_ns"] if k["src"] == "ref" and k["post_ns"] is not None else None
+        if p2s is not None:
+            ref.append(p2s)
+        w(f"  {k['seq']:>6} {k['lane']:<6} {k['src']:<5}"
+          f" {'-' if k['post_ns'] is None else ns_us(k['post_ns']):>13}"
+          f" {'-' if p2s is None else ns_us(p2s):>17} {ns_us(k['gpu_ns']):>10}\n")
+    if ref:
+        w(f"  post-to-start: {len(ref)} of {len(kicks)} kicks, mean {ns_us(round(sum(ref) / len(ref)))} us"
+          f" a kick, sum {ns_us(sum(ref))} us\n")
+    else:
+        w(f"  post-to-start: 0 of {len(kicks)} kicks have a post time (no mean, no sum)\n")
+    t = d["tot"]["tasks"]
+    if t > len(kicks):
+        w(f"  note: the drain has {t} tasks, {len(kicks)} kick lines: the sum covers only those\n")
 
 
 def show(drains, warns, hz, out):
@@ -219,6 +275,8 @@ def show(drains, warns, hz, out):
         if not d["lanes"]:
             w("  (no lane lines)\n")
         w("  job refs: none in the log (drain_log prints lane totals, not tasks)\n")
+        if d.get("kicks"):
+            show_kicks(d, w)
     if not drains:
         w("\nno pvr-hwperf drain lines in the log\n")
     for m in warns:

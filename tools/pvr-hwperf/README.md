@@ -48,8 +48,31 @@ decoder finds the text anywhere in a line and drops colour codes and `\r`.
   block only moves the start mark (it covers boot and warm-up). Each later
   one is labelled "measured".
 
+- Kick, after the lanes (`pvr-hwperf-k2s:` source line first), only when the
+  drain was given a join (`yd_pvr_hwperf_drain_join`), at most 80 a drain
+  (`KICK_LINES`): `pvr-hwperf kick seq=<n> lane=<name> src=<ref|fb|none>
+  k2s_ns=<ns> gpu_ns=<ns> post_ns=<ns|none>` (`KickLine`, `hwperf.rs`).
+  `post_ns` is the kick's CPU post time on the packets' clock (through the
+  clock pair), `none` when the post ring has no time for it. A kick line
+  without `post_ns` (an older log) is ignored.
+
 `k2s` (kick to start) runs from the firmware's last `FW_BGSTART` before the
 task's start to that start (`Task::kick_to_start_ticks`, `hwperf.rs:555`).
+
+## The post-time columns
+
+When a drain has kick lines with `post_ns`, the table of that drain ends with
+one row a kick: `seq`, `lane`, `src`, `post_us` (the post time, `-` for
+`none`), `post_to_start_us` and `gpu_us`. **Post-to-start** is the time from
+the CPU posting the kick to the GPU starting it. With `src=ref` the log's
+`k2s_ns` is exactly that (it runs from the kick's own post to its start), so
+the column shows it. With `src=fb` (no usable post time) `k2s_ns` runs from
+the firmware's last `FW_BGSTART` instead, so the column shows `-`. Last, one
+summary line a drain: `post-to-start: N of M kicks, mean X us a kick, sum Y
+us`, over the `src=ref` kicks. The sum is the frame's total when the drain is
+one frame (gl_test case 216 drains once a frame). When the drain had more
+tasks than kick lines (80), a `note:` says the sum covers only those. A log
+with no kick lines, or kick lines without `post_ns`, decodes as before.
 
 ## What the log does not hold
 
