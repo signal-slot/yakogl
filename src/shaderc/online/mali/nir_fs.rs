@@ -14416,6 +14416,31 @@ fn matrix_halves(f: &Fs<'_>, ubo: &UboLayout, x: Val, y: Val) -> bool {
     }
 }
 
+/// Lanes `a` and `b` are the same lane of two vector operations (an
+/// `ffma`, `fadd` or `fmul` of [`Fs::pair_lane`], each with its mate lane)
+/// of two IR instructions, over halves of two words of a mediump uniform
+/// matrix ([`matrix_halves`]) and no varying's lane: one row of a matrix
+/// product, `res[0][0]` beside `res[1][0]`. `nir_opt_vectorize` keeps each
+/// column's instruction one operation of two lanes, so the two lanes are
+/// halves of their columns' pairs ([`lane_tree`]'s [`Leaf::Part`]), not
+/// one operation of the row (deqp_fsunif_mat2_mul_mat2). A varying
+/// factor (deqp_fsunires_mat4_compmult_dyn) keeps its refusal.
+fn column_first(f: &Fs<'_>, ubo: &UboLayout, a: Val, b: Val) -> bool {
+    let (Val::Lane(na, _), Val::Lane(nb, _)) = (a, b) else { return false };
+    let (Some((la, i, wa)), Some((lb, j, wb))) = (f.pair_lane(a, None), f.pair_lane(b, None)) else { return false };
+    let mate = |l: &[Val; 4], i: usize, w: usize| (i ^ 1) < w && l[i ^ 1] != Val::Undef;
+    let (Some((oa, sa)), Some((ob, sb))) = (f.alu_of(a), f.alu_of(b)) else { return false };
+    a != b
+        && i == j
+        && f.origin[na as usize] != f.origin[nb as usize]
+        && mate(&la, i, wa)
+        && mate(&lb, j, wb)
+        && oa == ob
+        && matches!(oa, Alu::Ffma | Alu::Fadd | Alu::Fmul)
+        && (0..oa.arity()).any(|k| matrix_halves(f, ubo, sa[k], sb[k]))
+        && !sa[..oa.arity()].iter().chain(&sb[..ob.arity()]).any(|&x| f.input_lane(x).is_some())
+}
+
 /// Lanes `a` and `b`, the colour's first word, are the same operation of
 /// two IR instructions of two lanes, each on a lane of a matrix varying's
 /// column (a mediump `mat2`'s `res[0][0], res[1][0]`): a sum, product or
@@ -14627,6 +14652,19 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
         return Err(MaliError::Arithmetic);
     }
     let p = match (f.alu_of(a), f.alu_of(b)) {
+        /* two lanes of one row of a product of mediump uniform matrices,
+         * each a lane of its own column's vector operation
+         * ([`column_first`]): Mesa vectorises the columns, not the rows, so
+         * each column is one operation of two lanes and the word packs
+         * the two columns' halves (deqp_fsunif_mat2_mul_mat2's `FMA.v2f16
+         * r0, u3.w0, r0^.h11, 0x0.neg` and `FMA.v2f16 r0, u2.w0,
+         * u2.w1.h00, r0^` per column, then `MKVEC.v2i16 r0, r0^.h0,
+         * r1^.h0`) */
+        _ if column_first(f, ubo, a, b) => {
+            let x = lane_tree(f, pr, a, pair, ubo)?;
+            let y = lane_tree(f, pr, b, pair, ubo)?;
+            P::Leaf(Leaf::Pack { x, y })
+        }
         /* a float array's indexed read, or a sum of them, and 0.0:
          * nir_opt_vectorize pairs nothing with the constant, so the sum
          * stays one lane (`FADD.v2f16 a.h00, b.h00`) and the word is
