@@ -31,12 +31,17 @@
  *
  * After it, for a scene that ran, the line the board sample prints too: the
  * last frame's picture value (driver/docs/glmark2.md, "The picture value").
+ *
+ * A scene whose set-up logged a failed shader compile or program link ends
+ * "failed" with no frame drawn, also when glmark2's set-up went on (terrain,
+ * desktop blur): the board sample's rule (its after_scene_setup, #11424).
  */
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <string>
 #include <vector>
 
 /* upstream glmark2 (GLMARK2_SRC/src) */
@@ -162,6 +167,70 @@ void picture_text(const Picture &p, char *out, size_t n)
              p.black ? "yes" : "no");
 }
 
+/* ---- a failed shader in the set-up ------------------------------------- */
+
+/* The stream Log::init hands every log line to (upstream log.cc, extra_out):
+ * while armed, it reads the first "Error: " line and notes whether it says a
+ * shader compile or a program link failed (Scene::load_shaders_from_strings,
+ * scene.cpp:313-339). The board sample decides on the same line
+ * (driver/samples/zephyr/glmark2/src/main.cpp, SetupErrors and
+ * shader_failed; the words are record.rs glmark2_why's). */
+class ShaderErrors : public std::streambuf
+{
+public:
+    void arm()
+    {
+        armed_ = true;
+        seen_ = false;
+        failed_ = false;
+        line_.clear();
+    }
+    /* Ends the window: a last line without its newline counts too. */
+    bool disarm()
+    {
+        line_end();
+        armed_ = false;
+        return failed_;
+    }
+
+protected:
+    int_type overflow(int_type c) override
+    {
+        if (c == traits_type::eof()) {
+            return traits_type::not_eof(c);
+        }
+        if (c == '\n') {
+            line_end();
+        } else if (armed_) {
+            line_ += static_cast<char>(c);
+        }
+        return c;
+    }
+
+private:
+    void line_end()
+    {
+        static const char *const failed[] = {"Error: Failed to add vertex shader",
+                                             "Error: Failed to add fragment shader",
+                                             "Error: Failed to link program"};
+        if (armed_ && !seen_ && line_.compare(0, 7, "Error: ") == 0) {
+            seen_ = true;
+            for (const char *f : failed) {
+                failed_ = failed_ || line_.compare(0, std::strlen(f), f) == 0;
+            }
+        }
+        line_.clear();
+    }
+
+    bool armed_ = false;
+    bool seen_ = false; /* the first error line came */
+    bool failed_ = false;
+    std::string line_;
+};
+
+ShaderErrors s_shader_errors;
+std::ostream s_shader_log(&s_shader_errors);
+
 class NativeStateHost : public NativeState
 {
 public:
@@ -269,6 +338,15 @@ public:
         refused_ = yakogl_draws_refused();
         gl_errors_ = yakogl_gl_errors_raised();
         incomplete_ = yakogl_incomplete_texture_draws();
+        s_shader_errors.arm();
+    }
+
+    void after_scene_setup() override
+    {
+        if (s_shader_errors.disarm() && scene_setup_status_ == SceneSetupStatusSuccess) {
+            scene_setup_status_ = SceneSetupStatusFailure;
+            scene_->running(false);
+        }
     }
 
     void log_scene_result() override
@@ -318,7 +396,7 @@ int main(int argc, char *argv[])
     if (!Options::parse_args(argc, argv)) {
         return 1;
     }
-    Log::init("glmark2-es2", Options::show_debug);
+    Log::init("glmark2-es2", Options::show_debug, &s_shader_log);
     if (!ResultsFile::init(Options::results_file)) {
         return 1;
     }
