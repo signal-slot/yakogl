@@ -4,6 +4,7 @@
 """common-row.py - RESULTS.md / README.md / website/data.js text from one common record.
 
     tools/cts/common-row.py [--board B] [--cite DIR] RECORD
+    tools/cts/common-row.py [--board B] [--cite DIR] --gm-dir GMREC --gt-dir GTREC
     tools/cts/common-row.py --self-test
 
 RECORD is one board's common record directory, what `tools/cts/board-stage.sh
@@ -39,6 +40,14 @@ line. Such a run, and only such a run (verdict=not_back, the mark, a
 console.txt), is not failed for its verdict: its figures are the console's,
 judged as any console record's, its verdict is shown as 'not_back
 (console-only)' and a note says the SNVS words were not read.
+
+One-row records (x2-common.sh --rows gm / --rows gt, one board session per row):
+records/<board>/common-<sha8>-gm/ (or its dated copy <YYYYMMDD-HHMM>-x2-gm-<sha8>/)
+holds only the GM run, ...-gt/ only the GT run. --gm-dir GMREC --gt-dir GTREC
+makes the board's row from the two: GM from GMREC, GT from GTREC, the same
+judgement as one record. Both must be of one commit (sha8) and one board; the
+row cites each run in its own record. A one-row record given as RECORD is
+refused (exit 2) with a pointer to the pair.
 
 The row cites the record as records/<board>/<...>/. tools/cts/readme-glmark2-check.py
 --scenes only accepts records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/ directly
@@ -144,23 +153,50 @@ def fmt_ms(v):
     return "%.2f" % v
 
 
-def analyse(record, board, ct, cite=None):
-    """everything the output needs, from a record directory; raises ValueError for an unreadable one"""
-    record = record.rstrip("/")
-    m = re.match(r"^(?:\d{8}-\d{4}-)?[A-Za-z0-9._]*?-?([0-9a-f]{8})$", os.path.basename(record))
-    sha8 = m.group(1) if m else None
-    if sha8 is None:
+def record_sha8(record):
+    """the commit of a record directory: common-<sha8>, common-<sha8>-gm|gt (x2-common.sh --rows),
+    <YYYYMMDD-HHMM>-<name>-<sha8>; ValueError when the name has none"""
+    m = re.match(r"^(?:\d{8}-\d{4}-)?[A-Za-z0-9._]*?-?([0-9a-f]{8})$", os.path.basename(record)) or \
+        re.match(r"^(?:\d{8}-\d{4}-)?(?:[A-Za-z0-9._-]*-)?([0-9a-f]{8})(?:-g[mt])?$", os.path.basename(record))
+    if not m:
         raise ValueError("%s: the directory name has no <sha8> (common-<sha8>)" % os.path.basename(record))
+    return m.group(1)
+
+
+def record_runs(record):
+    """{label: the last run directory of that row} of a record directory"""
     runs = {}
     for n in sorted(os.listdir(record)):
         r = RUN_RE.match(n)
         if r and os.path.isdir(os.path.join(record, n)):
             runs[r.group(3)] = os.path.join(record, n)  # the last run of a row
+    return runs
+
+
+def analyse(record, board, ct, cite=None, gt_record=None):
+    """everything the output needs, from a record directory (or, with gt_record, GM from record and
+    GT from gt_record: two one-row records); raises ValueError for an unreadable one"""
+    record = record.rstrip("/")
+    sha8 = record_sha8(record)
+    runs = record_runs(record)
+    if gt_record is not None:
+        gt_record = gt_record.rstrip("/")
+        if record_sha8(gt_record) != sha8:
+            raise ValueError("--gm-dir %s and --gt-dir %s are not of one commit (%s, %s)" % (
+                rel(record), rel(gt_record), sha8, record_sha8(gt_record)))
+        gtr = record_runs(gt_record)
+        for lab, rec, have in (("GM", record, runs), ("GT", gt_record, gtr)):
+            if lab not in have:
+                raise ValueError("%s has no %s run directory (--%s-dir)" % (rel(rec), lab, lab.lower()))
+        runs = {"GM": runs["GM"], "GT": gtr["GT"]}
     for lab in ("GM", "GT"):
         if lab not in runs:
-            raise ValueError("%s has no %s run directory" % (rel(record), lab))
+            one = [l for l in ("GM", "GT") if l in runs]
+            raise ValueError("%s has no %s run directory%s" % (rel(record), lab, (
+                ": a one-row record (%s only): give the board's two one-row records as "
+                "--gm-dir GMREC --gt-dir GTREC" % one[0]) if one else ""))
     d = {"board": board, "sha8": sha8, "record": record, "fails": [], "notes": [],
-         "gm": runs["GM"], "gt": runs["GT"]}
+         "gm": runs["GM"], "gt": runs["GT"], "gt_record": gt_record or record}
     if board == "x2":
         d["boot"] = x2_boot_form(record, runs)
     date = RUN_RE.match(os.path.basename(runs["GM"])).group(1)
@@ -337,7 +373,7 @@ def results_row(d):
     if d["cite"]:
         gm += "; per-scene record `%s`" % d["cite"]
     gm += "; **%s**; %s" % (slow_text(d), ptxt)
-    gt = "%s (GT `%s`, `verdict=%s`)" % (gt_text(d), rel(d["record"]) + "/" + os.path.basename(d["gt"]) + "/",
+    gt = "%s (GT `%s`, `verdict=%s`)" % (gt_text(d), rel(d["gt_record"]) + "/" + os.path.basename(d["gt"]) + "/",
                                          d["gt_verdict"])
     name = BOARDS[d["board_key"]] + (" (%s)" % d["boot"] if d.get("boot") else "")
     return "| %s | %s | %s | %s |" % (name, gm, gt, d["resets"] if d["resets"] is not None else "absent")
@@ -385,7 +421,8 @@ def data_js(d):
 
 def verdict_block(d):
     pics = d["pic_states"]
-    L = ["== common record %s (%s, main %s) ==" % (rel(d["record"]), BOARDS[d["board_key"]], d["sha8"]),
+    recs = rel(d["record"]) if d["gt_record"] == d["record"] else "GM %s + GT %s" % (rel(d["record"]), rel(d["gt_record"]))
+    L = ["== common record %s (%s, main %s) ==" % (recs, BOARDS[d["board_key"]], d["sha8"]),
          "scenes: %d (want %d)" % (d["nscenes"], WANT_SCENES),
          "failed scenes: %d" % d["failed"],
          "GL errors: %s" % ("not recorded" if d["gl_errors"] is None else d["gl_errors"]),
@@ -409,15 +446,23 @@ def verdict_block(d):
     return "\n".join(L)
 
 
-def render(record, board=None, cite=None):
+def path_board(path):
+    parts = os.path.abspath(path).split(os.sep)
+    return next((p for p in parts if p in BOARDS), None)
+
+
+def render(record, board=None, cite=None, gt_record=None):
+    """record: one common record; with gt_record, record is the GM one-row record (--gm-dir)"""
     ct = load_tally()
-    parts = os.path.abspath(record).split(os.sep)
     key = board
     if key is None:
-        key = next((p for p in parts if p in BOARDS), None)
+        key = path_board(record)
+        if gt_record is not None and path_board(gt_record) != key:
+            raise ValueError("--gm-dir and --gt-dir are under different boards (%s, %s): one board's row "
+                             "is made from its own two records" % (key, path_board(gt_record)))
     if key not in BOARDS:
         raise ValueError("the board is not in the path (records/<board>/...): pass --board am62p|pi4|imx8mp|x2")
-    d = analyse(record, key, ct, cite)
+    d = analyse(record, key, ct, cite, gt_record)
     d["board_key"] = key
     out = [verdict_block(d), "",
            "-- RESULTS.md 'Common set' row --", results_row(d), "",
@@ -537,6 +582,67 @@ def self_test():
         os.remove(os.path.join(b8, "20261125-1210-GT-bbbbbbbb", "console.txt"))
         o8, _ = render(b8)
         check("console-only mark without console.txt fails", "GT verdict=not_back" in o8 and "VERDICT: fail" in o8, o8)
+        # two one-row records (x2-common.sh --rows gm / --rows gt): --gm-dir / --gt-dir
+        b9 = synth(root, "imx8mp", "00000092", name="split")
+        bgm = os.path.join(root, "records", "imx8mp", "common-00000092-gm")
+        bgt = os.path.join(root, "records", "imx8mp", "20261126-0900-x2-gt-00000092")
+        os.makedirs(bgm)
+        os.makedirs(bgt)
+        shutil.move(os.path.join(b9, "20261125-1200-GM-aaaaaaaa"), bgm)
+        shutil.move(os.path.join(b9, "20261125-1210-GT-bbbbbbbb"), bgt)
+        o9, _ = render(bgm, gt_record=bgt)
+        row9 = next((l for l in o9.split("\n") if l.startswith("| i.MX8MP |")), "")
+        check("one-row pair passes", "VERDICT: pass" in o9 and "50 of 50" in o9 and "match 33" in o9, o9)
+        check("one-row pair: the row cites each run in its own record",
+              "records/imx8mp/common-00000092-gm/20261125-1200-GM-aaaaaaaa/" in row9 and
+              "records/imx8mp/20261126-0900-x2-gt-00000092/20261125-1210-GT-bbbbbbbb/" in row9, row9)
+        check("one-row pair: the block names both records",
+              "GM records/imx8mp/common-00000092-gm + GT records/imx8mp/20261126-0900-x2-gt-00000092" in o9, o9)
+        check("one-row pair: README cell at the commit", "| i.MX8MP | 468 (main `00000092`, 2026-11-25) |" in o9, o9)
+        for one, lab in ((bgm, "GT"), (bgt, "GM")):
+            try:
+                render(one)
+                check("one-row record alone refused (%s missing)" % lab, False, "rendered")
+            except ValueError as e:
+                check("one-row record alone refused (%s missing)" % lab,
+                      "no %s run directory" % lab in str(e) and "--gm-dir GMREC --gt-dir GTREC" in str(e), str(e))
+        for a, b, why in ((bgt, bgm, "no GM run directory (--gm-dir)"), (bgm, bgm, "no GT run directory (--gt-dir)")):
+            try:
+                render(a, gt_record=b)
+                check("pair refused: " + why, False, "rendered")
+            except ValueError as e:
+                check("pair refused: " + why, why in str(e), str(e))
+        bo = os.path.join(root, "records", "imx8mp", "common-00000093-gt")
+        shutil.copytree(bgt, bo)
+        try:
+            render(bgm, gt_record=bo)
+            check("pair of two commits refused", False, "rendered")
+        except ValueError as e:
+            check("pair of two commits refused", "not of one commit" in str(e), str(e))
+        bp = os.path.join(root, "records", "pi4", "common-00000092-gt")
+        shutil.copytree(bgt, bp)
+        try:
+            render(bgm, gt_record=bp)
+            check("pair of two boards refused", False, "rendered")
+        except ValueError as e:
+            check("pair of two boards refused", "different boards" in str(e), str(e))
+        # the pair from console-only one-row runs (ssh did not return after each row's reset)
+        for r, run in ((bgm, "20261125-1200-GM-aaaaaaaa"), (bgt, "20261125-1210-GT-bbbbbbbb")):
+            with open(os.path.join(r, run, "INDEX.txt"), "w") as f:
+                f.write("verdict: board.sh x2 x rc=5 verdict=not_back boot=kexec-dev boot_verdict=not_back "
+                        "result=none resets=0 record=absent\nrecords:\n")
+            with open(os.path.join(r, run, "meta.txt"), "a") as f:
+                f.write("snvs=not read, ssh did not return after reset\nconsole_only=1 (x2-common.sh)\n")
+        o10, _ = render(bgm, gt_record=bgt)
+        check("console-only one-row pair passes", "VERDICT: pass" in o10 and "console-only GM run" in o10
+              and "console-only GT run" in o10, o10)
+        cli = subprocess.run([sys.executable, os.path.abspath(__file__), "--gm-dir", bgm, "--gt-dir", bgt],
+                             capture_output=True, text=True)
+        check("CLI --gm-dir/--gt-dir", cli.returncode == 0 and "VERDICT: pass" in cli.stdout, (cli.returncode, cli.stderr))
+        for args in (["--gm-dir", bgm], ["--gt-dir", bgt], ["--gm-dir", bgm, "--gt-dir", bgt, b9]):
+            cli = subprocess.run([sys.executable, os.path.abspath(__file__)] + args, capture_output=True, text=True)
+            check("CLI %s refused" % " ".join(a for a in args if a.startswith("--")) + (" with RECORD" if len(args) == 5 else ""),
+                  cli.returncode == 2, (cli.returncode, cli.stderr))
         # no console: INDEX.txt and glmark2-pages.txt (the i.MX8MP)
         b6 = synth(root, "imx8mp", "00000062", name="imx")
         con = rd(os.path.join(b6, "20261125-1200-GM-aaaaaaaa", "console.txt"))
@@ -587,14 +693,24 @@ def main():
                     help="one board's common record directory, records/<board>/common-<sha8>/")
     ap.add_argument("--board", choices=sorted(BOARDS), help="the board, when the path does not say")
     ap.add_argument("--cite", help="also cite this directory (records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/)")
+    ap.add_argument("--gm-dir", metavar="GMREC", help="a one-row GM record (x2-common.sh --rows gm); with --gt-dir")
+    ap.add_argument("--gt-dir", metavar="GTREC", help="a one-row GT record (x2-common.sh --rows gt); with --gm-dir")
     ap.add_argument("--self-test", action="store_true", help="build a synthetic record and check the output")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
-    if not a.record:
-        ap.error("RECORD is required (the common record directory)")
+    if a.gm_dir or a.gt_dir:
+        if not (a.gm_dir and a.gt_dir):
+            ap.error("--gm-dir and --gt-dir go together (the board's two one-row records)")
+        if a.record:
+            ap.error("RECORD or --gm-dir/--gt-dir, not both")
+    elif not a.record:
+        ap.error("RECORD is required (the common record directory), or --gm-dir and --gt-dir")
     try:
-        out, d = render(a.record, a.board, a.cite)
+        if a.gm_dir:
+            out, d = render(a.gm_dir, a.board, a.cite, a.gt_dir)
+        else:
+            out, d = render(a.record, a.board, a.cite)
     except (ValueError, OSError) as e:
         print("common-row.py: %s" % e, file=sys.stderr)
         return 2
