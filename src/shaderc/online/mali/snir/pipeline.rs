@@ -896,8 +896,15 @@ pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions
             let p = link_stages(vs, &mut run, sh)?;
             vs_link_tail(&mut vrun, vs, p.producer)?;
             fs_link_tail(&mut run, sh, p.consumer)?;
-            let other = link_uniforms::add_var_use_shader(vs)?;
-            link_uniforms_sizes(&mut run, sh, Some(other.as_slice()))?;
+            /* gl_nir_link_uniforms (gl_nir_linker.c:4177) runs once for the
+             * program, after both stages' link: each stage takes the other
+             * stage's references for its arrays' sizes and gets its own
+             * samplers' units (as `vertex` does for its stage), so the
+             * vertex shader's gl_nir_lower_samplers below finds them */
+            let vs_refs = link_uniforms::add_var_use_shader(vs)?;
+            let fs_refs = link_uniforms::add_var_use_shader(sh)?;
+            link_uniforms_sizes(&mut run, sh, Some(vs_refs.as_slice()))?;
+            link_uniforms_sizes(&mut vrun, vs, Some(fs_refs.as_slice()))?;
             vs_state_tracker(&mut vrun, vs, opts.arch)?;
             Some(vs_driver_create(&mut vrun, vs)?)
         }
