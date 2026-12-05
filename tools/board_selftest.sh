@@ -672,6 +672,19 @@ for bm in am62p:0:1:/dev/mmcblk0p1 imx8mp:2:1:/dev/mmcblk2p1 imx95:0:2:/dev/mmcb
         out=$(BOARD_BOOT=uboot-mmc dry imx8mp disarm 2>&1)
         check "imx8mp uboot-mmc disarm: only the runner's once-*.bin and its empty /boot/yakogl are removed" \
             eval 'grep -q "rm -f /boot/yakogl/once-\*.bin" <<<"$out" && grep -q "rmdir /boot/yakogl" <<<"$out" && ! grep -q "/var/yakogl" <<<"$out"'
+        check "imx8mp uboot-mmc disarm: an UNDO line for yako_once comes before the fw_setenv; only /boot paths" \
+            eval '[ "$(grep -n "^UNDO: .*fw_setenv yako_once" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "^DRY board.*fw_setenv yako_once" <<<"$out" | head -1 | cut -d: -f1)" ] &&
+                  ! grep -q "/var/yakogl" <<<"$out" && ! grep -o "/[a-z]*/yakogl" <<<"$out" | grep -qv "^/boot/"'
+        out=$(BOARD_BOOT=uboot-mmc dry imx8mp install 2>&1)
+        check "imx8mp uboot-mmc install: an UNDO line for every variable it writes (bootcmd included) comes before the fw_setenv; nothing staged outside /boot" \
+            eval '[ "$(grep -n "^UNDO: .*fw_setenv bootcmd" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "^DRY board.*fw_setenv -s" <<<"$out" | head -1 | cut -d: -f1)" ] &&
+                  grep "^UNDO: " <<<"$out" | grep -q "fw_setenv yako_bootcmd_prev" && grep "^UNDO: " <<<"$out" | grep -q "fw_setenv yako_hook" &&
+                  ! grep -q "/var/yakogl" <<<"$out" && ! grep -qE "cat > |rm -f /" <<<"$out"'
+        out=$(BOARD_BOOT=uboot-mmc dry imx8mp uninstall 2>&1)
+        check "imx8mp uboot-mmc uninstall: an UNDO line restoring bootcmd and the yako_* variables comes before the fw_setenv; nothing staged outside /boot" \
+            eval '[ "$(grep -n "^UNDO: .*fw_setenv bootcmd" <<<"$out" | head -1 | cut -d: -f1)" -lt "$(grep -n "^DRY board.*fw_setenv -s" <<<"$out" | head -1 | cut -d: -f1)" ] &&
+                  grep "^UNDO: " <<<"$out" | grep -q "fw_setenv yako_once" && grep "^UNDO: " <<<"$out" | grep -q "fw_setenv yako_default_left" &&
+                  ! grep -q "/var/yakogl" <<<"$out" && ! grep -qE "cat > |rm -f /" <<<"$out"'
     fi
     out=$(BOARD_BOOT=uboot-mmc dry "$board" install 2>&1)
     check "$board install: yako_mmc loads with ext4load from mmc $mdev:$mpart; the hook runs yako_\${yako_src}, then the default" \
