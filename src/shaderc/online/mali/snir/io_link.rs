@@ -239,7 +239,10 @@ pub enum TypeSize {
 /// variable (`add_variable_name`). The derefs stay for `nir_opt_dce`.
 ///
 /// Refused: an access known to be out of bounds (:860-889), a 64-bit or
-/// boolean value (:494-560, :657-700).
+/// boolean value (:494-560, :657-700), a variable of a structure or an
+/// unsized array type (its slots, `type_size_vec4`, are not known here:
+/// a structure's fields are only those a print names,
+/// [`super::StructEntry`]).
 pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
     const PASS: &str = "nir_lower_io";
     let modes = mode::SHADER_IN | mode::SHADER_OUT;
@@ -257,6 +260,12 @@ pub fn lower_io(sh: &mut Shader, _size: TypeSize) -> R<bool> {
             return refuse(PASS, "an IO access known to be out of bounds");
         }
         let var = *sh.var(dr.var);
+        if var.ty.holds_struct() {
+            return refuse(PASS, "an IO variable of a structure type");
+        }
+        if var.ty.is_unsized_array() {
+            return refuse(PASS, "an IO variable of an unsized array type");
+        }
         /* get_number_of_slots, and the range */
         let num_slots = type_size_vec4(var.ty);
         let medium = var.precision == 2 || var.precision == 3;
@@ -391,11 +400,25 @@ const INTERP_MODE_FLAT: u8 = 2;
 /// `load_deref` reads it (its derefs are a texture instruction's, which
 /// `gl_nir_lower_samplers` lowers).
 ///
+/// Refused before any change: a uniform of a structure type, or an array
+/// of one (its dwords and its fields' places are not known: a
+/// structure's fields are only those a print names,
+/// [`super::StructEntry`]), and one of an unsized array type.
+///
 /// Refused: a read known to be out of bounds (`nir_lower_io` makes it a
 /// zero), a read of a vector component through a deref, a 64-bit load.
 pub fn lower_uniforms(sh: &mut Shader) -> R<(bool, bool)> {
     const PASS: &str = "nir_lower_io";
     let n = sh.num_vars();
+    for v in (0..n).map(VarId) {
+        let var = sh.var(v);
+        if var.mode == mode::UNIFORM && var.ty.holds_struct() {
+            return refuse(PASS, "a uniform of a structure type (its layout is not known)");
+        }
+        if var.mode == mode::UNIFORM && var.ty.is_unsized_array() {
+            return refuse(PASS, "a uniform of an unsized array type");
+        }
+    }
     let mut dword = 0u32;
     let mut samplers = 0u32;
     for v in (0..n).map(VarId) {
@@ -1310,6 +1333,31 @@ impl main {
     block b1:
 }
 ";
+
+    /// A uniform of a structure type is refused before any change: its
+    /// dwords are not known (the fields are only those the print names).
+    /// deqp_boolpix_lk_uniform_struct's fragment shader, cut to `val.b`.
+    #[test]
+    fn a_structure_uniform_is_refused() {
+        const TEXT: &str = r"decl_var uniform INTERP_MODE_NONE none Struct val (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mediump float16_t ref_out0 (~0, 0, 0)
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &val (uniform Struct)
+    32    %1 = deref_struct &%0->b (uniform float)  // &val.b
+    32    %2 = @load_deref (%1) (access=none)
+               // succs: b1
+    block b1:
+}
+";
+        assert_eq!(
+            super::super::parse::run(Stage::Fragment, TEXT, &mut |sh| lower_uniforms(sh).map(|p| p.0)),
+            Err(PassError::Refused {
+                pass: "nir_lower_io",
+                shape: "a uniform of a structure type (its layout is not known)"
+            })
+        );
+    }
 
     /// A fragment input's load gets its offset first and its barycentric
     /// after (`get_io_offset`, then `emit_load`). cmp_fne (fragment),

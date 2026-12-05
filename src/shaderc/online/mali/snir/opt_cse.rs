@@ -55,6 +55,7 @@ fn base_type_key(b: super::BaseType) -> u64 {
         BaseType::Sampler(s) => {
             5 | (s.dim as u64) << 8 | (s.array as u64) << 16 | (s.shadow as u64) << 17 | (s.sampled as u64) << 18
         }
+        BaseType::Struct(s) => 6 | u64::from(s.0) << 8,
     }
 }
 
@@ -146,7 +147,8 @@ fn hash_instr(sh: &Shader, i: InstrId) -> u64 {
                 .add(base_type_key(ty.base))
                 .add(ty.vec as u64)
                 .add(ty.cols as u64)
-                .add(ty.array as u64);
+                .add(ty.array as u64)
+                .add(ty.unsized_array as u64);
             if dr.deref_type == DerefType::Var {
                 h.add(dr.var.0 as u64)
             } else {
