@@ -1472,13 +1472,18 @@ fn fold_const16(a: AluOp, p: u32, q: u32) -> Result<u32, MaliError> {
 /// and the result is rounded to nearest even (nir_constant_expressions.py
 /// :551-556). gm2_nbshrf_7's `1.0 / 1.2`: 1.2 is 0x3ccd (1.2001953), its
 /// reciprocal 0.8331976 is 0x3aaa, where the fp32 quotient rounded once
-/// would be 0x3aab. Returned as the fp32 bits of the half. An operand or a
-/// result that is not zero or a normal half (a reciprocal of 0.0, an
-/// overflow, a subnormal) has no reference: refused.
+/// would be 0x3aab. Returned as the fp32 bits of the half. The reciprocal
+/// of a zero half is the infinity of its sign, as IEEE half division and
+/// Mesa's fold give it (`atan`'s range reduction `1.0 / x` of a constant
+/// 0.0, constop `random_mixed`: `shaders.random.trigonometric.fragment.3`;
+/// Mesa keeps the half infinity 0x7c00 as a FAU word), returned as the fp32
+/// infinity, which every consumer that needs a normal half refuses. An
+/// operand or a result that is not a normal half otherwise (an overflow, a
+/// subnormal) has no reference: refused.
 fn fold_rcp16(c: u32) -> Result<u32, MaliError> {
     let h = f16_rtne(c).ok_or(MaliError::ConstantFold)?;
     if h & 0x7fff == 0 {
-        return Err(MaliError::ConstantFold);
+        return Ok(u32::from(h & 0x8000) << 16 | 0x7f80_0000);
     }
     round16((1.0 / f32::from_bits(super::select::f16_bits(h))).to_bits())
 }
