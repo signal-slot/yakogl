@@ -88,7 +88,6 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_idx_mat4_dd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_tmp_float_dd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_tmp_vec4_cd", LOOP_MEDIUMP),
-    ("fs_idx_uni_vec4", "a uniform read at a run-time index other than a float array's element or a mediump fragment shader's vec4 array first in the block read once, indexed by an int uniform,"),
     ("fs_idx_var_vec4_sd", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_vec_direct_w", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
     ("fs_idx_vec_static_w", "arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs)"),
@@ -224,10 +223,15 @@ const COMPILED: &[(&str, bool)] = &[
 /// over a mediump uniform float array (plan #377 `lower-uniarr-dynloop`,
 /// nir_fs.rs `uniform_read_by_counter`; docs/notes/mali-deqp-uniarray.md
 /// section 15): the pass past the end reads the fp16 NaN, as a local's.
+/// `fs_idx_uni_vec4` is it over a `vec4` array (plan #377
+/// `lower-uniarr-dynloop-vec`, section 17): its last two passes and the
+/// one past the end flatten by Mesa's count of vector operations
+/// (nir_fs.rs `Fs::uni_vec16`), its phis paired (`pair_phis16`).
 const MATCHED: &[&str] = &[
     "fs_idx_tmp_float_dldl",
     "fs_idx_tmp_vec4_sd",
     "fs_idx_uni_float",
+    "fs_idx_uni_vec4",
     "vs_do_con_nested",
     "vs_do_con_nested_sequence",
     "vs_do_con_nested_tricky_dataflow_2",
