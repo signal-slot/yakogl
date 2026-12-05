@@ -889,7 +889,7 @@ pub fn registration_order(m: &Module<'_>) -> [u16; MAX_LOCALS] {
                     walk(w, then_, first_ref, scope, konst, scopes, nscopes);
                     walk(w, else_, first_ref, scope, konst, scopes, nscopes);
                 }
-                IrNode::Loop { body } => walk(w, body, first_ref, scope, konst, scopes, nscopes),
+                IrNode::Loop { body, .. } => walk(w, body, first_ref, scope, konst, scopes, nscopes),
                 IrNode::Break | IrNode::Continue | IrNode::Return => {}
             }
         }
@@ -6840,7 +6840,7 @@ fn vs_loop_shape(m: &Module<'_>, body: ir::Range) -> bool {
             IrNode::If { then_, else_, .. } if !head && then_.is_empty() && m.nodes_of(else_) == [IrNode::Break] => {
                 head = true
             }
-            IrNode::Loop { body } if head && vs_loop_shape(m, body) => {}
+            IrNode::Loop { body, .. } if head && vs_loop_shape(m, body) => {}
             _ => return false,
         }
     }
@@ -6870,7 +6870,7 @@ fn vs_loop_steps(m: &Module<'_>, body: ir::Range) -> usize {
         .nodes_of(body)
         .iter()
         .map(|nd| match *nd {
-            IrNode::Loop { body } => vs_loop_steps(m, body),
+            IrNode::Loop { body, .. } => vs_loop_steps(m, body),
             _ => 1,
         })
         .sum::<usize>()
@@ -6893,7 +6893,7 @@ fn put_loop(m: &Module<'_>, body: ir::Range, steps: &mut [Step], k: &mut usize) 
                 steps[*k] = Step::Head(cond);
                 *k += 1;
             }
-            IrNode::Loop { body } => put_loop(m, body, steps, k),
+            IrNode::Loop { body, .. } => put_loop(m, body, steps, k),
             _ => {
                 steps[*k] = Step::Refuse(MaliError::LoopVertex);
                 *k += 1;
@@ -6939,7 +6939,7 @@ fn vs_visit(m: &Module<'_>, nodes: &[IrNode], skip: Option<ir::Range>, f: &mut d
                 vs_visit(m, m.nodes_of(then_), skip, f);
                 vs_visit(m, m.nodes_of(else_), skip, f);
             }
-            IrNode::Loop { body } if Some(body) != skip => vs_visit(m, m.nodes_of(body), skip, f),
+            IrNode::Loop { body, .. } if Some(body) != skip => vs_visit(m, m.nodes_of(body), skip, f),
             _ => {}
         }
     }
@@ -7026,7 +7026,7 @@ fn vs_counter_after_loop(m: &Module<'_>, before: &[IrNode], body: ir::Range) -> 
         }
         vs_cond_locals(m, cond.val, 0, &mut |l| {
             for b in before {
-                let IrNode::Loop { body: earlier } = *b else { continue };
+                let IrNode::Loop { body: earlier, .. } = *b else { continue };
                 vs_visit(m, m.nodes_of(earlier), None, &mut |n| {
                     if let IrNode::Instr(id) = *n {
                         after |= matches!(m.instr(id), Some(IrOp::StoreLocal { local, .. }) if *local == l);
@@ -7124,8 +7124,8 @@ fn vs_put_jnodes(m: &Module<'_>, nodes: &[IrNode], steps: &mut [Step], k: &mut u
             IrNode::Break => vs_put(steps, k, Step::Brk),
             IrNode::Continue => vs_put(steps, k, Step::Cont),
             IrNode::Return => vs_put(steps, k, Step::Refuse(MaliError::LoopVertex)),
-            IrNode::Loop { body } if vs_dead_loop(m, body) => {}
-            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => {}
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
                 let body = vs_shape_body(m, body).unwrap_or(body);
                 if steps.is_empty() {
                     *k += vs_loop_steps(m, body);
@@ -7133,7 +7133,7 @@ fn vs_put_jnodes(m: &Module<'_>, nodes: &[IrNode], steps: &mut [Step], k: &mut u
                     put_loop(m, body, steps, k);
                 }
             }
-            IrNode::Loop { body } => vs_put_jloop(m, &nodes[..j], body, steps, k),
+            IrNode::Loop { body, .. } => vs_put_jloop(m, &nodes[..j], body, steps, k),
             IrNode::If { cond, then_, else_ } => {
                 let jumps = vs_jumps(m, m.nodes_of(then_)) || vs_jumps(m, m.nodes_of(else_));
                 match vs_const_cond(m, cond) {
@@ -7346,11 +7346,11 @@ fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], M
                 vs_side_at(m, r, &mut 0, None).map_or(1, |k| k.max(1))
             }
             IrNode::If { then_, else_, .. } => flat(then_, else_).map_or(1, |k| k + 3),
-            IrNode::Loop { body } if vs_dead_loop(m, body) => 0,
-            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => 0,
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
                 vs_loop_steps(m, vs_shape_body(m, body).unwrap_or(body))
             }
-            IrNode::Loop { body } => {
+            IrNode::Loop { body, .. } => {
                 let mut c = 0;
                 vs_put_jloop(m, &nodes[..j], body, &mut [], &mut c);
                 c
@@ -7372,14 +7372,14 @@ fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], M
             IrNode::Return if j + 1 == nodes.len() => {}
             /* a counted or uniform-bounded `for` ([`vs_loop_shape`]) */
             /* a loop with no effect is removed ([`vs_dead_loop`]) */
-            IrNode::Loop { body } if vs_dead_loop(m, body) => {}
-            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => {}
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
                 put_loop(m, vs_shape_body(m, body).unwrap_or(body), steps, &mut k)
             }
             /* any other loop is unrolled with its jumps ([`vs_put_jloop`]);
              * one Mesa keeps is refused there or in the walk
              * (intloop_loop_nested_vs: Mesa keeps the loops as blocks) */
-            IrNode::Loop { body } => vs_put_jloop(m, &nodes[..j], body, steps, &mut k),
+            IrNode::Loop { body, .. } => vs_put_jloop(m, &nodes[..j], body, steps, &mut k),
             /* an `if` of a constant condition is its taken side, inline
              * ([`vs_const_cond`]): no select and no peephole limit */
             IrNode::If { cond, then_, else_ } if taken(cond, then_, else_).is_some() => {
@@ -7987,7 +7987,7 @@ fn reads_local(m: &Module<'_>, nodes: &[IrNode], l: usize) -> bool {
     nodes.iter().any(|nd| match *nd {
         IrNode::Instr(id) => matches!(m.instr(id), Some(IrOp::LoadLocal { local, .. }) if local.0 as usize == l),
         IrNode::If { then_, else_, .. } => reads_local(m, m.nodes_of(then_), l) || reads_local(m, m.nodes_of(else_), l),
-        IrNode::Loop { body } => reads_local(m, m.nodes_of(body), l),
+        IrNode::Loop { body, .. } => reads_local(m, m.nodes_of(body), l),
         _ => false,
     })
 }
@@ -9032,7 +9032,7 @@ pub(super) fn overwritten_stores(
                     end_read_locals(m, m.nodes_of(r), pending);
                 }
             }
-            IrNode::Loop { body } => {
+            IrNode::Loop { body, .. } => {
                 overwritten_stores(m, m.nodes_of(body), scratch, overwritten)?;
                 end_read_locals(m, m.nodes_of(body), pending);
             }
@@ -9058,7 +9058,7 @@ fn end_read_locals(m: &Module<'_>, nodes: &[IrNode], pending: &mut [Option<u32>]
                 end_read_locals(m, m.nodes_of(then_), pending);
                 end_read_locals(m, m.nodes_of(else_), pending);
             }
-            IrNode::Loop { body } => end_read_locals(m, m.nodes_of(body), pending),
+            IrNode::Loop { body, .. } => end_read_locals(m, m.nodes_of(body), pending),
             IrNode::Break | IrNode::Continue | IrNode::Return => pending.fill(None),
         }
     }

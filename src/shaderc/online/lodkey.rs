@@ -231,7 +231,9 @@ fn copy_block<'a>(
                 let else_ = copy_block(a, m, else_, map, plan, extra, new_id, out)?;
                 Node::If { cond: Src { val: map(cond.val), ..cond }, then_, else_ }
             }
-            Node::Loop { body } => Node::Loop { body: copy_block(a, m, body, map, plan, extra, new_id, out)? },
+            Node::Loop { body, do_while } => {
+                Node::Loop { body: copy_block(a, m, body, map, plan, extra, new_id, out)?, do_while }
+            }
             other => other,
         };
         level.push(a, copied)?;

@@ -6964,7 +6964,7 @@ fn late_stores(m: &Module<'_>, scratch: &Arena<'_>, late: &mut [bool]) -> Option
             .map(|n| match *n {
                 Node::Instr(_) => 1,
                 Node::If { then_, else_, .. } => count(m, m.nodes_of(then_)) + count(m, m.nodes_of(else_)),
-                Node::Loop { body } => count(m, m.nodes_of(body)),
+                Node::Loop { body, .. } => count(m, m.nodes_of(body)),
                 _ => 0,
             })
             .sum()
@@ -6982,7 +6982,7 @@ fn late_stores(m: &Module<'_>, scratch: &Arena<'_>, late: &mut [bool]) -> Option
                     walk(m, m.nodes_of(then_), at, lp, place);
                     walk(m, m.nodes_of(else_), at, lp, place);
                 }
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     let span = (*at + 1, *at + count(m, m.nodes_of(body)));
                     walk(m, m.nodes_of(body), at, lp.or(Some(span)), place);
                 }
@@ -7108,12 +7108,12 @@ pub fn walk<'s>(m: &Module<'_>, scratch: &Arena<'s>, prec: FsPrecision) -> Resul
          * run-time bound ([`read_trips`]), which [`kept_loop`] unrolls */
         read16: !prec.highp
             && m.nodes.iter().any(|n| {
-                matches!(*n, Node::Loop { body } if read_trips(m, m.nodes_of(body)).is_some()
+                matches!(*n, Node::Loop { body, .. } if read_trips(m, m.nodes_of(body)).is_some()
                 && !constant_bound(m, m.nodes_of(body)))
             }),
         uni_read16: !prec.highp
             && m.nodes.iter().any(|n| {
-                matches!(*n, Node::Loop { body } if read_trips(m, m.nodes_of(body)).is_some()
+                matches!(*n, Node::Loop { body, .. } if read_trips(m, m.nodes_of(body)).is_some()
                 && !constant_bound(m, m.nodes_of(body))
                 && m.nodes_of(body).iter().any(|b| matches!(*b, Node::Instr(id)
                     if matches!(m.instr(id), Some(ir::Op::LoadUniformIdx { .. })))))
@@ -7973,7 +7973,7 @@ fn holds_look_up(m: &Module<'_>, nodes: &[Node]) -> bool {
     nodes.iter().any(|n| match *n {
         Node::Instr(id) => matches!(m.instr(id), Some(ir::Op::Tex { .. })),
         Node::If { then_, else_, .. } => holds_look_up(m, m.nodes_of(then_)) || holds_look_up(m, m.nodes_of(else_)),
-        Node::Loop { body } => holds_look_up(m, m.nodes_of(body)),
+        Node::Loop { body, .. } => holds_look_up(m, m.nodes_of(body)),
         Node::Break | Node::Continue | Node::Return => false,
     })
 }
@@ -8245,7 +8245,7 @@ pub(super) fn declared_in(m: &Module<'_>, nodes: &[Node], l: usize, c: usize) ->
                     return false;
                 }
             }
-            Node::Loop { body } => {
+            Node::Loop { body, .. } => {
                 if refers_to(m, body, l) {
                     return false;
                 }
@@ -8264,7 +8264,7 @@ fn refers_to(m: &Module<'_>, r: ir::Range, l: usize) -> bool {
             Some(ir::Op::StoreLocal { local, .. } | ir::Op::LoadLocal { local, .. }) if local.0 as usize == l
         ),
         Node::If { then_, else_, .. } => refers_to(m, then_, l) || refers_to(m, else_, l),
-        Node::Loop { body } => refers_to(m, body, l),
+        Node::Loop { body, .. } => refers_to(m, body, l),
         _ => false,
     })
 }
@@ -8331,7 +8331,7 @@ fn stored_lanes(m: &Module<'_>, body: ir::Range, masks: &mut [u8; MAX_LOCALS]) -
                 colour |= stored_lanes(m, then_, masks)?;
                 colour |= stored_lanes(m, else_, masks)?;
             }
-            Node::Loop { body } => colour |= stored_lanes(m, body, masks)?,
+            Node::Loop { body, .. } => colour |= stored_lanes(m, body, masks)?,
             Node::Break | Node::Continue | Node::Return => {}
         }
     }
@@ -8953,15 +8953,15 @@ fn walk_nodes(
                 walk_if(f, m, c, t, e, IfExit::Plain, vals, locals, prec, join)?;
                 continue;
             }
-            Node::Loop { body } if kept_loop(f, m, body, locals) => {
+            Node::Loop { body, .. } if kept_loop(f, m, body, locals) => {
                 walk_kept_loop(f, m, body, vals, locals, prec, None)?;
                 continue;
             }
-            Node::Loop { body } if rotated_loop(f, m, body, locals).is_some() => {
+            Node::Loop { body, .. } if rotated_loop(f, m, body, locals).is_some() => {
                 walk_kept_loop(f, m, body, vals, locals, prec, rotated_loop(f, m, body, locals))?;
                 continue;
             }
-            Node::Loop { body } => {
+            Node::Loop { body, .. } => {
                 walk_loop(f, m, body, vals, locals, prec)?;
                 continue;
             }

@@ -298,6 +298,8 @@ pub fn translate<'r, 'a>(
                 Node::Instr(id) => t.instr(ValueId(id.0))?,
                 /* the last node of main (scope::owns): nir_lower_returns */
                 Node::Return => {}
+                /* M4; a `Node::Loop` will carry its `do_while` to
+                 * `CfKind::Loop` (glsl_to_nir.cpp:793; the note's 4.7) */
                 _ => return Err(shape("control flow")),
             }
         }

@@ -807,7 +807,7 @@ impl Ev<'_, '_> {
                  * compiled program stops (a deliberate deviation, so the
                  * comparison models it rather than reporting it). Every
                  * loop with a constant bound stops well before. */
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     let cap = yakogl::shaderc::online::powervr::unroll::UNIFORM_LOOP_CAP;
                     let mut entries = 0u32;
                     loop {
