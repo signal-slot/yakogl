@@ -13,11 +13,11 @@
 //! builders of derefs, loads, stores and copies (nir_builder.h).
 //!
 //! The chains of an ES 2 shader start at a variable (no casts, no
-//! `ptr_as_array`) and have at most three array steps (an array element,
-//! a matrix column, a vector component). A structure member (of a print
-//! that `parse.rs` read; the translation splits structures) is not
-//! followed: [`path`] refuses it. A chain of another shape is refused by
-//! name.
+//! `ptr_as_array`); their steps are array elements, matrix columns,
+//! vector components and structure members (of a print that `parse.rs`
+//! read; the translation splits structures), at most seven, as many as
+//! Mesa's `nir_deref_path` keeps without allocating (`_short_path`,
+//! nir_deref.h:35). A chain of another shape is refused by name.
 
 use super::super::MaliError;
 use super::nir_builder::ty_bits;
@@ -25,8 +25,8 @@ use super::{Builder, Cursor, DefId, DerefType, InstrId, Ix, Kind, NirIndex, NirI
 
 type R<T> = Result<T, PassError>;
 
-/// The longest chain this port follows: the variable and three steps.
-pub const MAX_PATH: usize = 4;
+/// The longest chain this port follows: the variable and seven steps.
+pub const MAX_PATH: usize = 8;
 
 /// `nir_deref_path`: the chain from the variable's deref to the deref
 /// itself, `p[0]` the variable's.
@@ -103,22 +103,21 @@ pub fn const_index(sh: &Shader, i: InstrId) -> Option<u64> {
     }
 }
 
-/// `nir_deref_path_init`. A cast, a `ptr_as_array`, a struct member or a
-/// chain longer than [`MAX_PATH`] is refused for `pass`.
+/// `nir_deref_path_init`. A cast, a `ptr_as_array` or a chain longer than
+/// [`MAX_PATH`] is refused for `pass`.
 pub fn path(sh: &Shader, pass: &'static str, i: InstrId) -> R<Path> {
     let mut rev = [InstrId::NONE; MAX_PATH];
     let mut n = 0;
     let mut d = i;
     loop {
         if n == MAX_PATH {
-            return Err(PassError::Refused { pass, shape: "a deref chain of more than three steps" });
+            return Err(PassError::Refused { pass, shape: "a deref chain of more than seven steps" });
         }
         rev[n] = d;
         n += 1;
         match deref(sh, d).deref_type {
             DerefType::Var => break,
-            DerefType::Array | DerefType::ArrayWildcard => d = parent(sh, d),
-            DerefType::Struct(_) => return Err(PassError::Refused { pass, shape: "a deref of a structure member" }),
+            DerefType::Array | DerefType::ArrayWildcard | DerefType::Struct(_) => d = parent(sh, d),
             DerefType::Cast | DerefType::PtrAsArray => {
                 return Err(PassError::Refused { pass, shape: "a cast or ptr_as_array deref" })
             }
@@ -230,7 +229,13 @@ fn compare_deref_paths(sh: &Shader, a: &Path, b: &Path, mut i: usize) -> u32 {
     while i < a.n && i < b.n {
         let (ai, bi) = (a.p[i], b.p[i]);
         let (at, bt) = (deref(sh, ai).deref_type, deref(sh, bi).deref_type);
-        if at == DerefType::ArrayWildcard {
+        if let DerefType::Struct(x) = at {
+            /* different members do not even alias (:602-607); the index
+             * is the shader's own (StructEntry), equal for one field */
+            if bt != DerefType::Struct(x) {
+                return cmp::DO_NOT_ALIAS;
+            }
+        } else if at == DerefType::ArrayWildcard {
             if bt != DerefType::ArrayWildcard {
                 result &= !cmp::B_CONTAINS_A;
             }
@@ -327,8 +332,17 @@ pub fn build_follower(b: &mut Builder, parent: InstrId, leader: InstrId) -> Resu
             build_array(b, parent, index)
         }
         DerefType::ArrayWildcard => build_array_wildcard(b, parent),
+        DerefType::Struct(index) => build_struct(b, parent, index),
         _ => Err(MaliError::Defect(super::super::Defect::IrIndex)),
     }
+}
+
+/// `nir_build_deref_struct` (nir_builder.h:1827-1847).
+pub fn build_struct(b: &mut Builder, parent: InstrId, index: u32) -> Result<InstrId, MaliError> {
+    let pd = b.sh.instr(parent).def;
+    let i = b.sh.deref_struct_create(pd, index)?;
+    b.insert(i)?;
+    Ok(i)
 }
 
 /// `nir_load_deref` (nir_builder.h:1975-1990), access none.
@@ -382,4 +396,53 @@ pub fn remove_if_unused(sh: &mut Shader, mut d: InstrId) -> bool {
         d = p;
     }
     progress
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use std::vec::Vec;
+
+    use super::super::{parse, Kind, Stage};
+    use super::*;
+    use crate::shaderc::online::arena::Arena;
+
+    /// `nir_compare_derefs` through structure members
+    /// (compare_deref_paths, nir_deref.c:602-607): two members of one
+    /// element do not alias, one member reached twice is equal, a member
+    /// of an element at a run-time index may alias the same member of a
+    /// constant one and contains nothing. The case is made up.
+    #[test]
+    fn members_compare_as_mesa_compares_them() {
+        const TEXT: &str = "decl_var uniform INTERP_MODE_NONE none highp int i (~0, 0, 0)
+impl main {
+    decl_var  INTERP_MODE_NONE none S[2] s
+    block b0:   // preds:
+    32     %0 = load_const (0x00000001 = 0.000000)
+    32     %1 = deref_var &i (uniform highp int)
+    32     %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &s (function_temp S[2])
+    32     %4 = deref_array &(*%3)[1] (function_temp S)  // &s[1]
+    32     %5 = deref_struct &%4->a (function_temp float)  // &s[1].a
+    32     %6 = deref_struct &%4->b (function_temp vec2)  // &s[1].b
+    32     %7 = deref_struct &%4->a (function_temp float)  // &s[1].a
+    32     %8 = deref_array &(*%3)[%2] (function_temp S)  // &s[%2]
+    32     %9 = deref_struct &%8->a (function_temp float)  // &s[%2].a
+                // succs: b1
+    block b1:
+}
+";
+        let mut buf = std::vec![0u8; 1 << 16];
+        let arena = Arena::new(&mut buf);
+        let sh = parse::shader(&arena, Stage::Fragment, TEXT);
+        let derefs: Vec<InstrId> =
+            sh.block_instrs(sh.start_block()).filter(|&i| matches!(sh.instr(i).kind, Kind::Deref(_))).collect();
+        let (a, b, a2, ia) = (derefs[3], derefs[4], derefs[5], derefs[7]);
+        let c = |x, y| compare(&sh, "test", x, y).unwrap();
+        assert_eq!(path(&sh, "test", ia).unwrap().n, 3);
+        assert_eq!(c(a, b), cmp::DO_NOT_ALIAS);
+        assert_eq!(c(a, a2), cmp::EQUAL | cmp::MAY_ALIAS | cmp::A_CONTAINS_B | cmp::B_CONTAINS_A);
+        assert_eq!(c(a, ia), cmp::MAY_ALIAS);
+        assert_eq!(c(b, ia), cmp::DO_NOT_ALIAS);
+    }
 }

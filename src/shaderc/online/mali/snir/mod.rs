@@ -1104,6 +1104,12 @@ impl<'r, 'a> Shader<'r, 'a> {
         self.struct_fields(s).position(|f| f.0 == name).map(|k| k as u32)
     }
 
+    /// How many fields of `s` the shader knows (not `glsl_get_length` of
+    /// it: a print names only the fields a deref reaches).
+    pub fn struct_num_known_fields(&self, s: StructId) -> u32 {
+        self.struct_fields(s).count() as u32
+    }
+
     /// Add the field `name` of type `ty` to `s`, at the next index.
     pub fn struct_field_add(&mut self, s: StructId, name: &'a str, ty: Type) -> Result<u32, MaliError> {
         let index = self.struct_fields(s).count() as u32;
