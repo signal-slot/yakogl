@@ -1,0 +1,12 @@
+Test case 'dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getfloat'..
+  Fail (Got invalid float value)
+Test case 'dEQP-GLES3.functional.state_query.integers.compressed_texture_formats_getinteger'..
+  Fail (Got invalid integer value)
+Test case 'dEQP-GLES3.functional.state_query.rbo.renderbuffer_component_size_color'..
+  Fail (got invalid value)
+Test case 'dEQP-GLES3.functional.state_query.shader.program_active_uniform_types'..
+  Fail (got invalid value)
+Test case 'dEQP-GLES3.functional.state_query.integers.max_samples_getfloat'..
+  Fail (Got invalid float value)
+Test case 'dEQP-GLES3.functional.state_query.integers.max_samples_getinteger64'..
+  Fail (Got invalid integer value)

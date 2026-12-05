@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_fragment'..
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)
+Test case 'dEQP-GLES3.functional.shaders.texture_functions.texelfetch.isampler2darray_vertex'..
+  Fail (Failed to compile shader program at glsShaderRenderCase.cpp:447)

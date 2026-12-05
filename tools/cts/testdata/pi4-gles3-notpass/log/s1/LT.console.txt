@@ -1,0 +1,2 @@
+Test case 'dEQP-GLES3.functional.lifetime.attach.deleted_output.buffer_transform_feedback'..
+  Fail (Writing to container with deleted attachment modified a new object.)

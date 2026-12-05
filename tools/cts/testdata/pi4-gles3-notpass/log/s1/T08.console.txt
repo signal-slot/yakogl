@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.shadow.2d.linear.always_depth24_stencil8'..
+  Fail (Image verification failed)
+Test case 'dEQP-GLES3.functional.texture.shadow.2d.linear.always_depth_component16'..
+  Fail (Image verification failed)

@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_linear'..
+  NotSupported (GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75)
+Test case 'dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_linear_mipmap_linear'..
+  NotSupported (GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75)

@@ -1,0 +1,2 @@
+Test case 'dEQP-GLES3.functional.shaders.builtin_functions.precision.cosh.highp_fragment.scalar'..
+  ResourceError (Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684)

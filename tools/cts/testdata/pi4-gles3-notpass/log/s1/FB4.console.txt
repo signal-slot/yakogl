@@ -1,0 +1,16 @@
+Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_color'..
+  Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+Test case 'dEQP-GLES3.functional.fbo.invalidate.sub.unbind_blit_msaa_depth'..
+  Fail (Framebuffer is not complete: 'GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT' at es3fFboTestCase.cpp:146)
+Test case 'dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32i_depth_stencil_rbo_depth24_stencil8'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.fbo.render.recreate_color.rbo_r32ui_depth_stencil_rbo_depth24_stencil8'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component16'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.fbo.render.recreate_depth_stencil.tex2d_rgba8_depth_rbo_depth_component24'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.depth24_stencil8'..
+  NotSupported (Sample count not supported)
+Test case 'dEQP-GLES3.functional.fbo.msaa.8_samples.depth32f_stencil8'..
+  NotSupported (Sample count not supported)

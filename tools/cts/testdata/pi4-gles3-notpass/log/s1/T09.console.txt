@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.texture.size.2d.2048x2048_rgb888_mipmap'..
+  Fail (Image comparison failed)

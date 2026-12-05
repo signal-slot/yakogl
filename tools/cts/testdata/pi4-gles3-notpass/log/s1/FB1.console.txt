@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo0'..
+  NotSupported (Unsupported number of samples: 'builder.getError() != GL_INVALID_OPERATION' at es3fFboCompletenessTests.cpp:421)
+Test case 'dEQP-GLES3.functional.fbo.completeness.samples.rbo1_rbo2_rbo4'..
+  NotSupported (Unsupported number of samples: 'builder.getError() != GL_INVALID_OPERATION' at es3fFboCompletenessTests.cpp:421)

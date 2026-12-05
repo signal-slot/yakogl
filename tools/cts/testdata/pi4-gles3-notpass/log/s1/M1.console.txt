@@ -1,0 +1,8 @@
+Test case 'dEQP-GLES3.functional.negative_api.buffer.blit_framebuffer'..
+  Fail (Got invalid error)
+Test case 'dEQP-GLES3.functional.negative_api.shader.uniformui_incompatible_type'..
+  Fail (Got invalid error)
+Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_big_quad'..
+  NotSupported (No multisample buffers)
+Test case 'dEQP-GLES3.functional.multisample.default_framebuffer.common_edge_small_quads'..
+  NotSupported (No multisample buffers)

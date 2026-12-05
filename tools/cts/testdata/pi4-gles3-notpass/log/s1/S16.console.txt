@@ -1,0 +1,2 @@
+Test case 'dEQP-GLES3.functional.shaders.metamorphic.synthetic.variant_3'..
+  Fail (Compile failed)

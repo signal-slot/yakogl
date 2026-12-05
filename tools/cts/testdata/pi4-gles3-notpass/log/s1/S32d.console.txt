@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_fragment'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+Test case 'dEQP-GLES3.functional.shaders.uniform_block.valid.long_instance_name_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)

@@ -1,0 +1,12 @@
+Test case 'dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_out_of_bounds_blit_from_default'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.fbo.blit.default_framebuffer.r8_linear_scale_blit_from_default'..
+  Fail (Image comparison failed)
+Test case 'dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r11f_g11f_b10f'..
+  NotSupported (Format not supported)
+Test case 'dEQP-GLES3.functional.fbo.blit.conversion.r11f_g11f_b10f_to_r16f'..
+  NotSupported (Format not supported)
+Test case 'dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_basic'..
+  NotSupported (Separate depth and stencil buffers not supported)
+Test case 'dEQP-GLES3.functional.fbo.blit.depth_stencil.depth_component16_stencil_index8_depth_only'..
+  NotSupported (Separate depth and stencil buffers not supported)

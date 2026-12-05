@@ -1,0 +1,4 @@
+Test case 'dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x10'..
+  NotSupported (ASTC not supported)
+Test case 'dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x10_srgb'..
+  NotSupported (ASTC not supported)
