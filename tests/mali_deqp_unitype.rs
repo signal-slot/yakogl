@@ -65,6 +65,8 @@ const MATCHED: &[&str] = &[
      * and `w` alone by the block's words, `m1` rebuilt in `MKVEC` pairs for
      * the reads through `compare_vec4`'s parameter (`vs_member_lane16`) */
     "vsapi_struct",
+    /* a random-shader reference the compiler already matches */
+    "other_expr46",
 ];
 
 /// The references that compile with other words than Mesa's (none now).
@@ -72,7 +74,27 @@ const DIFFERS: &[&str] = &[];
 
 /// Every refused reference with its refusal, without the `Valhall: `
 /// prefix and the ` is not lowered yet` suffix.
-const REFUSED: &[(&str, &str)] = &[];
+/// The fragment-shader uniform refusal of the random-shader references
+/// (`intuni_*`, `other_*`: Mesa 26.2.1 references of the 37305608 tree's
+/// refused cases, made before their lowering; the mediump-uniform family
+/// lowers them).
+const MEDIUMP_FS_UNIFORM: &str = "a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int read in its own fp16 lane pairs or as one lane, or one declared highp";
+
+const REFUSED: &[(&str, &str)] = &[
+    ("intuni_expr44", MEDIUMP_FS_UNIFORM),
+    ("intuni_sconv26", MEDIUMP_FS_UNIFORM),
+    ("intuni_sconv45", MEDIUMP_FS_UNIFORM),
+    ("intuni_sconv62", MEDIUMP_FS_UNIFORM),
+    ("intuni_swizzle30", MEDIUMP_FS_UNIFORM),
+    ("intuni_swizzle48", MEDIUMP_FS_UNIFORM),
+    ("intuni_tex141", MEDIUMP_FS_UNIFORM),
+    ("other_cond26", MEDIUMP_FS_UNIFORM),
+    ("other_cond55", MEDIUMP_FS_UNIFORM),
+    ("other_expr29", MEDIUMP_FS_UNIFORM),
+    ("other_sconv13", MEDIUMP_FS_UNIFORM),
+    ("other_sconv48", MEDIUMP_FS_UNIFORM),
+    ("other_sconv99", MEDIUMP_FS_UNIFORM),
+];
 
 #[test]
 fn refusals_pinned() {
@@ -202,6 +224,11 @@ fn fsmat3_mediump() {
 #[test]
 fn fsmat4_mediump() {
     mali_ref::assert_matches("deqp_unitype_fsmat4_mediump");
+}
+
+#[test]
+fn other_expr46() {
+    mali_ref::assert_matches("deqp_unitype_other_expr46");
 }
 
 #[test]
