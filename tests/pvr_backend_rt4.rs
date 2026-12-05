@@ -855,7 +855,11 @@ fn the_partial_render_carries_the_frames_pairs() {
 /// exactly where `mrt_layout::register_layout` places it. A layout that runs
 /// past register 3 (RGBA16F + RGBA8 x3) was drawn short, stopping at the
 /// target `register_layout` refuses, until item pvr-budget-fb (plan #368)
-/// made it GL_FRAMEBUFFER_UNSUPPORTED: it is not drawn, its clear refused.
+/// made it GL_FRAMEBUFFER_UNSUPPORTED. Since the budget lift (plan #325 item
+/// mrt4-budget-lift) the mix is complete again with attachment 3 spilled to
+/// a tile buffer, and a clear of every draw buffer, which names the spilled
+/// one, is refused by name (`REFUSE_SPILLED_CLEAR`): nothing is kicked.
+/// Four RGBA16F (one class, no mix) stay GL_FRAMEBUFFER_UNSUPPORTED.
 /// Cleared frames (the back end's own programs, no shader variant needed).
 #[test]
 fn sixty_four_bit_targets_take_the_register_layouts_pairs() {
@@ -879,8 +883,22 @@ fn sixty_four_bit_targets_take_the_register_layouts_pairs() {
         assert_eq!(f.kicks[0].frag.num_rt as usize, n, "{formats:x?}: emitted targets");
         assert_eq!(emits(words, n), want, "{formats:x?}: source_pos per register_layout");
     }
-    /* past register 3: an incomplete framebuffer, nothing kicked */
-    let formats = [GL_RGBA16F, GL_RGBA8, GL_RGBA8, GL_RGBA8];
+    /* past register 3: a mix spills its last target, and a clear of it is
+     * refused; one class everywhere is an incomplete framebuffer */
+    for (formats, status) in [
+        ([GL_RGBA16F, GL_RGBA8, GL_RGBA8, GL_RGBA8], GL_FRAMEBUFFER_COMPLETE),
+        ([GL_RGBA16F; 4], GL_FRAMEBUFFER_UNSUPPORTED),
+    ] {
+        past_register_3_clear_is_not_kicked(&formats, status);
+    }
+}
+
+/// A four-target `formats` past register 3: its status, and a glClear of
+/// every draw buffer kicks nothing (an incomplete framebuffer's
+/// GL_INVALID_FRAMEBUFFER_OPERATION, or a complete mix's refused clear of
+/// its spilled target, GL_INVALID_OPERATION at the flush).
+fn past_register_3_clear_is_not_kicked(formats: &[GLenum; 4], status: GLenum) {
+    let dwords = |f: GLenum| if f == GL_RGBA16F { 2u8 } else { 1 };
     let d: Vec<u8> = formats.iter().map(|&x| dwords(x)).collect();
     assert!(register_layout(&d).is_err(), "{formats:x?}");
     // SAFETY: plain GL calls; room for the names.
@@ -896,14 +914,18 @@ fn sixty_four_bit_targets_take_the_register_layouts_pairs() {
             glFramebufferRenderbuffer(GL_FRAMEBUFFER, ATT[i], GL_RENDERBUFFER, rb);
         }
         glDrawBuffers(4, ATT.as_ptr());
-        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_UNSUPPORTED, "{:?}", logs());
+        assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), status, "{formats:x?}: {:?}", logs());
         assert_eq!(glGetError(), GL_NO_ERROR, "{:?}", logs());
     }
     let f = frame_of(|| {
         // SAFETY: plain GL calls.
         unsafe {
             glClear(GL_COLOR_BUFFER_BIT);
-            assert_eq!(glGetError(), GL_INVALID_FRAMEBUFFER_OPERATION);
+            /* a complete frame's clear is pending until the flush */
+            glFinish();
+            let want =
+                if status == GL_FRAMEBUFFER_COMPLETE { GL_INVALID_OPERATION } else { GL_INVALID_FRAMEBUFFER_OPERATION };
+            assert_eq!(glGetError(), want, "{formats:x?}: {:?}", logs());
         }
     });
     assert!(f.kicks.is_empty(), "{formats:x?}: {:?}", logs());

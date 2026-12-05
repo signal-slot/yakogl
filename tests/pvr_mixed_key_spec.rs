@@ -121,9 +121,9 @@ fn model_layout(t: &[Class]) -> Option<(Vec<u8>, u8)> {
 /// buffers. The count of spilled targets, or `None` when no end-of-tile
 /// program was captured for it; the lists of up to three targets all have
 /// one (`eot2_tb1`: two targets, the last spilled; `eot3_tb`: three, the
-/// last; `eot3_tb12`: three, the last two). Four targets have no spill
-/// through the mixed key: their spill waits for the budget lift
-/// (inv-mrt4-budget step 4).
+/// last; `eot3_tb12`: three, the last two), and since the budget lift
+/// (inv-mrt4-budget step 4) so do four (`eot4_tb`, `eot4_tb2`, `eot4_tb3`:
+/// the last one, two or three).
 fn model_spill(t: &[Class]) -> Option<u8> {
     let (mut next, mut spilled) = (0u8, 0u8);
     for &c in t {
@@ -135,7 +135,7 @@ fn model_spill(t: &[Class]) -> Option<u8> {
             spilled += 1;
         }
     }
-    matches!((t.len(), spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2)).then_some(spilled)
+    matches!((t.len(), spilled), (_, 0) | (2, 1) | (3, 1) | (3, 2) | (4, 1..=3)).then_some(spilled)
 }
 
 /// Section 2.2's mixed key, or `None` when the list is not a mix
@@ -224,7 +224,7 @@ fn none_where_the_note_says_none() {
     assert!(encode(&[Rgba8, RGBA32UI]).is_some(), "five registers: the second target in a tile buffer");
     assert_eq!(encode(&[]), None);
     assert!(encode(&[R32UI, Rgba8, Rgba8, Rgba8]).is_some(), "four targets in the four registers");
-    assert_eq!(encode(&[R32UI, Rgba8, Rgba8, Rgba16f]), None, "four targets past the four registers");
+    assert!(encode(&[R32UI, Rgba8, Rgba8, Rgba16f]).is_some(), "four targets past the four registers spill");
     assert_eq!(encode(&[R32UI, Rgba8, Rgba8, Rgba8, R32I]), None, "five targets");
 }
 
@@ -436,11 +436,11 @@ fn production_refuses_what_the_model_refuses() {
     assert_eq!(shc_blend_key_mixed(&keys(&[])), None);
     assert_eq!(shc_blend_key_mixed(&keys(&[Rgba8, Rgba8])), None);
     assert_eq!(shc_blend_key_mixed(&keys(&[Rgba16f, Rgba16f, Rgba16f])), None);
-    assert_eq!(shc_blend_key_mixed(&keys(&[Rgba8, Rgba16f, R32f, R16f])), None);
+    assert!(shc_blend_key_mixed(&keys(&[Rgba8, Rgba16f, R32f, R16f])).is_some(), "four past them spill");
     assert_eq!(shc_blend_key_mixed(&keys(&[R32UI, R32UI])), None);
     assert!(shc_blend_key_mixed(&keys(&[Rgba8, RGBA32UI])).is_some(), "the RGBA32UI target spills");
     assert!(shc_blend_key_mixed(&keys(&[R32UI, Rgba8, Rgba8, Rgba8])).is_some(), "four in the registers");
-    assert_eq!(shc_blend_key_mixed(&keys(&[R32UI, Rgba8, Rgba8, Rgba16f])), None, "four past them");
+    assert!(shc_blend_key_mixed(&keys(&[R32UI, Rgba8, Rgba8, Rgba16f])).is_some(), "four past them spill");
     assert_eq!(shc_mixed_out_layout(&[]), None);
     assert_eq!(shc_mixed_out_layout(&keys(&[Rgba8; 4])), Some(([0, 1, 2, 3], 4)));
     assert_eq!(shc_mixed_out_layout(&keys(&[Rgba8; 5])), None);

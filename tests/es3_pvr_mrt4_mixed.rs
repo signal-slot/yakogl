@@ -22,14 +22,16 @@
 //! - the PowerVR back end builds the same key from the draw
 //!   (`pvr::target_keys::draw_mixed_key`) and accepts the draw under that
 //!   record (`pvr::backend::int_targets_drawn`);
-//! - a four-target mix past the pixel's four output registers still has no
-//!   key. The back end refuses it by name (`REFUSE_FOUR_REGISTERS`) until
-//!   the budget lift (inv-mrt4-budget step 4) wires the four-target spill;
+//! - a four-target mix past the pixel's four output registers has a key
+//!   since the budget lift (inv-mrt4-budget step 4, plan #325 item
+//!   mrt4-budget-lift): its layout spills the last targets to tile buffers,
+//!   and the back end accepts a draw under a record of that layout;
 //! - for such a list (dEQP `fragment_out.random.21`, `.29`, `.41`, `.56`,
-//!   `.72`, `.90` and a float-class mix) the compiler already stores every
-//!   target past the registers to its own tile buffer as its own format's
-//!   dwords, in the layout `pvr::mrt_layout::layout` gives (`eot4_tb`,
-//!   `eot4_tb2`, `eot4_tb3`; plan #325 item mrt4-mix-backend, step 2).
+//!   `.72`, `.90` and a float-class mix) the compiler stores every target
+//!   past the registers to its own tile buffer as its own format's dwords,
+//!   in the layout `pvr::mrt_layout::layout` gives (`eot4_tb`, `eot4_tb2`,
+//!   `eot4_tb3`; plan #325 item mrt4-mix-backend, step 2), and so does the
+//!   program compiled under the list's mixed key.
 //!
 //! The whole draw (glDrawArrays to four PBE states) is
 //! `es3_mrt4_formats_pvr::integer_attachment_3_beside_rgba8_draws`.
@@ -52,7 +54,7 @@ use yakogl::gl::state::glGetError;
 use yakogl::gl::types::*;
 use yakogl::osal::{osal_set_ops, OsalGpuMem, OsalOps};
 use yakogl::pvr::backend::int_targets_drawn;
-use yakogl::pvr::target_keys::{draw_mixed_key, draw_target_keys, REFUSE_FOUR_REGISTERS, REFUSE_NOT_A_MIX};
+use yakogl::pvr::target_keys::{draw_mixed_key, draw_spilled_slots, draw_target_keys, REFUSE_NOT_A_MIX};
 use yakogl::shaderc::online::powervr::chain::{compile_fragment_for, mixed_key_targets, TargetPack};
 use yakogl::shaderc::online::sema::Stage;
 use yakogl::shaderc::online::{lower, store};
@@ -125,18 +127,29 @@ fn three_target_keys_are_unchanged() {
     assert_eq!(shc_blend_key_mixed(&[tk(GLES_SURF_RGBA8888), tk(GLES_SURF_R32UI)]), Some(0x0204_C000));
 }
 
-/// Past the four registers a four-target list has no key yet.
+/// Past the four registers a four-target list has a key since the budget
+/// lift: its layout spills the last target(s), and the back end takes the
+/// same key and marks the same slots spilled. With no program it refuses
+/// the draw as any mix (`REFUSE_NOT_A_MIX`), no longer as past the
+/// registers.
 #[test]
-fn four_targets_past_the_registers_have_no_key() {
+fn four_targets_past_the_registers_have_a_spilling_key() {
     let over = [tk(GLES_SURF_RGBA8888), tk(GLES_SURF_RGBA8888), tk(GLES_SURF_R32UI), tk(GLES_SURF_RGBA16F)];
-    assert_eq!(shc_mixed_layout(&over), None);
-    assert_eq!(shc_blend_key_mixed(&over), None);
+    assert_eq!(shc_mixed_layout(&over), Some(ShcMixedLayout { start: [0, 1, 2, 0], span: 3, spilled: 1 }));
+    let key = shc_blend_key_mixed(&over).expect("a key");
+    assert_eq!(shc_blend_key_mixed_targets(key), Some((over, 4)));
     let wide = [tk(GLES_SURF_RGBA32UI), tk(GLES_SURF_RGBA8888), tk(GLES_SURF_R8UI), tk(GLES_SURF_RGBA8888)];
-    assert_eq!(shc_blend_key_mixed(&wide), None);
-    /* the back end names the refusal */
+    assert_eq!(shc_mixed_layout(&wide).map(|l| l.spilled_slots(4)), Some(0b1110));
+    assert!(shc_blend_key_mixed(&wide).is_some());
+    /* the back end's key and spilled slots */
     let d = draw(&[GLES_SURF_RGBA8888, GLES_SURF_RGBA8888, GLES_SURF_R32UI, GLES_SURF_RGBA16F]);
-    assert_eq!(draw_mixed_key(&d), Err(REFUSE_FOUR_REGISTERS));
-    assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_FOUR_REGISTERS));
+    assert_eq!(draw_mixed_key(&d), Ok(key));
+    assert_eq!(draw_spilled_slots(&d), 0b1000);
+    assert_eq!(int_targets_drawn(&d, None), Err(REFUSE_NOT_A_MIX));
+    let fs = ShcShader { blend_key: key, num_outputs: 3, num_tile_buffers: 1, ..ShcShader::ZERO };
+    assert_eq!(int_targets_drawn(&d, Some(&fs)), Ok(()));
+    let short = ShcShader { num_tile_buffers: 0, ..fs };
+    assert_eq!(int_targets_drawn(&d, Some(&short)), Err(REFUSE_NOT_A_MIX), "a record that stores no tile buffer");
 }
 
 /* ---- the back end ----------------------------------------------------------- */
@@ -375,9 +388,9 @@ fn the_gl_core_keys_four_draw_buffers() {
 
 /* ---- the compiler's spill of four-target mixes (inv-mrt4-budget step 2) ---- */
 
-/* Past the four output registers a four-target mix has no key yet (the
- * budget lift, step 4, gives it one), so its program is compiled here for
- * the per-target list itself (`chain::compile_fragment_targets`, the list
+/* Past the four output registers a four-target mix has a key since the
+ * budget lift (step 4); its program is compiled here for the per-target
+ * list itself, and checked against the one compiled under the key (`chain::compile_fragment_targets`, the list
  * a mixed key decodes to, `mixed_key_targets`). What the compiler does
  * with it is pinned: the targets that fit go to their registers, the first
  * that does not and every one after it are stored to tile buffers 0.., each
@@ -571,11 +584,15 @@ fn four_target_mixes_spill_each_target_to_its_tile_buffer_in_its_own_format() {
             };
             assert_eq!(c.place[i], (want, d), "{name}: target {i}");
         }
-        /* still no mixed key: the budget lift's */
-        assert_eq!(shc_blend_key_mixed(&fmts.map(tk)), None, "{name}");
+        /* the mixed key since the budget lift, which decodes to the list */
+        let key = shc_blend_key_mixed(&fmts.map(tk)).unwrap_or_else(|| panic!("{name}: a mixed key"));
+        assert_eq!(shc_blend_key_mixed_targets(key), Some((fmts.map(tk), 4)), "{name}");
 
         let (image, (outs, tbs, sh)) = compile_targets(&outputs_for(&fmts), &t);
         assert_eq!((outs, tbs), (l.output_regs, l.tile_buffers), "{name}: the record");
+        /* the program of the key is the same layout */
+        let (rec_key, k_outs, k_tbs) = compile(&outputs_for(&fmts), key).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!((rec_key, k_outs, k_tbs), (key, outs, tbs), "{name}: the record under the key");
         /* the targets that fit: their own registers (an odd one before a
          * pair is left unwritten) */
         let mut in_regs = Vec::new();

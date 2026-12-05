@@ -1045,8 +1045,17 @@ pub(super) fn check_status(c: &GlContext, fb: &GlFramebuffer) -> GLenum {
 /// attachments that do not fit stored to tile buffers and loaded back by
 /// the end-of-tile program (`pvr::backend::int_targets_drawn`,
 /// `mrt_layout::layout`'s `eot4_tb2` and `eot4_tb3`; tests/pvr_int_spill.rs).
-/// Spilling the other layouts the same way would lift the budget layout by
-/// layout.
+///
+/// Nor, since the budget lift (plan #325 item mrt4-budget-lift), four
+/// written attachments that are a mix: dense (no GL_NONE before the last
+/// written one) and with a mixed key (`target_key::shc_blend_key_mixed` of
+/// their per-target keys, `gles_surf_mixed_target_key`: an integer layout
+/// beside another, float classes that differ, RGB10_A2). The compiler
+/// stores the attachments past the registers to tile buffers and the
+/// end-of-tile program reads them back (`mrt_layout::layout`'s `eot4_tb`,
+/// `eot4_tb2`, `eot4_tb3`; tests/es3_mrt4_spill_pvr.rs). Four attachments of
+/// one float class past the registers (four RGBA16F) and lists with a
+/// format no mixed key carries (RGBA32F, RG32F) stay unsupported.
 #[cfg(feature = "gpu-powervr")]
 fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
     use crate::pvr::mrt_layout;
@@ -1079,9 +1088,30 @@ fn pvr_output_budget_ok(c: &GlContext, fb: &GlFramebuffer) -> bool {
         return true;
     }
     /* one integer layout on every slot: drawn spilled */
-    surfs[0].is_some_and(|s| backend::gles_surf_int_layout(s).is_some())
+    if surfs[0].is_some_and(|s| backend::gles_surf_int_layout(s).is_some())
         && surfs.iter().all(|s| *s == surfs[0])
         && mrt_layout::layout(&dwords).is_ok()
+    {
+        return true;
+    }
+    pvr_mix_spills(&surfs)
+}
+
+/// Do the written attachments `surfs` (draw-buffer order, `None` for a slot
+/// that writes nothing) form a dense mix with a mixed key, which the PowerVR
+/// draws with the attachments past the registers spilled to tile buffers
+/// (`pvr_output_budget_ok`, the budget lift)?
+#[cfg(feature = "gpu-powervr")]
+fn pvr_mix_spills(surfs: &[Option<u8>; crate::pvr::mrt_layout::MAX_TARGETS]) -> bool {
+    use crate::target_key::{gles_surf_mixed_target_key, shc_blend_key_mixed};
+    let mut keys = [0u32; crate::pvr::mrt_layout::MAX_TARGETS];
+    for (k, s) in keys.iter_mut().zip(surfs) {
+        match s.and_then(gles_surf_mixed_target_key) {
+            Some(t) => *k = t,
+            None => return false,
+        }
+    }
+    shc_blend_key_mixed(&keys).is_some()
 }
 
 /// The one sample count of `fb`'s attached images (a texture's is 0, a
