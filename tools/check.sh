@@ -2539,6 +2539,11 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_2darray.rs)" \
 # samples level 0 alone. Compiles to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_array_chain.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_array_chain
+# PowerVR 2D-array layers rendered through a framebuffer and sampled back;
+# a native-array program over the stacked image keeps every layer address
+# inside the texture (issue #23367). Compiles to nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_fbo_tex2darray_layers.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_fbo_tex2darray_layers
 # PowerVR shadow samplers (docs/es3/pvr-2darray.md section 7): every ES 3.00
 # shadow look-up form compiles, the compare and the per-texel (PCF) path run
 # in the byte model. Compiles to nothing under report-es2.
