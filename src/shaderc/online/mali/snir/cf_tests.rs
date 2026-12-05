@@ -5,11 +5,22 @@
 //! the pass in a pair's `NIR_DEBUG=print_fs` stream (drm_shim_ref.sh run).
 
 use super::parse::check;
-use super::{opt_cse, opt_if, opt_peephole_select, opt_phi_precision, opt_remove_phis, Shader, Stage};
+use super::{opt_cse, opt_if, opt_move_to_top, opt_peephole_select, opt_phi_precision, opt_remove_phis, Shader, Stage};
 
 /// `gl_nir_opts`'s first `nir_opt_peephole_select` (gl_nir_linker.c:91-96).
 const GL_LIMIT_8: opt_peephole_select::Options =
     opt_peephole_select::Options { limit: 8, indirect_load_ok: true, expensive_alu_ok: true, discard_ok: false };
+
+/// An input load in a side of an `if` moves to the end of the start
+/// block with its sources, the barycentric first, then the offset, in
+/// the order the load reads them (`nir_opt_move_to_top` with
+/// `nir_move_to_entry_block_only | nir_move_to_top_input_loads_simple`).
+/// deqp_ctrlflow_fs_float_cond_varying (fragment), the nir_opt_move_to_top
+/// of `nir_opt_varyings_bulk`.
+#[test]
+fn an_input_load_moves_to_the_start_block() {
+    check(Stage::Fragment, TOP_BEFORE, Some(TOP_AFTER), &mut opt_move_to_top::opt_move_to_top);
+}
 
 /// Two phis of equal `mov`s of one constant become one `mov` made again at
 /// the end of the block that dominates them (`needs_remat`); the phi
@@ -542,6 +553,112 @@ impl main {
     16x4  %56 = fadd %43, %55.xxxx
     32x4  %57 = f2f32 %56
                 @store_deref (%39, %57) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+";
+const TOP_BEFORE: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int e (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 c (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float d (VARYING_SLOT_VAR1.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float f (VARYING_SLOT_VAR1.y, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float g (VARYING_SLOT_VAR1.z, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000005)
+    16x4   %1 = load_const (0x4000, 0xbe00, 0xbc00, 0xbc00) = (2.000000, -1.500000, -1.000000, -1.000000)
+    16x4   %2 = load_const (0x3c00, 0xc740, 0x4480, 0xb800) = (1.000000, -7.250000, 4.500000, -0.500000)
+    32     %3 = load_const (0x3f800000 = 1.000000)
+    32     %4 = load_const (0x00000000)
+    32x2   %5 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %6 = @load_interpolated_input (%5, %4 (0x0)) (base=1, component=2, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // g
+    32     %7 = load_const (0x00000000)
+    32x2   %8 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %9 = @load_interpolated_input (%8, %7 (0x0)) (base=1, component=1, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // f
+    32    %10 = ftrunc %9
+    32    %11 = deref_var &e (uniform mediump int)
+    32    %12 = @load_deref (%11) (access=none)
+    32    %13 = iadd %0 (0x5), %12
+    32    %14 = i2f32 %13
+    32x4  %15 = vec4 %3 (0x3f800000), %6, %10, %14
+    32    %16 = load_const (0x00000000)
+    32x2  %17 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %18 = @load_interpolated_input (%17, %16 (0x0)) (base=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // d
+    16    %19 = f2fmp %18
+    16    %20 = load_const (0x3cff = 1.249023)
+    1     %21 = fge %19, %20 (1.249023) // preserve:inf
+                // succs: b1 b2
+    if %21 {
+        block b1:   // preds: b0
+        32    %22 = load_const (0x00000000)
+        32x2  %23 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+        32x4  %24 = @load_interpolated_input (%23, %22 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)  // c
+        16x4  %25 = f2fmp %24
+        16x4  %26 = fmul %25, %1 (2.000000, -1.500000, -1.000000, -1.000000)
+        16x4  %27 = fadd %26, %2 (1.000000, -7.250000, 4.500000, -0.500000)
+        32x4  %28 = f2f32 %27
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32x4  %29 = phi b1: %28, b2: %15
+    32x4  %30 = mov %29
+    32    %31 = load_const (0x00000000)
+                @store_output (%30, %31 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
+                // succs: b4
+    block b4:
+}
+";
+const TOP_AFTER: &str = r"decl_var uniform INTERP_MODE_NONE none mediump int e (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump vec4 c (VARYING_SLOT_VAR0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float d (VARYING_SLOT_VAR1.x, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float f (VARYING_SLOT_VAR1.y, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none mediump float g (VARYING_SLOT_VAR1.z, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none mediump vec4 gl_FragColor (FRAG_RESULT_COLOR.xyzw, 0, 0)
+impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x00000005)
+    16x4   %1 = load_const (0x4000, 0xbe00, 0xbc00, 0xbc00) = (2.000000, -1.500000, -1.000000, -1.000000)
+    16x4   %2 = load_const (0x3c00, 0xc740, 0x4480, 0xb800) = (1.000000, -7.250000, 4.500000, -0.500000)
+    32     %3 = load_const (0x3f800000 = 1.000000)
+    32     %4 = load_const (0x00000000)
+    32x2   %5 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %6 = @load_interpolated_input (%5, %4 (0x0)) (base=1, component=2, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // g
+    32     %7 = load_const (0x00000000)
+    32x2   %8 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32     %9 = @load_interpolated_input (%8, %7 (0x0)) (base=1, component=1, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // f
+    32    %10 = ftrunc %9
+    32    %11 = deref_var &e (uniform mediump int)
+    32    %12 = @load_deref (%11) (access=none)
+    32    %13 = iadd %0 (0x5), %12
+    32    %14 = i2f32 %13
+    32x4  %15 = vec4 %3 (0x3f800000), %6, %10, %14
+    32    %16 = load_const (0x00000000)
+    32x2  %17 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %18 = @load_interpolated_input (%17, %16 (0x0)) (base=1, component=0, dest_type=float32, io location=VARYING_SLOT_VAR1 slots=1 mediump)  // d
+    16    %19 = f2fmp %18
+    16    %20 = load_const (0x3cff = 1.249023)
+    1     %21 = fge %19, %20 (1.249023) // preserve:inf
+    32x2  %22 = @load_barycentric_pixel (interp_mode=INTERP_MODE_SMOOTH)
+    32    %23 = load_const (0x00000000)
+    32x4  %24 = @load_interpolated_input (%22, %23 (0x0)) (base=0, component=0, dest_type=float32, io location=VARYING_SLOT_VAR0 slots=1 mediump)  // c
+                // succs: b1 b2
+    if %21 {
+        block b1:   // preds: b0
+        16x4  %25 = f2fmp %24
+        16x4  %26 = fmul %25, %1 (2.000000, -1.500000, -1.000000, -1.000000)
+        16x4  %27 = fadd %26, %2 (1.000000, -7.250000, 4.500000, -0.500000)
+        32x4  %28 = f2f32 %27
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32x4  %29 = phi b1: %28, b2: %15
+    32x4  %30 = mov %29
+    32    %31 = load_const (0x00000000)
+                @store_output (%30, %31 (0x0)) (base=0, range=1, wrmask=xyzw, component=0, src_type=float32, io location=FRAG_RESULT_COLOR slots=1 mediump, xfb())  // gl_FragColor
                 // succs: b4
     block b4:
 }
