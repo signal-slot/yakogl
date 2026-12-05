@@ -284,6 +284,8 @@ PY
 
 PY3="python3 -I"
 lint() { $PY3 "$T/lint.py" "$1" "$NOTE" "$MMC"; }
+# the negative cases lint against a copy of the note's console-line block
+lint_fx() { $PY3 "$T/lint.py" "$1" "$here/testdata/console-lines-note.md" "$MMC"; }
 
 # ---- 1. build.sh: the image and its sha256
 export SOURCE_DATE_EPOCH=1700000000
@@ -338,13 +340,15 @@ fi
 # ---- 3. the lint, on the script as built
 $PY3 "$root/tools/uboot_script.py" extract "$T/py/boot.scr.uimg" -o "$T/ext.cmd"
 expect_ok "extracted script equals the source" cmp "$CMD" "$T/ext.cmd"
+# The one read of the live note: the script prints exactly the console lines the note lists (needs a checker row).
 expect_ok "lint: section 7 (commands, variables, saveenv x2, tokens, order, console lines)" lint "$T/ext.cmd"
+expect_ok "lint on the fixture note: the same script passes" lint_fx "$T/ext.cmd"
 
 # ---- 4. negative cases: each mutation must be refused
 mut() { # name, sed expression
 	sed "$2" "$CMD" > "$T/neg.cmd"
 	if cmp -s "$CMD" "$T/neg.cmd"; then bad "negative case '$1' changed nothing"; return; fi
-	expect_fail "lint refuses: $1" lint "$T/neg.cmd"
+	expect_fail "lint refuses: $1" lint_fx "$T/neg.cmd"
 }
 ins() { # name, line inserted before the go echo
 	mut "$1" "/^echo \"mp2s: go /i $2"

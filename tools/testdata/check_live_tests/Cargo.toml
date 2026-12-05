@@ -1,0 +1,9 @@
+[package]
+name = "yakogl-fixture"
+[features]
+default = ["osal"]
+osal = []
+host-test = []
+gpu-vivante = []
+gpu-powervr = []
+shaderc-online = []
