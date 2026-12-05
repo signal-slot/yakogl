@@ -76,18 +76,6 @@ fn widening_conversion_op(sh: &Shader, i: InstrId) -> Option<(NirOp, u8)> {
     Some((op, bits))
 }
 
-/// `nir_after_instr_and_phis`.
-fn after_instr_and_phis(sh: &Shader, i: InstrId) -> Cursor {
-    if !matches!(sh.instr(i).kind, Kind::Phi) {
-        return Cursor::AfterInstr(i);
-    }
-    let b = sh.instr(i).block;
-    match sh.block_instrs(b).find(|&k| !matches!(sh.instr(k).kind, Kind::Phi)) {
-        Some(k) => Cursor::BeforeInstr(k),
-        None => Cursor::AfterBlock(b),
-    }
-}
-
 /// An op the core can build, or a refusal naming it.
 fn buildable(op: NirOp) -> R<NirOp> {
     if !op.is_reachable() {
@@ -129,7 +117,7 @@ fn try_move_narrowing_dst(sh: &mut Shader, phi: InstrId) -> R<bool> {
     let new_phi = sh.phi_create(sh.def(pdef).comps, AluType(op.info().output_type).size())?;
     let (srcs, n) = phi_srcs(sh, phi)?;
     for &(old, pred) in &srcs[..n] {
-        let at = after_instr_and_phis(sh, sh.def_instr(old));
+        let at = sh.after_instr_and_phis(sh.def_instr(old));
         let new = Builder::at(sh, at).alu(op, &[old.into()])?;
         sh.phi_add_src(new_phi, pred, new)?;
     }
@@ -233,7 +221,7 @@ fn try_move_widening_src(sh: &mut Shader, phi: InstrId) -> R<bool> {
         sh.phi_add_src(new_phi, pred, new)?;
     }
     sh.instr_insert(Cursor::AfterInstr(phi), new_phi)?;
-    let at = after_instr_and_phis(sh, new_phi);
+    let at = sh.after_instr_and_phis(new_phi);
     let nd = sh.instr(new_phi).def;
     let def = Builder::at(sh, at).alu(op, &[nd.into()])?;
     sh.def_rewrite_uses(pdef, def);

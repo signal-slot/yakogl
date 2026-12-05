@@ -136,7 +136,7 @@ fn lower_block(sh: &mut Shader, block: BlockId, filter: Filter) -> R<bool> {
             chan += width;
         }
         /* nir_vec_scalars at nir_after_phis */
-        let at = after_phis(sh, block);
+        let at = sh.after_phis(block);
         let op = super::op_vec(num_components).ok_or(PassError::Refused {
             pass: "nir_lower_phis_to_scalar",
             shape: "a phi of more than 16 components",
@@ -147,16 +147,6 @@ fn lower_block(sh: &mut Shader, block: BlockId, filter: Filter) -> R<bool> {
         progress = true;
     }
     Ok(progress)
-}
-
-/// `nir_after_phis` (nir.h:4675-4683).
-fn after_phis(sh: &Shader, b: BlockId) -> Cursor {
-    for i in sh.block_instrs(b) {
-        if !matches!(sh.instr(i).kind, Kind::Phi) {
-            return Cursor::BeforeInstr(i);
-        }
-    }
-    Cursor::AfterBlock(b)
 }
 
 /// `nir_lower_phis_to_scalar` (:245-279): every block in order.

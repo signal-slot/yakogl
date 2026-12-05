@@ -886,16 +886,6 @@ fn clone_alu_with_srcs(sh: &mut Shader, alu: InstrId, defs: &[DefId], at: Cursor
     Ok(sh.instr(n).def)
 }
 
-/// `nir_after_phis` (nir.h:4675-4683).
-fn after_phis(sh: &Shader, b: BlockId) -> Cursor {
-    for i in sh.block_instrs(b) {
-        if !matches!(sh.instr(i).kind, Kind::Phi) {
-            return Cursor::BeforeInstr(i);
-        }
-    }
-    Cursor::AfterBlock(b)
-}
-
 /// `opt_split_alu_of_phi` (:369-597).
 fn opt_split_alu_of_phi(sh: &mut Shader, lp: CfId, options: u32) -> R<bool> {
     let mut progress = false;
@@ -988,7 +978,7 @@ fn opt_split_alu_of_phi(sh: &mut Shader, lp: CfId, options: u32) -> R<bool> {
         let phi = sh.phi_create(sh.def(alu_copy).comps, sh.def(alu_copy).bits)?;
         sh.phi_add_src(phi, prev_block, prev_value)?;
         sh.phi_add_src(phi, continue_block, alu_copy)?;
-        let at = after_phis(sh, header);
+        let at = sh.after_phis(header);
         sh.instr_insert(at, phi)?;
         let pd = sh.instr(phi).def;
         sh.def_rewrite_uses(d, pd);
@@ -1034,7 +1024,7 @@ fn opt_simplify_bcsel_of_phi(sh: &mut Shader, lp: CfId) -> R<bool> {
         let phi = sh.phi_create(sh.def(d).comps, sh.def(d).bits)?;
         sh.phi_add_src(phi, prev_block, e)?;
         sh.phi_add_src(phi, continue_block, c)?;
-        let at = after_phis(sh, header);
+        let at = sh.after_phis(header);
         sh.instr_insert(at, phi)?;
         let pd = sh.instr(phi).def;
         sh.def_rewrite_uses(d, pd);
