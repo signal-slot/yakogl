@@ -2948,6 +2948,8 @@ step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_d
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_float_sample
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_texstore.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_texstore
+step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/es2_drift_guard.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test es2_drift_guard
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_msaa.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_msaa
 step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_fragdata.rs)" \
@@ -3040,6 +3042,8 @@ step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_mixed_size.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_mixed_size
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_read_format.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_read_format
+step "test    $V3D_ES2_CONFIG (tests/es2_drift_guard.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_drift_guard
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_uniform_words.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_uniform_words
 step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_t5_mem.rs)" \
