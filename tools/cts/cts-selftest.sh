@@ -50,6 +50,8 @@
 # of one board's common record), by exit status.
 # Check 72 runs common-images-fw-blob-selftest.sh (common-images.sh's AM62P
 # firmware-header step from PVR_FW_BLOB), by exit status.
+# Check 77 runs board-stage-dated-selftest.sh (board-stage.sh's dated_record:
+# the dated, citable twin of a common record directory), by exit status.
 set -u
 
 HERE=$(dirname "$0")
@@ -57,7 +59,7 @@ HERE=$(dirname "$0")
 # `_` in its function's name). `--check <id>` runs one: tools/check.sh gives
 # each its own row, so that a change reaches only the checks that read what
 # it changed (issue #25328). `--list` prints the ids and runs nothing.
-CHECKS=(16 17 19 20 20b 20c 20d 21 22 22a 22b 22b2 22c 22d 23 24 26 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 58 53 54 59 55 56 59.2 57 60 62 63 68 69 70 71 72 75 76)
+CHECKS=(16 17 19 20 20b 20c 20d 21 22 22a 22b 22b2 22c 22d 23 24 26 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 58 53 54 59 55 56 59.2 57 60 62 63 68 69 70 71 72 75 76 77)
 if [ "${1-}" = --list ]; then printf '%s\n' "${CHECKS[@]}"; exit 0; fi
 fail=0
 ok()  { printf '  ok    %s\n' "$1"; }
@@ -1261,6 +1263,24 @@ else
 fi
 
 }
+check_77() {
+
+# 77: board-stage-dated-selftest.sh sources board-stage.sh with
+# BOARD_STAGE_SOURCE_ONLY=1 and drives its dated_record in a scratch directory
+# under $TMPDIR: the twin is named <YYYYMMDD-HHMM>-common-<H8> from the oldest
+# GM run directory, is a hard-linked copy, an existing twin is left alone and
+# common-<H8>/ is unchanged. No board, no record directories of the checkout.
+# This row is its exit status.
+echo
+echo "== 77. board-stage-dated-selftest.sh"
+if bsd_out=$(bash "$HERE/board-stage-dated-selftest.sh" 2>&1); then
+    ok "board-stage.sh: dated_record names the twin from the oldest GM run, hard-links it, leaves an existing twin alone"
+else
+    bad "board-stage-dated-selftest.sh failed"
+    printf '%s\n' "$bsd_out" | tail -8 | sed 's/^/        | /'
+fi
+}
+
 
 # All the checks, in order, or the one named by --check <id>.
 case "${1-}" in
