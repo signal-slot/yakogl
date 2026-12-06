@@ -371,3 +371,183 @@ impl main {
 }",
     );
 }
+
+/// The translation of the fragment shader `main() { <body> }` of the
+/// C3 cases (drawn with [`VS2`]) against Mesa's print.
+fn check3(body: &str, mesa: &str) {
+    let fs = std::format!(
+        "precision mediump float; varying vec4 v; varying vec4 w; uniform highp vec4 h;\n         void main() {{ {body} }}"
+    );
+    match nir_texts(SHC_STAGE_FRAGMENT, &fs, Some(VS2)) {
+        Ok((_, ours)) => assert_eq!(normalise(&ours), normalise(mesa), "{ours}"),
+        Err(e) => panic!("{fs}: refused: {e:?}"),
+    }
+}
+
+/// C3: a lowp and a mediump local are `f16vecN` variables of their word,
+/// a highp one stays 32-bit; GLSL grafts each (stored once, read once):
+/// a tree stored to a 16-bit local loses its `f2f32`, a 16-bit local read
+/// whole by a 32-bit reader is `f2f32` of it (`lowerp`, grafted).
+#[test]
+fn mediump_and_lowp_locals_are_16_bit_variables_of_their_word() {
+    check3(
+        "lowp vec4 t = v * w; mediump float s = v.x; highp vec4 q = v * 3.0; gl_FragColor = t * h + s + q;",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4200 = 3.000000)
+                @store_deref (%0, %1 (3.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &v (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+    32     %6 = deref_var &w (shader_in mediump vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    16x4   %8 = f2fmp %7
+    16x4   %9 = fmul %5, %8
+    32x4  %10 = f2f32 %9
+    32    %11 = deref_var &h (uniform highp vec4)
+    32x4  %12 = @load_deref (%11) (access=none)
+    32x4  %13 = fmul %10, %12
+    32    %14 = deref_var &v (shader_in mediump vec4)
+    32x4  %15 = @load_deref (%14) (access=none)
+    16x4  %16 = f2fmp %15
+    16    %17 = mov %16.x
+    32    %18 = f2f32 %17
+    32x4  %19 = fadd %13, %18.xxxx
+    32    %20 = deref_var &v (shader_in mediump vec4)
+    32x4  %21 = @load_deref (%20) (access=none)
+    16x4  %22 = f2fmp %21
+    32    %23 = deref_var &const_temp (function_temp float16_t)
+    16    %24 = @load_deref (%23) (access=none)
+    16x4  %25 = fmul %22, %24.xxxx
+    32x4  %26 = f2f32 %25
+    32x4  %27 = fadd %19, %26
+                @store_deref (%2, %27) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C3: a 16-bit local not grafted (stored twice): a read through a
+/// swizzle by a 32-bit reader is the swizzle at 16 bits then `f2f32` (the
+/// swizzle is the lowered tree), a highp constructor's temporary stays
+/// 32-bit.
+#[test]
+fn a_16_bit_local_read_through_a_swizzle_by_a_32_bit_reader() {
+    check3(
+        "vec4 t = v * w; t.xy = t.yx * 2.0; gl_FragColor = vec4(t.zw, h.x * t.x, 1.0) + h * t.y;",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%2, %3 (1.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &t (function_temp mediump f16vec4)
+    32     %5 = deref_var &v (shader_in mediump vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    16x4   %7 = f2fmp %6
+    32     %8 = deref_var &w (shader_in mediump vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    16x4  %10 = f2fmp %9
+    16x4  %11 = fmul %7, %10
+                @store_deref (%4, %11) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &t (function_temp mediump f16vec4)
+    32    %13 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %14 = @load_deref (%13) (access=none)
+    16x2  %15 = mov %14.yx
+    32    %16 = deref_var &const_temp (function_temp float16_t)
+    16    %17 = @load_deref (%16) (access=none)
+    16x2  %18 = fmul %15, %17.xx
+    16x4  %19 = mov %18.xyxx
+    16x2  %20 = mov %19.xy
+    16x4  %21 = mov %20.xyxx
+                @store_deref (%12, %21) (wrmask=xy, access=none)
+    32    %22 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %23 = deref_var &const_temp#0 (function_temp float)
+    32    %24 = @load_deref (%23) (access=none)
+    32x4  %25 = mov %24.xxxx
+                @store_deref (%22, %25) (wrmask=w, access=none)
+    32    %26 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %27 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %28 = @load_deref (%27) (access=none)
+    16x2  %29 = mov %28.zw
+    32x2  %30 = f2f32 %29
+    32x4  %31 = mov %30.xyxx
+                @store_deref (%26, %31) (wrmask=xy, access=none)
+    32    %32 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %33 = deref_var &h (uniform highp vec4)
+    32x4  %34 = @load_deref (%33) (access=none)
+    32    %35 = mov %34.x
+    32    %36 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %37 = @load_deref (%36) (access=none)
+    16    %38 = mov %37.x
+    32    %39 = f2f32 %38
+    32    %40 = fmul %35, %39
+    32x4  %41 = mov %40.xxxx
+                @store_deref (%32, %41) (wrmask=z, access=none)
+    32    %42 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %43 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %44 = @load_deref (%43) (access=none)
+    32    %45 = deref_var &h (uniform highp vec4)
+    32x4  %46 = @load_deref (%45) (access=none)
+    32    %47 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %48 = @load_deref (%47) (access=none)
+    16    %49 = mov %48.y
+    32    %50 = f2f32 %49
+    32x4  %51 = fmul %46, %50.xxxx
+    32x4  %52 = fadd %44, %51
+                @store_deref (%42, %52) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C3: a mediump local's constant initializer is its fp16 value
+/// (`glsl_16bit_consts`, lower_precision.cpp:1040-1046).
+#[test]
+fn a_16_bit_local_s_constant_initializer_is_fp16() {
+    check3(
+        "vec4 t = vec4(0.5, 0.25, 1.0, 2.0); t += v; gl_FragColor = t * h.x;",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &t (function_temp mediump f16vec4)
+    16x4   %1 = load_const (0x3800, 0x3400, 0x3c00, 0x4000) = (0.500000, 0.250000, 1.000000, 2.000000)
+                @store_deref (%0, %1 (0.500000, 0.250000, 1.000000, 2.000000)) (wrmask=xyzw, access=none)
+    32     %2 = deref_var &const_temp (function_temp vec4)
+    32x4   %3 = load_const (0x3f000000, 0x3e800000, 0x3f800000, 0x40000000) = (0.500000, 0.250000, 1.000000, 2.000000)
+                @store_deref (%2, %3 (0.500000, 0.250000, 1.000000, 2.000000)) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &t (function_temp mediump f16vec4)
+    32     %5 = deref_var &const_temp (function_temp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    16x4   %7 = f2fmp %6
+                @store_deref (%4, %7) (wrmask=xyzw, access=none)
+    32     %8 = deref_var &t (function_temp mediump f16vec4)
+    32     %9 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %10 = @load_deref (%9) (access=none)
+    32    %11 = deref_var &v (shader_in mediump vec4)
+    32x4  %12 = @load_deref (%11) (access=none)
+    16x4  %13 = f2fmp %12
+    16x4  %14 = fadd %10, %13
+                @store_deref (%8, %14) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %16 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %17 = @load_deref (%16) (access=none)
+    32x4  %18 = f2f32 %17
+    32    %19 = deref_var &h (uniform highp vec4)
+    32x4  %20 = @load_deref (%19) (access=none)
+    32    %21 = mov %20.x
+    32x4  %22 = fmul %18, %21.xxxx
+                @store_deref (%15, %22) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}

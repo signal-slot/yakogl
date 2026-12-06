@@ -128,6 +128,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let deref = t.b.deref_var(var)?;
             let d = t.b.deref_var(k)?;
             let rhs = t.load_deref(d, n as u8)?;
+            /* a 16-bit temporary's constants through `f2fmp` (precision.rs) */
+            let rhs = t.convert_rhs(rhs, t.var_bits(var))?;
             let mut spread = [0u8; 4];
             let mut i = 0;
             for (c, x) in spread.iter_mut().enumerate().take(comps as usize) {

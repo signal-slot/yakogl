@@ -123,9 +123,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let var = self.local_var(l as usize)?;
             let comps = self.b.sh.var(var).ty.vec;
             let deref = self.b.deref_var(var)?;
-            /* a bool's is 1-bit (int_bool.rs) */
-            let bits = super::int_bool::bits_of(self.b.sh.var(var).ty.base);
-            let value = self.b.load_const(bits, &b.map(u64::from)[..comps as usize])?;
+            /* a bool's is 1-bit (int_bool.rs), a 16-bit local's its fp16
+             * value (precision.rs) */
+            let mut values = b.map(u64::from);
+            let bits = self.var_bits(var);
+            if bits == 16 {
+                Self::half_constant(&mut values[..comps as usize]);
+            }
+            let value = self.b.load_const(bits, &values[..comps as usize])?;
             self.store_deref(deref, value, comps, (1 << comps) - 1)?;
         }
         for &k in order.as_slice() {
@@ -307,13 +312,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if let Some(slot) = super::locals::shadowed_output(self.m, l) {
                 return self.output_var(slot);
             }
-            /* an int or a bool local of its type (int_bool.rs); a bool has
-             * no precision */
-            let base = super::int_bool::local_base(d.ty.scalar);
-            let precision = if base == BaseType::Bool { 0 } else { HIGHP };
-            let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, precision, -1, name)?;
-            self.b.sh.var_mut(var).ty.base = base;
-            self.locals[l] = var;
+            /* a local stored at 16 bits (precision.rs) */
+            if let Some(v) = self.half_local(l, name)? {
+                self.locals[l] = v;
+            } else {
+                /* an int or a bool local of its type (int_bool.rs); a bool
+                 * has no precision */
+                let base = super::int_bool::local_base(d.ty.scalar);
+                let precision = if base == BaseType::Bool { 0 } else { HIGHP };
+                let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, precision, -1, name)?;
+                self.b.sh.var_mut(var).ty.base = base;
+                self.locals[l] = var;
+            }
         }
         self.locals.get(l).copied().ok_or(shape("a local with no declaration"))
     }

@@ -947,6 +947,12 @@ pub enum Origin {
     /// swizzle names the lane. Not recorded for an index into a value
     /// that is no variable's read (`(a + b)[1]`).
     Element,
+    /// This read of a variable is the value of an assignment used as an
+    /// expression (`res = in0 *= in1`): GLSL assigns the right-hand side
+    /// to a temporary `assignment_tmp`, the temporary to the variable, and
+    /// reads the temporary (`do_assignment`, Mesa 26.2.1 ast_to_hir.cpp
+    /// :1074-1093); the IR reads the variable again.
+    AssignValue,
 }
 
 /// The right-hand side of a matrix assignment ([`Origin::Column`]), as the
@@ -1124,6 +1130,15 @@ pub struct Module<'a> {
     /// not the instructions, so a pass that rebuilds the instructions
     /// keeps it.
     pub varying_use: &'a [VaryingUse],
+    /// The precision qualifier each local was declared with, by
+    /// [`LocalId`]: Mesa's `ir_variable::data.precision`, which
+    /// `select_gles_precision` gives a declaration (the qualifier written,
+    /// else the default in force); [`GlslPrecision::None`] for a compiler
+    /// temporary and a parameter. Recorded with [`Module::origin`] only,
+    /// empty otherwise; read it through [`Module::local_word_of`]. A pass
+    /// that rebuilds the locals gives its module the rule of
+    /// [`Module::prec`].
+    pub local_word: &'a [GlslPrecision],
 }
 
 impl<'a> Module<'a> {
@@ -1151,7 +1166,18 @@ impl<'a> Module<'a> {
             origin_args: &[],
             splat: &[],
             varying_use: &[],
+            local_word: &[],
         }
+    }
+
+    /// The precision qualifier the local `l` was declared with
+    /// ([`Module::local_word`]); `None` when the module has no table in
+    /// step with its locals.
+    pub fn local_word_of(&self, l: LocalId) -> Option<GlslPrecision> {
+        if self.local_word.len() != self.locals.len() {
+            return None;
+        }
+        self.local_word.get(l.0 as usize).copied()
     }
 
     /// The [`Origin`] of the value `id`; `None` when the module has no
