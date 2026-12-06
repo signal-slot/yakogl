@@ -39,7 +39,7 @@ value below (probes, CRCs, mean) stays as the record of what the GPU drew.
   000000ff, bl 050586ff, br 0505c0ff; crc16 61d9, crc16q 0226; mean 1 1 28;
   black no` (probes, crc16, crc16q and mean all match).
 
-This record is from that run (an earlier ccfarm task); the code it ran is
+This record is from that run (an earlier farm task); the code it ran is
 the code in this tree. A rebuilt image (GM, sha256
 `7fc2e564a3b8b6f5b64e7bdac921e101c1a035fed9cb6bbe5e6f980b916f7d96`, tree
 8c2c47fb) compiled, but a second board run was not possible in the task that

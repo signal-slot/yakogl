@@ -230,8 +230,7 @@ draws the same values.
   register-by-register MRT emission was checked against them by the MRT work
   (`VIVANTE_NOTES.md`, "Draw buffers").
 * The hwdb (`gc_feature_database.h`) and `etnaviv_screen.c` lines are the
-  es3-caps item's citations (branch `ccfarm/01a11ddf-...`,
-  `docs/es3/backend-caps.md` §1.2, not yet on the integration branch).
+  es3-caps item's citations (`docs/es3/backend-caps.md` §1.2).
 
 ## 5. For the board (i.MX8MP)
 
