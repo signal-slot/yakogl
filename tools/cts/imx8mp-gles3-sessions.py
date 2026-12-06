@@ -463,7 +463,7 @@ def main():
     ap.add_argument('--mustpass', default=None, help='default gles3-mustpass.txt (gles2-mustpass.txt with --gles2)')
     ap.add_argument('--record', default=os.path.join(HERE, 'log', '2026-10-31-pi4-gles3-a'))
     ap.add_argument('--pi4-table', default=os.path.join(HERE, 'pi4-gles3-tree.txt'))
-    ap.add_argument('--gles2-results', default=os.path.join(HERE, 'imx8mp-full-tree-29460f96.results.tsv'))
+    ap.add_argument('--gles2-results', default=os.path.join(HERE, 'log', '2026-10-03-imx8mp-gles2-29460f96', 'results.tsv'))
     ap.add_argument('--board-slices', default=os.path.join(HERE, 'log', '*-imx8mp-gles3-*-rows*'),
                     help='glob of the committed board slice directories (verdicts.txt, results.tsv) for the measured '
                          'rates; slices of any campaign commit and of either GC7000UL board (board.sh imx8mp or '

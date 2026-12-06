@@ -74,7 +74,7 @@ Where the numbers come from:
   took about 19-25 s a case and ran in images of 22 cases. At 20 per entry that is about 500 s, before
   any slowdown on the GC7000UL.
 - The GC7000UL's own GLES2 table ran up to 1,900 shader cases per entry (`shaders.loops.*`), but its texture groups
-  needed 36-192 cases per entry (`tools/cts/imx8mp-full-tree-29460f96.results.tsv`).
+  needed 36-192 cases per entry (`tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv`).
 
 These are estimates, not measurements; measured, they are roomy. Of the 48 recorded entries none ended at
 the watchdog and none was re-split: 44 of them ran in 45-105 s from reboot to ssh (Linux's own boot
@@ -1680,7 +1680,7 @@ the board session, not in the commit that adds this section.
 These are separate and unchanged. Build with the gles2 stage 1 and no `DEQP_MODULE`, then run
 `tools/cts/imx8mp-full-tree.txt` (29 rows) as described in `tools/cts/README.md`. What the run must show is
 not "0 failures": it is **no entry worse than the stage-1 baseline**
-`tools/cts/imx8mp-full-tree-29460f96.results.tsv`, which is itself not warning-free — 29 entries, 17,318
+`tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv`, which is itself not warning-free — 29 entries, 17,318
 pass, 0 fail, 34 NotSupported and 19 other cases (the i.MX8MP row of `63786cd22:tools/cts/RESULTS.md`, "ES 2.0":
 17,371 cases begun: the list plus 206 outside it). `tools/cts/imx8mp-es2-regress.py` compares a session
 with that baseline per entry: `same` (same passed, same failed+other+noresult), `better` (more passed or
@@ -1706,7 +1706,7 @@ python3 -I tools/cts/imx8mp-es2-regress.py records/imx8mp/es2-$HEAD8
 
 The Verdin is off the farm, so the 29 rows run on the Armadillo-X2 (same i.MX 8M Plus and GC7000UL) through
 `board.sh x2` (crash-route kexec, `boot=kexec-dev`). Every record of these rows says it was **measured on the
-Armadillo-X2**. The baseline stays the Verdin's stage-1 `imx8mp-full-tree-29460f96.results.tsv`.
+Armadillo-X2**. The baseline stays the Verdin's stage-1 `tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv`.
 `imx8mp-es2-regress.py` and `imx8mp-es2-summary.py` read `board.sh x2` lines (three-word records, `begun` and
 `noresult` as `-`) and judge them as the Verdin's. Their first line names the board: `es2 regress: board
 Armadillo-X2 (baseline: Verdin i.MX8MP stage 1)`, and the summary adds `es2 summary: measured on the

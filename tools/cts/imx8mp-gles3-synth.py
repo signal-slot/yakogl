@@ -106,7 +106,7 @@ def main(root):
     d = os.path.join(log, '2026-11-imx8mp-es2-9bc82915')
     os.makedirs(d)
     lines = []
-    for l in open(os.path.join(cts, 'imx8mp-full-tree-29460f96.results.tsv')):
+    for l in open(os.path.join(cts, 'log', '2026-10-03-imx8mp-gles2-29460f96', 'results.tsv')):
         if l.startswith('#'):
             continue
         f = l.split('\t')

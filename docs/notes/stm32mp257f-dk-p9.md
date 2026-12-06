@@ -27,7 +27,7 @@ read, so they are named by function.
 |---|---|
 | The i.MX8MP dEQP-GLES2 row: 29 entries, re-run at `0fbe61a3`, 17,371 cases begun, **17,318 Pass, 0 Fail, 34 NotSupported, 19 other (Quality/Compatibility warning)** | `9ef46e587:tools/cts/RESULTS.md:33` |
 | The 34 NotSupported, accepted on all three boards: `clip_control` 8, `compressedtexsubimage2d_*` 9, `multisampled_render_to_texture.readpixels` 1, `multisample.*` 16 | `9ef46e587:tools/cts/RESULTS.md:36-40`, `tools/cts/es2-accepted.txt` (70 lines; `num_samples_line` at `:60`) |
-| The per-group i.MX8MP results, one row per entry, last column the failing names | `tools/cts/imx8mp-full-tree-29460f96.results.tsv` (header at `:1`; row 27, the `rasterization.*` row, at `:29`) |
+| The per-group i.MX8MP results, one row per entry, last column the failing names | `tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv` (header at `:1`; row 27, the `rasterization.*` row, at `:29`) |
 | The case list | `tools/cts/gles2-mustpass.txt` (17,165 lines); the DK's groups in `tools/cts/mp2-deqp-gles2.txt` (83 groups, the i.MX8MP's split and order, header `:4-9`), what it leaves out in `tools/cts/mp2-deqp-gles2-exclude.txt` (21 names pending Q11: 17 wide-line draws at `:20-36`, the four range queries at `:37-40`), checked by `tools/cts/mp2-deqp-list-check.sh` (prints: 83 groups, 21 excluded, 17,144 cases) |
 | The regression set of `gl_test` | `SET_ORDER`, `driver/tools/pvrlab/runner/src/lib.rs:52-55` (50 cases); the i.MX8MP's `gl_test` column of its row at `9ef46e587:tools/cts/RESULTS.md:84`: 49 of 49 run, case 16 skipped, cases 10 and 17 nondeterministic |
 
@@ -121,7 +121,7 @@ logs are merged and the last status of a case wins.
 ```sh
 # dEQP-GLES2: every shard's log (or a results.tsv) against the i.MX8MP row
 tools/cts/mp2-p9-diff.py <shard1.log> <shard2.log> ...
-#   defaults: --baseline tools/cts/imx8mp-full-tree-29460f96.results.tsv
+#   defaults: --baseline tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv
 #             --accepted tools/cts/es2-accepted.txt
 #             --mustpass tools/cts/gles2-mustpass.txt   (:91-93)
 # gl_test: the regression set's log against the i.MX8MP gl_test baseline

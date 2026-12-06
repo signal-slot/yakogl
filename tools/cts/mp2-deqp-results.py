@@ -5,7 +5,7 @@
 
     tools/cts/mp2-deqp-results.py [--list FILE] [--exclude FILE] [--mustpass FILE] LOG... > results.tsv
 
-The output has the i.MX8MP baseline's form (imx8mp-full-tree-29460f96.results.tsv):
+The output has the i.MX8MP baseline's form (tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv):
 the header '# index<TAB>filter<TAB>begun<TAB>passed<TAB>failed<TAB>notsup<TAB>other
 <TAB>noresult<TAB>failing names (';'-separated)' and one row per entry of --list
 (default mp2-deqp-gles2.txt, 83 groups), in the list's order.
