@@ -192,6 +192,144 @@ fn a_program_s_stages_pair_only_with_each_other() {
     }
 }
 
+/* ---- the samplers of a program the path takes -------------------------- */
+
+/* The record maps each stage's descriptor index to a sampler binding, in
+ * the form the old path publishes (`MaliShader::samplers`, `sampler`,
+ * `cube_samplers`), which the draw reads (src/mali/backend.rs
+ * `stage_textures`). The front end's reflection numbers every declared
+ * sampler in declaration order, an array's element k at its binding + k;
+ * Mesa's look-up reads the index `gl_nir_link_uniforms` gave the sampler
+ * it reads, in the same order, counting only the samplers the stage reads
+ * (product.rs `Samplers`). A sampler declared and never read is where the
+ * two numberings differ. */
+
+/// The vertex shader of most cases: a position and one texture coordinate.
+const UV_VS: &str = "attribute vec4 a_pos;\nattribute vec2 a_uv;\nvarying vec2 v_uv;\n\
+                     void main() { gl_Position = a_pos; v_uv = a_uv; }\n";
+
+/// A vertex shader with a direction for a cube map.
+const DIR_VS: &str =
+    "attribute vec4 a_pos;\nvarying vec3 v_dir;\nvoid main() { gl_Position = a_pos; v_dir = a_pos.xyz; }\n";
+
+/// One stage's published bindings by descriptor index, its `sampler` and
+/// its `cube_samplers`.
+type Bound = (Vec<u8>, Option<u8>, u64);
+
+const NO_SAMPLER: Bound = (Vec::new(), None, 0);
+
+fn bound(sh: &ShcShader) -> Bound {
+    let r = MaliShader::of(sh).expect("a record");
+    assert_eq!(r.cube_layers, 0, "no cube read as layers");
+    (r.samplers.to_vec(), r.sampler, r.cube_samplers)
+}
+
+/// The program through the entry points: whether the new path took it
+/// (both records of one program), and each stage's [`Bound`].
+fn linked(vs_src: &str, fs_src: &str) -> (bool, Bound, Bound) {
+    let vs = compile(SHC_STAGE_VERTEX, vs_src).expect("the vertex shader compiles");
+    let fs = compile(SHC_STAGE_FRAGMENT, fs_src).expect("the fragment shader compiles");
+    let (v, f) = link(vs_src, vs, fs).expect("the program links");
+    let (vr, fr) = (MaliShader::of(&v).expect("a record"), MaliShader::of(&f).expect("a record"));
+    assert_eq!(vr.program, fr.program, "both stages of one path");
+    let out = (vr.program != 0, bound(&v), bound(&f));
+    release(&v);
+    release(&f);
+    out
+}
+
+/// The path's own verdict on the program: `ok` or its refusal.
+fn path_verdict(vs: &str, fs: &str) -> String {
+    use yakogl::shaderc::online::mali::snir::{product, PassError};
+    let _keep = yakogl::shaderc::online::store::begin_keep().expect("no compile holds the keep arena");
+    let mut buf = vec![0u8; 16 << 20];
+    let a = yakogl::shaderc::online::arena::Arena::new(&mut buf);
+    match product::compile_program(product::Sources { vs: vs.as_bytes(), fs: fs.as_bytes(), map: None }, &a) {
+        Ok(_) => String::from("ok"),
+        Err(PassError::Refused { pass, shape }) => format!("{pass}: {shape}"),
+        Err(PassError::Mali(e)) => format!("{e:?}"),
+    }
+}
+
+/// One 2D sampler: index 0 is its binding 0.
+#[test]
+fn a_2d_sampler_is_index_0() {
+    let _one = serial();
+    let fs = "precision mediump float;\nuniform sampler2D u_tex;\nvarying vec2 v_uv;\n\
+              void main() { gl_FragColor = texture2D(u_tex, v_uv); }\n";
+    assert_eq!(linked(UV_VS, fs), (true, NO_SAMPLER, (vec![0], Some(0), 0)));
+}
+
+/// A cube map: index 0, its cube bit set (the draw binds a cube there).
+#[test]
+fn a_cube_sampler_sets_its_cube_bit() {
+    let _one = serial();
+    let fs = "precision mediump float;\nuniform samplerCube u_cube;\nvarying vec3 v_dir;\n\
+              void main() { gl_FragColor = textureCube(u_cube, v_dir); }\n";
+    assert_eq!(linked(DIR_VS, fs), (true, NO_SAMPLER, (vec![0], Some(0), 1)));
+}
+
+/// Two samplers, a cube and a 2D one, after one declared and never read:
+/// the reflection's bindings are 0, 1 and 2, Mesa's indices of the two
+/// read 0 and 1, so index 0 is binding 1 and index 1 binding 2, and only
+/// index 0 is a cube.
+#[test]
+fn two_samplers_after_an_unread_one_skip_its_binding() {
+    let _one = serial();
+    let fs = "precision mediump float;\nuniform sampler2D u_unread;\nuniform samplerCube u_cube;\n\
+              uniform sampler2D u_tex;\nvarying vec3 v_dir;\n\
+              void main() { gl_FragColor = textureCube(u_cube, v_dir) + texture2D(u_tex, v_dir.xy); }\n";
+    assert_eq!(linked(DIR_VS, fs), (true, NO_SAMPLER, (vec![1, 2], Some(1), 1)));
+}
+
+/// An array of samplers (GLSL ES 1.00 indexes it by a constant): element k
+/// is at the array's index plus k in Mesa's numbering and at its binding
+/// plus k in the reflection's; after a sampler read first, both start at 1.
+#[test]
+fn a_sampler_array_takes_one_index_per_element() {
+    let _one = serial();
+    let fs = "precision mediump float;\nuniform sampler2D u_first;\nuniform sampler2D u_s[2];\n\
+              varying vec2 v_uv;\nvoid main() {\n\
+              gl_FragColor = texture2D(u_first, v_uv) + texture2D(u_s[0], v_uv) * texture2D(u_s[1], v_uv);\n}\n";
+    assert_eq!(linked(UV_VS, fs), (true, NO_SAMPLER, (vec![0, 1, 2], Some(0), 0)));
+}
+
+/// Only the second element of an array read: Mesa's index 0, the first
+/// element, is read by nothing (st/mesa binds no texture there,
+/// st_atom_texture.c:118-120), and the draw binds a texture at every index
+/// of the list. The path refuses it by name; the old path takes the
+/// program, its one look-up at index 0 (binding 1).
+#[test]
+fn an_index_no_look_up_reads_leaves_the_program_to_the_old_path() {
+    let _one = serial();
+    let fs = "precision mediump float;\nuniform sampler2D u_s[2];\nvarying vec2 v_uv;\n\
+              void main() { gl_FragColor = texture2D(u_s[1], v_uv); }\n";
+    assert_eq!(
+        path_verdict(UV_VS, fs),
+        "the product's shader NIR program: a descriptor index no look-up reads below one that is read"
+    );
+    assert_eq!(linked(UV_VS, fs), (false, NO_SAMPLER, (vec![1], Some(1), 0)));
+}
+
+/// One sampler uniform declared in both stages and read in both: each
+/// stage has its own tables and numbering (the fragment shader's `u_height`
+/// is binding 1 there). The selection does not take a vertex shader's
+/// look-up yet, so the old path takes the program; read only in the
+/// fragment shader, the path takes it and the vertex shader has no sampler.
+#[test]
+fn a_sampler_declared_in_both_stages_is_each_stage_s_own() {
+    let _one = serial();
+    let fs = "precision mediump float;\nuniform sampler2D u_colour;\nuniform sampler2D u_height;\n\
+              varying vec2 v_uv;\nvoid main() { gl_FragColor = texture2D(u_colour, v_uv) * texture2D(u_height, v_uv); }\n";
+    let read = "attribute vec4 a_pos;\nattribute vec2 a_uv;\nuniform sampler2D u_height;\nvarying vec2 v_uv;\n\
+                void main() { gl_Position = a_pos + texture2D(u_height, a_uv); v_uv = a_uv; }\n";
+    assert_eq!(path_verdict(read, fs), "bi_emit_instr: a texture look-up in a vertex shader");
+    assert_eq!(linked(read, fs), (false, (vec![0], Some(0), 0), (vec![0, 1], Some(0), 0)));
+    let unread = "attribute vec4 a_pos;\nattribute vec2 a_uv;\nuniform sampler2D u_height;\nvarying vec2 v_uv;\n\
+                  void main() { gl_Position = a_pos; v_uv = a_uv; }\n";
+    assert_eq!(linked(unread, fs), (true, NO_SAMPLER, (vec![0, 1], Some(0), 0)));
+}
+
 /* ---- the path's memory, measured -------------------------------------- */
 
 /// The measuring window of the painted stack (tests/mali_locals.rs's

@@ -384,6 +384,20 @@ fn link_stages(vs: &mut Shader, frun: &mut Run, fs: &mut Shader) -> R<opt_varyin
 /// on fresh translations each time (the passes are deterministic, so both
 /// runs reach the same shader before the copy).
 pub fn vertex(sh: &mut Shader, fs: Option<&mut Shader>, variant: Variant, opts: &Options, trace: Trace) -> R<()> {
+    vertex_and_samplers(sh, fs, variant, opts, trace).map(|_| ())
+}
+
+/// [`vertex`], and the sampler uniforms' indices the link gave the stage
+/// ([`lower_samplers::opaque_indices`]): which uniform a look-up's
+/// `texture_index` names, which the product's record maps to the GL
+/// program's sampler bindings (snir/product.rs).
+pub fn vertex_and_samplers(
+    sh: &mut Shader,
+    fs: Option<&mut Shader>,
+    variant: Variant,
+    opts: &Options,
+    trace: Trace,
+) -> R<Bindings> {
     let mut trace = trace;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if sh.stage != Stage::Vertex {
@@ -419,7 +433,8 @@ pub fn vertex(sh: &mut Shader, fs: Option<&mut Shader>, variant: Variant, opts: 
     }
     vs_state_tracker(&mut run, sh, opts.arch)?;
     let layout = vs_driver_create(&mut run, sh)?;
-    vs_compile(&mut run, sh, opts, &layout[..], variant)
+    vs_compile(&mut run, sh, opts, &layout[..], variant)?;
+    Ok(run.samplers)
 }
 
 /// A blend shader as `GENX(pan_blend_create_shader)` builds it
@@ -888,20 +903,32 @@ pub struct FragmentOptions<'o> {
 /// is what the fragment shader loads from. `None`: not known, and a
 /// varying is refused. Both are consumed.
 pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions, trace: Trace) -> R<io_fs::FsInfo> {
-    fragment_and_layout(sh, vs, opts, trace).map(|(info, _)| info)
+    fragment_and_layout(sh, vs, opts, trace).map(|f| f.info)
 }
 
-/// [`fragment`], and the vertex shader's varying layout the fragment shader
-/// loads from (`pan_build_varying_layout_compact`, as [`vertex`] builds it
-/// for its stores), `None` without a vertex shader: the frame's varying
-/// size is the layout's (`generic_size_B`, pan_csf.c:1506-1507), which
-/// the product's record carries (snir/product.rs).
+/// What [`fragment_and_layout`] gives of the program besides the shader.
+pub struct LinkedFragment {
+    /// The shader info [`fragment`] gives.
+    pub info: io_fs::FsInfo,
+    /// The vertex shader's varying layout the fragment shader loads from
+    /// (`pan_build_varying_layout_compact`, as [`vertex`] builds it for its
+    /// stores), `None` without a vertex shader: the frame's varying size is
+    /// the layout's (`generic_size_B`, pan_csf.c:1506-1507), which the
+    /// product's record carries (snir/product.rs).
+    pub layout: Option<[Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS]>,
+    /// The fragment shader's sampler uniforms' indices, as
+    /// [`vertex_and_samplers`] gives the vertex shader's.
+    pub samplers: Bindings,
+}
+
+/// [`fragment`], and what the product's record takes of the program
+/// ([`LinkedFragment`]).
 pub fn fragment_and_layout(
     sh: &mut Shader,
     vs: Option<&mut Shader>,
     opts: &FragmentOptions,
     trace: Trace,
-) -> R<(io_fs::FsInfo, Option<[Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS]>)> {
+) -> R<LinkedFragment> {
     let mut trace = trace;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if sh.stage != Stage::Fragment {
@@ -948,7 +975,7 @@ pub fn fragment_and_layout(
     let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
     let info = fs_driver_create(&mut run, sh)?;
     fs_compile(&mut run, sh, opts, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
-    Ok((info, layout))
+    Ok(LinkedFragment { info, layout, samplers: run.samplers })
 }
 
 /// The link on the fragment shader up to `nir_opt_varyings`:
