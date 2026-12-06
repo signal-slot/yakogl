@@ -3,10 +3,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Draft the i.MX8MP dEQP-GLES3 result from the tree slice records.
 
-Runs imx8mp-gles3-merge.py --check as a subprocess, takes the per-entry totals from its Merge class and prints, to stdout, three headed
-blocks: the result (a board paragraph and a five-column table, for the commit message that adds the slices),
-the ROADMAP stage 4 line (a stage-4 board bullet wrapped at 78 columns) and the text of the status comment for
-GitHub issue #24. It edits no file unless --apply is given. When --check fails (missing entries, reset
+Runs imx8mp-gles3-merge.py --check as a subprocess, takes the per-entry totals from its Merge class and prints, to stdout, two headed
+blocks: the result (a board paragraph and a five-column table, for the commit message that adds the slices)
+and the text of the status comment for GitHub issue #24. It edits no file: no document keeps a copy of the
+result (the slices are the record; tools/cts/slices.py prints it). When --check fails (missing entries, reset
 verdicts, several commits) the drafts are still printed, marked PARTIAL, the problems are named, and the
 exit status is 1.
 
@@ -18,12 +18,7 @@ Other, No result) sums to the mustpass count (see mustpass_counts). They are nam
 never make the drafts PARTIAL: a campaign is complete when every entry has a record with a clean verdict
 (merge --check), whatever its records begin beyond the mustpass list.
 
-  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--root R] [--apply R] [--names] <slice dir>...
-
-After the drafts a block "anchors" names, for ROADMAP.md of the tree R (default:
-this checkout), the current text the draft replaces, found by matching in the file, with its line number
-for reference. --apply R rewrites exactly that text in R. It writes nothing and exits 1 when the anchor is
-missing or matches more than once (or when the drafts are PARTIAL).
+  imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--names] <slice dir>...
 
 --names (opt-in; without it the output is unchanged) adds, after everything else, a block "names": per slice
 directory and per entry the record's verdict counts (Pass, Fail, NotSupported, other) and the cases that are not
@@ -249,32 +244,6 @@ def slice_order(d):
     return (int(m.group(1)) if m else 10 ** 9, name)
 
 
-# (file under the repo root, regex of the current text, what it is). Matched in the file, not by line number.
-# The i.MX8MP line goes where its neighbours' are: ROADMAP.md's stage-4 "On the boards" bullets.
-ANCHORS = [
-    ('ROADMAP.md', re.compile(r'^- i\.MX8MP: not run on the board yet[^\n]*(?:\n  [^\n]*)*', re.M), 'ROADMAP.md stage 4 i.MX8MP bullet'),
-]
-
-
-def find_anchors(root, repl):
-    """[(label, path, text, match-or-None, problem-or-None, replacement)] for the docs under root."""
-    res = []
-    for (rel_path, rx, label), new in zip(ANCHORS, repl):
-        path = os.path.join(root, rel_path)
-        try:
-            text = open(path, encoding='utf-8', newline='').read()
-        except OSError as e:
-            res.append((label, rel_path, None, None, 'cannot read %s: %s' % (path, e.strerror), new))
-            continue
-        ms = list(rx.finditer(text))
-        if len(ms) != 1:
-            res.append((label, rel_path, text, None, 'anchor %s in %s: %s' % (
-                'missing' if not ms else 'matches %d times' % len(ms), rel_path, rx.pattern), new))
-        else:
-            res.append((label, rel_path, text, ms[0], None, new))
-    return res
-
-
 def and_join(span):
     """'13-15, 51-132' as '13-15 and 51-132', '1, 5, 9' as '1, 5 and 9'."""
     parts = span.split(', ')
@@ -386,8 +355,6 @@ def main():
     ap.add_argument('--table', default=os.path.join(HERE, 'imx8mp-gles3-tree.txt'))
     ap.add_argument('--mustpass', default=os.path.join(HERE, 'gles3-mustpass.txt'))
     ap.add_argument('--date', default=datetime.date.today().isoformat(), help='date of the drafts (default: today)')
-    ap.add_argument('--root', default=os.path.dirname(os.path.dirname(HERE)), help='tree whose docs the anchors are read from')
-    ap.add_argument('--apply', metavar='ROOT', help='rewrite the anchored lines in the tree ROOT (all or nothing)')
     ap.add_argument('--names', action='store_true',
                     help='after the default output, per slice and entry the verdict counts and the cases that are not Pass')
     ap.add_argument('dirs', nargs='+', help='slice record directories (tools/cts/log/*-imx8mp-gles3-*/)')
@@ -418,7 +385,6 @@ def main():
         if c and not any(c[:8] == x[:8] for x in commits):
             commits.append(c)
     full = [expand(c) for c in commits]
-    short_txt = ' and '.join('`%s`' % c[:8] for c in full) or 'an unnamed commit'
     full_txt = ' and '.join('`%s`' % c for c in full) or 'an unnamed commit'
     results_commit = ' and '.join('`%s` (`%s`; origin/main' % (c[:8], c) for c in full[:1])
     if len(full) > 1:
@@ -457,7 +423,6 @@ def main():
     if refused and not bad_verdict:
         reset_txt += '; refused, not a reset or hang and not counted: %s' % '; '.join(
             'e%d%s' % (e, ' (%s)' % c if c else '') for e, (_, c) in sorted(refused.items()))
-    ev_roadmap = '%d resets or hangs' % n_ev if n_ev else '0 resets'
     five = tuple(n(x) for x in (npass, nfail, nns, nother, nnone))
 
     # The board each slice was measured on. Verdin only: every draft is as before. All Armadillo-X2: each draft
@@ -509,20 +474,6 @@ def main():
     results_txt += '\n' + '\n'.join(wrap('- ' + b, indent='  ') for b in bullets)
     print(results_txt)
     print()
-    print('--- ROADMAP.md (stage 4, i.MX8MP line) ---')
-    # As the AM62P and Pi 4 bullets: "<board>: the whole tree (...) at `sha` (date): N cases, a pass /
-    # b fail / c NotSupported / d other / e without a result", wrapped at 78 columns, 2-space continuation.
-    if miss[0]:
-        scope = '%d of the tree\'s %d entries (`tools/cts/imx8mp-gles3-tree.txt`; no record: %s)' % (
-            run_n, n_entries, miss[2])
-    else:
-        scope = 'the whole tree (%d entries, `tools/cts/imx8mp-gles3-tree.txt`)' % n_entries
-    roadmap_txt = wrap('- i.MX8MP: %s%s%s at %s (%s): %s cases, %s pass / %s fail / %s NotSupported / %s other / '
-                       '%s without a result, %s (#24).' % (
-                           partial, scope, board_en, short_txt, args.date, n(mp), *five,
-                           'reset verdicts not clean' if bad_verdict else ev_roadmap), width=78, indent='  ')
-    print(roadmap_txt)
-    print()
     print('--- GitHub issue #24 comment ---')
     print('%s**i.MX8MP dEQP-GLES3, %s**' % (partial, args.date))
     print()
@@ -550,37 +501,6 @@ def main():
     left.append('triage of the not-pass groups into issues (`tools/cts/slices.py state --board imx8mp,x2 --set gles3 --cases`)')
     print('- Remains: %s.' % '; '.join(left))
 
-    repl = [roadmap_txt]
-    anchors = find_anchors(args.apply or args.root, repl)
-    print()
-    print('--- anchors (the current text each draft replaces, matched in the file; tree %s) ---' % (args.apply or args.root))
-    for label, path, text, m, prob, new in anchors:
-        if prob:
-            print('%s: %s' % (label, prob))
-            continue
-        line = text.count('\n', 0, m.start()) + 1
-        print('%s: %s line %d, replaces' % (label, path, line))
-        for l in m.group(0).split('\n'):
-            print('  - %s' % l)
-        print('  with the %s draft above' % path.rsplit('/', 1)[-1])
-    if args.apply:
-        bad = [a[4] for a in anchors if a[4]]
-        if not ok:
-            bad.append('the drafts are PARTIAL')
-        if bad:
-            print('--apply: refused, nothing written: %s' % '; '.join(bad))
-            print_names(args)
-            return 1
-        texts = {}
-        for label, path, text, m, prob, new in anchors:
-            texts.setdefault(path, []).append((m.start(), m.end(), new))
-        for path, edits in texts.items():
-            text = [a[2] for a in anchors if a[1] == path][0]
-            for start, end, new in sorted(edits, reverse=True):   # from the end: earlier offsets stay valid
-                text = text[:start] + new + text[end:]
-            with open(os.path.join(args.apply, path), 'w', encoding='utf-8', newline='') as f:
-                f.write(text)
-        print('--apply: rewrote %s' % ', '.join(texts))
     print_names(args)
     return 0 if ok else 1
 
