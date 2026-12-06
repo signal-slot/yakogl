@@ -74,8 +74,16 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         owns_op(m, op)?;
         /* what owns_op lets through makes a float, an int or a bool value
          * or none; an int or a bool has no 16-bit form on panfrost
-         * (from_ir/int_bool.rs) */
-        if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. }) && !int_or_bool(m, ValueId(i as u32)) {
+         * (from_ir/int_bool.rs). A bool made of floats is not exempt:
+         * lower_precision lowers a bool expression ("so that it will do
+         * comparisons as 16-bit", lower_precision.cpp:156-169), its float
+         * sources become f2fmp (:728-733, f2b :797-806), and the front
+         * end records that tree's class on the bool (lower.rs
+         * `instr_prec`) */
+        let of_floats = matches!(op, Op::Alu(AluOp::F2b | AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, _));
+        if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. })
+            && (of_floats || !int_or_bool(m, ValueId(i as u32)))
+        {
             match m.prec_of(ValueId(i as u32)) {
                 Prec::High => {}
                 Prec::Unknown => return out("a value of unknown precision (Prec::Unknown)"),
@@ -110,6 +118,9 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     if mediump_full_width_call(m) {
         return out("a pow, asin or acos call of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
     }
+    if mediump_compare(m) {
+        return out("a compare or bool() of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
+    }
     if m.uses_discard {
         return out("discard");
     }
@@ -141,17 +152,42 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
 /// beside a highp argument (a call Mesa keeps at 32 bits), as it cannot
 /// tell a constant Mesa folds from a highp value. M3b's work (item C).
 fn mediump_full_width_call(m: &Module<'_>) -> bool {
-    let mediump_input = |v: ValueId| match m.def(v) {
-        Some(&Op::LoadInput { slot, .. }) => m.inputs.iter().any(|d| d.slot() == slot && d.prec != Prec::High),
-        _ => false,
-    };
     (0..m.instrs.len()).any(|i| match m.origin_of(ValueId(i as u32)) {
         Some(Origin::Builtin { id, args }) => {
             matches!(crate::shaderc::online::builtin_call::builtin_name(id), Some("pow" | "asin" | "acos"))
-                && m.origin_args_of(args).iter().any(|a| mediump_input(a.val))
+                && m.origin_args_of(args).iter().any(|a| mediump_input(m, a.val))
         }
         _ => false,
     })
+}
+
+/// Whether a float compare or a float's `bool()` reads a mediump or lowp
+/// input.
+///
+/// `lower_precision` lowers a bool expression whose sources are mediump
+/// ("so that it will do comparisons as 16-bit", lower_precision.cpp
+/// :156-169): its float sources become `f2fmp` at the `ssa` point
+/// (:728-733; `f2b` is `f162b`, :797-806). The front end records such a
+/// bool with its tree's class, and "a mediump value" refuses a Medium one;
+/// but an argument of a bool constructor records High (`bvec4(in0, b)`
+/// with a mediump `in0`, pair `deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs`,
+/// where Mesa lowers `f2b(in0)`). As [`mediump_full_width_call`], the
+/// guard takes any such read, also beside a highp operand.
+fn mediump_compare(m: &Module<'_>) -> bool {
+    m.instrs.iter().any(|op| match *op {
+        Op::Alu(a @ (AluOp::F2b | AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne), s) => {
+            s[..a.arity()].iter().any(|x| mediump_input(m, x.val))
+        }
+        _ => false,
+    })
+}
+
+/// The value `v` is a read of an input declared mediump or lowp.
+fn mediump_input(m: &Module<'_>, v: ValueId) -> bool {
+    match m.def(v) {
+        Some(&Op::LoadInput { slot, .. }) => m.inputs.iter().any(|d| d.slot() == slot && d.prec != Prec::High),
+        _ => false,
+    }
 }
 
 /// The conditions of section 1 on one instruction.
