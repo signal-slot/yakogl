@@ -425,6 +425,11 @@ def test_sessions(tmp):
     code, sess, ev = drive(fake, cmds, tmp, wait=30, tail=0.2)
     check("a prompt it cannot read: Ctrl-C and boot blind, exit 7, no command",
           code == 7 and fake.lines == ["boot"] and "blind" in sess.verdict, (code, fake.lines, sess.verdict))
+    # The blind `boot` is answered before the session ends. A session that
+    # closed right after the CR left the console's bytes unread, so the close
+    # was a RST that could reach the fake (or a bridge) before it ran the line.
+    check("a prompt it cannot read: the kernel line was read before the session ended",
+          b"Starting kernel" in sess.since and sess.verdict.endswith("the kernel started"), sess.verdict)
 
     fake = FakeX2(prompt="Armadillo => ")
     code, sess, ev = drive(fake, cmds[:2], tmp, wait=30, tail=0.2)

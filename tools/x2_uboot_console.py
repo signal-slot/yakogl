@@ -80,6 +80,9 @@ SIGTERM, an error of the tool): Ctrl-C drops what is on the line, then
 the autoboot line came, no kernel started and no prompt was recognised, the
 board may sit at a prompt this tool cannot read: Ctrl-C and `boot` are typed
 blind then as well (at a Linux login that is a wrong user name, no more).
+After every `boot`, blind or not, the tool reads the console until the kernel
+line comes (or KERNEL_BOUND, for a board that does not answer): the session
+never ends with the board's answer to its last line unread.
 The tool never sends a CR of its own: at U-Boot's prompt an empty line
 repeats the last command.
 
@@ -99,7 +102,9 @@ directory is not usable. 4 the console is busy or unreachable. 5 no prompt:
 the board booted on its own, or no boot came within --wait; nothing was
 typed. 6 a command did not run (the echo or its prompt); `boot` was typed.
 7 the end did not show: no kernel line after `boot`, or the image did not
-come back. 8 the session ran but the record could not be redacted.
+come back; or no prompt was recognised and `boot` was typed blind (the
+verdict says whether the kernel started then). 8 the session ran but the
+record could not be redacted.
 """
 import importlib.util
 import os
@@ -541,6 +546,17 @@ class Session:
         except (_Closed, _Stop, OSError):
             return False
 
+    def watch_kernel(self, bound):
+        """After `boot` or `go`: read the console until the kernel line, then
+        the tail. True when the kernel line came within `bound` s."""
+        try:
+            back = self.until(lambda: KERNEL_RX.search(self.since), bound)
+            if back:
+                self.until(lambda: False, self.tail)
+        except _Stop:
+            back = None
+        return bool(back)
+
     def run(self):
         try:
             return self._run()
@@ -555,7 +571,12 @@ class Session:
         code, why = 0, None
         try:
             if not self.stop_autoboot():
-                return 7 if self.left else 5
+                if not self.left:
+                    return 5
+                # `boot` went out blind: its answer is read like any other's
+                back = self.watch_kernel(KERNEL_BOUND)
+                self.verdict += ", the kernel started" if back else ", no kernel line"
+                return 7
             if not self.run_commands():
                 code, why = 6, "a command did not run"
             elif self.start:
@@ -576,12 +597,7 @@ class Session:
             self.verdict = "%s; boot could not be typed" % (why or "the session ended")
             return 7
         started = self.start and code == 0
-        try:
-            back = self.until(lambda: KERNEL_RX.search(self.since), self.run_bound if started else KERNEL_BOUND)
-            if back:
-                self.until(lambda: False, self.tail)
-        except _Stop:
-            back = None
+        back = self.watch_kernel(self.run_bound if started else KERNEL_BOUND)
         if code:
             self.verdict = "%s; boot typed, %s" % (why, "the kernel started" if back else "no kernel line")
         elif started:
