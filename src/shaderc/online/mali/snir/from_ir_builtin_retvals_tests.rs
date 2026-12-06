@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The built-in calls whose `<name>_retval` GLSL keeps
-//! (from_ir/builtin_retvals.rs) against Mesa's own NIR, and the shapes it
-//! refuses by name.
+//! (from_ir/builtin_retvals.rs), the locals grafted into a built-in's
+//! body, and atan's bodies (builtins/atan.rs) against Mesa's own NIR, and
+//! the shapes refused by name.
 //!
 //! Each case's `mesa` text is what Mesa 26.2.1 printed for the case's
 //! stage at the translation's checkpoint, drawn on the drm-shim with
@@ -819,6 +820,247 @@ const CASES: &[Case] = &[
     32x4  %8 = fpow %5, %7
                @store_deref (%0, %8) (wrmask=xyzw, access=none)
                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* atan of a float and atan(y, x) of vectors at 32 bits: nir_atan and nir_atan2's instructions (builtins/atan.rs) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision highp float; varying vec4 v; uniform vec4 u; void main() { gl_FragColor = vec4(atan(v.x), atan(v.yz, u.xy), 1.0); }",
+        mesa: r#"impl main {
+    block b0:    // preds:
+    32x4    %0 = undefined
+    32      %1 = load_const (0x3f800000 = 1.000000 = 1065353216)
+    32      %2 = mov %1 (0x3f800000)
+    32x4    %3 = mov %2.xxxx
+    32x4    %4 = vec4 %0.x, %0.y, %0.z, %3.w
+    32      %5 = deref_var &v (shader_in highp vec4)
+    32x4    %6 = @load_deref (%5) (access=none)
+    32      %7 = mov %6.x
+    32      %8 = fabs %7
+    32      %9 = load_const (0x3f800000 = 1.000000)
+    1      %10 = fge %9 (1.000000), %8
+    32     %11 = frcp %7
+    32     %12 = bcsel %10, %7, %11
+    32     %13 = fmul %12, %12
+    32     %14 = load_const (0xbc46c6a5 = -0.012132)
+    32     %15 = load_const (0x3d5be101 = 0.053681)
+    32     %16 = ffma_weak %14 (-0.012132), %13, %15 (0.053681)
+    32     %17 = load_const (0xbdf0555d = -0.117350)
+    32     %18 = ffma_weak %16, %13, %17 (-0.117350)
+    32     %19 = load_const (0x3e468bc1 = 0.193892)
+    32     %20 = ffma_weak %18, %13, %19 (0.193892)
+    32     %21 = load_const (0xbeaa5476 = -0.332676)
+    32     %22 = ffma_weak %20, %13, %21 (-0.332676)
+    32     %23 = load_const (0x3f7ffea5 = 0.999979)
+    32     %24 = ffma_weak %22, %13, %23 (0.999979)
+    32     %25 = load_const (0xbfc90fdb = -1.570796)
+    32     %26 = load_const (0x00000000 = 0.000000)
+    32     %27 = bcsel %10, %26 (0x0), %25 (0xbfc90fdb)
+    32     %28 = fabs %12
+    32     %29 = ffma_weak %28, %24, %27
+    32     %30 = load_const (0x80000000 = -2147483648 = 2147483648)
+    32     %31 = load_const (0x7fffffff = 2147483647)
+    32     %32 = iand %7, %30 (0x80000000)
+    32     %33 = iand %29, %31 (0x7fffffff)
+    32     %34 = ior %33, %32
+    32x4   %35 = mov %34.xxxx
+    32x4   %36 = vec4 %35.x, %4.y, %4.z, %4.w
+    32     %37 = deref_var &v (shader_in highp vec4)
+    32x4   %38 = @load_deref (%37) (access=none)
+    32x2   %39 = mov %38.yz
+    32     %40 = deref_var &u (uniform highp vec4)
+    32x4   %41 = @load_deref (%40) (access=none)
+    32x2   %42 = mov %41.xy
+    32     %43 = load_const (0x00000000 = 0.000000)
+    32     %44 = load_const (0x3f800000 = 1.000000 = 1065353216)
+    1x2    %45 = fge %43 (0.000000).xx, %42 // preserve:inf
+    32x2   %46 = fabs %42 // preserve:sz,inf
+    32x2   %47 = bcsel %45, %46, %39
+    32x2   %48 = fabs %42 // preserve:sz,inf
+    32x2   %49 = bcsel %45, %39, %48
+    32     %50 = load_const (0x3e800000 = 0.250000)
+    32x2   %51 = fabs %49 // preserve:sz,inf
+    32     %52 = load_const (0x5d5e0b6b = 1.000000e+18)
+    1x2    %53 = fge %51, %52 (1.000000e+18).xx // preserve:inf
+    32x2   %54 = bcsel %53, %50 (0x3e800000).xx, %44 (0x3f800000).xx
+    32x2   %55 = fmul %49, %54 // preserve:sz,inf
+    32x2   %56 = frcp %55 // preserve:sz,inf
+    32x2   %57 = fabs %56 // preserve:sz,inf
+    32x2   %58 = fmul %47, %54 // preserve:sz,inf
+    32x2   %59 = fabs %58 // preserve:sz,inf
+    32x2   %60 = fmul %59, %57 // preserve:sz,inf
+    32x2   %61 = fabs %39 // preserve:sz,inf
+    32x2   %62 = fabs %42 // preserve:sz,inf
+    1x2    %63 = feq %62, %61 // preserve:inf
+    32x2   %64 = bcsel %63, %44 (0x3f800000).xx, %60
+    32x2   %65 = fabs %64 // preserve:sz,inf
+    32     %66 = load_const (0x3f800000 = 1.000000)
+    1x2    %67 = fge %66 (1.000000).xx, %65 // preserve:inf
+    32x2   %68 = frcp %64 // preserve:sz,inf
+    32x2   %69 = bcsel %67, %64, %68
+    32x2   %70 = fmul %69, %69 // preserve:sz,inf
+    32     %71 = load_const (0xbc46c6a5 = -0.012132)
+    32     %72 = load_const (0x3d5be101 = 0.053681)
+    32x2   %73 = ffma_weak %71 (-0.012132).xx, %70, %72 (0.053681).xx // preserve:sz,inf
+    32     %74 = load_const (0xbdf0555d = -0.117350)
+    32x2   %75 = ffma_weak %73, %70, %74 (-0.117350).xx // preserve:sz,inf
+    32     %76 = load_const (0x3e468bc1 = 0.193892)
+    32x2   %77 = ffma_weak %75, %70, %76 (0.193892).xx // preserve:sz,inf
+    32     %78 = load_const (0xbeaa5476 = -0.332676)
+    32x2   %79 = ffma_weak %77, %70, %78 (-0.332676).xx // preserve:sz,inf
+    32     %80 = load_const (0x3f7ffea5 = 0.999979)
+    32x2   %81 = ffma_weak %79, %70, %80 (0.999979).xx // preserve:sz,inf
+    32     %82 = load_const (0xbfc90fdb = -1.570796)
+    32     %83 = load_const (0x00000000 = 0.000000)
+    32x2   %84 = bcsel %67, %83 (0x0).xx, %82 (0xbfc90fdb).xx
+    32x2   %85 = fabs %69 // preserve:sz,inf
+    32x2   %86 = ffma_weak %85, %81, %84 // preserve:sz,inf
+    32     %87 = load_const (0x80000000 = -2147483648 = 2147483648)
+    32     %88 = load_const (0x7fffffff = 2147483647)
+    32x2   %89 = iand %64, %87 (0x80000000).xx
+    32x2   %90 = iand %86, %88 (0x7fffffff).xx
+    32x2   %91 = ior %90, %89
+    32x2   %92 = b2f32 %45 // preserve:sz
+    32     %93 = load_const (0x3fc90fdb = 1.570796)
+    32x2   %94 = ffma_weak %92, %93 (1.570796).xx, %91 // preserve:sz,inf
+    32x2   %95 = fneg %94 // preserve:sz,inf
+    32x2   %96 = fmin %39, %56 // preserve:sz,inf
+    1x2    %97 = flt %96, %43 (0.000000).xx // preserve:inf
+    32x2   %98 = bcsel %97, %95, %94
+    32x4   %99 = mov %98.xxyx
+    32x4  %100 = vec4 %36.x, %99.y, %99.z, %36.w
+    32    %101 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %102 = mov %100
+                 @store_deref (%101, %102) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* the same lowered to 16 bits: fp16 constants, 16384 for `huge`, 16-bit sign masks */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision mediump float; varying vec4 v; uniform vec4 u; void main() { gl_FragColor = vec4(atan(v.xyz * u.w), atan(u.x, v.w)); }",
+        mesa: r#"impl main {
+    block b0:    // preds:
+    16x4    %0 = undefined
+    32      %1 = deref_var &v (shader_in mediump vec4)
+    32x4    %2 = @load_deref (%1) (access=none)
+    16x4    %3 = f2fmp %2
+    16x3    %4 = mov %3.xyz
+    32      %5 = deref_var &u (uniform mediump f16vec4)
+    16x4    %6 = @load_deref (%5) (access=none)
+    16      %7 = mov %6.w
+    16x3    %8 = fmul %4, %7.xxx
+    32x3    %9 = f2f32 %8
+    16x3   %10 = f2fmp %9
+    16x3   %11 = fabs %10
+    16     %12 = load_const (0x3c00 = 1.000000)
+    1x3    %13 = fge %12 (1.000000).xxx, %11
+    16x3   %14 = frcp %10
+    16x3   %15 = bcsel %13, %10, %14
+    16x3   %16 = fmul %15, %15
+    16     %17 = load_const (0xa236 = -0.012131)
+    16     %18 = load_const (0x2adf = 0.053680)
+    16x3   %19 = ffma_weak %17 (-0.012131).xxx, %16, %18 (0.053680).xxx
+    16     %20 = load_const (0xaf83 = -0.117371)
+    16x3   %21 = ffma_weak %19, %16, %20 (-0.117371).xxx
+    16     %22 = load_const (0x3234 = 0.193848)
+    16x3   %23 = ffma_weak %21, %16, %22 (0.193848).xxx
+    16     %24 = load_const (0xb553 = -0.332764)
+    16x3   %25 = ffma_weak %23, %16, %24 (-0.332764).xxx
+    16     %26 = load_const (0x3c00 = 1.000000)
+    16x3   %27 = ffma_weak %25, %16, %26 (1.000000).xxx
+    16     %28 = load_const (0xbe48 = -1.570312)
+    16     %29 = load_const (0x0000 = 0.000000)
+    16x3   %30 = bcsel %13, %29 (0x0).xxx, %28 (0xbe48).xxx
+    16x3   %31 = fabs %15
+    16x3   %32 = ffma_weak %31, %27, %30
+    16     %33 = load_const (0x8000 = -32768 = 32768)
+    16     %34 = load_const (0x7fff = 32767)
+    16x3   %35 = iand %10, %33 (0x8000).xxx
+    16x3   %36 = iand %32, %34 (0x7fff).xxx
+    16x3   %37 = ior %36, %35
+    16x4   %38 = mov %37.xyzx
+    16x4   %39 = vec4 %38.x, %38.y, %38.z, %0.w
+    32     %40 = deref_var &u (uniform mediump f16vec4)
+    16x4   %41 = @load_deref (%40) (access=none)
+    16     %42 = mov %41.x
+    32     %43 = f2f32 %42
+    16     %44 = f2fmp %43
+    32     %45 = deref_var &v (shader_in mediump vec4)
+    32x4   %46 = @load_deref (%45) (access=none)
+    16x4   %47 = f2fmp %46
+    16     %48 = mov %47.w
+    32     %49 = f2f32 %48
+    16     %50 = f2fmp %49
+    16     %51 = load_const (0x0000 = 0.000000)
+    16     %52 = load_const (0x3c00 = 1.000000 = 15360)
+    1      %53 = fge %51 (0.000000), %50 // preserve:inf
+    16     %54 = fabs %50 // preserve:sz,inf
+    16     %55 = bcsel %53, %54, %44
+    16     %56 = fabs %50 // preserve:sz,inf
+    16     %57 = bcsel %53, %44, %56
+    16     %58 = load_const (0x3400 = 0.250000)
+    16     %59 = fabs %57 // preserve:sz,inf
+    16     %60 = load_const (0x7400 = 16384.000000)
+    1      %61 = fge %59, %60 (16384.000000) // preserve:inf
+    16     %62 = bcsel %61, %58 (0x3400), %52 (0x3c00)
+    16     %63 = fmul %57, %62 // preserve:sz,inf
+    16     %64 = frcp %63 // preserve:sz,inf
+    16     %65 = fabs %64 // preserve:sz,inf
+    16     %66 = fmul %55, %62 // preserve:sz,inf
+    16     %67 = fabs %66 // preserve:sz,inf
+    16     %68 = fmul %67, %65 // preserve:sz,inf
+    16     %69 = fabs %44 // preserve:sz,inf
+    16     %70 = fabs %50 // preserve:sz,inf
+    1      %71 = feq %70, %69 // preserve:inf
+    16     %72 = bcsel %71, %52 (0x3c00), %68
+    16     %73 = fabs %72 // preserve:sz,inf
+    16     %74 = load_const (0x3c00 = 1.000000)
+    1      %75 = fge %74 (1.000000), %73 // preserve:inf
+    16     %76 = frcp %72 // preserve:sz,inf
+    16     %77 = bcsel %75, %72, %76
+    16     %78 = fmul %77, %77 // preserve:sz,inf
+    16     %79 = load_const (0xa236 = -0.012131)
+    16     %80 = load_const (0x2adf = 0.053680)
+    16     %81 = ffma_weak %79 (-0.012131), %78, %80 (0.053680) // preserve:sz,inf
+    16     %82 = load_const (0xaf83 = -0.117371)
+    16     %83 = ffma_weak %81, %78, %82 (-0.117371) // preserve:sz,inf
+    16     %84 = load_const (0x3234 = 0.193848)
+    16     %85 = ffma_weak %83, %78, %84 (0.193848) // preserve:sz,inf
+    16     %86 = load_const (0xb553 = -0.332764)
+    16     %87 = ffma_weak %85, %78, %86 (-0.332764) // preserve:sz,inf
+    16     %88 = load_const (0x3c00 = 1.000000)
+    16     %89 = ffma_weak %87, %78, %88 (1.000000) // preserve:sz,inf
+    16     %90 = load_const (0xbe48 = -1.570312)
+    16     %91 = load_const (0x0000 = 0.000000)
+    16     %92 = bcsel %75, %91 (0x0), %90 (0xbe48)
+    16     %93 = fabs %77 // preserve:sz,inf
+    16     %94 = ffma_weak %93, %89, %92 // preserve:sz,inf
+    16     %95 = load_const (0x8000 = -32768 = 32768)
+    16     %96 = load_const (0x7fff = 32767)
+    16     %97 = iand %72, %95 (0x8000)
+    16     %98 = iand %94, %96 (0x7fff)
+    16     %99 = ior %98, %97
+    16    %100 = b2f16 %53 // preserve:sz
+    16    %101 = load_const (0x3e48 = 1.570312)
+    16    %102 = ffma_weak %100, %101 (1.570312), %99 // preserve:sz,inf
+    16    %103 = fneg %102 // preserve:sz,inf
+    16    %104 = fmin %44, %64 // preserve:sz,inf
+    1     %105 = flt %104, %51 (0.000000) // preserve:inf
+    16    %106 = bcsel %105, %103, %102
+    16x4  %107 = mov %106.xxxx
+    16x4  %108 = vec4 %39.x, %39.y, %39.z, %107.w
+    32    %109 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %110 = mov %108
+    32x4  %111 = f2f32 %110
+                 @store_deref (%109, %111) (wrmask=xyzw, access=none)
+                 // succs: b1
     block b1:
 }
 "#,

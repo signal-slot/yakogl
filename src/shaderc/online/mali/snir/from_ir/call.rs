@@ -44,7 +44,7 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
 /// takes the overloads).
-const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp"];
+const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp", "atan"];
 
 /// The module has its origin table, and no call to a built-in whose Mesa
 /// body the translation does not build, refused by the built-in's name:
@@ -534,5 +534,22 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
 
     fn lowered(&self) -> bool {
         self.t.medium(ValueId(self.c.r))
+    }
+
+    fn imm_nir(&mut self, x: f64) -> Result<builtins::Val, PassError> {
+        /* nir_const_value_for_float: the double as a float, then to half
+         * for 16 bits (nir.c) */
+        let mut value = [u64::from((x as f32).to_bits())];
+        let bits = self.bits();
+        if bits == 16 {
+            Tx::half_constant(&mut value);
+        }
+        let def = self.t.b.load_const(bits, &value)?;
+        Ok(builtins::Val { src: AluSrc::from(def), width: 1 })
+    }
+
+    fn imm_int(&mut self, x: u64) -> Result<builtins::Val, PassError> {
+        let def = self.t.b.load_const(self.bits(), &[x])?;
+        Ok(builtins::Val { src: AluSrc::from(def), width: 1 })
     }
 }

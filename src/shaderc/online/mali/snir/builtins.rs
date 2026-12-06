@@ -51,6 +51,8 @@
 
 use super::{fp, AluSrc, DefId, NirOp, PassError, VarId};
 
+mod atan;
+
 /// The body built for a call.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Body {
@@ -76,6 +78,12 @@ pub(super) enum Body {
     /// `clamp(x, minVal, maxVal)` of bounds that are no constants:
     /// `min(max(x, minVal), maxVal)`.
     ClampMinMax,
+    /// `atan(y_over_x)`: `ir_unop_atan` (:6656), glsl_to_nir's `nir_atan`
+    /// (glsl_to_nir.cpp:2370-2371; builtins/atan.rs).
+    Atan,
+    /// `atan(y, x)`: `ir_binop_atan2` (builtin_functions.cpp:6867-6871),
+    /// glsl_to_nir's `nir_atan2` (glsl_to_nir.cpp:2568-2569).
+    Atan2,
 }
 
 /// What [`plan`] reads of one argument.
@@ -146,6 +154,8 @@ pub(super) fn plan(name: &str, width: u8, args: &[Arg], scaled: bool) -> Result<
                 }
             }
         }
+        ("atan", [x]) if x.width == width => Body::Atan,
+        ("atan", [y, x]) if y.width == width && x.width == width => Body::Atan2,
         _ => return Err("a call to a built-in of an overload whose Mesa body is not translated"),
     };
     Ok(body)
@@ -195,6 +205,19 @@ pub(super) trait Site {
     /// The body is `lower_precision`'s lowered copy (from_ir/precision.rs):
     /// its values are 16-bit.
     fn lowered(&self) -> bool;
+    /// A constant of a NIR helper, `nir_imm_floatN_t(b, x, bits)`: a
+    /// `load_const` here, of the body's bit size ([`Site::bits`]).
+    fn imm_nir(&mut self, x: f64) -> Result<Val, PassError>;
+    /// `nir_imm_intN_t(b, x, bits)`, the same.
+    fn imm_int(&mut self, x: u64) -> Result<Val, PassError>;
+    /// The bit size of the body's floats: 16 for a lowered body, else 32.
+    fn bits(&self) -> u8 {
+        if self.lowered() {
+            16
+        } else {
+            32
+        }
+    }
 }
 
 /// An operation of glsl_to_nir: its width the widest operand's, a float
@@ -283,6 +306,15 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
             let m = op(s, NirOp::Fmax, MINMAX, &[x, lo])?;
             let hi = s.param(2)?;
             op(s, NirOp::Fmin, MINMAX, &[m, hi])
+        }
+        /* one evaluation of each operand (glsl_to_nir's srcs), fast math */
+        Body::Atan => {
+            let x = s.param(0)?;
+            atan::atan(s, x, 0)
+        }
+        Body::Atan2 => {
+            let (y, x) = (s.param(0)?, s.param(1)?);
+            atan::atan2(s, y, x, 0)
         }
         Body::Smoothstep => {
             /* `t` is of x's type, the call's */
