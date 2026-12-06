@@ -211,6 +211,9 @@ pub(super) fn dropped(
             }
             chain[i] = Chain::Dead;
             drop_tree(m, uses, chain, &cond[..], src.val);
+            /* its reads of a 16-bit variable at 32 bits leave their
+             * `lowerp` statements ([`Tx::dead_lowerp`]) */
+            mark_wide_reads(m, src.val, chain, 0);
         }
     }
     Ok(())
@@ -268,6 +271,30 @@ fn rvalue(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
         Some(Op::LoadLocal { .. }) => true,
         Some(&Op::Alu(a, s)) => s[..a.arity()].iter().all(|x| rvalue(m, x.val, depth + 1)),
         _ => false,
+    }
+}
+
+/// Marks [`Chain::DeadLowerp`] each read in the tree `v` of a 16-bit
+/// variable (a mediump local or constructor temporary, or a mediump float
+/// uniform) by a 32-bit operation: lower_variables_visitor's `lowerp` of
+/// that read (lower_precision.cpp:1257-1290).
+fn mark_wide_reads(m: &Module<'_>, v: ValueId, chain: &mut [Chain], depth: u32) {
+    let Some(&Op::Alu(a, s)) = m.def(v) else { return };
+    if depth > 64 {
+        return;
+    }
+    for x in &s[..a.arity()] {
+        let half = match m.def(x.val) {
+            Some(&Op::LoadLocal { local, index: None, .. }) => m.local_prec_of(local) == Prec::Medium,
+            Some(Op::LoadUniform { .. }) => mediump_var(m, x.val),
+            _ => false,
+        };
+        if half && m.prec_of(v) != Prec::Medium {
+            if let Some(c) = chain.get_mut(x.val.0 as usize) {
+                *c = Chain::DeadLowerp;
+            }
+        }
+        mark_wide_reads(m, x.val, chain, depth + 1);
     }
 }
 
@@ -586,6 +613,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// takes a lone dereference too, :349-371), else highp.
     pub(super) fn unread_init(&mut self, v: ValueId) -> Result<(), PassError> {
         let m = self.m;
+
         let Some(&Op::StoreLocal { local, src, .. }) = m.def(v) else {
             return Err(shape("a local's initializer that is no store"));
         };

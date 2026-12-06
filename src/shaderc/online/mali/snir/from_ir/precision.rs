@@ -251,7 +251,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             && self.vals.get(x.0 as usize).is_some_and(|w| w.def == s.def)
             && !self.first[x.0 as usize].is_none()
         {
-            let wide = self.lowerp(self.first[x.0 as usize], s.def)?;
+            let wide = self.lowerp(self.first[x.0 as usize], s.def, true)?;
             return Ok(AluSrc { def: wide, swizzle: s.swizzle });
         }
         let at = self.after_operand(x, s.def);
@@ -326,7 +326,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         {
             return Ok(None);
         }
-        let def = self.lowerp(self.made_since(mark), val.def)?;
+        let def = self.lowerp(self.made_since(mark), val.def, true)?;
         Ok(Some(Val { def, swz: val.swz }))
     }
 
@@ -336,7 +336,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// into it, and the temporary's read where the variable's read was.
     /// The builder goes on where it was, or after that read when it was
     /// right after the variable's read.
-    fn lowerp(&mut self, first: InstrId, def: DefId) -> Result<DefId, PassError> {
+    /// With `read` false the temporary is not read (a dead assignment's,
+    /// [`Tx::dead_lowerp`]): its def is the store's value.
+    fn lowerp(&mut self, first: InstrId, def: DefId, read: bool) -> Result<DefId, PassError> {
         let comps = self.b.sh.def(def).comps;
         let tmp = self.var(mode::FUNCTION_TEMP, comps, 1, 0, 0, -1, "lowerp")?;
         let last = self.b.sh.def_instr(def);
@@ -369,6 +371,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let read_at = if before.is_none() || before == start { Cursor::AfterInstr(store) } else { Cursor::AfterInstr(before) };
         self.last_store = store;
         let follows = was == Cursor::AfterInstr(last);
+        if !read {
+            if follows {
+                self.b.cursor = read_at;
+            }
+            return Ok(def);
+        }
         let (out, end) = self.at(read_at, |t| {
             let d = t.b.deref_var(tmp)?;
             t.load_deref(d, comps)
@@ -377,6 +385,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.b.cursor = Cursor::AfterInstr(end);
         }
         Ok(out)
+    }
+
+    /// The read `v` of a 16-bit variable by a 32-bit operation in the
+    /// right-hand side of an assignment GLSL's dead code removes
+    /// (statements.rs `dropped`, [`Chain::DeadLowerp`]): its `lowerp =
+    /// f2f32(var)` statement stays (lower_precision.cpp:1257-1290; dead
+    /// code counts the references before it removes the assignment,
+    /// opt_dead_code.cpp:46-120), nothing reads it.
+    pub(super) fn dead_lowerp(&mut self, op: Op, mark: InstrId) -> Result<(), PassError> {
+        let val = self.load(op)?;
+        if bits(self, val.def) != 16 {
+            return Err(shape("a dead assignment's 32-bit read of a variable that is no 16-bit one"));
+        }
+        self.lowerp(self.made_since(mark), val.def, false)?;
+        Ok(())
     }
 
     /// The read `v` of a local `l` (of `comps` lanes) whose store
