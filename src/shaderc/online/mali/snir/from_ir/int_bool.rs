@@ -464,6 +464,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let op = match a {
             I2f => NirOp::I2f32,
             F2i => NirOp::F2i32,
+            /* `b2f16` in a lowered tree (lower_precision.cpp:801-803) */
+            B2f if self.medium(v) => NirOp::B2f16,
             B2f => NirOp::B2f32,
             B2i => NirOp::B2i32,
             F2b => NirOp::Fneu,
