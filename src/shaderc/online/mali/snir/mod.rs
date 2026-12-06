@@ -70,6 +70,8 @@ mod from_ir_call_tests;
 #[cfg(test)]
 mod from_ir_cf_tests;
 #[cfg(test)]
+mod from_ir_indirect_tests;
+#[cfg(test)]
 mod from_ir_int_bool_tests;
 #[cfg(test)]
 mod from_ir_io_precision_tests;

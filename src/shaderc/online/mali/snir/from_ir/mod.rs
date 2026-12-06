@@ -246,6 +246,7 @@ mod assign;
 mod call;
 mod cf;
 mod glsl_ir;
+mod indirect;
 mod int_bool;
 mod io_precision;
 mod locals;

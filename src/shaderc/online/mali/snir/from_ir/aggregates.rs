@@ -410,7 +410,8 @@ struct Write {
 /// each `store(slot_k, bcsel(ieq(i, k), v, load(slot_k)))`, `k` from 0.
 fn write(m: &Module<'_>, first: ValueId) -> Result<Write, PassError> {
     let bad = || shape(DYN_SHAPE);
-    let nodes = m.nodes_of(m.body);
+    /* the statement's list, at any depth of the control flow */
+    let nodes = super::indirect::list_holding(m, first).ok_or_else(bad)?;
     let at = nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 == first.0)).ok_or_else(bad)?;
     let mut w = Write {
         index: Src::id(first),
