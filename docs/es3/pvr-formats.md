@@ -886,8 +886,10 @@ Tests to add with `int-rt-pvr` / `formats-pvr` (same patterns, no board):
     one (RGBA16F's output, no clamp, as Mesa), and three of them spill the
     third to a tile buffer (`eot3_tb`). Still refused by name
     (`REFUSE_RGB10A2_MRT`): what the mixed key does not carry -- blending,
-    a partial colour mask, an sRGB attachment beside it, more than three
-    draw buffers, and a clear quad. Pinned by
+    a partial colour mask, more than three draw buffers, and a clear quad.
+    An sRGB attachment beside it is drawn: it takes its own slot code in the
+    mixed key (`tests/es3_pvr_int_mixed_gl.rs` `mix_l_*`, the three
+    attachments of dEQP `fragment_out.random.1`). Pinned by
     `tests/es3_pvr_rgb10a2_mrt.rs` and `tests/pvr_eot_words_pin.rs`.
   - Pinned by `tests/es3_pvr_rgb10a2_rt.rs` (the PBE words, the layout, the
     clear, and the compiled output run through the host byte model) and by
