@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Which rows of the gate a change of one path reaches, from the plan.
+"""Which rows of the gate a change reaches, from one listing of the plan.
 
-usage: tools/check_row_reach.py --own-files   < <plan>
-       tools/check_row_reach.py --rows <path> < <plan>
+usage: tools/check_row_reach.py --own-files    < <listing>
+       tools/check_row_reach.py --plan <path>... < <listing>
 
-<plan> is `YAKOGL_CHECK_PLAN=reach tools/check.sh`: every row, each with the
-scopes and test targets that reach it. The answer for a path is the one
-`tools/check.sh --changed` gives (wanted(): the path's scopes from
-`--scope-of`, and for the `tests` scope the targets of
-tools/check_tests_reach.py), so tools/check_scope_selftest.sh checks a
-property of every row instead of a list of paths and rows kept by hand
-(issue #25328), and compares this answer with check.sh's own plan for a few
-paths, so the two cannot drift apart.
+<listing> is `YAKOGL_CHECK_PLAN=reach tools/check.sh`: every row (and every
+gap) of the full plan, each with the scopes and test targets that reach it.
+From it this tool gives the answer `tools/check.sh --changed` gives, without
+starting check.sh once per change: the paths' scopes come from one
+`tools/check.sh --scope-of`, and for the `tests` scope the targets from
+tools/check_tests_reach.py, and each row is chosen as wanted() chooses it.
+tools/check_scope_selftest.sh uses it (issue #25328) and compares it with
+check.sh's own plan for a few paths, so the two cannot drift apart.
 
 --own-files: every row is reached by a change of each tracked file it names
 (a test target it runs, a path in its label). Prints `checked <n>` and one
 line per row and file that is not; exits 1 when one is not.
 
---rows <path>: the labels of the rows a change of <path> plans, sorted.
+--plan <path>...: the plan of a change of those paths, in check.sh's form:
+`plan  <row>`, `gap   <row>` or `skip  <row>` for each row in the listing's
+order, then check.sh's lines that name the scopes and the test targets. Two
+rows are the runner's own and depend on the other rows chosen, not on a
+scope, so they are left out: the tier tables (planned before their first
+chosen reader) and the library's test_rules row (added to a narrowed tests
+run). The summary counts are those of the rows printed.
 """
 import importlib.util
 import os
@@ -28,10 +34,11 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROW = re.compile(r"^plan  (.*)\treach (.*); tests(.*)$")
+ROW = re.compile(r"^(plan|gap) +(.*)\treach (.*); tests(.*)$")
 BRACE = re.compile(r"tests/([a-z0-9_]*)\{([a-z0-9_,]+)\}([a-z0-9_]*)\.rs")
 PATH = re.compile(r"(?<![\w./-])((?:[\w.-]+/)+[\w.-]+)")
 ROOT_TEST = re.compile(r"tests/([a-z0-9_]+)\.rs")
+RUNNER_ROWS = re.compile(r"^(gen     precompiled tables for the tier configurations|test    .* \(--lib test_rules::, .*\))$")
 
 
 def load_tests_reach():
@@ -41,12 +48,15 @@ def load_tests_reach():
     return mod
 
 
-def read_plan(stream):
+def read_listing(stream):
+    """(kind, label, scopes, tests) of each row and gap, in order."""
     rows = []
     for line in stream:
-        m = ROW.match(line.rstrip("\n"))
+        m = ROW.match(re.sub(r"\x1b\[[0-9;]*m", "", line.rstrip("\n")))
         if m:
-            rows.append((m.group(1), m.group(2).split(), m.group(3).split()))
+            rows.append((m.group(1), m.group(2), m.group(3).split(), m.group(4).split()))
+    if not rows:
+        sys.exit("check_row_reach.py: no `plan  <row>\\treach ...` line on stdin (YAKOGL_CHECK_PLAN=reach)")
     return rows
 
 
@@ -56,36 +66,35 @@ def scopes_of(paths):
     return {line.split()[0]: line.split()[1:] for line in out.splitlines() if line.strip()}
 
 
-class Reach:
-    def __init__(self, paths):
-        self.scopes = scopes_of(paths)
-        self.targets = {}
-        self.tests_reach = None
+class Change:
+    """check.sh --changed for a set of changed paths: SCOPES and TEST_TARGETS."""
 
-    def test_targets(self, path):
-        """check.sh's TEST_TARGETS for a change of <path> alone."""
-        if path not in self.targets:
-            if self.tests_reach is None:
-                self.tests_reach = load_tests_reach()
-            self.targets[path] = self.tests_reach.main([path]).split()
-        return self.targets[path]
+    def __init__(self, paths, scopes, tests_reach):
+        self.paths = list(paths)
+        self.path_scopes = scopes
+        # check.sh sorts the paths' scope lines, not the words: its log names
+        # them in that order
+        self.scopes = " ".join(sorted({" ".join(scopes[p]) for p in self.paths})).split()
+        self.targets = None  # None: no tests scope; "ALL"; or a list
+        if "all" in self.scopes:
+            self.scopes = ["all"]
+            return
+        if "tests" in self.scopes:
+            t = tests_reach().main([p for p in self.paths if "tests" in scopes[p]]).split()
+            if t == ["WIDEN"]:
+                self.scopes = ["all"]
+            elif t in ([], ["ALL"]):
+                self.targets = "ALL"
+            else:
+                self.targets = sorted(set(t) | {"redaction_scan"})
 
-    def reached(self, path, row_scopes, row_tests):
-        """wanted() of tools/check.sh for a change of <path> alone."""
-        scopes = self.scopes[path]
-        if "all" in scopes:
+    def wanted(self, row_scopes, row_tests):
+        if self.scopes == ["all"]:
             return True
-        if "tests" in scopes and row_tests:
-            # a changed root tests/<t>.rs reaches <t> (or, WIDEN, every row)
-            root = ROOT_TEST.fullmatch(path)
-            if root and root.group(1) in row_tests:
+        if row_tests and self.targets:
+            if self.targets == "ALL" or set(row_tests) & set(self.targets):
                 return True
-            t = self.test_targets(path)
-            if t == ["WIDEN"] or t in ([], ["ALL"]) or set(row_tests) & set(t):
-                return True
-        if "tests" in scopes and self.test_targets(path) == ["WIDEN"]:
-            return True
-        return any(s in ("all", "licence") or s in scopes for s in row_scopes)
+        return any(s == "all" or (s == "licence" and self.paths) or s in self.scopes for s in row_scopes)
 
 
 def named(label, tests, tracked):
@@ -98,23 +107,61 @@ def named(label, tests, tracked):
 
 
 def main(argv):
-    if argv[:1] == ["--own-files"] and len(argv) == 1:
-        rows = read_plan(sys.stdin)
-        if not rows:
-            sys.exit("check_row_reach.py: no `plan  <row>\\treach ...` line on stdin")
+    module = []
+
+    def tests_reach():
+        if not module:
+            module.append(load_tests_reach())
+        return module[0]
+
+    if argv == ["--own-files"]:
+        rows = read_listing(sys.stdin)
         out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout
         tracked = set(out.splitlines())
-        pairs = [(label, s, t, f) for label, s, t in rows for f in sorted(named(label, t, tracked))]
-        reach = Reach({f for *_, f in pairs})
-        bad = [(label, f) for label, s, t, f in pairs if not reach.reached(f, s, t)]
+        pairs = [(label, s, t, f) for kind, label, s, t in rows if kind == "plan"
+                 for f in sorted(named(label, t, tracked))]
+        scopes = scopes_of({f for *_, f in pairs})
+        bad = []
+        for label, s, t, f in pairs:
+            root = ROOT_TEST.fullmatch(f)
+            # a changed root tests/<t>.rs reaches <t> whenever it has the tests scope
+            if root and root.group(1) in t and "tests" in scopes[f]:
+                continue
+            if not Change([f], scopes, tests_reach).wanted(s, t):
+                bad.append((label, f))
         print("checked %d" % len(pairs))
         for label, f in bad:
-            print("%s: a change of it does not plan '%s' (path scopes '%s')" % (f, label, " ".join(reach.scopes[f])))
+            print("%s: a change of it does not plan '%s' (path scopes '%s')" % (f, label, " ".join(scopes[f])))
         return 1 if bad else 0
-    if argv[:1] == ["--rows"] and len(argv) == 2:
-        rows = read_plan(sys.stdin)
-        reach = Reach({argv[1]})
-        print("\n".join(sorted(label for label, s, t in rows if reach.reached(argv[1], s, t))))
+    if argv[:1] == ["--plan"] and len(argv) > 1:
+        rows = read_listing(sys.stdin)
+        change = Change(argv[1:], scopes_of(set(argv[1:])), tests_reach)
+        n_ok = n_gap = n_skip = 0
+        for kind, label, s, t in rows:
+            if RUNNER_ROWS.match(label):
+                continue
+            if not change.wanted(s, t):
+                print("skip  %s" % label)
+                n_skip += 1
+            elif kind == "gap":
+                print("gap   %s" % label)
+                n_gap += 1
+            else:
+                print("plan  %s" % label)
+                n_ok += 1
+        scopes = " ".join(change.scopes)
+        print("check.sh: --changed HEAD: %d path(s), scopes: %s%s" % (len(change.paths), scopes,
+                                                                    "" if scopes == "all" else " "))
+        if scopes == "all":
+            for p in change.paths:
+                if "all" in change.path_scopes[p]:
+                    print("      every row: %s" % p)
+                elif "tests" in change.path_scopes[p]:
+                    print("      every row: %s (read outside tests/)" % p)
+        if isinstance(change.targets, list):
+            print("check.sh: tests scope: targets %s" % " ".join(change.targets))
+        print("check.sh: %d ok, 0 failed, %d gap(s) (from tools/check_row_reach.py), %d skipped (--changed HEAD, scopes: %s%s)"
+              % (n_ok, n_gap, n_skip, scopes, "" if scopes == "all" else " "))
         return 0
     sys.exit(__doc__)
 
