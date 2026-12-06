@@ -477,6 +477,13 @@ pub(super) fn saturates(
         if chain[i] == Chain::Step || calls.iter().any(|c| c.r == v.0) {
             continue;
         }
+        /* a lowered min or max reads its constants through `f2fmp`
+         * (from_ir/precision.rs `param_src`), no constant to GLSL's
+         * opt_algebraic (Mesa's print of a mediump `min(max(v, 0.0),
+         * 1.0)`: `fmax` and `fmin`) */
+        if m.prec_of(v) == crate::shaderc::online::ir::Prec::Medium {
+            continue;
+        }
         let w = usize::from(width(m, v).clamp(1, 4));
         /* whether every lane literal `x` gives over the operation's lanes
          * holds `f`; false for no literal */
