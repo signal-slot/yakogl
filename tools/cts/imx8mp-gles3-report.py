@@ -227,14 +227,16 @@ def mod_span(entries):
 
 
 def rel(d):
-    """A slice directory as the texts name it: below the repository root, else (a copy elsewhere) as
-    tools/cts/log/<name>, never an absolute path of this machine."""
+    """A slice directory as the texts name it: its path when it is in this tree's tools/cts/log/, else
+    (a copy elsewhere, in the tree or not: a scratch directory) as tools/cts/log/<name>, the place the
+    texts cite, never an absolute path of this machine. So the texts do not depend on where the
+    slices were read from (a self-test's scratch directory may be anywhere, inside the checkout too)."""
     root = os.path.dirname(os.path.dirname(HERE))
-    r = os.path.relpath(os.path.abspath(d), root)
-    if r.startswith('..'):
-        name = os.path.basename(os.path.normpath(d))
-        return ('tools/cts/log/' + name) if re.search(r'-imx8mp-gles3-.*-rows', name) else name
-    return r.rstrip('/')
+    r = os.path.relpath(os.path.abspath(d), root).rstrip('/')
+    if r.startswith('tools/cts/log/'):
+        return r
+    name = os.path.basename(os.path.normpath(d))
+    return ('tools/cts/log/' + name) if re.search(r'-imx8mp-gles3-.*-rows', name) else name
 
 
 def slice_order(d):
