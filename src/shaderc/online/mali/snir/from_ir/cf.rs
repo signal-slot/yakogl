@@ -306,6 +306,11 @@ fn shape_list<'a>(
                     continue;
                 }
                 /* do_if_simplification (opt_if_simplification.cpp:79-127) */
+                /* do_if_simplification removes it with its condition,
+                 * whose values are dropped (statements.rs) */
+                if removed_if(m, konsts, then_, else_, 0)? {
+                    continue;
+                }
                 let (cond, t, e) = match (t.is_empty(), e.is_empty()) {
                     (true, true) => {
                         return Err(shape(
@@ -1079,9 +1084,10 @@ fn lower_list<'a>(
 /// instructions' sources).
 pub(super) fn count_cond_uses(m: &Module<'_>, k: &[K], uses: &mut [u16]) -> Result<(), PassError> {
     for node in m.nodes {
-        if let Node::If { cond, .. } = *node {
-            /* an `if` GLSL removes ([`folded_cond`]) reads nothing */
-            if folded_cond(k, cond)?.is_some() {
+        if let Node::If { cond, then_, else_ } = *node {
+            /* an `if` GLSL removes ([`folded_cond`], [`removed_if`])
+             * reads nothing */
+            if folded_cond(k, cond)?.is_some() || removed_if(m, k, then_, else_, 0)? {
                 continue;
             }
             if let Some(u) = uses.get_mut(cond.val.0 as usize) {
@@ -1090,6 +1096,47 @@ pub(super) fn count_cond_uses(m: &Module<'_>, k: &[K], uses: &mut [u16]) -> Resu
         }
     }
     Ok(())
+}
+
+/// The nodes make no GLSL instruction: values alone, which ast_to_hir
+/// makes no instruction of (an expression statement), and `if`s that
+/// do_if_simplification removes ([`removed_if`]). A store, even one dead
+/// code removes later, is an instruction (do_if_simplification runs
+/// first, glsl_parser_extras.cpp:2597-2600).
+pub(super) fn empty_branch(m: &Module<'_>, k: &[K], nodes: &[Node], depth: u32) -> Result<bool, PassError> {
+    if depth > MAX_DEPTH {
+        return Err(shape("control flow nested deeper than 64"));
+    }
+    for node in nodes {
+        let empty = match *node {
+            Node::Instr(id) => {
+                !matches!(m.def(ValueId(id.0)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard))
+            }
+            Node::If { cond, then_, else_ } => match folded_cond(k, cond)? {
+                Some(true) => empty_branch(m, k, m.nodes_of(then_), depth + 1)?,
+                Some(false) => empty_branch(m, k, m.nodes_of(else_), depth + 1)?,
+                None => removed_if(m, k, then_, else_, depth + 1)?,
+            },
+            _ => false,
+        };
+        if !empty {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// An `if` (not of a constant condition) whose two branches are empty
+/// ([`empty_branch`]): do_if_simplification removes it with its
+/// condition (opt_if_simplification.cpp:75-80).
+pub(super) fn removed_if(
+    m: &Module<'_>,
+    k: &[K],
+    then_: crate::shaderc::online::ir::Range,
+    else_: crate::shaderc::online::ir::Range,
+    depth: u32,
+) -> Result<bool, PassError> {
+    Ok(empty_branch(m, k, m.nodes_of(then_), depth)? && empty_branch(m, k, m.nodes_of(else_), depth)?)
 }
 
 /// The branch an `if` of condition `cond` takes when its condition is a

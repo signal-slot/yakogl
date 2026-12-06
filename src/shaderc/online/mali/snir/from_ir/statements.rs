@@ -86,9 +86,10 @@ pub(super) fn dropped(
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let cond = arena.alloc_filled(n, false).map_err(oom)?;
     for x in m.nodes {
-        if let Node::If { cond: c, .. } = *x {
-            /* an `if` GLSL replaces by a branch has no condition left */
-            if super::cf::folded_cond(k, c)?.is_some() {
+        if let Node::If { cond: c, then_, else_ } = *x {
+            /* an `if` GLSL replaces by a branch or removes has no
+             * condition left */
+            if super::cf::folded_cond(k, c)?.is_some() || super::cf::removed_if(m, k, then_, else_, 0)? {
                 continue;
             }
             if let Some(f) = cond.get_mut(c.val.0 as usize) {
