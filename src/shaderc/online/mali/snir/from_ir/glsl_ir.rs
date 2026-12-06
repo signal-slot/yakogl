@@ -163,6 +163,20 @@ pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &
         if killed {
             continue;
         }
+        /* the vector of a matrix product, read again for each term
+         * (mat_vec_chains), of a right-hand side that is a variable's
+         * read: GLSL grafts the dereference, which get_element reads
+         * again (lower_mat_op_to_vec.cpp:104-122); the product reads that
+         * variable (locals.rs `grafted_vector`) */
+        let vector = (0..chain.len()).any(|k| {
+            matches!(chain[k], Chain::Root(_))
+                && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
+        });
+        if vector && chain[r] == Chain::Inner && n == 1 && super::locals::is_variable_read(m, uses, chain, src) {
+            chain[src.val.0 as usize] = Chain::Inner;
+            chain[s] = Chain::GraftStore;
+            continue;
+        }
         for &v in &tree[..n] {
             let i = v.0 as usize;
             if matches!(m.def(v), Some(Op::ConstF32(_))) || matches!(chain[i], Chain::Step | Chain::Arg { .. }) {
@@ -374,7 +388,12 @@ pub(super) fn defer_rhs(
         if !matches!(chain[r], Chain::Root(_)) {
             continue;
         }
-        if holder[r].0 == NO_HOLDER {
+        /* the vector of another product: built by it ([`Tx::mat_vec`]) */
+        let inner = (0..chain.len()).any(|k| {
+            matches!(chain[k], Chain::Root(_))
+                && matches!(m.def(ValueId(k as u32)), Some(&Op::Alu(_, [_, v, _])) if v.val.0 as usize == r)
+        });
+        if holder[r].0 == NO_HOLDER && !inner {
             return Err(shape("a matrix product outside an assignment's tree (a shared or grafted value)"));
         }
         let Some(&Op::Alu(_, [_, v, _])) = m.def(ValueId(r as u32)) else { continue };

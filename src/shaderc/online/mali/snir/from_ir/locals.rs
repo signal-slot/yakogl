@@ -26,23 +26,31 @@
 //!   column (`visit_leave(ir_assignment)`, :373-459), of the operation on
 //!   the operands' columns, every operand read again for each column
 //!   (`get_column`, :104-115), an operand that is no variable's name
-//!   first stored in a temporary `mat_op_to_vec` (:385-412)
-//!   ([`Tx::flatten`]).
+//!   first stored in a temporary `mat_op_to_vec` (:385-412), an operand
+//!   that is a matrix expression flattened before
+//!   ([`Tx::flatten`]). A product of two matrices is `do_mul_mat_mat`
+//!   (:136-165).
+//! - A matrix times a vector stays matrix.rs's; its vector may be a
+//!   grafted local whose right-hand side is a variable's read
+//!   ([`grafted_vector`]), and its matrix product's vector another
+//!   product, flattened first.
 //!
 //! What the IR does not say is refused by name, never guessed:
 //!
 //! - A column read in one lane (`m[j][k]` is GLSL's `vector_extract`,
 //!   glsl_to_nir's `ilt`/`bcsel` tree, where `m[j].x` is a swizzle; the IR
 //!   has the same read for both).
-//! - A constructor, a constant, a product of two matrices, an operand
-//!   that is neither a matrix variable's column, nor a scalar variable,
-//!   nor a literal; a matrix local read once (GLSL grafts it,
+//! - A constructor, a constant, a product whose operands are not two
+//!   matrix variables, an operand that is neither a matrix variable's
+//!   column, nor a matrix expression, nor a scalar variable, nor a
+//!   literal; a matrix local read once (GLSL grafts it,
 //!   opt_tree_grafting.cpp:389-395) or never (dead code removes it).
 //!
 //! Not checked: a column of a matrix expression (`(a + b)[1]`) reads
 //! through `flattening_tmp` in GLSL, where the IR has the sum of the two
-//! columns, which is also what `a[1] + b[1]` gives. No stage of the
-//! committed pairs writes it.
+//! columns, which is also what `a[1] + b[1]` gives. No source of the
+//! committed pairs indexes a parenthesised expression (a grep of
+//! `)[` over tools/mali/testdata).
 
 use super::glsl_ir::through;
 use super::vars::{float_type, uniform_at, HIGHP, VERT_ATTRIB_GENERIC0};
@@ -203,9 +211,6 @@ fn column_op(m: &Module<'_>, v: ValueId) -> Result<(NirOp, u8, [Src; 2], usize),
         }
         (AluOp::Fmul, Some(Origin::Plain)) => (NirOp::Fmul, 0, [s[0], s[1]], 2),
         (AluOp::Fneg, Some(Origin::Plain)) => (NirOp::Fneg, fp::PRESERVE_INF, [s[0], s[0]], 1),
-        (_, Some(Origin::MatVec)) => {
-            return Err(shape("a matrix times a matrix (lower_mat_op_to_vec's do_mul_mat_mat, not built yet)"))
-        }
         _ => return Err(shape(NOT_BUILT)),
     };
     /* do_mul_mat_scalar takes the matrix first (:427-431) */
@@ -240,6 +245,103 @@ struct MatExpr {
     ctrl: u8,
     ops: [Operand; 2],
     arity: usize,
+    /// For a product of two matrices (`do_mul_mat_mat`), the columns of
+    /// the first; 0 for any other operation.
+    product: u8,
+    /// The lanes of a column of the result.
+    rows: u8,
+}
+
+/// The terms of one column of the front end's matrix product (ir.rs
+/// `MatOrder::MesaGlsl`: `fmul(a[1], v.y)`, `ffma(a[0], v.x, _)`, then
+/// `ffma(a[i], v[i], _)` for i = 2 up, the root last), by `i`: (the
+/// column operand, the vector operand); with their count and the chain's
+/// values. `None` for anything else.
+fn product_terms(m: &Module<'_>, uses: &[u16], root: ValueId) -> Option<(usize, [(Src, Src); 4], [ValueId; 4])> {
+    let w = width(m, root);
+    let mut terms = [(Src::id(ValueId(0)), Src::id(ValueId(0))); 4];
+    let mut vals = [ValueId(0); 4];
+    let mut n = 0;
+    let mut at = root;
+    loop {
+        if m.origin_of(at) != Some(Origin::MatVec) {
+            return None;
+        }
+        vals[n] = at;
+        match *m.def(at)? {
+            Op::Alu(AluOp::Ffma, [c, v, acc]) if n < 3 => {
+                terms[n] = (c, v);
+                n += 1;
+                let whole = (0..usize::from(w)).all(|c| usize::from(acc.swizzle[c]) == c);
+                if uses.get(acc.val.0 as usize) != Some(&1) || !whole || width(m, acc.val) != w {
+                    return None;
+                }
+                at = acc.val;
+            }
+            Op::Alu(AluOp::Fmul, [c, v, _]) if n >= 1 => {
+                terms[n] = (c, v);
+                n += 1;
+                break;
+            }
+            _ => return None,
+        }
+    }
+    let mut by = terms;
+    for (k, t) in terms.iter().enumerate().take(n) {
+        let i = match n - 1 - k {
+            0 => 1,
+            1 => 0,
+            j => j,
+        };
+        by[i] = *t;
+    }
+    Some((n, by, vals))
+}
+
+/// A product of two matrix variables, `a * b`, whose result columns are
+/// the values `roots`: column `j` the product of `a` with column `j` of
+/// `b` (`do_mul_mat_mat`, lower_mat_op_to_vec.cpp:136-165), each of `a`'s
+/// columns read for its term, `b`'s column `j` read by every term of
+/// column `j`.
+fn product(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr, PassError> {
+    let other = || shape("a matrix product whose operands are not two matrix variables (not built yet)");
+    let n = roots.len() as u8;
+    let mut ab = None;
+    for (j, &r) in roots.iter().enumerate() {
+        let (na, terms, _) = product_terms(m, uses, r).ok_or_else(other)?;
+        let b = terms[0].1.val;
+        /* the front end records 4 lanes for a product's terms: the rows
+         * are a's (a column's read) */
+        let rows = width(m, terms[0].0.val);
+        let (y, bj, bn) = column_load(m, b).ok_or_else(other)?;
+        let mut a = None;
+        for (i, &(c, v)) in terms.iter().enumerate().take(na) {
+            let (x, ai, an) = column_load(m, c.val).ok_or_else(other)?;
+            let whole = (0..usize::from(rows)).all(|k| usize::from(c.swizzle[k]) == k);
+            let lane = v.swizzle[..usize::from(rows)].iter().all(|&l| usize::from(l) == i);
+            if ai as usize != i || an as usize != na || !whole || v.val != b || !lane || a.is_some_and(|p| p != x) {
+                return Err(other());
+            }
+            a = Some(x);
+        }
+        if bj as usize != j || bn != n || uses.get(b.0 as usize) != Some(&(na as u16)) {
+            return Err(other());
+        }
+        let x = (a.ok_or_else(other)?, y, na, rows);
+        if ab.is_some_and(|p| p != x) {
+            return Err(other());
+        }
+        ab = Some(x);
+    }
+    let (a, b, na, rows) = ab.ok_or_else(other)?;
+    Ok(MatExpr {
+        op: NirOp::Fmul,
+        ctrl: 0,
+        ops: [Operand::Matrix(a), Operand::Matrix(b)],
+        arity: 2,
+        product: na as u8,
+        rows,
+    })
 }
 
 /// The matrix expression whose columns are the values `roots` (one per
@@ -248,6 +350,9 @@ struct MatExpr {
 /// as many columns, or one scalar variable or literal read by every
 /// column.
 fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr, PassError> {
+    if m.origin_of(roots[0]) == Some(Origin::MatVec) {
+        return product(m, uses, roots);
+    }
     let n = roots.len();
     let (op, ctrl, _, arity) = column_op(m, roots[0])?;
     let mut srcs = [[Src::id(ValueId(0)); 2]; 4];
@@ -306,7 +411,7 @@ fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr
             Operand::Expr(sub)
         };
     }
-    Ok(MatExpr { op, ctrl, ops, arity })
+    Ok(MatExpr { op, ctrl, ops, arity, product: 0, rows })
 }
 
 /// Mark the values of the matrix expression whose columns are `roots`
@@ -318,6 +423,18 @@ fn mark_expression(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], roots: &[V
             return Err(shape("a matrix expression's column read for something else too"));
         }
         chain[r.0 as usize] = Chain::Inner;
+    }
+    if e.product != 0 {
+        /* product() checked the shape and the readers */
+        for &r in roots {
+            let (na, terms, vals) = product_terms(m, uses, r).ok_or(shape("a matrix product"))?;
+            for k in 0..na {
+                chain[vals[k].0 as usize] = Chain::Inner;
+                chain[terms[k].0.val.0 as usize] = Chain::Inner;
+                chain[terms[k].1.val.0 as usize] = Chain::Inner;
+            }
+        }
+        return Ok(());
     }
     for k in 0..e.arity {
         match e.ops[k] {
@@ -534,6 +651,36 @@ fn variable_of(m: &Module<'_>, first: usize, n: u8) -> Result<(Matrix, u8), Pass
     Ok((src.ok_or(shape("a matrix copy"))?, n))
 }
 
+/// Whether the store's right-hand side `src` is a variable's read whole,
+/// read by the store alone and made at its place: GLSL's dereference,
+/// which tree grafting moves to the grafted local's read ([`grafts`]).
+pub(super) fn is_variable_read(m: &Module<'_>, uses: &[u16], chain: &[Chain], src: Src) -> bool {
+    let i = src.val.0 as usize;
+    let load = matches!(
+        m.def(src.val),
+        Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+    );
+    load && uses.get(i) == Some(&1)
+        && chain.get(i) == Some(&Chain::No)
+        && (0..usize::from(width(m, src.val))).all(|c| usize::from(src.swizzle[c]) == c)
+}
+
+/// The read a matrix product's vector `v` stands for: its own, or, for a
+/// grafted local's read, the variable read its right-hand side was
+/// ([`grafts`], [`is_variable_read`]).
+pub(super) fn grafted_vector(m: &Module<'_>, chain: &[Chain], v: ValueId) -> Result<Op, PassError> {
+    let op = *m.def(v).ok_or(shape("a matrix product"))?;
+    let Op::LoadLocal { local, index: None, .. } = op else { return Ok(op) };
+    for (i, x) in m.instrs.iter().enumerate() {
+        if let Op::StoreLocal { local: l, src, .. } = *x {
+            if l == local && chain[i] == Chain::GraftStore && chain[src.val.0 as usize] == Chain::Inner {
+                return m.def(src.val).copied().ok_or(shape("a matrix product"));
+            }
+        }
+    }
+    Ok(op)
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The function temporary of the matrix local whose column 0 is local
     /// `base` (the declaration's name and precision).
@@ -722,7 +869,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let n = roots.len() as u8;
         let e = expression(m, self.uses, roots)?;
-        let rows = width(m, roots[0]);
+        let rows = e.rows;
         let mut temps = [VarId::NONE; 2];
         for k in 0..e.arity {
             if let Operand::Expr(sub) = e.ops[k] {
@@ -745,6 +892,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let i = self.b.sh.deref_array_create(d, index)?;
             self.b.insert(i)?;
             let lhs = self.b.sh.instr(i).def;
+            if let (Operand::Matrix(a), Operand::Matrix(b), 1..) = (e.ops[0], e.ops[1], e.product) {
+                /* `mul(a[0], b[j].x)`, then `add(acc, mul(a[i], b[j][i]))`
+                 * (do_mul_mat_mat, :144-158): b's element a swizzle of
+                 * its column read (get_element, :104-110) */
+                let mut acc = DefId::NONE;
+                for k in 0..e.product {
+                    let col = self.matrix_column(a, k)?;
+                    let bj = self.matrix_column(b, j)?;
+                    let x = self.swizzle(AluSrc::swz(bj, &[k]), 1)?;
+                    let term =
+                        self.b.alu_comps(NirOp::Fmul, rows, &[col.into(), AluSrc::swz(x, &[0; 4][..rows as usize])])?;
+                    acc =
+                        if k == 0 { term } else { self.b.alu_comps(NirOp::Fadd, rows, &[acc.into(), term.into()])? };
+                }
+                self.store_deref(lhs, acc, rows, (1 << rows) - 1)?;
+                continue;
+            }
             let mut srcs = [AluSrc::from(DefId::NONE); 2];
             for k in 0..e.arity {
                 srcs[k] = match e.ops[k] {
