@@ -439,6 +439,7 @@ pub fn translate<'r, 'a>(
             inits,
             globals,
             wrapper_consts: 0,
+            conds,
             calls: call_list,
             looks,
             place,
@@ -594,6 +595,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The globals' constant initializers, in declaration order
     /// ([`statements::global_initializers`]).
     globals: &'a [(u32, [u32; 4])],
+    /// Where each IR value stands in the `if` conditions
+    /// ([`cf::cond_marks`]).
+    conds: &'a [u8],
     /// How many of [`Tx::consts`] the global instructions read (made
     /// first): they are the inlined globals function's, stored after the
     /// globals' initializers (statements.rs).

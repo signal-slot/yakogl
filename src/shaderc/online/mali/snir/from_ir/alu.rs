@@ -156,6 +156,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 } else {
                     self.load(op)?
                 };
+                /* a 16-bit variable read at 32 bits inside a condition:
+                 * its `lowerp` statement (precision.rs) */
+                if let Some(x) = self.lowerp_read(v, val, mark)? {
+                    val = x;
+                }
                 val.def = self.narrow_read(v, val.def)?;
                 /* a mediump read alone in a constructor (statements.rs) */
                 if super::statements::lone_ctor_read(m, v) {
