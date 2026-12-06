@@ -650,8 +650,10 @@ Both print the same classes and the same last line; with
   `multisampled_render_to_texture.readpixels` 1,
   `negative_api.texture.compressedtexsubimage2d_*` 9).
 
-The per-group table in the i.MX8MP's format is
-`tools/cts/mp2-gles2-66fcaa3a.results.tsv`, written by
+The per-group table in the i.MX8MP's format was
+`tools/cts/mp2-gles2-66fcaa3a.results.tsv` (removed in #25362: the slice's
+`cases.tsv` holds every case, and `tools/cts/slices.py state --board mp2
+--set gles2` prints them), written by
 `python3 -I tools/cts/mp2-deqp-results.py --exclude tools/cts/mp2-deqp-gles2-exclude.txt tools/cts/log/2026-11-mp2-gles2-p9/s*/shard-*.log`
 (83 rows; begun 17,144, passed 15,717, failed 1,360, notsup 34, other 33,
 noresult 0). Its failing column lists warnings as the baseline's does, so
