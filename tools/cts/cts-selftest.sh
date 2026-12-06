@@ -62,6 +62,8 @@
 # checks on the fake trees of testdata/glmark2-one-commit-acceptance/), 74
 # glmark2-one-commit-issues-selftest.sh (the #1196, #1209, #15, #17 and #1606
 # texts from synthetic records against their .expected files).
+# Check 77 runs board-stage-dated-selftest.sh (board-stage.sh's dated_record:
+# the dated, citable twin of a common record directory), by exit status.
 set -u
 
 HERE=$(dirname "$0")
@@ -1318,6 +1320,21 @@ if ct_out=$(bash "$HERE/common-tally-selftest.sh" 2>&1); then
 else
     bad "common-tally-selftest.sh failed"
     printf '%s\n' "$ct_out" | tail -8 | sed 's/^/        | /'
+fi
+
+# 77: board-stage-dated-selftest.sh sources board-stage.sh with
+# BOARD_STAGE_SOURCE_ONLY=1 and drives its dated_record in a scratch directory
+# under $TMPDIR: the twin is named <YYYYMMDD-HHMM>-common-<H8> from the oldest
+# GM run directory, is a hard-linked copy, an existing twin is left alone and
+# common-<H8>/ is unchanged. No board, no record directories of the checkout.
+# This row is its exit status.
+echo
+echo "== 77. board-stage-dated-selftest.sh"
+if bsd_out=$(bash "$HERE/board-stage-dated-selftest.sh" 2>&1); then
+    ok "board-stage.sh: dated_record names the twin from the oldest GM run, hard-links it, leaves an existing twin alone"
+else
+    bad "board-stage-dated-selftest.sh failed"
+    printf '%s\n' "$bsd_out" | tail -8 | sed 's/^/        | /'
 fi
 
 if [ "$fail" -eq 0 ]; then
