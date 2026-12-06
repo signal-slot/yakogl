@@ -220,4 +220,27 @@ python3 -I "$tri" "$tmp/r79real.tsv" --families "$here/am62p-gles3-families.txt"
 n=$(awk -F'\t' '$2 ~ /precision\.(matrixcompmult|outerproduct|transpose)\./ && $4 == "RC16-resourceerror-image7"' "$tmp/r79real4.tsv" | wc -l)
 [ "$n" = 0 ] || fail "real list: $n precision matrix row(s) map to RC16"
 
+# 9. fragment_out fixed rgb10_a2 is a family of its own (pvr-rgb10a2-fragout,
+#    the 10/10/10/2 target beside other outputs); RC7-srgb keeps only the
+#    fixed cases of the sRGB formats (its rule was `fragment_out.*.fixed.*`).
+{ printf '# h\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4\tglDrawElements: glGetError() returned GL_INVALID_OPERATION at es3fFragmentOutputTests.cpp:810\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4\tImage comparison failed\n'
+  printf 'Fail\tdEQP-GLES3.functional.fragment_out.array.fixed.srgb8_lowp_float\tImage comparison failed\n'
+} >"$tmp/r10a2.tsv"
+python3 -I "$tri" "$tmp/r10a2.tsv" --families "$here/am62p-gles3-families.txt" --apply "$tmp/r10a2o.tsv" >/dev/null
+fam10() { awk -F'\t' -v c="$1" '$2==c {print $4}' "$tmp/r10a2o.tsv"; }
+[ "$(fam10 dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4)" = pvr-rgb10a2-fragout ] \
+  || fail "fixed rgb10_a2: $(fam10 dEQP-GLES3.functional.fragment_out.array.fixed.rgb10_a2_highp_vec4) is not pvr-rgb10a2-fragout"
+[ "$(fam10 dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4)" = RC7-srgb ] \
+  || fail "fixed srgb8_alpha8: $(fam10 dEQP-GLES3.functional.fragment_out.basic.fixed.srgb8_alpha8_mediump_vec4) is not RC7-srgb"
+[ "$(fam10 dEQP-GLES3.functional.fragment_out.array.fixed.srgb8_lowp_float)" = RC7-srgb ] \
+  || fail "fixed srgb8: $(fam10 dEQP-GLES3.functional.fragment_out.array.fixed.srgb8_lowp_float) is not RC7-srgb"
+# the real list with its family column cleared (section 8's r79real4.tsv): the
+# twelve fixed rgb10_a2 rows map to the new family, and no rgb10_a2 row to RC7-srgb.
+n=$(awk -F'\t' '$2 ~ /fragment_out\.[a-z0-9]+\.fixed\.rgb10_a2_/ && $4 == "pvr-rgb10a2-fragout"' "$tmp/r79real4.tsv" | wc -l)
+[ "$n" = 12 ] || fail "real list: $n of 12 fixed rgb10_a2 rows map to pvr-rgb10a2-fragout"
+n=$(awk -F'\t' '$2 ~ /rgb10_a2/ && $4 == "RC7-srgb"' "$tmp/r79real4.tsv" | wc -l)
+[ "$n" = 0 ] || fail "real list: $n rgb10_a2 row(s) still map to RC7-srgb"
+
 echo "gles3-triage-selftest: ok"
