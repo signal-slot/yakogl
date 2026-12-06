@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # board-stage.sh -- one board run of the ES 2.0 sign-off, from HEAD, as one
-# command: what a ccfarm board stage runs (ccfarm's settings), and what a
-# person runs by hand on a board they hold.
+# command: what a board stage of connected's settings for the project runs,
+# and what a person runs by hand on a board they hold.
 #
 #   tools/cts/board-stage.sh <board> common   the common set (tools/cts/common-tree.txt)
 #   tools/cts/board-stage.sh <board> deqp     the whole dEQP-GLES2 tree

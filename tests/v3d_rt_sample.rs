@@ -118,7 +118,7 @@ fn lib() -> *mut c_void {
         let so = dir.join(format!("shim-{}.so", std::process::id()));
         std::fs::write(&src, SHIM).expect("the shim source");
         /* the compiler's own temporary files next to the shim: a host whose
-         * /tmp is full (no inodes left, as a ccfarm worker's was) must not
+         * /tmp is full (no inodes left, as a farm worker's was) must not
          * fail the layout check */
         let st = Command::new("cc")
             .current_dir(&root)

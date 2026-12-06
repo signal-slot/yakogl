@@ -103,7 +103,7 @@ Three fixes in a row added gate machinery around it before it was removed
 - `driver/src/v3d/generated/`, `driver/src/pvr/generated/` (generator output).
 - `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed).
 - Board addresses, IPs, ports, UART paths, credentials: environment only
-  (ccfarm env `BOARD_UART`, `ask_farm`), never in a file or a commit.
+  (the farm's board leases, `ask_farm`), never in a file or a commit.
 - Do not push main by hand, force-push or rewrite main or someone else's
   branch, or delete branches. Your own topic branch is rebased onto
   origin/main and pushed with `--force-with-lease` (CONTRIBUTING.md).

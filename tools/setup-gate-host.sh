@@ -182,7 +182,7 @@ check_cargo() {
 
 # A rustup target lives per toolchain. The gate runs under the toolchain in
 # effect (RUSTUP_TOOLCHAIN, else the default), and on the farm that is the
-# nightly ccfarm's settings name; check.sh's softfloat row also calls
+# nightly connected's settings for the project name; check.sh's softfloat row also calls
 # `cargo +nightly`. A target added only to the default toolchain is "missing"
 # the moment the gate runs under nightly (runner A, 2026-10-10). So every target
 # is checked and added on the toolchain in effect and on nightly, when one is
@@ -301,9 +301,9 @@ check_clang() {
 # LD_LIBRARY_PATH, LIBRARY_PATH and the /usr/local and /usr lib directories,
 # for libclang.so, libclang-*.so, libclang.so.* and libclang-*.so.* (Ubuntu
 # ships only the versioned libclang-<N>.so; libclang-cpp is excluded).
-# The libclang check of ccfarm's settings is the same code. find_library("clang")
-# was not: it misses the versioned names and called runner B missing while
-# bindgen ran there (2026-10-10).
+# The libclang check of connected's settings for the project is the same
+# code. find_library("clang") was not: it misses the versioned names and
+# called runner B missing while bindgen ran there (2026-10-10).
 probe_libclang() {
   python3 -c 'import glob,os,shutil,subprocess,sys; names=("libclang.so","libclang-*.so","libclang.so.*","libclang-*.so.*"); hit=lambda d: [p for n in names for p in sorted(glob.glob(os.path.join(d,n))) if "-cpp." not in os.path.basename(p)]; lp=os.environ.get("LIBCLANG_PATH"); f=hit(lp) + ([lp] if lp and os.path.isfile(lp) else []) if lp else []; pre=(lambda r: (r.stdout.splitlines() or [""])[0] if r.returncode==0 else "")(subprocess.run(["llvm-config","--prefix"],capture_output=True,text=True)) if not lp and shutil.which("llvm-config") else ""; dirs=[os.path.join(pre,s) for s in ("bin","lib","lib64")] if pre else []; dirs+=[d for v in ("LD_LIBRARY_PATH","LIBRARY_PATH") for d in os.environ.get(v,"").split(":") if d]; dirs+=[d for pat in ("/usr/local/llvm*/lib*","/usr/local/lib*/*/*","/usr/local/lib*/*","/usr/local/lib*","/usr/lib*/*/*","/usr/lib*/*","/usr/lib*") for d in sorted(glob.glob(pat))]; f=f or [p for d in dirs for p in hit(d)]; print(f[0] if f else ""); sys.exit(0 if f else 1)' 2>/dev/null
 }
