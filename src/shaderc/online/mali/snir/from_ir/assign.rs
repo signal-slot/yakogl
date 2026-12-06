@@ -29,9 +29,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         swizzled: bool,
     ) -> Result<(), PassError> {
         let deref = self.lhs(var)?;
+        let want = self.var_bits(var);
+        self.store_to(v, deref, want, comps, src, mask, swizzled)
+    }
+
+    /// [`Tx::store_of`] to the left-hand side `deref`, made already, of a
+    /// value of `want` bits.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn store_to(
+        &mut self,
+        v: Option<ValueId>,
+        deref: DefId,
+        want: u8,
+        comps: u8,
+        src: Src,
+        mask: u8,
+        swizzled: bool,
+    ) -> Result<(), PassError> {
         let full = (1u8 << comps) - 1;
         let (def, swz) = self.lanes(src, comps, mask)?;
-        let want = self.var_bits(var);
         let value = if mask == full {
             let rhs = self.rhs(src.val, def, &swz[..comps as usize])?;
             let rhs = self.init_tmp(v, src.val, rhs)?;

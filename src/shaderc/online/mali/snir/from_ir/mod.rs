@@ -159,6 +159,9 @@
 //!   `break`, `continue`, `discard` and the step of a loop, as GLSL IR's
 //!   passes leave them ([`cf::structure`], [`cf::lower_jumps`],
 //!   [`Tx::walk`]).
+//! - aggregates.rs: arrays of the source (locals and varyings), their
+//!   slots read and written through a dereference chain, at constant and
+//!   run-time indices.
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -221,6 +224,7 @@ use super::{
 };
 use crate::shaderc::online::arena::AVec;
 
+mod aggregates;
 mod alu;
 mod assign;
 mod call;
@@ -243,6 +247,13 @@ use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 pub(super) use int_bool::{const_op, constant_value, int_or_bool, is_konst};
 pub(super) use locals::is_matrix_local;
+
+/// Whether local `l` is a slot of an array or structure of the source, or
+/// of an array output the front end holds in locals (aggregates.rs): the
+/// classifier's test for a local of several slots ([`scope::owns`]).
+pub(super) fn is_aggregate_slot(m: &Module<'_>, l: usize) -> bool {
+    aggregates::local_slot(m, l).is_some()
+}
 use matrix::mat_vec_chains;
 #[cfg(test)]
 pub(super) use precision::mesa_classes;
@@ -321,6 +332,9 @@ pub fn translate<'r, 'a>(
     let sat = arena.alloc_filled(n, Sat::No).map_err(oom)?;
     origins(m)?;
     count_uses(m, uses);
+    aggregates::index_reads(m, uses, chain)?;
+    aggregates::holders(m)?;
+    aggregates::half_input_swizzle(m)?;
     unread::unread(m, uses)?;
     cf::count_cond_uses(m, uses);
     vars::aliased_attributes(m)?;
@@ -479,6 +493,10 @@ enum Chain {
         call: u32,
         k: u8,
     },
+    /// The read of a run-time index into an array: made where the array
+    /// is dereferenced, by the select whose last `Bcsel` is this value id
+    /// (aggregates.rs [`aggregates::index_reads`]).
+    Index(u32),
 }
 
 /// [`Tx::holder`] of a value that is no matrix product's root.
