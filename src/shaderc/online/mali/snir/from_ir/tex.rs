@@ -122,6 +122,10 @@ pub(super) fn look_ups<'a>(
             block_read |= matches!(m.instrs[i], Op::LoadUniform { .. } | Op::LoadUniformIdx { .. });
             continue;
         };
+        /* a look-up nothing reads is dropped (statements.rs) */
+        if chain[i] == Chain::Dead {
+            continue;
+        }
         if shadow || ret != ScalarType::F32 || offset.is_some() || !matches!(dim, TexDim::D2 | TexDim::Cube) {
             return Err(shape("a look-up of another form than a float sampler2D's or samplerCube's"));
         }
