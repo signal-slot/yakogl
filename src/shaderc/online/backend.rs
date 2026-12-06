@@ -1553,7 +1553,8 @@ fn base_name(name: &[u8]) -> &[u8] {
 /// The link rules that need the two SOURCES, which only this back end has
 /// (the compiled tables say what a stage writes and reads, not what it
 /// declares). Runs before the table-level pairing in `shaderc::link`, on the
-/// fragment shader the program holds; 0 or -EINVAL with the log written.
+/// fragment shader the program holds; 0, or -EINVAL (a link error) or
+/// -ENOTSUP (a refusal) with the log written.
 ///
 /// * **Section 4.3.5.** A varying the fragment shader reads must be DECLARED
 ///   by the vertex shader, with the same type. Declared and never written is
@@ -1583,7 +1584,8 @@ fn link_online(vs: &ShcShader, fs: &mut ShcShader, log: &mut CStrWriter) -> i32 
         {
             let _ =
                 log.write_str("online shaderc: a shader of this program was not compiled by the in-process compiler");
-            return -EINVAL;
+            /* a valid program this back end cannot build: a refusal */
+            return -ENOTSUP;
         }
         #[cfg(not(feature = "gpu-v3d"))]
         return 0;

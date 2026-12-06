@@ -13,6 +13,7 @@ use core::ffi::{c_char, c_void};
 use super::consts::*;
 use super::context::{self, gl_trace, obj_index, obj_name, GlContext, GlShader, MAX_CONTEXTS, MAX_SHADERS, OBJ_SHADER};
 use super::program;
+use super::refusal::{self, Refused};
 use super::types::*;
 use crate::osal;
 use crate::shaderc::{self, ShcShader, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
@@ -324,21 +325,13 @@ pub unsafe extern "C" fn glCompileShader(shader: GLuint) {
      * register-bound fragment shader on the AM62P, 2026-10-22). */
     // SAFETY: source is the NUL-terminated copy glShaderSource made.
     let refusal_key = refused_key(stage, util::cstr_bytes(s.source));
-    if let Some(prev) = refused_lookup(&refusal_key) {
+    if let Some((prev, prev_rc)) = refused_lookup(&refusal_key) {
         let n = prev.len().min(log.len() - 1);
         log[..n].copy_from_slice(&prev[..n]);
         log[n] = 0;
         s.compiled = false;
         s.missing = false;
-        if osal::ops().and_then(|o| o.log).is_some() {
-            glog!(
-                "glCompileShader({}): {} [{} stage, {} bytes]",
-                shader,
-                Bytes(&prev[..n]),
-                if stage == SHC_STAGE_VERTEX { "vertex" } else { "fragment" },
-                util::cstr_bytes(s.source).len() as u32
-            );
-        }
+        log_compile_failure(shader, stage, util::cstr_bytes(s.source).len(), prev_rc, &prev[..n]);
         return;
     }
     // SAFETY: source is the NUL-terminated copy glShaderSource made; the log
@@ -361,31 +354,46 @@ pub unsafe extern "C" fn glCompileShader(shader: GLuint) {
         s.missing = true;
         log_missing_source(st, ctx, shader, src, stage);
     } else if !s.compiled {
-        refused_insert(&refusal_key, log_text(&st.log[ctx][obj_index(shader)]));
+        let text = log_text(&st.log[ctx][obj_index(shader)]);
+        refused_insert(&refusal_key, text, rc);
+        log_compile_failure(shader, stage, src.len(), rc, text);
     }
-    if !table_lacks_it && !c.objs().shaders[obj_index(shader)].compiled && osal::ops().and_then(|o| o.log).is_some() {
+}
+
+/// The console line of a compile that failed with the back end's `rc` and
+/// the info log `text`: a refusal's ([`refusal::log_refusal`]), or the
+/// compile error's own `glCompileShader(<name>): <log> [<stage> stage, <n>
+/// bytes]`.
+fn log_compile_failure(shader: GLuint, stage: u32, bytes: usize, rc: i32, text: &[u8]) {
+    if refusal::is_refusal(rc) {
+        refusal::log_refusal(Refused::Compile { shader, stage, bytes }, rc, text);
+    } else if osal::ops().and_then(|o| o.log).is_some() {
         glog!(
             "glCompileShader({}): {} [{} stage, {} bytes]",
             shader,
-            Bytes(log_text(&st.log[ctx][obj_index(shader)])),
+            Bytes(text),
             if stage == SHC_STAGE_VERTEX { "vertex" } else { "fragment" },
-            src.len() as u32
+            bytes as u32
         );
     }
 }
 
-/* The last few refused shader texts (stage + SHA-256 of the source) and
- * their logs: bounded, round-robin. */
+/* The last few shader texts that failed to compile (stage + SHA-256 of the
+ * source), their logs and the back end's return codes: bounded,
+ * round-robin. */
 const REFUSED_SLOTS: usize = 8;
 const REFUSED_LOG: usize = 256;
-struct Refused {
+struct FailedCompiles {
     used: [bool; REFUSED_SLOTS],
     key: [[u8; 32]; REFUSED_SLOTS],
     log: [[u8; REFUSED_LOG]; REFUSED_SLOTS],
     len: [usize; REFUSED_SLOTS],
+    /// The compile's return code: a refusal or a compile error
+    /// ([`refusal::is_refusal`]) is told again as it was.
+    rc: [i32; REFUSED_SLOTS],
     next: usize,
 }
-static REFUSED: Global<Refused> = Global::zeroed();
+static REFUSED: Global<FailedCompiles> = Global::zeroed();
 
 fn refused_key(stage: u32, src: &[u8]) -> [u8; 32] {
     let mut k = shaderc::sha256::sha256(src);
@@ -393,13 +401,13 @@ fn refused_key(stage: u32, src: &[u8]) -> [u8; 32] {
     k
 }
 
-fn refused_lookup(key: &[u8; 32]) -> Option<&'static [u8]> {
+fn refused_lookup(key: &[u8; 32]) -> Option<(&'static [u8], i32)> {
     // SAFETY: single-threaded by contract (the GL client's thread).
     let r = unsafe { REFUSED.get() };
-    (0..REFUSED_SLOTS).find(|&i| r.used[i] && r.key[i] == *key).map(|i| &r.log[i][..r.len[i]])
+    (0..REFUSED_SLOTS).find(|&i| r.used[i] && r.key[i] == *key).map(|i| (&r.log[i][..r.len[i]], r.rc[i]))
 }
 
-fn refused_insert(key: &[u8; 32], log: &[u8]) {
+fn refused_insert(key: &[u8; 32], log: &[u8], rc: i32) {
     // SAFETY: single-threaded by contract (the GL client's thread).
     let r = unsafe { REFUSED.get() };
     let i = r.next % REFUSED_SLOTS;
@@ -409,6 +417,7 @@ fn refused_insert(key: &[u8; 32], log: &[u8]) {
     r.key[i] = *key;
     r.log[i][..n].copy_from_slice(&log[..n]);
     r.len[i] = n;
+    r.rc[i] = rc;
 }
 
 #[no_mangle]

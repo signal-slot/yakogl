@@ -554,7 +554,8 @@ mod alone {
             // SAFETY: as in `compile`.
             let _ = unsafe { CStrWriter::new(log, log_sz) }
                 .write_str("precompiled shaders: a shader of this program is not a precompiled shader");
-            return -EINVAL;
+            /* a valid program the table cannot give: a refusal */
+            return -crate::util::ENOTSUP;
         };
         match linked(&v.sha, &f.sha, f.blend_key) {
             Some(l) if l == f.sha => {}

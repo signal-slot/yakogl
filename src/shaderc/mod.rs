@@ -1561,6 +1561,13 @@ impl ShcShader {
 }
 
 /// `struct shc_backend`.
+///
+/// A failure of `compile`, `link` or `compile_vs_linked` is < 0 with a log,
+/// and the errno says whose it is: `-EINVAL` the input is wrong (a GL compile
+/// or link error), any other errno the input is valid and this back end
+/// cannot build it (a refusal: `-ENOTSUP`, `-ENOMEM`, `-ENOSPC`, `-ENOENT`).
+/// The GL front end prints a refusal in its one console form
+/// (src/gl/refusal.rs).
 #[repr(C)]
 pub struct ShcBackend {
     /// Compile one stage; 0 and `*out` filled, or < 0 and a log.

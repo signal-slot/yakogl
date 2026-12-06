@@ -60,15 +60,27 @@ tools/cts/mali-deqp-run.sh writes it):
                 accepts '-' there in a Verdin iMX95 slice, board=verdin-imx95). exit_line: the
                 board's end line (verdin_imx95: ...: PSCI SYSTEM_RESET at N ms
                 or the WDOG3 line; else rows.tsv's exit_line; else '-'), then "first_refused=" and the
-                row's first refusal (a compile or link refusal's text, or a
-                yakogl-mali-refusal line's reason; '-' for none), the field
+                row's first refusal (a compile or link refusal's text as
+                refusals.tsv reads it, or a yakogl-mali-refusal line's reason;
+                '-' for none), the field
                 the T6's yakogl-mali-exit line has and mali-fail-triage.py
                 reads for the chunk's non-Pass cases, as on the T6.
-  refusals.tsv  case refusal: for a case with a result, the first
-                glCompileShader(N) / glLinkProgram(N) console line in that
-                case whose info log says "refused", without the call and the
-                "[<stage> stage, N bytes]" tail (the T6's text, which comes
-                from the same info log, cut at the OSAL's 256-byte line).
+  refusals.tsv  case refusal: for a case with a result, the info log of its
+                first refused compile or link: the text of its first
+                "yakogl-refusal: <compile|link> errno=<n> <field>=<value>...:
+                <info log>" console line (src/gl/refusal.rs: the library
+                prints every compile or link it refuses, and only those, in
+                this form; a newline of the log is "\n"). A console with no
+                such line is an image from before the form (the slices
+                committed before #25312): there the first glCompileShader(N)
+                / glLinkProgram(N) line whose info log says "refused" counts,
+                without the call and the "[<stage> stage, N bytes]" tail, as
+                those slices were made (a link refusal without the word is
+                not seen there). The two are told apart by the form alone: an
+                image with the form prints a refusal in it and nothing else,
+                and its glCompileShader / glLinkProgram lines are compile and
+                link errors. The text is the T6's, which comes from the same
+                info log, cut at the OSAL's 256-byte line.
   refusals/<label>.txt  the row's Zephyr console (from its first Zephyr line
                 on; U-Boot's lines are left out) with a "Test case '<case>'.."
                 line in front of each case's lines: the console prints a
@@ -123,6 +135,9 @@ END_WDOG3 = re.compile(r"verdin_imx95: WDOG3 feeding stopped at .*")
 SHADER_LOG = re.compile(r"\bgl(?:CompileShader|LinkProgram)\(\d+\): (.*)$")
 STAGE_TAIL = re.compile(r"\s*\[(?:vertex|fragment) stage, \d+ bytes\]\s*$")
 REFUSED_WORD = re.compile(r"\brefused\b")
+# A refused compile or link (src/gl/refusal.rs, #25312): the kind, the errno,
+# the call's fields, then the info log.
+REFUSAL_LINE = re.compile(r"(?:^|\s)yakogl-refusal: (compile|link) errno=(-?\d+)((?: [a-z]+=[^\s:]+)*): (.*)$")
 LICENSE = ("SPDX-License-Identifier: Apache-2.0\n"
            "SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n"
            "Results of our Verdin iMX95 dEQP-GLES2 run, written by "
@@ -227,7 +242,19 @@ def console_end(lines):
     return end, line
 
 
-def shader_refusal(line):
+def has_refusal_form(lines):
+    """Whether the console comes from an image that prints every refusal as
+    a yakogl-refusal line."""
+    return any(REFUSAL_LINE.search(ln) for ln in lines)
+
+
+def shader_refusal(line, form):
+    """The refusal text of one console line, or None. form: the console has
+    yakogl-refusal lines (has_refusal_form); without, the older images' rule
+    (a glCompileShader / glLinkProgram line that says "refused")."""
+    if form:
+        m = REFUSAL_LINE.search(line)
+        return m.group(4).strip() or None if m else None
     m = SHADER_LOG.search(line)
     if not m or not REFUSED_WORD.search(m.group(1)):
         return None
@@ -272,10 +299,11 @@ def convert_row(r, cases, text, cpath=None, rx=None):
             blocks.append((m.group(2), m.group(1), pending))
             pending = []
     tail = pending
+    form = has_refusal_form(zl)
     got, own = {}, {}
     for case, st, blk in blocks:
         got[case] = st
-        own[case] = next((t for t in map(shader_refusal, blk) if t), None)
+        own[case] = next((t for t in (shader_refusal(ln, form) for ln in blk) if t), None)
     pos = {c: i for i, c in enumerate(cases)}
     unknown = [c for c in got if c not in pos and not (rx and rx.fullmatch(c))]
     if unknown:
@@ -343,7 +371,7 @@ def convert_row(r, cases, text, cpath=None, rx=None):
         out.extend(tail)
     first = None
     for ln in zl:
-        first = shader_refusal(ln)
+        first = shader_refusal(ln, form)
         if first is None:
             m = tally_mod.MALI_REFUSAL.search(ln)
             first = m.group(2) if m and m.group(2) else None

@@ -25,6 +25,7 @@ use super::context::{
     CAP_TEXTURE_UNITS, MAX_CONTEXTS, MAX_PROGRAMS, MAX_UNIFORM_DWORDS, MAX_VERTEX_ATTRIBS, OBJ_PROGRAM,
 };
 use super::draw;
+use super::refusal::{self, Refused};
 use super::shader::{self, copy_out_text, log_text, INFO_LOG_SIZE};
 use super::types::*;
 use crate::shaderc::{
@@ -1852,9 +1853,9 @@ fn link_attrib_layout(
     vs_src: *const c_char,
     explicit: &ExplicitAttribs,
     log: &mut [u8; INFO_LOG_SIZE],
-) -> Result<Option<ShcAttribMap>, ()> {
+) -> Result<Option<ShcAttribMap>, LinkFailure> {
     let deferred = p.rvs.layout_at_link != 0;
-    let (map, aliases) = attrib_layout(p, &p.rvs, explicit, log)?;
+    let (map, aliases) = attrib_layout(p, &p.rvs, explicit, log).map_err(|()| LinkFailure::Error)?;
     /* A shader with layout(location) qualifiers has its unqualified inputs
      * counted on from the qualified ones by the compiler, which may land on a
      * location a later qualifier or a binding takes: the layout is decided
@@ -1871,13 +1872,14 @@ fn link_attrib_layout(
                     "link error: the vertex shader's attributes need their layout at link, which this shader compiler does not do"
                 ),
             );
-            return Err(());
+            /* a valid program this build cannot link */
+            return Err(LinkFailure::Refused(-util::ENOTSUP));
         }
         return Ok(None); /* aliasing handled as before */
     };
     if vs_src.is_null() {
         write_log(log, format_args!("link error: the vertex shader's source is gone"));
-        return Err(());
+        return Err(LinkFailure::Error);
     }
     let mut out = ShcShader::ZERO;
     let mut clog = [0u8; INFO_LOG_SIZE];
@@ -1892,7 +1894,7 @@ fn link_attrib_layout(
                 Bytes(&clog[..clog.iter().position(|&b| b == 0).unwrap_or(clog.len())])
             ),
         );
-        return Err(());
+        return Err(LinkFailure::of(rc));
     }
     /* ES 2.0 2.10.4: more active locations than GL_MAX_VERTEX_ATTRIBS is a
      * link error; the record has one row per active location */
@@ -1905,7 +1907,7 @@ fn link_attrib_layout(
     if count > context::MAX_VERTEX_ATTRIBS {
         attribs_unfit(log, format_args!("{count} active locations"));
         shaderc::release_shader(&out);
-        return Err(());
+        return Err(LinkFailure::Error);
     }
     shaderc::release_shader(&p.rvs);
     p.rvs = out;
@@ -1919,7 +1921,7 @@ fn link_attrib_layout(
 /// the attribute relink's does (released when the program is linked again
 /// or deleted). Ok when it builds none (1), or has no such path; Err after
 /// writing the link error.
-fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_LOG_SIZE]) -> Result<(), ()> {
+fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_LOG_SIZE]) -> Result<(), LinkFailure> {
     let Some(relink) = shaderc::backend().and_then(|b| b.compile_vs_linked) else {
         return Ok(());
     };
@@ -1950,7 +1952,7 @@ fn link_vs_for_fs(p: &mut GlProgram, vs_src: *const c_char, log: &mut [u8; INFO_
                     Bytes(&clog[..clog.iter().position(|&b| b == 0).unwrap_or(clog.len())])
                 ),
             );
-            Err(())
+            Err(LinkFailure::of(rc))
         }
     }
 }
@@ -2105,25 +2107,55 @@ pub unsafe extern "C" fn glLinkProgram(program: GLuint) {
         Ok(inputs) => {
             let ok = link_with(c, program, &inputs);
             #[cfg(not(feature = "report-es2"))]
-            if ok {
+            if ok.is_ok() {
                 super::program_binary::capture(c, program, &inputs);
             }
             ok
         }
-        Err(why) => {
+        Err((why, failure)) => {
             /* the old link is gone all the same */
             link_reset(c, program);
             // SAFETY: single-threaded by contract; link_reset holds no reference.
             write_log(&mut STATE.get().log[c.group as usize][obj_index(program)], format_args!("{why}"));
-            false
+            Err(failure)
         }
     };
     /* A link that failed says why on the console, as a compile that failed
-     * does (shader.rs): an application may never read the info log. */
-    if !linked && crate::osal::ops().and_then(|o| o.log).is_some() {
-        // SAFETY: single-threaded by contract; the link holds no reference.
-        let log = &STATE.get().log[c.group as usize][obj_index(program)];
-        glog!("glLinkProgram({}): {}", program, Bytes(log_text(log)));
+     * does (shader.rs): an application may never read the info log. A
+     * refusal in the one form every refusal has (refusal.rs), a link error
+     * in its own line. */
+    // SAFETY: single-threaded by contract; the link holds no reference.
+    let log = log_text(&STATE.get().log[c.group as usize][obj_index(program)]);
+    match linked {
+        Ok(()) => {}
+        Err(LinkFailure::Refused(errno)) => refusal::log_refusal(Refused::Link { program }, errno, log),
+        Err(LinkFailure::Error) => {
+            if crate::osal::ops().and_then(|o| o.log).is_some() {
+                glog!("glLinkProgram({}): {}", program, Bytes(log));
+            }
+        }
+    }
+}
+
+/// Why a link failed; the info log says it in words.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum LinkFailure {
+    /// The program is wrong: a link error the GL defines, or a back end's
+    /// `-EINVAL`.
+    Error,
+    /// The program is valid and this library cannot link it: the errno
+    /// (a back end's other than `-EINVAL`, [`refusal::is_refusal`]).
+    Refused(i32),
+}
+
+impl LinkFailure {
+    /// The failure a back end's return code `rc` (< 0) says.
+    fn of(rc: i32) -> Self {
+        if refusal::is_refusal(rc) {
+            LinkFailure::Refused(rc)
+        } else {
+            LinkFailure::Error
+        }
     }
 }
 
@@ -2144,21 +2176,29 @@ pub(super) struct LinkInputs<'a> {
 
 /// glLinkProgram's inputs from the shader objects `vs` and `fs`. Err: the
 /// link error for the info log.
-fn link_inputs(c: &GlContext, program: GLuint, vs: GLuint, fs: GLuint) -> Result<LinkInputs<'static>, &'static str> {
+fn link_inputs(
+    c: &GlContext,
+    program: GLuint,
+    vs: GLuint,
+    fs: GLuint,
+) -> Result<LinkInputs<'static>, (&'static str, LinkFailure)> {
     /* A stage the offline table lacks reports COMPILE_STATUS true so the
      * application compiles the other stage too (its text is logged once),
      * but no program can be made of it (upstream 18692b4). */
     let missing = |h: GLuint| c.shader_ref(h).is_some_and(|s| s.missing);
     if c.shader_ref(vs).is_some() && c.shader_ref(fs).is_some() && (missing(vs) || missing(fs)) {
-        return Err(if missing(vs) {
+        /* a valid program the offline table cannot give: refused, as the
+         * precompiled tier refuses a text it lacks (-ENOENT) */
+        let why = if missing(vs) {
             "link error: the vertex shader is not in the offline table"
         } else {
             "link error: the fragment shader is not in the offline table"
-        });
+        };
+        return Err((why, LinkFailure::Refused(-util::ENOENT)));
     }
     let compiled = |h: GLuint| c.shader_ref(h).filter(|s| s.compiled).map(|s| s.compiled_shader);
     let (Some(rvs), Some(rfs)) = (compiled(vs), compiled(fs)) else {
-        return Err("link error: vertex and fragment shaders must be attached and compiled");
+        return Err(("link error: vertex and fragment shaders must be attached and compiled", LinkFailure::Error));
     };
     let source = |h: GLuint| c.shader_ref(h).map_or(core::ptr::null(), |s| s.source);
     Ok(LinkInputs { vs_src: source(vs), fs_src: source(fs), rvs, rfs, tf: super::tf::pending(c.group, program) })
@@ -2186,12 +2226,12 @@ unsafe fn link_reset(c: &mut GlContext, program: GLuint) {
 }
 
 /// Link `program` from `inputs`: the link of ES 3.0 2.12.3 after the entry
-/// point's checks. Returns whether the program is linked; on a failure the
-/// info log says why.
+/// point's checks. Ok when the program is linked; on a failure the info log
+/// says why and the error whether it was refused.
 ///
 /// # Safety
 /// `inputs.vs_src` is null or a NUL-terminated string.
-pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &LinkInputs) -> bool {
+pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &LinkInputs) -> Result<(), LinkFailure> {
     const FUNC: &str = "glLinkProgram";
     let ctx = c.group as usize;
     link_reset(c, program);
@@ -2209,7 +2249,7 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
         /* ES 3.0 2.11.8: the requested varyings are resolved against the
          * vertex shader's outputs; the link errors are the spec's (tf.rs) */
         if super::tf::link_resolve(c.group, program, inputs.vs_src, &inputs.tf, &mut |a| write_log(log, a)).is_err() {
-            return false;
+            return Err(LinkFailure::Error);
         }
     } else if tf > 0 {
         write_log(
@@ -2218,17 +2258,17 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
                 "link error: {tf} transform feedback varying(s) requested; MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS is 0 (transform feedback is not implemented)"
             ),
         );
-        return false;
+        return Err(LinkFailure::Error);
     }
 
     if check_sampler_counts(&rvs, &rfs, log).is_err() {
-        return false;
+        return Err(LinkFailure::Error);
     }
     if check_uniform_packing(&rvs, &rfs, log).is_err() {
-        return false;
+        return Err(LinkFailure::Error);
     }
     if check_fragment_output_locations(inputs.fs_src, log).is_err() {
-        return false;
+        return Err(LinkFailure::Error);
     }
 
     let p = &mut c.objs().programs[obj_index(program)];
@@ -2254,16 +2294,11 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
     // SAFETY: a shader object's NUL-terminated copy of its source, or null.
     st.es300[ctx][obj_index(program)] =
         !crate::REPORT_ES2 && !vs_src.is_null() && is_glsl_es300(unsafe { util::cstr_bytes(vs_src) });
-    match link_attrib_layout(p, vs_src, &explicit, log) {
-        Err(()) => return false,
+    match link_attrib_layout(p, vs_src, &explicit, log)? {
         /* the vertex shader for the fragment shader (with a map, the
          * attribute relink's call carried the fragment shader already) */
-        Ok(None) => {
-            if link_vs_for_fs(p, vs_src, log).is_err() {
-                return false;
-            }
-        }
-        Ok(Some(map)) => {
+        None => link_vs_for_fs(p, vs_src, log)?,
+        Some(map) => {
             st.relinked[ctx][obj_index(program)] = true;
             if let Some(active) = active_entries(&map) {
                 // SAFETY: a plain heap block for one map, freed by drop_active_attribs.
@@ -2292,7 +2327,7 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
         p.free_uniforms();
         write_log(log, format_args!("link error: out of memory for the uniform blocks"));
         c.set_error(GL_OUT_OF_MEMORY, FUNC);
-        return false;
+        return Err(LinkFailure::Refused(-util::ENOMEM));
     }
     p.vs_uniform_cap = vdw as u16;
     p.fs_uniform_cap = fdw as u16;
@@ -2303,17 +2338,17 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
         // INFO_LOG_SIZE bytes.
         let rc = link(&p.rvs, &mut p.rfs, log.as_mut_ptr() as *mut c_char, INFO_LOG_SIZE);
         if rc != 0 {
-            return false;
+            return Err(LinkFailure::of(rc));
         }
     }
     if build_locations(p, tab, log) != 0 {
-        return false;
+        return Err(LinkFailure::Error);
     }
     if build_blocks(p, blocks, log) != 0 {
-        return false;
+        return Err(LinkFailure::Error);
     }
     if build_attrib_indices(p, &explicit, log) != 0 {
-        return false;
+        return Err(LinkFailure::Error);
     }
     /* the built table becomes the program's range of the context's pool */
     if !st.loc_commit(ctx, obj_index(program)) {
@@ -2324,10 +2359,12 @@ pub(super) unsafe fn link_with(c: &mut GlContext, program: GLuint, inputs: &Link
                 LOC_POOL
             ),
         );
-        return false;
+        /* a limit of this library, not of the program (GL's per-program
+         * limits were checked above) */
+        return Err(LinkFailure::Refused(-util::ENOSPC));
     }
     p.linked = true;
-    true
+    Ok(())
 }
 
 /// Destroy a program object: its GPU state, location table and blocks.
@@ -3677,6 +3714,7 @@ mod tests {
     use crate::gl::shader::{glCompileShader, glCreateShader, glShaderSource};
     use crate::testutil::{MemEvent, TestGl};
     use core::ffi::c_void;
+    use core::sync::atomic::{AtomicI32, Ordering};
     use std::boxed::Box;
     use std::ffi::CString;
     use std::string::String;
@@ -6600,6 +6638,171 @@ mod tests {
         assert!(log.contains(want), "{log}");
         assert_eq!(get_iv(p, GL_ACTIVE_UNIFORMS), 0);
         assert_eq!(get_iv(p, GL_ACTIVE_ATTRIBUTES), 0);
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /* ---- refusals on the console (refusal.rs, #25312) ---------------------
+     *
+     * A back end that cannot build a valid shader or program answers with an
+     * errno other than -EINVAL; its info log need not say "refused". The
+     * fake back end below answers by a word in the source. */
+
+    /// The link the fake back end gives: 0, a refusal or a link error.
+    static FAKE_LINK_RC: AtomicI32 = AtomicI32::new(0);
+    const FAKE_LINK_REFUSAL: &str =
+        "online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('f')";
+    const FAKE_LINK_ERROR: &str = "online shaderc: fragment varying 'f' is not written by the vertex shader";
+    const FAKE_COMPILE_REFUSAL: &str =
+        "online shaderc: cannot compile this fragment shader yet: a widget\nis not implemented";
+    const FAKE_COMPILE_ERROR: &str = "0:1: 'widget' : syntax error";
+
+    unsafe extern "C" fn fake_refusing_compile(
+        _stage: u32,
+        glsl: *const c_char,
+        out: *mut ShcShader,
+        log: *mut c_char,
+        log_sz: usize,
+    ) -> i32 {
+        use core::fmt::Write as _;
+        // SAFETY: the caller passes a NUL-terminated source, a writable out and log.
+        let (src, mut w) = unsafe { (util::cstr_bytes(glsl), util::CStrWriter::new(log, log_sz)) };
+        let has = |k: &[u8]| src.windows(k.len()).any(|x| x == k);
+        if has(b"REFUSE") {
+            let _ = w.write_str(FAKE_COMPILE_REFUSAL);
+            return -util::ENOTSUP;
+        }
+        if has(b"WRONG") {
+            let _ = w.write_str(FAKE_COMPILE_ERROR);
+            return -util::EINVAL;
+        }
+        // SAFETY: as above.
+        unsafe { *out = ShcShader::ZERO };
+        0
+    }
+
+    unsafe extern "C" fn fake_refusing_link(
+        _vs: *const ShcShader,
+        _fs: *mut ShcShader,
+        log: *mut c_char,
+        log_sz: usize,
+    ) -> i32 {
+        use core::fmt::Write as _;
+        let rc = FAKE_LINK_RC.load(Ordering::Relaxed);
+        // SAFETY: the caller passes a log of log_sz bytes.
+        let mut w = unsafe { util::CStrWriter::new(log, log_sz) };
+        if rc == -util::ENOTSUP {
+            let _ = w.write_str(FAKE_LINK_REFUSAL);
+        } else if rc != 0 {
+            let _ = w.write_str(FAKE_LINK_ERROR);
+        }
+        rc
+    }
+
+    static FAKE_REFUSING: shaderc::ShcBackend = shaderc::ShcBackend {
+        compile: Some(fake_refusing_compile),
+        link: Some(fake_refusing_link),
+        blend_variant: None,
+        compile_vs_linked: None,
+        lod_sensitivity: None,
+        sampler_variant: None,
+    };
+
+    /// Runs `f` with the fake refusing back end in place.
+    fn with_refusing_backend<R>(f: impl FnOnce() -> R) -> R {
+        struct Restore(*const shaderc::ShcBackend);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                // SAFETY: restoring what was saved, under the suite's guard.
+                unsafe { shaderc::g_shaderc = self.0 };
+            }
+        }
+        // SAFETY: TestGl serialises the tests; Restore puts the back end back.
+        let _r = Restore(unsafe { shaderc::g_shaderc });
+        // SAFETY: as above; a static table.
+        unsafe { shaderc::g_shaderc = &FAKE_REFUSING };
+        f()
+    }
+
+    fn fake_shader(ty: GLenum, src: &str) -> GLuint {
+        // SAFETY: plain GL calls; a NUL-terminated source.
+        unsafe {
+            let s = glCreateShader(ty);
+            let c = CString::new(src).unwrap();
+            let p: [*const c_char; 1] = [c.as_ptr()];
+            glShaderSource(s, 1, p.as_ptr(), core::ptr::null());
+            glCompileShader(s);
+            s
+        }
+    }
+
+    /// A refused compile prints one `yakogl-refusal: compile` line, its
+    /// fields before the info log, a newline in the log as `\n`; the same
+    /// text compiled again (the remembered failure) prints the same line. A
+    /// compile error keeps its `glCompileShader(N):` line.
+    #[test]
+    fn a_refused_compile_prints_the_refusal_line_and_an_error_its_own() {
+        let gl = fresh();
+        with_refusing_backend(|| {
+            let _ = gl.logs();
+            const SRC: &str = "void main() { REFUSE; }";
+            let s = fake_shader(GL_FRAGMENT_SHADER, SRC);
+            assert_eq!(shader_iv(s, GL_COMPILE_STATUS), 0);
+            let want = std::format!(
+                "yakogl-refusal: compile errno=-{} shader={s} stage=fragment bytes={}: {}",
+                util::ENOTSUP,
+                SRC.len(),
+                FAKE_COMPILE_REFUSAL.replace('\n', "\\n")
+            );
+            assert_eq!(gl.logs(), std::vec![want.clone()]);
+            // SAFETY: plain GL call.
+            unsafe { glCompileShader(s) };
+            assert_eq!(gl.logs(), std::vec![want], "the remembered failure is told the same way");
+            let e = fake_shader(GL_VERTEX_SHADER, "WRONG");
+            assert_eq!(
+                gl.logs(),
+                std::vec![std::format!("glCompileShader({e}): {FAKE_COMPILE_ERROR} [vertex stage, 5 bytes]")]
+            );
+        });
+        assert_eq!(gl.error(), GL_NO_ERROR);
+    }
+
+    /// The link refusal of #25312, whose text has no word "refused": one
+    /// `yakogl-refusal: link` line with the back end's errno; a link error
+    /// of the back end (-EINVAL) keeps its `glLinkProgram(N):` line.
+    #[test]
+    fn a_refused_link_prints_the_refusal_line_and_a_link_error_its_own() {
+        let gl = fresh();
+        with_refusing_backend(|| {
+            let v = fake_shader(GL_VERTEX_SHADER, "void main() {}");
+            let f = fake_shader(GL_FRAGMENT_SHADER, "void main() {}");
+            // SAFETY: plain GL calls.
+            let p = unsafe {
+                let p = glCreateProgram();
+                glAttachShader(p, v);
+                glAttachShader(p, f);
+                p
+            };
+            for (rc, want) in [
+                (
+                    -util::ENOTSUP,
+                    std::format!("yakogl-refusal: link errno=-{} program={p}: {FAKE_LINK_REFUSAL}", util::ENOTSUP),
+                ),
+                (-util::EINVAL, std::format!("glLinkProgram({p}): {FAKE_LINK_ERROR}")),
+            ] {
+                FAKE_LINK_RC.store(rc, Ordering::Relaxed);
+                let _ = gl.logs();
+                // SAFETY: plain GL call.
+                unsafe { glLinkProgram(p) };
+                assert_eq!(get_iv(p, GL_LINK_STATUS), 0);
+                assert_eq!(gl.logs(), std::vec![want]);
+            }
+            FAKE_LINK_RC.store(0, Ordering::Relaxed);
+            let _ = gl.logs();
+            // SAFETY: plain GL call.
+            unsafe { glLinkProgram(p) };
+            assert_eq!(get_iv(p, GL_LINK_STATUS), 1, "{}", info_log(p));
+            assert_eq!(gl.logs(), Vec::<String>::new(), "a link that works prints nothing");
+        });
         assert_eq!(gl.error(), GL_NO_ERROR);
     }
 

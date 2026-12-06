@@ -331,7 +331,7 @@ unsafe fn reject(c: &mut GlContext, program: GLuint, why: &'static str) -> Resul
         tf: TfRequest { names: &name[..n + 1], count: 1, mode: GL_INTERLEAVED_ATTRIBS },
     };
     let linked = program::link_with(c, program, &inputs);
-    debug_assert!(!linked);
+    debug_assert!(linked.is_err());
     Err(LoadError::Rejected(why))
 }
 
@@ -396,7 +396,7 @@ pub(super) unsafe fn load(c: &mut GlContext, program: GLuint, bytes: &[u8]) -> R
     if let Some(p) = c.program(program) {
         (p.attrib_binds, p.num_attrib_binds) = own;
     }
-    if !linked {
+    if linked.is_err() {
         return Err(LoadError::Link);
     }
     keep(c.group, program, bytes.len(), |out| {
