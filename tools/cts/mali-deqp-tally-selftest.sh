@@ -7,24 +7,22 @@
 # Host-only check of tools/cts/mali-deqp-tally.py on the synthetic slices of
 # tools/cts/testdata/mali-deqp/: the good slices must cover, tally and match
 # the pinned markdown, and each failing fixture (duplicate case, missing case,
-# missing chunk field, non-ancestor commit, stale doc block, ...) must make
+# missing chunk field, non-ancestor commit, ...) must make
 # its mode exit non-zero naming the rule. A rerun slice (meta.txt reruns=)
 # replaces the Lost rows of the slice it names (rerun/ pair); a rerun of a
 # non-Lost case or of a slice not given fails. A slice with refusals.tsv
 # (refusals/) gives each named case its own refusal as the cause; a row naming
 # a case the slice does not hold fails. A replaces= slice (replaces/) swaps
 # whole chunks of the slices it names; a missing case or an absent slice
-# fails. --check-doc with --log takes the
-# slices from the block's own "Slices:" line; a block without it fails.
+# fails.
 # Verdin iMX95 Zephyr slices (imx95/: no ssh, no kmsg, a hang cut off by the
 # lifetime, a board that did not return) tally and cover; a mix of T6 and
-# iMX95 slices, a session or Lost reason outside the plan's, and a stale
-# iMX95 part of the doc fail.
+# iMX95 slices and a session or Lost reason outside the plan's fail.
 # Nothing here is a real run.
 set -u
 
 HERE=$(dirname "$0")
-WANT=96
+WANT=81
 OUT=$(python3 -I "$HERE/mali-deqp-tally.py" --self-test 2>&1)
 RC=$?
 printf '%s\n' "$OUT"

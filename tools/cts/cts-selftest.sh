@@ -846,7 +846,7 @@ gl3check 39 imx8mp-gles3-sessions-selftest.sh "case counts, board-second estimat
 # slices of testdata/mali-deqp/ (good slices cover, tally and match the pinned
 # markdown; each bad fixture fails naming its rule). The selftest pins its own
 # count of passed checks, so a check that stops running is a failure here too.
-gl3check 40 mali-deqp-tally-selftest.sh "NanoPC-T6 slices covered, tallied and the doc block matched"
+gl3check 40 mali-deqp-tally-selftest.sh "NanoPC-T6 slices covered and tallied"
 
 # 41: check-pi4-gles3-log.py --self-test (Pi 4 GLES3 record checker on
 # synthetic records). Python runs isolated; ok carries its count of cases.
@@ -874,7 +874,7 @@ fi
 # the tally tool (check 40 runs the tally self-test itself). The count of its
 # passed checks has a floor, and any FAIL or XFAIL line is a failure, so a
 # self-test that silently stops checking turns red here.
-MALI_E2E_SELFTEST_CHECKS=27
+MALI_E2E_SELFTEST_CHECKS=23
 echo
 echo "== 43. mali-deqp-e2e-selftest.sh"
 if me_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/mali-deqp-e2e-selftest.sh" 2>&1) \

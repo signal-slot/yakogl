@@ -4,8 +4,8 @@
 #
 # imx95-gles2-accept-selftest.sh - tools/cts/imx95-gles2-accept.sh on a
 # throwaway git repository in $TMPDIR: a fake tree of six Verdin iMX95
-# session slices (76 rows, one case each), a mustpass list and a
-# docs/es2-cts-failures.md, showing PASS and FAIL of c1, c2 and c5.
+# session slices (76 rows, one case each) and a mustpass list, showing
+# PASS and FAIL of c1, c2 and c5.
 #
 #   sh tools/cts/imx95-gles2-accept-selftest.sh
 #
@@ -48,7 +48,6 @@ mkdir -p "$R/docs" "$R/tools/cts/log"
 g init -q
 g symbolic-ref HEAD refs/heads/main
 printf '# fake\n' >"$R/README.md"
-printf '# ES 2.0 CTS failure inventory\n\n## M. Mali-G610 (NanoPC-T6)\n\nNothing here.\n' >"$R/docs/es2-cts-failures.md"
 if [ -f "$here/mali-gles2-tree.txt" ]; then
 	grep '^# image' "$here/mali-gles2-tree.txt" >"$R/tools/cts/mali-gles2-tree.txt"
 fi
@@ -91,15 +90,6 @@ slice S3b T6S3R 16 30
 S4="$L/2026-11-25-imx95-gles2-S4-$SHA8"
 S3B="$L/2026-11-24-imx95-gles2-S3b-$SHA8"
 
-doc_head() {
-	printf '# ES 2.0 CTS failure inventory\n\n## M. Mali-G610 (NanoPC-T6)\n\nNothing here.\n\n## N. Mali-G310 (Verdin iMX95): the whole tree\n\nThe block:\n\n'
-}
-doc_tail() { printf '\n## O. Something after\n\n| Pass | 1 |\n'; }
-{
-	doc_head
-	(cd "$R" && python3 -I "$TALLY" --tally --markdown tools/cts/log/*-imx95-gles2-S*-"$SHA8")
-	doc_tail
-} >"$R/docs/es2-cts-failures.md"
 g add -A
 g commit -q -m sessions
 GOOD=$(g rev-parse HEAD)
@@ -132,7 +122,7 @@ expect() {
 }
 
 run
-expect "the good tree: all three pass" 0 PASS PASS PASS "passes --check-doc"
+expect "the good tree: all three pass" 0 PASS PASS PASS "over the six slices exits 0"
 run tools/cts/gles2-mustpass.txt
 expect "the mustpass list as an argument" 0 PASS PASS PASS
 (cd "$R" && out=$(sh "$A" --base "$BASE" --main-ref main 2>/dev/null) && [ "$(printf '%s\n' "$out" | grep -c ': PASS ')" -eq 3 ]) &&
@@ -195,41 +185,10 @@ run
 expect "c1: a row without bbm" 1 FAIL PASS PASS "bbm"
 fresh
 
-# c2
-sed 's/^| Pass | 70 |$/| Pass | 71 |/' "$R/docs/es2-cts-failures.md" >"$T/doc"
-cmp -s "$T/doc" "$R/docs/es2-cts-failures.md" && bad "fixture: the block has no '| Pass | 70 |' row"
-cp "$T/doc" "$R/docs/es2-cts-failures.md"
+# c2: a slice the tally refuses (replaces= names a slice not given)
+echo "replaces=2026-11-01-imx95-gles2-S9-00000000" >>"$S4/meta.txt"
 run
-expect "c2: a stale block" 1 PASS FAIL PASS "differs from --tally --markdown"
-printf '%s\n' "$out" | grep -qF -e "$T" && bad "c2: the verdict names the scratch directory"
-fresh
-printf '# ES 2.0 CTS failure inventory\n\n## M. Mali-G610 (NanoPC-T6)\n\nVerdin iMX95 is only named in the text.\n' >"$R/docs/es2-cts-failures.md"
-run
-expect "c2: no Verdin iMX95 part" 1 PASS FAIL PASS "not yet: docs/es2-cts-failures.md has no part with a heading naming Verdin iMX95"
-{
-	doc_head
-	printf '| Status | Cases |\n| --- | ---: |\n| Pass | 70 |\n| Fail | 6 |\n| **Total** | **76** |\n'
-	doc_tail
-} >"$R/docs/es2-cts-failures.md"
-run
-expect "c2: status rows without a block, equal to --tally" 0 PASS PASS PASS "--check-doc does not apply"
-{
-	doc_head
-	printf '| Status | Cases |\n| --- | ---: |\n| Pass | 69 |\n| Fail | 7 |\n| **Total** | **76** |\n'
-	doc_tail
-} >"$R/docs/es2-cts-failures.md"
-run
-expect "c2: status rows that differ from --tally" 1 PASS FAIL PASS "differ from --tally"
-{
-	doc_head
-	printf 'No table yet.\n'
-	doc_tail
-} >"$R/docs/es2-cts-failures.md"
-run
-expect "c2: a part with nothing to compare (the next part's rows are not read)" 1 PASS FAIL PASS "neither"
-rm "$R/docs/es2-cts-failures.md"
-run
-expect "c2: no document" 1 PASS FAIL PASS "is not a file"
+expect "c2: the tally over the slices fails" 1 FAIL FAIL PASS "mali-deqp-tally.py"
 fresh
 
 # c5

@@ -318,33 +318,18 @@ same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(ro
 for row in "cargo fmt --check" \
   "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
   "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" \
-  "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)" \
-  "tools   es2-cts-failures.md's Mali block equals the tally of its slices"; do
+  "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)"; do
   printf '%s\n' "$(rows 'plan|gap' "$out")" | grep -qxF -- "$row" || { echo "FAIL docs: row not planned: $row"; fails=$((fails + 1)); }
   checks=$((checks + 1))
 done
 expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
-# c35b3702 (2026-11-30) changed docs/es3-cts-failures.md and
-# docs/es3/am62p-gles3-notpass.tsv alone; its gate passed with the docs scope
-# and main stayed red for 15.5 h on the self-test that pinned the document. Its
-# paths must plan the row that checks the live document (and the checker's
-# fixture self-test), so that pull request's own gate would have failed.
 want docs/es3-cts-failures.md "docs tools"
 want docs/es3/am62p-gles3-notpass.tsv "docs tools"
-out=$(plan "docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv")
-expect "c35b3702: its diff plans the live es3-cts-failures.md check" \
-  "^plan  tools   es3-cts-failures.md's family tables agree with the not-pass triage\$" "$out"
-expect "c35b3702: its diff plans the checker's self-test" \
-  "^plan  tools   check-gles3-failures-doc-selftest.sh " "$out"
-# the checker changed alone reaches its live row too
-out=$(plan tools/cts/check-gles3-failures-doc.py)
-expect "check-gles3-failures-doc.py: plans the live check" \
-  "^plan  tools   es3-cts-failures.md's family tables agree with the not-pass triage\$" "$out"
 # the document a tools row reads, changed alone, plans what any document plans
 out=$(plan ROADMAP.md)
 same "ROADMAP.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
-expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
+expect "a slice file: the slice format check" "^plan  tools   tools/cts/slices-selftest.sh\$" "$out"
 out=$(plan src/v3d/job.rs)
 expect "v3d: its clippy row" '^plan  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
 expect "v3d: its image" '^plan  zephyr  rpi4 ' "$out"

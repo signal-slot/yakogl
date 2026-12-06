@@ -1516,11 +1516,10 @@ work; `driver/docs/nanopc-t6-mali.md` is the board note. The scripts:
   captures in `testdata/mali-kmsg/`.
 - `mali-gles2-tree.txt`: the tree table of the four sessions; `--tree`
   defaults to it.
-- `mali-deqp-tally.py --check-cover|--tally [--markdown]|--check-doc`: the
-  slices -> the cover check, the tally by status and cause, and the
-  `docs/es2-cts-failures.md` block (`docs/es2/board-recipe-mali.md` section
-  7; `--check-doc DOC --log LOGDIR` reads the slices from the block's own
-  `Slices:` line). `mali-deqp-tally-selftest.sh` runs its `--self-test` on
+- `mali-deqp-tally.py --check-cover|--tally [--markdown]`: the slices -> the
+  cover check and the tally by status and cause, printed for the reader (no
+  document keeps a copy, #25294; `docs/es2/board-recipe-mali.md` section 7).
+  `mali-deqp-tally-selftest.sh` runs its `--self-test` on
   `testdata/mali-deqp/` (`cts-selftest.sh` check 40).
 - `mali-slice-readme.py [--write|--check] SLICEDIR`: the `README.md` of a
   committed `t6-gles2` slice, from its `meta.txt`, `chunks.tsv`, `results.tsv`
@@ -1554,8 +1553,8 @@ work; `driver/docs/nanopc-t6-mali.md` is the board note. The scripts:
   runs over a 7-case tree in `testdata/mali-deqp-e2e/`: clean with a dEQP
   Fail, a hang, a crash) through `mali-deqp-tally.py`: `--check-cover` passes
   and fails on a removed case, a short chunk row or emptied `kmsg`/`resets`/
-  `ssh_after`; `--tally` agrees with awk over `results.tsv`; `--check-doc`
-  passes a fixture section and fails a wrong count. About 15 s, host only.
+  `ssh_after`; `--tally` agrees with awk over `results.tsv`; `--markdown`
+  equals a pinned fixture. About 15 s, host only.
 
 Nothing in them names a machine. The board comes from the farm's lease
 (`target:nanopc-t6`, over ssh), and `BOARD_SSH_OPTS` (optional) is passed to
@@ -1574,10 +1573,7 @@ tools/cts/mali-deqp-e2e-selftest.sh
 
 The gate runs all of them: `tools/check.sh` has its own row for
 `mali-deqp-selftest.sh` and for `mali-kmsg-selftest.sh`, and
-`cts-selftest.sh` runs the others. One more `tools/check.sh` row checks the
-real document: `mali-deqp-tally.py --check-doc docs/es2-cts-failures.md
---log tools/cts/log` (the block of section M equals the tally of the slices
-its `Slices:` line names).
+`cts-selftest.sh` runs the others.
 
 `--dry-run` makes no ssh call and writes nothing: it lists the rows and cases it
 would run, says whether the build's commit is on `origin/main`, and goes on

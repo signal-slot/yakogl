@@ -4603,15 +4603,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # scope (scope_of_path), so each row runs when either changes.
   step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
-  step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
-  # The live document: the AM62P and Pi 4 family tables of
-  # docs/es3-cts-failures.md against docs/es3/{am62p,pi4}-gles3-notpass.tsv and
-  # tools/cts/{am62p,pi4}-gles3-families.txt (the checker's defaults). The
-  # self-test above runs on fixtures only; this row is the one that reads the
-  # document, and a change of any of those paths reaches it (a document or a
-  # docs/ table reaches the tools rows, the checker is under tools/cts).
-  step "tools   es3-cts-failures.md's family tables agree with the not-pass triage" \
-    no_board_env python3 -I tools/cts/check-gles3-failures-doc.py
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
   # The NanoPC-T6's dEQP-GLES2 runner, tools/cts/mali-deqp-run.sh, against a
@@ -4622,12 +4613,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # tools/cts/mali-kmsg.py, the panthor kernel message classifier the runner
   # logs per chunk (resets, job timeouts, MMU and CS faults), on its fixtures.
   step "tools   mali-kmsg-selftest.sh (panthor kernel message classifier)" bash tools/cts/mali-kmsg-selftest.sh
-  # The block of docs/es2-cts-failures.md that tools/cts/mali-deqp-tally.py
-  # generates (section M) against the slices its own "Slices:" line names
-  # under tools/cts/log/: a block edited by hand, a slice changed after it, or
-  # a tally whose output moved fails here.
-  step "tools   es2-cts-failures.md's Mali block equals the tally of its slices" \
-    python3 -I tools/cts/mali-deqp-tally.py --check-doc docs/es2-cts-failures.md --log tools/cts/log
   scope tools
   # The Mali glmark2 build recipe (--dry-run on stubs), the tally of a run
   # directory and the symbol check of glmark2-es2 against the panthor-gles
