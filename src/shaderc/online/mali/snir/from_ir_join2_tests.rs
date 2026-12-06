@@ -506,6 +506,29 @@ impl main {
 }
 ",
     },
+    /* a highp local initialized from a mediump uniform (16-bit storage): f2f32 of the read, the initializer's mediump assignment_tmp grafted away with no conversion of its own */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 p; uniform mediump float m; void main() { float j = m; gl_Position = p * j; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp float j
+    decl_var  INTERP_MODE_NONE none mediump float16_t assignment_tmp
+    decl_var  INTERP_MODE_NONE none float lowerp
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &p (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &m (uniform mediump float16_t)
+    16    %4 = @load_deref (%3) (access=none)
+    32    %5 = f2f32 %4
+    32x4  %6 = fmul %2, %5.xxxx
+               @store_deref (%0, %6) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
