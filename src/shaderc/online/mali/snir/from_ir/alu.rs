@@ -23,6 +23,19 @@ fn src_width(a: AluOp, comps: u8) -> u8 {
 impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn instr(&mut self, v: ValueId) -> Result<(), PassError> {
         let i = v.0 as usize;
+        /* a constructor's earlier lanes, made after its arguments'
+         * statements ([`ctors`]) */
+        if matches!(self.m.def(v), Some(Op::StoreLocal { .. })) {
+            for k in 0..i {
+                let Chain::CtorLater { last, first } = self.chain[k] else { continue };
+                if last != v.0 {
+                    continue;
+                }
+                let Some(&Op::StoreLocal { local, .. }) = self.m.def(ValueId(k as u32)) else { continue };
+                self.chain[k] = if first { Chain::CtorFirst(local.0) } else { Chain::No };
+                self.instr(ValueId(k as u32))?;
+            }
+        }
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
             Chain::Graft(_)
@@ -34,6 +47,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::Step
             | Chain::Arg { .. }
             | Chain::Index(_)
+            | Chain::CtorLater { .. }
             | Chain::Dead => return Ok(()),
             Chain::CtorFirst(l) => {
                 self.ctor_constants(l as usize)?;
