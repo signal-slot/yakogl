@@ -242,6 +242,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if want == 16 {
             return Err(shape("a 32-bit operand of a 16-bit operation (not a shape lower_precision makes)"));
         }
+        /* a 16-bit variable's read, read whole by a 32-bit operation in a
+         * condition: its `lowerp` statement ([`Tx::lowerp_read`]) */
+        let read = matches!(self.m.def(x), Some(Op::LoadLocal { index: None, .. } | Op::LoadUniform { .. }));
+        if read
+            && self.conds.get(x.0 as usize) == Some(&cf::IN_COND)
+            && self.uses.get(x.0 as usize) == Some(&1)
+            && self.vals.get(x.0 as usize).is_some_and(|w| w.def == s.def)
+            && !self.first[x.0 as usize].is_none()
+        {
+            let wide = self.lowerp(self.first[x.0 as usize], s.def)?;
+            return Ok(AluSrc { def: wide, swizzle: s.swizzle });
+        }
         let at = self.after_operand(x, s.def);
         let (wide, _) = self.at(at, |t| Ok(t.b.alu(NirOp::F2f32, &[AluSrc::from(s.def)])?))?;
         Ok(AluSrc { def: wide, swizzle: s.swizzle })
@@ -314,10 +326,22 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         {
             return Ok(None);
         }
-        let comps = self.b.sh.def(val.def).comps;
+        let def = self.lowerp(self.made_since(mark), val.def)?;
+        Ok(Some(Val { def, swz: val.swz }))
+    }
+
+    /// The `lowerp` statement ([`Tx::lowerp_read`]) of the 16-bit read
+    /// `def`, whose instructions start at `first`: `lowerp = f2f32(read)`
+    /// where the current statement starts, the read's instructions moved
+    /// into it, and the temporary's read where the variable's read was.
+    /// The builder goes on where it was, or after that read when it was
+    /// right after the variable's read.
+    fn lowerp(&mut self, first: InstrId, def: DefId) -> Result<DefId, PassError> {
+        let comps = self.b.sh.def(def).comps;
         let tmp = self.var(mode::FUNCTION_TEMP, comps, 1, 0, 0, -1, "lowerp")?;
-        let first = self.made_since(mark);
-        let last = self.b.sh.def_instr(val.def);
+        let last = self.b.sh.def_instr(def);
+        let before = self.b.sh.instr_prev(first);
+        let was = self.b.cursor;
         let at = self.statement_start();
         let ((), store) = self.at(at, |t| {
             let deref = t.b.deref_var(tmp)?;
@@ -333,19 +357,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 x = next;
             }
             t.b.cursor = cur;
-            let wide = t.b.alu(NirOp::F2f32, &[AluSrc::from(val.def)])?;
+            let wide = t.b.alu(NirOp::F2f32, &[AluSrc::from(def)])?;
             t.store_deref(deref, wide, comps, (1 << comps) - 1)
         })?;
-        /* the read goes where the variable's read was: after what the
+        /* the read where the variable's read was: after what the
          * statement made before it, or after the new statement */
-        self.b.cursor = match at {
-            Cursor::AfterInstr(x) if x != mark => Cursor::AfterInstr(mark),
-            Cursor::BeforeBlock(_) if !mark.is_none() => Cursor::AfterInstr(mark),
-            _ => Cursor::AfterInstr(store),
+        let start = match at {
+            Cursor::AfterInstr(x) => x,
+            _ => InstrId::NONE,
         };
+        let read_at = if before.is_none() || before == start { Cursor::AfterInstr(store) } else { Cursor::AfterInstr(before) };
         self.last_store = store;
-        let d = self.b.deref_var(tmp)?;
-        Ok(Some(Val { def: self.load_deref(d, comps)?, swz: val.swz }))
+        let follows = was == Cursor::AfterInstr(last);
+        let (out, end) = self.at(read_at, |t| {
+            let d = t.b.deref_var(tmp)?;
+            t.load_deref(d, comps)
+        })?;
+        if follows {
+            self.b.cursor = Cursor::AfterInstr(end);
+        }
+        Ok(out)
     }
 
     /// The read `v` of a local `l` (of `comps` lanes) whose store
