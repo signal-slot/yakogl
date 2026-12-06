@@ -17,6 +17,8 @@ pub(super) fn operators(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> 
     for (i, op) in m.instrs.iter().enumerate() {
         let inner = match (m.origin_of(ValueId(i as u32)), *op) {
             (Some(Origin::Sub), Op::Alu(AluOp::Fadd, s)) => (s[1], AluOp::Fneg),
+            /* an int `a - b` (int_bool.rs: `isub`) */
+            (Some(Origin::Sub), Op::Alu(AluOp::Iadd, s)) => (s[1], AluOp::Ineg),
             (Some(Origin::Div { literal: None }), Op::Alu(AluOp::Fmul, s)) => (s[1], AluOp::Frcp),
             (Some(Origin::Sub | Origin::Div { literal: None }), _) => {
                 return Err(shape("a subtraction or division of another form than the front end's"))
@@ -66,7 +68,7 @@ pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
                 Op::StoreLocal { local, src, write_mask, .. }
                     if local.0 as usize == l
                         && write_mask & full == full
-                        && matches!(m.def(src.val), Some(Op::ConstF32(_)))
+                        && super::int_bool::is_konst(m, src.val)
                         && !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. })) =>
                 {
                     return Err(shape(
@@ -138,7 +140,7 @@ pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &
             k += 1;
             if let Some(&Op::Alu(a, srcs)) = m.def(v) {
                 for x in &srcs[..a.arity()] {
-                    if matches!(m.def(x.val), Some(Op::ConstF32(_))) || tree[..n].contains(&x.val) {
+                    if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
                         continue;
                     }
                     if n == tree.len() {
@@ -159,7 +161,7 @@ pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &
         }
         for &v in &tree[..n] {
             let i = v.0 as usize;
-            if matches!(m.def(v), Some(Op::ConstF32(_))) || matches!(chain[i], Chain::Step | Chain::Arg { .. }) {
+            if super::int_bool::is_konst(m, v) || matches!(chain[i], Chain::Step | Chain::Arg { .. }) {
                 continue;
             }
             if uses[i] != 1 || chain[i] != Chain::No {
@@ -205,7 +207,7 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
                 Op::LoadLocal { local, .. } if local.0 as usize == l => break,
                 Op::StoreLocal { local, src, index: None, .. } if local.0 as usize == l => {
                     first.get_or_insert(i);
-                    if matches!(m.def(src.val), Some(Op::ConstF32(_))) {
+                    if super::int_bool::is_konst(m, src.val) {
                         consts += 1;
                     } else {
                         others += 1;
@@ -222,7 +224,7 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
             match *op {
                 Op::LoadLocal { local, .. } if local.0 as usize == l => break,
                 Op::StoreLocal { local, src, index: None, .. }
-                    if local.0 as usize == l && matches!(m.def(src.val), Some(Op::ConstF32(_))) =>
+                    if local.0 as usize == l && super::int_bool::is_konst(m, src.val) =>
                 {
                     chain[i] = Chain::CtorConst;
                 }

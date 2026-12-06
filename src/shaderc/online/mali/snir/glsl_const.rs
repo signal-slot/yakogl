@@ -47,6 +47,10 @@
 //! subnormal one is kept, as Mesa's `ir_constant` keeps it
 //! (ir_constant_expression.cpp:689-870 stores the C result as it is, and
 //! glsl_to_nir its bits).
+//!
+//! An int's and a bool's operations and the conversions are computed on
+//! the bits (from_ir/int_bool.rs `constant_value`), and a folded int or
+//! bool value is a `ConstI32` or `ConstBool` (`const_op`).
 
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
@@ -130,6 +134,21 @@ fn lanes(k: &[K], s: Src) -> Result<[f32; 4], K> {
     }
 }
 
+/// The lanes of the source `s` (through its swizzle) where it is a
+/// constant expression, as bits: an int's or a bool's
+/// (from_ir/int_bool.rs) as well as a float's.
+fn raw(k: &[K], s: Src) -> Result<[u32; 4], K> {
+    match k.get(s.val.0 as usize).copied().unwrap_or(K::No) {
+        K::Yes(b) => Ok(s.swizzle.map(|c| b[c as usize & 3])),
+        other => Err(other),
+    }
+}
+
+/// The value `v` is an int or a bool (from_ir/int_bool.rs).
+fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
+    super::from_ir::int_or_bool(m, v)
+}
+
 /// [`K`] of `v`, its operands' known.
 fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
     let w = width(m, v);
@@ -143,14 +162,19 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
         }
         K::Yes(b)
     };
+    /* an int's or a bool's lanes are its bits; a float's are refused
+     * when NaN */
+    let done_raw = |b: [u32; 4]| if int_or_bool(m, v) { K::Yes(b) } else { done(b.map(f32::from_bits)) };
     match m.def(v) {
         Some(&Op::ConstF32(b)) => K::Yes(b),
+        Some(&Op::ConstI32(b)) => K::Yes(b.map(|x| x as u32)),
+        Some(&Op::ConstBool(b)) => K::Yes(b.map(u32::from)),
         /* a constructor's: the constant its arguments make when they are
          * all constant (ast_function.cpp:2452-2453) */
         Some(&Op::LoadLocal { local, index: None, comps })
             if m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) =>
         {
-            let mut r = [None::<f32>; 4];
+            let mut r = [None::<u32>; 4];
             for op in &m.instrs[..v.0 as usize] {
                 let Op::StoreLocal { local: l, index, src, write_mask } = *op else { continue };
                 if l != local {
@@ -159,7 +183,7 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
                 if index.is_some() {
                     return K::No;
                 }
-                let x = match lanes(k, src) {
+                let x = match raw(k, src) {
                     Ok(x) => x,
                     Err(other) => return other,
                 };
@@ -172,13 +196,13 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
             if r[..usize::from(comps.clamp(1, 4))].iter().any(Option::is_none) {
                 return K::No;
             }
-            done(r.map(|x| x.unwrap_or(0.0)))
+            done_raw(r.map(|x| x.unwrap_or(0)))
         }
         /* a `const` variable's read: its value (ir_constant_expression.cpp
          * :920-944, the variable's constant_value) */
         Some(&Op::LoadLocal { local, index: None, .. }) => match const_init(m, local.0) {
-            Some(s) if s.val.0 < v.0 => match lanes(k, s) {
-                Ok(r) => done(r),
+            Some(s) if s.val.0 < v.0 => match raw(k, s) {
+                Ok(r) => done_raw(r),
                 Err(other) => other,
             },
             _ => K::No,
@@ -204,6 +228,15 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
                     };
                 }
                 _ => {}
+            }
+            /* an operation of ints or bools, or a conversion
+             * (from_ir/int_bool.rs) */
+            let mut si = s;
+            if (origin, a) == (Origin::Sub, AluOp::Iadd) {
+                si[1] = through(m, si[1]);
+            }
+            if let Some(r) = super::from_ir::constant_value(a, &si, origin, w, &|x| raw(k, x)) {
+                return r;
             }
             /* the operands GLSL's operation reads: through the front
              * end's negation of a subtraction and reciprocal of a
@@ -479,7 +512,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let k = evaluate(m, arena)?;
-    let is_literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    let is_literal = |v: ValueId| super::from_ir::is_konst(m, v);
     /* the value each folded value becomes, by value */
     let to = arena.alloc_filled(n, None::<[u32; 4]>).map_err(oom)?;
     for i in 0..n {
@@ -510,6 +543,15 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
                     to[src.val.0 as usize] = Some(b);
                 }
             }
+            /* a constructor of one value of another type, a conversion
+             * (ast_function.cpp:2421-2445): evaluated when its operand is
+             * a constant expression (from_ir/int_bool.rs) */
+            (
+                Op::Alu(AluOp::I2f | AluOp::F2i | AluOp::B2f | AluOp::B2i | AluOp::F2b | AluOp::I2b, _),
+                Some(Origin::Plain),
+            ) if k[i].is_const() => {
+                to[i] = k[i].needed()?;
+            }
             /* a `const` variable's initializer (ast_to_hir.cpp:4841-4873):
              * the whole right-hand side is the constant, its swizzle
              * included (`rhs = constant_value`, :4870), so the store reads
@@ -537,7 +579,8 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
     let mut changed = false;
     for i in 0..n {
         if let Some(b) = to[i] {
-            instrs[i] = Op::ConstF32(b);
+            /* a float's, an int's or a bool's (from_ir/int_bool.rs) */
+            instrs[i] = super::from_ir::const_op(m, ValueId(i as u32), b);
             if let Some(o) = origin.get_mut(i) {
                 *o = Origin::Plain;
             }
@@ -548,7 +591,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
     if !changed {
         return Ok(None);
     }
-    dead(m, instrs, arena)?;
+    dead(m, instrs, origin, arena)?;
     Ok(Some(Module { instrs, origin, ..*m }))
 }
 
@@ -668,6 +711,8 @@ fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin]) -> boo
                 Op::StoreLocal { local, index, src, write_mask } if local.0 as usize == l => {
                     let konst = match instrs.get(src.val.0 as usize) {
                         Some(&Op::ConstF32(b)) => Some(b),
+                        Some(&Op::ConstI32(b)) => Some(b.map(|x| x as u32)),
+                        Some(&Op::ConstBool(b)) => Some(b.map(u32::from)),
                         _ => None,
                     };
                     ok &= read.is_none() && index.is_none() && konst.is_some();
@@ -684,7 +729,7 @@ fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin]) -> boo
         if !ok || reads != 1 {
             continue;
         }
-        instrs[r] = Op::ConstF32(lanes.map(|x| x.unwrap_or(0)));
+        instrs[r] = super::from_ir::const_op(m, ValueId(r as u32), lanes.map(|x| x.unwrap_or(0)));
         if let Some(o) = origin.get_mut(r) {
             *o = Origin::Plain;
         }
@@ -707,7 +752,7 @@ fn kill_stores(instrs: &mut [Op], l: usize) {
 /// The values the folds left without a reader that had one: each a
 /// `ConstF32`, which no reader makes (the translation makes a constant at
 /// its reads), down to their own operands.
-fn dead(m: &Module<'_>, instrs: &mut [Op], arena: &Arena<'_>) -> Result<(), PassError> {
+fn dead(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin], arena: &Arena<'_>) -> Result<(), PassError> {
     let n = instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let before = arena.alloc_filled(n, 0u16).map_err(oom)?;
@@ -733,6 +778,10 @@ fn dead(m: &Module<'_>, instrs: &mut [Op], arena: &Arena<'_>) -> Result<(), Pass
             }
         });
         instrs[i] = Op::ConstF32([0; 4]);
+        /* no GLSL operation any more (an `a - b` the front end marked) */
+        if let Some(o) = origin.get_mut(i) {
+            *o = Origin::Plain;
+        }
     }
     Ok(())
 }

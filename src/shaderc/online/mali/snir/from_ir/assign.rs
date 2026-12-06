@@ -92,12 +92,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let mut values = [0u64; 4];
         let mut lanes = [None; 4];
+        let mut base = BaseType::Float;
         for op in m.instrs.iter() {
             let Op::StoreLocal { local, src, write_mask, index: None } = *op else { continue };
             if local.0 as usize != l {
                 continue;
             }
-            let Some(&Op::ConstF32(bits)) = m.def(src.val) else { continue };
+            /* a float's, an int's or a bool's (int_bool.rs) */
+            let Some((b, _, bits)) = super::int_bool::konst(m, src.val) else { continue };
+            base = b;
             for (c, lane) in lanes.iter_mut().enumerate() {
                 if write_mask >> c & 1 != 0 {
                     *lane = Some(bits[src.swizzle[c] as usize & 3]);
@@ -108,14 +111,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mut mask = 0u8;
         for (c, lane) in lanes.iter().enumerate() {
             if let Some(b) = lane {
-                values[n] = u64::from(*b);
+                values[n] = *b;
                 n += 1;
                 mask |= 1 << c;
             }
         }
         let var = self.local_var(l)?;
         let comps = self.b.sh.var(var).ty.vec;
-        let k = self.const_temp(BaseType::Float, &values[..n])?;
+        let k = self.const_temp(base, &values[..n])?;
         let at = self.statement_start();
         let ((), store) = self.at(at, |t| {
             let deref = t.b.deref_var(var)?;
