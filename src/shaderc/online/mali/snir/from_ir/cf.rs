@@ -255,9 +255,13 @@ fn continue_len(m: &Module<'_>, nodes: &[Node], do_while: bool) -> usize {
 
 /// The IR's instruction `i` is a value GLSL has no instruction for: one
 /// statements.rs `dropped` drops ([`Chain::Dead`]), or a constant nothing
-/// reads.
+/// reads. A store dropped is not one: GLSL's dead code removes it after
+/// do_if_simplification looked at the branch (glsl_parser_extras.cpp
+/// :2597-2600), so a branch of a constructor's dead stores is not empty
+/// there (`if (c) ivec3(e, d, true).s + 1; else S` keeps its empty then).
 fn dropped_value(m: &Module<'_>, uses: &[u16], chain: &[Chain], i: u32) -> bool {
-    chain.get(i as usize) == Some(&Chain::Dead)
+    let store = matches!(m.def(ValueId(i)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard));
+    (chain.get(i as usize) == Some(&Chain::Dead) && !store)
         || (super::int_bool::is_konst(m, ValueId(i)) && uses.get(i as usize) == Some(&0))
 }
 
