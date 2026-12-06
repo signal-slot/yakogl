@@ -14,7 +14,7 @@ This is the HOST-ONLY GC7000UL (vivante) column of plan #372, the host side
 of the first i.MX8MP dEQP-GLES3 board runs (issue #24). It is a newer
 column than the vivante rows of `docs/es3/host-gles3-tip.tsv` and
 `docs/es3/host-gles3-notpass.tsv` (26d1c4a2), which the board compare at
-9bc82915 (`docs/es3/imx8mp-gles3-compare-9bc82915.tsv`) used.
+9bc82915 (`tools/cts/imx8mp-gles3-finish.sh`, step 4) used.
 
 - Commit (library and harness): `05769bf2c24a00a8c69c608c2310c0edab3f807c`
 - GPU vivante, module gles3 (the library reports OpenGL ES 3.0)
