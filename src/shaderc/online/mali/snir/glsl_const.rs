@@ -670,7 +670,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
             (op, m.origin_of(ValueId(i as u32)))
         {
             if let Some(x) = splat.get_mut(src.val.0 as usize).filter(|x| matches!(**x, Splat::Chain { .. })) {
-                *x = Splat::None;
+                *x = x.chain_form();
             }
         }
     }
@@ -682,7 +682,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
                 *o = Origin::Plain;
             }
             if let Some(x) = splat.get_mut(i).filter(|x| matches!(**x, Splat::Chain { .. })) {
-                *x = Splat::None;
+                *x = x.chain_form();
             }
             changed = true;
         }
@@ -911,7 +911,12 @@ fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin], splat:
             let lanes = (0..n).fold(0u8, |a, k| a | k << (2 * k));
             /* read through a swizzle of a swizzle already: three levels,
              * which one record does not hold (refused by name) */
-            *x = if matches!(*x, Splat::Chain { .. }) { Splat::Chain { lanes: 0, n: 0 } } else { Splat::Chain { lanes, n } };
+            let form = Splat::form_code(x.chain_form());
+            *x = if matches!(*x, Splat::Chain { .. }) {
+                Splat::Chain { lanes: 0, n: 0, form }
+            } else {
+                Splat::Chain { lanes, n, form }
+            };
         }
         kill_stores(instrs, l);
         changed = true;
