@@ -8,9 +8,15 @@
 # row that reads what an earlier row writes (`uses w:NAME` / `r:NAME`) waits
 # for it; the control without the `uses` lines shows the reader fails when
 # it does not wait, so the pass above is the lane's. And the compiler slots
-# (the jobserver) bound the rows at once: with one slot two rows that would
-# overlap do not, and the control with many slots shows the probe sees an
-# overlap when there is one. And the jobserver's own failure: its FIFO is not
+# bound the compilers at once, never the rows (issue #25313): with one slot
+# two compilers that would overlap do not, while two rows that run no
+# compiler still do, and the control with many slots shows the probe sees
+# two compilers at once when there are. With a real cargo: rows of two
+# feature sets build at the same time (a target directory each), a row that
+# waits for cargo's lock holds no slot (another set compiles meanwhile, with
+# one slot), the units of the compilers at once never exceed the slots' and a
+# test crate takes one unit, and the times table names each row's target
+# directory. And the jobserver's own failure: its FIFO is not
 # under the checkout (a `git clean` of the next job removed it from under an
 # orphaned gate, whose cargo then stored rustc's "failed to connect to
 # jobserver" in the shared target directory, where every later build of the
@@ -37,10 +43,10 @@ expect() {
   }
 }
 # A demo run has as many compiler slots as cores unless the caller says
-# otherwise. check.sh takes a slot per row, so on a host with little free
-# memory (runner C: 6 GB available = 1 slot of 3072 MB) the rows run one at a
-# time, the reader of the control below runs after the writer, and the control
-# cannot tell the lane from the slots (CI run 39100532612).
+# otherwise: until issue #25313 check.sh took a slot per row, so on a host
+# with little free memory (runner C: 6 GB available = 1 slot of 3072 MB) the
+# rows ran one at a time, and the lane control below could not tell the lane
+# from the slots (CI run 39100532612).
 demo() {
   rm -f "$dir/lane" "$dir"/slot.*
   YAKOGL_CHECK_MEM_PER_COMPILER_MB=${YAKOGL_CHECK_MEM_PER_COMPILER_MB-1} \
@@ -48,13 +54,14 @@ demo() {
     sed 's/\x1b\[[0-9;]*m//g'
 }
 # The log without the times, which differ between runs.
-untimed() { printf '%s\n' "$1" | sed -E 's/ \[[0-9]+s\]$//; s/ in [0-9]+s;/;/; /compiler slot/d'; }
+untimed() { printf '%s\n' "$1" | sed -E 's/ \[[0-9]+s\]$//; s/ in [0-9]+s;/;/; /compiler slot/d; /^      time  \+/d'; }
 one=$(demo 1)
 four=$(demo 4)
 for jobs in 1 4; do
   out=$one
   [ "$jobs" = 4 ] && out=$four
-  expect "jobs $jobs: the counts" '^check.sh: 5 ok, 2 failed, 1 gap\(s\)' "$out"
+  expect "jobs $jobs: the counts" '^check.sh: 7 ok, 2 failed, 1 gap\(s\)' "$out"
+  expect "jobs $jobs: a row's times under its line" '^      time  \+[0-9.]+s\.\.\+[0-9.]+s: waited [0-9.]+s for a place in the pool, [0-9.]+s for earlier rows' "$out"
   expect "jobs $jobs: a warning is red" '^FAIL  demo    warns: 1 warning\(s\)' "$out"
   expect "jobs $jobs: a failure is red, its output under it" '^demo output$' "$out"
   expect "jobs $jobs: the reader waited for the writer" '^ok    demo    reads the lane.s file' "$out"
@@ -70,10 +77,107 @@ out=$(demo 4 nolanes)
 expect "control: without the lane, the reader does not wait" '^FAIL  demo    reads the lane.s file' "$out"
 out=$(YAKOGL_DEMO_AT_ONCE=1 YAKOGL_CHECK_MEM_PER_COMPILER_MB=999999999 demo 4)
 expect "one slot: the slot line" '^check.sh: 1 compiler slot\(s\)' "$out"
-expect "one slot: slot a ran alone" '^ok    demo    slot a' "$out"
-expect "one slot: slot b ran alone" '^ok    demo    slot b' "$out"
+expect "one slot: compiler a ran alone" '^ok    demo    compiler a' "$out"
+expect "one slot: compiler b ran alone" '^ok    demo    compiler b' "$out"
+expect "one slot: a compiler's row says it compiled" '^      time  .*; 1 compiler\(s\): [0-9.]+ compiler-s compiling' "$out"
+# Fails on the code before issue #25313, where each row took a slot.
+expect "one slot: two rows that run no compiler run at once (a row holds no slot)" '^rows: 2 at once$' "$out"
+expect "one slot: every jobserver token is back (the waiting compiler lent its own)" '^check.sh: jobserver: ([0-9]+) of \1 tokens back at the end' "$out"
 out=$(YAKOGL_DEMO_AT_ONCE=1 YAKOGL_CHECK_MEM_PER_COMPILER_MB=1 demo 4)
-expect "control: with many slots the probe sees two rows at once" '^2 at once$' "$out"
+expect "control: with many slots the probe sees two compilers at once" '^compilers: 2 at once$' "$out"
+# The units a compiler takes (tools/check_rustc_slot.py): a whole slot, one
+# unit for a test crate or a build script, none for a probe.
+units=$(cd tools && YAKOGL_CHECK_SLOT_UNITS=6 python3 -c '
+import check_rustc_slot as m
+for a in (["--crate-name", "yakogl", "--edition=2021", "src/lib.rs"],
+          ["--crate-name", "yakogl", "--test", "src/lib.rs"],
+          ["--crate-name", "gc_scene", "--test", "tests/gc_scene.rs"],
+          ["--crate-name", "build_script_build", "build.rs"],
+          ["-", "--crate-name", "___", "--print=file-names"],
+          ["-vV"]):
+    print(m.units_of(a)[0], end=" ")
+')
+checks=$((checks + 1))
+[ "$units" = "6 6 1 1 0 0 " ] || { echo "FAIL units: lib, lib test, test crate, build script, cargo's probe, -vV took '$units', not '6 6 1 1 0 0 '"; fails=$((fails + 1)); }
+# A real cargo through the pool (--cargo-demo): a crate with features a, b
+# and c whose build script sleeps 8 s under `a`, so a row of `a` holds
+# cargo's lock on its target directory while no compiler of it runs, and the
+# second row of `a` waits for that lock. An inner RUSTC_WRAPPER (kept by
+# check.sh, run by the slots' wrapper) makes each compiler take a second
+# longer and logs when it ran and for which row.
+abs=$PWD/$dir
+crate=$dir/slotcrate
+mkdir -p "$crate/src" "$crate/tests"
+printf '[package]\nname = "slotprobe"\nversion = "0.0.0"\nedition = "2021"\n\n[features]\na = []\nb = []\nc = []\n\n[workspace]\n' > "$crate/Cargo.toml"
+printf 'fn main() { if std::env::var_os("CARGO_FEATURE_A").is_some() { std::thread::sleep(std::time::Duration::from_secs(8)); } }\n' > "$crate/build.rs"
+: > "$crate/src/lib.rs"
+for t in t1 t2 t3; do printf '#[test]\nfn %s() {}\n' "$t" > "$crate/tests/$t.rs"; done
+cat > "$dir/logwrap.sh" <<'WRAP'
+#!/bin/sh
+crate='' prev=''
+for a in "$@"; do [ "$prev" = --crate-name ] && crate=$a; prev=$a; done
+case "$crate" in '' | ___) exec "$@" ;; esac
+s=$(date +%s.%N)
+sleep 1
+"$@"
+rc=$?
+echo "$s $(date +%s.%N) ${ROW_SEQ:-0} $crate" >> "$LOGWRAP"
+exit $rc
+WRAP
+chmod +x "$dir/logwrap.sh"
+cargo_demo() {
+  rm -rf "$abs/cargo-target" "$abs/compiles.$1"
+  env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS RUSTC_WRAPPER="$abs/logwrap.sh" LOGWRAP="$abs/compiles.$1" \
+    YAKOGL_DEMO_TESTS=1 YAKOGL_CHECK_MEM_PER_COMPILER_MB="$2" CARGO_TARGET_DIR="$abs/cargo-target" \
+    tools/check.sh --jobs 4 --cargo-demo "$crate/Cargo.toml" 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
+}
+# overlap <log> <rows> <rows>: 0 when a compiler of the first rows ran while
+# one of the second rows did.
+overlap() {
+  awk -v a=" $2 " -v b=" $3 " '{ s[NR] = $1; e[NR] = $2; r[NR] = " " $3 " " }
+    END { for (i in s) for (j in s) if (index(a, r[i]) && index(b, r[j]) && s[i] < e[j] && s[j] < e[i]) exit 0; exit 1 }' "$1"
+}
+# most_units <log>: the most units the compilers at once took (a build
+# script or a test crate 1, any other 6).
+most_units() {
+  awk '{ u = ($4 ~ /^build_script_/ || $4 ~ /^t[0-9]$/) ? 1 : 6; print $1, u; print $2, -u }' "$1" |
+    sort -n | awk '{ n += $2; if (n > m) m = n } END { print m + 0 }'
+}
+out=$(cargo_demo many 1)
+expect "cargo: the rows passed (many slots)" '^check.sh: 4 ok, 0 failed, 0 gap' "$out"
+# Fails on the code before issue #25313: one target directory, one build at a time.
+checks=$((checks + 1))
+overlap "$dir/compiles.many" "1 2" "3" ||
+  { echo "FAIL cargo: the rows of features a and c did not compile at the same time"; sed 's/^/    /' "$dir/compiles.many"; fails=$((fails + 1)); }
+checks=$((checks + 1))
+[ "$(most_units "$dir/compiles.many")" -gt 6 ] ||
+  { echo "FAIL control: with many slots the compilers never took more than one slot's units at once"; fails=$((fails + 1)); }
+times=$(ls -t build/check-times/*.tsv | head -1)
+dirs=$(awk -F'\t' 'NR > 1 { print $1, $16 }' "$times" | sort -n)
+checks=$((checks + 1))
+if [ "$(printf '%s\n' "$dirs" | sed -n 's/^[12] //p' | sort -u | wc -l)" != 1 ] ||
+  [ "$(printf '%s\n' "$dirs" | cut -d' ' -f2- | sort -u | wc -l)" != 3 ] ||
+  ! printf '%s\n' "$dirs" | grep -q '^1 build-dev-a-'; then
+  echo "FAIL cargo: the times table does not give the two rows of a one directory and c and b their own:"
+  printf '%s\n' "$dirs" | sed 's/^/    /'
+  fails=$((fails + 1))
+fi
+out=$(cargo_demo one 999999999)
+expect "cargo: the rows passed (one slot)" '^check.sh: 4 ok, 0 failed, 0 gap' "$out"
+checks=$((checks + 1))
+[ "$(most_units "$dir/compiles.one")" -le 6 ] ||
+  { echo "FAIL cargo: with one slot the compilers at once took more than its 6 units"; sed 's/^/    /' "$dir/compiles.one"; fails=$((fails + 1)); }
+# Fails on the code before issue #25313: with one slot the first row of `a`
+# held it while its build script slept, so c compiled after a.
+checks=$((checks + 1))
+c_end=$(awk '$3 == 3 && $2 > m { m = $2 } END { printf "%.3f", m }' "$dir/compiles.one")
+a_lib=$(awk '($3 == 1 || $3 == 2) && $4 == "slotprobe" { print $1 }' "$dir/compiles.one" | sort -n | head -1)
+awk -v c="$c_end" -v a="${a_lib:-0}" 'BEGIN { exit !(c > 0 && a > 0 && c < a) }' ||
+  { echo "FAIL cargo: with one slot, c did not compile while a's row held the lock and no compiler (c ended $c_end, a's library started ${a_lib:-never})"
+    sed 's/^/    /' "$dir/compiles.one"; fails=$((fails + 1)); }
+checks=$((checks + 1))
+awk '/ t[0-9]$/' "$dir/compiles.one" | awk '{ print $1, 1; print $2, -1 }' | sort -n | awk '{ n += $2; if (n > m) m = n } END { exit !(m >= 2) }' ||
+  { echo "FAIL cargo: with one slot, the test crates (one unit each) did not compile at once"; sed 's/^/    /' "$dir/compiles.one"; fails=$((fails + 1)); }
 # The jobserver's FIFO is outside the checkout, and a cargo that cargo starts
 # (an external subcommand, as nextest is) can open it.
 bin="$dir/bin"
@@ -192,9 +296,9 @@ printf 'echo "selftest: 1 failed"\nexit 1\n' > "$dir/st1.sh"
 out=$(YAKOGL_DEMO_SELFTEST="$dir/st77.sh" demo 1)
 expect "selftest 77: a gap row" '^gap   demo    selftest: an input is missing \(a gap is not a pass\)' "$out"
 expect "selftest 77: the self-test is named" "^check.sh: $dir/st77.sh exited 77: a host input it needs is missing, so the row is a gap" "$out"
-expect "selftest 77: the counts" '^check.sh: 5 ok, 2 failed, 2 gap\(s\)' "$out"
+expect "selftest 77: the counts" '^check.sh: 7 ok, 2 failed, 2 gap\(s\)' "$out"
 out=$(YAKOGL_DEMO_SELFTEST="$dir/st1.sh" demo 1)
-expect "selftest 1: still a failed row" '^check.sh: 5 ok, 3 failed, 1 gap\(s\)' "$out"
+expect "selftest 1: still a failed row" '^check.sh: 7 ok, 3 failed, 1 gap\(s\)' "$out"
 # The sweep: a directory whose lock is held is not swept, whatever its pid
 # says; one whose lock is free is. (Pid 999999999 is not a live process.)
 mkdir -p "$dir/tmp/yakogl-check-js.999999999.held"
@@ -208,7 +312,7 @@ exec 6>&-
 out=$(TMPDIR="$abs/tmp" probe 'true')
 checks=$((checks + 1))
 [ ! -d "$dir/tmp/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a free lock was not removed"; fails=$((fails + 1)); }
-PLANNED=36
+PLANNED=50
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]

@@ -49,6 +49,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 # report_row of tools/check.sh: a failed row, a row with warnings, a gap.
 FAIL = re.compile(r"^FAIL  (?P<label>.+?)(?P<warn>: \d+ warning\(s\))? \[[0-9?]+s\]$")
 GAP = re.compile(r"^gap   (?P<label>.+?): an input is missing")
+# the row's times, which check.sh prints under a row's line (issue #25313)
+TIME = re.compile(r"^      time  \+")
 WHOLE = re.compile(r"^\(whole output: build/check-fail/(?P<pid>\d+)/\d+\.log\)$")
 SUMMARY = re.compile(r"^check\.sh: \d+ ok, (?P<failed>\d+) failed, (?P<gaps>\d+) gap\(s\)")
 
@@ -63,7 +65,8 @@ def failed_rows(text):
     self-test) can carry that inner run's FAIL lines in its output, with
     another pid: they are not rows of this run. So the outer pid is the one of
     the last such line, and a FAIL line's report runs to the next line with
-    it. A gap's report is its line and up to 5 lines of the row's output.
+    it. A gap's report is its line, the row's times and up to 5 lines of the
+    row's output.
     """
     lines = [ANSI.sub("", ln).rstrip("\r\n") for ln in text.splitlines()]
     pid = None
@@ -71,6 +74,8 @@ def failed_rows(text):
     for ln in lines:
         if GAP.match(ln):
             gap_tail = 5
+            continue
+        if TIME.match(ln):
             continue
         m = WHOLE.match(ln)
         if m and gap_tail == 0:
@@ -100,7 +105,10 @@ def failed_rows(text):
         m = GAP.match(ln)
         if m:
             gaps.append(m.group("label"))
-            i += 6
+            i += 1
+            if i < len(lines) and TIME.match(lines[i]):
+                i += 1
+            i += 5
             continue
         if SUMMARY.match(ln):
             summary = ln

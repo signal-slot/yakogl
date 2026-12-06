@@ -117,6 +117,13 @@ f, g, s = m.failed_rows("")
 check("parse", (f, g, s) == ([], [], None), f"empty log: {(f, g, s)}")
 f, g, s = m.failed_rows("\x1b[33mgap   zephyr image: an input is missing (a gap is not a pass) [0s]\x1b[0m\nZEPHYR_WS not set\n")
 check("parse", g == ["zephyr image"] and f == [], f"gap: {(f, g)}")
+# a gap's line with the row's times under it (check.sh since issue #25313),
+# then 5 lines of its output whose last is a FAIL line of an inner run, and
+# a real FAIL row after them
+f, g, s = m.failed_rows("gap   v3d71: an input is missing (a gap is not a pass) [3s]\n"
+                        "      time  +1.0s..+4.0s: waited 0.0s for a place in the pool, 0.0s for earlier rows\n"
+                        "o1\no2\no3\no4\nFAIL  inner [1s]\nFAIL  outer row: 1 warning(s) [2s]\n")
+check("parse", g == ["v3d71"] and f == ["outer row: 1 warning(s)"], f"gap with times: {(f, g)}")
 t = m.title_of(["a", "b", "c", "d"], ["z"], [])
 check("parse", t == "main red: a, b, c (+2 more)", f"title {t!r}")
 t = m.title_of([], [], ["check: the project environment"])
