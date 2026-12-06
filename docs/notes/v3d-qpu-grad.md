@@ -286,7 +286,3 @@ level against dEQP's formula with the bias added.
   texture's level 0 from the driver's uniform; ours is `TexSizeWord` of the
   same name (`select.rs:1989`) and follows the existing `textureSize`.
 - Nothing here has run on the Pi 4.
-
-## Index line for docs/README.md
-
-`- [notes/v3d-qpu-grad.md](notes/v3d-qpu-grad.md): textureGrad on the V3D 4.2 lowered to an explicit level: Mesa's formula, the QPU operations and uniforms, where it fits in prepare.rs, precision, test plan`
