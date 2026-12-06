@@ -223,6 +223,17 @@ SMMU is disabled, DDR is trained (by the OEI, before SPL), the eMMC
 devicetree has no watchdog node, so SPL starts none (its DT in `TZ:
 imx-boot-sd` has only the gpio, i2c, mmc, serial and usb aliases).
 
+**The 512 MiB window (0xd0000000 to 0xf0000000) on the U-Boot route** rests
+on U-Boot relocating itself to the top of the first DRAM bank (U-Boot
+`arch/arm/mach-imx/imx9/scmi/soc.c`, `get_effective_memsize`). Read on the
+board with `bdinfo` at the prompt before a load (2026-12-06, U-Boot
+2024.04-7.8.0, 8 GB module): DRAM bank 0 0x90000000 + 0x70000000,
+`relocaddr = 0xffef5000`, `sp start = 0xfdee6720`, `TLB addr =
+0xfffe0000`, and U-Boot's lowest reserved range starts at 0xfcedc000. All of
+it lies above 0xf0000000, so the window and an image that uses it (the
+glmark2 image to 0xe0304000) are clear of U-Boot
+(`tools/cts/RESULTS.md`, "Mali: Verdin iMX95 glmark2-es2").
+
 **What U-Boot proper did that we lose:** the DRAM size probe (not needed:
 0xd0000000 + 512 MiB is below 4 GiB on every SKU, pre-study 1.1), the
 watchdog it arms (WDOG3, `CONFIG_ULP_WATCHDOG`, 30 s, `TU:

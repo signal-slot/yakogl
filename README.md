@@ -74,15 +74,15 @@ depth-texture fix of #40 (`tools/cts/RESULTS.md`):
 | i.MX8MP | 42 (`445c5653`, 2026-10-20) |
 
 The Verdin iMX95 (Mali-G310, under Zephyr, 800x600 on its X12 LVDS panel)
-has a score (46) over 32 of the 33 scenes: terrain is left out, because its
-shaders are refused and glmark2 then crashes the image with no end line
+has a score (46) over all 33 scenes; the scenes whose shaders the online
+compiler refuses (terrain among them) end as failed before their first frame
 (`tools/cts/RESULTS.md`, "Mali: Verdin iMX95 glmark2-es2"). It has its own
 table because `tools/website-check.sh` compares the first one with the web
 site's figures:
 
 | Board (Zephyr) | Score |
 | --- | --- |
-| Verdin iMX95 | 46 (main `45cc999e`, 2026-12-03; 32 scenes: 27 ran, 5 refused by the online compiler; terrain has no end line) |
+| Verdin iMX95 | 46 (main `5fc1c03a`, 2026-12-06; 33 scenes: 27 ran, 6 refused by the online compiler) |
 
 Each scene's picture value and frame time are recorded on all three boards
 (`tools/cts/glmark2-pictures.txt`, columns `am62p`, `pi4` and `imx8mp`, 33

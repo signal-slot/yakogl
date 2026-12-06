@@ -782,8 +782,10 @@ The sources are U-Boot's `doc/board/toradex/verdin-imx95.rst` and
 - Toradex's U-Boot keeps the first 256 MiB of DRAM for the firmware (DRAM
   from 0x80000000, its own from 0x90000000; TF-A and OP-TEE at 0x8a000000,
   64 MiB) and uses 0x90400000 (`kernel_addr_r`, `loadaddr`) to 0x9c800000
-  (`ramdisk_addr_r`) for its loads; it relocates itself below 4 GiB. 0xd0000000
-  to 0xdfffffff is clear of those and below 4 GiB on every module size (U-Boot
+  (`ramdisk_addr_r`) for its loads; it relocates itself below 4 GiB
+  (`bdinfo`, 2026-12-06: `relocaddr = 0xffef5000`, its lowest reserved range
+  from 0xfcedc000, `docs/notes/imx95-direct-boot.md`). 0xd0000000
+  to 0xefffffff is clear of those and below 4 GiB on every module size (U-Boot
   probes 2, 4, 8 or 16 GiB; its doc shows an 8 GB module).
 - **What ran on 2026-11-25**: Linux staged the image as a file under
   `/var/yakogl` on the eMMC's root file system (partition 2, ext4); at

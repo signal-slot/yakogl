@@ -211,8 +211,11 @@ rule of #11424 terrain ends `failed fragment` and the run goes on to entry
 32: on the host harness's Mali build terrain now ends `failed` (exit 3, no
 frame) where it ended with signal 11. On a board the rule has run once, a
 development run on the NanoPC-T6 (a jump from Linux, 2026-11-24, #11424):
-entries 0 to 32 were listed and the score line printed. No run booted from
-a board's storage has it yet.
+entries 0 to 32 were listed and the score line printed. The first run
+booted from a board's storage with it is the Verdin iMX95's (U-Boot's
+one-shot hook from the eMMC, main `5fc1c03a`, 2026-12-06): terrain ended
+`glmark2: entry 22 [terrain] <default>: failed, why 2` before its first
+frame, and the default list printed `glmark2 Score: 46` over 33 entries.
 
 - The score line ends at the list's size; the window, whether it was shown,
   the GPU resets and the GL errors recorded follow on a line of their own.
@@ -326,19 +329,20 @@ RUN_BOUND=1200 BOARD_END_RE='^glmark2: (score [0-9]+: |FAIL rc=)' \
 ```
 
 `RUN_BOUND=1200`: the 33 scenes of 10 s plus the online compiler's time on
-the A55 (the image's lifetime is 1200 s, `boards/verdin_imx95_mimx9596_a55.conf`).
-`board.sh` has no end regex for imx95 images (its `END_RE_DEFAULT` is empty),
-so `BOARD_END_RE` matches the sample's two verdict lines, `glmark2: score N: `
-and `glmark2: FAIL rc=`. **These board.sh settings have not been exercised on
-the iMX95**: the runs (2026-11-28, main `e9ba85af` and main `45cc999e`)
-were started by hand from the U-Boot prompt or through U-Boot's one-shot hook
-`yako_once` (`ext4load mmc 0:2` and `go`). The GPU carve-out
-(`CONFIG_YAKOGL_MALI_CARVEOUT_BYTES=109674496`) peaked at 31,268 KiB of
-107,104 KiB at `45cc999e` (jellyfish, which now runs; 22,172 KiB on
-2026-11-28), so about 74 MiB of it is unused; the libc heap's peak was not
+the A55 (the image's lifetime is 1200 s, `boards/verdin_imx95_mimthe iMX95**: the runs (2026-11-28 to 2026-12-06, main `92344e4d` to
+`5fc1c03a`) were started by hand from the U-Boot prompt or through U-Boot's
+one-shot hook `yako_once` (`ext4load mmc 0:2` and `go`). The GPU carve-out
+(`CONFIG_YAKOGL_MALI_CARVEOUT_BYTES=109674496`) peaked at 52,584 KiB of
+107,104 KiB at `5fc1c03a` (terrain's set-up; 31,268 KiB before it, at
+jellyfish), so about 53 MiB of it is unused; the libc heap's peak was not
 measured. On Mali the default list's terrain is refused at glCompileShader
-and then crashes the image (a NULL data abort in `Mesh::render_vbo`), so a
-full-list run ends in a WDOG3 reset, not in an end line; the 46 recorded in
+and ends `failed` before its first frame (#11424), so the default list
+finishes: the 46 recorded in `tools/cts/RESULTS.md` (main `5fc1c03a`, 33
+entries, 27 ran and 6 failed) is from the default list. Before that rule
+reached the image (main `45cc999e` and earlier) terrain crashed the image (a
+NULL data abort in `Mesh::render_vbo`) and the recorded scores (46 at
+`45cc999e`, 45 at `e9ba85af`, 46 at `92344e4d`) came from a list without
+terrain (`CONFIG_GLMARK2_ARGS` in an extra conf file, `-DEXTRA_CONF_FILE`).set, not in an end line; the 46 recorded in
 `tools/cts/RESULTS.md` (main `45cc999e`, 27 scenes ran and 5 were refused;
 45 at `e9ba85af`, 46 at `92344e4d`) is from a list without terrain
 (`CONFIG_GLMARK2_ARGS` in an extra conf file, `-DEXTRA_CONF_FILE`).
@@ -471,7 +475,7 @@ fixes:
 |---|---|
 | Verdin AM62P | the 96 MiB heap, the window buffer (up to `CONFIG_YAKOGL_BOARD_WINDOW_MAX_KB=8100`) and the 1 MiB stack, `driver/samples/zephyr/glmark2/boards/verdin_am62p_am62p54_a53.conf` |
 | Verdin iMX8M Plus | the 256 MiB RAM region; no UART: the GLMARK2 record carries the numbers (section 2) Today's i.MX8MP board runs are measured on the Armadillo-X2 (`tools/board.sh x2`, same SoC and GPU), the Verdin being off the farm. |
-| Verdin iMX95 | the 512 MiB window at 0xd0000000 (`zephyr,sram`; 256 MiB until issue #25233, which the image filled): 96 MiB heap (`prj.conf`), the 104.6 MiB (107,104 KiB) Mali carve-out with the window memory (`driver/samples/zephyr/glmark2/boards/verdin_imx95_mimx9596_a55.conf`); peak 31,268 KiB of 107,104 KiB at main `45cc999e` (2026-12-03, jellyfish; 22,172 KiB in the first run, 2026-11-28, main `92344e4d`) |
+| Verdin iMX95 | the 512 MiB window at 0xd0000000 (`zephyr,sram`; 256 MiB until issue #25233, which the image filled): 96 MiB heap (`prj.conf`), the 104.6 MiB (107,104 KiB) Mali carve-out with the window memory (`driver/samples/zephyr/glmark2/boards/verdin_imx95_mimx9596_a55.conf`); peak 52,584 KiB of 107,104 KiB at main `5fc1c03a` (2026-12-06, terrain's set-up in the default list; 31,268 KiB at `45cc999e` without terrain, at jellyfish; 22,172 KiB in the first run, 2026-11-28, main `92344e4d`); U-Boot's `bdinfo` before the load: relocaddr 0xffef5000, lowest reserved address 0xfcedc000, above the window |
 | Raspberry Pi 4 | `&sram0` of 288 MiB from 0x200000 (`driver/samples/zephyr/glmark2/boards/rpi_4b.overlay`, ends at 0x12200000, below the firmware's 0x3c100000); the V3D carve-out is 96 MiB (refract's peak and terrain's NPOT chains); kernel VM 512 MiB. The earlier 224 MiB region at a 48 MiB carve-out took 194,192 KiB |
 | NanoPC-T6 | Linux, not this image for the stage-2 benchmark (section 4); `driver/samples/zephyr/glmark2/boards/nanopc_t6.conf` is the 96 MiB Mali carve-out of the Zephyr image that ran on the display |
 
