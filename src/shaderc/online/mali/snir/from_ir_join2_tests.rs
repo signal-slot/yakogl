@@ -468,6 +468,44 @@ impl main {
 }
 ",
     },
+    /* if (c) -4; else S: the expression statement makes no instruction, so the then is empty and the if takes the else under logic_not (opt_if_simplification.cpp:118-126) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying float d; uniform float c; varying vec4 v; void main() { gl_FragColor = v; if (d < c) -4; else gl_FragColor = vec4(1.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec4)
+    32x4   %1 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+                @store_deref (%0, %1 (1.000000, 1.000000, 1.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &v (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+                @store_deref (%2, %4) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &d (shader_in mediump float)
+    32     %6 = @load_deref (%5) (access=none)
+    16     %7 = f2fmp %6
+    32     %8 = deref_var &c (uniform mediump float16_t)
+    16     %9 = @load_deref (%8) (access=none)
+    1     %10 = flt %7, %9 // preserve:inf
+    1     %11 = inot %10
+                // succs: b1 b2
+    if %11 {
+        block b1:   // preds: b0
+        32    %12 = deref_var &gl_FragColor (shader_out mediump vec4)
+        32    %13 = deref_var &const_temp (function_temp vec4)
+        32x4  %14 = @load_deref (%13) (access=none)
+                    @store_deref (%12, %14) (wrmask=xyzw, access=none)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.

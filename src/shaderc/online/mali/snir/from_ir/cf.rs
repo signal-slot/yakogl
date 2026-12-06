@@ -195,6 +195,7 @@ pub(super) fn structure<'a>(
     m: &Module<'_>,
     k: &[K],
     uses: &[u16],
+    chain: &[Chain],
     arena: &Arena<'a>,
 ) -> Result<&'a [L<'a>], PassError> {
     let nodes = m.nodes_of(m.body);
@@ -202,7 +203,7 @@ pub(super) fn structure<'a>(
         Some((Node::Return, rest)) => rest,
         _ => nodes,
     };
-    shape_list(m, k, uses, body, arena, None, 0)
+    shape_list(m, k, uses, chain, body, arena, None, 0)
 }
 
 /// The nodes at the end of `nodes` that are a loop's continue
@@ -252,11 +253,21 @@ fn continue_len(m: &Module<'_>, nodes: &[Node], do_while: bool) -> usize {
     }
 }
 
+/// The IR's instruction `i` is a value GLSL has no instruction for: one
+/// statements.rs `dropped` drops ([`Chain::Dead`]), or a constant nothing
+/// reads.
+fn dropped_value(m: &Module<'_>, uses: &[u16], chain: &[Chain], i: u32) -> bool {
+    chain.get(i as usize) == Some(&Chain::Dead)
+        || (super::int_bool::is_konst(m, ValueId(i)) && uses.get(i as usize) == Some(&0))
+}
+
 /// `lp`: the innermost loop's `do_while` flag, None outside a loop.
+#[allow(clippy::too_many_arguments)]
 fn shape_list<'a>(
     m: &Module<'_>,
     konsts: &[K],
     uses: &[u16],
+    chain: &[Chain],
     nodes: &[Node],
     arena: &Arena<'a>,
     lp: Option<bool>,
@@ -271,10 +282,13 @@ fn shape_list<'a>(
     for (k, node) in nodes.iter().enumerate() {
         starts[k] = out.len();
         match *node {
+            /* a value nothing reads makes no GLSL instruction
+             * (statements.rs `dropped`): a branch of such alone is empty */
+            Node::Instr(id) if dropped_value(m, uses, chain, id.0) => {}
             Node::Instr(id) => out.push(arena, L::Instr(id.0)).map_err(oom)?,
             Node::If { cond, then_, else_ } => {
-                let t = shape_list(m, konsts, uses, m.nodes_of(then_), arena, lp, depth + 1)?;
-                let e = shape_list(m, konsts, uses, m.nodes_of(else_), arena, lp, depth + 1)?;
+                let t = shape_list(m, konsts, uses, chain, m.nodes_of(then_), arena, lp, depth + 1)?;
+                let e = shape_list(m, konsts, uses, chain, m.nodes_of(else_), arena, lp, depth + 1)?;
                 /* a constant condition: the branch it takes, in place of
                  * the if (opt_if_simplification.cpp:96-113); its values
                  * are dropped ([`folded_cond`], statements.rs) */
@@ -321,8 +335,8 @@ fn shape_list<'a>(
             Node::Loop { body, do_while } => {
                 let nodes = m.nodes_of(body);
                 let (b, c) = nodes.split_at(nodes.len() - continue_len(m, nodes, do_while));
-                let body = shape_list(m, konsts, uses, b, arena, Some(do_while), depth + 1)?;
-                let cont = shape_list(m, konsts, uses, c, arena, Some(do_while), depth + 1)?;
+                let body = shape_list(m, konsts, uses, chain, b, arena, Some(do_while), depth + 1)?;
+                let cont = shape_list(m, konsts, uses, chain, c, arena, Some(do_while), depth + 1)?;
                 out.push(arena, L::Loop { body, cont, do_while, flag: false }).map_err(oom)?;
             }
             Node::Break => out.push(arena, L::Break).map_err(oom)?,
