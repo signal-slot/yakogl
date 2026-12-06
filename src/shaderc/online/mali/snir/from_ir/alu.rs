@@ -6,6 +6,7 @@
 //! order.
 
 use super::glsl_ir::through;
+use super::int_bool;
 /* the scope this code had in the one file: the parent's imports and items */
 use super::*;
 
@@ -34,8 +35,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::Arg { .. } => return Ok(()),
             Chain::CtorFirst(l) => {
                 self.ctor_constants(l as usize)?;
-                if matches!(self.m.def(v), Some(Op::StoreLocal { src, .. }) if matches!(self.m.def(src.val), Some(Op::ConstF32(_))))
-                {
+                if matches!(self.m.def(v), Some(Op::StoreLocal { src, .. }) if int_bool::is_konst(self.m, src.val)) {
                     return Ok(());
                 }
             }
@@ -90,7 +90,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         match op {
             /* at its first use */
-            Op::ConstF32(_) => {}
+            Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) => {}
             Op::Alu(a, s) => {
                 if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat[i] == Sat::Inner {
                     return Ok(());
@@ -183,7 +183,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             _ => false,
         };
-        let src_op = |k: usize| m.def(s[k].val).copied();
+        /* a conversion, any or all (int_bool.rs) */
+        if let Some(d) = self.int_bool_whole(v, a, s)? {
+            return Ok(d);
+        }
+        let comps = width(m, v);
+        let mut width = src_width(a, comps);
         let (op, ctrl) = match (lost, a) {
             (_, AluOp::Fmin | AluOp::Fmax) if sat => (NirOp::Fsat, fp::PRESERVE_NAN | fp::PRESERVE_INF),
             /* fast math, as fadd and fmul (glsl_to_nir.cpp:2382, :2423) */
@@ -210,16 +215,24 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             (_, AluOp::Fdot2) => (NirOp::Fdot2, 0),
             (_, AluOp::Fdot3) => (NirOp::Fdot3, 0),
             (_, AluOp::Fdot4) => (NirOp::Fdot4, 0),
-            _ => return Err(shape("an operation outside the step-1 class")),
+            /* the int and bool operations (int_bool.rs) */
+            _ => {
+                let (op, ctrl, w) = self.int_bool_op(v, a, &mut s, comps)?;
+                width = w;
+                (op, ctrl)
+            }
         };
-        let comps = width(m, v);
-        let width = src_width(a, comps);
+        /* GLSL's operands of a compare can be the source's in the other
+         * order (`a > b` is `less(b, a)`, int_bool.rs) */
+        let swapped = matches!(a, AluOp::Flt | AluOp::Fle | AluOp::Ilt | AluOp::Ile);
         let mut srcs = [AluSrc::from(DefId::NONE); 3];
-        let n = if sat { 1 } else { a.arity() };
+        /* the nir_op's sources: a reduction of a compare reads its two
+         * operands (int_bool.rs) */
+        let n = if sat { 1 } else { usize::from(op.info().num_inputs) };
         let mark = self.mark(self.b.cursor);
         let mut first = InstrId::NONE;
         for k in 0..n {
-            let is_const = matches!(src_op(k), Some(Op::ConstF32(_)));
+            let is_const = int_bool::is_konst(m, s[k].val);
             /* glsl_to_nir visits the operands in order, each a whole
              * subtree: a constant's read comes before the instructions of
              * the operands after it, which the IR made already */
@@ -234,7 +247,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.made_since(before)
                 }
                 _ => {
-                    if !is_const {
+                    if !is_const && swapped {
+                        self.reorder(s, k)?;
+                    } else if !is_const {
                         self.reread(s, k)?;
                     }
                     let before = self.mark(self.b.cursor);
@@ -301,7 +316,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The instruction `a` comes after `b` in the block.
-    fn follows(&self, a: InstrId, b: InstrId) -> bool {
+    pub(super) fn follows(&self, a: InstrId, b: InstrId) -> bool {
         let mut x = self.b.sh.instr_next(b);
         while !x.is_none() {
             if x == a {
