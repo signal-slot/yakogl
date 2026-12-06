@@ -156,6 +156,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * v))` of one read; refused by name before, [`origins`])
                  * and in `v * m` (one read for each column's dot product,
                  * lower.rs `vec_times_mat`) */
+                if self.chain[i] == Chain::DeadLowerp {
+                    return self.dead_lowerp(op, mark);
+                }
                 if self.uses[i] > 1 {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
