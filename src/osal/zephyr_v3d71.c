@@ -40,7 +40,7 @@
  *   - the binning is polled inside submit, not taken from the interrupt:
  *     the BCM2712's V3D interrupts (core GIC SPI 249, hub 250) have not run
  *     on the board yet, and the polled bin is what rpi5_triangle passed with
- *     (tools/cts/RESULTS.md, 'V3D 7.1: Raspberry Pi 5 on Zephyr'). Moving
+ *     (RESULTS.md at 275bb1519, 'V3D 7.1: Raspberry Pi 5 on Zephyr'). Moving
  *     the bin to the interrupt is a board step of its own.
  *   - no job waits in a slot behind the one in flight: a second submit
  *     finishes the first.
@@ -54,7 +54,7 @@
  *     registers written in Mesa's and the rpi5_tfu probe's order with ICFG
  *     last, completion polled on the hub's TFUC status and TFU_CS.CVTCT
  *     within a bound. HUB_IDENT1 bit 17 ("TFU: no") is not consulted: the
- *     7.1.10 reads 0 there and runs the job (tools/cts/RESULTS.md, rpi5_tfu).
+ *     7.1.10 reads 0 there and runs the job (RESULTS.md at 275bb1519, rpi5_tfu).
  *   - the job builder's packet-skip counters are the 4.2 builder's
  *     (v3d_job.c), which a 7.1 image does not carry: osal_v3d_pack_counts
  *     says off and zero.

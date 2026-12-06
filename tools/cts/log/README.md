@@ -7,9 +7,9 @@ stays under `records/` (gitignored): the per-run directories
 `tools/board.sh` writes, with `meta.txt`, `console.txt`, the bridge's
 `console.raw` / `console.ts` and `INDEX.txt`. A **slice** is what a board
 session commits here: one dated directory, redacted, holding the record and
-the files its numbers are re-read from. The RESULTS.md row a slice supports
-is replaced by the next run; the slice is the evidence and is not edited or
-renamed afterwards.
+the files its numbers are re-read from. The slice is the board result: a
+later run adds its own slice, and no slice is edited or renamed afterwards.
+No document holds a copy of a slice's numbers (#25294).
 
 ## Directory name
 
@@ -138,7 +138,7 @@ absent from the file: not run is not NoResult.
 
 ## totals.txt
 
-The numbers the RESULTS.md row cites: mustpass cases in the slice's scope,
+The slice's own numbers: mustpass cases in the slice's scope,
 begun, with a result, then the per-status totals (pass / fail / n.s. /
 QualityWarning / CompatibilityWarning / other / none), GPU recoveries, and
 the per-row begun / span / verdict lines measured.
@@ -161,7 +161,7 @@ as the runner's `--session`; `<sha8>` is the `commit` of `meta.txt`) is what
 `tools/cts/mali-gles2-tree.txt` rows over the board's Armbian
 (`tools/cts/README.md` section 6). It holds no README of its own kind of
 console: the board's output is the files below, and the record's text is the
-commit message and the RESULTS.md row. Its files:
+commit message that adds it. Its files:
 
 - `meta.txt`: `key=value` lines: `commit` (the `origin/main` commit the
   `deqp-gles2` and the `libGLESv2.so.2` / `libEGL.so.1` were built from; the

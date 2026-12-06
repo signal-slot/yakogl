@@ -10,7 +10,7 @@ at main `0afc6847`. Every line number is that commit's. Since `4370107f` and
 no file this note cites under `src/pvr`, `driver/src` or `tools/shaders` has
 changed, so their line numbers still hold. This is a design only: no code was
 changed, built or run, and no board was used. Every figure is either a record
-that a cited note or `tools/cts/RESULTS.md` gives, with its commit, or a
+that a cited note or `9af85cd53:tools/cts/RESULTS.md` gives, with its commit, or a
 prediction marked as one.
 
 **Candidate 2** (`am62p-slow-terrain.md:241-265`): render level 1 from level
@@ -307,7 +307,7 @@ For comparison, E1's tail route reaches 32 (`pvr-mip-tail-e1.md:553-559`).
 
 **gl_test case 216** `mipchains` (four chains a frame, per
 `driver/tools/pvrlab/gl_test.c:20033-20042`, `:20157-20160`; the record
-`tools/cts/RESULTS.md:300-305`, main `61ad38a1`):
+`9af85cd53:tools/cts/RESULTS.md:300-305`, main `61ad38a1`):
 
 | Chain | Levels above 0 | Kicks now | Kicks after |
 |---|---:|---:|---:|
@@ -433,7 +433,7 @@ From images built from origin/main commits, with `target:am62p` and
 | gl_test 216 `per frame: TA busy, 3D busy, TA\|3D` (`:20184-20187`) | TA\|3D 7.75 ms | about the same: fewer geometry phases, more taps in render 2 (part (b)) |
 | gl_test 216 `mipchains: reposts N over 20 frames` (`:20196`) | read | not more |
 | gl_test 216 four quadrant probes, `case 216 mipchains: PASS` | PASS | **PASS**. The probes see only quadrant centres (`gl_test.c:20052-20054`, `:20203-20214`), so they catch a hang or a broken store (a wrong pitch shears the level), not a 1-LSB move |
-| glmark2 terrain ms a frame (`board-stage.sh am62p common` or `board.sh am62p gm`, per-scene list; `FPS:`) | 83.06 ms (`6a7021ec`, `tools/cts/RESULTS.md:83`), or am62p-board-before's at the current main | 83.06 - 23 x c: about **57 ms** at c = 1.15 (`am62p-slow-terrain.md:254`: about -25 ms) |
+| glmark2 terrain ms a frame (`board-stage.sh am62p common` or `board.sh am62p gm`, per-scene list; `FPS:`) | 83.06 ms (`6a7021ec`, `9af85cd53:tools/cts/RESULTS.md:83`), or am62p-board-before's at the current main | 83.06 - 23 x c: about **57 ms** at c = 1.15 (`am62p-slow-terrain.md:254`: about -25 ms) |
 | glmark2 refract ms a frame | 35.09 ms | lower by about 6 x c: about 28 ms |
 | `glmark2-frame: [terrain]` gl and swap us | read | gl time falls with the kicks |
 | `render: fence N (frame fence) not moved at 20 ms, re-posted ...` (M so far) | read | not more |

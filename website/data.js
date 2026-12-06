@@ -20,7 +20,8 @@
 //   provenance.recordCommit   public commit containing the cited record
 //             Pre-publication hashes are identifiers, not public Git links.
 //   date      YYYY-MM-DD (or YYYY-MM / YYYY for a public reference); null if unknown
-//   source    repository path of the record the figure comes from
+//   source    repository path of the record the figure comes from, read at
+//             provenance.recordCommit (it may be gone from the tree since)
 //   section   where in that file
 //   status    "pass" | "warn" | "fail" | "info"
 //   note      what a reader must know to read the figure honestly

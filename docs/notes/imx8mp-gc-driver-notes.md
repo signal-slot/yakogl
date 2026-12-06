@@ -238,7 +238,7 @@ read-back check read the way the picture looks.
 ## Recovery: what the wedge of 2026-09-22 was, and what is now done about it
 
 A dEQP sweep stopped the GPU after 1,431 cases. The numbers, from the run that
-saw it (`tools/cts/RESULTS.md`, "The remote control sweep wedged the GPU", a sweep with the reference compiler's shaders):
+saw it (`381b0f09e:tools/cts/RESULTS.md`, "The remote control sweep wedged the GPU", a sweep with the reference compiler's shaders):
 twelve events in flight, fences 25341..25352 unsignalled, a fresh
 `es100_triangle` opening `/dev/gcgpu` and then hanging, and the shader server
 on 7779 still alive — so the GPU, not the harness.

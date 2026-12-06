@@ -232,7 +232,7 @@ Shadow, the next largest, still fits with about 8.9 MB to spare.
 
 * **refract:** `osal(linux): out of GPU memory for 7684096 bytes` and `yakogl/v3d:
   no GPU memory for a tiled copy of 7684096 bytes (0 of 8388608 bytes of
-  copies live, a job open)`, the two lines of the board (`tools/cts/RESULTS.md`
+  copies live, a job open)`, the two lines of the board (`RESULTS.md` at 275bb1519
   near lines 464-488 and 830-854). Besides them: a 10,239,836 byte texture
   (11 levels, height 1200) refused with `GL error 0x505 in glGenerateMipmap`,
   `gl_fb_target: framebuffer <n> incomplete (status 0x8cd6)` 4 times, and

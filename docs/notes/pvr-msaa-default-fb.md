@@ -69,7 +69,7 @@ So the 4x config **exists** on the AM62P build. The GLES3 tree just never
 asks for it. This is the GLES2 tree's situation exactly, and the GLES2 run
 solved it with a second table: `tools/cts/am62p-ms4-tree.txt` has one
 labelled image, `MS4: multisample.* (with DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4)`.
-The 16 ES 2.0 `multisample.*` cases pass on it (`tools/cts/RESULTS.md`, rows
+The 16 ES 2.0 `multisample.*` cases pass on it (`2c9e602f1:tools/cts/RESULTS.md`, rows
 "AM62P, ms4 image" and "AM62P combined", measured at `e9901869a`).
 
 ## 2. Where the EGL configs are listed
@@ -222,10 +222,9 @@ combined into the not-pass TSV in place of the 16 NotSupported lines of row
      the ms4 table repeats 16 cases, as the GLES2 one does.
 4. **Board.** One image, 16 cases, on `resource:verdin-am62p` with
    `resource:serial-am62p`, at the same commit as the tree rows. It is short:
-   the GLES2 ms4 image ran 16 cases of the same shape. RESULTS.md then gets a
-   "combined" figure as the GLES2 table has ("ms4 replaces the 16 1x
-   `multisample.default_framebuffer.*`"). That edit belongs to the owners
-   of RESULTS.md, not to this item.
+   the GLES2 ms4 image ran 16 cases of the same shape. A combined figure
+   ("ms4 replaces the 16 1x `multisample.default_framebuffer.*`") is read
+   from the two records, not written by this item.
 5. **Expected outcome:** 16 Pass. The ES 2.0 versions of the same 16 cases
    (same `MultisampleCase` logic, ES 2.0 shaders) pass on this path, and the
    ES 3.0 differences are the GLSL ES 3.00 shaders (`layout(location = 0)

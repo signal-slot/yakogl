@@ -423,7 +423,7 @@ Not scheduled. The reference for the GPU steps is `nvgpu` (section 2).
    first clear of a render target reads back right from memory; the first
    triangle (one NAK-compiled vertex and fragment pair with the SPH) reads
    back with the expected texels; the first `gl_test` case (its row goes into
-   `tools/cts/RESULTS.md`).
+   `5a76a0013:tools/cts/RESULTS.md`).
 3. Display is a separate measurement after rendering works; its path is
    UNREAD.
 
@@ -487,7 +487,7 @@ Each is a question and the source that would answer it.
 
 The list does not wait for `nouveau`: item 3 takes `nvgpu` as its reference.
 Item 0 comes first and needs a board for questions 8 to 10. Sizes are against
-the done ports (`tools/cts/STATUS.md`, `CHANGELOG.md`).
+the done ports (`44b4376b5:tools/cts/STATUS.md`, `CHANGELOG.md`).
 
 | # | Item | Size, against the done ports |
 |---|---|---|

@@ -82,9 +82,9 @@ board run and no code change.
 
 | Run | Score | Scenes | Source |
 |---|---|---|---|
-| common set round 2, copy path | 39 | 30 ran, 1 failed, 2 unsupported | `tools/cts/RESULTS.md:457`, record `594b120e 00000027 021e0102 03200258` |
-| the same with the scan-out view (no copy) | 46 | (not in RESULTS.md) | `ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:88` |
-| common set round 4, copy path | 37 | 33 ran, 0 failed, 0 unsupported | `tools/cts/RESULTS.md:490-501`, record `594b120e fc3f0025 2184003f 03200258` |
+| common set round 2, copy path | 39 | 30 ran, 1 failed, 2 unsupported | `381b0f09e:tools/cts/RESULTS.md:457`, record `594b120e 00000027 021e0102 03200258` |
+| the same with the scan-out view (no copy) | 46 | (not in `381b0f09e:tools/cts/RESULTS.md`) | `ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:88` |
+| common set round 4, copy path | 37 | 33 ran, 0 failed, 0 unsupported | `381b0f09e:tools/cts/RESULTS.md:490-501`, record `594b120e fc3f0025 2184003f 03200258` |
 
 - The common-set glmark2 row is built without the view
   (`tools/cts/common-tree.txt:22-23`, `tools/cts/common-images.sh:110`). So 39
@@ -162,11 +162,11 @@ Evidence:
   0 (unless `--swap-mode fifo`).
 - Earlier GC7000 measurement of the same mechanism: gc_slint's frame-time
   histogram had "none under 17 (the flip waits for the latch, so 48 ms of GPU
-  becomes three vsync periods)" (`tools/cts/RESULTS.md:15827-15828`).
+  becomes three vsync periods)" (`381b0f09e:tools/cts/RESULTS.md:15827-15828`).
 - The other boards do not wait in `board_show`. The AM62P's `show` is 3 us a
   frame (`docs/notes/pvr-fence-wait.md`, "What was measured"). The Pi 4
   presents by a pan of about 0.1 ms and does not use SET_VSYNC
-  (`tools/cts/RESULTS.md:10044-10060`, FBFLIP5, "a 60 fps present pans and does not wait
+  (`381b0f09e:tools/cts/RESULTS.md:10044-10060`, FBFLIP5, "a 60 fps present pans and does not wait
   on SET_VSYNC").
 
 The arithmetic. Let T = 17.018 ms. One frame is
@@ -210,7 +210,7 @@ next limit after candidate 1 is fixed.
 - The colour target is linear, so there is no early depth test
   (`src/vivante/backend.rs:1584-1590`): every covered pixel is shaded before
   the depth test.
-- Measured on this GPU (gc_slint, 1280x800, `tools/cts/RESULTS.md:15802-15816`):
+- Measured on this GPU (gc_slint, 1280x800, `381b0f09e:tools/cts/RESULTS.md:15802-15816`):
   per-draw flushes and stalls cost nothing measurable (47.4 against 47.9 ms);
   with every fragment shader cut to 1 instruction the frame still took 8.4 ms
   for about 2.15 M rasterised pixels (RA 2.1x the screen), about 3.9 ns a
@@ -266,10 +266,10 @@ next limit after candidate 1 is fixed.
   latency when the FE is idle.
 - The GPU clock: core, shader and AXI at 800 MHz from SYSTEM_PLL1
   (`driver/rust/src/gpu/vivante/power.rs:9-15`, `:53-58`), and the HI_PROFILE
-  clock check read 799 MHz (`tools/cts/RESULTS.md:15765`).
+  clock check read 799 MHz (`381b0f09e:tools/cts/RESULTS.md:15765`).
 - Full flushes: per-draw (`src/vivante/backend.rs:1597-1602`) and per-submit
   (`src/osal/zephyr_gc.c:399-402`). Measured negligible on the same GPU
-  (RESULTS.md:15808).
+  (`381b0f09e:tools/cts/RESULTS.md:15808`).
 - A full-GPU idle wait per frame: none. `gc_finish_previous` waits for the
   previous frame only (`src/vivante/backend.rs:2559-2579`); `frame_open`
   waits only when it reuses one of the 4 stream slots
@@ -888,7 +888,7 @@ export the two variables in a small wrapper. Each run prints one
 `board.sh imx8mp <name> rc=... verdict=...` line. The i.MX8MP has no
 console capture, so the record is the only result. A GLMARK2 record's
 second word is `fc3f` and then the score in hex (`fc3f002a` = 42, the
-common-set score at `b421b447`, `tools/cts/RESULTS.md`, "Common set").
+common-set score at `b421b447`, `381b0f09e:tools/cts/RESULTS.md`, "Common set").
 
 Expected:
 
@@ -938,7 +938,7 @@ What the run decides:
 - GM-3buf and GM-clear-3buf above 58 with a whole picture, SO-3buf's probes
   equal to SO's: a follow-up changes `default 1` to `default 3` in
   `driver/zephyr/lib/board/Kconfig` and replaces the GM row in
-  `tools/cts/RESULTS.md` with GM-3buf's score.
+  `381b0f09e:tools/cts/RESULTS.md` with GM-3buf's score.
 - GM-clear-3buf at 58 or below while GM-clear is also at 58: the frame is
   still locked, and something other than the show waits. Step 3's page 0
   (show us) and page 2 (frames per bin) say where.
@@ -952,7 +952,7 @@ What the run decides:
 The common set ran on the board at 1 buffer (the default, main `45dc44a8`)
 and at 3 and 2 (two local commits changing only the Kconfig default; every
 `.config` checked), all 15 rows `verdict=done`, `resets=absent`. The GM
-half (main `bebce725`) is in the same table of `tools/cts/RESULTS.md`.
+half (main `bebce725`) is in the same table of `381b0f09e:tools/cts/RESULTS.md`.
 
 | Row | 1 buffer | 3 buffers | 2 buffers |
 |---|---|---|---|
@@ -1126,4 +1126,4 @@ What was not done here: the picture at 3 buffers was not looked at
   from a built image's `.config`.
 - Mesa etnaviv was not re-read (no Mesa tree was read for this note);
   nothing in the conclusion rests on it.
-- The 46 (view) run has no row in RESULTS.md; its number is ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:88's.
+- The 46 (view) run has no row in `381b0f09e:tools/cts/RESULTS.md`; its number is ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:88's.

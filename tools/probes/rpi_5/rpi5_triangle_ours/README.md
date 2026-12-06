@@ -44,7 +44,7 @@ build/rpi5_triangle_ours/zephyr/zephyr.bin <logdir outside the checkout>
 rpi5_triangle_ours`; with a leased console add
 `BOARD_CONSOLE_LOG=<console file>` in front (no UART opened).
 
-Recorded in `tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
+Recorded in `git show 275bb1519:tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
 Zephyr": the row "M5: the first triangle, our shaders" (commit `dd034db5`)
 and the P10/U8 `rpi5_tex` row, which carries the readiness re-run (commit
 `26fc52b3`).

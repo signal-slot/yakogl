@@ -31,7 +31,7 @@ Several files are united; a later file's status for a case replaces an
 earlier one's.
 
 --imx8mp FILE (default tools/cts/imx8mp-full-tree-29460f96.results.tsv, the
-i.MX8MP full-tree run tools/cts/RESULTS.md cites) is read in the same forms;
+i.MX8MP full-tree run) is read in the same forms;
 its failing set is the i.MX8MP failure list.
 """
 import argparse

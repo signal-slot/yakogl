@@ -19,9 +19,9 @@ directory).
 Raspberry Pi 4, i.MX8MP), booted from its own storage with no host,
 glmark2-es2 at 800x600 runs all 33 scenes with no failed scene, no GL error
 and no scene out of GPU memory; every scene's picture is checked; a frame
-rate is recorded for each scene. The current scores, the ms a frame and the
-commit each was measured at are in `README.md` (the glmark2 Status table) and
-`tools/cts/RESULTS.md` (the common set's rows); this document keeps none.
+rate is recorded for each scene. The scores, the ms a frame and the commit
+each was measured at are in the run records (the newest slice per board under
+`tools/cts/log/`); this document keeps none.
 
 **What the sample's own verdict checks, and what it does not.** The
 `glmark2: PASS` line (`board_finish`) and the record's status are a pass when
@@ -84,7 +84,7 @@ not have, so they are refused too.
 | conditionals, function, loop (3 + 2 + 3) | branches, function calls and loops in shaders | none |
 
 **Extensions and limits that decide part of the score** (read from our tree;
-the results are in `tools/cts/RESULTS.md`):
+the results are in the run records):
 - GL_OES_mapbuffer is advertised and `glMapBufferOES` exists; without it
   `buffer:...update-method=map` (2 of 33 entries) is "Unsupported".
 - GL_OES_depth_texture is advertised with `REPORT_ES2` on every GPU
@@ -338,9 +338,8 @@ were started by hand from the U-Boot prompt or through U-Boot's one-shot hook
 2026-11-28), so about 74 MiB of it is unused; the libc heap's peak was not
 measured. On Mali the default list's terrain is refused at glCompileShader
 and then crashes the image (a NULL data abort in `Mesh::render_vbo`), so a
-full-list run ends in a WDOG3 reset, not in an end line; the 46 recorded in
-`tools/cts/RESULTS.md` (main `45cc999e`, 27 scenes ran and 5 were refused;
-45 at `e9ba85af`, 46 at `92344e4d`) is from a list without terrain
+full-list run ends in a WDOG3 reset, not in an end line; a score recorded
+for that board then comes from a list without terrain
 (`CONFIG_GLMARK2_ARGS` in an extra conf file, `-DEXTRA_CONF_FILE`).
 
 The common set's GM image is built from the checkout's HEAD by the stage
@@ -464,7 +463,7 @@ own readers would also no longer be the ones running. Decoding happens in a
 scene's set-up, which is not timed (section 1, the score).
 
 The image sizes, RAM footprints and which boards ran which image are
-volatile; they are in `tools/cts/RESULTS.md` (not here). What the layout
+volatile; they are in the run records (not here). What the layout
 fixes:
 
 | Board | RAM region the image sits in |
@@ -729,16 +728,13 @@ i.MX8MP, the records; they judge nothing the sample did not print.
   table's form to review and paste into `glmark2-pictures.txt`;
   `--check-records <dir>` and `--self-test` are the others.
   `tools/cts/README.md` ("The glmark2 picture") has the judgement classes.
-- `tools/cts/readme-glmark2-check.py [--readme F] [--results F] [--ref R]
-  [--scenes LIST]` checks that the README's glmark2 table names one main
-  commit for all three boards.
 
 ## 3. Public scores (opened 2026-10-03)
 
 Reference only: these are Linux stacks with the vendor or Mesa driver, under
 the conditions each row states. They are not our measurement and not a
 comparison we make (the website quotes them the same way). The first runs of
-our image, and every later one, are in `tools/cts/RESULTS.md`.
+our image, and every later one, are in the run records (`tools/cts/log/`).
 
 Every row was read from the page itself. Rows marked (*) were also re-opened
 by the author of this file, and the quoted lines matched.
@@ -839,6 +835,6 @@ tools/cts/mali-glmark2-build.sh --check <outdir>
   loads.
 
 The per-scene runner is `tools/cts/mali-glmark2-run.sh`, the results are in
-`tools/cts/RESULTS.md` ("Mali"; the `mali` column of
+its run records (and the `mali` column of
 `tools/cts/glmark2-pictures.txt`) and what the frame time measures is in
 `docs/notes/mali-glmark2-frametime.md`.

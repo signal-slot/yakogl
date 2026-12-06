@@ -22,7 +22,7 @@ byte-identical to `third_party/mesa-26.2.1/src/imagination/csbgen/rogue/texstate
 
 Parked work: `refs/ccfarm/origin/` has no branch for 2D arrays or shadows.
 `am62p/array2d` (step 1, `80daed91`) and `am62p/array2d-s3-parked`
-(step 2, `0fb9a36f`) are named in `tools/cts/RESULTS.md:995` but are not in this
+(step 2, `0fb9a36f`) are named in `381b0f09e:tools/cts/RESULTS.md:995` but are not in this
 clone (neither object exists). What is known of them is that one row. Its
 design (address override, layer-major storage) is the same as below. Its
 measured step 1 (stacked storage, `tao`) read level 0 only, which is why 12
@@ -421,14 +421,14 @@ what Mesa has for gather:
   program computes and what the TPU does, and the tests that pin it — is
   `docs/notes/pvr-pcf.md`.
 - The five non-NEAREST filters times 18 cases times (2D, cube) is 180
-  (`RESULTS.md:994`), and 108 for the array. `NEAREST_MIPMAP_NEAREST` needs no
+  (`381b0f09e:tools/cts/RESULTS.md:994`), and 108 for the array. `NEAREST_MIPMAP_NEAREST` needs no
   per-texel weighting (one texel), so its warnings may have another cause (level
   selection); the row itself says it was "a reading from the pattern, not
   measured". Reproduce one on the board before assuming PCF is the whole fix.
 
 Scope split (done): `pvr-2darray` (this design, sections 3-6, 8-10) did the array
 addressing and the array shadow forms for NEAREST; the shadow work did 7.2
-(gather, PCF, the remaining forms of `RESULTS.md:998`) on top of it. The gather
+(gather, PCF, the remaining forms of `e3871330c:tools/cts/RESULTS.md:998`) on top of it. The gather
 arm takes the same `tao` words, so the order was array first.
 
 ## 8. What changes in `src/`
@@ -566,7 +566,7 @@ pair `a_native_cube_samples_as_pcos_programs_do:8046` is the model):
 11. `draw.rs`: a draw with a native-array program binds the copy type and a
     stacked program does not (as `a_native_cube_is_copied_again_after_a_render_...:10788`).
 
-Board (after the host tests): the dEQP rows named in `RESULTS.md:995` (texture.filtering.2d_array
+Board (after the host tests): the dEQP rows named in `381b0f09e:tools/cts/RESULTS.md:995` (texture.filtering.2d_array
 210, texture.shadow 2d_array NEAREST, texture_functions array cases) and the
 cube/2D ES 2.0 rows (the ES 2.0 whole tree) with the switch on and off.
 

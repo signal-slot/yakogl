@@ -3,10 +3,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Hermetic self-test of tools/cts/pi4-gles3-acceptance.sh (plan #320's
-# acceptance checks c1-c5): --root points at a scratch git tree holding a
+# acceptance checks c1-c4): --root points at a scratch git tree holding a
 # synthetic two-image record - a table with its own mustpass, one session
 # directory with a README commit line and two complete tallies, a one-commit
-# docs/es3/pi4-gles3-fails.tsv and the three result documents.
+# docs/es3/pi4-gles3-fails.tsv.
 #
 #   tools/cts/pi4-gles3-acceptance-selftest.sh
 #
@@ -14,8 +14,7 @@
 # criterion: a missing tally and a README naming another commit (c1), a table
 # that leaves a case unmatched (c2), a pi4-gles3 file the redaction scan
 # flags and a --root that is no git repository (c3), the old two-commit
-# fails.tsv header (c4), and a Pi 4 entry of each document without the sha
-# plus the old 9-of-91 ROADMAP claim (c5). Two cut cases on top: an aborted
+# fails.tsv header (c4). Two cut cases on top: an aborted
 # image X cut after its trigger, the rest in a new label Xb (c1 passes), and
 # the same record with the tree still giving X those cases (c1 fails); their
 # tallies are pi4-session-tally.sh's over synthetic consoles. Five reterminal
@@ -69,44 +68,6 @@ done
 	printf 'build/f-A1.txt:Fail dEQP-GLES3.functional.a.x\n'
 } > "$base/docs/es3/pi4-gles3-fails.tsv"
 
-cat > "$base/tools/cts/RESULTS.md" <<EOF
-# Board results
-
-## ES 2.0: dEQP-GLES2 (stage 1, met)
-
-old stuff
-
-## ES 3.0: dEQP-GLES3 (stage 4)
-
-- AM62P: whole tree done.
-
-**Pi 4, whole tree** on \`$SHA8\` (2026-11-07): 2 of 2 images, 4 cases,
-3 pass / 1 fail, 0 GPU recoveries.
-
-## 5. More boards
-
-nothing
-EOF
-
-{
-	printf '# CTS status\n\n'
-	printf -- '- **ES 2.0 (stage 1).** met.\n\n'
-	printf -- '- **ES 3.0 (stage 4).** AM62P whole tree done。Pi 4 ran the whole 2-image tree at %s with 0 resets。i.MX8MP not run。\n' "$SHA8"
-} > "$base/tools/cts/STATUS.md"
-
-cat > "$base/ROADMAP.md" <<EOF
-# ROADMAP
-
-## 4. Stage 4
-
-- AM62P: whole tree done.
-- Raspberry Pi 4: the whole 2-image tree at \`$SHA8\` (2026-11-07), 0 resets,
-  3 pass / 1 fail (#1261).
-- i.MX8MP: not run.
-
-The per-cause inventory is docs/es3-cts-failures.md.
-EOF
-
 gitc "$base" init -q
 gitc "$base" add -A
 gitc "$base" commit -q -m base
@@ -152,20 +113,9 @@ m6() {
 		printf 'build/f-A1.txt:Fail dEQP-GLES3.functional.a.x\n'
 	} > "$1/docs/es3/pi4-gles3-fails.tsv"
 }
-# m7: the Pi 4 entry of RESULTS.md names the old commit (c5)
-m7() { sed -i "s/\*\*Pi 4, whole tree\*\* on \`$SHA8\`/**Pi 4, first image** on \`925dbca9\`/" "$1/tools/cts/RESULTS.md"; }
-# m8: the Pi 4 sentence of STATUS.md names no commit (c5)
-m8() { sed -i "s/ at $SHA8 with 0 resets/ of 2 images done/" "$1/tools/cts/STATUS.md"; }
-# m9: ROADMAP.md still carries the 9-of-91 claim (c5)
-m9() {
-	sed -i "/Raspberry Pi 4:/,/3 pass \/ 1 fail (#1261)/c\\
-- Raspberry Pi 4: 9 of its 91 images at \`925dbca9\` (2026-10-22): 4,917 cases." \
-		"$1/ROADMAP.md"
-}
-
-check() { # check <name> <want rc> <want PASS/FAIL of c1..c5> <substring of stdout or stderr>
+check() { # check <name> <want rc> <want PASS/FAIL of c1..c4> <substring of stdout or stderr>
 	local v=$1 grc=$2 gstat=$3 sub=$4
-	[ "$(awk 'END { print NR }' "$W/$v.out")" -eq 5 ] || { echo "  FAIL $v: not five stdout lines"; fails=$((fails + 1)); return; }
+	[ "$(awk 'END { print NR }' "$W/$v.out")" -eq 4 ] || { echo "  FAIL $v: not four stdout lines"; fails=$((fails + 1)); return; }
 	awk '$1 != "c" NR || NF < 3 { exit 1 }' "$W/$v.out" || { echo "  FAIL $v: a line is not 'c<N> <status> <reason>'"; fails=$((fails + 1)); return; }
 	local stat rc
 	stat=$(awk '{ printf "%s ", $2 }' "$W/$v.out")
@@ -182,43 +132,32 @@ check() { # check <name> <want rc> <want PASS/FAIL of c1..c5> <substring of stdo
 
 cp -a "$base" "$W/pass"
 run_acc pass
-check pass 0 "PASS PASS PASS PASS PASS" "4 matched once"
+check pass 0 "PASS PASS PASS PASS" "4 matched once"
 
 variant c1-missing-tally m1
 run_acc c1-missing-tally
-check c1-missing-tally 1 "FAIL PASS PASS PASS PASS" "missing (1): B2"
+check c1-missing-tally 1 "FAIL PASS PASS PASS" "missing (1): B2"
 
 variant c1-other-commit m2
 run_acc c1-other-commit
-check c1-other-commit 1 "FAIL PASS PASS PASS PASS" "names commit $OTHER"
+check c1-other-commit 1 "FAIL PASS PASS PASS" "names commit $OTHER"
 
 variant c2-case-unmatched m3
 run_acc c2-case-unmatched
-check c2-case-unmatched 1 "PASS FAIL PASS PASS PASS" "1 not matched"
+check c2-case-unmatched 1 "PASS FAIL PASS PASS" "1 not matched"
 
 variant c3-scan-hit m4
 run_acc c3-scan-hit
-check c3-scan-hit 1 "PASS PASS FAIL PASS PASS" "pi4-gles3-secret-note.txt"
+check c3-scan-hit 1 "PASS PASS FAIL PASS" "pi4-gles3-secret-note.txt"
 
 variant c3-not-a-repo m5
 run_acc c3-not-a-repo
-check c3-not-a-repo 1 "PASS PASS FAIL PASS PASS" "did not run"
+check c3-not-a-repo 1 "PASS PASS FAIL PASS" "did not run"
 
 variant c4-old-header m6
 run_acc c4-old-header
-check c4-old-header 1 "PASS PASS PASS FAIL PASS" "925dbca9"
+check c4-old-header 1 "PASS PASS PASS FAIL" "925dbca9"
 
-variant c5-results-old m7
-run_acc c5-results-old
-check c5-results-old 1 "PASS PASS PASS PASS FAIL" "RESULTS.md Pi 4 ES 3.0 entry does not name"
-
-variant c5-status-nosha m8
-run_acc c5-status-nosha
-check c5-status-nosha 1 "PASS PASS PASS PASS FAIL" "STATUS.md Pi 4 ES 3.0 entry does not name"
-
-variant c5-roadmap-old m9
-run_acc c5-roadmap-old
-check c5-roadmap-old 1 "PASS PASS PASS PASS FAIL" "9 of its 91 images at 925dbca9"
 
 # c1-cut: image X aborted at its third case (ResourceError, dEQP ended the
 # session) and the tree was cut after that trigger: X keeps k.c1-k.c3, the
@@ -280,14 +219,14 @@ if [ "$(cat "$W/cut-tally.out")" != "$(printf 'X: aborted\nXb: 1 pass, 1 fail, 0
 	fails=$((fails + 1))
 fi
 run_acc c1-cut
-check c1-cut 0 "PASS PASS PASS PASS PASS" "4 images, 4 with a tally, 0 missing"
+check c1-cut 0 "PASS PASS PASS PASS" "4 images, 4 with a tally, 0 missing"
 
 cp -a "$W/c1-cut" "$W/c1-uncut"
 muncut "$W/c1-uncut"
 gitc "$W/c1-uncut" add -A
 gitc "$W/c1-uncut" commit -q -m variant
 run_acc c1-uncut
-check c1-uncut 1 "FAIL PASS PASS PASS PASS" "aborted, no complete deqp summary (1): X"
+check c1-uncut 1 "FAIL PASS PASS PASS" "aborted, no complete deqp summary (1): X"
 
 # reterminal: the session directories of a reTerminal (CM4) run are named
 # <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB and the c1 glob must take them
@@ -317,19 +256,19 @@ mrt_other() { mrt_only "$1"; printf 'commit: %s\n' "$OTHER" > "$1/$LOG/2026-12-r
 
 variant rt-only mrt_only
 run_acc rt-only
-check rt-only 0 "PASS PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
+check rt-only 0 "PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
 variant rt-mixed mrt_mixed
 run_acc rt-mixed
-check rt-mixed 0 "PASS PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
+check rt-mixed 0 "PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
 variant rt-missing mrt_missing
 run_acc rt-missing
-check rt-missing 1 "FAIL PASS PASS PASS PASS" "missing (1): B2"
+check rt-missing 1 "FAIL PASS PASS PASS" "missing (1): B2"
 variant rt-mixed-missing mrt_mixed_missing
 run_acc rt-mixed-missing
-check rt-mixed-missing 1 "FAIL PASS PASS PASS PASS" "missing (1): B2"
+check rt-mixed-missing 1 "FAIL PASS PASS PASS" "missing (1): B2"
 variant rt-other-commit mrt_other
 run_acc rt-other-commit
-check rt-other-commit 1 "FAIL PASS PASS PASS PASS" "names commit $OTHER"
+check rt-other-commit 1 "FAIL PASS PASS PASS" "names commit $OTHER"
 
 if [ $fails -eq 0 ]; then
 	echo "pi4-gles3-acceptance-selftest: all checks passed"

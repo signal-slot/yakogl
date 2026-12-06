@@ -1163,7 +1163,7 @@ available to read them.
   gitignored, not available here) refused cases the slices did not: a case
   that compiled at `37305608` and was refused only at `de2f2c10` is in
   neither the table nor the 4,401. The top-level counts of
-  `tools/cts/RESULTS.md` (9,545 Fail) are the `de2f2c10` run's, not these.
+  `b8fd41cbb:tools/cts/RESULTS.md` (9,545 Fail) are the `de2f2c10` run's, not these.
 - The first refusal is the refusing stage's; a case whose partner shader
   also refuses moves to the partner's text, not to a pass. "Next refusal"
   per shape is in `summary.md` of a run.

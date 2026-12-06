@@ -4,7 +4,7 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `3adf39e3`, `c6f17516`, `b4e5f46e`, `4b057224`, `22c527cb`, `5ed9e1c2`, `55b7486c`, `a917d123`, `dc033dc44`, `445c5653`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-The i.MX8MP glmark2 score is 42 (`tools/cts/RESULTS.md`, "Common set"). Until
+The i.MX8MP glmark2 score is 42 (`381b0f09e:tools/cts/RESULTS.md`, "Common set"). Until
 now only the frame floor (`docs/notes/imx8mp-frame-floor.md`: a VSYNC wait
 under every show) was looked at as a cause. This note is the host profile of
 the GL-call time of the 33 scenes, as the Pi 4 got one
@@ -324,7 +324,7 @@ hold the numbers and the confirming records, estimates until the X2 measures.
 
 The board measurements of these scenes were made on the Armadillo-X2 (the same
 i.MX8MP / GC7000UL), because the Verdin is away; they are development
-measurements (kexec-dev, console readings), not rows of RESULTS.md. They are in
+measurements (kexec-dev, console readings), not stage-2 results. They are in
 [x2-glmark2-slow-scenes.md](x2-glmark2-slow-scenes.md): the before at `72972ba4`
 (terrain only: 247.6 ms a frame; shadow and refract were not run there), the
 origin/main tip `5ebda616` with plan #328's fixes, and session A, `gc_tiled_rt`

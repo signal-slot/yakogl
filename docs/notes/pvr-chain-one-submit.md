@@ -364,8 +364,7 @@ tools/cts/pr-session.sh chain1-b --knob off --cases '219' --allow-local   # a se
 - Record: a section added to this note giving `<main>`, the experiment sha,
   the two records paths, the ten ms values a run, `c`, `s`, `c2` and `s2`
   at both sizes, and the outcome from "The decision". Put the same line in
-  the #1199 comment. The glmark2 rows of `RESULTS.md`, `STATUS.md` and
-  `README.md` are not touched (#317's table).
+  the #1199 comment. No document gets the figures.
 
 ## If it is per command: the product shape (not built here)
 

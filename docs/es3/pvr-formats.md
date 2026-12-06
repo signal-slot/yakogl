@@ -673,7 +673,7 @@ target.
   RGBA16F/RGB16F/RG16F→RGBA16F, R16F→R16F, R32F→R32F, else RGBA8888;
   `is_renderable_format` / `renderbuffer_storage_args_ok` refuse integer
   internal formats today — this is the 1,483-case integer-render-target
-  bucket of `tools/cts/RESULTS.md` §1r.
+  bucket of `381b0f09e:tools/cts/RESULTS.md` §1r.
 - `glClearBufferiv` / `glClearBufferuiv` (`src/gl/es3.rs:1096-1126`,
   `:1129-1146`) cast the GLint/GLuint value to GLfloat and call
   `glClearBufferfv` (`:1114-1122`, `:1138-1145`) — the clear colour goes

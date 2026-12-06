@@ -439,7 +439,7 @@ pub fn proj_divide_enabled() -> bool {
 /// perspective-interpolated coordinate the derivatives change from pixel to
 /// pixel, and the pixel diagonal to the quad's anchor got a level dEQP's
 /// verifier rejects (texture.mipmap.2d.projected.*, one fixed quad slot;
-/// RESULTS.md 1m). With this on, the shader computes each coordinate's
+/// RESULTS.md at 275bb1519, 1m). With this on, the shader computes each coordinate's
 /// derivatives from the plane equations the iterator evaluates -- u = P/Q
 /// with P, Q linear in x and y gives du/dx = (A_P - u A_Q) / Q -- and samples
 /// with `lodm = gradients`. Read when a shader COMPILES.

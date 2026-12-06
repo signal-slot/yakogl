@@ -221,7 +221,7 @@ the commits.
 
 ## What to do
 
-1. Keep the reference `c592` / `0xfaa46995` in the docs, RESULTS.md and
+1. Keep the reference `c592` / `0xfaa46995` in the docs and
    `common-tree.txt`. Do not write `312b`.
 2. The next Pi 4 common set (`pi4-final-board`) reads SO and SV: crc16
    `c592`, crc32 `0xfaa46995` is expected (`5ba988ee`, three runs). A

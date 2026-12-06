@@ -175,7 +175,7 @@ it releases it; steps 3 and 6 touch it (tests only in step 3).
    `grep -n UNIFORM_BLOCK tests/vivante_imx8mp_limits.rs`).
 7. Board step (§8), then `tests/es3_caps.rs` `known_gaps()` drops the GC
    rows (after #366 releases it), `ubo-limits.md` §5 and the RC10 clause of
-   `docs/es3-cts-failures.md`, `tools/cts/RESULTS.md` (current row only).
+   `docs/es3-cts-failures.md`; the board result is its slice under `tools/cts/log/`.
 
 ## 7. Tests
 
@@ -260,6 +260,6 @@ Body:
 >    64 KiB; dEQP `functional.ubo` and `implementation_limits`;
 > 4. only then `context.rs` arm for `gpu-vivante` (16384 / 50688),
 >    a new limits test, the GC rows of `es3_caps.rs`
->    `known_gaps()`, `ubo-limits.md` §5, RC10, `tools/cts/RESULTS.md`.
+>    `known_gaps()`, `ubo-limits.md` §5, RC10.
 > Optional later: per-block addresses (Mesa shape) if the flat copy costs.
 > Board step waits for the boards (plan #347).

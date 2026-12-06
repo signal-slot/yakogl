@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Self-test of tools/website-check.sh: its README comparison must fail when a
-# data.js figure drifts from README.md's glmark2 or dEQP-GLES2 table, and pass
-# on the unmodified tree.
+# Self-test of tools/website-check.sh: it passes on the unmodified tree and
+# fails, naming the figure, when a data.js figure breaks its schema (a build
+# commit that is no commit here, result counts that do not add up, a source
+# that is not a repository path). This row is also what runs the site's own
+# checks in the gate (.github/workflows/pages.yml).
 #
 # Each case runs in a scratch git worktree of HEAD under $TMPDIR (never /tmp),
 # so the checker's git-history tests see the real repository. The working
-# tree's website/, README.md and tools/website-check.sh are copied in first,
+# tree's website/ and tools/website-check.sh are copied in first,
 # so uncommitted edits are what is tested. The worktree is removed on exit.
 #
 # Usage: tools/website_check_selftest.sh     Exit 0 when every case behaves.
@@ -31,7 +33,6 @@ git -C "$ROOT" worktree add --detach --quiet "$WT" HEAD
 reset_tree() {
     rm -rf "$WT/website"
     cp -R "$ROOT/website" "$WT/website"
-    cp "$ROOT/README.md" "$WT/README.md"
     cp "$ROOT/tools/website-check.sh" "$WT/tools/website-check.sh"
 }
 
@@ -83,12 +84,12 @@ else
     sed 's/^/    /' <<<"$out"
 fi
 
-expect_fail "glmark2.pi4 value 194" glmark2.pi4 value 194 \
-    "data.js: glmark2.pi4: value is 194, README.md has "
 expect_fail "glmark2.am62p commit changed" glmark2.am62p commit deadbeef \
-    "data.js: glmark2.am62p: commit is 'deadbeef', README.md has "
+    "data.js: glmark2.am62p: commit deadbeef is not a commit in this repository"
 expect_fail "deqp2.imx8mp pass changed" deqp2.imx8mp value.pass 17317 \
-    "data.js: deqp2.imx8mp: value.pass is 17317, README.md has "
+    "data.js: deqp2.imx8mp: result counts do not add up to total"
+expect_fail "glmark2.am62p source outside the repository" glmark2.am62p source ../x.md \
+    "data.js: glmark2.am62p: source '../x.md' is not a repository path"
 
 if [ "$fails" -ne 0 ]; then
     echo "website_check_selftest: $fails case(s) failed"

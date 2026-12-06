@@ -456,7 +456,7 @@ fn staged_bytes(s: &Seen) -> u64 {
 
 /// The cause. One texture.vertex.2d cell stages 193,548 bytes of indices
 /// and two client arrays of 516,128 bytes (64,516 vertices of a vec2 each):
-/// 1,225,804 bytes, the figure tools/cts/RESULTS.md records for the same
+/// 1,225,804 bytes, the figure RESULTS.md at 275bb1519 records for the same
 /// grid on the i.MX8MP. That is more than the PowerVR's default GENERAL
 /// arena holds empty (1,048,576 bytes). The draw stays this size on the GL
 /// core side; it is one glDrawElements and the core does not cut it. Since

@@ -15,7 +15,7 @@ write of the texels. Cited from `src/pvr/backend.rs` (`pvr_depth_sampled`,
 ## The cost it removes
 
 glmark2 `shadow` at 800x600 on the AM62P ran at 353 ms a frame (score 461,
-`tools/cts/RESULTS.md` before this change) while 30 of 33 scenes ran at
+`21099fcd6:tools/cts/RESULTS.md` before this change) while 30 of 33 scenes ran at
 real-time rates. The scene renders the horse's depth into a 1600x1200
 GL_DEPTH_COMPONENT texture (twice its canvas), then draws the ground
 sampling that texture with NEAREST and compares in the shader. On the host
@@ -267,7 +267,7 @@ The GPU's work is the same 6.4 ms; the 349 ms that went were the CPU
 resolve. What remains above the GPU time (about 21 ms) is the two kicks'
 submit and fence round trips with a glFinish each frame, not the texture.
 
-glmark2 at 800x600 (`tools/cts/RESULTS.md`, the AM62P row of `965ac247`, main `86d0b482`, which carries `21099fcd`, the main commit that brought this design): shadow 353.23
+glmark2 at 800x600 (`206ebee10:tools/cts/RESULTS.md`, the AM62P row of `965ac247`, main `86d0b482`, which carries `21099fcd`, the main commit that brought this design): shadow 353.23
 to 10.63 ms a frame (33x), refract 375.53 to 37.05 ms (10x: its depth
 texture takes the same path), score 461 to 467, the other 31 scenes
 unchanged within the run-to-run spread, every picture probe of shadow equal
@@ -304,7 +304,7 @@ Read these lines in the console and records:
 | `gl_test: shadowmap: 20 frames, <ms> ms a frame (1600x1200 depth map, <Mpx/s> Mpx/s)` | the same | 27.75 ms a frame at the board image `c999f2f7` (not a commit; `21099fcd` is the main commit of this design); the figure on current main is the number to put beside it, with the GPU busy time a frame from the same line (6.37 ms on that image); a frame near 355 ms means the CPU resolve is back |
 | `depth sampled from the buffer N (refused M)` | the exit line, `ds_report` (`src/pvr/backend.rs`) | N greater than 0 and M = 0: 2026 draws a glmark2 run at the AM62P measurement; N = 0 means no draw sampled the buffer, M > 0 means a binding named a buffer that was not there |
 | `pvr_backend: a 1600x1200 depth texture is sampled from its depth buffer (X8U24, stride 1600): no CPU resolve` | the console, once a run (`depth_buffer_binding`) | present; confirms the stride this note derives |
-| glmark2 `shadow` and `refract` ms a frame | the GM console, `tools/cts/glmark2-ms.py --cells` over it | shadow near 10.6 ms, refract near 35-37 ms (6a7021ec, `tools/cts/RESULTS.md`); 353 and 375 ms mean the CPU path |
+| glmark2 `shadow` and `refract` ms a frame | the GM console, `tools/cts/glmark2-ms.py --cells` over it | shadow near 10.6 ms, refract near 35-37 ms (6a7021ec, `3ac35ba57:tools/cts/RESULTS.md`); 353 and 375 ms mean the CPU path |
 | the picture probes of shadow | `common-tally.py`'s glmark2 picture rows against `tools/cts/glmark2-pictures.txt`, column `am62p` | `c 9d9d9dff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4c4c4cff; crc16 3229`, black no (refract: `c 3f1c1aff`, crc16 3049, black no); a different probe at c, bl or br after the ground draw means the TPU read other depth than the resolve did: the format word or the stride is wrong |
 | 0 GL errors, 0 resets | the exit line and the console | as the measurement |
 

@@ -66,7 +66,7 @@ the three 3 us waits around the core's reset release. The differences:
    register, `rgxdebug.c` reads some for its dump; searched 2026-10-01 in a
    clone of the UPSTREAM commit), so the firmware programs them itself. The
    board confirms it: with these writes gone the firmware boots and renders
-   as before (tools/cts/RESULTS.md, "AM62P: the DDK's RGXStart").
+   as before (RESULTS.md at 275bb1519, "AM62P: the DDK's RGXStart").
 5. **The 1 us wait between DMCONTROL and FWCORE_BOOT is gone**: `RGXStart`
    has none.
 

@@ -223,7 +223,7 @@ reference):
   `constant_expressions.other.complex_{vertex,fragment}`, the
   `gl_MaxDrawBuffers` row (`docs/es3/shaderc-coverage.md:88`, `:126`, `:136`) —
   and the `uniform_block` row `:87`/`:125` moves 64 / 2 → 66 / 0.
-- Board: the two dEQP cases replace their `tools/cts/RESULTS.md` rows and the
+- Board: the two dEQP cases pass in a board record and the
   `docs/es3-cts-failures.md:253` row flips from "decision needed"; the
   `docs/es3/` rows are the es3-docs item's to move
   (`docs/es3/shaderc-coverage.md`'s counts moved with `refl-long-name`).

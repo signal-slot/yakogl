@@ -616,7 +616,7 @@ the register-budget check of `glCheckFramebufferStatus` is missing.
      `FWCCB: …` complaint) and no `TIMEOUT`.
 
    Record one verdict line, in the shape of the case lines above, in the
-   commit message, `tools/cts/RESULTS.md`'s AM62P row and the issue:
+   commit message and the issue:
    `pvr fw-stride: case 245 RT3 PBE pair dk[42..45] MATCH pbe_word[3]` or
    `pvr fw-stride: case 245 RT3 PBE pair dk[42..45] MISMATCH (…)`, with the
    commit and the image's config. `MATCH` needs all three of the above (words
@@ -679,8 +679,7 @@ Per GPU, the arm of `src/backend.rs` (`DRAW_TARGETS`) alone; the three move
 independently (GC7000UL is plan #335's).
 
 1. **A board drew four.** Case 245 `PASS` on that GPU, with the commit and
-   image recorded; the Pi 4 / AM62P `RESULTS.md` row and `STATUS.md` summary
-   updated by the board session, and a comment on the board issue (#313 for
+   image recorded in the run's record, and a comment on the board issue (#313 for
    the Pi 4, #316 or #320 for the AM62P) with the record, as CLAUDE.md asks.
 1a. **PowerVR only: the AM62P firmware stride is checked** (§4.3 step 2).
    The board run must record the `pvr fw-stride: case 245 RT3 PBE pair

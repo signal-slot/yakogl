@@ -243,7 +243,7 @@ build uses:
    array (not planned here).
 
 The board proof (#313, #316/#320) is a run of the same 66 cases on the image
-with the knob on; the result goes to `tools/cts/RESULTS.md` and the issue,
+with the knob on; the result is the run's record and goes to the issue,
 not here.
 
 ## 8. Not decided here

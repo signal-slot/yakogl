@@ -300,7 +300,7 @@ text reaches the same refusal as the board.
 
 **Shader text.** The integration tip has no `tools/mali/testdata/deqp_shapes/`,
 so every pair was **rebuilt** from VK-GL-CTS 93bca01861b0 (the revision
-`tools/cts/README.md` and RESULTS.md use). The source was a blobless sparse
+`tools/cts/README.md` and `f2f53f595:tools/cts/RESULTS.md` use). The source was a blobless sparse
 clone in `$CONNECTED_DEPS_DIR/VK-GL-CTS-sparse`. Each generator was
 transcribed as a scratch script (not committed), following the source:
 

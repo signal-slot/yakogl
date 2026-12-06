@@ -6,13 +6,15 @@ The OpenGL ES 2.0 and 3.0 conformance suites, run on the boards against
 YakoGL, so progress can be measured instead of guessed. On every board it runs
 in a Zephyr image (`driver/samples/zephyr/deqp`, one `CONFIG_DEQP_CASE` filter
 per image) booted from the bootloader by `tools/board.sh`; the record comes
-back on the UART (AM62P, Pi 4) or in the SNVS (i.MX8MP). The current numbers
-per board are in [STATUS.md](STATUS.md) (Japanese); the current results are in
-[RESULTS.md](RESULTS.md).
+back on the UART (AM62P, Pi 4) or in the SNVS (i.MX8MP). A board result is
+its run record: the run directory `tools/board.sh` writes under `records/`
+(on the host, gitignored) and the redacted slice a session commits under
+[`log/`](log/README.md). No document holds a copy of a result.
 
 ```
 tools/cts/
-  README.md, STATUS.md, RESULTS.md   this file, the current state, the current results
+  README.md                    this file
+  log/                         the committed board results, one slice per run (log/README.md)
   testdata/                    fixtures of the parsers' self-tests (testdata/README.md)
   wedge_probe/                 the closed GC7000 shader-hang investigation (wedge_probe/README.md)
 
@@ -67,48 +69,17 @@ tools/cts/
   cts-selftest.sh              host self-tests of the parsers above
   fault-record.py              decodes the A53 fault record a Zephyr sample leaves in DDR
   check-es100-skips.py         the GL_TEST_ES100 skip list, checked against the code
-  readme-glmark2-check.py      the README glmark2 table: one main commit, a RESULTS.md row per board
   glmark2-ms.py                a board's glmark2 console log -> per-scene ms a frame table
   host-deqp-run.sh             dEQP on THIS host: compile/link outcomes only (2b)
   deqp-es2-programs.sh         every dEQP-GLES2 program of a host v3d run, deduplicated (2b)
 ```
 
-`readme-glmark2-check.py [--readme F] [--results F] [--ref R] [--scenes LIST] [--verdicts]` reads the
-glmark2 table of `README.md` and fails (exit 1, one `FAIL:` line each) when a
-board (AM62P, Raspberry Pi 4, i.MX8MP) is missing, the boards name more than
-one commit, the commit is not an ancestor of `--ref` (default `origin/main`;
-`none` skips it, and an unavailable git or ref only warns), or the glmark2 table
-of `RESULTS.md` has no row for a board citing that commit (short hashes match
-by prefix). Exit 2 is a parse error (a file or table not found). It fails on the
-live README until the boards are re-measured at one commit. `--scenes
-terrain,shadow,refract` (off by default; the default output and exit codes are
-unchanged) also checks each board's `RESULTS.md` row at that commit: every
-named scene needs a number as `<scene> <n> ms` (markdown bold ignored; both the
-`glmark2-ms.py --cells` form `terrain 178.86 ms (6 FPS)` and the `RESULTS.md`
-form `terrain 250 ms (4 FPS)` match), and the row must cite a record directory
-`records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/` (`<board>` is `pi4`, `imx8mp`
-or `am62p`; `<sha8>` matches the common commit by prefix). A missing or
-non-numeric figure and a missing record directory are one `FAIL:` line each
-naming the board. `--verdicts` (off by default) also checks that each of those
-rows states its run outcome (`33 scenes`, `0 failed`, `0 GL errors`,
-`0 out-of-memory`) and a picture verdict for terrain and for refract (checked
-against `glmark2-pictures.txt`, or `not looked at by eye`); the accepted
-wording is in the script's docstring, and each missing item is one
-`FAIL: RESULTS: the <Board> glmark2 row does not state <what>` line. The gate does
-not run it on the live files: `cts-selftest.sh` check 27 runs it on
-`testdata/readme-glmark2/`, and `readme-glmark2-verdicts-selftest.sh` runs
-`--verdicts` on the `verdicts-*-RESULTS.md` fixtures there;
-`readme-glmark2-strict-selftest.sh` runs the strict reading (a row's commit is
-its own `main `<sha>``, scene ms outside `at `<other>`` clauses) on the
-`strict-*-RESULTS.md` fixtures. Run it by hand
-before handing in a glmark2 table.
-
 `glmark2-ms.py [--cells] <console log>` reads a glmark2-es2 console log of any
 of the three board images and prints a Markdown table: one row per scene with
 the scene string, upstream's `FrameTime` in ms and the FPS, then the final
 score. `--cells` prints only `terrain 178.86 ms (6 FPS), shadow ..., refract
-...`, the ms-a-frame cells for a `RESULTS.md` glmark2 row (a board reports ms a
-frame, not fps). Exit 0: parsed; 1: a scene line damaged, a scene that started
+...`, the ms-a-frame cells of a glmark2 result (a board reports ms a frame,
+not fps). Exit 0: parsed; 1: a scene line damaged, a scene that started
 and printed no result, a ran count that disagrees with the lines, no score, or
 (with `--cells`) one of the three scenes without a time; 2: no glmark2 output.
 `cts-selftest.sh` check 28 runs it on `testdata/glmark2-ms/` (a pass log in
@@ -272,7 +243,7 @@ glmark2 score with its failed and unsupported scenes and, from the GM run's
 `console.txt` (the AM62P and the Pi 4), a per-scene verdict: the lines of the
 `GLMARK2_BAD_LINES` table at the top of the script (a GL error, an incomplete
 texture sampled, a refused or unrecorded draw, out of GPU memory, a refused
-tiled copy; each row cites its RESULTS.md section) are given to their scene by
+tiled copy; each row cites the RESULTS.md section, at 275bb1519, that found it) are given to their scene by
 the next scene's result line (the sample's `glmark2-mem: entry N before
 setup|end:` lines carry no scene name; a console without any such line gets the
 remark "no glmark2-mem lines"), and the cell reads `amber` with each scene and its line counts
@@ -600,7 +571,7 @@ case names, never a command.
 `MODULE=gles3 GPU=powervr` also builds the library with `-DYAKOGL_MSAA_FBO=ON` (the crate's `msaa-fbo`, as the AM62P image sets it); no other GPU or module gets it, and a caller's own `-DYAKOGL_MSAA_FBO=` in `LIB_CMAKE_ARGS` wins.
 
 ```sh
-export CTS=<VK-GL-CTS>                                   # checked out at 93bca01, the revision RESULTS.md uses
+export CTS=<VK-GL-CTS>                                   # checked out at 93bca01, the revision the board records use
 python3 $CTS/external/fetch_sources.py                   # once per checkout
 git -C $CTS apply $PWD/tools/cts/cts-yakogl-target.patch # or tools/cts/cts-build.sh, which applies it
 tools/cts/host-deqp-run.sh info                          # gles2
@@ -726,8 +697,7 @@ table (Pass, Fail, NotSupported, ... per case group, `--by-group 3`) and the
 failures by message; `OUT/failures.tsv` lists each failing case. A move from
 NotSupported or Fail to Pass is a status move, not a render verdict. Every
 count is **HOST-ONLY** (the linux OSAL reads black): record it in
-`docs/notes/es3-msaa-renderbuffers.md`, never in `tools/cts/RESULTS.md` or
-`STATUS.md`, which hold board results.
+`docs/notes/es3-msaa-renderbuffers.md`, never as a board result.
 
 **Mesa's V3D 7.1 counts for the .test library.** `V3D_SHC=<v3d_shc>
 tools/cts/es2lib-ref71.sh` runs Mesa's `v3d_shc --device 71` over every
@@ -809,8 +779,8 @@ $SW/tools/board.sh am62p tally <rec>/ms4
 Time: each image runs until dEQP is done or the 600 s watchdog feeder stops
 (`CONFIG_YAKOGL_AM62P_WDT_SECONDS`), plus the boot: at most about 11 min per
 image, 18 images, so under 3.3 h on the board with the builds overlapping the
-run; no full-tree wall time is recorded. The last tree's numbers are in
-STATUS.md. The tally of a new sweep is that table: 17 image rows plus `ms4`,
+run; no full-tree wall time is recorded. The last tree's numbers are in its
+record. The tally of a new sweep is that table: 17 image rows plus `ms4`,
 and `tools/cts/deqp-uart-tally.py --mustpass tools/cts/gles2-mustpass.txt <console logs of both trees>`
 for the combined mustpass count (it keeps the last status of a case, so the
 MS4 log replaces image 17's NotSupported multisample rows when named last).
@@ -832,8 +802,8 @@ The build prints `rc=0` and, for the image's `.config`, the
 600 s WDOG1 bound (`CONFIG_GC_BOARD_WDOG_SECONDS`) plus the boot, so at most
 about 5 h; not recorded as a whole. The tally is `results.tsv` (2c); the
 committed reference is `imx8mp-full-tree-29460f96.results.tsv`
-(2026-10-03), and RESULTS.md's i.MX8MP section at d8583f20 has the per-entry
-table. Compare with `diff <(cut -f1-8 <that file>) <(cut -f1-8 <rec>/full/results.tsv)`
+(2026-10-03), and the i.MX8MP section of `tools/cts/RESULTS.md` at d8583f20
+has the per-entry table. Compare with `diff <(cut -f1-8 <that file>) <(cut -f1-8 <rec>/full/results.tsv)`
 or `tools/board.sh imx8mp diff <earlier tree dir> <rec>/full` when the
 earlier tree's directory is kept. Known intermittent rows: see
 issues #10, #5, #4.
@@ -854,7 +824,7 @@ $SW/tools/board.sh pi4 diff <earlier tree> <rec>/full
 
 Time: measured, an image costs its 240 s lifetime plus the boots, about
 5.4 min (images D and E: 5 min 24 s and 5 min 21 s), so 29 images are about
-2 h 40 min on the board. The last tree's numbers are in STATUS.md; compare a
+2 h 40 min on the board. The last tree's numbers are in its record; compare a
 new tree with `tools/board.sh pi4 diff`.
 
 For all three, an image with no `deqp: summary` line, or fewer case lines than
@@ -903,7 +873,7 @@ board, through the runner.
   (the per-row form `tools/board.sh` writes, last column the failing names) or
   a UART log (`deqp: <Status> <case>` lines, read with `deqp-uart-tally.py`'s
   own parser); several are merged, the last status of a case wins; the
-  defaults are the i.MX8MP files RESULTS.md cites. A failure is any status but
+  defaults are the i.MX8MP files of the full-tree run (2c). A failure is any status but
   Pass, NotSupported, QualityWarning and CompatibilityWarning. Classes
   `shared`, `new`, `fixed`, `accepted` (an `--accepted` name whose state
   differs from the baseline) and `missing`, each with a count line and the
@@ -923,11 +893,12 @@ board, through the runner.
   the same check as its c3. `mp2_p9_c3_check_selftest.sh` checks it on
   synthetic logs and notes. No board.
 - `mp2-gltest-diff.py` is the gl_test side: `tools/cts/mp2-gltest-diff.py
-  [--results RESULTS.md] [--set lib.rs] [--expected FILE] [--report-only]
-  RESULT...`, a RESULT a DK gl_test UART log (`gl_test: case N <name>:
-  PASS|FAIL|TIMEOUT|SKIP` verdict lines) or a result list read from one. The
-  baseline is the i.MX8MP gl_test cell of RESULTS.md (the regression set, its
-  skipped case, its flaky cases); `--expected` defaults to
+  --baseline LOG [--baseline LOG]... [--set lib.rs] [--expected FILE]
+  [--report-only] RESULT...`, a RESULT a DK gl_test UART log (`gl_test: case
+  N <name>: PASS|FAIL|TIMEOUT|SKIP` verdict lines) or a result list read from
+  one. The baseline is the i.MX8MP's own gl_test record (its logs, read the
+  same way: a case skipped there is the i.MX8MP's skip, a case failing in any
+  of them is flaky); the regression set is the runner's `SET_ORDER`; `--expected` defaults to
   `mp2-gltest-expected.txt` (one case number per line, then a `#` reason: the
   DK's expected differences, currently the Q11 wide-line cases on its
   WIDELINE_TRIANGLE_EMU core). Classes `new`, `flaky`, `expected`, `stale`
@@ -974,8 +945,8 @@ board, through the runner.
   `mp2_deqp_sweep_selftest.sh` runs the chain against a fake runner, no board.
 - `mp2-deqp-compare.py [--strict] [--imx8mp FILE] [--quiet] DK_RESULT...`
   diffs the DK's per-case dEQP-GLES2 results against the i.MX8MP's failures
-  (the same input forms; `--imx8mp` defaults to the full-tree results.tsv
-  RESULTS.md cites): three sorted lists — DK-only, i.MX8MP-only and common
+  (the same input forms; `--imx8mp` defaults to the i.MX8MP full-tree
+  results.tsv): three sorted lists — DK-only, i.MX8MP-only and common
   failures — and the last line `mp2-deqp-compare: dk-only N, imx8mp-only M,
   common K`; exit 0, with `--strict` exit 1 on any DK-only failure, 2 on a
   usage or input error. `mp2-deqp-compare-selftest.sh` checks it on synthetic
@@ -1078,7 +1049,7 @@ name, so `precision` is spread over several images (31 then; 46 with the
 tree resets it, raise `WEIGHT` before anything else.
 
 The table above is the 2026-10-10 measurement that set today's split. The
-first tree on the new table (`f2a13877`, 2026-10-11, RESULTS.md) measured
+first tree on the new table (`f2a13877`, 2026-10-11, RESULTS.md at 275bb1519) measured
 the new texture rows: images 20 (`texture.filtering.3d.formats`) and 21
 (`texture.filtering.3d.sizes`; both numbers are of that tree, before the
 split into 46 images) hang the GPU on their 14th case (a

@@ -536,7 +536,7 @@ core builds from rows (bindings that alias, nothing deferred) fills both fields
 from the rows itself. A `declared` list with `gl_type` 0 is from a back end
 that predates the fields: every entry counts as active, and the rows answer
 the queries as before. Which `bind_aliasing` cases still fail on a board is in
-`tools/cts/RESULTS.md`.
+the newest record under `tools/cts/log/`.
 
 ## Header notes / mismatches (nothing was modified in the shared headers)
 

@@ -20,7 +20,7 @@
  * did not exist until the next draw: dEQP texture.size's next case uploads
  * before it draws, and the i.MX8MP ran out of its 64 MiB carveout with
  * 32 MiB held that way. The OSAL then handed each block to gc_render_free(),
- * which held it for one kick more (8 MiB more). tools/cts/RESULTS.md,
+ * which held it for one kick more (8 MiB more). RESULTS.md at 275bb1519,
  * "What the 43 MiB are". The V3D has the same rule (v3d_frees.h, T4).
  *
  * The held blocks sit in the queue every deferring OSAL shares

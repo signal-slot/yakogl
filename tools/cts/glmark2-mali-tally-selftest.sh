@@ -93,8 +93,6 @@ check "clean: picture lines under --column" \
   test "$(tally --picture-lines --column mali2 "$T/clean" | grep -c '^mali2 | ')" -eq 33
 check "clean: results row, 33 of 33, none failed" \
   sh -c "python3 -I '$TALLY' --results-row --table '$TABLE' '$T/clean' | head -1 | grep -q '33 of 33 scenes ran, 0 failed, 0 GL errors, 0 out of GPU memory'"
-check "clean: status row, 33/33" \
-  sh -c "python3 -I '$TALLY' --status-row --table '$TABLE' '$T/clean' | grep -q '実行 33/33、正常 33、失敗 0'"
 check "clean: no cause" \
   sh -c "python3 -I '$TALLY' --causes --table '$TABLE' '$T/clean' | grep -q 'no failed scene: no issue to open'"
 check "clean: a column the table lacks makes every picture no-reference" \
@@ -111,8 +109,6 @@ done
 check "faults: terrain's picture black" grep -Eq '^23 .* black +3$' "$T/faults.table.expected"
 check "faults: results row matches" same "$T/faults.results-row.expected" \
   tally --results-row "$T/faults"
-check "faults: status row matches" same "$T/faults.status-row.expected" \
-  tally --status-row "$T/faults"
 check "faults: causes match" same "$T/faults.causes.expected" tally --causes "$T/faults"
 check "faults: 6 causes" grep -q '): 6$' "$T/faults.causes.expected"
 check "faults: the refusal is plan #309's" grep -q 'plan #309 owns these' "$T/faults.causes.expected"

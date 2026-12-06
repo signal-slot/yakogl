@@ -245,7 +245,7 @@ frame (43 chain kicks) of the PowerVR host trace and the 5-job V3D host
 model (3 TFU jobs and 2 CPU box filters on the Pi 4 board). Time
 predictions use the board's per-kick price and are **predictions, not
 measured**: the AM62P frame is 83.06 ms for ~53 kicks (1.57 ms a kick,
-`6a7021ec`, RESULTS.md Common set), and path B showed that a kick *waited
+`6a7021ec`, `130917798:tools/cts/RESULTS.md` Common set), and path B showed that a kick *waited
 for* costs far more than a queued one (`am62p-pvr-mipmap-kicks.md`,
 "Measured"), so a saving that adds a wait loses.
 
@@ -288,7 +288,7 @@ rule). Row 2 of the table needs the same pass but only the sign of lambda
   frames, glFinish each; 40 at `61ad38a1`, 15 with path B on) and, for the
   scene, the delta of `pvr_backend_counters` kicks over the scene's frames
   (52 to 53 a frame now, 14 predicted). Then the scene's ms a frame, the
-  Common set row of `tools/cts/RESULTS.md` (**terrain 83.06 ms at
+  Common set row of `130917798:tools/cts/RESULTS.md` (**terrain 83.06 ms at
   `6a7021ec`**; ~1.6 ms a kick predicts about 28 to 30 ms if the 38 kicks
   are fully additive) and the picture against `tools/cts/glmark2-pictures.txt`
   column `am62p` within `tolerance 8` (the levels moved by candidate 1 change

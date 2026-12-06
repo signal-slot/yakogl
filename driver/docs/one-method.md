@@ -542,7 +542,7 @@ v3d_triangle, ...) are not GL purposes and are out of scope.
 - Whether a 1024x600 window can be shown on the i.MX8MP's 1280x800 panel
   without a copy (the Pi 4's view is measured:
   a first-runs record of 2026-10 that is no longer in the repository,
-  `tools/cts/RESULTS.md` "Scan-out view"), and whether the AM62P's cold display path
+  `381b0f09e:tools/cts/RESULTS.md` "Scan-out view"), and whether the AM62P's cold display path
   (the display path is in `docs/notes/am62p-scanout-view.md`) shows the window after a U-Boot entry. Both are
   unmeasured. (The i.MX8MP cold-entry death is fixed, §5 step 1c.)
 - `tools/check.sh` builds one gl_test image per GPU (`gl_test`,

@@ -50,7 +50,7 @@ sources only, the GPU cannot be made to draw.
 6. The port is sized like the AM62P port (the larger of the three
    done), with the Cortex-R52 toolchain gap and the new display path
    as the extra cost; Mali's still-open 126/256 is the caution against
-   optimistic sizing (repo: `tools/cts/STATUS.md`).
+   optimistic sizing (repo: `316b4ad72:tools/cts/STATUS.md`).
 
 ## What was read, and what was not
 
@@ -653,8 +653,8 @@ Measurements that tell the port is alive, in the house order:
 - M2 first triangle.
 - M3 first `gl_test` case passing.
 - M4 the `gl_test` case sweep count, recorded as a row in
-  `tools/cts/RESULTS.md` (the AM62P reference: 49/50, the stale-case
-  pattern noted in `tools/cts/STATUS.md`).
+  `316b4ad72:tools/cts/RESULTS.md` (the AM62P reference: 49/50, the stale-case
+  pattern noted in `316b4ad72:tools/cts/STATUS.md`).
 
 ## 7. Risks and unknowns
 
@@ -678,7 +678,7 @@ Each stays a question. Nothing here is guessed.
 
 Sizes against the three finished ports: AM62P (dEQP-GLES2 17,330
 cases, glmark2 467), i.MX8MP (17,318, glmark2 42), Pi 4 (17,126,
-glmark2 195) — repo: `tools/cts/STATUS.md`; the Mali board's still
+glmark2 195) — repo: `316b4ad72:tools/cts/STATUS.md`; the Mali board's still
 open 126/256 `gl_test` sweep is the caution (same file).
 
 | # | Item | Size | Depends on | Done when |
@@ -692,7 +692,7 @@ open 126/256 `gl_test` sweep is the caution (same file).
 | P6 | Firmware boot (D3): vendor-named file, `pvr_fw_boot` path, device-info blob read | M | P0, P2, P5 | firmware alive; blob dump recorded |
 | P7 | Minimal TA kick: first command submitted and completed (the `pvr-bringup-spec.md` sequence, device-info values from P6) | M-L | P6 | first TA completion on the board |
 | P8 | Scan-out: DU + VSPD + DSC + DSI + SN65DSI86 bring-up (new display path, §1.3; the mainline DU driver is the reading base) | L | P3, P5 | M1 first clear visible on CN6 |
-| P9 | ES 2.0 core parity: bring-up spec, render pool, fence wait, USC config for the pinned BVNC, then `gl_test` cases and the CTS stages | L | P7, P8 | M2, M3, then M4 with a row in `tools/cts/RESULTS.md` |
+| P9 | ES 2.0 core parity: bring-up spec, render pool, fence wait, USC config for the pinned BVNC, then `gl_test` cases and the CTS stages | L | P7, P8 | M2, M3, then M4 with a board record |
 
 Order logic: P0 is the gate on every "Rogue-family" assumption (P7,
 P9); P3/P4 are the host-side long poles and can run beside P0-P2. If

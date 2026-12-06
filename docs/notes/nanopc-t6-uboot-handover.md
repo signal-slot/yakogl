@@ -352,7 +352,7 @@ the ones the tree names:
   `-103839-` (t6_gpu), `-104043-` (t6_mmu), `-104930-` (t6_fw),
   `-105135-` (t6_submit), `-212159-` (t6_cold), `-211350-` (triangle):
   `prompt-go.sh --go` runs of 2026-11-24, each `T6_ROUTE=uboot` verdict
-  PASS (tools/cts/RESULTS.md, "Mali: NanoPC-T6 on Zephyr (by U-Boot's
+  PASS (`75e9d471f:tools/cts/RESULTS.md`, "Mali: NanoPC-T6 on Zephyr (by U-Boot's
   `go`)"; driver/docs/nanopc-t6-display.md, step D9). The records are
   gitignored and no log slice of them is under `tools/cts/log/`, so this
   note takes none of their hand-over lines; they were before the section 6

@@ -5,7 +5,8 @@
 dEQP-GLES2, the mustpass list `tools/cts/gles2-mustpass.txt` (17,165 cases),
 on the AM62P (PowerVR BXS-4-64), the i.MX8MP (Vivante GC7000UL) and the
 Raspberry Pi 4 (V3D 4.2). This file says what is not Pass now and why that is
-accepted. The numbers and the commit are in `tools/cts/RESULTS.md`. Earlier
+accepted. The numbers and the commit are in the run records (the slices
+under `tools/cts/log/`). Earlier
 rounds, their failures and their fixes are in git history. The fourth back
 end, the Mali-G610 of the NanoPC-T6 (stage 5), is section M: its whole tree,
 not yet at 0 Fail. The same back end on the Mali-G310 of the Verdin iMX95,
@@ -13,14 +14,9 @@ under Zephyr, is section N: its tree, session by session.
 
 ## Summary
 
-Stage 1 is met: one main commit, `e9901869a`, reads **0 Fail** on the three
-boards (2026-10-15/16, issue #870).
-
-| Board | Pass | Fail | NotSupported | Warnings |
-|---|---:|---:|---:|---|
-| AM62P (17 images at 1x, the ms4 image for `multisample.*`) | 17,140 | 0 | 18 | 5 QualityWarning, 2 CompatibilityWarning |
-| i.MX8MP (29 entries, 17,371 cases begun) | 17,318 | 0 | 34 | 19 QualityWarning |
-| Pi 4 (29 rows) | 17,126 | 0 | 34 | 3 QualityWarning, 2 CompatibilityWarning |
+Stage 1 (one main commit with 0 Fail on the AM62P, the i.MX8MP and the
+Pi 4) was met on 2026-10-15/16 (issue #870 has the commit and the records).
+The counts of a run are in its record, not here.
 
 Every NotSupported and warning case is in a bucket of section C. A new
 failure on any board is a regression: add it here with the case name, the

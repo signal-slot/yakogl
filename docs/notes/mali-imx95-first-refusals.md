@@ -10,7 +10,7 @@ change.
 - Board run: Verdin iMX95 dEQP-GLES2, the 76 rows of
   `tools/cts/mali-gles2-tree.txt`, image build **origin/main `eea792067`**
   (2026-11-28, "imx95 display: both failures of the X12 down log ..."), run
-  2026-11-28 17:07 to 19:12 UTC, item `imx95-rerun-2`. RESULTS.md row
+  2026-11-28 17:07 to 19:12 UTC, item `imx95-rerun-2`. `fbff32a76:tools/cts/RESULTS.md` row
   "Verdin iMX95: dEQP-GLES2, the whole tree": of 17,165 must-pass cases 12,545
   pass, 4,172 fail, 445 not supported, 3 quality warnings.
 - Record: `records/verdin-imx95/20261128-1710-deqp-gles2-eea79206`
@@ -23,14 +23,14 @@ change.
 consoles, the slices' `refusals.tsv` or `refusal-rank.md` of this run is in
 the tree or in `$CONNECTED_DEPS_DIR` (the committed `tools/cts/log/*imx95*`
 directories are the earlier `e63ab28e` run). So this note has only what
-RESULTS.md and STATUS.md quote: the **top 12 of the 250 texts** (4,571
+`fbff32a76:tools/cts/RESULTS.md` and `fbff32a76:tools/cts/STATUS.md` quote: the **top 12 of the 250 texts** (4,571
 first-refusal cases in all, by `tools/mali/refusal-rank.py`). The other 238
 texts together block 888 cases (4,571 - 3,683); their order and names are not
 known here. Re-deriving the full ranking needs the record:
 
     python3 -I tools/mali/refusal-rank.py records/verdin-imx95/20261128-1710-deqp-gles2-eea79206
 
-(the per-text counts below are the tool's own, taken from RESULTS.md; nothing
+(the per-text counts below are the tool's own, taken from `fbff32a76:tools/cts/RESULTS.md`; nothing
 was recomputed). A note that finishes the table should replace rows 13 onward.
 
 ## Comparison basis
@@ -68,7 +68,7 @@ not used.
 | | 888 | other 238 texts | | | | not known here (see the gap) |
 | | **4,571** | all first refusals | | 4,693 | 4,339 | |
 
-Ten texts block 100 or more cases (rows 1 to 10), as RESULTS.md says; row 11
+Ten texts block 100 or more cases (rows 1 to 10), as `fbff32a76:tools/cts/RESULTS.md` says; row 11
 (83) and row 12 (68) are below the line.
 
 ## Reading against the NanoPC-T6 host measure
@@ -99,7 +99,7 @@ Ten texts block 100 or more cases (rows 1 to 10), as RESULTS.md says; row 11
 ## Differences from the board's earlier run
 
 `92344e4d` (2026-11-28 morning): 12,393 pass; `eea792067`: 12,545 pass (+152);
-the previous refusal ranking in RESULTS.md does not exist per text, so no
+the previous refusal ranking in `fbff32a76:tools/cts/RESULTS.md` does not exist per text, so no
 per-text change can be quoted.
 
 ## For the planner

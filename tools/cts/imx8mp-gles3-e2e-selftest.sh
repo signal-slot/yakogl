@@ -6,7 +6,7 @@
 #   sh tools/cts/imx8mp-gles3-e2e-selftest.sh
 #
 # Copies the tool scripts (tools/cts/imx8mp-*.py|.sh, check-imx8mp-gles3-tree.py) and the frozen data they read
-# (tools/cts/testdata/imx8mp-gles3-e2e/: mustpass list gzipped, tree tables, RESULTS.md, STATUS.md, ROADMAP.md,
+# (tools/cts/testdata/imx8mp-gles3-e2e/: mustpass list gzipped, tree tables, ROADMAP.md,
 # docs/es3-cts-failures.md, the i.MX8MP docs and the three real 9bc82915 slices; no live document is read)
 # into a git-free scratch tree under $TMPDIR, adds the 12 synthetic slices and the synthetic ES 2.0 record
 # (imx8mp-gles3-synth.py), then runs merge.py --check, regenerates the not-pass list in the scratch docs,

@@ -277,7 +277,7 @@ and the reference computes the LOD per pixel from the projected triangle
 (`computeProjectedTriLod`, `lodBits` 6).
 
 **Cause on the native arm.** This is the cause `2d.projected.*` had and
-`pvr_proj_lod` fixed (`src/shaderc/mod.rs:430-441`; RESULTS.md 1m: one
+`pvr_proj_lod` fixed (`src/shaderc/mod.rs:430-441`; `f9ae2bf40:tools/cts/RESULTS.md` 1m: one
 fixed quad slot got a level the verifier rejects). The TPU's implicit LOD
 takes one set of derivatives per 2x2 quad, and for a perspective varying
 they change from pixel to pixel. `gradients_for`

@@ -525,7 +525,7 @@ The i.MX8MP wrapper-jump runner of the time (build `950c1ea4`; deleted in Step 1
 ```
 
 `594b040e ff403f80 35706c4e 04000258` is kind 4 PICTURE, equal to
-`RESULTS.md`'s `gc_gl_triangle` baseline rows (`grep 594b040e ff403f80`:
+`381b0f09e:tools/cts/RESULTS.md`'s `gc_gl_triangle` baseline rows (`grep 594b040e ff403f80`:
 2026-09-23 parity record, centre r=128 g=63 b=64, column CRC 0x35706c4e).
 The record is the same words, so the image draws the right picture on the
 kexec route (seq differs by design, not compared here).
@@ -615,7 +615,7 @@ netboot fixed rc=0 verdict=done tftp=done:2533880B/0.039s back_after=90s uptime=
 ```
 
 From the cold U-Boot entry and from kexec, the same PICTURE record, equal to
-the 2026-09-23 `gc_gl_triangle` parity baseline (`RESULTS.md`). **Step C
+the 2026-09-23 `gc_gl_triangle` parity baseline (`381b0f09e:tools/cts/RESULTS.md`). **Step C
 PASS.** One run per arm; the GPU power-up from reset (section 3) is now
 exercised too, since the picture needs it. Not covered: the other samples
 from the cold entry, and the 1280x800 window's `imx8mp_display_on(window)`

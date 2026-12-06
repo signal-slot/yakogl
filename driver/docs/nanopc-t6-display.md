@@ -1007,7 +1007,7 @@ whether the flip and the busy rule ran.
 
 **What glmark2 shows.** glmark2 is double-buffered by EGL, so its swaps are
 the board's flips. Its build and shading scenes ran by crash kexec on
-2026-11-23 (a development run, `tools/cts/RESULTS.md`): the horse and the
+2026-11-23 (a development run, `8e2a0f80e:tools/cts/RESULTS.md`): the horse and the
 cat are on the capture unit's pictures, and the record screen reads
 `board: screen state 1, 2400 flips` for the 1199 + 1203 frames of the two
 scenes. A swap shows the frame before it, so the first swap shows nothing

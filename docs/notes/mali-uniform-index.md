@@ -460,9 +460,9 @@ fp32 array). `link-move` has landed. The item changes the Mali compiler in
    descriptors unchanged (a shader with `ubo_mask == 0` gets the zero entry 0
    Mesa gives it), the pull request's CI gate green.
 6. **The board.** gl_test cases 108, 120, 121, 122 and 128 (and 100's fragment
-   stage, with the vertex stage's own refusals aside) PASS on the NanoPC-T6 and
-   their rows in `tools/cts/RESULTS.md` replace the
-   REFUSED ones; the issue comment names the commit. *Acceptance:* case 122's
+   stage, with the vertex stage's own refusals aside) PASS on the NanoPC-T6,
+   recorded by the board run; the issue comment names the commit and the
+   record. *Acceptance:* case 122's
    picture is `(0.1, 0.2, 0.3, 1.0)` as its comment states
    (`driver/tools/pvrlab/gl_test.c:13254-13255`); Mesa's own read-back at
    (32,32) is `0xff4d3319` against the case's `0xff4d331a` (+-2, section 6), so

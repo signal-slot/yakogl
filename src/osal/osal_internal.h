@@ -93,7 +93,7 @@ struct osal_v3d_cpu_of {
  * only for the last submitted kick, which may still be running
  * (src/osal/zephyr_gc.c). An OSAL that does not answer holds every free for
  * the next kick, which never comes while nothing draws: the i.MX8MP's dEQP
- * texture.size ran out of the carveout that way (tools/cts/RESULTS.md). */
+ * texture.size ran out of the carveout that way (RESULTS.md at 275bb1519). */
 #define OSAL_QUERY_GC_FRAME_OPEN 9u
 /* out = uint64_t: a monotonic clock in nanoseconds (every Zephyr OSAL: the
  * 64-bit cycle counter, zephyr_timing.c). The V3D backend times its CPU

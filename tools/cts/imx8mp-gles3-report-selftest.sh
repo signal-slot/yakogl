@@ -5,8 +5,8 @@
 # imx8mp-gles3-pipeline-selftest.sh) through imx8mp-gles3-report.py: a complete run and an incomplete one,
 # a complete run whose records begin cases outside the mustpass list (not PARTIAL, the row sums to the
 # mustpass count), the three real 9bc82915 slices alone (PARTIAL, exit 1) and completed with synthetic
-# slices (exit 0), the record order by first row, and the drafts checked against the layout of
-# tools/cts/RESULTS.md, STATUS.md and ROADMAP.md. --names (per slice and entry verdict counts and the
+# slices (exit 0), the record order by first row, and the ROADMAP draft checked against the layout of
+# ROADMAP.md. --names (per slice and entry verdict counts and the
 # not-Pass names) on a small fixture and on the three real slices, the default output unchanged before it.
 #
 #   TMPDIR=<dir> sh tools/cts/imx8mp-gles3-report-selftest.sh
@@ -100,10 +100,10 @@ for l in sys.stdin:
     if f and f[0] == "total":
         print("| " + " | ".join("{:,}".format(int(x)) for x in f[3:8]) + " |")')
 [ -n "$want" ] && grep -qxF "$want" "$work/full.out"; expect "totals row equals merge --totals ($want)" $?
-for h in 'RESULTS.md' 'STATUS.md' 'ROADMAP.md' 'issue #24'; do
+for h in 'result (' 'ROADMAP.md' 'issue #24'; do
 	grep -q "^--- .*$h" "$work/full.out"; expect "block headed $h" $?
 done
-grep -q 'リセット 0' "$work/full.out"; expect "STATUS line is Japanese with 0 resets" $?
+sed -n '/^--- result/,/^--- ROADMAP/p' "$work/full.out" | tr '\n' ' ' | tr -s ' ' | grep -q '; 0 resets (every entry run'; expect "the result block says 0 resets" $?
 grep -q '(#24)' "$work/full.out"; expect "ROADMAP line cites #24" $?
 
 echo "== record names: numeric slice order, no absolute path"
@@ -113,7 +113,7 @@ grep -qF "$work" "$work/ord.out"; [ $? = 1 ]; expect "no absolute path of the sc
 python3 - "$work/ord.out" <<'PY'
 import re, sys
 t = open(sys.argv[1]).read()
-line = [l for l in t.splitlines() if l.startswith('- Records:')][-1]   # the issue comment's (the RESULTS bullet wraps)
+line = [l for l in t.splitlines() if l.startswith('- Records:')][-1]   # the issue comment's (the result bullet wraps)
 rows = [int(x) for x in re.findall(r'-rows(\d+)-', line)]
 sys.exit(0 if len(rows) == 3 and rows == sorted(rows) and 'tools/cts/log/' in line else 1)
 PY
@@ -133,45 +133,33 @@ sed -i 's/e46 rc=0 verdict=done resets=absent/e46 rc=0 verdict=done_with_resets 
 python3 "$REPORT" "${S[0]}" "$rs" "${S[2]}" > "$work/rs.out" 2>&1; rc=$?
 { [ "$rc" = 1 ] && grep -q PARTIAL "$work/rs.out" && grep -q 'e46' "$work/rs.out"; }; expect "reset verdict: exit 1, PARTIAL, e46 named" $?
 
-echo "== anchors and --apply (scratch copy of the three docs)"
+echo "== anchors and --apply (scratch copy of ROADMAP.md)"
 ROOT=$(cd "$HERE/../.." && pwd)
-mkroot() { rm -rf "$1"; mkdir -p "$1/tools/cts"; cp "$ROOT/ROADMAP.md" "$1/"; cp "$ROOT/tools/cts/RESULTS.md" "$ROOT/tools/cts/STATUS.md" "$1/tools/cts/"; }
+mkroot() { rm -rf "$1"; mkdir -p "$1"; cp "$ROOT/ROADMAP.md" "$1/"; }
 mkroot "$work/r1"; mkroot "$work/r1.orig"
 grep -q '^--- anchors' "$work/full.out"; expect "anchors block printed" $?
 python3 "$REPORT" --date 2026-11-10 --root "$work/r1" "${S[@]}" > "$work/anc.out" 2>&1
-grep -q 'RESULTS.md line [0-9]*, replaces' "$work/anc.out" && grep -q 'ROADMAP.md line [0-9]*, replaces' "$work/anc.out" \
-	&& grep -q 'STATUS.md line [0-9]*, replaces' "$work/anc.out"; expect "anchors name the lines of all three docs" $?
-cmp -s "$work/r1/tools/cts/RESULTS.md" "$ROOT/tools/cts/RESULTS.md" && cmp -s "$work/r1/ROADMAP.md" "$ROOT/ROADMAP.md"; expect "without --apply nothing is written" $?
+grep -q 'ROADMAP.md line [0-9]*, replaces' "$work/anc.out"; expect "the anchor names the ROADMAP.md line" $?
+cmp -s "$work/r1/ROADMAP.md" "$ROOT/ROADMAP.md"; expect "without --apply nothing is written" $?
 python3 "$REPORT" --date 2026-11-10 --apply "$work/r1" "${S[@]}" > "$work/app.out" 2>&1; rc=$?
 expect "--apply exits 0" "$rc"
-grep -n 'i.MX8MP\*\*: not run on the board' "$work/r1/tools/cts/RESULTS.md" > /dev/null; [ $? = 1 ]; expect "c3 grep RESULTS.md has no match" $?
 grep -n 'i.MX8MP: not run on the board yet' "$work/r1/ROADMAP.md" > /dev/null; [ $? = 1 ]; expect "c3 grep ROADMAP.md has no match" $?
-grep -q 'Pi 4 と i.MX8MP の GLES3 全ツリー' "$work/r1/tools/cts/STATUS.md"; [ $? = 1 ]; expect "STATUS.md sentence replaced" $?
-grep -q 'i.MX8MP は全ツリー' "$work/r1/tools/cts/STATUS.md" && grep -q 'i.MX8MP, whole tree' "$work/r1/tools/cts/RESULTS.md" \
-	&& grep -q '^- i.MX8MP: the whole tree' "$work/r1/ROADMAP.md"; expect "the drafts are in the three docs" $?
-grep -q 'i.MX8MP はまだボードで走らせていない' "$work/r1/tools/cts/STATUS.md"; [ $? = 1 ]; expect "STATUS.md 'not run yet' sentence replaced" $?
-grep -q 'Pi 4 の GLES3 全ツリー。' "$work/r1/tools/cts/STATUS.md"; expect "STATUS.md next steps keep the Pi 4 whole tree only" $?
-for f in ROADMAP.md:1 tools/cts/RESULTS.md:1 tools/cts/STATUS.md:2; do
-	h=${f##*:}; f=${f%:*}
-	diff "$work/r1.orig/$f" "$work/r1/$f" > "$work/d.diff"
-	[ "$(grep -c '^[<>]' "$work/d.diff")" -gt 0 ] || { bad "$f changed by --apply"; continue; }
-	[ "$(grep -c '^[0-9]' "$work/d.diff")" = "$h" ]; expect "$f: exactly $h changed hunk(s)" $?
-done
+grep -q '^- i.MX8MP: the whole tree' "$work/r1/ROADMAP.md"; expect "the draft is in ROADMAP.md" $?
+diff "$work/r1.orig/ROADMAP.md" "$work/r1/ROADMAP.md" > "$work/d.diff"
+[ "$(grep -c '^[0-9]' "$work/d.diff")" = 1 ]; expect "ROADMAP.md: exactly 1 changed hunk" $?
 cmp -s "$work/r1.orig/ROADMAP.md" "$ROOT/ROADMAP.md"; expect "the scratch original is the repository's ROADMAP.md" $?
 
-mkroot "$work/r2"; sed -i '/^\*\*i\.MX8MP\*\*: not run on the board/d' "$work/r2/tools/cts/RESULTS.md"
-mkroot "$work/r2.orig"; cp "$work/r2/tools/cts/RESULTS.md" "$work/r2.orig/tools/cts/RESULTS.md"
+mkroot "$work/r2"; sed -i '/^- i\.MX8MP: not run on the board yet/d' "$work/r2/ROADMAP.md"
+mkroot "$work/r2.orig"; cp "$work/r2/ROADMAP.md" "$work/r2.orig/ROADMAP.md"
 python3 "$REPORT" --apply "$work/r2" "${S[@]}" > "$work/miss.out" 2>&1; rc=$?
-{ [ "$rc" != 0 ] && grep -q 'missing' "$work/miss.out" && grep -q 'RESULTS.md' "$work/miss.out"; }; expect "missing anchor: --apply fails and names it" $?
-cmp -s "$work/r2/ROADMAP.md" "$ROOT/ROADMAP.md" && cmp -s "$work/r2/tools/cts/STATUS.md" "$ROOT/tools/cts/STATUS.md" \
-	&& cmp -s "$work/r2/tools/cts/RESULTS.md" "$work/r2.orig/tools/cts/RESULTS.md"; expect "missing anchor: nothing written" $?
+{ [ "$rc" != 0 ] && grep -q 'missing' "$work/miss.out" && grep -q 'ROADMAP.md' "$work/miss.out"; }; expect "missing anchor: --apply fails and names it" $?
+cmp -s "$work/r2/ROADMAP.md" "$work/r2.orig/ROADMAP.md"; expect "missing anchor: nothing written" $?
 
 mkroot "$work/r3"; printf '\n- i.MX8MP: not run on the board yet (#24)\n' >> "$work/r3/ROADMAP.md"
 mkroot "$work/r3.orig"; cp "$work/r3/ROADMAP.md" "$work/r3.orig/"
 python3 "$REPORT" --apply "$work/r3" "${S[@]}" > "$work/dup.out" 2>&1; rc=$?
 { [ "$rc" != 0 ] && grep -q 'matches 2 times' "$work/dup.out"; }; expect "duplicate anchor: --apply fails and names it" $?
-cmp -s "$work/r3/ROADMAP.md" "$work/r3.orig/ROADMAP.md" && cmp -s "$work/r3/tools/cts/RESULTS.md" "$ROOT/tools/cts/RESULTS.md" \
-	&& cmp -s "$work/r3/tools/cts/STATUS.md" "$ROOT/tools/cts/STATUS.md"; expect "duplicate anchor: nothing written" $?
+cmp -s "$work/r3/ROADMAP.md" "$work/r3.orig/ROADMAP.md"; expect "duplicate anchor: nothing written" $?
 
 cat > "$work/gen1.py" <<'PY'
 # one record rerunning entry <i>: begun and passed k+<add> times (k = its mustpass cases), same commit
@@ -207,14 +195,14 @@ python3 "$REPORT" --date 2026-11-10 "$work/dup2" "${S[@]}" > "$work/over.out" 2>
 	&& grep -qF '5,000 results the records give beyond' "$work/over.out" && grep -qF 'records begin 47,810 cases' "$work/over.out"; }
 expect "overcount: exit 1, PARTIAL for the entry in two slices, the 5,000 excess and the raw 47,810 named" $?
 tr '\n' ' ' < "$work/over.out" | grep -Fq '42,810 mustpass cases (each counted once, 42,810 begun)'
-expect "RESULTS.md draft: begun never above its mustpass count" $?
+expect "result draft: begun never above its mustpass count" $?
 grep -Fq 'Totals over the 42,810 mustpass cases (42,810 begun)' "$work/over.out"
 expect "issue comment: each mustpass case counted once (the 5,000-case excess not printed as begun)" $?
 grep -q '^- Mustpass cases only: 5,000 results' "$work/over.out"
-expect "the mustpass-only rule is stated in the RESULTS draft" $?
+expect "the mustpass-only rule is stated in the result draft" $?
 
 cat > "$work/row.py" <<'PY'
-# row.py OUT: the RESULTS.md table row of a report output as "pass fail ns other none sum"
+# row.py OUT: the result table row of a report output as "pass fail ns other none sum"
 import re, sys
 t = open(sys.argv[1]).read()
 r = [l for l in t.splitlines() if re.fullmatch(r'\| [0-9,]+ \| [0-9,]+ \| [0-9,]+ \| [0-9,]+ \| [0-9,]+ \|', l)]
@@ -241,7 +229,7 @@ sums_to "$work/x1.out"; expect "out-of-list cases: the five-number row sums to t
 [ "$(python3 -I "$work/row.py" "$work/x1.out")" = "$(python3 -I "$work/row.py" "$work/full.out")" ]
 expect "out-of-list passes and named out-of-list fails are left out: the row equals the run without them" $?
 grep -q '^note: mustpass cases only: [0-9,]* results' "$work/x1.out" && grep -q '^- Mustpass cases only:' "$work/x1.out"
-expect "the left-out cases are named in a note and in the RESULTS draft" $?
+expect "the left-out cases are named in a note and in the result draft" $?
 grep -Fq 'Totals over the 42,810 mustpass cases (42,810 begun)' "$work/x1.out"
 expect "out-of-list cases: begun is the mustpass count" $?
 python3 "$REPORT" --date 2026-11-10 "${X2[@]}" > "$work/x2.out" 2>&1; rc=$?
@@ -280,14 +268,13 @@ PY
 import re, sys
 t = open(sys.argv[1]).read()
 first = lambda s: [int(x) for x in re.findall(r'-rows(\d+)-', s)]
-rec = ' '.join(l.strip() for l in t.split('--- RESULTS.md')[1].split('--- STATUS.md')[0].splitlines())
+rec = ' '.join(l.strip() for l in t.split('--- result')[1].split('--- ROADMAP.md')[0].splitlines())
 rec = rec.split('Records:')[1].split(';')[0]
-issue = [l for l in t.splitlines() if l.startswith('- Records:')][-1]   # the issue comment's (the RESULTS bullet wraps)
-status = [l for l in t.splitlines() if l.startswith('i.MX8MP は')][0]
+issue = [l for l in t.splitlines() if l.startswith('- Records:')][-1]   # the issue comment's (the result bullet wraps)
 want = [1, 14, 17, 35, 52, 108]
-sys.exit(0 if first(rec) == first(issue) == first(status) == want else 1)
+sys.exit(0 if first(rec) == first(issue) == want else 1)
 PY
-	expect "records in the RESULTS, STATUS and issue drafts by first row: rows01, rows14, rows17, rows35, rows52, rows108" $?
+	expect "records in the result and issue drafts by first row: rows01, rows14, rows17, rows35, rows52, rows108" $?
 	REPORT_FMT=$work/real133.out
 	MIXED=1
 else
@@ -315,10 +302,8 @@ if [ -n "${MIXED:-}" ]; then
 	grep -qi 'unknown' "$work/mix.out"; [ $? = 1 ]; expect "mixed complete: no unknown board" $?
 	sums_to "$work/mix.out"; expect "mixed complete: the row sums to the $MP mustpass cases" $?
 	XM='entries 0-12 and 16-50 on the Verdin iMX8M Plus, 13-15 and 51-132 on the Armadillo-X2'
-	sec "$work/mix.out" 'RESULTS.md' | grep -qF "measured on $XM, 2026-11-10:"; expect "mixed complete: RESULTS.md names both boards with their entries" $?
+	sec "$work/mix.out" 'result' | grep -qF "measured on $XM, 2026-11-10:"; expect "mixed complete: the result names both boards with their entries" $?
 	sec "$work/mix.out" 'ROADMAP.md' | grep -qF "measured on $XM at"; expect "mixed complete: the ROADMAP.md bullet names both boards with their entries" $?
-	sec "$work/mix.out" 'STATUS.md' | grep -qF 'i.MX8MP は Verdin iMX8M Plus（エントリ 0-12、16-50）と Armadillo-X2（エントリ 13-15、51-132）で全ツリー'
-	expect "mixed complete: the STATUS.md sentence names both boards with their entries" $?
 	blk "$work/mix.out" | grep -qF "measured on $XM"; [ $? = 0 ] || blk "$work/mix.out" | grep -q 'Boards:'; expect "mixed complete: the #24 block names the boards" $?
 	grep -qF "$work" "$work/mix.out"; [ $? = 1 ]; expect "mixed complete: no scratch path in the drafts" $?
 	# the ranges come from the records: take the X2 README line away from the slice of entries 107-132 and that slice is Verdin's
@@ -346,53 +331,25 @@ out, root, part = sys.argv[1:4]
 t = open(out).read()
 def block(t, head, nxt):
     return t.split('--- ' + head)[1].split('\n', 1)[1].split('--- ' + nxt)[0].strip('\n')
-res, sta, road = block(t, 'RESULTS.md', 'STATUS.md'), block(t, 'STATUS.md', 'ROADMAP.md'), block(t, 'ROADMAP.md', 'GitHub')
+res, road = block(t, 'result', 'ROADMAP.md'), block(t, 'ROADMAP.md', 'GitHub')
 fails = []
 def check(what, cond):
     print(('ok   ' if cond else 'FAIL ') + what)
     if not cond:
         fails.append(what)
-R = open(root + '/tools/cts/RESULTS.md', encoding='utf-8').read()
-es3 = R.split('## ES 3.0')[1].split('\n## ')[0]
-heads = [l for l in es3.splitlines() if l.startswith('| Pass |')]
-cols = lambda l: len(l.strip().strip('|').split('|'))
 dh = [l for l in res.splitlines() if l.startswith('| Pass |')]
-check('RESULTS: the table has the column count of the ES 3.0 tables (%d)' % (cols(heads[0]) if heads else -1),
-      heads and len(dh) == 1 and cols(dh[0]) == cols(heads[0]))
-check('RESULTS: header columns 1-3 and 5 as the neighbours, the alignment row as theirs',
-      heads and dh and dh[0].split('|')[1:4] == heads[0].split('|')[1:4] and dh[0].split('|')[5] == heads[0].split('|')[5]
-      and '|---:|---:|---:|---:|---:|' in res and '|---:|---:|---:|---:|---:|' in es3)
-# 38e7bd4d rewrote the Pi 4 paragraph: 151 images from three commits (each case
-# from its newest run), a six-number tally with every case resulted. The draft
-# below is the single-commit, five-number form; the neighbour is checked in its
-# own current form.
-nb = re.search(r'^\*\*Pi 4, whole tree\*\*, \d+ of \d+ images \(.*?commit `[0-9a-f]{7,40}`\)', es3, re.M | re.S)
-check('RESULTS: the neighbour Pi 4 paragraph opens "**<board>, whole tree**, N of N images (...commit `<sha>`)"', bool(nb))
-check('RESULTS: the neighbour Pi 4 paragraph gives the tally "N mustpass cases, ... a Pass / b Fail / c NotSupported / d QualityWarning / e ResourceError / f without a result"',
-      bool(re.search(r'[0-9,]+ mustpass cases,[^.]*?[0-9,]+ Pass /\s+[0-9,]+ Fail /\s+[0-9,]+ NotSupported /\s+[0-9,]+ QualityWarning /\s+[0-9,]+ ResourceError /\s+[0-9,]+ without a result', es3)))
+check('result: one five-column table "| Pass | Fail | NotSupported | Other | No result |", right-aligned',
+      dh == ['| Pass | Fail | NotSupported | Other | No result |'] and '|---:|---:|---:|---:|---:|' in res)
 flat = lambda x: ' '.join(x.split())
-check('RESULTS: the draft opens the same way', bool(re.match(r'\*\*i\.MX8MP, whole tree\*\* on `([0-9a-f]{8})` \(`\1[0-9a-f]{32}`;', flat(res))))
-check('RESULTS: the date follows the recipe, then ": ", as the AM62P and Pi 4 paragraphs',
+check('result: the draft opens "**i.MX8MP, whole tree** on `<sha8>` (`<sha>`;"', bool(re.match(r'\*\*i\.MX8MP, whole tree\*\* on `([0-9a-f]{8})` \(`\1[0-9a-f]{32}`;', flat(res))))
+check('result: the date follows the recipe, then ": "',
       bool(re.search(r'\), \d{4}-\d{2}-\d{2}: ', ' '.join(res.splitlines()))))
-check('RESULTS: lines at most 80 columns, bullets "- " with 2-space continuation',
+check('result: lines at most 80 columns, bullets "- " with 2-space continuation',
       all(len(l) <= 80 for l in res.splitlines() if not l.startswith('|'))
       and all(l.startswith(('- ', '  ', '|', '**')) or not l or l[0].isalnum() or l[0] in '`(' for l in res.splitlines()))
 nums = lambda s: re.findall(r'(?<![\w.,/-])\d{4,}(?![\w,-])', re.sub(r'\d{4}-\d{2}-\d{2}', '', re.sub(r'`[^`]*`', '', s)))
-check('RESULTS, STATUS, ROADMAP: every count of four digits or more has a thousands comma (42,810)',
-      not nums(res) and not nums(sta) and not nums(road))
-S = open(root + '/tools/cts/STATUS.md', encoding='utf-8').read()
-five_ja = r'必須 [0-9,]+ 件中 合格 [0-9,]+ / 失敗 [0-9,]+ / 未対応 [0-9,]+ / その他 [0-9,]+ / 結果なし [0-9,]+、'
-six_ja = r'必須 [0-9,]+ 件のすべてに結果があり、合格 [0-9,]+ / 失敗 [0-9,]+ / 未対応 [0-9,]+ / 品質警告 [0-9,]+ / ResourceError [0-9,]+ / 結果なし [0-9,]+。'
-check('STATUS: the Pi 4 sentence of STATUS.md has the six-number form (every case with a result, 結果なし N)', bool(re.search(r'Pi 4 は全ツリー.*?' + six_ja, S)))
-line = sta.splitlines()[0]
-check('STATUS: the draft has the same form ("必須 N 件中 合格 ... / 結果なし N、... リセット 0")',
-      bool(re.search(five_ja + r'(?:リセット 0|リセットまたはハング \d+ 件)', line)))
-check('STATUS: the commit is written as in STATUS.md (sha8 without backticks, date in full-width parentheses)',
-      '`' not in line and bool(re.search(r' [0-9a-f]{8}（\d{4}-\d{2}-\d{2}）で実行し', line))
-      and bool(re.search(r'Pi 4 は全ツリー[^。]*?[（ ][0-9a-f]{8} で \d+ 画像', S)))
-check('STATUS: the draft replaces the ES 3.0 bullet\'s i.MX8MP sentence, which STATUS.md has once',
-      S.count('i.MX8MP はまだボードで走らせていない。') == 1 and 'ES 3.0 bullet' in t)
-check('STATUS: one Japanese sentence ending in 。', line.endswith('。') and line.count('\n') == 0)
+check('result, ROADMAP: every count of four digits or more has a thousands comma (42,810)',
+      not nums(res) and not nums(road))
 D = open(root + '/ROADMAP.md', encoding='utf-8').read()
 st4 = D.split('## 4.')[1].split('\n## ')[0]
 five_en = r'[0-9,]+ cases,\s+[0-9,]+ pass /\s+[0-9,]+ fail /\s+[0-9,]+ NotSupported /\s+[0-9,]+ other /\s+[0-9,]+\s+without\s+a\s+result'
@@ -408,7 +365,7 @@ check('ROADMAP, incomplete run: the draft says PARTIAL and names the entries wit
       proad.startswith('- i.MX8MP: PARTIAL: ') and 'no record: 90-132' in ' '.join(proad.split()))
 sys.exit(1 if fails else 0)
 PY
-expect "the drafts match RESULTS.md, STATUS.md and ROADMAP.md" $?
+expect "the result draft is well formed and the ROADMAP draft matches ROADMAP.md" $?
 
 echo "== board named from the records"
 mkx() {   # mkx DEST SRC [readme]: copy of a slice as an X2 record (three-word rows, '-' in begun and noresult)
@@ -450,24 +407,20 @@ mkdir "$work/bro"; ro="$work/bro/$(basename "${S[0]}")"; cp -r "${S[0]}" "$ro"
 grep -v 'board\.sh' "$ro/README.md" > "$ro/R" && mv "$ro/R" "$ro/README.md"; echo 'Board: Armadillo-X2' >> "$ro/README.md"
 python3 "$REPORT" --date 2026-11-10 "$ro" 2>&1 | sed -n '/^--- GitHub issue #24/,/^--- anchors/p' | grep -q 'Armadillo-X2'; expect "a README line 'Armadillo-X2' alone names the X2" $?
 blk "$work/full.out" | grep -qE 'Armadillo|Board'; [ $? = 1 ]; expect "all-Verdin: the #24 block names no board" $?
-# the RESULTS.md, STATUS.md and ROADMAP.md drafts name the board too (lines joined: the drafts are wrapped)
+# the result and ROADMAP.md drafts name the board too (lines joined: the drafts are wrapped)
 sec() { sed -n "/^--- $2/,/^--- /p" "$1" | sed '$d' | tr '\n' ' ' | tr -s ' '; }
 XL='measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL)'
-sec "$work/bx2.out" 'RESULTS.md' | grep -qF "recipe \`docs/es3/board-recipe-imx8mp.md\`), $XL, 2026-11-10:"
-expect "all-X2: the RESULTS.md paragraph says $XL" $?
-sec "$work/bx2.out" 'STATUS.md' | grep -qF 'i.MX8MP は Armadillo-X2（i.MX 8M Plus、GC7000UL）で全ツリー'
-expect "all-X2: the STATUS.md sentence says Armadillo-X2（i.MX 8M Plus、GC7000UL）で" $?
+sec "$work/bx2.out" 'result' | grep -qF "recipe \`docs/es3/board-recipe-imx8mp.md\`), $XL, 2026-11-10:"
+expect "all-X2: the result paragraph says $XL" $?
 sec "$work/bx2.out" 'ROADMAP.md' | grep -qF "tools/cts/imx8mp-gles3-tree.txt\`), $XL at \`"
 expect "all-X2: the ROADMAP.md bullet says $XL" $?
-sec "$work/brd.out" 'RESULTS.md' | grep -qF 'measured on entries 0-44 on the Armadillo-X2, 45-132 on the Verdin iMX8M Plus, 2026-11-10'
-expect "mixed: the RESULTS.md paragraph names both boards" $?
-sec "$work/brd.out" 'RESULTS.md' | grep -q -- '- Boards: `[^`]*rows001-045/`: Armadillo-X2 (i.MX 8M Plus, GC7000UL); `[^`]*rows046-090/`: Verdin'
-expect "mixed: the RESULTS.md draft lists each slice's board" $?
-sec "$work/brd.out" 'STATUS.md' | grep -qF 'i.MX8MP は Armadillo-X2（エントリ 0-44）と Verdin iMX8M Plus（エントリ 45-132）で'
-expect "mixed: the STATUS.md sentence names both boards" $?
+sec "$work/brd.out" 'result' | grep -qF 'measured on entries 0-44 on the Armadillo-X2, 45-132 on the Verdin iMX8M Plus, 2026-11-10'
+expect "mixed: the result paragraph names both boards" $?
+sec "$work/brd.out" 'result' | grep -q -- '- Boards: `[^`]*rows001-045/`: Armadillo-X2 (i.MX 8M Plus, GC7000UL); `[^`]*rows046-090/`: Verdin'
+expect "mixed: the result draft lists each slice's board" $?
 sec "$work/brd.out" 'ROADMAP.md' | grep -qF 'measured on entries 0-44 on the Armadillo-X2, 45-132 on the Verdin iMX8M Plus at'
 expect "mixed: the ROADMAP.md bullet names both boards" $?
-for f in RESULTS.md STATUS.md ROADMAP.md; do
+for f in result ROADMAP.md; do
 	sec "$work/full.out" "$f" | grep -qE 'Armadillo|Verdin|measured on'; [ $? = 1 ]; expect "all-Verdin: the $f draft names no board (as before)" $?
 done
 
@@ -493,7 +446,6 @@ python3 "$REPORT" --date 2026-11-10 "$w0" "$w1" "$wd/$(basename "${S[2]}")" > "$
 grep -q '2 resets or hangs counted from the records (1 reset line, 1 hang line; entries begun short: 3)' "$wd.out"
 expect "a WDOG1 end and a hang counted (1 reset line, 1 hang line, shortfall entry 3)" $?
 grep -q '0 resets' "$wd.out"; [ $? = 1 ]; expect "no '0 resets' when a WDOG1 end is recorded" $?
-grep -q 'リセットまたはハング 2 件' "$wd.out"; expect "the STATUS line counts them in Japanese" $?
 grep -q '2 resets or hangs at\|2 resets or hangs, ' "$wd.out" || grep -q '2 resets or hangs (#24)' "$wd.out"; expect "the ROADMAP line counts them" $?
 # the shortfall alone (no README line) is one hang or reset of unknown kind
 python3 - "$w0" <<'PY'

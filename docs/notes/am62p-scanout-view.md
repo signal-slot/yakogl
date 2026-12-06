@@ -28,7 +28,7 @@ a view". On the Pi 4 those two things are the same. On the AM62P they are not:
   those lines, now 9-16; see 5.A): "slint: the window copied to the screen";
   "the AM62P's board layer has no view ... there the row is the copy path
   again".
-- `tools/cts/RESULTS.md:440` and `:451`: "the copy path, as predicted".
+- `381b0f09e:tools/cts/RESULTS.md:440` and `:451`: "the copy path, as predicted".
 
 The code and the design say no copy happens:
 
@@ -98,10 +98,10 @@ plane smaller than the screen, at (0,0)).
 | pool | the window uses a fresh GPU VA, **no render-pool pages** | - | `src/gl/egl.rs:1279-1285`, `src/osal/zephyr.c:448-473` |
 
 Board proof that the DSS shows what the PowerVR wrote, in place:
-`tools/cts/RESULTS.md:594` (cluster, 1024x600, "two halves at 0x84d44000
+`381b0f09e:tools/cts/RESULTS.md:594` (cluster, 1024x600, "two halves at 0x84d44000
 and 0x84f9c000, stride 4096 (no view line: the DSS flips the packed halves)",
 15/15 probes, APP `594b0209 00000701 ...` with bit 16 clear) and
-`tools/cts/RESULTS.md:16798-16815` (Slint and the cluster at `17605c36`).
+`381b0f09e:tools/cts/RESULTS.md:16798-16815` (Slint and the cluster at `17605c36`).
 Mesa pvr and Linux tidss were not cloned: the tree and these records already
 answer the question.
 
@@ -144,8 +144,8 @@ is a copy.
 | `docs/benchmarks.md:90` (not in the tree: removed or never committed) (and the gaps list) | keep the Pi 4 numbers; add nothing for the AM62P |
 | `tools/cts/common-tree.txt:9-13` | "slint: the window copied to the screen" -> "shown by a copy where the board copies (Pi 4, i.MX8MP); scanned in place on the AM62P"; "there the row is the copy path again" -> "there the row is the same copy-free image as SO" |
 | `driver/zephyr/lib/board/Kconfig:101-116` (help) | add: "AM62P: no effect; its window is already scanned in place" |
-| `tools/cts/STATUS.md:110` | "クラスタのブランチとビューの板レイヤーの統合" is done: the cluster is on the view (`cluster/prj.conf:23`) and in the common set (`common-tree.txt:31-32`) |
-| `tools/cts/RESULTS.md:440`, `:451` | these are history: do not edit them; add one dated line under them, "on the AM62P the SV row is not a copy path: same sha256 as SO, board_show is a flip" |
+| `381b0f09e:tools/cts/STATUS.md:110` | "クラスタのブランチとビューの板レイヤーの統合" is done: the cluster is on the view (`cluster/prj.conf:23`) and in the common set (`common-tree.txt:31-32`) |
+| `381b0f09e:tools/cts/RESULTS.md:440`, `:451` | these are history: do not edit them; add one dated line under them, "on the AM62P the SV row is not a copy path: same sha256 as SO, board_show is a flip" |
 
 The `bench-recipes` item owns README, RESULTS and STATUS sync, so A
 fits there.
@@ -156,9 +156,9 @@ fits there.
   they were): slint is shown by a copy where the board copies (Pi 4,
   i.MX8MP) and scanned in place on the AM62P; on the AM62P the slint-view
   row is the same copy-free image as SO.
-- Done: `tools/cts/STATUS.md`. The 残り list of line 110 is now in the dated
+- Done: `381b0f09e:tools/cts/STATUS.md`. The 残り list of line 110 is now in the dated
   diary `ab43a20c5:tools/cts/log/status-2026-09-25-to-10-07.md:106`, which is left as
-  history. Instead STATUS.md has a 済み bullet: the cluster uses the view
+  history. Instead `381b0f09e:tools/cts/STATUS.md` has a 済み bullet: the cluster uses the view
   (`driver/samples/zephyr/cluster/prj.conf:23` (not in the tree: removed or never committed)) and is the CL row of the
   common set (`tools/cts/common-tree.txt:31-32`).
 - Dropped: the two `docs/benchmarks.md` (not in the tree: removed or never committed) rows. `432cd2c9` deleted that file
@@ -169,13 +169,13 @@ fits there.
   and that "view on" and "view off" are the same copy-free image there.
 - STILL TO DO: the same sentence in `tools/cts/README.md:175` ("its SV row
   is the copy path again"); the README is another item's. The board session
-  record `ab43a20c5:docs/board-sessions/am62p-common-int.md:27` and the RESULTS.md
+  record `ab43a20c5:docs/board-sessions/am62p-common-int.md:27` and the `381b0f09e:tools/cts/RESULTS.md`
   rows are history and stay as written.
 - STILL TO DO: the help of `YAKOGL_BOARD_SCANOUT_VIEW` in
   `driver/zephyr/lib/board/Kconfig:101-116` should say "AM62P: no effect; its
   window is already scanned in place". Another item owns the Kconfig.
 - STILL TO DO: the A items that touch README, RESULTS (the dated
-  line under `RESULTS.md:440` and `:451`) or the root STATUS. The
+  line under `381b0f09e:tools/cts/RESULTS.md:440` and `:451`) or the root STATUS. The
   `bench-recipes` item owns them.
 
 ### B. Recommended: a positive console line on the AM62P (small code)
@@ -266,17 +266,17 @@ Run (the default boot is `uboot-tftp`; the recent records used `uboot-mmc`):
 
 or the whole set: `tools/cts/cts-common.sh am62p run <img> <outdir>`.
 
-Expected (the latest AM62P records, `tools/cts/RESULTS.md:16798-16815`,
+Expected (the latest AM62P records, `381b0f09e:tools/cts/RESULTS.md:16798-16815`,
 tree `17605c36`):
 
 | row | verdict line | PROBES words | frames | no-copy proof |
 |---|---|---|---|---|
-| SV slint-view | `rc=0 verdict=done ... result=record:PROBES resets=0` | `594b0601,08420862,00210842,c5920883` | `slint: animation: ~700 frames in ~10000 ms` (703 at `17605c36`; 715 and 741 in older trees, RESULTS.md:440, :451). Not 1500: the AM62P is GPU-bound, not copy-bound | console has `slint: window 1024x600 at phys 0x..., stride 4096, ...` and **no** `board: board_show copies` line (count 0). No APP record (PROBES is the result). With B: also the "scanned in place" line once |
+| SV slint-view | `rc=0 verdict=done ... result=record:PROBES resets=0` | `594b0601,08420862,00210842,c5920883` | `slint: animation: ~700 frames in ~10000 ms` (703 at `17605c36`; 715 and 741 in older trees, `381b0f09e:tools/cts/RESULTS.md:440,` :451). Not 1500: the AM62P is GPU-bound, not copy-bound | console has `slint: window 1024x600 at phys 0x..., stride 4096, ...` and **no** `board: board_show copies` line (count 0). No APP record (PROBES is the result). With B: also the "scanned in place" line once |
 | SO slint | the same as SV | the same as SV | the same as SV, within run-to-run noise | the same as SV |
 | CL cluster | `rc=0 verdict=done ... result=record:PROBES resets=0` | `594b0601,008510c4,19050085,110c6d5f` | `cluster: throughput: 1024x600: ~5500 frames in ~60000 ms, ~92 fps` (5509 / 60014 ms, 91.8 fps, 56.4 Mpx/s), so about 917 frames per 10 s | the APP record in INDEX.txt: `594b02xx 00000701 <frames> <ms>`, decoded `APP (2) ... stage 7 status 1 (pass)` with **no** "shown by copy": bit 16 (0x10000) of w1 is clear. Console: two halves at `stride 4096`, no `board: board_show copies` line |
 
 If the PROBES words differ from these but match the older AM62P words
-(`594b0601 08420882 00210842 98080883`, RESULTS.md:440), the picture changed
+(`594b0601 08420882 00210842 98080883`, `381b0f09e:tools/cts/RESULTS.md:440`), the picture changed
 with the tree, not with the display path. Compare the FINGERPRINT record
 before you call it a display fault. With C landed, the cluster expects at
 most 58.8 fps (about 588 frames per 10 s) with two halves, or about 92 fps

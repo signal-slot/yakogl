@@ -458,7 +458,7 @@ config GC_GL_TEST_MSAA
 	  (vivante/backend.rs gc_debug_msaa, a test knob) and with it the EGL
 	  4x config, which the GC7000 build otherwise does not offer. Case 16
 	  then runs against a real 4x surface. Off by default until the board
-	  has measured it (tools/cts/RESULTS.md, "GC7000 4x MSAA via the
+	  has measured it (RESULTS.md at 275bb1519, "GC7000 4x MSAA via the
 	  resolve engine").
 
 config GC_GL_TEST_MSAA_BITS

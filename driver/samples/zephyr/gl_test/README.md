@@ -18,8 +18,9 @@ their own menu of `Kconfig`. Every case reads its pixels back and prints
 `gl_test: case N <name>: PASS/FAIL`; a run ends with
 `gl_test: all: N of M cases failed` (the STM32MP257F-DK's one-case image
 prints it too, as `gl_test: all: <0|1> of 1 cases failed ...`; see its
-section below). The header comment of `gl_test.c` lists every case. Current
-results are in `tools/cts/STATUS.md`.
+section below). The header comment of `gl_test.c` lists every case. A board
+result is the run's record (`records/`, committed as a slice under
+`tools/cts/log/`).
 
 ```sh
 # once per checkout: embed the board's DDK firmware (TI/Img property, never
@@ -50,7 +51,7 @@ and reset, the DSS plane) is the board layer, `driver/zephyr/lib/board/`.
 Only the lines that start the back end know which GPU this is, and they are
 behind `CONFIG_YAKOGL_GPU_VIVANTE`.
 
-Current results are in `tools/cts/STATUS.md`. The bring-up diary of
+Board results are the run records (slices under `tools/cts/log/`). The bring-up diary of
 September 2026 (hold-time readings, results per case, the host build) is
 `ab43a20c5:tools/cts/log/board-sessions/imx8mp-gc-gl-test-2026-09.md`.
 

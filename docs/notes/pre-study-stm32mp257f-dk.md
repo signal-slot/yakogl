@@ -344,7 +344,7 @@ memory"). Mesa's own CI runs dEQP-GLES2 on a GC7000 revision 0x6204
 GC7000 CI entry is revision 0x6214 (`deqp-etnaviv-gc7000-r6214.toml`). No
 CI file names an ST part. For ES 2.0 work the driver is complete enough
 that the i.MX8MP port already passes dEQP-GLES2 with zero failures on the
-board (`tools/cts/STATUS.md`, "ひとことで": three boards zero failures,
+board (`48f0de669:tools/cts/STATUS.md`, "ひとことで": three boards zero failures,
 10/15-16); the open question is only whether the ST row differs in a way
 that breaks that (section 3).
 
@@ -963,7 +963,7 @@ the first triangle on the board took from 2026-09-16 (start,
 `imx8mp-gc-bringup.md:12`) to 2026-09-20 (steps 3 and 4 written, M1 to M5
 run on the board, `imx8mp-gc-bringup.md:5`, `:150`); the three boards'
 dEQP-GLES2 runs with zero failures were in by 2026-10-16 and the i.MX8MP's
-common set rows by 2026-10-20 (`tools/cts/STATUS.md`, "ひとことで"). "S"
+common set rows by 2026-10-20 (`48f0de669:tools/cts/STATUS.md`, "ひとことで"). "S"
 is a part of a milestone, "M" about one i.MX8MP milestone, "L" several.
 This port starts with the GPU code already written, so the GPU-side items
 are smaller than they were then.

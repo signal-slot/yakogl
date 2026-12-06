@@ -220,7 +220,7 @@ read. A Mu Ultra port would start from that question.
 
 ## 6. A proposed item list
 
-Sizes are against the done ports (`tools/cts/STATUS.md`, `CHANGELOG.md`).
+Sizes are against the done ports (`ba75ca6d9:tools/cts/STATUS.md`, `CHANGELOG.md`).
 
 | # | Item | Size, against the done ports |
 |---|---|---|

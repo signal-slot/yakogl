@@ -7,7 +7,7 @@ image per row of `tools/cts/mali-gles2-tree.txt`, each started by a kexec
 jump out of Armbian (`driver/tools/kexec-zephyr/nanopc-t6.sh --go`, chained
 by `tools/board.sh nanopc-t6 tree`). `tools/cts/t6-deqp-images.sh` builds the
 images and, with `--run`, runs the tree. The 2026-11-17 run
-(`tools/cts/RESULTS.md`, the `t6_deqp` row) still had a person (`T6_HAND`)
+(`d6cdac887:tools/cts/RESULTS.md`, the `t6_deqp` row) still had a person (`T6_HAND`)
 watching the console and stepping it between images. Since plan #387's item
 t6-runner-host, `--run` is unattended by default. It reads the console from
 the environment, judges every row from its console text with a time limit
@@ -164,8 +164,7 @@ as the cases without a result, as before. The merge reads consoles, not
 
 Once the tree is complete, the slice tools turn the run directories into
 `results.tsv`/`chunks.tsv` (`tools/cts/mali-deqp-run.sh` and the tally, as
-for the 2026-11-17 run). The RESULTS.md row and the STATUS.md summary are
-then replaced.
+for the 2026-11-17 run). The slice is the result.
 
 ## Self-tests (no board)
 

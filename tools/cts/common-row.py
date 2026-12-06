@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""common-row.py - RESULTS.md / README.md / website/data.js text from one common record.
+"""common-row.py - the result of one common record: verdict, row and website/data.js fields.
 
     tools/cts/common-row.py [--board B] [--cite DIR] RECORD
     tools/cts/common-row.py --self-test
@@ -22,8 +22,9 @@ kexec-dev or unrecorded boot is refused (exit 2). Its pictures use the imx8mp co
 An X2 record under records/imx8mp stays the Verdin's stand-in, unchanged.
 
 It prints (a) a verdict block ending in one line 'VERDICT: pass' or 'VERDICT:
-fail <reasons>', (b) the RESULTS.md 'Common set' row, (c) the README table
-cell, (d) the website/data.js figure fields. The verdict needs 33 scenes, 0
+fail <reasons>', (b) the result as one table row (board, glmark2, gl_test,
+resets: for the commit message that adds the record's slice, or an issue
+comment), (c) the website/data.js figure fields. The verdict needs 33 scenes, 0
 failed, 0 GL errors, 0 out-of-memory scenes, every scene's picture present,
 not black and with a reference in tools/cts/glmark2-pictures.txt (a probe off
 by more than the tolerance is counted and listed, not failed: animated
@@ -40,10 +41,9 @@ console.txt), is not failed for its verdict: its figures are the console's,
 judged as any console record's, its verdict is shown as 'not_back
 (console-only)' and a note says the SNVS words were not read.
 
-The row cites the record as records/<board>/<...>/. tools/cts/readme-glmark2-check.py
---scenes only accepts records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/ directly
-under the board: a common-<sha8>/ record is cited as it is and a note says so;
---cite DIR adds a directory of that form (the i.MX8MP per-scene record).
+The row cites the record as records/<board>/<...>/; --cite DIR adds a
+directory records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/ (the i.MX8MP
+per-scene record).
 Paths printed are relative to records/; no host, address or credential is read.
 """
 import argparse
@@ -61,7 +61,6 @@ X2_BOOT = "uboot-mmc"  # the only boot form an X2 row may come from (the support
 SLOW = ("terrain", "shadow", "refract")
 WANT_SCENES = 33
 RUN_RE = re.compile(r"^(\d{8})-(\d{4})-(GM|GT)-([0-9a-f]{8}|probe)$")
-CITE_RE = re.compile(r"records/(am62p|pi4|imx8mp|x2)/\d{8}-\d{4}-[A-Za-z0-9._-]+-[0-9a-f]{8}/?$")
 
 
 def load_tally():
@@ -343,11 +342,6 @@ def results_row(d):
     return "| %s | %s | %s | %s |" % (name, gm, gt, d["resets"] if d["resets"] is not None else "absent")
 
 
-def readme_cell(d):
-    names = {"am62p": "AM62P", "pi4": "Raspberry Pi 4", "imx8mp": "i.MX8MP", "x2": "Armadillo-X2"}
-    return "| %s | %s (main `%s`, %s) |" % (names[d["board_key"]], d["score"], d["sha8"], d["date"])
-
-
 def js(v):
     return '"%s"' % v.replace("\\", "\\\\").replace('"', '\\"')
 
@@ -401,10 +395,6 @@ def verdict_block(d):
         L.append("per-scene source: %s (ms = 1000 / integer FPS)" % d["pages"])
     for n in d["notes"]:
         L.append("note: " + n)
-    cites = [d["cite"]] if d["cite"] else [rel(d["record"]) + "/"]
-    if not any(CITE_RE.search(c) for c in cites):
-        L.append("note: readme-glmark2-check.py --scenes wants a record directory records/%s/<YYYYMMDD-HHMM>-<name>-%s/ "
-                 "under the board; %s is not of that form (see --cite)" % (d["board_key"], d["sha8"], cites[0]))
     L.append("VERDICT: pass" if not d["fails"] else "VERDICT: fail " + "; ".join(d["fails"]))
     return "\n".join(L)
 
@@ -420,8 +410,7 @@ def render(record, board=None, cite=None):
     d = analyse(record, key, ct, cite)
     d["board_key"] = key
     out = [verdict_block(d), "",
-           "-- RESULTS.md 'Common set' row --", results_row(d), "",
-           "-- README.md glmark2 table row --", readme_cell(d), "",
+           "-- result row (board | glmark2-es2 | gl_test | GPU resets) --", results_row(d), "",
            "-- website/data.js --", data_js(d)]
     return "\n".join(out), d
 
@@ -479,7 +468,7 @@ def self_test():
 
     root = tempfile.mkdtemp(prefix="common-row-", dir=os.environ.get("TMPDIR") or None)
     try:
-        # a pass, in the dated layout readme-glmark2-check.py reads, and in board-stage.sh's own
+        # a pass, in board-stage.sh's own layout and in the dated layout
         base = synth(root, "am62p", "abcdef12", name="common")
         out, d = render(base)
         check("verdict pass", out.rstrip().split("\n")[-1] == "VERDICT: pass" or
@@ -489,25 +478,15 @@ def self_test():
             check("block has %r" % want, want in out)
         check("slow figures", "terrain 83.06 ms (13 FPS), shadow 10.62 ms (95 FPS), refract 35.09 ms (29 FPS)" in out)
         check("no absolute path", os.sep + "records" not in out.replace("records/", "") and root not in out)
-        check("note for common-<sha8>", "is not of that form" in out)
-        check("score cell", "| AM62P | 468 (main `abcdef12`, 2026-11-25) |" in out)
+        check("result row", "| AM62P | 468, 33 scenes, 0 failed, 0 GL errors" in out)
         check("data.js", '"commit": "abcdef12"' in out and '"value": 468,' in out and '"value": "50 / 50",' in out)
-        # the row passes readme-glmark2-check.py's rules: --scenes figures, a record dir at the commit
+        # a per-scene record cited beside the common one
         dated = synth(root, "pi4", "abcdef12", name="dated")
         cite = "records/pi4/20261125-1200-dated-abcdef12/"
         out2, d2 = render(dated, cite=cite)
         row = next(l for l in out2.split("\n") if l.startswith("| Pi 4 |"))
-        spec = importlib.util.spec_from_file_location("rgc", os.path.join(HERE, "readme-glmark2-check.py"))
-        rgc = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(rgc)
-        cells = [c.strip() for c in row.strip().strip("|").split("|")]
-        check("row board parses", rgc.BOARDS.get(rgc.norm(cells[0])) == "Raspberry Pi 4", cells[0])
-        text = " ".join(cells[1:]).replace("*", "")
-        check("row has the commit hash", [h for h in rgc.HASH.findall(text) if h == "abcdef12"])
-        check("row passes scene_fails", rgc.scene_fails("Raspberry Pi 4", text, ["terrain", "shadow", "refract"],
-                                                         "abcdef12") == [],
-              rgc.scene_fails("Raspberry Pi 4", text, ["terrain", "shadow", "refract"], "abcdef12"))
-        check("--cite silences the note", "is not of that form" not in out2)
+        check("row cites --cite", "per-scene record `%s`" % cite in row, row)
+        check("row has the slow-scene figures", "terrain 83.06 ms" in row, row)
         # 32 scenes, a GL error, a failed GT
         o3, _ = render(synth(root, "am62p", "00000032", scenes=32, name="s32"))
         check("32 scenes fails", "VERDICT: fail" in o3 and "32 scenes, want 33" in o3)

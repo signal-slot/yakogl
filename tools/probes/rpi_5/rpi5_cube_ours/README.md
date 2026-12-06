@@ -265,6 +265,6 @@ MMU yes".
 
 The record directory was not kept.
 
-Recorded in `tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
+Recorded in `git show 275bb1519:tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
 Zephyr": the row "P10, U8 through our job builder: a seamless cube map and
 a TFU mip with IOC".

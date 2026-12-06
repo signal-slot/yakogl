@@ -90,7 +90,7 @@ averaged.
 | 1.1 | 0.1 | 1 ms | 57.17 | 49.7 |
 | 1.1 | 0.3 | 1 ms | 57.20 | 39.6 |
 
-`g` = 1.6 is the board's 83.06 ms / 52 kicks (`tools/cts/RESULTS.md`, the
+`g` = 1.6 is the board's 83.06 ms / 52 kicks (`44063ec52:tools/cts/RESULTS.md`, the
 AM62P common row: terrain 83.06 ms, GL time 81.9 ms a frame);
 1.1 is the queued price (`gl_test` case 216, 1.15 ms a kick, same file).
 The frame is 52 x g whatever the poll: the CPU is ahead, the GPU never waits
@@ -210,7 +210,7 @@ change to the frame for 2 and 3, and 0-1.4 ms for 1.
    83.20 against 83.20; 46 waits a frame against 50). It is a test of the
    hypothesis "the GPU never waits for a set". Confirming record:
    terrain's ms a frame at 8/8 against 4/4 from the same commit, within
-   the run spread (0.15 ms on the other scenes, `RESULTS.md`), and the
+   the run spread (0.15 ms on the other scenes, `44063ec52:tools/cts/RESULTS.md`), and the
    kick-times `frag->frag` unchanged; `"render: ... still busy"`
    (`render.rs:758`) stays 0.
 3. **Small sets for the mip kicks (a second pool).** A level kick needs
