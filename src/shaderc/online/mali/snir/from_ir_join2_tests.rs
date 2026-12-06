@@ -302,6 +302,55 @@ impl main {
 }
 ",
     },
+    /* bool(c) of a mediump c beside an int in a vector constructor: b2f16, each argument its own tree (ast_function.cpp:1621-1626) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying mediump float c; uniform int a; void main() { gl_FragColor = vec4(bool(c), c, 0.0, a); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x00000000 = 0.000000)
+                @store_deref (%0, %1 (0.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %3 = deref_var &const_temp (function_temp float)
+    32     %4 = @load_deref (%3) (access=none)
+    32x4   %5 = mov %4.xxxx
+                @store_deref (%2, %5) (wrmask=z, access=none)
+    32     %6 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %7 = deref_var &c (shader_in mediump float)
+    32     %8 = @load_deref (%7) (access=none)
+    16     %9 = f2fmp %8
+    16    %10 = load_const (0x0000 = 0.000000)
+    1     %11 = fneu %9, %10 (0.000000)
+    16    %12 = b2f16 %11
+    32    %13 = f2f32 %12
+    32x4  %14 = mov %13.xxxx
+                @store_deref (%6, %14) (wrmask=x, access=none)
+    32    %15 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %16 = deref_var &c (shader_in mediump float)
+    32    %17 = @load_deref (%16) (access=none)
+    16    %18 = f2fmp %17
+    32    %19 = f2f32 %18
+    32x4  %20 = mov %19.xxxx
+                @store_deref (%15, %20) (wrmask=y, access=none)
+    32    %21 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %22 = deref_var &a (uniform mediump int)
+    32    %23 = @load_deref (%22) (access=none)
+    32    %24 = i2f32 %23
+    32x4  %25 = mov %24.xxxx
+                @store_deref (%21, %25) (wrmask=w, access=none)
+    32    %26 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %27 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %28 = @load_deref (%27) (access=none)
+                @store_deref (%26, %28) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
