@@ -46,6 +46,12 @@ use crate::shaderc::online::mali::tests::{link_records, RouteStep};
 use crate::shaderc::online::{codegen, ir, store};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
+/// The attribute bindings the measure gives [`translated_at_ssa`]: none,
+/// so each program's attributes stay at the front end's own locations.
+/// The measure does not model the glBindAttribLocation calls of a dEQP
+/// program (the references' `.bind` files are pipeline_tests.rs's).
+const NO_BINDS: &[(String, u8)] = &[];
+
 /// One stage on the new path: each step's verdict, `None` for a step not
 /// reached (the step before it refused).
 struct StageRow {
@@ -153,7 +159,7 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
     }
     let xlate = {
         let arena = Arena::new(buf);
-        translated_at_ssa(&arena, stage, src, other, fp16).map(|_| ())
+        translated_at_ssa(&arena, stage, src, other, fp16, NO_BINDS).map(|_| ())
     };
     row.xlate = Some(xlate);
     if row.xlate != Some(Ok(())) {
@@ -177,8 +183,8 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
     let mut fs_prog = None;
     for variant in variants {
         let arena = Arena::new(buf);
-        let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.fp16[0]);
-        let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.fp16[1]);
+        let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.fp16[0], NO_BINDS);
+        let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.fp16[1], NO_BINDS);
         let vs_prec = vsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_OUT));
         let fs_prec: Option<Vec<(u8, u8)>> = fsh
             .as_ref()

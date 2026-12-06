@@ -515,12 +515,15 @@ from nowhere. Mesa writes one record per column.
 
 The reference is `tools/mali/testdata/other_63_matattr.{vert,frag,expect.json}`
 (the mat4 pair, the largest), made by
-`tools/mali/drm_shim_ref.sh run <shim> vert frag out --mat-columns` with Mesa
-26.2.1 and `pan_ref_diff.py extract out.trace --draw --attributes`.
-`--mat-columns` is gl_ref.py's case-63 draw (above); without it gl_ref enables
-only the first location of a matrix, and Mesa then makes the other columns
+`tools/mali/drm_shim_ref.sh run <shim> vert frag out --interleaved` with Mesa
+26.2.1 and `pan_ref_diff.py extract out.trace --draw --attributes`
+(`--mat-columns` when it was drawn; #25295 split that option:
+gl_ref.py now always gives a matrix one location per column, and
+`--interleaved` is the case-63 arrays alone). An earlier gl_ref enabled only
+the first location of a matrix, and Mesa then made the other columns
 constant records (R32F RGB1, buffer 2, offsets 0, 4, 8 in a stride-0 buffer),
-which is what `varyconst_63_matattr` and `chain_matattr3/4` were made with.
+which is what `varyconst_63_matattr` and `chain_matattr3/4` were made with
+(their words are the same with every column enabled).
 `--attributes` adds `attributes` and `attribute_buffers` to the JSON: the first
 draw's Attribute records (format, buffer, offset, stride, frequency) and the
 Buffer records they index (size, stride, address less the first buffer's).
@@ -688,7 +691,7 @@ attribute bound below one declared before it then reads the right array,
 but its record is not Mesa's.
 
 The references are `tools/mali/testdata/vsattr_*` (`tools/mali/drm_shim_ref.sh
-run <shim> vert frag out --uniform-values`, `--mat-columns` for `_matcol`, then
+run <shim> vert frag out --uniform-values`, `--interleaved` for `_matcol`, then
 `pan_ref_diff.py extract out.trace --draw --attributes`). gl_ref.py binds the
 ES 1.00 attributes in declaration order and has no option for another order;
 `vsattr_es3_order` (ES 3.00, `p` at location 3 and `b` at 1, so `p` is
