@@ -242,7 +242,7 @@ path_scopes() {
   # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
   # for 30 hours (issue #25243). So a change of any document runs every
   # tools row.
-  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo "docs tools" ;;
+  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore) echo "docs tools" ;;
   # A claim decides what every path under it reaches, as an edit of this
   # script does.
   check.rows | */check.rows) echo all ;;
