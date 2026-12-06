@@ -93,7 +93,7 @@ use Board::{
 /// in by [`sources`]); `size` is a `texturesize.*` case.
 type Row = (Board, &'static str, &'static str, &'static str, &'static str, &'static str);
 
-/// The Pi 4's texture_functions Fail rows of docs/es3/pi4-gles3-fails.tsv,
+/// The Pi 4's texture_functions Fail rows of the Pi 4 slices (`slices.py state --board pi4 --set gles3`),
 /// sorted by name (generated from the host run's .qpa logs).
 #[rustfmt::skip]
 static CASES: [Row; 294] = [

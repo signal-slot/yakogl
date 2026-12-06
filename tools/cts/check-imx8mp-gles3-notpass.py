@@ -5,7 +5,7 @@
 
   check-imx8mp-gles3-notpass.py [--mustpass M] <tsv>
 
-The file is the output of `imx8mp-gles3-merge.py --notpass`, in the shape of docs/es3/pi4-gles3-fails.tsv:
+The file is the output of `imx8mp-gles3-merge.py --notpass`:
 leading `# ` comment lines (the first names the board and commit, a `# rows:` line gives the row shape),
 then one `<record>:<status> <case>` row per case that is not Pass. Here <record> is `e<i>`, the entry of
 tools/cts/imx8mp-gles3-tree.txt. Checked: the header comments, one `<record>:<status> <case>` field pair per

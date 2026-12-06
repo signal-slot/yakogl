@@ -530,7 +530,7 @@ def report(args, out):
         '%s**Pi 4, whole tree** on %s (origin/main, tryboot, console through the UART bridge in `$BOARD_UART`;\n'
         '`tools/cts/pi4-gles3-tree.txt`, %d images; recipe `docs/es3/board-recipe-pi4.md`), %s: %s run, %s '
         'mustpass cases of %s in them, %s pass / %s fail / %s NotSupported / %s other / %s without a result, %s; %s. '
-        'Records: %s. Every case that is not Pass: `docs/es3/pi4-gles3-fails.tsv`.' % (
+        'Records: %s. Every case that is not Pass: `tools/cts/slices.py state --board pi4 --set gles3 --cases`.' % (
             partial, on_full, img_all, args.date, imgs, n(in_run), n(mustpass), *five, ab_txt, rec_txt, dirs_txt))
     results_txt += ' Console scan (`tools/cts/pi4-console-scan.py`): %s.' % fig_en
     if mixed and mixed['replaced']:
@@ -560,7 +560,7 @@ def report(args, out):
     if mixed and mixed['replaced']:
         P('- Superseded records (the later session replaces the earlier): %s.' % replaced_txt(mixed))
     left = [p for p in problems]
-    left.append('triage of the not-pass groups into issues (`docs/es3/pi4-gles3-fails.tsv`)')
+    left.append('triage of the not-pass groups into issues (`tools/cts/slices.py families --board pi4 --set gles3 --rules tools/cts/pi4-gles3-families.txt`)')
     P('- Remains: %s.' % '; '.join(left))
 
     repl = [roadmap_txt]

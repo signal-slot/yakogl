@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The G3 rows on the V3D build: `implementation_limits.*` (11) and
-//! `state_query.*` (35) of `docs/es3/pi4-gles3-fails.tsv`, as section G3 of
+//! `state_query.*` (35) of the Pi 4 slices, `slices.py state --board pi4 --set gles3`, as section G3 of
 //! `docs/notes/v3d-notpass-rest.md` groups them, pinned from the host on the
 //! `gpu-v3d` build.
 //!
