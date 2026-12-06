@@ -276,7 +276,7 @@ before this rule) or a label is not unique. The log says
 `tools/check.sh changed the definition of N row(s)` and names them, or
 `every row: tools/check.sh (outside the row definitions: ...)` with the
 parts. `tools/check_scope_selftest.sh` pins each rule. Listing the rows
-takes about 20 s per script. The nightly run on main runs every row: the
+takes about 7 s per script. The nightly run on main runs every row: the
 backstop for a program that reads `check.sh` through another one.
 
 ### 3.2 Never redo work whose inputs did not change (new)
