@@ -257,12 +257,23 @@ struct MatExpr {
     rows: u8,
 }
 
+/// The terms of one column of a matrix product ([`product_terms`]).
+struct Terms {
+    /// How many.
+    n: usize,
+    /// By the column `i` they read: (the column operand, the vector
+    /// operand).
+    by: [(Src, Src); 4],
+    /// The chain's values, from the root down.
+    vals: [ValueId; 4],
+}
+
 /// The terms of one column of the front end's matrix product (ir.rs
 /// `MatOrder::MesaGlsl`: `fmul(a[1], v.y)`, `ffma(a[0], v.x, _)`, then
 /// `ffma(a[i], v[i], _)` for i = 2 up, the root last), by `i`: (the
 /// column operand, the vector operand); with their count and the chain's
 /// values. `None` for anything else.
-fn product_terms(m: &Module<'_>, uses: &[u16], root: ValueId) -> Option<(usize, [(Src, Src); 4], [ValueId; 4])> {
+fn product_terms(m: &Module<'_>, uses: &[u16], root: ValueId) -> Option<Terms> {
     let w = width(m, root);
     let mut terms = [(Src::id(ValueId(0)), Src::id(ValueId(0))); 4];
     let mut vals = [ValueId(0); 4];
@@ -300,7 +311,7 @@ fn product_terms(m: &Module<'_>, uses: &[u16], root: ValueId) -> Option<(usize, 
         };
         by[i] = *t;
     }
-    Some((n, by, vals))
+    Some(Terms { n, by, vals })
 }
 
 /// A product of two matrix variables, `a * b`, whose result columns are
@@ -313,7 +324,7 @@ fn product(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr, P
     let n = roots.len() as u8;
     let mut ab = None;
     for (j, &r) in roots.iter().enumerate() {
-        let (na, terms, _) = product_terms(m, uses, r).ok_or_else(other)?;
+        let Terms { n: na, by: terms, .. } = product_terms(m, uses, r).ok_or_else(other)?;
         let b = terms[0].1.val;
         /* the front end records 4 lanes for a product's terms: the rows
          * are a's (a column's read) */
@@ -436,7 +447,7 @@ fn mark_expression(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], roots: &[V
     if e.product != 0 {
         /* product() checked the shape and the readers */
         for &r in roots {
-            let (na, terms, vals) = product_terms(m, uses, r).ok_or(shape("a matrix product"))?;
+            let Terms { n: na, by: terms, vals } = product_terms(m, uses, r).ok_or(shape("a matrix product"))?;
             for k in 0..na {
                 chain[vals[k].0 as usize] = Chain::Inner;
                 chain[terms[k].0.val.0 as usize] = Chain::Inner;
