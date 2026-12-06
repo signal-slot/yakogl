@@ -3,12 +3,11 @@
 //! Which stages step 1 of the shader NIR takes: the classifier of
 //! docs/notes/mali-shader-nir.md, section 1.
 //!
-//! A stage is in the class when its body is one block of float values, all
-//! at full precision, and of the int and bool values of GLSL ES 1.00
-//! (from_ir/int_bool.rs: an int or a bool has no 16-bit form on panfrost),
-//! with no look-up other than the ones the translation builds
-//! ([`look_up_shape`]), no discard, no system value, no invariant output.
-//! Every other stage is a
+//! A stage is in the class when its body is one block of float values,
+//! and of the int and bool values of GLSL ES 1.00 (from_ir/int_bool.rs:
+//! an int or a bool has no 16-bit form on panfrost), with no look-up
+//! other than the ones the translation builds ([`look_up_shape`]), no
+//! discard, no system value, no invariant output. Every other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
@@ -36,8 +35,12 @@
 //! A varying or an attribute declared mediump or lowp is in the class (M3a):
 //! at the `ssa` point only its variable's precision qualifier shows it
 //! (from_ir/io_precision.rs); its read or store becomes 16-bit later, in
-//! `nir_lower_mediump_io` (bifrost_nir.c:914-916). A value that is 16-bit
-//! at that point is still out ("a mediump value" and the guards after it).
+//! `nir_lower_mediump_io` (bifrost_nir.c:914-916).
+//!
+//! A mediump or lowp value is in the class (M3b): `lower_precision`'s
+//! 16-bit trees and their conversions (from_ir/precision.rs). Out still:
+//! a lowered built-in's body ("a mediump built-in call"), a local or a
+//! uniform stored at 16 bits.
 
 use crate::shaderc::online::ir::{
     AluOp, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
@@ -89,7 +92,24 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             match m.prec_of(ValueId(i as u32)) {
                 Prec::High => {}
                 Prec::Unknown => return out("a value of unknown precision (Prec::Unknown)"),
-                Prec::Medium => return out("a mediump value"),
+                /* a value of a lowered tree (from_ir/precision.rs); a look-up
+                 * of a mediump or lowp sampler is 16-bit (lower_precision.cpp
+                 * :384-394), not built */
+                Prec::Medium if matches!(op, Op::Tex { .. } | Op::TexSize { .. }) => {
+                    return out("a look-up of a mediump or lowp sampler (16-bit, not built)")
+                }
+                /* a lowered built-in's body is C2's */
+                Prec::Medium
+                    if matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Builtin { .. } | Origin::Step)) =>
+                {
+                    return out("a mediump built-in call (lower_precision's lowered body)")
+                }
+                /* a 16-bit compare, `f162b` and `b2f16` (:797-806) are not
+                 * built */
+                Prec::Medium if of_floats || matches!(op, Op::Alu(AluOp::B2f, _)) => {
+                    return out("a mediump compare or bool conversion (16-bit compares, f162b, b2f16: not built)")
+                }
+                Prec::Medium => {}
                 Prec::None => return out("a float value with no precision class"),
             }
         }
