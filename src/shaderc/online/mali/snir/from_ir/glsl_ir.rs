@@ -299,6 +299,11 @@ pub(super) fn grafts(
             {
                 continue;
             }
+            /* a local grafted into this right-hand side already */
+            if let (1, Chain::GraftRead(g)) = (uses[i], chain[i]) {
+                chain[i] = Chain::GraftIn { graft: g, read: r as u32 };
+                continue;
+            }
             if uses[i] != 1 || chain[i] != Chain::No {
                 return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
             }
@@ -306,6 +311,12 @@ pub(super) fn grafts(
         }
         if arg {
             chain[s] = Chain::GraftStore;
+            continue;
+        }
+        /* the read is in the right-hand side of a local grafted already */
+        if let Chain::Graft(x) = chain[r] {
+            chain[s] = Chain::GraftStore;
+            chain[r] = Chain::GraftIn { graft: s as u32, read: x };
             continue;
         }
         if chain[r] != Chain::No {

@@ -1475,6 +1475,127 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* `N` grafted into `d`'s right-hand side, then `d` into the output's: the
+     * nested graft (glsl_ir.rs `grafts`, Chain::GraftIn) */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        other: Some("precision mediump float; varying vec4 Color; void main() { gl_FragColor = Color; }"),
+        src: "attribute vec3 normal; attribute vec4 p; uniform mat4 NormalMatrix; uniform vec3 u; varying vec4 Color; void main(void) { vec3 N = normalize(vec3(NormalMatrix * vec4(normal, 1.0))); float d = max(dot(N, u), 0.0); Color = vec4(d); gl_Position = p; }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32     %3 = load_const (0x00000001 = 0.000000)
+    32     %4 = load_const (0x00000002 = 0.000000)
+    32     %5 = load_const (0x00000003 = 0.000000)
+    32     %6 = load_const (0x00000000 = 0.000000)
+    32     %7 = mov %1 (0x3f800000)
+    32x4   %8 = mov %7.xxxx
+    32x4   %9 = vec4 %0.x, %0.y, %0.z, %8.w
+    32    %10 = deref_var &normal (shader_in highp vec3)
+    32x3  %11 = @load_deref (%10) (access=none)
+    32x4  %12 = mov %11.xyzx
+    32x4  %13 = vec4 %12.x, %12.y, %12.z, %9.w
+    32    %14 = mov %2 (0x0)
+    32    %15 = deref_var &NormalMatrix (uniform highp mat4)
+    32    %16 = deref_array &(*%15)[%14] (uniform highp vec4)  // &NormalMatrix[%14]
+    32x4  %17 = @load_deref (%16) (access=none)
+    32x4  %18 = mov %13
+    32    %19 = mov %18.x
+    32x4  %20 = fmul %17, %19.xxxx
+    32    %21 = mov %3 (0x1)
+    32    %22 = deref_var &NormalMatrix (uniform highp mat4)
+    32    %23 = deref_array &(*%22)[%21] (uniform highp vec4)  // &NormalMatrix[%21]
+    32x4  %24 = @load_deref (%23) (access=none)
+    32x4  %25 = mov %13
+    32    %26 = mov %25.y
+    32x4  %27 = fmul %24, %26.xxxx
+    32x4  %28 = fadd %20, %27
+    32    %29 = mov %4 (0x2)
+    32    %30 = deref_var &NormalMatrix (uniform highp mat4)
+    32    %31 = deref_array &(*%30)[%29] (uniform highp vec4)  // &NormalMatrix[%29]
+    32x4  %32 = @load_deref (%31) (access=none)
+    32x4  %33 = mov %13
+    32    %34 = mov %33.z
+    32x4  %35 = fmul %32, %34.xxxx
+    32x4  %36 = fadd %28, %35
+    32    %37 = mov %5 (0x3)
+    32    %38 = deref_var &NormalMatrix (uniform highp mat4)
+    32    %39 = deref_array &(*%38)[%37] (uniform highp vec4)  // &NormalMatrix[%37]
+    32x4  %40 = @load_deref (%39) (access=none)
+    32x4  %41 = mov %13
+    32    %42 = mov %41.w
+    32x4  %43 = fmul %40, %42.xxxx
+    32x4  %44 = fadd %36, %43
+    32x4  %45 = mov %44
+    32x3  %46 = mov %45.xyz
+    32    %47 = deref_var &Color (shader_out highp vec4)
+    32x3  %48 = mov %46
+    32x3  %49 = mov %46
+    32x3  %50 = mov %46
+    32    %51 = fdot3 %49, %50
+    32    %52 = frsq %51
+    32x3  %53 = fmul %48, %52.xxx
+    32    %54 = deref_var &u (uniform highp vec3)
+    32x3  %55 = @load_deref (%54) (access=none)
+    32    %56 = fdot3 %53, %55
+    32    %57 = mov %6 (0x0)
+    32    %58 = fmax %56, %57 // preserve:inf,nan
+    32x4  %59 = mov %58.xxxx
+                @store_deref (%47, %59) (wrmask=xyzw, access=none)
+    32    %60 = deref_var &gl_Position (shader_out highp vec4)
+    32    %61 = deref_var &p (shader_in highp vec4)
+    32x4  %62 = @load_deref (%61) (access=none)
+                @store_deref (%60, %62) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* the same of a plain argument */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        other: Some("precision mediump float; varying vec4 Color; void main() { gl_FragColor = Color; }"),
+        src: "attribute vec3 normal; attribute vec4 p; uniform vec3 u; varying vec4 Color; void main(void) { vec3 N = normalize(normal * 2.0); float d = max(dot(N, u), 0.0); Color = vec4(d); gl_Position = p; }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32     %0 = load_const (0x40000000 = 2.000000)
+    32     %1 = load_const (0x40000000 = 2.000000)
+    32     %2 = load_const (0x40000000 = 2.000000)
+    32     %3 = load_const (0x00000000 = 0.000000)
+    32     %4 = deref_var &Color (shader_out highp vec4)
+    32     %5 = deref_var &normal (shader_in highp vec3)
+    32x3   %6 = @load_deref (%5) (access=none)
+    32     %7 = mov %0 (0x40000000)
+    32x3   %8 = fmul %6, %7.xxx
+    32     %9 = deref_var &normal (shader_in highp vec3)
+    32x3  %10 = @load_deref (%9) (access=none)
+    32    %11 = mov %1 (0x40000000)
+    32x3  %12 = fmul %10, %11.xxx
+    32    %13 = deref_var &normal (shader_in highp vec3)
+    32x3  %14 = @load_deref (%13) (access=none)
+    32    %15 = mov %2 (0x40000000)
+    32x3  %16 = fmul %14, %15.xxx
+    32    %17 = fdot3 %12, %16
+    32    %18 = frsq %17
+    32x3  %19 = fmul %8, %18.xxx
+    32    %20 = deref_var &u (uniform highp vec3)
+    32x3  %21 = @load_deref (%20) (access=none)
+    32    %22 = fdot3 %19, %21
+    32    %23 = mov %3 (0x0)
+    32    %24 = fmax %22, %23 // preserve:inf,nan
+    32x4  %25 = mov %24.xxxx
+                @store_deref (%4, %25) (wrmask=xyzw, access=none)
+    32    %26 = deref_var &gl_Position (shader_out highp vec4)
+    32    %27 = deref_var &p (shader_in highp vec4)
+    32x4  %28 = @load_deref (%27) (access=none)
+                @store_deref (%26, %28) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.

@@ -535,6 +535,15 @@ enum Chain {
     /// The read of a grafted local: its store's value, made here (the
     /// value id of the store).
     GraftRead(u32),
+    /// The read of a grafted local inside the right-hand side of another
+    /// grafted local, which GLSL grafts first and so carries into the
+    /// other's read (opt_tree_grafting.cpp walks the assignments in
+    /// order): made with that right-hand side, at its read `read`, as a
+    /// [`Chain::GraftRead`] of the store `graft`.
+    GraftIn {
+        graft: u32,
+        read: u32,
+    },
     /// The first store to a constructor's temporary that has a constant
     /// argument and another one ([`ctors`]): the constant lanes are stored
     /// first (of the local `l`).

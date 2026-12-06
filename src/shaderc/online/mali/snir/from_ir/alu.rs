@@ -39,6 +39,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mark = self.mark(self.b.cursor);
         match self.chain[i] {
             Chain::Graft(_)
+            | Chain::GraftIn { .. }
             | Chain::GraftStore
             | Chain::CtorConst
             | Chain::Defer(_)
@@ -67,6 +68,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     if self.chain[k] == Chain::Graft(v.0) {
                         self.chain[k] = Chain::No;
                         self.instr(ValueId(k as u32))?;
+                    } else if let Chain::GraftIn { graft, read } = self.chain[k] {
+                        if read == v.0 {
+                            self.chain[k] = Chain::GraftRead(graft);
+                            self.instr(ValueId(k as u32))?;
+                        }
                     }
                 }
                 let Some(&Op::StoreLocal { local, src, .. }) = self.m.instr(IrInstr(s)) else {
