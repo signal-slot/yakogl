@@ -686,6 +686,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 Some(Splat::Ctor | Splat::Swizzle) => {
                     return Ok(AluSrc::from(self.rhs(s.val, def, &swz[..width as usize])?))
                 }
+                Some(Splat::Chain { .. }) => {
+                    return Err(shape(
+                        "a swizzle of a swizzle read in one lane into several (the chain's record keeps no other                          form: not built)",
+                    ))
+                }
                 _ => {
                     return Err(shape(
                         "a value read in one lane into several (s or vecN(s): the IR does not tell them apart)",

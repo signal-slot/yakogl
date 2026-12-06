@@ -1086,8 +1086,21 @@ pub enum Splat {
     /// has an `ir_swizzle` of an `ir_swizzle`, which glsl_to_nir makes two
     /// `mov`s (glsl_to_nir.cpp:2623-2628); the IR composes them into one
     /// swizzle. Recorded whatever the lanes read, and it absorbs any other
-    /// form a value is also read in.
-    Chain,
+    /// form a value is also read in. `lanes` is the inner swizzle, two
+    /// bits a lane, of `n` lanes (the inner value's width); `n` is 0 where
+    /// the value is read through two different inner swizzles.
+    Chain { lanes: u8, n: u8 },
+}
+
+impl Splat {
+    /// The inner swizzle of a [`Splat::Chain`]: its lanes and their
+    /// number, or `None` for another form or an unknown inner swizzle.
+    pub fn chain_lanes(self) -> Option<([u8; 4], u8)> {
+        match self {
+            Splat::Chain { lanes, n: n @ 1..=4 } => Some(([0, 1, 2, 3].map(|k| lanes >> (2 * k) & 3), n)),
+            _ => None,
+        }
+    }
 }
 
 /// What Mesa 26.2.1's GLSL IR has left of one varying when the link starts
