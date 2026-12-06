@@ -1438,15 +1438,30 @@ fn first_difference(got: &str, want: &str) -> (String, String) {
 /// How the translation's variables differ from those Mesa's `ssa` print
 /// declares (the normalisation drops the `decl_var` lines, and the passes
 /// read them). `Err`: how they differ. `Ok(true)`: the same, except that
-/// Mesa still declares uniforms the shader does not read, which the
-/// translation does not make (the link removes them before it gives the
-/// uniforms their places).
+/// Mesa still declares uniforms the translation does not make (a sampler,
+/// a struct, a uniform not of a float type, from_ir/uniforms.rs; the link
+/// removes those the shader does not read before it gives the uniforms
+/// their places).
 ///
 /// - The IO variables as `nir_print_shader` writes them
 ///   (link_varyings_tests.rs `io_decls`), against the print's own lines.
 ///   A varying the print reads but does not declare is at location -1
 ///   there (the print is older than the link's temporary places,
-///   [`at_temporary_places`]); its line is not compared.
+///   [`at_temporary_places`]); its line is not compared. A print that
+///   still has glsl_to_nir's function of the global instructions
+///   (`gl_mesa_tmp_<blake3>`, glsl_to_nir.cpp:218-226) is from inside
+///   `gl_nir_inline_functions`, before `nir_remove_non_entrypoints`
+///   (gl_nir_linker.c:157): no pass printed after it up to the `ssa`
+///   point. Its impl is the `ssa` point's, but its IO variables are those
+///   before the link removed the ones no instruction uses
+///   (`remove_dead_varyings_pre_linking`, :4104, :1183-1191, no
+///   `NIR_PASS`): the built-ins glsl declares for a shader with no
+///   `#version` too: the ES 2 defaults leave `compat_shader` set
+///   (glsl_parser_extras.cpp:96, :101-104; glsl_parser.yy:321-322, only
+///   a `#version` directive resets it, glsl_parser_extras.cpp:509-513),
+///   so builtin_variables.cpp declares the compatibility ones (:549,
+///   :1176-1182, :1630-1640). Of such a print only the IO variables the
+///   impl uses are compared.
 /// - The uniforms the shader reads: their names and precisions in the
 ///   order of the shader's variable list, which the print keeps
 ///   (nir_print.c:3134-3153) and the link's uniform places follow.
@@ -1459,7 +1474,17 @@ fn declarations_differ(sh: &mut super::Shader, raw: &str) -> Result<bool, (Strin
         .filter(|l| !unplaced.iter().any(|u| l.contains(&format!(" {u} ("))))
         .map(squash)
         .collect();
-    let mesa_io: Vec<String> = raw.lines().filter(|l| modes.iter().any(|m| decl_mode_is(l, m))).map(squash).collect();
+    let before_link = raw.lines().any(|l| l.starts_with("decl_function gl_mesa_tmp_"));
+    let used = |l: &str| {
+        let name = l[..l.rfind(" (").unwrap_or(l.len())].split_whitespace().last().unwrap_or("");
+        raw.contains(&format!("= deref_var &{name} ("))
+    };
+    let mesa_io: Vec<String> = raw
+        .lines()
+        .filter(|l| modes.iter().any(|m| decl_mode_is(l, m)))
+        .filter(|l| !before_link || used(l))
+        .map(squash)
+        .collect();
     if ours_io != mesa_io {
         let at = ours_io.iter().zip(&mesa_io).position(|(a, b)| a != b).unwrap_or(ours_io.len().min(mesa_io.len()));
         return Err((
@@ -1513,7 +1538,7 @@ fn declarations_differ(sh: &mut super::Shader, raw: &str) -> Result<bool, (Strin
         };
         return Err((key.to_string(), format!("ours {ours:?}, Mesa {mesa:?}")));
     }
-    Ok(mesa_all.len() > ours.len())
+    Ok(mesa_all.iter().any(|m| !ours_all.iter().any(|o| o.0 == m.0)))
 }
 
 /// The classes of work that keep a stage out of step 1's class
@@ -1989,8 +2014,7 @@ fn the_translation_on_mesa_texts() {
     for (k, stage) in ["vertex", "fragment"].into_iter().enumerate() {
         tallies[k][0].print(&format!("{stage} translation at the ssa point"));
         std::println!(
-            "  ({} of the equal ones: Mesa also declares uniforms the shader does not read, which the translation \
-             does not make)",
+            "  ({} of the equal ones: Mesa also declares uniforms the translation does not make)",
             dead_uniforms[k]
         );
         tallies[k][1].print(&format!("{stage} NIR at selection, of those equal at ssa, the other stage ours or none"));

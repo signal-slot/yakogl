@@ -255,7 +255,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.load_deref(d, 1)
     }
 
-    fn uniform_var(&mut self, u: usize, rows: u8, cols: u8) -> Result<VarId, PassError> {
+    /// The variable of uniform `u`, made by [`Tx::declare_uniforms`] in
+    /// the order of the declarations (made here for a row that one skips).
+    pub(super) fn uniform_var(&mut self, u: usize, rows: u8, cols: u8) -> Result<VarId, PassError> {
         if self.uniforms[u].is_none() {
             let d = self.m.uniforms[u];
             let array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
