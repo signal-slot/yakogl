@@ -50,6 +50,8 @@ pub mod builtins;
 #[cfg(test)]
 mod cf_tests;
 pub mod clone;
+#[cfg(test)]
+mod deqp_measure_tests;
 pub mod deref;
 pub mod divergence_analysis;
 pub mod fold;

@@ -1,0 +1,490 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+"""The new compile path (the shader NIR line, issue #11251) on the
+dEQP-GLES2 programs, program by program and case by case (issue #25298).
+HOST-ONLY: no board.
+
+    python3 -I tools/mali/snir_deqp.py <out> [--programs DIR] [--deqp-run RUN]
+        [--mesa-cache DIR] [--slice DIR]... [--mustpass FILE] [--jobs N]
+
+The programs (both read, joined by their text):
+
+  --programs DIR   the DEQP_ES2_PROGRAMS harvest (tools/cts/deps.toml;
+                   default $DEQP_ES2_PROGRAMS): programs/<id>.vert and .frag,
+                   index.tsv (the first case of each program only) and
+                   cases-without-program.txt
+  --deqp-run RUN   a tools/mali/deqp-host-measure.sh run directory (with
+                   --cases tools/cts/gles2-mustpass.txt for the whole tree):
+                   programs.tsv maps EVERY case to every program it logs.
+                   The case map is the union of both: the run's, and the
+                   first case of each harvest program (index.tsv names one
+                   case per program; without a run the per-case tables are
+                   partial, and the output says so).
+
+Mesa's words: --mesa-cache DIR (default $SNIR_DEQP_MESA): the reference
+cache of tools/mali/corpus_diff.py (<key>.expect.json, <key>.noref with
+Mesa's reason, <key>.zero-uniforms), keyed by corpus_diff.py's program key.
+Fill it with corpus_diff.py's gather and ref stages, for example
+
+    python3 -I tools/mali/corpus_diff.py <dir> --pairs $DEQP_ES2_PROGRAMS/programs \\
+        --stage gather
+    python3 -I tools/mali/corpus_diff.py <dir> --stage ref --ref-cache <cache> --jobs 32
+
+Without it every program the new path selects is `nomesa`.
+
+Ours: src/shaderc/online/mali/snir/deqp_measure_tests.rs (the lib test
+`the_new_path_on_the_deqp_programs`, built once, run in --jobs processes on
+shares of the programs): per program the old path's verdict (the product's
+entry points: compiles, or refused at a step with its log) and per stage
+the new path's, step by step (the front end and scope::owns with every
+blocker class, the translation, the pass pipeline, the selection, the words
+against Mesa's).
+
+The cases: --mustpass (default tools/cts/gles2-mustpass.txt), and the board
+slices (--slice, any number; a tools/cts/log/<date>-<board>-gles2-* directory
+with results.tsv) for the cases that do not pass on the board. Each case is
+
+  i    no program of it is refused on the old path (a program the front end
+       rejects as invalid GLSL, a negative case, is not a refusal)
+  ii   the old path refuses a program of it, and every such program
+       compiles on the new path to Mesa's words in both stages
+  iii  the old path refuses a program of it and the new path does not
+       give Mesa's words for every such program: the reasons, all of them
+  iv   no program data for the case
+
+Output, in <out> (nothing is written in the tree): programs.tsv (one row per
+program), cases.tsv (one row per case), summary.md (the tables; also
+printed). Standard library only (and cargo). It pins no count.
+"""
+import argparse
+import collections
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+FEATURES = "host-test,gpu-mali,shaderc-online,no-shader-table"
+TEST = "shaderc::online::mali::snir::deqp_measure_tests::the_new_path_on_the_deqp_programs"
+EINVAL = -22
+STEPS = ("owns", "blockers", "xlate", "nir", "select", "words")
+CLASSES = ("i", "ii", "iii", "iv")
+
+
+def nl(text):
+    return text if text.endswith("\n") else text + "\n"
+
+
+def program_key(vs, fs):
+    """corpus_diff.py's program_key: its reference cache's name."""
+    return hashlib.sha256((nl(vs) + "\0" + nl(fs)).encode()).hexdigest()[:16]
+
+
+def read(path):
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+# ---- the programs and the cases -------------------------------------------------
+
+class Corpus:
+    """The programs by key (vertex and fragment source paths) and each case's
+    program keys."""
+
+    def __init__(self):
+        self.paths = {}
+        self.cases = collections.OrderedDict()
+        self.complete_map = False
+        self.notes = []
+
+    def add(self, base):
+        vs, fs = read(base + ".vert"), read(base + ".frag")
+        key = program_key(vs, fs)
+        self.paths.setdefault(key, (base + ".vert", base + ".frag"))
+        return key
+
+    def harvest(self, d):
+        index = os.path.join(d, "index.tsv")
+        if not os.path.exists(index):
+            raise SystemExit("snir_deqp: %s has no index.tsv (tools/cts/deps-env.sh --build DEQP_ES2_PROGRAMS)" % d)
+        n = 0
+        with open(index, encoding="utf-8") as f:
+            head = next(f).rstrip("\n").split("\t")
+            for line in f:
+                row = dict(zip(head, line.rstrip("\n").split("\t")))
+                key = self.add(os.path.join(d, "programs", row["id"]))
+                n += 1
+                # the first case of each program: with a host run's map too,
+                # for a program that run did not log (a case can stop at
+                # the first program the old path refuses)
+                keys = self.cases.setdefault(row["case"], [])
+                if key not in keys:
+                    keys.append(key)
+        self.notes.append("harvest %s: %d programs" % (d, n))
+
+    def host_run(self, run):
+        tsv = os.path.join(run, "programs.tsv")
+        if not os.path.exists(tsv):
+            raise SystemExit("snir_deqp: %s has no programs.tsv (tools/mali/deqp-host-measure.sh --cases ...)" % run)
+        self.complete_map = True
+        keys = {}
+        with open(tsv, encoding="utf-8") as f:
+            next(f)
+            for line in f:
+                pid, case = line.rstrip("\n").split("\t")
+                if pid not in keys:
+                    keys[pid] = self.add(os.path.join(run, "programs", pid))
+                if keys[pid] not in self.cases.setdefault(case, []):
+                    self.cases[case].append(keys[pid])
+        self.notes.append("deqp-host-measure run %s: %d programs, %d cases" % (run, len(keys), len(self.cases)))
+
+
+def board_status(slices):
+    """{case: status} of the slices' results.tsv; a later slice wins."""
+    out = {}
+    for d in slices:
+        with open(os.path.join(d, "results.tsv"), encoding="utf-8") as f:
+            next(f)
+            for line in f:
+                c = line.rstrip("\n").split("\t")
+                if len(c) >= 2:
+                    out[c[0]] = c[1]
+    return out
+
+
+# ---- ours ----------------------------------------------------------------------
+
+def test_binary():
+    """The lib test executable, built once."""
+    cmd = ["cargo", "test", "--no-default-features", "--features", FEATURES, "--lib", "--no-run",
+           "--message-format=json"]
+    r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    if r.returncode != 0:
+        raise SystemExit("snir_deqp: the lib tests do not build")
+    exe = [json.loads(l).get("executable") for l in r.stdout.splitlines() if l.startswith("{")]
+    exe = [e for e in exe if e]
+    if len(exe) != 1:
+        raise SystemExit("snir_deqp: %d test executables, one expected" % len(exe))
+    return exe[0]
+
+
+def measure(exe, corpus, cache, jobs, tmp):
+    """{key: [old, vs fields..., fs fields...]} of the test over every
+    program, in `jobs` processes at once. A process that dies leaves the
+    rest of its share: the program after its last line is an error, the rest
+    run again."""
+    def ref(key):
+        p = os.path.join(cache, key + ".expect.json") if cache else ""
+        return p if p and os.path.exists(p) else "-"
+
+    results = {}
+    pending = sorted(corpus.paths)
+    rnd = 0
+    while pending:
+        shares = [pending[k::jobs] for k in range(jobs) if pending[k::jobs]]
+
+        def run(k, share):
+            lst = os.path.join(tmp, "list.%d.%d" % (rnd, k))
+            with open(lst, "w", encoding="utf-8") as f:
+                for key in share:
+                    v, fr = corpus.paths[key]
+                    f.write("%s\t%s\t%s\t%s\n" % (key, v, fr, ref(key)))
+            env = dict(os.environ, SNIR_DEQP_LIST=lst)
+            r = subprocess.run([exe, TEST, "--exact", "--nocapture", "--test-threads", "1"], cwd=ROOT, env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
+            return share, r
+
+        with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
+            done = list(ex.map(lambda x: run(*x), enumerate(shares)))
+        pending = []
+        for share, r in done:
+            for line in r.stdout.splitlines():
+                # the harness writes `test <name> ... ` before the first line
+                f = line[max(line.find("SNIRDEQP\t"), 0):].split("\t")
+                if f[0] == "SNIRDEQP" and len(f) == 3 + 2 * len(STEPS):
+                    results[f[1]] = f[2:]
+            left = [k for k in share if k not in results]
+            if left:
+                tail = " / ".join(r.stderr.splitlines()[-2:])[:200]
+                dead = "error|the process died in this program (exit %d): %s" % (r.returncode, tail)
+                results[left[0]] = ["error|-|-|-"] + [dead] + ["-"] * (2 * len(STEPS) - 1)
+                pending += left[1:]
+            elif r.returncode != 0:
+                raise SystemExit("snir_deqp: the test exit %d:\n%s" % (r.returncode, r.stderr[-2000:]))
+        rnd += 1
+    return results
+
+
+# ---- verdicts -------------------------------------------------------------------
+
+def old_verdict(old):
+    """compiles | rejected (the front end refuses a stage as invalid GLSL:
+    -EINVAL at a compile) | refused | error, and the text."""
+    if old == "compiles":
+        return "compiles", ""
+    word, step, rc, text = (old.split("|", 3) + ["", "", ""])[:4]
+    if word != "refused":
+        return "error", text
+    if step in ("vs", "fs") and rc == str(EINVAL):
+        return "rejected", "%s: %s" % (step, text)
+    return "refused", "%s: %s" % (step, text)
+
+
+def stage_reasons(fields):
+    """The new path's verdict of a stage: 'equal', 'nomesa' or 'differ',
+    else 'refused'; and the reasons it does not give Mesa's words (classes,
+    for the case table), with the first refusing text."""
+    s = dict(zip(STEPS, fields))
+    owns, blockers = s["owns"], s["blockers"]
+    if owns.startswith("error|"):
+        return "error", ["the measure's process died"], owns.split("|", 1)[1]
+    if owns.startswith("refused|"):
+        text = owns.split("|", 1)[1]
+        if text.startswith("a panic"):
+            return "refused", ["panic"], text
+        if text == "the front end refuses the stage":
+            return "refused", ["front end (new path)"], text
+        classes = blockers.split(" + ") if blockers != "-" else ["scope::owns, no blocker class: " + text]
+        return "refused", classes, text
+    if s["xlate"].startswith("refused|"):
+        return "refused", ["translation (from_ir)"], s["xlate"].split("|", 1)[1]
+    if s["nir"].startswith("refused|"):
+        text = s["nir"].split("|", 1)[1]
+        alone = text.endswith("(the other stage does not translate)")
+        return "refused", ["pass pipeline" + (", other stage not translated" if alone else "")], text
+    if s["select"].startswith("refused|"):
+        return "refused", ["selection"], s["select"].split("|", 1)[1]
+    w = s["words"]
+    if w == "equal":
+        return "equal", [], ""
+    if w == "nomesa":
+        return "nomesa", ["no Mesa words"], ""
+    if w.startswith("differ|"):
+        return "differ", ["words differ from Mesa"], w.split("|", 1)[1]
+    text = w.split("|", 1)[-1]
+    if text.startswith("the reference: attribute locations"):
+        return "refused", ["Mesa's words not comparable (the draw's attribute locations)"], text
+    return "refused", ["Mesa's words: " + text], text
+
+
+def program_rows(corpus, results, cache):
+    rows = {}
+    n = len(STEPS)
+    for key in sorted(corpus.paths):
+        r = results[key]
+        old, old_text = old_verdict(r[0])
+        st = [stage_reasons(r[1:1 + n]), stage_reasons(r[1 + n:1 + 2 * n])]
+        verdicts = [v for v, _, _ in st]
+        if verdicts == ["equal", "equal"]:
+            new = "equal"
+        elif "differ" in verdicts:
+            new = "differ"
+        elif "error" in verdicts:
+            new = "error"
+        elif "refused" in verdicts:
+            new = "refused"
+        else:
+            new = "nomesa"
+        noref = ""
+        if cache and os.path.exists(os.path.join(cache, key + ".noref")):
+            noref = read(os.path.join(cache, key + ".noref")).strip()
+        rows[key] = dict(old=old, old_text=old_text, new=new, stages=st, raw=r, noref=noref,
+                         reasons=sorted(set(c for _, cs, _ in st for c in cs)))
+    return rows
+
+
+def case_rows(corpus, rows, mustpass):
+    out = collections.OrderedDict()
+    for case in mustpass:
+        keys = corpus.cases.get(case)
+        if not keys:
+            out[case] = ("iv", [])
+            continue
+        refused = [k for k in dict.fromkeys(keys) if rows[k]["old"] in ("refused", "error")]
+        if not refused:
+            out[case] = ("i", [])
+            continue
+        left = [k for k in refused if rows[k]["new"] != "equal"]
+        if not left:
+            out[case] = ("ii", [])
+        else:
+            out[case] = ("iii", sorted(set(c for k in left for c in rows[k]["reasons"])))
+    return out
+
+
+# ---- the tables -------------------------------------------------------------------
+
+def blocker_table(cases):
+    alone, among = collections.Counter(), collections.Counter()
+    for cls, reasons in cases:
+        if cls != "iii":
+            continue
+        for r in reasons:
+            among[r] += 1
+        if len(reasons) == 1:
+            alone[reasons[0]] += 1
+    lines = ["| Class | only reason | one of the reasons |", "|---|--:|--:|"]
+    for r, n in sorted(among.items(), key=lambda x: (-x[1], x[0])):
+        lines.append("| %s | %d | %d |" % (r, alone[r], n))
+    return lines
+
+
+def split_table(title, cases):
+    c = collections.Counter(cls for cls, _ in cases)
+    names = {"i": "(i) compiles on the old path (no refusal; a negative case's front-end rejection is none)", "ii": "(ii) refused today, every refused program Mesa's words on the new path",
+             "iii": "(iii) refused today, still refused or not Mesa's on the new path", "iv": "(iv) no program data"}
+    lines = ["%s: %d cases" % (title, len(cases)), "", "| | cases |", "|---|--:|"]
+    lines += ["| %s | %d |" % (names[k], c[k]) for k in CLASSES]
+    return lines
+
+
+def norm(text):
+    return re.sub(r"\d+", "N", text)
+
+
+def summarise(corpus, rows, cases, status, cache, out, seconds):
+    md = ["# The new compile path on the dEQP-GLES2 programs (HOST-ONLY)", ""]
+    md += ["- " + n for n in corpus.notes]
+    if not corpus.complete_map:
+        md.append("- the case map is the harvest's index.tsv (one case per program): the case tables are PARTIAL")
+    md.append("- Mesa words: %s" % (cache or "none (every selected program is nomesa)"))
+    md.append("- measure time: %.0f s" % seconds)
+    md += ["", "## Programs", ""]
+    old = collections.Counter(r["old"] for r in rows.values())
+    new = collections.Counter(r["new"] for r in rows.values())
+    md += ["%d programs. Old path: %s. New path: %s." % (
+        len(rows), ", ".join("%s %d" % kv for kv in sorted(old.items())),
+        ", ".join("%s %d" % kv for kv in sorted(new.items())))]
+    both = collections.Counter((r["old"], r["new"]) for r in rows.values())
+    md += ["", "| old \\ new | " + " | ".join(sorted(new)) + " |", "|---|" + "--:|" * len(new)]
+    for o in sorted(old):
+        md.append("| %s | %s |" % (o, " | ".join(str(both[(o, n)]) for n in sorted(new))))
+    # per stage, the step each stage stops at
+    md += ["", "Per stage, where the new path stops:", "", "| step | vertex | fragment |", "|---|--:|--:|"]
+    steps = collections.Counter()
+    texts = collections.Counter()
+    for r in rows.values():
+        if r["old"] == "rejected":
+            continue
+        for k in range(2):
+            raw = r["raw"][1 + k * len(STEPS):1 + (k + 1) * len(STEPS)]
+            s = dict(zip(STEPS, raw))
+            at = next((x for x in ("owns", "xlate", "nir", "select") if s[x].startswith("refused|")), None)
+            if at:
+                texts[(at, ("vs", "fs")[k], s[at].split("|", 1)[1])] += 1
+            at = at or {"equal": "words equal", "nomesa": "words, no Mesa words"}.get(s["words"]) or (
+                "words differ" if s["words"].startswith("differ|") else "words not compared")
+            steps[(at, k)] += 1
+    for at in sorted(set(a for a, _ in steps)):
+        md.append("| %s | %d | %d |" % (at, steps[(at, 0)], steps[(at, 1)]))
+    md += ["", "(programs the front end rejects as invalid GLSL left out)", "",
+           "The refusal texts of the steps after owns, and owns' first texts (stages):", "",
+           "| step | stage | stages | text |", "|---|---|--:|---|"]
+    for at in ("xlate", "nir", "select", "owns"):
+        ranked = sorted(((n, st, t) for (a, st, t), n in texts.items() if a == at), key=lambda x: (-x[0], x[1], x[2]))
+        md += ["| %s | %s | %d | %s |" % (at, st, n, t) for n, st, t in ranked[:12]]
+    # the cases
+    md += ["", "## Cases", ""]
+    all_cases = list(cases.values())
+    md += split_table("The must-pass list", all_cases)
+    if status:
+        failing = [cases[c] for c in cases if status.get(c, "Pass") != "Pass" and c in status]
+        md += [""] + split_table("The cases not passing on the board (the slices' results.tsv)", failing)
+        missing = sum(1 for c in cases if c not in status)
+        if missing:
+            md.append("(%d must-pass cases are in no slice)" % missing)
+    md += ["", "Class (iii): what keeps the cases out, over the old-refused programs of each case that do not give "
+           "Mesa's words (a case counts under every reason of any such program):", ""]
+    md += blocker_table(all_cases)
+    if status:
+        md += ["", "The same, the cases not passing on the board:", ""]
+        md += blocker_table([cases[c] for c in cases if c in status and status[c] != "Pass"])
+    # differ
+    differ = [(k, r) for k, r in rows.items() if r["new"] == "differ"]
+    uses = collections.Counter(k for ks in corpus.cases.values() for k in dict.fromkeys(ks))
+    first = {}
+    for case, ks in corpus.cases.items():
+        for k in ks:
+            first.setdefault(k, case)
+    md += ["", "## Programs whose new-path words differ from Mesa's (%d)" % len(differ), ""]
+    kinds = collections.Counter()
+    for k, r in differ:
+        for s, (v, _, text) in zip(("vs", "fs"), r["stages"]):
+            if v == "differ":
+                kinds[(s, norm(text))] += 1
+    md += ["| stage | first difference | programs |", "|---|---|--:|"]
+    md += ["| %s | %s | %d |" % (s, t, n) for (s, t), n in sorted(kinds.items(), key=lambda x: (-x[1], x[0]))]
+    md += ["", "| program | old | stage | difference | cases | a case |", "|---|---|---|---|--:|---|"]
+    for k, r in sorted(differ, key=lambda x: (-uses[x[0]], x[0])):
+        for s, (v, _, text) in zip(("vs", "fs"), r["stages"]):
+            if v == "differ":
+                md.append("| %s | %s | %s | %s | %d | %s |" % (k, r["old"], s, text, uses[k], first.get(k, "-")))
+    # missing
+    nomesa = [k for k, r in rows.items() if not (cache and os.path.exists(os.path.join(cache, k + ".expect.json")))]
+    rejected = sum(1 for k in nomesa if rows[k]["old"] == "rejected")
+    md += ["", "## Missing", "", "%d programs without Mesa words; %d of them our front end rejects as invalid "
+           "GLSL (negative cases); the others' reasons:" % (len(nomesa), rejected), ""]
+    whynot = collections.Counter(rows[k]["noref"] or "not drawn" for k in nomesa if rows[k]["old"] != "rejected")
+    md += ["- %d: %s" % (n, w) for w, n in sorted(whynot.items(), key=lambda x: (-x[1], x[0]))]
+    moved = sum(1 for r in rows.values() if any("attribute locations" in c for c in r["reasons"]))
+    md += ["", "%d programs whose words are not compared: the reference's draw put an attribute elsewhere "
+           "(gl_ref.py binds a matrix attribute to one location)." % moved]
+    ncases = sum(1 for cls, _ in all_cases if cls == "iv")
+    md += ["", "%d must-pass cases without program data (class iv)." % ncases]
+    text = "\n".join(md) + "\n"
+    with open(os.path.join(out, "summary.md"), "w", encoding="utf-8") as f:
+        f.write(text)
+    return text
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("out")
+    ap.add_argument("--programs", default=os.environ.get("DEQP_ES2_PROGRAMS"))
+    ap.add_argument("--deqp-run")
+    ap.add_argument("--mesa-cache", default=os.environ.get("SNIR_DEQP_MESA"))
+    ap.add_argument("--slice", action="append", default=[])
+    ap.add_argument("--mustpass", default=os.path.join(ROOT, "tools", "cts", "gles2-mustpass.txt"))
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    a = ap.parse_args(argv)
+    if not a.programs and not a.deqp_run:
+        ap.error("no programs: --programs (or DEQP_ES2_PROGRAMS) or --deqp-run")
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    corpus = Corpus()
+    if a.deqp_run:
+        corpus.host_run(a.deqp_run)
+    if a.programs:
+        corpus.harvest(a.programs)
+    cache = os.path.abspath(a.mesa_cache) if a.mesa_cache else None
+    with open(a.mustpass, encoding="utf-8") as f:
+        mustpass = [l.strip() for l in f if l.strip()]
+    status = board_status(a.slice)
+    exe = test_binary()
+    t0 = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="snir_deqp.", dir=out) as tmp:
+        results = measure(exe, corpus, cache, a.jobs, tmp)
+    seconds = time.monotonic() - t0
+    rows = program_rows(corpus, results, cache)
+    cases = case_rows(corpus, rows, mustpass)
+    with open(os.path.join(out, "programs.tsv"), "w", encoding="utf-8") as f:
+        f.write("program\told\told_text\tnew\treasons\tvs_" + "\tvs_".join(STEPS) + "\tfs_" + "\tfs_".join(STEPS) + "\n")
+        for k, r in rows.items():
+            f.write("\t".join([k, r["old"], r["old_text"], r["new"], " + ".join(r["reasons"]) or "-"] + r["raw"][1:])
+                    + "\n")
+    with open(os.path.join(out, "cases.tsv"), "w", encoding="utf-8") as f:
+        f.write("case\tclass\tboard\treasons\n")
+        for c, (cls, reasons) in cases.items():
+            f.write("%s\t%s\t%s\t%s\n" % (c, cls, status.get(c, "-"), " + ".join(reasons) or "-"))
+    sys.stdout.write(summarise(corpus, rows, cases, status, cache, out, seconds))
+
+
+if __name__ == "__main__":
+    main()
