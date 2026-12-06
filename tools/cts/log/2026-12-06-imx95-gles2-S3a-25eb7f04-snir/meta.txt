@@ -1,0 +1,13 @@
+commit=25eb7f044c712bfd38b5476c90639930e7b54b17
+session=S3a
+rows=39-53
+tree=tools/cts/mali-gles2-tree.txt
+boot_id_before=-
+boot_id_after=-
+kernel=zephyr
+lib=vi95_deqp v0.1.0-6172-g25eb7f044c
+started=-
+ended=-
+board=verdin-imx95
+os=zephyr
+route=u-boot-go

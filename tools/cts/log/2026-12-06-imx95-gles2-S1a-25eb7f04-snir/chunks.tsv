@@ -1,0 +1,13 @@
+row	label	cases	status	seconds	kmsg	resets	ssh_after	boot_same	exit_line
+1	T6S1R01	224	done	21	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 20930 ms first_refused=-
+2	T6S1R02	264	done	26	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 26111 ms first_refused=-
+3	T6S1R03	349	done	38	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 37996 ms first_refused=-
+4	T6S1R04	101	done	11	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 11432 ms first_refused=-
+5	T6S1R05	390	done	8	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 7541 ms first_refused=-
+6	T6S1R06	319	done	26	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 26039 ms first_refused=-
+7	T6S1R07	89	done	187	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 187120 ms first_refused=mali arena 'desc' is full: 64 bytes aligned to 64 do not fit in the 32 left
+8	T6S1R08	1	done	0	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 365 ms first_refused=-
+9	T6S1R09	357	done	18	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 17769 ms first_refused=-
+10	T6S1R10	396	done	9	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 8528 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a highp sampler
+11	T6S1R11	40	done	3	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 3118 ms first_refused=-
+12	T6S1R12	248	done	43	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 42593 ms first_refused=-

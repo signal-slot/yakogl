@@ -1,0 +1,1349 @@
+yakogl-netboot: once=1
+Saving Environment to MMC... Writing to MMC(0)... OK
+yakogl-netboot: cleared
+15477064 bytes read in 50 ms (295.2 MiB/s)
+yakogl-netboot: go 0xd0000000
+## Starting application at 0xD0000000 ...
+sample: build tree=v0.1.0-6172-g25eb7f044c table=6c5b8a70
+verdin_imx95: WDOG3 armed: CS 0x00002900 -> 0x000035e3 (was stopped), TOVAL 0x400 -> 0x1d4c, timeout 60000 ms, polls 0/185527 in 27835 us; fed until 600 s of uptime
+board: watchdog armed
+verdin_imx95: record sink: BBM GPR4..7 over SCMI (nothing yet)
+*** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+verdin_imx95: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+vi95_deqp: build v0.1.0-6172-g25eb7f044c
+deqp: case filter 'dEQP-GLES2.functional.shaders.random.basic_expression.*'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+verdin_imx95: GPU on over SCMI: level 2 (800000 kHz), gate 800000000 Hz; timer 24000000 Hz
+osal(mali): ready: gpu_id 0xac740001, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 74336 KiB at 0x4000000000 (8800 KiB of it the board window), csg ack 26 us
+mali: gpu_id 0xac740001 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.0'..
+mali shaderc table 'IR values': high-water 168 of 4608
+mali shaderc table 'locals': high-water 18 of 512
+mali shaderc table 'fragment pair nodes': high-water 10 of 255
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product w
+mali arena 'desc': high-water 288 of 1048576 bytes
+mali arena 'cs': high-water 104 of 393216 bytes
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.0
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.1'..
+mali shaderc table 'NIR instructions': high-water 39 of 1536
+mali shaderc table 'FAU words': high-water 12 of 128
+mali shaderc table 'locals': high-water 21 of 512
+mali shaderc table 'fragment pair nodes': high-water 14 of 255
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.1
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.10'..
+mali shaderc table 'immediates': high-water 6 of 64
+mali shaderc table 'fragment pair nodes': high-water 17 of 255
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 76 of 262144 bytes
+mali arena 'code': high-water 384 of 131072 bytes
+mali arena 'spds': high-water 64 of 32768 bytes
+mali arena 'cs': high-water 424 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.11'..
+mali arena 'desc': high-water 1200 of 1048576 bytes
+mali arena 'data': high-water 92 of 262144 bytes
+mali arena 'code': high-water 640 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.12'..
+mali shaderc table 'NIR instructions': high-water 58 of 1536
+mali shaderc table 'BIR instructions': high-water 95 of 1536
+mali shaderc table 'BIR values': high-water 52 of 1536
+mali shaderc table 'FAU words': high-water 19 of 128
+mali shaderc table 'immediates': high-water 7 of 64
+mali shaderc table 'uniform rows': high-water 3 of 256
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.12
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.13'..
+mali arena 'data': high-water 140 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.13
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.14'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.15'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.15
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.16'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.16
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.17'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.18'..
+mali shaderc table 'locals': high-water 23 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.2'..
+mali shaderc table 'BIR instructions': high-water 109 of 1536
+mali shaderc table 'immediates': high-water 8 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.20'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.23'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.23
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.24'..
+mali shaderc table 'IR values': high-water 195 of 4608
+mali shaderc table 'locals': high-water 27 of 512
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.24
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.25'..
+mali arena 'desc': high-water 1264 of 1048576 bytes
+mali arena 'data': high-water 220 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.26'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.26
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.27'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.27
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.28'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.28
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.30'..
+mali arena 'code': high-water 768 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.31'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.32'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.32
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.34'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.34
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.37'..
+mali arena 'desc': high-water 1328 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.38'..
+mali arena 'data': high-water 236 of 262144 bytes
+mali arena 'code': high-water 896 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.39'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.39
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.4'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.4
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.40'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.40
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.41'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product w
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.41
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.42'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.42
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.43'..
+mali shaderc table 'fragment pair nodes': high-water 18 of 255
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.43
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.45'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.45
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.46'..
+mali shaderc table 'FAU words': high-water 20 of 128
+mali shaderc table 'immediates': high-water 12 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.47'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.47
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.48'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.48
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.5'..
+mali shaderc table 'fragment pair nodes': high-water 20 of 255
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.5
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.53'..
+mali shaderc table 'NIR instructions': high-water 80 of 1536
+mali shaderc table 'BIR instructions': high-water 158 of 1536
+mali shaderc table 'BIR values': high-water 87 of 1536
+mali shaderc table 'FAU words': high-water 31 of 128
+mali shaderc table 'immediates': high-water 21 of 64
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.53
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.54'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.58'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.58
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.59'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.59
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.6'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.61'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.61
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.62'..
+mali shaderc table 'IR values': high-water 198 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.62
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.63'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.63
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.64'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.65'..
+mali shaderc table 'locals': high-water 29 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.68'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.68
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.69'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.71'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product w
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.71
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.73'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.73
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.74'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.74
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.75'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.75
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.76'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.76
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.77'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.77
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.79
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.80'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.80
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.81'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.81
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.82'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.82
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.85'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.85
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.88
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.90
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.92
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.93'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.93
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.94'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.94
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.95'..
+mali shaderc table 'fragment pair nodes': high-water 28 of 255
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.95
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.97'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.97
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.98'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.combined.98
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.combined.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.combined.99
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.0'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.1'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.10'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.11'..
+mali arena 'desc': high-water 1392 of 1048576 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.13'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.13
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.14'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.15'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.16'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.17'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.18'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.2'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.20'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.24'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a mediump fragment shader uniform other than a float, vec2, vec3, vec4, vec4 array or int rea
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.fragment.24
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.26'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.26
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.28'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.fragment.28
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.30'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.31'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.32'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.34'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.34
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.37'..
+mali shaderc table 'BIR instructions': high-water 174 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.38'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.39'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.39
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.4'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.40'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.40
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.42'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.43'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.45'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.45
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.48'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.48
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.5'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.fragment.5
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.53
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.54'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.58'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.58
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.59'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.59
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.6'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.61'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.61
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.62'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.62
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.63'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.63
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.64'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.68'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.68
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.69'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.71
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.73'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.73
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.74'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.74
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.75'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.fragment.75
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.76'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.76
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.77'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.77
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.79
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.80'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.80
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.81'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.81
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.82'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.82
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.85'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.85
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.87'..
+mali shaderc table 'BIR instructions': high-water 195 of 1536
+mali shaderc table 'BIR values': high-water 93 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.88
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.90
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.92
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.93'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.93
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.94'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.94
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.95'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a
+deqp: Fail dEQP-GLES2.functional.shaders.random.basic_expression.fragment.95
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.97'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.97
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.98'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.98
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.fragment.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.fragment.99
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.0'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.0
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.1'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.1
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.10'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.10
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.11'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.11
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.12
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.13'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.13
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.14'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.14
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.15'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.15
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.16'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.16
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.17'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.17
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.18'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.18
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.19'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.19
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.2'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.2
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.20'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.20
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.21'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.21
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.22'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.22
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.23'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.23
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.24'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.24
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.25
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.26'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.26
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.27
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.28'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.28
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.29'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.29
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.3'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.3
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.30'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.30
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.31'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.31
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.32'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.32
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.33'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.33
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.34'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.34
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.35
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.36'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.36
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.37'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.37
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.38'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.38
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.39'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.39
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.4'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.4
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.40'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.40
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.41'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.41
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.42'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.42
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.43'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.43
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.44'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.44
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.45'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.45
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.46
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.47
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.48'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.48
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.49
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.5'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.5
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.50
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.51'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.51
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.52'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.52
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.53
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.54'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.54
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.55'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.55
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.56'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.56
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.57
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.58'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.58
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.59'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.59
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.6'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.6
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.60
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.61'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.61
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.62'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.62
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.63'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.63
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.64'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.64
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.65'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.65
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.66
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.67'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.67
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.68'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.68
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.69'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.69
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.7
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.70'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.70
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.71
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.72
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.73'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.73
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.74'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.74
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.75'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.75
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.76'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.76
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.77'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.77
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.78'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.78
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.79
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.8'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.8
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.80'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.80
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.81'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.81
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.82'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.82
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.83'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.83
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.84
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.85'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.85
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.86'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.86
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.87
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.88
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.89
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.9
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.90
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.91
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.92
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.93'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.93
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.94'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.94
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.95'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.95
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.96
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.97'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.97
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.98'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.98
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.basic_expression.vertex.99'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.basic_expression.vertex.99
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        263/300 (87.7%)
+  Failed:        37/300 (12.3%)
+  Not supported: 0/300 (0.0%)
+  Warnings:      0/300 (0.0%)
+  Waived:        0/300 (0.0%)
+deqp: done: 263 passed, 37 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 300 cases begun, 300 with a result, 0 without
+osal(mali): kicks 301, completed 301; pages 947 (high-water 1017) of 18584; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+shaderc: keep high-water 19008 of 1048576 bytes (4800 held now)
+yakogl: draws refused 0
+deqp: FAIL rc=-1
+yk-record: 594b0201 00000002 00000000 00000000
+board: holding 0 s, then the reset
+verdin_imx95: board: run over: PSCI SYSTEM_RESET at 28941 ms
+�

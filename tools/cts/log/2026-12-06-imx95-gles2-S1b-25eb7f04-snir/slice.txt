@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-06-imx95-gles2-S1b-25eb7f04-snir: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=imx95
+set=gles2
+commit=25eb7f044c712bfd38b5476c90639930e7b54b17
+date=2026-12-06
+result=cases
+variant=snir

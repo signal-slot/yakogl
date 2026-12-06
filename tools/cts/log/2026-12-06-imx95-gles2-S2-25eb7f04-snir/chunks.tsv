@@ -1,0 +1,15 @@
+row	label	cases	status	seconds	kmsg	resets	ssh_after	boot_same	exit_line
+25	T6S2R01	400	done	46	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 46149 ms first_refused=-
+26	T6S2R02	239	done	27	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 26994 ms first_refused=-
+27	T6S2R03	196	done	30	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 30104 ms first_refused=-
+28	T6S2R04	400	done	65	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 65203 ms first_refused=-
+29	T6S2R05	400	done	64	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 64203 ms first_refused=-
+30	T6S2R06	288	done	85	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 85485 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if
+31	T6S2R07	372	done	35	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 35204 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other
+32	T6S2R08	372	done	38	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 37951 ms first_refused=-
+33	T6S2R09	398	done	45	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 44596 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other t
+34	T6S2R10	374	done	42	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 41701 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other t
+35	T6S2R11	400	done	34	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 33554 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor l
+36	T6S2R12	336	done	31	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 31399 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other
+37	T6S2R13	361	done	40	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 39998 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other
+38	T6S2R14	336	done	37	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 37266 ms first_refused=-
