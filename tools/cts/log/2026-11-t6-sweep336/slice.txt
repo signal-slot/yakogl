@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-t6-sweep336: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=sweep
+commit=0decb5f77fcac488c0b8e90e9a6a1b8e4c4d42e0
+date=2026-11
+result=cases

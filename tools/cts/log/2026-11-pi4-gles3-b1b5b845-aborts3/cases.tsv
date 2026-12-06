@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-pi4-gles3-b1b5b845-aborts3: one line per case, read from dEQP consoles (11) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.shaders.builtin_functions.precision.abs.highp_fragment.vec2	ResourceError	-	Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684
+dEQP-GLES3.functional.shaders.builtin_functions.precision.abs.highp_fragment.vec3	ResourceError	-	Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684
+dEQP-GLES3.functional.shaders.builtin_functions.precision.cosh.highp_fragment.vec2	ResourceError	-	Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684
+dEQP-GLES3.functional.shaders.builtin_functions.precision.floor.lowp_vertex.vec3	ResourceError	-	Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684
+dEQP-GLES3.functional.shaders.builtin_functions.precision.max.mediump_fragment.vec4	ResourceError	-	Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684
+dEQP-GLES3.functional.shaders.builtin_functions.precision.pow.lowp_vertex.vec3	ResourceError	-	Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684
+dEQP-GLES3.functional.shaders.builtin_functions.precision.smoothstep.lowp_vertex.vec4	ResourceError	-	Error in draw: glGetError() returned GL_OUT_OF_MEMORY at glsShaderExecUtil.cpp:684
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat3	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290

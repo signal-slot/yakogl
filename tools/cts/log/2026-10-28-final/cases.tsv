@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-10-28-final: one line per case, read from panthor-gltest sweep verdicts (2 runs) by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.0.triangle	Pass	-	
+gl_test.1.uniform	Pass	-	
+gl_test.10.prims	Pass	-	
+gl_test.100.idxtex	Pass	-	
+gl_test.101.cubebias	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet)
+gl_test.102.maskclear	Pass	-	
+gl_test.103.maskdepth	Pass	-	
+gl_test.104.divloop	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop other than one a constant bound ends within 32 passes (a break behind a run-time condition, which Mesa unrolls with guards) is not lowered yet)
+gl_test.105.pointcoordvary	Pass	-	
+gl_test.106.mrt3	NotSupported	-	SKIP
+gl_test.107.clearload	Pass	-	
+gl_test.108.uniidx	Pass	-	
+gl_test.11.persist	Pass	-	
+gl_test.112.affectand	Pass	-	
+gl_test.113.cubemap	Pass	-	
+gl_test.114.cubelod	Pass	-	
+gl_test.116.uniidxe	Pass	-	
+gl_test.117.uniidxf	Pass	-	
+gl_test.119.pbufup	Pass	-	
+gl_test.12.stencil2	Pass	-	
+gl_test.120.uniidxg	Pass	-	
+gl_test.121.uniidxh	Pass	-	
+gl_test.122.uniidxi	Pass	-	
+gl_test.126.etcmip	Pass	-	
+gl_test.127.lines	Pass	-	
+gl_test.128.uniidxj	Pass	-	
+gl_test.13.zls	Pass	-	
+gl_test.132.narrowla	Pass	-	
+gl_test.138.deriv	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.14.api	Pass	-	
+gl_test.141.es3instdiv	Fail	-	FAIL rc -1, first bad check 2 got 0xff00ff00 want 0x80008000
+gl_test.142.unibranch	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+gl_test.145.samplecov	Pass	-	
+gl_test.148.texbranch	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+gl_test.149.vsunits	Fail	-	REFUSED compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader texture look-up other than one 2D look-up at a level (a second one, a size query) is not lowered yet)
+gl_test.15.egl	Pass	-	
+gl_test.150.shprobe	Pass	-	
+gl_test.16.msaa	Pass	-	
+gl_test.162.dskeep	Pass	-	
+gl_test.163.drawbuf0	NotSupported	-	SKIP
+gl_test.164.bufdel	Pass	-	
+gl_test.165.ctxclear	Pass	-	
+gl_test.166.fshprobe	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet)
+gl_test.167.stcycle	Pass	-	
+gl_test.168.stlayers	Pass	-	
+gl_test.169.dstex	Pass	-	
+gl_test.17.ctx2	Pass	-	
+gl_test.171.viewwin	Pass	-	
+gl_test.172.swapzs	Pass	-	
+gl_test.173.splitzs	Pass	-	
+gl_test.176.mapbuf	Pass	-	
+gl_test.177.?	NotSupported	-	SKIP
+gl_test.178.?	NotSupported	-	SKIP
+gl_test.179.retile	NotSupported	-	SKIP
+gl_test.18.image	Pass	-	
+gl_test.180.teardown	Pass	-	
+gl_test.181.fusemad	Fail	-	REFUSED compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.182.fsat	Fail	-	REFUSED compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.183.unipad	Pass	-	
+gl_test.184.depchain	Pass	-	
+gl_test.185.kindcost	Pass	-	
+gl_test.186.fcsplit	Pass	-	
+gl_test.187.predarm	Pass	-	
+gl_test.188.predif	Fail	-	REFUSED compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.189.mulone	Pass	-	
+gl_test.19.es100	Fail	-	REFUSED compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: a vertex shader uniform that is not highp (Mesa's fp16 uniform) is not lowered yet)
+gl_test.190.blendonce	Pass	-	
+gl_test.191.varyfma	Pass	-	
+gl_test.192.predlive	Pass	-	
+gl_test.193.offarm	Pass	-	
+gl_test.194.offarmn	Pass	-	
+gl_test.195.ifbranch	Pass	-	
+gl_test.196.occl	Pass	-	
+gl_test.197.vtxgrid	Pass	-	
+gl_test.198.a2cconst	Pass	-	
+gl_test.199.es3trunc	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.2.texture	Fail	-	FAIL rc -1, first bad check 26 got 0xff000080 want 0xff0040bf
+gl_test.20.etc	Pass	-	
+gl_test.200.intrt	NotSupported	-	SKIP
+gl_test.201.usamp	NotSupported	-	SKIP
+gl_test.202.blitconv	Pass	-	
+gl_test.203.tfcap	Pass	-	
+gl_test.204.srgb	Pass	-	
+gl_test.205.mappbo	Pass	-	
+gl_test.206.es3levels	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet)
+gl_test.207.msaazs	Pass	-	
+gl_test.208.msaapre	Pass	-	
+gl_test.209.varyorder	Pass	-	
+gl_test.21.rgb565	Pass	-	
+gl_test.210.occlacc	Pass	-	
+gl_test.211.msaablend	Pass	-	
+gl_test.212.ifsel	Pass	-	
+gl_test.213.discloop	Pass	-	
+gl_test.214.splitkick	Fail	-	FAIL rc -1, first bad check 5 got 0xffc0c0c0 want 0xff808080
+gl_test.215.shadowmap	NotSupported	-	SKIP
+gl_test.22.vao	Pass	-	
+gl_test.23.winding	Pass	-	
+gl_test.24.compact	Pass	-	
+gl_test.25.stress	Pass	-	
+gl_test.26.heavy	Pass	-	
+gl_test.27.fvgrepro	Pass	-	
+gl_test.28.fvgvs	Pass	-	
+gl_test.29.fvgft	Pass	-	
+gl_test.3.depth	Pass	-	
+gl_test.30.fvgin	Pass	-	
+gl_test.31.fvgcov	Pass	-	
+gl_test.32.fvgdis	Pass	-	
+gl_test.33.fvgdis2	Pass	-	
+gl_test.34.unishare	Pass	-	
+gl_test.35.tex1d	Pass	-	
+gl_test.36.fvgconic	Pass	-	
+gl_test.37.fvgstroke	Pass	-	
+gl_test.38.fvgstencil	Pass	-	
+gl_test.39.perf	Pass	-	
+gl_test.4.cull	Pass	-	
+gl_test.40.qtstrip	Pass	-	
+gl_test.41.es3cube	Pass	-	
+gl_test.42.es3array	Fail	-	REFUSED draw: mali: a texture other than one 2D image or a cube map of six faces (an array, a 3D texture) is not built yet
+gl_test.43.es3vid	Pass	-	
+gl_test.44.es3hdr	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet)
+gl_test.45.es3dyn	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop other than one a constant bound ends within 32 passes (a break behind a run-time condition, which Mesa unrolls with guards) is not lowered yet)
+gl_test.46.es3size	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet)
+gl_test.47.es3inst	Pass	-	
+gl_test.48.es3vol	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-up other than texture2D(sampler2D, coordinate) (a bias, a level, a projection, a cube map, a size query) is not lowered yet)
+gl_test.49.es3facing	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet)
+gl_test.5.scissor	Pass	-	
+gl_test.51.es3heavy	Pass	-	
+gl_test.52.es3split	Pass	-	
+gl_test.53.zprobe	Pass	-	
+gl_test.54.es3chain	Pass	-	
+gl_test.55.es3mrt	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment output other than gl_FragColor is not lowered yet)
+gl_test.56.manylines	Pass	-	
+gl_test.57.es3vid_indexed	Pass	-	
+gl_test.58.clearscis	Pass	-	
+gl_test.59.clearmask	Pass	-	
+gl_test.6.fbo	Pass	-	
+gl_test.60.wrapmode	Pass	-	
+gl_test.61.texincomp	Pass	-	
+gl_test.62.clipz	Pass	-	
+gl_test.63.matattr	Fail	-	FAIL rc -1, first bad check 1 got 0xff800000 want 0xff804000
+gl_test.64.bgra	Pass	-	
+gl_test.65.polyunit	Pass	-	
+gl_test.66.clearvp	Pass	-	
+gl_test.67.fbods	Pass	-	
+gl_test.68.armselect	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+gl_test.69.ioswap	Pass	-	
+gl_test.70.loopcarry	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.71.deadloop	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+gl_test.72.intlit	Pass	-	
+gl_test.73.branchlane	Pass	-	
+gl_test.74.ifoutput	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: control flow (if, a loop, a return before the end) is not lowered yet)
+gl_test.75.immneg	Pass	-	
+gl_test.76.boolany	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+gl_test.77.transc	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.78.matvary	Pass	-	
+gl_test.79.idiv	Pass	-	
+gl_test.8.blend	Pass	-	
+gl_test.80.matdyn	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: three or more additions or multiplications in a chain (GLSL's do_rebalance_tree reassociates such a tree) is not lowered yet)
+gl_test.81.branchquad	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a discard other than a highp fragment shader's `if (a < b) discard;` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's) is not lowered yet)
+gl_test.82.fragcentre	Pass	-	
+gl_test.83.pointcoord	Pass	-	
+gl_test.84.fragcoord	Pass	-	
+gl_test.85.cubetail	Pass	-	
+gl_test.86.anyall	Fail	-	REFUSED compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.87.databreak	Pass	-	
+gl_test.89.flatlast	Fail	-	REFUSED compile: online shaderc: the code generator refused this vertex shader: Mali(Valhall: an integer or boolean value is not lowered yet)
+gl_test.9.stencil	Pass	-	
+gl_test.90.churn	Pass	-	
+gl_test.91.hdrblend	Fail	-	REFUSED draw: mali frame: a blended or colour-masked draw into an RGBA16F target is not built yet
+gl_test.97.varyings15	NotSupported	-	SKIP
+gl_test.98.uniloop	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop other than one a constant bound ends within 32 passes (a break behind a run-time condition, which Mesa unrolls with guards) is not lowered yet)
