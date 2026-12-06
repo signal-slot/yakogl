@@ -530,7 +530,10 @@ enum Chain {
     /// statements of the constructor's later arguments ([`ctors`]): made
     /// with the constructor's last store `last`, in order; `first`: it is
     /// the [`Chain::CtorFirst`] of its local too.
-    CtorLater { last: u32, first: bool },
+    CtorLater {
+        last: u32,
+        first: bool,
+    },
     /// A value of an assignment's right-hand side that the IR computes
     /// ahead of an earlier assignment, or of one that holds a matrix
     /// product: made at its own store (the value id of that store),
