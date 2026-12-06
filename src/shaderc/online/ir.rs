@@ -1162,6 +1162,12 @@ pub struct Module<'a> {
     /// `add_const`). Only the Mali shader NIR reads it, to refuse such a
     /// stage.
     pub reads_builtin_constant: bool,
+    /// The front end took an array index that is no constant expression
+    /// as the constant it knows (`int i = 4; a[i++] = x;`, lower.rs
+    /// `plan_indices`). GLSL indexes such an element at run time, by the
+    /// index's own read (Mesa 26.2.1 glsl_to_nir.cpp:2916-2929). Only the
+    /// Mali shader NIR reads it, to refuse such a stage.
+    pub folds_an_index: bool,
     /// The [`Prec`] of each instruction, by the same `ValueId` as
     /// [`Module::comps`]; for a `StoreOutput`, the output's declared
     /// precision. Read it through [`Module::prec_of`].
@@ -1262,6 +1268,7 @@ impl<'a> Module<'a> {
             inlined_calls: false,
             returns_early: false,
             reads_builtin_constant: false,
+            folds_an_index: false,
             prec: &[],
             local_prec: &[],
             origin: &[],
