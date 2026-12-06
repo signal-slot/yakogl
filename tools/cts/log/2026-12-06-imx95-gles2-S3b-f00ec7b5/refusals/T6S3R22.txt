@@ -1,0 +1,1246 @@
+# T6S3R22's console from its first Zephyr line, made by tools/cts/imx95-uart-slice.py: a "Test case '<case>'.." line stands in front of each case's lines
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.0'..
+*** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+verdin_imx95: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+vi95_deqp: build v0.1.0-5773-gf00ec7b543
+deqp: case filter 'dEQP-GLES2.functional.shaders.random.trigonometric.*'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+verdin_imx95: GPU on over SCMI: level 2 (800000 kHz), gate 800000000 Hz; timer 24000000 Hz
+osal(mali): ready: gpu_id 0xac740001, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 74336 KiB at 0x4000000000 (8800 KiB of it the board window), csg ack 26 us
+mali: gpu_id 0xac740001 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.0'..
+mali shaderc table 'IR values': high-water 10 of 4608
+mali shaderc table 'NIR instructions': high-water 53 of 1536
+mali shaderc table 'BIR instructions': high-water 150 of 1536
+mali shaderc table 'BIR values': high-water 72 of 1536
+mali shaderc table 'FAU words': high-water 20 of 128
+mali shaderc table 'immediates': high-water 12 of 64
+mali shaderc table 'IR values': high-water 102 of 4608
+mali shaderc table 'locals': high-water 8 of 512
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 496 bytes]
+mali arena 'desc': high-water 288 of 1048576 bytes
+mali arena 'cs': high-water 104 of 393216 bytes
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.0
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.1'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.1'..
+mali shaderc table 'IR values': high-water 136 of 4608
+mali shaderc table 'locals': high-water 13 of 512
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 658 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.1
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.10'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.10'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 509 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.10
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.11'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.11'..
+mali shaderc table 'IR values': high-water 177 of 4608
+mali shaderc table 'locals': high-water 21 of 512
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 859 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.11
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.12'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.12'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 513 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.12
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.13'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.13'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 643 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.13
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.14'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.14'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 234 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.14
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.15'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.15'..
+mali shaderc table 'IR values': high-water 259 of 4608
+mali shaderc table 'locals': high-water 32 of 512
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 987 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.15
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.16'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.16'..
+mali shaderc table 'fragment pair nodes': high-water 6 of 255
+mali arena 'desc': high-water 1072 of 1048576 bytes
+mali arena 'data': high-water 76 of 262144 bytes
+mali arena 'code': high-water 384 of 131072 bytes
+mali arena 'spds': high-water 64 of 32768 bytes
+mali arena 'cs': high-water 424 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.16
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.17'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.17'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 443 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.17
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.18'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.18'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) [fragment stage, 864 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.18
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.19'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.19'..
+mali shaderc table 'NIR instructions': high-water 62 of 1536
+mali shaderc table 'BIR instructions': high-water 195 of 1536
+mali shaderc table 'BIR values': high-water 93 of 1536
+mali shaderc table 'FAU words': high-water 24 of 128
+mali shaderc table 'immediates': high-water 16 of 64
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 485 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.19
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.2'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.2'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 771 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.2
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.20'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.20'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 95 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.20
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.21'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.21'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 469 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.21
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.22'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.22'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 91 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.22
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.23'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.23'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 535 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.23
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.24'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.24'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 986 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.24
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.25'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.25'..
+mali shaderc table 'fragment pair nodes': high-water 13 of 255
+mali arena 'desc': high-water 1200 of 1048576 bytes
+mali arena 'data': high-water 92 of 262144 bytes
+mali arena 'code': high-water 512 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.25
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.26'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.26'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 441 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.26
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.27'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.27'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.27
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.28'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.28'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 912 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.28
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.29'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.29'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 248 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.29
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.3'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.3'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 928 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.3
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.30'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.30'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fus
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.30
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.31'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.31'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) [fragment stage, 436 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.31
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.32'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.32'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 784 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.32
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.33'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.33'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 744 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.33
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.34'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.34'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fus
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.34
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.35'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.35'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 170 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.35
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.36'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.36'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 852 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.36
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.37'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.37'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 828 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.37
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.38'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.38'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 692 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.38
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.39'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.39'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 322 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.39
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.4'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.4'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 507 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.4
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.40'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.40'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 827 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.40
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.41'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.41'..
+mali shaderc table 'IR values': high-water 269 of 4608
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet) [fragment stage, 1157 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.41
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.42'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.42'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 691 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.42
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.43'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.43'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 1062 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.43
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.44'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.44'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 597 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.44
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.45'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.45'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 882 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.45
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.46'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.46'..
+mali arena 'code': high-water 640 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.46
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.47'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.47'..
+mali arena 'data': high-water 140 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.47
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.48'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.48'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 279 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.48
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.49'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.49'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 455 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.49
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.5'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.5'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 953 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.5
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.50'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.50
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.51'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.51'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered ye
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.51
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.52'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.52'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 510 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.52
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.53'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.53
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.54'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.54'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) [fragment stage, 187 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.54
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.55'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.55'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 501 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.55
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.56'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.56'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) [fragment stage, 369 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.56
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.57'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.57'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 199 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.57
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.58'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.58'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 856 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.58
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.59'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.59'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet) [fragment stage, 308 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.59
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.6'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.6'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 589 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.6
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.60'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.60'..
+mali shaderc table 'fragment pair nodes': high-water 14 of 255
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.60
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.61'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.61'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 264 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.61
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.62'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.62'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 1028 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.62
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.63'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.63'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 293 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.63
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.64'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.64'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 440 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.64
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.65'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.65'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) [fragment stage, 777 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.65
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.66'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.66'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 865 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.66
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.67'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.67'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 454
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.67
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.68'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.68'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 839 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.68
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.69'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.69'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 141 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.69
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.7'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.7'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 95 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.7
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.70'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.70'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 653 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.70
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.71'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.71
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.72'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.72'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet) [fragment stage, 296 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.72
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.73'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.73'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 797 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.73
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.74'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.74'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 547 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.74
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.75'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.75'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 809 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.75
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.76'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.76'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 821 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.76
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.77'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.77'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 635 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.77
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.78'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.78'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 478 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.78
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.79'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.79
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.8'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.8'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 543 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.8
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.80'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.80'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 820 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.80
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.81'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.81'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 525 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.81
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.82'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.82'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 400 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.82
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.83'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.83'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 573 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.83
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.84'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.84'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 267 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.84
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.85'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.85'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) [fragment stage, 625 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.85
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.86'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.86'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 269 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.86
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.87'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.87'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 635 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.87
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.88'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.88
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.89'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.89'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 403 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.89
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.9'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.9'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 896
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.9
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.90'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.90'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 832
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.90
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.91'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.91
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.92'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.92'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 95 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.92
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.93'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.93'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 469 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.93
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.94'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.94'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 192 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.94
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.95'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.95'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet) [fragment stage, 620 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.95
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.96'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.fragment.96
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.97'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.97'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 141 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.97
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.98'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.98'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 695 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.98
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.99'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.fragment.99'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 266 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.fragment.99
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.0'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.0'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 546 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.0
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.1'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.1'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 655 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.1
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.10'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.10'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 542 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.10
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.11'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.11'..
+mali arena 'code': high-water 1024 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.11
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.12'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.12'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.12
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.13'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.13'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 514 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.13
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.14'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.14'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 294 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.14
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.15'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.15'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 909 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.15
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.16'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.16'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.16
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.17'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.17'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 469 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.17
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.18'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.18'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 735 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.18
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.19'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.19'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 613 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.19
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.2'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.2'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 608 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.2
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.20'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.20'..
+mali shaderc table 'NIR instructions': high-water 64 of 1536
+mali shaderc table 'BIR values': high-water 136 of 1536
+mali arena 'code': high-water 1536 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.20
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.21'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.21'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 523 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.21
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.22'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.22'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 145 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.22
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.23'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.23'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet)
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.23
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.24'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.24'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 866 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.24
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.25'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.25'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.25
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.26'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.26'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 460 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.26
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.27'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.27'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 580 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.27
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.28'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.28'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 871 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.28
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.29'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.29'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 308 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.29
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.3'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.3'..
+mali shaderc table 'IR values': high-water 302 of 4608
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 951 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.3
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.30'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.30'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.30
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.31'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.31'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 446 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.31
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.32'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.32'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 803 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.32
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.33'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.33'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 823 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.33
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.34'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.34'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.34
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.35'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.35'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.35
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.36'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.36'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 954 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.36
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.37'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.37'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 848 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.37
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.38'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.38'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 719 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.38
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.39'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.39'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 382 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.39
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.4'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.4'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 519 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.4
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.40'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.40'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 725 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.40
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.41'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.41'..
+mali shaderc table 'uniform rows': high-water 2 of 256
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.41
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.42'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.42'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 825 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.42
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.43'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.43'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 856 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.43
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.44'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.44'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 602 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.44
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.45'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.45'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 886 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.45
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.46'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.46'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.46
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.47'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.47'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.47
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.48'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.48'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.48
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.49'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.49'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.49
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.5'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.5'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 775 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.5
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.50'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.50'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.50
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.51'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.51'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 587 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.51
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.52'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.52'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 564 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.52
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.53'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.53'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.53
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.54'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.54'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 235 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.54
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.55'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.55'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 525 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.55
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.56'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.56'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 423 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.56
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.57'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.57'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.57
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.58'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.58'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 618 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.58
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.59'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.59'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 357 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.59
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.6'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.6'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 617 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.6
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.60'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.60'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.60
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.61'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.61'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 307 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.61
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.62'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.62'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.62
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.63'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.63'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 347 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.63
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.64'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.64'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 484 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.64
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.65'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.65'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 805 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.65
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.66'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.66'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.66
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.67'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.67'..
+mali arena 'data': high-water 156 of 262144 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.67
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.68'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.68'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 910 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.68
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.69'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.69'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 201 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.69
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.7'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.7'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.7
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.70'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.70'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 693 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.70
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.71'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.71'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.71
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.72'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.72'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.72
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.73'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.73'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 707 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.73
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.74'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.74'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 563 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.74
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.75'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.75'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 825 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.75
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.76'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.76'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 772 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.76
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.77'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.77'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 689 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.77
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.78'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.78'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 527 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.78
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.79'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.79'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.79
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.8'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.8'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 540 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.8
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.80'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.80'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 830 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.80
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.81'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.81'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 585 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.81
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.82'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.82'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 450 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.82
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.83'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.83'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 633 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.83
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.84'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.84'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.84
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.85'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.85'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.85
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.86'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.86'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 309 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.86
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.87'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.87'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.87
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.88'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.88'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.88
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.89'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.89'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.89
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.9'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.9'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.9
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.90'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.90'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.90
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.91'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.91'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.91
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.92'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.92'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.92
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.93'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.93'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 490 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.93
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.94'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.94'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 252 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.94
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.95'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.95'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.95
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.96'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.96'..
+deqp: Pass dEQP-GLES2.functional.shaders.random.trigonometric.vertex.96
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.97'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.97'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [vertex stage, 195 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.97
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.98'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.98'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 609 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.98
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.99'..
+  Fail (Failed to compile shader)
+
+Test case 'dEQP-GLES2.functional.shaders.random.trigonometric.vertex.99'..
+glCompileShader(3): online shaderc: the code generator refused this vertex shader: Mali(Valhall: a fused multiply-add other than a matrix product's (a built-in function's) is not lowered yet) [vertex stage, 308 bytes]
+deqp: Fail dEQP-GLES2.functional.shaders.random.trigonometric.vertex.99
+  Fail (Failed to compile shader)
+
+DONE!
+
+Test run totals:
+  Passed:        46/200 (23.0%)
+  Failed:        154/200 (77.0%)
+  Not supported: 0/200 (0.0%)
+  Warnings:      0/200 (0.0%)
+  Waived:        0/200 (0.0%)
+deqp: done: 46 passed, 154 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 200 cases begun, 200 with a result, 0 without
+osal(mali): kicks 201, completed 201; pages 945 (high-water 1015) of 18584; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+shaderc: keep high-water 16448 of 1048576 bytes (4736 held now)
+yakogl: draws refused 0
+deqp: FAIL rc=-1
+yk-record: 594b0201 00000002 00000000 00000000
+board: holding 0 s, then the reset
+verdin_imx95: board: run over: PSCI SYSTEM_RESET at 9300 ms
+�
