@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-pi4-gles3-02a2ed23-aborts-b: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=pi4
+set=gles3
+commit=02a2ed238208ec2e1534fe642f7c39b517c886fa
+date=2026-11
+result=cases

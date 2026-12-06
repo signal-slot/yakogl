@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-host-v3d-fbo-int-rg: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=host
+set=gles3
+commit=unknown
+date=2026-12
+result=none

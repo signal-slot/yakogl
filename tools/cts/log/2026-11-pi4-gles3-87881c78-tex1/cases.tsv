@@ -1,0 +1,1385 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-pi4-gles3-87881c78-tex1: one line per case, read from dEQP consoles (22) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.block_size_remainder.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_component_selector.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.color_endpoint_modes.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_ise.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_15.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_hdr_cem_not_15.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.endpoint_value_ldr.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.partition_pattern_index.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.random.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_hdr.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.void_extent_ldr.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_grid.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.10x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.12x10	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.12x10_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.12x12	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.12x12_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.4x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.4x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.5x4	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.5x4_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.5x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.5x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.6x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.6x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.6x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.6x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.8x5	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.8x5_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.8x6	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.8x6_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.8x8	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.compressed.astc.weight_ise.8x8_srgb	NotSupported	-	ASTC not supported
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_mipmap_nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_mipmap_nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.combinations.nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.bgra_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.etc1_rgb8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.etc1_rgb8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.etc1_rgb8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.etc1_rgb8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.etc1_rgb8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.etc1_rgb8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.r11f_g11f_b10f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.r11f_g11f_b10f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.r11f_g11f_b10f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.r11f_g11f_b10f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.r11f_g11f_b10f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.r11f_g11f_b10f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb10_a2_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb10_a2_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb10_a2_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb10_a2_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb10_a2_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb10_a2_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb565_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb565_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb565_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb565_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb565_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb565_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb5_a1_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb5_a1_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb5_a1_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb5_a1_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb5_a1_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb5_a1_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb9_e5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb9_e5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb9_e5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb9_e5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb9_e5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgb9_e5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba16f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba16f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba16f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba16f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba16f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba16f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba4_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba4_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba4_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba4_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba4_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba4_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_snorm_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_snorm_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_snorm_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_snorm_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_snorm_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.rgba8_snorm_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb8_alpha8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb8_alpha8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb8_alpha8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb8_alpha8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb8_alpha8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb8_alpha8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_r8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d.formats.srgb_rg8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d.sizes.127x99_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.127x99_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.127x99_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.127x99_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.127x99_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.127x99_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.128x128_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.128x128_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.128x128_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.128x128_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.128x128_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.128x128_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.31x55_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.31x55_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.31x55_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.31x55_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.31x55_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.31x55_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.32x64_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.32x64_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.32x64_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.32x64_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.32x64_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.32x64_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.3x7_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.3x7_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.3x7_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.3x7_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.3x7_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.3x7_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.4x8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.4x8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.4x8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.4x8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.4x8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d.sizes.4x8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_mipmap_nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_mipmap_nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.combinations.nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.bgra_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.r11f_g11f_b10f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.r11f_g11f_b10f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.r11f_g11f_b10f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.r11f_g11f_b10f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.r11f_g11f_b10f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.r11f_g11f_b10f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb10_a2_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb10_a2_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb10_a2_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb10_a2_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb10_a2_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb10_a2_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb565_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb565_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb565_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb565_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb565_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb565_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb5_a1_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb5_a1_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb5_a1_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb5_a1_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb5_a1_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb5_a1_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb9_e5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb9_e5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb9_e5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb9_e5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb9_e5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgb9_e5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba16f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba16f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba16f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba16f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba16f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba16f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba4_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba4_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba4_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba4_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba4_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba4_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_snorm_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_snorm_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_snorm_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_snorm_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_snorm_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.rgba8_snorm_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb8_alpha8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb8_alpha8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb8_alpha8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb8_alpha8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb8_alpha8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb8_alpha8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_r8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d_array.formats.srgb_rg8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.128x32x64_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.128x32x64_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.128x32x64_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.128x32x64_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.128x32x64_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.128x32x64_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.32x64x16_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.32x64x16_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.32x64x16_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.32x64x16_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.32x64x16_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.32x64x16_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.3x7x5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.4x8x8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.4x8x8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.4x8x8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.4x8x8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.4x8x8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.4x8x8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.63x63x63_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.63x63x63_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.63x63x63_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.63x63x63_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.63x63x63_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.2d_array.sizes.63x63x63_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_clamp_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_mirror_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_linear_repeat_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.linear_nearest_clamp_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_linear_clamp_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_clamp_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_mirror_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.combinations.nearest_nearest_repeat_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.r11f_g11f_b10f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb10_a2_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb565_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb5_a1_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgb9_e5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba16f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba4_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.rgba8_snorm_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb8_alpha8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_r8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.formats.srgb_rg8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.128x32x64_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.32x64x16_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.3x7x5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.4x8x8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.63x63x63_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.3d.sizes.63x63x63_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_mipmap_nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_linear_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_linear_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_mipmap_nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_clamp_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_clamp_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_clamp_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_mirror_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_mirror_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_mirror_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_repeat_clamp	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_repeat_mirror	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.combinations.nearest_nearest_repeat_repeat	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.bgra_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.etc1_rgb8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.etc1_rgb8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.etc1_rgb8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.etc1_rgb8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.etc1_rgb8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.etc1_rgb8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.r11f_g11f_b10f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.r11f_g11f_b10f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.r11f_g11f_b10f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.r11f_g11f_b10f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.r11f_g11f_b10f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.r11f_g11f_b10f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb10_a2_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb10_a2_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb10_a2_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb10_a2_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb10_a2_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb10_a2_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb565_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb565_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb565_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb565_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb565_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb565_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb5_a1_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb5_a1_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb5_a1_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb5_a1_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb5_a1_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb5_a1_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb9_e5_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb9_e5_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb9_e5_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb9_e5_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb9_e5_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgb9_e5_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba16f_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba16f_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba16f_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba16f_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba16f_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba16f_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba4_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba4_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba4_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba4_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba4_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba4_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_snorm_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_snorm_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_snorm_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_snorm_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_snorm_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.rgba8_snorm_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb8_alpha8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb8_alpha8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb8_alpha8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb8_alpha8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb8_alpha8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb8_alpha8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_r8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFilteringTests.cpp:75
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_linear_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_linear_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_nearest_mipmap_linear	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.cube.formats.srgb_rg8_nearest_mipmap_nearest	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFilteringTests.cpp:78
+dEQP-GLES3.functional.texture.filtering.cube.no_edges_visible.linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.no_edges_visible.nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.128x128_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.128x128_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.128x128_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.128x128_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.128x128_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.128x128_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.63x63_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.63x63_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.63x63_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.63x63_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.63x63_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.63x63_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.64x64_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.64x64_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.64x64_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.64x64_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.64x64_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.64x64_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.7x7_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.7x7_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.7x7_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.7x7_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.7x7_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.7x7_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.8x8_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.8x8_linear_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.8x8_linear_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.8x8_nearest	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.8x8_nearest_mipmap_linear	Pass	-	
+dEQP-GLES3.functional.texture.filtering.cube.sizes.8x8_nearest_mipmap_nearest	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_r11_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_r11_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_rg11_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_rg11_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_r11_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.eac_signed_rg11_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc1_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc1_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc1_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc1_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_rgba8_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_eac_srgb8_alpha8_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_rgb8_punchthrough_alpha1_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.compressed.etc2_srgb8_punchthrough_alpha1_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth24_stencil8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth24_stencil8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth32f_stencil8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth32f_stencil8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth_component16_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth_component16_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth_component24_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth_component24_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth_component32f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.depth_component32f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r11f_g11f_b10f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r11f_g11f_b10f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r16f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r16f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r16i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r16i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r16ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r16ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r32f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r32f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r32i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r32i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r32ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r32ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8_snorm_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8_snorm_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.r8ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg16f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg16f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg16i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg16i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg16ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg16ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg32f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg32f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg32i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg32i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg32ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg32ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8_snorm_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8_snorm_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rg8ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb10_a2_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb10_a2_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb10_a2ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb10_a2ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb16f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb16f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb16i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb16i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb16ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb16ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb32f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb32f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb32i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb32i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb32ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb32ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb565_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb565_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb5_a1_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb5_a1_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8_snorm_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8_snorm_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb8ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb9_e5_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgb9_e5_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba16f_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba16f_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba16i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba16i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba16ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba16ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba32f_npot	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.format.sized.2d.rgba32f_pot	Fail	-	Image comparison failed
+dEQP-GLES3.functional.texture.format.sized.2d.rgba32i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba32i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba32ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba32ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba4_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba4_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8_snorm_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8_snorm_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8i_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8i_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8ui_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.rgba8ui_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.srgb8_alpha8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.srgb8_alpha8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.srgb8_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.srgb8_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.sized.2d.srgb_r8_npot	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75
+dEQP-GLES3.functional.texture.format.sized.2d.srgb_r8_pot	NotSupported	-	GL_EXT_texture_sRGB_R8 is not supported. at es3fTextureFormatTests.cpp:75
+dEQP-GLES3.functional.texture.format.sized.2d.srgb_rg8_npot	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78
+dEQP-GLES3.functional.texture.format.sized.2d.srgb_rg8_pot	NotSupported	-	GL_EXT_texture_sRGB_RG8 is not supported. at es3fTextureFormatTests.cpp:78
+dEQP-GLES3.functional.texture.format.unsized.alpha_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.alpha_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_alpha_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.luminance_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_byte_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgb_unsigned_short_5_6_5_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_byte_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_4_4_4_4_cube_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_2d_array_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_2d_array_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_2d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_2d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_3d_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_3d_pot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_cube_npot	Pass	-	
+dEQP-GLES3.functional.texture.format.unsized.rgba_unsigned_short_5_5_5_1_cube_pot	Pass	-	

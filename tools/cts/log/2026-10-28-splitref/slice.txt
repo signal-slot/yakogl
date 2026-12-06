@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-10-28-splitref: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=ref
+commit=unknown
+date=2026-10-28
+result=none

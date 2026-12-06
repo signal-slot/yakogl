@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-pi4-gltest-87881c78: one line per case, read from gl_test consoles by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.199.es3trunc	Pass	-	
+gl_test.206.es3levels	NotSupported	-	the V3D does not sample 3D or 2D-array textures
+gl_test.223.msaarbo	NotSupported	-	GL_MAX_SAMPLES 1 < 4: 4x FBOs are off in this build, cargo feature msaa-fbo
+gl_test.242.es3_precision_uint	Pass	-	
+gl_test.243.divmix	Pass	-	
+gl_test.244.w128tex	NotSupported	-	the two-plane RGBA32 path is the GC7000's
+gl_test.245.mrt4	NotSupported	-	GL_MAX_DRAW_BUFFERS 3 < 4
