@@ -27,7 +27,11 @@ T=$(mktemp -d "${TMPDIR:-$here}/mp2s-uimg-check-selftest.XXXXXX")
 trap 'rm -rf "$T"' EXIT
 pass=0
 fail=0
-WANT_CHECKS=25
+# every line that calls expect_ok, expect_refuse or expect_usage must run
+# (tools/selftest_checks.sh): no count is pinned
+# shellcheck source=tools/selftest_checks.sh
+. "$here/selftest_checks.sh"
+checks_sites expect_ok expect_refuse expect_usage
 CHECK="$here/mp2s_uimg_check.py"
 CMD="$here/../driver/tools/mp2-standalone/mp2-standalone.cmd"
 
@@ -85,6 +89,7 @@ PY
 
 # expect_ok DESC ARGS...  (exit 0, exactly five "ok:" lines, stderr empty)
 expect_ok() {
+	checks_ran
 	local what=$1
 	shift
 	if python3 -I "$CHECK" "$@" >"$T/out" 2>"$T/err"; then
@@ -102,6 +107,7 @@ expect_ok() {
 
 # expect_refuse DESC NEEDLE ARGS...
 expect_refuse() {
+	checks_ran
 	local what=$1 needle=$2
 	shift 2
 	local rc=0
@@ -121,6 +127,7 @@ expect_refuse() {
 
 # expect_usage DESC ARGS...  (exit 2, empty stdout, no "refused:" line)
 expect_usage() {
+	checks_ran
 	local what=$1
 	shift
 	local rc=0
@@ -202,5 +209,5 @@ expect_usage "unknown flag" "$T/committed.uimg" --nope
 expect_usage "two images" "$T/committed.uimg" "$T/committed.uimg"
 expect_usage "empty --source" "$T/committed.uimg" --source ""
 
-echo "mp2s_uimg_check_selftest: $pass checks, $fail failed (pinned: $WANT_CHECKS)"
-[ "$fail" = 0 ] && [ "$pass" = "$WANT_CHECKS" ]
+echo "mp2s_uimg_check_selftest: $pass checks, $fail failed"
+checks_end && [ "$fail" = 0 ]
