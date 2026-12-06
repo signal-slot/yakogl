@@ -240,6 +240,24 @@ VR1b references and `st_clamp_vec{2,3}` were byte-equal, `rnd_cmp15` and
   `colour_keeps_whole` (cf-dead removed its `if (false) return`) and meets
   `FsOperandForm`; `gaps_mixprec_fs_varying_other` was byte-equal.
 
+## 9. `rnd_cmp0` (issue #25309): a swapped pair read by a `vec2` operand
+
+`deqp_varyres_rnd_cmp0` is `random.comparison_ops.fragment.0` (and
+`random.scalar_conversion.fragment.0`, the same program), drawn as in
+section 4 from the `DEQP_ES2_PROGRAMS` harvest's verbatim pair. `d` and `e`
+are packed in one slot as x, y and converted with the odd lane low (VR3,
+`V2F32_TO_V2F16 r0, r1^, r0^`), so `d` is the conversion's high half. The
+colour word (z, w) adds `vec2(e * -1.25, d)` to `c.zw` minus constants.
+That `vec2` is a `Leaf::Pack` read by an operation; its lanes took their
+half by a rule of their own that knew only an operation's high lane, so it
+read `d` as `r0.h0`, which is `e`. Both `Leaf::Pack` sites now take each
+lane's half from one function (`nir_fs.rs` `pack_lane`), the root site's
+rule: `MKVEC.v2i16 r0, r4^.h0, r0^.h1`, Mesa's word.
+
+| Reference | Differing words | What Mesa does that the walk does not |
+|---|---|---|
+| `rnd_cmp0` | `fs.fragment` 19/17 | `-(1.25 * e)` beside `d` is one `FMA.v2f16` by `(-1.0, 1.0)` where ours negates first; `c.xy - (8.0, 5.5) + (2.5, -8.0)` is one `FADD_IMM.v2f16` where ours adds twice |
+
 ## Appendix A. Every `FsVaryingLoad` first-refusal case, its site and step
 
 | # | Case (`dEQP-GLES2.functional.`) | Site at `349f989f` | Step | Reference (`deqp_`) | With `81b3ce19` applied (HOST-ONLY) |

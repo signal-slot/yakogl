@@ -61,7 +61,11 @@ const LOWERED: &[&str] = &[
 /// The references that compile with other words than Mesa's (hazards):
 /// what VR3 of mali-train-5e left (`docs/notes/mali-varyres-lowering.md`
 /// section 8 names the differing words of each).
-const DIFFERS: &[&str] = &["rnd_basic30", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
+/// `rnd_cmp0` (issue #25309) differs in two folds the walk does not make:
+/// Mesa's `-1.25 * e` beside `d` is one `FMA.v2f16` by `(-1.0, 1.0)`, and
+/// its `c.xy - (8.0, 5.5) + (2.5, -8.0)` one `FADD_IMM.v2f16`; its `vec2`
+/// of `-1.25 * e` and `d` is Mesa's word ([`rnd_cmp0_reads_d_high`]).
+const DIFFERS: &[&str] = &["rnd_basic30", "rnd_cmp0", "rnd_sconv42", "rnd_swz15", "rnd_swz36"];
 
 /// Every ignored reference with its whole `MaliError` message.
 const REFUSED: &[(&str, &str)] = &[
@@ -92,6 +96,7 @@ const FS_WORDS: &[(&str, usize)] = &[
     ("ret_never", 8),
     ("rnd_basic30", 14),
     ("rnd_basic71", 15),
+    ("rnd_cmp0", 17),
     ("rnd_cmp15", 14),
     ("rnd_cmp6", 11),
     ("rnd_cond75", 11),
@@ -145,6 +150,36 @@ fn rnd_basic30() {
 #[test]
 fn rnd_basic71() {
     mali_ref::assert_matches("deqp_varyres_rnd_basic71");
+}
+
+/// `shaders.random.comparison_ops.fragment.0` (and
+/// `scalar_conversion.fragment.0`, the same program; issue #25309): compiles
+/// with other words than Mesa's ([`DIFFERS`]).
+#[test]
+#[ignore = "compiles with other words than Mesa's; pinned by refusals_pinned"]
+fn rnd_cmp0() {
+    mali_ref::assert_matches("deqp_varyres_rnd_cmp0");
+}
+
+/// `rnd_cmp0`'s colour word (z, w) is `vec4(.., e * -1.25, d)` plus `c.zw`
+/// minus constants. `d` and `e` are packed in one slot as x, y and
+/// converted with the odd lane low (`V2F32_TO_V2F16 r0, r1^, r0^`), so `d`
+/// is the conversion's high half. The `vec2` of `-1.25 * e` and `d` is an
+/// operand of the sum (a `Leaf::Pack` read by an operation, nir_fs.rs
+/// `pack_lane`), and must read `d` as `r0.h1`, as Mesa's `MKVEC.v2i16 r0,
+/// r4^.h0, r0^.h1` does; reading `.h0` gave `e` in the colour's w
+/// (the board's Fail of both cases at f00ec7b5).
+#[test]
+fn rnd_cmp0_reads_d_high() {
+    const MESA_MKVEC: u64 = 0x00a1_c000_0405_4044; // MKVEC.v2i16 r0, r4^.h0, r0^.h1
+    let r = mali_ref::Reference::load("deqp_varyres_rnd_cmp0");
+    assert!(r.json.contains(&format!("\"{MESA_MKVEC:016x}\"")), "Mesa's fragment program has the MKVEC");
+    let pair = mali_ref::compile_pair(&r.vs, &r.fs).expect("rnd_cmp0 compiles");
+    assert!(
+        pair.fs.code.contains(&MESA_MKVEC),
+        "no `MKVEC.v2i16 r0, r4^.h0, r0^.h1` in ours:\n{}",
+        mali_ref::word_diff("fs", &pair.fs.code, &[]).unwrap_or_default()
+    );
 }
 
 /// `shaders.random.comparison_ops.fragment.15` (VR3, byte-equal with lower-mixprec3).

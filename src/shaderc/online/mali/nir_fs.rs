@@ -18577,20 +18577,7 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?)
             }
             P::Leaf(Leaf::Pack { x, y }) => {
-                /* each node's lane: a lane alone is its low half, a varying's
-                 * lane in its pair's conversion its own half (gm2_fsmisc_2's
-                 * `r0^.h1`) */
-                let half = |n: u8| match pr.nodes[n as usize] {
-                    P::Leaf(Leaf::Half { k, h, swz: s @ (Swz::H00 | Swz::H11) }) => half_swz(&lv, k, h, s),
-                    P::Leaf(Leaf::Uniform { swz: Swz::H11, .. }) => Swz::H11,
-                    P::Leaf(Leaf::TexLane(_, c)) if c % 2 == 1 => Swz::H11,
-                    /* a two-lane operation's high lane as its own
-                     * (deqp_varyload_basic33's `MKVEC.v2i16 r1, r2^.h0,
-                     * r1^.h1`: the `FMA.v2f16`'s second lane) */
-                    P::Leaf(Leaf::Part { h: 1, .. }) => Swz::H11,
-                    _ => Swz::H00,
-                };
-                let s = [operand(&pr, x, &lv, &val)?.swz(half(x)), operand(&pr, y, &lv, &val)?.swz(half(y))];
+                let s = [pack_lane(&pr, x, &lv, &val)?, pack_lane(&pr, y, &lv, &val)?];
                 Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?)
             }
             P::Leaf(Leaf::Const(c)) => Src::of(Idx::Const(c)),
@@ -23079,6 +23066,26 @@ fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Re
     })
 }
 
+/// One source of [`Leaf::Pack`]'s `MKVEC.v2i16`, as a colour word and as
+/// an operation's operand alike: node `n`'s lane, a lane alone its low
+/// half, a varying's lane in its pair's conversion its own half
+/// (gm2_fsmisc_2's `r0^.h1`), the high one when that conversion has its odd
+/// lane low ([`half_swz`]: random.comparison_ops.fragment.0's `vec4(.., e *
+/// -1.25, d)` of `d`, `e` packed as x, y, converted `V2F32_TO_V2F16 r0,
+/// r1^, r0^`: `d` is `r0.h1`), a uniform's or a look-up's odd lane its high
+/// half, and a two-lane operation's high lane its own (deqp_varyload_basic33's
+/// `MKVEC.v2i16 r1, r2^.h0, r1^.h1`: the `FMA.v2f16`'s second lane).
+fn pack_lane(pr: &Pairs, n: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Result<Src, MaliError> {
+    let half = match pr.nodes[n as usize] {
+        P::Leaf(Leaf::Half { k, h, swz: s @ (Swz::H00 | Swz::H11) }) => half_swz(lv, k, h, s),
+        P::Leaf(Leaf::Uniform { swz: Swz::H11, .. }) => Swz::H11,
+        P::Leaf(Leaf::TexLane(_, c)) if c % 2 == 1 => Swz::H11,
+        P::Leaf(Leaf::Part { h: 1, .. }) => Swz::H11,
+        _ => Swz::H00,
+    };
+    Ok(operand(pr, n, lv, val)?.swz(half))
+}
+
 /// The two sources of [`Leaf::Lane`]'s `MKVEC.v2i16`: node `x`'s lane (a
 /// uniform's component its own half, any other node its low half) and the
 /// constant's half, the constant first when `first`.
@@ -23216,12 +23223,7 @@ fn op(
              * `MKVEC.v2i16 r1, r1^.h0, r3^.h0`, then `FMA.v2f16 r1, r1^,
              * ..`) */
             P::Leaf(Leaf::Pack { x: u, y: w }) if val[*y as usize].is_none() => {
-                /* a half of an operation of two lanes, its own half */
-                let half = |n: u8| match pr.nodes[n as usize] {
-                    P::Leaf(Leaf::Part { h: 1, .. }) => Swz::H11,
-                    _ => Swz::H00,
-                };
-                let s = [operand(pr, u, lv, val)?.swz(half(u)), operand(pr, w, lv, val)?.swz(half(w))];
+                let s = [pack_lane(pr, u, lv, val)?, pack_lane(pr, w, lv, val)?];
                 val[*y as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)?));
             }
             _ => {}
