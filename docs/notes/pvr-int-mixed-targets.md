@@ -100,15 +100,17 @@ it is exactly one of the values above (an integer one with its mask bits
 
 ### 2.2 The mixed key: bit layout
 
-| bits | [26:31] | [25] | [20:24] | [15:19] | [10:14] | [0:9] |
-|---|---|---|---|---|---|---|
-| holds | 0 | 1 (tag) | slot 2 | slot 1 | slot 0 | 0 |
+| bits | [31] | [26:30] | [25] | [20:24] | [15:19] | [10:14] | [0:9] |
+|---|---|---|---|---|---|---|---|
+| holds | 0 | slot 3 | 1 (tag) | slot 2 | slot 1 | slot 0 | 0 |
 
 - [0:9]: zero.
 - [10:14], [15:19], [20:24]: draw buffer 0, 1, 2, a 5-bit **slot code**
   each (slot `i` at `10 + 5 * i`).
 - [25]: the tag, set (`SHC_BLEND_KEY_MIXED_TAG`).
-- [26:31]: zero.
+- [26:30]: draw buffer 3's slot code (`shc_mixed_slot_shift(3)`), zero for
+  a list of two or three. Added by plan #325 item mrt4-key; see section 2.6.
+- [31]: zero.
 
 Slot code, from the per-target key `t`:
 
@@ -131,10 +133,11 @@ A mixed key is **canonical**: the decoder accepts a key only when the
 constructor would build it from the list it decodes to. The conditions
 (all of them):
 
-1. [0:9] and [26:31] are zero and [25] is set;
+1. [0:9] and [31] are zero and [25] is set;
 2. every slot decodes (no invalid or reserved code), and the slots that are
    present are dense from slot 0 (no `0x00` before a non-zero code);
-3. two or three slots are present;
+3. two, three or four slots are present (four only within the pixel's
+   four output registers, section 2.6);
 4. at least one is an integer layout, and they are not all the **same**
    integer layout (one layout everywhere keeps today's
    `shc_blend_key_int_rt` key, section 2.4);
@@ -178,7 +181,7 @@ differs from a mixed key in a bit the mixed key fixes:
   mixed key has [5:9] zero. Its [10:25] are zero too, so its bit 25 is
   clear.
 - **`SHC_BLEND_KEY_SRGB_ENCODED`** (`0xA000_0000`, `mod.rs:164`): bit 25
-  clear, [29:31] set. A mixed key has bit 25 set and [26:31] zero.
+  clear, [29:31] set. A mixed key has bit 25 set (and [31] zero).
 - **0** (no variant): bit 25 clear.
 
 The V3D, GC7000 and Mali build no blend key at all (`fixed_function_blend`,
@@ -260,7 +263,28 @@ goes through the items above. `const fn` because the GL core's tests
 and the back end compare constants; the bodies need only loops and
 matches.
 
-### 2.6 Four draw buffers: the mixed key past three targets (RC14; key built, draw not wired)
+### 2.6 Four draw buffers: the mixed key past three targets (RC14)
+
+**As built (plan #325 item mrt4-key).** The fourth slot went into the
+32-bit key at [26:30] rather than into the 64-bit multi key designed
+below. The objection below, that "[26:31] must stay zero for the tag
+argument", does not hold. Section 2.3 tells a mixed key apart by [0:9]
+clear and bit 25 set. A blend key's [0:4] is a blend factor (never 0), an
+integer target's [5:6] is its channel count (never 0), and
+`SHC_BLEND_KEY_SRGB_ENCODED` has bit 25 clear. Nothing reads [26:31] of a
+mixed key: the compiler takes a mixed key before it decodes a blend
+(`chain::build_fragment_for`), and the back end, the GL core's variant
+cache and the online cache compare whole keys. `tests/mixed_key_no_collision.rs`
+and the bit-flip sweep of `tests/pvr_mixed_key_spec.rs` pin this. The key
+therefore stays a `u32`: no `blend_key_hi`, no `u64` `blend_variant` and no
+ABI change. `SHC_MIXED_MAX_TARGETS` is 4, and a three-target key keeps its
+value. A four-target list has a layout, and so a key, within the pixel's
+four output registers and, since the budget lift (plan #325 item
+mrt4-budget-lift, inv-mrt4-budget step 4), past them: its last one, two or
+three targets spill to tile buffers (section 2.6.3). The 64-bit multi key below
+stays the design for blended or masked draws of several targets
+(`docs/notes/pvr-blend-multi.md`). Host test: `tests/es3_pvr_mrt4_mixed.rs`.
+The text below is the earlier design, kept for that half.
 
 State on the integration tip: the 64-bit multi key and its decoder exist
 (`shc_blend_key_multi`, `shc_blend_key_multi_slots`, `src/target_key.rs:325,347`,
@@ -360,21 +384,22 @@ hole (`(1, 1, 1, 1)` is the only list of four that fits; checked by
 enumerating dword counts 1, 2 and 4). The dword count is `ShcIntRt::dwords`
 (`src/shaderc/mod.rs:253-256`) or 2 for RGBA16F:
 
-| one dword (fits) | two or four dwords (does not fit four targets, `REFUSE_FOUR_REGISTERS`) |
+| one dword (fits) | two or four dwords (four targets do not fit: the last ones spill since the budget lift, below) |
 |---|---|
 | RGBA8 (`0x10`), R16F (`0x18`), R32F (`0x1C`) | RGBA16F (`0x14`, 2) |
 | R8, R16, R32 UI/I | RG32UI/I (2), RGBA16UI/I (2) |
 | RG8, RG16 UI/I | RGBA32UI/I (4) |
 | RGBA8UI/I, RGB10_A2UI | |
 
-Over budget is **GL_FRAMEBUFFER_UNSUPPORTED** at
+Over budget, unless the list spills (one integer layout, or a mix since the
+budget lift below), is **GL_FRAMEBUFFER_UNSUPPORTED** at
 glCheckFramebufferStatus, not a short draw: `pvr_output_budget_ok`
 (`src/gl/framebuffer.rs`, `gpu-powervr` builds), called from the completeness
 check. It applies only where `backend::draw_targets()` is 4 and the list
 reaches the fourth slot; up to three draw buffers keep the back end's own
 answers. A draw or clear into such a framebuffer is refused as an incomplete
 framebuffer (GL_INVALID_FRAMEBUFFER_OPERATION, no kick). The tests:
-`tests/es3_mrt4_spill_pvr.rs` (over-budget colour sets give
+`tests/es3_mrt4_spill_pvr.rs` (over-budget colour sets that are no mix give
 GL_FRAMEBUFFER_UNSUPPORTED; its pins assert the refusal through
 `assert_refused_over_budget`) and `tests/es3_mrt4_budget_pvr.rs` (the fifteen
 `OVER` rows against `register_layout`). Four attachments of ONE integer
@@ -394,15 +419,72 @@ item `budget-db` of plan #368 was still in review when this was written, and
 four-attachment framebuffer, so the counting rule above is the code's, not a
 pinned one.
 
-**Spilling is not implemented** for any layout but the one-integer-layout
-case above: the back end's end-of-tile emit stops at the first target past
-register 3 (`eot4_tb2` / `eot4_tb3` are picked by `mrt_layout::layout` but
-the emit does not write every spilled target). The over-budget answer is
-therefore UNSUPPORTED, and tile buffers would lift it (section 7). The
-back end's refusal order for a mixed key is unchanged
-(`src/pvr/target_keys.rs:42-70`): GL_NONE gap, sRGB, the target count
-(this check goes away for four targets), the per-target key, the four
-registers. See also `docs/notes/pvr-mrt4-budget.md`.
+**The budget lift (plan #325 item mrt4-budget-lift, inv-mrt4-budget step
+4).** A four-target **mix** past the registers is no longer
+GL_FRAMEBUFFER_UNSUPPORTED: it spills, as lists of two and three already
+did. The pieces:
+
+- **The key** (`src/target_key.rs`): `spill_has_program` admits four
+  targets with the last one, two or three spilled (`eot4_tb`, `eot4_tb2`,
+  `eot4_tb3`, all captured), so `shc_mixed_layout` gives such a list a
+  layout and `shc_blend_key_mixed` a key. The key itself is unchanged: the
+  spilled slots follow from the per-target list by section 3's walk, and
+  `ShcMixedLayout::spilled_slots(n)` / `is_spilled(n, i)` name them (the
+  last `spilled` of the `n`). Nothing new is encoded, so every existing
+  key, record and fixture keeps its value.
+- **Completeness** (`src/gl/framebuffer.rs` `pvr_output_budget_ok`): a
+  four-target list that `mrt_layout::register_layout` refuses is still
+  complete when it is one integer layout (as before) or a dense mix with a
+  mixed key (`pvr_mix_spills`: every written slot has a per-target key,
+  `gles_surf_mixed_target_key`, and `shc_blend_key_mixed` of the four is
+  `Some`). Still GL_FRAMEBUFFER_UNSUPPORTED: four of ONE float class
+  (four RGBA16F: no mixed key, and the per-class program does not spill two
+  targets), a list with a format no per-target key carries (RGBA32F,
+  RG32F, R11F_G11F_B10F beside others), and a GL_NONE gap before the
+  fourth written slot.
+- **The back end** (`src/pvr/backend.rs`, `src/pvr/target_keys.rs`): no
+  new emit code. `draw_target_keys` / `draw_mixed_key` now give the list
+  its key, `int_targets_drawn` accepts the draw under a record whose
+  `num_outputs` and `num_tile_buffers` are the layout's, the program
+  stores the spilled targets (`chain::target_layout`, item
+  mrt4-mix-backend), and the end-of-tile emit reads them back from tile
+  buffers 0.. through the four-target program (`frame_spills_per_target`,
+  `spill_emit_program`, item mrt4-mix-backend). Each spilled target's PBE
+  state has `source_pos` 0 and its own `mrt_index`.
+- **A clear of a spilled target is refused by name**
+  (`target_keys::REFUSE_SPILLED_CLEAR`, `backend.rs`
+  `spilled_clear_refused`): a glClear or glClearBuffer (alone, or pending
+  and fused into the next draw) that writes a channel of a slot the
+  four-target mix spills. The clear programs write output registers, and
+  the end-of-tile program stores a spilled target from its tile buffer,
+  which no clear fills, so the clear would store stale tile-buffer
+  contents. The pending clear is not recorded and the flush raises
+  GL_INVALID_OPERATION; nothing is kicked. A clear of a target in the
+  registers is drawn: its frame runs no program that fills a tile buffer,
+  so the end-of-tile emit stops before the spilled targets and they are
+  not stored (they keep their pixels; the log line "needs output register
+  N of 4: not emitted" names it once).
+
+Host tests: `tests/es3_mrt4_spill_pvr.rs`
+(`four_target_mixes_past_the_registers_are_drawn_spilled`,
+`a_clear_of_a_spilled_target_is_refused_by_name`),
+`tests/es3_mrt4_formats_pvr.rs` (RG16F and RGB10_A2 at attachment 3,
+`four_wide_target_mixes_past_the_registers_are_drawn`: four 128-bit
+targets of two integer layouts, RGBA32UI before RGBA8, RGBA16F and R32I),
+`tests/es3_mrt4_budget_pvr.rs` (`lifted_mixes_are_drawn_spilled`,
+`lifted_mixes_clear_only_the_targets_in_the_registers`: the eleven OVER
+mixes) and `tests/es3_pvr_mrt4_mixed.rs` (the program compiled under the
+key stores what the per-target list does). Host dEQP-GLES3
+`fragment_out` on the PowerVR: GL_INVALID_FRAMEBUFFER_OPERATION 22 -> 0
+(HOST-ONLY).
+
+Left open (not in the lift): the frame's load does not fill a tile
+buffer, so a draw that does not cover every pixel of a spilled target
+stores the tile buffer's stale contents for the uncovered ones; this holds
+for the two- and three-target spills too. A clear of a spilled target of
+two or three targets is not refused either: `record_slot_clear_quad`
+leaves it uncleared with the log line "no output registers for it, not
+cleared". See also `docs/notes/pvr-mrt4-budget.md`.
 
 #### 2.6.4 Consumers that must change
 
