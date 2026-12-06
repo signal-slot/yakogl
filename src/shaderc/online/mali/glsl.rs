@@ -1462,9 +1462,38 @@ impl Tree<'_, '_, '_> {
         }
     }
 
+    /// The operations of an integer reduction at `v` (`iadd` or `imul` of
+    /// GLSL's `ir_binop_add` or `ir_binop_mul`, opt_rebalance_tree.cpp
+    /// :166-183): `v` and its single-use operands of the same operation
+    /// and width, as [`Tree::chain`] counts a float one.
+    fn int_chain(&self, v: ValueId, op: AluOp, depth: usize) -> usize {
+        let Some(IrOp::Alu(a, s)) = self.op(v) else { return 0 };
+        if a != op || self.m.origin_of(v) != Some(Origin::Plain) || depth > MAX_TREE {
+            return 0;
+        }
+        1 + s[..2]
+            .iter()
+            .filter(|c| self.inline(c.val) && self.width(c.val) == self.width(v))
+            .map(|c| self.int_chain(c.val, op, depth + 1))
+            .sum::<usize>()
+    }
+
     /// `do_rebalance_tree` over the stage.
     fn rebalance(&mut self) -> Result<(), MaliError> {
         let n = self.instrs.len();
+        /* the shader NIR's entry: GLSL rebalances an integer reduction as
+         * a float one (opt_rebalance_tree.cpp:166-183), which [`Tree::dsw`]
+         * does not build: three or more operations of one are refused */
+        if !self.fold {
+            for i in 0..n {
+                let v = ValueId(i as u32);
+                if let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
+                    if self.int_chain(v, op, 0) >= 3 {
+                        return Err(MaliError::Rebalance);
+                    }
+                }
+            }
+        }
         for i in 0..n {
             let v = ValueId(i as u32);
             if !matches!(self.op(v), Some(IrOp::Alu(..))) || self.inline(v) || self.invariant(v) {
