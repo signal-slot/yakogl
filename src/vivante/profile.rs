@@ -69,6 +69,18 @@ pub struct ChipProfile {
     /// different uniforms (Mesa `etnaviv_screen.c:893-894`). Our compiler
     /// obeys the stricter rule everywhere, which stays valid where it is set.
     pub no_oneconst_limit: bool,
+    /// The core reads a float literal encoded in an instruction source (an
+    /// f20 immediate, `shaderc::online::vivante::build::Src::imm_f32`) right
+    /// in every lane. A MEASURED BEHAVIOUR, not a hardware database bit: no
+    /// row names it. On the STM32MP257F's core about half the threads read
+    /// the payload in lane z with bits 8-10 set (0.5 as 0.9375, 1.0 as
+    /// 1.875, 8.0 as 15.0), which reproduces gl_test case 189 to the byte;
+    /// docs/notes/stm32mp257f-dk-p9.md, "Cause of the DK-only failures"
+    /// (a source study, not yet confirmed by a board run). Where it is false
+    /// the online compiler reads every float literal from the constant file
+    /// instead (`select::SelectOptions`); the integer immediates are not
+    /// changed by it.
+    pub reads_lane_z_literals: bool,
 
     /* The bits below are in the rows and Mesa maps none of them (no
      * ETNA_FEATURE in etna_hwdb.c); nothing here reads them. They are kept
@@ -119,6 +131,7 @@ pub const GC7000UL_IMX8MP: ChipProfile = ChipProfile {
     non_power_of_two: true,           // :19036
     wideline_triangle_emu: false,     // :19297
     no_oneconst_limit: false,         // :19246
+    reads_lane_z_literals: true,      // measured: the board's runs read f20 literals right
     no_index_const_on_a0: false,      // :19245
     movai_movar_dirty_data_fix: true, // :19645
     texld_u_fix: false,               // :19272
@@ -154,6 +167,7 @@ pub const GCNANOULTRA31_VIP2_ST: ChipProfile = ChipProfile {
     non_power_of_two: true,            // :4921
     wideline_triangle_emu: true,       // :5182
     no_oneconst_limit: true,           // :5131
+    reads_lane_z_literals: false,      // measured: the lane-z literal fault (stm32mp257f-dk-p9.md), no board run yet
     no_index_const_on_a0: true,        // :5130
     movai_movar_dirty_data_fix: false, // :5553
     texld_u_fix: true,                 // :5157
