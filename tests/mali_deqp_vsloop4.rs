@@ -45,6 +45,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_deqp_vsloop4
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 

@@ -51,6 +51,8 @@
 //!
 //! Not in a `report-es2` build: cube/array depth and glBlitFramebuffer are
 //! ES 3.0 only.
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 

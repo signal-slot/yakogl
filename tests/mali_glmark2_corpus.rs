@@ -31,6 +31,8 @@
 //! is refused now, a refusal whose message changed, or a corpus that does not
 //! match the fixture's lines. A refusal that became `ok` passes and is
 //! printed; the second command above rewrites the fixture.
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 use core::ffi::c_char;
 use std::collections::BTreeMap;

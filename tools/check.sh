@@ -3033,10 +3033,12 @@ step "test    $MALI_CONFIG (--lib, every test but the mali:: ones, failures as t
 # Every integration test target of tests/ in the Mali feature set and in its
 # report-es2 twin, as the V3D's row: a tests/ file that holds code in these
 # sets runs with no row of its own, and the tests of the other back ends'
-# files that the Mali builds run on it too (issue #11376). The rows below
-# that name files stay: they say what each group pins, and their binaries
-# are these rows' (built once). A file that needs one more feature
-# (`msaa-fbo`) is not reached here and keeps its own row. The
+# files that the Mali builds run on it too (issue #11376). The rows the Mali
+# test files declare (one per file and feature set) stay: each says which
+# file failed and is what a change of the file alone reaches, and their
+# binaries are these rows' (built once). They are not in the --local set:
+# these two rows run the same tests there. A file that needs one more
+# feature (`msaa-fbo`) is not reached here and keeps its own row. The
 # tests/mali_deqp_*.rs files #[ignore] the references the compiler still
 # refuses and pin the refusal text in one test of each file, so these rows
 # compare failures, not the ignored count (tests_as_declared wants none
@@ -3057,106 +3059,12 @@ mali_route_measure() {
   printf '%s\n' "$out" | cut -f2 | LC_ALL=C sort | uniq -c
 }
 step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" mali_route_measure
-# The GL-on-mock pins of the NanoPC-T6 dEQP-GLES2 fixes: each draws through the
-# GL core on the Mali mock (feature sets are those of each file's header).
-# mali_zs_sharing and the second mali_vcube_magswitch run need `report-es2`:
-# without it their ES 2.0 cases are compiled out.
-step "test    $MALI_CONFIG (tests/mali_{blend_states,draw_oom,fragment_random,cube_samplers,rgb565_stencil,cube_complete,attr_gap,attr_active,vcube_magswitch}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_blend_states --test mali_draw_oom --test mali_fragment_random \
-    --test mali_cube_samplers --test mali_rgb565_stencil --test mali_cube_complete \
-    --test mali_attr_gap --test mali_attr_active --test mali_vcube_magswitch
-# Plan #377's dEQP-GLES2 compile-refusal families, and plan #402's vsconst and
-# mixprec3: each tests/mali_deqp_<family>.rs compiles the shader pairs of its
-# Mesa 26.2.1 references
-# (tools/mali/testdata/deqp_<family>_*) and byte-compares the program with their
-# expect.json through tests/mali_ref; a reference the compiler still refuses is
-# #[ignore]d and one test of the file pins its exact refusal text. The files
-# therefore run as-is, not through tests_as_declared (which wants no ignored
-# test); tests/mali_ref_selftest.rs is that shared module's own test.
-step "test    $MALI_CONFIG (tests/mali_deqp_{intval,varylink,constop,unitype,uniarray,mixprec,colourpair,loops,misc,vsconst,mixprec3}.rs, mali_deqp_{vsunif,vsloop,fsunif,vsuniarr,fsint,fsint2,vsloop2,fsunif2,varyload,vsmix}.rs, mali_ref_selftest.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_deqp_intval --test mali_deqp_varylink --test mali_deqp_constop \
-    --test mali_deqp_unitype --test mali_deqp_uniarray --test mali_deqp_mixprec \
-    --test mali_deqp_colourpair --test mali_deqp_loops --test mali_deqp_misc \
-    --test mali_deqp_vsconst --test mali_deqp_mixprec3 \
-    --test mali_deqp_vsunif --test mali_deqp_vsloop --test mali_deqp_fsunif \
-    --test mali_deqp_vsuniarr --test mali_deqp_fsint --test mali_deqp_fsint2 \
-    --test mali_deqp_vsloop2 --test mali_deqp_fsunif2 --test mali_deqp_varyload \
-    --test mali_deqp_vsmix \
-    --test mali_ref_selftest
-# The other mali_deqp_* files, byte-compare pins of the later families and
-# defect fixes (plans #377 onward), run as-is like the step above, in three parts
-# so each line stays readable: with the step above, every tests/mali_deqp_*.rs.
-step "test    $MALI_CONFIG (tests/mali_deqp_{arith,audit,boolpix,cfold2,constprod,constrnd,ctrlflow,defects,fclane,fclane2,fmaloc,fsint,fsint2,fsunif,fsunif2,fsunif3,fsunif4,gaps,idxloc,intrnd,intval3,intval4,intval5,irindex,irindex2,irindex3,irindex4,missing}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_deqp_arith --test mali_deqp_audit --test mali_deqp_boolpix \
-    --test mali_deqp_cfold2 --test mali_deqp_constprod --test mali_deqp_constrnd \
-    --test mali_deqp_ctrlflow --test mali_deqp_defects --test mali_deqp_fclane \
-    --test mali_deqp_fclane2 --test mali_deqp_fmaloc --test mali_deqp_fsint \
-    --test mali_deqp_fsint2 --test mali_deqp_fsunif --test mali_deqp_fsunif2 \
-    --test mali_deqp_fsunif3 --test mali_deqp_fsunif4 --test mali_deqp_gaps \
-    --test mali_deqp_idxloc \
-    --test mali_deqp_intrnd --test mali_deqp_intval3 --test mali_deqp_intval4 \
-    --test mali_deqp_intval5 --test mali_deqp_irindex --test mali_deqp_irindex2 \
-    --test mali_deqp_irindex3 --test mali_deqp_irindex4 --test mali_deqp_missing
-step "test    $MALI_CONFIG (tests/mali_deqp_{loops2,loops3,loops4,misc2,misc3,mixcol,mixprec2,mixprec3,mixprec4,negzero,nonfin,opform,posvary,structmember,texmisc,unif2,unifmp,varylink2,varyload,vs16ref,vsconst,vsloop,vsloop2,vsloop3,vsmix,vsuarr,vsuniarr,vsuniarr2,vsunif}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_deqp_loops2 --test mali_deqp_loops3 --test mali_deqp_loops4 \
-    --test mali_deqp_misc2 --test mali_deqp_misc3 --test mali_deqp_mixcol \
-    --test mali_deqp_mixprec2 --test mali_deqp_mixprec3 --test mali_deqp_mixprec4 \
-    --test mali_deqp_negzero --test mali_deqp_nonfin --test mali_deqp_opform --test mali_deqp_posvary --test mali_deqp_structmember \
-    --test mali_deqp_texmisc --test mali_deqp_unif2 --test mali_deqp_unifmp \
-    --test mali_deqp_varylink2 --test mali_deqp_varyload --test mali_deqp_vs16ref \
-    --test mali_deqp_vsconst --test mali_deqp_vsloop --test mali_deqp_vsloop2 \
-    --test mali_deqp_vsloop3 \
-    --test mali_deqp_vsmix --test mali_deqp_vsuarr --test mali_deqp_vsuniarr \
-    --test mali_deqp_vsuniarr2 --test mali_deqp_vsunif
-# The third part (plan #377's check rows): the residue and later family pins
-# the two steps above do not list, same feature set and form. Then the glmark2
-# compile corpus (tests/mali_glmark2_corpus.rs, its verdicts fixture
-# tests/fixtures/mali_glmark2_verdicts.txt) with the feature set of its header.
-step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsintres,fsunif4,fsunif5,highpfs,irdef,irindex4,kfold,mixprec5,mixres,newtext,posvaryres,t3gap,t4gap,texcoord,texmiscres,varydup,varyload2,varyres,vsconst2,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_deqp_arithres --test mali_deqp_cfdead --test mali_deqp_constres \
-    --test mali_deqp_ctrlres --test mali_deqp_fclres --test mali_deqp_fmares \
-    --test mali_deqp_fsintres --test mali_deqp_fsunif4 --test mali_deqp_fsunif5 \
-    --test mali_deqp_highpfs \
-    --test mali_deqp_irdef --test mali_deqp_irindex4 --test mali_deqp_kfold \
-    --test mali_deqp_mixprec5 --test mali_deqp_mixres --test mali_deqp_newtext \
-    --test mali_deqp_posvaryres --test mali_deqp_t3gap --test mali_deqp_t4gap \
-    --test mali_deqp_texcoord --test mali_deqp_texmiscres --test mali_deqp_varydup \
-    --test mali_deqp_varyres --test mali_deqp_vsconst2 --test mali_deqp_vscprod \
-    --test mali_deqp_varyload2 --test mali_deqp_vsloop3 --test mali_deqp_vsloop4 \
-    --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
-# The fourth part (plan #377's check-rows-now): the family pins that came
-# after the three steps above, same feature set (each file's header) and form.
-# With it every tests/mali_deqp_*.rs has a row.
-step "test    $MALI_CONFIG (tests/mali_deqp_{algrewrite,ar4dyn,constfdot,fcf2c,fcr4,fr6u,fsunires,intvalvs,irx,tc5,uniarr_dyn,vlx}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_deqp_algrewrite --test mali_deqp_ar4dyn --test mali_deqp_constfdot \
-    --test mali_deqp_fcf2c --test mali_deqp_fcr4 --test mali_deqp_fr6u \
-    --test mali_deqp_fsunires --test mali_deqp_intvalvs --test mali_deqp_irx \
-    --test mali_deqp_tc5 --test mali_deqp_uniarr_dyn --test mali_deqp_vlx
-# The fifth part (plan #387's checksh-mali-row): the residue and train pins
-# added after the fourth part, same feature set (each file's header) and form;
-# tools/mali/run-deqp-tests.sh --list names the same files. With it every
-# tests/mali_deqp_*.rs has a row again.
-step "test    $MALI_CONFIG (tests/mali_deqp_{fmares2,fsarx,fsint3,fsopform,fsunif6,fsunif7,intval_uniapi,irvalues,loopvs,mixprec6,mpunif,precmix,vrinflow,vsconst3}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_deqp_fmares2 --test mali_deqp_fsarx --test mali_deqp_fsint3 \
-    --test mali_deqp_fsopform --test mali_deqp_fsunif6 --test mali_deqp_fsunif7 \
-    --test mali_deqp_intval_uniapi --test mali_deqp_irvalues --test mali_deqp_loopvs \
-    --test mali_deqp_mixprec6 --test mali_deqp_mpunif --test mali_deqp_precmix \
-    --test mali_deqp_vrinflow --test mali_deqp_vsconst3
-step "test    $MALI_CONFIG (tests/mali_glmark2_corpus.rs)" \
-  cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_glmark2_corpus
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
-# tests/mali_corpus_diff.rs, checks itself on committed references; then the
-# tool's self-test without Mesa or the CTS: the pairing of single shaders and
-# their partners, the dEQP and glmark2 inputs, the verdicts and the summary,
-# and the tool as a command on four committed programs (it runs the Rust test
-# on them); 9 planned tests.
+# tests/mali_corpus_diff.rs, checks itself on committed references (its row
+# is in its header); this is the tool's self-test without Mesa or the CTS:
+# the pairing of single shaders and their partners, the dEQP and glmark2
+# inputs, the verdicts and the summary, and the tool as a command on four
+# committed programs (it runs the Rust test on them); 9 planned tests.
 mali_corpus_diff_selftest() {
   local out
   out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_corpus_diff.py 2>&1) ||
@@ -3164,119 +3072,7 @@ mali_corpus_diff_selftest() {
   printf '%s\n' "$out" | tail -4
   printf '%s\n' "$out" | grep -q '^Ran 9 tests in ' || { echo "corpus_diff: not the 9 planned tests"; return 1; }
 }
-step "test    $MALI_CONFIG (tests/mali_corpus_diff.rs)" \
-  cargo_test --no-default-features --features "$MALI_CONFIG" --test mali_corpus_diff
 step "run     mali corpus_diff self-test (four committed programs, no Mesa)" mali_corpus_diff_selftest
-# Plan #367's glmark2 compile pins: each file compiles reductions of glmark2's
-# shader shapes (Mesa 26.2.1 references where the record has one) and pins the
-# program or the refusal. Feature sets are those of each file's header.
-step "test    $MALI_CONFIG (tests/mali_{arith_const,fs_arith,fau_page,tex_swizzle}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_arith_const --test mali_fs_arith --test mali_fau_page --test mali_tex_swizzle
-step "test    $MALI_CONFIG,report-es2 (tests/mali_zs_sharing.rs, mali_vcube_magswitch.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
-    --test mali_zs_sharing --test mali_vcube_magswitch
-# Plan #373's later GL-on-mock pins (check-rows2): the plain build, then the
-# `report-es2` build the board's dEQP-GLES2 library is. mali_api_stub keeps its
-# #[ignore]s (the cargo test row passes them as ignored, not run).
-step "test    $MALI_CONFIG (tests/mali_{vcube_lod,draw_inval,draw_inval_rest,api_stub,blend_words,fragment_random_cases,zs_fidelity,recreate_colour,rebind_stencil_gl}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_vcube_lod --test mali_draw_inval --test mali_draw_inval_rest \
-    --test mali_api_stub --test mali_blend_words --test mali_fragment_random_cases \
-    --test mali_zs_fidelity --test mali_recreate_colour --test mali_rebind_stencil_gl
-step "test    $MALI_CONFIG,report-es2 (tests/mali_{zs_words,blend_words_es2,blend_states_es2,cube_samplers_es2,fragment_random_es2,draw_oom_es2,rgb565_stencil_es2,draw_inval_es2}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
-    --test mali_zs_words --test mali_blend_words_es2 --test mali_blend_states_es2 \
-    --test mali_cube_samplers_es2 --test mali_fragment_random_es2 --test mali_draw_oom_es2 \
-    --test mali_rgb565_stencil_es2 --test mali_draw_inval_es2
-# Plan #395's coverage rows (gate-coverage-audit, cov-run-mali, cov-run-other):
-# the Mali test files that no row above named. Their crate-level cfg needs
-# `gpu-mali`, which no whole-suite row builds, so they ran nowhere. Feature
-# sets are those of each file's header. First the compiler pins (a shader
-# pair compiled, the program or the refusal pinned), then the mali_deqp_*
-# files the three steps above do not name (they run as-is, like those), the
-# GL-on-mock pins, the glmark2 scene pins through the GL core, and the ES 3.0
-# depth/stencil blit and depth image pins. They are CI's rows, not part of
-# the --local set (`local` is not repeated). Not here, because the row would
-# be red or prove nothing at f1e5a2b06: mali_locals (its row is below now)
-# and mali_deqp_{newtext,texmiscres,vsconst2} (refusals_pinned fails, the pin
-# is older than the compiler), mali_glmark2_program_switch (its build warns, and
-# a test row fails on a warning) and mali_glmark2_corpus (it skips without the
-# generated corpus; the glmark2 corpus row is its place).
-scope mali
-step "test    $MALI_CONFIG (tests/mali_{bool_and,const_fold,const_rcp16,effect2d_tex,fragcoord16,fs_operand,fs_refract,ideas,int_loops,int_value_ideas,link_varying_offsets,mploop,nonfinite_const,tex_dependent,tex_multi,tex_vertex,texcoord2,texcoord_425b,texcoord_lane,varying_load,vs_arith,vs_cube_edge,vs_fma,vs_tex2d_cube}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_bool_and --test mali_const_fold --test mali_const_rcp16 \
-    --test mali_effect2d_tex --test mali_fragcoord16 --test mali_fs_operand \
-    --test mali_fs_refract --test mali_ideas --test mali_int_loops \
-    --test mali_int_value_ideas --test mali_link_varying_offsets --test mali_mploop \
-    --test mali_nonfinite_const --test mali_tex_dependent --test mali_tex_multi \
-    --test mali_tex_vertex --test mali_texcoord2 --test mali_texcoord_425b \
-    --test mali_texcoord_lane --test mali_varying_load --test mali_vs_arith \
-    --test mali_vs_cube_edge --test mali_vs_fma --test mali_vs_tex2d_cube
-step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsintres,fsunif4,fsunif5,highpfs,irdef,irindex4,kfold,mixprec5,mixres,posvaryres,t3gap,t4gap,texcoord,varydup,varyload2,varyres,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_deqp_arithres --test mali_deqp_cfdead --test mali_deqp_constres \
-    --test mali_deqp_ctrlres --test mali_deqp_fclres --test mali_deqp_fmares \
-    --test mali_deqp_fsintres --test mali_deqp_fsunif4 --test mali_deqp_fsunif5 \
-    --test mali_deqp_highpfs \
-    --test mali_deqp_irdef --test mali_deqp_irindex4 --test mali_deqp_kfold \
-    --test mali_deqp_mixprec5 --test mali_deqp_mixres --test mali_deqp_posvaryres \
-    --test mali_deqp_t3gap --test mali_deqp_t4gap --test mali_deqp_texcoord \
-    --test mali_deqp_varydup --test mali_deqp_varyres --test mali_deqp_vscprod \
-    --test mali_deqp_varyload2 --test mali_deqp_vsloop3 --test mali_deqp_vsloop4 \
-    --test mali_deqp_vsuniarr3 --test mali_deqp_vsunif3
-step "test    $MALI_CONFIG (tests/mali_{3d_levels,attr_inactive_loc,attr_records_gl,bool_uniform,depth_in_place,depth_texture,depthonly_gl,depthtex_gl,npot_mip_gl,shadow_pass,vs_cube_edge_gl,vs_tex2d_cube_gl,vsmin_compile}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_3d_levels --test mali_attr_inactive_loc --test mali_attr_records_gl \
-    --test mali_bool_uniform --test mali_depth_in_place --test mali_depth_texture \
-    --test mali_depthonly_gl --test mali_depthtex_gl --test mali_npot_mip_gl \
-    --test mali_shadow_pass --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl \
-    --test mali_vsmin_compile
-step "test    $MALI_CONFIG (tests/mali_glmark2_{attribs,buffer_draw,bump_draw,cfl_draw,clear_draw,client_arrays,depth_cull,effect2d_kernel,fbo_depth_rb,index_draw,many_draws,pingpong_blur,pot_mipmap,readpixels,refused_program,rtt_draw,scene_churn,scene_draw,shading_draw,startup_queries,tex_upload,texture_filters,two_unit_draw,uniforms,vertex_texture}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_glmark2_attribs --test mali_glmark2_buffer_draw --test mali_glmark2_bump_draw \
-    --test mali_glmark2_cfl_draw --test mali_glmark2_clear_draw --test mali_glmark2_client_arrays \
-    --test mali_glmark2_depth_cull --test mali_glmark2_effect2d_kernel --test mali_glmark2_fbo_depth_rb \
-    --test mali_glmark2_index_draw --test mali_glmark2_many_draws --test mali_glmark2_pingpong_blur \
-    --test mali_glmark2_pot_mipmap --test mali_glmark2_readpixels --test mali_glmark2_refused_program \
-    --test mali_glmark2_rtt_draw --test mali_glmark2_scene_churn --test mali_glmark2_scene_draw \
-    --test mali_glmark2_shading_draw --test mali_glmark2_startup_queries --test mali_glmark2_tex_upload \
-    --test mali_glmark2_texture_filters --test mali_glmark2_two_unit_draw --test mali_glmark2_uniforms \
-    --test mali_glmark2_vertex_texture
-step "test    $MALI_CONFIG (tests/mali_glmark2_{desktop_draw,ideas_draw,jellyfish_draw,pulsar_draw,terrain_draw}.rs, tests/mali_sweep_shrink.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_glmark2_desktop_draw --test mali_glmark2_ideas_draw --test mali_glmark2_jellyfish_draw \
-    --test mali_glmark2_pulsar_draw --test mali_glmark2_terrain_draw --test mali_sweep_shrink
-step "test    $MALI_CONFIG (tests/es3_{blit_ds_mali,blit_ds_layers_mali,blit_ds_window_mali,depth_image_switch_mali}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test es3_blit_ds_mali --test es3_blit_ds_layers_mali --test es3_blit_ds_window_mali \
-    --test es3_depth_image_switch_mali
-# The six of them whose header names a second run with `report-es2` (it
-# changes which cases they compile and what they pin), and the five
-# multisample files whose crate-level cfg needs `msaa-fbo`
-# (tests/es3_msaa_mali.rs, above, does not: it runs in the plain build).
-step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,shadow_pass,glmark2_startup_queries,vs_cube_edge_gl,vs_tex2d_cube_gl}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,report-es2" \
-    --test mali_depth_in_place --test mali_depth_texture --test mali_shadow_pass \
-    --test mali_glmark2_startup_queries --test mali_vs_cube_edge_gl --test mali_vs_tex2d_cube_gl
-step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,window,zs}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
-    --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_window --test es3_msaa_mali_zs
-# Plan #367's glmark2 pins that no row above named: the compiler pins of the
-# glmark2 shader shapes (mali_locals among them; its refusal pin passes again),
-# the constant fold of built-ins, the sweep-shrink regression, and the GL-level
-# scene draws of desktop, ideas, jellyfish, pulsar and terrain. Feature set of
-# each file's header (the scene draws are compiled out under report-es2).
-step "test    $MALI_CONFIG (tests/mali_{487d,77c5,constprod_left,fea0,fragcolor_lane,libm_fold,locals,loop_fp16,npot_mip,sweep_shrink,terrain_fs,varying_branch,vec_div}.rs, mali_glmark2_{desktop,ideas,jellyfish,pulsar,terrain}_draw.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_487d --test mali_77c5 --test mali_constprod_left --test mali_fea0 \
-    --test mali_fragcolor_lane --test mali_libm_fold --test mali_locals \
-    --test mali_loop_fp16 --test mali_npot_mip --test mali_sweep_shrink \
-    --test mali_terrain_fs --test mali_varying_branch --test mali_vec_div \
-    --test mali_glmark2_desktop_draw --test mali_glmark2_ideas_draw \
-    --test mali_glmark2_jellyfish_draw --test mali_glmark2_pulsar_draw \
-    --test mali_glmark2_terrain_draw
 # src/mali/genxml/v10.rs and v10_cases.rs are what tools/mali/gen_pack_rs.py
 # makes from the vendored v10.xml, byte for byte (third_party/mesa-26.2.1/UPSTREAM,
 # "Used by"); a failing generator prints nothing and so differs too.

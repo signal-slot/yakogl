@@ -19,6 +19,8 @@
 //! measured on glibc 2.43 (x86-64). Another libm can move them; a count
 //! above its bound means the helper drifted or the host differs (section
 //! 4.3, level 3).
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 
 #[path = "../src/shaderc/online/fmath.rs"]
 mod fmath;

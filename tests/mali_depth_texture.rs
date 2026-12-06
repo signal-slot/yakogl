@@ -24,6 +24,9 @@
 //!
 //! The second line is glmark2-es2's report (the board library's default):
 //! every texture is then GL_OES_depth_texture's unsized GL_DEPTH_COMPONENT.
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
 
