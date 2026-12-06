@@ -804,3 +804,84 @@ impl main {
 }",
     );
 }
+
+/// A compare of mediump values is a 16-bit compare (lower_precision.cpp
+/// :156-169: a bool expression is lowered), its operands' tree at 16 bits
+/// and its bool no `f2f32`; `float(b)` in a lowered tree is `b2f16`
+/// (:801-803), `bool(x)` of a lowered tree `fneu` of a 16-bit zero
+/// (`f162b`, :804-806) and `float()` of that bool outside any tree
+/// `b2f32`.
+#[test]
+fn a_mediump_compare_is_16_bit_and_float_of_it_b2f16() {
+    check_fs(
+        "precision mediump float; varying vec4 v; uniform vec4 u; uniform vec4 c;
+         void main() { gl_FragColor = vec4(float(u.x > c.y * 2.0) + float(u.z > 0.5), float(bool(c.w * 3.0)), 0.0, 1.0) * v; }",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec2)
+    32x2   %1 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+                @store_deref (%0, %1 (0.000000, 1.000000)) (wrmask=xy, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float16_t)
+    16     %3 = load_const (0x4000 = 2.000000)
+                @store_deref (%2, %3 (2.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp float16_t)
+    16     %5 = load_const (0x3800 = 0.500000)
+                @store_deref (%4, %5 (0.500000)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#2 (function_temp float16_t)
+    16     %7 = load_const (0x4200 = 3.000000)
+                @store_deref (%6, %7 (3.000000)) (wrmask=x, access=none)
+    32     %8 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    32     %9 = deref_var &const_temp (function_temp vec2)
+    32x2  %10 = @load_deref (%9) (access=none)
+    16x2  %11 = f2fmp %10
+    16x4  %12 = mov %11.xxxy
+                @store_deref (%8, %12) (wrmask=zw, access=none)
+    32    %13 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    32    %14 = deref_var &c (uniform mediump f16vec4)
+    16x4  %15 = @load_deref (%14) (access=none)
+    16    %16 = mov %15.y
+    32    %17 = deref_var &const_temp#0 (function_temp float16_t)
+    16    %18 = @load_deref (%17) (access=none)
+    16    %19 = fmul %16, %18
+    32    %20 = deref_var &u (uniform mediump f16vec4)
+    16x4  %21 = @load_deref (%20) (access=none)
+    16    %22 = mov %21.x
+    1     %23 = flt %19, %22 // preserve:inf
+    16    %24 = b2f16 %23
+    32    %25 = deref_var &const_temp#1 (function_temp float16_t)
+    16    %26 = @load_deref (%25) (access=none)
+    32    %27 = deref_var &u (uniform mediump f16vec4)
+    16x4  %28 = @load_deref (%27) (access=none)
+    16    %29 = mov %28.z
+    1     %30 = flt %26, %29 // preserve:inf
+    16    %31 = b2f16 %30
+    16    %32 = fadd %24, %31
+    16x4  %33 = mov %32.xxxx
+                @store_deref (%13, %33) (wrmask=x, access=none)
+    32    %34 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    32    %35 = deref_var &c (uniform mediump f16vec4)
+    16x4  %36 = @load_deref (%35) (access=none)
+    16    %37 = mov %36.w
+    32    %38 = deref_var &const_temp#2 (function_temp float16_t)
+    16    %39 = @load_deref (%38) (access=none)
+    16    %40 = fmul %37, %39
+    16    %41 = load_const (0x0000 = 0.000000)
+    1     %42 = fneu %40, %41 (0.000000)
+    16    %43 = b2f16 %42
+    16x4  %44 = mov %43.xxxx
+                @store_deref (%34, %44) (wrmask=y, access=none)
+    32    %45 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %46 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    16x4  %47 = @load_deref (%46) (access=none)
+    32    %48 = deref_var &v (shader_in mediump vec4)
+    32x4  %49 = @load_deref (%48) (access=none)
+    16x4  %50 = f2fmp %49
+    16x4  %51 = fmul %47, %50
+    32x4  %52 = f2f32 %51
+                @store_deref (%45, %52) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
