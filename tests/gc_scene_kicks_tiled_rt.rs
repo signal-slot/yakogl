@@ -40,6 +40,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2,test-knobs --test gc_scene_kicks_tiled_rt -- --nocapture
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs,report-es2 every-declared
 
 #![cfg(all(
     feature = "host-test",

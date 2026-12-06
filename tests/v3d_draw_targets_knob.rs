@@ -12,6 +12,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs --test v3d_draw_targets_knob
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs every-declared
 
 #![cfg(all(feature = "host-test", feature = "gpu-v3d", feature = "test-knobs"))]
 

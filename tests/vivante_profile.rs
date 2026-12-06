@@ -14,6 +14,8 @@
 //! host-test,gpu-vivante --test vivante_profile` (the i.MX8MP's build), and
 //! `--features host-test,vivante-st,shaderc-online` (the STM32MP257F's,
 //! tools/check.sh's `vivante-st` row).
+//!
+//! gate: test host-test,vivante-st,shaderc-online
 
 #![cfg(feature = "gpu-vivante")]
 

@@ -10,6 +10,8 @@
 //!
 //! Run: `cargo test --no-default-features --features host-test,gpu-vivante
 //! --test gc_depth_format_ts_props`.
+//!
+//! gate: test host-test,gpu-vivante every-declared
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante"))]
 

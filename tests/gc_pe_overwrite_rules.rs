@@ -41,6 +41,10 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante --test gc_pe_overwrite_rules
 //! cargo test --no-default-features --features host-test,gpu-vivante --test gc_pe_overwrite_rules -- --ignored
 //! ```
+//!
+//! The gate runs the file plain, not every-declared: its #[ignore]d cases
+//! are the documented differences from etnaviv.
+//! gate: test host-test,gpu-vivante
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante"))]
 

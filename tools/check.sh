@@ -2694,185 +2694,29 @@ knobs_lib_tests() {
 scope vivante
 step "clippy  $KNOBS_CONFIG" cargo clippy --no-default-features --features "$KNOBS_CONFIG" --all-targets
 step "test    $KNOBS_CONFIG (--lib, ${#KNOBS_TESTS[@]} knob tests by name)" knobs_lib_tests "$KNOBS_CONFIG" "${KNOBS_TESTS[@]}"
-# The KICK_DIFF comparison (src/vivante/kick.rs `diff`) and the tiled render
-# targets behind gc_tiled_rt seen through the GL API (tests/gc_tiled_rt.rs)
-# exist only with the knobs, so their test binaries run here; every #[test]
-# of the file must pass (tests_as_declared), so a cfg that stops compiling
-# them turns the row red, not green.
-knobs_file_tests() {
-  local out
-  out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "${2:-$KNOBS_CONFIG}" --test "$1" 2>&1) ||
-    { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; return 1; }
-  printf '%s\n' "$out" | grep -E '^test result'
-  printf '%s\n' "$out" | tests_as_declared "tests/$1.rs"
-}
-tests_row gc_kick_diff
-step "test    $KNOBS_CONFIG (tests/gc_kick_diff.rs, every declared test)" knobs_file_tests gc_kick_diff
-tests_row gc_tiled_rt
-step "test    $KNOBS_CONFIG (tests/gc_tiled_rt.rs, every declared test)" knobs_file_tests gc_tiled_rt
-# The mipmap chain in the open kick behind gc_chain_open_kick
-# (docs/notes/gc-kick-continue.md C5; tests/gc_chain_open_kick.rs) and the
-# knob-on W4/W5 words of gc_tiled_rt against Mesa's golden
-# (tests/gc_tiled_ez_golden.rs): both need test-knobs, so no other row
-# compiles them. Every #[test] of each must pass.
-tests_row gc_chain_open_kick
-step "test    $KNOBS_CONFIG (tests/gc_chain_open_kick.rs, every declared test)" knobs_file_tests gc_chain_open_kick
-tests_row gc_tiled_ez_golden
-step "test    $KNOBS_CONFIG (tests/gc_tiled_ez_golden.rs, every declared test)" knobs_file_tests gc_tiled_ez_golden
-# W10, a single-level shadow sampled directly behind gc_tiled_sample
-# (tests/gc_tiled_sample.rs); glmark2's slow scenes with gc_tiled_rt off and
-# on beside the knob-off ceilings (tests/gc_scene_kicks_tiled.rs, the knobs
-# without report-es2); and the TS-sourced RS resolve run by rs_interp
-# (tests/gc_ts_resolve_interp.rs, no knob). Every #[test] of each must pass.
-tests_row gc_tiled_sample
-step "test    $KNOBS_CONFIG (tests/gc_tiled_sample.rs, every declared test)" knobs_file_tests gc_tiled_sample
-tests_row gc_scene_kicks_tiled
-step "test    $KNOBS_CONFIG (tests/gc_scene_kicks_tiled.rs, every declared test)" knobs_file_tests gc_scene_kicks_tiled
-tests_row gc_ts_resolve_interp
-step "test    host-test,gpu-vivante (tests/gc_ts_resolve_interp.rs, every declared test)" \
-  knobs_file_tests gc_ts_resolve_interp "host-test,gpu-vivante"
-# W12b's TS-aware depth read, bit-exact against the full read over a
-# synthetic depth TS (tests/gc_depth_format_ts.rs) and on seeded random
-# surfaces (tests/gc_depth_format_ts_props.rs), no knob. The whole-suite
-# rows build both; these rows require every #[test] of each to run and pass.
-tests_row gc_depth_format_ts
-step "test    host-test,gpu-vivante (tests/gc_depth_format_ts.rs, every declared test)" \
-  knobs_file_tests gc_depth_format_ts "host-test,gpu-vivante"
-tests_row gc_depth_format_ts_props
-step "test    host-test,gpu-vivante (tests/gc_depth_format_ts_props.rs, every declared test)" \
-  knobs_file_tests gc_depth_format_ts_props "host-test,gpu-vivante"
-# W11, the tiled mip chain behind gc_tiled_chain (tests/gc_tiled_chain_wire.rs:
-# terrain's copy backs with gc_tiled_rt, gc_tiled_sample, C5 and the chain
-# on, and the knob-off counts). Needs test-knobs, so no other row compiles
-# it. Every #[test] must pass.
-tests_row gc_tiled_chain_wire
-step "test    $KNOBS_CONFIG (tests/gc_tiled_chain_wire.rs, every declared test)" knobs_file_tests gc_tiled_chain_wire
-# Plan #355's pure-module host tests (TS sizes, layout, PE/early-z rules,
-# register words, tiled chain), no knob: every #[test] of each must pass.
-# gc_pe_zs_rules and gc_pe_overwrite_rules keep #[ignore]d cases (documented
-# differences from etnaviv), which tests_as_declared refuses, so they run plain.
-tests_row gc_ts_sizes
-step "test    host-test,gpu-vivante (tests/gc_ts_sizes.rs, every declared test)" \
-  knobs_file_tests gc_ts_sizes "host-test,gpu-vivante"
-tests_row gc_rs_clear_depth_mask
-step "test    host-test,gpu-vivante (tests/gc_rs_clear_depth_mask.rs, every declared test)" \
-  knobs_file_tests gc_rs_clear_depth_mask "host-test,gpu-vivante"
-tests_row gc_layout_props
-step "test    host-test,gpu-vivante (tests/gc_layout_props.rs, every declared test)" \
-  knobs_file_tests gc_layout_props "host-test,gpu-vivante"
-tests_row gc_tex_layout_etnaviv
-step "test    host-test,gpu-vivante (tests/gc_tex_layout_etnaviv.rs, every declared test)" \
-  knobs_file_tests gc_tex_layout_etnaviv "host-test,gpu-vivante"
-tests_row gc_pe_zs_rules
-step "test    host-test,gpu-vivante (tests/gc_pe_zs_rules.rs, ignored etnaviv mismatches left out)" \
-  cargo_test --no-default-features --features host-test,gpu-vivante --test gc_pe_zs_rules
-tests_row gc_early_z_rules
-step "test    host-test,gpu-vivante (tests/gc_early_z_rules.rs, every declared test)" \
-  knobs_file_tests gc_early_z_rules "host-test,gpu-vivante"
-tests_row gc_pe_overwrite_rules
-step "test    host-test,gpu-vivante (tests/gc_pe_overwrite_rules.rs, ignored etnaviv mismatches left out)" \
-  cargo_test --no-default-features --features host-test,gpu-vivante --test gc_pe_overwrite_rules
-tests_row gc_tiled_regs_mesa
-step "test    host-test,gpu-vivante (tests/gc_tiled_regs_mesa.rs, every declared test)" \
-  knobs_file_tests gc_tiled_regs_mesa "host-test,gpu-vivante"
-tests_row gc_tiled_regs_ts
-step "test    host-test,gpu-vivante (tests/gc_tiled_regs_ts.rs, every declared test)" \
-  knobs_file_tests gc_tiled_regs_ts "host-test,gpu-vivante"
-tests_row gc_tiled_chain
-step "test    host-test,gpu-vivante (tests/gc_tiled_chain.rs, every declared test)" \
-  knobs_file_tests gc_tiled_chain "host-test,gpu-vivante"
 # glmark2's terrain, shadow and refract with `gc_tiled_rt` off and on
 # (tests/gc_scene_kicks_tiled_rt.rs, plan #355): the scene harness needs
-# report-es2, so no other row compiles the file. Linted and run here; every
-# #[test] of it must pass (tests_as_declared).
+# report-es2, so no other clippy row lints the file (its test row is in its
+# header).
 KNOBS_ES2_CONFIG="$KNOBS_CONFIG,report-es2"
 step "clippy  $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs)" \
   cargo clippy --no-default-features --features "$KNOBS_ES2_CONFIG" --test gc_scene_kicks_tiled_rt
-step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs, every declared test)" \
-  knobs_file_tests gc_scene_kicks_tiled_rt "$KNOBS_ES2_CONFIG"
-# shadow and refract with the depth-sample knob on beside off
-# (tests/gc_scene_kicks_depth_tpu.rs): the same report-es2 harness.
-tests_row gc_scene_kicks_depth_tpu
-step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_depth_tpu.rs, every declared test)" \
-  knobs_file_tests gc_scene_kicks_depth_tpu "$KNOBS_ES2_CONFIG"
 scope pvr
 step "clippy  $KNOBS_POWERVR_CONFIG" cargo clippy --no-default-features --features "$KNOBS_POWERVR_CONFIG" --all-targets
 step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \
   knobs_lib_tests "$KNOBS_POWERVR_CONFIG" "${KNOBS_POWERVR_TESTS[@]}"
-tests_row pvr_draw_targets_knob
-step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_draw_targets_knob.rs, every declared test)" \
-  knobs_file_tests pvr_draw_targets_knob "$KNOBS_POWERVR_CONFIG"
-
-# The draw-target knob of each GPU that has one, seen through the GL core
-# (plan #368 RC14, docs/notes/mrt4-v3d-pvr.md section 3): the V3D's
-# v3d_debug_set_draw_targets on its own (tests/v3d_draw_targets_knob.rs),
-# and the four-target proofs of the V3D and the PowerVR back ends, which set
-# the count through their GPU's setter (tests/es3_mrt4_v3d.rs,
-# tests/es3_mrt4_pvr.rs). Each file compiles only with test-knobs, so no
-# other row runs it; every #[test] of it must pass (tests_as_declared).
-KNOBS_V3D_CONFIG="host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs"
-scope v3d
-tests_row v3d_draw_targets_knob
-step "test    $KNOBS_V3D_CONFIG (tests/v3d_draw_targets_knob.rs, every declared test)" \
-  knobs_file_tests v3d_draw_targets_knob "$KNOBS_V3D_CONFIG"
-tests_row es3_mrt4_v3d
-step "test    $KNOBS_V3D_CONFIG (tests/es3_mrt4_v3d.rs, every declared test)" \
-  knobs_file_tests es3_mrt4_v3d "$KNOBS_V3D_CONFIG"
-scope pvr
-tests_row es3_mrt4_pvr
-step "test    $KNOBS_POWERVR_CONFIG (tests/es3_mrt4_pvr.rs, every declared test)" \
-  knobs_file_tests es3_mrt4_pvr "$KNOBS_POWERVR_CONFIG"
-# PowerVR integer colour attachments past the pixel's four output registers
-# (issue #313; dEQP-GLES3 common.modf vec3/vec4, fragment_out.array.{int,uint},
-# the precision mat4 executors): eight to sixteen dwords of one integer layout
-# drawn through the GL core, the attachments that do not fit stored to tile
-# buffers and loaded back by the layout's end-of-tile program (eot2_tb1,
-# eot3_tb12, eot4_tb2, eot4_tb3; src/pvr/mrt_layout.rs). The file sets four
-# draw buffers through pvr_debug_set_draw_targets, so it compiles only with
-# test-knobs and no other row runs it; every #[test] of it must pass.
-tests_row pvr_int_spill
-step "test    $KNOBS_POWERVR_CONFIG (tests/pvr_int_spill.rs, every declared test)" \
-  knobs_file_tests pvr_int_spill "$KNOBS_POWERVR_CONFIG"
-# Its neighbours, the other PowerVR MRT host tests that set the draw-target
-# count through pvr_debug_set_draw_targets (fbb08b8b3): each file's
-# crate-level cfg needs test-knobs since then, so the whole-suite rows compile
-# it to nothing and these rows are the only ones that run it.
-# tests/es3_pvr_int_mixed_gl.rs , tests/pvr_mat4_precision.rs and tests/pvr_mat23_precision.rs are the
-# spill's mixed layouts and its 54 dEQP programs, tests/pvr_f16_mrt_gl.rs and
-# tests/es3_pvr_float_mix_gl.rs the float half, tests/es3_pvr_mrt_load.rs and
-# tests/pvr_eot_words_pin.rs the load and the end-of-tile words of every
-# layout. Every #[test] of each must pass (tests_as_declared).
-for t in es3_pvr_int_mixed_gl pvr_mat4_precision pvr_mat23_precision pvr_f16_mrt_gl es3_pvr_float_mix_gl \
-  es3_pvr_mrt_load pvr_eot_words_pin; do
-  tests_row "$t"
-  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs, every declared test)" \
-    knobs_file_tests "$t" "$KNOBS_POWERVR_CONFIG"
-done
-# The partial-render files of the same change declare tests under msaa-fbo
-# and under its absence, so no one feature set runs every declared test:
-# each runs with the knobs alone and with msaa-fbo beside them.
-for t in pvr_pr_eligibility pvr_pr_fill_guard pvr_pr_variant_pbe; do
-  step "test    $KNOBS_POWERVR_CONFIG (tests/$t.rs)" \
-    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG" --test "$t"
-  step "test    $KNOBS_POWERVR_CONFIG,msaa-fbo (tests/$t.rs)" \
-    cargo_test --no-fail-fast --no-default-features --features "$KNOBS_POWERVR_CONFIG,msaa-fbo" --test "$t"
-done
 
 # The STM32MP257F's GPU (`vivante-st`, Cargo.toml): the same back end built
 # with ST's GCNANOULTRA31_VIP2 row as `vivante::profile::ACTIVE`. No row
-# above has the feature, so they test the i.MX8MP's build; these lint it,
+# above has the feature, so they test the i.MX8MP's build; these lint it and
 # run the library's tests with it (the GL core's line-width range and the
-# back end's clamped wide-line width among them) and the two profile files
-# (ACTIVE is the ST row, the range is 1..16).
+# back end's clamped wide-line width among them). The two profile files
+# (ACTIVE is the ST row, the range is 1..16) declare their rows.
 VIVANTE_ST_CONFIG="host-test,vivante-st,shaderc-online"
 scope vivante
 step "clippy  $VIVANTE_ST_CONFIG" cargo clippy --no-default-features --features "$VIVANTE_ST_CONFIG" --all-targets
 step "test    $VIVANTE_ST_CONFIG (--lib)" \
   cargo_test --no-fail-fast --no-default-features --features "$VIVANTE_ST_CONFIG" --lib
-step "test    $VIVANTE_ST_CONFIG (tests/vivante_profile.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$VIVANTE_ST_CONFIG" --test vivante_profile
-step "test    $VIVANTE_ST_CONFIG (tests/vivante_st_profile.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$VIVANTE_ST_CONFIG" --test vivante_st_profile
 
 # gl_FragDepth on the GC7000UL (plan #340, docs/notes/gl-fragdepth.md): the
 # depth written, clamped, to r0.z with `viv.ps_depth_out_reg` 0 and
@@ -3046,10 +2890,6 @@ step "check   pvr-instance-divisor on the four GPUs' host configurations" pvr_in
 PVR_DIVISOR_CONFIG="host-test,gpu-powervr,shaderc-online,pvr-instance-divisor"
 scope pvr
 step "clippy  $PVR_DIVISOR_CONFIG" cargo clippy --no-default-features --features "$PVR_DIVISOR_CONFIG" --all-targets
-for t in es3_pvr_divisor es3_pvr_divisor_split es3_pvr_divisor_edges; do
-  step "test    $PVR_DIVISOR_CONFIG (tests/$t.rs)" \
-    cargo_test --no-fail-fast --no-default-features --features "$PVR_DIVISOR_CONFIG" --test "$t"
-done
 step "test    $PVR_DIVISOR_CONFIG (--lib pvr::backend::)" \
   cargo_test --no-fail-fast --no-default-features --features "$PVR_DIVISOR_CONFIG" --lib pvr::backend::
 scope v3d
