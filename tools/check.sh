@@ -128,7 +128,9 @@ cd "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
 # YAKOGL_CHECK_READS_RECORD=<dir>: a recording run (the nightly on main,
 # issue #25328). Every process of the run, this script's own shells
 # included, runs under tools/reads/rowtrace.so, which writes the paths of
-# this tree each process opens, looks at, lists and runs into <dir>/trace;
+# this tree (and of the cargo target directory, where cargo's fingerprints
+# name the units it built or found fresh) each process opens, looks at,
+# lists and runs into <dir>/trace;
 # at the end tools/check_reads.py makes <dir>/record.json, the files each
 # row that passed read. A pull request's --changed run reads such a record
 # (YAKOGL_CHECK_READS) to reach the rows that read what it changed. The
@@ -143,7 +145,7 @@ if [ -n "${YAKOGL_CHECK_READS_RECORD-}" ] && [ -z "${YAKOGL_CHECK_READS_PRELOADE
     { echo "check.sh: cannot build tools/reads/rowtrace.c for the reads record"; exit 2; }
   # ASan refuses a library loaded before its own unless told not to check.
   exec env LD_PRELOAD="$READS_DIR/rowtrace.so${LD_PRELOAD:+ $LD_PRELOAD}" ROWTRACE_DIR="$READS_DIR/trace" \
-    ROWTRACE_ROOT="$(pwd -P)" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
+    ROWTRACE_ROOT="$(pwd -P):$(realpath -m "${CARGO_TARGET_DIR:-$PWD/target}")" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
     YAKOGL_CHECK_READS_PRELOADED="$READS_DIR" YAKOGL_CHECK_READS_OWNER=$$ bash "$SELF" "$@"
 fi
 # The run that records is the one exec'ed above (the same pid). A check.sh

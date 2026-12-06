@@ -39,11 +39,14 @@ and writes the record:
   package to find its targets); the sources of the units are, from their
   dep-info (a fresh unit runs no compiler, so only its dep-info names
   them), with the build scripts' rerun-if-changed inputs (every file under
-  a directory one names). A row that ran cargo with no dep-info written for
-  it has no record. It also gets the files under the TEST_TREE_PATHS lines
-  of <rows file> (`#tree <path>`): a test binary skipped because it passed
-  before (the test cache) did not run, and those are the files tests read
-  at run time, which the cache key covers;
+  a directory one names). The units are those whose fingerprint cargo
+  opened (`<target>/<profile>/.fingerprint/<package>-<hash>/`: the
+  `deps/*-<hash>.d` and `build/<package>-<hash>/` beside it; the trace has
+  the target directory's paths too), and those cargo_test wrote in the deps
+  file. A row that ran cargo with no unit found has no record. It also gets the files under the TEST_TREE_PATHS lines
+  of <rows file> (`#tree <path>`) when cargo_test ran in it: a test binary
+  skipped because it passed before (the test cache) did not run, and those
+  are the files tests read at run time, which the cache key covers;
 - a row has no record when it did not pass (a failed row's reads stop where
   it failed; a gap or a row left out ran nothing), and when a tracked file
   its command names is not among its reads: the trace did not see the row's
@@ -62,6 +65,7 @@ commit (new since, or added by the change). check.sh gives every row
 reached by the wide paths' scopes, as without a record, so a new file
 reaches wide.
 """
+import glob
 import json
 import os
 import re
@@ -142,13 +146,18 @@ def git_reads(text, root, dirs):
 
 
 def depinfo(deps_file, root):
-    """The paths of this tree the dep-info files and build outputs name, or
-    None when the deps file is missing."""
-    paths = set()
+    """The paths of this tree the dep-info files and build outputs a deps
+    file names, or None when the deps file is missing."""
     try:
         lines = open(deps_file, errors="surrogateescape").read().split("\n")
     except OSError:
         return None
+    return depinfo_lines(lines, root)
+
+
+def depinfo_lines(lines, root):
+    """The paths the `d <file.d>` and `b <output>` lines name."""
+    paths = set()
     for line in lines:
         kind, _, f = line.partition(" ")
         try:
@@ -170,6 +179,20 @@ def depinfo(deps_file, root):
                     w = m.group(1)
                     paths.add(os.path.normpath(w if os.path.isabs(w) else os.path.join(root, w)))
     return paths
+
+
+def unit_sources(fingerprints, root):
+    """The sources of the cargo units whose fingerprint files were opened."""
+    lines = []
+    for f in fingerprints:
+        m = re.match(r"(.*)/\.fingerprint/([^/]+)-([0-9a-f]{16})/", f)
+        if not m:
+            continue
+        profile, pkg, h = m.groups()
+        lines += ["d " + d for d in glob.glob(os.path.join(profile, "deps", "*-%s.d" % h))]
+        lines += ["d " + d for d in glob.glob(os.path.join(profile, "build", "%s-%s" % (pkg, h), "*.d"))]
+        lines.append("b " + os.path.join(profile, "build", "%s-%s" % (pkg, h), "output"))
+    return depinfo_lines(lines, root)
 
 
 def within(files, d):
@@ -196,7 +219,7 @@ def reduce(tdir, rows_file, commit, out):
         label, verdict, proc, deps, program = fields[0], fields[1], fields[2], fields[3], fields[4:]
         if verdict != "ok":
             continue
-        rfiles, rdirs, rgit, ran_cargo = set(), set(), set(), False
+        rfiles, rdirs, rgit, ran_cargo, units = set(), set(), set(), False, set()
         todo, seen = [proc], set()
         while todo:
             p = todo.pop()
@@ -209,6 +232,8 @@ def reduce(tdir, rows_file, commit, out):
             is_cargo, is_git = "cargo" in exe, "git" in exe
             ran_cargo = ran_cargo or is_cargo
             for kind, text in events:
+                if is_cargo and kind == "o" and "/.fingerprint/" in text:
+                    units.add(text)
                 # cargo's own looks, and all of git's: their reads are their
                 # units' dep-info and their words
                 if kind == "e" or (is_cargo and kind in ("s", "d")) or (is_git and kind in ("o", "s", "d")):
@@ -233,7 +258,8 @@ def reduce(tdir, rows_file, commit, out):
         if any(w in files and w not in rfiles for w in program):
             continue  # the row's own program is not among its reads: not trusted
         if ran_cargo:
-            sources = depinfo(deps, root)
+            tested = depinfo(deps, root)
+            sources = (tested or set()) | unit_sources(units, root)
             if not sources:
                 continue  # cargo ran and no dep-info names its sources: not trusted
             for path in sources:
@@ -242,8 +268,9 @@ def reduce(tdir, rows_file, commit, out):
                     rfiles.add(rel)
                 elif rel in dirs:
                     rfiles |= within(files, rel)
-            for p in tree_paths:
-                rfiles |= {p} & files | within(files, p)
+            if tested is not None:  # cargo_test ran: its binaries' run-time reads
+                for p in tree_paths:
+                    rfiles |= {p} & files | within(files, p)
         record[label] = {"files": sorted(rfiles), "dirs": sorted(rdirs), "git": sorted(rgit)}
     with open(out, "w") as f:
         json.dump({"commit": commit, "rows": record}, f, separators=(",", ":"), sort_keys=True)

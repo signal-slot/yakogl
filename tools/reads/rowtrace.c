@@ -26,7 +26,8 @@
 // fork and not exec (a shell's subshell) notices its new pid at its next
 // event and starts its own file: so the reads of bash builtins in a row's
 // own shell are seen too. Nothing is written when ROWTRACE_DIR is unset;
-// with ROWTRACE_ROOT set, only the paths under it (and every git command).
+// with ROWTRACE_ROOT set (directories, `:` between them), only the paths
+// under them, and every program (`e`) and git command.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
@@ -118,10 +119,19 @@ static void note(char kind, int dirfd, const char *p) {
         }
         n = snprintf(line, sizeof line, "%c %s/%s\n", kind, base, p);
     }
-    // only the paths under ROWTRACE_ROOT (the tree), when it is set
+    // only the paths under one of ROWTRACE_ROOT's directories (`:` between
+    // them: the tree, the cargo target directory), when it is set
     const char *root = getenv("ROWTRACE_ROOT");
-    size_t rl = root ? strlen(root) : 0;
-    if (rl && (strncmp(line + 2, root, rl) != 0 || (line[2 + rl] != '/' && line[2 + rl] != '\n'))) return;
+    if (root && *root) {
+        int under = 0;
+        for (const char *r = root; *r && !under;) {
+            const char *e = strchr(r, ':');
+            size_t rl = e ? (size_t)(e - r) : strlen(r);
+            if (rl && strncmp(line + 2, r, rl) == 0 && (line[2 + rl] == '/' || line[2 + rl] == '\n')) under = 1;
+            r += rl + (e ? 1 : 0);
+        }
+        if (!under) return;
+    }
     if (n > 0 && (size_t)n < sizeof line) put(line, (size_t)n);
 }
 
