@@ -22,7 +22,7 @@
      "name": "Set up job"
     },
     {
-     "name": "the project environment (ccfarm's dependency layout, tools/cts/deps-env.sh)",
+     "name": "the project environment (the dependency layout, tools/cts/deps-env.sh)",
      "started_at": "2026-12-01T00:01:00Z",
      "completed_at": "2026-12-01T00:01:20Z",
      "conclusion": "success"

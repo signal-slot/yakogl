@@ -85,7 +85,7 @@ jobs:
         run: tools/setup-gate-host.sh --install-packages
       # The same entries as gate.yml's step (see there for why each is built
       # here); keep the two lists equal.
-      - name: the project environment (ccfarm's dependency layout, tools/cts/deps-env.sh)
+      - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
         if: steps.seen.outputs.run == 'true'
         run: |
           for d in /usr/lib/llvm/23/bin /usr/lib/llvm-21/bin; do [ -d "$d" ] && export PATH="$d:$PATH"; done
