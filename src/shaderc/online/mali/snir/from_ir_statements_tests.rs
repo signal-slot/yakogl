@@ -731,6 +731,31 @@ impl main {
 }
 ",
     },
+    Case {
+        /* A grafted local stored from a one-scalar constructor and read through a swizzle (#25291 item 4): the constructor's `mov .xx` stays under the read's `mov .y`. */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 p; uniform vec4 u; varying vec4 v; void main() { gl_Position = p; vec2 c = vec2(u.x); v = vec4(c.y); }",
+        partner: "precision highp float; varying vec4 v; void main() { gl_FragColor = v; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &p (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &v (shader_out highp vec4)
+    32     %4 = deref_var &u (uniform highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = mov %5.x
+    32x2   %7 = mov %6.xx
+    32     %8 = mov %7.y
+    32x4   %9 = mov %8.xxxx
+                @store_deref (%3, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 #[test]
