@@ -1139,6 +1139,12 @@ pub struct Module<'a> {
     /// that rebuilds the locals gives its module the rule of
     /// [`Module::prec`].
     pub local_word: &'a [GlslPrecision],
+    /// The precision qualifier each uniform was declared with, by index
+    /// into [`Module::uniforms`] (as [`Module::local_word`] for a local;
+    /// a struct's row has the struct variable's, none). Recorded with
+    /// [`Module::origin`] only, empty otherwise; read it through
+    /// [`Module::uniform_word_of`].
+    pub uniform_word: &'a [GlslPrecision],
 }
 
 impl<'a> Module<'a> {
@@ -1167,7 +1173,18 @@ impl<'a> Module<'a> {
             splat: &[],
             varying_use: &[],
             local_word: &[],
+            uniform_word: &[],
         }
+    }
+
+    /// The precision qualifier the uniform `u` (an index into
+    /// [`Module::uniforms`]) was declared with ([`Module::uniform_word`]);
+    /// `None` when the module has no table in step with its uniforms.
+    pub fn uniform_word_of(&self, u: usize) -> Option<GlslPrecision> {
+        if self.uniform_word.len() != self.uniforms.len() {
+            return None;
+        }
+        self.uniform_word.get(u).copied()
     }
 
     /// The precision qualifier the local `l` was declared with

@@ -448,7 +448,7 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
             t.remake(a.val)?;
         }
         let src = t.src(a, width)?;
-        let src = t.param_src(ValueId(self.c.r), a.val, src)?;
+        let src = t.param_src(ValueId(self.c.r), a, width, src)?;
         Ok(builtins::Val { src, width })
     }
 
