@@ -904,8 +904,19 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
   # orphan alive, its tests-<pid> gone, the pid in the warning not the run's);
   # the removal itself was not observed. A run's directory holds a lock for the
   # run's lifetime, so that the next run sweeps only the directories whose
-  # lock is free.
+  # lock is free. The directory gets its name only once its lock is held
+  # (made as yakogl-check-jsnew.*, locked, then renamed): a sweep of a run
+  # that starts at the same moment found the lock file before the owner held
+  # it, took it and removed the directory (the scope self-test's plans, which
+  # start check.sh many times at once: "mkfifo: ... No such file or
+  # directory").
   JS_TMP=$(realpath -m "${TMPDIR:-/tmp}")
+  for d in "$JS_TMP"/yakogl-check-jsnew.*; do
+    # a run that stopped between making and naming its directory
+    d_pid=${d##*/yakogl-check-jsnew.}
+    d_pid=${d_pid%%.*}
+    [ -d "$d" ] && ! kill -0 "$d_pid" 2>/dev/null && rm -rf "$d"
+  done
   for d in "$JS_TMP"/yakogl-check-js.*; do
     [ -d "$d" ] || continue
     if [ -e "$d/lock" ]; then
@@ -920,9 +931,12 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
       kill -0 "$d_pid" 2>/dev/null || rm -rf "$d"
     fi
   done
-  JS_DIR=$(mktemp -d "$JS_TMP/yakogl-check-js.$$.XXXXXX") || { echo "check.sh: cannot make a directory for the jobserver in $JS_TMP"; exit 2; }
+  JS_DIR=$(mktemp -d "$JS_TMP/yakogl-check-jsnew.$$.XXXXXX") || { echo "check.sh: cannot make a directory for the jobserver in $JS_TMP"; exit 2; }
   trap 'rm -rf "$JS_DIR"' EXIT
   exec 7> "$JS_DIR/lock" && flock -n 7 || { echo "check.sh: cannot lock $JS_DIR/lock"; exit 2; }
+  d=$JS_TMP/yakogl-check-js.${JS_DIR##*/yakogl-check-jsnew.}
+  mv -T "$JS_DIR" "$d" || { echo "check.sh: cannot rename $JS_DIR to $d"; exit 2; }
+  JS_DIR=$d
   # A FIFO and not inherited file descriptors (--jobserver-auth=N,M): the
   # rows run through tools that close descriptors above 2 (common-tally
   # starts its commands through Python's subprocess), and a cargo started
