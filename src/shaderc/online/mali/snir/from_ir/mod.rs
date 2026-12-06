@@ -150,6 +150,9 @@
 //!   uniforms and locals, conversions, compares, logic and integer
 //!   arithmetic ([`int_bool::int_bool`], [`Tx::int_bool_op`],
 //!   [`Tx::int_bool_whole`]).
+//! - locals.rs: variables of several slots (matrix locals, attributes and
+//!   varyings), assignments of a whole matrix, `v[k]`, and the outputs
+//!   the front end holds in a local.
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -315,6 +318,7 @@ pub fn translate<'r, 'a>(
     named_locals(m)?;
     global_init::global_initializers(m)?;
     locals::matrices(m, uses, chain)?;
+    locals::copy_outs(m, uses, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
     tex::grafted(m, chain, looks)?;
