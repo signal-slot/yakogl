@@ -16,7 +16,7 @@
 //! them. A row the translation does not make a variable of is not declared:
 //! a struct's member or an array of structs' element (Mesa's variable is the
 //! whole struct), a built-in's, a sampler, a uniform of a type other than
-//! float; nor the compatibility built-in uniforms Mesa declares for a
+//! float, int or bool; nor the compatibility built-in uniforms Mesa declares for a
 //! shader with no `#version` (`gl_ModelViewProjectionMatrix` and the
 //! others, builtin_variables.cpp:549, the ES 2 defaults leave
 //! `compat_shader` set, glsl_parser_extras.cpp:96), which the table does
@@ -30,11 +30,12 @@
 //! note's section 7.2).
 
 /* the scope this code had in the one file: the parent's imports and items */
-use super::vars::float_type;
+use super::vars::uniform_type;
 use super::*;
 
 impl Tx<'_, '_, '_, '_> {
-    /// Each uniform of the module's table that is a float variable, made in
+    /// Each uniform of the module's table that is a float, int or bool
+    /// variable, made in
     /// the table's order before the body is walked; [`Tx::uniform_var`]
     /// then finds it made.
     pub(super) fn declare_uniforms(&mut self) -> Result<(), PassError> {
@@ -46,8 +47,9 @@ impl Tx<'_, '_, '_, '_> {
             {
                 continue;
             }
-            let Some((_, rows, cols)) = float_type(d.gl_type) else { continue };
-            self.uniform_var(u, rows, cols)?;
+            /* a float, an int or a bool one (int_bool.rs), in one order */
+            let Some((_, rows, cols, base)) = uniform_type(d.gl_type) else { continue };
+            self.uniform_var(u, rows, cols, base)?;
         }
         Ok(())
     }

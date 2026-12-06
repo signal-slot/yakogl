@@ -10,7 +10,8 @@ use super::*;
 
 /// The built-ins whose front-end expansion is one opcode, the opcode of
 /// Mesa's body (builtin_functions.cpp: `sin(x)` is `ir_unop_sin`, ...),
-/// which glsl_to_nir makes as this translation does. A one-lane `dot` is
+/// which glsl_to_nir makes as this translation does (`any` and `all` with
+/// the constant of their bodies). A one-lane `dot` is
 /// an `fmul` in both (`_dot`, and builtin_call.rs `dot_of`).
 pub(in super::super) const ONE_OPCODE: &[&str] = &[
     "sin",
@@ -27,6 +28,18 @@ pub(in super::super) const ONE_OPCODE: &[&str] = &[
     "min",
     "max",
     "dot",
+    /* the compares of vectors and `not` (int_bool.rs): `greaterThan(a,
+     * b)` is `less(b, a)` as `a > b` is; `any` and `all` are one opcode
+     * with a constant (int_bool.rs `Tx::reduction_call`) */
+    "lessThan",
+    "lessThanEqual",
+    "greaterThan",
+    "greaterThanEqual",
+    "equal",
+    "notEqual",
+    "not",
+    "any",
+    "all",
 ];
 
 /// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
