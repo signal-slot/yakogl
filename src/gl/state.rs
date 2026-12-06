@@ -139,7 +139,7 @@ const ALL_EXTENSION_NAMES: &[&[u8]] = &[
      * builds its chain (ES 2.0 3.7.10's NPOT completeness rule and 3.7.11's
      * glGenerateMipmap error go; texture.rs NPOT_RESTRICTED). glmark2's
      * terrain generates mipmaps of an 800x600 texture and sampled it black
-     * without it (tools/cts/RESULTS.md, 2026-10-04). Where the chain lives
+     * without it (RESULTS.md at 275bb1519, 2026-10-04). Where the chain lives
      * is the backend's: the V3D and the GC7000 place every level from the GL
      * core's own offsets and get the whole chain (texture.rs
      * npot_mip_chains); the PowerVR's TPU finds level i+1 by its own
@@ -222,7 +222,7 @@ pub(crate) const NPOT_EXTENSION: bool = crate::REPORT_ES2;
 /// the depth texture's R32F texels at the TMU's 32-bit output (v3d/texture.rs
 /// `return_32`, the ret32 sampler variant) and reads its D24S8 back on the
 /// CPU (`v3d_depth_resolve`); gl_test case 169 dstex passed on the Pi 4 with
-/// it (tools/cts/RESULTS.md, 2026-10-04).
+/// it (RESULTS.md at 275bb1519, 2026-10-04).
 pub(crate) const DEPTH_TEXTURE_EXTENSIONS: bool = crate::REPORT_ES2;
 /* the ES 2.0-only tail is listed or left out whole. The GC7000's NPOT gate
  * (above) reads the part's hwdb bit; if a build ever finds it clear, this
@@ -1495,7 +1495,7 @@ fn get_integerv(c: &mut GlContext, pname: GLenum, out: &mut [GLint; STATE_VALUES
          * MAX_STAGE_UNIFORM_DWORDS): the V3D and the PowerVR
          * (blocks read by ld from memory) 16384 bytes and ES 3.0's
          * formula, 50688; the others the default block, 6144 bytes and 1536
-         * (RESULTS.md gap list). */
+         * (the gap list of RESULTS.md at 275bb1519). */
         GL_MAX_VERTEX_UNIFORM_BLOCKS | GL_MAX_FRAGMENT_UNIFORM_BLOCKS => context::MAX_STAGE_UNIFORM_BLOCKS as GLint,
         GL_MAX_COMBINED_UNIFORM_BLOCKS => super::program::PROG_MAX_BLOCKS as GLint,
         GL_MAX_UNIFORM_BUFFER_BINDINGS => context::MAX_UNIFORM_BUFFER_BINDINGS as GLint,
@@ -3444,7 +3444,7 @@ mod tests {
 
     /// The ES 3.0 limits this GPU reports, pinned per GPU as min(hardware,
     /// implemented). A value below ES 3.0's minimum (Tables 6.28-6.34, read
-    /// from the 3.0.6 text) is a listed gap in tools/cts/RESULTS.md, "ES 3.0
+    /// from the 3.0.6 text) is a listed gap in RESULTS.md at 275bb1519, "ES 3.0
     /// conformance gaps"; raising one moves both this pin and that row.
     #[test]
     #[cfg(not(feature = "report-es2"))]

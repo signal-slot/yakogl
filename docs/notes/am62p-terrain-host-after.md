@@ -106,7 +106,7 @@ below.
 
 ## Board values to expect (`am62p-board-after`)
 
-Inputs, all cited: terrain 83.06 ms at `6a7021ec` (`tools/cts/RESULTS.md`,
+Inputs, all cited: terrain 83.06 ms at `6a7021ec` (`a72604205:tools/cts/RESULTS.md`,
 AM62P row), 81.9 ms of it in GL calls (`am62p-slow-terrain.md`); about
 1.1 ms a queued kick (`ce3354ac`; case 216: 40 kicks in 46.15 ms); the 800x600
 window kick, 1.1 to 1.8 ms (`am62p-slow-terrain.md`, candidate 5); the 20 us

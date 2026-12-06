@@ -6,7 +6,7 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `9698dd11`, `9301a7d3`, `0a20645a`, `fe72e2a9`, `f1eb2730`, `1ced3f69`, `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Development measurements on the Armadillo-X2 (kexec-dev, never a row of
-`tools/cts/RESULTS.md`). Tool: `tools/cts/x2-glmark2-scenes.sh`, images
+`5eec24ad5:tools/cts/RESULTS.md`). Tool: `tools/cts/x2-glmark2-scenes.sh`, images
 built for `armadillo_x2/mimx8ml8/a53` with the watchdog marker
 `gc_wdog_arm: armed` (the dry run found it in the image).
 
@@ -632,7 +632,7 @@ session, from a worker holding a `target:x2` lease.
 
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
 Verdin iMX8MP. This is a kexec-dev development run, never a row of
-`tools/cts/RESULTS.md`. The record's `meta.txt` says `board_measured=Armadillo-X2
+`c583051a3:tools/cts/RESULTS.md`. The record's `meta.txt` says `board_measured=Armadillo-X2
 (i.MX 8M Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
 `records/x2/20261129-1816-srt-on-0951039c-bd19be6e/` (gitignored, redacted;
 `console-excerpt.txt` holds the image's console lines).
@@ -745,7 +745,7 @@ sheet asks for (`gc-tiled-wire.md`, "Green, and a picture match").
 
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
 Verdin iMX8MP. This is a kexec-dev development run, never a row of
-`tools/cts/RESULTS.md`. The record's `meta.txt` says
+`572c04bf0:tools/cts/RESULTS.md`. The record's `meta.txt` says
 `board_measured=Armadillo-X2 (i.MX 8M Plus, GC7000UL), stands in for the
 Verdin iMX8MP`. Record: `records/x2/20261130-2358-srt-off-1ced3f69/`
 (gitignored, redacted; the directory's stamp is the worker's UTC clock and
@@ -894,7 +894,7 @@ values match by their means, and the knob-on pictures were seen on HDMI.
 
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
 Verdin iMX8MP; a kexec-dev development run, never a row of
-`tools/cts/RESULTS.md`. `meta.txt`: `board_measured=Armadillo-X2 (i.MX 8M
+`02107b962:tools/cts/RESULTS.md`. `meta.txt`: `board_measured=Armadillo-X2 (i.MX 8M
 Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
 `records/x2/20261202-0127-srt-on-98912efd/` (gitignored, redacted; the
 `<sha8>` is the image's).
@@ -1024,7 +1024,7 @@ undecided and W7 to W9 stay closed.
 
 Measured on the Armadillo-X2 (i.MX 8M Plus, GC7000UL), standing in for the
 Verdin iMX8MP. This is a kexec-dev development run, never a row of
-`tools/cts/RESULTS.md`. `meta.txt`: `board_measured=Armadillo-X2 (i.MX 8M
+`8ebe4fc8e:tools/cts/RESULTS.md`. `meta.txt`: `board_measured=Armadillo-X2 (i.MX 8M
 Plus, GC7000UL), stands in for the Verdin iMX8MP`. Record:
 `records/x2/20261203-0925-gt-case3-off-caf96099/` (gitignored, redacted; the
 stamp is the worker's UTC clock and the `<sha8>` is the image's).

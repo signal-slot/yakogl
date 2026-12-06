@@ -5297,7 +5297,7 @@ impl<'a> Sel<'a> {
 /// The masked cost of an `if` arm, by arm size: what one group of an arm
 /// no instance runs costs a frame when it is issued predicated, in
 /// microseconds on gl_test 194's AM62P workload (16 full-screen quads at
-/// 1024x600, femtovg's fill_color; tools/cts/RESULTS.md, 2026-10-06). Each
+/// 1024x600, femtovg's fill_color; RESULTS.md at 275bb1519, 2026-10-06). Each
 /// row is (the arm's last group, the cost of each group up to it): 194's
 /// marginal costs between its N, at the arm sizes those N give (31 groups
 /// at N = 0, 31 + N + 2 above: the N fmad and two copies). The first rate,

@@ -547,7 +547,7 @@ boards:
   `nanopc-t6-mali.md`);
 - the *first `gl_test` case*: the sweep tool `panthor-gltest --sweep`
   (`tools/mali/panthor/`) would need an Adreno counterpart; a case passes when its checks pass; the board sweep
-  ends with the PASS / REFUSED / FAIL counts as in `tools/cts/STATUS.md`.
+  ends with the PASS / REFUSED / FAIL counts as in `90b53ca28:tools/cts/STATUS.md`.
 
 ## 7. Risks and unknowns
 
@@ -585,12 +585,12 @@ the first pass reproduce at this commit; `genxml/` and `isa/` directories are no
 sizes are larger. They are a guide, not a
 measurement of the Adreno work.
 
-| Port | GPU back end | Shader back end | State (`tools/cts/STATUS.md`, `CHANGELOG.md`) |
+| Port | GPU back end | Shader back end | State (`90b53ca28:tools/cts/STATUS.md`, `CHANGELOG.md`) |
 | --- | --- | --- | --- |
 | V3D (Pi 4) | 9.2k | 20.6k (with a QPU simulator, 2.6k) | ES 2.0 done, 0 failures |
 | PowerVR (AM62P) | 14.5k | 24.6k | ES 2.0 done |
 | Vivante (i.MX8MP) | 9.0k | 9.9k | ES 2.0 done |
-| Mali (RK3588, Linux only) | 7.9k | 18.5k | 123 of 256 `gl_test` cases PASS, 3 FAIL, 36 REFUSED (two identical runs, recorded at main `788d5ae7`, `tools/cts/STATUS.md:15`) |
+| Mali (RK3588, Linux only) | 7.9k | 18.5k | 123 of 256 `gl_test` cases PASS, 3 FAIL, 36 REFUSED (two identical runs, recorded at main `788d5ae7`, `3a345c049:tools/cts/STATUS.md:15`) |
 
 Estimate for Adreno (inferred): the GPU back end between the Mali's and the
 PowerVR's, 8k to 14k, and the shader back end between the Vivante's and the

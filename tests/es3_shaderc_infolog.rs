@@ -4,7 +4,7 @@
 //! The vertex and fragment shaders dEQP-GLES3's `transform_feedback` group
 //! generates, rebuilt on the host and put through the online compiler.
 //!
-//! On the AM62P GLES3 run (tools/cts/RESULTS.md §1r) 48 mustpass cases of the
+//! On the AM62P GLES3 run (RESULTS.md at 275bb1519 §1r) 48 mustpass cases of the
 //! group died with `Compile failed: '' at es3fTransformFeedbackTests.cpp`:
 //! `interpolation.centroid.*` (18) and 30 of the 60
 //! `random_full_array_capture.*`. The `''` is NOT the info log. It is the

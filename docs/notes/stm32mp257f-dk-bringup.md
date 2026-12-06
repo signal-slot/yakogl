@@ -8,12 +8,11 @@ Opened 2026-11-12 from the host-side studies, main `fb51ce43` (plan #349,
 roadmap stage 5, issues #7 and #1281; the pre-study's rows P6 and P7,
 `docs/notes/pre-study-stm32mp257f-dk.md:902-903`). **All eight steps have
 run on the board** (steps 1-6 on 2026-11-21, steps 7-8 on 2026-11-23;
-steps 1, 2 and 4-6 re-run on 2026-12-03 at `084c39fd`; "Board verdicts" below), but `tools/cts/RESULTS.md` has no DK row and
-`tools/cts/log/` has no DK directory at this tip. Every value in the step sections is marked
+steps 1, 2 and 4-6 re-run on 2026-12-03 at `084c39fd`; "Board verdicts" below), but `tools/cts/log/` has no DK
+directory at this tip. Every value in the step sections is marked
 *expected* (a host source gives it) or *derived* (a study's reasoning, cited);
-a board item replaces a step's line in "Board verdicts" with the reading, and
-the current results then move to `tools/cts/RESULTS.md` and
-`tools/cts/STATUS.md` (that step waits for plan #336). This note keeps the
+a board item replaces a step's line in "Board verdicts" with the reading,
+and a result is its slice under `tools/cts/log/`. This note keeps the
 current state only — no per-session log (CLAUDE.md); the run records are the
 runner's (`records/…/INDEX.txt`).
 

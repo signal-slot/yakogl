@@ -48,7 +48,6 @@ chk "the real table has 49 rows" [ "$N" = 49 ]
 R=$W/repo
 mkdir -p "$R/tools/cts" "$R/docs/es3" "$R/docs/notes"
 cp "$HERE/gen-am62p-gles3-tree.py" "$REALMUST" "$REALTREE" "$R/tools/cts/"
-printf '# x\n' > "$R/tools/cts/RESULTS.md"; printf '# x\n' > "$R/tools/cts/STATUS.md"; printf '# x\n' > "$R/ROADMAP.md"
 git -C "$R" init -q
 git -C "$R" add -A
 git -C "$R" -c user.name=e2e -c user.email=e2e@example.invalid commit -q -m 'build under test'
@@ -246,7 +245,7 @@ echo '-- 5. acceptance'
 # '# rows <a>[x]-<b>[y]: build ..' lines, so it finds no header. The first run below shows it; the rest
 # of the walk uses the per-part form the acceptance selftest uses (rows 21a-21a and 21b-21b).
 cp "$W/s2f.tsv" "$R/docs/es3/am62p-gles3-notpass.tsv"
-bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --sha "$SHA" --base HEAD > "$W/acc0.out" 2> /dev/null
+bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --sha "$SHA" > "$W/acc0.out" 2> /dev/null
 if grep -q '^c1 PASS ' "$W/acc0.out"; then
     ok "acceptance reads the re-split header gles3-notpass.py writes"
 else
@@ -274,7 +273,7 @@ sys.stdout.write(t)
 PY
 git -C "$R" add -A
 git -C "$R" -c user.name=e2e -c user.email=e2e@example.invalid commit -q -m 'record'
-bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --sha "$SHA" --base HEAD > "$W/acc.out" 2> "$W/acc.err"
+bash "$HERE/am62p-gles3-acceptance.sh" --root "$R" --sha "$SHA" > "$W/acc.out" 2> "$W/acc.err"
 rc=$?
 for c in c1 c2 c3 c4; do chk "acceptance: $c PASS" grep -q "^$c PASS " "$W/acc.out"; done
 chk "acceptance: exit 0" [ $rc = 0 ]

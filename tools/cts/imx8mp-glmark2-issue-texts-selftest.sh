@@ -56,7 +56,7 @@ mk "$d/wrong.md" "11 33"
 
 out=$(python3 "$tool" --note "$d/right.md" 2>"$d/e1") || bad "all-right note refused: $(cat "$d/e1")"
 grep -q "33 right, 0 wrong, 0 seen without a value, of 33" <<<"$out" || bad "all-right counts"
-[ "$(grep -c '^== [1-6]\. ' <<<"$out")" = 6 ] || bad "six blocks"
+[ "$(grep -c '^== [1-2]\. ' <<<"$out")" = 2 ] || bad "two blocks"
 grep -q "no wrong scene" <<<"$out" || bad "all-right: no wrong scene"
 
 out2=$(python3 "$tool" --note "$d/wrong.md" 2>"$d/e2") || bad "wrong note refused: $(cat "$d/e2")"
@@ -65,7 +65,6 @@ grep -q "\[bump\] bump-render=normals" <<<"$out2" || bad "wrong scene 1 named"
 grep -q "\[loop\] fragment-steps=5:fragment-uniform=true" <<<"$out2" || bad "wrong scene 2 named"
 grep -q "flat on the i.MX8MP" <<<"$out2" || bad "issue title 1"
 grep -q "black on the i.MX8MP" <<<"$out2" || bad "issue title 2"
-grep -q "間違いのシーン" <<<"$out2" || bad "Japanese wrong line"
 
 # one photograph+probes row, judged by content only
 awk -v n=0 '/^\| \[/ && /\| dump \| right \|$/ { n++; if (n == 5) sub(/\| dump \| right \|$/, "| photograph+probes | seen without a value |") } { print }' "$d/right.md" >"$d/pp.md"
@@ -86,27 +85,15 @@ if python3 "$tool" --note "$d/short.md" >/dev/null 2>&1; then bad "short note ac
 if printf '%s\n%s\n' "$out" "$out2" | grep -En '([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/tty|ttyUSB|ttyACM|ts\.net|password'; then
   bad "forbidden text in output"
 fi
-# every quoted 'replace' anchor of blocks 3, 4 and 6 exists verbatim in the real file
-for pair in "3:RESULTS.md" "4:STATUS.md" "6:../../ROADMAP.md"; do
-  n=${pair%%:*}; f=$here/${pair#*:}
-  hdr=$(grep "^== $n\. " <<<"$out")
-  [ -n "$hdr" ] || { bad "block $n header missing"; continue; }
-  anchors=$(grep -o "'[^']*'" <<<"$hdr" | sed "s/^'//; s/'\$//")
-  [ -n "$anchors" ] || bad "block $n names no anchor"
-  while IFS= read -r a; do
-    [ -n "$a" ] && { grep -qF -- "$a" "$f" || bad "block $n anchor not in ${pair#*:}: $a"; }
-  done <<<"$anchors"
-done
-
 # --- board wording (the owner's rule of 2026-11-27: the i.MX8MP pictures are
 # measured on the Armadillo-X2 while the Verdin is away) ---
 td=$here/testdata/imx8mp-glmark2-issue-texts
 [ -f "$td/note-x2.md" ] || bad "fixture $td/note-x2.md missing"
 
-# perblock OUT NEEDLE LABEL: each of the six blocks' printed text names NEEDLE
+# perblock OUT NEEDLE LABEL: each of the two blocks' printed text names NEEDLE
 perblock() {
   local o=$1 needle=$2 label=$3 b
-  for b in 1 2 3 4 5 6; do
+  for b in 1 2; do
     grep -A2 -- "^== $b\. " <<<"$o" | grep -qF -- "$needle" \
       || bad "$label: block $b does not name $needle"
   done
@@ -115,7 +102,6 @@ perblock() {
 outx=$(python3 "$tool" --note "$td/note-x2.md" 2>"$d/ex") || bad "x2 fixture refused: $(cat "$d/ex")"
 grep -q "33 right, 0 wrong, 0 seen without a value, of 33" <<<"$outx" || bad "x2 note counts"
 perblock "$outx" "Armadillo-X2" "x2 note, board derived from the note"
-grep -q "Armadillo-X2 で測定、" <<<"$outx" || bad "x2 note: STATUS lines not marked as X2 readings"
 grep -q "board: Armadillo-X2" <<<"$outx" || bad "x2 note: 'where' names no board"
 
 outf=$(python3 "$tool" --note "$td/note-x2.md" --board "Armadillo-X2 (bench)" 2>"$d/ef") || bad "--board free text refused: $(cat "$d/ef")"
@@ -139,18 +125,14 @@ grep -q "redaction" "$d/e10" || bad "--board address refusal names no redaction"
 if python3 "$tool" --note "$td/note-x2.md" --board "/dev/ttyUSB3" >/dev/null 2>&1; then bad "--board with a tty path accepted"; fi
 if python3 "$tool" --note "$td/note-x2.md" --board "" >/dev/null 2>&1; then bad "empty --board accepted"; fi
 
-# X2 provenance: exact phrase in the #17 comment, Pi 4 limit, templates
+# X2 provenance: exact phrase in the #17 comment, Pi 4 limit
 c17=$(sed -n '/^== 1\. /,/^== 2\. /p' <<<"$outx")
 grep -qF "measured on the Armadillo-X2 (same i.MX8MP SoC and GC7000UL)" <<<"$c17" || bad "x2 #17 comment: provenance phrase"
 grep -qF "0123abcd" <<<"$c17" || bad "x2 #17 comment: commit"
 grep -qF "records/imx8mp/" <<<"$c17" || bad "x2 #17 comment: record"
 grep -qF "Pi 4 part stays by value only" <<<"$c17" || bad "x2 #17 comment: Pi 4 limit"
 grep -qF "no camera or KVM on the Pi 4" <<<"$c17" || bad "x2 #17 comment: Pi 4 limit reason"
-outt=$(python3 "$tool" --templates 2>"$d/et") || bad "--templates refused: $(cat "$d/et")"
-for ph in '<COMMIT>' '<RECORD>' '<WRONG-SCENES' 'Armadillo-X2' 'Armadillo-X2 で測定'; do
-  grep -qF -- "$ph" <<<"$outt" || bad "--templates lacks $ph"
-done
-if python3 "$tool" >/dev/null 2>&1; then bad "no --note and no --templates accepted"; fi
+if python3 "$tool" >/dev/null 2>&1; then bad "no --note accepted"; fi
 
 if printf '%s\n' "$outx" "$outf" "$outv" "$outn" "$outb" | grep -En '([0-9]{1,3}\.){3}[0-9]{1,3}|/dev/tty|ttyUSB|ttyACM|ts\.net|password'; then
   bad "forbidden text in board-wording output"

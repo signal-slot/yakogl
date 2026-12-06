@@ -22,7 +22,7 @@ the compiler.
 **The variant is measured, not assumed.** The Verdin iMX95's GPU reads
 `GPU_ID 0xac740001` and `CORE_FEATURES 0x1`: Mesa's G310v2 (product (10, 12,
 4), variant 1), one of the v1-v3 variants with the smaller tile buffer
-(`tools/cts/RESULTS.md`, "Mali: Verdin iMX95 on Zephyr", row `imx95_ident`;
+(`fc5a0f8c9:tools/cts/RESULTS.md`, "Mali: Verdin iMX95 on Zephyr", row `imx95_ident`;
 the 12 consoles of `tools/cts/log/2026-11-24-imx95-gles2-S1a-e63ab28e/` print
 `mali: gpu_id 0xac740001 (G310v2, core_features 0x1), tiler_features
 0x809`). The frame difference below therefore applies to the board.
@@ -79,7 +79,7 @@ Other facts of the table:
 The arch revision nibble of `GPU_ID` (bits 20-23) is in no table, and
 nothing in Mesa reads it: `PAN_ARCH_REV` has no user. The script sets it
 to 7, and the board agrees: bits 23:20 of its `GPU_ID 0xac740001` are 7
-(`tools/cts/RESULTS.md`, row `imx95_ident`).
+(`fc5a0f8c9:tools/cts/RESULTS.md`, row `imx95_ident`).
 
 ### Where `src/panfrost/` and `G/` branch on what the two differ in
 
@@ -130,7 +130,7 @@ to 7, and the board agrees: bits 23:20 of its `GPU_ID 0xac740001` are 7
   `texture_features[0]`, AFBC from `afbc_features`, AFRC from bit 25
   (`pan_props.c:93-113`). These are raw registers, not model rows: the
   shim answers the G610's for every id, so this measurement cannot see
-  them. The board's own values are in `tools/cts/RESULTS.md`, row
+  them. The board's own values are in `fc5a0f8c9:tools/cts/RESULTS.md`, row
   `imx95_ident`: `TILER_FEATURES 0x809` and `SHADER_PRESENT 0x1` (the shim's
   0x809 and 0x50005), `L2_FEATURES 0x07110306` (the shim's 0x7120306).
 
@@ -446,7 +446,7 @@ What stays G610-specific:
   for the frames built here; the tile of a 4x frame follows Mesa 26.2.1,
   half the 25.0.7 tile the T6's Mesa draws (`src/mali/frame_msaa_tests.rs`
   `TILE_25_0_CAUSE`).
-- The code takes the variant from the board's registers: `tools/cts/RESULTS.md`
+- The code takes the variant from the board's registers: `1d3eb1c84:tools/cts/RESULTS.md`
   row `imx95_ident` records GPU_ID 0xac740001, SHADER_PRESENT 0x1 and
   CORE_FEATURES 0x1, Mesa's G310v2 with one core. `G310_ASSUMED` is gone from
   `src/` and remains only as a fixture of the kernel side's mock
@@ -456,7 +456,7 @@ What stays G610-specific:
 
 ### Not measurable on the host
 
-What the board measured (`tools/cts/RESULTS.md`, row `imx95_ident`, record
+What the board measured (`4dada1cb7:tools/cts/RESULTS.md`, row `imx95_ident`, record
 `records/verdin-imx95/20261125-0127-imx95_ident-9734aab3`): `GPU_ID`
 0xac740001 (arch 10.12 revision 7, product 4: Mesa's G310), `SHADER_PRESENT`
 0x1 (one shader core), `CORE_FEATURES` 0x1 (Mesa's G310v2), `TILER_FEATURES`

@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Print the AM62P ES 3.0 whole-tree block of RESULTS.md from the merged TSV.
+"""Print the AM62P ES 3.0 whole-tree result block from the merged TSV.
 
   tools/cts/gles3-results-section.py [--tsv docs/es3/am62p-gles3-notpass.tsv]
       [--tree tools/cts/am62p-gles3-tree.txt] [--mustpass FILE]
       [--commit SHA] [--date YYYY-MM-DD]
 
-The block replaces the paragraph "**AM62P, whole tree**" (up to the next
-"**" paragraph) of the section "## ES 3.0: dEQP-GLES3 (stage 4)"; the final
-commit of plan 388 pastes it there, the same way gles3-status-ja.py's output
-goes into STATUS.md. The TSV holds only non-Pass rows, so Pass = mustpass
-line count minus the TSV rows. The shape is the one check-gles3-results.py
-reads: the build commit in backticks, "<N> images" (tree line count), the
-table Pass | Fail | NotSupported | QualityWarning | No result.
+The block is the result of the run the TSV records, for a commit message or
+an issue comment. The TSV holds only non-Pass rows, so Pass = mustpass line
+count minus the TSV rows. The block names the build commit in backticks,
+"<N> images" (tree line count), and the table Pass | Fail | NotSupported |
+QualityWarning | No result.
 
 From the TSV's comment header:
   "# rows A-B: build SHA, run DATE"   one bullet per row range; the main

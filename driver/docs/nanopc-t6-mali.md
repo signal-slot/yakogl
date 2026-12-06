@@ -804,7 +804,7 @@ milestones (Zephyr booted by U-Boot), as on every board.
   (U-Boot starting the image by itself) has not run. By U-Boot's `go`, the
   tool typing the commands at the prompt, `t6_hello` and `t6_gpu` passed on
   2026-11-24 (records `20261124-103406-t6-uboot-go`,
-  `20261124-103839-t6-uboot-go`; tools/cts/RESULTS.md, "by U-Boot's `go`"),
+  `20261124-103839-t6-uboot-go`; `75e9d471f:tools/cts/RESULTS.md`, "by U-Boot's `go`"),
   a development result whose hand-over lines are in no committed log. Up
   to uboot-s1c, plan #408's sessions stopped before the prompt (log slices
   `tools/cts/log/2026-11-t6-uboot-s1-cbb55860/` and
@@ -838,14 +838,14 @@ milestones (Zephyr booted by U-Boot), as on every board.
   `yakogl_drivers.h`), `t6_fw`'s lines in `t6-verdict.sh` (08163414) and
   the `t6_fw` gate row (370dd06b). **The board run passed on 2026-11-12**
   (`VERDICT t6_fw PASS`, the image of main `988639752`; below, "Z3 board
-  procedure", and `tools/cts/RESULTS.md`): a development result, by kexec
+  procedure", and `7aa7e8cbe:tools/cts/RESULTS.md`): a development result, by kexec
   out of Armbian. The sign-off form (U-Boot starting the image) has not
   run; by `go` typed at the prompt it passed on 2026-11-24 (record
   `20261124-104930-t6-uboot-go`).
 - **Z4**: CSG 0 / CS 0 started from our kernel side; the L1 frame renders the same
   bytes as under panthor. **The board run passed on 2026-11-12**
   (`VERDICT t6_submit PASS`, the image of main `ef86672bf`; below, "Z4
-  board procedure", and `tools/cts/RESULTS.md`), after a first run the
+  board procedure", and `14ea040a4:tools/cts/RESULTS.md`), after a first run the
   same day whose frame was right and whose record showed three
   predictions wrong (issue #4515): a development result, by kexec out of
   Armbian. The sign-off form (U-Boot starting the image) has not run;
@@ -2341,11 +2341,10 @@ and the image was done before the first tick.
 
 **Recording the result.** A kexec run is a development result, as Z1's
 was (its sign-off form — U-Boot starting the image — has not run). The
-build line, the PASS or FAIL line and the record reference go into Z2's
-row in `tools/cts/RESULTS.md` (current results only: the run replaces
-the row, no run log) and the summary in `tools/cts/STATUS.md`;
-`uart.log` and the record directory stay out of the tree, in
-`T6_RECORD_DIR`. The run is reported to #7 as a comment naming the
+build line, the PASS or FAIL line and the record reference go into the
+commit message and the issue; `uart.log` and the raw record directory stay
+out of the tree, in `T6_RECORD_DIR` (a redacted slice may be committed under
+`tools/cts/log/`). The run is reported to #7 as a comment naming the
 build and the record, and every new defect opens an issue, both posted
 with the run. A run that did not happen is not a row: a gap is never a
 pass.
@@ -2359,7 +2358,7 @@ to the board: `boot_waited_us` 43, `init_ack_us` 32, `ping_ack_us` 5,
 `job_raw` 0x80000000, `cs0` features 0x0007085f (96 work registers, 8
 scoreboards), `glb_req` and `glb_ack` 0x0000050e; the firmware did not
 move the control block's offsets or strides. The row and the reading
-are in `tools/cts/RESULTS.md` ("Mali: NanoPC-T6 on Zephyr").
+are in `7aa7e8cbe:tools/cts/RESULTS.md` ("Mali: NanoPC-T6 on Zephyr").
 
 The procedure below was written 2026-11-05 from `board::nanopc_t6_fw`
 and the host tests over the MCU model, before any run, and is kept as
@@ -2375,7 +2374,7 @@ after Z2 has passed, and reports to #7 (milestones: #26).
   the WDT_EN proof, `GLB_RST_ST` before and after, and `--go` taking the
   board lock are Z1's procedure as the Z2 one above states them.
 - Z2's board run has passed and is recorded (its row in
-  `tools/cts/RESULTS.md`): AS0 is the step Z3 stands on.
+  `e8c66c770:tools/cts/RESULTS.md`): AS0 is the step Z3 stands on.
 - The `t6_fw` image built from a detached checkout of a commit that is on
   `origin/main` (the image prints it on its first line, `t6_fw: build
   <describe>`; a result row names that build), in the west workspace as
@@ -2537,8 +2536,7 @@ configuration wait is ours; panthor does not wait there), so a timeout
 here is a finding, not a defect of the prediction.
 
 **Recording the result.** As Z2's: the build line and the PASS or FAIL
-line into Z3's row in `tools/cts/RESULTS.md` and the summary in
-`tools/cts/STATUS.md`, `uart.log` and the record directory out of the
+line in the commit message, `uart.log` and the record directory out of the
 tree, one comment for #7 naming the build and the record, a new issue
 for each defect, posted with the run. A run that did not happen is not a
 row.
@@ -2552,7 +2550,7 @@ its 40 predicted lines differed. In all three the prediction was wrong,
 not the driver (issue #4515), and the model, the record and the verdict
 were corrected from that record. The second run (the image of main
 `ef86672bf`) passed: `VERDICT t6_submit PASS`, 42 of 42 lines
-(`tools/cts/RESULTS.md`). Below, a value says "measured" where a run
+(`14ea040a4:tools/cts/RESULTS.md`). Below, a value says "measured" where a run
 gave it. A run whose record differs is a finding: record it as it came,
 never by changing the prediction. Z4 runs only after Z3 has passed, and
 reports to #7 (milestones: #26).
@@ -2575,7 +2573,7 @@ are not part of Z4.
   the WDT_EN proof, `GLB_RST_ST` before and after, and `--go` taking the
   board lock are Z1's procedure as the Z2 one above states them.
 - Z3's board run has passed and is recorded (its row in
-  `tools/cts/RESULTS.md`): the booted firmware is the step Z4 stands on.
+  `c22bf40bd:tools/cts/RESULTS.md`): the booted firmware is the step Z4 stands on.
 - The `t6_submit` image built from a detached checkout of a commit that
   is on `origin/main` (the image prints it on its first line, `t6_submit:
   build <describe>`; a result row names that build), in the west
@@ -2881,8 +2879,7 @@ pixels are read back separately; a difference between the frame and the
 trace is read against "The Z4 frame against the trace".
 
 **Recording the result.** As Z3's: the build line and the PASS or FAIL
-line into Z4's row in `tools/cts/RESULTS.md` and the summary in
-`tools/cts/STATUS.md`, `uart.log` and the record directory out of the
+line in the commit message, `uart.log` and the record directory out of the
 tree, one comment for #7 naming the build and the record, a new issue
 for each defect, posted with the run. A run that did not happen is not a
 row.

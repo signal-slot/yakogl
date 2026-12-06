@@ -169,7 +169,7 @@ void gc_render_free(const struct gc_bo *bo);
  * pool at once. gc_render_free() would stamp it again with the next kick and
  * hold it one kick longer: on Zephyr every free was deferred twice, and
  * dEQP texture.size ran out of the carveout with 40 of its 43 live MiB held
- * that way (tools/cts/RESULTS.md, "What the 43 MiB are"). */
+ * that way (RESULTS.md at 275bb1519, "What the 43 MiB are"). */
 void gc_render_free_retired(const struct gc_bo *bo);
 
 /* Map memory the caller owns -- a scan-out buffer outside the carveout -- into

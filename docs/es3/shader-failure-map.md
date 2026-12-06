@@ -13,25 +13,25 @@ The run this file maps is the AM62P's, main `396d667a`, 2026-09-26, recorded
 in the measurement log's §1r (heading at line 1504). Until 2026-10-16 that log
 was `tools/cts/RESULTS.md` itself; it is read with
 `git show ab43a20c5:tools/cts/RESULTS.md`, the recipe at
-`tools/cts/RESULTS.md:16-21`, and every `RESULTS.md:line` below cites that
-record. `tools/cts/STATUS.md`'s ES 3.0 bullet (:16, Japanese) reports the
-current state: the later AM62P tree re-run at `ad2b5ed` (2026-10-14), the
+`ab43a20c5:tools/cts/RESULTS.md:16-21`, and every `ab43a20c5:tools/cts/RESULTS.md:<line>`
+below cites that record. `552f7a567:tools/cts/STATUS.md`'s ES 3.0 bullet (:16, Japanese)
+reported the state then: the later AM62P tree re-run at `ad2b5ed` (2026-10-14), the
 Pi 4's first 9 of 91 images (`925dbca9`, no shaders image, so no Pi 4 shader
-figure exists — `tools/cts/RESULTS.md:459-473`, fails
+figure exists — `ab43a20c5:tools/cts/RESULTS.md:459-473`, fails
 `docs/es3/pi4-gles3-fails.tsv`), and no i.MX8MP run
-(`tools/cts/RESULTS.md:485`). `396d667a` is not an object in this clone
+(`ab43a20c5:tools/cts/RESULTS.md:485`). `396d667a` is not an object in this clone
 (squashed history), so no code is cited at it. Sources and their abbreviations:
 
-- **R-group**: the per-group table, `RESULTS.md:1522-1561`; the shaders row is
+- **R-group**: the per-group table, `ab43a20c5:tools/cts/RESULTS.md:1522-1561`; the shaders row is
   `:1553` (`shaders | 18385 | 2231 | 0 | 0`).
-- **R-bucket**: "The 8,835 failures by message", `RESULTS.md:1563-1583`. Only
+- **R-bucket**: "The 8,835 failures by message", `ab43a20c5:tools/cts/RESULTS.md:1563-1583`. Only
   the 16 largest of 78 messages are in the repository. They cover 7,530 cases
   (1,483 + 1,293 + 736 + 675 + 531 + 522 + 413 + 298 + 292 + 270 + 252 + 189 +
   181 + 159 + 133 + 103). The other 62 messages, 8,835 − 7,530 = 1,305 cases,
   are not listed anywhere. A bucket names the groups it reached, not how many
   cases each group has in it, except where a line says so. `:1585` splits the
   159 and 292 buckets for texture.shadow.
-- **R-img**: the per-image table, `RESULTS.md:1617-1662`. The shaders images
+- **R-img**: the per-image table, `ab43a20c5:tools/cts/RESULTS.md:1617-1662`. The shaders images
   are rows 6 to 18 (`:1624-1636`). Which subgroups each image ran is that row's
   filter column (its pattern range and pattern count; e.g. image 6
   "primitive_restart.* .. shaders.arrays.* (7 patterns)"). The filters match
@@ -39,11 +39,11 @@ figure exists — `tools/cts/RESULTS.md:459-473`, fails
   (`tools/cts/am62p-gles3-tree.txt:7-8`). That file at the tip is a later
   regeneration (46 images) whose image numbering does not match the run's, so
   it is not cited line by line; the log's table is the run record.
-- **R-work**: the work-list rows for the §1r buckets, `RESULTS.md:1056-1065`.
+- **R-work**: the work-list rows for the §1r buckets, `ab43a20c5:tools/cts/RESULTS.md:1056-1065`.
   `:1056` splits the 1,483 bucket by subgroup. `:1062` and `:1065` are later AM62P
   runs (`15dde808`, `a1f88596`), not `396d667a`.
 - **R-host**: the host compile-and-link summary at `008b4652`,
-  `RESULTS.md:2049-2070` (§4). HOST-ONLY, GC back end, no pixels.
+  `ab43a20c5:tools/cts/RESULTS.md:2049-2070` (§4). HOST-ONLY, GC back end, no pixels.
 - **COV**: `docs/es3/shaderc-coverage.md`, the compile/link table over the 23
   `.test` files, last re-measured at `fa497e8` (2026-10-14, after the board
   run; `:8-9` — it itself holds pp-splice and gc-const-array). PowerVR table at
@@ -76,7 +76,7 @@ figure exists — `tools/cts/RESULTS.md:459-473`, fails
 
 **No per-case result of the `396d667a` run exists in the repository**: its
 logs stayed in a worktree's `build/g3-396d667a/` and were never committed
-(`RESULTS.md:1664-1665`; `docs/es3/shader-host-repro.md:58-59`). A re-run
+(`ab43a20c5:tools/cts/RESULTS.md:1664-1665`; `docs/es3/shader-host-repro.md:58-59`). A re-run
 session for the per-case list got no console output — the leased bridge port
 carries the wrong UART
 (`1bc356f3:docs/board-sessions/am62p-gles3-percase.md:5-13`, "Why the console
@@ -99,7 +99,7 @@ So this file has three kinds of per-subgroup fact, and nothing else:
    counts every case its filter matched in dEQP's whole tree, which is a
    superset of the mustpass names in those subgroups (image 7 reports 816 +
    1,762 = 2,578 results against 1,949 mustpass names: 1,539 + 29 + 41 + 340).
-   Every mustpass case has a result (`RESULTS.md:1506-1508`: only lifetime has
+   Every mustpass case has a result (`ab43a20c5:tools/cts/RESULTS.md:1506-1508`: only lifetime has
    none). So an image with 0 fails proves 0 mustpass fails in each of its
    subgroups, and an image's fail figure is an **upper bound** on the mustpass
    fails of its subgroups together. For that superset reason the image figures
@@ -142,7 +142,7 @@ refusal**, **wrong result** (back-end codegen), **precision**, **unknown**.
 
 | subgroup | mustpass | AM62P fails (396d667a) | bucket (R-bucket line) | source | suspected cause (class) | example case | host test that would reproduce it |
 |---|---:|---|---|---|---|---|---|
-| arrays | 308 | **0** exact (image 6 arithmetic, §1; `RESULTS.md:1624`, `:1547-1552`) | — | L `arrays.test` | — (COV `:65`: 294 built, 0 refused) | — | `tests/es3_shaderc_corpus.rs` (compile and link only) |
+| arrays | 308 | **0** exact (image 6 arithmetic, §1; `ab43a20c5:tools/cts/RESULTS.md:1624`, `:1547-1552`) | — | L `arrays.test` | — (COV `:65`: 294 built, 0 refused) | — | `tests/es3_shaderc_corpus.rs` (compile and link only) |
 | builtin_functions | 1,539 | **≥ 1,461** exact lower bound (R-work `:1056`); ≤ 1,740 (image 7's 1,762 − builtin_variable's 22, `:1625`) | "Failed to set up framebuffer object: GL_INVALID_ENUM (glsShaderExecUtil.cpp:670)" 1,483 (`:1635`) | G `es3fShaderCommonFunctionTests.cpp` (common), `es3fShaderPackingFunctionTests.cpp` (pack_unpack), `es3fBuiltinPrecisionTests.cpp` → glshared `glsBuiltinPrecisionTests.cpp:4953` (precision); every case runs through the shader executor | **missing GL API**: the executor renders each output into an integer renderbuffer, R32I .. RGBA32UI (`getRenderbufferFormatForOutput`, glshared `glsShaderExecUtil.cpp:564`, used at `:663-666`), and `glRenderbufferStorage` refused the integer formats. CAUSE SHOWN in code (`:1635`, `:1056`). After that gap the 30 `modf` cases (common 24, precision 6; `es3fShaderCommonFunctionTests.cpp:718` declares `out1`) need two draw buffers (`glsShaderExecUtil.cpp:674-677`); the other 1,509 need one | `builtin_functions.common.abs.float_highp_fragment` (first; any case of the group hits the executor set-up) | `tests/es3_int_rt.rs` (the GL half, item int-rt-gl, merged); `MODULE=gles3 tools/cts/host-deqp-run.sh builtin_functions` (the set-up error is an API verdict). Pixels need the board |
 | builtin_variable | 29 | **≥ 22** exact lower bound (R-work `:1056`); ≤ 29 | same bucket (`:1635`) | G `es3fShaderBuiltinVarTests.cpp`: the 22 `max_*`/`min_*` cases (11 constants × vertex/fragment, `:1144-1146`) use the executor (`createGetConstantExecutor`, `:119-131`); depth_range, vertex_id, fragcoord, pointcoord, frontfacing (7) render | **missing GL API** (as above) for the 22. The 7 render cases: not in any bucket; unknown | `builtin_variable.max_draw_buffers_fragment` | as above, filter `builtin_variable` |
 | conditionals | 41 | unknown; ≤ 279 with constant_expressions (image 7: 1,762 − 1,483) | none of the 16 names it | L `conditionals.test` | unknown (COV `:66`: 21 built, 20 refused as expected) | `conditionals.if.complex_condition_fragment` (first) | `tests/es3_shaderc_corpus.rs` |
@@ -152,7 +152,7 @@ refusal**, **wrong result** (back-end codegen), **precision**, **unknown**.
 | declarations | 50 | unknown (image 8 bound) | none of the 16 | L `declarations.test` (all `invalid_declarations`: the compile must fail) | unknown (COV `:70`: all 54 programs refused as expected) | `declarations.invalid_declarations.in_in_fragment_main` (first) | `tests/es3_shaderc_corpus.rs` |
 | derivate | 282 | **103** exact (`:1583`); plus an unknown share of "Fail (no message)" 133 (`:1582`) | "checkFramebufferStatus == COMPLETE (es3fShaderDerivateTests)" 103 (`:1583`); "Fail (no message)" (`:1582`, share unknown) | G `es3fShaderDerivateTests.cpp` | **missing GL API**, two gaps in one check (`:757`): (a) the `fbo_float` and `texture.float_*` surfaces are an **RGBA32UI** renderbuffer (`:92`, `:732`, configs `:1796`, `:1826-1827`), the integer render-target gap, 48 + 20 + 20 = 88 names; (b) the `texture.msaa4` surface is a 4-sample RGBA8 renderbuffer (`:754`, `:1825`) and MAX_SAMPLES is 1 (R-host `:2075`), 15 names. 88 + 15 = **103 = the bucket**, by name count (the same cases is a reading, not shown). `.fbo.` cases (13) use the default framebuffer (`:1793`). R-bucket's "float render targets" and INV `:118` (RGBA32F/16F, EXT_color_buffer_float, for 15 of the 103) misreads the surface: the RGBA32F/RGBA16F at `:1411` is the *source texture* of `texture.*`, not the target | `derivate.dfdx.fastest.fbo_float.float_lowp` (RGBA32UI); `derivate.dfdx.texture.msaa4.float_mediump` (4 samples) | host-deqp-run.sh `derivate` (completeness is an API verdict); `tests/es3_int_rt.rs` for RGBA32UI completeness; a MAX_SAMPLES test does not exist |
 | discard | 25 | unknown (image 8 bound) | none of the 16 | G `es3fShaderDiscardTests.cpp` | unknown | `discard.basic_always` (first) | host-deqp-run.sh `shaders.discard` (compile only; the verdict is a picture) |
-| fragdata | 7 | unknown (image 8 bound) | none of the 16 | G `es3fShaderFragDataTests.cpp` (`valid_*`, 3) + L `fragdata.test` (4, loaded at `:371-372`) | unknown. The 3 `valid_*` cases draw into two colour attachments with `glDrawBuffers` (`:295-302`), so they depend on item mrt4 if `MAX_DRAW_BUFFERS` was below 2 at 396d667a (not recorded; the ES2 analogue is `RESULTS.md:1705`). COV `:71`: the 4 `.test` programs refused as expected | `fragdata.valid_static_index` | host-deqp-run.sh `fragdata` (the draw-buffers error is an API verdict) |
+| fragdata | 7 | unknown (image 8 bound) | none of the 16 | G `es3fShaderFragDataTests.cpp` (`valid_*`, 3) + L `fragdata.test` (4, loaded at `:371-372`) | unknown. The 3 `valid_*` cases draw into two colour attachments with `glDrawBuffers` (`:295-302`), so they depend on item mrt4 if `MAX_DRAW_BUFFERS` was below 2 at 396d667a (not recorded; the ES2 analogue is `ab43a20c5:tools/cts/RESULTS.md:1705`). COV `:71`: the 4 `.test` programs refused as expected | `fragdata.valid_static_index` | host-deqp-run.sh `fragdata` (the draw-buffers error is an API verdict) |
 | fragdepth | 17 | unknown (image 8 bound) | none of the 16 | G `es3fFragDepthTests.cpp:393` | unknown | `fragdepth.compare.const` (first) | host-deqp-run.sh `fragdepth` (compile only) |
 | function | 4 | unknown (image 8 bound) | none of the 16 | G `es3fShaderFunctionTests.cpp:166` | unknown | `function.global_variable_aliasing_fragment` (first) | host-deqp-run.sh `shaders.function.` |
 | functions | 305 | unknown (image 8 bound) | none of the 16 | L `functions.test` | unknown (COV `:72`: 0 refused on PowerVR; recursion cases refused by the inliner's depth bound, COV `:202-203`) | `functions.array_arguments.copy_global_in_on_call_fragment` (first) | `tests/es3_shaderc_corpus.rs` |
@@ -327,14 +327,14 @@ mixed with the ones below.
   plane" 2 (`:260`: sampler2dshadow / samplercubeshadow), the 63-character
   uniform name 1 + 1 (`:261`: uniform_block `long_instance_name_*`).
 - Host-only V3D refusals that this map does not count (no Pi 4 GLES3 run of
-  the shaders group, `tools/cts/RESULTS.md:459-473`): 3,427 integer/trunc ALU
+  the shaders group, `ab43a20c5:tools/cts/RESULTS.md:459-473`): 3,427 integer/trunc ALU
   ops (`:276`), 1,052 matrix attributes (`:278`), 888 non-2D/cube look-ups
   (`:279`), 319 shadow look-ups (`:280`), 133 integer look-ups (`:281`).
 
 ## 6. What would close the gaps in this document
 
 - The 396d667a per-case data cannot be recovered: that run's logs were never
-  committed (`tools/cts/RESULTS.md:1664-1665`) and the follow-up session got
+  committed (`ab43a20c5:tools/cts/RESULTS.md:1664-1665`) and the follow-up session got
   no console output (`1bc356f3:docs/board-sessions/am62p-gles3-percase.md:5-13`,
   per-subgroup table "Not available" `:129-132`). A session like the one that
   document describes with the console on the right UART (commands: `:46-79`),

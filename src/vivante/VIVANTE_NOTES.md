@@ -21,7 +21,7 @@ board, and the encodings still come from Mesa's etnaviv driver and its register
 descriptions (the pre-board map is
 `docs/notes/imx8mp-draw-state.md`) — but an i.MX8MP has been
 in the lab since 2026-09-20, and this backend runs there on Zephyr (the current
-gl_test standing is in `tools/cts/STATUS.md`). So read a claim here as
+gl_test standing is in the newest record under `tools/cts/log/`). So read a claim here as
 unverified only where the text says so, and take the numbered questions at the
 end as the ones that were open when this was written; several are answered in
 `driver/docs/vivante-kernel-rust.md`, "Hardware findings that still hold", and in
@@ -1079,7 +1079,7 @@ ES 3.0 step 3 on this GPU. Reference: Mesa etnaviv (MIT) at mesa 4550a8d,
 `driver/src/vivante/hw/state_3d.xml.h`. **Status (2026-10-11): done.** MRT is
 the design since clean-up 2 (`72d16864`, "What used to be a switch is the design
 now" above), and gl_test 106 `mrt3` and 163 `drawbuf0` run on the i.MX8MP from
-that commit on (`tools/cts/RESULTS.md`, "i.MX8MP: the GC7000 debug knobs leave
+that commit on (`RESULTS.md` at 275bb1519, "i.MX8MP: the GC7000 debug knobs leave
 the product"). The backend takes four targets (`mrt_targets`,
 `backend.rs`) but the caps stay at 3 (`DRAW_TARGETS`,
 `src/backend.rs`: "no board has drawn four"; `docs/notes/gc-mrt4-board-check.md`).
@@ -1160,9 +1160,10 @@ SUPER_TILED).
 **The defect.** gl_test case 10 fails about one run in three on the i.MX8MP
 (#5): 14 of 30 runs after the 8 regression-set cases before it, 8 of 70 as
 the first case after boot. The failing check is 23 (frame 5, the 1 px point's
-centre reads the clear colour, `0xff000000`; tools/cts/RESULTS.md, the
-sweep it cites). A KICK_DIFF record of a failing run (`vivante/gc-ab-knobs`,
-a branch that is **not in this repository**; tools/cts/STATUS.md) says the
+centre reads the clear colour, `0xff000000`; `git show 275bb1519:tools/cts/RESULTS.md`,
+the sweep it cites). A KICK_DIFF record of a failing run (`vivante/gc-ab-knobs`,
+a branch that is **not in this repository**; `git show
+275bb1519:tools/cts/STATUS.md`) says the
 points were rasterised and their colour never reached memory: the write is
 short by exactly their 4 rows. Case 2 (#10) fails the same way since
 05f8f749, with the command streams of all 24 `cs_ours` modes byte-identical
@@ -1197,7 +1198,7 @@ The frame is case 10's frame 5: a clear, one draw, `glFinish`,
 | 5 | the draw | `DRAW_INSTANCED` | `DRAW_INSTANCED` | same |
 | 6 | clear -> draw | the clear is a resolve-engine fill. Before an `RS_KICKER`, `etna_try_rs_blit` emits `GL_FLUSH_CACHE` COLOR\|DEPTH, `stall(RA, PE)` and `TS_FLUSH_CACHE` | a full-target clear is a resolve-engine fill (`emit_rs_clear`, "Implemented"); any other clear is a quad through the PE, then step 3 before the next draw | ours is the same RS fill when it applies, with step 3's flushes before the next draw, so nothing is missing |
 | 7 | end of the user stream | the last command Mesa recorded | the last `DRAW_INSTANCED`, then a pad (test 1: nothing after it) | same |
-| 8 | submit epilogue | kernel `etnaviv_buffer_queue`, 3D: `GL_FLUSH_CACHE` DEPTH\|COLOR, `TS_FLUSH_CACHE`, SEMAPHORE FE->PE, STALL FE->PE, `GL_EVENT` FROM_PE, WAIT, LINK. The BLT steps are skipped: this core has no BLT engine (minor_features5 lacks BLT_ENGINE, tools/cts/RESULTS.md) | `ring_submit` with `GC_SUBMIT_FLUSH_ALL` (`src/osal/zephyr_gc.c`): `GL_FLUSH_CACHE` DEPTH\|COLOR\|SHADER_L1, `TS_FLUSH_CACHE`, SEMAPHORE FE->PE, STALL FE->PE, `GL_EVENT` FROM_PE, WAIT, LINK (test 2) | same, plus SHADER_L1 |
+| 8 | submit epilogue | kernel `etnaviv_buffer_queue`, 3D: `GL_FLUSH_CACHE` DEPTH\|COLOR, `TS_FLUSH_CACHE`, SEMAPHORE FE->PE, STALL FE->PE, `GL_EVENT` FROM_PE, WAIT, LINK. The BLT steps are skipped: this core has no BLT engine (minor_features5 lacks BLT_ENGINE, RESULTS.md at 275bb1519) | `ring_submit` with `GC_SUBMIT_FLUSH_ALL` (`src/osal/zephyr_gc.c`): `GL_FLUSH_CACHE` DEPTH\|COLOR\|SHADER_L1, `TS_FLUSH_CACHE`, SEMAPHORE FE->PE, STALL FE->PE, `GL_EVENT` FROM_PE, WAIT, LINK (test 2) | same, plus SHADER_L1 |
 | 9 | the interrupt | `irq_handler`: read `INTR_ACKNOWLEDGE` (read to clear), signal the event's fence | `driver/rust/src/gpu/vivante/irq.rs` `handle`: the same; `fence_done` only moves forward | same |
 | 10 | CPU wait | Mesa `etna_transfer_map` flushes the context, then `etna_bo_cpu_prep(READ)`; the kernel waits for the BO's fence | `glFinish` -> `gc_finish` submits, then waits for every frame's fence; `gc_render_wait` polls `fence_done`, which the ISR writes (volatile) | same |
 | 11 | CPU caches | BOs are write-combined (Normal non-cacheable) by default, so `cpu_prep` does no maintenance for them | the carveout and imported surfaces are mapped Normal non-cacheable (`driver/src/vivante/gc_render.c` `map_carveout`, `gc_render_map_phys`); `gpu_read` invalidates anyway | same |
@@ -1281,7 +1282,7 @@ needs about 40 runs to see any failure.
 eight bits and writes 255 for "none"; a SET_FAIL record (the whole-set run,
 the earlier form) carries only the first failing *case* and has no check at
 all, and neither has its successor CASE_SET (the first two failing cases). The 255 in
-tools/cts/STATUS.md is that marker. So no record says which check of case 16
+`git show 275bb1519:tools/cts/STATUS.md` is that marker. So no record says which check of case 16
 failed.
 
 **What the default i.MX8MP image does.** `CONFIG_GC_GL_TEST_MSAA` is off
@@ -1510,4 +1511,4 @@ matters to `depth_resolve` and to a depth buffer shared with draws into
 render into. Host tests: `a_64_bit_target_is_rendered_tiled_into_a_page_aligned_shadow`,
 `a_64_bit_target_comes_back_into_its_storage_when_its_kick_completes`,
 `a_released_64_bit_target_is_never_written_back`. The board verdict is case
-44 and the default gl_test set on the i.MX8MP (`tools/cts/RESULTS.md`).
+44 and the default gl_test set on the i.MX8MP (the newest i.MX8MP record).

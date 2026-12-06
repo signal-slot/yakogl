@@ -314,8 +314,8 @@ the boot notes (`docs/notes/imx8mp-direct-boot.md`,
    * everything wrong in part 1 only: the clear quad does not reach
      `RT_COUNT(3)` — case 105-territory, the clear programs RT0's mask/
      overwrite from `clear_components` (`backend.rs:482-492`).
-5. Record: the row replaces `tools/cts/RESULTS.md`'s MRT line and the
-   `tools/cts/STATUS.md` summary (both files are #317's), comment the result
+5. Record: the result is the run's record (`records/` on the host, committed
+   as a slice under `tools/cts/log/`); comment the result
    with its commit on the board issue #2 and on the new mrt4-board-check
    issue, and hand the board's RC14 dEQP groups
    (`implementation_limits.max_draw_buffers` / `max_color_attachments`,
@@ -325,7 +325,7 @@ the boot notes (`docs/notes/imx8mp-direct-boot.md`,
 ## 5. (e) What must hold before DRAW_TARGETS goes to 4 on gpu-vivante
 
 1. **A board drew four.** Case 245 PASS on the i.MX8MP, recorded (the
-   `tools/cts/RESULTS.md` and `tools/cts/STATUS.md` rows and the issue comments above); the X2 run is a
+   run's slice under `tools/cts/log/` and the issue comments above); the X2 run is a
    second data point of the same part, not a prerequisite. The flip is the
    `gpu-vivante` arm of `DRAW_TARGETS` alone (`src/backend.rs:794-797`); the
    V3D and PowerVR arms keep 3 until their own halves land

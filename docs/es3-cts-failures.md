@@ -3,8 +3,9 @@
 # ES 3.0 CTS failure inventory
 
 dEQP-GLES3, the mustpass list `tools/cts/gles3-mustpass.txt` (42,810 cases).
-This file says what fails now, why, and what fixes it. The numbers are those
-of `tools/cts/RESULTS.md`; earlier runs and their analysis are in git history.
+This file says what fails now, why, and what fixes it. The run totals are in
+the run records (the slices under `tools/cts/log/` and the not-pass TSVs named
+below), not here; earlier runs and their analysis are in git history.
 Layers: **GL core** = `src/gl/**`; **shaderc** = `src/shaderc/**`;
 **PowerVR** = `src/pvr/**` (AM62P); **V3D** = `src/v3d/**` (Pi 4);
 **GC7000UL** = `src/vivante/**` (i.MX8MP).
@@ -14,8 +15,7 @@ Layers: **GL core** = `src/gl/**`; **shaderc** = `src/shaderc/**`;
 **AM62P**, whole tree (the 46 images of `tools/cts/am62p-gles3-tree.txt` as
 it was at `b25997e4`, rows 0-45) on origin/main `b25997e4`, run 2026-11-22
 to 11-29 in four board sessions, 0 resets, with row 40 (image 41, 1,579
-cases) run again on `df957890` on 2026-12-01: **39,374 pass / 1,484 fail /
-1,827 NotSupported / 125 QualityWarning / 0 without a result**. Every case that is not Pass, with
+cases) run again on `df957890` on 2026-12-01. Every case that is not Pass, with
 its first message and its cause family: `docs/es3/am62p-gles3-notpass.tsv`.
 After the reruns of rows 1-4, 7-9 and 20 on `ab961f4e` (2026-12-03) the TSV
 holds 3,100 rows in 35 cause families, listed in
@@ -27,9 +27,7 @@ in review or open (1,242 rows: 1,236 Fail, 6 QualityWarning). Native 3D textures
 
 **Pi 4**, whole tree (all 151 of 151 images of `tools/cts/pi4-gles3-tree.txt`)
 at three mains: 20 images at `02a2ed23`, 76 at `87881c78`, 55 at `b1b5b845`
-only (not rerun); 42,810 cases, every one with a result (0 NoResult):
-**1,399 Fail / 1,877 NotSupported / 4 QualityWarning / 11 ResourceError**, the
-rest Pass. Every case that is not Pass, with its console record:
+only (not rerun); 42,810 cases. Every case that is not Pass, with its console record:
 `docs/es3/pi4-gles3-fails.tsv` (`959fccb8a`); with its first board message and
 its cause family: `docs/es3/pi4-gles3-notpass.tsv` (3,291 rows in 42 families,
 [Pi 4 (V3D) failures by cause family](#pi-4-v3d-failures-by-cause-family)).

@@ -415,7 +415,7 @@ and `FB4.tally.txt`; the image runs `fbo.invalidate.*`, `fbo.msaa.*`,
   (`docs/es3/am62p-gles3-notpass.tsv` has none of them), so the test and the
   GL core are not what is wrong everywhere.
 - The Pi 4 passes the ES 2.0 `fbo.render` of the same harness (17,126 cases,
-  0 fail, `46f93767`, `tools/cts/RESULTS.md`), which compares with
+  0 fail, `46f93767`, `05888810e:tools/cts/RESULTS.md`), which compares with
   `fuzzyCompare(0.05)`. The ES 3.0 harness compares each pixel
   (`bilinearCompare`, at least 12 of 255), so a picture with one wrong row or
   column that ES 2.0 forgave fails here. `fbo.color` uses the same compare and

@@ -126,7 +126,7 @@ Two places, both existing:
    printed. Fields: how many words changed, in how many rows (of
    `pitch_words`), the first changed word index and its two values, and the
    last changed index. The 1 px and 3 px points of case 10 frame 5 should
-   show as 4 changed rows if the late-write story is right (`tools/cts/STATUS.md` at the time, line 110).
+   show as 4 changed rows if the late-write story is right (`381b0f09e:tools/cts/STATUS.md` at the time, line 110).
 
 2. **The counters** from `gc_kick_diff_stats`: checks made, checks with a late
    write, the most words one check saw change. gl_test prints them at the

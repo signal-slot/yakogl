@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Print the AM62P ES 3.0 whole-tree rows of RESULTS.md from the merged TSV.
+"""Print the AM62P ES 3.0 whole-tree result rows from the merged TSV.
 
   tools/cts/gles3-results-row.py TSV TREE [--mustpass FILE] [--commit SHA]
       [--date YYYY-MM-DD]
@@ -9,7 +9,7 @@
 TSV is docs/es3/am62p-gles3-notpass.tsv (non-Pass rows only, see
 gles3-notpass.py), TREE tools/cts/am62p-gles3-tree.txt. Pass is the mustpass
 line count minus the TSV's rows. Prints the paragraph "**AM62P, whole tree**"
-and its table in the shape check-gles3-results.py accepts.
+and its table (Pass | Fail | NotSupported | QualityWarning | No result).
 
 The build commit is --commit, else the word after "build" in the TSV's
 comment header; the date is --date, else the date of "run YYYY-MM-DD[/DD]" in

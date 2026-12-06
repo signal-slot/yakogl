@@ -38,7 +38,7 @@ is measured on a board is said so; everything else is a reading of code.
   keeps depth/stencil per object frees that buffer. The colour samples of a
   renderbuffer need the same event and the same identity (b).
 - The AM62P's ms4 dEQP image passes the 16 ES 2.0 `multisample.*` cases on
-  the 4x config (`tools/cts/RESULTS.md`, row "AM62P, ms4 image", from
+  the 4x config (`04ac35d3c:tools/cts/RESULTS.md`, row "AM62P, ms4 image", from
   `e9901869a`, measured): the PowerVR's 4x draw, coverage, alpha-to-coverage,
   depth and stencil work on the window. What an FBO adds is the
   identity of the samples across jobs, the renderbuffer's pitch and
@@ -463,7 +463,7 @@ sessions (#313, #316, #320).
 black, so no Pass or Fail from a case that compares pixels is a render
 verdict; the statuses that do mean something are NotSupported and the API
 errors (`Got GL_INVALID_OPERATION`).** Not a board result: nothing here belongs
-in `tools/cts/RESULTS.md`.
+in `f26c24805:tools/cts/RESULTS.md`.
 
 - yakogl commit `6770479e` (the library as built, `GL_MAX_SAMPLES` 1; the
   script printed `library and harness from 6770479e`).
@@ -535,7 +535,7 @@ the same group names.
 black, so no Pass or Fail from a case that compares pixels is a render
 verdict; what moved and means something is NotSupported, the API errors and
 the sample count a case logs.** Not a board result: nothing here belongs in
-`tools/cts/RESULTS.md`.
+`f354a5bff:tools/cts/RESULTS.md`.
 
 - yakogl commit `8c02fb25c` (`8c02fb25c833016a8c00f10d4e61aa8fc589de78`; every
   `OUT/commit` reads `8c02fb25c <gpu> gles3 lib-cmake-args=-DYAKOGL_MSAA_FBO=ON`).
@@ -649,7 +649,7 @@ this rerun's counts, its v3d column is replaced by the v3d table above.
 black, so a Fail with `Image comparison failed` or a black-image message is a
 pixel comparison on a black read-back, not a verdict. The moves that mean
 something are an API error turning into a later status, NotSupported, and a
-log line.** Not a board result: nothing here belongs in `tools/cts/RESULTS.md`.
+log line.** Not a board result.
 (d1) and (d2) above stay as `deqp-rerun` recorded them.
 
 - yakogl commit `e95dff970` (`e95dff970fb1c4b487e391356bb2a119f14898f2`; every
@@ -1019,8 +1019,7 @@ NanoPC-T6. Until then both cells of (f3) and (f4) stay **board only**.
 ## (h) HOST-ONLY cause table of the `msaa-fbo` reruns (triage on `ec4237fc`)
 
 **HOST-ONLY: every read-back is black on the host, so no Pass/Fail change in
-a case that compares pixels is a render verdict.** Not a board result; nothing
-here belongs in `tools/cts/RESULTS.md`. This table says *why* the cases fail
+a case that compares pixels is a render verdict.** Not a board result. This table says *why* the cases fail
 in the rerun with `msaa-fbo`; the counts of (d2) are the rerun's.
 
 | group | vivante and powervr (Pass / Fail / NotSupported) | v3d, before `v3d-msaa-fbo` |

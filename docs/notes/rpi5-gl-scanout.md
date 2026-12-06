@@ -491,10 +491,8 @@ must name `fmt=XBGR8888` after G1 (today's prints `fmt=XRGB8888`,
   `docs/notes/rpi5-display.md:136-139`, `tools/probes/rpi_5/README.md:24-34`.
 - **G5 — records.** The probe's README with the session record; the U3 row
   of `docs/notes/pre-study-rpi5.md:575`; the index line in
-  `tools/probes/rpi_5/README.md`; and the `V3D 7.1: Raspberry Pi 5 on
-  Zephyr` table of `tools/cts/RESULTS.md` plus `tools/cts/STATUS.md` — the
-  latter in a commit of their own, because plans #388 and #385 edit those
-  files too (`CLAUDE.md`, "Board results replace their row").
+  `tools/probes/rpi_5/README.md`; and the run's slice under
+  `tools/cts/log/`, in a commit of its own.
 
 ## 10. Open questions
 

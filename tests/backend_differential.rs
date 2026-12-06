@@ -731,7 +731,7 @@ fn the_unsigned_divide_is_exact_at_the_edges() {
 /// The allocator restructure's target through the whole back end: a
 /// straight-line vertex program of `n` values, selected, passed, allocated,
 /// encoded and interpreted, against the evaluator. The old 512-value bound
-/// refused anything this long (random.23, 5,785 values, tools/cts/RESULTS.md).
+/// refused anything this long (random.23, 5,785 values, RESULTS.md at 275bb1519).
 ///
 /// The chain is x_k = x_{k-1} - x_{k-2}: period six, so it neither grows
 /// nor contracts and a single wrong read anywhere reaches the output. (A

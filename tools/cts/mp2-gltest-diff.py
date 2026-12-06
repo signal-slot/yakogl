@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 """Diff a STM32MP257F-DK gl_test run against the i.MX8MP baseline (roadmap P9).
 
-    tools/cts/mp2-gltest-diff.py [--results RESULTS.md] [--set lib.rs]
+    tools/cts/mp2-gltest-diff.py --baseline LOG [--baseline LOG]... [--set lib.rs]
                                  [--expected FILE] [--report-only] RESULT...
 
 RESULT is a DK gl_test UART log or a result list parsed from one. Read:
@@ -17,14 +17,16 @@ RESULT is a DK gl_test UART log or a result list parsed from one. Read:
 Several inputs are merged, the last line of a case wins. A UART timestamp
 prefix is ignored.
 
-The baseline is the i.MX8MP gl_test cell of tools/cts/RESULTS.md: the regression
-set is SET_ORDER of driver/tools/pvrlab/runner/src/lib.rs, "case N skipped" is
-the case the i.MX8MP skips, "cases A and B nondeterministic" are its flaky ones.
+The baseline is the i.MX8MP's own gl_test record: one or more --baseline
+logs (UART logs or result lists, read like a RESULT) of i.MX8MP gl_test runs.
+A case skipped in a baseline log is a case the i.MX8MP skips; a case that
+fails in any baseline log is flaky on the i.MX8MP. The regression set is
+SET_ORDER of driver/tools/pvrlab/runner/src/lib.rs.
 Classes (a count line and the sorted case numbers each):
 
   new       fails (FAIL, TIMEOUT) on the DK, not on the expected list and not
             flaky on the i.MX8MP: a regression
-  flaky     fails on the DK, nondeterministic on the i.MX8MP (not counted new)
+  flaky     fails on the DK and in a baseline log of the i.MX8MP (not counted new)
   expected  fails on the DK and is on --expected (default
             tools/cts/mp2-gltest-expected.txt, "N  # reason")
   stale     on the expected list but passes on the DK
@@ -82,38 +84,16 @@ def set_order(src):
     return [int(x) for x in re.findall(r"\d+", m.group(1))]
 
 
-def baseline(text):
-    """(skipped, flaky) of the i.MX8MP row's gl_test cell: the cell under the
-    table header's "gl_test" column; a table with no such header falls back to
-    the row's first cell that reads 'N of N run, case N skipped'."""
-    cell = None
-    col = None  # the gl_test column of the table the row is in
-    pat = re.compile(r"\d+ of \d+ run, case \d+ skipped")
-    for l in text.splitlines():
-        if l.startswith("|") and "gl_test" in l and not l.startswith("| i.MX8MP"):
-            heads = [h.strip() for h in l.strip().strip("|").split("|")]
-            if "gl_test" in heads:
-                col = heads.index("gl_test")
-                continue
-        if l.startswith("| i.MX8MP"):
-            cells = l.strip().strip("|").split("|")
-            # the column the table header names gl_test: another cell of the
-            # row (the glmark2 one) may quote "49 of 49 run, case 16 skipped"
-            # for its own re-run and carry no "nondeterministic"
-            if col is not None and col < len(cells) and pat.search(cells[col]):
-                cell = cells[col]
-            elif col is None:
-                cell = next((c for c in cells[1:] if pat.search(c)), None)
-        if cell:
-            break
-    if cell is None:
-        raise ValueError("no i.MX8MP gl_test cell ('N of N run, case N skipped') in RESULTS.md")
-    m = re.search(r"case (\d+) skipped", cell)
-    skipped = {int(m.group(1))}
-    flaky = set()
-    m = re.search(r"cases? ([\d, and]+?) nondeterministic", cell)
-    if m:
-        flaky = {int(x) for x in re.findall(r"\d+", m.group(1))}
+def baseline(paths):
+    """(skipped, flaky) of the i.MX8MP gl_test records: the cases a baseline
+    log skips, and the cases that fail (FAIL, TIMEOUT) in any of them."""
+    skipped, flaky = set(), set()
+    for p in paths:
+        got = scan(read(p))
+        if not got:
+            raise ValueError("%s: no gl_test verdict line in the baseline" % p)
+        skipped |= {c for c, s in got.items() if s == "SKIP"}
+        flaky |= {c for c, s in got.items() if s in FAILS}
     return skipped, flaky
 
 
@@ -130,7 +110,8 @@ def expected_cases(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("result", nargs="+")
-    ap.add_argument("--results", default=os.path.join(HERE, "RESULTS.md"))
+    ap.add_argument("--baseline", action="append", required=True,
+                    help="an i.MX8MP gl_test log or result list (repeatable)")
     ap.add_argument("--set", dest="setsrc",
                     default=os.path.join(ROOT, "driver/tools/pvrlab/runner/src/lib.rs"))
     ap.add_argument("--expected", default=os.path.join(HERE, "mp2-gltest-expected.txt"))
@@ -138,7 +119,7 @@ def main():
     a = ap.parse_args()
     try:
         order = set_order(read(a.setsrc))
-        base_skip, base_flaky = baseline(read(a.results))
+        base_skip, base_flaky = baseline(a.baseline)
         expected = expected_cases(a.expected)
         got = {}
         for p in a.result:

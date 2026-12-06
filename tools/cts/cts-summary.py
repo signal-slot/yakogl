@@ -9,7 +9,7 @@
 Prints a Pass / Fail / NotSupported / Crash histogram. With --mustpass it also
 reports how many of the expected cases produced no result at all, which is what
 a run that was abandoned part-way through looks like. With --by-group it prints
-the same counts per test group, which is the table that goes into RESULTS.md.
+the same counts per test group, which is the table a result quotes.
 
 Reading the numbers:
 
@@ -80,7 +80,7 @@ def main():
     ap.add_argument("--failures-file", help="write every failing case to this file")
     ap.add_argument("--by-message", type=int, metavar="N", default=0,
                     help="the N most frequent status details of the failing "
-                         "cases, with counts (RESULTS.md's per-message tally)")
+                         "cases, with counts (the per-message tally)")
     ap.add_argument("--logs-file",
                     help="write the compiler/driver logs of every failing case "
                          "here, whole. This is where a shader toolchain says why.")

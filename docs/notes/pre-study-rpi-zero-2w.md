@@ -708,11 +708,11 @@ An unknown stays an unknown. Each is a question with what would answer it.
 
 ## 8. A proposed item list
 
-Sized against the three finished ports (`repo:tools/cts/STATUS.md`,
+Sized against the three finished ports (`ea7e4e85c:tools/cts/STATUS.md`,
 `repo:CHANGELOG.md`). The Pi 4 is the closest: its plan started 2026-09-23,
 M1 to M6 (first triangle through the GL back end) passed on the board
 2026-09-24 (`repo:docs/notes/pi4-v3d-bringup.md` header), and dEQP-GLES2 read
-0 failures by 2026-10-15/16 (STATUS.md). S is a day or less, M several days, L a
+0 failures by 2026-10-15/16 (`ea7e4e85c:tools/cts/STATUS.md`). S is a day or less, M several days, L a
 week or more in units of that port, not calendar promises.
 
 | # | Item | Size | Check |
@@ -730,7 +730,7 @@ week or more in units of that port, not calendar promises.
 | 10 | Display: firmware framebuffer, swap, vsync fence | S | panel |
 | 11 | MSAA 4x (32x32 tiles), `glReadPixels`, blit paths | M | gl_test, CTS msaa rows |
 | 12 | dEQP-GLES2 stage 1 on the board, the not-supported list, fixes | L | zero failures; accepted not-supported listed |
-| 13 | glmark2 scenes, performance on 512 MB | M | RESULTS.md row |
+| 13 | glmark2 scenes, performance on 512 MB | M | a board record |
 
 Items 1 to 5 need no board and can land before it arrives; item 6 is the first
 board session; the rest follow the Pi 4's order. The largest risks are Q5 (the

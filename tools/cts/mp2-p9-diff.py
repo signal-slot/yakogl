@@ -10,7 +10,7 @@ RESULT is a DK results.tsv (the per-row form tools/board.sh writes, last
 column the ';'-separated failing names) or a UART log (read with
 deqp-uart-tally.py's own parser, scan(): "deqp: <Status> <case>" lines).
 Several logs are merged, the last status of a case wins. The defaults are the
-i.MX8MP files tools/cts/RESULTS.md cites.
+i.MX8MP files of its full-tree run.
 
 A failure is any status but Pass, NotSupported, QualityWarning and
 CompatibilityWarning (a log), or a name in the failing column (a results.tsv).

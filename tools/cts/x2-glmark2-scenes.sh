@@ -24,7 +24,7 @@
 #
 # ms/frame is page 0's v1 (the frame, t2 - t0, in us) / 1000; '-' elsewhere.
 # These are X2 development numbers: they go into commit messages, docs/notes/
-# and issue comments, never into tools/cts/RESULTS.md, STATUS.md or README.md.
+# and issue comments, never into a document.
 #
 # Refusals (exit 3, before any build or board step):
 #   - HEAD (or --commit <rev>) is not an ancestor of origin/main;

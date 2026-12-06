@@ -2,7 +2,7 @@
 # in 29 images, one CONFIG_DEQP_CASE per line, the format of am62p-full-tree.txt
 # (blank lines and '#' lines are skipped, so am62p-deqp-images.sh reads it too).
 # Each line is preceded by "# image <LABEL>: <mustpass names it selects>", the
-# label the Pi 4 records and RESULTS.md use (record_SW<n>_<LABEL>.txt).
+# label the Pi 4 records use (record_SW<n>_<LABEL>.txt).
 # Lines 1-27 are sweeps 28 and 29's filters unchanged; DR and XT select the
 # 113 mustpass names those 27 never did (draw.* 101, clip_control 8,
 # debug_marker 3, multisampled_render_to_texture.readpixels 1). Every one of

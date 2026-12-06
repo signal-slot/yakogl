@@ -69,7 +69,7 @@ fixtures are its only host evidence:
 (`HH:MM:SS line`), for `common-tally.py`'s per-scene verdict
 (`--self-test`, and `cts-selftest.sh` check 22, which wraps two of them in
 Pi 4 run directories with the round-3 GLMARK2 record). The known-bad lines
-are in their source's format string and quoted in `tools/cts/RESULTS.md`; the
+are in their source's format string and quoted in `tools/cts/RESULTS.md` at 275bb1519; the
 scene lines are the glmark2 sample's (`main.cpp` print_mem and print_cost,
 upstream's `[scene] <options>: FPS:` line). The numbers in the memory and
 frame lines, the times and the repeat counts below the real ones are
@@ -80,8 +80,8 @@ scaffolding:
   known-bad line: cell green
 - `glmark2-terrain-0x502.txt`: terrain's 16 `GL error 0x502 in
   glGenerateMipmap` and its `a texture on unit 0 is incomplete and samples
-  (0,0,0,1)` line (RESULTS.md, the gl_test case 180 section); shadow clean
-- `glmark2-refract-refused.txt`: the AM62P reclaim round's refract (RESULTS.md
+  (0,0,0,1)` line (RESULTS.md at 275bb1519, the gl_test case 180 section); shadow clean
+- `glmark2-refract-refused.txt`: the AM62P reclaim round's refract (RESULTS.md at 275bb1519,
   "glmark2 cell AMBER"): `yakogl/pvr: draw refused: no depth/stencil buffer
   for a 1600x1200 target; ...` once and `glDrawArrays was not recorded (-12);
   the frame is missing it` per frame (4 here, 110 on the board), with no

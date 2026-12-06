@@ -23,8 +23,8 @@
 #   5. a final line "mali-glmark2-session: board reachable over ssh, boot_id
 #      <same|changed>" or "... NOT reachable: needs a person, not retried";
 #   6. glmark2-mali-tally.py on <outdir>/run: tally-table.txt,
-#      tally-results-row.txt, tally-status-row.txt, tally-picture-lines.txt and
-#      tally-causes.txt under <outdir>.
+#      tally-results-row.txt, tally-picture-lines.txt and tally-causes.txt
+#      under <outdir>.
 # A last line "mali-glmark2-session: exit N (<meaning>)" names the result.
 #
 # The GL report. glmark2-es2 runs against the pair's OpenGL ES 2.0 report (what
@@ -35,8 +35,8 @@
 # board is touched, on a build that says es3; --es3 here expects es3 instead.
 # A build whose BUILD-INFO has no gl_report= is recorded as "unknown". The
 # choice is written to <outdir>/env.txt (gl_report=, gl_report_expected=, commit=
-# of the build) beside the run directory, for the tally's and RESULTS.md's
-# citation; the tally reads <outdir>/run only and is not changed.
+# of the build) beside the run directory, for the tally's and the
+# result's citation; the tally reads <outdir>/run only and is not changed.
 #
 # --dry-run prints the plan and touches nothing: no ssh, no scp, no
 # BOARD_HOST, nothing written; <builddir> and <outdir> are optional then.
@@ -116,7 +116,7 @@ if [ "$dry" = 1 ]; then
   echo "+ 4. (always, also after a failure or an interrupt) $STATE snapshot \$BOARD_HOST $o/state-after.txt"
   echo "+    $STATE compare $o/state-before.txt $o/state-after.txt  (lines kept in $o/state-compare.txt)"
   echo "+ 5. ssh \$BOARD_HOST 'cat /proc/sys/kernel/random/boot_id'  (the final reachability line)"
-  echo "+ 6. python3 -I $TALLY [--results-row|--status-row|--picture-lines|--causes] $o/run  (tally-*.txt under $o)"
+  echo "+ 6. python3 -I $TALLY [--results-row|--picture-lines|--causes] $o/run  (tally-*.txt under $o)"
   echo "$me: exit codes: 0 all clean, 1 runner failed with the board intact, 2 usage, 3 board state CHANGED, 4 board lost, 5 stopped before the runner"
   exit 0
 fi
@@ -212,7 +212,7 @@ finish() {
   if [ -f "$out/run/scenes.tsv" ] && [ -f "$out/run/meta.txt" ]; then
     python3 -I "$TALLY" "$out/run" > "$out/tally-table.txt" 2> "$out/tally-table.err"
     tally_rc=$?
-    for m in results-row status-row picture-lines causes; do
+    for m in results-row picture-lines causes; do
       m_rc=0
       python3 -I "$TALLY" "--$m" "$out/run" > "$out/tally-$m.txt" 2> "$out/tally-$m.err" || m_rc=$?
       [ "$tally_rc" != 0 ] || tally_rc=$m_rc

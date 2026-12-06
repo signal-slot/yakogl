@@ -44,8 +44,8 @@
 # c5  `tools/redact-diff-scan.py <base>..HEAD` reports nothing, and
 #     `git diff <base>..HEAD` changes no file under third_party/,
 #     driver/src/*/generated/, no driver/src/fw/*blob*, and none of
-#     tools/board.sh, tools/board_selftest.sh, tools/cts/RESULTS.md,
-#     tools/cts/STATUS.md, README.md and ROADMAP.md. That diff also holds
+#     tools/board.sh, tools/board_selftest.sh, README.md and ROADMAP.md.
+#     That diff also holds
 #     what --main-ref changed since the base; the FAIL line says how many of
 #     the paths it names differ between the base and --main-ref as well.
 #     The scanner's marker `redact-scan: ok` is per line. Only a hit in a
@@ -360,7 +360,7 @@ else
 	esac
 	# The paths `git diff --stat` lists, in full (--stat shortens long ones).
 	if git diff --no-renames --name-only "$base..HEAD" >"$tmp/names.txt" 2>"$tmp/names.err"; then
-		grep -E '^(third_party/|driver/src/[^/]+/generated/|driver/src/fw/[^/]*blob|tools/board\.sh$|tools/board_selftest\.sh$|tools/cts/RESULTS\.md$|tools/cts/STATUS\.md$|README\.md$|ROADMAP\.md$)' \
+		grep -E '^(third_party/|driver/src/[^/]+/generated/|driver/src/fw/[^/]*blob|tools/board\.sh$|tools/board_selftest\.sh$|README\.md$|ROADMAP\.md$)' \
 			"$tmp/names.txt" >"$tmp/forbidden.txt"
 		if [ -s "$tmp/forbidden.txt" ]; then
 			n=$(grep -c . "$tmp/forbidden.txt")

@@ -450,9 +450,8 @@ between frames is a time the frame loop would otherwise count.
 
 Per arm: `docs/notes/` record with `<main>` and each experiment commit, the
 `verdict=` line, the records path (`records/am62p/...` or
-`tools/cts/log/<date>-pr-<name>/`), the table above filled in. Do not touch
-`tools/cts/RESULTS.md`, `STATUS.md`, `README.md` (the glmark2 rows are #317's
-one-commit table). A figure that is a defect is a new issue; the outcome rows
+`tools/cts/log/<date>-pr-<name>/`), the table above filled in. No figure is
+written into `README.md` or another document. A figure that is a defect is a new issue; the outcome rows
 go into the #1199 comment. The `am62p-board-before` item writes the baseline
 and camera result; `pvr-mip-tail-e1-board` the E1 and re-ring rows;
 `am62p-board-after` the final comment.

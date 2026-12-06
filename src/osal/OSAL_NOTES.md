@@ -227,7 +227,7 @@ Real (works against the headers; compiles clean under `-Wall -Wextra`):
 - The whole `osal_ops` surface for Zephyr, `linux.c` and bare metal, and the
   `mod.rs` glue.
 - The Zephyr OSALs drive the GPUs on silicon, built as a Zephyr module
-  (gl_test, dEQP, glmark2: `tools/cts/RESULTS.md`). The PowerVR one forwards
+  (gl_test, dEQP, glmark2: the records under `tools/cts/log/`). The PowerVR one forwards
   `init` -> `pvr_render_init()`, `gpu_alloc` -> `pvr_render_alloc()` (heap
   chosen by the base VA), `submit`/`wait` -> `pvr_render_submit/wait()`,
   `query` -> `pvr_render_static_get()`; the driver exports it needs live in

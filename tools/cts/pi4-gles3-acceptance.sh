@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Plan #320's acceptance checks c1-c5 for the Pi 4 dEQP-GLES3 whole-tree
+# Plan #320's acceptance checks c1-c4 for the Pi 4 dEQP-GLES3 whole-tree
 # record, in one command. Read-only: it runs the record's checkers and greps
-# the result documents, it writes nothing.
+# docs/es3/pi4-gles3-fails.tsv, it writes nothing.
 #
 #   tools/cts/pi4-gles3-acceptance.sh [--sha <full sha>] [--root <repo dir>]
 #
@@ -31,12 +31,13 @@
 #   c4  head -3 docs/es3/pi4-gles3-fails.tsv names <sha8> and no
 #       925dbca9/0ff58329, states 'images run (N of N)', and the whole file
 #       names neither old sha.
-#   c5  tools/cts/RESULTS.md, tools/cts/STATUS.md and ROADMAP.md each name
-#       <sha8> in the Pi 4 ES 3.0 entry, and ROADMAP.md no longer holds
-#       '9 of its 91 images at 925dbca9'.
+#
+# Plan #320's c5 checked that RESULTS.md, STATUS.md and ROADMAP.md named the
+# commit; it went with RESULTS.md and STATUS.md (#25294): no document holds a
+# copy of the result.
 #
 # One line per criterion on stdout, 'c<N> PASS|FAIL <reason>'; tool output
-# and detail go to stderr. Exit 0 only when all five pass, 2 on a usage
+# and detail go to stderr. Exit 0 only when all four pass, 2 on a usage
 # error. The self-test: tools/cts/pi4-gles3-acceptance-selftest.sh.
 set -u
 
@@ -75,7 +76,7 @@ case $SHA in *[!0-9a-f]* | "") echo "pi4-gles3-acceptance: --sha needs a 40-digi
 	{ echo "pi4-gles3-acceptance: no tools/cts/pi4-gles3-tree.txt under $ROOT" >&2; exit 2; }
 
 SHA8=${SHA:0:8}
-# The two earlier Pi 4 records plan #320 replaces (c4 and c5 name them).
+# The two earlier Pi 4 records plan #320 replaces (c4 names them).
 OLD_SHA1=925dbca9
 OLD_SHA2=0ff58329
 TREE="$ROOT/tools/cts/pi4-gles3-tree.txt"
@@ -188,98 +189,6 @@ case $c4_verdict in
 "PASS "*) line 4 PASS "${c4_verdict#PASS }" ;;
 "FAIL "*) line 4 FAIL "${c4_verdict#FAIL }" ;;
 *) line 4 FAIL "the c4 check could not run" ;;
-esac
-
-# --- c5: the three result documents carry the one-commit record --------------
-c5_verdict=$(python3 -I - "$ROOT" "$SHA8" "$OLD_SHA1" <<'PYEOF'
-import os
-import re
-import sys
-
-root, sha8, old = sys.argv[1], sys.argv[2], sys.argv[3]
-probs = []
-
-
-def read(rel):
-    path = os.path.join(root, *rel.split("/"))
-    try:
-        return open(path, encoding="utf-8", errors="replace").read().splitlines()
-    except OSError:
-        return None
-
-
-def until(lines, start, is_end):
-    """lines[start:i] of one block, ending before the first is_end line."""
-    i = start
-    while i < len(lines) and not is_end(lines[i]):
-        i += 1
-    return lines[start:i]
-
-
-# RESULTS.md: the paragraph starting '**Pi 4' inside the ES 3.0 section.
-lines = read("tools/cts/RESULTS.md")
-if lines is None:
-    probs.append("tools/cts/RESULTS.md does not exist")
-else:
-    start = next((i + 1 for i, l in enumerate(lines)
-                  if re.match(r"^#{1,3} .*ES 3\.0", l)), None)
-    if start is None:
-        probs.append("RESULTS.md has no ES 3.0 section")
-    else:
-        sec = until(lines, start, lambda l: re.match(r"^#{1,2} ", l))
-        blocks = re.split(r"\n[ \t]*\n", "\n".join(sec))
-        entries = [b for b in blocks if b.lstrip().startswith("**Pi 4")]
-        if not entries:
-            probs.append("RESULTS.md ES 3.0 section has no '**Pi 4' entry")
-        elif not any(sha8 in b for b in entries):
-            probs.append("RESULTS.md Pi 4 ES 3.0 entry does not name " + sha8)
-
-# STATUS.md: the 'Pi 4' sentences of the '- **ES 3.0' bullet.
-lines = read("tools/cts/STATUS.md")
-if lines is None:
-    probs.append("tools/cts/STATUS.md does not exist")
-else:
-    start = next((i for i, l in enumerate(lines) if l.startswith("- **ES 3.0")), None)
-    if start is None:
-        probs.append("STATUS.md has no ES 3.0 entry (bullet '- **ES 3.0')")
-    else:
-        bullet = [lines[start]] + until(lines, start + 1,
-                                        lambda l: not l.strip() or l[:2] == "- "
-                                        or l.startswith("#"))
-        sentences = [s for s in re.split(r"[。\n]", "\n".join(bullet)) if "Pi 4" in s]
-        if not sentences:
-            probs.append("STATUS.md ES 3.0 entry has no Pi 4 sentence")
-        elif not any(sha8 in s for s in sentences):
-            probs.append("STATUS.md Pi 4 ES 3.0 entry does not name " + sha8)
-
-# ROADMAP.md: the '- Raspberry Pi 4:' bullet; the old 9-of-91 claim is gone.
-lines = read("ROADMAP.md")
-if lines is None:
-    probs.append("ROADMAP.md does not exist")
-else:
-    whole = "\n".join(lines)
-    start = next((i for i, l in enumerate(lines)
-                  if re.match(r"^-\s*(Raspberry Pi 4|Pi 4)[:：]", l)), None)
-    if start is None:
-        probs.append("ROADMAP.md has no 'Raspberry Pi 4' entry")
-    else:
-        entry = [lines[start]] + until(
-            lines, start + 1,
-            lambda l: not l.strip() or l[0] in "#-" or not l[:1].isspace())
-        if not any(sha8 in l for l in entry):
-            probs.append("ROADMAP.md Pi 4 entry does not name " + sha8)
-    if re.search(r"9 of its 91 images at `?%s" % re.escape(old), whole):
-        probs.append("ROADMAP.md still says '9 of its 91 images at %s'" % old)
-
-print(("FAIL " if probs else "PASS ") +
-      (": ".join(probs) if probs else
-       "RESULTS.md, STATUS.md and ROADMAP.md name %s in the Pi 4 ES 3.0 entry" % sha8))
-PYEOF
-)
-case $c5_verdict in
-"PASS "*) line 5 PASS "${c5_verdict#PASS }" ;;
-"FAIL "*) line 5 FAIL "${c5_verdict#FAIL }" ;;
-*) line 5 FAIL "the c5 check could not run" ;;
 esac
 
 [ $FAILS -eq 0 ] || exit 1

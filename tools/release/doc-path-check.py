@@ -304,7 +304,7 @@ def self_test():
         "src/backend.rs", "src/gl/mod.rs", "src/pvr/mod.rs", "src/v3d/mod.rs",
         "src/v3d/texstate71.rs", "src/v3d/cl71.rs",
         "src/shaderc/online/powervr/mod.rs", "src/shaderc/online/mali/mod.rs",
-        "tools/cts/RESULTS.md", "tools/cts/host-deqp-run.sh",
+        "tools/cts/host-deqp-run.sh",
         "tools/cts/log/2026-11-24-t6-gles2-S1-8ff01055/qpa.txt",
         "tools/cts/log/2026-11-24-t6-gles2-S2-8ff01055/qpa.txt",
         "third_party/mesa/src/pvr_pipeline_pds.c",

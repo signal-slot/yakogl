@@ -21,8 +21,8 @@ in `16ac8641`; `tf-capture`, built in `896ca724`, merged in `c4dce9125`;
 `docs/es3/transform-feedback.md`).
 
 dEQP-GLES3 `functional.occlusion_query.*` fails all 62 cases on the AM62P
-(`tools/cts/RESULTS.md:1476`); `negative_api` loses 4 more cases to the same
-stub (`RESULTS.md:873`).
+(`381b0f09e:tools/cts/RESULTS.md:1476`); `negative_api` loses 4 more cases to the same
+stub (`381b0f09e:tools/cts/RESULTS.md:873`).
 
 ## 0. Sources and citation conventions
 

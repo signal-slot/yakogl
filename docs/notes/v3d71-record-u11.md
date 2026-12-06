@@ -65,7 +65,7 @@ copies come from (`M:` and `X:` are from the vendored tree).
    `driver/src/v3d/v3d_frame71_tri.c:296-330`, with the same three
    `V3dFsProg`/`V3dVsProg` inputs and the compiler's three-program result
    `src/shaderc/online/v3d/chain71.rs:144-145,474-475`, which is how the
-   board's `v3d_triangle` passed with ours (`tools/cts/RESULTS.md`, "V3D 7.1:
+   board's `v3d_triangle` passed with ours (`21a36059a:tools/cts/RESULTS.md`, "V3D 7.1:
    Raspberry Pi 5 on Zephyr", `:710`).
 2. What the variant adds is four flags that say a **vertex-side** stage may
    read `gl_BaseVertex`/`gl_DrawID` (`X:1321-1328`). They concern the
@@ -123,7 +123,7 @@ string exists only as the XML field name, `X:1278`, `X:1341`); both 7.1 record
 blocks leave it at 0 (`V:v3dx_draw.c:477-547`, `V:v3dvx_pipeline.c:400-440`,
 brace-init zeroing `V:v3d_cl.h:217-219`, `V:v3dv_cl.h:237-243`) — including
 for a fragment shader that writes `gl_FragDepth`. Mesa is correct on the
-board with the flag 0 (`tools/cts/RESULTS.md` `:710`), so the flag cannot be
+board with the flag 0 (`21a36059a:tools/cts/RESULTS.md` `:710`), so the flag cannot be
 where a `gl_FragDepth` shader's correctness lives. What Mesa uses instead:
 
 | Step of Mesa's `gl_FragDepth` path (Mesa 26.2.1) | Citation |
@@ -213,7 +213,7 @@ can exercise the flag and 0 is right for all six.
   addresses: it shows as wrong decoded flags, the trio
   `tools/v3d/pi5/README.md` "Differences" item 4 lists, not a hang; the
   `v3d_triangle` pass already shows the D0 layout with these values,
-  `tools/cts/RESULTS.md:710`).
+  `21a36059a:tools/cts/RESULTS.md:710`).
 - **The FEP flag (item 4).** None of the six cases decides it, and Mesa's
   evidence says it stays decided at 0. The cases that *would* decide it, if
   the flag is ever to be revisited: `dEQP-GLES3.functional.shaders.fragdepth.*`

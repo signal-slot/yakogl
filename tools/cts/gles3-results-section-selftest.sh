@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # Selftest of gles3-results-section.py on a synthetic TSV, tree and mustpass
-# list; the output is also fed to check-gles3-results.py when it exists.
+# list.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 d=$(mktemp -d "${TMPDIR:-/tmp}/results-section.XXXXXX")
@@ -30,12 +30,6 @@ chk '| 14 | 2 | 1 | 1 | 2 |' table
 chk '2 without a result, by cause: #1285-watchdog: 2.' noresult
 chk 'Rows 0-0 of the tree: build `1111111a`, run 2026-11-20.' range
 chk 'Rerun on `2222222b`: fbo rows' rerun
-# the checker accepts it inside a RESULTS.md-shaped section
-if [ -f "$here/check-gles3-results.py" ]; then
-  { echo '## ES 3.0: dEQP-GLES3 (stage 4)'; echo; echo "$out"; } > "$d/RESULTS.md"
-  python3 "$here/check-gles3-results.py" --results "$d/RESULTS.md" --tree "$d/tree.txt" \
-    --mustpass "$d/must.txt" --tsv "$d/ok.tsv" || { echo "FAIL: check-gles3-results"; exit 1; }
-fi
 # a NoResult row without a cause fails; --commit overrides the header
 printf 'NoResult\t%s.c8\t\t\n' "$T" >> "$d/ok.tsv"
 if run >/dev/null 2>&1; then echo "FAIL: causeless NoResult accepted"; exit 1; fi

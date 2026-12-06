@@ -35,7 +35,7 @@ References (read on the lab host):
   2026-09-29 image (Zephyr v4.4.1) answers on today's board, 29460f96 built on
   v4.4.1 answers, and 29460f96 on af17c0c8 answers once both nodes are
   disabled. The lasting form is `rpi_mbox.c` on Zephyr's rpi_fw API
-  (tools/cts/RESULTS.md, Work list).
+  (`381b0f09e:tools/cts/RESULTS.md`, Work list).
 
 ## Why the Pi 4 and not the Pi 5
 

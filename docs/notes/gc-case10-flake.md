@@ -11,7 +11,7 @@
 not exist yet. Tracked as #5 and #10.
 
 Host investigation, 2026-10-08, on integration `fdff1147`. Item `gc-case10`
-of plan #2. No code is changed. The open row is tools/cts/RESULTS.md:930
+of plan #2. No code is changed. The open row is `381b0f09e:tools/cts/RESULTS.md:930`
 (`gc-nondeterminism`).
 
 ## Summary
@@ -158,7 +158,7 @@ record shows this address yet (see the end of the board recipe).
   a quad of 2x2 px (check 22, gl_test.c:1541), then 1x1 px (check 23,
   :1543), then 1x1 px again (checks 24 and 25, :1561, :1568), each followed
   by `glFinish` and a read-back. No record has said which check of case 2
-  fails: the set's record names only the case (RESULTS.md:16948-16975).
+  fails: the set's record names only the case (`381b0f09e:tools/cts/RESULTS.md:16948-16975`).
 
 ## Each hypothesis
 
@@ -217,7 +217,7 @@ For:
 
 - The target is 64-byte aligned, at `0xC0` mod 256 (F2). This core's PE cache
   lines are 256 bytes (CACHE128B256BPERLINE, hwdb ChipID 0x7000 rev 0x6204,
-  RESULTS.md:8423-8430). Every Mesa target is a GEM buffer from `etna_bo_new`,
+  `381b0f09e:tools/cts/RESULTS.md:8423-8430`). Every Mesa target is a GEM buffer from `etna_bo_new`,
   so it is page-aligned (etnaviv_bo.c / the kernel's etnaviv_gem.c, line not
   re-checked; zephyr/Kconfig:166-179 records the same).
 - In the a1 story, a row that spans two lines makes the clear's write-back
@@ -234,7 +234,7 @@ Against:
   the PE alignment Mesa relies on, and level 1 and up of a render target are
   usually not 256-byte aligned there either.
 - The 2026-10 color_clear A/B ran the 48-case chunk with the page-align knob.
-  Case 10 flipped both with and without the knob (RESULTS.md:8818-8830).
+  Case 10 flipped both with and without the knob (`381b0f09e:tools/cts/RESULTS.md:8818-8830`).
   That was 1 run per arm, so it is weak.
 
 Judgement: **unlikely as the cause.** It may be a precondition. The page arm

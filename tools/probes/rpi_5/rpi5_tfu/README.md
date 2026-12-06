@@ -140,9 +140,9 @@ Not run yet. The board session is its own plan item (`boardtfu71`):
 tools/board.sh pi5 run build/rpi5_tfu/zephyr/zephyr.bin <logs>
 ```
 
-That session records the verdict here, in `tools/cts/RESULTS.md`'s Pi 5
-section, and in `docs/notes/pre-study-rpi5.md` where it answers a question
-there.
+That session's result is its run record (`records/`, committed as a slice
+under `tools/cts/log/`); what it found goes into the commit message, the
+issue, and `docs/notes/pre-study-rpi5.md` where it answers a question there.
 
 ## On the board (2026-11-21)
 

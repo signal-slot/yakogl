@@ -3,7 +3,7 @@
 #![cfg(all(feature = "shaderc-online", feature = "gpu-vivante"))]
 //! Every ladder rung must COMPILE, or the rung measured a refusal.
 //!
-//! The wedge ladders (tools/cts/RESULTS.md) read a rung as "drew" or "wedged"
+//! The wedge ladders (RESULTS.md at 275bb1519) read a rung as "drew" or "wedged"
 //! from a board run. A third outcome exists and looks like neither in the
 //! durable record: the compiler refusing the source, after which the probe
 //! never reaches the draw at all. A drawing rung leaves a `.out` file proving

@@ -7,7 +7,7 @@
 The `gpu-mali` back end has a second way to run besides our own Zephyr
 kernel side: our user-space library on the board's own Linux, through the
 upstream `panthor` DRM driver (`tools/mali/panthor/`, the NanoPC-T6's first
-gl_test and dEQP-GLES2 numbers, `tools/cts/RESULTS.md` "Mali: NanoPC-T6 ...
+gl_test and dEQP-GLES2 numbers, `ac6e64cda:tools/cts/RESULTS.md` "Mali: NanoPC-T6 ...
 panthor"). This note answers whether that route can give ES 2 results on the
 Toradex Verdin iMX95 (Mali-G310) on the Mallow on its first day, apart from
 the Zephyr bring-up (`docs/notes/pre-study-imx95.md`, section 8).

@@ -6,7 +6,6 @@
   python3 -I tools/cts/glmark2-mali-tally.py [--column COL] [--table FILE] <rundir>
   python3 -I tools/cts/glmark2-mali-tally.py --picture-lines [--column COL] <rundir>
   python3 -I tools/cts/glmark2-mali-tally.py --results-row [--column COL] [--table FILE] <rundir>
-  python3 -I tools/cts/glmark2-mali-tally.py --status-row [--column COL] [--table FILE] <rundir>
   python3 -I tools/cts/glmark2-mali-tally.py --causes <rundir>
   python3 -I tools/cts/glmark2-mali-tally.py [--allow-verdict-mismatch] ... <runner-dir>
   python3 -I tools/cts/glmark2-mali-tally.py --baseline <rundir> [--forward-only] ... <rundir>
@@ -121,9 +120,9 @@ Outputs:
   --picture-lines  "COL | <scene> | <picture value>" for every scene with a
                    picture value, for glmark2-pictures.txt (common-tally.py
                    --gm-picture-lines' form); the others are named on stderr
-  --results-row    a draft of the NanoPC-T6 glmark2-es2 row of
-                   tools/cts/RESULTS.md, with the per-scene list under it
-  --status-row     a draft of the Japanese summary line of tools/cts/STATUS.md
+  --results-row    the NanoPC-T6 glmark2-es2 result as one table row, with
+                   the per-scene list under it (for the commit message that
+                   adds the run's slice, or an issue comment)
   --causes         the failed scenes grouped by cause, each with a draft issue
                    title and text (a refusal is marked as plan #309's); the
                    scenes not run are listed, with no issue
@@ -774,50 +773,6 @@ def render_results_row(t):
     return out
 
 
-JA_VERDICT = {"not-run": "未実行", "hang": "ハング", "gpu-fault": "GPU フォルト", "crash": "クラッシュ",
-              "oom": "GPU メモリ不足", "gl-error": "GL エラー", "fail": "失敗", "ok": "正常"}
-JA_PICTURE = {"match": "一致", "mismatch": "不一致", "black": "黒", "absent": "読み出し無し",
-              "unreadable": "解読不能", "no-reference": "基準無し"}
-
-
-def render_status_row(t):
-    e = t["env"]
-    c = counts(t)
-    bad = [r for r in t["rows"] if r["verdict"] not in ("ok", "not-run")]
-    ms = [r["ms"] for r in t["rows"] if r["ms"] is not None]
-    slow = []
-    for info in SLOW_SCENES:
-        r = next(x for x in t["rows"] if x["info"] == info)
-        name = info.split("]")[0][1:]
-        slow.append("%s %s" % (name, "%.2f ms" % r["ms"] if r["ms"] is not None else JA_VERDICT[r["verdict"]]))
-    pc = picture_counts(t)
-    if t["column_known"]:
-        pic = "絵は %s 列と %d 中 %d 一致（%s）。" % (
-            t["column"], sum(pc.values()), pc.get("match", 0),
-            "、".join("%s %d" % (JA_PICTURE.get(k, k), pc[k]) for k in sorted(pc) if k != "match") or "他は無し")
-    else:
-        pic = "絵は %s 列がまだ無いので判定していない（読み出せた絵 %d シーン、目では未確認）。" % (
-            t["column"], sum(1 for r in t["rows"] if r["picture"] is not None))
-    s = score(t)
-    line = ("- **NanoPC-T6（RK3588、Mali-G610、panthor）の glmark2-es2。** main %s から 1 シーン 1 プロセス、"
-            "800x600 の EGL pbuffer で 33 シーンを実行した（%s、%s）。実行 %d/%d、正常 %d、失敗 %d%s、"
-            "GL エラー %d 件、GPU メモリ不足 %d シーン、panthor のカーネルメッセージ %d 件（リセット %d）。"
-            "%s、%d シーン合計 %.2f ms/フレーム%s。%s"
-            % (e["commit"][:8], date_of(t), os.path.basename(os.path.normpath(t["rundir"])),
-               len(ran(t)), SCENE_COUNT, c["ok"], len(bad),
-               "（%s）" % "、".join("%s: %s" % (short(r["info"]), JA_VERDICT[r["verdict"]]) for r in bad)
-               if bad else "",
-               sum(r["gl_errors"] for r in t["rows"]), sum(1 for r in t["rows"] if r["oom_lines"]),
-               sum(r["kmsg"] for r in t["rows"]), sum(r["resets"] for r in t["rows"]),
-               "、".join(slow), len(ms), sum(ms),
-               "、スコア %d（シーンごとのプロセスに glmark2 の式を当てた値）" % s if s is not None else "",
-               pic))
-    if c["not-run"]:
-        line += "未実行 %d シーン（%s）。" % (c["not-run"], "、".join(
-            short(r["info"]) for r in t["rows"] if r["verdict"] == "not-run"))
-    return [line]
-
-
 def owned_309(cause):
     """a cause plan #309 owns (OWNER_309: a refused program, a refused or unrecorded draw); an
     oom cause is not, even when its line says the OSAL refused a buffer"""
@@ -974,7 +929,7 @@ def main(argv):
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--picture-lines", "--results-row", "--status-row", "--causes"):
+        if a in ("--picture-lines", "--results-row", "--causes"):
             mode = a
         elif a == "--allow-verdict-mismatch":
             allow = True
@@ -1021,8 +976,6 @@ def main(argv):
             print(n, file=sys.stderr)
     elif mode == "--results-row":
         out = render_results_row(t)
-    elif mode == "--status-row":
-        out = render_status_row(t)
     elif mode == "--causes":
         out = render_causes(t)
     else:

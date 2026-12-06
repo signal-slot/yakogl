@@ -1487,7 +1487,7 @@ fn emit_msaa_state(c: &mut GcCmd, gl: &GlesDraw) {
 
 /* ---- the default-framebuffer flip study, OFF in every build ------------ */
 
-/// A test knob for the gl_FragCoord flip study (tools/cts/RESULTS.md,
+/// A test knob for the gl_FragCoord flip study (RESULTS.md at 275bb1519,
 /// "option (c)"), set by `gc_debug_set_flip_experiment` and 0 unless a test
 /// asks. It and its setter exist only with the `test-knobs` feature; without
 /// it the study is never on.

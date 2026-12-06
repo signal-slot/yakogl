@@ -675,7 +675,7 @@ fn without_a_clock_every_lap_is_reported_untimed() {
 /// the Zephyr OSAL held every free for the next kick, which does not exist
 /// until something draws again: dEQP texture.size's next case uploads
 /// before its first draw, and the i.MX8MP ran out of the carveout with
-/// 32 MiB held that way (tools/cts/RESULTS.md).
+/// 32 MiB held that way (RESULTS.md at 275bb1519).
 #[test]
 fn the_backend_tells_the_osal_when_a_frame_is_open() {
     let rig = Rig::new();

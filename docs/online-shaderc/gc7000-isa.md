@@ -426,7 +426,7 @@ most of them on `cmp` (634), `add` (290), `select` (268) and `mad` (220).
 
 - **The naming is checked on silicon only for what the compiler emits.** The
   corpus check shows the table reads what we ship. Our compiler's code runs on
-  the i.MX8MP (dEQP-GLES2 0 failures on `32778b57`, `tools/cts/RESULTS.md`), so
+  the i.MX8MP (dEQP-GLES2 0 failures on `32778b57`, `381b0f09e:tools/cts/RESULTS.md`), so
   the instructions it emits behave as named; one it never emits is unchecked.
 - **52 of 90 instructions are unexercised** (listed above).
 - ~~The encode direction is untested.~~ **Done**: the Rust encoder rebuilds

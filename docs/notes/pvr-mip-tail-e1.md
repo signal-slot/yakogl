@@ -662,7 +662,7 @@ Use `target:am62p` with `target:am62p-console`. The images are built from
 
    | line | before (main) | after (E1), expected |
    |---|---|---|
-   | `gl_test:   per frame: N kicks (M over 20 frames)` | 40.00 (`RESULTS.md:300-302`, `61ad38a1`) | **24.00**: 3 chains of 9 -> 5, 1 chain of 8 -> 4, plus 5 passes |
+   | `gl_test:   per frame: N kicks (M over 20 frames)` | 40.00 (`15da0b45d:tools/cts/RESULTS.md:300-302`, `61ad38a1`) | **24.00**: 3 chains of 9 -> 5, 1 chain of 8 -> 4, plus 5 passes |
    | `gl_test: mipchains: 20 frames, X ms a frame` | 46.15 at `61ad38a1` | about **27.8 + the 4 tail kicks' shading**, if a queued kick costs 1.15 ms (16 fewer kicks); about **35.7 + shading** if a kick is 0.65 ms plus one 20 ms fence a frame (`am62p-slow-terrain.md:212-215`) |
    | `gl_test:   per frame: TA busy, 3D busy, TA\|3D` | TA\|3D 7.75 ms | about the same, plus the tail's ALU: the levels drawn are the same pixels, and the deep levels' texels are fewer than one level-4 kick's tiles |
    | `gl_test: mipchains: reposts N over 20 frames` (new) | read it: about 20 means one 20 ms fence a frame (the second reading above) | not more than before. Fewer only if the fence followed the last kick of a chain |
@@ -687,7 +687,7 @@ Use `target:am62p` with `target:am62p-console`. The images are built from
 
    | record value | before | after (E1), expected |
    |---|---|---|
-   | terrain ms a frame (per-scene list; `FPS:`) | 83.06 ms at `6a7021ec` (`RESULTS.md:83`), am62p-board-before's at the current main | 83.06 - 20 x c: about **60 ms** at c = 1.15, about **70 ms** at c = 0.65. 20 fewer kicks a frame: host 52 -> 32, board about 53 -> 33 |
+   | terrain ms a frame (per-scene list; `FPS:`) | 83.06 ms at `6a7021ec` (`15da0b45d:tools/cts/RESULTS.md:83`), am62p-board-before's at the current main | 83.06 - 20 x c: about **60 ms** at c = 1.15, about **70 ms** at c = 0.65. 20 fewer kicks a frame: host 52 -> 32, board about 53 -> 33 |
    | `glmark2-frame: [terrain]` gl and swap us | read | gl time falls with the kicks, if the waits are in GL calls (`am62p-slow-terrain.md:133`) |
    | `render: fence N (frame fence) not moved at 20 ms, re-posted ...` lines (M so far) | read | not more |
    | GL errors, incomplete draws, `verdict=done`, resets | 0, 0, done, 0 | **the same** |

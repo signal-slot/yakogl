@@ -11,13 +11,13 @@ cases, all from one cause: the fragment stage's level of detail (section
 shader (section "As implemented"). That fix ran on the board on `1cf946a9`
 (2026-10-11): T3 304 / 304 and T4 69 / 69 pass, and the six rows whose
 fragment cube look-ups changed pass 934 of 934 mustpass cases
-(`tools/cts/RESULTS.md`, "Pi 4: gl_test on `1cf946a9` and the six cube
+(`381b0f09e:tools/cts/RESULTS.md`, "Pi 4: gl_test on `1cf946a9` and the six cube
 rows").
 
 ## The defect
 
 25 cases fail on the Pi 4 under the conformance configuration
-(`CONFIG_YAKOGL_REPORT_ES2=y`) and pass with it off (tools/cts/RESULTS.md,
+(`CONFIG_YAKOGL_REPORT_ES2=y`) and pass with it off (`381b0f09e:tools/cts/RESULTS.md`,
 "Reference-selection difference", 2026-09-25):
 
 | Group | Cases | Look-up |
@@ -32,7 +32,7 @@ LINEAR tap past a face's edge reads the neighbouring face (ES 3.0 3.8.9.1),
 and the sampler's wrap modes are ignored. There is no bit to turn this off:
 the texture state record (`V3dTexState`, `src/v3d/ffi.rs`) and the sampler
 record have none, Mesa's v3d has no seamless control anywhere and does not
-implement `VK_EXT_non_seamless_cube_map` (RESULTS.md's corroboration list).
+implement `VK_EXT_non_seamless_cube_map` (`381b0f09e:tools/cts/RESULTS.md`'s corroboration list).
 dEQP chooses its reference by the context: `IsES3Compatible` is true when
 `GL_MAJOR_VERSION` answers, and our ES 2.0-reporting images make it an
 error, so every one of these cases is judged against the NON-seamless
@@ -143,7 +143,7 @@ nothing is hooked on glTexParameter.
 Six of the ten `filtering` cases (`nearest_mipmap_{nearest,linear}_linear_*`)
 also depend on GL ES 2.0 3.7.8's magnification switch at lambda = 0.5 for
 mag LINEAR with min NEAREST_MIPMAP_*. The AM62P and the i.MX8MP needed the
-`mag_switch` remap for exactly these (RESULTS.md "Batch 107"); it is
+`mag_switch` remap for exactly these (`381b0f09e:tools/cts/RESULTS.md` "Batch 107"); it is
 compiled only in ES 2.0 builds and `sensitivity_of` returns it for every
 GPU but the V3D (`backend.rs`: the V3D path returns `ret32` only). The TMU's
 own switch is not known to be at 0.5, and under the seamless reference
@@ -276,7 +276,7 @@ In the order the implementation should take them; each with its host evidence.
    `cube_noseam` key for binding 0 so the variant, not the base program, is
    what runs.
 8. **docs/online-shaderc/v3d-backend.md**: a section pointing here;
-   **issue #12**; tools/cts/RESULTS.md's "Reference-selection
+   **issue #12**; `381b0f09e:tools/cts/RESULTS.md`'s "Reference-selection
    difference" paragraph gets its closing line after the board run (the
    docs-sync item).
 
@@ -358,7 +358,7 @@ handoff after the fix):
    `texture.vertex.cube.wrap.clamp_clamp` alone) built with REPORT_ES2.
    Pass means the TMU took the float face index; a picture with every face
    black or one face everywhere means integer, and the FTOIN goes in.
-2. `tools/cts/pi4-deqp-images.sh` with the 25 names (RESULTS.md's list at
+2. `tools/cts/pi4-deqp-images.sh` with the 25 names (`381b0f09e:tools/cts/RESULTS.md`'s list at
    its line 14991) in one image, REPORT_ES2 on: expect `done: 25 passed`.
    If the six `nearest_mipmap_*_linear_*` fail alone, the `mag_switch`
    remap is missing from the vertex stage (section above); if the six
@@ -510,7 +510,7 @@ Expected: the nine pass and nothing else moves (each image equal to its
 then 17,092 pass / 0 fail / 34 NotSupported. Measured on `1cf946a9`: the nine
 pass and nothing else moved. With the 34 cases the `a27d69c0` capture lost,
 which pass in a rerun of F1, the tree reads 17,126 pass / 0 fail / 34
-NotSupported / 5 warnings (`tools/cts/RESULTS.md`, "Pi 4: the whole dEQP-GLES2
+NotSupported / 5 warnings (`381b0f09e:tools/cts/RESULTS.md`, "Pi 4: the whole dEQP-GLES2
 tree, 0 fail"). `v3d_gl_test` is unchanged:
 it is an ES 3.0 image (`CONFIG_YAKOGL_REPORT_ES2=n`), which never keys
 the emulation.

@@ -11,7 +11,7 @@
 //! * The image of glmark2 refract's 1600x1200 colour target sampled at one
 //!   level is one UIF level of exactly 7,680,000 bytes, no padding, no XOR:
 //!   the raster storage's size. The 7,684,096-byte tiled copies of
-//!   tools/cts/RESULTS.md ("Pi 4: the OSAL looks at the job in flight",
+//!   RESULTS.md at 275bb1519 ("Pi 4: the OSAL looks at the job in flight",
 //!   option (a)) were this plus the backend's 4 KiB of alignment slack.
 //! * Refract samples that target through its 11-level chain
 //!   (LINEAR_MIPMAP_LINEAR after a glGenerateMipmap every frame): the chain's

@@ -432,7 +432,7 @@ console reads the result:
 ### The X2 session of 2026-11-11: check 4 fails, D24X8 is not exact (plan #328, item x2-depth-tpu-run)
 
 A development run on the Armadillo-X2 (kexec-dev, never a row of
-`tools/cts/RESULTS.md`). **Result: check 3 passes and check 4 fails.** Today's
+`9349d8028:tools/cts/RESULTS.md`). **Result: check 3 passes and check 4 fails.** Today's
 path (P0) is the ramp, and the TPU's D24X8 view of the row-linear surface
 (P1) does not return the CPU resolve's value at every texel. The first
 differing pixel is top-down index 1, GL (1, 63), n = 65; index 0,

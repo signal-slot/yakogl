@@ -10,7 +10,7 @@ produces an IR for the GPU back end and the reflection the GL core reads.
 Status: lexer, preprocessor, parser, semantic analysis, reflection and the
 lowering to `ir::Module` all done, and the compiler is the product back end on
 the three boards (dEQP-GLES2 0 failures on the i.MX8MP and the Pi 4,
-`tools/cts/RESULTS.md`). The figures below are those of 2026-09-23;
+`381b0f09e:tools/cts/RESULTS.md`). The figures below are those of 2026-09-23;
 `tools/es100_oracle.py` (with `online_oracle.py` and `online_eval_oracle.py`)
 re-measures them on any checkout.
 Measured against dEQP's own corpus at **0 false rejects in 1,778 must-build
@@ -219,7 +219,7 @@ Worked in steps, each measured by three columns -- the ES 3.00 compile oracle
 of must-fail), the ES 3.00 value oracle (`tools/online_eval_oracle.py
 --gles3`: wrong of sub-cases) -- with the two ES 1.00 oracles held at 0/0 and
 0 wrong throughout, and by how many of the 148 Qt Quick 3D sources in
-`tools/cts/RESULTS.md`'s ES 3.00 target list the front end lowers. All of it
+`381b0f09e:tools/cts/RESULTS.md`'s ES 3.00 target list the front end lowers. All of it
 is HOST-ONLY: nothing below has run on a board.
 
 | step | what | GLES3 compile (false rej / false acc) | GLES3 values (wrong) | Qt Quick 3D |
@@ -273,7 +273,7 @@ GC7000. With either, that label equals an earlier one (`_3` = 3, or
 `ivec3(_1).x` = 1), and the shader is refused for a duplicate case label. That
 refusal is correct for the value this driver reports. The case needs a GL
 core that offers 4 draw buffers, which is on the ES 3.0 gap list in
-RESULTS.md. So it counts as 2 false rejects (111 -> 113) where it was 2 wrong
+`381b0f09e:tools/cts/RESULTS.md`. So it counts as 2 false rejects (111 -> 113) where it was 2 wrong
 values.
 
 Two defects were found on the way, both older than ES 3.00. A scalar

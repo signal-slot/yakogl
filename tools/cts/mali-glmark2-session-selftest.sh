@@ -132,7 +132,7 @@ check "clean: compare lines are state-compare.txt, verbatim" verbatim clean
 check "clean: reachability line" has clean "mali-glmark2-session: board reachable over ssh, boot_id same"
 check "clean: tally table printed" hasre clean '^mali-glmark2-session: tally exit 0; table and row drafts under '
 check "clean: last line" last_is clean "mali-glmark2-session: exit 0 (all clean, board left as found)"
-check "clean: output files" bash -c "cd '$tmp/clean/out' && ls state-before.txt state-after.txt state-compare.txt preflight.txt run/scenes.tsv run/meta.txt tally-table.txt tally-results-row.txt tally-status-row.txt tally-picture-lines.txt tally-causes.txt"
+check "clean: output files" bash -c "cd '$tmp/clean/out' && ls state-before.txt state-after.txt state-compare.txt preflight.txt run/scenes.tsv run/meta.txt tally-table.txt tally-results-row.txt tally-picture-lines.txt tally-causes.txt"
 check "clean: the three scenes are in the tally table" bash -c "[ \$(grep -c 'build' '$tmp/clean/out/tally-table.txt') -ge 1 ]"
 check "clean: kept files have no host name or address" clean_out clean
 check "clean: the stage is gone from the board" test ! -e "$tmp/clean/board/home/yakogl-mali-glmark2"
@@ -251,7 +251,7 @@ check "redact: exit 0" rc_is redact 0
 check "redact: preflight.txt has the placeholders, the version number stays" grep -qF '<home>/work/yakogl/build, console <uart> and <uart>, login <user>@<host>, mesa-24.0.8' "$tmp/redact/out/preflight.txt"
 check "redact: tally-table.err is redacted" grep -qF 'tally: <home>/work/glmark2/src/terrain.cpp:42 on <uart> by <user>@<host>' "$tmp/redact/out/tally-table.err"
 check "redact: every tally-*.err is redacted" bash -c "ls '$tmp/redact/out'/tally-*.err > /dev/null && ! grep -l tester '$tmp/redact/out'/tally-*.err"
-check "redact: the tally-*.txt are as the tally wrote them (same as the clean run)" bash -c "for f in table results-row status-row picture-lines causes; do cmp -s '$tmp/clean/out/tally-'\$f.txt '$tmp/redact/out/tally-'\$f.txt || exit 1; done"
+check "redact: the tally-*.txt are as the tally wrote them (same as the clean run)" bash -c "for f in table results-row picture-lines causes; do cmp -s '$tmp/clean/out/tally-'\$f.txt '$tmp/redact/out/tally-'\$f.txt || exit 1; done"
 check "redact: the acceptance regex finds nothing in the outdir" accept_clean redact
 check "redact: no invented user or host name is left in the outdir" bash -c "! grep -rE 'tester|board-x' '$tmp/redact/out'"
 

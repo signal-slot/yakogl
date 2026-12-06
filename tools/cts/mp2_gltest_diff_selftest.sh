@@ -6,7 +6,8 @@
 #
 # Host-only check of tools/cts/mp2-gltest-diff.py on synthetic gl_test logs in
 # a temporary directory: every class (new, flaky, expected, stale, skipped,
-# missing), both input forms, the exit codes, and the real baseline files.
+# missing), both input forms, the exit codes, the baseline read from
+# i.MX8MP gl_test logs, and the real set and expected files.
 # Nothing here is a real capture.
 set -u
 
@@ -26,13 +27,11 @@ pub static SET_ORDER: [i32; 5] = [
     1, 2, 3, 4, 5,
 ];
 EOF
-cat >"$D/RESULTS.md" <<'EOF'
-| Board | glmark2-es2 | gl_test | GPU resets |
-|---|---|---|---|
-| i.MX8MP | 42 | 4 of 4 run, case 5 skipped (#4); cases 2 and 3 nondeterministic (#5) | 0 |
-EOF
+# two i.MX8MP gl_test records: 2 fails in one, 3 in the other
+printf 'gl_test: case 1 a: PASS\ngl_test: case 2 b: FAIL\ngl_test: case 3 c: PASS\ngl_test: case 4 d: PASS\ngl_test: case 5 skipped: ES 3.00 source\n' >"$D/base1.log"
+printf '1 PASS\n2 PASS\n3 TIMEOUT\n4 PASS\n5 SKIP\n' >"$D/base2.txt"
 printf '10  # pending Q11: wide\n230 # pending Q11: wide\n' >"$D/exp.txt"
-ARGS=(--results "$D/RESULTS.md" --set "$D/lib.rs" --expected "$D/exp.txt")
+ARGS=(--baseline "$D/base1.log" --baseline "$D/base2.txt" --set "$D/lib.rs" --expected "$D/exp.txt")
 run() { python3 -I "$TOOL" "${ARGS[@]}" "$@" 2>&1; }
 
 # clean: 1..4 pass, 5 skipped, 10 and 230 fail (expected)
@@ -113,29 +112,24 @@ chk "verdict after sub-skip wins" grep -q 'new 1,' <<<"$(run "$D/w.log")"
 printf 'gl_test: case 4 d: FAIL\ngl_test: case 4 d: x; SKIP sub\n' >"$D/w2.log"
 chk "sub-skip after verdict ignored" grep -q 'new 1,' <<<"$(run "$D/w2.log")"
 
-# patch D: the glmark2 cell quotes "N of N run, case N skipped" too; the
-# gl_test column (named by the table header) is the baseline, so 2 stays flaky
-RQ=$HERE/testdata/mp2-p9-gltest/RESULTS-glmark2-quotes-gltest.md
-out=$(python3 -I "$TOOL" --results "$RQ" --set "$D/lib.rs" --expected "$D/exp.txt" "$D/bad.log")
-chk "gl_test column: flaky 2 found though the glmark2 cell matches first" grep -qx 'mp2-gltest-diff: new 1, flaky 1, expected 1, missing 1' <<<"$out"
-# no table header naming gl_test: the first cell that reads the pattern
-sed '/^| Board/d' "$RQ" >"$D/nohead.md"
-out=$(python3 -I "$TOOL" --results "$D/nohead.md" --set "$D/lib.rs" --expected "$D/exp.txt" "$D/bad.log")
-chk "no header: falls back to the first matching cell" grep -q 'mp2-gltest-diff: new ' <<<"$out"
-# the header names gl_test but the row's gl_test cell has no pattern: no cell
-sed 's/| 4 of 4 run, case 5 skipped (#4); cases 2 and 3 nondeterministic (#5) |/| 4 run |/' "$RQ" >"$D/nocell.md"
-python3 -I "$TOOL" --results "$D/nocell.md" --set "$D/lib.rs" "$D/bad.log" >/dev/null 2>&1
-chk "gl_test cell without the pattern: exit 2" test $? -eq 2
+# one baseline log alone: 3 passes there, so a DK failure of 3 is new
+out=$(python3 -I "$TOOL" --baseline "$D/base1.log" --set "$D/lib.rs" --expected "$D/exp.txt" "$D/bad.log" 2>&1)
+chk "one baseline: flaky only 2" grep -qx 'mp2-gltest-diff: new 1, flaky 1, expected 1, missing 1' <<<"$out"
+printf 'gl_test: case 3 c: FAIL\n' >>"$D/bad3.log"; cat "$D/bad.log" >>"$D/bad3.log"
+out=$(python3 -I "$TOOL" --baseline "$D/base1.log" --set "$D/lib.rs" --expected "$D/exp.txt" "$D/bad3.log" 2>&1)
+chk "one baseline: 3 failing on the DK is new" grep -q 'new 1, flaky 1' <<<"$out"
 
 # error exits
 run "$D/nonexistent" >/dev/null; chk "missing input exits 2" test $? -eq 2
-python3 -I "$TOOL" --results "$D/lib.rs" "$D/clean.log" >/dev/null 2>&1
-chk "bad RESULTS.md exits 2" test $? -eq 2
+python3 -I "$TOOL" --baseline "$D/lib.rs" "$D/clean.log" >/dev/null 2>&1
+chk "a baseline without verdict lines exits 2" test $? -eq 2
+python3 -I "$TOOL" "$D/clean.log" >/dev/null 2>&1
+chk "no --baseline exits 2" test $? -eq 2
 
-# the real files: expected list has no entries; set and baseline parse
-out=$(python3 -I "$TOOL" --report-only "$D/clean.log" 2>&1); rc=$?
-chk "real baseline parses (exit 0 report-only)" test $rc -eq 0
-chk "real baseline: 50 cases missing from a 1-case log" grep -q 'missing [0-9]*$' <<<"$out"
+# the real files: expected list has no entries; the runner's set parses
+out=$(python3 -I "$TOOL" --baseline "$D/base1.log" --report-only "$D/clean.log" 2>&1); rc=$?
+chk "real set parses (exit 0 report-only)" test $rc -eq 0
+chk "real set: cases missing from a 7-case log" grep -q 'missing [0-9]*$' <<<"$out"
 chk "real expected list has no cases" test "$(grep -c '^[0-9]' "$HERE/mp2-gltest-expected.txt")" -eq 0
 chk "every expected line has a reason" test -z "$(grep '^[0-9]' "$HERE/mp2-gltest-expected.txt" | grep -v '#')"
 

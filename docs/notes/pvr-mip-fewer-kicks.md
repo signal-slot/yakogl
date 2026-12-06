@@ -27,16 +27,16 @@ written.
 ## The cost being attacked (figures checked at `d83e25b5`)
 
 - glmark2 terrain on the AM62P: **83.06 ms a frame** at `6a7021ec`
-  (`tools/cts/RESULTS.md:83`, the AM62P row, and `:249`), with every level
+  (`faa99478c:tools/cts/RESULTS.md:83`, the AM62P row, and `:249`), with every level
   on the GPU.
 - gl_test case 216 `mipchains`, terrain's chains with glFinish each frame:
   **46.15 ms a frame, 40 kicks a frame**, GPU TA|3D busy 7.75 ms
-  (`tools/cts/RESULTS.md:300-305`, main `61ad38a1` plus the kick count). So
+  (`faa99478c:tools/cts/RESULTS.md:300-305`, main `61ad38a1` plus the kick count). So
   a queued kick costs about 1.15 ms, and at most 0.19 ms of that is
   hardware time (`pvr-tq-mipmap.md`, "The cost being attacked"). The
   fixed per-kick cost is what this note tries to avoid paying.
 - **How many chains.** `driver/rust/src/gpu/pvr/render.rs:80-82` and case
-  216 (`RESULTS.md:300`) both say terrain has **four** chains a frame: three
+  216 (`faa99478c:tools/cts/RESULTS.md:300`) both say terrain has **four** chains a frame: three
   800x600 chains, each 9 level kicks, and one 256x256 chain, 8 level kicks.
   That is 35 level kicks. Case 216 adds 5 passes, which makes its 40.
   `am62p-pvr-mipmap-kicks.md:14-16` (at `d3b8d4b2`) and this plan's goal

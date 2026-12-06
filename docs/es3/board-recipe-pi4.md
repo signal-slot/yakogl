@@ -10,7 +10,7 @@ the board printed them, from three GLES3 session records in the tree —
 `tools/cts/log/2026-11-pi4-gles3-b/` (16, rows 21-36, `8990a5cc`) and
 `tools/cts/log/2026-11-pi4-gles3-c/` (26, rows 37-52 and 81-90, `009f62a5`)
 — 54 of the 91 images on three commits. The first nine (`A1`-`FO1`) had run
-at `925dbca9` before them (RESULTS.md "Pi 4, first nine images"). Since then
+at `925dbca9` before them (`013dc61ae:tools/cts/RESULTS.md` "Pi 4, first nine images"). Since then
 six sessions ran the tree from one commit, `b1b5b845`
 (`tools/cts/log/2026-11-pi4-gles3-b1b5b845-rows00-15/` ... `-rows76-90/`,
 2026-11-06 to 2026-11-15): 96 of the table's 100 images (it was re-split
@@ -346,7 +346,7 @@ What a row can say instead, and what to do:
   (`lifetime.attach.deleted_output.buffer_transform_feedback`; the second
   `F` is a case outside the list). The old expected outcome — its init
   linking interleaved transform feedback of `gl_Position`, dEQP ending the
-  run at a `deqp: fatal:` (RESULTS.md 1r) — did not happen: the capture is
+  run at a `deqp: fatal:` (`1f86d5b5d:tools/cts/RESULTS.md` 1r) — did not happen: the capture is
   on main since `c4dce9125` (the GL core runs the vertex shader on the CPU,
   the same on the three GPUs; the host passes `lifetime` 56 / 56). A FATAL
   here is a finding.
@@ -541,8 +541,9 @@ of the three records, the eleven aborted ones; of the 97 of `b1b5b845`, the
 twelve aborted ones (section 4). Over a whole record the
 abort is also caught by `check-pi4-gles3-log.py` (section 4).
 
-For RESULTS.md the numbers to carry are the TOTAL row, the per-group rows and,
-per image, its `cases in` line as `cycles.txt` keeps it (section 6).
+The numbers of a run are its TOTAL row, the per-group rows and, per image,
+its `cases in` line as `cycles.txt` keeps it (section 6); they stay in the
+run's slice under `tools/cts/log/`.
 
 ## 6. Sizing, and re-splitting after the first run
 
@@ -899,7 +900,7 @@ no label appears in two directories of `tools/cts/log/`.
 
 ## 7. Reading the first run against the AM62P's
 
-The AM62P's GLES3 run (RESULTS.md 1r, `396d667a`) had 8,835 failures in 78
+The AM62P's GLES3 run (`381b0f09e:tools/cts/RESULTS.md` 1r, `396d667a`) had 8,835 failures in 78
 message buckets; the GL-core ones apply to the Pi 4 as they are, the back-end
 ones have V3D counterparts in the plan:
 
@@ -920,7 +921,7 @@ the GLES2 reference-selection difference); ASTC and ETC2 (`texture.compressed`,
 ## 8. The ES 2.0 regression rows, the same session
 
 ES 2.0 stays the default, and the Pi 4 reads 0 failures there (17,126 / 0 /
-34, `tools/cts/RESULTS.md`, "Pi 4: the whole dEQP-GLES2 tree, 0 fail"). A board
+34, `381b0f09e:tools/cts/RESULTS.md`, "Pi 4: the whole dEQP-GLES2 tree, 0 fail"). A board
 session that runs GLES3 images also runs a few GLES2 rows of
 `pi4-full-tree.txt` as a regression check (D, FB1, T1, T3, TF here), unchanged,
 with the gles2 stage 1 as `DEQP_WORK` and no `DEQP_MODULE`:

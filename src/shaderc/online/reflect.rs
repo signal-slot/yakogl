@@ -1268,7 +1268,7 @@ pub(super) fn const_int_expr(ast: &Ast<'_>, e: ExprId) -> Option<i64> {
 ///   `gl_MaxVertexOutputVectors`, `gl_MaxFragmentInputVectors` and the texel
 ///   offset range; its `gl_MaxDrawBuffers` is `GL_MAX_DRAW_BUFFERS`, the
 ///   back end's `max_draw_buffers()` (`backend::draw_targets`: 3 on every
-///   GPU today, below ES 3.0's minimum of 4; see RESULTS.md's gap list).
+///   GPU today, below ES 3.0's minimum of 4; see the gap list of RESULTS.md at 275bb1519).
 pub fn builtin_constant(name: &str, es3: bool) -> Option<i64> {
     use crate::gl::context::{
         CAP_COMBINED_TEXTURE_UNITS, CAP_TEXTURE_UNITS, MAX_FRAGMENT_UNIFORM_VECTORS, MAX_VARYING_VECTORS,

@@ -45,7 +45,7 @@
 <p class="lead">OpenGL ES 2.0 runs on three boards under Zephyr.
 Five more boards are in progress.</p>
 <noscript><p class="note">The tables require JavaScript. The same results are available in
-<a href="https://github.com/signal-slot/yakogl/blob/main/tools/cts/RESULTS.md">the public board record</a>,
+<a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">the board run records</a>,
 and their structured values are in <a href="data.js">data.js</a>.</p></noscript>
 
 <h2 id="supported">Supported boards</h2>
@@ -66,7 +66,7 @@ and warnings; the <a href="#records">records</a> list them.</p>
 <td>On Zephyr, started by the module's own U-Boot from the eMMC: all 50 <code>gl_test</code> cases pass
 with its LVDS panel lit, and a triangle shows on the panel. Of the 17,165 dEQP-GLES2 cases, 12,545 pass and 4,172 fail;
 glmark2-es2 scores 46 over 32 of its 33 scenes (2026-11-28). The module is not started by <code>tools/board.sh</code> yet.
-<a href="https://github.com/signal-slot/yakogl/blob/main/tools/cts/RESULTS.md#mali-verdin-imx95-on-zephyr-started-by-u-boot">Details</a></td></tr>
+<a href="https://github.com/signal-slot/yakogl/blob/275bb15199bad84f8db0eb2bd56fd0abce343909/tools/cts/RESULTS.md#mali-verdin-imx95-on-zephyr-started-by-u-boot">Details</a></td></tr>
 <tr id="mali"><th scope="row"><a href="https://wiki.friendlyelec.com/wiki/index.php/NanoPC-T6">FriendlyElec NanoPC-T6</a></th><td>Arm Mali-G610</td>
 <td>On the board's Linux, 165 of 256 <code>gl_test</code> cases pass (2026-11-12) and
 dEQP-GLES2 reads 10,950 passes of 17,165 cases (2026-11-24).
@@ -101,7 +101,7 @@ whole dEQP-GLES2 suite with 0 failures, and has its benchmarks recorded the same
 <h2 id="not-yet">Not yet</h2>
 <ul>
 <li id="es3"><strong>OpenGL ES 3.0.</strong> In development. Product builds report ES 2.0 by default.
-<a href="https://github.com/signal-slot/yakogl/blob/main/tools/cts/RESULTS.md#es-30-deqp-gles3-stage-4">ES 3.0 record</a>.</li>
+<a href="https://github.com/signal-slot/yakogl/blob/275bb15199bad84f8db0eb2bd56fd0abce343909/tools/cts/RESULTS.md#es-30-deqp-gles3-stage-4">ES 3.0 record</a>.</li>
 <li><strong>Speed in heavy scenes.</strong> Heavy benchmark scenes are slow, and the
 i.MX8MP's panel synchronization limits many lighter scenes. Measure your own UI.</li>
 <li><strong>Visual review.</strong> Every benchmark picture has recorded values. The AM62P's pictures
@@ -156,8 +156,8 @@ A missing build commit is marked unverified.</li>
 
 <p>The <a href="https://github.com/signal-slot/yakogl/blob/main/ROADMAP.md">roadmap</a>
 sets the project direction. The
-<a href="https://github.com/signal-slot/yakogl/blob/main/tools/cts/RESULTS.md">board record</a>
-contains the measurement details and qualifications.</p>
+<a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">board run records</a>
+contain the measurement details and qualifications.</p>
 <div class="cta">
   <a class="button primary" href="try-it.html">Try YakoGL &rarr;</a>
   <a class="button" href="how-it-works.html">How it works &rarr;</a>
@@ -168,7 +168,7 @@ contains the measurement details and qualifications.</p>
   <div class="wrap">
     <p>YakoGL is Apache-2.0. Copyright 2026 Signal Slot, Inc.</p>
     <p><a href="data.js">Structured results</a> ·
-    <a href="https://github.com/signal-slot/yakogl/blob/main/tools/cts/RESULTS.md">Public board record</a> ·
+    <a href="https://github.com/signal-slot/yakogl/tree/main/tools/cts/log">Board run records</a> ·
     <a href="https://github.com/signal-slot/yakogl/blob/main/docs/es2-cts-failures.md">ES 2.0 test notes</a></p>
   </div>
 </footer>

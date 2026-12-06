@@ -205,7 +205,7 @@ completes every submit at once.
   diagnosis is kept below because `tests/depth_resolve_pvr.rs`
   cites it. The board confirmed the fix: the AM62P common
   set's glmark2 image on `f2a13877` logs no such line, score 465
-  (`tools/cts/STATUS.md`, 2026-10-11).
+  (`git show 275bb1519:tools/cts/STATUS.md`, 2026-10-11).
 * **`no such uniform`: not defects.** glmark2 sets uniforms the program does
   not have: terrain's fog uniforms are behind a commented-out
   `#define USE_FOG`, the gouraud and blinn-phong-inf shaders do not declare

@@ -367,7 +367,7 @@
  *               the two extensions. The V3D samples the R32F texels at the
  *               TMU's 32-bit output (LodKey::ret32) and resolves its D24S8
  *               depth into them (v3d_depth_resolve); PASS on the Pi 4,
- *               2026-10-04 (tools/cts/RESULTS.md).
+ *               2026-10-04 (RESULTS.md at 275bb1519).
  *               PowerVR, GC7000 and V3D
  * 177 zonly     a framebuffer whose only attachment is a depth texture
  *               (glmark2's shadow pass, scene-shadow.cpp:100-118: a
@@ -17118,7 +17118,7 @@ static int case_offarm(void)
 
 /* ---- case 194: 193 over a finer N series (offarmn) ---------------------------
  *
- * 193 on the AM62P (tools/cts/RESULTS.md): a predicated-off group costs
+ * 193 on the AM62P (RESULTS.md at 275bb1519): a predicated-off group costs
  * +0.107 ms a frame at N = 8, +0.149 at 32, +0.286 at 128 (the table
  * +0.145, +0.181, +0.288), rising with N, where an executed group costs
  * about 0.8 ms. Is that a step and a slope, a fixed cost per arm and one
@@ -17148,7 +17148,7 @@ static int case_offarmn(void)
 /* ---- case 195: an `if` arm predicated or branched past (ifbranch) --------
  *
  * Case 193 measured what a predicated-off group costs: 0.11 to 0.29 ms a
- * frame on the AM62P, rising with N (RESULTS.md, 2026-10-05). The other
+ * frame on the AM62P, rising with N (RESULTS.md at 275bb1519, 2026-10-05). The other
  * side of the choice is a branch: pco's lower_if_cond_exec (its
  * `PCO_DEBUG=no_pred_cf`) runs the arms under the execution mask, a `br`
  * taken when no instance is active past each arm, at the price of six
@@ -21942,7 +21942,7 @@ out:
  * between. On the V3D the OSAL learns that a job completed only when it
  * looks (FRDONE has no interrupt), so the torn-down scene's frees stayed
  * held for a job the GPU had long finished, the next setup allocated around
- * them, and refract never found 7.7 MB in one piece (tools/cts/RESULTS.md,
+ * them, and refract never found 7.7 MB in one piece (RESULTS.md at 275bb1519,
  * the memory lines). The OSAL now looks without blocking before it fences a
  * free and before it places an allocation while frees are held
  * (v3d_frees_poll). The case:

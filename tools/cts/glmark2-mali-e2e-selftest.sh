@@ -15,8 +15,8 @@
 #      summary.txt, and the run ends on the board's ssh answer (boot_id after).
 #   3. tools/cts/glmark2-mali-tally.py on each run directory, read directly
 #      (its runner-directory mode): exit 0, no verdict mismatch with the
-#      runner, its verdicts, summary, picture lines and the --results-row,
-#      --status-row and --causes drafts.
+#      runner, its verdicts, summary, picture lines and the --results-row
+#      and --causes drafts.
 #
 # The runner's scenes.tsv names each scene by its -b argument, options in the
 # runner's own order (pulsar:quads=5:texture=false:light=false), while the
@@ -46,7 +46,7 @@ FIX=$HERE/testdata/glmark2-mali-e2e
 BUILD_SH=$HERE/mali-glmark2-build.sh
 RUN=$HERE/mali-glmark2-run.sh
 TALLY=$HERE/glmark2-mali-tally.py
-EXPECT=32
+EXPECT=31
 base=${TMPDIR:-$REPO/build}
 case $base in /tmp | /tmp/* | /var/tmp | /var/tmp/*) base=$REPO/build ;; esac
 mkdir -p "$base"
@@ -222,10 +222,6 @@ check "--results-row: a NanoPC-T6 row from main ${c1:0:8}, 4 failed, scene 5 the
   bash -c "[ ! -s '$tmp/results-row.err' ] && grep -q '^| NanoPC-T6 | .*33 of 33 scenes ran, 4 failed, .*main \`${c1:0:8}\`' '$tmp/results-row.txt' &&
     grep -q '^  | 5 | \`\[texture\] texture-filter=mipmap\` | .* | hang' '$tmp/results-row.txt' &&
     [ \$(grep -c '^  | [0-9]* | .* | gpu-fault' '$tmp/results-row.txt') = 3 ]"
-tally --status-row --table "$FIX/pictures.txt" "$S" > "$tmp/status-row.txt" 2> "$tmp/status-row.err"
-check "--status-row: one NanoPC-T6 line from main ${c1:0:8}" \
-  bash -c "[ ! -s '$tmp/status-row.err' ] && [ \$(grep -c . '$tmp/status-row.txt') = 1 ] &&
-    grep -q '^- \*\*NanoPC-T6（.* main ${c1:0:8} から .*実行 33/33、正常 29、失敗 4' '$tmp/status-row.txt'"
 tally --causes "$S" > "$tmp/causes.txt" 2> "$tmp/causes.err"
 check "--causes: draft issues for the GPU faults and the hang, none marked as plan #309's" \
   bash -c "[ ! -s '$tmp/causes.err' ] && grep -qi 'hang' '$tmp/causes.txt' && grep -qi 'gpu-fault\|GPU fault' '$tmp/causes.txt' &&
