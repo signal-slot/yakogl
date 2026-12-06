@@ -202,9 +202,11 @@ pub(super) fn grafts(
         if matches!(chain[r], Chain::Index(_)) {
             continue;
         }
-        if matches!(chain[r], Chain::Arg { .. }) {
-            return Err(shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)"));
-        }
+        /* inside a built-in's argument, read once by its body: grafted
+         * into the body's copy of the argument, made where the body reads
+         * the parameter (call.rs `Tx::remake`, builtin_retvals.rs
+         * `Tx::arg_graft`) */
+        let arg = matches!(chain[r], Chain::Arg { .. });
         let (Some(ps), Some(pr)) = (at(s), at(r)) else { continue };
         if pr < ps {
             continue;
@@ -301,6 +303,10 @@ pub(super) fn grafts(
                 return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
             }
             chain[i] = Chain::Graft(r as u32);
+        }
+        if arg {
+            chain[s] = Chain::GraftStore;
+            continue;
         }
         if chain[r] != Chain::No {
             return Err(shape("a grafted local read by a matrix product"));

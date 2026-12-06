@@ -420,7 +420,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &w in &tree[..n] {
             let i = w as usize;
             let was = self.chain[i];
-            self.chain[i] = Chain::No;
+            /* a local grafted into the argument: its right-hand side
+             * (builtin_retvals.rs) */
+            self.chain[i] = match self.arg_graft(ValueId(w)) {
+                Some(s) => Chain::GraftRead(s),
+                None => Chain::No,
+            };
             self.vals[i] = Val::NONE;
             self.first[i] = InstrId::NONE;
             let r = self.instr(ValueId(w));

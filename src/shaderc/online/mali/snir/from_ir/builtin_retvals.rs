@@ -33,6 +33,13 @@
 //!
 //! The condition's other values GLSL evaluates after the statements: they
 //! are made at the `if` ([`defer_around_calls`]).
+//!
+//! The inlining copies an argument's expression to each read of its
+//! parameter (opt_function_inlining.cpp:229-247) before the grafting, so a
+//! local read once in an argument whose parameter the body reads once is
+//! read once in all and grafted into the body there (glsl_ir.rs `grafts`,
+//! [`Tx::arg_graft`]); a body that reads the parameter more than once reads
+//! the variable at each copy.
 
 use super::cf::{Cond, L};
 use super::*;
@@ -290,6 +297,23 @@ fn leaves(c: &Cond<'_>, out: &mut [Option<Src>; 8], n: &mut usize) {
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The store of the local that the value `v`, a read inside a
+    /// built-in's argument, is grafted from (glsl_ir.rs `grafts` leaves
+    /// the read [`Chain::Arg`] and makes the store [`Chain::GraftStore`]).
+    pub(super) fn arg_graft(&self, v: ValueId) -> Option<u32> {
+        let i = v.0 as usize;
+        if !matches!(self.chain.get(i), Some(Chain::Arg { .. })) {
+            return None;
+        }
+        let Some(&Op::LoadLocal { local, index: None, .. }) = self.m.def(v) else { return None };
+        (0..i).rev().find_map(|k| match self.m.instrs[k] {
+            Op::StoreLocal { local: l, index: None, .. } if l == local && self.chain[k] == Chain::GraftStore => {
+                Some(k as u32)
+            }
+            _ => None,
+        })
+    }
+
     /// The call `v` of a condition, a statement of its own ([`CALL`]):
     /// `<name>_retval`'s `deref_var`, the call's expression, the store.
     /// Its value is read where the condition reads it

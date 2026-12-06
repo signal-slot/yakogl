@@ -619,6 +619,210 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* dEQP's clamp of three locals, each read once in its argument and
+     * once by the body: grafted into the body's copy */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        other: Some("varying mediump vec4 v_color; void main() { gl_FragColor = v_color; }"),
+        src: "attribute highp vec4 a_position; attribute highp vec4 a_in0; attribute highp vec4 a_in1; attribute highp vec4 a_in2; varying mediump vec4 v_color; void main() { gl_Position = a_position; highp float in0 = a_in0.z; highp float in1 = a_in1.x; highp float in2 = a_in2.y; highp float res = float(0.0); res = clamp(in0, in1, in2); mediump vec4 color = vec4(0.0, 0.0, 0.0, 1.0); color.x = res; color = color * 0.50 + 0.50; v_color = color; }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = load_const (0x0000, 0x0000, 0x0000, 0x3c00) = (0.000000, 0.000000, 0.000000, 1.000000) = (0, 0, 0, 15360)
+    32     %1 = load_const (0x00000000 = 0.000000)
+    32     %2 = load_const (0x00000000 = 0.000000)
+    32x4   %3 = load_const (0x00000000, 0x00000000, 0x00000000, 0x3f800000) = (0.000000, 0.000000, 0.000000, 1.000000)
+    16     %4 = load_const (0x3800 = 0.500000)
+    16     %5 = load_const (0x3800 = 0.500000)
+    32     %6 = deref_var &gl_Position (shader_out highp vec4)
+    32     %7 = deref_var &a_position (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xyzw, access=none)
+    32     %9 = mov %2 (0x0)
+    32    %10 = deref_var &a_in0 (shader_in highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    32    %12 = mov %11.z
+    32    %13 = deref_var &a_in1 (shader_in highp vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+    32    %15 = mov %14.x
+    32    %16 = fmax %12, %15 // preserve:inf,nan
+    32    %17 = deref_var &a_in2 (shader_in highp vec4)
+    32x4  %18 = @load_deref (%17) (access=none)
+    32    %19 = mov %18.y
+    32    %20 = fmin %16, %19 // preserve:inf,nan
+    32x4  %21 = mov %3 (0x0, 0x0, 0x0, 0x3f800000)
+    16x4  %22 = f2fmp %21
+    32    %23 = mov %20
+    32x4  %24 = mov %23.xxxx
+    32    %25 = mov %24.x
+    16    %26 = f2fmp %25
+    16x4  %27 = mov %26.xxxx
+    16x4  %28 = vec4 %27.x, %22.y, %22.z, %22.w
+    16x4  %29 = mov %28
+    16    %30 = mov %4 (0x3800)
+    16x4  %31 = fmul %29, %30.xxxx
+    16    %32 = mov %5 (0x3800)
+    16x4  %33 = fadd %31, %32.xxxx
+    32    %34 = deref_var &v_color (shader_out mediump vec4)
+    16x4  %35 = mov %33
+    32x4  %36 = f2f32 %35
+                @store_deref (%34, %36) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* smoothstep reads `x` once (grafted) and `e0` twice (two loads of the variable); normalize reads `n` three times */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision mediump float; varying vec4 v; uniform vec4 u; void main() { float e0 = u.x; float e1 = u.y * 2.0; float x = v.z - u.w; vec3 n = v.xyz * 0.5; gl_FragColor = vec4(smoothstep(e0, e1, x), normalize(n)); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    16     %1 = load_const (0x3800 = 0.500000)
+    16     %2 = load_const (0x4000 = 2.000000)
+    16     %3 = load_const (0x0000 = 0.000000)
+    16     %4 = load_const (0x3c00 = 1.000000)
+    16     %5 = load_const (0x4200 = 3.000000)
+    16     %6 = load_const (0x4000 = 2.000000)
+    32     %7 = deref_var &u (uniform mediump f16vec4)
+    16x4   %8 = @load_deref (%7) (access=none)
+    16     %9 = mov %8.x
+    32    %10 = deref_var &v (shader_in mediump vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    16x4  %12 = f2fmp %11
+    16x3  %13 = mov %12.xyz
+    16    %14 = mov %1 (0x3800)
+    16x3  %15 = fmul %13, %14.xxx
+    32    %16 = deref_var &v (shader_in mediump vec4)
+    32x4  %17 = @load_deref (%16) (access=none)
+    16x4  %18 = f2fmp %17
+    16    %19 = mov %18.z
+    32    %20 = deref_var &u (uniform mediump f16vec4)
+    16x4  %21 = @load_deref (%20) (access=none)
+    16    %22 = mov %21.w
+    16    %23 = fsub %19, %22
+    16    %24 = mov %9
+    16    %25 = fsub %23, %24
+    32    %26 = deref_var &u (uniform mediump f16vec4)
+    16x4  %27 = @load_deref (%26) (access=none)
+    16    %28 = mov %27.y
+    16    %29 = mov %2 (0x4000)
+    16    %30 = fmul %28, %29
+    16    %31 = mov %9
+    16    %32 = fsub %30, %31
+    16    %33 = fdiv %25, %32
+    16    %34 = mov %3 (0x0)
+    16    %35 = fmax %33, %34 // preserve:inf,nan
+    16    %36 = mov %4 (0x3c00)
+    16    %37 = fmin %35, %36 // preserve:inf,nan
+    16    %38 = mov %37
+    16    %39 = mov %37
+    16    %40 = mov %5 (0x4200)
+    16    %41 = mov %6 (0x4000)
+    16    %42 = mov %37
+    16    %43 = fmul %41, %42
+    16    %44 = fsub %40, %43
+    16    %45 = fmul %39, %44
+    16    %46 = fmul %38, %45
+    16x4  %47 = mov %46.xxxx
+    16x4  %48 = vec4 %47.x, %0.y, %0.z, %0.w
+    16x3  %49 = mov %15
+    16x3  %50 = mov %15
+    16x3  %51 = mov %15
+    16    %52 = fdot3 %50, %51
+    16    %53 = frsq %52
+    16x3  %54 = fmul %49, %53.xxx
+    16x4  %55 = mov %54.xxyz
+    16x4  %56 = vec4 %48.x, %55.y, %55.z, %55.w
+    32    %57 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %58 = mov %56
+    32x4  %59 = f2f32 %58
+                @store_deref (%57, %59) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* a look-up's coordinate in a local, grafted into `texture2D_retval`'s statement */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision mediump float; varying vec4 v; uniform sampler2D s; void main() { vec2 uv = v.xy * 0.5 + 0.25; gl_FragColor = texture2D(s, uv); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16     %0 = load_const (0x3800 = 0.500000)
+    16     %1 = load_const (0x3400 = 0.250000)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &s (uniform lowp sampler2D)
+    32     %4 = deref_var &v (shader_in mediump vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    16x4   %6 = f2fmp %5
+    16x2   %7 = mov %6.xy
+    16     %8 = mov %0 (0x3800)
+    16x2   %9 = fmul %7, %8.xx
+    16    %10 = mov %1 (0x3400)
+    16x2  %11 = fadd %9, %10.xx
+    32x2  %12 = f2f32 %11
+    16x4  %13 = (float16)tex %3 (texture_deref), %3 (sampler_deref), %12 (coord), 2D
+    32x4  %14 = f2f32 %13
+                @store_deref (%2, %14) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* mix of locals, each read once (flrp) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision highp float; varying vec4 v; uniform vec4 u; void main() { vec4 a = v * u; float t = u.x + v.w; gl_FragColor = mix(a, u, t); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &v (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &u (uniform highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32x4   %5 = fmul %2, %4
+    32     %6 = deref_var &u (uniform highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32     %8 = deref_var &u (uniform highp vec4)
+    32x4   %9 = @load_deref (%8) (access=none)
+    32    %10 = mov %9.x
+    32    %11 = deref_var &v (shader_in highp vec4)
+    32x4  %12 = @load_deref (%11) (access=none)
+    32    %13 = mov %12.w
+    32    %14 = fadd %10, %13
+    32x4  %15 = flrp %5, %7, %14.xxxx
+                @store_deref (%0, %15) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* the shape from_ir_tests.rs refused before: `t` grafted into pow's body */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        other: None,
+        src: "attribute vec4 a; uniform vec4 u; uniform mat4 u_m; void main() { vec4 t = a * u; gl_Position = pow(t, u); }",
+        mesa: r#"impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &u (uniform highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32x4  %5 = fmul %2, %4
+    32    %6 = deref_var &u (uniform highp vec4)
+    32x4  %7 = @load_deref (%6) (access=none)
+    32x4  %8 = fpow %5, %7
+               @store_deref (%0, %8) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.
