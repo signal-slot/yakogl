@@ -1310,11 +1310,12 @@ row_def_closure() {
   ROW_DEF_CLOSURE=()
   for f in "${!seen[@]}"; do ROW_DEF_CLOSURE+=("$f"); ROW_DEF_FNS[$f]=1; done
 }
-# The variables the gate changes as it plans, those of the host's free
-# memory at the start (the slots), the set-up's loop over old jobserver
+# The variables the gate changes as it plans, its start time (gate_t0, a
+# second more or less as the host is busy), those of the host's free memory
+# at the start (the slots), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS avail per d d_pid entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 row_def_normal() {
   local js=${JS_DIR-/nonexistent-js}
   sed -E "s#$js#<js>#g; s/(^|[^0-9])$$([^0-9]|\$)/\1<pid>\2/g"
