@@ -26,6 +26,8 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_clears
 //! cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_clears -- -D warnings
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,report-es2
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "report-es2"))]
 
 use core::ffi::c_void;

@@ -257,8 +257,9 @@ path_scopes() {
   driver/tools/uboot-mp2/*) echo tools ;;
   tools/yakogl-tools/*) echo toolscrate ;;
   tools/release/redaction-scan.allow) echo tests ;;
-  # it decides which test targets the whole-suite rows build (cargo_test)
-  tools/check_live_tests.py) echo all ;;
+  # check_live_tests.py decides which test targets the whole-suite rows build
+  # (cargo_test), check_rows.py which rows the test files declare
+  tools/check_live_tests.py | tools/check_rows.py) echo all ;;
   # every compiler of every row goes through it (the compiler slots)
   tools/check_rustc_slot.py) echo all ;;
   tools/mali/*) echo mali ;;
@@ -3533,115 +3534,28 @@ step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es2_report_
 # online compiler without the table, so only this row runs it.
 step "test    $V3D_ES2_CONFIG (tests/es2_program_binary_report.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_program_binary_report
-# The ES 2.0-context guards of plan #351 (items gc-es2ctx-*, gl-es2ctx-*,
-# v3d-es2ctx-more-clears): what a report-es2 client of each GPU sees after the
-# GL-core, GC7000 and V3D changes made since the old whole dEQP-GLES2 trees.
-# Each row names the feature set its test's header names. tests/gc_* reach the
-# vivante rows, tests/v3d_* the v3d rows, tests/gl_* every row through `--test`
-# (and src/gl reaches all).
-scope vivante
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_fbo_complete.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_fbo_complete
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_float_sample.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_float_sample
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_texstore.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_texstore
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_msaa.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_msaa
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_fragdata.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_fragdata
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_more_clears.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_clears
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_more_mipmap.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_mipmap
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_random3.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_random3
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_rt_switch.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_rt_switch
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_sampler_slots.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_sampler_slots
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_tiled_ts.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_tiled_ts
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_buffer_rename.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_buffer_rename
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_link_with.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_link_with
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_incomplete_fb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_incomplete_fb
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_uniform_names.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_uniform_names
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_blend_key.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_blend_key
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_copytex.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_copytex
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_pending_clear.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_pending_clear
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_read_format.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_read_format
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_uniforms.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_uniforms
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_frag_location.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_frag_location
-step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_current_attrib.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test gl_es2ctx_sweep_current_attrib
-step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_program_hint.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test gl_es2ctx_sweep_program_hint
-step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_texslot_mark.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test gl_es2ctx_sweep_texslot_mark
 scope pvr
-step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/gl_es2ctx_buffer_rename.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test gl_es2ctx_buffer_rename
-step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/gl_es2ctx_es3_only.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test gl_es2ctx_es3_only
-step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_current_attrib.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_current_attrib
-step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_program_hint.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_program_hint
-step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_texslot_mark.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_texslot_mark
 # GL_TEXTURE_SRGB_DECODE_EXT in the core's texture and sampler state (the
 # sampler overrides the texture; no back end reads it yet).
 step "test    host-test,gpu-powervr,shaderc-online (tests/gl_srgb_decode_state.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_srgb_decode_state
-scope v3d
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_more_clears.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_more_clears
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_pending_clear.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_pending_clear
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_tile_pool.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_tile_pool
-# The TMU base level stays 0 and max level as before for ES 2.0 textures
-# (337a9453 adds texture::state_at; ES 2.0 has no GL_TEXTURE_BASE_LEVEL).
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_base_level.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_base_level
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_msaa.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_msaa
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_buffer_rename.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_buffer_rename
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_link_with.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_link_with
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_incomplete_fb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_incomplete_fb
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_uniform_names.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_uniform_names
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_frag_location.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_frag_location
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_blend_key.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_blend_key
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_clear_plan.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_clear_plan
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_colormask.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_colormask
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_fbo_complete.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_fbo_complete
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_mixed_size.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_mixed_size
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_read_format.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_read_format
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_uniform_words.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_uniform_words
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_t5_mem.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_t5_mem
+# The rows the test files declare in their headers, one line per feature set
+# (`//! gate: test <features>`, tools/check_rows.py, issue #25328): each runs
+# its file in that feature set, under the scopes of the set (config_scopes)
+# and reached by a change of the target (`--test`). So a row is added,
+# changed or removed in its test file alone. When the collector refuses the
+# tree, it runs as a row of its own: red, with its reasons.
+if declared_rows=$(python3 -I tools/check_rows.py 2>/dev/null); then
+  while IFS=$'\t' read -r kind features target; do
+    [ "$kind" = test ] || continue
+    scope "$(config_scopes "$features")"
+    step "test    $features (tests/$target.rs)" \
+      cargo_test --no-fail-fast --no-default-features --features "$features" --test "$target"
+  done <<< "$declared_rows"
+else
+  scope all
+  step "tools   tools/check_rows.py: the rows the test files declare" python3 -I tools/check_rows.py
+fi
 # The NanoPC-T6's Mali-G610 (`gpu-mali`): its backend builds each frame in
 # the OSAL's buffers and submits it through the Mali OSAL interface
 # (src/osal/mali.rs; on the host, a mock of it), and its shader back end

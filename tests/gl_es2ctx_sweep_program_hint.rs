@@ -26,6 +26,9 @@
 //!
 //! Compiled only with `report-es2`: an ES 3.0 build answers the hint query
 //! on purpose (tests/es3_program_binary_hint.rs).
+//!
+//! gate: test host-test,gpu-vivante,report-es2
+//! gate: test host-test,gpu-powervr,report-es2
 
 #![cfg(all(feature = "host-test", feature = "report-es2"))]
 

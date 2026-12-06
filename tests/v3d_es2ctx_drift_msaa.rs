@@ -16,6 +16,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --test v3d_es2ctx_drift_msaa
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", feature = "host-test", feature = "report-es2"))]
 #![allow(dead_code)]
 

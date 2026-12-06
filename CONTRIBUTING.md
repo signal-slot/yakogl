@@ -85,6 +85,12 @@ pull request (step 1 above).
   (`tools/check_selftests.py` lists them), under the scope of its path. The
   row runs it with no argument and a `TMPDIR` of its own. A self-test that
   takes an argument needs a row that names it.
+- A test file (`tests/<name>.rs`) declares the gate rows that run it in its
+  header, one line per feature set: `//! gate: test <features>`
+  (`tools/check_rows.py`). The gate gives each the row `test <features>
+  (tests/<name>.rs)`, reached by a change of the file and by its GPU's
+  files. So a new test row edits only the test file. The rows not moved
+  yet are still written in `tools/check.sh` (issue #25328).
 - It is green only at "N ok, 0 failed, 0 gap(s)". A step that could not run
   is a **gap**, and a gap makes the gate red. These need setup: `ZEPHYR_WS`,
   `HAL_NXP_DIR`, `PCO_SHC` (with `GLSLANG`, `GLSL2USC_CACHE`), the PowerVR
