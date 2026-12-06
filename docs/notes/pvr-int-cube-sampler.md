@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P integer cube, 2D-array and 3D sampler fails (K1, K1b): 204
+`texture.specification` cases refused by the PowerVR online compiler with
+"Compile failed", the cause with file and line, what the hardware needs for
+such a sample, the fix at the tip (a host claim) and the expected board
+outcome.
+
 Causes K1 and K1b of `docs/es3/am62p-gles3-notpass.tsv` (texture-failure-map.md
 section 2.2.1): 204 dEQP-GLES3 `texture.specification` cases that failed
 with "Compile failed at sglrGLContext.cpp:863" because the PowerVR online

@@ -4,6 +4,9 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e4499e66468094be52bff9ea0915a695e`, `d7879d6b`, `84b2cf93`, `758a3123`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+Mesa's 7.1 cube-map and seamless reading (packets, driver, CI): what the 7.1
+table sets for a cube, the U8 prediction, and the case board71-tex runs.
+
 Question U8 of `docs/notes/pre-study-rpi5.md` (section 3, lines 398-402;
 the U8 row at line 577): "Does the 7.1 TMU filter cube maps seamlessly (the
 4.2 defect `docs/v3d-noseamless-cube.md`)?" Its second half — "Mesa's cube

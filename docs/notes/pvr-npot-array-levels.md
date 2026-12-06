@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `95806e71`, `127c4782`, `2d215408`, `027b666c`, `2a6a364b`, `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The src/gl change that keeps every level of a NPOT PowerVR 2D array (cause
+K4, 76 AM62P `texture.specification` fails): why the native array alone does
+not fix it, the cause through `src/gl` and `src/pvr`, the patch against main
+(and a variant after the K3 cube patch), the stacked-array draw rule, the
+host test `tests/pvr_npot_array_chain.rs`, and the K4 case groups.
+
 Plan #400, item k4-array-design. This note names the change behind cause K4 of
 `docs/es3/texture-failure-map.md` section 2.2.1: 76 AM62P
 `texture.specification` fails, which are NPOT 2D-array textures that keep only

@@ -4,6 +4,15 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c8ce6c8bdfbb`, `dead0002`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+GC7000: can the texture unit sample the D24S8 depth surface instead of the
+CPU resolve? The board case `dtpu` (gl_test 222, knob
+`gc_debug_set_depth_tpu`, checks 3 to 7), its readout page at `SEL=0x10b0`;
+the X2 11-11 result (check 4 failed) and the X2 sessions of 2026-11-27 in
+place of the Verdin iMX8MP: the first stopped at the kexec loader, the
+second, and a rerun on 2026-11-28 (full image sha256, same words), gave
+verdict code 3 (check 3 passed, check 7 failing), outcome (a) plus the
+texture-cache flush; the after measurement is in the slow-scenes note.
+
 A read-only study. `ds_cache::resolve_depth` (`src/vivante/ds_cache.rs:906`)
 turns the depth surface into R32F texels on the CPU, behind a `finish()`, once
 a frame in glmark2 `shadow` and `refract` (`docs/notes/gc-depth-resolve.md`,

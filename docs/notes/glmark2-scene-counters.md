@@ -1,10 +1,13 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-Implemented in 47e786a9 (V3D and PowerVR; see "As built" at the end).
-
 # glmark2 GM image: the per-scene counter line (design)
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `47e786a9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
+
+The design of the `glmark2-counters:` line the GM image prints once per
+scene (what each GPU's counters say about the scene's frames), what to read
+for V3D and PowerVR, and the order of work. Implemented in 47e786a9 (V3D
+and PowerVR; see "As built" at the end).
 
 The need is in
 `pi4-slow-terrain.md` ("Counters a board run needs"), `am62p-slow-terrain.md`

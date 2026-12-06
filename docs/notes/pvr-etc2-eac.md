@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+ETC2/EAC on the PowerVR (NS-ETC): the 320 AM62P cases, 280 passing through
+the decoded formats and 40 `etc2_eac_srgb8_alpha8` Fail; Mesa sets
+`IMAGE_WORD1.alpha_msb` for that format and the code does not. The `src/pvr`
+fix design, its host test, the CPU decode fallback and what native EAC would
+take.
+
 Design note, plan #400 item design-etc2 (roadmap stage 4). It covers the 320
 dEQP-GLES3 cases that `tools/cts/am62p-notpass-causes.py` sorted into cause
 `NS-ETC` (NotSupported) on the AM62P's PowerVR BXS-4-64 at build `ad2b5ed`. It

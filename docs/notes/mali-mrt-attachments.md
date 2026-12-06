@@ -2,6 +2,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali: the second colour attachment (gl_test case 55, issue #32)
 
+Why `panthor-gltest --sweep` case 55 (`es3mrt`) refused its second colour
+attachment with GL_INVALID_ENUM before any draw, and the fix: the Mali back
+end reported one draw target.
+
 ## The symptom
 
 `panthor-gltest --sweep` case 55 `es3mrt` failed with GL error 0x500

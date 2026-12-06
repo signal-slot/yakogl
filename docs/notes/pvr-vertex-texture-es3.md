@@ -4,6 +4,10 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `texture.vertex` fails (T-VERTEX): 89 lines, all 2D-array (33,
+fixed by the native 2D array) or 3D (56, fixed on the native-3D arm); the
+vertex stage has no sampler defect of its own.
+
 Plan #400, item cause-vertex. Host-only work at the integration tip
 `ad2b6cc9`: no board run and no source change. The fails are from row 40
 of `tools/cts/am62p-gles3-tree.txt` (the specification + swizzle + units +

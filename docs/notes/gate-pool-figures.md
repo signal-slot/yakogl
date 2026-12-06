@@ -2,6 +2,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The gate's pool figures (plan #425, item 2)
 
+The gate's CI machine counts in the pool file against the measured runs (8
+vCPU, 61 cores for 30 machines, 2.6 times slower rows, 5-hour cancels), a
+proposal for the figures, and what was not measured (plan #425).
+
 What `tools/env/yakogl-gate.yaml` counts a CI machine as, against what the
 gate's runs measured. No figure in the pool file is changed by this note: a
 change needs the per-host CPU-pressure series of the slow runs, which the

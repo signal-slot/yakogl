@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `da14d65e`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The V3D 7.1 fragment-op draw state (blend, colour write masks, stencil, the
+`CFG_BITS` depth/Z fields, depth offset, the Z clip packets, `SAMPLE_STATE`)
+packet by packet, each with its Mesa source line, as Mesa 26.2.1's v3d
+driver emits it, the 4.2/7.1 differences, what draw71 and the C job builder
+emit, the gaps G1-G8 and the reference and pin files each follow-up needs.
+
 Design input behind refs71b (the Mesa 7.1 reference dumps, `9e8c8fc9`) and
 compose71d (the composition into the 7.1 back end: `src/v3d/draw71.rs`,
 `glue71.rs`, `fill71.rs`, `table71.rs` and the C job builder

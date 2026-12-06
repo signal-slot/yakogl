@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Mali-G310 (i.MX 95) against Mali-G610 (RK3588): what Mesa generates differently
 
+The i.MX 95 port's host measurement: what Mesa 26.2.1 generates for a
+Mali-G310 against the Mali-G610 (every reference's shader words, FAU and
+descriptors, frame probes), the Mesa lines that tell the two apart, and
+which of our files carry a G610 assumption.
+
 Date 2026-11-20, base `1d9022e7`. This is the i.MX 95 port's host
 measurement. It does not need the board. The question: how much of what
 Mesa 26.2.1 generates for a Mali-G310 differs from what it generates for the

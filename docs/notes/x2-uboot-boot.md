@@ -4,6 +4,13 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `dead0002`, `52bf7388`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The Armadillo-X2's U-Boot route (design, not run), from Atmark's U-Boot
+2020.04-at30 source and a read-only board survey: the load commands and file
+systems, where Linux stages the file (`mmc 2:5`), the environment and
+`fw_setenv`, the `go` address, how a one-boot hook sits beside ABOS's
+`bootcount`, `upgrade_available` and rollback, the 10 s watchdog, and the
+display state that U-Boot leaves.
+
 Plan #424, issue #23138, item A. This note covers what Atmark's U-Boot
 2020.04-at30 offers a one-boot hook on the Armadillo-X2. The hook is the
 Verdin iMX8M Plus form of `docs/standalone-boot.md` (`BOARD_BOOT=uboot-mmc`,

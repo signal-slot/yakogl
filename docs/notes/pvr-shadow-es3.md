@@ -4,6 +4,11 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`, `da14d65e`, `d7b2cf8b`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `texture.shadow` not-pass lines (T-SHADOW): 198 lines at
+`b25997e4` (192 Fail, 6 QualityWarning) by target and filter, the PCF gather
+that reads the texture's sampler words instead of a gather sampler, the fix
+designs and the expected result per row. Design only, nothing run.
+
 Plan #400, item design-shadow. This is host-only reading at `7183f671`
 (2026-11-29). There was no board run and no source change. Every
 `file:line` below refers to that tree unless another commit is named; the
