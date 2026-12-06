@@ -134,6 +134,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.uses[i] > 1 {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
+                /* `x++`'s value: its copy, read where it is read
+                 * (statements.rs) */
+                if self.chain[i] == Chain::PostCopy {
+                    return self.post_copy(v);
+                }
                 /* an assignment's value: its temporary (statements.rs) */
                 let mut val = if m.origin_of(v) == Some(Origin::AssignValue) {
                     self.assign_value_read(v)?
@@ -197,11 +202,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 s[1] = Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) };
                 Some(NirOp::Fdiv)
             }
-            (Some(Origin::IncDec), _) => {
-                return Err(shape(
-                    "an increment or decrement (Mesa's scalar 1.0 and post-increment copy are not built yet)",
-                ))
-            }
+            /* `x + 1`, `x - 1` of a scalar one (statements.rs) */
+            (Some(Origin::IncDec), _) => Some(self.inc_dec(v, &mut s)?),
             (Some(Origin::MatVec), _) => {
                 return Err(shape(
                     "a matrix product the translation does not build (its matrix is no uniform's, or a column or \

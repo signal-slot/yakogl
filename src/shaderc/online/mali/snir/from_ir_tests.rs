@@ -2516,7 +2516,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a min of a max with constants through a grafted local",
         ),
         (SHC_STAGE_VERTEX, vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"), "a saturate in a longer tree"),
-        (SHC_STAGE_VERTEX, vs("vec4 t = a * u; t++; gl_Position = t;"), "an increment or decrement"),
         (
             SHC_STAGE_VERTEX,
             vs("vec4 t = a * u; float x = t.x; gl_Position = vec4(x, (t = u).y, 0.0, 1.0);"),
@@ -2622,6 +2621,7 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::Column { .. }
                         | Origin::Element
                         | Origin::CtorArg { .. }
+                        | Origin::PostCopy
                         | Origin::AssignValue => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,

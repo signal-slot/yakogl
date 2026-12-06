@@ -971,6 +971,13 @@ pub enum Origin {
     /// own the table no longer holds (`Div`, `MatVec`), so a reader that
     /// evaluates it refuses it.
     CtorArg { lost: bool },
+    /// This read of a variable is the value of `x++` or `x--` (the
+    /// variable before the step): GLSL first copies the variable to a
+    /// temporary `_post_incdec_tmp` and reads the copy (Mesa 26.2.1
+    /// ast_to_hir.cpp:2058, `get_lvalue_copy` :1104-1118); the IR reads the
+    /// variable before its store. (`++x` read as a value is
+    /// [`Origin::AssignValue`] on the read after the store.)
+    PostCopy,
 }
 
 /// The right-hand side of a matrix assignment ([`Origin::Column`]), as the
