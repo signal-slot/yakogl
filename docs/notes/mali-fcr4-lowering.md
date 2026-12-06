@@ -74,10 +74,11 @@ Same file set as the other `*res` references (`.vert`, `.frag`, `.expect.json`,
 the `.license` pairs and the `.nir.sha`); every dEQP pair verbatim from the
 `.qpa`. **Drawn with `--mat-columns`** (`drm_shim_ref.sh run ... --uniform-values
 --mat-columns`, then `pan_ref_diff.py extract --draw`): dEQP enables every column
-of a matrix attribute, while the default draw gives a matrix one location, so an
-attribute declared after it takes the second column's location and Mesa's
-vertex program reads that column for it (see section 8). `deqp_ref.sh` has
-no option for this.
+of a matrix attribute, while the default draw then gave a matrix one location, so an
+attribute declared after it took the second column's location and Mesa's
+vertex program read that column for it (see section 8). Since #25295
+gl_ref.py always gives a matrix one location per column and has no such
+option; the plain draw gives the same words.
 
 | reference | shape | fs words |
 |---|---|--:|
@@ -260,6 +261,16 @@ were not (candidates, **not verified** one by one): `deqp_constprod_fma_matmul_d
 `tools/mali/deqp_ref.sh --mat-columns` option is the fix for the tool; the
 references' redraw belongs to each owner.
 
+Done in #25295, at the root instead: gl_ref.py binds the locations yakogl's
+link gives the program (a matrix one location per column) with no option
+for another numbering, and the eleven references drawn the other way were
+drawn again (`deqp_constprod_fma_matmul_dynamic_vs`,
+`deqp_fmaloc_fma_attrmat_vec`, `deqp_fmares_k6_dyn_{lowp_mat2_vec2,mediump_mat4_vec4}`,
+`deqp_highpfs_m4_{add_lowp_float,mul_float,sub_float}`,
+`deqp_irdef_mat4_float_lowp`, `deqp_irindex3_mat4_{addassign,mat4}`,
+`deqp_irindex_mat4_pair_unread`; the other candidates above were not drawn
+that way).
+
 ## 9. Files
 
 - This note; `tools/mali/testdata/deqp_fcr4_*` (26 references);
@@ -267,7 +278,8 @@ references' redraw belongs to each owner.
 - Method: `tools/mali/deqp-host-measure.sh --cts <host CTS> --filter
   shaders.matrix` (and the two other filters) for the cases; the pairs from the
   `.qpa`'s `programs/`; `tools/mali/drm_shim_ref.sh run <shim> <vert> <frag>
-  <out> --prim triangles --uniform-values --mat-columns`, `pan_ref_diff.py
+  <out> --prim triangles --uniform-values` (`--mat-columns` then; see
+  section 8), `pan_ref_diff.py
   extract <out>.trace --draw` for the words; `tools/mali/nir_refs.sh
   'deqp_fcr4_*'` for the `.nir.sha`.
 

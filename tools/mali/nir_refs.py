@@ -45,9 +45,10 @@ expect.json, and secondary_offset) must equal the extract of the new trace,
 in both draws. The option sets are tried in order until one does:
 tools/mali/g310_check.py's four (`--uniform-values`, none, `--prim points`
 with and without it; a draw without the values is the one for a uniform
-gl_ref.py cannot set, such as a uvec2 or a sampler in a struct), then
-`--uniform-values --mat-columns`, with `--attrib-bindings` from <name>.bind
-when there is one. A pair no set reproduces is listed as NO-DRAW and gets no
+gl_ref.py cannot set, such as a uvec2 or a sampler in a struct), with
+`--attrib-bindings` from <name>.bind when there is one. The attribute
+locations are not an option: gl_ref.py binds the ones yakogl's link gives
+the program (a matrix one location per column), or the .bind file's. A pair no set reproduces is listed as NO-DRAW and gets no
 file.
 
 Each dump is normalised (normalise()): the header (every line before the
@@ -99,9 +100,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "testdata")
-# tools/mali/g310_check.py's sets in its order, then --mat-columns
-OPTION_SETS = [["--uniform-values"], [], ["--prim", "points", "--uniform-values"], ["--prim", "points"],
-               ["--uniform-values", "--mat-columns"]]
+# tools/mali/g310_check.py's first four sets, in its order
+OPTION_SETS = [["--uniform-values"], [], ["--prim", "points", "--uniform-values"], ["--prim", "points"]]
 STAGES = {"MESA_SHADER_VERTEX": "vs", "MESA_SHADER_FRAGMENT": "fs"}
 
 
