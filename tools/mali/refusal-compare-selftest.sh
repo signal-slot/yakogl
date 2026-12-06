@@ -26,14 +26,18 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 RC=$HERE/refusal-compare.sh
-EXPECT=68
 base=${TMPDIR:-$REPO/build}
 mkdir -p "$base"
 tmp=$(mktemp -d "$base/refusal-compare-selftest-XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 passed=0 failed=0
-ok() { passed=$((passed + 1)); }
-bad() { failed=$((failed + 1)); echo "  FAIL  $1"; }
+# the checks are run, present, absent and starts; each line that calls one
+# must run (tools/selftest_checks.sh): no count is pinned
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
+checks_sites run present absent starts
+ok() { checks_ran; passed=$((passed + 1)); }
+bad() { checks_ran; failed=$((failed + 1)); echo "  FAIL  $1"; }
 
 # run <what> <want exit> <want output substring or ''> args...
 run() {
@@ -58,6 +62,10 @@ present() {
 }
 absent() {
   if grep -qF -- "$2" <<<"$3"; then bad "$1: output has '$2'"; else ok; fi
+}
+# starts <what> <prefix> <text>: the text starts with the prefix
+starts() {
+  case $3 in "$2"*) ok ;; *) bad "$1 '$3'" ;; esac
 }
 
 # mkslice <dir> <status> <stage> <why> <n> [<tag>]: n cases of one refusal,
@@ -117,10 +125,10 @@ first=$(sed -n 1p <<<"$out")
 second=$(sed -n 2p <<<"$out")
 third=$(sed -n 3p <<<"$out")
 last=$(tail -n 1 <<<"$out")
-case $first in "# refusal-compare: status Fail;"*) ok ;; *) bad "comment line first: '$first'" ;; esac
-case $second in "0 -> 6"*) ok ;; *) bad "most grown first: line 2 is '$second'" ;; esac
-case $third in "5 -> 8"*) ok ;; *) bad "next most grown: line 3 is '$third'" ;; esac
-case $last in "# total refused"*) ok ;; *) bad "'# total' line last: '$last'" ;; esac
+starts "comment line first:" "# refusal-compare: status Fail;" "$first"
+starts "most grown first: line 2 is" "0 -> 6" "$second"
+starts "next most grown: line 3 is" "5 -> 8" "$third"
+starts "'# total' line last:" "# total refused" "$last"
 
 # --status selects and sums statuses (Pass still never counted)
 run "--status sums Fail and NotSupported" 0 "12 -> 15  +3  refused, vertex shader: $LOOP" --base "$B" --new "$N" --status Fail,NotSupported
@@ -245,8 +253,9 @@ out=$("$RC" 2>&1)
 present "usage text shows the Usage line" "refusal-compare.sh --base" "$out"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "refusal-compare-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "refusal-compare-selftest: $failed of $total checks failed" >&2
   exit 1
 fi
 echo "refusal-compare-selftest: $total checks ok"
