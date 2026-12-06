@@ -487,6 +487,8 @@ fn the_row_limit_is_stage_metas_not_the_frames() {
             can_discard: false,
             ubo,
             undef_inputs: false,
+            program: 0,
+            awaits_program: None,
         };
         super::program::StageMeta::of(&r).map(|_| ())
     };

@@ -282,6 +282,14 @@ pub enum MaliError {
     /// there are attribute records, built without the link's locations:
     /// its code waits for them ([`deferred_vertex`]).
     AttribLocationsAtLink,
+    /// A variant (a sampler-state key, a varying order) of a stage the
+    /// shader NIR path compiled for a program (snir/product.rs): the old
+    /// path does not compile it again.
+    ProgramVariant,
+    /// A program's stage of the shader NIR path linked with a stage of the
+    /// old path ([`MaliShader::program`]): their varying layouts are not
+    /// each other's.
+    ProgramMixed,
     /// A fragment colour of more vectorised operations and operands than
     /// nir_fs.rs keeps.
     FragmentTooLarge,
@@ -441,6 +449,8 @@ impl MaliError {
         MaliError::BirLacksOp,
         MaliError::AttributeNumbering,
         MaliError::AttribLocationsAtLink,
+        MaliError::ProgramVariant,
+        MaliError::ProgramMixed,
     ];
 
     /// The log text of each gap.
@@ -554,6 +564,12 @@ impl MaliError {
             }
             MaliError::AttribLocationsAtLink => {
                 "Valhall: a vertex shader whose active attributes take more than 16 locations, without the link's locations (glBindAttribLocation), is not lowered yet"
+            }
+            MaliError::ProgramVariant => {
+                "Valhall: a variant of a stage the shader NIR path compiled for its program is not lowered yet"
+            }
+            MaliError::ProgramMixed => {
+                "Valhall: a stage of a shader NIR program linked with a stage of the old path is not lowered yet"
             }
             MaliError::FsOperandForm => {
                 "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet"
@@ -788,6 +804,19 @@ pub struct MaliShader<'k> {
     /// this record is refused ([`program_reads`],
     /// [`MaliError::ControlFlowAtLink`]).
     pub undef_inputs: bool,
+    /// The program both stages were compiled for by the shader NIR path
+    /// (snir/product.rs, feature `mali-shader-nir`): the same non-zero key
+    /// in the program's two records, whose varying layout is in their
+    /// words, so the link pairs them as they are (link.rs `pair`). 0 for a
+    /// record of the old path.
+    pub program: u64,
+    /// The stage alone, refused by the old path with this refusal, in the
+    /// shader NIR path's class (`snir::product::owns_alone`): the record
+    /// has no code and answers glCompileShader only. Mesa compiles at
+    /// glLinkProgram, so the verdict waits for the link: the program
+    /// through the shader NIR path, or refused there with this refusal
+    /// (online/backend.rs `vs_for_fragment`). None for every other record.
+    pub awaits_program: Option<MaliError>,
 }
 
 impl MaliShader<'_> {
@@ -982,7 +1011,10 @@ fn finish_passes(
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
 /// with `bi_iterator_schedule` ([`finish_tail`]'s `iterators`).
 #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
-#[cfg_attr(not(test), expect(dead_code, reason = "the shader NIR selector (snir/select.rs) calls it"))]
+#[cfg_attr(
+    not(any(test, feature = "mali-shader-nir")),
+    expect(dead_code, reason = "the shader NIR selector's tests (snir/select_tests.rs) call it")
+)]
 fn finish_passes_nir(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,
@@ -1671,6 +1703,8 @@ fn compile_stage<'s>(
         can_discard: false,
         ubo: &[],
         undef_inputs: false,
+        program: 0,
+        awaits_program: None,
     };
     let none = VaryingSlot { varying: None, comps: 0, section: Section::Position, offset: 0, mask: 0 };
     let mut sc = StageCode {
@@ -2401,7 +2435,105 @@ fn lower_source<'a>(
 ///
 /// Every other refusal stands, as does this one when the undefs do not
 /// lift it.
+///
+/// With `mali-shader-nir`, a shader object's compile (no zero list, no
+/// variant key) the old path refuses is kept for the link when the shader
+/// NIR path may own the stage ([`awaiting_record`]).
 pub fn compile_linked_blocks<'s>(
+    stage: u32,
+    glsl: &[u8],
+    blend_key: u32,
+    zero: &[&str],
+    scratch: &Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    #[cfg(feature = "mali-shader-nir")]
+    let mark = scratch.used();
+    let r = compile_linked_blocks_old(stage, glsl, blend_key, zero, scratch, keep);
+    #[cfg(feature = "mali-shader-nir")]
+    if let Err(CompileError::BackEnd(super::codegen::BackEndError::Mali(e))) = r {
+        if blend_key == 0 && zero.is_empty() {
+            // SAFETY: nothing the refused compile made is referred to any
+            // more: the refusal is a value.
+            unsafe { scratch.reset_to(mark) };
+            if snir::product::owns_alone(stage, glsl, scratch) {
+                return awaiting_record(stage, glsl, e, scratch, keep);
+            }
+        }
+    }
+    r
+}
+
+/// The record of a stage alone that the old path refused with `e` and the
+/// shader NIR path may own ([`MaliShader::awaits_program`]): no code, the
+/// front end's reflection, so glCompileShader succeeds and the GL core
+/// asks for the program at glLinkProgram, as Mesa compiles there.
+#[cfg(feature = "mali-shader-nir")]
+#[inline(never)]
+fn awaiting_record<'s>(
+    stage: u32,
+    glsl: &[u8],
+    e: MaliError,
+    scratch: &Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), CompileError> {
+    let l = lower_source(stage, glsl, &[], scratch)?;
+    let st = if stage == SHC_STAGE_VERTEX { super::sema::Stage::Vertex } else { super::sema::Stage::Fragment };
+    let src = core::str::from_utf8(glsl).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
+    let src = scratch.alloc_str(src).map_err(|_| refused(MaliError::OutOfScratch))?;
+    let decls = super::reflect::interface(scratch, st, src).map_err(|_| refused(MaliError::Defect(Defect::IrIndex)))?;
+    let mut sc = snir::product::stage_code(stage, &[], fau::Layout::EMPTY);
+    sc.info.awaits_program = Some(e);
+    let sh = record(stage, &l, decls.es3(), &sc, scratch, keep)?;
+    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    Ok((sh, blocks))
+}
+
+/// One stage of program `src` compiled by the shader NIR path
+/// (snir/product.rs), its record marked with `program`
+/// ([`MaliShader::program`]): the vertex shader at the attribute
+/// locations of `src.map` when the link decided them (as
+/// [`compile_vs_mapped_blocks`]), or the fragment shader. `Err`: the path's
+/// refusal, after which the old path compiles the program as before.
+#[cfg(feature = "mali-shader-nir")]
+pub fn compile_program_stage<'s>(
+    stage: u32,
+    src: snir::product::Sources<'_>,
+    program: u64,
+    scratch: &'s Arena<'s>,
+    keep: &'static Arena<'static>,
+) -> Result<(ShcShader, Blocks<'s>), snir::PassError> {
+    let p = snir::product::compile_program(src, scratch)?;
+    let mut sc = if stage == SHC_STAGE_VERTEX { p.vs } else { p.fs };
+    sc.info.program = program;
+    let glsl = if stage == SHC_STAGE_VERTEX { src.vs } else { src.fs };
+    let front = |_| snir::PassError::Refused { pass: "the product's record", shape: "the front end refuses the stage" };
+    let l = lower_source(stage, glsl, &[], scratch).map_err(front)?;
+    let st = if stage == SHC_STAGE_VERTEX { super::sema::Stage::Vertex } else { super::sema::Stage::Fragment };
+    let text = core::str::from_utf8(glsl).map_err(|_| snir::PassError::Mali(MaliError::Defect(Defect::IrIndex)))?;
+    let text = scratch.alloc_str(text).map_err(|_| snir::PassError::Mali(MaliError::OutOfScratch))?;
+    let decls = super::reflect::interface(scratch, st, text)
+        .map_err(|_| snir::PassError::Mali(MaliError::Defect(Defect::IrIndex)))?;
+    let (l, at_front_end) = match src.map.filter(|_| stage == SHC_STAGE_VERTEX) {
+        None => (l, decls.es3()),
+        Some(map) => {
+            let module = scratch
+                .alloc_copy(core::slice::from_ref(&l.module))
+                .map_err(|_| snir::PassError::Mali(MaliError::OutOfScratch))?;
+            let (m, rows) = super::powervr::abi::with_attrib_map(scratch, &module[0], l.reflection.attribs, map)
+                .map_err(|_| snir::PassError::Refused { pass: "the product's record", shape: "the attribute map" })?;
+            let reflection = super::reflect::Reflection { attribs: rows, ..l.reflection };
+            (super::lower::Lowered { module: *m, reflection }, true)
+        }
+    };
+    let rec = |_| snir::PassError::Refused { pass: "the product's record", shape: "the record does not fit" };
+    let sh = record(stage, &l, at_front_end, &sc, scratch, keep).map_err(rec)?;
+    let blocks = (l.reflection.blocks, l.reflection.block_members, [l.reflection.uniforms, &[][..]]);
+    Ok((sh, blocks))
+}
+
+/// [`compile_linked_blocks`] as the old path alone makes it.
+pub fn compile_linked_blocks_old<'s>(
     stage: u32,
     glsl: &[u8],
     blend_key: u32,

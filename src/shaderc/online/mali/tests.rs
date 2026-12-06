@@ -123,6 +123,8 @@ pub(super) struct Info {
     pub can_discard: bool,
     pub ubo: Vec<super::UboRow>,
     pub undef_inputs: bool,
+    pub program: u64,
+    pub awaits_program: Option<MaliError>,
 }
 
 impl Info {
@@ -148,6 +150,8 @@ impl Info {
             can_discard: r.can_discard,
             ubo: r.ubo.to_vec(),
             undef_inputs: r.undef_inputs,
+            program: r.program,
+            awaits_program: r.awaits_program,
         }
     }
 
@@ -175,6 +179,8 @@ impl Info {
             can_discard: self.can_discard,
             ubo: &self.ubo,
             undef_inputs: self.undef_inputs,
+            program: self.program,
+            awaits_program: self.awaits_program,
         }
     }
 }
@@ -1080,6 +1086,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
              front end refuses gl_FragData[n > 0] (the test pins its verdict), and a vertex shader writes none",
         ),
         E::Interpolation => Some("ES 1.00 has no interpolation qualifier: every varying is smooth"),
+        E::ProgramVariant | E::ProgramMixed => Some(
+            "the shader NIR path's program records (feature mali-shader-nir, snir/product.rs): a link's \
+             refusals, not a stage's; tests/mali_shader_nir.rs reaches them",
+        ),
         E::UniformType => Some(
             "every ES 1.00 uniform type a shader reads as a value has an arm in nir.rs `uniform_of` (an int or \
              ivec read as its words since plan #387 intval-vs16, vs16-2); ES 3.00's non-square matrices meet it",
@@ -1761,6 +1771,8 @@ fn a_freed_record_gives_no_mali_record_and_a_stale_handle_never_a_newer_one() {
         can_discard: false,
         ubo: &[],
         undef_inputs: false,
+        program: 0,
+        awaits_program: None,
     };
     // SAFETY: an aligned address in the keep region's freed extent (checked
     // above), large enough for a cache record, which is larger than this.

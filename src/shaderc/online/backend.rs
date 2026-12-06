@@ -115,6 +115,9 @@ struct Compiled {
     /// [`LinkConsts::NONE`] for every other compile, and no bytes on any
     /// other GPU.
     consts: LinkConsts,
+    /// A stage the Mali's shader NIR path compiled for a program: the
+    /// other stage's record key ([`SnirPartner`]).
+    snir: SnirPartner,
     /// What the code generator left in `ShcShader::priv_` before this
     /// record took the field (the Mali's `MaliShader`, in this record's
     /// keep extent, tagged by [`codegen_priv`]; null for the other GPUs):
@@ -385,6 +388,9 @@ struct Facts<'a> {
     /// The vertex shader's constant lanes a fragment shader is compiled
     /// with (`Compiled::consts`).
     consts: LinkConsts,
+    /// The program a stage was compiled for by the Mali's shader NIR path
+    /// (`Compiled::snir`).
+    snir: SnirPartner,
 }
 
 impl Facts<'_> {
@@ -397,6 +403,7 @@ impl Facts<'_> {
             if_lowering: crate::shaderc::if_lowering(),
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
+            snir: SnirPartner::NONE,
         }
     }
 
@@ -408,8 +415,32 @@ impl Facts<'_> {
             if_lowering: rec.if_lowering,
             fs_reads: rec.fs_reads,
             consts: rec.consts,
+            snir: rec.snir,
         }
     }
+}
+
+/// The program a stage was compiled for by the Mali's shader NIR path
+/// (feature `mali-shader-nir`, mali/snir/product.rs): the record key of
+/// the program's other stage as the link knew it, the vertex shader's for
+/// the fragment shader and the fragment shader object's for the vertex
+/// shader ([`snir_program_stage`]). Chained into the record key, so such
+/// a record is never an old path's; a record compiled again from it (a
+/// variant) is not made. None for every other compile.
+#[cfg(feature = "mali-shader-nir")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct SnirPartner(Option<[u8; 32]>);
+
+/// Without the shader NIR path: nothing, in no bytes.
+#[cfg(not(feature = "mali-shader-nir"))]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct SnirPartner;
+
+impl SnirPartner {
+    #[cfg(feature = "mali-shader-nir")]
+    const NONE: SnirPartner = SnirPartner(None);
+    #[cfg(not(feature = "mali-shader-nir"))]
+    const NONE: SnirPartner = SnirPartner;
 }
 
 /// The constant varying lanes of a program's vertex shader that its
@@ -571,6 +602,7 @@ fn publish_as(
                 attrib_map,
                 fs_reads,
                 consts: facts.consts,
+                snir: facts.snir,
                 backend_priv: shader.priv_,
             },
         )
@@ -794,6 +826,7 @@ struct Base {
     names: UniformNames,
     fs_reads: FsReads<'static>,
     consts: LinkConsts,
+    snir: SnirPartner,
 }
 
 impl Base {
@@ -814,6 +847,7 @@ impl Base {
             /* the table has no program's vertex shader */
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
+            snir: SnirPartner::NONE,
         }
     }
 
@@ -831,6 +865,7 @@ impl Base {
             names: r.names,
             fs_reads: r.fs_reads,
             consts: r.consts,
+            snir: r.snir,
         }
     }
 }
@@ -1147,6 +1182,19 @@ fn record_key(glsl: &[u8], zero: &ZeroList, map: Option<&crate::shaderc::ShcAttr
         }
         return sha;
     }
+    /* a stage of the shader NIR path's program: chained with its partner's
+     * key, so it is never the record of the old path or of another program */
+    #[cfg(feature = "mali-shader-nir")]
+    if let SnirPartner(Some(k)) = facts.snir {
+        let mut sha = sha;
+        for extra in [&b"snir-program"[..], &k[..]] {
+            let mut both = [0u8; 64];
+            both[..32].copy_from_slice(&sha);
+            both[32..].copy_from_slice(&sha256(extra));
+            sha = sha256(&both);
+        }
+        return sha;
+    }
     sha
 }
 
@@ -1184,6 +1232,12 @@ fn compile_and_publish_keyed(
         crate::shaderc::set_compile_if_lowering(facts.if_lowering),
     );
     let built = store::with_scratch(|scratch| {
+        /* a stage of a shader NIR program is made only with its program
+         * ([`snir_program_stage`]); the old path does not compile it again */
+        #[cfg(feature = "mali-shader-nir")]
+        if facts.snir != SnirPartner::NONE {
+            return Err(CompileError::BackEnd(codegen::BackEndError::Mali(super::mali::MaliError::ProgramVariant)));
+        }
         let compiled = match map {
             /* only the Mali builds a vertex shader for a fragment shader's
              * reads (`vs_for_fragment`) */
@@ -1842,6 +1896,27 @@ fn link_by_sources(vs: &ShcShader, vr: &Base, fr: &Base, fs: &mut ShcShader, log
          * that fragment shader's reads (`vs_for_fragment`). Not with a zero
          * list: a vertex shader that leaves a varying unwritten is refused
          * at its compile on this GPU. */
+        /* a program whose vertex shader the shader NIR path built for this
+         * fragment shader ([`vs_for_fragment`]): its fragment shader is the
+         * same program's */
+        #[cfg(feature = "mali-shader-nir")]
+        if vr.snir == SnirPartner(Some(fr.sha)) {
+            let src = super::mali::snir::product::Sources { vs: vsrc, fs: fsrc, map: vr.attrib_map };
+            return match snir_program_stage(SHC_STAGE_FRAGMENT, src, vr.sha, fr.sha, log) {
+                Some(Ok(sh)) => {
+                    let old = *fs;
+                    *fs = sh;
+                    release(&old);
+                    link_checked(vs, fs, log)
+                }
+                Some(Err(rc)) => rc,
+                None => report(
+                    log,
+                    SHC_STAGE_FRAGMENT,
+                    CompileError::BackEnd(codegen::BackEndError::Mali(super::mali::MaliError::ProgramMixed)),
+                ),
+            };
+        }
         #[cfg(feature = "gpu-mali")]
         let consts = if zero.n == 0 { link_consts_of(vsrc, fsrc) } else { None }.unwrap_or(LinkConsts::NONE);
         #[cfg(not(feature = "gpu-mali"))]
@@ -2074,6 +2149,7 @@ pub fn v3d_f32_rt_variant(
         if_lowering: pr.if_lowering,
         fs_reads: FsReads::NONE,
         consts: LinkConsts::NONE,
+        snir: SnirPartner::NONE,
     };
     let mut fs = match variant_of(SHC_STAGE_FRAGMENT, pr.source, 0, None, facts, &mut log) {
         Ok(sh) => sh,
@@ -2169,6 +2245,81 @@ unsafe extern "C" fn online_compile_vs_linked(
     }
 }
 
+/// Stage `stage` of program `src` through the Mali's shader NIR path
+/// (mali/snir/product.rs), as a record of its own: keyed by its source,
+/// the map and `partner` (the record key of the program's other stage as
+/// the link knows it: the fragment shader object's for the vertex shader,
+/// the program's vertex shader's for the fragment shader,
+/// [`SnirPartner`]), so the link finds the fragment shader of the program
+/// its vertex shader was made for. Both records carry one program key
+/// (`MaliShader::program`), made of the vertex record's key and
+/// `fs_object` (the fragment shader object's record key, which both
+/// compiles know), which the link's pairing reads (mali/link.rs).
+/// None when the path does not take the program: the old path compiles
+/// it as before. `Some(Err)`: the path took it and the record could not be
+/// kept (the log written).
+/// Never inlined: its frame is not on the stack while the old path that
+/// follows it compiles (tests/mali_locals.rs bounds that stack).
+#[cfg(feature = "mali-shader-nir")]
+#[inline(never)]
+fn snir_program_stage(
+    stage: u32,
+    src: super::mali::snir::product::Sources<'_>,
+    partner: [u8; 32],
+    fs_object: [u8; 32],
+    log: &mut CStrWriter,
+) -> Option<Result<ShcShader, i32>> {
+    let (text, map) = if stage == SHC_STAGE_VERTEX { (src.vs, src.map) } else { (src.fs, None) };
+    let facts = Facts { snir: SnirPartner(Some(partner)), ..Facts::plain() };
+    let sha = record_key(text, &ZeroList::EMPTY, map, facts);
+    if let Some(hit) = cached_or_precompiled(&sha, stage, 0) {
+        return Some(Ok(hit));
+    }
+    let vs_key = if stage == SHC_STAGE_VERTEX { sha } else { partner };
+    let mut both = [0u8; 64];
+    both[..32].copy_from_slice(&vs_key);
+    both[32..].copy_from_slice(&fs_object);
+    let k = sha256(&both);
+    let program = u64::from_le_bytes([k[0], k[1], k[2], k[3], k[4], k[5], k[6], k[7]]).max(1);
+    let txn = match open_keep(store::KeepEnd::Low, stage, log) {
+        Ok(t) => t,
+        Err(rc) => return Some(Err(rc)),
+    };
+    let built = store::with_scratch(|scratch| {
+        super::mali::compile_program_stage(stage, src, program, scratch, store::keep()).ok().and_then(|(sh, b)| {
+            /* copied out of the scratch while it is still lent */
+            keep_blocks(&sh, b, store::keep()).map(|kept| (sh, kept))
+        })
+    });
+    let (shader, kept) = built.flatten()?;
+    match publish_as(txn, sha, stage, 0, text, map, facts, shader, kept) {
+        Ok(rec) => Some(Ok(rec.shader)),
+        Err(left) => Some(Err(report(log, stage, CompileError::OutOfMemory { which: Which::Keep, left }))),
+    }
+}
+
+/// The refusal of a stage that waits for its program
+/// (`MaliShader::awaits_program`) when the shader NIR path did not take
+/// the program: the old path's refusal of that stage alone, as its
+/// glCompileShader would have reported it. The fragment shader is the
+/// program's `fs`; the vertex shader's is its object's record, the one
+/// glCompileShader published (a cache hit; compiled again as the object
+/// was when the cache no longer holds it). None when neither waits.
+#[cfg(feature = "mali-shader-nir")]
+#[inline(never)]
+fn awaiting_refusal(vs_text: &[u8], fs: &ShcShader, log: &mut CStrWriter) -> Option<i32> {
+    let mali = |e| CompileError::BackEnd(codegen::BackEndError::Mali(e));
+    if let Ok(vs) = compile_and_publish(SHC_STAGE_VERTEX, vs_text, 0, store::KeepEnd::High, log) {
+        let waits = super::mali::MaliShader::of(&vs).and_then(|r| r.awaits_program);
+        release(&vs);
+        if let Some(e) = waits {
+            return Some(report(log, SHC_STAGE_VERTEX, mali(e)));
+        }
+    }
+    let e = super::mali::MaliShader::of(fs).and_then(|r| r.awaits_program)?;
+    Some(report(log, SHC_STAGE_FRAGMENT, mali(e)))
+}
+
 /// [`online_compile_vs_linked`]'s vertex shader for the program's fragment
 /// shader `fs`, at the attribute locations of `map` when the link decided
 /// them (`mali::compile_vs_mapped_blocks`), or 1 when its own code is the
@@ -2199,6 +2350,25 @@ fn vs_for_fragment(
     out: *mut ShcShader,
     log: &mut CStrWriter,
 ) -> i32 {
+    /* the shader NIR path first: the program through it when it takes
+     * both stages; else a stage that waits for the program has the old
+     * path's refusal, and the old path builds the vertex shader below */
+    #[cfg(feature = "mali-shader-nir")]
+    if let Some(fr) = base_of(fs).filter(|fr| fr.stage == SHC_STAGE_FRAGMENT) {
+        let src = super::mali::snir::product::Sources { vs: text, fs: fr.source, map };
+        match snir_program_stage(SHC_STAGE_VERTEX, src, fr.sha, fr.sha, log) {
+            Some(Ok(sh)) => {
+                // SAFETY: out is non-null and points at the caller's shc_shader.
+                unsafe { out.write(sh) };
+                return 0;
+            }
+            Some(Err(rc)) => return rc,
+            None => {}
+        }
+        if let Some(rc) = awaiting_refusal(text, fs, log) {
+            return rc;
+        }
+    }
     #[cfg(feature = "gpu-mali")]
     let linked = base_of(fs).map(|fr| (link_consts_of(text, fr.source).filter(|c| !c.is_none()), fr));
     #[cfg(feature = "gpu-mali")]
@@ -2788,6 +2958,7 @@ unsafe extern "C" fn online_sampler_variant(
             if_lowering: base.if_lowering,
             fs_reads: FsReads::NONE,
             consts: LinkConsts::NONE,
+            snir: SnirPartner::NONE,
         };
         return match variant_of(SHC_STAGE_FRAGMENT, base.source, 0, None, facts, &mut log) {
             Ok(sh) => {
@@ -3890,6 +4061,7 @@ void main (void)
                     attrib_map: None,
                     fs_reads: FsReads::NONE,
                     consts: LinkConsts::NONE,
+                    snir: SnirPartner::NONE,
                     backend_priv: core::ptr::null(),
                 },
             )
