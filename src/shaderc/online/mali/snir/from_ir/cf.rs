@@ -132,6 +132,13 @@ pub(super) enum L<'a> {
         then_: &'a [L<'a>],
         else_: &'a [L<'a>],
     },
+    /// The inlined body of a call to the shader's own function, the
+    /// `body`-th of user_calls.rs `Calls::bodies`: a function of its own
+    /// in GLSL IR (user_calls.rs, [`group_calls`]).
+    Call {
+        body: u32,
+        list: &'a [L<'a>],
+    },
 }
 
 /// An operand a select stores in one branch: the IR's value, or GLSL's
@@ -196,6 +203,7 @@ pub(super) fn structure<'a>(
     k: &[K],
     uses: &[u16],
     chain: &[Chain],
+    bodies: &[super::user_calls::Body],
     arena: &Arena<'a>,
 ) -> Result<&'a [L<'a>], PassError> {
     let nodes = m.nodes_of(m.body);
@@ -203,7 +211,149 @@ pub(super) fn structure<'a>(
         Some((Node::Return, rest)) => rest,
         _ => nodes,
     };
-    shape_list(m, k, uses, chain, body, arena, None, 0)
+    let tree = shape_list(m, k, uses, chain, body, arena, None, 0)?;
+    group_calls(tree, bodies, arena)
+}
+
+/// The calls' bodies of `tree` as [`L::Call`]s: the items of a list whose
+/// first value is a body's, with the instruction-less items between them
+/// (user_calls.rs [`super::user_calls::Body`]). Each body must come out
+/// whole, once, as an item of one list.
+fn group_calls<'a>(
+    tree: &'a [L<'a>],
+    bodies: &[super::user_calls::Body],
+    arena: &Arena<'a>,
+) -> Result<&'a [L<'a>], PassError> {
+    if bodies.is_empty() {
+        return Ok(tree);
+    }
+    let tree = group_list(tree, bodies, (0, u32::MAX), arena, 0)?;
+    for (k, b) in bodies.iter().enumerate() {
+        let (mut found, mut inside) = (0, 0);
+        count_body(tree, k as u32, false, &mut found, &mut inside);
+        let total = count_range(tree, b.body, b.tail);
+        if found != 1 || inside != total {
+            return Err(shape("a call whose body the control flow does not keep whole"));
+        }
+    }
+    Ok(tree)
+}
+
+/// The least value under an item; None for an item of no value.
+fn first_value(l: &L<'_>) -> Option<u32> {
+    let min = |x: &[L<'_>]| x.iter().filter_map(first_value).min();
+    match *l {
+        L::Instr(i) => Some(i),
+        L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
+            [min(then_), min(else_)].into_iter().flatten().min()
+        }
+        L::Loop { body, cont, .. } => [min(body), min(cont)].into_iter().flatten().min(),
+        L::Call { list, .. } => min(list),
+        L::Break | L::Continue | L::SetFlag(_) => None,
+    }
+}
+
+/// [`group_calls`] of a list inside the body `within` (all: `(0, MAX)`).
+fn group_list<'a>(
+    list: &'a [L<'a>],
+    bodies: &[super::user_calls::Body],
+    within: (u32, u32),
+    arena: &Arena<'a>,
+    depth: u32,
+) -> Result<&'a [L<'a>], PassError> {
+    if depth > MAX_DEPTH {
+        return Err(shape("control flow nested deeper than 64"));
+    }
+    /* the outermost body under `within` that holds the value */
+    let body_of = |v: u32| {
+        bodies
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| within.0 <= b.body && b.tail <= within.1 && (b.body, b.tail) != within)
+            .filter(|(_, b)| (b.body..b.tail).contains(&v))
+            .min_by_key(|(_, b)| b.body)
+            .map(|(k, b)| (k as u32, *b))
+    };
+    let mut out = AVec::new();
+    let mut i = 0;
+    while i < list.len() {
+        if let Some((k, b)) = first_value(&list[i]).and_then(body_of) {
+            /* to the last item of the body; the items of no value between */
+            let mut j = i;
+            for (x, l) in list.iter().enumerate().skip(i + 1) {
+                match first_value(l) {
+                    Some(v) if (b.body..b.tail).contains(&v) => j = x,
+                    Some(_) => break,
+                    None => {}
+                }
+            }
+            let inner = group_list(&list[i..=j], bodies, (b.body, b.tail), arena, depth + 1)?;
+            out.push(arena, L::Call { body: k, list: inner }).map_err(oom)?;
+            i = j + 1;
+            continue;
+        }
+        let l = match list[i] {
+            L::If { cond, then_, else_ } => L::If {
+                cond,
+                then_: group_list(then_, bodies, within, arena, depth + 1)?,
+                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+            },
+            L::Loop { body, cont, do_while, flag } => L::Loop {
+                body: group_list(body, bodies, within, arena, depth + 1)?,
+                cont: group_list(cont, bodies, within, arena, depth + 1)?,
+                do_while,
+                flag,
+            },
+            L::Select { v, sel, then_, else_ } => L::Select {
+                v,
+                sel,
+                then_: group_list(then_, bodies, within, arena, depth + 1)?,
+                else_: group_list(else_, bodies, within, arena, depth + 1)?,
+            },
+            other => other,
+        };
+        out.push(arena, l).map_err(oom)?;
+        i += 1;
+    }
+    Ok(out.into_slice())
+}
+
+/// How many [`L::Call`]s of the body `k` are under `list` (`found`), and
+/// the instructions under them (`inside`).
+fn count_body(list: &[L<'_>], k: u32, under: bool, found: &mut u32, inside: &mut u32) {
+    for l in list {
+        match *l {
+            L::Instr(_) => *inside += u32::from(under),
+            L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
+                count_body(then_, k, under, found, inside);
+                count_body(else_, k, under, found, inside);
+            }
+            L::Loop { body, cont, .. } => {
+                count_body(body, k, under, found, inside);
+                count_body(cont, k, under, found, inside);
+            }
+            L::Call { body, list } => {
+                *found += u32::from(body == k);
+                count_body(list, k, under || body == k, found, inside);
+            }
+            L::Break | L::Continue | L::SetFlag(_) => {}
+        }
+    }
+}
+
+/// How many instructions of the values `lo..hi` are under `list`.
+fn count_range(list: &[L<'_>], lo: u32, hi: u32) -> u32 {
+    list.iter()
+        .map(|l| match *l {
+            L::Instr(i) => u32::from((lo..hi).contains(&i)),
+            L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
+                count_range(then_, lo, hi) + count_range(else_, lo, hi)
+            }
+            L::Loop { body, cont, .. } => count_range(body, lo, hi) + count_range(cont, lo, hi),
+            L::Call { list, .. } => count_range(list, lo, hi),
+            L::Break | L::Continue | L::SetFlag(_) => 0,
+        })
+        .sum()
 }
 
 /// The nodes at the end of `nodes` that are a loop's continue
@@ -627,6 +777,13 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
                 steps_of(m, else_, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
+            /* a call ends its block (ir_basic_block.cpp:79-82), and the
+             * callee's body is a function of its own */
+            L::Call { list, .. } => {
+                out.push(arena, Step::Edge).map_err(oom)?;
+                steps_of(m, list, out, arena)?;
+                out.push(arena, Step::Edge).map_err(oom)?;
+            }
         }
     }
     Ok(())
@@ -675,6 +832,7 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
                 mark_list(m, body, marks, depth + 1)?;
                 mark_list(m, cont, marks, depth + 1)?;
             }
+            L::Call { list, .. } => mark_list(m, list, marks, depth + 1)?,
             L::Select { sel, then_, else_, .. } => {
                 let s = sel.cond;
                 if s.swizzle[0] == 0 && width(m, s.val) == 1 {
@@ -794,6 +952,10 @@ fn defer_conds_of(
             L::If { cond, then_, else_ } => (*cond, [then_, else_]),
             L::Select { sel, then_, else_, .. } => (Cond::Ir(sel.cond), [then_, else_]),
             L::Loop { body, cont, .. } => (Cond::Flag, [body, cont]),
+            L::Call { list, .. } => {
+                defer_conds_of(m, uses, chain, steps, list, selects, depth + 1)?;
+                continue;
+            }
             L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) => continue,
         };
         for x in lists {
@@ -911,6 +1073,17 @@ fn lower_list<'a>(
         rest = tail;
         match l {
             L::Instr(_) | L::Select { .. } | L::SetFlag(_) => out.push(arena, l).map_err(oom)?,
+            /* the callee: do_lower_jumps of a function of its own
+             * (`visit(ir_function_signature)`, :779-814), outside any
+             * loop */
+            L::Call { body, list } => {
+                let mut own = false;
+                let (b, _) = lower_list(list, arena, &mut own, depth + 1)?;
+                if own {
+                    return Err(shape("a call's body with an execute flag outside its loops"));
+                }
+                out.push(arena, L::Call { body, list: b }).map_err(oom)?;
+            }
             /* visit(ir_loop_jump) (:260-279): what follows is dead */
             L::Break | L::Continue => {
                 out.push(arena, l).map_err(oom)?;
@@ -1246,7 +1419,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 continue;
             };
             if self.inits.iter().any(|x| x.0 == local.0) {
-                self.decls.push(self.arena, (local.0, self.block, self.last_store)).map_err(oom)?;
+                self.decls.push(self.arena, (local.0, self.block, self.last_store, self.region)).map_err(oom)?;
             }
         }
         for l in list {
@@ -1293,6 +1466,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 L::Continue => return Err(shape("a continue do_lower_jumps leaves (not built)")),
                 L::SetFlag(b) => self.set_flag(b)?,
                 L::Select { v, sel, then_, else_ } => self.select_if(v, sel, then_, else_)?,
+                L::Call { body, list } => self.call_body(body, list)?,
             }
         }
         Ok(())

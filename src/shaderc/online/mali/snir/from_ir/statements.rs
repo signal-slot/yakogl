@@ -78,6 +78,7 @@ pub(super) fn global_initializers<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Resu
 pub(super) fn dropped(
     m: &Module<'_>,
     k: &[super::super::glsl_const::K],
+    roles: &[super::user_calls::Role],
     uses: &mut [u16],
     chain: &mut [Chain],
     arena: &Arena<'_>,
@@ -174,8 +175,11 @@ pub(super) fn dropped(
      * ([`Chain::InitTmp`]). A global's instructions are not in a
      * function: kept. */
     for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
-        /* a matrix's column is no variable of its own (locals.rs) */
+        /* a matrix's column is no variable of its own (locals.rs); a
+         * call's variable is NIR's or one the call writes, no GLSL
+         * assignment dead code removes (user_calls.rs) */
         if reads.get(l) != Some(&0)
+            || roles.get(l).is_some_and(|r| *r != super::user_calls::Role::None)
             || super::locals::shadowed_output(m, l).is_some()
             || super::locals::matrix_local(m, l).is_some()
         {
