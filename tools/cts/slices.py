@@ -28,8 +28,10 @@ cases     Writes DIR/cases.tsv from the slice's own run files, the one reader
           message is the `  <Status> (<message>)` line after the case's
           `Test case` line), gl_test consoles (`gl_test: case N <name>: PASS`,
           `v3d_gl_test: case N PASS`), the Mali glmark2 runner's
-          run/scenes.tsv, and a Zephyr glmark2 console (glmark2-ms.py's
-          parser). --stdout prints instead of writing.
+          run/scenes.tsv, a Zephyr glmark2 console (glmark2-ms.py's
+          parser), and the i.MX8MP tree's count table (results.tsv:
+          index, filter, counts, failing names; imx8mp-gles3-merge.py's
+          reader). --stdout prints instead of writing.
 state     The current result per board, set and variant: every case takes its
           status from the newest slice that has it. Newest is the later
           commit (its commit time in git), then the later date, then the
@@ -372,6 +374,43 @@ def from_sweep_verdicts(paths):
     return out, probs
 
 
+# the tree tables and mustpass lists of the i.MX8MP count tables, by the
+# suite the table's filters select
+IMX8MP_TREES = {"dEQP-GLES2": ("imx8mp-full-tree.txt", "gles2-mustpass.txt"),
+                "dEQP-GLES3": ("imx8mp-gles3-tree.txt", "gles3-mustpass.txt")}
+
+
+def from_imx8mp_counts(d, path):
+    """the i.MX8MP tree's count table (tools/board.sh imx8mp|x2 tree): it
+    names only the failing cases, so the slice is listed=notpass. A case
+    takes the status a per-case source of the slice gives (its consoles),
+    else Fail; only the mustpass cases of the entries the table has a row
+    for, as imx8mp-gles3-merge.py --notpass prints them (its own code)."""
+    merge = load_module("imx8mp-gles3-merge.py", "imx8mp_gles3_merge")
+    first = next((l.split("\t")[1] for l in open(path, encoding="utf-8")
+                  if not l.startswith("#") and "\t" in l), "")
+    suite = first.split(".")[0]
+    if suite not in IMX8MP_TREES:
+        return {}, ["%s: the filters select neither dEQP-GLES2 nor dEQP-GLES3" % os.path.basename(path)]
+    tree, mustpass = (os.path.join(HERE, f) for f in IMX8MP_TREES[suite])
+    table = merge.load_table(tree)
+    m = merge.Merge(table, merge.entry_cases(table, mustpass), [d])
+    probs = [p for p in m.problems if "names no commit" not in p and "no verdict" not in p]
+    out = {}
+    for i in sorted(m.rec):
+        r = m.rec[i]
+        if m.counts(i) is None:
+            continue
+        src = merge.sourced(m, i)
+        for n in r["names"]:
+            if n not in src:
+                out[n] = ("Fail", "-", "")
+        for n, st in src.items():
+            if st != "Pass":
+                out[n] = (st, "-", "")
+    return out, probs
+
+
 def run_files(d):
     """the slice's text files, sorted, without the licence sidecars and the
     kernel-line and refusal directories (no case result is read from them)"""
@@ -385,11 +424,15 @@ def run_files(d):
 
 
 def build_cases(d):
-    """-> (cases, value unit or None, reader, problems): the first reader whose
-    files the slice has"""
+    """-> (cases, value unit or None or "notpass" for a listed=notpass
+    reader, reader, problems): the first reader whose files the slice has"""
     res = os.path.join(d, "results.tsv")
-    if os.path.exists(res) and open(res, encoding="utf-8").readline().startswith("case\tstatus"):
+    head = open(res, encoding="utf-8").readline() if os.path.exists(res) else ""
+    if head.startswith("case\tstatus"):
         return from_mali_results(res), None, "results.tsv", []
+    if head.startswith("# index\tfilter\tbegun"):
+        c, probs = from_imx8mp_counts(d, res)
+        return c, "notpass", "the i.MX8MP count table results.tsv", probs
     scenes = os.path.join(d, "run", "scenes.tsv")
     if os.path.exists(scenes):
         return from_mali_scenes(scenes), "ms", "run/scenes.tsv", []
@@ -438,8 +481,8 @@ def cmd_cases(d, stdout):
     else:
         with open(os.path.join(d, "cases.tsv"), "w", encoding="utf-8") as f:
             f.write(text)
-        print("%s/cases.tsv: %d cases from %s%s" % (d, len(cases), reader,
-                                                     "; slice.txt needs value=%s" % unit if unit else ""))
+        need = "listed=notpass" if unit == "notpass" else "value=%s" % unit if unit else ""
+        print("%s/cases.tsv: %d cases from %s%s" % (d, len(cases), reader, "; slice.txt needs " + need if need else ""))
     return 1 if probs else 0
 
 
