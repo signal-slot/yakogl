@@ -12559,11 +12559,24 @@ pub(super) fn fuse(vs: &mut Nir<'_>) {
          * then `fadd(fneg(fmul(a, b)), c)` -> `ffma(fneg(a), b, c)`. A
          * 16-bit vector of two lanes reads its product whole
          * ([`Val::Pair`] of both halves, nir_fs.rs `revector_coords`) */
-        let whole = |v: Val| match v {
-            Val::Lane(f, 0) | Val::Pair(f, Swz::H01) => Some(f),
+        /* the fused node takes the product's width ([`NirNode`]'s `..fm`
+         * below), so the product must be as wide as the fadd: a one-lane
+         * fadd of one lane of a two-lane fp16 product stays an fadd. Fused,
+         * it would be a two-lane ffma whose one-lane addend the selection
+         * reads whole (nir_fs.rs `select_highp`, a `Lane` of a two-lane
+         * value in a two-lane node is `.h01`): lane 0 of the sum would add
+         * the addend's lane 0 instead of the lane it reads (a mat3 of
+         * swizzled columns read in a mediump loop,
+         * `indexing.matrix_subscript.mat3_static_write_dynamic_loop_read_fragment`:
+         * `FMA.v2f16 r5, r1, 0x38000000.h11, r0` for `y + z * 0.5`) */
+        let x_width = (vs.nodes[x].bits, vs.nodes[x].width);
+        let whole = |vs: &Nir<'_>, v: Val| match v {
+            Val::Lane(f, 0) | Val::Pair(f, Swz::H01) => {
+                ((vs.nodes[f as usize].bits, vs.nodes[f as usize].width) == x_width).then_some(f)
+            }
             _ => None,
         };
-        let product = |vs: &Nir<'_>, v: Val| match whole(v) {
+        let product = |vs: &Nir<'_>, v: Val| match whole(vs, v) {
             Some(f) if vs.nodes[f as usize].kind == Kind::Alu(Alu::Fmul) && vs.live_in_order(f) => {
                 vs.only_used_by_fadd(f).then_some(f)
             }
@@ -12585,7 +12598,7 @@ pub(super) fn fuse(vs: &mut Nir<'_>) {
             continue;
         }
         for s in 0..2 {
-            let Some(g) = whole(vs.nodes[x].src[s]) else { continue };
+            let Some(g) = whole(vs, vs.nodes[x].src[s]) else { continue };
             let gn = vs.nodes[g as usize];
             if gn.kind != Kind::Alu(Alu::Fneg) || !vs.live_in_order(g) || !vs.only_used_by_fadd(g) {
                 continue;

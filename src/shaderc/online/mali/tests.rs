@@ -6253,6 +6253,56 @@ fn a_moved_ffma_is_applied_as_an_ffma() {
     assert_eq!(r.2, Some(Val::Lane(0, 1)), "the other lanes stay the attribute's");
 }
 
+/// The late fusion (`nir::fuse`) keeps each node's width: a one-lane fp16
+/// `fadd` of one lane of a two-lane product stays a sum, while a two-lane
+/// sum of the whole product is fused. Fusing the one-lane sum made a
+/// two-lane `ffma` of the product's sources whose one-lane addend the
+/// selection reads whole: `y + z * 0.5` became `FMA.v2f16 r5, r1,
+/// 0x38000000.h11, r0`, `x + z * 0.5` in its lane 0 (the mat3 and mat4
+/// `indexing.matrix_subscript.*_dynamic_loop_read_fragment` cases, issue
+/// #25309).
+#[test]
+fn a_one_lane_sum_of_a_two_lane_products_lane_is_not_fused() {
+    use super::bir::Swz;
+    use super::nir::{self, Alu, Kind, Nir, NirNode, Val};
+    let node = |op: Alu, src: [Val; 2], width: u8| NirNode {
+        kind: Kind::Alu(op),
+        src: [src[0], src[1], Val::Undef],
+        bits: 16,
+        width,
+    };
+    let r = store::with_scratch(|s| {
+        let mut vs = Nir::new(s).expect("a graph");
+        let v = vs.load(Kind::Input { loc: 0, comps: 4 }).expect("the varying");
+        let conv = |vs: &mut Nir<'_>, a: u8| {
+            vs.push_node(node(Alu::F2f16, [Val::Lane(v, a), Val::Lane(v, a + 1)], 2)).expect("a conversion")
+        };
+        let (xy, zw) = (conv(&mut vs, 0), conv(&mut vs, 2));
+        /* (z, w) * 0.5, read lane by lane by two one-lane sums */
+        let half = vs.push_node(node(Alu::Fmul, [Val::Pair(zw, Swz::H01), Val::Const(0x3800_3800)], 2)).unwrap();
+        let y_sum = vs.push_node(node(Alu::Fadd, [Val::Lane(xy, 1), Val::Lane(half, 0)], 1)).unwrap();
+        let z_sum = vs.push_node(node(Alu::Fadd, [Val::Lane(zw, 0), Val::Lane(half, 1)], 1)).unwrap();
+        /* (x, y) * 0.25, read whole by a two-lane sum */
+        let quarter = vs.push_node(node(Alu::Fmul, [Val::Pair(xy, Swz::H01), Val::Const(0x3400_3400)], 2)).unwrap();
+        let pair_sum =
+            vs.push_node(node(Alu::Fadd, [Val::Pair(zw, Swz::H01), Val::Pair(quarter, Swz::H01)], 2)).unwrap();
+        nir::fuse(&mut vs);
+        let at = |id: u16| vs.nodes[id as usize];
+        (at(y_sum), at(z_sum), at(pair_sum), xy, zw, half)
+    })
+    .expect("the scratch arena is free");
+    let (y_sum, z_sum, pair_sum, xy, zw, half) = r;
+    assert_eq!(y_sum, node(Alu::Fadd, [Val::Lane(xy, 1), Val::Lane(half, 0)], 1), "y + z * 0.5 stays a sum");
+    assert_eq!(z_sum, node(Alu::Fadd, [Val::Lane(zw, 0), Val::Lane(half, 1)], 1), "z + w * 0.5 stays a sum");
+    let fused = NirNode {
+        kind: Kind::Alu(Alu::Ffma),
+        src: [Val::Pair(xy, Swz::H01), Val::Const(0x3400_3400), Val::Pair(zw, Swz::H01)],
+        bits: 16,
+        width: 2,
+    };
+    assert_eq!(pair_sum, fused, "the two-lane sum of the whole product is fused");
+}
+
 /* ---- the arithmetic refusals (plan #153 alu-lower) -------------------- */
 
 /// The study-alu references the online compiler takes, each pair drawn once
