@@ -153,21 +153,39 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             vec = v;
             at = acc.val;
         }
-        if matches!(self.chain.get(vec.val.0 as usize), Some(Chain::Root(_))) {
-            /* `(m * n) * v`, which GLSL's opt_algebraic rewrites as
-             * `m * (n * v)` (opt_algebraic.cpp:240-252) as the front end
-             * does: the inner product is flattened first and the outer
-             * one reads its temporary, a form not built here yet */
-            return Err(shape("a matrix product of a matrix product"));
-        }
         /* the product is a column's type, vecN of the matrix's rows
          * (do_mul_mat_vec, lower_mat_op_to_vec.cpp:163-176), whatever
          * lanes the IR's terms fill */
         let (u, _, _) = column_of(m, cols[0]).ok_or(shape("a matrix product"))?;
         let (_, width, _) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
-        let vec_op = *m.def(vec.val).ok_or(shape("a matrix product"))?;
+        /* a grafted local's read: the variable its right-hand side reads
+         * ([`grafted_vector`]) */
+        let vec_op = super::locals::grafted_vector(m, self.chain, vec.val)?;
         let reread = self.chain[vec.val.0 as usize] == Chain::Inner;
-        let vec_var = if reread {
+        let vec_var = if let Some(&Chain::Root(k)) = self.chain.get(vec.val.0 as usize) {
+            /* `(m * n) * v`, which GLSL's opt_algebraic rewrites as
+             * `m * (n * v)` (opt_algebraic.cpp:240-252) as the front end
+             * does: the inner product is flattened first (the flattening
+             * visitor leaves the operand before the expression,
+             * ir_expression_flattening.cpp:62-79) and the outer one reads
+             * its temporary, a variable. The translation declares a
+             * uniform at its first read, Mesa in the source's order
+             * (mod.rs, the known defect J1): an inner matrix declared
+             * after the outer one would swap them, so that is refused
+             * until J1 is fixed */
+            let uniform = |v: ValueId| column_of(m, v).map(|c| c.0);
+            let Some(&Op::Alu(_, [inner, ..])) = m.def(vec.val) else { return Err(shape("a matrix product")) };
+            match (uniform(cols[0]), uniform(inner.val)) {
+                (Some(o), Some(i)) if o < i && self.uniforms[o].is_none() => {
+                    return Err(shape(
+                        "a product of two matrix products whose inner matrix is declared after the outer one (the \
+                         translation declares uniforms at their first read, defect J1)",
+                    ))
+                }
+                _ => {}
+            }
+            self.mat_vec(vec.val, k)?
+        } else if reread {
             VarId::NONE
         } else {
             /* the vector's own values, made in its mat_op_to_vec

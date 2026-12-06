@@ -2470,7 +2470,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
                 .into(),
             "a user-defined function call",
         ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = (u_m * u_m) * a;"), "a matrix product outside an assignment's tree"),
         (
             SHC_STAGE_VERTEX,
             "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
@@ -2524,7 +2523,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a matrix product the translation does not build",
         ),
         (SHC_STAGE_VERTEX, vs("gl_Position = a; if (a.x > u.x) gl_Position = u;"), "control flow: an if"),
-        (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "several slots"),
+        (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "a matrix constructor"),
         /* int and bool values are built (from_ir_int_bool_tests.rs); a ?: is an if */
         (SHC_STAGE_VERTEX, vs("gl_Position = a * (u.x > 0.0 ? u.y : u.z);"), "a select"),
         (
