@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The generator of both i.MX register maps: the i.MX 8M Plus's rows
+# (vivante) and the i.MX 95's (drivers).
+scope: vivante drivers

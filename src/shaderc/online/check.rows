@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The shared front end reaches every row (no claim); the GPU back ends are
+# claimed in their own directories. The V3D ABI file sits here, beside them.
+paths: v3d_abi.rs
+scope: v3d

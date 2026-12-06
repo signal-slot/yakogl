@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# A test file's GPU-named files reach their GPU's rows; any other path
+# confined to tests/ has the `tests` scope: the test rows of the targets it
+# reaches (tools/check_tests_reach.py). The first block that claims a path
+# decides.
+paths: fixtures/precompile*
+scope: precompile tests
+
+# plan #360's float colour render-target tests: a GPU's own file reaches that
+# GPU's rows, as es3_fragdepth_gc* does
+paths: v3d_* es3_half_float_rt_v3d* es3_v3d_f32_rt_key* es3_v3d_clear_float_words* es3_color_buffer_float_v3d* depth_resolve_v3d* es3_fragdepth_v3d*
+scope: v3d
+
+paths: mali_*
+scope: mali
+
+paths: gc_* es3_fragdepth_gc* es3_half_float_rt_gc* es3_half_float_mrt_gc*
+scope: vivante
+
+# gl_FragDepth's shape test pins its verdicts on both GPUs
+paths: es3_fragdepth_cases*
+scope: vivante v3d
+
+paths: reference/* es3_half_float_rt_pvr* es3_rgba32f_pvr*
+scope: pvr
+
+scope: tests

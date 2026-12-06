@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The V3D compiler. V3D 7.1 (Raspberry Pi 5) builds from these files too, so
+# a change reaches the 7.1 rows (scope v3d71) as well as the 4.2 rows.
+scope: v3d v3d71

@@ -4,6 +4,7 @@
 """The gate rows declared beside what they check (issue #25328).
 
 usage: tools/check_rows.py
+       tools/check_rows.py --scopes <path>...
 
 A root integration test file, tests/<t>.rs, declares the rows of the gate
 that run it in its header, one line per feature set:
@@ -45,7 +46,28 @@ Refuses the tree (exit 1, every reason on stderr, nothing on stdout) when a
   or none and one feature that turns one on (`vivante-st` turns on
   `gpu-vivante`); the row's scope is its GPU's;
 - the same file declares the same feature set twice.
+
+--scopes <path>...: the scopes a change of each path reaches, one line per
+path: `<path> <scope>...`. A directory claims the paths under it with a
+tracked `check.rows` file of blocks (blank-line separated `key: value`
+lines; `#` starts a comment line):
+
+    scope: v3d v3d71
+
+    paths: v3d_abi.rs tests/v3d_*
+    scope: v3d
+
+A block with `paths:` claims the paths that match one of its globs,
+relative to the file's directory (`*` matches `/` too, as in a shell
+`case`); a block without claims every path under the directory. A path's
+scopes are those of the first block that claims it in the nearest
+`check.rows` above it; a file whose blocks do not claim it passes the
+question to the next one up. A path no block claims reaches every row
+(`all`). Refused (exit 1, the reasons on stderr): a key other than `scope`
+and `paths`, a block without `scope`, a scope that is not a word.
 """
+import fnmatch
+import os
 import re
 import subprocess
 import sys
@@ -144,7 +166,72 @@ def rows():
     return got, bad
 
 
+def owners():
+    """{directory: [(globs or None, scopes)]} of the tracked check.rows files,
+    and the reasons the files are refused."""
+    out = subprocess.run(["git", "ls-files", "-z", "--", "check.rows", "*/check.rows"],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        sys.exit("check_rows.py: git ls-files failed: " + out.stderr.strip())
+    claims, bad = {}, []
+    for path in sorted(p for p in out.stdout.split("\0") if p):
+        blocks, cur = [], {}
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        for n, line in enumerate(lines + [""], 1):
+            s = line.strip()
+            if s.startswith("#"):
+                continue
+            if not s:
+                if cur:
+                    blocks.append(cur)
+                cur = {}
+                continue
+            key, sep, value = s.partition(":")
+            if not sep or key not in ("scope", "paths") or key in cur:
+                bad.append("%s:%d: '%s' is not 'scope: <words>' or 'paths: <globs>' (once each in a block)"
+                           % (path, n, s))
+                continue
+            cur[key] = (n, value.split())
+        for b in blocks:
+            if "scope" not in b:
+                bad.append("%s:%d: a block without 'scope:'" % (path, min(n for n, _ in b.values())))
+                continue
+            n, words = b["scope"]
+            if not words or not all(re.fullmatch(r"[a-z0-9]+", w) for w in words):
+                bad.append("%s:%d: a scope is one or more lower-case words" % (path, n))
+                continue
+            globs = b["paths"][1] if "paths" in b else None
+            if globs is not None and not globs:
+                bad.append("%s:%d: 'paths:' names no glob" % (path, b["paths"][0]))
+                continue
+            claims.setdefault(os.path.dirname(path), []).append((globs, words))
+    return claims, bad
+
+
+def scopes_of(path, claims):
+    """The scopes of a change of path."""
+    d = os.path.dirname(path)
+    while True:
+        for globs, words in claims.get(d, ()):
+            rel = path[len(d) + 1:] if d else path
+            if globs is None or any(fnmatch.fnmatchcase(rel, g) for g in globs):
+                return words
+        if not d:
+            return ["all"]
+        d = os.path.dirname(d)
+
+
 def main():
+    if sys.argv[1:2] == ["--scopes"]:
+        claims, bad = owners()
+        if bad:
+            sys.stderr.write("check_rows.py: the tree's check.rows files are refused:\n")
+            sys.stderr.write("".join("  %s\n" % b for b in bad))
+            return 1
+        for path in sys.argv[2:]:
+            print("%s %s" % (path, " ".join(scopes_of(path, claims))))
+        return 0
     if len(sys.argv) != 1:
         sys.exit(__doc__)
     got, bad = rows()
