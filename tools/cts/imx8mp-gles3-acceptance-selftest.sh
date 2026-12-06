@@ -42,7 +42,6 @@ mkfix() { # mkfix <dir>: an all-pass fake repository
 	stub imx8mp-gles3-report.py "drafts"
 	stub check-imx8mp-gles3-tree.py "matched exactly once 42810
 OK"
-	printf '# SPDX-License-Identifier: x\nentry\n' >"$R/docs/es3/imx8mp-gles3-notpass.tsv"
 	printf 'GC7000UL board run at 0123abcd\n' >"$R/docs/es3-cts-failures.md"
 	printf 'slices rows01-13 and rows17-31\n' >"$R/docs/es3/board-recipe-imx8mp.md"
 	i=0
@@ -60,16 +59,6 @@ OK"
 		git -C "$R" -c user.name=t -c user.email=t@t.invalid commit -q -m base &&
 		git -C "$R" tag base
 }
-# The stub merge prints the not-pass list as 'entry' for --notpass.
-patch_notpass() {
-	python3 -I - "$R/tools/cts/imx8mp-gles3-merge.py" <<'PYEOF'
-import sys
-p = sys.argv[1]
-s = open(p).read().replace('print("""', 'print("entry" if "--notpass" in sys.argv else """', 1)
-open(p, "w").write(s)
-PYEOF
-}
-
 # expect <case> <expected exit> <expected FAIL list, space separated or ''>
 run_case() {
 	local name=$1 want_rc=$2 want_fail=$3 out rc got
@@ -77,7 +66,7 @@ run_case() {
 	rc=$?
 	got=$(printf '%s\n' "$out" | sed -n 's/^\([cp][0-9]\) FAIL.*/\1/p' | tr '\n' ' ' | sed 's/ $//')
 	lines=$(printf '%s\n' "$out" | grep -Ec '^[cp][0-9] (ok|FAIL) ')
-	if [ "$rc" = "$want_rc" ] && [ "$got" = "$want_fail" ] && [ "$lines" = 9 ] &&
+	if [ "$rc" = "$want_rc" ] && [ "$got" = "$want_fail" ] && [ "$lines" = 8 ] &&
 		printf '%s\n' "$out" | grep -q '^summary: ' && ! grep -Eiq 'not found|syntax|unbound|: line [0-9]|Traceback' "$WORK/stderr"; then
 		echo "ok   $name"
 	else
@@ -90,7 +79,6 @@ run_case() {
 
 fresh() { # fresh <case>
 	mkfix "$WORK/$1"
-	patch_notpass
 }
 
 fresh all
@@ -98,15 +86,11 @@ run_case "all pass" 0 ""
 
 fresh c1
 touch "$R/fail-imx8mp-gles3-merge.py"
-run_case "c1 and c2 fail when the merge tool fails" 1 "c1 c2"
+run_case "c1 fails when the merge tool fails" 1 "c1"
 
 fresh c1b
 rm -r "$R"/tools/cts/log/*-imx8mp-gles3-*-rows*
-run_case "no slice directory fails c1 c2 c3 (c6 8 stay)" 1 "c1 c2 c3"
-
-fresh c2
-echo "other" >"$R/docs/es3/imx8mp-gles3-notpass.tsv"
-run_case "c2 differing not-pass list" 1 "c2"
+run_case "no slice directory fails c1 c3 (c6 8 stay)" 1 "c1 c3"
 
 fresh c3
 touch "$R/fail-imx8mp-gles3-report.py"
@@ -191,7 +175,7 @@ ARGS=
 
 fresh empty
 rm -r "$R"/tools/cts/log/*
-run_case "empty log tree: clean FAIL, c7 ok" 1 "c1 c2 c3 c6"
+run_case "empty log tree: clean FAIL, c7 ok" 1 "c1 c3 c6"
 
 # two campaigns in one tree: the merge tool refuses a directory of the other commit
 mk2() {
@@ -201,7 +185,7 @@ mk2() {
 }
 fresh two
 mk2
-run_case "two campaigns without --commit: c1 c2 fail" 1 "c1 c2"
+run_case "two campaigns without --commit: c1 fails" 1 "c1"
 ARGS="--commit 0123abcd"
 run_case "--commit reads only that campaign's slices" 0 ""
 ARGS="--commit 0123abcdef0123"

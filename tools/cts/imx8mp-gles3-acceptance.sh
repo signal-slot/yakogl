@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Acceptance checks c1-c8 of the i.MX8MP dEQP-GLES3 board campaign (issue
+# Acceptance checks c1 and c3-c8 of the i.MX8MP dEQP-GLES3 board campaign (issue
 # #24), in one run. Read-only: it runs the record's checkers and greps the
 # result documents, it writes nothing.
 #
@@ -29,8 +29,8 @@
 #       2026-11-27), and a tree may mix both where merge accepts it; a slice
 #       README with board.sh x2 lines must also say 'measured on the
 #       Armadillo-X2' (the owner's rule: each record says so), else c1 FAILs.
-#   c2  imx8mp-gles3-merge.py --notpass over them equals
-#       docs/es3/imx8mp-gles3-notpass.tsv without its '# SPDX' lines.
+#   c2  (gone) compared the copy docs/es3/imx8mp-gles3-notpass.tsv with
+#       the slices; the slices are the record now (#25362).
 #   c3  imx8mp-gles3-report.py --date <day> over them exits 0, no PARTIAL.
 #   c4  docs/es3-cts-failures.md has 'GC7000UL board run' and an 8-hex sha
 #       on that line or the next.
@@ -175,27 +175,6 @@ else
 		res 1 ok "133 entries with a record: OK (${#dirs[@]} slice dirs, $nx2 measured on the Armadillo-X2)"
 	else
 		res 1 FAIL "merge --check exit $rc: $(printf '%s\n' "$out" | tail -1)"
-	fi
-fi
-
-# c2
-want="$ROOT/docs/es3/imx8mp-gles3-notpass.tsv"
-if [ ${#dirs[@]} -eq 0 ]; then
-	res 2 FAIL "no slice directories to merge"
-elif [ ! -f "$want" ]; then
-	res 2 FAIL "docs/es3/imx8mp-gles3-notpass.tsv does not exist"
-else
-	got=$(tool imx8mp-gles3-merge.py --notpass "${dirs[@]}" 2>/dev/null)
-	rc=$?
-	if [ $rc -ne 0 ]; then
-		res 2 FAIL "merge --notpass exit $rc"
-	else
-		n=$(diff <(printf '%s\n' "$got") <(grep -v '^# SPDX' "$want") | grep -c '^[<>]')
-		if [ "$n" -eq 0 ]; then
-			res 2 ok "not-pass list equals docs/es3/imx8mp-gles3-notpass.tsv"
-		else
-			res 2 FAIL "not-pass list differs from docs/es3/imx8mp-gles3-notpass.tsv in $n line(s)"
-		fi
 	fi
 fi
 
