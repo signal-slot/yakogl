@@ -2540,11 +2540,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         ),
         (
             SHC_STAGE_FRAGMENT,
-            "precision mediump float; varying vec4 v; void main() { vec4 t = v * 2.0; gl_FragColor = t; }".into(),
-            "a mediump local",
-        ),
-        (
-            SHC_STAGE_FRAGMENT,
             "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) discard; }".into(),
             "control flow",
         ),
@@ -2624,13 +2619,15 @@ fn the_classifier_counts_the_committed_pairs() {
                 for o in l.module.origin {
                     let k = match o {
                         /* a built-in's step is no GLSL operation, an
-                         * initializer, a matrix's column store or an
-                         * indexed read no operation at all */
+                         * initializer, a matrix's column store, an
+                         * indexed read or an assignment's value no
+                         * operation at all */
                         Origin::Plain
                         | Origin::Step
                         | Origin::Init { .. }
                         | Origin::Column { .. }
-                        | Origin::Element => continue,
+                        | Origin::Element
+                        | Origin::AssignValue => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,

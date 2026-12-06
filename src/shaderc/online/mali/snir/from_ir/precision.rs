@@ -41,13 +41,16 @@
 //! :859-893): its body works on 16-bit parameters, each argument
 //! converted to them ([`Tx::param_src`]).
 //!
-//! The variables (`lower_variables_visitor`, :958-1352) are the next
-//! commits' work: a mediump local or compiler temporary stored at 16 bits
-//! (C3), a mediump uniform (C4). Until then the classifier keeps them out
-//! (scope.rs).
+//! The variables (`lower_variables_visitor`, :958-1352): a mediump or
+//! lowp local, and a compiler temporary of a lowered tree, is an
+//! `f16vecN` of its word ([`Tx::half_local`]); a store to it converts a
+//! 32-bit value, a read of it in a tree is read as it is, a read of it
+//! whole by a 32-bit reader is `f2f32` of it ([`Tx::narrow_read`]), and a
+//! local GLSL grafts keeps both conversions ([`Tx::graft_read`]). A
+//! mediump uniform (C4) is still kept out by the classifier (scope.rs).
 
 use super::*;
-use crate::shaderc::online::ir::LocalId;
+use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType};
 
 /// The bit size of the def `d`.
 fn bits(t: &Tx<'_, '_, '_, '_>, d: DefId) -> u8 {
@@ -81,14 +84,46 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
     }
 
-    /// A read of a variable in a lowered tree: `f2fmp` of the
+    /// A read of a variable: in a lowered tree, `f2fmp` of the
     /// `load_deref` (lower_precision.cpp:729-731), before any swizzle the
-    /// tree reads it through. `v` is the read, `def` its `load_deref`.
+    /// tree reads it through, unless the variable is 16-bit (the
+    /// conversion removed, :1203-1221). A read outside a tree of a 16-bit
+    /// variable by a 32-bit reader is a 32-bit temporary `lowerp` of
+    /// `f162f` of it (:1225-1252), which GLSL's tree grafting moves to the
+    /// read: `f2f32` of the whole load, before the reader's swizzle. `v`
+    /// is the read, `def` its `load_deref`.
     pub(super) fn narrow_read(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
-        if !self.medium(v) || bits(self, def) == 16 {
-            return Ok(def);
+        match (self.medium(v), bits(self, def)) {
+            (true, 32) => Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(def)])?),
+            (false, 16) if self.read_bits(v)? == 32 => Ok(self.b.alu(NirOp::F2f32, &[AluSrc::from(def)])?),
+            _ => Ok(def),
         }
-        Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(def)])?)
+    }
+
+    /// The width every reader of `v` reads it at: a 16-bit operation (a
+    /// lowered call's, which reads a 16-bit variable as it is,
+    /// [`Tx::param_src`]) 16, any other operation 32, a store its
+    /// variable's. Readers of both widths are refused.
+    fn read_bits(&self, v: ValueId) -> Result<u8, PassError> {
+        let m = self.m;
+        let mut want = 0u8;
+        for (r, op) in m.instrs.iter().enumerate() {
+            let mut reads = false;
+            op.for_each_src(|s| reads |= s.val == v);
+            if !reads {
+                continue;
+            }
+            let w = match *op {
+                Op::Alu(..) if self.medium(ValueId(r as u32)) => 16,
+                Op::StoreLocal { local, index: None, .. } => self.local_bits(local),
+                _ => 32,
+            };
+            if want != 0 && want != w {
+                return Err(shape("a 16-bit variable read at both widths"));
+            }
+            want = w;
+        }
+        Ok(if want == 0 { 32 } else { want })
     }
 
     /// The source `s` (made by [`Tx::src`]) of the operation `v`, at the
@@ -161,23 +196,63 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
     }
 
-    /// The right-hand side `def` (read through `swz`) of a local's store
-    /// that `do_tree_grafting` moves to the local's one read
-    /// (glsl_ir.rs `grafts`): GLSL grafts after `lower_precision`, so the
-    /// store's conversion ([`Tx::convert_rhs`]) moves with it, on the
-    /// right-hand side whole. Only a right-hand side read whole is built:
-    /// a swizzle of a lowered root is inside the root's tree (the `f2f32`
-    /// on top of its `mov`), which the read's swizzle does not make.
-    pub(super) fn graft_rhs(&mut self, def: DefId, swz: &[u8], want: u8) -> Result<DefId, PassError> {
-        if bits(self, def) == want {
-            return Ok(def);
+    /// The read `v` of a local `l` (of `comps` lanes) whose store
+    /// `do_tree_grafting` moves to it (glsl_ir.rs `grafts`): the store's
+    /// right-hand side `rhs`. GLSL grafts after `lower_precision`, so the
+    /// conversions move with it: the store's ([`Tx::convert_rhs`]) on the
+    /// right-hand side with its swizzle, then the read's (a 16-bit local
+    /// read by a 32-bit reader, [`Tx::narrow_read`]). A swizzle under a
+    /// conversion is a `mov` made first (the right-hand side's
+    /// `ir_swizzle`).
+    pub(super) fn graft_read(&mut self, v: ValueId, rhs: Val, comps: u8, l: LocalId) -> Result<Val, PassError> {
+        let local = self.local_bits(l);
+        let store = bits(self, rhs.def) != local;
+        let read = local == 16 && !self.medium(v) && self.read_bits(v)? == 32;
+        if !store && !read {
+            return Ok(rhs);
         }
-        let whole =
-            self.b.sh.def(def).comps as usize == swz.len() && swz.iter().enumerate().all(|(i, &c)| c as usize == i);
-        if !whole {
-            return Err(shape("a grafted local of a swizzle of a value of the other width"));
+        let lanes = &rhs.swz[..comps as usize];
+        let whole = self.b.sh.def(rhs.def).comps == comps && lanes.iter().enumerate().all(|(i, &c)| c as usize == i);
+        let mut x = if whole { rhs.def } else { self.swizzle(AluSrc::swz(rhs.def, lanes), comps)? };
+        x = self.convert_rhs(x, local)?;
+        if read {
+            x = self.b.alu(NirOp::F2f32, &[AluSrc::from(x)])?;
         }
-        self.convert_rhs(def, want)
+        Ok(Val { def: x, swz: [0, 1, 2, 3] })
+    }
+
+    /// The variable of local `l` (named `name`) when it is stored at 16
+    /// bits (`lower_variables_visitor::visit(ir_variable)`,
+    /// lower_precision.cpp:1018-1060): an `f16vecN` of the declared word,
+    /// or, for a compiler temporary `find_lowerable_rvalues` made mediump
+    /// (:595-603), mediump. None for a 32-bit local. A source local
+    /// declared mediump or lowp but stored at full width (a `const` whose
+    /// reads ast_to_hir folds) is refused: its word is not built.
+    pub(super) fn half_local(&mut self, l: usize, name: &'a str) -> Result<Option<VarId>, PassError> {
+        let id = LocalId(l as u32);
+        let word = self.m.local_word_of(id).ok_or(shape("no record of the locals' precision qualifiers"))?;
+        let d = self.m.locals[l];
+        if self.local_bits(id) == 32 {
+            if matches!(word, GlslPrecision::Medium | GlslPrecision::Low) && d.ty.scalar == ScalarType::F32 {
+                return Err(shape("a mediump or lowp local stored at full width (a const ast_to_hir folds)"));
+            }
+            return Ok(None);
+        }
+        let precision = match word {
+            GlslPrecision::None if d.name.is_empty() => MEDIUMP,
+            GlslPrecision::Medium | GlslPrecision::Low => word as u8,
+            _ => return Err(shape("a 16-bit local of no mediump or lowp qualifier")),
+        };
+        Ok(Some(self.b.sh.var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: Type::vec(BaseType::Float16, d.ty.comps),
+            precision,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name,
+        })?))
     }
 
     /// A constant of a lowered tree read through `s` over `width` lanes:
