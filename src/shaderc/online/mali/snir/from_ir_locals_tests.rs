@@ -13,7 +13,6 @@
 extern crate std;
 
 use super::from_ir_tests::{nir_text, nir_texts, normalise};
-use super::scope::Link;
 use super::PassError;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -893,6 +892,131 @@ impl main {
 
 ",
     },
+    Case {
+        /* A product of two products whose inner matrix is declared after
+         * the outer one: the uniforms in the source's order. */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform mat4 u_p; uniform mat4 u_v; void main() { gl_Position = u_p * u_v * a; }",
+        partner: "precision highp float; void main() { gl_FragColor = vec4(1.0); }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp int)
+    32     %1 = load_const (0x00000000)
+                @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp int)
+    32     %3 = load_const (0x00000001)
+                @store_deref (%2, %3 (0x1)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp int)
+    32     %5 = load_const (0x00000002)
+                @store_deref (%4, %5 (0x2)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#2 (function_temp int)
+    32     %7 = load_const (0x00000003)
+                @store_deref (%6, %7 (0x3)) (wrmask=x, access=none)
+    32     %8 = deref_var &const_temp#4 (function_temp int)
+    32     %9 = load_const (0x00000000)
+                @store_deref (%8, %9 (0x0)) (wrmask=x, access=none)
+    32    %10 = deref_var &const_temp#5 (function_temp int)
+    32    %11 = load_const (0x00000001)
+                @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32    %12 = deref_var &const_temp#6 (function_temp int)
+    32    %13 = load_const (0x00000002)
+                @store_deref (%12, %13 (0x2)) (wrmask=x, access=none)
+    32    %14 = deref_var &const_temp#7 (function_temp int)
+    32    %15 = load_const (0x00000003)
+                @store_deref (%14, %15 (0x3)) (wrmask=x, access=none)
+    32    %16 = deref_var &flattening_tmp (function_temp vec4)
+    32    %17 = deref_var &const_temp (function_temp int)
+    32    %18 = @load_deref (%17) (access=none)
+    32    %19 = deref_var &u_v (uniform highp mat4)
+    32    %20 = deref_array &(*%19)[%18] (uniform highp vec4)  // &u_v[%18]
+    32x4  %21 = @load_deref (%20) (access=none)
+    32    %22 = deref_var &a (shader_in highp vec4)
+    32x4  %23 = @load_deref (%22) (access=none)
+    32    %24 = mov %23.x
+    32x4  %25 = fmul %21, %24.xxxx
+    32    %26 = deref_var &const_temp#0 (function_temp int)
+    32    %27 = @load_deref (%26) (access=none)
+    32    %28 = deref_var &u_v (uniform highp mat4)
+    32    %29 = deref_array &(*%28)[%27] (uniform highp vec4)  // &u_v[%27]
+    32x4  %30 = @load_deref (%29) (access=none)
+    32    %31 = deref_var &a (shader_in highp vec4)
+    32x4  %32 = @load_deref (%31) (access=none)
+    32    %33 = mov %32.y
+    32x4  %34 = fmul %30, %33.xxxx
+    32x4  %35 = fadd %25, %34
+    32    %36 = deref_var &const_temp#1 (function_temp int)
+    32    %37 = @load_deref (%36) (access=none)
+    32    %38 = deref_var &u_v (uniform highp mat4)
+    32    %39 = deref_array &(*%38)[%37] (uniform highp vec4)  // &u_v[%37]
+    32x4  %40 = @load_deref (%39) (access=none)
+    32    %41 = deref_var &a (shader_in highp vec4)
+    32x4  %42 = @load_deref (%41) (access=none)
+    32    %43 = mov %42.z
+    32x4  %44 = fmul %40, %43.xxxx
+    32x4  %45 = fadd %35, %44
+    32    %46 = deref_var &const_temp#2 (function_temp int)
+    32    %47 = @load_deref (%46) (access=none)
+    32    %48 = deref_var &u_v (uniform highp mat4)
+    32    %49 = deref_array &(*%48)[%47] (uniform highp vec4)  // &u_v[%47]
+    32x4  %50 = @load_deref (%49) (access=none)
+    32    %51 = deref_var &a (shader_in highp vec4)
+    32x4  %52 = @load_deref (%51) (access=none)
+    32    %53 = mov %52.w
+    32x4  %54 = fmul %50, %53.xxxx
+    32x4  %55 = fadd %45, %54
+                @store_deref (%16, %55) (wrmask=xyzw, access=none)
+    32    %56 = deref_var &flattening_tmp#3 (function_temp vec4)
+    32    %57 = deref_var &const_temp#4 (function_temp int)
+    32    %58 = @load_deref (%57) (access=none)
+    32    %59 = deref_var &u_p (uniform highp mat4)
+    32    %60 = deref_array &(*%59)[%58] (uniform highp vec4)  // &u_p[%58]
+    32x4  %61 = @load_deref (%60) (access=none)
+    32    %62 = deref_var &flattening_tmp (function_temp vec4)
+    32x4  %63 = @load_deref (%62) (access=none)
+    32    %64 = mov %63.x
+    32x4  %65 = fmul %61, %64.xxxx
+    32    %66 = deref_var &const_temp#5 (function_temp int)
+    32    %67 = @load_deref (%66) (access=none)
+    32    %68 = deref_var &u_p (uniform highp mat4)
+    32    %69 = deref_array &(*%68)[%67] (uniform highp vec4)  // &u_p[%67]
+    32x4  %70 = @load_deref (%69) (access=none)
+    32    %71 = deref_var &flattening_tmp (function_temp vec4)
+    32x4  %72 = @load_deref (%71) (access=none)
+    32    %73 = mov %72.y
+    32x4  %74 = fmul %70, %73.xxxx
+    32x4  %75 = fadd %65, %74
+    32    %76 = deref_var &const_temp#6 (function_temp int)
+    32    %77 = @load_deref (%76) (access=none)
+    32    %78 = deref_var &u_p (uniform highp mat4)
+    32    %79 = deref_array &(*%78)[%77] (uniform highp vec4)  // &u_p[%77]
+    32x4  %80 = @load_deref (%79) (access=none)
+    32    %81 = deref_var &flattening_tmp (function_temp vec4)
+    32x4  %82 = @load_deref (%81) (access=none)
+    32    %83 = mov %82.z
+    32x4  %84 = fmul %80, %83.xxxx
+    32x4  %85 = fadd %75, %84
+    32    %86 = deref_var &const_temp#7 (function_temp int)
+    32    %87 = @load_deref (%86) (access=none)
+    32    %88 = deref_var &u_p (uniform highp mat4)
+    32    %89 = deref_array &(*%88)[%87] (uniform highp vec4)  // &u_p[%87]
+    32x4  %90 = @load_deref (%89) (access=none)
+    32    %91 = deref_var &flattening_tmp (function_temp vec4)
+    32x4  %92 = @load_deref (%91) (access=none)
+    32    %93 = mov %92.w
+    32x4  %94 = fmul %90, %93.xxxx
+    32x4  %95 = fadd %85, %94
+                @store_deref (%56, %95) (wrmask=xyzw, access=none)
+    32    %96 = deref_var &gl_Position (shader_out highp vec4)
+    32    %97 = deref_var &flattening_tmp#3 (function_temp vec4)
+    32x4  %98 = @load_deref (%97) (access=none)
+                @store_deref (%96, %98) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+
+",
+    },
 ];
 
 /// The translation of each case is Mesa's NIR before
@@ -900,7 +1024,7 @@ impl main {
 #[test]
 fn matrices_are_mesa_s_nir_before_lower_vars_to_ssa() {
     for c in CASES {
-        let ours = match nir_text(c.stage, c.src, Some(c.partner), &Link::default()) {
+        let ours = match nir_text(c.stage, c.src, Some(c.partner)) {
             Ok(t) => t,
             Err(e) => panic!("{}: refused: {e:?}", c.src),
         };
@@ -916,7 +1040,7 @@ fn matrices_are_mesa_s_nir_before_lower_vars_to_ssa() {
 #[test]
 fn a_matrix_input_or_output_is_one_variable() {
     let (vs, fs) = (CASES[0].src, CASES[1].src);
-    let (decls, _) = nir_texts(SHC_STAGE_VERTEX, vs, Some(fs), &Link::default()).expect("translated");
+    let (decls, _) = nir_texts(SHC_STAGE_VERTEX, vs, Some(fs)).expect("translated");
     assert!(
         decls.contains(
             "decl_var shader_in INTERP_MODE_NONE none highp mat3 a_m (VERT_ATTRIB_GENERIC1.abcdefghi, 0, 0)\n"
@@ -928,7 +1052,7 @@ fn a_matrix_input_or_output_is_one_variable() {
             .contains("decl_var shader_out INTERP_MODE_NONE none highp mat3 v_m (VARYING_SLOT_VAR0.abcdefghi, 0, 0)\n"),
         "{decls}"
     );
-    let (decls, _) = nir_texts(SHC_STAGE_FRAGMENT, fs, Some(vs), &Link::default()).expect("translated");
+    let (decls, _) = nir_texts(SHC_STAGE_FRAGMENT, fs, Some(vs)).expect("translated");
     assert!(
         decls.contains("decl_var shader_in INTERP_MODE_NONE none highp mat3 v_m (VARYING_SLOT_VAR0.abcdefghi, 0, 0)\n"),
         "{decls}"
@@ -956,17 +1080,9 @@ fn matrix_shapes_outside_the_rules_are_refused_by_name() {
         ("mat2 r = v_m + u; gl_FragColor = vec4(r[0], 0.0, 0.0);", "a matrix local written once and read once"),
         ("mat2 r = v_m + u; gl_FragColor = vec4(1.0);", "a matrix local never read"),
     ];
-    /* the uniforms' order (the translation declares one at its first
-     * read, defect J1): an inner product's matrix declared after the
-     * outer one's */
-    let src = "attribute vec4 a; uniform mat4 u_p; uniform mat4 u_v; void main() { gl_Position = u_p * u_v * a; }";
-    match nir_text(SHC_STAGE_VERTEX, src, Some("void main() { gl_FragColor = vec4(1.0); }"), &Link::default()) {
-        Err(PassError::Refused { shape, .. }) if shape.contains("declared after the outer one") => {}
-        other => panic!("{src}: want the uniform order's refusal, got {other:?}"),
-    }
     for (body, want) in cases {
         let src = fs(body);
-        match nir_text(SHC_STAGE_FRAGMENT, &src, Some(vs), &Link::default()) {
+        match nir_text(SHC_STAGE_FRAGMENT, &src, Some(vs)) {
             Err(PassError::Refused { shape, .. }) if shape.contains(want) => {}
             other => panic!("{src}: want a refusal naming `{want}`, got {other:?}"),
         }
