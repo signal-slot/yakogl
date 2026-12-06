@@ -4362,9 +4362,10 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   mali-board-state-selftest.sh (NanoPC-T6 /boot, U-Boot env and module snapshot, fake ssh)" no_board_env bash tools/cts/mali-board-state-selftest.sh
   step "tools   mali-glmark2-session-selftest.sh (NanoPC-T6 glmark2 session wrapper, fake board)" no_board_env bash tools/cts/mali-glmark2-session-selftest.sh
   step "tools   glmark2-mali-e2e-selftest.sh (Mali glmark2 build, runner and tally end to end)" no_board_env bash tools/cts/glmark2-mali-e2e-selftest.sh
-  # The licence audit (check 25 of the script above) on its own, so that a diff
-  # which reaches no `tools` path (a data file under tools/v3d, 7bd8a8e94) still
-  # meets it: every added or changed file is a tracked file the audit reads.
+  # The licence audit, a row of its own (cts-selftest.sh check 25 ran it too
+  # until it went), so that a diff which reaches no `tools` path (a data file
+  # under tools/v3d, 7bd8a8e94) still meets it: every added or changed file is
+  # a tracked file the audit reads.
   scope licence
   step "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
     python3 -I tools/license_audit.py --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided

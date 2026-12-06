@@ -37,9 +37,9 @@ The repository's own table is tools/license_audit.allow (read by default).
 
 Exit status is 0 unless --strict is given and there are findings
 (third-party-unlabelled, undecided and generated rows are information, not
-findings).  --fail-on CLASS[,CLASS] makes only those classes count (check 25
-of tools/cts/cts-selftest.sh uses missing-spdx,unknown-id,third-party-mismatch,
-generated-mismatch,unused-license,undecided).  `--fail-on undecided` fails
+findings).  --fail-on CLASS[,CLASS] makes only those classes count (the
+`tools   licence audit` row of tools/check.sh uses missing-spdx,unknown-id,
+third-party-mismatch,generated-mismatch,unused-license,undecided).  `--fail-on undecided` fails
 while any file is parked as `undecided`, so a new file cannot be parked
 unnoticed.
 

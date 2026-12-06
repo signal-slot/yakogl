@@ -19,12 +19,13 @@ files at `9767d44d` (2026-11-18), 6513 at `0dce654a8` (2026-10-26). The
 figures of the SPDX header pass (`c2538996e81`, 6291 files, 79 `undecided`) are
 kept in the sections that describe that pass.
 
-## Gate (check 25)
+## Gate (the licence audit row)
 
-`tools/cts/cts-selftest.sh` check 25 runs
+The `tools   licence audit` row of `tools/check.sh` runs
 `python3 -I tools/license_audit.py --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided`
-over the repository; the `tools   licence audit` row of `tools/check.sh` runs
-the same six classes. It fails when a tracked file has no SPDX line, no
+over the repository (check 25 of `tools/cts/cts-selftest.sh` ran the same
+command until 2026-12-07; check 57 there requires `undecided` in the row's
+list). It fails when a tracked file has no SPDX line, no
 allowlist row and no `.license` sidecar, when an identifier has no text in
 `LICENSES/`, or when a third-party or generated file's licence disagrees with
 its upstream or generator, when a text in `LICENSES/` is named by no file,
