@@ -113,3 +113,261 @@ impl main {
 }",
     );
 }
+
+/// The vertex shader the C2 cases were drawn with.
+const VS2: &str = "attribute vec4 p; varying mediump vec4 v; varying mediump vec4 w;
+                   void main() { gl_Position = p; v = p; w = p * 2.0; }";
+
+/// The translation of the fragment shader `gl_FragColor = <body>;` of the
+/// C2 cases against Mesa's print.
+fn check2(body: &str, mesa: &str) {
+    let fs = std::format!(
+        "precision mediump float; varying vec4 v; varying vec4 w; uniform highp vec4 h;\n         void main() {{ gl_FragColor = {body}; }}"
+    );
+    match nir_texts(SHC_STAGE_FRAGMENT, &fs, Some(VS2)) {
+        Ok((_, ours)) => assert_eq!(normalise(&ours), normalise(mesa), "{ours}"),
+        Err(e) => panic!("{fs}: refused: {e:?}"),
+    }
+}
+
+/// C2: `normalize` of a mediump varying is lowered (`handle_call`): Mesa's body
+/// with mediump parameters, each read of `x` an `f2fmp` of the varying's
+/// load (the inlined assignment's conversion, grafted to the read).
+#[test]
+fn a_lowered_normalize_reads_each_parameter_through_f2fmp() {
+    check2(
+        "normalize(v)",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &v (shader_in mediump vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    16x4   %3 = f2fmp %2
+    32     %4 = deref_var &v (shader_in mediump vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    16x4   %6 = f2fmp %5
+    32     %7 = deref_var &v (shader_in mediump vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    16x4   %9 = f2fmp %8
+    16    %10 = fdot4 %6, %9
+    16    %11 = frsq %10
+    16x4  %12 = fmul %3, %11.xxxx
+    32x4  %13 = f2f32 %12
+                @store_deref (%0, %13) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C2: a lowered `clamp(v, 0.0, 1.0)` reads its bounds through `f2fmp` of
+/// 32-bit constants, which GLSL's saturate rule does not take: `fmax` and
+/// `fmin`.
+#[test]
+fn a_lowered_clamp_of_0_and_1_is_no_saturate() {
+    check2(
+        "clamp(v, 0.0, 1.0)",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x00000000 = 0.000000)
+                @store_deref (%0, %1 (0.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%2, %3 (1.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %5 = deref_var &v (shader_in mediump vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    16x4   %7 = f2fmp %6
+    32     %8 = deref_var &const_temp (function_temp float)
+    32     %9 = @load_deref (%8) (access=none)
+    16    %10 = f2fmp %9
+    16x4  %11 = fmax %7, %10.xxxx // preserve:inf,nan
+    32    %12 = deref_var &const_temp#0 (function_temp float)
+    32    %13 = @load_deref (%12) (access=none)
+    16    %14 = f2fmp %13
+    16x4  %15 = fmin %11, %14.xxxx // preserve:inf,nan
+    32x4  %16 = f2f32 %15
+                @store_deref (%4, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C2: the same for `min(max(v, 0.0), 1.0)` written in the source.
+#[test]
+fn a_lowered_min_of_max_is_no_saturate() {
+    check2(
+        "min(max(v, 0.0), 1.0)",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x00000000 = 0.000000)
+                @store_deref (%0, %1 (0.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%2, %3 (1.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %5 = deref_var &v (shader_in mediump vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    16x4   %7 = f2fmp %6
+    32     %8 = deref_var &const_temp (function_temp float)
+    32     %9 = @load_deref (%8) (access=none)
+    16    %10 = f2fmp %9
+    16x4  %11 = fmax %7, %10.xxxx // preserve:inf,nan
+    32    %12 = deref_var &const_temp#0 (function_temp float)
+    32    %13 = @load_deref (%12) (access=none)
+    16    %14 = f2fmp %13
+    16x4  %15 = fmin %11, %14.xxxx // preserve:inf,nan
+    32x4  %16 = f2f32 %15
+                @store_deref (%4, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C2: a lowered `smoothstep`: an argument that is a lowered tree's root
+/// (`w.x`) is `f2f32` of it then `f2fmp`; the body's `t` is a mediump
+/// `f16vec4`, its constants `float16_t`, its clamp `fmax` and `fmin`.
+#[test]
+fn a_lowered_smoothstep_has_a_16_bit_temporary() {
+    check2(
+        "smoothstep(w.x, w.y, v)",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x0000 = 0.000000)
+                @store_deref (%0, %1 (0.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float16_t)
+    16     %3 = load_const (0x3c00 = 1.000000)
+                @store_deref (%2, %3 (1.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp float16_t)
+    16     %5 = load_const (0x4200 = 3.000000)
+                @store_deref (%4, %5 (3.000000)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#2 (function_temp float16_t)
+    16     %7 = load_const (0x4000 = 2.000000)
+                @store_deref (%6, %7 (2.000000)) (wrmask=x, access=none)
+    32     %8 = deref_var &compiler_temp (function_temp mediump f16vec4)
+    32     %9 = deref_var &v (shader_in mediump vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    16x4  %11 = f2fmp %10
+    32    %12 = deref_var &w (shader_in mediump vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+    16x4  %14 = f2fmp %13
+    16    %15 = mov %14.x
+    32    %16 = f2f32 %15
+    16    %17 = f2fmp %16
+    16x4  %18 = fsub %11, %17.xxxx
+    32    %19 = deref_var &w (shader_in mediump vec4)
+    32x4  %20 = @load_deref (%19) (access=none)
+    16x4  %21 = f2fmp %20
+    16    %22 = mov %21.y
+    32    %23 = f2f32 %22
+    16    %24 = f2fmp %23
+    32    %25 = deref_var &w (shader_in mediump vec4)
+    32x4  %26 = @load_deref (%25) (access=none)
+    16x4  %27 = f2fmp %26
+    16    %28 = mov %27.x
+    32    %29 = f2f32 %28
+    16    %30 = f2fmp %29
+    16    %31 = fsub %24, %30
+    16x4  %32 = fdiv %18, %31.xxxx
+    32    %33 = deref_var &const_temp (function_temp float16_t)
+    16    %34 = @load_deref (%33) (access=none)
+    16x4  %35 = fmax %32, %34.xxxx // preserve:inf,nan
+    32    %36 = deref_var &const_temp#0 (function_temp float16_t)
+    16    %37 = @load_deref (%36) (access=none)
+    16x4  %38 = fmin %35, %37.xxxx // preserve:inf,nan
+                @store_deref (%8, %38) (wrmask=xyzw, access=none)
+    32    %39 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %40 = deref_var &compiler_temp (function_temp mediump f16vec4)
+    16x4  %41 = @load_deref (%40) (access=none)
+    32    %42 = deref_var &compiler_temp (function_temp mediump f16vec4)
+    16x4  %43 = @load_deref (%42) (access=none)
+    32    %44 = deref_var &const_temp#1 (function_temp float16_t)
+    16    %45 = @load_deref (%44) (access=none)
+    32    %46 = deref_var &const_temp#2 (function_temp float16_t)
+    16    %47 = @load_deref (%46) (access=none)
+    32    %48 = deref_var &compiler_temp (function_temp mediump f16vec4)
+    16x4  %49 = @load_deref (%48) (access=none)
+    16x4  %50 = fmul %47.xxxx, %49
+    16x4  %51 = fsub %45.xxxx, %50
+    16x4  %52 = fmul %43, %51
+    16x4  %53 = fmul %41, %52
+    32x4  %54 = f2f32 %53
+                @store_deref (%39, %54) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C2: a lowered call's result read through a swizzle by a 32-bit
+/// operation: the swizzle at 16 bits, then `f2f32`.
+#[test]
+fn a_lowered_call_read_by_a_highp_product_is_f2f32_of_its_swizzle() {
+    check2(
+        "h * sqrt(v * 2.0).x",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &h (uniform highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &v (shader_in mediump vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    16x4   %7 = f2fmp %6
+    32     %8 = deref_var &const_temp (function_temp float16_t)
+    16     %9 = @load_deref (%8) (access=none)
+    16x4  %10 = fmul %7, %9.xxxx
+    32x4  %11 = f2f32 %10
+    16x4  %12 = f2fmp %11
+    16x4  %13 = fsqrt %12
+    16    %14 = mov %13.x
+    32    %15 = f2f32 %14
+    32x4  %16 = fmul %4, %15.xxxx
+                @store_deref (%2, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C2: `pow` with a highp argument stays 32-bit; its lowered argument is
+/// the root of its own tree, `f2f32` of it.
+#[test]
+fn a_call_with_a_highp_argument_takes_a_lowered_argument_through_f2f32() {
+    check2(
+        "pow(v * 2.0, h)",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &v (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+    32     %6 = deref_var &const_temp (function_temp float16_t)
+    16     %7 = @load_deref (%6) (access=none)
+    16x4   %8 = fmul %5, %7.xxxx
+    32x4   %9 = f2f32 %8
+    32    %10 = deref_var &h (uniform highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    32x4  %12 = fpow %9, %11
+                @store_deref (%2, %12) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
