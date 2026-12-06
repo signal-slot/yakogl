@@ -13,12 +13,28 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// right-hand side, packed, then spread over the written lanes), then
     /// `store_deref`.
     pub(super) fn store(&mut self, var: VarId, comps: u8, src: Src, mask: u8, swizzled: bool) -> Result<(), PassError> {
+        self.store_of(None, var, comps, src, mask, swizzled)
+    }
+
+    /// [`Tx::store`] of the IR's store `v`, if any (an initializer's
+    /// right-hand side goes through its `assignment_tmp`, precision.rs
+    /// [`Tx::init_tmp`]).
+    pub(super) fn store_of(
+        &mut self,
+        v: Option<ValueId>,
+        var: VarId,
+        comps: u8,
+        src: Src,
+        mask: u8,
+        swizzled: bool,
+    ) -> Result<(), PassError> {
         let deref = self.lhs(var)?;
         let full = (1u8 << comps) - 1;
         let (def, swz) = self.lanes(src, comps, mask)?;
         let want = self.var_bits(var);
         let value = if mask == full {
             let rhs = self.rhs(src.val, def, &swz[..comps as usize])?;
+            let rhs = self.init_tmp(v, src.val, rhs)?;
             self.convert_rhs(rhs, want)?
         } else {
             /* the packed right-hand side: the IR's lanes for the written
@@ -59,6 +75,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 rhs = self.swizzle(AluSrc::swz(wide, &written[..n]), n as u8)?;
             }
             /* the conversion of the whole right-hand side (precision.rs) */
+            rhs = self.init_tmp(v, src.val, rhs)?;
             rhs = self.convert_rhs(rhs, want)?;
             self.swizzle(AluSrc::swz(rhs, &spread[..comps as usize]), comps)?
         };

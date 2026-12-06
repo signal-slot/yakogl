@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Shapes that met when control flow (from_ir/cf.rs) and 16-bit compares
-//! (from_ir/precision.rs) came together: a mediump `?:`, GLSL's
-//! `reassociate_constant` through a grafted local (from_ir/reassoc.rs),
-//! a fragment shader's int local; against Mesa's own NIR, and the shapes
+//! (from_ir/precision.rs) came together, against Mesa's own NIR: a
+//! mediump `?:`, increments of mediump values, an initializer's
+//! `assignment_tmp`, GLSL's `reassociate_constant` through a grafted local
+//! (from_ir/reassoc.rs), a fragment shader's int local; and the shapes
 //! refused by name.
 //!
 //! Each case's `mesa` text is what Mesa 26.2.1 printed for the case's
@@ -601,6 +602,93 @@ impl main {
     32x4  %34 = f2f32 %33
                 @store_deref (%31, %34) (wrmask=xyzw, access=none)
                 // succs: b1
+    block b1:
+}
+",
+    },
+    /* `highp vec4 c = v;` of a mediump input: the initializer goes through a mediump assignment_tmp (ast_to_hir.cpp:1081-1096, lower_precision.cpp:585-608, :1018-1060), so `f2fmp` then `f2f32` */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; void main() { highp vec4 c = v; gl_FragColor = c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none vec4 lowerp
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %1 = deref_var &v (shader_in mediump vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    16x4  %3 = f2fmp %2
+    32x4  %4 = f2f32 %3
+               @store_deref (%0, %4) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* the same of a mediump attribute */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute mediump vec4 a; void main() { highp vec4 p = a; gl_Position = p; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 p
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none vec4 lowerp
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a (shader_in mediump vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    16x4  %3 = f2fmp %2
+    32x4  %4 = f2f32 %3
+               @store_deref (%0, %4) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
+    /* the same grafted into its one read */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; varying mediump vec4 v; void main() { vec4 c = v; gl_FragColor = c * 2.0; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none vec4 lowerp
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x40000000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &v (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    16x4   %5 = f2fmp %4
+    32x4   %6 = f2f32 %5
+    32     %7 = deref_var &const_temp (function_temp float)
+    32     %8 = @load_deref (%7) (access=none)
+    32x4   %9 = fmul %6, %8.xxxx
+                @store_deref (%2, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* an assignment statement has no assignment_tmp: no conversion */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; void main() { highp vec4 c; c = v; gl_FragColor = c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    block b0:  // preds:
+    32    %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %1 = deref_var &v (shader_in mediump vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+               @store_deref (%0, %2) (wrmask=xyzw, access=none)
+               // succs: b1
     block b1:
 }
 ",

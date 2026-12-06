@@ -58,7 +58,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let swz = src.swizzle.map(|c| w.swz[c as usize & 3]);
                 /* the store's and the read's conversions, which the graft
                  * keeps (precision.rs) */
-                self.vals[i] = self.graft_read(v, Val { def: w.def, swz }, comps, local)?;
+                self.vals[i] = self.graft_read(v, Val { def: w.def, swz }, comps, ValueId(s))?;
                 self.first[i] = self.made_since(mark);
                 return Ok(());
             }
@@ -153,7 +153,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * through a swizzled left-hand side; a compiler
                  * temporary's is a constructor's lane */
                 let swizzled = !m.locals[local.0 as usize].name.is_empty();
-                self.store(var, comps, src, write_mask & ((1 << comps) - 1), swizzled)?;
+                self.store_of(Some(v), var, comps, src, write_mask & ((1 << comps) - 1), swizzled)?;
             }
             Op::Tex { .. } => {
                 let made = self.look_up(v)?;
