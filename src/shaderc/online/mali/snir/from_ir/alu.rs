@@ -177,9 +177,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.load(op)?
                 };
                 /* a 16-bit variable read at 32 bits inside a condition:
-                 * its `lowerp` statement (precision.rs) */
+                 * its `lowerp` statement (precision.rs), a statement of
+                 * its own: the read's tree is the temporary's read alone */
+                let mut lowerp = InstrId::NONE;
                 if let Some(x) = self.lowerp_read(v, val, mark)? {
                     val = x;
+                    lowerp = self.b.sh.instr_prev(self.b.sh.def_instr(x.def));
                 }
                 val.def = self.narrow_read(v, val.def)?;
                 /* a mediump read alone in a constructor (statements.rs) */
@@ -193,7 +196,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if m.origin_of(v) == Some(Origin::Element) {
                     self.vals[i] = self.vector_extract(v, self.vals[i])?;
                 }
-                self.first[i] = self.made_since(mark);
+                self.first[i] = if lowerp.is_none() { self.made_since(mark) } else { lowerp };
                 /* `u[i]`'s tree starts at its index (indirect.rs) */
                 if let Some(f) = self.index_first(op) {
                     self.first[i] = f;

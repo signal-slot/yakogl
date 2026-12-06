@@ -4,7 +4,8 @@
 //! aggregates.rs inside control flow and a uniform array read at a
 //! run-time index (from_ir/indirect.rs), the samplers
 //! declared among the uniforms of the block (uniforms.rs) and a lowered
-//! look-up's 32-bit argument (from_ir/tex_args.rs).
+//! look-up's 32-bit argument (from_ir/tex_args.rs), the `lowerp` read in
+//! an if's condition (precision.rs).
 //!
 //! Each case's `mesa` text is Mesa 26.2.1's print of the stage, drawn on
 //! the drm-shim with the case's `partner` as the program's other stage:
@@ -569,6 +570,78 @@ impl main {
                 @store_deref (%45, %47) (wrmask=xyzw, access=none)
                 // succs: b6
     block b6:
+}
+",
+    },
+    Case {
+        /* A 16-bit variable read at 32 bits in an if's condition after the compare's other operand in the IR: its lowerp statement ahead of the condition */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; uniform mediump int n; varying mediump float v; float o = 1.0; void main(){ o = v; if (int(o) > n) gl_FragColor = vec4(1.0); else gl_FragColor = vec4(0.0); }",
+        partner: "attribute vec4 a_pos; varying float v; void main() { gl_Position = a_pos; v = float(0.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none float lowerp
+    decl_var  INTERP_MODE_NONE none vec4 const_temp
+    decl_var  INTERP_MODE_NONE none vec4 const_temp#0
+    decl_var  INTERP_MODE_NONE none float assignment_tmp
+    decl_var  INTERP_MODE_NONE none float const_temp#1
+    decl_var  INTERP_MODE_NONE none mediump float16_t o
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec4)
+    32x4   %1 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+                @store_deref (%0, %1 (1.000000, 1.000000, 1.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp vec4)
+    32x4   %3 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+                @store_deref (%2, %3 (0.000000, 0.000000, 0.000000, 0.000000)) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &o (function_temp mediump float16_t)
+    16     %5 = load_const (0x3c00 = 1.000000)
+                @store_deref (%4, %5 (1.000000)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#1 (function_temp float)
+    32     %7 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%6, %7 (1.000000)) (wrmask=x, access=none)
+    32     %8 = deref_var &assignment_tmp (function_temp float)
+    32     %9 = deref_var &const_temp#1 (function_temp float)
+    32    %10 = @load_deref (%9) (access=none)
+                @store_deref (%8, %10) (wrmask=x, access=none)
+    32    %11 = deref_var &o (function_temp mediump float16_t)
+    32    %12 = deref_var &assignment_tmp (function_temp float)
+    32    %13 = @load_deref (%12) (access=none)
+    16    %14 = f2fmp %13
+                @store_deref (%11, %14) (wrmask=x, access=none)
+    32    %15 = deref_var &o (function_temp mediump float16_t)
+    32    %16 = deref_var &v (shader_in mediump float)
+    32    %17 = @load_deref (%16) (access=none)
+    16    %18 = f2fmp %17
+                @store_deref (%15, %18) (wrmask=x, access=none)
+    32    %19 = deref_var &lowerp (function_temp float)
+    32    %20 = deref_var &o (function_temp mediump float16_t)
+    16    %21 = @load_deref (%20) (access=none)
+    32    %22 = f2f32 %21
+                @store_deref (%19, %22) (wrmask=x, access=none)
+    32    %23 = deref_var &n (uniform mediump int)
+    32    %24 = @load_deref (%23) (access=none)
+    32    %25 = deref_var &lowerp (function_temp float)
+    32    %26 = @load_deref (%25) (access=none)
+    32    %27 = f2i32 %26
+    1     %28 = ilt %24, %27
+                // succs: b1 b2
+    if %28 {
+        block b1:   // preds: b0
+        32    %29 = deref_var &gl_FragColor (shader_out mediump vec4)
+        32    %30 = deref_var &const_temp (function_temp vec4)
+        32x4  %31 = @load_deref (%30) (access=none)
+                    @store_deref (%29, %31) (wrmask=xyzw, access=none)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %32 = deref_var &gl_FragColor (shader_out mediump vec4)
+        32    %33 = deref_var &const_temp#0 (function_temp vec4)
+        32x4  %34 = @load_deref (%33) (access=none)
+                    @store_deref (%32, %34) (wrmask=xyzw, access=none)
+                    // succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
 }
 ",
     },
