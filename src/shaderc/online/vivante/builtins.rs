@@ -112,6 +112,9 @@ pub enum LowerError {
     /// it needs. The two forms are different instructions, so this is a wrong
     /// instruction rather than a missing operand.
     TexExtra(Es100Tex),
+    /// [`tex_instr`] given a source its opcode does not read, or denied one
+    /// it needs (the table on [`TexOp`]).
+    TexOperands(TexOp),
 }
 
 /// The single GC7000 operation that implements `op` at type `ty`, if there is
@@ -563,21 +566,16 @@ pub fn texture(
         coord
     };
 
-    let (name, wants_extra) = match kind {
-        Es100Tex::Tex2D | Es100Tex::TexCube | Es100Tex::Tex2DProj => ("texld", false),
-        Es100Tex::Tex2DBias => ("texldb", true),
-        Es100Tex::Tex2DLod => ("texldl", true),
+    let (op, wants_extra) = match kind {
+        Es100Tex::Tex2D | Es100Tex::TexCube | Es100Tex::Tex2DProj => (TexOp::Texld, false),
+        Es100Tex::Tex2DBias => (TexOp::Texldb, true),
+        Es100Tex::Tex2DLod => (TexOp::Texldl, true),
     };
     if wants_extra != extra.is_some() {
         return Err(LowerError::TexExtra(kind));
     }
 
-    let mut i = inst(name, OpType::F32)?.tex(t).dst(dst).src(0, coord);
-    if let Some(x) = extra {
-        i = i.src(1, x);
-    }
-    out(i);
-    Ok(())
+    tex_instr(TexInstr { op, sampler, swizzle: t.swizzle, dst, src0: coord, src1: extra, src2: None }, out)
 }
 
 /// `texelFetch`: one `txf`, the integer coordinate in SRC0, the level as a
@@ -607,6 +605,107 @@ pub fn texel_fetch(
 
 /// The immediate in a `txf`'s SRC2 (Mesa's etnaviv, `etna_emit_tex`).
 pub const TXF_SRC2: i32 = 0x1100;
+
+/// The sampling instructions an ES 3.00 look-up is selected to, each one
+/// bitset of the ISA table (`isa_tables.rs`, the `texld*` rows).
+///
+/// Which sources each reads, as [`tex_instr`] checks them:
+///
+/// | op | SRC0 | SRC1 | SRC2 |
+/// |---|---|---|---|
+/// | `texld` | coordinate | -- | optional: a shadow look-up's reference |
+/// | `texldb` | coordinate | bias | optional, as `texld` |
+/// | `texldl` | coordinate | level | optional, as `texld` |
+/// | `texldd` | coordinate | d/dx | d/dy |
+/// | `texldlpcf` | coordinate | level | reference |
+/// | `texldgpcf` | coordinate | d/dx | d/dy |
+///
+/// SRC2 on `texld`, `texldb` and `texldl` is the shadow form Mesa's etnaviv
+/// emits for a HALTI5 core (`docs/notes/gc-shadow-compare.md`); no shader of
+/// the corpus sets it, so it is optional rather than required. The three
+/// three-source forms are transcribed from the ISA table and none of them is
+/// in the corpus either: what each slot means beyond this table is for the
+/// look-up family that first emits it (`select/tex_*.rs`) to establish.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TexOp {
+    Texld,
+    Texldb,
+    Texldl,
+    Texldd,
+    Texldlpcf,
+    Texldgpcf,
+}
+
+impl TexOp {
+    /// The bitset name in the ISA table.
+    pub const fn name(self) -> &'static str {
+        match self {
+            TexOp::Texld => "texld",
+            TexOp::Texldb => "texldb",
+            TexOp::Texldl => "texldl",
+            TexOp::Texldd => "texldd",
+            TexOp::Texldlpcf => "texldlpcf",
+            TexOp::Texldgpcf => "texldgpcf",
+        }
+    }
+
+    /// Does this opcode read SRC1, and SRC2: `(src1, src2)`, each `Some(true)`
+    /// for required, `Some(false)` for optional and `None` for absent.
+    const fn reads(self) -> (Option<bool>, Option<bool>) {
+        match self {
+            TexOp::Texld => (None, Some(false)),
+            TexOp::Texldb | TexOp::Texldl => (Some(true), Some(false)),
+            TexOp::Texldd | TexOp::Texldlpcf | TexOp::Texldgpcf => (Some(true), Some(true)),
+        }
+    }
+}
+
+/// One texture instruction, as [`tex_instr`] takes it.
+#[derive(Clone, Copy, Debug)]
+pub struct TexInstr {
+    pub op: TexOp,
+    /// `TEX_ID`, 0..=31.
+    pub sampler: u8,
+    /// `TEX_SWIZ`, the swizzle of the sampled value, each lane 0..=3;
+    /// [`Tex::IDENTITY`] for most.
+    pub swizzle: [u8; 4],
+    /// The destination and its write mask.
+    pub dst: SelDst,
+    pub src0: SelSrc,
+    pub src1: Option<SelSrc>,
+    pub src2: Option<SelSrc>,
+}
+
+/// One texture instruction by opcode: the builder every look-up family of
+/// `select/tex_*.rs` emits through, and the one [`texture`] ends in.
+///
+/// The sources are placed in their hardware slots by number, never by
+/// ordinal (see [`texture`], "The slots are set explicitly"), and a source
+/// the opcode does not read, or a missing one it needs, is refused
+/// ([`LowerError::TexOperands`]) rather than encoded.
+pub fn tex_instr(t: TexInstr, out: &mut dyn FnMut(SelInstr)) -> Result<(), LowerError> {
+    if t.sampler > 31 {
+        return Err(LowerError::Sampler(t.sampler));
+    }
+    let (r1, r2) = t.op.reads();
+    let fits = |want: Option<bool>, got: bool| match want {
+        None => !got,
+        Some(required) => got || !required,
+    };
+    if !fits(r1, t.src1.is_some()) || !fits(r2, t.src2.is_some()) || t.swizzle.iter().any(|&l| l > 3) {
+        return Err(LowerError::TexOperands(t.op));
+    }
+    let mut i =
+        inst(t.op.name(), OpType::F32)?.tex(Tex { id: t.sampler, swizzle: t.swizzle }).dst(t.dst).src(0, t.src0);
+    if let Some(x) = t.src1 {
+        i = i.src(1, x);
+    }
+    if let Some(x) = t.src2 {
+        i = i.src(2, x);
+    }
+    out(i);
+    Ok(())
+}
 
 /// `dst` narrowed to lane `c`.
 fn lane_dst(dst: SelDst, c: usize) -> SelDst {
@@ -1600,6 +1699,52 @@ mod tests {
     fn a_sampler_past_the_field_is_refused() {
         assert_eq!(run_tex(Es100Tex::Tex2D, 32, None).err(), Some(LowerError::Sampler(32)));
         assert!(run_tex(Es100Tex::Tex2D, 31, None).is_ok(), "31 is the last one that fits");
+    }
+
+    fn run_tex_instr(op: TexOp, src1: Option<SelSrc>, src2: Option<SelSrc>) -> Result<SelInstr, LowerError> {
+        let mut got = None;
+        let dst = SelDst::Virtual { v: VReg(0), write_mask: 0x1 };
+        let t = TexInstr { op, sampler: 4, swizzle: [0, 0, 0, 0], dst, src0: vsrc(1), src1, src2 };
+        tex_instr(t, &mut |i| {
+            assert!(got.is_none(), "one instruction");
+            got = Some(i);
+        })?;
+        Ok(got.expect("one instruction"))
+    }
+
+    /// The generic builder: every opcode by name, its sources in their own
+    /// slots, the sampler, swizzle and write mask carried as given, and a
+    /// source the opcode does not read (or a missing one it needs) refused.
+    #[test]
+    fn the_texture_builder_places_each_source_in_its_slot() {
+        for (op, s1, s2) in [
+            (TexOp::Texld, false, false),
+            (TexOp::Texld, false, true),
+            (TexOp::Texldb, true, false),
+            (TexOp::Texldl, true, true),
+            (TexOp::Texldd, true, true),
+            (TexOp::Texldlpcf, true, true),
+            (TexOp::Texldgpcf, true, true),
+        ] {
+            let i = run_tex_instr(op, s1.then(|| vsrc(2)), s2.then(|| vsrc(3))).expect("builds");
+            assert_eq!(i.op.op().name, op.name(), "{op:?}");
+            assert_eq!(i.srcs.map(|s| s.is_some()), [true, s1, s2], "{op:?}");
+            let t = i.tex.expect("a texture instruction carries them");
+            assert_eq!((t.id, t.swizzle), (4, [0, 0, 0, 0]));
+            assert!(matches!(i.dst, Some(SelDst::Virtual { write_mask: 0x1, .. })));
+        }
+        for (op, s1, s2) in [
+            (TexOp::Texld, true, false),
+            (TexOp::Texldb, false, false),
+            (TexOp::Texldd, true, false),
+            (TexOp::Texldlpcf, false, true),
+        ] {
+            assert_eq!(
+                run_tex_instr(op, s1.then(|| vsrc(2)), s2.then(|| vsrc(3))).err(),
+                Some(LowerError::TexOperands(op)),
+                "{op:?} {s1} {s2}"
+            );
+        }
     }
 
     /// The wrong number of sources is refused rather than read from a slot
