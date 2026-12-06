@@ -1185,6 +1185,43 @@ impl main {
 }
 ",
     },
+    /* vec4(var) of a mediump scalar varying: the constructor's ir_swizzle is lowered, f2fmp under it */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying mediump float var; uniform bool u_false; void main() { if (u_false) gl_FragColor = vec4(var); else gl_FragColor = vec4(1.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none vec4 const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp vec4)
+    32x4   %1 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+                @store_deref (%0, %1 (1.000000, 1.000000, 1.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32     %2 = deref_var &u_false (uniform bool)
+    1      %3 = @load_deref (%2) (access=none)
+                // succs: b1 b2
+    if %3 {
+        block b1:   // preds: b0
+        32     %4 = deref_var &gl_FragColor (shader_out mediump vec4)
+        32     %5 = deref_var &var (shader_in mediump float)
+        32     %6 = @load_deref (%5) (access=none)
+        16     %7 = f2fmp %6
+        16x4   %8 = mov %7.xxxx
+        32x4   %9 = f2f32 %8
+                    @store_deref (%4, %9) (wrmask=xyzw, access=none)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %10 = deref_var &gl_FragColor (shader_out mediump vec4)
+        32    %11 = deref_var &const_temp (function_temp vec4)
+        32x4  %12 = @load_deref (%11) (access=none)
+                    @store_deref (%10, %12) (wrmask=xyzw, access=none)
+                    // succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
