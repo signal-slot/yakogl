@@ -77,6 +77,7 @@ pub(super) fn global_initializers<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Resu
 /// `assignment_tmp` ([`Tx::unread_init`]).
 pub(super) fn dropped(
     m: &Module<'_>,
+    k: &[super::super::glsl_const::K],
     uses: &mut [u16],
     chain: &mut [Chain],
     arena: &Arena<'_>,
@@ -85,7 +86,11 @@ pub(super) fn dropped(
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let cond = arena.alloc_filled(n, false).map_err(oom)?;
     for x in m.nodes {
-        if let Node::If { cond: c, .. } = x {
+        if let Node::If { cond: c, .. } = *x {
+            /* an `if` GLSL replaces by a branch has no condition left */
+            if super::cf::folded_cond(k, c)?.is_some() {
+                continue;
+            }
             if let Some(f) = cond.get_mut(c.val.0 as usize) {
                 *f = true;
             }
