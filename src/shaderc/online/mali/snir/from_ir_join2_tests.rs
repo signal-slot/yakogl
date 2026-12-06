@@ -407,6 +407,67 @@ impl main {
 }
 ",
     },
+    /* if (a) {} else if (b): do_if_simplification and opt_flatten_nested_if_blocks make it !a && b; the logic_not right after a's tree */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 p; attribute float g; attribute float f; void main() { vec4 c = p; if (g > 1.0) {} else if (f < 2.0) c = c * 2.0; gl_Position = c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none float const_temp
+    decl_var  INTERP_MODE_NONE none float const_temp#0
+    decl_var  INTERP_MODE_NONE none float const_temp#1
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%0, %1 (1.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x40000000 = 2.000000)
+                @store_deref (%2, %3 (2.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp float)
+    32     %5 = load_const (0x40000000 = 2.000000)
+                @store_deref (%4, %5 (2.000000)) (wrmask=x, access=none)
+    32     %6 = deref_var &c (function_temp highp vec4)
+    32     %7 = deref_var &p (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &const_temp (function_temp float)
+    32    %10 = @load_deref (%9) (access=none)
+    32    %11 = deref_var &g (shader_in highp float)
+    32    %12 = @load_deref (%11) (access=none)
+    1     %13 = flt %10, %12 // preserve:inf
+    1     %14 = inot %13
+    32    %15 = deref_var &f (shader_in highp float)
+    32    %16 = @load_deref (%15) (access=none)
+    32    %17 = deref_var &const_temp#0 (function_temp float)
+    32    %18 = @load_deref (%17) (access=none)
+    1     %19 = flt %16, %18 // preserve:inf
+    1     %20 = iand %14, %19
+                // succs: b1 b2
+    if %20 {
+        block b1:   // preds: b0
+        32    %21 = deref_var &c (function_temp highp vec4)
+        32    %22 = deref_var &c (function_temp highp vec4)
+        32x4  %23 = @load_deref (%22) (access=none)
+        32    %24 = deref_var &const_temp#1 (function_temp float)
+        32    %25 = @load_deref (%24) (access=none)
+        32x4  %26 = fmul %23, %25.xxxx
+                    @store_deref (%21, %26) (wrmask=xyzw, access=none)
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %27 = deref_var &gl_Position (shader_out highp vec4)
+    32    %28 = deref_var &c (function_temp highp vec4)
+    32x4  %29 = @load_deref (%28) (access=none)
+                @store_deref (%27, %29) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.

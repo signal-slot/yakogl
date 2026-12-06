@@ -1369,9 +1369,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.swizzle(a, 1)
                 }
             }
+            /* `logic_not` right after its operand's tree, as glsl_to_nir
+             * visits it: ahead of an `&&`'s other operand, whose values
+             * the IR made already (`if (a) {} else if (b)`, flattened to
+             * `!a && b`) */
             Cond::Not(x) => {
                 let d = self.cond(x)?;
-                self.logic(NirOp::Inot, &[AluSrc::from(d)])
+                let at = Cursor::AfterInstr(self.b.sh.def_instr(d));
+                Ok(self.at(at, |t| t.logic(NirOp::Inot, &[AluSrc::from(d)]))?.0)
             }
             Cond::And(x, y) => {
                 let a = self.cond(x)?;
