@@ -1112,6 +1112,10 @@ pub(super) fn folded_cond(k: &[K], cond: Src) -> Result<Option<bool>, PassError>
 pub(super) fn steps_by_one(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> Result<(), PassError> {
     for (i, op) in m.instrs.iter().enumerate() {
         let v = ValueId(i as u32);
+        /* a value GLSL drops (statements.rs `dropped`) */
+        if uses.get(i) == Some(&0) {
+            continue;
+        }
         if m.origin_of(v) != Some(Origin::IncDec) {
             continue;
         }
