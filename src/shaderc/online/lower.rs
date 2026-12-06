@@ -1038,6 +1038,7 @@ fn lower_ordered<'a>(
         global_locals: 0,
         returns_early: false,
         reads_builtin_constant: false,
+        folds_an_index: false,
         uses_discard: false,
         uses_front_facing: false,
         loop_steps: AVec::new(),
@@ -1120,6 +1121,7 @@ fn lower_ordered<'a>(
         global_locals: l.global_locals,
         returns_early: l.returns_early,
         reads_builtin_constant: l.reads_builtin_constant,
+        folds_an_index: l.folds_an_index,
     })
 }
 
@@ -1256,6 +1258,8 @@ struct Lower<'x, 'a> {
     returns_early: bool,
     /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
     reads_builtin_constant: bool,
+    /// An index was folded ([`ir::Module::folds_an_index`]).
+    folds_an_index: bool,
     uses_discard: bool,
     /// The fragment shader reads `gl_FrontFacing`, which the back end has to
     /// arrange for rather than infer from the instructions.
@@ -2291,8 +2295,10 @@ impl<'a> Lower<'_, 'a> {
             if reflect::const_int_expr(self.ast, idx).is_none() {
                 if let Some(v) = self.pure_value(idx, writes, 0) {
                     self.folded.push(self.a, (idx, v, false))?;
+                    self.folds_an_index = true;
                 } else if let (false, Some((_, v, _))) = (cond, self.known_step(idx, stmt)) {
                     self.folded.push(self.a, (idx, v, true))?;
+                    self.folds_an_index = true;
                 }
             }
         }
