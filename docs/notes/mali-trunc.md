@@ -4,7 +4,7 @@
 
 **Design, implementation in fs-trunc** (plan #336, issue #33). Nothing here
 changes the compiler. The Mesa 26.2.1 source is `MESA_PAN_TREE`
-(`$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`); line numbers are that tree's.
+(`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`); line numbers are that tree's.
 What is *read from code* and what is *measured* is marked: the first refused
 operation of each step was found by reading `nir_fs.rs`, not by running the
 compiler (the note was written without a build).

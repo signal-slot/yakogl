@@ -230,7 +230,7 @@ On the node with the glmark2 source in the deps cache (the GitHub archive
 provenance check; each out directory's `provenance.txt` records it):
 
 ```sh
-GLMARK2_SRC=$CCFARM_DEPS_DIR/glmark2-22c527cb0556f3a1ac4445aaa52cc532760928d5
+GLMARK2_SRC=$CONNECTED_DEPS_DIR/glmark2-22c527cb0556f3a1ac4445aaa52cc532760928d5
 for b in 8388608 16777216 25165824; do
   GM2_WRITE=0 YAKOGL_V3D_TILED_COPIES_BYTES=$b YAKOGL_V3D_CARVEOUT_BYTES=100663296 \
     tools/hostharness/glmark2/run.sh "$GLMARK2_SRC" build/refract-budget-$b v3d

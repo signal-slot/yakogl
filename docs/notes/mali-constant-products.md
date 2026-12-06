@@ -6,7 +6,7 @@
 
 **Design, implemented in fs-fold** (plan #336, issue #33; section 8 is
 what landed). Mesa 26.2.1 is `MESA_PAN_TREE`
-(`$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`); `nir_opt_algebraic.py` line
+(`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`); `nir_opt_algebraic.py` line
 numbers are that file's. This continues mali-algebraic-folds.md (shapes 1-3
 of cases 189 and 192, lowered in plan #154) for the one refusal left in a
 **mediump** shader: case 70.

@@ -41,7 +41,7 @@ built (`driver/rust/src/gpu/pvr/pool/tests/replay/carveout.rs`).
   - `ab43a20c5:docs/board-sessions/am62p-common-carveout.md` (e3749a25, 256 MiB):
     lines 183, 191.
 - The code at `c854e0ae` (file:line below) and glmark2 at `22c527cb`
-  (`$CCFARM_DEPS_DIR/glmark2-src`).
+  (`$CONNECTED_DEPS_DIR/glmark2-src`).
 - A **scratch replay** through the real pool code
   (`driver/rust/src/gpu/pvr/pool.rs`, `mem.rs`). It is the existing
   `driver/rust/src/gpu/pvr/pool/tests/replay.rs` sequence with three changes: the freelists sized

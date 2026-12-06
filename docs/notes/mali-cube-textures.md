@@ -22,7 +22,7 @@ and `docs/notes/mali-lowering-map.md`.
 ## Citations
 
 - Mesa: `M:<path>:<line>`, `<path>` under `src/` of the Mesa 26.2.1 tree
-  (`MESA_PAN_TREE`, `$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`). The default
+  (`MESA_PAN_TREE`, `$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`). The default
   Bifrost-BIR path is the one read (kraid runs only for a stage named in
   `PAN_USE_KRAID`, default none: `M:panfrost/compiler/pan_compiler.c:49-68`).
 - Ours: `<path>:<line>` from the repository root, at `main` fc2f48f3.

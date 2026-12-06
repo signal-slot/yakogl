@@ -18,7 +18,7 @@ machine path is committed into any script.
 
 ## Layout
 
-The deps cache root is `$CCFARM_DEPS_DIR`:
+The deps cache root is `$CONNECTED_DEPS_DIR`:
 
 ```
 zephyr-ws/                    # ZEPHYR_WS: the west workspace
@@ -152,7 +152,7 @@ The AM62P rows need `driver/src/fw/pvr_fw_blob.h` (gitignored, TI/Img
 property, never committed). It is generated from the board's firmware file:
 
 ```sh
-driver/tools/mkfwblob.sh "$CCFARM_DEPS_DIR/inputs/rgx.fw.36.53.104.796"
+driver/tools/mkfwblob.sh "$CONNECTED_DEPS_DIR/inputs/rgx.fw.36.53.104.796"
 ```
 
 The script was run on the worker node and wrote the blob the builds used; re-running

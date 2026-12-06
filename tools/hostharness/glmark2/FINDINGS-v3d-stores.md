@@ -23,7 +23,7 @@ with the bytes. No code was changed.
   line), which this item must not add.
 * The host harness could not be run in this session: the unattended session
   was refused the command `tools/hostharness/glmark2/run.sh`. `MESA_V3D_TREE`
-  is not set and the Mesa tree in `$CCFARM_DEPS_DIR/mesa` has no `build-v3d`
+  is not set and the Mesa tree in `$CONNECTED_DEPS_DIR/mesa` has no `build-v3d`
   (a source tree only), so Mesa's CLE decoder was not available either.
 * So each figure is **estimated** from the job list the scene's own source
   makes: glmark2 `22c527cb0556f3a1ac4445aaa52cc532760928d5`

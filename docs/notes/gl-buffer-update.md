@@ -115,7 +115,7 @@ board session; no board was run for this note (non-goal).
 
 ## What Mesa does
 
-Read from `mesa-26.2.1` (`$CCFARM_DEPS_DIR/mesa-pan`):
+Read from `mesa-26.2.1` (`$CONNECTED_DEPS_DIR/mesa-pan`):
 
 * `glBufferSubData` goes to the gallium driver's `buffer_subdata`, which for
   the V3D is `u_default_buffer_subdata` (`src/gallium/auxiliary/util/u_transfer.c:7`):

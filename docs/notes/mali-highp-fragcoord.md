@@ -14,7 +14,7 @@ design. Host research only: no file under `src/` or `tools/` changed, no
 board run, nothing compiled.
 
 Citations are Mesa 26.2.1 (`MESA_PAN_TREE`, here
-`$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`). `B/` is
+`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`). `B/` is
 `src/panfrost/compiler/bifrost/`, `N/` is `src/compiler/nir/`, `G/` is
 `src/compiler/glsl/`. Target: the G610, arch 10 (`bifrost_nir_options_v9`,
 `pan_compiler.c:93-97`), so every `arch < 11` is read as true. Our files are
@@ -636,7 +636,7 @@ transform sits behind), inside S4 after the rows it shares (`fadd`, `ffma`).
    Mesa's (2.4 step 5), which is the proof of the sign.
 4. **Which colour-conversion form, when: answered.** From the source, the
    references and a NIR dump of one program of each form (`pan_shc` built at
-   `$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1/build-pan/src/panfrost/pan_shc/pan_shc`;
+   `$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1/build-pan/src/panfrost/pan_shc/pan_shc`;
    `BIFROST_MESA_DEBUG=shaders PAN_SHC_PRINT_NIR=1 python3 -I
    tools/mali/glsl2pan.py tools/mali/testdata/<n>.vert <n>.frag`, stderr; the
    compiler's own dump, after its passes, is the second NIR in the output).

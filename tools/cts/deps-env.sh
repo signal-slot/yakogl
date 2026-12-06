@@ -6,8 +6,8 @@
 #
 # Everything the gate and the board tools need that is not in the repository
 # lives in one directory per host, in connected's layout for this project:
-# $CONNECTED_DEPS_DIR when connected set it (a farm agent's turn; it sets the
-# old name CCFARM_DEPS_DIR too), else ~/.local/share/connected/deps/yakogl
+# $CONNECTED_DEPS_DIR when connected set it (a farm agent's turn), else
+# ~/.local/share/connected/deps/yakogl
 # (~/.local/share/ccfarm/deps/yakogl on a machine without it: the gate images
 # built before 2026-10-26). A host that keeps a tree elsewhere links
 # it into that directory under the entry's path. The entries (names, paths,

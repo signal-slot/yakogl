@@ -25,21 +25,18 @@ T=$(mktemp -d "${TMPDIR:-/tmp}/deps-selftest.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 L=$T/layout
 mkdir -p "$L"
-export CCFARM_DEPS_DIR=$L
-unset CONNECTED_DEPS_DIR   # connected sets it; it would win over the test layout
+export CONNECTED_DEPS_DIR=$L   # the test layout (connected's own value would win over it)
 
 # --- which directory is the layout -----------------------------------------
 H=$T/home
 mkdir -p "$H/.local/share/ccfarm/deps/yakogl"
-out=$(env -u CCFARM_DEPS_DIR HOME=$H "$ENV_SH" --layout 2>&1)
+out=$(env -u CONNECTED_DEPS_DIR HOME=$H "$ENV_SH" --layout 2>&1)
 check "--layout: the old directory on a machine with only it" "$H/.local/share/ccfarm/deps/yakogl" "$out"
 mkdir -p "$H/.local/share/connected/deps/yakogl"
-out=$(env -u CCFARM_DEPS_DIR HOME=$H "$ENV_SH" --layout 2>&1)
+out=$(env -u CONNECTED_DEPS_DIR HOME=$H "$ENV_SH" --layout 2>&1)
 check "--layout: connected's directory once it exists" "$H/.local/share/connected/deps/yakogl" "$out"
-out=$(env -u CCFARM_DEPS_DIR CONNECTED_DEPS_DIR=$L HOME=$H "$ENV_SH" --layout 2>&1)
+out=$(HOME=$H "$ENV_SH" --layout 2>&1)
 check "--layout: CONNECTED_DEPS_DIR first" "$L" "$out"
-out=$("$ENV_SH" --layout 2>&1)
-check "--layout: CCFARM_DEPS_DIR (connected sets both names)" "$L" "$out"
 
 # --- the real deps.toml, an empty layout ------------------------------------
 out=$("$ENV_SH" --check 2>&1); rc=$?
