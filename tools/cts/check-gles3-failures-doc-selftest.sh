@@ -1,14 +1,21 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Selftest of check-gles3-failures-doc.py: a passing doc, a wrong count, a
-# missing family, a family with no rows, an absent section (exit 2), and
-# today's docs/es3-cts-failures.md (exit 0: its AM62P family table, added in
-# c35b3702, agrees with the triage). --write: a wrong count, a wrong total
-# and a row of a family with no rows are brought to the triage and nothing
-# else changes; a family with no table row stays an error. --pi4: the same
-# checks on the '## Pi 4 (V3D) failures by cause family' section (a Pi 4 table
-# does not satisfy the AM62P check and the reverse), and today's Pi 4 table.
+# Selftest of check-gles3-failures-doc.py on fixtures only: a passing doc, a
+# wrong count, a missing family, a family with no rows, an absent section
+# (exit 2). --write: a wrong count, a wrong total and a row of a family with no
+# rows are brought to the triage and nothing else changes; a family with no
+# table row stays an error. --pi4: the same checks on the '## Pi 4 (V3D)
+# failures by cause family' section (a Pi 4 table does not satisfy the AM62P
+# check and the reverse). The no-argument defaults run in a throwaway tree that
+# holds the fixtures at the default paths.
+#
+# It reads no live document. Until 2026-12 it also pinned today's
+# docs/es3-cts-failures.md, so a self-test of the checker failed whenever the
+# document moved (c35b3702 left main red for 15.5 h). The live document is
+# checked by the checker's own row in tools/check.sh ("es3-cts-failures.md's
+# family tables agree with the not-pass triage"), which a change of the
+# document, a TSV under docs/es3/ or the checker reaches.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 chk="$here/check-gles3-failures-doc.py"
@@ -84,12 +91,6 @@ python3 -I "$chk" --write "$tmp/miss2.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/ou
 [ "$rc" = 1 ] && grep -q "family 'FAM-b' (1 rows) is missing" "$tmp/out" ||
   { cat "$tmp/out" >&2; fail "--write: a missing family stays an error (exit $rc)"; }
 
-rc=0
-python3 -I "$chk" "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/am62p-gles3-notpass.tsv" \
-  "$here/am62p-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
-if [ "$rc" != 0 ] || ! grep -q "^check-gles3-failures-doc: ok, " "$tmp/out"; then
-  cat "$tmp/out" >&2; fail "current doc: exit $rc"
-fi
 # --pi4: the Pi 4 section, with its own heading
 { printf '## Pi 4 (V3D) failures by cause family\n\n| Family | Count | Sites | Issue |\n|---|---:|---|---|\n%s\n%s\n\n## Next\n' "$A" "$B"; } >"$tmp/pi4.md"
 rc=0
@@ -110,15 +111,26 @@ python3 -I "$chk" --pi4 "$tmp/pass.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 
 sed 's/| 2 |/| 9 |/' "$tmp/pi4.md" >"$tmp/pi4w.md"
 python3 -I "$chk" --write --pi4 "$tmp/pi4w.md" "$tmp/np.tsv" "$tmp/fam.txt" >"$tmp/out" 2>&1 || { cat "$tmp/out" >&2; fail "--pi4 --write"; }
 cmp -s "$tmp/pi4w.md" "$tmp/pi4.md" || fail "--pi4 --write: the table it left"
-# today's Pi 4 table agrees with the triage
-rc=0
-python3 -I "$chk" --pi4 "$here/../../docs/es3-cts-failures.md" "$here/../../docs/es3/pi4-gles3-notpass.tsv" \
-  "$here/pi4-gles3-families.txt" >"$tmp/out" 2>&1 || rc=$?
-if [ "$rc" != 0 ] || ! grep -q "^check-gles3-failures-doc: ok, " "$tmp/out"; then
-  cat "$tmp/out" >&2; fail "current doc, Pi 4 table: exit $rc"
-fi
-# no arguments: the defaults run and print a verdict (0, 1 or 2, never a crash)
-rc=0
-python3 -I "$chk" >"$tmp/out" 2>&1 || rc=$?
-[ "$rc" -le 2 ] && [ -s "$tmp/out" ] || { cat "$tmp/out" >&2; fail "defaults: exit $rc"; }
+# No arguments: the defaults (paths from the repository root the checker sits
+# in; the AM62P and then the Pi 4 section, the larger exit code). The checker
+# and the triage it imports are copied into a throwaway tree whose default
+# paths hold the fixtures, so the defaults are tested without the live files.
+t="$tmp/tree"
+mkdir -p "$t/docs/es3" "$t/tools/cts"
+cp "$chk" "$here/gles3-triage.py" "$t/tools/cts/"
+for b in am62p pi4; do
+  cp "$tmp/np.tsv" "$t/docs/es3/$b-gles3-notpass.tsv"
+  cp "$tmp/fam.txt" "$t/tools/cts/$b-gles3-families.txt"
+done
+# defaults NAME WANT_EXIT WANT_TEXT: NAME's AM62P section and the passing Pi 4 one
+defaults() {
+  cat "$tmp/$1.md" "$tmp/pi4.md" >"$t/docs/es3-cts-failures.md"
+  rc=0
+  python3 -I "$t/tools/cts/check-gles3-failures-doc.py" >"$tmp/out" 2>&1 || rc=$?
+  [ "$rc" = "$2" ] || { cat "$tmp/out" >&2; fail "defaults $1: exit $rc, want $2"; }
+  grep -q "$3" "$tmp/out" || { cat "$tmp/out" >&2; fail "defaults $1: output lacks '$3'"; }
+}
+defaults pass 0 "ok, 2 families, 3 rows"
+defaults count 1 "table says 3, triage counts 2"
+defaults absent 2 "section '## AM62P failures by cause family' is absent"
 echo "check-gles3-failures-doc-selftest: ok"

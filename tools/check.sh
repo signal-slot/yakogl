@@ -4611,6 +4611,14 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
   step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
+  # The live document: the AM62P and Pi 4 family tables of
+  # docs/es3-cts-failures.md against docs/es3/{am62p,pi4}-gles3-notpass.tsv and
+  # tools/cts/{am62p,pi4}-gles3-families.txt (the checker's defaults). The
+  # self-test above runs on fixtures only; this row is the one that reads the
+  # document, and a change of any of those paths reaches it (a document or a
+  # docs/ table reaches the tools rows, the checker is under tools/cts).
+  step "tools   es3-cts-failures.md's family tables agree with the not-pass triage" \
+    no_board_env python3 -I tools/cts/check-gles3-failures-doc.py
   step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
