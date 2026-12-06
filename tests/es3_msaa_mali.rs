@@ -41,6 +41,9 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test es3_msaa_mali
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_mali
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table also local
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", not(feature = "report-es2")))]
 /* each rig leaves the other's helpers unused */

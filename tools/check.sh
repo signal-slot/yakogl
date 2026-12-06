@@ -2828,235 +2828,12 @@ step "test    $V3D_CONFIG (every tests/ target)" \
 # Both build driver/src/v3d/v3d_job71.c, v3d_tex71.c, v3d_tfu71.c and Mesa's
 # tiler with the host C compiler (tests/v3d71_table_rig/mod.rs).
 V3D71_CONFIG="host-test,gpu-v3d71,shaderc-online,no-shader-table"
-scope v3d v3d71
-step "test    $V3D71_CONFIG (tests/v3d71_gl_table.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_gl_table
-step "test    $V3D71_CONFIG (tests/v3d71_table_tex.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_table_tex
 # The same float render targets on the GC7000UL and the PowerVR as they are
 # today (test-gc-half, gc-mrt16f-test, test-pvr-half): the render-target
 # state, the RGBA16F-beside-another-draw-buffer path, and the PowerVR's 16F
 # and R32F target words. The GC7000UL's RG16F row is #[ignore]d with its
 # reason (the GC arm). Compiles to nothing under report-es2.
 scope v3d
-# The same default-off contract in the PowerVR and the GC7000UL build
-# (cbf-test-draft), and with `color-buffer-float` on in all three host
-# configurations (core-claim, cbf-feature, v3d-arm): the extension is listed
-# only where the build's back end is `color_buffer_float_capable`
-# (src/backend.rs), which is the V3D with the feature alone, so the PowerVR
-# and GC7000UL rows pass with the feature on unchanged. Compiles to nothing
-# under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_color_buffer_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_color_buffer_float
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_color_buffer_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_color_buffer_float
-step "test    host-test,gpu-powervr,shaderc-online,color-buffer-float (tests/es3_color_buffer_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-powervr,shaderc-online,color-buffer-float" --test es3_color_buffer_float
-step "test    host-test,gpu-vivante,shaderc-online,color-buffer-float (tests/es3_color_buffer_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-vivante,shaderc-online,color-buffer-float" --test es3_color_buffer_float
-# ReadPixels' format/type pairs and values of the 16F colour targets as they
-# are today (test-rp-half), the attachment and renderbuffer getters of the
-# same targets (test-get-half; the 6.1.13 draw-framebuffer *_BITS test is
-# #[ignore]d with its reason), and glBlendFunc on the 16F targets, accepted
-# today with no GL_EXT_float_blend claim (blend16f-test). Each runs in the
-# three GPUs' host build. Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_readpixels_half_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_readpixels_half_float
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_readpixels_half_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_readpixels_half_float
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_half_float_getters.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_half_float_getters
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_getters.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_getters
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_half_float_blend.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_half_float_blend
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_blend.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_blend
-# The float colour surface classes of the back-end ABI (surf-abi):
-# GLES_SURF_RG32F, GLES_SURF_RGBA32F and GLES_SURF_R11F_G11F_B10F as
-# constants, undrawable on a back end that has not claimed the formats. In
-# every GPU host build.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_float_surf_abi.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_float_surf_abi
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_float_surf_abi.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_float_surf_abi
-# The CPU half-float and R11F_G11F_B10F pack helpers of src/gl/float_pack.rs
-# (float-pack): the file needs no GPU feature, so the PowerVR host
-# configuration runs it (the bulk suite runs it in every configuration).
-step "test    host-test,gpu-powervr (tests/es3_float_pack.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr --test es3_float_pack
-# glBlitFramebuffer's colour-format errors (ES 3.0.6 4.3.3) with RGBA16F in
-# place of the old R32F image (blit-int-r32f): a float image no longer makes
-# those blits valid-by-format-change that the integer rules refuse. The three
-# GPU host configurations; no GPU draws (the stand-in back end draws
-# nothing), and not in a report-es2 build.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_blit_int_err.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_blit_int_err
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_blit_int_err.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_blit_int_err
-# ES 3.0 vertex arrays in buffer objects (packed 2_10_10_10 and half-float
-# converted to float32 rows, the integer w of a narrow ivec4/uvec4 array)
-# through the GL API against a recording stand-in back end. Not an ES 2.0
-# report row: the test compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_vertex_arrays.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_vertex_arrays
-# The PowerVR's native 2D array (docs/es3/pvr-2darray.md): the texture-state
-# words of the layer-major copy, the smp each form compiles to and the layer
-# arithmetic run in the byte model. Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_2darray.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_2darray
-# A NPOT PowerVR 2D array with a mip chain (dEQP-GLES3 texture.specification
-# *_2d_array 57x44x5 and 57x63x5, family gl-npot-2darray-levels): the GL core
-# holds the chain packed (texture.rs packed_npot_array), every level lands
-# where the native array's descriptor points, and a stacked-array program
-# samples level 0 alone. Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_array_chain.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_array_chain
-# PowerVR shadow samplers (docs/es3/pvr-2darray.md section 7): every ES 3.00
-# shadow look-up form compiles, the compare and the per-texel (PCF) path run
-# in the byte model. Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_shadow.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_shadow
-# The PowerVR's native 3D texture (docs/notes/pvr-3d-native.md): the smp each
-# sampler3D form compiles to, the record bit, textureSize, and the grid of
-# slices with the switch off. Compiles to nothing under report-es2.
-# The online compile cache keys on the native 3D and 2D-array switches.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_native_switch_cache.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_native_switch_cache
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d
-# The dEQP texture.filtering.3d programs with native 3D on: one 3D smp, at
-# most 48 groups (#1285's cost pin); off it is the grid of slices.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_groups.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_groups
-# A NPOT PowerVR cube map with a mip chain (dEQP-GLES3 texture.specification
-# *cube_57x57*): the GL core holds the chain packed (texture.rs
-# packed_npot_cube), every level lands where the descriptor the native
-# cube's bind gets points, and a stacked-cube program samples level 0 alone.
-# Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_npot_cube.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_npot_cube
-# PowerVR textureSize (the 38 dEQP shaders.texture_functions.texturesize
-# cases): every sampler kind in both stages, with the TPU's own cube, array
-# and volume on and off, run in the byte model over the descriptor words the
-# draw's bind gets. Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_texsize.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_texsize
-# Four-target MRT on PowerVR (tests/es3_mrt4_pvr.rs); needs the test knobs.
-step "test    host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_mrt4_pvr.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_pvr
-# The PowerVR instance divisor against a random reference
-# (tests/es3_pvr_divisor_random.rs); needs pvr-instance-divisor.
-step "test    host-test,gpu-powervr,shaderc-online,pvr-instance-divisor (tests/es3_pvr_divisor_random.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,pvr-instance-divisor --test es3_pvr_divisor_random
-# PowerVR gl_FragDepth (the dEQP fbo.depth clamp cases): the written depth
-# clamped by a saturating fadd, fed to the ISP by depthf, and the record's
-# writes_depth kept apart from its sampler flavours (native_cube). Compiles
-# to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_fragdepth.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_fragdepth
-# The dEQP sglr shaders of texture.specification, texture.units and fbo
-# (493 AM62P cases of ad2b5ed failed to compile them): each distinct pair
-# through glCompileShader / glLinkProgram on the PowerVR online compiler.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_sglr_shaders.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_sglr_shaders
-# A cube face rendered into in the open frame for another framebuffer, then
-# sampled by a native-cube program (dEQP-GLES3 texture.specification, fbo):
-# the frame is submitted and the twiddled copy made from what was drawn; a
-# feedback-loop cube keeps the stacked image. Compiles to nothing under
-# report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_cube_rt.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_cube_rt
-# pvr_mip_three_levels: three mip levels a render: store words of terrain's chains (docs/notes/pvr-mip-three-levels.md).
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_three_levels.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_three_levels
-# pvr_mip_formats: three levels a render on every dEQP mipmap.generate format (docs/notes/pvr-mip-three-levels.md).
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_formats.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_formats
-# pvr_mip_shapes: three levels a render on degenerate chain shapes (docs/notes/pvr-mip-three-levels.md).
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_shapes.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_shapes
-# pvr_mip_mixed_pitch: three levels a render at NPOT and padded-pitch sizes (docs/notes/pvr-mip-three-levels.md).
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_mixed_pitch.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_mixed_pitch
-# pvr_mip_ties: the pack tie rule in the three-levels mip chain (docs/notes/pvr-mip-three-levels.md).
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_ties.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_ties
-# pvr_refract_lod: glmark2 refract's mip LOD and the three-levels knob (docs/notes/pvr-mip-three-levels.md).
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_refract_lod.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_refract_lod
-# The six ES 3.0 ETC2/EAC names the GL core decodes at upload (docs/notes/
-# etc2-eac.md): each name accepted by glCompressedTexImage* and stored as the
-# decoder's values in the class the design gives it, the compressed format
-# list of ETC1 and the ten, and the error rules of the sub-image, copy,
-# mipmap and FBO forms, through the GL API on a stand-in back end
-# (tests/es3_etc2_eac.rs, its header's two builds). The compressed-upload
-# error rules of the eleven stored names against ES 3.0.6 3.8.6 and dEQP's
-# negative_api expectations (tests/es3_etc2_negative.rs; the PowerVR build,
-# which stores every row). Compile to nothing under report-es2.
-step "test    host-test,gpu-powervr (tests/es3_etc2_eac.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr --test es3_etc2_eac
-step "test    host-test,gpu-vivante (tests/es3_etc2_eac.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante --test es3_etc2_eac
-step "test    host-test,gpu-powervr (tests/es3_etc2_negative.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr --test es3_etc2_negative
-# ES 3.0 multisample renderbuffers, the pin files of docs/notes/es3-msaa-renderbuffers.md:
-# today's one-sample behaviour of the GL core and of each back end, and the
-# ignored tests of the expected result (not run). Compile to nothing under
-# report-es2.
-step "test    host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_msaa_pvr.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_msaa_pvr
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_gc.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_msaa_gc
-# The remaining multisample test files (stand-in GL core, store, hw words, read errors):
-step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es3_msaa_gl_es2ctx.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test es3_msaa_gl_es2ctx
-step "test    host-test,gpu-powervr (tests/msaa_store_api.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr --test msaa_store_api
-step "test    host-test,gpu-vivante (tests/msaa_hw_gc_api.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante --test msaa_hw_gc_api
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_msaa_rb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_msaa_rb
-# The graphicsfuzz bubblesort_flag shaders through the PowerVR online chain and the USC byte model.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_metamorph_bubblesort.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_metamorph_bubblesort
-# Integer-format cube textures on the PowerVR's stacked and native cube paths.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_int_cube.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_int_cube
-# The lod-0 texelFetch(Offset) look-ups of 3D and 2D-array textures on the PowerVR.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_texfetch_fixed.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_texfetch_fixed
-# The dEQP-GLES3 2D-array group shapes with the native 2D array on and off.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_native_cases.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_array_native_cases
-# The PowerVR texture state words with base level, max level and min/max LOD.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_tex_lod_words.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_tex_lod_words
-# GL_MAX_VERTEX_OUTPUT_COMPONENTS 64 on the PowerVR.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_vout64.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_vout64
-# A slice of a volume or a layer of a 2D array rendered into in the open frame
-# for another framebuffer, then sampled (dEQP-GLES3 fbo and
-# texture.specification 3D / 2D-array): the frame is submitted and the sampled
-# image is the one that was drawn; a feedback loop keeps the grid or the
-# stacked image. Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_3d_rt.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_3d_rt
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_array_rt.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_array_rt
-# A GL_RGB10_A2 renderbuffer on the PowerVR is the 10/10/10/2 surface: its
-# sizes, the clear and draw handed over, the read-back round trip.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgb10a2_rb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgb10a2_rb
-# A GL_RGBA32F colour attachment on the PowerVR is a 128-bit render target of
-# full 32-bit floats (fix-rgba32f-render): draw, clear, read-back, blit.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgba32f_rt.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_rgba32f_rt
-# Flat shading on the V3D and the GC7000UL (docs/notes/es3-flatshading.md): a
-# regression guard that pins the provoking vertex (the last), the flat flags
-# and the native primitive of every mode. Compiles to nothing under report-es2.
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_flatshade_guard.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_flatshade_guard
 # The `msaa-fbo` feature (no effect yet) builds with each GPU's host
 # configuration, so a later item that reads it starts from a tree that
 # compiles.
@@ -3068,23 +2845,12 @@ msaa_fbo_builds() {
   done
 }
 step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
-# The four back ends' main 4x test files with `msaa-fbo` on (each also runs
-# in the plain build above, where it pins today's one-sample behaviour).
-step "test    host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo (tests/es3_msaa_pvr.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test es3_msaa_pvr
-step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc
 # GC7000UL 4x FBOs at the dEQP sizes (119x131, 40x40) and corner sizes,
 # resolved into a guarded single-sample FBO (gc-msaa-pad's padded RS window).
 # The file has only an msaa-fbo variant (without it, it compiles to nothing).
 # A change of the GC's 4x FBO code (src/vivante/msaa_fbo.rs, vivante scope)
 # reaches it as well; src/msaa_hw/gc.rs reaches every row.
-scope v3d vivante
-step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc_pad.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_pad
 scope v3d
-step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_mali.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_mali
 # The multisample test files that had no row of their own, one row per feature
 # set (each file's header names it). es3_msaa_gl_off and es3_msaa_ds_resolve
 # run both ways, as their headers say.
@@ -3097,15 +2863,9 @@ step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_{gl_off,v3d_clear,v3d_formats
 step "test    host-test,gpu-powervr,shaderc-online,msaa-fbo (tests/es3_msaa_{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-powervr,shaderc-online,msaa-fbo" \
     --test es3_msaa_ds_pvr_sizes --test es3_msaa_ds_resolve --test es3_msaa_pvr_clear --test es3_msaa_pvr_formats --test es3_msaa_pvr_invalidate --test es3_msaa_pvr_life --test es3_msaa_pvr_mrt --test es3_msaa_pvr_order --test es3_msaa_pvr_region --test es3_msaa_pvr_scissor --test es3_msaa_pvr_sizes --test es3_msaa_pvr_switch --test es3_msaa_pvr_window
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_msaa_ds_resolve.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-powervr,shaderc-online" \
-    --test es3_msaa_ds_resolve
 step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-vivante,shaderc-online,msaa-fbo" \
     --test es3_msaa_ds_gc_sizes --test es3_msaa_gc_clear --test es3_msaa_gc_formats --test es3_msaa_gc_invalidate --test es3_msaa_gc_life --test es3_msaa_gc_mrt --test es3_msaa_gc_order --test es3_msaa_gc_pad --test es3_msaa_gc_region --test es3_msaa_gc_switch --test es3_msaa_gc_window
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_ds_gc.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-vivante,shaderc-online" \
-    --test es3_msaa_ds_gc
 step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo" \
     --test es3_msaa_mali_formats --test es3_msaa_mali_invalidate --test es3_msaa_mali_invalidate_ds --test es3_msaa_mali_life --test es3_msaa_mali_region --test es3_msaa_mali_switch
@@ -3183,23 +2943,17 @@ step "test    $V3D_ES2_CONFIG (--lib v3d::backend_tests, separate depth/stencil)
 # test rows (CONFIGS); a GC7000UL build without the compiler and the V3D
 # build (V3D_ES2_CONFIG) have no bulk row, so they run here.
 scope v3d
-# The ES 2.0 answers of a report-es2 build, pinned against the specification
-# (item es2-guard-redo); the PowerVR report-es2 rows run it with the rest of
-# tests/. Named here for the compiler rows, which need the online compiler
-# (the offline table "compiles" any source and refuses it at link time).
-step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es2_report_guard.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test es2_report_guard
-scope pvr
 # The rows the test files declare in their headers, one line per feature set
-# (`//! gate: test <features>`, tools/check_rows.py, issue #25328): each runs
-# its file in that feature set, under the scopes of the set (config_scopes)
-# and reached by a change of the target (`--test`). So a row is added,
+# (`//! gate: test <features> [also <scope>...]`, tools/check_rows.py, issue
+# #25328): each runs its file in that feature set, under the scopes of the
+# set (config_scopes) and any `also` scopes, and reached by a change of the
+# target (`--test`). So a row is added,
 # changed or removed in its test file alone. When the collector refuses the
 # tree, it runs as a row of its own: red, with its reasons.
 if declared_rows=$(python3 -I tools/check_rows.py 2>/dev/null); then
-  while IFS=$'\t' read -r kind features target; do
+  while IFS=$'\t' read -r kind features target also; do
     [ "$kind" = test ] || continue
-    scope "$(config_scopes "$features")"
+    scope "$(config_scopes "$features")${also:+ $also}"
     step "test    $features (tests/$target.rs)" \
       cargo_test --no-fail-fast --no-default-features --features "$features" --test "$target"
   done <<< "$declared_rows"
@@ -3363,10 +3117,6 @@ mali_route_measure() {
   printf '%s\n' "$out" | cut -f2 | LC_ALL=C sort | uniq -c
 }
 step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" mali_route_measure
-# ES 3.0 multisample renderbuffers on the Mali: the pins of today's one-sample
-# behaviour and the ignored tests of the 4x result (not run).
-step "test    $MALI_CONFIG (tests/es3_msaa_mali.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" --test es3_msaa_mali
 # The GL-on-mock pins of the NanoPC-T6 dEQP-GLES2 fixes: each draws through the
 # GL core on the Mali mock (feature sets are those of each file's header).
 # mali_zs_sharing and the second mali_vcube_magswitch run need `report-es2`:
@@ -3499,10 +3249,6 @@ step "test    $MALI_CONFIG,report-es2 (tests/mali_{zs_words,blend_words_es2,blen
     --test mali_zs_words --test mali_blend_words_es2 --test mali_blend_states_es2 \
     --test mali_cube_samplers_es2 --test mali_fragment_random_es2 --test mali_draw_oom_es2 \
     --test mali_rgb565_stencil_es2 --test mali_draw_inval_es2
-# Plan #367's GL-level blended-draw pin (glmark2-style alpha and additive blend).
-step "test    $MALI_CONFIG (tests/mali_glmark2_blend_draw.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_glmark2_blend_draw
 # Plan #395's coverage rows (gate-coverage-audit, cov-run-mali, cov-run-other):
 # the Mali test files that no row above named. Their crate-level cfg needs
 # `gpu-mali`, which no whole-suite row builds, so they ran nowhere. Feature
@@ -6748,30 +6494,6 @@ fi
 # ref_tables). The `every tests/ target` row builds them too; these name them,
 # so a change of one reaches its own row.
 scope v3d v3d71
-step "test    $V3D_CONFIG (tests/shaderc71_clamp.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_clamp
-step "test    $V3D_CONFIG (tests/shaderc71_count_bounds.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_count_bounds
-step "test    $V3D_CONFIG (tests/shaderc71_deqp_repro.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_deqp_repro
-step "test    $V3D_CONFIG (tests/shaderc71_determinism.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_determinism
-step "test    $V3D_CONFIG (tests/shaderc71_fs_builtins.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_fs_builtins
-step "test    $V3D_CONFIG (tests/shaderc71_limits.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_limits
-step "test    $V3D_CONFIG (tests/shaderc71_lists.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_lists
-step "test    $V3D_CONFIG (tests/shaderc71_malformed.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_malformed
-step "test    $V3D_CONFIG (tests/shaderc71_mali_testdata.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_mali_testdata
-step "test    $V3D_CONFIG (tests/shaderc71_prims.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_prims
-step "test    $V3D_CONFIG (tests/shaderc71_ref_tables.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_ref_tables
-step "test    $V3D_CONFIG (tests/shaderc71_tree_corpus.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test shaderc71_tree_corpus
 
 # driver/rust/src/soc/imx8mp/regs.rs is generated from NXP's BSD-3 hal_nxp
 # headers (tools/hal-nxp/gen_regs.py), never edited: regenerate and compare.

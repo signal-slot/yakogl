@@ -38,6 +38,8 @@
 //! Not in a `report-es2` build: ES 2.0 has none of the sized float names.
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online
 
 #![cfg(all(feature = "host-test", not(feature = "report-es2")))]
 

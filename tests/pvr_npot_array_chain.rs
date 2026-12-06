@@ -61,6 +61,8 @@
 //! 3.0's (glTexImage3D, glTexStorage3D, sampler2DArray). The tools/check.sh
 //! rows that run it are the test rows of the host-test,gpu-powervr,
 //! shaderc-online configurations, which run every target of tests/.
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 

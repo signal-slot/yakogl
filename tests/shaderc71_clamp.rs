@@ -17,6 +17,8 @@
 //!
 //! Run with `cargo test --no-default-features --features
 //! host-test,gpu-v3d,shaderc-online,no-shader-table --test shaderc71_clamp`.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "host-test", feature = "gpu-v3d", feature = "shaderc-online", feature = "no-shader-table"))]
 
 use std::sync::Mutex;

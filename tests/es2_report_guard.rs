@@ -34,6 +34,8 @@
 //! Compiled only with `report-es2`: an ES 3.0 build answers all of this
 //! differently on purpose, and `cargo test --test es2_report_guard` there
 //! runs zero tests.
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,report-es2
 
 #![cfg(all(feature = "host-test", feature = "report-es2"))]
 

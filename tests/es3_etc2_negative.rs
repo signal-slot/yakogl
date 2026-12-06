@@ -27,6 +27,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test es3_etc2_negative
 //! ```
+//!
+//! gate: test host-test,gpu-powervr
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", not(feature = "report-es2")))]
 
 use core::ffi::{c_char, c_void};

@@ -9,6 +9,8 @@
 //!
 //! (`msaa_hw` and `msaa_store` are unconditional modules; the library itself
 //! needs one back end feature to compile, here the GC7000UL's.)
+//!
+//! gate: test host-test,gpu-vivante
 
 use yakogl::backend::{GLES_SURF_RGB565, GLES_SURF_RGBA8888, GLES_SURF_SRGB8_A8, GLES_SURF_XRGB8888};
 use yakogl::gl::consts::*;
