@@ -1887,7 +1887,13 @@ pub struct YakoglBackend {
     /// The largest sample count the back end can draw into and resolve for an
     /// FBO (a renderbuffer from `glRenderbufferStorageMultisample`). 0 means
     /// multisample FBOs are off, and the GL core then keeps its
-    /// single-sample behaviour. Nothing reads it yet.
+    /// single-sample behaviour. PowerVR, V3D 4.2, GC7000UL and Mali say 4
+    /// only with the cargo feature `msaa-fbo` (0 without it); V3D 7.1
+    /// (`table71.rs`) stays 0. The GL core reads it for `GL_MAX_SAMPLES`,
+    /// the stored samples of `glRenderbufferStorageMultisample` and the
+    /// sample counts of `glGetInternalformativ` (`src/gl/msaa.rs`). The C
+    /// mirror is `max_samples` in `src/backend.h` (offset 232, checked by
+    /// `src/abi_layout.rs`). See `docs/notes/es3-msaa-renderbuffers.md`.
     pub max_samples: u32,
 }
 
