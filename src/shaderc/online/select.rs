@@ -5882,6 +5882,7 @@ mod tests {
             gl_type: 0,
             invariant: ir::Invariance::No,
             prec: ir::Prec::None,
+            precision: ir::GlslPrecision::None,
         }
     }
 
@@ -6817,6 +6818,7 @@ mod tests {
                 name: "v_color",
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
+                precision: ir::GlslPrecision::None,
             },
             ir::IoDecl {
                 kind: ir::IoKind::Varying,
@@ -6827,6 +6829,7 @@ mod tests {
                 name: "v_uv",
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
+                precision: ir::GlslPrecision::None,
             },
         ];
         /* Both are read, so both keep a register and the subject is the
@@ -6876,6 +6879,7 @@ mod tests {
                 name: "a",
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
+                precision: ir::GlslPrecision::None,
             },
             ir::IoDecl {
                 kind: ir::IoKind::Varying,
@@ -6886,6 +6890,7 @@ mod tests {
                 name: "b",
                 invariant: ir::Invariance::No,
                 prec: ir::Prec::None,
+                precision: ir::GlslPrecision::None,
             },
         ];
         let instrs = [

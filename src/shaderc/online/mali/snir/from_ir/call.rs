@@ -77,7 +77,7 @@ pub(super) struct Call {
 }
 
 /// The value `v` and what it is made of is constants alone.
-fn constant_expr(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+pub(super) fn constant_expr(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
     match m.def(v) {
         Some(Op::ConstF32(_)) => true,
         Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().all(|x| constant_expr(m, x.val, depth + 1)),

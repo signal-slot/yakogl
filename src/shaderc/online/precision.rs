@@ -55,7 +55,7 @@
 use super::arena::{AVec, Arena};
 use super::ast::{Ast, BaseType, BinOp, Cond, Decl, DeclId, Expr, ExprId, Precision, SamplerType, Stmt, StmtId};
 use super::ast::{SamplerDim, SamplerRet, StorageQualifier, UnOp};
-use super::ir::Prec;
+use super::ir::{GlslPrecision, Prec};
 use super::sema::{self, ExprTypes, Stage};
 use super::R;
 
@@ -79,9 +79,11 @@ pub struct Precs<'a> {
     /// Per [`ExprId`]: the [`Prec`] of the instructions that compute the
     /// expression (bits 0-2), and its A.3 class (bits 3-5).
     exprs: &'a [u8],
-    /// Per [`DeclId`]: a variable's declared class, a function's result's,
-    /// and a struct's default float (bits 0-1) and int (bits 2-3)
-    /// precision at its declaration, as [`Precision`] numbers.
+    /// Per [`DeclId`]: a variable's declared class (bits 0-1) and its
+    /// precision qualifier as written or defaulted (bits 2-3, a
+    /// [`Precision`] number), a function's result's class, and a struct's
+    /// default float (bits 0-1) and int (bits 2-3) precision at its
+    /// declaration, as [`Precision`] numbers.
     decls: &'a [u8],
 }
 
@@ -154,6 +156,29 @@ impl<'a> Precs<'a> {
             base = m.ty.base;
         }
         class
+    }
+
+    /// The precision qualifier of the top-level variable `path` names
+    /// (the reflection's spelling, as [`Precs::global_path`] reads it):
+    /// Mesa's `ir_variable::data.precision`, which `select_gles_precision`
+    /// gives a declaration (ast_to_hir.cpp:4222-4225, :2764-2800): the
+    /// qualifier written, else the default in force for the type, else
+    /// none. A struct has none, also for a path into its members: the
+    /// qualifier is the variable's, not a member's.
+    /// [`GlslPrecision::None`] when no declaration has the name.
+    pub fn global_word(&self, ast: &Ast<'a>, path: &str) -> GlslPrecision {
+        let root = path.split(['.', '[']).next().unwrap_or(path);
+        let Some(id) =
+            ast.top.iter().copied().find(|&d| matches!(*ast.decl(d), Decl::Var { name, .. } if name == root))
+        else {
+            return GlslPrecision::None;
+        };
+        match precision_of((self.decls.get(id.0 as usize).copied().unwrap_or(0) >> 2) & 3) {
+            Precision::Default => GlslPrecision::None,
+            Precision::High => GlslPrecision::High,
+            Precision::Medium => GlslPrecision::Medium,
+            Precision::Low => GlslPrecision::Low,
+        }
     }
 
     /// A struct's member and the defaults in force where the struct was
@@ -519,7 +544,7 @@ impl<'x, 'a> Scan<'x, 'a> {
                 let p = resolved(ty.precision, ty.base, &self.defaults);
                 let class = handle(ty.base, p);
                 if let Some(d) = self.decls.get_mut(id.0 as usize) {
-                    *d = bits_of(class);
+                    *d = bits_of(class) | (precision_bits(p) << 2);
                 }
                 let folds = storage == StorageQualifier::Const && init.is_some_and(|e| self.folds(e));
                 let medium_sampler = ty.base.is_sampler() && matches!(p, Precision::Low | Precision::Medium);

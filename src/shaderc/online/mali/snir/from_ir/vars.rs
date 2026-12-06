@@ -48,9 +48,8 @@ pub(super) fn float_type(gl_type: u16) -> Option<(u8, u8, u8)> {
     })
 }
 
-/// `glsl_precision` of a declaration: 1 highp, 2 mediump.
+/// `glsl_precision` of a declaration: 1 highp.
 const HIGHP: u8 = 1;
-const MEDIUMP: u8 = 2;
 
 /// `gl_vert_attrib` and `gl_varying_slot` / `gl_frag_result` numbers
 /// (shader_enums.h) the variables carry; nothing here prints them.
@@ -182,7 +181,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                         IoSlot::Attrib(l) => VERT_ATTRIB_GENERIC0 + i32::from(l),
                         _ => self.varying_location(k)?,
                     };
-                    self.inputs[k] = self.var(mode::SHADER_IN, comps, 1, 0, HIGHP, location, d.name)?;
+                    self.inputs[k] =
+                        self.var(mode::SHADER_IN, comps, 1, 0, super::io_precision::of(&d)?, location, d.name)?;
                 }
                 let deref = self.b.deref_var(self.inputs[k])?;
                 let def = self.load_deref(deref, comps)?;
@@ -212,17 +212,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(shape("an array output varying"));
         }
         if self.outputs[k].is_none() {
-            /* the built-ins' precisions: builtin_variables.cpp:1371
-             * (gl_FragColor mediump), :1576 (gl_Position highp),
-             * :1587-1591 (gl_PointSize mediump in ES 1.00) */
-            let (location, precision) = match d.kind {
-                IoKind::Position => (VARYING_SLOT_POS, HIGHP),
-                IoKind::PointSize => (VARYING_SLOT_PSIZ, MEDIUMP),
-                IoKind::Colour if d.name == "gl_FragColor" => (FRAG_RESULT_COLOR, MEDIUMP),
-                IoKind::Varying => (self.varying_location(k)?, HIGHP),
+            let location = match d.kind {
+                IoKind::Position => VARYING_SLOT_POS,
+                IoKind::PointSize => VARYING_SLOT_PSIZ,
+                IoKind::Colour if d.name == "gl_FragColor" => FRAG_RESULT_COLOR,
+                IoKind::Varying => self.varying_location(k)?,
                 _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
             };
-            self.outputs[k] = self.var(mode::SHADER_OUT, comps, 1, 0, precision, location, d.name)?;
+            self.outputs[k] =
+                self.var(mode::SHADER_OUT, comps, 1, 0, super::io_precision::of(&d)?, location, d.name)?;
         }
         Ok(self.outputs[k])
     }

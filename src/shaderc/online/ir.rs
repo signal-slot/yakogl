@@ -779,6 +779,27 @@ pub struct IoDecl<'a> {
     /// precision (a bare read of a mediump varying records High, so the
     /// read alone does not say it); [`Prec::None`] in a hand-built module.
     pub prec: Prec,
+    /// The precision qualifier the declaration has, lowp kept apart from
+    /// mediump: what Mesa's NIR prints on the variable. Only the Mali's
+    /// shader NIR reads it; [`GlslPrecision::None`] in a hand-built module.
+    pub precision: GlslPrecision,
+}
+
+/// The precision qualifier of a declaration, as Mesa 26.2.1 keeps it on
+/// the variable (`enum glsl_precision`, glsl_types.h:284-289; `ir_variable::data.
+/// precision`, which glsl_to_nir.cpp:468 copies to the `nir_variable`):
+/// the one written, else the default in force for the type
+/// (`select_gles_precision`, ast_to_hir.cpp:2764-2800, called at :4222-4225),
+/// else none (a bool, a struct). The built-ins have their own
+/// (builtin_variables.cpp). The numbers are Mesa's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(u8)]
+pub enum GlslPrecision {
+    #[default]
+    None = 0,
+    High = 1,
+    Medium = 2,
+    Low = 3,
 }
 
 impl IoDecl<'_> {
@@ -1559,6 +1580,7 @@ mod tests {
             gl_type: 0,
             invariant: Invariance::No,
             prec: Prec::None,
+            precision: GlslPrecision::None,
         }];
         let m = Module { inputs: &flat, ..Module::empty(SHC_STAGE_FRAGMENT) };
         assert!(!m.needs_w_iterator(), "flat inputs alone need no w iterator");
@@ -1572,6 +1594,7 @@ mod tests {
             gl_type: 0,
             invariant: Invariance::No,
             prec: Prec::None,
+            precision: GlslPrecision::None,
         }];
         let m = Module { inputs: &smooth, ..Module::empty(SHC_STAGE_FRAGMENT) };
         assert!(m.needs_w_iterator(), "one perspective input is enough");
