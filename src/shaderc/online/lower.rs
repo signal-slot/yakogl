@@ -3677,7 +3677,13 @@ impl<'a> Lower<'_, 'a> {
                 }
                 let a = self.operand_at(t, w, out)?;
                 let b = self.operand_at(f, w, out)?;
-                self.alu(ir::AluOp::Bcsel, [c, a, b], out)
+                /* its width to `lanes` alone, for the Mali shader NIR's
+                 * temporary of it (`comps` stays what the back ends read) */
+                let v = self.alu_l(ir::AluOp::Bcsel, [c, a, b], w, out)?;
+                if matches!(self.instrs.as_slice().get(v.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _))) {
+                    self.set_origin(v.val, ir::Origin::Select);
+                }
+                Ok(v)
             }
             /* Section 5.9: "The sequence ( , ) operator ... returns the type
              * and value of the right-most expression in a comma separated

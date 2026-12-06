@@ -112,6 +112,7 @@ pub(super) fn grafts(
     calls: &[Call],
     steps: &[Step],
     conds: &[u8],
+    selects: &[u32],
 ) -> Result<(), PassError> {
     let nodes = steps;
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
@@ -163,6 +164,10 @@ pub(super) fn grafts(
         while k < n {
             let v = tree[k];
             k += 1;
+            /* a select's operands are in its branches (cf.rs) */
+            if selects.contains(&v.0) {
+                continue;
+            }
             if let Some(&Op::Alu(a, srcs)) = m.def(v) {
                 for x in &srcs[..a.arity()] {
                     if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
@@ -312,6 +317,7 @@ pub(super) fn defer_rhs(
     chain: &mut [Chain],
     holder: &mut [(u32, u32)],
     steps: &[Step],
+    selects: &[u32],
 ) -> Result<(), PassError> {
     let nodes = steps;
     let at = |id: u32| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x == id)).unwrap_or(usize::MAX);
@@ -361,6 +367,11 @@ pub(super) fn defer_rhs(
         }
         let mut k = 0;
         while k < n {
+            /* a select's operands are in its branches (cf.rs) */
+            if selects.contains(&tree[k].0) {
+                k += 1;
+                continue;
+            }
             if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
                 for (o, x) in srcs[..a.arity()].iter().enumerate() {
                     if graft_read(chain, x.val) && !reads[..nr].contains(&x.val) {

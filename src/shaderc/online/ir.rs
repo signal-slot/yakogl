@@ -953,6 +953,11 @@ pub enum Origin {
     /// reads the temporary (`do_assignment`, Mesa 26.2.1 ast_to_hir.cpp
     /// :1074-1093); the IR reads the variable again.
     AssignValue,
+    /// This `Bcsel` is the source's `c ? a : b` with no side effect in
+    /// either operand. GLSL makes it an `if` that stores the chosen operand
+    /// in `conditional_tmp` (Mesa 26.2.1 ast_to_hir.cpp:1985-2010), each
+    /// operand evaluated in its branch; the IR evaluates both and selects.
+    Select,
 }
 
 /// The right-hand side of a matrix assignment ([`Origin::Column`]), as the

@@ -166,6 +166,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     fn alu(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
         let m = self.m;
+        /* a `?:`, `&&` or `||` GLSL makes an if of: its temporary (cf.rs) */
+        if let Some(d) = self.select_read(v)? {
+            return Ok(d);
+        }
         /* the operation GLSL had (the origin table): `a - b` and `a / b`
          * read `b` itself, not the front end's `fneg` or `frcp` of it */
         let mut s = s;
