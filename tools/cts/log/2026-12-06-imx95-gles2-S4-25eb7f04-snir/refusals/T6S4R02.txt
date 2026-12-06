@@ -1,0 +1,1985 @@
+# T6S4R02's console from its first Zephyr line, made by tools/cts/imx95-uart-slice.py: a "Test case '<case>'.." line stands in front of each case's lines
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_fragment'..
+*** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+verdin_imx95: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+vi95_deqp: build v0.1.0-6172-g25eb7f044c
+deqp: case filter 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.*,dEQP-GLES2.functional.shaders.constant_expressions.complex_types.*,dEQP-GLES2.functional.shaders.constant_expressions.operators.*,dEQP-GLES2.functional.shaders.constant_expressions.trivial.*,dEQP-GLES2.functional.shaders.constants.*,dEQP-GLES2.functional.shaders.conversions.matrix_combine.*,dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.*,dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.*,dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.*,dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.*'
+Writing test log into deqp.qpa
+dEQP Core 93bca01861b0e3ef3c387027a9791e6d065f900c (0x93bca018) starting..
+  target implementation = 'YakoGL-Zephyr'
+verdin_imx95: GPU on over SCMI: level 2 (800000 kHz), gate 800000000 Hz; timer 24000000 Hz
+osal(mali): ready: gpu_id 0xac740001, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 74336 KiB at 0x4000000000 (8800 KiB of it the board window), csg ack 27 us
+mali: gpu_id 0xac740001 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+mali arena 'context': high-water 832 of 4096 bytes
+mali shaderc table 'IR values': high-water 2 of 4608
+mali shaderc table 'NIR instructions': high-water 23 of 1536
+mali shaderc table 'BIR instructions': high-water 57 of 1536
+mali shaderc table 'BIR values': high-water 33 of 1536
+mali shaderc table 'FAU words': high-water 11 of 128
+mali shaderc table 'immediates': high-water 5 of 64
+mali shaderc table 'uniform rows': high-water 1 of 256
+mali shaderc table 'fragment pair nodes': high-water 2 of 255
+mali: clear program built: 256 + 128 bytes of code
+mali: colour preload program built: 128 bytes of code
+mali: depth preload program built: 128 bytes of code
+mali: stencil preload program built: 128 bytes of code
+mali: depth/stencil preload program built: 128 bytes of code
+mali: per-sample colour preload program built: 128 bytes of code
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_fragment'..
+mali shaderc table 'IR values': high-water 27 of 4608
+mali shaderc table 'locals': high-water 5 of 512
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and 
+mali arena 'desc': high-water 288 of 1048576 bytes
+mali arena 'cs': high-water 104 of 393216 bytes
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_vertex'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and ab
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_fragment'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_fragment'..
+mali shaderc table 'IR values': high-water 29 of 4608
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and 
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_vertex'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and ab
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_fragment'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_fragment'..
+mali shaderc table 'IR values': high-water 31 of 4608
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and 
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_vertex'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and ab
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.all_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_fragment'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_fragment'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and 
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_vertex'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and ab
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_fragment'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_fragment'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and 
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_vertex'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and ab
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_fragment'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_fragment'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and 
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_vertex'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and ab
+deqp: Fail dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.any_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_fragment'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_fragment'..
+mali arena 'desc': high-water 1072 of 1048576 bytes
+mali arena 'data': high-water 76 of 262144 bytes
+mali arena 'code': high-water 384 of 131072 bytes
+mali arena 'spds': high-water 64 of 32768 bytes
+mali arena 'cs': high-water 424 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.equal_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThanEqual_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.greaterThan_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThanEqual_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.lessThan_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.notEqual_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.builtin_functions.vector_relational.not_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.array_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.array_fragment'..
+mali shaderc table 'NIR instructions': high-water 26 of 1536
+mali shaderc table 'IR values': high-water 33 of 4608
+mali shaderc table 'locals': high-water 6 of 512
+mali arena 'desc': high-water 1136 of 1048576 bytes
+mali arena 'data': high-water 92 of 262144 bytes
+mali arena 'code': high-water 512 of 131072 bytes
+mali arena 'spds': high-water 96 of 32768 bytes
+mali arena 'cs': high-water 432 of 393216 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.array_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.array_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.array_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.array_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_builtin_funcs_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_builtin_funcs_fragment'..
+mali shaderc table 'IR values': high-water 73 of 4608
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_builtin_funcs_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_builtin_funcs_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_builtin_funcs_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_builtin_funcs_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_struct_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_struct_fragment'..
+mali shaderc table 'locals': high-water 22 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_struct_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_struct_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_struct_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.nested_struct_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.struct_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.struct_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.struct_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.struct_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.complex_types.struct_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.complex_types.struct_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.compare_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.compare_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.compare_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.compare_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.compare_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.compare_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.logical_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.logical_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.logical_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.logical_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.logical_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.logical_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_float_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_float_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_int_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_int_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_int_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_int_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_ivec_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_ivec_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_ivec_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_ivec_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_ivec_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_ivec_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_mat_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_mat_fragment'..
+mali shaderc table 'IR values': high-water 116 of 4608
+mali shaderc table 'locals': high-water 31 of 512
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_mat_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_mat_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_mat_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_mat_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_vec_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_vec_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_vec_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_vec_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.math_vec_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.math_vec_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.selection_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.selection_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.selection_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.selection_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.operators.selection_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.operators.selection_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.bool_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.bool_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.bool_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.bool_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.cast_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.cast_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.cast_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.cast_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.cast_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.cast_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.float_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.float_vertex
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.int_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.int_fragment
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.int_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constant_expressions.trivial.int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constant_expressions.trivial.int_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_0_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_0_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.bool_0_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_0_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_0_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.bool_0_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_1_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_1_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.bool_1_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_1_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.bool_1_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.bool_1_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_uniform_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_uniform_fragment'..
+glCompileShader(5): 0:9: 'theConstant' : a const needs a constant expression to initialize it [fragment stage, 346 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_uniform_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_uniform_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_uniform_vertex'..
+glCompileShader(3): 0:8: 'theConstant' : a const needs a constant expression to initialize it [vertex stage, 230 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_uniform_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_user_func_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_user_func_fragment'..
+glCompileShader(5): 0:12: 'theConstant' : a const needs a constant expression to initialize it [fragment stage, 352 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_user_func_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_user_func_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_user_func_vertex'..
+glCompileShader(3): 0:11: 'theConstant' : a const needs a constant expression to initialize it [vertex stage, 236 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_user_func_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_1_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_1_fragment'..
+glCompileShader(5): 0:9: 'theConstant' : a const needs a constant expression to initialize it [fragment stage, 353 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_1_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_1_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_1_vertex'..
+glCompileShader(3): 0:8: 'theConstant' : a const needs a constant expression to initialize it [vertex stage, 237 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_1_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_2_fragment'..
+glCompileShader(5): 0:10: 'theConstant' : a const needs a constant expression to initialize it [fragment stage, 380 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_2_vertex'..
+glCompileShader(3): 0:9: 'theConstant' : a const needs a constant expression to initialize it [vertex stage, 264 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_variable_2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_varying'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assign_varying'..
+glCompileShader(3): 0:0: 'vec' : no function of this name is declared [vertex stage, 133 bytes]
+glCompileShader(5): 0:9: 'theConstant' : a const needs a constant expression to initialize it [fragment stage, 346 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assign_varying
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_1_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_1_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_1_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_1_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_1_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_1_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_assignment_4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_assignment_4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_int_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_int_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_int_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_int_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_from_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_from_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_function_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_function_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_function_fragment
+# extra case (not in the mustpass list): dEQP-GLES2.functional.shaders.constants.const_float_function_gotcha_fragment
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_function_gotcha_fragment'..
+glCompileShader(5): 0:8: 'theConstant2' : a const needs a constant expression to initialize it [fragment stage, 427 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_function_gotcha_fragment
+# extra case (not in the mustpass list): dEQP-GLES2.functional.shaders.constants.const_float_function_gotcha_vertex
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_function_gotcha_vertex'..
+glCompileShader(3): 0:7: 'theConstant2' : a const needs a constant expression to initialize it [vertex stage, 311 bytes]
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_function_gotcha_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_function_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_function_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_function_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_global_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_global_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_global_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_global_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_global_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_global_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_main_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_main_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_main_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_main_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_main_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_main_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_operations_with_const_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_operations_with_const_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_operations_with_const_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_operations_with_const_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_operations_with_const_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_operations_with_const_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_1_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_1_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_1_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_1_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_1_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_1_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_shawdowing_4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.const_float_scope_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.const_float_scope_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_0_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_0_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_0_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_0_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_0_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_0_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_1_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_1_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_1_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_1_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_1_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_1_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_4_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_5_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_5_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_5_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_5_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_5_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_5_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_6_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_6_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_6_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_6_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_6_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_6_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_7_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_7_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_7_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_7_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_7_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_7_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_8_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_8_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_8_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_8_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_8_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_8_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_input_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_input_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_input_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_input_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_input_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_input_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.float_uniform_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_uniform_fragment'..
+mali shaderc table 'uniform rows': high-water 2 of 256
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_uniform_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.float_uniform_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.float_uniform_vertex'..
+mali shaderc table 'NIR instructions': high-water 27 of 1536
+mali shaderc table 'FAU words': high-water 12 of 128
+deqp: Pass dEQP-GLES2.functional.shaders.constants.float_uniform_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.int_0_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_0_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_0_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.int_0_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_0_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_0_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.int_1_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_1_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_1_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.int_1_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_1_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_1_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.int_2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_2_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.int_2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_2_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.int_3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_3_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.int_3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_3_vertex
+Test case 'dEQP-GLES2.functional.shaders.constants.int_4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_4_fragment
+Test case 'dEQP-GLES2.functional.shaders.constants.int_4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.constants.int_4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.constants.int_4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bool_bool_bool_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bool_bool_bool_to_mat2_fragment'..
+mali shaderc table 'NIR instructions': high-water 35 of 1536
+mali shaderc table 'NIR instructions': high-water 40 of 1536
+mali arena 'desc': high-water 1328 of 1048576 bytes
+mali arena 'data': high-water 140 of 262144 bytes
+mali arena 'code': high-water 768 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bool_bool_bool_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bool_bool_bool_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bool_bool_bool_to_mat2_vertex'..
+mali shaderc table 'NIR instructions': high-water 43 of 1536
+mali shaderc table 'BIR values': high-water 35 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bool_bool_bool_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bvec2_int_vec4_bool_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bvec2_int_vec4_bool_to_mat3_fragment'..
+mali shaderc table 'NIR instructions': high-water 46 of 1536
+mali shaderc table 'BIR instructions': high-water 107 of 1536
+mali shaderc table 'BIR values': high-water 53 of 1536
+mali shaderc table 'FAU words': high-water 16 of 128
+mali shaderc table 'immediates': high-water 8 of 64
+mali shaderc table 'NIR instructions': high-water 65 of 1536
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 595
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bvec2_int_vec4_bool_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bvec2_int_vec4_bool_to_mat3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bvec2_int_vec4_bool_to_mat3_vertex'..
+mali shaderc table 'BIR instructions': high-water 112 of 1536
+mali shaderc table 'BIR values': high-water 62 of 1536
+mali shaderc table 'uniform rows': high-water 3 of 256
+mali arena 'desc': high-water 1456 of 1048576 bytes
+mali arena 'data': high-water 220 of 262144 bytes
+mali arena 'code': high-water 1024 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_bvec2_int_vec4_bool_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_bool_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_bool_to_mat2_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 5
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_bool_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_bool_to_mat2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_bool_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_bool_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_fragment'..
+mali shaderc table 'NIR instructions': high-water 67 of 1536
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 643
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_vertex'..
+mali shaderc table 'BIR instructions': high-water 114 of 1536
+mali shaderc table 'BIR values': high-water 64 of 1536
+mali arena 'desc': high-water 1584 of 1048576 bytes
+mali arena 'code': high-water 1152 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_int_vec2_bool_bvec2_float_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_ivec2_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_ivec2_to_mat2_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 4
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_ivec2_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_ivec2_to_mat2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_ivec2_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bool_float_ivec2_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec2_bvec2_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec2_bvec2_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec2_bvec2_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec2_bvec2_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec2_bvec2_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec2_bvec2_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec3_float_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec3_float_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec3_float_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec3_float_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec3_float_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec3_float_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec4_bvec4_bvec4_bvec4_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec4_bvec4_bvec4_bvec4_to_mat4_fragment'..
+mali shaderc table 'BIR instructions': high-water 183 of 1536
+mali shaderc table 'BIR values': high-water 87 of 1536
+mali shaderc table 'FAU words': high-water 23 of 128
+mali shaderc table 'immediates': high-water 15 of 64
+mali shaderc table 'NIR instructions': high-water 132 of 1536
+mali shaderc table 'BIR values': high-water 88 of 1536
+mali arena 'data': high-water 332 of 262144 bytes
+mali arena 'code': high-water 1408 of 131072 bytes
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec4_bvec4_bvec4_bvec4_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec4_bvec4_bvec4_bvec4_to_mat4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec4_bvec4_bvec4_bvec4_to_mat4_vertex'..
+mali shaderc table 'BIR instructions': high-water 199 of 1536
+mali shaderc table 'BIR values': high-water 119 of 1536
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.bvec4_bvec4_bvec4_bvec4_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_bvec4_ivec2_bool_bool_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_bvec4_ivec2_bool_bool_to_mat3_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 5
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_bvec4_ivec2_bool_bool_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_bvec4_ivec2_bool_bool_to_mat3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_bvec4_ivec2_bool_bool_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_bvec4_ivec2_bool_bool_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_float_float_float_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_float_float_float_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_float_float_float_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_float_float_float_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_float_float_float_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_float_float_float_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_ivec3_bvec3_vec4_ivec2_float_vec2_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_ivec3_bvec3_vec4_ivec2_float_vec2_to_mat4_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 650
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_ivec3_bvec3_vec4_ivec2_float_vec2_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_ivec3_bvec3_vec4_ivec2_float_vec2_to_mat4_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_ivec3_bvec3_vec4_ivec2_float_vec2_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.float_ivec3_bvec3_vec4_ivec2_float_vec2_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_int_int_int_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_int_int_int_to_mat2_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 5
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_int_int_int_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_int_int_int_to_mat2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_int_int_int_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_int_int_int_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_ivec2_int_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_ivec2_int_to_mat2_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 5
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_ivec2_int_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_ivec2_int_to_mat2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_ivec2_int_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.int_ivec2_int_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec3_ivec3_ivec3_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec3_ivec3_ivec3_to_mat3_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 5
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec3_ivec3_ivec3_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec3_ivec3_ivec3_to_mat3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec3_ivec3_ivec3_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec3_ivec3_ivec3_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec4_ivec4_ivec4_ivec4_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec4_ivec4_ivec4_ivec4_to_mat4_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 6
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec4_ivec4_ivec4_ivec4_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec4_ivec4_ivec4_ivec4_to_mat4_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec4_ivec4_ivec4_ivec4_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.ivec4_ivec4_ivec4_ivec4_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_bvec2_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_bvec2_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_bvec2_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_bvec2_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_bvec2_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_bvec2_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_float_float_int_bool_bool_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_float_float_int_bool_bool_to_mat3_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 6
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_float_float_int_bool_bool_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_float_float_int_bool_bool_to_mat3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_float_float_int_bool_bool_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_float_float_int_bool_bool_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_to_mat2_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 4
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_to_mat2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_ivec2_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_vec2_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_vec2_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_vec2_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_vec2_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_vec2_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec2_vec2_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_float_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_float_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_float_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_float_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_float_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_float_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec3_vec3_vec3_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec4_vec4_vec4_vec4_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec4_vec4_vec4_vec4_to_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec4_vec4_vec4_vec4_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec4_vec4_vec4_vec4_to_mat4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec4_vec4_vec4_vec4_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_combine.vec4_vec4_vec4_vec4_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat2_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat3_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.matrix_to_matrix.mat4_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.bool_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.float_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat2_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 4
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat3_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 4
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat4_fragment'..
+glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) [fragment stage, 4
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat4_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to compile.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_matrix.int_to_mat4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_bool_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_float_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_float_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_int_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_int_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_int_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.bool_to_int_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_bool_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_bool_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_bool_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_bool_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_float_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_float_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_int_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_int_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_int_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.float_to_int_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_bool_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_bool_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_bool_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_bool_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_bool_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_bool_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_float_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_float_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_float_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_float_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_float_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_float_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_int_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_int_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_int_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_int_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_int_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_scalar.int_to_int_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.bool_to_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.float_to_vec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_bvec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec2_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec2_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec3_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec3_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec4_fragment'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec4_vertex'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_ivec4_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec2_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec2_fragment'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or fl
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec2_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec2_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec2_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec2_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec3_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec3_fragment'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or fl
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec3_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec3_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec3_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec3_vertex
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec4_fragment'..
+  Pass (Pass)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec4_fragment'..
+glLinkProgram(2): link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or fl
+deqp: Fail dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec4_fragment
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec4_vertex'..
+  Fail (expected shaders to compile and link properly, but failed to link.)
+
+Test case 'dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec4_vertex'..
+deqp: Pass dEQP-GLES2.functional.shaders.conversions.scalar_to_vector.int_to_vec4_vertex
+  Pass (Pass)
+
+DONE!
+
+Test run totals:
+  Passed:        337/367 (91.8%)
+  Failed:        30/367 (8.2%)
+  Not supported: 0/367 (0.0%)
+  Warnings:      0/367 (0.0%)
+  Waived:        0/367 (0.0%)
+deqp: done: 337 passed, 30 failed, 0 not supported, 0 warnings, complete=1
+deqp: summary: 367 cases begun, 367 with a result, 0 without
+osal(mali): kicks 1073, completed 1073; pages 947 (high-water 1017) of 18584; frees held 0, refused 0; stopped by sched refusal 0 (0x0)
+osal(mali): restarts 0 (last by sched refusal 0, 0x0); tiler OOMs 0 grown, 0 with no chunk; heap 5 of 5 chunk(s); group running, memory not kept; CS stops refused 0
+deqp: FAILED (rc=-1)
+shaderc: keep high-water 17216 of 1048576 bytes (4800 held now)
+yakogl: draws refused 0
+deqp: FAIL rc=-1
+yk-record: 594b0201 00000002 00000000 00000000
+board: holding 0 s, then the reset
+verdin_imx95: board: run over: PSCI SYSTEM_RESET at 23328 ms
+�

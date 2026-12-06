@@ -1,0 +1,13 @@
+row	label	cases	status	seconds	kmsg	resets	ssh_after	boot_same	exit_line
+13	T6S1R13	36	done	3	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 3097 ms first_refused=-
+14	T6S1R14	112	done	17	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 16655 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture look-u
+15	T6S1R15	74	done	15	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 15042 ms first_refused=-
+16	T6S1R16	192	done	39	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 38645 ms first_refused=-
+17	T6S1R17	90	done	28	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 28338 ms first_refused=-
+18	T6S1R18	15	done	4	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 4439 ms first_refused=-
+19	T6S1R19	343	done	26	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 25932 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor l
+20	T6S1R20	336	done	28	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 28117 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor l
+21	T6S1R21	294	done	21	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 20749 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor l
+22	T6S1R22	294	done	23	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 23181 ms first_refused=link error: the vertex shader for the program's fragment shader: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor l
+23	T6S1R23	203	done	43	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 42818 ms first_refused=-
+24	T6S1R24	374	done	46	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 46011 ms first_refused=-
