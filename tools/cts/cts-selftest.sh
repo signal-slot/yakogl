@@ -1299,6 +1299,27 @@ else
     printf '%s\n' "$oci_out" | tail -8 | sed 's/^/        | /'
 fi
 
+# 75, 76: glmark2-ms-selftest.sh (glmark2-ms.py on AM62P, Pi 4 and X2 console
+# excerpts) and common-tally-selftest.sh (common-tally.py; it builds
+# yakogl-tools, so it needs YAKOGL_TOOLS or cargo on the path), by exit status.
+echo
+echo "== 75. glmark2-ms-selftest.sh"
+if gms_out=$(bash "$HERE/glmark2-ms-selftest.sh" 2>&1); then
+    ok "glmark2-ms-selftest.sh: glmark2-ms.py on the board console excerpts"
+else
+    bad "glmark2-ms-selftest.sh failed"
+    printf '%s\n' "$gms_out" | tail -8 | sed 's/^/        | /'
+fi
+
+echo
+echo "== 76. common-tally-selftest.sh"
+if ct_out=$(bash "$HERE/common-tally-selftest.sh" 2>&1); then
+    ok "common-tally-selftest.sh: common-tally.py on its fixtures"
+else
+    bad "common-tally-selftest.sh failed"
+    printf '%s\n' "$ct_out" | tail -8 | sed 's/^/        | /'
+fi
+
 if [ "$fail" -eq 0 ]; then
     echo "== all checks passed"
 else
