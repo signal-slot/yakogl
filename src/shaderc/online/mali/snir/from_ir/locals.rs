@@ -909,7 +909,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// `nir_build_deref_array_imm` (nir_builder.h): the index a
     /// `load_const` of the deref's bit size, then the `deref_array`.
-    fn array_imm(&mut self, parent: DefId, j: u8) -> Result<DefId, PassError> {
+    pub(super) fn array_imm(&mut self, parent: DefId, j: u8) -> Result<DefId, PassError> {
         let k = self.b.load_const(32, &[u64::from(j)])?;
         let i = self.b.sh.deref_array_create(parent, k)?;
         self.b.insert(i)?;
