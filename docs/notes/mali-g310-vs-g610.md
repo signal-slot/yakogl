@@ -660,6 +660,28 @@ differ, 0 skipped); `verdicts.txt` and `counts.tsv` are that rerun.
 Data: `tools/mali/g310_equiv4/verdicts.txt`, `counts.tsv` and `run.sh` (the
 rerun; needs `CONNECTED_DEPS_DIR`).
 
+## Fifth extension: fcf2c, fcr4, ar4dyn, fr6u, tc5, vlx, irx, vrinflow and intval uniapi
+
+Plan #387 items `g310-equiv-5a` and `g310-equiv-5`, tip `918e1a027`. Same
+method: `tools/mali/g310_check.sh` on Mesa 26.2.1's unmodified drm-shim, over
+explicit glob lists (not `--since`: references merged in parallel fall
+before the merge commit of the earlier run).
+
+| Run | Prefixes (`deqp_<prefix>_*`) | Compared | Equal | Differ | Skipped |
+| --- | --- | --- | --- | --- | --- |
+| `g310_equiv5a` | fcf2c, fcr4, ar4dyn, fr6u, tc5, vlx, irx | 71 | 71 | 0 | 0 |
+| `g310_equiv5` | vrinflow (10), intval_uniapi (6: the four new `texmixed`, `mixvec`, `mixm16`, `mixm16odd` and two older `bool_*`) | 16 | 16 | 0 | 0 |
+| **Total** | | **87** | **87** | **0** | **0** |
+
+`87 identical, 0 differ, 0 skipped` (71 + 16). Every reference is equal; no
+difference needs explaining. Covered: every Mali reference in
+`tools/mali/testdata` up to `918e1a027` that an earlier extension or these two
+runs name; not covered: references merged later.
+
+Data: `tools/mali/g310_equiv5a/` and `tools/mali/g310_equiv5/` (`run.sh` and
+`verdicts.txt` each; needs `CONNECTED_DEPS_DIR`; `g310_equiv5` takes about 3
+minutes with the shim built).
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was

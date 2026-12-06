@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+IDENTICAL deqp_intval_uniapi_bool_initial_vs
+IDENTICAL deqp_intval_uniapi_bool_vs
+IDENTICAL deqp_intval_uniapi_mixm16
+IDENTICAL deqp_intval_uniapi_mixm16odd
+IDENTICAL deqp_intval_uniapi_mixvec
+IDENTICAL deqp_intval_uniapi_texmixed
+IDENTICAL deqp_vrinflow_basic18
+IDENTICAL deqp_vrinflow_basic30
+IDENTICAL deqp_vrinflow_cmp0
+IDENTICAL deqp_vrinflow_cond75
+IDENTICAL deqp_vrinflow_refract_vec2
+IDENTICAL deqp_vrinflow_refract_vec3
+IDENTICAL deqp_vrinflow_sconv0
+IDENTICAL deqp_vrinflow_step_vec2
+IDENTICAL deqp_vrinflow_step_vec3
+IDENTICAL deqp_vrinflow_swz27
+16 identical, 0 differ, 0 skipped
