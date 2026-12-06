@@ -16,6 +16,8 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_sampler_slots
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test gc_es2ctx_sampler_slots
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,report-es2
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online"))]
 

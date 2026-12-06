@@ -23,6 +23,10 @@
 //!
 //! The context is the smallest OSAL and back end that make one, as in
 //! tests/es3_tf_lifetime.rs. Nothing is drawn.
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,report-es2
+//! gate: test host-test,gpu-powervr,shaderc-online,report-es2
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(feature = "host-test")]
 
