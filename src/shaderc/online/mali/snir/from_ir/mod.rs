@@ -374,6 +374,7 @@ pub fn translate<'r, 'a>(
     mat_ctor::global_constants(m, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list, steps, conds, selects)?;
+    reassoc::integer_trees(m, uses, chain, k)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
      * instructions as do_algebraic leaves them */
     let swapped;
