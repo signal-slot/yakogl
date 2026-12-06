@@ -457,7 +457,7 @@ impl Machine<'_, '_, '_> {
                         self.range(else_)
                     }
                 }
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     let mut k = 0;
                     let bound = if self.oracle { MAX_ITERATIONS } else { MAX_ITERATIONS_CAPTURE };
                     loop {

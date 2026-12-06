@@ -41,7 +41,7 @@ fn must_not_speculate(m: &ir::Module<'_>, r: ir::Range) -> bool {
             matches!(m.instr(*id), Some(ir::Op::Tex { .. } | ir::Op::Discard))
         }
         ir::Node::If { then_, else_, .. } => must_not_speculate(m, *then_) || must_not_speculate(m, *else_),
-        ir::Node::Loop { body } => must_not_speculate(m, *body),
+        ir::Node::Loop { body, .. } => must_not_speculate(m, *body),
         _ => false,
     })
 }

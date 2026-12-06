@@ -401,8 +401,8 @@ python3 -I tools/mali/pan_ref_diff.py extract <out>/deqp_constop_<name>.trace --
     > tools/mali/testdata/deqp_constop_<name>.expect.json
 ```
 
-`matrix_preinc_mediump_mat3_fs` adds `--mat-columns`, because dEQP enables every column
-of `a_mat3`. `$SHIM` is the `drm_shim_ref.sh build` layout (`inst/`). It is
+`matrix_preinc_mediump_mat3_fs` was drawn with `--mat-columns`, because dEQP enables every
+column of `a_mat3`; gl_ref.py does that itself since #25295 (no option). `$SHIM` is the `drm_shim_ref.sh build` layout (`inst/`). It is
 configured with that script's meson options in a second build directory of the
 `build_pan_shc.sh` tree (`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`, extracted
 from the tarball that `third_party/mesa-26.2.1/UPSTREAM` checks). This build

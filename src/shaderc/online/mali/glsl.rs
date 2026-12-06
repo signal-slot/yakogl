@@ -65,7 +65,8 @@
 use super::{Defect, MaliError};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
-    AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Prec, Range, Src, ValueId, VarDecl, SWIZZLE_IDENTITY,
+    AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
+    SWIZZLE_IDENTITY,
 };
 use crate::shaderc::online::mesa_fold;
 use core::cell::Cell;
@@ -110,6 +111,10 @@ struct Tree<'m, 'a, 'f> {
     /// A uniform of this name is stored at 16 bits (nir.rs
     /// `fp16_uniform`'s test: mediump or lowp).
     fp16: &'f dyn Fn(&str) -> bool,
+    /// [`Tree::reassociate_constant`] folds the two constants it brings
+    /// together; false for the shader NIR's entry ([`passes_nir`]), whose
+    /// constant folding is NIR's own, at Mesa's time.
+    fold: bool,
 }
 
 /// A child of an expression record in [`dsw`]: an expression or a leaf.
@@ -149,6 +154,13 @@ pub(super) struct Shape<'s> {
     pub nodes: Option<(&'s [IrNode], Range)>,
     pub prec: &'s [Prec],
     pub local_prec: &'s [Prec],
+    /// The module keeps its origin table (ir.rs `Module::origin`, with
+    /// `origin_args` and `splat`): the shader NIR's entry
+    /// ([`passes_nir`]), whose rewrites take only `Plain` additions and
+    /// products ([`Tree::tree_op`]) and give them back as `Plain` ones,
+    /// and move an operand with its value, so a value's `Splat` stays its
+    /// own. [`passes`] gives the tables up.
+    pub keeps_origin: bool,
 }
 
 impl<'s> Shape<'s> {
@@ -172,6 +184,9 @@ impl<'s> Shape<'s> {
             lanes: self.lanes,
             prec: self.prec,
             local_prec: self.local_prec,
+            origin: if self.keeps_origin { m.origin } else { &[] },
+            origin_args: if self.keeps_origin { m.origin_args } else { &[] },
+            splat: if self.keeps_origin { m.splat } else { &[] },
             ..*m
         }
     }
@@ -187,9 +202,36 @@ pub(super) fn passes<'s>(
     fp16: &dyn Fn(&str) -> bool,
     scratch: &Arena<'s>,
 ) -> Result<Option<Rewritten<'s>>, MaliError> {
+    run(m, highp_fragment, fp16, scratch, true)
+}
+
+/// The entry of the shader NIR (docs/notes/mali-shader-nir.md, section
+/// 4.5): GLSL's two passes alone, as `do_common_optimization` runs them,
+/// and `reassociate_constant` without its fold. The NIR rules [`passes`]
+/// runs ahead of their time ([`ilt_trees`], `negneg`, the three rules on
+/// a negated constant, the compares of a sum) are left to the shader NIR's
+/// own `nir_opt_algebraic` and `nir_opt_constant_folding`.
+#[cfg(any(test, feature = "host-test"))]
+pub(super) fn passes_nir<'s>(
+    m: &Module<'_>,
+    highp_fragment: bool,
+    fp16: &dyn Fn(&str) -> bool,
+    scratch: &Arena<'s>,
+) -> Result<Option<Rewritten<'s>>, MaliError> {
+    run(m, highp_fragment, fp16, scratch, false)
+}
+
+/// [`passes`] (`walks`) or [`passes_nir`].
+fn run<'s>(
+    m: &Module<'_>,
+    highp_fragment: bool,
+    fp16: &dyn Fn(&str) -> bool,
+    scratch: &Arena<'s>,
+    walks: bool,
+) -> Result<Option<Rewritten<'s>>, MaliError> {
     let oom = |_| MaliError::OutOfScratch;
     let local_prec = scratch.alloc_copy(if m.has_prec() { m.local_prec } else { &[] }).map_err(oom)?;
-    let trees = ilt_trees(m, scratch)?;
+    let trees = if walks { ilt_trees(m, scratch)? } else { None };
     let shaped;
     let m = match trees {
         Some(t) => {
@@ -201,6 +243,9 @@ pub(super) fn passes<'s>(
                 lanes: &[],
                 prec: t.prec,
                 local_prec,
+                origin: &[],
+                origin_args: &[],
+                splat: &[],
                 ..*m
             };
             &shaped
@@ -219,7 +264,7 @@ pub(super) fn passes<'s>(
     /* the folds of the -0.0 compare rules ([`Tree::neg_zero_compares`]),
      * for a stage with a compare */
     let compares =
-        instrs.iter().any(|op| matches!(op, IrOp::Alu(AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, _)));
+        walks && instrs.iter().any(|op| matches!(op, IrOp::Alu(AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, _)));
     let folds = scratch.alloc_filled(if compares { n } else { 0 }, None).map_err(oom)?;
     let folds = Cell::from_mut(folds).as_slice_of_cells();
     let varying = scratch.alloc_filled(if compares { n + m.locals.len() } else { 0 }, false).map_err(oom)?;
@@ -227,16 +272,31 @@ pub(super) fn passes<'s>(
     for (i, p) in prec.iter_mut().enumerate() {
         *p = m.prec_of(ValueId(i as u32));
     }
-    let mut t =
-        Tree { m, instrs, comps, uses, locals, pos, changed: false, highp_fragment, folds, varying, prec, fp16 };
+    let mut t = Tree {
+        m,
+        instrs,
+        comps,
+        uses,
+        locals,
+        pos,
+        changed: false,
+        highp_fragment,
+        folds,
+        varying,
+        prec,
+        fp16,
+        fold: walks,
+    };
     t.count();
     t.rebalance()?;
     t.reassociate()?;
-    t.negneg();
-    t.neg_products()?;
-    t.neg_compares()?;
-    t.neg_zero_compares()?;
-    t.sum_compares();
+    if walks {
+        t.negneg();
+        t.neg_products()?;
+        t.neg_compares()?;
+        t.neg_zero_compares()?;
+        t.sum_compares();
+    }
     if !t.changed && trees.is_none() {
         return Ok(None);
     }
@@ -254,7 +314,8 @@ pub(super) fn passes<'s>(
         }
     }
     let nodes = trees.map(|t| (t.nodes, t.body));
-    Ok(Some((&*instrs, Shape { comps: &*comps, lanes: &*lanes, nodes, prec: &*prec, local_prec })))
+    let shape = Shape { comps: &*comps, lanes: &*lanes, nodes, prec: &*prec, local_prec, keeps_origin: !walks };
+    Ok(Some((&*instrs, shape)))
 }
 
 /// Locals `a` and `b` (`a < b`) are slots of one variable: the front end
@@ -370,7 +431,7 @@ fn same_block(nodes: &[IrNode], r: Range, a: usize, b: usize, depth: usize) -> b
             IrNode::If { then_, else_, .. } => {
                 same_block(nodes, then_, a, b, depth + 1) || same_block(nodes, else_, a, b, depth + 1)
             }
-            IrNode::Loop { body } => same_block(nodes, body, a, b, depth + 1),
+            IrNode::Loop { body, .. } => same_block(nodes, body, a, b, depth + 1),
             _ => false,
         })
 }
@@ -393,7 +454,7 @@ fn ascending(nodes: &[IrNode], r: Range, last: &mut Option<u32>, count: &mut usi
             IrNode::If { then_, else_, .. } => {
                 ascending(nodes, then_, last, count, depth + 1) && ascending(nodes, else_, last, count, depth + 1)
             }
-            IrNode::Loop { body } => ascending(nodes, body, last, count, depth + 1),
+            IrNode::Loop { body, .. } => ascending(nodes, body, last, count, depth + 1),
             _ => true,
         };
         if !ok {
@@ -612,7 +673,7 @@ fn find(m: &Module<'_>, uses: &[u16], pos: &[u32], r: Range, f: &mut Found<'_>, 
                 find(m, uses, pos, else_, f, depth + 1);
                 None
             }
-            IrNode::Loop { body } => {
+            IrNode::Loop { body, .. } => {
                 find(m, uses, pos, body, f, depth + 1);
                 None
             }
@@ -1001,7 +1062,7 @@ impl Renumber<'_> {
                     self.number(then_, map, next, depth + 1);
                     self.number(else_, map, next, depth + 1);
                 }
-                IrNode::Loop { body } => self.number(body, map, next, depth + 1),
+                IrNode::Loop { body, .. } => self.number(body, map, next, depth + 1),
                 _ => {}
             }
         }
@@ -1045,7 +1106,9 @@ impl Renumber<'_> {
                     let else_ = self.layout(else_, map, out, n, depth + 1)?;
                     IrNode::If { cond, then_, else_ }
                 }
-                IrNode::Loop { body } => IrNode::Loop { body: self.layout(body, map, out, n, depth + 1)? },
+                IrNode::Loop { body, do_while } => {
+                    IrNode::Loop { body: self.layout(body, map, out, n, depth + 1)?, do_while }
+                }
                 o => o,
             };
             out[q] = nd;
@@ -1156,8 +1219,20 @@ impl Tree<'_, '_, '_> {
 
     /// The operation of a tree node: `fadd` or `fmul`, not a subtraction
     /// (`a - b` is the front end's `fadd(a, fneg(b))`, GLSL's
-    /// `ir_binop_sub`, no reduction).
+    /// `ir_binop_sub`, no reduction). For the shader NIR's entry the
+    /// origin table says it (ir.rs `Origin`): only a `Plain` one is GLSL's
+    /// addition or product, not a subtraction, a division (`fmul(a,
+    /// frcp(b))`), a matrix product's term or a built-in's result; and
+    /// `a + (-b)` is an addition. The walks' entry keeps its reading.
     fn tree_op(&self, v: ValueId) -> Option<AluOp> {
+        if !self.fold {
+            if let Some(o) = self.m.origin_of(v) {
+                return match self.op(v)? {
+                    IrOp::Alu(a @ (AluOp::Fadd | AluOp::Fmul), _) if o == Origin::Plain => Some(a),
+                    _ => None,
+                };
+            }
+        }
         match self.op(v)? {
             IrOp::Alu(AluOp::Fadd, s)
                 if s[..2].iter().any(|s| matches!(self.op(s.val), Some(IrOp::Alu(AluOp::Fneg, _)))) =>
@@ -1663,6 +1738,16 @@ impl Tree<'_, '_, '_> {
             core::mem::swap(&mut s1[at], &mut s2[k2]);
             s1[2] = s1[1];
             self.instrs[ir1.0 as usize] = IrOp::Alu(a1, s1);
+            if !self.fold {
+                /* the swap alone (opt_algebraic.cpp:148-166): `ir2` is now
+                 * the operation of the two constants, for NIR to fold */
+                let Some(IrOp::Alu(a2, _)) = self.op(ir2) else { return Err(MaliError::Defect(Defect::IrIndex)) };
+                s2[2] = s2[1];
+                self.instrs[ir2.0 as usize] = IrOp::Alu(a2, s2);
+                self.changed = true;
+                self.count();
+                return Ok(true);
+            }
             /* the two constants meet: nir_opt_constant_folding */
             let lane = |s: Src, i: usize| match self.op(s.val) {
                 Some(IrOp::ConstF32(b)) => f32::from_bits(b[s.swizzle[i] as usize & 3]),
@@ -2455,7 +2540,7 @@ impl Tree<'_, '_, '_> {
                         return None;
                     }
                 }
-                IrNode::Loop { body } => {
+                IrNode::Loop { body, .. } => {
                     if self.block_writes(body, local, 0) & open != 0 {
                         return None;
                     }
@@ -2489,7 +2574,7 @@ impl Tree<'_, '_, '_> {
                 Some(&IrNode::If { then_, else_, .. }) => {
                     self.block_writes(then_, local, depth + 1) | self.block_writes(else_, local, depth + 1)
                 }
-                Some(&IrNode::Loop { body }) => self.block_writes(body, local, depth + 1),
+                Some(&IrNode::Loop { body, .. }) => self.block_writes(body, local, depth + 1),
                 Some(_) => 0,
                 None => 0xf,
             };

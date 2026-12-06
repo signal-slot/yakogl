@@ -562,6 +562,14 @@ pub enum Node {
     },
     Loop {
         body: Range,
+        /// The loop is a GLSL `do B while (c)`. Its body already ends in
+        /// the test, so the flag changes nothing in how the loop runs; it
+        /// is Mesa's `ir_loop::do_while` (ast_to_hir.cpp:7418-7421, made
+        /// `nir_loop::do_while` at glsl_to_nir.cpp:793), which
+        /// `nir_opt_loop` reads (nir_opt_loop.c:366-368: such a loop has
+        /// its initial break not peeled). The Mali shader NIR carries it
+        /// (docs/notes/mali-shader-nir.md, section 4.7); no walk reads it.
+        do_while: bool,
     },
     Break,
     Continue,
@@ -771,6 +779,27 @@ pub struct IoDecl<'a> {
     /// precision (a bare read of a mediump varying records High, so the
     /// read alone does not say it); [`Prec::None`] in a hand-built module.
     pub prec: Prec,
+    /// The precision qualifier the declaration has, lowp kept apart from
+    /// mediump: what Mesa's NIR prints on the variable. Only the Mali's
+    /// shader NIR reads it; [`GlslPrecision::None`] in a hand-built module.
+    pub precision: GlslPrecision,
+}
+
+/// The precision qualifier of a declaration, as Mesa 26.2.1 keeps it on
+/// the variable (`enum glsl_precision`, glsl_types.h:284-289; `ir_variable::data.
+/// precision`, which glsl_to_nir.cpp:468 copies to the `nir_variable`):
+/// the one written, else the default in force for the type
+/// (`select_gles_precision`, ast_to_hir.cpp:2764-2800, called at :4222-4225),
+/// else none (a bool, a struct). The built-ins have their own
+/// (builtin_variables.cpp). The numbers are Mesa's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(u8)]
+pub enum GlslPrecision {
+    #[default]
+    None = 0,
+    High = 1,
+    Medium = 2,
+    Low = 3,
 }
 
 impl IoDecl<'_> {
@@ -853,6 +882,137 @@ pub enum Prec {
     Unknown,
 }
 
+/// What the front end's lowering lost of one value, recorded in
+/// [`Module::origin`] for the Mali shader NIR (docs/notes/mali-shader-nir.md,
+/// section 4.4). Mesa's GLSL front end keeps each of these as its own
+/// operation until NIR; the IR has the same arithmetic in other words.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Origin {
+    /// The operation the source wrote, or a value the front end made with
+    /// no other meaning.
+    #[default]
+    Plain,
+    /// This `Fadd` (an int's: `Iadd`) is `a - b` (GLSL's `ir_binop_sub`):
+    /// `srcs[0]` is `a`, `srcs[1]` the `Fneg` (`Ineg`) of `b` the front
+    /// end made for it.
+    Sub,
+    /// This `Fmul` is `a / b` (GLSL's `ir_binop_div`): `srcs[0]` is `a`,
+    /// `srcs[1]` the `Frcp` of `b`, or, where `b` was a constant, its
+    /// reciprocal folded by the front end. `literal` is then the divisor
+    /// as the source had it: the constant before the reciprocal, an index
+    /// into [`Module::origin_args`].
+    Div { literal: Option<u32> },
+    /// This `Ffma` or `Fmul` is a term of a matrix times a vector
+    /// ([`MatOrder`]).
+    MatVec,
+    /// This `Fadd` is `++` or `--`: `srcs[1]` is the constant one, or
+    /// its `Fneg`. GLSL adds or subtracts a scalar `1.0` (Mesa 26.2.1
+    /// ast_to_hir.cpp:1358-1373, `constant_one_for_inc_dec`) where the IR
+    /// has a constant as wide as the variable, and a post form read as a
+    /// value first copies the variable (`_post_incdec_tmp`, :1107-1112).
+    IncDec,
+    /// This value is the result of a call to the built-in `id`; `args` is
+    /// (first, count) in [`Module::origin_args`]: the value arguments in
+    /// order, a matrix as its columns (a sampler is no value and is not
+    /// listed). The values between the arguments and the result are the
+    /// front end's expansion of the built-in.
+    Builtin { id: BuiltinId, args: (u32, u8) },
+    /// A value of a built-in's expansion short of its result (the values
+    /// between the arguments and the [`Origin::Builtin`] one): the front
+    /// end's own step, no operation of GLSL's. GLSL inlines the built-in's
+    /// body instead (Mesa 26.2.1 lower_builtins.cpp:53-65, opt_function_inlining.cpp:102-125), so a reader
+    /// that rebuilds the body from the arguments makes none of these, and
+    /// a pass that rewrites GLSL's operations leaves them alone.
+    Step,
+    /// This `StoreLocal` is the initializer of a local variable's
+    /// declaration (`float x = e;`), not an assignment; `konst`: the
+    /// variable is `const`. GLSL keeps a declaration's initializer that is
+    /// a constant expression as the variable's constant initializer too
+    /// (Mesa 26.2.1 ast_to_hir.cpp:4904, stored at the top of the function
+    /// before NIR), and a `const` variable's is the folded constant itself
+    /// (:4841-4873). Recorded for a local declared in a function body only.
+    Init { konst: bool },
+    /// This `StoreLocal` or `StoreOutput` writes column `col` of an
+    /// assignment to a whole matrix variable (`m = e`, `m += e`, the
+    /// initializer of `mat3 m = e`). GLSL keeps it as one `ir_assignment`
+    /// of the matrix (Mesa 26.2.1 ast_to_hir.cpp `do_assignment`), which
+    /// the IR stores column by column; `rhs` is the form the source gave
+    /// its right-hand side. Not recorded for a column, element or member
+    /// written alone (`m[1] = v`, `s.m = a`).
+    Column { col: u8, rhs: MatRhs },
+    /// This read of a variable (`LoadUniform`, `LoadInput`, `LoadLocal`)
+    /// is the vector of `v[k]`, `k` a constant: GLSL's `vector_extract`
+    /// (Mesa 26.2.1 lower_vector_derefs.cpp), which glsl_to_nir builds
+    /// apart from the swizzle `v.x` the IR also reads it as. The reader's
+    /// swizzle names the lane. Not recorded for an index into a value
+    /// that is no variable's read (`(a + b)[1]`).
+    Element,
+}
+
+/// The right-hand side of a matrix assignment ([`Origin::Column`]), as the
+/// source wrote it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MatRhs {
+    /// A variable's name (`m = a`): GLSL copies the variable
+    /// (glsl_to_nir.cpp:1903-1913), or its value for a `const` one.
+    Variable,
+    /// A matrix constructor (`m = mat3(a, b, c)`).
+    Constructor,
+    /// Any other expression, or a compound assignment (`m += a` is
+    /// `m = m + a`).
+    Expression,
+}
+
+/// How the source read a value that an operation reads in one lane into
+/// several, recorded in [`Module::splat`] beside [`Module::origin`]: the IR
+/// keeps only the operand's swizzle (`v * u.z`, `v * vec4(u.z)` and
+/// `v * u.zzzz` all read `u` as `zzzz`), and Mesa's GLSL front end builds
+/// each differently (glsl_to_nir.cpp:2623-2628 makes a `mov` of each
+/// `ir_swizzle`; nir_build_alu broadcasts a scalar operand,
+/// nir_builder.c:115-120). The fact belongs to the read, not to the
+/// value's operation, which may have an origin of its own (`v * dot(a, b)`,
+/// `v / w.w`), so it is a table of its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Splat {
+    /// Not read in one lane into several by a form recorded here.
+    #[default]
+    None,
+    /// A scalar operand the operation applies to every lane: `v * s`,
+    /// `v * u.z`, a scalar argument of a built-in (`mix(a, b, k)`).
+    Scalar,
+    /// A constructor of one scalar, an `ir_swizzle` of it to the
+    /// constructor's width (ast_function.cpp:1526-1530): `vec4(s)`,
+    /// `vec4(u.z)`.
+    Ctor,
+    /// A swizzle that names one lane more than once: `u.zz`, `u.zzzz`.
+    Swizzle,
+    /// Read in two of these forms, or through a swizzle of a swizzle: the
+    /// reader cannot tell which read is which.
+    Mixed,
+}
+
+/// What Mesa 26.2.1's GLSL IR has left of one varying when the link starts
+/// (`varying_use.rs`): `remove_dead_varyings_pre_linking`
+/// (gl_nir_linker.c:1182-1191) keeps a varying a dereference names, and
+/// the compile-time passes before it remove some of the source's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum VaryingUse {
+    /// Not recorded: no varying, or a module built without the record.
+    #[default]
+    Unrecorded,
+    /// A statement the link keeps names it.
+    Used,
+    /// None does: the link removes it.
+    Unused,
+    /// The scan stopped at this shape, which it does not follow.
+    Refused(&'static str),
+}
+
+/// A built-in function, by its index in the front end's tables
+/// (`builtin_call::builtin_name`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct BuiltinId(pub u8);
+
 /// One stage's IR: what the front end hands the code generator.
 ///
 /// Every field borrows the scratch arena of the compile that built it.
@@ -893,6 +1053,13 @@ pub struct Module<'a> {
     /// `main`'s body.
     pub body: Range,
     pub locals: &'a [VarDecl<'a>],
+    /// How many of the first [`Module::locals`] are the shader's globals
+    /// (a variable declared outside `main`) and their initializers'
+    /// temporaries: the front end allocates them before `main`'s body
+    /// (lower.rs `declare_globals`). GLSL's passes treat a global apart
+    /// from a local (`do_tree_grafting` grafts no global,
+    /// opt_tree_grafting.cpp:391-395); only the Mali shader NIR reads it.
+    pub global_locals: u16,
     /// Vertex attributes, or fragment inputs, in ascending location.
     pub inputs: &'a [IoDecl<'a>],
     /// Vertex outputs, or the fragment colour.
@@ -904,6 +1071,12 @@ pub struct Module<'a> {
     pub uniform_dwords: u16,
     pub uses_discard: bool,
     pub uses_front_facing: bool,
+    /// The body holds a user-defined function call, inlined. No back end
+    /// needs it to compile the module; the Mali shader NIR refuses such a
+    /// stage, because Mesa keeps the call's parameter and return variables
+    /// until its first optimisation round and the inlined module cannot say
+    /// where they were.
+    pub inlined_calls: bool,
     /// The [`Prec`] of each instruction, by the same `ValueId` as
     /// [`Module::comps`]; for a `StoreOutput`, the output's declared
     /// precision. Read it through [`Module::prec_of`].
@@ -924,6 +1097,33 @@ pub struct Module<'a> {
     /// full width, by [`LocalId`]. Read it through
     /// [`Module::local_prec_of`].
     pub local_prec: &'a [Prec],
+    /// The [`Origin`] of each instruction, by the same `ValueId` as
+    /// [`Module::comps`]. Read it through [`Module::origin_of`].
+    ///
+    /// Recorded only when the caller asks for it
+    /// (`lower::compile_to_ir_with`): only the Mali shader NIR reads it,
+    /// and no back end compiles from it. Empty otherwise, which costs the
+    /// other compiles no scratch. The rule for passes that rebuild a
+    /// module is [`Module::prec`]'s: an empty table, or one not as long as
+    /// `instrs`, is unknown, and the reader refuses the stage.
+    pub origin: &'a [Origin],
+    /// The operands [`Origin::Div`] and [`Origin::Builtin`] name, in the
+    /// order recorded.
+    pub origin_args: &'a [Src],
+    /// The [`Splat`] of each instruction's value, by the same `ValueId` as
+    /// [`Module::origin`], recorded and kept with it (the same rule for a
+    /// pass that rebuilds the module). Read it through
+    /// [`Module::splat_of`].
+    pub splat: &'a [Splat],
+    /// Whether Mesa's GLSL IR still names each varying when the link
+    /// starts ([`VaryingUse`]), by index into the stage's varying side: a
+    /// vertex shader's [`Module::outputs`], a fragment shader's
+    /// [`Module::inputs`] (another declaration of those lists is
+    /// [`VaryingUse::Unrecorded`]). Recorded with [`Module::origin`] only
+    /// (`varying_use.rs`), empty otherwise; it describes the declarations,
+    /// not the instructions, so a pass that rebuilds the instructions
+    /// keeps it.
+    pub varying_use: &'a [VaryingUse],
 }
 
 impl<'a> Module<'a> {
@@ -937,15 +1137,47 @@ impl<'a> Module<'a> {
             nodes: &[],
             body: Range::EMPTY,
             locals: &[],
+            global_locals: 0,
             inputs: &[],
             outputs: &[],
             uniforms: &[],
             uniform_dwords: 0,
             uses_discard: false,
             uses_front_facing: false,
+            inlined_calls: false,
             prec: &[],
             local_prec: &[],
+            origin: &[],
+            origin_args: &[],
+            splat: &[],
+            varying_use: &[],
         }
+    }
+
+    /// The [`Origin`] of the value `id`; `None` when the module has no
+    /// origin table in step with its instructions ([`Module::origin`]),
+    /// or no such value.
+    pub fn origin_of(&self, id: ValueId) -> Option<Origin> {
+        if self.origin.len() != self.instrs.len() {
+            return None;
+        }
+        self.origin.get(id.0 as usize).copied()
+    }
+
+    /// The [`Splat`] of the value `id`; `None` when the module has no
+    /// table in step with its instructions ([`Module::splat`]).
+    pub fn splat_of(&self, id: ValueId) -> Option<Splat> {
+        if self.splat.len() != self.instrs.len() {
+            return None;
+        }
+        self.splat.get(id.0 as usize).copied()
+    }
+
+    /// The operands `(first, count)` names in [`Module::origin_args`]
+    /// (an [`Origin::Builtin`]'s arguments), or `&[]` past the table.
+    pub fn origin_args_of(&self, (first, count): (u32, u8)) -> &'a [Src] {
+        let first = first as usize;
+        self.origin_args.get(first..first + usize::from(count)).unwrap_or(&[])
     }
 
     /// The exact width of the value `id` ([`Module::lanes`]): 1 to 4.
@@ -1077,7 +1309,7 @@ impl<'a> Module<'a> {
                         return None;
                     }
                 }
-                Node::Loop { body } => {
+                Node::Loop { body, .. } => {
                     if self.subtree_writes_position_or_returns(body) {
                         return None;
                     }
@@ -1097,7 +1329,7 @@ impl<'a> Module<'a> {
             Node::If { then_, else_, .. } => {
                 self.subtree_writes_position_or_returns(then_) || self.subtree_writes_position_or_returns(else_)
             }
-            Node::Loop { body } => self.subtree_writes_position_or_returns(body),
+            Node::Loop { body, .. } => self.subtree_writes_position_or_returns(body),
             Node::Break | Node::Continue => false,
         })
     }
@@ -1114,7 +1346,7 @@ impl<'a> Module<'a> {
             Node::If { then_, else_, .. } => {
                 self.subtree_stores_local(then_, local, mask) || self.subtree_stores_local(else_, local, mask)
             }
-            Node::Loop { body } => self.subtree_stores_local(body, local, mask),
+            Node::Loop { body, .. } => self.subtree_stores_local(body, local, mask),
             Node::Return | Node::Break | Node::Continue => false,
         })
     }
@@ -1156,7 +1388,7 @@ impl<'a> Module<'a> {
                                 value = None;
                             }
                         }
-                        Node::Loop { body } => {
+                        Node::Loop { body, .. } => {
                             if self.subtree_stores_local(body, local, bit) {
                                 value = None;
                             }
@@ -1386,6 +1618,7 @@ mod tests {
             gl_type: 0,
             invariant: Invariance::No,
             prec: Prec::None,
+            precision: GlslPrecision::None,
         }];
         let m = Module { inputs: &flat, ..Module::empty(SHC_STAGE_FRAGMENT) };
         assert!(!m.needs_w_iterator(), "flat inputs alone need no w iterator");
@@ -1399,6 +1632,7 @@ mod tests {
             gl_type: 0,
             invariant: Invariance::No,
             prec: Prec::None,
+            precision: GlslPrecision::None,
         }];
         let m = Module { inputs: &smooth, ..Module::empty(SHC_STAGE_FRAGMENT) };
         assert!(m.needs_w_iterator(), "one perspective input is enough");

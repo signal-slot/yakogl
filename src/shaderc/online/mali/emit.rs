@@ -5,13 +5,336 @@
 //! plain: an fneg is `FABSNEG` and an FADD with a constant an FADD, and the
 //! passes after it fold them (opt.rs), as in Mesa.
 //!
-//! Each row is one `case` of `bi_emit_alu`; the populations of tests.rs
-//! draw every row ([`ROWS`], `the_selection_rows_are_the_references`).
+//! Each row is one `case` of `bi_emit_alu`. The populations of tests.rs
+//! draw every row of [`ROWS`] (`the_selection_rows_are_the_references`);
+//! committed shim references selected through the shader NIR draw every
+//! row of [`NIR_ROWS`], the rows only that selection makes
+//! (snir/select_alu_tests.rs).
 
 use super::bir::{clamp, Cmpf, Dest, Idx, Ins, Op, Prog, ResultType, Round, Src, Swz};
-use super::nir::Alu;
 use super::select::alu as ins;
 use super::MaliError;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Alu {
+    Fadd,
+    Fmul,
+    Ffma,
+    Frcp,
+    Fmax,
+    Fmin,
+    /// `f2f16`: the fp16 value in the low half.
+    F2f16,
+    /// `fneg` (`fmul(a, -1.0)`, nir_opt_algebraic.py:296): a source
+    /// modifier of its ALU users, an `FADD.f32 a.neg, -0.0` for a store's.
+    Fneg,
+    Fabs,
+    /// `vec2` of two 16-bit halves (`MKVEC.v2i16`).
+    Vec2,
+    /// `fsat` (`fmin(fmax(a, 0.0), 1.0)`, nir_opt_algebraic.py:1088),
+    /// `fclamp_pos` (`fmax(a, 0.0)`) and `fsat_signed`
+    /// (bifrost_nir_algebraic.py:34-36): `FCLAMP` with the clamp
+    /// ([`super::bir::clamp`]).
+    Fclamp(u8),
+    /// `frsq`: half of `fsqrt` (`lower_fsqrt`: `frcp(frsq(a))`).
+    Frsq,
+    /// `ffloor` (`FROUND.rtn`); `ffract` is `fadd(a, fneg(ffloor(a)))`
+    /// (`lower_ffract`, nir_opt_algebraic.py:546).
+    Ffloor,
+    /// `fceil` (`FROUND.rtp`).
+    Fceil,
+    /// `ftrunc` (`FROUND.rtz`): `i2f32(f2i32(a))` (nir_opt_algebraic.py:1250).
+    Ftrunc,
+    /// `flt_pan`, `fge_pan`, `feq_pan` (`pan_nir_lower_bool_to_bitsize`):
+    /// a 32-bit 0 / ~0 mask (`FCMP.f32 .m1`). GLSL's `<=` is `fge` with
+    /// its sources swapped (glsl_to_nir.cpp:2488).
+    Fcmp(Cmpf),
+    /// `ilt_pan` and the other integer compares, the same mask.
+    Icmp(Cmpf),
+    /// `b2f32`: `bcsel_pan(c, 1.0, 0.0)` (bifrost_nir_algebraic.py:127),
+    /// `MUX.i32.int_zero 0.0, 1.0, c`, which folds into the compare's
+    /// result type (`.f1`) when it is the compare's one use.
+    B2f,
+    /// `bcsel_pan(c, then, else)`: `MUX.i32.int_zero else, then, c`.
+    Bcsel,
+    /// `f2i32`: `F32_TO_S32.rtz`.
+    F2i,
+    /// `i2f32`: `S32_TO_F32`.
+    I2f,
+    /// `iadd` of two 32-bit integers.
+    Iadd,
+    /// `u2f32` of a 16-bit source (`U16_TO_F32`, bifrost_compile.c:3167-3176):
+    /// a lane of the pixel position ([`super::nir::Kind::PixelCoord`]).
+    U2f32,
+    /// `u2u32` of a 16-bit source (`U16_TO_U32`, bifrost_compile.c:3216-3226):
+    /// a vertex look-up's 8.8 level ([`super::nir::Kind::VsTex`]).
+    U2u32,
+    /// `f2f32` of a 16-bit source (`F16_TO_F32`, bifrost_compile.c's
+    /// `nir_op_f2f32`): a mediump fragment shader's computed texture
+    /// coordinate, which the look-up reads at fp32 (nir_fs.rs
+    /// `TexCoord::Computed`, case121.expect.json).
+    F2f32,
+    /// `ishl` of a 32-bit integer by a constant (`LSHIFT_OR.i32 a, #0,
+    /// shift`): the byte offset of a uniform array element read at a
+    /// run-time index, `index << log2(element bytes)` (nir_lower_io's
+    /// `index * stride`, `nir_lower_uniforms_to_ubo`'s `* 4`, folded by
+    /// nir_opt_algebraic into one shift; [`super::nir::Kind::UniformIdx`]).
+    Ishl,
+    /// `cubeface_pan(x, y, z)`'s first lane, the largest absolute
+    /// coordinate (`CUBEFACE1`; a cube look-up's `build_cube_coord2_face`,
+    /// pan_nir_lower_tex.c:68-100, the intrinsic nir_intrinsics.py:1767).
+    Cubeface1,
+    /// `cubeface_pan(x, y, z)`'s second lane, the face index preshifted
+    /// into bits 29-31 (`CUBEFACE2_V9`). An integer.
+    Cubeface2,
+    /// `cube_ssel_pan(z, x, face)`: the face's S coordinate (`CUBE_SSEL`).
+    CubeSsel,
+    /// `cube_tsel_pan(y, z, face)`: the face's T coordinate (`CUBE_TSEL`).
+    CubeTsel,
+    /// `bitfield_select(mask, b, c)`: `b`'s bits under the mask, `c`'s
+    /// above it (`MUX.i32.bit`; `build_cube_desc`'s S word,
+    /// pan_nir_lower_tex.c:103-128: `s` below bit 29, the face above). An
+    /// integer.
+    BitfieldSelect,
+    /// `iand` of two 32-bit integers (`LSHIFT_AND.i32 a, b, #0`;
+    /// `nir_copysign`'s two masks, atan's sign).
+    Iand,
+    /// `ior` of two 32-bit integers (`LSHIFT_OR.i32 a, b, #0`).
+    Ior,
+    /// `imax` and `imin` of two 32-bit signed integers (`CSEL.s32.gt a, b,
+    /// a, b` and `.lt`, bifrost_compile.c:3061-3071): `isign`'s lowering,
+    /// `imin(imax(a, -1), 1)` (nir_opt_algebraic.py:2812, `lower_isign`).
+    Imax,
+    Imin,
+    /// `umax` and `umin` of two 32-bit unsigned integers (`CSEL.u32.gt a,
+    /// b, a, b` and `.lt`, bifrost_compile.c:3061-3071). The vertex walk
+    /// makes `umax` of Mesa's `iand(ieq(a, 0), ieq(b, 0))` ->
+    /// `ieq(umax(a, b), 0)` (deqp_vs16ref_uapi_ivec3).
+    Umax,
+    Umin,
+    /// `uadd_sat` of two 32-bit unsigned integers (`IADD.u32.saturate`,
+    /// bifrost_compile.c:3323-3325).
+    UaddSat,
+    /// `iabs` of a 32-bit signed integer (`IABS.s32`).
+    Iabs,
+    /// `ushr` of a 32-bit integer by a constant (`RSHIFT_OR.i32 a, #0,
+    /// shift`, the shift byte 0 of its source).
+    Ushr,
+    /// `imul` of two 32-bit integers (`IMUL.i32`).
+    Imul,
+    /// `i2i32` of a 16-bit boolean (`S16_TO_S32`, bifrost_compile.c:
+    /// 3205-3211): the mask a 32-bit `bcsel_pan` reads when its condition
+    /// is a 16-bit compare's (`pan_nir_lower_bool_to_bitsize`'s
+    /// `resize_bool_alu_source`).
+    I2i32,
+    /// `f2i32` of a 16-bit source (`F16_TO_S32.rtz`, bifrost_compile.c:
+    /// 3100): a mediump value's integer (case 72's `int(u_in.x)`, the
+    /// half `u2.w0.h0`).
+    F2i32,
+    /// `inot` of a 32-bit boolean: GLSL's `!` on a run-time value. The
+    /// walk folds it into its users (`inot(inot(a))`, `iand(a, a)`,
+    /// `bcsel(inot(a), b, c)` as `bcsel(a, c, b)`, nir_opt_algebraic.py);
+    /// one left for selection has no reference.
+    Inot,
+    /// `ishr` of a 32-bit integer (`ARSHIFT_OR.i32 a, #0, b.b0`,
+    /// bifrost_compile.c:3053-3055): intuni_ishr's `v.x >> v.y`.
+    Ishr,
+    /// `u2f32(extract_u8(a, k))`, byte `k` of a word to fp32 (`U8_TO_F32
+    /// a.bk`): what nir_opt_algebraic makes of `i2f32(iand(a, 0xff))` (`k`
+    /// 0) and `i2f32(iand(ishr(a, 8k), 0xff))` (intuni_ishr's `float(s &
+    /// 255)` and `float((s >> 8) & 255)`).
+    U8f32(u8),
+    /// `ixor` of two 32-bit integers (`LSHIFT_XOR.i32 a, b, #0`,
+    /// bifrost_compile.c:3383-3385): `nir_lower_idiv`'s sign of a quotient.
+    Ixor,
+    /// `isub` (`ISUB.s32 a, b`, bifrost_compile.c:3355-3357).
+    Isub,
+    /// `ineg` (`ISUB.s32 0, a`, bifrost_compile.c:3351-3353).
+    Ineg,
+    /// `u2f32` of a 32-bit integer (`U32_TO_F32`, bifrost_compile.c:
+    /// 3171-3172), where [`Alu::U2f32`] is of a 16-bit one.
+    U2f,
+    /// `f2u32` of an fp32 value (`F32_TO_U32.rtz`, bifrost_compile.c:
+    /// 3137-3150).
+    F2u,
+    /// `extract_u8(a, k)`: byte `k` of a word, zero-extended (`U8_TO_U32
+    /// a.bk`, bifrost_compile.c:2972-2980), which the passes after
+    /// selection make one `U8_TO_F32` with a `u2f32` of it
+    /// (`bi_fuse_small_int_to_f32`, opt.rs).
+    Extract8(u8),
+    /// `insert_u16(a, k)`: `a`'s low half put into half `k` of a zero word
+    /// (bifrost_compile.c:3027-3037): `MKVEC.v2i16 #0.h0, a.h0` for half 1
+    /// (half 0 is `U16_TO_U32 a.h0`, which no reference draws).
+    Insert16(u8),
+    /// `extract_u16(a, k)`: half `k` of a word, zero-extended (`U16_TO_U32
+    /// a.hk`, bifrost_compile.c:3013-3025): `nir_lower_idiv`'s 32 x 32
+    /// high product from 16-bit halves.
+    Extract16(u8),
+    /// `b2i32` of a 32-bit boolean (`MUX.i32.int_zero 0, 1, c`,
+    /// bifrost_compile.c:3246-3251), which `bi_optimizer_result_type`
+    /// folds into a compare it alone reads (`.i1`).
+    B2i,
+    /// An unsigned ordering of two 32-bit integers (`uge_pan`, `ult_pan`:
+    /// `ICMP.u32` with `BI_RESULT_TYPE_M1`, bifrost_compile.c:3261-3265, the
+    /// `_OR` form after `va_lower_isel`).
+    Ucmp(Cmpf),
+    /// `mov` of one 16-bit lane of a vector (a texel): the copy
+    /// `nir_lower_phis_to_scalar` puts at the end of a side for a phi whose
+    /// source is a lane of a vector (a phi source takes no swizzle), which
+    /// copy propagation cannot fold. `bi_make_vec_to` of one 16-bit
+    /// component is `MKVEC.v2i16 a.hN, #0` (bifrost_compile.c:836-848),
+    /// which `bi_lower_mkvec_swz` makes `U16_TO_U32 a.hN` (opt.rs;
+    /// cflow_148_texbranch.expect.json's `U16_TO_U32 r1, r1^.h0` after each
+    /// look-up under an `if`).
+    Mov,
+    /// `fsin`, `fcos`, `flog2` of a mediump fragment shader's 16-bit lane,
+    /// as `bi_lower_bit_size` leaves them (bifrost_nir.c:42-49):
+    /// `f2f16(op(f2f32(a)))`, one 16-bit node that `bi_emit_alu`'s 32-bit
+    /// expansion stands for at selection (nir_fs.rs `transc_rows`;
+    /// docs/notes/mali-transcendentals.md). At 32 bits, the shader NIR's
+    /// fp32 operation itself ([`NIR_ROWS`]).
+    Fsin,
+    Fcos,
+    Flog2,
+    /// `fexp2`: of a 16-bit lane as the three above (gm2_fsmisc_6's
+    /// `F16_TO_F32`, `bi_fexp_32`, `FADD.f32 .h0`); of a varying's lane at
+    /// fp32, its `f2fmp` gone at the link (`f2f32(f2fmp(a))` is `a`),
+    /// paired by its narrowing (gm2_fsmisc_5; nir_fs.rs `exp2_rows`,
+    /// docs/notes/mali-fs-arith.md). At 32 bits, as the three above.
+    Fexp2,
+    /// `fpow(a, #b)` of a mediump fragment lane and a constant exponent, as
+    /// `bi_lower_bit_size` leaves it (`bi_fpow_32`: `bi_flog2_32` of `a`,
+    /// then `bi_fexp_32` of `b` scaled by that log; gm2_fsarith_1).
+    Fpow,
+    /// `ldexp(a, e)` of an fp32 value and an integer (`LDEXP.f32`,
+    /// bifrost_compile.c:2957-2960).
+    Ldexp,
+    /// `ddx` / `ddy` of one 16-bit lane of a mediump fragment shader (the
+    /// fine form; `bi_emit_derivative`): `CLPER.i32.subgroup4.xor` of the
+    /// lane's neighbour (lane ^ 1, lane ^ 2), `FADD.v2f16 n, a.neg`, then the
+    /// sign fix `LSHIFT_XOR.v2i16` by the lane id's axis bit (X: `lane_id <<
+    /// 15`; Y: `(lane_id & 2) << 14`). `ddy`'s operand is scaled by the
+    /// y-flip `T.x` first (`nir_lower_wpos_ytransform`'s `lower_fddy`;
+    /// nir_fs.rs `walk_nodes`). Case 138 deriv, fsarith_138_deriv.expect.json;
+    /// docs/notes/mali-derivatives.md.
+    Fddx,
+    Fddy,
+}
+
+impl Alu {
+    pub const fn arity(self) -> usize {
+        match self {
+            Alu::Frcp
+            | Alu::F2f16
+            | Alu::Fneg
+            | Alu::Fabs
+            | Alu::Fclamp(_)
+            | Alu::Frsq
+            | Alu::Ffloor
+            | Alu::Fceil
+            | Alu::Ftrunc
+            | Alu::B2f
+            | Alu::F2i
+            | Alu::I2f
+            | Alu::U2f32
+            | Alu::U2u32
+            | Alu::F2f32
+            | Alu::Iabs
+            | Alu::I2i32
+            | Alu::F2i32
+            | Alu::Inot
+            | Alu::U8f32(_)
+            | Alu::Ineg
+            | Alu::U2f
+            | Alu::F2u
+            | Alu::Extract8(_)
+            | Alu::Extract16(_)
+            | Alu::Insert16(_)
+            | Alu::Mov
+            | Alu::B2i
+            | Alu::Fsin
+            | Alu::Fcos
+            | Alu::Flog2
+            | Alu::Fexp2
+            | Alu::Fddx
+            | Alu::Fddy => 1,
+            Alu::Ffma
+            | Alu::Bcsel
+            | Alu::Cubeface1
+            | Alu::Cubeface2
+            | Alu::CubeSsel
+            | Alu::CubeTsel
+            | Alu::BitfieldSelect => 3,
+            _ => 2,
+        }
+    }
+    /// A texture intrinsic (`cubeface_pan`, `cube_ssel_pan`,
+    /// `cube_tsel_pan`): not an ALU operation in NIR, so no constant fold
+    /// and no algebraic rule touches it.
+    pub(super) const fn is_intrinsic(self) -> bool {
+        matches!(self, Alu::Cubeface1 | Alu::Cubeface2 | Alu::CubeSsel | Alu::CubeTsel)
+    }
+    /// The first two sources commute (`nir_op_info::algebraic_properties`).
+    pub(super) const fn commutes(self) -> bool {
+        match self {
+            Alu::Fadd
+            | Alu::Fmul
+            | Alu::Ffma
+            | Alu::Fmax
+            | Alu::Fmin
+            | Alu::Iadd
+            | Alu::Iand
+            | Alu::Ior
+            | Alu::Imax
+            | Alu::Imin
+            | Alu::Umax
+            | Alu::Umin
+            | Alu::UaddSat
+            | Alu::Imul
+            | Alu::Ixor => true,
+            Alu::Fcmp(c) | Alu::Icmp(c) => matches!(c, Cmpf::Eq | Cmpf::Ne),
+            _ => false,
+        }
+    }
+    /// The value is a 32-bit integer (a mask, a converted float, a sum):
+    /// no float rule applies to it.
+    pub const fn is_int(self) -> bool {
+        matches!(
+            self,
+            Alu::Fcmp(_)
+                | Alu::Icmp(_)
+                | Alu::F2i
+                | Alu::Iadd
+                | Alu::U2u32
+                | Alu::Ishl
+                | Alu::Cubeface2
+                | Alu::BitfieldSelect
+                | Alu::Iand
+                | Alu::Ior
+                | Alu::Imax
+                | Alu::Imin
+                | Alu::Umax
+                | Alu::Umin
+                | Alu::UaddSat
+                | Alu::Iabs
+                | Alu::Ushr
+                | Alu::Imul
+                | Alu::I2i32
+                | Alu::F2i32
+                | Alu::Inot
+                | Alu::Ishr
+                | Alu::Ixor
+                | Alu::Isub
+                | Alu::Ineg
+                | Alu::F2u
+                | Alu::Extract8(_)
+                | Alu::Extract16(_)
+                | Alu::Insert16(_)
+                | Alu::B2i
+                | Alu::Ucmp(_)
+        )
+    }
+}
 
 /// `bi_negzero()`: the zero with `.neg`, the addend of `fmul`'s FMA.
 const NEG_ZERO: Src = Src { neg: true, ..Src::of(Idx::Const(0)) };
@@ -36,7 +359,7 @@ const fn row(op: Alu, bits: u8, width: u8) -> Row {
 }
 
 /// The rows [`emit`] selects, each with the `bi_emit_alu` case it is.
-pub const ROWS: [(Row, &str); 102] = [
+pub const ROWS: [(Row, &str); 104] = [
     (row(Alu::Fadd, 32, 1), "nir_op_fadd: FADD.f32"),
     (row(Alu::Fmul, 32, 1), "nir_op_fmul: FMA.f32 a, b, -0.0"),
     (row(Alu::Ffma, 32, 1), "nir_op_ffma: FMA.f32"),
@@ -227,12 +550,66 @@ pub const ROWS: [(Row, &str); 102] = [
     /* a mediump `step(0.5, x)` of a pair (tools/mali/testdata/gm2_fsmisc_8:
      * `FCMP_OR.v2f16.ge.m1 r0, r0^, 0x38000000.h11, 0x0`) */
     (row(Alu::Fcmp(Cmpf::Ge), 16, 2), "nir_op_fge_pan of two 16-bit lanes: FCMP.v2f16.ge.m1"),
+    /* a highp `!=` (tools/mali/testdata/deqp_misc_cmp_fne_hp:
+     * `FCMP_OR.f32.ne.m1`; deqp_misc_cmp_ine0_hp: `ICMP_OR.u32.ne.m1`) */
+    (row(Alu::Fcmp(Cmpf::Ne), 32, 1), "nir_op_fneu_pan: FCMP.f32.ne.m1"),
+    (row(Alu::Icmp(Cmpf::Ne), 32, 1), "nir_op_ine_pan: ICMP.i32.ne.m1, ICMP_OR.u32 after va_lower_isel"),
     /* `!bvec4(v)` of mediump lanes (tools/mali/testdata/
      * deqp_fsint3_fn_arr_local_bool: `FCMP_OR.v2f16.ne.m1 r1, r1^, 0x0,
      * 0x0`, `LSHIFT_OR.v2i16 r1, 0x0, 0x0.b00, r1^.not`; the pair the other
      * way round moved first, `IADD.v2u16 r0, r0^.h10, 0x0`) */
     (row(Alu::Inot, 16, 2), "nir_op_inot of two 16-bit lanes: LSHIFT_OR.v2i16 #0, a.not, #0"),
 ];
+
+/// The rows only the shader NIR selection makes (snir/select.rs): the
+/// walks never draw them, so `the_selection_rows_are_the_references` does
+/// not either. Each is checked against Mesa's words by a committed shim
+/// reference that selects equal through the shader NIR and draws it
+/// (snir/select_alu_tests.rs). Their bits in a set of rows follow
+/// [`ROWS`]' ([`bit`]).
+pub const NIR_ROWS: [(Row, &str); 18] = [
+    /* mediump `==` and `!=` of floats, `bi_fcmp_to(b, 16, ..)` made
+     * `FCMP_OR.v2f16` by va_lower_isel (tools/mali/testdata/
+     * deqp_arith_op_angle_atan2_fs_mediump, deqp_ctrlflow_fs_vec_cond,
+     * deqp_arith_other_storeoutput_fs_mediump) */
+    (row(Alu::Fcmp(Cmpf::Eq), 16, 1), "nir_op_feq_pan of one 16-bit lane: FCMP.v2f16.eq.m1 a.hN, b.hN"),
+    (row(Alu::Fcmp(Cmpf::Eq), 16, 2), "nir_op_feq_pan of two 16-bit lanes: FCMP.v2f16.eq.m1"),
+    (row(Alu::Fcmp(Cmpf::Ne), 16, 1), "nir_op_fneu_pan of one 16-bit lane: FCMP.v2f16.ne.m1 a.hN, b.hN"),
+    (row(Alu::Fcmp(Cmpf::Ne), 16, 2), "nir_op_fneu_pan of two 16-bit lanes: FCMP.v2f16.ne.m1"),
+    /* mediump `==` and `!=` of a bvec4 (tools/mali/testdata/
+     * deqp_intval4_bvec4_cmp_fs) */
+    (row(Alu::Icmp(Cmpf::Eq), 16, 2), "nir_op_ieq_pan of two 16-bit lanes: ICMP_OR.v2u16.eq.m1"),
+    (row(Alu::Icmp(Cmpf::Ne), 16, 2), "nir_op_ine_pan of two 16-bit lanes: ICMP_OR.v2u16.ne.m1"),
+    /* the fp32 transcendentals, a highp shader's or a mediump lane's
+     * widened by `bi_lower_bit_size` (tools/mali/testdata/alu_transc,
+     * deqp_arith_op_angle_sin_fs_highp, deqp_arith_op_angle_cos_fs_highp,
+     * deqp_arith_op_exponential_exp2_fs_highp,
+     * deqp_arith_op_exponential_log2_fs_highp) */
+    (row(Alu::Fsin, 32, 1), "nir_op_fsin: bi_lower_fsincos_32 (FSIN_TABLE.u6, FCOS_TABLE.u6, Taylor terms)"),
+    (row(Alu::Fcos, 32, 1), "nir_op_fcos: bi_lower_fsincos_32 (FSIN_TABLE.u6, FCOS_TABLE.u6, Taylor terms)"),
+    (row(Alu::Fexp2, 32, 1), "nir_op_fexp2: bi_fexp_32 of the operand by 1.0"),
+    (row(Alu::Flog2, 32, 1), "nir_op_flog2: bi_flog2_32"),
+    /* a saturating unsigned add (tools/mali/testdata/fsarith_int_div_es300) */
+    (row(Alu::UaddSat, 32, 1), "nir_op_uadd_sat: IADD.u32.saturate"),
+    /* an unsigned `<` (tools/mali/testdata/intuni_ifelse_uint) */
+    (row(Alu::Ucmp(Cmpf::Lt), 32, 1), "nir_op_ult_pan: ICMP.u32.lt.m1"),
+    /* a byte of a word, read as a float (tools/mali/testdata/intuni_gcops,
+     * intuni_uops: `U8_TO_F32 r0, r0^.b0` once fused) */
+    (row(Alu::Extract8(0), 32, 1), "nir_op_extract_u8(a, 0): U8_TO_U32 a.b0"),
+    (row(Alu::Extract8(1), 32, 1), "nir_op_extract_u8(a, 1): U8_TO_U32 a.b1"),
+    /* an unsigned `min` and a half moved up (tools/mali/testdata/intuni_uops:
+     * `MKVEC.v2i16 r1, 0x0.h0, r1^.h0`) */
+    (row(Alu::Umin, 32, 1), "nir_op_umin: CSEL.u32.lt a, b, a, b"),
+    (row(Alu::Insert16(1), 32, 1), "nir_op_insert_u16(a, 1): MKVEC.v2i16 #0.h0, a.h0"),
+    /* `ldexp` of a constant by an int uniform (tools/mali/testdata/
+     * deqp_intval3_rsg_exp76_fs: `LDEXP.f32 r2, 0x3F800000, u2.w0`) */
+    (row(Alu::Ldexp, 32, 1), "nir_op_ldexp: LDEXP.f32"),
+    /* a mediump `max(v, 0.0)` of a pair (tools/mali/testdata/gm2_nonfin_3) */
+    (row(Alu::Fclamp(clamp::ZERO_INF), 16, 2), "nir_op_fclamp_pos of two 16-bit lanes: FCLAMP.v2f16 .clamp_0_inf"),
+];
+
+/* a set of rows is one `u128` ([`bit`]) */
+const _: () = assert!(ROWS.len() + NIR_ROWS.len() <= 128);
 
 /// A source of a one-lane 16-bit operation: its lane's half in both
 /// (`bi_alu_src_index` replicates the lane read): the high half kept where
@@ -315,13 +692,70 @@ pub fn fsincos(p: &mut Prog<'_>, x: Src, cos: bool) -> Result<u16, MaliError> {
 /// The fraction bits of `bi_fexp_32`'s fixed point (`bi_imm_u32(24)`).
 const EXP2_FIXED_BITS: u32 = 24;
 
-/// `row`'s bit in a set of [`ROWS`] (a program's rows drawn).
+/// `row`'s bit in a set of [`ROWS`] and then [`NIR_ROWS`] (a program's
+/// rows drawn).
 pub fn bit(row: Row) -> u128 {
-    ROWS.iter().position(|r| r.0 == row).map_or(0, |i| 1 << i)
+    match ROWS.iter().position(|r| r.0 == row) {
+        Some(i) => 1 << i,
+        None => NIR_ROWS.iter().position(|r| r.0 == row).map_or(0, |i| 1 << (ROWS.len() + i)),
+    }
 }
 
-/// The value of `row` over sources `s` (its arity read), appended to `p`.
+/// [`emit_row`] as the shader NIR selection takes it: where the walks lower a
+/// row's source swizzles themselves (they run no `bi_lower_swizzle`), the
+/// instruction Mesa's `bi_emit_alu` makes, its swizzles left for
+/// `opt::lower_swizzle` as Mesa leaves them for `bi_lower_swizzle`.
+pub fn emit_nir(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
+    Ok(match (row.op, row.bits, row.width) {
+        /* `bi_lshift_and_to` / `bi_lshift_or_to` / `bi_lshift_xor_to(b,
+         * sz, dst, s0, s1, bi_imm_u8(0))` (bifrost_compile.c:3375-3385) */
+        (op @ (Alu::Ior | Alu::Iand | Alu::Ixor), 16, 1) => {
+            let o = match op {
+                Alu::Ior => Op::LshiftOrV2i16,
+                Alu::Iand => Op::LshiftAndV2i16,
+                _ => Op::LshiftXorV2i16,
+            };
+            ins(p, o, &[s[0], s[1], ZERO])?
+        }
+        /* `bi_u16_to_u32_to(b, dst, s0)` (bifrost_compile.c:3216-3226): the
+         * half `bi_alu_src_index` names, where the walks' row reads the
+         * low half */
+        (Alu::U2u32, 32, 1) => ins(p, Op::U16ToU32, &s[..1])?,
+        _ => emit_row(p, row, s)?,
+    })
+}
+
+/// The rows of [`NIR_ROWS`] that only the shader NIR selection has a case
+/// for. The walks never draw them; a walk that reaches one has met a shape
+/// it does not model, and before the shader NIR added the case it was
+/// refused at [`emit_row`]'s last arm. [`emit`] keeps that refusal, so the
+/// walks' words do not move: the 16-bit `ieq_pan` of two lanes, for one,
+/// would select deqp_intval4_bvec4_cmp_fs with other words than Mesa's.
+/// The other rows of [`NIR_ROWS`] (the 16-bit float compares, the fp32
+/// transcendentals, `ult_pan`) have cases the walks use too.
+pub const NIR_ONLY: [Row; 8] = [
+    row(Alu::Icmp(Cmpf::Eq), 16, 2),
+    row(Alu::Icmp(Cmpf::Ne), 16, 2),
+    row(Alu::UaddSat, 32, 1),
+    row(Alu::Extract8(0), 32, 1),
+    row(Alu::Extract8(1), 32, 1),
+    row(Alu::Umin, 32, 1),
+    row(Alu::Insert16(1), 32, 1),
+    row(Alu::Ldexp, 32, 1),
+];
+
+/// The value of `row` over sources `s` (its arity read), appended to `p`,
+/// as the walks select it: a row of [`NIR_ONLY`] is refused.
 pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
+    if NIR_ONLY.contains(&row) {
+        return Err(MaliError::Defect(super::Defect::IrIndex));
+    }
+    emit_row(p, row, s)
+}
+
+/// The value of `row` over sources `s` (its arity read), appended to `p`:
+/// every row, the shader NIR selection's entry.
+pub fn emit_row(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
     Ok(match (row.op, row.bits, row.width) {
         (Alu::Fadd, 32, 1) => ins(p, Op::FaddF32, &s[..2])?,
         (Alu::Fmul, 32, 1) => ins(p, Op::FmaF32, &[s[0], s[1], NEG_ZERO])?,
@@ -357,7 +791,7 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
             p.push(i)?;
             t
         }
-        (Alu::Fclamp(c @ clamp::ZERO_ONE), 16, 1 | 2) | (Alu::Fclamp(c @ clamp::ZERO_INF), 16, 1) => {
+        (Alu::Fclamp(c @ (clamp::ZERO_ONE | clamp::ZERO_INF)), 16, 1 | 2) => {
             let t = p.temp()?;
             let mut i = Ins::new(Op::FclampV2f16, &[Dest::ssa(t)], &s[..1]);
             i.clamp = c;
@@ -383,13 +817,15 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
             let l = Src::ssa(flog2(p, s[0])?);
             fexp2(p, s[1], l)?
         }
-        /* the fp32 kernels of a vertex shader's built-ins (arith step 2):
-         * `bi_lower_fsincos_32`, `bi_flog2_32`, `bi_fexp_32` on the value
-         * as it is, no widening and no narrowing */
+        /* `bi_lower_fsincos_32`, `bi_fexp_32(b, dst, s0, bi_imm_f32(1.0f))`
+         * and `bi_flog2_32` (bifrost_compile.c:2907-2933; arch 10 has no
+         * BIFROST_NO_FP32_TRANSCENDENTALS quirk, bi_quirks.h:28-42) */
         (Alu::Fsin, 32, 1) => fsincos(p, s[0], false)?,
         (Alu::Fcos, 32, 1) => fsincos(p, s[0], true)?,
-        (Alu::Flog2, 32, 1) => flog2(p, s[0])?,
         (Alu::Fexp2, 32, 1) => fexp2(p, s[0], ONE)?,
+        (Alu::Flog2, 32, 1) => flog2(p, s[0])?,
+        /* `bi_ldexp_to(b, 32, dst, s0, s1)` (:2957-2960) */
+        (Alu::Ldexp, 32, 1) => ins(p, Op::LdexpF32, &s[..2])?,
         (Alu::Fmin, 16, 2) => ins(p, Op::FminV2f16, &s[..2])?,
         (Alu::Frsq, 16, 1) => ins(p, Op::FrsqF16, &[lone(s[0])])?,
         (Alu::Frcp, 16, 1) => ins(p, Op::FrcpF16, &[lone(s[0])])?,
@@ -445,8 +881,10 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         /* `bi_csel_to(.., s0, s1, s0, s1, BI_CMPF_GT / _LT)`
          * (bifrost_compile.c:3061-3071) */
         (Alu::Imax, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
-        (Alu::Umax, 32, 1) => ins(p, Op::CselU32Gt, &[s[0], s[1], s[0], s[1]])?,
         (Alu::Imin, 32, 1) => ins(p, Op::CselS32 { cmpf: Cmpf::Lt }, &[s[0], s[1], s[0], s[1]])?,
+        (Alu::Umax, 32, 1) => ins(p, Op::CselU32 { cmpf: Cmpf::Gt }, &[s[0], s[1], s[0], s[1]])?,
+        (Alu::Umin, 32, 1) => ins(p, Op::CselU32 { cmpf: Cmpf::Lt }, &[s[0], s[1], s[0], s[1]])?,
+        (Alu::UaddSat, 32, 1) => ins(p, Op::IaddU32Sat, &s[..2])?,
         (Alu::Iabs, 32, 1) => ins(p, Op::IabsS32, &s[..1])?,
         /* `bi_rshift_or_to(b, sz, dst, s0, bi_zero(), bi_byte(s1, 0), false)`
          * (:3050-3052), the shift's byte lane as `Ishl`'s */
@@ -490,10 +928,19 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
         (Alu::Ineg, 32, 1) => ins(p, Op::IsubS32, &[ZERO, s[0]])?,
         (Alu::U2f, 32, 1) => ins(p, Op::U32ToF32, &s[..1])?,
         (Alu::F2u, 32, 1) => ins(p, Op::F32ToU32, &s[..1])?,
+        /* `bi_u8_to_u32_to(b, dst, bi_byte(s0, byte))` (:2972-2980) */
+        (Alu::Extract8(k), 32, 1) => {
+            ins(p, Op::U8ToU32, &[s[0].swz([Swz::B0, Swz::B1, Swz::B2, Swz::B3][k as usize & 3])])?
+        }
+        /* `bi_mkvec_v2i16_to(b, dst, bi_imm_u16(0), bi_half(s0, 0))`, half 1
+         * (:3027-3037; half 0, `U16_TO_U32 a.h0`, has no row) */
+        (Alu::Insert16(1), 32, 1) => ins(p, Op::MkvecV2i16, &[ZERO.swz(Swz::H00), s[0].swz(Swz::H00)])?,
         /* `bi_u16_to_u32_to(b, dst, bi_half(s0, half))` */
         (Alu::Extract16(k), 32, 1) => ins(p, Op::U16ToU32, &[s[0].swz(if k == 0 { Swz::H00 } else { Swz::H11 })])?,
         /* `bi_mux_to(b, sz, dst, bi_imm_u8(0), bi_imm_uintN(1, sz), s0,
-         * BI_MUX_INT_ZERO)` */
+         * BI_MUX_INT_ZERO)` (:3246-3251); a 16-bit mask is read as the
+         * caller's swizzle names its half (the shader NIR selection's
+         * `b2i32` of a 16-bit compare) */
         (Alu::B2i, 32, 1) => ins(p, Op::MuxI32, &[ZERO, Src::of(Idx::Const(1)), s[0]])?,
         (Alu::Ucmp(cmpf), 32, 1) => ins(p, Op::IcmpOrU32 { cmpf, result: ResultType::M1 }, &[s[0], s[1], ZERO])?,
         (Alu::Fabs, 16, 1) => ins(p, Op::FabsnegV2f16, &[Src { abs: true, ..lone(s[0]) }])?,
@@ -504,6 +951,10 @@ pub fn emit(p: &mut Prog<'_>, row: Row, s: &[Src]) -> Result<u16, MaliError> {
          * r0.h11, u2.w1.h00, 0x0` of `bvec3(v_in0).y == ref.y`) */
         (Alu::Icmp(cmpf @ (Cmpf::Eq | Cmpf::Ne)), 16, 1) => {
             ins(p, Op::IcmpOrV2u16 { cmpf, result: ResultType::M1 }, &[lone(s[0]), s[1], ZERO])?
+        }
+        /* two lanes: each source's halves as the caller's swizzle names them */
+        (Alu::Icmp(cmpf @ (Cmpf::Eq | Cmpf::Ne)), 16, 2) => {
+            ins(p, Op::IcmpOrV2u16 { cmpf, result: ResultType::M1 }, &[s[0], s[1], ZERO])?
         }
         /* `bi_make_vec_to` of one 16-bit component (bifrost_compile.c:
          * 836-848): the lane's half (the caller's swizzle) and `bi_imm_u16(0)`,

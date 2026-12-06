@@ -57,3 +57,60 @@ f2f16
 iand
 u2u8
 pack_32_4x8_split
+
+# A mediump shader (milestone M3): the GLSL compiler's precision lowering
+# converts with f2fmp and f2f32 (lower_precision.cpp), nir_lower_mediump_io
+# narrows a mediump output with f2fmp (the fragment pipeline, step S7b).
+f2fmp
+f2f32
+
+# The operations of the reference shaders at the `ssa` point that the
+# names above do not reach (step S3b, by count over the 1,575 pairs): the
+# GLSL compiler's int and uint constructors of a float and back
+# (glsl_to_nir.cpp:2181-2185, ir_unop_i2f, u2f, f2i, f2u).
+f2i32
+i2f32
+f2u32
+u2f32
+# GLSL's == and != of two vectors (glsl_to_nir.cpp:2513-2556,
+# ir_binop_all_equal and ir_binop_any_nequal); nir_lower_alu_width splits
+# them into lane compares (nir_lower_alu_width.c:377-380).
+ball_fequal2
+ball_fequal3
+ball_fequal4
+ball_iequal2
+ball_iequal3
+ball_iequal4
+bany_fnequal2
+bany_fnequal3
+bany_fnequal4
+bany_inequal2
+bany_inequal3
+bany_inequal4
+# GLSL's % of floats (fmod) and ints (umod), / of ints (idiv, udiv) and
+# >> of an int (ishr) (glsl_to_nir.cpp:2423-2434, :2469-2471). An integer
+# division that nir_opt_algebraic leaves stays refused by the guards of
+# nir_opt_idiv_const and nir_lower_idiv (not ported).
+fmod
+umod
+idiv
+udiv
+ishr
+# A boolean uniform: nir_lower_io loads it as 32 bits and narrows it with
+# b2b1 (nir_lower_io.c:543-549, lower_load); pan_nir_lower_bool_to_bitsize
+# makes the b2b1 a mov (pan_nir_lower_bool_to_bitsize.c).
+b2b1
+# nir_opt_load_store_vectorize combines loads of 16 bits at 32 or 64 bits
+# and a 32-bit load with a 16-bit one at 16 bits; nir_extract_bits splits
+# and joins the words with nir_unpack_bits and nir_pack_bits
+# (nir_builder.h:1422-1517, :1533-1595). pack_64_4x16 is not here: it
+# joins a 64-bit value, and no 64-bit load reaches the vectorizer.
+unpack_32_2x16
+unpack_64_4x16
+pack_32_2x16
+# nir_opt_idiv_const divides an unsigned value by a constant with
+# umul_high (build_udiv, nir_opt_idiv_const.c:31-56). Panfrost sets
+# lower_mul_high (bifrost_compile.h:120), and nir_lower_alu's lowering of
+# it (nir_lower_alu.c:119-159) is not ported: its guard refuses it. The
+# signed forms (imul_high) are not ported.
+umul_high

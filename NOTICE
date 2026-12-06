@@ -159,18 +159,21 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
 
    e4. Panfrost Bifrost/Valhall compiler passes
       (src/panfrost/compiler/bifrost/: bi_ra.c, bi_pressure_schedule.c,
-      bi_opt_push_ubo.c, bir.c, bifrost_compile.c, the generated
-      bi_opcodes.c; valhall/: va_insert_flow.c, va_merge_flow.c,
-      va_mark_last.c, va_lower_constants.c, va_lower_split_64bit.c,
-      va_validate.c, va_pack.c, valhall.c.py; src/util/dag.c)
-      Copyright (C) 2020-2025 Collabora Ltd.; Copyright (C) 2025-2026 Arm Ltd.
+      bi_iterator_schedule.c, bi_opt_push_ubo.c, bir.c, bifrost_compile.c,
+      the generated bi_opcodes.c; valhall/: va_insert_flow.c,
+      va_merge_flow.c, va_mark_last.c, va_lower_constants.c,
+      va_lower_split_64bit.c, va_validate.c, va_pack.c, valhall.c.py;
+      src/util/dag.c)
+      Copyright (C) 2020-2025 Collabora Ltd.; Copyright (C) 2025-2026 Arm Ltd.;
+      Copyright (C) 2025 Google LLC (bi_iterator_schedule.c)
       src/shaderc/online/mali/{bir,fau,sched,ra,flow,pack}.rs: transcribed
       for the ops this back end selects, so Apache-2.0 AND MIT; each file
       names the passes it follows.
       src/shaderc/online/mali/opt.rs: transcribed from bifrost/
-      bi_opt_mod_props.c, bi_opt_dce.c, bi_opt_cse.c and
-      valhall/va_optimize.c, Copyright (C) 2018-2022 Alyssa Rosenzweig,
-      Collabora Ltd.; Apache-2.0 AND MIT.
+      bi_opt_mod_props.c, bi_opt_dce.c, bi_opt_cse.c, bi_lower_mkvec_swz.c
+      and valhall/va_optimize.c, Copyright (C) 2018-2022 Alyssa Rosenzweig,
+      Collabora Ltd., Copyright (C) 2026 Collabora Ltd.
+      (bi_lower_mkvec_swz.c); Apache-2.0 AND MIT.
       src/shaderc/online/mali/nir.rs: transcribed from src/compiler/nir/
       nir_opt_move.c, nir_lower_viewport_transform.c and the fusion rules
       of nir_opt_algebraic.py, Copyright (C) 2014-2025 Intel Corporation,
@@ -182,8 +185,9 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       nir_lower_load_const_to_scalar.c, nir_range_analysis.c and .h,
       nir_search_helpers.h, nir.c, nir_builder.c
       (nir_def_rewrite_uses_with_alu_src), nir_algebraic.py's automaton and
-      nir_lower_blend.c, src/panfrost/lib/pan_blend.c, src/panfrost/compiler/
-      pan_nir.h and bifrost/bifrost_nir.c;
+      nir_lower_blend.c, src/panfrost/lib/pan_blend.c, src/gallium/drivers/
+      panfrost/pan_blend_cso.c, src/panfrost/compiler/pan_nir.h and
+      bifrost/bifrost_nir.c;
       src/shaderc/online/mali/blend_nir_rules.rs: generated from
       src/compiler/nir/nir_opt_algebraic.py and bifrost/
       bifrost_nir_algebraic.py by our tools/mali/gen_blend_nir_rules.py;
@@ -209,6 +213,315 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
       tools/mali/pan_shc.c's lower_blend_constants: pan_blend_cso.c,
       Copyright (C) 2018 Alyssa Rosenzweig, Copyright (C) 2019-2025
       Collabora, Ltd.
+      src/shaderc/online/mali/snir/mod.rs and print.rs: transcribed from
+      src/compiler/nir/nir.h, nir.c, nir_inline_helpers.h, nir_builder.c,
+      nir_control_flow.c, nir_clone.c, nir_opt_dead_cf.c, nir_dominance.c, nir_print.c, nir_gather_types.c, nir_lower_io.c
+      (nir_get_io_offset_src_number) and src/compiler/shader_enums.c (the
+      location names); snir/opcodes.rs and intrinsics.rs: generated from
+      nir_opcodes.py, nir_intrinsics.py and the constants of nir.h,
+      nir_defines.h and nir_search.c by our tools/mali/gen_nir_tables.py.
+      Copyright (C) 2014, 2019 Intel Corporation (nir.c, nir_print.c,
+      nir_control_flow.c, nir_dominance.c, nir_lower_io.c, nir_gather_types.c, nir_search.c,
+      nir_intrinsics.py); Copyright (C) 2014 Connor Abbott (nir.h,
+      nir_opcodes.py, nir_opt_dead_cf.c); Copyright (C) 2014-2015 Broadcom
+      and Copyright (C) 2021 Google (nir_builder.c); Copyright (C) 2015,
+      2018 Red Hat (shader_enums.c, nir_intrinsics.py, nir_clone.c);
+      Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/nir_builder.rs: transcribed from
+      src/compiler/nir/nir_builder.h and nir.c (nir_scalar_chase_movs).
+      Copyright (C) 2014-2015 Broadcom (nir_builder.h); Copyright (C) 2014
+      Intel Corporation (nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/io_fs.rs: transcribed from
+      src/compiler/nir/nir_lower_fragcolor.c,
+      src/gallium/drivers/panfrost/pan_nir_remove_fragcolor_stores.c,
+      src/panfrost/compiler/pan_nir_lower_fs_inputs.c and
+      pan_nir_lower_fs_outputs.c. Copyright (C) 2020 Mike Blumenkrantz
+      (nir_lower_fragcolor.c); Copyright (C) 2023, 2025, 2026 Collabora,
+      Ltd. (the Panfrost files); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/io_vs.rs: transcribed from
+      src/compiler/nir/nir_builder.h, nir_lower_viewport_transform.c,
+      nir_lower_point_size.c, nir_lower_mem_access_bit_sizes.c,
+      nir_lower_io.c, nir_lower_io_vars_to_temporaries.c,
+      nir_split_var_copies.c, nir_lower_var_copies.c, src/gallium/drivers/panfrost/pan_nir_lower_sysvals.c,
+      src/panfrost/compiler/pan_nir_lower_vs_outputs.c and
+      bifrost/bifrost_nir.c. Copyright (C) 2014-2015 Broadcom
+      (nir_builder.h); Copyright (C) 2019 Alyssa Rosenzweig
+      (nir_lower_viewport_transform.c); Copyright (C) 2019 Raspberry Pi Ltd
+      (nir_lower_point_size.c); Copyright (C) 2014, 2015, 2018 Intel
+      Corporation (nir_lower_io.c, nir_lower_io_vars_to_temporaries.c,
+      nir_split_var_copies.c, nir_lower_var_copies.c,
+      nir_lower_mem_access_bit_sizes.c); Copyright (C)
+      2020-2023, 2025-2026 Collabora, Ltd. (pan_nir_lower_sysvals.c,
+      nir_lower_mem_access_bit_sizes.c, pan_nir_lower_vs_outputs.c,
+      bifrost_nir.c); Copyright (C) 2022 Alyssa Rosenzweig and Copyright
+      (C) 2025 Arm Ltd. (bifrost_nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_alu_width.rs, lower_flrp.rs,
+      lower_vars_to_ssa.rs, opt_move.rs, opt_shrink_vectors.rs,
+      opt_sink.rs, opt_vectorize.rs and remove_dead_variables.rs:
+      transcribed from src/compiler/nir/nir_lower_alu_width.c,
+      nir_lower_flrp.c, nir_lower_vars_to_ssa.c, nir_phi_builder.c,
+      nir_deref.c, nir_opt_move.c, nir_opt_shrink_vectors.c,
+      nir_opt_sink.c, nir_opt_vectorize.c, nir_remove_dead_variables.c,
+      nir.c, nir_builder.c and src/panfrost/compiler/bifrost/bifrost_nir.c
+      (bi_vectorize_filter). Copyright (C) 2014-2015 Broadcom
+      (nir_lower_alu_width.c, nir_builder.c); Copyright (C) 2014, 2016,
+      2018 Intel Corporation (nir_lower_flrp.c, nir_lower_vars_to_ssa.c,
+      nir_phi_builder.c, nir_deref.c, nir_opt_move.c,
+      nir_remove_dead_variables.c, nir.c); Copyright (C) 2015 Connor
+      Abbott (nir_opt_vectorize.c); Copyright (C) 2018 Red Hat
+      (nir_opt_sink.c); Copyright (C) 2019 Valve Corporation
+      (nir_opt_move.c, nir_opt_sink.c); Copyright (C) 2020 Google LLC
+      (nir_opt_shrink_vectors.c); Copyright (C) 2020, 2026 Collabora,
+      Ltd., Copyright (C) 2022 Alyssa Rosenzweig and Copyright (C) 2025
+      Arm Ltd. (bifrost_nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/from_ir.rs and scope.rs: our own code,
+      no upstream text; they build the NIR that src/compiler/glsl/
+      glsl_to_nir.cpp, ast_to_hir.cpp, ast_function.cpp,
+      ir_expression_flattening.cpp, lower_mat_op_to_vec.cpp,
+      opt_tree_grafting.cpp and src/compiler/nir/
+      nir_lower_variable_initializers.c make, cited by line; Apache-2.0.
+      src/shaderc/online/mali/snir/builtins.rs: transcribed from
+      src/compiler/glsl/builtin_functions.cpp (the bodies of normalize,
+      length, reflect, mix, smoothstep, pow, cross and clamp) and
+      ir_builder.cpp (clamp, lrp). Copyright (C) 2012-2013 Intel
+      Corporation; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/glsl_const.rs: transcribed from
+      src/compiler/glsl/ir_expression_operation.py (the C expressions of
+      the float operations), ir_constant_expression.cpp (dot_f) and
+      builtin_functions.cpp (the bodies of mod, clamp, dot, length,
+      normalize and reflect). Copyright (C) 2010-2015 Intel Corporation;
+      Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/search.rs and fp_class.rs: transcribed
+      from src/compiler/nir/nir_search.c, nir_search.h,
+      nir_search_helpers.h, nir_range_analysis.c, nir_range_analysis.h,
+      nir_instr_set.c, nir_opt_constant_folding.c and nir_builder.c.
+      Copyright (C) 2014, 2018 Intel Corporation (nir_search.c,
+      nir_search.h, nir_range_analysis.c, nir_range_analysis.h,
+      nir_opt_constant_folding.c); Copyright (C) 2016 Red Hat
+      (nir_search_helpers.h); Copyright (C) 2014 Connor Abbott
+      (nir_instr_set.c); Copyright (C) 2014-2015 Broadcom and Copyright
+      (C) 2021 Google (nir_builder.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/opt_copy_prop.rs, opt_dce.rs,
+      opt_cse.rs, opt_constant_folding.rs, lower_load_const_to_scalar.rs,
+      opt_undef.rs and lower_undef_to_zero.rs: transcribed from
+      src/compiler/nir/nir_opt_copy_propagate.c, nir_opt_dce.c,
+      nir_opt_cse.c, nir_instr_set.c, nir_opt_constant_folding.c, nir.c
+      (nir_function_impl_lower_instructions),
+      nir_lower_load_const_to_scalar.c, nir_opt_undef.c and
+      nir_lower_undef_to_zero.c. Copyright (C) 2014 Intel Corporation
+      (nir_opt_copy_propagate.c, nir_opt_dce.c, nir_opt_cse.c,
+      nir_opt_constant_folding.c, nir.c); Copyright (C) 2014 Connor
+      Abbott (nir_instr_set.c); Copyright (C) 2015 Broadcom
+      (nir_lower_load_const_to_scalar.c, nir_opt_undef.c); Copyright (C)
+      2019 Collabora, Ltd. (nir_lower_undef_to_zero.c); Apache-2.0 AND
+      MIT.
+      src/shaderc/online/mali/snir/opt_remove_phis.rs, opt_if.rs,
+      opt_dead_cf.rs, opt_peephole_select.rs and opt_phi_precision.rs:
+      transcribed from src/compiler/nir/nir_opt_remove_phis.c,
+      nir_opt_if.c, nir_opt_dead_cf.c, nir_opt_peephole_select.c,
+      nir_search_helpers.h (is_only_used_by_fadd) and
+      nir_opt_phi_precision.c. Copyright (C) 2015 Connor Abbott
+      (nir_opt_remove_phis.c); Copyright (C) 2014 Connor Abbott
+      (nir_opt_dead_cf.c); Copyright (C) 2014, 2016 Intel Corporation
+      (nir_opt_peephole_select.c, nir_opt_if.c); Copyright (C) 2016 Red
+      Hat (nir_search_helpers.h); Copyright (C) 2021 Google, Inc.
+      (nir_opt_phi_precision.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/deref.rs, opt_copy_prop_vars.rs,
+      opt_dead_write_vars.rs, opt_find_array_copies.rs and
+      lower_var_copies.rs: transcribed from src/compiler/nir/nir_deref.c,
+      nir_deref.h, src/compiler/glsl_types.h, nir_builder.h (the deref
+      builders), nir_opt_copy_prop_vars.c, nir_builder.c
+      (nir_vec_scalars), nir_opt_dead_write_vars.c,
+      nir_opt_find_array_copies.c and nir_lower_var_copies.c. Copyright
+      (C) 2009, 2014, 2016, 2018 Intel Corporation; Copyright (C)
+      2014-2015 Broadcom (nir_builder.h, nir_builder.c); Apache-2.0 AND
+      MIT.
+      src/shaderc/online/mali/snir/regs.rs, clone.rs and lcssa.rs:
+      transcribed from src/compiler/nir/nir_from_ssa.c
+      (nir_lower_phis_to_regs_block, nir_lower_ssa_defs_to_regs_block),
+      nir_lower_reg_intrinsics_to_ssa.c, nir_phi_builder.c,
+      nir_builder.h (nir_decl_reg, nir_load_reg, nir_store_reg),
+      nir_clone.c, nir_deref.c (nir_rematerialize_deref_in_use_blocks)
+      and nir_to_lcssa.c. Copyright (C) 2014, 2016, 2018 Intel
+      Corporation (nir_from_ssa.c, nir_phi_builder.c, nir_deref.c);
+      Copyright 2014 Intel Corporation and Copyright 2023 Valve
+      Corporation (nir_lower_reg_intrinsics_to_ssa.c); Copyright (C) 2015
+      Red Hat (nir_clone.c); Copyright (C) 2015 Thomas Helland and
+      Copyright (C) 2019 Valve Corporation (nir_to_lcssa.c); Apache-2.0
+      AND MIT.
+      src/shaderc/online/mali/snir/opt_loop.rs: transcribed from
+      src/compiler/nir/nir_opt_loop.c and nir_loop_analyze.h
+      (contains_other_jump, nir_is_trivial_loop_if). Copyright 2023 Valve
+      Corporation (nir_opt_loop.c); Copyright (C) 2016 Intel Corporation
+      (nir_loop_analyze.h); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/loop_analyze.rs and
+      opt_loop_unroll.rs: transcribed from
+      src/compiler/nir/nir_loop_analyze.c, nir_loop_analyze.h,
+      nir_range_analysis.c (nir_unsigned_upper_bound) and
+      nir_opt_loop_unroll.c. Copyright (C) 2015 Thomas Helland
+      (nir_loop_analyze.c); Copyright (C) 2016 Intel Corporation
+      (nir_loop_analyze.h, nir_opt_loop_unroll.c); Copyright (C) 2018
+      Intel Corporation (nir_range_analysis.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_phis_to_scalar.rs and
+      opt_phi_to_bool.rs: transcribed from
+      src/compiler/nir/nir_lower_phis_to_scalar.c, nir_opt_phi_to_bool.c
+      and src/panfrost/compiler/bifrost/bifrost_nir.c
+      (bi_vectorize_filter). Copyright (C) 2014 Intel Corporation
+      (nir_lower_phis_to_scalar.c); Copyright 2025 Valve Corporation
+      (nir_opt_phi_to_bool.c); Copyright (C) 2019-2022 Collabora, Ltd.
+      (bifrost_nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/select.rs: transcribed from
+      src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the
+      vertex and fragment cases of bi_emit_intrinsic with
+      bi_emit_load_var_buf, bi_emit_load_var_special_pan and
+      bi_emit_derivative, bi_emit_alu's moves, packs and source handling,
+      bi_emit_tex_valhall and valhall_tex_dimension),
+      compiler.h (bi_src_index, bi_def_index), src/panfrost/compiler/
+      pan_nir.h (struct pan_va_tex_flags) and pan_nir_lower_tex.c
+      (va_tex_handle's packing), src/compiler/nir/nir.c
+      (nir_def_all_uses_ignore_sign_bit) and nir_instr_set.c
+      (nir_alu_srcs_equal). Copyright (C) 2020,
+      2026 Collabora Ltd., Copyright (C) 2022 Alyssa Rosenzweig and
+      Copyright (C) 2025 Arm Ltd. (bifrost_compile.c); Copyright (C) 2020
+      Collabora Ltd. (compiler.h); Copyright (C) 2025 Collabora Ltd.
+      (pan_nir.h); Copyright (C) 2026 Collabora Ltd.
+      (pan_nir_lower_tex.c); Copyright (C) 2014 Intel Corporation
+      (nir.c); Copyright (C) 2014 Connor Abbott (nir_instr_set.c);
+      Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/io_link.rs: transcribed from
+      src/compiler/nir/nir_lower_io.c, nir_lower_global_vars_to_local.c,
+      nir_lower_uniforms_to_ubo.c, nir_recompute_io_bases.c,
+      nir_lower_io_to_scalar.c, nir_opt_vectorize_io.c,
+      nir_unlower_io_to_vars.c, nir_linking_helpers.c and
+      src/mesa/state_tracker/st_glsl_to_nir.cpp. Copyright (C) 2014,
+      2015 Intel Corporation (nir_lower_io.c,
+      nir_lower_global_vars_to_local.c, nir_linking_helpers.c); Copyright
+      (C) 2015 Red Hat (st_glsl_to_nir.cpp); Copyright (C) 2016 Broadcom
+      (nir_lower_io_to_scalar.c); Copyright (C) 2017, 2021, 2024
+      Advanced Micro Devices, Inc. (nir_lower_uniforms_to_ubo.c,
+      nir_recompute_io_bases.c, nir_opt_vectorize_io.c,
+      nir_unlower_io_to_vars.c); Copyright (C) 2020 Google, Inc.
+      (nir_recompute_io_bases.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/opt_varyings.rs: transcribed from
+      src/compiler/nir/nir_opt_varyings.c. Copyright (C) 2023 Advanced
+      Micro Devices, Inc.; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/divergence_analysis.rs: transcribed
+      from src/compiler/nir/nir_divergence_analysis.c. Copyright (C) 2018
+      Valve Corporation; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/io_offset.rs: transcribed from
+      src/compiler/nir/nir_lower_io.c (get_io_offset), nir_deref.c
+      (nir_deref_instr_is_known_out_of_bounds) and nir_builder.h
+      (nir_amul_imm). Copyright (C) 2014, 2018 Intel Corporation
+      (nir_lower_io.c, nir_deref.c); Copyright (C) 2014-2015 Broadcom
+      (nir_builder.h); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/opt_load_store_vectorize.rs: transcribed
+      from src/compiler/nir/nir_opt_load_store_vectorize.c,
+      nir_range_analysis.c and src/panfrost/compiler/bifrost/bifrost_nir.c
+      (mem_vectorize_cb). Copyright (C) 2019 Valve Corporation
+      (nir_opt_load_store_vectorize.c); Copyright (C) 2018 Intel
+      Corporation (nir_range_analysis.c); Copyright (C) 2020, 2026
+      Collabora Ltd., Copyright (C) 2022 Alyssa Rosenzweig and Copyright
+      (C) 2025 Arm Ltd. (bifrost_nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/pipeline.rs: the pass order of
+      src/compiler/glsl/gl_nir_linker.c, gl_nir_link_varyings.c,
+      src/mesa/state_tracker/st_glsl_to_nir.cpp,
+      src/gallium/drivers/panfrost/pan_shader.c and
+      src/panfrost/compiler/bifrost/bifrost_nir.c, bifrost_compile.c,
+      src/panfrost/compiler/pan_compiler.c and src/gallium/drivers/
+      panfrost/pan_blend_cso.c (the blend shader's), with passes and
+      guards transcribed from src/gallium/drivers/panfrost/
+      pan_nir_lower_res_indices.c, src/panfrost/compiler/
+      pan_nir_lower_noperspective.c, pan_nir_lower_bool_to_bitsize.c,
+      pan_nir_collect_varyings.c, pan_nir_resize_varying_io.c,
+      pan_nir_fuse_io_cvt.c and src/compiler/nir/nir_inline_sysval.c,
+      nir_opt_dead_cf.c. Copyright (C) 2018 Alyssa Rosenzweig
+      (pan_blend_cso.c); Copyright (C) 2012, 2018 Intel Corporation
+      (gl_nir_link_varyings.c, gl_nir_linker.c,
+      pan_nir_lower_bool_to_bitsize.c); Copyright (C) 2014 Connor Abbott
+      (nir_opt_dead_cf.c); Copyright (C) 2015, 2019 Red Hat
+      (st_glsl_to_nir.cpp, pan_shader.c); Copyright (C) 2019-2026
+      Collabora, Ltd. (pan_shader.c, pan_nir_lower_res_indices.c,
+      pan_nir_lower_noperspective.c, pan_nir_collect_varyings.c,
+      pan_nir_resize_varying_io.c, bifrost_nir.c, bifrost_compile.c,
+      pan_compiler.c, pan_blend_cso.c);
+      Copyright (C) 2021, 2025 Valve Corporation (gl_nir_link_varyings.c,
+      nir_inline_sysval.c); Copyright (C) 2022 Alyssa Rosenzweig and
+      Copyright (C) 2025 Arm Ltd. (bifrost_nir.c, bifrost_compile.c,
+      pan_shader.c); Copyright (C) 2022, 2026 Amazon.com, Inc. or its
+      affiliates (pan_shader.c, pan_nir_collect_varyings.c,
+      pan_nir_fuse_io_cvt.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/link_uniforms.rs: transcribed from
+      src/compiler/glsl/gl_nir_link_uniforms.c (the references of
+      add_var_use_shader and add_var_use_deref, update_array_sizes).
+      Copyright (C) 2018 Intel Corporation; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/link_varyings.rs: transcribed from
+      src/compiler/glsl/gl_nir_link_varyings.c (the pairing and the
+      temporary places of assign_initial_varying_locations, the final
+      places of assign_final_varying_locations and how they are set on a
+      stage, remove_unused_shader_inputs_and_outputs) and
+      gl_nir_lower_packed_varyings.c (lower_packed_varying_needs_lowering,
+      the end of gl_nir_lower_packed_varyings);
+      what GLSL IR keeps of a stage (opt_dead_code.cpp,
+      opt_if_simplification.cpp, lower_jumps.cpp) is our own code that
+      cites them by line. Copyright (C) 2011, 2012 Intel Corporation,
+      Copyright (C) 2021, 2022 Valve Corporation; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_mediump_io.rs: transcribed from
+      src/compiler/nir/nir_lower_mediump.c (nir_lower_mediump_io).
+      Copyright (C) 2020 Google, Inc.; Copyright (C) 2021 Advanced Micro
+      Devices, Inc.; Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_bit_size.rs: transcribed from
+      src/compiler/nir/nir_lower_bit_size.c and
+      src/panfrost/compiler/bifrost/bifrost_nir.c (bi_lower_bit_size).
+      Copyright (C) 2018 Intel Corporation (nir_lower_bit_size.c);
+      Copyright (C) 2020, 2026 Collabora Ltd., Copyright (C) 2022 Alyssa
+      Rosenzweig and Copyright (C) 2025 Arm Ltd. (bifrost_nir.c);
+      Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/pan_lower_tex.rs: transcribed from
+      src/panfrost/compiler/pan_nir_lower_tex.c (va_lower_tex,
+      build_cube_desc, va_tex_handle). Copyright (C) 2026 Collabora, Ltd.;
+      Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_samplers.rs: transcribed from
+      src/compiler/glsl/gl_nir_lower_samplers.c,
+      gl_nir_lower_samplers_as_deref.c, gl_nir_link_uniforms.c (the
+      samplers' opaque indices), src/compiler/nir/nir_lower_samplers.c and
+      nir_deref.c (nir_remove_dead_derefs). Copyright (C) 2005-2007 Brian
+      Paul, Copyright (C) 2008 VMware, Inc., Copyright (C) 2014 Intel
+      Corporation (gl_nir_lower_samplers.c,
+      gl_nir_lower_samplers_as_deref.c, nir_lower_samplers.c);
+      Copyright (C) 2017 Advanced Micro Devices, Inc.
+      (gl_nir_lower_samplers_as_deref.c); Copyright (C) 2018 Intel
+      Corporation (gl_nir_link_uniforms.c, nir_deref.c); Apache-2.0 AND
+      MIT.
+      src/shaderc/online/mali/snir/lower_tex.rs: transcribed from
+      src/compiler/nir/nir_lower_tex.c (nir_lower_tex with the options of
+      st_finalize_nir and pan_preprocess_nir: project_src, the zero LOD,
+      lower_zero_lod, nir_lower_txs_lod) and nir.c (the texture
+      instruction's predicates). Copyright (C) 2015 Broadcom, Copyright
+      (C) 2023 Valve Corporation (nir_lower_tex.c); Copyright (C) 2014
+      Intel Corporation (nir.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/lower_packed_varyings.rs: transcribed
+      from src/compiler/glsl/gl_nir_lower_packed_varyings.c (the rewrite of
+      gl_nir_lower_packed_varyings for scalar and vector varyings) and
+      gl_nir_link_varyings.c (the slots' component counts of
+      varying_matches_assign_locations). Copyright (C) 2011, 2012 Intel
+      Corporation, Copyright (C) 2021, 2022 Valve Corporation; Apache-2.0
+      AND MIT.
+      src/shaderc/online/mali/snir/lower_system_values.rs: transcribed from
+      src/compiler/nir/nir_lower_system_values.c, nir.c
+      (nir_intrinsic_from_system_value), nir_builder.c
+      (nir_build_frag_coord, nir_load_system_value) and nir_deref.c
+      (nir_remove_dead_derefs). Copyright (C) 2014 Intel Corporation
+      (nir_lower_system_values.c, nir.c); Copyright (C) 2014-2015 Broadcom
+      and Copyright (C) 2021 Google (nir_builder.c); Copyright (C) 2018
+      Intel Corporation (nir_deref.c); Apache-2.0 AND MIT.
+      src/shaderc/online/mali/snir/opt_idiv_const.rs: transcribed from
+      src/compiler/nir/nir_opt_idiv_const.c (build_udiv, build_umod, the
+      pass) and src/util/fast_idiv_by_const.c
+      (util_compute_fast_udiv_info, which that file imports from
+      ridiculous_fish's public-domain libdivide reference). Copyright (C)
+      2018 Intel Corporation (nir_opt_idiv_const.c); Copyright (C) 2018
+      Advanced Micro Devices, Inc. (fast_idiv_by_const.c); Apache-2.0 AND
+      MIT.
       src/shaderc/online/mali/glsl.rs: transcribed from src/compiler/glsl/
       opt_rebalance_tree.cpp (tree_to_vine, vine_to_tree, is_reduction) and
       opt_algebraic.cpp (reassociate_constant), Copyright (C) 2010-2014
@@ -447,6 +760,44 @@ third_party/zephyr-pr114866-2026-07-29-2473da6b (entry 10).
     imx95-verdin-mallow.dtsi, imx95-clock.h and imx95-power.h (torvalds/linux
     65e4fd942f72; GPL-2.0-or-later OR MIT, Copyright NXP and Toradex), used
     under MIT as facts, no text copied.
+15. Arm optimized-routines and CORE-MATH: binary32 math functions.
+    src/shaderc/online/mali/snir/fold_libm.rs translates sinf, cosf,
+    exp2f, log2f, powf, expf, logf, asinf, acosf, atanf and atan2f from the
+    MIT texts below. Mesa's constant folds call the host's libm, so the
+    results must equal the bits of glibc 2.44's libm; glibc is run as that
+    reference only, and no line is translated from a glibc file that
+    carries only the LGPL-2.1-or-later header.
+    a. sinf, cosf, exp2f, log2f, powf, expf, logf: Arm's optimized-routines
+       (https://github.com/ARM-software/optimized-routines), release v26.07,
+       math/sinf.c, cosf.c, sincosf.h, sincosf_data.c, exp2f.c,
+       exp2f_data.c, log2f.c, log2f_data.c, powf.c, powf_common.h,
+       powf_log2_data.c, expf.c, logf.c, logf_data.c, math_config.h and
+       math_errf.c. Licence: MIT OR Apache-2.0 WITH LLVM-exception, used
+       under MIT (LICENSES/MIT.txt). The files carry: Copyright (c)
+       2017-2025, Arm Limited (exp2f.c, log2f.c, logf.c, expf.c,
+       math_config.h); Copyright (c) 2017-2026, Arm Limited (powf.c);
+       Copyright (c) 2026, Arm Limited (powf_common.h); Copyright (c)
+       2018-2024, Arm Limited (sinf.c, cosf.c, sincosf.h); Copyright (c)
+       2018-2019, Arm Limited (sincosf_data.c); Copyright (c) 2017-2018,
+       Arm Limited (exp2f_data.c, log2f_data.c); Copyright (c) 2017-2019,
+       Arm Limited (powf_log2_data.c); Copyright (c) 2017-2024, Arm Limited
+       (logf_data.c); Copyright (c) 2017-2020, Arm Limited (math_errf.c).
+    b. asinf, acosf, atanf, atan2f: the CORE-MATH project
+       (https://gitlab.inria.fr/core-math/core-math), in the copies glibc
+       2.44 carries with CORE-MATH's MIT text in the files themselves.
+       Licence: MIT (LICENSES/MIT.txt).
+       asinf: src/binary32/asin/asinf.c, revision bc385c2 (glibc's
+       e_asinf.c, s_asincosf_data.c). Copyright (c) 2023-2024 Alexei
+       Sibidanov.
+       acosf: src/binary32/acos/acosf.c, revision 56dd347 (glibc's
+       e_acosf.c, with s_asincosf_data.c). Copyright (c) 2023-2024 Alexei
+       Sibidanov.
+       atanf: src/binary32/atan/atanf.c, revision a8066a5 (glibc's
+       s_atanf.c). Copyright (c) 2022-2024 Alexei Sibidanov.
+       atan2f: src/binary32/atan2/atan2f.c, revision 9b28a4a (glibc's
+       e_atan2f.c). Copyright (c) 2022-2024 Alexei Sibidanov and Paul
+       Zimmermann.
+    The port is Apache-2.0 AND MIT.
 
 Material written after GPL-only sources (Linux display, v3d and
 bcm2835-power drivers) is listed in docs/source-form.md with the plan

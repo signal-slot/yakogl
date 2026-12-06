@@ -1105,6 +1105,10 @@ fn unreachable_from_es100(e: MaliError) -> Option<&'static str> {
             "the front end makes every if condition a comparison's value or a bool value it refuses first \
              (IntValue for a constant, Arithmetic for a boolean operator, UniformType for a bool uniform)",
         ),
+        E::BirLacksOp => Some(
+            "only the shader NIR path (snir/, tests only) makes these forms; the walks' BIR has no MKVEC.v4i8 \
+             or SWZ.v4i8, and no 16-bit MUX of whole words",
+        ),
         E::UniformPrecision => Some(
             "every struct member is fp32 in the block whatever its precision, an array on its path or not, its \
              mediump reads narrowed where read (plan #402 lower-vsuniarr: mod.rs, nir.rs `vs_is_member32`; the \
@@ -2762,6 +2766,9 @@ fn fs_reference_sources() -> Vec<&'static str> {
     srcs.extend(HIGHP_POPULATION.iter().map(|c| c.2));
     srcs.extend(S4_POPULATION.iter().map(|c| c.2));
     srcs.extend(S5_POPULATION.iter().map(|c| c.2));
+    /* a highp `!=` of floats and of an int (the 32-bit `fneu_pan` and
+     * `ine_pan` rows, [`the_highp_not_equal_compares_are_byte_equal_to_mesa_26_2_1`]) */
+    srcs.extend([td!("deqp_misc_cmp_fne_hp.frag"), td!("deqp_misc_cmp_ine0_hp.frag")]);
     /* the constant coordinate and the run-time index (#32 (b)) */
     srcs.extend([td!("tex_coord_const.frag"), td!("vtl_fs.frag"), td!("uniidx_d.frag"), td!("uniidx_i.frag")]);
     /* a mediump computed coordinate (plan #153 texcoord) */
@@ -3335,7 +3342,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::CubeSsel => "CUBE_SSEL",
         O::CubeTsel => "CUBE_TSEL",
         O::MuxV2i16 => "MUX_V2I16",
-        O::CselU32 | O::CselU32Gt => "CSEL_U32",
+        O::CselU32 { .. } => "CSEL_U32",
         O::CselS32 { .. } => "CSEL_S32",
         O::IabsS32 => "IABS_S32",
         O::ImulI32 => "IMUL_I32",
@@ -3351,6 +3358,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::FsinTableU6 => "FSIN_TABLE_U6",
         O::FcosTableU6 => "FCOS_TABLE_U6",
         O::FmaRscaleF32 => "FMA_RSCALE_F32",
+        O::LdexpF32 => "LDEXP_F32",
         O::FrexpeF32 { .. } => "FREXPE_F32",
         O::FaddLscaleF32 => "FADD_LSCALE_F32",
         O::FlogdF32 => "FLOGD_F32",
@@ -3358,12 +3366,14 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::F32ToS32 | O::F32ToS32Rte => "F32_TO_S32",
         O::S32ToF32 => "S32_TO_F32",
         O::IaddS32 => "IADD_S32",
+        O::IaddU32Sat => "IADD_U32",
         O::S16ToS32 => "S16_TO_S32",
         O::U16ToU32 => "U16_TO_U32",
         O::U16ToF32 => "U16_TO_F32",
         O::F16ToF32 => "F16_TO_F32",
         O::F16ToS32 => "F16_TO_S32",
         O::U8ToF32 => "U8_TO_F32",
+        O::U8ToU32 => "U8_TO_U32",
         O::V2f32ToV2f16 => "V2F32_TO_V2F16",
         O::MkvecV2i16 => "MKVEC_V2I16",
         O::IaddV2u16 => "IADD_V2U16",
@@ -3397,7 +3407,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
         O::LdPka { .. } => "LD_PKA_I128",
         O::LdTile { .. } => "LD_TILE",
         O::Branchz { .. } => "BRANCHZ_I16",
-        O::Phi | O::Collect | O::Split | O::DiscardB32 => return None,
+        O::Phi | O::Collect | O::Split | O::DiscardB32 | O::SwzV2i16 | O::SwzV4i8 | O::MkvecV4i8 => return None,
         O::DiscardF32 { .. } => "DISCARD_F32",
         O::TexSingle { .. } => "TEX_SINGLE",
     })
@@ -3405,7 +3415,7 @@ fn mesa_opcode(op: bir::Op) -> Option<&'static str> {
 
 /// Every op of [`bir::Op`], one value per variant (each width of LD_PKA);
 /// [`all_ops_holds_every_variant_of_op`] fails while a variant is missing.
-const ALL_OPS: [bir::Op; 102] = {
+const ALL_OPS: [bir::Op; 107] = {
     use bir::{Access, Cmpf, LodMode, Op as O, ResultType, Round, TexDim, VaryingName};
     let (cmpf, result) = (Cmpf::Eq, ResultType::M1);
     [
@@ -3443,8 +3453,7 @@ const ALL_OPS: [bir::Op; 102] = {
         O::CubeSsel,
         O::CubeTsel,
         O::MuxV2i16,
-        O::CselU32,
-        O::CselU32Gt,
+        O::CselU32 { cmpf },
         O::CselS32 { cmpf },
         O::IabsS32,
         O::ImulI32,
@@ -3460,6 +3469,7 @@ const ALL_OPS: [bir::Op; 102] = {
         O::FsinTableU6,
         O::FcosTableU6,
         O::FmaRscaleF32,
+        O::LdexpF32,
         O::FrexpeF32 { log: false },
         O::FaddLscaleF32,
         O::FlogdF32,
@@ -3468,12 +3478,14 @@ const ALL_OPS: [bir::Op; 102] = {
         O::F32ToS32Rte,
         O::S32ToF32,
         O::IaddS32,
+        O::IaddU32Sat,
         O::S16ToS32,
         O::U16ToU32,
         O::U16ToF32,
         O::F16ToF32,
         O::F16ToS32,
         O::U8ToF32,
+        O::U8ToU32,
         O::V2f32ToV2f16,
         O::MkvecV2i16,
         O::IaddV2u16,
@@ -3519,6 +3531,9 @@ const ALL_OPS: [bir::Op; 102] = {
         },
         O::Collect,
         O::Split,
+        O::SwzV2i16,
+        O::SwzV4i8,
+        O::MkvecV4i8,
     ]
 };
 
@@ -3763,6 +3778,19 @@ fn deqp_cube_faces_are_byte_equal_to_mesa_26_2_1() {
     ] {
         check_linked(vs, fs, json);
     }
+}
+
+/// A highp `!=` of two varyings and of an int uniform against 0: the
+/// 32-bit compares `FCMP_OR.f32.ne.m1` and `ICMP_OR.u32.ne.m1` (emit.rs
+/// rows `fneu_pan` and `ine_pan`), both programs the Mesa 26.2.1
+/// drm-shim's to the byte.
+#[test]
+fn the_highp_not_equal_compares_are_byte_equal_to_mesa_26_2_1() {
+    let (vs, fs) = (td!("deqp_misc_cmp_fne_hp.vert"), td!("deqp_misc_cmp_fne_hp.frag"));
+    check_linked(vs, fs, td!("deqp_misc_cmp_fne_hp.expect.json"));
+    /* its int uniform is gl_ref.py's integer 16 ([`check_deqp_loop`]'s values) */
+    let (vs, fs) = (td!("deqp_misc_cmp_ine0_hp.vert"), td!("deqp_misc_cmp_ine0_hp.frag"));
+    check_deqp_loop(vs, fs, td!("deqp_misc_cmp_ine0_hp.expect.json"), &[]);
 }
 
 /// A negated pair of a varying's lanes in the other order, `-a2.yx`: the
@@ -5238,7 +5266,7 @@ fn the_one_plane_zs_preloads_are_mesa_s() {
 /// README-pan_shc.md "Blend shaders"): `<rgb func> <rgb src> <rgb dst>
 /// <alpha func> <alpha src> <alpha dst> <mask> <samples> [f32]`, gallium's
 /// names, `f32` for an fp32 fragment colour.
-fn blend_key(text: &str) -> super::blend::Key {
+pub(super) fn blend_key(text: &str) -> super::blend::Key {
     use super::blend::{Base, Channel, Factor, Func, Key};
     let w: Vec<&str> = text.split_whitespace().collect();
     assert!(w.len() == 8 || (w.len() == 9 && matches!(w[8], "f32" | "u32")), "{text}");
@@ -5293,6 +5321,97 @@ fn blend_words(key: super::blend::Key) -> Result<(Vec<u64>, u8), MaliError> {
         super::blend::shader(&mut out, sc, key, RGBA8_TB_RGBA).map(|b| (trim(b.code), b.work_reg_count))
     })
     .expect("the scratch arena is free")
+}
+
+/// [`blend_words`] through the shader NIR (`blend::shader_snir`, step S8 of
+/// docs/notes/mali-shader-nir.md): a refusal is its text, the pass and the
+/// shape for a `snir` pass.
+fn blend_words_snir(key: super::blend::Key) -> Result<(Vec<u64>, u8), String> {
+    const RGBA8_TB_RGBA: u32 = 0xed000;
+    store::with_scratch(|sc| {
+        let mut out = vec![0u64; 64];
+        super::blend::shader_snir(&mut out, sc, key, RGBA8_TB_RGBA).map(|b| (trim(b.code), b.work_reg_count)).map_err(
+            |e| match e {
+                Ok(super::snir::PassError::Refused { pass, shape }) => format!("{pass}: {shape}"),
+                Ok(super::snir::PassError::Mali(m)) | Err(m) => format!("{m:?}"),
+            },
+        )
+    })
+    .expect("the scratch arena is free")
+}
+
+/// The keys of a reference through both engines of the blend shader's NIR:
+/// the blend engine's (`blend_nir.rs`'s passes, the product's) and the
+/// shader NIR's (`snir`). `mesa` is the reference's verdict on a key's
+/// words and work register count.
+#[derive(Default)]
+struct BlendEngines {
+    keys: usize,
+    /// Keys whose blend-engine shader is not Mesa's.
+    differ: Vec<String>,
+    /// The shader NIR's keys whose words and count equal both Mesa's and
+    /// the blend engine's.
+    snir_equal: usize,
+    /// The shader NIR's keys that differ from Mesa or from the blend engine.
+    snir_differ: Vec<String>,
+    /// The shader NIR's refusals, each text with its count and first key.
+    snir_refused: Vec<(String, usize, String)>,
+}
+
+/// A reference's verdict on a key's words and work register count: `Ok`
+/// when they are Mesa's, else what differs.
+type MesaVerdict<'v> = &'v dyn Fn(&[u64], u8) -> Result<(), String>;
+
+impl BlendEngines {
+    fn key(&mut self, key: &str, mesa: MesaVerdict<'_>) {
+        self.keys += 1;
+        let blend = blend_words(blend_key(key));
+        match &blend {
+            Ok((ours, wrc)) => {
+                if let Err(e) = mesa(ours, *wrc) {
+                    self.differ.push(format!("{key}: {e}"));
+                }
+            }
+            Err(e) => self.differ.push(format!("{key}: {e:?}")),
+        }
+        match blend_words_snir(blend_key(key)) {
+            Ok((ours, wrc)) => {
+                let same = blend.as_ref().is_ok_and(|b| b.0 == ours && b.1 == wrc);
+                match mesa(&ours, wrc) {
+                    Ok(()) if same => self.snir_equal += 1,
+                    Ok(()) => self.snir_differ.push(format!("{key}: Mesa's, not the blend engine's")),
+                    Err(e) => self.snir_differ.push(format!("{key}: {e}")),
+                }
+            }
+            Err(why) => match self.snir_refused.iter_mut().find(|r| r.0 == why) {
+                Some(r) => r.1 += 1,
+                None => self.snir_refused.push((why, 1, key.to_string())),
+            },
+        }
+    }
+
+    /// The figures, printed (the shader NIR's equal / differ / refused and
+    /// each refusal), then the checks: every blend-engine key is Mesa's,
+    /// and the shader NIR's are all equal.
+    fn check(&self, name: &str, keys: usize) {
+        let refused: usize = self.snir_refused.iter().map(|r| r.1).sum();
+        std::eprintln!(
+            "{name}: snir {} equal / {} differ / {refused} refused of {} keys",
+            self.snir_equal,
+            self.snir_differ.len(),
+            self.keys
+        );
+        for (why, n, first) in &self.snir_refused {
+            std::eprintln!("  refused {n:5}: {why} (first: {first})");
+        }
+        for d in self.snir_differ.iter().take(20) {
+            std::eprintln!("  differ: {d}");
+        }
+        assert_eq!(self.keys, keys, "the reference's keys");
+        assert!(self.differ.is_empty(), "{} of {keys} differ:\n{}", self.differ.len(), self.differ.join("\n"));
+        assert!(self.snir_differ.is_empty(), "snir: {} of {keys} differ", self.snir_differ.len());
+        assert_eq!(refused, 0, "snir: {refused} of {keys} refused");
+    }
 }
 
 /// The blend shaders the shim driver drew (Mesa 26.2.1's GL driver on
@@ -5365,8 +5484,7 @@ fn blend_words_differ(text: &str) -> (Vec<String>, usize) {
     let mut n = 0;
     for line in text.lines() {
         let (key, words) = line.split_once(" : ").expect("a key and its words");
-        let mesa: Vec<u64> =
-            words.split_whitespace().map(|w| u64::from_str_radix(w, 16).expect("a hex word")).collect();
+        let mesa = blend_reference_words(words);
         n += 1;
         match blend_words(blend_key(key)) {
             Ok((ours, 32)) if ours == mesa => {}
@@ -5377,16 +5495,28 @@ fn blend_words_differ(text: &str) -> (Vec<String>, usize) {
     (differ, n)
 }
 
+fn blend_reference_words(words: &str) -> Vec<u64> {
+    words.split_whitespace().map(|w| u64::from_str_radix(w, 16).expect("a hex word")).collect()
+}
+
 /// Every blend shader of dEQP-GLES2 functional.fragment_ops.blend (the
 /// blend states of es2fBlendTests.cpp that Mesa draws with a blend shader,
 /// 1403 keys, tools/mali/blend_deqp_ref.py) is Mesa 26.2.1's, word for word
 /// (tools/mali/testdata/blend_deqp.words, `pan_shc --blend`), and so is its
-/// work register count.
+/// work register count, through both engines of its NIR.
 #[test]
 fn every_deqp_gles2_blend_shader_is_mesa_s() {
-    let (differ, n) = blend_words_differ(td!("blend_deqp.words"));
-    assert_eq!(n, 1403, "the reference's keys");
-    assert!(differ.is_empty(), "{} of {n} differ:\n{}", differ.len(), differ.join("\n"));
+    let mut e = BlendEngines::default();
+    for line in td!("blend_deqp.words").lines() {
+        let (key, words) = line.split_once(" : ").expect("a key and its words");
+        let mesa = blend_reference_words(words);
+        e.key(key, &|ours, wrc| match (ours == mesa, wrc) {
+            (true, 32) => Ok(()),
+            (true, _) => Err(format!("{wrc} work registers, Mesa's 32")),
+            (false, _) => Err(format!("{} words ours, {} Mesa's", ours.len(), mesa.len())),
+        });
+    }
+    e.check("blend_deqp.words", 1403);
 }
 
 /// A uint32 colour (a highp ES 3.00 `out uvec4`) is its own key in Mesa
@@ -5412,26 +5542,21 @@ fn a_uint32_colour_s_blend_shaders_are_mesa_s() {
 /// is Mesa's for every one of them: 32 (`pan_shc --blend` prints it).
 #[test]
 fn random_blend_shaders_are_mesa_s() {
-    let mut differ = Vec::new();
-    let mut n = 0;
+    let mut e = BlendEngines::default();
     for line in td!("blend_random.sha").lines() {
         let (key, digest) = line.split_once(" : ").expect("a key and its digest");
-        n += 1;
-        match blend_words(blend_key(key)) {
-            Ok((_, wrc)) if wrc != 32 => differ.push(format!("{key}: {wrc} work registers, Mesa's 32")),
-            Ok((ours, _)) => {
-                let bytes: Vec<u8> = ours.iter().flat_map(|w| w.to_le_bytes()).collect();
-                let h = crate::shaderc::sha256::sha256(&bytes);
-                let hex: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
-                if hex != digest {
-                    differ.push(format!("{key}: {hex}, Mesa's {digest}"));
-                }
+        e.key(key, &|ours, wrc| {
+            let bytes: Vec<u8> = ours.iter().flat_map(|w| w.to_le_bytes()).collect();
+            let h = crate::shaderc::sha256::sha256(&bytes);
+            let hex: String = h[..8].iter().map(|b| format!("{b:02x}")).collect();
+            match (hex == digest, wrc) {
+                (true, 32) => Ok(()),
+                (true, _) => Err(format!("{wrc} work registers, Mesa's 32")),
+                (false, _) => Err(format!("{hex}, Mesa's {digest}")),
             }
-            Err(e) => differ.push(format!("{key}: {e:?}")),
-        }
+        });
     }
-    assert_eq!(n, 2700, "the reference's keys");
-    assert!(differ.is_empty(), "{} of {n} differ:\n{}", differ.len(), differ.join("\n"));
+    e.check("blend_random.sha", 2700);
 }
 
 /* ---- highp fragment shaders (S2, 2026-10-21) ----------------------------- */

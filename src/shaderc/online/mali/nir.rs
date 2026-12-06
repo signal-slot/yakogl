@@ -41,6 +41,8 @@
 //! its own gap ([`MaliError`]).
 
 use super::bir::{clamp, Cmpf, Swz, Sysval, MAX_BLOCKS};
+/* the ALU ops the back half selects, defined in emit.rs */
+pub use super::emit::Alu;
 use super::fau;
 use super::select::{self, generic_layout, VaryingAt, MAX_VARYINGS};
 use super::{Defect, MaliError};
@@ -106,301 +108,6 @@ pub enum Val {
     Const(u32),
     Lane(u16, u8),
     Pair(u16, Swz),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Alu {
-    Fadd,
-    Fmul,
-    Ffma,
-    Frcp,
-    Fmax,
-    Fmin,
-    /// `f2f16`: the fp16 value in the low half.
-    F2f16,
-    /// `fneg` (`fmul(a, -1.0)`, nir_opt_algebraic.py:296): a source
-    /// modifier of its ALU users, an `FADD.f32 a.neg, -0.0` for a store's.
-    Fneg,
-    Fabs,
-    /// `vec2` of two 16-bit halves (`MKVEC.v2i16`).
-    Vec2,
-    /// `fsat` (`fmin(fmax(a, 0.0), 1.0)`, nir_opt_algebraic.py:1088),
-    /// `fclamp_pos` (`fmax(a, 0.0)`) and `fsat_signed`
-    /// (bifrost_nir_algebraic.py:34-36): `FCLAMP` with the clamp
-    /// ([`super::bir::clamp`]).
-    Fclamp(u8),
-    /// `frsq`: half of `fsqrt` (`lower_fsqrt`: `frcp(frsq(a))`).
-    Frsq,
-    /// `ffloor` (`FROUND.rtn`); `ffract` is `fadd(a, fneg(ffloor(a)))`
-    /// (`lower_ffract`, nir_opt_algebraic.py:546).
-    Ffloor,
-    /// `fceil` (`FROUND.rtp`).
-    Fceil,
-    /// `ftrunc` (`FROUND.rtz`): `i2f32(f2i32(a))` (nir_opt_algebraic.py:1250).
-    Ftrunc,
-    /// `flt_pan`, `fge_pan`, `feq_pan` (`pan_nir_lower_bool_to_bitsize`):
-    /// a 32-bit 0 / ~0 mask (`FCMP.f32 .m1`). GLSL's `<=` is `fge` with
-    /// its sources swapped (glsl_to_nir.cpp:2488).
-    Fcmp(Cmpf),
-    /// `ilt_pan` and the other integer compares, the same mask.
-    Icmp(Cmpf),
-    /// `b2f32`: `bcsel_pan(c, 1.0, 0.0)` (bifrost_nir_algebraic.py:127),
-    /// `MUX.i32.int_zero 0.0, 1.0, c`, which folds into the compare's
-    /// result type (`.f1`) when it is the compare's one use.
-    B2f,
-    /// `bcsel_pan(c, then, else)`: `MUX.i32.int_zero else, then, c`.
-    Bcsel,
-    /// `f2i32`: `F32_TO_S32.rtz`.
-    F2i,
-    /// `i2f32`: `S32_TO_F32`.
-    I2f,
-    /// `iadd` of two 32-bit integers.
-    Iadd,
-    /// `u2f32` of a 16-bit source (`U16_TO_F32`, bifrost_compile.c:3167-3176):
-    /// a lane of the pixel position ([`Kind::PixelCoord`]).
-    U2f32,
-    /// `u2u32` of a 16-bit source (`U16_TO_U32`, bifrost_compile.c:3216-3226):
-    /// a vertex look-up's 8.8 level ([`Kind::VsTex`]).
-    U2u32,
-    /// `f2f32` of a 16-bit source (`F16_TO_F32`, bifrost_compile.c's
-    /// `nir_op_f2f32`): a mediump fragment shader's computed texture
-    /// coordinate, which the look-up reads at fp32 (nir_fs.rs
-    /// `TexCoord::Computed`, case121.expect.json).
-    F2f32,
-    /// `ishl` of a 32-bit integer by a constant (`LSHIFT_OR.i32 a, #0,
-    /// shift`): the byte offset of a uniform array element read at a
-    /// run-time index, `index << log2(element bytes)` (nir_lower_io's
-    /// `index * stride`, `nir_lower_uniforms_to_ubo`'s `* 4`, folded by
-    /// nir_opt_algebraic into one shift; [`Kind::UniformIdx`]).
-    Ishl,
-    /// `cubeface_pan(x, y, z)`'s first lane, the largest absolute
-    /// coordinate (`CUBEFACE1`; a cube look-up's `build_cube_coord2_face`,
-    /// pan_nir_lower_tex.c:68-100, the intrinsic nir_intrinsics.py:1767).
-    Cubeface1,
-    /// `cubeface_pan(x, y, z)`'s second lane, the face index preshifted
-    /// into bits 29-31 (`CUBEFACE2_V9`). An integer.
-    Cubeface2,
-    /// `cube_ssel_pan(z, x, face)`: the face's S coordinate (`CUBE_SSEL`).
-    CubeSsel,
-    /// `cube_tsel_pan(y, z, face)`: the face's T coordinate (`CUBE_TSEL`).
-    CubeTsel,
-    /// `bitfield_select(mask, b, c)`: `b`'s bits under the mask, `c`'s
-    /// above it (`MUX.i32.bit`; `build_cube_desc`'s S word,
-    /// pan_nir_lower_tex.c:103-128: `s` below bit 29, the face above). An
-    /// integer.
-    BitfieldSelect,
-    /// `iand` of two 32-bit integers (`LSHIFT_AND.i32 a, b, #0`;
-    /// `nir_copysign`'s two masks, atan's sign).
-    Iand,
-    /// `ior` of two 32-bit integers (`LSHIFT_OR.i32 a, b, #0`).
-    Ior,
-    /// `imax` and `imin` of two 32-bit signed integers (`CSEL.s32.gt a, b,
-    /// a, b` and `.lt`, bifrost_compile.c:3061-3071): `isign`'s lowering,
-    /// `imin(imax(a, -1), 1)` (nir_opt_algebraic.py:2812, `lower_isign`).
-    Imax,
-    Imin,
-    /// `umax` of two 32-bit words (`CSEL.u32.gt a, b, a, b`): Mesa's
-    /// `iand(ieq(a, 0), ieq(b, 0))` -> `ieq(umax(a, b), 0)`
-    /// (deqp_vs16ref_uapi_ivec3).
-    Umax,
-    /// `iabs` of a 32-bit signed integer (`IABS.s32`).
-    Iabs,
-    /// `ushr` of a 32-bit integer by a constant (`RSHIFT_OR.i32 a, #0,
-    /// shift`, the shift byte 0 of its source).
-    Ushr,
-    /// `imul` of two 32-bit integers (`IMUL.i32`).
-    Imul,
-    /// `i2i32` of a 16-bit boolean (`S16_TO_S32`, bifrost_compile.c:
-    /// 3205-3211): the mask a 32-bit `bcsel_pan` reads when its condition
-    /// is a 16-bit compare's (`pan_nir_lower_bool_to_bitsize`'s
-    /// `resize_bool_alu_source`).
-    I2i32,
-    /// `f2i32` of a 16-bit source (`F16_TO_S32.rtz`, bifrost_compile.c:
-    /// 3100): a mediump value's integer (case 72's `int(u_in.x)`, the
-    /// half `u2.w0.h0`).
-    F2i32,
-    /// `inot` of a 32-bit boolean: GLSL's `!` on a run-time value. The
-    /// walk folds it into its users (`inot(inot(a))`, `iand(a, a)`,
-    /// `bcsel(inot(a), b, c)` as `bcsel(a, c, b)`, nir_opt_algebraic.py);
-    /// one left for selection has no reference.
-    Inot,
-    /// `ishr` of a 32-bit integer (`ARSHIFT_OR.i32 a, #0, b.b0`,
-    /// bifrost_compile.c:3053-3055): intuni_ishr's `v.x >> v.y`.
-    Ishr,
-    /// `u2f32(extract_u8(a, k))`, byte `k` of a word to fp32 (`U8_TO_F32
-    /// a.bk`): what nir_opt_algebraic makes of `i2f32(iand(a, 0xff))` (`k`
-    /// 0) and `i2f32(iand(ishr(a, 8k), 0xff))` (intuni_ishr's `float(s &
-    /// 255)` and `float((s >> 8) & 255)`).
-    U8f32(u8),
-    /// `ixor` of two 32-bit integers (`LSHIFT_XOR.i32 a, b, #0`,
-    /// bifrost_compile.c:3383-3385): `nir_lower_idiv`'s sign of a quotient.
-    Ixor,
-    /// `isub` (`ISUB.s32 a, b`, bifrost_compile.c:3355-3357).
-    Isub,
-    /// `ineg` (`ISUB.s32 0, a`, bifrost_compile.c:3351-3353).
-    Ineg,
-    /// `u2f32` of a 32-bit integer (`U32_TO_F32`, bifrost_compile.c:
-    /// 3171-3172), where [`Alu::U2f32`] is of a 16-bit one.
-    U2f,
-    /// `f2u32` of an fp32 value (`F32_TO_U32.rtz`, bifrost_compile.c:
-    /// 3137-3150).
-    F2u,
-    /// `extract_u16(a, k)`: half `k` of a word, zero-extended (`U16_TO_U32
-    /// a.hk`, bifrost_compile.c:3013-3025): `nir_lower_idiv`'s 32 x 32
-    /// high product from 16-bit halves.
-    Extract16(u8),
-    /// `b2i32` of a 32-bit boolean (`MUX.i32.int_zero 0, 1, c`,
-    /// bifrost_compile.c:3246-3251), which `bi_optimizer_result_type`
-    /// folds into a compare it alone reads (`.i1`).
-    B2i,
-    /// An unsigned ordering of two 32-bit integers (`uge_pan`, `ult_pan`:
-    /// `ICMP.u32` with `BI_RESULT_TYPE_M1`, bifrost_compile.c:3261-3265, the
-    /// `_OR` form after `va_lower_isel`).
-    Ucmp(Cmpf),
-    /// `mov` of one 16-bit lane of a vector (a texel): the copy
-    /// `nir_lower_phis_to_scalar` puts at the end of a side for a phi whose
-    /// source is a lane of a vector (a phi source takes no swizzle), which
-    /// copy propagation cannot fold. `bi_make_vec_to` of one 16-bit
-    /// component is `MKVEC.v2i16 a.hN, #0` (bifrost_compile.c:836-848),
-    /// which `bi_lower_mkvec_swz` makes `U16_TO_U32 a.hN` (opt.rs;
-    /// cflow_148_texbranch.expect.json's `U16_TO_U32 r1, r1^.h0` after each
-    /// look-up under an `if`).
-    Mov,
-    /// `fsin`, `fcos`, `flog2` of a mediump fragment shader's 16-bit lane,
-    /// as `bi_lower_bit_size` leaves them (bifrost_nir.c:42-49):
-    /// `f2f16(op(f2f32(a)))`, one 16-bit node that `bi_emit_alu`'s 32-bit
-    /// expansion stands for at selection (nir_fs.rs `transc_rows`;
-    /// docs/notes/mali-transcendentals.md).
-    Fsin,
-    Fcos,
-    Flog2,
-    /// `fexp2`: of a 16-bit lane as the three above (gm2_fsmisc_6's
-    /// `F16_TO_F32`, `bi_fexp_32`, `FADD.f32 .h0`); of a varying's lane at
-    /// fp32, its `f2fmp` gone at the link (`f2f32(f2fmp(a))` is `a`),
-    /// paired by its narrowing (gm2_fsmisc_5; nir_fs.rs [`exp2_rows`],
-    /// docs/notes/mali-fs-arith.md).
-    Fexp2,
-    /// `fpow(a, #b)` of a mediump fragment lane and a constant exponent, as
-    /// `bi_lower_bit_size` leaves it (`bi_fpow_32`: `bi_flog2_32` of `a`,
-    /// then `bi_fexp_32` of `b` scaled by that log; gm2_fsarith_1).
-    Fpow,
-    /// `ddx` / `ddy` of one 16-bit lane of a mediump fragment shader (the
-    /// fine form; `bi_emit_derivative`): `CLPER.i32.subgroup4.xor` of the
-    /// lane's neighbour (lane ^ 1, lane ^ 2), `FADD.v2f16 n, a.neg`, then the
-    /// sign fix `LSHIFT_XOR.v2i16` by the lane id's axis bit (X: `lane_id <<
-    /// 15`; Y: `(lane_id & 2) << 14`). `ddy`'s operand is scaled by the
-    /// y-flip `T.x` first (`nir_lower_wpos_ytransform`'s `lower_fddy`;
-    /// nir_fs.rs `walk_nodes`). Case 138 deriv, fsarith_138_deriv.expect.json;
-    /// docs/notes/mali-derivatives.md.
-    Fddx,
-    Fddy,
-}
-
-impl Alu {
-    pub const fn arity(self) -> usize {
-        match self {
-            Alu::Frcp
-            | Alu::F2f16
-            | Alu::Fneg
-            | Alu::Fabs
-            | Alu::Fclamp(_)
-            | Alu::Frsq
-            | Alu::Ffloor
-            | Alu::Fceil
-            | Alu::Ftrunc
-            | Alu::B2f
-            | Alu::F2i
-            | Alu::I2f
-            | Alu::U2f32
-            | Alu::U2u32
-            | Alu::F2f32
-            | Alu::Iabs
-            | Alu::I2i32
-            | Alu::F2i32
-            | Alu::Inot
-            | Alu::U8f32(_)
-            | Alu::Ineg
-            | Alu::U2f
-            | Alu::F2u
-            | Alu::Extract16(_)
-            | Alu::Mov
-            | Alu::B2i
-            | Alu::Fsin
-            | Alu::Fcos
-            | Alu::Flog2
-            | Alu::Fexp2
-            | Alu::Fddx
-            | Alu::Fddy => 1,
-            Alu::Ffma
-            | Alu::Bcsel
-            | Alu::Cubeface1
-            | Alu::Cubeface2
-            | Alu::CubeSsel
-            | Alu::CubeTsel
-            | Alu::BitfieldSelect => 3,
-            _ => 2,
-        }
-    }
-    /// A texture intrinsic (`cubeface_pan`, `cube_ssel_pan`,
-    /// `cube_tsel_pan`): not an ALU operation in NIR, so no constant fold
-    /// and no algebraic rule touches it.
-    const fn is_intrinsic(self) -> bool {
-        matches!(self, Alu::Cubeface1 | Alu::Cubeface2 | Alu::CubeSsel | Alu::CubeTsel)
-    }
-    /// The first two sources commute (`nir_op_info::algebraic_properties`).
-    const fn commutes(self) -> bool {
-        match self {
-            Alu::Fadd
-            | Alu::Fmul
-            | Alu::Ffma
-            | Alu::Fmax
-            | Alu::Fmin
-            | Alu::Iadd
-            | Alu::Iand
-            | Alu::Ior
-            | Alu::Imax
-            | Alu::Imin
-            | Alu::Umax
-            | Alu::Imul
-            | Alu::Ixor => true,
-            Alu::Fcmp(c) | Alu::Icmp(c) => matches!(c, Cmpf::Eq | Cmpf::Ne),
-            _ => false,
-        }
-    }
-    /// The value is a 32-bit integer (a mask, a converted float, a sum):
-    /// no float rule applies to it.
-    pub const fn is_int(self) -> bool {
-        matches!(
-            self,
-            Alu::Fcmp(_)
-                | Alu::Icmp(_)
-                | Alu::F2i
-                | Alu::Iadd
-                | Alu::U2u32
-                | Alu::Ishl
-                | Alu::Cubeface2
-                | Alu::BitfieldSelect
-                | Alu::Iand
-                | Alu::Ior
-                | Alu::Imax
-                | Alu::Imin
-                | Alu::Umax
-                | Alu::Iabs
-                | Alu::Ushr
-                | Alu::Imul
-                | Alu::I2i32
-                | Alu::F2i32
-                | Alu::Inot
-                | Alu::Ishr
-                | Alu::Ixor
-                | Alu::Isub
-                | Alu::Ineg
-                | Alu::F2u
-                | Alu::Extract16(_)
-                | Alu::B2i
-                | Alu::Ucmp(_)
-        )
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1187,7 +894,7 @@ pub fn registration_order(m: &Module<'_>) -> [u16; MAX_LOCALS] {
                     walk(w, then_, first_ref, scope, konst, scopes, nscopes);
                     walk(w, else_, first_ref, scope, konst, scopes, nscopes);
                 }
-                IrNode::Loop { body } => walk(w, body, first_ref, scope, konst, scopes, nscopes),
+                IrNode::Loop { body, .. } => walk(w, body, first_ref, scope, konst, scopes, nscopes),
                 IrNode::Break | IrNode::Continue | IrNode::Return => {}
             }
         }
@@ -2584,6 +2291,8 @@ impl<'s> Nir<'s> {
                 | Alu::Imax
                 | Alu::Imin
                 | Alu::Umax
+                | Alu::Umin
+                | Alu::UaddSat
                 | Alu::Iabs
                 | Alu::Ushr
                 | Alu::Imul
@@ -2597,7 +2306,9 @@ impl<'s> Nir<'s> {
                 | Alu::Ineg
                 | Alu::U2f
                 | Alu::F2u
+                | Alu::Extract8(_)
                 | Alu::Extract16(_)
+                | Alu::Insert16(_)
                 | Alu::B2i
                 | Alu::Ucmp(_)
                 | Alu::Fsin
@@ -2605,6 +2316,7 @@ impl<'s> Nir<'s> {
                 | Alu::Flog2
                 | Alu::Fexp2
                 | Alu::Fpow
+                | Alu::Ldexp
                 | Alu::Fddx
                 | Alu::Fddy => return Err(MaliError::ConstantFold),
                 Alu::F2f16
@@ -7319,7 +7031,7 @@ fn vs_loop_shape(m: &Module<'_>, body: ir::Range) -> bool {
             IrNode::If { then_, else_, .. } if !head && then_.is_empty() && m.nodes_of(else_) == [IrNode::Break] => {
                 head = true
             }
-            IrNode::Loop { body } if head && vs_loop_shape(m, body) => {}
+            IrNode::Loop { body, .. } if head && vs_loop_shape(m, body) => {}
             _ => return false,
         }
     }
@@ -7349,7 +7061,7 @@ fn vs_loop_steps(m: &Module<'_>, body: ir::Range) -> usize {
         .nodes_of(body)
         .iter()
         .map(|nd| match *nd {
-            IrNode::Loop { body } => vs_loop_steps(m, body),
+            IrNode::Loop { body, .. } => vs_loop_steps(m, body),
             _ => 1,
         })
         .sum::<usize>()
@@ -7372,7 +7084,7 @@ fn put_loop(m: &Module<'_>, body: ir::Range, steps: &mut [Step], k: &mut usize) 
                 steps[*k] = Step::Head(cond);
                 *k += 1;
             }
-            IrNode::Loop { body } => put_loop(m, body, steps, k),
+            IrNode::Loop { body, .. } => put_loop(m, body, steps, k),
             _ => {
                 steps[*k] = Step::Refuse(MaliError::LoopVertex);
                 *k += 1;
@@ -7418,7 +7130,7 @@ fn vs_visit(m: &Module<'_>, nodes: &[IrNode], skip: Option<ir::Range>, f: &mut d
                 vs_visit(m, m.nodes_of(then_), skip, f);
                 vs_visit(m, m.nodes_of(else_), skip, f);
             }
-            IrNode::Loop { body } if Some(body) != skip => vs_visit(m, m.nodes_of(body), skip, f),
+            IrNode::Loop { body, .. } if Some(body) != skip => vs_visit(m, m.nodes_of(body), skip, f),
             _ => {}
         }
     }
@@ -7505,7 +7217,7 @@ fn vs_counter_after_loop(m: &Module<'_>, before: &[IrNode], body: ir::Range) -> 
         }
         vs_cond_locals(m, cond.val, 0, &mut |l| {
             for b in before {
-                let IrNode::Loop { body: earlier } = *b else { continue };
+                let IrNode::Loop { body: earlier, .. } = *b else { continue };
                 vs_visit(m, m.nodes_of(earlier), None, &mut |n| {
                     if let IrNode::Instr(id) = *n {
                         after |= matches!(m.instr(id), Some(IrOp::StoreLocal { local, .. }) if *local == l);
@@ -7603,8 +7315,8 @@ fn vs_put_jnodes(m: &Module<'_>, nodes: &[IrNode], steps: &mut [Step], k: &mut u
             IrNode::Break => vs_put(steps, k, Step::Brk),
             IrNode::Continue => vs_put(steps, k, Step::Cont),
             IrNode::Return => vs_put(steps, k, Step::Refuse(MaliError::LoopVertex)),
-            IrNode::Loop { body } if vs_dead_loop(m, body) => {}
-            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => {}
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
                 let body = vs_shape_body(m, body).unwrap_or(body);
                 if steps.is_empty() {
                     *k += vs_loop_steps(m, body);
@@ -7612,7 +7324,7 @@ fn vs_put_jnodes(m: &Module<'_>, nodes: &[IrNode], steps: &mut [Step], k: &mut u
                     put_loop(m, body, steps, k);
                 }
             }
-            IrNode::Loop { body } => vs_put_jloop(m, &nodes[..j], body, steps, k),
+            IrNode::Loop { body, .. } => vs_put_jloop(m, &nodes[..j], body, steps, k),
             IrNode::If { cond, then_, else_ } => {
                 let jumps = vs_jumps(m, m.nodes_of(then_)) || vs_jumps(m, m.nodes_of(else_));
                 match vs_const_cond(m, cond) {
@@ -7825,11 +7537,11 @@ fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], M
                 vs_side_at(m, r, &mut 0, None).map_or(1, |k| k.max(1))
             }
             IrNode::If { then_, else_, .. } => flat(then_, else_).map_or(1, |k| k + 3),
-            IrNode::Loop { body } if vs_dead_loop(m, body) => 0,
-            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => 0,
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
                 vs_loop_steps(m, vs_shape_body(m, body).unwrap_or(body))
             }
-            IrNode::Loop { body } => {
+            IrNode::Loop { body, .. } => {
                 let mut c = 0;
                 vs_put_jloop(m, &nodes[..j], body, &mut [], &mut c);
                 c
@@ -7851,14 +7563,14 @@ fn vs_steps<'s>(m: &Module<'_>, scratch: &Arena<'s>) -> Result<&'s mut [Step], M
             IrNode::Return if j + 1 == nodes.len() => {}
             /* a counted or uniform-bounded `for` ([`vs_loop_shape`]) */
             /* a loop with no effect is removed ([`vs_dead_loop`]) */
-            IrNode::Loop { body } if vs_dead_loop(m, body) => {}
-            IrNode::Loop { body } if vs_shape_body(m, body).is_some() => {
+            IrNode::Loop { body, .. } if vs_dead_loop(m, body) => {}
+            IrNode::Loop { body, .. } if vs_shape_body(m, body).is_some() => {
                 put_loop(m, vs_shape_body(m, body).unwrap_or(body), steps, &mut k)
             }
             /* any other loop is unrolled with its jumps ([`vs_put_jloop`]);
              * one Mesa keeps is refused there or in the walk
              * (intloop_loop_nested_vs: Mesa keeps the loops as blocks) */
-            IrNode::Loop { body } => vs_put_jloop(m, &nodes[..j], body, steps, &mut k),
+            IrNode::Loop { body, .. } => vs_put_jloop(m, &nodes[..j], body, steps, &mut k),
             /* an `if` of a constant condition is its taken side, inline
              * ([`vs_const_cond`]): no select and no peephole limit */
             IrNode::If { cond, then_, else_ } if taken(cond, then_, else_).is_some() => {
@@ -8466,7 +8178,7 @@ fn reads_local(m: &Module<'_>, nodes: &[IrNode], l: usize) -> bool {
     nodes.iter().any(|nd| match *nd {
         IrNode::Instr(id) => matches!(m.instr(id), Some(IrOp::LoadLocal { local, .. }) if local.0 as usize == l),
         IrNode::If { then_, else_, .. } => reads_local(m, m.nodes_of(then_), l) || reads_local(m, m.nodes_of(else_), l),
-        IrNode::Loop { body } => reads_local(m, m.nodes_of(body), l),
+        IrNode::Loop { body, .. } => reads_local(m, m.nodes_of(body), l),
         _ => false,
     })
 }
@@ -9511,7 +9223,7 @@ pub(super) fn overwritten_stores(
                     end_read_locals(m, m.nodes_of(r), pending);
                 }
             }
-            IrNode::Loop { body } => {
+            IrNode::Loop { body, .. } => {
                 overwritten_stores(m, m.nodes_of(body), scratch, overwritten)?;
                 end_read_locals(m, m.nodes_of(body), pending);
             }
@@ -9537,7 +9249,7 @@ fn end_read_locals(m: &Module<'_>, nodes: &[IrNode], pending: &mut [Option<u32>]
                 end_read_locals(m, m.nodes_of(then_), pending);
                 end_read_locals(m, m.nodes_of(else_), pending);
             }
-            IrNode::Loop { body } => end_read_locals(m, m.nodes_of(body), pending),
+            IrNode::Loop { body, .. } => end_read_locals(m, m.nodes_of(body), pending),
             IrNode::Break | IrNode::Continue | IrNode::Return => pending.fill(None),
         }
     }

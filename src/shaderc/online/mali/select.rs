@@ -309,7 +309,12 @@ pub struct UboLayout {
     /// matrix (a column).
     split: [u32; MAX_LAYOUT_ROWS / 32],
     /// The loads of a vertex shader `nir_opt_load_store_vectorize` joins
-    /// ([`UboLayout::vectorized`]): (first word, words).
+    /// ([`UboLayout::vectorized`]): (first word, words). In a layout of the
+    /// shader NIR, the block's loads as the NIR keeps them at selection
+    /// ([`UboLayout::from_loads`]), in word order: such a layout joins
+    /// none itself, so one table holds either, and the walks' layout,
+    /// which every walk keeps on its stack, takes no second one
+    /// (tests/mali_locals.rs bounds that stack).
     joined: [(u16, u16); MAX_JOINED],
     njoined: usize,
     /// Bit k % 32 of word k / 32: row k is a struct member's (a vertex
@@ -335,6 +340,11 @@ const MAX_JOINED: usize = JOIN_LOADS / 2;
 /// of a [`MAX_LAYOUT_ROWS`] block alone at worst. Past them nothing
 /// joins.
 const JOIN_LOADS: usize = 256;
+
+/* The block's `load_ubo`s one variant of the shader NIR keeps
+ * ([`UboLayout::from_loads`]) fit [`MAX_JOINED`]: a load is a word or more,
+ * and more words than the FAU's 128 are not pushed. */
+const _: () = assert!(MAX_JOINED >= 128);
 
 /// The rows one stage's layout holds: a mediump fragment shader's array
 /// takes one row an element ([`UboLayout::fs16`]) and the front end's
@@ -594,10 +604,75 @@ impl UboLayout {
 
     /// The load `nir_opt_load_store_vectorize` made of the loads around
     /// Mesa's word `w` ([`UboLayout::join_loads`]): its first word and its
-    /// words, pushed whole. None: the word's load is its own
-    /// ([`UboLayout::load_of`]).
+    /// words, pushed whole; in a layout of the shader NIR, the NIR's own
+    /// load that holds `w` ([`UboLayout::from_loads`]). None: the word's
+    /// load is its own ([`UboLayout::load_of`]).
     pub fn vectorized(&self, w: u16) -> Option<(u16, u16)> {
         self.joined[..self.njoined].iter().copied().find(|j| w >= j.0 && w < j.0 + j.1)
+    }
+
+    /// The layout of Mesa's default uniform block as the shader NIR has it
+    /// at selection (docs/notes/mali-shader-nir.md, section 6.2 item 2),
+    /// in place of [`UboLayout::vs`]'s walk:
+    ///
+    /// * `uniforms`: the block's variables, (name, first word, fp16), the
+    ///   word being the variable's `driver_location` (the packed storage
+    ///   counts it in dwords: deqp_unitype_vsmat3_light's mat4 at 12 after
+    ///   a 12-word struct, its mat3 at 28). Each takes the rows
+    ///   [`UboLayout::push_uniform`] gives the module's uniform of that
+    ///   name, from that word: fp32 words, or two fp16 components a word
+    ///   for a variable of a 16-bit type (a mediump fragment shader's,
+    ///   `LowerPrecisionFloat16Uniforms`; alu_boolany's `f16vec4 u_v` at
+    ///   word 4, two words). `gl_FbWposYTransform`, the state uniform
+    ///   `st_nir_lower_wpos_ytransform` adds for gl_FragCoord's y
+    ///   (`STATE_FB_WPOS_Y_TRANSFORM`), is no declared uniform: it takes
+    ///   the four fp32 words [`UboLayout::fs32`] gives it, at its own
+    ///   `driver_location`. Any other name the module does not
+    ///   declare, or a uniform in a word an earlier one's rows take, is
+    ///   [`MaliError::UniformType`]: the block is not the one the module
+    ///   describes.
+    /// * `loads`: the block's `load_ubo`s the variant keeps, (first word,
+    ///   words), in word order, none reaching into the next. Each is
+    ///   pushed whole ([`UboLayout::vectorized`]): `bi_opt_push_ubo` pushes
+    ///   the `sr_count` words of each load from its offset
+    ///   (bi_opt_push_ubo.c:51-84 `bi_analyze_ranges`, :118-147
+    ///   `bi_pick_ubo`), and the NIR's loads are already joined
+    ///   (`nir_opt_load_store_vectorize`) and shrunk
+    ///   (`nir_opt_shrink_vectors`).
+    #[cfg(any(test, feature = "host-test"))]
+    pub fn from_loads(
+        m: &Module<'_>,
+        uniforms: &[(&str, u16, bool)],
+        loads: &[(u16, u16)],
+    ) -> Result<UboLayout, MaliError> {
+        let mut l = UboLayout::NONE;
+        for &(name, word, halves) in uniforms {
+            if name == FB_WPOS_Y_TRANSFORM_NAME {
+                if halves || word < l.words {
+                    return Err(MaliError::UniformType);
+                }
+                l.words = word;
+                l.push(super::nir_fs::FB_WPOS_Y_TRANSFORM, 4, false)?;
+                continue;
+            }
+            let u = m.uniforms.iter().find(|u| u.name == name).ok_or(MaliError::UniformType)?;
+            if u.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK || word < l.words {
+                return Err(MaliError::UniformType);
+            }
+            let (_, comps) = super::nir_fs::uniform_extent(m, u.dword_off)?;
+            l.words = word;
+            l.push_uniform(u, comps, halves)?;
+        }
+        let mut end = 0;
+        for &(first, words) in loads {
+            if words == 0 || first < end {
+                return Err(MaliError::Defect(super::Defect::IrIndex));
+            }
+            *l.joined.get_mut(l.njoined).ok_or(MaliError::UboRowsFull)? = (first, words);
+            l.njoined += 1;
+            end = first + words;
+        }
+        Ok(l)
     }
 
     /// The program reads the block from memory (a [`nir::Kind::UniformIdx`]
@@ -844,6 +919,12 @@ impl UboLayout {
         Some(FauWord::Uniform { dword: r.dword + (w - r.word) })
     }
 }
+
+/// The name of the state uniform of gl_FragCoord's y transform
+/// (`STATE_FB_WPOS_Y_TRANSFORM`, st_glsl_to_nir.cpp:395-435), as the
+/// shader NIR's `decl_var` names it ([`UboLayout::from_loads`]).
+#[cfg(any(test, feature = "host-test"))]
+pub const FB_WPOS_Y_TRANSFORM_NAME: &str = "gl_FbWposYTransform";
 
 /// A GL matrix type: st loads it a column at a time ([`UboLayout::load_of`]).
 fn is_matrix(gl_type: u16) -> bool {
@@ -1491,8 +1572,10 @@ pub(super) fn vec4_fetch(p: &mut Prog<'_>, off: u16, lo: u8, n: u8, rows: &mut u
 }
 
 /// `bi_preload` (bifrost_compile.c): each preloaded register is read once,
-/// through a `MOV.i32` inserted at the start of the program when it is
-/// first used, so the moves stand in the reverse order of first use.
+/// through a `MOV.i32` inserted at the start of the program's first block
+/// (`bi_before_block(bi_start_block(..))`, even when that block is
+/// otherwise empty) when it is first used, so the moves stand in the
+/// reverse order of first use.
 pub(super) fn preloads(p: &mut Prog<'_>) -> Result<(), MaliError> {
     let mut made: [(u8, u16); 8] = [(0, 0); 8];
     let mut n = 0usize;
@@ -1512,7 +1595,7 @@ pub(super) fn preloads(p: &mut Prog<'_>) -> Result<(), MaliError> {
         }
     }
     for &(r, v) in &made[..n] {
-        p.insert(0, Ins::new(Op::MovI32, &[Dest::ssa(v)], &[Src::of(Idx::Reg(r))]))?;
+        p.insert_in(0, Ins::new(Op::MovI32, &[Dest::ssa(v)], &[Src::of(Idx::Reg(r))]), 0)?;
     }
     Ok(())
 }

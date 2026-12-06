@@ -309,7 +309,7 @@ every column. Both were drawn again with
 
 ```sh
 tools/mali/drm_shim_ref.sh run "$CONNECTED_DEPS_DIR/mesa-shim" <vert> <frag> <out> \
-    --prim triangles --uniform-values --mat-columns
+    --prim triangles --uniform-values --mat-columns   # no option since #25295: the plain draw
 python3 -I tools/mali/pan_ref_diff.py extract <out>.trace --draw > <ref>.expect.json
 ```
 

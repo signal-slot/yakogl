@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The walk over the IR values ([`Tx::instr`]: each value made at its
+//! place, or where its [`Chain`] says) and the operations ([`Tx::alu`]):
+//! the `nir_op` of glsl_to_nir's case, its operands in glsl_to_nir's
+//! order.
+
+use super::glsl_ir::through;
+use super::int_bool;
+/* the scope this code had in the one file: the parent's imports and items */
+use super::*;
+
+/// How many lanes of its sources an operation of `comps` lanes reads.
+fn src_width(a: AluOp, comps: u8) -> u8 {
+    match a {
+        AluOp::Fdot2 => 2,
+        AluOp::Fdot3 => 3,
+        AluOp::Fdot4 => 4,
+        _ => comps,
+    }
+}
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    pub(super) fn instr(&mut self, v: ValueId) -> Result<(), PassError> {
+        let i = v.0 as usize;
+        let mark = self.mark(self.b.cursor);
+        match self.chain[i] {
+            Chain::Graft(_)
+            | Chain::GraftStore
+            | Chain::CtorConst
+            | Chain::Defer(_)
+            | Chain::DeferGraft { .. }
+            | Chain::DeferVec(_)
+            | Chain::Step
+            | Chain::Arg { .. } => return Ok(()),
+            Chain::CtorFirst(l) => {
+                self.ctor_constants(l as usize)?;
+                if matches!(self.m.def(v), Some(Op::StoreLocal { src, .. }) if int_bool::is_konst(self.m, src.val)) {
+                    return Ok(());
+                }
+            }
+            Chain::GraftRead(s) => {
+                if self.m.origin_of(v) == Some(Origin::Element) {
+                    return Err(shape("a grafted local read at an index (GLSL's vector_extract of the grafted value)"));
+                }
+                /* the right-hand side, in its order, then the read is it */
+                for k in 0..i {
+                    if self.chain[k] == Chain::Graft(v.0) {
+                        self.chain[k] = Chain::No;
+                        self.instr(ValueId(k as u32))?;
+                    }
+                }
+                let Some(&Op::StoreLocal { local, src, .. }) = self.m.instr(IrInstr(s)) else {
+                    return Err(shape("a grafted local"));
+                };
+                let comps = self.m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps).clamp(1, 4);
+                let w = self.value(src.val, src.swizzle[..comps as usize].iter().map(|&c| c + 1).max().unwrap_or(1))?;
+                let swz = src.swizzle.map(|c| w.swz[c as usize & 3]);
+                self.vals[i] = Val { def: w.def, swz };
+                self.first[i] = self.made_since(mark);
+                return Ok(());
+            }
+            /* flattened before its holder's statement, read in it */
+            Chain::Root(_) => return Ok(()),
+            _ => {}
+        }
+        let m = self.m;
+        let Some(&op) = m.def(v) else {
+            return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
+        };
+        /* an assignment to a whole matrix; a shadowed output's copy at the
+         * end of main, not made (locals.rs) */
+        if let Some(Origin::Column { .. }) = m.origin_of(v) {
+            return self.matrix_store(v);
+        }
+        if matches!(op, Op::StoreOutput { .. }) && self.chain[i] == Chain::Inner {
+            return Ok(());
+        }
+        if matches!(op, Op::StoreLocal { .. } | Op::StoreOutput { .. }) {
+            self.held_products(v)?;
+            /* the right-hand side deferred to this store ([`defer_rhs`]),
+             * a matrix product's root read from its flattening_tmp */
+            for k in 0..i {
+                if self.chain[k] == Chain::Defer(v.0) {
+                    self.chain[k] = Chain::No;
+                    self.instr(ValueId(k as u32))?;
+                } else if let Chain::DeferGraft { graft, store } = self.chain[k] {
+                    if store == v.0 {
+                        self.chain[k] = Chain::GraftRead(graft);
+                        self.instr(ValueId(k as u32))?;
+                    }
+                } else if matches!(self.chain[k], Chain::Root(_)) && self.holder[k].0 == v.0 {
+                    let var = self.flat[k];
+                    let comps = self.b.sh.var(var).ty.vec;
+                    let at = self.mark(self.b.cursor);
+                    let d = self.b.deref_var(var)?;
+                    self.vals[k] = Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] };
+                    self.first[k] = self.made_since(at);
+                }
+            }
+        }
+        match op {
+            /* at its first use */
+            Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) => {}
+            Op::Alu(a, s) => {
+                if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat[i] == Sat::Inner {
+                    return Ok(());
+                }
+                if let Some(&c) = self.calls.iter().find(|c| c.r == v.0) {
+                    let made = self.call(c)?;
+                    self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
+                    return Ok(());
+                }
+                let made = self.alu(v, a, s)?;
+                self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
+            }
+            Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. } => {
+                if self.chain[i] == Chain::Inner {
+                    return Ok(());
+                }
+                /* GLSL reads a variable at each dereference, and so does
+                 * glsl_to_nir; the front end reads it once for several users
+                 * inside a built-in's expansion (`length(v)` is `sqrt(dot(v,
+                 * v))` of one read; refused by name before, [`origins`])
+                 * and in `v * m` (one read for each column's dot product,
+                 * lower.rs `vec_times_mat`) */
+                if self.uses[i] > 1 {
+                    return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
+                }
+                self.vals[i] = self.load(op)?;
+                /* `v[k]`, GLSL's vector_extract (locals.rs) */
+                if m.origin_of(v) == Some(Origin::Element) {
+                    self.vals[i] = self.vector_extract(v, self.vals[i])?;
+                }
+                self.first[i] = self.made_since(mark);
+            }
+            Op::StoreLocal { local, index: None, src, write_mask } => {
+                let var = self.local_var(local.0 as usize)?;
+                let comps = self.b.sh.var(var).ty.vec;
+                /* a masked store to a variable of the source is a store
+                 * through a swizzled left-hand side; a compiler
+                 * temporary's is a constructor's lane */
+                let swizzled = !m.locals[local.0 as usize].name.is_empty();
+                self.store(var, comps, src, write_mask & ((1 << comps) - 1), swizzled)?;
+            }
+            Op::Tex { .. } => {
+                let made = self.look_up(v)?;
+                self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
+            }
+            Op::StoreOutput { slot, src } => {
+                let var = self.output_var(slot)?;
+                let comps = self.b.sh.var(var).ty.vec;
+                self.store(var, comps, src, (1 << comps) - 1, false)?;
+            }
+            _ => return Err(shape("an operation outside the step-1 class")),
+        }
+        Ok(())
+    }
+
+    fn alu(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
+        let m = self.m;
+        /* the operation GLSL had (the origin table): `a - b` and `a / b`
+         * read `b` itself, not the front end's `fneg` or `frcp` of it */
+        let mut s = s;
+        let lost = match (m.origin_of(v), a) {
+            (Some(Origin::Sub), AluOp::Fadd) => {
+                s[1] = through(m, s[1]);
+                Some(NirOp::Fsub)
+            }
+            (Some(Origin::Div { literal: None }), AluOp::Fmul) => {
+                s[1] = through(m, s[1]);
+                Some(NirOp::Fdiv)
+            }
+            (Some(Origin::Div { literal: Some(k) }), AluOp::Fmul) => {
+                let d = *m.origin_args.get(k as usize).ok_or(shape("a division whose literal is not kept"))?;
+                s[1] = Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) };
+                Some(NirOp::Fdiv)
+            }
+            (Some(Origin::IncDec), _) => {
+                return Err(shape(
+                    "an increment or decrement (Mesa's scalar 1.0 and post-increment copy are not built yet)",
+                ))
+            }
+            (Some(Origin::MatVec), _) => {
+                return Err(shape(
+                    "a matrix product the translation does not build (its matrix is no uniform's, or a column or \
+                     the vector has another reader)",
+                ))
+            }
+            _ => None,
+        };
+        /* `fsat` of the inner operation's operand (glsl_to_nir.cpp
+         * :2165-2168) */
+        let sat = match self.sat[v.0 as usize] {
+            Sat::Root(x) => {
+                s = [x; 3];
+                true
+            }
+            _ => false,
+        };
+        /* a conversion, any or all (int_bool.rs) */
+        if let Some(d) = self.int_bool_whole(v, a, s)? {
+            return Ok(d);
+        }
+        let comps = width(m, v);
+        let mut width = src_width(a, comps);
+        let (op, ctrl) = match (lost, a) {
+            (_, AluOp::Fmin | AluOp::Fmax) if sat => (NirOp::Fsat, fp::PRESERVE_NAN | fp::PRESERVE_INF),
+            /* fast math, as fadd and fmul (glsl_to_nir.cpp:2382, :2423) */
+            (Some(op), _) => (op, 0),
+            (_, AluOp::Fadd) => (NirOp::Fadd, 0),
+            (_, AluOp::Fmul) => (NirOp::Fmul, 0),
+            (_, AluOp::Ffma) => return Err(shape("an ffma other than a matrix product (ES 1.00 has no fma())")),
+            (_, AluOp::Fmin) => (NirOp::Fmin, fp::PRESERVE_NAN | fp::PRESERVE_INF),
+            (_, AluOp::Fmax) => (NirOp::Fmax, fp::PRESERVE_NAN | fp::PRESERVE_INF),
+            (_, AluOp::Fneg) => (NirOp::Fneg, fp::PRESERVE_INF),
+            (_, AluOp::Fabs) => (NirOp::Fabs, fp::PRESERVE_INF),
+            (_, AluOp::Fsign) => (NirOp::Fsign, 0),
+            (_, AluOp::Frcp) => (NirOp::Frcp, 0),
+            (_, AluOp::Frsq) => (NirOp::Frsq, 0),
+            (_, AluOp::Fsqrt) => (NirOp::Fsqrt, 0),
+            (_, AluOp::Fexp2) => (NirOp::Fexp2, 0),
+            (_, AluOp::Flog2) => (NirOp::Flog2, 0),
+            (_, AluOp::Fsin) => (NirOp::Fsin, 0),
+            (_, AluOp::Fcos) => (NirOp::Fcos, 0),
+            (_, AluOp::Ffloor) => (NirOp::Ffloor, 0),
+            (_, AluOp::Fceil) => (NirOp::Fceil, 0),
+            (_, AluOp::Ffract) => (NirOp::Ffract, 0),
+            (_, AluOp::Ftrunc) => return Err(shape("an ftrunc (a front-end expansion; ES 1.00 has no trunc)")),
+            (_, AluOp::Fdot2) => (NirOp::Fdot2, 0),
+            (_, AluOp::Fdot3) => (NirOp::Fdot3, 0),
+            (_, AluOp::Fdot4) => (NirOp::Fdot4, 0),
+            /* the int and bool operations (int_bool.rs) */
+            _ => {
+                let (op, ctrl, w) = self.int_bool_op(v, a, &mut s, comps)?;
+                width = w;
+                (op, ctrl)
+            }
+        };
+        /* GLSL's operands of a compare can be the source's in the other
+         * order (`a > b` is `less(b, a)`, int_bool.rs) */
+        let swapped = matches!(a, AluOp::Flt | AluOp::Fle | AluOp::Ilt | AluOp::Ile);
+        let mut srcs = [AluSrc::from(DefId::NONE); 3];
+        /* the nir_op's sources: a reduction of a compare reads its two
+         * operands (int_bool.rs) */
+        let n = if sat { 1 } else { usize::from(op.info().num_inputs) };
+        let mark = self.mark(self.b.cursor);
+        let mut first = InstrId::NONE;
+        for k in 0..n {
+            let is_const = int_bool::is_konst(m, s[k].val);
+            /* glsl_to_nir visits the operands in order, each a whole
+             * subtree: a constant's read comes before the instructions of
+             * the operands after it, which the IR made already */
+            let later = (k + 1..n)
+                .filter(|&j| self.uses.get(s[j].val.0 as usize) == Some(&1))
+                .map(|j| self.first[s[j].val.0 as usize])
+                .find(|f| !f.is_none());
+            let made = match later {
+                Some(at) if is_const => {
+                    let before = self.b.sh.instr_prev(at);
+                    srcs[k] = self.at(Cursor::BeforeInstr(at), |t| t.src(s[k], width))?.0;
+                    self.made_since(before)
+                }
+                _ => {
+                    if !is_const && swapped {
+                        self.reorder(s, k)?;
+                    } else if !is_const {
+                        self.reread(s, k)?;
+                    }
+                    let before = self.mark(self.b.cursor);
+                    srcs[k] = self.src(s[k], width)?;
+                    if is_const {
+                        self.made_since(before)
+                    } else if self.uses.get(s[k].val.0 as usize) == Some(&1) {
+                        self.first[s[k].val.0 as usize]
+                    } else {
+                        InstrId::NONE
+                    }
+                }
+            };
+            if first.is_none() {
+                first = made;
+            }
+        }
+        self.b.fp_math_ctrl = ctrl;
+        let out = self.b.alu_comps(op, if op.info().output_size == 0 { comps } else { 0 }, &srcs[..n]);
+        self.b.fp_math_ctrl = fp::FAST_MATH;
+        let out = out?;
+        self.first[v.0 as usize] = if first.is_none() { self.made_since(mark) } else { first };
+        Ok(out)
+    }
+
+    /// glsl_to_nir reads a variable where it visits the operand that reads
+    /// it, after the operands before it. GLSL's `reassociate_constant`
+    /// (opt_algebraic.cpp:148-166, in `glsl::passes_nir`) can move a
+    /// variable's read behind an operand the IR makes after it
+    /// (`(u * 1.0) * v * 8.0` is `((8.0 * 1.0) * v) * u`): operand `k`, a
+    /// variable's read of one reader made ahead of an earlier operand's
+    /// first instruction, has its instructions moved to the builder's
+    /// place.
+    fn reread(&mut self, s: [Src; 3], k: usize) -> Result<(), PassError> {
+        let i = s[k].val.0 as usize;
+        let load = matches!(
+            self.m.def(s[k].val),
+            Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+        );
+        if !load || self.uses[i] != 1 || self.chain[i] != Chain::No || self.first[i].is_none() {
+            return Ok(());
+        }
+        let last = self.b.sh.def_instr(self.vals[i].def);
+        let behind = (0..k).any(|j| {
+            let y = s[j].val.0 as usize;
+            self.uses.get(y) == Some(&1) && !self.first[y].is_none() && self.follows(self.first[y], last)
+        });
+        if !behind {
+            return Ok(());
+        }
+        let mut at = self.b.cursor;
+        let mut x = self.first[i];
+        loop {
+            let next = self.b.sh.instr_next(x);
+            self.b.sh.instr_move(at, x)?;
+            at = Cursor::AfterInstr(x);
+            if x == last {
+                break;
+            }
+            x = next;
+        }
+        self.b.cursor = at;
+        Ok(())
+    }
+
+    /// The instruction `a` comes after `b` in the block.
+    pub(super) fn follows(&self, a: InstrId, b: InstrId) -> bool {
+        let mut x = self.b.sh.instr_next(b);
+        while !x.is_none() {
+            if x == a {
+                return true;
+            }
+            x = self.b.sh.instr_next(x);
+        }
+        false
+    }
+}

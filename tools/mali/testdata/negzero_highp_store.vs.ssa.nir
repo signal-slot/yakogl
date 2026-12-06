@@ -1,0 +1,35 @@
+shader: MESA_SHADER_VERTEX
+source_blake3: {0x28583a9a, 0x462e5540, 0xde207df8, 0x71d5f737, 0x2edfdc15, 0xf3563469, 0x85409465, 0xa64ab6ac}
+next_stage: MESA_SHADER_FRAGMENT
+outputs_written: 0
+max_subgroup_size: 128
+min_subgroup_size: 1
+api_subgroup_size_draw_uniform: true
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4[8] gl_TextureMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixInverseTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ProjectionMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewMatrixTranspose (~0, 0, 0)
+decl_var uniform INTERP_MODE_NONE none mat4 gl_ModelViewProjectionMatrix (~0, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_position (VERT_ATTRIB_GENERIC0.xyzw, 0, 0)
+decl_var shader_in INTERP_MODE_NONE none highp vec4 a_a2 (VERT_ATTRIB_GENERIC1.xyzw, 0, 0)
+decl_var shader_out INTERP_MODE_NONE none highp vec4 gl_Position (VARYING_SLOT_POS.xyzw, 0, 0)
+decl_function main () (entrypoint)
+
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a_position (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+               @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32    %3 = deref_var &v (shader_out highp vec4)
+    32    %4 = deref_var &a_a2 (shader_in highp vec4)
+    32x4  %5 = @load_deref (%4) (access=none)
+               @store_deref (%3, %5) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+

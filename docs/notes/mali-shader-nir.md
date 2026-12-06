@@ -75,7 +75,7 @@ the cut into steps for the first item of recommendation (C) in
 
 **The class.** A stage is in step 1's class when all of these hold. The
 classifier (`snir/scope.rs`, step S10a) reads `ir::Module`
-(`src/shaderc/online/ir.rs:860-935`) and the program's link facts:
+(`src/shaderc/online/ir.rs:860-935`):
 
 | Condition | Why |
 |---|---|
@@ -85,7 +85,11 @@ classifier (`snir/scope.rs`, step S10a) reads `ir::Module`
 | `m.has_prec()` and every float value and local is `Prec::High` (`ir.rs:839-856`, `:965-1016`); no uniform declared `mediump` or `lowp`; no value `Prec::Unknown` | precision is M3; `Unknown` is always a refusal (section 4.6) |
 | no `Tex`, `TexSize`, `Discard` | look-ups are step S14 (after step 1); discard is M4 |
 | no `gl_FragCoord`, `gl_FrontFacing`, `gl_PointCoord`, no invariant output | sysval lowering and `exact` (section 4.3) come later |
-| the link facts move nothing (`moved` empty, no vertex constants given to the fragment shader) | `nir_opt_varyings` is not ported in step 1 (section 5, row L5) |
+
+The link is no condition: `nir_opt_varyings` is ported (`snir/opt_varyings.rs`)
+and the pipeline links the two translated stages itself
+(`pipeline.rs` `link_stages`), so its motion and constants are its own, not
+facts taken from the old path (#25284).
 
 **The structure is still the final one.** Step 1 builds one block (plus the
 empty end block Mesa always has), no phis, no derefs with an index. But the
@@ -168,7 +172,8 @@ Kind   = Alu { op: NirOp, fp_math_ctrl: u8, nsw: bool, nuw: bool }
        | Deref { .. }                                       // var and array derefs; step 1: var only
 Block  { cf: CfId, first: InstrId, last: InstrId, succ: [BlockId; 2],
          preds: (first, count) /* ordered, as util_dynarray */, idom: BlockId, index: u32 }
-Cf     = Block(BlockId) | If { cond: SrcId, then_: CfList, else_: CfList } | Loop { body: CfList, cont: CfList }
+Cf     = Block(BlockId) | If { cond: SrcId, then_: CfList, else_: CfList }
+       | Loop { body: CfList, cont: CfList, control, do_while, partially_unrolled, .. }  // do_while: section 4.7
 Var    { mode: FunctionTemp | ShaderIn | ShaderOut | Uniform, comps, bits, precision, location, name }
 Impl   { body: CfList, end_block: BlockId, ssa_alloc: u32, valid_metadata: u32 }
 ```
@@ -349,16 +354,21 @@ transition tables. That decides the next points.
    `nir_opt_constant_folding` reads it (not checked how, see section 9).
    An op whose expression the translator cannot render gets `None`, and
    folding it refuses the shader.
+   **Rule for the libm functions the folds call** (`snir/fold_libm.rs`,
+   issue #11929): translate each one from an MIT original (CORE-MATH, or
+   Arm's optimized-routines, release v26.07) and name it in `NOTICE`
+   entry 14; run glibc 2.44 for the bits the result must equal, never
+   translate a glibc file that carries only the LGPL-2.1-or-later header.
 
 **How the gate proves the committed files are the generator's.** The new
 row replaces `tools/check.sh:3186-3190` and runs on `MESA_PAN_TREE`:
 `python3 -I tools/mali/gen_nir_tables.py "$MESA_PAN_TREE" --out <dir>`, then
 `cmp` of each output with the committed file. A second check proves the
-folds: a C file `tools/mali/nir_fold_vectors.c` (not in the tree: removed or never committed), built inside the Mesa tree
+folds: a C file `tools/mali/nir_fold_vectors.c`, built inside the Mesa tree
 like `pan_shc.c`, calls Mesa's `nir_eval_const_opcode` for every reachable
 op on a fixed grid of inputs (zeros, signed zeros, ones, denormals, NaN,
 infinities, a seeded random set) and prints `op bits inputs -> output`. The
-committed `tools/mali/testdata/nir_fold_vectors.txt` (not in the tree: removed or never committed) must equal its output,
+committed `tools/mali/testdata/nir_fold_vectors.txt` must equal its output,
 and a Rust test (`snir/fold.rs` tests) must give the same outputs. The
 existing pattern for both is the blend reference row (`check.sh:3170-3185`).
 
@@ -380,7 +390,18 @@ is transcribed in `tools/mali/pan_shc.c`, `:124-338`):
    `nir_lower_mediump_vars` `:1364`, `nir_opt_constant_folding` `:1390`),
    `gl_nir_link_varyings` (`:4115`), which runs `gl_nir_opts` per shader
    (`gl_nir_link_varyings.c:4175`; the loop is `gl_nir_linker.c:46-130`),
-   `nir_link_varying_precision`, and `gl_nir_lower_optimize_varyings`
+   `nir_link_varying_precision`, then the varyings' final places:
+   `remove_unused_shader_inputs_and_outputs` (`gl_nir_link_varyings.c:3917-3935`:
+   a varying not paired becomes a local), the first stage's unused inputs
+   (`:4224-4225`), and `assign_final_varying_locations` (`:3769-3915`, called at
+   `:4299-4303`): the varyings, paired at temporary places by
+   `assign_initial_varying_locations` before the SSA point (VAR0 + the pair's
+   index, component 0), are sorted (packing class, then vec4, vec2, scalar,
+   vec3) and packed by component, and `gl_nir_lower_packed_varyings`
+   (`:3895-3911`, with `nir_lower_pack`) rewrites a varying that shares a slot
+   it cannot keep into `packed:` variables. None of these is a `NIR_PASS`, and
+   the packing comes after the SSA point, not before it. Then
+   `gl_nir_lower_optimize_varyings`
    (`gl_nir_link_varyings.c:4331`; body `gl_nir_linker.c:1480-1527`):
    `nir_lower_io_passes` (`nir_lower_io.c:1418-1476`: outputs to temporaries
    `:1453`, `nir_lower_io` `:1468`, constant folding `:1474`) and
@@ -431,6 +452,7 @@ translation puts back what Mesa has at that point, or step 1 refuses.
 | invariance spread to temporaries (`propagate_invariance`, `glsl_parser_extras.cpp:2597`, `:2612`) and so `exact` (`glsl_to_nir.cpp:1899-1902`) | wrong `fp_math_ctrl` on an invariant output's tree | guard: no invariant output in step 1 |
 | which GLSL variable a local was (a user variable or a constructor's temporary) | none in one block: both become SSA | none |
 | when a constant appeared (folded early vs folded by NIR) | instruction positions during the loop | Q1 |
+| that a loop is a GLSL `do`/`while` | `nir_opt_loop` peels a do/while loop's initial break, which Mesa does not | not lost: `ir::Node::Loop::do_while` (4.7) |
 
 ### 4.4 The origin table (front end change, step S10b)
 
@@ -515,6 +537,64 @@ tip; branch `issue/11254`):
   section 5 (vectorize width 2, `nir_lower_bit_size`, `pan_nir_fuse_io_cvt`),
   not `nir_lower_mediump_vars`.
 
+### 4.7 The do/while flag of a loop
+
+Mesa's `nir_loop` has a `do_while` flag (nir.h:3766). It changes no
+semantics: the loop's body already ends in its test. But one pass reads
+it:
+
+- **The writers.** `ast_to_hir` sets `ir_loop::do_while` for a GLSL
+  `do B while (c)` and for nothing else (ast_to_hir.cpp:7418-7421; a
+  `for`, a `while` and the loop around a `switch`, :7032, keep it
+  false: an `ir_instruction` is zero-allocated, ir.h:119); glsl_to_nir copies it to the `nir_loop` (glsl_to_nir.cpp:793).
+  `nir_opt_loop` sets it on the loop it has peeled
+  (`opt_loop_peel_initial_break`, nir_opt_loop.c:492, ported in
+  `snir/opt_loop.rs`). `nir_clone` and `nir_serialize` copy it
+  (nir_clone.c:619, nir_serialize.c:1894/1911; `snir/clone.rs` copies
+  it, the line has no serialize). spirv's `vtn_structured_cfg.c:1234`
+  is not on our path.
+- **The one reader.** `should_peel_initial_break` returns false for a
+  do/while loop (nir_opt_loop.c:366-368). Without the flag, a do/while
+  whose body starts with `if (c) break;` looks like a `for` loop's head
+  test and is peeled (intloop_contloops, #25249). No other pass of Mesa
+  26.2.1 reads the flag (a grep of `do_while` over `src/compiler` and
+  `src/panfrost`).
+
+How the flag travels:
+
+1. **Front end.** `ir::Node::Loop` has `do_while: bool`. `lower.rs` sets
+   it for `Stmt::DoWhile` only; the `while`, `for` and `switch` loops set
+   false. A pass that rebuilds a loop keeps the flag (`cfdead.rs`,
+   `mali/glsl.rs`, `lodkey.rs`, `vivante/wide128*.rs`,
+   `powervr/unroll.rs`); a pass that only reads loops ignores it. No old
+   walk and no other back end reads it, so their words do not move (the
+   powervr, vivante and v3d corpus and library tests are the check).
+2. **Translation.** `CfKind::Loop::do_while` is the flag in the shader
+   NIR. The translation (`from_ir/`) still refuses control flow; when
+   M4 builds a `Node::Loop` it sets `do_while` from the node, as
+   glsl_to_nir.cpp:793 does.
+3. **The reader of Mesa's prints.** `nir_print.c` `print_loop` does not
+   print the flag, so `parse.rs` reads every loop with `do_while` false
+   and cannot know better from the text: after
+   `nir_lower_continue_constructs` (glsl_to_nir.cpp:192) a do/while loop
+   prints the same as `while (true) { B; if (!c) break; }`. A path that
+   reads loops only from Mesa's print (the stream tools without a source,
+   `parse::check` cases) has the flag false; a case that needs it sets it
+   on the shader read (`Shader::loop_flags_mut`).
+4. **The measure.** The pipeline tests read Mesa's `ssa` print, but they
+   also compile the pair's sources with our front end (for the link,
+   `pipeline_tests.rs` `link_places`). From that module they take the
+   loops in preorder with their depths (`loops_of`). Preorder is the
+   order glsl_to_nir visits the `ir_loop`s, and so the order of the
+   `loop`s in the print; both have the functions inlined. When the two
+   lists have the same depths in the same order, each print loop gets
+   the flag of its module loop (`mark_do_while`), before the pipeline
+   runs, for both stages of a pair. When they do not match and the module
+   has a do/while loop, the pair is refused by name ("the print's loops
+   are not the front end's"): the flag would be a guess. When they do not
+   match and there is no do/while loop, nothing is set. Over the 2,702
+   pairs no stage had a mismatch (2026-12-06).
+
 ## 5. The pass list, in Mesa's order
 
 Classes: **S1** step 1 ports it (it changes a straight-line float shader);
@@ -530,9 +610,11 @@ later in the order is listed once, at its first place, with the other places.
 | L1 | `nir_lower_global_vars_to_local`, `nir_lower_var_copies` | `nir_lower_global_vars_to_local.c` (106), `nir_lower_var_copies.c` (143) | copies of whole locals become load + store | S1 (in the translation, 4.5) |
 | L2 | `nir_lower_mediump_vars` | `nir_lower_mediump.c` (895), `gl_nir_linker.c:1362-1365` | not called on panfrost (it needs `int16`, off: `pan_screen.c:591`; `mali-precision-frontend.md` section 3) | none, never ported |
 | L3 | `gl_nir_opts` loop: `nir_lower_vars_to_ssa`, `nir_remove_dead_variables`, `nir_opt_find_array_copies`, `nir_opt_copy_prop_vars`, `nir_opt_dead_write_vars`, `nir_lower_alu`, `nir_lower_pack`, `nir_opt_copy_prop`, `nir_opt_remove_phis`, `nir_opt_dce`, `nir_opt_loop`, `nir_opt_if`, `nir_opt_dead_cf`, `nir_opt_cse`, `nir_opt_peephole_select` (limit 8), `nir_opt_phi_precision`, `nir_opt_algebraic`, `nir_opt_constant_folding`, `nir_opt_undef`, `nir_opt_peephole_select` (limit 0, discard), `nir_opt_loop_unroll` (32 iterations, `bifrost_compile.h:140`); after the loop `nir_lower_flrp`, `nir_lower_var_copies` | `gl_nir_linker.c:46-130` | vars_to_ssa makes the constructors' `vec`s; copy_prop, dce, cse, algebraic and folding change the code; the rest find nothing in one block (no phis, ifs, loops, arrays) | S1: vars_to_ssa (one block), copy_prop, dce, cse, algebraic, constant folding, undef, flrp. N with guards: the if/loop/phi/array passes (trigger: any `If`, `Loop`, phi or array deref). `nir_lower_alu` and `nir_lower_pack`: N, guard on `imul_high`/`umul_high` and pack ops |
-| L4 | `nir_link_varying_precision` | `nir_linking_helpers.c` (1,599) | nothing at highp | N, guard: mediump varying; M3 |
-| L5 | `nir_lower_io_passes` + `nir_opt_varyings_bulk` (+ `gl_nir_opts` again on progress) | `nir_lower_io.c` (1,518), `nir_opt_varyings.c` (6,283) | outputs copied at the end; dead outputs removed; constants and uniform expressions moved across stages | S1 for the IO form and dead-output removal (taken from the program's link facts, applied at this place, then the L3 loop again); L for the rest: guard on non-empty `moved` or vertex constants |
-| L6 | `st_nir_lower_wpos_ytransform`, `nir_lower_system_values` | `nir_lower_wpos_ytransform.c` (332), `nir_lower_system_values.c` (836) | nothing without gl_FragCoord or sysvals | N, guard: gl_FragCoord, gl_FrontFacing, gl_PointCoord |
+| L4 | `nir_link_varying_precision` | `nir_linking_helpers.c` (1,599) | each varying takes the lower precision of its two declarations, at the temporary places | S7/S7b: ported (`io_link::link_varying_precision`, `_fs`) |
+| L4b | `remove_unused_shader_inputs_and_outputs`, `assign_final_varying_locations` with `gl_nir_lower_packed_varyings` and `nir_lower_pack` | `gl_nir_link_varyings.c:3769-3935`, `gl_nir_lower_packed_varyings.c` (1,050) | an unpaired varying becomes a local; each varying moves from its temporary place to its final place (sorted vec4, vec2, scalar, vec3, packed by component); a varying sharing a slot it cannot keep is rewritten into `packed:` variables | S7d: ported (`link_varyings::assign_final_varying_locations`, places from `link_varyings::Placement::places`, S10e); S7e: the `packed:` rewrite ported (`snir/lower_packed_varyings.rs`) |
+| L5 | `nir_lower_io_passes` (starting with `nir_sort_variables_by_location` of the stage's varying variables, `nir_lower_io.c:1448-1451`) + `nir_opt_varyings_bulk` (+ `gl_nir_opts` again on progress) | `nir_lower_io.c` (1,518), `nir_opt_varyings.c` (6,283) | the varying variables sorted by location; outputs copied at the end; dead outputs removed; constants and uniform expressions moved across stages | S1 for the sort (`io_link::sort_variables_by_location`), the IO form and dead-output removal (taken from the program's link facts, applied at this place, then the L3 loop again); L for the rest: ported (`snir/opt_varyings.rs`, run on the two translated stages by `pipeline.rs` `link_stages`); the classifier's guard on `moved` and vertex constants is gone (#25284) |
+| L5b | `gl_nir_link_uniforms`: `update_array_sizes` | `gl_nir_link_uniforms.c:196-272, 1624-1662` (called `gl_nir_linker.c:4177`) | a 1D uniform array is shrunk to the last element the program's stages reference | S7f: ported (`link_uniforms.rs`); the other stage's table is a link fact |
+| L6 | `st_nir_lower_wpos_ytransform`, `nir_lower_system_values` | `nir_lower_wpos_ytransform.c` (332), `nir_lower_system_values.c` (836) | nothing without gl_FragCoord, ddy or sysvals | ported (`lower_wpos_ytransform.rs`: gl_FragCoord gets +0.5 and the flip by the state uniform `gl_FbWposYTransform`, placed by `io_link::lower_uniforms` at the next vec4 after the uniforms; a `ddy` source times its x), `lower_system_values.rs`; gl_SamplePosition refused |
 | L7 | `st_nir_lower_builtin`, `nir_opt_intrinsics` | `st_nir_lower_builtin.c` (262), `nir_opt_intrinsics.c` (768) | nothing without built-in uniforms (`gl_DepthRange`) or subgroup ops | N, guard: a built-in uniform |
 | L8 | `nir_lower_tex` (st), `st_nir_lower_uniforms` (`nir_lower_io` uniform, `nir_lower_uniforms_to_ubo`) | `nir_lower_tex.c` (1,904), `nir_lower_uniforms_to_ubo.c` (168) | uniforms become `load_ubo` | S1 for uniforms (the translation's form, 4.5); tex N (no look-ups) |
 
@@ -651,9 +733,36 @@ are the list of what M2, M3, M4, L and S14 must remove, one by one.
   follows `bi_compile_variant_nir` from `mod_prop`. It does **not** run
   `bi_lower_swizzle`, `bi_opt_copy_prop`, `bi_opt_constant_fold` or the
   first `bi_opt_cse` + `bi_opt_dce` (`bifrost_compile.c:4442-4476`): the
-  walks' selectors emit BIR that is already in that form (for example
-  "copy propagation takes the immediates into the COLLECT",
-  `blend.rs:281-284`).
+  walks' selectors emit BIR that is mostly already in that form (for
+  example "copy propagation takes the immediates into the COLLECT",
+  `blend.rs:281-284`). Three forms of the walks' BIR are not, and Mesa's
+  own selection never makes them, so Mesa's passes never see them; the
+  early passes rewrite them as Mesa's passes would, and the product path
+  keeps them (its words do not move):
+  1. a source reads one half of a `MKVEC.v2i16` alone (`H00`/`H11`): the
+     byte propagation reads the half where it was made
+     (`bi_opt_copy_prop.c:288-321`); in Mesa's NIR `nir_opt_copy_prop`
+     already gave the read the lane's own def
+     (`nir_opt_copy_propagate.c:92-127`). Since the merge of main at
+     `e21d9332f1` the vertex walk makes it for mediump uniforms (an fp32
+     word narrowed by `FADD.f32` to a half, two halves joined by
+     `MKVEC.v2i16`, each half read by a 16-bit op): 18 committed vertex
+     shaders, all with other words on the two paths;
+  2. a `MKVEC.v2i16` of two constants: folded to a move
+     (`bi_opt_constant_fold.c:42-43`) and propagated; Mesa's NIR folds the
+     `vec2` to a `load_const`, a move of the immediate
+     (`bifrost_compile.c:2227`). One shader (deqp_posvaryres_rnd_basic70);
+  3. a `SPLIT` of one destination: a move (`bi_opt_copy_prop.c:40-42`) the
+     propagation removes; Mesa selects a move for it
+     (`bifrost_compile.c:166-167`). 480 shaders (one-component
+     `LD_ATTR_IMM`); the words differ in one,
+     deqp_t4gap_highpfs_l3_bool_float_int_vec2_bool_bvec2_float_to_mat3_vs,
+     where the missing node changes `bi_pressure_schedule`'s order.
+
+  The test `opt::early::tests::the_walks_vertex_programs_finish_alike_through_the_early_passes`
+  asserts equal words on both paths only for the shaders whose walk BIR
+  holds none of the three (`walk_forms`); the others are compared and
+  counted apart.
 - **The record** (`StageCode`, `mod.rs:960-990`): attributes, varyings,
   samplers, colour outputs, `compacted`, `helper_threads`, `can_discard`,
   `rows`, `marks`, `prods`.
@@ -720,7 +829,7 @@ are the list of what M2, M3, M4, L and S14 must remove, one by one.
   gets (`compile_pair` in `tests/mali_ref/mod.rs:189`, the GL program's
   relink and link). The old path runs as today.
 - **In `snir/` unit tests:** the printer, the passes and the folds against
-  hand cases and `tools/mali/testdata/nir_fold_vectors.txt` (not in the tree: removed or never committed).
+  hand cases and `tools/mali/testdata/nir_fold_vectors.txt`.
 
 ### 7.2 How results are compared
 
@@ -840,7 +949,7 @@ current main and checked with `tools/check.sh --changed origin/main`.
 | **S1** snir core | `snir/mod.rs` (section 2.2: defs, srcs, instrs, blocks, cf tree, vars, linked use lists, cursors, builder), `snir/print.rs` | 1,800 | 5 | unit tests: use-list order after insert/rewrite/rewrite-all/remove equals the order `nir.c:1231-1262`, `:1739-1745` and `nir.h:4873-4880` give on hand cases; the printer reproduces `fbload_fbload.stderr:21-50` from a hand-built NIR | none |
 | **S2** generator, ops | `tools/mali/gen_nir_tables.py` (loader, condition evaluator, `NirOp` + info, `NirIntrinsic` subset), `snir/opcodes.rs`, `snir/intrinsics.rs`, check.sh row (regenerate + cmp), `tools/mali/snir_ops.txt` | 450 | 3 | the gate row; a test that the evaluator gives the old table's 18 known strings the old values | none |
 | **S3** generator, rules | `gen_nir_tables.py` rules part; `snir/rules_{opt,late,bifrost}.rs` | 350 | 3 | the gate row; the blend subset of the new tables lists the same 207 transforms in the same order as `blend_nir_rules.rs` | S2 |
-| **S4** generator, folds | `gen_nir_tables.py` fold part (C subset to Rust); `snir/fold.rs`, `snir/fold_helpers.rs`; `tools/mali/nir_fold_vectors.c` (not in the tree: removed or never committed), `tools/mali/testdata/nir_fold_vectors.txt` (not in the tree: removed or never committed) | 1,250 | 5 | Rust folds equal Mesa's vectors bit for bit; gate row rebuilds the vectors | S2 |
+| **S4** generator, folds | `gen_nir_tables.py` fold part (C subset to Rust); `snir/fold.rs`, `snir/fold_helpers.rs`; `tools/mali/nir_fold_vectors.c`, `tools/mali/testdata/nir_fold_vectors.txt` | 1,250 | 5 | Rust folds equal Mesa's vectors bit for bit; gate row rebuilds the vectors | S2 |
 | **S5** nir_search | `snir/search.rs` (from `blend_nir.rs:2102-2655`: automaton with item bitsets, matching with comm orders and Mesa's limits, `fp_math_ctrl`, conditions, replacement with bit sizes), `snir/fp_class.rs` (from `:1566-2048`) | 1,200 | 5 | unit cases from `nir_search.c`; then S8 | S1, S3, S4 |
 | **S6a** passes, basic | `snir/opt_copy_prop.rs`, `opt_dce.rs`, `opt_cse.rs` (`nir_instr_set.c` semantics), `opt_constant_folding.rs`, `lower_load_const_to_scalar.rs`, `opt_undef.rs`, `lower_undef_to_zero` | 900 | 4 | unit cases; S8 | S1, S4 |
 | **S6b** passes, shape | `lower_alu_width.rs`, `opt_vectorize.rs`, `opt_shrink_vectors.rs`, `opt_move.rs`, `opt_sink.rs`, `lower_flrp.rs`, `lower_vars_to_ssa.rs` (one block, masked stores as `nir_lower_vars_to_ssa.c:710-750`) | 1,600 | 5 | unit cases; S8 for the blend-shared ones | S1 |
@@ -849,7 +958,7 @@ current main and checked with `tools/check.sh --changed origin/main`.
 | **S8b** blend switch | `blend.rs` reads `snir`; delete `blend_nir.rs`'s passes, `blend_nir_rules.rs`, `gen_blend_nir_rules.py` and their check.sh row | -4,000 | 2 | the blend gate rows and tests unchanged | S8 |
 | **S9a** IO, vertex | `snir/io_vs.rs`: outputs at the end (`nir_lower_io_vars_to_temporaries` model), `load_ubo` form, `nir_lower_viewport_transform`, `nir_lower_point_size`, `panfrost_nir_lower_sysvals` (viewport), `pan_nir_lower_vs_outputs`, `nir_lower_mem_access_bit_sizes` (stores, UBO loads), `nir_opt_load_store_vectorize` (UBO) | 1,400 | 5 | per pass, NIR before and after on hand cases taken from shim dumps | S1 |
 | **S9b** IO, fragment | `snir/io_fs.rs`: `nir_lower_fragcolor`, `panfrost_nir_remove_fragcolor_stores`, `pan_nir_lower_fs_inputs`, `pan_nir_lower_fs_outputs` | 800 | 4 | as S9a | S1 |
-| **S10a** translation core | `snir/from_ir.rs`, `snir/scope.rs` (section 1 classifier, `Unknown` refused), `glsl::passes` entry for the new path | 1,200 | 5 | the classifier's in-class count over the committed pairs is printed; translation of 10 hand shaders printed and read against Mesa's NIR after `glsl_to_nir`; then the early checkpoint of section 7.2 over the in-class pairs | S1, S2, #11266 |
+| **S10a** translation core | `snir/from_ir/`, `snir/scope.rs` (section 1 classifier, `Unknown` refused), `glsl::passes` entry for the new path | 1,200 | 5 | the classifier's in-class count over the committed pairs is printed; translation of 10 hand shaders printed and read against Mesa's NIR after `glsl_to_nir`; then the early checkpoint of section 7.2 over the in-class pairs | S1, S2, #11266 |
 | **S10b** origin table | `ir.rs` (`Origin`), `lower.rs`, `builtin_call.rs` record it | 400 | 4 | the other back ends' gate rows unchanged; front-end unit tests per origin; `Module::prec` unchanged on all pairs | S10a's classifier (to count origins in class) |
 | **S10c** built-ins as Mesa | `snir/builtins.rs`: `builtin_functions.cpp` bodies of the ES 2 float built-ins in class | 800 | 5 | NIR-equal on the references that call each built-in | S10a, S10b |
 | **S11a** early BIR passes | `opt.rs`: `lower_swizzle`, `copy_prop`, `constant_fold`, `cse` (first), `finish_passes_nir` in `mod.rs` | 900 | 5 | BIR unit cases; the old path's words unchanged (all Mali rows) | none |
@@ -913,7 +1022,7 @@ Each has the cheapest way to answer it.
 | R2 | **The origin table is refused or late**, and recognising the front end's expansions instead is lossy. | Count, over the in-class pairs, how many values have a non-`Plain` origin by a one-off scan of `ir::Module` after S10a: if few, step 1 can start with a guard on them. |
 | R3 | **Translation emits the lowered IO form directly**, while Mesa runs `gl_nir_opts` on the deref form first; CSE or move order could differ. | Compare the S12 NIR for 20 vertex pairs; if they differ at the first `nir_opt_cse`, add the deref form for inputs and uniforms (vars exist in the structure already). |
 | R4 | **Rule tables too large for the product image**, or the item bitsets too large for the scratch arena. | The S3 generator prints node counts with and without pruning; S5 records the scratch peak (`store.rs` `SCRATCH_PEAK`) on the largest committed shader (femtovg `filter_image`, 1,153 walk nodes, `nir.rs:59-61`). |
-| R5 | **`nir_opt_varyings` is large** (6,283 lines) and step 1 takes its results from the old path's link facts. | Step 1 guards on motion and constants; the port is its own item after step 1. The shadow counts show how many in-class pairs the guard refuses. |
+| R5 | **`nir_opt_varyings` is large** (6,283 lines) and step 1 takes its results from the old path's link facts. | Done: the port is in (`snir/opt_varyings.rs`), the pipeline links the translated stages itself, and the classifier's link guards are gone (#25284). |
 | R6 | **The early BIR passes (S11a) see forms the walks never made** and find a defect in `fau.rs` or `sched.rs`. | S11a's own BIR tests, then S11b's words; the old path is untouched, so a defect shows only on the new path. |
 | R7 | **Shadow test run time** over 1,575 pairs, two paths. | Time it in S12; if too slow for `--quick`, run the in-class subset in the gate row and the full set in the nightly. |
 | R8 | **Range analysis subset** (`nir_range_analysis.c`, 2,728 lines) too small for the full rule set's `is_*` conditions. | S5 counts refusals by condition name on the corpus; port the classes the counts name. |

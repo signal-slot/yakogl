@@ -1,0 +1,852 @@
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+// SPDX-FileCopyrightText: 2010-2015 Intel Corporation
+// Derived from Mesa 26.2.1 src/compiler/glsl/ir_expression_operation.py
+// (the C expressions of the float operations), ir_constant_expression.cpp
+// (dot_f) and builtin_functions.cpp (the bodies the evaluation runs).
+//! The constants Mesa's GLSL front end evaluates before NIR, on the front
+//! end's module (docs/notes/mali-shader-nir.md, section 4.2 and question
+//! Q1; step S10d).
+//!
+//! `ast_to_hir` evaluates an expression where the language makes it a
+//! constant, and nowhere else (paths under `src/compiler/glsl/` of Mesa
+//! 26.2.1):
+//!
+//! - each argument of a call or a constructor that is a constant
+//!   expression is that constant (`process_parameters`,
+//!   ast_function.cpp:60-64; a constructor's, :2442-2448);
+//! - a call to a built-in whose arguments are all constant is evaluated,
+//!   its body run on them (ast_function.cpp:656-665,
+//!   `ir_function_signature::constant_expression_value`,
+//!   ir_constant_expression.cpp:1170-1240); a constructor of constants is
+//!   one constant (ast_function.cpp:2452-2453);
+//! - a `const` variable's initializer is the folded constant
+//!   (ast_to_hir.cpp:4841-4873), and any declaration's initializer that is
+//!   a constant expression is also the variable's constant initializer
+//!   (:4904), which nir_lower_variable_initializers stores at the top of
+//!   the function.
+//!
+//! An operator is not evaluated: `x * -2.0` is `ir_binop_mul` of
+//! `ir_unop_neg` of the literal (the parser makes `-2.0` a unary minus of
+//! `2.0`, and `ast_neg` builds the `ir_expression`, ast_to_hir.cpp:1504-1513,
+//! without a fold), and no GLSL pass of `do_common_optimization`
+//! (glsl_parser_extras.cpp:2597-2612) folds constants; NIR folds it later
+//! (`nir_opt_constant_folding`). [`fold`] rewrites the module where GLSL
+//! evaluates (a folded value becomes `ConstF32`, its operands that nothing
+//! else reads too, so the translation makes none of them); the translation
+//! builds every other operation of constants as it builds any operation.
+//!
+//! The value is GLSL's own, bit for bit: each float operation is the C
+//! expression of ir_expression_operation.py on `float` (an IEEE single
+//! operation, rounded once; `core`'s `f32` arithmetic is the same on the
+//! host and on the device), `floorf`, `ceilf` and `sqrtf` exact
+//! (`fmath`). The functions Mesa takes from the host's libm (`sinf`,
+//! `cosf`, `exp2f`, `log2f`, `expf`, `logf`, `powf`, `asinf`, `acosf`,
+//! `atanf`, `atan2f`) are glibc 2.44's own, bit for bit (fold_libm.rs). A
+//! NaN result is refused (its bits are the host's); an infinite or
+//! subnormal one is kept, as Mesa's `ir_constant` keeps it
+//! (ir_constant_expression.cpp:689-870 stores the C result as it is, and
+//! glsl_to_nir its bits).
+//!
+//! An int's and a bool's operations and the conversions are computed on
+//! the bits (from_ir/int_bool.rs `constant_value`), and a folded int or
+//! bool value is a `ConstI32` or `ConstBool` (`const_op`).
+
+use crate::shaderc::online::arena::Arena;
+use crate::shaderc::online::builtin_call;
+use crate::shaderc::online::fmath;
+use crate::shaderc::online::ir::{AluOp, Module, Op, Origin, Splat, Src, ValueId};
+
+use super::super::MaliError;
+use super::fold_libm;
+use super::PassError;
+
+/// The pass name of a refusal here.
+pub const PASS: &str = "glsl_const";
+
+/// What GLSL's `constant_expression_value` makes of one value.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum K {
+    /// No constant expression.
+    No,
+    /// A constant expression, its lanes as float bits (past the value's
+    /// width, zero).
+    Yes([u32; 4]),
+    /// A constant expression whose value is not computed here: the
+    /// refusal, raised where GLSL evaluates it.
+    Refused(&'static str),
+}
+
+impl K {
+    /// A constant expression, evaluated or not.
+    pub(super) fn is_const(self) -> bool {
+        self != K::No
+    }
+
+    /// The value where GLSL evaluates it: `None` for no constant
+    /// expression, the refusal for one not computed here.
+    fn needed(self) -> Result<Option<[u32; 4]>, PassError> {
+        match self {
+            K::No => Ok(None),
+            K::Yes(b) => Ok(Some(b)),
+            K::Refused(what) => Err(shape(what)),
+        }
+    }
+}
+
+fn shape(what: &'static str) -> PassError {
+    PassError::Refused { pass: PASS, shape: what }
+}
+
+/// The lanes of value `v`: the exact width where the front end recorded
+/// one (`Module::lanes`), else its width table's.
+fn width(m: &Module<'_>, v: ValueId) -> usize {
+    usize::from(m.lanes_of(v).unwrap_or_else(|| m.comps_of(v)).clamp(1, 4))
+}
+
+/// The local's `const` initializer: the store recorded
+/// `Origin::Init { konst: true }`.
+fn const_init(m: &Module<'_>, local: u32) -> Option<Src> {
+    (0..m.instrs.len()).find_map(|i| match (m.instrs[i], m.origin_of(ValueId(i as u32))) {
+        (Op::StoreLocal { local: l, index: None, src, .. }, Some(Origin::Init { konst: true })) if l.0 == local => {
+            Some(src)
+        }
+        _ => None,
+    })
+}
+
+/// [`K`] of every value of `m`, in value order (an operand comes before
+/// its reader).
+pub(super) fn evaluate<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut [K], PassError> {
+    let k = arena.alloc_filled(m.instrs.len(), K::No).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    for i in 0..m.instrs.len() {
+        k[i] = value(m, k, ValueId(i as u32));
+    }
+    Ok(k)
+}
+
+/// The lanes of the source `s` (through its swizzle) where it is a
+/// constant expression.
+fn lanes(k: &[K], s: Src) -> Result<[f32; 4], K> {
+    match k.get(s.val.0 as usize).copied().unwrap_or(K::No) {
+        K::Yes(b) => Ok(s.swizzle.map(|c| f32::from_bits(b[c as usize & 3]))),
+        other => Err(other),
+    }
+}
+
+/// The lanes of the source `s` (through its swizzle) where it is a
+/// constant expression, as bits: an int's or a bool's
+/// (from_ir/int_bool.rs) as well as a float's.
+fn raw(k: &[K], s: Src) -> Result<[u32; 4], K> {
+    match k.get(s.val.0 as usize).copied().unwrap_or(K::No) {
+        K::Yes(b) => Ok(s.swizzle.map(|c| b[c as usize & 3])),
+        other => Err(other),
+    }
+}
+
+/// The value `v` is an int or a bool (from_ir/int_bool.rs).
+fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
+    super::from_ir::int_or_bool(m, v)
+}
+
+/// [`K`] of `v`, its operands' known.
+fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
+    let w = width(m, v);
+    let done = |r: [f32; 4]| {
+        let mut b = [0u32; 4];
+        for c in 0..w {
+            if r[c].is_nan() {
+                return K::Refused("a constant expression whose value is NaN (Mesa stores the host's NaN bits)");
+            }
+            b[c] = r[c].to_bits();
+        }
+        K::Yes(b)
+    };
+    /* an int's or a bool's lanes are its bits; a float's are refused
+     * when NaN */
+    let done_raw = |b: [u32; 4]| if int_or_bool(m, v) { K::Yes(b) } else { done(b.map(f32::from_bits)) };
+    match m.def(v) {
+        Some(&Op::ConstF32(b)) => K::Yes(b),
+        Some(&Op::ConstI32(b)) => K::Yes(b.map(|x| x as u32)),
+        Some(&Op::ConstBool(b)) => K::Yes(b.map(u32::from)),
+        /* a constructor's: the constant its arguments make when they are
+         * all constant (ast_function.cpp:2452-2453) */
+        Some(&Op::LoadLocal { local, index: None, comps })
+            if m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) =>
+        {
+            let mut r = [None::<u32>; 4];
+            for op in &m.instrs[..v.0 as usize] {
+                let Op::StoreLocal { local: l, index, src, write_mask } = *op else { continue };
+                if l != local {
+                    continue;
+                }
+                if index.is_some() {
+                    return K::No;
+                }
+                let x = match raw(k, src) {
+                    Ok(x) => x,
+                    Err(other) => return other,
+                };
+                for (c, lane) in r.iter_mut().enumerate() {
+                    if write_mask >> c & 1 != 0 {
+                        *lane = Some(x[c]);
+                    }
+                }
+            }
+            if r[..usize::from(comps.clamp(1, 4))].iter().any(Option::is_none) {
+                return K::No;
+            }
+            done_raw(r.map(|x| x.unwrap_or(0)))
+        }
+        /* a `const` variable's read: its value (ir_constant_expression.cpp
+         * :920-944, the variable's constant_value) */
+        Some(&Op::LoadLocal { local, index: None, .. }) => match const_init(m, local.0) {
+            Some(s) if s.val.0 < v.0 => match raw(k, s) {
+                Ok(r) => done_raw(r),
+                Err(other) => other,
+            },
+            _ => K::No,
+        },
+        Some(&Op::Alu(a, s)) => {
+            let origin = m.origin_of(v).unwrap_or(Origin::Plain);
+            match origin {
+                /* a step of a built-in's expansion: no GLSL value */
+                Origin::Step => return K::No,
+                Origin::Builtin { id, args } => {
+                    let srcs = m.origin_args_of(args);
+                    let mut x = [[0f32; 4]; 4];
+                    for (j, a) in srcs.iter().enumerate().take(4) {
+                        match lanes(k, *a) {
+                            Ok(r) => x[j] = r,
+                            Err(other) => return other,
+                        }
+                    }
+                    let name = builtin_call::builtin_name(id).unwrap_or("");
+                    return match call(m, v, name, &x[..srcs.len().min(4)], w) {
+                        Ok(r) => done(r),
+                        Err(what) => K::Refused(what),
+                    };
+                }
+                _ => {}
+            }
+            /* an operation of ints or bools, or a conversion
+             * (from_ir/int_bool.rs) */
+            let mut si = s;
+            if (origin, a) == (Origin::Sub, AluOp::Iadd) {
+                si[1] = through(m, si[1]);
+            }
+            if let Some(r) = super::from_ir::constant_value(a, &si, origin, w, &|x| raw(k, x)) {
+                return r;
+            }
+            /* the operands GLSL's operation reads: through the front
+             * end's negation of a subtraction and reciprocal of a
+             * division, or the divisor the table kept */
+            let mut s = s;
+            let op = match (origin, a) {
+                (Origin::Sub, AluOp::Fadd) => {
+                    s[1] = through(m, s[1]);
+                    Glsl::Sub
+                }
+                (Origin::Div { literal: None }, AluOp::Fmul) => {
+                    s[1] = through(m, s[1]);
+                    Glsl::Div
+                }
+                (Origin::Div { literal: Some(j) }, AluOp::Fmul) => {
+                    let Some(d) = m.origin_args.get(j as usize) else { return K::No };
+                    s[1] = Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) };
+                    Glsl::Div
+                }
+                (Origin::Plain, _) => Glsl::Op(a),
+                _ => Glsl::Lost,
+            };
+            let mut x = [[0f32; 4]; 3];
+            for j in 0..a.arity() {
+                match lanes(k, s[j]) {
+                    Ok(r) => x[j] = r,
+                    Err(other) => return other,
+                }
+            }
+            match operation(op, &x, w) {
+                Ok(r) => done(r),
+                Err(what) => K::Refused(what),
+            }
+        }
+        _ => K::No,
+    }
+}
+
+/// The source `s`, which reads the front end's `fneg` of a subtraction or
+/// `frcp` of a division, as a read of that operation's own operand.
+fn through(m: &Module<'_>, s: Src) -> Src {
+    let Some(&Op::Alu(_, [x, ..])) = m.def(s.val) else { return s };
+    Src { val: x.val, swizzle: s.swizzle.map(|c| x.swizzle[c as usize & 3]) }
+}
+
+/// `MIN2` and `MAX2` (src/util/macros.h:381-384), which the GLSL folder's
+/// `min` and `max` are (ir_expression_operation.py:722-723).
+fn min2(a: f32, b: f32) -> f32 {
+    if a < b {
+        a
+    } else {
+        b
+    }
+}
+
+fn max2(a: f32, b: f32) -> f32 {
+    if a > b {
+        a
+    } else {
+        b
+    }
+}
+
+/// `dot_f` (ir_constant_expression.cpp:45-54): a sum from `0`, product by
+/// product, each rounded to `float`.
+fn dot_f(a: &[f32; 4], b: &[f32; 4], n: usize) -> f32 {
+    let mut r = 0.0f32;
+    for c in 0..n {
+        r += a[c] * b[c];
+    }
+    r
+}
+
+/// `sign` (ir_expression_operation.py:451): `float((x > 0) - (x < 0))`, so
+/// `+0.0` for either zero and for NaN.
+fn sign(x: f32) -> f32 {
+    f32::from(u8::from(x > 0.0)) - f32::from(u8::from(x < 0.0))
+}
+
+/// A GLSL operation the IR's operation stands for.
+#[derive(Clone, Copy)]
+enum Glsl {
+    /// The IR's own (`Origin::Plain`).
+    Op(AluOp),
+    /// `a - b` (`Origin::Sub`), of `a` and `b`.
+    Sub,
+    /// `a / b` (`Origin::Div`), of `a` and `b`.
+    Div,
+    /// One the IR does not keep (a matrix product's term, `++`, `--`).
+    Lost,
+}
+
+/// The GLSL operation `op` on the lanes of its operands, as
+/// ir_expression_operation.py's C expression on `float`.
+fn operation(op: Glsl, x: &[[f32; 4]; 3], w: usize) -> Result<[f32; 4], &'static str> {
+    let mut r = [0f32; 4];
+    let lane = |f: &dyn Fn(f32, f32) -> f32| {
+        let mut r = [0f32; 4];
+        for c in 0..w {
+            r[c] = f(x[0][c], x[1][c]);
+        }
+        r
+    };
+    let op = match op {
+        Glsl::Sub => return Ok(lane(&|a, b| a - b)),
+        Glsl::Div => return Ok(lane(&|a, b| a / b)),
+        Glsl::Op(op) => op,
+        Glsl::Lost => {
+            return Err("a constant expression of an operation the IR does not keep (a matrix product, ++ or --)")
+        }
+    };
+    match op {
+        AluOp::Fneg => return Ok(lane(&|a, _| -a)),
+        AluOp::Fadd => return Ok(lane(&|a, b| a + b)),
+        AluOp::Fmul => return Ok(lane(&|a, b| a * b)),
+        AluOp::Fabs => return Ok(lane(&|a, _| a.abs())),
+        AluOp::Fsign => return Ok(lane(&|a, _| sign(a))),
+        AluOp::Ffloor => return Ok(lane(&|a, _| fmath::floor(a))),
+        AluOp::Fceil => return Ok(lane(&|a, _| fmath::ceil(a))),
+        AluOp::Ffract => return Ok(lane(&|a, _| a - fmath::floor(a))),
+        AluOp::Fsqrt => return Ok(lane(&|a, _| fmath::sqrt(a))),
+        AluOp::Frsq => return Ok(lane(&|a, _| 1.0 / fmath::sqrt(a))),
+        AluOp::Fmin => return Ok(lane(&|a, b| min2(a, b))),
+        AluOp::Fmax => return Ok(lane(&|a, b| max2(a, b))),
+        AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4 => {
+            let n = match op {
+                AluOp::Fdot2 => 2,
+                AluOp::Fdot3 => 3,
+                _ => 4,
+            };
+            r[0] = dot_f(&x[0], &x[1], n);
+        }
+        _ => return Err("a constant expression of an operation not evaluated here (a front-end fusion or reciprocal)"),
+    }
+    Ok(r)
+}
+
+/// A call to the built-in `name` on constants (`x`, each argument's lanes
+/// over the result's `w`, a float argument broadcast), its Mesa body run as
+/// `ir_function_signature::constant_expression_value` runs it.
+fn call(m: &Module<'_>, v: ValueId, name: &str, x: &[[f32; 4]], w: usize) -> Result<[f32; 4], &'static str> {
+    let mut r = [0f32; 4];
+    let each = |f: &dyn Fn(&[f32]) -> f32| {
+        let mut r = [0f32; 4];
+        for c in 0..w {
+            let mut a = [0f32; 4];
+            for (j, xj) in x.iter().enumerate() {
+                a[j] = xj[c];
+            }
+            r[c] = f(&a[..x.len()]);
+        }
+        r
+    };
+    /* builtin_functions.cpp's bodies of one operation (UNOP, BINOP) */
+    let unop = |op: AluOp| operation(Glsl::Op(op), &[x.first().copied().unwrap_or_default(), [0.0; 4], [0.0; 4]], w);
+    match (name, x.len()) {
+        ("abs", 1) => unop(AluOp::Fabs),
+        ("sign", 1) => unop(AluOp::Fsign),
+        ("floor", 1) => unop(AluOp::Ffloor),
+        ("ceil", 1) => unop(AluOp::Fceil),
+        ("fract", 1) => unop(AluOp::Ffract),
+        ("sqrt", 1) => unop(AluOp::Fsqrt),
+        ("inversesqrt", 1) => unop(AluOp::Frsq),
+        ("min", 2) => Ok(each(&|a| min2(a[0], a[1]))),
+        ("max", 2) => Ok(each(&|a| max2(a[0], a[1]))),
+        /* `ir_binop_mod` (builtin_functions.cpp:6673-6677):
+         * `x - y * floorf(x / y)` (ir_expression_operation.py:689) */
+        ("mod", 2) => Ok(each(&|a| a[0] - a[1] * fmath::floor(a[0] / a[1]))),
+        /* `min(max(x, minVal), maxVal)` (:6709-6720, ir_builder.cpp) */
+        ("clamp", 3) => Ok(each(&|a| min2(max2(a[0], a[1]), a[2]))),
+        /* a float's `dot` is a multiplication (builtin_functions.cpp
+         * :7150-7157); a vector's `dot_f` of the IR's width */
+        ("dot", 2) => {
+            r[0] = match dot_width(m, v) {
+                Some(1) => x[0][0] * x[1][0],
+                Some(n) => dot_f(&x[0], &x[1], n),
+                None => return Err("a constant call to dot of no known width"),
+            };
+            Ok(r)
+        }
+        /* `sqrt(dot(x, x))` (:7121-7129) */
+        ("length", 1) => {
+            let d = match m.def(v) {
+                Some(&Op::Alu(AluOp::Fsqrt, [d, ..])) => dot_width(m, d.val),
+                _ => None,
+            };
+            r[0] = match d {
+                Some(1) => fmath::sqrt(x[0][0] * x[0][0]),
+                Some(n) => fmath::sqrt(dot_f(&x[0], &x[0], n)),
+                None => return Err("a constant call to length of no known width"),
+            };
+            Ok(r)
+        }
+        /* a vector's `x * rsq(dot(x, x))`, a float's `sign(x)`
+         * (:7176-7187) */
+        ("normalize", 1) if w == 1 => unop(AluOp::Fsign),
+        ("normalize", 1) => {
+            let q = 1.0 / fmath::sqrt(dot_f(&x[0], &x[0], w));
+            Ok(each(&|a| a[0] * q))
+        }
+        /* `I - 2.0 * (dot(N, I) * N)` (:7217-7227) */
+        ("reflect", 2) => {
+            let d = if w == 1 { x[1][0] * x[0][0] } else { dot_f(&x[1], &x[0], w) };
+            Ok(each(&|a| a[0] - 2.0 * (d * a[1])))
+        }
+        /* the host's libm (ir_expression_operation.py:455-458, :568-572,
+         * :725, :752; libglsl's object calls the float functions): glibc
+         * 2.44's own, bit for bit (fold_libm.rs, which
+         * nir_opt_constant_folding's port runs too) */
+        ("exp", 1) => Ok(each(&|a| fold_libm::expf(a[0]))),
+        ("log", 1) => Ok(each(&|a| fold_libm::logf(a[0]))),
+        ("exp2", 1) => Ok(each(&|a| fold_libm::exp2f(a[0]))),
+        ("log2", 1) => Ok(each(&|a| fold_libm::log2f(a[0]))),
+        ("pow", 2) => Ok(each(&|a| fold_libm::powf(a[0], a[1]))),
+        ("sin", 1) => Ok(each(&|a| fold_libm::sinf(a[0]))),
+        ("cos", 1) => Ok(each(&|a| fold_libm::cosf(a[0]))),
+        /* `sin(theta) / cos(theta)` (builtin_functions.cpp:6512-6519), a
+         * float division of the two */
+        ("tan", 1) => Ok(each(&|a| fold_libm::sinf(a[0]) / fold_libm::cosf(a[0]))),
+        ("asin", 1) => Ok(each(&|a| fold_libm::asinf(a[0]))),
+        ("acos", 1) => Ok(each(&|a| fold_libm::acosf(a[0]))),
+        ("atan", 1) => Ok(each(&|a| fold_libm::atanf(a[0]))),
+        /* `atan(y, x)`: atan2f(y, x) (:6866-6871, binop's operands in
+         * order, :6454-6471) */
+        ("atan", 2) => Ok(each(&|a| fold_libm::atan2f(a[0], a[1]))),
+        _ => Err(constant_call(name)),
+    }
+}
+
+/// The lanes of a dot product the front end made for `v`: its `fdotN`, or
+/// the `fmul` of a float's.
+fn dot_width(m: &Module<'_>, v: ValueId) -> Option<usize> {
+    match m.def(v) {
+        Some(Op::Alu(AluOp::Fdot2, _)) => Some(2),
+        Some(Op::Alu(AluOp::Fdot3, _)) => Some(3),
+        Some(Op::Alu(AluOp::Fdot4, _)) => Some(4),
+        Some(Op::Alu(AluOp::Fmul, _)) if width(m, v) == 1 => Some(1),
+        _ => None,
+    }
+}
+
+/// The refusal of a constant call to the built-in `name` whose body is not
+/// run here.
+fn constant_call(name: &str) -> &'static str {
+    macro_rules! named {
+        ($($n:literal),* $(,)?) => {
+            match name {
+                $($n => concat!("a constant call to ", $n, " (Mesa evaluates it; its body is not run here)"),)*
+                _ => "a constant call to a built-in not evaluated here",
+            }
+        };
+    }
+    named!(
+        "radians",
+        "degrees",
+        "step",
+        "smoothstep",
+        "mix",
+        "distance",
+        "cross",
+        "faceforward",
+        "refract",
+        "matrixCompMult",
+    )
+}
+
+/// The module as GLSL hands it to glsl_to_nir, where `ast_to_hir`
+/// evaluates (the module's doc): each value GLSL evaluates is a
+/// `ConstF32` of its value (its origin `Plain`), and every value only it
+/// read is a dead `ConstF32` (made by no reader). `None`: nothing to fold.
+/// A value GLSL evaluates that is not computed here is refused by name.
+pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Module<'a>>, PassError> {
+    let n = m.instrs.len();
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let k = evaluate(m, arena)?;
+    let is_literal = |v: ValueId| super::from_ir::is_konst(m, v);
+    /* the value each folded value becomes, by value */
+    let to = arena.alloc_filled(n, None::<[u32; 4]>).map_err(oom)?;
+    for i in 0..n {
+        let v = ValueId(i as u32);
+        match (m.instrs[i], m.origin_of(v)) {
+            (Op::Alu(..), Some(Origin::Builtin { args, .. })) => {
+                let srcs = m.origin_args_of(args);
+                if srcs.iter().all(|a| k[a.val.0 as usize].is_const()) {
+                    /* the call is evaluated (ast_function.cpp:656-665) */
+                    to[i] = k[i].needed()?;
+                    continue;
+                }
+                /* each constant argument is its value (:60-64) */
+                for a in srcs {
+                    if !is_literal(a.val) {
+                        if let Some(b) = k[a.val.0 as usize].needed()? {
+                            to[a.val.0 as usize] = Some(b);
+                        }
+                    }
+                }
+            }
+            /* a constructor's argument (a compiler temporary's store,
+             * lower.rs `constructor`; :2442-2448) */
+            (Op::StoreLocal { local, index: None, src, .. }, _)
+                if m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()) && !is_literal(src.val) =>
+            {
+                if let Some(b) = k[src.val.0 as usize].needed()? {
+                    to[src.val.0 as usize] = Some(b);
+                }
+            }
+            /* a constructor of one value of another type, a conversion
+             * (ast_function.cpp:2421-2445): evaluated when its operand is
+             * a constant expression (from_ir/int_bool.rs) */
+            (
+                Op::Alu(AluOp::I2f | AluOp::F2i | AluOp::B2f | AluOp::B2i | AluOp::F2b | AluOp::I2b, _),
+                Some(Origin::Plain),
+            ) if k[i].is_const() => {
+                to[i] = k[i].needed()?;
+            }
+            /* a `const` variable's initializer (ast_to_hir.cpp:4841-4873):
+             * the whole right-hand side is the constant, its swizzle
+             * included (`rhs = constant_value`, :4870), so the store reads
+             * the swizzled lanes in order ([`initializer_lanes`]) */
+            (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true })) if !is_literal(src.val) => {
+                let b = k[src.val.0 as usize]
+                    .needed()?
+                    .ok_or(shape("a const variable whose initializer is no constant expression here"))?;
+                to[src.val.0 as usize] = Some(initializer_lanes(m, src, b)?);
+            }
+            _ => {}
+        }
+    }
+    let instrs = arena.alloc_copy(m.instrs).map_err(oom)?;
+    let origin = arena.alloc_copy(m.origin).map_err(oom)?;
+    /* a const initializer's store reads its folded value in order */
+    for (i, op) in instrs.iter_mut().enumerate() {
+        if let (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true })) = (op, m.origin_of(ValueId(i as u32))) {
+            if !is_literal(src.val) {
+                src.swizzle = [0, 1, 2, 3];
+            }
+        }
+    }
+    swizzled_reads(m, to, instrs)?;
+    let mut changed = false;
+    for i in 0..n {
+        if let Some(b) = to[i] {
+            /* a float's, an int's or a bool's (from_ir/int_bool.rs) */
+            instrs[i] = super::from_ir::const_op(m, ValueId(i as u32), b);
+            if let Some(o) = origin.get_mut(i) {
+                *o = Origin::Plain;
+            }
+            changed = true;
+        }
+    }
+    changed |= constructors(m, instrs, origin);
+    if !changed {
+        return Ok(None);
+    }
+    dead(m, instrs, origin, arena)?;
+    Ok(Some(Module { instrs, origin, ..*m }))
+}
+
+/// The constant a `const` variable's initializer is, of the value `b` the
+/// store's source `src` reads: GLSL evaluates the whole right-hand side,
+/// its swizzle included (ast_to_hir.cpp:4841-4873), so the constant holds
+/// the lanes in the order the store reads them, and the store reads it in
+/// order ([`fold`]). The value is the store's alone, else refused: it
+/// becomes the swizzled constant.
+fn initializer_lanes(m: &Module<'_>, src: Src, b: [u32; 4]) -> Result<[u32; 4], PassError> {
+    if src.swizzle == [0, 1, 2, 3] {
+        return Ok(b);
+    }
+    let mut readers = 0;
+    for op in m.instrs {
+        op.for_each_src(|s| readers += u32::from(s.val == src.val));
+    }
+    if readers != 1 {
+        return Err(shape("a const initializer read through a swizzle from a value with other readers"));
+    }
+    Ok(src.swizzle.map(|l| b[usize::from(l & 3)]))
+}
+
+/// GLSL folds an argument as the source wrote it, its swizzle and its
+/// constructor included; the IR reads the folded value through the
+/// reader's swizzle. Each read of a folded value that is made (by an
+/// operation or an output's store; a constructor's store takes its lanes
+/// by itself, [`constructors`]; a built-in's body reads the argument as
+/// the call has it) must read its first lanes in order, as a read of the
+/// folded constant does, or one lane into several: a scalar operand stays
+/// one (nir_build_alu broadcasts it), a constructor of one scalar
+/// (`vec4(-1.0)`, `Splat::Ctor`) is a constant of all the lanes
+/// (ast_function.cpp:2452-2453), read whole. Any other read is refused.
+fn swizzled_reads(m: &Module<'_>, to: &mut [Option<[u32; 4]>], instrs: &mut [Op]) -> Result<(), PassError> {
+    for i in 0..instrs.len() {
+        /* a built-in's expansion is not made where the translation builds
+         * Mesa's body, which reads the arguments themselves */
+        let made = match m.origin_of(ValueId(i as u32)) {
+            Some(Origin::Step) => false,
+            Some(Origin::Builtin { id, .. }) => {
+                super::from_ir::ONE_OPCODE.contains(&builtin_call::builtin_name(id).unwrap_or(""))
+            }
+            _ => true,
+        };
+        if !made {
+            continue;
+        }
+        let (n, srcs): (usize, &mut [Src]) = match &mut instrs[i] {
+            Op::Alu(a, s) => {
+                let n = match a {
+                    AluOp::Fdot2 => 2,
+                    AluOp::Fdot3 => 3,
+                    AluOp::Fdot4 => 4,
+                    _ => width(m, ValueId(i as u32)),
+                };
+                let k = a.arity();
+                (n, &mut s[..k])
+            }
+            Op::StoreOutput { src, .. } => (4, core::slice::from_mut(src)),
+            _ => continue,
+        };
+        for x in srcs.iter_mut() {
+            let v = x.val.0 as usize;
+            let Some(b) = to.get(v).copied().flatten() else { continue };
+            let lanes = &x.swizzle[..n];
+            if lanes.iter().enumerate().all(|(c, &l)| usize::from(l) == c) {
+                continue;
+            }
+            let one = width(m, x.val) == 1 && lanes.iter().all(|&l| l == 0);
+            match m.splat_of(x.val) {
+                Some(Splat::Ctor) if one => {
+                    to[v] = Some([b[0]; 4]);
+                    x.swizzle = [0, 1, 2, 3];
+                }
+                Some(Splat::None | Splat::Scalar) if one => {}
+                _ => {
+                    return Err(shape(
+                        "a folded constant read through a swizzle (GLSL folds the swizzled value; not built)",
+                    ))
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A constructor whose arguments are all constants now is one constant
+/// (ast_function.cpp:2452-2453): its compiler temporary's one read is it,
+/// and a temporary whose reads are all folded (a constructor that is a
+/// call's argument, [`fold`]) has its stores made by nobody. Whether any
+/// changed.
+fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin]) -> bool {
+    let mut changed = false;
+    for (l, d) in m.locals.iter().enumerate() {
+        if !d.name.is_empty() {
+            continue;
+        }
+        let read_of = |op: &Op| matches!(*op, Op::LoadLocal { local, .. } if local.0 as usize == l);
+        if !instrs.iter().any(read_of) {
+            if m.instrs.iter().any(read_of) {
+                kill_stores(instrs, l);
+                changed = true;
+            }
+            continue;
+        }
+        let mut lanes = [None::<u32>; 4];
+        let mut read = None;
+        let mut reads = 0;
+        let mut ok = true;
+        for (i, op) in instrs.iter().enumerate() {
+            match *op {
+                Op::LoadLocal { local, index, comps } if local.0 as usize == l => {
+                    reads += 1;
+                    ok &= index.is_none() && (0..usize::from(comps)).all(|c| lanes.get(c).is_some_and(Option::is_some));
+                    read = Some(i);
+                }
+                Op::StoreLocal { local, index, src, write_mask } if local.0 as usize == l => {
+                    let konst = match instrs.get(src.val.0 as usize) {
+                        Some(&Op::ConstF32(b)) => Some(b),
+                        Some(&Op::ConstI32(b)) => Some(b.map(|x| x as u32)),
+                        Some(&Op::ConstBool(b)) => Some(b.map(u32::from)),
+                        _ => None,
+                    };
+                    ok &= read.is_none() && index.is_none() && konst.is_some();
+                    for (c, lane) in lanes.iter_mut().enumerate() {
+                        if write_mask >> c & 1 != 0 {
+                            *lane = konst.map(|b| b[src.swizzle[c] as usize & 3]);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(r) = read else { continue };
+        if !ok || reads != 1 {
+            continue;
+        }
+        instrs[r] = super::from_ir::const_op(m, ValueId(r as u32), lanes.map(|x| x.unwrap_or(0)));
+        if let Some(o) = origin.get_mut(r) {
+            *o = Origin::Plain;
+        }
+        kill_stores(instrs, l);
+        changed = true;
+    }
+    changed
+}
+
+/// The stores to the local `l`, made by nobody (a `ConstF32` no reader
+/// reads).
+fn kill_stores(instrs: &mut [Op], l: usize) {
+    for op in instrs.iter_mut() {
+        if matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == l) {
+            *op = Op::ConstF32([0; 4]);
+        }
+    }
+}
+
+/// The values the folds left without a reader that had one: each a
+/// `ConstF32`, which no reader makes (the translation makes a constant at
+/// its reads), down to their own operands.
+fn dead(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin], arena: &Arena<'_>) -> Result<(), PassError> {
+    let n = instrs.len();
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let before = arena.alloc_filled(n, 0u16).map_err(oom)?;
+    let now = arena.alloc_filled(n, 0u16).map_err(oom)?;
+    for (uses, ops) in [(&mut *before, m.instrs), (&mut *now, &*instrs)] {
+        for op in ops {
+            op.for_each_src(|s| {
+                if let Some(u) = uses.get_mut(s.val.0 as usize) {
+                    *u = u.saturating_add(1);
+                }
+            });
+        }
+    }
+    for i in (0..n).rev() {
+        let value =
+            matches!(instrs[i], Op::Alu(..) | Op::LoadLocal { .. } | Op::LoadUniform { .. } | Op::LoadInput { .. });
+        if !value || before[i] == 0 || now[i] != 0 {
+            continue;
+        }
+        instrs[i].for_each_src(|s| {
+            if let Some(u) = now.get_mut(s.val.0 as usize) {
+                *u = u.saturating_sub(1);
+            }
+        });
+        instrs[i] = Op::ConstF32([0; 4]);
+        /* no GLSL operation any more (an `a - b` the front end marked) */
+        if let Some(o) = origin.get_mut(i) {
+            *o = Origin::Plain;
+        }
+    }
+    Ok(())
+}
+
+/// The constant initializer GLSL gives the local the store `v` (recorded
+/// `Origin::Init`) initializes (ast_to_hir.cpp:4904): its right-hand
+/// side's value when that is a constant expression, read through the
+/// store's swizzle.
+pub(super) fn initializer(m: &Module<'_>, k: &[K], v: ValueId) -> Result<Option<[u32; 4]>, PassError> {
+    let Some(&Op::StoreLocal { src, .. }) = m.def(v) else { return Ok(None) };
+    let Some(b) = k.get(src.val.0 as usize).copied().unwrap_or(K::No).needed()? else { return Ok(None) };
+    Ok(Some(src.swizzle.map(|c| b[c as usize & 3])))
+}
+
+/// GLSL's `reassociate_constant` (opt_algebraic.cpp:175-226, :266-283)
+/// takes any constant expression for a constant (`constant_expression_value`
+/// of each operand, :256-262); `glsl::passes_nir` takes a literal only. A
+/// sum or product with one constant operand and a sum or product of the
+/// same kind for the other, where a constant expression that is no literal
+/// is that operand or stands in the other's chain, is refused by name.
+pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
+    let tree = |v: ValueId| match m.def(v) {
+        Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul), s)) if m.origin_of(v) == Some(Origin::Plain) => Some((a, s)),
+        _ => None,
+    };
+    let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
+    let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    for i in 0..m.instrs.len() {
+        let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
+        let c = [konst(s[0].val), konst(s[1].val)];
+        let at = match c {
+            [true, false] => 0,
+            [false, true] => 1,
+            _ => continue,
+        };
+        /* the chain of `a` below the other operand, a constant expression
+         * that is no literal in it */
+        let mut hidden = !literal(s[at].val);
+        if !tree(s[1 - at].val).is_some_and(|(b, _)| b == a) {
+            continue;
+        }
+        let mut stack = [ValueId(0); 64];
+        stack[0] = s[1 - at].val;
+        let mut sp = 1;
+        while sp > 0 && !hidden {
+            sp -= 1;
+            let Some((b, t)) = tree(stack[sp]) else { continue };
+            if b != a {
+                continue;
+            }
+            for x in &t[..2] {
+                if konst(x.val) {
+                    hidden |= !literal(x.val);
+                } else if sp < stack.len() {
+                    stack[sp] = x.val;
+                    sp += 1;
+                }
+            }
+        }
+        if hidden {
+            return Err(shape(
+                "a constant expression that is no literal in a sum or product with a constant (GLSL's \
+                 reassociate_constant moves it; glsl::passes_nir moves literals only)",
+            ));
+        }
+    }
+    Ok(())
+}

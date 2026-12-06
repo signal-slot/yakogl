@@ -4167,6 +4167,28 @@ if command -v cc >/dev/null 2>&1; then
     printf '%s\n' "$out" | tail -4
     printf '%s\n' "$out" | grep -q '^Ran 8 tests in ' || { echo "route_cells: not the 8 planned tests"; return 1; }
   }
+  # The shader NIR's constant folds (snir/fold.rs) against Mesa's: the
+  # vectors tools/mali/nir_fold_vectors.sh makes with MESA_PAN_TREE's own
+  # nir_eval_const_opcode (its build-pan libraries, so under the pan_shc
+  # row's lock) are the committed tools/mali/testdata/nir_fold_vectors.txt,
+  # byte for byte; the Rust test that folds them all is in the Mali test
+  # row. Then the translator's tests (test_gen_nir_folds.py); `OK` alone, so
+  # none skipped. fold.rs itself is compared by the snir tables row.
+  snir_fold_vectors_check() {
+    local dir=build/mali-check/snir-fold out
+    mkdir -p "$dir" || return 1
+    exec 8>>"$MESA_PAN_TREE/build-pan/.yakogl-pan_shc.lock" || return 1
+    flock 8 || { echo "nir_fold_vectors: cannot lock $MESA_PAN_TREE/build-pan"; return 1; }
+    TMPDIR=$PWD/$dir tools/mali/nir_fold_vectors.sh "$MESA_PAN_TREE" >"$dir/nir_fold_vectors.txt" || { exec 8>&-; return 1; }
+    exec 8>&-
+    cmp "$dir/nir_fold_vectors.txt" tools/mali/testdata/nir_fold_vectors.txt ||
+      { echo "nir_fold_vectors.txt: not what nir_fold_vectors.sh makes from MESA_PAN_TREE"; return 1; }
+    echo "nir_fold_vectors.txt == nir_fold_vectors.sh on MESA_PAN_TREE ($(grep -vc '^#' "$dir/nir_fold_vectors.txt") cases)"
+    out=$(PYTHONDONTWRITEBYTECODE=1 MESA_PAN_TREE=$MESA_PAN_TREE python3 -I tools/mali/test_gen_nir_folds.py 2>&1) ||
+      { printf '%s\n' "$out" | tail -30; return 1; }
+    printf '%s\n' "$out" | tail -3
+    printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_folds: not OK, or a test skipped"; return 1; }
+  }
   # The shader NIR's generated tables (src/shaderc/online/mali/snir/) are
   # what tools/mali/gen_nir_tables.py makes from MESA_PAN_TREE's Python files
   # and headers (no build needed), byte for byte and both ways: each file it
@@ -4189,6 +4211,7 @@ if command -v cc >/dev/null 2>&1; then
       { printf '%s\n' "$out" | tail -30; return 1; }
     printf '%s\n' "$out" | tail -3
     printf '%s\n' "$out" | grep -qx 'OK' || { echo "test_gen_nir_tables: not OK, or a test skipped"; return 1; }
+    out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I tools/mali/test_gen_nir_rules.py 2>&1) && printf '%s\n' "$out" | tail -3 && printf '%s\n' "$out" | grep -qx 'OK' || { printf '%s\n' "$out" | tail -30; echo "test_gen_nir_rules: not OK, or a test skipped"; return 1; }
   }
   # nir_refs.py (tools/mali/nir_refs.sh: Mesa's NIR per reference pair at
   # two points, cut from the shim's prints and normalised) on fbload_fbload's
@@ -4217,6 +4240,11 @@ if command -v cc >/dev/null 2>&1; then
     step "run     mali snir tables == gen_nir_tables.py, its tests (MESA_PAN_TREE)" snir_tables_check
   else
     gap "mali snir tables == gen_nir_tables.py: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
+  fi
+  if [ -n "${MESA_PAN_TREE:-}" ]; then
+    step "run     mali snir fold vectors == nir_fold_vectors.sh, the translator's tests (MESA_PAN_TREE)" snir_fold_vectors_check
+  else
+    gap "mali snir fold vectors == nir_fold_vectors.sh: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
   fi
   # The GL suite every board runs, compiled on the host for the PowerVR arm
   # (GL_TEST_HOST) and the GC7000 arm (GL_TEST_USER); the V3D arm is

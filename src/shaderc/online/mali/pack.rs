@@ -50,7 +50,7 @@ fn wrmask(s: Swz) -> Result<u32, MaliError> {
         Swz::H00 => Ok(1),
         Swz::H11 => Ok(2),
         Swz::H01 => Ok(3),
-        Swz::H10 | Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -69,7 +69,7 @@ fn widen(s: Swz) -> Result<u32, MaliError> {
         Swz::H01 => Ok(0),
         Swz::H00 => Ok(1),
         Swz::H11 => Ok(2),
-        Swz::H10 | Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -84,7 +84,7 @@ fn widen_int(s: Swz) -> Result<u32, MaliError> {
         Swz::B1 => Ok(5),
         Swz::B2 => Ok(6),
         Swz::B3 => Ok(7),
-        Swz::H10 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -96,7 +96,7 @@ fn swz16(s: Swz) -> Result<u32, MaliError> {
         Swz::H10 => Ok(1),
         Swz::H01 => Ok(2),
         Swz::H11 => Ok(3),
-        Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -129,7 +129,7 @@ fn lane(s: Swz) -> Result<u32, MaliError> {
     match s {
         Swz::H00 => Ok(0),
         Swz::H11 => Ok(1),
-        Swz::H01 | Swz::H10 | Swz::B0 | Swz::B1 | Swz::B2 | Swz::B3 => Err(MaliError::Defect(Defect::Operand)),
+        _ => Err(MaliError::Defect(Defect::Operand)),
     }
 }
 
@@ -352,24 +352,8 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("muxf", 1)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
-        Op::CselU32 => {
-            f = Fill::new(IsaOp::CselU32);
-            for s in 0..4 {
-                f.put(["src0", "src1", "src2", "src3"][s], src_byte(&i.src[s])?)?;
-            }
-            f.put("cmpf", super::bir::Cmpf::Eq as u32)?;
-            alu_dest(&mut f, i, "dest_width")?;
-        }
-        Op::CselU32Gt => {
-            f = Fill::new(IsaOp::CselU32);
-            for s in 0..4 {
-                f.put(["src0", "src1", "src2", "src3"][s], src_byte(&i.src[s])?)?;
-            }
-            f.put("cmpf", super::bir::Cmpf::Gt as u32)?;
-            alu_dest(&mut f, i, "dest_width")?;
-        }
-        Op::CselS32 { cmpf } => {
-            f = Fill::new(IsaOp::CselS32);
+        Op::CselU32 { cmpf } | Op::CselS32 { cmpf } => {
+            f = Fill::new(if matches!(i.op, Op::CselU32 { .. }) { IsaOp::CselU32 } else { IsaOp::CselS32 });
             for s in 0..4 {
                 f.put(["src0", "src1", "src2", "src3"][s], src_byte(&i.src[s])?)?;
             }
@@ -476,6 +460,13 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("special", 0)?.put("round", 0)?.put("clamp", i.clamp as u32)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
+        Op::LdexpF32 => {
+            f = Fill::new(IsaOp::LdexpF32);
+            let a = &i.src[0];
+            f.put("src0", src_byte(a)?)?.put("neg0", a.neg as u32)?.put("abs0", a.abs as u32)?;
+            f.put("src1", src_byte(&i.src[1])?)?.put("inf", 0)?.put("round", 0)?;
+            alu_dest(&mut f, i, "dest_width")?;
+        }
         Op::FexpF32 => {
             f = Fill::new(IsaOp::FexpF32);
             let x = &i.src[1];
@@ -499,13 +490,14 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("src0", src_byte(&i.src[0])?)?.put("round", 0)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
-        Op::IaddS32 => {
-            f = Fill::new(IsaOp::IaddS32);
+        Op::IaddS32 | Op::IaddU32Sat => {
+            let sat = i.op == Op::IaddU32Sat;
+            f = Fill::new(if sat { IsaOp::IaddU32 } else { IsaOp::IaddS32 });
             for s in 0..2 {
                 f.put(["src0", "src1"][s], src_byte(&i.src[s])?)?
                     .put(["widen0", "widen1"][s], widen_int(i.src[s].swz)?)?;
             }
-            f.put("saturate", 0)?;
+            f.put("saturate", sat as u32)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
         Op::S16ToS32 => {
@@ -536,8 +528,8 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
             f.put("round", super::bir::Round::Rtz as u32)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
-        Op::U8ToF32 => {
-            f = Fill::new(IsaOp::U8ToF32);
+        Op::U8ToF32 | Op::U8ToU32 => {
+            f = Fill::new(if i.op == Op::U8ToF32 { IsaOp::U8ToF32 } else { IsaOp::U8ToU32 });
             f.put("src0", src_byte(&i.src[0])?)?.put("lane0", byte(i.src[0].swz)?)?;
             alu_dest(&mut f, i, "dest_width")?;
         }
@@ -924,6 +916,8 @@ pub fn pack_one(i: &Ins, branch: i32) -> Result<u64, MaliError> {
         Op::FabsnegF32 | Op::FabsnegV2f16 | Op::FclampF32 | Op::FclampV2f16 => {
             return Err(MaliError::Defect(Defect::PseudoOp))
         }
+        /* `bi_lower_mkvec_swz` lowers them, on the shader NIR path only */
+        Op::SwzV2i16 | Op::SwzV4i8 | Op::MkvecV4i8 => return Err(MaliError::Defect(Defect::PseudoOp)),
     }
     /* after the match, which refuses the pseudo-ops by name */
     check_sources(i)?;
@@ -1079,6 +1073,22 @@ mod tests {
         /* 15, 16: the cos lane's pair */
         assert_eq!(pack(Op::FsinTableU6, 3, &[r(2)]), 0x009cc30000040002);
         assert_eq!(pack(Op::FcosTableU6, 2, &[last(2)]), 0x009cc20000050042);
+    }
+
+    /// `fsarith_int_div_es300.expect.json`'s `fs.fragment`, Mesa 26.2.1: a
+    /// `uadd_sat` of a constant 1 (the table's `0x1000000`, byte 3).
+    #[test]
+    fn iadd_u32_saturate_is_byte_equal_to_mesa_26_2_1() {
+        /* IADD.u32.saturate r4, r4^, 0x1000000.b3 */
+        assert_eq!(pack(Op::IaddU32Sat, 4, &[last(4), lut(4).swz(Swz::B3)]), 0x00a0c4005c00c444);
+    }
+
+    /// `deqp_intval3_rsg_exp76_fs.expect.json`'s `fs.fragment`, Mesa
+    /// 26.2.1: `ldexp(1.0, e)` of an int uniform.
+    #[test]
+    fn ldexp_is_byte_equal_to_mesa_26_2_1() {
+        /* LDEXP.f32 r2, 0x3F800000, u2.w0 */
+        assert_eq!(pack(Op::LdexpF32, 2, &[lut(16), Src::of(Idx::Uniform(4))]), 0x00a4c200000684d0);
     }
 
     #[test]

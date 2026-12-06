@@ -51,7 +51,8 @@ pub const MAX_DESTS: usize = 4;
 /// the `if`s it flattens). At most 128: `bi_opt_control_flow`'s set of
 /// seen blocks is a `u128` (opt.rs).
 pub const MAX_BLOCKS: usize = 128;
-/// The predecessors one block may have (an `if`'s join has two; no loop).
+/// The predecessors one block may have (an `if`'s join has two, a loop's
+/// header its entry and its back edge, a loop's exit one per `break`).
 pub const MAX_PREDS: usize = 4;
 
 /// A special FAU value (valhall/ISA.xml "FAU special page 0"), each 64 bits:
@@ -134,6 +135,12 @@ pub enum Idx {
 /// 32-bit integer source the byte, zero- or sign-extended; the form
 /// `va_lower_constants` gives a small integer constant the table holds a
 /// byte of, `0x1000000.b3` for 1).
+///
+/// The other byte swizzles of `enum bi_swizzle` (compiler.h:31-100, named
+/// by the source byte each result byte reads, `B1032` the bytes 1, 0, 3, 2)
+/// exist only for the early passes of the shader NIR path
+/// (opt.rs `copy_prop`, `lower_swizzle`); the walks never make them, and
+/// the packer refuses them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Swz {
     H01,
@@ -144,6 +151,20 @@ pub enum Swz {
     B1,
     B2,
     B3,
+    B0011,
+    B2233,
+    B1032,
+    B3210,
+    B0022,
+    B1100,
+    B2200,
+    B3300,
+    B2211,
+    B3311,
+    B1122,
+    B3322,
+    B0033,
+    B1133,
 }
 
 /// A source operand.
@@ -308,6 +329,8 @@ pub enum TexDim {
 pub enum VaryingName {
     /// gl_PointCoord.
     Point = 0,
+    /// gl_FragCoord.w.
+    FragW = 2,
     /// gl_FragCoord.z.
     FragZ = 3,
 }
@@ -441,13 +464,13 @@ pub enum Op {
     CubeTsel,
     /// `MUX.v2i16.int_zero`, the same per 16-bit lane (a `b2f16`).
     MuxV2i16,
-    /// `CSEL.u32.eq dest, a, b, t, f`: `t` where `a == b`, else `f`
-    /// (`bi_csel_from_mux`).
-    CselU32,
-    /// `CSEL.u32.gt dest, a, b, a, b`: `umax` of two 32-bit words
-    /// (`bi_csel_to(.., nir_type_uint, ..)`, bifrost_compile.c:3061-3071;
-    /// deqp_vs16ref_uapi_ivec3's `CSEL.u32.gt r0, u5.w1, r0^, u5.w1, r0^`).
-    CselU32Gt,
+    /// `CSEL.u32.cmpf dest, a, b, t, f`: `t` where `a cmpf b` (unsigned),
+    /// else `f`: `.eq` from a `MUX` (`bi_csel_from_mux`), `.gt a, b, a, b`
+    /// a `umax` (`bi_csel_to(.., nir_type_uint, ..)`,
+    /// bifrost_compile.c:3066-3071).
+    CselU32 {
+        cmpf: Cmpf,
+    },
     /// `CSEL.s32.cmpf dest, a, b, t, f`: `t` where `a cmpf b` (signed),
     /// else `f`; `imax` is `.gt a, b, a, b` and `imin` `.lt`
     /// (`bi_csel_to(.., nir_type_int, ..)`, bifrost_compile.c:3061-3071).
@@ -496,6 +519,10 @@ pub enum Op {
     /// `FMA_RSCALE.f32 dest, a, b, c, scale`: `a * b + c` scaled by 2^scale
     /// (an integer source; `bi_fexp_32`, `bi_lower_fsincos_32`).
     FmaRscaleF32,
+    /// `LDEXP.f32 dest, a, e`: `a * 2^e`, `e` an integer (`nir_op_ldexp`,
+    /// `bi_ldexp_to`, bifrost_compile.c:2957-2960; no rounding mode, no
+    /// infinity handling).
+    LdexpF32,
     /// `FREXPE.f32 dest, x` with `special` `.log` (`log`) or none: the
     /// exponent of `x` as an integer (`bi_flog2_32`).
     FrexpeF32 {
@@ -517,6 +544,11 @@ pub enum Op {
     /// `S32_TO_F32` (`nir_op_i2f32`).
     S32ToF32,
     IaddS32,
+    /// `IADD.u32.saturate dest, a, b` (`nir_op_uadd_sat`, `bi_iadd_to(b,
+    /// nir_type_uint, 32, dst, s0, s1, true)`, bifrost_compile.c:3323-3325).
+    /// Never `IADD_IMM`: Mesa's `saturate` shares a union with `clamp`
+    /// (compiler.h:634-639), so `va_is_add_imm` refuses it.
+    IaddU32Sat,
     /// `S16_TO_S32 dest, x.hN`: a 16-bit half sign-extended into a word
     /// (`nir_op_i2i32` of a 16-bit source, bifrost_compile.c:3205-3211: a
     /// 16-bit compare's mask widened for a 32-bit select).
@@ -539,6 +571,11 @@ pub enum Op {
     /// (`nir_op_u2f32` of `extract_u8(x, N)`, bifrost_compile.c:3167-3176;
     /// intuni_ishr's `float(s & 255)`, `U8_TO_F32 r1, r0.b0`).
     U8ToF32,
+    /// `U8_TO_U32 dest, x.bN`: a byte of a word, zero-extended
+    /// (`nir_op_extract_u8`, `bi_u8_to_u32_to(b, dst, bi_byte(s0, N))`,
+    /// bifrost_compile.c:2972-2980; a byte vector of one byte,
+    /// bi_lower_mkvec_swz.c:127-129).
+    U8ToU32,
     V2f32ToV2f16,
     MkvecV2i16,
     /// `IADD.v2u16 dest, x.hNN, 0`: a word of the halves of one 16-bit
@@ -733,6 +770,16 @@ pub enum Op {
     },
     Collect,
     Split,
+    /// `SWZ.v2i16 dest, x.hNN` and `SWZ.v4i8 dest, x.bNNNN`: a word
+    /// swizzled (pseudo-ops on Valhall, lowered by `bi_lower_mkvec_swz`).
+    /// Only the early passes of the shader NIR path make them
+    /// (`bi_lower_swizzle`, `bi_opt_copy_prop`); the walks never do.
+    SwzV2i16,
+    SwzV4i8,
+    /// `MKVEC.v4i8 dest, a.bN, b.bN, c.bN, d.bN`: four byte lanes in one
+    /// word (`bi_opt_byte_prop`'s rewrite of a vector construction), as
+    /// [`Op::SwzV2i16`] only on the shader NIR path.
+    MkvecV4i8,
 }
 
 /// The message class of an op (`enum bifrost_message_type`).
@@ -887,6 +934,9 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
         /* FEXP: the fixed-point integer, then the float */
         (Op::FexpF32, 0) => info(false, false, false, false, 32),
         (Op::FexpF32, 1) => info(true, false, false, false, 32),
+        /* LDEXP: the float (absneg, no swizzle), then the integer */
+        (Op::LdexpF32, 0) => info(true, false, false, false, 32),
+        (Op::LdexpF32, 1) => info(false, false, false, false, 32),
         /* a pseudo-op (IR_pseudo.xml:139-147: a plain source) */
         (Op::FclampF32, 0) => info(false, false, false, false, 32),
         (Op::FclampV2f16, 0) => info(false, false, false, false, 16),
@@ -915,10 +965,15 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
          * `widen = 1`, valhall.c ICMP_OR.u32/.s32 and IADD.s32); it does
          * not swizzle */
         (
-            Op::IcmpOrS32 { .. } | Op::IcmpOrU32 { .. } | Op::IcmpAndS32 { .. } | Op::IcmpAndU32 { .. } | Op::IaddS32,
+            Op::IcmpOrS32 { .. }
+            | Op::IcmpOrU32 { .. }
+            | Op::IcmpAndS32 { .. }
+            | Op::IcmpAndU32 { .. }
+            | Op::IaddS32
+            | Op::IaddU32Sat,
             0..=1,
         ) => info(false, false, true, false, 32),
-        (Op::MuxI32 | Op::MuxBitI32 | Op::CselU32 | Op::CselU32Gt | Op::CselS32 { .. }, 0..=3) => {
+        (Op::MuxI32 | Op::MuxBitI32 | Op::CselU32 { .. } | Op::CselS32 { .. }, 0..=3) => {
             info(false, false, false, false, 32)
         }
         /* IABS.s32 and IMUL.i32: integer sources that widen (valhall.c) */
@@ -944,7 +999,7 @@ pub const fn src_info(op: Op, s: usize) -> SrcInfo {
         (Op::U16ToU32 | Op::S16ToS32, 0) => info(false, false, false, true, 16),
         (Op::U16ToF32, 0) => info(false, false, false, true, 16),
         (Op::F16ToF32 | Op::F16ToS32, 0) => info(true, false, false, true, 16),
-        (Op::U8ToF32, 0) => info(false, false, false, true, 8),
+        (Op::U8ToF32 | Op::U8ToU32, 0) => info(false, false, false, true, 8),
         (Op::MovI32 | Op::IaddImmI32(_), 0) => info(false, false, false, false, 32),
         (Op::V2f32ToV2f16, 0..=1) => info(true, false, false, false, 16),
         (Op::MkvecV2i16, 0..=1) => info(false, false, false, true, 16),
@@ -1039,7 +1094,9 @@ pub const fn nr_staging_srcs(op: Op) -> usize {
 /// `valhall_opcodes[op].nr_srcs` (the sources after the staging ones).
 pub const fn nr_srcs(op: Op) -> usize {
     match op {
-        Op::Nop | Op::Collect | Op::Split | Op::Phi => 0,
+        /* no Valhall entry (a pseudo-op, or one `bi_lower_mkvec_swz`
+         * lowers): a zeroed `valhall_opcodes[]` entry */
+        Op::Nop | Op::Collect | Op::Split | Op::Phi | Op::SwzV2i16 | Op::SwzV4i8 | Op::MkvecV4i8 => 0,
         /* the value compared (Mesa's second source, the zero, is not
          * packed: the offset takes its place) */
         Op::Branchz { .. } => 1,
@@ -1072,6 +1129,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::F16ToF32
         | Op::F16ToS32
         | Op::U8ToF32
+        | Op::U8ToU32
         | Op::IabsS32
         | Op::U32ToF32
         | Op::F32ToU32
@@ -1088,7 +1146,9 @@ pub const fn nr_srcs(op: Op) -> usize {
         | Op::FminV2f16
         | Op::FaddLscaleF32
         | Op::FexpF32
+        | Op::LdexpF32
         | Op::IaddS32
+        | Op::IaddU32Sat
         | Op::IsubS32
         | Op::ImulI32
         | Op::V2f32ToV2f16
@@ -1114,7 +1174,7 @@ pub const fn nr_srcs(op: Op) -> usize {
         Op::FcmpAndF32 { .. } | Op::IcmpAndS32 { .. } | Op::IcmpAndU32 { .. } => 3,
         Op::FcmpOrV2f16 { .. } | Op::IcmpOrV2u16 { .. } => 3,
         Op::MuxBitI32 | Op::Cubeface1 | Op::Cubeface2 | Op::CubeSsel | Op::CubeTsel => 3,
-        Op::CselU32 | Op::CselU32Gt | Op::CselS32 { .. } => 4,
+        Op::CselU32 { .. } | Op::CselS32 { .. } => 4,
     }
 }
 
@@ -1302,13 +1362,29 @@ pub struct Block {
     /// then ends with an explicit `NOP.end` (bifrost_compile.c
     /// `bi_lower_branch`, va_insert_flow.c:485-489).
     pub needs_nop: bool,
+    /// `bi_block::unconditional_jumps`: the block ends in a `break`'s jump
+    /// (`bi_emit_jump`, bifrost_compile.c:85-102), so no other edge leaves
+    /// it ([`Prog::add_successor`] adds none).
+    pub unconditional_jumps: bool,
+    /// `bi_block::loop_header`: the first block of a loop's body
+    /// (`emit_loop`, bifrost_compile.c:3751), whose phis `bi_opt_dce`
+    /// keeps (bi_opt_dce.c:19-38).
+    pub loop_header: bool,
     /// Removed by `bi_opt_control_flow` (opt.rs `control_flow`): no
     /// instruction, no edge, not laid out.
     pub dead: bool,
 }
 
 impl Block {
-    pub const NONE: Block = Block { succ: [None; 2], pred: [0; MAX_PREDS], npred: 0, needs_nop: false, dead: false };
+    pub const NONE: Block = Block {
+        succ: [None; 2],
+        pred: [0; MAX_PREDS],
+        npred: 0,
+        needs_nop: false,
+        unconditional_jumps: false,
+        loop_header: false,
+        dead: false,
+    };
 
     pub fn preds(&self) -> &[u8] {
         &self.pred[..self.npred as usize]
@@ -1398,11 +1474,12 @@ impl<'s> Prog<'s> {
         Ok(self.nblocks - 1)
     }
 
-    /// `bi_block_add_successor`: `to` after `from`'s successors, `from`
-    /// appended to `to`'s predecessors (once).
+    /// `bi_block_add_successor` (compiler.h:1064-1087): `to` after
+    /// `from`'s successors, `from` appended to `to`'s predecessors (once);
+    /// nothing when `from` ends in an unconditional jump.
     pub fn add_successor(&mut self, from: u8, to: u8) -> Result<(), Full> {
         let f = &mut self.blocks[from as usize];
-        if f.succ.contains(&Some(to)) {
+        if f.unconditional_jumps || f.succ.contains(&Some(to)) {
             return Ok(());
         }
         let Some(slot) = f.succ.iter_mut().find(|s| s.is_none()) else { return Err(Full::Blocks) };

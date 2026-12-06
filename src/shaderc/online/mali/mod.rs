@@ -67,6 +67,8 @@ pub mod preload;
 pub mod ra;
 pub mod sched;
 pub mod select;
+/// The shader NIR (docs/notes/mali-shader-nir.md): built for tests and
+/// `host-test` only until a stage class moves to it (its section 7.4).
 #[cfg(any(test, feature = "host-test"))]
 pub mod snir;
 pub mod vec16;
@@ -115,6 +117,11 @@ pub enum Defect {
     /// own `vectorise` was still open (`nir_fs::pair_node`): a cycle, or
     /// pairs nested deeper than it tracks.
     LaneCycle,
+    /// A shader NIR fold of an operation `snir::fold::eval` does not
+    /// translate (`fold::REFUSED`): `nir_opt_constant_folding` refuses such
+    /// an operation by name before its walk, and the passes whose builder
+    /// folds (`constant_fold_alu`) build none.
+    FoldRefused,
 }
 
 /// Why the Valhall back end did not produce code: one variant per gap, each
@@ -339,6 +346,13 @@ pub enum MaliError {
     /// More expressions than the record holds, or one larger, moved by
     /// Mesa's link into the vertex shader (motion.rs).
     MovedTooLarge,
+    /// A form only the shader NIR path makes, which Mesa lowers to an
+    /// instruction the BIR does not have: a byte vector (`MKVEC.v4i8`,
+    /// `SWZ.v4i8`) that `bi_lower_mkvec_swz` makes `V2U8_TO_V2U16` or
+    /// `LSHIFT_OR.v4i8` (bi_lower_mkvec_swz.c:131-166),
+    /// or a 16-bit `MUX` of whole words that `va_lower_isel` makes
+    /// `CSEL.v2u16` (va_lower_isel.c:112-116).
+    BirLacksOp,
     /// A vertex shader whose attribute numbering the walk cannot model:
     /// a lane's fold that Mesa's back end makes after it numbers the
     /// attribute locations (nir.rs `build`, docs/notes/mali-builtin-inputs.md
@@ -424,6 +438,7 @@ impl MaliError {
         MaliError::AlgebraicForm,
         MaliError::ConvertWiden,
         MaliError::MovedTooLarge,
+        MaliError::BirLacksOp,
         MaliError::AttributeNumbering,
         MaliError::AttribLocationsAtLink,
     ];
@@ -599,6 +614,9 @@ impl MaliError {
             }
             MaliError::MovedTooLarge => {
                 "Valhall: more than 4 fragment expressions, or one of more than 8 operations, that Mesa's link moves into the vertex shader is not lowered yet"
+            }
+            MaliError::BirLacksOp => {
+                "Valhall: a form that lowers to V2U8_TO_V2U16, LSHIFT_OR.v4i8 or CSEL.v2u16 is not lowered yet"
             }
             MaliError::AttributeNumbering => {
                 "Valhall: a vertex shader whose attribute numbering waits for a fold Mesa's back end makes after it numbers the locations, of a form the walk does not model, is not lowered yet"
@@ -954,9 +972,73 @@ fn finish_passes(
 ) -> Result<Compiled, MaliError> {
     fau::push_ubo(p, fau_layout, fragment, ubo)?;
     /* bifrost_compile.c `bi_compile_variant_nir`, in its order */
-    opt::mod_prop_forward(p);
+    opt::mod_prop_forward(p)?;
     opt::mod_prop_backward(p);
     opt::dce(p);
+    finish_tail(p, fau_layout, fragment, false, scratch, out, marks)
+}
+
+/// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
+/// section 6.2 item 4): first [`early_passes_nir`], then the same tail
+/// with `bi_iterator_schedule` ([`finish_tail`]'s `iterators`).
+#[cfg(any(test, feature = "host-test"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "the shader NIR selector (snir/select.rs) calls it"))]
+fn finish_passes_nir(
+    p: &mut Prog<'_>,
+    fau_layout: &mut fau::Layout,
+    fragment: bool,
+    ubo: &select::UboLayout,
+    scratch: &Arena<'_>,
+    out: &mut [u64],
+    marks: &mut Marks,
+) -> Result<Compiled, MaliError> {
+    early_passes_nir(p, fau_layout, fragment, ubo, scratch)?;
+    finish_tail(p, fau_layout, fragment, true, scratch, out, marks)
+}
+
+/// The passes Mesa runs between selection and the modifier propagation,
+/// which the walks' BIR does not need (bifrost_compile.c:4443-4471,
+/// [`opt::lower_swizzle`], [`opt::copy_prop`] and [`opt::constant_fold`]),
+/// the propagation, and its first `bi_opt_cse` with a DCE on each side.
+/// Mesa's `optimize` is on, its `pushable_ubos` set, and the arch-7
+/// preload block does not run (arch 10).
+#[cfg(any(test, feature = "host-test"))]
+fn early_passes_nir(
+    p: &mut Prog<'_>,
+    fau_layout: &mut fau::Layout,
+    fragment: bool,
+    ubo: &select::UboLayout,
+    scratch: &Arena<'_>,
+) -> Result<(), MaliError> {
+    opt::lower_swizzle(p)?;
+    fau::push_ubo(p, fau_layout, fragment, ubo)?;
+    opt::copy_prop(p, scratch, true)?;
+    while opt::constant_fold(p)? {
+        opt::copy_prop(p, scratch, false)?;
+    }
+    opt::mod_prop_forward(p)?;
+    opt::mod_prop_backward(p);
+    opt::dce(p);
+    opt::cse(p);
+    opt::dce(p);
+    Ok(())
+}
+
+/// The passes from `bi_opt_reorder_push` on (bifrost_compile.c:4472 to
+/// the packing), the same for both paths but one: `bi_iterator_schedule`
+/// (:4561) runs on the shader NIR path (`iterators`) only. The walks'
+/// kept loops carry a pass counter Mesa has not (nir_fs.rs
+/// `loop_cap_limit`, a deliberate deviation), itself an iterator, whose
+/// words tests.rs pins (`CapEdit`) as the walks place it.
+fn finish_tail(
+    p: &mut Prog<'_>,
+    fau_layout: &mut fau::Layout,
+    fragment: bool,
+    iterators: bool,
+    scratch: &Arena<'_>,
+    out: &mut [u64],
+    marks: &mut Marks,
+) -> Result<Compiled, MaliError> {
     fau::reorder_push(p, fau_layout)?;
     opt::lower_opt_instructions(p);
     opt::lower_mkvec_swz(p)?;
@@ -964,8 +1046,12 @@ fn finish_passes(
     opt::fuse_add_imm(p);
     opt::fuse_cmp(p);
     marks.note(Table::Constants, fau::lower_constants(p, fau_layout, true)?);
+    opt::lower_branch(p);
     if fragment {
         flow::analyze_helper_requirements(p);
+    }
+    if iterators {
+        sched::iterator_schedule(p)?;
     }
     sched::pressure_schedule(p, scratch)?;
     if p.n == 0 {
@@ -987,18 +1073,29 @@ fn finish_passes(
 
 /// The position program without its point size store, packed into `out`
 /// (bifrost_compile.c:4724-4750): the store is removed, a NOP keeping its
-/// flow control in its place when it had any; nothing is scheduled again.
-/// The words written, 0 for a program with no point size store.
+/// flow control in its place when it had any (`bi_before_instr(write)`:
+/// in the store's own block, also when it ended a block of a program with
+/// control flow); nothing is scheduled again. The words written, 0 for a
+/// program with no point size store.
 fn no_psiz_copy(p: &mut Prog<'_>, out: &mut [u64]) -> Result<usize, MaliError> {
-    let Some(at) = p.as_slice().iter().position(|i| matches!(i.op, bir::Op::StoreI16 { .. })) else {
+    if !remove_psiz_write(p)? {
         return Ok(0);
-    };
-    let flow = p.as_slice()[at].flow;
-    p.remove(at);
-    if flow != bir::flow::NONE {
-        p.insert(at, Ins::nop(flow))?;
     }
     pack::pack(p, out)
+}
+
+/// [`no_psiz_copy`]'s edit: the first point size store removed, a NOP with
+/// its flow control in its place; false when there is none.
+fn remove_psiz_write(p: &mut Prog<'_>) -> Result<bool, MaliError> {
+    let Some(at) = p.as_slice().iter().position(|i| matches!(i.op, bir::Op::StoreI16 { .. })) else {
+        return Ok(false);
+    };
+    let (flow, block) = (p.as_slice()[at].flow, p.as_slice()[at].block);
+    p.remove(at);
+    if flow != bir::flow::NONE {
+        p.insert_in(at, Ins::nop(flow), block)?;
+    }
+    Ok(true)
 }
 
 /// The longest code one stage makes: three programs of [`bir::MAX_INSTRS`]
@@ -2028,7 +2125,7 @@ fn mark_dead(m: &ir_mod::Module<'_>, r: ir_mod::Range, dead: &mut [bool]) {
                 mark_dead(m, then_, dead);
                 mark_dead(m, else_, dead);
             }
-            ir_mod::Node::Loop { body } => mark_dead(m, body, dead),
+            ir_mod::Node::Loop { body, .. } => mark_dead(m, body, dead),
             ir_mod::Node::Break | ir_mod::Node::Continue | ir_mod::Node::Return => {}
         }
     }
