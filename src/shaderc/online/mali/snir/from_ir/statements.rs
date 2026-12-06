@@ -516,7 +516,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
         let comps = d.ty.comps.clamp(1, 4);
         let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(d.ty.scalar), comps, src.val)?;
-        self.store(tmp, comps, src, (1 << comps) - 1, false)
+        let var = self.local_var(local.0 as usize)?;
+        if self.var_bits(tmp) != 16 || self.var_bits(var) != 32 {
+            return self.store(tmp, comps, src, (1 << comps) - 1, false);
+        }
+        /* a 16-bit temporary of a 32-bit local: `x = assignment_tmp` reads
+         * it through lower_variables_visitor's `lowerp = f2f32(
+         * assignment_tmp)` (lower_precision.cpp:1257-1290), into which
+         * tree grafting moves the temporary's right-hand side; dead code
+         * then removes `x = lowerp`, and `lowerp = f2f32(e)` remains */
+        let lowerp = self.var(mode::FUNCTION_TEMP, comps, 1, 0, 0, -1, "lowerp")?;
+        let deref = self.lhs(lowerp)?;
+        let (def, swz) = self.lanes(src, comps, (1 << comps) - 1)?;
+        let rhs = self.rhs(src.val, def, &swz[..usize::from(comps)])?;
+        let rhs = self.convert_rhs(rhs, 16)?;
+        let wide = self.convert_rhs(rhs, 32)?;
+        self.store_deref(deref, wide, comps, (1 << comps) - 1)?;
+        self.end_statement()
     }
 
     /// An `assignment_tmp` (or another compiler temporary `name`) of

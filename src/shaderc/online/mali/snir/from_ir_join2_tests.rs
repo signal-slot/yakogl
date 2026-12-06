@@ -529,6 +529,42 @@ impl main {
 }
 ",
     },
+    /* a highp local nothing reads, initialized by a mediump tree: lowerp = f2f32 of the tree (lowerp read of the 16-bit assignment_tmp, the tree grafted in, the local's assignment dead) */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 p; attribute float o; varying mediump float a; void main() { gl_Position = p; a = p.x; highp float q = a * 2.0; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump float16_t assignment_tmp
+    decl_var  INTERP_MODE_NONE none float lowerp
+    decl_var  INTERP_MODE_NONE none float16_t const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_Position (shader_out highp vec4)
+    32     %3 = deref_var &p (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+                @store_deref (%2, %4) (wrmask=xyzw, access=none)
+    32     %5 = deref_var &a (shader_out mediump float)
+    32     %6 = deref_var &p (shader_in highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32     %8 = mov %7.x
+                @store_deref (%5, %8) (wrmask=x, access=none)
+    32     %9 = deref_var &lowerp (function_temp float)
+    32    %10 = deref_var &a (shader_out mediump float)
+    32    %11 = @load_deref (%10) (access=none)
+    16    %12 = f2fmp %11
+    32    %13 = deref_var &const_temp (function_temp float16_t)
+    16    %14 = @load_deref (%13) (access=none)
+    16    %15 = fmul %12, %14
+    32    %16 = f2f32 %15
+                @store_deref (%9, %16) (wrmask=x, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
