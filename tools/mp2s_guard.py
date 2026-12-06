@@ -57,9 +57,10 @@ its pre-check :344-345).
     refusing a second default is the runner's own check (the note's runner-
     verbs table :533).
 
-  --self-test  the 30 pinned checks of these verdicts, without a board
-    (fixtures in $TMPDIR, both input forms, exit codes and messages pinned):
-    exit 0 when all 30 pass, 1 otherwise. It lives in the tool rather than in
+  --self-test  the checks of these verdicts, without a board (fixtures in
+    $TMPDIR, both input forms, exit codes and messages pinned): exit 0 when
+    every check passes and every check line ran (tools/selftest_checks.py),
+    1 otherwise. It lives in the tool rather than in
     a tools/mp2s_guard_selftest.sh of its own because the gate's scope map
     sends an unknown tools/*.sh to `all` -- a pull request adding one runs
     every row of the nightly plan (tools/check.sh:176-204, 337-341) -- while
@@ -225,7 +226,7 @@ def verdict_standalone(pairs, src):
 
 # ---- the self-test (tools/mp2s_guard.py --self-test) --------------------
 #
-# The 30 pinned checks of this guard without a board (plan #362, item
+# The checks of this guard without a board (plan #362, item
 # oneshot-guard; docs/notes/stm32mp257f-dk-standalone.md section 7 :544-547:
 # the one-shot runners refuse while mp2s_left is set, and the standalone
 # default refuses while yako_*/mp2z_* are set). Every check runs the tool as
@@ -239,7 +240,7 @@ def verdict_standalone(pairs, src):
 #     copy, NUL-terminated strings, zero padding; one built with
 #     tools/uboot_env.py's own set writer; one with the DK's real layout,
 #     copies at 0x7e000/0x7c000 in a 512 KiB partition).
-# Verdicts (30 checks):
+# Verdicts:
 #   - allow (exit 0, exactly one "mp2s-guard: allow:" line on stdout, empty
 #     stderr): clean, both modes and both forms; a stray mp2s_* is not a
 #     one-shot; yako_*/mp2z_* and a doubled prefix are not a standalone
@@ -256,7 +257,6 @@ def verdict_standalone(pairs, src):
 #     not active, a missing --printenv file, a missing --env-image file,
 #     garbage and an empty stdin ("unreadable input"), a missing --for, both
 #     input files at once, a layout flag used with --printenv.
-WANT_CHECKS = 30
 
 ST_CLEAN = ["bootcmd=run bootcmd_stm32mp", "boot_targets=mmc0 mmc1 distro",
             "boot_prefixes=/mmc0_ /mmc1_", "bootdelay=1"]
@@ -322,6 +322,11 @@ def st_corrupt(path, off):
 
 
 def self_test():
+    # every line below that calls allow, refuse or error has to run: no
+    # count is kept by hand (tools/selftest_checks.py)
+    sys.path.append(HERE)
+    from selftest_checks import Sites
+    sites = Sites("allow", "refuse", "error")
     tmp = tempfile.TemporaryDirectory(prefix="mp2s-guard-selftest.")
     t = tmp.name
     passed, failed = [], []
@@ -347,6 +352,7 @@ def self_test():
             print("  err| %s" % line)
 
     def allow(what, args, needle=None, stdin_file=None):
+        sites.ran()
         rc, out, err = run(args, stdin_file)
         allows = [ln for ln in out.splitlines() if ln.startswith("mp2s-guard: allow: ")]
         if rc == 0 and len(allows) == 1 and err == "" and (needle is None or needle in out):
@@ -356,6 +362,7 @@ def self_test():
                    % (needle if needle is not None else "anything",), rc, out, err)
 
     def refuse(what, line, args, stdin_file=None):
+        sites.ran()
         rc, out, err = run(args, stdin_file)
         if rc == 3 and out == "" and err == line + "\n":
             passed.append(what)
@@ -363,6 +370,7 @@ def self_test():
             report(what, "exit 3 and exactly the pinned line on stderr, empty stdout", rc, out, err)
 
     def error(what, needles, args, stdin_file=None):
+        sites.ran()
         rc, out, err = run(args, stdin_file)
         if (rc == 2 and out == "" and err != "" and "REFUSE" not in err
                 and all(n in err for n in needles)):
@@ -507,9 +515,9 @@ def self_test():
           ["--for", "oneshot", "--printenv", pe_clean, "--redundant"])
 
     tmp.cleanup()
-    print("mp2s_guard.py --self-test: %d checks, %d failed (pinned: %d)"
-          % (len(passed), len(failed), WANT_CHECKS))
-    return 0 if not failed and len(passed) == WANT_CHECKS else 1
+    print("mp2s_guard.py --self-test: %d checks, %d failed"
+          % (len(passed), len(failed)))
+    return 0 if sites.end() and not failed else 1
 
 
 def main(argv=None):
@@ -525,7 +533,7 @@ def main(argv=None):
                     "arm or reboot; standalone: the check the standalone runner's "
                     "default makes before its environment write")
     ap.add_argument("--self-test", action="store_true",
-                    help="run the 30 pinned verdict checks of this tool and exit "
+                    help="run the verdict checks of this tool and exit "
                     "(0 when all pass, 1 otherwise)")
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--printenv", metavar="FILE", help="fw_printenv output in FILE")
