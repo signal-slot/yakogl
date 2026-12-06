@@ -2,11 +2,18 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Raspberry Pi 5: rpi5_gl_scanout, a V3D 7.1 frame in our own HVS6 plane (P11 after P9)
 
-Status: plan, 2026-11-25, current at the tip. Nothing of `rpi5_gl_scanout`
-is built or run: it is the row `rpi5_gl_scanout (after the GL probes)` in the
-probe table of `docs/notes/rpi5-display.md:153`, part of P11 Display (U3) of
-`docs/notes/pre-study-rpi5.md:617` (depends only on P0), and it waits for P9
-and P10 (`docs/notes/pre-study-rpi5.md:615-616`, not merged). The display
+Status: G2-G3 built, board run pending (2026-12-05).
+`tools/probes/rpi_5/rpi5_gl_scanout/` builds for `rpi_5` with -Werror and
+its host checks pass (`verdicts_selftest.sh`, `layout_selftest.sh`); G4 (the
+board session) and G5 (records) are not done, and nothing below marked
+**unverified** has been run. G2 settled two of the open points on the host:
+the GPU VA window is 8192 page-table entries (section 4), and the tile
+allocation for one draw is 106496 bytes, the hand reading of section 7
+(`layout_selftest.sh` with the driver's `v3d_frame.c`). The probe's README
+has the run procedure. It is the row `rpi5_gl_scanout (after the GL probes)`
+in the probe table of `docs/notes/rpi5-display.md:153`, part of P11 Display
+(U3) of `docs/notes/pre-study-rpi5.md:617`. P9 is done on the board; textured
+frames still wait for P10. The display
 side is stage 2 of `docs/notes/rpi5-display.md:73-90` and its session rules
 (`docs/notes/rpi5-display.md:136-139`); this note does not repeat them. The
 `rpi5_scanout32` board runs are in and part of this design: the first
@@ -467,7 +474,7 @@ must name `fmt=XBGR8888` after G1 (today's prints `fmt=XRGB8888`,
   (`driver/zephyr/lib/board/test/hvs6_dlist_write_mock.c`,
   `tools/v3d/check71.d/hvs6_dlist_write.sh`). Depends on nothing, not even
   P9. Plan item g1-xbgr.
-- **G2 — probe skeleton (needs P9).** New `tools/probes/rpi_5/rpi5_gl_scanout/` (not in the tree: removed or never committed)
+- **G2 — probe skeleton (needs P9).** New `tools/probes/rpi_5/rpi5_gl_scanout/`
   (main.c; prj.conf with the watchdog and `CONFIG_CACHE_MANAGEMENT` as
   `tools/probes/rpi_5/rpi5_scanout32/prj.conf:6-11`; CMakeLists; the s32
   overlay): the two buffers with guard rows, `gpu_map`, the sizes from
