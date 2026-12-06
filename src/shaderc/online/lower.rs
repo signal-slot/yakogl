@@ -5767,16 +5767,24 @@ impl<'a> Lower<'_, 'a> {
                 return Ok(if matches!(op, UnOp::PostInc | UnOp::PostDec) { old } else { new });
             }
         }
+        /* the value GLSL reads from a temporary, which the IR reads from
+         * the variable ([`ir::Origin::PostCopy`], [`ir::Origin::AssignValue`]) */
         if matches!(op, UnOp::PostInc | UnOp::PostDec) {
+            let first = self.instrs.len();
             let before = self.value(target, want, out)?;
-            self.set_origin(before.val, ir::Origin::StepValue);
+            if before.val.0 as usize >= first {
+                self.set_origin(before.val, ir::Origin::PostCopy);
+            }
             self.step_by_one(op, target, out)?;
             return Ok(before);
         }
         self.step_by_one(op, target, out)?;
-        let v = self.value(target, want, out)?;
-        self.set_origin(v.val, ir::Origin::StepValue);
-        Ok(v)
+        let first = self.instrs.len();
+        let after = self.value(target, want, out)?;
+        if after.val.0 as usize >= first {
+            self.set_origin(after.val, ir::Origin::AssignValue);
+        }
+        Ok(after)
     }
 
     /// Step what `r` resolves to by one: (the value before, the value after).
@@ -17518,6 +17526,7 @@ mod origin_tests {
                         | ir::Origin::Init { .. }
                         | ir::Origin::GlobalInit { .. }
                         | ir::Origin::CtorArg { .. }
+                        | ir::Origin::PostCopy
                         | ir::Origin::Column { .. }
                         | ir::Origin::Element
                 )
@@ -17657,14 +17666,14 @@ mod origin_tests {
             let l = with_origins(&mut buf, &src, Stage::Vertex);
             let m = &l.module;
             let got = marked(m);
-            /* a step read as a value marks its read (`StepValue`) */
-            let steps: Vec<_> = got.iter().filter(|(_, o)| *o != ir::Origin::StepValue).collect();
+            /* `++x` read as a value marks its read (`AssignValue`) */
+            let steps: Vec<_> = got.iter().filter(|(_, o)| *o != ir::Origin::AssignValue).collect();
             assert_eq!(steps.len(), adds, "{body}: {got:?}");
             for &(v, o) in steps {
                 assert_eq!(o, ir::Origin::IncDec, "{body}");
                 assert!(matches!(m.instrs[v as usize], Op::Alu(ir::AluOp::Fadd, _)), "{body}");
             }
-            for &(v, o) in got.iter().filter(|(_, o)| *o == ir::Origin::StepValue) {
+            for &(v, o) in got.iter().filter(|(_, o)| *o == ir::Origin::AssignValue) {
                 assert!(matches!(m.instrs[v as usize], Op::LoadLocal { .. }), "{body}: {o:?}");
             }
         }

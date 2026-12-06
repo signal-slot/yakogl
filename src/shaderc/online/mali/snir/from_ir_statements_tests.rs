@@ -425,6 +425,289 @@ impl main {
 }
 ",
     },
+    Case {
+        /* `++` and `--` as statements and as values, of a vec4, a float and an int: `x + 1` or `x - 1` of a scalar one; `++x`'s value through an `assignment_tmp`, `x++`'s through `_post_incdec_tmp` (made before the step, read where the value is read). */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; varying vec4 v; void main() { vec4 x = v; float f = v.x; int i = int(v.y); x++; ++x; f--; i++; vec4 y = x++; vec4 z = ++x; float w = f--; gl_FragColor = x + y + z + vec4(w, f, float(i), 1.0); }",
+        partner: "attribute vec4 a_pos; varying vec4 v; void main() { gl_Position = a_pos; v = a_pos; }",
+        mesa: "\
+impl main {
+    block b0:    // preds:
+    32      %0 = deref_var &const_temp (function_temp float)
+    32      %1 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%0, %1 (1.000000)) (wrmask=x, access=none)
+    32      %2 = deref_var &const_temp#2 (function_temp float)
+    32      %3 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%2, %3 (1.000000)) (wrmask=x, access=none)
+    32      %4 = deref_var &const_temp#3 (function_temp float)
+    32      %5 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%4, %5 (1.000000)) (wrmask=x, access=none)
+    32      %6 = deref_var &const_temp#4 (function_temp int)
+    32      %7 = load_const (0x00000001)
+                 @store_deref (%6, %7 (0x1)) (wrmask=x, access=none)
+    32      %8 = deref_var &const_temp#5 (function_temp float)
+    32      %9 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%8, %9 (1.000000)) (wrmask=x, access=none)
+    32     %10 = deref_var &const_temp#8 (function_temp float)
+    32     %11 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%10, %11 (1.000000)) (wrmask=x, access=none)
+    32     %12 = deref_var &const_temp#11 (function_temp float)
+    32     %13 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%12, %13 (1.000000)) (wrmask=x, access=none)
+    32     %14 = deref_var &const_temp#13 (function_temp float)
+    32     %15 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%14, %15 (1.000000)) (wrmask=x, access=none)
+    32     %16 = deref_var &x (function_temp highp vec4)
+    32     %17 = deref_var &v (shader_in highp vec4)
+    32x4   %18 = @load_deref (%17) (access=none)
+                 @store_deref (%16, %18) (wrmask=xyzw, access=none)
+    32     %19 = deref_var &f (function_temp highp float)
+    32     %20 = deref_var &v (shader_in highp vec4)
+    32x4   %21 = @load_deref (%20) (access=none)
+    32     %22 = mov %21.x
+                 @store_deref (%19, %22) (wrmask=x, access=none)
+    32     %23 = deref_var &i (function_temp mediump int)
+    32     %24 = deref_var &v (shader_in highp vec4)
+    32x4   %25 = @load_deref (%24) (access=none)
+    32     %26 = mov %25.y
+    32     %27 = f2i32 %26
+                 @store_deref (%23, %27) (wrmask=x, access=none)
+    32     %28 = deref_var &x (function_temp highp vec4)
+    32     %29 = deref_var &x (function_temp highp vec4)
+    32x4   %30 = @load_deref (%29) (access=none)
+    32     %31 = deref_var &const_temp (function_temp float)
+    32     %32 = @load_deref (%31) (access=none)
+    32x4   %33 = fadd %30, %32.xxxx
+                 @store_deref (%28, %33) (wrmask=xyzw, access=none)
+    32     %34 = deref_var &x (function_temp highp vec4)
+    32     %35 = deref_var &x (function_temp highp vec4)
+    32x4   %36 = @load_deref (%35) (access=none)
+    32     %37 = deref_var &const_temp#2 (function_temp float)
+    32     %38 = @load_deref (%37) (access=none)
+    32x4   %39 = fadd %36, %38.xxxx
+                 @store_deref (%34, %39) (wrmask=xyzw, access=none)
+    32     %40 = deref_var &f (function_temp highp float)
+    32     %41 = deref_var &f (function_temp highp float)
+    32     %42 = @load_deref (%41) (access=none)
+    32     %43 = deref_var &const_temp#3 (function_temp float)
+    32     %44 = @load_deref (%43) (access=none)
+    32     %45 = fsub %42, %44
+                 @store_deref (%40, %45) (wrmask=x, access=none)
+    32     %46 = deref_var &i (function_temp mediump int)
+    32     %47 = deref_var &i (function_temp mediump int)
+    32     %48 = @load_deref (%47) (access=none)
+    32     %49 = deref_var &const_temp#4 (function_temp int)
+    32     %50 = @load_deref (%49) (access=none)
+    32     %51 = iadd %48, %50
+                 @store_deref (%46, %51) (wrmask=x, access=none)
+    32     %52 = deref_var &_post_incdec_tmp (function_temp highp vec4)
+    32     %53 = deref_var &x (function_temp highp vec4)
+    32x4   %54 = @load_deref (%53) (access=none)
+                 @store_deref (%52, %54) (wrmask=xyzw, access=none)
+    32     %55 = deref_var &x (function_temp highp vec4)
+    32     %56 = deref_var &x (function_temp highp vec4)
+    32x4   %57 = @load_deref (%56) (access=none)
+    32     %58 = deref_var &const_temp#5 (function_temp float)
+    32     %59 = @load_deref (%58) (access=none)
+    32x4   %60 = fadd %57, %59.xxxx
+                 @store_deref (%55, %60) (wrmask=xyzw, access=none)
+    32     %61 = deref_var &assignment_tmp#7 (function_temp highp vec4)
+    32     %62 = deref_var &x (function_temp highp vec4)
+    32x4   %63 = @load_deref (%62) (access=none)
+    32     %64 = deref_var &const_temp#8 (function_temp float)
+    32     %65 = @load_deref (%64) (access=none)
+    32x4   %66 = fadd %63, %65.xxxx
+                 @store_deref (%61, %66) (wrmask=xyzw, access=none)
+    32     %67 = deref_var &x (function_temp highp vec4)
+    32     %68 = deref_var &assignment_tmp#7 (function_temp highp vec4)
+    32x4   %69 = @load_deref (%68) (access=none)
+                 @store_deref (%67, %69) (wrmask=xyzw, access=none)
+    32     %70 = deref_var &_post_incdec_tmp#10 (function_temp highp float)
+    32     %71 = deref_var &f (function_temp highp float)
+    32     %72 = @load_deref (%71) (access=none)
+                 @store_deref (%70, %72) (wrmask=x, access=none)
+    32     %73 = deref_var &f (function_temp highp float)
+    32     %74 = deref_var &f (function_temp highp float)
+    32     %75 = @load_deref (%74) (access=none)
+    32     %76 = deref_var &const_temp#11 (function_temp float)
+    32     %77 = @load_deref (%76) (access=none)
+    32     %78 = fsub %75, %77
+                 @store_deref (%73, %78) (wrmask=x, access=none)
+    32     %79 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %80 = deref_var &const_temp#13 (function_temp float)
+    32     %81 = @load_deref (%80) (access=none)
+    32x4   %82 = mov %81.xxxx
+                 @store_deref (%79, %82) (wrmask=w, access=none)
+    32     %83 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %84 = deref_var &_post_incdec_tmp#10 (function_temp highp float)
+    32     %85 = @load_deref (%84) (access=none)
+    32x4   %86 = mov %85.xxxx
+                 @store_deref (%83, %86) (wrmask=x, access=none)
+    32     %87 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %88 = deref_var &f (function_temp highp float)
+    32     %89 = @load_deref (%88) (access=none)
+    32x4   %90 = mov %89.xxxx
+                 @store_deref (%87, %90) (wrmask=y, access=none)
+    32     %91 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %92 = deref_var &i (function_temp mediump int)
+    32     %93 = @load_deref (%92) (access=none)
+    32     %94 = i2f32 %93
+    32x4   %95 = mov %94.xxxx
+                 @store_deref (%91, %95) (wrmask=z, access=none)
+    32     %96 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %97 = deref_var &x (function_temp highp vec4)
+    32x4   %98 = @load_deref (%97) (access=none)
+    32     %99 = deref_var &_post_incdec_tmp (function_temp highp vec4)
+    32x4  %100 = @load_deref (%99) (access=none)
+    32x4  %101 = fadd %98, %100
+    32    %102 = deref_var &assignment_tmp#7 (function_temp highp vec4)
+    32x4  %103 = @load_deref (%102) (access=none)
+    32x4  %104 = fadd %101, %103
+    32    %105 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %106 = @load_deref (%105) (access=none)
+    32x4  %107 = fadd %104, %106
+                 @store_deref (%96, %107) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* The same of mediump variables and an ivec2: the one at 16 bits in a lowered tree, the temporaries mediump. */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying mediump vec4 v; void main() { vec4 x = v; mediump float f = v.x; ivec2 i = ivec2(v.yz); x--; ++f; i--; vec4 y = x--; float z = --f; ivec2 j = i++; gl_FragColor = x + y + vec4(z, f, vec2(i + j)); }",
+        partner: "attribute vec4 a_pos; varying mediump vec4 v; void main() { gl_Position = a_pos; v = a_pos; }",
+        mesa: "\
+impl main {
+    block b0:    // preds:
+    32      %0 = deref_var &const_temp (function_temp float16_t)
+    16      %1 = load_const (0x3c00 = 1.000000)
+                 @store_deref (%0, %1 (1.000000)) (wrmask=x, access=none)
+    32      %2 = deref_var &const_temp#2 (function_temp float16_t)
+    16      %3 = load_const (0x3c00 = 1.000000)
+                 @store_deref (%2, %3 (1.000000)) (wrmask=x, access=none)
+    32      %4 = deref_var &const_temp#3 (function_temp int)
+    32      %5 = load_const (0x00000001)
+                 @store_deref (%4, %5 (0x1)) (wrmask=x, access=none)
+    32      %6 = deref_var &const_temp#4 (function_temp float16_t)
+    16      %7 = load_const (0x3c00 = 1.000000)
+                 @store_deref (%6, %7 (1.000000)) (wrmask=x, access=none)
+    32      %8 = deref_var &const_temp#7 (function_temp float16_t)
+    16      %9 = load_const (0x3c00 = 1.000000)
+                 @store_deref (%8, %9 (1.000000)) (wrmask=x, access=none)
+    32     %10 = deref_var &const_temp#10 (function_temp int)
+    32     %11 = load_const (0x00000001)
+                 @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32     %12 = deref_var &x (function_temp mediump f16vec4)
+    32     %13 = deref_var &v (shader_in mediump vec4)
+    32x4   %14 = @load_deref (%13) (access=none)
+    16x4   %15 = f2fmp %14
+                 @store_deref (%12, %15) (wrmask=xyzw, access=none)
+    32     %16 = deref_var &f (function_temp mediump float16_t)
+    32     %17 = deref_var &v (shader_in mediump vec4)
+    32x4   %18 = @load_deref (%17) (access=none)
+    16x4   %19 = f2fmp %18
+    16     %20 = mov %19.x
+                 @store_deref (%16, %20) (wrmask=x, access=none)
+    32     %21 = deref_var &i (function_temp mediump ivec2)
+    32     %22 = deref_var &v (shader_in mediump vec4)
+    32x4   %23 = @load_deref (%22) (access=none)
+    16x4   %24 = f2fmp %23
+    16x2   %25 = mov %24.yz
+    32x2   %26 = f2f32 %25
+    32x2   %27 = f2i32 %26
+                 @store_deref (%21, %27) (wrmask=xy, access=none)
+    32     %28 = deref_var &x (function_temp mediump f16vec4)
+    32     %29 = deref_var &x (function_temp mediump f16vec4)
+    16x4   %30 = @load_deref (%29) (access=none)
+    32     %31 = deref_var &const_temp (function_temp float16_t)
+    16     %32 = @load_deref (%31) (access=none)
+    16x4   %33 = fsub %30, %32.xxxx
+                 @store_deref (%28, %33) (wrmask=xyzw, access=none)
+    32     %34 = deref_var &f (function_temp mediump float16_t)
+    32     %35 = deref_var &f (function_temp mediump float16_t)
+    16     %36 = @load_deref (%35) (access=none)
+    32     %37 = deref_var &const_temp#2 (function_temp float16_t)
+    16     %38 = @load_deref (%37) (access=none)
+    16     %39 = fadd %36, %38
+                 @store_deref (%34, %39) (wrmask=x, access=none)
+    32     %40 = deref_var &i (function_temp mediump ivec2)
+    32     %41 = deref_var &i (function_temp mediump ivec2)
+    32x2   %42 = @load_deref (%41) (access=none)
+    32     %43 = deref_var &const_temp#3 (function_temp int)
+    32     %44 = @load_deref (%43) (access=none)
+    32x2   %45 = isub %42, %44.xx
+                 @store_deref (%40, %45) (wrmask=xy, access=none)
+    32     %46 = deref_var &_post_incdec_tmp (function_temp mediump f16vec4)
+    32     %47 = deref_var &x (function_temp mediump f16vec4)
+    16x4   %48 = @load_deref (%47) (access=none)
+                 @store_deref (%46, %48) (wrmask=xyzw, access=none)
+    32     %49 = deref_var &x (function_temp mediump f16vec4)
+    32     %50 = deref_var &x (function_temp mediump f16vec4)
+    16x4   %51 = @load_deref (%50) (access=none)
+    32     %52 = deref_var &const_temp#4 (function_temp float16_t)
+    16     %53 = @load_deref (%52) (access=none)
+    16x4   %54 = fsub %51, %53.xxxx
+                 @store_deref (%49, %54) (wrmask=xyzw, access=none)
+    32     %55 = deref_var &assignment_tmp#6 (function_temp mediump float16_t)
+    32     %56 = deref_var &f (function_temp mediump float16_t)
+    16     %57 = @load_deref (%56) (access=none)
+    32     %58 = deref_var &const_temp#7 (function_temp float16_t)
+    16     %59 = @load_deref (%58) (access=none)
+    16     %60 = fsub %57, %59
+                 @store_deref (%55, %60) (wrmask=x, access=none)
+    32     %61 = deref_var &f (function_temp mediump float16_t)
+    32     %62 = deref_var &assignment_tmp#6 (function_temp mediump float16_t)
+    16     %63 = @load_deref (%62) (access=none)
+                 @store_deref (%61, %63) (wrmask=x, access=none)
+    32     %64 = deref_var &_post_incdec_tmp#9 (function_temp highp ivec2)
+    32     %65 = deref_var &i (function_temp mediump ivec2)
+    32x2   %66 = @load_deref (%65) (access=none)
+                 @store_deref (%64, %66) (wrmask=xy, access=none)
+    32     %67 = deref_var &i (function_temp mediump ivec2)
+    32     %68 = deref_var &i (function_temp mediump ivec2)
+    32x2   %69 = @load_deref (%68) (access=none)
+    32     %70 = deref_var &const_temp#10 (function_temp int)
+    32     %71 = @load_deref (%70) (access=none)
+    32x2   %72 = iadd %69, %71.xx
+                 @store_deref (%67, %72) (wrmask=xy, access=none)
+    32     %73 = deref_var &vec_ctor#13 (function_temp highp vec4)
+    32     %74 = deref_var &assignment_tmp#6 (function_temp mediump float16_t)
+    16     %75 = @load_deref (%74) (access=none)
+    32     %76 = f2f32 %75
+    32x4   %77 = mov %76.xxxx
+                 @store_deref (%73, %77) (wrmask=x, access=none)
+    32     %78 = deref_var &vec_ctor#13 (function_temp highp vec4)
+    32     %79 = deref_var &f (function_temp mediump float16_t)
+    16     %80 = @load_deref (%79) (access=none)
+    32     %81 = f2f32 %80
+    32x4   %82 = mov %81.xxxx
+                 @store_deref (%78, %82) (wrmask=y, access=none)
+    32     %83 = deref_var &vec_ctor#13 (function_temp highp vec4)
+    32     %84 = deref_var &i (function_temp mediump ivec2)
+    32x2   %85 = @load_deref (%84) (access=none)
+    32     %86 = deref_var &_post_incdec_tmp#9 (function_temp highp ivec2)
+    32x2   %87 = @load_deref (%86) (access=none)
+    32x2   %88 = iadd %85, %87
+    32x2   %89 = i2f32 %88
+    32x4   %90 = mov %89.xxxy
+                 @store_deref (%83, %90) (wrmask=zw, access=none)
+    32     %91 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %92 = deref_var &x (function_temp mediump f16vec4)
+    16x4   %93 = @load_deref (%92) (access=none)
+    32     %94 = deref_var &_post_incdec_tmp (function_temp mediump f16vec4)
+    16x4   %95 = @load_deref (%94) (access=none)
+    16x4   %96 = fadd %93, %95
+    32x4   %97 = f2f32 %96
+    32     %98 = deref_var &vec_ctor#13 (function_temp highp vec4)
+    32x4   %99 = @load_deref (%98) (access=none)
+    32x4  %100 = fadd %97, %99
+                 @store_deref (%91, %100) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 #[test]

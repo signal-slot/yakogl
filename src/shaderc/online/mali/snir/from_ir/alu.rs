@@ -140,10 +140,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.uses[i] > 1 {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
-                /* an increment's value: GLSL's temporary of it (cf.rs) */
-                if let Some(d) = self.select_read(v)? {
-                    self.vals[i] = Val { def: d, swz: [0, 1, 2, 3] };
-                    return Ok(());
+                /* `x++`'s value: its copy here, read where it is read
+                 * (statements.rs) */
+                if self.chain[i] == Chain::PostCopy {
+                    return self.post_copy(v);
                 }
                 /* an assignment's value: its temporary (statements.rs) */
                 let mut val = if m.origin_of(v) == Some(Origin::AssignValue) {
@@ -216,8 +216,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 s[1] = Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) };
                 Some(NirOp::Fdiv)
             }
-            /* a loop's step and the like (cf.rs) */
-            (Some(Origin::IncDec), _) => return self.step_by_one(v, a, s),
+            /* `x + 1`, `x - 1` of a scalar one (statements.rs) */
+            (Some(Origin::IncDec), _) => Some(self.inc_dec(v, &mut s)?),
             (Some(Origin::MatVec), _) => {
                 return Err(shape(
                     "a matrix product the translation does not build (its matrix is no uniform's, or a column or \
@@ -293,14 +293,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.half_constant_read(s[k], width)?;
             }
             /* glsl_to_nir visits the operands in order, each a whole
-             * subtree: a constant's read comes before the instructions of
-             * the operands after it, which the IR made already */
+             * subtree: a constant's read, or the read of `x++`'s copy
+             * (statements.rs), comes before the instructions of the
+             * operands after it, which the IR made already */
+            let early = is_const || self.chain[s[k].val.0 as usize] == Chain::PostCopy;
             let later = (k + 1..n)
                 .filter(|&j| self.uses.get(s[j].val.0 as usize) == Some(&1))
                 .map(|j| self.first[s[j].val.0 as usize])
                 .find(|f| !f.is_none());
             let made = match later {
-                Some(at) if is_const => {
+                Some(at) if early => {
                     let before = self.b.sh.instr_prev(at);
                     srcs[k] = self.at(Cursor::BeforeInstr(at), |t| t.src(s[k], width))?.0;
                     self.made_since(before)
@@ -313,7 +315,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     }
                     let before = self.mark(self.b.cursor);
                     srcs[k] = self.src(s[k], width)?;
-                    if is_const {
+                    if early {
                         self.made_since(before)
                     } else if self.uses.get(s[k].val.0 as usize) == Some(&1) {
                         self.first[s[k].val.0 as usize]

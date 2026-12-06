@@ -21,6 +21,17 @@ pub(super) fn operators(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> 
             /* an int `a - b` (int_bool.rs: `isub`) */
             (Some(Origin::Sub), Op::Alu(AluOp::Iadd, s)) => (s[1], AluOp::Ineg),
             (Some(Origin::Div { literal: None }), Op::Alu(AluOp::Fmul, s)) => (s[1], AluOp::Frcp),
+            /* `x--`: the negated one (statements.rs) */
+            (Some(Origin::IncDec), Op::Alu(AluOp::Fadd, s))
+                if matches!(m.def(s[1].val), Some(Op::Alu(AluOp::Fneg, _))) =>
+            {
+                (s[1], AluOp::Fneg)
+            }
+            (Some(Origin::IncDec), Op::Alu(AluOp::Iadd, s))
+                if matches!(m.def(s[1].val), Some(Op::Alu(AluOp::Ineg, _))) =>
+            {
+                (s[1], AluOp::Ineg)
+            }
             (Some(Origin::Sub | Origin::Div { literal: None }), _) => {
                 return Err(shape("a subtraction or division of another form than the front end's"))
             }
@@ -214,10 +225,15 @@ pub(super) fn grafts(
         if nodes[ps + 1..pr].contains(&Step::Edge) {
             continue;
         }
+        /* a read of `x++`'s copy reads the copy, which nothing writes again
+         * (statements.rs) */
         let killed = nodes[ps + 1..pr].iter().any(|node| {
             let Step::Instr(id) = *node else { return false };
             let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
-            tree[..n].iter().any(|&v| matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local))
+            tree[..n].iter().any(|&v| {
+                chain[v.0 as usize] != Chain::PostCopy
+                    && matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local)
+            })
         });
         if killed {
             continue;
@@ -238,7 +254,8 @@ pub(super) fn grafts(
         }
         for &v in &tree[..n] {
             let i = v.0 as usize;
-            if super::int_bool::is_konst(m, v) || matches!(chain[i], Chain::Step | Chain::Arg { .. }) {
+            if super::int_bool::is_konst(m, v) || matches!(chain[i], Chain::Step | Chain::Arg { .. } | Chain::PostCopy)
+            {
                 continue;
             }
             if uses[i] != 1 || chain[i] != Chain::No {

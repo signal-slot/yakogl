@@ -220,6 +220,24 @@ fn drop_tree(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain], cond: &[bool
     }
 }
 
+/// The reads before `x++` or `x--` of its value (`Origin::PostCopy`), but
+/// one GLSL drops (`x++;`, whose copy dead code removes):
+/// [`Chain::PostCopy`]. Only a read of a whole local of one slot.
+pub(super) fn post_copies(m: &Module<'_>, chain: &mut [Chain]) -> Result<(), PassError> {
+    for (i, op) in m.instrs.iter().enumerate() {
+        if m.origin_of(ValueId(i as u32)) != Some(Origin::PostCopy) || chain.get(i) == Some(&Chain::Dead) {
+            continue;
+        }
+        let ok = matches!(*op, Op::LoadLocal { local, index: None, .. }
+            if super::locals::matrix_local(m, local.0 as usize).is_none());
+        if !ok || chain[i] != Chain::No {
+            return Err(shape("the value of x++ or x-- of an element or a matrix (not built)"));
+        }
+        chain[i] = Chain::PostCopy;
+    }
+    Ok(())
+}
+
 /// The assignments whose value the source reads (`a = b *= c`, `(x = y)
 /// + z`; `Origin::AssignValue` on the read): the store before such a read
 /// is [`Chain::AssignTmp`]. A read GLSL drops (a comma's left side) is
@@ -445,18 +463,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
         let comps = d.ty.comps.clamp(1, 4);
-        let tmp = self.assignment_tmp(int_bool::local_base(d.ty.scalar), comps, src.val)?;
+        let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(d.ty.scalar), comps, src.val)?;
         self.store(tmp, comps, src, (1 << comps) - 1, false)
     }
 
-    /// An `assignment_tmp` of `comps` lanes of `base` for the right-hand
+    /// An `assignment_tmp` (or another compiler temporary `name`) of
+    /// `comps` lanes of `base` for the right-hand
     /// side `rhs`, its precision as `find_lowerable_rvalues_visitor::
     /// visit_leave(ir_assignment)` gives a compiler temporary
     /// (lower_precision.cpp:593-606): none for a constant, mediump (and 16
     /// bits, the store converting) for a lowered tree or a read of a
     /// mediump variable (`find_lowerable_rvalues` takes a lone dereference
     /// too, :349-371), else highp.
-    fn assignment_tmp(&mut self, base: BaseType, comps: u8, rhs: ValueId) -> Result<VarId, PassError> {
+    fn assignment_tmp(&mut self, name: &'a str, base: BaseType, comps: u8, rhs: ValueId) -> Result<VarId, PassError> {
         let m = self.m;
         let (base, precision) = if int_bool::is_konst(m, rhs) {
             (base, 0)
@@ -473,7 +492,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             location_frac: 0,
             driver_location: 0,
             interpolation: 0,
-            name: "assignment_tmp",
+            name,
         })?)
     }
 
@@ -491,7 +510,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
         let comps = self.b.sh.var(var).ty.vec;
         let full = (1u8 << comps) - 1;
-        let tmp = self.assignment_tmp(int_bool::local_base(d.ty.scalar), comps, src.val)?;
+        let tmp = self.assignment_tmp("assignment_tmp", int_bool::local_base(d.ty.scalar), comps, src.val)?;
         self.store(tmp, comps, src, full, false)?;
         let deref = self.lhs(var)?;
         let d = self.b.deref_var(tmp)?;
@@ -518,6 +537,68 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let tmp = self.flat[store];
         if tmp.is_none() {
             return Err(shape("an assignment used as a value whose store is not made first"));
+        }
+        let comps = self.b.sh.var(tmp).ty.vec;
+        let d = self.b.deref_var(tmp)?;
+        Ok(Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] })
+    }
+
+    /// `x + 1` or `x - 1` of `++` or `--` (the value `v`, of sources `s`):
+    /// GLSL's `ir_binop_add` or `ir_binop_sub` of the variable and
+    /// `constant_one_for_inc_dec`, a scalar one (ast_to_hir.cpp:1358-1373,
+    /// :2018-2024, :2040-2053), which nir_build_alu reads in every lane
+    /// (nir_builder.c:115-120). The IR adds a one as wide as the variable,
+    /// or its negation ([`operators`] absorbs it). The one is made as any
+    /// constant of the operation: at 16 bits in a lowered tree
+    /// (precision.rs).
+    pub(super) fn inc_dec(&mut self, v: ValueId, s: &mut [Src; 3]) -> Result<NirOp, PassError> {
+        let m = self.m;
+        let Some(&Op::Alu(a, _)) = m.def(v) else { return Err(shape("an increment that is no operation")) };
+        let neg = matches!(m.def(s[1].val), Some(Op::Alu(AluOp::Fneg | AluOp::Ineg, _)));
+        if neg {
+            s[1] = super::glsl_ir::through(m, s[1]);
+        }
+        if !int_bool::is_konst(m, s[1].val) {
+            return Err(shape("an increment of another form than the front end's"));
+        }
+        s[1].swizzle = [s[1].swizzle[0]; 4];
+        Ok(match (a, neg) {
+            (AluOp::Fadd, false) => NirOp::Fadd,
+            (AluOp::Fadd, true) => NirOp::Fsub,
+            (AluOp::Iadd, false) => NirOp::Iadd,
+            (AluOp::Iadd, true) => NirOp::Isub,
+            _ => return Err(shape("an increment of another form than the front end's")),
+        })
+    }
+
+    /// The read `v` of a variable before `x++` or `x--` read as a value:
+    /// `_post_incdec_tmp = x;` here (`get_lvalue_copy`, ast_to_hir.cpp
+    /// :1104-1118, made before the step, :2058), its precision as for an
+    /// `assignment_tmp`; each reader reads the temporary
+    /// ([`Tx::post_copy_read`]).
+    pub(super) fn post_copy(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let Some(&op @ Op::LoadLocal { local, index: None, .. }) = m.def(v) else {
+            return Err(shape("an increment's value that is no local's read"));
+        };
+        let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
+        let var = self.local_var(local.0 as usize)?;
+        let comps = self.b.sh.var(var).ty.vec;
+        let tmp = self.assignment_tmp("_post_incdec_tmp", int_bool::local_base(d.ty.scalar), comps, v)?;
+        let deref = self.lhs(tmp)?;
+        let value = self.load(op)?;
+        let value = self.convert_rhs(value.def, self.var_bits(tmp))?;
+        self.store_deref(deref, value, comps, (1 << comps) - 1)?;
+        self.end_statement()?;
+        self.flat[v.0 as usize] = tmp;
+        Ok(())
+    }
+
+    /// A read of `x++`'s value `v`: `_post_incdec_tmp`, where it is read.
+    pub(super) fn post_copy_read(&mut self, v: ValueId) -> Result<Val, PassError> {
+        let tmp = self.flat[v.0 as usize];
+        if tmp.is_none() {
+            return Err(shape("an increment's value read before its copy"));
         }
         let comps = self.b.sh.var(tmp).ty.vec;
         let d = self.b.deref_var(tmp)?;
