@@ -653,6 +653,7 @@ python3 -I tools/cts/host-gles3-tally.py --merge <part> <part> <part> \
     --owners docs/es3/host-gles3-owners.tsv \
     --tip docs/es3/host-gles3-tip.tsv --notpass docs/es3/host-gles3-notpass.tsv
 python3 -I tools/cts/host-gles3-tally.py --apply-owners <not-pass list or part> docs/es3/host-gles3-owners.tsv --out <file>
+python3 -I tools/cts/host-gles3-tally.py --check-owned <not-pass list or part>
 python3 -I tools/cts/host-gles3-tally.py --selftest
 ```
 
@@ -667,8 +668,15 @@ are replaced, so a second triage needs no clean copy). The rules file
 each rule is a gpu (`powervr`, `v3d`, `vivante` or `*`), two Python
 `re.search` patterns over the case and the message (empty: anything), the rc
 (`RC1`..`RC18` of `docs/es3-cts-failures.md`, `G7`, `new`, or `allowed` for a
-NotSupported row the ES 3.0 mustpass permits), the owning plan (`unowned`, or
-`none` with `allowed`) and a note. Lines starting with `#` are comments. The
+NotSupported row the ES 3.0 mustpass permits), the owner and a note. An owner is a plan or issue
+reference `#<n>` or `#<n>/#<m>` (any number), `host-artefact` (the cause is only
+the Linux OSAL's missing command stream, written down in `docs/notes/`),
+`issue:<slug>` (slug `[a-z0-9-]+`: a new GitHub issue drafted in a report,
+before it has a number), `unowned`, or `none`, which goes with `allowed` and
+only with it. `--check-owned NOTPASS` exits 1, listing gpu/rc/message counts,
+if a row of a written list is `unowned` or owned by a closed plan (#335, #355,
+#354, #359, #360, #361, #364); otherwise it exits 0 and prints the row count
+by owner. Lines starting with `#` are comments. The
 first matching rule wins, so the specific ones go first. A row that no rule
 matches is printed on stderr, and the run exits 1 without writing anything.
 
