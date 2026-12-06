@@ -87,6 +87,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.m.prec_of(v) == Prec::Medium
     }
 
+    /// Whether `v`, a whole right-hand side, is in `lowerable_rvalues`
+    /// (`find_lowerable_rvalues_visitor::pop_stack_entry`,
+    /// lower_precision.cpp:225-280): a lowered tree, or a read of a
+    /// mediump or lowp variable (`visit(ir_dereference_variable)`,
+    /// :345-355), which the table records High when it is a 16-bit
+    /// local's bare read (`handle_rvalue` leaves it, :835-843).
+    pub(super) fn lowerable_rvalue(&self, v: ValueId) -> bool {
+        match self.m.def(v) {
+            Some(&Op::LoadLocal { local, index: None, .. }) if self.local_bits(local) == 16 => true,
+            _ => self.medium(v),
+        }
+    }
+
     /// The fp16 value of each of `bits` (32-bit floats), as
     /// `lower_precision_visitor::handle_rvalue` retypes a constant of a
     /// lowered tree (lower_precision.cpp:743-747, `_mesa_float_to_half`).
