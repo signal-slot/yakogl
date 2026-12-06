@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! An assignment: its left-hand side's `deref_var` first, then the
+//! right-hand side, then `store_deref` ([`Tx::store`]); where a statement
+//! starts and ends; a constructor's constant lanes
+//! ([`Tx::ctor_constants`]).
+
+/* the scope this code had in the one file: the parent's imports and items */
+use super::*;
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    /// `deref_var`, then the value (glsl_to_nir.cpp:1921-1947: the
+    /// right-hand side, packed, then spread over the written lanes), then
+    /// `store_deref`.
+    pub(super) fn store(&mut self, var: VarId, comps: u8, src: Src, mask: u8, swizzled: bool) -> Result<(), PassError> {
+        let deref = self.lhs(var)?;
+        let full = (1u8 << comps) - 1;
+        let (def, swz) = self.lanes(src, comps, mask)?;
+        let value = if mask == full {
+            self.rhs(src.val, def, &swz[..comps as usize])?
+        } else {
+            /* the packed right-hand side: the IR's lanes for the written
+             * lanes, in order */
+            let mut packed = [0u8; 4];
+            let mut n = 0;
+            for c in 0..comps as usize {
+                if mask >> c & 1 != 0 {
+                    packed[n] = swz[c];
+                    n += 1;
+                }
+            }
+            let mut rhs = self.rhs(src.val, def, &packed[..n])?;
+            let mut spread = [0u8; 4];
+            let mut k = 0;
+            for (c, l) in spread.iter_mut().enumerate().take(comps as usize) {
+                if mask >> c & 1 != 0 {
+                    *l = k;
+                    k += 1;
+                }
+            }
+            if swizzled {
+                /* ir_assignment::set_lhs (ir.cpp:68-120) moves the
+                 * left-hand side's swizzle onto the right-hand side: a
+                 * swizzle to the variable's width, then one back to the
+                 * written lanes. The IR does not keep the order of the
+                 * left-hand side's lanes (`t.zx = v` is `t.xz = v.yx`);
+                 * they are taken in ascending order. */
+                let wide = self.swizzle(AluSrc::swz(rhs, &spread[..comps as usize]), comps)?;
+                let mut written = [0u8; 4];
+                let mut k = 0;
+                for c in 0..comps {
+                    if mask >> c & 1 != 0 {
+                        written[k] = c;
+                        k += 1;
+                    }
+                }
+                rhs = self.swizzle(AluSrc::swz(wide, &written[..n]), n as u8)?;
+            }
+            self.swizzle(AluSrc::swz(rhs, &spread[..comps as usize]), comps)?
+        };
+        self.store_deref(deref, value, comps, mask)?;
+        self.end_statement()
+    }
+
+    /// The deref of an assignment's left-hand side, made first
+    /// (glsl_to_nir.cpp:1918-1919 visits it before the right-hand side;
+    /// nir_lower_var_copies builds a copy's destination deref first too):
+    /// before the instructions of this assignment, which are those since
+    /// the previous one.
+    pub(super) fn lhs(&mut self, var: VarId) -> Result<DefId, PassError> {
+        let at = self.statement_start();
+        let (deref, _) = self.at(at, |t| Ok(t.b.deref_var(var)?))?;
+        Ok(deref)
+    }
+
+    /// Where the current assignment starts: after the previous one, or
+    /// after the initializers.
+    pub(super) fn statement_start(&self) -> Cursor {
+        if self.last_store.is_none() {
+            Cursor::BeforeBlock(self.start)
+        } else {
+            Cursor::AfterInstr(self.last_store)
+        }
+    }
+
+    /// A constructor's constant lanes, as emit_inline_vector_constructor
+    /// (ast_function.cpp:1534-1597) assigns them: one constant of all the
+    /// constant lanes, in lane order, stored first, ahead of the
+    /// constructor's other arguments, and so its `const_temp` is read
+    /// before the constants those arguments read.
+    pub(super) fn ctor_constants(&mut self, l: usize) -> Result<(), PassError> {
+        let m = self.m;
+        let mut values = [0u64; 4];
+        let mut lanes = [None; 4];
+        for op in m.instrs.iter() {
+            let Op::StoreLocal { local, src, write_mask, index: None } = *op else { continue };
+            if local.0 as usize != l {
+                continue;
+            }
+            let Some(&Op::ConstF32(bits)) = m.def(src.val) else { continue };
+            for (c, lane) in lanes.iter_mut().enumerate() {
+                if write_mask >> c & 1 != 0 {
+                    *lane = Some(bits[src.swizzle[c] as usize & 3]);
+                }
+            }
+        }
+        let mut n = 0;
+        let mut mask = 0u8;
+        for (c, lane) in lanes.iter().enumerate() {
+            if let Some(b) = lane {
+                values[n] = u64::from(*b);
+                n += 1;
+                mask |= 1 << c;
+            }
+        }
+        let var = self.local_var(l)?;
+        let comps = self.b.sh.var(var).ty.vec;
+        let k = self.const_temp(BaseType::Float, &values[..n])?;
+        let at = self.statement_start();
+        let ((), store) = self.at(at, |t| {
+            let deref = t.b.deref_var(var)?;
+            let d = t.b.deref_var(k)?;
+            let rhs = t.load_deref(d, n as u8)?;
+            let mut spread = [0u8; 4];
+            let mut i = 0;
+            for (c, x) in spread.iter_mut().enumerate().take(comps as usize) {
+                if mask >> c & 1 != 0 {
+                    *x = i;
+                    i += 1;
+                }
+            }
+            let value = t.swizzle(AluSrc::swz(rhs, &spread[..comps as usize]), comps)?;
+            t.store_deref(deref, value, comps, mask)
+        })?;
+        self.last_store = store;
+        Ok(())
+    }
+
+    /// The assignment just stored ends: the next one starts after it.
+    pub(super) fn end_statement(&mut self) -> Result<(), PassError> {
+        let Cursor::AfterInstr(store) = self.b.cursor else { return Err(shape("nothing built")) };
+        self.last_store = store;
+        Ok(())
+    }
+}

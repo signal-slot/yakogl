@@ -9,11 +9,16 @@
 //! `gl_FragColor = vec4(1.0)`, of a fragment case `gl_Position = a_pos`
 //! with the varyings written): the last dump before the stage's first
 //! `nir_lower_vars_to_ssa`, which is the point the translation stands for
-//! (from_ir.rs). Both texts are compared after the normalisation of the
+//! (from_ir/mod.rs). Both texts are compared after the normalisation of the
 //! reference script (docs/notes/mali-shader-nir.md section 7.2): the
 //! `decl_var` lines dropped, the SSA names numbered in order of
 //! definition, the function temporaries renamed `t0`, `t1`, ... in order
 //! of first use, the name comments dropped, the white space reduced.
+//!
+//! A new item of the translation (a new file under from_ir/) puts its hand
+//! cases in a test file of its own, `from_ir_<item>_tests.rs`, with its
+//! own [`Case`] table, and uses the helpers here ([`nir_text`],
+//! [`hand_partner`], [`normalise`]).
 
 extern crate std;
 use std::format;
@@ -48,13 +53,18 @@ pub(super) fn fp16_names(stage: u32, src: &str) -> Vec<String> {
 /// The translation of one stage, printed as `nir_print_shader` prints it
 /// (the defs numbered first), or its refusal. `partner` is the source of
 /// the program's other stage.
-fn nir_text(stage: u32, src: &str, partner: Option<&str>, link: &Link) -> Result<String, PassError> {
+pub(super) fn nir_text(stage: u32, src: &str, partner: Option<&str>, link: &Link) -> Result<String, PassError> {
     nir_texts(stage, src, partner, link).map(|t| t.1)
 }
 
 /// [`nir_text`] with the IO `decl_var` lines before it
 /// (link_varyings_tests.rs `io_decls`).
-fn nir_texts(stage: u32, src: &str, partner: Option<&str>, link: &Link) -> Result<(String, String), PassError> {
+pub(super) fn nir_texts(
+    stage: u32,
+    src: &str,
+    partner: Option<&str>,
+    link: &Link,
+) -> Result<(String, String), PassError> {
     let fp16 = fp16_names(stage, src);
     let _k = store::test_keep();
     store::with_scratch(|s| {
@@ -72,7 +82,7 @@ fn nir_texts(stage: u32, src: &str, partner: Option<&str>, link: &Link) -> Resul
 /// The other stage a hand case was drawn with (this file's head): for a
 /// vertex shader `gl_FragColor = vec4(1.0)`, for a fragment shader
 /// `gl_Position = a_pos` with its varyings written, in its order.
-fn hand_partner(stage: u32, src: &str) -> String {
+pub(super) fn hand_partner(stage: u32, src: &str) -> String {
     if stage == SHC_STAGE_VERTEX {
         return "precision highp float; void main() { gl_FragColor = vec4(1.0); }".to_string();
     }
@@ -155,10 +165,10 @@ pub(super) fn normalise(text: &str) -> String {
     out
 }
 
-struct Case {
-    stage: u32,
-    src: &'static str,
-    mesa: &'static str,
+pub(super) struct Case {
+    pub(super) stage: u32,
+    pub(super) src: &'static str,
+    pub(super) mesa: &'static str,
 }
 
 const CASES: &[Case] = &[
