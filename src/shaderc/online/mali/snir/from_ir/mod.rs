@@ -199,7 +199,7 @@ use super::super::{glsl, MaliError};
 use super::builtins::{self, Body, Site};
 use super::glsl_const;
 use super::link_varyings::{self, Placement};
-use super::scope::{self, Link};
+use super::scope;
 use super::{
     fp, mode, nir_builder, AluSrc, BaseType, BlockId, Builder, Cursor, DefId, DerefType, InstrId, Ix, Kind, NirIndex,
     NirIntrinsic, NirOp, PassError, Shader, Stage, Type, Var, VarId,
@@ -233,11 +233,10 @@ use matrix::mat_vec_chains;
 pub fn shader_of<'r, 'a>(
     m: &Module<'a>,
     partner: Option<&Module<'_>>,
-    link: &Link,
     fp16: &dyn Fn(&str) -> bool,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
-    scope::owns(m, link, fp16)?;
+    scope::owns(m, fp16)?;
     /* the varyings' places, from the front end's modules as Mesa's link
      * sees the stages after glsl_to_nir */
     let place = match partner {

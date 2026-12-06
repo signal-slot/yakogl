@@ -510,18 +510,29 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
                     to[src.val.0 as usize] = Some(b);
                 }
             }
-            /* a `const` variable's initializer (ast_to_hir.cpp:4841-4873) */
+            /* a `const` variable's initializer (ast_to_hir.cpp:4841-4873):
+             * the whole right-hand side is the constant, its swizzle
+             * included (`rhs = constant_value`, :4870), so the store reads
+             * the swizzled lanes in order ([`initializer_lanes`]) */
             (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true })) if !is_literal(src.val) => {
                 let b = k[src.val.0 as usize]
                     .needed()?
                     .ok_or(shape("a const variable whose initializer is no constant expression here"))?;
-                to[src.val.0 as usize] = Some(b);
+                to[src.val.0 as usize] = Some(initializer_lanes(m, src, b)?);
             }
             _ => {}
         }
     }
     let instrs = arena.alloc_copy(m.instrs).map_err(oom)?;
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
+    /* a const initializer's store reads its folded value in order */
+    for (i, op) in instrs.iter_mut().enumerate() {
+        if let (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true })) = (op, m.origin_of(ValueId(i as u32))) {
+            if !is_literal(src.val) {
+                src.swizzle = [0, 1, 2, 3];
+            }
+        }
+    }
     swizzled_reads(m, to, instrs)?;
     let mut changed = false;
     for i in 0..n {
@@ -539,6 +550,26 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
     }
     dead(m, instrs, arena)?;
     Ok(Some(Module { instrs, origin, ..*m }))
+}
+
+/// The constant a `const` variable's initializer is, of the value `b` the
+/// store's source `src` reads: GLSL evaluates the whole right-hand side,
+/// its swizzle included (ast_to_hir.cpp:4841-4873), so the constant holds
+/// the lanes in the order the store reads them, and the store reads it in
+/// order ([`fold`]). The value is the store's alone, else refused: it
+/// becomes the swizzled constant.
+fn initializer_lanes(m: &Module<'_>, src: Src, b: [u32; 4]) -> Result<[u32; 4], PassError> {
+    if src.swizzle == [0, 1, 2, 3] {
+        return Ok(b);
+    }
+    let mut readers = 0;
+    for op in m.instrs {
+        op.for_each_src(|s| readers += u32::from(s.val == src.val));
+    }
+    if readers != 1 {
+        return Err(shape("a const initializer read through a swizzle from a value with other readers"));
+    }
+    Ok(src.swizzle.map(|l| b[usize::from(l & 3)]))
 }
 
 /// GLSL folds an argument as the source wrote it, its swizzle and its

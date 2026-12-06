@@ -1643,8 +1643,8 @@ pub fn ubo_layout(m: &Module<'_>, sh: &Shader) -> R<UboLayout> {
     uniforms[..nu].sort_unstable_by_key(|u| u.1);
     /* the link moves a fragment shader's uniform-only expression into the
      * vertex shader (nir_opt_varyings), whose block then holds a uniform
-     * its source does not declare (gm2_texcoord_2's `t`); the class keeps
-     * the link facts trivial (docs/notes/mali-shader-nir.md, section 1).
+     * its source does not declare (gm2_texcoord_2's `t`): its rows are not
+     * in the module's table, so the stage is refused here by name.
      * gl_FragCoord's state uniform is the block's own
      * ([`UboLayout::from_loads`]) */
     let declared = |name: &str| name == select::FB_WPOS_Y_TRANSFORM_NAME || m.uniforms.iter().any(|d| d.name == name);
