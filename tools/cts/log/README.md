@@ -94,6 +94,7 @@ Every directory below holds a slice; each is named here and no other exists.
   `2026-11-24-imx95-gles2-S1a-e63ab28e`, `2026-11-24-imx95-gles2-S1b-e63ab28e`,
   `2026-11-24-imx95-gles2-S2-e63ab28e`, `2026-11-24-imx95-gles2-S3a-e63ab28e`,
   `2026-11-24-imx95-gles2-S3b-e63ab28e`, `2026-11-25-imx95-gles2-S4-e63ab28e`.
+- i.MX95 glmark2: `2026-12-06-imx95-glmark2-5fc1c03a`.
 
 ## README.md: the record itself
 

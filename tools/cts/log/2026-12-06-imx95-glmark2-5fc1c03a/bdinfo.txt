@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin iMX95 U-Boot bdinfo at the prompt before the glmark2 load, 2026-12-06 10:46:50 JST
+Verdin iMX95 # bdinfo
+boot_params = 0x0000000000000000
+DRAM bank   = 0x0000000000000000
+-> start    = 0x0000000090000000
+-> size     = 0x0000000070000000
+DRAM bank   = 0x0000000000000001
+-> start    = 0x0000000100000000
+-> size     = 0x0000000180000000
+flashstart  = 0x0000000000000000
+flashsize   = 0x0000000000000000
+flashoffset = 0x0000000000000000
+baudrate    = 115200 bps
+relocaddr   = 0x00000000ffef5000
+reloc off   = 0x000000006fcf5000
+Build       = 64-bit
+current eth = enetc-0
+ethaddr     = <redacted>
+IP addr     = <NULL>
+fdt_blob    = 0x00000000fdee6730
+new_fdt     = 0x00000000fdee6730
+fdt_size    = 0x000000000000e600
+lmb_dump_all:
+ memory.cnt = 0x1 / max = 0x10
+ memory[0]	[0x90000000-0x27fffffff], 0x1f0000000 bytes flags: 0
+ reserved.cnt = 0x3 / max = 0x10
+ reserved[0]	[0xa0000000-0xa00fffff], 0x00100000 bytes flags: 4
+ reserved[1]	[0xfcedc000-0x27fffffff], 0x183124000 bytes flags: 0
+ reserved[2]	[0xfdee20c0-0xffffffff], 0x0211df40 bytes flags: 0
+devicetree  = separate
+arch_number = 0x0000000000000000
+TLB addr    = 0x00000000fffe0000
+irq_sp      = 0x00000000fdee6720
+sp start    = 0x00000000fdee6720
+Early malloc usage: c670 / 10000
