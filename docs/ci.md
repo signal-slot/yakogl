@@ -742,6 +742,14 @@ with its own flags). Two defects of the tests:
   count over a tree many pull requests add to is a red main by construction:
   pin the exceptions by name. It now pins the keys of the pairs that do not
   compile (a pair that compiles changes nothing) and a floor.
+- **A self-test's pinned check count.** About 23 self-tests ended with
+  `EXPECT=<n>` to catch a check that vanished, so every pull request that
+  added or removed a check edited that one line: two such pull requests
+  conflicted, and #25296 was red on 2026-12-06 for 32 checks against 31.
+  A check is now known by its call site: `tools/selftest_checks.sh` (bash)
+  and `tools/selftest_checks.py` record the line each check ran from and,
+  at the end, name every check line of the script that did not run
+  (issue #25329). A new self-test uses them and pins no count.
 
 Why this change in particular. `Cargo.toml` selects every row (the scope map
 of tools/check.sh), so a change of a profile runs the full 2 h 45 min to
