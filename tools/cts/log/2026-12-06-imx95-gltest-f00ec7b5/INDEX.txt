@@ -1,0 +1,23 @@
+# tools/board.sh run record (driver/docs/one-method.md section 4; records/README.md)
+runner: tools/board.sh build v0.1.0-5773-gf00ec7b543
+board: imx95
+boot: uboot-mmc (a row)
+name: gltest
+image: gl_test-f00ec7b5.bin sha256 2cb3612bc3737da0dbfa10ee8eaf0389b1c1d8bda27879ced3b3b594fe6477fa size 5325976 footprint 97263616
+image build: absent (no build id in a build.ninja beside the image)
+image zephyr: v4.4.0-9848-gaf17c0c8aa2a
+build line printed at boot: sample: build tree=v0.1.0-5773-gf00ec7b543 table=6c5b8a70
+started: 2026-12-06 13:33:30
+ended: 2026-12-06 13:34:33
+verdict: board.sh imx95 gltest rc=0 verdict=done boot=uboot-mmc row boot_verdict=done result=record:APP resets=absent record=594b0201,00000001,00000000,00000000 back_after=54s uptime=21s
+phase scan: imx95-scan: verdict=done back=yes lines=3336 cycles=2 spl=+0.0s uboot=+0.7s stopped=+2.0s script=+2.0s refused=absent loaded=+2.0s go=+3.5s image=+3.6s armed=+3.6s result=+19.2s image_end=+19.2s watchdog=absent linux=+25.6s
+records:
+  record 1/1: 594b0201 00000001 00000000 00000000
+  APP (2) seq 1: stage 0 status 1 (pass) frames 0 app 0x00000000
+  verdict record: 594b0201 00000001 00000000 00000000
+files (sha256, lines):
+e1d5e3ed47ff81263d45c704bb4a6a94dabbd39fbc25fd4a3a6be0f650a742f1  3357  console.raw
+b15523e1d5c9fb3e062ea4b375a2379257e0328ddf80e9978da5e79490d744ef  3357  console.ts
+5d252ff36c0b600dbc518bc3f6c0101ead0f0c07c769b03e8122948833fc6665  3357  console.txt
+b4d2f608c67adb71a4b215d0e7557cbaaff92d6ef4e0eaa1ab6e5984fc39754e  29  meta.txt
+60a6ce7c029a172d1b98932e0f3704eb32aee9254ced47a9b6f720c3244e978c  8  typed.log

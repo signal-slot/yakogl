@@ -1,0 +1,8 @@
+1796531615.823 imx95-console: connected, waiting for U-Boot's Net: line
+1796531627.247 imx95-console: U-Boot's Net: seen: sending the stop key every 50 ms until the prompt
+1796531627.305 imx95-console: prompt seen after 1 key(s): autoboot stopped
+1796531628.219 imx95-console: typed line 1 attempt 1 (402 bytes), waiting for the echo
+1796531628.292 imx95-console: echo exact: CR sent for line 1
+1796531628.379 imx95-console: md5 matches the host's: typing the go line
+1796531628.977 imx95-console: typed line 2 attempt 1 (66 bytes), waiting for the echo
+1796531629.582 imx95-console: echo exact: CR sent for line 2
