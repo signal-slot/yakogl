@@ -28,7 +28,8 @@ tools/cts/check-imx8mp-gles3-tree.py does (dEQP's filter: comma-separated patter
            CompatibilityWarning, ResourceError, InternalError, Crash, Timeout or Fail, and `e<i>:NoResult
            <case>` for every case of an entry whose row has no usable record. results.tsv names only the
            failing cases (Fail), so the other statuses come from the per-case sources kept in the record's
-           own directory: its cases.tsv (`<case><TAB><Status>`), then its consoles (`*console.txt` at the top,
+           own directory: its cases.tsv (`<case><TAB><Status>`; not one in the slice format, which
+           tools/cts/slices.py writes from this same record), then its consoles (`*console.txt` at the top,
            `<run>/console.txt` below; lines `deqp: <Status> <case>`, optionally behind an `HH:MM:SS ` or epoch
            time stamp, as driver/samples/zephyr/deqp/src/deqp_log.c prints them). The last line for a case
            wins; only mustpass cases of an entry whose record is in that directory count. A source status
@@ -396,11 +397,15 @@ CONSOLE_LINE = re.compile(r'^(?:(?:\d{2}:\d{2}:\d{2}|\d+(?:\.\d+)?)\s+)?deqp: (\
 
 
 def read_statuses(d):
-    """{case: Status} of a slice directory: cases.tsv, then its consoles (the last line for a case wins)."""
+    """{case: Status} of a slice directory: cases.tsv, then its consoles (the last line for a case wins).
+    A cases.tsv in the slice format (its header `case<TAB>status<TAB>value<TAB>detail`) is not a source:
+    tools/cts/slices.py cases wrote it from this record (the count table and these consoles), so reading it
+    back would count the same names twice."""
     out = {}
     tsv = os.path.join(d, 'cases.tsv')
-    if os.path.isfile(tsv):
-        for l in open(tsv, errors='replace'):
+    lines = open(tsv, errors='replace').read().splitlines() if os.path.isfile(tsv) else []
+    if 'case\tstatus\tvalue\tdetail' not in lines:
+        for l in lines:
             f = l.rstrip('\n').split('\t')
             if len(f) >= 2 and f[1] in STATUSES and f[0].startswith('dEQP-'):
                 out[f[0]] = f[1]
