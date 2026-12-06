@@ -689,6 +689,22 @@ expect "tests: a fixture a tool reads is every row" 'scopes: all' "$(plan tests/
 # the glmark2 corpus test runs from a wrapper row, the knob tests from theirs
 expect "tests: glmark2_corpus selects its corpus row" '^plan  test    glmark2 corpus' "$(plan tests/glmark2_corpus.rs)"
 expect "tests: gc_kick_diff selects its knob row" '^plan  test    .*tests/gc_kick_diff.rs' "$(plan tests/gc_kick_diff.rs)"
+# plan #355's gc_* tests and es2_invariance: a change to each file selects its row
+# (es2_invariance.rs has one row per back end, and gc_es2_tiled_all.rs includes it)
+for t in gc_scene_kicks_chain gc_es2_tiled_all gc_tiled_chain_wire; do
+  expect "tests: $t selects its row" "^plan  test    .*tests/$t.rs" "$(plan tests/$t.rs)"
+done
+out=$(plan tests/es2_invariance.rs)
+for g in gpu-vivante gpu-powervr gpu-v3d; do
+  expect "tests: es2_invariance selects its $g row" "^plan  test    host-test,$g,shaderc-online \\(tests/es2_invariance.rs\\)" "$out"
+done
+expect "tests: es2_invariance reaches gc_es2_tiled_all" '^plan  test    .*tests/gc_es2_tiled_all.rs' "$out"
+# a src/vivante change reaches the three knob rows
+out=$(plan src/vivante/backend.rs)
+for t in gc_scene_kicks_chain gc_es2_tiled_all gc_tiled_chain_wire; do
+  expect "tests: src/vivante reaches $t" "^plan  test    .*tests/$t.rs" "$out"
+done
+expect "tests: src/vivante reaches es2_invariance's vivante row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es2_invariance.rs\)' "$out"
 # The tree key row (scope treekey): every .rs file the scan reads reaches it,
 # a test file with a GPU's scope too, and so does the scan itself; a document
 # and a tools/cts script do not (TREE_KEY_SCAN_DIRS in tools/check.sh).

@@ -2424,6 +2424,14 @@ step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_tiled_rt.rs, every declare
 tests_row gc_scene_kicks_depth_tpu
 step "test    $KNOBS_ES2_CONFIG (tests/gc_scene_kicks_depth_tpu.rs, every declared test)" \
   knobs_file_tests gc_scene_kicks_depth_tpu "$KNOBS_ES2_CONFIG"
+# The same harness with gc_tiled_chain on (tests/gc_scene_kicks_chain.rs), and
+# es2_invariance.rs's vivante cases with the three tiled knobs on
+# (tests/gc_es2_tiled_all.rs, which includes that file: a change to either
+# selects the row). Both need test-knobs, so no other row compiles them.
+tests_row gc_scene_kicks_chain
+step "test    $KNOBS_CONFIG (tests/gc_scene_kicks_chain.rs, every declared test)" knobs_file_tests gc_scene_kicks_chain
+tests_row gc_es2_tiled_all es2_invariance
+step "test    $KNOBS_CONFIG (tests/gc_es2_tiled_all.rs, every declared test)" knobs_file_tests gc_es2_tiled_all
 scope pvr
 step "clippy  $KNOBS_POWERVR_CONFIG" cargo clippy --no-default-features --features "$KNOBS_POWERVR_CONFIG" --all-targets
 step "test    $KNOBS_POWERVR_CONFIG (--lib, ${#KNOBS_POWERVR_TESTS[@]} knob tests by name)" \
@@ -3302,6 +3310,21 @@ step "test    $V3D_ES2_CONFIG (tests/es3_cbf_report_es2.rs)" \
 # (the offline table "compiles" any source and refuses it at link time).
 step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es2_report_guard.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test es2_report_guard
+# The shader invariance comparison of each back end (tests/es2_invariance.rs):
+# the three feature sets its header names, one row per back end. A change to
+# the file selects all three (tests_row).
+scope vivante
+tests_row es2_invariance
+step "test    host-test,gpu-vivante,shaderc-online (tests/es2_invariance.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es2_invariance
+scope pvr
+tests_row es2_invariance
+step "test    host-test,gpu-powervr,shaderc-online (tests/es2_invariance.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es2_invariance
+scope v3d
+tests_row es2_invariance
+step "test    host-test,gpu-v3d,shaderc-online (tests/es2_invariance.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-v3d,shaderc-online --test es2_invariance
 # The report-es2 program binary answers the ES 3.0 program binary
 # (docs/notes/es3-program-binary.md, (f)) must keep; the file needs the
 # online compiler without the table, so only this row runs it.
