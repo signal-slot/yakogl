@@ -1549,7 +1549,7 @@ fn declarations_differ(sh: &mut super::Shader, raw: &str) -> Result<bool, (Strin
 const BLOCKER_CLASSES: [&str; 11] = [
     "M3 precision",
     "M4 control flow",
-    "M2 int and bool",
+    "ES 3.00 integers",
     "indirect access",
     "a local of several slots",
     "S14 texture",
@@ -1561,7 +1561,7 @@ const BLOCKER_CLASSES: [&str; 11] = [
 ];
 
 fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
-    use ir::{AluOp::*, IoKind, IoSlot, Node, Op, Prec, ValueId, ValueKind};
+    use ir::{AluOp::*, IoSlot, Node, Op, Prec, ScalarType, ValueId, ValueKind};
     let mut on = [false; BLOCKER_CLASSES.len()];
     let nodes = m.nodes_of(m.body);
     for (k, n) in nodes.iter().enumerate() {
@@ -1576,15 +1576,15 @@ fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     }
     for (i, op) in m.instrs.iter().enumerate() {
         match *op {
-            Op::ConstI32(_) | Op::ConstBool(_) => on[2] = true,
             Op::LoadUniform { dword_off, .. } => {
                 let at = |u: &&ir::UniformDecl<'_>| {
                     (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1)))
                         .contains(&u32::from(dword_off))
                 };
-                if !matches!(m.uniforms.iter().find(at), Some(u) if ValueKind::of_block_gl_type(u.gl_type) == ValueKind::Float)
-                {
-                    on[2] = true;
+                match m.uniforms.iter().find(at) {
+                    Some(u) if ValueKind::of_block_gl_type(u.gl_type) == ValueKind::Float => {}
+                    Some(u) if matches!(u.gl_type, 0x1404 | 0x8B53..=0x8B59) => {}
+                    _ => on[2] = true,
                 }
             }
             Op::LoadUniformIdx { .. }
@@ -1605,25 +1605,29 @@ fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
                 Fadd | Fmul | Ffma | Fmin | Fmax | Fneg | Fabs | Fsign | Frcp | Frsq | Fsqrt | Fexp2 | Flog2 | Fsin
                 | Fcos | Ffloor | Fceil | Ftrunc | Ffract | Fdot2 | Fdot3 | Fdot4 => {}
                 Fddx | Fddy => on[6] = true,
+                Flt | Fle | Feq | Fne | Iadd | Imul | Idiv | Ineg | Ilt | Ile | Ieq | Ine | B2f | B2i | F2i | I2f
+                | F2b | I2b | Bnot | Bany | Ball | Bcsel | Iand | Ior | Ixor => {}
                 _ => on[2] = true,
             },
             _ => {}
         }
-        /* a store makes no value (gl_FragColor's own class is mediump);
-         * an int or bool value has no class (Prec::None): that is M2's */
-        let value = !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. });
-        if value && m.has_prec() && matches!(m.prec_of(ValueId(i as u32)), Prec::Medium | Prec::Unknown) {
+        /* a store makes no value; an int or a bool has no 16-bit form,
+         * but a bool made of floats has its tree's class (scope.rs) */
+        let of_floats = matches!(op, Op::Alu(F2b | Flt | Fle | Feq | Fne, _));
+        let value = !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. })
+            && (of_floats || !super::from_ir::int_or_bool(m, ValueId(i as u32)));
+        if value && m.has_prec() && m.prec_of(ValueId(i as u32)) != Prec::High {
             on[0] = true;
         }
     }
     for (l, d) in m.locals.iter().enumerate() {
-        if d.ty.scalar != ir::ScalarType::F32 {
+        if d.ty.scalar == ScalarType::U32 {
             on[2] = true;
         }
         if d.array_len > 1 {
             on[3] = true;
         }
-        if matches!(m.local_prec.get(l), Some(Prec::Medium | Prec::Unknown)) {
+        if d.ty.scalar == ScalarType::F32 && m.local_prec.get(l) != Some(&Prec::High) {
             on[0] = true;
         }
         let several = m.locals.iter().enumerate().any(|(k, e)| k != l && core::ptr::eq(e.name, d.name));
@@ -1631,7 +1635,13 @@ fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
             on[4] = true;
         }
     }
-    if m.uniforms.iter().any(|u| fp16.iter().any(|f| f == u.name)) {
+    /* a mediump or lowp attribute or varying is in the class (scope.rs,
+     * M3a); a mediump uniform and the 16-bit calls and compares Mesa
+     * makes of a mediump input are not */
+    if m.uniforms.iter().any(|u| fp16.iter().any(|f| f == u.name))
+        || super::scope::mediump_full_width_call(m)
+        || super::scope::mediump_compare(m)
+    {
         on[0] = true;
     }
     if m.uses_discard {
@@ -1642,13 +1652,6 @@ fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     }
     if m.inlined_calls {
         on[9] = true;
-    }
-    if m.inputs
-        .iter()
-        .chain(m.outputs)
-        .any(|d| matches!(d.kind, IoKind::Attribute | IoKind::Varying) && d.prec != Prec::High)
-    {
-        on[0] = true;
     }
     if m.outputs.iter().any(|o| o.is_invariant()) {
         on[8] = true;
