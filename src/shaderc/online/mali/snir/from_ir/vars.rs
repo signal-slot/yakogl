@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The variables: inputs, outputs, uniforms and locals ([`Tx::load`],
+//! [`Tx::output_var`], [`Tx::uniform_var`], [`Tx::local_var`]), the
+//! `const_temp`s and the initializers ([`Tx::initializers`]), the index of
+//! a deref ([`Tx::index`]).
+
+/* the scope this code had in the one file: the parent's imports and items */
+use super::*;
+
+/// Where a uniform dword is: element, column and lane of its declaration.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct At {
+    pub(super) elem: u16,
+    pub(super) col: u8,
+    pub(super) lane: u8,
+}
+
+/// The uniform declaration `dword_off` is in, and where in it.
+pub(super) fn uniform_at(m: &Module<'_>, dword_off: u16) -> Option<(usize, At)> {
+    let u = m.uniforms.iter().position(|u| {
+        (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1))).contains(&u32::from(dword_off))
+    })?;
+    let d = &m.uniforms[u];
+    let (_, _, cols) = float_type(d.gl_type)?;
+    let elems = u16::from(d.array_len.max(1));
+    let elem_dw = d.dwords / elems;
+    let col_dw = elem_dw / u16::from(cols);
+    if elem_dw == 0 || col_dw == 0 {
+        return None;
+    }
+    let rel = dword_off - d.dword_off;
+    let within = rel % elem_dw;
+    Some((u, At { elem: rel / elem_dw, col: (within / col_dw) as u8, lane: (within % col_dw) as u8 }))
+}
+
+/// (components, rows, columns) of a float GL type.
+pub(super) fn float_type(gl_type: u16) -> Option<(u8, u8, u8)> {
+    Some(match gl_type {
+        0x1406 => (1, 1, 1),
+        0x8B50 => (2, 2, 1),
+        0x8B51 => (3, 3, 1),
+        0x8B52 => (4, 4, 1),
+        0x8B5A => (4, 2, 2),
+        0x8B5B => (9, 3, 3),
+        0x8B5C => (16, 4, 4),
+        _ => return None,
+    })
+}
+
+/// `glsl_precision` of a declaration: 1 highp, 2 mediump.
+const HIGHP: u8 = 1;
+const MEDIUMP: u8 = 2;
+
+/// `gl_vert_attrib` and `gl_varying_slot` / `gl_frag_result` numbers
+/// (shader_enums.h) the variables carry; nothing here prints them.
+const VERT_ATTRIB_GENERIC0: i32 = 15;
+const VARYING_SLOT_POS: i32 = 0;
+const VARYING_SLOT_PSIZ: i32 = 12;
+const FRAG_RESULT_COLOR: i32 = 2;
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    /// A `const_temp` of `values` (no precision, as glsl_to_nir.cpp:2843
+    /// declares it); its initializer is stored at the end
+    /// ([`Tx::initializers`]).
+    pub(super) fn const_temp(&mut self, base: BaseType, values: &[u64]) -> Result<VarId, PassError> {
+        let n = values.len() as u8;
+        let var = self.b.sh.var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: Type::vec(base, n),
+            precision: 0,
+            location: -1,
+            location_frac: 0,
+            driver_location: 0,
+            interpolation: 0,
+            name: "const_temp",
+        })?;
+        let mut c = Const { var, values: [0; 4], n };
+        c.values[..values.len()].copy_from_slice(values);
+        self.consts.push(self.arena, c).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        Ok(var)
+    }
+
+    /// `nir_lower_variable_initializers` (nir_lower_variable_initializers
+    /// .c:68-96): the initializers stored at the top of main in the order of
+    /// the variables. The source's locals come first: ast_to_hir puts each
+    /// declaration at the head of the body (ast_to_hir.cpp:6090-6096), so
+    /// glsl_to_nir declares them first, the last declared first
+    /// (glsl_to_nir.cpp:676-679 keeps each one's constant initializer).
+    /// Then the `const_temp`s: glsl_to_nir makes one where it visits the
+    /// `ir_constant` and reads it there (glsl_to_nir.cpp:2833-2847), each
+    /// read of its own, so their order is the order of their reads in the
+    /// body.
+    pub(super) fn initializers(&mut self) -> Result<(), PassError> {
+        let n = self.b.sh.num_vars() as usize;
+        let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+        let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
+        for (k, c) in self.consts.as_slice().iter().enumerate() {
+            slot[c.var.0 as usize] = k as u32;
+        }
+        let mut order = AVec::<'a, u32>::new();
+        let mut i = self.b.sh.block_first_instr(self.start);
+        while !i.is_none() {
+            if let Kind::Deref(d) = self.b.sh.instr(i).kind {
+                let k = slot[d.var.0 as usize];
+                if d.deref_type == DerefType::Var && k != u32::MAX {
+                    order.push(self.arena, k).map_err(oom)?;
+                    slot[d.var.0 as usize] = u32::MAX;
+                }
+            }
+            i = self.b.sh.instr_next(i);
+        }
+        self.b.cursor = Cursor::BeforeBlock(self.start);
+        for &(l, b) in self.inits {
+            let var = self.local_var(l as usize)?;
+            let comps = self.b.sh.var(var).ty.vec;
+            let deref = self.b.deref_var(var)?;
+            let value = self.b.load_const(32, &b.map(u64::from)[..comps as usize])?;
+            self.store_deref(deref, value, comps, (1 << comps) - 1)?;
+        }
+        for &k in order.as_slice() {
+            let c = self.consts[k as usize];
+            let deref = self.b.deref_var(c.var)?;
+            /* ES 2's int and float are both 32-bit */
+            let value = self.b.load_const(32, &c.values[..c.n as usize])?;
+            self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
+        }
+        if order.len() != self.consts.len() {
+            return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
+        }
+        Ok(())
+    }
+
+    /// A read of a variable: `deref_var` (and the derefs of a column or an
+    /// element), then `load_deref` of the whole variable or column.
+    pub(super) fn load(&mut self, op: Op) -> Result<Val, PassError> {
+        let m = self.m;
+        match op {
+            Op::LoadUniform { dword_off, comps } => {
+                let (u, at) = uniform_at(m, dword_off).ok_or(shape("a uniform of a type other than float"))?;
+                let d = m.uniforms[u];
+                let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("a uniform of a type other than float"))?;
+                if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
+                    return Err(shape("a struct or built-in uniform"));
+                }
+                if at.lane + comps > rows {
+                    return Err(shape("a uniform read across columns"));
+                }
+                let var = self.uniform_var(u, rows, cols)?;
+                /* `u[e][c]`: the column's index, the element's, the
+                 * variable, then the two derefs */
+                let col = if cols > 1 { Some(self.index(u32::from(at.col))?) } else { None };
+                let elem = if d.array_len > 1 { Some(self.index(u32::from(at.elem))?) } else { None };
+                let mut deref = self.b.deref_var(var)?;
+                for k in [elem, col].into_iter().flatten() {
+                    let i = self.b.sh.deref_array_create(deref, k)?;
+                    self.b.insert(i)?;
+                    deref = self.b.sh.instr(i).def;
+                }
+                let def = self.load_deref(deref, rows)?;
+                let mut swz = [0u8; 4];
+                for (k, l) in swz.iter_mut().enumerate() {
+                    *l = (at.lane + k as u8).min(rows - 1);
+                }
+                Ok(Val { def, swz })
+            }
+            Op::LoadInput { slot, .. } => {
+                let k = m.inputs.iter().position(|d| d.slot() == slot).ok_or(shape("an input with no declaration"))?;
+                let d = m.inputs[k];
+                let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an input of a type other than float"))?;
+                if cols > 1 {
+                    return Err(shape(match slot {
+                        IoSlot::Attrib(_) => "a matrix attribute",
+                        _ => "a matrix input varying",
+                    }));
+                }
+                if !matches!(slot, IoSlot::Attrib(_)) && link_varyings::several_declarations(m.inputs, k) {
+                    return Err(shape("an array input varying"));
+                }
+                if self.inputs[k].is_none() {
+                    let location = match slot {
+                        IoSlot::Attrib(l) => VERT_ATTRIB_GENERIC0 + i32::from(l),
+                        _ => self.varying_location(k)?,
+                    };
+                    self.inputs[k] = self.var(mode::SHADER_IN, comps, 1, 0, HIGHP, location, d.name)?;
+                }
+                let deref = self.b.deref_var(self.inputs[k])?;
+                let def = self.load_deref(deref, comps)?;
+                Ok(Val { def, swz: [0, 1, 2, 3] })
+            }
+            Op::LoadLocal { local, index: None, .. } => {
+                let var = self.local_var(local.0 as usize)?;
+                let comps = self.b.sh.var(var).ty.vec;
+                let deref = self.b.deref_var(var)?;
+                let def = self.load_deref(deref, comps)?;
+                Ok(Val { def, swz: [0, 1, 2, 3] })
+            }
+            _ => Err(shape("a read of something other than a variable")),
+        }
+    }
+
+    /// The variable of output `slot`.
+    pub(super) fn output_var(&mut self, slot: IoSlot) -> Result<VarId, PassError> {
+        let m = self.m;
+        let k = m.outputs.iter().position(|d| d.slot() == slot).ok_or(shape("an output with no declaration"))?;
+        let d = m.outputs[k];
+        let (comps, _, cols) = float_type(d.gl_type).ok_or(shape("an output of a type other than float"))?;
+        if cols > 1 {
+            return Err(shape("a matrix output"));
+        }
+        if d.kind == IoKind::Varying && link_varyings::several_declarations(m.outputs, k) {
+            return Err(shape("an array output varying"));
+        }
+        if self.outputs[k].is_none() {
+            /* the built-ins' precisions: builtin_variables.cpp:1371
+             * (gl_FragColor mediump), :1576 (gl_Position highp),
+             * :1587-1591 (gl_PointSize mediump in ES 1.00) */
+            let (location, precision) = match d.kind {
+                IoKind::Position => (VARYING_SLOT_POS, HIGHP),
+                IoKind::PointSize => (VARYING_SLOT_PSIZ, MEDIUMP),
+                IoKind::Colour if d.name == "gl_FragColor" => (FRAG_RESULT_COLOR, MEDIUMP),
+                IoKind::Varying => (self.varying_location(k)?, HIGHP),
+                _ => return Err(shape("an output other than gl_Position, gl_PointSize, gl_FragColor or a varying")),
+            };
+            self.outputs[k] = self.var(mode::SHADER_OUT, comps, 1, 0, precision, location, d.name)?;
+        }
+        Ok(self.outputs[k])
+    }
+
+    /// The location of the stage's varying declaration `k` at this point:
+    /// the link's temporary one, -1 for a varying the other stage does not
+    /// use ([`Placement::location`]).
+    fn varying_location(&self, k: usize) -> Result<i32, PassError> {
+        match self.place {
+            Some(p) => Ok(p.location(self.m.stage, k)),
+            /* shader_of refused such a stage (link_varyings::alone) */
+            None => Err(shape("a varying, which the link places by the program's other stage (none given)")),
+        }
+    }
+
+    /// A GLSL IR temporary (`ir_var_temporary`, no precision) of `comps`
+    /// floats; the printer numbers a second one of a name (`get_var_name`).
+    pub(super) fn temp(&mut self, name: &'a str, comps: u8, precision: u8) -> Result<VarId, PassError> {
+        self.var(mode::FUNCTION_TEMP, comps, 1, 0, precision, -1, name)
+    }
+
+    /// The index of an array or column deref, GLSL's `ir_constant`: an
+    /// int `const_temp`, read (glsl_to_nir.cpp:2833-2847, as for a float
+    /// constant). glsl_to_nir evaluates an `ir_dereference_array`'s index
+    /// before its array (:2916-2929), so the index is read before the
+    /// parent deref.
+    fn index(&mut self, index: u32) -> Result<DefId, PassError> {
+        let var = self.const_temp(BaseType::Int, &[u64::from(index)])?;
+        let d = self.b.deref_var(var)?;
+        self.load_deref(d, 1)
+    }
+
+    fn uniform_var(&mut self, u: usize, rows: u8, cols: u8) -> Result<VarId, PassError> {
+        if self.uniforms[u].is_none() {
+            let d = self.m.uniforms[u];
+            let array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
+            /* an array's row is named `a[0]` */
+            let name = d.name.strip_suffix("[0]").unwrap_or(d.name);
+            self.uniforms[u] = self.var(mode::UNIFORM, rows, cols, array, HIGHP, -1, name)?;
+        }
+        Ok(self.uniforms[u])
+    }
+
+    /// A local's function temporary. A compiler temporary (no name) is
+    /// `tmp<n>`: the reference's normaliser renames every temporary.
+    pub(super) fn local_var(&mut self, l: usize) -> Result<VarId, PassError> {
+        if self.locals.get(l).is_some_and(|v| v.is_none()) {
+            let d = self.m.locals[l];
+            let name = if d.name.is_empty() { "tmp" } else { d.name };
+            /* the front end reads an output back through a local of its
+             * name; glsl_to_nir reads the output variable itself */
+            if self.m.outputs.iter().any(|o| o.name == name) {
+                return Err(shape("an output read back (a local stands for it)"));
+            }
+            self.locals[l] = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, HIGHP, -1, name)?;
+        }
+        self.locals.get(l).copied().ok_or(shape("a local with no declaration"))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn var(
+        &mut self,
+        mode: u32,
+        vec: u8,
+        cols: u8,
+        array: u32,
+        precision: u8,
+        location: i32,
+        name: &'a str,
+    ) -> Result<VarId, PassError> {
+        let ty = Type {
+            base: BaseType::Float,
+            vec: if cols > 1 { vec } else { vec.max(1) },
+            cols,
+            unsized_array: false,
+            array,
+        };
+        Ok(self.b.sh.var_create(Var {
+            mode,
+            ty,
+            precision,
+            location,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name,
+        })?)
+    }
+}
