@@ -642,6 +642,74 @@ impl main {
 }
 ",
     },
+    /* discard (demote on panfrost) in an if; `while (true)`, whose test do_if_simplification removes */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform float u; varying vec4 v; void main(){ if (v.x > u) discard; vec4 c = v; while (true) { c *= 0.5; if (c.x < u) break; } gl_FragColor = c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none float const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x3f000000 = 0.500000)
+                @store_deref (%0, %1 (0.500000)) (wrmask=x, access=none)
+    32     %2 = deref_var &u (uniform highp float)
+    32     %3 = @load_deref (%2) (access=none)
+    32     %4 = deref_var &v (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = mov %5.x
+    1      %7 = flt %3, %6 // preserve:inf
+                // succs: b1 b2
+    if %7 {
+        block b1:// preds: b0
+        @demote
+        // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32     %8 = deref_var &c (function_temp highp vec4)
+    32     %9 = deref_var &v (shader_in highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+                @store_deref (%8, %10) (wrmask=xyzw, access=none)
+                // succs: b4
+    loop {
+        block b4:   // preds: b3 b7
+        32    %11 = deref_var &c (function_temp highp vec4)
+        32    %12 = deref_var &c (function_temp highp vec4)
+        32x4  %13 = @load_deref (%12) (access=none)
+        32    %14 = deref_var &const_temp (function_temp float)
+        32    %15 = @load_deref (%14) (access=none)
+        32x4  %16 = fmul %13, %15.xxxx
+                    @store_deref (%11, %16) (wrmask=xyzw, access=none)
+        32    %17 = deref_var &c (function_temp highp vec4)
+        32x4  %18 = @load_deref (%17) (access=none)
+        32    %19 = mov %18.x
+        32    %20 = deref_var &u (uniform highp float)
+        32    %21 = @load_deref (%20) (access=none)
+        1     %22 = flt %19, %21 // preserve:inf
+                    // succs: b5 b6
+        if %22 {
+            block b5:// preds: b4
+            break
+            // succs: b8
+        } else {
+            block b6:  // preds: b4, succs: b7
+        }
+        block b7:  // preds: b6, succs: b4
+    }
+    block b8:   // preds: b5
+    32    %23 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %24 = deref_var &c (function_temp highp vec4)
+    32x4  %25 = @load_deref (%24) (access=none)
+                @store_deref (%23, %25) (wrmask=xyzw, access=none)
+                // succs: b9
+    block b9:
+}
+",
+    },
     /* continue: do_lower_jumps' execute flag (set at the head of the body, cleared at the continue, the code after the if moved into the branch that does not clear it), the step of a for loop and the test of a do-while kept apart as the loop's continue instructions; a ?: argument of a constructor, its if ahead of the constructor's stores */
     Case {
         stage: SHC_STAGE_FRAGMENT,

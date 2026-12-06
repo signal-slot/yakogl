@@ -164,6 +164,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let comps = self.b.sh.var(var).ty.vec;
                 self.store(var, comps, src, (1 << comps) - 1, false)?;
             }
+            /* cf.rs */
+            Op::Discard => self.discard()?,
             _ => return Err(shape("an operation outside the step-1 class")),
         }
         Ok(())
