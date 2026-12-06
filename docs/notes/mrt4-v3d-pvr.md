@@ -429,12 +429,11 @@ Where the knob joins the gate (item `knob`):
   outside that pattern therefore fails the row until it is behind the feature
   and listed. Both archives were built and read that way at this item
   (product: 0 knob symbols, test-knobs: 1).
-* **Host rows with the knob on**, `knobs_file_tests` rows (every declared
-  test must pass, `tests_as_declared`) right after the PowerVR knob rows:
-  `tests/v3d_draw_targets_knob.rs` and `tests/es3_mrt4_v3d.rs` under
-  `KNOBS_V3D_CONFIG="host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs"`
-  (`scope v3d`), and `tests/es3_mrt4_pvr.rs` under `KNOBS_POWERVR_CONFIG`
-  (`host-test,gpu-powervr,shaderc-online,test-knobs`, `scope pvr`). No V3D
+* **Host rows with the knob on**, `every-declared` rows (every declared
+  test must pass, `tests_as_declared`), each declared in its file's header:
+  `tests/v3d_draw_targets_knob.rs` and `tests/es3_mrt4_v3d.rs` with
+  `host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs`, and
+  `tests/es3_mrt4_pvr.rs` with `host-test,gpu-powervr,shaderc-online,test-knobs`. No V3D
   `--lib` list (`knobs_lib_tests`) and no V3D knob clippy row: there is no
   V3D lib test of the knob.
 * **Pinned unchanged without the knob** (item `default-pin`): a default

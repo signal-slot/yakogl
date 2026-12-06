@@ -39,6 +39,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_f16_mrt_gl
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs every-declared
 
 #![cfg(all(
     feature = "host-test",

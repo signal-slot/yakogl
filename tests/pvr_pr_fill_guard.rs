@@ -38,6 +38,9 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_pr_fill_guard
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test pvr_pr_fill_guard
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",

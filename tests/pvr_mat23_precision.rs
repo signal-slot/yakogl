@@ -36,6 +36,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_mat23_precision
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs every-declared
 
 #![cfg(all(
     feature = "host-test",

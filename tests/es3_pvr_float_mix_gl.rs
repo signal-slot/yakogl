@@ -30,6 +30,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_pvr_float_mix_gl
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs every-declared
 
 #![cfg(all(
     feature = "host-test",

@@ -14,6 +14,8 @@
 //! host-test,gpu-vivante,shaderc-online --test vivante_st_profile` (the set
 //! the gate gives tests/vivante_profile.rs), and `--features
 //! host-test,vivante-st,shaderc-online` (tools/check.sh's `vivante-st` row).
+//!
+//! gate: test host-test,vivante-st,shaderc-online
 
 #![cfg(feature = "gpu-vivante")]
 
