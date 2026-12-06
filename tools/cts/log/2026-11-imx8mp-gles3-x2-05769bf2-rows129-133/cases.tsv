@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-imx8mp-gles3-x2-05769bf2-rows129-133: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.uniform_api.random.83	Fail	-	

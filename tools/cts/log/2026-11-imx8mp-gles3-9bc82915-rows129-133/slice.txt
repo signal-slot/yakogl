@@ -5,4 +5,5 @@ board=x2
 set=gles3
 commit=9bc82915e06367b46e3a62b644dbf2bb659d72ad
 date=2026-11
-result=none
+result=cases
+listed=notpass

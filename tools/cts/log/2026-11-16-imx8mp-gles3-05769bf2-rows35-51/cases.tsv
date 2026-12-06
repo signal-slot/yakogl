@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-16-imx8mp-gles3-05769bf2-rows35-51: one line per case, read from the i.MX8MP count table results.tsv by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.shaders.precision.int.highp_div_fragment	Fail	-	
+dEQP-GLES3.functional.shaders.random.all_features.fragment.10	Fail	-	
+dEQP-GLES3.functional.shaders.random.all_features.fragment.17	Fail	-	
+dEQP-GLES3.functional.shaders.random.all_features.fragment.42	Fail	-	
+dEQP-GLES3.functional.shaders.random.basic_expression.fragment.38	Fail	-	
+dEQP-GLES3.functional.shaders.random.scalar_conversion.combined.87	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.1	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.139	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.143	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.29	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.40	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.6	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.64	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.70	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.75	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.76	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.78	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.fragment.81	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.1	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.18	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.19	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.23	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.29	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.34	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.4	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.45	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.6	Fail	-	
+dEQP-GLES3.functional.shaders.random.texture.vertex.9	Fail	-	
