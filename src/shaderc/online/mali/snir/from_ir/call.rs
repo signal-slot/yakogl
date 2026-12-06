@@ -1,0 +1,493 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! The built-in calls: which ones the translation builds ([`ONE_OPCODE`],
+//! [`BODIES`], [`origins`]), the plan of each built body ([`calls`]) and
+//! the body built at the call from builtins.rs ([`Tx::call`],
+//! [`CallSite`]).
+
+/* the scope this code had in the one file: the parent's imports and items */
+use super::*;
+
+/// The built-ins whose front-end expansion is one opcode, the opcode of
+/// Mesa's body (builtin_functions.cpp: `sin(x)` is `ir_unop_sin`, ...),
+/// which glsl_to_nir makes as this translation does. A one-lane `dot` is
+/// an `fmul` in both (`_dot`, and builtin_call.rs `dot_of`).
+pub(in super::super) const ONE_OPCODE: &[&str] = &[
+    "sin",
+    "cos",
+    "exp2",
+    "log2",
+    "sqrt",
+    "inversesqrt",
+    "abs",
+    "sign",
+    "floor",
+    "ceil",
+    "fract",
+    "min",
+    "max",
+    "dot",
+];
+
+/// The built-ins whose Mesa body builtins.rs builds ([`builtins::plan`]
+/// takes the overloads).
+const BODIES: &[&str] = &["normalize", "length", "reflect", "mix", "smoothstep", "pow", "cross", "clamp"];
+
+/// The module has its origin table, and no call to a built-in whose Mesa
+/// body the translation does not build, refused by the built-in's name:
+/// its result's value in the table.
+pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
+    if m.origin.len() != m.instrs.len() || m.splat.len() != m.instrs.len() {
+        return Err(shape("no origin table (the front end did not record it, or a pass rebuilt the module)"));
+    }
+    for o in m.origin {
+        let Origin::Builtin { id, args } = *o else { continue };
+        let name = builtin_call::builtin_name(id).unwrap_or("");
+        if ONE_OPCODE.contains(&name) {
+            continue;
+        }
+        /* ast_function.cpp:656-665: GLSL evaluates the call, whatever its
+         * body */
+        let srcs = m.origin_args_of(args);
+        if !srcs.is_empty() && srcs.iter().all(|a| constant_expr(m, a.val, 0)) {
+            return Err(shape(CONSTANT_CALL));
+        }
+        if !BODIES.contains(&name) {
+            return Err(shape(builtin_shape(name)));
+        }
+    }
+    Ok(())
+}
+
+/// The refusal of a call of constant arguments alone: GLSL evaluates it
+/// (ast_function.cpp:656-665), which [`glsl_const::fold`] does before the
+/// translation ([`shader_of`]); a module it did not see is refused.
+const CONSTANT_CALL: &str = "a call of constant arguments alone (GLSL evaluates it; glsl_const::fold did not run)";
+
+/// A call whose body is built ([`calls`]): its result `r`, the body, the
+/// result's width, its arguments in `Module::origin_args` and the GLSL
+/// width of each.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Call {
+    pub(super) r: u32,
+    pub(super) body: Body,
+    pub(super) width: u8,
+    pub(super) args: (u32, u8),
+    pub(super) widths: [u8; 4],
+}
+
+/// The value `v` and what it is made of is constants alone.
+fn constant_expr(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+    match m.def(v) {
+        Some(Op::ConstF32(_)) => true,
+        Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().all(|x| constant_expr(m, x.val, depth + 1)),
+        _ => false,
+    }
+}
+
+/// The calls of [`BODIES`]: each one's body planned (builtins.rs
+/// [`builtins::plan`]), its expansion's values marked [`Chain::Step`]
+/// (never made), the values of its arguments [`Chain::Arg`] (made where
+/// the body reads them), and `uses` as Mesa has them: an argument read
+/// once by each copy, the expansion's reads gone. In value order, so a
+/// call inside another's argument is planned first.
+pub(super) fn calls<'a>(
+    m: &Module<'_>,
+    uses: &mut [u16],
+    chain: &mut [Chain],
+    arena: &Arena<'a>,
+    out: &mut AVec<'a, Call>,
+) -> Result<(), PassError> {
+    let is_const = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    for i in 0..m.instrs.len() {
+        let Some(Origin::Builtin { id, args }) = m.origin_of(ValueId(i as u32)) else { continue };
+        let name = builtin_call::builtin_name(id).unwrap_or("");
+        if ONE_OPCODE.contains(&name) {
+            continue;
+        }
+        let srcs = m.origin_args_of(args);
+        if srcs.is_empty() || srcs.len() > 4 || srcs.len() != usize::from(args.1) {
+            return Err(shape(builtin_shape(name)));
+        }
+        /* ast_function.cpp:656-665: GLSL evaluates the call */
+        if srcs.iter().all(|a| constant_expr(m, a.val, 0)) {
+            return Err(shape(CONSTANT_CALL));
+        }
+        let Some(width) = m.lanes_of(ValueId(i as u32)).filter(|w| (1..=4).contains(w)) else {
+            return Err(shape("a built-in's result of no known width"));
+        };
+        let Some(&Op::Alu(ra, rs)) = m.def(ValueId(i as u32)) else {
+            return Err(shape("a built-in's result that is no operation of its expansion"));
+        };
+        /* the expansion: the Step values the result is made of, down to
+         * the arguments and constants */
+        let mut steps = [0u32; 64];
+        let mut n = 0;
+        let mut stack = [ValueId(0); 64];
+        let mut sp = 0;
+        for x in &rs[..ra.arity()] {
+            stack[sp] = x.val;
+            sp += 1;
+        }
+        let mut dot = 0u8;
+        while sp > 0 {
+            sp -= 1;
+            let v = stack[sp];
+            if srcs.iter().any(|a| a.val == v) || is_const(v) || steps[..n].contains(&v.0) {
+                continue;
+            }
+            if m.origin_of(v) != Some(Origin::Step) {
+                return Err(shape("a built-in's expansion that reads a value other than its arguments"));
+            }
+            let Some(&Op::Alu(a, s)) = m.def(v) else {
+                return Err(shape("a built-in's expansion that reads a value other than its arguments"));
+            };
+            dot = match a {
+                AluOp::Fdot2 => 2,
+                AluOp::Fdot3 => 3,
+                AluOp::Fdot4 => 4,
+                _ => dot,
+            };
+            if n == steps.len() || sp + 3 > stack.len() {
+                return Err(shape("a built-in's expansion of more than 64 values"));
+            }
+            steps[n] = v.0;
+            n += 1;
+            for x in &s[..a.arity()] {
+                stack[sp] = x.val;
+                sp += 1;
+            }
+        }
+        /* the GLSL width of each argument: a vector one is the call's
+         * (length's, its dot product's); a float one is read in one lane
+         * into every lane, a scalar operand in the splat table (a constant:
+         * by its swizzle) */
+        let gw = if name == "length" { dot } else { width };
+        let mut plan_args = [builtins::Arg { width: 0, konst: None, product: false, minmax: false }; 4];
+        let mut widths = [0u8; 4];
+        for (k, a) in srcs.iter().enumerate() {
+            let lanes = &a.swizzle[..usize::from(gw.clamp(1, 4))];
+            let one = lanes.iter().all(|&c| c == lanes[0]);
+            let scalar = gw == 1 || (one && (is_const(a.val) || m.splat_of(a.val) == Some(Splat::Scalar)));
+            let w = if scalar { 1 } else { gw };
+            let konst = match m.def(a.val) {
+                Some(&Op::ConstF32(bits)) => {
+                    let mut f = [0f32; 4];
+                    for (c, x) in f.iter_mut().enumerate().take(usize::from(w)) {
+                        *x = f32::from_bits(bits[a.swizzle[c] as usize & 3]);
+                    }
+                    Some(f)
+                }
+                _ => None,
+            };
+            let (product, minmax) = match m.def(a.val) {
+                Some(&Op::Alu(AluOp::Fmul, _)) => (m.origin_of(a.val) == Some(Origin::Plain), false),
+                Some(&Op::Alu(AluOp::Fmin | AluOp::Fmax, _)) => (false, true),
+                _ => (false, false),
+            };
+            plan_args[k] = builtins::Arg { width: w, konst, product, minmax };
+            widths[k] = w;
+        }
+        /* read by a GLSL product of a constant (`c * normalize(x)`) */
+        let scaled = (0..m.instrs.len()).any(|j| match m.instrs[j] {
+            Op::Alu(AluOp::Fmul, s) => {
+                m.origin_of(ValueId(j as u32)) == Some(Origin::Plain)
+                    && (0..2).any(|k| s[k].val.0 as usize == i && is_const(s[1 - k].val))
+            }
+            _ => false,
+        });
+        let body = builtins::plan(name, width, &plan_args[..srcs.len()], scaled).map_err(shape)?;
+        /* the expansion's reads are gone; its values have no other reader */
+        let mut drop = |s: &[Src]| {
+            for x in s {
+                if let Some(u) = uses.get_mut(x.val.0 as usize) {
+                    *u = u.saturating_sub(1);
+                }
+            }
+        };
+        drop(&rs[..ra.arity()]);
+        for &v in &steps[..n] {
+            if let Some(&Op::Alu(a, s)) = m.def(ValueId(v)) {
+                drop(&s[..a.arity()]);
+            }
+        }
+        for &v in &steps[..n] {
+            if uses[v as usize] != 0 {
+                return Err(shape("a value of a built-in's expansion read outside the call"));
+            }
+            chain[v as usize] = Chain::Step;
+        }
+        /* each copy of an argument reads it once (a value passed twice is
+         * one) */
+        for (k, a) in srcs.iter().enumerate() {
+            if is_const(a.val) || chain[a.val.0 as usize] == (Chain::Arg { call: i as u32, k: k as u8 }) {
+                continue;
+            }
+            if srcs[..k].iter().any(|b| b.val == a.val) {
+                continue;
+            }
+            if uses[a.val.0 as usize] != 0 {
+                return Err(shape("an argument of a built-in read outside the call"));
+            }
+            uses[a.val.0 as usize] = 1;
+            mark_arg(m, uses, chain, out.as_slice(), a.val, i as u32, k as u8)?;
+        }
+        out.push(arena, Call { r: i as u32, body, width, args, widths })
+            .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+    }
+    Ok(())
+}
+
+/// Mark the values of argument `k` of the call at `call`, from `v` down:
+/// [`Chain::Arg`]. A call inside it keeps its own arguments (planned
+/// before, [`calls`]); a value of it read elsewhere too is refused (GLSL's
+/// argument is a tree, copied whole).
+fn mark_arg(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &mut [Chain],
+    done: &[Call],
+    v: ValueId,
+    call: u32,
+    k: u8,
+) -> Result<(), PassError> {
+    let mut stack = [ValueId(0); 64];
+    stack[0] = v;
+    let mut sp = 1;
+    while sp > 0 {
+        sp -= 1;
+        let w = stack[sp];
+        let i = w.0 as usize;
+        if chain[i] != Chain::No {
+            return Err(shape("a built-in's argument inside another construct (a matrix product or a call)"));
+        }
+        chain[i] = Chain::Arg { call, k };
+        if done.iter().any(|c| c.r == w.0) {
+            continue;
+        }
+        let Some(&Op::Alu(a, s)) = m.def(w) else { continue };
+        for x in &s[..a.arity()] {
+            if matches!(m.def(x.val), Some(Op::ConstF32(_))) {
+                continue;
+            }
+            if uses[x.val.0 as usize] != 1 {
+                return Err(shape("a built-in's argument with a shared value"));
+            }
+            if sp == stack.len() {
+                return Err(shape("a built-in's argument of more than 64 values"));
+            }
+            stack[sp] = x.val;
+            sp += 1;
+        }
+    }
+    Ok(())
+}
+
+/// The refusal of a call to the built-in `name` whose body is not built.
+fn builtin_shape(name: &str) -> &'static str {
+    macro_rules! named {
+        ($($n:literal),* $(,)?) => {
+            match name {
+                $($n => concat!("a call to ", $n, " (Mesa's body is not translated yet, S10c)"),)*
+                _ => "a call to a built-in outside GLSL ES 1.00's float library (S10c)",
+            }
+        };
+    }
+    named!(
+        "radians",
+        "degrees",
+        "tan",
+        "asin",
+        "acos",
+        "atan",
+        "pow",
+        "exp",
+        "log",
+        "mod",
+        "clamp",
+        "mix",
+        "step",
+        "smoothstep",
+        "length",
+        "distance",
+        "cross",
+        "normalize",
+        "faceforward",
+        "reflect",
+        "refract",
+        "matrixCompMult",
+        "lessThan",
+        "lessThanEqual",
+        "greaterThan",
+        "greaterThanEqual",
+        "equal",
+        "notEqual",
+        "any",
+        "all",
+        "not",
+        "dFdx",
+        "dFdy",
+        "fwidth",
+        "texture2D",
+        "texture2DProj",
+        "texture2DLod",
+        "texture2DProjLod",
+        "textureCube",
+        "textureCubeLod",
+    )
+}
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The body of the call `c` (builtins.rs), built here: its value. Where
+    /// its expression starts is the value's first instruction (a
+    /// statement of its own, smoothstep's, goes before the caller's).
+    pub(super) fn call(&mut self, c: Call) -> Result<DefId, PassError> {
+        let mark = self.mark(self.b.cursor);
+        let mut site = CallSite { t: self, c, mark };
+        let v = builtins::build(&mut site, c.body, c.width)?;
+        let mark = site.mark;
+        if v.width != c.width {
+            return Err(shape("a built-in's body of another width than its result"));
+        }
+        let def = if v.src.swizzle[..usize::from(v.width)].iter().enumerate().all(|(i, &l)| l as usize == i)
+            && self.b.sh.def(v.src.def).comps == v.width
+        {
+            v.src.def
+        } else {
+            self.swizzle(v.src, v.width)?
+        };
+        self.first[c.r as usize] = self.made_since(mark);
+        Ok(def)
+    }
+
+    /// The values of the argument expression at `v` made again, in their
+    /// order (GLSL reads a copy of the argument where the body reads the
+    /// parameter, opt_function_inlining.cpp:229-247): each value of it
+    /// through [`Tx::instr`], a call inside it with its own body.
+    fn remake(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let mut tree = [0u32; 64];
+        let mut n = 0;
+        let mut stack = [v; 64];
+        let mut sp = 1;
+        while sp > 0 {
+            sp -= 1;
+            let w = stack[sp];
+            if matches!(m.def(w), Some(Op::ConstF32(_))) || tree[..n].contains(&w.0) {
+                continue;
+            }
+            if n == tree.len() {
+                return Err(shape("a built-in's argument of more than 64 values"));
+            }
+            tree[n] = w.0;
+            n += 1;
+            if self.calls.iter().any(|c| c.r == w.0) {
+                continue;
+            }
+            if let Some(&Op::Alu(a, srcs)) = m.def(w) {
+                for x in &srcs[..a.arity()] {
+                    if sp == stack.len() {
+                        return Err(shape("a built-in's argument of more than 64 values"));
+                    }
+                    stack[sp] = x.val;
+                    sp += 1;
+                }
+            }
+        }
+        tree[..n].sort_unstable();
+        for &w in &tree[..n] {
+            let i = w as usize;
+            let was = self.chain[i];
+            self.chain[i] = Chain::No;
+            self.vals[i] = Val::NONE;
+            self.first[i] = InstrId::NONE;
+            let r = self.instr(ValueId(w));
+            self.chain[i] = was;
+            r?;
+        }
+        Ok(())
+    }
+}
+
+/// A call's body being built ([`Tx::call`]): builtins.rs reads the
+/// parameters, makes the constants and operations, through it.
+struct CallSite<'t, 'm, 's, 'r, 'a> {
+    t: &'t mut Tx<'m, 's, 'r, 'a>,
+    c: Call,
+    /// The instruction before the call's expression ([`Site::expression`]).
+    mark: InstrId,
+}
+
+impl Site for CallSite<'_, '_, '_, '_, '_> {
+    fn param(&mut self, k: usize) -> Result<builtins::Val, PassError> {
+        let t = &mut *self.t;
+        let a = *t.m.origin_args_of(self.c.args).get(k).ok_or(shape("a built-in's argument"))?;
+        let width = self.c.widths[k];
+        if !matches!(t.m.def(a.val), Some(Op::ConstF32(_))) {
+            t.remake(a.val)?;
+        }
+        Ok(builtins::Val { src: t.src(a, width)?, width })
+    }
+
+    fn imm(&mut self, x: f32) -> Result<builtins::Val, PassError> {
+        let t = &mut *self.t;
+        let var = t.const_temp(BaseType::Float, &[u64::from(x.to_bits())])?;
+        let d = t.b.deref_var(var)?;
+        Ok(builtins::Val { src: AluSrc::from(t.load_deref(d, 1)?), width: 1 })
+    }
+
+    fn alu(&mut self, op: NirOp, ctrl: u8, comps: u8, srcs: &[AluSrc]) -> Result<DefId, PassError> {
+        let b = &mut self.t.b;
+        b.fp_math_ctrl = ctrl;
+        let out = b.alu_comps(op, comps, srcs);
+        b.fp_math_ctrl = fp::FAST_MATH;
+        Ok(out?)
+    }
+
+    fn swizzle(&mut self, v: builtins::Val, lanes: &[u8]) -> Result<builtins::Val, PassError> {
+        let mut swz = [0u8; 4];
+        for (x, &l) in swz.iter_mut().zip(lanes) {
+            *x = v.src.swizzle[usize::from(l)];
+        }
+        let n = lanes.len() as u8;
+        let def = self.t.swizzle(AluSrc::swz(v.src.def, &swz[..lanes.len()]), n)?;
+        Ok(builtins::Val { src: AluSrc::from(def), width: n })
+    }
+
+    fn temp(
+        &mut self,
+        comps: u8,
+        rhs: impl FnOnce(&mut Self) -> Result<builtins::Val, PassError>,
+    ) -> Result<VarId, PassError> {
+        /* before the caller's statement: after the previous one, as
+         * Tx::lhs places a left-hand side */
+        let at = self.t.statement_start();
+        let was = self.t.b.cursor;
+        self.t.b.cursor = at;
+        let var = self.t.temp("compiler_temp", comps, 0)?;
+        let deref = self.t.b.deref_var(var)?;
+        let v = rhs(self)?;
+        if v.width != comps {
+            return Err(shape("a built-in's temporary of another width than its value"));
+        }
+        let t = &mut *self.t;
+        let value = t.swizzle(v.src, comps)?;
+        t.store_deref(deref, value, comps, (1 << comps) - 1)?;
+        t.end_statement()?;
+        if was != at {
+            t.b.cursor = was;
+        }
+        Ok(var)
+    }
+
+    fn read(&mut self, var: VarId) -> Result<builtins::Val, PassError> {
+        let t = &mut *self.t;
+        let comps = t.b.sh.var(var).ty.vec;
+        let d = t.b.deref_var(var)?;
+        Ok(builtins::Val { src: AluSrc::from(t.load_deref(d, comps)?), width: comps })
+    }
+
+    fn expression(&mut self) {
+        self.mark = self.t.mark(self.t.b.cursor);
+    }
+}

@@ -1,0 +1,534 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! What GLSL IR does before glsl_to_nir and the IR does not keep, marked
+//! on the IR values before the walk: the operators the front end lowered
+//! ([`operators`]), the source's locals ([`named_locals`]), tree grafting
+//! ([`grafts`]), constructors ([`ctors`]), right-hand sides made at their
+//! store ([`defer_rhs`]) and saturates ([`saturates`]).
+
+/* the scope this code had in the one file: the parent's imports and items */
+use super::*;
+
+/// The operations the origin table says the front end lowered: the `fneg`
+/// of a subtraction and the `frcp` of a division, each read by that
+/// operation alone, are absorbed (their user reads their operand,
+/// [`through`]).
+pub(super) fn operators(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> Result<(), PassError> {
+    for (i, op) in m.instrs.iter().enumerate() {
+        let inner = match (m.origin_of(ValueId(i as u32)), *op) {
+            (Some(Origin::Sub), Op::Alu(AluOp::Fadd, s)) => (s[1], AluOp::Fneg),
+            (Some(Origin::Div { literal: None }), Op::Alu(AluOp::Fmul, s)) => (s[1], AluOp::Frcp),
+            (Some(Origin::Sub | Origin::Div { literal: None }), _) => {
+                return Err(shape("a subtraction or division of another form than the front end's"))
+            }
+            _ => continue,
+        };
+        let (s, want) = inner;
+        let k = s.val.0 as usize;
+        if !matches!(m.def(s.val), Some(&Op::Alu(a, _)) if a == want) || uses.get(k) != Some(&1) {
+            return Err(shape("a subtraction or division whose negation or reciprocal is shared"));
+        }
+        absorbed[k] = true;
+    }
+    Ok(())
+}
+
+/// The source `s`, which reads an absorbed `fneg` or `frcp` ([`operators`]),
+/// as a read of that operation's own operand.
+pub(super) fn through(m: &Module<'_>, s: Src) -> Src {
+    let Some(&Op::Alu(_, [x, ..])) = m.def(s.val) else { return s };
+    Src { val: x.val, swizzle: s.swizzle.map(|c| x.swizzle[c as usize & 3]) }
+}
+
+/// What GLSL does to a variable of the source that the IR does not keep,
+/// refused by name:
+///
+/// - A declaration's initializer that is a constant expression becomes the
+///   variable's constant initializer (ast_to_hir.cpp:4904), stored at the
+///   top of main by nir_lower_variable_initializers, beside the
+///   assignment ([`Tx::initializers`]); `x = 1.0;` is the assignment
+///   alone. The origin table tells the initializer (`Origin::Init`); a
+///   store of a constant it does not call one (an assignment, a global's
+///   initializer) is refused.
+/// - A local that is never read loses its assignments and its declaration
+///   (`do_dead_code_unlinked`, opt_dead_code.cpp:167, through
+///   `do_dead_code` :46); the IR keeps the stores.
+pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
+    for (l, d) in m.locals.iter().enumerate() {
+        if d.name.is_empty() {
+            continue;
+        }
+        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
+        let mut read = false;
+        for (i, op) in m.instrs.iter().enumerate() {
+            match *op {
+                Op::LoadLocal { local, .. } if local.0 as usize == l => read = true,
+                Op::StoreLocal { local, src, write_mask, .. }
+                    if local.0 as usize == l
+                        && write_mask & full == full
+                        && matches!(m.def(src.val), Some(Op::ConstF32(_)))
+                        && !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. })) =>
+                {
+                    return Err(shape(
+                        "a local stored whole with a constant other than its declaration's initializer (an \
+                         assignment, or a global's initializer: not built)",
+                    ));
+                }
+                _ => {}
+            }
+        }
+        if !read {
+            return Err(shape("a local never read (GLSL's dead code removes its assignments)"));
+        }
+    }
+    Ok(())
+}
+
+/// GLSL's `do_tree_grafting` (opt_tree_grafting.cpp), which runs before
+/// glsl_to_nir: a local written whole once and read once (:389-395) has
+/// its right-hand side moved to the read (:117-141) unless an assignment
+/// between them writes a variable that right-hand side reads (:154-186).
+/// Mark the store, the read and the values of the right-hand side, each of
+/// which must have no other reader (a GLSL right-hand side is a tree).
+///
+/// GLSL grafts after it inlined the built-ins (lower_builtins.cpp, then
+/// do_common_optimization): a read inside a built-in's argument counts
+/// once for each copy the body makes ([`reads_of`]), and a call's
+/// expansion and arguments are made inside the call, not marked.
+pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &[Call]) -> Result<(), PassError> {
+    let nodes = m.nodes_of(m.body);
+    let at = |id: usize| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 as usize == id));
+    for (l, d) in m.locals.iter().enumerate() {
+        let mut store = None;
+        let mut stores = 0;
+        let mut read = None;
+        let mut reads = 0;
+        for (i, op) in m.instrs.iter().enumerate() {
+            match *op {
+                Op::StoreLocal { local, write_mask, .. } if local.0 as usize == l => {
+                    stores += 1;
+                    if write_mask & ((1 << d.ty.comps) - 1) == (1 << d.ty.comps) - 1 {
+                        store = Some(i);
+                    }
+                }
+                Op::LoadLocal { local, .. } if local.0 as usize == l => {
+                    reads += reads_of(chain, calls, i);
+                    read = Some(i);
+                }
+                _ => {}
+            }
+        }
+        let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
+        if matches!(chain[r], Chain::Arg { .. }) {
+            return Err(shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)"));
+        }
+        let (Some(ps), Some(pr)) = (at(s), at(r)) else { continue };
+        if pr < ps {
+            continue;
+        }
+        let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
+        /* the right-hand side: the stored value and what it is made of,
+         * down to the reads; the locals it reads */
+        let mut tree = [ValueId(0); 64];
+        let mut n = 1;
+        tree[0] = src.val;
+        let mut k = 0;
+        while k < n {
+            let v = tree[k];
+            k += 1;
+            if let Some(&Op::Alu(a, srcs)) = m.def(v) {
+                for x in &srcs[..a.arity()] {
+                    if matches!(m.def(x.val), Some(Op::ConstF32(_))) || tree[..n].contains(&x.val) {
+                        continue;
+                    }
+                    if n == tree.len() {
+                        return Err(shape("a grafted right-hand side of more than 64 values"));
+                    }
+                    tree[n] = x.val;
+                    n += 1;
+                }
+            }
+        }
+        let killed = nodes[ps + 1..pr].iter().any(|node| {
+            let Node::Instr(id) = *node else { return false };
+            let Some(&Op::StoreLocal { local, .. }) = m.instr(id) else { return false };
+            tree[..n].iter().any(|&v| matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local))
+        });
+        if killed {
+            continue;
+        }
+        for &v in &tree[..n] {
+            let i = v.0 as usize;
+            if matches!(m.def(v), Some(Op::ConstF32(_))) || matches!(chain[i], Chain::Step | Chain::Arg { .. }) {
+                continue;
+            }
+            if uses[i] != 1 || chain[i] != Chain::No {
+                return Err(shape("a grafted right-hand side with a shared value or a matrix product"));
+            }
+            chain[i] = Chain::Graft(r as u32);
+        }
+        if chain[r] != Chain::No {
+            return Err(shape("a grafted local read by a matrix product"));
+        }
+        chain[s] = Chain::GraftStore;
+        chain[r] = Chain::GraftRead(s as u32);
+    }
+    Ok(())
+}
+
+/// How many times GLSL reads the value `i`: once, or, inside a built-in's
+/// argument, once for each copy of it the body makes (builtins.rs
+/// [`builtins::reads`]), of each copy of that call.
+fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
+    let mut n = 1u32;
+    let mut v = i;
+    while let Chain::Arg { call, k } = chain[v] {
+        let Some(c) = calls.iter().find(|c| c.r == call) else { break };
+        n *= u32::from(builtins::reads(c.body, usize::from(k)));
+        v = call as usize;
+    }
+    n
+}
+
+/// The constructors with a constant argument and another one: the stores
+/// to a compiler temporary (a local with no name; lower.rs builds a
+/// constructor as one masked store per argument and a read) before its
+/// first read.
+pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
+    for (l, d) in m.locals.iter().enumerate() {
+        if !d.name.is_empty() {
+            continue;
+        }
+        let (mut first, mut consts, mut others) = (None, 0, 0);
+        for (i, op) in m.instrs.iter().enumerate() {
+            match *op {
+                Op::LoadLocal { local, .. } if local.0 as usize == l => break,
+                Op::StoreLocal { local, src, index: None, .. } if local.0 as usize == l => {
+                    first.get_or_insert(i);
+                    if matches!(m.def(src.val), Some(Op::ConstF32(_))) {
+                        consts += 1;
+                    } else {
+                        others += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(first) = first else { continue };
+        if consts == 0 || others == 0 || chain[first] != Chain::No {
+            continue;
+        }
+        for (i, op) in m.instrs.iter().enumerate() {
+            match *op {
+                Op::LoadLocal { local, .. } if local.0 as usize == l => break,
+                Op::StoreLocal { local, src, index: None, .. }
+                    if local.0 as usize == l && matches!(m.def(src.val), Some(Op::ConstF32(_))) =>
+                {
+                    chain[i] = Chain::CtorConst;
+                }
+                _ => {}
+            }
+        }
+        chain[first] = Chain::CtorFirst(l as u32);
+    }
+}
+
+/// GLSL IR evaluates an assignment's right-hand side, a tree, inside the
+/// assignment; the front end computes a constructor's arguments first and
+/// stores them after (lower.rs `constructor`), so an argument can
+/// come ahead of an earlier argument's store. The right-hand side of a
+/// store (its value and what that is made of, each read by it alone) that
+/// starts ahead of the previous store is made at its store, in its order,
+/// the grafted locals' reads in it with it ([`Chain::DeferGraft`]): GLSL
+/// grafts a local's right-hand side into the argument, which is evaluated
+/// at its store (`float s = a.x + a.y; float r = a.z * a.w; vec4(s, r,
+/// ..)` computes `a.z * a.w` after the store of `s`). A local read in the
+/// moved tree that a store in between writes is refused.
+///
+/// A matrix product in a right-hand side is flattened into its own
+/// assignment right before the statement (`do_expression_flattening`,
+/// lower_mat_op_to_vec.cpp:96, ir_expression_flattening.cpp:62-79), so
+/// after the assignments the IR puts between the product and its store (a
+/// constructor's): the store is its holder, and a store that holds one has
+/// its whole right-hand side made at it. The flattening visitor handles an
+/// expression's operands when it leaves the expression, in operand order
+/// (ir_rvalue_visitor.cpp `visit_leave`), so the products of one statement
+/// are flattened in the order of (their parent's place in the tree, their
+/// operand), the parent being the operation that reads the product or the
+/// assignment. A product's vector that is not a variable's read is made in
+/// the product's own `mat_op_to_vec` assignment ([`Chain::DeferVec`]).
+pub(super) fn defer_rhs(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &mut [Chain],
+    holder: &mut [(u32, u32)],
+) -> Result<(), PassError> {
+    let nodes = m.nodes_of(m.body);
+    let at = |id: u32| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 == id)).unwrap_or(usize::MAX);
+    let own = |chain: &[Chain], v: ValueId| {
+        uses.get(v.0 as usize) == Some(&1)
+            && chain[v.0 as usize] == Chain::No
+            && matches!(
+                m.def(v),
+                Some(Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+            )
+    };
+    let root = |chain: &[Chain], v: ValueId| {
+        uses.get(v.0 as usize) == Some(&1) && matches!(chain[v.0 as usize], Chain::Root(_))
+    };
+    let mut prev = None;
+    for (p, node) in nodes.iter().enumerate() {
+        let Node::Instr(id) = *node else { continue };
+        let src = match m.instrs.get(id.0 as usize) {
+            Some(&Op::StoreLocal { src, index: None, .. }) | Some(&Op::StoreOutput { src, .. }) => src,
+            _ => continue,
+        };
+        if matches!(chain[id.0 as usize], Chain::GraftStore | Chain::CtorConst) {
+            continue;
+        }
+        let mut tree = [ValueId(0); 64];
+        let mut n = 0;
+        let mut roots = 0;
+        /* the grafted locals' reads in it ([`Chain::GraftRead`]), which
+         * stand for their right-hand sides */
+        let mut reads = [ValueId(0); 64];
+        let mut nr = 0;
+        let graft_read = |chain: &[Chain], v: ValueId| matches!(chain[v.0 as usize], Chain::GraftRead(_));
+        if graft_read(chain, src.val) {
+            reads[0] = src.val;
+            nr = 1;
+        }
+        if own(chain, src.val) {
+            tree[0] = src.val;
+            n = 1;
+        } else if root(chain, src.val) {
+            holder[src.val.0 as usize] = (id.0, id.0 << 2);
+            roots += 1;
+        }
+        let mut k = 0;
+        while k < n {
+            if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
+                for (o, x) in srcs[..a.arity()].iter().enumerate() {
+                    if graft_read(chain, x.val) && !reads[..nr].contains(&x.val) {
+                        if nr == reads.len() {
+                            return Err(shape("a right-hand side of more than 64 grafted locals"));
+                        }
+                        reads[nr] = x.val;
+                        nr += 1;
+                    }
+                    if root(chain, x.val) && holder[x.val.0 as usize].0 == NO_HOLDER {
+                        holder[x.val.0 as usize] = (id.0, tree[k].0 << 2 | o as u32);
+                        roots += 1;
+                    } else if own(chain, x.val) && !tree[..n].contains(&x.val) {
+                        if n == tree.len() {
+                            return Err(shape("a right-hand side of more than 64 values"));
+                        }
+                        tree[n] = x.val;
+                        n += 1;
+                    }
+                }
+            }
+            k += 1;
+        }
+        let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
+        if ahead || roots > 0 {
+            /* a local the moved tree reads (a grafted right-hand side's
+             * included) that a store between the read and this store
+             * writes: GLSL reads it after that store, where the IR has
+             * the older value, and does not graft a right-hand side
+             * across it (`float x = t.x; vec4(x, (t = u).y, ..)`) */
+            let stored_between = |v: ValueId| {
+                let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return false };
+                let between = nodes.get(at(v.0).saturating_add(1)..p).unwrap_or(&[]);
+                between.iter().any(|node| {
+                    matches!(*node, Node::Instr(x) if matches!(m.instr(x), Some(&Op::StoreLocal { local: l, .. }) if l == local))
+                })
+            };
+            let graft_stored = reads[..nr]
+                .iter()
+                .any(|&r| (0..chain.len()).any(|k| chain[k] == Chain::Graft(r.0) && stored_between(ValueId(k as u32))));
+            if graft_stored || tree[..n].iter().any(|&v| stored_between(v)) {
+                return Err(shape(
+                    "a right-hand side the IR computes ahead of a store to a local it reads (GLSL reads the \
+                     local after that store and grafts nothing across it)",
+                ));
+            }
+            for v in &tree[..n] {
+                chain[v.0 as usize] = Chain::Defer(id.0);
+            }
+            for r in &reads[..nr] {
+                let Chain::GraftRead(graft) = chain[r.0 as usize] else { continue };
+                chain[r.0 as usize] = Chain::DeferGraft { graft, store: id.0 };
+            }
+        }
+        prev = Some(p);
+    }
+    /* each product's vector, when it is not read again per term */
+    for r in 0..chain.len() {
+        if !matches!(chain[r], Chain::Root(_)) {
+            continue;
+        }
+        if holder[r].0 == NO_HOLDER {
+            return Err(shape("a matrix product outside an assignment's tree (a shared or grafted value)"));
+        }
+        let Some(&Op::Alu(_, [_, v, _])) = m.def(ValueId(r as u32)) else { continue };
+        /* read by the product's terms alone (mat_vec_chains) */
+        if chain[v.val.0 as usize] != Chain::No || !matches!(m.def(v.val), Some(Op::Alu(..))) {
+            continue;
+        }
+        let mut tree = [ValueId(0); 64];
+        tree[0] = v.val;
+        let mut n = 1;
+        let mut k = 0;
+        while k < n {
+            if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
+                for x in &srcs[..a.arity()] {
+                    if own(chain, x.val) && !tree[..n].contains(&x.val) {
+                        if n == tree.len() {
+                            return Err(shape("a right-hand side of more than 64 values"));
+                        }
+                        tree[n] = x.val;
+                        n += 1;
+                    }
+                }
+            }
+            k += 1;
+        }
+        for v in &tree[..n] {
+            chain[v.0 as usize] = Chain::DeferVec(r as u32);
+        }
+    }
+    Ok(())
+}
+
+/// [`saturates`]'s refusal of the four rules not built.
+const SAT_OF_MIN_OR_MAX: &str =
+    "a min of a max with constants that GLSL's opt_algebraic makes sat(min(x, b)) or sat(max(x, b)) (not built yet)";
+/// [`saturates`]'s refusal of constants no rule takes.
+const NO_SAT_RULE: &str =
+    "a min of a max with constants no saturate rule takes (GLSL's do_minmax_prune may drop an operand; not modelled)";
+
+/// GLSL's opt_algebraic makes a min of a max with constants a saturate
+/// (opt_algebraic.cpp:286-356, in `do_common_optimization`,
+/// glsl_parser_extras.cpp:2602-2605): for `min(max(x, y), c)` or
+/// `max(min(x, y), c)`, either operand order, `c` a constant (`op_const`,
+/// :259-261) and `y` a literal (`as_constant`, :303-316), the first of its
+/// rules that holds, `x` and `y` taken in the inner operation's operand
+/// order. Ported: `min(max(x, 0.0), 1.0)` and `max(min(x, 1.0), 0.0)` are
+/// `sat(x)` (:319-329; `is_zero` and `is_one` of every lane, ir.cpp
+/// :1545-1621), [`Sat`]; the other four rules (`sat(min(x, b))`,
+/// `sat(max(x, b))`, :331-353) and the constants no rule takes are refused,
+/// and so are the shapes where the IR does not say what GLSL sees:
+///
+/// - an assignment to an invariant variable is skipped (:79-90), and
+///   `propagate_invariance` (glsl_parser_extras.cpp:2597, :2612) makes the
+///   variables an invariant one reads invariant: a stage with an invariant
+///   output is outside the class ([`scope::owns`]);
+/// - `do_minmax_prune` runs first (:2603) and drops an operand of a tree
+///   of mins and maxes whose constant ranges say it is redundant
+///   (opt_minmax.cpp:356-487). For `min(max(x, 0.0), 1.0)` alone the
+///   ranges `[0, inf)` and `[1, 1]` overlap and nothing is dropped; an `x`
+///   that is a min or max itself, or a min or max reading the result,
+///   joins the tree and is refused;
+/// - the inner operation read through a swizzle (no `ir_expression` then,
+///   :261, :295-298), by another reader, or through a grafted local
+///   (grafted before the rule runs, :2602).
+pub(super) fn saturates(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &[Chain],
+    calls: &[Call],
+    sat: &mut [Sat],
+) -> Result<(), PassError> {
+    let literal = |x: Src| matches!(m.def(x.val), Some(Op::ConstF32(_)));
+    for i in 0..m.instrs.len() {
+        let v = ValueId(i as u32);
+        let Op::Alu(a @ (AluOp::Fmin | AluOp::Fmax), s) = m.instrs[i] else { continue };
+        /* a built-in's expansion, or a call whose body is built
+         * (builtins.rs: clamp's saturate is its own) */
+        if chain[i] == Chain::Step || calls.iter().any(|c| c.r == v.0) {
+            continue;
+        }
+        let w = usize::from(width(m, v).clamp(1, 4));
+        /* whether every lane literal `x` gives over the operation's lanes
+         * holds `f`; false for no literal */
+        let every = |x: Src, f: &dyn Fn(f32) -> bool| match m.def(x.val) {
+            Some(&Op::ConstF32(b)) => x.swizzle[..w].iter().all(|&c| f(f32::from_bits(b[c as usize & 3]))),
+            _ => false,
+        };
+        let cond = if a == AluOp::Fmin { AluOp::Fmax } else { AluOp::Fmin };
+        for op in 0..2 {
+            let (inner, c) = (s[op], s[1 - op]);
+            if !literal(c) {
+                continue;
+            }
+            /* a local GLSL grafts first (`float t = max(x, 0.0); min(t,
+             * 1.0)`): its right-hand side is made at the read */
+            if let Chain::GraftRead(st) = chain[inner.val.0 as usize] {
+                if let Some(&Op::StoreLocal { src, .. }) = m.instr(IrInstr(st)) {
+                    if matches!(m.def(src.val), Some(&Op::Alu(o, t)) if o == cond && (literal(t[0]) || literal(t[1]))) {
+                        return Err(shape(
+                            "a min of a max with constants through a grafted local (GLSL's opt_algebraic may make it \
+                             a saturate)",
+                        ));
+                    }
+                }
+            }
+            let Some(&Op::Alu(o, t)) = m.def(inner.val) else { continue };
+            if o != cond || !(literal(t[0]) || literal(t[1])) {
+                continue;
+            }
+            /* the first rule that holds (:316-353), x = t[k], y = t[1 - k]:
+             * Some(x) for sat(x), None for a sat(min) or sat(max) */
+            let mut rule = None;
+            for k in 0..2 {
+                let (x, y) = (t[k], t[1 - k]);
+                if !literal(y) {
+                    continue;
+                }
+                let (zero, one) = (|l: f32| l == 0.0, |l: f32| l == 1.0);
+                let (sat_x, sat_op) = if a == AluOp::Fmin {
+                    (
+                        every(y, &zero) && every(c, &one),
+                        (every(y, &zero) && every(c, &|l| l < 1.0)) || (every(y, &|l| l > 0.0) && every(c, &one)),
+                    )
+                } else {
+                    (
+                        every(y, &one) && every(c, &zero),
+                        (every(y, &|l| l < 1.0) && every(c, &zero)) || (every(y, &one) && every(c, &|l| l > 0.0)),
+                    )
+                };
+                if sat_x || sat_op {
+                    rule = Some(sat_x.then_some(x));
+                    break;
+                }
+            }
+            let x = match rule {
+                Some(Some(x)) => x,
+                Some(None) => return Err(shape(SAT_OF_MIN_OR_MAX)),
+                None => return Err(shape(NO_SAT_RULE)),
+            };
+            let j = inner.val.0 as usize;
+            let identity = inner.swizzle[..w].iter().enumerate().all(|(l, &c)| usize::from(c) == l);
+            if !identity || usize::from(width(m, inner.val).clamp(1, 4)) != w || uses[j] != 1 || chain[j] != chain[i] {
+                return Err(shape("a min of a max with constants whose inner value is swizzled or shared"));
+            }
+            let read_by_minmax = m.instrs.iter().any(|op| {
+                let mut r = false;
+                if matches!(op, Op::Alu(AluOp::Fmin | AluOp::Fmax, _)) {
+                    op.for_each_src(|y| r |= y.val == v);
+                }
+                r
+            });
+            if read_by_minmax || matches!(m.def(x.val), Some(Op::Alu(AluOp::Fmin | AluOp::Fmax, _))) {
+                return Err(shape(
+                    "a saturate in a longer tree of mins and maxes (GLSL's do_minmax_prune runs first; not modelled)",
+                ));
+            }
+            sat[j] = Sat::Inner;
+            sat[i] = Sat::Root(x);
+            break;
+        }
+    }
+    Ok(())
+}
