@@ -105,24 +105,36 @@ fn width(m: &Module<'_>, v: ValueId) -> usize {
 }
 
 /// The local's `const` initializer: the store recorded
-/// `Origin::Init { konst: true }`.
+/// `Origin::Init { konst: true }`, or a `const` global's
+/// (`Origin::GlobalInit { konst: true }`).
 fn const_init(m: &Module<'_>, local: u32) -> Option<Src> {
     (0..m.instrs.len()).find_map(|i| match (m.instrs[i], m.origin_of(ValueId(i as u32))) {
-        (Op::StoreLocal { local: l, index: None, src, .. }, Some(Origin::Init { konst: true })) if l.0 == local => {
-            Some(src)
-        }
+        (
+            Op::StoreLocal { local: l, index: None, src, .. },
+            Some(Origin::Init { konst: true } | Origin::GlobalInit { konst: true }),
+        ) if l.0 == local => Some(src),
         _ => None,
     })
 }
 
-/// [`K`] of every value of `m`, in value order (an operand comes before
-/// its reader).
+/// [`K`] of every value of `m`: in value order, again while a value read
+/// one made after it.
 pub(super) fn evaluate<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut [K], PassError> {
     let k = arena.alloc_filled(m.instrs.len(), K::No).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
-    for i in 0..m.instrs.len() {
-        k[i] = value(m, k, ValueId(i as u32));
+    /* GLSL's passes (`glsl::passes_nir`'s rebalance and reassociation)
+     * can make a value read one made after it: again until nothing
+     * changes, each round computing at least one more value */
+    loop {
+        let mut changed = false;
+        for i in 0..m.instrs.len() {
+            let x = value(m, k, ValueId(i as u32));
+            changed |= x != k[i];
+            k[i] = x;
+        }
+        if !changed {
+            return Ok(k);
+        }
     }
-    Ok(k)
 }
 
 /// The lanes of the source `s` (through its swizzle) where it is a
@@ -208,7 +220,16 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
             _ => K::No,
         },
         Some(&Op::Alu(a, s)) => {
-            let origin = m.origin_of(v).unwrap_or(Origin::Plain);
+            let origin = match m.origin_of(v).unwrap_or(Origin::Plain) {
+                /* a constructor's argument is its own operation
+                 * (from_ir/statements.rs); one whose origin was lost is not
+                 * evaluated */
+                Origin::CtorArg { lost: false } => Origin::Plain,
+                Origin::CtorArg { lost: true } => {
+                    return K::Refused("a constructor's argument whose own origin the table lost (a division)")
+                }
+                o => o,
+            };
             match origin {
                 /* a step of a built-in's expansion: no GLSL value */
                 Origin::Step => return K::No,
@@ -544,6 +565,13 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
                     to[src.val.0 as usize] = Some(b);
                 }
             }
+            /* a constructor of one argument the IR keeps as the argument
+             * or a swizzle of it (:2442-2453; from_ir/statements.rs) */
+            (_, Some(Origin::CtorArg { .. })) => {
+                to[i] = Some(
+                    k[i].needed()?.ok_or(shape("a constructor's argument GLSL evaluates that is no constant here"))?,
+                );
+            }
             /* a constructor of one value of another type, a conversion
              * (ast_function.cpp:2421-2445): evaluated when its operand is
              * a constant expression (from_ir/int_bool.rs) */
@@ -557,7 +585,10 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
              * the whole right-hand side is the constant, its swizzle
              * included (`rhs = constant_value`, :4870), so the store reads
              * the swizzled lanes in order ([`initializer_lanes`]) */
-            (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true })) if !is_literal(src.val) => {
+            /* and any global's (ES, :4793-4796; statements.rs) */
+            (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true } | Origin::GlobalInit { .. }))
+                if !is_literal(src.val) =>
+            {
                 let b = k[src.val.0 as usize]
                     .needed()?
                     .ok_or(shape("a const variable whose initializer is no constant expression here"))?;
@@ -570,7 +601,9 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
     let origin = arena.alloc_copy(m.origin).map_err(oom)?;
     /* a const initializer's store reads its folded value in order */
     for (i, op) in instrs.iter_mut().enumerate() {
-        if let (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true })) = (op, m.origin_of(ValueId(i as u32))) {
+        if let (Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true } | Origin::GlobalInit { .. })) =
+            (op, m.origin_of(ValueId(i as u32)))
+        {
             if !is_literal(src.val) {
                 src.swizzle = [0, 1, 2, 3];
             }
@@ -810,9 +843,49 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     };
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
     let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
+    /* a literal operand in the chain of `a` from `v` down */
+    let chain_literal = |a: AluOp, v: ValueId| {
+        let mut stack = [ValueId(0); 64];
+        stack[0] = v;
+        let mut sp = 1;
+        while sp > 0 {
+            sp -= 1;
+            let Some((b, t)) = tree(stack[sp]) else { continue };
+            if b != a {
+                continue;
+            }
+            for x in &t[..2] {
+                if literal(x.val) {
+                    return true;
+                }
+                if sp < stack.len() {
+                    stack[sp] = x.val;
+                    sp += 1;
+                }
+            }
+        }
+        false
+    };
     for i in 0..m.instrs.len() {
         let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
         let c = [konst(s[0].val), konst(s[1].val)];
+        /* the other way: GLSL sees both operands constant and moves
+         * nothing, where glsl::passes_nir sees a literal and a tree of the
+         * same operation with a literal in it, which it moves
+         * (`(c1 * k) * c2`, `k` a `const` variable's read) */
+        if c == [true, true] {
+            for at in 0..2 {
+                let other = s[1 - at].val;
+                if !literal(s[at].val) || literal(other) || !chain_literal(a, other) {
+                    continue;
+                }
+                return Err(shape(
+                    "a literal times or plus a constant expression of the same operation with a literal in it \
+                     (GLSL's reassociate_constant moves nothing of constants; glsl::passes_nir moves the literal)",
+                ));
+            }
+            continue;
+        }
         let at = match c {
             [true, false] => 0,
             [false, true] => 1,

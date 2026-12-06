@@ -76,6 +76,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(Origin::Column { .. }) = m.origin_of(v) {
             return self.matrix_store(v);
         }
+        /* a global's initializer (statements.rs) */
+        if let Some(Origin::GlobalInit { .. }) = m.origin_of(v) {
+            return self.global_init(v);
+        }
         if matches!(op, Op::StoreOutput { .. }) && self.chain[i] == Chain::Inner {
             return Ok(());
         }
@@ -145,6 +149,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 let mut val = self.load(op)?;
                 val.def = self.narrow_read(v, val.def)?;
+                /* a mediump read alone in a constructor (statements.rs) */
+                if super::statements::lone_ctor_read(m, v) {
+                    val.def = self.b.alu(NirOp::F2fmp, &[AluSrc::from(val.def)])?;
+                }
                 self.vals[i] = val;
                 /* `v[k]`, GLSL's vector_extract (locals.rs) */
                 if m.origin_of(v) == Some(Origin::Element) {

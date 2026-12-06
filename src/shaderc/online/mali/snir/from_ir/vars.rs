@@ -177,20 +177,51 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.store_deref(deref, value, comps, (1 << comps) - 1)?;
                 continue;
             }
-            let c = self.consts[e as usize];
-            let deref = self.b.deref_var(c.var)?;
-            /* ES 2's int and float are both 32-bit, a bool 1-bit, a
-             * lowered tree's float 16-bit (precision.rs) */
-            let bits = self.var_bits(c.var);
-            let value = self.b.load_const(bits, &c.values[..c.n as usize])?;
-            self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
+            /* main's own `const_temp`s here; the global instructions'
+             * after the globals' constant initializers (statements.rs) */
+            if (e as usize) < self.wrapper_consts {
+                consts += 1;
+                continue;
+            }
+            self.const_initializer(e)?;
             consts += 1;
         }
         if consts != self.consts.len() {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
+        /* the globals' constant initializers, then the global
+         * instructions' `const_temp`s (statements.rs) */
+        for &(l, b) in self.globals {
+            let var = self.local_var(l as usize)?;
+            let comps = self.b.sh.var(var).ty.vec;
+            let deref = self.b.deref_var(var)?;
+            /* a 16-bit global's is its fp16 value (precision.rs) */
+            let mut values = b.map(u64::from);
+            let bits = self.var_bits(var);
+            if bits == 16 {
+                Self::half_constant(&mut values[..comps as usize]);
+            }
+            let value = self.b.load_const(bits, &values[..comps as usize])?;
+            self.store_deref(deref, value, comps, (1 << comps) - 1)?;
+        }
+        for &e in order.as_slice() {
+            if e & LOCAL == 0 && (e as usize) < self.wrapper_consts {
+                self.const_initializer(e)?;
+            }
+        }
         /* the global matrices of constants (mat_ctor.rs) */
         self.global_matrix_initializers()
+    }
+
+    /// The initializer of the `const_temp` `k` of [`Tx::consts`].
+    fn const_initializer(&mut self, k: u32) -> Result<(), PassError> {
+        let c = self.consts[k as usize];
+        let deref = self.b.deref_var(c.var)?;
+        /* ES 2's int and float are both 32-bit, a bool 1-bit, a lowered
+         * tree's float 16-bit (precision.rs) */
+        let bits = self.var_bits(c.var);
+        let value = self.b.load_const(bits, &c.values[..c.n as usize])?;
+        self.store_deref(deref, value, c.n, (1 << c.n) - 1)
     }
 
     /// A read of a variable: `deref_var` (and the derefs of a column or an

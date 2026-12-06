@@ -932,6 +932,15 @@ pub enum Origin {
     /// before NIR), and a `const` variable's is the folded constant itself
     /// (:4841-4873). Recorded for a local declared in a function body only.
     Init { konst: bool },
+    /// This `StoreLocal` is the initializer of a global's declaration (a
+    /// variable declared outside `main`, [`Module::global_locals`]);
+    /// `konst`: the global is `const`. In ES, ast_to_hir folds a global's
+    /// initializer, which must be a constant expression, and assigns the
+    /// constant (Mesa 26.2.1 ast_to_hir.cpp:4793-4873); the variable's
+    /// constant initializer is the same constant (:4904), and a `const`
+    /// global's constant value too (:4870), which GLSL reads where it
+    /// folds. The IR stores the initializer's operations.
+    GlobalInit { konst: bool },
     /// This `StoreLocal` or `StoreOutput` writes column `col` of an
     /// assignment to a whole matrix variable (`m = e`, `m += e`, the
     /// initializer of `mat3 m = e`). GLSL keeps it as one `ir_assignment`
@@ -995,6 +1004,15 @@ pub enum Origin {
     /// the IR stores slot by slot; `rhs` is the form the source gave its
     /// right-hand side.
     Whole { slot: u8, rhs: MatRhs },
+    /// This value is the argument of a constructor of one argument that
+    /// the IR keeps as the argument itself or a swizzle of it (`float(x)`,
+    /// `vec3(v4)`, `vec4(s)`; lower.rs `convert`), and the argument is a
+    /// constant expression that is no literal (`float(k)`, `k` a `const`).
+    /// GLSL evaluates such a constructor to a constant (Mesa 26.2.1
+    /// ast_function.cpp:2442-2453). `lost`: the value had an origin of its
+    /// own the table no longer holds (`Div`, `MatVec`), so a reader that
+    /// evaluates it refuses it.
+    CtorArg { lost: bool },
 }
 
 /// One entry of [`Module::aggregates`]: the GLSL type of a local of
@@ -1063,6 +1081,13 @@ pub enum Splat {
     /// Read in two of these forms, or through a swizzle of a swizzle: the
     /// reader cannot tell which read is which.
     Mixed,
+    /// Read through a swizzle of a value the source already swizzled or
+    /// narrowed (`v.wzyx.x`, `ivec4(a, b, c, d).tq.x`, `v4.xyz.x`): GLSL
+    /// has an `ir_swizzle` of an `ir_swizzle`, which glsl_to_nir makes two
+    /// `mov`s (glsl_to_nir.cpp:2623-2628); the IR composes them into one
+    /// swizzle. Recorded whatever the lanes read, and it absorbs any other
+    /// form a value is also read in.
+    Chain,
 }
 
 /// What Mesa 26.2.1's GLSL IR has left of one varying when the link starts
