@@ -209,6 +209,30 @@ pub(super) fn grafts(
         if pr < ps {
             continue;
         }
+        /* a call's lowered `<name>_retval` (user_calls.rs names it
+         * `retval`): GLSL reads it inside the tree of its statement, which
+         * it evaluates after every call of the statement (ast_to_hir makes
+         * each call a statement of its own first); the IR reads it at the
+         * call's end and computes the tree as the calls come. Its place is
+         * the root's, up the readers of one reader */
+        let pr = if d.name == "retval" && roles.get(l) == Some(&super::user_calls::Role::None) {
+            let mut x = r;
+            for _ in 0..m.instrs.len() {
+                let up = (x + 1..m.instrs.len()).find(|&y| {
+                    let mut reads = false;
+                    m.instrs[y].for_each_src(|v| reads |= v.val.0 as usize == x);
+                    reads
+                });
+                let Some(y) = up else { break };
+                x = y;
+                if !matches!(m.instrs[y], Op::Alu(..)) || uses.get(y) != Some(&1) {
+                    break;
+                }
+            }
+            at(x).map_or(pr, |p| p.max(pr))
+        } else {
+            pr
+        };
         let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
         /* the right-hand side: the stored value and what it is made of,
          * down to the reads; the locals it reads */

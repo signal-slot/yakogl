@@ -2414,7 +2414,7 @@ fn glsl_const_folds_the_inverse_trigonometric_calls_with_glibc_s_bits() {
     let got = store::with_scratch(|s| {
         let l = codegen::lower_source_nir(SHC_STAGE_VERTEX, src.as_bytes(), &[], s).expect("the front end takes it");
         let m = &l.module;
-        let folded = super::glsl_const::fold(m, s).expect("folded").expect("something to fold");
+        let folded = super::glsl_const::fold(m, &[], &[], s).expect("folded").expect("something to fold");
         (0..m.instrs.len())
             .filter(|&i| {
                 matches!(m.origin_of(crate::shaderc::online::ir::ValueId(i as u32)), Some(Origin::Builtin { .. }))

@@ -585,7 +585,12 @@ fn constant_call(name: &str) -> &'static str {
 /// `ConstF32` of its value (its origin `Plain`), and every value only it
 /// read is a dead `ConstF32` (made by no reader). `None`: nothing to fold.
 /// A value GLSL evaluates that is not computed here is refused by name.
-pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Module<'a>>, PassError> {
+pub(super) fn fold<'a>(
+    m: &Module<'a>,
+    roles: &[super::from_ir::Role],
+    bodies: &[super::from_ir::CallBody],
+    arena: &Arena<'a>,
+) -> Result<Option<Module<'a>>, PassError> {
     let n = m.instrs.len();
     let oom = |_| PassError::Mali(MaliError::OutOfScratch);
     let k = evaluate(m, arena)?;
@@ -609,6 +614,19 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
                             to[a.val.0 as usize] = Some(b);
                         }
                     }
+                }
+            }
+            /* a call's argument that is a constant expression is its
+             * constant (`process_parameters`, ast_function.cpp:60-64):
+             * the store of glsl_to_nir's `param` ahead of the body, not an
+             * assignment of the body to it (from_ir/user_calls.rs) */
+            (Op::StoreLocal { local, index: None, src, .. }, _)
+                if roles.get(local.0 as usize) == Some(&super::from_ir::Role::Param)
+                    && !is_literal(src.val)
+                    && !bodies.iter().any(|b| (b.body..b.tail).contains(&(i as u32))) =>
+            {
+                if let Some(b) = k[src.val.0 as usize].needed()? {
+                    to[src.val.0 as usize] = Some(b);
                 }
             }
             /* a constructor's argument (a compiler temporary's store,

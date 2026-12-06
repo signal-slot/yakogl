@@ -88,7 +88,7 @@ use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as Ir
 
 /// What a local of the expanded module is to a call ([`expand`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Role {
+pub(in super::super) enum Role {
     /// The source's variable or the front end's temporary.
     None,
     /// glsl_to_nir's `param`: NIR's variable, never a GLSL one, so no GLSL
@@ -116,7 +116,7 @@ impl Role {
 /// The parameters' stores come right before `body`; `return_tmp`'s store
 /// (of a function with a value) is the body's last value.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Body {
+pub(in super::super) struct Body {
     pub body: u32,
     pub tail: u32,
     /// `nir_lower_returns`' `return` flag: the function returns before
@@ -266,17 +266,22 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     let moved = arena.alloc_filled(n, false).map_err(oom)?;
     let mut outs: AVec<'a, Out> = AVec::new();
     let mut medium: AVec<'a, u32> = AVec::new();
+    /* each `param`'s precision qualifier (glsl_to_nir keeps the
+     * parameter's, glsl_to_nir.cpp:1807-1835) */
+    let mut words: AVec<'a, (u32, crate::shaderc::online::ir::GlslPrecision)> = AVec::new();
     let half = |l: LocalId| m.local_prec_of(l) == Prec::Medium && m.locals[l.0 as usize].ty.scalar == ScalarType::F32;
     for (k, c) in calls.iter().enumerate() {
         let (list, at_body, at_tail, at_end) = place(m, c)?;
         let params = locals.len() as u32;
         for p in c.params {
             match *p {
-                CallParam::Value { ty, .. } => {
+                CallParam::Value { ty, word, .. } => {
+                    words.push(arena, (locals.len() as u32, word)).map_err(oom)?;
                     push_local(arena, &mut locals, &mut roles, "param", ty, Role::Param)?;
                 }
-                CallParam::Slot { local, out, inout } => {
+                CallParam::Slot { local, out, inout, word } => {
                     let l = local.0 as usize;
+                    words.push(arena, (local.0, word)).map_err(oom)?;
                     let d = locals.as_slice()[l];
                     if d.array_len != 1 {
                         return Err(shape("a parameter of several slots (an array, a structure or a matrix)"));
@@ -302,6 +307,12 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
          * (find_lowerable_rvalues_visitor::visit_leave(ir_call)), lowered
          * (lower_variables_visitor::visit(ir_variable)) */
         let low = c.ret.is_some() && c.ret_prec == Prec::Medium && c.ret_ty.scalar == ScalarType::F32;
+        /* a lowered `_retval` of a call made in a branch (a `?:` of a
+         * call, made an `if` with its side effects): its read and the
+         * branch's phi are not built */
+        if low && list != m.body {
+            return Err(shape("a call of a mediump result inside a branch (its 16-bit _retval; not built)"));
+        }
         /* the front end's result slot is the call's `return_tmp`; its
          * read at the body's end is no instruction of Mesa's (the call
          * reads it at its end) */
@@ -357,7 +368,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         };
         /* the `out` and `inout` arguments of 16-bit locals */
         for p in c.params {
-            let CallParam::Slot { local: slot, out: true, inout } = *p else { continue };
+            let CallParam::Slot { local: slot, out: true, inout, .. } = *p else { continue };
             let back = (c.tail..c.end).find_map(|i| match m.instrs[i as usize] {
                 Op::StoreLocal { local, src, index: None, .. }
                     if matches!(m.def(src.val), Some(&Op::LoadLocal { local: x, .. }) if x == slot) =>
@@ -478,6 +489,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         };
         local_prec.push(arena, p).map_err(oom)?;
         let word = if old { m.local_word_of(LocalId(l as u32)) } else { None };
+        let word = words.as_slice().iter().find(|w| w.0 == l as u32).map(|w| w.1).or(word);
         let word = if low { Some(crate::shaderc::online::ir::GlslPrecision::Medium) } else { word };
         local_word.push(arena, word.unwrap_or(crate::shaderc::online::ir::GlslPrecision::None)).map_err(oom)?;
     }
@@ -1110,7 +1122,7 @@ impl<'a> Emit<'_, 'a> {
         let c = self.calls.get(k as usize)?;
         let mut l = p.params;
         for (i, q) in c.params.iter().enumerate() {
-            if let CallParam::Value { src, ty } = *q {
+            if let CallParam::Value { src, ty, .. } = *q {
                 if i == usize::from(j) {
                     return Some((l, src, ty));
                 }
@@ -1155,12 +1167,12 @@ impl<'a> Emit<'_, 'a> {
                 let mut l = p.params;
                 for q in c.params {
                     match *q {
-                        CallParam::Value { src, ty } => {
+                        CallParam::Value { src, ty, .. } => {
                             let s = self.operands(&[src], out)?[0];
                             self.store(l, ty, s, src.val, out)?;
                             l += 1;
                         }
-                        CallParam::Slot { local, out: o, inout } if !o || inout => {
+                        CallParam::Slot { local, out: o, inout, .. } if !o || inout => {
                             let s = arg_store(self.m, &c, p.list, p.at_body, local)?;
                             match self.outs.iter().find(|o| o.call == k && o.slot == local) {
                                 Some(o) => {
@@ -1584,4 +1596,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             c => c,
         }
     }
+}
+
+/// A built-in's call that a function returns bare (`return all(...)`):
+/// GLSL grafts nothing into a return value (opt_tree_grafting.cpp has no
+/// `ir_return`), so the built-in's `<name>_retval` stays and the return
+/// copies it; the translation makes the built-in's value in place. Not
+/// built: refused by name.
+pub(super) fn returned_builtins(m: &Module<'_>, roles: &[Role]) -> Result<(), PassError> {
+    for op in m.instrs {
+        let Op::StoreLocal { local, src, .. } = *op else { continue };
+        if roles.get(local.0 as usize) == Some(&Role::Return)
+            && matches!(m.origin_of(src.val), Some(Origin::Builtin { .. }))
+        {
+            return Err(shape("a built-in's call a function returns bare (its _retval stays; not built)"));
+        }
+    }
+    Ok(())
 }
