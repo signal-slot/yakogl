@@ -96,9 +96,34 @@ pub(super) fn dropped(
             }
         }
     }
+    /* the branch an `if` of a constant condition does not take is gone
+     * before dead code runs (do_if_simplification first,
+     * glsl_parser_extras.cpp:2597-2600): what only it reads is dead */
+    let gone = arena.alloc_filled(n, false).map_err(oom)?;
+    not_taken(m, k, m.nodes_of(m.body), false, gone, 0)?;
+    for i in 0..n {
+        if !gone[i] {
+            continue;
+        }
+        chain[i] = Chain::Dead;
+        m.instrs[i].for_each_src(|s| {
+            if let Some(u) = uses.get_mut(s.val.0 as usize) {
+                *u = u.saturating_sub(1);
+            }
+        });
+    }
+    /* nothing that remains reads what is gone */
+    for i in 0..n {
+        if gone[i] {
+            uses[i] = 0;
+        }
+    }
     /* each local's reads that remain */
     let reads = arena.alloc_filled(m.locals.len(), 0u32).map_err(oom)?;
-    for op in &m.instrs[..n] {
+    for (i, op) in m.instrs[..n].iter().enumerate() {
+        if gone[i] {
+            continue;
+        }
         if let Op::LoadLocal { local, .. } = *op {
             if let Some(r) = reads.get_mut(local.0 as usize) {
                 *r += 1;
@@ -186,6 +211,44 @@ pub(super) fn dropped(
             }
             chain[i] = Chain::Dead;
             drop_tree(m, uses, chain, &cond[..], src.val);
+        }
+    }
+    Ok(())
+}
+
+/// Marks in `gone` the instructions of `nodes` that are in the branch an
+/// `if` of a constant condition does not take (cf.rs `folded_cond`), all
+/// of them when `all`.
+fn not_taken(
+    m: &Module<'_>,
+    k: &[super::super::glsl_const::K],
+    nodes: &[Node],
+    all: bool,
+    gone: &mut [bool],
+    depth: u32,
+) -> Result<(), PassError> {
+    if depth > 64 {
+        return Err(shape("control flow nested deeper than 64"));
+    }
+    for node in nodes {
+        match *node {
+            Node::Instr(id) => {
+                if let Some(g) = gone.get_mut(id.0 as usize) {
+                    *g |= all;
+                }
+            }
+            Node::If { cond, then_, else_ } => {
+                let taken = if all { None } else { super::cf::folded_cond(k, cond)? };
+                let (t, e) = match taken {
+                    Some(true) => (all, true),
+                    Some(false) => (true, all),
+                    None => (all, all),
+                };
+                not_taken(m, k, m.nodes_of(then_), t, gone, depth + 1)?;
+                not_taken(m, k, m.nodes_of(else_), e, gone, depth + 1)?;
+            }
+            Node::Loop { body, .. } => not_taken(m, k, m.nodes_of(body), all, gone, depth + 1)?,
+            _ => {}
         }
     }
     Ok(())
