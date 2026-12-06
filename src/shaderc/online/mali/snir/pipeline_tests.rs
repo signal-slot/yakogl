@@ -37,7 +37,7 @@ enum Verdict {
     Differ(String),
 }
 
-fn refusal(e: PassError) -> String {
+pub(super) fn refusal(e: PassError) -> String {
     match e {
         PassError::Refused { pass, shape } => format!("{pass}: {shape}"),
         PassError::Mali(m) => format!("{m:?}"),
@@ -62,7 +62,7 @@ type Named = Vec<(String, Place)>;
 /// (the varying's name, its two places), in the pairs' order; and the
 /// loops of each stage's module ([`loops_of`]). `Err`: the refusal of the
 /// link's model.
-fn link_places(vs: &str, fs: &str) -> Result<(Named, Loops, Loops), String> {
+pub(super) fn link_places(vs: &str, fs: &str) -> Result<(Named, Loops, Loops), String> {
     let _k = store::test_keep();
     store::with_scratch(|s| {
         let front = |stage, src: &str| {
@@ -1390,7 +1390,7 @@ fn the_flag_is_not_guessed() {
 /// `nir_remove_dead_variables` of the function and shader temporaries, as
 /// [`pipeline`]'s `gl_nir_opts` runs them). `Err`: the front end's or the
 /// translation's refusal, named.
-fn translated_at_ssa<'r, 'a>(
+pub(super) fn translated_at_ssa<'r, 'a>(
     arena: &'r Arena<'a>,
     stage: u32,
     src: &str,
@@ -1413,7 +1413,7 @@ fn translated_at_ssa<'r, 'a>(
 /// reads them from a print: the vertex shader's outputs (location, first
 /// component, precision) and the fragment shader's inputs (location,
 /// precision), at the temporary places.
-fn shader_precisions(sh: &super::Shader, m: u32) -> Vec<(u8, u8, u8)> {
+pub(super) fn shader_precisions(sh: &super::Shader, m: u32) -> Vec<(u8, u8, u8)> {
     (0..sh.num_vars())
         .map(|v| sh.var(super::VarId(v)))
         .filter(|v| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0))
@@ -1560,7 +1560,7 @@ const BLOCKER_CLASSES: [&str; 11] = [
     "no precision tables",
 ];
 
-fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
+pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     use ir::{AluOp::*, IoSlot, Node, Op, Prec, ScalarType, ValueId, ValueKind};
     let mut on = [false; BLOCKER_CLASSES.len()];
     let nodes = m.nodes_of(m.body);
