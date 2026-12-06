@@ -1599,7 +1599,7 @@ fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
                 IoSlot::Attrib(_) | IoSlot::Varying(_) => {}
                 _ => on[7] = true,
             },
-            Op::Tex { .. } | Op::TexSize { .. } => on[5] = true,
+            Op::Tex { .. } | Op::TexSize { .. } if super::scope::look_up_shape(op).is_some() => on[5] = true,
             Op::Discard => on[1] = true,
             Op::Alu(a, _) => match a {
                 Fadd | Fmul | Ffma | Fmin | Fmax | Fneg | Fabs | Fsign | Frcp | Frsq | Fsqrt | Fexp2 | Flog2 | Fsin

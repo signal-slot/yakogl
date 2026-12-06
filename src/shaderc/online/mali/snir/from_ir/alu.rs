@@ -128,6 +128,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let swizzled = !m.locals[local.0 as usize].name.is_empty();
                 self.store(var, comps, src, write_mask & ((1 << comps) - 1), swizzled)?;
             }
+            Op::Tex { .. } => {
+                let made = self.look_up(v)?;
+                self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
+            }
             Op::StoreOutput { slot, src } => {
                 let var = self.output_var(slot)?;
                 let comps = self.b.sh.var(var).ty.vec;

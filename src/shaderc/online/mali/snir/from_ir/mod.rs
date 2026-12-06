@@ -145,6 +145,7 @@
 //!   [`defer_rhs`], [`saturates`].
 //! - matrix.rs: a matrix times a vector ([`mat_vec_chains`],
 //!   [`Tx::mat_vec`]).
+//! - tex.rs: the texture look-ups ([`tex::look_ups`], [`Tx::look_up`]).
 //!
 //! New work (control flow, precision, int and bool, user calls, texture
 //! look-ups, ...) goes into a file of its own, with its own test file,
@@ -212,6 +213,7 @@ mod assign;
 mod call;
 mod glsl_ir;
 mod matrix;
+mod tex;
 mod uniforms;
 mod vars;
 
@@ -219,6 +221,7 @@ pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 use matrix::mat_vec_chains;
+use tex::LookUp;
 
 /// The NIR of the stage `m` (the front end's module) at the point before
 /// `nir_lower_vars_to_ssa`: the classifier ([`scope::owns`]), the GLSL
@@ -292,10 +295,14 @@ pub fn translate<'r, 'a>(
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
     let call_list: &'a [Call] = call_list.into_slice();
+    let mut looks = AVec::new();
+    tex::look_ups(m, uses, chain, call_list, arena, &mut looks)?;
+    let looks: &'a [LookUp] = looks.into_slice();
     operators(m, uses, absorbed)?;
     named_locals(m)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
+    tex::grafted(m, chain, looks)?;
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder)?;
     saturates(m, uses, chain, call_list, sat)?;
@@ -335,6 +342,7 @@ pub fn translate<'r, 'a>(
             consts: AVec::new(),
             inits,
             calls: call_list,
+            looks,
             place,
             start,
             last_store: InstrId::NONE,
@@ -468,6 +476,8 @@ struct Tx<'m, 's, 'r, 'a> {
     inits: &'a [(u32, [u32; 4])],
     /// The calls whose body is built ([`calls`]).
     calls: &'a [Call],
+    /// The texture look-ups ([`tex::look_ups`]).
+    looks: &'a [LookUp],
     /// The program's varyings ([`Placement::of`]).
     place: Option<Placement<'a>>,
     start: BlockId,
