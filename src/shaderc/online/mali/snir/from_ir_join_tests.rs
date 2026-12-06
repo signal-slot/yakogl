@@ -834,3 +834,15 @@ fn reassociations_outside_the_rules_are_refused_by_name() {
         assert!(text.contains(why), "{src}: {text}");
     }
 }
+
+/// A mediump matrix written by column is refused by name (aggregates.rs):
+/// its column stores meet `vecN(v.yzwx)`, whose two swizzles GLSL keeps
+/// and the IR merges.
+#[test]
+fn a_mediump_matrix_written_by_column_is_refused_by_name() {
+    let src =
+        "attribute vec4 a; void main() { mediump mat2 t; t[0] = a.xy; t[1] = a.zw; gl_Position = vec4(t[0], t[1]); }";
+    let e = nir_text(SHC_STAGE_VERTEX, src, Some(&hand_partner(SHC_STAGE_VERTEX, src))).expect_err(src);
+    let text = std::format!("{e:?}");
+    assert!(text.contains("a mediump or lowp matrix written by column"), "{text}");
+}
