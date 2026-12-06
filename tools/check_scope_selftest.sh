@@ -260,17 +260,22 @@ want tools/pvr-hwperf/decode.py tools
 want tools/pvr-hwperf/decode_selftest.sh tools
 want tools/pvr-hwperf/some_tool.sh tools
 want tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt tools
-want docs/standalone-boot.md docs
-want website/index.html docs
-# the four documents the one-commit rehearsal reads reach its row and no other tools row
-want README.md "docs onecommit"
-want ROADMAP.md "docs onecommit"
-want website/data.js "docs onecommit"
-want docs/release/checklist.md "docs onecommit"
-want docs/notes/x.md docs
-want docs/es2-cts-failures.md "docs ctsdoc"
-# the i.MX8MP glmark2 by-eye note reaches the verdict-table lint and nothing else
-want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs gmverdicts"
+# a document reaches the tools rows, which read the documents (issue #25243):
+# no list says which row reads which, so none is left out
+want docs/standalone-boot.md "docs tools"
+want website/index.html "docs tools"
+want README.md "docs tools"
+want ROADMAP.md "docs tools"
+want website/data.js "docs tools"
+want docs/release/checklist.md "docs tools"
+want docs/notes/x.md "docs tools"
+want docs/es2-cts-failures.md "docs tools"
+want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs tools"
+want docs/es3/pi4-gles3-fails.tsv "docs tools"
+want tools/cts/RESULTS.md "docs tools"
+want tools/cts/STATUS.md "docs tools"
+want tools/cts/testdata/readme-glmark2/x.md "docs tools"
+want tools/mali/README.md "docs tools"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
 # A stand-in west workspace, so the image rows are planned rather than gaps
 # (plan mode runs nothing, so the directory only has to exist).
@@ -305,20 +310,24 @@ same() {
 rows() { printf '%s\n' "$2" | grep -E "^($1) " | cut -c7-; }
 out=$(plan docs/standalone-boot.md)
 docs_plan=$out
-expect "docs: the summary" '^check.sh: [0-9]+ ok, 0 failed, 0 gap\(s\).*skipped \(--changed HEAD, scopes: docs' "$out"
-# A docs change reaches the rows every change reaches and no other: the
-# shared rows (scope all), the licence audit and the redaction scan (scope
-# licence, any path).
-same "docs: only the shared rows" "cargo fmt --check
-sha256  third_party files are the upstream files (UPSTREAM)
-tools   licence audit (SPDX header or allowlist row for every tracked file)
-tools   redaction scan (self-test, then public classes over HEAD)" "$(rows 'plan|gap' "$out")"
-# docs/es2-cts-failures.md holds a block generated from the slices under
-# tools/cts/log/: its own edit reaches the row that compares the two, and no
-# other row beyond the shared ones.
-out=$(plan docs/es2-cts-failures.md)
-same "es2-cts-failures.md: the shared rows and its block check" "$(rows 'plan|gap' "$docs_plan")
-tools   es2-cts-failures.md's Mali block equals the tally of its slices" "$(rows 'plan|gap' "$out")"
+expect "docs: the summary" '^check.sh: [0-9]+ ok, 0 failed, [0-9]+ gap\(s\).*skipped \(--changed HEAD, scopes: docs tools ' "$out"
+# A docs change reaches the rows every change reaches (scope all, the licence
+# audit and the redaction scan) and every tools row: its plan is the plan of
+# a tools file, and it holds the rows that read documents.
+tools_plan=$(plan tools/cts/deqp-uart-tally.py)
+same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(rows 'plan|gap' "$out")"
+for row in "cargo fmt --check" \
+  "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
+  "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" \
+  "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" \
+  "tools   es2-cts-failures.md's Mali block equals the tally of its slices"; do
+  printf '%s\n' "$(rows 'plan|gap' "$out")" | grep -qxF -- "$row" || { echo "FAIL docs: row not planned: $row"; fails=$((fails + 1)); }
+  checks=$((checks + 1))
+done
+expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
+# the document a tools row reads, changed alone, plans what any document plans
+out=$(plan tools/cts/RESULTS.md)
+same "RESULTS.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
 out=$(plan src/v3d/job.rs)

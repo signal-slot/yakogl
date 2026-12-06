@@ -214,21 +214,15 @@ tree_key_scope() {
 # The scopes of <path> in the map, before the tree key scan's.
 path_scopes() {
   case "$1" in
-  # Its section M holds the block tools/cts/mali-deqp-tally.py generates from
-  # the slices under tools/cts/log/; the row that compares the two (ctsdoc) is
-  # reached by an edit of the document alone, and no other tools row is.
-  docs/es2-cts-failures.md) echo "docs ctsdoc" ;;
-  # The i.MX8MP glmark2 by-eye note's verdict table (the 33 verdicts) is linted
-  # by tools/cts/imx8mp-glmark2-verdicts.py; the row that lints it (gmverdicts)
-  # is reached by an edit of the document alone, and no other tools row is.
-  docs/notes/imx8mp-glmark2-pictures-by-eye.md) echo "docs gmverdicts" ;;
-  # tools/cts/one-commit-rehearsal-selftest.sh copies these four documents
-  # (and tools/cts/RESULTS.md, STATUS.md, tools/website-check.sh, which are
-  # in `tools` already) and runs the one-commit docs edit and the website
-  # comparison on them: an edit of one alone can make that row fail, so it
-  # reaches the row (onecommit) and no other tools row.
-  README.md | ROADMAP.md | website/data.js | docs/release/checklist.md) echo "docs onecommit" ;;
-  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo docs ;;
+  # A document reaches the tools rows as well as the docs rows. The tools rows
+  # are the documents' checks: the scripts under tools/ read RESULTS.md,
+  # STATUS.md, README.md, ROADMAP.md, the notes and the tables under docs/,
+  # website/ and the .md fixtures, and which row reads which document is not
+  # written down anywhere. A list kept by hand here was three documents long
+  # and missed the rest: #24827 changed tools/cts/RESULTS.md alone, passed
+  # with `docs`, and left cts-selftest.sh check 38 red on main for 30 hours
+  # (issue #25243). So a change of any document runs every tools row.
+  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo "docs tools" ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
   tests/fixtures/precompile*) echo "precompile tests" ;;
@@ -4572,17 +4566,12 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # tools/cts/imx8mp-glmark2-verdicts.py lints the verdict table of the by-eye
   # note (docs/notes/imx8mp-glmark2-pictures-by-eye.md): 33 scenes, record path,
   # commit, verdict word, dump-versus-photograph shape; its self-test runs the
-  # checker on tools/cts/testdata/imx8mp-glmark2-verdicts/. An edit of the note
-  # alone reaches this row too (scope gmverdicts, scope_of_path). Host only.
-  scope tools gmverdicts
+  # checker on tools/cts/testdata/imx8mp-glmark2-verdicts/. Host only.
   step "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)" no_board_env bash tools/cts/imx8mp-glmark2-verdicts-selftest.sh
-  scope tools onecommit
   # The one-commit glmark2 docs edit rehearsed on synthetic records
   # (cts-selftest.sh runs it as check 67 as well). It reads README.md,
-  # ROADMAP.md, website/data.js and docs/release/checklist.md as they are, so
-  # an edit of one of them alone reaches this row (scope onecommit,
-  # scope_of_path); a docs-only change that breaks it fails here, not on the
-  # next pull request that reaches `tools`. Host only, under a second.
+  # ROADMAP.md, website/data.js and docs/release/checklist.md as they are.
+  # Host only, under a second.
   step "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" no_board_env bash tools/cts/one-commit-rehearsal-selftest.sh
   # The six one-commit glmark2 acceptance checks on fake trees (testdata/
   # glmark2-one-commit-acceptance/), one case per check. Host only.
@@ -4623,9 +4612,7 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # The block of docs/es2-cts-failures.md that tools/cts/mali-deqp-tally.py
   # generates (section M) against the slices its own "Slices:" line names
   # under tools/cts/log/: a block edited by hand, a slice changed after it, or
-  # a tally whose output moved fails here. The document alone reaches this row
-  # (scope ctsdoc, scope_of_path), so a docs-only edit of it is checked too.
-  scope tools ctsdoc
+  # a tally whose output moved fails here.
   step "tools   es2-cts-failures.md's Mali block equals the tally of its slices" \
     python3 -I tools/cts/mali-deqp-tally.py --check-doc docs/es2-cts-failures.md --log tools/cts/log
   scope tools

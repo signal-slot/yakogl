@@ -362,8 +362,14 @@ check('RESULTS: the table has the column count of the ES 3.0 tables (%d)' % (col
 check('RESULTS: header columns 1-3 and 5 as the neighbours, the alignment row as theirs',
       heads and dh and dh[0].split('|')[1:4] == heads[0].split('|')[1:4] and dh[0].split('|')[5] == heads[0].split('|')[5]
       and '|---:|---:|---:|---:|---:|' in res and '|---:|---:|---:|---:|---:|' in es3)
-nb = re.search(r'^\*\*Pi 4, whole tree\*\* on `([0-9a-f]{8})` \(`\1[0-9a-f]{32}`;', es3, re.M)
-check('RESULTS: the neighbour Pi 4 paragraph opens "**<board>, whole tree** on `<sha8>` (`<sha40>`;"', bool(nb))
+# 38e7bd4d rewrote the Pi 4 paragraph: 151 images from three commits (each case
+# from its newest run), a six-number tally with every case resulted. The draft
+# below is the single-commit, five-number form; the neighbour is checked in its
+# own current form.
+nb = re.search(r'^\*\*Pi 4, whole tree\*\*, \d+ of \d+ images \(.*?commit `[0-9a-f]{7,40}`\)', es3, re.M | re.S)
+check('RESULTS: the neighbour Pi 4 paragraph opens "**<board>, whole tree**, N of N images (...commit `<sha>`)"', bool(nb))
+check('RESULTS: the neighbour Pi 4 paragraph gives the tally "N mustpass cases, ... a Pass / b Fail / c NotSupported / d QualityWarning / e ResourceError / f without a result"',
+      bool(re.search(r'[0-9,]+ mustpass cases,[^.]*?[0-9,]+ Pass /\s+[0-9,]+ Fail /\s+[0-9,]+ NotSupported /\s+[0-9,]+ QualityWarning /\s+[0-9,]+ ResourceError /\s+[0-9,]+ without a result', es3)))
 flat = lambda x: ' '.join(x.split())
 check('RESULTS: the draft opens the same way', bool(re.match(r'\*\*i\.MX8MP, whole tree\*\* on `([0-9a-f]{8})` \(`\1[0-9a-f]{32}`;', flat(res))))
 check('RESULTS: the date follows the recipe, then ": ", as the AM62P and Pi 4 paragraphs',
@@ -376,21 +382,23 @@ check('RESULTS, STATUS, ROADMAP: every count of four digits or more has a thousa
       not nums(res) and not nums(sta) and not nums(road))
 S = open(root + '/tools/cts/STATUS.md', encoding='utf-8').read()
 five_ja = r'必須 [0-9,]+ 件中 合格 [0-9,]+ / 失敗 [0-9,]+ / 未対応 [0-9,]+ / その他 [0-9,]+ / 結果なし [0-9,]+、'
-check('STATUS: the Pi 4 sentence of STATUS.md has the five-number form', bool(re.search(five_ja + r'.*リセット 0', S)))
+six_ja = r'必須 [0-9,]+ 件のすべてに結果があり、合格 [0-9,]+ / 失敗 [0-9,]+ / 未対応 [0-9,]+ / 品質警告 [0-9,]+ / ResourceError [0-9,]+ / 結果なし [0-9,]+。'
+check('STATUS: the Pi 4 sentence of STATUS.md has the six-number form (every case with a result, 結果なし N)', bool(re.search(r'Pi 4 は全ツリー.*?' + six_ja, S)))
 line = sta.splitlines()[0]
 check('STATUS: the draft has the same form ("必須 N 件中 合格 ... / 結果なし N、... リセット 0")',
       bool(re.search(five_ja + r'(?:リセット 0|リセットまたはハング \d+ 件)', line)))
 check('STATUS: the commit is written as in STATUS.md (sha8 without backticks, date in full-width parentheses)',
       '`' not in line and bool(re.search(r' [0-9a-f]{8}（\d{4}-\d{2}-\d{2}）で実行し', line))
-      and bool(re.search(r' [0-9a-f]{8}（\d{4}-\d{2}-\d{2}）で実行し', S)))
+      and bool(re.search(r'Pi 4 は全ツリー[^。]*?[（ ][0-9a-f]{8} で \d+ 画像', S)))
 check('STATUS: the draft replaces the ES 3.0 bullet\'s i.MX8MP sentence, which STATUS.md has once',
       S.count('i.MX8MP はまだボードで走らせていない。') == 1 and 'ES 3.0 bullet' in t)
 check('STATUS: one Japanese sentence ending in 。', line.endswith('。') and line.count('\n') == 0)
 D = open(root + '/ROADMAP.md', encoding='utf-8').read()
 st4 = D.split('## 4.')[1].split('\n## ')[0]
 five_en = r'[0-9,]+ cases,\s+[0-9,]+ pass /\s+[0-9,]+ fail /\s+[0-9,]+ NotSupported /\s+[0-9,]+ other /\s+[0-9,]+\s+without\s+a\s+result'
-check('ROADMAP: the stage-4 Pi 4 bullet has the form "N cases, a pass / b fail / c NotSupported / d other / e without a result"',
-      bool(re.search(r'^- Raspberry Pi 4: the whole tree.*?' + five_en, st4, re.M | re.S)))
+six_en = r'[0-9,]+\s+cases,\s+every\s+one\s+with\s+a\s+result:\s+[0-9,]+ pass /\s+[0-9,]+ fail /\s+[0-9,]+ NotSupported /\s+[0-9,]+\s+QualityWarning /\s+[0-9,]+\s+ResourceError /\s+[0-9,]+\s+without\s+a\s+result'
+check('ROADMAP: the stage-4 Pi 4 bullet has the form "N cases, every one with a result: a pass / b fail / c NotSupported / d QualityWarning / e ResourceError / f without a result"',
+      bool(re.search(r'^- Raspberry Pi 4: the whole tree.*?' + six_en, st4, re.M | re.S)))
 check('ROADMAP: the draft has the same form', bool(re.match(r'- i\.MX8MP: the whole tree .*?at `[0-9a-f]{8}` \(\d{4}-\d{2}-\d{2}\): ' + five_en + r'.*\(#24\)\.$', flat(road))))
 check('ROADMAP: the draft wraps at 78 columns with 2-space continuation lines, as its neighbours',
       all(len(l) <= 78 for l in road.splitlines()) and all(l.startswith('  ') for l in road.splitlines()[1:]))

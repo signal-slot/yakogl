@@ -58,7 +58,10 @@
  *                      read apart.
  *
  * The verdict: pass when no scene failed and the score is not 0. A scene
- * glmark2 reports unsupported (an extension it asks for is not claimed) is
+ * whose set-up logged a failed shader compile or program link failed, also
+ * when glmark2's set-up went on (terrain, desktop blur): it draws no frame
+ * (after_scene_setup, #11424). A scene glmark2 reports unsupported (an
+ * extension it asks for is not claimed) is
  * its own outcome, never folded into pass or fail: it is counted in the
  * summary line and the record, and a pass says how many there were. It is stored as a kind
  * GLMARK2 record (driver/rust/src/board/record.rs, glmark2_words: the score,
@@ -785,6 +788,14 @@ private:
 SetupErrors s_setup_errors;
 std::ostream s_setup_log(&s_setup_errors);
 
+/* Whether a set-up's why names a shader compile or a program link that
+ * failed (glmark2's Scene::load_shaders_from_strings, scene.cpp:313-339). */
+bool shader_failed(uint32_t why)
+{
+    return why == YK_RECORD_GLMARK2_WHY_VERTEX_SHADER || why == YK_RECORD_GLMARK2_WHY_FRAGMENT_SHADER ||
+           why == YK_RECORD_GLMARK2_WHY_LINK;
+}
+
 /* ---- the first GL errors, by name (issue #814) -------------------------- */
 
 /* FNV-1a, 32 bits, of an entry point's name: record.rs fnv1a32, which the
@@ -1265,6 +1276,15 @@ public:
     void after_scene_setup() override
     {
         setup_why_ = s_setup_errors.disarm();
+        /* A shader compile or a program link that failed in the set-up fails
+         * the entry, as a set-up that returned false does: no frame is drawn.
+         * Some scenes go on after such a failure (terrain, desktop blur) and
+         * draw with the program that did not link; terrain then reads its
+         * mesh's attribute locations, never set, at address 0 (#11424). */
+        if (scene_setup_status_ == SceneSetupStatusSuccess && shader_failed(setup_why_)) {
+            scene_setup_status_ = SceneSetupStatusFailure;
+            scene_->running(false);
+        }
         out_.list.back().info = scene_->info_string();
         keep_list(out_.list);
     }

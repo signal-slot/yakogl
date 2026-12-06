@@ -78,7 +78,8 @@ pull request (step 1 above).
   counts: `YAKOGL_CHECK_PLAN=1 tools/check.sh --quick` lists the quick
   plan's rows and runs none, `YAKOGL_CHECK_PLAN=1 tools/check.sh` the full
   plan's, and each summary line's first number is that plan's row count. A
-  docs-only change reaches only a few rows.
+  docs-only change reaches the shared rows and every `tools` row: the
+  tools rows read the documents (issue #25243).
 - A self-test (a tracked file named `*selftest.sh` or `*selftest.py`) needs
   no row of its own: the gate gives one to each that no row names
   (`tools/check_selftests.py` lists them), under the scope of its path. The

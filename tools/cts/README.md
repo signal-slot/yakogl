@@ -1280,7 +1280,7 @@ Armbian, the Verdin's U-Boot `go`); running the images is the board's run
 script, which has to provide (no `tools/board.sh` entry for the board yet):
 
 - the start: `zephyr.bin` loaded at 0xd0000000 (`zephyr,sram` of
-  `verdin_imx95_mimx9596_a55.dts`, 256 MiB) and entered there as
+  `verdin_imx95_mimx9596_a55.dts`, 512 MiB) and entered there as
   `docs/standalone-boot.md`, "Toradex Verdin iMX95", has it (U-Boot's
   `dcache off; icache off; go 0xd0000000`); the image's RAM footprint (the
   AArch64 header's `image_size`, at offset 16 of the file) must fit the

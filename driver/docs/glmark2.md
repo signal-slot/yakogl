@@ -108,6 +108,17 @@ the results are in `tools/cts/RESULTS.md`):
   The run's verdict (`board_finish`) is a fail when a scene failed or the
   score is 0; an unsupported scene does not fail it (see the criterion
   above).
+- A scene whose set-up logged a failed shader compile or program link
+  (glmark2's `Error: Failed to add vertex shader`, `... fragment shader`,
+  `Failed to link program`, from `Scene::load_shaders_from_strings`,
+  `scene.cpp:313-339`) fails, like a set-up that returned false: its result
+  is `Set up failed`, it draws no frame and is left out of the score. Most
+  scenes stop their set-up there themselves; terrain goes on and draws
+  with the program that did not link, and glmark2 then reads its mesh's
+  attribute locations, never set, at address 0 (#11424). The sample
+  (`after_scene_setup` in `main.cpp`) and the host harness
+  (`tools/hostharness/glmark2/host_main.cpp`) apply the rule to the same
+  lines. A scene that builds all its shaders is not touched by it.
 - The printed per-scene FPS is `ceil(1 / average frame time)`
   (`main-loop.cpp:178`), which rounds the other way from the score's
   truncation.
@@ -193,6 +204,15 @@ glmark2-list: why 12: fragment shader: a fragment shader texture look-up beside 
 glmark2-list: why 20: vertex shader: control flow (if, a loop, a return before the end) is not low..
 glmark2-list: why 21: fragment shader: a fragment shader operand of a form or in a place no refere..
 ```
+
+That image drew terrain after its fragment shaders were refused and read
+address 0 in glmark2's `Mesh::render_vbo` ("The score", above). With the
+rule of #11424 terrain ends `failed fragment` and the run goes on to entry
+32: on the host harness's Mali build terrain now ends `failed` (exit 3, no
+frame) where it ended with signal 11. On a board the rule has run once, a
+development run on the NanoPC-T6 (a jump from Linux, 2026-11-24, #11424):
+entries 0 to 32 were listed and the score line printed. No run booted from
+a board's storage has it yet.
 
 - The score line ends at the list's size; the window, whether it was shown,
   the GPU resets and the GL errors recorded follow on a line of their own.
@@ -451,7 +471,7 @@ fixes:
 |---|---|
 | Verdin AM62P | the 96 MiB heap, the window buffer (up to `CONFIG_YAKOGL_BOARD_WINDOW_MAX_KB=8100`) and the 1 MiB stack, `driver/samples/zephyr/glmark2/boards/verdin_am62p_am62p54_a53.conf` |
 | Verdin iMX8M Plus | the 256 MiB RAM region; no UART: the GLMARK2 record carries the numbers (section 2) Today's i.MX8MP board runs are measured on the Armadillo-X2 (`tools/board.sh x2`, same SoC and GPU), the Verdin being off the farm. |
-| Verdin iMX95 | the 256 MiB window at 0xd0000000 (`zephyr,sram`): 94 MiB heap (98,566,144 bytes), the 104.6 MiB (107,104 KiB) Mali carve-out with the window memory (`driver/samples/zephyr/glmark2/boards/verdin_imx95_mimx9596_a55.conf`); peak 31,268 KiB of 107,104 KiB at main `45cc999e` (2026-12-03, jellyfish; 22,172 KiB in the first run, 2026-11-28, main `92344e4d`) |
+| Verdin iMX95 | the 512 MiB window at 0xd0000000 (`zephyr,sram`; 256 MiB until issue #25233, which the image filled): 96 MiB heap (`prj.conf`), the 104.6 MiB (107,104 KiB) Mali carve-out with the window memory (`driver/samples/zephyr/glmark2/boards/verdin_imx95_mimx9596_a55.conf`); peak 31,268 KiB of 107,104 KiB at main `45cc999e` (2026-12-03, jellyfish; 22,172 KiB in the first run, 2026-11-28, main `92344e4d`) |
 | Raspberry Pi 4 | `&sram0` of 288 MiB from 0x200000 (`driver/samples/zephyr/glmark2/boards/rpi_4b.overlay`, ends at 0x12200000, below the firmware's 0x3c100000); the V3D carve-out is 96 MiB (refract's peak and terrain's NPOT chains); kernel VM 512 MiB. The earlier 224 MiB region at a 48 MiB carve-out took 194,192 KiB |
 | NanoPC-T6 | Linux, not this image for the stage-2 benchmark (section 4); `driver/samples/zephyr/glmark2/boards/nanopc_t6.conf` is the 96 MiB Mali carve-out of the Zephyr image that ran on the display |
 

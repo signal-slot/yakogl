@@ -12,7 +12,7 @@
  *    container 2, then OP-TEE's devicetree overlay (BL32_FDT_OVERLAY_ADDR).
  *    It ends at 0x92200000.
  *
- * 2. The payload's region, 0xd0000000 + 256 MiB (the board's own
+ * 2. The payload's region, 0xd0000000 + 512 MiB (the board's own
  *    zephyr,sram node, memory@d0000000, where every direct image is linked),
  *    identity mapped write-back cacheable so the loader inflates into it at
  *    the addresses the image is linked at. Kconfig BOOT_STAGE2_LOAD/_STAGING/
@@ -44,7 +44,7 @@
 	/* The same node as the board's dram (memory@d0000000). */
 	stage2_payload: memory@d0000000 {
 		compatible = "zephyr,memory-region";
-		reg = <0xd0000000 DT_SIZE_M(256)>;
+		reg = <0xd0000000 DT_SIZE_M(512)>;
 		zephyr,memory-region = "STAGE2_PAYLOAD";
 		/* DT_MEM_ARM64_MMU_NORMAL = DT_MEM_CACHEABLE | the WB bit: without
 		 * DT_MEM_CACHEABLE the region is MT_NORMAL_NC, and the inflate ran
