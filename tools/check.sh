@@ -271,12 +271,15 @@ path_scopes() {
   # and no other, and that row is a tools row. The gate gives every self-test
   # no row names a row under its own path's scope, the tools scope for this
   # one (the loop over tools/check_selftests.py), and
-  # tools/check_scope_selftest.sh requires of every row that does name a
-  # self-test that a change of the self-test reaches it. Until 2026-11-27
+  # tools/check_scope_selftest.sh requires of every row that a change of each
+  # file it names, a self-test among them, reaches it. Until 2026-11-27
   # such a file selected every row: 52 of the 362 pull requests merged since
   # 2026-11-13 whose diff reached every row did so for this alone
   # (docs/ci.md, section 6).
   tools/*selftest.sh) echo tools ;;
+  # the check helper the self-tests source (issue #25329): its users are the
+  # self-tests of the tools rows and of tools/mali
+  tools/selftest_checks.sh) echo "tools mali" ;;
   # a path confined to tests/ (the GPU-named files above keep their GPU's
   # scope): the `tests` scope, the test rows of the targets it reaches
   # (tools/check_tests_reach.py)
@@ -781,9 +784,17 @@ step() {
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
     pt=$ta
   done
+  local row_tests=$ROW_TESTS
   if ! wanted; then ROW_TESTS=; skip "$label"; return 0; fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
+  # YAKOGL_CHECK_PLAN=reach: each plan line also says what reaches the row,
+  # its scopes and its test targets (tools/check_scope_selftest.sh).
+  if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
+    queue_line "$(printf 'plan  %s\treach %s; tests%s' "$label" "$ROW_SCOPES" "$row_tests")"
+    oks=$((oks + 1))
+    return 0
+  fi
   if [ -n "${YAKOGL_CHECK_PLAN-}" ]; then queue_line "plan  $label"; oks=$((oks + 1)); return 0; fi
   # YAKOGL_CHECK_INPUT_KEYS=1: print each keyed row's key and run nothing
   # (tools/check_testcache_selftest.sh).
