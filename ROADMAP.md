@@ -5,15 +5,13 @@
 YakoGL's work runs in five stages, in this order. Each stage has a
 criterion that can be checked from the repository, and a stage is done when
 its criterion is met and the record is committed. The state written under
-each stage is read from what is committed: the `README.md` "Status" tables,
-`docs/es2-cts-failures.md`, `docs/es3-cts-failures.md`, the board results
-(the records under `tools/cts/log/`; `tools/cts/RESULTS.md` until it was
-removed in #25294, read at 275bb1519), `docs/release/checklist.md` and
-`CHANGELOG.md`.
-Every number carries the date of its record. Known defects are tracked as
-GitHub Issues. The states of stages 3 and 5 were read on 2026-11-16, at main
-`e6e68ff7`; those of stages 1, 2 and 4 were read on 2026-11-05, at main
-`08163414`, and have not been re-read since.
+each stage says where the stage stands and points to its records; it quotes
+no result figure. The board results are the slices under `tools/cts/log/`,
+and `python3 -I tools/cts/slices.py state` prints them (`--board`, `--set`,
+`--mustpass`; `families` groups the not-pass cases by cause). Other sources
+are `docs/es2-cts-failures.md`, `docs/es3-cts-failures.md`,
+`docs/release/checklist.md` and `CHANGELOG.md`. Known defects are tracked as
+GitHub Issues.
 
 The order is a priority, not a schedule. Board time and review go to the
 lowest-numbered stage that is not done. Stage 4 runs on the host in parallel
@@ -39,19 +37,15 @@ config, `multisampled_render_to_texture.readpixels`; section C of
 `docs/es2-cts-failures.md`). The `README.md` dEQP-GLES2 table shows those
 numbers for every board, with the commit and the record they come from.
 
-**State.** Met. The three boards ran the whole tree from one main commit,
-`e9901869a` (2026-10-15/16, issue #870), and every newer run reads 0 Fail.
-The newest whole tree of each board (`tools/cts/RESULTS.md` at 275bb1519, "ES 2.0"):
-
-| Board | Pass | Fail | NotSupported | Warnings |
-| --- | ---: | ---: | ---: | ---: |
-| AM62P (1x run of `36c4305a`, 2026-11-05, plus the 16 `multisample.*` cases of the 4x image from `e9901869a`) | 17,142 | 0 | 18 | 5 |
-| i.MX8MP (`0fbe61a3`, 2026-10-31; 17,371 cases begun, the list plus 206 outside it) | 17,318 | 0 | 34 | 19 |
-| Raspberry Pi 4 (`46f93767`, 2026-10-24) | 17,126 | 0 | 34 | 5 |
-
-The AM62P's 1x run alone reads 17,126 pass on the 17,165-case list. The 34
-NotSupported are the agreed set; the AM62P runs its 16 `multisample.*`
-cases on the 4x image, which was not run again after `e9901869a`.
+**State.** Met (issue #870). The three boards ran the whole tree from one
+main commit, `e9901869a` (2026-10-15/16), with 0 Fail, and the newer runs
+of each board read 0 Fail. Those runs and their counts are listed in
+`tools/cts/RESULTS.md` at 275bb1519 ("ES 2.0"), which names their records;
+`python3 -I tools/cts/slices.py state --set gles2 --mustpass
+tools/cts/gles2-mustpass.txt` prints the runs that are slices. The
+NotSupported cases are the agreed set (`docs/es2-cts-failures.md`). The
+AM62P runs its `multisample.*` cases on the 4x image, which was not run
+again after `e9901869a`.
 
 ## 2. Benchmarks on the three boards
 
@@ -65,31 +59,31 @@ on every board, but they are not tests or benchmarks: no criterion of this
 roadmap is measured with them.
 
 **State.** glmark2-es2 runs all 33 scenes on every board with no failed
-scene and no GL error (`tools/cts/RESULTS.md` at 275bb1519, "Common set"). The `README.md`
-table holds one score per board from main `445c5653` (2026-10-20): AM62P 461,
-Raspberry Pi 4 193, i.MX8MP 42. The Pi 4 has since read 195 at `c4af4917`
-(2026-10-22). A frame time and a picture value are recorded for every scene
-on every board (`tools/cts/glmark2-pictures.txt`), and no scene is black.
+scene and no GL error (`tools/cts/RESULTS.md` at 275bb1519, "Common set").
+The scores and the frame time of each scene are in the runs' records
+(`python3 -I tools/cts/slices.py state --set glmark2` for the runs that are
+slices). A picture value is recorded for every scene on every board
+(`tools/cts/glmark2-pictures.txt`), and no scene is black.
 
 Left for the criterion:
 
-- Pictures by eye: only the AM62P's were looked at on its panel (at
-  `bc43ea09`; 29 of 33 scenes match the current run, the other 4 are animated).
-  The Pi 4's 33 of 33 were looked at by eye from the image's own frame
-  dump and all are right (`docs/notes/pi4-glmark2-pictures-by-eye.md`,
-  recorded in `d1e77916`; the origin/main commit of each scene is in the
-  note's table). Only the i.MX8MP by-eye check stays open (#17); its
-  pictures are checked by value only.
+- Pictures by eye: the AM62P's were looked at on its panel (at `bc43ea09`;
+  the animated scenes aside, they match the current run). The Pi 4's were
+  looked at by eye from the image's own frame dump and all are right
+  (`docs/notes/pi4-glmark2-pictures-by-eye.md`, recorded in `d1e77916`; the
+  origin/main commit of each scene is in the note's table). Only the
+  i.MX8MP by-eye check stays open (#17); its pictures are checked by value
+  only.
 - One main commit for the three scores again, with terrain and refract
   checked (#1196).
 
 Slow scenes, which the criterion does not judge: on the AM62P terrain,
-shadow and refract take 94, 353 and 376 ms a frame, mostly GL-call time on
-the CPU (#1199, #1006, #1198); the Pi 4 terrain, 34.77 ms at `87881c78` (#1209, `docs/notes/pi4-slow-terrain.md`), is no longer a slow scene; on
-the i.MX8MP terrain, shadow and refract run at 4, 2 and 2 FPS (shadow and
-refract: #15), and the other scenes wait for the panel's VSYNC every frame
-(`docs/notes/imx8mp-frame-floor.md`). The gap list is
-`docs/notes/stage2-bench-gap.md`.
+shadow and refract are slow, mostly GL-call time on the CPU (#1199, #1006,
+#1198); the Pi 4 terrain is no longer a slow scene (#1209,
+`docs/notes/pi4-slow-terrain.md`); on the i.MX8MP terrain, shadow and
+refract are slow (shadow and refract: #15), and the other scenes wait for
+the panel's VSYNC every frame (`docs/notes/imx8mp-frame-floor.md`). The gap
+list is `docs/notes/stage2-bench-gap.md`.
 
 ## 3. Public release
 
@@ -173,33 +167,24 @@ blocks, sized internal formats, occlusion queries, `glBlitFramebuffer`,
 sRGB, buffer mapping and pixel buffers are built and tested on the host for
 the three GPUs, and the compiler's GLSL ES 3.00 coverage is measured over
 the dEQP-GLES3 shader corpus (`docs/es3-cts-failures.md`, "Feature state").
-On the boards (`tools/cts/RESULTS.md` at 275bb1519, "ES 3.0"):
+On the boards (the slices `tools/cts/log/*-<board>-gles3-*`; `python3 -I
+tools/cts/slices.py state --set gles3 --mustpass tools/cts/gles3-mustpass.txt`
+prints the current result of each board, `slices.py families` the not-pass
+cases by cause with `tools/cts/<board>-gles3-families.txt`):
 
-- AM62P: the whole tree at `ad2b5ed` (2026-10-14) read 36,552 pass /
-  2,880 fail / 2,195 NotSupported / 998 without a result. 987 of the 998 were
-  one image that stopped on a `ResourceError`; that case passes since
-  `ffee428a` (on the board at `be84094b`, 2026-10-25), and the tree is now
-  31 images, 5 of them run since. Images 20 and 21 hang the GPU in
-  `texture.filtering.3d` (#1285).
-- Raspberry Pi 4: the whole tree, 151 of 151 images, at `02a2ed23` (20 images),
-  `87881c78` (76) and `b1b5b845` only (55) (`docs/es3/pi4-gles3-fails.tsv`): 42,810
-  cases, every one with a result: 39,519 pass / 1,399 fail / 1,877 NotSupported /
-  4 QualityWarning / 11 ResourceError / 0 without a result. Of the 1,877
-  NotSupported, 1,824 are allowed by ES 3.0 (ASTC, float render targets, indexed
-  draw buffers, sRGB R8/RG8, samples above 4, no multisample default
-  framebuffer, program binaries, separate depth and stencil, multiview) and 53 are
-  real gaps (RC8, plan #339). All 1,399 Fails and the 11 ResourceErrors are
-  open: no family is known to be fixed on main (122 Fails are RC8, plan #339;
-  6 are RC14, plan #368; the rest are the families of plan #428 step 2, the
-  largest `texture.shadow` 432, `texture_functions` 294, `fbo.render` 275).
-  Split per family: `tools/cts/pi4-gles3-families.txt`,
-  `docs/es3/pi4-gles3-notpass.tsv`, section 'Pi 4 (V3D) failures by cause family' of
-  `docs/es3-cts-failures.md`. Next: plan #428's host fixes, then a board rerun
-  of the changed images on the reTerminal (CM4, same BCM2711 / V3D 4.2) once plan
-  #427's runner is on main.
-- i.MX8MP: not run on the board yet (#24); the recipe
-  (`docs/es3/board-recipe-imx8mp.md`) and the preflight
-  (`tools/cts/imx8mp-gles3-preflight.sh`) are in the tree.
+- AM62P: the whole tree has run, row by row over several builds. Images of
+  `texture.filtering.3d` hang the GPU (#1285).
+- Raspberry Pi 4: the whole tree has run, every case with a result. Most
+  NotSupported cases are allowed by ES 3.0 (ASTC, float render targets,
+  indexed draw buffers, sRGB R8/RG8, samples above 4, no multisample default
+  framebuffer, program binaries, separate depth and stencil, multiview); the
+  others are real gaps (RC8, plan #339). The Fails are open (RC8, plan #339;
+  RC14, plan #368; the families of plan #428 step 2). Next: plan #428's host
+  fixes, then a board rerun of the changed images on the reTerminal (CM4,
+  same BCM2711 / V3D 4.2) once plan #427's runner is on main.
+- i.MX8MP: the campaign at `9bc82915` has run part of the tree, on the
+  Verdin and the Armadillo-X2 (#24); its records name only the failing
+  cases (`listed=notpass`). The recipe is `docs/es3/board-recipe-imx8mp.md`.
 
 The per-cause inventory is `docs/es3-cts-failures.md`.
 
@@ -210,64 +195,40 @@ three do: a GPU back end selected by one Cargo feature, a standalone boot
 from its own storage (`docs/standalone-boot.md`), one whole dEQP-GLES2 tree
 with 0 Fail, and the three benchmarks running, each recorded the same way.
 
-**State.** No board has joined (read 2026-11-16, main `e6e68ff7`). A port
-to the FriendlyElec NanoPC-T6 (Rockchip RK3588, Arm Mali-G610) runs outside
-the five stages (issue #7, `driver/docs/nanopc-t6-mali.md`). Its back end
-(`gpu-mali`) runs on the board's own Linux through the panthor kernel
-driver. Per `tools/cts/RESULTS.md` at 275bb1519, "Mali":
+**State.** No board has joined. A port to the FriendlyElec NanoPC-T6
+(Rockchip RK3588, Arm Mali-G610) runs outside the five stages (issue #7,
+`driver/docs/nanopc-t6-mali.md`). Its back end (`gpu-mali`) runs on the
+board's own Linux through the panthor kernel driver. Its results are the
+slices `tools/cts/log/*-t6-*` (`python3 -I tools/cts/slices.py state
+--board t6`):
 
-- dEQP-GLES2: the whole 17,165-case list at main `8ff01055` (2026-11-24, one
-  boot, 76 rows) reads 10,950 Pass, 5,706 Fail, 506 NotSupported and 3
-  QualityWarning, with no crash, hang or kernel line; 5,829 of the non-Pass
-  cases are refusals of the online compiler (issue #11251,
+- dEQP-GLES2: the whole list has run; it does not yet read 0 Fail, and most
+  of its non-Pass cases are refusals of the online compiler (issue #11251,
   `docs/es2-cts-failures.md` section M). Stage 5 needs 0 Fail.
-- `gl_test` sweep (`tools/cts/log/2026-11-t6-sweep-1a22bd38/`, main
-  `1a22bd38e`, 2026-11-12): 165 of 256 cases PASS twice, 6 refused, 73 with
-  no case, 9 skipped, 3 FAIL, 0 FAULT.
-- glmark2-es2 (`08ae7a8e`, main `da65355e`, 2026-11-10; `4bf0e7ab`, main
-  `a57d8104`, 2026-11-11, the same 33 outcomes): no score, 1 of 33 scenes
-  clean (desktop shadow, picture match), 31 refused at `glCompileShader`
-  (#33).
+- `gl_test` (`panthor-gltest --sweep`) and glmark2-es2 run; glmark2 has no
+  score yet, most scenes being refused at `glCompileShader` (#33).
 - Under Zephyr (by kexec from Armbian, a development result; U-Boot
-  starting the image has not run): Z1 to Z4 PASS (2026-11-11/12) and
-  `gl_test`'s regression set 50 of 50 at main `9ad07f55f`, 2026-11-16 02:54
-  JST (`c8b6f065`).
+  starting the image has not run): the bring-up steps Z1 to Z4 and
+  `gl_test`'s regression set have run.
 
-Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10; issue #7): the bring-up
-under Zephyr, booted by the Pi firmware's tryboot through `tools/board.sh
-pi5` (`tools/cts/RESULTS.md` at 275bb1519, "V3D 7.1: Raspberry Pi 5 on Zephyr"). On
-2026-11-19 the PM watchdog reset the board and tryboot brought Linux back;
-D1 (`rpi5_dtb`) read the start state (loaded at 0x200000, EL2, x0 = the
-DTB); D2 (`rpi5_ident`) read the V3D identity with no setup, equal to
-Linux's debugfs (`tools/v3d/pi5/`); and the first clear (M1 to M4,
-`rpi5_clear`, build `8eb2b3cf`) printed `v3d_clear: PASS`, 0 of 8,192
-pixels wrong. The first triangle (M5), `gl_test`, dEQP-GLES2, the display
-and the benchmarks have not run on the board.
+Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10; issue #7): the bring-up under
+Zephyr, booted by the Pi firmware's tryboot through `tools/board.sh pi5`
+(`tools/cts/RESULTS.md` at 275bb1519, "V3D 7.1: Raspberry Pi 5 on Zephyr").
+The start state, the V3D identity and the first clear (M1 to M4) have run on
+the board (`tools/v3d/pi5/`). The first triangle (M5), `gl_test`,
+dEQP-GLES2, the display and the benchmarks have not run on the board.
 
-STM32MP257F-DK (STM32MP257F, 2x Cortex-A35, Vivante GCNANOULTRA31_VIP2,
-model 0x8000 revision 0x6205; issues #7 and #1281): the bring-up under
-Zephyr, our image started by the board's own U-Boot off the microSD as a
-one-shot through `tools/board-stm32mp2.sh`; steps 1 to 4 are recorded in
-commit `226cd9a2` and `docs/notes/stm32mp257f-dk-bringup.md` ("Board
-verdicts"). On 2026-11-21 the return trial printed its banner and the board
-came back to ST's Linux by itself: `verdict=done rc=0` after a PSCI
-SYSTEM_RESET (47 s, record `20261121-1054-mp2_hello-405d515b`), and
-`verdict=watchdog_reset rc=0` after a hang caught by OP-TEE's watchdog (89
-s, `20261121-1055-mp2_hello_hang-832dda7e`). U-Boot hands over at EL2 with
-the MMU and both caches off, x0 = 1, x3 = the load address, CNTFRQ 40 MHz,
-PSCI 1.1. `mp2_gpu` (`20261121-1107-mp2_gpu-9e520020`) then powered the GPU
-over SCMI through OP-TEE plus the RCC gate and read model 0x8000, revision
-0x6205, product 0x80003, eco 0, customer 0x15; `HI_INTR_ENBL` read back
-0xffffffff and the reset reached idle. On 2026-11-21 `gc_fence` passed
-(`20261121-1855-gc_fence-55ae8385`: `gc_fence: fence 1 irqs 1 elapsed 4169 us
-irq-latency 21 us`, SPI 183 routed, board back after 58 s) and `gc_clear`
-passed (`20261121-1859-gc_clear-e1a37b77`: `gc_clear: 256x128 wrong pixels 0
-(clear 1 0, clear 2 0, guard 0)`, back after 45 s). On 2026-11-23
-`gc_triangle` passed (`20261123-0451-gc_triangle-250f61d4`) and `gl_test`
-case 1 passed (`20261123-0454-gl_test_case1-ed1e6361`; that run printed no
-`gl_test: all:` tally). Steps 5 to 8 are recorded in the same note's "Board
-verdicts" (commits `83c00813` and `cc0fccf2`). The full `gl_test` set, dEQP,
-the display, the direct boot and ES 3.0 and 3.1 have not run on the board.
+STM32MP257F-DK (STM32MP257F, 2x Cortex-A35, Vivante GCNANOULTRA31_VIP2;
+issues #7 and #1281): the bring-up under Zephyr, our image started by the
+board's own U-Boot off the microSD as a one-shot through
+`tools/board-stm32mp2.sh`. The return trial, the GPU power and identity,
+`gc_fence`, `gc_clear`, `gc_triangle` and `gl_test` case 1 have run on the
+board; their records and what each printed are in
+`docs/notes/stm32mp257f-dk-bringup.md` ("Board verdicts"). The later
+steps have their own notes and records: P9 (`gl_test` and dEQP-GLES2, the
+slices `tools/cts/log/2026-11-mp2-*-p9/`, `docs/notes/stm32mp257f-dk-p9.md`),
+P10 (`docs/notes/stm32mp257f-dk-p10.md`) and glmark2
+(`docs/notes/stm32mp257f-dk-glmark2.md`).
 
 The other candidate boards (#321, #327, #332, #336, #341) are issues only;
 the tree holds no board record for them.
