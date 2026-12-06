@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! Control flow (#11251, item E, "M4"): `if`, `?:`, the `&&` and `||`
-//! that need statements, loops, `break`, `continue`, and the step of a
-//! loop (`++`, `--`), as glsl_to_nir makes them from the GLSL IR
+//! that need statements, loops, `break`, `continue`, `discard`, and the
+//! step of a loop (`++`, `--`), as glsl_to_nir makes them from the GLSL IR
 //! Mesa's compile-time passes leave (paths under `src/compiler/glsl/` of
 //! Mesa 26.2.1 unless named).
 //!
@@ -64,7 +64,8 @@
 //! (:801-808), `nir_push_loop` with the `do_while` flag and the continue
 //! construct (:790-799), which `nir_lower_continue_constructs` (:192)
 //! puts at the end of the body (nir_lower_continue_constructs.c:268-292),
-//! and `break` (:846-866).
+//! `break` (:846-866), and `discard` as `nir_discard` (:811-823), which is
+//! `demote` on panfrost (`discard_is_demote`, nir_builder.h:2367-2373).
 //!
 //! Refused by name: a `return` before the end of `main`
 //! (`nir_lower_returns`' flag), a loop whose body ends in a `break` (the
@@ -548,32 +549,38 @@ fn statement(m: &Module<'_>, i: u32) -> bool {
 
 /// The walk of `tree` in glsl_to_nir's order with the edges of GLSL's
 /// basic blocks (ir_basic_block.cpp:47-90): before and after each branch
-/// of an `if` and the body of a loop, and after a jump. An `if`'s
-/// condition is in the block before it.
-pub(super) fn steps<'a>(tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [Step], PassError> {
+/// of an `if` and the body of a loop, after a jump and after a `discard`
+/// (an `ir_jump`, ir.h:162-167). An `if`'s condition is in the block
+/// before it.
+pub(super) fn steps<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [Step], PassError> {
     let mut out = AVec::new();
-    steps_of(tree, &mut out, arena)?;
+    steps_of(m, tree, &mut out, arena)?;
     Ok(out.into_slice())
 }
 
-fn steps_of<'a>(list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> Result<(), PassError> {
+fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> Result<(), PassError> {
     for l in list {
         match *l {
-            L::Instr(i) => out.push(arena, Step::Instr(i)).map_err(oom)?,
+            L::Instr(i) => {
+                out.push(arena, Step::Instr(i)).map_err(oom)?;
+                if matches!(m.def(ValueId(i)), Some(Op::Discard)) {
+                    out.push(arena, Step::Edge).map_err(oom)?;
+                }
+            }
             L::If { then_, else_, .. } => {
                 out.push(arena, Step::Edge).map_err(oom)?;
-                steps_of(then_, out, arena)?;
+                steps_of(m, then_, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
-                steps_of(else_, out, arena)?;
+                steps_of(m, else_, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
             /* the body and the continue instructions are blocks of their
              * own (ir_basic_block.cpp:72-77) */
             L::Loop { body, cont, .. } => {
                 out.push(arena, Step::Edge).map_err(oom)?;
-                steps_of(body, out, arena)?;
+                steps_of(m, body, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
-                steps_of(cont, out, arena)?;
+                steps_of(m, cont, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
             L::Break | L::Continue => out.push(arena, Step::Edge).map_err(oom)?,
@@ -581,9 +588,9 @@ fn steps_of<'a>(list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> 
             L::SetFlag(_) => {}
             L::Select { then_, else_, .. } => {
                 out.push(arena, Step::Edge).map_err(oom)?;
-                steps_of(then_, out, arena)?;
+                steps_of(m, then_, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
-                steps_of(else_, out, arena)?;
+                steps_of(m, else_, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
         }
@@ -1477,5 +1484,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let out = out?;
         self.first[v.0 as usize] = self.made_since(mark);
         Ok(out)
+    }
+
+    /// `discard`: `nir_discard` (glsl_to_nir.cpp:811-823), `demote` on
+    /// panfrost (nir_builder.h:2367-2373), a statement of its own.
+    pub(super) fn discard(&mut self) -> Result<(), PassError> {
+        let at = self.statement_start();
+        let ((), d) = self.at(at, |t| {
+            t.b.intrinsic(NirIntrinsic::Demote, 0, 0, &[], &[])?;
+            Ok(())
+        })?;
+        self.last_store = d;
+        Ok(())
     }
 }
