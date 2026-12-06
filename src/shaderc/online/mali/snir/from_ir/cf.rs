@@ -1359,14 +1359,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if super::int_bool::is_konst(m, x.val) {
                 continue;
             }
-            precision = match m.prec_of(x.val) {
-                Prec::Medium if precision == 0 => 2,
-                Prec::Medium => precision,
-                _ => 1,
+            precision = match self.lowerable_rvalue(x.val) {
+                true if precision == 0 => 2,
+                true => precision,
+                false => 1,
             };
         }
         let var = self.temp(sel.name, comps, precision)?;
-        self.b.sh.var_mut(var).ty.base = super::int_bool::base_of(m, ValueId(v));
+        let base = super::int_bool::base_of(m, ValueId(v));
+        /* a mediump float temporary is stored at 16 bits
+         * (lower_variables_visitor::visit(ir_variable),
+         * lower_precision.cpp:1018-1060) */
+        self.b.sh.var_mut(var).ty.base =
+            if base == BaseType::Float && precision == 2 { BaseType::Float16 } else { base };
         self.selected.push(self.arena, (v, var)).map_err(oom)?;
         self.conds_deferred(&Cond::Ir(sel.cond))?;
         let c = self.cond(&Cond::Ir(sel.cond))?;
