@@ -2,10 +2,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Pins tools/check.sh --changed's map from a changed path to the rows it
-# selects (scope_of_path), and that a diff of nothing runs nothing. A path
-# that lands in the wrong scope skips the rows that would have caught its
-# break, so the map is pinned here and read in the gate (scope tools).
+# Checks how tools/check.sh --changed selects rows. A path that lands in the
+# wrong scope skips the rows that would have caught its break.
+#
+# Nothing here is a copy of the map or a list of the tree's rows, so a new
+# row, test file or path edits nothing here (issue #25328). What it checks:
+# - the rules of the map that do not depend on the tree's rows: a shared
+#   layer and an unknown path reach every row, a new self-test the tools rows,
+#   a document the docs and tools rows (issue #25243), a test file the tests
+#   scope, and the tree key's reach;
+# - for every row of the full plan, that a change of each file it names (a
+#   test target it runs, a path in its label) plans it
+#   (tools/check_row_reach.py, from YAKOGL_CHECK_PLAN=reach), and that each
+#   scope it names is one some tracked path selects;
+# - that the answer of tools/check_row_reach.py is check.sh's own plan for a
+#   few paths of each kind;
+# - how the plan of a change is made: --no-clippy, --local, gaps, narrowed
+#   configurations, the tier tables, the images of a board's files.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 # The plans below pin the default CONFIGS. The gate runs this selftest with
@@ -29,13 +42,11 @@ export CONNECTED_DEPS_DIR=$PWD/build/check/no-layout
 unset CCFARM_DEPS_DIR
 fails=0
 checks=0
-# every scope a path below maps to; a row's `scope` line may name only these
-selectable=" all local licence "
+# want <path> <scopes>: a rule of the map, by one path it covers
 want() {
   local path=$1 scope=$2 got
   checks=$((checks + 1))
   got=$(tools/check.sh --scope-of "$path" | cut -d' ' -f2-)
-  selectable+="$got "
   if [ "$got" != "$scope" ]; then
     echo "FAIL $path: scope '$got', expected '$scope'"
     fails=$((fails + 1))
@@ -63,219 +74,14 @@ want tools/selftest_helper.sh all
 # it decides which test targets the whole-suite rows build
 want tools/check_live_tests.py all
 want tools/check_live_tests_selftest.py tools
-# every compiler of every row goes through it (the compiler slots)
-want tools/check_rustc_slot.py all
 want third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml all
 want some/new/place.rs all
-# one GPU
-want src/pvr/draw.rs "pvr treekey"
-want src/shaderc/online/powervr/sched.rs "pvr treekey"
-want driver/src/pvr_vdm_ppp_gen.c pvr
-want driver/src/fw/pvr_fw_blob.h pvr
-want tests/reference/blobs.rs "pvr treekey"
-want src/vivante/backend.rs "vivante treekey"
-want src/shaderc/online/vivante/isa.rs "vivante treekey"
-want tools/hal-nxp/gen_regs.py "vivante drivers"
-want tests/gc_mipmap_gpu.rs "vivante treekey"
-want src/v3d/job.rs "v3d treekey"
-want src/shaderc/online/v3d/prepare.rs "v3d v3d71 treekey"
-want src/shaderc/online/v3d_abi.rs "v3d treekey"
-# V3D 7.1 (Raspberry Pi 5): its files and the shared V3D files reach the
-# v3d71 row too; the 4.2-only paths do not
-want src/shaderc/online/v3d/isa71.rs "v3d v3d71 treekey"
-want src/shaderc/online/v3d/golden71.rs "v3d v3d71 treekey"
-want driver/src/v3d/generated/v3d_packet_v71_pack.h "v3d v3d71"
-want driver/src/v3d/v3d_hw.c "v3d v3d71"
-want tools/v3d/check71.sh "v3d v3d71"
-want tools/v3d/check71.d/xbuild71.sh "v3d v3d71"
-want tools/v3d/shim71/clear.clif "v3d v3d71"
-want tools/v3d/pi5/v3d_ident.txt "v3d v3d71"
-want tools/v3d/qpu_counts_71.tsv "v3d v3d71"
-want tools/v3d/job_check.c "v3d v3d71"
-want tools/mali/pan_shc.c mali
-want tools/mali/gate.env mali
-want tools/mali/check.sh mali
-want tools/mali/route.sh mali
-want tools/mali/route_cells.py mali
-want tools/mali/nir_refs.py mali
-want tools/mali/testdata/fbload_fbload.nir.sha mali
-# glsl2pan.py and gl_ref.py import es100.py: both rows
-want tools/vivante/es100.py "vivante mali"
-want tests/v3d_cube_noseamless.rs "v3d treekey"
-want tests/depth_resolve_v3d.rs "v3d treekey"
-# gl_FragDepth's host tests (#340): each GPU's fragdepth rows only, and the
-# cases file both GPUs'
-want tests/es3_fragdepth_v3d.rs "v3d treekey"
-want tests/es3_fragdepth_v3d_state.rs "v3d treekey"
-want tests/es3_fragdepth_v3d_sim.rs "v3d treekey"
-want tests/es3_fragdepth_gc.rs "vivante treekey"
-want tests/es3_fragdepth_cases.rs "vivante v3d treekey"
-# plan #360's float colour render-target tests: a GPU's own file reaches that
-# GPU's rows (as the fragdepth files do); the shared float tests (es3_color_
-# buffer_float, es3_half_float_getters, es3_readpixels_half_float,
-# es3_half_float_blend, es3_float_surf_abi, es3_blit_int_err,
-# es3_half_float_clearbuffer, es3_float32_rt_off, es3_float_target,
-# es3_cbf_report_es2, es3_float_pack) map to `tests` and run in every GPU's
-# suite row, like every other tests/ file
-want tests/es3_half_float_rt_v3d.rs "v3d treekey"
-want tests/es3_v3d_f32_rt_key.rs "v3d treekey"
-want tests/es3_v3d_clear_float_words.rs "v3d treekey"
-want tests/es3_color_buffer_float_v3d.rs "v3d treekey"
-want tests/es3_half_float_rt_pvr.rs "pvr treekey"
-want tests/es3_half_float_rt_gc.rs "vivante treekey"
-want tests/es3_half_float_mrt_gc.rs "vivante treekey"
-want src/mali/backend.rs "mali treekey"
-want tests/mali_blend_states.rs "mali treekey"
-want tests/mali_vcube_magswitch.rs "mali treekey"
-# plan #373 later pins (check-rows2)
-want tests/mali_vcube_lod.rs "mali treekey"
-want tests/mali_draw_inval.rs "mali treekey"
-want tests/mali_draw_inval_rest.rs "mali treekey"
-want tests/mali_api_stub.rs "mali treekey"
-want tests/mali_blend_words.rs "mali treekey"
-want tests/mali_fragment_random_cases.rs "mali treekey"
-want tests/mali_zs_fidelity.rs "mali treekey"
-want tests/mali_recreate_colour.rs "mali treekey"
-want tests/mali_rebind_stencil_gl.rs "mali treekey"
-want tests/mali_zs_words.rs "mali treekey"
-want tests/mali_blend_words_es2.rs "mali treekey"
-want tests/mali_blend_states_es2.rs "mali treekey"
-want tests/mali_cube_samplers_es2.rs "mali treekey"
-want tests/mali_fragment_random_es2.rs "mali treekey"
-want tests/mali_draw_oom_es2.rs "mali treekey"
-want tests/mali_rgb565_stencil_es2.rs "mali treekey"
-want tests/mali_draw_inval_es2.rs "mali treekey"
-want tests/mali_glmark2_blend_draw.rs "mali treekey"
-# plan #377's dEQP byte-compare tests, their shared module, and the
-# deqp_<family>_* references they read
-want tests/mali_deqp_intval.rs "mali treekey"
-want tests/mali_deqp_colourpair.rs "mali treekey"
-# plan #402's additions to the same row
-want tests/mali_deqp_vsconst.rs "mali treekey"
-want tests/mali_deqp_mixprec3.rs "mali treekey"
-want tests/mali_deqp_vsunif.rs "mali treekey"
-want tests/mali_deqp_vsloop.rs "mali treekey"
-want tests/mali_deqp_fsunif.rs "mali treekey"
-want tests/mali_deqp_vsuniarr.rs "mali treekey"
-want tests/mali_deqp_fsint.rs "mali treekey"
-want tests/mali_deqp_fsint2.rs "mali treekey"
-want tests/mali_deqp_vsloop2.rs "mali treekey"
-want tests/mali_deqp_fsunif2.rs "mali treekey"
-want tests/mali_deqp_varyload.rs "mali treekey"
-want tests/mali_deqp_vsmix.rs "mali treekey"
-want tests/mali_deqp_fsunif4.rs "mali treekey"
-want tests/mali_deqp_irindex4.rs "mali treekey"
-want tests/mali_deqp_vsloop3.rs "mali treekey"
-want tools/mali/testdata/deqp_vsunif_x.expect.json mali
-want tools/mali/testdata/deqp_vsloop_x.expect.json mali
-want tools/mali/testdata/deqp_fsunif_x.expect.json mali
-want tools/mali/testdata/deqp_vsuniarr_x.expect.json mali
-want tools/mali/testdata/deqp_fsint_x.expect.json mali
-want tools/mali/testdata/deqp_fsint2_x.expect.json mali
-want tools/mali/testdata/deqp_vsloop2_x.expect.json mali
-want tools/mali/testdata/deqp_fsunif2_x.expect.json mali
-want tools/mali/testdata/deqp_varyload_x.expect.json mali
-want tools/mali/testdata/deqp_vsmix_x.expect.json mali
-want tools/mali/testdata/deqp_fsunif4_x.expect.json mali
-want tools/mali/testdata/deqp_irindex4_x.expect.json mali
-want tools/mali/testdata/deqp_vsloop3_x.expect.json mali
-want tests/mali_ref_selftest.rs "mali treekey"
-want tests/mali_ref/mod.rs "mali treekey"
-want tools/mali/testdata/deqp_colourpair_ck_lane.expect.json mali
-# plan #377's check rows: the residue and later mali_deqp_* files, and the
-# glmark2 compile corpus
-want tests/mali_deqp_arithres.rs "mali treekey"
-want tests/mali_deqp_varyres.rs "mali treekey"
-want tests/mali_deqp_vsunif3.rs "mali treekey"
-want tests/mali_deqp_vsuniarr3.rs "mali treekey"
-want tests/mali_deqp_vsconst2.rs "mali treekey"
-want tests/mali_deqp_mixprec5.rs "mali treekey"
-want tests/mali_deqp_fsunif5.rs "mali treekey"
-want tests/mali_deqp_vsloop4.rs "mali treekey"
-want tests/mali_deqp_varyload2.rs "mali treekey"
-want tests/mali_deqp_t4gap.rs "mali treekey"
-want tests/mali_deqp_algrewrite.rs "mali treekey"
-want tests/mali_deqp_ar4dyn.rs "mali treekey"
-want tests/mali_deqp_constfdot.rs "mali treekey"
-want tests/mali_deqp_fcf2c.rs "mali treekey"
-want tests/mali_deqp_fcr4.rs "mali treekey"
-want tests/mali_deqp_fr6u.rs "mali treekey"
-want tests/mali_deqp_fsunires.rs "mali treekey"
-want tests/mali_deqp_intvalvs.rs "mali treekey"
-want tests/mali_deqp_irx.rs "mali treekey"
-want tests/mali_deqp_tc5.rs "mali treekey"
-want tests/mali_deqp_uniarr_dyn.rs "mali treekey"
-want tests/mali_deqp_vlx.rs "mali treekey"
-want tests/mali_glmark2_corpus.rs "mali treekey"
-want src/mali/genxml/v10.rs "mali treekey"
-want src/shaderc/online/mali/mod.rs "mali treekey"
-want tools/mali/gen_pack_rs.py mali
-want src/shaderc/online/mali/isa/v10.rs "mali treekey"
-want tools/mali/isa-ref/board-2026-10-18.txt mali
-# the rest
-want driver/tools/pvrlab/gl_test.c gltest
-want tools/precompile/prove.sh precompile
-want tools/shaders/precompiled.list precompile
-want tests/fixtures/precompile_counts.txt "precompile tests"
-want tools/yakogl-tools/src/main.rs "toolscrate treekey"
-want tools/mali/panthor/src/dev.rs mali
-want tools/osal/linux_heap_check.c osal
-want driver/samples/zephyr/gl_test/src/main_rpi4.c samples
-want tools/probes/nanopc_t6/t6_hello/src/main.c samples
-want tools/probes/nanopc_t6/common/t6_picture.c samples
-# the STM32MP257F-DK's Zephyr board, SoC, board layer and probes reach its
-# image rows; its GPU row's host checks are the Vivante scope's
-want driver/boards/st/stm32mp257f_dk/board.yml drivers
-want driver/soc/st/stm32mp2x_a35/soc.yml drivers
-want driver/zephyr/lib/board/stm32mp2/stm32mp2_wdog.c drivers
-# the Raspberry Pi Zero 2 W's board, SoC and controllers carried from upstream
-# Zephyr (driver/UPSTREAM.zephyr-rpi_zero_2w) and their patches
-want driver/boards/raspberrypi/rpi_zero_2w/board.yml drivers
-want driver/soc/brcm/bcm2710/soc_irq.c drivers
-want driver/patches/zephyr-rpi_zero_2w/0001-bcm2710-cpus-no-cpu-release-addr.patch drivers
-want driver/UPSTREAM.zephyr-rpi_zero_2w drivers
-want tools/probes/stm32mp257f_dk/mp2_hello/src/main.c samples
-want tools/vivante/gate_st.sh vivante
-want tools/vivante/gate_st_selftest.sh vivante
-want tools/host-replay/common.sh samples
-want driver/rust/src/lib.rs "drivers treekey"
-want driver/CMakeLists.txt drivers
-want tools/cts/deqp-uart-tally.py tools
-want tools/check_selftests.py tools
-want tools/check_selftests_selftest.sh tools
-want tools/board.sh tools
-want tools/board-stm32mp2.sh tools
-want tools/board_stm32mp2_selftest.sh tools
-want tools/board-stm32mp2-standalone.sh tools
-want tools/board-stm32mp2-uboot.sh tools
-want tools/board_stm32mp2_uboot_selftest.sh tools
-want tools/board_stm32mp2_standalone_selftest.sh tools
-want tools/uboot_env.py tools
-want tools/mp2_uboot_console.py tools
-want tools/uboot_env_mp2_selftest.py tools
-want driver/tools/uboot-mp2/selftest.sh tools
-want driver/tools/uboot-mp2/oneshot_selftest.sh tools
-want driver/tools/uboot-mp2/qemu/run.sh tools
-want tools/env/build-gate-image.sh tools
-want tools/hostharness/glmark2/run.sh tools
-want tools/pvr-hwperf/decode.py tools
-want tools/pvr-hwperf/decode_selftest.sh tools
-want tools/pvr-hwperf/some_tool.sh tools
-want tools/testdata/pi4-tryboot-F1rerun2-a27d69c0.console.txt tools
+# it decides which rows the test files declare
+want tools/check_rows.py all
 # a document reaches the tools rows, which read the documents (issue #25243):
 # no list says which row reads which, so none is left out
 want docs/standalone-boot.md "docs tools"
 want website/index.html "docs tools"
-want README.md "docs tools"
-want ROADMAP.md "docs tools"
-want website/data.js "docs tools"
-want docs/release/checklist.md "docs tools"
-want docs/notes/x.md "docs tools"
-want docs/es2-cts-failures.md "docs tools"
-want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs tools"
-want docs/es3/pi4-gles3-fails.tsv "docs tools"
-want tools/cts/log/README.md "docs tools"
-want tools/cts/testdata/imx8mp-glmark2-verdicts/x.md "docs tools"
 want tools/mali/README.md "docs tools"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
 # A stand-in west workspace, so the image rows are planned rather than gaps
@@ -320,7 +126,7 @@ same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(ro
 for row in "cargo fmt --check" \
   "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
   "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" \
-  "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)" \
+  "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" \
   "tools   es2-cts-failures.md's Mali block equals the tally of its slices"; do
   printf '%s\n' "$(rows 'plan|gap' "$out")" | grep -qxF -- "$row" || { echo "FAIL docs: row not planned: $row"; fails=$((fails + 1)); }
   checks=$((checks + 1))
@@ -343,8 +149,8 @@ out=$(plan tools/cts/check-gles3-failures-doc.py)
 expect "check-gles3-failures-doc.py: plans the live check" \
   "^plan  tools   es3-cts-failures.md's family tables agree with the not-pass triage\$" "$out"
 # the document a tools row reads, changed alone, plans what any document plans
-out=$(plan ROADMAP.md)
-same "ROADMAP.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+out=$(plan tools/cts/RESULTS.md)
+same "RESULTS.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
 out=$(plan src/v3d/job.rs)
@@ -383,23 +189,6 @@ expect "mali: every tests/ target, report-es2" "$mali_all_es2" "$out"
 expect "mali: the generated packers" '^plan  gen     src/mali/genxml == tools/mali/gen_pack_rs.py' "$out"
 expect "mali: the generated ISA table" '^plan  gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py' "$out"
 expect "mali: no V3D row" '^skip  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
-# a dEQP byte-compare test: its row (and the rest of the mali scope), nothing else
-out=$(plan tests/mali_deqp_intval.rs)
-expect "mali: the deqp byte-compare row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_' "$out"
-expect "mali: a deqp test runs in every tests/ target too" "$mali_all" "$out"
-expect "mali: and in its report-es2 twin" "$mali_all_es2" "$out"
-expect "mali: a deqp test change, the mali rows and the tree key row only" '^check.sh: .*\(--changed HEAD, scopes: mali treekey \)' "$out"
-out=$(plan tests/mali_deqp_vsconst.rs)
-expect "mali: the plan-402 deqp test reaches the same row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_' "$out"
-out=$(plan tools/mali/testdata/deqp_mixprec3_hp_vec3_fn.expect.json)
-expect "mali: a plan-402 reference reaches the same row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_' "$out"
-# check rows: a residue deqp test and the glmark2 corpus reach their rows
-out=$(plan tests/mali_deqp_cfdead.rs)
-expect "mali: a residue deqp test reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_\{arithres,' "$out"
-out=$(plan tests/mali_deqp_intvalvs.rs)
-expect "mali: a later deqp test reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_\{algrewrite,ar4dyn,constfdot,fcf2c,fcr4,fr6u,fsunires,intvalvs,irx,tc5,uniarr_dyn,vlx\}\.rs\)' "$out"
-out=$(plan tests/mali_glmark2_corpus.rs)
-expect "mali: the glmark2 compile corpus row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_glmark2_corpus\.rs\)' "$out"
 # A harness script runs in the row that calls it: tools/hostharness/glmark2/run.sh
 # is run by the glmark2 corpus row (a change there once passed a gate that
 # skipped the only row able to fail on it).
@@ -551,88 +340,12 @@ same "full plan: no row skipped" "" "$(rows skip "$out")"
 same "full plan: the rows of every plan" \
   "$(rows 'plan|gap|skip' "$docs_plan")
 gen     precompiled tables for the tier configurations" "$(rows 'plan|gap' "$out")"
-# A row that names a self-test is reached by a change of that self-test: the
-# row's `scope` line holds a scope of the self-test's own path (or the path
-# selects every row). scope_of_path sends a self-test it does not know to
-# the tools rows on the strength of this, so it is checked for every row and
-# not only for those: a self-test run from a row of another scope would
-# otherwise change with that row skipped. A row whose `scope` line is not
-# made of literal words cannot be checked and is named.
-checks=$((checks + 1))
-bad=$(python3 -I - <<'PY'
-import re, subprocess
-text = re.sub(r"\\\n", " ", open("tools/check.sh").read())
-scope, rows = None, []
-for line in text.split("\n"):
-    s = line.strip()
-    m = re.match(r"scope\s+(.*)$", s)
-    if m:
-        words = m.group(1).split()
-        scope = words if all(re.fullmatch(r"[a-z0-9]+", w) for w in words) else None
-    elif re.match(r"step\s", s):
-        for p in re.findall(r"(?<![\w./-])((?:tools|driver)/[\w./-]*selftest\.(?:sh|py))", s):
-            rows.append((p, scope))
-paths = sorted({p for p, _ in rows})
-out = subprocess.run(["tools/check.sh", "--scope-of"] + paths, capture_output=True, text=True, check=True).stdout
-of = {l.split()[0]: l.split()[1:] for l in out.splitlines() if l.strip()}
-if not rows:
-    print("  no row of tools/check.sh names a self-test: the scan reads nothing")
-for p, scope in rows:
-    if scope is None:
-        print("  %s: its row's scope line is not literal words" % p)
-    elif of.get(p) != ["all"] and not set(scope) & set(of.get(p, [])):
-        print("  %s: path scope '%s', its row's scope '%s'" % (p, " ".join(of.get(p, [])), " ".join(scope)))
-PY
-) || bad="  the scan failed"
-[ -z "$bad" ] || { echo "FAIL a row that names a self-test is not reached by a change of it:"; printf '%s\n' "$bad"; fails=$((fails + 1)); }
-# Every scope a row names is one a path selects: a row under a scope that no
-# path maps to (scope_of_path) runs in the full plan only, never for a change
-# to its own files. The scopes reached through config_scopes are its GPUs and
-# precompile, named literally here as well.
-checks=$((checks + 1))
-bad=$(grep -nE '^[[:space:]]*scope( |$)' tools/check.sh | while IFS=: read -r n rest; do
-  for w in $rest; do
-    case "$w" in scope | *[\$\"\(\)]*) continue ;; esac
-    case "$selectable" in *" $w "*) ;; *) echo "  tools/check.sh:$n: scope '$w'" ;; esac
-  done
-done)
-[ -z "$bad" ] || { echo "FAIL row scopes no path selects:"; printf '%s\n' "$bad"; fails=$((fails + 1)); }
 count "full plan: the table row once" "^plan  gen     precompiled tables for the tier" 1 "$out"
 order "full plan: the tables before their first reader" "$gen" \
   'plan  clippy  host-test,gpu-powervr,shaderc-online,precompiled-shaders' "$out"
 # no reader selected, no table row (a docs change)
 out=$(plan docs/standalone-boot.md)
 count "docs: no table row" "precompiled tables for the tier" 0 "$out"
-# The gl_FragDepth host rows (#340): each GPU's fragdepth test reaches its own
-# rows, and the cases file both of them.
-out=$(plan tests/es3_fragdepth_v3d_sim.rs)
-expect "fragdepth: the V3D sim test reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_fragdepth_v3d_sim.rs\)$' "$out"
-expect "fragdepth: it does not reach the GC7000UL writer row" '^skip  test    host-test,gpu-vivante,shaderc-online \(tests/es3_fragdepth_gc.rs\)$' "$out"
-out=$(plan tests/es3_fragdepth_gc.rs)
-expect "fragdepth: the GC7000UL test reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es3_fragdepth_gc.rs\)$' "$out"
-expect "fragdepth: a GC7000UL change skips the V3D writer row" '^skip  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_fragdepth_v3d.rs\)$' "$out"
-out=$(plan tests/es3_fragdepth_cases.rs)
-count "fragdepth: the cases file reaches its two rows" '^plan  test    .*es3_fragdepth_cases.rs\)$' 2 "$out"
-# plan #360's float render-target rows: each GPU-named file reaches its own
-# GPU's float rows, and its change skips the other GPUs' float rows.
-out=$(plan tests/es3_half_float_rt_gc.rs)
-expect "float rt: the GC7000UL test reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es3_half_float_rt_gc.rs\)$' "$out"
-expect "float rt: it reaches the MRT pin too" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es3_half_float_mrt_gc.rs\)$' "$out"
-expect "float rt: a GC7000UL change skips the V3D float rows" '^skip  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_half_float_rt_v3d.rs\)$' "$out"
-out=$(plan tests/es3_half_float_rt_pvr.rs)
-expect "float rt: the PowerVR test reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_half_float_rt_pvr.rs\)$' "$out"
-out=$(plan tests/es3_v3d_clear_float_words.rs)
-expect "float clear: the V3D test reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_v3d_clear_float_words.rs\)$' "$out"
-out=$(plan tests/es3_color_buffer_float_v3d.rs)
-expect "cbf v3d: the test reaches its two rows" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,color-buffer-float \(tests/es3_color_buffer_float_v3d.rs\)$' "$out"
-# the shared float contract: every GPU build's row, feature off and on
-out=$(plan tests/es3_color_buffer_float.rs)
-expect "cbf: the PowerVR row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_color_buffer_float.rs\)$' "$out"
-expect "cbf: the GC7000UL row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es3_color_buffer_float.rs\)$' "$out"
-expect "cbf: the feature-on row of the PowerVR build" '^plan  test    host-test,gpu-powervr,shaderc-online,color-buffer-float \(tests/es3_color_buffer_float.rs\)$' "$out"
-out=$(plan tests/es3_cbf_report_es2.rs)
-expect "cbf es2: the GC7000UL build without the compiler" '^plan  test    host-test,gpu-vivante,report-es2 \(tests/es3_cbf_report_es2.rs\)$' "$out"
-expect "cbf es2: the V3D report row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 \(tests/es3_cbf_report_es2.rs\)$' "$out"
 # A change confined to tests/ (scope tests): the test rows of the targets it
 # reaches, and what every change reaches; no image, driver, sample, aarch64,
 # table or tool row (tools/check_tests_reach.py names the targets).
@@ -685,9 +398,6 @@ for kind in 'zephyr  ' 'cc      ' 'run     ' 'check   ' 'tools   check\.sh ' 'to
 done
 # a fixture a tool outside tests/ reads is every row
 expect "tests: a fixture a tool reads is every row" 'scopes: all' "$(plan tests/fixtures/v3d_texref.txt)"
-# the glmark2 corpus test runs from a wrapper row, the knob tests from theirs
-expect "tests: glmark2_corpus selects its corpus row" '^plan  test    glmark2 corpus' "$(plan tests/glmark2_corpus.rs)"
-expect "tests: gc_kick_diff selects its knob row" '^plan  test    .*tests/gc_kick_diff.rs' "$(plan tests/gc_kick_diff.rs)"
 # The tree key row (scope treekey): every .rs file the scan reads reaches it,
 # a test file with a GPU's scope too, and so does the scan itself; a document
 # and a tools/cts script do not (TREE_KEY_SCAN_DIRS in tools/check.sh).
@@ -735,227 +445,64 @@ fi
 expect "local: the corpus gap" '^gap   es3_shaderc_corpus: no dEQP GLES3 corpus at' "$out"
 out=$(local_plan src/v3d/job.rs)
 expect "local on a V3D change: the whole V3D scope" '^plan  zephyr  rpi4 ' "$out"
-# multisample test files (plan #339): src/ multisample sources select every row;
-# each test file reaches its own row
-want src/gl/msaa.rs all
-want src/msaa_store.rs all
-want src/msaa_hw/gc.rs all
-out=$(plan tests/es3_msaa_v3d.rs)
-expect "msaa: es3_msaa_v3d reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_v3d.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d.rs)
-expect "msaa: es3_msaa_v3d reaches its msaa-fbo row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_v3d.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr.rs)
-expect "msaa: es3_msaa_pvr reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo \(tests/es3_msaa_pvr.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc.rs)
-expect "msaa: es3_msaa_gc reaches its msaa-fbo row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_pad.rs)
-expect "msaa: es3_msaa_gc_pad reaches its msaa-fbo row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc_pad.rs\)$' "$out"
-out=$(plan src/vivante/msaa_fbo.rs)
-expect "msaa: the GC 4x FBO code reaches es3_msaa_gc_pad" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc_pad.rs\)$' "$out"
-out=$(plan src/msaa_hw/gc.rs)
-expect "msaa: the GC 4x words reach es3_msaa_gc_pad" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_gc_pad.rs\)$' "$out"
-out=$(plan tests/es3_msaa_mali.rs)
-expect "msaa: es3_msaa_mali reaches its msaa-fbo row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_mali.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_blit_errors.rs)
-expect "msaa: es3_msaa_gl_blit_errors reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_counts.rs)
-expect "msaa: es3_msaa_gl_counts reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_counts2.rs)
-expect "msaa: es3_msaa_gl_counts2 reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_counts8.rs)
-expect "msaa: es3_msaa_gl_counts8 reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_ds_formats.rs)
-expect "msaa: es3_msaa_gl_ds_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_ds_only.rs)
-expect "msaa: es3_msaa_gl_ds_only reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_invalidate.rs)
-expect "msaa: es3_msaa_gl_invalidate reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_layer.rs)
-expect "msaa: es3_msaa_gl_layer reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_mixed_size.rs)
-expect "msaa: es3_msaa_gl_mixed_size reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_off.rs)
-expect "msaa: es3_msaa_gl_off reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_order.rs)
-expect "msaa: es3_msaa_gl_order reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_rbsamples.rs)
-expect "msaa: es3_msaa_gl_rbsamples reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_readbuf.rs)
-expect "msaa: es3_msaa_gl_readbuf reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_restore.rs)
-expect "msaa: es3_msaa_gl_restore reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_scissor.rs)
-expect "msaa: es3_msaa_gl_scissor reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_shared.rs)
-expect "msaa: es3_msaa_gl_shared reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_switch.rs)
-expect "msaa: es3_msaa_gl_switch reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_\{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_off.rs)
-expect "msaa: es3_msaa_gl_off reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_clear.rs)
-expect "msaa: es3_msaa_v3d_clear reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_formats.rs)
-expect "msaa: es3_msaa_v3d_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_invalidate.rs)
-expect "msaa: es3_msaa_v3d_invalidate reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_life.rs)
-expect "msaa: es3_msaa_v3d_life reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_mrt.rs)
-expect "msaa: es3_msaa_v3d_mrt reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_order.rs)
-expect "msaa: es3_msaa_v3d_order reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_region.rs)
-expect "msaa: es3_msaa_v3d_region reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_sizes.rs)
-expect "msaa: es3_msaa_v3d_sizes reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_switch.rs)
-expect "msaa: es3_msaa_v3d_switch reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_v3d_window.rs)
-expect "msaa: es3_msaa_v3d_window reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_ds_v3d_sizes.rs)
-expect "msaa: es3_msaa_ds_v3d_sizes reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_ds_pvr_sizes.rs)
-expect "msaa: es3_msaa_ds_pvr_sizes reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_ds_resolve.rs)
-expect "msaa: es3_msaa_ds_resolve reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_clear.rs)
-expect "msaa: es3_msaa_pvr_clear reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_formats.rs)
-expect "msaa: es3_msaa_pvr_formats reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_invalidate.rs)
-expect "msaa: es3_msaa_pvr_invalidate reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_life.rs)
-expect "msaa: es3_msaa_pvr_life reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_mrt.rs)
-expect "msaa: es3_msaa_pvr_mrt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_order.rs)
-expect "msaa: es3_msaa_pvr_order reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_region.rs)
-expect "msaa: es3_msaa_pvr_region reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_scissor.rs)
-expect "msaa: es3_msaa_pvr_scissor reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_sizes.rs)
-expect "msaa: es3_msaa_pvr_sizes reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_switch.rs)
-expect "msaa: es3_msaa_pvr_switch reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_pvr_window.rs)
-expect "msaa: es3_msaa_pvr_window reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_ds_resolve.rs)
-expect "msaa: es3_msaa_ds_resolve reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_msaa_ds_resolve.rs\)$' "$out"
-out=$(plan tests/es3_msaa_ds_gc_sizes.rs)
-expect "msaa: es3_msaa_ds_gc_sizes reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_clear.rs)
-expect "msaa: es3_msaa_gc_clear reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_formats.rs)
-expect "msaa: es3_msaa_gc_formats reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_invalidate.rs)
-expect "msaa: es3_msaa_gc_invalidate reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_life.rs)
-expect "msaa: es3_msaa_gc_life reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_mrt.rs)
-expect "msaa: es3_msaa_gc_mrt reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_order.rs)
-expect "msaa: es3_msaa_gc_order reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_pad.rs)
-expect "msaa: es3_msaa_gc_pad reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_region.rs)
-expect "msaa: es3_msaa_gc_region reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_switch.rs)
-expect "msaa: es3_msaa_gc_switch reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gc_window.rs)
-expect "msaa: es3_msaa_gc_window reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online,msaa-fbo \(tests/es3_msaa_\{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_ds_gc.rs)
-expect "msaa: es3_msaa_ds_gc reaches its row" '^plan  test    host-test,gpu-vivante,shaderc-online \(tests/es3_msaa_ds_gc.rs\)$' "$out"
-out=$(plan tests/es3_msaa_mali_formats.rs)
-expect "msaa: es3_msaa_mali_formats reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_mali_invalidate.rs)
-expect "msaa: es3_msaa_mali_invalidate reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_mali_invalidate_ds.rs)
-expect "msaa: es3_msaa_mali_invalidate_ds reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_mali_life.rs)
-expect "msaa: es3_msaa_mali_life reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_mali_region.rs)
-expect "msaa: es3_msaa_mali_region reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_mali_switch.rs)
-expect "msaa: es3_msaa_mali_switch reaches its row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo \(tests/es3_msaa_\{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch\}.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_blitmask.rs)
-expect "msaa: es3_msaa_gl_blitmask reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_blitmask.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_clear.rs)
-expect "msaa: es3_msaa_gl_clear reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_clear.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_complete.rs)
-expect "msaa: es3_msaa_gl_complete reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_complete.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_copy.rs)
-expect "msaa: es3_msaa_gl_copy reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_copy.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_coverage.rs)
-expect "msaa: es3_msaa_gl_coverage reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_coverage.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_draws.rs)
-expect "msaa: es3_msaa_gl_draws reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_draws.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_ds.rs)
-expect "msaa: es3_msaa_gl_ds reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_ds.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_es31_absent.rs)
-expect "msaa: es3_msaa_gl_es31_absent reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_es31_absent.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_formats.rs)
-expect "msaa: es3_msaa_gl_formats reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_formats.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_iformat.rs)
-expect "msaa: es3_msaa_gl_iformat reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_iformat.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_life.rs)
-expect "msaa: es3_msaa_gl_life reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_life.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_mrt.rs)
-expect "msaa: es3_msaa_gl_mrt reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_mrt.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_query.rs)
-expect "msaa: es3_msaa_gl_query reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_query.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_rect.rs)
-expect "msaa: es3_msaa_gl_rect reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_rect.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_srgb.rs)
-expect "msaa: es3_msaa_gl_srgb reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_srgb.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_state.rs)
-expect "msaa: es3_msaa_gl_state reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_state.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_texdst.rs)
-expect "msaa: es3_msaa_gl_texdst reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_texdst.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_window.rs)
-expect "msaa: es3_msaa_gl_window reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_gl_window.rs\)$' "$out"
-out=$(plan tests/es3_msaa_read_errors.rs)
-expect "msaa: es3_msaa_read_errors reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_msaa_read_errors.rs\)$' "$out"
-out=$(plan tests/es3_msaa_gl_es2ctx.rs)
-expect "msaa: es3_msaa_gl_es2ctx reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online,report-es2 \(tests/es3_msaa_gl_es2ctx.rs\)$' "$out"
-out=$(plan tests/msaa_store_api.rs)
-expect "msaa: msaa_store_api reaches its row" '^plan  test    host-test,gpu-powervr \(tests/msaa_store_api.rs\)$' "$out"
-out=$(plan tests/msaa_hw_gc_api.rs)
-expect "msaa: msaa_hw_gc_api reaches its row" '^plan  test    host-test,gpu-vivante \(tests/msaa_hw_gc_api.rs\)$' "$out"
-out=$(plan tests/pvr_msaa_rb.rs)
-expect "msaa: pvr_msaa_rb reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_msaa_rb.rs\)$' "$out"
-out=$(plan tests/es3_pvr_3d_rt.rs)
-expect "pvr: es3_pvr_3d_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_3d_rt.rs\)$' "$out"
-out=$(plan tests/pvr_array_rt.rs)
-expect "pvr: pvr_array_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_array_rt.rs\)$' "$out"
-out=$(plan tests/pvr_rgba32f_rt.rs)
-expect "pvr: pvr_rgba32f_rt reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_rgba32f_rt.rs\)$' "$out"
-out=$(plan tests/pvr_npot_cube.rs)
-expect "pvr: pvr_npot_cube reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_npot_cube.rs\)$' "$out"
-out=$(plan tests/depth_resolve_pvr_edges.rs)
-expect "msaa: depth_resolve_pvr_edges reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/depth_resolve_pvr_edges.rs\)$' "$out"
-out=$(plan tests/depth_resolve_pvr_edges.rs)
-expect "msaa: depth_resolve_pvr_edges reaches its report-es2 row" '^plan  test    host-test,gpu-powervr,shaderc-online,report-es2 \(tests/depth_resolve_pvr_edges.rs\)$' "$out"
-out=$(plan tests/depth_resolve_pvr_edges.rs)
-expect "msaa: depth_resolve_pvr_edges reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/depth_resolve_pvr_edges.rs\)$' "$out"
-out=$(plan tests/depth_resolve_pvr_rows.rs)
-expect "msaa: depth_resolve_pvr_rows reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/depth_resolve_pvr_rows.rs\)$' "$out"
-out=$(plan tests/depth_resolve_pvr_rows.rs)
-expect "msaa: depth_resolve_pvr_rows reaches its report-es2 row" '^plan  test    host-test,gpu-powervr,shaderc-online,report-es2 \(tests/depth_resolve_pvr_rows.rs\)$' "$out"
-out=$(plan tests/depth_resolve_pvr_rows.rs)
-expect "msaa: depth_resolve_pvr_rows reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/depth_resolve_pvr_rows.rs\)$' "$out"
-out=$(plan tests/pvr_msaa_ds_blit.rs)
-expect "msaa: pvr_msaa_ds_blit reaches its msaa-fbo row" '^plan  test    host-test,gpu-powervr,shaderc-online,msaa-fbo \(tests/pvr_msaa_ds_blit.rs\)$' "$out"
-out=$(plan tests/pvr_invalidate_unbind_blit_msaa.rs)
-expect "msaa: pvr_invalidate_unbind_blit_msaa reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/pvr_invalidate_unbind_blit_msaa.rs\)$' "$out"
-out=$(plan tests/es3_rgb10a2_msaa_v3d.rs)
-expect "msaa: es3_rgb10a2_msaa_v3d reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_rgb10a2_msaa_v3d.rs\)$' "$out"
-out=$(plan tests/es3_v3d_int_rg_msaa.rs)
-expect "msaa: es3_v3d_int_rg_msaa reaches its row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table \(tests/es3_v3d_int_rg_msaa.rs\)$' "$out"
-out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
-expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its gc7000ul row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
-out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
-expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its report-es2 row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
+# Every row, from the full plan with what reaches each row
+# (YAKOGL_CHECK_PLAN=reach). Nothing below names a row or a path of the tree:
+# the rows are the plan's, the paths are the files the rows name.
+reach_plan=$(ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 MESA_V3D_TREE= \
+  YAKOGL_CHECK_PLAN=reach tools/check.sh 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
+checks=$((checks + 1))
+if ! printf '%s\n' "$reach_plan" | grep -q $'^plan  .*\treach '; then
+  echo "FAIL YAKOGL_CHECK_PLAN=reach: no plan line says what reaches its row"; fails=$((fails + 1))
+fi
+# A change of each file a row names (a test target it runs, a tracked path in
+# its label) plans the row.
+checks=$((checks + 1))
+if own=$(printf '%s\n' "$reach_plan" | python3 -I tools/check_row_reach.py --own-files); then
+  echo "ok: every row is planned by a change of each file it names ($(printf '%s\n' "$own" | sed -n 's/^checked //p') row and file pairs)"
+else
+  echo "FAIL a row is not planned by a change of a file it names:"
+  printf '%s\n' "$own" | grep -v '^checked ' | sed 's/^/  /'
+  fails=$((fails + 1))
+fi
+# The control: a row of another scope that names a test file is refused.
+checks=$((checks + 1))
+control=$(printf 'plan  test    stand-in (tests/es3_tf_api.rs)\treach mali; tests\n' |
+  python3 -I tools/check_row_reach.py --own-files)
+case "$control" in
+*"tests/es3_tf_api.rs: a change of it does not plan 'test    stand-in (tests/es3_tf_api.rs)'"*) ;;
+*) echo "FAIL the own-files check accepts a row a change of its file does not reach: $control"; fails=$((fails + 1)) ;;
+esac
+# Every scope a row names is one a tracked path selects: a row under a scope no
+# path maps to runs in the full plan only, never for a change of its files.
+checks=$((checks + 1))
+selectable=" all local licence $(git ls-files | grep -v '^third_party/' | xargs tools/check.sh --scope-of |
+  cut -d' ' -f2- | tr ' ' '\n' | sort -u | tr '\n' ' ')"
+bad=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach \\(.*\\); tests.*$/\\2\t\\1/p' |
+  while IFS=$'\t' read -r row_scopes label; do
+    for w in $row_scopes; do
+      case "$selectable" in *" $w "*) ;; *) echo "  '$label': scope '$w'" ;; esac
+    done
+  done)
+[ -z "$bad" ] || { echo "FAIL row scopes no path selects:"; printf '%s\n' "$bad"; fails=$((fails + 1)); }
+# tools/check_row_reach.py answers as check.sh does: for a path of each kind,
+# the rows it says a change plans are the rows check.sh's own plan has (of
+# the rows of the full plan). One row is the runner's and depends on the other
+# rows chosen, not on a scope: the tier tables, planned before a chosen reader.
+tier_row='gen     precompiled tables for the tier configurations'
+full_rows=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach .*$/\\1/p' | sort)
+for p in src/gl/draw.rs src/v3d/job.rs tools/mali/pan_shc.c docs/standalone-boot.md tests/es3_tf_api.rs \
+  tests/common/mod.rs tests/v3d_cube_noseamless.rs tests/fixtures/v3d_texref.txt tools/check_rows_selftest.sh \
+  tools/hostharness/glmark2/run.sh driver/boards/st/stm32mp257f_dk/board.yml; do
+  checks=$((checks + 1))
+  said=$(printf '%s\n' "$reach_plan" | python3 -I tools/check_row_reach.py --rows "$p" | grep -vxF "$tier_row")
+  got=$(plan "$p" | sed -n 's/^plan  //p' | grep -vxF "$tier_row" | sort | comm -12 - <(printf '%s\n' "$full_rows"))
+  d=$(diff <(printf '%s\n' "$said") <(printf '%s\n' "$got") | grep '^[<>]')
+  [ -z "$d" ] || {
+    echo "FAIL check_row_reach.py and check.sh differ on a change of $p:"
+    printf '%s\n' "$d" | sed 's/^< /  check_row_reach.py only: /; s/^> /  check.sh only: /'
+    fails=$((fails + 1))
+  }
+done
 # A change of tools/check.sh runs the rows whose definition it changed
 # (rows_changed_by_script). YAKOGL_CHECK_BASE_SCRIPT stands in for the merge
 # base's script: this script with one edit, so each case below is the change
