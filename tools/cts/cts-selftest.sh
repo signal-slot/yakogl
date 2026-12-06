@@ -16,12 +16,11 @@
 # checks went with them; they are in the history at 49058ba4. Check 16 keeps
 # its number so old logs still read.
 #
-# Checks 23-25 gate tools that no other gate ran: 23 tree-diff-selftest.sh
+# Checks 23-24 gate tools that no other gate ran: 23 tree-diff-selftest.sh
 # (tools/cts/tree-diff.py on its fixtures), 24 the licence audit's own fixture
-# test (tools/license_audit.py --self-test, tools/testdata/license_audit/),
-# 25 the audit over the repository (fails on missing-spdx, unknown-id and the
-# mismatch classes: a new file needs an SPDX line or an allowlist row,
-# docs/release/license-audit.md).
+# test (tools/license_audit.py --self-test, tools/testdata/license_audit/).
+# Check 25, the audit over the repository, went: the `tools   licence audit`
+# row of tools/check.sh runs it (docs/release/license-audit.md).
 # Checks 40, 43 and 44 gate the NanoPC-T6 dEQP-GLES2 tools: 40 the tally
 # self-test (mali-deqp-tally-selftest.sh: every check line of it runs), 43 the e2e
 # self-test (mali-deqp-e2e-selftest.sh, count floor, no FAIL or XFAIL), 44
@@ -36,9 +35,8 @@
 # self-test): 53 pi4-console-scan.py, 54 pi4-session-readme.py, 55
 # pi4-gles3-preflight-selftest.sh, 56 pi4-session-tally-selftest.sh. None of
 # them reads DEQP_WORK, ZEPHYR_WS or the board environment.
-# Check 57 keeps the licence audit's --fail-on class list equal in its two
-# written copies (tools/check.sh's licence row, check 25 above) and requires
-# undecided in it.
+# Check 57 requires one --fail-on class list in tools/check.sh's licence row,
+# with undecided in it.
 # Check 59 runs gles3-rerun-rows.py (the TREE_ROWS of the AM62P GLES3 tree
 # that hold a case glob or a not-pass family) on a synthetic tree, mustpass
 # list, not-pass list and rule file.
@@ -646,26 +644,10 @@ else
     printf '%s\n' "$laout" | sed 's/^/        | /'
 fi
 
-echo
-# ---- 25: licence audit, strict on every --fail-on class ---------------------
-# Every class must be 0, including undecided (open provenance, see docs/release/license-audit.md):
-# a new source file gets the two SPDX lines, a new data file a row in tools/license_audit.allow.
-echo "== 25. license_audit.py --fail-on missing-spdx,... over the repository"
-larep=$(python3 -I "$LA" --fail-on missing-spdx,unknown-id,third-party-mismatch,generated-mismatch,unused-license,undecided 2>&1)
-larc=$?
-launk=$(printf '%s\n' "$larep" | sed -n 's/^unknown-id: \([0-9][0-9]*\)$/\1/p')
-lamiss=$(printf '%s\n' "$larep" | sed -n 's/^missing-spdx: \([0-9][0-9]*\)$/\1/p')
-laund=$(printf '%s\n' "$larep" | sed -n 's/^undecided: \([0-9][0-9]*\)$/\1/p')
-laund=${laund:-0}
-lamsg="missing-spdx $lamiss, unknown-id $launk, undecided $laund"
-if [ -z "$launk" ] || [ -z "$lamiss" ]; then
-    bad "license audit: no unknown-id / missing-spdx line in the report (exit $larc)"
-    printf '%s\n' "$larep" | tail -5 | sed 's/^/        | /'
-elif [ "$larc" -ne 0 ]; then
-    bad "license audit: $lamsg, or another --fail-on class (python3 -I tools/license_audit.py)"
-else
-    ok "license audit: missing-spdx 0, unknown-id 0, undecided 0"
-fi
+# Check 25 ran the licence audit over the repository; the `tools   licence
+# audit` row of tools/check.sh runs the same command, so it went (issue
+# #25328: reading every tracked file, it made this self-test reach every
+# change). Its number is not reused.
 
 # ---- 26: glmark2-fb.py decodes a synthetic frame dump ----------------------
 #
@@ -1015,42 +997,28 @@ gl3check 56 pi4-session-tally-selftest.sh "a Pi 4 session directory tallied, abo
 # family column), range merging, the per-row stderr counts, the error cases.
 gl3check 59 gles3-rerun-rows-selftest.sh "the TREE_ROWS of globs and families on a synthetic tree, errors named"
 
-# ---- 57: the licence audit's --fail-on list: two copies, one list -------------
+# ---- 57: the licence audit's --fail-on list ---------------------------------
 #
-# The audit's --fail-on classes are written down twice: the `scope licence`
-# row of tools/check.sh (the CI gate) and check 25 above (the larep= line --
-# the echo line and the bad message say --fail-on too, but they are not
-# commands, so they are not read). docs/release/checklist.md row 7 names the
-# row instead of a third copy. undecided joined the list with c5295c1c; a copy
-# left behind says the gate fails on a class it does not pass. This check runs
-# neither the audit nor check.sh: it pulls the comma list out of the two
-# lines. Each place must yield exactly one list (none or two names the place,
-# so a moved or doubled line fails loudly instead of passing as empty), the
-# two lists must be byte-equal, and the list must contain undecided. The path
-# of check.sh is overridable so a doctored copy can show a drift failing; the
-# gate runs it unset, on the repository's own file.
+# The audit's --fail-on classes are written down once: the `scope licence`
+# row of tools/check.sh (the CI gate). docs/release/checklist.md row 7 names
+# the row instead of a copy. undecided joined the list with c5295c1c. This
+# check runs neither the audit nor check.sh: it pulls the comma list out of
+# the row's line. It must yield exactly one list (none or two names the
+# place, so a moved or doubled line fails loudly instead of passing as
+# empty), and the list must contain undecided. The path of check.sh is
+# overridable so a doctored copy can show a drift failing; the gate runs it
+# unset, on the repository's own file.
 echo
-echo "== 57. licence audit --fail-on list: check.sh, check 25"
+echo "== 57. licence audit --fail-on list: check.sh"
 f57_chk=$(sed -n 's/.*license_audit\.py --fail-on \([a-z,-]\{1,\}\).*/\1/p' \
     "${CTS_SELFTEST_CHECK_SH:-$ROOT/tools/check.sh}")
-f57_self=$(sed -n '/^larep=/s/.*--fail-on \([a-z,-]\{1,\}\).*/\1/p' "$HERE/cts-selftest.sh")
-# the number of lists one extraction yielded (0 for a moved line, 2+ for a
-# doubled one; the empty command substitution leaves nothing to count)
-f57_n() { printf '%s' "$1" | grep -c .; }
-# a list or list(s) as one line for the message, or `none` for no list
-f57_flat() { local f; f=$(printf '%s' "$1" | paste -sd';' -); printf '%s' "${f:-none}"; }
-f57_nchk=$(f57_n "$f57_chk")
-f57_nself=$(f57_n "$f57_self")
-if [ "$f57_nchk" -ne 1 ] || [ "$f57_nself" -ne 1 ]; then
-    bad "licence audit --fail-on: not exactly one list per place (tools/check.sh $f57_nchk, cts-selftest.sh check 25 $f57_nself)"
-    printf '        | tools/check.sh: %s\n' "$(f57_flat "$f57_chk")"
-    printf '        | cts-selftest.sh check 25: %s\n' "$(f57_flat "$f57_self")"
-elif [ "$f57_chk" != "$f57_self" ]; then
-    bad "licence audit --fail-on lists differ (tools/check.sh [$(f57_flat "$f57_chk")], cts-selftest.sh check 25 [$(f57_flat "$f57_self")])"
+f57_nchk=$(printf '%s' "$f57_chk" | grep -c .)
+if [ "$f57_nchk" -ne 1 ]; then
+    bad "licence audit --fail-on: not exactly one list in tools/check.sh ($f57_nchk: $(printf '%s' "$f57_chk" | paste -sd';' -))"
 elif case "$f57_chk" in *undecided*) true ;; *) false ;; esac; then
-    ok "licence audit --fail-on: one list per place, equal, with undecided ($f57_chk)"
+    ok "licence audit --fail-on: one list, with undecided ($f57_chk)"
 else
-    bad "licence audit --fail-on: the equal lists lack undecided ($f57_chk)"
+    bad "licence audit --fail-on: the list lacks undecided ($f57_chk)"
 fi
 
 # 60: glmark2-mipmap-edge.py on synthetic 800x600 PNGs (the cube's edge, d from
