@@ -211,7 +211,7 @@ pub(super) fn passes<'s>(
 /// runs ahead of their time ([`ilt_trees`], `negneg`, the three rules on
 /// a negated constant, the compares of a sum) are left to the shader NIR's
 /// own `nir_opt_algebraic` and `nir_opt_constant_folding`.
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 pub(super) fn passes_nir<'s>(
     m: &Module<'_>,
     highp_fragment: bool,
