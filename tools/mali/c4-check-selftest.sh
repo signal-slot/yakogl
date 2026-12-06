@@ -16,13 +16,15 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 C4=$HERE/c4-check.sh
-EXPECT=20
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 base=${TMPDIR:-$REPO/build}
 mkdir -p "$base"
 tmp=$(mktemp -d "$base/c4-check-selftest-XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -144,8 +146,9 @@ check "--help lists the three caps" bash -c "grep -q '<= 362' '$tmp/help.txt' &&
 check "--help lists the strict-decrease refusals" bash -c "grep -q 'Strict decrease' '$tmp/help.txt' && grep -q 'IrIndex' '$tmp/help.txt' && grep -q 'varyload' '$tmp/help.txt'"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "c4-check-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "c4-check-selftest: $failed of $total checks failed" >&2
   exit 1
 fi
 echo "c4-check-selftest: $total checks passed"
