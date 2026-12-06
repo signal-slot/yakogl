@@ -58,6 +58,23 @@
 use super::*;
 use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType};
 
+/// `m` with Mesa's own classes as its precision table
+/// (`Module::mesa_prec`): the old Mali walk's table records a lowered
+/// `pow`, `asin` or `acos` at 32 bits (one NIR op it builds so), where
+/// Mesa's GLSL IR has a lowered built-in call (lower_precision.cpp
+/// :527-541). A module without the record is refused.
+pub(in super::super) fn mesa_classes<'a>(m: &Module<'a>) -> Result<Module<'a>, PassError> {
+    /* recorded with the origin table: a module without either is the
+     * product's front end's, or one a pass rebuilt (call.rs `origins`) */
+    if m.origin.len() != m.instrs.len() {
+        return Err(shape("no origin table (the front end did not record it, or a pass rebuilt the module)"));
+    }
+    if m.mesa_prec.len() != m.instrs.len() {
+        return Err(shape("no record of Mesa's precision classes (the front end did not record it)"));
+    }
+    Ok(Module { prec: m.mesa_prec, ..*m })
+}
+
 /// The bit size of the def `d`.
 fn bits(t: &Tx<'_, '_, '_, '_>, d: DefId) -> u8 {
     t.b.sh.def(d).bits
@@ -315,6 +332,35 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.convert_rhs(x, 32)
     }
 
+    /// The `glsl_precision` of the bool local `l`: none for a declared
+    /// one (a bool has no precision qualifier); for a compiler temporary
+    /// (a constructor's `vec_ctor`), the one `find_lowerable_rvalues`
+    /// gives it by its assignments in order (`visit_leave(ir_assignment)`,
+    /// lower_precision.cpp:585-608): mediump at the first one of a lowered
+    /// root while it has none, highp at any other one that is not a
+    /// constant.
+    pub(super) fn bool_temp_word(&self, l: usize) -> u8 {
+        let m = self.m;
+        if m.locals.get(l).is_none_or(|d| !d.name.is_empty()) {
+            return 0;
+        }
+        let mut word = 0;
+        for op in m.instrs {
+            let Op::StoreLocal { local, src, .. } = *op else { continue };
+            if local.0 as usize != l {
+                continue;
+            }
+            if self.medium(src.val) {
+                if word == 0 {
+                    word = MEDIUMP;
+                }
+            } else if !super::int_bool::is_konst(m, src.val) {
+                word = HIGHP_WORD;
+            }
+        }
+        word
+    }
+
     /// A constant of a lowered tree read through `s` over `width` lanes:
     /// made as wide as the read takes ([`Tx::value`]), which is GLSL's
     /// `ir_constant` when the read takes its lanes in order or one lane
@@ -414,3 +460,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
 /// `GLSL_PRECISION_MEDIUM`.
 const MEDIUMP: u8 = 2;
+
+/// `GLSL_PRECISION_HIGH`.
+const HIGHP_WORD: u8 = 1;
