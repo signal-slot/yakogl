@@ -172,6 +172,8 @@
 //!   initializer, what GLSL drops, an assignment used as a value, `++` and
 //!   `--`), and the shapes the IR does not keep that they meet.
 //!
+//! - builtin_retvals.rs: the built-in calls whose `<name>_retval` GLSL
+//!   keeps (a function's bare return of one).
 //! - user_calls.rs: calls to the shader's own functions (#11251 item F):
 //!   Mesa's `param`, `return_tmp` and `<name>_retval` variables made from
 //!   the front end's record of each inlined call ([`user_calls::expand`],
@@ -243,6 +245,7 @@ use crate::shaderc::online::arena::AVec;
 mod aggregates;
 mod alu;
 mod assign;
+mod builtin_retvals;
 mod call;
 mod cf;
 mod glsl_ir;
@@ -390,7 +393,6 @@ fn translate<'r, 'a>(
     cf::calls_in_conds(m, conds)?;
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
-    user_calls::returned_builtins(m, user.roles)?;
     mat_ctor::global_constants(m, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list, steps, conds, selects, user.roles)?;

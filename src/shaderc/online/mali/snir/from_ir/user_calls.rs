@@ -452,6 +452,32 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         }
     }
     let ctors = (first, locals.len() as u32);
+    /* the returned built-ins' `<name>_retval`s (builtin_retvals.rs) */
+    let first = locals.len() as u32;
+    for c in calls {
+        let returned = |v: Src| super::builtin_retvals::returned(m, v.val);
+        let mut add = |v: Src| -> Result<(), PassError> {
+            let Some(name) = returned(v) else { return Ok(()) };
+            super::builtin_retvals::check_returned(m, v.val, c.ret_ty.scalar)?;
+            let name = super::builtin_retvals::retval_name(arena, name)?;
+            locals.push(arena, VarDecl { name, ty: c.ret_ty, array_len: 1 }).map_err(oom)?;
+            roles.push(arena, Role::None).map_err(oom)
+        };
+        match (c.slot, c.ret) {
+            (None, Some(v)) => add(v)?,
+            (Some(l), _) => {
+                for i in c.body..c.tail {
+                    if let Op::StoreLocal { local, src, index: None, .. } = m.instrs[i as usize] {
+                        if local == l {
+                            add(src)?;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let rets = (first, locals.len() as u32);
     /* the `lowerp`s of the result slot's stores of a 16-bit local read
      * whole (lower_precision.cpp:1173-1199) */
     let first = locals.len() as u32;
@@ -528,6 +554,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         args_set: arena.alloc_filled(m.origin_args.len(), false).map_err(oom)?,
         flags: AVec::new(),
         ctors,
+        rets,
         lowps,
     };
     let body = e.list(m.body, 0)?;
@@ -868,6 +895,9 @@ struct Emit<'m, 'a> {
     /// The locals of the returns' `vec_ctor`s, the next and the end
     /// ([`Emit::ctor_of_return`]).
     ctors: (u32, u32),
+    /// The locals of the returned built-ins' `<name>_retval`s, the same
+    /// ([`Emit::retval_of_return`]).
+    rets: (u32, u32),
     /// The `lowerp`s of the result slot's stores, the same.
     lowps: (u32, u32),
 }
@@ -1048,6 +1078,26 @@ impl<'a> Emit<'_, 'a> {
         Ok(Src::id(ValueId(x)))
     }
 
+    /// The value `new` (of the old `old`) a function returns, through the
+    /// `<name>_retval` of the built-in call it is (builtin_retvals.rs):
+    /// GLSL's assignment to it, then its read.
+    fn retval_of_return(&mut self, old: Src, new: Src, ty: IrType, out: &mut AVec<'a, Node>) -> Result<Src, PassError> {
+        if super::builtin_retvals::returned(self.m, old.val).is_none() {
+            return Ok(new);
+        }
+        if needs_ctor(self.m, old, ty.comps) {
+            return Err(shape("a built-in's call returned through a vector constructor of fewer lanes (not built)"));
+        }
+        if self.rets.0 >= self.rets.1 {
+            return Err(shape("a returned built-in's _retval of no local"));
+        }
+        let l = self.rets.0;
+        self.rets.0 += 1;
+        self.store(l, ty, new, old.val, out)?;
+        let x = self.load(l, ty, old.val, out)?;
+        Ok(Src::id(ValueId(x)))
+    }
+
     /// The old store `i` to `local` of the new source `src`.
     fn push_store_of(&mut self, i: u32, local: LocalId, src: Src, out: &mut AVec<'a, Node>) -> Result<(), PassError> {
         let m = self.m;
@@ -1199,6 +1249,7 @@ impl<'a> Emit<'_, 'a> {
                 if let Some(v) = c.ret.filter(|_| !p.slot) {
                     let s = self.operands(&[v], out)?[0];
                     let s = self.ctor_of_return(v, s, c.ret_ty, out)?;
+                    let s = self.retval_of_return(v, s, c.ret_ty, out)?;
                     let s = if p.ret_low != u32::MAX {
                         self.store(p.ret_low, c.ret_ty, s, v.val, out)?;
                         Src::id(ValueId(self.load_as(p.ret_low, c.ret_ty, Prec::High, v.val, out)?))
@@ -1372,6 +1423,7 @@ impl<'a> Emit<'_, 'a> {
                 let ty = self.m.locals[local.0 as usize].ty;
                 let x = self.operands(&[src], out)?[0];
                 let x = self.ctor_of_return(src, x, ty, out)?;
+                let x = self.retval_of_return(src, x, ty, out)?;
                 let _ = k;
                 /* a 16-bit local returned through a `lowerp` */
                 let x = if half_read(self.m, src, ty.comps) {
@@ -1596,21 +1648,4 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             c => c,
         }
     }
-}
-
-/// A built-in's call that a function returns bare (`return all(...)`):
-/// GLSL grafts nothing into a return value (opt_tree_grafting.cpp has no
-/// `ir_return`), so the built-in's `<name>_retval` stays and the return
-/// copies it; the translation makes the built-in's value in place. Not
-/// built: refused by name.
-pub(super) fn returned_builtins(m: &Module<'_>, roles: &[Role]) -> Result<(), PassError> {
-    for op in m.instrs {
-        let Op::StoreLocal { local, src, .. } = *op else { continue };
-        if roles.get(local.0 as usize) == Some(&Role::Return)
-            && matches!(m.origin_of(src.val), Some(Origin::Builtin { .. }))
-        {
-            return Err(shape("a built-in's call a function returns bare (its _retval stays; not built)"));
-        }
-    }
-    Ok(())
 }

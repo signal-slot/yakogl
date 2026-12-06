@@ -1508,13 +1508,6 @@ fn shapes_met_on_the_line_are_refused_by_name() {
              gl_FragColor = vec4(0.0, correct ? green : 0.0, 0.0, 1.0); }",
             "a call of a mediump result inside a branch",
         ),
-        (
-            SHC_STAGE_FRAGMENT,
-            "precision mediump float; varying vec4 v; bool near(vec4 a, vec4 b) { return all(lessThan(abs(a - b), \
-             vec4(0.004))); } void main() { gl_FragColor = vec4(1.0); if (!near(v, vec4(0.5))) gl_FragColor = \
-             vec4(0.0); }",
-            "a built-in's call a function returns bare",
-        ),
     ];
     for &(stage, src, want) in cases {
         match nir_text(stage, src, Some(&hand_partner(stage, src))) {
