@@ -70,17 +70,18 @@ tools/cts/mali-deqp-run.sh writes it):
                 "yakogl-refusal: <compile|link> errno=<n> <field>=<value>...:
                 <info log>" console line (src/gl/refusal.rs: the library
                 prints every compile or link it refuses, and only those, in
-                this form; a newline of the log is "\n"). A console with no
-                such line is an image from before the form (the slices
-                committed before #25312): there the first glCompileShader(N)
-                / glLinkProgram(N) line whose info log says "refused" counts,
-                without the call and the "[<stage> stage, N bytes]" tail, as
-                those slices were made (a link refusal without the word is
-                not seen there). The two are told apart by the form alone: an
-                image with the form prints a refusal in it and nothing else,
-                and its glCompileShader / glLinkProgram lines are compile and
-                link errors. The text is the T6's, which comes from the same
-                info log, cut at the OSAL's 256-byte line.
+                this form; a newline of the log is "\\n"). Such an image
+                says so before its first compile or link line, whether or not
+                anything is refused: "yakogl-refusal: form=1". A console
+                without that line is an image from before the form (the
+                slices committed before #25312): there the first
+                glCompileShader(N) / glLinkProgram(N) line whose info log says
+                "refused" counts, without the call and the "[<stage> stage, N
+                bytes]" tail, as those slices were made (a link refusal
+                without the word is not seen there). In a console with the
+                form line, glCompileShader / glLinkProgram lines are compile
+                and link errors, never refusals. The text is the T6's, which
+                comes from the same info log, cut at the OSAL's 256-byte line.
   refusals/<label>.txt  the row's Zephyr console (from its first Zephyr line
                 on; U-Boot's lines are left out) with a "Test case '<case>'.."
                 line in front of each case's lines: the console prints a
@@ -138,6 +139,8 @@ REFUSED_WORD = re.compile(r"\brefused\b")
 # A refused compile or link (src/gl/refusal.rs, #25312): the kind, the errno,
 # the call's fields, then the info log.
 REFUSAL_LINE = re.compile(r"(?:^|\s)yakogl-refusal: (compile|link) errno=(-?\d+)((?: [a-z]+=[^\s:]+)*): (.*)$")
+# What an image with that form prints before its first compile or link line.
+REFUSAL_FORM = re.compile(r"(?:^|\s)yakogl-refusal: form=(\d+)\s*$")
 LICENSE = ("SPDX-License-Identifier: Apache-2.0\n"
            "SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n"
            "Results of our Verdin iMX95 dEQP-GLES2 run, written by "
@@ -244,8 +247,13 @@ def console_end(lines):
 
 def has_refusal_form(lines):
     """Whether the console comes from an image that prints every refusal as
-    a yakogl-refusal line."""
-    return any(REFUSAL_LINE.search(ln) for ln in lines)
+    a yakogl-refusal line: it says so in its "yakogl-refusal: form=1" line
+    (a form this slicer does not know is an error)."""
+    forms = {m.group(1) for m in map(REFUSAL_FORM.search, lines) if m}
+    if forms - {"1"}:
+        raise Fatal("the console names refusal form(s) %s; this slicer reads form 1"
+                    % ", ".join(sorted(forms)))
+    return bool(forms)
 
 
 def shader_refusal(line, form):

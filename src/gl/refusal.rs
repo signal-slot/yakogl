@@ -20,7 +20,19 @@
 //! yakogl-refusal: link errno=<n> program=<name>: <info log>
 //! ```
 //!
-//! The prefix is printed by this function only, and the fields come before
+//! Before its first compile or link line (a refusal's, or an error's), an
+//! image says that it prints refusals in this form, once (per log epoch:
+//! once per boot on a board; a compile or link that works prints nothing):
+//!
+//! ```text
+//! yakogl-refusal: form=1
+//! ```
+//!
+//! ([`announce_form`]), so a reader tells a console of this library from one
+//! of an image built before the form by the console alone, even when nothing
+//! was refused. The line has no `compile` or `link` word: it is no refusal.
+//!
+//! The prefix is printed by this module only, and the fields come before
 //! the text, so a line cut at the console's line length keeps them. A
 //! newline in the info log is written as `\n`: the text cannot start a line
 //! of its own. A compile or link error keeps its own line,
@@ -34,6 +46,24 @@ use crate::shaderc::SHC_STAGE_VERTEX;
 
 /// The line's prefix (the board slicers match it).
 pub const PREFIX: &str = "yakogl-refusal:";
+
+/// The line [`announce_form`] prints: the version of the form.
+pub const FORM_LINE: &str = "yakogl-refusal: form=1";
+
+/// The log epoch [`announce_form`] last printed in (0: never).
+static ANNOUNCED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Print `yakogl-refusal: form=1` once per log epoch, before the first
+/// compile or link line: every place that prints one calls it first.
+pub fn announce_form() {
+    if crate::osal::ops().and_then(|o| o.log).is_none() {
+        return;
+    }
+    let epoch = crate::osal::log_epoch();
+    if ANNOUNCED.swap(epoch, core::sync::atomic::Ordering::Relaxed) != epoch {
+        crate::glog!("{FORM_LINE}");
+    }
+}
 
 /// Whether a back end's return code is a refusal: a failure (< 0) other than
 /// `-EINVAL`, which says the input is wrong.
