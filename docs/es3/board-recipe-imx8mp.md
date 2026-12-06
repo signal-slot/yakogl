@@ -1680,16 +1680,15 @@ the board session, not in the commit that adds this section.
 These are separate and unchanged. Build with the gles2 stage 1 and no `DEQP_MODULE`, then run
 `tools/cts/imx8mp-full-tree.txt` (29 rows) as described in `tools/cts/README.md`. What the run must show is
 not "0 failures": it is **no entry worse than the stage-1 baseline**
-`tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv`, which is itself not warning-free — 29 entries, 17,318
-pass, 0 fail, 34 NotSupported and 19 other cases (the i.MX8MP row of `63786cd22:tools/cts/RESULTS.md`, "ES 2.0":
-17,371 cases begun: the list plus 206 outside it). `tools/cts/imx8mp-es2-regress.py` compares a session
+`tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv`, which is itself not warning-free (it has 0 fail,
+and NotSupported and other cases; its counts are in the file). `tools/cts/imx8mp-es2-regress.py` compares a session
 with that baseline per entry: `same` (same passed, same failed+other+noresult), `better` (more passed or
 fewer bad cases, none worse), `WORSE` (fewer passed, more failed/other/noresult, or a row that is not
 clean — `rc=0`, `verdict=done`, `resets` absent or 0), `missing` (no verdict line or no usable record for
 the entry; pages are ignored, the last line of an entry wins). It prints one line per entry and the summary
 `es2 regress: <n>/29 entries, <w> worse, <m> missing`, and exits 0 only when all 29 entries are present
-with none worse. A pass is therefore `es2 regress: 29/29 entries, 0 worse, 0 missing` — the baseline's 34
-NotSupported and 19 other cases stay expected, as does its 0 fail. The record words are printed bare, so the
+with none worse. A pass is therefore `es2 regress: 29/29 entries, 0 worse, 0 missing` — the baseline's
+NotSupported and other cases stay expected, as does its 0 fail. The record words are printed bare, so the
 tool checks them before it reads them: a `record=` that is not three or four hex words, a `w0` that is not a
 DEQP record on a clean row, counts above the cases begun or the entry's total, or a `w1`/`w2` whose halves
 read swapped against the baseline stops it with exit 2 and the entry named (an unknown encoding, never a
