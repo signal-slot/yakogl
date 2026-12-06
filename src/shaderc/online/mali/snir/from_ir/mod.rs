@@ -90,9 +90,10 @@
 //! - `Origin::MatVec`: the terms of a matrix times a vector, rebuilt as
 //!   GLSL IR has them ([`mat_vec_chains`], [`Tx::mat_vec`]) where the
 //!   matrix is a uniform's; any other product is refused.
-//! - `Origin::IncDec`: `++` and `--`, refused by name: GLSL adds a scalar
-//!   `1.0` where the IR has a vector constant, and copies the old value
-//!   of a post form read as a value.
+//! - `Origin::IncDec`: `++` and `--`: GLSL adds or subtracts a scalar one
+//!   where the IR adds a vector constant or its negation; a post form read
+//!   as a value reads a copy (`Origin::PostCopy`), a pre form an
+//!   `assignment_tmp` (`Origin::AssignValue`), statements.rs.
 //! - `Origin::Builtin`: a built-in whose expansion is one opcode, the same
 //!   one Mesa's body has ([`ONE_OPCODE`]), is that opcode. For the others
 //!   of [`BODIES`] the front end's expansion (its `Origin::Step` values) is
@@ -168,7 +169,8 @@
 //!   dereference chain at constant and run-time indices, structures
 //!   assigned whole.
 //! - statements.rs: statement forms ast_to_hir rewrites (a global's
-//!   initializer), and the shapes the IR does not keep that they meet.
+//!   initializer, what GLSL drops, an assignment used as a value, `++` and
+//!   `--`), and the shapes the IR does not keep that they meet.
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -346,6 +348,7 @@ pub fn translate<'r, 'a>(
     statements::lone_medium_reads(m)?;
     cf::count_cond_uses(m, uses);
     statements::dropped(m, uses, chain, arena)?;
+    statements::post_copies(m, chain)?;
     vars::aliased_attributes(m)?;
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
@@ -531,6 +534,9 @@ enum Chain {
     /// The store of an assignment whose value is read: through an
     /// `assignment_tmp` ([`Tx::assign_tmp`]).
     AssignTmp,
+    /// The read before `x++` or `x--` of its value: `_post_incdec_tmp =
+    /// x` here, and each reader reads the temporary ([`Tx::post_copy`]).
+    PostCopy,
 }
 
 /// [`Tx::holder`] of a value that is no matrix product's root.
@@ -729,6 +735,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let have = *self.vals.get(i).ok_or(shape("a source after its user"))?;
         if !have.def.is_none() {
             return Ok(have);
+        }
+        /* `x++`'s value: a read of its copy where it is read (statements.rs) */
+        if self.chain[i] == Chain::PostCopy {
+            return self.post_copy_read(v);
         }
         /* a float, an int or a bool constant (int_bool.rs) */
         let Some((base, _, mut values)) = int_bool::konst(self.m, v) else {

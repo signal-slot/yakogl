@@ -975,13 +975,6 @@ pub enum Origin {
     /// (Mesa 26.2.1 ast_to_hir.cpp:7402-7403, :7417-7419), apart from its
     /// body; the IR has them at the end of the body.
     LoopStep,
-    /// This `LoadLocal` is the value of an increment or decrement read as
-    /// a value. GLSL keeps the sum of `++x` in `assignment_tmp` and reads
-    /// that (Mesa 26.2.1 ast_to_hir.cpp:2012-2033, `do_assignment` with
-    /// `needs_rvalue`, :1081-1096), and the old value of `x++` in
-    /// `_post_incdec_tmp` (:2035-2072, `get_lvalue_copy` :1107-1121); the IR
-    /// reads the variable itself, after or before its store.
-    StepValue,
     /// This `Bcsel` is one of the selects the front end makes of a
     /// run-time index (`a[i]`, `s[i].f`, `m[i]`): each element read, then
     /// `ieq(i, k)` and a `Bcsel` per element but the last (lower.rs
@@ -1013,6 +1006,13 @@ pub enum Origin {
     /// own the table no longer holds (`Div`, `MatVec`), so a reader that
     /// evaluates it refuses it.
     CtorArg { lost: bool },
+    /// This read of a variable is the value of `x++` or `x--` (the
+    /// variable before the step): GLSL first copies the variable to a
+    /// temporary `_post_incdec_tmp` and reads the copy (Mesa 26.2.1
+    /// ast_to_hir.cpp:2058, `get_lvalue_copy` :1104-1118); the IR reads the
+    /// variable before its store. (`++x` read as a value is
+    /// [`Origin::AssignValue`] on the read after the store.)
+    PostCopy,
 }
 
 /// One entry of [`Module::aggregates`]: the GLSL type of a local of
