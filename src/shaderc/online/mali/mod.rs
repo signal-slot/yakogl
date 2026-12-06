@@ -967,6 +967,7 @@ fn finish_passes(
     if fragment {
         flow::analyze_helper_requirements(p);
     }
+    sched::iterator_schedule(p)?;
     sched::pressure_schedule(p, scratch)?;
     if p.n == 0 {
         return Ok(Compiled { words: 0, preload: 0, work_reg_count: 0 });

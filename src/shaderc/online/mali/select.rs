@@ -1295,6 +1295,12 @@ pub fn vs_variant(
     for &n in &vs.cap_nodes[..usize::from(vs.ncap)] {
         if let Some(v) = lanes.get(usize::from(n)).and_then(|l| l[0].ssa_value()) {
             p.cap.set(v);
+            p.cap_words.set(v);
+        }
+    }
+    for &n in &vs.cap_head[..usize::from(vs.ncap_head)] {
+        if let Some(v) = lanes.get(usize::from(n)).and_then(|l| l[0].ssa_value()) {
+            p.cap_words.set(v);
         }
     }
     preloads(p)
