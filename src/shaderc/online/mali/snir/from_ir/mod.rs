@@ -371,6 +371,9 @@ pub fn translate<'r, 'a>(
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
      * instructions as do_algebraic leaves them */
     let swapped;
+    /* the source's module: what is a constant expression is the
+     * source's, not the swapped copy's */
+    let source = m;
     let m = match reassoc::across_grafts(m, uses, chain, arena)? {
         Some(instrs) => {
             swapped = Module { instrs, ..*m };
@@ -385,13 +388,16 @@ pub fn translate<'r, 'a>(
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, sat)?;
     /* the constant initializers of the source's locals, last declared
-     * first ([`Tx::initializers`]) */
-    let k = glsl_const::evaluate(m, arena)?;
+     * first ([`Tx::initializers`]), of the source's values: a swap of
+     * `reassociate_constant` can make a grafted local's right-hand side
+     * the product of the constants it moved, which is no initializer of
+     * the source (`float t = x * 2.0; y = t * 0.5;`) */
+    let k = glsl_const::evaluate(source, arena)?;
     let mut inits = AVec::new();
     for i in (0..n).rev() {
         let v = ValueId(i as u32);
         let (Some(Origin::Init { .. }), Op::StoreLocal { local, .. }) = (m.origin_of(v), m.instrs[i]) else { continue };
-        if let Some(b) = glsl_const::initializer(m, k, v)? {
+        if let Some(b) = glsl_const::initializer(source, k, v)? {
             inits.push(arena, (local.0, b)).map_err(oom)?;
         }
     }
