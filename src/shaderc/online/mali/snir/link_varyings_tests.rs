@@ -47,15 +47,26 @@ pub(super) fn io_decls(sh: &Shader) -> String {
                 _ if loc >= VARYING_SLOT_VAR0 as usize => format!("VARYING_SLOT_VAR{}", loc - 32),
                 _ => VARYING_SLOT_NAMES[loc].to_string(),
             };
-            let n = usize::from(v.ty.vec);
-            let ty = if n == 1 { "float".to_string() } else { format!("vec{n}") };
+            let (n, cols) = (usize::from(v.ty.vec), usize::from(v.ty.cols.max(1)));
+            let ty = match (n, cols) {
+                (1, 1) => "float".to_string(),
+                (_, 1) => format!("vec{n}"),
+                _ if n == cols => format!("mat{n}"),
+                _ => format!("mat{cols}x{n}"),
+            };
             let prec = ["", "highp ", "mediump ", "lowp "][usize::from(v.precision)];
             let f = usize::from(v.location_frac);
+            /* the components (nir_print.c:1014-1028): `xyzw` up to four,
+             * letters from `a` for more, none for 16 */
+            let all = n * cols;
+            let lanes = match all {
+                16 => String::new(),
+                5.. => format!(".{}", &"abcdefghijklmnop"[f..f + all]),
+                _ => format!(".{}", &"xyzw"[f..f + all]),
+            };
             out.push_str(&format!(
-                "decl_var {word} INTERP_MODE_NONE none {prec}{ty} {} ({name}.{}, {}, 0)\n",
-                v.name,
-                &"xyzw"[f..f + n],
-                v.driver_location
+                "decl_var {word} INTERP_MODE_NONE none {prec}{ty} {} ({name}{lanes}, {}, 0)\n",
+                v.name, v.driver_location
             ));
         }
     }

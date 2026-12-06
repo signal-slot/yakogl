@@ -16,12 +16,14 @@
 //! at the `ssa` point (the note's section 7.2), read on the drm-shim dumps
 //! of the committed pairs, and from the note's own guard list (section 5):
 //!
-//! - A local of more than one slot (a matrix, an array or a struct; the
-//!   front end gives each column, element and leaf a local of its own under
-//!   the declaration's name, lower.rs `alloc_var`) is out: Mesa indexes such
+//! - A local of more than one slot (an array or a struct; the front end
+//!   gives each element and leaf a local of its own under the
+//!   declaration's name, lower.rs `alloc_var`) is out: Mesa indexes such
 //!   a variable with a `mov` of a constant, not a constant, so
 //!   `nir_lower_vars_to_ssa` treats the access as indirect and keeps the
-//!   variable (pair `algfold_189_half`); copy propagation comes later.
+//!   variable (pair `algfold_189_half`); copy propagation comes later. A
+//!   matrix local, written whole only (`Origin::Column`), is the
+//!   translation's (from_ir/locals.rs).
 //! - A `return` is allowed as the last node of `main` only: the front end
 //!   ends every `main` with one, and `nir_lower_returns` removes it.
 //!
@@ -107,9 +109,11 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             Some(Prec::Unknown) => return out("a local of unknown precision (Prec::Unknown)"),
             _ => return out("a mediump local"),
         }
-        /* a matrix, an array or a struct: several locals of one name */
-        if !d.name.is_empty() && m.locals[l + 1..].iter().any(|e| core::ptr::eq(e.name, d.name)) {
-            return out("a local of several slots (a matrix, array or struct)");
+        /* an array or a struct: several locals of one name; a matrix
+         * written whole is one variable (from_ir/locals.rs) */
+        let several = m.locals.iter().enumerate().any(|(k, e)| k != l && core::ptr::eq(e.name, d.name));
+        if !d.name.is_empty() && several && !super::from_ir::is_matrix_local(m, l) {
+            return out("a local of several slots (an array, a struct, or a matrix written by column)");
         }
     }
     if m.uniforms.iter().any(|u| fp16(u.name)) {
