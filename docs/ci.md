@@ -360,6 +360,18 @@ ended, how long it waited and what its compilers did, and
 `build/check-times/<pid>.tsv` (in the CI artifact) has one line per row in
 the order the rows ended.
 
+A row with no progress is named while it runs. The log prints rows in the
+script's order, so one row that never ends stops the log. PR #25319's
+gate (run 47630483538) printed nothing for 3 h 56 min until the job's
+limit: the pool self-test's nested check.sh had kept the outer run's
+slots' wrapper as its inner wrapper, so a compiler waited for the slot
+its own wrapper held. That is fixed (check.sh does not wrap the wrapper,
+and a wrapper started under itself stops with the reason). Now a watcher
+prints `check.sh: no progress for Ns: row N "<label>"` with the row's
+processes when none of the row's files changed for
+`YAKOGL_CHECK_STALL_S` seconds (default 900), and again each time that
+long passes. It only reports.
+
 The CI machine is 8 vCPU / 12 GB (`tools/env/yakogl-gate.yaml`), so a run
 gets 3 compiler slots (run 43372841985 printed "3 compiler slot(s) (11247 MB
 available, 3072 MB each, 8 cores)"). The size stays 12 GB because the hosts'

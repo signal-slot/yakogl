@@ -622,6 +622,59 @@ mkdir -p build/check-times && for d in build/check-times/*.tsv; do
 done
 printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverdict\tcompilers\tcompiler_s\tcompiler_s_waiting_for_memory\tmax_rss_mb\tbuild_s\ttests_s\ttarget_dirs\n' > "$TIMES"
 
+# A row with no progress is named while it waits. The log prints the rows in
+# the script's order, so one row that never ends stops the log: PR #25319's
+# gate printed nothing for 3 h 56 min until the job's limit (a compiler that
+# waited for its own slot), and the log did not say which row. So a watcher
+# looks at the running rows every few seconds: a row whose files under
+# $ROWS (its output, its compilers' lines) have not changed for
+# YAKOGL_CHECK_STALL_S seconds (default 900) is printed with how long it has
+# run and its processes, and again each time that long passes. It only
+# reports; a long test binary that prints nothing is named too.
+STALL_S=${YAKOGL_CHECK_STALL_S:-900}
+[[ $STALL_S =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: YAKOGL_CHECK_STALL_S '$STALL_S' is not a count of seconds"; exit 2; }
+WATCH_PID=
+watch_rows() {
+  local main=$1 f n pid now last told label
+  declare -A told_at=()
+  while kill -0 "$main" 2>/dev/null && [ ! -e "$ROWS/watch.stop" ]; do
+    sleep 1 < /dev/null > /dev/null 2>&1
+    now=$(date +%s)
+    for f in "$ROWS"/*.started; do
+      [ -e "$f" ] || continue
+      n=${f##*/}
+      n=${n%.started}
+      [ ! -e "$ROWS/$n.done" ] && [ -e "$ROWS/$n.pid" ] || continue
+      last=$(stat -c %Y "$ROWS/$n".* 2>/dev/null | sort -n | tail -1)
+      told=${told_at[$n]-0}
+      [ $((now - last)) -ge "$STALL_S" ] && [ $((now - told)) -ge "$STALL_S" ] || continue
+      told_at[$n]=$now
+      label=$(cat "$ROWS/$n.label" 2>/dev/null)
+      pid=$(cat "$ROWS/$n.pid")
+      printf 'check.sh: no progress for %ss: row %s "%s", running %ss; its processes:\n' \
+        "$((now - last))" "$n" "$label" "$((now - $(stat -c %Y "$f")))"
+      ps -eo pid=,ppid=,etimes=,stat=,args= | awk -v root="$pid" '
+        { p[$1] = $2; l[$1] = $0 }
+        END { for (q in p) { x = q; while (x in p && x != root && x > 1) x = p[x]; if (x == root) print substr(l[q], 1, 200) } }' |
+        sort -n | head -20 | sed 's/^/      /'
+    done
+  done
+}
+# The watcher is no job of this shell (disowned): `wait` and the pool's
+# count of rows (jobs -rp) never see it. summary stops it.
+start_watch() {
+  [ -z "$WATCH_PID" ] || return 0
+  watch_rows "$$" &
+  WATCH_PID=$!
+  disown "$WATCH_PID"
+}
+stop_watch() {
+  [ -n "$WATCH_PID" ] || return 0
+  : > "$ROWS/watch.stop"
+  kill "$WATCH_PID" 2>/dev/null
+  WATCH_PID=
+}
+
 # The pool: --jobs N or YAKOGL_CHECK_JOBS=N runs up to N rows at once. The
 # default is 1, the rows one after another. A test row already runs its
 # binaries on every core (cargo_test), so what the pool buys is the rows
@@ -857,6 +910,7 @@ step() {
   printf '%s\n' "$label" > "$ROWS/$n.label"
   echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.reached"
   lane_deps "$n" "$row_uses"
+  start_watch
   if [ "$JOBS" -eq 1 ]; then
     run_row "$n" "$ROW_DEPS" "$row_key" "$@"
   else
@@ -887,6 +941,7 @@ run_row() (
   key=$3
   shift 3
   echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.forked"
+  echo "$BASHPID" > "$ROWS/$n.pid"
   for d in $deps; do
     while [ ! -e "$d" ]; do sleep 0.2; done
   done
@@ -1924,6 +1979,7 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
 # The summary line and the verdict; the end of every run.
 summary() {
   drain_entries
+  stop_watch
   echo
   mode="every row"
   [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE, scopes: $SCOPES"
