@@ -130,13 +130,13 @@ leaves the public tree. Each is a question for the owner. Counts are at
     in 18 tracked files (49 lines) outside `third_party/`. Will the public
     repository have the same name and the branch `main`? If not, they change.
 11. **Fork pull requests and self-hosted runners.**
-    `.github/workflows/gate.yml` has `on: pull_request` (branches
-    `[main, ccfarm/integration]`), `schedule` and `workflow_dispatch`, and
+    `.github/workflows/gate.yml` has `on: pull_request` (branch `main`),
+    `schedule` and `workflow_dispatch`, and
     one job with `runs-on: [self-hosted, Linux, X64, yakogl-gate]` (the
     other has `runs-on: ubuntu-latest`). In a public repository a fork's
     pull request can reach a self-hosted runner. Does the owner restrict
     fork pull requests in the repository settings at D7, or change the
-    workflow (also the `ccfarm/integration` branch name)?
+    workflow?
 12. **Step 8, the first tag.** `CHANGELOG.md` has `## [Unreleased]` (line 14)
     and `## [0.1.0] - 2026-10-27` (line 322); no version is tagged. The
     public history starts later than that date. `ROADMAP.md` ("State")
