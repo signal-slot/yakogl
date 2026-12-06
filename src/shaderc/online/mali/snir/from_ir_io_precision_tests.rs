@@ -146,7 +146,7 @@ fn pow_of_a_mediump_attribute_is_refused() {
 fn a_compare_of_a_mediump_attribute_is_refused() {
     let vs = "precision mediump float; attribute highp vec4 p; attribute vec2 a; varying highp vec4 v;
               void main() { bvec2 b = bvec2(a); gl_Position = p; v = vec4(b, b); }";
-    assert_eq!(refusal(vs), "a mediump compare or bool conversion (16-bit compares, f162b, b2f16: not built)");
+    assert_eq!(refusal(vs), "a compare or bool() of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
     let vs =
         "precision mediump float; attribute highp vec4 p; attribute vec2 a; attribute highp vec2 h; varying vec4 v;
               void main() { bvec2 b = bvec2(h); bvec4 o = bvec4(a, b); gl_Position = p; v = vec4(o); }";
