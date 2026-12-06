@@ -214,8 +214,8 @@ mod tests {
         let mut r = hand_made();
         r.retain(|w| w[0] as u8 != TAG_DRAW && w[0] as u8 != TAG_CLEAR_MAP + 1);
         let got = decode(&pages(&r));
-        assert!(got.contains(&"record: x4 draw only: page 0xf4 not read".to_string()), "{got:?}");
-        assert!(got.contains(&"record: x4 clear only map: pages 0xf8..0xfa not read".to_string()), "{got:?}");
+        assert!(got.iter().any(|i| i == "record: x4 draw only: page 0xf4 not read"), "{got:?}");
+        assert!(got.iter().any(|i| i == "record: x4 clear only map: pages 0xf8..0xfa not read"), "{got:?}");
         // the pixels and the scratch are still there
         assert!(got[0].starts_with("gl_test:   x4: inside"));
         // no info page: only the pixels can be decoded

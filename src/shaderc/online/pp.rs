@@ -1542,9 +1542,9 @@ int x = A;"),
     fn es300_may_define_defined() {
         let v = ok("#version 300 es\n#define CCC 1\n#define defined BBB\n#define AAA defined\n\
                     #if AAA CCC\nint yes;\n#else\nint no;\n#endif\n");
-        assert!(v.contains(&"yes".to_string()) && !v.contains(&"no".to_string()), "{v:?}");
+        assert!(v.iter().any(|i| i == "yes") && !v.iter().any(|i| i == "no"), "{v:?}");
         let v = ok("#version 300 es\n#define defined 5\n#define AAA defined\nint x = AAA;\n");
-        assert!(v.contains(&"5".to_string()), "{v:?}");
+        assert!(v.iter().any(|i| i == "5"), "{v:?}");
     }
 
     #[test]
