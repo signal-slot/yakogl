@@ -7,8 +7,9 @@
 
 # check_live_tests.py decides which test targets the whole-suite rows build
 # (cargo_test), check_rows.py which rows the test files declare and what a
-# path reaches; every compiler of every row goes through check_rustc_slot.py
-paths: check_live_tests.py check_rows.py check_rustc_slot.py
+# path reaches, check_reads.py which rows a change reaches by what they read;
+# every compiler of every row goes through check_rustc_slot.py
+paths: check_live_tests.py check_rows.py check_reads.py check_rustc_slot.py
 scope: all
 
 paths: glsl2usc.sh

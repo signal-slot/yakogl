@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//
+// rowtrace.so: what a process tree reads, for the gate's record of the files
+// each row reads (tools/check_reads.py, issue #25328).
+//
+// Loaded with LD_PRELOAD into every process of a recording run of
+// tools/check.sh (YAKOGL_CHECK_READS_RECORD). Each process writes its own
+// file in $ROWTRACE_DIR, named <pid>.<start time> (the start time from
+// /proc, so a reused pid is another file). Its first line names the parent
+// (`P <pid>.<start time>`); the other lines are one event each:
+//
+//   o <path>   opened (open, openat, fopen and their 64-bit forms)
+//   s <path>   looked at (stat, lstat, statx, access and their at-forms):
+//              a row that tests whether a file exists depends on it, and
+//              cargo learns from it whether a source changed
+//   d <path>   listed (opendir)
+//   x <path>   run (execve)
+//   e <path>   the program this process runs, at its start (any directory)
+//   g <cwd><0x1f><word>...  a git process: its working directory and words,
+//              0x1f between them (git reads the tree through its index and
+//              objects, not by path)
+//
+// A relative path is written with the process's working directory in front
+// (or the directory of the descriptor an at-call names). A process made by
+// fork and not exec (a shell's subshell) notices its new pid at its next
+// event and starts its own file: so the reads of bash builtins in a row's
+// own shell are seen too. Nothing is written when ROWTRACE_DIR is unset;
+// with ROWTRACE_ROOT set, only the paths under it (and every git command).
+#define _GNU_SOURCE
+#include <dirent.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+static int out = -1;
+static pid_t out_pid;
+static dev_t out_dev;
+static ino_t out_ino;
+
+// starttime <pid>: field 22 of /proc/<pid>/stat, or 0
+static unsigned long long starttime(pid_t pid) {
+    char path[64], buf[1024];
+    snprintf(path, sizeof path, "/proc/%d/stat", (int)pid);
+    int fd = (int)syscall(SYS_openat, AT_FDCWD, path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+    char *p = strrchr(buf, ')');  // the command may hold spaces
+    if (!p) return 0;
+    int field = 2;
+    for (p++; *p && field < 22; p++)
+        if (*p == ' ') field++;
+    return strtoull(p, NULL, 10);
+}
+
+static void put(const char *s, size_t n) {
+    while (n > 0) {
+        ssize_t w = write(out, s, n);
+        if (w <= 0) return;
+        s += w;
+        n -= (size_t)w;
+    }
+}
+
+// the file of this process, opened (and its parent line written) once per
+// pid. The descriptor is placed high (from 900) and checked before each use:
+// a shell redirects to descriptors it does not know are taken (`exec 7> f`),
+// and the events must never go to the row's own output.
+static int ready(void) {
+    pid_t pid = getpid();
+    struct stat st;
+    if (out >= 0 && out_pid == pid && syscall(SYS_fstat, out, &st) == 0 && st.st_dev == out_dev && st.st_ino == out_ino)
+        return 1;
+    const char *dir = getenv("ROWTRACE_DIR");
+    if (!dir || !*dir) return 0;
+    if (out >= 0 && out_pid != pid) close(out);  // inherited from the parent: not ours
+    out = -1;
+    char path[PATH_MAX], line[128];
+    snprintf(path, sizeof path, "%s/%d.%llu", dir, (int)pid, starttime(pid));
+    int fd = (int)syscall(SYS_openat, AT_FDCWD, path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
+    if (fd < 0) return 0;
+    out = fcntl(fd, F_DUPFD_CLOEXEC, 900);
+    close(fd);
+    if (out < 0 || syscall(SYS_fstat, out, &st) != 0) return 0;
+    out_pid = pid;
+    out_dev = st.st_dev;
+    out_ino = st.st_ino;
+    pid_t pp = getppid();
+    int n = snprintf(line, sizeof line, "P %d.%llu\n", (int)pp, starttime(pp));
+    put(line, (size_t)n);
+    return 1;
+}
+
+static void note(char kind, int dirfd, const char *p) {
+    if (!p || !*p || !ready()) return;
+    char base[PATH_MAX], line[PATH_MAX * 2 + 8];
+    int n;
+    if (p[0] == '/') {
+        n = snprintf(line, sizeof line, "%c %s\n", kind, p);
+    } else {
+        if (dirfd == AT_FDCWD) {
+            if (!getcwd(base, sizeof base)) base[0] = 0;
+        } else {
+            char fdp[64];
+            snprintf(fdp, sizeof fdp, "/proc/self/fd/%d", dirfd);
+            ssize_t m = readlink(fdp, base, sizeof base - 1);
+            base[m > 0 ? m : 0] = 0;
+        }
+        n = snprintf(line, sizeof line, "%c %s/%s\n", kind, base, p);
+    }
+    // only the paths under ROWTRACE_ROOT (the tree), when it is set
+    const char *root = getenv("ROWTRACE_ROOT");
+    size_t rl = root ? strlen(root) : 0;
+    if (rl && (strncmp(line + 2, root, rl) != 0 || (line[2 + rl] != '/' && line[2 + rl] != '\n'))) return;
+    if (n > 0 && (size_t)n < sizeof line) put(line, (size_t)n);
+}
+
+// at the start of each program: its file (`e`, whatever its directory), and
+// for git its words, from /proc/self/cmdline (git may be started by any of
+// exec's forms, or by posix_spawn, which skip the execve below)
+__attribute__((constructor)) static void note_program(void) {
+    char exe[PATH_MAX], args[8192], line[8192 + PATH_MAX], cwd[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0 || !ready()) return;
+    exe[n] = 0;
+    int m = snprintf(line, sizeof line, "e %s\n", exe);
+    if (m > 0 && (size_t)m < sizeof line) put(line, (size_t)m);
+    const char *b = strrchr(exe, '/');
+    if (strcmp(b ? b + 1 : exe, "git") != 0) return;
+    int fd = (int)syscall(SYS_openat, AT_FDCWD, "/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    n = read(fd, args, sizeof args - 1);
+    close(fd);
+    if (n <= 0) return;
+    if (!getcwd(cwd, sizeof cwd)) cwd[0] = 0;
+    size_t o = (size_t)snprintf(line, sizeof line, "g %s", cwd);
+    // the words after argv[0], NUL-separated in cmdline
+    ssize_t i = (ssize_t)strnlen(args, (size_t)n) + 1;
+    while (i < n && o < sizeof line - 2) {
+        o += (size_t)snprintf(line + o, sizeof line - o, "\x1f%s", args + i);
+        i += (ssize_t)strnlen(args + i, (size_t)(n - i)) + 1;
+    }
+    if (o > sizeof line - 2) o = sizeof line - 2;
+    line[o++] = '\n';
+    put(line, o);
+}
+
+#define REAL(name) \
+    static __typeof__(name) *real_##name; \
+    if (!real_##name) real_##name = (__typeof__(name) *)dlsym(RTLD_NEXT, #name)
+#define MODE(fl) \
+    mode_t m = 0; \
+    if ((fl) & (O_CREAT | O_TMPFILE)) { va_list a; va_start(a, fl); m = (mode_t)va_arg(a, int); va_end(a); }
+
+int open(const char *p, int fl, ...) { REAL(open); MODE(fl); note('o', AT_FDCWD, p); return real_open(p, fl, m); }
+int open64(const char *p, int fl, ...) { REAL(open64); MODE(fl); note('o', AT_FDCWD, p); return real_open64(p, fl, m); }
+int openat(int d, const char *p, int fl, ...) { REAL(openat); MODE(fl); note('o', d, p); return real_openat(d, p, fl, m); }
+int openat64(int d, const char *p, int fl, ...) { REAL(openat64); MODE(fl); note('o', d, p); return real_openat64(d, p, fl, m); }
+FILE *fopen(const char *p, const char *md) { REAL(fopen); note('o', AT_FDCWD, p); return real_fopen(p, md); }
+FILE *fopen64(const char *p, const char *md) { REAL(fopen64); note('o', AT_FDCWD, p); return real_fopen64(p, md); }
+DIR *opendir(const char *p) { REAL(opendir); note('d', AT_FDCWD, p); return real_opendir(p); }
+int stat(const char *p, struct stat *b) { REAL(stat); note('s', AT_FDCWD, p); return real_stat(p, b); }
+int stat64(const char *p, struct stat64 *b) { REAL(stat64); note('s', AT_FDCWD, p); return real_stat64(p, b); }
+int lstat(const char *p, struct stat *b) { REAL(lstat); note('s', AT_FDCWD, p); return real_lstat(p, b); }
+int lstat64(const char *p, struct stat64 *b) { REAL(lstat64); note('s', AT_FDCWD, p); return real_lstat64(p, b); }
+int fstatat(int d, const char *p, struct stat *b, int f) { REAL(fstatat); note('s', d, p); return real_fstatat(d, p, b, f); }
+int fstatat64(int d, const char *p, struct stat64 *b, int f) { REAL(fstatat64); note('s', d, p); return real_fstatat64(d, p, b, f); }
+int statx(int d, const char *p, int f, unsigned int mask, struct statx *b) { REAL(statx); note('s', d, p); return real_statx(d, p, f, mask, b); }
+int access(const char *p, int md) { REAL(access); note('s', AT_FDCWD, p); return real_access(p, md); }
+int faccessat(int d, const char *p, int md, int f) { REAL(faccessat); note('s', d, p); return real_faccessat(d, p, md, f); }
+int execve(const char *p, char *const av[], char *const ev[]) {
+    REAL(execve);
+    note('x', AT_FDCWD, p);
+    return real_execve(p, av, ev);
+}
