@@ -24,6 +24,8 @@
 //!
 //! Compiled only with `report-es2` (an ES 3.0 build answers differently on
 //! purpose) and `shaderc-online` (the shader rows need the compiler).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "report-es2", feature = "shaderc-online"))]
 

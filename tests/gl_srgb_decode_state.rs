@@ -17,6 +17,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_srgb_decode_state
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", not(feature = "report-es2")))]
 

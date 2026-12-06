@@ -26,6 +26,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test v3d_varyings_compile
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
 
 use core::ffi::c_char;

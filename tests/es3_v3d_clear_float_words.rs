@@ -22,6 +22,8 @@
 //! 1.0 = 0x3f80_0000, -1.5 = 0xbfc0_0000, 65504 = 0x477f_e000.
 //!
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_v3d_clear_float_words
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "host-test", feature = "gpu-v3d"))]
 
 use yakogl::v3d::clear_mrt::clear_color_words as words;

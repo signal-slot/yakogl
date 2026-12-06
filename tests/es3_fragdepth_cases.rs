@@ -18,6 +18,9 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_fragdepth_cases
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_fragdepth_cases
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(
     feature = "shaderc-online",
     any(feature = "gpu-vivante", feature = "gpu-v3d"),
