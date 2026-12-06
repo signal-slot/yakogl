@@ -219,6 +219,7 @@ mod global_init;
 mod glsl_ir;
 mod int_bool;
 mod io_precision;
+mod locals;
 mod matrix;
 mod tex;
 mod uniforms;
@@ -229,6 +230,7 @@ pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 pub(super) use int_bool::{const_op, constant_value, int_or_bool, is_konst};
+pub(super) use locals::is_matrix_local;
 use matrix::mat_vec_chains;
 use tex::LookUp;
 
@@ -312,6 +314,7 @@ pub fn translate<'r, 'a>(
     int_bool::int_bool(m, uses, absorbed)?;
     named_locals(m)?;
     global_init::global_initializers(m)?;
+    locals::matrices(m, uses, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
     tex::grafted(m, chain, looks)?;

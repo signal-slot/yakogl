@@ -68,6 +68,8 @@ mod from_ir_io_precision_tests;
 #[cfg(test)]
 mod from_ir_link_tests;
 #[cfg(test)]
+mod from_ir_locals_tests;
+#[cfg(test)]
 mod from_ir_tests;
 #[cfg(test)]
 mod from_ir_tex_tests;
