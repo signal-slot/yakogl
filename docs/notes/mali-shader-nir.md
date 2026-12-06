@@ -959,13 +959,26 @@ stages, as the measures make them (`snir/product.rs`).
   waited for its program then fails the link with its own old refusal,
   so a program refused before stays refused; only the call that reports
   it moves from glCompileShader to glLinkProgram.
+- **The samplers**: a look-up reads index `texture_index` of its stage's
+  texture and sampler tables, Mesa's index of the sampler uniform's
+  element in that stage (`gl_nir_link_uniforms`, lower_samplers.rs
+  `opaque_indices`); st/mesa binds the unit of that element there
+  (`SamplerUnits[i]`, st_atom_texture.c:114-155). Each stage's record
+  maps index i to the element's sampler binding of the front end's
+  reflection, in the form the old path publishes and the draw reads
+  (`MaliShader::samplers`, `sampler`, `cube_samplers`; product.rs
+  `Samplers`).
 - **What the record needs and the path does not give yet** is refused by
-  name, so the old path takes the program: a look-up (Mesa's sampler
-  indices are not mapped to the program's bindings, and the old path's
-  sampler-state variants have no counterpart), a flat varying, a uniform
-  block read from memory, and a varying layout that does not end on a
-  whole word. A variant of a new-path record (sampler state, varying
-  order) is not compiled again by the old path.
+  name, so the old path takes the program: a look-up whose explicit level
+  a sampler-state variant remaps (the ES 2.0 magnification switch,
+  lodkey.rs, in a build that reports ES 2.0), a vertex shader's cube
+  look-up in such a build (the old path reads it as six layers,
+  `cube_layers`), a descriptor index no look-up reads below one that is
+  read (st/mesa binds no texture there, the draw binds one at every
+  index), a flat varying, a uniform block read from memory, and a varying
+  layout that does not end on a whole word. A variant of a new-path
+  record (sampler state, varying order) is not compiled again by the old
+  path.
 - **The proof** that no program loses: `tools/mali/route.sh measure` over
   the committed pairs and the dEQP programs with and without the feature
   (`YAKOGL_MALI_ROUTE_FEATURES`): every program the old path compiles is

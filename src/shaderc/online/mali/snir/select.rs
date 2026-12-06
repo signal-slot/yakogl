@@ -160,11 +160,27 @@ pub struct VsRecord {
     pub psiz: bool,
     /// The rows of emit.rs the variant selected ([`emit::bit`]).
     pub rows: u128,
+    /// The texture descriptors the look-ups read, bit i = index i of the
+    /// vertex stage's texture table (as [`FsRecord::textures`]).
+    pub textures: u64,
+    /// The sampler descriptors the look-ups read ([`FsRecord::samplers`]).
+    pub samplers: u64,
+    /// The textures read as a cube map ([`FsRecord::cube_textures`]).
+    pub cube_textures: u64,
 }
 
 impl VsRecord {
-    pub const NONE: VsRecord =
-        VsRecord { attributes: [(0, 0); MAX_ATTRIBUTES], nattr: 0, position: 0, generic: 0, psiz: false, rows: 0 };
+    pub const NONE: VsRecord = VsRecord {
+        attributes: [(0, 0); MAX_ATTRIBUTES],
+        nattr: 0,
+        position: 0,
+        generic: 0,
+        psiz: false,
+        rows: 0,
+        textures: 0,
+        samplers: 0,
+        cube_textures: 0,
+    };
 }
 
 /// The state of one selection: the words of each value a split or a
@@ -1323,7 +1339,9 @@ pub fn vs_variant(p: &mut Prog<'_>, sh: &mut Shader, scratch: &Arena<'_>) -> R<V
     let vec = scratch.alloc_filled(MAX_NODES, ([Src::NULL; 4], 0u8)).map_err(|_| MaliError::OutOfScratch)?;
     let mut cx = Ctx { vec, rec: VsRecord::NONE, fs: FsRecord::NONE, copy_colour: false, break_block: None };
     emit_body(p, &mut cx, sh)?;
-    Ok(cx.rec)
+    /* the look-ups' descriptors, which `emit_tex` notes in either stage */
+    let FsRecord { textures, samplers, cube_textures, .. } = cx.fs;
+    Ok(VsRecord { textures, samplers, cube_textures, ..cx.rec })
 }
 
 /// The record of a fragment shader, from its NIR at selection
