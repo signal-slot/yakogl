@@ -744,6 +744,13 @@ ROW_NEEDS=
 ROW_NEEDS_HOW=
 needs() { ROW_NEEDS=$1; ROW_NEEDS_HOW=$2; }
 declare -A LANE_W=() LANE_R=()
+# lane_tag <name> <done-file>...: adds each file to ROW_DEPS as <name>=<file>,
+# so run_row can say which lane a row waited on (lockwait_summary).
+lane_tag() {
+  local name=$1 f
+  shift
+  for f; do ROW_DEPS="$ROW_DEPS $name=$f"; done
+}
 # lane_deps <n> <uses>: the done-files row <n> waits for, in ROW_DEPS, and
 # the lanes updated for the rows after it.
 lane_deps() {
@@ -754,12 +761,12 @@ lane_deps() {
     name=${u#?:}
     case "$u" in
     w:?*)
-      ROW_DEPS="$ROW_DEPS ${LANE_W[$name]-} ${LANE_R[$name]-}"
+      lane_tag "$name" ${LANE_W[$name]-} ${LANE_R[$name]-}
       LANE_W[$name]=$me
       LANE_R[$name]=
       ;;
     r:?*)
-      ROW_DEPS="$ROW_DEPS ${LANE_W[$name]-}"
+      lane_tag "$name" ${LANE_W[$name]-}
       LANE_R[$name]="${LANE_R[$name]-} $me"
       ;;
     *) echo "check.sh: a uses line names '$u', not w:NAME or r:NAME" >&2; exit 2 ;;
@@ -806,6 +813,7 @@ step() {
   if [ "$JOBS" -eq 1 ]; then
     run_row "$n" "$ROW_DEPS" "$row_key" "$@"
   else
+    echo "queued $EPOCHREALTIME" > "$ROWS/$n.sched"
     while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do
       wait -n
       flush_entries
@@ -827,15 +835,25 @@ run_row() (
   deps=$2
   key=$3
   shift 3
+  # n.sched: when the row was launched, each lane wait, when it took its
+  # compiler slot and started, and when it ended (lockwait_summary).
+  echo "launch $EPOCHREALTIME" >> "$ROWS/$n.sched"
   for d in $deps; do
-    while [ ! -e "$d" ]; do sleep 0.2; done
+    [ -e "${d#*=}" ] && continue
+    w0=$EPOCHREALTIME
+    while [ ! -e "${d#*=}" ]; do sleep 0.2; done
+    echo "lane ${d%%=*} $w0 $EPOCHREALTIME" >> "$ROWS/$n.sched"
   done
+  echo "ready $EPOCHREALTIME" >> "$ROWS/$n.sched"
   # A pool row's first compiler (cargo starts it without a token) is paid
   # for here, and the token goes back when the row's process ends.
   if [ "$JOBS" -gt 1 ]; then
     js_take
-    trap js_give EXIT
+    trap 'js_give; echo "end $EPOCHREALTIME" >> "$ROWS/$n.sched"' EXIT
+  else
+    trap 'echo "end $EPOCHREALTIME" >> "$ROWS/$n.sched"' EXIT
   fi
+  echo "start $EPOCHREALTIME" >> "$ROWS/$n.sched"
   t0=$SECONDS
   export ROW_SEQ=$n
   if [ -n "$key" ] && row_cached "$n" "$key" "$@"; then
@@ -1663,9 +1681,85 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
   return 0
 }
 
+# lockwait_summary <rows dir> <compiler slots, 0 for an outer run's>: what
+# the rows waited for, from their n.sched (run_row) and n.out. Row-minutes
+# per wait: `pool` (--jobs rows were running), `lane NAME` (a `uses` lane: an
+# earlier row on NAME had not ended), `compiler slot` (the jobserver had no
+# token). Then the minutes in which fewer rows ran than there are compiler
+# slots while a row waited on the pool or a lane: a slot was free and no row
+# could start; slot-minutes weigh them by the free slots (cargo's compilers
+# inside a row hold tokens too, so a slot no row holds is an upper bound of a
+# free one). And cargo's "Blocking waiting for file lock on <what>" lines per
+# <what>: that wait lies inside a row's own time, and cargo prints no length.
+# Every line names the compiler slots: the pool self-test compares its jobs-1
+# and jobs-4 logs without such lines.
+lockwait_summary() {
+  local dir=$1 slots=${2:-0} f data p="check.sh: compiler slots and lock waits:"
+  data=$(for f in "$dir"/*.sched; do
+    [ -e "$f" ] && awk -v r="${f##*/}" '{ gsub(",", "."); print r, $0 }' "$f"
+  done)
+  if [ -z "$data" ]; then
+    echo "$p no row ran"
+  else
+    printf '%s\n' "$data" | awk -v p="$p" '
+      function add(k, v) {
+        if (!(k in w)) order[++nk] = k
+        w[k] += v
+        if (v > 0 && !((k, $1) in seen)) { seen[k, $1] = 1; rows[k]++ }
+      }
+      $2 == "queued" { q[$1] = $3 }
+      $2 == "launch" && ($1 in q) { add("pool", $3 - q[$1]) }
+      $2 == "lane" { add("lane " $3, $5 - $4) }
+      $2 == "ready" { rd[$1] = $3 }
+      $2 == "start" && ($1 in rd) { add("compiler slot", $3 - rd[$1]) }
+      END {
+        for (i = 1; i <= nk; i++)
+          if (w[order[i]] >= 0.05)
+            line = line (line == "" ? "" : "; ") sprintf("%s %.1f row-min (%d row(s))", order[i], w[order[i]] / 60, rows[order[i]])
+        print p " waited " (line == "" ? "for nothing" : line)
+      }'
+    # The timeline: +1/-1 rows running and rows waiting on the pool or a lane.
+    printf '%s\n' "$data" | awk '
+      { if ($3 + 0 > tmax) tmax = $3 + 0; if ($2 == "lane" && $5 + 0 > tmax) tmax = $5 + 0 }
+      $2 == "queued" { q[$1] = $3 }
+      $2 == "launch" && ($1 in q) { print q[$1], 0, 1; print $3, 0, -1 }
+      $2 == "lane" { print $4, 0, 1; print $5, 0, -1 }
+      $2 == "start" { st[$1] = $3 }
+      $2 == "end" { en[$1] = $3 }
+      END { for (r in st) { print st[r], 1, 0; print ((r in en) ? en[r] : tmax), -1, 0 } }' |
+      sort -g -k1,1 | awk -v p="$p" -v slots="$slots" '
+      NR > 1 && $1 > t {
+        if (run > 0 || wait > 0) busy += $1 - t
+        if (slots > 0 && run < slots && wait > 0) { idle += $1 - t; free += (slots - run) * ($1 - t) }
+      }
+      { t = $1; run += $2; wait += $3 }
+      END {
+        if (slots > 0)
+          printf "%s a compiler slot was free and no row could start for %.1f min (%.1f slot-min, %d slot(s)) of %.1f min with rows running or waiting\n", p, idle / 60, free / 60, slots, busy / 60
+        else
+          printf "%s the compiler slots are an outer run'"'"'s; %.1f min with rows running or waiting\n", p, busy / 60
+      }'
+  fi
+  # cargo's own lock waits, from the output of the rows that ran (a row that
+  # passed on main shows main's output).
+  for f in "$dir"/*.out; do
+    [ -e "$f" ] || continue
+    case "$(cat "${f%.out}.verdict" 2>/dev/null)" in cached\ *) continue ;; esac
+    grep -o 'Blocking waiting for file lock on .*' "$f" | sed "s|^|${f##*/} |"
+  done | awk -v p="$p" '
+    { f = $1; sub(/^[^ ]* Blocking waiting for file lock on /, ""); sub(/[ \r]+$/, "")
+      if (!($0 in n)) order[++k] = $0
+      n[$0]++; if (!(($0, f) in seen)) { seen[$0, f] = 1; r[$0]++ } }
+    END {
+      for (i = 1; i <= k; i++) line = line (i > 1 ? "; " : "") sprintf("%s %d line(s) in %d row(s)", order[i], n[order[i]], r[order[i]])
+      print p " cargo file locks (inside the rows'"'"' time): " (k ? line : "none")
+    }'
+}
+
 # The summary line and the verdict; the end of every run.
 summary() {
   drain_entries
+  lockwait_summary "$ROWS" "$([ "$JS_OWN" -eq 1 ] && echo "$SLOTS" || echo 0)"
   echo
   mode="every row"
   [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE, scopes: $SCOPES"
@@ -1706,6 +1800,12 @@ fi
 if [ "${1-}" = "--tree-key-scan" ]; then
   step "$TREE_KEY_ROW" tree_key_scan
   summary
+fi
+# --lockwait-summary <rows dir> <slots>: lockwait_summary on a directory of
+# n.sched and n.out files, and exit (tools/check_lockwait_selftest.sh).
+if [ "${1-}" = "--lockwait-summary" ]; then
+  lockwait_summary "${2:?usage: tools/check.sh --lockwait-summary <rows dir> <slots>}" "${3:?slots}"
+  exit $?
 fi
 if [ "${1-}" = "--nextest-verdict" ]; then
   nextest_verdict "${2:?usage: tools/check.sh --nextest-verdict <nextest.log> <binary id> <tests selected>}" "${3:?binary id}" "${4:?tests selected}"
@@ -5608,6 +5708,11 @@ step "tools   check.sh test cache: record, skip, run again on a new key" tools/c
 # The row pool (--jobs): the same log with one job and four, and a lane
 # that orders a writer before its reader.
 step "tools   check.sh --jobs: the log in order, the counts, a lane" tools/check_pool_selftest.sh
+# The lines every run prints before its verdict (lockwait_summary): the
+# row-minutes waited on the pool, each `uses` lane and a compiler slot, the
+# minutes a slot was free and no row could start, cargo's file-lock lines;
+# on fixtures with known times. A few awk runs, no build.
+step "tools   check.sh lock-wait summary: waits per lock, free slots, cargo locks" tools/check_lockwait_selftest.sh
 # The tree key scan (tree_key_scan): every path a literal in the test code
 # names is under TEST_TREE_PATHS. A file a test reads outside them leaves the
 # test cache blind to it. A file scan of a few seconds, with no build. Every
