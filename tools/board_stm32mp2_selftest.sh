@@ -138,7 +138,7 @@
 #    the eMMC; its code path has dd only inside echo.
 #    yakogl-tools decodes the records: YAKOGL_TOOLS, else built here once.
 # Prints "board_stm32mp2_selftest: N checks, F failed"; exit 0 only when F is
-# 0 and N is the pinned count. About 90 s (the live runs poll every 5 s; the
+# 0 and every check line ran (tools/selftest_checks.sh). About 90 s (the live runs poll every 5 s; the
 # watchdog case waits 12 s, and longer on a host too slow to reach the fake
 # reboot in 12 s).
 set -uo pipefail
@@ -146,13 +146,16 @@ export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/.." && pwd)
 B="$HERE/board-stm32mp2.sh"
-WANT_CHECKS=257
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/selftest_checks.sh"
+checks_sites check same shape
 
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
 n=0
 fails=0
 check() { # check DESCRIPTION COMMAND...
+    checks_ran
     local what=$1
     shift
     n=$((n + 1))
@@ -166,6 +169,7 @@ check() { # check DESCRIPTION COMMAND...
     fi
 }
 same() { # same DESCRIPTION FILE-A FILE-B
+    checks_ran
     local what=$1
     n=$((n + 1))
     if [ -s "$2" ] && cmp -s "$2" "$3"; then
@@ -1762,5 +1766,5 @@ rc=$?
 check "sessions: the dry run reads the address the board sees for our ssh right after who, without MP2_SUDO's sudo: rc 0" \
     eval '[ "$rc" = 0 ] && grep -q "^DRY board\$ sudo -n true" <<<"$out" && grep -A1 -x "DRY board\\$ who" <<<"$out" | grep -qxF "DRY board\$ $(board_session_seen_cmd)"'
 
-echo "board_stm32mp2_selftest: $n checks, $fails failed (pinned: $WANT_CHECKS)"
-[ "$fails" = 0 ] && [ "$n" = "$WANT_CHECKS" ]
+echo "board_stm32mp2_selftest: $n checks, $fails failed"
+checks_end && [ "$fails" = 0 ]
