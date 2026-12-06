@@ -94,10 +94,34 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// :345-355), which the table records High when it is a 16-bit
     /// local's bare read (`handle_rvalue` leaves it, :835-843).
     pub(super) fn lowerable_rvalue(&self, v: ValueId) -> bool {
-        match self.m.def(v) {
+        let m = self.m;
+        let low = |w: GlslPrecision| matches!(w, GlslPrecision::Medium | GlslPrecision::Low);
+        match m.def(v) {
             Some(&Op::LoadLocal { local, index: None, .. }) if self.local_bits(local) == 16 => true,
+            /* an input declared mediump or lowp, at 32 bits (an input is
+             * never 16-bit storage, :1022-1060) */
+            Some(&Op::LoadInput { slot, .. }) if m.inputs.iter().any(|d| d.slot() == slot && low(d.precision)) => true,
             _ => self.medium(v),
         }
+    }
+
+    /// The right-hand side `rhs` (of the IR value `src`) of the store
+    /// `store`, on its way through an initializer's `assignment_tmp`:
+    /// ast_to_hir assigns a declaration's initializer through one
+    /// (`process_initializer` calls `do_assignment` with `needs_rvalue`,
+    /// ast_to_hir.cpp:1081-1096), find_lowerable_rvalues makes it mediump
+    /// when the right-hand side is lowerable (lower_precision.cpp:585-608)
+    /// and lower_variables_visitor stores it at 16 bits (:1018-1060), so a
+    /// 32-bit right-hand side is `f2fmp` into it (:1160-1191) before the
+    /// variable's own conversion ([`Tx::convert_rhs`]): `highp vec4 c =
+    /// v;` of a mediump input is `f2f32(f2fmp(v))`. Any other store (no
+    /// temporary), or a right-hand side at 16 bits already: `rhs`.
+    pub(super) fn init_tmp(&mut self, store: Option<ValueId>, src: ValueId, rhs: DefId) -> Result<DefId, PassError> {
+        let init = store.is_some_and(|st| matches!(self.m.origin_of(st), Some(Origin::Init { .. })));
+        if init && bits(self, rhs) == 32 && self.lowerable_rvalue(src) {
+            return Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(rhs)])?);
+        }
+        Ok(rhs)
     }
 
     /// The fp16 value of each of `bits` (32-bit floats), as
@@ -240,9 +264,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// read by a 32-bit reader, [`Tx::narrow_read`]). A swizzle under a
     /// conversion is a `mov` made first (the right-hand side's
     /// `ir_swizzle`).
-    pub(super) fn graft_read(&mut self, v: ValueId, rhs: Val, comps: u8, l: LocalId) -> Result<Val, PassError> {
+    pub(super) fn graft_read(&mut self, v: ValueId, rhs: Val, comps: u8, st: ValueId) -> Result<Val, PassError> {
+        let Some(&Op::StoreLocal { local: l, src, .. }) = self.m.def(st) else {
+            return Err(shape("a grafted local"));
+        };
         let local = self.local_bits(l);
-        let store = bits(self, rhs.def) != local;
+        /* an initializer's assignment_tmp at 16 bits ([`Tx::init_tmp`]) */
+        let init = matches!(self.m.origin_of(st), Some(Origin::Init { .. }))
+            && bits(self, rhs.def) == 32
+            && self.lowerable_rvalue(src.val);
+        let store = init || bits(self, rhs.def) != local;
         let read = local == 16 && !self.medium(v) && self.read_bits(v)? == 32;
         if !store && !read {
             return Ok(rhs);
@@ -250,6 +281,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let lanes = &rhs.swz[..comps as usize];
         let whole = self.b.sh.def(rhs.def).comps == comps && lanes.iter().enumerate().all(|(i, &c)| c as usize == i);
         let mut x = if whole { rhs.def } else { self.swizzle(AluSrc::swz(rhs.def, lanes), comps)? };
+        x = self.init_tmp(Some(st), src.val, x)?;
         x = self.convert_rhs(x, local)?;
         if read {
             x = self.b.alu(NirOp::F2f32, &[AluSrc::from(x)])?;
