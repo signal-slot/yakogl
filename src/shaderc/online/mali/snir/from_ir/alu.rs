@@ -56,10 +56,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let comps = self.m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps).clamp(1, 4);
                 let w = self.value(src.val, src.swizzle[..comps as usize].iter().map(|&c| c + 1).max().unwrap_or(1))?;
                 let swz = src.swizzle.map(|c| w.swz[c as usize & 3]);
-                /* the store's conversion, which the graft keeps on its
-                 * right-hand side (precision.rs) */
-                let def = self.graft_rhs(w.def, &swz[..comps as usize], self.local_bits(local))?;
-                self.vals[i] = Val { def, swz };
+                /* the store's and the read's conversions, which the graft
+                 * keeps (precision.rs) */
+                self.vals[i] = self.graft_read(v, Val { def: w.def, swz }, comps, local)?;
                 self.first[i] = self.made_since(mark);
                 return Ok(());
             }
@@ -129,6 +128,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * lower.rs `vec_times_mat`) */
                 if self.uses[i] > 1 {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
+                }
+                if m.origin_of(v) == Some(Origin::AssignValue) {
+                    return Err(shape("an assignment used as a value (ast_to_hir's assignment_tmp, not built)"));
                 }
                 let mut val = self.load(op)?;
                 val.def = self.narrow_read(v, val.def)?;
