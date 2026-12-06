@@ -5,7 +5,7 @@
 # malformed ones), cases (a dEQP console, a gl_test console, the Mali
 # runner's results.tsv), state (newest commit wins, replaces= orders slices of
 # one commit, a variant stays apart) and families (first rule wins, the
-# message regex, unclassified). Host only, a second or two.
+# message regex, unclassified, --mustpass). Host only, a second or two.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/slices.py"
@@ -108,6 +108,10 @@ printf '# rules\nimage\tdEQP-GLES3.*\tImage comparison\nlate\tdEQP-GLES3.a\n' > 
 out=$(python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --rules "$t/rules.txt" --cases)
 case "$out" in *"2 not-pass cases in 2 families"*"late"*"unclassified"*"dEQP-GLES3.c"*) ok "families: rules in order, the rest unclassified";;
   *) bad "families: $out";; esac
+printf 'dEQP-GLES3.c\n' > "$t/mustpass-c.txt"
+out=$(python3 -I "$tool" families --log "$t/log" --board pi4 --set gles3 --rules "$t/rules.txt" --mustpass "$t/mustpass-c.txt" --cases)
+case "$out" in *"1 not-pass cases in 1 families"*"unclassified"*"dEQP-GLES3.c"*) ok "families --mustpass leaves out the cases outside the list";;
+  *) bad "families --mustpass: $out";; esac
 
 # --- the tree's own slices --------------------------------------------------
 if python3 -I "$tool" check tools/cts/log/*/ >/dev/null; then ok "every slice under tools/cts/log is well formed"
