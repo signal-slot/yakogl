@@ -817,9 +817,11 @@ are the list of what M2, M3, M4, L and S14 must remove, one by one.
 
 ### 7.1 Where both paths run
 
-- **In the product: nowhere.** `snir/` is not compiled without
-  `host-test` (decision 1). `compile_stage` (`mod.rs:1345`) is unchanged
-  until a class moves (7.4).
+- **In the product: behind the cargo feature `mali-shader-nir`** (Kconfig
+  `YAKOGL_MALI_SHADER_NIR`, CMake `YAKOGL_MALI_SHADER_NIR`, off by
+  default). Without it `snir/` is not compiled outside `host-test`
+  (decision 1), and the old path is the only path. With it the link
+  compiles a program through the new path when the path takes it (7.4).
 - **In host tests:** a new test file `tests/mali_snir_shadow.rs` (not in the tree: removed or never committed) walks every
   committed pair (`tools/mali/testdata/<name>.{vert,frag,expect.json}`, the
   set `tests/mali_ref/mod.rs` reads). For each stage it runs the classifier;
@@ -923,16 +925,52 @@ main commit:
    equal), so no board run is needed; a class whose words were not all
    compared (a corpus shader without a reference) is drawn first.
 
-### 7.4 How the product path stays unchanged until then
+### 7.4 How the product takes the new path (step S13)
 
-- Before a move: `snir/` is not in the product build; the old path is the
-  only path.
-- The move commit: `compile_stage` asks `snir::scope::owns(m, link)` first.
-  If it owns the stage, the new path compiles it; **if the new path refuses
-  a stage it owns, the old path compiles it** (a fallback, so a move can
-  only lose compile time, never a shader). The `cfg` widens to the product
-  in the same commit. The gate's Mali rows, the blend rows and the
-  `tests/mali_*` files are the proof that words did not move.
+The unit the new path compiles is the program, not the stage, so
+`compile_stage` cannot ask `scope::owns` per stage, as this section first
+said. A stage gives no words without the other: the link's
+`nir_link_varying_precision` and `nir_opt_varyings` read both shaders, the
+varyings' places come from both modules (`link_varyings::Placement`), and
+the fragment shader loads from the vertex shader's varying layout, whose
+`generic_size_B` is also the frame's varying size. Both sources, the
+attribute map and the fp16 names of each stage are known together only at
+glLinkProgram. Each of the three programs (the vertex position and varying
+variants, the fragment shader) is made from fresh translations of both
+stages, as the measures make them (`snir/product.rs`).
+
+- **glCompileShader**: the old path, as before. Only when it refuses the
+  stage with a back-end gap and the stage alone is in the class (the front
+  end with the origin table, then `scope::owns`), the compile succeeds
+  with a record that has no code and keeps the refusal
+  (`MaliShader::awaits_program`). Mesa compiles at glLinkProgram too.
+- **glLinkProgram**: `compile_vs_linked` (always called, backend.rs
+  `vs_for_fragment`) asks the new path for the whole program. If it takes
+  it, the vertex record is published under a key chained with the
+  fragment shader object's key; the link (`link_by_sources`, after the
+  GLSL link rules) then takes the same program's fragment record, keyed by
+  the vertex record's key. Both records carry one program key
+  (`MaliShader::program`), and `link_shaders_mali` pairs them as they are:
+  the varying layout is in their words. A stage of a program with a stage
+  of the old path is refused by name.
+- **The fallback**: a program the new path refuses at any step (the
+  classifier, the translation, a pass, the selection, the record, the
+  scratch) is compiled by the old path exactly as before. A stage that
+  waited for its program then fails the link with its own old refusal,
+  so a program refused before stays refused; only the call that reports
+  it moves from glCompileShader to glLinkProgram.
+- **What the record needs and the path does not give yet** is refused by
+  name, so the old path takes the program: a look-up (Mesa's sampler
+  indices are not mapped to the program's bindings, and the old path's
+  sampler-state variants have no counterpart), a flat varying, a uniform
+  block read from memory, and a varying layout that does not end on a
+  whole word. A variant of a new-path record (sampler state, varying
+  order) is not compiled again by the old path.
+- **The proof** that no program loses: `tools/mali/route.sh measure` over
+  the committed pairs and the dEQP programs with and without the feature
+  (`YAKOGL_MALI_ROUTE_FEATURES`): every program the old path compiles is
+  as before or Mesa's in words, FAU words and facts; the gate's Mali rows
+  run once more with the feature (`tools/mali/check.sh`).
 - The old walk code for a class is removed when no class uses it any more
   (the road note: the new half replaces `nir.rs`, `nir_fs.rs` and
   `vec16.rs`), each removal its own commit.
@@ -965,7 +1003,7 @@ current main and checked with `tools/check.sh --changed origin/main`.
 | **S11b** selection, vertex | `snir/select.rs` (VS part), `snir/rows.rs`, `UboLayout::from_loads`, the `emit::Alu` move, VS record | 900 | 5 | VS words equal on the in-class pairs that are NIR-equal | S1, S9a, S11a |
 | **S11c** selection, fragment | `snir/select.rs` (FS part), FS record | 800 | 5 | FS words equal on the in-class pairs that are NIR-equal | S1, S9b, S11a |
 | **S12** references and shadow test | `tools/mali/nir_refs.sh` (+ normaliser), `tools/mali/testdata/*.nir.sha`, `tests/mali_snir_shadow.rs` (not in the tree: removed or never committed), a self-test row in check.sh | 700 | 4 | the script's normalised text for `fbload_fbload` equals a hand-normalised copy (both the `ssa` point and the one at selection); the test runs on all pairs and reports counts | S1 (printer) |
-| **S13** product hook and first move | `mod.rs` dispatch (`owns`, fallback), `cfg` widened | 300 | 3 | section 7.3 for the VS class | S11b, S12, #11252 |
+| **S13** product hook and first move | `snir/product.rs` (the program through the path, the records), backend.rs (the link asks for the program, the waiting stage), `cfg` behind the feature `mali-shader-nir` (section 7.4) | 300 | 3 | section 7.3 for the VS class | S11b, S12, #11252 |
 | **S14** (after step 1) look-ups | `pan_nir_lower_tex`, `nir_lower_tex` subset, `bi_emit_tex_valhall` (`bifrost_compile.c:3489`) | 1,500 | 6 | in-class pairs with `texture2D` equal | S11b/S11c |
 
 Total for step 1 (S1 to S13): about 17,000 lines written and 85 person-days
