@@ -19,6 +19,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_vertex_arrays
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 

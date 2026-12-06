@@ -22,6 +22,8 @@
 //! ```
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online"))]
 

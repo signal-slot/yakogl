@@ -28,6 +28,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test pvr_mip_mixed_pitch
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(
     feature = "host-test",

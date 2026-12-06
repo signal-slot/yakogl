@@ -8,6 +8,8 @@
 //! Run: `cargo test --no-default-features --features host-test,gpu-powervr --test msaa_store_api`
 //! (the module itself is not feature-gated; the library needs one GPU
 //! feature to compile, and this is the narrowest set).
+//!
+//! gate: test host-test,gpu-powervr
 
 use std::collections::HashSet;
 use yakogl::msaa_store::{MsaaStore, SampleSize, MSAA_SLOTS};

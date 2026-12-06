@@ -44,7 +44,7 @@ cat > "$tree/tests/b_two.rs" <<'EOF'
 //! Two rows, in the order of the file.
 //!
 //! gate: test host-test,gpu-vivante,report-es2
-//!   gate:   test   host-test,gpu-powervr
+//!   gate:   test   host-test,gpu-powervr   also v3d71 local
 #![cfg(feature = "host-test")]
 EOF
 cat > "$tree/tests/a_one.rs" <<'EOF'
@@ -55,13 +55,13 @@ echo '// no gate line' > "$tree/tests/common/mod.rs"
 echo '//! gate: test host-test,gpu-powervr' > "$tree/tests/untracked.rs"
 git -C "$tree" init -q && git -C "$tree" add Cargo.toml tests/b_two.rs tests/a_one.rs tests/common/mod.rs || exit 1
 
-want="test	host-test,gpu-powervr,report-es2	a_one
-test	host-test,gpu-vivante,report-es2	b_two
-test	host-test,gpu-powervr	b_two"
+want="test	host-test,gpu-powervr,report-es2	a_one	
+test	host-test,gpu-vivante,report-es2	b_two	
+test	host-test,gpu-powervr	b_two	v3d71 local"
 got=$(cd "$tree" && python3 -I "$tool" 2> "$tmp/err")
 rc=$?
 if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then
-  ok "the rows of the stand-in tree, by path and then in the file's order; untracked and plain comments declare none"
+  ok "the rows of the stand-in tree, by path and then in the file's order; untracked and plain comments declare none; also scopes come last"
 else
   bad "the rows of the stand-in tree: rc $rc"
   diff <(echo "$want") <(echo "$got")
@@ -100,11 +100,15 @@ refused "a gate line in a module of tests/" tests/common/mod.rs '//! gate: test 
 refused "a gate line under src/" src/lib.rs '//! gate: test host-test,gpu-powervr' \
   'src/lib.rs:1: a gate line outside a root tests/<name>.rs declares no row'
 refused "a kind other than test" tests/a_one.rs '//! gate: clippy host-test,gpu-powervr' \
-  "tests/a_one.rs:3: 'clippy host-test,gpu-powervr' is not 'gate: test <features>'"
+  "tests/a_one.rs:3: 'clippy host-test,gpu-powervr' is not 'gate: test <features> [also <scope>...]'"
 refused "a test with no feature set" tests/a_one.rs '//! gate: test' \
-  "tests/a_one.rs:3: 'test' is not 'gate: test <features>'"
+  "tests/a_one.rs:3: 'test' is not 'gate: test <features> [also <scope>...]'"
 refused "two feature sets on one line" tests/a_one.rs '//! gate: test host-test,gpu-powervr host-test,gpu-vivante' \
-  "is not 'gate: test <features>'"
+  "is not 'gate: test <features> [also <scope>...]'"
+refused "also with no scope" tests/a_one.rs '//! gate: test host-test,gpu-powervr also' \
+  "'test host-test,gpu-powervr also' is not 'gate: test <features> [also <scope>...]'"
+refused "a scope that is not a word" tests/a_one.rs '//! gate: test host-test,gpu-powervr also V3D' \
+  "is not 'gate: test <features> [also <scope>...]'"
 refused "a feature Cargo.toml does not have" tests/a_one.rs '//! gate: test host-test,gpu-powervr,no-such' \
   'tests/a_one.rs:3: not a feature of Cargo.toml: no-such'
 refused "a dependency is not a feature" tests/a_one.rs '//! gate: test host-test,gpu-other' \
@@ -131,7 +135,7 @@ else
   ok "this tree's gate lines: $(printf '%s\n' "$rows" | wc -l) row(s)"
   plan_line() { printf 'plan  test    %s (tests/%s.rs)' "$1" "$2"; }
   full=$(YAKOGL_CHECK_PLAN=1 tools/check.sh 2>&1 | sed 's/\x1b\[[0-9;]*m//g')
-  missing=$(printf '%s\n' "$rows" | while IFS=$'\t' read -r _ f t; do
+  missing=$(printf '%s\n' "$rows" | while IFS=$'\t' read -r _ f t _; do
     printf '%s\n' "$full" | grep -qxF "$(plan_line "$f" "$t")" || echo "  $(plan_line "$f" "$t")"
   done)
   if [ -z "$missing" ]; then
@@ -140,7 +144,7 @@ else
     bad "declared rows the full plan does not have:"
     printf '%s\n' "$missing"
   fi
-  twice=$(printf '%s\n' "$rows" | while IFS=$'\t' read -r _ f t; do
+  twice=$(printf '%s\n' "$rows" | while IFS=$'\t' read -r _ f t _; do
     n=$(printf '%s\n' "$full" | grep -cxF "$(plan_line "$f" "$t")")
     [ "$n" -le 1 ] || echo "  $(plan_line "$f" "$t"): $n times"
   done)
@@ -153,7 +157,7 @@ else
   other=$(printf '%s\n' "$rows" | awk -F'\t' -v g="$first_gpu" '$2 !~ ("(^|,)" g "(,|$)") { print; exit }')
   changed=$(YAKOGL_CHECK_PATHS=tests/$first.rs YAKOGL_CHECK_PLAN=1 tools/check.sh --changed HEAD 2>&1 |
     sed 's/\x1b\[[0-9;]*m//g')
-  missing=$(printf '%s\n' "$rows" | awk -F'\t' -v t="$first" '$3 == t' | while IFS=$'\t' read -r _ f t; do
+  missing=$(printf '%s\n' "$rows" | awk -F'\t' -v t="$first" '$3 == t' | while IFS=$'\t' read -r _ f t _; do
     printf '%s\n' "$changed" | grep -qxF "$(plan_line "$f" "$t")" || echo "  $(plan_line "$f" "$t")"
   done)
   [ -z "$missing" ] && ok "a change of tests/$first.rs plans its rows" ||
