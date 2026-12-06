@@ -1580,6 +1580,21 @@ impl Tree<'_, '_, '_> {
             .sum::<usize>()
     }
 
+    /// The tree `v` is in has a root nothing reads: an expression GLSL
+    /// makes no instruction of (an expression statement), which no pass
+    /// sees (from_ir/statements.rs `dropped`).
+    fn unread_tree(&self, v: ValueId) -> bool {
+        let mut x = v;
+        for _ in 0..self.instrs.len() {
+            match self.uses(x) {
+                Use::Alu(p) => x = ValueId(p),
+                Use::None => return true,
+                _ => return false,
+            }
+        }
+        false
+    }
+
     /// `do_rebalance_tree` over the stage.
     fn rebalance(&mut self) -> Result<(), MaliError> {
         let n = self.instrs.len();
@@ -1590,7 +1605,7 @@ impl Tree<'_, '_, '_> {
             for i in 0..n {
                 let v = ValueId(i as u32);
                 if let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
-                    if self.int_chain(v, op, 0) >= 3 {
+                    if self.int_chain(v, op, 0) >= 3 && !self.unread_tree(v) {
                         return Err(MaliError::Rebalance);
                     }
                 }
