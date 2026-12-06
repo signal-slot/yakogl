@@ -36,8 +36,8 @@ under a "## Draft N" heading. Nothing is posted and gh is never run.
 A row's family is its 4th column; when that is empty, the first matching rule
 of --families (gles3-triage.py's parse_families / family_of). A family has an
 issue number when --issue names it, else when the "Issue" column of the doc's
-"## AM62P failures by cause family" table gives one (the table
-check-gles3-failures-doc.py reads), else when its id holds #NNN. Sites come
+"## AM62P failures by cause family" table gives one, else when its
+id holds #NNN. Sites come
 from that table's "Sites" column, from the doc's lines that name the family
 id, and for an RCn-/Tn-/Gn- family from the doc's "### RCn." section.
 
