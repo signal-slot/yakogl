@@ -105,6 +105,19 @@ out=$(mkdir -p "$dir/guard" && YAKOGL_CHECK_SLOTS_DIR="$PWD/$dir/guard" YAKOGL_C
   echo "exit $?")
 expect "guard: a wrapper under itself fails with the reason" 'would wait for its own units for ever' "$out"
 expect "guard: it fails, not times out" '^exit 1$' "$out"
+# A row with no progress is named while it runs, with its processes: a row
+# that sleeps 6 s with no output, against a limit of 2 s. Without the
+# watcher, a row that never ended stopped the log with no word of which row
+# (PR #25319's gate). The control: the default limit names no row here.
+out=$(YAKOGL_CHECK_STALL_S=2 YAKOGL_DEMO_ROW='sleep 6' demo 4)
+expect "stall: the row is named" '^check.sh: no progress for [0-9]+s: row [0-9]+ "demo    extra", running [0-9]+s; its processes:$' "$out"
+expect "stall: its processes are listed" '^      .* sleep 6$' "$out"
+expect "stall: the row still passes" '^ok    demo    extra' "$out"
+checks=$((checks + 1))
+if printf '%s\n' "$one" "$four" | grep -q 'no progress'; then
+  echo "FAIL control: a row was named with the default limit"
+  fails=$((fails + 1))
+fi
 # The units a compiler takes (tools/check_rustc_slot.py): a whole slot, one
 # unit for a test crate or a build script, none for a probe.
 units=$(cd tools && YAKOGL_CHECK_SLOT_UNITS=6 python3 -c '
@@ -332,7 +345,7 @@ exec 6>&-
 out=$(TMPDIR="$abs/tmp" probe 'true')
 checks=$((checks + 1))
 [ ! -d "$dir/tmp/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a free lock was not removed"; fails=$((fails + 1)); }
-PLANNED=55
+PLANNED=59
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]
