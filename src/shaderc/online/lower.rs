@@ -1418,6 +1418,7 @@ impl<'a> Lower<'_, 'a> {
                     gl_type: at.gl_type,
                     invariant: ir::Invariance::No,
                     prec: self.precs.global_path(self.ast, at.name),
+                    precision: self.precs.global_word(self.ast, at.name),
                 },
             )?;
         }
@@ -1446,6 +1447,7 @@ impl<'a> Lower<'_, 'a> {
                     gl_type: v.gl_type,
                     invariant: self.declared_invariant(v.name),
                     prec: self.precs.global_path(self.ast, v.name),
+                    precision: self.precs.global_word(self.ast, v.name),
                 };
                 match self.stage {
                     Stage::Vertex => self.outputs.push(self.a, decl)?,
@@ -1469,6 +1471,7 @@ impl<'a> Lower<'_, 'a> {
                         gl_type: o.gl_type,
                         invariant: self.declared_invariant(o.name),
                         prec: self.precs.global_path(self.ast, o.name),
+                        precision: self.precs.global_word(self.ast, o.name),
                     },
                 )?;
             }
@@ -1585,6 +1588,7 @@ impl<'a> Lower<'_, 'a> {
                     gl_type: 0x8B52,
                     invariant: self.declared_invariant(name),
                     prec: self.output_prec(slot),
+                    precision: self.builtin_output_word(slot),
                 },
             )?;
         }
@@ -1613,6 +1617,7 @@ impl<'a> Lower<'_, 'a> {
                         gl_type: if comps == 4 { 0x8B52 } else { 0x1406 },
                         invariant: self.declared_invariant(name),
                         prec: self.output_prec(slot),
+                        precision: self.builtin_output_word(slot),
                     },
                 )?;
             }
@@ -9404,6 +9409,20 @@ impl<'a> Lower<'_, 'a> {
                 };
                 d.prec
             }
+        }
+    }
+
+    /// The precision qualifier Mesa 26.2.1 gives the built-in output of
+    /// `slot` ([`ir::IoDecl::precision`]; builtin_variables.cpp):
+    /// `gl_Position` highp (:1576), `gl_PointSize` mediump in ES 1.00 and
+    /// highp in ES 3.00 (:1587-1591), `gl_FragColor` and `gl_FragData`
+    /// mediump (:1371-1378), `gl_FragDepth` highp (ES 3.00 only, :1418-1420).
+    fn builtin_output_word(&self, slot: ir::IoSlot) -> ir::GlslPrecision {
+        match slot {
+            ir::IoSlot::Position | ir::IoSlot::FragDepth => ir::GlslPrecision::High,
+            ir::IoSlot::PointSize if self.ast.es3 => ir::GlslPrecision::High,
+            ir::IoSlot::PointSize | ir::IoSlot::FragColor(_) => ir::GlslPrecision::Medium,
+            _ => ir::GlslPrecision::None,
         }
     }
 

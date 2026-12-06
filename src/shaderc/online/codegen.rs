@@ -1313,6 +1313,7 @@ mod chain_tests {
             gl_type: 0,
             invariant: ir::Invariance::No,
             prec: ir::Prec::None,
+            precision: ir::GlslPrecision::None,
         }
     }
 
