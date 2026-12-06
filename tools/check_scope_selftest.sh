@@ -174,7 +174,6 @@ same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(ro
 for row in "cargo fmt --check" \
   "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
   "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" \
-  "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" \
   "tools   es2-cts-failures.md's Mali block equals the tally of its slices"; do
   printf '%s\n' "$(rows 'plan|gap' "$out")" | grep -qxF -- "$row" || { echo "FAIL docs: row not planned: $row"; fails=$((fails + 1)); }
   checks=$((checks + 1))
@@ -578,7 +577,7 @@ out=$(script_plan)
 expect "script, called by a wrapper: a row of cargo_test runs" "$heavy" "$out"
 expect "script, called by a wrapper: a row outside cargo_test does not" '^skip  tools   check-gles3-failures-doc-selftest.sh ' "$out"
 # a row's command
-base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo build -p yakogl-capi""", """step "build   yakogl-capi (no_std)" cargo build -q -p yakogl-capi""")'
+base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")'
 out=$(script_plan)
 expect "script, command: the row runs" '^plan  build   yakogl-capi \(no_std\)$' "$out"
 expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
@@ -612,7 +611,7 @@ out=$(script_plan)
 expect "script, old base: every row" "^      every row: tools/check.sh \(the merge base's script cannot list its row definitions\)$" "$out"
 expect "script, old base: the test row runs" "$heavy" "$out"
 # with another path: its scope's rows and the changed rows
-base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo build -p yakogl-capi""", """step "build   yakogl-capi (no_std)" cargo build -q -p yakogl-capi""")'
+base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")'
 out=$(script_plan "tools/check.sh src/mali/x.rs")
 expect "script and a path: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
 expect "script and a path: the changed row" '^plan  build   yakogl-capi \(no_std\)$' "$out"
