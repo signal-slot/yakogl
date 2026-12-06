@@ -278,6 +278,11 @@ jobs:
       # files had not been used since October. Runs that built the 134 test
       # files added since that image ended with "No space left on device".
       #
+      # check.sh builds each feature set in a directory of its own under the
+      # cache (<cache>/set/<build>/, issue #25313); the rule below finds the
+      # records and outputs at any depth, so it covers every one of them, and
+      # a directory no run uses any more loses its units like any other.
+      #
       # A unit is in use when cargo read or wrote its record
       # (<profile>/.fingerprint/<package>-<hash>/) in the two days before
       # the cache's last write: cargo reads the record of every unit of
@@ -456,6 +461,8 @@ jobs:
       # build/check-fail/ holds the whole output of each failed row
       # (tools/check.sh prints only its last 40 lines): without it a failed
       # check further up cannot be named once the runner is gone (issue #11244).
+      # build/check-times/ holds each row's start, end, waits and compilers,
+      # written as the row ends, so a cancelled run has them too (issue #25313).
       - name: the gate log and the whole output of each failed row
         if: always() && steps.seen.outputs.run == 'true'
         uses: actions/upload-artifact@v4
@@ -464,6 +471,7 @@ jobs:
           path: |
             build/gate-ci.log
             build/check-fail/
+            build/check-times/
             build/gate-probe/
           if-no-files-found: ignore
   # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a

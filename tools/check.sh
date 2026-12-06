@@ -255,6 +255,8 @@ path_scopes() {
   tools/release/redaction-scan.allow) echo tests ;;
   # it decides which test targets the whole-suite rows build (cargo_test)
   tools/check_live_tests.py) echo all ;;
+  # every compiler of every row goes through it (the compiler slots)
+  tools/check_rustc_slot.py) echo all ;;
   tools/mali/*) echo mali ;;
   # the HWPerf drain-log decoder and its self-test: the tools scope, where the
   # loop over tools/check_selftests.py already gives the self-test its row.
@@ -353,6 +355,7 @@ for d in build/check/tests-*; do
 done
 ROWS=$TEST_RUN/rows
 mkdir -p "$ROWS" || exit 2
+ROWS_ABS=$PWD/$ROWS
 
 # YAKOGL_CHECK_PRUNE=1: a full run on a small disk. The full gate of
 # 760aad3d filled a 193 GB disk (docs/ci.md 3.7) and needs about 220 GB
@@ -394,13 +397,18 @@ row_prune() {
 # than YAKOGL_CHECK_PRUNE_FREE_BELOW GiB free (default 40). Later rows relink
 # what they need, so no row is skipped or changed; a failure of the script is
 # only noted. TEST_OK_DIR lies outside the target and is never touched.
+# The target directory is pruned with each feature set's directory under it
+# (cargo_build below).
 prune_target() {
-  local n=$1 t=${CARGO_TARGET_DIR:-} rc
+  local n=$1 t=${CARGO_TARGET_DIR:-} rc d
   [ -n "$t" ] && [ -d "$t" ] || return 0
-  tools/env/gate_prune.sh "$t" --incremental --artefacts \
-    --if-free-below "${YAKOGL_CHECK_PRUNE_FREE_BELOW:-40}" >> "$ROWS/$n.out" 2>&1
-  rc=$?
-  [ "$rc" -eq 0 ] || echo "check.sh: gate_prune.sh exit $rc, nothing pruned" >> "$ROWS/$n.out"
+  for d in "$t" "$t"/set/*; do
+    [ -d "$d" ] || continue
+    tools/env/gate_prune.sh "$d" --incremental --artefacts \
+      --if-free-below "${YAKOGL_CHECK_PRUNE_FREE_BELOW:-40}" >> "$ROWS/$n.out" 2>&1
+    rc=$?
+    [ "$rc" -eq 0 ] || echo "check.sh: gate_prune.sh $d exit $rc, nothing pruned there" >> "$ROWS/$n.out"
+  done
   return 0
 }
 
@@ -593,8 +601,26 @@ skip() {
 # went: measured 2026-10-10, a full gate is about 45 min alone and 90 min
 # beside four cargo builds on this 8-core host, and no row carried a time, so
 # nothing said which rows to shorten or run in parallel. The time is the
-# row's own, from its start to its end, not the time it waited for a slot.
+# row's own, from its start to its end, not the time it waited.
+#
+# The log prints the rows in the script's order, so a row's line comes when
+# every earlier row has ended, and the line's own time says nothing of when
+# the row ran (issue #25313: 13 rows printed in one second after a long row
+# before them). So each row that ran also prints, under its line, when it
+# started and ended (seconds since the gate started), how long it waited for
+# a place in the pool and for earlier rows (`uses`), and what its compilers
+# did: how many, their seconds compiling and waiting for memory, the largest
+# one's peak memory (tools/check_rustc_slot.py), and for a test row the
+# seconds of its build and of its test binaries. The same, one line per row
+# in the order the rows ended, goes to build/check-times/<pid>.tsv as each
+# row ends, so a cancelled run keeps it too (the CI's artifact).
 gate_t0=$SECONDS
+GATE_EPOCH0=${EPOCHREALTIME/,/.}
+TIMES=build/check-times/$$.tsv
+mkdir -p build/check-times && for d in build/check-times/*.tsv; do
+  [ -e "$d" ] && [ "$d" != "$TIMES" ] && ! kill -0 "$(basename "$d" .tsv)" 2>/dev/null && rm -f "$d"
+done
+printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverdict\tcompilers\tcompiler_s\tcompiler_s_waiting_for_memory\tmax_rss_mb\tbuild_s\ttests_s\ttarget_dirs\n' > "$TIMES"
 
 # The pool: --jobs N or YAKOGL_CHECK_JOBS=N runs up to N rows at once. The
 # default is 1, the rows one after another. A test row already runs its
@@ -608,17 +634,22 @@ gate_t0=$SECONDS
 # reader, so rows on one path keep the script's order and the other rows
 # overlap. Every row reads `tree`, the checkout; a row that edits the
 # checkout (a self-test's probe files) writes it, and so runs alone.
-# cargo's lock on the target directory already serializes two builds; a
+# cargo's lock on a target directory already serializes two builds in it; a
 # `uses` line is for a path two rows can leave different: a binary or an
 # archive cargo copies out under a fixed name for whatever features built it
-# last, a generated file another row reads, a scratch directory. The names:
+# last, a generated file another row reads, a scratch directory. <target> is
+# the build's own directory (cargo_build below): check.sh's cargo builds each
+# feature set in a directory of its own, a script's cargo in $GATE_TARGET.
+# The names:
 #
 #   tree            the checkout
-#   precompile-bin  <target>/debug/yakogl-precompile, rebuilt per feature set
+#   precompile-bin  <target>/debug/yakogl-precompile: tools/precompile/prove.sh
+#                   builds it per feature set in $GATE_TARGET
 #   tier-tables     build/precompiled/check-{powervr,gc7000}.rs
 #   precompile-test-tmp  build/test-tmp/precompile-*, yakogl-precompile-list-*
 #                   (fixed paths yakogl-precompile's tests write)
-#   capi-debug      <target>/debug/libyakogl_capi.a (api_coverage.py reads it)
+#   capi-debug      <target>/debug/libyakogl_capi.a of CAPI_BUILD
+#                   (api_coverage.py reads it)
 #   release         <target>/release/libyakogl.rlib and libyakogl_capi.a
 #                   (the no-table and no-knob rows)
 #   rgx-target      build/pvr-check/rgx-target
@@ -626,25 +657,36 @@ gate_t0=$SECONDS
 JOBS=${YAKOGL_CHECK_JOBS:-1}
 [[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: --jobs/YAKOGL_CHECK_JOBS '$JOBS' is not a count"; exit 2; }
 
-# The compiler slots. Every compiler a row starts (rustc, clippy-driver, and
-# the C compilers of build scripts through the cc crate) takes a slot from one
-# GNU make jobserver, a FIFO in a directory of its own under TMPDIR, so the rows at once can never run
-# more compilers than the host's memory holds. Without it each cargo starts
-# one compiler per core: on 2026-10-13 runner C (16 threads, 16 GB, no swap) ran
-# about ten clippy-drivers of 1 to 1.6 GB under four rows, ran out of memory
-# and hung for two hours (its kernel log: "Out of memory: Killed process ...
-# (clippy-driver)"). One clippy-driver on the yakogl crate peaks at 2.9 GB
-# (measured 2026-10-14 on a developer laptop, host-test,gpu-powervr), so a slot is
-# 3072 MB of MemAvailable at the start (YAKOGL_CHECK_MEM_PER_COMPILER_MB),
-# and never more slots than cores.
+# The compiler slots. Every compiler cargo starts (rustc, and clippy-driver
+# under `cargo clippy`) goes through tools/check_rustc_slot.py (RUSTC_WRAPPER),
+# which waits until the host's memory has room for it: the compilers at once
+# can never need more memory than the host had free. Without a bound each
+# cargo starts one compiler per core: on 2026-10-13 runner C (16 threads, 16
+# GB, no swap) ran about ten clippy-drivers of 1 to 1.6 GB under four rows,
+# ran out of memory and hung for two hours (its kernel log: "Out of memory:
+# Killed process ... (clippy-driver)"). One clippy-driver on the yakogl crate
+# peaks at 2.9 GB (measured 2026-10-14 on a developer laptop,
+# host-test,gpu-powervr), so a slot is 3072 MB of MemAvailable at the start
+# (YAKOGL_CHECK_MEM_PER_COMPILER_MB), and never more slots than cores. A
+# compiler of a test crate or a build script takes a sixth of a slot (512 MB:
+# 1,135 test crates of four whole-suite rows peaked at 170 MB on average and
+# 500 MB at most, issue #25313), any other a whole slot; the wrapper's
+# docstring says how.
 #
-# cargo runs its first compiler without a token and takes a token for each
-# other one. So a pool row (--jobs) holds a token for its whole run
-# (run_row), which pays for that first compiler, and the FIFO starts with
-# all the slots; a serial run's rows hold none, and the FIFO starts with one
-# slot less. A jobserver already in the environment (check.sh under make
-# -j, or a self-test's check.sh inside a row) is used as it is, and its rows
-# take no token: the outer run paid for them.
+# The slots are held by the compilers, never by the rows. Until issue #25313
+# a pool row held a jobserver token for its whole life, also while it waited
+# for cargo's build lock, for another row or for its test binaries; with 4
+# rows and 3 slots the cargo that compiled had no token to spare and ran one
+# rustc on one thread, and the gate compiled on one core of eight (3 to 5
+# hours for a pull request that reached every row).
+#
+# The jobserver is for the compilers' threads: a GNU make jobserver with one
+# token per core, which every cargo of the run shares (cargo -j and rustc's
+# parallel code generation take its tokens). So one cargo can use every core
+# that is free, and the rows' cargos together use no more than the cores.
+# A jobserver already in the environment (check.sh under make -j, or a
+# self-test's check.sh inside a row) is used as it is, with the outer run's
+# slots when the outer run is a check.sh.
 # Diagnostics cargo stored from an earlier build whose jobserver could not be
 # opened. cargo keeps a unit's compiler diagnostics in the target directory
 # (.fingerprint/<unit>/output-*, or <pkg>/<hash>/fingerprint/output-* in the
@@ -716,22 +758,23 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
   # under it warned "failed to connect to jobserver". A path survives that.
   JS_FIFO=$JS_DIR/jobserver
   mkfifo "$JS_FIFO" && exec 9<> "$JS_FIFO" || { echo "check.sh: cannot make the jobserver $JS_FIFO"; exit 2; }
-  tokens=$SLOTS
-  [ "$JOBS" -gt 1 ] || tokens=$((SLOTS - 1))
-  [ "$tokens" -eq 0 ] || printf '%*s' "$tokens" '' | tr ' ' + >&9
-  export MAKEFLAGS="-j$SLOTS --jobserver-auth=fifo:$JS_FIFO" CARGO_MAKEFLAGS="-j$SLOTS --jobserver-auth=fifo:$JS_FIFO"
+  CORES=$(nproc)
+  # One token per core, less the one each cargo has without a token (the
+  # GNU make convention for -jN).
+  [ "$CORES" -le 1 ] || printf '%*s' "$((CORES - 1))" '' | tr ' ' + >&9
+  export MAKEFLAGS="-j$CORES --jobserver-auth=fifo:$JS_FIFO" CARGO_MAKEFLAGS="-j$CORES --jobserver-auth=fifo:$JS_FIFO"
+  # The slots: SLOT_UNITS lock files each (tools/check_rustc_slot.py). A
+  # RUSTC_WRAPPER the caller set is kept, run by the slots' wrapper.
+  SLOT_UNITS=6
+  mkdir "$JS_DIR/slots" || { echo "check.sh: cannot make $JS_DIR/slots"; exit 2; }
+  export YAKOGL_CHECK_INNER_WRAPPER=${RUSTC_WRAPPER-} YAKOGL_CHECK_JS_FIFO=$JS_FIFO \
+    YAKOGL_CHECK_SLOTS_DIR=$JS_DIR/slots YAKOGL_CHECK_SLOT_UNITS=$SLOT_UNITS \
+    YAKOGL_CHECK_SLOTS_UNITS_TOTAL=$((SLOTS * SLOT_UNITS)) RUSTC_WRAPPER=$PWD/tools/check_rustc_slot.py
   JS_OWN=1
-  echo "check.sh: $SLOTS compiler slot(s) ($avail MB available, $per MB each, $(nproc) cores)"
+  echo "check.sh: $SLOTS compiler slot(s) ($avail MB available, $per MB each, $CORES cores); $CORES jobserver tokens for the compilers' threads"
   purge_cached_jobserver_warnings
   ;;
 esac
-# js_take / js_give: one token of this run's jobserver (nothing when the
-# jobserver is an outer run's).
-js_take() {
-  local token
-  [ "$JS_OWN" -eq 0 ] || read -r -n 1 -u 9 token
-}
-js_give() { [ "$JS_OWN" -eq 0 ] || printf + >&9; }
 ROW_USES=
 uses() { ROW_USES="$*"; }
 # rowkey <function> [args]: the row after it has an input key (below).
@@ -802,6 +845,7 @@ step() {
   entries=$((entries + 1))
   n=$entries
   printf '%s\n' "$label" > "$ROWS/$n.label"
+  echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.reached"
   lane_deps "$n" "$row_uses"
   if [ "$JOBS" -eq 1 ]; then
     run_row "$n" "$ROW_DEPS" "$row_key" "$@"
@@ -822,22 +866,35 @@ step() {
 # seconds in n.time. n.done comes last: the entry is complete. A row with an
 # input key (<key> not empty) that passed on main is not run: its recorded
 # log stands in for its output (row_cached).
+#
+# A row holds no compiler slot and no jobserver token: its compilers take
+# them (tools/check_rustc_slot.py), so a row that waits for earlier rows,
+# for cargo's build lock or for its test binaries keeps nothing from the
+# rows that compile (issue #25313).
 run_row() (
   n=$1
   deps=$2
   key=$3
   shift 3
+  echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.forked"
   for d in $deps; do
     while [ ! -e "$d" ]; do sleep 0.2; done
   done
-  # A pool row's first compiler (cargo starts it without a token) is paid
-  # for here, and the token goes back when the row's process ends.
-  if [ "$JOBS" -gt 1 ]; then
-    js_take
-    trap js_give EXIT
-  fi
+  echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.started"
   t0=$SECONDS
-  export ROW_SEQ=$n
+  export ROW_SEQ=$n YAKOGL_CHECK_RUSTC_LOG="$ROWS_ABS/$n.rustc"
+  # `env NAME=value... <function>`: env cannot run a shell function, so the
+  # assignments are exported in the row's own process first, as cargo_test
+  # does with its own (the tier rows' table, which the build of the row's
+  # `cargo` reads; cargo below).
+  local i=2
+  if [ "${1-}" = env ]; then
+    while [[ ${!i-} == [A-Za-z_]*=* ]]; do i=$((i + 1)); done
+    if [ "$i" -gt 2 ] && [ "$(type -t -- "${!i-}")" = function ]; then
+      export "${@:2:i-2}"
+      shift $((i - 1))
+    fi
+  fi
   if [ -n "$key" ] && row_cached "$n" "$key" "$@"; then
     echo $((SECONDS - t0)) > "$ROWS/$n.time"
     : > "$ROWS/$n.done"
@@ -869,8 +926,34 @@ run_row() (
   [ "$PRUNE" -eq 1 ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_prune "$n"
   [ "$PRUNE" -eq 1 ] && [ "$JOBS" -eq 1 ] && prune_target "$n"
   echo $((SECONDS - t0)) > "$ROWS/$n.time"
+  echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.ended"
+  row_times "$n" | tee "$ROWS/$n.times" | sed -n 2p >> "$TIMES"
   : > "$ROWS/$n.done"
 )
+
+# row_times <n>: row <n>'s times, two lines: the one report_row prints under
+# the row's line, and the row's line of $TIMES.
+row_times() {
+  local n=$1 f="$ROWS/$1"
+  awk -F'\t' -v t0="$GATE_EPOCH0" -v label="$(cat "$f.label")" -v n="$n" \
+    -v reached="$(cat "$f.reached")" -v forked="$(cat "$f.forked")" -v started="$(cat "$f.started")" \
+    -v ended="$(cat "$f.ended")" -v verdict="$(cat "$f.verdict" 2>/dev/null || echo none)" \
+    -v dirs="$(sort -u "$f.sets" 2>/dev/null | paste -sd' ')" '
+    FILENAME ~ /\.rustc$/ { c++; wait += $2; run += $3; if ($4 > rss) rss = $4; next }
+    $1 == "build" { build += $2; next }
+    $1 == "tests" { tests += $2; next }
+    END {
+      line = sprintf("      time  +%.1fs..+%.1fs: waited %.1fs for a place in the pool, %.1fs for earlier rows", \
+        started - t0, ended - t0, forked - reached, started - forked)
+      if (c) line = line sprintf("; %d compiler(s): %.1f compiler-s compiling, %.1f compiler-s waiting for memory, largest %d MB", \
+        c, run, wait, rss / 1024)
+      if (build != "" || tests != "") line = line sprintf("; build %.1fs, tests %.1fs", build, tests)
+      print line
+      printf "%s\t%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\n", \
+        n, label, reached - t0, started - t0, ended - t0, forked - reached, started - forked, ended - started, \
+        verdict, c, run, wait, rss / 1024, build, tests, dirs
+    }' $([ ! -e "$f.rustc" ] || echo "$f.rustc") $([ ! -e "$f.phases" ] || echo "$f.phases") /dev/null
+}
 
 # report_row <n>: print row <n>'s notes and verdict, and count it.
 report_row() {
@@ -882,10 +965,12 @@ report_row() {
   case "$verdict" in
   ok)
     green "ok    $label $t"
+    head -1 "$ROWS/$n.times" 2>/dev/null
     oks=$((oks + 1))
     ;;
   gap)
     printf '\033[33mgap   %s: an input is missing (a gap is not a pass) %s\033[0m\n' "$label" "$t"
+    head -1 "$ROWS/$n.times" 2>/dev/null
     tail -5 "$out"
     gaps=$((gaps + 1))
     rc=1
@@ -898,12 +983,14 @@ report_row() {
     ;;
   warn\ *)
     red "FAIL  $label: ${verdict#warn } warning(s) $t"
+    head -1 "$ROWS/$n.times" 2>/dev/null
     grep -E '^warning: |^ +--> ' "$out" | grep -vE 'generated [0-9]+ warning' | head -40
     rc=1
     fails=$((fails + 1))
     ;;
   *)
     red "FAIL  $label $t"
+    head -1 "$ROWS/$n.times" 2>/dev/null
     [ "$verdict" = fail ] || echo "(the row's process ended without a verdict: '$verdict')"
     # The whole output is kept: the last 40 lines alone cannot name a failed
     # test when a later binary ran after it (`--no-fail-fast` runs them all,
@@ -1081,7 +1168,9 @@ key_toolchain() {
   for f in "${CARGO_HOME:-$HOME/.cargo}/config" "${CARGO_HOME:-$HOME/.cargo}/config.toml"; do
     [ -f "$f" ] && key_file "$f"
   done
-  env | grep -E '^(RUSTFLAGS|RUSTDOCFLAGS|RUSTC|RUSTC_WRAPPER|RUSTC_WORKSPACE_WRAPPER|RUSTUP_TOOLCHAIN|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_[A-Z_]+|CARGO_PROFILE_[A-Z0-9_]+|CARGO_TARGET_[A-Z0-9_]+_(LINKER|RUSTFLAGS|RUNNER)|CC|CC_[A-Za-z0-9_-]+|CFLAGS|CFLAGS_[A-Za-z0-9_-]+|TARGET_CC|TARGET_CFLAGS|HOST_CC|HOST_CFLAGS|AR|AR_[A-Za-z0-9_-]+|CROSS_COMPILE)=' | sort
+  env | grep -E '^(RUSTFLAGS|RUSTDOCFLAGS|RUSTC|RUSTC_WRAPPER|RUSTC_WORKSPACE_WRAPPER|RUSTUP_TOOLCHAIN|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_[A-Z_]+|CARGO_PROFILE_[A-Z0-9_]+|CARGO_TARGET_[A-Z0-9_]+_(LINKER|RUSTFLAGS|RUNNER)|CC|CC_[A-Za-z0-9_-]+|CFLAGS|CFLAGS_[A-Za-z0-9_-]+|TARGET_CC|TARGET_CFLAGS|HOST_CC|HOST_CFLAGS|AR|AR_[A-Za-z0-9_-]+|CROSS_COMPILE)=' |
+    # the compiler slots' wrapper stands for the caller's wrapper, or none
+    sed "\#^RUSTC_WRAPPER=$PWD/tools/check_rustc_slot.py\$#{s##RUSTC_WRAPPER=${YAKOGL_CHECK_INNER_WRAPPER-}#;/^RUSTC_WRAPPER=\$/d}" | sort
 }
 # The Python interpreter and what changes what it imports.
 key_python() {
@@ -1103,6 +1192,155 @@ key_host_cc_row() {
 # (cc packs, cargo builds yakogl-tools), the named files and the tool's crate.
 key_perf_page_row() {
   key_toolchain && key_tree "$@" tools/yakogl-tools Cargo.toml Cargo.lock
+}
+
+# The target directories: one per build that rows can share.
+#
+# cargo lets one build at a time use a target directory (its lock on the
+# directory, "Blocking waiting for file lock on artifact directory"), so
+# while every row used the one CARGO_TARGET_DIR, one row compiled and the
+# others waited, whatever the cores (issue #25313). Builds of different
+# feature sets share almost nothing: each unit's hash holds its features,
+# profile and target, so each set already had units of its own and only
+# the lock was shared. So every `cargo` that check.sh runs builds in
+# $GATE_TARGET/set/<build>, where <build> names what decides cargo's units:
+#
+#   the command's kind      build (build, run, rustc), check, clippy, test
+#                           (test, nextest), bench: their units differ
+#   the profile             --release, --profile, or the kind's default
+#   the features            --features (sorted), --no-default-features,
+#                           --all-features
+#   the packages            -p
+#   the target              --target, and a +toolchain
+#   the environment         the variables that change what is built
+#                           (build_env_names), when a row set one that
+#                           check.sh did not start with
+#
+# The name is readable, with a hash of all of it after. Rows of one build
+# share its directory and its units (each feature set's test rows; a
+# single-target row after its set's whole-suite row finds its binary
+# built); rows of different builds never wait for each other. A cargo with
+# no feature, profile, target or toolchain of its own (`cargo build -p
+# yakogl-tools`, `cargo metadata`, `cargo fmt`), one given --target-dir,
+# and any cargo a row's script runs (not check.sh's function) use
+# $GATE_TARGET itself, as before. The directories are under $GATE_TARGET, so
+# the CI's build cache step and the rows that check a path is "in the target
+# directory" (dep_info_within) see them; disk use stays about the same,
+# because the units were per build before too (measured in issue #25313).
+#
+# The paths a row reads from a target directory follow: a row that reads
+# another row's output names the build that made it (cargo_target, the api
+# coverage rows), and a `uses` lane of a path under a target directory
+# (precompile-bin, capi-debug, release) still orders its rows.
+GATE_TARGET=$(realpath -m -s "${CARGO_TARGET_DIR:-target}")
+GATE_TARGET_ENV=${CARGO_TARGET_DIR-}
+# The variables that change what cargo builds: cargo's own (the flags, the
+# profiles' and targets' settings, incremental) and the cc crate's (a build
+# script's C compiler and flags), and every variable a build script of the
+# workspace reads (rerun-if-env-changed) or the code compiles in (env!,
+# option_env!), found in the source as tools/check_scope_selftest.sh checks.
+build_env_names() {
+  {
+    printf '%s\n' RUSTFLAGS RUSTDOCFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_ENCODED_RUSTDOCFLAGS RUSTC \
+      CARGO_INCREMENTAL CC CFLAGS CXX CXXFLAGS AR TARGET_CC TARGET_CFLAGS HOST_CC HOST_CFLAGS CROSS_COMPILE
+    compgen -e | grep -E '^(CARGO_PROFILE_|CARGO_BUILD_|CARGO_TARGET_[A-Z0-9_]+_(RUSTFLAGS|LINKER)$|CC_|CFLAGS_|CXX_|CXXFLAGS_|AR_)'
+    git grep -hoE 'rerun-if-env-changed=[A-Za-z0-9_]+|\b(option_)?env!\("[A-Za-z0-9_]+"' -- '*.rs' ':!third_party' |
+      sed -E 's/.*[=("]([A-Za-z0-9_]+)"?$/\1/' | grep -v '^CARGO_'
+  } | sort -u
+}
+BUILD_ENV_NAMES=$(build_env_names)
+build_env_text() {
+  local v
+  for v in $BUILD_ENV_NAMES; do [ -z "${!v+x}" ] || printf '%s=%s\n' "$v" "${!v}"; done
+}
+BUILD_ENV0=$(build_env_text)
+# cargo_build <cargo arguments>: the name of the build's directory under
+# $GATE_TARGET/set, or nothing for $GATE_TARGET itself.
+cargo_build() {
+  local a prev='' sub='' tc='' prof='' nd='' af='' tgt='' f env key slug class
+  local -a feats=() pkgs=()
+  for a in "$@"; do
+    if [ -n "$prev" ]; then
+      case "$prev" in
+      f) feats+=(${a//,/ }) ;;
+      p) pkgs+=("$a") ;;
+      t) tgt=$a ;;
+      P) prof=$a ;;
+      esac
+      prev=
+      continue
+    fi
+    case "$a" in
+    --) break ;;
+    --target-dir | --target-dir=*) return 0 ;;
+    +?*) [ -n "$sub" ] || tc=${a#+} ;;
+    --features | -F) prev=f ;;
+    --features=*) a=${a#*=} && feats+=(${a//,/ }) ;;
+    -F?*) a=${a#-F} && feats+=(${a//,/ }) ;;
+    --no-default-features) nd=1 ;;
+    --all-features) af=1 ;;
+    -p | --package) prev=p ;;
+    --package=*) pkgs+=("${a#*=}") ;;
+    -p?*) pkgs+=("${a#-p}") ;;
+    --target) prev=t ;;
+    --target=*) tgt=${a#*=} ;;
+    --profile) prev=P ;;
+    --profile=*) prof=${a#*=} ;;
+    --release | -r) prof=release ;;
+    # options that take a value, so the value is not read as the command
+    --manifest-path | --message-format | --color | --config | -j | --jobs | -Z | --bin | --test | --example | \
+      --bench | -E | --filterset | --test-threads | --exclude | --lockfile-path | --cargo-profile) prev=skip ;;
+    -*) ;;
+    *) [ -n "$sub" ] || sub=$a ;;
+    esac
+  done
+  case "$sub" in
+  build | b | run | r | rustc) class=build ;;
+  check | c | fix) class=check ;;
+  clippy) class=clippy ;;
+  test | t | nextest) class=test ;;
+  bench) class=bench ;;
+  *) return 0 ;;
+  esac
+  env=$(build_env_text)
+  [ "$env" != "$BUILD_ENV0" ] || env=
+  [ "${#feats[@]}" -gt 0 ] || [ -n "$nd$af$tgt$prof$tc$env" ] || return 0
+  if [ -z "$prof" ]; then
+    case "$class" in test) prof=test ;; bench) prof=bench ;; *) prof=dev ;; esac
+  fi
+  f=$(printf '%s\n' ${feats[@]+"${feats[@]}"} | grep . | sort -u | paste -sd+)
+  slug="$class-$prof"
+  [ -z "$f" ] || slug="$slug-$f"
+  [ -z "$nd" ] || slug="$slug-nodefault"
+  [ -z "$af" ] || slug="$slug-allfeatures"
+  [ "${#pkgs[@]}" -eq 0 ] || slug="$slug-p$(printf '%s\n' "${pkgs[@]}" | sort -u | paste -sd+)"
+  [ -z "$tgt" ] || slug="$slug-$tgt"
+  [ -z "$tc" ] || slug="$slug-$tc"
+  [ -z "$env" ] || slug="$slug-env"
+  key="$slug
+$env"
+  printf '%s-%s\n' "$(printf '%s' "$slug" | tr -c 'A-Za-z0-9._+=-' _ | cut -c1-120)" "$(printf '%s' "$key" | sha256sum | cut -c1-8)"
+}
+# cargo_target <cargo arguments>: the target directory that cargo with those
+# arguments builds in (for a row that reads what another row built).
+cargo_target() {
+  local b
+  b=$(cargo_build "$@")
+  if [ -n "$b" ]; then echo "$GATE_TARGET/set/$b"; else echo "$GATE_TARGET"; fi
+}
+# cargo: every cargo check.sh itself runs, in its build's target directory.
+# A caller that set a CARGO_TARGET_DIR of its own keeps it. The directory is
+# noted in the row's file (n.sets), which build/check-times lists.
+cargo() {
+  local b
+  if [ "${CARGO_TARGET_DIR-}" != "$GATE_TARGET_ENV" ]; then command cargo "$@"; return; fi
+  b=$(cargo_build "$@")
+  [ -z "${ROW_SEQ-}" ] || echo "${b:-.}" >> "$ROWS_ABS/$ROW_SEQ.sets"
+  if [ -n "$b" ]; then
+    CARGO_TARGET_DIR="$GATE_TARGET/set/$b" command cargo "$@"
+  else
+    command cargo "$@"
+  fi
 }
 
 # A test row: cargo_test <cargo test arguments> [-- <harness arguments>]
@@ -1319,6 +1557,12 @@ live_test_targets() {
   cargo_args=("${kept[@]}")
 }
 
+# row_phase <build|tests> <start>: the seconds since <start> go to the row's
+# times (row_times).
+row_phase() {
+  [ -z "${ROW_SEQ-}" ] ||
+    awk -v a="$2" -v b="${EPOCHREALTIME/,/.}" -v w="$1" 'BEGIN { printf "%s\t%.3f\n", w, b - a }' >> "$ROWS_ABS/$ROW_SEQ.phases"
+}
 cargo_test() {
   local cargo_args=() filter=() harness=() a after_dd=0 value=0 libtest_only=0
   if [ "${1-}" = --libtest ]; then libtest_only=1; shift; fi
@@ -1353,12 +1597,15 @@ cargo_test() {
   while [ -e "$TEST_RUN/logs/$row" ]; do k=$((k + 1)); row=${ROW_SEQ:-0}.$k; done
   local logs="$TEST_RUN/logs/$row" alogs="$PWD/$TEST_RUN/logs/$row"
   mkdir -p "$logs" || return 1
-  local listing
+  local listing t_build=${EPOCHREALTIME/,/.}
   listing=$(cargo test --no-run --message-format=json-render-diagnostics "${cargo_args[@]}") || {
     echo "cargo_test: the build failed (cargo test --no-run ${cargo_args[*]})"
     echo "0 0" >> "$TEST_STATE/counts"
+    row_phase build "$t_build"
     return 1
   }
+  row_phase build "$t_build"
+  local t_tests=${EPOCHREALTIME/,/.}
   # executable, package directory, target name, kind, source path; cargo's order
   local bins
   bins=$(printf '%s\n' "$listing" | python3 -c '
@@ -1460,6 +1707,7 @@ for line in sys.stdin:
     fi
   done
   [ "$runner" = nextest ] && [ "$ran" -gt 0 ] && cat "$logs/nextest.log"
+  row_phase tests "$t_tests"
   if [ "${#failed[@]}" -gt 0 ]; then
     printf 'cargo_test: %d of %d test binaries failed:\n' "${#failed[@]}" "${#labels[@]}"
     printf '  FAILED binary %s\n' "${failed[@]}"
@@ -1681,6 +1929,15 @@ summary() {
     bins_run=$((bins_run + r))
     bins_cached=$((bins_cached + c))
   done < "$TEST_STATE/counts"
+  # The jobserver's tokens are all back: a compiler that waited for memory
+  # lent its token and took one again (tools/check_rustc_slot.py). A count
+  # short of the start says a token was lost (a cargo or a compiler killed
+  # while it held one); it is only reported.
+  if [ "$JS_OWN" -eq 1 ]; then
+    local back=0 tok
+    while read -r -n 1 -t 0.05 -u 9 tok; do back=$((back + 1)); done
+    echo "check.sh: jobserver: $back of $((CORES > 1 ? CORES - 1 : 0)) tokens back at the end"
+  fi
   echo "check.sh: $oks ok, $fails failed, $gaps gap(s) (a gap was not run: it is not a pass), $skips skipped ($mode), $clippy_left_n clippy rows left to the nightly, $rows_cached not run (passed on main) in $((SECONDS - gate_t0))s; test binaries: $bins_run run, $bins_cached skipped (passed on main); runner: $runner_name"
   if [ "$rc" -eq 0 ]; then
     green "check.sh: clean"
@@ -1755,16 +2012,23 @@ if [ "${1-}" = "--pool-demo" ]; then
   step "demo    warns" echo "warning: a demo warning"
   step "demo    fails" sh -c 'echo "demo output"; exit 3'
   gap "demo    was not run"
+  # Two compilers (each a row whose command the compiler slots' wrapper runs
+  # as cargo would run rustc) and two rows that run no compiler. Each counts
+  # its kind inside the same second as itself and fails above
+  # YAKOGL_DEMO_AT_ONCE (default no limit). With one compiler slot the two
+  # compilers cannot overlap; the two other rows can, because a row holds
+  # no slot. A row waits up to 3 s for the other of its kind, so two that
+  # can run at once are seen at once.
+  for x in a b; do
+    step "demo    compiler $x" "${RUSTC_WRAPPER:-env}" sh -c "touch '$demo/compiler.$x'; sleep 1; n=\$(ls '$demo'/compiler.* | wc -l); rm -f '$demo/compiler.$x'; echo \"compilers: \$n at once\"; test \$n -le ${YAKOGL_DEMO_AT_ONCE:-99}" --crate-name "demo_$x" src/lib.rs
+  done
+  for x in a b; do
+    step "demo    row $x" sh -c "touch '$demo/row.$x'; i=0; while [ \$i -lt 30 ] && [ \$(ls '$demo'/row.* | wc -l) -lt 2 ]; do sleep 0.1; i=\$((i + 1)); done; n=\$(ls '$demo'/row.* | wc -l); sleep 0.5; rm -f '$demo/row.$x'; echo \"rows: \$n at once\"; test \$n -le ${YAKOGL_DEMO_AT_ONCE:-99}"
+  done
   [ "${3-}" = nolanes ] || uses w:demo
   step "demo    writes the lane's file" sh -c "sleep 1 && echo written > '$demo/lane'"
   [ "${3-}" = nolanes ] || uses r:demo
   step "demo    reads the lane's file" test -s "$demo/lane"
-  # Two rows that would overlap in the pool: each counts the rows inside the
-  # same second as itself and fails above YAKOGL_DEMO_AT_ONCE (default no
-  # limit). With one compiler slot they cannot overlap.
-  for x in a b; do
-    step "demo    slot $x" sh -c "touch '$demo/slot.$x'; sleep 1; n=\$(ls '$demo'/slot.* | wc -l); rm -f '$demo/slot.$x'; echo \"\$n at once\"; test \$n -le ${YAKOGL_DEMO_AT_ONCE:-99}"
-  done
   # YAKOGL_DEMO_ROW: one more row, a command of the caller's
   # (tools/check_pool_selftest.sh runs a probe of the jobserver in it).
   [ -z "${YAKOGL_DEMO_ROW-}" ] || step "demo    ${YAKOGL_DEMO_ROW_NAME:-extra}" sh -c "$YAKOGL_DEMO_ROW"
@@ -1772,6 +2036,20 @@ if [ "${1-}" = "--pool-demo" ]; then
   # the self-test rows run theirs (tools/check_pool_selftest.sh: exit 77 is a
   # gap).
   [ -z "${YAKOGL_DEMO_SELFTEST-}" ] || step "demo    selftest" selftest_row "$YAKOGL_DEMO_SELFTEST"
+  summary
+fi
+# --cargo-demo <manifest>: three rows that build the crate of <manifest>
+# with check.sh's cargo: two with feature `a` (one target directory: the
+# second waits for cargo's lock on it), one with feature `c` (a directory of
+# its own), then `cargo test --no-run` of the crate (its test crates), each
+# feature set in its own row. tools/check_pool_selftest.sh reads when each
+# compiler ran.
+if [ "${1-}" = "--cargo-demo" ]; then
+  manifest=${2:?usage: tools/check.sh --cargo-demo <manifest>}
+  step "demo    cargo a" cargo build -q --manifest-path "$manifest" --features a
+  step "demo    cargo a again" cargo build -q --manifest-path "$manifest" --features a
+  step "demo    cargo c" cargo build -q --manifest-path "$manifest" --features c
+  [ -z "${YAKOGL_DEMO_TESTS-}" ] || step "demo    cargo test b" cargo test -q --no-run --manifest-path "$manifest" --features b
   summary
 fi
 
@@ -1789,9 +2067,13 @@ step "cargo fmt --check" cargo fmt --check
 # images take it (the Mesa reference as the table, `mesa-reference-table`),
 # the configuration with the most exported entry points, which
 # tools/api_coverage.py reads from this archive.
+# The api coverage rows below read the archive from this build's target
+# directory (CAPI_ARCHIVE).
+CAPI_BUILD=(build -p yakogl-capi --features gpu-powervr,mesa-reference-table)
+CAPI_ARCHIVE=$(cargo_target "${CAPI_BUILD[@]}")/debug/libyakogl_capi.a
 scope pvr tools
 uses w:capi-debug
-step "build   yakogl-capi (no_std)" cargo build -p yakogl-capi --features gpu-powervr,mesa-reference-table
+step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}"
 
 # The tables of the tier configurations: yakogl-precompile on the gl_test_es100
 # app for each GPU (about 5 s each warm). A configuration with the tier reads
@@ -4979,7 +5261,8 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   scope tools pvr
   step "tools   api_coverage.py self-test" python3 tools/api_coverage.py --self-test
   uses r:capi-debug
-  step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" python3 tools/api_coverage.py
+  step "tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress" python3 tools/api_coverage.py \
+    --capi-artifact "$CAPI_ARCHIVE"
   # The population, not only its zero: a declared-but-not-exported name does
   # not fail api_coverage.py itself (that is a documented gap, not an
   # inconsistency of ours -- see the tool's docstring), so its count is
@@ -4990,14 +5273,14 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   uses r:capi-debug
   step "tools   api coverage: 0 ES 2.0 core + 0 EGL 1.x core entry points missing from the exports" python3 -c '
 import re, subprocess, sys
-out = subprocess.run([sys.executable, "tools/api_coverage.py"], capture_output=True, text=True).stdout
+out = subprocess.run([sys.executable, "tools/api_coverage.py", "--capi-artifact", sys.argv[1]], capture_output=True, text=True).stdout
 line = next((l for l in out.splitlines() if l.startswith("PINNED ")), None)
 if line is None:
     print("no PINNED line in api_coverage.py output"); sys.exit(1)
 m = re.match(r"PINNED missing_gl2=(\d+) missing_egl=(\d+)", line)
 missing_gl2, missing_egl = int(m.group(1)), int(m.group(2))
 print(line)
-sys.exit(0 if (missing_gl2, missing_egl) == (0, 0) else 1)'
+sys.exit(0 if (missing_gl2, missing_egl) == (0, 0) else 1)' "$CAPI_ARCHIVE"
 
 fi
 
@@ -5255,9 +5538,6 @@ mesa_reference_symbols() {
 artefact_worker() {
   local k=$1 jobs=$2 dir=$3 out=$4 i=0 e n
   shift 4
-  # Worker 0's cargo uses the row's own slot; every other worker's first
-  # compiler takes a token of its own (the compiler slots above).
-  [ "$k" -eq 0 ] || js_take
   for e in "$@"; do
     if [ $((i % jobs)) -eq "$k" ]; then
       if n=$(mesa_reference_symbols "$(cut -d' ' -f2 <<< "$e")" "$(cut -d' ' -f3 <<< "$e")" "$dir/$k"); then
@@ -5268,7 +5548,6 @@ artefact_worker() {
     fi
     i=$((i + 1))
   done
-  [ "$k" -eq 0 ] || js_give
 }
 
 check_no_mesa_reference() {
@@ -5301,8 +5580,8 @@ check_no_mesa_reference() {
     python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')/check-artefact || return 1
   row_private "$dir"
   out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
-  # No more workers than compiler slots: a worker past the first waits for a
-  # token, and a serial run has one slot less in the FIFO than it has slots.
+  # No more workers than compiler slots: each worker's compiler takes a slot
+  # (an archive is one release unit of the library), so more would wait.
   [ "$JS_OWN" -eq 0 ] || [ "$jobs" -le "$SLOTS" ] || jobs=$SLOTS
   for ((k = 0; k < jobs; k++)); do
     artefact_worker "$k" "$jobs" "$dir" "$out" "${entries[@]}" &

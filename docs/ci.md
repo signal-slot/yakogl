@@ -332,17 +332,33 @@ strace survey (yakogl-precompile's tests write fixed paths under
 `YAKOGL_CHECK_JOBS` from `nproc`): on 8 cores, 4 jobs
 took half the time of 1 (section 1); more was not measured.
 
-**Compiler slots.** Every compiler the rows start comes out of one GNU make
-jobserver that `check.sh` makes at its start (a FIFO in a directory of its
-own under TMPDIR; cargo and the cc crate are its clients), sized by memory: one
+**Compiler slots.** Every compiler cargo starts (rustc, clippy-driver)
+goes through `tools/check_rustc_slot.py` (check.sh sets it as
+`RUSTC_WRAPPER`), which waits until the host's memory has room for it: one
 slot per 3072 MB of `MemAvailable` (`YAKOGL_CHECK_MEM_PER_COMPILER_MB`),
-never more than the cores. A pool row holds a slot for its whole run, so
-the rows at once can never run more compilers than the slots. Without it
-each cargo starts one compiler per core: on 2026-10-13 runner C (16 threads,
-16 GB, no swap) ran about ten clippy-drivers of 1 to 1.6 GB under four
-rows, ran out of memory and hung for two hours. One clippy-driver on the
-yakogl crate peaks at 2.9 GB (2026-10-14). The run prints its slots on its
-first line.
+never more than the cores. A compiler of a test crate or a build script
+takes a sixth of a slot, any other a whole slot. The slots are flock(2)
+locks, so a killed compiler frees its slot. Without the bound each cargo
+starts one compiler per core: on 2026-10-13 runner C (16 threads, 16 GB, no
+swap) ran about ten clippy-drivers of 1 to 1.6 GB under four rows, ran out
+of memory and hung for two hours. One clippy-driver on the yakogl crate
+peaks at 2.9 GB (2026-10-14). The run prints its slots on its first line.
+
+The compilers hold the slots, never the rows (issue #25313). Until then a
+pool row held a jobserver token for its whole life: 4 rows, 3 tokens, and
+the cargo that compiled had no token to spare, so it ran one rustc on one
+thread while the other rows waited for its lock on the shared target
+directory or ran tests. The gate compiled on one core of eight. Now
+check.sh's GNU make jobserver (a FIFO in a directory of its own under
+TMPDIR) holds one token per core and is only for the compilers' threads
+(cargo `-j`, rustc's parallel code generation), and each feature set builds
+in a target directory of its own under `$CARGO_TARGET_DIR/set/` (check.sh,
+`cargo_build`), so rows of different sets compile at the same time and rows
+of one set share their units. A compiler that waits for memory lends its
+token back meanwhile. Each row prints under its line when it started and
+ended, how long it waited and what its compilers did, and
+`build/check-times/<pid>.tsv` (in the CI artifact) has one line per row in
+the order the rows ended.
 
 The CI machine is 8 vCPU / 12 GB (`tools/env/yakogl-gate.yaml`), so a run
 gets 3 compiler slots (run 43372841985 printed "3 compiler slot(s) (11247 MB
@@ -716,8 +732,9 @@ three times, each time on a different test, and the profile was not the cause
 run alone; no test reads DWARF, and the C the tests build is compiled by `cc`
 with its own flags). Two defects of the tests:
 
-- **A fixed scratch path.** The rows of one run share one target directory
-  (the binaries of every feature set), hence one `CARGO_TARGET_TMPDIR`
+- **A fixed scratch path.** The rows of one run shared one target directory
+  (the binaries of every feature set; since issue #25313 one per feature
+  set), hence one `CARGO_TARGET_TMPDIR`
   (`target/tmp`); the cargo rows also run a row's binaries at once
   (`--jobs`, YAKOGL_CHECK_TEST_JOBS). A test that builds a C harness at
   `$CARGO_TARGET_TMPDIR/<name>/harness` and runs it, run by two rows at once,
