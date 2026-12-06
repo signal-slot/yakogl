@@ -18,11 +18,13 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PY=(python3 -I "$HERE/imx95_sdcard.py")
 SH=$HERE/imx95-sdcard.sh
-EXPECT=27
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../../selftest_checks.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/imx95-sdcard-selftest.XXXXXX")
 trap 'rm -rf "$T"' EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -86,10 +88,8 @@ check "imx95-sdcard.sh: --help prints the steps" bash -c '"$1" --help | grep -q 
 check "imx95-sdcard.sh: an unknown step is refused (exit 2)" bash -c '"$1" --out "$2/o" frobnicate; [ $? = 2 ]' _ "$SH" "$T"
 
 total=$((passed + failed))
-if [ "$total" != "$EXPECT" ]; then
-  echo "imx95-sdcard-selftest: ran $total checks, expected $EXPECT"
-  exit 1
-fi
+# checks_end names each check line that did not run
+checks_end || exit 1
 if [ "$failed" != 0 ]; then
   echo "imx95-sdcard-selftest: $failed of $total checks FAILED"
   exit 1
