@@ -62,6 +62,9 @@
 //! cargo test --test mali_vcube_magswitch --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table
 //! cargo test --test mali_vcube_magswitch --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
 

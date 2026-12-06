@@ -108,6 +108,9 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_vs_cube_edge_gl
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --test mali_vs_cube_edge_gl
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
 
