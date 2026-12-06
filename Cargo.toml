@@ -117,6 +117,11 @@ gpu-v3d71 = ["gpu-v3d"]
 # (`no-shader-table` in the host tests; src/lib.rs refuses a `gpu-mali`
 # build without the compiler or with a table).
 gpu-mali = []
+# The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
+# snir/, docs/notes/mali-shader-nir.md section 7.4), built into a product:
+# without it the path is in the host tests only. It implies `gpu-mali`. Off
+# by default.
+mali-shader-nir = ["gpu-mali"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
 # pixel engine writes outside the surface can be read back. Bring-up only.

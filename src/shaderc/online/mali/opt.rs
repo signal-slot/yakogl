@@ -444,12 +444,12 @@ pub fn lower_mkvec_swz(p: &mut Prog<'_>) -> Result<(), MaliError> {
     let mut k = 0;
     while k < p.n {
         if matches!(p.ins[k].op, Op::MkvecV4i8 | Op::SwzV4i8 | Op::SwzV2i16) {
-            #[cfg(any(test, feature = "host-test"))]
+            #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
             {
                 k = early::lower_byte_vector(p, k)?;
                 continue;
             }
-            #[cfg(not(any(test, feature = "host-test")))]
+            #[cfg(not(any(test, feature = "host-test", feature = "mali-shader-nir")))]
             return Err(MaliError::Defect(super::Defect::PseudoOp));
         }
         let i = &mut p.ins[k];
@@ -942,7 +942,7 @@ pub fn dce(p: &mut Prog<'_>) {
     }
 }
 
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 pub use early::{constant_fold, copy_prop, fold_constant, lower_swizzle};
 
 /// The BIR passes Mesa runs right after selection, before the modifier
@@ -957,7 +957,7 @@ pub use early::{constant_fold, copy_prop, fold_constant, lower_swizzle};
 /// (bi_opt_copy_prop.c: the word and the byte propagation) and
 /// `bi_opt_constant_fold` (bi_opt_constant_fold.c), with the swizzle helpers
 /// of compiler.h they read.
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 mod early {
     use super::super::MaliError;
     use super::bir::{self, Dest, Idx, Ins, Msg, Op, Prog, Src, Swz, MAX_NODES};
