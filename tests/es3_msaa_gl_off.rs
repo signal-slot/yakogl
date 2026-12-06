@@ -13,6 +13,9 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_msaa_gl_off
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_gl_off
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 

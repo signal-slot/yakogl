@@ -28,6 +28,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_v3d_order
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",

@@ -28,6 +28,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_ds_gc_sizes
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",

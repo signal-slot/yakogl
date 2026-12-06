@@ -13,6 +13,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_msaa_gl_layer
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![allow(dead_code)]
 #![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
