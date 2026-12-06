@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The colour-target state of three i.MX8MP dEQP-GLES3 board causes at
 //! campaign commit 9bc82915 (`tools/cts/imx8mp-gles3-causes.tsv`,
-//! `docs/es3/imx8mp-gles3-compare-9bc82915.tsv` column 2), on the rig of
+//! the cause column of `tools/cts/imx8mp-gles3-finish.sh`'s compare.tsv), on the rig of
 //! `backend_tests.rs`:
 //!
 //! - `gc-srgb-target` (58 cases: `fbo.*srgb8_alpha8*` (the 12
