@@ -229,7 +229,7 @@ Predictions, valid only if the first board run reads H1:
   the tail fixed too.
 - case 216 and terrain with path B off (main): the change is the early
   re-post of a stalled frame fence and the fine poll. Terrain 83.06 ms a
-  frame (`tools/cts/RESULTS.md`, Common set, `6a7021ec`): about 0.5 ms a
+  frame (`be5d165b0:tools/cts/RESULTS.md`, Common set, `6a7021ec`): about 0.5 ms a
   wait from (2), 9 waits a frame (`ce3354ac`), so about 4 ms, plus up to
   17 ms in each frame that met the 20 ms stall `ce3354ac` names. Expect 77
   to 79 ms; more only if the counter shows a stall in most frames.

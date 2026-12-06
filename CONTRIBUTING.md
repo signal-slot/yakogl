@@ -85,6 +85,12 @@ pull request (step 1 above).
   (`tools/check_selftests.py` lists them), under the scope of its path. The
   row runs it with no argument and a `TMPDIR` of its own. A self-test that
   takes an argument needs a row that names it.
+- A test file (`tests/<name>.rs`) declares the gate rows that run it in its
+  header, one line per feature set: `//! gate: test <features>`
+  (`tools/check_rows.py`). The gate gives each the row `test <features>
+  (tests/<name>.rs)`, reached by a change of the file and by its GPU's
+  files. So a new test row edits only the test file. The rows not moved
+  yet are still written in `tools/check.sh` (issue #25328).
 - It is green only at "N ok, 0 failed, 0 gap(s)". A step that could not run
   is a **gap**, and a gap makes the gate red. These need setup: `ZEPHYR_WS`,
   `HAL_NXP_DIR`, `PCO_SHC` (with `GLSLANG`, `GLSL2USC_CACHE`), the PowerVR
@@ -135,7 +141,7 @@ pull request (step 1 above).
   rests on.
 - Cite only commits of this repository. Hashes in the tree from before the
   first public commit (for example `ab43a20c5:<path>` in a comment, or a
-  commit in `tools/cts/RESULTS.md`) name commits of the non-public working
+  commit in an old board record) name commits of the non-public working
   repository the project was developed in; they are kept as they are and
   cannot be read here.
 - Regenerate generated files in the same commit as the change that moves
@@ -143,22 +149,27 @@ pull request (step 1 above).
   and core tables). The gate regenerates them and requires the committed
   bytes. Keep `third_party/` in its upstream form (`third_party/README.md`).
 
-## Docs go with results
+## A result is its record
 
-When a change produces a result, update the docs in the same pull request:
-
-- the GitHub issues it touches: a comment with the commit and the record on
-  each issue it advances, the issue closed when it is done, a new issue for
-  each new defect or open item (open work is never kept in a file),
-- `tools/cts/RESULTS.md` (current results only: a new run replaces its row,
-  with the commit it ran; no run log),
-- `tools/cts/STATUS.md` (the summary, current state only),
-- `README.md` status tables, where they apply.
-
-No per-session or investigation records go in the tree. What a session or
-an investigation found goes into the commit message, the issue and
-RESULTS.md; a design or a finding that code relies on goes into
-`docs/notes/` (`docs/README.md`).
+- A board result is its record. `tools/board.sh` writes the raw run
+  directory under `records/` on the host (gitignored). The redacted slice
+  that reaches the tree is
+  `tools/cts/log/<date>-<board>-<set>-<sha8>[-<suffix>]/`; its name and
+  files are defined in `tools/cts/log/README.md`.
+- A pull request with a result adds that slice directory and nothing else.
+- No count, score or commit of a result is written into a document (the
+  README, `docs/`, `driver/docs/`, the website). A tool may print a result
+  from a record; a person does not copy it.
+- What a session or an investigation found goes into the commit message
+  and the GitHub issues it touches: a comment with the commit and the
+  record on each issue it advances, the issue closed when it is done, a new
+  issue for each new defect or open item (open work is never kept in a
+  file).
+- A cause or a design that code relies on goes into `docs/notes/`
+  (`docs/README.md`). Such a note may quote a measurement it explains, with
+  the record it comes from.
+- No per-session or investigation records go in the tree besides the
+  slices.
 
 ## Board results
 

@@ -42,6 +42,23 @@ when it is quick (`cargo clippy -p <crate> --all-targets`, with the crate's
 feature set from `tools/check.sh`); `tools/check.sh --no-clippy ...` leaves
 the rows out locally too, counted as "clippy rows left to the nightly".
 
+## No stopgap fixes for a bottleneck
+
+Owner's rule, 2026-12-06. When something is slow, waits, collides or fails
+often (CI time, a check that did not run, merge conflicts on a shared file,
+a board or farm wait), do not make the symptom go away: do not rerun until
+green, widen a limit, run everything, or add a check or a table on top of
+the thing that hurts. First say what the thing is for and whether it can
+stop existing; then remove or redesign the cause.
+
+The only exception is an emergency (main is red, a board or the farm is
+down, data is at risk). Then a workaround may land. Write it as temporary,
+with the condition that removes it, and start the root fix at once.
+
+Example: `tools/cts/RESULTS.md` was a hand-kept copy of the run records.
+Three fixes in a row added gate machinery around it before it was removed
+(issues #25243, #25294).
+
 ## Common failures and how to avoid them
 
 - **Two green pull requests, red main.** Each pull request's CI checks it
@@ -71,11 +88,14 @@ the rows out locally too, counted as "clippy rows left to the nightly".
   file in the tree (the old hand-off file was retired on 2026-10-19). A result
   that finishes, changes or finds one updates the issue: a comment with the
   commit and the record, closed when done, a new issue for a new item.
-- Board results replace their row in `tools/cts/RESULTS.md` (current
-  results only, no run log) and the summary in `tools/cts/STATUS.md`. Do not
-  add per-session or investigation records: what a session found goes into
-  the commit message, RESULTS.md and the issue; a design or a finding
-  that code relies on goes into `docs/notes/` (`docs/README.md`).
+- A board result is its record. The raw run directory stays under
+  `records/` on the host (gitignored); the redacted slice that reaches the
+  tree is `tools/cts/log/<date>-<board>-<set>-<sha8>[-<suffix>]/`
+  (`tools/cts/log/README.md`). A pull request with a result adds that slice
+  directory and nothing else. No count, score or commit of a result is
+  written into a document (README, docs, website). What a session found goes
+  into the commit message and the issue; a cause or a design that code
+  relies on goes into `docs/notes/` (`docs/README.md`).
 
 ## Do not touch
 

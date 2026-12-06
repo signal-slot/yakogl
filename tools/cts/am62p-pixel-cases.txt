@@ -1,6 +1,6 @@
 # The AM62P single-case list of the merged PowerVR pixel causes of plan #325 (dEQP-GLES3, DEQP_MODULE=gles3):
 # one image per cause, a few cases each, from tools/cts/gles3-mustpass.txt (every name is in it). Run
-# by board-rt-pcf; a pass or fail here is a case result, not a row of the tree (RESULTS.md is #313's).
+# by board-rt-pcf; a pass or fail here is a case result, not a row of the tree (#313 tracks the tree).
 #
 #   DEQP_MODULE=gles3 DEQP_WORK=<stage 1, tools/cts/cts-build-zephyr.sh MODULE=gles3> ZEPHYR_WS=... \
 #       tools/cts/am62p-deqp-images.sh tools/cts/am62p-pixel-cases.txt <img-dir> > <img-dir>/build.out

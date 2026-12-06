@@ -125,7 +125,7 @@ Not done here: (1) adds C, and (2) is a board measurement.
 
 AM62P from U-Boot, both arms differing only by
 `CONFIG_YAKOGL_DRV_GPU_PVR_FINE_WAIT`, the lead's runs (rows and the per-scene
-table: `tools/cts/RESULTS.md`, "AM62P: the PowerVR fence poll, 1 ms against
+table: `381b0f09e:tools/cts/RESULTS.md`, "AM62P: the PowerVR fence poll, 1 ms against
 20 us").
 
 - gl_test (images from 78c4c208): both arms print `gl_test: all: 1 of 38 cases
@@ -461,7 +461,7 @@ Prediction, glmark2 light scenes:
 
 e4cb0903's four images, AM62P from U-Boot, the lead's runs. Run dir:
 `build/fwzs-am62p-20261004-014255/` in the main checkout (`-013800` in the
-lead's message). Rows and the per-scene table: `tools/cts/RESULTS.md`, "AM62P:
+lead's message). Rows and the per-scene table: `381b0f09e:tools/cts/RESULTS.md`, "AM62P:
 the swap drops the window's depth/stencil".
 
 - gl_test: 37/38 in both arms, word for word (case 48, the ES 3 case).

@@ -25,11 +25,11 @@ read, so they are named by function.
 
 | What | Where |
 |---|---|
-| The i.MX8MP dEQP-GLES2 row: 29 entries, re-run at `0fbe61a3`, 17,371 cases begun, **17,318 Pass, 0 Fail, 34 NotSupported, 19 other (Quality/Compatibility warning)** | `tools/cts/RESULTS.md:33` |
-| The 34 NotSupported, accepted on all three boards: `clip_control` 8, `compressedtexsubimage2d_*` 9, `multisampled_render_to_texture.readpixels` 1, `multisample.*` 16 | `tools/cts/RESULTS.md:36-40`, `tools/cts/es2-accepted.txt` (70 lines; `num_samples_line` at `:60`) |
+| The i.MX8MP dEQP-GLES2 row: 29 entries, re-run at `0fbe61a3`, 17,371 cases begun, **17,318 Pass, 0 Fail, 34 NotSupported, 19 other (Quality/Compatibility warning)** | `9ef46e587:tools/cts/RESULTS.md:33` |
+| The 34 NotSupported, accepted on all three boards: `clip_control` 8, `compressedtexsubimage2d_*` 9, `multisampled_render_to_texture.readpixels` 1, `multisample.*` 16 | `9ef46e587:tools/cts/RESULTS.md:36-40`, `tools/cts/es2-accepted.txt` (70 lines; `num_samples_line` at `:60`) |
 | The per-group i.MX8MP results, one row per entry, last column the failing names | `tools/cts/imx8mp-full-tree-29460f96.results.tsv` (header at `:1`; row 27, the `rasterization.*` row, at `:29`) |
 | The case list | `tools/cts/gles2-mustpass.txt` (17,165 lines); the DK's groups in `tools/cts/mp2-deqp-gles2.txt` (83 groups, the i.MX8MP's split and order, header `:4-9`), what it leaves out in `tools/cts/mp2-deqp-gles2-exclude.txt` (21 names pending Q11: 17 wide-line draws at `:20-36`, the four range queries at `:37-40`), checked by `tools/cts/mp2-deqp-list-check.sh` (prints: 83 groups, 21 excluded, 17,144 cases) |
-| The regression set of `gl_test` | `SET_ORDER`, `driver/tools/pvrlab/runner/src/lib.rs:52-55` (50 cases); the i.MX8MP's `gl_test` column of its row at `tools/cts/RESULTS.md:84`: 49 of 49 run, case 16 skipped, cases 10 and 17 nondeterministic |
+| The regression set of `gl_test` | `SET_ORDER`, `driver/tools/pvrlab/runner/src/lib.rs:52-55` (50 cases); the i.MX8MP's `gl_test` column of its row at `9ef46e587:tools/cts/RESULTS.md:84`: 49 of 49 run, case 16 skipped, cases 10 and 17 nondeterministic |
 
 The "failures" of the i.MX8MP are therefore not zero Fail in the row but the
 `QualityWarning`/`CompatibilityWarning` set that `mp2-p9-diff.py` treats as
@@ -124,9 +124,9 @@ tools/cts/mp2-p9-diff.py <shard1.log> <shard2.log> ...
 #   defaults: --baseline tools/cts/imx8mp-full-tree-29460f96.results.tsv
 #             --accepted tools/cts/es2-accepted.txt
 #             --mustpass tools/cts/gles2-mustpass.txt   (:91-93)
-# gl_test: the regression set's log against the i.MX8MP cell of RESULTS.md
+# gl_test: the regression set's log against the i.MX8MP gl_test baseline
 tools/cts/mp2-gltest-diff.py <gl_test.log> ...
-#   defaults: --results tools/cts/RESULTS.md, --expected tools/cts/mp2-gltest-expected.txt  (:106-109)
+#   defaults: see tools/cts/mp2-gltest-diff.py --help
 ```
 
 `--report-only` prints the classes and exits 0 whatever they hold. Otherwise:
@@ -362,8 +362,8 @@ checks and a failure of any is a defect in the emulation.
   times (the serial capture has no time stamps); and a judge verdict line for
   the shard logs other than shard 116's (their `deqp:` lines are the
   console's own text, but the logs carry the runner's blind line only).
-- A finished DK row replaces the current text in `tools/cts/RESULTS.md` and
-  `tools/cts/STATUS.md` (CLAUDE.md) and gets an issue update on #1281 and #7;
+- A finished DK run is its slice under `tools/cts/log/` and gets an issue
+  update on #1281 and #7;
   the Q11 decision goes back into the pre-study's Q11 row.
 
 ## 6. Results on the board (2026-11-24, built from `a5f1dc8e`)
@@ -854,8 +854,7 @@ cause.
 
 ## Hand-off to plan #392
 
-Plan #392 owns `tools/cts/RESULTS.md`, `tools/cts/STATUS.md`, `README.md` and
-`ROADMAP.md`; agents never run `gh`. The texts below are for #392 to apply.
+Plan #392 owns `README.md` and `ROADMAP.md`; agents never run `gh`. The texts below are for #392 to apply.
 Every number comes from the committed sources: `mp2-p9-diff.py --report-only`
 over the shard logs, `mp2-deqp-results.py`, `times.tsv` (shard times against
 the 600 s lifetime), `mp2-gltest-diff` (14.4 s of 100 s) and the bring-up
@@ -951,26 +950,7 @@ source study and not confirmed on the board.
    runs must be judged on the serial console. Open: whether a retained region
    exists on this board.
 
-### 3.4 Replacement DK row for `tools/cts/RESULTS.md`
-
-Same columns as the i.MX8MP dEQP-GLES2 row (Board, Pass, Fail,
-NotSupported, QualityWarning / CompatibilityWarning, GPU resets):
-
-```
-| STM32MP257F-DK, 138 shards (list run at `66fcaa3a`, 2026-11-25 to 2026-12-01, shard 116 again at `aeb05c1e`, `records/stm32mp257f-dk/`, 17,144 cases begun: the list less the 21 Q11 names; measured on the DK, Zephyr one-shot, not the sign-off) | 15,717 | 1,360 | 34 | 33 / 0 | — |
-```
-
-With it: 1,360 Fail = 12 shared with the i.MX8MP's 19 other plus 1,348 new
-(`mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`); 34
-NotSupported are the accepted 34; no hang, no refusal; the shard times are
-2.7 to 413.3 s of the 600 s lifetime. The gl_test column for the DK: 44 of 50
-(6, 11, 47, 182, 189 fail, 16 skipped), 14.4 s of 100 s.
-
-### 3.5 Summary for `tools/cts/STATUS.md` (Japanese)
-
-- **STM32MP257F-DK（GC8000、Vivante）の P9: gl_test の回帰セットと dEQP-GLES2 の全リストを DK 自身の U-Boot から 1 回ずつ起動して実行（開発段階の結果、tools/board.sh での確認は P10）。** gl_test は 50 件中 44 合格、失敗 5（6 fbo、11 persist、47 es3inst、182 fsat、189 mulone）、スキップ 1（16）で、実行は 100 秒の寿命のうち 14.4 秒。dEQP-GLES2 は 83 グループから Q11 の 21 件を除いた 17,144 件を 138 シャードで走らせ（origin/main 66fcaa3a のイメージ、シャード 116 は aeb05c1e で再実行、2026-11-25〜12-01）、合格 15,717、失敗 1,360、未対応 34（i.MX8MP と同じ許容の 34）、品質警告 33、結果の無いケース 0。i.MX8MP との差は mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21。新しい 1,348 件は シェーダ演算 874、カラーテクスチャ 460、fragment_ops.interaction 14 で、fixed の 5 件は両ボードで警告。Vivante バックエンドのハングも拒否も無し（draws refused 0）。イメージ時間は 1 シャード 2.7〜413.3 秒、合計 1,901.9 秒、最長はシャード 117（texture.filtering.2d）で 600 秒の寿命の 68.9 %。Q11 の線幅は選択肢 A、範囲は 1 から 16（記録 20261125-1540-q11-be8802a9）。原因（レーン z のリテラル読み取りが有力、ソース調査のみ）は別 issue。
-
-### 3.6 `ROADMAP.md` stage 5, DK paragraph
+### 3.4 `ROADMAP.md` stage 5, DK paragraph
 
 STM32MP257F-DK (issues #7 and #1281): P9 is done on the board. The
 gl_test regression set ran in one 14.4 s shard of the 100 s lifetime (44 of
@@ -984,13 +964,13 @@ most. Against the i.MX8MP the diff is `shared 12, new 1348, fixed 5, missing
 option A, range 1 to 16. Next are P10 (direct boot and sign-off through
 `tools/board.sh`) and P8's display.
 
-### 3.7 Replacement for the pre-study P9 row
+### 3.5 Replacement for the pre-study P9 row
 
 ```
-| P9 | `gl_test` regression set, then the dEQP-GLES2 sweep, diffed against the i.MX8MP's failures; the line-width decision (Q11) | RESULTS rows | L, board. **Done 2026-11-24 to 2026-12-01** (details: `docs/notes/stm32mp257f-dk-p9.md`): gl_test (built from origin/main `dd6cfa02` and earlier) 44 of 50 pass, `mp2-gltest-diff: new 5, flaky 0, expected 0, missing 0`, 14.4 s of 100 s; dEQP-GLES2 17,144 cases in 138 shards from origin/main `66fcaa3a`: Pass 15,717, Fail 1,360, NotSupported 34, QualityWarning 33, `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`, no hang, no refusal, longest shard 413.3 s of the 600 s lifetime; Q11 decided (option A, range 1 to 16, record 20261125-1540-q11-be8802a9) |
+| P9 | `gl_test` regression set, then the dEQP-GLES2 sweep, diffed against the i.MX8MP's failures; the line-width decision (Q11) | board records | L, board. **Done 2026-11-24 to 2026-12-01** (details: `docs/notes/stm32mp257f-dk-p9.md`): gl_test (built from origin/main `dd6cfa02` and earlier) 44 of 50 pass, `mp2-gltest-diff: new 5, flaky 0, expected 0, missing 0`, 14.4 s of 100 s; dEQP-GLES2 17,144 cases in 138 shards from origin/main `66fcaa3a`: Pass 15,717, Fail 1,360, NotSupported 34, QualityWarning 33, `mp2-p9-diff: shared 12, new 1348, fixed 5, missing 0, excluded 21`, no hang, no refusal, longest shard 413.3 s of the 600 s lifetime; Q11 decided (option A, range 1 to 16, record 20261125-1540-q11-be8802a9) |
 ```
 
-### 3.8 Follow-up issue draft: option A, `src/gl/state.rs` line width
+### 3.6 Follow-up issue draft: option A, `src/gl/state.rs` line width
 
 **Title:** `GL core: report the profile's line width range and clamp glLineWidth to it (Q11 option A)`
 

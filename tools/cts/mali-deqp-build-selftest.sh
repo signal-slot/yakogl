@@ -17,7 +17,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/mali-deqp-build
 BUILD_SH=$HERE/mali-deqp-build.sh
-EXPECT=30
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mali-deqp-build-selftest-XXXXXX")
 cleanup() {
   if [ "${MALI_DEQP_SELFTEST_KEEP-}" = 1 ]; then echo "mali-deqp-build-selftest: kept $tmp"; else rm -rf "$tmp"; fi
@@ -25,6 +26,7 @@ cleanup() {
 trap cleanup EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -171,8 +173,9 @@ check "the build script and its self-test are executable (a worktree checkout mu
   bash -c "[ -x '$BUILD_SH' ] && [ -x '$HERE/mali-deqp-build-selftest.sh' ]"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "mali-deqp-build-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "mali-deqp-build-selftest: $failed of $total checks failed" >&2
   for f in "$tmp"/*.txt; do echo "--- $f"; tail -15 "$f"; done >&2
   exit 1
 fi

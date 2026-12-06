@@ -168,7 +168,7 @@ run with it on the AM62P.
 
 > Every "GPU resets 0" / "0 resets" in the board runs below came from
 > `board_gpu_resets()`, which returned 0 on the PowerVR by construction until
-> 17797907. Read them as "not counted" (tools/cts/RESULTS.md, the note at the
+> 17797907. Read them as "not counted" (`381b0f09e:tools/cts/RESULTS.md`, the note at the
 > top). From 17797907 on, the count is the firmware's HWR counter.
 
 ## The first board run (AM62P, 2026-10-04, knob off)
@@ -3003,7 +3003,7 @@ frame side, read (Mesa 26.2.1)" below.
     stop, not explained.
   - Acceptance c3 is met: `tools/cts/pr-c3-check.sh` prints OK on
     `tools/cts/log/2026-11-pr-regress/` (the knob-off and knob-on rows of
-    2026-12-01 are also in `tools/cts/RESULTS.md`, `4b52dda8e`): identical
+    2026-12-01 are also in `4ab1aa89f:tools/cts/RESULTS.md`, `4b52dda8e`): identical
     pass sets, no new resets.
   - `tools/cts/log/2026-11-pr-217/`: **case 217** at the 512-page cap, knob
     off: stop cause 2 (the known negative). Knob on: the at-maximum wait
@@ -4416,7 +4416,7 @@ over every grow ack of a run:
     5, pvr_fw_boot.c), but the PM-latency-10 probe below rules that out as
     the cause: at 10 ms the acks stay at 5 and 8. That is the period which an earlier measurement
     found the KCCB MMU-invalidate ack delay to follow: medians 98.45 /
-    18.95 / 4.10 ms at 100 / 20 / 5 (tools/cts/RESULTS.md, the
+    18.95 / 4.10 ms at 100 / 20 / 5 (`381b0f09e:tools/cts/RESULTS.md`, the
     am62p/pm-latency row of 9/29, on the Linux harness).
   - The other configured periods are no candidate: the safety watchdog is
     2 s and the HCS deadline is unlimited.
@@ -5247,7 +5247,7 @@ the run):
 ## The top region: large GENERAL blocks from the carveout's end (refract after shadow and terrain; host evidence, not yet on the board)
 
 **The problem, measured** (the reclaim round 8e7257f8, and 5af1f031 with
-grow on demand; tools/cts/RESULTS.md, "glmark2 cell AMBER"):
+grow on demand; `381b0f09e:tools/cts/RESULTS.md`, "glmark2 cell AMBER"):
 - refract's depth pass needs a 1600x1216 depth/stencil buffer, 7600 KiB in
   one piece; it was refused in 110 of 110 frames ("glDrawArrays was not
   recorded (-12)");

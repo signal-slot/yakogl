@@ -226,7 +226,7 @@ T6G_RE = re.compile(r"T6:G go: SCTLR_EL2 0x(%s) -> 0x(%s) \(MMU, D-cache, I-cach
 GL_ALL_RE = re.compile(r"gl_test: all: (-?\d+) of (\d+) cases failed \((\d+) passed; (\d+) timed out;"
                        r"[^)]*?; (\d+) skipped, first skip case -?\d+\)(?:; .*)?")
 # The size of the regression set: gl_test's list mali_regress, 50 cases ("the list
-# mali_regress (50 cases)"; tools/cts/RESULTS.md's T6 row: 50 of 50 at 9ad07f55f).
+# mali_regress (50 cases)"; RESULTS.md at 275bb1519, T6 row: 50 of 50 at 9ad07f55f).
 GL_TOTAL = 50
 # driver/samples/zephyr/deqp/src/main.cpp's "deqp: done: ...", then
 # deqp_log.c's "deqp: summary: ..."

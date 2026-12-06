@@ -93,7 +93,7 @@ PICTURE_COLUMN = {"x2": "imx8mp"}
 RUN_RE = re.compile(r"^[0-9]{8}-[0-9]{4}-(.+)-([0-9a-f]{8}|probe)$")
 
 # The glmark2 console lines that say a scene drew wrong while its record stays green: one row
-# per class, (name, pattern searched in a console line, where tools/cts/RESULTS.md shows it).
+# per class, (name, pattern searched in a console line, where tools/cts/RESULTS.md at 275bb1519 showed it).
 # A GM row whose console has one inside a scene is amber (unless its verdict is failed).
 GLMARK2_BAD_LINES = (
     # "Pi 4: the OSAL looks at the job in flight before a free or an allocation, gl_test case
@@ -1307,7 +1307,7 @@ def self_test():
           == (None, "green", "failed", "amber", "green"))
 
     # the same snippets as the console of a Pi 4 GM run, through board.sh's verdict: the round-3
-    # record (183, 33/0/0, pass; RESULTS.md) and the AM62P 520a6c0f round's failed one (32/1/0)
+    # record (183, 33/0/0, pass; RESULTS.md at 275bb1519) and the AM62P 520a6c0f round's failed one (32/1/0)
     gtmp = tempfile.mkdtemp(prefix="common-tally-gm-")
     try:
         def gm_run(name, words):

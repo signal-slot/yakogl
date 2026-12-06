@@ -62,7 +62,8 @@
 # everything) and skips the rows of the other
 # parts, printing `skip` for each so the log says what was not run. A path
 # the map does not know, and every shared layer (src/gl, src/shaderc, the
-# OSALs, capi, Cargo.toml, this script), selects every row -- and --local then
+# OSALs, capi, Cargo.toml), selects every row (this script selects the rows
+# whose definition it changed: rows_changed_by_script) -- and --local then
 # runs the rows marked `local` only: fmt, clippy and the suite in the three
 # GPUs' compiler configurations, the gl_test.c arms and this script's own
 # self-test. Every other row (the report-es2 and tier pairs, the archive
@@ -116,7 +117,9 @@
 # stays warm.
 set -u
 
-cd "$(dirname "$0")/.." || exit 2
+# YAKOGL_CHECK_ROOT: the checkout, for a copy of this script kept elsewhere
+# (the merge base's, which --changed runs to list its rows: row_defs below).
+cd "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
 
 # The external inputs (ZEPHYR_WS, HAL_NXP_DIR, PCO_SHC, GLMARK2_SRC,
 # DEQP_GLES3_TEST_DIR, DEQP_GLES2_TEST_DIR, DEQP_ES2_PROGRAMS, ...) are the
@@ -215,13 +218,14 @@ tree_key_scope() {
 path_scopes() {
   case "$1" in
   # A document reaches the tools rows as well as the docs rows. The tools rows
-  # are the documents' checks: the scripts under tools/ read RESULTS.md,
-  # STATUS.md, README.md, ROADMAP.md, the notes and the tables under docs/,
-  # website/ and the .md fixtures, and which row reads which document is not
-  # written down anywhere. A list kept by hand here was three documents long
-  # and missed the rest: #24827 changed tools/cts/RESULTS.md alone, passed
-  # with `docs`, and left cts-selftest.sh check 38 red on main for 30 hours
-  # (issue #25243). So a change of any document runs every tools row.
+  # are the documents' checks: the scripts under tools/ read README.md,
+  # ROADMAP.md, the notes and the tables under docs/, website/ and the .md
+  # fixtures, and which row reads which document is not written down
+  # anywhere. A list kept by hand here was three documents long and missed
+  # the rest: #24827 changed tools/cts/RESULTS.md (removed since, #25294)
+  # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
+  # for 30 hours (issue #25243). So a change of any document runs every
+  # tools row.
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo "docs tools" ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
@@ -253,8 +257,9 @@ path_scopes() {
   driver/tools/uboot-mp2/*) echo tools ;;
   tools/yakogl-tools/*) echo toolscrate ;;
   tools/release/redaction-scan.allow) echo tests ;;
-  # it decides which test targets the whole-suite rows build (cargo_test)
-  tools/check_live_tests.py) echo all ;;
+  # check_live_tests.py decides which test targets the whole-suite rows build
+  # (cargo_test), check_rows.py which rows the test files declare
+  tools/check_live_tests.py | tools/check_rows.py) echo all ;;
   # every compiler of every row goes through it (the compiler slots)
   tools/check_rustc_slot.py) echo all ;;
   tools/mali/*) echo mali ;;
@@ -272,12 +277,15 @@ path_scopes() {
   # and no other, and that row is a tools row. The gate gives every self-test
   # no row names a row under its own path's scope, the tools scope for this
   # one (the loop over tools/check_selftests.py), and
-  # tools/check_scope_selftest.sh requires of every row that does name a
-  # self-test that a change of the self-test reaches it. Until 2026-11-27
+  # tools/check_scope_selftest.sh requires of every row that a change of each
+  # file it names, a self-test among them, reaches it. Until 2026-11-27
   # such a file selected every row: 52 of the 362 pull requests merged since
   # 2026-11-13 whose diff reached every row did so for this alone
   # (docs/ci.md, section 6).
   tools/*selftest.sh) echo tools ;;
+  # the check helper the self-tests source (issue #25329): its users are the
+  # self-tests of the tools rows and of tools/mali
+  tools/selftest_checks.sh) echo "tools mali" ;;
   # a path confined to tests/ (the GPU-named files above keep their GPU's
   # scope): the `tests` scope, the test rows of the targets it reaches
   # (tools/check_tests_reach.py)
@@ -440,7 +448,12 @@ gap() {
     return
   fi
   if ! wanted; then skip "$*"; return; fi
-  queue_line "$(printf '\033[33mgap   %s\033[0m' "$*")"
+  if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
+    # what reaches the row, as a plan row says it (step below)
+    queue_line "$(printf '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}")"
+  else
+    queue_line "$(printf '\033[33mgap   %s\033[0m' "$*")"
+  fi
   gaps=$((gaps + 1))
   rc=1
 }
@@ -504,6 +517,100 @@ config_scopes() {
   case "$1" in *precompiled-shaders*) out="$out precompile" ;; esac
   echo "$out"
 }
+# What a change of this script reaches (issue #25313: 36 of 53 slow every-row
+# pull request runs had tools/check.sh among their reasons, 27 as the only
+# one). The script is two parts:
+#
+#   the set-up    everything above the line "# ==== the rows ====" except its
+#                 functions: the options, the environment, the pool, the
+#                 jobserver, the selection. A change there can reach any row.
+#   the rows      every `step`, with what defines it (row_def): its label,
+#                 its command as `step` gets it, its scope, uses, rowkey,
+#                 needs and tests lines, the environment it is started in,
+#                 every function its command or rowkey names and, through
+#                 their bodies, every function those name (the closure), and
+#                 the value of every variable those functions name.
+#
+# A function no row's closure holds (step, run_row, report_row, wanted, ...)
+# is the gate's machinery, and so are the set-up's statements outside its
+# functions and the statements below the line that change the shell itself
+# (cd, exec, trap, umask, ulimit, set, shopt, source). The merge base's
+# script and this one each list their rows' definitions and the machinery
+# (YAKOGL_CHECK_ROW_DEFS=1: row_def, row_defs_end); when the machinery is the
+# same, the rows to run are the new ones and those whose definition differs,
+# with the rows whose program reads this script (the gate's self-tests:
+# check_scope_selftest.sh, check_pool_selftest.sh, check_testcache_selftest.sh,
+# check_selftests_selftest.sh, check_live_tests_selftest.py, and any other
+# program that names check.sh). Every row runs when the machinery differs,
+# when the merge base's script cannot list its rows (from before this rule),
+# or when a label is not unique. The nightly run on main runs every row: the
+# backstop for what this misses (a script a row runs that reads check.sh
+# through another script). tools/check_scope_selftest.sh pins each rule.
+#
+# YAKOGL_CHECK_BASE_SCRIPT=<file> stands in for the merge base's script (the
+# self-test).
+SCRIPT_ROWS=
+rows_changed_by_script() {
+  local d base_sh head_sh base_defs head_defs quick=() why
+  d=$(mktemp -d "$PWD/build/check/rowdefs.XXXXXX") || return 1
+  base_sh=$d/base-check.sh
+  if [ -n "${YAKOGL_CHECK_BASE_SCRIPT-}" ]; then
+    cp "$YAKOGL_CHECK_BASE_SCRIPT" "$base_sh" || return 1
+  else
+    git show "$CHANGED_BASE:tools/check.sh" > "$base_sh" 2>/dev/null || { echo "      every row: tools/check.sh (the merge base has none)"; return 1; }
+  fi
+  if ! grep -q 'YAKOGL_CHECK_ROW_DEFS' "$base_sh"; then
+    echo "      every row: tools/check.sh (the merge base's script cannot list its row definitions)"
+    return 1
+  fi
+  [ "$QUICK" -eq 0 ] || quick=(--quick)
+  row_defs_of() {
+    env -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_ROW_DEFS=1 YAKOGL_CHECK_ROOT="$PWD" bash "$1" ${quick[@]+"${quick[@]}"} 2>/dev/null |
+      grep -E $'^(rowdef|machinery)\t'
+  }
+  # the two at once: each takes about 20 s
+  row_defs_of "$base_sh" > "$d/base" &
+  row_defs_of "$PWD/tools/check.sh" > "$d/head" || { wait; rm -rf "$d"; echo "      every row: tools/check.sh (this script did not list its row definitions)"; return 1; }
+  wait $! || { rm -rf "$d"; echo "      every row: tools/check.sh (the merge base's script did not list its row definitions)"; return 1; }
+  base_defs=$(cat "$d/base") head_defs=$(cat "$d/head")
+  rm -rf "$d"
+  if ! printf '%s\n' "$head_defs" | grep -q $'^machinery\tsetup\t' || ! printf '%s\n' "$base_defs" | grep -q $'^machinery\tsetup\t'; then
+    echo "      every row: tools/check.sh (a script's list of row definitions is incomplete)"
+    return 1
+  fi
+  why=$(diff <(printf '%s\n' "$base_defs" | grep $'^machinery\t' | sort) <(printf '%s\n' "$head_defs" | grep $'^machinery\t' | sort) |
+    sed -n 's/^[<>] machinery\t\([^\t]*\)\t.*/\1/p' | sort -u | tr '\n' ' ')
+  if [ -n "$why" ]; then
+    echo "      every row: tools/check.sh (outside the row definitions: ${why% })"
+    return 1
+  fi
+  if [ -n "$(printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2 | sort | uniq -d)" ]; then
+    echo "      every row: tools/check.sh (a row label is not unique)"
+    return 1
+  fi
+  SCRIPT_ROWS=$PWD/build/check/script-rows.$$
+  join -t $'\t' -v 1 <(printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2,3 | sort -t $'\t' -k1,1) \
+    <(printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort -t $'\t' -k1,1) | cut -f1 > "$SCRIPT_ROWS.new"
+  printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2,3 | sort > "$SCRIPT_ROWS.h"
+  printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort > "$SCRIPT_ROWS.b"
+  comm -23 "$SCRIPT_ROWS.h" "$SCRIPT_ROWS.b" | cut -f1 | sort -u > "$SCRIPT_ROWS"
+  rm -f "$SCRIPT_ROWS.new" "$SCRIPT_ROWS.h" "$SCRIPT_ROWS.b"
+  return 0
+}
+# 0 when the row with this label and command runs for a change of this
+# script: its definition changed, or its program reads tools/check.sh (a
+# file its command names that names check.sh on a line that is not a
+# comment).
+script_row_wanted() {
+  local label=$1 w
+  shift
+  [ -n "$SCRIPT_ROWS" ] || return 1
+  grep -qxF -- "$label" "$SCRIPT_ROWS" && return 0
+  for w in "$@"; do
+    case "$w" in */* | *.sh | *.py) [ -f "$w" ] && grep -qE '^[[:space:]]*[^#[:space:]].*(^|[^A-Za-z0-9_.-])check\.sh' -- "$w" && return 0 ;; esac
+  done
+  return 1
+}
 SCOPES=all
 TEST_TARGETS=
 TESTS_NARROW=0
@@ -515,7 +622,14 @@ if [ -n "$CHANGED_BASE" ]; then
     changed_paths=$( { git diff --name-only "$CHANGED_BASE" HEAD
       git status --porcelain | cut -c4- | sed 's/^.* -> //'; } | sort -u | grep . )
   fi
-  SCOPES=$(for cp in $changed_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
+  # A change of this script runs the rows whose definition it changed, not
+  # every row (rows_changed_by_script below); when it cannot tell, or the
+  # change is outside the row definitions, every row.
+  scope_paths=$changed_paths
+  if printf '%s\n' "$changed_paths" | grep -qx tools/check.sh && rows_changed_by_script; then
+    scope_paths=$(printf '%s\n' "$changed_paths" | grep -vx tools/check.sh)
+  fi
+  SCOPES=$(for cp in $scope_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
   case " $SCOPES " in *" all "*) SCOPES=all ;; esac
   # `tests`: which integration test targets the paths confined to tests/ reach.
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
@@ -533,11 +647,15 @@ if [ -n "$CHANGED_BASE" ]; then
   esac
   echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"
   if [ "$SCOPES" = all ]; then
-    for cp in $changed_paths; do
+    for cp in $scope_paths; do
       case " $(scope_of_path "$cp") " in *" all "*) echo "      every row: $cp" ;; *" tests "*) echo "      every row: $cp (read outside tests/)" ;; esac
     done
   fi
   [ -n "$TEST_TARGETS" ] && echo "check.sh: tests scope: targets ${TEST_TARGETS% }"
+  if [ -n "$SCRIPT_ROWS" ]; then
+    echo "check.sh: tools/check.sh changed the definition of $(grep -c . "$SCRIPT_ROWS") row(s); they run, with the rows whose program reads tools/check.sh:"
+    sed 's/^/      changed: /' "$SCRIPT_ROWS"
+  fi
 fi
 ROW_SCOPES=all
 ROW_TESTS=
@@ -835,7 +953,7 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
     YAKOGL_CHECK_SLOTS_UNITS_TOTAL=$((SLOTS * SLOT_UNITS)) RUSTC_WRAPPER=$PWD/tools/check_rustc_slot.py
   JS_OWN=1
   echo "check.sh: $SLOTS compiler slot(s) ($avail MB available, $per MB each, $CORES cores); $CORES jobserver tokens for the compilers' threads"
-  purge_cached_jobserver_warnings
+  [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] || purge_cached_jobserver_warnings
   ;;
 esac
 ROW_USES=
@@ -886,9 +1004,25 @@ step() {
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
     pt=$ta
   done
-  if ! wanted; then ROW_TESTS=; skip "$label"; return 0; fi
+  local row_tests=$ROW_TESTS
+  if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ]; then
+    local -a kw=()
+    read -r -a kw <<< "$row_key"
+    row_def_closure "$@" ${kw[@]+"${kw[@]}"}
+    printf 'rowdef\t%s\t%s\n' "$label" "$(row_def "$label" "$row_uses" "$row_key" "$row_needs" "$@" | sha256sum | cut -c1-64)"
+    ROW_TESTS=
+    return 0
+  fi
+  if ! wanted && ! script_row_wanted "$label" "$@"; then ROW_TESTS=; skip "$label"; return 0; fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
+  # YAKOGL_CHECK_PLAN=reach: each plan line also says what reaches the row,
+  # its scopes and its test targets (tools/check_scope_selftest.sh).
+  if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
+    queue_line "$(printf 'plan  %s\treach %s; tests%s' "$label" "$ROW_SCOPES" "$row_tests")"
+    oks=$((oks + 1))
+    return 0
+  fi
   if [ -n "${YAKOGL_CHECK_PLAN-}" ]; then queue_line "plan  $label"; oks=$((oks + 1)); return 0; fi
   # YAKOGL_CHECK_INPUT_KEYS=1: print each keyed row's key and run nothing
   # (tools/check_testcache_selftest.sh).
@@ -1126,6 +1260,111 @@ row_key() {
   done
   echo "inputs ${fn[*]}"
   "${fn[@]}"
+}
+
+# The definition of a row, for a change of this script (rows_changed_by_script):
+# row_def <label> <uses> <key spec> <needs> <command...> prints it. The
+# functions are those defined when the row's step runs (a row's process
+# cannot call one defined after it); the values are those of that moment.
+# The run's own paths (its pid, its jobserver directory) are written as
+# <pid> and <js>, so two runs of one script list the same text.
+declare -A ROW_DEF_FNS=() FN_TOKENS=() FN_LOCALS=()
+ROW_DEF_CLOSURE=()
+# fn_tokens <function>: the words of its body, and the names it declares
+# local (kept: a body does not change).
+fn_tokens() {
+  [ -n "${FN_TOKENS[$1]+x}" ] && return
+  FN_TOKENS[$1]=" $(declare -f -- "$1" | grep -oE '[A-Za-z_][A-Za-z0-9_]*' | sort -u | tr '\n' ' ')"
+  FN_LOCALS[$1]=" $(declare -f -- "$1" | sed -nE 's/^[[:space:]]*(local|declare)( -[A-Za-z]+)* (.*)$/\3/p' |
+    grep -oE '(^| )[A-Za-z_][A-Za-z0-9_]*' | tr -d ' ' | sort -u | tr '\n' ' ') "
+}
+# row_def_closure <word>...: ROW_DEF_CLOSURE, the functions the words name
+# and those their bodies name, to the end; each is noted in ROW_DEF_FNS.
+row_def_closure() {
+  local -A seen=() all=()
+  local f g queue=()
+  for f in $(compgen -A function); do all[$f]=1; done
+  for f in "$@"; do [ -n "${all[$f]-}" ] && [ -z "${seen[$f]-}" ] && seen[$f]=1 && queue+=("$f"); done
+  while [ "${#queue[@]}" -gt 0 ]; do
+    f=${queue[0]}
+    queue=("${queue[@]:1}")
+    fn_tokens "$f"
+    for g in ${FN_TOKENS[$f]}; do
+      [ -n "${all[$g]-}" ] && [ -z "${seen[$g]-}" ] && seen[$g]=1 && queue+=("$g")
+    done
+  done
+  ROW_DEF_CLOSURE=()
+  for f in "${!seen[@]}"; do ROW_DEF_CLOSURE+=("$f"); ROW_DEF_FNS[$f]=1; done
+}
+# The variables the gate changes as it plans, those of the host's free
+# memory at the start (the slots), the set-up's loop over old jobserver
+# directories, and bash's own: never part of a definition, and neither is a
+# name the function declares local.
+ROW_DEF_VOLATILE=" SLOTS avail per d d_pid entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+row_def_normal() {
+  local js=${JS_DIR-/nonexistent-js}
+  sed -E "s#$js#<js>#g; s/(^|[^0-9])$$([^0-9]|\$)/\1<pid>\2/g"
+}
+# row_def <label> <uses> <key spec> <needs> <command...>: the text, with
+# ROW_DEF_CLOSURE made for this row.
+row_def() {
+  local label=$1 uses=$2 key=$3 needs=$4 f v
+  shift 4
+  {
+    echo "label $label"
+    printf 'command'; printf ' %q' "$@"; echo
+    echo "scope $ROW_SCOPES"
+    echo "tests $ROW_TESTS"
+    echo "uses $uses"
+    echo "rowkey $key"
+    echo "needs $needs"
+    export -p | grep -vE '^declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_SLOTS_UNITS_TOTAL)(=|$)'
+    for f in $(printf '%s\n' "${ROW_DEF_CLOSURE[@]}" | sort); do
+      declare -f -- "$f"
+      for v in ${FN_TOKENS[$f]}; do
+        case "$ROW_DEF_VOLATILE${FN_LOCALS[$f]}" in *" $v "*) continue ;; esac
+        declare -F -- "$v" > /dev/null && continue
+        declare -p -- "$v" 2>/dev/null
+      done
+    done
+  } | row_def_normal
+}
+# row_defs_end: the machinery, one line per part: `setup` (the set-up's
+# statements outside its functions), `shell` (the statements below the
+# rows line that change the shell itself) and `fn:<name>` for each function
+# no row's closure holds.
+row_defs_end() {
+  local f src=${BASH_SOURCE[0]} line st
+  line=$(grep -n '^# ==== the rows ====$' "$src" | cut -d: -f1)
+  [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] || { echo "row_defs_end: no single rows line in $src" >&2; exit 1; }
+  st=$(head -n "$line" "$src" | setup_statements) || exit 1
+  printf 'machinery\tsetup\t%s\n' "$(printf '%s\n' "$st" | sha256sum | cut -c1-64)"
+  printf 'machinery\tshell\t%s\n' "$(tail -n +"$line" "$src" | grep -E '^(cd|exec|trap|umask|ulimit|set|shopt|source|\.) ' | sha256sum | cut -c1-64)"
+  for f in $(compgen -A function | sort); do
+    [ -n "${ROW_DEF_FNS[$f]-}" ] && continue
+    printf 'machinery\tfn:%s\t%s\n' "$f" "$(declare -f -- "$f" | row_def_normal | sha256sum | cut -c1-64)"
+  done
+  exit 0
+}
+# setup_statements: stdin without its functions, its comment lines and its
+# blank lines (kept when it holds a here-document, whose lines are data). A function starts at a
+# line `name() {` or `name() (` in column 0 and ends at the next line that is
+# `}` or `)` alone (or on its own line, a one-line function); a function whose end is not found, or a function line
+# inside another, fails it (and so selects every row).
+setup_statements() {
+  local text
+  text=$(awk '
+    !inf && /^[A-Za-z_][A-Za-z0-9_]*\(\) *[({].*[})]$/ { next }
+    !inf && /^[A-Za-z_][A-Za-z0-9_]*\(\) *[({]/ { inf = 1; next }
+    inf && /^[A-Za-z_][A-Za-z0-9_]*\(\) *[({]/ { bad = 1 }
+    inf && /^[})]$/ { inf = 0; next }
+    !inf { print }
+    END { if (inf || bad) { print "setup_statements: a function without its end" > "/dev/stderr"; exit 1 } }') || return 1
+  if printf '%s\n' "$text" | grep -qE '(^|[^<])<<-?[^<]'; then
+    printf '%s\n' "$text"
+  else
+    printf '%s\n' "$text" | grep -vE '^[[:space:]]*(#|$)'
+  fi
 }
 
 # row_cached <n> <key spec> <command...>: 0 when the row passed on main with
@@ -1978,6 +2217,7 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
 
 # The summary line and the verdict; the end of every run.
 summary() {
+  [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ] || row_defs_end
   drain_entries
   stop_watch
   echo
@@ -2119,6 +2359,8 @@ if [ "${1-}" = "--cargo-demo" ]; then
   summary
 fi
 
+# ==== the rows ====
+# Above: the gate's set-up; below: the rows (rows_changed_by_script).
 scope all local
 step "cargo fmt --check" cargo fmt --check
 
@@ -2622,7 +2864,8 @@ step "test    $V3D_CONFIG (tests/v3d_clear.rs)" \
 # glmark2's V3D allocations replayed through the OSAL's carve-out allocator
 # (src/osal/v3d_granules.h) and Mesa's layout (driver/src/v3d/v3d_tex.c), both
 # built from C by the test with `cc`: every large request fits the Pi 4's
-# 96 MiB, and 48 MiB reproduces the refusals RESULTS.md records.
+# 96 MiB, and 48 MiB reproduces the refusals the board records showed
+# (tools/cts/RESULTS.md at 275bb1519).
 step "test    $V3D_CONFIG (tests/v3d_glmark2_mem.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_glmark2_mem
 # The render image a sampled render target is stored into and its TFU-made
@@ -3307,115 +3550,28 @@ step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es2_report_
 # online compiler without the table, so only this row runs it.
 step "test    $V3D_ES2_CONFIG (tests/es2_program_binary_report.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_program_binary_report
-# The ES 2.0-context guards of plan #351 (items gc-es2ctx-*, gl-es2ctx-*,
-# v3d-es2ctx-more-clears): what a report-es2 client of each GPU sees after the
-# GL-core, GC7000 and V3D changes made since the old whole dEQP-GLES2 trees.
-# Each row names the feature set its test's header names. tests/gc_* reach the
-# vivante rows, tests/v3d_* the v3d rows, tests/gl_* every row through `--test`
-# (and src/gl reaches all).
-scope vivante
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_fbo_complete.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_fbo_complete
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_float_sample.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_float_sample
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_texstore.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_texstore
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_msaa.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_msaa
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_fragdata.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_fragdata
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_more_clears.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_clears
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_more_mipmap.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_more_mipmap
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_random3.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_random3
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_rt_switch.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_rt_switch
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_sampler_slots.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_sampler_slots
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_tiled_ts.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_tiled_ts
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_buffer_rename.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_buffer_rename
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_link_with.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_link_with
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_incomplete_fb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_incomplete_fb
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_uniform_names.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_uniform_names
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_blend_key.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_blend_key
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_copytex.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_copytex
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_pending_clear.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_pending_clear
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_read_format.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_read_format
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gc_es2ctx_drift_uniforms.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_uniforms
-step "test    host-test,gpu-vivante,shaderc-online,report-es2 (tests/gl_es2ctx_drift_frag_location.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_frag_location
-step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_current_attrib.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test gl_es2ctx_sweep_current_attrib
-step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_program_hint.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test gl_es2ctx_sweep_program_hint
-step "test    host-test,gpu-vivante,report-es2 (tests/gl_es2ctx_sweep_texslot_mark.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test gl_es2ctx_sweep_texslot_mark
 scope pvr
-step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/gl_es2ctx_buffer_rename.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test gl_es2ctx_buffer_rename
-step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/gl_es2ctx_es3_only.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test gl_es2ctx_es3_only
-step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_current_attrib.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_current_attrib
-step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_program_hint.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_program_hint
-step "test    host-test,gpu-powervr,report-es2 (tests/gl_es2ctx_sweep_texslot_mark.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,report-es2 --test gl_es2ctx_sweep_texslot_mark
 # GL_TEXTURE_SRGB_DECODE_EXT in the core's texture and sampler state (the
 # sampler overrides the texture; no back end reads it yet).
 step "test    host-test,gpu-powervr,shaderc-online (tests/gl_srgb_decode_state.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_srgb_decode_state
-scope v3d
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_more_clears.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_more_clears
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_pending_clear.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_pending_clear
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_tile_pool.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_tile_pool
-# The TMU base level stays 0 and max level as before for ES 2.0 textures
-# (337a9453 adds texture::state_at; ES 2.0 has no GL_TEXTURE_BASE_LEVEL).
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_base_level.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_base_level
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_msaa.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_msaa
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_buffer_rename.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_buffer_rename
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_link_with.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_link_with
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_incomplete_fb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_incomplete_fb
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_uniform_names.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_uniform_names
-step "test    $V3D_ES2_CONFIG (tests/gl_es2ctx_drift_frag_location.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test gl_es2ctx_drift_frag_location
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_blend_key.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_blend_key
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_clear_plan.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_clear_plan
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_colormask.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_colormask
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_fbo_complete.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_fbo_complete
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_mixed_size.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_mixed_size
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_read_format.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_read_format
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_uniform_words.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_uniform_words
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_t5_mem.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_t5_mem
+# The rows the test files declare in their headers, one line per feature set
+# (`//! gate: test <features>`, tools/check_rows.py, issue #25328): each runs
+# its file in that feature set, under the scopes of the set (config_scopes)
+# and reached by a change of the target (`--test`). So a row is added,
+# changed or removed in its test file alone. When the collector refuses the
+# tree, it runs as a row of its own: red, with its reasons.
+if declared_rows=$(python3 -I tools/check_rows.py 2>/dev/null); then
+  while IFS=$'\t' read -r kind features target; do
+    [ "$kind" = test ] || continue
+    scope "$(config_scopes "$features")"
+    step "test    $features (tests/$target.rs)" \
+      cargo_test --no-fail-fast --no-default-features --features "$features" --test "$target"
+  done <<< "$declared_rows"
+else
+  scope all
+  step "tools   tools/check_rows.py: the rows the test files declare" python3 -I tools/check_rows.py
+fi
 # The NanoPC-T6's Mali-G610 (`gpu-mali`): its backend builds each frame in
 # the OSAL's buffers and submits it through the Mali OSAL interface
 # (src/osal/mali.rs; on the host, a mock of it), and its shader back end
@@ -4929,14 +5085,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # commit, verdict word, dump-versus-photograph shape; its self-test runs the
   # checker on tools/cts/testdata/imx8mp-glmark2-verdicts/. Host only.
   step "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)" no_board_env bash tools/cts/imx8mp-glmark2-verdicts-selftest.sh
-  # The one-commit glmark2 docs edit rehearsed on synthetic records
-  # (cts-selftest.sh runs it as check 67 as well). It reads README.md,
-  # ROADMAP.md, website/data.js and docs/release/checklist.md as they are.
-  # Host only, under a second.
-  step "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" no_board_env bash tools/cts/one-commit-rehearsal-selftest.sh
-  # The six one-commit glmark2 acceptance checks on fake trees (testdata/
-  # glmark2-one-commit-acceptance/), one case per check. Host only.
-  step "tools   glmark2-one-commit-acceptance-selftest.sh (the six one-commit checks on fake trees)" no_board_env bash tools/cts/glmark2-one-commit-acceptance-selftest.sh
   # tools/cts/x2-glmark2-scenes-selftest.sh: the X2 scene runner without a board. Host only.
   step "tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect)" no_board_env bash tools/cts/x2-glmark2-scenes-selftest.sh
   scope tools
@@ -4956,7 +5104,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # script or of its self-test is a tools/cts change, which reaches the tools
   # scope (scope_of_path), so each row runs when either changes.
   step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
-  step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
   step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
   # The live document: the AM62P and Pi 4 family tables of
@@ -4967,7 +5114,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # docs/ table reaches the tools rows, the checker is under tools/cts).
   step "tools   es3-cts-failures.md's family tables agree with the not-pass triage" \
     no_board_env python3 -I tools/cts/check-gles3-failures-doc.py
-  step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
   # The NanoPC-T6's dEQP-GLES2 runner, tools/cts/mali-deqp-run.sh, against a
@@ -5066,7 +5212,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/board-stage-dated-selftest.sh" selftest_row tools/cts/board-stage-dated-selftest.sh
   step "tools   tools/cts/board-stage-lossy-selftest.sh" selftest_row tools/cts/board-stage-lossy-selftest.sh
   step "tools   tools/cts/check-imx8mp-gles3-notpass-selftest.sh" selftest_row tools/cts/check-imx8mp-gles3-notpass-selftest.sh
-  step "tools   tools/cts/check-x2-signoff-selftest.sh" selftest_row tools/cts/check-x2-signoff-selftest.sh
   step "tools   tools/cts/common-tally-pictures-selftest.sh" selftest_row tools/cts/common-tally-pictures-selftest.sh
   step "tools   tools/cts/common-tally-selftest.sh" selftest_row tools/cts/common-tally-selftest.sh
   step "tools   tools/cts/console-redact-selftest.sh" selftest_row tools/cts/console-redact-selftest.sh
@@ -5080,7 +5225,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/gles3-results-row-selftest.sh" selftest_row tools/cts/gles3-results-row-selftest.sh
   step "tools   tools/cts/gles3-results-section-selftest.sh" selftest_row tools/cts/gles3-results-section-selftest.sh
   step "tools   tools/cts/gles3-rows-selftest.sh" selftest_row tools/cts/gles3-rows-selftest.sh
-  step "tools   tools/cts/gles3-status-section-selftest.sh" selftest_row tools/cts/gles3-status-section-selftest.sh
   step "tools   tools/cts/glmark2-ms-selftest.sh" selftest_row tools/cts/glmark2-ms-selftest.sh
   step "tools   tools/cts/glmark2-photo-probes-selftest.sh" selftest_row tools/cts/glmark2-photo-probes-selftest.sh
   step "tools   tools/cts/glmark2-photo-tolerance-selftest.sh" selftest_row tools/cts/glmark2-photo-tolerance-selftest.sh
@@ -5151,7 +5295,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/pr-verdict-selftest.sh" selftest_row tools/cts/pr-verdict-selftest.sh
   step "tools   tools/cts/pvr-cmd3d-decode-selftest.sh" selftest_row tools/cts/pvr-cmd3d-decode-selftest.sh
   step "tools   tools/cts/pvr-fwtrace-pr-selftest.sh" selftest_row tools/cts/pvr-fwtrace-pr-selftest.sh
-  step "tools   tools/cts/readme-glmark2-verdicts-selftest.sh" selftest_row tools/cts/readme-glmark2-verdicts-selftest.sh
   step "tools   tools/cts/t6-deqp-images-selftest.sh" selftest_row tools/cts/t6-deqp-images-selftest.sh
   step "tools   tools/cts/t6-lease-transcript-selftest.sh" selftest_row tools/cts/t6-lease-transcript-selftest.sh
   step "tools   tools/cts/t6-redact-check-selftest.sh" selftest_row tools/cts/t6-redact-check-selftest.sh

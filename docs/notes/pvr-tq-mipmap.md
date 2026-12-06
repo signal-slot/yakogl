@@ -21,7 +21,7 @@ decides whether the transfer context is worth building.
 ## The cost being attacked
 
 - glmark2 terrain on the AM62P: 83.06 ms a frame at `6a7021ec` with every
-  level on the GPU (`tools/cts/RESULTS.md`, Common set; the path B rows of
+  level on the GPU (`009f62a5f:tools/cts/RESULTS.md`, Common set; the path B rows of
   `am62p-pvr-mipmap-kicks.md`, "Measured"). Five chains a frame, one kick a
   level above 0 (`mip_chain_gpu`, `src/pvr/backend.rs:6241`; one
   `record_mip_level` a level, `:6268-6278`, a frame of its own with one
@@ -29,7 +29,7 @@ decides whether the transfer context is worth building.
 - gl_test case 216 `mipchains` (terrain's four chains, 20 frames, glFinish
   each; `driver/tools/pvrlab/gl_test.c:20012`): 46.15 ms a frame, 40 kicks
   a frame, GPU TA|3D busy 7.75 ms a frame (main `61ad38a1` plus the kick
-  count, `tools/cts/RESULTS.md:300-305`). So a queued kick costs about
+  count, `009f62a5f:tools/cts/RESULTS.md:300-305`). So a queued kick costs about
   1.15 ms of wall time, of which **at most 0.19 ms** is the GPU's hardware
   busy time (7.75 / 40, the TA's and the 3D's busy time together). About
   0.96 ms a kick is outside the hardware: host time, our waits, or the

@@ -446,8 +446,7 @@ touched by `frame-msaa-zs` (running): the steps wait for it.
    pointer question is settled: Mesa's are 64-aligned and not 4 KiB aligned,
    and sample right (`D:402`), so ours need no more.
 6. **The issue.** A comment on #32 with the commit and the shim words;
-   `tools/cts/RESULTS.md` / `STATUS.md` row for 113 only after the board
-   run.
+   the board result for 113 is the board run's record.
 
 What stays refused after these steps: a cube map array and a cube in the
 fragment shader (`TexKind`: `textureCube` with an implicit LOD needs

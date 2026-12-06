@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Plan #400's acceptance checks c1-c4 (and c5, informational) for the AM62P
-# dEQP-GLES3 whole-tree record, in one command. Read-only: it runs the tree
-# generator's checks and reads the result documents, it writes nothing.
+# Plan #400's acceptance checks c1-c4 for the AM62P dEQP-GLES3 whole-tree
+# record, in one command. Read-only: it runs the tree generator's checks and
+# reads the not-pass TSV and the outcome note, it writes nothing.
 #
-#   tools/cts/am62p-gles3-acceptance.sh [--sha <sha>] [--root <repo dir>] [--base <rev>]
+#   tools/cts/am62p-gles3-acceptance.sh [--sha <sha>] [--root <repo dir>]
 #
 # --sha    the commit the whole tree must be recorded at (7 to 40 hex digits;
 #          a header build matches when one is a prefix of the other). Without
@@ -14,7 +14,6 @@
 # --root   the repository whose record is checked (default the repository
 #          holding this script). c3 runs --root's own generator, which reads
 #          the table and mustpass list next to it.
-# --base   the revision c5 diffs against (default origin/main, else HEAD).
 #
 # The criteria:
 #
@@ -37,8 +36,9 @@
 #       a table row '| <row> | ... |' whose 'resets' column is 0, or a line
 #       'row <row> ... resets 0' / '... 0 resets'. No line of a row may give
 #       a non-zero reset count.
-#   c5  (informational, not in the exit status) git diff --quiet <base> --
-#       tools/cts/RESULTS.md tools/cts/STATUS.md ROADMAP.md in --root.
+#
+# The informational c5 (RESULTS.md, STATUS.md and ROADMAP.md unchanged
+# against a base) went with RESULTS.md and STATUS.md (#25294).
 #
 # One line per criterion on stdout, 'c<N> PASS|FAIL <reason>'; detail goes to
 # stderr. Exit 0 only when c1-c4 pass, 1 when one fails, 2 on a usage error.
@@ -46,22 +46,20 @@
 set -u
 
 usage() {
-	echo "usage: $(basename "$0") [--sha <sha>] [--root <repo dir>] [--base <rev>]" >&2
+	echo "usage: $(basename "$0") [--sha <sha>] [--root <repo dir>]" >&2
 	exit 2
 }
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 SHA=
-BASE=
 ROOT=$(cd "$HERE/../.." && pwd)
 while [ $# -gt 0 ]; do
 	case $1 in
-	--sha | --root | --base)
+	--sha | --root)
 		[ $# -ge 2 ] || usage
 		case $1 in
 		--sha) SHA=$2 ;;
 		--root) ROOT=$2 ;;
-		--base) BASE=$2 ;;
 		esac
 		shift 2
 		;;
@@ -305,24 +303,6 @@ print(("FAIL " if probs else "PASS ") + ("; ".join(probs) if probs else
 PYEOF
 )
 verdict 4 "$c4_verdict"
-
-# --- c5 (informational): the plan leaves RESULTS/STATUS/ROADMAP alone --------
-if ! git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then
-	printf 'c5 FAIL (informational) %s is not a git repository\n' "$ROOT"
-else
-	if [ -z "$BASE" ]; then
-		BASE=origin/main
-		git -C "$ROOT" rev-parse --verify -q "$BASE^{commit}" >/dev/null || BASE=HEAD
-	fi
-	if ! git -C "$ROOT" rev-parse --verify -q "$BASE^{commit}" >/dev/null; then
-		printf 'c5 FAIL (informational) no such revision: %s\n' "$BASE"
-	elif git -C "$ROOT" diff --quiet "$BASE" -- tools/cts/RESULTS.md tools/cts/STATUS.md ROADMAP.md; then
-		printf 'c5 PASS (informational) RESULTS.md, STATUS.md and ROADMAP.md as at %s\n' "$BASE"
-	else
-		git -C "$ROOT" diff --stat "$BASE" -- tools/cts/RESULTS.md tools/cts/STATUS.md ROADMAP.md >&2
-		printf 'c5 FAIL (informational) RESULTS.md, STATUS.md or ROADMAP.md differ from %s\n' "$BASE"
-	fi
-fi
 
 [ $FAILS -eq 0 ] || exit 1
 exit 0

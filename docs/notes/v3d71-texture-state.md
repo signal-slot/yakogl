@@ -200,9 +200,9 @@ reference is `tools/v3d/pi5/gl_mipgen.clif` (64x64 RGBA8, 7 levels, `IOC`
   (`mip71.rs:29-32`).
 * **Board.** `rpi5_tfu` PASS: one mip-chain job with `IOC 0x00086061`, levels
   0-6 checked, 0 px wrong, done by TFUC in 10 us
-  (`tools/cts/RESULTS.md:1068`). `rpi5_cube_ours` PASS: level 1 of six faces
+  (`407f5906e:tools/cts/RESULTS.md:1068`). `rpi5_cube_ours` PASS: level 1 of six faces
   by six TFU jobs with `IOC` through `v3d_tfu71`, 0 of 24 px wrong
-  (`tools/cts/RESULTS.md:1070`).
+  (`407f5906e:tools/cts/RESULTS.md:1070`).
 * **Cube mipmaps: in progress.** `mip71::plan` already plans six jobs for a
   cube (`mip71.rs:128-131`, `tfuplan71`'s `layer_count`, faces at
   `texture71`'s `layer_stride`); Mesa itself does not send a cube to the TFU
@@ -242,9 +242,9 @@ data format; the sampler has none), a cube look-up (`TMUSCM`) is seamless at
 `tests/v3d71_gl_cube.rs:191-192` (a seamless cube draw through the GL core has
 Mesa's texture and sampler state). Board: `rpi5_tex` PASS `v3d_cube: PASS
 seamless=yes 0 of 54 samples wrong` (4x4 cube LINEAR at face centres, edges and
-corners; `tools/cts/RESULTS.md:1069`), and `rpi5_cube_ours` PASS
+corners; `407f5906e:tools/cts/RESULTS.md:1069`), and `rpi5_cube_ours` PASS
 `v3d_cube71: PASS seamless=yes 0 of 3456 px wrong` through our job builder
-(`tools/cts/RESULTS.md:1070`). So U8 is answered yes: the 7.1.10 TMU filters
+(`407f5906e:tools/cts/RESULTS.md:1070`). So U8 is answered yes: the 7.1.10 TMU filters
 across cube edges. What no board row covers is a cube map drawn through the
 GL core's table on the board; that is the gl_test cube case (115) after
 `board71`.
@@ -279,7 +279,7 @@ core by `tests/v3d71_refusal_names.rs`.
 * The board: the six gl_test cases through the table (`board71`) and the
   texture cases 2, 115 and 118 (`docs/notes/v3d71-refusals.md` section 9
   lists the texture words that case 2 and 115 need). Until then the board
-  rows for P10 are the probes' (`tools/cts/RESULTS.md:1068-1070`). The host
+  rows for P10 are the probes' (`c675a6e6c:tools/cts/RESULTS.md:1068-1070`). The host
   evidence for the three cases is below.
 * 2D arrays, 3D textures, compressed formats and the TFU on non-2D shapes are
   refused, not drawn.

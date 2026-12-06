@@ -112,7 +112,7 @@ from limit 1, fed with the 52 kicks of the table for 20 frames. The case
 taken is the worst one for the holds: the GPU slower than the CPU, so at
 each submit only the kicks before N - nsets have completed. The board
 supports this case: GL time is 81.9 of terrain's 83.06 ms a frame
-(`tools/cts/RESULTS.md:274-276`), so the CPU spends the frame waiting. The
+(`796e25240:tools/cts/RESULTS.md:274-276`), so the CPU spends the frame waiting. The
 model is a scratch script outside the tree. Its rule is in this paragraph,
 and `render.rs`'s own mock test pins the first frame's behaviour:
 `a_size_with_every_member_in_flight_takes_a_second_pair`, `:3958-3985`.
@@ -162,7 +162,7 @@ Why main has none:
 
 | Hold | file:line | Count a terrain frame (main) | ms a frame | Source of the ms |
 |---|---|---:|---:|---|
-| HWRT member in flight | `render.rs:749-772` | 0 | 0 | the count. When it fired (2 members, 37 a frame) it cost about 7.9 ms a frame, about 0.21 ms a wait: terrain went 90.94 -> 83.06 ms between `86d0b482` and `6a7021ec`, the first board run since `ce3354ac`, while the other 28 scenes moved by 0.15 ms or less (`tools/cts/RESULTS.md:274-278`; the attribution assumes that commit is the only one that moved terrain) |
+| HWRT member in flight | `render.rs:749-772` | 0 | 0 | the count. When it fired (2 members, 37 a frame) it cost about 7.9 ms a frame, about 0.21 ms a wait: terrain went 90.94 -> 83.06 ms between `86d0b482` and `6a7021ec`, the first board run since `ce3354ac`, while the other 28 scenes moved by 0.15 ms or less (`796e25240:tools/cts/RESULTS.md:274-278`; the attribution assumes that commit is the only one that moved terrain) |
 | Geometry UFO ring throttle | `render.rs:1392-1399` | 0 | 0 | the count |
 | HWRT pair recycle / re-init | `render.rs:773-1000` | 0 (12 builds in the scene's first frame) | 0 | the count. A build is CPU writes of a few hundred bytes, microseconds (no firmware command with `hwrt_cleanup` off) |
 | *Frame-set reuse (backend)* | `backend.rs:5288-5291` | about 47 (every kick once four are queued) | at most 0.25 ms a kick when the queue drains, otherwise 0; not measured | see below |
@@ -172,7 +172,7 @@ Without `pvr-fine-wait`, `wait_for` reads the fragment UFO once a
 millisecond (`render.rs:2018-2028`, `:2333-2453`). So a wait ends up to
 1 ms after its fence moves (`pvr-fence-wait.md`). While it waits, three
 kicks are still queued. At the queued price of about 1.15 ms a kick
-(gl_test case 216: 40 kicks in 46.15 ms, `RESULTS.md:300-302`), that is
+(gl_test case 216: 40 kicks in 46.15 ms, `796e25240:tools/cts/RESULTS.md:300-302`), that is
 about 3.5 ms of work, more than the 1 ms poll, so the GPU should not run
 dry and the wait costs CPU time, not frame time. A drained queue would show
 as at most one poll quantum per four kicks: under 0.25 ms a kick, under
@@ -229,7 +229,7 @@ the render pool at the defaults (`zephyr/Kconfig:104-116`: 4 sets are
    `render.rs:3663`). It is needed only past 16 frame sets. Confirming
    record value for "no gain": terrain's ms a frame with `HWRT_MEMBERS` = 8
    against 4, within the run-to-run spread (0.15 ms on the other scenes of
-   `RESULTS.md:277-278`).
+   `796e25240:tools/cts/RESULTS.md:277-278`).
 
 ## What no record shows yet
 

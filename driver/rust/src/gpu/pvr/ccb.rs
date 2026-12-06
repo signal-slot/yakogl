@@ -15,7 +15,7 @@
 //! it, **full barrier**, ring the doorbell (an MTS schedule of the GP data
 //! master), barrier, and read the doorbell register back. The barrier between
 //! publishing the write offset and the doorbell is the release barrier the
-//! "lost doorbell" stall taught us to keep (tools/cts/RESULTS.md, 2026-09:
+//! "lost doorbell" stall taught us to keep (RESULTS.md at 275bb1519, 2026-09:
 //! the firmware woke on the doorbell, found no new write offset in memory
 //! and went back to sleep with the command unread); the readback after it is
 //! the DDK's `__MTSScheduleWrite`, which makes sure the write has left the

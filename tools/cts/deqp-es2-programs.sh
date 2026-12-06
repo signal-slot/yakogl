@@ -15,7 +15,7 @@
 # The C++-generated dEQP-GLES2 shaders (shaders.random, operator, struct,
 # loops, functions, uniform_api, texture, fragment_ops, ...) are not in the
 # data/gles2/shaders/*.test library: only a deqp-gles2 run writes them. The
-# Pi 4 (tools/cts/RESULTS.md) and the Mali host measurement
+# Pi 4 (tools/cts/RESULTS.md at 275bb1519) and the Mali host measurement
 # (tools/mali/deqp-host-measure.sh) meet them that way. This keeps them as a
 # corpus a back end can be measured on without dEQP (the V3D 7.1 back end).
 # The text is dEQP's output (Apache-2.0) and is NOT committed (size).

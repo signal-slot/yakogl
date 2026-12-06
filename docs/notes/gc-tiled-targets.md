@@ -322,7 +322,7 @@ Mesa derives from it:
 | | the back end | file:line |
 |---|---|---|
 | colour layout | linear at the GL core's pitch, SINGLE_BUFFER(1); the exceptions are below | `src/vivante/backend.rs:1646-1682`, `:1733-1744`, `single_buffer` `:556-579` |
-| 64-bit targets | a TILED shadow (no SUPER bit), padded 16x4, SINGLE_BUFFER(2). The CPU tiles it in before the first draw and untiles it when the kick retires. **Proven on the board**: gl_test 44 passes on the i.MX8MP (`tools/cts/RESULTS.md:379`) | `src/vivante/wide_target.rs:1-52`, `src/vivante/VIVANTE_NOTES.md:1494-1517` |
+| 64-bit targets | a TILED shadow (no SUPER bit), padded 16x4, SINGLE_BUFFER(2). The CPU tiles it in before the first draw and untiles it when the kick retires. **Proven on the board**: gl_test 44 passes on the i.MX8MP (`a56f463e5:tools/cts/RESULTS.md:379`) | `src/vivante/wide_target.rs:1-52`, `src/vivante/VIVANTE_NOTES.md:1494-1517` |
 | 4x MSAA scratch | SUPER_TILED and SUPER_TILED_NEW, RS downsample into the linear target (`emit_resolve`). Opt-in; **the board found the scratch empty** after clear and after draw (#8, `docs/notes/gc-msaa-addresses.md:9-13`) | `backend.rs:1653-1660`, `:997-1034` |
 | depth | always D24S8, no SUPER_TILED bit, **written row-linear by the PE under SINGLE_BUFFER(1)** (gl_test 169's dump, 2026-09-30), 64-aligned both ways | `backend.rs:1496-1524`, `src/vivante/ds_cache.rs:231` |
 | CPU readers of depth | `copy_plane` (`ds_cache.rs:435`), `seed_depth` (`:497`), `resolve_depth` (`:562`, called from `backend.rs:3002` for `src/gl/texture.rs:698-738` and `src/gl/blit.rs:874`); all assume row-linear words and no TS (`ds_cache.rs:20-25`) | |

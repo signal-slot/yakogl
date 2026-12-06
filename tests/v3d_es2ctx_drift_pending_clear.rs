@@ -40,6 +40,8 @@
 //! The feature set is `V3D_ES2_CONFIG` of tools/check.sh. The first run
 //! compiles driver/src/v3d/v3d_tex.c with `cc`; a cold build of the crate
 //! takes 30 to 60 minutes.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", feature = "host-test", feature = "report-es2"))]
 
 use core::ffi::{c_char, c_int, c_void, CStr};

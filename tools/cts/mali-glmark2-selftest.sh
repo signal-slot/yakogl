@@ -32,7 +32,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/mali-glmark2-run
 RUN=$HERE/mali-glmark2-run.sh
-EXPECT=99
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mali-glmark2-selftest-XXXXXX")
 # MALI_GLMARK2_SELFTEST_KEEP=1 keeps the directory and says where it is.
 cleanup() {
@@ -42,6 +43,7 @@ cleanup() {
 trap cleanup EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -384,8 +386,9 @@ check "the clean run's out directory passes the acceptance regex too" \
   bash -c "! grep -rEn '([0-9]{1,3}\.){3}[0-9]{1,3}|([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}|/home/|/dev/tty(USB|ACM)|@[a-z0-9-]+\.' '$tmp/clean/out'"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "mali-glmark2-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "mali-glmark2-selftest: $failed of $total checks failed" >&2
   for d in "$tmp"/*/out.txt; do echo "--- $d"; tail -20 "$d"; done >&2
   exit 1
 fi

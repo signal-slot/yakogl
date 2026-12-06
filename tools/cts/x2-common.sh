@@ -36,8 +36,7 @@
 #      is kept beside them.
 #
 # Records (gitignored, tools/cts/README.md):
-#   records/imx8mp/common-<sha8>/                      what common-row.py and
-#                                                      one-commit-docs.py read:
+#   records/imx8mp/common-<sha8>/                      what common-row.py reads:
 #     tree.txt, <YYYYMMDD-HHMM>-GM-<sha8>/, <...>-GT-<sha8>/ (meta.txt,
 #     INDEX.txt, console.txt), measured-on, ms-per-scene.tsv, tally.txt,
 #     x2-common.log

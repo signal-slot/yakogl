@@ -54,8 +54,8 @@ already stopped at that run); 2 usage, an unknown option, a path that is not a
 directory; 1 no record directory was found.
 
 These are X2 development numbers (docs/notes/x2-glmark2-slow-scenes.md): they go
-into notes, commit messages and issue comments, never into tools/cts/RESULTS.md,
-STATUS.md or README.md.
+into notes, commit messages and issue comments, never into a document as a
+result.
 
 Row to add to tools/check.sh later (not added here: another plan owns it):
   tools/cts/x2-scene-table-selftest.sh, in the host-script rows with the other

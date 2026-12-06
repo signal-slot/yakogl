@@ -36,9 +36,6 @@ fixture() {
 	local r="$WORK/$1"
 	mkdir -p "$r/tools/cts" "$r/docs/es3" "$r/docs/notes"
 	cp "$HERE/gen-am62p-gles3-tree.py" "$DATA/gles3-mustpass.txt" "$DATA/am62p-gles3-tree.txt" "$r/tools/cts/"
-	printf '# x\n' >"$r/tools/cts/RESULTS.md"
-	printf '# x\n' >"$r/tools/cts/STATUS.md"
-	printf '# x\n' >"$r/ROADMAP.md"
 	{
 		printf '# dEQP-GLES3 on the TI AM62P: header\n'
 		printf '# rows 0-%d: build %s, run 2026-11-30\n' $((N - 1)) "$SHA8"
@@ -80,7 +77,7 @@ expect() {
 
 # --- pass -------------------------------------------------------------------
 R=$(fixture pass)
-expect pass 0 '^c1 PASS ' '^c2 PASS ' '^c3 PASS ' '^c4 PASS ' '^c5 PASS \(informational\)' -- --root "$R"
+expect pass 0 '^c1 PASS ' '^c2 PASS ' '^c3 PASS ' '^c4 PASS ' -- --root "$R"
 expect pass-sha 0 '^c1 PASS .*'"$SHA8" '^c4 PASS ' -- --root "$R" --sha "$SHA"
 expect pass-sha8 0 '^c1 PASS ' -- --root "$R" --sha "$SHA8"
 
@@ -256,12 +253,6 @@ expect c4-missing-row 1 '^c4 FAIL .*rows 38 have no resets' -- --root "$R"
 R=$(fixture c4-nosha)
 sed -i "s/^Build $SHA8, run/Build of the day, run/" "$R/docs/notes/pvr-3d-mipmap-hang.md"
 expect c4-no-sha 1 "^c4 FAIL .*does not name build $SHA8" -- --root "$R"
-
-# --- c5 informational only --------------------------------------------------
-R=$(fixture c5)
-printf 'edited\n' >>"$R/ROADMAP.md"
-expect c5-edited 0 '^c5 FAIL \(informational\)' -- --root "$R"
-expect c5-base 0 '^c5 FAIL \(informational\) no such revision' -- --root "$R" --base no-such-rev
 
 # --- usage ------------------------------------------------------------------
 expect usage-opt 2 -- --bogus

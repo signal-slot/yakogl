@@ -223,7 +223,7 @@ first.
 5. **The sign-off set through board.sh**: the same images as P9's slices, a
    row each (`gl_test` set, dEQP shards as the sweep tool splits them), after
    G1-G4 are closed, with the board.sh verdict lines in the notes' "Board
-   verdicts" and `tools/cts/RESULTS.md` as plan #392 owns it.
+   verdicts" and the run's slice under `tools/cts/log/`.
 6. **The undo walk**: `uninstall` (stock boot files `same`, `preboot` and the
    `yako_*` variables gone, the environment equal to the pristine image apart
    from the loop's working variables). The board is left as found.

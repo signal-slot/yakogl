@@ -111,7 +111,7 @@ Expected cost on the AM62P:
 | 2 stale bindings a frame | 2 array reads, ns | |
 
 So **0 ms a frame (bound: 0 calls, so no error bar is needed), < 0.1 ms in the
-whole run.** Terrain's 83.06 ms (`tools/cts/RESULTS.md`, `6a7021ec`) has nothing
+whole run.** Terrain's 83.06 ms (`af605b191:tools/cts/RESULTS.md`, `6a7021ec`) has nothing
 of it. The waits that make that frame are elsewhere: the backend's own
 (`wait_fence` in `mip_chain_gpu`, `finish_previous` at the swap), not a
 GL-core mark test; the live-mark tests above never reach `kick_pending` in a
@@ -130,7 +130,7 @@ changes no PowerVR wait, because there was none.
 ## Board record value that confirms it
 
 The AM62P glmark2 record (`records/am62p/common-<commit>/...-GM-.../`, the
-console log's `terrain` per-scene ms/frame and the `RESULTS.md` Common-set
+console log's `terrain` per-scene ms/frame and the `af605b191:tools/cts/RESULTS.md` Common-set
 row, 83.06 ms at `6a7021ec`): **no line moves.** Terrain stays at 83.06 ms
 within the run-to-run spread, and shadow (10.62) and refract (35.09) too, in a
 board run built from a main with `pi4-target-mark-clear` against one without.

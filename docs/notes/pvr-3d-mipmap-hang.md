@@ -55,7 +55,7 @@ bound and cannot finish. That is exactly what the board recorded.
    `tools/board.sh` `pvr_resets`) or the back end's fence timeout
    (`pvr_backend: kick N did not complete`, `WAIT_MS` = 20000). Image 11 of
    the same tree printed its 4 recoveries and ended `done_with_resets`. For
-   images 20 and 21, `tools/cts/RESULTS.md` records no result after the 14th
+   images 20 and 21, `381b0f09e:tools/cts/RESULTS.md` records no result after the 14th
    case began and no recovery. (Their consoles were not read for this note;
    step 1 of the recipe reads them.)
 5. "The 14th case in both images" follows from the case order, not from a

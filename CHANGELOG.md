@@ -15,117 +15,11 @@ the project was developed in.
 
 ### Results
 
-The newest board results are in `tools/cts/RESULTS.md`; these are the
-records at the tip.
-
-- dEQP-GLES2, one whole tree per board at `e9901869a`, reads 0 Fail:
-  AM62P 17,140 (1x and ms4), i.MX8MP 17,318, Pi 4 17,126 (issue #870).
-  Re-runs since, from `tools/cts/RESULTS.md`: the AM62P's 1x images at
-  `36c4305a` (2026-11-05), where the two `flush_finish` timing cases pass
-  without dEQP's warning and the combined 1x + ms4 row reads 17,142 (the
-  ms4 row is still from `e9901869a`); i.MX8MP 17,318 at `0fbe61a3`; Pi 4
-  17,126 at `46f93767`.
-- glmark2-es2 on the AM62P reads 489: 33 scenes, 0 failed, 0 GL errors
-  (main `8133663c`, 2026-11-27, record `0ada3ad3`; shadow 10.56, refract
-  34.83 and terrain 79.91 ms a frame; 468 on 2026-11-01). Common-set
-  re-runs since: i.MX8MP 42 (33 scenes, 0 failed, 0 GL errors, main
-  `f87dde43`, 2026-11-07) and Pi 4 195 (33 scenes, 0 failed, 0 GL
-  errors, main `33910e48`, 2026-11-27, also at `bdd2ba1c`; pictures 28 of 33 match); the figures are the "Common set" rows of
-  `tools/cts/RESULTS.md`. The README table stays #1196's one-commit table.
-- `gl_test` on the common set: the AM62P 50 of 50 from main `8133663c`
-  (2026-11-27, `0ada3ad3`; case 20 `etc` passes now); the i.MX8MP 49 of
-  49 run, case 16 skipped, from main `f87dde43` (`8737e5a3`); the Pi 4 13
-  of 13 from main `33910e48` (2026-11-27).
-- `gl_test` on the NanoPC-T6 (its own Linux, panthor): 165 of 256 cases
-  pass, twice with identical verdict lines, on main `1a22bd38e`
-  (`ba200dda`); the previous record read 161 at `0decb5f7`
-  (`98863975`).
-- `gl_test` on the NanoPC-T6 on Zephyr (started from the board's Linux
-  by kexec, a development result): the regression set passes 50 of 50
-  cases, drawn off-screen, on main `9ad07f55f`, with the GL back end
-  over our own kernel side and no panthor. The first run read 49: case
-  18 `image` failed on a `map_phys` window whose `impl` was null
-  (#6757, corrected by #6764).
-- glmark2-es2 on the NanoPC-T6 ran all 33 scenes on the board's own
-  Armbian: the first record (main `da65355e`, `08ae7a8e`) and the second
-  session (main `a57d8104`, `4bf0e7ab`) read the same 33 outcomes —
-  desktop shadow clean at 0.96 ms a frame (1042 FPS), its picture a
-  match; 31 of the 32 failing scenes stop at the online compiler's
-  `glCompileShader` refusal (#33) and terrain aborts in glmark2 itself
-  after its refusals, so there is no score yet.
-- Z4 — one frame submitted from our own kernel side on Zephyr, the
-  `t6_submit` probe — reads PASS on the NanoPC-T6: 42 of 42 predicted
-  record lines, the target read back 2048 red and 2048 blue of 4096
-  pixels, 26 ms in all (the image of main `ef86672bf`; a kexec
-  development run, the U-Boot sign-off form not run, `14ea040a`).
-- dEQP-GLES3 (ES 3.0) is partial. The `tools/cts/RESULTS.md` rows read: the
-  AM62P's whole tree 36,552 of 42,810 pass (`ad2b5ed`, 2026-10-14; 2,880
-  fail, 2,195 not supported, 185 quality warnings, 998 without a result);
-  the Pi 4's whole tree at `b1b5b845` (2026-11-25; 131 of 131 images
-  run, 42,810 cases: 36,031 pass, 2,683 fail, 2,199 not supported, 46
-  other, 1,851 without a result because dEQP aborts on a refused draw in
-  nine images; 0 GPU recoveries, 0 hung jobs; every case that is not Pass:
-  `docs/es3/pi4-gles3-fails.tsv`); the i.MX8MP not run on the board
-  (host-only capability work, "Host, ES 3.0 back-end capability" in
-  `tools/cts/RESULTS.md`). Failures by cause: `docs/es3-cts-failures.md`.
-- dEQP-GLES2 on the NanoPC-T6 on Zephyr (kexec-started, a development
-  result): the 76 rows of `tools/cts/mali-gles2-tree.txt`, one image per
-  row, from main `de2f2c103`, 2026-11-17: all 76 images reached their
-  `deqp: done` line; of the 17,165 mustpass cases 6,644 pass, 9,545 fail,
-  973 not supported, 3 quality warnings (the "Mali: NanoPC-T6 on Zephyr"
-  row of `tools/cts/RESULTS.md`; the Armbian tree below is from a later
-  commit).
-  9,482 of the failures are the online compiler naming a shader form it
-  refuses.
-- Raspberry Pi 5 (BCM2712, V3D 7.1.10) on Zephyr, probe images started by
-  the Pi firmware's tryboot (`tools/probes/rpi_5/`; the "V3D 7.1" section
-  of `tools/cts/RESULTS.md`): the identity registers equal Linux's (43
-  fields, 0 differ, build `8eb2b3cf`), the first clear passes (0 of 8192
-  pixels wrong), the first triangle passes with Mesa's shaders and with
-  our own 7.1 compiler's (0 of 4096 pixels wrong, build `0c58c457`,
-  2026-11-20), one TFU mip-chain job reads back within 2 (`5857cc88`),
-  the property mailbox answers 7 of 7 with cache maintenance (`0e7742f0`),
-  one textured quad and seamless cube-map samples pass (`rpi5_tex`, 0 of
-  4096 pixels and 0 of 54 samples wrong, origin/main `a6f49077`,
-  2026-11-25), and the first frame on the firmware's HDMI plane reads back
-  byte for byte (`2b88a9f6`, 2026-11-21; registers and bytes only, no
-  camera). The display's second stage, our own plane with a vblank list
-  swap (`rpi5_scanout32`, `77ddb606`, 2026-11-26), is not a PASS: swap 1
-  landed in vblank, then the image took a CPU exception and the loop did
-  not finish (Q4 unanswered). No GLES result on the Pi 5: `gpu-v3d` still selects the V3D 4.2 back end.
-- STM32MP257F-DK (GC8000, Zephyr, one-shot off the card's U-Boot): a
-  bring-up result, not the sign-off (the "Vivante: STM32MP257F-DK" section
-  of `tools/cts/RESULTS.md`). Eight steps PASS from 2026-11-21 and
-  2026-11-23: the return trials and the OP-TEE watchdog, the GPU identity
-  (model 0x8000, revision 0x6205), a fence that retires with its
-  interrupt, a clear read back, the first triangle (`gc_triangle`, 0
-  failing checks) and `gl_test` case 1 only. Not yet run: the `gl_test`
-  regression set, dEQP-GLES2, glmark2, the display and the boot from the
-  DK's own storage.
-- NanoPC-T6 on Zephyr, HDMI (a development result, kexec-started; the
-  "Mali: NanoPC-T6 on Zephyr" rows of `tools/cts/RESULTS.md`, 2026-11-23,
-  #7016, #11130): `examples/triangle` PASS with 0 of 614,400 pixels
-  wrong; `driver/samples/zephyr/glmark2` PASS on two scenes (score 119,
-  the display's flip rule, not the GPU's speed; 0 GL errors); and
-  `examples/slint` PASS, the cluster within 1 per channel of the AM62P's,
-  252 frames in 10,017 ms.
-- dEQP-GLES2 on the NanoPC-T6 (Mali-G610, panthor, the board's own
-  Armbian): the whole mustpass tree at main `8ff01055`, 2026-11-24, one
-  boot, four slices under `tools/cts/log/2026-11-24-t6-gles2-S<n>-8ff01055/`:
-  17,165 cases, 10,950 Pass, 5,706 Fail, 506 NotSupported, 3
-  QualityWarning, 0 Lost; all 76 chunks done, 0 panthor kernel lines, 0
-  resets (a `tools/cts/RESULTS.md` row). Against the tree before (7,353
-  Pass) 3,597 cases newly pass and none that passed fails; 5,357 of the
-  failures are refusals by the online compiler
-  (`docs/es2-cts-failures.md` section M).
-- The last green full gate reads 222 ok, 0 failed, 0 gap(s) at `c66bea9f`
-  (2026-11-11, `4946e879`); green means that one commit. The full run at
-  `760aad3d` (2026-11-14) is not green: 9 rows failed on the redaction
-  scan's fixture values, fixed at `31608f8e`, and a full disk cut the rest.
-  The full run at `4f34ffb8` (2026-11-27) reads 540 ok, 15 failed, 0
-  gap(s): 14 clippy rows on a newer clippy's warnings (fixed by
-  `36c51e9a` and `6a54408d`) and one self-test fixture. The gate is re-run
-  on the commit to publish (checklist line 12).
+The board results are their run records: the slices under
+`tools/cts/log/` (`tools/cts/log/README.md`). This file repeats no figure
+of them (#25294). The hand-kept results list that stood here, and
+`tools/cts/RESULTS.md` it quoted, are read at 275bb1519
+(`git show 275bb1519:CHANGELOG.md`).
 
 ### Added
 
@@ -476,8 +370,8 @@ Zephyr or bare metal. It is a `no_std` Rust crate with a C ABI.
 
 ### Results
 
-The newest board results are in `tools/cts/RESULTS.md`; this list is the
-state on 2026-10-26.
+The board results were then kept in `tools/cts/RESULTS.md` (removed in
+#25294; read it at 275bb1519); this list is the state on 2026-10-26.
 
 - dEQP-GLES2, the 17,165-case mustpass list, from one main commit,
   `e9901869a` (2026-10-15/16), reads 0 failures on the three boards:

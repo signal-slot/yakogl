@@ -6,7 +6,7 @@ Status 2026-10-11: the instruction set (`src/shaderc/online/v3d/`: model,
 encoder, decoder, round trip), the back end (`prepare`, `select`, `sched`,
 `alloc`, `verify`, `chain`) and the GL core's V3D back end (`src/v3d/`, "M6"
 below) are implemented, and the Pi 4 reads 0 dEQP-GLES2 failures (17,126 pass /
-34 NotSupported, `tools/cts/RESULTS.md`). The sections from "M6" on were written
+34 NotSupported, `381b0f09e:tools/cts/RESULTS.md`). The sections from "M6" on were written
 as the work went (dated plans and board readings); their status lines are those
 of their day unless a later line says otherwise, and code cites them by heading.
 Status 2026-09-24, as written then: 43 corpus pairs compile (40 in a
@@ -3243,7 +3243,7 @@ reading their note):
    counted names Slint resolved, because a zero from a name it never asked for
    says nothing, and the UI heap's high-water mark.
 3. **The check**, against the AM62P: the five points `gl_slint` reads back, each
-   within 1 of the AM62P's own reading (tools/cts/RESULTS.md, 2026-09-23, where the
+   within 1 of the AM62P's own reading (`381b0f09e:tools/cts/RESULTS.md`, 2026-09-23, where the
    AM62P is within 1 of a host render at all five); no pixel of the window left at
    the CPU's sentinel; alpha 255 everywhere; the guard band unchanged; and
    `glReadPixels` equal to memory at the five points. The window's CRC-32 is printed
@@ -3365,11 +3365,11 @@ a CRC, not a full-frame comparison with an AM62P frame.
 
 ## M8: dEQP-GLES2 on the Pi 4 (plan)
 
-Goal: numbers for the "Raspberry Pi 4 (V3D)" column of `tools/cts/STATUS.md`, from
+Goal: numbers for the "Raspberry Pi 4 (V3D)" column of `381b0f09e:tools/cts/STATUS.md`, from
 dEQP-GLES2 run on the board, on Zephyr, through YakoGL's V3D backend and the
 compiler in the image. Status 2026-09-24: on the board (images built at eddf6ab7),
 `info` 6/6, `functional.prerequisite` 3/3 and `functional.color_clear` 19/19, with no
-refusal; each record was read from one photo (tools/cts/RESULTS.md).
+refusal; each record was read from one photo (`381b0f09e:tools/cts/RESULTS.md`).
 
 ### The sample: `v3d_deqp` (now `driver/samples/zephyr/deqp`)
 
@@ -3428,7 +3428,7 @@ v3d_deqp: build <commit> DONE: 19 cases, P 10 F 6 R 1 N 1 other 1
 - **A refused draw can end the run.** It is reported as `GL_OUT_OF_MEMORY`, and dEQP
   treats that as fatal (a `tcu::ResourceError`) when a test checks `glGetError()`. The
   cases after it never begin, and the record says `STOPPED EARLY` (`complete=0`).
-  tools/cts/RESULTS.md, batch I, has the details.
+  `381b0f09e:tools/cts/RESULTS.md`, batch I, has the details.
 - Then the cases that did not pass by name, two to a row, for as many rows as
   are left. A name drops the filter's own prefix, and a name still too long keeps
   its tail (`~...`), which is the part that tells cases apart. Every line also
@@ -3709,7 +3709,7 @@ Options:
   - Aliased names then read one input and one record. `attrib_app_index` becomes the
     identity for the V3D.
   - Fixes all 14. It also removes the reason the PowerVR needed 65 vertex-input
-    registers for the same cases (tools/cts/RESULTS.md, `OutOfRegisters { file:
+    registers for the same cases (`381b0f09e:tools/cts/RESULTS.md`, `OutOfRegisters { file:
     VtxIn, needed: 65 }`), if that back end takes the table too.
   - Cost: a shared header and the GL core's link call (the lead's), the front end's
     location assignment (v3d-m5's), and v3d_abi.rs (mine).
@@ -4365,7 +4365,7 @@ window first, as dEQP does.
 
 ## Render targets sampled from their render image, and their TFU-made mip chain (v3d-rt-sample)
 
-**The problem** (tools/cts/RESULTS.md "Pi 4: the OSAL looks at the job in
+**The problem** (`381b0f09e:tools/cts/RESULTS.md` "Pi 4: the OSAL looks at the job in
 flight", option (a)). The TMU does not sample a raster image, and the GL core
 keeps every texture raster, so a texture a draw samples is tiled into a copy
 (`tiled_copy`, "M6 tiled-copy cache"). A render target is the worst case of

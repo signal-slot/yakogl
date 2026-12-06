@@ -422,9 +422,8 @@ detail of the last four is in `docs/notes/rpi5-gl-scanout.md:447-486`
    only) and, new, `target:rpi5-display` for the three screenshots of
    section 3. Verdict: byte-equal read-back, `FRCNT` through each swap,
    `u3 restore: PASS`; the screenshot is attached.
-7. **G5, records**: probe README, the U3 row of `pre:575`, RESULTS.md and
-   STATUS.md in a commit of their own (`CLAUDE.md`, "Board results replace
-   their row").
+7. **G5, records**: probe README, the U3 row of `pre:575`, and the run's
+   slice under `tools/cts/log/` in a commit of its own.
 8. **Only if a session shows the need**: option (ii), a full mode set for a
    boot with no sink or HDMI1 (Q6, Q9), and the 3840x2160 buffer of Q7.
 

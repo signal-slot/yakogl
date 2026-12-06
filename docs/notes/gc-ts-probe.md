@@ -700,8 +700,7 @@ read only) and checks w1 and w2 against the record.
      (gitignored, redacted). The session adds a "Result" section to this note
      with the commit, the `board.sh` verdict lines, the record words of every
      page, and the decoded outcome per arm and per mode, and gives the comment
-     texts for the issues. X2 figures never go into `tools/cts/RESULTS.md`,
-     `STATUS.md` or `README.md`.
+     texts for the issues. X2 figures never go into `README.md`.
 5. **w7-gate-update** (docs; after 4): `gc-tiled-wire.md` W7 to W9 and W12 get
    their gate answered (go, go with the arm-2 mode, or stay off), "What this
    note does not settle" loses its two bullets, and W2 is told the

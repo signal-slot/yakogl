@@ -228,7 +228,7 @@ timed step, and it is in (3).
 cleanest calibration. Each is one full-screen quad (480 000 pixels, 1 kick),
 and its instruction counts come from the same trace:
 
-| scene | fsi / texture loads | 1 buffer FPS | 3 buffers FPS (`tools/cts/RESULTS.md:124-125`, main `45dc44a8`) |
+| scene | fsi / texture loads | 1 buffer FPS | 3 buffers FPS (`a8d585a18:tools/cts/RESULTS.md:124-125`, main `45dc44a8`) |
 |---|---|---:|---:|
 | effect2d 3x3 | 63 / 9 | 40 | 48 (20.4 to 20.8 ms) |
 | effect2d 5x5 | 105 / 15 | 28 | 28 (34.5 to 35.7 ms) |
@@ -294,12 +294,12 @@ What each serial cost is worth: from a central case (0.8 cover, 0.7 ns,
 
 ## The mipmap path on the board
 
-`tools/cts/RESULTS.md:170-190`: the per-scene record at main `445c5653`
+`a8d585a18:tools/cts/RESULTS.md:170-190`: the per-scene record at main `445c5653`
 moved terrain from 1000 ms (1 FPS, `c5f10ea9`) to 250 ms (4 FPS), and
 refract from 1000 to 500 ms. The one GL or GC7000 change between those two
 commits is `dc033dc4`, the GL core offering the rendered-into chains to the
 back end (`git merge-base --is-ancestor dc033dc4 445c5653`: yes). The
-3-buffer table of 2026-10-18 (`RESULTS.md:134`, before the offer) also reads
+3-buffer table of 2026-10-18 (`a8d585a18:tools/cts/RESULTS.md:134`, before the offer) also reads
 terrain 1 FPS.
 
 The "moved no scene" of `imx8mp-glmark2-cpu.md` ("On the board, after the GC

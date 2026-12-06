@@ -637,7 +637,7 @@ from `.claude/worktrees/am62p-es2-full`. The capture is `ctl/ctl.uart.log`;
 the per-case lines are in `ctl/cases.txt` and `runC/cases.txt` (38 lines
 each). `diff runC/cases.txt ctl/cases.txt`: **0 lines**. The only failing
 case in both is `gl_test: case 48 es3vol: FAIL`. That failure is
-pre-existing: `RESULTS.md` records case 7's regression set as "37/38 before
+pre-existing: `381b0f09e:tools/cts/RESULTS.md` records case 7's regression set as "37/38 before
 and after; the one failure, case 48 `es3vol`, is pre-existing (a blue channel
 off by 10 in a 3D-texture fetch)" and again as "1 of 38 failed, case 48
 es3vol". Not a netboot effect.

@@ -17,8 +17,6 @@
 #   x2.expected          the Armadillo-X2's own cell (uboot-mmc), made from
 #                        verdicts-clean.txt with the imx8mp column and a
 #                        records/x2 record whose board.txt says boot: uboot-mmc
-#   README.fixture.md, RESULTS.md.in  a minimal README/RESULTS pair; the
-#                        generated Pi 4 cell replaces @PI4_CELL@
 # Checks: the clean cell; the --cells input form; the console-less shapes with
 # --allow-no-console (green (record and pages), green (record only)); a
 # picture-amber cell the tool prints with terrain's and refract's states; the
@@ -31,13 +29,10 @@
 # a score disagreement, a black picture, a picture summary that names too few
 # scenes, a record not at the commit, a record of another board, a bad board
 # or commit, --prior holding a '|', a missing picture summary and a missing
-# input file; and that the clean cell put into the fixture RESULTS.md passes
-# readme-glmark2-check.py --scenes terrain,shadow,refract (fixture paths,
-# --ref none), while dropping its record directory makes the checker fail.
+# input file.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tool="$here/glmark2-results-row.py"
-chk="$here/readme-glmark2-check.py"
 fx="$here/testdata/glmark2-results-row"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/glmark2-results-row.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -253,30 +248,6 @@ python3 -I "$tool" --board pi4 --commit 1234abcd --verdicts "$fx/verdicts-clean.
 python3 -I "$tool" --board pi4 --commit 1234abcd --record 20261201-1015-GM-1234abcd \
     --verdicts "$fx/verdicts-clean.txt" --prior 'x' >/dev/null 2>&1
 [ "$?" -eq 2 ] && ok "missing --ms: exit 2" || bad "missing --ms: want exit 2"
-
-# 7. the clean cell, put into the RESULTS fixture, passes readme-glmark2-check.py
-python3 -I - "$fx/RESULTS.md.in" "$tmp/cell" "$tmp/RESULTS.md" <<'EOF'
-import sys
-tpl, cell, out = sys.argv[1:4]
-text = open(tpl, encoding="utf-8").read()
-cell = open(cell, encoding="utf-8").read().strip()
-open(out, "w", encoding="utf-8").write(text.replace("| @PI4_CELL@ |", "| %s |" % cell))
-EOF
-grep -q '^| Pi 4 | 123, 33 scenes' "$tmp/RESULTS.md" || bad "the cell was not put into the RESULTS fixture"
-if out=$(python3 -I "$chk" --readme "$fx/README.fixture.md" --results "$tmp/RESULTS.md" \
-        --ref none --scenes terrain,shadow,refract 2>&1); then
-    ok "readme-glmark2-check.py --scenes terrain,shadow,refract accepts the cell ($out)"
-else
-    bad "readme-glmark2-check.py rejected the cell: $out"
-fi
-# and the checker does read the Pi 4 cell: without its record directory it fails
-sed 's#records/pi4/20261201-1015-GM-1234abcd/#records/pi4/#' "$tmp/RESULTS.md" >"$tmp/RESULTS-norec.md"
-if python3 -I "$chk" --readme "$fx/README.fixture.md" --results "$tmp/RESULTS-norec.md" \
-        --ref none --scenes terrain,shadow,refract >/dev/null 2>&1; then
-    bad "readme-glmark2-check.py accepted a Pi 4 cell without its record directory"
-else
-    ok "readme-glmark2-check.py reads the Pi 4 cell (fails without its record directory)"
-fi
 
 if [ "$nfail" -ne 0 ]; then
     echo "glmark2-results-row-selftest: $nfail failed"

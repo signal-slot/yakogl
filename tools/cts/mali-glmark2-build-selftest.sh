@@ -19,7 +19,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/mali-glmark2-build
 BUILD_SH=$HERE/mali-glmark2-build.sh
-EXPECT=43
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/mali-glmark2-build-selftest-XXXXXX")
 cleanup() {
   if [ "${MALI_GLMARK2_SELFTEST_KEEP-}" = 1 ]; then echo "mali-glmark2-build-selftest: kept $tmp"; else rm -rf "$tmp"; fi
@@ -27,6 +28,7 @@ cleanup() {
 trap cleanup EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -274,8 +276,9 @@ check "no share/glmark2/textures: exit 1" check_fails data "share/glmark2/textur
 check "--check called no build tool" bash -c "[ ! -e '$tmp/called.log' ]"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "mali-glmark2-build-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "mali-glmark2-build-selftest: $failed of $total checks failed" >&2
   for f in "$tmp"/*.txt; do echo "--- $f"; tail -15 "$f"; done >&2
   exit 1
 fi

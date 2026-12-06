@@ -601,7 +601,7 @@ A second development route starts the same image with no Linux before it:
 U-Boot's `go` on an image read from the eMMC, typed at the U-Boot prompt by
 `driver/tools/uboot-t6/prompt-go.sh`. On 2026-11-24 the five probes, the
 display from cold (`t6_cold`) and the triangle image passed on it
-(`tools/cts/RESULTS.md`, "Mali: NanoPC-T6 on Zephyr (by U-Boot's `go`)").
+(`8f5656f15:tools/cts/RESULTS.md`, "Mali: NanoPC-T6 on Zephyr (by U-Boot's `go`)").
 U-Boot starting the image by itself, with nothing typed, is not done.
 
 ### The boot form
@@ -648,7 +648,7 @@ Each of the rows is `step "..., -Werror on our C files"` in `tools/check.sh`.
 Every stage has passed on the board: the runs of 2026-11-11 and 2026-11-12,
 their verdict lines and their records are in `driver/docs/nanopc-t6-mali.md`
 ("Z2 board procedure", "Z3 board procedure", "Z4 board procedure") and in
-the rows of `tools/cts/RESULTS.md` ("Mali: NanoPC-T6 on Zephyr (by kexec)").
+the rows of `4b8c6516b:tools/cts/RESULTS.md` ("Mali: NanoPC-T6 on Zephyr (by kexec)").
 Each board run still needs the owner's go-ahead and a person at the power
 switch (`driver/docs/nanopc-t6-mali.md`), Z3 runs only after Z2 has passed,
 and Z4 only after Z3. Z4's kernel side is `driver/rust/src/gpu/mali/sched.rs`,
@@ -731,7 +731,7 @@ session, 2026-11-25, images of main `bd6cd44938a7`): the probes
 read-back, through the U-Boot route below typed at U-Boot's prompt (not
 through `tools/board.sh imx95`, not from the boot command); all ran to their
 end and the board came back to Linux each time (results:
-`docs/notes/pre-study-imx95.md` section 6, `tools/cts/RESULTS.md`). **The
+`docs/notes/pre-study-imx95.md` section 6, `c70d48138:tools/cts/RESULTS.md`). **The
 display has not run**: no image of ours has driven the X12 panel. What is
 built: `tools/check.sh` builds `examples/triangle` for
 `verdin_imx95/mimx9596/a55` (row `zephyr  verdin_imx95 examples/triangle

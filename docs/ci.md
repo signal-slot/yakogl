@@ -257,6 +257,28 @@ So a pull request that only adds a test runs it, and a docs change does
 not. Before #7819 the scan was a part of the test cache self-test (scope
 `tools`), and new tests turned main red six times.
 
+**A change of `tools/check.sh`** runs the rows whose definition it changed,
+not every row (issue #25313: 36 of 53 slow every-row pull request runs had
+`tools/check.sh` among their reasons, 27 as the only one). The merge base's
+script and the pull request's each list their rows' definitions
+(`YAKOGL_CHECK_ROW_DEFS=1`): a row's label, its command, its scope, `uses`,
+`rowkey`, `needs` and `tests_row` lines, the environment it starts in, the
+functions its command names and every function those name, and the values
+of the variables those functions name. A row is run when it is new or its
+definition differs. The rows whose program names `check.sh` (the gate's own
+self-tests among them) always run. Every row runs when the change is
+outside the row definitions: a function no row's closure holds (`step`,
+`run_row`, `wanted`, the pool), a statement of the set-up (above the line
+`# ==== the rows ====`, comments aside), a statement below it that changes
+the shell (`cd`, `exec`, `trap`, `umask`, `ulimit`, `set`, `shopt`,
+`source`); and when the merge base's script cannot list its rows (from
+before this rule) or a label is not unique. The log says
+`tools/check.sh changed the definition of N row(s)` and names them, or
+`every row: tools/check.sh (outside the row definitions: ...)` with the
+parts. `tools/check_scope_selftest.sh` pins each rule. Listing the rows
+takes about 20 s per script. The nightly run on main runs every row: the
+backstop for a program that reads `check.sh` through another one.
+
 ### 3.2 Never redo work whose inputs did not change (new)
 
 **Test binaries.** cargo already rebuilds only what changed. The gate
@@ -771,6 +793,14 @@ with its own flags). Two defects of the tests:
   count over a tree many pull requests add to is a red main by construction:
   pin the exceptions by name. It now pins the keys of the pairs that do not
   compile (a pair that compiles changes nothing) and a floor.
+- **A self-test's pinned check count.** About 23 self-tests ended with
+  `EXPECT=<n>` to catch a check that vanished, so every pull request that
+  added or removed a check edited that one line: two such pull requests
+  conflicted, and #25296 was red on 2026-12-06 for 32 checks against 31.
+  A check is now known by its call site: `tools/selftest_checks.sh` (bash)
+  and `tools/selftest_checks.py` record the line each check ran from and,
+  at the end, name every check line of the script that did not run
+  (issue #25329). A new self-test uses them and pins no count.
 
 Why this change in particular. `Cargo.toml` selects every row (the scope map
 of tools/check.sh), so a change of a profile runs the full 2 h 45 min to

@@ -5,7 +5,7 @@
 Plan #327 (ROADMAP.md stage 5, issues #7 and #20). The NanoPC-T6 (RK3588, Arm
 Mali-G610, back end `gpu-mali`) runs yakogl's Mali back end on its own Armbian
 through the panthor kernel driver. **Nothing in this recipe has run dEQP on the
-board yet.** Only `gl_test` sweeps are recorded (`tools/cts/RESULTS.md`, "Mali").
+board yet.** Only `gl_test` sweeps are recorded (`80c486d25:tools/cts/RESULTS.md`, "Mali").
 Every "expected" line below is the form the tools print, taken from their
 sources and from a run of their self-tests on a host, not a board result.
 
@@ -554,8 +554,9 @@ slices of `tools/cts/testdata/mali-deqp/` and pins its count of passed checks;
   it, with the slice, and stop.
 - **Redaction.** Raw logs stay in `RAW_DIR`, outside git. Only the redacted
   slice may be quoted in a commit, a record or an issue.
-- Board results replace their row in `tools/cts/RESULTS.md` (current results
-  only) and the summary in `tools/cts/STATUS.md`; no per-session records.
+- A board result is the run's record (`records/` on the host, committed as
+  a slice under `tools/cts/log/`); what a session found goes into the commit
+  message and the issue. No result figure is written into a document.
   Open work and defects are GitHub issues, never a file in the tree.
 
 ## 9. Rerunning Lost cases

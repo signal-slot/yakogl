@@ -88,8 +88,7 @@
 # are built from HEAD (build/common/<board>-<sha8>, build/deqp/<board>-<sha8>)
 # and the records go to records/<board>/{common,deqp,deqp-ms4}-<sha8>; a
 # common run that succeeded also leaves records/<board>/<YYYYMMDD-HHMM>-common-<sha8>/,
-# a hard-linked copy (cp -al) of common-<sha8>/ that a RESULTS.md row can cite
-# (tools/cts/readme-glmark2-check.py accepts only the dated form). Its stamp is
+# a hard-linked copy (cp -al) of common-<sha8>/ that a result can cite. Its stamp is
 # the one of the oldest <YYYYMMDD-HHMM>-GM-<x> run directory in the record, else
 # the time the run finished; one that exists is left alone; the stage prints one
 # line naming it. common-<sha8>/ itself is unchanged. A run that

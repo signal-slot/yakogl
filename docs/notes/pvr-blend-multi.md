@@ -342,8 +342,8 @@ Board check, on the AM62P (#316 / #320), `gl_test` with the four-target knob on
   frame load is the defect (section 6.1): record which `i`, and file an issue
   against `record_attachment_loads` rather than the key or builder.
 
-The result, once measured, goes into the `tools/cts/RESULTS.md` row, the
-commit message and the issue, not into this note.
+The result, once measured, is the run's record; it goes into the commit
+message and the issue, not into this note.
 
 ## 7. Not decided here
 

@@ -21,8 +21,8 @@ this section is the history of how that was found and is left as written.
   (2026-11-21) terrain is **34.776 ms** (35.720 -> 34.776).
 - **Later figures.** `a4b9c551` (2026-11-22): 34.722 ms; `e9410974` against its
   parent: 34.713 against 34.77 ms, no gain (all in "Board runs"). 34.77 ms is
-  the figure `tools/cts/STATUS.md` gives for main `0ee17984` and `ROADMAP.md`
-  for `87881c78`. The `tools/cts/RESULTS.md` "Common set" Pi 4 row is the run
+  the figure `67255085c:tools/cts/STATUS.md` gives for main `0ee17984` and `ROADMAP.md`
+  for `87881c78`. The `67255085c:tools/cts/RESULTS.md` "Common set" Pi 4 row is the run
   of `bdd2ba1c` (commit `5afb3244`, 2026-11-25): score 195, terrain about
   34.5 ms (29 fps, from whole fps, so it cannot give the second decimal).
   The two-decimal 34.77 is therefore not the `bdd2ba1c` row's figure; both

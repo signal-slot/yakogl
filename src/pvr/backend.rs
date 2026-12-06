@@ -11203,7 +11203,7 @@ fn flush(p: &mut Pvr) -> i32 {
          * half the count, and the ISP then stored half the buffer: a 64x64
          * target came back with depth and stencil for y 0..31 only, so a
          * stencil written in one kick was not all there in the next, which
-         * is 56 dEQP fbo.render cases (RESULTS.md, 2026-09-22).
+         * is 56 dEQP fbo.render cases (RESULTS.md at 275bb1519, 2026-09-22).
          *
          * (the draw rejected a zero size: tx, ty >= 1)
          *
@@ -11568,7 +11568,7 @@ fn flush(p: &mut Pvr) -> i32 {
 /// next frame initialises it instead of loading it. Only that kick changes.
 /// The V3D backend does the same (`v3d_surface_swapped`); the hook is called
 /// for window surfaces only (`egl.rs`: a pbuffer swap "has no effect").
-/// Measured on the AM62P (RESULTS.md, "the swap drops the window's
+/// Measured on the AM62P (RESULTS.md at 275bb1519, "the swap drops the window's
 /// depth/stencil": glmark2 315 -> 550, gl_test 37/38 both ways).
 #[no_mangle]
 pub extern "C" fn pvr_backend_surface_swapped(surface_gpu: u64) {

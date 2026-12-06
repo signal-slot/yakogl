@@ -201,7 +201,7 @@ with refused draws, **the verdict comes from those counts and from
 `mali-kmsg.py`'s counts, not from FrameTime**; the FrameTime is recorded but
 marked not comparable.
 
-## The line for RESULTS.md's Mali glmark2 row
+## The line for a Mali glmark2 result
 
 > FrameTime is the scene's wall clock to its last `update()` over its frames,
 > through `eglSwapBuffers` on a pbuffer, which waits only for the frame before
@@ -210,7 +210,7 @@ marked not comparable.
 > duration), CPU-bound scenes show CPU time. A scene with a GPU fault, a job
 > timeout or a refused draw is marked and its FrameTime is not a measurement.
 
-The row gives the frames per scene (or the duration) next to FrameTime so the
+The result gives the frames per scene (or the duration) next to FrameTime so the
 reader can apply the bias.
 
 ## When to recheck

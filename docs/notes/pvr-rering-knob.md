@@ -170,7 +170,7 @@ From the glmark2 log (`glmark2.log`), per scene, terrain only:
 | line | where it comes from | read |
 |---|---|---|
 | `render: fence N (frame fence) not moved at 20 ms, re-posted 1 kick(s) (M so far)` | `render.rs:2374-2380` | the count of these lines and M's growth over the scene. M is a running total over the run (all scenes before terrain included), so subtract the value at terrain's first line, or use the first-8 and every-256th rule: after 8 only the 256th line prints, so read M from the **last** line, or from `pvr_render_reposts` if printed |
-| `glmark2: terrain` result and `FPS:` | glmark2's scene result line | ms a frame = 1000 / FPS; 83.1 at `6a7021ec` (`RESULTS.md` terrain row of the AM62P) |
+| `glmark2: terrain` result and `FPS:` | glmark2's scene result line | ms a frame = 1000 / FPS; 83.1 at `6a7021ec` (`68a174bda:tools/cts/RESULTS.md` terrain row of the AM62P) |
 | `glmark2-frame: [terrain]: N frames; us per frame: gl G, swap S, show H, other O, frame F` | `driver/samples/zephyr/glmark2/src/main.cpp:1208-1212` | the swap's waits are in `swap`; the 20 ms stall is expected there (`am62p-slow-terrain.md`, the call-site table) |
 | `verdict=done`, GL errors, resets, HWR | `pr-session.sh:192-193` | must be `done` and 0; a doorbell must not break anything |
 
@@ -211,6 +211,5 @@ command's bytes, only when a doorbell is rung.
 
 In a new `docs/notes/` record, not in this note: the two commits (`<main>`
 and the experiment commit), the verdict lines, the records path, the table
-above filled in. The RESULTS.md, STATUS.md and README.md glmark2 rows stay
-#317's. The comment for #1199 gets the outcome row and the figures; a hang or
+above filled in. No document gets the figures. The comment for #1199 gets the outcome row and the figures; a hang or
 a regression is a new issue with the log.

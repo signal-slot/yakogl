@@ -179,7 +179,7 @@ change to the probe or the driver:
   boot_verdict=complete result=legacy:v3d_triangle_pass resets=0
   back_after=215s`
 
-Recorded in `tools/cts/RESULTS.md`, "V3D 7.1: Raspberry Pi 5 on Zephyr": both
+Recorded in `git show 275bb1519:tools/cts/RESULTS.md`, "V3D 7.1: Raspberry Pi 5 on Zephyr": both
 rows PASS, `v3d_triangle: PASS` 0 of 4096 px wrong, build `0c58c457`. With a
 leased console, the agent fills a file from the console and starts the run
 as `BOARD_CONSOLE_LOG=<console file> tools/board.sh pi5 run <zephyr.bin>
@@ -247,7 +247,7 @@ What it answers:
 - Our 7.1 compiler's pass-through VS, CS and FS run on the hardware and
   give the same pixels as Mesa's.
 
-Recorded in `tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
+Recorded in `git show 275bb1519:tools/cts/RESULTS.md`, section "V3D 7.1: Raspberry Pi 5 on
 Zephyr", as the rows "M5: the first triangle, Mesa's shaders" and "M5: the
 first triangle, our shaders" (commit `dd034db5`); the summary for
 `rpi5_triangle_ours` is in `../rpi5_triangle_ours/README.md`, "On the

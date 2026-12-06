@@ -22,7 +22,7 @@
  * pins (west.yml, af17c0c8) enables &mbox0 and /firmware (rpi_fw), whose ISR
  * drains every reply from MAIL0 while our rpi_mbox.c polls MAIL0 for it, so
  * every call of ours timed out (-116: no framebuffer, no V3D clock raise).
- * The lasting form is rpi_mbox.c on Zephyr's rpi_fw API (tools/cts/RESULTS.md,
+ * The lasting form is rpi_mbox.c on Zephyr's rpi_fw API (RESULTS.md at 275bb1519,
  * Work list); until then Zephyr's side stays off.
  */
 &mbox0 {

@@ -14,7 +14,7 @@
 //! against, not `src/etnaviv`).
 //!
 //! The board's part is model 0x7000, revision 0x6204, product 0x70003
-//! (measured on the board: tools/cts/RESULTS.md "GC7000 identity (rev
+//! (measured on the board: RESULTS.md at 275bb1519 "GC7000 identity (rev
 //! 0x6204, product 0x70003)"; the removed gc_identify sample expected
 //! model 0x7000 revision 0x6204). Two database entries match those ids,
 //! both named `gc7000ULN_v123`:

@@ -79,9 +79,9 @@ leaves the public tree. Each is a question for the owner. Counts are at
 1. **`tools/cts/log/**`** (865 tracked files in 38 slice directories plus
    `README.md`). `docs/README.md` ("Removed records") records the 2026-10-16
    removal of the directory's old per-session logs, and files committed
-   there again since `e839242b` (2026-10-27): the slices RESULTS.md rows
-   cite, which its `README.md` defines as the evidence of a `RESULTS.md`
-   row. Part 2 T3/T5 list lab names in files there under "owner decision"
+   there again since `e839242b` (2026-10-27): the slices, which its
+   `README.md` defines as the board results (the `RESULTS.md` rows that cited
+   them were removed in #25294). Part 2 T3/T5 list lab names in files there under "owner decision"
    or "rename and mask with the owner's other log moves". Keep, exclude
    whole, or keep only the slices the public tables cite?
 2. **Farm and lab-description docs.** Part 2 T5 asks, for

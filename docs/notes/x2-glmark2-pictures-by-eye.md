@@ -5,7 +5,7 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0d21ab47`, `bc43ea09`, `a8fdc9f0`, `4ba42a28`, `c5f10ea9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
-**Pointer, 2026-12-02.** The stop record below is history; two of its conclusions are superseded. The owner's rule of 2026-11-27 runs i.MX8MP board work on the Armadillo-X2, recorded rows included, each saying it was measured on the X2, so "Which board this is" (an X2 verdict is never a stage-2 or RESULTS.md row) no longer holds. The slint-launcher container that blocked the jump is handled by `X2_STOP_CONTAINERS=1`, the default of `tools/cts/imx8mp-glmark2-dumps.sh` for the X2. The 33 verdicts live in [`imx8mp-glmark2-pictures-by-eye.md`](imx8mp-glmark2-pictures-by-eye.md), which the X2 now feeds (c1749711 looked at rows 1, 23, 24 and 25 there). No new verdicts are written in this file.
+**Pointer, 2026-12-02.** The stop record below is history; two of its conclusions are superseded. The owner's rule of 2026-11-27 runs i.MX8MP board work on the Armadillo-X2, recorded rows included, each saying it was measured on the X2, so "Which board this is" (an X2 verdict is never a stage-2 row) no longer holds. The slint-launcher container that blocked the jump is handled by `X2_STOP_CONTAINERS=1`, the default of `tools/cts/imx8mp-glmark2-dumps.sh` for the X2. The 33 verdicts live in [`imx8mp-glmark2-pictures-by-eye.md`](imx8mp-glmark2-pictures-by-eye.md), which the X2 now feeds (c1749711 looked at rows 1, 23, 24 and 25 there). No new verdicts are written in this file.
 
 This was to be the X2's contribution to "Pictures by eye" (ROADMAP stage 2
 "Left for the criterion", issue #17): look at the 33 glmark2-es2 scenes at
@@ -26,7 +26,7 @@ environment's.
 The Armadillo-X2 has the same SoC (i.MX8MP) and GPU (GC7000UL) as the Verdin
 iMX8MP, but it is not the stage-2 board; the stage-2 criterion board stays the
 Verdin. A verdict written here is a same-GPU reading, not a row of the
-stage-2 criterion, and never a `tools/cts/RESULTS.md` row (the X2 runs are
+stage-2 criterion (the X2 runs are
 kexec-dev development runs, `docs/notes/x2-glmark2-slow-scenes.md`).
 
 ## Stop, 2026-11-25 (plan #411, item x2-eye-stop)
@@ -128,7 +128,7 @@ with `right`, `wrong` or `seen without a value`, as that note does.
 ### The mipmap row, and why it stayed open
 
 `[texture] texture-filter=mipmap` is the one scene whose i.MX8MP picture is
-known to have changed without being explained. Per `tools/cts/RESULTS.md`
+known to have changed without being explained. Per `8edc2d75a:tools/cts/RESULTS.md`
 (i.MX8MP notes): probe tl `181c18` at `a8fdc9f0` and `4ba42a28` became
 `000000` from `0d21ab47` on (bisected on the board at `c5f10ea9`); the only
 library change recorded for `0d21ab47` is `ds_cache::resolve_depth`, which
@@ -138,7 +138,7 @@ open. `0d21ab47` is not an object in this workspace (`git cat-file -t
 note adds nothing to the record above it. Whether the old picture (a lit
 texture corner at tl) or the new one (black there) is the right one is not
 known: no camera on the Verdin panel, and the X2 look — which could have
-answered it by eye — stopped. See `tools/cts/STATUS.md` and
+answered it by eye — stopped. See `8edc2d75a:tools/cts/STATUS.md` and
 `docs/notes/stage2-bench-gap.md` ("Left"); `dEQP-GLES2 texture.mipmap.*` read
 98 pass, 0 fail, 14 quality warnings at `c5f10ea9`, which does not decide
 the picture either.
@@ -153,8 +153,7 @@ the picture either.
   issue #1196): untouched by this stop, still its skeleton; its dump and
   camera routes are the Verdin's own and remain unfilled.
 - A future X2 look, if it happens, writes its verdicts here (this file is
-  its record sheet) and never into the Verdin note or into
-  `tools/cts/RESULTS.md`.
+  its record sheet) and never into the Verdin note.
 
 ## What unblocks it
 

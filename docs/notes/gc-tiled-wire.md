@@ -1415,8 +1415,7 @@ finding, and a run that ends any other verdict is still a row.
 - The frame is `gc-ts-probe.md:87-108`: the supervisor feeds the self-armed
   WDOG1 and resets the SoC, so a hang is a verdict, never something to wait out.
 - At every stop the board is left as found, `tools/board.sh x2 status` is run
-  once more and quoted, and nothing goes into `tools/cts/RESULTS.md`,
-  `STATUS.md` or `README.md`.
+  once more and quoted, and nothing goes into `README.md`.
 
 ### The rows to fill
 

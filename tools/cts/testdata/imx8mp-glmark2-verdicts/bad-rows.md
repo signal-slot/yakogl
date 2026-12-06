@@ -8,7 +8,7 @@ board sessions fill them in.
 
 The i.MX8MP column of `tools/cts/glmark2-pictures.txt` is a regression baseline
 that nobody has looked at (`docs/notes/stage2-bench-gap.md`, "Pictures by eye";
-`tools/cts/RESULTS.md`, "Common set": 33 pictures match by value, none black,
+`tools/cts/RESULTS.md` at 275bb1519, "Common set": 33 pictures match by value, none black,
 "not looked at by eye"). This note is the record of looking at each of the 33
 scene pictures. It closes the i.MX8MP part of "Pictures by eye" ("Left"), issue
 #1196. The Pi 4 part is `docs/notes/pi4-glmark2-pictures-by-eye.md`; the AM62P

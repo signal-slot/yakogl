@@ -19,7 +19,7 @@
 //! `dlopen`. Nothing under src/ or driver/ changes.
 //!
 //! What is reconstructed, and from where (every size is a number in
-//! tools/cts/RESULTS.md, "Pi 4: the stale-copy fix in glmark2 and gl_test"
+//! RESULTS.md at 275bb1519, "Pi 4: the stale-copy fix in glmark2 and gl_test"
 //! and "Pi 4: the OSAL looks at the job in flight", or a sample's source as
 //! driver/docs/glmark2.md quotes it):
 //!

@@ -27,7 +27,7 @@ back end the right rows for all 44 dEQP shapes of these groups (section 3).
 build that has the fix.
 
 dEQP source: VK-GL-CTS `93bca01` (the revision `tools/cts/README.md` and
-RESULTS.md use), `modules/gles3/functional/es3fVertexArrayTest.cpp` (the
+`9c6dd0c99:tools/cts/RESULTS.md` use), `modules/gles3/functional/es3fVertexArrayTest.cpp` (the
 case lists) and `modules/glshared/glsVertexArrayTests.cpp` (the buffer
 sizes, shaders and draw). Lines drift, so each place is also named by its
 function.

@@ -29,7 +29,8 @@ E2E=$HERE/testdata/mali-deqp-e2e
 FIX=$HERE/testdata/mali-deqp/runner-percase
 RUN=$HERE/mali-deqp-run.sh
 TALLY=$HERE/mali-deqp-tally.py
-EXPECT=30
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 base=${TMPDIR:-$REPO/build}
 mkdir -p "$base"
 tmp=$(mktemp -d "$base/mali-deqp-run-selftest-XXXXXX")
@@ -40,6 +41,7 @@ cleanup() {
 trap cleanup EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -190,8 +192,9 @@ check "the tally and the cover check take the slice with shaders.tsv" \
   bash -c "cd '$tmp/repo' && python3 -I '$TALLY' --tally --no-git '$tmp/slices/sk' && python3 -I '$TALLY' --check-cover --no-git '$SK/mustpass.txt' '$tmp/slices/sk'"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "mali-deqp-run-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "mali-deqp-run-selftest: $failed of $total checks failed" >&2
   tail -12 "$tmp/out.txt" >&2
   tail -5 "$tmp/per.err" >&2
   exit 1

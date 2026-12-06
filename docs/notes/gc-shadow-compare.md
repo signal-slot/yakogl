@@ -202,7 +202,7 @@ Two independent halves; neither needs a per-draw shader key in the TE route.
   cut: use the TE for both, accept that a reference outside [0, 1] against a
   `DEPTH_COMPONENT32F` is clamped by the TE (dEQP's 32f cases keep the
   reference in range, `es3fTextureShadowTests.cpp:275-276,563-564,870-871`), and
-  record the divergence in `RESULTS.md`/the failures doc. The exact route
+  record the divergence in the failures doc. The exact route
   (`has_sample_tex_compare`) needs the per-draw key below and is a second item.
 * If the swizzle item has landed: the identity-swizzle clause for a compare-on
   binding (`gc-texture-swizzle-wrap.md` 5.1) is this item's line to add.

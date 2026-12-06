@@ -11,8 +11,8 @@ handling for 7.1 is not read", also the caveat on the cube row of
 `docs/notes/v3d71-gl-table.md` section 3 — is read here. This note records
 what Mesa's 7.1 code and the 7.1 packet layouts say, a prediction for the
 hardware half, and the exact case a board session must run to answer it.
-Nothing here is a board measurement. The U8 row and its `tools/cts/RESULTS.md`
-row are written by the board item (board71-tex), not by this note.
+Nothing here is a board measurement. The U8 row and the board record are
+written by the board item (board71-tex), not by this note.
 
 Read first: `docs/v3d-noseamless-cube.md` (the 4.2 rule, the emulation and
 its keying), `docs/notes/v3d71-gl-table.md` section 3 (the 7.1 texture
@@ -366,7 +366,7 @@ image with the 7.1 table.**
 - The U8 row of `docs/notes/pre-study-rpi5.md:577` ("Mesa's cube handling
   for 7.1 is not read") is now read, and its "first cube-map case on the
   board" has a name: gl_test 115. This note cites those files but does not
-  edit them; board71-tex records the answer there and in `tools/cts/RESULTS.md`.
+  edit them; board71-tex records the answer there and in its board record.
 - The coverage question is closed at the revision this repository pins.
   Mesa CI states no dEQP-GL cube *failure or skip* on either board while
   running the GLES31/GLES3/GLES2 mustpass suites (section 4), and the 25

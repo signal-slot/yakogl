@@ -166,7 +166,7 @@ const _: () = assert!(crate::backend::GLES_VS_TEX_UNITS <= CAP_COMBINED_TEXTURE_
 const _: () = assert!(CAP_COMBINED_TEXTURE_UNITS <= 256);
 /// GL_MAX_VARYING_VECTORS: what the GPU carries AND this driver programs --
 /// the ES 3.0 caps are min(hardware, implemented), never a promise
-/// (tools/cts/RESULTS.md, "ES 3.0 conformance gaps"). The in-process
+/// (RESULTS.md at 275bb1519, "ES 3.0 conformance gaps"). The in-process
 /// compiler's `gl_MaxVaryingVectors` reads this too, so the query and the
 /// shader constant cannot disagree.
 ///

@@ -179,7 +179,7 @@ int FACADE(on)(uintptr_t fb_phys, uint32_t pitch)
 	 * address zero: 9 MB of boot ROM, CAAM secure RAM, OCRAM_S and the
 	 * M7's TCM, scanned 60 times a second. On the Armadillo-X2 that wedged
 	 * the interconnect within a second of the call: the UART stopped
-	 * mid-line and the watchdog took the board (tools/cts/RESULTS.md,
+	 * mid-line and the watchdog took the board (RESULTS.md at 275bb1519,
 	 * "Armadillo-X2: first gc_slint run").
 	 */
 	if (fb_phys == 0u) {

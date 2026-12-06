@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Draft the Pi 4 dEQP-GLES3 results lines from the session directories.
+"""Draft the Pi 4 dEQP-GLES3 result from the session directories.
 
   pi4-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--commit SHA]
                       [--root R] [--apply R] <session dir>...
@@ -13,15 +13,15 @@ tools/cts/log/<date>-pi4-gles3-<sha8>-rowsAA-BB/ (README.md with a 'commit' line
 <LABEL>.console.txt and <LABEL>.tally.txt per image). Runs check-pi4-gles3-log.py
 (completeness, one commit) and gles3-notpass.py --pi4 (the not-pass rows) as
 subprocesses, reads the per-image totals from the tally files and prints, to stdout,
-four headed blocks: the RESULTS.md entry, the STATUS.md line (Japanese), the ROADMAP
-stage 4 Pi 4 line and the text of the status comment for GitHub issue #2. It edits
-no file. When the completeness check fails the drafts are still printed, marked
+three headed blocks: the result (one paragraph, for the commit message that adds the
+sessions), the ROADMAP stage 4 Pi 4 line and the text of the status comment for
+GitHub issue #2. It edits no file unless --apply is given. When the completeness check fails the drafts are still printed, marked
 PARTIAL, the problems are named and the exit status is 1.
 
-After the drafts a block "anchors" names, for RESULTS.md, STATUS.md and ROADMAP.md of
-the tree R (default: this checkout), the current Pi 4 ES 3.0 text each draft
-replaces, found by matching in the file, with its line number. --apply R rewrites
-exactly those texts in R. It writes nothing and exits 1 when an anchor is missing or
+After the drafts a block "anchors" names, for ROADMAP.md of the tree R (default:
+this checkout), the current Pi 4 ES 3.0 text the draft replaces, found by matching
+in the file, with its line number. --apply R rewrites exactly that text in R. It
+writes nothing and exits 1 when the anchor is missing or
 matches more than once, or when the drafts are PARTIAL.
 
 Mixed-commit tree. Without --mixed-commit all sessions must name one commit (the
@@ -216,18 +216,15 @@ def hms(sec):
     return '%d h %02d min' % (sec // 3600, sec % 3600 // 60) if sec >= 3600 else '%d min %02d s' % (sec // 60, sec % 60)
 
 
-def figures_text(f, ja=False):
-    """The run-time / recovery / hang / reset totals as one sentence (English, or Japanese for STATUS.md)."""
+def figures_text(f):
+    """The run-time / recovery / hang / reset totals as one sentence."""
     if f is None:
-        return '実行時間・復旧・ハングはコンソール記録なし' if ja else 'run times, recoveries and hangs: no console records'
+        return 'run times, recoveries and hangs: no console records'
     named = sorted(set(f['rec_l'] + f['hang_l'] + f['wdog_l'] + f['unf_l']))
-    labs = ' '.join(named) if named else ('なし' if ja else 'none')
+    labs = ' '.join(named) if named else 'none'
     extra = ''
     if f['secs_unknown'] or f['partial_secs']:
-        extra = ('（時間不明 %d・途中 %d）' if ja else ' (%d without a time, %d partial)') % (f['secs_unknown'], f['partial_secs'])
-    if ja:
-        return ('実行時間の合計 %s%s、GPU 復旧 %d、ハング %d、ウォッチドッグ/リセット %d、未完了 %d（該当: %s）' % (
-            hms(f['secs']), extra, f['rec'], f['hang'], f['wdog'], f['unfinished'], labs))
+        extra = ' (%d without a time, %d partial)' % (f['secs_unknown'], f['partial_secs'])
     return ('summed run times %s%s, GPU recoveries %d, hangs %d, watchdog resets %d, unfinished images %d (images with any: %s)' % (
         hms(f['secs']), extra, f['rec'], f['hang'], f['wdog'], f['unfinished'], labs))
 
@@ -245,16 +242,6 @@ def recoveries(dirs):
 
 # (file under the repo root, regex of the current Pi 4 text, what it is). Matched in the file, not by line number.
 ANCHORS = [
-    # RESULTS.md: the entry pi4-results2 wrote ("**Pi 4, whole tree**"), what this tool drafts (same lead, "PARTIAL: "
-    # when incomplete) and the older "first nine images" form; each runs to the next blank line
-    ('tools/cts/RESULTS.md',
-     re.compile(r'^(?:PARTIAL: )?\*\*Pi 4, (?:whole tree|first nine images)\*\*.*?(?=\n\n|\Z)', re.M | re.S),
-     'RESULTS.md Pi 4 ES 3.0 entry'),
-    # STATUS.md: one sentence, from "Pi 4 は" to the full stop followed by "i.MX8MP", white space or the end;
-    # full stops inside its parentheses are followed by more text and do not end it
-    ('tools/cts/STATUS.md',
-     re.compile(r'Pi 4 は(?:全ツリー（|（途中、記録が不完全）|全 \d+ 画像| 91 画像のうち 9 画像だけ)[^\n]*?。(?=i\.MX8MP|\s|$)'),
-     'STATUS.md Pi 4 sentence'),
     # ROADMAP.md: the stage 4 bullet and its indented continuation lines
     ('ROADMAP.md',
      re.compile(r'^- Raspberry Pi 4: (?:the whole tree|9 of its 91 images|(?:PARTIAL: )?\d+ of \d+ images)'
@@ -264,7 +251,7 @@ ANCHORS = [
 
 
 def find_anchors(root, repl):
-    """[(label, path, text, match-or-None, problem-or-None, replacement)] for the three docs under root."""
+    """[(label, path, text, match-or-None, problem-or-None, replacement)] for the docs under root."""
     res = []
     for (rel_path, rx, label), new in zip(ANCHORS, repl):
         try:
@@ -410,22 +397,21 @@ def replaced_txt(mixed):
 
 
 def mixed_texts(mixed):
-    """(on_full, short for STATUS, short for ROADMAP, issue commit line) naming every commit and its labels."""
+    """(on_full, short for ROADMAP, issue commit line) naming every commit and its labels."""
     gs = groups_of(mixed)
     most = max(range(len(gs)), key=lambda i: len(gs[i][1])) if gs else 0
 
-    def part(i, c, labs, ja=False):
+    def part(i, c, labs):
         if i == most and len(gs) > 1:
-            return ('その他の %d ラベル' if ja else 'the other %d labels') % len(labs)
+            return 'the other %d labels' % len(labs)
         if len(gs) == 1:
-            return ('全 %d ラベル' if ja else 'all %d labels') % len(labs)
-        return ('%d ラベル: %s' if ja else '%d labels: %s') % (len(labs), ' '.join(labs) or '-')
+            return 'all %d labels' % len(labs)
+        return '%d labels: %s' % (len(labs), ' '.join(labs) or '-')
     full = ' and '.join('`%s` (%s)' % (c, part(i, c, l)) for i, (c, l) in enumerate(gs))
-    ja = ' と '.join('%s（%s）' % (c[:8], part(i, c, l, True)) for i, (c, l) in enumerate(gs))
     md = ' and '.join('`%s` (%s)' % (c[:8], part(i, c, l)) for i, (c, l) in enumerate(gs))
     line = 'Commits (mixed-commit tree, a later session supersedes an earlier record of the same label): ' + '; '.join(
         '`%s`: %s' % (c, part(i, c, l)) for i, (c, l) in enumerate(gs)) + '.'
-    return full, ja, md, line
+    return full, md, line
 
 
 def report(args, out):
@@ -518,7 +504,7 @@ def report(args, out):
     aborted = [l for l in labels if l in aborted]
     rec = recoveries(dirs)
     rec_txt = 'GPU recoveries: %s' % ('%d' % rec if rec is not None else 'not stated in the READMEs')
-    fig_en, fig_ja = figures_text(figs), figures_text(figs, ja=True)
+    fig_en = figures_text(figs)
     if figs and figs['skipped']:
         fig_en += '; superseded by a re-split and not counted: %s' % ' '.join(figs['skipped'])
     full = sha or 'an unnamed commit'
@@ -527,12 +513,11 @@ def report(args, out):
     partial = '' if ok else 'PARTIAL: '
     five = tuple(n(x) for x in (npass, nfail, nns, nother, nnone))
     ab_txt = ('%d aborted (%s)' % (len(aborted), ' '.join(aborted))) if aborted else 'none aborted'
-    ab_ja = ('%d 画像が途中で止まった（%s）' % (len(aborted), ' '.join(aborted))) if aborted else '途中で止まった画像なし'
     imgs = '%d of %d images' % (img_run, img_all)
 
-    on_full, short_ja, short_md, commit_line = '`%s`' % full, short, '`%s`' % short, 'Commit: `%s`.' % full
+    on_full, short_md, commit_line = '`%s`' % full, '`%s`' % short, 'Commit: `%s`.' % full
     if mixed:
-        on_full, short_ja, short_md, commit_line = mixed_texts(mixed)
+        on_full, short_md, commit_line = mixed_texts(mixed)
     P = lambda s='': print(scrub(s, dirs), file=out)
     P('=== pi4-gles3-report: Pi 4 dEQP-GLES3 drafts (%s) ===' % args.date)
     if not ok:
@@ -540,7 +525,7 @@ def report(args, out):
         for p in problems:
             P('  problem: %s' % p)
     P()
-    P('--- RESULTS.md (ES 3.0 section, replaces the Pi 4 entry "**Pi 4, first nine images**") ---')
+    P('--- result (Pi 4, whole tree; for the commit message) ---')
     results_txt = (
         '%s**Pi 4, whole tree** on %s (origin/main, tryboot, console through the UART bridge in `$BOARD_UART`;\n'
         '`tools/cts/pi4-gles3-tree.txt`, %d images; recipe `docs/es3/board-recipe-pi4.md`), %s: %s run, %s '
@@ -555,14 +540,6 @@ def report(args, out):
     for p in problems:
         results_txt += '\n- PARTIAL, not final: %s.' % p
     P(results_txt)
-    P()
-    P('--- STATUS.md (Japanese, current state only) ---')
-    status_txt = ('Pi 4 は%s全 %d 画像のうち %d 画像を %s（%s）で実行し（全ツリー）、これらの画像の必須 %s 件中 合格 %s / 失敗 %s / 未対応 %s / その他 %s / 結果なし %s、%s、'
-                  '%s（失敗の一覧は docs/es3/pi4-gles3-fails.tsv）。' % (
-                      '（途中、記録が不完全）' if not ok else '', img_all, img_run, short_ja, args.date, n(in_run), *five, ab_ja,
-                      'GPU 復旧 %d' % rec if rec is not None else 'GPU 復旧は README に記載なし'))
-    status_txt += fig_ja + '。'
-    P(status_txt)
     P()
     P('--- ROADMAP.md (stage 4, Raspberry Pi 4 line) ---')
     roadmap_txt = ('- Raspberry Pi 4: %s%s of the dEQP-GLES3 tree at %s (%s): %s mustpass cases, %s Pass / %s Fail / '
@@ -586,7 +563,7 @@ def report(args, out):
     left.append('triage of the not-pass groups into issues (`docs/es3/pi4-gles3-fails.tsv`)')
     P('- Remains: %s.' % '; '.join(left))
 
-    repl = [results_txt, status_txt, roadmap_txt]
+    repl = [roadmap_txt]
     root = args.apply or args.root
     anchors = find_anchors(root, repl)
     P()
@@ -760,13 +737,9 @@ def self_test():
         s2 = session('s2-rows2-2', ['C1'], con)
 
         docs = os.path.join(td, 'docs')
-        os.makedirs(os.path.join(docs, 'tools', 'cts'))
-        pi4_results = '**Pi 4, first nine images** on `925dbca9` (old\ntext): 9 of 91 images.'
-        pi4_status = 'Pi 4 は 91 画像のうち 9 画像だけ（925dbca9）で、4,917 件中 3,943 合格（失敗の一覧は x）。'
+        os.makedirs(docs)
         pi4_road = '- Raspberry Pi 4: 9 of its 91 images at `925dbca9`: 4,917\n  cases.\n  more.\n- i.MX8MP: next'
         files = {
-            'tools/cts/RESULTS.md': 'head\n\n%s\n\n**next entry**\n' % pi4_results,
-            'tools/cts/STATUS.md': 'x ES 3.0。 %s 残り。\n' % pi4_status,
             'ROADMAP.md': '## stage 4\n%s\n' % pi4_road,
         }
 
@@ -780,19 +753,18 @@ def self_test():
         expect('complete record: exit 0', rc == 0, out)
         expect('totals: 6 mustpass, 2 pass / 2 fail / 1 NotSupported / 1 other / 0 without',
                'mustpass 6' in out and '2 Pass / 2 Fail / 1 NotSupported / 1 other / 0 without a result' in out, out)
-        expect('commit, images run, recoveries and the four blocks named',
+        expect('commit, images run, recoveries and the three blocks named',
                sha in out and '3 of 3 images' in out and 'GPU recoveries: 2' in out and 'PARTIAL' not in out
-               and all(h in out for h in ('--- RESULTS.md', '--- STATUS.md', '--- ROADMAP.md', '--- GitHub issue #2', '--- anchors')), out)
-        expect('anchors found with their line numbers',
-               'RESULTS.md Pi 4 ES 3.0 entry: tools/cts/RESULTS.md line 3' in out
-               and 'ROADMAP.md stage 4 Pi 4 bullet: ROADMAP.md line 2' in out, out)
+               and all(h in out for h in ('--- result (', '--- ROADMAP.md', '--- GitHub issue #2', '--- anchors')), out)
+        expect('anchor found with its line number',
+               'ROADMAP.md stage 4 Pi 4 bullet: ROADMAP.md line 2' in out, out)
         figs, prob = console_figures([s1, s2], set())
         expect('scan figures: three images, 135 s, one recovery in A1',
                figs is not None and figs['images'] == 3 and figs['unfinished'] == 0 and figs['hang'] == 0
                and figs['rec'] == 1 and figs['rec_l'] == ['A1'] and figs['secs'] == 135.0
                and figs['secs_unknown'] == 0, repr((figs, prob)))
-        expect('scan figures in the RESULTS, STATUS and issue drafts',
-               out.count('GPU recoveries 1,') >= 2 and '実行時間の合計' in out and 'GPU 復旧 2' in out
+        expect('scan figures in the result and issue drafts',
+               out.count('GPU recoveries 1,') >= 2
                and 'hangs 0, watchdog resets 0, unfinished images 0 (images with any: A1)' in out
                and 'Console scan:' in out, out)
         figs, prob = console_figures([s1, s2], {'A1'})
@@ -821,37 +793,24 @@ def self_test():
 
         rc, out = rep(td, '--apply', docs, s1, s2)
         new = {p: open(os.path.join(docs, p), encoding='utf-8').read() for p in files}
-        expect('--apply: exit 0, one replacement in each of the three docs',
+        expect('--apply: exit 0, one replacement in ROADMAP.md',
                rc == 0 and all('925dbca9' not in t for t in new.values())
-               and new['tools/cts/RESULTS.md'].count('**Pi 4, whole tree**') == 1
-               and new['tools/cts/RESULTS.md'].endswith('\n\n**next entry**\n')
-               and new['tools/cts/STATUS.md'].count('Pi 4 は全 3 画像のうち 3 画像') == 1
-               and new['tools/cts/STATUS.md'].endswith('。 残り。\n')
                and new['ROADMAP.md'].count('- Raspberry Pi 4: 3 of 3 images') == 1
                and new['ROADMAP.md'].endswith('(#2).\n- i.MX8MP: next\n'), out + repr(new))
 
         # the current form (pi4-results2): anchors found once, --apply replaces, a second --apply changes nothing
         cur = {
-            'tools/cts/RESULTS.md': 'head\n\n**Pi 4, whole tree** on `b1b5b845` (x;\n`tools/cts/pi4-gles3-tree.txt`, 114 rows),\n'
-                                    '2026-11-23: 114 of 114 images run. Records:\n`a/`\n(S32c re-split).\n\n**next entry**\n',
-            'tools/cts/STATUS.md': 'ES 3.0。Pi 4 は全ツリー（114 行）を b1b5b845（2026-11-23）で実行し、結果なし 1,979（止まった 9 画像。再実行が残る。'
-                                   '失敗の一覧は docs/es3/pi4-gles3-fails.tsv）。i.MX8MP はまだボードで走らせていない。\n',
             'ROADMAP.md': '## stage 4\n- Raspberry Pi 4: the whole tree (114 rows, the 91 images re-split where dEQP\n'
                           '  aborted) at `b1b5b845` (2026-11-23): 42,810 cases\n  (#1261).\n- i.MX8MP: next\n',
         }
         write_docs(cur)
         rc, out = rep(td, s1, s2)
-        expect('current-form anchors: each found once',
-               rc == 0 and 'RESULTS.md Pi 4 ES 3.0 entry: tools/cts/RESULTS.md line 3' in out
-               and 'STATUS.md Pi 4 sentence: tools/cts/STATUS.md line 1' in out
-               and 'ROADMAP.md stage 4 Pi 4 bullet: ROADMAP.md line 2' in out, out)
+        expect('current-form anchor: found once',
+               rc == 0 and 'ROADMAP.md stage 4 Pi 4 bullet: ROADMAP.md line 2' in out, out)
         rc, out = rep(td, '--apply', docs, s1, s2)
         once = {p: open(os.path.join(docs, p), encoding='utf-8').read() for p in cur}
-        expect('current-form --apply replaces exactly the three entries',
+        expect('current-form --apply replaces exactly the ROADMAP.md entry',
                rc == 0 and all('b1b5b845' not in t for t in once.values())
-               and once['tools/cts/RESULTS.md'].endswith('\n\n**next entry**\n')
-               and once['tools/cts/STATUS.md'].startswith('ES 3.0。Pi 4 は全 3 画像のうち 3 画像')
-               and once['tools/cts/STATUS.md'].endswith('。i.MX8MP はまだボードで走らせていない。\n')
                and once['ROADMAP.md'].endswith('(#2).\n- i.MX8MP: next\n'), out + repr(once))
         rc, out = rep(td, '--apply', docs, s1, s2)
         twice = {p: open(os.path.join(docs, p), encoding='utf-8').read() for p in cur}
@@ -908,8 +867,8 @@ def self_test():
                sha in out and sha_b in out and '2 labels: A1 B1' in out and 'the other 3 labels' in out, out)
         expect('mixed: superseded records listed',
                'C1 (aaaaaaaa -> bbbbbbbb)' in out and 'D1b (bbbbbbbb)' in out and 'D1 (re-split)' in out, out)
-        expect('mixed: STATUS draft in Japanese names both commits',
-               'aaaaaaaa（2 ラベル: A1 B1） と bbbbbbbb（その他の 3 ラベル）' in out, out)
+        expect('mixed: the ROADMAP draft names both commits',
+               '`aaaaaaaa` (2 labels: A1 B1) and `bbbbbbbb` (the other 3 labels)' in out, out)
         expect('mixed: no absolute path in the output', td not in out and '/home/' not in out, out)
         rc, out = rep(td, *(mx + [old, r2, r1]))
         expect('mixed: the order of the arguments decides: round 1 last leaves D1b aborted, PARTIAL, exit 1',

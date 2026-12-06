@@ -11,7 +11,7 @@ Verdin) and now also drives the Vivante GC7000UL (i.MX 8M Plus) and the Broadcom
 NanoPC-T6), is in progress: on Zephyr it passes the regression set of `gl_test`
 off-screen as a development result, and the whole dEQP-GLES2 tree has run, with
 failures left, both on Zephyr and on the board's own Linux (`src/mali/`,
-`driver/docs/nanopc-t6-mali.md`; `tools/cts/RESULTS.md`, "Mali"); its shaders
+`driver/docs/nanopc-t6-mali.md`; the records under `tools/cts/log/`); its shaders
 come from our own Valhall compiler in `src/shaderc/online/mali/`. The V3D 7.1 of the
 Raspberry Pi 5 (BCM2712) is being added beside the V3D 4.2, not as a fifth
 exactly-one `gpu-*` feature but as the cargo feature `gpu-v3d71`, which implies
@@ -37,15 +37,15 @@ sections below describe the PowerVR first, as it was built.
   Targets, in priority order: **Zephyr** (primary), **bare-metal**, then other OSes
   (**Linux**). One `.a` of portable core + one small OSAL `.o` (C) per platform.
 - **dEQP-GLES2.** Zero dEQP-GLES2 failures on the three boards was the first goal
-  (`ROADMAP.md`, stage 1). The current state, with the numbers, is README.md's
-  "Status" section and `tools/cts/RESULTS.md`; the per-case detail is
-  `docs/es2-cts-failures.md`.
+  (`ROADMAP.md`, stage 1). The current state, with the numbers, is in the
+  board records (`tools/cts/log/`, README.md "Status" says how to read them);
+  the per-case detail is `docs/es2-cts-failures.md`.
 - **GLES3.** ES 3.0 is work in progress (`ROADMAP.md`, stage 4): it is not a claim
   of the library yet. The API dispatch, state object model, and backend are
   structured so GLES3 needs no reworking of the core, and its entry points are
   provided (`include/GLES3/`, `src/gl/es3.rs` and the files beside it); what runs on
-  the host and on each board, and what fails, is `tools/cts/RESULTS.md` ("ES 3.0")
-  and `docs/es3-cts-failures.md`. The cargo crate reports ES 3.0 unless the
+  the host and on each board, and what fails, is in the board records
+  (`tools/cts/log/`) and `docs/es3-cts-failures.md`. The cargo crate reports ES 3.0 unless the
   `report-es2` feature is on; the CMake and Zephyr builds default to ES 2.0
   (`YAKOGL_REPORT_ES2` ON / `y`), as the dEQP-GLES2 runs need and as a product
   image keeps.
@@ -223,8 +223,8 @@ yakogl/
                                 (`precompiled-shaders`)
   tools/vivante/                the GC7000's offline shader tool and table generator, and
                                 the command-stream diff against Mesa's
-  tools/cts/                    the dEQP harness: case lists, image scripts, the newest
-                                board results (RESULTS.md, STATUS.md)
+  tools/cts/                    the dEQP harness: case lists, image scripts; the board
+                                results, one slice per run (log/)
   src/abi_layout.rs  src/abi_layout_check.c     generated layout pins (yakogl-tools abi-layout)
   tools/hostharness/            host differential harness (compare.sh, run.sh)
   tests/                        host tests (cargo test --no-default-features --features host-test,gpu-powervr)
@@ -333,5 +333,5 @@ On silicon the library runs on the AM62P, the i.MX8MP and the Pi 4, built as a Z
 module: gl_test, dEQP-GLES2, glmark2 and the Slint example (`examples/slint/`); the
 NanoPC-T6 on Zephyr runs gl_test, dEQP-GLES2, two glmark2 scenes and Slint as
 development results, and the Pi 5 and the STM32MP257F-DK run bring-up probes
-(results in `tools/cts/RESULTS.md`). The open items are the GitHub issues of
+(results in their records, `tools/cts/log/`). The open items are the GitHub issues of
 signal-slot/yakogl.

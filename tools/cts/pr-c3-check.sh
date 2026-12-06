@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-#   tools/cts/pr-c3-check.sh [LOGDIR [RESULTS]]
+#   tools/cts/pr-c3-check.sh [LOGDIR]
 #
 # Mechanical check of acceptance c3 of the partial-render plan (issue #3):
 # the AM62P regression set (gl_test default list, glmark2 common set) is
 # unchanged with CONFIG_YAKOGL_DRV_GPU_PVR_PARTIAL_RENDER on and off.
-# LOGDIR defaults to tools/cts/log, RESULTS to tools/cts/RESULTS.md.
+# LOGDIR defaults to tools/cts/log.
 #
 # A record is a directory LOGDIR/<date>-pr-regress/ holding the four serial
 # logs of the two legs:  gltest-off.log gltest-on.log glmark2-off.log
@@ -18,22 +18,17 @@
 #       same glmark2 scenes complete (a score differing in value is no
 #       difference; a scene present, absent or "Set up failed" in one leg is);
 #   (c) fails when the knob-on leg shows more GPU recoveries, HWR count, reset
-#       lines or 'render: stopped' lines than the knob-off leg of the pair;
-#   (d) fails unless the AM62P gl_test row and the AM62P glmark2 row of RESULTS
-#       (table lines starting '| AM62P' that mention gl_test / glmark2) cite
-#       that directory by name.
+#       lines or 'render: stopped' lines than the knob-off leg of the pair.
 # Prints one line, 'pr-c3-check: OK <dir>' (exit 0) or 'pr-c3-check: FAIL
 # <reason>' (exit 1). With no record at all: 'pr-c3-check: FAIL no pr-regress
-# records'. Exit 2: LOGDIR, RESULTS or pr-regress-compare.py missing.
+# records'. Exit 2: LOGDIR or pr-regress-compare.py missing.
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 LOGDIR=${1:-$HERE/log}
-RESULTS=${2:-$HERE/RESULTS.md}
 TOOL=$HERE/pr-regress-compare.py
 
 [ -d "$LOGDIR" ] || { echo "pr-c3-check: missing $LOGDIR" >&2; exit 2; }
-[ -f "$RESULTS" ] || { echo "pr-c3-check: missing $RESULTS" >&2; exit 2; }
 [ -f "$TOOL" ] || { echo "pr-c3-check: missing $TOOL" >&2; exit 2; }
 
 fail() { echo "pr-c3-check: FAIL $*"; exit 1; }
@@ -94,12 +89,6 @@ for k in gltest glmark2; do
     if [ "$son" -gt "$soff" ]; then
         fail "$dir: the knob-on $k leg shows $son 'render: stopped' lines, the knob-off leg $soff"
     fi
-done
-
-# (d) RESULTS rows cite the directory
-for k in gl_test glmark2; do
-    grep -E '^\|[[:space:]]*AM62P' "$RESULTS" | grep -F "$k" | grep -Fq "$dir/" ||
-        fail "$dir: no AM62P $k row of $(basename "$RESULTS") cites tools/cts/log/$dir/"
 done
 
 echo "pr-c3-check: OK $dir"
