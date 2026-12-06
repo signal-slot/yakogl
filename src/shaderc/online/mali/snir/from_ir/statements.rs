@@ -531,7 +531,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let (base, precision) = if int_bool::is_konst(m, rhs) {
             (base, 0)
-        } else if base == BaseType::Float && self.lowerable_rvalue(rhs) {
+        } else if base == BaseType::Float && (self.lowerable_rvalue(rhs) || mediump_var(m, rhs)) {
             (BaseType::Float16, GlslPrecision::Medium as u8)
         } else {
             (base, GlslPrecision::High as u8)

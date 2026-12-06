@@ -92,15 +92,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// lower_precision.cpp:225-280): a lowered tree, or a read of a
     /// mediump or lowp variable (`visit(ir_dereference_variable)`,
     /// :345-355), which the table records High when it is a 16-bit
-    /// local's bare read (`handle_rvalue` leaves it, :835-843): a 16-bit
-    /// local, or any float variable declared mediump or lowp
-    /// (statements.rs [`statements::mediump_var`]).
+    /// local's bare read (`handle_rvalue` leaves it, :835-843). This is
+    /// whether a 32-bit right-hand side goes through a 16-bit temporary
+    /// ([`Tx::init_tmp`]); a temporary's declared word also takes a read
+    /// of a variable stored at 16 bits already (statements.rs
+    /// `assignment_tmp`).
     pub(super) fn lowerable_rvalue(&self, v: ValueId) -> bool {
         let m = self.m;
         let low = |w: GlslPrecision| matches!(w, GlslPrecision::Medium | GlslPrecision::Low);
-        if statements::mediump_var(m, v) {
-            return true;
-        }
         match m.def(v) {
             Some(&Op::LoadLocal { local, index: None, .. }) if self.local_bits(local) == 16 => true,
             /* an input declared mediump or lowp, at 32 bits (an input is
