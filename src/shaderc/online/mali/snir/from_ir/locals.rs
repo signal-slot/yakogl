@@ -30,6 +30,10 @@
 //!   that is a matrix expression flattened before
 //!   ([`Tx::flatten`]). A product of two matrices is `do_mul_mat_mat`
 //!   (:136-165).
+//! - `v[k]` of a variable's read (the front end's [`Origin::Element`]) is
+//!   GLSL's `vector_extract`, the `ilt`/`bcsel` tree glsl_to_nir makes of
+//!   an index read from its `const_temp` ([`Tx::vector_extract`]); `v.x`
+//!   is a swizzle.
 //! - A matrix times a vector stays matrix.rs's; its vector may be a
 //!   grafted local whose right-hand side is a variable's read
 //!   ([`grafted_vector`]), and its matrix product's vector another
@@ -37,9 +41,6 @@
 //!
 //! What the IR does not say is refused by name, never guessed:
 //!
-//! - A column read in one lane (`m[j][k]` is GLSL's `vector_extract`,
-//!   glsl_to_nir's `ilt`/`bcsel` tree, where `m[j].x` is a swizzle; the IR
-//!   has the same read for both).
 //! - A constructor, a constant, a product whose operands are not two
 //!   matrix variables, an operand that is neither a matrix variable's
 //!   column, nor a matrix expression, nor a scalar variable, nor a
@@ -376,7 +377,11 @@ fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr
                     &Op::LoadUniform { comps: 1, .. }
                     | &Op::LoadInput { comps: 1, .. }
                     | &Op::LoadLocal { index: None, comps: 1, .. },
-                ) if one && column_load(m, s0.val).is_none() && uses.get(s0.val.0 as usize) == Some(&(n as u16)) => {
+                ) if one
+                    && column_load(m, s0.val).is_none()
+                    && m.origin_of(s0.val) != Some(Origin::Element)
+                    && uses.get(s0.val.0 as usize) == Some(&(n as u16)) =>
+                {
                     Operand::Scalar(s0.val)
                 }
                 _ => {
@@ -508,8 +513,7 @@ pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Res
     }
     /* each matrix local: read (GLSL's dead code removes a local never
      * read, opt_dead_code.cpp:167), not grafted (a local written once and
-     * read once, opt_tree_grafting.cpp:389-395), its columns read whole or
-     * in two lanes or more */
+     * read once, opt_tree_grafting.cpp:389-395) */
     for l in 0..m.locals.len() {
         let Some(x) = matrix_local(m, l) else { continue };
         if x.col != 0 {
@@ -535,33 +539,17 @@ pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Res
             return Err(shape("a matrix local written once and read once (GLSL grafts it, not built)"));
         }
     }
-    for (i, op) in m.instrs.iter().enumerate() {
-        let v = ValueId(i as u32);
-        if !matches!(op, Op::LoadLocal { .. } | Op::LoadInput { .. }) || chain[i] != Chain::No {
-            continue;
-        }
-        if column_load(m, v).is_none() {
-            continue;
-        }
-        let rows = width(m, v);
-        if lanes_read(m, v, rows) < 2 {
-            return Err(shape(
-                "a matrix column read in one lane (m[j][k] is GLSL's vector_extract, m[j].x a swizzle: the IR does \
-                 not tell them apart)",
-            ));
-        }
-    }
     Ok(())
 }
 
-/// How many lanes of the value `v` (of `rows` lanes) its readers read, the
-/// most of any reader.
-fn lanes_read(m: &Module<'_>, v: ValueId, rows: u8) -> u32 {
-    let mut most = 0;
+/// The lanes of the value `v` its readers read, as a mask over the
+/// lanes each reader takes (a store's written lanes, an operation's
+/// width).
+fn lanes_read(m: &Module<'_>, v: ValueId) -> u8 {
+    let mut seen = 0u8;
     for (i, op) in m.instrs.iter().enumerate() {
         let w = match *op {
             Op::StoreLocal { write_mask, .. } => write_mask,
-            Op::StoreOutput { .. } => 0xf,
             Op::Alu(a, _) => {
                 let n = match a {
                     AluOp::Fdot2 => 2,
@@ -575,17 +563,15 @@ fn lanes_read(m: &Module<'_>, v: ValueId, rows: u8) -> u32 {
         };
         op.for_each_src(|s| {
             if s.val == v {
-                let mut seen = 0u8;
                 for c in 0..4 {
                     if w >> c & 1 != 0 {
                         seen |= 1 << (s.swizzle[c] & 3);
                     }
                 }
-                most = most.max((seen & ((1u16 << rows) - 1) as u8).count_ones());
             }
         });
     }
-    most
+    seen
 }
 
 /// The left-hand side of the assignment whose column stores start at
@@ -682,6 +668,44 @@ pub(super) fn grafted_vector(m: &Module<'_>, chain: &[Chain], v: ValueId) -> Res
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
+    /// `v[k]` of the read `v` (an [`Origin::Element`] read, made as `x`):
+    /// GLSL's `vector_extract` of the vector and the index, an
+    /// `ir_constant` read through its `const_temp`, evaluated in that
+    /// order (glsl_to_nir.cpp:2561-2562), which `nir_vector_extract`
+    /// builds of an index that is no constant to it: a `mov` of each lane,
+    /// then `nir_select_from_ssa_def_array`'s tree of `ilt` and `bcsel`
+    /// (nir_builder.h:947-984), `nir_bcsel`'s arguments made last to
+    /// first as GCC evaluates them. The readers read lane 0 of it.
+    pub(super) fn vector_extract(&mut self, v: ValueId, x: Val) -> Result<Val, PassError> {
+        let seen = lanes_read(self.m, v);
+        if seen.count_ones() != 1 {
+            return Err(shape("a vector read at an index whose readers read other lanes too"));
+        }
+        let k = x.swz[seen.trailing_zeros() as usize];
+        let index = self.index(u32::from(k))?;
+        let comps = self.b.sh.def(x.def).comps;
+        let mut lanes = [DefId::NONE; 4];
+        for (c, l) in lanes.iter_mut().enumerate().take(usize::from(comps)) {
+            *l = self.swizzle(AluSrc::swz(x.def, &[c as u8]), 1)?;
+        }
+        let def = self.select(&lanes[..usize::from(comps)], index, 0)?;
+        Ok(Val { def, swz: [0; 4] })
+    }
+
+    /// `_nir_select_from_array_helper` (nir_builder.h:947-959) of
+    /// `arr[start..]`.
+    fn select(&mut self, arr: &[DefId], index: DefId, start: usize) -> Result<DefId, PassError> {
+        if arr.len() == 1 {
+            return Ok(arr[0]);
+        }
+        let mid = arr.len() / 2;
+        let hi = self.select(&arr[mid..], index, start + mid)?;
+        let lo = self.select(&arr[..mid], index, start)?;
+        let c = self.b.load_const(32, &[(start + mid) as u64])?;
+        let lt = self.b.alu_comps(NirOp::Ilt, 1, &[index.into(), c.into()])?;
+        Ok(self.b.alu_comps(NirOp::Bcsel, 1, &[lt.into(), lo.into(), hi.into()])?)
+    }
+
     /// The function temporary of the matrix local whose column 0 is local
     /// `base` (the declaration's name and precision).
     pub(super) fn matrix_local_var(&mut self, x: MatLocal) -> Result<VarId, PassError> {

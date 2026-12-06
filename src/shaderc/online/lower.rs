@@ -4149,6 +4149,13 @@ impl<'a> Lower<'_, 'a> {
                 return Err(self.err("[]", "vector component out of range"));
             }
             let v = self.value(base, w, out)?;
+            /* GLSL's vector_extract, not a swizzle ([`ir::Origin::Element`]) */
+            if matches!(
+                self.instrs.as_slice().get(v.val.0 as usize),
+                Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { .. })
+            ) {
+                self.set_origin(v.val, ir::Origin::Element);
+            }
             return Ok(Src { val: v.val, swizzle: [v.swizzle[i as usize]; 4] });
         }
         /* `m[j]`: indexing a matrix gives a column, which the value form
@@ -17110,15 +17117,19 @@ mod origin_tests {
     }
 
     /// Each origin of an operation but `Plain` and a built-in's `Step`, as
-    /// (value, origin), in value order (a store's `Init` and `Column` are
-    /// no operation's: [`initializers`]).
+    /// (value, origin), in value order (a store's `Init` and `Column` and
+    /// a read's `Element` are no operation's: [`initializers`]).
     fn marked(m: &ir::Module<'_>) -> Vec<(u32, ir::Origin)> {
         (0..m.instrs.len() as u32)
             .filter_map(|i| Some((i, m.origin_of(ValueId(i))?)))
             .filter(|(_, o)| {
                 !matches!(
                     *o,
-                    ir::Origin::Plain | ir::Origin::Step | ir::Origin::Init { .. } | ir::Origin::Column { .. }
+                    ir::Origin::Plain
+                        | ir::Origin::Step
+                        | ir::Origin::Init { .. }
+                        | ir::Origin::Column { .. }
+                        | ir::Origin::Element
                 )
             })
             .collect()
