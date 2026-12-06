@@ -16,8 +16,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let deref = self.lhs(var)?;
         let full = (1u8 << comps) - 1;
         let (def, swz) = self.lanes(src, comps, mask)?;
+        let want = self.var_bits(var);
         let value = if mask == full {
-            self.rhs(src.val, def, &swz[..comps as usize])?
+            let rhs = self.rhs(src.val, def, &swz[..comps as usize])?;
+            self.convert_rhs(rhs, want)?
         } else {
             /* the packed right-hand side: the IR's lanes for the written
              * lanes, in order */
@@ -56,6 +58,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 rhs = self.swizzle(AluSrc::swz(wide, &written[..n]), n as u8)?;
             }
+            /* the conversion of the whole right-hand side (precision.rs) */
+            rhs = self.convert_rhs(rhs, want)?;
             self.swizzle(AluSrc::swz(rhs, &spread[..comps as usize]), comps)?
         };
         self.store_deref(deref, value, comps, mask)?;
