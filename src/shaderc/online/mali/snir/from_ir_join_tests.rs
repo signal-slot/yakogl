@@ -84,6 +84,88 @@ impl main {
 }
 ",
     },
+    /* a fragment shader's int local has the default word in force, mediump (ast_to_hir.cpp:2764-2800), at 32 bits */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; uniform vec4 u; void main() { float acc = u.y; for (int i = 0; i < 2; i++) { acc = acc + u.x; } gl_FragColor = vec4(acc); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump int i
+    decl_var  INTERP_MODE_NONE none mediump float16_t acc
+    decl_var  INTERP_MODE_NONE none mediump float16_t assignment_tmp
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#0
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none int const_temp#1
+    decl_var  INTERP_MODE_NONE none int const_temp#2
+    block b0:   // preds:
+    32     %0 = deref_var &i (function_temp mediump int)
+    32     %1 = load_const (0x00000000)
+                @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp (function_temp int)
+    32     %3 = load_const (0x00000000)
+                @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp int)
+    32     %5 = load_const (0x00000002)
+                @store_deref (%4, %5 (0x2)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#2 (function_temp int)
+    32     %7 = load_const (0x00000001)
+                @store_deref (%6, %7 (0x1)) (wrmask=x, access=none)
+    32     %8 = deref_var &acc (function_temp mediump float16_t)
+    32     %9 = deref_var &u (uniform mediump f16vec4)
+    16x4  %10 = @load_deref (%9) (access=none)
+    16    %11 = mov %10.y
+                @store_deref (%8, %11) (wrmask=x, access=none)
+    32    %12 = deref_var &i (function_temp mediump int)
+    32    %13 = deref_var &const_temp (function_temp int)
+    32    %14 = @load_deref (%13) (access=none)
+                @store_deref (%12, %14) (wrmask=x, access=none)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32    %15 = deref_var &i (function_temp mediump int)
+        32    %16 = @load_deref (%15) (access=none)
+        32    %17 = deref_var &const_temp#1 (function_temp int)
+        32    %18 = @load_deref (%17) (access=none)
+        1     %19 = ilt %16, %18
+        1     %20 = inot %19
+                    // succs: b2 b3
+        if %20 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %21 = deref_var &acc (function_temp mediump float16_t)
+        32    %22 = deref_var &acc (function_temp mediump float16_t)
+        16    %23 = @load_deref (%22) (access=none)
+        32    %24 = deref_var &u (uniform mediump f16vec4)
+        16x4  %25 = @load_deref (%24) (access=none)
+        16    %26 = mov %25.x
+        16    %27 = fadd %23, %26
+                    @store_deref (%21, %27) (wrmask=x, access=none)
+        32    %28 = deref_var &i (function_temp mediump int)
+        32    %29 = deref_var &i (function_temp mediump int)
+        32    %30 = @load_deref (%29) (access=none)
+        32    %31 = deref_var &const_temp#2 (function_temp int)
+        32    %32 = @load_deref (%31) (access=none)
+        32    %33 = iadd %30, %32
+                    @store_deref (%28, %33) (wrmask=x, access=none)
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    32    %34 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %35 = deref_var &acc (function_temp mediump float16_t)
+    16    %36 = @load_deref (%35) (access=none)
+    16x4  %37 = mov %36.xxxx
+    32x4  %38 = f2f32 %37
+                @store_deref (%34, %38) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.

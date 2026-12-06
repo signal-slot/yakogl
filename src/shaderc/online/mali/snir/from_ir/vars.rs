@@ -7,6 +7,7 @@
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::*;
+use crate::shaderc::online::ir::GlslPrecision as Word;
 
 /// Where a uniform dword is: element, column and lane of its declaration.
 #[derive(Clone, Copy, Debug)]
@@ -376,7 +377,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * has no precision, a compiler temporary's the one its
                  * assignments give it (precision.rs) */
                 let base = super::int_bool::local_base(d.ty.scalar);
-                let precision = if base == BaseType::Bool { self.bool_temp_word(l) } else { HIGHP };
+                let precision = match base {
+                    BaseType::Bool => self.bool_temp_word(l),
+                    /* a declared int's word, the default in force where
+                     * none is written (mediump in a fragment shader,
+                     * ast_to_hir.cpp:2764-2800); stored at 32 bits all the
+                     * same (no int16 lowering for this screen) */
+                    _ if !d.name.is_empty() => {
+                        match self.m.local_word_of(crate::shaderc::online::ir::LocalId(l as u32)) {
+                            Some(w @ (Word::High | Word::Medium | Word::Low)) => w as u8,
+                            _ => HIGHP,
+                        }
+                    }
+                    _ => HIGHP,
+                };
                 let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, precision, -1, name)?;
                 self.b.sh.var_mut(var).ty.base = base;
                 self.locals[l] = var;
