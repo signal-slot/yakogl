@@ -5754,6 +5754,7 @@ impl<'a> Lower<'_, 'a> {
             (UnOp::PreDec | UnOp::PostDec, ir::ScalarType::I32 | ir::ScalarType::U32) => {
                 let neg = self.alu_l(ir::AluOp::Ineg, [one, one, one], l.comps, out)?;
                 let v = self.alu_l(ir::AluOp::Iadd, [Src::id(old), neg, neg], l.comps, out)?;
+                self.set_origin(v.val, ir::Origin::IncDec);
                 return self.store_local(l, v, out);
             }
             _ => return Err(self.err(op.text(), "this expression statement is not lowered yet")),
