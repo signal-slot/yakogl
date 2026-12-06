@@ -5365,6 +5365,17 @@ impl<'a> Lower<'_, 'a> {
         Ok(())
     }
 
+    /// `v` is the value of a value parameter of a call being inlined
+    /// ([`ir::CallParam::Value`]), whose reads [`Lower::record_read`]
+    /// records.
+    fn param_value(&self, v: ValueId) -> bool {
+        self.open_calls.as_slice().iter().any(|&k| {
+            self.user_calls.as_slice().get(k as usize).is_some_and(|c| {
+                c.params.iter().any(|p| matches!(*p, ir::CallParam::Value { src, .. } if src.val == v))
+            })
+        })
+    }
+
     /// The parameters of the call `k`'s record ([`ir::UserCall::params`])
     /// from its bindings: what [`Lower::inline`] made of each, the body's
     /// first value after them.
@@ -9906,10 +9917,16 @@ impl<'a> Lower<'_, 'a> {
     /// different inner swizzles make its inner swizzle unknown). A
     /// constant is not recorded, but for a `Chain`: the reader makes each
     /// read of one as wide as the read, which tells the other forms apart
-    /// already.
+    /// already. Nor for the argument of a function's value parameter,
+    /// which the body reads in the parameter's place
+    /// ([`Lower::param_value`]): Mesa reads a variable there, whose read
+    /// in one lane into several is in the form the source wrote.
     fn set_splat(&mut self, v: ValueId, k: ir::Splat) {
         let chain = |x: ir::Splat| matches!(x, ir::Splat::Chain { .. });
-        if !chain(k) && matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_))) {
+        if !chain(k)
+            && matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_)))
+            && !self.param_value(v)
+        {
             return;
         }
         /* two forms other than a chain: one, or `Mixed` */

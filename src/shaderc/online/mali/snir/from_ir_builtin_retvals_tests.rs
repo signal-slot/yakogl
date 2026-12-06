@@ -211,6 +211,72 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* dEQP's isOk with a constant `eps`: the front end's splat table has
+     * the forms of the constant argument's reads (lower.rs `set_splat`),
+     * a scalar operand here (`%11.xxxx`) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; bool isOk (vec4 a, vec4 b, float eps) { return all(lessThanEqual(abs(a-b), (eps*abs(b) + eps))); } varying vec4 out0; uniform vec4 ref_out0; void main() { bool RES = isOk(out0, ref_out0, 0.05); gl_FragColor = vec4(RES, RES, RES, 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32     %1 = load_const (0x3d4ccccd = 0.050000)
+    32     %2 = load_const (0x3f800000 = 1.000000)
+    32     %3 = deref_var &out0 (shader_in mediump vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &ref_out0 (uniform mediump f16vec4)
+    16x4   %6 = @load_deref (%5) (access=none)
+    32x4   %7 = f2f32 %6
+    32     %8 = mov %1 (0x3d4ccccd)
+    1x4    %9 = load_const (true, true, true, true)
+    32    %10 = mov %8
+    16    %11 = f2fmp %10
+    32x4  %12 = mov %7
+    16x4  %13 = f2fmp %12
+    16x4  %14 = fabs %13 // preserve:inf
+    16x4  %15 = fmul %11.xxxx, %14
+    32    %16 = mov %8
+    16    %17 = f2fmp %16
+    16x4  %18 = fadd %15, %17.xxxx
+    32x4  %19 = f2f32 %18
+    16x4  %20 = f2fmp %19
+    32x4  %21 = mov %4
+    16x4  %22 = f2fmp %21
+    32x4  %23 = mov %7
+    16x4  %24 = f2fmp %23
+    16x4  %25 = fsub %22, %24
+    32x4  %26 = f2f32 %25
+    16x4  %27 = f2fmp %26
+    16x4  %28 = fabs %27 // preserve:inf
+    1x4   %29 = fge %20, %28 // preserve:inf
+    1x4   %30 = mov %9 (true, true, true, true)
+    1     %31 = ball_iequal4 %29, %30
+    1     %32 = mov %31
+    1     %33 = mov %32
+    1     %34 = mov %33
+    32    %35 = mov %2 (0x3f800000)
+    32x4  %36 = mov %35.xxxx
+    32x4  %37 = vec4 %0.x, %0.y, %0.z, %36.w
+    1     %38 = mov %34
+    32    %39 = b2f32 %38
+    32x4  %40 = mov %39.xxxx
+    32x4  %41 = vec4 %40.x, %37.y, %37.z, %37.w
+    1     %42 = mov %34
+    32    %43 = b2f32 %42
+    32x4  %44 = mov %43.xxxx
+    32x4  %45 = vec4 %41.x, %44.y, %41.z, %41.w
+    1     %46 = mov %34
+    32    %47 = b2f32 %46
+    32x4  %48 = mov %47.xxxx
+    32x4  %49 = vec4 %45.x, %45.y, %48.z, %45.w
+    32    %50 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %51 = mov %49
+                @store_deref (%50, %51) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.
