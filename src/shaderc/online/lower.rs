@@ -720,6 +720,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.varying_use);
     blk!(m.local_word);
     blk!(m.uniform_word);
+    blk!(m.uniform_rank);
     blk!(m.mesa_prec);
     blk!(m.aggregates);
     blk!(m.user_calls);
@@ -886,6 +887,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         varying_use: moved_slice(m.varying_use, &map),
         local_word: moved_slice(m.local_word, &map),
         uniform_word: moved_slice(m.uniform_word, &map),
+        uniform_rank: moved_slice(m.uniform_rank, &map),
         mesa_prec: moved_slice(m.mesa_prec, &map),
         aggregates,
         nodes: moved_slice(m.nodes, &map),
@@ -1085,6 +1087,19 @@ fn lower_ordered<'a>(
     } else {
         &[]
     };
+    /* each uniform's place in the source, for the Mali shader NIR
+     * ([`ir::Module::uniform_rank`]) */
+    let uniform_rank: &[u16] = if origins {
+        let t = a.alloc_filled(uniforms.len(), 0u16)?;
+        for (r, u) in t.iter_mut().zip(uniforms) {
+            let root = u.name.split(['.', '[']).next().unwrap_or(u.name);
+            let at = l.ast.top.iter().position(|&d| matches!(*l.ast.decl(d), Decl::Var { name, .. } if name == root));
+            *r = at.and_then(|k| u16::try_from(k).ok()).unwrap_or(u16::MAX);
+        }
+        t
+    } else {
+        &[]
+    };
     /* The precision tables are property maps of `instrs` and `locals`
      * (ir.rs `Module::prec`): a slot or an instruction pushed beside
      * `push_local` or `push_sized` would shift every entry after it onto
@@ -1122,6 +1137,7 @@ fn lower_ordered<'a>(
         varying_use,
         local_word: l.local_word.into_slice(),
         uniform_word,
+        uniform_rank,
         mesa_prec: l.mesa_prec.into_slice(),
         aggregates: l.aggregates.into_slice(),
         stage: match stage {
@@ -18157,6 +18173,7 @@ mod origin_tests {
                     let uses: Vec<ir::VaryingUse> = l.module.varying_use.to_vec();
                     let words: Vec<ir::GlslPrecision> = l.module.local_word.to_vec();
                     let uwords: Vec<ir::GlslPrecision> = l.module.uniform_word.to_vec();
+                    let ranks: Vec<u16> = l.module.uniform_rank.to_vec();
                     let mesa: Vec<ir::Prec> = l.module.mesa_prec.to_vec();
                     let aggs = format!("{:?}", l.module.aggregates);
                     let args = l.module.origin_args.len();
@@ -18166,6 +18183,7 @@ mod origin_tests {
                     assert_eq!(l.module.varying_use, &uses[..], "{n}.{ext}: relocate keeps the varyings' use");
                     assert_eq!(l.module.local_word, &words[..], "{n}.{ext}: relocate keeps the locals' words");
                     assert_eq!(l.module.uniform_word, &uwords[..], "{n}.{ext}: relocate keeps the uniforms' words");
+                    assert_eq!(l.module.uniform_rank, &ranks[..], "{n}.{ext}: relocate keeps the uniforms' places");
                     assert_eq!(l.module.mesa_prec, &mesa[..], "{n}.{ext}: relocate keeps Mesa's classes");
                     assert_eq!(format!("{:?}", l.module.aggregates), aggs, "{n}.{ext}: relocate keeps the aggregates");
                     assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
@@ -18176,6 +18194,7 @@ mod origin_tests {
                         varying_use: &[],
                         local_word: &[],
                         uniform_word: &[],
+                        uniform_rank: &[],
                         mesa_prec: &[],
                         aggregates: &[],
                         user_calls: &[],

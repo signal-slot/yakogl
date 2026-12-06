@@ -1399,6 +1399,14 @@ pub struct Module<'a> {
     /// [`Module::origin`] only, empty otherwise; read it through
     /// [`Module::uniform_word_of`].
     pub uniform_word: &'a [GlslPrecision],
+    /// The place of each uniform's declaration in the source, by index
+    /// into [`Module::uniforms`]: the index of its declaration (a struct's
+    /// row, its struct variable's) among the source's top-level
+    /// declarations. The table lists the samplers after the block's
+    /// uniforms; GLSL declares every uniform in the order of the source,
+    /// which the Mali shader NIR builds. Recorded with [`Module::origin`]
+    /// only, empty otherwise; read it through [`Module::uniform_rank_of`].
+    pub uniform_rank: &'a [u16],
     /// The [`Prec`] of each instruction as Mesa's `lower_precision` gives
     /// it, by the same `ValueId` as [`Module::prec`], for the reader that
     /// builds Mesa's own NIR (the Mali shader NIR). It differs from
@@ -1447,9 +1455,20 @@ impl<'a> Module<'a> {
             varying_use: &[],
             local_word: &[],
             uniform_word: &[],
+            uniform_rank: &[],
             mesa_prec: &[],
             aggregates: &[],
         }
+    }
+
+    /// The place of the uniform `u`'s declaration in the source
+    /// ([`Module::uniform_rank`]); `None` when the module has no table in
+    /// step with its uniforms.
+    pub fn uniform_rank_of(&self, u: usize) -> Option<u16> {
+        if self.uniform_rank.len() != self.uniforms.len() {
+            return None;
+        }
+        self.uniform_rank.get(u).copied()
     }
 
     /// The precision qualifier the uniform `u` (an index into

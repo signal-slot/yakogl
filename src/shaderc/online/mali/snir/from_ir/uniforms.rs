@@ -13,10 +13,13 @@
 //!
 //! The front end's table (`ir::Module::uniforms`, reflect.rs `reflect`) has
 //! the block's uniforms in the order of the declarations, the samplers after
-//! them. A row the translation does not make a variable of is not declared:
-//! a struct's member or an array of structs' element (Mesa's variable is the
-//! whole struct), a built-in's, a sampler, a uniform of a type other than
-//! float, int or bool; nor the compatibility built-in uniforms Mesa declares for a
+//! them; `ir::Module::uniform_rank` gives each row its declaration's place
+//! in the source, by which the rows are declared here, the samplers among
+//! the others. A row the translation does not make a variable of is not
+//! declared: a struct's member or an array of structs' element (Mesa's
+//! variable is the whole struct), a built-in's, a sampler other than a
+//! `sampler2D` or a `samplerCube`, a uniform of a type other than float,
+//! int or bool; nor the compatibility built-in uniforms Mesa declares for a
 //! shader with no `#version` (`gl_ModelViewProjectionMatrix` and the
 //! others, builtin_variables.cpp:549, the ES 2 defaults leave
 //! `compat_shader` set, glsl_parser_extras.cpp:96), which the table does
@@ -30,21 +33,39 @@
 //! note's section 7.2).
 
 /* the scope this code had in the one file: the parent's imports and items */
+use super::tex::sampler_dim_of;
 use super::vars::uniform_type;
 use super::*;
 
 impl Tx<'_, '_, '_, '_> {
     /// Each uniform of the module's table that is a float, int or bool
-    /// variable, made in
-    /// the table's order before the body is walked; [`Tx::uniform_var`]
-    /// then finds it made.
+    /// variable, or a `sampler2D` or `samplerCube` (tex.rs), made in the
+    /// order of the source's declarations (`Module::uniform_rank`; the
+    /// table lists the samplers last) before the body is walked;
+    /// [`Tx::uniform_var`] and [`Tx::sampler_var`] then find it made. A
+    /// module with no record of the places declares the block's uniforms
+    /// in the table's order, and tex.rs refuses a look-up beside a read of
+    /// one.
     pub(super) fn declare_uniforms(&mut self) -> Result<(), PassError> {
-        for (u, d) in self.m.uniforms.iter().enumerate() {
-            if d.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK
-                || d.inner > 1
-                || d.name.contains('.')
-                || d.name.starts_with("gl_")
-            {
+        let m = self.m;
+        let ranked = m.uniform_rank.len() == m.uniforms.len();
+        let mut order = AVec::new();
+        for u in 0..m.uniforms.len() {
+            order.push(self.arena, u).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        }
+        if ranked {
+            /* stable: a struct's rows keep the table's order */
+            order.as_mut_slice().sort_by_key(|&u| m.uniform_rank[u]);
+        }
+        for &u in order.as_slice() {
+            let d = m.uniforms[u];
+            if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
+                continue;
+            }
+            if d.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK {
+                if let Some(dim) = sampler_dim_of(d.gl_type).filter(|_| ranked) {
+                    self.sampler_var(u, dim)?;
+                }
                 continue;
             }
             /* a float, an int or a bool one (int_bool.rs), in one order */

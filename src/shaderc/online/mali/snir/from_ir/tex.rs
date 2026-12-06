@@ -45,10 +45,13 @@
 //! form with a level or a bias (builtin_call.rs `texture`) is its
 //! expansion (`Origin::Step`), not made.
 //!
-//! Refused by name: a look-up of a stage that also reads a uniform of the
-//! block (the IR lists the samplers after the block's uniforms, so where
-//! Mesa declares the sampler among them is lost; #25284, item J1), samplers
-//! first looked up in an order other than their declarations', a
+//! The samplers are declared with the other uniforms, in the order of the
+//! source (uniforms.rs, `Module::uniform_rank`: the IR lists the samplers
+//! after the block's uniforms; #25284, item J1).
+//!
+//! Refused by name: without that record, a look-up of a stage that also
+//! reads a uniform of the block and samplers first looked up in an order
+//! other than their declarations'; a
 //! projective coordinate whose GLSL width the IR does not keep (its last
 //! two lanes one lane: `P.xyz` or `P.xyzz`), an argument GLSL folds (a
 //! constant expression other than a literal, ast_function.cpp:60-64), a
@@ -237,13 +240,26 @@ pub(super) fn look_ups<'a>(
         let op = LookUp { r: i as u32, op, dim: sampler_dim(dim), uniform, elem, args, width, proj };
         out.push(arena, op).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     }
-    if block_read && !out.is_empty() {
+    /* the samplers are declared at their places among the uniforms
+     * (uniforms.rs), which only `Module::uniform_rank` keeps */
+    if block_read && !out.is_empty() && m.uniform_rank.len() != m.uniforms.len() {
         return Err(shape(
             "a look-up and a uniform of the block (where Mesa declares the sampler among the uniforms is lost: \
-             the IR lists the samplers last; #25284)",
+             the IR lists the samplers last and the module has no record of their places; #25284)",
         ));
     }
     Ok(())
+}
+
+/// The dimension of a sampler uniform of GL type `gl_type` that the
+/// translation declares: `sampler2D` or `samplerCube` (look_ups refuses a
+/// look-up of any other).
+pub(super) fn sampler_dim_of(gl_type: u16) -> Option<SamplerDim> {
+    match gl_type {
+        GL_SAMPLER_2D => Some(SamplerDim::D2),
+        GL_SAMPLER_CUBE => Some(SamplerDim::Cube),
+        _ => None,
+    }
 }
 
 /// `glsl_sampler_dim` of the IR's dimension (D2 or Cube, [`look_ups`]).
@@ -483,13 +499,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(deref)
     }
 
-    /// The sampler uniform `u`'s variable, declared at its first look-up.
-    /// Mesa declares the uniforms in the source's order
-    /// (glsl_to_nir.cpp:185, :441); [`Tx::declare_uniforms`] declares the
-    /// float ones, and [`look_ups`] refused a stage that reads one with a
-    /// sampler. Among the samplers, a sampler looked up before one declared
-    /// ahead of it is refused.
-    fn sampler_var(&mut self, u: usize, dim: SamplerDim) -> Result<VarId, PassError> {
+    /// The sampler uniform `u`'s variable. Mesa declares the uniforms in
+    /// the source's order (glsl_to_nir.cpp:185, :441), which
+    /// [`Tx::declare_uniforms`] follows; without its record of the places,
+    /// a sampler is declared at its first look-up, [`look_ups`] refused a
+    /// stage that reads a uniform of the block with a sampler, and among
+    /// the samplers, a sampler looked up before one declared ahead of it
+    /// is refused.
+    pub(super) fn sampler_var(&mut self, u: usize, dim: SamplerDim) -> Result<VarId, PassError> {
         if self.uniforms[u].is_none() {
             let m = self.m;
             let d = m.uniforms[u];

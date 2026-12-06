@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The shapes of #25321 in the translation: the run-time index of
-//! aggregates.rs inside control flow (from_ir/indirect.rs) and a lowered
+//! aggregates.rs inside control flow (from_ir/indirect.rs), the samplers
+//! declared among the uniforms of the block (uniforms.rs) and a lowered
 //! look-up's 32-bit argument (from_ir/tex_args.rs).
 //!
 //! Each case's `mesa` text is Mesa 26.2.1's print of the stage, drawn on
@@ -14,8 +15,13 @@
 
 extern crate std;
 
-use super::from_ir_tests::{nir_text, normalise};
-use super::PassError;
+use std::string::{String, ToString};
+use std::vec::Vec;
+
+use super::from_ir::{self};
+use super::from_ir_tests::{fp16_names, nir_text, normalise};
+use super::{mode, PassError, VarId};
+use crate::shaderc::online::{codegen, store};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 struct Case {
@@ -251,6 +257,152 @@ impl main {
 }
 ",
     },
+    Case {
+        /* A sampler declared between two uniforms of the block, both read: the uniforms in the order of the source; Mesa's last dump: after nir_inline_functions (deref_texture_src removed as gl_nir_inline_functions does) */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform vec4 a; uniform sampler2D s; uniform vec4 b; varying vec2 v; void main() { gl_FragColor = a + texture2D(s, v) * b; }",
+        partner: "attribute vec4 a_pos; varying vec2 v; void main() { gl_Position = a_pos; v = vec2(0.0); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 texture2D_retval
+    decl_var  INTERP_MODE_NONE none vec4 lowerp
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &a (uniform highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &s (uniform lowp sampler2D)
+    32     %5 = deref_var &v (shader_in highp vec2)
+    32x2   %6 = @load_deref (%5) (access=none)
+    16x4   %7 = (float16)tex %3 (texture_deref), %3 (sampler_deref), %6 (coord), 2D
+    32x4   %8 = f2f32 %7
+    32     %9 = deref_var &b (uniform highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x4  %11 = fmul %8, %10
+    32x4  %12 = fadd %2, %11
+                @store_deref (%0, %12) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* A lowered look-up whose coordinate is a 32-bit tree: no subtree lowered, the 16-bit uniform read through f2f32 of the whole read */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute highp vec4 a_pos; attribute highp vec4 a_c; varying mediump vec4 v_c; uniform mediump vec3 s_b; uniform sampler2D s; void main() { v_c = texture2D(s, a_c.xy * s_b.xy + s_b.z); gl_Position = a_pos; }",
+        partner: "precision mediump float; varying mediump vec4 v_c; void main() { gl_FragColor = v_c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 texture2D_retval
+    decl_var  INTERP_MODE_NONE none vec3 lowerp
+    decl_var  INTERP_MODE_NONE none vec3 lowerp#0
+    decl_var  INTERP_MODE_NONE none vec4 lowerp#1
+    block b0:   // preds:
+    32     %0 = deref_var &v_c (shader_out mediump vec4)
+    32     %1 = deref_var &s (uniform lowp sampler2D)
+    32     %2 = deref_var &a_c (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32x2   %4 = mov %3.xy
+    32     %5 = deref_var &s_b (uniform mediump f16vec3)
+    16x3   %6 = @load_deref (%5) (access=none)
+    32x3   %7 = f2f32 %6
+    32x2   %8 = mov %7.xy
+    32x2   %9 = fmul %4, %8
+    32    %10 = deref_var &s_b (uniform mediump f16vec3)
+    16x3  %11 = @load_deref (%10) (access=none)
+    32x3  %12 = f2f32 %11
+    32    %13 = mov %12.z
+    32x2  %14 = fadd %9, %13.xx
+    16x4  %15 = (float16)tex %1 (texture_deref), %1 (sampler_deref), %14 (coord), 2D
+    32x4  %16 = f2f32 %15
+                @store_deref (%0, %16) (wrmask=xyzw, access=none)
+    32    %17 = deref_var &gl_Position (shader_out highp vec4)
+    32    %18 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %19 = @load_deref (%18) (access=none)
+                @store_deref (%17, %19) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* A look-up of a highp sampler beside a uniform of the block (was refused, #25284); Mesa's last dump: after nir_inline_functions (deref_texture_src removed as gl_nir_inline_functions does) */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform highp sampler2D s; uniform highp sampler2D t; varying vec4 v; uniform vec4 u; void main() { gl_FragColor = texture2D(s, v.xy) * u; }",
+        partner: "attribute vec4 a; varying vec4 v; void main() { gl_Position = a; v = a; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 texture2D_retval
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &s (uniform highp sampler2D)
+    32     %3 = deref_var &v (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32x2   %5 = mov %4.xy
+    32x4   %6 = (float32)tex %1 (texture_deref), %1 (sampler_deref), %5 (coord), 2D
+    32     %7 = deref_var &u (uniform highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    32x4   %9 = fmul %6, %8
+                @store_deref (%0, %9) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* A look-up at a level read from a uniform of the block, in a vertex shader */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform highp sampler2D s; uniform float u; varying vec4 v; void main() { gl_Position = a; v = texture2DLod(s, a.xy, u); }",
+        partner: "precision highp float; varying vec4 v; void main() { gl_FragColor = v; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 texture2DLod_retval
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &a (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &v (shader_out highp vec4)
+    32     %4 = deref_var &s (uniform highp sampler2D)
+    32     %5 = deref_var &a (shader_in highp vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    32x2   %7 = mov %6.xy
+    32     %8 = deref_var &u (uniform highp float)
+    32     %9 = @load_deref (%8) (access=none)
+    32x4  %10 = (float32)txl %4 (texture_deref), %4 (sampler_deref), %7 (coord), %9 (lod), 2D
+                @store_deref (%3, %10) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* Samplers looked up in another order than their declarations': declared in the source's order; Mesa's last dump: after nir_inline_functions (deref_texture_src removed as gl_nir_inline_functions does) */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform highp sampler2D s; uniform highp sampler2D t; varying vec4 v; void main() { gl_FragColor = texture2D(t, v.xy) + texture2D(s, v.zw); }",
+        partner: "attribute vec4 a; varying vec4 v; void main() { gl_Position = a; v = a; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 texture2D_retval
+    decl_var  INTERP_MODE_NONE none highp vec4 texture2D_retval#0
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &t (uniform highp sampler2D)
+    32     %3 = deref_var &v (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32x2   %5 = mov %4.xy
+    32x4   %6 = (float32)tex %1 (texture_deref), %1 (sampler_deref), %5 (coord), 2D
+    32     %7 = deref_var &s (uniform highp sampler2D)
+    32     %9 = deref_var &v (shader_in highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x2  %11 = mov %10.zw
+    32x4  %12 = (float32)tex %7 (texture_deref), %7 (sampler_deref), %11 (coord), 2D
+    32x4  %13 = fadd %6, %12
+                @store_deref (%0, %13) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 #[test]
@@ -262,6 +414,35 @@ fn indirect_access_is_mesa_s_nir_before_lower_vars_to_ssa() {
         };
         assert_eq!(normalise(&ours), normalise(c.mesa), "{}\n{ours}", c.src);
     }
+}
+
+/// The names of the uniform variables of the translation of `src`, in the
+/// order they were declared.
+fn uniform_names(stage: u32, src: &str, partner: &str) -> Vec<String> {
+    let fp16 = fp16_names(stage, src);
+    let _k = store::test_keep();
+    store::with_scratch(|s| {
+        let l = codegen::lower_source_nir(stage, src.as_bytes(), &[], s).expect("the front end takes it");
+        let other = if stage == SHC_STAGE_FRAGMENT { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
+        let p = codegen::lower_source_nir(other, partner.as_bytes(), &[], s).expect("the front end takes it");
+        let fp16 = |n: &str| fp16.iter().any(|x| x == n);
+        let sh = from_ir::shader_of(&l.module, Some(&p.module), &fp16, s).expect("translated");
+        (0..sh.num_vars())
+            .map(|v| sh.var(VarId(v)))
+            .filter(|v| v.mode == mode::UNIFORM)
+            .map(|v| v.name.to_string())
+            .collect()
+    })
+    .expect("the scratch arena is free")
+}
+
+/// The samplers are declared with the block's uniforms in the order of
+/// the source (glsl_to_nir.cpp:186, :442), as Mesa's `decl_var` lines
+/// list them; the front end's table lists them last.
+#[test]
+fn the_samplers_are_declared_in_the_order_of_the_source() {
+    let c = &CASES[2];
+    assert_eq!(uniform_names(c.stage, c.src, c.partner), ["a", "s", "b"]);
 }
 
 /// A projective look-up whose coordinate holds a built-in's call is
