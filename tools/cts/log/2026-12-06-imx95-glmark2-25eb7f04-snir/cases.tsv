@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-12-06-imx95-glmark2-25eb7f04-snir: one line per case, read from console.txt by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata	Pass	29.853	
+glmark2 [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map	Pass	33.169	
+glmark2 [build] use-vbo=true	Pass	19.652	
+glmark2 [bump] bump-render=height	Fail	-	set up failed
+glmark2 [bump] bump-render=high-poly	Pass	19.758	
+glmark2 [bump] bump-render=normals	Pass	19.676	
+glmark2 [conditionals] fragment-steps=0:vertex-steps=0	Pass	19.655	
+glmark2 [conditionals] fragment-steps=0:vertex-steps=5	Pass	19.654	
+glmark2 [conditionals] fragment-steps=5:vertex-steps=0	Pass	19.627	
+glmark2 [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4	Pass	22.561	
+glmark2 [effect2d] kernel=0,1,0;1,-4,1;0,1,0;	Pass	19.694	
+glmark2 [function] fragment-complexity=low:fragment-steps=5	Pass	19.635	
+glmark2 [function] fragment-complexity=medium:fragment-steps=5	Pass	19.628	
+glmark2 [ideas] speed=duration	Fail	-	set up failed
+glmark2 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5	Pass	19.637	
+glmark2 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5	Pass	19.639	
+glmark2 [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5	Pass	19.628	
+glmark2 [refract] <default>	Fail	-	set up failed
+glmark2 [shading] shading=blinn-phong-inf	Pass	19.691	
+glmark2 [shading] shading=cel	Fail	-	set up failed
+glmark2 [shading] shading=gouraud	Pass	19.693	
+glmark2 [shading] shading=phong	Fail	-	set up failed
+glmark2 [shadow] <default>	Pass	20.91	
+glmark2 [terrain] <default>	Fail	-	set up failed
+glmark2 [texture] texture-filter=linear	Pass	19.783	
+glmark2 score	Pass	46	glmark2 Score
