@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The tools rows. A path below that no block here claims reaches every row
+# (tools/check.sh itself, a new script); the directories with their own
+# check.rows claim theirs first.
+
+# check_live_tests.py decides which test targets the whole-suite rows build
+# (cargo_test), check_rows.py which rows the test files declare and what a
+# path reaches; every compiler of every row goes through check_rustc_slot.py
+paths: check_live_tests.py check_rows.py check_rustc_slot.py
+scope: all
+
+paths: glsl2usc.sh
+scope: pvr
+
+# A self-test no line claims by name (tools/<tool>_selftest.sh, the usual
+# second file of a new tool): a change of it can break the row that runs it
+# and no other, and that row is a tools row.
+paths: *selftest.sh
+scope: tools
+
+# the check helper the self-tests source (issue #25329): its users are the
+# self-tests of the tools rows and of tools/mali
+paths: selftest_checks.sh
+scope: tools mali
+
+paths: cts/* testdata/* *.py check_selftests_selftest.sh board.sh board_selftest.sh board-stm32mp2.sh board_stm32mp2_selftest.sh board-stm32mp2-uboot.sh board_stm32mp2_uboot_selftest.sh board_rfc2217_selftest.sh uart_rfc2217_selftest.sh uart_rfc2217.py board-stm32mp2-standalone.sh board_stm32mp2_standalone_selftest.sh setup-gate-host.sh env/* uboot-netboot-lib.sh website-check.sh hostharness/* README.md
+scope: tools

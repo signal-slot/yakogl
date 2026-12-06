@@ -56,7 +56,8 @@ check_wants() {
   got=$(tools/check.sh --scope-of "${want_paths[@]}")
   for i in "${!want_paths[@]}"; do
     checks=$((checks + 1))
-    line=$(printf '%s\n' "$got" | grep -m1 -F -- "${want_paths[$i]} ")
+    # the line of this path: its first word, not a longer path that ends with it
+    line=$(printf '%s\n' "$got" | awk -v p="${want_paths[$i]}" '$1 == p { print; exit }')
     if [ "${line#"${want_paths[$i]} "}" != "${want_scopes[$i]}" ]; then
       echo "FAIL ${want_paths[$i]}: scope '${line#"${want_paths[$i]} "}', expected '${want_scopes[$i]}'"
       fails=$((fails + 1))
@@ -87,8 +88,11 @@ want tools/check_live_tests.py all
 want tools/check_live_tests_selftest.py tools
 want third_party/mesa-26.2.1/src/broadcom/cle/v3d_packet.xml all
 want some/new/place.rs all
-# it decides which rows the test files declare
+# it decides which rows the test files declare and what a path reaches
 want tools/check_rows.py all
+# a claim decides what the paths under it reach
+want tests/check.rows all
+want check.rows all
 # a document reaches the tools rows, which read the documents (issue #25243):
 # no list says which row reads which, so none is left out
 want docs/standalone-boot.md "docs tools"
@@ -565,11 +569,13 @@ case "$control" in
 esac
 # Every scope a row names is one a path selects: a row under a scope no path
 # maps to runs in the full plan only, never for a change of its files. The
-# scopes a path can have are the words the arms of path_scopes() print, and
-# treekey (scope_of_path()).
+# scopes a path can have are the words the arms of path_scopes() print, the
+# `scope:` lines of the check.rows files, and treekey (scope_of_path()).
 checks=$((checks + 1))
-selectable=" all local licence treekey $(sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh |
-  sed -nE 's/.*\) echo "?([a-z0-9 ]+)"? ;;$/\1/p' | tr ' ' '\n' | sort -u | tr '\n' ' ')"
+selectable=" all local licence treekey $( { sed -n '/^path_scopes() {$/,/^}$/p' tools/check.sh |
+  sed -nE 's/.*\) echo "?([a-z0-9 ]+)"? ;;$/\1/p'
+  git ls-files -z -- check.rows '*/check.rows' | xargs -0 sed -n 's/^scope: *//p'; } |
+  tr ' ' '\n' | grep . | sort -u | tr '\n' ' ')"
 bad=$(printf '%s\n' "$reach_plan" | sed -n $'s/^plan  \\(.*\\)\treach \\(.*\\); tests.*$/\\2\t\\1/p' |
   while IFS=$'\t' read -r row_scopes label; do
     for w in $row_scopes; do

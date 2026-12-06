@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The PowerVR's files beside the other GPUs' directories, and its firmware
+# header's place.
+paths: pvr_* fw/*
+scope: pvr

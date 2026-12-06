@@ -214,7 +214,13 @@ skips nothing a change can reach.
 
 ### 3.1 Run only what the change reaches (exists)
 
-`tools/check.sh --changed <base>` selects rows by the scope map. On a pull
+`tools/check.sh --changed <base>` selects rows by the scopes of the changed
+paths. A directory claims the paths under it with a `check.rows` file
+(`scope: <words>`, and `paths: <globs>` for files in a directory others
+share, such as `tests/v3d_*`); a path takes the scopes of the nearest claim
+above it (`tools/check_rows.py --scopes`), and a path nobody claims reaches
+every row. Documents keep one rule in `path_scopes` of `tools/check.sh`
+for now: they reach every `tools` row (issue #25243). On a pull
 request the gate runs `--changed <merge-base with main>`; nightly on main's
 tip it runs every row (not after each merge, and not again on a commit
 that already passed one: the owner, 2026-10-25). A document or a one-GPU

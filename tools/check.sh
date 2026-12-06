@@ -60,9 +60,12 @@
 # runs the test rows of the integration targets it reaches
 # (tools/check_tests_reach.py) and what every change reaches -- or
 # everything) and skips the rows of the other
-# parts, printing `skip` for each so the log says what was not run. A path
-# the map does not know, and every shared layer (src/gl, src/shaderc, the
-# OSALs, capi, Cargo.toml), selects every row (this script selects the rows
+# parts, printing `skip` for each so the log says what was not run. The
+# parts a path reaches are declared beside it: the nearest check.rows file
+# above the path that claims it (tools/check_rows.py --scopes), and the
+# documents' rule in path_scopes. A path no check.rows claims, and every
+# shared layer (src/gl, src/shaderc, the OSALs, capi, Cargo.toml), selects
+# every row (this script selects the rows
 # whose definition it changed: rows_changed_by_script) -- and --local then
 # runs the rows marked `local` only: fmt, clippy and the suite in the three
 # GPUs' compiler configurations, the gl_test.c arms and this script's own
@@ -185,9 +188,9 @@ BUILD_ONLY_CONFIGS=(
   "host-test,gpu-powervr,shaderc-online,no-shader-table"
 )
 # The parts of the tree a changed path can break. `all` is every row; the
-# others name the rows below that carry them in a `scope` line. The map is
-# conservative on purpose: a shared layer, a generated file's generator, or
-# a path it has never seen selects everything, and a wrong `skip` here is
+# others name the rows below that carry them in a `scope` line. The claims
+# are conservative on purpose: a shared layer, a generated file's generator,
+# or a path no check.rows claims selects everything, and a wrong `skip` here is
 # what the full run in CI exists to catch. A path the tree key scan reads
 # reaches its row as well (scope treekey, tree_key_scope below).
 scope_of_path() {
@@ -214,7 +217,20 @@ tree_key_scope() {
   done
   return 1
 }
-# The scopes of <path> in the map, before the tree key scan's.
+# OWNED[<path>]: the scopes the check.rows files give the path
+# (tools/check_rows.py --scopes; the directory that claims it, or `all`).
+# Loaded for many paths in one run (owned_scopes_load) before path_scopes
+# reads it, as path_scopes runs in a subshell; a path not loaded, or a
+# collector that refuses the tree, is `all`.
+declare -A OWNED=()
+owned_scopes_load() {
+  local line
+  [ $# -gt 0 ] || return 0
+  while IFS= read -r line; do
+    OWNED[${line%% *}]=${line#* }
+  done < <(python3 -I tools/check_rows.py --scopes "$@" 2>/dev/null)
+}
+# The scopes of <path>, before the tree key scan's.
 path_scopes() {
   case "$1" in
   # A document reaches the tools rows as well as the docs rows. The tools rows
@@ -227,71 +243,11 @@ path_scopes() {
   # for 30 hours (issue #25243). So a change of any document runs every
   # tools row.
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo "docs tools" ;;
-  tools/precompile/* | tools/shaders/*) echo precompile ;;
-  # a precompile fixture is read by the tables' rows and by the tests that name it
-  tests/fixtures/precompile*) echo "precompile tests" ;;
-  # V3D 7.1 (Raspberry Pi 5): the v3d71 row (tools/v3d/check71.sh) is reached by
-  # its own files (src/shaderc/online/v3d/*71*.rs, driver/src/v3d/generated/
-  # v3d_packet_v71_pack.h, tools/v3d/check71.sh, check71.d/*, shim71/*, pi5/*,
-  # *_71*) and by the shared V3D files 7.1 builds from; all of them are
-  # under the three directories below, and the 4.2 rows are reached as before.
-  src/shaderc/online/v3d/* | driver/src/v3d/* | tools/v3d/*) echo "v3d v3d71" ;;
-  # plan #360's float colour render-target tests: a GPU's own file reaches
-  # that GPU's rows (es3_half_float_rt_v3d*, es3_half_float_rt_pvr*,
-  # es3_half_float_rt_gc*), as tests/es3_fragdepth_gc* does
-  src/shaderc/online/v3d_abi.rs | src/v3d/* | tests/v3d_* | tests/es3_half_float_rt_v3d* | tests/es3_v3d_f32_rt_key* | tests/es3_v3d_clear_float_words* | tests/es3_color_buffer_float_v3d* | tests/depth_resolve_v3d* | tests/es3_fragdepth_v3d*) echo v3d ;;
-  src/shaderc/online/mali/* | src/mali/* | tools/mali/* | tests/mali_*) echo mali ;;
-  # glsl2pan.py and gl_ref.py import it: the mali row is reached as well
-  tools/vivante/es100.py) echo "vivante mali" ;;
-  # the generator of both i.MX register maps: the i.MX 8M Plus's row
-  # (vivante) and the i.MX 95's (drivers)
-  tools/hal-nxp/*) echo "vivante drivers" ;;
-  src/shaderc/online/vivante/* | src/vivante/* | driver/src/vivante/* | tools/vivante/* | tools/gc/* | tools/gc7000-isa/* | driver/rust/src/soc/imx8mp/* | tests/gc_* | tests/es3_fragdepth_gc* | tests/es3_half_float_rt_gc* | tests/es3_half_float_mrt_gc*) echo vivante ;;
-  # gl_FragDepth's shape test (tests/es3_fragdepth_cases.rs) pins its verdicts
-  # on both GPUs: a change there reaches both fragdepth rows, and nothing else
-  tests/es3_fragdepth_cases*) echo "vivante v3d" ;;
-  src/shaderc/online/powervr/* | src/pvr/* | driver/src/pvr/* | driver/src/pvr_* | driver/src/fw/* | driver/compat/* | tools/pvr/* | tools/pco_shc/* | tools/pco-isa/* | tools/isa-extract/* | tools/glsl2usc.sh | driver/tools/offsetof/* | tests/reference/* | tests/es3_half_float_rt_pvr* | tests/es3_rgba32f_pvr* | driver/rust/src/soc/am62p/* | tools/ti-zephyr/* | tools/ti-trm/*) echo pvr ;;
-  driver/tools/pvrlab/*) echo gltest ;;
-  # the DK's U-Boot one-shot (scripts, mkimage step, runner, QEMU test): the
-  # tools rows that run its self-tests
-  driver/tools/uboot-mp2/*) echo tools ;;
-  tools/yakogl-tools/*) echo toolscrate ;;
-  tools/release/redaction-scan.allow) echo tests ;;
-  # check_live_tests.py decides which test targets the whole-suite rows build
-  # (cargo_test), check_rows.py which rows the test files declare
-  tools/check_live_tests.py | tools/check_rows.py) echo all ;;
-  # every compiler of every row goes through it (the compiler slots)
-  tools/check_rustc_slot.py) echo all ;;
-  tools/mali/*) echo mali ;;
-  # the HWPerf drain-log decoder and its self-test: the tools scope, where the
-  # loop over tools/check_selftests.py already gives the self-test its row.
-  # The whole directory, so a future script or fixture there reaches the tools
-  # rows and not every row (its README.md stays a docs row: the `*/*.md` arm
-  # comes first).
-  tools/pvr-hwperf/*) echo tools ;;
-  tools/osal/*) echo osal ;;
-  driver/samples/* | examples/* | tools/slint/* | tools/probes/* | tools/host-replay/*) echo samples ;;
-  driver/rust/* | driver/*) echo drivers ;;
-  # A self-test no line claims by name (tools/<tool>_selftest.sh, the usual
-  # second file of a new tool): a change of it can break the row that runs it
-  # and no other, and that row is a tools row. The gate gives every self-test
-  # no row names a row under its own path's scope, the tools scope for this
-  # one (the loop over tools/check_selftests.py), and
-  # tools/check_scope_selftest.sh requires of every row that a change of each
-  # file it names, a self-test among them, reaches it. Until 2026-11-27
-  # such a file selected every row: 52 of the 362 pull requests merged since
-  # 2026-11-13 whose diff reached every row did so for this alone
-  # (docs/ci.md, section 6).
-  tools/*selftest.sh) echo tools ;;
-  # the check helper the self-tests source (issue #25329): its users are the
-  # self-tests of the tools rows and of tools/mali
-  tools/selftest_checks.sh) echo "tools mali" ;;
-  # a path confined to tests/ (the GPU-named files above keep their GPU's
-  # scope): the `tests` scope, the test rows of the targets it reaches
-  # (tools/check_tests_reach.py)
-  tests/*) echo tests ;;
-  tools/cts/* | tools/testdata/* | tools/*.py | tools/check_selftests_selftest.sh | tools/board.sh | tools/board_selftest.sh | tools/board-stm32mp2.sh | tools/board_stm32mp2_selftest.sh | tools/board-stm32mp2-uboot.sh | tools/board_stm32mp2_uboot_selftest.sh | tools/board_rfc2217_selftest.sh | tools/uart_rfc2217_selftest.sh | tools/uart_rfc2217.py | tools/board-stm32mp2-standalone.sh | tools/board_stm32mp2_standalone_selftest.sh | tools/setup-gate-host.sh | tools/env/* | tools/uboot-netboot-lib.sh | tools/website-check.sh | tools/hostharness/* | tools/README.md) echo tools ;;
-  *) echo all ;;
+  # A claim decides what every path under it reaches, as an edit of this
+  # script does.
+  check.rows | */check.rows) echo all ;;
+  # Any other path: the check.rows file of the directory that claims it.
+  *) echo "${OWNED[$1]:-all}" ;;
   esac
 }
 # --jobs N, before the other arguments: up to N rows at once (the pool,
@@ -318,6 +274,7 @@ QUICK=0
 # --scope-of <path>...: print each path's scope and exit (tools/check_scope_selftest.sh).
 if [ "${1-}" = "--scope-of" ]; then
   shift
+  owned_scopes_load "$@"
   for sp in "$@"; do echo "$sp $(scope_of_path "$sp")"; done
   exit 0
 fi
@@ -626,6 +583,8 @@ if [ -n "$CHANGED_BASE" ]; then
   # A change of this script runs the rows whose definition it changed, not
   # every row (rows_changed_by_script below); when it cannot tell, or the
   # change is outside the row definitions, every row.
+  # shellcheck disable=SC2086  # the paths are words
+  owned_scopes_load $changed_paths
   scope_paths=$changed_paths
   if printf '%s\n' "$changed_paths" | grep -qx tools/check.sh && rows_changed_by_script; then
     scope_paths=$(printf '%s\n' "$changed_paths" | grep -vx tools/check.sh)
@@ -4572,6 +4531,8 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # prints nothing on that tree: this loop runs a self-test added later until
   # it gets a named row of its own.
   if selftests=$(python3 -I tools/check_selftests.py); then
+    # shellcheck disable=SC2086  # the paths are words
+    owned_scopes_load $selftests
     while IFS= read -r selftest; do
       [ -n "$selftest" ] || continue
       selftest_scopes=$(scope_of_path "$selftest")
