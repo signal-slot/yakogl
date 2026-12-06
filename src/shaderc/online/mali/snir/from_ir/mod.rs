@@ -370,6 +370,7 @@ pub fn translate<'r, 'a>(
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
+    int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
     mat_ctor::global_constants(m, chain)?;
     mat_vec_chains(m, uses, chain);
