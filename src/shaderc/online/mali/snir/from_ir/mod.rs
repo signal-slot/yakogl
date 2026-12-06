@@ -264,6 +264,7 @@ mod vars;
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
+pub(super) use indirect::uniform_array;
 pub(super) use int_bool::{const_op, constant_value, int_or_bool, is_konst};
 pub(super) use locals::is_matrix_local;
 

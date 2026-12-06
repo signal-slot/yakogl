@@ -1663,6 +1663,9 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
                     _ => on[2] = true,
                 }
             }
+            /* an array of floats or float vectors is the translation's
+             * (from_ir/indirect.rs) */
+            Op::LoadUniformIdx { .. } if super::from_ir::uniform_array(m, op).is_ok() => {}
             Op::LoadUniformIdx { .. }
             | Op::LoadLocal { index: Some(_), .. }
             | Op::StoreLocal { index: Some(_), .. } => on[3] = true,

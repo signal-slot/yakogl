@@ -274,6 +274,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(v);
         }
         match op {
+            /* `u[i]` (indirect.rs) */
+            Op::LoadUniformIdx { .. } => self.uniform_array_read(op),
             Op::LoadUniform { dword_off, comps } => {
                 let (u, at) =
                     uniform_at(m, dword_off).ok_or(shape("a uniform of a type other than float, int or bool"))?;

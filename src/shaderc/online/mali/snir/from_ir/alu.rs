@@ -146,7 +146,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let made = self.alu(v, a, s)?;
                 self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
             }
-            Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. } => {
+            Op::LoadUniform { .. }
+            | Op::LoadUniformIdx { .. }
+            | Op::LoadInput { .. }
+            | Op::LoadLocal { index: None, .. } => {
                 if self.chain[i] == Chain::Inner {
                     return Ok(());
                 }
@@ -191,6 +194,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.vals[i] = self.vector_extract(v, self.vals[i])?;
                 }
                 self.first[i] = self.made_since(mark);
+                /* `u[i]`'s tree starts at its index (indirect.rs) */
+                if let Some(f) = self.index_first(op) {
+                    self.first[i] = f;
+                }
             }
             /* the initializer of a local nothing reads (statements.rs) */
             Op::StoreLocal { .. } if self.chain[i] == Chain::InitTmp => self.unread_init(v)?,

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The shapes of #25321 in the translation: the run-time index of
-//! aggregates.rs inside control flow (from_ir/indirect.rs), the samplers
+//! aggregates.rs inside control flow and a uniform array read at a
+//! run-time index (from_ir/indirect.rs), the samplers
 //! declared among the uniforms of the block (uniforms.rs) and a lowered
 //! look-up's 32-bit argument (from_ir/tex_args.rs).
 //!
@@ -403,6 +404,174 @@ impl main {
 }
 ",
     },
+    Case {
+        /* Uniform arrays read at a run-time index, a 16-bit one and a 32-bit one: the index read, then deref_var and deref_array */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float;
+uniform mediump int ui;
+uniform mediump vec3 u_arr[4];
+uniform highp vec2 h_arr[3];
+void main() { gl_FragColor = vec4(u_arr[ui], 1.0) + vec4(h_arr[ui], h_arr[ui].x, 0.0); }",
+        partner: "attribute vec4 a_pos; void main() { gl_Position = a_pos; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none float const_temp
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor#0
+    decl_var  INTERP_MODE_NONE none float const_temp#1
+    decl_var  INTERP_MODE_NONE none vec4 lowerp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x3f800000 = 1.000000)
+                @store_deref (%0, %1 (1.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#1 (function_temp float)
+    32     %3 = load_const (0x00000000 = 0.000000)
+                @store_deref (%2, %3 (0.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    32     %5 = deref_var &const_temp (function_temp float)
+    32     %6 = @load_deref (%5) (access=none)
+    16     %7 = f2fmp %6
+    16x4   %8 = mov %7.xxxx
+                @store_deref (%4, %8) (wrmask=w, access=none)
+    32     %9 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    32    %10 = deref_var &ui (uniform mediump int)
+    32    %11 = @load_deref (%10) (access=none)
+    32    %12 = deref_var &u_arr (uniform mediump f16vec3[4])
+    32    %13 = deref_array &(*%12)[%11] (uniform mediump f16vec3)  // &u_arr[%11]
+    16x3  %14 = @load_deref (%13) (access=none)
+    16x4  %15 = mov %14.xyzx
+                @store_deref (%9, %15) (wrmask=xyz, access=none)
+    32    %16 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32    %17 = deref_var &const_temp#1 (function_temp float)
+    32    %18 = @load_deref (%17) (access=none)
+    32x4  %19 = mov %18.xxxx
+                @store_deref (%16, %19) (wrmask=w, access=none)
+    32    %20 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32    %21 = deref_var &ui (uniform mediump int)
+    32    %22 = @load_deref (%21) (access=none)
+    32    %23 = deref_var &h_arr (uniform highp vec2[3])
+    32    %24 = deref_array &(*%23)[%22] (uniform highp vec2)  // &h_arr[%22]
+    32x2  %25 = @load_deref (%24) (access=none)
+    32x4  %26 = mov %25.xyxx
+                @store_deref (%20, %26) (wrmask=xy, access=none)
+    32    %27 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32    %28 = deref_var &ui (uniform mediump int)
+    32    %29 = @load_deref (%28) (access=none)
+    32    %30 = deref_var &h_arr (uniform highp vec2[3])
+    32    %31 = deref_array &(*%30)[%29] (uniform highp vec2)  // &h_arr[%29]
+    32x2  %32 = @load_deref (%31) (access=none)
+    32    %33 = mov %32.x
+    32x4  %34 = mov %33.xxxx
+                @store_deref (%27, %34) (wrmask=z, access=none)
+    32    %35 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %36 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    16x4  %37 = @load_deref (%36) (access=none)
+    32x4  %38 = f2f32 %37
+    32    %39 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32x4  %40 = @load_deref (%39) (access=none)
+    32x4  %41 = fadd %38, %40
+                @store_deref (%35, %41) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* A uniform array read at a run-time index in a loop, beside a constant operand made first */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform int n; uniform vec4 u[3]; varying vec4 v_c; void main() { vec4 s = vec4(0.0); for (int i = 0; i < n; i++) { s += 0.5 * u[i]; } v_c = s; gl_Position = a_pos; }",
+        partner: "precision highp float; varying vec4 v_c; void main() { gl_FragColor = v_c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp int i
+    decl_var  INTERP_MODE_NONE none highp vec4 s
+    decl_var  INTERP_MODE_NONE none vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none vec4 const_temp
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#0
+    decl_var  INTERP_MODE_NONE none int const_temp#1
+    decl_var  INTERP_MODE_NONE none float const_temp#2
+    decl_var  INTERP_MODE_NONE none int const_temp#3
+    block b0:   // preds:
+    32     %0 = deref_var &i (function_temp highp int)
+    32     %1 = load_const (0x00000000)
+                @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32     %2 = deref_var &s (function_temp highp vec4)
+    32x4   %3 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+                @store_deref (%2, %3 (0.000000, 0.000000, 0.000000, 0.000000)) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &const_temp (function_temp vec4)
+    32x4   %5 = load_const (0x00000000, 0x00000000, 0x00000000, 0x00000000) = (0.000000, 0.000000, 0.000000, 0.000000)
+                @store_deref (%4, %5 (0.000000, 0.000000, 0.000000, 0.000000)) (wrmask=xyzw, access=none)
+    32     %6 = deref_var &const_temp#1 (function_temp int)
+    32     %7 = load_const (0x00000000)
+                @store_deref (%6, %7 (0x0)) (wrmask=x, access=none)
+    32     %8 = deref_var &const_temp#2 (function_temp float)
+    32     %9 = load_const (0x3f000000 = 0.500000)
+                @store_deref (%8, %9 (0.500000)) (wrmask=x, access=none)
+    32    %10 = deref_var &const_temp#3 (function_temp int)
+    32    %11 = load_const (0x00000001)
+                @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32    %12 = deref_var &s (function_temp highp vec4)
+    32    %13 = deref_var &const_temp (function_temp vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+                @store_deref (%12, %14) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &i (function_temp highp int)
+    32    %16 = deref_var &const_temp#1 (function_temp int)
+    32    %17 = @load_deref (%16) (access=none)
+                @store_deref (%15, %17) (wrmask=x, access=none)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32    %18 = deref_var &i (function_temp highp int)
+        32    %19 = @load_deref (%18) (access=none)
+        32    %20 = deref_var &n (uniform highp int)
+        32    %21 = @load_deref (%20) (access=none)
+        1     %22 = ilt %19, %21
+        1     %23 = inot %22
+                    // succs: b2 b3
+        if %23 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %24 = deref_var &s (function_temp highp vec4)
+        32    %25 = deref_var &s (function_temp highp vec4)
+        32x4  %26 = @load_deref (%25) (access=none)
+        32    %27 = deref_var &const_temp#2 (function_temp float)
+        32    %28 = @load_deref (%27) (access=none)
+        32    %29 = deref_var &i (function_temp highp int)
+        32    %30 = @load_deref (%29) (access=none)
+        32    %31 = deref_var &u (uniform highp vec4[3])
+        32    %32 = deref_array &(*%31)[%30] (uniform highp vec4)  // &u[%30]
+        32x4  %33 = @load_deref (%32) (access=none)
+        32x4  %34 = fmul %28.xxxx, %33
+        32x4  %35 = fadd %26, %34
+                    @store_deref (%24, %35) (wrmask=xyzw, access=none)
+        32    %36 = deref_var &i (function_temp highp int)
+        32    %37 = deref_var &i (function_temp highp int)
+        32    %38 = @load_deref (%37) (access=none)
+        32    %39 = deref_var &const_temp#3 (function_temp int)
+        32    %40 = @load_deref (%39) (access=none)
+        32    %41 = iadd %38, %40
+                    @store_deref (%36, %41) (wrmask=x, access=none)
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    32    %42 = deref_var &v_c (shader_out highp vec4)
+    32    %43 = deref_var &s (function_temp highp vec4)
+    32x4  %44 = @load_deref (%43) (access=none)
+                @store_deref (%42, %44) (wrmask=xyzw, access=none)
+    32    %45 = deref_var &gl_Position (shader_out highp vec4)
+    32    %46 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %47 = @load_deref (%46) (access=none)
+                @store_deref (%45, %47) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
+}
+",
+    },
 ];
 
 #[test]
@@ -454,5 +623,18 @@ fn a_projective_look_up_of_a_call_is_refused_by_name() {
     match nir_text(SHC_STAGE_FRAGMENT, src, Some(partner)) {
         Err(PassError::Refused { shape, .. }) if shape.contains("a projective look-up whose coordinate holds") => {}
         other => panic!("want the projective call's refusal, got {other:?}"),
+    }
+}
+
+/// A uniform read at a run-time index that is no array of floats or float
+/// vectors is refused by name.
+#[test]
+fn a_uniform_read_at_a_run_time_index_of_ints_is_refused_by_name() {
+    let src = "attribute vec4 a_pos; uniform int n; uniform int k[3]; varying vec4 v_c; \
+               void main() { v_c = vec4(float(k[n])); gl_Position = a_pos; }";
+    let partner = "precision highp float; varying vec4 v_c; void main() { gl_FragColor = v_c; }";
+    match nir_text(SHC_STAGE_VERTEX, src, Some(partner)) {
+        Err(PassError::Refused { shape, .. }) if shape.contains("a uniform read at a run-time index of other") => {}
+        other => panic!("want the run-time index's refusal, got {other:?}"),
     }
 }

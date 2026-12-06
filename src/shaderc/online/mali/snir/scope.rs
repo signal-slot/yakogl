@@ -193,7 +193,12 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
             }
         }
         Op::ConstI32(_) | Op::ConstBool(_) => {}
-        Op::LoadUniformIdx { .. } => return out("a uniform read at a run-time index"),
+        /* an array of floats or float vectors (from_ir/indirect.rs) */
+        Op::LoadUniformIdx { .. } => {
+            if let Err(what) = super::from_ir::uniform_array(m, op) {
+                return out(what);
+            }
+        }
         Op::LoadLocal { index: Some(_), .. } | Op::StoreLocal { index: Some(_), .. } => {
             return out("a local read or written at an index")
         }

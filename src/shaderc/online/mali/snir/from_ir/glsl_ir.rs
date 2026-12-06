@@ -466,7 +466,13 @@ pub(super) fn defer_rhs(
             && chain[v.0 as usize] == Chain::No
             && matches!(
                 m.def(v),
-                Some(Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+                Some(
+                    Op::Alu(..)
+                        | Op::LoadUniform { .. }
+                        | Op::LoadUniformIdx { .. }
+                        | Op::LoadInput { .. }
+                        | Op::LoadLocal { index: None, .. }
+                )
             )
     };
     let root = |chain: &[Chain], v: ValueId| {
@@ -512,8 +518,14 @@ pub(super) fn defer_rhs(
                 k += 1;
                 continue;
             }
-            if let Some(&Op::Alu(a, srcs)) = m.def(tree[k]) {
-                for (o, x) in srcs[..a.arity()].iter().enumerate() {
+            /* `u[i]`'s index is its operand (indirect.rs) */
+            let operands = match m.def(tree[k]) {
+                Some(&Op::Alu(a, srcs)) => Some((srcs, a.arity())),
+                Some(&Op::LoadUniformIdx { index, .. }) => Some(([index; 3], 1)),
+                _ => None,
+            };
+            if let Some((srcs, arity)) = operands {
+                for (o, x) in srcs[..arity].iter().enumerate() {
                     if graft_read(chain, x.val) && !reads[..nr].contains(&x.val) {
                         if nr == reads.len() {
                             return Err(shape("a right-hand side of more than 64 grafted locals"));
