@@ -1235,8 +1235,7 @@ pub struct Module<'a> {
     /// for a pass that rebuilds the instructions is [`Module::prec`]'s.
     pub mesa_prec: &'a [Prec],
     /// The GLSL types of the locals of several slots of the source (the
-    /// arrays and structures; a matrix alone is [`Origin::Column`]'s),
-    /// [`Aggregate`]. Recorded with [`Module::origin`] only, empty
+    /// matrices, arrays and structures), [`Aggregate`]. Recorded with [`Module::origin`] only, empty
     /// otherwise; it describes the locals, so a pass that rebuilds the
     /// locals gives its module the rule of [`Module::prec`].
     pub aggregates: &'a [Aggregate<'a>],
