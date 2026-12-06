@@ -136,10 +136,78 @@ env -u ZEPHYR_WS YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS=tools/probes/stm32mp257f
   tools/check.sh --changed HEAD > "$pl/nozephyr" 2>&1 &
 local_plan src/gl/draw.rs > "$pl/local" &
 local_plan src/v3d/job.rs > "$pl/local_v3d" &
+# A change of tools/check.sh runs the rows whose definition it changed
+# (rows_changed_by_script). YAKOGL_CHECK_BASE_SCRIPT stands in for the merge
+# base's script: this script with one edit, so each case is the change from
+# that edit back to this script. Each case has its own base file, and the
+# cases run at once with the plans above (each lists the row definitions of
+# two scripts); the checks of each case are further below.
+mkdir "$pl/base" || exit 2
+# script_case <case> <python expression of s> [<paths>]: the plan of a change
+# of <paths> (tools/check.sh when none) whose merge base's script is this
+# script edited by the expression, into $pl/script.<case>
+script_case() {
+  local base=$pl/base/$1.sh
+  if ! python3 -c 'import re, sys; s = open("tools/check.sh").read(); t = eval(sys.argv[1]); assert t != s or sys.argv[1] == "s", "the edit changed nothing"; open(sys.argv[2], "w").write(t)' "$2" "$base"; then
+    echo "FAIL script, $1: the edit of the base does not apply"
+    fails=$((fails + 1))
+    return
+  fi
+  YAKOGL_CHECK_BASE_SCRIPT=$base ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 \
+    MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="${3:-tools/check.sh}" tools/check.sh --changed HEAD \
+    > "$pl/script.$1" 2>&1 &
+}
+# a function rows call (knobs_file_tests)
+script_case wrapper 's.replace("""  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs"\n""", """  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs" || return 1\n""")'
+# a function a function of the rows calls (nextest_verdict, through cargo_test)
+script_case called 's.replace("""    echo "no tests selected in $2"\n""", """    echo "no test selected in $2"\n""")'
+# a row the base did not have
+script_case new_row 're.sub(r"\nstep \"clippy  yakogl-tools\" [^\n]*\n", "\n", s, count=1)'
+# a variable only a function of the row reads
+script_case variable 's.replace("KNOB_VIVANTE_SYMBOLS=\"gc_debug_chain_open_kick ", "KNOB_VIVANTE_SYMBOLS=\"gc_debug_x gc_debug_chain_open_kick ", 1)'
+# the machinery, three parts in one base (the reason names each part): a
+# function no row calls (run_row), a statement of the set-up, a statement
+# below the rows line that changes the shell
+script_case machinery 's.replace("  export ROW_SEQ=$n", "  export ROW_SEQ=$n ROW_X=1", 1).replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-1}\nJOBS_X=1\n", 1).replace("# ==== the rows ====\n", "# ==== the rows ====\numask 0022\n", 1)'
+# a comment of the set-up: the script is the same in every row definition
+script_case comment 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)'
+# a merge base from before the rule
+script_case old_base '"#!/bin/bash\necho an old gate\n"'
+# a row's command, with another path
+script_case command 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")' "tools/check.sh src/mali/x.rs"
 wait
-for f in "$pl"/*; do sed -i 's/\x1b\[[0-9;]*m//g' "$f"; done
+for f in "$pl"/*; do [ -f "$f" ] && sed -i 's/\x1b\[[0-9;]*m//g' "$f"; done
+# The path sets of the plans below that come from the listing. They are
+# made in one run of tools/check_row_reach.py (each of its runs starts
+# check.sh once, for the paths' scopes); a plan of a set not listed here is
+# made on its own when asked, which only costs time.
+stm32_paths=(driver/boards/st/stm32mp257f_dk/board.yml driver/soc/st/stm32mp2x_a35/soc.yml
+  driver/zephyr/lib/board/stm32mp2/stm32mp2_wdog.c tools/probes/stm32mp257f_dk/mp2_gpu/src/main.c)
+rpi_zero_paths=(driver/boards/raspberrypi/rpi_zero_2w/rpi_zero_2w.dts driver/UPSTREAM.zephyr-rpi_zero_2w)
+treekey_paths=(tests/treekey_probe.rs tests/mali_treekey_probe.rs src/pvr/draw.rs driver/rust/src/treekey_probe.rs
+  tools/check_tree_key_scan.py)
+not_treekey_paths=(docs/notes/x.md tools/cts/deqp-uart-tally.py)
+plan_sets=(docs/standalone-boot.md tools/cts/deqp-uart-tally.py tools/cts/RESULTS.md
+  tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv src/v3d/job.rs src/mali/genxml/pack.rs
+  tools/hostharness/glmark2/run.sh tools/mali/pan_shc.c driver/zephyr/lib/board/nanopc_t6/nanopc_t6.c
+  "${stm32_paths[@]}" tools/vivante/gate_st.sh tools/probes/rpi_5/rpi5_hello/src/main.c
+  tools/probes/verdin_imx95/imx95_scmi/src/main.c driver/samples/zephyr/glmark2/CMakeLists.txt
+  driver/zephyr/lib/board/rpi5/rpi_wdog.c "${rpi_zero_paths[@]}" tools/v3d/shim71/clear.clif src/pvr/draw.rs
+  driver/zephyr/lib/board/imx8mp/board_imx8mp.c
+  "driver/zephyr/lib/board/include/yakogl_board.h driver/zephyr/lib/board/common/board_internal.h"
+  driver/rust/src/board/record.rs driver/samples/zephyr/glmark2/src/gm_perf_page.h
+  tools/yakogl-tools/src/recordcmd.rs driver/tools/pvrlab/gl_test.c "src/gl/draw.rs docs/x.md"
+  tools/mali/panthor/src/dev.rs tests/es3_srgb.rs tests/common/mod.rs "tests/es3_tf_api.rs src/gl/draw.rs"
+  tests/fixtures/v3d_texref.txt "${treekey_paths[@]}" "${not_treekey_paths[@]}" src/gl/draw.rs
+  tests/es3_tf_api.rs driver/boards/st/stm32mp257f_dk/board.yml)
+mkdir "$pl/reach" || exit 2
+python3 -I tools/check_row_reach.py --plans "$pl/reach" "${plan_sets[@]}" < "$pl/listing"
 # plan <paths>: the plan of a change of <paths>, from the listing
 plan() {
+  local i
+  for i in "${!plan_sets[@]}"; do
+    [ "${plan_sets[$i]}" = "$1" ] && [ -f "$pl/reach/$((i + 1))" ] && { cat "$pl/reach/$((i + 1))"; return; }
+  done
   # shellcheck disable=SC2086  # the paths are words
   python3 -I tools/check_row_reach.py --plan $1 < "$pl/listing"
 }
@@ -247,8 +315,7 @@ expect "nanopc_t6 glue: the drivers crate tests" '^plan  test    yakogl-drivers'
 # naming the file where MALI_CSFFW or deps-env.sh's place has none)
 expect "nanopc_t6 glue: the firmware row" '^plan  test    yakogl-drivers gpu::mali on the board.s mali_csffw.bin' "$out"
 # the STM32MP257F-DK: each of its paths plans the board's five image rows
-for p in driver/boards/st/stm32mp257f_dk/board.yml driver/soc/st/stm32mp2x_a35/soc.yml \
-  driver/zephyr/lib/board/stm32mp2/stm32mp2_wdog.c tools/probes/stm32mp257f_dk/mp2_gpu/src/main.c; do
+for p in "${stm32_paths[@]}"; do
   out=$(plan "$p")
   for img in "mp2_hello image \(the return trial, the watchdog marker\)" "mp2_identify image" "mp2_gpu image" \
     "gc_fence image" "gc_clear image"; do
@@ -283,7 +350,7 @@ out=$(plan driver/zephyr/lib/board/rpi5/rpi_wdog.c)
 expect "board layer: the rpi_5 probe images row" '^plan  zephyr  rpi_5 probe images' "$out"
 # the Raspberry Pi Zero 2 W's carried files: its image row and the row that
 # compares them with upstream's hashes
-for p in driver/boards/raspberrypi/rpi_zero_2w/rpi_zero_2w.dts driver/UPSTREAM.zephyr-rpi_zero_2w; do
+for p in "${rpi_zero_paths[@]}"; do
   out=$(plan "$p")
   expect "rpi_zero_2w $p: the image row" '^plan  zephyr  rpi_zero_2w hello_world image' "$out"
   expect "rpi_zero_2w $p: the upstream hash row" \
@@ -437,11 +504,10 @@ want tools/precompile/src/main.rs "precompile treekey"
 want driver/samples/zephyr/gl_test/src/main_am62p.c samples
 want src/pvr/ffi_layout_check.c pvr
 treekey='^plan  tools   tree key: every path a test names is under TEST_TREE_PATHS$'
-for p in tests/treekey_probe.rs tests/mali_treekey_probe.rs src/pvr/draw.rs driver/rust/src/treekey_probe.rs \
-  tools/check_tree_key_scan.py; do
+for p in "${treekey_paths[@]}"; do
   expect "tree key: $p reaches its row" "$treekey" "$(plan "$p")"
 done
-for p in docs/notes/x.md tools/cts/deqp-uart-tally.py; do
+for p in "${not_treekey_paths[@]}"; do
   expect "tree key: $p does not reach its row" '^skip  tools   tree key: ' "$(plan "$p")"
 done
 # --local: a shared-layer change runs the local set only
@@ -531,80 +597,47 @@ for k in docs:docs/standalone-boot.md full:src/gl/draw.rs tests:tests/es3_tf_api
   }
 done
 # A change of tools/check.sh runs the rows whose definition it changed
-# (rows_changed_by_script). YAKOGL_CHECK_BASE_SCRIPT stands in for the merge
-# base's script: this script with one edit, so each case below is the change
-# from that edit back to this script.
-base_sh=build/check/scope-base.sh
-script_plan() {
-  YAKOGL_CHECK_BASE_SCRIPT=$base_sh ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 \
-    MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="${1:-tools/check.sh}" tools/check.sh --changed HEAD 2>&1 |
-    sed 's/\x1b\[[0-9;]*m//g'
-}
-# base_edit <python expression of s>: the base is this script, edited
-base_edit() {
-  python3 -c 'import re, sys; s = open("tools/check.sh").read(); t = eval(sys.argv[1]); assert t != s or sys.argv[1] == "s", "the edit changed nothing"; open(sys.argv[2], "w").write(t)' "$1" "$base_sh"
-}
+# (rows_changed_by_script): the plans of the cases started above.
 heavy='^plan  test    host-test,gpu-powervr$'
-# the same script: no row changed; the gate's own self-tests still run
-base_edit 's'
-out=$(script_plan)
-expect "script, same: no row changed" '^check.sh: tools/check.sh changed the definition of 0 row\(s\)' "$out"
-expect "script, same: the --jobs self-test runs (it reads check.sh)" '^plan  tools   check.sh --jobs: ' "$out"
-expect "script, same: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
-expect "script, same: the test cache self-test runs" '^plan  tools   check.sh test cache: ' "$out"
-expect "script, same: a test row does not run" "^skip  test    host-test,gpu-powervr$" "$out"
+# a comment of the set-up: no row changed; the gate's own self-tests still run
+out=$(cat "$pl/script.comment")
+expect "script, comment: no row changed" '^check.sh: tools/check.sh changed the definition of 0 row\(s\)' "$out"
+expect "script, comment: the --jobs self-test runs (it reads check.sh)" '^plan  tools   check.sh --jobs: ' "$out"
+expect "script, comment: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
+expect "script, comment: the test cache self-test runs" '^plan  tools   check.sh test cache: ' "$out"
+expect "script, comment: a test row does not run" "^skip  test    host-test,gpu-powervr$" "$out"
 # a function rows call (knobs_file_tests): those rows, and no other
-base_edit 's.replace("""  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs"\n""", """  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs" || return 1\n""")'
-out=$(script_plan)
+out=$(cat "$pl/script.wrapper")
 expect "script, wrapper: its rows run" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_kick_diff.rs, every declared test\)$' "$out"
 expect "script, wrapper: a row that does not call it does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a function a function of the rows calls (nextest_verdict, through cargo_test)
-base_edit 's.replace("""    echo "no tests selected in $2"\n""", """    echo "no test selected in $2"\n""")'
-out=$(script_plan)
+out=$(cat "$pl/script.called")
 expect "script, called by a wrapper: a row of cargo_test runs" "$heavy" "$out"
 expect "script, called by a wrapper: a row outside cargo_test does not" '^skip  tools   check-common-unchanged-selftest.sh ' "$out"
-# a row's command
-base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")'
-out=$(script_plan)
-expect "script, command: the row runs" '^plan  build   yakogl-capi \(no_std\)$' "$out"
-expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a row the base did not have
-base_edit 're.sub(r"\nstep \"clippy  yakogl-tools\" [^\n]*\n", "\n", s, count=1)'
-out=$(script_plan)
+out=$(cat "$pl/script.new_row")
 expect "script, new row: it runs" '^plan  clippy  yakogl-tools$' "$out"
 expect "script, new row: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 # a variable only a function of the row reads
-base_edit 's.replace("KNOB_VIVANTE_SYMBOLS=\"gc_debug_chain_open_kick ", "KNOB_VIVANTE_SYMBOLS=\"gc_debug_x gc_debug_chain_open_kick ", 1)'
-out=$(script_plan)
+out=$(cat "$pl/script.variable")
 expect "script, variable: the row whose function reads it runs" '^plan  no test knob in the artefact$' "$out"
 expect "script, variable: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
-# the machinery: a function no row calls (run_row), a statement of the
-# set-up, a statement below the rows line that changes the shell
-for edit in 's.replace("  export ROW_SEQ=$n", "  export ROW_SEQ=$n ROW_X=1", 1)|fn:run_row' \
-  's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-1}\nJOBS_X=1\n", 1)|setup' \
-  's.replace("# ==== the rows ====\n", "# ==== the rows ====\numask 0022\n", 1)|shell'; do
-  base_edit "${edit%|*}"
-  out=$(script_plan)
-  expect "script, machinery ${edit#*|}: every row" "^      every row: tools/check.sh \(outside the row definitions: ${edit#*|}\)$" "$out"
-  expect "script, machinery ${edit#*|}: the test row runs" "$heavy" "$out"
+# the machinery: every row, and the reason names each part
+out=$(cat "$pl/script.machinery")
+for why in fn:run_row setup shell; do
+  expect "script, machinery $why: every row" "^      every row: tools/check.sh \(outside the row definitions: ([^ ]+ )*$why( [^ ]+)*\)$" "$out"
 done
-# a comment of the set-up changes no row
-base_edit 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)'
-out=$(script_plan)
-expect "script, comment: no row changed" '^check.sh: tools/check.sh changed the definition of 0 row\(s\)' "$out"
+expect "script, machinery: the test row runs" "$heavy" "$out"
 # a merge base from before the rule: every row
-printf '#!/bin/bash\necho an old gate\n' > "$base_sh"
-out=$(script_plan)
+out=$(cat "$pl/script.old_base")
 expect "script, old base: every row" "^      every row: tools/check.sh \(the merge base's script cannot list its row definitions\)$" "$out"
 expect "script, old base: the test row runs" "$heavy" "$out"
-# with another path: its scope's rows and the changed rows
-base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo "${CAPI_BUILD[@]}\"""", """step "build   yakogl-capi (no_std)" cargo -q "${CAPI_BUILD[@]}\"""")'
-out=$(script_plan "tools/check.sh src/mali/x.rs")
-expect "script and a path: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
-expect "script and a path: the changed row" '^plan  build   yakogl-capi \(no_std\)$' "$out"
-expect "script and a path: a row of the scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
-expect "script and a path: a row of neither" "^skip  test    host-test,gpu-powervr$" "$out"
-rm -f "$base_sh"
+# a row's command, with another path: the changed row, its scope's rows
+out=$(cat "$pl/script.command")
+expect "script, command: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
+expect "script, command: the row runs" '^plan  build   yakogl-capi \(no_std\)$' "$out"
+expect "script, command: a row of the path's scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
+expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
 check_wants
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
