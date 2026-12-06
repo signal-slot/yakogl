@@ -29,7 +29,7 @@
 //!   (:1357-1373, :2035-2072; the post form's copy of the old value is dead
 //!   code GLSL removes); `--` is a subtraction. Read as a value, `++i`
 //!   stores the sum in `assignment_tmp` first and `i++` copies the old
-//!   value to `_post_incdec_tmp` ([`step_value`]).
+//!   value to `_post_incdec_tmp` (statements.rs).
 //!
 //! What runs on it before glsl_to_nir, in `do_common_optimization`
 //! (glsl_parser_extras.cpp:2597-2606), and is mirrored here ([`structure`],
@@ -1057,53 +1057,12 @@ pub(super) fn count_cond_uses(m: &Module<'_>, uses: &mut [u16]) {
     }
 }
 
-/// How an increment's or decrement's value is read
-/// (`Origin::StepValue`): the post form's copy of the old value, the pre
-/// form's sum.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum StepRead {
-    /// `x++`: the read `v` is the old value, before the step's store
-    /// `store`; GLSL copies it to `_post_incdec_tmp` first
-    /// (ast_to_hir.cpp:2061, `get_lvalue_copy` :1107-1121).
-    Post { store: u32 },
-    /// `++x`: the read `v` follows the step's store `store`; GLSL stores
-    /// the sum in `assignment_tmp`, then the variable from it, and reads
-    /// the temporary (`do_assignment` with `needs_rvalue`, :1081-1096).
-    Pre { store: u32 },
-}
-
-/// The step `v` (an `Origin::StepValue` read of a local) reads the value
-/// of: the step's store of the same local right before it (`++x`), or the
-/// one right after its read of the old value (`x++`). The front end makes
-/// these next to each other (lower.rs `step_value`).
-pub(super) fn step_value(m: &Module<'_>, v: ValueId) -> Option<StepRead> {
-    let Some(&Op::LoadLocal { local, index: None, .. }) = m.def(v) else { return None };
-    let step_store = |k: u32| match m.def(ValueId(k)) {
-        Some(&Op::StoreLocal { local: l, index: None, src, .. }) if l == local => {
-            m.origin_of(src.val) == Some(Origin::IncDec)
-        }
-        _ => false,
-    };
-    if v.0 > 0 && step_store(v.0 - 1) {
-        return Some(StepRead::Pre { store: v.0 - 1 });
-    }
-    /* the old value, then the step's own read, its one, the sum, the store */
-    let n = m.instrs.len() as u32;
-    (v.0 + 1..n.min(v.0 + 6)).find(|&k| step_store(k)).map(|store| StepRead::Post { store })
-}
-
 /// The increments and decrements (`Origin::IncDec`): each must be a
 /// statement, its sum stored back to the local it read; the negation of
 /// the one of a decrement is the subtraction's, not made.
 pub(super) fn steps_by_one(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> Result<(), PassError> {
     for (i, op) in m.instrs.iter().enumerate() {
         let v = ValueId(i as u32);
-        if m.origin_of(v) == Some(Origin::StepValue) {
-            if step_value(m, v).is_none() || uses.get(i) != Some(&1) {
-                return Err(shape("an increment or decrement read as a value of a shape not built"));
-            }
-            continue;
-        }
         if m.origin_of(v) != Some(Origin::IncDec) {
             continue;
         }
@@ -1192,11 +1151,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         for l in list {
             match *l {
-                L::Instr(i) => {
-                    if !self.step_read_statement(i)? {
-                        self.instr(ValueId(i))?;
-                    }
-                }
+                L::Instr(i) => self.instr(ValueId(i))?,
                 /* visit(ir_if) (glsl_to_nir.cpp:801-808) */
                 L::If { cond, then_, else_ } => {
                     self.conds_deferred(cond)?;
@@ -1255,70 +1210,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.end_statement()
     }
 
-    /// The statements GLSL makes for an increment read as a value
-    /// ([`step_value`]) at the IR's instruction `i`: before the post form's
-    /// read of the old value, its copy to `_post_incdec_tmp`; in place of
-    /// the store of the pre form's sum, `assignment_tmp = sum; x =
-    /// assignment_tmp`. True when the instruction is made here. The read
-    /// itself is then the temporary's ([`Tx::select_read`]).
-    fn step_read_statement(&mut self, i: u32) -> Result<bool, PassError> {
-        let m = self.m;
-        let v = ValueId(i);
-        /* a temporary's precision as lower_precision gives it
-         * (lower_precision.cpp:585-605): highp but for a lowerable float
-         * (precision.rs) */
-        let precision = |t: &Self, x: ValueId| if t.lowerable_rvalue(x) { 2 } else { 1 };
-        if m.origin_of(v) == Some(Origin::StepValue) {
-            let Some(StepRead::Post { .. }) = step_value(m, v) else { return Ok(false) };
-            let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return Ok(false) };
-            let var = self.local_var(local.0 as usize)?;
-            let comps = self.b.sh.var(var).ty.vec;
-            let base = self.b.sh.var(var).ty.base;
-            let p = if matches!(base, BaseType::Float | BaseType::Float16) { precision(self, v) } else { 1 };
-            let tmp = self.temp("_post_incdec_tmp", comps, p)?;
-            self.b.sh.var_mut(tmp).ty.base = base;
-            let deref = self.lhs(tmp)?;
-            let d = self.b.deref_var(var)?;
-            let x = self.load_deref(d, comps)?;
-            self.store_deref(deref, x, comps, (1 << comps) - 1)?;
-            self.end_statement()?;
-            self.selected.push(self.arena, (i, tmp)).map_err(oom)?;
-            return Ok(false);
-        }
-        /* the store of a pre form's sum: the read follows it */
-        if !matches!(step_value(m, ValueId(i + 1)), Some(StepRead::Pre { store }) if store == i)
-            || m.origin_of(ValueId(i + 1)) != Some(Origin::StepValue)
-        {
-            return Ok(false);
-        }
-        let Some(&Op::StoreLocal { local, src, .. }) = m.def(v) else { return Ok(false) };
-        let var = self.local_var(local.0 as usize)?;
-        let comps = self.b.sh.var(var).ty.vec;
-        let base = self.b.sh.var(var).ty.base;
-        let p = if matches!(base, BaseType::Float | BaseType::Float16) { precision(self, src.val) } else { 1 };
-        let tmp = self.temp("assignment_tmp", comps, p)?;
-        self.b.sh.var_mut(tmp).ty.base = base;
-        self.store(tmp, comps, src, (1 << comps) - 1, false)?;
-        let deref = self.lhs(var)?;
-        let d = self.b.deref_var(tmp)?;
-        let x = self.load_deref(d, comps)?;
-        self.store_deref(deref, x, comps, (1 << comps) - 1)?;
-        self.end_statement()?;
-        self.selected.push(self.arena, (i + 1, tmp)).map_err(oom)?;
-        Ok(true)
-    }
-
     /// The values of an `if`'s condition made at the `if` ([`defer_conds`]).
     fn conds_deferred(&mut self, cond: &Cond<'a>) -> Result<(), PassError> {
         let mut roots = [u32::MAX; 8];
         let mut n = 0;
         cond_roots(cond, &mut roots, &mut n);
         for k in 0..self.chain.len() {
-            if let Chain::Defer(x) = self.chain[k] {
-                if roots[..n].contains(&x) {
+            match self.chain[k] {
+                Chain::Defer(x) if roots[..n].contains(&x) => {
                     self.chain[k] = Chain::No;
                     self.instr(ValueId(k as u32))?;
                 }
+                _ => {}
             }
         }
         Ok(())
@@ -1459,44 +1362,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let out = self.b.alu_comps(op, 1, srcs);
         self.b.fp_math_ctrl = fp::FAST_MATH;
         Ok(out?)
-    }
-
-    /// `i++`, `--i` and the like as a statement ([`steps_by_one`]): GLSL's
-    /// `i + 1` or `i - 1` of a scalar constant one, read after the
-    /// variable (ast_to_hir.cpp:1357-1373, :2035-2072), broadcast to the
-    /// variable's lanes.
-    pub(super) fn step_by_one(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
-        let m = self.m;
-        let (k, sub) = match m.def(s[1].val) {
-            Some(&Op::Alu(AluOp::Fneg | AluOp::Ineg, x)) => (x[0], true),
-            _ => (s[1], false),
-        };
-        let one = match super::int_bool::konst(m, k.val) {
-            Some((_, _, b)) if b[0] == u64::from(1.0f32.to_bits()) && a == AluOp::Fadd => k,
-            Some((_, _, b)) if b[0] == 1 && a == AluOp::Iadd => k,
-            _ => return Err(shape("an increment or decrement of no constant one")),
-        };
-        let op = match (a, sub) {
-            (AluOp::Fadd, false) => NirOp::Fadd,
-            (AluOp::Fadd, true) => NirOp::Fsub,
-            (_, false) => NirOp::Iadd,
-            (_, true) => NirOp::Isub,
-        };
-        let comps = width(m, v);
-        let mark = self.mark(self.b.cursor);
-        let x = self.src(s[0], comps)?;
-        /* a mediump step is lowered (lower_precision.cpp:156-169): its one,
-         * a constant of the lowered tree, is the fp16 1.0 (:743-747) */
-        self.half = a == AluOp::Fadd && self.medium(v);
-        let y = self.src(Src { val: one.val, swizzle: [one.swizzle[0]; 4] }, comps);
-        self.half = false;
-        let y = y?;
-        self.b.fp_math_ctrl = 0;
-        let out = self.b.alu_comps(op, comps, &[x, y]);
-        self.b.fp_math_ctrl = fp::FAST_MATH;
-        let out = out?;
-        self.first[v.0 as usize] = self.made_since(mark);
-        Ok(out)
     }
 
     /// `discard`: `nir_discard` (glsl_to_nir.cpp:811-823), `demote` on
