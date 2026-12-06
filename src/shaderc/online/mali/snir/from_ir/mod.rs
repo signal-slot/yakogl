@@ -344,8 +344,11 @@ pub fn translate<'r, 'a>(
     aggregates::index_reads(m, uses, chain)?;
     aggregates::holders(m)?;
     statements::lone_medium_reads(m)?;
-    cf::count_cond_uses(m, uses);
-    statements::dropped(m, uses, chain, arena)?;
+    /* GLSL's constant expressions of the source's values (glsl_const.rs):
+     * a constant `if` condition, the constant initializers */
+    let k = glsl_const::evaluate(m, arena)?;
+    cf::count_cond_uses(m, k, uses)?;
+    statements::dropped(m, k, uses, chain, arena)?;
     statements::chains(m, uses)?;
     statements::post_copies(m, chain)?;
     statements::narrow_swizzled_stores(m)?;
@@ -363,7 +366,7 @@ pub fn translate<'r, 'a>(
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
-    let tree = cf::structure(m, uses, arena)?;
+    let tree = cf::structure(m, k, uses, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
@@ -395,8 +398,7 @@ pub fn translate<'r, 'a>(
      * first ([`Tx::initializers`]), of the source's values: a swap of
      * `reassociate_constant` can make a grafted local's right-hand side
      * the product of the constants it moved, which is no initializer of
-     * the source (`float t = x * 2.0; y = t * 0.5;`) */
-    let k = glsl_const::evaluate(source, arena)?;
+     * the source (`float t = x * 2.0; y = t * 0.5;`): `k` */
     let mut inits = AVec::new();
     for i in (0..n).rev() {
         let v = ValueId(i as u32);
