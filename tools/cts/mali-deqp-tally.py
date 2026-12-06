@@ -718,6 +718,11 @@ def report(errs):
 
 
 def self_test():
+    # every line below that calls chk or must has to run: no count is kept
+    # by hand (tools/selftest_checks.py)
+    sys.path.append(os.path.dirname(HERE))
+    from selftest_checks import Sites
+    sites = Sites("chk", "must")
     n_ok = 0
     n_bad = 0
     me = os.path.abspath(__file__)
@@ -729,6 +734,7 @@ def self_test():
 
     def chk(label, cond):
         nonlocal n_ok, n_bad
+        sites.ran()
         if cond:
             n_ok += 1
             print("  ok    " + label)
@@ -1108,7 +1114,7 @@ def self_test():
                 cwd=t)[0] == 0)
     print("%d checks passed" % n_ok if not n_bad else
           "%d checks passed, %d FAILED" % (n_ok, n_bad))
-    return 1 if n_bad else 0
+    return 0 if sites.end() and not n_bad else 1
 
 
 def main(argv):

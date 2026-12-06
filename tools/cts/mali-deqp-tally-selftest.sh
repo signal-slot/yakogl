@@ -23,14 +23,15 @@
 # Nothing here is a real run.
 set -u
 
+# The self-test exits non-zero when a check fails or a check line of it did
+# not run (tools/selftest_checks.py): no count is pinned here.
 HERE=$(dirname "$0")
-WANT=96
 OUT=$(python3 -I "$HERE/mali-deqp-tally.py" --self-test 2>&1)
 RC=$?
 printf '%s\n' "$OUT"
 [ "$RC" -eq 0 ] || { echo "mali-deqp-tally-selftest: self-test exited $RC" >&2; exit 1; }
-if printf '%s\n' "$OUT" | grep -qx "$WANT checks passed"; then
+if printf '%s\n' "$OUT" | grep -qxE '[1-9][0-9]* checks passed'; then
     exit 0
 fi
-echo "mali-deqp-tally-selftest: expected '$WANT checks passed'" >&2
+echo "mali-deqp-tally-selftest: no 'N checks passed' line" >&2
 exit 1
