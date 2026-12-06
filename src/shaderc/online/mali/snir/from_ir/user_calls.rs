@@ -1,0 +1,1124 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! Calls to the shader's own functions (#11251 item F), as Mesa 26.2.1 has
+//! them at the translation's point (paths under `src/compiler/glsl/`
+//! unless named).
+//!
+//! ast_to_hir keeps a call as an `ir_call` whose result goes to a new
+//! temporary `<name>_retval` (ast_function.cpp:672-693), the callee a
+//! function of its own that the GLSL passes optimise apart from its callers
+//! (`do_common_optimization` runs per function; a call ends a basic block,
+//! ir_basic_block.cpp:79-82). glsl_to_nir makes the call
+//! (glsl_to_nir.cpp:1807-1890): a `return_tmp` for the result, then for
+//! each parameter a variable `param` that an `in` or `inout` parameter
+//! stores its argument in (an opaque one has none, :1830-1832), the call,
+//! the copy back of each `out` and `inout` parameter to its argument and
+//! last `<name>_retval = return_tmp`. In the callee a parameter's read is
+//! a read of that variable (:2850-2867) and `return e` stores `e` in the
+//! call's `return_tmp` (:870-891). `gl_nir_inline_functions`
+//! (gl_nir_linker.c:142-151) stores each function's constant initializers
+//! at its own top (`nir_lower_variable_initializers`), lowers the returns
+//! (`nir_lower_returns`) and inlines the calls (`nir_inline_functions`):
+//! the callee's body takes the call's place, its variables the caller's,
+//! its initializers after the parameters' stores. All of this is before
+//! the first `nir_lower_vars_to_ssa`, where the translation's NIR is
+//! compared.
+//!
+//! The front end inlines a call itself (lower.rs `inline`): an `in`
+//! parameter the body never assigns is a name for its argument's value,
+//! and the call's value is the value of the body's `return`. Its record
+//! ([`ir::UserCall`]) says where each part of the call is. [`expand`]
+//! makes a module with Mesa's variables from it, before anything else of
+//! the translation reads the module (a GLSL pass works inside a function,
+//! so it must see the variables too):
+//!
+//! - each parameter a variable of its own (a parameter the front end gave
+//!   a local keeps it), whose stores come after the arguments' own
+//!   statements (a nested call's), in the parameters' order, each argument
+//!   made at its store ([`super::glsl_ir::defer_rhs`] moves it there);
+//! - each operation of the body that reads a parameter reads the variable
+//!   (one `load_deref` per operand, as glsl_to_nir has one per
+//!   `ir_dereference_variable`); a built-in's call reads it once for each
+//!   of its arguments ([`Origin::Builtin`]'s arguments, which its
+//!   expansion's steps read too);
+//! - the body's `return e` stores `e` in `return_tmp`; after the copies
+//!   back, `<name>_retval` is stored from it, and the caller's read of the
+//!   call's value is a read of `<name>_retval`.
+//!
+//! The walk ([`Calls`]) then has the body apart: the edges of GLSL's basic
+//! blocks around it (cf.rs `steps`) and its own initializers at its top
+//! (cf.rs `Tx::walk`, vars.rs `Tx::initializers`).
+//!
+//! Refused by name: what the record names (a return before the end of a
+//! function, a parameter of several slots, an argument of `out` that is no
+//! whole variable, a result of a matrix, structure or array, a function
+//! that ends without a `return`), a call with 16-bit values
+//! (`lower_precision`'s rules for calls, lower_precision.cpp:419-470,
+//! :545-580, :1283-1350, are not built), a body with no instruction, and
+//! the shapes where the IR shares one value between two of these places.
+
+use super::*;
+use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as IrType, UserCall, VarDecl};
+
+/// What a local of the expanded module is to a call ([`expand`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Role {
+    /// The source's variable or the front end's temporary.
+    None,
+    /// glsl_to_nir's `param`: NIR's variable, never a GLSL one, so no GLSL
+    /// pass sees it (glsl_ir.rs).
+    Param,
+    /// glsl_to_nir's `return_tmp`: NIR's too.
+    Return,
+    /// ast_to_hir's `<name>_retval`: GLSL's temporary, which only the call
+    /// writes (no `ir_assignment`, so nothing grafts it).
+    Retval,
+    /// The source's variable an `out` or `inout` parameter is copied back
+    /// to: the call writes it, no `ir_assignment`, and reads it, so
+    /// do_tree_grafting never grafts it (opt_tree_grafting.cpp:389-401).
+    OutArg,
+}
+
+impl Role {
+    /// A variable of the call's own, no source's.
+    pub(super) fn of_call(self) -> bool {
+        matches!(self, Role::Param | Role::Return | Role::Retval)
+    }
+}
+
+/// The body of one call in the expanded module: its values `body..tail`.
+/// The parameters' stores come right before `body`; `return_tmp`'s store
+/// (of a function with a value) is the body's last value.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Body {
+    pub body: u32,
+    pub tail: u32,
+}
+
+/// The calls of an expanded module, for the translation.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Calls<'a> {
+    /// The bodies, outermost first among those that nest.
+    pub bodies: &'a [Body],
+    /// Each local's [`Role`], by [`LocalId`].
+    pub roles: &'a [Role],
+}
+
+impl Calls<'_> {
+    pub(super) const NONE: Calls<'static> = Calls { bodies: &[], roles: &[] };
+}
+
+/// The locals the front end gave a call's parameters, which its record
+/// names ([`CallParam::Slot`]): Mesa's `param` variables, not the
+/// source's ([`super::super::scope::owns`] counts them apart).
+pub(in super::super) fn is_param_slot(m: &Module<'_>, l: usize) -> bool {
+    m.user_calls
+        .iter()
+        .flat_map(|c| c.params.iter())
+        .any(|p| matches!(*p, CallParam::Slot { local, .. } if local.0 as usize == l))
+}
+
+/// The innermost call whose body declares the local `l` ([`UserCall::locals`]).
+fn call_of_local(m: &Module<'_>, l: usize) -> Option<usize> {
+    let l = l as u32;
+    m.user_calls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| (c.locals[0]..c.locals[1]).contains(&l))
+        .max_by_key(|(_, c)| c.locals[0])
+        .map(|(k, _)| k)
+}
+
+/// The locals `a` and `b` are declared in one function's copy: `main`'s
+/// body or one call's body, not two calls' copies of the callee's
+/// variables, which share its names.
+pub(in super::super) fn same_body(m: &Module<'_>, a: usize, b: usize) -> bool {
+    call_of_local(m, a) == call_of_local(m, b)
+}
+
+fn oom<E>(_: E) -> PassError {
+    PassError::Mali(MaliError::OutOfScratch)
+}
+
+/// What [`expand`] plans for one call of the record.
+#[derive(Clone, Copy)]
+struct Plan {
+    /// The list of nodes that holds the call's nodes, and their place in
+    /// it: the body's first, the copy back's first, one past the last.
+    list: Range,
+    at_body: usize,
+    at_tail: usize,
+    at_end: usize,
+    /// The first of its parameters' new locals (`param` of each
+    /// [`CallParam::Value`], in order), its `return_tmp` and
+    /// `<name>_retval` (of a function with a value).
+    params: u32,
+    ret: u32,
+    retval: u32,
+    /// The caller reads the call's value.
+    read: bool,
+}
+
+/// The module `m` with Mesa's variables for its calls (the module doc),
+/// or None for a module without a call. The values are numbered again in
+/// the order of the nodes, every table carried; the calls' bodies and the
+/// locals' roles are in the [`Calls`].
+pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Module<'a>, Calls<'a>)>, PassError> {
+    if m.user_calls.is_empty() {
+        return Ok(None);
+    }
+    let n = m.instrs.len();
+    if m.origin.len() != n || m.splat.len() != n || m.prec.len() != n || m.lanes.len() != n {
+        return Err(shape("a call in a module without its tables"));
+    }
+    let calls = m.user_calls;
+    for c in calls {
+        if let Some(r) = c.refused {
+            return Err(shape(r));
+        }
+        let value =
+            |i: u32| !matches!(m.instrs[i as usize], Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard);
+        let medium = (c.start..c.end).any(|i| value(i) && m.prec_of(ValueId(i)) == Prec::Medium)
+            || c.ret_prec == Prec::Medium
+            || c.params.iter().any(|p| match *p {
+                CallParam::Slot { local, .. } => m.local_prec_of(local) == Prec::Medium,
+                CallParam::Value { src, .. } => m.prec_of(src.val) == Prec::Medium,
+                CallParam::Sampler => false,
+            });
+        if medium {
+            return Err(shape("a call with 16-bit values (lower_precision's rules for calls, not built)"));
+        }
+        if c.body >= c.tail {
+            return Err(shape("a function whose body the IR has no instruction of (not built)"));
+        }
+    }
+    /* every instruction in one node, once */
+    let seen = arena.alloc_filled(n, 0u8).map_err(oom)?;
+    count_nodes(m, m.body, seen, 0)?;
+    if seen.iter().any(|&s| s != 1) {
+        return Err(shape("a call in a module whose instructions are not each in one node"));
+    }
+    check_values(m, arena)?;
+    /* the new locals: each value parameter's `param`, each function's
+     * `return_tmp` and `<name>_retval` */
+    let mut locals = AVec::new();
+    locals.extend_from_slice(arena, m.locals).map_err(oom)?;
+    let mut roles = AVec::new();
+    for _ in 0..m.locals.len() {
+        roles.push(arena, Role::None).map_err(oom)?;
+    }
+    let plans = arena.alloc_filled(calls.len(), None::<Plan>).map_err(oom)?;
+    let moved = arena.alloc_filled(n, false).map_err(oom)?;
+    for (k, c) in calls.iter().enumerate() {
+        let (list, at_body, at_tail, at_end) = place(m, c)?;
+        let params = locals.len() as u32;
+        for p in c.params {
+            match *p {
+                CallParam::Value { ty, .. } => {
+                    push_local(arena, &mut locals, &mut roles, "param", ty, Role::Param)?;
+                }
+                CallParam::Slot { local, out, inout } => {
+                    let l = local.0 as usize;
+                    let d = locals.as_slice()[l];
+                    if d.array_len != 1 {
+                        return Err(shape("a parameter of several slots (an array, a structure or a matrix)"));
+                    }
+                    /* a fresh name: two calls' locals of one parameter are
+                     * two variables (glsl.rs `same_run`) */
+                    locals.as_mut_slice()[l].name = arena.alloc_str("param").map_err(oom)?;
+                    roles.as_mut_slice()[l] = Role::Param;
+                    if !out || inout {
+                        /* the argument's store, made with the others */
+                        let s = arg_store(m, c, list, at_body, local)?;
+                        moved[s as usize] = true;
+                    }
+                }
+                CallParam::Sampler => {}
+            }
+        }
+        let (ret, retval) = match c.ret {
+            Some(_) => {
+                let r = locals.len() as u32;
+                push_local(arena, &mut locals, &mut roles, "return_tmp", c.ret_ty, Role::Return)?;
+                push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::Retval)?;
+                (r, r + 1)
+            }
+            None => (u32::MAX, u32::MAX),
+        };
+        let read = c.ret.is_some_and(|v| read_after(m, c, v.val));
+        plans[k] = Some(Plan { list, at_body, at_tail, at_end, params, ret, retval, read });
+    }
+    /* each call's copy of the callee's variables a name of its own, one
+     * for each run of slots (glsl.rs `same_run`) */
+    let mut last = (u32::MAX, "", "");
+    for l in 0..m.locals.len() {
+        let Some(k) = call_of_local(m, l) else { continue };
+        let d = locals.as_slice()[l];
+        if d.name.is_empty() || roles.as_slice()[l] != Role::None {
+            continue;
+        }
+        let name = if last.0 == k as u32 && core::ptr::eq(last.1, d.name) {
+            last.2
+        } else {
+            arena.alloc_str(d.name).map_err(oom)?
+        };
+        last = (k as u32, d.name, name);
+        locals.as_mut_slice()[l].name = name;
+    }
+    /* the variables the calls copy `out` parameters back to */
+    for c in calls {
+        for i in c.tail..c.end {
+            let Op::StoreLocal { local, src, .. } = m.instrs[i as usize] else { continue };
+            let back = matches!(m.instrs.get(src.val.0 as usize), Some(&Op::LoadLocal { local: p, .. })
+                if c.params.iter().any(|q| matches!(*q, CallParam::Slot { local: s, .. } if s == p)));
+            if back && roles.as_slice()[local.0 as usize] == Role::None {
+                roles.as_mut_slice()[local.0 as usize] = Role::OutArg;
+            }
+        }
+    }
+    let roles: &'a [Role] = roles.into_slice();
+    let locals: &'a [VarDecl<'a>] = locals.into_slice();
+    let mut local_prec = AVec::new();
+    let mut local_word = AVec::new();
+    for l in 0..locals.len() {
+        let old = l < m.locals.len();
+        local_prec.push(arena, if old { m.local_prec_of(LocalId(l as u32)) } else { Prec::High }).map_err(oom)?;
+        let word = if old { m.local_word_of(LocalId(l as u32)) } else { None };
+        local_word.push(arena, word.unwrap_or(crate::shaderc::online::ir::GlslPrecision::None)).map_err(oom)?;
+    }
+    /* every parameter's read, in the front end's order */
+    let mut reads = AVec::new();
+    for (k, c) in calls.iter().enumerate() {
+        for r in c.reads {
+            reads.push(arena, (k as u32, *r)).map_err(oom)?;
+        }
+    }
+    reads.as_mut_slice().sort_unstable_by_key(|r: &(u32, CallRead)| r.1.seq);
+    let mut e = Emit {
+        m,
+        arena,
+        calls,
+        plans,
+        moved,
+        map: arena.alloc_filled(n, u32::MAX).map_err(oom)?,
+        instrs: AVec::new(),
+        comps: AVec::new(),
+        lanes: AVec::new(),
+        prec: AVec::new(),
+        origin: AVec::new(),
+        splat: AVec::new(),
+        nodes: AVec::new(),
+        open: AVec::new(),
+        closed: arena.alloc_filled(calls.len(), u32::MAX).map_err(oom)?,
+        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0 }).map_err(oom)?,
+        reads: reads.as_slice(),
+        next_read: 0,
+        ready: AVec::new(),
+        group: AVec::new(),
+        group_end: u32::MAX,
+        args: arena.alloc_copy(m.origin_args).map_err(oom)?,
+        args_set: arena.alloc_filled(m.origin_args.len(), false).map_err(oom)?,
+    };
+    let body = e.list(m.body, 0)?;
+    if e.map.contains(&u32::MAX) {
+        return Err(shape("a call in a module whose instructions are not each in one node"));
+    }
+    if e.next_read != e.reads.len() {
+        return Err(shape("a parameter's read the walk does not reach"));
+    }
+    /* a read no operation takes: GLSL drops an expression with no effect */
+    if e.ready.as_slice().iter().any(|r| r.2 != u32::MAX) {
+        return Err(shape("a parameter's read nothing uses (GLSL drops the expression)"));
+    }
+    /* the arguments the origin table names, at their new values */
+    for (k, a) in e.args.iter_mut().enumerate() {
+        if !e.args_set[k] {
+            a.val = ValueId(e.map[a.val.0 as usize]);
+        }
+    }
+    let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, .. } = e;
+    let module = Module {
+        instrs: instrs.into_slice(),
+        comps: comps.into_slice(),
+        lanes: lanes.into_slice(),
+        prec: prec.into_slice(),
+        origin: origin.into_slice(),
+        splat: splat.into_slice(),
+        origin_args: args,
+        nodes: nodes.into_slice(),
+        body,
+        locals,
+        local_prec: local_prec.into_slice(),
+        local_word: local_word.into_slice(),
+        user_calls: &[],
+        ..*m
+    };
+    Ok(Some((module, Calls { bodies, roles })))
+}
+
+/// A new local of one slot.
+fn push_local<'a>(
+    arena: &Arena<'a>,
+    locals: &mut AVec<'a, VarDecl<'a>>,
+    roles: &mut AVec<'a, Role>,
+    name: &str,
+    ty: IrType,
+    role: Role,
+) -> Result<(), PassError> {
+    /* a name of its own (glsl.rs `same_run`; a local of no name is a
+     * constructor's temporary, glsl_const.rs) */
+    let name = arena.alloc_str(name).map_err(oom)?;
+    locals.push(arena, VarDecl { name, ty, array_len: 1 }).map_err(oom)?;
+    roles.push(arena, role).map_err(oom)
+}
+
+/// Count each instruction's nodes under the list `r`.
+fn count_nodes(m: &Module<'_>, r: Range, seen: &mut [u8], depth: u32) -> Result<(), PassError> {
+    if depth > 64 {
+        return Err(shape("control flow nested deeper than 64"));
+    }
+    for node in m.nodes_of(r) {
+        match *node {
+            Node::Instr(i) => {
+                if let Some(s) = seen.get_mut(i.0 as usize) {
+                    *s = s.saturating_add(1);
+                }
+            }
+            Node::If { then_, else_, .. } => {
+                count_nodes(m, then_, seen, depth + 1)?;
+                count_nodes(m, else_, seen, depth + 1)?;
+            }
+            Node::Loop { body, .. } => count_nodes(m, body, seen, depth + 1)?,
+            Node::Break | Node::Continue | Node::Return => {}
+        }
+    }
+    Ok(())
+}
+
+/// The values the record names, checked: a value parameter's argument is
+/// made by its call's arguments, or is a parameter of a call whose body
+/// holds this call (`g(x)` in `f`'s body), and is no other parameter of
+/// its call; a call's value is made by its body, or is its own
+/// parameter's, and is no other call's. For each value, the call whose
+/// argument made it, plus one (0: none).
+fn check_values<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a [u32], PassError> {
+    let calls = m.user_calls;
+    let owner = arena.alloc_filled(m.instrs.len(), 0u32).map_err(oom)?;
+    for (k, c) in calls.iter().enumerate() {
+        for (j, p) in c.params.iter().enumerate() {
+            let CallParam::Value { src, .. } = *p else { continue };
+            let v = src.val.0;
+            let own = (c.start..c.body).contains(&v);
+            let outer = calls.iter().any(|o| {
+                o.body <= c.start
+                    && c.end <= o.tail
+                    && o.params.iter().any(|q| matches!(*q, CallParam::Value { src: s, .. } if s.val == src.val))
+            });
+            if !own && !outer {
+                return Err(shape("a call's argument the IR shares with a value made before the call"));
+            }
+            let twice =
+                c.params[j + 1..].iter().any(|q| matches!(*q, CallParam::Value { src: s, .. } if s.val == src.val));
+            if twice {
+                return Err(shape("a call whose two parameters the IR reads as one value"));
+            }
+            if own {
+                owner[v as usize] = k as u32 + 1;
+            }
+        }
+        if let Some(r) = c.ret {
+            let v = r.val.0;
+            let made = (c.body..c.tail).contains(&v);
+            let param = owner.get(v as usize) == Some(&(k as u32 + 1));
+            if !made && !param {
+                return Err(shape("a function whose value the IR has from outside its body"));
+            }
+            if calls.iter().enumerate().any(|(o, x)| o != k && x.ret.is_some_and(|y| y.val == r.val)) {
+                return Err(shape("two calls whose values the IR has as one"));
+            }
+        }
+    }
+    Ok(owner)
+}
+
+/// The place of the call `c`'s nodes: the list that holds them and, in
+/// it, the first node of the body, of the copy back and one past the last.
+fn place(m: &Module<'_>, c: &UserCall<'_>) -> Result<(Range, usize, usize, usize), PassError> {
+    let mut list = m.body;
+    for _ in 0..64 {
+        let nodes = m.nodes_of(list);
+        let hit = hits(m, nodes, c.start, c.end);
+        let Some((k0, k1)) = hit.range else {
+            return Err(shape("a call the IR has no instruction of"));
+        };
+        /* the whole call inside one if or loop: its list */
+        if k0 == k1 {
+            let (lo, hi) = span(m, &nodes[k0]);
+            let inside = !(c.start <= lo && hi < c.end);
+            match nodes[k0] {
+                Node::If { then_, else_, .. } if inside => {
+                    let t = hits(m, m.nodes_of(then_), c.start, c.end).range.is_some();
+                    let e = hits(m, m.nodes_of(else_), c.start, c.end).range.is_some();
+                    list = match (t, e) {
+                        (true, false) => then_,
+                        (false, true) => else_,
+                        _ => return Err(shape("a call the IR spreads over two branches")),
+                    };
+                    continue;
+                }
+                Node::Loop { body, .. } if inside => {
+                    list = body;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+        /* the nodes between hold the call's instructions alone, all of
+         * them, the arguments, the body and the copy back in order */
+        let mut count = 0;
+        let mut at_body = None;
+        let mut at_tail = None;
+        let mut last = 0;
+        for (k, node) in nodes.iter().enumerate().take(k1 + 1).skip(k0) {
+            let (lo, hi) = span(m, node);
+            if lo > hi {
+                continue;
+            }
+            if lo < c.start || hi >= c.end || lo < last {
+                return Err(shape("a call whose instructions the IR mixes with others"));
+            }
+            for (bound, at) in [(c.body, &mut at_body), (c.tail, &mut at_tail)] {
+                if lo >= bound && at.is_none() {
+                    *at = Some(k);
+                } else if lo < bound && hi >= bound {
+                    return Err(shape("a call whose arguments, body and copy back the IR mixes"));
+                }
+            }
+            last = hi;
+            count += instrs_under(m, node);
+        }
+        if count != (c.end - c.start) as usize {
+            return Err(shape("a call whose instructions the IR spreads over several lists"));
+        }
+        let at_end = k1 + 1;
+        return Ok((list, at_body.unwrap_or(at_end), at_tail.unwrap_or(at_end), at_end));
+    }
+    Err(shape("control flow nested deeper than 64"))
+}
+
+/// [`hits`]'s answer: the first and last node of a list that hold a value
+/// of a range.
+struct Hits {
+    range: Option<(usize, usize)>,
+}
+
+fn hits(m: &Module<'_>, nodes: &[Node], start: u32, end: u32) -> Hits {
+    let mut range = None;
+    for (k, node) in nodes.iter().enumerate() {
+        let (lo, hi) = span(m, node);
+        if lo <= hi && lo < end && hi >= start && has_in(m, node, start, end) {
+            range = Some(match range {
+                None => (k, k),
+                Some((a, _)) => (a, k),
+            });
+        }
+    }
+    Hits { range }
+}
+
+/// Whether the node holds a value of `start..end`.
+fn has_in(m: &Module<'_>, node: &Node, start: u32, end: u32) -> bool {
+    match *node {
+        Node::Instr(i) => (start..end).contains(&i.0),
+        Node::If { then_, else_, .. } => {
+            m.nodes_of(then_).iter().chain(m.nodes_of(else_)).any(|x| has_in(m, x, start, end))
+        }
+        Node::Loop { body, .. } => m.nodes_of(body).iter().any(|x| has_in(m, x, start, end)),
+        _ => false,
+    }
+}
+
+/// The least and greatest value a node holds; (MAX, 0) for none.
+fn span(m: &Module<'_>, node: &Node) -> (u32, u32) {
+    match *node {
+        Node::Instr(i) => (i.0, i.0),
+        Node::If { then_, else_, .. } => {
+            m.nodes_of(then_).iter().chain(m.nodes_of(else_)).map(|x| span(m, x)).fold((u32::MAX, 0), join)
+        }
+        Node::Loop { body, .. } => m.nodes_of(body).iter().map(|x| span(m, x)).fold((u32::MAX, 0), join),
+        _ => (u32::MAX, 0),
+    }
+}
+
+fn join(a: (u32, u32), b: (u32, u32)) -> (u32, u32) {
+    (a.0.min(b.0), a.1.max(b.1))
+}
+
+/// How many instructions a node holds.
+fn instrs_under(m: &Module<'_>, node: &Node) -> usize {
+    match *node {
+        Node::Instr(_) => 1,
+        Node::If { then_, else_, .. } => {
+            m.nodes_of(then_).iter().chain(m.nodes_of(else_)).map(|x| instrs_under(m, x)).sum()
+        }
+        Node::Loop { body, .. } => m.nodes_of(body).iter().map(|x| instrs_under(m, x)).sum(),
+        _ => 0,
+    }
+}
+
+/// The store of an `in` or `inout` parameter's argument to its local: the
+/// last store to it among the call's arguments, a node of the call's list.
+fn arg_store(m: &Module<'_>, c: &UserCall<'_>, list: Range, at_body: usize, local: LocalId) -> Result<u32, PassError> {
+    let nodes = m.nodes_of(list);
+    nodes[..at_body]
+        .iter()
+        .rev()
+        .find_map(|node| match *node {
+            Node::Instr(i)
+                if (c.start..c.body).contains(&i.0)
+                    && matches!(m.instrs[i.0 as usize], Op::StoreLocal { local: l, index: None, .. } if l == local) =>
+            {
+                Some(i.0)
+            }
+            _ => None,
+        })
+        .ok_or(shape("a parameter whose argument's store the IR does not have at the call"))
+}
+
+/// Whether the caller reads the value `v` of the call `c` after it.
+fn read_after(m: &Module<'_>, c: &UserCall<'_>, v: ValueId) -> bool {
+    let after = |i: usize| !(c.start as usize..c.end as usize).contains(&i);
+    let mut read = false;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if after(i) {
+            op.for_each_src(|s| read |= s.val == v);
+        }
+    }
+    read || m.origin_args.iter().any(|a| a.val == v) || conds_read(m, m.body, v)
+}
+
+/// Whether an `if` under the list `r` has the condition `v`.
+fn conds_read(m: &Module<'_>, r: Range, v: ValueId) -> bool {
+    m.nodes_of(r).iter().any(|node| match *node {
+        Node::If { cond, then_, else_ } => cond.val == v || conds_read(m, then_, v) || conds_read(m, else_, v),
+        Node::Loop { body, .. } => conds_read(m, body, v),
+        _ => false,
+    })
+}
+
+/// The new module being made ([`expand`]).
+struct Emit<'m, 'a> {
+    m: &'m Module<'a>,
+    arena: &'m Arena<'a>,
+    calls: &'a [UserCall<'a>],
+    plans: &'m [Option<Plan>],
+    /// The stores of parameters made with the others, not at their place.
+    moved: &'m [bool],
+    /// Each old value's new one.
+    map: &'m mut [u32],
+    instrs: AVec<'a, Op>,
+    comps: AVec<'a, u8>,
+    lanes: AVec<'a, u8>,
+    prec: AVec<'a, Prec>,
+    origin: AVec<'a, Origin>,
+    splat: AVec<'a, Splat>,
+    nodes: AVec<'a, Node>,
+    /// The calls whose body is being made, innermost last.
+    open: AVec<'a, u32>,
+    /// Each call's `<name>_retval` read once the call is made (u32::MAX:
+    /// none yet).
+    closed: &'m mut [u32],
+    bodies: &'a mut [Body],
+    /// Every parameter's read (call, read), in the front end's order, and
+    /// the first not made yet.
+    reads: &'m [(u32, CallRead)],
+    next_read: usize,
+    /// The reads made and not read yet: (call, parameter, new value).
+    ready: AVec<'a, (u32, u8, u32)>,
+    /// The parameters' reads of the built-in call being made: (old value,
+    /// new read), until the value `group_end`.
+    group: AVec<'a, (u32, u32)>,
+    group_end: u32,
+    /// The origin table's arguments, the new reads among them set.
+    args: &'a mut [Src],
+    args_set: &'m mut [bool],
+}
+
+/// One thing made at a place of a list ([`Emit::list`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Event {
+    /// The parameters' stores; the body starts.
+    Body(u32),
+    /// `return_tmp`'s store; the body ends.
+    Tail(u32),
+    /// `<name>_retval = return_tmp`; the call ends.
+    End(u32),
+}
+
+impl<'a> Emit<'_, 'a> {
+    /// The list `r`, made again with the calls' variables; its new range.
+    fn list(&mut self, r: Range, depth: u32) -> Result<Range, PassError> {
+        if depth > 64 {
+            return Err(shape("control flow nested deeper than 64"));
+        }
+        let nodes = self.m.nodes_of(r);
+        let mut out = AVec::new();
+        /* the events of this list at each place, in the front end's
+         * order of steps ([`UserCall::seq`]) */
+        let mut events: AVec<'a, (usize, u32, Event)> = AVec::new();
+        for (k, p) in self.plans.iter().enumerate() {
+            let Some(p) = p else { continue };
+            if p.list != r {
+                continue;
+            }
+            let c = self.calls[k];
+            let k = k as u32;
+            events.push(self.arena, (p.at_body, c.seq[0], Event::Body(k))).map_err(oom)?;
+            events.push(self.arena, (p.at_tail, c.seq[1], Event::Tail(k))).map_err(oom)?;
+            events.push(self.arena, (p.at_end, c.seq[2], Event::End(k))).map_err(oom)?;
+        }
+        events.as_mut_slice().sort_unstable_by_key(|e| (e.0, e.1));
+        let events = events.as_slice();
+        let mut ev = 0;
+        for k in 0..=nodes.len() {
+            /* the reads made before this node, and the events here, in
+             * order: a read before the next value (an `if` or a loop:
+             * before its first one, which is in a branch) */
+            let (first, instr) = match nodes.get(k).map(|n| (span(self.m, n), n)) {
+                /* a node of no value (an `if` of jumps alone): none */
+                Some(((lo, hi), n)) if lo <= hi => (lo, matches!(n, Node::Instr(_))),
+                _ => (0, false),
+            };
+            let last = events[ev..].iter().take_while(|e| e.0 == k).map(|e| e.1).max().unwrap_or(0);
+            loop {
+                let read = self.reads.get(self.next_read).copied().filter(|&(_, x)| {
+                    x.at < first || (instr && x.at == first) || (nodes.get(k).is_none() && x.seq < last)
+                });
+                let event = events.get(ev).copied().filter(|e| e.0 == k);
+                match (read, event) {
+                    (Some((c, x)), e) if e.is_none_or(|e| x.seq < e.1) => self.make_read(c, x, &mut out)?,
+                    (_, Some(e)) => {
+                        self.event(e.2, &mut out)?;
+                        ev += 1;
+                    }
+                    (None, None) => break,
+                    (Some(_), None) => unreachable!("matched above"),
+                }
+            }
+            let Some(&node) = nodes.get(k) else { break };
+            match node {
+                Node::Instr(i) => {
+                    if !self.moved[i.0 as usize] {
+                        self.instr(i.0, &mut out)?;
+                    }
+                }
+                Node::If { cond, then_, else_ } => {
+                    /* `if (b)` of a parameter: its read is the next */
+                    if self.param_of(cond.val.0).is_some() {
+                        let Some(&(c, x)) = self.reads.get(self.next_read) else {
+                            return Err(shape("a parameter's read the record does not have"));
+                        };
+                        self.make_read(c, x, &mut out)?;
+                    }
+                    let cond = self.operands(&[cond], &mut out)?[0];
+                    let then_ = self.list(then_, depth + 1)?;
+                    let else_ = self.list(else_, depth + 1)?;
+                    out.push(self.arena, Node::If { cond, then_, else_ }).map_err(oom)?;
+                }
+                Node::Loop { body, do_while } => {
+                    let body = self.list(body, depth + 1)?;
+                    out.push(self.arena, Node::Loop { body, do_while }).map_err(oom)?;
+                }
+                other => out.push(self.arena, other).map_err(oom)?,
+            }
+        }
+        let first = self.nodes.len() as u32;
+        self.nodes.extend_from_slice(self.arena, out.as_slice()).map_err(oom)?;
+        Ok(Range { first, len: out.len() as u32 })
+    }
+
+    /// The next value's number.
+    fn next(&self) -> u32 {
+        self.instrs.len() as u32
+    }
+
+    /// A new instruction with its tables; its value.
+    fn push(
+        &mut self,
+        op: Op,
+        comps: u8,
+        lanes: u8,
+        prec: Prec,
+        splat: Splat,
+        out: &mut AVec<'a, Node>,
+    ) -> Result<u32, PassError> {
+        let v = self.next();
+        self.instrs.push(self.arena, op).map_err(oom)?;
+        self.comps.push(self.arena, comps).map_err(oom)?;
+        self.lanes.push(self.arena, lanes).map_err(oom)?;
+        self.prec.push(self.arena, prec).map_err(oom)?;
+        self.origin.push(self.arena, Origin::Plain).map_err(oom)?;
+        self.splat.push(self.arena, splat).map_err(oom)?;
+        out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(v))).map_err(oom)?;
+        Ok(v)
+    }
+
+    /// A read of the whole local `l` of `ty` for the old value `like`
+    /// (its class and splat); its value.
+    fn load(&mut self, l: u32, ty: IrType, like: ValueId, out: &mut AVec<'a, Node>) -> Result<u32, PassError> {
+        let op = Op::LoadLocal { local: LocalId(l), index: None, comps: ty.comps };
+        let splat = self.m.splat_of(like).unwrap_or(Splat::None);
+        self.push(op, ty.comps, ty.comps, self.m.prec_of(like), splat, out)
+    }
+
+    /// A whole store of `src` (already new) to the local `l` of `ty`.
+    fn store(
+        &mut self,
+        l: u32,
+        ty: IrType,
+        src: Src,
+        like: ValueId,
+        out: &mut AVec<'a, Node>,
+    ) -> Result<(), PassError> {
+        let op = Op::StoreLocal { local: LocalId(l), index: None, src, write_mask: (1 << ty.comps) - 1 };
+        self.push(op, ty.comps, 0, self.m.prec_of(like), Splat::None, out)?;
+        Ok(())
+    }
+
+    /// The `param` local of the call `k`'s parameter `j` (a value one)
+    /// and its argument and type.
+    fn param(&self, k: u32, j: u8) -> Option<(u32, Src, IrType)> {
+        let p = self.plans.get(k as usize).copied().flatten()?;
+        let c = self.calls.get(k as usize)?;
+        let mut l = p.params;
+        for (i, q) in c.params.iter().enumerate() {
+            if let CallParam::Value { src, ty } = *q {
+                if i == usize::from(j) {
+                    return Some((l, src, ty));
+                }
+                l += 1;
+            }
+        }
+        None
+    }
+
+    /// The read `x` of the call `c`'s parameter: its `load_deref`, ready
+    /// for the operation that reads it.
+    fn make_read(&mut self, c: u32, x: CallRead, out: &mut AVec<'a, Node>) -> Result<(), PassError> {
+        let (l, v, ty) = self.param(c, x.param).ok_or(shape("a parameter's read of no value parameter"))?;
+        let id = self.load(l, ty, v.val, out)?;
+        self.ready.push(self.arena, (c, x.param, id)).map_err(oom)?;
+        self.next_read += 1;
+        Ok(())
+    }
+
+    fn event(&mut self, e: Event, out: &mut AVec<'a, Node>) -> Result<(), PassError> {
+        match e {
+            Event::Body(k) => {
+                let c = self.calls[k as usize];
+                let Some(p) = self.plans[k as usize] else { return Ok(()) };
+                /* glsl_to_nir.cpp:1824-1854: each parameter's store, in
+                 * order (an `out` one has none) */
+                let mut l = p.params;
+                for q in c.params {
+                    match *q {
+                        CallParam::Value { src, ty } => {
+                            let s = self.operands(&[src], out)?[0];
+                            self.store(l, ty, s, src.val, out)?;
+                            l += 1;
+                        }
+                        CallParam::Slot { local, out: o, inout } if !o || inout => {
+                            let s = arg_store(self.m, &c, p.list, p.at_body, local)?;
+                            self.instr(s, out)?;
+                        }
+                        CallParam::Slot { .. } | CallParam::Sampler => {}
+                    }
+                }
+                self.open.push(self.arena, k).map_err(oom)?;
+                self.bodies[k as usize].body = self.next();
+            }
+            Event::Tail(k) => {
+                let c = self.calls[k as usize];
+                let Some(p) = self.plans[k as usize] else { return Ok(()) };
+                /* glsl_to_nir.cpp:870-891, the callee's last statement */
+                if let Some(v) = c.ret {
+                    let s = self.operands(&[v], out)?[0];
+                    self.store(p.ret, c.ret_ty, s, v.val, out)?;
+                }
+                self.bodies[k as usize].tail = self.next();
+                if self.open.pop() != Some(k) {
+                    return Err(shape("calls the IR does not nest"));
+                }
+            }
+            Event::End(k) => {
+                let c = self.calls[k as usize];
+                let Some(p) = self.plans[k as usize] else { return Ok(()) };
+                /* glsl_to_nir.cpp:1883-1889 */
+                if let Some(v) = c.ret {
+                    let t = self.load(p.ret, c.ret_ty, v.val, out)?;
+                    self.store(p.retval, c.ret_ty, Src::id(ValueId(t)), v.val, out)?;
+                    if p.read {
+                        self.closed[k as usize] = self.load(p.retval, c.ret_ty, v.val, out)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The call and parameter whose value the old value `v` is, of the
+    /// innermost call whose body is being made that has it.
+    fn param_of(&self, v: u32) -> Option<(u32, u8)> {
+        for &k in self.open.as_slice().iter().rev() {
+            let c = self.calls[k as usize];
+            for (j, q) in c.params.iter().enumerate() {
+                if matches!(*q, CallParam::Value { src, .. } if src.val.0 == v) {
+                    return Some((k, j as u8));
+                }
+            }
+        }
+        None
+    }
+
+    /// The reads ready of the call `k`'s parameter `j` that `n` operands of
+    /// one operation take, in their order: the last `n` made (the
+    /// operands' own operations took the reads made after them).
+    fn take_reads(&mut self, k: u32, j: u8, n: usize) -> Result<[u32; 8], PassError> {
+        let mut got = [u32::MAX; 8];
+        let mut found = 0;
+        let ready = self.ready.as_mut_slice();
+        for r in ready.iter_mut().rev() {
+            if found == n {
+                break;
+            }
+            if r.0 == k && r.1 == j && r.2 != u32::MAX {
+                found += 1;
+                got[n - found] = r.2;
+                r.2 = u32::MAX;
+            }
+        }
+        if found != n {
+            return Err(shape("a parameter's read the record does not have"));
+        }
+        Ok(got)
+    }
+
+    /// The old sources `srcs` of one operation read at this place, as new
+    /// ones: a parameter's read of the innermost call whose body is being
+    /// made, a call's value after it, else the value's new number.
+    fn operands(&mut self, srcs: &[Src], out: &mut AVec<'a, Node>) -> Result<[Src; 8], PassError> {
+        let _ = out;
+        let mut new = [Src::id(ValueId(0)); 8];
+        let mut keys = [None::<(u32, u8)>; 8];
+        for (key, s) in keys.iter_mut().zip(srcs) {
+            if !self.group.as_slice().iter().any(|g| g.0 == s.val.0) {
+                *key = self.param_of(s.val.0);
+            }
+        }
+        for (i, s) in srcs.iter().enumerate().take(8) {
+            let v = s.val.0;
+            new[i] = if let Some(&(_, x)) = self.group.as_slice().iter().find(|g| g.0 == v) {
+                Src { val: ValueId(x), swizzle: s.swizzle }
+            } else if let Some((k, j)) = keys[i] {
+                if keys[..i].contains(&keys[i]) {
+                    continue;
+                }
+                let n = keys.iter().filter(|x| **x == Some((k, j))).count();
+                let got = self.take_reads(k, j, n)?;
+                let (_, arg, ty) = self.param(k, j).ok_or(shape("a parameter's read of no value parameter"))?;
+                let mut g = 0;
+                for (o, x) in srcs.iter().enumerate().take(8) {
+                    if keys[o] == Some((k, j)) {
+                        new[o] = Src { val: ValueId(got[g]), swizzle: param_lanes(arg, ty.comps, x.swizzle)? };
+                        g += 1;
+                    }
+                }
+                continue;
+            } else if let Some(x) = self.call_value(s.val) {
+                Src { val: ValueId(x), swizzle: s.swizzle }
+            } else {
+                match self.map.get(v as usize) {
+                    Some(&x) if x != u32::MAX => Src { val: ValueId(x), swizzle: s.swizzle },
+                    _ => return Err(shape("a value read before it is made (the IR's order of a call)")),
+                }
+            };
+        }
+        Ok(new)
+    }
+
+    /// The read of `<name>_retval` of the call made whose value `v` is.
+    fn call_value(&self, v: ValueId) -> Option<u32> {
+        let k = self.calls.iter().position(|c| c.ret.is_some_and(|r| r.val == v))?;
+        let x = self.closed[k];
+        (x != u32::MAX).then_some(x)
+    }
+
+    /// The old instruction `i`, its sources read at this place.
+    fn instr(&mut self, i: u32, out: &mut AVec<'a, Node>) -> Result<(), PassError> {
+        let m = self.m;
+        let v = ValueId(i);
+        /* a built-in's call: its expansion's steps and its result read a
+         * parameter its arguments name through the reads of its
+         * arguments, taken ahead of the first of them */
+        if i >= self.group_end {
+            self.group = AVec::new();
+            self.group_end = u32::MAX;
+        }
+        if self.group_end == u32::MAX {
+            if let Some((b, (first, count))) = builtin_of(m, i) {
+                let args: &[Src] =
+                    m.origin_args.get(first as usize..(first + u32::from(count)) as usize).unwrap_or(&[]);
+                let new = self.operands(args, out)?;
+                for (j, a) in args.iter().enumerate() {
+                    let x = new[j].val.0;
+                    if self.param_of(a.val.0).is_some() {
+                        if self.group.as_slice().iter().any(|g| g.0 == a.val.0) {
+                            return Err(shape("a built-in's call that reads one parameter in two arguments"));
+                        }
+                        self.group.push(self.arena, (a.val.0, x)).map_err(oom)?;
+                    }
+                    self.args[first as usize + j].val = ValueId(x);
+                    self.args_set[first as usize + j] = true;
+                }
+                self.group_end = b + 1;
+            }
+        }
+        let mut op = m.instrs[i as usize];
+        let mut srcs = [Src::id(ValueId(0)); 8];
+        let mut ns = 0;
+        op.for_each_src(|s| {
+            if let Some(x) = srcs.get_mut(ns) {
+                *x = s;
+            }
+            ns += 1;
+        });
+        if ns > srcs.len() {
+            return Err(shape("an instruction of more than 8 sources"));
+        }
+        let new = self.operands(&srcs[..ns], out)?;
+        let mut k = 0;
+        map_srcs(&mut op, &mut |s| {
+            if let Some(x) = new.get(k) {
+                *s = *x;
+            }
+            k += 1;
+        });
+        let x = self.next();
+        self.instrs.push(self.arena, op).map_err(oom)?;
+        self.comps.push(self.arena, m.comps_of(v)).map_err(oom)?;
+        self.lanes.push(self.arena, m.lanes.get(i as usize).copied().unwrap_or(0)).map_err(oom)?;
+        self.prec.push(self.arena, m.prec_of(v)).map_err(oom)?;
+        self.origin.push(self.arena, m.origin_of(v).unwrap_or(Origin::Plain)).map_err(oom)?;
+        self.splat.push(self.arena, m.splat_of(v).unwrap_or(Splat::None)).map_err(oom)?;
+        out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(x))).map_err(oom)?;
+        self.map[i as usize] = x;
+        Ok(())
+    }
+}
+
+/// The lanes of a parameter's variable a read of its argument `arg` (of
+/// `comps` lanes) through `read` takes: the front end composes the
+/// read's swizzle with the argument's (lower.rs `reswizzle`), the
+/// variable holds the argument's lanes in order.
+fn param_lanes(arg: Src, comps: u8, read: [u8; 4]) -> Result<[u8; 4], PassError> {
+    let lanes = &arg.swizzle[..usize::from(comps.clamp(1, 4))];
+    if lanes.iter().enumerate().any(|(i, l)| lanes[..i].contains(l)) {
+        return Err(shape(
+            "a parameter whose argument names one lane twice (the IR does not say which the body reads)",
+        ));
+    }
+    Ok(read.map(|r| lanes.iter().position(|&l| l == r).unwrap_or(0) as u8))
+}
+
+/// The built-in call whose expansion the value `i` starts: the result of
+/// the steps right after it (or `i` itself), and its arguments.
+fn builtin_of(m: &Module<'_>, i: u32) -> Option<(u32, (u32, u8))> {
+    let mut j = i;
+    loop {
+        match m.origin_of(ValueId(j))? {
+            Origin::Step => j += 1,
+            Origin::Builtin { args, .. } => return Some((j, args)),
+            _ => return None,
+        }
+    }
+}
+
+/// Call `f` on each source of `op`, in the order of `Op::for_each_src`.
+fn map_srcs(op: &mut Op, f: &mut dyn FnMut(&mut Src)) {
+    use crate::shaderc::online::ir::TexLod;
+    match op {
+        Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) => {}
+        Op::Alu(o, srcs) => {
+            let n = o.arity();
+            srcs[..n].iter_mut().for_each(&mut *f);
+        }
+        Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::Discard => {}
+        Op::LoadUniformIdx { index, .. } => f(index),
+        Op::StoreOutput { src, .. } => f(src),
+        Op::LoadLocal { index, .. } => {
+            if let Some(x) = index {
+                f(x);
+            }
+        }
+        Op::StoreLocal { index, src, .. } => {
+            if let Some(x) = index {
+                f(x);
+            }
+            f(src);
+        }
+        Op::Tex { coord, lod, .. } => {
+            f(coord);
+            match lod {
+                TexLod::Implicit => {}
+                TexLod::Bias(x) | TexLod::Lod(x) | TexLod::Fetch(x) => f(x),
+                TexLod::Grad { ddx, ddy } => {
+                    for v in [ddx, ddy] {
+                        let mut x = Src::id(*v);
+                        f(&mut x);
+                        *v = x.val;
+                    }
+                }
+            }
+        }
+        Op::TexSize { lod, .. } => f(lod),
+    }
+}
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The body `body` of a call (cf.rs [`super::cf::L::Call`]): the
+    /// callee's statements, then its constant initializers at its top,
+    /// right after the parameters' stores (`nir_lower_variable_initializers`
+    /// of the callee before `nir_inline_functions`, gl_nir_linker.c
+    /// :147-150).
+    pub(super) fn call_body(&mut self, body: u32, list: &[super::cf::L<'a>]) -> Result<(), PassError> {
+        let top = self.here();
+        let outer = self.region;
+        self.region = body + 1;
+        let r = self.walk(list);
+        self.region = outer;
+        r?;
+        let after = self.b.cursor;
+        self.b.cursor = top;
+        self.initializers_of(body + 1)?;
+        if after != top {
+            self.b.cursor = after;
+        }
+        Ok(())
+    }
+
+    /// The builder's place as one that stays where it is while code is
+    /// added after it.
+    fn here(&self) -> Cursor {
+        match self.b.cursor {
+            Cursor::AfterBlock(b) => {
+                let last = self.b.sh.block_last_instr(b);
+                if last.is_none() {
+                    Cursor::BeforeBlock(b)
+                } else {
+                    Cursor::AfterInstr(last)
+                }
+            }
+            c => c,
+        }
+    }
+}

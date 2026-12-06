@@ -102,7 +102,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             interpolation: 0,
             name: "const_temp",
         })?;
-        let mut c = Const { var, values: [0; 4], n };
+        let mut c = Const { var, values: [0; 4], n, region: self.region };
         c.values[..values.len()].copy_from_slice(values);
         self.consts.push(self.arena, c).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         Ok(var)
@@ -120,6 +120,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (glsl_to_nir.cpp:2833-2847), each read of its own, so in the order
     /// of the reads.
     pub(super) fn initializers(&mut self) -> Result<(), PassError> {
+        self.b.cursor = Cursor::BeforeBlock(self.start);
+        self.initializers_of(0)
+    }
+
+    /// [`Tx::initializers`] of one function at the builder's place: `main`
+    /// (`region` 0) or the body of a call (`region` its body plus one,
+    /// user_calls.rs `Tx::call_body`), each its own `const_temp`s and
+    /// declarations.
+    pub(super) fn initializers_of(&mut self, region: u32) -> Result<(), PassError> {
         const LOCAL: u32 = 1 << 31;
         /* a global matrix instruction's `const_temp` (mat_ctor.rs) */
         const MAT: u32 = 1 << 30;
@@ -127,9 +136,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
         let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
         for (k, c) in self.consts.as_slice().iter().enumerate() {
-            slot[c.var.0 as usize] = k as u32;
+            if c.region == region {
+                slot[c.var.0 as usize] = k as u32;
+            }
         }
-        for (k, c) in self.mat_consts.as_slice().iter().enumerate() {
+        /* the globals' are `main`'s */
+        for (k, c) in self.mat_consts.as_slice().iter().enumerate().filter(|_| region == 0) {
             slot[c.0 .0 as usize] = MAT | k as u32;
         }
         let mut order = AVec::<'a, u32>::new();
@@ -138,9 +150,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* the locals declared at block `b` after the instruction `after` */
         let declared = |order: &mut AVec<'a, u32>, b: BlockId, after: InstrId| -> Result<(), PassError> {
             for &(l, _) in self.inits {
-                let at =
-                    self.decls.as_slice().iter().find(|d| d.0 == l).map_or((self.start, InstrId::NONE), |d| (d.1, d.2));
-                if at == (b, after) {
+                let at = self
+                    .decls
+                    .as_slice()
+                    .iter()
+                    .find(|d| d.0 == l)
+                    .map_or((self.start, InstrId::NONE, 0), |d| (d.1, d.2, d.3));
+                if at == (b, after, region) {
                     order.push(self.arena, LOCAL | l).map_err(oom)?;
                 }
             }
@@ -162,7 +178,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             b = self.b.sh.block_cf_tree_next(b);
         }
-        self.b.cursor = Cursor::BeforeBlock(self.start);
         let mut consts = 0;
         for &e in order.as_slice() {
             if e & LOCAL != 0 {
@@ -194,8 +209,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.const_initializer(e)?;
             consts += 1;
         }
-        if consts != self.consts.len() {
+        if consts != self.consts.as_slice().iter().filter(|c| c.region == region).count() {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
+        }
+        if region != 0 {
+            return Ok(());
         }
         /* the globals' constant initializers in the order of their
          * declarations, vectors (statements.rs) and matrices (mat_ctor.rs)
@@ -437,8 +455,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * has no precision, a compiler temporary's the one its
                  * assignments give it (precision.rs) */
                 let base = super::int_bool::local_base(d.ty.scalar);
-                let precision = match base {
-                    BaseType::Bool => self.bool_temp_word(l),
+                /* a call's `return_tmp` has none (glsl_to_nir.cpp
+                 * :1817-1819), its `_retval` lower_precision's highp
+                 * (lower_precision.cpp:567-571), a bool's too */
+                let precision = match (self.roles.get(l), base) {
+                    (Some(super::user_calls::Role::Return), _) => 0,
+                    (Some(super::user_calls::Role::Retval), _) => HIGHP,
+                    (_, BaseType::Bool) => self.bool_temp_word(l),
                     /* a declared int's word, the default in force where
                      * none is written (mediump in a fragment shader,
                      * ast_to_hir.cpp:2764-2800); stored at 32 bits all the

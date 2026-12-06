@@ -73,13 +73,19 @@ pub(super) fn through(m: &Module<'_>, s: Src) -> Src {
 /// - A local that is never read loses its assignments and its declaration
 ///   (`do_dead_code_unlinked`, opt_dead_code.cpp:167, through
 ///   `do_dead_code` :46); the IR keeps the stores.
-pub(super) fn named_locals(m: &Module<'_>, chain: &[Chain]) -> Result<(), PassError> {
+pub(super) fn named_locals(
+    m: &Module<'_>,
+    chain: &[Chain],
+    roles: &[super::user_calls::Role],
+) -> Result<(), PassError> {
     for (l, d) in m.locals.iter().enumerate() {
         /* a matrix's column: the matrix is one variable (locals.rs); an
-         * array's slot, of one variable too (aggregates.rs `holders`) */
+         * array's slot, of one variable too (aggregates.rs `holders`); a
+         * call's variable is no source's (user_calls.rs) */
         if d.name.is_empty()
             || super::locals::matrix_local(m, l).is_some()
             || super::aggregates::local_slot(m, l).is_some()
+            || roles.get(l).is_some_and(|r| r.of_call())
         {
             continue;
         }
@@ -138,14 +144,21 @@ pub(super) fn grafts(
     steps: &[Step],
     conds: &[u8],
     selects: &[u32],
+    roles: &[super::user_calls::Role],
 ) -> Result<(), PassError> {
     let nodes = steps;
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
     for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
         /* a matrix's column is no variable of its own (locals.rs refuses
          * a matrix GLSL grafts); nor is an array's slot, written in part
-         * (`whole_variable_written`, opt_tree_grafting.cpp:348-350) */
-        if super::locals::matrix_local(m, l).is_some() || super::aggregates::local_slot(m, l).is_some() {
+         * (`whole_variable_written`, opt_tree_grafting.cpp:348-350); a
+         * call's variable is NIR's, or GLSL's `_retval` that no assignment
+         * writes, and an `out` argument is written by the call
+         * (user_calls.rs) */
+        if super::locals::matrix_local(m, l).is_some()
+            || super::aggregates::local_slot(m, l).is_some()
+            || roles.get(l).is_some_and(|r| *r != super::user_calls::Role::None)
+        {
             continue;
         }
         let mut store = None;
