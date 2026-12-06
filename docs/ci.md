@@ -429,7 +429,7 @@ own runner, and a last job joins the summaries. More runner capacity is a
 matter of registering more runner instances: a machine can run several
 (one per directory).
 
-**Beside the farm.** ccfarm runs its agents at nice 10 / CPUWeight 20
+**Beside the farm.** connected runs its agents at nice 10 / CPUWeight 20
 by default, and the runner units will be set below that. So a gate run
 on a busy machine is slower by design, and the gate makes up for it by
 doing less and running in parallel.

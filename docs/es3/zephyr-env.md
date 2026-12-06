@@ -7,11 +7,11 @@ precompiled-only, i.MX8MP gl_test, rpi4 gl_test, all with
 `-DYAKOGL_WERROR=ON`) and regenerates `driver/rust/src/soc/imx8mp/regs.rs`
 from hal_nxp. Those rows need a west workspace, the Zephyr SDK and a
 hal_nxp checkout. This document records the layout, the exact commands and
-the versions on a ccfarm worker node, so the same environment can be
+the versions on a farm worker node, so the same environment can be
 rebuilt elsewhere.
 
 The workspace, the SDK and the venv are node-local values registered in
-ccfarm's project environment: `ZEPHYR_WS`, `ZEPHYR_SDK_INSTALL_DIR`,
+connected's project environment: `ZEPHYR_WS`, `ZEPHYR_SDK_INSTALL_DIR`,
 `WEST_VENV` and `HAL_NXP_DIR`. `check.sh` reads `ZEPHYR_WS` and
 `HAL_NXP_DIR` from the environment; without them the rows are gaps. No
 machine path is committed into any script.

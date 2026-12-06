@@ -34,7 +34,7 @@ The pieces:
 
 Nothing in a file names a machine, a device or an address. The session sets,
 in its shell, from the lab (the variables are listed in
-`tools/cts/README.md` section 5; ccfarm's settings for the project pass
+`tools/cts/README.md` section 5; connected's settings for the project pass
 `${resource.pi4.user}@${resource.pi4.host}` and `${resource.pi4.device}`):
 
 ```sh
@@ -91,7 +91,7 @@ with 4 cores, no board): the gles2 stage 1 and the CTS fetch through
 (section 3, `... A1`) in 92 s: `A1 rc=0 build=ff7b9882`, `RAM: 161836 KB
 256 MB 61.74%`, `zephyr.bin` 16,533,472 bytes, the `--gles3` conformance
 line, and both `REPORT_ES2` symbols unset in the resolved `.config`. Keep `<WORK>` as `DEQP_WORK` for the farm:
-`<ccfarm-env name="DEQP_WORK_GLES3" ...>` in the session's report, since
+`<connected-env name="DEQP_WORK_GLES3" ...>` in the session's report, since
 `DEQP_WORK` is the gles2 stage 1 that the ES 2.0 regression rows still need.
 
 ### Notes from the gles2 stage 1 (2026-10-08, two farm workers)
@@ -357,11 +357,11 @@ What a row can say instead, and what to do:
 
 ### On the farm: the Pi 4 resource
 
-`<pi4 resource>` is the farm's Pi 4 (resource kind `pi4`). A ccfarm session
+`<pi4 resource>` is the farm's Pi 4 (resource kind `pi4`). A farm session
 asks for it with `requirements.resources: ["resource:<pi4 resource>"]` (or
 `"target:pi4"` plus `"capability:flash"` and `"capability:serial-console"`),
-and ccfarm fills `${resource.pi4.user}`, `${resource.pi4.host}` and
-`${resource.pi4.device}` the way the `deqp-tree-pi4` stage of ccfarm's
+and connected fills `${resource.pi4.user}`, `${resource.pi4.host}` and
+`${resource.pi4.device}` the way the `deqp-tree-pi4` stage of connected's
 settings for the project does. From the repository root, with stage 1 as `DEQP_WORK_GLES3`
 (`ab43a20c5:tools/cts/log/board-sessions/pi4-deqp-stage1-gles3.md`) and the images built by
 section 3 into `build/deqp/pi4-gles3-$HEAD8`, the exact lines are:
