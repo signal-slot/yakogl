@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# glsl2pan.py and gl_ref.py (tools/mali) import es100.py: the Mali rows are
+# reached as well.
+paths: es100.py
+scope: vivante mali
+
+scope: vivante

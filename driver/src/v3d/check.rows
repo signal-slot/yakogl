@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The V3D job and packet code, shared by 4.2 and 7.1.
+scope: v3d v3d71

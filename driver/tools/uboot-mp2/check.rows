@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+#
+# The DK's U-Boot one-shot (scripts, mkimage step, runner, QEMU test): the
+# tools rows that run its self-tests.
+scope: tools

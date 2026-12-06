@@ -130,6 +130,57 @@ refused "no host-test" tests/a_one.rs '//! gate: test gpu-powervr' 'exactly one 
 refused "the same row twice in a file" tests/a_one.rs '//! gate: test host-test,gpu-powervr,report-es2' \
   'tests/a_one.rs:3: tests/a_one.rs declares the row of host-test,gpu-powervr,report-es2 a second time'
 
+# The claims of the check.rows files (--scopes): the nearest file above a
+# path that claims it decides, the first claiming block of that file wins, a
+# file whose blocks do not claim the path passes it up, and a path nobody
+# claims is `all`.
+own=$tmp/own
+mkdir -p "$own/a/b/c" "$own/d" || exit 1
+printf '# the whole of a/\nscope: one\n' > "$own/a/check.rows"
+printf 'paths: x_* sub/*\nscope: two three\n\nscope: four\n' > "$own/a/b/check.rows"
+printf 'paths: only.txt\nscope: five\n' > "$own/a/b/c/check.rows"
+printf 'paths: *.md\nscope: six\n' > "$own/check.rows"
+git -C "$own" init -q && git -C "$own" add a/check.rows a/b/check.rows a/b/c/check.rows check.rows || exit 1
+want="a/f one
+a/b/x_y two three
+a/b/sub/z/w two three
+a/b/other four
+a/b/c/only.txt five
+a/b/c/else four
+d/e.md six
+d/e.rs all
+a/README.md one"
+got=$(cd "$own" && python3 -I "$tool" --scopes a/f a/b/x_y a/b/sub/z/w a/b/other a/b/c/only.txt a/b/c/else d/e.md d/e.rs a/README.md 2> "$tmp/err")
+if [ "$got" = "$want" ]; then
+  ok "--scopes: the nearest claim decides, the first claiming block of a file, a file that does not claim passes up, no claim is all"
+else
+  bad "--scopes on the stand-in claims"
+  diff <(echo "$want") <(echo "$got")
+  cat "$tmp/err"
+fi
+# claim_refused <what> <check.rows text> <reason>
+claim_refused() {
+  local t=$tmp/claim
+  rm -rf "$t" && mkdir -p "$t/x" || exit 1
+  printf '%b' "$2" > "$t/x/check.rows"
+  git -C "$t" init -q && git -C "$t" add x/check.rows || exit 1
+  if (cd "$t" && python3 -I "$tool" --scopes x/y > "$tmp/out" 2> "$tmp/err"); then
+    bad "$1: accepted"
+  elif [ -s "$tmp/out" ]; then
+    bad "$1: refused, but scopes were printed"
+  elif grep -qF -- "$3" "$tmp/err"; then
+    ok "$1: refused"
+  else
+    bad "$1: refused without saying '$3'"
+    cat "$tmp/err"
+  fi
+}
+claim_refused "a key other than scope and paths" 'scope: one\nreads: z\n' "x/check.rows:2: 'reads: z' is not"
+claim_refused "a block without scope" 'paths: y\n' 'x/check.rows:1: a block without'
+claim_refused "a scope that is not a word" 'scope: One\n' 'x/check.rows:1: a scope is one or more lower-case words'
+claim_refused "paths with no glob" 'paths:\nscope: one\n' "x/check.rows:1: 'paths:' names no glob"
+claim_refused "a key twice in a block" 'scope: one\nscope: two\n' "x/check.rows:2: 'scope: two' is not"
+
 # This tree. The plans are made as tools/check_scope_selftest.sh makes them:
 # no dependency layout and no narrowed configuration, so the rows are the
 # script's own.
