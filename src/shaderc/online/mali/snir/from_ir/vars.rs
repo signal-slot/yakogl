@@ -283,6 +283,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let (_, rows, cols, base) =
                     uniform_type(d.gl_type).ok_or(shape("a uniform of a type other than float, int or bool"))?;
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
+                    /* a member of a uniform of a structure type read past
+                     * its first lane (uniform_structs.rs) */
+                    if let Some(v) = self.uniform_struct_lanes(op)? {
+                        return Ok(v);
+                    }
                     return Err(shape("a struct or built-in uniform"));
                 }
                 if at.lane + comps > rows {

@@ -15,9 +15,11 @@
 //! the block's uniforms in the order of the declarations, the samplers after
 //! them; `ir::Module::uniform_rank` gives each row its declaration's place
 //! in the source, by which the rows are declared here, the samplers among
-//! the others. A row the translation does not make a variable of is not
-//! declared: a struct's member or an array of structs' element (Mesa's
-//! variable is the whole struct), a built-in's, a sampler other than a
+//! the others. A uniform of a structure type is one variable of its type,
+//! declared at its first row (uniform_structs.rs). A row the translation
+//! does not make a variable of is not declared: a member of a structure
+//! the front end has no record of the type of (Mesa's variable is the
+//! whole struct), a built-in's, a sampler other than a
 //! `sampler2D` or a `samplerCube`, a uniform of a type other than float,
 //! int or bool; nor the compatibility built-in uniforms Mesa declares for a
 //! shader with no `#version` (`gl_ModelViewProjectionMatrix` and the
@@ -59,6 +61,16 @@ impl Tx<'_, '_, '_, '_> {
         }
         for &u in order.as_slice() {
             let d = m.uniforms[u];
+            /* a uniform of a structure type, at its first row
+             * (uniform_structs.rs) */
+            let structure = m.aggregates.iter().find_map(|x| match *x {
+                crate::shaderc::online::ir::Aggregate::Uniform { first, ty } if usize::from(first) == u => Some(ty),
+                _ => None,
+            });
+            if let Some(ty) = structure.filter(|_| ranked) {
+                self.uniform_struct_var(u as u16, ty)?;
+                continue;
+            }
             if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
                 continue;
             }

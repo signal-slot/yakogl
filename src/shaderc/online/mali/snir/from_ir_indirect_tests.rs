@@ -7,7 +7,8 @@
 //! look-up's 32-bit argument (from_ir/tex_args.rs), the `lowerp` read in
 //! an if's condition (precision.rs), and the integer sums and products
 //! of GLSL's do_rebalance_tree and reassociate_constant (glsl.rs,
-//! from_ir/reassoc.rs).
+//! from_ir/reassoc.rs), and the uniforms of a structure type
+//! (from_ir/uniform_structs.rs).
 //!
 //! Each case's `mesa` text is Mesa 26.2.1's print of the stage, drawn on
 //! the drm-shim with the case's `partner` as the program's other stage:
@@ -707,6 +708,123 @@ impl main {
     32    %13 = i2f32 %12
     32x4  %14 = mov %13.xxxx
                 @store_deref (%4, %14) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* A uniform of a structure type and an array of them, read at a constant and at a run-time index: one variable of the type, its members' reads 32-bit and converted in the lowered tree */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float;
+struct S { float a; vec3 b; };
+uniform S s;
+uniform S t[2];
+uniform int u_i;
+void main() { gl_FragColor = vec4(s.b, s.a) + vec4(t[1].b, t[u_i].a); }",
+        partner: "attribute vec4 a_pos; void main() { gl_Position = a_pos; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 vec_ctor#0
+    decl_var  INTERP_MODE_NONE none int const_temp
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp int)
+    32     %1 = load_const (0x00000001)
+                @store_deref (%0, %1 (0x1)) (wrmask=x, access=none)
+    32     %2 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    32     %3 = deref_var &s (uniform S)
+    32     %4 = deref_struct &%3->b (uniform vec3)  // &s.b
+    32x3   %5 = @load_deref (%4) (access=none)
+    16x3   %6 = f2fmp %5
+    16x4   %7 = mov %6.xyzx
+                @store_deref (%2, %7) (wrmask=xyz, access=none)
+    32     %8 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    32     %9 = deref_var &s (uniform S)
+    32    %10 = deref_struct &%9->a (uniform float)  // &s.a
+    32    %11 = @load_deref (%10) (access=none)
+    16    %12 = f2fmp %11
+    16x4  %13 = mov %12.xxxx
+                @store_deref (%8, %13) (wrmask=w, access=none)
+    32    %14 = deref_var &vec_ctor#0 (function_temp mediump f16vec4)
+    32    %15 = deref_var &const_temp (function_temp int)
+    32    %16 = @load_deref (%15) (access=none)
+    32    %17 = deref_var &t (uniform S[2])
+    32    %18 = deref_array &(*%17)[%16] (uniform S)  // &t[%16]
+    32    %19 = deref_struct &%18->b (uniform vec3)  // &t[%16].b
+    32x3  %20 = @load_deref (%19) (access=none)
+    16x3  %21 = f2fmp %20
+    16x4  %22 = mov %21.xyzx
+                @store_deref (%14, %22) (wrmask=xyz, access=none)
+    32    %23 = deref_var &vec_ctor#0 (function_temp mediump f16vec4)
+    32    %24 = deref_var &u_i (uniform mediump int)
+    32    %25 = @load_deref (%24) (access=none)
+    32    %26 = deref_var &t (uniform S[2])
+    32    %27 = deref_array &(*%26)[%25] (uniform S)  // &t[%25]
+    32    %28 = deref_struct &%27->a (uniform float)  // &t[%25].a
+    32    %29 = @load_deref (%28) (access=none)
+    16    %30 = f2fmp %29
+    16x4  %31 = mov %30.xxxx
+                @store_deref (%23, %31) (wrmask=w, access=none)
+    32    %32 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %33 = deref_var &vec_ctor (function_temp mediump f16vec4)
+    16x4  %34 = @load_deref (%33) (access=none)
+    32    %35 = deref_var &vec_ctor#0 (function_temp mediump f16vec4)
+    16x4  %36 = @load_deref (%35) (access=none)
+    16x4  %37 = fadd %34, %36
+    32x4  %38 = f2f32 %37
+                @store_deref (%32, %38) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* A mediump member of a uniform structure read alone in a constructor: f2fmp, then f2f32 */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; struct S { mediump float a; mediump vec3 b; int c; }; uniform S s; void main() { gl_FragColor = vec4(s.a, s.b.y, s.b.z, s.c); }",
+        partner: "attribute vec4 a_pos; void main() { gl_Position = a_pos; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    block b0:   // preds:
+    32     %0 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %1 = deref_var &s (uniform S)
+    32     %2 = deref_struct &%1->a (uniform float)  // &s.a
+    32     %3 = @load_deref (%2) (access=none)
+    16     %4 = f2fmp %3
+    32     %5 = f2f32 %4
+    32x4   %6 = mov %5.xxxx
+                @store_deref (%0, %6) (wrmask=x, access=none)
+    32     %7 = deref_var &vec_ctor (function_temp highp vec4)
+    32     %8 = deref_var &s (uniform S)
+    32     %9 = deref_struct &%8->b (uniform vec3)  // &s.b
+    32x3  %10 = @load_deref (%9) (access=none)
+    16x3  %11 = f2fmp %10
+    16    %12 = mov %11.y
+    32    %13 = f2f32 %12
+    32x4  %14 = mov %13.xxxx
+                @store_deref (%7, %14) (wrmask=y, access=none)
+    32    %15 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %16 = deref_var &s (uniform S)
+    32    %17 = deref_struct &%16->b (uniform vec3)  // &s.b
+    32x3  %18 = @load_deref (%17) (access=none)
+    16x3  %19 = f2fmp %18
+    16    %20 = mov %19.z
+    32    %21 = f2f32 %20
+    32x4  %22 = mov %21.xxxx
+                @store_deref (%15, %22) (wrmask=z, access=none)
+    32    %23 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %24 = deref_var &s (uniform S)
+    32    %25 = deref_struct &%24->c (uniform int)  // &s.c
+    32    %26 = @load_deref (%25) (access=none)
+    32    %27 = i2f32 %26
+    32x4  %28 = mov %27.xxxx
+                @store_deref (%23, %28) (wrmask=w, access=none)
+    32    %29 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %30 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %31 = @load_deref (%30) (access=none)
+                @store_deref (%29, %31) (wrmask=xyzw, access=none)
                 // succs: b1
     block b1:
 }

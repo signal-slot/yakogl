@@ -257,6 +257,7 @@ mod reassoc;
 mod statements;
 mod tex;
 mod tex_args;
+mod uniform_structs;
 mod uniforms;
 mod user_calls;
 mod vars;

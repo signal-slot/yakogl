@@ -592,6 +592,11 @@ pub(super) fn mediump_var(m: &Module<'_>, v: ValueId) -> bool {
 /// The value `v` reads a float variable declared mediump or lowp that is
 /// stored at 32 bits (an input, or a local `lower_precision` keeps).
 fn medium_read(m: &Module<'_>, v: ValueId) -> bool {
+    /* a read at a run-time index is GLSL's one dereference of the element
+     * (aggregates.rs `index_read`): its first element's read says */
+    if let (Some(&Op::Alu(AluOp::Bcsel, [_, e, _])), Some(Origin::Index)) = (m.def(v), m.origin_of(v)) {
+        return medium_read(m, e.val);
+    }
     let word = match m.def(v) {
         Some(&Op::LoadInput { slot, .. }) => m
             .inputs
@@ -606,6 +611,9 @@ fn medium_read(m: &Module<'_>, v: ValueId) -> bool {
             .get(local.0 as usize)
             .filter(|d| d.ty.scalar == ScalarType::F32 && !d.name.is_empty() && m.local_prec_of(local) != Prec::Medium)
             .and_then(|_| m.local_word_of(local)),
+        /* a member of a uniform of a structure type is stored at 32 bits,
+         * of its field's word (uniform_structs.rs) */
+        Some(&Op::LoadUniform { dword_off, .. }) => super::uniform_structs::member_word(m, dword_off),
         _ => None,
     };
     matches!(word, Some(GlslPrecision::Medium | GlslPrecision::Low))

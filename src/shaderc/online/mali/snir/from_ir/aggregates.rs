@@ -63,9 +63,24 @@ use crate::shaderc::online::ir::{self, Aggregate, IoDecl, LocalId};
 /// length).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Holder {
-    Local { first: u32, ty: u16 },
-    Input { k: u16, len: u16 },
-    Output { k: u16, len: u16 },
+    Local {
+        first: u32,
+        ty: u16,
+    },
+    /// A uniform of a structure type, or an array of one: its first row
+    /// in `Module::uniforms` and its type (uniform_structs.rs).
+    Uniform {
+        first: u16,
+        ty: u16,
+    },
+    Input {
+        k: u16,
+        len: u16,
+    },
+    Output {
+        k: u16,
+        len: u16,
+    },
 }
 
 /// Slot `k` of a holder: a leaf of a local's type in the order the front
@@ -89,7 +104,7 @@ enum Step {
 
 /// The chain from a holder's variable to one of its slots.
 #[derive(Clone, Copy, Debug)]
-struct Path {
+pub(super) struct Path {
     steps: [Step; 8],
     n: usize,
 }
@@ -99,7 +114,7 @@ struct Path {
 const MAX_DEPTH: u32 = 16;
 
 /// The slots a value of type `ty` (an entry of `m.aggregates`) takes.
-fn slots(m: &Module<'_>, ty: u16, depth: u32) -> Option<u32> {
+pub(super) fn slots(m: &Module<'_>, ty: u16, depth: u32) -> Option<u32> {
     if depth > MAX_DEPTH {
         return None;
     }
@@ -114,13 +129,13 @@ fn slots(m: &Module<'_>, ty: u16, depth: u32) -> Option<u32> {
             }
             Some(n)
         }
-        Aggregate::Decl { .. } | Aggregate::Field { .. } => None,
+        Aggregate::Decl { .. } | Aggregate::Uniform { .. } | Aggregate::Field { .. } => None,
     }
 }
 
 /// The chain from a variable of type `ty` to its slot `k`, and the leaf's
 /// type entry.
-fn path(m: &Module<'_>, ty: u16, k: u16) -> Option<(Path, u16)> {
+pub(super) fn path(m: &Module<'_>, ty: u16, k: u16) -> Option<(Path, u16)> {
     let mut p = Path { steps: [Step::Elem(0); 8], n: 0 };
     let push = |p: &mut Path, s: Step| -> Option<()> {
         *p.steps.get_mut(p.n)? = s;
@@ -161,7 +176,7 @@ fn path(m: &Module<'_>, ty: u16, k: u16) -> Option<(Path, u16)> {
                 push(&mut p, Step::Field(f))?;
                 ty = t;
             }
-            Aggregate::Decl { .. } | Aggregate::Field { .. } => return None,
+            Aggregate::Decl { .. } | Aggregate::Uniform { .. } | Aggregate::Field { .. } => return None,
         }
     }
     None
@@ -247,6 +262,12 @@ fn load_slot(m: &Module<'_>, op: Op) -> Option<Slot> {
             let (first, j, len) = io_element(m.inputs, k)?;
             Some(Slot { holder: Holder::Input { k: first as u16, len }, k: j })
         }
+        /* a row of a uniform of a structure type, read from its first
+         * lane (uniform_structs.rs) */
+        Op::LoadUniform { dword_off, .. } => match super::uniform_structs::uniform_slot(m, dword_off)? {
+            (s, 0) => Some(s),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -254,7 +275,7 @@ fn load_slot(m: &Module<'_>, op: Op) -> Option<Slot> {
 /// The chain from the holder's variable to slot `s`.
 fn slot_path(m: &Module<'_>, s: Slot) -> Option<Path> {
     match s.holder {
-        Holder::Local { ty, .. } => Some(path(m, ty, s.k)?.0),
+        Holder::Local { ty, .. } | Holder::Uniform { ty, .. } => Some(path(m, ty, s.k)?.0),
         Holder::Input { len, .. } | Holder::Output { len, .. } => {
             let mut p = Path { steps: [Step::Elem(0); 8], n: 1 };
             p.steps[0] = Step::Elem(s.k);
@@ -267,7 +288,7 @@ fn slot_path(m: &Module<'_>, s: Slot) -> Option<Path> {
 /// whose path is `p` up to there.
 fn array_len_at(m: &Module<'_>, h: Holder, p: &Path, at: usize) -> Option<u16> {
     let mut ty = match h {
-        Holder::Local { ty, .. } => ty,
+        Holder::Local { ty, .. } | Holder::Uniform { ty, .. } => ty,
         Holder::Input { len, .. } | Holder::Output { len, .. } => return (at == 0).then_some(len),
     };
     for (i, step) in p.steps[..p.n].iter().enumerate() {
@@ -836,7 +857,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The NIR type of the entry `ty`; `half` for an array of floats
     /// `lower_variables_visitor` stores at 16 bits (lower_precision.cpp
     /// :1023-1060).
-    fn aggregate_type(&mut self, ty: u16, half: bool, depth: u32) -> Result<Type, PassError> {
+    pub(super) fn aggregate_type(&mut self, ty: u16, half: bool, depth: u32) -> Result<Type, PassError> {
         let m = self.m;
         let bad = || shape("a local of several slots of a type the record does not describe");
         if depth > MAX_DEPTH {
@@ -894,7 +915,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 Ok(Type::structure(id))
             }
-            Aggregate::Decl { .. } | Aggregate::Field { .. } => Err(bad()),
+            Aggregate::Decl { .. } | Aggregate::Uniform { .. } | Aggregate::Field { .. } => Err(bad()),
         }
     }
 
@@ -933,6 +954,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.locals[first] = var;
                 Ok(var)
             }
+            Holder::Uniform { first, ty } => self.uniform_struct_var(first, ty),
             Holder::Input { k, len } => {
                 let k = usize::from(k);
                 if !self.inputs[k].is_none() {
@@ -966,7 +988,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// ([`Tx::index`]) but at the place `dynamic` names, whose index is the
     /// read made there ([`Tx::dynamic_index`]); then `deref_var` and the
     /// chain.
-    fn slot_deref(&mut self, s: Slot, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
+    pub(super) fn slot_deref(&mut self, s: Slot, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
         let p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
         self.chain_deref(s, p.n, dynamic)
     }
@@ -1013,7 +1035,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The vector or scalar the deref `d` is of.
-    fn deref_comps(&self, d: DefId) -> u8 {
+    pub(super) fn deref_comps(&self, d: DefId) -> u8 {
         match self.b.sh.instr(self.b.sh.def_instr(d)).kind {
             Kind::Deref(x) => x.ty.vec.max(1),
             _ => 4,
@@ -1239,7 +1261,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 Ok(())
             }
-            Aggregate::Decl { .. } | Aggregate::Field { .. } => Err(bad()),
+            Aggregate::Decl { .. } | Aggregate::Uniform { .. } | Aggregate::Field { .. } => Err(bad()),
         }
     }
 
@@ -1260,7 +1282,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let d = self.slot_deref(s0, Some((at, root, s.index)))?;
         let comps = self.deref_comps(d);
         let def = self.load_deref(d, comps)?;
-        let def = self.narrow_read(root, def)?;
+        let mut def = self.narrow_read(root, def)?;
+        /* a mediump read alone in a constructor (statements.rs) */
+        if super::statements::lone_ctor_read(self.m, root) {
+            def = self.b.alu(NirOp::F2fmp, &[AluSrc::from(def)])?;
+        }
         self.first[root.0 as usize] = self.made_since(mark);
         Ok(Val { def, swz: [0, 1, 2, 3] })
     }

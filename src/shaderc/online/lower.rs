@@ -1077,6 +1077,11 @@ fn lower_ordered<'a>(
     l.declare_io()?;
     let body = l.main_body()?;
     let uniforms = l.uniform_decls()?;
+    /* the types of the uniforms of a structure type, for the Mali shader
+     * NIR ([`ir::Aggregate::Uniform`]) */
+    if origins {
+        l.uniform_aggregates(uniforms)?;
+    }
     /* each uniform's word, for the Mali shader NIR ([`ir::Module::uniform_word`]) */
     let uniform_word: &[ir::GlslPrecision] = if origins {
         let t = a.alloc_filled(uniforms.len(), ir::GlslPrecision::None)?;
@@ -8731,6 +8736,45 @@ impl<'a> Lower<'_, 'a> {
             _ => return Err(Error::new(line, "struct", "a local of this type is not lowered yet")),
         };
         self.push_aggregate(ir::Aggregate::Leaf { ty: ir::Type::new(scalar, comps), cols, word }, line)
+    }
+
+    /// Record the type of each uniform of a structure type, or an array of
+    /// one, of the source ([`ir::Aggregate::Uniform`]) at its first row of
+    /// `rows`. A type the record does not describe (a sampler member) is
+    /// left out, and so is a declaration whose rows are not its type's
+    /// leaves; the Mali shader NIR refuses a read of such a row.
+    fn uniform_aggregates(&mut self, rows: &[ir::UniformDecl<'a>]) -> R<'a, ()> {
+        for &d in self.ast.top.iter() {
+            let Decl::Var { storage: StorageQualifier::Uniform, ty, name, line, .. } = *self.ast.decl(d) else {
+                continue;
+            };
+            if !matches!(ty.base, BaseType::Struct(_)) {
+                continue;
+            }
+            let len = match ty.array_len {
+                Some(e) => match reflect::const_int_expr(self.ast, e) {
+                    Some(n) if n > 0 => n as u32,
+                    _ => continue,
+                },
+                None => 0,
+            };
+            let of = |r: &ir::UniformDecl<'_>| r.name.split(['.', '[']).next() == Some(name);
+            let Some(first) = rows.iter().position(|r| of(r) && r.dword_off != crate::shaderc::SHC_UNIFORM_NO_BLOCK)
+            else {
+                continue;
+            };
+            if rows.iter().any(|r| of(r) && r.dword_off == crate::shaderc::SHC_UNIFORM_NO_BLOCK) {
+                continue;
+            }
+            let word = self.precs.global_word(self.ast, name);
+            /* a type the record does not describe: the entries made for
+             * it are left unused */
+            if let Ok(t) = self.aggregate_type(ty.base, len, word, line, 0) {
+                let first = u16::try_from(first).map_err(|_| Error::new(line, name, "too many uniforms"))?;
+                self.aggregates.push(self.a, ir::Aggregate::Uniform { first, ty: t })?;
+            }
+        }
+        Ok(())
     }
 
     /// Push `x` to [`ir::Module::aggregates`]; its index.

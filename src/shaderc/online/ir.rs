@@ -1016,7 +1016,8 @@ pub enum Origin {
 }
 
 /// One entry of [`Module::aggregates`]: the GLSL type of a local of
-/// several slots of the source, which the IR keeps as one local per slot
+/// several slots of the source (or of a uniform of a structure type,
+/// [`Aggregate::Uniform`]), which the IR keeps as one local per slot
 /// under the declaration's name (lower.rs `alloc_var`): an array (each
 /// element's slots in turn), a structure (each field's slots in
 /// declaration order), or an array of either. GLSL keeps one variable of
@@ -1026,6 +1027,11 @@ pub enum Aggregate<'a> {
     /// A declaration: its first slot, and its type (the index of the entry
     /// that describes it).
     Decl { first: LocalId, ty: u16 },
+    /// A uniform of a structure type, or an array of one: its first row in
+    /// [`Module::uniforms`] (the table has one row per leaf, a leaf's
+    /// array elements and a matrix's columns in it, in the order of the
+    /// type's slots), and its type. GLSL keeps one variable of that type.
+    Uniform { first: u16, ty: u16 },
     /// `len` elements of the type at entry `elem`.
     Array { len: u16, elem: u16 },
     /// A structure named `name`; its fields are the `fields` entries right
