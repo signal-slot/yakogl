@@ -182,6 +182,16 @@ pub(super) fn grafts(
             }
         }
         let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
+        /* a function's `return t`: a bare return value is no place the
+         * graft visits (opt_tree_grafting.cpp has no ir_return), the
+         * call's `return_tmp` store reads `t` (user_calls.rs) */
+        let returned = m.instrs.iter().any(|op| {
+            matches!(*op, Op::StoreLocal { local, src, .. }
+                if src.val.0 as usize == r && roles.get(local.0 as usize) == Some(&super::user_calls::Role::Return))
+        });
+        if returned {
+            continue;
+        }
         /* a read inside an if's condition, not the condition itself
          * (cf.rs `cond_marks`) */
         if conds.get(r) == Some(&cf::IN_COND) {
