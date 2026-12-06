@@ -4,7 +4,7 @@
 //! onto the line beside control flow, precision and the aggregates,
 //! against Mesa's own NIR: a swizzle of a swizzle (`Splat::Chain`, two
 //! `mov`s), a constructor of fewer lanes of a swizzle, a mediump matrix
-//! written by column.
+//! written by column, an `if` whose condition GLSL folds.
 //!
 //! Each case's `mesa` text is what Mesa 26.2.1 printed for the case's
 //! stage, drawn on the drm-shim with `NIR_DEBUG=print_vs` or `print_fs`
@@ -247,6 +247,56 @@ impl main {
     16x4  %40 = @load_deref (%39) (access=none)
     32x4  %41 = f2f32 %40
                 @store_deref (%38, %41) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* an if whose condition is a constant expression of a const global: do_if_simplification keeps the branch it takes (opt_if_simplification.cpp:87-101) */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 p; const bool h = true; void main() { vec4 c = p; if (2 * 1 != int(h)) c = c * 2.0; else c = c + vec4(0.001); gl_Position = c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none float const_temp
+    decl_var  INTERP_MODE_NONE none bool assignment_tmp#0
+    decl_var  INTERP_MODE_NONE none bool const_temp#1
+    decl_var  INTERP_MODE_NONE none bool h
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x40000000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &h (function_temp bool)
+    1      %3 = load_const (true)
+                @store_deref (%2, %3 (true)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp bool)
+    1      %5 = load_const (true)
+                @store_deref (%4, %5 (true)) (wrmask=x, access=none)
+    32     %6 = deref_var &assignment_tmp#0 (function_temp bool)
+    32     %7 = deref_var &const_temp#1 (function_temp bool)
+    1      %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=x, access=none)
+    32     %9 = deref_var &h (function_temp bool)
+    32    %10 = deref_var &assignment_tmp#0 (function_temp bool)
+    1     %11 = @load_deref (%10) (access=none)
+                @store_deref (%9, %11) (wrmask=x, access=none)
+    32    %12 = deref_var &c (function_temp highp vec4)
+    32    %13 = deref_var &p (shader_in highp vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+                @store_deref (%12, %14) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &c (function_temp highp vec4)
+    32    %16 = deref_var &c (function_temp highp vec4)
+    32x4  %17 = @load_deref (%16) (access=none)
+    32    %18 = deref_var &const_temp (function_temp float)
+    32    %19 = @load_deref (%18) (access=none)
+    32x4  %20 = fmul %17, %19.xxxx
+                @store_deref (%15, %20) (wrmask=xyzw, access=none)
+    32    %21 = deref_var &gl_Position (shader_out highp vec4)
+    32    %22 = deref_var &c (function_temp highp vec4)
+    32x4  %23 = @load_deref (%22) (access=none)
+                @store_deref (%21, %23) (wrmask=xyzw, access=none)
                 // succs: b1
     block b1:
 }

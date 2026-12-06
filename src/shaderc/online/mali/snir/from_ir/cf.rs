@@ -73,6 +73,7 @@
 //! a condition's expression (its `_retval` stays), a `?:` of a constant
 //! condition, an increment read as a value in other shapes.
 
+use super::super::glsl_const::K;
 use super::super::{CfKind, JumpKind};
 use super::*;
 
@@ -190,13 +191,18 @@ fn one<'a, T: Copy>(arena: &Arena<'a>, x: T) -> Result<&'a T, PassError> {
 /// The control flow of `m`'s body after `do_if_simplification` and
 /// `opt_flatten_nested_if_blocks` (the module doc), the `return` that
 /// ends `main` left out.
-pub(super) fn structure<'a>(m: &Module<'_>, uses: &[u16], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
+pub(super) fn structure<'a>(
+    m: &Module<'_>,
+    k: &[K],
+    uses: &[u16],
+    arena: &Arena<'a>,
+) -> Result<&'a [L<'a>], PassError> {
     let nodes = m.nodes_of(m.body);
     let body = match nodes.split_last() {
         Some((Node::Return, rest)) => rest,
         _ => nodes,
     };
-    shape_list(m, uses, body, arena, None, 0)
+    shape_list(m, k, uses, body, arena, None, 0)
 }
 
 /// The nodes at the end of `nodes` that are a loop's continue
@@ -249,6 +255,7 @@ fn continue_len(m: &Module<'_>, nodes: &[Node], do_while: bool) -> usize {
 /// `lp`: the innermost loop's `do_while` flag, None outside a loop.
 fn shape_list<'a>(
     m: &Module<'_>,
+    konsts: &[K],
     uses: &[u16],
     nodes: &[Node],
     arena: &Arena<'a>,
@@ -266,12 +273,17 @@ fn shape_list<'a>(
         match *node {
             Node::Instr(id) => out.push(arena, L::Instr(id.0)).map_err(oom)?,
             Node::If { cond, then_, else_ } => {
-                let t = shape_list(m, uses, m.nodes_of(then_), arena, lp, depth + 1)?;
-                let e = shape_list(m, uses, m.nodes_of(else_), arena, lp, depth + 1)?;
+                let t = shape_list(m, konsts, uses, m.nodes_of(then_), arena, lp, depth + 1)?;
+                let e = shape_list(m, konsts, uses, m.nodes_of(else_), arena, lp, depth + 1)?;
                 /* a constant condition: the branch it takes, in place of
-                 * the if (opt_if_simplification.cpp:96-113) */
-                if let Some((_, _, b)) = super::int_bool::konst(m, cond.val) {
-                    let taken = if b[usize::from(cond.swizzle[0] & 3)] != 0 { t } else { e };
+                 * the if (opt_if_simplification.cpp:96-113); its values
+                 * are dropped ([`folded_cond`], statements.rs) */
+                let konst = match super::int_bool::konst(m, cond.val) {
+                    Some((_, _, b)) => Some(b[usize::from(cond.swizzle[0] & 3)] != 0),
+                    None => folded_cond(konsts, cond)?,
+                };
+                if let Some(c) = konst {
+                    let taken = if c { t } else { e };
                     out.extend_from_slice(arena, taken).map_err(oom)?;
                     continue;
                 }
@@ -309,8 +321,8 @@ fn shape_list<'a>(
             Node::Loop { body, do_while } => {
                 let nodes = m.nodes_of(body);
                 let (b, c) = nodes.split_at(nodes.len() - continue_len(m, nodes, do_while));
-                let body = shape_list(m, uses, b, arena, Some(do_while), depth + 1)?;
-                let cont = shape_list(m, uses, c, arena, Some(do_while), depth + 1)?;
+                let body = shape_list(m, konsts, uses, b, arena, Some(do_while), depth + 1)?;
+                let cont = shape_list(m, konsts, uses, c, arena, Some(do_while), depth + 1)?;
                 out.push(arena, L::Loop { body, cont, do_while, flag: false }).map_err(oom)?;
             }
             Node::Break => out.push(arena, L::Break).map_err(oom)?,
@@ -1047,13 +1059,32 @@ fn lower_list<'a>(
 
 /// The `if` conditions are read by the `if` too (`count_uses` counts the
 /// instructions' sources).
-pub(super) fn count_cond_uses(m: &Module<'_>, uses: &mut [u16]) {
+pub(super) fn count_cond_uses(m: &Module<'_>, k: &[K], uses: &mut [u16]) -> Result<(), PassError> {
     for node in m.nodes {
         if let Node::If { cond, .. } = *node {
+            /* an `if` GLSL removes ([`folded_cond`]) reads nothing */
+            if folded_cond(k, cond)?.is_some() {
+                continue;
+            }
             if let Some(u) = uses.get_mut(cond.val.0 as usize) {
                 *u = u.saturating_add(1);
             }
         }
+    }
+    Ok(())
+}
+
+/// The branch an `if` of condition `cond` takes when its condition is a
+/// constant expression: `do_if_simplification` replaces such an `if` by
+/// that branch, its condition evaluated with `constant_expression_value`
+/// (opt_if_simplification.cpp:87-101), which folds a tree of constants and
+/// `const` variables' reads the IR keeps as operations ([`K`]). None for
+/// another condition.
+pub(super) fn folded_cond(k: &[K], cond: Src) -> Result<Option<bool>, PassError> {
+    match k.get(cond.val.0 as usize).copied().unwrap_or(K::No) {
+        K::No => Ok(None),
+        K::Yes(b) => Ok(Some(b[usize::from(cond.swizzle[0] & 3)] != 0)),
+        K::Refused(what) => Err(shape(what)),
     }
 }
 
