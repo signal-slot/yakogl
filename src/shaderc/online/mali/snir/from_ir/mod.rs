@@ -153,6 +153,8 @@
 //! - locals.rs: variables of several slots (matrix locals, attributes and
 //!   varyings), assignments of a whole matrix, `v[k]`, and the outputs
 //!   the front end holds in a local.
+//! - precision.rs: the 16-bit values of mediump and lowp
+//!   (`lower_precision`'s trees and conversions).
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -200,7 +202,7 @@
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
 use crate::shaderc::online::ir::{
-    AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Origin, ScalarType, Splat, Src, ValueId,
+    AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, Splat, Src, ValueId,
 };
 use crate::shaderc::SHC_STAGE_FRAGMENT;
 
@@ -224,6 +226,7 @@ mod int_bool;
 mod io_precision;
 mod locals;
 mod matrix;
+mod precision;
 mod tex;
 mod uniforms;
 mod unread;
@@ -365,6 +368,7 @@ pub fn translate<'r, 'a>(
             place,
             start,
             last_store: InstrId::NONE,
+            half: false,
         };
         t.declare_uniforms()?;
         for node in m.nodes_of(m.body) {
@@ -503,6 +507,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
     last_store: InstrId,
+    /// The operands being made are a 16-bit operation's: a constant is
+    /// made at 16 bits (precision.rs).
+    half: bool,
 }
 
 /// A `const_temp` and the constant it is initialised with.
@@ -619,10 +626,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Ok(have);
         }
         /* a float, an int or a bool constant (int_bool.rs) */
-        let Some((base, _, values)) = int_bool::konst(self.m, v) else {
+        let Some((base, _, mut values)) = int_bool::konst(self.m, v) else {
             return Err(shape("a source not made before its user"));
         };
         let n = n.clamp(1, 4);
+        /* a constant of a lowered tree is its fp16 value (precision.rs) */
+        let base = if self.half && base == BaseType::Float {
+            Self::half_constant(&mut values[..n as usize]);
+            BaseType::Float16
+        } else {
+            base
+        };
         let var = self.const_temp(base, &values[..n as usize])?;
         let deref = self.b.deref_var(var)?;
         let def = self.load_deref(deref, n)?;
@@ -713,11 +727,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     fn load_deref(&mut self, deref: DefId, comps: u8) -> Result<DefId, PassError> {
-        /* the deref's type's bit size: a bool is 1 bit (int_bool.rs) */
-        let bits = match self.b.sh.instr(self.b.sh.def_instr(deref)).kind {
-            Kind::Deref(d) => int_bool::bits_of(d.ty.base),
-            _ => 32,
-        };
+        let bits = self.deref_bits(deref);
         Ok(self.b.intrinsic(NirIntrinsic::LoadDeref, comps, bits, &[deref], &[Ix::Set(NirIndex::Access, 0)])?)
     }
 }

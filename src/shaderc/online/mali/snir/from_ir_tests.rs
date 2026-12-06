@@ -2536,12 +2536,12 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "precision highp float; uniform sampler2D s; varying vec2 v; void main() { gl_FragColor = texture2D(s, v); }"
                 .into(),
             /* a lowp sampler's look-up is a 16-bit one (from_ir/tex.rs) */
-            "a mediump value",
+            "a look-up of a mediump or lowp sampler",
         ),
         (
             SHC_STAGE_FRAGMENT,
-            "precision mediump float; varying vec4 v; void main() { gl_FragColor = v * 2.0; }".into(),
-            "mediump",
+            "precision mediump float; varying vec4 v; void main() { gl_FragColor = sqrt(v); }".into(),
+            "a mediump built-in call",
         ),
         (
             SHC_STAGE_FRAGMENT,
