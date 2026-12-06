@@ -56,8 +56,8 @@ impl Tx<'_, '_, '_, '_> {
             order.push(self.arena, u).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         }
         if ranked {
-            /* stable: a struct's rows keep the table's order */
-            order.as_mut_slice().sort_by_key(|&u| m.uniform_rank[u]);
+            /* a struct's rows keep the table's order */
+            order.as_mut_slice().sort_unstable_by_key(|&u| (m.uniform_rank[u], u));
         }
         for &u in order.as_slice() {
             let d = m.uniforms[u];
