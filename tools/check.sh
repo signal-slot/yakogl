@@ -3635,11 +3635,12 @@ step "test    $MALI_CONFIG (tests/mali_deqp_{loops2,loops3,loops4,misc2,misc3,mi
 # the two steps above do not list, same feature set and form. Then the glmark2
 # compile corpus (tests/mali_glmark2_corpus.rs, its verdicts fixture
 # tests/fixtures/mali_glmark2_verdicts.txt) with the feature set of its header.
-step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsintres,fsunif4,fsunif5,highpfs,irdef,irindex4,kfold,mixprec5,mixres,newtext,posvaryres,t3gap,t4gap,texcoord,texmiscres,varydup,varyload2,varyres,vsconst2,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
+step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsint3,fsintres,fsunif4,fsunif5,fsunif6,highpfs,irdef,irindex4,kfold,mixprec5,mixres,newtext,posvaryres,t3gap,t4gap,texcoord,texmiscres,varydup,varyload2,varyres,vsconst2,vsconst3,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_deqp_arithres --test mali_deqp_cfdead --test mali_deqp_constres \
     --test mali_deqp_ctrlres --test mali_deqp_fclres --test mali_deqp_fmares \
     --test mali_deqp_fsintres --test mali_deqp_fsunif4 --test mali_deqp_fsunif5 \
+    --test mali_deqp_fsint3 --test mali_deqp_fsunif6 --test mali_deqp_vsconst3 \
     --test mali_deqp_highpfs \
     --test mali_deqp_irdef --test mali_deqp_irindex4 --test mali_deqp_kfold \
     --test mali_deqp_mixprec5 --test mali_deqp_mixres --test mali_deqp_newtext \
@@ -3737,11 +3738,12 @@ step "test    $MALI_CONFIG (tests/mali_{bool_and,const_fold,const_rcp16,effect2d
     --test mali_tex_vertex --test mali_texcoord2 --test mali_texcoord_425b \
     --test mali_texcoord_lane --test mali_varying_load --test mali_vs_arith \
     --test mali_vs_cube_edge --test mali_vs_fma --test mali_vs_tex2d_cube
-step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsintres,fsunif4,fsunif5,highpfs,irdef,irindex4,kfold,mixprec5,mixres,posvaryres,t3gap,t4gap,texcoord,varydup,varyload2,varyres,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
+step "test    $MALI_CONFIG (tests/mali_deqp_{arithres,cfdead,constres,ctrlres,fclres,fmares,fsint3,fsintres,fsunif4,fsunif5,fsunif6,highpfs,irdef,irindex4,kfold,mixprec5,mixres,posvaryres,t3gap,t4gap,texcoord,varydup,varyload2,varyres,vscprod,vsloop3,vsloop4,vsuniarr3,vsunif3}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
     --test mali_deqp_arithres --test mali_deqp_cfdead --test mali_deqp_constres \
     --test mali_deqp_ctrlres --test mali_deqp_fclres --test mali_deqp_fmares \
     --test mali_deqp_fsintres --test mali_deqp_fsunif4 --test mali_deqp_fsunif5 \
+    --test mali_deqp_fsint3 --test mali_deqp_fsunif6 --test mali_deqp_vsconst3 \
     --test mali_deqp_highpfs \
     --test mali_deqp_irdef --test mali_deqp_irindex4 --test mali_deqp_kfold \
     --test mali_deqp_mixprec5 --test mali_deqp_mixres --test mali_deqp_posvaryres \
