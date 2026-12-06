@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# Plan #320's acceptance checks c1-c4 for the Pi 4 dEQP-GLES3 whole-tree
-# record, in one command. Read-only: it runs the record's checkers and greps
-# docs/es3/pi4-gles3-fails.tsv, it writes nothing.
+# Plan #320's acceptance checks c1-c3 for the Pi 4 dEQP-GLES3 whole-tree
+# record, in one command. Read-only: it runs the record's checkers, it writes
+# nothing.
 #
 #   tools/cts/pi4-gles3-acceptance.sh [--sha <full sha>] [--root <repo dir>]
 #
@@ -28,16 +28,14 @@
 #   c3  python3 tools/release/redaction-scan.py HEAD 2>&1 | grep -c
 #       pi4-gles3 prints 0 (the scan must have run: its report header), in a
 #       --root that is a git repository of its own (not a directory inside one).
-#   c4  head -3 docs/es3/pi4-gles3-fails.tsv names <sha8> and no
-#       925dbca9/0ff58329, states 'images run (N of N)', and the whole file
-#       names neither old sha.
 #
-# Plan #320's c5 checked that RESULTS.md, STATUS.md and ROADMAP.md named the
-# commit; it went with RESULTS.md and STATUS.md (#25294): no document holds a
-# copy of the result.
+# Plan #320's c4 checked the copy docs/es3/pi4-gles3-fails.tsv and its c5
+# that RESULTS.md, STATUS.md and ROADMAP.md named the commit. They went with
+# those copies (#25294, #25362): no document holds a copy of the result;
+# tools/cts/slices.py prints it from the slices.
 #
 # One line per criterion on stdout, 'c<N> PASS|FAIL <reason>'; tool output
-# and detail go to stderr. Exit 0 only when all four pass, 2 on a usage
+# and detail go to stderr. Exit 0 only when all three pass, 2 on a usage
 # error. The self-test: tools/cts/pi4-gles3-acceptance-selftest.sh.
 set -u
 
@@ -76,9 +74,6 @@ case $SHA in *[!0-9a-f]* | "") echo "pi4-gles3-acceptance: --sha needs a 40-digi
 	{ echo "pi4-gles3-acceptance: no tools/cts/pi4-gles3-tree.txt under $ROOT" >&2; exit 2; }
 
 SHA8=${SHA:0:8}
-# The two earlier Pi 4 records plan #320 replaces (c4 names them).
-OLD_SHA1=925dbca9
-OLD_SHA2=0ff58329
 TREE="$ROOT/tools/cts/pi4-gles3-tree.txt"
 FAILS=0
 
@@ -154,42 +149,6 @@ else
 		line 3 FAIL "redaction-scan HEAD prints $c3_n line(s) mentioning pi4-gles3"
 	fi
 fi
-
-# --- c4: docs/es3/pi4-gles3-fails.tsv is the one-commit file -----------------
-c4_verdict=$(python3 -I - "$ROOT" "$SHA8" "$OLD_SHA1" "$OLD_SHA2" <<'PYEOF'
-import os
-import re
-import sys
-
-root, sha8, olds = sys.argv[1], sys.argv[2], sys.argv[3:]
-path = os.path.join(root, "docs", "es3", "pi4-gles3-fails.tsv")
-if not os.path.isfile(path):
-    print("FAIL docs/es3/pi4-gles3-fails.tsv does not exist")
-    sys.exit()
-text = open(path, encoding="utf-8", errors="replace").read()
-head3 = "\n".join(text.splitlines()[:3])
-probs = []
-if sha8 not in head3:
-    probs.append("head -3 does not name " + sha8)
-for old in olds:
-    if old in head3:
-        probs.append("head -3 names the replaced commit " + old)
-    elif old in text:
-        probs.append("the file names the replaced commit " + old)
-m = re.search(r"images run \((\d+) of (\d+)\)", head3)
-if not m:
-    probs.append("head -3 states no 'images run (N of M)'")
-elif m.group(1) != m.group(2) or int(m.group(1)) == 0:
-    probs.append("images run (%s of %s) is not every image run" % (m.group(1), m.group(2)))
-print(("FAIL " if probs else "PASS ") +
-      (": ".join(probs) if probs else "head -3 names %s only and every image run" % sha8))
-PYEOF
-)
-case $c4_verdict in
-"PASS "*) line 4 PASS "${c4_verdict#PASS }" ;;
-"FAIL "*) line 4 FAIL "${c4_verdict#FAIL }" ;;
-*) line 4 FAIL "the c4 check could not run" ;;
-esac
 
 [ $FAILS -eq 0 ] || exit 1
 exit 0

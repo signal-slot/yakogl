@@ -23,8 +23,10 @@ else it is an error (exit 1, nothing printed).
                     side: one image too many, never one too few).
   --fixed-after SHA the build the last board run was made at (needs --families)
   --notpass TSV     limit the cases to the rows of TSV that are not Pass
-                    (docs/es3/pi4-gles3-fails.tsv: "[<record>:]<Status> <case>",
-                    or "<Status>\\t<case>[\\t...]"; '#' lines are headers)
+                    ("[<record>:]<Status> <case>", or "<Status>\\t<case>[\\t...]",
+                    leading blanks allowed: the output of tools/cts/slices.py
+                    state --board pi4 --set gles3 --cases; '#' lines and
+                    lines without a dEQP case are skipped)
   --tree FILE       default tools/cts/pi4-gles3-tree.txt
   --mustpass FILE   default tools/cts/gles3-mustpass.txt
   --cases           also print each selected case, indented, under its image
@@ -109,7 +111,7 @@ def notpass_cases(path):
     for l in open(path):
         if not l.strip() or l.startswith('#'):
             continue
-        m = re.match(r'^(?:[^\s:]+:)?(\w+)\s+(dEQP-\S+)', l) or re.match(r'^(\w+)\t(dEQP-\S+)', l)
+        m = re.match(r'^\s*(?:[^\s:]+:)?(\w+)\s+(dEQP-\S+)', l)
         if m and m.group(1) != 'Pass':
             cases.add(m.group(2))
     return cases

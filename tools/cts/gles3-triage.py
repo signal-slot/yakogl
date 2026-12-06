@@ -10,7 +10,7 @@
 NOTPASS.tsv: one case per line, "<outcome>\\t<case>[\\t<message>[\\t<family>]]" (the
 shape of docs/es3/am62p-gles3-notpass.tsv, with an optional 4th column, the
 cause-family id such as 'RC1-int-mix' or '#1285-watchdog'), or
-"[<record>:]<outcome> <case>" (the shape of docs/es3/pi4-gles3-fails.tsv).
+"[<record>:]<outcome> <case>" (the rows imx8mp-gles3-merge.py --notpass prints).
 Lines starting with '#' are headers. Rows with three columns parse as before.
 
 Cause families:

@@ -13,9 +13,7 @@
 # the slices carry a cases.tsv and the rows must name NotSupported/QualityWarning/Crash/Timeout.)
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../.." && pwd)
 MERGE=$HERE/imx8mp-gles3-merge.py
-PI4=$ROOT/docs/es3/pi4-gles3-fails.tsv
 : "${TMPDIR:?set TMPDIR to a directory (synthetic records are never written to /tmp)}"
 [ -d "$TMPDIR" ] || { echo "TMPDIR is not a directory" >&2; exit 2; }
 case $(cd "$TMPDIR" && pwd -P) in /tmp|/tmp/*|/var/tmp|/var/tmp/*) echo "TMPDIR must not be under /tmp" >&2; exit 2 ;; esac
@@ -174,12 +172,8 @@ mp --notpass "${S[@]}" > "$work/np.tsv" 2> "$work/np.err"; rc=$?
 expect "notpass exits 0" "$rc"
 # the generator's no-result rows began fewer cases than their mustpass: only the shortfall warnings may appear
 ! grep -qv '^WARNING: e[0-9]*: begun [0-9]* of [0-9]* mustpass (shortfall)$' "$work/np.err"; expect "notpass has nothing on stderr but shortfall warnings" $?
-# pi4-gles3-fails.tsv: leading '#' header lines, then `<record>:<Status> <case>` rows (record = image there, e<i> here)
+# leading '#' header lines, then `<record>:<Status> <case>` rows (record = the entry e<i>)
 shape='^[A-Za-z0-9_.-]+:(Fail|NotSupported|QualityWarning|CompatibilityWarning|ResourceError|InternalError|Crash|Timeout|NoResult) dEQP-GLES3\.[^ ]+$'
-# the pi4 records are file paths (build/f-A1.txt), so '/' is allowed there
-refshape="${shape/\[A-Za-z0-9_.-\]+:/[A-Za-z0-9_./-]+:}"
-grep -v '^#' "$PI4" | grep -Evq "$refshape"
-[ $? = 1 ]; expect "the reference pi4-gles3-fails.tsv rows match the shape regex" $?
 grep -v '^#' "$work/np.tsv" | grep -Evq "$shape"
 [ $? = 1 ]; expect "every notpass row is <record>:<Status> <case>" $?
 head -1 "$work/np.tsv" | grep -q '^# i\.MX8MP dEQP-GLES3 at '; expect "notpass header names the commit" $?

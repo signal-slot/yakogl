@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-# Cause-family rules for the Raspberry Pi 4 (V3D 4.2) dEQP-GLES3 not-pass list
-# (docs/es3/pi4-gles3-notpass.tsv, built by tools/cts/pi4-gles3-notpass.py; read by
-# tools/cts/gles3-triage.py --families). One rule per line, tab separated:
+# Cause-family rules for the Raspberry Pi 4 (V3D 4.2) dEQP-GLES3 not-pass cases
+# (read by tools/cts/slices.py families --board pi4 --set gles3 --rules <this file>
+# --mustpass tools/cts/gles3-mustpass.txt). One rule per line, tab separated:
 #   <family-id> TAB <comma-separated case globs> [TAB <message regex> [TAB <fixing commit>]]
 # Globs (fnmatch) match the full case name, the regex (re.search) the first board
 # message of the row; the first matching line wins, so specific rules come first.

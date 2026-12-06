@@ -33,7 +33,7 @@
 //!   on (src/gl, plan #186) and the back end would have to take it (a
 //!   `GlesDraw` field).
 //!
-//! The fbo.invalidate.* rows of docs/es3/pi4-gles3-fails.tsv are 38: 24
+//! The fbo.invalidate.* rows of the Pi 4 slices (`slices.py state --board pi4 --set gles3`) are 38: 24
 //! `format.*` (integer, sRGB and float colour formats), 7 `whole.unbind_blit_*`
 //! and 7 `sub.unbind_blit_*` (blit of the invalidated surface). They fail on
 //! the formats and the blit, not on these calls: nothing here raises an error.
