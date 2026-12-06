@@ -92,11 +92,10 @@ OLD_HOME_LAYOUT = ".local/share/ccfarm/deps/yakogl"
 
 
 def layout():
-    """The layout directory: the one connected gives a turn (CONNECTED_DEPS_DIR,
-    or CCFARM_DEPS_DIR, which it sets too), else ~/HOME_LAYOUT."""
-    for name in ("CONNECTED_DEPS_DIR", "CCFARM_DEPS_DIR"):
-        if os.environ.get(name):
-            return Path(os.environ[name])
+    """The layout directory: the one connected gives a turn
+    (CONNECTED_DEPS_DIR), else ~/HOME_LAYOUT."""
+    if os.environ.get("CONNECTED_DEPS_DIR"):
+        return Path(os.environ["CONNECTED_DEPS_DIR"])
     home = Path.home() / HOME_LAYOUT
     old = Path.home() / OLD_HOME_LAYOUT
     return old if not home.is_dir() and old.is_dir() else home
@@ -255,7 +254,7 @@ def build(d, by_name, deps, board, done):
         except (OSError, FetchError) as e:
             print(f"failed   {name}: {i['url']}: {e}")
             return False
-    env = {**os.environ, "DEPS": str(deps), "CCFARM_DEPS_DIR": str(deps), "BOARD_NAME": board}
+    env = {**os.environ, "DEPS": str(deps), "CONNECTED_DEPS_DIR": str(deps), "BOARD_NAME": board}
     # The whole output goes to a log in the layout, not to the CI log (a
     # qemu or dEQP build is thousands of lines); a failed build prints the
     # log's tail and path, so the CI log says why it failed.

@@ -54,7 +54,7 @@ mkdir -p "$tmp/empty"
 # sel <PATH dirs in front of the sandbox, or ""> <layout>: source the
 # function, run it, and print its status, PATH and the gcc PATH resolves.
 sel() {
-  env -i PATH="${1:+$1:}$sb" CONNECTED_DEPS_DIR="$2" CCFARM_DEPS_DIR="$2" \
+  env -i PATH="${1:+$1:}$sb" CONNECTED_DEPS_DIR="$2" \
     FAKE_LOG="$tmp/calls.log" RUN_ON_BOARD_FUNCS_ONLY=1 bash -c '
       . "$1/run-on-board.sh"
       panthor_cross_cc "$2"
@@ -84,7 +84,7 @@ check "neither: the message names the build command" \
 # ... and run-on-board.sh itself stops before the lock and the board
 : > "$tmp/calls.log"
 rc=0
-env -i PATH="$tmp/fakebin:$sb" CONNECTED_DEPS_DIR="$tmp/empty" CCFARM_DEPS_DIR="$tmp/empty" \
+env -i PATH="$tmp/fakebin:$sb" CONNECTED_DEPS_DIR="$tmp/empty" \
   FAKE_LOG="$tmp/calls.log" BOARD_HOST=root@board.invalid BOARD_LOCK="$tmp/board.lock" \
   bash "$here/run-on-board.sh" panthor-hello > "$tmp/run.out" 2> "$tmp/run.err" || rc=$?
 check "neither: run-on-board.sh exits 2" test "$rc" = 2

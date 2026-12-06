@@ -64,11 +64,11 @@ figure exists — `ab43a20c5:tools/cts/RESULTS.md:459-473`, fails
   it is read as `ab43a20c5:tools/cts/log/es3-host-run.md` and every line below
   cites that record. It is used only in §5, every figure from it marked
   HOST-ONLY.
-- **dEQP**: `$CCFARM_DEPS_DIR/VK-GL-CTS/modules/gles3/functional/` (the pinned
+- **dEQP**: `$CONNECTED_DEPS_DIR/VK-GL-CTS/modules/gles3/functional/` (the pinned
   VK-GL-CTS `93bca01861b0e3ef3c387027a9791e6d065f900c`; the checkout recipe and
   the `VK-GL-CTS` directory name: `tools/cts/deps.toml:249-255`).
   **glshared**: `.../modules/glshared/`. **data**:
-  `$CCFARM_DEPS_DIR/VK-GL-CTS/data/gles3/shaders/` (23 `.test` files).
+  `$CONNECTED_DEPS_DIR/VK-GL-CTS/data/gles3/shaders/` (23 `.test` files).
   Group registration: `es3fFunctionalTests.cpp:195-235`; a `ShaderLibraryTest`
   loads `shaders/<name>.test` (`:153-170`).
 

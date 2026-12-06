@@ -10,7 +10,7 @@
 # in the repository adds its [[dep]] here, in the same commit.
 #
 # Layout directory ($DEPS in a build command): deps_env.py layout(), printed by
-# deps-env.sh --layout: $CONNECTED_DEPS_DIR (or $CCFARM_DEPS_DIR) when set,
+# deps-env.sh --layout: $CONNECTED_DEPS_DIR when set,
 # else ~/.local/share/connected/deps/yakogl. One [[dep]] per entry, in the order
 # deps-env.sh prints them. Keys:
 #

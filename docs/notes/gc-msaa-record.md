@@ -179,7 +179,7 @@ is next.
   -p yakogl-tools --all-targets -D warnings` are clean.
 - gl_test.c and the sample's main.c were **not compiled**: the Zephyr cross
   build (`imx8mp-gltest-build.sh`, workspace `zephyr-ws` + SDK 1.0.1 in
-  `$CCFARM_DEPS_DIR`) and a plain `gcc -fsyntax-only` were refused by this
+  `$CONNECTED_DEPS_DIR`) and a plain `gcc -fsyntax-only` were refused by this
   worker's sandbox ("requires approval"), so the C change is unproven. The
   edits are small and local; the first board-session build of
   `imx8mp-gltest-r2` is the proof, and a build error there is this item's.

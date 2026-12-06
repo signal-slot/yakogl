@@ -69,7 +69,7 @@ Why `block[3]` and not `block`: `tests/es3_ubo.rs` `struct_case` builds
 
 ## 2. What Mesa etnaviv does (release 26.2.1, the tag the repo already uses)
 
-Source: `$CCFARM_DEPS_DIR`'s `mesa-src/mesa-26.2.1` (tag `mesa-26.2.1`; the
+Source: `$CONNECTED_DEPS_DIR`'s `mesa-src/mesa-26.2.1` (tag `mesa-26.2.1`; the
 `deps/yakogl/mesa` checkout is a 26.3.0-devel tree and was used only to
 cross-check). Paths are under `src/gallium/drivers/etnaviv/` unless noted.
 
