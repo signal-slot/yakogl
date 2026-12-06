@@ -34,7 +34,7 @@ improvement or the reverse:
       only the baseline can give it away; a swap that also moved counts is
       not seen)
 
-The baseline, tools/cts/imx8mp-full-tree-29460f96.results.tsv, holds per-entry
+The baseline, tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv, holds per-entry
 counts (begun passed failed notsup other noresult), so every entry is compared
 on counts. Per entry:
     same     the same passed and the same failed+other+noresult
@@ -55,7 +55,7 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BASELINE = os.path.join(HERE, "imx8mp-full-tree-29460f96.results.tsv")
+BASELINE = os.path.join(HERE, "log", "2026-10-03-imx8mp-gles2-29460f96", "results.tsv")
 LINE = re.compile(r"board\.sh (imx8mp|x2) e(\d+)(-p\d+)? rc=(-?\d+)(.*)")
 REC = re.compile(r"\brecord=(\S*)")
 WORDS = re.compile(r"[0-9a-fA-F]{1,8}(?:,[0-9a-fA-F]{1,8}){2,3}$")

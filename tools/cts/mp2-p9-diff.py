@@ -126,7 +126,7 @@ def read(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("result", nargs="+")
-    ap.add_argument("--baseline", default=os.path.join(HERE, "imx8mp-full-tree-29460f96.results.tsv"))
+    ap.add_argument("--baseline", default=os.path.join(HERE, "log", "2026-10-03-imx8mp-gles2-29460f96", "results.tsv"))
     ap.add_argument("--accepted", default=os.path.join(HERE, "es2-accepted.txt"))
     ap.add_argument("--mustpass", default=os.path.join(HERE, "gles2-mustpass.txt"))
     ap.add_argument("--exclude", metavar="FILE")

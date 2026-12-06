@@ -37,8 +37,8 @@ tools/cts/
   imx8mp-env.sh                sourced by the i.MX8MP build scripts: checks their environment
   imx8mp-deqp-stage1.sh        stage 1 for the i.MX8MP (a wrapper of cts-build-zephyr.sh)
   imx8mp-deqp-build.sh         the i.MX8MP image with the 29-entry table
-  imx8mp-full-tree.txt         the whole GLES2 tree for the i.MX8MP, 29 entries
-  imx8mp-full-tree-29460f96.results.tsv  the committed reference tally of that tree (2026-10-03)
+  imx8mp-full-tree.txt         the whole GLES2 tree for the i.MX8MP, 29 entries (its reference run:
+                               the slice log/2026-10-03-imx8mp-gles2-29460f96/)
   imx8mp-gltest-build.sh       one gl_test image in the sweep configuration
   deqp-tree-images.sh          stage 2 for a labelled tree table, one image per row (Pi 4, NanoPC-T6, Verdin iMX95)
   pi4-deqp-images.sh           stage 2, Pi 4 (deqp-tree-images.sh rpi_4b)
@@ -801,7 +801,7 @@ The build prints `rc=0` and, for the image's `.config`, the
 `check-deqp-images.py` verdict. Time: 29 selector boots, each at most the
 600 s WDOG1 bound (`CONFIG_GC_BOARD_WDOG_SECONDS`) plus the boot, so at most
 about 5 h; not recorded as a whole. The tally is `results.tsv` (2c); the
-committed reference is `imx8mp-full-tree-29460f96.results.tsv`
+committed reference is `tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv`
 (2026-10-03), and the i.MX8MP section of `tools/cts/RESULTS.md` at d8583f20
 has the per-entry table. Compare with `diff <(cut -f1-8 <that file>) <(cut -f1-8 <rec>/full/results.tsv)`
 or `tools/board.sh imx8mp diff <earlier tree dir> <rec>/full` when the

@@ -6,7 +6,7 @@
 # and tools/cts/: the tryboot, AM62P and i.MX8MP netboot runners and the
 # Pi 4 and i.MX8MP tree runners). board_selftest.sh compares tools/board.sh's
 # output with these sections; each "###" line names the old runner and command. Inputs: tools/testdata/pi4-tryboot-{TF,XT}-29460f96.console.txt,
-# the SNVS records listed, tools/cts/imx8mp-full-tree-29460f96.results.tsv.
+# the SNVS records listed, tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv.
 ### imx8mp netboot runner: verdict <w0..w3>
 594b0d03 773f773f 00000001 00001248 verdict=done rc=0
 594b0e13 00000000 000012e8 00000000 verdict=died_after=console_lcdif_read rc=4
