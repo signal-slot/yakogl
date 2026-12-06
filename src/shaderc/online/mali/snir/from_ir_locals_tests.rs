@@ -852,6 +852,47 @@ impl main {
 
 ",
     },
+    Case {
+        /* An output written in part and read back: the front end holds it
+         * in a local of its name and copies it out at the end of main;
+         * GLSL stores and loads the output variable itself. */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform vec4 u; varying vec4 v; varying vec3 e; void main() { gl_Position = a_pos; v = a_pos * u; v.w = u.x; e = -v.xyz; }",
+        partner: "precision highp float; varying vec4 v; varying vec3 e; void main() { gl_FragColor = v + e.xyzx; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_Position (shader_out highp vec4)
+    32     %1 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &v (shader_out highp vec4)
+    32     %4 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = deref_var &u (uniform highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32x4   %8 = fmul %5, %7
+                @store_deref (%3, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &v (shader_out highp vec4)
+    32    %10 = deref_var &u (uniform highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    32    %12 = mov %11.x
+    32x4  %13 = mov %12.xxxx
+    32    %14 = mov %13.w
+    32x4  %15 = mov %14.xxxx
+                @store_deref (%9, %15) (wrmask=w, access=none)
+    32    %16 = deref_var &e (shader_out highp vec3)
+    32    %17 = deref_var &v (shader_out highp vec4)
+    32x4  %18 = @load_deref (%17) (access=none)
+    32x3  %19 = mov %18.xyz
+    32x3  %20 = fneg %19 // preserve:inf
+                @store_deref (%16, %20) (wrmask=xyz, access=none)
+                // succs: b1
+    block b1:
+}
+
+",
+    },
 ];
 
 /// The translation of each case is Mesa's NIR before
