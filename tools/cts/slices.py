@@ -9,7 +9,7 @@ print the views.
     tools/cts/slices.py state [--log DIR] [--board B[,B...]] [--set S]
                               [--variant V] [--mustpass FILE] [--cases [STATUS,...]]
     tools/cts/slices.py families --rules FILE --board B[,B...] --set S
-                              [--log DIR] [--variant V] [--cases]
+                              [--log DIR] [--variant V] [--mustpass FILE] [--cases]
 
 A slice is one directory `tools/cts/log/<date>-<board>-<set>-<sha8>[-<suffix>]/`
 (tools/cts/log/README.md, "The slice format"). This tool reads only two files
@@ -43,7 +43,8 @@ families  The not-pass cases of the current state, grouped by a triage file of
           cause families (tools/cts/<board>-<set>-families.txt): one rule per
           line, `<family> TAB <case globs, comma-separated> [TAB <message
           regex> [TAB <fixing commit>]]`, first match wins. The rule file holds
-          causes, never counts. --cases lists the cases under each family.
+          causes, never counts. --mustpass leaves out the cases outside the
+          list, as state does. --cases lists the cases under each family.
 
 Exit 0: done. 1: a slice is malformed (check, or any slice the views read)
 or a reader found nothing to read (cases). 2: usage.
@@ -615,11 +616,14 @@ def cmd_families(a):
     times = commit_times({s.commit for s in slices})
     g = groups(slices, set(a.board.split(",")), a.set, a.variant or "")
     g = {k: v for k, v in g.items() if k[3] == "all"} or g
+    mp = read_mustpass(a.mustpass) if a.mustpass else None
     if not g:
         print("no slice with cases matches")
         return 0
     for key in sorted(g):
         state = current(g[key], times)
+        if mp is not None:
+            state = {c: v for c, v in state.items() if c in mp}
         fam = {}
         for case, (st, _, det, s) in state.items():
             if st == "Pass":
@@ -666,8 +670,8 @@ def main():
         p.add_argument("--board", required=name == "families")
         p.add_argument("--set", required=name == "families")
         p.add_argument("--variant")
+        p.add_argument("--mustpass")
         if name == "state":
-            p.add_argument("--mustpass")
             p.add_argument("--cases", nargs="?", const="")
         else:
             p.add_argument("--rules", required=True)
