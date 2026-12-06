@@ -510,10 +510,11 @@ selftest_row() {
   return "$status"
 }
 
-# The scopes a cargo feature set reaches: its GPU, and the precompiled tier.
+# The scopes a cargo feature set reaches: its GPU (vivante-st turns
+# gpu-vivante on, Cargo.toml), and the precompiled tier.
 config_scopes() {
   local out=""
-  case "$1" in *gpu-powervr*) out="pvr" ;; *gpu-vivante*) out="vivante" ;; *gpu-v3d*) out="v3d" ;; *gpu-mali*) out="mali" ;; esac
+  case "$1" in *gpu-powervr*) out="pvr" ;; *gpu-vivante* | *vivante-st*) out="vivante" ;; *gpu-v3d*) out="v3d" ;; *gpu-mali*) out="mali" ;; esac
   case "$1" in *precompiled-shaders*) out="$out precompile" ;; esac
   echo "$out"
 }
@@ -3071,19 +3072,35 @@ step "test    $V3D_ES2_CONFIG (--lib v3d::backend_tests, separate depth/stencil)
 # test rows (CONFIGS); a GC7000UL build without the compiler and the V3D
 # build (V3D_ES2_CONFIG) have no bulk row, so they run here.
 scope v3d
+# every_declared_test <target> <features>: the target's tests in that feature
+# set, and every #[test] of tests/<target>.rs must have run and passed
+# (tests_as_declared): a cfg that stops compiling a test, or an #[ignore],
+# turns the row red, not green.
+every_declared_test() {
+  local out
+  out=$(cargo_test --libtest --no-fail-fast --no-default-features --features "$2" --test "$1" 2>&1) ||
+    { printf '%s\n' "$out" | grep -E '^test result|FAILED|panicked' | head -20; return 1; }
+  printf '%s\n' "$out" | grep -E '^test result'
+  printf '%s\n' "$out" | tests_as_declared "tests/$1.rs"
+}
 # The rows the test files declare in their headers, one line per feature set
-# (`//! gate: test <features> [also <scope>...]`, tools/check_rows.py, issue
-# #25328): each runs its file in that feature set, under the scopes of the
-# set (config_scopes) and any `also` scopes, and reached by a change of the
-# target (`--test`). So a row is added,
-# changed or removed in its test file alone. When the collector refuses the
-# tree, it runs as a row of its own: red, with its reasons.
+# (`//! gate: test <features> [every-declared] [also <scope>...]`,
+# tools/check_rows.py, issue #25328): each runs its file in that feature set,
+# under the scopes of the set (config_scopes) and any `also` scopes, and
+# reached by a change of the target. So a row is added, changed or removed in
+# its test file alone. When the collector refuses the tree, it runs as a row
+# of its own: red, with its reasons.
 if declared_rows=$(python3 -I tools/check_rows.py 2>/dev/null); then
-  while IFS=$'\t' read -r kind features target also; do
+  while IFS=$'\t' read -r kind features target form also; do
     [ "$kind" = test ] || continue
     scope "$(config_scopes "$features")${also:+ $also}"
-    step "test    $features (tests/$target.rs)" \
-      cargo_test --no-fail-fast --no-default-features --features "$features" --test "$target"
+    if [ "$form" = every-declared ]; then
+      tests_row "$target"
+      step "test    $features (tests/$target.rs, every declared test)" every_declared_test "$target" "$features"
+    else
+      step "test    $features (tests/$target.rs)" \
+        cargo_test --no-fail-fast --no-default-features --features "$features" --test "$target"
+    fi
   done <<< "$declared_rows"
 else
   scope all
