@@ -2435,6 +2435,29 @@ arm_undo() {
     echo "UNDO: ${u#; }"
 }
 
+# imx8mp with uboot-mmc, install and uninstall: the library's one fw_setenv
+# write (setenv_script) is preceded by an "UNDO:" line that puts every variable
+# in the script back (its value now, or unset when it has none), as the run
+# path's arm_undo does. A dry run reads nothing: bootcmd shows a placeholder.
+if [ "$BOARD" = imx8mp ] && [ "$BOOT" = uboot-mmc ]; then
+    case "$VERB" in
+    install | uninstall)
+        eval "setenv_script_plain() $(declare -f setenv_script | sed '1d')"
+        setenv_script() {
+            local v old u=
+            for v in $(cut -d= -f1 "$1"); do
+                bget old "sudo -n fw_printenv -n $v 2>/dev/null" ''
+                if [ "$DRY" = 1 ] && [ "$v" = bootcmd ]; then
+                    u+="; sudo -n fw_setenv bootcmd '<the bootcmd read from the board>'"
+                elif [ -n "$old" ]; then u+="; sudo -n fw_setenv $v $(printf %q "$old")"; else u+="; sudo -n fw_setenv $v"; fi
+            done
+            echo "UNDO: ${u#; }"
+            setenv_script_plain "$1"
+        }
+        ;;
+    esac
+fi
+
 # mmc_stage FILE: IMG copied to STAGE_DIR/FILE, read back from the eMMC (the
 # page cache dropped first) by sha256; sets MMC_STAGED. Removed on a mismatch.
 mmc_stage() {
@@ -3841,6 +3864,7 @@ cmd_setup() {
         else
             b "sudo -n rm -f $STAGE_DIR/once-*.bin; ls $STAGE_DIR 2>/dev/null"
         fi
+        [ "$BOARD" = imx8mp ] && arm_undo yako_once
         nb_disarm ;;
     tryboot:install | tryboot:uninstall)
         note "tryboot needs no install: config.txt stays the Linux default; each run writes tryboot.txt and puts it back" ;;
