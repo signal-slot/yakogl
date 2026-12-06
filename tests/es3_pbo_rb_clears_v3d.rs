@@ -6,7 +6,7 @@
 //! colour-renderable sized renderbuffer format, a renderbuffer, several
 //! scissored glClearBuffer clears, glReadPixels into a PIXEL_PACK_BUFFER, a
 //! map and a compare. Pi 4 image M1 stopped at `rg16i_clears` (a
-//! GL_OUT_OF_MEMORY that aborts dEQP; docs/es3/pi4-gles3-fails.tsv).
+//! GL_OUT_OF_MEMORY that aborts dEQP; the Pi 4 slices, `slices.py state --board pi4 --set gles3`).
 //!
 //! The stand-in GPU applies the job's full-target clear words and nothing
 //! else: a scissored clear is a draw on the V3D (the clear quad), which no

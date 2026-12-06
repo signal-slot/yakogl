@@ -3,7 +3,7 @@
 //! glReadPixels of integer and float colour attachments through the GL API
 //! over the real V3D back end on the host (t-readback-int): the step that
 //! ends most dEQP-GLES3 fbo.* and fragment_out.* cases on the Pi 4
-//! (docs/es3/pi4-gles3-fails.tsv), a read of GL_RGBA_INTEGER / GL_INT or
+//! (the Pi 4 slices, `slices.py state --board pi4 --set gles3`), a read of GL_RGBA_INTEGER / GL_INT or
 //! GL_UNSIGNED_INT, or of GL_RGBA / GL_FLOAT.
 //!
 //! For every sized integer colour format and every float format the GL core

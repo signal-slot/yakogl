@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2014 The Android Open Source Project
 //! The Pi 4's small dEQP-GLES3 compile and link families (plan #428, item
 //! fix-small-compile): eight families the board refused at glCompileShader or
-//! glLinkProgram at b1b5b845 (docs/es3/pi4-gles3-fails.tsv; the consoles under
+//! glLinkProgram at b1b5b845 (the Pi 4 slices, `slices.py state --board pi4 --set gles3`; the consoles under
 //! tools/cts/log/2026-11-pi4-gles3-b1b5b845-*), each pinned here on the
 //! V3D's online compiler through `SHC_ONLINE` (what glCompileShader and
 //! glLinkProgram reach), with the commit that changed its verdict.

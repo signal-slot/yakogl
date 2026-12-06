@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! dEQP-GLES3 `fragment_ops.scissor.*` clears on the V3D back end, on the host
 //! (image FO6 of the Pi 4 stopped at `fragment_ops.scissor.clear_int_buffer`,
-//! docs/es3/pi4-gles3-fails.tsv; e883be8f added the integer clear quad).
+//! the Pi 4 slices, `slices.py state --board pi4 --set gles3`; e883be8f added the integer clear quad).
 //!
 //! The GL calls go through the GL core into the REAL V3D back end
 //! (`yakogl_backend_v3d`); the job builder (driver/src/v3d/v3d_job.c) is

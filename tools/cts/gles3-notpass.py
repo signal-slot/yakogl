@@ -47,7 +47,7 @@ board session or of tools/cts/host-deqp-run.sh --gpu=pvr) and for a merged
 status table, and its header names the run date, which merge's lacks.
 --commit is mandatory unless a source directory names the build.
 
---pi4 writes the Pi 4 form of docs/es3/pi4-gles3-fails.tsv instead: every
+--pi4 writes the Pi 4 not-pass rows of session directories instead: every
 SESSION_DIR (tools/cts/log/<date>-pi4-gles3-<sha8>-rowsAA-BB/) holds a
 README.md with a 'commit' line and one <LABEL>.console.txt per image run
 (the UART consoles of tools/cts/pi4-deqp-images.sh). All directories must
