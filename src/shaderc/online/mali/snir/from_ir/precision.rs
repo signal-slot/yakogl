@@ -252,6 +252,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// declared mediump or lowp but stored at full width (a `const` whose
     /// reads ast_to_hir folds) is refused: its word is not built.
     pub(super) fn half_local(&mut self, l: usize, name: &'a str) -> Result<Option<VarId>, PassError> {
+        self.half_local_cols(l, name, 1)
+    }
+
+    /// [`Tx::half_local`] of a matrix local of `cols` columns (its column
+    /// 0 is local `l`): an `f16matN` of the declared word.
+    pub(super) fn half_local_cols(&mut self, l: usize, name: &'a str, cols: u8) -> Result<Option<VarId>, PassError> {
         let id = LocalId(l as u32);
         let word = self.m.local_word_of(id).ok_or(shape("no record of the locals' precision qualifiers"))?;
         let d = self.m.locals[l];
@@ -268,7 +274,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         Ok(Some(self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
-            ty: Type::vec(BaseType::Float16, d.ty.comps),
+            ty: Type { cols, ..Type::vec(BaseType::Float16, d.ty.comps) },
             precision,
             location: -1,
             location_frac: 0,
@@ -359,6 +365,86 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
         }
         word
+    }
+
+    /// A 16-bit temporary a GLSL pass after `lower_precision` makes
+    /// (`do_mat_op_to_vec`'s `mat_op_to_vec`, an `ir_variable` of the
+    /// operand's type, lower_mat_op_to_vec.cpp:391-393): no precision
+    /// qualifier.
+    pub(super) fn plain_half_temp(&mut self, name: &'a str, comps: u8) -> Result<VarId, PassError> {
+        let t = self.half_temp(name, comps)?;
+        self.b.sh.var_mut(t).precision = 0;
+        Ok(t)
+    }
+
+    /// `flattening_tmp = f2fmp(x)` or `f162f(x)` of the matrix variable
+    /// `x` of `cols` columns, to `want` bits: the conversion
+    /// `lower_precision` puts on a matrix read in a lowered tree (:728-733)
+    /// or on a lowered matrix root (:853-856), and on a 32-bit matrix
+    /// stored to a 16-bit one (:1160-1191), is an expression of a matrix
+    /// operand, which `do_expression_flattening` moves into its own
+    /// temporary and `do_mat_op_to_vec` makes one assignment per column
+    /// (lower_mat_op_to_vec.cpp:361-381; locals.rs [`Tx::flatten`]): the
+    /// column's left-hand side first, then the column's read and its
+    /// conversion. The temporary.
+    pub(super) fn convert_matrix(&mut self, x: VarId, cols: u8, want: u8) -> Result<VarId, PassError> {
+        let rows = self.b.sh.var(x).ty.vec;
+        let t = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "flattening_tmp")?;
+        if want == 16 {
+            self.b.sh.var_mut(t).ty.base = BaseType::Float16;
+        }
+        let op = if want == 16 { NirOp::F2fmp } else { NirOp::F2f32 };
+        for j in 0..cols {
+            let lhs = self.matrix_element(t, j)?;
+            let src = self.matrix_element(x, j)?;
+            let v = self.load_deref(src, rows)?;
+            let c = self.b.alu(op, &[AluSrc::from(v)])?;
+            self.store_deref(lhs, c, rows, (1 << rows) - 1)?;
+            self.end_statement()?;
+        }
+        Ok(t)
+    }
+
+    /// The deref of column `j` of the matrix variable `var` (an index's
+    /// `const_temp` read first, glsl_to_nir.cpp:2916-2929).
+    fn matrix_element(&mut self, var: VarId, j: u8) -> Result<DefId, PassError> {
+        let index = self.index(u32::from(j))?;
+        let d = self.b.deref_var(var)?;
+        let i = self.b.sh.deref_array_create(d, index)?;
+        self.b.insert(i)?;
+        Ok(self.b.sh.instr(i).def)
+    }
+
+    /// The scalar operand `s` (a variable's read) of a lowered matrix
+    /// expression: a 16-bit variable's read whole is a dereference,
+    /// read as it is ([`VarId::NONE`]); a 32-bit one is `f2fmp` of it
+    /// (lower_precision.cpp:728-733), no dereference, which
+    /// `do_mat_op_to_vec` stores in a `mat_op_to_vec` temporary of its
+    /// type first (lower_mat_op_to_vec.cpp:385-412). The temporary.
+    pub(super) fn half_scalar_operand(&mut self, s: ValueId) -> Result<VarId, PassError> {
+        let op = *self.m.def(s).ok_or(shape("a matrix operand"))?;
+        let half_var = match op {
+            Op::LoadLocal { local, index: None, .. } => self.local_bits(local) == 16,
+            Op::LoadUniform { dword_off, .. } => super::vars::uniform_at(self.m, dword_off).is_some_and(|(u, _)| {
+                matches!(self.m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low))
+            }),
+            _ => false,
+        };
+        if half_var {
+            return Ok(VarId::NONE);
+        }
+        let t = self.plain_half_temp("mat_op_to_vec", 1)?;
+        let lhs = self.b.deref_var(t)?;
+        let x = self.load(op)?;
+        let r = if self.b.sh.def(x.def).comps != 1 {
+            Err(shape("a lane of a vector as a lowered matrix expression's operand (not built)"))
+        } else {
+            let c = self.b.alu(NirOp::F2fmp, &[AluSrc::from(x.def)])?;
+            self.store_deref(lhs, c, 1, 1)
+        };
+        r?;
+        self.end_statement()?;
+        Ok(t)
     }
 
     /// A constant of a lowered tree read through `s` over `width` lanes:
