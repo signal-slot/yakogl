@@ -28,7 +28,7 @@
 # tip's), each with this script of its own tree, over the same directory.
 set -euo pipefail
 top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-features=host-test,gpu-mali,shaderc-online,no-shader-table
+features=${YAKOGL_MALI_ROUTE_FEATURES:-host-test,gpu-mali,shaderc-online,no-shader-table}
 test=the_measure_reads_a_list
 usage() {
   echo "usage: $0 measure <dir> [--jobs N] | compare <main.tsv> <tip.tsv>" >&2
