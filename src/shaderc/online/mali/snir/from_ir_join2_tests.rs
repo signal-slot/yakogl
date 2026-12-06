@@ -662,6 +662,51 @@ impl main {
 }
 ",
     },
+    /* if (c) <a constructor's expression statement>; else S: the constructor's stores make the then non-empty for do_if_simplification; dead code empties it later */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying float e; varying vec4 v; uniform float u; void main() { gl_FragColor = v; if (u > 0.5) -7 + ivec3(e, 2, 3).s; else gl_FragColor = v * 2.0; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none float16_t const_temp
+    decl_var  INTERP_MODE_NONE none float16_t const_temp#0
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x3800 = 0.500000)
+                @store_deref (%0, %1 (0.500000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float16_t)
+    16     %3 = load_const (0x4000 = 2.000000)
+                @store_deref (%2, %3 (2.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %5 = deref_var &v (shader_in mediump vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+                @store_deref (%4, %6) (wrmask=xyzw, access=none)
+    32     %7 = deref_var &const_temp (function_temp float16_t)
+    16     %8 = @load_deref (%7) (access=none)
+    32     %9 = deref_var &u (uniform mediump float16_t)
+    16    %10 = @load_deref (%9) (access=none)
+    1     %11 = flt %8, %10 // preserve:inf
+                // succs: b1 b2
+    if %11 {
+        block b1:  // preds: b0, succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %12 = deref_var &gl_FragColor (shader_out mediump vec4)
+        32    %13 = deref_var &v (shader_in mediump vec4)
+        32x4  %14 = @load_deref (%13) (access=none)
+        16x4  %15 = f2fmp %14
+        32    %16 = deref_var &const_temp#0 (function_temp float16_t)
+        16    %17 = @load_deref (%16) (access=none)
+        16x4  %18 = fmul %15, %17.xxxx
+        32x4  %19 = f2f32 %18
+                    @store_deref (%12, %19) (wrmask=xyzw, access=none)
+                    // succs: b3
+    }
+    block b3:  // preds: b1 b2, succs: b4
+    block b4:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
