@@ -380,6 +380,8 @@ if [ "$drc" -eq 0 ] && [ "$dok" -ge "$DEPS_SELFTEST_CHECKS" ]; then
 else
     bad "deps-selftest.sh: rc $drc, $dok ok, at least $DEPS_SELFTEST_CHECKS wanted; $(printf '%s\n' "$dout" | grep 'FAIL' | head -3 | paste -sd';' -)"
 fi
+}
+check_20c() {
 
 # 20c. tools/cts/t6-deqp-run-selftest.sh: t6-deqp-images.sh --run, the
 # NanoPC-T6 whole-tree runner, on a fake console (canned board lines through
@@ -389,8 +391,6 @@ fi
 # reason, rows left, resume command), the resume, a busy console named. Its
 # count has a floor like images-selftest's.
 T6_RUN_SELFTEST_CHECKS=29
-}
-check_20c() {
 echo
 echo "== 20c. t6-deqp-run-selftest.sh: the T6 tree runner on a fake console"
 t6r_out=$(bash "$HERE/t6-deqp-run-selftest.sh" 2>&1)
@@ -401,6 +401,8 @@ if [ "$t6r_rc" -eq 0 ] && [ "$t6r_ok" -ge "$T6_RUN_SELFTEST_CHECKS" ]; then
 else
     bad "t6-deqp-run-selftest.sh: rc $t6r_rc, $t6r_ok ok, at least $T6_RUN_SELFTEST_CHECKS wanted; $(printf '%s\n' "$t6r_out" | grep '^FAIL' | head -3 | paste -sd';' -)"
 fi
+}
+check_20d() {
 
 # 20d. tools/cts/t6-console-row-selftest.sh: the unattended T6 tree run's
 # console handling without a board: t6-console-row.py on synthetic console
@@ -410,8 +412,6 @@ fi
 # reset and never end: the row timeout stops the stuck row (rc 5, the console
 # kept, recorded incomplete), console-rows.tsv, the resume. Count floor.
 T6_ROW_SELFTEST_CHECKS=32
-}
-check_20d() {
 echo
 echo "== 20d. t6-console-row-selftest.sh: the T6 unattended run's console parse (pass, reset, timeout)"
 t6c_out=$(bash "$HERE/t6-console-row-selftest.sh" 2>&1)
@@ -988,14 +988,14 @@ if pa_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/pi4-gles3-acc
 else
     bad "pi4-gles3-acceptance-selftest.sh failed: $(printf '%s\n' "$pa_out" | grep FAIL | head -3 | paste -sd';' -)"
 fi
+}
+check_43() {
 
 # 43: mali-deqp-e2e-selftest.sh, the Mali runner's fake-board slices through
 # the tally tool (check 40 runs the tally self-test itself). The count of its
 # passed checks has a floor, and any FAIL or XFAIL line is a failure, so a
 # self-test that silently stops checking turns red here.
 MALI_E2E_SELFTEST_CHECKS=23
-}
-check_43() {
 echo
 echo "== 43. mali-deqp-e2e-selftest.sh"
 if me_out=$(cd "$gl3tmp" && TMPDIR="$gl3tmp" bash "$ROOT/tools/cts/mali-deqp-e2e-selftest.sh" 2>&1) \
