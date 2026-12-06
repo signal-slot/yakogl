@@ -587,7 +587,7 @@ fn rewrite_phi_uses(sh: &mut Shader, phi: InstrId, prev_if: CfId, next_if: CfId,
     };
     let (mut then_src, mut else_src) = (src_from(sh, pib.last_then), src_from(sh, pib.last_else));
     if inverse {
-        std::mem::swap(&mut then_src, &mut else_src);
+        core::mem::swap(&mut then_src, &mut else_src);
     }
     let stop = sh.cf(prev_if).parent;
     let nib = sh.if_blocks(next_if);
@@ -688,7 +688,7 @@ fn opt_if_merge(sh: &mut Shader, nif: CfId) -> R<bool> {
     let (mut new_then, mut new_else) = (ib.last_then, ib.last_else);
     let nib = sh.if_blocks(next_if);
     if inverse {
-        std::mem::swap(&mut new_then, &mut new_else);
+        core::mem::swap(&mut new_then, &mut new_else);
     }
     rewrite_phi_predecessor_blocks(sh, next_if, nib.last_then, nib.last_else, new_then, new_else);
     /* the phis after the merged if move to the block between */
