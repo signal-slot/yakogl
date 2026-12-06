@@ -16,6 +16,7 @@
 extern crate std;
 
 use super::from_ir_tests::{hand_partner, nir_text, normalise, Case};
+use super::PassError;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 const CASES: &[Case] = &[
@@ -1035,5 +1036,30 @@ fn statement_forms_on_the_line_are_mesa_s_nir() {
             Err(e) => panic!("{}: refused: {e:?}", c.src),
         };
         assert_eq!(normalise(&ours), normalise(c.mesa), "{}\n{ours}", c.src);
+    }
+}
+
+/// The shapes met on the line that are not built are refused by name.
+#[test]
+fn shapes_met_on_the_line_are_refused_by_name() {
+    let cases: &[(u32, &str, &str)] = &[
+        (
+            SHC_STAGE_FRAGMENT,
+            "precision mediump float; varying float l; void main() { vec2 k = vec4(2, true, 29, true).abr.pt; k = k * \
+             l; gl_FragColor = vec4(k, k); }",
+            "a swizzle of a swizzle",
+        ),
+        (
+            SHC_STAGE_FRAGMENT,
+            "precision mediump float; uniform int l; const int k = 1; void main() { int j = l * int(1) * k; \
+             gl_FragColor = vec4(float(j)); }",
+            "an integer sum or product GLSL's reassociate_constant reorders",
+        ),
+    ];
+    for &(stage, src, want) in cases {
+        match nir_text(stage, src, Some(&hand_partner(stage, src))) {
+            Err(PassError::Refused { shape, .. }) if shape.contains(want) => {}
+            other => panic!("{src}: want a refusal naming `{want}`, got {other:?}"),
+        }
     }
 }

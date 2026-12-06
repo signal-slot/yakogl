@@ -915,7 +915,9 @@ fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin], splat:
         let n = d.ty.comps.clamp(1, 4);
         if let Some(x) = splat.get_mut(r).filter(|_| n > 1 && !ctor_arg) {
             let lanes = (0..n).fold(0u8, |a, k| a | k << (2 * k));
-            *x = Splat::Chain { lanes, n };
+            /* read through a swizzle of a swizzle already: three levels,
+             * which one record does not hold (refused by name) */
+            *x = if matches!(*x, Splat::Chain { .. }) { Splat::Chain { lanes: 0, n: 0 } } else { Splat::Chain { lanes, n } };
         }
         kill_stores(instrs, l);
         changed = true;
