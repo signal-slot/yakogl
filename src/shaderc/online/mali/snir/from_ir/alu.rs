@@ -207,8 +207,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let comps = self.b.sh.var(var).ty.vec;
                 /* a masked store to a variable of the source is a store
                  * through a swizzled left-hand side; a compiler
-                 * temporary's is a constructor's lane */
-                let swizzled = !m.locals[local.0 as usize].name.is_empty();
+                 * temporary's is a constructor's lane, and `v[k] = x` a
+                 * write mask alone (lanes.rs) */
+                let swizzled = !m.locals[local.0 as usize].name.is_empty() && m.origin_of(v) != Some(Origin::Element);
                 self.store_of(Some(v), var, comps, src, write_mask & ((1 << comps) - 1), swizzled)?;
             }
             Op::Tex { .. } => {

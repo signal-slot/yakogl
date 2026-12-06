@@ -3449,7 +3449,15 @@ impl<'a> Lower<'_, 'a> {
                 let mut lanes = [None; 4];
                 lanes[k as usize] = Some(0);
                 let src = value_of(self, 1, out)?;
-                return self.store_lanes(l, src, 1 << k, lanes, out);
+                self.store_lanes(l, src, 1 << k, lanes, out)?;
+                /* GLSL's write mask alone ([`ir::Origin::Element`]) */
+                if op.is_none() {
+                    let last = ValueId(self.instrs.len() as u32 - 1);
+                    if matches!(self.instrs.as_slice().get(last.0 as usize), Some(Op::StoreLocal { .. })) {
+                        self.set_origin(last, ir::Origin::Element);
+                    }
+                }
+                return Ok(());
             }
         }
         /* `a[i] = x` and `m[i] = v` with `i` chosen at run time: every

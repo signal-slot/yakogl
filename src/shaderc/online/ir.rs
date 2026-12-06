@@ -954,7 +954,11 @@ pub enum Origin {
     /// (Mesa 26.2.1 lower_vector_derefs.cpp), which glsl_to_nir builds
     /// apart from the swizzle `v.x` the IR also reads it as. The reader's
     /// swizzle names the lane. Not recorded for an index into a value
-    /// that is no variable's read (`(a + b)[1]`).
+    /// that is no variable's read (`(a + b)[1]`). On a `StoreLocal`: the
+    /// store of `v[k] = x`, `k` a constant, which lower_vector_derefs makes
+    /// an assignment to `v` of write mask `1 << k`
+    /// (lower_vector_derefs.cpp:151-153), where `v.x = x` is an
+    /// `ir_swizzle` on the left-hand side.
     Element,
     /// This read of a variable is the value of an assignment used as an
     /// expression (`res = in0 *= in1`): GLSL assigns the right-hand side
