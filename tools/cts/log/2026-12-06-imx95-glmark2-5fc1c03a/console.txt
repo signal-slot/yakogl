@@ -1,0 +1,582 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Verdin iMX95 console, glmark2 at 5fc1c03a: U-Boot, bdinfo, the run, the next U-Boot to the bootflow that boots Linux (host time, JST)
+2026-12-06T10:45:14.723+09:00 U-Boot SPL 2024.04-7.8.0+git.b7c747d8c084 (Sep 04 2026 - 16:19:18 +0000)
+2026-12-06T10:45:14.723+09:00 SOC: 0xb0009500
+2026-12-06T10:45:14.723+09:00 LC: 0x40010
+2026-12-06T10:45:14.723+09:00 Trying to boot from MMC1
+2026-12-06T10:45:14.723+09:00 Primary set selected
+2026-12-06T10:45:14.723+09:00 Load image from MMC/SD 0xc3400
+2026-12-06T10:45:14.823+09:00 NOTICE:  BL31: v2.10.0	(release):lf-6.6.52-2.2.1-dirty
+2026-12-06T10:45:14.823+09:00 NOTICE:  BL31: Built : 06:40:36, Jul  7 2025
+2026-12-06T10:45:15.633+09:00
+2026-12-06T10:45:15.633+09:00
+2026-12-06T10:45:15.735+09:00 [sent] autoboot stop (space)
+2026-12-06T10:45:15.735+09:00 U-Boot 2024.04-7.8.0+git.b7c747d8c084 (Sep 04 2026 - 16:19:18 +0000)
+2026-12-06T10:45:15.735+09:00
+2026-12-06T10:45:15.736+09:00 CPU:   i.MX95 rev2.0 at 1800MHz
+2026-12-06T10:45:15.736+09:00 CPU:   Extended Industrial temperature grade (-40C to 125C) at 63C
+2026-12-06T10:45:15.736+09:00 LM Boot reason: sw, origin: 0, errid: 0
+2026-12-06T10:45:15.736+09:00 LM shutdown reason: sw, origin: 0, errid: 0
+2026-12-06T10:45:15.736+09:00 DRAM:  Delete node /pcie@4ca00000/ethernet@10,0
+2026-12-06T10:45:15.736+09:00 7.8 GiB
+2026-12-06T10:45:15.736+09:00 Core:  323 devices, 32 uclasses, devicetree: separate
+2026-12-06T10:45:15.736+09:00 MMC:   FSL_SDHC: 0, FSL_SDHC: 1, FSL_SDHC: 2
+2026-12-06T10:45:15.736+09:00 Loading Environment from MMC... OK
+2026-12-06T10:45:15.736+09:00 In:    serial
+2026-12-06T10:45:15.736+09:00 Out:   serial
+2026-12-06T10:45:15.736+09:00 Err:   serial
+2026-12-06T10:45:15.736+09:00 Model: Toradex 0089 Verdin iMX95 Hexa 8GB WB IT V1.1A
+2026-12-06T10:45:15.736+09:00 Serial#: <serial>
+2026-12-06T10:45:15.736+09:00
+2026-12-06T10:45:15.736+09:00 BuildInfo:
+2026-12-06T10:45:15.736+09:00   - SM firmware Build 574, Commit cc7a8d2d, Sep 24 2026 20:00:35
+2026-12-06T10:45:15.736+09:00   - ELE firmware version 2.0.5-fe6641ef
+2026-12-06T10:45:15.736+09:00
+2026-12-06T10:45:15.736+09:00 flash target is MMC:0
+2026-12-06T10:45:15.736+09:00 Net:   WARNING: no MAC address assigned for MAC0
+2026-12-06T10:45:15.736+09:00 imx_get_mac_from_fuse: fuse read err: 0
+2026-12-06T10:45:15.736+09:00 eth0: enetc-0 [PRIME]Could not get PHY for emdio-0: addr 7
+2026-12-06T10:45:15.736+09:00
+2026-12-06T10:45:15.736+09:00 Fastboot: Normal
+2026-12-06T10:45:15.736+09:00 Normal Boot
+2026-12-06T10:45:15.836+09:00 Hit any key to stop autoboot:  1 \x08\x08\x08 0
+2026-12-06T10:46:50.340+09:00 [sent] b'b'
+2026-12-06T10:46:50.340+09:00 [sent] b'd'
+2026-12-06T10:46:50.340+09:00 [sent] b'i'
+2026-12-06T10:46:50.340+09:00 [sent] b'n'
+2026-12-06T10:46:50.340+09:00 [sent] b'f'
+2026-12-06T10:46:50.340+09:00 [sent] b'o'
+2026-12-06T10:46:50.340+09:00 [sent] b'\r'
+2026-12-06T10:46:50.645+09:00 Verdin iMX95 # bdinfo
+2026-12-06T10:46:50.645+09:00 boot_params = 0x0000000000000000
+2026-12-06T10:46:50.645+09:00 DRAM bank   = 0x0000000000000000
+2026-12-06T10:46:50.645+09:00 -> start    = 0x0000000090000000
+2026-12-06T10:46:50.645+09:00 -> size     = 0x0000000070000000
+2026-12-06T10:46:50.645+09:00 DRAM bank   = 0x0000000000000001
+2026-12-06T10:46:50.645+09:00 -> start    = 0x0000000100000000
+2026-12-06T10:46:50.645+09:00 -> size     = 0x0000000180000000
+2026-12-06T10:46:50.645+09:00 flashstart  = 0x0000000000000000
+2026-12-06T10:46:50.645+09:00 flashsize   = 0x0000000000000000
+2026-12-06T10:46:50.645+09:00 flashoffset = 0x0000000000000000
+2026-12-06T10:46:50.645+09:00 baudrate    = 115200 bps
+2026-12-06T10:46:50.645+09:00 relocaddr   = 0x00000000ffef5000
+2026-12-06T10:46:50.645+09:00 reloc off   = 0x000000006fcf5000
+2026-12-06T10:46:50.645+09:00 Build       = 64-bit
+2026-12-06T10:46:50.645+09:00 current eth = enetc-0
+2026-12-06T10:46:50.645+09:00 ethaddr     = <redacted>
+2026-12-06T10:46:50.645+09:00 IP addr     = <NULL>
+2026-12-06T10:46:50.645+09:00 fdt_blob    = 0x00000000fdee6730
+2026-12-06T10:46:50.645+09:00 new_fdt     = 0x00000000fdee6730
+2026-12-06T10:46:50.645+09:00 fdt_size    = 0x000000000000e600
+2026-12-06T10:46:50.645+09:00 lmb_dump_all:
+2026-12-06T10:46:50.645+09:00  memory.cnt = 0x1 / max = 0x10
+2026-12-06T10:46:50.645+09:00  memory[0]	[0x90000000-0x27fffffff], 0x1f0000000 bytes flags: 0
+2026-12-06T10:46:50.645+09:00  reserved.cnt = 0x3 / max = 0x10
+2026-12-06T10:46:50.645+09:00  reserved[0]	[0xa0000000-0xa00fffff], 0x00100000 bytes flags: 4
+2026-12-06T10:46:50.645+09:00  reserved[1]	[0xfcedc000-0x27fffffff], 0x183124000 bytes flags: 0
+2026-12-06T10:46:50.645+09:00  reserved[2]	[0xfdee20c0-0xffffffff], 0x0211df40 bytes flags: 0
+2026-12-06T10:46:50.645+09:00 devicetree  = separate
+2026-12-06T10:46:50.645+09:00 arch_number = 0x0000000000000000
+2026-12-06T10:46:50.749+09:00 TLB addr    = 0x00000000fffe0000
+2026-12-06T10:46:50.749+09:00 irq_sp      = 0x00000000fdee6720
+2026-12-06T10:46:50.749+09:00 sp start    = 0x00000000fdee6720
+2026-12-06T10:46:50.749+09:00 Early malloc usage: c670 / 10000
+2026-12-06T10:47:00.206+09:00 [sent] b'b'
+2026-12-06T10:47:00.206+09:00 [sent] b'o'
+2026-12-06T10:47:00.206+09:00 [sent] b'o'
+2026-12-06T10:47:00.206+09:00 [sent] b't'
+2026-12-06T10:47:00.206+09:00 [sent] b'\r'
+2026-12-06T10:47:00.361+09:00 Verdin iMX95 # boot
+2026-12-06T10:47:00.361+09:00 yakogl-netboot: once=1
+2026-12-06T10:47:00.963+09:00 Saving Environment to MMC... Writing to MMC(0)... OK
+2026-12-06T10:47:00.963+09:00 yakogl-netboot: cleared
+2026-12-06T10:47:00.963+09:00 15649904 bytes read in 51 ms (292.6 MiB/s)
+2026-12-06T10:47:00.963+09:00 yakogl-netboot: go 0xd0000000
+2026-12-06T10:47:00.963+09:00 ## Starting application at 0xD0000000 ...
+2026-12-06T10:47:01.064+09:00 sample: build tree=v0.1.0-5755-g5fc1c03a02 table=6c5b8a70
+2026-12-06T10:47:01.064+09:00 verdin_imx95: WDOG3 armed: CS 0x00002900 -> 0x000035e3 (was stopped), TOVAL 0x400 -> 0x1d4c, timeout 60000 ms, polls 0/169944 in 25497 us; fed until 1200 s of uptime
+2026-12-06T10:47:01.064+09:00 board: watchdog armed
+2026-12-06T10:47:01.064+09:00 verdin_imx95: record sink: BBM GPR4..7 over SCMI (nothing yet)
+2026-12-06T10:47:01.064+09:00 *** Booting Zephyr OS build v4.4.0-9848-gaf17c0c8aa2a ***
+2026-12-06T10:47:01.064+09:00 I: shader compiler scratch: 4194304 bytes, keep: 1048576 bytes
+2026-12-06T10:47:01.064+09:00 verdin_imx95: CSF firmware 282624 bytes embedded, built from a file with sha256 a27847ea11f8efb3136340c3ba8aab413ae25145eeb4a7f64ff5edd829a2405b (mkmalifw.sh's digest, not computed at run time)
+2026-12-06T10:47:01.064+09:00 glmark2: upstream 22c527cb0556f3a1ac4445aaa52cc532760928d5 (2023.01), size 800x600, args ""
+2026-12-06T10:47:01.064+09:00 glmark2: window 800x600, stride 3200, 4 bytes a pixel
+2026-12-06T10:47:01.064+09:00 E: invalid file name!!
+2026-12-06T10:47:01.064+09:00 verdin_imx95: GPU on over SCMI: level 2 (800000 kHz), gate 800000000 Hz; timer 24000000 Hz
+2026-12-06T10:47:01.164+09:00 osal(mali): ready: gpu_id 0xac740001, heap ctx 0x800000015000, 5 of 5 chunk(s) of 0x200000, carve-out 107104 KiB at 0x4000000000 (8800 KiB of it the board window), csg ack 27 us
+2026-12-06T10:47:01.365+09:00 mali: gpu_id 0xac740001 (G310v2, core_features 0x1), tiler_features 0x809, 92 user registers; tiler heap ctx 0x800000015000, first chunk 0x800000a00000, chunk 0x200000
+2026-12-06T10:47:01.365+09:00 mali arena 'context': high-water 832 of 4096 bytes
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'IR values': high-water 2 of 4608
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'NIR instructions': high-water 23 of 1536
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'BIR instructions': high-water 57 of 1536
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'BIR values': high-water 33 of 1536
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'FAU words': high-water 11 of 128
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'immediates': high-water 5 of 64
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'uniform rows': high-water 1 of 256
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'fragment pair nodes': high-water 2 of 255
+2026-12-06T10:47:01.365+09:00 mali: clear program built: 256 + 128 bytes of code
+2026-12-06T10:47:01.365+09:00 mali: colour preload program built: 128 bytes of code
+2026-12-06T10:47:01.365+09:00 mali: depth preload program built: 128 bytes of code
+2026-12-06T10:47:01.365+09:00 mali: stencil preload program built: 128 bytes of code
+2026-12-06T10:47:01.365+09:00 mali: depth/stencil preload program built: 128 bytes of code
+2026-12-06T10:47:01.365+09:00 mali: per-sample colour preload program built: 128 bytes of code
+2026-12-06T10:47:01.365+09:00 =======================================================
+2026-12-06T10:47:01.365+09:00     glmark2 2023.01
+2026-12-06T10:47:01.365+09:00 =======================================================
+2026-12-06T10:47:01.365+09:00     OpenGL Information
+2026-12-06T10:47:01.365+09:00     GL_VENDOR:      Signal Slot
+2026-12-06T10:47:01.365+09:00     GL_RENDERER:    Arm Mali-G310v2 (YakoGL)
+2026-12-06T10:47:01.365+09:00     GL_VERSION:     OpenGL ES 2.0 YakoGL
+2026-12-06T10:47:01.365+09:00     Surface Config: buf=32 r=8 g=8 b=8 a=8 depth=24 stencil=8 samples=0
+2026-12-06T10:47:01.365+09:00     Surface Size:   800x600 windowed
+2026-12-06T10:47:01.365+09:00 =======================================================
+2026-12-06T10:47:01.365+09:00 glmark2-mem: entry 0 before setup: osal(mali) mem: 3752 KiB in use of 107104 (high-water 3752), 0 frees held
+2026-12-06T10:47:01.365+09:00 mali arena 'desc': high-water 288 of 1048576 bytes
+2026-12-06T10:47:01.365+09:00 mali arena 'cs': high-water 104 of 393216 bytes
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'IR values': high-water 54 of 4608
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'locals': high-water 8 of 512
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'NIR instructions': high-water 84 of 1536
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'BIR instructions': high-water 72 of 1536
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'BIR values': high-water 48 of 1536
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'FAU words': high-water 41 of 128
+2026-12-06T10:47:01.365+09:00 mali shaderc table 'uniform rows': high-water 2 of 256
+2026-12-06T10:47:01.365+09:00 [build] use-vbo=false:mali: depth/stencil buffers: high-water 1 of 32
+2026-12-06T10:47:01.365+09:00 mali arena 'data': a chunk of 262144 bytes for a block of 258192
+2026-12-06T10:47:01.365+09:00 mali arena 'desc': high-water 1264 of 1048576 bytes
+2026-12-06T10:47:01.365+09:00 mali arena 'data': high-water 516384 of 524288 bytes
+2026-12-06T10:47:01.365+09:00 mali arena 'code': high-water 768 of 131072 bytes
+2026-12-06T10:47:01.466+09:00 mali arena 'spds': high-water 96 of 32768 bytes
+2026-12-06T10:47:01.466+09:00 mali arena 'cs': high-water 424 of 393216 bytes
+2026-12-06T10:47:01.466+09:00 glmark2: the window is double-buffered by EGL (shown by the swap)
+2026-12-06T10:47:01.466+09:00 mali: depth/stencil buffers: high-water 2 of 32
+2026-12-06T10:47:01.466+09:00 mali arena 'data': a chunk of 262144 bytes for a block of 258192
+2026-12-06T10:47:01.466+09:00 board: board_show copies the 800x600 window to the screen (not the panel's 1280x800); every copy is counted
+2026-12-06T10:47:01.566+09:00 verdin_imx95: display: X12 LVDS, the Toradex 10.1" LVDS panel
+2026-12-06T10:47:01.566+09:00 I: verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked
+2026-12-06T10:47:01.566+09:00 I: verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 after the write
+2026-12-06T10:47:01.666+09:00 I: verdin-imx95 LVDS: 1280x800 at 71100 kHz (LDB PLL / 7), LDB 0x00000014 0x00082221 0x00001075 0x00000000, backlight 119/255 low-true
+2026-12-06T10:47:01.666+09:00 verdin_imx95: display up: 1280x800 XRGB8888 at 0xd9cc4000 stride 5120, pixel clock 71100000 Hz (DISP level 3), FrameGen0 in sync after 49800 us, LDB 0x00000014 0x00082221 0x00001075 0x00000000, backlight 119/255 (TPM5 at 24000000 Hz)
+2026-12-06T10:47:01.666+09:00 mali: depth/stencil buffers: high-water 3 of 32
+2026-12-06T10:47:11.430+09:00  FPS: 39 FrameTime: 25.751 ms
+2026-12-06T10:47:11.430+09:00 glmark2-frame: [build] use-vbo=false: 390 frames; us per frame: gl 5578, swap 20146, show 14, other 2, frame 25740; gpu job times: absent; g 25.114 ms
+2026-12-06T10:47:11.431+09:00 glmark2-steps: [build] use-vbo=false: us per frame: program 6, uniforms 2, attribs 103, textures 2, state 2, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 117; untimed laps 0
+2026-12-06T10:47:11.431+09:00 glmark2-counters: [build] use-vbo=false: absent
+2026-12-06T10:47:11.431+09:00 glmark2-picture: [build] use-vbo=false: 800x600; probes c a4a4a4ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 52cf, crc16q 81c8; mean 12 12 12; black no
+2026-12-06T10:47:11.431+09:00 glmark2-mem: entry 0 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14184), 0 frees held
+2026-12-06T10:47:11.431+09:00 glmark2-mem: entry 1 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14184), 0 frees held
+2026-12-06T10:47:21.703+09:00 [build] use-vbo=true: FPS: 51 FrameTime: 19.656 ms
+2026-12-06T10:47:21.703+09:00 glmark2-frame: [build] use-vbo=true: 510 frames; us per frame: gl 74, swap 19573, show 0, other 1, frame 19648; gpu job times: absent; g 19.640 ms
+2026-12-06T10:47:21.703+09:00 glmark2-steps: [build] use-vbo=true: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 6; untimed laps 0
+2026-12-06T10:47:21.703+09:00 glmark2-counters: [build] use-vbo=true: absent
+2026-12-06T10:47:21.703+09:00 glmark2-picture: [build] use-vbo=true: 800x600; probes c a3a3a3ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 3d2f, crc16q 5c73; mean 12 12 12; black no
+2026-12-06T10:47:21.703+09:00 glmark2-mem: entry 1 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14696), 0 frees held
+2026-12-06T10:47:21.703+09:00 glmark2-mem: entry 2 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 14696), 0 frees held
+2026-12-06T10:47:21.703+09:00 mali shaderc table 'fragment pair nodes': high-water 6 of 255
+2026-12-06T10:47:21.703+09:00 [texture] texture-filter=nearest:mali arena 'desc': high-water 1392 of 1048576 bytes
+2026-12-06T10:47:21.703+09:00 mali arena 'code': high-water 1024 of 131072 bytes
+2026-12-06T10:47:31.699+09:00  FPS: 51 FrameTime: 19.793 ms
+2026-12-06T10:47:31.699+09:00 glmark2-frame: [texture] texture-filter=nearest: 507 frames; us per frame: gl 86, swap 19696, show 0, other 0, frame 19782; gpu job times: absent; g 19.732 ms
+2026-12-06T10:47:31.699+09:00 glmark2-steps: [texture] texture-filter=nearest: us per frame: program 2, uniforms 0, attribs 1, textures 2, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 8; untimed laps 0
+2026-12-06T10:47:31.699+09:00 glmark2-counters: [texture] texture-filter=nearest: absent
+2026-12-06T10:47:31.799+09:00 glmark2-picture: [texture] texture-filter=nearest: 800x600; probes c 313232ff, tl 1b1d1cff, tr 000000ff, bl 050505ff, br 000000ff; crc16 6044, crc16q 7043; mean 14 14 14; black no
+2026-12-06T10:47:31.799+09:00 glmark2-mem: entry 2 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:47:31.799+09:00 glmark2-mem: entry 3 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:47:42.218+09:00 [texture] texture-filter=linear: FPS: 51 FrameTime: 19.788 ms
+2026-12-06T10:47:42.218+09:00 glmark2-frame: [texture] texture-filter=linear: 507 frames; us per frame: gl 86, swap 19691, show 0, other 1, frame 19778; gpu job times: absent; g 19.723 ms
+2026-12-06T10:47:42.218+09:00 glmark2-steps: [texture] texture-filter=linear: us per frame: program 2, uniforms 0, attribs 1, textures 2, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 8; untimed laps 0
+2026-12-06T10:47:42.218+09:00 glmark2-counters: [texture] texture-filter=linear: absent
+2026-12-06T10:47:42.218+09:00 glmark2-picture: [texture] texture-filter=linear: 800x600; probes c 353635ff, tl 1b1d1dff, tr 000000ff, bl 050505ff, br 000000ff; crc16 5aef, crc16q 7e54; mean 14 14 14; black no
+2026-12-06T10:47:42.218+09:00 glmark2-mem: entry 3 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:47:42.218+09:00 glmark2-mem: entry 4 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:47:42.419+09:00 [texture] texture-filter=mipmap:mali arena 'desc': high-water 1712 of 1048576 bytes
+2026-12-06T10:47:52.289+09:00  FPS: 51 FrameTime: 19.779 ms
+2026-12-06T10:47:52.289+09:00 glmark2-frame: [texture] texture-filter=mipmap: 507 frames; us per frame: gl 94, swap 19674, show 0, other 0, frame 19768; gpu job times: absent; g 19.774 ms
+2026-12-06T10:47:52.289+09:00 glmark2-steps: [texture] texture-filter=mipmap: us per frame: program 2, uniforms 0, attribs 1, textures 2, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 8; untimed laps 0
+2026-12-06T10:47:52.289+09:00 glmark2-counters: [texture] texture-filter=mipmap: absent
+2026-12-06T10:47:52.289+09:00 glmark2-picture: [texture] texture-filter=mipmap: 800x600; probes c 383736ff, tl 1b1d1dff, tr 000000ff, bl 050504ff, br 000000ff; crc16 bd85, crc16q 47ce; mean 14 14 14; black no
+2026-12-06T10:47:52.289+09:00 glmark2-mem: entry 4 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:47:52.289+09:00 glmark2-mem: entry 5 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:47:52.389+09:00 mali shaderc table 'IR values': high-water 55 of 4608
+2026-12-06T10:47:52.492+09:00 [shading] shading=gouraud:yakogl: program 2 has no uniform 'ModelViewMatrix'
+2026-12-06T10:48:02.464+09:00  FPS: 51 FrameTime: 19.698 ms
+2026-12-06T10:48:02.871+09:00 glmark2-frame: [shading] shading=gouraud: 509 frames; us per frame: gl 83, swap 19605, show 0, other 1, frame 19689; gpu job times: absent; g 19.697 ms
+2026-12-06T10:48:02.871+09:00 glmark2-steps: [shading] shading=gouraud: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 6; untimed laps 0
+2026-12-06T10:48:02.871+09:00 glmark2-counters: [shading] shading=gouraud: absent
+2026-12-06T10:48:02.871+09:00 glmark2-picture: [shading] shading=gouraud: 800x600; probes c 0000c8ff, tl 000000ff, tr 000000ff, bl 00000eff, br 000092ff; crc16 84e0, crc16q 7b70; mean 0 0 17; black no
+2026-12-06T10:48:02.871+09:00 glmark2-mem: entry 5 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:02.871+09:00 glmark2-mem: entry 6 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:02.871+09:00 mali shaderc table 'IR values': high-water 67 of 4608
+2026-12-06T10:48:02.871+09:00 mali shaderc table 'locals': high-water 16 of 512
+2026-12-06T10:48:02.871+09:00 mali shaderc table 'immediates': high-water 7 of 64
+2026-12-06T10:48:02.871+09:00 mali shaderc table 'fragment pair nodes': high-water 39 of 255
+2026-12-06T10:48:02.975+09:00 [shading] shading=blinn-phong-inf:yakogl: program 2 has no uniform 'ModelViewMatrix'
+2026-12-06T10:48:12.546+09:00  FPS: 51 FrameTime: 19.694 ms
+2026-12-06T10:48:12.647+09:00 glmark2-frame: [shading] shading=blinn-phong-inf: 509 frames; us per frame: gl 83, swap 19599, show 0, other 0, frame 19682; gpu job times: absent; g 19.669 ms
+2026-12-06T10:48:12.647+09:00 glmark2-steps: [shading] shading=blinn-phong-inf: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:48:12.647+09:00 glmark2-counters: [shading] shading=blinn-phong-inf: absent
+2026-12-06T10:48:12.647+09:00 glmark2-picture: [shading] shading=blinn-phong-inf: 800x600; probes c 1919baff, tl 000000ff, tr 000000ff, bl 191920ff, br 19198fff; crc16 9d54, crc16q a72d; mean 5 5 18; black no
+2026-12-06T10:48:12.647+09:00 glmark2-mem: entry 6 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:12.647+09:00 glmark2-mem: entry 7 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:12.647+09:00 mali shaderc table 'NIR instructions': high-water 106 of 1536
+2026-12-06T10:48:12.647+09:00 mali shaderc table 'BIR instructions': high-water 116 of 1536
+2026-12-06T10:48:12.647+09:00 mali shaderc table 'BIR values': high-water 74 of 1536
+2026-12-06T10:48:12.647+09:00 mali shaderc table 'FAU words': high-water 58 of 128
+2026-12-06T10:48:12.647+09:00 mali shaderc table 'uniform rows': high-water 3 of 256
+2026-12-06T10:48:12.748+09:00 mali shaderc table 'IR values': high-water 91 of 4608
+2026-12-06T10:48:12.748+09:00 mali shaderc table 'locals': high-water 19 of 512
+2026-12-06T10:48:12.848+09:00 mali shaderc table 'fragment pair nodes': high-water 94 of 255
+2026-12-06T10:48:12.848+09:00 glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 203
+2026-12-06T10:48:12.848+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:48:12.848+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet)
+2026-12-06T10:48:12.848+09:00 [shading] shading=phong: Set up failed
+2026-12-06T10:48:12.848+09:00 glmark2-mem: entry 7 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:12.848+09:00 glmark2: entry 7 [shading] shading=phong: failed, why 2
+2026-12-06T10:48:12.848+09:00 glmark2-mem: entry 8 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:12.848+09:00 mali shaderc table 'IR values': high-water 126 of 4608
+2026-12-06T10:48:12.848+09:00 mali shaderc table 'locals': high-water 21 of 512
+2026-12-06T10:48:12.848+09:00 glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 273
+2026-12-06T10:48:12.848+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:48:12.848+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet)
+2026-12-06T10:48:12.848+09:00 [shading] shading=cel: Set up failed
+2026-12-06T10:48:12.848+09:00 glmark2-mem: entry 8 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:12.848+09:00 glmark2: entry 8 [shading] shading=cel: failed, why 2
+2026-12-06T10:48:12.848+09:00 glmark2-mem: entry 9 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 16244), 0 frees held
+2026-12-06T10:48:13.049+09:00 mali shaderc table 'immediates': high-water 10 of 64
+2026-12-06T10:48:13.049+09:00 yakogl: program 2 has no uniform 'NormalMap'
+2026-12-06T10:48:13.049+09:00 yakogl: program 2 has no uniform 'HeightMap'
+2026-12-06T10:48:22.988+09:00 [bump] bump-render=high-poly: FPS: 51 FrameTime: 19.761 ms
+2026-12-06T10:48:23.088+09:00 glmark2-frame: [bump] bump-render=high-poly: 508 frames; us per frame: gl 75, swap 19673, show 0, other 1, frame 19749; gpu job times: absent; g 19.762 ms
+2026-12-06T10:48:23.189+09:00 glmark2-steps: [bump] bump-render=high-poly: us per frame: program 2, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:48:23.189+09:00 glmark2-counters: [bump] bump-render=high-poly: absent
+2026-12-06T10:48:23.189+09:00 glmark2-picture: [bump] bump-render=high-poly: 800x600; probes c a2a2a2ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 8345, crc16q 8b87; mean 15 15 15; black no
+2026-12-06T10:48:23.189+09:00 glmark2-mem: entry 9 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 17560), 0 frees held
+2026-12-06T10:48:23.189+09:00 glmark2-mem: entry 10 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 17560), 0 frees held
+2026-12-06T10:48:23.189+09:00 mali shaderc table 'immediates': high-water 11 of 64
+2026-12-06T10:48:23.189+09:00 yakogl: program 2 has no uniform 'HeightMap'
+2026-12-06T10:48:33.518+09:00 [bump] bump-render=normals: FPS: 51 FrameTime: 19.681 ms
+2026-12-06T10:48:33.619+09:00 glmark2-frame: [bump] bump-render=normals: 510 frames; us per frame: gl 85, swap 19586, show 0, other 1, frame 19672; gpu job times: absent; g 19.694 ms
+2026-12-06T10:48:33.619+09:00 glmark2-steps: [bump] bump-render=normals: us per frame: program 2, uniforms 1, attribs 1, textures 2, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 8; untimed laps 0
+2026-12-06T10:48:33.619+09:00 glmark2-counters: [bump] bump-render=normals: absent
+2026-12-06T10:48:33.619+09:00 glmark2-picture: [bump] bump-render=normals: 800x600; probes c a8a8a8ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 58a4, crc16q cc8d; mean 15 15 15; black no
+2026-12-06T10:48:33.619+09:00 glmark2-mem: entry 10 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:33.619+09:00 glmark2-mem: entry 11 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:33.619+09:00 mali shaderc table 'NIR instructions': high-water 156 of 1536
+2026-12-06T10:48:33.619+09:00 mali shaderc table 'BIR instructions': high-water 187 of 1536
+2026-12-06T10:48:33.619+09:00 mali shaderc table 'BIR values': high-water 124 of 1536
+2026-12-06T10:48:33.619+09:00 mali shaderc table 'locals': high-water 25 of 512
+2026-12-06T10:48:33.619+09:00 glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups,
+2026-12-06T10:48:33.619+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:48:33.920+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet)
+2026-12-06T10:48:33.920+09:00 [bump] bump-render=height: Set up failed
+2026-12-06T10:48:33.920+09:00 glmark2-mem: entry 11 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:33.920+09:00 glmark2: entry 11 [bump] bump-render=height: failed, why 2
+2026-12-06T10:48:33.920+09:00 glmark2-mem: entry 12 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:33.920+09:00 mali shaderc table 'IR values': high-water 145 of 4608
+2026-12-06T10:48:43.662+09:00 [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: FPS: 51 FrameTime: 19.698 ms
+2026-12-06T10:48:44.265+09:00 glmark2-frame: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 509 frames; us per frame: gl 74, swap 19610, show 0, other 1, frame 19685; gpu job times: absent; g 19.682 ms
+2026-12-06T10:48:44.265+09:00 glmark2-steps: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: us per frame: program 2, uniforms 0, attribs 1, textures 2, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 7; untimed laps 0
+2026-12-06T10:48:44.265+09:00 glmark2-counters: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: absent
+2026-12-06T10:48:44.265+09:00 glmark2-picture: [effect2d] kernel=0,1,0;1,-4,1;0,1,0;: 800x600; probes c 000000ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 2d18, crc16q 2919; mean 0 0 1; black no
+2026-12-06T10:48:44.265+09:00 glmark2-mem: entry 12 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:44.265+09:00 glmark2-mem: entry 13 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:44.265+09:00 mali shaderc table 'IR values': high-water 234 of 4608
+2026-12-06T10:48:44.265+09:00 mali shaderc table 'locals': high-water 34 of 512
+2026-12-06T10:48:44.265+09:00 mali shaderc table 'NIR instructions': high-water 174 of 1536
+2026-12-06T10:48:44.265+09:00 mali shaderc table 'BIR instructions': high-water 219 of 1536
+2026-12-06T10:48:44.265+09:00 mali shaderc table 'BIR values': high-water 143 of 1536
+2026-12-06T10:48:44.265+09:00 [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;:mali arena 'code': high-water 1536 of 131072 bytes
+2026-12-06T10:48:53.816+09:00  FPS: 51 FrameTime: 19.671 ms
+2026-12-06T10:48:53.816+09:00 glmark2-frame: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 510 frames; us per frame: gl 75, swap 19578, show 0, other 0, frame 19653; gpu job times: absent; g 19.635 ms
+2026-12-06T10:48:53.816+09:00 glmark2-steps: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: us per frame: program 3, uniforms 0, attribs 1, textures 2, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 8; untimed laps 0
+2026-12-06T10:48:53.817+09:00 glmark2-counters: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: absent
+2026-12-06T10:48:53.817+09:00 glmark2-picture: [effect2d] kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;: 800x600; probes c ffffffff, tl ffffffff, tr ffffffff, bl ffffffff, br ffffffff; crc16 a972, crc16q b3e9; mean 231 233 221; black no
+2026-12-06T10:48:53.817+09:00 glmark2-mem: entry 13 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:53.817+09:00 glmark2-mem: entry 14 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:48:53.817+09:00 [pulsar] light=false:quads=5:texture=false:mali arena 'desc': high-water 4528 of 1048576 bytes
+2026-12-06T10:48:53.817+09:00 mali arena 'cs': high-water 1448 of 393216 bytes
+2026-12-06T10:49:03.752+09:00  FPS: 51 FrameTime: 19.935 ms
+2026-12-06T10:49:03.752+09:00 glmark2-frame: [pulsar] light=false:quads=5:texture=false: 503 frames; us per frame: gl 372, swap 19549, show 0, other 1, frame 19922; gpu job times: absent; g 19.896 ms
+2026-12-06T10:49:03.852+09:00 glmark2-steps: [pulsar] light=false:quads=5:texture=false: us per frame: program 9, uniforms 3, attribs 9, textures 4, state 3, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 30; untimed laps 0
+2026-12-06T10:49:03.852+09:00 glmark2-counters: [pulsar] light=false:quads=5:texture=false: absent
+2026-12-06T10:49:03.852+09:00 glmark2-picture: [pulsar] light=false:quads=5:texture=false: 800x600; probes c 710270ff, tl 600614ff, tr 000000ff, bl 000000ff, br 7f1b4cff; crc16 ac17, crc16q 9915; mean 46 30 43; black no
+2026-12-06T10:49:03.852+09:00 glmark2-mem: entry 14 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:03.852+09:00 glmark2-mem: entry 15 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:03.953+09:00 mali arena 'spds': high-water 128 of 32768 bytes
+2026-12-06T10:49:14.310+09:00 [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: FPS: 45 FrameTime: 22.561 ms
+2026-12-06T10:49:14.310+09:00 glmark2-frame: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 445 frames; us per frame: gl 2754, swap 19787, show 0, other 0, frame 22541; gpu job times: absent; g 22.558 ms
+2026-12-06T10:49:14.310+09:00 glmark2-steps: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: us per frame: program 35, uniforms 8, attribs 24, textures 33, state 10, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 111; untimed laps 0
+2026-12-06T10:49:14.310+09:00 glmark2-counters: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: absent
+2026-12-06T10:49:14.310+09:00 glmark2-picture: [desktop] blur-radius=5:effect=blur:passes=1:separable=true:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 f05a, crc16q 8f19; mean 206 211 190; black no
+2026-12-06T10:49:14.310+09:00 glmark2-mem: entry 15 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:14.310+09:00 glmark2-mem: entry 16 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:14.510+09:00 mali arena 'desc': high-water 6208 of 1048576 bytes
+2026-12-06T10:49:14.511+09:00 mali arena 'cs': high-water 1704 of 393216 bytes
+2026-12-06T10:49:14.511+09:00 [desktop] effect=shadow:windows=4:mali arena 'desc': high-water 21168 of 1048576 bytes
+2026-12-06T10:49:14.511+09:00 mali arena 'cs': high-water 6568 of 393216 bytes
+2026-12-06T10:49:24.232+09:00  FPS: 46 FrameTime: 22.221 ms
+2026-12-06T10:49:24.333+09:00 glmark2-frame: [desktop] effect=shadow:windows=4: 452 frames; us per frame: gl 2128, swap 20079, show 0, other 0, frame 22207; gpu job times: absent; g 22.180 ms
+2026-12-06T10:49:24.333+09:00 glmark2-steps: [desktop] effect=shadow:windows=4: us per frame: program 65, uniforms 14, attribs 44, textures 60, state 19, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 205; untimed laps 0
+2026-12-06T10:49:24.333+09:00 glmark2-counters: [desktop] effect=shadow:windows=4: absent
+2026-12-06T10:49:24.333+09:00 glmark2-picture: [desktop] effect=shadow:windows=4: 800x600; probes c ffffffff, tl 919191ff, tr c0c0c0ff, bl ffffffff, br ffffffff; crc16 dfdd, crc16q bdaf; mean 199 205 183; black no
+2026-12-06T10:49:24.333+09:00 glmark2-mem: entry 16 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:24.333+09:00 glmark2-mem: entry 17 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:24.333+09:00 mali shaderc table 'NIR instructions': high-water 190 of 1536
+2026-12-06T10:49:24.333+09:00 mali shaderc table 'BIR values': high-water 160 of 1536
+2026-12-06T10:49:24.333+09:00 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map:mali arena 'code': high-water 1792 of 131072 bytes
+2026-12-06T10:49:34.666+09:00  FPS: 29 FrameTime: 34.726 ms
+2026-12-06T10:49:34.767+09:00 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 290 frames; us per frame: gl 14963, swap 19718, show 0, other 3, frame 34684; gpu job times: absent; g 34.744 ms
+2026-12-06T10:49:34.767+09:00 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 10, uniforms 3, attribs 7, textures 3, state 3, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 29; untimed laps 0
+2026-12-06T10:49:34.767+09:00 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: absent
+2026-12-06T10:49:34.767+09:00 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c b4daf0ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 1a35, crc16q 3614; mean 42 57 65; black no
+2026-12-06T10:49:34.767+09:00 glmark2-mem: entry 17 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:34.767+09:00 glmark2-mem: entry 18 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:44.581+09:00 [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: FPS: 34 FrameTime: 29.833 ms
+2026-12-06T10:49:44.892+09:00 glmark2-frame: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 337 frames; us per frame: gl 10090, swap 19702, show 0, other 3, frame 29795; gpu job times: absent; g 29.569 ms
+2026-12-06T10:49:44.892+09:00 glmark2-steps: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: us per frame: program 10, uniforms 3, attribs 7, textures 3, state 3, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 29; untimed laps 0
+2026-12-06T10:49:44.892+09:00 glmark2-counters: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: absent
+2026-12-06T10:49:44.892+09:00 glmark2-picture: [buffer] columns=200:interleave=false:update-dispersion=0.9:update-fraction=0.5:update-method=subdata: 800x600; probes c b8dbf1ff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 d87a, crc16q b9cb; mean 41 56 66; black no
+2026-12-06T10:49:44.892+09:00 glmark2-mem: entry 18 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:44.892+09:00 glmark2-mem: entry 19 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:54.883+09:00 [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: FPS: 31 FrameTime: 33.180 ms
+2026-12-06T10:49:54.883+09:00 glmark2-frame: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: 303 frames; us per frame: gl 13379, swap 19758, show 0, other 3, frame 33140; gpu job times: absent; g 33.201 ms
+2026-12-06T10:49:54.883+09:00 glmark2-steps: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: us per frame: program 10, uniforms 3, attribs 6, textures 3, state 3, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 28; untimed laps 0
+2026-12-06T10:49:54.883+09:00 glmark2-counters: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: absent
+2026-12-06T10:49:54.984+09:00 glmark2-picture: [buffer] columns=200:interleave=true:update-dispersion=0.9:update-fraction=0.5:update-method=map: 800x600; probes c eaf5fbff, tl 000000ff, tr 000000ff, bl 000000ff, br 000000ff; crc16 1bae, crc16q 9a58; mean 43 57 66; black no
+2026-12-06T10:49:54.984+09:00 glmark2-mem: entry 19 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:54.984+09:00 glmark2-mem: entry 20 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:54.984+09:00 mali shaderc table 'uniform rows': high-water 5 of 256
+2026-12-06T10:49:55.084+09:00 mali shaderc table 'FAU words': high-water 74 of 128
+2026-12-06T10:49:55.184+09:00 glCompileShader(21): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) [fragment stage, 15
+2026-12-06T10:49:55.285+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:49:55.285+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet)
+2026-12-06T10:49:55.285+09:00 Error: No valid program for normal logo rendering
+2026-12-06T10:49:55.285+09:00 [ideas] speed=duration: Set up failed
+2026-12-06T10:49:55.285+09:00 glmark2-mem: entry 20 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:55.285+09:00 glmark2: entry 20 [ideas] speed=duration: failed, why 2
+2026-12-06T10:49:55.285+09:00 glmark2-mem: entry 21 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 22404), 0 frees held
+2026-12-06T10:49:55.285+09:00 mali shaderc table 'NIR instructions': high-water 250 of 1536
+2026-12-06T10:49:55.285+09:00 mali shaderc table 'BIR instructions': high-water 316 of 1536
+2026-12-06T10:49:55.285+09:00 mali shaderc table 'BIR values': high-water 235 of 1536
+2026-12-06T10:49:55.285+09:00 mali shaderc table 'FAU words': high-water 91 of 128
+2026-12-06T10:49:55.285+09:00 mali shaderc table 'immediates': high-water 21 of 64
+2026-12-06T10:49:55.285+09:00 mali shaderc table 'uniform rows': high-water 10 of 256
+2026-12-06T10:49:55.486+09:00 [jellyfish] <default>:mali arena 'code': high-water 3328 of 131072 bytes
+2026-12-06T10:49:55.486+09:00 mali arena 'spds': high-water 192 of 32768 bytes
+2026-12-06T10:50:05.650+09:00  FPS: 51 FrameTime: 19.747 ms
+2026-12-06T10:50:05.650+09:00 glmark2-frame: [jellyfish] <default>: 508 frames; us per frame: gl 166, swap 19568, show 0, other 2, frame 19736; gpu job times: absent; g 19.743 ms
+2026-12-06T10:50:05.650+09:00 glmark2-steps: [jellyfish] <default>: us per frame: program 4, uniforms 2, attribs 3, textures 3, state 1, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 15; untimed laps 0
+2026-12-06T10:50:05.650+09:00 glmark2-counters: [jellyfish] <default>: absent
+2026-12-06T10:50:05.650+09:00 glmark2-picture: [jellyfish] <default>: 800x600; probes c 3e1604ff, tl 578ef9ff, tr 578ef9ff, bl 3358c8ff, br 3358c8ff; crc16 c476, crc16q bde1; mean 69 102 193; black no
+2026-12-06T10:50:05.750+09:00 glmark2-mem: entry 21 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 31268), 0 frees held
+2026-12-06T10:50:05.750+09:00 glmark2-mem: entry 22 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 31268), 0 frees held
+2026-12-06T10:50:05.750+09:00 mali shaderc table 'IR values': high-water 1385 of 4608
+2026-12-06T10:50:05.750+09:00 mali shaderc table 'locals': high-water 195 of 512
+2026-12-06T10:50:05.750+09:00 glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) [fragment stage, 3252 bytes]
+2026-12-06T10:50:05.750+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:50:05.750+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:05.750+09:00 glCompileShader(7): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups,
+2026-12-06T10:50:05.750+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:50:05.750+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet)
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.750+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:05.951+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.951+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:05.951+09:00 GL error 0x501 in glGetAttribLocation
+2026-12-06T10:50:05.951+09:00 GL error 0x501 in glGetUniformLocation
+2026-12-06T10:50:07.053+09:00 mali shaderc table 'FAU words': high-water 93 of 128
+2026-12-06T10:50:07.053+09:00 glCompileShader(13): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups,
+2026-12-06T10:50:07.053+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:50:07.053+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet)
+2026-12-06T10:50:08.356+09:00 [terrain] <default>: Set up failed
+2026-12-06T10:50:08.356+09:00 glmark2-mem: entry 22 end: osal(mali) mem: 14160 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:08.356+09:00 glmark2: entry 22 [terrain] <default>: failed, why 2
+2026-12-06T10:50:08.356+09:00 glmark2-mem: entry 23 before setup: osal(mali) mem: 14160 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:18.911+09:00 [shadow] <default>: FPS: 48 FrameTime: 20.909 ms
+2026-12-06T10:50:18.911+09:00 glmark2-frame: [shadow] <default>: 480 frames; us per frame: gl 462, swap 20434, show 0, other 1, frame 20897; gpu job times: absent; g 20.907 ms
+2026-12-06T10:50:18.911+09:00 glmark2-steps: [shadow] <default>: us per frame: program 7, uniforms 2, attribs 5, textures 27, state 2, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 45; untimed laps 0
+2026-12-06T10:50:18.911+09:00 glmark2-counters: [shadow] <default>: absent
+2026-12-06T10:50:18.911+09:00 glmark2-picture: [shadow] <default>: 800x600; probes c a0a0a0ff, tl 000000ff, tr 000000ff, bl 4d4d4dff, br 4d4d4dff; crc16 963a, crc16q b52c; mean 34 34 34; black no
+2026-12-06T10:50:18.911+09:00 glmark2-mem: entry 23 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:18.911+09:00 glmark2-mem: entry 24 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:18.911+09:00 glCompileShader(5): online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups,
+2026-12-06T10:50:18.911+09:00 Error: Failed to add fragment shader from file None:
+2026-12-06T10:50:18.911+09:00 Error:   online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet)
+2026-12-06T10:50:18.911+09:00 [refract] <default>: Set up failed
+2026-12-06T10:50:18.911+09:00 glmark2-mem: entry 24 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:18.911+09:00 glmark2: entry 24 [refract] <default>: failed, why 2
+2026-12-06T10:50:18.911+09:00 glmark2-mem: entry 25 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:28.835+09:00 [conditionals] fragment-steps=0:vertex-steps=0: FPS: 51 FrameTime: 19.656 ms
+2026-12-06T10:50:28.835+09:00 glmark2-frame: [conditionals] fragment-steps=0:vertex-steps=0: 510 frames; us per frame: gl 69, swap 19572, show 0, other 1, frame 19642; gpu job times: absent; g 19.628 ms
+2026-12-06T10:50:28.835+09:00 glmark2-steps: [conditionals] fragment-steps=0:vertex-steps=0: us per frame: program 2, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:50:28.835+09:00 glmark2-counters: [conditionals] fragment-steps=0:vertex-steps=0: absent
+2026-12-06T10:50:28.835+09:00 glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=0: 800x600; probes c 000000ff, tl 030303ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 b1c5, crc16q da03; mean 56 56 56; black no
+2026-12-06T10:50:28.835+09:00 glmark2-mem: entry 25 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:28.835+09:00 glmark2-mem: entry 26 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:38.892+09:00 [conditionals] fragment-steps=5:vertex-steps=0: FPS: 51 FrameTime: 19.627 ms
+2026-12-06T10:50:38.992+09:00 glmark2-frame: [conditionals] fragment-steps=5:vertex-steps=0: 511 frames; us per frame: gl 70, swap 19541, show 0, other 0, frame 19611; gpu job times: absent; g 19.611 ms
+2026-12-06T10:50:38.992+09:00 glmark2-steps: [conditionals] fragment-steps=5:vertex-steps=0: us per frame: program 2, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:50:38.992+09:00 glmark2-counters: [conditionals] fragment-steps=5:vertex-steps=0: absent
+2026-12-06T10:50:38.992+09:00 glmark2-picture: [conditionals] fragment-steps=5:vertex-steps=0: 800x600; probes c 000000ff, tl 070707ff, tr c3c3c3ff, bl ebebebff, br 484848ff; crc16 99a3, crc16q 8c71; mean 47 47 47; black no
+2026-12-06T10:50:38.992+09:00 glmark2-mem: entry 26 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:39.092+09:00 glmark2-mem: entry 27 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:49.037+09:00 [conditionals] fragment-steps=0:vertex-steps=5: FPS: 51 FrameTime: 19.657 ms
+2026-12-06T10:50:49.037+09:00 glmark2-frame: [conditionals] fragment-steps=0:vertex-steps=5: 510 frames; us per frame: gl 69, swap 19572, show 0, other 1, frame 19642; gpu job times: absent; g 19.630 ms
+2026-12-06T10:50:49.340+09:00 glmark2-steps: [conditionals] fragment-steps=0:vertex-steps=5: us per frame: program 1, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:50:49.541+09:00 glmark2-counters: [conditionals] fragment-steps=0:vertex-steps=5: absent
+2026-12-06T10:50:49.541+09:00 glmark2-picture: [conditionals] fragment-steps=0:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr fdfdfdff, bl fefefeff, br f9f9f9ff; crc16 5b65, crc16q 187f; mean 55 55 55; black no
+2026-12-06T10:50:49.541+09:00 glmark2-mem: entry 27 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:49.541+09:00 glmark2-mem: entry 28 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:59.366+09:00 [function] fragment-complexity=low:fragment-steps=5: FPS: 51 FrameTime: 19.637 ms
+2026-12-06T10:50:59.467+09:00 glmark2-frame: [function] fragment-complexity=low:fragment-steps=5: 511 frames; us per frame: gl 69, swap 19551, show 0, other 1, frame 19621; gpu job times: absent; g 19.625 ms
+2026-12-06T10:50:59.467+09:00 glmark2-steps: [function] fragment-complexity=low:fragment-steps=5: us per frame: program 2, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:50:59.467+09:00 glmark2-counters: [function] fragment-complexity=low:fragment-steps=5: absent
+2026-12-06T10:50:59.467+09:00 glmark2-picture: [function] fragment-complexity=low:fragment-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 33bd, crc16q 1713; mean 55 55 55; black no
+2026-12-06T10:50:59.467+09:00 glmark2-mem: entry 28 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:50:59.467+09:00 glmark2-mem: entry 29 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:09.429+09:00 [function] fragment-complexity=medium:fragment-steps=5: FPS: 51 FrameTime: 19.629 ms
+2026-12-06T10:51:09.429+09:00 glmark2-frame: [function] fragment-complexity=medium:fragment-steps=5: 511 frames; us per frame: gl 70, swap 19541, show 0, other 1, frame 19612; gpu job times: absent; g 19.639 ms
+2026-12-06T10:51:09.429+09:00 glmark2-steps: [function] fragment-complexity=medium:fragment-steps=5: us per frame: program 2, uniforms 0, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:51:09.429+09:00 glmark2-counters: [function] fragment-complexity=medium:fragment-steps=5: absent
+2026-12-06T10:51:09.429+09:00 glmark2-picture: [function] fragment-complexity=medium:fragment-steps=5: 800x600; probes c 000000ff, tl 080808ff, tr 000000ff, bl 595959ff, br 9e9e9eff; crc16 c7ac, crc16q 62d6; mean 52 52 52; black no
+2026-12-06T10:51:09.429+09:00 glmark2-mem: entry 29 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:09.429+09:00 glmark2-mem: entry 30 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:19.561+09:00 [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: FPS: 51 FrameTime: 19.641 ms
+2026-12-06T10:51:19.561+09:00 glmark2-frame: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 511 frames; us per frame: gl 70, swap 19553, show 0, other 1, frame 19624; gpu job times: absent; g 19.616 ms
+2026-12-06T10:51:19.561+09:00 glmark2-steps: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: us per frame: program 2, uniforms 1, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:51:19.561+09:00 glmark2-counters: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: absent
+2026-12-06T10:51:19.561+09:00 glmark2-picture: [loop] fragment-loop=false:fragment-steps=5:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 5b7c, crc16q fac5; mean 55 55 55; black no
+2026-12-06T10:51:19.561+09:00 glmark2-mem: entry 30 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:19.561+09:00 glmark2-mem: entry 31 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:29.786+09:00 [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: FPS: 51 FrameTime: 19.642 ms
+2026-12-06T10:51:29.787+09:00 glmark2-frame: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 511 frames; us per frame: gl 70, swap 19553, show 0, other 1, frame 19624; gpu job times: absent; g 19.622 ms
+2026-12-06T10:51:29.787+09:00 glmark2-steps: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: us per frame: program 2, uniforms 1, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:51:29.787+09:00 glmark2-counters: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: absent
+2026-12-06T10:51:29.787+09:00 glmark2-picture: [loop] fragment-steps=5:fragment-uniform=false:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 88f7, crc16q 7134; mean 55 55 55; black no
+2026-12-06T10:51:29.787+09:00 glmark2-mem: entry 31 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:29.787+09:00 glmark2-mem: entry 32 before setup: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:39.909+09:00 [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: FPS: 51 FrameTime: 19.633 ms
+2026-12-06T10:51:39.909+09:00 glmark2-frame: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 511 frames; us per frame: gl 70, swap 19543, show 0, other 1, frame 19614; gpu job times: absent; g 19.582 ms
+2026-12-06T10:51:39.909+09:00 glmark2-steps: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: us per frame: program 2, uniforms 1, attribs 1, textures 0, state 0, gc rest 0, gc ds 0, gc tiled copy 0, gc frame 0, gc uniforms 0, gc vertex 0, gc emit 0; sum 5; untimed laps 0
+2026-12-06T10:51:40.009+09:00 glmark2-counters: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: absent
+2026-12-06T10:51:40.009+09:00 glmark2-picture: [loop] fragment-steps=5:fragment-uniform=true:vertex-steps=5: 800x600; probes c 000000ff, tl 000000ff, tr 424242ff, bl 5e5e5eff, br 9e9e9eff; crc16 4739, crc16q 6a0f; mean 55 55 55; black no
+2026-12-06T10:51:40.009+09:00 glmark2-mem: entry 32 end: osal(mali) mem: 21660 KiB in use of 107104 (high-water 52584), 0 frees held
+2026-12-06T10:51:40.009+09:00 =======================================================
+2026-12-06T10:51:40.009+09:00                                   glmark2 Score: 46
+2026-12-06T10:51:40.009+09:00 =======================================================
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 1 of 28: 0x501 in glGetAttribLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 2 of 28: 0x501 in glGetUniformLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 3 of 28: 0x501 in glGetAttribLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 4 of 28: 0x501 in glGetUniformLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 5 of 28: 0x501 in glGetAttribLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 6 of 28: 0x501 in glGetUniformLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 7 of 28: 0x501 in glGetAttribLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: GL error 8 of 28: 0x501 in glGetUniformLocation, entry 22
+2026-12-06T10:51:40.009+09:00 glmark2: score 46: 27 scenes ran, 6 failed, 0 unsupported (33 list entries)
+2026-12-06T10:51:40.009+09:00 glmark2: 800x600, shown yes, GPU resets 0, GL errors recorded 1
+2026-12-06T10:51:40.009+09:00 glmark2: GL errors raised 28, draws that sampled an incomplete texture 0
+2026-12-06T10:51:40.009+09:00 glmark2-list:  0 build:use-vbo=false     ran 39 fps       1 build:use-vbo=true      ran 51 fps
+2026-12-06T10:51:40.009+09:00 glmark2-list:  2 texture:texture-filte.. ran 51 fps       3 texture:texture-filte.. ran 51 fps
+2026-12-06T10:51:40.009+09:00 glmark2-list:  4 texture:texture-filte.. ran 51 fps       5 shading:shading=gouraud ran 51 fps
+2026-12-06T10:51:40.009+09:00 glmark2-list:  6 shading:shading=blinn.. ran 51 fps       7 shading:shading=phong   failed fragment
+2026-12-06T10:51:40.009+09:00 glmark2-list:  8 shading:shading=cel     failed fragment  9 bump:bump-render=high.. ran 51 fps
+2026-12-06T10:51:40.110+09:00 glmark2-list: 10 bump:bump-render=norm.. ran 51 fps      11 bump:bump-render=height failed fragment
+2026-12-06T10:51:40.210+09:00 glmark2-list: 12 effect2d:kernel=0,1,0.. ran 51 fps      13 effect2d:kernel=1,1,1.. ran 51 fps
+2026-12-06T10:51:40.210+09:00 glmark2-list: 14 pulsar                  ran 51 fps      15 desktop:effect=blur     ran 45 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 16 desktop:effect=shadow   ran 46 fps      17 buffer:interleave=fal.. ran 29 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 18 buffer:interleave=fal.. ran 34 fps      19 buffer:interleave=true  ran 31 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 20 ideas                   failed fragment 21 jellyfish               ran 51 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 22 terrain                 failed fragment 23 shadow                  ran 48 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 24 refract                 failed fragment 25 conditionals:fragment.. ran 51 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 26 conditionals:fragment.. ran 51 fps      27 conditionals:fragment.. ran 51 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 28 function:fragment-com.. ran 51 fps      29 function:fragment-com.. ran 51 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 30 loop:fragment-loop=fa.. ran 51 fps      31 loop:fragment-uniform.. ran 51 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: 32 loop:fragment-uniform.. ran 51 fps
+2026-12-06T10:51:40.310+09:00 glmark2-list: why 7 8 20: fragment shader: a fragment shader operand of a form or in a place no re..
+2026-12-06T10:51:40.310+09:00 glmark2-list: why 11 24: fragment shader: a fragment shader texture look-up beside another in a fo..
+2026-12-06T10:51:40.310+09:00 glmark2-list: why 22: fragment shader: +, -, * and abs) is not lowered yet
+2026-12-06T10:51:40.310+09:00 yk-record: 594b1201 fc87002e 626c603f 0f258320
+2026-12-06T10:51:40.310+09:00 shaderc: keep high-water 54912 of 1048576 bytes (4736 held now)
+2026-12-06T10:51:40.310+09:00 yakogl: draws refused 0
+2026-12-06T10:51:40.310+09:00 glmark2: FAIL rc=-5
+2026-12-06T10:51:40.310+09:00 board: holding 40 s, then the reset
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: DISPIRQ0 LOCKSTATUS 0x0: unlocked
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: DISPIRQ0 INTERRUPTENABLE0 0x00100000 (wrote 0x00100000)
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: DOMAINMASK MASKLOCKSTATUS 0x0: unlocked
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: EXTDST0_STATIC 0x00008000 DISPLAY_STATIC 0x00000000 before the stop
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 LVDS down: FGSTCTRL Force_Disable, FGENABLE 0
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: after the disable FGENABLE 0 FGENSTS 0x1 FGSTCTRL 0x40000001
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 LVDS down: waiting up to 1000000 us for FGENSTS 0 or a still counter
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 LVDS down: SeqComplete0 seen
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: FrameGen0 stopped after 0 us (1 polls): FGENSTS 0
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: frame counter 19114 -> 19114
+2026-12-06T10:52:20.201+09:00 I: verdin-imx95 X12: FGTIMESTAMP 0x12aa8000 -> 0x12aa8000
+2026-12-06T10:52:20.201+09:00 verdin_imx95: display down: 0 after 0 flip(s)
+2026-12-06T10:52:20.201+09:00 verdin_imx95: board: run over: PSCI SYSTEM_RESET at 319230 ms
+2026-12-06T10:52:23.908+09:00 �
+2026-12-06T10:52:23.908+09:00 U-Boot SPL 2024.04-7.8.0+git.b7c747d8c084 (Sep 04 2026 - 16:19:18 +0000)
+2026-12-06T10:52:23.908+09:00 SOC: 0xb0009500
+2026-12-06T10:52:23.908+09:00 LC: 0x40010
+2026-12-06T10:52:23.908+09:00 Trying to boot from MMC1
+2026-12-06T10:52:24.009+09:00 Primary set selected
+2026-12-06T10:52:24.109+09:00 Load image from MMC/SD 0xc3400
+2026-12-06T10:52:24.109+09:00 NOTICE:  BL31: v2.10.0	(release):lf-6.6.52-2.2.1-dirty
+2026-12-06T10:52:24.109+09:00 NOTICE:  BL31: Built : 06:40:36, Jul  7 2025
+2026-12-06T10:52:24.810+09:00
+2026-12-06T10:52:24.810+09:00
+2026-12-06T10:52:24.810+09:00 U-Boot 2024.04-7.8.0+git.b7c747d8c084 (Sep 04 2026 - 16:19:18 +0000)
+2026-12-06T10:52:24.810+09:00
+2026-12-06T10:52:24.810+09:00 CPU:   i.MX95 rev2.0 at 1800MHz
+2026-12-06T10:52:24.810+09:00 CPU:   Extended Industrial temperature grade (-40C to 125C) at 63C
+2026-12-06T10:52:24.810+09:00 LM Boot reason: sw, origin: 0, errid: 0
+2026-12-06T10:52:24.810+09:00 LM shutdown reason: sw, origin: 0, errid: 0
+2026-12-06T10:52:24.810+09:00 DRAM:  Delete node /pcie@4ca00000/ethernet@10,0
+2026-12-06T10:52:24.810+09:00 7.8 GiB
+2026-12-06T10:52:24.911+09:00 Core:  323 devices, 32 uclasses, devicetree: separate
+2026-12-06T10:52:24.911+09:00 MMC:   FSL_SDHC: 0, FSL_SDHC: 1, FSL_SDHC: 2
+2026-12-06T10:52:25.011+09:00 Loading Environment from MMC... OK
+2026-12-06T10:52:25.011+09:00 In:    serial
+2026-12-06T10:52:25.011+09:00 Out:   serial
+2026-12-06T10:52:25.011+09:00 Err:   serial
+2026-12-06T10:52:25.011+09:00 Model: Toradex 0089 Verdin iMX95 Hexa 8GB WB IT V1.1A
+2026-12-06T10:52:25.011+09:00 Serial#: <serial>
+2026-12-06T10:52:25.011+09:00
+2026-12-06T10:52:25.011+09:00 BuildInfo:
+2026-12-06T10:52:25.011+09:00   - SM firmware Build 574, Commit cc7a8d2d, Sep 24 2026 20:00:35
+2026-12-06T10:52:25.011+09:00   - ELE firmware version 2.0.5-fe6641ef
+2026-12-06T10:52:25.011+09:00
+2026-12-06T10:52:25.011+09:00 flash target is MMC:0
+2026-12-06T10:52:25.011+09:00 Net:   WARNING: no MAC address assigned for MAC0
+2026-12-06T10:52:25.011+09:00 imx_get_mac_from_fuse: fuse read err: 0
+2026-12-06T10:52:25.111+09:00 eth0: enetc-0 [PRIME]Could not get PHY for emdio-0: addr 7
+2026-12-06T10:52:25.112+09:00
+2026-12-06T10:52:25.112+09:00 Fastboot: Normal
+2026-12-06T10:52:25.112+09:00 Normal Boot
+2026-12-06T10:52:26.114+09:00 Hit any key to stop autoboot:  1 \x08\x08\x08 0
+2026-12-06T10:52:26.214+09:00 \x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8MMC: no card present
+2026-12-06T10:52:26.214+09:00 Card did not respond to voltage select! : -110
+2026-12-06T10:52:26.214+09:00 No EFI system partition
+2026-12-06T10:52:26.214+09:00 No EFI system partition
+2026-12-06T10:52:26.214+09:00 Failed to persist EFI variables
+2026-12-06T10:52:26.214+09:00 No EFI system partition
+2026-12-06T10:52:26.214+09:00 Failed to persist EFI variables
+2026-12-06T10:52:26.214+09:00 No EFI system partition
+2026-12-06T10:52:26.214+09:00 Failed to persist EFI variables
+2026-12-06T10:52:26.215+09:00 ** Booting bootflow '<NULL>' with efi_mgr
+2026-12-06T10:52:26.215+09:00 ERROR: invalid device tree
+2026-12-06T10:52:26.215+09:00 Boot failed (err=-14)
+2026-12-06T10:52:26.215+09:00 MMC: no card present
+2026-12-06T10:52:26.215+09:00 MMC: no card present
+2026-12-06T10:52:26.215+09:00 MMC: no card present
+2026-12-06T10:52:26.215+09:00 MMC: no card present
