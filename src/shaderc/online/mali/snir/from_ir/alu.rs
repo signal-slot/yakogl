@@ -32,7 +32,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::DeferGraft { .. }
             | Chain::DeferVec(_)
             | Chain::Step
-            | Chain::Arg { .. } => return Ok(()),
+            | Chain::Arg { .. }
+            | Chain::Index(_) => return Ok(()),
             Chain::CtorFirst(l) => {
                 self.ctor_constants(l as usize)?;
                 if matches!(self.m.def(v), Some(Op::StoreLocal { src, .. }) if int_bool::is_konst(self.m, src.val)) {
@@ -108,6 +109,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.chain[i] == Chain::Inner || self.absorbed[i] || self.sat[i] == Sat::Inner {
                     return Ok(());
                 }
+                /* a read at a run-time index (aggregates.rs) */
+                if m.origin_of(v) == Some(Origin::Index) {
+                    self.vals[i] = self.index_read(v)?;
+                    return Ok(());
+                }
                 if let Some(&c) = self.calls.iter().find(|c| c.r == v.0) {
                     let made = self.call(c)?;
                     self.vals[i] = Val { def: made, swz: [0, 1, 2, 3] };
@@ -146,6 +152,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 self.first[i] = self.made_since(mark);
             }
+            /* a slot of an array (aggregates.rs) */
+            Op::StoreLocal { .. } if self.slot_store(v)? => {}
             Op::StoreLocal { local, index: None, src, write_mask } => {
                 let var = self.local_var(local.0 as usize)?;
                 let comps = self.b.sh.var(var).ty.vec;

@@ -36,6 +36,13 @@ pub(super) fn global_initializers(m: &Module<'_>) -> Result<(), PassError> {
         {
             continue;
         }
+        /* a slot of an array or structure written alone is an assignment
+         * (an initializer writes it whole, `Origin::Whole`; aggregates.rs) */
+        if m.origin_of(ValueId(i as u32)) == Some(Origin::Plain)
+            && super::aggregates::local_slot(m, local.0 as usize).is_some()
+        {
+            continue;
+        }
         /* of float, int or bool constants (an `ivec3` global's too) */
         if matches!(m.def(src.val), Some(Op::Alu(..))) && constant_tree(m, src.val, 0) {
             return Err(shape("a named local stored whole from operations of constants (a global's initializer, which GLSL folds: not built)"));
