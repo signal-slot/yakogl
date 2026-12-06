@@ -819,6 +819,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let d = self.m.inputs[k];
         let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("an input of a type other than float"))?;
         let location = match d.kind {
+            /* VERT_ATTRIB_GENERIC0..15, as vars.rs `load` */
+            IoKind::Attribute if u32::from(d.location) + u32::from(cols) > 16 => {
+                return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"))
+            }
             IoKind::Attribute => VERT_ATTRIB_GENERIC0 + i32::from(d.location),
             _ => self.varying_location(k)?,
         };

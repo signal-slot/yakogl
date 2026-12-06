@@ -1083,6 +1083,11 @@ pub struct Module<'a> {
     /// until its first optimisation round and the inlined module cannot say
     /// where they were.
     pub inlined_calls: bool,
+    /// `main` has a `return` before its end. The front end has rewritten
+    /// it (the code after it moved into the other branch, or a flag); Mesa
+    /// keeps the `return` until `nir_lower_returns`, which makes its own
+    /// flag. Only the Mali shader NIR reads it, to refuse such a stage.
+    pub returns_early: bool,
     /// The [`Prec`] of each instruction, by the same `ValueId` as
     /// [`Module::comps`]; for a `StoreOutput`, the output's declared
     /// precision. Read it through [`Module::prec_of`].
@@ -1166,6 +1171,7 @@ impl<'a> Module<'a> {
             uses_discard: false,
             uses_front_facing: false,
             inlined_calls: false,
+            returns_early: false,
             prec: &[],
             local_prec: &[],
             origin: &[],

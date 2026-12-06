@@ -3,11 +3,12 @@
 //! Which stages step 1 of the shader NIR takes: the classifier of
 //! docs/notes/mali-shader-nir.md, section 1.
 //!
-//! A stage is in the class when its body is one block of float values,
-//! and of the int and bool values of GLSL ES 1.00 (from_ir/int_bool.rs:
-//! an int or a bool has no 16-bit form on panfrost), with no look-up
-//! other than the ones the translation builds ([`look_up_shape`]), no
-//! discard, no system value, no invariant output. Every other stage is a
+//! A stage is in the class when its values are floats, and the int and
+//! bool values of GLSL ES 1.00 (from_ir/int_bool.rs: an int or a bool has
+//! no 16-bit form on panfrost), with no look-up other than the ones the
+//! translation builds ([`look_up_shape`]), in `if`s (from_ir/cf.rs), with
+//! no loop, no discard, no system value, no invariant output. Every other
+//! stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
@@ -68,7 +69,8 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             Node::Instr(_) => {}
             Node::Return if k + 1 == nodes.len() => {}
             Node::Return => return out("control flow: a return before the end of main"),
-            Node::If { .. } => return out("control flow: an if"),
+            /* from_ir/cf.rs, which refuses what it does not build by name */
+            Node::If { .. } => {}
             Node::Loop { .. } => return out("control flow: a loop"),
             Node::Break | Node::Continue => return out("control flow: a break or continue"),
         }
@@ -79,7 +81,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     for (i, op) in m.instrs.iter().enumerate() {
         owns_op(m, op)?;
         /* what owns_op lets through makes a float, an int or a bool value
-         * or none; an int or a bool has no 16-bit form on panfrost
+         * or none (a store); an int or a bool has no 16-bit form on panfrost
          * (from_ir/int_bool.rs). A bool made of floats is not exempt:
          * lower_precision lowers a bool expression ("so that it will do
          * comparisons as 16-bit", lower_precision.cpp:156-169), its float
@@ -160,6 +162,9 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     /* glsl_to_nir makes a call's parameters and return value variables,
      * which nir_inline_functions (gl_nir_linker.c:142-151) keeps until
      * nir_lower_vars_to_ssa; the inlined IR has no trace of them */
+    if m.returns_early {
+        return out("control flow: a return before the end of main");
+    }
     if m.inlined_calls {
         return out("a user-defined function call (Mesa's parameter and return variables)");
     }

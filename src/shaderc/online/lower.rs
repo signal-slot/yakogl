@@ -173,6 +173,16 @@ fn assigns_to(ast: &Ast<'_>, body: StmtId, name: &str, ro: &dyn Fn(ExprId) -> bo
 /// Does `s` hold a `return` anywhere inside it: in an arm, a block or a
 /// loop body. A function body is not a statement, so this never looks into
 /// a callee.
+/// A `return` inside an `if` or a loop of `s`; one of `s`'s own list, or
+/// of a block's in it, is not.
+fn nested_return(ast: &Ast<'_>, s: StmtId) -> bool {
+    match *ast.stmt(s) {
+        Stmt::Return(_) => false,
+        Stmt::Block(r) => r.indices().any(|i| nested_return(ast, ast.stmt_ids[i])),
+        _ => contains_return(ast, s),
+    }
+}
+
 fn contains_return(ast: &Ast<'_>, s: StmtId) -> bool {
     match *ast.stmt(s) {
         Stmt::Return(_) => true,
@@ -1009,6 +1019,7 @@ fn lower_ordered<'a>(
         inline_depth: 0,
         inlined_calls: false,
         global_locals: 0,
+        returns_early: false,
         uses_discard: false,
         uses_front_facing: false,
         loop_steps: AVec::new(),
@@ -1084,6 +1095,7 @@ fn lower_ordered<'a>(
         uses_front_facing: l.uses_front_facing,
         inlined_calls: l.inlined_calls,
         global_locals: l.global_locals,
+        returns_early: l.returns_early,
     })
 }
 
@@ -1205,6 +1217,8 @@ struct Lower<'x, 'a> {
     inlined_calls: bool,
     /// [`ir::Module::global_locals`]: the locals `declare_globals` made.
     global_locals: u16,
+    /// `main` returns before its end ([`ir::Module::returns_early`]).
+    returns_early: bool,
     uses_discard: bool,
     /// The fragment shader reads `gl_FrontFacing`, which the back end has to
     /// arrange for rather than infer from the instructions.
@@ -1936,6 +1950,9 @@ impl<'a> Lower<'_, 'a> {
          * `if` that returns into that `if`'s `else`, so no `Return` is
          * emitted at all except the one appended below. */
         let ids: &'a [StmtId] = &self.ast.stmt_ids[r.indices()];
+        /* a `return` inside an `if` or a loop: one of main's own list (a
+         * block's too) ends it, GLSL removes the code after it */
+        self.returns_early = ids.iter().any(|&id| nested_return(self.ast, id));
         self.lower_run("main", ids, Want::Nothing, None, &mut items)?;
         /* After the run, so it is reached on every path: an early return
          * still has to store the outputs it wrote. */

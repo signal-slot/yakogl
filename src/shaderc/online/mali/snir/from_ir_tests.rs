@@ -2534,13 +2534,17 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             vs("gl_Position = vec4(mat3(vec3(u.x, a.y, 0.0), u.xyz, a.xyz) * vec3(0.5), 1.0);"),
             "a matrix product the translation does not build",
         ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = a; if (a.x > u.x) gl_Position = u;"), "control flow: an if"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = a; for (int i = 0; i < 2; i++) { gl_Position += u; }"),
+            "control flow: a loop",
+        ),
         (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "a matrix constructor"),
         /* int and bool values are built (from_ir_int_bool_tests.rs); a ?: is an if */
         (SHC_STAGE_VERTEX, vs("gl_Position = a * (u.x > 0.0 ? u.y : u.z);"), "a select"),
         (
             SHC_STAGE_FRAGMENT,
-            "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) discard; }".into(),
+            "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) return; }".into(),
             "control flow",
         ),
     ];

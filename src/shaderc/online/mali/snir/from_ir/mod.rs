@@ -155,6 +155,8 @@
 //!   the front end holds in a local.
 //! - precision.rs: the 16-bit values of mediump and lowp
 //!   (`lower_precision`'s trees and conversions).
+//! - cf.rs: control flow (#11251 item E): `if`, as GLSL IR's passes
+//!   leave it ([`cf::structure`], [`Tx::walk`]).
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -220,6 +222,7 @@ use crate::shaderc::online::arena::AVec;
 mod alu;
 mod assign;
 mod call;
+mod cf;
 mod global_init;
 mod glsl_ir;
 mod int_bool;
@@ -310,6 +313,7 @@ pub fn translate<'r, 'a>(
     origins(m)?;
     count_uses(m, uses);
     unread::unread(m, uses)?;
+    cf::count_cond_uses(m, uses);
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
     let call_list: &'a [Call] = call_list.into_slice();
@@ -322,11 +326,16 @@ pub fn translate<'r, 'a>(
     global_init::global_initializers(m)?;
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
+    /* the control flow as GLSL IR has it (cf.rs) */
+    let tree = cf::structure(m, arena)?;
+    let steps = cf::steps(tree, arena)?;
+    let conds = cf::cond_marks(m, tree, arena)?;
+    cf::calls_in_conds(m, conds)?;
     mat_vec_chains(m, uses, chain);
-    grafts(m, uses, chain, call_list)?;
+    grafts(m, uses, chain, call_list, steps, conds)?;
     tex::grafted(m, chain, looks)?;
     ctors(m, chain);
-    defer_rhs(m, uses, chain, holder)?;
+    defer_rhs(m, uses, chain, holder, steps)?;
     saturates(m, uses, chain, call_list, sat)?;
     /* the constant initializers of the source's locals, last declared
      * first ([`Tx::initializers`]) */
@@ -367,20 +376,15 @@ pub fn translate<'r, 'a>(
             looks,
             place,
             start,
+            block: start,
+            decls: AVec::new(),
             last_store: InstrId::NONE,
             half: false,
         };
         t.declare_uniforms()?;
-        for node in m.nodes_of(m.body) {
-            match *node {
-                Node::Instr(id) => t.instr(ValueId(id.0))?,
-                /* the last node of main (scope::owns): nir_lower_returns */
-                Node::Return => {}
-                /* M4; a `Node::Loop` will carry its `do_while` to
-                 * `CfKind::Loop` (glsl_to_nir.cpp:793; the note's 4.7) */
-                _ => return Err(shape("control flow")),
-            }
-        }
+        /* the body, its control flow as cf.rs says; the return that ends
+         * main is nir_lower_returns' (scope::owns) */
+        t.walk(tree)?;
         t.initializers()?;
     }
     Ok(sh)
@@ -504,6 +508,13 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The program's varyings ([`Placement::of`]).
     place: Option<Placement<'a>>,
     start: BlockId,
+    /// The block the builder is in (cf.rs `Tx::enter`).
+    block: BlockId,
+    /// The source's locals of [`Tx::inits`], the block that starts the
+    /// list of statements each is declared in and the instruction it is
+    /// declared after there (none: at the block's start), for
+    /// [`Tx::initializers`].
+    decls: AVec<'a, (u32, BlockId, InstrId)>,
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
     last_store: InstrId,
@@ -630,6 +641,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(shape("a source not made before its user"));
         };
         let n = n.clamp(1, 4);
+        if n == 1 && cf::vector_constant(self.m, v) {
+            return Err(shape(
+                "a vector constant read in one lane (Mesa reads a constructor of constants whole and swizzles it; \
+                 #11251 J2)",
+            ));
+        }
         /* a constant of a lowered tree is its fp16 value (precision.rs) */
         let base = if self.half && base == BaseType::Float {
             Self::half_constant(&mut values[..n as usize]);
@@ -670,7 +687,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     fn made_since(&self, mark: InstrId) -> InstrId {
         if mark.is_none() {
-            self.b.sh.block_first_instr(self.start)
+            self.b.sh.block_first_instr(self.block)
         } else {
             self.b.sh.instr_next(mark)
         }
