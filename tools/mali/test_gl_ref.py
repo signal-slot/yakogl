@@ -239,9 +239,20 @@ class AttribBindings(unittest.TestCase):
         with self.assertRaises(ValueError):
             gl_ref.attribute_locations(["a"], {"a": 1}, [("b", 0)])
 
+    def test_a_matrix_takes_one_location_per_column(self):
+        # the numbering yakogl's link gives the program, with no option for
+        # another one (#25295): ES 1.00 `attribute` and ES 3.00 `in` alike
+        es1 = "attribute highp vec4 p;\nattribute mediump mat3 m;\nattribute vec2 c, d;\n"
+        self.assertEqual(gl_ref.attribute_columns(es1), {"p": (1, 4), "m": (3, 3), "c": (1, 4), "d": (1, 4)})
+        es3 = "#version 300 es\nin vec4 p;\nlayout(location = 2) in highp mat2 m;\nin float f;\n"
+        self.assertEqual(gl_ref.attribute_columns(es3), {"p": (1, 4), "m": (2, 2), "f": (1, 4)})
+        widths = {n: c for n, (c, _) in gl_ref.attribute_columns(es1).items()}
+        self.assertEqual(gl_ref.attribute_locations(["p", "m", "c", "d"], widths), [0, 1, 4, 5])
+
     def test_bad_option_is_refused_before_any_library(self):
         for opts in (["--attrib-bindings", "a_0"], ["--attrib-bindings", "a=1,b=x"],
-                     ["--attrib-bindings", "a=1", "--divisors", "0,2,2"]):
+                     ["--attrib-bindings", "a=1", "--divisors", "0,2,2"], ["--mat-columns"],
+                     ["--interleaved"], ["--interleaved", "--divisors", "0,2,2"]):
             r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "gl_ref.py"), "/nonexistent",
                                 INST_VERT, INST_FRAG, *opts], capture_output=True, text=True)
             self.assertEqual(r.returncode, 2, (opts, r.stderr))

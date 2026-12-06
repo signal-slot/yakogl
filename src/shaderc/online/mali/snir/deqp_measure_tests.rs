@@ -153,7 +153,7 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
     }
     let xlate = {
         let arena = Arena::new(buf);
-        translated_at_ssa(&arena, stage, src, other, fp16).map(|_| ())
+        translated_at_ssa(&arena, stage, src, other, fp16, &[]).map(|_| ())
     };
     row.xlate = Some(xlate);
     if row.xlate != Some(Ok(())) {
@@ -177,8 +177,8 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
     let mut fs_prog = None;
     for variant in variants {
         let arena = Arena::new(buf);
-        let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.fp16[0]);
-        let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.fp16[1]);
+        let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.fp16[0], &[]);
+        let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.fp16[1], &[]);
         let vs_prec = vsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_OUT));
         let fs_prec: Option<Vec<(u8, u8)>> = fsh
             .as_ref()
