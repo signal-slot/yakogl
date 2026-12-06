@@ -47,7 +47,8 @@
 //! 32-bit value, a read of it in a tree is read as it is, a read of it
 //! whole by a 32-bit reader is `f2f32` of it ([`Tx::narrow_read`]), and a
 //! local GLSL grafts keeps both conversions ([`Tx::graft_read`]). A
-//! mediump uniform (C4) is still kept out by the classifier (scope.rs).
+//! mediump or lowp uniform is stored at 16 bits too (`fp16_const_buffers`,
+//! [`Tx::half_uniform`]) and read as a 16-bit local is.
 
 use super::*;
 use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType};
@@ -255,6 +256,50 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         })?))
     }
 
+    /// The variable of uniform `u` (an index into `Module::uniforms`,
+    /// `rows` x `cols`, an array of `array`, named `name`) when it is
+    /// stored at 16 bits: a mediump or lowp float uniform outside a block
+    /// (`lower_variables_visitor::visit(ir_variable)`, lower_precision.cpp
+    /// :1022-1031, with panfrost's `fp16_const_buffers`), an `f16` type of
+    /// the declared word. None for a highp one. A uniform with no word
+    /// (no record, or a struct's row) is refused.
+    pub(super) fn half_uniform(
+        &mut self,
+        u: usize,
+        rows: u8,
+        cols: u8,
+        array: u32,
+        name: &'a str,
+    ) -> Result<Option<VarId>, PassError> {
+        let word = self.m.uniform_word_of(u).ok_or(shape("no record of the uniforms' precision qualifiers"))?;
+        let precision = match word {
+            GlslPrecision::High => return Ok(None),
+            GlslPrecision::Medium | GlslPrecision::Low => word as u8,
+            GlslPrecision::None => return Err(shape("a uniform of no precision qualifier")),
+        };
+        let ty = Type { base: BaseType::Float16, vec: rows, cols, unsized_array: false, array };
+        Ok(Some(self.b.sh.var_create(Var {
+            mode: mode::UNIFORM,
+            ty,
+            precision,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name,
+        })?))
+    }
+
+    /// The `glsl_precision` of the 32-bit uniform `u`'s variable: its
+    /// declared word (`ir_variable::data.precision`, glsl_to_nir.cpp:468).
+    pub(super) fn uniform_precision(&self, u: usize) -> Result<u8, PassError> {
+        match self.m.uniform_word_of(u) {
+            None => Err(shape("no record of the uniforms' precision qualifiers")),
+            Some(GlslPrecision::None) => Err(shape("a uniform of no precision qualifier")),
+            Some(w) => Ok(w as u8),
+        }
+    }
+
     /// A constant of a lowered tree read through `s` over `width` lanes:
     /// made as wide as the read takes ([`Tx::value`]), which is GLSL's
     /// `ir_constant` when the read takes its lanes in order or one lane
@@ -285,12 +330,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// 16-bit variable's read (another lowered call's return value, a
     /// 16-bit variable read bare) is read as it is. A call kept at 32 bits
     /// takes a lowered tree's root through `f2f32` alone.
-    pub(super) fn param_src(&mut self, call: ValueId, x: ValueId, s: AluSrc) -> Result<AluSrc, PassError> {
+    pub(super) fn param_src(&mut self, call: ValueId, a: Src, width: u8, s: AluSrc) -> Result<AluSrc, PassError> {
+        let x = a.val;
         if !self.medium(call) {
             return self.widen_src(call, x, s);
         }
         let have = bits(self, s.def);
-        let root = have == 16 && self.lowered_root(x);
+        let root = have == 16 && self.lowered_root(a, width);
         if have == 16 && !root {
             return Ok(s);
         }
@@ -302,13 +348,34 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(AluSrc { def, swizzle: s.swizzle })
     }
 
-    /// The 16-bit value `x` is the root of a lowered tree (an `f2f32` of
-    /// it in Mesa's IR): not a lowered call's result, which is its return
-    /// variable's read, nor a 16-bit variable's read that is no tree.
-    fn lowered_root(&self, x: ValueId) -> bool {
-        match self.m.def(x) {
-            Some(Op::LoadInput { .. } | Op::LoadUniform { .. } | Op::LoadLocal { .. }) => self.medium(x),
-            _ => !matches!(self.m.origin_of(x), Some(Origin::Builtin { .. })),
+    /// The 16-bit argument `a`, read over `width` lanes, is the root of
+    /// a lowered tree (an `f2f32` of it in Mesa's IR): not a lowered
+    /// call's result, which is its return variable's read; of a
+    /// variable's read, a read in a tree (an input's read through a
+    /// swizzle) or a 16-bit variable's read through a swizzle (the
+    /// `ir_swizzle` of its `ir_dereference`, a tree of its own), not a
+    /// 16-bit variable read whole (a bare dereference, which
+    /// `handle_rvalue` leaves, lower_precision.cpp:835-843).
+    fn lowered_root(&self, a: Src, width: u8) -> bool {
+        let m = self.m;
+        let half_var = |comps: u8| {
+            let lanes = &a.swizzle[..width as usize];
+            let whole = (comps == width && lanes.iter().enumerate().all(|(i, &c)| c as usize == i))
+                || (comps == 1 && lanes.iter().all(|&c| c == 0));
+            !whole
+        };
+        match m.def(a.val) {
+            Some(&Op::LoadLocal { local, index: None, .. }) if self.local_bits(local) == 16 => {
+                half_var(m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps))
+            }
+            Some(&Op::LoadUniform { dword_off, .. }) => match super::vars::uniform_at(m, dword_off) {
+                Some((u, _)) if matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low)) => {
+                    half_var(super::vars::float_type(m.uniforms[u].gl_type).map_or(4, |t| t.1))
+                }
+                _ => self.medium(a.val),
+            },
+            Some(Op::LoadInput { .. } | Op::LoadLocal { .. }) => self.medium(a.val),
+            _ => !matches!(m.origin_of(a.val), Some(Origin::Builtin { .. })),
         }
     }
 

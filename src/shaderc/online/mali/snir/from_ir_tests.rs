@@ -2527,11 +2527,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         /* int and bool values are built (from_ir_int_bool_tests.rs); a ?: is an if */
         (SHC_STAGE_VERTEX, vs("gl_Position = a * (u.x > 0.0 ? u.y : u.z);"), "a select"),
         (
-            SHC_STAGE_VERTEX,
-            "attribute vec4 a; uniform mediump vec4 u; void main() { gl_Position = a * u; }".into(),
-            "a mediump or lowp uniform",
-        ),
-        (
             SHC_STAGE_FRAGMENT,
             "precision highp float; uniform sampler2D s; varying vec2 v; void main() { gl_FragColor = texture2D(s, v); }"
                 .into(),

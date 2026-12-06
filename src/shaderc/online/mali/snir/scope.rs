@@ -39,11 +39,10 @@
 //!
 //! A mediump or lowp value is in the class (M3b): `lower_precision`'s
 //! 16-bit trees and their conversions, and its lowered built-in calls
-//! and its locals stored at 16 bits (from_ir/precision.rs). Out still: a
-//! uniform stored at 16 bits.
+//! and its locals and uniforms stored at 16 bits (from_ir/precision.rs).
 
 use crate::shaderc::online::ir::{
-    AluOp, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
+    AluOp, GlslPrecision, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
 };
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -136,14 +135,23 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             return out("a local of several slots (an array, a struct, or a matrix written by column)");
         }
     }
-    if m.uniforms.iter().any(|u| fp16(u.name)) {
-        return out("a mediump or lowp uniform");
-    }
     if mediump_full_width_call(m) {
         return out("a pow, asin or acos call of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
     }
     if mediump_compare(m) {
         return out("a compare or bool() of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
+    }
+    /* `fp16` is what GLSL's passes read a uniform's storage by
+     * (glsl.rs `Tree::leaf`), the uniforms' words what the translation
+     * declares it by (from_ir/precision.rs `half_uniform`): one answer */
+    for (u, d) in m.uniforms.iter().enumerate() {
+        if ValueKind::of_block_gl_type(d.gl_type) != ValueKind::Float || d.name.contains('.') {
+            continue;
+        }
+        let half = matches!(m.uniform_word_of(u), Some(GlslPrecision::Medium | GlslPrecision::Low));
+        if half != fp16(d.name) {
+            return out("a uniform whose precision the two records give apart");
+        }
     }
     if m.uses_discard {
         return out("discard");
