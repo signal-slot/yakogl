@@ -56,7 +56,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let comps = self.m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps).clamp(1, 4);
                 let w = self.value(src.val, src.swizzle[..comps as usize].iter().map(|&c| c + 1).max().unwrap_or(1))?;
                 let swz = src.swizzle.map(|c| w.swz[c as usize & 3]);
-                self.vals[i] = Val { def: w.def, swz };
+                /* the store's conversion, which the graft keeps on its
+                 * right-hand side (precision.rs) */
+                let def = self.graft_rhs(w.def, &swz[..comps as usize], self.local_bits(local))?;
+                self.vals[i] = Val { def, swz };
                 self.first[i] = self.made_since(mark);
                 return Ok(());
             }
@@ -127,7 +130,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.uses[i] > 1 {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
-                self.vals[i] = self.load(op)?;
+                let mut val = self.load(op)?;
+                val.def = self.narrow_read(v, val.def)?;
+                self.vals[i] = val;
                 /* `v[k]`, GLSL's vector_extract (locals.rs) */
                 if m.origin_of(v) == Some(Origin::Element) {
                     self.vals[i] = self.vector_extract(v, self.vals[i])?;
@@ -246,8 +251,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let n = if sat { 1 } else { usize::from(op.info().num_inputs) };
         let mark = self.mark(self.b.cursor);
         let mut first = InstrId::NONE;
+        self.half = self.medium(v);
         for k in 0..n {
             let is_const = int_bool::is_konst(m, s[k].val);
+            if is_const && self.half {
+                self.half_constant_read(s[k], width)?;
+            }
             /* glsl_to_nir visits the operands in order, each a whole
              * subtree: a constant's read comes before the instructions of
              * the operands after it, which the IR made already */
@@ -278,10 +287,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     }
                 }
             };
+            /* a lowered tree's root read by a 32-bit operation
+             * (precision.rs) */
+            srcs[k] = self.widen_src(v, s[k].val, srcs[k])?;
             if first.is_none() {
                 first = made;
             }
         }
+        self.half = false;
         self.b.fp_math_ctrl = ctrl;
         let out = self.b.alu_comps(op, if op.info().output_size == 0 { comps } else { 0 }, &srcs[..n]);
         self.b.fp_math_ctrl = fp::FAST_MATH;
