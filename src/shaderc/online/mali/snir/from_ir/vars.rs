@@ -286,13 +286,20 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
             /* an array's row is named `a[0]` */
             let name = d.name.strip_suffix("[0]").unwrap_or(d.name);
-            /* a bool has no precision (ast_to_hir.cpp
-             * `select_gles_precision`); a mediump or lowp int is
-             * scope::owns's M3 guard */
-            let precision = if base == BaseType::Bool { 0 } else { HIGHP };
-            let var = self.var(mode::UNIFORM, rows, cols, array, precision, -1, name)?;
-            self.b.sh.var_mut(var).ty.base = base;
-            self.uniforms[u] = var;
+            /* a mediump or lowp float uniform is stored at 16 bits
+             * (precision.rs) */
+            let half = if base == BaseType::Float { self.half_uniform(u, rows, cols, array, name)? } else { None };
+            if let Some(v) = half {
+                self.uniforms[u] = v;
+            } else {
+                /* a bool has no precision (ast_to_hir.cpp
+                 * `select_gles_precision`); an int has its word, at 32 bits
+                 * (no `int16` cap, lower_precision.cpp:172-176) */
+                let precision = if base == BaseType::Bool { 0 } else { self.uniform_precision(u)? };
+                let var = self.var(mode::UNIFORM, rows, cols, array, precision, -1, name)?;
+                self.b.sh.var_mut(var).ty.base = base;
+                self.uniforms[u] = var;
+            }
         }
         Ok(self.uniforms[u])
     }
