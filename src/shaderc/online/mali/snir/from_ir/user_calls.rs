@@ -49,13 +49,23 @@
 //! blocks around it (cf.rs `steps`) and its own initializers at its top
 //! (cf.rs `Tx::walk`, vars.rs `Tx::initializers`).
 //!
+//! `lower_precision` (precision.rs) runs on these variables as Mesa's does
+//! on GLSL IR, which leaves a parameter at 32 bits (lower_precision.cpp
+//! :1018-1030): a parameter's read records the class of the read's
+//! expression (a mediump tree reads it through `f2fmp`), and the module
+//! has the temporaries `lower_variables_visitor` adds for a call
+//! (:1283-1350, :1173-1199): a mediump float result goes to a 32-bit
+//! `lowerp` and `<name>_retval` is a 16-bit temporary stored `f2fmp` of it
+//! after the call (graftable, an assignment's); an `out` or `inout`
+//! argument that is a 16-bit local is copied through a `lowerp`; `return
+//! t` of a 16-bit local returns through a `lowerp`.
+//!
 //! Refused by name: what the record names (a return before the end of a
 //! function, a parameter of several slots, an argument of `out` that is no
 //! whole variable, a result of a matrix, structure or array, a function
-//! that ends without a `return`), a call with 16-bit values
-//! (`lower_precision`'s rules for calls, lower_precision.cpp:419-470,
-//! :545-580, :1283-1350, are not built), a body with no instruction, and
-//! the shapes where the IR shares one value between two of these places.
+//! that ends without a `return`), a sampler parameter (glsl_to_nir derefs
+//! its uniform at the call), a body with no instruction, and the shapes
+//! where the IR shares one value between two of these places.
 
 use super::*;
 use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as IrType, UserCall, VarDecl};
@@ -157,6 +167,29 @@ struct Plan {
     retval: u32,
     /// The caller reads the call's value.
     read: bool,
+    /// A mediump or lowp float result (lower_precision.cpp:545-580,
+    /// :1314-1333): the call's result goes to this 32-bit `lowerp`, and
+    /// `<name>_retval`, a 16-bit temporary, is `f2fmp` of it after the
+    /// call (u32::MAX: none).
+    lowerp: u32,
+    /// `return t` of the callee's 16-bit local `t` (:1173-1199): the
+    /// 32-bit `lowerp` it is returned through (u32::MAX: none).
+    ret_low: u32,
+}
+
+/// An `out` or `inout` argument that is a 16-bit local, which a 32-bit
+/// parameter reads and writes through a 32-bit `lowerp`
+/// (lower_precision.cpp:1283-1312): copied to it before the call, the
+/// parameter copied back to it, and the local `f2fmp` of it after.
+#[derive(Clone, Copy)]
+struct Out {
+    call: u32,
+    slot: LocalId,
+    target: LocalId,
+    lowerp: u32,
+    inout: bool,
+    /// The copy back's store, made to `lowerp`.
+    store: u32,
 }
 
 /// The module `m` with Mesa's variables for its calls (the module doc),
@@ -176,17 +209,13 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         if let Some(r) = c.refused {
             return Err(shape(r));
         }
-        let value =
-            |i: u32| !matches!(m.instrs[i as usize], Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard);
-        let medium = (c.start..c.end).any(|i| value(i) && m.prec_of(ValueId(i)) == Prec::Medium)
-            || c.ret_prec == Prec::Medium
-            || c.params.iter().any(|p| match *p {
-                CallParam::Slot { local, .. } => m.local_prec_of(local) == Prec::Medium,
-                CallParam::Value { src, .. } => m.prec_of(src.val) == Prec::Medium,
-                CallParam::Sampler => false,
-            });
-        if medium {
-            return Err(shape("a call with 16-bit values (lower_precision's rules for calls, not built)"));
+        /* a parameter is never lowered (lower_precision.cpp:1018-1030) */
+        let param16 = c.params.iter().any(|p| match *p {
+            CallParam::Slot { local, .. } => m.local_prec_of(local) == Prec::Medium,
+            CallParam::Value { .. } | CallParam::Sampler => false,
+        });
+        if param16 {
+            return Err(shape("a call with a 16-bit parameter's local (not a shape lower_precision makes)"));
         }
         if c.body >= c.tail {
             return Err(shape("a function whose body the IR has no instruction of (not built)"));
@@ -209,6 +238,9 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     }
     let plans = arena.alloc_filled(calls.len(), None::<Plan>).map_err(oom)?;
     let moved = arena.alloc_filled(n, false).map_err(oom)?;
+    let mut outs: AVec<'a, Out> = AVec::new();
+    let mut medium: AVec<'a, u32> = AVec::new();
+    let half = |l: LocalId| m.local_prec_of(l) == Prec::Medium && m.locals[l.0 as usize].ty.scalar == ScalarType::F32;
     for (k, c) in calls.iter().enumerate() {
         let (list, at_body, at_tail, at_end) = place(m, c)?;
         let params = locals.len() as u32;
@@ -233,20 +265,71 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
                         moved[s as usize] = true;
                     }
                 }
-                CallParam::Sampler => {}
+                /* glsl_to_nir derefs the uniform at the call
+                 * (glsl_to_nir.cpp:1830-1832), the look-up reads that deref */
+                CallParam::Sampler => {
+                    return Err(shape("a sampler parameter (glsl_to_nir derefs its uniform at the call; not built)"))
+                }
             }
         }
-        let (ret, retval) = match c.ret {
+        /* a mediump or lowp float result: `<name>_retval` is mediump
+         * (find_lowerable_rvalues_visitor::visit_leave(ir_call)), lowered
+         * (lower_variables_visitor::visit(ir_variable)) */
+        let low = c.ret.is_some() && c.ret_prec == Prec::Medium && c.ret_ty.scalar == ScalarType::F32;
+        let (ret, retval, lowerp) = match c.ret {
             Some(_) => {
                 let r = locals.len() as u32;
                 push_local(arena, &mut locals, &mut roles, "return_tmp", c.ret_ty, Role::Return)?;
-                push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::Retval)?;
-                (r, r + 1)
+                if low {
+                    /* the call writes `lowerp`; `<name>_retval` is GLSL's
+                     * temporary of an assignment, grafted as any */
+                    push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::Retval)?;
+                    push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
+                    medium.push(arena, r + 2).map_err(oom)?;
+                    (r, r + 2, r + 1)
+                } else {
+                    push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::Retval)?;
+                    (r, r + 1, u32::MAX)
+                }
             }
-            None => (u32::MAX, u32::MAX),
+            None => (u32::MAX, u32::MAX, u32::MAX),
         };
+        /* `return t` of a 16-bit local: through a 32-bit `lowerp`, which
+         * no graft takes (a bare return value is no graft's place) */
+        let ret_low = match c.ret.and_then(|v| Some((v, m.def(v.val)?))) {
+            Some((v, &Op::LoadLocal { local, index: None, comps }))
+                if half(local)
+                    && comps == c.ret_ty.comps
+                    && (0..usize::from(comps)).all(|i| usize::from(v.swizzle[i]) == i) =>
+            {
+                let l = locals.len() as u32;
+                push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
+                l
+            }
+            _ => u32::MAX,
+        };
+        /* the `out` and `inout` arguments of 16-bit locals */
+        for p in c.params {
+            let CallParam::Slot { local: slot, out: true, inout } = *p else { continue };
+            let back = (c.tail..c.end).find_map(|i| match m.instrs[i as usize] {
+                Op::StoreLocal { local, src, index: None, .. }
+                    if matches!(m.def(src.val), Some(&Op::LoadLocal { local: x, .. }) if x == slot) =>
+                {
+                    Some((i, local))
+                }
+                _ => None,
+            });
+            let Some((store, target)) = back else { continue };
+            if !half(target) {
+                continue;
+            }
+            let lowerp = locals.len() as u32;
+            let ty = m.locals[slot.0 as usize].ty;
+            push_local(arena, &mut locals, &mut roles, "lowerp", ty, Role::Retval)?;
+            outs.push(arena, Out { call: k as u32, slot, target, lowerp, inout, store }).map_err(oom)?;
+        }
         let read = c.ret.is_some_and(|v| read_after(m, c, v.val));
-        plans[k] = Some(Plan { list, at_body, at_tail, at_end, params, ret, retval, read });
+        plans[k] = Some(Plan { list, at_body, at_tail, at_end, params, ret, retval, read, lowerp, ret_low });
     }
     /* each call's copy of the callee's variables a name of its own, one
      * for each run of slots (glsl.rs `same_run`) */
@@ -265,10 +348,14 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         last = (k as u32, d.name, name);
         locals.as_mut_slice()[l].name = name;
     }
-    /* the variables the calls copy `out` parameters back to */
+    /* the variables the calls copy `out` parameters back to (a 16-bit
+     * one is an assignment's, of its `lowerp`) */
     for c in calls {
         for i in c.tail..c.end {
             let Op::StoreLocal { local, src, .. } = m.instrs[i as usize] else { continue };
+            if outs.as_slice().iter().any(|o| o.store == i) {
+                continue;
+            }
             let back = matches!(m.instrs.get(src.val.0 as usize), Some(&Op::LoadLocal { local: p, .. })
                 if c.params.iter().any(|q| matches!(*q, CallParam::Slot { local: s, .. } if s == p)));
             if back && roles.as_slice()[local.0 as usize] == Role::None {
@@ -282,8 +369,18 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     let mut local_word = AVec::new();
     for l in 0..locals.len() {
         let old = l < m.locals.len();
-        local_prec.push(arena, if old { m.local_prec_of(LocalId(l as u32)) } else { Prec::High }).map_err(oom)?;
+        /* a lowered `<name>_retval`: a mediump temporary, 16-bit */
+        let low = medium.as_slice().contains(&(l as u32));
+        let p = if old {
+            m.local_prec_of(LocalId(l as u32))
+        } else if low {
+            Prec::Medium
+        } else {
+            Prec::High
+        };
+        local_prec.push(arena, p).map_err(oom)?;
         let word = if old { m.local_word_of(LocalId(l as u32)) } else { None };
+        let word = if low { Some(crate::shaderc::online::ir::GlslPrecision::Medium) } else { word };
         local_word.push(arena, word.unwrap_or(crate::shaderc::online::ir::GlslPrecision::None)).map_err(oom)?;
     }
     /* every parameter's read, in the front end's order */
@@ -300,6 +397,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         calls,
         plans,
         moved,
+        outs: outs.as_slice(),
         map: arena.alloc_filled(n, u32::MAX).map_err(oom)?,
         instrs: AVec::new(),
         comps: AVec::new(),
@@ -614,6 +712,8 @@ struct Emit<'m, 'a> {
     plans: &'m [Option<Plan>],
     /// The stores of parameters made with the others, not at their place.
     moved: &'m [bool],
+    /// The `out` and `inout` arguments of 16-bit locals.
+    outs: &'m [Out],
     /// Each old value's new one.
     map: &'m mut [u32],
     instrs: AVec<'a, Op>,
@@ -771,6 +871,36 @@ impl<'a> Emit<'_, 'a> {
         self.push(op, ty.comps, ty.comps, self.m.prec_of(like), splat, out)
     }
 
+    /// [`Emit::load`] recording the class `prec`.
+    fn load_as(
+        &mut self,
+        l: u32,
+        ty: IrType,
+        prec: Prec,
+        like: ValueId,
+        out: &mut AVec<'a, Node>,
+    ) -> Result<u32, PassError> {
+        let x = self.load(l, ty, like, out)?;
+        if let Some(p) = self.prec.as_mut_slice().get_mut(x as usize) {
+            *p = prec;
+        }
+        Ok(x)
+    }
+
+    /// [`Emit::store`] recording the class `prec`.
+    fn store_as(
+        &mut self,
+        l: u32,
+        ty: IrType,
+        src: Src,
+        prec: Prec,
+        out: &mut AVec<'a, Node>,
+    ) -> Result<(), PassError> {
+        let op = Op::StoreLocal { local: LocalId(l), index: None, src, write_mask: (1 << ty.comps) - 1 };
+        self.push(op, ty.comps, 0, prec, Splat::None, out)?;
+        Ok(())
+    }
+
     /// A whole store of `src` (already new) to the local `l` of `ty`.
     fn store(
         &mut self,
@@ -807,6 +937,10 @@ impl<'a> Emit<'_, 'a> {
     fn make_read(&mut self, c: u32, x: CallRead, out: &mut AVec<'a, Node>) -> Result<(), PassError> {
         let (l, v, ty) = self.param(c, x.param).ok_or(shape("a parameter's read of no value parameter"))?;
         let id = self.load(l, ty, v.val, out)?;
+        /* the read's class, not the argument's (the caller's) */
+        if let Some(p) = self.prec.as_mut_slice().get_mut(id as usize) {
+            *p = x.prec;
+        }
         self.ready.push(self.arena, (c, x.param, id)).map_err(oom)?;
         self.next_read += 1;
         Ok(())
@@ -817,6 +951,17 @@ impl<'a> Emit<'_, 'a> {
             Event::Body(k) => {
                 let c = self.calls[k as usize];
                 let Some(p) = self.plans[k as usize] else { return Ok(()) };
+                /* a 16-bit `inout` argument to its `lowerp` first, before the
+                 * call (lower_precision.cpp:1300-1305) */
+                for o in self.outs.iter().filter(|o| o.call == k && o.inout) {
+                    let s = arg_store(self.m, &c, p.list, p.at_body, o.slot)?;
+                    let Op::StoreLocal { src, .. } = self.m.instrs[s as usize] else {
+                        return Err(shape("a parameter whose argument's store the IR does not have at the call"));
+                    };
+                    let x = self.operands(&[src], out)?[0];
+                    let ty = self.m.locals[o.slot.0 as usize].ty;
+                    self.store(o.lowerp, ty, x, src.val, out)?;
+                }
                 /* glsl_to_nir.cpp:1824-1854: each parameter's store, in
                  * order (an `out` one has none) */
                 let mut l = p.params;
@@ -829,7 +974,16 @@ impl<'a> Emit<'_, 'a> {
                         }
                         CallParam::Slot { local, out: o, inout } if !o || inout => {
                             let s = arg_store(self.m, &c, p.list, p.at_body, local)?;
-                            self.instr(s, out)?;
+                            match self.outs.iter().find(|o| o.call == k && o.slot == local) {
+                                Some(o) => {
+                                    let ty = self.m.locals[local.0 as usize].ty;
+                                    let like = ValueId(s);
+                                    let x = self.load_as(o.lowerp, ty, Prec::High, like, out)?;
+                                    self.map[s as usize] = self.next();
+                                    self.store(local.0, ty, Src::id(ValueId(x)), like, out)?;
+                                }
+                                None => self.instr(s, out)?,
+                            }
                         }
                         CallParam::Slot { .. } | CallParam::Sampler => {}
                     }
@@ -840,9 +994,16 @@ impl<'a> Emit<'_, 'a> {
             Event::Tail(k) => {
                 let c = self.calls[k as usize];
                 let Some(p) = self.plans[k as usize] else { return Ok(()) };
-                /* glsl_to_nir.cpp:870-891, the callee's last statement */
+                /* glsl_to_nir.cpp:870-891, the callee's last statement; a
+                 * 16-bit local returned through its `lowerp` */
                 if let Some(v) = c.ret {
                     let s = self.operands(&[v], out)?[0];
+                    let s = if p.ret_low != u32::MAX {
+                        self.store(p.ret_low, c.ret_ty, s, v.val, out)?;
+                        Src::id(ValueId(self.load_as(p.ret_low, c.ret_ty, Prec::High, v.val, out)?))
+                    } else {
+                        s
+                    };
                     self.store(p.ret, c.ret_ty, s, v.val, out)?;
                 }
                 self.bodies[k as usize].tail = self.next();
@@ -853,13 +1014,28 @@ impl<'a> Emit<'_, 'a> {
             Event::End(k) => {
                 let c = self.calls[k as usize];
                 let Some(p) = self.plans[k as usize] else { return Ok(()) };
-                /* glsl_to_nir.cpp:1883-1889 */
+                /* glsl_to_nir.cpp:1883-1889: to `<name>_retval`, or to the
+                 * `lowerp` of a 16-bit one */
                 if let Some(v) = c.ret {
-                    let t = self.load(p.ret, c.ret_ty, v.val, out)?;
-                    self.store(p.retval, c.ret_ty, Src::id(ValueId(t)), v.val, out)?;
-                    if p.read {
-                        self.closed[k as usize] = self.load(p.retval, c.ret_ty, v.val, out)?;
-                    }
+                    let t = self.load_as(p.ret, c.ret_ty, Prec::High, v.val, out)?;
+                    let to = if p.lowerp != u32::MAX { p.lowerp } else { p.retval };
+                    self.store_as(to, c.ret_ty, Src::id(ValueId(t)), Prec::High, out)?;
+                }
+                /* after the call (lower_precision.cpp:1307-1333, each
+                 * inserted right after it): `<name>_retval = f2fmp(lowerp)`,
+                 * then the 16-bit arguments from their `lowerp`, the last
+                 * parameter's first */
+                if let (Some(v), true) = (c.ret, p.lowerp != u32::MAX && p.read) {
+                    let t = self.load_as(p.lowerp, c.ret_ty, Prec::Medium, v.val, out)?;
+                    self.store_as(p.retval, c.ret_ty, Src::id(ValueId(t)), Prec::Medium, out)?;
+                }
+                for o in self.outs.iter().rev().filter(|o| o.call == k) {
+                    let ty = self.m.locals[o.slot.0 as usize].ty;
+                    let t = self.load_as(o.lowerp, ty, Prec::Medium, ValueId(o.store), out)?;
+                    self.store_as(o.target.0, ty, Src::id(ValueId(t)), Prec::Medium, out)?;
+                }
+                if let (Some(v), true) = (c.ret, p.read) {
+                    self.closed[k as usize] = self.load_as(p.retval, c.ret_ty, c.prec, v.val, out)?;
                 }
             }
         }
@@ -984,6 +1160,10 @@ impl<'a> Emit<'_, 'a> {
             }
         }
         let mut op = m.instrs[i as usize];
+        /* the copy back of a 16-bit argument goes to its `lowerp` */
+        if let (Some(o), Op::StoreLocal { local, .. }) = (self.outs.iter().find(|o| o.store == i), &mut op) {
+            *local = LocalId(o.lowerp);
+        }
         let mut srcs = [Src::id(ValueId(0)); 8];
         let mut ns = 0;
         op.for_each_src(|s| {

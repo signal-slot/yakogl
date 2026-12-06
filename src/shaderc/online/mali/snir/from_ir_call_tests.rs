@@ -722,6 +722,186 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* a callee local returned bare: no graft into a return value (opt_tree_grafting.cpp has no ir_return) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform vec4 u; float f(float x) { float t = x * 2.0; return t; } void main() { gl_FragColor = vec4(f(u.x) + u.y); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &u (uniform highp vec4)
+    32x4   %1 = @load_deref (%0) (access=none)
+    32     %2 = mov %1.x
+    32     %3 = load_const (0x40000000 = 2.000000)
+    32     %4 = mov %2
+    32     %5 = mov %3 (0x40000000)
+    32     %6 = fmul %4, %5
+    32     %7 = mov %6
+    32     %8 = mov %7
+    32     %9 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %10 = mov %8
+    32    %11 = deref_var &u (uniform highp vec4)
+    32x4  %12 = @load_deref (%11) (access=none)
+    32    %13 = mov %12.y
+    32    %14 = fadd %10, %13
+    32x4  %15 = mov %14.xxxx
+                @store_deref (%9, %15) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* a mediump result: the call writes lowerp, _retval is f2fmp of it and grafted into its read (lower_precision.cpp:545-580, :1314-1333); the argument a lowered tree, its root f2f32 for the 32-bit parameter */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; float f(float x) { return x * 2.0; } void main() { gl_FragColor = vec4(f(v.x)); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &v (shader_in mediump vec4)
+    32x4   %1 = @load_deref (%0) (access=none)
+    16x4   %2 = f2fmp %1
+    16     %3 = mov %2.x
+    32     %4 = f2f32 %3
+    16     %5 = load_const (0x4000 = 2.000000)
+    32     %6 = mov %4
+    16     %7 = f2fmp %6
+    16     %8 = mov %5 (0x4000)
+    16     %9 = fmul %7, %8
+    32    %10 = f2f32 %9
+    32    %11 = mov %10
+    32    %12 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %13 = mov %11
+    16    %14 = f2fmp %13
+    16x4  %15 = mov %14.xxxx
+    32x4  %16 = f2f32 %15
+                @store_deref (%12, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* a 16-bit inout argument through a 32-bit lowerp, before and after the call (lower_precision.cpp:1283-1312) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; void rot(inout vec4 c) { c = c.yzwx; } void main() { vec4 r = v; rot(r); gl_FragColor = r; }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &v (shader_in mediump vec4)
+    32x4   %1 = @load_deref (%0) (access=none)
+    16x4   %2 = f2fmp %1
+    16x4   %3 = mov %2
+    32x4   %4 = f2f32 %3
+    32x4   %5 = mov %4
+    32x4   %6 = mov %5
+    16x4   %7 = f2fmp %6
+    16x4   %8 = mov %7.yzwx
+    32x4   %9 = f2f32 %8
+    32x4  %10 = mov %9
+    32x4  %11 = mov %10
+    16x4  %12 = f2fmp %11
+    32    %13 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %14 = mov %12
+    32x4  %15 = f2f32 %14
+                @store_deref (%13, %15) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* a mediump local of the callee returned through a lowerp (lower_precision.cpp:1173-1199) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; float f(float x) { float t = x * 2.0; return t; } void main() { gl_FragColor = vec4(f(v.x) + v.y); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &v (shader_in mediump vec4)
+    32x4   %1 = @load_deref (%0) (access=none)
+    16x4   %2 = f2fmp %1
+    16     %3 = mov %2.x
+    32     %4 = f2f32 %3
+    16     %5 = load_const (0x4000 = 2.000000)
+    32     %6 = mov %4
+    16     %7 = f2fmp %6
+    16     %8 = mov %5 (0x4000)
+    16     %9 = fmul %7, %8
+    32    %10 = f2f32 %9
+    32    %11 = mov %10
+    32    %12 = mov %11
+    32    %13 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %14 = mov %12
+    16    %15 = f2fmp %14
+    32    %16 = deref_var &v (shader_in mediump vec4)
+    32x4  %17 = @load_deref (%16) (access=none)
+    16x4  %18 = f2fmp %17
+    16    %19 = mov %18.y
+    16    %20 = fadd %15, %19
+    16x4  %21 = mov %20.xxxx
+    32x4  %22 = f2f32 %21
+                @store_deref (%13, %22) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* two mediump results read in one 16-bit tree */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; float f(float x) { return x * 2.0; } void main() { float a = f(v.x); float b = f(v.y); gl_FragColor = vec4(a, b, a + b, 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = deref_var &v (shader_in mediump vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    16x4   %4 = f2fmp %3
+    16     %5 = mov %4.x
+    32     %6 = f2f32 %5
+    16     %7 = load_const (0x4000 = 2.000000)
+    32     %8 = mov %6
+    16     %9 = f2fmp %8
+    16    %10 = mov %7 (0x4000)
+    16    %11 = fmul %9, %10
+    32    %12 = f2f32 %11
+    32    %13 = mov %12
+    32    %14 = mov %13
+    16    %15 = f2fmp %14
+    32    %16 = deref_var &v (shader_in mediump vec4)
+    32x4  %17 = @load_deref (%16) (access=none)
+    16x4  %18 = f2fmp %17
+    16    %19 = mov %18.y
+    32    %20 = f2f32 %19
+    16    %21 = load_const (0x4000 = 2.000000)
+    32    %22 = mov %20
+    16    %23 = f2fmp %22
+    16    %24 = mov %21 (0x4000)
+    16    %25 = fmul %23, %24
+    32    %26 = f2f32 %25
+    32    %27 = mov %26
+    32    %28 = mov %27
+    16    %29 = f2fmp %28
+    32    %30 = mov %1 (0x3f800000)
+    16    %31 = f2fmp %30
+    16x4  %32 = mov %31.xxxx
+    16x4  %33 = vec4 %0.x, %0.y, %0.z, %32.w
+    16    %34 = mov %15
+    16x4  %35 = mov %34.xxxx
+    16x4  %36 = vec4 %35.x, %33.y, %33.z, %33.w
+    16    %37 = mov %29
+    16x4  %38 = mov %37.xxxx
+    16x4  %39 = vec4 %36.x, %38.y, %36.z, %36.w
+    16    %40 = mov %15
+    16    %41 = mov %29
+    16    %42 = fadd %40, %41
+    16x4  %43 = mov %42.xxxx
+    16x4  %44 = vec4 %39.x, %39.y, %43.z, %39.w
+    32    %45 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %46 = mov %44
+    32x4  %47 = f2f32 %46
+                @store_deref (%45, %47) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.
@@ -748,12 +928,11 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             fs("float f(float x) { if (x > 0.5) return x; return 0.0; }", "gl_FragColor = vec4(f(u.x));"),
             "a return before the end of a function",
         ),
-        /* lower_precision's rules for a call */
+        /* glsl_to_nir derefs a sampler argument's uniform at the call */
         (
-            "precision mediump float; uniform vec4 u; mediump float f(float x) { return x * 2.0; } void main() { \
-                 gl_FragColor = vec4(f(u.x)); }"
-                .into(),
-            "a call with 16-bit values",
+            fs("vec4 look(sampler2D t, vec2 p) { return texture2D(t, p); }", "gl_FragColor = look(s, v.xy);")
+                .replace("uniform vec4 u;", "uniform vec4 u; uniform sampler2D s;"),
+            "a sampler parameter",
         ),
         /* GLSL's inout_tmp */
         (
