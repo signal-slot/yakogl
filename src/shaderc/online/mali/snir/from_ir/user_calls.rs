@@ -433,22 +433,38 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
-    /* the returns' `vec_ctor`s, constructors' temporaries (no name) */
+    /* the returns' `vec_ctor`s, constructors' temporaries (no name); a
+     * 16-bit one with the 32-bit `lowerp` it is returned through
+     * ([`Emit::ctor_of_return`]) */
     let first = locals.len() as u32;
     for c in calls {
-        let n = match (c.slot, c.ret) {
-            (None, Some(v)) => usize::from(needs_ctor(m, v, c.ret_ty.comps)),
-            (Some(l), _) => (c.body..c.tail)
-                .filter(|&i| {
-                    matches!(m.instrs[i as usize], Op::StoreLocal { local, src, index: None, .. }
-                    if local == l && needs_ctor(m, src, c.ret_ty.comps))
-                })
-                .count(),
-            _ => 0,
-        };
-        for _ in 0..n {
+        let mut add = |v: Src| -> Result<(), PassError> {
+            if !needs_ctor(m, v, c.ret_ty.comps) {
+                return Ok(());
+            }
+            let low = low_ctor(m, v, c.ret_ty);
+            if low {
+                medium.push(arena, locals.len() as u32).map_err(oom)?;
+            }
             locals.push(arena, VarDecl { name: "", ty: c.ret_ty, array_len: 1 }).map_err(oom)?;
             roles.push(arena, Role::None).map_err(oom)?;
+            if low {
+                push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
+            }
+            Ok(())
+        };
+        match (c.slot, c.ret) {
+            (None, Some(v)) => add(v)?,
+            (Some(l), _) => {
+                for i in c.body..c.tail {
+                    if let Op::StoreLocal { local, src, index: None, .. } = m.instrs[i as usize] {
+                        if local == l {
+                            add(src)?;
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
     }
     let ctors = (first, locals.len() as u32);
@@ -911,6 +927,12 @@ fn half_read(m: &Module<'_>, v: Src, comps: u8) -> bool {
             && (0..usize::from(comps)).all(|i| usize::from(v.swizzle[i]) == i))
 }
 
+/// A returned vector constructor of fewer lanes ([`needs_ctor`]) of
+/// `ty` is mediump: its `vec_ctor` is 16-bit.
+fn low_ctor(m: &Module<'_>, v: Src, ty: IrType) -> bool {
+    m.prec_of(v.val) == Prec::Medium && ty.scalar == ScalarType::F32
+}
+
 /// A function's return value `v` of `comps` lanes is a vector
 /// constructor of fewer lanes than its argument ([`Splat::Narrow`], of the
 /// value or of a conversion's operand).
@@ -1065,17 +1087,55 @@ impl<'a> Emit<'_, 'a> {
         if !needs_ctor(self.m, old, ty.comps) {
             return Ok(new);
         }
-        if self.m.prec_of(old.val) == Prec::Medium {
-            return Err(shape("a mediump vector constructor of fewer lanes returned (a 16-bit vec_ctor; not built)"));
+        let low = low_ctor(self.m, old, ty);
+        /* a variable's read alone, of a variable not declared highp:
+         * lower_precision makes the `vec_ctor` it is assigned to mediump
+         * (lower_precision.cpp:585-605) and converts the read for it
+         * (`f2fmp` of the whole variable, then the swizzle), which the
+         * front end's class of the read (High) does not say */
+        use crate::shaderc::online::ir::GlslPrecision as W;
+        let m = self.m;
+        let word = match m.def(old.val) {
+            /* a parameter's local: the call's record has its word */
+            Some(&Op::LoadLocal { local, .. }) => self
+                .calls
+                .iter()
+                .flat_map(|c| c.params.iter())
+                .find_map(|p| match *p {
+                    CallParam::Slot { local: l, word, .. } if l == local => Some(word),
+                    _ => None,
+                })
+                .or_else(|| m.local_word_of(local)),
+            Some(&Op::LoadInput { slot, .. }) => m.inputs.iter().find(|d| d.slot() == slot).map(|d| d.precision),
+            Some(&Op::LoadUniform { dword_off, .. }) => m
+                .uniforms
+                .iter()
+                .position(|u| (u.dword_off..u.dword_off + u.dwords.max(1)).contains(&dword_off))
+                .and_then(|u| m.uniform_word_of(u)),
+            _ => None,
+        };
+        if matches!(word, Some(W::Medium | W::Low)) && ty.scalar == ScalarType::F32 {
+            return Err(shape(
+                "a mediump vector constructor of fewer lanes of a variable's read returned (lower_precision's \
+                 conversion of the read into the 16-bit vec_ctor; not built)",
+            ));
         }
-        if self.ctors.0 >= self.ctors.1 {
+        if self.ctors.0 + u32::from(low) >= self.ctors.1 {
             return Err(shape("a return's constructor of no local"));
         }
         let l = self.ctors.0;
-        self.ctors.0 += 1;
+        self.ctors.0 += 1 + u32::from(low);
         self.store(l, ty, new, old.val, out)?;
         let x = self.load(l, ty, old.val, out)?;
-        Ok(Src::id(ValueId(x)))
+        if !low {
+            return Ok(Src::id(ValueId(x)));
+        }
+        /* a mediump one is a 16-bit temporary (lower_precision.cpp
+         * :585-605, :1018-1060), returned through a 32-bit `lowerp`
+         * (:1173-1199), into whose assignment GLSL grafts it */
+        self.store_as(l + 1, ty, Src::id(ValueId(x)), Prec::High, out)?;
+        let y = self.load_as(l + 1, ty, Prec::High, old.val, out)?;
+        Ok(Src::id(ValueId(y)))
     }
 
     /// The value `new` (of the old `old`) a function returns, through the

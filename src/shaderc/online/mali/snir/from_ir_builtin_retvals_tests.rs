@@ -1716,6 +1716,115 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* a mediump vector constructor of fewer lanes returned before the end: its
+     * 16-bit `vec_ctor` returned through a 32-bit `lowerp`, grafted into its
+     * assignment (glmark2's ideas) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision mediump float; uniform vec4 u; varying vec4 v; vec3 f(vec4 a, vec4 b) { if (a.w == 0.0) return vec3(-a); return b.xyz - a.xyz; } void main() { gl_FragColor = vec4(normalize(f(v, u)), 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = deref_var &v (shader_in mediump vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32     %4 = deref_var &u (uniform mediump f16vec4)
+    16x4   %5 = @load_deref (%4) (access=none)
+    32x4   %6 = f2f32 %5
+    1      %7 = load_const (false)
+    16     %8 = load_const (0x0000 = 0.000000)
+    32x4   %9 = mov %3
+    16x4  %10 = f2fmp %9
+    16    %11 = mov %10.w
+    16    %12 = mov %8 (0x0)
+    1     %13 = feq %11, %12 // preserve:inf,nan
+                // succs: b1 b2
+    if %13 {
+        block b1:   // preds: b0
+        32x4  %14 = mov %3
+        16x4  %15 = f2fmp %14
+        16x4  %16 = fneg %15 // preserve:inf
+        16x3  %17 = mov %16.xyz
+        32x3  %18 = f2f32 %17
+        32x3  %19 = mov %18
+        1     %20 = load_const (true)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32x4  %21 = mov %6
+        16x4  %22 = f2fmp %21
+        16x3  %23 = mov %22.xyz
+        32x4  %24 = mov %3
+        16x4  %25 = f2fmp %24
+        16x3  %26 = mov %25.xyz
+        16x3  %27 = fsub %23, %26
+        32x3  %28 = f2f32 %27
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32x3  %29 = phi b1: %19, b2: %28
+    32x3  %30 = mov %29
+    32x3  %31 = mov %30
+    16x3  %32 = f2fmp %31
+    32    %33 = mov %1 (0x3f800000)
+    16    %34 = f2fmp %33
+    16x4  %35 = mov %34.xxxx
+    16x4  %36 = vec4 %0.x, %0.y, %0.z, %35.w
+    16x3  %37 = mov %32
+    16x3  %38 = mov %32
+    16x3  %39 = mov %32
+    16    %40 = fdot3 %38, %39
+    16    %41 = frsq %40
+    16x3  %42 = fmul %37, %41.xxx
+    16x4  %43 = mov %42.xyzx
+    16x4  %44 = vec4 %43.x, %43.y, %43.z, %36.w
+    32    %45 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %46 = mov %44
+    32x4  %47 = f2f32 %46
+                @store_deref (%45, %47) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+"#,
+    },
+    /* the same returned at the end */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision mediump float; uniform vec4 u; varying vec4 v; vec3 f(vec4 a) { return vec3(a * u); } void main() { gl_FragColor = vec4(f(v), 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = deref_var &v (shader_in mediump vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32x4   %4 = mov %3
+    16x4   %5 = f2fmp %4
+    32     %6 = deref_var &u (uniform mediump f16vec4)
+    16x4   %7 = @load_deref (%6) (access=none)
+    16x4   %8 = fmul %5, %7
+    16x3   %9 = mov %8.xyz
+    32x3  %10 = f2f32 %9
+    32x3  %11 = mov %10
+    32x3  %12 = mov %11
+    32    %13 = mov %1 (0x3f800000)
+    16    %14 = f2fmp %13
+    16x4  %15 = mov %14.xxxx
+    16x4  %16 = vec4 %0.x, %0.y, %0.z, %15.w
+    32x3  %17 = mov %12
+    16x3  %18 = f2fmp %17
+    16x4  %19 = mov %18.xyzx
+    16x4  %20 = vec4 %19.x, %19.y, %19.z, %16.w
+    32    %21 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %22 = mov %20
+    32x4  %23 = f2f32 %22
+                @store_deref (%21, %23) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.
@@ -1731,8 +1840,7 @@ fn builtin_retvals_match_mesa_at_the_ssa_point() {
     }
 }
 
-/// The returned built-ins the translation does not build are refused by
-/// name.
+/// The returns the translation does not build are refused by name.
 #[test]
 fn returned_builtins_outside_the_rules_are_refused_by_name() {
     let cases: &[(&str, &str)] = &[
@@ -1740,6 +1848,12 @@ fn returned_builtins_outside_the_rules_are_refused_by_name() {
         (
             "precision mediump float; varying vec4 v; uniform vec4 u; float f(vec4 a) { return dot(a, u); } void main() { gl_FragColor = vec4(f(v)); }",
             "a mediump float built-in's call a function returns bare",
+        ),
+        /* lower_precision's conversion of a lone read into a 16-bit
+         * vec_ctor */
+        (
+            "precision mediump float; uniform vec4 u; varying vec4 v; vec3 f(vec4 a, vec4 b) { if (a.w == 0.0) return vec3(b); return a.xyz; } void main() { gl_FragColor = vec4(f(v, u), 1.0); }",
+            "a mediump vector constructor of fewer lanes of a variable's read returned",
         ),
     ];
     for (src, want) in cases {
