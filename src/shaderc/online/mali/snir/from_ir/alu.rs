@@ -132,6 +132,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if m.origin_of(v) == Some(Origin::AssignValue) {
                     return Err(shape("an assignment used as a value (ast_to_hir's assignment_tmp, not built)"));
                 }
+                /* an increment's value: GLSL's temporary of it (cf.rs) */
+                if let Some(d) = self.select_read(v)? {
+                    self.vals[i] = Val { def: d, swz: [0, 1, 2, 3] };
+                    return Ok(());
+                }
                 let mut val = self.load(op)?;
                 val.def = self.narrow_read(v, val.def)?;
                 self.vals[i] = val;
@@ -187,11 +192,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 s[1] = Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) };
                 Some(NirOp::Fdiv)
             }
-            (Some(Origin::IncDec), _) => {
-                return Err(shape(
-                    "an increment or decrement (Mesa's scalar 1.0 and post-increment copy are not built yet)",
-                ))
-            }
+            /* a loop's step and the like (cf.rs) */
+            (Some(Origin::IncDec), _) => return self.step_by_one(v, a, s),
             (Some(Origin::MatVec), _) => {
                 return Err(shape(
                     "a matrix product the translation does not build (its matrix is no uniform's, or a column or \

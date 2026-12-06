@@ -958,6 +958,19 @@ pub enum Origin {
     /// in `conditional_tmp` (Mesa 26.2.1 ast_to_hir.cpp:1985-2010), each
     /// operand evaluated in its branch; the IR evaluates both and selects.
     Select,
+    /// This store is of a `for` loop's step or a `do`-`while` loop's test
+    /// (`++i < n`), or of the copy of either the front end makes before a
+    /// `continue`. GLSL keeps both in the loop's continue instructions
+    /// (Mesa 26.2.1 ast_to_hir.cpp:7402-7403, :7417-7419), apart from its
+    /// body; the IR has them at the end of the body.
+    LoopStep,
+    /// This `LoadLocal` is the value of an increment or decrement read as
+    /// a value. GLSL keeps the sum of `++x` in `assignment_tmp` and reads
+    /// that (Mesa 26.2.1 ast_to_hir.cpp:2012-2033, `do_assignment` with
+    /// `needs_rvalue`, :1081-1096), and the old value of `x++` in
+    /// `_post_incdec_tmp` (:2035-2072, `get_lvalue_copy` :1107-1121); the IR
+    /// reads the variable itself, after or before its store.
+    StepValue,
 }
 
 /// The right-hand side of a matrix assignment ([`Origin::Column`]), as the

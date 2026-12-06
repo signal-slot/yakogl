@@ -155,9 +155,9 @@
 //!   the front end holds in a local.
 //! - precision.rs: the 16-bit values of mediump and lowp
 //!   (`lower_precision`'s trees and conversions).
-//! - cf.rs: control flow (#11251 item E): `if`, `?:` and the `&&` and
-//!   `||` that need statements, as GLSL IR's passes leave them
-//!   ([`cf::structure`], [`Tx::walk`]).
+//! - cf.rs: control flow (#11251 item E): `if`, `?:`, `&&`, `||`, loops,
+//!   `break`, `continue` and the step of a loop, as GLSL IR's passes
+//!   leave them ([`cf::structure`], [`cf::lower_jumps`], [`Tx::walk`]).
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -323,6 +323,7 @@ pub fn translate<'r, 'a>(
     let looks: &'a [LookUp] = looks.into_slice();
     operators(m, uses, absorbed)?;
     int_bool::int_bool(m, uses, absorbed)?;
+    cf::steps_by_one(m, uses, absorbed)?;
     named_locals(m)?;
     global_init::global_initializers(m)?;
     locals::matrices(m, uses, chain)?;
@@ -339,6 +340,7 @@ pub fn translate<'r, 'a>(
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder, steps, selects)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
+    let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, sat)?;
     /* the constant initializers of the source's locals, last declared
      * first ([`Tx::initializers`]) */
@@ -382,6 +384,7 @@ pub fn translate<'r, 'a>(
             block: start,
             decls: AVec::new(),
             selected: AVec::new(),
+            flags: AVec::new(),
             last_store: InstrId::NONE,
             half: false,
         };
@@ -521,6 +524,8 @@ struct Tx<'m, 's, 'r, 'a> {
     decls: AVec<'a, (u32, BlockId, InstrId)>,
     /// Each select made (cf.rs `Tx::select_if`) and its temporary.
     selected: AVec<'a, (u32, VarId)>,
+    /// The `execute_flag` of each loop the walk is in that has one.
+    flags: AVec<'a, VarId>,
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
     last_store: InstrId,

@@ -1,30 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Control flow (#11251, item E, "M4"): `if`, `?:` and the `&&` and
-//! `||` that need statements, as glsl_to_nir makes them from the GLSL IR
+//! Control flow (#11251, item E, "M4"): `if`, `?:`, the `&&` and `||`
+//! that need statements, loops, `break`, `continue`, and the step of a
+//! loop (`++`, `--`), as glsl_to_nir makes them from the GLSL IR
 //! Mesa's compile-time passes leave (paths under `src/compiler/glsl/` of
-//! Mesa 26.2.1 unless named). Loops are not built yet ([`scope::owns`]).
+//! Mesa 26.2.1 unless named).
 //!
 //! The front end's IR has GLSL's structure: an `if` of a condition
-//! computed before it ([`Node::If`]) and its two branches. Where the IR
-//! has an expression GLSL makes statements of, the translation makes
-//! them: `c ? a : b` is an `if` that assigns `a` or `b` to
-//! `conditional_tmp` (ast_to_hir.cpp:1985-2010), each operand evaluated in
-//! its branch; `a && b` and `a || b` whose right operand needs statements
-//! are an `if` into `and_tmp` or `or_tmp` (:1664-1730) ([`select`]). The
-//! `if` comes where ast_to_hir evaluates the expression, ahead of the
-//! statement that reads it (and of a constructor's assignments,
-//! [`ahead_of_constructors`]).
+//! computed before it ([`Node::If`]), a loop whose body starts with the
+//! test of a `for` or `while` loop as `if (c) {} else break;` and ends
+//! with the step of a `for` loop or the test of a `do`-`while` loop, and
+//! the jumps. GLSL IR has the same: ast_to_hir makes a `for` or `while`
+//! loop `loop { if (!c) break; B }` with the step in the loop's continue
+//! instructions (ast_to_hir.cpp:7340-7425, `condition_to_hir`), a `do B
+//! while (c)` the same with the test in the continue instructions and the
+//! `do_while` flag (:7417-7421); the IR marks a step's and a test's stores
+//! (`Origin::LoopStep`) and the front end copies them before each
+//! `continue`, which GLSL does not ([`continue_len`]). Where the IR has an
+//! expression GLSL makes statements of, the translation makes them:
+//!
+//! - `c ? a : b` is an `if` that assigns `a` or `b` to `conditional_tmp`
+//!   (:1985-2010), each operand evaluated in its branch; `a && b` and
+//!   `a || b` whose right operand needs statements are an `if` into
+//!   `and_tmp` or `or_tmp` (:1664-1730) ([`select`]). The `if` comes where
+//!   ast_to_hir evaluates the expression, ahead of the statement that reads
+//!   it (and of a constructor's assignments, [`ahead_of_constructors`]).
+//! - `i++` as a statement is `i = i + 1` with a scalar constant one
+//!   (:1357-1373, :2035-2072; the post form's copy of the old value is dead
+//!   code GLSL removes); `--` is a subtraction. Read as a value, `++i`
+//!   stores the sum in `assignment_tmp` first and `i++` copies the old
+//!   value to `_post_incdec_tmp` ([`step_value`]).
 //!
 //! What runs on it before glsl_to_nir, in `do_common_optimization`
-//! (glsl_parser_extras.cpp:2597-2606), and is mirrored here
-//! ([`structure`]):
+//! (glsl_parser_extras.cpp:2597-2606), and is mirrored here ([`structure`],
+//! [`lower_jumps`]):
 //!
 //! - `do_if_simplification` (opt_if_simplification.cpp:77-127): an `if`
 //!   with two empty branches is removed with its condition (refused here:
 //!   the IR computed the condition already), one of a constant condition is
-//!   replaced by the branch it takes, and an empty `then` takes the `else`
-//!   under the condition's `logic_not` ([`Cond::Not`]).
+//!   replaced by the branch it takes (`while (true)`'s test), and an empty
+//!   `then` takes the `else` under the condition's `logic_not`
+//!   ([`Cond::Not`]).
 //! - `opt_flatten_nested_if_blocks` (opt_flatten_nested_if_blocks.cpp:
 //!   84-103): `if (a) { if (b) B }`, with nothing else in the outer `then`
 //!   and no `else` on either, is `if (a && b) B` ([`Cond::And`]). The
@@ -35,14 +51,28 @@
 //!   `if`'s branches, and graft into an `if`'s condition only when it is
 //!   the variable's read itself): [`steps`] and [`cond_marks`] give
 //!   glsl_ir.rs's `grafts` and `defer_rhs` the walk with the blocks' edges.
+//! - `do_lower_jumps` (lower_jumps.cpp, run with `pull_out_jumps` and with
+//!   `lower_continue` because panfrost has no `cont_supported`): the code
+//!   after a jump is dead and removed; an `if` whose branches both end in
+//!   the same jump has it once after the `if`, and a branch's jump is moved
+//!   after the `if` when the other branch cannot fall through; a
+//!   `continue` clears the loop's `execute_flag`, set at the head of its
+//!   body, and the code after its `if` is moved into the other branch or
+//!   guarded by `if (execute_flag)` ([`lower_jumps`]).
 //!
 //! Then glsl_to_nir (glsl_to_nir.cpp): `nir_push_if` of the condition
-//! (:801-808).
+//! (:801-808), `nir_push_loop` with the `do_while` flag and the continue
+//! construct (:790-799), which `nir_lower_continue_constructs` (:192)
+//! puts at the end of the body (nir_lower_continue_constructs.c:268-292),
+//! and `break` (:846-866).
 //!
 //! Refused by name: a `return` before the end of `main`
-//! (`nir_lower_returns`' flag), a built-in's call inside a condition's
-//! expression (its `_retval` stays), a `?:` of a constant condition.
+//! (`nir_lower_returns`' flag), a loop whose body ends in a `break` (the
+//! jump flag of `nir_lower_continue_constructs`), a built-in's call inside
+//! a condition's expression (its `_retval` stays), a `?:` of a constant
+//! condition, an increment read as a value in other shapes.
 
+use super::super::{CfKind, JumpKind};
 use super::*;
 use crate::shaderc::online::ir::Prec;
 
@@ -66,6 +96,8 @@ pub(super) enum Cond<'a> {
     Not(&'a Cond<'a>),
     /// `logic_and` of two conditions (`opt_flatten_nested_if_blocks`).
     And(&'a Cond<'a>, &'a Cond<'a>),
+    /// The innermost loop's `execute_flag` (`do_lower_jumps`' guard).
+    Flag,
 }
 
 /// The control flow as GLSL IR has it before glsl_to_nir.
@@ -77,6 +109,19 @@ pub(super) enum L<'a> {
         then_: &'a [L<'a>],
         else_: &'a [L<'a>],
     },
+    /// A loop: its body, its continue instructions (a `for` loop's step,
+    /// a `do`-`while` loop's test), the `do_while` flag, and whether
+    /// `do_lower_jumps` gave it an `execute_flag` ([`lower_jumps`]).
+    Loop {
+        body: &'a [L<'a>],
+        cont: &'a [L<'a>],
+        do_while: bool,
+        flag: bool,
+    },
+    Break,
+    Continue,
+    /// `execute_flag = true` or `false` (lower_jumps.cpp:176-189, :597-603).
+    SetFlag(bool),
     /// The `if` of a `?:`, `&&` or `||` ([`select`]) of the value `v`:
     /// each branch's statements, then its store of the operand into the
     /// temporary; the value is the temporary's read.
@@ -151,26 +196,78 @@ pub(super) fn structure<'a>(m: &Module<'_>, uses: &[u16], arena: &Arena<'a>) -> 
         Some((Node::Return, rest)) => rest,
         _ => nodes,
     };
-    shape_list(m, uses, body, arena, 0)
+    shape_list(m, uses, body, arena, None, 0)
 }
 
+/// The nodes at the end of `nodes` that are a loop's continue
+/// instructions in GLSL IR, which the front end puts at the end of the
+/// body and copies before each `continue` (lower.rs `lower_continue`): a
+/// `for` loop's step, its stores marked `Origin::LoopStep` and the values
+/// they store; a `do`-`while` loop's test, the `if` the front end's
+/// `break_unless` makes and the values and stores of its condition (a
+/// step's, marked so too, or a constructor's). `do_while` is the loop's
+/// flag.
+fn continue_len(m: &Module<'_>, nodes: &[Node], do_while: bool) -> usize {
+    let value = |i: u32| {
+        !matches!(m.def(ValueId(i)), Some(Op::StoreLocal { .. } | Op::StoreOutput { .. } | Op::Discard) | None)
+    };
+    let temp_store = |i: u32| {
+        matches!(m.def(ValueId(i)), Some(&Op::StoreLocal { local, .. })
+            if m.locals.get(local.0 as usize).is_some_and(|d| d.name.is_empty()))
+    };
+    let mut k = 0;
+    if do_while {
+        if !matches!(nodes.last(), Some(Node::If { .. })) {
+            return 0;
+        }
+        k = 1;
+        while k < nodes.len()
+            && matches!(nodes[nodes.len() - 1 - k], Node::Instr(i)
+                if value(i.0) || temp_store(i.0) || m.origin_of(ValueId(i.0)) == Some(Origin::LoopStep))
+        {
+            k += 1;
+        }
+        return k;
+    }
+    let mut step = false;
+    while k < nodes.len() {
+        let Node::Instr(i) = nodes[nodes.len() - 1 - k] else { break };
+        if m.origin_of(ValueId(i.0)) == Some(Origin::LoopStep) {
+            step = true;
+        } else if !value(i.0) {
+            break;
+        }
+        k += 1;
+    }
+    if step {
+        k
+    } else {
+        0
+    }
+}
+
+/// `lp`: the innermost loop's `do_while` flag, None outside a loop.
 fn shape_list<'a>(
     m: &Module<'_>,
     uses: &[u16],
     nodes: &[Node],
     arena: &Arena<'a>,
+    lp: Option<bool>,
     depth: u32,
 ) -> Result<&'a [L<'a>], PassError> {
     if depth > MAX_DEPTH {
         return Err(shape("control flow nested deeper than 64"));
     }
     let mut out = AVec::new();
-    for node in nodes {
+    /* where each node's items start in `out` */
+    let starts = arena.alloc_filled(nodes.len() + 1, 0usize).map_err(oom)?;
+    for (k, node) in nodes.iter().enumerate() {
+        starts[k] = out.len();
         match *node {
             Node::Instr(id) => out.push(arena, L::Instr(id.0)).map_err(oom)?,
             Node::If { cond, then_, else_ } => {
-                let t = shape_list(m, uses, m.nodes_of(then_), arena, depth + 1)?;
-                let e = shape_list(m, uses, m.nodes_of(else_), arena, depth + 1)?;
+                let t = shape_list(m, uses, m.nodes_of(then_), arena, lp, depth + 1)?;
+                let e = shape_list(m, uses, m.nodes_of(else_), arena, lp, depth + 1)?;
                 /* a constant condition: the branch it takes, in place of
                  * the if (opt_if_simplification.cpp:96-113) */
                 if let Some((_, _, b)) = super::int_bool::konst(m, cond.val) {
@@ -207,8 +304,27 @@ fn shape_list<'a>(
                 }
                 out.push(arena, L::If { cond: one(arena, cond)?, then_: t, else_: e }).map_err(oom)?;
             }
-            /* scope::owns refuses a loop */
-            Node::Loop { .. } | Node::Break | Node::Continue => return Err(shape("a loop (not built)")),
+            /* the body and the continue instructions apart, as GLSL IR has
+             * them (ast_to_hir.cpp:7402-7421) */
+            Node::Loop { body, do_while } => {
+                let nodes = m.nodes_of(body);
+                let (b, c) = nodes.split_at(nodes.len() - continue_len(m, nodes, do_while));
+                let body = shape_list(m, uses, b, arena, Some(do_while), depth + 1)?;
+                let cont = shape_list(m, uses, c, arena, Some(do_while), depth + 1)?;
+                out.push(arena, L::Loop { body, cont, do_while, flag: false }).map_err(oom)?;
+            }
+            Node::Break => out.push(arena, L::Break).map_err(oom)?,
+            /* the front end's copy of the continue instructions before it
+             * is not GLSL's: the jump goes to them */
+            Node::Continue => {
+                let Some(do_while) = lp else { return Err(shape("a continue outside a loop")) };
+                let copy = continue_len(m, &nodes[..k], do_while);
+                let keep = starts[k - copy];
+                let mut kept = AVec::new();
+                kept.extend_from_slice(arena, &out.as_slice()[..keep]).map_err(oom)?;
+                out = kept;
+                out.push(arena, L::Continue).map_err(oom)?;
+            }
             Node::Return => return Err(shape("a return before the end of main (nir_lower_returns; not built)")),
         }
     }
@@ -432,7 +548,8 @@ fn statement(m: &Module<'_>, i: u32) -> bool {
 
 /// The walk of `tree` in glsl_to_nir's order with the edges of GLSL's
 /// basic blocks (ir_basic_block.cpp:47-90): before and after each branch
-/// of an `if`. An `if`'s condition is in the block before it.
+/// of an `if` and the body of a loop, and after a jump. An `if`'s
+/// condition is in the block before it.
 pub(super) fn steps<'a>(tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [Step], PassError> {
     let mut out = AVec::new();
     steps_of(tree, &mut out, arena)?;
@@ -450,6 +567,18 @@ fn steps_of<'a>(list: &[L<'_>], out: &mut AVec<'a, Step>, arena: &Arena<'a>) -> 
                 steps_of(else_, out, arena)?;
                 out.push(arena, Step::Edge).map_err(oom)?;
             }
+            /* the body and the continue instructions are blocks of their
+             * own (ir_basic_block.cpp:72-77) */
+            L::Loop { body, cont, .. } => {
+                out.push(arena, Step::Edge).map_err(oom)?;
+                steps_of(body, out, arena)?;
+                out.push(arena, Step::Edge).map_err(oom)?;
+                steps_of(cont, out, arena)?;
+                out.push(arena, Step::Edge).map_err(oom)?;
+            }
+            L::Break | L::Continue => out.push(arena, Step::Edge).map_err(oom)?,
+            /* made by lower_jumps, after the grafting */
+            L::SetFlag(_) => {}
             L::Select { then_, else_, .. } => {
                 out.push(arena, Step::Edge).map_err(oom)?;
                 steps_of(then_, out, arena)?;
@@ -487,7 +616,7 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
     }
     for l in list {
         match *l {
-            L::Instr(_) => {}
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) => {}
             L::If { cond, then_, else_ } => {
                 match *cond {
                     Cond::Ir(s) if s.swizzle[0] == 0 && width(m, s.val) == 1 => {
@@ -500,6 +629,10 @@ fn mark_list(m: &Module<'_>, list: &[L<'_>], marks: &mut [u8], depth: u32) -> Re
                 }
                 mark_list(m, then_, marks, depth + 1)?;
                 mark_list(m, else_, marks, depth + 1)?;
+            }
+            L::Loop { body, cont, .. } => {
+                mark_list(m, body, marks, depth + 1)?;
+                mark_list(m, cont, marks, depth + 1)?;
             }
             L::Select { sel, then_, else_, .. } => {
                 let s = sel.cond;
@@ -532,6 +665,7 @@ fn mark_cond(m: &Module<'_>, c: &Cond<'_>, marks: &mut [u8]) {
             mark_cond(m, x, marks);
             mark_cond(m, y, marks);
         }
+        Cond::Flag => {}
     }
 }
 
@@ -579,13 +713,14 @@ fn cond_roots(c: &Cond<'_>, out: &mut [u32; 8], n: &mut usize) {
             cond_roots(x, out, n);
             cond_roots(y, out, n);
         }
+        Cond::Flag => {}
     }
 }
 
 /// glsl_to_nir evaluates an `if`'s condition at the `if`; the IR can have
 /// made a value of it ahead of a statement GLSL makes first (`while (i++ <
-/// n)` reads the old value of `i` before the step's store, GLSL its copy
-/// after it; a `?:` in the condition). As glsl_ir.rs's
+/// n)`: the old value of `i` is read before the step's store, GLSL reads
+/// its copy after it; a `?:` in the condition). As glsl_ir.rs's
 /// `defer_rhs` does for an assignment: when a value of the condition's
 /// tree (each read by it alone) is made before the last statement or
 /// block edge ahead of the condition, the whole tree is made at the `if`
@@ -617,7 +752,8 @@ fn defer_conds_of(
         let (cond, lists): (Cond<'_>, [&[L<'_>]; 2]) = match *l {
             L::If { cond, then_, else_ } => (*cond, [then_, else_]),
             L::Select { sel, then_, else_, .. } => (Cond::Ir(sel.cond), [then_, else_]),
-            L::Instr(_) => continue,
+            L::Loop { body, cont, .. } => (Cond::Flag, [body, cont]),
+            L::Instr(_) | L::Break | L::Continue | L::SetFlag(_) => continue,
         };
         for x in lists {
             defer_conds_of(m, uses, chain, steps, x, selects, depth + 1)?;
@@ -681,6 +817,228 @@ fn defer_conds_of(
     Ok(())
 }
 
+/// lower_jumps.cpp's `jump_strength` (:64-133), in its order.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
+enum Strength {
+    #[default]
+    None,
+    /// No path falls out but through clearing the execute flag.
+    ClearsFlag,
+    Continue,
+    Break,
+}
+
+/// lower_jumps.cpp's `block_record` (:135-158).
+#[derive(Clone, Copy, Default, Debug)]
+struct Rec {
+    min: Strength,
+    may_clear: bool,
+}
+
+/// `do_lower_jumps` (the module doc) of the body: the lists with what it
+/// removes, moves, lowers and guards.
+pub(super) fn lower_jumps<'a>(tree: &[L<'a>], arena: &Arena<'a>) -> Result<&'a [L<'a>], PassError> {
+    let mut flag = false;
+    Ok(lower_list(tree, arena, &mut flag, 0)?.0)
+}
+
+/// The jump that ends `list`, a `break` or `continue` (`get_jump_strength`,
+/// :287-297).
+fn tail_jump(list: &[L<'_>]) -> Option<Strength> {
+    match list.last() {
+        Some(L::Break) => Some(Strength::Break),
+        Some(L::Continue) => Some(Strength::Continue),
+        _ => None,
+    }
+}
+
+/// `visit_block` (:340-358) of `list`; `flag`: the innermost loop's
+/// execute flag is used (`get_execute_flag`, :176-189).
+fn lower_list<'a>(
+    list: &[L<'a>],
+    arena: &Arena<'a>,
+    flag: &mut bool,
+    depth: u32,
+) -> Result<(&'a [L<'a>], Rec), PassError> {
+    if depth > MAX_DEPTH {
+        return Err(shape("control flow nested deeper than 64"));
+    }
+    let mut out = AVec::new();
+    let mut rec = Rec::default();
+    let mut rest: &[L<'a>] = list;
+    while let Some((&l, tail)) = rest.split_first() {
+        rest = tail;
+        match l {
+            L::Instr(_) | L::Select { .. } | L::SetFlag(_) => out.push(arena, l).map_err(oom)?,
+            /* visit(ir_loop_jump) (:260-279): what follows is dead */
+            L::Break | L::Continue => {
+                out.push(arena, l).map_err(oom)?;
+                rec.min = if matches!(l, L::Break) { Strength::Break } else { Strength::Continue };
+                break;
+            }
+            /* visit(ir_loop) (:742-776), a fresh execute flag; its
+             * continue instructions hold no jump */
+            L::Loop { body, cont, do_while, .. } => {
+                let mut own = false;
+                let (mut b, _) = lower_list(body, arena, &mut own, depth + 1)?;
+                if matches!(b.last(), Some(L::Continue)) {
+                    b = &b[..b.len() - 1];
+                }
+                if own {
+                    /* `execute_flag = true` at the head of the body */
+                    let mut x = AVec::new();
+                    x.push(arena, L::SetFlag(true)).map_err(oom)?;
+                    x.extend_from_slice(arena, b).map_err(oom)?;
+                    b = x.into_slice();
+                }
+                /* nir_lower_continue_constructs (nir_lower_continue_constructs
+                 * .c:250-262) simplifies a loop whose last block ends in a
+                 * jump with a jump flag register, which
+                 * nir_lower_reg_intrinsics_to_ssa leaves as a constant and
+                 * undefs */
+                if matches!(b.last(), Some(L::Break)) && cont.is_empty() {
+                    return Err(shape(
+                        "a loop whose body ends in a break (nir_lower_continue_constructs' jump flag; not built)",
+                    ));
+                }
+                if matches!(b.last(), Some(L::Break)) {
+                    return Err(shape(
+                        "a loop whose body ends in a break before its continue instructions (nir_lower_continue_\
+                         constructs deletes them; not built)",
+                    ));
+                }
+                out.push(arena, L::Loop { body: b, cont, do_while, flag: own }).map_err(oom)?;
+            }
+            L::If { cond, then_, else_ } => {
+                let (t0, r0) = lower_list(then_, arena, flag, depth + 1)?;
+                let (e0, r1) = lower_list(else_, arena, flag, depth + 1)?;
+                let (mut t, mut e) = (t0, e0);
+                let mut b = [r0, r1];
+                let mut after: Option<L<'a>> = None;
+                /* the code after the if, once it is moved or guarded */
+                let mut next: &[L<'a>] = rest;
+                loop {
+                    /* retry (:402) */
+                    let mut j = [tail_jump(t), tail_jump(e)];
+                    loop {
+                        let s = [j[0].map_or(Strength::None, |_| b[0].min), j[1].map_or(Strength::None, |_| b[1].min)];
+                        /* both branches end in the same jump: one after the
+                         * if (:433-460) */
+                        if s[0] == s[1] && matches!(s[0], Strength::Continue | Strength::Break) {
+                            t = &t[..t.len() - 1];
+                            e = &e[..e.len() - 1];
+                            after = Some(if s[0] == Strength::Break { L::Break } else { L::Continue });
+                            j = [None, None];
+                            b[0].min = Strength::None;
+                            b[1].min = Strength::None;
+                            break;
+                        }
+                        /* lower a continue: the execute flag cleared
+                         * (:462-512) */
+                        let low = [j[0] == Some(Strength::Continue), j[1] == Some(Strength::Continue)];
+                        let k = match low {
+                            [true, true] => usize::from(s[1] > s[0]),
+                            [true, false] => 0,
+                            [false, true] => 1,
+                            [false, false] => break,
+                        };
+                        let branch = if k == 0 { &mut t } else { &mut e };
+                        let mut x = AVec::new();
+                        x.extend_from_slice(arena, &branch[..branch.len() - 1]).map_err(oom)?;
+                        x.push(arena, L::SetFlag(false)).map_err(oom)?;
+                        *branch = x.into_slice();
+                        j[k] = None;
+                        b[k].min = Strength::ClearsFlag;
+                        b[k].may_clear = true;
+                        *flag = true;
+                    }
+                    /* move a jump out (:515-540): the other branch does not
+                     * fall out */
+                    if after.is_none() {
+                        if j[0].is_some() && b[1].min >= Strength::Continue {
+                            after = t.last().copied();
+                            t = &t[..t.len() - 1];
+                            b[0].min = Strength::None;
+                        } else if j[1].is_some() && b[0].min >= Strength::Continue {
+                            after = e.last().copied();
+                            e = &e[..e.len() - 1];
+                            b[1].min = Strength::None;
+                        }
+                        if let Some(a) = after {
+                            let mut x = AVec::new();
+                            x.push(arena, a).map_err(oom)?;
+                            x.extend_from_slice(arena, next).map_err(oom)?;
+                            next = x.into_slice();
+                            after = None;
+                        }
+                    } else if let Some(a) = after.take() {
+                        let mut x = AVec::new();
+                        x.push(arena, a).map_err(oom)?;
+                        x.extend_from_slice(arena, next).map_err(oom)?;
+                        next = x.into_slice();
+                    }
+                    rec.min = b[0].min.min(b[1].min);
+                    rec.may_clear = rec.may_clear || b[0].may_clear || b[1].may_clear;
+                    if rec.min != Strength::None {
+                        /* nothing after the if runs (:550-553) */
+                        next = &[];
+                        break;
+                    }
+                    if !rec.may_clear || next.is_empty() {
+                        break;
+                    }
+                    /* the code after the if runs only while the flag is
+                     * set: into the branch that never clears it
+                     * (:562-595), else under `if (execute_flag)`
+                     * (:596-637) */
+                    let into = if b[0].min != Strength::None && !b[1].may_clear {
+                        Some(1)
+                    } else if b[1].min != Strength::None && !b[0].may_clear {
+                        Some(0)
+                    } else {
+                        None
+                    };
+                    match into {
+                        Some(k) => {
+                            let (moved, r) = lower_list(next, arena, flag, depth + 1)?;
+                            let branch = if k == 0 { &mut t } else { &mut e };
+                            let mut x = AVec::new();
+                            x.extend_from_slice(arena, branch).map_err(oom)?;
+                            x.extend_from_slice(arena, moved).map_err(oom)?;
+                            *branch = x.into_slice();
+                            b[k] = r;
+                            next = &[];
+                            continue;
+                        }
+                        None => {
+                            /* the guards already there are unwrapped
+                             * (:604-622) */
+                            let mut x = AVec::new();
+                            for n in next {
+                                match *n {
+                                    L::If { cond: &Cond::Flag, then_, else_: &[] } => {
+                                        x.extend_from_slice(arena, then_).map_err(oom)?
+                                    }
+                                    _ => x.push(arena, *n).map_err(oom)?,
+                                }
+                            }
+                            let guard = L::If { cond: one(arena, Cond::Flag)?, then_: x.into_slice(), else_: &[] };
+                            next = arena.alloc_copy(&[guard]).map_err(oom)?;
+                            break;
+                        }
+                    }
+                }
+                out.push(arena, L::If { cond, then_: t, else_: e }).map_err(oom)?;
+                rest = next;
+                if rec.min != Strength::None {
+                    break;
+                }
+            }
+        }
+    }
+    Ok((out.into_slice(), rec))
+}
+
 /// The `if` conditions are read by the `if` too (`count_uses` counts the
 /// instructions' sources).
 pub(super) fn count_cond_uses(m: &Module<'_>, uses: &mut [u16]) {
@@ -691,6 +1049,80 @@ pub(super) fn count_cond_uses(m: &Module<'_>, uses: &mut [u16]) {
             }
         }
     }
+}
+
+/// How an increment's or decrement's value is read
+/// (`Origin::StepValue`): the post form's copy of the old value, the pre
+/// form's sum.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum StepRead {
+    /// `x++`: the read `v` is the old value, before the step's store
+    /// `store`; GLSL copies it to `_post_incdec_tmp` first
+    /// (ast_to_hir.cpp:2061, `get_lvalue_copy` :1107-1121).
+    Post { store: u32 },
+    /// `++x`: the read `v` follows the step's store `store`; GLSL stores
+    /// the sum in `assignment_tmp`, then the variable from it, and reads
+    /// the temporary (`do_assignment` with `needs_rvalue`, :1081-1096).
+    Pre { store: u32 },
+}
+
+/// The step `v` (an `Origin::StepValue` read of a local) reads the value
+/// of: the step's store of the same local right before it (`++x`), or the
+/// one right after its read of the old value (`x++`). The front end makes
+/// these next to each other (lower.rs `step_value`).
+pub(super) fn step_value(m: &Module<'_>, v: ValueId) -> Option<StepRead> {
+    let Some(&Op::LoadLocal { local, index: None, .. }) = m.def(v) else { return None };
+    let step_store = |k: u32| match m.def(ValueId(k)) {
+        Some(&Op::StoreLocal { local: l, index: None, src, .. }) if l == local => {
+            m.origin_of(src.val) == Some(Origin::IncDec)
+        }
+        _ => false,
+    };
+    if v.0 > 0 && step_store(v.0 - 1) {
+        return Some(StepRead::Pre { store: v.0 - 1 });
+    }
+    /* the old value, then the step's own read, its one, the sum, the store */
+    let n = m.instrs.len() as u32;
+    (v.0 + 1..n.min(v.0 + 6)).find(|&k| step_store(k)).map(|store| StepRead::Post { store })
+}
+
+/// The increments and decrements (`Origin::IncDec`): each must be a
+/// statement, its sum stored back to the local it read; the negation of
+/// the one of a decrement is the subtraction's, not made.
+pub(super) fn steps_by_one(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> Result<(), PassError> {
+    for (i, op) in m.instrs.iter().enumerate() {
+        let v = ValueId(i as u32);
+        if m.origin_of(v) == Some(Origin::StepValue) {
+            if step_value(m, v).is_none() || uses.get(i) != Some(&1) {
+                return Err(shape("an increment or decrement read as a value of a shape not built"));
+            }
+            continue;
+        }
+        if m.origin_of(v) != Some(Origin::IncDec) {
+            continue;
+        }
+        let as_value =
+            shape("an increment or decrement read as a value (GLSL's _post_incdec_tmp or assignment_tmp; not built)");
+        let Op::Alu(AluOp::Fadd | AluOp::Iadd, s) = *op else { return Err(as_value) };
+        let stored = m.instrs.iter().find_map(|o| match *o {
+            Op::StoreLocal { local, index: None, src, .. } if src.val == v => Some(local),
+            _ => None,
+        });
+        let read = match m.def(s[0].val) {
+            Some(&Op::LoadLocal { local, index: None, .. }) => Some(local),
+            _ => None,
+        };
+        if uses.get(i) != Some(&1) || stored.is_none() || stored != read || uses.get(s[0].val.0 as usize) != Some(&1) {
+            return Err(as_value);
+        }
+        if let Some(&Op::Alu(AluOp::Fneg | AluOp::Ineg, _)) = m.def(s[1].val) {
+            if uses.get(s[1].val.0 as usize) != Some(&1) {
+                return Err(shape("a decrement whose negated one is shared"));
+            }
+            absorbed[s[1].val.0 as usize] = true;
+        }
+    }
+    Ok(())
 }
 
 /// The constant `v` is a vector of the source: a reader reads a lane past
@@ -728,8 +1160,18 @@ pub(super) fn vector_constant(m: &Module<'_>, v: ValueId) -> bool {
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
-    /// glsl_to_nir's walk of the control flow ([`structure`]).
+    /// glsl_to_nir's walk of the control flow ([`structure`], [`lower_jumps`]).
     pub(super) fn walk(&mut self, list: &[L<'a>]) -> Result<(), PassError> {
+        /* a loop's `execute_flag = true` heads its body, ahead of the
+         * declarations (lower_jumps.cpp:182-185 pushes it to the head after
+         * ast_to_hir declared them there) */
+        let list = match list.split_first() {
+            Some((&L::SetFlag(true), rest)) => {
+                self.set_flag(true)?;
+                rest
+            }
+            _ => list,
+        };
         /* the list's declarations, at its head (ast_to_hir.cpp:6090-6096) */
         for l in list {
             let &L::Instr(i) = l else { continue };
@@ -744,7 +1186,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         for l in list {
             match *l {
-                L::Instr(i) => self.instr(ValueId(i))?,
+                L::Instr(i) => {
+                    if !self.step_read_statement(i)? {
+                        self.instr(ValueId(i))?;
+                    }
+                }
                 /* visit(ir_if) (glsl_to_nir.cpp:801-808) */
                 L::If { cond, then_, else_ } => {
                     self.conds_deferred(cond)?;
@@ -758,10 +1204,101 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     self.b.pop_if(nif);
                     self.enter();
                 }
+                /* visit(ir_loop) (:790-799): the continue instructions
+                 * follow the body, where nir_lower_continue_constructs puts
+                 * them (nir_lower_continue_constructs.c:280-290) */
+                L::Loop { body, cont, do_while, flag } => {
+                    let lp = self.b.push_loop()?;
+                    if let CfKind::Loop { do_while: d, .. } = &mut self.b.sh.cf_mut(lp).kind {
+                        *d = do_while;
+                    }
+                    self.enter();
+                    if flag {
+                        /* an `ir_var_temporary` bool, no precision */
+                        let var = self.temp("execute_flag", 1, 0)?;
+                        self.b.sh.var_mut(var).ty.base = BaseType::Bool;
+                        self.flags.push(self.arena, var).map_err(oom)?;
+                    }
+                    self.walk(body)?;
+                    self.walk(cont)?;
+                    if flag {
+                        self.flags.pop();
+                    }
+                    self.b.pop_loop(lp);
+                    self.enter();
+                }
+                /* visit(ir_loop_jump) (:846-866) */
+                L::Break => self.b.jump(JumpKind::Break)?,
+                L::Continue => return Err(shape("a continue do_lower_jumps leaves (not built)")),
+                L::SetFlag(b) => self.set_flag(b)?,
                 L::Select { v, sel, then_, else_ } => self.select_if(v, sel, then_, else_)?,
             }
         }
         Ok(())
+    }
+
+    /// `execute_flag = b` (lower_jumps.cpp:176-189, :597-603): GLSL's
+    /// constant, a `const_temp`.
+    fn set_flag(&mut self, b: bool) -> Result<(), PassError> {
+        let Some(&var) = self.flags.as_slice().last() else { return Err(shape("an execute flag outside a loop")) };
+        let deref = self.lhs(var)?;
+        let k = self.const_temp(BaseType::Bool, &[u64::from(b)])?;
+        let d = self.b.deref_var(k)?;
+        let value = self.load_deref(d, 1)?;
+        self.store_deref(deref, value, 1, 1)?;
+        self.end_statement()
+    }
+
+    /// The statements GLSL makes for an increment read as a value
+    /// ([`step_value`]) at the IR's instruction `i`: before the post form's
+    /// read of the old value, its copy to `_post_incdec_tmp`; in place of
+    /// the store of the pre form's sum, `assignment_tmp = sum; x =
+    /// assignment_tmp`. True when the instruction is made here. The read
+    /// itself is then the temporary's ([`Tx::select_read`]).
+    fn step_read_statement(&mut self, i: u32) -> Result<bool, PassError> {
+        let m = self.m;
+        let v = ValueId(i);
+        /* a temporary's precision as lower_precision gives it
+         * (lower_precision.cpp:585-605): highp but for a lowerable float */
+        let precision = |x: ValueId| if m.prec_of(x) == Prec::Medium { 2 } else { 1 };
+        if m.origin_of(v) == Some(Origin::StepValue) {
+            let Some(StepRead::Post { .. }) = step_value(m, v) else { return Ok(false) };
+            let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return Ok(false) };
+            let var = self.local_var(local.0 as usize)?;
+            let comps = self.b.sh.var(var).ty.vec;
+            let base = self.b.sh.var(var).ty.base;
+            let p = if base == BaseType::Float { precision(v) } else { 1 };
+            let tmp = self.temp("_post_incdec_tmp", comps, p)?;
+            self.b.sh.var_mut(tmp).ty.base = base;
+            let deref = self.lhs(tmp)?;
+            let d = self.b.deref_var(var)?;
+            let x = self.load_deref(d, comps)?;
+            self.store_deref(deref, x, comps, (1 << comps) - 1)?;
+            self.end_statement()?;
+            self.selected.push(self.arena, (i, tmp)).map_err(oom)?;
+            return Ok(false);
+        }
+        /* the store of a pre form's sum: the read follows it */
+        if !matches!(step_value(m, ValueId(i + 1)), Some(StepRead::Pre { store }) if store == i)
+            || m.origin_of(ValueId(i + 1)) != Some(Origin::StepValue)
+        {
+            return Ok(false);
+        }
+        let Some(&Op::StoreLocal { local, src, .. }) = m.def(v) else { return Ok(false) };
+        let var = self.local_var(local.0 as usize)?;
+        let comps = self.b.sh.var(var).ty.vec;
+        let base = self.b.sh.var(var).ty.base;
+        let p = if base == BaseType::Float { precision(src.val) } else { 1 };
+        let tmp = self.temp("assignment_tmp", comps, p)?;
+        self.b.sh.var_mut(tmp).ty.base = base;
+        self.store(tmp, comps, src, (1 << comps) - 1, false)?;
+        let deref = self.lhs(var)?;
+        let d = self.b.deref_var(tmp)?;
+        let x = self.load_deref(d, comps)?;
+        self.store_deref(deref, x, comps, (1 << comps) - 1)?;
+        self.end_statement()?;
+        self.selected.push(self.arena, (i + 1, tmp)).map_err(oom)?;
+        Ok(true)
     }
 
     /// The values of an `if`'s condition made at the `if` ([`defer_conds`]).
@@ -892,6 +1429,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let b = self.cond(y)?;
                 self.logic(NirOp::Iand, &[AluSrc::from(a), AluSrc::from(b)])
             }
+            Cond::Flag => {
+                let Some(&var) = self.flags.as_slice().last() else {
+                    return Err(shape("an execute flag outside a loop"));
+                };
+                let d = self.b.deref_var(var)?;
+                self.load_deref(d, 1)
+            }
         }
     }
 
@@ -900,5 +1444,38 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let out = self.b.alu_comps(op, 1, srcs);
         self.b.fp_math_ctrl = fp::FAST_MATH;
         Ok(out?)
+    }
+
+    /// `i++`, `--i` and the like as a statement ([`steps_by_one`]): GLSL's
+    /// `i + 1` or `i - 1` of a scalar constant one, read after the
+    /// variable (ast_to_hir.cpp:1357-1373, :2035-2072), broadcast to the
+    /// variable's lanes.
+    pub(super) fn step_by_one(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
+        let m = self.m;
+        let (k, sub) = match m.def(s[1].val) {
+            Some(&Op::Alu(AluOp::Fneg | AluOp::Ineg, x)) => (x[0], true),
+            _ => (s[1], false),
+        };
+        let one = match super::int_bool::konst(m, k.val) {
+            Some((_, _, b)) if b[0] == u64::from(1.0f32.to_bits()) && a == AluOp::Fadd => k,
+            Some((_, _, b)) if b[0] == 1 && a == AluOp::Iadd => k,
+            _ => return Err(shape("an increment or decrement of no constant one")),
+        };
+        let op = match (a, sub) {
+            (AluOp::Fadd, false) => NirOp::Fadd,
+            (AluOp::Fadd, true) => NirOp::Fsub,
+            (_, false) => NirOp::Iadd,
+            (_, true) => NirOp::Isub,
+        };
+        let comps = width(m, v);
+        let mark = self.mark(self.b.cursor);
+        let x = self.src(s[0], comps)?;
+        let y = self.src(Src { val: one.val, swizzle: [one.swizzle[0]; 4] }, comps)?;
+        self.b.fp_math_ctrl = 0;
+        let out = self.b.alu_comps(op, comps, &[x, y]);
+        self.b.fp_math_ctrl = fp::FAST_MATH;
+        let out = out?;
+        self.first[v.0 as usize] = self.made_since(mark);
+        Ok(out)
     }
 }
