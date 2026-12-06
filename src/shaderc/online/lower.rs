@@ -2469,9 +2469,12 @@ impl<'a> Lower<'_, 'a> {
             Stmt::DoWhile { body, cond } => {
                 let mut items: AVec<Node> = AVec::new();
                 self.fold_depth += 1;
-                let r = self
-                    .loop_body(body, None, Some(cond), &mut items)
-                    .and_then(|_| self.break_unless(Cond::Expr(cond), &mut items));
+                let r = self.loop_body(body, None, Some(cond), &mut items).and_then(|_| {
+                    let first = self.instrs.len();
+                    self.break_unless(Cond::Expr(cond), &mut items)?;
+                    self.mark_step(first);
+                    Ok(())
+                });
                 self.fold_depth -= 1;
                 r?;
                 let lb = self.commit(items)?;
@@ -2532,13 +2535,27 @@ impl<'a> Lower<'_, 'a> {
          * sema bug, and the step is simply absent. */
         let (step, test) = self.loop_steps.as_slice().last().copied().unwrap_or((None, None));
         if let Some(step) = step {
+            let first = self.instrs.len();
             self.expr_statement(step, out)?;
+            self.mark_step(first);
         }
         if let Some(test) = test {
+            let first = self.instrs.len();
             self.break_unless(Cond::Expr(test), out)?;
+            self.mark_step(first);
         }
         out.push(self.a, Node::Continue)?;
         Ok(())
+    }
+
+    /// The stores made since instruction `first` are a `for` loop's step
+    /// or a `do`-`while` loop's test ([`ir::Origin::LoopStep`]).
+    fn mark_step(&mut self, first: usize) {
+        for i in first..self.instrs.len() {
+            if matches!(self.instrs.as_slice()[i], Op::StoreLocal { .. } | Op::StoreOutput { .. }) {
+                self.set_origin(ValueId(i as u32), ir::Origin::LoopStep);
+            }
+        }
     }
 
     /// A fresh one-lane bool local, for a flag the lowering keeps.
@@ -2775,7 +2792,9 @@ impl<'a> Lower<'_, 'a> {
              * jumps to it, not past it -- loop_body puts a copy at every
              * `continue`, which is the only reason it needs to know. */
             if let Some(step) = step {
+                let first = self.instrs.len();
                 self.expr_statement(step, &mut items)?;
+                self.mark_step(first);
             }
             Ok(())
         })();
@@ -5682,11 +5701,14 @@ impl<'a> Lower<'_, 'a> {
         }
         if matches!(op, UnOp::PostInc | UnOp::PostDec) {
             let before = self.value(target, want, out)?;
+            self.set_origin(before.val, ir::Origin::StepValue);
             self.step_by_one(op, target, out)?;
             return Ok(before);
         }
         self.step_by_one(op, target, out)?;
-        self.value(target, want, out)
+        let v = self.value(target, want, out)?;
+        self.set_origin(v.val, ir::Origin::StepValue);
+        Ok(v)
     }
 
     /// Step what `r` resolves to by one: (the value before, the value after).
@@ -17330,10 +17352,15 @@ mod origin_tests {
             let l = with_origins(&mut buf, &src, Stage::Vertex);
             let m = &l.module;
             let got = marked(m);
-            assert_eq!(got.len(), adds, "{body}: {got:?}");
-            for (v, o) in got {
+            /* a step read as a value marks its read (`StepValue`) */
+            let steps: Vec<_> = got.iter().filter(|(_, o)| *o != ir::Origin::StepValue).collect();
+            assert_eq!(steps.len(), adds, "{body}: {got:?}");
+            for &(v, o) in steps {
                 assert_eq!(o, ir::Origin::IncDec, "{body}");
                 assert!(matches!(m.instrs[v as usize], Op::Alu(ir::AluOp::Fadd, _)), "{body}");
+            }
+            for &(v, o) in got.iter().filter(|(_, o)| *o == ir::Origin::StepValue) {
+                assert!(matches!(m.instrs[v as usize], Op::LoadLocal { .. }), "{body}: {o:?}");
             }
         }
     }

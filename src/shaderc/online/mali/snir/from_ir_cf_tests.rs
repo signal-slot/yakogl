@@ -15,7 +15,7 @@ use std::format;
 use std::string::String;
 
 use super::from_ir_tests::{hand_partner, nir_text, normalise, Case};
-use crate::shaderc::SHC_STAGE_FRAGMENT;
+use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 const CASES: &[Case] = &[
     /* an if and an else: an assignment in each branch, the else's through a swizzle; the read after the if in the block that follows */
@@ -207,6 +207,228 @@ impl main {
                 @store_deref (%67, %69) (wrmask=xyzw, access=none)
                 // succs: b13
     block b13:
+}
+",
+    },
+    /* a for loop with a break (its test `if (!c) break`, its step `i++` an `iadd` of a scalar one), a do-while of `++j < n` (assignment_tmp) and a while of `k++ < n` (_post_incdec_tmp); the locals' initializers where glsl_to_nir declares them */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "precision highp float; precision highp int; attribute vec4 a; uniform int n; uniform float u; void main(){ vec4 c = a; for (int i = 0; i < n; i++) { c = c * u; if (c.x > 2.0) break; } int j = 0; do { c.y += 1.0; } while (++j < n); int k = 0; while (k++ < n) { c.z -= 1.0; } gl_Position = c; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp int k
+    decl_var  INTERP_MODE_NONE none highp int j
+    decl_var  INTERP_MODE_NONE none highp int i
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#0
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none float const_temp#1
+    decl_var  INTERP_MODE_NONE none int const_temp#2
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#3
+    decl_var  INTERP_MODE_NONE none int const_temp#4
+    decl_var  INTERP_MODE_NONE none float const_temp#5
+    decl_var  INTERP_MODE_NONE none highp int assignment_tmp#6
+    decl_var  INTERP_MODE_NONE none int const_temp#7
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#8
+    decl_var  INTERP_MODE_NONE none int const_temp#9
+    decl_var  INTERP_MODE_NONE none highp int _post_incdec_tmp
+    decl_var  INTERP_MODE_NONE none int const_temp#10
+    decl_var  INTERP_MODE_NONE none float const_temp#11
+    block b0:    // preds:
+    32      %0 = deref_var &k (function_temp highp int)
+    32      %1 = load_const (0x00000000)
+                 @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32      %2 = deref_var &j (function_temp highp int)
+    32      %3 = load_const (0x00000000)
+                 @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32      %4 = deref_var &i (function_temp highp int)
+    32      %5 = load_const (0x00000000)
+                 @store_deref (%4, %5 (0x0)) (wrmask=x, access=none)
+    32      %6 = deref_var &const_temp (function_temp int)
+    32      %7 = load_const (0x00000000)
+                 @store_deref (%6, %7 (0x0)) (wrmask=x, access=none)
+    32      %8 = deref_var &const_temp#1 (function_temp float)
+    32      %9 = load_const (0x40000000 = 2.000000)
+                 @store_deref (%8, %9 (2.000000)) (wrmask=x, access=none)
+    32     %10 = deref_var &const_temp#2 (function_temp int)
+    32     %11 = load_const (0x00000001)
+                 @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32     %12 = deref_var &const_temp#4 (function_temp int)
+    32     %13 = load_const (0x00000000)
+                 @store_deref (%12, %13 (0x0)) (wrmask=x, access=none)
+    32     %14 = deref_var &const_temp#5 (function_temp float)
+    32     %15 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%14, %15 (1.000000)) (wrmask=x, access=none)
+    32     %16 = deref_var &const_temp#7 (function_temp int)
+    32     %17 = load_const (0x00000001)
+                 @store_deref (%16, %17 (0x1)) (wrmask=x, access=none)
+    32     %18 = deref_var &const_temp#9 (function_temp int)
+    32     %19 = load_const (0x00000000)
+                 @store_deref (%18, %19 (0x0)) (wrmask=x, access=none)
+    32     %20 = deref_var &const_temp#10 (function_temp int)
+    32     %21 = load_const (0x00000001)
+                 @store_deref (%20, %21 (0x1)) (wrmask=x, access=none)
+    32     %22 = deref_var &const_temp#11 (function_temp float)
+    32     %23 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%22, %23 (1.000000)) (wrmask=x, access=none)
+    32     %24 = deref_var &c (function_temp highp vec4)
+    32     %25 = deref_var &a (shader_in highp vec4)
+    32x4   %26 = @load_deref (%25) (access=none)
+                 @store_deref (%24, %26) (wrmask=xyzw, access=none)
+    32     %27 = deref_var &i (function_temp highp int)
+    32     %28 = deref_var &const_temp (function_temp int)
+    32     %29 = @load_deref (%28) (access=none)
+                 @store_deref (%27, %29) (wrmask=x, access=none)
+                 // succs: b1
+    loop {
+        block b1:    // preds: b0 b7
+        32     %30 = deref_var &i (function_temp highp int)
+        32     %31 = @load_deref (%30) (access=none)
+        32     %32 = deref_var &n (uniform highp int)
+        32     %33 = @load_deref (%32) (access=none)
+        1      %34 = ilt %31, %33
+        1      %35 = inot %34
+                     // succs: b2 b3
+        if %35 {
+            block b2:// preds: b1
+            break
+            // succs: b8
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:    // preds: b3
+        32     %36 = deref_var &c (function_temp highp vec4)
+        32     %37 = deref_var &c (function_temp highp vec4)
+        32x4   %38 = @load_deref (%37) (access=none)
+        32     %39 = deref_var &u (uniform highp float)
+        32     %40 = @load_deref (%39) (access=none)
+        32x4   %41 = fmul %38, %40.xxxx
+                     @store_deref (%36, %41) (wrmask=xyzw, access=none)
+        32     %42 = deref_var &const_temp#1 (function_temp float)
+        32     %43 = @load_deref (%42) (access=none)
+        32     %44 = deref_var &c (function_temp highp vec4)
+        32x4   %45 = @load_deref (%44) (access=none)
+        32     %46 = mov %45.x
+        1      %47 = flt %43, %46 // preserve:inf
+                     // succs: b5 b6
+        if %47 {
+            block b5:// preds: b4
+            break
+            // succs: b8
+        } else {
+            block b6:  // preds: b4, succs: b7
+        }
+        block b7:    // preds: b6
+        32     %48 = deref_var &i (function_temp highp int)
+        32     %49 = deref_var &i (function_temp highp int)
+        32     %50 = @load_deref (%49) (access=none)
+        32     %51 = deref_var &const_temp#2 (function_temp int)
+        32     %52 = @load_deref (%51) (access=none)
+        32     %53 = iadd %50, %52
+                     @store_deref (%48, %53) (wrmask=x, access=none)
+                     // succs: b1
+    }
+    block b8:    // preds: b2 b5
+    32     %54 = deref_var &j (function_temp highp int)
+    32     %55 = deref_var &const_temp#4 (function_temp int)
+    32     %56 = @load_deref (%55) (access=none)
+                 @store_deref (%54, %56) (wrmask=x, access=none)
+                 // succs: b9
+    loop {
+        block b9:    // preds: b8 b12
+        32     %57 = deref_var &c (function_temp highp vec4)
+        32     %58 = deref_var &c (function_temp highp vec4)
+        32x4   %59 = @load_deref (%58) (access=none)
+        32     %60 = mov %59.y
+        32     %61 = deref_var &const_temp#5 (function_temp float)
+        32     %62 = @load_deref (%61) (access=none)
+        32     %63 = fadd %60, %62
+        32x4   %64 = mov %63.xxxx
+        32     %65 = mov %64.y
+        32x4   %66 = mov %65.xxxx
+                     @store_deref (%57, %66) (wrmask=y, access=none)
+        32     %67 = deref_var &assignment_tmp#6 (function_temp highp int)
+        32     %68 = deref_var &j (function_temp highp int)
+        32     %69 = @load_deref (%68) (access=none)
+        32     %70 = deref_var &const_temp#7 (function_temp int)
+        32     %71 = @load_deref (%70) (access=none)
+        32     %72 = iadd %69, %71
+                     @store_deref (%67, %72) (wrmask=x, access=none)
+        32     %73 = deref_var &j (function_temp highp int)
+        32     %74 = deref_var &assignment_tmp#6 (function_temp highp int)
+        32     %75 = @load_deref (%74) (access=none)
+                     @store_deref (%73, %75) (wrmask=x, access=none)
+        32     %76 = deref_var &assignment_tmp#6 (function_temp highp int)
+        32     %77 = @load_deref (%76) (access=none)
+        32     %78 = deref_var &n (uniform highp int)
+        32     %79 = @load_deref (%78) (access=none)
+        1      %80 = ilt %77, %79
+        1      %81 = inot %80
+                     // succs: b10 b11
+        if %81 {
+            block b10:// preds: b9
+            break
+            // succs: b13
+        } else {
+            block b11:  // preds: b9, succs: b12
+        }
+        block b12:  // preds: b11, succs: b9
+    }
+    block b13:   // preds: b10
+    32     %82 = deref_var &k (function_temp highp int)
+    32     %83 = deref_var &const_temp#9 (function_temp int)
+    32     %84 = @load_deref (%83) (access=none)
+                 @store_deref (%82, %84) (wrmask=x, access=none)
+                 // succs: b14
+    loop {
+        block b14:   // preds: b13 b17
+        32     %85 = deref_var &_post_incdec_tmp (function_temp highp int)
+        32     %86 = deref_var &k (function_temp highp int)
+        32     %87 = @load_deref (%86) (access=none)
+                     @store_deref (%85, %87) (wrmask=x, access=none)
+        32     %88 = deref_var &k (function_temp highp int)
+        32     %89 = deref_var &k (function_temp highp int)
+        32     %90 = @load_deref (%89) (access=none)
+        32     %91 = deref_var &const_temp#10 (function_temp int)
+        32     %92 = @load_deref (%91) (access=none)
+        32     %93 = iadd %90, %92
+                     @store_deref (%88, %93) (wrmask=x, access=none)
+        32     %94 = deref_var &_post_incdec_tmp (function_temp highp int)
+        32     %95 = @load_deref (%94) (access=none)
+        32     %96 = deref_var &n (uniform highp int)
+        32     %97 = @load_deref (%96) (access=none)
+        1      %98 = ilt %95, %97
+        1      %99 = inot %98
+                     // succs: b15 b16
+        if %99 {
+            block b15:// preds: b14
+            break
+            // succs: b18
+        } else {
+            block b16:  // preds: b14, succs: b17
+        }
+        block b17:   // preds: b16
+        32    %100 = deref_var &c (function_temp highp vec4)
+        32    %101 = deref_var &c (function_temp highp vec4)
+        32x4  %102 = @load_deref (%101) (access=none)
+        32    %103 = mov %102.z
+        32    %104 = deref_var &const_temp#11 (function_temp float)
+        32    %105 = @load_deref (%104) (access=none)
+        32    %106 = fsub %103, %105
+        32x4  %107 = mov %106.xxxx
+        32    %108 = mov %107.z
+        32x4  %109 = mov %108.xxxx
+                     @store_deref (%100, %109) (wrmask=z, access=none)
+                     // succs: b14
+    }
+    block b18:   // preds: b15
+    32    %110 = deref_var &gl_Position (shader_out highp vec4)
+    32    %111 = deref_var &c (function_temp highp vec4)
+    32x4  %112 = @load_deref (%111) (access=none)
+                 @store_deref (%110, %112) (wrmask=xyzw, access=none)
+                 // succs: b19
+    block b19:
 }
 ",
     },
@@ -420,6 +642,288 @@ impl main {
 }
 ",
     },
+    /* continue: do_lower_jumps' execute flag (set at the head of the body, cleared at the continue, the code after the if moved into the branch that does not clear it), the step of a for loop and the test of a do-while kept apart as the loop's continue instructions; a ?: argument of a constructor, its if ahead of the constructor's stores */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; precision highp int; uniform int n; uniform float u; varying vec4 v; void main(){ vec4 c = v; for (int i = 0; i < n; i++) { if (c.x > u) continue; c.y += 1.0; } int j = 0; do { if (j == 2) { c.z += 1.0; continue; } c.w -= 1.0; } while (++j < n); gl_FragColor = vec4(c.xy, c.z > 0.5 ? 1.0 : 0.0, c.w); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp int j
+    decl_var  INTERP_MODE_NONE none highp int i
+    decl_var  INTERP_MODE_NONE none highp vec4 c
+    decl_var  INTERP_MODE_NONE none highp vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#0
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none bool execute_flag
+    decl_var  INTERP_MODE_NONE none bool const_temp#1
+    decl_var  INTERP_MODE_NONE none bool const_temp#2
+    decl_var  INTERP_MODE_NONE none float const_temp#3
+    decl_var  INTERP_MODE_NONE none int const_temp#4
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#5
+    decl_var  INTERP_MODE_NONE none int const_temp#6
+    decl_var  INTERP_MODE_NONE none bool execute_flag#7
+    decl_var  INTERP_MODE_NONE none bool const_temp#8
+    decl_var  INTERP_MODE_NONE none int const_temp#9
+    decl_var  INTERP_MODE_NONE none float const_temp#10
+    decl_var  INTERP_MODE_NONE none bool const_temp#11
+    decl_var  INTERP_MODE_NONE none float const_temp#12
+    decl_var  INTERP_MODE_NONE none highp int assignment_tmp#13
+    decl_var  INTERP_MODE_NONE none int const_temp#14
+    decl_var  INTERP_MODE_NONE none float conditional_tmp
+    decl_var  INTERP_MODE_NONE none float const_temp#15
+    decl_var  INTERP_MODE_NONE none float const_temp#16
+    decl_var  INTERP_MODE_NONE none float const_temp#17
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    block b0:    // preds:
+    32      %0 = deref_var &j (function_temp highp int)
+    32      %1 = load_const (0x00000000)
+                 @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32      %2 = deref_var &i (function_temp highp int)
+    32      %3 = load_const (0x00000000)
+                 @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32      %4 = deref_var &const_temp (function_temp int)
+    32      %5 = load_const (0x00000000)
+                 @store_deref (%4, %5 (0x0)) (wrmask=x, access=none)
+    32      %6 = deref_var &const_temp#1 (function_temp bool)
+    1       %7 = load_const (true)
+                 @store_deref (%6, %7 (true)) (wrmask=x, access=none)
+    32      %8 = deref_var &const_temp#2 (function_temp bool)
+    1       %9 = load_const (false)
+                 @store_deref (%8, %9 (false)) (wrmask=x, access=none)
+    32     %10 = deref_var &const_temp#3 (function_temp float)
+    32     %11 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%10, %11 (1.000000)) (wrmask=x, access=none)
+    32     %12 = deref_var &const_temp#4 (function_temp int)
+    32     %13 = load_const (0x00000001)
+                 @store_deref (%12, %13 (0x1)) (wrmask=x, access=none)
+    32     %14 = deref_var &const_temp#6 (function_temp int)
+    32     %15 = load_const (0x00000000)
+                 @store_deref (%14, %15 (0x0)) (wrmask=x, access=none)
+    32     %16 = deref_var &const_temp#8 (function_temp bool)
+    1      %17 = load_const (true)
+                 @store_deref (%16, %17 (true)) (wrmask=x, access=none)
+    32     %18 = deref_var &const_temp#9 (function_temp int)
+    32     %19 = load_const (0x00000002)
+                 @store_deref (%18, %19 (0x2)) (wrmask=x, access=none)
+    32     %20 = deref_var &const_temp#10 (function_temp float)
+    32     %21 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%20, %21 (1.000000)) (wrmask=x, access=none)
+    32     %22 = deref_var &const_temp#11 (function_temp bool)
+    1      %23 = load_const (false)
+                 @store_deref (%22, %23 (false)) (wrmask=x, access=none)
+    32     %24 = deref_var &const_temp#12 (function_temp float)
+    32     %25 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%24, %25 (1.000000)) (wrmask=x, access=none)
+    32     %26 = deref_var &const_temp#14 (function_temp int)
+    32     %27 = load_const (0x00000001)
+                 @store_deref (%26, %27 (0x1)) (wrmask=x, access=none)
+    32     %28 = deref_var &const_temp#15 (function_temp float)
+    32     %29 = load_const (0x3f000000 = 0.500000)
+                 @store_deref (%28, %29 (0.500000)) (wrmask=x, access=none)
+    32     %30 = deref_var &const_temp#16 (function_temp float)
+    32     %31 = load_const (0x3f800000 = 1.000000)
+                 @store_deref (%30, %31 (1.000000)) (wrmask=x, access=none)
+    32     %32 = deref_var &const_temp#17 (function_temp float)
+    32     %33 = load_const (0x00000000 = 0.000000)
+                 @store_deref (%32, %33 (0.000000)) (wrmask=x, access=none)
+    32     %34 = deref_var &c (function_temp highp vec4)
+    32     %35 = deref_var &v (shader_in highp vec4)
+    32x4   %36 = @load_deref (%35) (access=none)
+                 @store_deref (%34, %36) (wrmask=xyzw, access=none)
+    32     %37 = deref_var &i (function_temp highp int)
+    32     %38 = deref_var &const_temp (function_temp int)
+    32     %39 = @load_deref (%38) (access=none)
+                 @store_deref (%37, %39) (wrmask=x, access=none)
+                 // succs: b1
+    loop {
+        block b1:    // preds: b0 b7
+        32     %40 = deref_var &execute_flag (function_temp bool)
+        32     %41 = deref_var &const_temp#1 (function_temp bool)
+        1      %42 = @load_deref (%41) (access=none)
+                     @store_deref (%40, %42) (wrmask=x, access=none)
+        32     %43 = deref_var &i (function_temp highp int)
+        32     %44 = @load_deref (%43) (access=none)
+        32     %45 = deref_var &n (uniform highp int)
+        32     %46 = @load_deref (%45) (access=none)
+        1      %47 = ilt %44, %46
+        1      %48 = inot %47
+                     // succs: b2 b3
+        if %48 {
+            block b2:// preds: b1
+            break
+            // succs: b8
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:    // preds: b3
+        32     %49 = deref_var &u (uniform highp float)
+        32     %50 = @load_deref (%49) (access=none)
+        32     %51 = deref_var &c (function_temp highp vec4)
+        32x4   %52 = @load_deref (%51) (access=none)
+        32     %53 = mov %52.x
+        1      %54 = flt %50, %53 // preserve:inf
+                     // succs: b5 b6
+        if %54 {
+            block b5:    // preds: b4
+            32     %55 = deref_var &execute_flag (function_temp bool)
+            32     %56 = deref_var &const_temp#2 (function_temp bool)
+            1      %57 = @load_deref (%56) (access=none)
+                         @store_deref (%55, %57) (wrmask=x, access=none)
+                         // succs: b7
+        } else {
+            block b6:    // preds: b4
+            32     %58 = deref_var &c (function_temp highp vec4)
+            32     %59 = deref_var &c (function_temp highp vec4)
+            32x4   %60 = @load_deref (%59) (access=none)
+            32     %61 = mov %60.y
+            32     %62 = deref_var &const_temp#3 (function_temp float)
+            32     %63 = @load_deref (%62) (access=none)
+            32     %64 = fadd %61, %63
+            32x4   %65 = mov %64.xxxx
+            32     %66 = mov %65.y
+            32x4   %67 = mov %66.xxxx
+                         @store_deref (%58, %67) (wrmask=y, access=none)
+                         // succs: b7
+        }
+        block b7:    // preds: b5 b6
+        32     %68 = deref_var &i (function_temp highp int)
+        32     %69 = deref_var &i (function_temp highp int)
+        32     %70 = @load_deref (%69) (access=none)
+        32     %71 = deref_var &const_temp#4 (function_temp int)
+        32     %72 = @load_deref (%71) (access=none)
+        32     %73 = iadd %70, %72
+                     @store_deref (%68, %73) (wrmask=x, access=none)
+                     // succs: b1
+    }
+    block b8:    // preds: b2
+    32     %74 = deref_var &j (function_temp highp int)
+    32     %75 = deref_var &const_temp#6 (function_temp int)
+    32     %76 = @load_deref (%75) (access=none)
+                 @store_deref (%74, %76) (wrmask=x, access=none)
+                 // succs: b9
+    loop {
+        block b9:    // preds: b8 b15
+        32     %77 = deref_var &execute_flag#7 (function_temp bool)
+        32     %78 = deref_var &const_temp#8 (function_temp bool)
+        1      %79 = @load_deref (%78) (access=none)
+                     @store_deref (%77, %79) (wrmask=x, access=none)
+        32     %80 = deref_var &j (function_temp highp int)
+        32     %81 = @load_deref (%80) (access=none)
+        32     %82 = deref_var &const_temp#9 (function_temp int)
+        32     %83 = @load_deref (%82) (access=none)
+        1      %84 = ieq %81, %83
+                     // succs: b10 b11
+        if %84 {
+            block b10:   // preds: b9
+            32     %85 = deref_var &c (function_temp highp vec4)
+            32     %86 = deref_var &c (function_temp highp vec4)
+            32x4   %87 = @load_deref (%86) (access=none)
+            32     %88 = mov %87.z
+            32     %89 = deref_var &const_temp#10 (function_temp float)
+            32     %90 = @load_deref (%89) (access=none)
+            32     %91 = fadd %88, %90
+            32x4   %92 = mov %91.xxxx
+            32     %93 = mov %92.z
+            32x4   %94 = mov %93.xxxx
+                         @store_deref (%85, %94) (wrmask=z, access=none)
+            32     %95 = deref_var &execute_flag#7 (function_temp bool)
+            32     %96 = deref_var &const_temp#11 (function_temp bool)
+            1      %97 = @load_deref (%96) (access=none)
+                         @store_deref (%95, %97) (wrmask=x, access=none)
+                         // succs: b12
+        } else {
+            block b11:   // preds: b9
+            32     %98 = deref_var &c (function_temp highp vec4)
+            32     %99 = deref_var &c (function_temp highp vec4)
+            32x4  %100 = @load_deref (%99) (access=none)
+            32    %101 = mov %100.w
+            32    %102 = deref_var &const_temp#12 (function_temp float)
+            32    %103 = @load_deref (%102) (access=none)
+            32    %104 = fsub %101, %103
+            32x4  %105 = mov %104.xxxx
+            32    %106 = mov %105.w
+            32x4  %107 = mov %106.xxxx
+                         @store_deref (%98, %107) (wrmask=w, access=none)
+                         // succs: b12
+        }
+        block b12:   // preds: b10 b11
+        32    %108 = deref_var &assignment_tmp#13 (function_temp highp int)
+        32    %109 = deref_var &j (function_temp highp int)
+        32    %110 = @load_deref (%109) (access=none)
+        32    %111 = deref_var &const_temp#14 (function_temp int)
+        32    %112 = @load_deref (%111) (access=none)
+        32    %113 = iadd %110, %112
+                     @store_deref (%108, %113) (wrmask=x, access=none)
+        32    %114 = deref_var &j (function_temp highp int)
+        32    %115 = deref_var &assignment_tmp#13 (function_temp highp int)
+        32    %116 = @load_deref (%115) (access=none)
+                     @store_deref (%114, %116) (wrmask=x, access=none)
+        32    %117 = deref_var &assignment_tmp#13 (function_temp highp int)
+        32    %118 = @load_deref (%117) (access=none)
+        32    %119 = deref_var &n (uniform highp int)
+        32    %120 = @load_deref (%119) (access=none)
+        1     %121 = ilt %118, %120
+        1     %122 = inot %121
+                     // succs: b13 b14
+        if %122 {
+            block b13:// preds: b12
+            break
+            // succs: b16
+        } else {
+            block b14:  // preds: b12, succs: b15
+        }
+        block b15:  // preds: b14, succs: b9
+    }
+    block b16:   // preds: b13
+    32    %123 = deref_var &const_temp#15 (function_temp float)
+    32    %124 = @load_deref (%123) (access=none)
+    32    %125 = deref_var &c (function_temp highp vec4)
+    32x4  %126 = @load_deref (%125) (access=none)
+    32    %127 = mov %126.z
+    1     %128 = flt %124, %127 // preserve:inf
+                 // succs: b17 b18
+    if %128 {
+        block b17:   // preds: b16
+        32    %129 = deref_var &conditional_tmp (function_temp float)
+        32    %130 = deref_var &const_temp#16 (function_temp float)
+        32    %131 = @load_deref (%130) (access=none)
+                     @store_deref (%129, %131) (wrmask=x, access=none)
+                     // succs: b19
+    } else {
+        block b18:   // preds: b16
+        32    %132 = deref_var &conditional_tmp (function_temp float)
+        32    %133 = deref_var &const_temp#17 (function_temp float)
+        32    %134 = @load_deref (%133) (access=none)
+                     @store_deref (%132, %134) (wrmask=x, access=none)
+                     // succs: b19
+    }
+    block b19:   // preds: b17 b18
+    32    %135 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %136 = deref_var &c (function_temp highp vec4)
+    32x4  %137 = @load_deref (%136) (access=none)
+    32x2  %138 = mov %137.xy
+    32x4  %139 = mov %138.xyxx
+                 @store_deref (%135, %139) (wrmask=xy, access=none)
+    32    %140 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %141 = deref_var &conditional_tmp (function_temp float)
+    32    %142 = @load_deref (%141) (access=none)
+    32x4  %143 = mov %142.xxxx
+                 @store_deref (%140, %143) (wrmask=z, access=none)
+    32    %144 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %145 = deref_var &c (function_temp highp vec4)
+    32x4  %146 = @load_deref (%145) (access=none)
+    32    %147 = mov %146.w
+    32x4  %148 = mov %147.xxxx
+                 @store_deref (%144, %148) (wrmask=w, access=none)
+    32    %149 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %150 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %151 = @load_deref (%150) (access=none)
+                 @store_deref (%149, %151) (wrmask=xyzw, access=none)
+                 // succs: b20
+    block b20:
+}
+",
+    },
     /* a `?:` argument of a constructor: its if before the constructor's stores, the other arguments' values after it */
     Case {
         stage: SHC_STAGE_FRAGMENT,
@@ -529,6 +1033,8 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
     let cases: &[(String, &str)] = &[
         /* nir_lower_returns' flag */
         (fs("if (c.x > u) { gl_FragColor = c; return; }"), "a return before the end of main"),
+        /* nir_lower_continue_constructs' jump flag */
+        (fs("for (int i = 0; i < 4; i++) { c *= 0.5; break; }"), "a loop whose body ends in a break"),
         /* no graft into a condition's expression: the call's _retval stays */
         (fs("if (length(c.xy) > u) c.x = 0.0;"), "a built-in's call inside an if's condition"),
         /* `vec2(-0.0).x`: Mesa reads the vector and swizzles it */
