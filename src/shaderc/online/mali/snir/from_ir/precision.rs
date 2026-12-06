@@ -452,6 +452,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let id = LocalId(l as u32);
         let word = self.m.local_word_of(id).ok_or(shape("no record of the locals' precision qualifiers"))?;
         let d = self.m.locals[l];
+        /* glsl_to_nir's `param` (user_calls.rs) is NIR's, made after
+         * lower_precision: 32 bits under its parameter's word, which
+         * local_var gives it */
+        if self.roles.get(l) == Some(&super::user_calls::Role::Param) {
+            return Ok(None);
+        }
         if self.local_bits(id) == 32 {
             if matches!(word, GlslPrecision::Medium | GlslPrecision::Low) && d.ty.scalar == ScalarType::F32 {
                 return Err(shape("a mediump or lowp local stored at full width (a const ast_to_hir folds)"));

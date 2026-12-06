@@ -460,7 +460,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * (lower_precision.cpp:567-571), a bool's too */
                 let precision = match (self.roles.get(l), base) {
                     (Some(super::user_calls::Role::Return), _) => 0,
+                    /* lower_precision's `lowerp` of a call's result is an
+                     * `ir_var_temporary` of no precision
+                     * (lower_precision.cpp:545-580) */
+                    (Some(super::user_calls::Role::Retval), _) if name == "lowerp" => 0,
                     (Some(super::user_calls::Role::Retval), _) => HIGHP,
+                    /* glsl_to_nir's `param`: its parameter's word */
+                    (Some(super::user_calls::Role::Param), BaseType::Bool) => 0,
+                    (Some(super::user_calls::Role::Param), _) => {
+                        match self.m.local_word_of(crate::shaderc::online::ir::LocalId(l as u32)) {
+                            Some(w @ (Word::High | Word::Medium | Word::Low)) => w as u8,
+                            _ => HIGHP,
+                        }
+                    }
                     (_, BaseType::Bool) => self.bool_temp_word(l),
                     /* a declared int's word, the default in force where
                      * none is written (mediump in a fragment shader,
