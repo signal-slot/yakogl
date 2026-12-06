@@ -226,9 +226,13 @@ fn the_deqp_gradient_shader_builds_and_clamps_into_r0_z() {
     let lo_dst = code[at - 1].dst().expect("the max writes a register");
     assert_eq!(lo_dst.write_mask, 0b0100, "the max is computed in lane .z:\n{text}");
     let lo_reg = format!("t{}.", lo_dst.reg);
-    assert!(hi.contains("select.gt") && hi.contains("1.0:f20"), "min(.., 1.0) into r0.z:\n{text}");
+    /* The bounds: f20 immediates on the i.MX8MP's row, constant-file reads
+     * on the ST row (`READS_LANE_Z_LITERALS`, the lane-z literal fault). */
+    let (one, zero) =
+        if crate::vivante::backend::READS_LANE_Z_LITERALS { ("1.0:f20", "0.0:f20") } else { (", u", ", u") };
+    assert!(hi.contains("select.gt") && hi.contains(one), "min(.., 1.0) into r0.z:\n{text}");
     assert_eq!(hi.matches(&lo_reg).count(), 2, "of the max's register ({lo_reg}):\n{text}");
-    assert!(lo.contains("select.lt") && lo.contains("0.0:f20"), "max(.., 0.0) right before it:\n{text}");
+    assert!(lo.contains("select.lt") && lo.contains(zero), "max(.., 0.0) right before it:\n{text}");
     drop(_serial);
 
     let mut fs = *rig.fs;
