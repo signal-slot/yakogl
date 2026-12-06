@@ -261,6 +261,23 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
         defaults: Defaults::of(stage),
         structs: AVec::new(),
     };
+    /* each function's result class first: a call may come before its
+     * definition (a prototype declared it), and Mesa reads the
+     * signature's return precision (`handle_call`, lower_precision.cpp
+     * :461-463) */
+    let mut defaults = Defaults::of(stage);
+    for &id in ast.top {
+        match *ast.decl(id) {
+            Decl::Precision { precision, base, .. } => defaults.set(precision, base),
+            Decl::Function { ret, .. } => {
+                let class = handle(ret.base, resolved(ret.precision, ret.base, &defaults));
+                if let Some(d) = s.decls.get_mut(id.0 as usize) {
+                    *d = bits_of(class);
+                }
+            }
+            _ => {}
+        }
+    }
     for &id in ast.top {
         s.decl(id)?;
     }
