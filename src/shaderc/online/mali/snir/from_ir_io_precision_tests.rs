@@ -263,14 +263,6 @@ fn a_value_nothing_reads_is_refused() {
     assert!(refusal(vs).starts_with("a value nothing reads"));
 }
 
-/// A global's initializer of constants, which GLSL folds (pair
-/// `deqp_colourpair_rnd_vs_vecop_fs_uniform`).
-#[test]
-fn a_global_initializer_of_operations_is_refused() {
-    let vs = "attribute vec4 p; const float h = (4.0 - 0.5); void main() { gl_Position = p * h; }";
-    assert!(refusal(vs).starts_with("a named local stored whole from operations of constants"));
-}
-
 /// `mat2 * vec2` is a vec2 product (do_mul_mat_vec), also where the
 /// front end fills four lanes of it (pair
 /// `deqp_fcr4_vdup_mat2_vec2_uni_hp`, Mesa's `32x2 %14 = fmul %10, %13.xx`).

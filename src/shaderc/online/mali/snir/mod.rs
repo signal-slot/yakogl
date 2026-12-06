@@ -80,6 +80,8 @@ mod from_ir_locals_tests;
 #[cfg(test)]
 mod from_ir_precision_tests;
 #[cfg(test)]
+mod from_ir_statements_tests;
+#[cfg(test)]
 mod from_ir_tests;
 #[cfg(test)]
 mod from_ir_tex_tests;

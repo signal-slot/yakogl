@@ -1119,7 +1119,9 @@ fn global_matrix_reads_glsl_folds_are_refused_by_name() {
         ("highp mat2 r = in0 / in1; gl_FragColor = vec4(r[0], r[1]);", "an operation of global matrices of constants"),
         (
             "highp mat2 r = in1 * u_s; gl_FragColor = vec4(in0[1], r[0] + r[1]);",
-            "a column of a global matrix of constants read alone",
+            /* `vec4(in0[1], ..)`: the column of a `const` global is a
+             * constant expression GLSL evaluates (glsl_const.rs) */
+            "a constructor's argument GLSL evaluates that is no constant here",
         ),
     ];
     for (body, want) in cases {
