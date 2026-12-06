@@ -41,12 +41,14 @@
 #    this host's addresses are ours); the dry run reads the seen address
 #    right after who and without MP2_SUDO.
 # Prints "oneshot_selftest: N checks, F failed"; exit 0 only when
-# F is 0 and N is the pinned count.
+# F is 0 and every check line ran (tools/selftest_checks.sh).
 set -uo pipefail
 export LC_ALL=C
 HERE=$(cd "$(dirname "$0")" && pwd)
 B="$HERE/oneshot.sh"
-WANT_CHECKS=80
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../../../tools/selftest_checks.sh"
+checks_sites check live_refused
 
 S=$(mktemp -d)
 trap 'pkill -f "$S/" 2>/dev/null; rm -rf "$S"' EXIT
@@ -54,6 +56,7 @@ n=0
 fails=0
 out=
 check() { # check DESCRIPTION COMMAND...
+    checks_ran
     local what=$1
     shift
     n=$((n + 1))
@@ -556,4 +559,4 @@ check "sessions: the dry run reads the address the board sees for our ssh right 
 
 pkill -f "$S/fakebin/fakecon" 2>/dev/null
 echo "oneshot_selftest: $n checks, $fails failed"
-[ "$fails" = 0 ] && [ "$n" = "$WANT_CHECKS" ] || { [ "$n" = "$WANT_CHECKS" ] || echo "expected $WANT_CHECKS checks, ran $n"; exit 1; }
+checks_end && [ "$fails" = 0 ]
