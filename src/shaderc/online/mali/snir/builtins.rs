@@ -192,6 +192,9 @@ pub(super) trait Site {
     fn read(&mut self, t: VarId) -> Result<Val, PassError>;
     /// Where the call's expression starts, after any statement of its own.
     fn expression(&mut self);
+    /// The body is `lower_precision`'s lowered copy (from_ir/precision.rs):
+    /// its values are 16-bit.
+    fn lowered(&self) -> bool;
 }
 
 /// An operation of glsl_to_nir: its width the widest operand's, a float
@@ -289,6 +292,16 @@ pub(super) fn build<S: Site>(s: &mut S, body: Body, width: u8) -> Result<Val, Pa
                 let (e1, e0) = (s.param(1)?, s.param(0)?);
                 let b = op(s, NirOp::Fsub, 0, &[e1, e0])?;
                 let q = op(s, NirOp::Fdiv, 0, &[a, b])?;
+                /* `clamp(q, 0.0, 1.0)` of ir_builder (min2(max2(..)),
+                 * builtin_functions.cpp's smoothstep); GLSL's saturate
+                 * rule does not take the fp16 constants of a lowered
+                 * body (Mesa's print of a mediump smoothstep) */
+                if s.lowered() {
+                    let zero = s.imm(0.0)?;
+                    let m = op(s, NirOp::Fmax, MINMAX, &[q, zero])?;
+                    let one = s.imm(1.0)?;
+                    return op(s, NirOp::Fmin, MINMAX, &[m, one]);
+                }
                 op(s, NirOp::Fsat, MINMAX, &[q])
             })?;
             s.expression();
