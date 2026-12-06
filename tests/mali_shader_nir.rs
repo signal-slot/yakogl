@@ -137,17 +137,16 @@ fn a_stage_the_old_path_refuses_waits_for_its_program() {
     release(&sh);
 }
 
-/// A program the new path refuses (its vertex shader calls a function of
-/// its own, out of the class: `scope::owns`) with the stage that waits:
+/// A program the new path refuses (its vertex shader has an invariant
+/// output, out of the class: `scope::owns`) with the stage that waits:
 /// the link fails with the old path's refusal of that stage, the text its
 /// compile gave before.
 #[test]
 fn a_waiting_stage_in_a_program_the_new_path_refuses_has_its_old_refusal() {
-    const CALL_VS: &str = "attribute highp vec4 a_position;\nattribute highp vec4 a_in0;\nvarying highp vec4 v_in0;\n\
-                           highp vec4 moved(highp vec4 p)\n{\n\treturn p + vec4(0.125, 0.0, 0.0, 0.0);\n}\n\
-                           void main()\n{\n\tgl_Position = moved(a_position);\n\tv_in0 = a_in0;\n}\n";
+    const INVARIANT_VS: &str = "invariant gl_Position;\nattribute highp vec4 a_position;\nattribute highp vec4 a_in0;\n\
+                           varying highp vec4 v_in0;\nvoid main()\n{\n\tgl_Position = a_position;\n\tv_in0 = a_in0;\n}\n";
     let _one = serial();
-    let r = mali_ref::route(CALL_VS, &testdata(&format!("{COS}.frag")));
+    let r = mali_ref::route(INVARIANT_VS, &testdata(&format!("{COS}.frag")));
     assert_eq!(r.fs, Ok(()), "the fragment shader's compile waits");
     let Err(e) = r.program else { panic!("the program links") };
     assert_eq!(e.step, mali_ref::Step::VsLinked, "{e:?}");
