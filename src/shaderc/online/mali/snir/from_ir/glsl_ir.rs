@@ -87,7 +87,6 @@ pub(super) fn named_locals(m: &Module<'_>, chain: &[Chain]) -> Result<(), PassEr
         if removed {
             continue;
         }
-        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
         let mut read = false;
         for (i, op) in m.instrs.iter().enumerate() {
             match *op {
@@ -99,17 +98,6 @@ pub(super) fn named_locals(m: &Module<'_>, chain: &[Chain]) -> Result<(), PassEr
                         && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::GlobalInit { .. })) =>
                 {
                     read = true
-                }
-                Op::StoreLocal { local, src, write_mask, .. }
-                    if local.0 as usize == l
-                        && write_mask & full == full
-                        && super::int_bool::is_konst(m, src.val)
-                        && !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. })) =>
-                {
-                    return Err(shape(
-                        "a local stored whole with a constant other than its declaration's initializer (an \
-                         assignment, or a global's initializer: not built)",
-                    ));
                 }
                 _ => {}
             }

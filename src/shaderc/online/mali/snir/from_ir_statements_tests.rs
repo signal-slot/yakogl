@@ -708,6 +708,29 @@ impl main {
 }
 ",
     },
+    Case {
+        /* An assignment of a constant to a local, no declaration's initializer: built as any assignment (GLSL grafts it into the read). */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; uniform mat4 u_m; void main() { vec4 c; c = vec4(1.0); gl_Position = a + c; }",
+        partner: "precision highp float; void main() { gl_FragColor = vec4(1.0); }",
+        mesa: "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &const_temp (function_temp vec4)
+    32x4  %1 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+               @store_deref (%0, %1 (1.000000, 1.000000, 1.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32    %2 = deref_var &gl_Position (shader_out highp vec4)
+    32    %3 = deref_var &a (shader_in highp vec4)
+    32x4  %4 = @load_deref (%3) (access=none)
+    32    %5 = deref_var &const_temp (function_temp vec4)
+    32x4  %6 = @load_deref (%5) (access=none)
+    32x4  %7 = fadd %4, %6
+               @store_deref (%2, %7) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 #[test]
@@ -745,6 +768,20 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
             "precision highp float; varying vec4 v; void main() { vec4 t = v; float r = (t.x = v.y) * 2.0; gl_FragColor \
              = t * r; }",
             "an assignment used as a value, of some lanes",
+        ),
+        (
+            "precision highp float; varying vec4 v; void main() { vec4 c; c = vec4(1.0, 2.0, 3.0, 4.0); float x; x = 2.0 \
+             * 3.0; gl_FragColor = v + c * x + 1.5; }",
+            "a constant expression that is no literal in a sum or product with a constant",
+        ),
+        (
+            "precision mediump float; varying mediump float b; void main() { mediump float t = b * 2.0; \
+             gl_FragColor = vec4(1.0); gl_FragColor.x = t; }",
+            "a 16-bit variable read alone into some lanes of a 32-bit variable",
+        ),
+        (
+            "precision highp float; varying vec4 v; void main() { gl_FragColor = vec4(1.0, 2.0, 3.0, 4.0).wzyx.xy.xxyy; }",
+            "a swizzle of a swizzle",
         ),
         (
             "precision highp float; varying vec4 v; void main() { float h = 1.0; h = sin(v.x); gl_FragColor = v; }",
