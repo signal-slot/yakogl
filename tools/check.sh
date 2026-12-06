@@ -2924,6 +2924,13 @@ step "test    host-test,gpu-powervr,shaderc-online,pvr-instance-divisor (tests/e
 # to nothing under report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_fragdepth.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_fragdepth
+# PowerVR gl_FragDepth feedback as pco builds it (family pvr-depthf-p0):
+# depthf under p0 right after a fresh tstz (of zero without a discard, of
+# the kill flag with one) and its depth through pco's port (is4 fte), on
+# the one-target, several-output and mixed-target tails. Compiles to
+# nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/es3_pvr_depthf_p0.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_depthf_p0
 # The dEQP sglr shaders of texture.specification, texture.units and fbo
 # (493 AM62P cases of ad2b5ed failed to compile them): each distinct pair
 # through glCompileShader / glLinkProgram on the PowerVR online compiler.
