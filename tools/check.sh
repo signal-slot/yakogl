@@ -509,15 +509,29 @@ config_scopes() {
 # self-test).
 SCRIPT_ROWS=
 rows_changed_by_script() {
-  local d base_sh head_sh base_defs head_defs quick=() why
-  d=$(mktemp -d "$PWD/build/check/rowdefs.XXXXXX") || return 1
-  base_sh=$d/base-check.sh
+  local base_sh
+  mkdir -p build/check || return 1
+  base_sh=$(mktemp "$PWD/build/check/base-check.XXXXXX") || return 1
   if [ -n "${YAKOGL_CHECK_BASE_SCRIPT-}" ]; then
-    cp "$YAKOGL_CHECK_BASE_SCRIPT" "$base_sh" || return 1
+    cp "$YAKOGL_CHECK_BASE_SCRIPT" "$base_sh" || { rm -f "$base_sh"; return 1; }
   else
-    git show "$CHANGED_BASE:tools/check.sh" > "$base_sh" 2>/dev/null || { echo "      every row: tools/check.sh (the merge base has none)"; return 1; }
+    git show "$CHANGED_BASE:tools/check.sh" > "$base_sh" 2>/dev/null ||
+      { rm -f "$base_sh"; echo "      every row: tools/check.sh (the merge base has none)"; return 1; }
   fi
+  SCRIPT_ROWS=$PWD/build/check/script-rows.$$
+  script_rows_changed "$base_sh" "$SCRIPT_ROWS" || { rm -f "$base_sh"; SCRIPT_ROWS=; return 1; }
+  rm -f "$base_sh"
+  return 0
+}
+# script_rows_changed <base script> <out file>: 0 and the labels of the rows
+# whose definition differs between <base script> and this script (new rows
+# included) in <out file>; 1 and the reason (`every row: ...`) when it cannot
+# tell or the machinery differs.
+script_rows_changed() {
+  local d base_sh=$1 out=$2 base_defs head_defs quick=() why
+  d=$(mktemp -d "$PWD/build/check/rowdefs.XXXXXX") || return 1
   if ! grep -q 'YAKOGL_CHECK_ROW_DEFS' "$base_sh"; then
+    rm -rf "$d"
     echo "      every row: tools/check.sh (the merge base's script cannot list its row definitions)"
     return 1
   fi
@@ -546,13 +560,8 @@ rows_changed_by_script() {
     echo "      every row: tools/check.sh (a row label is not unique)"
     return 1
   fi
-  SCRIPT_ROWS=$PWD/build/check/script-rows.$$
-  join -t $'\t' -v 1 <(printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2,3 | sort -t $'\t' -k1,1) \
-    <(printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort -t $'\t' -k1,1) | cut -f1 > "$SCRIPT_ROWS.new"
-  printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2,3 | sort > "$SCRIPT_ROWS.h"
-  printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort > "$SCRIPT_ROWS.b"
-  comm -23 "$SCRIPT_ROWS.h" "$SCRIPT_ROWS.b" | cut -f1 | sort -u > "$SCRIPT_ROWS"
-  rm -f "$SCRIPT_ROWS.new" "$SCRIPT_ROWS.h" "$SCRIPT_ROWS.b"
+  comm -23 <(printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2,3 | sort) \
+    <(printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort) | cut -f1 | sort -u > "$out"
   return 0
 }
 # 0 when the row with this label and command runs for a change of this
