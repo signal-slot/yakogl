@@ -6146,6 +6146,10 @@ impl<'a> Lower<'_, 'a> {
             if have > want && self.origins {
                 self.mark_chain(e, v, v.val);
             }
+            /* `int(v2)`: converted whole, then the lanes taken */
+            if have > want && from != self.scalar_of_type(to) {
+                self.set_splat(v.val, ir::Splat::Narrow);
+            }
             v
         } else {
             /* `vec4(v2)` is not legal in ES 1.00 on its own, and `vec4(v2,
@@ -9663,8 +9667,13 @@ impl<'a> Lower<'_, 'a> {
         }
         if let Some(x) = self.splat.as_mut_slice().get_mut(v.0 as usize) {
             *x = match (*x, k) {
-                /* two inner swizzles: which read is which is not known */
+                /* two inner swizzles, or an inner swizzle under a
+                 * conversion of the whole (`int(v.yzwx)`): which read is
+                 * which is not known */
                 (a, b) if chain(a) && chain(b) && a != b => ir::Splat::Chain { lanes: 0, n: 0 },
+                (a, b) if (chain(a) && b == ir::Splat::Narrow) || (a == ir::Splat::Narrow && chain(b)) => {
+                    ir::Splat::Chain { lanes: 0, n: 0 }
+                }
                 (a, _) if chain(a) => a,
                 (_, b) if chain(b) => b,
                 (ir::Splat::None, _) => k,
