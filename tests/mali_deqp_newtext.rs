@@ -69,6 +69,11 @@ const LOWERED: &[&str] = &[
     "link_cmp17",
     "link_conv17",
     "link_swz17",
+    /* plan #377 lower-texlanes-nested (NT4): a texel beside an int
+     * uniform's float is a lane each (nir_fs.rs `Leaf::IntLane`), and the
+     * struct's fp32 words narrowed in the pairs `nir_opt_vectorize` makes
+     * (`wide_mate`: `s.b.b.x` with `s.a`, `s.b.b.y` alone) */
+    "texlanes_struct_sampler_nested",
 ];
 
 /// The references that compile with other words than Mesa's (hazards).
@@ -93,11 +98,6 @@ const REFUSED: &[(&str, &str)] = &[
     ("ftl_struct_in_array_fs", TEXT_FTL),
     ("precision_trig51", TEXT_PREC),
     ("texhighp_sampler_value", TEXT_TEXHIGHP),
-    /* still TexLanes after plan #377 lower-texlanes: its word is a texel
-     * beside `float(s.c)`, a lane that is no texel (Mesa's `S32_TO_F32`
-     * then `MKVEC.v2i16 r1, r1^.h0, r2^.h0`); behind it the computed
-     * coordinate's struct members paired out of order are FsUniform */
-    ("texlanes_struct_sampler_nested", TEXT_TEXLANES),
     ("ubo_light_10omni", TEXT_UBO),
     ("ubo_light_12omni", TEXT_UBO),
     ("ubo_light_14omni", TEXT_UBO),
@@ -114,8 +114,6 @@ const TEXT_FTL: &str =
     "Valhall: a fragment colour of more than 255 vectorised operations and operands is not lowered yet";
 const TEXT_PREC: &str = "Valhall: a value whose precision class the front end does not know (a folded constant a full-width built-in reads, a constant shared at two widths) is not lowered yet";
 const TEXT_TEXHIGHP: &str = "Valhall: a highp sampler (Mesa keeps its look-up 32-bit) is not lowered yet";
-const TEXT_TEXLANES: &str =
-    "Valhall: a texture result's lanes other than its own pairs in order (a swizzle, a lane alone) is not lowered yet";
 const TEXT_UBO: &str = "Valhall: a uniform past the FAU's 128 words (Mesa loads it from the UBO) is not lowered yet";
 const TEXT_INTVALUE: &str = "Valhall: an integer or boolean value is not lowered yet";
 
@@ -324,7 +322,6 @@ fn texhighp_sampler_value() {
 /// `shaders.struct.uniform.sampler_nested_fragment`: a swizzled look-up of a
 /// sampler in a nested struct.
 #[test]
-#[ignore = "refused; pinned by refusals_pinned"]
 fn texlanes_struct_sampler_nested() {
     assert_matches("texlanes_struct_sampler_nested");
 }

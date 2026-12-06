@@ -13400,6 +13400,19 @@ enum Leaf {
         base: u16,
         comp: u8,
     },
+    /// Two fp32 uniform words, word `c0` of the load at `b0` and word `c1`
+    /// of the load at `b1`, narrowed together in that order: the pair
+    /// `nir_opt_vectorize` makes of two `f2f16` of one load whose
+    /// components fall in one aligned pair, the first converted first
+    /// ([`wide_mate`]; deqp_newtext_texlanes_struct_sampler_nested's
+    /// `V2F32_TO_V2F16 r1, u2.w1, u2.w0` of `s.b.b.x` and `s.a`). Its lanes
+    /// are read through [`Leaf::Part`].
+    WidePair {
+        b0: u16,
+        c0: u8,
+        b1: u16,
+        c1: u8,
+    },
     /// Word `comp` of that load alone, narrowed into a low half (a lane
     /// of one-lane arithmetic): vsstruct_partial's `FADD.f32 r1.h0, u2.w0,
     /// 0x0.neg` of the struct member `val.b`.
@@ -13456,6 +13469,16 @@ enum Leaf {
     /// mediump int a`, `S32_TO_F32 r0, u2.w0`, `FADD.f32 r0.h0, r0^,
     /// 0x0.neg`, ATEST reading `r0.h0`, then `IADD.v2u16 r1, r0^.h00, 0x0`.
     IntSplat {
+        base: u16,
+        comp: u8,
+    },
+    /// Word `comp` of an int uniform's load at word `base`, converted
+    /// (`i2f32`) and narrowed alone into a low half, a lane of a packed
+    /// word beside a texel (deqp_newtext_texlanes_struct_sampler_nested's
+    /// `vec4(t.rgb, s.c)`: `S32_TO_F32 r2, u3.w1`, `FADD.f32 r2.h0, r2,
+    /// 0x0.neg`, ATEST reading `r2.h0`, then `MKVEC.v2i16 r1, r1^.h0,
+    /// r2^.h0`).
+    IntLane {
         base: u16,
         comp: u8,
     },
@@ -13554,6 +13577,7 @@ impl Pairs {
                 | Leaf::WideInt { .. }
                 | Leaf::IntSplat { .. },
             ) => Form::Mk,
+            P::Leaf(Leaf::IntLane { .. }) => Form::Splat,
             P::Leaf(Leaf::Uniform { .. }) => Form::Uniform,
             P::Leaf(Leaf::Tex(..) | Leaf::TexLane(..) | Leaf::TexSwapped(..)) => Form::Tex,
             P::Leaf(Leaf::Ubo(_) | Leaf::UboLane(_) | Leaf::UboHalf(_) | Leaf::UboWord(..)) => Form::Ubo,
@@ -13568,7 +13592,7 @@ impl Pairs {
             P::Leaf(Leaf::Word { .. }) => Form::Half,
             P::Leaf(Leaf::Part { .. }) => Form::Half,
             /* a conversion's value, as a varying pair's */
-            P::Leaf(Leaf::Wide { .. } | Leaf::IntWide { .. }) => Form::Half,
+            P::Leaf(Leaf::Wide { .. } | Leaf::IntWide { .. } | Leaf::WidePair { .. }) => Form::Half,
             P::Leaf(Leaf::WideLane { .. } | Leaf::Wide32 { .. }) => Form::Splat,
             P::Leaf(Leaf::Const(_)) => Form::Const,
             P::Op(Alu::Fneg, _) => Form::Neg,
@@ -13955,6 +13979,67 @@ fn scalar_pair(f: &Fs<'_>, pr: &Pairs, a: Val, b: Val) -> bool {
         && walk(f, pr, b, 0) == Some(true)
 }
 
+/// The lane `nir_opt_vectorize` pairs the fp32 uniform word's narrowing
+/// `v` ([`Fs::wide_uniform`]) with, and whether `v` is the pair's first:
+/// it hashes a source by its component's aligned pair (`swizzle[0] &
+/// ~(max_vec - 1)`, nir_opt_vectorize.c:55-66, `max_vec` 2 for a 16-bit
+/// result) and joins an instruction with the first unpaired one of the same
+/// hash, in instruction order (:651-686), the earlier one's lane first
+/// (:549-609). A struct's members are one load then (the struct at an
+/// even word), so the aligned pair is the word's (`w / 2`).
+fn wide_mate(f: &Fs<'_>, ubo: &UboLayout, v: Val) -> Option<(Val, bool)> {
+    /* a struct member's word ([`UboLayout::struct_word`]); a matrix
+     * column's or an array element's is a load of its own */
+    let word = |x: Val| {
+        let d = f.wide_uniform(x)?;
+        ubo.word(d).filter(|&w| ubo.half(d).is_none() && ubo.struct_word(w))
+    };
+    let mut open: [Option<(Val, u16)>; 8] = [None; 8];
+    for &id in &f.nir.order[..f.nir.len] {
+        let x = Val::Lane(id, 0);
+        let Some(w) = word(x) else { continue };
+        match open.iter().position(|o| o.is_some_and(|(_, k)| k / 2 == w / 2)) {
+            Some(i) => {
+                let (m, _) = open[i].take()?;
+                if m == v {
+                    return Some((x, true));
+                }
+                if x == v {
+                    return Some((m, false));
+                }
+            }
+            None => {
+                let i = open.iter().position(|o| o.is_none())?;
+                open[i] = Some((x, w));
+            }
+        }
+    }
+    None
+}
+
+/// The node of the fp32 uniform word's narrowing `v` alone: a half of the
+/// pair [`wide_mate`] makes ([`Leaf::WidePair`] read through
+/// [`Leaf::Part`]), or its own narrowing ([`Leaf::WideLane`]).
+fn wide_lane(f: &Fs<'_>, pr: &mut Pairs, v: Val, place: (u32, u8), ubo: &UboLayout) -> Result<u8, MaliError> {
+    let at = |x: Val| -> Result<(u16, u8), MaliError> {
+        let d = f.wide_uniform(x).ok_or(MaliError::Defect(Defect::IrIndex))?;
+        let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
+        let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+        Ok((base, (w - base) as u8))
+    };
+    let Some((m, first)) = wide_mate(f, ubo, v) else {
+        let (base, comp) = at(v)?;
+        return lone_node(pr, P::Leaf(Leaf::WideLane { base, comp }), place);
+    };
+    let ((b0, c0), (b1, c1)) = if first { (at(v)?, at(m)?) } else { (at(m)?, at(v)?) };
+    let leaf = P::Leaf(Leaf::WidePair { b0, c0, b1, c1 });
+    let w = match (0..pr.n).find(|&i| pr.nodes[i] == leaf) {
+        Some(i) => i as u8,
+        None => pr.push(leaf, place)?,
+    };
+    lone_node(pr, P::Leaf(Leaf::Part { x: w, h: u8::from(!first) }), place)
+}
+
 /// `nir_opt_vectorize` of lanes `a` and `b` (one pair's low and high
 /// lane): the two trees match operation for operation, their leaves pair
 /// up as [`Leaf`] names them; the late fusion where an fadd stands.
@@ -14028,6 +14113,25 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
          * u2.w0, u2.w1`); a lane alone or another pairing has no reference */
         _ if f.wide_uniform(a).is_some() || f.wide_uniform(b).is_some() => {
             match (f.wide_uniform(a), f.wide_uniform(b)) {
+                /* two lanes that are no pair of `nir_opt_vectorize`'s
+                 * ([`wide_mate`]): each its pair's half or its own
+                 * narrowing, the word their `vec2`, one lane in both halves
+                 * its half alone (deqp_newtext_texlanes_struct_sampler_nested's
+                 * `s.b.b` straddling words 1 and 2 beside `s.a`:
+                 * `V2F32_TO_V2F16 r1, u2.w1, u2.w0`, `FADD.f32 r2.h0, u3.w0,
+                 * 0x0.neg`, `MKVEC.v2i16 r2, r1.h0, r2^.h0`, the `+ s.a`
+                 * read as `r1^.h11`) */
+                (Some(_), Some(_))
+                    if wide_mate(f, ubo, a) != Some((b, true))
+                        && (wide_mate(f, ubo, a).is_some() || wide_mate(f, ubo, b).is_some()) =>
+                {
+                    let x = wide_lane(f, pr, a, place, ubo)?;
+                    if a == b {
+                        return Ok(x);
+                    }
+                    let y = wide_lane(f, pr, b, place, ubo)?;
+                    P::Leaf(Leaf::Pack { x, y })
+                }
                 (Some(d), Some(e)) => {
                     let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
                     if ubo.word(e) != Some(w + 1) || ubo.half(d).is_some() {
@@ -14713,6 +14817,11 @@ fn vectorise(f: &Fs<'_>, pr: &mut Pairs, a: Val, b: Val, pair: u8, ubo: &UboLayo
              * second halves (`.xzyw`), one texel twice and a texel beside
              * a lane that is none have no reference */
             (Some((t, i)), Some((u, j))) if t == u && f.tex_f16(t) && i / 2 != j / 2 && i % 2 != j % 2 => {
+                let x = lane_tree(f, pr, a, pair, ubo)?;
+                let y = lane_tree(f, pr, b, pair, ubo)?;
+                P::Leaf(Leaf::Pack { x, y })
+            }
+            (Some((t, _)), None) if f.tex_f16(t) && f.int_uniform_float(b).is_some() => {
                 let x = lane_tree(f, pr, a, pair, ubo)?;
                 let y = lane_tree(f, pr, b, pair, ubo)?;
                 P::Leaf(Leaf::Pack { x, y })
@@ -16196,6 +16305,13 @@ fn lane_tree(f: &Fs<'_>, pr: &mut Pairs, v: Val, pair: u8, ubo: &UboLayout) -> R
          * gm2_fcoord16_1.expect.json's `FADD.f32 r0.h0`, `FADD.f32 r1.h0`,
          * then `FMA.v2f16 r0, r0^.h00, r1^.h00, 0x0.neg`) */
         _ if f.frag16_lane(v).is_some() => P::Leaf(Leaf::FragLane(f.frag16_lane(v).unwrap_or(0))),
+        /* an int uniform's float alone ([`Leaf::IntLane`]) */
+        _ if f.int_uniform_float(v).is_some() => {
+            let d = f.int_uniform_float(v).ok_or(MaliError::Defect(Defect::IrIndex))?;
+            let w = ubo.word(d).ok_or(MaliError::FsUniform)?;
+            let (base, _) = ubo.load_of(w).ok_or(MaliError::FsUniform)?;
+            P::Leaf(Leaf::IntLane { base, comp: (w - base) as u8 })
+        }
         /* an fp32 operation on an fp32 uniform's word ([`Leaf::Wide32`]) */
         _ if f.wide32(v).is_some() => {
             let (op, d, k) = f.wide32(v).ok_or(MaliError::Defect(Defect::IrIndex))?;
@@ -17074,7 +17190,17 @@ fn varying_coord_tree(pr: &Pairs, x: u8) -> bool {
         _ => false,
     };
     let others = pr.nodes[..pr.n].iter().enumerate().any(|(i, n)| i != a as usize && reads_k(n));
-    splat(b) && splat(c) && !others
+    /* or the narrowed fp32 uniform words of a struct, the factor a `vec2`
+     * of [`wide_lane`]s, the addend a half of their [`Leaf::WidePair`]
+     * (deqp_newtext_texlanes_struct_sampler_nested's `v_coords.xy * s.b.b +
+     * s.a`: `FMA.v2f16 r0, r0^, r2^, r1^.h11`) */
+    let wide_part = |y: u8| {
+        matches!(pr.nodes[y as usize], P::Leaf(Leaf::Part { x, .. })
+            if matches!(pr.nodes[x as usize], P::Leaf(Leaf::WidePair { .. })))
+    };
+    let wide = |y: u8| wide_part(y) || matches!(pr.nodes[y as usize], P::Leaf(Leaf::WideLane { .. }));
+    let factor = |y: u8| splat(y) || matches!(pr.nodes[y as usize], P::Leaf(Leaf::Pack { x, y }) if wide(x) && wide(y));
+    factor(b) && (splat(c) || wide_part(c)) && !others
 }
 
 /// Pair `x` is a sum over one varying's load that nothing else reads, of
@@ -17511,6 +17637,12 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
                 }
                 pr.note(xy, Place::Output, &mut f.prods);
                 let admitted = if sum == Some(true) { ADMITTED | prod(Form::Mk, Place::AddA) } else { ADMITTED };
+                /* the `vec2` of narrowed uniform words as the factor
+                 * ([`varying_coord_tree`]'s struct form, `FMA.v2f16 r0, r0^,
+                 * r2^, r1^.h11`) */
+                let wide_factor = matches!(pr.nodes[xy as usize], P::Op(Alu::Ffma, [_, b, _])
+                    if matches!(pr.nodes[b as usize], P::Leaf(Leaf::Pack { .. })));
+                let admitted = if wide_factor { admitted | prod(Form::Mk, Place::FmaB) } else { admitted };
                 if f.prods & !admitted != 0 {
                     return Err(MaliError::FsOperandForm);
                 }
@@ -18353,6 +18485,17 @@ pub fn select(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout) -> Result<(), M
             let s = [Src::of(Idx::Ubo { base, comp })];
             let l = Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?).swz(Swz::H00);
             val[*r as usize] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &[l, n])?));
+        }
+    }
+    /* an int uniform's float alone in a packed word ([`Leaf::IntLane`]):
+     * converted and narrowed in place, after the store's conversions */
+    for i in 0..pr.n {
+        if let P::Leaf(Leaf::IntLane { base, comp }) = pr.nodes[i] {
+            if val[i].is_none() {
+                let s = [Src::of(Idx::Ubo { base, comp })];
+                let n = Src::ssa(row(p, &mut rows, Row { op: Alu::I2f, bits: 32, width: 1 }, &s)?);
+                val[i] = Some(Src::ssa(row(p, &mut rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &[n])?));
+            }
         }
     }
     /* ATEST on the alpha: the constant's half, or the high half of the
@@ -22674,6 +22817,21 @@ fn mkvec_lanes(p: &mut Prog<'_>, lv: &Leaves, x: [(u8, u8); 2], rows: &mut u128)
     row(p, rows, Row { op: Alu::Vec2, bits: 16, width: 2 }, &s)
 }
 
+/// Node `z`'s narrowing when it is a [`Leaf::WidePair`] not made yet.
+fn wide_pair(
+    p: &mut Prog<'_>,
+    pr: &Pairs,
+    z: u8,
+    val: &mut [Option<Src>; MAX_PAIRS],
+    rows: &mut u128,
+) -> Result<(), MaliError> {
+    if let (P::Leaf(Leaf::WidePair { b0, c0, b1, c1 }), None) = (pr.nodes[z as usize], val[z as usize]) {
+        let s = [Src::of(Idx::Ubo { base: b0, comp: c0 }), Src::of(Idx::Ubo { base: b1, comp: c1 })];
+        val[z as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 2 }, &s)?));
+    }
+    Ok(())
+}
+
 /// Words `comp` and `comp + 1` of the fp32 uniform load at `base`,
 /// narrowed together ([`Leaf::Wide`]): `V2F32_TO_V2F16` of the two FAU words.
 fn wide(p: &mut Prog<'_>, base: u16, comp: u8, rows: &mut u128) -> Result<u16, MaliError> {
@@ -22740,7 +22898,9 @@ fn operand(pr: &Pairs, x: u8, lv: &Leaves, val: &[Option<Src>; MAX_PAIRS]) -> Re
             | Leaf::Wide { .. }
             | Leaf::IntWide { .. }
             | Leaf::WideInt { .. }
-            | Leaf::IntSplat { .. },
+            | Leaf::IntSplat { .. }
+            | Leaf::IntLane { .. }
+            | Leaf::WidePair { .. },
         )
         | P::Op(..) => val[x as usize].ok_or(MaliError::Defect(Defect::IrIndex))?,
         P::Leaf(Leaf::WideLane { .. } | Leaf::Wide32 { .. }) => {
@@ -22879,6 +23039,7 @@ fn op(
                 let s = [Src::of(Idx::Ubo { base, comp })];
                 val[*y as usize] = Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?))
             }
+            P::Leaf(Leaf::Part { x: z, .. }) => wide_pair(p, pr, z, val, rows)?,
             /* a lane alone and a constant half as an operand, made where
              * it is read as an output word is ([`vectorise`]'s computed
              * lane beside a constant; deqp_constop_op_abs: `U16_TO_U32 r0,
@@ -22896,6 +23057,17 @@ fn op(
              * `MKVEC.v2i16 r1, r1^.h0, r3^.h0`, then `FMA.v2f16 r1, r1^,
              * ..`) */
             P::Leaf(Leaf::Pack { x: u, y: w }) if val[*y as usize].is_none() => {
+                for n in [u, w] {
+                    match pr.nodes[n as usize] {
+                        P::Leaf(Leaf::Part { x: z, .. }) => wide_pair(p, pr, z, val, rows)?,
+                        P::Leaf(Leaf::WideLane { base, comp }) if val[n as usize].is_none() => {
+                            let s = [Src::of(Idx::Ubo { base, comp })];
+                            val[n as usize] =
+                                Some(Src::ssa(row(p, rows, Row { op: Alu::F2f16, bits: 16, width: 1 }, &s)?));
+                        }
+                        _ => {}
+                    }
+                }
                 /* a half of an operation of two lanes, its own half */
                 let half = |n: u8| match pr.nodes[n as usize] {
                     P::Leaf(Leaf::Part { h: 1, .. }) => Swz::H11,
