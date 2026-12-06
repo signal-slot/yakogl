@@ -1012,11 +1012,12 @@ pub enum Splat {
     Ctor,
     /// A swizzle that names one lane more than once: `u.zz`, `u.zzzz`.
     Swizzle,
-    /// Read in fewer lanes by a constructor that converts it (`int(v2)`,
+    /// Read in fewer lanes by a constructor (`vec3(v4)`, `int(v2)`,
     /// `bool(v3)`): GLSL converts the whole value at its own width, then
     /// takes the lanes (Mesa 26.2.1 ast_function.cpp:2410-2470,
-    /// `dereference_component`); the IR takes the lanes first, as it does
-    /// for `int(v2.x)`.
+    /// `dereference_component`, or a vector's `vec_ctor` assigned them,
+    /// :1503-1625); the IR takes the lanes first, as it does for
+    /// `int(v2.x)` and `v4.xyz`.
     Narrow,
     /// Read in two of these forms, or through a swizzle of a swizzle: the
     /// reader cannot tell which read is which.
@@ -1090,6 +1091,15 @@ pub struct UserCall<'a> {
     /// end` of [`Module::locals`]: each call's copy of the callee's
     /// variables, of the callee's names.
     pub locals: [u32; 2],
+    /// A function with a `return` before its end: the local each `return`
+    /// stores its value in (the front end's result slot), whose read at
+    /// the body's end is [`UserCall::ret`]. The front end has moved what
+    /// followed an `if` whose branch returns into its other branch, as
+    /// `nir_lower_returns` does (nir_lower_returns.c:151-174).
+    pub slot: Option<LocalId>,
+    /// The stores of the returns before the end: `nir_lower_returns` sets
+    /// its `return` flag after each (nir_lower_returns.c:225-232).
+    pub early: &'a [u32],
 }
 
 /// One read of a [`CallParam::Value`] parameter by the source: the front

@@ -902,6 +902,343 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* a vector constructor of fewer lanes returned: vec_ctor, which no graft moves into the return */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform vec4 u; vec3 towards(vec4 a, vec4 b) { if (a.w == 0.0) return vec3(-a); return b.xyz / b.w - a.xyz / a.w; } void main() { gl_FragColor = vec4(towards(u, u.wzyx), 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = deref_var &u (uniform highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32     %4 = deref_var &u (uniform highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    32x4   %6 = mov %5.wzyx
+    1      %7 = load_const (false)
+    32     %8 = load_const (0x00000000 = 0.000000)
+    32x4   %9 = mov %3
+    32    %10 = mov %9.w
+    32    %11 = mov %8 (0x0)
+    1     %12 = feq %10, %11 // preserve:inf,nan
+                // succs: b1 b2
+    if %12 {
+        block b1:   // preds: b0
+        32x4  %13 = mov %3
+        32x4  %14 = fneg %13 // preserve:inf
+        32x3  %15 = mov %14.xyz
+        32x3  %16 = mov %15
+        1     %17 = load_const (true)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32x4  %18 = mov %6
+        32x3  %19 = mov %18.xyz
+        32x4  %20 = mov %6
+        32    %21 = mov %20.w
+        32x3  %22 = fdiv %19, %21.xxx
+        32x4  %23 = mov %3
+        32x3  %24 = mov %23.xyz
+        32x4  %25 = mov %3
+        32    %26 = mov %25.w
+        32x3  %27 = fdiv %24, %26.xxx
+        32x3  %28 = fsub %22, %27
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32x3  %29 = phi b1: %16, b2: %28
+    32x3  %30 = mov %29
+    32    %31 = mov %1 (0x3f800000)
+    32x4  %32 = mov %31.xxxx
+    32x4  %33 = vec4 %0.x, %0.y, %0.z, %32.w
+    32x3  %34 = mov %30
+    32x4  %35 = mov %34.xyzx
+    32x4  %36 = vec4 %35.x, %35.y, %35.z, %33.w
+    32    %37 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %38 = mov %36
+                @store_deref (%37, %38) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+"#,
+    },
+    /* a return before the end: what follows the if in its other branch, nir_lower_returns' flag false at the callee's top and true after the early store (nir_lower_returns.c:151-174, :212-232) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform vec4 u; float f(float x) { if (x > 0.5) return x * 2.0; return x + u.y; } void main() { gl_FragColor = vec4(f(u.x)); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &u (uniform highp vec4)
+    32x4   %1 = @load_deref (%0) (access=none)
+    32     %2 = mov %1.x
+    1      %3 = load_const (false)
+    32     %4 = load_const (0x3f000000 = 0.500000)
+    32     %5 = load_const (0x40000000 = 2.000000)
+    32     %6 = mov %4 (0x3f000000)
+    32     %7 = mov %2
+    1      %8 = flt %6, %7 // preserve:inf
+                // succs: b1 b2
+    if %8 {
+        block b1:   // preds: b0
+        32     %9 = mov %2
+        32    %10 = mov %5 (0x40000000)
+        32    %11 = fmul %9, %10
+        1     %12 = load_const (true)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32    %13 = mov %2
+        32    %14 = deref_var &u (uniform highp vec4)
+        32x4  %15 = @load_deref (%14) (access=none)
+        32    %16 = mov %15.y
+        32    %17 = fadd %13, %16
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32    %18 = phi b1: %11, b2: %17
+    32    %19 = mov %18
+    32    %20 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %21 = mov %19
+    32x4  %22 = mov %21.xxxx
+                @store_deref (%20, %22) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+"#,
+    },
+    /* two ifs that return, one in the other's else, called twice */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform vec4 u; float f(float x) { if (x > 0.5) return 1.0; if (x > 0.25) return 2.0; return 3.0; } void main() { gl_FragColor = vec4(f(u.x), f(u.y), 0.0, 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32x2   %1 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %2 = deref_var &u (uniform highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32     %4 = mov %3.x
+    1      %5 = load_const (false)
+    32     %6 = load_const (0x3f000000 = 0.500000)
+    32     %7 = load_const (0x3f800000 = 1.000000)
+    32     %8 = load_const (0x3e800000 = 0.250000)
+    32     %9 = load_const (0x40000000 = 2.000000)
+    32    %10 = load_const (0x40400000 = 3.000000)
+    32    %11 = mov %6 (0x3f000000)
+    32    %12 = mov %4
+    1     %13 = flt %11, %12 // preserve:inf
+                // succs: b1 b2
+    if %13 {
+        block b1:   // preds: b0
+        32    %14 = mov %7 (0x3f800000)
+        1     %15 = load_const (true)
+                    // succs: b6
+    } else {
+        block b2:   // preds: b0
+        32    %16 = mov %8 (0x3e800000)
+        32    %17 = mov %4
+        1     %18 = flt %16, %17 // preserve:inf
+                    // succs: b3 b4
+        if %18 {
+            block b3:   // preds: b2
+            32    %19 = mov %9 (0x40000000)
+            1     %20 = load_const (true)
+                        // succs: b5
+        } else {
+            block b4:   // preds: b2
+            32    %21 = mov %10 (0x40400000)
+                        // succs: b5
+        }
+        block b5:   // preds: b3 b4
+        32    %22 = phi b3: %19, b4: %21
+                    // succs: b6
+    }
+    block b6:   // preds: b1 b5
+    32    %23 = phi b1: %14, b5: %22
+    32    %24 = mov %23
+    32    %25 = deref_var &u (uniform highp vec4)
+    32x4  %26 = @load_deref (%25) (access=none)
+    32    %27 = mov %26.y
+    1     %28 = load_const (false)
+    32    %29 = load_const (0x3f000000 = 0.500000)
+    32    %30 = load_const (0x3f800000 = 1.000000)
+    32    %31 = load_const (0x3e800000 = 0.250000)
+    32    %32 = load_const (0x40000000 = 2.000000)
+    32    %33 = load_const (0x40400000 = 3.000000)
+    32    %34 = mov %29 (0x3f000000)
+    32    %35 = mov %27
+    1     %36 = flt %34, %35 // preserve:inf
+                // succs: b7 b8
+    if %36 {
+        block b7:   // preds: b6
+        32    %37 = mov %30 (0x3f800000)
+        1     %38 = load_const (true)
+                    // succs: b12
+    } else {
+        block b8:   // preds: b6
+        32    %39 = mov %31 (0x3e800000)
+        32    %40 = mov %27
+        1     %41 = flt %39, %40 // preserve:inf
+                    // succs: b9 b10
+        if %41 {
+            block b9:   // preds: b8
+            32    %42 = mov %32 (0x40000000)
+            1     %43 = load_const (true)
+                        // succs: b11
+        } else {
+            block b10:  // preds: b8
+            32    %44 = mov %33 (0x40400000)
+                        // succs: b11
+        }
+        block b11:  // preds: b9 b10
+        32    %45 = phi b9: %42, b10: %44
+                    // succs: b12
+    }
+    block b12:  // preds: b7 b11
+    32    %46 = phi b7: %37, b11: %45
+    32    %47 = mov %46
+    32x2  %48 = mov %1 (0x0, 0x3f800000)
+    32x4  %49 = mov %48.xxxy
+    32x4  %50 = vec4 %0.x, %0.y, %49.z, %49.w
+    32    %51 = mov %24
+    32x4  %52 = mov %51.xxxx
+    32x4  %53 = vec4 %52.x, %50.y, %50.z, %50.w
+    32    %54 = mov %47
+    32x4  %55 = mov %54.xxxx
+    32x4  %56 = vec4 %53.x, %55.y, %53.z, %53.w
+    32    %57 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %58 = mov %56
+                @store_deref (%57, %58) (wrmask=xyzw, access=none)
+                // succs: b13
+    block b13:
+}
+"#,
+    },
+    /* an early return of a swizzle after a call in the branch, a vector result */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision highp float; uniform vec4 u; vec2 g(vec2 p) { return p * 3.0; } vec2 f(vec2 p) { vec2 q = p + u.zw; if (q.x > 0.5) { q = g(q); return q.yx; } q *= 2.0; return q; } void main() { gl_FragColor = vec4(f(u.xy), 0.0, 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32x2   %1 = load_const (0x00000000, 0x3f800000) = (0.000000, 1.000000)
+    32     %2 = deref_var &u (uniform highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32x2   %4 = mov %3.xy
+    1      %5 = load_const (false)
+    32     %6 = load_const (0x3f000000 = 0.500000)
+    32     %7 = load_const (0x40000000 = 2.000000)
+    32x2   %8 = mov %4
+    32     %9 = deref_var &u (uniform highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+    32x2  %11 = mov %10.zw
+    32x2  %12 = fadd %8, %11
+    32    %13 = mov %6 (0x3f000000)
+    32x2  %14 = mov %12
+    32    %15 = mov %14.x
+    1     %16 = flt %13, %15 // preserve:inf
+                // succs: b1 b2
+    if %16 {
+        block b1:   // preds: b0
+        32x2  %17 = mov %12
+        32    %18 = load_const (0x40400000 = 3.000000)
+        32x2  %19 = mov %17
+        32    %20 = mov %18 (0x40400000)
+        32x2  %21 = fmul %19, %20.xx
+        32x2  %22 = mov %21
+        32x2  %23 = mov %22
+        32x2  %24 = mov %23
+        32x2  %25 = mov %24.yx
+        1     %26 = load_const (true)
+                    // succs: b3
+    } else {
+        block b2:   // preds: b0
+        32x2  %27 = mov %12
+        32    %28 = mov %7 (0x40000000)
+        32x2  %29 = fmul %27, %28.xx
+        32x2  %30 = mov %29
+                    // succs: b3
+    }
+    block b3:   // preds: b1 b2
+    32x2  %31 = phi b1: %25, b2: %30
+    32x2  %32 = mov %31
+    32x2  %33 = mov %1 (0x0, 0x3f800000)
+    32x4  %34 = mov %33.xxxy
+    32x4  %35 = vec4 %0.x, %0.y, %34.z, %34.w
+    32x2  %36 = mov %32
+    32x4  %37 = mov %36.xyxx
+    32x4  %38 = vec4 %37.x, %37.y, %35.z, %35.w
+    32    %39 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %40 = mov %38
+                @store_deref (%39, %40) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+"#,
+    },
+    /* `if (false) return`: do_if_simplification removes the return, no flag */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; vec4 getColor() { if (false) return vec4(v.xyz, 1.0); return vec4(v.wzy, 1.0); } void main() { gl_FragColor = getColor(); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = mov %1 (0x3f800000)
+    16     %3 = f2fmp %2
+    16x4   %4 = mov %3.xxxx
+    16x4   %5 = vec4 %0.x, %0.y, %0.z, %4.w
+    32     %6 = deref_var &v (shader_in mediump vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    16x4   %8 = f2fmp %7
+    16x3   %9 = mov %8.wzy
+    16x4  %10 = mov %9.xyzx
+    16x4  %11 = vec4 %10.x, %10.y, %10.z, %5.w
+    16x4  %12 = mov %11
+    32x4  %13 = f2f32 %12
+    32x4  %14 = mov %13
+    32x4  %15 = mov %14
+    32    %16 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %17 = mov %15
+    16x4  %18 = f2fmp %17
+    32x4  %19 = f2f32 %18
+                @store_deref (%16, %19) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* `if (true) return`: the return is the last statement, no flag; a mediump constructor returned through lowerp */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying vec4 v; vec4 getColor() { if (true) return vec4(v.xyz, 1.0); return vec4(v.wzy, 1.0); } void main() { gl_FragColor = getColor(); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = mov %1 (0x3f800000)
+    16     %3 = f2fmp %2
+    16x4   %4 = mov %3.xxxx
+    16x4   %5 = vec4 %0.x, %0.y, %0.z, %4.w
+    32     %6 = deref_var &v (shader_in mediump vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    16x4   %8 = f2fmp %7
+    16x3   %9 = mov %8.xyz
+    16x4  %10 = mov %9.xyzx
+    16x4  %11 = vec4 %10.x, %10.y, %10.z, %5.w
+    16x4  %12 = mov %11
+    32x4  %13 = f2f32 %12
+    32x4  %14 = mov %13
+    32x4  %15 = mov %14
+    32    %16 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32x4  %17 = mov %15
+    16x4  %18 = f2fmp %17
+    32x4  %19 = f2f32 %18
+                @store_deref (%16, %19) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.
@@ -923,10 +1260,31 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
         std::format!("precision highp float; precision highp int; uniform vec4 u; varying vec4 v; {decls} void main() {{ {body} }}")
     };
     let cases: &[(String, &str)] = &[
-        /* nir_lower_returns */
+        /* nir_lower_returns' flag in a loop */
         (
-            fs("float f(float x) { if (x > 0.5) return x; return 0.0; }", "gl_FragColor = vec4(f(u.x));"),
-            "a return before the end of a function",
+            fs(
+                "float f(float x) { for (int i = 0; i < 4; i++) { if (x > float(i)) return x; } return 0.0; }",
+                "gl_FragColor = vec4(f(u.x));",
+            ),
+            "a return inside a loop",
+        ),
+        /* do_lower_jumps moves one of two returns out of the if */
+        (
+            fs("float f(float x) { if (x > 0.5) return x; else return 0.0; }", "gl_FragColor = vec4(f(u.x));"),
+            "an if whose two branches return",
+        ),
+        /* no return_tmp in a void function's early return */
+        (
+            fs("void f(float x) { if (x > 0.5) return; gl_FragColor = vec4(x); }", "f(u.x);"),
+            "a return before the end of a void function",
+        ),
+        /* the front end folds a constant argument through the parameter */
+        (
+            fs(
+                "vec3 t(vec4 a, vec4 b) { return b.xyz / b.w - a.xyz / a.w; }",
+                "gl_FragColor = vec4(t(u, vec4(0.0, 0.0, 0.0, 1.0)), 1.0);",
+            ),
+            "a parameter's read no operation takes",
         ),
         /* glsl_to_nir derefs a sampler argument's uniform at the call */
         (

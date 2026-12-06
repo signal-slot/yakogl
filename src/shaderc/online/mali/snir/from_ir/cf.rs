@@ -1379,6 +1379,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     if !self.step_read_statement(i)? {
                         self.instr(ValueId(i))?;
                     }
+                    /* a return before its function's end sets
+                     * nir_lower_returns' flag (user_calls.rs) */
+                    if self.early.contains(&i) {
+                        self.return_flag(true)?;
+                    }
                 }
                 /* visit(ir_if) (glsl_to_nir.cpp:801-808) */
                 L::If { cond, then_, else_ } => {

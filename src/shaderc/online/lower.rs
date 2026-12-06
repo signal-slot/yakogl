@@ -724,6 +724,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     for c in m.user_calls {
         blk!(c.params);
         blk!(c.reads);
+        blk!(c.early);
     }
     blk!(m.nodes);
     blk!(m.locals);
@@ -858,6 +859,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     for c in user_calls.iter_mut() {
         c.params = moved_slice(c.params, &map);
         c.reads = moved_slice(c.reads, &map);
+        c.early = moved_slice(c.early, &map);
     }
     let module = ir::Module {
         user_calls,
@@ -1035,6 +1037,8 @@ fn lower_ordered<'a>(
         call_seq: 0,
         open_calls: AVec::new(),
         call_reads: AVec::new(),
+        call_early: AVec::new(),
+        fn_last: None,
         global_locals: 0,
         returns_early: false,
         reads_builtin_constant: false,
@@ -1122,6 +1126,12 @@ fn lower_ordered<'a>(
                     *r = x.1;
                 }
                 c.reads = reads;
+                let n = l.call_early.as_slice().iter().filter(|r| r.0 == k as u32).count();
+                let early = a.alloc_filled(n, 0u32)?;
+                for (r, x) in early.iter_mut().zip(l.call_early.as_slice().iter().filter(|r| r.0 == k as u32)) {
+                    *r = x.1;
+                }
+                c.early = early;
             }
             calls
         },
@@ -1262,6 +1272,12 @@ struct Lower<'x, 'a> {
     open_calls: AVec<'a, u32>,
     /// The reads of aliased parameters, by call ([`ir::UserCall::reads`]).
     call_reads: AVec<'a, (u32, ir::CallRead)>,
+    /// The stores of returns before the end, by call
+    /// ([`ir::UserCall::early`]).
+    call_early: AVec<'a, (u32, u32)>,
+    /// The last statement of the function body being inlined with a
+    /// result slot: its final return.
+    fn_last: Option<StmtId>,
     /// [`ir::Module::global_locals`]: the locals `declare_globals` made.
     global_locals: u16,
     /// `main` returns before its end ([`ir::Module::returns_early`]).
@@ -4890,6 +4906,8 @@ impl<'a> Lower<'_, 'a> {
                     seq: [0; 3],
                     reads: &[],
                     locals: [0; 2],
+                    slot: None,
+                    early: &[],
                 },
             )?;
             Some(self.user_calls.len() - 1)
@@ -5377,7 +5395,6 @@ impl<'a> Lower<'_, 'a> {
         };
         let ids: &'a [StmtId] = &self.ast.stmt_ids[r.indices()];
         if returns_early(self.ast, ids) {
-            self.call_refusal = Some("a return before the end of a function (nir_lower_returns; not built)");
             return self.inline_with_slot(name, ids, want, ret, out);
         }
         for &id in ids {
@@ -5508,7 +5525,23 @@ impl<'a> Lower<'_, 'a> {
         }
         let slot = Local { name: "", id, comps, run, value: None };
         let mut run: AVec<Node> = AVec::new();
-        let always = self.lower_run(name, ids, want, Some(slot), &mut run)?;
+        /* the record's returns (origins only): the function's last
+         * statement is its final return */
+        let outer_last = core::mem::replace(&mut self.fn_last, ids.last().copied());
+        let always = self.lower_run(name, ids, want, Some(slot), &mut run);
+        self.fn_last = outer_last;
+        let always = always?;
+        if self.origins {
+            self.call_refusal = self.call_refusal.or(match want {
+                _ if self.ret.is_some() => Some(
+                    "a return inside a loop, or in an if that returns on some paths (nir_lower_returns' flag; not built)",
+                ),
+                Want::Value(_) if !always => Some("a function that ends without returning a value (not built)"),
+                Want::Value(_) => None,
+                Want::Nothing => Some("a return before the end of a void function (not built)"),
+                _ => Some("a function that returns a matrix, a structure or an array (not built)"),
+            });
+        }
         if matches!(want, Want::Nothing) {
             out.extend_from_slice(self.a, run.as_slice())?;
             return Ok(Ret::Value(Src::id(ValueId(0))));
@@ -5544,6 +5577,12 @@ impl<'a> Lower<'_, 'a> {
         }
         let r = self.load_result_slot(name, want, id, slot, comps, out);
         self.cur = outer;
+        if let (Ok(Ret::Value(v)), Some(&k)) = (&r, self.open_calls.as_slice().last()) {
+            if let Some(c) = self.user_calls.as_mut_slice().get_mut(k as usize) {
+                c.slot = Some(id);
+            }
+            self.last_ret = Some(*v);
+        }
         r
     }
 
@@ -5598,6 +5637,15 @@ impl<'a> Lower<'_, 'a> {
                  * returned. */
                 Stmt::Return(value) => {
                     self.return_value(name, value, want, slot, out)?;
+                    /* a return before the function's last statement: the
+                     * record's early store ([`ir::UserCall::early`]) */
+                    if self.origins && self.fn_last != Some(id) {
+                        if let (Some(&k), Some(st)) =
+                            (self.open_calls.as_slice().last(), self.instrs.len().checked_sub(1))
+                        {
+                            self.call_early.push(self.a, (k, st as u32))?;
+                        }
+                    }
                     if let Some(ctx) = self.ret {
                         self.set_flag(ctx.flag, true, out)?;
                     }
@@ -5622,7 +5670,16 @@ impl<'a> Lower<'_, 'a> {
                     let tail = match (then_returns, else_returns) {
                         (true, false) => self.lower_run(name, rest, want, slot, &mut else_items)?,
                         (false, true) => self.lower_run(name, rest, want, slot, &mut then_items)?,
-                        (true, true) => true,
+                        (true, true) => {
+                            /* do_lower_jumps moves one of the returns after
+                             * the if (lower_jumps.cpp:515-540) */
+                            if self.origins {
+                                self.call_refusal = self.call_refusal.or(Some(
+                                    "an if whose two branches return (do_lower_jumps moves one out; not built)",
+                                ));
+                            }
+                            true
+                        }
                         (false, false) => {
                             /* Neither branch returns: the `if` is an ordinary
                              * statement and the rest follows it. */
@@ -6254,7 +6311,7 @@ impl<'a> Lower<'_, 'a> {
             self.set_splat(v.val, ir::Splat::Ctor);
             Src { val: v.val, swizzle: [v.swizzle[0]; 4] }
         } else if have >= want {
-            if have > want && from != self.scalar_of_type(to) {
+            if have > want {
                 self.set_splat(v.val, ir::Splat::Narrow);
             }
             v

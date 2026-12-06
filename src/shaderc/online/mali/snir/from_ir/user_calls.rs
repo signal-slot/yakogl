@@ -60,12 +60,28 @@
 //! argument that is a 16-bit local is copied through a `lowerp`; `return
 //! t` of a 16-bit local returns through a `lowerp`.
 //!
-//! Refused by name: what the record names (a return before the end of a
-//! function, a parameter of several slots, an argument of `out` that is no
-//! whole variable, a result of a matrix, structure or array, a function
-//! that ends without a `return`), a sampler parameter (glsl_to_nir derefs
-//! its uniform at the call), a body with no instruction, and the shapes
-//! where the IR shares one value between two of these places.
+//! A `return` before the end of a function: the front end stores each
+//! return's value in a result slot, which is glsl_to_nir's `return_tmp`
+//! here, and moves what follows an `if` whose branch returns into its
+//! other branch, as `nir_lower_returns` does when the `if` is not in a
+//! loop and no branch returns on some paths only (nir_lower_returns.c
+//! :151-174). That pass also keeps a `return` flag, an immediate false at
+//! the callee's top (before its initializers) and true after each return
+//! before the end (:212-232), which [`Tx::call_body`] makes; a return that
+//! GLSL's do_if_simplification left last has none. A vector constructor
+//! of fewer lanes returned keeps ast_to_hir's `vec_ctor`, which no graft
+//! moves into a bare return value, and a 16-bit local returned whole its
+//! `lowerp`.
+//!
+//! Refused by name: what the record names (a return in a loop or in a
+//! branch that returns on some paths, an if whose two branches return, a
+//! void function's early return, a parameter of several slots, an
+//! argument of `out` that is no whole variable, a result of a matrix,
+//! structure or array, a function that ends without a `return`), a
+//! sampler parameter (glsl_to_nir derefs its uniform at the call), a body
+//! with no instruction, a read of a parameter the front end folded (a
+//! constant argument), and the shapes where the IR shares one value
+//! between two of these places.
 
 use super::*;
 use crate::shaderc::online::ir::{CallParam, CallRead, LocalId, Range, Type as IrType, UserCall, VarDecl};
@@ -103,6 +119,9 @@ impl Role {
 pub(super) struct Body {
     pub body: u32,
     pub tail: u32,
+    /// `nir_lower_returns`' `return` flag: the function returns before
+    /// its end ([`Calls::flags`]).
+    pub flag: bool,
 }
 
 /// The calls of an expanded module, for the translation.
@@ -112,10 +131,14 @@ pub(super) struct Calls<'a> {
     pub bodies: &'a [Body],
     /// Each local's [`Role`], by [`LocalId`].
     pub roles: &'a [Role],
+    /// The stores of the returns before a function's end, after each of
+    /// which `nir_lower_returns` sets its flag (nir_lower_returns.c
+    /// :225-232).
+    pub flags: &'a [u32],
 }
 
 impl Calls<'_> {
-    pub(super) const NONE: Calls<'static> = Calls { bodies: &[], roles: &[] };
+    pub(super) const NONE: Calls<'static> = Calls { bodies: &[], roles: &[], flags: &[] };
 }
 
 /// The locals the front end gave a call's parameters, which its record
@@ -175,6 +198,9 @@ struct Plan {
     /// `return t` of the callee's 16-bit local `t` (:1173-1199): the
     /// 32-bit `lowerp` it is returned through (u32::MAX: none).
     ret_low: u32,
+    /// The returns store `ret` themselves (the front end's result slot,
+    /// [`UserCall::slot`]): no store of the value at the body's end.
+    slot: bool,
 }
 
 /// An `out` or `inout` argument that is a 16-bit local, which a 32-bit
@@ -276,27 +302,48 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
          * (find_lowerable_rvalues_visitor::visit_leave(ir_call)), lowered
          * (lower_variables_visitor::visit(ir_variable)) */
         let low = c.ret.is_some() && c.ret_prec == Prec::Medium && c.ret_ty.scalar == ScalarType::F32;
+        /* the front end's result slot is the call's `return_tmp`; its
+         * read at the body's end is no instruction of Mesa's (the call
+         * reads it at its end) */
+        if let (Some(l), Some(v)) = (c.slot, c.ret) {
+            let d = locals.as_slice()[l.0 as usize];
+            if d.ty.comps != c.ret_ty.comps || !matches!(m.def(v.val), Some(&Op::LoadLocal { local, .. }) if local == l)
+            {
+                return Err(shape("a function's result slot of another shape than its value"));
+            }
+            locals.as_mut_slice()[l.0 as usize].name = arena.alloc_str("return_tmp").map_err(oom)?;
+            roles.as_mut_slice()[l.0 as usize] = Role::Return;
+            moved[v.val.0 as usize] = true;
+        }
         let (ret, retval, lowerp) = match c.ret {
             Some(_) => {
-                let r = locals.len() as u32;
-                push_local(arena, &mut locals, &mut roles, "return_tmp", c.ret_ty, Role::Return)?;
+                let r = match c.slot {
+                    Some(l) => l.0,
+                    None => {
+                        let r = locals.len() as u32;
+                        push_local(arena, &mut locals, &mut roles, "return_tmp", c.ret_ty, Role::Return)?;
+                        r
+                    }
+                };
                 if low {
                     /* the call writes `lowerp`; `<name>_retval` is GLSL's
                      * temporary of an assignment, grafted as any */
+                    let l = locals.len() as u32;
                     push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::Retval)?;
                     push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::None)?;
-                    medium.push(arena, r + 2).map_err(oom)?;
-                    (r, r + 2, r + 1)
+                    medium.push(arena, l + 1).map_err(oom)?;
+                    (r, l + 1, l)
                 } else {
+                    let l = locals.len() as u32;
                     push_local(arena, &mut locals, &mut roles, "retval", c.ret_ty, Role::Retval)?;
-                    (r, r + 1, u32::MAX)
+                    (r, l, u32::MAX)
                 }
             }
             None => (u32::MAX, u32::MAX, u32::MAX),
         };
         /* `return t` of a 16-bit local: through a 32-bit `lowerp`, which
          * no graft takes (a bare return value is no graft's place) */
-        let ret_low = match c.ret.and_then(|v| Some((v, m.def(v.val)?))) {
+        let ret_low = match c.ret.filter(|_| c.slot.is_none()).and_then(|v| Some((v, m.def(v.val)?))) {
             Some((v, &Op::LoadLocal { local, index: None, comps }))
                 if half(local)
                     && comps == c.ret_ty.comps
@@ -329,7 +376,19 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             outs.push(arena, Out { call: k as u32, slot, target, lowerp, inout, store }).map_err(oom)?;
         }
         let read = c.ret.is_some_and(|v| read_after(m, c, v.val));
-        plans[k] = Some(Plan { list, at_body, at_tail, at_end, params, ret, retval, read, lowerp, ret_low });
+        plans[k] = Some(Plan {
+            list,
+            at_body,
+            at_tail,
+            at_end,
+            params,
+            ret,
+            retval,
+            read,
+            lowerp,
+            ret_low,
+            slot: c.slot.is_some(),
+        });
     }
     /* each call's copy of the callee's variables a name of its own, one
      * for each run of slots (glsl.rs `same_run`) */
@@ -363,6 +422,41 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             }
         }
     }
+    /* the returns' `vec_ctor`s, constructors' temporaries (no name) */
+    let first = locals.len() as u32;
+    for c in calls {
+        let n = match (c.slot, c.ret) {
+            (None, Some(v)) => usize::from(needs_ctor(m, v, c.ret_ty.comps)),
+            (Some(l), _) => (c.body..c.tail)
+                .filter(|&i| {
+                    matches!(m.instrs[i as usize], Op::StoreLocal { local, src, index: None, .. }
+                    if local == l && needs_ctor(m, src, c.ret_ty.comps))
+                })
+                .count(),
+            _ => 0,
+        };
+        for _ in 0..n {
+            locals.push(arena, VarDecl { name: "", ty: c.ret_ty, array_len: 1 }).map_err(oom)?;
+            roles.push(arena, Role::None).map_err(oom)?;
+        }
+    }
+    let ctors = (first, locals.len() as u32);
+    /* the `lowerp`s of the result slot's stores of a 16-bit local read
+     * whole (lower_precision.cpp:1173-1199) */
+    let first = locals.len() as u32;
+    for c in calls {
+        let Some(l) = c.slot else { continue };
+        let n = (c.body..c.tail)
+            .filter(|&i| {
+                matches!(m.instrs[i as usize], Op::StoreLocal { local, src, index: None, .. }
+                if local == l && half_read(m, src, c.ret_ty.comps))
+            })
+            .count();
+        for _ in 0..n {
+            push_local(arena, &mut locals, &mut roles, "lowerp", c.ret_ty, Role::None)?;
+        }
+    }
+    let lowps = (first, locals.len() as u32);
     let roles: &'a [Role] = roles.into_slice();
     let locals: &'a [VarDecl<'a>] = locals.into_slice();
     let mut local_prec = AVec::new();
@@ -371,7 +465,11 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         let old = l < m.locals.len();
         /* a lowered `<name>_retval`: a mediump temporary, 16-bit */
         let low = medium.as_slice().contains(&(l as u32));
-        let p = if old {
+        /* glsl_to_nir's `return_tmp` is of the function's 32-bit type,
+         * the front end's result slot of the shader's class */
+        let p = if roles[l] == Role::Return {
+            Prec::High
+        } else if old {
             m.local_prec_of(LocalId(l as u32))
         } else if low {
             Prec::Medium
@@ -408,7 +506,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         nodes: AVec::new(),
         open: AVec::new(),
         closed: arena.alloc_filled(calls.len(), u32::MAX).map_err(oom)?,
-        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0 }).map_err(oom)?,
+        bodies: arena.alloc_filled(calls.len(), Body { body: 0, tail: 0, flag: false }).map_err(oom)?,
         reads: reads.as_slice(),
         next_read: 0,
         ready: AVec::new(),
@@ -416,6 +514,9 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         group_end: u32::MAX,
         args: arena.alloc_copy(m.origin_args).map_err(oom)?,
         args_set: arena.alloc_filled(m.origin_args.len(), false).map_err(oom)?,
+        flags: AVec::new(),
+        ctors,
+        lowps,
     };
     let body = e.list(m.body, 0)?;
     if e.map.contains(&u32::MAX) {
@@ -424,9 +525,14 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
     if e.next_read != e.reads.len() {
         return Err(shape("a parameter's read the walk does not reach"));
     }
-    /* a read no operation takes: GLSL drops an expression with no effect */
+    /* a read no operation takes: the front end folded a constant argument
+     * through the parameter (`b.w` of `vec4(0.0, 0.0, 0.0, 1.0)` a divisor
+     * it takes the reciprocal of), or an expression with no effect */
     if e.ready.as_slice().iter().any(|r| r.2 != u32::MAX) {
-        return Err(shape("a parameter's read nothing uses (GLSL drops the expression)"));
+        return Err(shape(
+            "a parameter's read no operation takes (the front end folded a constant argument into its reader, or \
+             GLSL drops the expression; Mesa reads the parameter's variable)",
+        ));
     }
     /* the arguments the origin table names, at their new values */
     for (k, a) in e.args.iter_mut().enumerate() {
@@ -434,7 +540,10 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
             a.val = ValueId(e.map[a.val.0 as usize]);
         }
     }
-    let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, .. } = e;
+    for (b, c) in e.bodies.iter_mut().zip(calls) {
+        b.flag = !c.early.is_empty();
+    }
+    let Emit { instrs, comps, lanes, prec, origin, splat, nodes, bodies, args, flags, .. } = e;
     let module = Module {
         instrs: instrs.into_slice(),
         comps: comps.into_slice(),
@@ -451,7 +560,7 @@ pub(super) fn expand<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<(Mo
         user_calls: &[],
         ..*m
     };
-    Ok(Some((module, Calls { bodies, roles })))
+    Ok(Some((module, Calls { bodies, roles, flags: flags.into_slice() })))
 }
 
 /// A new local of one slot.
@@ -742,6 +851,32 @@ struct Emit<'m, 'a> {
     /// The origin table's arguments, the new reads among them set.
     args: &'a mut [Src],
     args_set: &'m mut [bool],
+    /// The new values of the early returns' stores ([`Calls::flags`]).
+    flags: AVec<'a, u32>,
+    /// The locals of the returns' `vec_ctor`s, the next and the end
+    /// ([`Emit::ctor_of_return`]).
+    ctors: (u32, u32),
+    /// The `lowerp`s of the result slot's stores, the same.
+    lowps: (u32, u32),
+}
+
+/// The value `v` of `comps` lanes is a whole read of a 16-bit local.
+fn half_read(m: &Module<'_>, v: Src, comps: u8) -> bool {
+    matches!(m.def(v.val), Some(&Op::LoadLocal { local, index: None, comps: c })
+        if c == comps
+            && m.local_prec_of(local) == Prec::Medium
+            && m.locals[local.0 as usize].ty.scalar == ScalarType::F32
+            && (0..usize::from(comps)).all(|i| usize::from(v.swizzle[i]) == i))
+}
+
+/// A function's return value `v` of `comps` lanes is a vector
+/// constructor of fewer lanes than its argument ([`Splat::Narrow`], of the
+/// value or of a conversion's operand).
+fn needs_ctor(m: &Module<'_>, v: Src, comps: u8) -> bool {
+    let narrow = |v: ValueId| m.splat_of(v) == Some(Splat::Narrow);
+    let converted = matches!(m.def(v.val), Some(&Op::Alu(
+        AluOp::I2f | AluOp::F2i | AluOp::B2f | AluOp::B2i | AluOp::F2b | AluOp::I2b, s)) if narrow(s[0].val));
+    comps > 1 && (narrow(v.val) || converted)
 }
 
 /// One thing made at a place of a list ([`Emit::list`]).
@@ -871,6 +1006,51 @@ impl<'a> Emit<'_, 'a> {
         self.push(op, ty.comps, ty.comps, self.m.prec_of(like), splat, out)
     }
 
+    /// The value `new` (of the old `old`) a function returns, through
+    /// `vec_ctor` when it is a vector constructor of fewer lanes than its
+    /// argument ([`Splat::Narrow`]): ast_to_hir's temporary
+    /// (ast_function.cpp:1503-1625), which no graft moves into a bare
+    /// return value.
+    fn ctor_of_return(&mut self, old: Src, new: Src, ty: IrType, out: &mut AVec<'a, Node>) -> Result<Src, PassError> {
+        if !needs_ctor(self.m, old, ty.comps) {
+            return Ok(new);
+        }
+        if self.m.prec_of(old.val) == Prec::Medium {
+            return Err(shape("a mediump vector constructor of fewer lanes returned (a 16-bit vec_ctor; not built)"));
+        }
+        if self.ctors.0 >= self.ctors.1 {
+            return Err(shape("a return's constructor of no local"));
+        }
+        let l = self.ctors.0;
+        self.ctors.0 += 1;
+        self.store(l, ty, new, old.val, out)?;
+        let x = self.load(l, ty, old.val, out)?;
+        Ok(Src::id(ValueId(x)))
+    }
+
+    /// The old store `i` to `local` of the new source `src`.
+    fn push_store_of(&mut self, i: u32, local: LocalId, src: Src, out: &mut AVec<'a, Node>) -> Result<(), PassError> {
+        let m = self.m;
+        let v = ValueId(i);
+        let Op::StoreLocal { write_mask, .. } = m.instrs[i as usize] else {
+            return Err(shape("a return's store of no local"));
+        };
+        let op = Op::StoreLocal { local, index: None, src, write_mask };
+        let x = self.next();
+        self.instrs.push(self.arena, op).map_err(oom)?;
+        self.comps.push(self.arena, m.comps_of(v)).map_err(oom)?;
+        self.lanes.push(self.arena, m.lanes.get(i as usize).copied().unwrap_or(0)).map_err(oom)?;
+        self.prec.push(self.arena, m.prec_of(v)).map_err(oom)?;
+        self.origin.push(self.arena, m.origin_of(v).unwrap_or(Origin::Plain)).map_err(oom)?;
+        self.splat.push(self.arena, m.splat_of(v).unwrap_or(Splat::None)).map_err(oom)?;
+        out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(x))).map_err(oom)?;
+        self.map[i as usize] = x;
+        if self.calls.iter().any(|c| c.early.contains(&i)) {
+            self.flags.push(self.arena, x).map_err(oom)?;
+        }
+        Ok(())
+    }
+
     /// [`Emit::load`] recording the class `prec`.
     fn load_as(
         &mut self,
@@ -996,8 +1176,9 @@ impl<'a> Emit<'_, 'a> {
                 let Some(p) = self.plans[k as usize] else { return Ok(()) };
                 /* glsl_to_nir.cpp:870-891, the callee's last statement; a
                  * 16-bit local returned through its `lowerp` */
-                if let Some(v) = c.ret {
+                if let Some(v) = c.ret.filter(|_| !p.slot) {
                     let s = self.operands(&[v], out)?[0];
+                    let s = self.ctor_of_return(v, s, c.ret_ty, out)?;
                     let s = if p.ret_low != u32::MAX {
                         self.store(p.ret_low, c.ret_ty, s, v.val, out)?;
                         Src::id(ValueId(self.load_as(p.ret_low, c.ret_ty, Prec::High, v.val, out)?))
@@ -1036,6 +1217,11 @@ impl<'a> Emit<'_, 'a> {
                 }
                 if let (Some(v), true) = (c.ret, p.read) {
                     self.closed[k as usize] = self.load_as(p.retval, c.ret_ty, c.prec, v.val, out)?;
+                }
+                /* the result slot's read the front end made at the body's
+                 * end, which the call's read stands for */
+                if let (Some(v), true) = (c.ret, p.slot) {
+                    self.map[v.val.0 as usize] = self.next().saturating_sub(1);
                 }
             }
         }
@@ -1160,6 +1346,28 @@ impl<'a> Emit<'_, 'a> {
             }
         }
         let mut op = m.instrs[i as usize];
+        /* a return's store to the result slot of a constructor's value */
+        if let Op::StoreLocal { local, src, index: None, .. } = op {
+            if let Some(k) = self.calls.iter().position(|c| c.slot == Some(local)) {
+                let ty = self.m.locals[local.0 as usize].ty;
+                let x = self.operands(&[src], out)?[0];
+                let x = self.ctor_of_return(src, x, ty, out)?;
+                let _ = k;
+                /* a 16-bit local returned through a `lowerp` */
+                let x = if half_read(self.m, src, ty.comps) {
+                    if self.lowps.0 >= self.lowps.1 {
+                        return Err(shape("a return's lowerp of no local"));
+                    }
+                    let l = self.lowps.0;
+                    self.lowps.0 += 1;
+                    self.store(l, ty, x, src.val, out)?;
+                    Src::id(ValueId(self.load_as(l, ty, Prec::High, src.val, out)?))
+                } else {
+                    x
+                };
+                return self.push_store_of(i, local, x, out);
+            }
+        }
         /* the copy back of a 16-bit argument goes to its `lowerp` */
         if let (Some(o), Op::StoreLocal { local, .. }) = (self.outs.iter().find(|o| o.store == i), &mut op) {
             *local = LocalId(o.lowerp);
@@ -1192,6 +1400,9 @@ impl<'a> Emit<'_, 'a> {
         self.splat.push(self.arena, m.splat_of(v).unwrap_or(Splat::None)).map_err(oom)?;
         out.push(self.arena, Node::Instr(crate::shaderc::online::ir::InstrId(x))).map_err(oom)?;
         self.map[i as usize] = x;
+        if self.calls.iter().any(|c| c.early.contains(&i)) {
+            self.flags.push(self.arena, x).map_err(oom)?;
+        }
         Ok(())
     }
 }
@@ -1264,6 +1475,40 @@ fn map_srcs(op: &mut Op, f: &mut dyn FnMut(&mut Src)) {
     }
 }
 
+/// The early returns' stores of `list` (a nested call's body apart) that
+/// are still before the function's end: one in a branch. GLSL's
+/// do_if_simplification may have removed its `if` (cf.rs `structure`),
+/// which makes a return the last statement, and `nir_lower_returns`
+/// sets no flag for the return of the function's last block
+/// (nir_lower_returns.c:212-214).
+fn flag_stores<'a>(
+    list: &[super::cf::L<'_>],
+    stores: &[u32],
+    depth: u32,
+    out: &mut AVec<'a, u32>,
+    arena: &Arena<'a>,
+) -> Result<(), PassError> {
+    use super::cf::L;
+    if depth > 64 {
+        return Err(shape("control flow nested deeper than 64"));
+    }
+    for l in list {
+        match *l {
+            L::Instr(i) if depth > 0 && stores.contains(&i) => out.push(arena, i).map_err(oom)?,
+            L::If { then_, else_, .. } | L::Select { then_, else_, .. } => {
+                flag_stores(then_, stores, depth + 1, out, arena)?;
+                flag_stores(else_, stores, depth + 1, out, arena)?;
+            }
+            L::Loop { body, cont, .. } => {
+                flag_stores(body, stores, depth + 1, out, arena)?;
+                flag_stores(cont, stores, depth + 1, out, arena)?;
+            }
+            L::Instr(_) | L::Call { .. } | L::Break | L::Continue | L::SetFlag(_) => {}
+        }
+    }
+    Ok(())
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The body `body` of a call (cf.rs [`super::cf::L::Call`]): the
     /// callee's statements, then its constant initializers at its top,
@@ -1271,11 +1516,30 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// of the callee before `nir_inline_functions`, gl_nir_linker.c
     /// :147-150).
     pub(super) fn call_body(&mut self, body: u32, list: &[super::cf::L<'a>]) -> Result<(), PassError> {
+        /* `nir_lower_returns`' flag, false at the callee's top, before its
+         * initializers (nir_lower_returns.c:220-224, `nir_before_impl`
+         * after nir_lower_variable_initializers) */
+        let mut early = AVec::new();
+        if self.bodies.get(body as usize).is_some_and(|b| b.flag) {
+            flag_stores(list, self.flag_stores, 0, &mut early, self.arena)?;
+        }
+        let flag = !early.is_empty();
+        let outer_early = core::mem::replace(&mut self.early, early.into_slice());
+        if flag {
+            let var = self.temp("return", 1, 0)?;
+            self.b.sh.var_mut(var).ty.base = BaseType::Bool;
+            self.ret_flags.push(self.arena, var).map_err(oom)?;
+            self.return_flag(false)?;
+        }
         let top = self.here();
         let outer = self.region;
         self.region = body + 1;
         let r = self.walk(list);
         self.region = outer;
+        if flag {
+            self.ret_flags.pop();
+        }
+        self.early = outer_early;
         r?;
         let after = self.b.cursor;
         self.b.cursor = top;
@@ -1284,6 +1548,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.b.cursor = after;
         }
         Ok(())
+    }
+
+    /// `nir_store_var(return, nir_imm_bool(b))` of the innermost body's
+    /// flag (nir_lower_returns.c:220-232): an immediate, no `const_temp`.
+    pub(super) fn return_flag(&mut self, b: bool) -> Result<(), PassError> {
+        let Some(&var) = self.ret_flags.as_slice().last() else {
+            return Err(shape("a return flag outside a call's body"));
+        };
+        let value = self.b.load_const(1, &[u64::from(b)])?;
+        let deref = self.b.deref_var(var)?;
+        self.store_deref(deref, value, 1, 1)
     }
 
     /// The builder's place as one that stays where it is while code is
