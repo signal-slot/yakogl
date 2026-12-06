@@ -1282,6 +1282,195 @@ impl main {
 }
 ",
     },
+    /* vector and matrix globals initialized by constants: one sequence of constant initializers and global instructions, in declaration order */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform float u; float g1 = 1.5; mat2 m = mat2(0.6, 0.7, -1.0, 0.4); float g2 = 2.5; void main() { highp mat2 r = m * u; gl_Position = vec4(r[0] * g1, r[1] * g2); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp mat2 r
+    decl_var  INTERP_MODE_NONE none highp mat2 assignment_tmp
+    decl_var  INTERP_MODE_NONE none mat2 flattening_tmp
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none int const_temp#0
+    decl_var  INTERP_MODE_NONE none int const_temp#1
+    decl_var  INTERP_MODE_NONE none int const_temp#2
+    decl_var  INTERP_MODE_NONE none highp vec4 vec_ctor
+    decl_var  INTERP_MODE_NONE none int const_temp#3
+    decl_var  INTERP_MODE_NONE none int const_temp#4
+    decl_var  INTERP_MODE_NONE none float assignment_tmp#5
+    decl_var  INTERP_MODE_NONE none mat2 assignment_tmp#6
+    decl_var  INTERP_MODE_NONE none float assignment_tmp#7
+    decl_var  INTERP_MODE_NONE none float const_temp#8
+    decl_var  INTERP_MODE_NONE none mat2 const_temp#9
+    decl_var  INTERP_MODE_NONE none float const_temp#10
+    decl_var  INTERP_MODE_NONE none highp float g1
+    decl_var  INTERP_MODE_NONE none highp mat2 m
+    decl_var  INTERP_MODE_NONE none highp float g2
+    block b0:    // preds:
+    32      %0 = deref_var &const_temp (function_temp int)
+    32      %1 = load_const (0x00000000)
+                 @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32      %2 = deref_var &const_temp#0 (function_temp int)
+    32      %3 = load_const (0x00000000)
+                 @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32      %4 = deref_var &const_temp#1 (function_temp int)
+    32      %5 = load_const (0x00000001)
+                 @store_deref (%4, %5 (0x1)) (wrmask=x, access=none)
+    32      %6 = deref_var &const_temp#2 (function_temp int)
+    32      %7 = load_const (0x00000001)
+                 @store_deref (%6, %7 (0x1)) (wrmask=x, access=none)
+    32      %8 = deref_var &const_temp#3 (function_temp int)
+    32      %9 = load_const (0x00000000)
+                 @store_deref (%8, %9 (0x0)) (wrmask=x, access=none)
+    32     %10 = deref_var &const_temp#4 (function_temp int)
+    32     %11 = load_const (0x00000001)
+                 @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32     %12 = deref_var &g1 (function_temp highp float)
+    32     %13 = load_const (0x3fc00000 = 1.500000)
+                 @store_deref (%12, %13 (1.500000)) (wrmask=x, access=none)
+    32     %14 = deref_var &m (function_temp highp mat2)
+    32     %15 = load_const (0x00000000 = 0.000000)
+    32     %16 = deref_array &(*%14)[0] (function_temp highp vec2)  // &m[0]
+    32x2   %17 = load_const (0x3f19999a, 0x3f333333) = (0.600000, 0.700000)
+                 @store_deref (%16, %17 (0.600000, 0.700000)) (wrmask=xy, access=none)
+    32     %18 = load_const (0x00000001 = 0.000000)
+    32     %19 = deref_array &(*%14)[1] (function_temp highp vec2)  // &m[1]
+    32x2   %20 = load_const (0xbf800000, 0x3ecccccd) = (-1.000000, 0.400000)
+                 @store_deref (%19, %20 (-1.000000, 0.400000)) (wrmask=xy, access=none)
+    32     %21 = deref_var &g2 (function_temp highp float)
+    32     %22 = load_const (0x40200000 = 2.500000)
+                 @store_deref (%21, %22 (2.500000)) (wrmask=x, access=none)
+    32     %23 = deref_var &const_temp#8 (function_temp float)
+    32     %24 = load_const (0x3fc00000 = 1.500000)
+                 @store_deref (%23, %24 (1.500000)) (wrmask=x, access=none)
+    32     %25 = deref_var &const_temp#9 (function_temp mat2)
+    32     %26 = load_const (0x00000000 = 0.000000)
+    32     %27 = deref_array &(*%25)[0] (function_temp vec2)  // &const_temp#9[0]
+    32x2   %28 = load_const (0x3f19999a, 0x3f333333) = (0.600000, 0.700000)
+                 @store_deref (%27, %28 (0.600000, 0.700000)) (wrmask=xy, access=none)
+    32     %29 = load_const (0x00000001 = 0.000000)
+    32     %30 = deref_array &(*%25)[1] (function_temp vec2)  // &const_temp#9[1]
+    32x2   %31 = load_const (0xbf800000, 0x3ecccccd) = (-1.000000, 0.400000)
+                 @store_deref (%30, %31 (-1.000000, 0.400000)) (wrmask=xy, access=none)
+    32     %32 = deref_var &const_temp#10 (function_temp float)
+    32     %33 = load_const (0x40200000 = 2.500000)
+                 @store_deref (%32, %33 (2.500000)) (wrmask=x, access=none)
+    32     %34 = deref_var &assignment_tmp#7 (function_temp float)
+    32     %35 = deref_var &const_temp#8 (function_temp float)
+    32     %36 = @load_deref (%35) (access=none)
+                 @store_deref (%34, %36) (wrmask=x, access=none)
+    32     %37 = deref_var &g1 (function_temp highp float)
+    32     %38 = deref_var &assignment_tmp#7 (function_temp float)
+    32     %39 = @load_deref (%38) (access=none)
+                 @store_deref (%37, %39) (wrmask=x, access=none)
+    32     %40 = deref_var &assignment_tmp#6 (function_temp mat2)
+    32     %41 = deref_var &const_temp#9 (function_temp mat2)
+    32     %42 = load_const (0x00000000 = 0.000000)
+    32     %43 = deref_array &(*%41)[0] (function_temp vec2)  // &const_temp#9[0]
+    32     %44 = load_const (0x00000000 = 0.000000)
+    32     %45 = deref_array &(*%40)[0] (function_temp vec2)  // &assignment_tmp#6[0]
+    32x2   %46 = @load_deref (%43) (access=none)
+                 @store_deref (%45, %46) (wrmask=xy, access=none)
+    32     %47 = load_const (0x00000001 = 0.000000)
+    32     %48 = deref_array &(*%41)[1] (function_temp vec2)  // &const_temp#9[1]
+    32     %49 = load_const (0x00000001 = 0.000000)
+    32     %50 = deref_array &(*%40)[1] (function_temp vec2)  // &assignment_tmp#6[1]
+    32x2   %51 = @load_deref (%48) (access=none)
+                 @store_deref (%50, %51) (wrmask=xy, access=none)
+    32     %52 = deref_var &m (function_temp highp mat2)
+    32     %53 = deref_var &assignment_tmp#6 (function_temp mat2)
+    32     %54 = load_const (0x00000000 = 0.000000)
+    32     %55 = deref_array &(*%53)[0] (function_temp vec2)  // &assignment_tmp#6[0]
+    32     %56 = load_const (0x00000000 = 0.000000)
+    32     %57 = deref_array &(*%52)[0] (function_temp highp vec2)  // &m[0]
+    32x2   %58 = @load_deref (%55) (access=none)
+                 @store_deref (%57, %58) (wrmask=xy, access=none)
+    32     %59 = load_const (0x00000001 = 0.000000)
+    32     %60 = deref_array &(*%53)[1] (function_temp vec2)  // &assignment_tmp#6[1]
+    32     %61 = load_const (0x00000001 = 0.000000)
+    32     %62 = deref_array &(*%52)[1] (function_temp highp vec2)  // &m[1]
+    32x2   %63 = @load_deref (%60) (access=none)
+                 @store_deref (%62, %63) (wrmask=xy, access=none)
+    32     %64 = deref_var &assignment_tmp#5 (function_temp float)
+    32     %65 = deref_var &const_temp#10 (function_temp float)
+    32     %66 = @load_deref (%65) (access=none)
+                 @store_deref (%64, %66) (wrmask=x, access=none)
+    32     %67 = deref_var &g2 (function_temp highp float)
+    32     %68 = deref_var &assignment_tmp#5 (function_temp float)
+    32     %69 = @load_deref (%68) (access=none)
+                 @store_deref (%67, %69) (wrmask=x, access=none)
+    32     %70 = deref_var &const_temp (function_temp int)
+    32     %71 = @load_deref (%70) (access=none)
+    32     %72 = deref_var &flattening_tmp (function_temp mat2)
+    32     %73 = deref_array &(*%72)[%71] (function_temp vec2)  // &flattening_tmp[%71]
+    32     %74 = deref_var &const_temp#0 (function_temp int)
+    32     %75 = @load_deref (%74) (access=none)
+    32     %76 = deref_var &m (function_temp highp mat2)
+    32     %77 = deref_array &(*%76)[%75] (function_temp highp vec2)  // &m[%75]
+    32x2   %78 = @load_deref (%77) (access=none)
+    32     %79 = deref_var &u (uniform highp float)
+    32     %80 = @load_deref (%79) (access=none)
+    32x2   %81 = fmul %78, %80.xx
+                 @store_deref (%73, %81) (wrmask=xy, access=none)
+    32     %82 = deref_var &const_temp#1 (function_temp int)
+    32     %83 = @load_deref (%82) (access=none)
+    32     %84 = deref_var &flattening_tmp (function_temp mat2)
+    32     %85 = deref_array &(*%84)[%83] (function_temp vec2)  // &flattening_tmp[%83]
+    32     %86 = deref_var &const_temp#2 (function_temp int)
+    32     %87 = @load_deref (%86) (access=none)
+    32     %88 = deref_var &m (function_temp highp mat2)
+    32     %89 = deref_array &(*%88)[%87] (function_temp highp vec2)  // &m[%87]
+    32x2   %90 = @load_deref (%89) (access=none)
+    32     %91 = deref_var &u (uniform highp float)
+    32     %92 = @load_deref (%91) (access=none)
+    32x2   %93 = fmul %90, %92.xx
+                 @store_deref (%85, %93) (wrmask=xy, access=none)
+    32     %94 = deref_var &r (function_temp highp mat2)
+    32     %95 = deref_var &flattening_tmp (function_temp mat2)
+    32     %96 = load_const (0x00000000 = 0.000000)
+    32     %97 = deref_array &(*%95)[0] (function_temp vec2)  // &flattening_tmp[0]
+    32     %98 = load_const (0x00000000 = 0.000000)
+    32     %99 = deref_array &(*%94)[0] (function_temp highp vec2)  // &r[0]
+    32x2  %100 = @load_deref (%97) (access=none)
+                 @store_deref (%99, %100) (wrmask=xy, access=none)
+    32    %101 = load_const (0x00000001 = 0.000000)
+    32    %102 = deref_array &(*%95)[1] (function_temp vec2)  // &flattening_tmp[1]
+    32    %103 = load_const (0x00000001 = 0.000000)
+    32    %104 = deref_array &(*%94)[1] (function_temp highp vec2)  // &r[1]
+    32x2  %105 = @load_deref (%102) (access=none)
+                 @store_deref (%104, %105) (wrmask=xy, access=none)
+    32    %106 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %107 = deref_var &const_temp#3 (function_temp int)
+    32    %108 = @load_deref (%107) (access=none)
+    32    %109 = deref_var &r (function_temp highp mat2)
+    32    %110 = deref_array &(*%109)[%108] (function_temp highp vec2)  // &r[%108]
+    32x2  %111 = @load_deref (%110) (access=none)
+    32    %112 = deref_var &g1 (function_temp highp float)
+    32    %113 = @load_deref (%112) (access=none)
+    32x2  %114 = fmul %111, %113.xx
+    32x4  %115 = mov %114.xyxx
+                 @store_deref (%106, %115) (wrmask=xy, access=none)
+    32    %116 = deref_var &vec_ctor (function_temp highp vec4)
+    32    %117 = deref_var &const_temp#4 (function_temp int)
+    32    %118 = @load_deref (%117) (access=none)
+    32    %119 = deref_var &r (function_temp highp mat2)
+    32    %120 = deref_array &(*%119)[%118] (function_temp highp vec2)  // &r[%118]
+    32x2  %121 = @load_deref (%120) (access=none)
+    32    %122 = deref_var &g2 (function_temp highp float)
+    32    %123 = @load_deref (%122) (access=none)
+    32x2  %124 = fmul %121, %123.xx
+    32x4  %125 = mov %124.xxxy
+                 @store_deref (%116, %125) (wrmask=zw, access=none)
+    32    %126 = deref_var &gl_Position (shader_out highp vec4)
+    32    %127 = deref_var &vec_ctor (function_temp highp vec4)
+    32x4  %128 = @load_deref (%127) (access=none)
+                 @store_deref (%126, %128) (wrmask=xyzw, access=none)
+                 // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
