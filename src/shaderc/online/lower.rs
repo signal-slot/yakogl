@@ -17514,7 +17514,8 @@ mod origin_tests {
 
     /// Each origin of an operation but `Plain` and a built-in's `Step`, as
     /// (value, origin), in value order (a store's `Init` and `Column` and
-    /// a read's `Element` are no operation's: [`initializers`]).
+    /// a read's `Element`, `AssignValue` or `PostCopy` are no operation's:
+    /// [`initializers`]).
     fn marked(m: &ir::Module<'_>) -> Vec<(u32, ir::Origin)> {
         (0..m.instrs.len() as u32)
             .filter_map(|i| Some((i, m.origin_of(ValueId(i))?)))
@@ -17527,6 +17528,7 @@ mod origin_tests {
                         | ir::Origin::GlobalInit { .. }
                         | ir::Origin::CtorArg { .. }
                         | ir::Origin::PostCopy
+                        | ir::Origin::AssignValue
                         | ir::Origin::Column { .. }
                         | ir::Origin::Element
                 )
