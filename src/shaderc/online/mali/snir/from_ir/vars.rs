@@ -121,11 +121,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// of the reads.
     pub(super) fn initializers(&mut self) -> Result<(), PassError> {
         const LOCAL: u32 = 1 << 31;
+        /* a global matrix instruction's `const_temp` (mat_ctor.rs) */
+        const MAT: u32 = 1 << 30;
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
         let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
         for (k, c) in self.consts.as_slice().iter().enumerate() {
             slot[c.var.0 as usize] = k as u32;
+        }
+        for (k, c) in self.mat_consts.as_slice().iter().enumerate() {
+            slot[c.0 .0 as usize] = MAT | k as u32;
         }
         let mut order = AVec::<'a, u32>::new();
         /* every block, in program order (cf.rs) */
@@ -179,6 +184,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             /* main's own `const_temp`s here; the global instructions'
              * after the globals' constant initializers (statements.rs) */
+            if e & MAT != 0 {
+                continue;
+            }
             if (e as usize) < self.wrapper_consts {
                 consts += 1;
                 continue;
@@ -189,9 +197,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if consts != self.consts.len() {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
-        /* the globals' constant initializers, then the global
-         * instructions' `const_temp`s (statements.rs) */
+        /* the globals' constant initializers in the order of their
+         * declarations, vectors (statements.rs) and matrices (mat_ctor.rs)
+         * alike, then the global instructions' `const_temp`s */
+        let mut matrices = self.global_matrices()?.iter().peekable();
         for &(l, b) in self.globals {
+            while let Some(&&(x, values)) = matrices.peek().filter(|g| (g.0.base as u32) < l) {
+                self.matrix_constant_initializer(x, &values)?;
+                matrices.next();
+            }
             let var = self.local_var(l as usize)?;
             let comps = self.b.sh.var(var).ty.vec;
             let deref = self.b.deref_var(var)?;
@@ -204,13 +218,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let value = self.b.load_const(bits, &values[..comps as usize])?;
             self.store_deref(deref, value, comps, (1 << comps) - 1)?;
         }
+        for &(x, values) in matrices {
+            self.matrix_constant_initializer(x, &values)?;
+        }
         for &e in order.as_slice() {
-            if e & LOCAL == 0 && (e as usize) < self.wrapper_consts {
+            if e & LOCAL == 0 && e & MAT != 0 {
+                let (var, values) = self.mat_consts[(e & !MAT) as usize];
+                self.constant_matrix(var, &values)?;
+            } else if e & LOCAL == 0 && (e as usize) < self.wrapper_consts {
                 self.const_initializer(e)?;
             }
         }
-        /* the global matrices of constants (mat_ctor.rs) */
-        self.global_matrix_initializers()
+        Ok(())
     }
 
     /// The initializer of the `const_temp` `k` of [`Tx::consts`].

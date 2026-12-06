@@ -987,8 +987,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
                 self.copy(dst, t, n)?;
             }
-            /* stored with the initializers (mat_ctor.rs) */
-            MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => return Ok(()),
+            /* a global's instruction (mat_ctor.rs) */
+            MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {
+                return self.global_matrix_instruction(dst, first, n)
+            }
             MatRhs::Constructor => return Err(constructor(m, first, n)),
         }
         self.end_statement()
