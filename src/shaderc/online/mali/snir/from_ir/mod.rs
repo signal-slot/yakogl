@@ -256,6 +256,7 @@ mod precision;
 mod reassoc;
 mod statements;
 mod tex;
+mod tex_args;
 mod uniforms;
 mod user_calls;
 mod vars;
@@ -300,7 +301,9 @@ pub fn shader_of<'r, 'a>(
     /* the classes as Mesa's lower_precision gives them, which this path
      * builds (precision.rs `mesa_classes`) */
     let mesa = precision::mesa_classes(m)?;
-    let m = &mesa;
+    /* a lowered look-up's 32-bit argument lowers no subtree (tex_args.rs) */
+    let wide = tex_args::wide_arguments(&mesa, arena)?;
+    let m = wide.as_ref().unwrap_or(&mesa);
     scope::owns(m, fp16)?;
     /* the varyings' places, from the front end's modules as Mesa's link
      * sees the stages after glsl_to_nir */

@@ -157,6 +157,12 @@ pub(super) fn look_ups<'a>(
         if extra.is_some_and(|x| x.val != srcs[1].val) {
             return Err(shape("a look-up whose level in the IR is not its built-in's"));
         }
+        if proj && super::tex_args::projective_call(m, srcs[0].val) {
+            return Err(shape(
+                "a projective look-up whose coordinate holds a built-in's call (GLSL makes the call once, into its \
+                 _retval, before the look-up; not built)",
+            ));
+        }
         /* the front end's expansion between the arguments and the look-up
          * (the projective divide of builtin_call.rs `texture`): its
          * reads are gone, its values never made */

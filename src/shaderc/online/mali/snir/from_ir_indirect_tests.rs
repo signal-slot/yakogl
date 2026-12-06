@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Indirect access in the translation (from_ir/indirect.rs, #25321): the
-//! run-time index of aggregates.rs inside control flow.
+//! The shapes of #25321 in the translation: the run-time index of
+//! aggregates.rs inside control flow (from_ir/indirect.rs) and a lowered
+//! look-up's 32-bit argument (from_ir/tex_args.rs).
 //!
 //! Each case's `mesa` text is Mesa 26.2.1's print of the stage, drawn on
 //! the drm-shim with the case's `partner` as the program's other stage:
 //! the last dump before the stage's first `nir_lower_vars_to_ssa`
-//! (from_ir_tests.rs, [`normalise`]).
+//! (from_ir_tests.rs, [`normalise`]). A dump after
+//! `nir_inline_functions` still shows the `deref_texture_src` intrinsic:
+//! its line is removed and the look-up's first two sources are the deref
+//! itself, as `gl_nir_inline_functions` rewrites them (from_ir_tex_tests.rs).
 
 extern crate std;
 
 use super::from_ir_tests::{nir_text, normalise};
+use super::PassError;
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 struct Case {
@@ -256,5 +261,17 @@ fn indirect_access_is_mesa_s_nir_before_lower_vars_to_ssa() {
             Err(e) => panic!("{}: refused: {e:?}", c.src),
         };
         assert_eq!(normalise(&ours), normalise(c.mesa), "{}\n{ours}", c.src);
+    }
+}
+
+/// A projective look-up whose coordinate holds a built-in's call is
+/// refused by name: GLSL makes the call once, into its `_retval`.
+#[test]
+fn a_projective_look_up_of_a_call_is_refused_by_name() {
+    let src = "precision mediump float; uniform sampler2D a; varying mediump vec3 b; void main() { gl_FragColor = texture2DProj(a, exp2(b)); }";
+    let partner = "attribute vec4 a_pos; varying vec3 b; void main() { gl_Position = a_pos; b = a_pos.xyz; }";
+    match nir_text(SHC_STAGE_FRAGMENT, src, Some(partner)) {
+        Err(PassError::Refused { shape, .. }) if shape.contains("a projective look-up whose coordinate holds") => {}
+        other => panic!("want the projective call's refusal, got {other:?}"),
     }
 }
