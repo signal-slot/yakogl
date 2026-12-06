@@ -153,11 +153,45 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// read: `f2f32` of the whole load, before the reader's swizzle. `v`
     /// is the read, `def` its `load_deref`.
     pub(super) fn narrow_read(&mut self, v: ValueId, def: DefId) -> Result<DefId, PassError> {
-        match (self.medium(v), bits(self, def)) {
+        match (self.medium(v) || self.swizzled_rhs_read(v), bits(self, def)) {
             (true, 32) => Ok(self.b.alu(NirOp::F2fmp, &[AluSrc::from(def)])?),
             (false, 16) if self.read_bits(v)? == 32 => Ok(self.b.alu(NirOp::F2f32, &[AluSrc::from(def)])?),
             _ => Ok(def),
         }
+    }
+
+    /// Whether `v` is a read of an input declared mediump or lowp that an
+    /// assignment stores through a swizzle (`mediump vec3 c = vec3(v)`,
+    /// the `ir_swizzle` of a one-argument constructor): the swizzle is the
+    /// right-hand side in lowerable_rvalues (lower_precision.cpp:225-280),
+    /// no bare dereference (:835-843), so lower_precision_visitor converts
+    /// the dereference under it (`f2fmp`, :723-735). The front end records
+    /// such a read highp, as a bare one.
+    fn swizzled_rhs_read(&self, v: ValueId) -> bool {
+        let m = self.m;
+        if !matches!(m.def(v), Some(Op::LoadInput { .. })) || !self.lowerable_rvalue(v) {
+            return false;
+        }
+        let comps = width(m, v);
+        let mut readers = m.instrs.iter().filter(|op| {
+            let mut r = false;
+            op.for_each_src(|s| r |= s.val == v);
+            r
+        });
+        let (Some(op), None) = (readers.next(), readers.next()) else { return false };
+        let (src, lanes) = match *op {
+            Op::StoreLocal { local, src, write_mask, .. } => {
+                let n = m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps);
+                (src, (0..n).filter(|&c| write_mask >> c & 1 != 0).count() as u8)
+            }
+            Op::StoreOutput { slot, src } => {
+                (src, m.outputs.iter().find(|d| d.slot() == slot).map_or(4, |d| d.components.clamp(1, 4)))
+            }
+            _ => return false,
+        };
+        /* read whole, lane for lane: a bare dereference */
+        let whole = lanes == comps && (0..usize::from(lanes)).all(|i| usize::from(src.swizzle[i]) == i);
+        !whole
     }
 
     /// The width every reader of `v` reads it at: a 16-bit operation (a

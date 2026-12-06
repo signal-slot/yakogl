@@ -584,50 +584,6 @@ pub(super) fn spare_element_read(m: &Module<'_>, i: usize) -> bool {
     m.instrs.get(i).copied().and_then(|op| load_slot(m, op)).is_some_and(|s| matches!(s.holder, Holder::Input { .. }))
 }
 
-/// A guard the stages this file lets in meet, of the precision work (M3,
-/// #25302), not of arrays: a store to a 16-bit local of a read of a
-/// mediump or lowp input through a swizzle (`mediump vec3 c =
-/// vec3(v_coords)`) that the front end records highp (a bare read). The
-/// read is lowerable, so lower_precision converts it under the swizzle
-/// (`f2fmp` of the deref, lower_precision.cpp:729-731, then the `mov` at
-/// 16 bits); the translation converts the stored value after the
-/// swizzle, in a store and in a grafted read alike (assign.rs `store_to`,
-/// precision.rs `graft_read`). A read the front end records mediump is
-/// converted under its swizzle (precision.rs `narrow_read`).
-pub(super) fn half_input_swizzle(m: &Module<'_>) -> Result<(), PassError> {
-    for op in m.instrs {
-        let Op::StoreLocal { local, src, write_mask, .. } = *op else { continue };
-        if m.local_prec_of(local) != crate::shaderc::online::ir::Prec::Medium {
-            continue;
-        }
-        let Some(&Op::LoadInput { slot, comps }) = m.def(src.val) else { continue };
-        if m.prec_of(src.val) == crate::shaderc::online::ir::Prec::Medium {
-            continue;
-        }
-        let half = m
-            .inputs
-            .iter()
-            .any(|d| d.slot() == slot && matches!(d.precision, ir::GlslPrecision::Medium | ir::GlslPrecision::Low));
-        /* the lanes read, packed in the order written: a swizzle that
-         * narrows or reorders the read is a `mov` of it */
-        let n = m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps);
-        let mut k = 0;
-        let mut identity = true;
-        for c in (0..usize::from(n)).filter(|&c| write_mask >> c & 1 != 0) {
-            identity &= usize::from(src.swizzle[c]) == k;
-            k += 1;
-        }
-        let identity = identity && k == usize::from(comps);
-        if half && !identity {
-            return Err(shape(
-                "a read of a mediump or lowp input through a swizzle stored to a 16-bit local (lower_precision \
-                 converts the read under the swizzle; not built)",
-            ));
-        }
-    }
-    Ok(())
-}
-
 /// An assignment to a whole structure ([`Origin::Whole`]): the form of its
 /// right-hand side, and its stores in the order stored.
 struct Whole {
