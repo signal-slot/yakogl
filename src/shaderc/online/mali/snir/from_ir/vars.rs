@@ -22,7 +22,7 @@ pub(super) fn uniform_at(m: &Module<'_>, dword_off: u16) -> Option<(usize, At)> 
         (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1))).contains(&u32::from(dword_off))
     })?;
     let d = &m.uniforms[u];
-    let (_, _, cols) = float_type(d.gl_type)?;
+    let (_, _, cols, _) = uniform_type(d.gl_type)?;
     let elems = u16::from(d.array_len.max(1));
     let elem_dw = d.dwords / elems;
     let col_dw = elem_dw / u16::from(cols);
@@ -46,6 +46,15 @@ pub(super) fn float_type(gl_type: u16) -> Option<(u8, u8, u8)> {
         0x8B5C => (16, 4, 4),
         _ => return None,
     })
+}
+
+/// (components, rows, columns, base) of a uniform's GL type: a float one
+/// ([`float_type`]), an int or a bool one (int_bool.rs).
+pub(super) fn uniform_type(gl_type: u16) -> Option<(u8, u8, u8, BaseType)> {
+    match float_type(gl_type) {
+        Some((c, r, k)) => Some((c, r, k, BaseType::Float)),
+        None => super::int_bool::int_bool_type(gl_type),
+    }
 }
 
 /// `glsl_precision` of a declaration: 1 highp.
@@ -114,14 +123,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let var = self.local_var(l as usize)?;
             let comps = self.b.sh.var(var).ty.vec;
             let deref = self.b.deref_var(var)?;
-            let value = self.b.load_const(32, &b.map(u64::from)[..comps as usize])?;
+            /* a bool's is 1-bit (int_bool.rs) */
+            let bits = super::int_bool::bits_of(self.b.sh.var(var).ty.base);
+            let value = self.b.load_const(bits, &b.map(u64::from)[..comps as usize])?;
             self.store_deref(deref, value, comps, (1 << comps) - 1)?;
         }
         for &k in order.as_slice() {
             let c = self.consts[k as usize];
             let deref = self.b.deref_var(c.var)?;
-            /* ES 2's int and float are both 32-bit */
-            let value = self.b.load_const(32, &c.values[..c.n as usize])?;
+            /* ES 2's int and float are both 32-bit, a bool 1-bit */
+            let bits = super::int_bool::bits_of(self.b.sh.var(c.var).ty.base);
+            let value = self.b.load_const(bits, &c.values[..c.n as usize])?;
             self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
         }
         if order.len() != self.consts.len() {
@@ -136,16 +148,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         match op {
             Op::LoadUniform { dword_off, comps } => {
-                let (u, at) = uniform_at(m, dword_off).ok_or(shape("a uniform of a type other than float"))?;
+                let (u, at) =
+                    uniform_at(m, dword_off).ok_or(shape("a uniform of a type other than float, int or bool"))?;
                 let d = m.uniforms[u];
-                let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("a uniform of a type other than float"))?;
+                let (_, rows, cols, base) =
+                    uniform_type(d.gl_type).ok_or(shape("a uniform of a type other than float, int or bool"))?;
                 if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
                     return Err(shape("a struct or built-in uniform"));
                 }
                 if at.lane + comps > rows {
                     return Err(shape("a uniform read across columns"));
                 }
-                let var = self.uniform_var(u, rows, cols)?;
+                let var = self.uniform_var(u, rows, cols, base)?;
                 /* `u[e][c]`: the column's index, the element's, the
                  * variable, then the two derefs */
                 let col = if cols > 1 { Some(self.index(u32::from(at.col))?) } else { None };
@@ -254,14 +268,21 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     /// The variable of uniform `u`, made by [`Tx::declare_uniforms`] in
-    /// the order of the declarations (made here for a row that one skips).
-    pub(super) fn uniform_var(&mut self, u: usize, rows: u8, cols: u8) -> Result<VarId, PassError> {
+    /// the order of the declarations (made here for a row that one skips),
+    /// of base `base` (a float, an int or a bool: int_bool.rs).
+    pub(super) fn uniform_var(&mut self, u: usize, rows: u8, cols: u8, base: BaseType) -> Result<VarId, PassError> {
         if self.uniforms[u].is_none() {
             let d = self.m.uniforms[u];
             let array = if d.array_len > 1 { u32::from(d.array_len) } else { 0 };
             /* an array's row is named `a[0]` */
             let name = d.name.strip_suffix("[0]").unwrap_or(d.name);
-            self.uniforms[u] = self.var(mode::UNIFORM, rows, cols, array, HIGHP, -1, name)?;
+            /* a bool has no precision (ast_to_hir.cpp
+             * `select_gles_precision`); a mediump or lowp int is
+             * scope::owns's M3 guard */
+            let precision = if base == BaseType::Bool { 0 } else { HIGHP };
+            let var = self.var(mode::UNIFORM, rows, cols, array, precision, -1, name)?;
+            self.b.sh.var_mut(var).ty.base = base;
+            self.uniforms[u] = var;
         }
         Ok(self.uniforms[u])
     }
@@ -277,7 +298,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             if self.m.outputs.iter().any(|o| o.name == name) {
                 return Err(shape("an output read back (a local stands for it)"));
             }
-            self.locals[l] = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, HIGHP, -1, name)?;
+            /* an int or a bool local of its type (int_bool.rs); a bool has
+             * no precision */
+            let base = super::int_bool::local_base(d.ty.scalar);
+            let precision = if base == BaseType::Bool { 0 } else { HIGHP };
+            let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, precision, -1, name)?;
+            self.b.sh.var_mut(var).ty.base = base;
+            self.locals[l] = var;
         }
         self.locals.get(l).copied().ok_or(shape("a local with no declaration"))
     }

@@ -6238,7 +6238,10 @@ impl<'a> Lower<'_, 'a> {
                 if self.scalar_kind(x)? != ir::ScalarType::Bool {
                     return Err(self.err("!", "'!' takes a bool"));
                 }
-                self.alu(ir::AluOp::Bnot, [v, v, v], out)
+                /* its exact width (a scalar: `!` takes a bool alone) in
+                 * `Module::lanes` only, which no back end but the Mali
+                 * shader NIR reads */
+                self.alu_l(ir::AluOp::Bnot, [v, v, v], w, out)
             }
             /* ES 3.00 section 5.9's one's complement, on int or uint. */
             UnOp::BitNot => {
@@ -6323,7 +6326,10 @@ impl<'a> Lower<'_, 'a> {
             (BinOp::Sub, ir::ScalarType::F32) => self.subtract(lv, rv, want, out),
             (BinOp::Sub, ir::ScalarType::I32 | ir::ScalarType::U32) => {
                 let neg = self.alu_w(ir::AluOp::Ineg, [rv, rv, rv], want, out)?;
-                self.alu_w(ir::AluOp::Iadd, [lv, neg, neg], want, out)
+                let d = self.alu_w(ir::AluOp::Iadd, [lv, neg, neg], want, out)?;
+                /* GLSL's `ir_binop_sub`, as for a float ([`Lower::subtract`]) */
+                self.set_origin(d.val, ir::Origin::Sub);
+                Ok(d)
             }
             (BinOp::Mul, ir::ScalarType::F32) => self.alu_w(ir::AluOp::Fmul, [lv, rv, rv], want, out),
             (BinOp::Mul, ir::ScalarType::I32 | ir::ScalarType::U32) => {
