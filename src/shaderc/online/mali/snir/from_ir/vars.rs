@@ -101,7 +101,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             interpolation: 0,
             name: "const_temp",
         })?;
-        let mut c = Const { var, values: [0; 4], n };
+        let mut c = Const { var, values: [0; 4], n, region: self.region };
         c.values[..values.len()].copy_from_slice(values);
         self.consts.push(self.arena, c).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         Ok(var)
@@ -119,12 +119,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// (glsl_to_nir.cpp:2833-2847), each read of its own, so in the order
     /// of the reads.
     pub(super) fn initializers(&mut self) -> Result<(), PassError> {
+        self.b.cursor = Cursor::BeforeBlock(self.start);
+        self.initializers_of(0)
+    }
+
+    /// [`Tx::initializers`] of one function at the builder's place: `main`
+    /// (`region` 0) or the body of a call (`region` its body plus one,
+    /// user_calls.rs `Tx::call_body`), each its own `const_temp`s and
+    /// declarations.
+    pub(super) fn initializers_of(&mut self, region: u32) -> Result<(), PassError> {
         const LOCAL: u32 = 1 << 31;
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
         let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
         for (k, c) in self.consts.as_slice().iter().enumerate() {
-            slot[c.var.0 as usize] = k as u32;
+            if c.region == region {
+                slot[c.var.0 as usize] = k as u32;
+            }
         }
         let mut order = AVec::<'a, u32>::new();
         /* every block, in program order (cf.rs) */
@@ -132,9 +143,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         /* the locals declared at block `b` after the instruction `after` */
         let declared = |order: &mut AVec<'a, u32>, b: BlockId, after: InstrId| -> Result<(), PassError> {
             for &(l, _) in self.inits {
-                let at =
-                    self.decls.as_slice().iter().find(|d| d.0 == l).map_or((self.start, InstrId::NONE), |d| (d.1, d.2));
-                if at == (b, after) {
+                let at = self
+                    .decls
+                    .as_slice()
+                    .iter()
+                    .find(|d| d.0 == l)
+                    .map_or((self.start, InstrId::NONE, 0), |d| (d.1, d.2, d.3));
+                if at == (b, after, region) {
                     order.push(self.arena, LOCAL | l).map_err(oom)?;
                 }
             }
@@ -156,7 +171,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             b = self.b.sh.block_cf_tree_next(b);
         }
-        self.b.cursor = Cursor::BeforeBlock(self.start);
         let mut consts = 0;
         for &e in order.as_slice() {
             if e & LOCAL != 0 {
@@ -185,7 +199,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
             consts += 1;
         }
-        if consts != self.consts.len() {
+        if consts != self.consts.as_slice().iter().filter(|c| c.region == region).count() {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
         Ok(())
@@ -375,7 +389,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 /* an int or a bool local of its type (int_bool.rs); a bool
                  * has no precision */
                 let base = super::int_bool::local_base(d.ty.scalar);
-                let precision = if base == BaseType::Bool { 0 } else { HIGHP };
+                /* a call's `return_tmp` has none (glsl_to_nir.cpp
+                 * :1817-1819), its `_retval` lower_precision's highp
+                 * (lower_precision.cpp:567-571), a bool's too */
+                let precision = match self.roles.get(l) {
+                    Some(super::user_calls::Role::Return) => 0,
+                    Some(super::user_calls::Role::Retval) => HIGHP,
+                    _ if base == BaseType::Bool => 0,
+                    _ => HIGHP,
+                };
                 let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, precision, -1, name)?;
                 self.b.sh.var_mut(var).ty.base = base;
                 self.locals[l] = var;

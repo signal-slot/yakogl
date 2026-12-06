@@ -64,6 +64,8 @@ pub mod fp_class;
 mod fp_class_tests;
 pub mod from_ir;
 #[cfg(test)]
+mod from_ir_call_tests;
+#[cfg(test)]
 mod from_ir_cf_tests;
 #[cfg(test)]
 mod from_ir_int_bool_tests;

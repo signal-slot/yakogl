@@ -720,6 +720,11 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.varying_use);
     blk!(m.local_word);
     blk!(m.uniform_word);
+    blk!(m.user_calls);
+    for c in m.user_calls {
+        blk!(c.params);
+        blk!(c.reads);
+    }
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -849,7 +854,13 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         x.name = moved_str(x.name, &map);
         x.row_name = moved_str(x.row_name, &map);
     }
+    let user_calls: &'a mut [ir::UserCall<'a>] = moved_slice(m.user_calls, &map);
+    for c in user_calls.iter_mut() {
+        c.params = moved_slice(c.params, &map);
+        c.reads = moved_slice(c.reads, &map);
+    }
     let module = ir::Module {
+        user_calls,
         instrs: moved_slice(m.instrs, &map),
         comps: moved_slice(m.comps, &map),
         lanes: moved_slice(m.lanes, &map),
@@ -1018,6 +1029,12 @@ fn lower_ordered<'a>(
         uniform_params: AVec::new(),
         inline_depth: 0,
         inlined_calls: false,
+        user_calls: AVec::new(),
+        last_ret: None,
+        call_refusal: None,
+        call_seq: 0,
+        open_calls: AVec::new(),
+        call_reads: AVec::new(),
         global_locals: 0,
         returns_early: false,
         reads_builtin_constant: false,
@@ -1095,6 +1112,19 @@ fn lower_ordered<'a>(
         uses_discard: l.uses_discard,
         uses_front_facing: l.uses_front_facing,
         inlined_calls: l.inlined_calls,
+        user_calls: {
+            /* each call's reads, in order */
+            let calls = a.alloc_copy(l.user_calls.as_slice())?;
+            for (k, c) in calls.iter_mut().enumerate() {
+                let n = l.call_reads.as_slice().iter().filter(|r| r.0 == k as u32).count();
+                let reads = a.alloc_filled(n, ir::CallRead { at: 0, seq: 0, param: 0 })?;
+                for (r, x) in reads.iter_mut().zip(l.call_reads.as_slice().iter().filter(|r| r.0 == k as u32)) {
+                    *r = x.1;
+                }
+                c.reads = reads;
+            }
+            calls
+        },
         global_locals: l.global_locals,
         returns_early: l.returns_early,
         reads_builtin_constant: l.reads_builtin_constant,
@@ -1217,6 +1247,21 @@ struct Lower<'x, 'a> {
     inline_depth: u32,
     /// A user-defined call was inlined ([`ir::Module::inlined_calls`]).
     inlined_calls: bool,
+    /// [`ir::Module::user_calls`], when [`Lower::origins`].
+    user_calls: AVec<'a, ir::UserCall<'a>>,
+    /// The value of the final `return` of the body being inlined, for its
+    /// call's record ([`ir::UserCall::ret`]).
+    last_ret: Option<Src>,
+    /// What the call's record cannot describe of the body being inlined
+    /// ([`ir::UserCall::refused`]).
+    call_refusal: Option<&'static str>,
+    /// The steps of the calls' records ([`ir::UserCall::seq`]).
+    call_seq: u32,
+    /// The records of the calls whose body is being inlined, innermost
+    /// last.
+    open_calls: AVec<'a, u32>,
+    /// The reads of aliased parameters, by call ([`ir::UserCall::reads`]).
+    call_reads: AVec<'a, (u32, ir::CallRead)>,
     /// [`ir::Module::global_locals`]: the locals `declare_globals` made.
     global_locals: u16,
     /// `main` returns before its end ([`ir::Module::returns_early`]).
@@ -3519,6 +3564,7 @@ impl<'a> Lower<'_, 'a> {
                 if let Some(l) = self.lookup(name) {
                     /* A name for a value: no load, no register. */
                     if let Some(v) = l.value {
+                        self.record_read(v)?;
                         return Ok(v);
                     }
                     if let Run::Array(_) = l.run {
@@ -4766,7 +4812,7 @@ impl<'a> Lower<'_, 'a> {
     /// whose return type the expression was given. The third member is the
     /// scalar type of that return type (F32 for a void or struct function),
     /// which a result slot is declared with ([`Lower::inline_with_slot`]).
-    fn user_function(&self, name: &str, args: Range) -> Option<(Range, StmtId, ir::ScalarType)> {
+    fn user_function(&self, name: &str, args: Range) -> Option<(Range, StmtId, ir::ScalarType, DeclId)> {
         let mut tys = [super::sema::Type::UNKNOWN; MAX_PARAMS];
         let ids: &[ExprId] = &self.ast.expr_ids[args.indices()];
         if ids.len() > MAX_PARAMS {
@@ -4777,7 +4823,7 @@ impl<'a> Lower<'_, 'a> {
         }
         let d = super::sema::resolve_overload(self.ast, name, &tys[..ids.len()], true)?;
         match self.ast.decl(d) {
-            Decl::Function { params, body: Some(b), ret, .. } => Some((*params, *b, self.scalar_of_type(ret.base))),
+            Decl::Function { params, body: Some(b), ret, .. } => Some((*params, *b, self.scalar_of_type(ret.base), d)),
             _ => None,
         }
     }
@@ -4800,12 +4846,12 @@ impl<'a> Lower<'_, 'a> {
     fn inline(
         &mut self,
         name: &'a str,
-        f: (Range, StmtId, ir::ScalarType),
+        f: (Range, StmtId, ir::ScalarType, DeclId),
         args: Range,
         want: Want<'a>,
         out: &mut AVec<'a, Node>,
     ) -> R<'a, Ret> {
-        let (params, body, ret) = f;
+        let (params, body, ret, decl) = f;
         if self.inline_depth >= MAX_INLINE_DEPTH {
             return Err(self.err(name, "this call nests too deeply to inline"));
         }
@@ -4819,6 +4865,36 @@ impl<'a> Lower<'_, 'a> {
         if param_ids.len() > MAX_PARAMS {
             return Err(self.err(name, "this call has too many arguments to inline"));
         }
+        /* the call's record ([`ir::UserCall`]), its place taken now: the
+         * calls are recorded in the order they start */
+        let rec = if self.origins {
+            let start = self.instrs.len() as u32;
+            self.user_calls.push(
+                self.a,
+                ir::UserCall {
+                    start,
+                    body: start,
+                    tail: start,
+                    end: start,
+                    params: &[],
+                    ret: None,
+                    ret_ty: match *self.ast.decl(decl) {
+                        Decl::Function { ret: t, .. } => {
+                            ir::Type::new(self.scalar_of_type(t.base), t.base.slot_width().max(1))
+                        }
+                        _ => ir::Type::F32X4,
+                    },
+                    ret_prec: self.precs.decl(decl),
+                    refused: None,
+                    seq: [0; 3],
+                    reads: &[],
+                    locals: [0; 2],
+                },
+            )?;
+            Some(self.user_calls.len() - 1)
+        } else {
+            None
+        };
 
         /* Bind the arguments BEFORE the parameters come into scope, so that
          * `f(x)` where the parameter is also called `x` passes the caller's
@@ -5093,6 +5169,14 @@ impl<'a> Lower<'_, 'a> {
             *slot = Bound { param, target, struct_name, elem, lref };
         }
         (self.cur, self.cur_class) = call_ctx;
+        if let Some(k) = rec {
+            self.record_params(k, bound, param_ids)?;
+            let seq = self.call_step();
+            if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
+                c.seq[0] = seq;
+            }
+            self.open_calls.push(self.a, k as u32)?;
+        }
 
         /* A function body sees the globals and its own parameters, never the
          * caller's locals: its entries start above the caller's, and lookup
@@ -5130,7 +5214,18 @@ impl<'a> Lower<'_, 'a> {
         let caller_ret = self.ret.take();
         self.inline_depth += 1;
         self.inlined_calls = true;
+        /* the body's own record of its return, apart from a nested call's */
+        let outer_rec = (self.last_ret.take(), self.call_refusal.take());
         let r = self.inline_body(name, body, want, ret, out);
+        let body_rec = (
+            core::mem::replace(&mut self.last_ret, outer_rec.0),
+            core::mem::replace(&mut self.call_refusal, outer_rec.1),
+        );
+        let tail = self.instrs.len() as u32;
+        let tail_seq = self.call_step();
+        if rec.is_some() {
+            self.open_calls.pop();
+        }
         self.inline_depth -= 1;
         while self.var_params.len() > marks {
             self.var_params.pop();
@@ -5150,7 +5245,87 @@ impl<'a> Lower<'_, 'a> {
         (self.cur, self.cur_class) = (Prec::High, Prec::None);
         let r = self.copy_back(bound, out).map(|()| r);
         (self.cur, self.cur_class) = outer;
+        let end_seq = self.call_step();
+        let locals_end = self.locals.len() as u32;
+        if let Some(c) = rec.and_then(|k| self.user_calls.as_mut_slice().get_mut(k)) {
+            c.locals[1] = locals_end;
+            c.seq[1] = tail_seq;
+            c.seq[2] = end_seq;
+            c.tail = tail;
+            c.end = self.instrs.len() as u32;
+            c.ret = body_rec.0;
+            c.refused = c.refused.or(body_rec.1);
+            let void = matches!(*self.ast.decl(decl), Decl::Function { ret, .. } if ret.base == BaseType::Void);
+            if !void && c.ret.is_none() {
+                c.refused = c.refused.or(Some("a function that ends without returning a value (not built)"));
+            }
+        }
         r
+    }
+
+    /// The next step of the calls' records ([`ir::UserCall::seq`]).
+    fn call_step(&mut self) -> u32 {
+        self.call_seq += 1;
+        self.call_seq
+    }
+
+    /// A read of the value `v` of an aliased parameter: recorded for the
+    /// innermost call being inlined that has it as a parameter
+    /// ([`ir::CallRead`]).
+    fn record_read(&mut self, v: Src) -> R<'a, ()> {
+        if !self.origins {
+            return Ok(());
+        }
+        for i in (0..self.open_calls.len()).rev() {
+            let k = self.open_calls.as_slice()[i];
+            let Some(c) = self.user_calls.as_slice().get(k as usize) else { continue };
+            let j = c.params.iter().position(|p| matches!(*p, ir::CallParam::Value { src, .. } if src == v));
+            if let Some(j) = j {
+                let at = self.instrs.len() as u32;
+                let seq = self.call_step();
+                self.call_reads.push(self.a, (k, ir::CallRead { at, seq, param: j as u8 }))?;
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    /// The parameters of the call `k`'s record ([`ir::UserCall::params`])
+    /// from its bindings: what [`Lower::inline`] made of each, the body's
+    /// first value after them.
+    fn record_params(&mut self, k: usize, bound: &[Bound<'a>], param_ids: &[Param<'a>]) -> R<'a, ()> {
+        let params = self.a.alloc_filled(bound.len(), ir::CallParam::Sampler)?;
+        let mut refused = None;
+        for ((r, b), p) in params.iter_mut().zip(bound).zip(param_ids) {
+            *r = match (b.param.run, b.param.value) {
+                (Run::Uniform, _) => ir::CallParam::Sampler,
+                (Run::Single, Some(v)) => ir::CallParam::Value {
+                    src: v,
+                    ty: ir::Type::new(scalar_of(p.ty.base).unwrap_or(ir::ScalarType::F32), b.param.comps),
+                },
+                (Run::Single, None) => ir::CallParam::Slot {
+                    local: b.param.id,
+                    out: p.direction != ParamDirection::In,
+                    inout: p.direction == ParamDirection::InOut,
+                },
+                _ => {
+                    refused = Some("a parameter of several slots (an array, a structure or a matrix)");
+                    ir::CallParam::Sampler
+                }
+            };
+            if b.lref.is_some() {
+                refused = Some("an out or inout argument that is not a whole variable (GLSL's inout_tmp)");
+            }
+        }
+        let body = self.instrs.len() as u32;
+        let first = self.locals.len() as u32;
+        if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
+            c.params = params;
+            c.body = body;
+            c.locals = [first; 2];
+            c.refused = c.refused.or(refused);
+        }
+        Ok(())
     }
 
     /// The copy back of [`Lower::inline`]'s `out` and `inout` parameters.
@@ -5200,10 +5375,14 @@ impl<'a> Lower<'_, 'a> {
         };
         let ids: &'a [StmtId] = &self.ast.stmt_ids[r.indices()];
         if returns_early(self.ast, ids) {
+            self.call_refusal = Some("a return before the end of a function (nir_lower_returns; not built)");
             return self.inline_with_slot(name, ids, want, ret, out);
         }
         for &id in ids {
             if let Stmt::Return(Some(e)) = *self.ast.stmt(id) {
+                if matches!(want, Want::Matrix(..) | Want::Struct { .. } | Want::Array { .. }) {
+                    self.call_refusal = Some("a function that returns a matrix, a structure or an array (not built)");
+                }
                 return match want {
                     Want::Matrix(n, _) => Ok(Ret::Matrix(self.matrix_value(e, n, out)?)),
                     /* `return Pos(-p.a, -p.b, -p.c);` -- the destination is
@@ -5221,7 +5400,9 @@ impl<'a> Lower<'_, 'a> {
                     }
                     Want::Value(_) => {
                         let w = self.width(e)?;
-                        Ok(Ret::Value(self.value(e, w, out)?))
+                        let v = self.value(e, w, out)?;
+                        self.last_ret = Some(v);
+                        Ok(Ret::Value(v))
                     }
                     /* `f(x);` where `f` returns a value: the result is
                      * DISCARDED, which section 6.1 allows and which is not
@@ -5237,7 +5418,7 @@ impl<'a> Lower<'_, 'a> {
                      * build. */
                     Want::Nothing => {
                         let w = self.width(e)?;
-                        self.value(e, w, out)?;
+                        self.last_ret = Some(self.value(e, w, out)?);
                         Ok(Ret::Value(Src::id(ValueId(0))))
                     }
                 };
@@ -5249,6 +5430,7 @@ impl<'a> Lower<'_, 'a> {
              * the normal case and not an error. */
             return Ok(Ret::Value(Src::id(ValueId(0))));
         }
+        self.call_refusal = Some("a function that ends without returning a value (not built)");
         if matches!(want, Want::Struct { .. } | Want::Array { .. }) {
             /* Falling off the end of a struct-returning function. Section
              * 6.1 makes the result undefined; the destination run keeps
@@ -17516,6 +17698,7 @@ mod origin_tests {
                         varying_use: &[],
                         local_word: &[],
                         uniform_word: &[],
+                        user_calls: &[],
                         ..l.module
                     };
                     Ok((format!("{rest:?}"), before, args))

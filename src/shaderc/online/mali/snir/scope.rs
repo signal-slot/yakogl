@@ -128,8 +128,18 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         }
         /* an array or a struct: several locals of one name; a matrix
          * written whole is one variable (from_ir/locals.rs) */
-        let several = m.locals.iter().enumerate().any(|(k, e)| k != l && core::ptr::eq(e.name, d.name));
-        if !d.name.is_empty() && several && !super::from_ir::is_matrix_local(m, l) {
+        let several = m
+            .locals
+            .iter()
+            .enumerate()
+            .any(|(k, e)| k != l && core::ptr::eq(e.name, d.name) && super::from_ir::same_body(m, k, l));
+        /* a call's parameter: each call's local is a variable of its own
+         * (from_ir/user_calls.rs) */
+        if !d.name.is_empty()
+            && several
+            && !super::from_ir::is_matrix_local(m, l)
+            && !super::from_ir::is_param_slot(m, l)
+        {
             return out("a local of several slots (an array, a struct, or a matrix written by column)");
         }
     }
@@ -157,16 +167,17 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     if m.uses_front_facing {
         return out("gl_FrontFacing");
     }
-    /* glsl_to_nir makes a call's parameters and return value variables,
-     * which nir_inline_functions (gl_nir_linker.c:142-151) keeps until
-     * nir_lower_vars_to_ssa; the inlined IR has no trace of them */
     if m.reads_builtin_constant {
         return out("a built-in constant (Mesa reads a const variable of its driver's limit)");
     }
     if m.returns_early {
         return out("control flow: a return before the end of main");
     }
-    if m.inlined_calls {
+    /* glsl_to_nir makes a call's parameters and return value variables,
+     * which nir_inline_functions (gl_nir_linker.c:142-151) keeps until
+     * nir_lower_vars_to_ssa; the inlined IR keeps them only in its record
+     * of the calls (from_ir/user_calls.rs) */
+    if m.inlined_calls && m.user_calls.is_empty() {
         return out("a user-defined function call (Mesa's parameter and return variables)");
     }
     if m.outputs.iter().any(|o| o.is_invariant()) {

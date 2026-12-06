@@ -1703,8 +1703,16 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
         if d.ty.scalar == ScalarType::F32 && m.local_prec.get(l) != Some(&Prec::High) {
             on[0] = true;
         }
-        let several = m.locals.iter().enumerate().any(|(k, e)| k != l && core::ptr::eq(e.name, d.name));
-        if !d.name.is_empty() && several && !super::from_ir::is_matrix_local(m, l) {
+        let several = m
+            .locals
+            .iter()
+            .enumerate()
+            .any(|(k, e)| k != l && core::ptr::eq(e.name, d.name) && super::from_ir::same_body(m, k, l));
+        if !d.name.is_empty()
+            && several
+            && !super::from_ir::is_matrix_local(m, l)
+            && !super::from_ir::is_param_slot(m, l)
+        {
             on[4] = true;
         }
     }
@@ -1723,7 +1731,7 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     if m.uses_front_facing {
         on[7] = true;
     }
-    if m.inlined_calls {
+    if m.inlined_calls && m.user_calls.is_empty() {
         on[9] = true;
     }
     if m.outputs.iter().any(|o| o.is_invariant()) {

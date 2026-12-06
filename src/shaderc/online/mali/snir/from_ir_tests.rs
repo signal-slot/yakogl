@@ -2478,12 +2478,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("vec4 t = a + u; gl_Position = a;"), "a local never read"),
         (
             SHC_STAGE_VERTEX,
-            "attribute vec4 a; uniform vec4 u; vec4 f(vec4 x) { return x + u; } void main() { gl_Position = f(a); }"
-                .into(),
-            "a user-defined function call",
-        ),
-        (
-            SHC_STAGE_VERTEX,
             "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
             "a variable read once for several users",
         ),

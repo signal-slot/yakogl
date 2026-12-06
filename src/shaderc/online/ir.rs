@@ -1045,6 +1045,78 @@ pub enum VaryingUse {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct BuiltinId(pub u8);
 
+/// One call of a user-defined function the front end inlined, recorded in
+/// [`Module::user_calls`] with [`Module::origin`] only. The IR keeps no
+/// trace of the call: an `in` parameter the body never assigns is a name
+/// for its argument's value, and the result is the value of the `return`.
+/// Mesa keeps the call until `nir_inline_functions` (gl_nir_linker.c
+/// :142-151) and makes variables of both (glsl_to_nir.cpp:1812-1890):
+/// this is what the Mali shader NIR rebuilds them from.
+///
+/// The call's instructions are the values `start..end`, in this order:
+/// the arguments' evaluation (with a nested call's whole record), from
+/// `body` the inlined body, from `tail` the copy back of the `out` and
+/// `inout` parameters.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct UserCall<'a> {
+    pub start: u32,
+    pub body: u32,
+    pub tail: u32,
+    pub end: u32,
+    /// The parameters, in the signature's order.
+    pub params: &'a [CallParam],
+    /// The value of the body's final `return`, which the caller reads as
+    /// the call's value; `None` for a `void` function.
+    pub ret: Option<Src>,
+    /// The function's return type (of a scalar or vector function).
+    pub ret_ty: Type,
+    /// The class of the function's return type ([`Prec`]).
+    pub ret_prec: Prec,
+    /// A shape the record does not describe, by name: the IR has it in
+    /// another form (a result slot, a copy back through an element).
+    pub refused: Option<&'static str>,
+    /// Where the body starts, ends and the call ends in the order of the
+    /// front end's steps ([`CallRead::seq`]), which a position among the
+    /// values alone does not give: a read of a parameter, the start of a
+    /// body and the end of another call may all fall before one value.
+    pub seq: [u32; 3],
+    /// The body's reads of its [`CallParam::Value`] parameters, in order
+    /// (a nested call's arguments' reads included).
+    pub reads: &'a [CallRead],
+    /// The locals the body declares (a nested call's included), `first..
+    /// end` of [`Module::locals`]: each call's copy of the callee's
+    /// variables, of the callee's names.
+    pub locals: [u32; 2],
+}
+
+/// One read of a [`CallParam::Value`] parameter by the source: the front
+/// end makes no instruction of it (the operations read the argument's
+/// value), and Mesa a `load_deref` of the parameter's variable.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CallRead {
+    /// The next value the front end made after the read.
+    pub at: u32,
+    /// The read's place in the front end's steps ([`UserCall::seq`]).
+    pub seq: u32,
+    /// The parameter, by its place in [`UserCall::params`].
+    pub param: u8,
+}
+
+/// One parameter of a [`UserCall`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CallParam {
+    /// An `in` parameter the body never assigns: its argument's value,
+    /// which the body's operations read in its place, and its type.
+    Value { src: Src, ty: Type },
+    /// A parameter in a local of one slot; `out` and `inout` say how it
+    /// is copied: `inout` stores the argument before the body and both
+    /// copy it back to the argument's variable after it.
+    Slot { local: LocalId, out: bool, inout: bool },
+    /// A sampler, bound to its uniform by name: no variable (glsl_to_nir
+    /// .cpp:1830-1832).
+    Sampler,
+}
+
 /// One stage's IR: what the front end hands the code generator.
 ///
 /// Every field borrows the scratch arena of the compile that built it.
@@ -1109,6 +1181,12 @@ pub struct Module<'a> {
     /// until its first optimisation round and the inlined module cannot say
     /// where they were.
     pub inlined_calls: bool,
+    /// The user-defined calls the front end inlined, in the order their
+    /// bodies start ([`UserCall`]). Recorded with [`Module::origin`] only,
+    /// empty otherwise; the values it names are the module's own, so a
+    /// pass that renumbers them gives its module the rule of
+    /// [`Module::prec`].
+    pub user_calls: &'a [UserCall<'a>],
     /// `main` has a `return` before its end. The front end has rewritten
     /// it (the code after it moved into the other branch, or a flag); Mesa
     /// keeps the `return` until `nir_lower_returns`, which makes its own
@@ -1203,6 +1281,7 @@ impl<'a> Module<'a> {
             uses_discard: false,
             uses_front_facing: false,
             inlined_calls: false,
+            user_calls: &[],
             returns_early: false,
             reads_builtin_constant: false,
             prec: &[],
