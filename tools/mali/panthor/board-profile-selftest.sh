@@ -16,9 +16,11 @@
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 PROFILE=$HERE/board-profile.sh
-EXPECT=17
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../../selftest_checks.sh"
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -74,8 +76,9 @@ check "run-modes.sh's busy pattern takes renderD128 and renderD129" \
     printf "%s\n" "run-on-board.sh: /dev/dri/renderD129 is in use, not starting:" | grep -qE "$1"' _ "$pat"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "board-profile-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "board-profile-selftest: $failed of $total checks failed" >&2
   exit 1
 fi
 echo "board-profile-selftest: $passed checks passed"
