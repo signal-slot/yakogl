@@ -75,7 +75,7 @@ name carries no day takes its date and time from
 run's date in the record's README.md). A sweep record with neither is an
 error (exit 2), so a new undated record cannot become the newest by its
 name. The two records above have lines. The records themselves are not
-renamed: `tools/cts/RESULTS.md`, `STATUS.md` and other notes cite them by
+renamed: `8d3471a12:tools/cts/RESULTS.md`, `8d3471a12:tools/cts/STATUS.md` and other notes cite them by
 name.
 
 With the order right, `--delta` compares 1a22bd38 with d9efa418 (28 cases

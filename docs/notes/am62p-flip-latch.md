@@ -378,7 +378,7 @@ the `cd738b1a` run (score 465; table in `docs/notes/stage2-bench-gap.md`).
 swap and the 64 MiB carve-out, and it raised 2573 GL errors
 (`docs/notes/stage2-bench-gap.md`). Its fps are whole numbers, so those ratios
 carry up to 1 percent of rounding. Only terrain, shadow and refract are the
-figures `tools/cts/RESULTS.md` cites for the 462 run (93.9, 353, 375).
+figures `381b0f09e:tools/cts/RESULTS.md` cites for the 462 run (93.9, 353, 375).
 
 | # | scene | now ms/frame | before ms/frame | ratio |
 |---|---|---|---|---|

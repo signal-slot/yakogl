@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Draft the i.MX8MP dEQP-GLES3 results lines from the tree slice records.
+"""Draft the i.MX8MP dEQP-GLES3 result from the tree slice records.
 
-Runs imx8mp-gles3-merge.py --check as a subprocess, takes the per-entry totals from its Merge class and prints, to stdout, four headed
-blocks: the RESULTS.md entry, the STATUS.md line (Japanese), the ROADMAP stage 4 line and the text of
-the status comment for GitHub issue #24, each in the layout of its target file (RESULTS.md: the board paragraph
-and five-column table of the ES 3.0 section; STATUS.md: the Japanese summary sentence of the ES 3.0
-bullet; ROADMAP.md: a stage-4 board bullet wrapped at 80 columns). It edits no file. When --check fails (missing entries, reset
+Runs imx8mp-gles3-merge.py --check as a subprocess, takes the per-entry totals from its Merge class and prints, to stdout, three headed
+blocks: the result (a board paragraph and a five-column table, for the commit message that adds the slices),
+the ROADMAP stage 4 line (a stage-4 board bullet wrapped at 78 columns) and the text of the status comment for
+GitHub issue #24. It edits no file unless --apply is given. When --check fails (missing entries, reset
 verdicts, several commits) the drafts are still printed, marked PARTIAL, the problems are named, and the
 exit status is 1.
 
@@ -21,9 +20,9 @@ never make the drafts PARTIAL: a campaign is complete when every entry has a rec
 
   imx8mp-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--root R] [--apply R] [--names] <slice dir>...
 
-After the drafts a block "anchors" names, for RESULTS.md, STATUS.md and ROADMAP.md of the tree R (default:
-this checkout), the current text each draft replaces, found by matching in the file, with its line number
-for reference. --apply R rewrites exactly those texts in R. It writes nothing and exits 1 when an anchor is
+After the drafts a block "anchors" names, for ROADMAP.md of the tree R (default:
+this checkout), the current text the draft replaces, found by matching in the file, with its line number
+for reference. --apply R rewrites exactly that text in R. It writes nothing and exits 1 when the anchor is
 missing or matches more than once (or when the drafts are PARTIAL).
 
 --names (opt-in; without it the output is unchanged) adds, after everything else, a block "names": per slice
@@ -32,10 +31,10 @@ Pass, one per line with their status, for the #2 status comments and the not-pas
 exit status does not change with it.
 
 The board: when every slice is an Armadillo-X2 slice (merge's board_of), each of the four drafts says "measured on
-the Armadillo-X2 (i.MX 8M Plus, GC7000UL)" (STATUS.md: "Armadillo-X2（i.MX 8M Plus、GC7000UL）で"); a mix of X2 and
+the Armadillo-X2 (i.MX 8M Plus, GC7000UL)"; a mix of X2 and
 Verdin slices names both with the entries each measured (read from the records: the entries whose record lies in
 a slice of that board, e.g. "entries 0-50 on the Verdin iMX8M Plus, 13-15 and 51-132 on the Armadillo-X2"), and the
-RESULTS.md and #24 drafts list each slice's board. An X2 slice is a full record, never PARTIAL for being X2; PARTIAL
+result and #24 drafts list each slice's board. An X2 slice is a full record, never PARTIAL for being X2; PARTIAL
 stays for real gaps (entries without a record). Verdin only: as before.
 """
 import argparse
@@ -251,21 +250,14 @@ def slice_order(d):
 
 
 # (file under the repo root, regex of the current text, what it is). Matched in the file, not by line number.
-# The i.MX8MP result goes where its neighbours' results are: RESULTS.md's ES 3.0 board paragraphs, the
-# Japanese ES 3.0 bullet of STATUS.md (after the Pi 4 sentence), ROADMAP.md's stage-4 "On the boards"
-# bullets; the STATUS.md next-steps sentence then drops i.MX8MP.
-STATUS_NEXT = 'Pi 4 と i.MX8MP の GLES3 全ツリー。'
-STATUS_NEXT_DONE = 'Pi 4 の GLES3 全ツリー。'
+# The i.MX8MP line goes where its neighbours' are: ROADMAP.md's stage-4 "On the boards" bullets.
 ANCHORS = [
-    ('tools/cts/RESULTS.md', re.compile(r'^\*\*i\.MX8MP\*\*: not run on the board[^\n]*$', re.M), 'RESULTS.md i.MX8MP line'),
-    ('tools/cts/STATUS.md', re.compile(r'i\.MX8MP はまだボードで走らせていない。'), 'STATUS.md ES 3.0 bullet, i.MX8MP sentence'),
-    ('tools/cts/STATUS.md', re.compile(re.escape(STATUS_NEXT)), 'STATUS.md next-steps sentence'),
     ('ROADMAP.md', re.compile(r'^- i\.MX8MP: not run on the board yet[^\n]*(?:\n  [^\n]*)*', re.M), 'ROADMAP.md stage 4 i.MX8MP bullet'),
 ]
 
 
 def find_anchors(root, repl):
-    """[(label, path, text, match-or-None, problem-or-None, replacement)] for the three docs under root."""
+    """[(label, path, text, match-or-None, problem-or-None, replacement)] for the docs under root."""
     res = []
     for (rel_path, rx, label), new in zip(ANCHORS, repl):
         path = os.path.join(root, rel_path)
@@ -428,7 +420,6 @@ def main():
     full = [expand(c) for c in commits]
     short_txt = ' and '.join('`%s`' % c[:8] for c in full) or 'an unnamed commit'
     full_txt = ' and '.join('`%s`' % c for c in full) or 'an unnamed commit'
-    short_ja = ' と '.join(c[:8] for c in full) or '名前のないコミット'
     results_commit = ' and '.join('`%s` (`%s`; origin/main' % (c[:8], c) for c in full[:1])
     if len(full) > 1:
         results_commit += '; also %s' % ' and '.join('`%s`' % c for c in full[1:])
@@ -467,7 +458,6 @@ def main():
         reset_txt += '; refused, not a reset or hang and not counted: %s' % '; '.join(
             'e%d%s' % (e, ' (%s)' % c if c else '') for e, (_, c) in sorted(refused.items()))
     ev_roadmap = '%d resets or hangs' % n_ev if n_ev else '0 resets'
-    ev_ja = 'リセットまたはハング %d 件' % n_ev if n_ev else 'リセット 0'
     five = tuple(n(x) for x in (npass, nfail, nns, nother, nnone))
 
     # The board each slice was measured on. Verdin only: every draft is as before. All Armadillo-X2: each draft
@@ -477,17 +467,13 @@ def main():
     mixed = not all_x2 and 'x2' in boards.values()
     board_en = (', measured on the %s' % X2_LONG if all_x2 else
                 ', measured on the Verdin iMX8M Plus and the Armadillo-X2' if mixed else '')
-    board_ja = (' Armadillo-X2（i.MX 8M Plus、GC7000UL）で' if all_x2 else
-                ' Verdin iMX8M Plus と Armadillo-X2 で' if mixed else '')
     if mixed and len(board_span) == 2:
         # Both boards hold records: name each board with the entries it measured, read from the records
         # (the slice that holds an entry's record, and that slice's README for the board), never fixed.
         order = sorted(board_span, key=lambda b: int(re.match(r'\d+', board_span[b]).group(0)))
         name = {'x2': 'the Armadillo-X2', 'verdin': 'the Verdin iMX8M Plus'}
-        ja = {'x2': 'Armadillo-X2', 'verdin': 'Verdin iMX8M Plus'}
         ranges = ['%s on %s' % (and_join(board_span[b]), name[b]) for b in order]
         board_en = ', measured on entries ' + ', '.join(ranges)
-        board_ja = ' ' + 'と '.join('%s（エントリ %s）' % (ja[b], board_span[b].replace(', ', '、')) for b in order) + 'で'
     print('=== imx8mp-gles3-report: i.MX8MP dEQP-GLES3 drafts (%s) ===' % args.date)
     if not ok:
         reason = 'merge --check failed (exit %d)' % rc_c if rc_c else 'the merge totals are inconsistent'
@@ -499,9 +485,9 @@ def main():
               '(cases outside the mustpass list, cases begun twice; records begin %s cases in all) are not '
               'counted' % (n(out_of_list), n(raw[1])))
     print()
-    print('--- RESULTS.md (ES 3.0 section, replaces "**i.MX8MP**: not run on the board") ---')
-    # Layout of the section's board paragraphs (AM62P, Pi 4): bold board name, the commit short and full,
-    # the table and recipe, the date, then the five-column table and "- " bullets wrapped at 80 columns.
+    print('--- result (i.MX8MP, whole tree; for the commit message) ---')
+    # A board paragraph: bold board name, the commit short and full, the table and recipe, the date, then
+    # the five-column table and "- " bullets wrapped at 80 columns.
     results_txt = wrap('%s**i.MX8MP, whole tree** on %s; `tools/cts/imx8mp-gles3-tree.txt`, %d entries; '
                        'recipe `docs/es3/board-recipe-imx8mp.md`)%s, %s: %s, %s mustpass cases (each counted '
                        'once, %s begun):' % (partial, results_commit, n_entries, board_en, args.date, entries_txt,
@@ -522,23 +508,6 @@ def main():
     bullets += ['PARTIAL, not final: %s.' % p for p in problems]
     results_txt += '\n' + '\n'.join(wrap('- ' + b, indent='  ') for b in bullets)
     print(results_txt)
-    print()
-    print('--- STATUS.md (Japanese, ES 3.0 bullet, replaces "i.MX8MP はまだボードで走らせていない。") ---')
-    # As the Pi 4 sentence before it: commit without backticks, the date in full-width parentheses,
-    # "必須 N 件中 合格 a / 失敗 b / 未対応 c / その他 d / 結果なし e、リセット 0".
-    if miss[0]:
-        scope = 'ツリー（%d エントリ、tools/cts/imx8mp-gles3-tree.txt）のうち %d エントリ' % (n_entries, run_n)
-        part_ja = '（途中、記録が不完全。記録なし %s）' % miss[2]
-    else:
-        scope = '全ツリー（%d エントリ、tools/cts/imx8mp-gles3-tree.txt）' % n_entries
-        part_ja = '' if ok else '（途中、記録が不完全）'
-    status_txt = ('i.MX8MP は%s%sを %s（%s）で実行し%s、必須 %s 件中 合格 %s / 失敗 %s / 未対応 %s / その他 %s / '
-                  '結果なし %s、%s（記録は %s。合格でない一覧は docs/es3/imx8mp-gles3-notpass.tsv）。' % (
-                      board_ja, scope, short_ja, args.date, part_ja, n(mp), *five,
-                      'リセットの確認が未完' if bad_verdict else ev_ja, '、'.join(rel(d) for d in shown)))
-    next_txt = STATUS_NEXT_DONE if ok else STATUS_NEXT
-    print(status_txt)
-    print('次の山: "%s" -> "%s"' % (STATUS_NEXT, next_txt))
     print()
     print('--- ROADMAP.md (stage 4, i.MX8MP line) ---')
     # As the AM62P and Pi 4 bullets: "<board>: the whole tree (...) at `sha` (date): N cases, a pass /
@@ -581,7 +550,7 @@ def main():
     left.append('triage of the not-pass groups into issues (`docs/es3/imx8mp-gles3-notpass.tsv`)')
     print('- Remains: %s.' % '; '.join(left))
 
-    repl = [results_txt, status_txt, next_txt, roadmap_txt]
+    repl = [roadmap_txt]
     anchors = find_anchors(args.apply or args.root, repl)
     print()
     print('--- anchors (the current text each draft replaces, matched in the file; tree %s) ---' % (args.apply or args.root))
@@ -593,8 +562,7 @@ def main():
         print('%s: %s line %d, replaces' % (label, path, line))
         for l in m.group(0).split('\n'):
             print('  - %s' % l)
-        print('  with %s' % ('"%s"' % new if label.endswith('next-steps sentence') else
-                             'the %s draft above' % path.rsplit('/', 1)[-1]))
+        print('  with the %s draft above' % path.rsplit('/', 1)[-1])
     if args.apply:
         bad = [a[4] for a in anchors if a[4]]
         if not ok:

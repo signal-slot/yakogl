@@ -215,13 +215,14 @@ tree_key_scope() {
 path_scopes() {
   case "$1" in
   # A document reaches the tools rows as well as the docs rows. The tools rows
-  # are the documents' checks: the scripts under tools/ read RESULTS.md,
-  # STATUS.md, README.md, ROADMAP.md, the notes and the tables under docs/,
-  # website/ and the .md fixtures, and which row reads which document is not
-  # written down anywhere. A list kept by hand here was three documents long
-  # and missed the rest: #24827 changed tools/cts/RESULTS.md alone, passed
-  # with `docs`, and left cts-selftest.sh check 38 red on main for 30 hours
-  # (issue #25243). So a change of any document runs every tools row.
+  # are the documents' checks: the scripts under tools/ read README.md,
+  # ROADMAP.md, the notes and the tables under docs/, website/ and the .md
+  # fixtures, and which row reads which document is not written down
+  # anywhere. A list kept by hand here was three documents long and missed
+  # the rest: #24827 changed tools/cts/RESULTS.md (removed since, #25294)
+  # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
+  # for 30 hours (issue #25243). So a change of any document runs every
+  # tools row.
   docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo "docs tools" ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
@@ -2274,7 +2275,8 @@ step "test    $V3D_CONFIG (tests/v3d_clear.rs)" \
 # glmark2's V3D allocations replayed through the OSAL's carve-out allocator
 # (src/osal/v3d_granules.h) and Mesa's layout (driver/src/v3d/v3d_tex.c), both
 # built from C by the test with `cc`: every large request fits the Pi 4's
-# 96 MiB, and 48 MiB reproduces the refusals RESULTS.md records.
+# 96 MiB, and 48 MiB reproduces the refusals the board records showed
+# (tools/cts/RESULTS.md at 275bb1519).
 step "test    $V3D_CONFIG (tests/v3d_glmark2_mem.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_glmark2_mem
 # The render image a sampled render target is stored into and its TFU-made
@@ -4581,14 +4583,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # commit, verdict word, dump-versus-photograph shape; its self-test runs the
   # checker on tools/cts/testdata/imx8mp-glmark2-verdicts/. Host only.
   step "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)" no_board_env bash tools/cts/imx8mp-glmark2-verdicts-selftest.sh
-  # The one-commit glmark2 docs edit rehearsed on synthetic records
-  # (cts-selftest.sh runs it as check 67 as well). It reads README.md,
-  # ROADMAP.md, website/data.js and docs/release/checklist.md as they are.
-  # Host only, under a second.
-  step "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" no_board_env bash tools/cts/one-commit-rehearsal-selftest.sh
-  # The six one-commit glmark2 acceptance checks on fake trees (testdata/
-  # glmark2-one-commit-acceptance/), one case per check. Host only.
-  step "tools   glmark2-one-commit-acceptance-selftest.sh (the six one-commit checks on fake trees)" no_board_env bash tools/cts/glmark2-one-commit-acceptance-selftest.sh
   # tools/cts/x2-glmark2-scenes-selftest.sh: the X2 scene runner without a board. Host only.
   step "tools   x2-glmark2-scenes-selftest.sh (the X2 glmark2 scene runner, dry run and collect)" no_board_env bash tools/cts/x2-glmark2-scenes-selftest.sh
   scope tools
@@ -4608,7 +4602,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # script or of its self-test is a tools/cts change, which reaches the tools
   # scope (scope_of_path), so each row runs when either changes.
   step "tools   check-gles3-notpass-run-selftest.sh (the not-pass TSV run check on fixtures and a throwaway git repository)" no_board_env bash tools/cts/check-gles3-notpass-run-selftest.sh
-  step "tools   gles3-status-ja-selftest.sh (the Japanese STATUS section builder on a synthetic TSV, tree and mustpass list)" no_board_env bash tools/cts/gles3-status-ja-selftest.sh
   step "tools   am62p-gles3-merge-selftest.sh (the AM62P image merge and NoResult causes, three synthetic images)" no_board_env bash tools/cts/am62p-gles3-merge-selftest.sh
   step "tools   check-gles3-failures-doc-selftest.sh (the es3-cts-failures.md check: a passing doc and the failing ones)" no_board_env bash tools/cts/check-gles3-failures-doc-selftest.sh
   # The live document: the AM62P and Pi 4 family tables of
@@ -4619,7 +4612,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   # docs/ table reaches the tools rows, the checker is under tools/cts).
   step "tools   es3-cts-failures.md's family tables agree with the not-pass triage" \
     no_board_env python3 -I tools/cts/check-gles3-failures-doc.py
-  step "tools   check-gles3-results-selftest.sh (the RESULTS.md ES 3.0 section check: a passing section and the failing ones)" no_board_env bash tools/cts/check-gles3-results-selftest.sh
   step "tools   check-common-unchanged-selftest.sh (the stage-1 common-set unchanged check on synthetic records)" no_board_env bash tools/cts/check-common-unchanged-selftest.sh
   step "tools   check-redaction-selftest.sh (the record redaction check on a throwaway tree)" no_board_env bash tools/cts/check-redaction-selftest.sh
   # The NanoPC-T6's dEQP-GLES2 runner, tools/cts/mali-deqp-run.sh, against a
@@ -4718,7 +4710,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/board-stage-dated-selftest.sh" selftest_row tools/cts/board-stage-dated-selftest.sh
   step "tools   tools/cts/board-stage-lossy-selftest.sh" selftest_row tools/cts/board-stage-lossy-selftest.sh
   step "tools   tools/cts/check-imx8mp-gles3-notpass-selftest.sh" selftest_row tools/cts/check-imx8mp-gles3-notpass-selftest.sh
-  step "tools   tools/cts/check-x2-signoff-selftest.sh" selftest_row tools/cts/check-x2-signoff-selftest.sh
   step "tools   tools/cts/common-tally-pictures-selftest.sh" selftest_row tools/cts/common-tally-pictures-selftest.sh
   step "tools   tools/cts/common-tally-selftest.sh" selftest_row tools/cts/common-tally-selftest.sh
   step "tools   tools/cts/console-redact-selftest.sh" selftest_row tools/cts/console-redact-selftest.sh
@@ -4732,7 +4723,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/gles3-results-row-selftest.sh" selftest_row tools/cts/gles3-results-row-selftest.sh
   step "tools   tools/cts/gles3-results-section-selftest.sh" selftest_row tools/cts/gles3-results-section-selftest.sh
   step "tools   tools/cts/gles3-rows-selftest.sh" selftest_row tools/cts/gles3-rows-selftest.sh
-  step "tools   tools/cts/gles3-status-section-selftest.sh" selftest_row tools/cts/gles3-status-section-selftest.sh
   step "tools   tools/cts/glmark2-ms-selftest.sh" selftest_row tools/cts/glmark2-ms-selftest.sh
   step "tools   tools/cts/glmark2-photo-probes-selftest.sh" selftest_row tools/cts/glmark2-photo-probes-selftest.sh
   step "tools   tools/cts/glmark2-photo-tolerance-selftest.sh" selftest_row tools/cts/glmark2-photo-tolerance-selftest.sh
@@ -4803,7 +4793,6 @@ print(len(l), "cases"); sys.exit(0 if ok else 1)'
   step "tools   tools/cts/pr-verdict-selftest.sh" selftest_row tools/cts/pr-verdict-selftest.sh
   step "tools   tools/cts/pvr-cmd3d-decode-selftest.sh" selftest_row tools/cts/pvr-cmd3d-decode-selftest.sh
   step "tools   tools/cts/pvr-fwtrace-pr-selftest.sh" selftest_row tools/cts/pvr-fwtrace-pr-selftest.sh
-  step "tools   tools/cts/readme-glmark2-verdicts-selftest.sh" selftest_row tools/cts/readme-glmark2-verdicts-selftest.sh
   step "tools   tools/cts/t6-deqp-images-selftest.sh" selftest_row tools/cts/t6-deqp-images-selftest.sh
   step "tools   tools/cts/t6-lease-transcript-selftest.sh" selftest_row tools/cts/t6-lease-transcript-selftest.sh
   step "tools   tools/cts/t6-redact-check-selftest.sh" selftest_row tools/cts/t6-redact-check-selftest.sh

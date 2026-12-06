@@ -9,7 +9,7 @@ NanoPC-T6 (issues #20, #7, #33), made on the host from the compiler's
 verdicts, current at plan #367 lower-train-5 (`b8ce3f0a4`, 2026-12-01) plus
 the vertex `pow(x, 2.0)` lowering (`cee6376c9`, 2026-12-02). **27 of 33
 scenes compile-clean, 6 are refused.** Nothing here was rendered: a board
-run confirms or refutes it. The board's record is `tools/cts/RESULTS.md`
+run confirms or refutes it. The board's record is `ee126da72:tools/cts/RESULTS.md`
 (section "Mali: NanoPC-T6 glmark2-es2"); this note holds the design and the
 causes, not the results of a session.
 
@@ -290,7 +290,7 @@ the iMX95, so do not lower the heap on this note.
 ### 7.3 Per-scene frame time against the T6
 
 **The T6 baseline is thin.** Its recorded timings are the Linux pbuffer
-run of 2026-11-11 (`tools/cts/RESULTS.md`, "Mali: NanoPC-T6 glmark2-es2"),
+run of 2026-11-11 (`90f76f252:tools/cts/RESULTS.md`, "Mali: NanoPC-T6 glmark2-es2"),
 where 31 scenes were refused: desktop shadow 0.96 ms (1042 FPS) is the one
 scene that compiled and drew; blur (1.15 ms) and `buffer` (0.36-0.71 ms)
 ran on after refusals, so their times are not shader costs. The Zephyr T6

@@ -44,24 +44,14 @@
 # list, not-pass list and rule file.
 # Check 63 runs glmark2-log-check-selftest.sh (the layout and redaction checker
 # of a glmark2 board-session log directory), with a count floor.
-# Check 65 runs readme-glmark2-check-selftest.sh (readme-glmark2-check.py's
-# --scenes, --verdicts, --status, --checklist and --roadmap on
-# testdata/readme-glmark2-scenes/), by exit status. Check 66 runs the
-# WEBSITE_GLMARK2_DIR mode of tools/website-check.sh on
-# testdata/website-glmark2/: match exits 0, mismatch exits 1 naming the figure,
-# absent exits 0 with a "skipped" note; each fixture must give its own status.
-# Check 67 runs one-commit-rehearsal-selftest.sh (one-commit-docs.py on three
-# synthetic records and a copy of the six doc files, then both checkers).
-# Check 68 runs common-row.py --self-test (the tool that prints the RESULTS.md
-# 'Common set' row, the README table cell and the website/data.js fields from
-# one board's common record), by exit status.
+# Checks 27, 61, 64-67, 73 and 74 checked documents against each other and
+# against the run records (README.md, tools/cts/RESULTS.md, STATUS.md and
+# website/data.js); they went with those checkers in #25294. Their numbers
+# are not reused.
+# Check 68 runs common-row.py --self-test (the tool that prints the result
+# of one board's common record), by exit status.
 # Check 72 runs common-images-fw-blob-selftest.sh (common-images.sh's AM62P
 # firmware-header step from PVR_FW_BLOB), by exit status.
-# Checks 73 and 74 run the plan #413 one-commit glmark2 selftests, by exit
-# status: 73 glmark2-one-commit-acceptance-selftest.sh (the six acceptance
-# checks on the fake trees of testdata/glmark2-one-commit-acceptance/), 74
-# glmark2-one-commit-issues-selftest.sh (the #1196, #1209, #15, #17 and #1606
-# texts from synthetic records against their .expected files).
 set -u
 
 HERE=$(dirname "$0")
@@ -164,7 +154,7 @@ echo
 #
 # The dEQP-GLES3 tables (am62p-gles3-tree.txt, pi4-gles3-tree.txt,
 # imx8mp-gles3-tree.txt) are split by hand to fit each board's watchdog
-# window, and a split by hand drops or doubles a case easily (RESULTS.md 1r
+# window, and a split by hand drops or doubles a case easily (RESULTS.md at 275bb1519, 1r
 # split its line 19 into 19a-19g and named 3D lists). The checker's self-test
 # covers its rules; the three tables must then each select the 42,810 cases of
 # gles3-mustpass.txt exactly once (the same three check-deqp-images.py's repo
@@ -278,7 +268,7 @@ fi
 # ---- 21: cts-summary.py --by-message tallies failures by their detail -------
 #
 # host-deqp-run.sh writes this tally into every run's summary.txt, and
-# ab43a20c5:tools/cts/log/es3-host-run.md maps it onto RESULTS.md 1r's per-message table. The
+# ab43a20c5:tools/cts/log/es3-host-run.md maps it onto RESULTS.md 1r's per-message table (at 275bb1519). The
 # fixture (testdata/by-message.qpa, a batch log as deqp writes it) holds one
 # Pass and three Fail: two whose details differ only in the shader line
 # `0:<n>:`, which must fold into one row, and one other. cts-summary.py reads
@@ -307,7 +297,7 @@ echo
 # A GLMARK2 record says how many scenes ran, not whether they drew right:
 # terrain's "GL error 0x502 in glGenerateMipmap", refract's refused
 # depth-pass draw and the Pi 4's "out of GPU memory" lines all sat under a
-# green record (tools/cts/RESULTS.md). The tally reads the GM run's
+# green record (tools/cts/RESULTS.md at 275bb1519). The tally reads the GM run's
 # console.txt, gives each such line to its scene, and makes the cell amber.
 # Two Pi 4 GM run directories are built in a scratch directory from the
 # fixtures, with the round-3 record (183, 33/0/0, pass): the Pi 4
@@ -691,58 +681,6 @@ else
     printf '%s\n' "$fbout" | tail -8 | sed 's/^/        | /'
 fi
 
-# ---- 27: readme-glmark2-check.py on its fixtures ---------------------------
-#
-# The live README fails this check by design until its boards are measured at
-# one commit, so only fixtures (testdata/readme-glmark2/) are gated here.
-# Each case: README fixture, RESULTS fixture, ref, expected exit status and a
-# word the output must contain.
-echo
-echo "== 27. readme-glmark2-check.py (testdata/readme-glmark2)"
-RG=$HERE/readme-glmark2-check.py
-RGD=$HERE/testdata/readme-glmark2
-RG_EXTRA=
-rgcase() {
-    local name=$1 readme=$2 results=$3 ref=$4 want=$5 word=$6 out rc
-    out=$(python3 -I "$RG" --readme "$RGD/$readme" --results "$RGD/$results" --ref "$ref" ${RG_EXTRA:-} 2>&1)
-    rc=$?
-    if [ "$rc" -eq "$want" ] && printf '%s\n' "$out" | grep -q -- "$word"; then
-        ok "$name: exit $rc, output has '$word'"
-    else
-        bad "$name: exit $rc (want $want), output lacks '$word'"
-        printf '%s\n' "$out" | sed 's/^/        | /'
-    fi
-}
-rgcase "one commit, a row per board (short and long hash)" \
-    pass-README.md pass-RESULTS.md none 0 '^ok:'
-rgcase "unknown ref skips the ancestor check with a warning" \
-    pass-README.md pass-RESULTS.md no-such-ref-27 0 'warning: ancestor check skipped'
-rgcase "boards name different commits" \
-    differ-README.md pass-RESULTS.md none 1 'name 2 commits'
-rgcase "a board is missing from the README" \
-    missing-board-README.md pass-RESULTS.md none 1 'no glmark2 row for Raspberry Pi 4'
-rgcase "RESULTS has no row citing the commit" \
-    pass-README.md results-missing-RESULTS.md none 1 'Raspberry Pi 4 glmark2 row does not cite'
-rgcase "README without the table is a parse error" \
-    noparse-README.md pass-RESULTS.md none 2 '^error:'
-# --scenes terrain,shadow,refract: figures and a record directory per board
-RG_EXTRA="--scenes terrain,shadow,refract"
-rgcase "--scenes: figures and a record dir for each board" \
-    pass-README.md scenes-pass-RESULTS.md none 0 '^ok:'
-rgcase "--scenes: a row without the three figures or a record dir fails" \
-    pass-README.md pass-RESULTS.md none 1 'i.MX8MP glmark2 row has no .terrain <n> ms. figure'
-rgcase "--scenes: a scene figure is missing" \
-    pass-README.md scenes-missing-RESULTS.md none 1 'Raspberry Pi 4 glmark2 row has no .shadow <n> ms'
-rgcase "--scenes: a non-numeric figure" \
-    pass-README.md scenes-nonnumeric-RESULTS.md none 1 'i.MX8MP glmark2 row has a non-numeric shadow figure .n/a.'
-rgcase "--scenes: a record directory is missing" \
-    pass-README.md scenes-norecord-RESULTS.md none 1 'i.MX8MP glmark2 row cites no record directory'
-rgcase "--scenes: the i.MX8MP row measured on the Armadillo-X2 cites records/x2" \
-    pass-README.md scenes-x2-pass-RESULTS.md none 0 '^ok:'
-rgcase "--scenes: records/x2 without the X2 note fails" \
-    pass-README.md scenes-x2-nonote-RESULTS.md none 1 'i.MX8MP glmark2 row cites no record directory'
-RG_EXTRA=
-
 echo "== 28. glmark2-ms.py (testdata/glmark2-ms)"
 GMS=$HERE/glmark2-ms.py
 GMD=$HERE/testdata/glmark2-ms
@@ -889,7 +827,7 @@ gl3check 36 gles3-triage-selftest.sh "real and synthetic not-pass lists grouped 
 gl3check 37 imx8mp-gles3-preflight-selftest.sh "the session preflight on a fake layout, refusals named, read-only"
 
 # 38: imx8mp-gles3-report.py on synthetic slice records in the pipeline
-# selftest's layout: a complete 133-entry run drafts the RESULTS.md, STATUS.md
+# selftest's layout: a complete 133-entry run drafts the result, ROADMAP.md
 # (Japanese), ROADMAP.md and issue comment blocks, with the totals row equal to
 # merge --totals; an incomplete run exits 1, prints PARTIAL and names the
 # missing entries while still drafting; a reset verdict reads as incomplete.
@@ -1130,14 +1068,8 @@ else
     printf '%s\n' "$mp_out" | tail -8 | sed 's/^/        | /'
 fi
 
-# 61: check-pi4-gles3-results.py on synthetic RESULTS/STATUS/ROADMAP entries:
-# a consistent set passes; a wrong sum, a wrong row count, a commit that
-# differs between documents and a TSV that disagrees each fail, named. The
-# live repository is not checked here (its entries change with the Pi 4 rerun).
-gl3check 61 check-pi4-gles3-results-selftest.sh "the Pi 4 ES 3.0 entries checked against tree, mustpass and TSV, four wrong sets named"
-
 # 62: glmark2-results-row.py on synthetic glmark2-ms cells and GM verdict lines
-# (the RESULTS.md glmark2 cell, its refusals and exit codes). The tool lands in
+# (the glmark2 result cell, its refusals and exit codes). The tool lands in
 # its own commit (plan #392's glmark2-row-tool item); a tree without it says
 # skip here rather than failing the row on a missing file, as check 23 does for
 # a missing VK-GL-CTS log parser.
@@ -1158,70 +1090,10 @@ fi
 # ok count with a floor and its last line "<name>: N checks passed".
 malicheck 63 glmark2-log-check-selftest.sh 25
 
-# 64: readme-glmark2-strict-selftest.sh on the strict-* fixtures of
-# testdata/readme-glmark2/: readme-glmark2-check.py's row-own-run reading (a
-# row's commit is its own main <sha>, outside parentheses; scene figures outside
-# `at <other>` clauses), the strict check docs-one-commit's one-commit rows
-# rely on. The selftest lands in its own commit (plan #392's checker-strict
-# item), which this hook is built on, so it is in every tree this runs in: a
-# missing or failing one fails the row here rather than skipping. Run like check
-# 62: the child judges its own cases and ends on "readme-glmark2-strict-selftest:
-# all cases passed", this row is its exit status and one ok line.
-echo
-echo "== 64. readme-glmark2-strict-selftest.sh"
-if rgs_out=$(bash "$HERE/readme-glmark2-strict-selftest.sh" 2>&1); then
-    ok "readme-glmark2-check.py: scene ms and the commit read from the row's own run"
-else
-    bad "readme-glmark2-strict-selftest.sh failed"
-    printf '%s\n' "$rgs_out" | tail -8 | sed 's/^/        | /'
-fi
-
-# 65: readme-glmark2-check-selftest.sh judges its own cases and ends on
-# "readme-glmark2-check-selftest: all cases passed"; this row is its exit status.
-echo
-echo "== 65. readme-glmark2-check-selftest.sh"
-if rgc_out=$(bash "$HERE/readme-glmark2-check-selftest.sh" 2>&1); then
-    ok "readme-glmark2-check.py: scenes, verdicts, STATUS, checklist and ROADMAP cases"
-else
-    bad "readme-glmark2-check-selftest.sh failed"
-    printf '%s\n' "$rgc_out" | tail -8 | sed 's/^/        | /'
-fi
-
-# 66: the glmark2 fixture mode of website-check.sh, one fixture per expected
-# exit status (match 0, mismatch 1 with the figure named, absent 0 and skipped).
-echo
-echo "== 66. website-check.sh glmark2 fixtures (testdata/website-glmark2)"
-wg_dir="$HERE/testdata/website-glmark2"
-wg_case() {  # name want-status want-text
-    local out rc
-    out=$(WEBSITE_GLMARK2_DIR="$wg_dir/$1" bash "$HERE/../website-check.sh" 2>&1); rc=$?
-    if [ "$rc" -eq "$2" ] && case "$out" in *"$3"*) true ;; *) false ;; esac; then
-        ok "website-check glmark2 $1: exit $2, \"$3\""
-    else
-        bad "website-check glmark2 $1: exit $rc, wanted $2 with \"$3\""
-        printf '%s\n' "$out" | tail -8 | sed 's/^/        | /'
-    fi
-}
-wg_case match 0 "glmark2 fixture ok"
-wg_case mismatch 1 "glmark2.pi4: value is"
-wg_case absent 0 "glmark2 comparison skipped"
-
-# 67: one-commit-rehearsal-selftest.sh rehearses one-commit-docs.py and both
-# checkers on synthetic records; this row is its exit status.
-echo
-echo "== 67. one-commit-rehearsal-selftest.sh"
-if ocr_out=$(bash "$HERE/one-commit-rehearsal-selftest.sh" 2>&1); then
-    ok "one-commit-docs.py edit passes readme-glmark2-check.py and website-check.sh; a one-point data.js change fails"
-else
-    bad "one-commit-rehearsal-selftest.sh failed"
-    printf '%s\n' "$ocr_out" | tail -8 | sed 's/^/        | /'
-fi
-
 # 68: common-row.py --self-test judges its own cases and ends on
 # "common-row.py self-test: ok"; this row is its exit status. common-row.py
-# prints the RESULTS.md 'Common set' row, the README table cell and the
-# website/data.js fields from one board's common record, so a broken verdict
-# would move docs the gate otherwise would not notice.
+# prints the result of one board's common record (verdict, glmark2 and
+# gl_test figures).
 echo
 echo "== 68. common-row.py --self-test"
 if cr_out=$(python3 "$HERE/common-row.py" --self-test 2>&1); then
@@ -1272,31 +1144,6 @@ if cfb_out=$(sh "$HERE/common-images-fw-blob-selftest.sh" 2>&1); then
 else
     bad "common-images-fw-blob-selftest.sh failed"
     printf '%s\n' "$cfb_out" | tail -8 | sed 's/^/        | /'
-fi
-
-# 73: glmark2-one-commit-acceptance-selftest.sh runs the six one-commit
-# acceptance checks on the fake trees of testdata/glmark2-one-commit-acceptance/
-# (the pass tree and one fail-<cN> overlay per check); this row is its exit
-# status.
-echo
-echo "== 73. glmark2-one-commit-acceptance-selftest.sh"
-if oca_out=$(bash "$HERE/glmark2-one-commit-acceptance-selftest.sh" 2>&1); then
-    ok "glmark2-one-commit-acceptance: the six checks pass on the pass tree and fail alone per check"
-else
-    bad "glmark2-one-commit-acceptance-selftest.sh failed"
-    printf '%s\n' "$oca_out" | tail -8 | sed 's/^/        | /'
-fi
-
-# 74: glmark2-one-commit-issues-selftest.sh builds synthetic common records
-# and judges the issue comment texts of glmark2-one-commit-issues.py against
-# its .expected files, the commit-agreement refusals and the redaction scan.
-echo
-echo "== 74. glmark2-one-commit-issues-selftest.sh"
-if oci_out=$(bash "$HERE/glmark2-one-commit-issues-selftest.sh" 2>&1); then
-    ok "glmark2-one-commit-issues: the issue comment texts from synthetic records"
-else
-    bad "glmark2-one-commit-issues-selftest.sh failed"
-    printf '%s\n' "$oci_out" | tail -8 | sed 's/^/        | /'
 fi
 
 # 75, 76: glmark2-ms-selftest.sh (glmark2-ms.py on AM62P, Pi 4 and X2 console

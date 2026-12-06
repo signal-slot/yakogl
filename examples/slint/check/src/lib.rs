@@ -80,7 +80,7 @@ pub struct Point {
 /// `gl_slint`'s `readback_first_frame()` (static elements of the design:
 /// background, flat dial faces, the left dial's track), and the values are
 /// the AM62P's own reading of them through YakoGL on the PowerVR
-/// (tools/cts/RESULTS.md, "gl_slint on Zephyr (AM62P) against a host
+/// (RESULTS.md at 275bb1519, "gl_slint on Zephyr (AM62P) against a host
 /// reference render", 2026-09-23: all five within 1 of the host render).
 pub const REFERENCE: [Point; 5] = [
     Point { what: "bg-top-left", x: 40, y: 20, want: [11, 16, 23] },

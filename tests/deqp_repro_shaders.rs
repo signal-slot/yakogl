@@ -132,7 +132,7 @@ void main()
 /// since 9c147fb the allocator takes it, and the 2 MiB compile scratch
 /// refused it next. It compiles since the allocator encodes as it builds:
 /// 2,888 instructions, 4 temps, a 1,977,592-byte high-water, which is the
-/// front end's before `lower::relocate` (tools/cts/RESULTS.md).
+/// front end's before `lower::relocate` (RESULTS.md at 275bb1519).
 const UNIFORM_API_RANDOM_23_FS: &str = r#"varying mediump float v_vtxOut;
 
 struct structType2

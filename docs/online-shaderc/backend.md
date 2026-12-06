@@ -781,7 +781,7 @@ constant-file condition, which the reference's 208 branch operands never are.
 
 As written on 2026-09-23. Items 1 and 2 are done: the compiler draws on all
 three boards (gl_test, dEQP-GLES2 with 0 failures on the i.MX8MP and the Pi 4,
-`tools/cts/RESULTS.md`), through Zephyr images (the `/dev/gcgpu` harness item 1
+`381b0f09e:tools/cts/RESULTS.md`), through Zephyr images (the `/dev/gcgpu` harness item 1
 names is retired), and the front end compiles dEQP-GLES2's shaders
 (`tools/es100_oracle.py`). Items 3 and 4 stand as the record of how the matrix
 pairing was settled.

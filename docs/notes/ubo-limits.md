@@ -284,7 +284,7 @@ follow `MAX_STAGE_UNIFORM_DWORDS`. The comment at `context.rs:104-108`
    a new test file for the GC UBO rows.
 
 The arm must not land before step 1 passes. Then `tests/es3_caps.rs`
-`known_gaps()`, `docs/es3-cts-failures.md` RC10 and `tools/cts/RESULTS.md`
+`known_gaps()`, `docs/es3-cts-failures.md` RC10 and `d03ba7ed2:tools/cts/RESULTS.md`
 follow. The host tests, the backend test for a draw larger than the arena
 and the full list are `gc-ubo-block-raise.md` §6-7.
 

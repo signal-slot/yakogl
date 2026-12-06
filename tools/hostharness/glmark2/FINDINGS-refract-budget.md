@@ -264,7 +264,7 @@ What refract and terrain must print: no `draw refused` line, no `out of GPU
 memory` line, no `(-22)` and no `GL error 0x505` anywhere in the console, and
 the run ends `glmark2: PASS` (board_finish). At the old 48 MiB carve-out the
 board console printed "out of GPU memory" for refract and "no GPU memory for
-a tiled copy" refusals for terrain (`tools/cts/RESULTS.md`); the 8 MiB default's refract refusal is measured on
+a tiled copy" refusals for terrain (`RESULTS.md` at 275bb1519); the 8 MiB default's refract refusal is measured on
 the host (section 3.1). With the 24 MiB budget now in
 `rpi_4b.conf` neither must appear. Not verified on the board yet - this item
 measured on the host only.

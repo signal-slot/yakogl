@@ -72,7 +72,7 @@ static inline void v3d_frees_drain(struct v3d_frees *f, uint32_t completed, v3d_
  * scene's teardown and the next scene's setup nothing looks, and on the Pi
  * 4 the torn-down scene's frees stayed held (31.8 MB after terrain), the
  * next setup allocated around them and refract never found 7.7 MB in one
- * piece (tools/cts/RESULTS.md, the memory lines). */
+ * piece (RESULTS.md at 275bb1519, the memory lines). */
 typedef uint32_t (*v3d_frees_poll_fn)(void);
 
 /* Look at the job in flight (`poll`) and give back every held free whose

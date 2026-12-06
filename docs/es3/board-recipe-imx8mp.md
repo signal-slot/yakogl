@@ -69,7 +69,7 @@ Row `e<i>` of the board run is entry `<i>`.
 | texture.filtering.3d | 20 |
 
 Where the numbers come from:
-- `tools/cts/RESULTS.md` §1r (AM62P) ran up to 2,000 shader cases per image inside 600 s.
+- `381b0f09e:tools/cts/RESULTS.md` §1r (AM62P) ran up to 2,000 shader cases per image inside 600 s.
 - On the AM62P, the image holding texture.filtering .. texture.size outlived the window. `filtering.3d.*`
   took about 19-25 s a case and ran in images of 22 cases. At 20 per entry that is about 500 s, before
   any slowdown on the GC7000UL.
@@ -91,7 +91,7 @@ early"). The 2048x2048 cases can end a run with GL_OUT_OF_MEMORY in the 64 MiB c
 conf); no recorded entry reached that.
 
 `lifetime.*` (56 cases) is entry 22 on its own. On the AM62P its init dies, because transform feedback is
-missing (RESULTS.md §1r), so isolating it means a crash there costs no other cases. The patterns are
+missing (`381b0f09e:tools/cts/RESULTS.md` §1r), so isolating it means a crash there costs no other cases. The patterns are
 dEQP filters over the whole dEQP tree, so a row can also begin a few cases that are not in the mustpass.
 
 ## Environment
@@ -481,7 +481,7 @@ TALLY (133 entries): begun <N> passed <P> failed <F> notsup <S> other <O> noresu
 ```
 
 How to read it:
-- Compare with the AM62P whole tree (RESULTS.md, "ES 3.0: dEQP-GLES3": 36,552 pass / 2,880 fail / 2,195
+- Compare with the AM62P whole tree (`78fde3e70:tools/cts/RESULTS.md`, "ES 3.0: dEQP-GLES3": 36,552 pass / 2,880 fail / 2,195
   NotSupported / 185 QualityWarning / 998 without a result, on `ad2b5ed`). The 48 recorded i.MX8MP entries
   cover 28,459 mustpass cases and read **27,201 pass / 1,851 fail / 530 NotSupported / 12 other / 123
   without a result** (begun 29,594, which counts the cases the wildcards also select).
@@ -1118,10 +1118,9 @@ Rules that hold for every step:
     ```sh
     python3 -I tools/cts/imx8mp-gles3-report.py --date <YYYY-MM-DD> $D
     ```
-    Runs `--check` and `--totals` and prints four headed blocks: the RESULTS.md entry, the STATUS.md line
-    (Japanese), the ROADMAP stage 4 line and the text of the GitHub status comment. Exit 0 when the check passed;
-    exit 1 marks the drafts PARTIAL and names the problems. The drafts go into RESULTS.md, STATUS.md and
-    ROADMAP.md only in the final results item, not in a slice commit.
+    Runs `--check` and `--totals` and prints the result drafts and the text of the GitHub status comment.
+    Exit 0 when the check passed; exit 1 marks the drafts PARTIAL and names the problems. The result itself is
+    the slice under `tools/cts/log/`; the comment text goes to the issue.
 
 16. **An entry that overruns the window** (a watchdog end: `begun` below the mustpass count, `back_after` near
     600 s plus boot, the scan's `NO FINISH row <n> (watchdog end)` after `gc_wdog_arm: feeding bound ... over`).
@@ -1671,8 +1670,7 @@ the board session, not in the commit that adds this section.
    that overruns the window is split as in step 16.
 
 4. **Where the results go** (in the board session). The `w128tex` verdict lines and the tallies of the two row
-   ranges replace their rows in `tools/cts/RESULTS.md` (current results only, no run log) and the summary in
-   `tools/cts/STATUS.md`. A comment on GitHub issue #24 carries the commit and the result; the RC2 clause of
+   ranges are the run's slice under `tools/cts/log/`. A comment on GitHub issue #24 carries the commit and the result; the RC2 clause of
    `docs/es3-cts-failures.md` then moves from "host-done, i.MX8MP board run pending" to the measured result.
 
 ## ES 2.0 regression rows
@@ -1681,7 +1679,7 @@ These are separate and unchanged. Build with the gles2 stage 1 and no `DEQP_MODU
 `tools/cts/imx8mp-full-tree.txt` (29 rows) as described in `tools/cts/README.md`. What the run must show is
 not "0 failures": it is **no entry worse than the stage-1 baseline**
 `tools/cts/imx8mp-full-tree-29460f96.results.tsv`, which is itself not warning-free — 29 entries, 17,318
-pass, 0 fail, 34 NotSupported and 19 other cases (the i.MX8MP row of `tools/cts/RESULTS.md`, "ES 2.0":
+pass, 0 fail, 34 NotSupported and 19 other cases (the i.MX8MP row of `63786cd22:tools/cts/RESULTS.md`, "ES 2.0":
 17,371 cases begun: the list plus 206 outside it). `tools/cts/imx8mp-es2-regress.py` compares a session
 with that baseline per entry: `same` (same passed, same failed+other+noresult), `better` (more passed or
 fewer bad cases, none worse), `WORSE` (fewer passed, more failed/other/noresult, or a row that is not

@@ -30,87 +30,39 @@ from its own eMMC or SD card with no host and no network, as `docs/standalone-bo
 describes. Software rendering is out of scope: every result here comes from the real GPU.
 
 A fourth back end, `gpu-mali`, is in progress for the Arm Mali-G610 of the
-FriendlyElec NanoPC-T6 (Rockchip RK3588). It is not one of the three boards
-above. On Zephyr it passes the regression set of `gl_test` (50 cases, drawn
-off-screen), started from the board's Linux by kexec: a development result,
-with no display and no boot from U-Boot yet. dEQP-GLES2 has run only on the
-board's own Linux, through the panthor kernel driver, and still has failures
-(`driver/docs/nanopc-t6-mali.md`, `tools/cts/RESULTS.md`, issue #7).
+FriendlyElec NanoPC-T6 (Rockchip RK3588) and the Verdin iMX95 (Mali-G310).
+They are not among the three boards above: their runs are development results
+(`driver/docs/nanopc-t6-mali.md`, issue #7).
 
 ## Status
 
-On all three boards, OpenGL ES 2.0 reads 0 failures in dEQP-GLES2, the
-OpenGL ES 2.0 test suite of the Khronos VK-GL-CTS. YakoGL has not been through
-the Khronos Adopters Program, so it is not a conformant implementation; the
-results are our own runs of the test suite. Known defects are tracked as
-GitHub Issues. The order of the work, in five stages, is
-[ROADMAP.md](ROADMAP.md).
+YakoGL runs OpenGL ES 2.0 on the three boards above. It is measured with
+dEQP-GLES2 and dEQP-GLES3 of the Khronos VK-GL-CTS, glmark2-es2 at 800x600,
+and our own `gl_test` regression set. YakoGL has not been through the Khronos
+Adopters Program, so it is not a conformant implementation; the results are
+our own runs of the test suites. Known defects are tracked as GitHub Issues.
+The order of the work, in five stages, is [ROADMAP.md](ROADMAP.md).
 
-dEQP-GLES2 (the 17,165-case mustpass list), one main commit `e9901869a` on
-the three boards (2026-10-15/16). Each board's tree has been re-run from
-newer main commits since (2026-10-23 to 10-29); only the AM62P's figures
-changed: its 1x run at `36c4305a` (2026-11-05, re-run from `bfd75c57`, same figures) passes the two
-`flush_finish` cases that dEQP's timing check warned on in the earlier
-runs, and its 4x image was not run again (`tools/cts/RESULTS.md`):
+### Where the results are
 
-| Board | Failures | Notes |
-| --- | --- | --- |
-| AM62P | 0 | 17,142 pass, 18 not supported, 5 warnings (the 17 images at 1x at `36c4305a`, with the 16 `multisample.*` cases from the 4x image) |
-| i.MX8MP | 0 | 17,318 of 17,371 cases begun pass, 34 not supported, 19 quality warnings (the same cases warn on NXP's own driver) |
-| Raspberry Pi 4 | 0 | 17,126 pass, 34 not supported, 5 warnings |
+A board result is its run record; no document repeats its figures. The
+records that reach the repository are under
+[`tools/cts/log/`](tools/cts/log/), one directory per run, named
+`<date>-<board>-<set>-<sha8>[-<suffix>]`: the run day, the board, what ran
+(`gles2`, `gles3`, `glmark2`, `gltest`, ...), and the `origin/main` commit the
+board images were built from. Each holds the redacted console or tally files
+the numbers are read from and a README with the run's verdict lines
+(`tools/cts/log/README.md`). The newest directory of a board and test is its
+current result.
 
-The not-supported cases are features ES 2.0 does not have, or a multisample
-surface the 1x configuration lacks (`docs/es2-cts-failures.md` section C).
+What the failures are, by cause: `docs/es2-cts-failures.md` and
+`docs/es3-cts-failures.md`. The glmark2 picture reference per board:
+`tools/cts/glmark2-pictures.txt`. Why the slow glmark2 scenes are slow:
+`docs/notes/pi4-slow-terrain.md` and `docs/notes/imx8mp-frame-floor.md`.
 
-glmark2-es2 at 800x600 runs all 33 scenes on the AM62P, the Pi 4 and the
-i.MX8MP, with 0 failed scenes and 0 GL errors. The Pi 4 and i.MX8MP scores are from main
-`445c5653`; the AM62P's is from main `86d0b482`, which holds the PowerVR
-depth-texture fix of #40 (`tools/cts/RESULTS.md`):
-
-| Board | Score |
-| --- | --- |
-| AM62P | 489 (main `61b58efb`, 2026-12-03; 467 at `86d0b482`) |
-| Raspberry Pi 4 | 193 (`445c5653`, 2026-10-20) |
-| i.MX8MP | 42 (`445c5653`, 2026-10-20) |
-
-The Verdin iMX95 (Mali-G310, under Zephyr, 800x600 on its X12 LVDS panel)
-has a score (46) over 32 of the 33 scenes: terrain is left out, because its
-shaders are refused and glmark2 then crashes the image with no end line
-(`tools/cts/RESULTS.md`, "Mali: Verdin iMX95 glmark2-es2"). It has its own
-table because `tools/website-check.sh` compares the first one with the web
-site's figures:
-
-| Board (Zephyr) | Score |
-| --- | --- |
-| Verdin iMX95 | 46 (main `45cc999e`, 2026-12-03; 32 scenes: 27 ran, 5 refused by the online compiler; terrain has no end line) |
-
-Each scene's picture value and frame time are recorded on all three boards
-(`tools/cts/glmark2-pictures.txt`, columns `am62p`, `pi4` and `imx8mp`, 33
-scenes each from this commit; `tools/cts/RESULTS.md`). No scene is black. The
-AM62P's scenes were looked at on its panel through a camera at `bc43ea09`, and
-the `86d0b482` run's pictures match those in 28 of 33 scenes. The other 5 are
-animated scenes, sampled at a different frame count. The Pi 4's pictures have
-since been looked at by eye, without a camera, from the image's own frame
-dumps: 33 of 33 right (`docs/notes/pi4-glmark2-pictures-by-eye.md`, recorded
-in `d1e77916`). Only the i.MX8MP's pictures are judged by value only for now
-(#17). The slow scenes are terrain, shadow and refract: on the AM62P
-terrain takes 91 ms a frame, mostly GL-call time on the CPU, while shadow
-and refract take 10.6 and 37.1 ms since #40 (353 and 376 before). On the
-Pi 4 terrain takes about 34.5 ms a frame at main `bdd2ba1c` (shadow about
-7.3 ms, refract about 17.2 ms); terrain took 179.26 ms at `445c5653` and
-161.79 at `c4af4917`, and is no longer a slow scene there (#1209,
-`docs/notes/pi4-slow-terrain.md`). On the i.MX8MP they run
-at 1 to 2 FPS. The i.MX8MP's other scenes are capped by a wait for the panel's
-VSYNC on every frame (`docs/notes/imx8mp-frame-floor.md`).
-
-The Slint sample (`examples/slint/`) is kept working on the boards but is no
-row of the common set; its runs on the NanoPC-T6 and the Verdin iMX95 are
-recorded in `tools/cts/RESULTS.md`.
-
-`tools/cts/RESULTS.md` has the current board results and `tools/cts/STATUS.md`
-the summary in Japanese. Commit hashes cited from before the first public
-commit name commits of the non-public working repository the project was
-developed in (CONTRIBUTING.md, "Branches and commits").
+Commit hashes cited from before the first public commit name commits of the
+non-public working repository the project was developed in (CONTRIBUTING.md,
+"Branches and commits").
 
 ## Shader compilers
 

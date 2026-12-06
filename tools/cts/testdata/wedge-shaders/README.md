@@ -4,8 +4,8 @@
 
 **Status (2026-10-11): closed.** These cases no longer hang. The i.MX8MP's
 whole dEQP-GLES2 tree on main `32778b57` runs `shaders.algorithm.*` with our
-compiler and has 0 failures (`tools/cts/STATUS.md`). The investigation is in
-`driver/src/vivante/NOTES.md` and `tools/cts/RESULTS.md`. What follows is
+compiler and has 0 failures (`tools/cts/STATUS.md` at 275bb1519). The investigation is in
+`driver/src/vivante/NOTES.md` and `tools/cts/RESULTS.md` at 275bb1519. What follows is
 the record as it was written while the hang was open.
 
 `dEQP-GLES2.functional.shaders.algorithm.{hsl_to_rgb,rgb_to_hsl}_{vertex,fragment}`,
@@ -45,5 +45,5 @@ key is a hash of the source text, and the only thing that had put these texts
 in that cache was the board run of these same four cases. A cache hit is
 byte-equality with what dEQP sent.
 
-Regenerate with the snippet in `tools/cts/RESULTS.md` if the CTS version moves;
+Regenerate with the snippet in `tools/cts/RESULTS.md` at 275bb1519 if the CTS version moves;
 do not edit these by hand, and re-check the cache-hit property afterwards.

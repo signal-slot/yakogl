@@ -24,7 +24,7 @@ which ones, how large, and in what order?
   `93bca018`. All 10,597 cases began; 106 processes exited 1, and 2 exited
   139 (the known SIGSEGV of families 18.4). **HOST-ONLY**: the counts are
   compile and link outcomes, never render verdicts. Board counts are quoted
-  from `tools/cts/RESULTS.md` and section M of `docs/es2-cts-failures.md`.
+  from `141ddcd5e:tools/cts/RESULTS.md` and section M of `docs/es2-cts-failures.md`.
 - **Analysis script:** a scratch Python reader over the measure's
   `measure.tsv` and `src/<case>.vert|.frag`. It is not committed. Section 2
   gives its rules so that the numbers can be made again.

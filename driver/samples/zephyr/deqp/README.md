@@ -5,8 +5,8 @@
 dEQP-GLES2, the Khronos conformance suite, as a Zephyr image: EGL and GLES2
 are YakoGL linked in directly, shaders come from the in-process compiler
 (`CONFIG_YAKOGL_SHADERC_ONLINE`), the test data is embedded, and the test log
-never exists as a file. Current results per board are in
-`tools/cts/STATUS.md`.
+never exists as a file. A board result is the run's record (`records/`,
+committed as a slice under `tools/cts/log/`).
 
 ```sh
 # stage 1, once per CTS revision: dEQP's libraries with the Zephyr SDK compiler

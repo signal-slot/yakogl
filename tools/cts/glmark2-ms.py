@@ -4,7 +4,7 @@
 """Per-scene ms a frame from a glmark2-es2 board console log, as a Markdown table.
 
     tools/cts/glmark2-ms.py <console log>             the table
-    tools/cts/glmark2-ms.py --cells <console log>     terrain/shadow/refract cells for RESULTS.md
+    tools/cts/glmark2-ms.py --cells <console log>     terrain/shadow/refract cells of a result
 
 The log has (driver/docs/glmark2.md, section 1), per scene, upstream's line
 

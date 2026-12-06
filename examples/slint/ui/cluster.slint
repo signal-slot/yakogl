@@ -70,7 +70,7 @@ export component MainWindow inherits Window {
     // `standalone` is false) the safe core owns the panel and the application
     // draws its elements over a FLAT background, one clear: the full-screen
     // gradient was the single most expensive draw of the frame (gc_slint at
-    // 60 fps, RESULTS.md). It was transparent until 2026-10-22, which the
+    // 60 fps, RESULTS.md at 275bb1519). It was transparent until 2026-10-22, which the
     // M7 scans out (XRGB8888) as black; the flat bottom colour of the
     // gradient costs the same clear (docs/notes/imx8mp-direct-boot.md,
     // "Route 3").

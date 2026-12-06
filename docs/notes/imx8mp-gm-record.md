@@ -430,12 +430,12 @@ board nor an environment.
 
 The records are gitignored, like every board record:
 
-- `records/imx8mp/common-<sha8>/` is what `tools/cts/common-row.py` and
-  `tools/cts/one-commit-docs.py` read. It holds `tree.txt`, the GM and GT
+- `records/imx8mp/common-<sha8>/` is what `tools/cts/common-row.py`
+  reads. It holds `tree.txt`, the GM and GT
   run directories (`meta.txt`, `INDEX.txt`, `console.txt`), `measured-on`,
   `ms-per-scene.tsv`, `tally.txt` and the run's log.
 - `records/imx8mp/<YYYYMMDD-HHMM>-x2-common-<sha8>/` is a dated copy of it,
-  the directory that a RESULTS.md row cites.
+  the directory a result cites.
 
 A run never overwrites a record: if either directory exists, the run is
 refused.
@@ -448,15 +448,9 @@ The labelling:
 - `board.sh` writes `board=x2` and `board_measured=Armadillo-X2 (i.MX 8M
   Plus, GC7000UL), stands in for the Verdin iMX8MP` into each run's
   `meta.txt`.
-- `tools/cts/one-commit-docs.py` treats an i.MX8MP record whose
-  `measured-on` names `armadillo-x2` as measured on the X2. It adds
-  "measured on the Armadillo-X2" to the README cell, the RESULTS.md row, the
-  website, checklist and ROADMAP texts, and "Armadillo-X2 で測定（同じ SoC・GPU）"
-  to STATUS.md. It also accepts a dated cite under `records/imx8mp/` or
-  `records/x2/`.
-- `tools/cts/readme-glmark2-check.py` accepts an i.MX8MP row that cites
-  `records/x2/` only when its text says "measured on the Armadillo-X2" (or
-  "measured on the X2"). Without that note, such a cite does not count.
+- A tool that prints a result from an i.MX8MP record reads `measured-on`:
+  a record whose `measured-on` names `armadillo-x2` was measured on the X2,
+  and the result says so.
 
 `tools/cts/x2-common.sh --boot kexec-dev|uboot-mmc` (default kexec-dev) passes
 the form as `BOARD_BOOT` to the worktree's `board.sh`. Every GM/GT run's

@@ -12,7 +12,7 @@ whose staged bytes pass half an empty GENERAL arena into index pieces
 (`draw_indexed_pieces`, `src/pvr/backend.rs`), so the arena stays 1 MiB and
 no extra staging memory exists. Section "The fix" describes that unwritten
 alternative (a per-set `extra` arena) and is history. Its board
-confirmation is image 9 of the AM62P tree (`tools/cts/RESULTS.md`). The host tests
+confirmation is image 9 of the AM62P tree (`381b0f09e:tools/cts/RESULTS.md`). The host tests
 `tests/es2_pvr_vertex_texture.rs` stay: they pin the GL core's side (the
 staged bytes, the vertex-stage binding, the compiled program).
 
@@ -98,7 +98,7 @@ dependency cache, `VK_GL_CTS`):
   (`ab43a20c5:tools/cts/log/board-sessions/am62p-es2-r1c.md`): all 45, nothing else in image 9.
 
 The same grid broke the same 45 cases on the i.MX8MP before: the GC7000's
-1 MiB frame arena refused the draw (`tools/cts/RESULTS.md`, the row
+1 MiB frame arena refused the draw (`381b0f09e:tools/cts/RESULTS.md`, the row
 "texture.vertex.2d.* (45) were REFUSED draws ... 1,225,804 bytes"), fixed
 there by `7af5e841`.
 

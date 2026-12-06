@@ -10,11 +10,11 @@ budget becomes one pattern "<node>.*"; a bigger node is split into its children 
 below it is split by the leading '_' words of the case names, "<node>.<words>_*"). Consecutive patterns are
 packed into one entry while the entry stays within the smallest budget of its patterns and within CHARS
 characters. Budgets are cases per boot (the image's WDOG1 window is 600 s): the AM62P's whole-group images
-ran up to 2,000 shader cases per window (RESULTS.md 1r); its texture/fbo/fragment rows were the slow ones
+ran up to 2,000 shader cases per window (RESULTS.md at 275bb1519, 1r); its texture/fbo/fragment rows were the slow ones
 (texture.filtering .. texture.size outlived 600 s with 485 results, filtering.3d took 19 s a case), and the
 GC7000UL needed the GLES2 texture groups split to 36-192 cases. So: shaders 1,000 (random 600), the other
 groups 800; ubo 600, fragment_ops 500, fbo/fragment_out 400, transform_feedback 300; texture 150,
-texture.filtering.3d 20 (19-25 s a case on the AM62P, RESULTS.md 1r: images of 22 cases fit), size 30,
+texture.filtering.3d 20 (19-25 s a case on the AM62P, RESULTS.md at 275bb1519, 1r: images of 22 cases fit), size 30,
 format 40, shadow 80.
 
 Re-splitting an entry that overran the watchdog on the board: add its group to SPLIT (below), or try it first
@@ -122,7 +122,7 @@ def main():
     entries, cur, n, cap = [], [], 0, 1 << 30
     for p, c, b in pats:
         nc = min(cap, b)
-        # lifetime.* alone: on the AM62P its init dies (RESULTS.md 1r), and it must not take other cases with it
+        # lifetime.* alone: on the AM62P its init dies (RESULTS.md at 275bb1519, 1r), and it must not take other cases with it
         iso = p.startswith('dEQP-GLES3.functional.lifetime.') != any(q.startswith('dEQP-GLES3.functional.lifetime.') for q in cur)
         if cur and (iso or n + c > nc or len(','.join(cur + [p])) > CHARS):
             entries.append(cur); cur, n, cap = [], 0, 1 << 30

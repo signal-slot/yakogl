@@ -285,15 +285,16 @@ design the code follows; there are no run logs or session diaries.
 | `notes/pvr-separate-depth-stencil.md` | Separate depth and stencil attachments in ES 3.0 (NS-DEPTH-STENCIL): the 12 AM62P NotSupported cases are allowed by the specification; what supporting `GL_EXT_separate_depth_stencil` would take. |
 | `notes/pvr-precision-scalar.md` | The AM62P non-matrix `builtin_functions.precision` lines (SH-PREC): 20 QualityWarnings (sign, tanh) and why they are not Fail; the sign and tanh causes and their fixes. |
 
-Elsewhere: board results are `tools/cts/RESULTS.md` (current results only)
-and its Japanese summary `tools/cts/STATUS.md`; the stages are `ROADMAP.md`;
+Elsewhere: a board result is its record, the slice under `tools/cts/log/`
+(`tools/cts/log/README.md`); the stages are `ROADMAP.md`;
 the driver's own documents are under `driver/docs/`; component notes sit next
 to their code (`src/*_NOTES.md`, `src/*/*_NOTES.md`, `tools/*/README.md`).
 
 ## Where a new finding goes
 
-- A board run: its row in `tools/cts/RESULTS.md` (replacing the old one), the
-  summary in `tools/cts/STATUS.md`, and a comment on its GitHub issue. No
+- A board run: its slice under `tools/cts/log/` (the pull request adds that
+  directory and nothing else), what it found in the commit message, and a
+  comment on its GitHub issue. No figure of it goes into a document. No
   session file.
 - A design, or a finding the code depends on: `notes/` (or next to the code),
   cited from the code.
@@ -306,8 +307,11 @@ Board-session records, investigations and diaries that only recorded past
 runs were removed on 2026-10-16 (`docs/board-sessions/`,
 `docs/investigations/`, the old per-session logs in `tools/cts/log/`, and
 the old measurement log in `tools/cts/RESULTS.md`). `tools/cts/log/` has
-held files again since e839242b (2026-10-27): the slices that RESULTS.md
-rows cite, as `tools/cts/log/README.md` defines them. Comments that still name one write it as
+held files again since e839242b (2026-10-27): the slices, as
+`tools/cts/log/README.md` defines them. `tools/cts/RESULTS.md` and
+`tools/cts/STATUS.md`, the hand-kept copies of the board results, were
+removed in #25294; comments that cite them write
+`RESULTS.md at 275bb1519` (`git show 275bb1519:tools/cts/RESULTS.md`). Comments that still name one write it as
 `ab43a20c5:<path>`. The Mali board captures (`tools/mali/board-ref/`) and
 the last two session records were removed on 2026-10-26; comments name
 them as `0dce654a8:<path>`. The excerpts the tests read are kept in

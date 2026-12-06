@@ -272,9 +272,8 @@ want docs/notes/x.md "docs tools"
 want docs/es2-cts-failures.md "docs tools"
 want docs/notes/imx8mp-glmark2-pictures-by-eye.md "docs tools"
 want docs/es3/pi4-gles3-fails.tsv "docs tools"
-want tools/cts/RESULTS.md "docs tools"
-want tools/cts/STATUS.md "docs tools"
-want tools/cts/testdata/readme-glmark2/x.md "docs tools"
+want tools/cts/log/README.md "docs tools"
+want tools/cts/testdata/imx8mp-glmark2-verdicts/x.md "docs tools"
 want tools/mali/README.md "docs tools"
 # the plan for a given change (YAKOGL_CHECK_PATHS stands in for the diff)
 # A stand-in west workspace, so the image rows are planned rather than gaps
@@ -319,7 +318,7 @@ same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(ro
 for row in "cargo fmt --check" \
   "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
   "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" \
-  "tools   one-commit-rehearsal-selftest.sh (one-commit docs edit on synthetic records)" \
+  "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)" \
   "tools   es2-cts-failures.md's Mali block equals the tally of its slices"; do
   printf '%s\n' "$(rows 'plan|gap' "$out")" | grep -qxF -- "$row" || { echo "FAIL docs: row not planned: $row"; fails=$((fails + 1)); }
   checks=$((checks + 1))
@@ -342,8 +341,8 @@ out=$(plan tools/cts/check-gles3-failures-doc.py)
 expect "check-gles3-failures-doc.py: plans the live check" \
   "^plan  tools   es3-cts-failures.md's family tables agree with the not-pass triage\$" "$out"
 # the document a tools row reads, changed alone, plans what any document plans
-out=$(plan tools/cts/RESULTS.md)
-same "RESULTS.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
+out=$(plan ROADMAP.md)
+same "ROADMAP.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
 out=$(plan tools/cts/log/2026-11-15-t6-gles2-S1-37305608/results.tsv)
 expect "a slice file: the block check" "^plan  tools   es2-cts-failures.md's Mali block equals the tally of its slices\$" "$out"
 out=$(plan src/v3d/job.rs)

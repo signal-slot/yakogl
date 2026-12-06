@@ -389,7 +389,7 @@ each bad call raises, so they need no GPU. The cases that build a program with
 `glu::ShaderProgram` first need a run-time shader compiler: without one
 `glUseProgram` leaves `GL_INVALID_OPERATION` pending and every later check in
 the case reads that instead of its own answer. They wait on the compiler, not
-on an error enum. The current pass count is in `tools/cts/RESULTS.md`, not here.
+on an error enum. The current pass count is in the newest record under `tools/cts/log/`, not here.
 
 The `state_query` group needs no GPU either, and was read against this core
 case by case. The defects that came out of it are fixed, each with a test naming
@@ -742,7 +742,7 @@ Deviations, each logged by name:
   returns and clears it. Bad handles and unbound-program-on-draw →
   `GL_INVALID_OPERATION`.
 - The Rust core is checked on the host two ways, and runs on silicon on all three
-  boards (gl_test, dEQP-GLES2, glmark2: `tools/cts/RESULTS.md`). **Unit tests on
+  boards (gl_test, dEQP-GLES2, glmark2: the records under `tools/cts/log/`). **Unit tests on
   strict mocks** live next to the code and run with
   `cargo test --no-default-features --features host-test,gpu-powervr`. The mocks in `src/testutil.rs` model a non-coherent platform and fail the test on a
   double free, a cache range outside its allocation, a read of memory the library never

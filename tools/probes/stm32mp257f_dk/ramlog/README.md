@@ -111,8 +111,8 @@ chain that keeps DDR.
 ## Evidence rule
 
 A ramlog record is board evidence (it shows what the image printed, and that
-the reset path brought the board back), but it is never a `tools/cts/RESULTS.md`
-row without the console: a row needs the console log of the run.
+the reset path brought the board back), but it is never a board result
+without the console: a result needs the console log of the run.
 
 ## Self-test
 

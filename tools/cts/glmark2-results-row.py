@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""glmark2-results-row.py - one RESULTS.md glmark2 cell from a board's glmark2 run.
+"""glmark2-results-row.py - the glmark2 result of a board's glmark2 run, as one cell.
 
     tools/cts/glmark2-results-row.py --board pi4 --commit 0ee17984 \\
         --record 20261124-1200-glmark2-0ee17984 \\
@@ -9,8 +9,8 @@
         [--pictures '<summary line>'] [--prior '<text>'] [--allow-no-console]
         [--record-dir <dir>]
 
-Prints the board's 'glmark2-es2' cell for tools/cts/RESULTS.md ('Common set'
-table) to stdout, in the style of the existing Pi 4 and AM62P rows:
+Prints the board's glmark2-es2 result to stdout, as one table cell (for the
+commit message that adds the run's slice, or an issue comment):
 
     <score>, 33 scenes, 0 failed, 0 unsupported, 0 GL errors, 0 out-of-memory
     scenes; main `<sha8>`, <date> (`records/<board>/<dir>/`; GM
@@ -20,12 +20,11 @@ table) to stdout, in the style of the existing Pi 4 and AM62P rows:
     column `<column>`: <summary>; terrain picture <state>, refract picture
     <state>[; <prior>]
 
-This is exactly the cell readme-glmark2-check.py --scenes terrain,shadow,
-refract reads from a RESULTS row: the commit in backticks, '<scene> <n> ms'
-for every named scene (markdown bold ignored), and a record directory
-records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/ directly under records/<board>/
-at that commit (--record is the directory name; anything else, e.g. a run
-inside a tree outdir, is refused so the row cites the path the checker reads).
+The cell names the commit in backticks, '<scene> <n> ms' for every slow
+scene, and the record directory records/<board>/<YYYYMMDD-HHMM>-<name>-<sha8>/
+directly under records/<board>/ at that commit (--record is the directory
+name; anything else, e.g. a run inside a tree outdir, is refused so the cell
+names the run's own record).
 
 The Armadillo-X2 (--board x2, records/x2/...) is its own board: its cell is
 made only from a run in Atmark's U-Boot boot form (uboot-mmc, the support

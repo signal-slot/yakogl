@@ -243,13 +243,13 @@ printf '%s\n' "$out" | grep -qF -e "also differ" && bad "c5: a path --main-ref d
 fresh
 mkdir -p "$R/third_party/x" "$R/driver/src/v3d/generated" "$R/driver/src/fw" "$R/tools/cts"
 for f in third_party/x/a.h driver/src/v3d/generated/a.rs driver/src/fw/pvr_fw_blob.h tools/board.sh \
-	tools/board_selftest.sh tools/cts/RESULTS.md tools/cts/STATUS.md ROADMAP.md; do
+	tools/board_selftest.sh ROADMAP.md; do
 	echo x >"$R/$f"
 done
 g add -A -f
 g commit -q -m excluded
 run
-expect "c5: every excluded path is counted" 1 PASS PASS FAIL "8 path(s)"
+expect "c5: every excluded path is counted" 1 PASS PASS FAIL "6 path(s)"
 fresh
 mkdir -p "$R/driver/src/fw" "$R/docs/notes"
 echo x >"$R/driver/src/fw/loader.c"

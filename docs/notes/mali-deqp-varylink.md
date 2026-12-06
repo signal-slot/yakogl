@@ -30,7 +30,7 @@ program's fragment shader" (`src/gl/program.rs:1754`).
 Everything below was read at the integration tip 38ad30eb, whose
 `src/shaderc/online/mali/**` equals origin/main dab58772. The Mesa
 references are Mesa 26.2.1 (`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`).
-The dEQP sources are VK-GL-CTS 93bca01, the revision RESULTS.md uses,
+The dEQP sources are VK-GL-CTS 93bca01, the revision `306bace4e:tools/cts/RESULTS.md` uses,
 fetched into `$CONNECTED_DEPS_DIR/VK-GL-CTS` with a sparse checkout of
 `modules/gles2`, `modules/glshared` and `data/gles2/shaders`.
 

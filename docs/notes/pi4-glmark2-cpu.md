@@ -525,7 +525,7 @@ glmark2: score 195: 33 scenes ran, 0 failed, 0 unsupported (33 list entries); wi
 glmark2: GL errors raised 0, draws that sampled an incomplete texture 0 (GL errors recorded 0)
 ```
 
-Before is the 193 run of `445c5653` (RESULTS.md; terrain 179.26 there,
+Before is the 193 run of `445c5653` (`381b0f09e:tools/cts/RESULTS.md`; terrain 179.26 there,
 178.86 and 178.94 in the two runs before it) and, for the gl and swap
 columns, the `dcbfb30b` run above. After is `common-tally.py --gm-table`
 over the console. Only scenes that moved by more than 1.1 percent are

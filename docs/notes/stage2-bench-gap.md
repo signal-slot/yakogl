@@ -15,7 +15,7 @@ Pi 4 Slint bisect) counts as open.
 
 **Status at main `445c5653` (2026-10-20):** the README glmark2 table holds
 one score per board from this one commit: AM62P 461, Pi 4 193, i.MX8MP 42
-(`tools/cts/RESULTS.md`, "Common set"). `tools/cts/glmark2-pictures.txt`
+(`381b0f09e:tools/cts/RESULTS.md`, "Common set"). `tools/cts/glmark2-pictures.txt`
 has an `am62p`, a `pi4` and an `imx8mp` column of 33 scenes each, all from
 this commit's runs, with no scene black. Items 1, 2, 3, 5 and 10 are done;
 item 7 is done by value on all three boards and by eye on the AM62P
@@ -71,9 +71,9 @@ same picture on every board and a frame rate for each; see the status above.)
 
 | Board | Record | Commit | Notes |
 |---|---|---|---|
-| am62p | the retired AM62P common-int board-session note (2026-10-14; `records/am62p/common-cd738b1a`) | `cd738b1a` (+ docs commit `d5cb878`) | GM, SO, CL, GT ran; **SV returned 0 console bytes**. Per-scene fps present (console). Earlier GM: `tools/cts/RESULTS.md` "AM62P: glmark2 (GM image) on `f2a13877`" (score 465, 33 scenes). Commit 504d4fae (256 MiB carve-out) has not been run on a board. |
+| am62p | the retired AM62P common-int board-session note (2026-10-14; `records/am62p/common-cd738b1a`) | `cd738b1a` (+ docs commit `d5cb878`) | GM, SO, CL, GT ran; **SV returned 0 console bytes**. Per-scene fps present (console). Earlier GM: `dc740b98f:tools/cts/RESULTS.md` "AM62P: glmark2 (GM image) on `f2a13877`" (score 465, 33 scenes). Commit 504d4fae (256 MiB carve-out) has not been run on a board. |
 | pi4 | the retired Pi 4 common-int board-session note (2026-10-14; `d64e995b`, the code of `79c73ea2`) | `79c73ea2` | all five rows done, resets 0. The note quotes fps for terrain, refract and shadow only; the other per-scene lines are in the gitignored console. |
-| imx8mp | the retired i.MX8MP common-int board-session note (`b568940`) and `tools/cts/RESULTS.md` "i.MX8MP: common set on main a63fcc5b" (2026-10-14) | `a63fcc5b` | no console: counts and probes only; score 43. |
+| imx8mp | the retired i.MX8MP common-int board-session note (`b568940`) and `dc740b98f:tools/cts/RESULTS.md` "i.MX8MP: common set on main a63fcc5b" (2026-10-14) | `a63fcc5b` | no console: counts and probes only; score 43. |
 
 ## Board x benchmark table
 
@@ -95,7 +95,7 @@ times:
   unverified on a board.
 - *Rests on*: AM62P the retired AM62P board-session note (`cd738b1a`);
   Pi 4 the retired Pi 4 board-session note (`79c73ea2`); i.MX8MP
-  the retired i.MX8MP board-session note and `tools/cts/RESULTS.md`
+  the retired i.MX8MP board-session note and `dc740b98f:tools/cts/RESULTS.md`
   (`a63fcc5b`).
 
 | # | scene (options) | am62p | pi4 | imx8mp |
@@ -143,9 +143,9 @@ carve-out (before 504d4fae).
 
 | Benchmark | am62p | pi4 | imx8mp |
 |---|---|---|---|
-| **SO** slint view off | ran; probes pass, crc16 c592; picture checked by the probes (5 pixels + crc16, tolerance 1 per channel); equal to imx8mp (`08420862 00210842 c5920883`), Pi 4 one RGB565 step off; fps **none**. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 c592, the reference, at `c854e0ae` (`tools/cts/RESULTS.md`, "Common set", Pi 4 row; SO `20261017-1049-SO-ecddbcab`); 51.4 fps copy / 87.9 fps view (same cell). The 312b / `0xe7113010` of `79c73ea2` is not reproduced (`docs/notes/slint-pi4-fingerprint.md`). Earlier run: `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 c592; fps none. `RESULTS.md` "i.MX8MP: common set on main a63fcc5b" |
-| **SV** slint view on | **no result**: 0 console bytes, `verdict=empty`, not repeated (the AM62P board layer has no scan-out view; the SV image is the SO image, so this row is the copy path again). `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 312b at `79c73ea2`, identical to SO (c592 again at `c854e0ae`, SV `20261017-1051-SV-225de061`); "the window is a view into the framebuffer (no copy)"; fps none. `pi4-common-int.md` | ran; probes pass, crc16 c592, identical to SO; fps none. `RESULTS.md` (`a63fcc5b`) |
-| **cluster** | ran; probes pass, crc16 110c; **1024x600, 75.3 fps, 46.3 Mpx/s**, draw 13.1 ms mean. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 7b93; **1920x720, 139.3 fps, 192.6 Mpx/s**, draw 5.5 ms; fingerprint `0xfdf7d08f` equal to the 8abeaabb baseline. `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 b107; **fps none** (no console). `RESULTS.md` (`a63fcc5b`) |
+| **SO** slint view off | ran; probes pass, crc16 c592; picture checked by the probes (5 pixels + crc16, tolerance 1 per channel); equal to imx8mp (`08420862 00210842 c5920883`), Pi 4 one RGB565 step off; fps **none**. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 c592, the reference, at `c854e0ae` (`381b0f09e:tools/cts/RESULTS.md`, "Common set", Pi 4 row; SO `20261017-1049-SO-ecddbcab`); 51.4 fps copy / 87.9 fps view (same cell). The 312b / `0xe7113010` of `79c73ea2` is not reproduced (`docs/notes/slint-pi4-fingerprint.md`). Earlier run: `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 c592; fps none. `381b0f09e:tools/cts/RESULTS.md` "i.MX8MP: common set on main a63fcc5b" |
+| **SV** slint view on | **no result**: 0 console bytes, `verdict=empty`, not repeated (the AM62P board layer has no scan-out view; the SV image is the SO image, so this row is the copy path again). `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 312b at `79c73ea2`, identical to SO (c592 again at `c854e0ae`, SV `20261017-1051-SV-225de061`); "the window is a view into the framebuffer (no copy)"; fps none. `pi4-common-int.md` | ran; probes pass, crc16 c592, identical to SO; fps none. `381b0f09e:tools/cts/RESULTS.md` (`a63fcc5b`) |
+| **cluster** | ran; probes pass, crc16 110c; **1024x600, 75.3 fps, 46.3 Mpx/s**, draw 13.1 ms mean. `am62p-common-int.md`, `cd738b1a` | ran; probes pass, crc16 7b93; **1920x720, 139.3 fps, 192.6 Mpx/s**, draw 5.5 ms; fingerprint `0xfdf7d08f` equal to the 8abeaabb baseline. `pi4-common-int.md`, `79c73ea2` | ran; probes pass, crc16 b107; **fps none** (no console). `381b0f09e:tools/cts/RESULTS.md` (`a63fcc5b`) |
 
 "Same picture on every board" for the cluster is not met by construction: the
 panels differ (1024x600, 1920x720, 1280x800), the probes sample different
@@ -179,9 +179,9 @@ for Slint on none.
    cleared before `glReadPixels`; the GM image builds for the three boards),
    in `driver/samples/zephyr/glmark2/src/main.cpp`; format in
    `driver/docs/glmark2.md`. Run on the i.MX8MP at main `a8fdc9f0`: 33
-   scenes with a picture value (record `c94891d5`, `tools/cts/RESULTS.md`).
+   scenes with a picture value (record `c94891d5`, `381b0f09e:tools/cts/RESULTS.md`).
    All three boards ran it at main `445c5653` (2026-10-20,
-   `tools/cts/RESULTS.md`): 33 scenes with a picture value on each board.
+   `381b0f09e:tools/cts/RESULTS.md`): 33 scenes with a picture value on each board.
 2. **Make `tools/cts/common-tally.py` judge pictures.** Beside
    `glmark2_scenes()` / `GLMARK2_BAD_LINES`, compare each scene's value with a
    committed per-scene reference table (a new file next to
@@ -194,7 +194,7 @@ for Slint on none.
    `absent`, `no reference`; tolerance 8). The table has the `host` column
    (all `black yes`) and the three board columns `am62p`, `pi4` and `imx8mp`,
    33 scenes each, all from the runs of main `445c5653` (2026-10-20,
-   `tools/cts/RESULTS.md`). None is black or absent. The `am62p` column
+   `381b0f09e:tools/cts/RESULTS.md`). None is black or absent. The `am62p` column
    matches the earlier one, which was looked at on the panel at `bc43ea09`,
    in 29 of 33 scenes. At this commit the `pi4` and `imx8mp` columns were
    regression baselines. The `pi4` column has since been looked at by eye, 33
@@ -206,7 +206,7 @@ for Slint on none.
    this, items 1-2 cannot cover the third board and no per-scene fps exists.
    Status: done. `imx8mp-gm-record` (kinds GM_PAGE and RATE) and the first
    full run at main `a8fdc9f0` (2026-10-18): 66 boots, 33 scenes with fps and
-   a picture value each, recorded in `c94891d5` (`tools/cts/RESULTS.md`,
+   a picture value each, recorded in `c94891d5` (`381b0f09e:tools/cts/RESULTS.md`,
    "i.MX8MP common set from main `a8fdc9f0`"). `common-tally.py imx8mp`
    reads the page file when it sits beside the tree's runs
    (`tally-imx8mp-pages`). The record of main `445c5653` is the current one.
@@ -221,7 +221,7 @@ for Slint on none.
    ms_per_frame console line every 120 frames (`b1c13ee3`,
    `examples/slint/`); the tally's SO and SV cells print Slint
    ms/frame and fps (`cc5b0dda`). The Pi 4 Slint figures are 19.48 ms/frame
-   in SO and 11.42 in SV at `33a0f264` (`a8fdc9f0`, `tools/cts/RESULTS.md`);
+   in SO and 11.42 in SV at `33a0f264` (`a8fdc9f0`, `381b0f09e:tools/cts/RESULTS.md`);
    its older `slint: animation:` line gave 51.4 copy / 87.9 view fps at
    `c854e0ae`. The i.MX8MP cluster fps is in the record: 10.0 fps, 601 frames
    in 60036 ms at 1280x800 (`a8fdc9f0`, kind RATE, `c94891d5`). Not measured:
@@ -235,16 +235,16 @@ for Slint on none.
    `am62p-common-carveout`.
    Status: done. `504d4fae` (256 MiB carve-out). `docs/notes/am62p-render-pool-glmark2.md`:
    board `e3749a25`, 0 `render pool exhausted`, 0 incomplete
-   framebuffers, 0 GL errors. `tools/cts/RESULTS.md`, AM62P row at
+   framebuffers, 0 GL errors. `381b0f09e:tools/cts/RESULTS.md`, AM62P row at
    `1d54a4eb`: 289, 33 scenes, 0 failed, 0 GL errors. The board gave 462 at
-   `e9f562d8` under the EGL double buffer (`tools/cts/RESULTS.md`, AM62P
+   `e9f562d8` under the EGL double buffer (`381b0f09e:tools/cts/RESULTS.md`, AM62P
    notes).
 6. **Repeat AM62P SV** until it returns a record (0 bytes at `cd738b1a`), or
    decide that SV is not a row on the AM62P because its board layer has no
    scan-out view (`tools/cts/common-tree.txt`: "the row is the copy path
    again").
    Status: done. The AM62P SV row returned a record at `1d54a4eb`
-   (`tools/cts/RESULTS.md`, "Common set": SV `20261016-1928-SV-904fa4f0`, all
+   (`381b0f09e:tools/cts/RESULTS.md`, "Common set": SV `20261016-1928-SV-904fa4f0`, all
    five rows done), so SV stays a row. Withdrawn on 2026-10-19: SV is no row
    of the common set any more.
 7. **Check terrain and refract on a board.** Both are "fixed on the host" and
@@ -269,7 +269,7 @@ for Slint on none.
    Status: open. `f007eeea`, `docs/notes/slint-pi4-fingerprint.md`: the
    reference stays (c592, `0xfaa46995`); the Pi 4 gave it at `c854e0ae`. The
    312b came back at `499b946e` and at `33a0f264` (`a8fdc9f0`,
-   `tools/cts/RESULTS.md`, Pi 4 row and its notes; #1284),
+   `381b0f09e:tools/cts/RESULTS.md`, Pi 4 row and its notes; #1284),
    so it is a regression, not a one-off. No commit is named for the move;
    the bisect over `c854e0ae..499b946e` is not run (first suspect
    `c6f17516`, the note). Withdrawn from stage 2 on 2026-10-19: the Slint
@@ -285,7 +285,7 @@ for Slint on none.
    `3db3e7cb` judges the PROBES record points against
    a picture reference list (not kept in the tree) in `tools/cts/common-tally.py`. Picture
    match on the i.MX8MP (crc16 0406, `a8fdc9f0`, `c94891d5`) and on the Pi 4
-   (crc16 cc47, `33a0f264`, `a8fdc9f0`; `tools/cts/RESULTS.md`). The AM62P
+   (crc16 cc47, `33a0f264`, `a8fdc9f0`; `381b0f09e:tools/cts/RESULTS.md`). The AM62P
    row is `1d54a4eb`, before the new probes: not run with them. Withdrawn on
    2026-10-19: the cluster sample, its probes and `cluster-picture.txt` are
    removed.
@@ -297,8 +297,8 @@ for Slint on none.
     from main `445c5653` (`tools/cts/board-stage.sh <board> common`, plus the
     i.MX8MP's per-scene record, `tools/board.sh imx8mp gm ... pictures`).
     The README table reads AM62P 461, Pi 4 193 and i.MX8MP 42, all at
-    `445c5653`. Each board's row in `tools/cts/RESULTS.md` cites that
-    commit, so `tools/cts/readme-glmark2-check.py` passes.
+    `445c5653`. Each board's row in `381b0f09e:tools/cts/RESULTS.md` cites that
+    commit.
 
 ## Left
 
@@ -312,9 +312,9 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   `docs/notes/pi4-glmark2-pictures-by-eye.md`). The `imx8mp` column is still a
   regression baseline: nobody has looked at that panel (no camera, #17). Its
   `[texture] texture-filter=mipmap` picture changed at `0d21ab47`, and which
-  picture is right is not known (`tools/cts/RESULTS.md`, i.MX8MP notes).
+  picture is right is not known (`381b0f09e:tools/cts/RESULTS.md`, i.MX8MP notes).
 - Speed: terrain, shadow and refract on the AM62P (94, 353 and 376 ms a
-  frame, CPU GL-call time). Terrain on the Pi 4 is no longer slow: about 34.5 ms in the RESULTS.md row (run of `bdd2ba1c`), 34.77 ms at `0ee17984` / `87881c78` (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
+  frame, CPU GL-call time). Terrain on the Pi 4 is no longer slow: about 34.5 ms in the `268ec5da4:tools/cts/RESULTS.md` row (run of `bdd2ba1c`), 34.77 ms at `0ee17984` / `87881c78` (`pi4-slow-terrain.md`, "Current state"; #1209). Terrain,
   shadow and refract on the i.MX8MP (1 to 2 FPS; the GPU mipmap chain is not
   reached from GL, #1106). On the i.MX8MP (GC7000UL), plan #355 built W1 to W5
   of `gc-tiled-wire.md` on the host (tiled 32-bit shadow targets resolved by
@@ -341,7 +341,7 @@ Items 1, 2, 3, 5 and 10 are done at main `445c5653`. Item 7 is done by value.
   the MMU off), and W11 (a tiled mipmap chain: landed in `8ba73f258` behind the
   knob `gc_tiled_chain`, default off, which needs `gc_tiled_rt` and
   `gc_tiled_sample`; its pure pieces are `71f861def`; no X2 figure yet). The X2 figures are development
-  measurements, not RESULTS.md rows.
+  measurements, not stage-2 results.
 - AM62P display: a camera look at the panel for torn frames in a light
   scene, the line-buffer read-ahead question, and whether to wire
   `am62p_dss_wait_vsync` as `wait_vblank` (`docs/notes/am62p-flip-latch.md`).

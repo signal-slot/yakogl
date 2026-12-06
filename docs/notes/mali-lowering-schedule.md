@@ -612,7 +612,7 @@ If the 17 commits are too long to review as one pull request, the cut is **after
 first and largest steps), because commits 10-17 depend on nothing after it except train 2. That is a cost
 choice, not a dependency, so the default stays one train. The board rerun
 (`constprod-lower-1` for the iMX95, `board-rerun-1` for the NanoPC-T6) should follow Train 3 and
-replace the RESULTS.md row and STATUS.md summary; re-probe the sites first (5.2 unifmp, opform 8).
+be recorded as its own slice; re-probe the sites first (5.2 unifmp, opform 8).
 
 ### 5.5 Claims the new notes add (extends 4a/4b)
 

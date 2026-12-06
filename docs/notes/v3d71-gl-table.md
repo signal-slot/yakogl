@@ -31,7 +31,7 @@ and `docs/notes/v3d71-backend.md`.
 | 4.2 job builder | `driver/src/v3d/v3d_job.c`, `v3d_frame.c` (one generation per translation unit, `V3D_CL_VER` 42 by default: `driver/src/v3d/v3d_frame.h:25-26`, `v3d_cl.h:88-92`) |
 | 7.1 packets and frame | `v3d_cl.h` with `-DV3D_CL_VER=71`; the 7.1 triangle frame `driver/src/v3d/v3d_frame71_tri.c` (declared `v3d_frame.h:270-313`); texture state `v3d_tex71.*`; TFU `v3d_tfu71.*`; the 7.1 job builder `driver/src/v3d/v3d_job71.{c,h}` (checked by `tools/v3d/check71.d/job71.sh` against Mesa's 7.1 references, G1 included, section 5) |
 | 7.1 compiler | the `*71.rs` files under `src/shaderc/online/v3d/`; host checks `tools/v3d/check71.d/`, `tests/v3d71_*.rs` |
-| 7.1 on the board | `v3d_triangle` PASS with Mesa's shaders and ours (`tools/cts/RESULTS.md`, "V3D 7.1: Raspberry Pi 5 on Zephyr") |
+| 7.1 on the board | `v3d_triangle` PASS with Mesa's shaders and ours (`cbf65c141:tools/cts/RESULTS.md`, "V3D 7.1: Raspberry Pi 5 on Zephyr") |
 | `src/v3d/**` for 7.1 | pure modules only, each host-tested through `#[path]` in its test and **not yet in `src/v3d/mod.rs`**: `attr71.rs` (`tests/v3d71_attr.rs`), `rt71.rs` (`v3d71_rt.rs`), `draw71.rs` (`v3d71_draw.rs`), `frame71.rs` (`v3d71_frame.rs`), `ident71.rs` (`v3d71_ident.rs`), `format71.rs` (`v3d71_fmt.rs`), `sampler71.rs` (`v3d71_sampler.rs`). The table itself, `ffi71.rs` and `backend71.rs`, and the `gpu-v3d71` feature (absent from `Cargo.toml`) are still to come: that is P9 |
 
 How the Pi 4 did the same step (`pi4-v3d-bringup.md`, "gl_test on the V3D",
@@ -86,7 +86,7 @@ section 10.
 | GL texture to record | `texture.rs` | GL target, format, levels to the layout (level 0 on 4 KiB, cube face stride) and the record | | `src/v3d/texture71.rs:451` (`compose`), `:320` (`layout`); `tests/v3d71_gl_tex.rs:353` (composed records equal Mesa's `gl_tex2d`, `gl_texfmt`, `gl_cube`, `gl_mipgen` dumps), `:397` (layout), `:427` (GL state to record) |
 | Texture data formats | no BSTC | new values 46 to 63 (BSTC, `rgba10x6`, BT.1886); not needed before ES 3 compressed formats. Per-GL-format TMU answers (transfer function, R/B swap source, swizzle) are tabulated | `pre-study-rpi5.md:193` (`X:271-284`) | `src/v3d/format71.rs:467` (`tmu_format71`), `:49` (`Transfer`); `tests/v3d71_fmt.rs:206` (every GL format answers with its Mesa row), `:240` (sRGB set) |
 | Sampler state | `v3d_tex.*` sampler | border colour as 32-bit words, filters, wrap, anisotropy, shadow compare | | `src/v3d/sampler71.rs:256` (`sampler71`), `:323` (`pack`); `tests/v3d71_sampler.rs:45` (CLE positions), `:154` (trilinear), `:195` (border) |
-| Mip chain | TFU 4.2 | TFU with `IOC` (item 6). **Board answer: the TFU works on the Pi 5** although its identity reads `TFU: no` (`tools/v3d/pi5/v3d_ident.txt:3`): `rpi5_tfu` PASS, one mip-chain job, levels 1-6 equal the 2x2 box filter, done by `TFUC` in 10 us, `IOC` 0x00086061, `HUB_IDENT1` 0x00081117 bit 17 = 0 (`tools/cts/RESULTS.md:729`; `tools/probes/rpi_5/rpi5_tfu/README.md:147-165`). Bit 17 does not gate the TFU on 7.x. `glGenerateMipmap` on 7.1 therefore goes through the TFU | section 2 item 6, section 6 | plan: `src/v3d/tfuplan71.rs:130` (`plan`; `ioc_mm` `:96`, `IOC_NUMMM_SHIFT` `:13`); `tests/v3d71_tfuplan.rs:65` (256x256 full chain, `ioc_mm` = 1 \| 8<<4 `:70`), `:100` (refusals), `:25` (constants equal the C header); C words: `tools/v3d/check71.d/tfu71.sh` (`tools/v3d/tfu71_check.c:579`, `IOC` 0x00086061) |
+| Mip chain | TFU 4.2 | TFU with `IOC` (item 6). **Board answer: the TFU works on the Pi 5** although its identity reads `TFU: no` (`tools/v3d/pi5/v3d_ident.txt:3`): `rpi5_tfu` PASS, one mip-chain job, levels 1-6 equal the 2x2 box filter, done by `TFUC` in 10 us, `IOC` 0x00086061, `HUB_IDENT1` 0x00081117 bit 17 = 0 (`2978efde9:tools/cts/RESULTS.md:729`; `tools/probes/rpi_5/rpi5_tfu/README.md:147-165`). Bit 17 does not gate the TFU on 7.x. `glGenerateMipmap` on 7.1 therefore goes through the TFU | section 2 item 6, section 6 | plan: `src/v3d/tfuplan71.rs:130` (`plan`; `ioc_mm` `:96`, `IOC_NUMMM_SHIFT` `:13`); `tests/v3d71_tfuplan.rs:65` (256x256 full chain, `ioc_mm` = 1 \| 8<<4 `:70`), `:100` (refusals), `:25` (constants equal the C header); C words: `tools/v3d/check71.d/tfu71.sh` (`tools/v3d/tfu71_check.c:579`, `IOC` 0x00086061) |
 | Cube map (U8) | non-seamless on 4.2 (`docs/v3d-noseamless-cube.md`) | seamless filtering is the first cube case; the record has no cube or seamless field, so the table predicts a seamless TMU and refuses a non-seamless request; U8 stays open until the board answers | `pre-study-rpi5.md` U8; `docs/notes/v3d71-cube-seamless.md` | `src/v3d/sampler71.rs:14-17,141-142`; `tests/v3d71_sampler.rs:274` (`seamless_cube`); six faces in `tests/v3d71_texstate.rs:229` |
 
 ## 4. Build selection (decision)
@@ -262,13 +262,12 @@ online compiler cannot emit yet falls back to Mesa's offline 7.1 binaries (as
 the Pi 4 started, `v3d_triangle` "Mesa's shaders" before "ours") and a case
 that needs a 7.1 packet the builder lacks (an 8-target frame, a non-raster
 store) is refused as `V3D 7.1: <what>` from `backend71.rs`, never silently
-drawn through the 4.2 path. The result goes to `tools/cts/RESULTS.md`'s Pi 5
-row after the board session, not before.
+drawn through the 4.2 path. The result is the board session's record.
 
 ## 6. Open
 
 - `IOC` and the mip path: the board has answered. `rpi5_tfu` PASS
-  (`tools/cts/RESULTS.md:729`, `tools/probes/rpi_5/rpi5_tfu/README.md:147-165`):
+  (`2978efde9:tools/cts/RESULTS.md:729`, `tools/probes/rpi_5/rpi5_tfu/README.md:147-165`):
   the 7.1.10 TFU runs the `IOC` job although `HUB_IDENT1` bit 17 (`WITH_TFU`,
   `tools/v3d/ident71.py:17,100`) reads 0 in `0x00081117`
   (`tools/v3d/pi5/v3d_regs.txt:3`; the Pi 4's `0x000e1124` has it set,
@@ -307,7 +306,7 @@ are not cited.
 | No default-attribute BO (item 3) | `M:common/v3d_device_info.h:114-121` | `v3d_job71.c:637`, `:692-696`; `src/v3d/attr71.rs:16-21`, `:139-142` (`tests/v3d71_attr.rs`) |
 | 8 targets, 7680 px (item 4) | `M:common/v3d_limits.h:44`, `:63`; `M:common/v3d_device_info.c:82-83` | `src/v3d/rt71.rs:40-47`, `:236-254` (`tests/v3d71_rt.rs:309-313`); `v3d_job71.h:66-67`, `v3d_job71.c:191-195`; `job71.sh` `multi` |
 | `Clear Render Targets` (item 5) | `X:485`; Mesa `v3dx_rcl.c:331-340`, `:646-655` | `v3d_job71.c:962`, `:1092`; `src/v3d/rt71.rs:49-51`; `src/v3d/frame71.rs:262`, `:594` (`tests/v3d71_frame.rs`) |
-| TFU `IOC` 0x00086061 (item 6) | `rpi5-v3d71-facts.md:70`, `:186`; Mesa `v3dx_tfu.c:165-202`; `tools/v3d/pi5/gl_mipgen.stdout:2` | `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`; `tools/v3d/tfu71_check.c:579`; `check71.d/tfu71.sh:44,72`; board: `tools/cts/RESULTS.md:729` (`rpi5_tfu` PASS, same word) |
+| TFU `IOC` 0x00086061 (item 6) | `rpi5-v3d71-facts.md:70`, `:186`; Mesa `v3dx_tfu.c:165-202`; `tools/v3d/pi5/gl_mipgen.stdout:2` | `driver/src/v3d/v3d_tfu71.h:48-53`, `v3d_tfu71.c:171-181`; `tools/v3d/tfu71_check.c:579`; `check71.d/tfu71.sh:44,72`; board: `2978efde9:tools/cts/RESULTS.md:729` (`rpi5_tfu` PASS, same word) |
 | G1 (D24S8 Z-only / stencil-only) | Mesa `zs_buffer_from_pipe_bits`; `tools/v3d/pi5/gl_writemask.clif`, `gl_fbods.clif` | `v3d_job71.c:838-859`, `v3d_job71.h:236-238`; `check71.d/job71.sh:28-33`, `:214-216`; `tools/v3d/job71_check.c:1143,1185` |
 | Section 5 expectation, as of `lift5967`: all six drawn (2+3+4+3+9+6 = 27 jobs), 59 and 67 through the table's kept D24S8 buffers; the stencil read-lost name is now only for a target with no kept buffer (the section 5 text "4 of 6" was written before it) | the Pi 4 run, `pi4-v3d-bringup.md:322-335` (67 refused there by the alpha-bits name, absent since `381b0f09`) | kept buffers: `src/v3d/table71.rs:238` (`ZS_BUFS` = 16), `:945` (`ds_place`); 59 and 67 drawn: `tests/v3d71_case59_draws.rs:498,503`, `tests/v3d71_gl_5967.rs:66,86` (all six on one context, then 59 and 67 repeated past `ZS_BUFS`); the refusal remains for a tile-only window: `src/v3d/backend.rs:3984-3988`, `zskeep71.rs:484-486` (`tests/v3d71_zskeep.rs:466-467`, `tests/v3d71_glue.rs:1117-1131`); 67's GL_RGB frame drawn: `src/v3d/state.rs:1121-1136`, `backend_tests.rs:3418-3456`, `tests/v3d71_refuse67.rs`, `tests/v3d71_glue.rs:1149-1164`. The host checks only that the stencil is loaded, not the pixels |
 
@@ -362,7 +361,7 @@ size 4x4x6 and a 64-byte face stride (`:376-378`). There is no seamless bit
 on 7.1; the cube type is the whole of it (`:21-22`), and the wraps are
 CLAMP_TO_EDGE. The cube binding reads its own unit slot
 (`table71tex.rs:165-166`). The board's U8 verdict is the `rpi5_cube_ours`
-row of `tools/cts/RESULTS.md`, not repeated here.
+row of `818d5fe96:tools/cts/RESULTS.md`, not repeated here.
 
 ### 8.3 srgb_decode from the core
 

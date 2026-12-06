@@ -38,7 +38,7 @@ dEQP's whole tree, which is larger than the mustpass: a case outside the list
 is neither counted nor reported, as the tally (deqp-uart-tally.py --mustpass)
 leaves it out too.
 
-Why: tools/cts/RESULTS.md section 1r's AM62P run had to split line 19 of its
+Why: tools/cts/RESULTS.md (at 275bb1519) section 1r's AM62P run had to split line 19 of its
 table by hand into 19a-19g and the 3D filtering cases into named lists; a
 split by hand drops or doubles a case easily, and a doubled case costs board
 time while a dropped one is a silent hole in the total. check-deqp-images.py

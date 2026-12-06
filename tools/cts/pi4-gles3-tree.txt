@@ -11,15 +11,15 @@
 #
 # Sized for the image's watchdog window, CONFIG_V3D_DEQP_LIFETIME_S 240 s less
 # CONFIG_V3D_DEQP_PHOTO_S 30 s: a run has about 200 s after boot. The Pi 4's GLES2
-# sweep (RESULTS.md "Pi 4: sweep 30") ran 25-60 ms per case, 2,949 shaders.operator
+# sweep (RESULTS.md at 275bb1519, "Pi 4: sweep 30") ran 25-60 ms per case, 2,949 shaders.operator
 # cases in 111 s, and about 1.2 s per failing random shader; the AM62P's GLES3 run
-# (RESULTS.md 1r, a 600 s window) outlived it on its texture line and ran
+# (RESULTS.md at 275bb1519, 1r, a 600 s window) outlived it on its texture line and ran
 # texture.filtering.3d as named lists of 22. So: shader groups up to about 1,200 names
 # an image, fragment_ops / ubo / uniform_api / state_query up to about 1,000, fbo /
 # fragment_out / texture / buffer up to about 700, texture.filtering.* one subgroup
 # each, texture.filtering.3d as named lists of at most 15, builtin_functions.precision
 # about 200 (each case checks 16k sampled inputs against a CPU reference), lifetime.*
-# alone (its init dies without transform feedback, RESULTS.md 1r, and would end the
+# alone (its init dies without transform feedback, RESULTS.md at 275bb1519, 1r, and would end the
 # image's run), random.all_features by stage as in pi4-full-tree.txt. Every record
 # prints "<n> cases in <ms> ms": an image near 200 s is split before the next sweep.
 #

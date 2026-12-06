@@ -358,4 +358,4 @@ One image from an origin/main commit with W13 behind `gc_tiled_window`,
   W13 needs W8.
 
 Results go to the notes named in the plan (`x2-glmark2-slow-scenes.md`,
-`gc-slow-*.md`), never to `tools/cts/RESULTS.md`, `STATUS.md` or `README.md`.
+`gc-slow-*.md`), never to `README.md`.

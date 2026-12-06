@@ -109,7 +109,7 @@ extra set takes one open out of the waited range of every frame-spanning run.
 The frame, the replay says, is GPU time (51 x 1.6), whatever the depth.
 
 What the replay is not: `g` is the board's mean (83.06 ms of
-`tools/cts/RESULTS.md`, the AM62P common row, over 52 kicks at the last
+`13af1f285:tools/cts/RESULTS.md`, the AM62P common row, over 52 kicks at the last
 record, not 51); an uneven `g` (800x600 kicks dearer than chain levels) is
 the one input that could make the queue drain, and the replay cannot say it.
 That is the board run below.
@@ -176,7 +176,7 @@ together in a scratch build), `tools/cts/board-stage.sh am62p common`, or
   the host's prediction.
 - **FrameTime** (terrain's ms a frame in the GM record): 83.06 ms at the last
   record, and the same within the run spread (0.15 ms on the other scenes,
-  `RESULTS.md`) at 6 and 8. A fall of 4 ms or more at 6 or 8 says the queue
+  `13af1f285:tools/cts/RESULTS.md`) at 6 and 8. A fall of 4 ms or more at 6 or 8 says the queue
   drains at the cheap chain kicks, and a depth is worth a Kconfig default
   of 6.
 - **The 20 ms re-post line**

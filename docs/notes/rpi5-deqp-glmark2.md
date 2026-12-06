@@ -93,13 +93,13 @@ Mali.
 
 - dEQP-GLES2: 29 rows, **17,126 pass, 0 fail, 34 NotSupported, 3 quality / 2
   compatibility warnings, 0 resets**, at `46f93767`, 2026-10-24
-  (`tools/cts/RESULTS.md:34`). The 34 NotSupported are the same on three
-  boards and accepted (`RESULTS.md:36`).
+  (`db29c6ef3:tools/cts/RESULTS.md:34`). The 34 NotSupported are the same on three
+  boards and accepted (`db29c6ef3:tools/cts/RESULTS.md:36`).
 - glmark2-es2: **195, 33 scenes, 0 failed, 0 GL errors**, main `87881c78`,
   2026-11-24 (`board-stage.sh pi4 common`); gl_test 13 of 13; terrain 34.77
-  ms a frame (`RESULTS.md:85`). The per-scene table's Pi 4 column is the run
+  ms a frame (`3386307f7:tools/cts/RESULTS.md:85`). The per-scene table's Pi 4 column is the run
   of `c4af4917`: terrain 161.79, shadow 7.34, refract 17.27, sum 347.45 ms
-  (`RESULTS.md:218-261`).
+  (`3386307f7:tools/cts/RESULTS.md:218-261`).
 - Stage 5's bar for the Pi 5 is the roadmap's: "the Pi 4's counts, or the
   refusals named" (`pre-study-rpi5.md:619`); P12 is the gate rows
   (`:618`), P11 the display (`:617`). Not a performance bar.
@@ -115,7 +115,7 @@ Mali.
 | C | `v3d_job71.{c,h}` (compared with Mesa's `gl_*.clif` jobs, 35 named differences), `v3d_tex71.*`, `v3d_tfu71.*`, `v3d_frame71_tri.c` | `v3d71-gl-table.md:181-191`; `driver/src/v3d/*71*` |
 | Compiler | 7.1 online back end: es100 126 of 126; `qpu_corpus_71` 874 of 1090 (216 refusals, each listed); glmark2-es2's 69 linkable pairs all link; the dEQP-GLES2 `.test` library 1778 of 1778; harvested dEQP-GLES2 programs 9720 of 10599 (879 refused, 6 of them 7.1-only); points and lines variants 126 of 126; the GL link entry `link71` is merged (`966a39a5`) | `docs/notes/v3d71-backend.md:950-958,973-1014,801-824` |
 | Uniform stream | `uniform71.rs` fills `CONSTANT`, `UNIFORM`, the four viewport words and **names every other contents a refusal**; the texture words are a separate merged module, `texuni71.rs` (`b066d160`), not yet wired | `src/v3d/uniform71.rs:13-22` |
-| Board facts | triangle PASS (Mesa's shaders and ours), TFU mip-chain job PASS with `IOC` although `HUB_IDENT1` bit 17 reads 0 | `tools/cts/RESULTS.md:806-829` (rows `:823-825`); `v3d71-gl-table.md:227-237` |
+| Board facts | triangle PASS (Mesa's shaders and ours), TFU mip-chain job PASS with `IOC` although `HUB_IDENT1` bit 17 reads 0 | `3386307f7:tools/cts/RESULTS.md:806-829` (rows `:823-825`); `v3d71-gl-table.md:227-237` |
 | Console and screen | console is `uart10` at 115200 (`pre-study-rpi5.md:77`); `CONFIG_YAKOGL_BOARD_RPI5` gives a 32 bpp mailbox framebuffer, untried on the board, with no GPU platform, record screen or watchdog | `driver/zephyr/lib/board/Kconfig:39-49`; `rpi5/rpi5_screen.h:10`; `rpi5-display.md` sections 1-2 (the firmware's plane is RGB565; own 32 bpp plane is P11 stage 2, `rpi5_scanout32`) |
 | Images for `rpi_5` | **gl_test** links `-Werror` (board files `1bb98759`: 48 MiB carve-out, `uart10`, no screen, `sram0` 96 MiB from 0x200000; the `V3D71` CMake branch and `main_rpi5.c` `dec352ac`; the link `85afd0cf`) and passes 6 of 6 on the board (`cf5b732e1`, section 7 item 7). **deqp** has `boards/rpi_5.conf` and `.overlay` and `driver/samples/zephyr/deqp/src/v3d71_board.c` (`35c98f25`): the Pi 4's deqp figures (48 MiB carve-out, 16 MiB tiled copies, 8 MiB scratch, `sram0` 256 MiB from 0x200000), the record over the UART with no screen, `CONFIG_YAKOGL_RPI5_WDOG_HOLD_S=240` held equal to `V3D_DEQP_LIFETIME_S` by `CMakeLists.txt`; the image links `-Werror` and `strings` shows `v3d_deqp: build` and the end formats (measured after `9f286b5e` and `79c8e4f2`). **glmark2** has `boards/rpi_5.conf` and `.overlay` and the board layer's BCM2712 arm (`a6bb122f`, `d4f95c29`) and builds `-Werror` | `driver/samples/zephyr/{gl_test,deqp,glmark2}/boards/rpi_5.*`, `deqp/src/v3d71_board.c` |
 | Probes' memory | every probe image is 32 MiB of `sram0` from 0x200000 (low, below 4 GiB, U10) | `tools/probes/rpi_5/rpi5_triangle/boards/rpi_5.overlay:15-17` |
@@ -238,7 +238,7 @@ Limits that bound these on the Pi 5:
   (`rpi5_triangle/boards/rpi_5.overlay:15-17`); every image stays low, below
   4 GiB, because the V3D's page-table entries and the mailbox buffer
   address must fit (U10, `pre-study-rpi5.md:582`; the load address and EL
-  are D1's answer: 0x200000, EL2, x0 = the DTB, `RESULTS.md:820`).
+  are D1's answer: 0x200000, EL2, x0 = the DTB, `3386307f7:tools/cts/RESULTS.md:820`).
 - Firmware memory. What the tree records: `rpi5_dtb/README.md:42-46` says
   the firmware "loaded the image at 0x200000 and entered it at EL2 through
   TF-A's BL31 with x0 = 0x2efec600, the DTB (80201 bytes, 322 nodes)"
@@ -269,7 +269,7 @@ Limits that bound these on the Pi 5:
   space is unknown. The stage should refuse an image over a limit as the DK
   stage does (`dk_limits`, `board-stage.sh:335-345`) once the limit is known.
 - Time: the Pi 4's image lifetime is 240 s, the return to Linux took 213 to
-  227 s on the Pi 5 probes (`back_after`, `RESULTS.md:821-825`), against
+  227 s on the Pi 5 probes (`back_after`, `3386307f7:tools/cts/RESULTS.md:821-825`), against
   bounds of 420 s each (`board.sh:419`): 29 images are about 3.7 hours of
   board time plus the T5 image; glmark2 runs 33 scenes of 10 s
   (`glmark2.md:67`) in its 900 s lifetime (`glmark2/prj.conf:48`).
@@ -300,7 +300,7 @@ Pi 4's list of what 4.2 refuses and which dEQP rows it costs is
 | XT 12 (`clip_control`, `debug_marker`, `multisampled_render_to_texture`) | extensions the table reports or refuses | shared | the `multisample*` answer must stay the refusal of the 4.2 table |
 
 **Expected refusals.** (a) The same 34 NotSupported as on every board
-(`RESULTS.md:36`), unchanged; (b) the stencil refusal of gl_test case 59
+(`3386307f7:tools/cts/RESULTS.md:36`), unchanged; (b) the stencil refusal of gl_test case 59
 ("the draw reads stencil an earlier job wrote ...", the same string from
 `backend.rs:3823` and `zskeep71.rs:485`; case 67's alpha-bits refusal of
 `v3d71-gl-table.md:162` is gone, see the FB row); (c) `V3D 7.1: ...` refusals of the table
@@ -321,7 +321,7 @@ T1-T5 (the P10 wiring with the TFU and texture uniform words).
 
 The scenes are the table under `driver/docs/glmark2.md:67` (33 entries of
 ten seconds). The expected figures come from nothing on the Pi 5; the Pi 4
-column is `RESULTS.md:218-261`. All glmark2-es2 shader pairs that GL can
+column is `3386307f7:tools/cts/RESULTS.md:218-261`. All glmark2-es2 shader pairs that GL can
 link (69 of 93) link at 7.1 (`docs/notes/v3d71-backend.md:987,992-998`).
 
 | Scene (entries) | Features | Needs of the 7.1 table (after P9/P10) | Lacks |
@@ -470,14 +470,14 @@ texture path in a product build (the `host-test` gate above). The
 | 4 | **`pi5-full-tree.txt` and `pi5-deqp-images.sh`**; the `deqp-tree-images.sh` board arm `rpi_5` | S | 1, 3 | `tools/cts/pi5-full-tree.txt`, `pi5-deqp-images.sh`, `deqp-tree-images.sh:78-81`, `images-selftest.sh:403-404` | `--dry-run` lists the table's images; the table check (`cts-selftest`) covers every mustpass name once. Done in the commit `cts: pi5-full-tree.txt and the rpi_5 arm of deqp-tree-images.sh`: 31 images (the Pi 4's 29 with T1 split into T1 + TV and MISC into MISC + PO, sections 4 and 6), 17165 mustpass cases matched once (`check-gles3-tree.py --mustpass gles2-mustpass.txt`), `images-selftest.sh` section 7h |
 | 5 | **glmark2 image for `rpi_5`**: the board files, the `YAKOGL_BOARD` question (section 3.2), `--off-screen`, the counters line `absent` | M | 2 (done, `7f0258a7b`), `gltest71` (merged, `85afd0cf`), `mip71` (merged `e6f6e56d`, wired for the host only: `5f4f51eff`, `f7cc337bf`), P10 (texture path host-test only) | `glmark2/boards/rpi_5.{conf,overlay}`, a Pi 5 branch of `main.cpp`/`platform.c` or the board layer; `Kconfig` `depends on` if chosen | the image builds `-Werror`; the host harness prints 33 scenes. **Build done, harness blocked (2026-12-04, origin/main `77956ef0`)**: the image links with `-DYAKOGL_WERROR=ON` unchanged, the `YAKOGL_BOARD` question and the counters line are settled on main; `--off-screen` cannot start on any `report-es2` build, and the host harness has no `gpu-v3d71` arm. Below the table, "Item 5 at `77956ef0`" |
 | 6 | **`board.sh` pi5 windows and end rule for GM/deqp** (done: `LOAD_END` 0x12200000; a pi5 `v3d_deqp: build B DONE|INCOMPLETE|STOPPED` end, only DONE is done; selftest sections 3i2 and the pi5 run checks) | S | 5 (image built, `c9cd9fdd2`); `texverdict71` not on main | `tools/board.sh` | **Done**: `board.sh --dry-run pi5 tree` with a GM row pinned (glmark2 end rule, 288 MiB window, done rule by the GLMARK2 record), `6ff559e9a` with its selftest in `tools/board_selftest.sh` |
-| 7 | **7.1 table: P9 complete** (`backend71`, `cases71`, `gltest71`, `board71`): the six gl_test cases pass, or a non-pass is named (59 expected) | M (running) | `backend71`, `fill71`, `glue71`, `feat71` (`9f286b5e`), `cases71` (as `fa704233`) and the gl_test link (`85afd0cf`) merged | n/a | **Done (2026-12-02, `cf5b732e1`)**: the gl_test image built from origin/main `49dea89a` ran on the Pi 5: **6 of 6 PASS** (5, 58, 59, 66, 67, 102; 59 and 67 are not refused), `jobs 27 submitted, 27 completed`, MMU faults 0, hung none, `back_after=375s`; U11's record layout is confirmed (`docs/notes/v3d71-record-u11.md` section 5), record `20261202-2103-gltest-49dea89a-17dcff80` (gitignored), replayed by `tools/board_selftest.sh` row N8. The first run (2026-11-27, `d2dbaa7e`, image `85afd0cf`) had passed 0 of 6 for one named cause, the product table recording nothing (`table71::REF_NO_RECORDING`). The `RESULTS.md` Pi 5 row waits for its holder |
+| 7 | **7.1 table: P9 complete** (`backend71`, `cases71`, `gltest71`, `board71`): the six gl_test cases pass, or a non-pass is named (59 expected) | M (running) | `backend71`, `fill71`, `glue71`, `feat71` (`9f286b5e`), `cases71` (as `fa704233`) and the gl_test link (`85afd0cf`) merged | n/a | **Done (2026-12-02, `cf5b732e1`)**: the gl_test image built from origin/main `49dea89a` ran on the Pi 5: **6 of 6 PASS** (5, 58, 59, 66, 67, 102; 59 and 67 are not refused), `jobs 27 submitted, 27 completed`, MMU faults 0, hung none, `back_after=375s`; U11's record layout is confirmed (`docs/notes/v3d71-record-u11.md` section 5), record `20261202-2103-gltest-49dea89a-17dcff80` (gitignored), replayed by `tools/board_selftest.sh` row N8. The first run (2026-11-27, `d2dbaa7e`, image `85afd0cf`) had passed 0 of 6 for one named cause, the product table recording nothing (`table71::REF_NO_RECORDING`). |
 | 8 | **P10 complete** (`mip71`, `texuni71`, `shaders71tex`, `osaltfu71`, `board71-tex`): textures, TFU mip chains, the first cube-map case | M (running) | 7; `texuni71` (`b066d160`), `osaltfu71` (`eeb4e485`) and `mip71` (`e6f6e56d`) merged as modules, `mip71` and `texuni71` still not wired (no `mod` line in `src/v3d/mod.rs`; only `tests/v3d71_mip.rs` and `v3d71_texuni.rs` use them, through `#[path]`); `texglue71` (`e7737914`) and `backend71tex` (`5bde3959`) merged, pure; `glue71`'s textured draw is pinned by `tests/v3d71_glue_tex.rs` (`512f3297`); `shaders71tex`, `board71-tex` not on main | n/a | `boardtex71` verdict |
 | 9 | **7.1 draw state for fragment ops**: `refs71b` then `compose71d`, then the table takes blend, depth/stencil ops, indexed/instanced, points/lines; a gl_test case per group | M | 7, `refs71b` (merged, `9e8c8fc9`), `compose71d` (merged, `tests/v3d71_compose5.rs`, `8bc24775`); Mesa references pinned on the host since: stencil ops (`bac626fa`), instanced draws (`0e13f9fc`), four targets (`050001cc`), indexed draws, points and lines through `glue71` (`ed36498d`); the table taking these states waits for `feat71` | `src/v3d/*71*.rs`, tests | host compare equal; new cases pass |
-| 10 | **Run `SMALL`, `FF`, `MISC` on the board** (the first three images) and record the refusals by name | S (board) | 1-4, 7 | `records/` (ignored), RESULTS row | 3 records with `verdict=done`, 0 resets |
-| 11 | **Run the shader images** (D, E, S1-S5, AL, LA, TF, RT, U1) | M (board, 11 images) | 8 for TF/RT, `link71` (merged) | RESULTS row | each row a record; non-passes carry a name or an issue |
+| 10 | **Run `SMALL`, `FF`, `MISC` on the board** (the first three images) and record the refusals by name | S (board) | 1-4, 7 | `records/` (ignored), a slice under `tools/cts/log/` | 3 records with `verdict=done`, 0 resets |
+| 11 | **Run the shader images** (D, E, S1-S5, AL, LA, TF, RT, U1) | M (board, 11 images) | 8 for TF/RT, `link71` (merged) | a slice | each row a record; non-passes carry a name or an issue |
 | 12 | **Run `F1`, `VA`, `DR`, `H`, `FB1`, `FB2`, `NS`, `XT`, then `T1`-`T5`** | M (board, 11 images) | 9, 8 | same | the Pi 4's counts, or each non-pass named |
-| 13 | **Run GM and GT through `board-stage.sh pi5 common`** (off-screen first) | S (board) | 5, 6, 8 | RESULTS row | 33 scenes, failed 0 or named, GL errors named |
-| 14 | **The whole tree from one origin/main commit** and the Pi 5 rows of `RESULTS.md`, STATUS.md (Japanese Pi 5 line), `ROADMAP.md` stage 5 (the stage 5 bar), the comment for #7 | M | 10-13, P11 (for on-screen glmark2 only), P12 | docs only | stage 5 recorded |
+| 13 | **Run GM and GT through `board-stage.sh pi5 common`** (off-screen first) | S (board) | 5, 6, 8 | a slice | 33 scenes, failed 0 or named, GL errors named |
+| 14 | **The whole tree from one origin/main commit**, its slices, `ROADMAP.md` stage 5 (the stage 5 bar), the comment for #7 | M | 10-13, P11 (for on-screen glmark2 only), P12 | slices and docs | stage 5 recorded |
 
 **Item 5 at `77956ef0` (2026-12-04, host only, no board).**
 

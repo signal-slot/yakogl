@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The GL behaviour around a shader the Mali online compiler refuses, as
 //! glmark2 meets it. The NanoPC-T6 record (main `a57d8104`, tools/cts/
-//! RESULTS.md, "Mali: NanoPC-T6 glmark2-es2") has 80 GL error lines: after
+//! RESULTS.md at 275bb1519, "Mali: NanoPC-T6 glmark2-es2") has 80 GL error lines: after
 //! a refused `glCompileShader` glmark2 goes on with the program.
 //!
 //! glmark2's call order (libmatrix/program.cc, `GLMARK2_SRC` fetched by

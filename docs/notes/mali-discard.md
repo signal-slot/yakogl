@@ -540,5 +540,5 @@ Each is a prediction from the source, to be written before the run
    program's `can_discard` set from the emit. The byte-equal gate is
    `fvgtest_discard2.expect.json` first, then `fvgtest_discard`.
 6. A discard inside an `if` needs S5's blocks (4.4).
-7. Update `tools/cts/RESULTS.md` and #31 with the board cases 32, 33, 38
+7. Comment on #31 with the board record of cases 32, 33, 38
    (and 73, 81 once their arithmetic is lowered).

@@ -120,7 +120,7 @@ every failing case of it is in a row of §3. Set against the three buckets:
   **not reproduced**: they do not fail at `ad2b5ed` and cannot be named. The
   sources that mention them say what they were: the "Failed to compile
   shader program ... trunc" bucket (24 `operator.common_functions.trunc.*`,
-  `RESULTS.md` R-bucket `:1512`; `trunc` lowers today, `tests/es3_shaderc_repro.rs`
+  `381b0f09e:tools/cts/RESULTS.md` R-bucket `:1512`; `trunc` lowers today, `tests/es3_shaderc_repro.rs`
   uses `Ftrunc` through `modf`), the `line_continuation` and `centroid`
   refusals since fixed (items pp-splice, pvr-centroid), and the
   texture-upload API errors (`GL_INVALID_OPERATION` / `GL_INVALID_ENUM` at

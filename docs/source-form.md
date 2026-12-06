@@ -132,7 +132,7 @@ sequence, the firmware blob, the `pvr_drv.h` wrappers), `pvr_bringup.c`
 (TISCI power, BVNC), `pvr_render.c` (the static PDS/USC areas over group B's
 generators, the parameter-buffer sizing, the pool's free lists with their own
 host tests, the `pvr_render.h` API), `pvr_selftest.c` (the bring-up rig, lab
-code) and `pvr_fw_trace_decode.c`. Board (AM62P): see tools/cts/RESULTS.md,
+code) and `pvr_fw_trace_decode.c`. Board (AM62P): see `381b0f09e:tools/cts/RESULTS.md`,
 "AM62P: the PowerVR kernel side in Rust".
 
 **B. PowerVR command-stream and PDS generators** (`pvr_pds_*_gen`,
@@ -188,7 +188,7 @@ as documentation, cited by file and function (NOTICE entry 11). `gc.h` /
 references removed. On the host the Rust produced the C's register traffic,
 MMU tables and ring bytes exactly; `c_golden.rs`, the C's record, stays as the
 replay test's data. On the Verdin iMX8M Plus every sample and dEQP group read
-byte-identical SNVS records with the C and with the Rust (tools/cts/RESULTS.md,
+byte-identical SNVS records with the C and with the Rust (`381b0f09e:tools/cts/RESULTS.md`,
 "GC7000 kernel side in Rust"). The Linux module `gclab` (a `driver/tools` directory)
 (`gcgpu.ko`) was built from the C and is retired with it. The provenance
 table and the values kept where galcore differs are in
@@ -419,7 +419,7 @@ Risks:
   `driver/dts/bindings/pwm/yakogl,imx-pwm.yaml`, `ip::imx_pwm`); the display
   node takes `pwms`, `imx8mp_display.c` calls `pwm_set_pulse_dt()` and reads
   `yakogl_imx_pwm_is_enabled()` for BACKLIGHT_PWM; `imx8mp_backlight.c` is
-  deleted. The board result is in tools/cts/RESULTS.md.
+  deleted. The board result is in `381b0f09e:tools/cts/RESULTS.md`.
 - Step 2 done (branch `form/5-display-sn65dsi8x`): `yakogl,sn65dsi8x`
   (`driver/drivers/display/bridge_sn65dsi8x.c`,
   `driver/dts/bindings/display/yakogl,sn65dsi8x.yaml`,
@@ -450,7 +450,7 @@ Risks:
   DE polarity is a property. The old i.MX8MP driver wrote
   `CHA_DSI_CLK_RANGE` 43 by rounding up; the table gives 42, which is also what
   Linux writes. Board: AM62P gl_triangle and i.MX8MP gc_slint (cold path via
-  FORCE_COLD, and adopt) in tools/cts/RESULTS.md.
+  FORCE_COLD, and adopt) in `381b0f09e:tools/cts/RESULTS.md`.
 - Step 4 done (branch `form/5-display-media-pwr`): `yakogl,imx8mp-media-blk-ctrl`
   (MEDIA_BLK_CTRL, GPC, CCM, CCM_ANALOG ranges; the early clocks as
   `early-ccm-roots` / `early-ccm-gates`, opened at PRE_KERNEL_1) with two
@@ -489,7 +489,7 @@ Risks:
   DSI), adoption without a write, a power cycle, and the cold bring-up's
   register image against golden-linux-2026-09-21.txt with an allow-list
   (I2C2 root and gate, which Linux idles; the R4 plan's pixel root and
-  VIDEO_PLL1). Board: tools/cts/RESULTS.md.
+  VIDEO_PLL1). Board: `381b0f09e:tools/cts/RESULTS.md`.
 - Steps 6 and 7 done in code (branch `form/5-am62p-display`,
   driver/docs/am62p-display-cold.md): `display_am62p_dss_rust.c` and
   `dsi_cdns_rust.c` register the same bindings with the same APIs

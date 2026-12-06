@@ -377,7 +377,7 @@ pub const MAX_BRANCH_TARGET: u16 = (1 << 15) - 1;
 /// sized by the program (about 70 bytes a value in [`allocate_and_build`]),
 /// so what a large program actually meets first is the arena, refused as
 /// [`AllocError::OutOfScratch`]. random.23's fragment shader, 5,785 values,
-/// was refused here by the old bound (tools/cts/RESULTS.md).
+/// was refused here by the old bound (RESULTS.md at 275bb1519).
 pub const MAX_VREGS: usize = (u16::MAX as usize + 1) - MAX_TEMPS as usize;
 
 /// [`split_ranges`]' and [`definitions_precede_uses`]' numbering space: the
@@ -998,7 +998,7 @@ fn allocate<I: IntoIterator<Item = u8>>(
      * twelve of them in this function alone, sized by the bound and not by
      * the program: the no_std stack paid for 512 values whatever was
      * compiled, and the bound could not grow without the stack growing with
-     * it (random.23's 5,785 values, tools/cts/RESULTS.md). */
+     * it (random.23's 5,785 values, RESULTS.md at 275bb1519). */
     let nvals = need + MAX_TEMPS as usize;
     let mem = |_: ArenaError| AllocError::OutOfScratch;
     let ranges = scratch
@@ -3483,7 +3483,7 @@ mod vreg_bound_tests {
             other => panic!("expected OutOfRegisters, got {other:?}"),
         }
     }
-    /// The restructure's target (tools/cts/RESULTS.md, random.23): a
+    /// The restructure's target (RESULTS.md at 275bb1519, random.23): a
     /// straight-line program of 20,000 values, each read by the next two, so
     /// few are live at once -- random.23's shape, whose 5,785 values the old
     /// 512-value bound refused although its register pressure is small.

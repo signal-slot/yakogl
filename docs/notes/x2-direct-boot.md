@@ -10,7 +10,7 @@ Zephyr takes the place of U-Boot proper as TF-A's BL33. The target is about
 
 Status (2026-10-11): an unrun plan, moved from `docs/direct-boot.md` (not in the tree: removed or never committed). The
 Armadillo-X2 is not one of the three boards of `README.md`, and
-`tools/cts/RESULTS.md` (the direct-boot rows) has it as NOT RUN. The board
+`381b0f09e:tools/cts/RESULTS.md` (the direct-boot rows) has it as NOT RUN. The board
 variant, the flash tool and the sample configuration it describes are in the
 tree: `driver/boards/atmark/armadillo_x2/`, `tools/x2-mkflash.py`,
 `driver/samples/zephyr/gl_test/boards/armadillo_x2_direct.conf`.

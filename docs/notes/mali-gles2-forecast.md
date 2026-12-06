@@ -139,7 +139,7 @@ invalid_implicit_conversions`, `keywords`, `reserved_operators`,
 valid preprocessor cases that render a constant colour: 1,146 cases in the
 `shaders.*` groups that are pass). The rest is GL-core work with the default dEQP shaders (a
 position and a colour or texture coordinate through a varying), where the
-sweep's PASS set (`tools/cts/RESULTS.md`, 'Mali', 132 of 256) is the
+sweep's PASS set (`bfa0fd1d8:tools/cts/RESULTS.md`, 'Mali', 132 of 256) is the
 evidence: clearing, the frame, 2D and cube textures, depth/stencil, culling,
 float attributes. It rests on three assumptions no board has checked:
 
@@ -193,7 +193,7 @@ assignment.
 | `DISCARD_FORM` (`DiscardForm`) | `Valhall: a discard other than a highp fragment shader's \`if (a < b) discard;\` with no else (an unconditional one, one among other statements, one under another if, a mediump shader's) is not lowered yet` | `src/shaderc/online/mali/nir_fs.rs` `discard` | 25 | 0 | plan #309 |
 | `FRAG_OUTPUT` (`FragOutput`) | `Valhall: a fragment output other than gl_FragColor is not lowered yet` | `src/shaderc/online/mali/nir_fs.rs` `layout` | 6 | 0 | plan #309 |
 | `SPECIAL_INPUT` (`SpecialInput`) | `Valhall: a built-in input (gl_FragCoord, gl_FrontFacing, gl_PointCoord, gl_VertexID, gl_InstanceID) is not lowered yet` | `src/shaderc/online/mali/nir_fs.rs` `layout` | 4 | 0 | plan #309 |
-| `MATRIX_ATTRIB` (a FAIL, not a refusal) | none: pixels wrong. `verdict case 63 matattr: FAIL ... got 0xff800000 want 0xff804000`, matrix attribute columns 1..n read 0 | `tools/cts/RESULTS.md` 'Mali' (a draw, not a refusal) | 40 | 0 as a pixel FAIL | none yet (issue #32 holds the symptom) |
+| `MATRIX_ATTRIB` (a FAIL, not a refusal) | none: pixels wrong. `verdict case 63 matattr: FAIL ... got 0xff800000 want 0xff804000`, matrix attribute columns 1..n read 0 | `ce0507154:tools/cts/RESULTS.md` 'Mali' (a draw, not a refusal) | 40 | 0 as a pixel FAIL | none yet (issue #32 holds the symptom) |
 | `COLOUR_FORM` (`ColourForm`) | `Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowered yet` | `src/shaderc/online/mali/nir_fs.rs` | 0 | 736 | plan #309 |
 | `CONSTANT_FOLD` (`ConstantFold`) | `Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet` | `src/shaderc/online/mali/nir.rs`, `nir_fs.rs` | 0 | 708 | plan #309 |
 | `VARYING_DUPLICATE` (`VaryingDuplicate`) | `Valhall: two varying lanes of equal value (Mesa's link merges them) is not lowered yet` | `src/shaderc/online/mali/nir.rs` | 0 | 602 | plan #309 |

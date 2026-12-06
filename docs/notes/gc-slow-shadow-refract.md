@@ -5,7 +5,7 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a917d123`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `0d21ab47`, `b6a25bc9`, `f1eb2730`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 The i.MX8MP record at main `a917d123` reads glmark2 `shadow` and `refract` at
-2 FPS each, written down as "500 ms a frame" (`tools/cts/RESULTS.md`, i.MX8MP
+2 FPS each, written down as "500 ms a frame" (`9d9d8b677:tools/cts/RESULTS.md`, i.MX8MP
 row). On the host their GL calls take about 0.3 ms a frame. This note is the
 host breakdown of one frame of each scene on the GC7000 build, for plan #328
 and issue #1204: the GL-call CPU time, the CPU passes over GPU memory, the CPU
@@ -27,7 +27,7 @@ file cited here.
    of 2 and still both read 2. "The same 500 ms whatever the work" is the
    rounding of the record, not a fixed wait. The same holds for the earlier
    readings: refract's 1 FPS before the GPU mipmap chain meant t >= 1000 ms,
-   and terrain's 4 FPS means 250 to 333 ms. `RESULTS.md` and
+   and terrain's 4 FPS means 250 to 333 ms. `9d9d8b677:tools/cts/RESULTS.md` and
    `imx8mp-glmark2-gap.md` read the step the wrong way ("up to one FPS step
    faster", "333 to 500 ms").
 2. **No wait or timeout sets the frame.** Every GPU wait on these paths is

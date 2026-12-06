@@ -6,8 +6,10 @@ YakoGL's work runs in five stages, in this order. Each stage has a
 criterion that can be checked from the repository, and a stage is done when
 its criterion is met and the record is committed. The state written under
 each stage is read from what is committed: the `README.md` "Status" tables,
-`docs/es2-cts-failures.md`, `docs/es3-cts-failures.md`, the board results in
-`tools/cts/RESULTS.md`, `docs/release/checklist.md` and `CHANGELOG.md`.
+`docs/es2-cts-failures.md`, `docs/es3-cts-failures.md`, the board results
+(the records under `tools/cts/log/`; `tools/cts/RESULTS.md` until it was
+removed in #25294, read at 275bb1519), `docs/release/checklist.md` and
+`CHANGELOG.md`.
 Every number carries the date of its record. Known defects are tracked as
 GitHub Issues. The states of stages 3 and 5 were read on 2026-11-16, at main
 `e6e68ff7`; those of stages 1, 2 and 4 were read on 2026-11-05, at main
@@ -39,7 +41,7 @@ numbers for every board, with the commit and the record they come from.
 
 **State.** Met. The three boards ran the whole tree from one main commit,
 `e9901869a` (2026-10-15/16, issue #870), and every newer run reads 0 Fail.
-The newest whole tree of each board (`tools/cts/RESULTS.md`, "ES 2.0"):
+The newest whole tree of each board (`tools/cts/RESULTS.md` at 275bb1519, "ES 2.0"):
 
 | Board | Pass | Fail | NotSupported | Warnings |
 | --- | ---: | ---: | ---: | ---: |
@@ -63,7 +65,7 @@ on every board, but they are not tests or benchmarks: no criterion of this
 roadmap is measured with them.
 
 **State.** glmark2-es2 runs all 33 scenes on every board with no failed
-scene and no GL error (`tools/cts/RESULTS.md`, "Common set"). The `README.md`
+scene and no GL error (`tools/cts/RESULTS.md` at 275bb1519, "Common set"). The `README.md`
 table holds one score per board from main `445c5653` (2026-10-20): AM62P 461,
 Raspberry Pi 4 193, i.MX8MP 42. The Pi 4 has since read 195 at `c4af4917`
 (2026-10-22). A frame time and a picture value are recorded for every scene
@@ -142,8 +144,8 @@ out of the tree (`da11eb6b`). The state of each checklist line is in
   "website-check: ok (5 pages, 168 links and sources, 19 figures)".
   `website/data.js` is checked against `026bf85d` (2026-11-25, `1b1fdd44`):
   its dEQP tables and the Mali and Pi 5 lines, and the NanoPC-T6 status
-  line of `status.html`, follow `tools/cts/RESULTS.md`, which the check
-  verifies against. The glmark2 figures wait for #1196.
+  line of `status.html`, follow `tools/cts/RESULTS.md` (at 275bb1519),
+  which the check verifies against at each figure's record commit. The glmark2 figures wait for #1196.
 - The README glmark2 table from one commit (#1196): it still mixes the
   2026-10-20 run with the AM62P's `86d0b482` (2026-10-28).
 - The `CONTRIBUTING.md` walk (line 3): met on 2026-11-12, fresh clone of
@@ -171,7 +173,7 @@ blocks, sized internal formats, occlusion queries, `glBlitFramebuffer`,
 sRGB, buffer mapping and pixel buffers are built and tested on the host for
 the three GPUs, and the compiler's GLSL ES 3.00 coverage is measured over
 the dEQP-GLES3 shader corpus (`docs/es3-cts-failures.md`, "Feature state").
-On the boards (`tools/cts/RESULTS.md`, "ES 3.0"):
+On the boards (`tools/cts/RESULTS.md` at 275bb1519, "ES 3.0"):
 
 - AM62P: the whole tree at `ad2b5ed` (2026-10-14) read 36,552 pass /
   2,880 fail / 2,195 NotSupported / 998 without a result. 987 of the 998 were
@@ -212,7 +214,7 @@ with 0 Fail, and the three benchmarks running, each recorded the same way.
 to the FriendlyElec NanoPC-T6 (Rockchip RK3588, Arm Mali-G610) runs outside
 the five stages (issue #7, `driver/docs/nanopc-t6-mali.md`). Its back end
 (`gpu-mali`) runs on the board's own Linux through the panthor kernel
-driver. Per `tools/cts/RESULTS.md`, "Mali":
+driver. Per `tools/cts/RESULTS.md` at 275bb1519, "Mali":
 
 - dEQP-GLES2: the whole 17,165-case list at main `8ff01055` (2026-11-24, one
   boot, 76 rows) reads 10,950 Pass, 5,706 Fail, 506 NotSupported and 3
@@ -233,7 +235,7 @@ driver. Per `tools/cts/RESULTS.md`, "Mali":
 
 Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10; issue #7): the bring-up
 under Zephyr, booted by the Pi firmware's tryboot through `tools/board.sh
-pi5` (`tools/cts/RESULTS.md`, "V3D 7.1: Raspberry Pi 5 on Zephyr"). On
+pi5` (`tools/cts/RESULTS.md` at 275bb1519, "V3D 7.1: Raspberry Pi 5 on Zephyr"). On
 2026-11-19 the PM watchdog reset the board and tryboot brought Linux back;
 D1 (`rpi5_dtb`) read the start state (loaded at 0x200000, EL2, x0 = the
 DTB); D2 (`rpi5_ident`) read the V3D identity with no setup, equal to
