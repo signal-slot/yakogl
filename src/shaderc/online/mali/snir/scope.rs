@@ -6,8 +6,8 @@
 //! A stage is in the class when its values are floats, and the int and
 //! bool values of GLSL ES 1.00 (from_ir/int_bool.rs: an int or a bool has
 //! no 16-bit form on panfrost), with no look-up other than the ones the
-//! translation builds ([`look_up_shape`]), in `if`s and loops with `break`
-//! and `continue` (from_ir/cf.rs), with no discard, no system value, no
+//! translation builds ([`look_up_shape`]), in `if`s, loops with `break`
+//! and `continue`, and `discard` (from_ir/cf.rs), with no system value, no
 //! invariant output. Every other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
@@ -79,7 +79,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     for (i, op) in m.instrs.iter().enumerate() {
         owns_op(m, op)?;
         /* what owns_op lets through makes a float, an int or a bool value
-         * or none (a store); an int or a bool has no 16-bit form on panfrost
+         * or none (a store, a discard); an int or a bool has no 16-bit form on panfrost
          * (from_ir/int_bool.rs). A bool made of floats is not exempt:
          * lower_precision lowers a bool expression ("so that it will do
          * comparisons as 16-bit", lower_precision.cpp:156-169), its float
@@ -87,7 +87,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
          * end records that tree's class on the bool (lower.rs
          * `instr_prec`) */
         let of_floats = matches!(op, Op::Alu(AluOp::F2b | AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne, _));
-        if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. })
+        if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. } | Op::Discard)
             && (of_floats || !int_or_bool(m, ValueId(i as u32)))
         {
             match m.prec_of(ValueId(i as u32)) {
@@ -150,9 +150,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         if half != fp16(d.name) {
             return out("a uniform whose precision the two records give apart");
         }
-    }
-    if m.uses_discard {
-        return out("discard");
     }
     if m.uses_front_facing {
         return out("gl_FrontFacing");
@@ -264,7 +261,8 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
                 return out(what);
             }
         }
-        Op::Discard => return out("discard"),
+        /* demote (from_ir/cf.rs) */
+        Op::Discard => {}
         Op::Alu(a, _) => {
             use AluOp::*;
             match a {

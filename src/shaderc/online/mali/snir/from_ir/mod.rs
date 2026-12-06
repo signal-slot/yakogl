@@ -156,8 +156,9 @@
 //! - precision.rs: the 16-bit values of mediump and lowp
 //!   (`lower_precision`'s trees and conversions).
 //! - cf.rs: control flow (#11251 item E): `if`, `?:`, `&&`, `||`, loops,
-//!   `break`, `continue` and the step of a loop, as GLSL IR's passes
-//!   leave them ([`cf::structure`], [`cf::lower_jumps`], [`Tx::walk`]).
+//!   `break`, `continue`, `discard` and the step of a loop, as GLSL IR's
+//!   passes leave them ([`cf::structure`], [`cf::lower_jumps`],
+//!   [`Tx::walk`]).
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -330,7 +331,7 @@ pub fn translate<'r, 'a>(
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
     let tree = cf::structure(m, uses, arena)?;
-    let steps = cf::steps(tree, arena)?;
+    let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
