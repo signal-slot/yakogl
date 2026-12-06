@@ -69,8 +69,9 @@
 //! - `any` or `all` of a vector the front end does not read whole: the
 //!   argument's width is not kept.
 //! - A conversion of a variable stored once with constants and no
-//!   declaration's mark: a global `const`, which GLSL folds where it is
-//!   read; the IR does not tell a global from a local.
+//!   declaration's mark (an assignment): GLSL folds a `const`'s where it
+//!   is read, and the IR does not say the variable is no `const`. A
+//!   global's initializer is marked (statements.rs).
 //! - A constructor whose value nothing reads (an expression statement):
 //!   GLSL discards it.
 //! - The ES 3.00 integer operations (`%`, shifts, the bitwise operators
@@ -226,14 +227,14 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
             Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if constant_tree(m, s[0].val, 0) => {
                 return Err(shape("a conversion of a constant that glsl_const did not fold"))
             }
-            /* a global `const` (ast_to_hir.cpp:4841-4873) is a constant
-             * where GLSL reads it, and its conversion one too; the IR has
-             * the global's store at the top of main with no mark, so
-             * glsl_const does not know the value */
+            /* a `const` (ast_to_hir.cpp:4841-4873) is a constant where
+             * GLSL reads it, and its conversion one too; a declaration's
+             * store is marked (`Origin::Init`, `Origin::GlobalInit`), and
+             * one with no mark is not built */
             Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if reads_constant_store(m, s[0].val, 0) => {
                 return Err(shape(
-                    "a conversion of a variable stored once with a constant expression (a global const, which GLSL \
-                     folds; the IR does not mark a global)",
+                    "a conversion of a variable stored once with a constant expression (no declaration's store: not \
+                     built)",
                 ))
             }
             _ => {}
@@ -265,7 +266,7 @@ fn reads_constant_store(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
             let (Some((i, src, mask)), None) = (stores.next(), stores.next()) else { return false };
             !d.name.is_empty()
                 && mask & full == full
-                && !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. }))
+                && !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. } | Origin::GlobalInit { .. }))
                 && constant_tree(m, src.val, 0)
         }
         Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().any(|x| reads_constant_store(m, x.val, depth + 1)),
