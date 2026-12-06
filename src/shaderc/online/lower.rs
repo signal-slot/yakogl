@@ -5244,7 +5244,7 @@ impl<'a> Lower<'_, 'a> {
         }
         (self.cur, self.cur_class) = call_ctx;
         if let Some(k) = rec {
-            self.record_params(k, bound, param_ids)?;
+            self.record_params(k, bound, param_ids, params.start as usize)?;
             let seq = self.call_step();
             if let Some(c) = self.user_calls.as_mut_slice().get_mut(k) {
                 c.seq[0] = seq;
@@ -5368,20 +5368,23 @@ impl<'a> Lower<'_, 'a> {
     /// The parameters of the call `k`'s record ([`ir::UserCall::params`])
     /// from its bindings: what [`Lower::inline`] made of each, the body's
     /// first value after them.
-    fn record_params(&mut self, k: usize, bound: &[Bound<'a>], param_ids: &[Param<'a>]) -> R<'a, ()> {
+    fn record_params(&mut self, k: usize, bound: &[Bound<'a>], param_ids: &[Param<'a>], first: usize) -> R<'a, ()> {
         let params = self.a.alloc_filled(bound.len(), ir::CallParam::Sampler)?;
         let mut refused = None;
-        for ((r, b), p) in params.iter_mut().zip(bound).zip(param_ids) {
+        for (j, ((r, b), p)) in params.iter_mut().zip(bound).zip(param_ids).enumerate() {
+            let word = self.precs.param_word(first + j);
             *r = match (b.param.run, b.param.value) {
                 (Run::Uniform, _) => ir::CallParam::Sampler,
                 (Run::Single, Some(v)) => ir::CallParam::Value {
                     src: v,
                     ty: ir::Type::new(scalar_of(p.ty.base).unwrap_or(ir::ScalarType::F32), b.param.comps),
+                    word,
                 },
                 (Run::Single, None) => ir::CallParam::Slot {
                     local: b.param.id,
                     out: p.direction != ParamDirection::In,
                     inout: p.direction == ParamDirection::InOut,
+                    word,
                 },
                 _ => {
                     refused = Some("a parameter of several slots (an array, a structure or a matrix)");

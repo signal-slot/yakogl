@@ -276,6 +276,7 @@ use matrix::mat_vec_chains;
 pub(super) use precision::mesa_classes;
 use tex::LookUp;
 pub(super) use user_calls::{is_param_slot, same_body};
+pub(super) use user_calls::{Body as CallBody, Role};
 
 /// The NIR of the stage `m` (the front end's module) at the point before
 /// `nir_lower_vars_to_ssa`: the classifier ([`scope::owns`]), the GLSL
@@ -318,7 +319,7 @@ pub fn shader_of<'r, 'a>(
         None => (m, user_calls::Calls::NONE),
     };
     /* what ast_to_hir evaluates, before the GLSL passes as in Mesa */
-    let folded = glsl_const::fold(m, arena)?;
+    let folded = glsl_const::fold(m, user.roles, user.bodies, arena)?;
     let m = folded.as_ref().unwrap_or(m);
     /* before the GLSL passes, which read the table too */
     origins(m)?;
@@ -389,6 +390,7 @@ fn translate<'r, 'a>(
     cf::calls_in_conds(m, conds)?;
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
+    user_calls::returned_builtins(m, user.roles)?;
     mat_ctor::global_constants(m, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list, steps, conds, selects, user.roles)?;

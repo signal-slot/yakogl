@@ -1237,12 +1237,14 @@ pub struct CallRead {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CallParam {
     /// An `in` parameter the body never assigns: its argument's value,
-    /// which the body's operations read in its place, and its type.
-    Value { src: Src, ty: Type },
+    /// which the body's operations read in its place, and its type. Each
+    /// variable parameter's `word` is its precision qualifier, written or
+    /// the default in force (glsl_to_nir's `param` keeps it).
+    Value { src: Src, ty: Type, word: GlslPrecision },
     /// A parameter in a local of one slot; `out` and `inout` say how it
     /// is copied: `inout` stores the argument before the body and both
     /// copy it back to the argument's variable after it.
-    Slot { local: LocalId, out: bool, inout: bool },
+    Slot { local: LocalId, out: bool, inout: bool, word: GlslPrecision },
     /// A sampler, bound to its uniform by name: no variable (glsl_to_nir
     /// .cpp:1830-1832).
     Sampler,
