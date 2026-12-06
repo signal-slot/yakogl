@@ -247,7 +247,7 @@ tools_plan=$(plan tools/cts/deqp-uart-tally.py)
 same "docs: the rows of a tools change" "$(rows 'plan|gap' "$tools_plan")" "$(rows 'plan|gap' "$out")"
 for row in "cargo fmt --check" \
   "tools   licence audit (SPDX header or allowlist row for every tracked file)" \
-  "tools   cts-selftest.sh (the CTS tools' checks, images-selftest included)" \
+  "tools   cts-selftest.sh check 38" \
   "tools   imx8mp-glmark2-verdicts-selftest.sh (the i.MX8MP glmark2 by-eye verdict table lint)"; do
   printf '%s\n' "$(rows 'plan|gap' "$out")" | grep -qxF -- "$row" || { echo "FAIL docs: row not planned: $row"; fails=$((fails + 1)); }
   checks=$((checks + 1))
