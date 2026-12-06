@@ -147,8 +147,11 @@ fn new_path(p: &Program, stage: u32, buf: &mut [u8]) -> StageRow {
         let arena = Arena::new(buf);
         match codegen::lower_source_nir(stage, src.as_bytes(), &[], &arena) {
             Err(_) => return StageRow::refused_at_front("the front end refuses the stage".into()),
+            /* the classes the new path reads (from_ir::shader_of) */
             Ok(l) => (
-                super::scope::owns(&l.module, &|x: &str| fp16.iter().any(|y| y == x)).map_err(refusal),
+                super::from_ir::mesa_classes(&l.module)
+                    .and_then(|m| super::scope::owns(&m, &|x: &str| fp16.iter().any(|y| y == x)))
+                    .map_err(refusal),
                 blocker_classes(&l.module, fp16),
             ),
         }
