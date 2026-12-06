@@ -139,6 +139,15 @@ def main():
     need, crate, kind = units_of(sys.argv[2:])
     if not slots_dir or need == 0:
         os.execvp(cmd[0], cmd)
+    # Started by a wrapper that holds units of these slots for this same
+    # compiler (this wrapper as its own inner wrapper): the units it would
+    # wait for are its parent's, which lets go of them only when this one
+    # ends. It never gets them, so it stops here and says why (check.sh no
+    # longer makes this chain; PR #25319's gate waited 3 h 56 min on it).
+    if os.environ.get("YAKOGL_CHECK_SLOTS_HELD") == slots_dir:
+        sys.exit("check_rustc_slot.py: started by a check_rustc_slot.py that holds units of %s for this "
+                 "compiler (YAKOGL_CHECK_INNER_WRAPPER=%s is the slots' wrapper itself): it would wait for "
+                 "its own units for ever" % (slots_dir, inner))
     total = int(os.environ["YAKOGL_CHECK_SLOTS_UNITS_TOTAL"])
     need = min(need, total)
     t0 = time.time()
@@ -146,7 +155,7 @@ def main():
     t1 = time.time()
     # The compiler inherits the unit locks, so they are held while it runs
     # even if this process is killed.
-    child = subprocess.Popen(cmd, pass_fds=held)
+    child = subprocess.Popen(cmd, pass_fds=held, env=dict(os.environ, YAKOGL_CHECK_SLOTS_HELD=slots_dir))
 
     def forward(signum, _frame):
         try:

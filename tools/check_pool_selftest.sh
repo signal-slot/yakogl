@@ -85,6 +85,26 @@ expect "one slot: two rows that run no compiler run at once (a row holds no slot
 expect "one slot: every jobserver token is back (the waiting compiler lent its own)" '^check.sh: jobserver: ([0-9]+) of \1 tokens back at the end' "$out"
 out=$(YAKOGL_DEMO_AT_ONCE=1 YAKOGL_CHECK_MEM_PER_COMPILER_MB=1 demo 4)
 expect "control: with many slots the probe sees two compilers at once" '^compilers: 2 at once$' "$out"
+# A check.sh inside a gate row (as this self-test's are) finds the outer
+# run's slots' wrapper in RUSTC_WRAPPER. Set here, so the case does not hang
+# on where the self-test runs. Fails on the code before the fix, which kept
+# it as the inner wrapper: each compiler took its slot twice, and with one
+# slot the second waited for ever for the units the first held (PR #25319's
+# gate, run 47630483538: no line for 3 h 56 min, until the job's limit).
+# The timeout makes that a failed check, not a hang.
+out=$(YAKOGL_DEMO_AT_ONCE=1 YAKOGL_CHECK_MEM_PER_COMPILER_MB=999999999 RUSTC_WRAPPER="$PWD/tools/check_rustc_slot.py" \
+  timeout 120 env -u YAKOGL_CHECK_JOBS -u MAKEFLAGS -u CARGO_MAKEFLAGS tools/check.sh --jobs 4 --pool-demo "$dir" 2>&1 |
+  sed 's/\x1b\[[0-9;]*m//g')
+expect "nested: compiler a ran under the outer run's wrapper" '^ok    demo    compiler a' "$out"
+expect "nested: compiler b ran under the outer run's wrapper" '^ok    demo    compiler b' "$out"
+expect "nested: the run ended" '^check.sh: [0-9]+ ok, [0-9]+ failed' "$out"
+# The wrapper itself: started as its own inner wrapper on one slot, it stops
+# at once and says why; before the fix it waited for ever.
+out=$(mkdir -p "$dir/guard" && YAKOGL_CHECK_SLOTS_DIR="$PWD/$dir/guard" YAKOGL_CHECK_SLOT_UNITS=6 YAKOGL_CHECK_SLOTS_UNITS_TOTAL=6 \
+  YAKOGL_CHECK_INNER_WRAPPER="$PWD/tools/check_rustc_slot.py" timeout 20 tools/check_rustc_slot.py true --crate-name guard src/lib.rs 2>&1
+  echo "exit $?")
+expect "guard: a wrapper under itself fails with the reason" 'would wait for its own units for ever' "$out"
+expect "guard: it fails, not times out" '^exit 1$' "$out"
 # The units a compiler takes (tools/check_rustc_slot.py): a whole slot, one
 # unit for a test crate or a build script, none for a probe.
 units=$(cd tools && YAKOGL_CHECK_SLOT_UNITS=6 python3 -c '
@@ -312,7 +332,7 @@ exec 6>&-
 out=$(TMPDIR="$abs/tmp" probe 'true')
 checks=$((checks + 1))
 [ ! -d "$dir/tmp/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a free lock was not removed"; fails=$((fails + 1)); }
-PLANNED=50
+PLANNED=55
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]
