@@ -446,6 +446,17 @@ fn pair(vs: &ShcShader, fs: &ShcShader, log: &mut CStrWriter, who: &str) -> Pair
         /* a valid program this back end cannot pair: a refusal */
         return Pairing::Refused(-crate::util::ENOTSUP);
     };
+    /* the two stages of one shader NIR program: the varying layout is the
+     * program's own, in both stages' words (snir/product.rs); a stage of
+     * one with a stage of the old path has two layouts that are not each
+     * other's */
+    if vr.program != 0 || fr.program != 0 {
+        if vr.program == fr.program {
+            return Pairing::Linked;
+        }
+        let _ = write!(log, "{who}: {}", crate::shaderc::online::mali::MaliError::ProgramMixed.message());
+        return Pairing::Refused(-crate::util::ENOTSUP);
+    }
     if vr.moved != fr.moved {
         let _ = write!(log, "{who}: {MALI_NOT_BUILT_FOR_MOTION}");
         return Pairing::Refused(-crate::util::ENOTSUP);

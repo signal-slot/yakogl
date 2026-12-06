@@ -17,7 +17,12 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_locals
 //! ```
 //!
+//! The second gate row runs the same tests with the shader NIR path in the
+//! product (feature `mali-shader-nir`): the stack bound of a whole compile
+//! and link with the path in it.
+//!
 //! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir
 #![cfg(all(feature = "shaderc-online", feature = "gpu-mali"))]
 mod mali_ref;
 

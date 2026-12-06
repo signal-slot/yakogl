@@ -198,6 +198,13 @@ if(CONFIG_YAKOGL)
   else()
     set(YAKOGL_PVR_INSTANCE_DIVISOR OFF)
   endif()
+  # The Mali's shader NIR compile path (the crate's `mali-shader-nir`
+  # feature), off unless the image selects it.
+  if(CONFIG_YAKOGL_MALI_SHADER_NIR)
+    set(YAKOGL_MALI_SHADER_NIR ON)
+  else()
+    set(YAKOGL_MALI_SHADER_NIR OFF)
+  endif()
   # The Vivante back end's STM32MP257F profile (the crate's `vivante-st`
   # feature), off unless the image selects it.
   if(CONFIG_YAKOGL_VIVANTE_ST)

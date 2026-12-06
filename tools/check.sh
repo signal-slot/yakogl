@@ -3218,6 +3218,16 @@ mali_route_measure() {
   printf '%s\n' "$out" | cut -f2 | LC_ALL=C sort | uniq -c
 }
 step "run     mali route.sh measure on tools/mali/testdata (one row per pair)" mali_route_measure
+# The Mali's shader NIR compile path in the product (the crate feature
+# mali-shader-nir, docs/notes/mali-shader-nir.md section 7.4): clippy of
+# that feature set. Its test rows, the hook's rules and the path's stack
+# bound (tests/mali_shader_nir.rs) and the stack bound of a whole compile and
+# link with the path in it (tests/mali_locals.rs), are declared in those
+# files. The library's mali:: tests stay the feature-off row's: they pin the
+# old path's verdicts on a stage alone, which a stage in the path's class no
+# longer gives at its compile.
+step "clippy  $MALI_CONFIG,mali-shader-nir" \
+  cargo clippy --no-default-features --features "$MALI_CONFIG,mali-shader-nir" --all-targets
 # The corpus differential (tools/mali/corpus_diff.py, issue #11252): our side,
 # tests/mali_corpus_diff.rs, checks itself on committed references (its row
 # is in its header); this is the tool's self-test without Mesa or the CTS:
