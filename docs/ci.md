@@ -219,13 +219,38 @@ paths. A directory claims the paths under it with a `check.rows` file
 (`scope: <words>`, and `paths: <globs>` for files in a directory others
 share, such as `tests/v3d_*`); a path takes the scopes of the nearest claim
 above it (`tools/check_rows.py --scopes`), and a path nobody claims reaches
-every row. Documents keep one rule in `path_scopes` of `tools/check.sh`
-for now: they reach every `tools` row (issue #25243). On a pull
+every row. Documents keep one rule in `path_scopes` of `tools/check.sh`:
+they reach every `tools` row (issue #25243), for the rows the reads record
+below does not answer for. On a pull
 request the gate runs `--changed <merge-base with main>`; nightly on main's
 tip it runs every row (not after each merge, and not again on a commit
 that already passed one: the owner, 2026-10-25). A document or a one-GPU
 change is already small this way. A shared-layer change is not, and the
 next two mechanisms carry it.
+
+**The reads record** (issue #25328). The nightly on main runs every
+process under `tools/reads/rowtrace.so` (`YAKOGL_CHECK_READS_RECORD`): an
+LD_PRELOAD library that writes the files of the tree each process opens,
+looks at (stat), lists and runs, and the words of each git command, one
+file per process with its parent. The bash builtins of a row's own shell
+are traced too: the whole run, check.sh's shells included, is under the
+library. At the end `tools/check_reads.py reduce` gives each row that passed
+the files its process tree read (`record.json`, the artifact `gate-reads`,
+never committed). A pull request's run fetches the newest such record
+(`tools/ci/fetch_reads_record.py`) and `--changed` reaches a row the record
+answers for by what it read, not by its scopes: a document reaches the rows
+that read it, and a change of `src/gl` reaches the test rows that compile
+it and no tools row. The record does not answer, and the row reaches by
+its scopes as before, when the row is not in it (new; failed or a gap in
+that run; or its own program is not among its reads, so the trace cannot
+be trusted), when its definition differs from the record's commit's script
+(`script_rows_changed`; when the machinery differs, no row), or when there
+is no record. A path that is not in the tree at the record's commit (new)
+reaches every row by its scopes, recorded or not: nobody's record knows
+it. The log says `check.sh: reads record of <commit>: N row(s) answer by
+what they read, M of them reached; K path(s) new since it`.
+`tools/check_reads_selftest.sh` checks the library, the record and the
+plan, the #25243 case among them.
 
 **A change confined to `tests/`** (the scope `tests`; any `tests/` path the
 GPU-named scopes above do not claim, and `tools/release/redaction-scan.allow`)
