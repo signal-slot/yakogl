@@ -33,7 +33,11 @@ T=$(mktemp -d "${TMPDIR:-$here}/mp2s-image-check-selftest.XXXXXX")
 trap 'rm -rf "$T"' EXIT
 pass=0
 fail=0
-WANT_CHECKS=28
+# every line that calls expect_ok, expect_refuse or expect_usage must run
+# (tools/selftest_checks.sh): no count is pinned
+# shellcheck source=tools/selftest_checks.sh
+. "$here/selftest_checks.sh"
+checks_sites expect_ok expect_refuse expect_usage
 
 # mkimg FILE SIZE IMAGE_SIZE [MAGIC ok|bad] [MARKER]
 # SIZE and IMAGE_SIZE are decimal or 0x hex; the marker, if given, goes at
@@ -65,6 +69,7 @@ report() { echo "FAIL $1"; sed 's/^/  out| /' "$T/out"; sed 's/^/  err| /' "$T/e
 
 # expect_ok DESC WANT_OK WANT_SKIP ARGS...
 expect_ok() {
+	checks_ran
 	local what=$1 want_ok=$2 want_skip=$3
 	shift 3
 	if python3 "$here/mp2s_image_check.py" "$@" >"$T/out" 2>"$T/err"; then
@@ -84,6 +89,7 @@ expect_ok() {
 
 # expect_refuse DESC NEEDLE ARGS...
 expect_refuse() {
+	checks_ran
 	local what=$1 needle=$2
 	shift 2
 	local rc=0
@@ -103,6 +109,7 @@ expect_refuse() {
 
 # expect_usage DESC ARGS...  (exit 2, empty stdout, no "refused:" line)
 expect_usage() {
+	checks_ran
 	local what=$1
 	shift
 	local rc=0
@@ -174,5 +181,5 @@ expect_ok "lifetime: disagreeing markers without --require-bounded" 4 3 "$LBAD"
 expect_refuse "lifetime: disagreeing markers with --require-bounded refused" "disagree" "$LBAD" --require-bounded
 expect_refuse "lifetime: marker check comes first" "does not contain the marker" "$L0" --require-bounded --require-marker NOPE
 
-echo "mp2s_image_check_selftest: $pass checks, $fail failed (pinned: $WANT_CHECKS)"
-[ "$fail" = 0 ] && [ "$pass" = "$WANT_CHECKS" ]
+echo "mp2s_image_check_selftest: $pass checks, $fail failed"
+checks_end && [ "$fail" = 0 ]
