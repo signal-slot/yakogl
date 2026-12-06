@@ -5,7 +5,7 @@
 //!
 //! A stage is in the class when its body is one block of float values, all
 //! at full precision, with no look-up, no discard, no system value, no
-//! invariant output and nothing the link moves. Every other stage is a
+//! invariant output. Every other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
@@ -24,6 +24,12 @@
 //!   variable (pair `algfold_189_half`); copy propagation comes later.
 //! - A `return` is allowed as the last node of `main` only: the front end
 //!   ends every `main` with one, and `nir_lower_returns` removes it.
+//!
+//! What the program's link does to a stage (`nir_opt_varyings`, row L5 of
+//! the note's section 5) is no condition: the class is a condition on the
+//! stage before the link, and the pipeline links the two translated stages
+//! itself (pipeline.rs `link_stages`), so the link's motion and constants
+//! are its own, not facts taken from the old path.
 
 use crate::shaderc::online::ir::{AluOp, IoKind, IoSlot, Module, Node, Op, Prec, ValueId, ValueKind};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
@@ -33,24 +39,10 @@ use super::PassError;
 /// The pass name of the classifier's refusals.
 pub const PASS: &str = "scope::owns";
 
-/// What the program's link does to the stage (the facts the old path takes
-/// from `tests/mali_ref/mod.rs` `compile_pair`): step 1 takes only a stage
-/// the link changes nothing in, because `nir_opt_varyings` is not ported
-/// (the note's section 5, row L5).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Link {
-    /// Expressions of the fragment shader the link moves into the vertex
-    /// shader (motion.rs).
-    pub moved: usize,
-    /// The vertex shader stores a constant lane the link gives the
-    /// fragment shader (mod.rs `fs_constants`).
-    pub vs_constants: bool,
-}
-
 /// Whether step 1 takes the stage `m` (the front end's module, before
-/// `glsl::passes_nir`), under the link facts `link`; `fp16` says whether a
-/// uniform is declared mediump or lowp.
-pub fn owns(m: &Module<'_>, link: &Link, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError> {
+/// `glsl::passes_nir`); `fp16` says whether a uniform is declared mediump
+/// or lowp.
+pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError> {
     let out = |what| Err(PassError::Refused { pass: PASS, shape: what });
     if m.stage != SHC_STAGE_VERTEX && m.stage != SHC_STAGE_FRAGMENT {
         return out("a stage other than vertex or fragment");
@@ -126,12 +118,6 @@ pub fn owns(m: &Module<'_>, link: &Link, fp16: &dyn Fn(&str) -> bool) -> Result<
     }
     if m.outputs.iter().any(|o| o.is_invariant()) {
         return out("an invariant output");
-    }
-    if link.moved != 0 {
-        return out("the link moves an expression (nir_opt_varyings)");
-    }
-    if link.vs_constants {
-        return out("the link gives the fragment shader a vertex constant (nir_opt_varyings)");
     }
     Ok(())
 }
