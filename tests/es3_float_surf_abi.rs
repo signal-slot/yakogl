@@ -20,6 +20,8 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_float_surf_abi
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_float_surf_abi
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online"))]
 

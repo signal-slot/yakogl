@@ -59,6 +59,9 @@
 //! :90-101 and :146 (v3dx_format_table.c): R16F, R32F, RG16F, RG32F,
 //! RGBA16F, RGBA32F and R11G11B10_FLOAT all carry a render-target output
 //! format.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,color-buffer-float
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-v3d",

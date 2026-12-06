@@ -17,6 +17,8 @@
 //!
 //! Not in a `report-es2` build: glBlitFramebuffer is GL_INVALID_OPERATION
 //! there (gl/framebuffer.rs `blit_framebuffer_is_es3_only`).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", not(feature = "report-es2")))]
 

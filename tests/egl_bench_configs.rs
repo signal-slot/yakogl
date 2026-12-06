@@ -46,6 +46,8 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante --test egl_bench_configs
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test egl_bench_configs
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "host-test", any(feature = "gpu-powervr", feature = "gpu-vivante", feature = "gpu-v3d")))]
 
 use core::ffi::c_void;

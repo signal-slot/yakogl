@@ -23,6 +23,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_mrt_gc
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
 

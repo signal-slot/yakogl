@@ -20,6 +20,8 @@
 //! Both signs are held against the tightest, 2/255, and the wrap nearest bound.
 //!
 //!   cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test eac_half_precision
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(feature = "host-test")]
 

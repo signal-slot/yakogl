@@ -62,6 +62,9 @@
 //! `gpu-v3d` refusals). Nightly lints this file under that configuration
 //! with `clippy --all-targets`. Compiled only with `report-es2`: other
 //! builds see an empty file, as tests/es2_report_guard.rs does.
+//!
+//! gate: test host-test,gpu-vivante,report-es2
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "report-es2"))]
 

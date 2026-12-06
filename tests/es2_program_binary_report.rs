@@ -28,6 +28,8 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,no-shader-table,report-es2 --test es2_program_binary_report
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --test es2_program_binary_report
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "report-es2", feature = "shaderc-online", feature = "no-shader-table"))]
 
