@@ -338,7 +338,6 @@ pub fn translate<'r, 'a>(
     count_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
     aggregates::holders(m)?;
-    aggregates::half_input_swizzle(m)?;
     unread::unread(m, uses)?;
     cf::count_cond_uses(m, uses);
     vars::aliased_attributes(m)?;
