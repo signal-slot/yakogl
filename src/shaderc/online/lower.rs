@@ -3709,6 +3709,7 @@ impl<'a> Lower<'_, 'a> {
                 /* (one lane into several of it is `Mixed` above) */
                 if !one && self.origins {
                     self.mark_chain(base, inner, s.val);
+                    self.mark_folded_ctor(base, inner, field, s.val);
                 }
                 Ok(s)
             }
@@ -9733,6 +9734,49 @@ impl<'a> Lower<'_, 'a> {
             let lanes = (0..n).fold(0u8, |a, k| a | (inner.swizzle[k] & 3) << (2 * k));
             self.set_splat(v, ir::Splat::Chain { lanes, n: n as u8 });
         }
+    }
+
+    /// Record that `v`, a constant the lowering folded the constructor
+    /// `base` to, is read through the swizzle `field` of fewer lanes or
+    /// another order ([`ir::Splat::Chain`] of the constructor's own lanes
+    /// in order): GLSL keeps the constructor of constants as one vector
+    /// `ir_constant`, read whole, and the swizzle is a `mov` of it
+    /// (glsl_to_nir.cpp:2833-2847, :2623-2628); the IR keeps only the
+    /// lanes read. Out of line: the recursive lowering must not carry its
+    /// frame.
+    #[inline(never)]
+    fn mark_folded_ctor(&mut self, base: ExprId, inner: Src, field: &str, v: ValueId) {
+        /* of several arguments: one scalar's is `Splat::Ctor` */
+        let Expr::Call { args, .. } = *self.ast.expr(base) else { return };
+        if args.len < 2 {
+            return;
+        }
+        if !matches!(
+            self.types.of(base).base,
+            BaseType::Vec(_) | BaseType::IVec(_) | BaseType::BVec(_)
+        ) || self.types.of(base).is_array()
+        {
+            return;
+        }
+        if !matches!(
+            self.instrs.as_slice().get(inner.val.0 as usize),
+            Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_))
+        ) {
+            return;
+        }
+        let n = usize::from(self.width(base).unwrap_or(4).clamp(1, 4));
+        let lane = |c: u8| match c {
+            b'x' | b'r' | b's' => 0,
+            b'y' | b'g' | b't' => 1,
+            b'z' | b'b' | b'p' => 2,
+            _ => 3,
+        };
+        let whole = field.len() == n && field.bytes().enumerate().all(|(i, c)| lane(c) == i);
+        if whole || inner.swizzle[..n].iter().enumerate().any(|(i, &c)| usize::from(c) != i) {
+            return;
+        }
+        let lanes = (0..n).fold(0u8, |a, k| a | (k as u8) << (2 * k));
+        self.set_splat(v, ir::Splat::Chain { lanes, n: n as u8 });
     }
 
     /// Keep `args` in [`ir::Module::origin_args`]: (first, count), or
