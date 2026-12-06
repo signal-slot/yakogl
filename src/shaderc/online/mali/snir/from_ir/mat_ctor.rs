@@ -138,51 +138,52 @@ pub(super) fn global_constants(m: &Module<'_>, chain: &[Chain]) -> Result<(), Pa
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
-    /// The global matrices' constant initializers, then their
-    /// initializers' assignments (this file's head), at the builder's
-    /// place: after `main`'s own initializers ([`Tx::initializers`]).
-    pub(super) fn global_matrix_initializers(&mut self) -> Result<(), PassError> {
+    /// The global matrices initialized by a constructor of constants
+    /// ([`globals`]), in the order of their declarations: the matrix and
+    /// its columns.
+    pub(super) fn global_matrices(&self) -> Result<&'a [(MatLocal, [[u32; 4]; 4])], PassError> {
         let m = self.m;
-        let mut list = [(MatLocal { base: 0, col: 0, cols: 0 }, 0usize); 16];
-        let mut n = 0;
-        for g in globals(m) {
-            if n == list.len() {
-                return Err(shape("more than 16 global matrices of constants"));
-            }
-            list[n] = g;
-            n += 1;
-        }
-        let list = &list[..n];
-        /* the variables' constant initializers */
-        for &(x, first) in list {
-            let var = self.matrix_local_var(x)?;
+        let mut out = AVec::new();
+        for (x, first) in globals(m) {
             let values = global_constant(m, first, x.cols).ok_or(shape("a global matrix of constants"))?;
-            self.constant_matrix(var, &values)?;
+            out.push(self.arena, (x, values)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
         }
-        /* the initializers' assignments: each constant's `const_temp`
-         * first, then the copies */
-        let mut temps = [(VarId::NONE, VarId::NONE); 16];
-        for (k, &(x, first)) in list.iter().enumerate() {
-            let values = global_constant(m, first, x.cols).ok_or(shape("a global matrix of constants"))?;
-            let rows = m.locals[x.base].ty.comps;
-            let tmp = self.var(mode::FUNCTION_TEMP, rows, x.cols, 0, 0, -1, "assignment_tmp")?;
-            let ct = self.var(mode::FUNCTION_TEMP, rows, x.cols, 0, 0, -1, "const_temp")?;
-            temps[k] = (tmp, ct);
-            self.constant_matrix(ct, &values)?;
-        }
-        for (k, &(x, _)) in list.iter().enumerate() {
-            let (tmp, ct) = temps[k];
-            let var = self.matrix_local_var(x)?;
-            self.copy(tmp, ct, x.cols)?;
-            self.copy(var, tmp, x.cols)?;
-        }
+        Ok(out.into_slice())
+    }
+
+    /// A global matrix's constant initializer (this file's head), with the
+    /// other globals' ([`Tx::initializers`]).
+    pub(super) fn matrix_constant_initializer(&mut self, x: MatLocal, values: &[[u32; 4]; 4]) -> Result<(), PassError> {
+        let var = self.matrix_local_var(x)?;
+        self.constant_matrix(var, values)
+    }
+
+    /// The global instruction of the global matrix `var` whose initializer's
+    /// first store is instruction `first` (this file's head):
+    /// `assignment_tmp = const_temp; g = assignment_tmp;`, each copy lowered
+    /// column by column, at the global's place among the global
+    /// instructions (statements.rs `global_init` makes the vectors'); the
+    /// `const_temp`'s initializer goes with the global instructions' ones
+    /// ([`Tx::initializers`]).
+    pub(super) fn global_matrix_instruction(&mut self, var: VarId, first: usize, cols: u8) -> Result<(), PassError> {
+        let values = global_constant(self.m, first, cols).ok_or(shape("a global matrix of constants"))?;
+        let rows = self.b.sh.var(var).ty.vec;
+        let tmp = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "assignment_tmp")?;
+        let ct = self.var(mode::FUNCTION_TEMP, rows, cols, 0, 0, -1, "const_temp")?;
+        self.mat_consts.push(self.arena, (ct, values)).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+        self.copy(tmp, ct, cols)?;
+        self.end_statement()?;
+        self.copy(var, tmp, cols)?;
+        self.end_statement()?;
+        /* the constants read so far are the global instructions' */
+        self.wrapper_consts = self.consts.len();
         Ok(())
     }
 
     /// `build_constant_load` (nir_lower_variable_initializers.c:28-57) of
     /// a matrix: `deref_var`, then per column the index's `load_const`,
     /// `deref_array`, the column's `load_const` and its store.
-    fn constant_matrix(&mut self, var: VarId, values: &[[u32; 4]; 4]) -> Result<(), PassError> {
+    pub(super) fn constant_matrix(&mut self, var: VarId, values: &[[u32; 4]; 4]) -> Result<(), PassError> {
         let ty = self.b.sh.var(var).ty;
         let (rows, cols) = (ty.vec, ty.cols);
         let d = self.b.deref_var(var)?;

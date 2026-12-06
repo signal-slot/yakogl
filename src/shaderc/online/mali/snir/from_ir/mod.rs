@@ -440,6 +440,7 @@ pub fn translate<'r, 'a>(
             inits,
             globals,
             wrapper_consts: 0,
+            mat_consts: AVec::new(),
             conds,
             calls: call_list,
             looks,
@@ -612,6 +613,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// first): they are the inlined globals function's, stored after the
     /// globals' initializers (statements.rs).
     wrapper_consts: usize,
+    /// The `const_temp`s of the global matrices' instructions (mat_ctor.rs
+    /// [`Tx::global_matrix_instruction`]): the variable and its columns.
+    mat_consts: AVec<'a, (VarId, [[u32; 4]; 4])>,
     /// The calls whose body is built ([`calls`]).
     calls: &'a [Call],
     /// The texture look-ups ([`tex::look_ups`]).
