@@ -10,6 +10,7 @@
         [--owners RULES]... [--tip FILE] [--notpass FILE]
   python3 -I tools/cts/host-gles3-tally.py --apply-owners NOTPASS RULES...
         --out FILE
+  python3 -I tools/cts/host-gles3-tally.py --check-owned NOTPASS
   python3 -I tools/cts/host-gles3-tally.py --selftest
 
 Each RUN is a run directory tools/cts/host-deqp-run.sh wrote (README 2b):
@@ -65,9 +66,12 @@ rule is those six tab separated columns. gpu is powervr, v3d, vivante or '*'
 (any). case_re and message_re are Python re.search patterns over the case and
 the message (an empty one matches anything). rc is RC1..RC18 (an RC of
 docs/es3-cts-failures.md), G7, 'new' (a cause with no RC) or 'allowed' (a
-NotSupported row the ES 3.0 mustpass permits); owner is a plan (#338, #339,
-#343, #350/#325, #335/#355, #354, #359, #360, #361, #364), 'unowned', or
-'none', which goes with 'allowed' and only with it. The rules
+NotSupported row the ES 3.0 mustpass permits); owner is a plan or issue
+reference '#<n>' or '#<n>/#<m>' (any number, e.g. #428, #350/#325),
+'host-artefact' (the cause is only the Linux OSAL's missing command stream,
+documented in docs/notes/), 'issue:<slug>' (slug [a-z0-9-]+: a new GitHub issue
+drafted in a report, before it has a number), 'unowned', or 'none', which goes
+with 'allowed' and only with it. The rules
 of the files in the order given are tried top to bottom and the first match
 wins (put the specific rules first). A row no rule matches is listed on stderr
 and the run exits 1 without writing anything.
@@ -77,6 +81,11 @@ already written: a not-pass list as --notpass writes it (its '#' and column
 header lines are kept), or a part file, whose not-pass section is taken and
 written under a not-pass header of the part's commit. rc and owner are
 replaced on every row, so the file may already hold an earlier triage.
+
+--check-owned NOTPASS reads a written not-pass list or part file and exits 1,
+listing gpu/rc/message counts, if any row's owner is 'unowned' or one of the
+closed plans #335, #355, #354, #359, #360, #361, #364 (also inside a
+'#a/#b' reference); otherwise it exits 0 and prints the row count by owner.
 
 Exit 0 ok, 1 a refused input (an unmatched row too), 2 a bad command line.
 """
@@ -425,8 +434,8 @@ def merge_parts(paths):
 
 RULES_HEAD = '# host-gles3-owners: gpu\tcase_re\tmessage_re\trc\towner\tnote'
 RC_RE = re.compile(r'^(?:RC(?:[1-9]|1[0-8])|G7|new|allowed)$')
-OWNERS = ('#338', '#339', '#343', '#350/#325', '#335/#355', '#354', '#359', '#360', '#361', '#364',
-          'unowned', 'none')
+OWNER_RE = re.compile(r'^(?:#\d+(?:/#\d+)*|host-artefact|issue:[a-z0-9-]+|unowned|none)$')
+CLOSED_PLANS = ('#335', '#355', '#354', '#359', '#360', '#361', '#364')
 
 
 def load_rules(path):
@@ -454,8 +463,9 @@ def load_rules(path):
             raise TallyError('%s: gpu %r is not one of %s or *' % (at, gpu, ' '.join(GPUS)))
         if not RC_RE.match(rc):
             raise TallyError('%s: rc %r is not RC1..RC18, G7, new or allowed' % (at, rc))
-        if owner not in OWNERS:
-            raise TallyError('%s: owner %r is not one of %s' % (at, owner, ' '.join(OWNERS)))
+        if not OWNER_RE.match(owner):
+            raise TallyError('%s: owner %r is not #<n>[/#<m>], host-artefact, issue:<slug>, '
+                             'unowned or none' % (at, owner))
         if (rc == 'allowed') != (owner == 'none'):
             raise TallyError('%s: rc allowed goes with owner none, and only with it' % at)
         try:
@@ -517,6 +527,24 @@ def notpass_input(path):
     if not text.endswith('\n'):
         raise TallyError('%s: malformed not-pass file (empty or no final newline)' % path)
     return text[:-1].split('\n')
+
+
+def check_owned(lines):
+    """(by-owner row counts, {(gpu, rc, message): n} of the rows whose owner
+    is 'unowned' or a closed plan) over not-pass lines."""
+    by_owner, bad = {}, {}
+    for ln in lines:
+        if not ln or ln.startswith('#') or ln.startswith('gpu\tcase\t'):
+            continue
+        f = ln.split('\t')
+        if len(f) != 7:
+            raise TallyError('not-pass row with %d columns, 7 expected: %s' % (len(f), ln))
+        owner = f[6]
+        by_owner[owner] = by_owner.get(owner, 0) + 1
+        if owner == 'unowned' or any(p in CLOSED_PLANS for p in owner.split('/')):
+            k = (f[0], f[5], f[4])
+            bad[k] = bad.get(k, 0) + 1
+    return by_owner, bad
 
 
 def selftest():
@@ -677,7 +705,7 @@ def selftest():
         for name, rules, head in (
                 ('head', [], '# host-gles3-owners'),
                 ('rc', [('*', '', '', 'RC19', 'unowned', '')], RULES_HEAD),
-                ('owner', [('*', '', '', 'new', '#999', '')], RULES_HEAD),
+                ('owner', [('*', '', '', 'new', 'bogus', '')], RULES_HEAD),
                 ('none', [('*', '', '', 'new', 'none', '')], RULES_HEAD),
                 ('allowed', [('*', '', '', 'allowed', 'unowned', '')], RULES_HEAD),
                 ('gpu', [('mali', '', '', 'new', 'unowned', '')], RULES_HEAD),
@@ -688,6 +716,38 @@ def selftest():
                 raise AssertionError('a bad rules file accepted (%s)' % name)
             except TallyError:
                 pass
+        for good in ('#428', '#350/#325', '#1', 'host-artefact', 'issue:v3d-oom-2',
+                     'unowned'):
+            load_rules(rules_file('ok.' + good.replace(':', '_').replace('/', '_'),
+                                  [('*', '', '', 'new', good, '')], RULES_HEAD))
+        load_rules(rules_file('ok.none', [('*', '', '', 'allowed', 'none', '')], RULES_HEAD))
+        for badown in ('#', '428', '#4/', '#4/5', 'issue:', 'issue:A_b', 'Host-artefact',
+                       'host-artefact/#4', '#4 '):
+            try:
+                load_rules(rules_file('bad.o', [('*', '', '', 'new', badown, '')], RULES_HEAD))
+                raise AssertionError('owner %r accepted' % badown)
+            except TallyError:
+                pass
+        try:
+            load_rules(rules_file('bad.a', [('*', '', '', 'allowed', '#428', '')], RULES_HEAD))
+            raise AssertionError('allowed with a plan accepted')
+        except TallyError:
+            pass
+        row = 'v3d\tdEQP-GLES3.x.%d\tNotSupported\tcount\tmsg\tnew\t%s'
+        hd = ['# h', 'gpu\tcase\tstatus\tkind\tmessage\trc\towner']
+        okf = os.path.join(tmp, 'owned.ok')
+        with open(okf, 'w') as f:
+            f.write('\n'.join(hd + [row % (1, '#428'), row % (2, '#428'), row % (3, 'host-artefact'),
+                                    row % (4, '#350/#325'), row % (5, 'issue:foo')]) + '\n')
+        assert check_owned(notpass_input(okf))[0] == {'#428': 2, 'host-artefact': 1,
+                                                     '#350/#325': 1, 'issue:foo': 1}
+        assert main(['--check-owned', okf]) == 0
+        for badown in ('unowned', '#359', '#335/#355', '#428/#364'):
+            bf = os.path.join(tmp, 'owned.bad')
+            with open(bf, 'w') as f:
+                f.write('\n'.join(hd + [row % (1, '#428'), row % (2, badown)]) + '\n')
+            assert check_owned(notpass_input(bf))[1] == {('v3d', 'new', 'msg'): 1}, badown
+            assert main(['--check-owned', bf]) == 1, badown
         bad = [paths[0], paths[2], odir]
         try:
             load_three(bad)
@@ -717,10 +777,29 @@ def main(argv=None):
     ap.add_argument('--apply-owners', nargs='+', metavar='FILE',
                     help='NOTPASS RULES...: fill rc and owner of a written not-pass list or part file')
     ap.add_argument('--out', help='where --apply-owners writes')
+    ap.add_argument('--check-owned', metavar='NOTPASS',
+                    help='exit 1 if a row of this not-pass list is unowned or owned by a closed plan')
     ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args(argv)
     if a.selftest:
         selftest()
+        return 0
+    if a.check_owned:
+        if a.runs or a.part or a.merge or a.tip or a.notpass or a.owners or a.apply_owners or a.out:
+            ap.error('--check-owned takes NOTPASS only')
+        try:
+            by_owner, bad = check_owned(notpass_input(a.check_owned))
+        except TallyError as e:
+            print('host-gles3-tally: %s' % e, file=sys.stderr)
+            return 1
+        if bad:
+            print('host-gles3-tally: %d row(s) unowned or owned by a closed plan:'
+                  % sum(bad.values()), file=sys.stderr)
+            for (gpu, rc, msg), n in sorted(bad.items(), key=lambda kv: (-kv[1], kv[0])):
+                print('%6d  %s  %s  %s' % (n, gpu, rc, msg), file=sys.stderr)
+            return 1
+        for o, n in sorted(by_owner.items()):
+            print('%6d  %s' % (n, o))
         return 0
     if a.apply_owners:
         if a.runs or a.part or a.merge or a.tip or a.notpass or a.owners:
