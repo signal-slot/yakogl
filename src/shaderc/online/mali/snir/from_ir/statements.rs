@@ -259,14 +259,42 @@ pub(super) fn assign_values(m: &Module<'_>, chain: &mut [Chain]) -> Result<(), P
     Ok(())
 }
 
+/// A read of a 16-bit variable alone as the right-hand side of a store to
+/// some lanes of a 32-bit variable of the source is refused by name:
+/// `ir_assignment::set_lhs` (ir.cpp:68-120) wraps the read in swizzles,
+/// which make it no lone dereference, so `lower_precision` converts the
+/// root above them (the swizzles at 16 bits, then `f2f32`); the
+/// translation converts the read (precision.rs `narrow_read`,
+/// `graft_read`).
+pub(super) fn narrow_swizzled_stores(m: &Module<'_>) -> Result<(), PassError> {
+    let half = |l: LocalId| m.local_prec_of(l) == Prec::Medium || half_const(m, l);
+    for op in m.instrs {
+        let Op::StoreLocal { local, index: None, src, write_mask } = *op else { continue };
+        let Some(d) = m.locals.get(local.0 as usize) else { continue };
+        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
+        if d.name.is_empty() || write_mask & full == full || half(local) {
+            continue;
+        }
+        if matches!(m.def(src.val), Some(&Op::LoadLocal { local: l, .. }) if half(l)) {
+            return Err(shape(
+                "a 16-bit variable read alone into some lanes of a 32-bit variable (lower_precision converts it \
+                 above set_lhs's swizzles; not built)",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A value read through a swizzle of a swizzle (`Splat::Chain`) is
 /// refused by name: GLSL's two `ir_swizzle`s are two `mov`s
 /// (glsl_to_nir.cpp:2623-2628), which the IR composes into one. A value
-/// [`glsl_const::fold`] made a constant is read as the constant.
-pub(super) fn chains(m: &Module<'_>) -> Result<(), PassError> {
+/// [`glsl_const::fold`] folded is its constant (the fold drops the mark),
+/// and a literal nothing reads any more (an argument of a folded
+/// constructor) is made by nobody.
+pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
-        if m.splat_of(v) == Some(Splat::Chain) && !int_bool::is_konst(m, v) {
+        if m.splat_of(v) == Some(Splat::Chain) && (!int_bool::is_konst(m, v) || uses.get(i).is_some_and(|&u| u > 0)) {
             return Err(shape("a swizzle of a swizzle (GLSL's two ir_swizzles; the IR composes them)"));
         }
     }

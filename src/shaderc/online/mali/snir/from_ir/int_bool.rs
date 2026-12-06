@@ -216,42 +216,10 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
             Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if constant_tree(m, s[0].val, 0) => {
                 return Err(shape("a conversion of a constant that glsl_const did not fold"))
             }
-            /* a `const` (ast_to_hir.cpp:4841-4873) is a constant where
-             * GLSL reads it, and its conversion one too; a declaration's
-             * store is marked (`Origin::Init`, `Origin::GlobalInit`), and
-             * one with no mark is not built */
-            Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if reads_constant_store(m, s[0].val, 0) => {
-                return Err(shape(
-                    "a conversion of a variable stored once with a constant expression (no declaration's store: not \
-                     built)",
-                ))
-            }
             _ => {}
         }
     }
     Ok(())
-}
-
-/// The value `v` reads a local of the source whose one store is a whole
-/// store of constants that is not its declaration's initializer.
-fn reads_constant_store(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
-    match m.def(v) {
-        Some(&Op::LoadLocal { local, index: None, .. }) => {
-            let Some(d) = m.locals.get(local.0 as usize) else { return false };
-            let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
-            let mut stores = m.instrs.iter().enumerate().filter_map(|(i, op)| match *op {
-                Op::StoreLocal { local: l, src, write_mask, index: None } if l == local => Some((i, src, write_mask)),
-                _ => None,
-            });
-            let (Some((i, src, mask)), None) = (stores.next(), stores.next()) else { return false };
-            !d.name.is_empty()
-                && mask & full == full
-                && !matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. } | Origin::GlobalInit { .. }))
-                && constant_tree(m, src.val, 0)
-        }
-        Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().any(|x| reads_constant_store(m, x.val, depth + 1)),
-        _ => false,
-    }
 }
 
 /// The value `v` is made of constants alone (floats, ints or bools).

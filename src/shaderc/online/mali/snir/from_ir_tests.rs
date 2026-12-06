@@ -2469,7 +2469,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             vs("gl_Position = vec4(normalize(vec3(u_m * a)), 1.0);"),
             "a built-in's argument with a shared value",
         ),
-        (SHC_STAGE_VERTEX, vs("vec4 c; c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
         (
             SHC_STAGE_VERTEX,
             "attribute vec4 a; uniform vec4 u; vec4 f(vec4 x) { return x + u; } void main() { gl_Position = f(a); }"

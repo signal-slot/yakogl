@@ -120,6 +120,50 @@ fn const_init(m: &Module<'_>, local: u32) -> Option<Src> {
 /// [`K`] of every value of `m`: in value order, again while a value read
 /// one made after it.
 pub(super) fn evaluate<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut [K], PassError> {
+    evaluate_with(m, arena, false)
+}
+
+/// [`evaluate`] as GLSL's passes after `do_tree_grafting` see the values
+/// (`do_common_optimization` grafts before `do_algebraic`,
+/// glsl_parser_extras.cpp:2601-2605): the read of a local GLSL grafts is
+/// its right-hand side ([`grafted_store`]).
+pub(super) fn evaluate_grafted<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut [K], PassError> {
+    evaluate_with(m, arena, true)
+}
+
+/// The store whose right-hand side `do_tree_grafting` moves to the read
+/// `v` when it is a constant expression (opt_tree_grafting.cpp:389-395): a
+/// local of `main` (no global) written whole once before `v`, read once.
+/// A constant reads no variable, so no assignment between them stops it.
+fn grafted_store(m: &Module<'_>, v: ValueId) -> Option<Src> {
+    let Some(&Op::LoadLocal { local, index: None, .. }) = m.def(v) else { return None };
+    if local.0 < u32::from(m.global_locals) {
+        return None;
+    }
+    let mut store = None;
+    let mut stores = 0;
+    let mut reads = 0;
+    for (i, op) in m.instrs.iter().enumerate() {
+        match *op {
+            Op::StoreLocal { local: l, index, src, write_mask } if l == local => {
+                stores += 1;
+                let full = m.locals.get(l.0 as usize).map_or(0, |d| (1u8 << d.ty.comps.clamp(1, 4)) - 1);
+                if index.is_none() && write_mask & full == full && i < v.0 as usize {
+                    store = Some(src);
+                }
+            }
+            Op::LoadLocal { local: l, .. } if l == local => reads += 1,
+            _ => {}
+        }
+    }
+    if stores == 1 && reads == 1 {
+        store
+    } else {
+        None
+    }
+}
+
+fn evaluate_with<'a>(m: &Module<'_>, arena: &Arena<'a>, grafted: bool) -> Result<&'a mut [K], PassError> {
     let k = arena.alloc_filled(m.instrs.len(), K::No).map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
     /* GLSL's passes (`glsl::passes_nir`'s rebalance and reassociation)
      * can make a value read one made after it: again until nothing
@@ -127,7 +171,7 @@ pub(super) fn evaluate<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Result<&'a mut 
     loop {
         let mut changed = false;
         for i in 0..m.instrs.len() {
-            let x = value(m, k, ValueId(i as u32));
+            let x = value(m, k, ValueId(i as u32), grafted);
             changed |= x != k[i];
             k[i] = x;
         }
@@ -162,7 +206,7 @@ fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
 }
 
 /// [`K`] of `v`, its operands' known.
-fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
+fn value(m: &Module<'_>, k: &[K], v: ValueId, grafted: bool) -> K {
     let w = width(m, v);
     let done = |r: [f32; 4]| {
         let mut b = [0u32; 4];
@@ -217,7 +261,12 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
                 Ok(r) => done_raw(r),
                 Err(other) => other,
             },
-            _ => K::No,
+            /* a grafted local's read, where GLSL's passes after the
+             * grafting see it ([`evaluate_grafted`]) */
+            _ => match grafted_store(m, v).filter(|_| grafted) {
+                Some(s) => raw(k, s).map_or(K::No, done_raw),
+                None => K::No,
+            },
         },
         Some(&Op::Alu(a, s)) => {
             let origin = match m.origin_of(v).unwrap_or(Origin::Plain) {
@@ -610,12 +659,28 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
     }
     swizzled_reads(m, to, instrs)?;
     let mut changed = false;
+    /* a folded value is read as its constant, not through the swizzles
+     * the source wrote (from_ir/statements.rs `chains`), and so is a
+     * literal a `const` or a global is initialized with */
+    let splat = arena.alloc_copy(m.splat).map_err(oom)?;
+    for (i, op) in m.instrs.iter().enumerate() {
+        if let (&Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true } | Origin::GlobalInit { .. })) =
+            (op, m.origin_of(ValueId(i as u32)))
+        {
+            if let Some(x) = splat.get_mut(src.val.0 as usize).filter(|x| **x == Splat::Chain) {
+                *x = Splat::None;
+            }
+        }
+    }
     for i in 0..n {
         if let Some(b) = to[i] {
             /* a float's, an int's or a bool's (from_ir/int_bool.rs) */
             instrs[i] = super::from_ir::const_op(m, ValueId(i as u32), b);
             if let Some(o) = origin.get_mut(i) {
                 *o = Origin::Plain;
+            }
+            if let Some(x) = splat.get_mut(i).filter(|x| **x == Splat::Chain) {
+                *x = Splat::None;
             }
             changed = true;
         }
@@ -625,7 +690,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
         return Ok(None);
     }
     dead(m, instrs, origin, arena)?;
-    Ok(Some(Module { instrs, origin, ..*m }))
+    Ok(Some(Module { instrs, origin, splat, ..*m }))
 }
 
 /// The constant a `const` variable's initializer is, of the value `b` the
