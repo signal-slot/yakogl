@@ -850,8 +850,19 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     ScalarType::Bool => BaseType::Bool,
                     ScalarType::U32 => return Err(shape("a uint local (ES 3.00)")),
                 };
-                if half && (base != BaseType::Float16 || cols > 1) {
+                if half && base != BaseType::Float16 {
                     return Err(shape("a 16-bit local of several slots other than an array of floats (not built)"));
+                }
+                /* the columns of a mediump matrix are built, but its
+                 * stages' column stores meet `vecN(v.yzwx)`, whose two
+                 * swizzles GLSL keeps (two `mov`s) and the IR merges into
+                 * one: kept out until the front end records the inner
+                 * one */
+                if half && cols > 1 {
+                    return Err(shape(
+                        "a mediump or lowp matrix written by column (its column stores' constructors of a swizzle \
+                         are one swizzle in the IR: not built)",
+                    ));
                 }
                 Ok(Type { base, vec: t.comps, cols: cols.max(1), unsized_array: false, array: 0 })
             }
