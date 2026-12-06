@@ -277,7 +277,12 @@ fn reads_of(chain: &[Chain], calls: &[Call], i: usize) -> u32 {
 /// The constructors with a constant argument and another one: the stores
 /// to a compiler temporary (a local with no name; lower.rs builds a
 /// constructor as one masked store per argument and a read) before its
-/// first read.
+/// first read. ast_function hirs every argument before it assigns the
+/// lanes (`process_parameters`, then emit_inline_vector_constructor,
+/// ast_function.cpp:1534-1626), so the constant lanes are assigned after
+/// the statements of the arguments the IR evaluates ahead of the first
+/// other lane (a constructor among them): at the first store of a lane
+/// that is no constant ([`Chain::CtorFirst`]).
 pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
     for (l, d) in m.locals.iter().enumerate() {
         if !d.name.is_empty() {
@@ -288,10 +293,10 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
             match *op {
                 Op::LoadLocal { local, .. } if local.0 as usize == l => break,
                 Op::StoreLocal { local, src, index: None, .. } if local.0 as usize == l => {
-                    first.get_or_insert(i);
                     if super::int_bool::is_konst(m, src.val) {
                         consts += 1;
                     } else {
+                        first.get_or_insert(i);
                         others += 1;
                     }
                 }
