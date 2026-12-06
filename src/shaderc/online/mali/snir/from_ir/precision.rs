@@ -368,7 +368,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Cursor::AfterInstr(x) => x,
             _ => InstrId::NONE,
         };
-        let read_at = if before.is_none() || before == start { Cursor::AfterInstr(store) } else { Cursor::AfterInstr(before) };
+        let read_at =
+            if before.is_none() || before == start { Cursor::AfterInstr(store) } else { Cursor::AfterInstr(before) };
         self.last_store = store;
         let follows = was == Cursor::AfterInstr(last);
         if !read {

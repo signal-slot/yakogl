@@ -10019,10 +10019,8 @@ impl<'a> Lower<'_, 'a> {
         if args.len < 2 {
             return;
         }
-        if !matches!(
-            self.types.of(base).base,
-            BaseType::Vec(_) | BaseType::IVec(_) | BaseType::BVec(_)
-        ) || self.types.of(base).is_array()
+        if !matches!(self.types.of(base).base, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::BVec(_))
+            || self.types.of(base).is_array()
         {
             return;
         }
