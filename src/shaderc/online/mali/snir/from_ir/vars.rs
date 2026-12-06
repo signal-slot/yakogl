@@ -282,9 +282,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let d = self.m.locals[l];
             let name = if d.name.is_empty() { "tmp" } else { d.name };
             /* the front end reads an output back through a local of its
-             * name; glsl_to_nir reads the output variable itself */
-            if self.m.outputs.iter().any(|o| o.name == name) {
-                return Err(shape("an output read back (a local stands for it)"));
+             * name; glsl_to_nir reads the output variable itself
+             * (locals.rs) */
+            if let Some(slot) = super::locals::shadowed_output(self.m, l) {
+                return self.output_var(slot);
             }
             self.locals[l] = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, HIGHP, -1, name)?;
         }

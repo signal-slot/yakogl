@@ -34,6 +34,10 @@
 //!   GLSL's `vector_extract`, the `ilt`/`bcsel` tree glsl_to_nir makes of
 //!   an index read from its `const_temp` ([`Tx::vector_extract`]); `v.x`
 //!   is a swizzle.
+//! - An output the source reads back or writes in part, which the front
+//!   end holds in a local of its name and copies out at the end of `main`,
+//!   is the output variable itself, and the copy is not made
+//!   ([`shadowed_output`], [`copy_outs`]).
 //! - A matrix times a vector stays matrix.rs's; its vector may be a
 //!   grafted local whose right-hand side is a variable's read
 //!   ([`grafted_vector`]), and its matrix product's vector another
@@ -474,6 +478,22 @@ fn roots_of(m: &Module<'_>, first: usize, n: u8) -> Result<[ValueId; 4], PassErr
     Ok(roots)
 }
 
+/// The refusal of a matrix constructor, by its kind. Of constants GLSL
+/// folds it (ast_function.cpp) and a declaration keeps it as the
+/// variable's constant initializer too, assigned through an
+/// `assignment_tmp`; of other arguments it is `mat_ctor`, each argument in
+/// a `mat_ctor_vec` (ast_function.cpp:1698-1960), whose boundaries the IR
+/// does not keep.
+fn constructor(m: &Module<'_>, first: usize, n: u8) -> PassError {
+    let constant = (0..usize::from(n))
+        .all(|j| store_src(m, first + j).is_ok_and(|s| matches!(m.def(s.val), Some(Op::ConstF32(_)))));
+    shape(if constant {
+        "a matrix constructor of constants (GLSL's constant initializer and assignment_tmp, not built yet)"
+    } else {
+        "a matrix constructor (GLSL's mat_ctor and mat_ctor_vec temporaries; the IR does not keep the arguments)"
+    })
+}
+
 /// The value the column store `i` stores.
 fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
     match m.instrs.get(i) {
@@ -492,9 +512,7 @@ pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Res
         let (first, n) = assignment_of(m, i).ok_or(shape("a matrix assignment the IR does not store whole"))?;
         lhs_of(m, first, n)?;
         match rhs {
-            MatRhs::Constructor => {
-                return Err(shape("a matrix constructor (GLSL's mat_ctor temporary, not built yet)"));
-            }
+            MatRhs::Constructor => return Err(constructor(m, first, n)),
             MatRhs::Variable => {
                 variable_of(m, first, n)?;
                 for j in 0..usize::from(n) {
@@ -667,6 +685,63 @@ pub(super) fn grafted_vector(m: &Module<'_>, chain: &[Chain], v: ValueId) -> Res
     Ok(op)
 }
 
+/// The output a local of the front end stands for: an output the source
+/// reads back or writes in part is held in a local of its name, stored to
+/// the output at the end of `main` (lower.rs `shadow_outputs`,
+/// `store_shadows`). GLSL reads and writes the output variable itself, so
+/// the local is that variable ([`Tx::local_var`]) and the copy at the end
+/// is not made ([`copy_outs`]). The output's slot, or `None` for another
+/// local.
+pub(super) fn shadowed_output(m: &Module<'_>, l: usize) -> Option<IoSlot> {
+    let d = m.locals.get(l)?;
+    if d.name.is_empty() {
+        return None;
+    }
+    let o = m.outputs.iter().find(|o| o.name == d.name)?;
+    Some(o.slot())
+}
+
+/// Mark the front end's copies of the shadowed outputs at the end of
+/// `main` (a read of the local and a store of it to its output, after
+/// everything else but the final `return`) [`Chain::Inner`]: not made.
+/// A shadowed output whose copy is not found there is refused.
+pub(super) fn copy_outs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
+    let nodes = m.nodes_of(m.body);
+    let mut end = nodes.len();
+    if matches!(nodes.last(), Some(Node::Return)) {
+        end -= 1;
+    }
+    let mut copied = [usize::MAX; 8];
+    let mut n = 0;
+    while end >= 2 {
+        let (Node::Instr(a), Node::Instr(b)) = (nodes[end - 2], nodes[end - 1]) else { break };
+        let (Some(&Op::LoadLocal { local, index: None, .. }), Some(&Op::StoreOutput { slot, src })) =
+            (m.instr(a), m.instr(b))
+        else {
+            break;
+        };
+        if src.val.0 != a.0 || uses.get(a.0 as usize) != Some(&1) || shadowed_output(m, local.0 as usize) != Some(slot)
+        {
+            break;
+        }
+        let whole = (0..usize::from(width(m, src.val))).all(|c| usize::from(src.swizzle[c]) == c);
+        if !whole || n == copied.len() {
+            break;
+        }
+        chain[a.0 as usize] = Chain::Inner;
+        chain[b.0 as usize] = Chain::Inner;
+        copied[n] = local.0 as usize;
+        n += 1;
+        end -= 2;
+    }
+    for l in 0..m.locals.len() {
+        if shadowed_output(m, l).is_some() && !copied[..n].contains(&l) {
+            return Err(shape("an output read back whose copy at the end of main is not the front end's"));
+        }
+    }
+    Ok(())
+}
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// `v[k]` of the read `v` (an [`Origin::Element`] read, made as `x`):
     /// GLSL's `vector_extract` of the vector and the index, an
@@ -714,7 +789,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         let d = self.m.locals[x.base];
         if self.m.outputs.iter().any(|o| o.name == d.name) {
-            return Err(shape("an output read back (a local stands for it)"));
+            return Err(shape("a matrix output read back (a local stands for it)"));
         }
         let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, x.cols, 0, HIGHP, -1, d.name)?;
         for j in 0..usize::from(x.cols) {
@@ -872,9 +947,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let t = self.flatten(&roots[..usize::from(n)])?;
                 self.copy(dst, t, n)?;
             }
-            MatRhs::Constructor => {
-                return Err(shape("a matrix constructor (GLSL's mat_ctor temporary, not built yet)"))
-            }
+            MatRhs::Constructor => return Err(constructor(m, first, n)),
         }
         self.end_statement()
     }

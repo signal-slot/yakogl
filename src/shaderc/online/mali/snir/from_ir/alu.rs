@@ -68,9 +68,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let Some(&op) = m.def(v) else {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         };
-        /* an assignment to a whole matrix (locals.rs) */
+        /* an assignment to a whole matrix; a shadowed output's copy at the
+         * end of main, not made (locals.rs) */
         if let Some(Origin::Column { .. }) = m.origin_of(v) {
             return self.matrix_store(v);
+        }
+        if matches!(op, Op::StoreOutput { .. }) && self.chain[i] == Chain::Inner {
+            return Ok(());
         }
         if matches!(op, Op::StoreLocal { .. } | Op::StoreOutput { .. }) {
             self.held_products(v)?;

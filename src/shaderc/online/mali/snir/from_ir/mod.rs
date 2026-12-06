@@ -145,6 +145,9 @@
 //!   [`defer_rhs`], [`saturates`].
 //! - matrix.rs: a matrix times a vector ([`mat_vec_chains`],
 //!   [`Tx::mat_vec`]).
+//! - locals.rs: variables of several slots (matrix locals, attributes and
+//!   varyings), assignments of a whole matrix, `v[k]`, and the outputs
+//!   the front end holds in a local.
 //!
 //! New work (control flow, precision, int and bool, user calls, texture
 //! look-ups, ...) goes into a file of its own, with its own test file,
@@ -297,6 +300,7 @@ pub fn translate<'r, 'a>(
     operators(m, uses, absorbed)?;
     named_locals(m)?;
     locals::matrices(m, uses, chain)?;
+    locals::copy_outs(m, uses, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
     ctors(m, chain);
