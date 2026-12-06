@@ -458,11 +458,13 @@ fn int_and_bool_shapes_outside_the_rules_are_refused_by_name() {
         )
     };
     let cases: &[(String, &str)] = &[
-        /* ?: is an if in GLSL IR (M4) */
-        (fs("gl_FragColor = vec4(v.x < u.x ? v.y : v.z);"), "a select (?: is an if in GLSL IR"),
-        /* && whose right operand needs statements: an if (M4) */
-        (fs("gl_FragColor = vec4(float(ub && abs(v.x) > 0.5));"), "an && or || whose right operand"),
-        (fs("gl_FragColor = vec4(float(ub || vec2(v.x, u.y) == u.xy));"), "an && or || whose right operand"),
+        /* a matrix ==: its columns' Bcsel, GLSL's logic_and */
+        (
+            String::from(
+                "precision highp float; uniform mat2 ma, mb; void main() { gl_FragColor = vec4(float(ma == mb)); }",
+            ),
+            "a select (?: is an if in GLSL IR",
+        ),
         /* any of a swizzled vector: its width is not kept */
         (fs("bvec4 b = lessThan(v, u); gl_FragColor = vec4(float(any(b.xy)));"), "a call to any or all of a vector"),
     ];

@@ -36,7 +36,7 @@
 //! - `ir_unop_logic_not`: `inot`; `&&`, `||`, `^^`: `iand`, `ior`, `ixor`
 //!   (:2152, :2426-2434), when ast_to_hir makes them an expression: `&&`
 //!   and `||` are an `if` when the right operand needs statements
-//!   (ast_to_hir.cpp:1664-1730), which is M4 and refused here.
+//!   (ast_to_hir.cpp:1664-1730), which cf.rs builds.
 //! - `ir_binop_add`, `sub`, `mul`, `div` on ints: `iadd`, `isub`, `imul`,
 //!   `idiv` (:2375-2421); `ir_unop_neg`: `ineg` (:2155-2158).
 //! - The built-ins (builtin_functions.cpp:7664-7733): `lessThan`,
@@ -60,12 +60,12 @@
 //! - A bool uniform is read as an int and made a bool with `I2b` (lower.rs
 //!   `bool_from_block`); glsl_to_nir reads the bool variable, 1 bit: the
 //!   `I2b` is the read itself.
-//! - A `Bcsel` of the source's operators is a `?:`, which ast_to_hir makes
-//!   an `if` unless its condition is constant (ast_to_hir.cpp:1985-2010):
-//!   M4. A matrix or struct `==` folds its columns with a `Bcsel` where
-//!   GLSL has `logic_and`; also refused.
+//! - A `Bcsel` the origin table calls a `?:` (`Origin::Select`) is an `if`
+//!   in GLSL IR (ast_to_hir.cpp:1985-2010), cf.rs's. Any other `Bcsel` is
+//!   refused: a matrix or struct `==` folds its columns with one where
+//!   GLSL has `logic_and`.
 //! - `&&` or `||` whose right operand needs statements in ast_to_hir (a
-//!   call, a vector constructor): an `if` (M4).
+//!   call, a vector constructor): an `if`, cf.rs's.
 //! - `any` or `all` of a vector the front end does not read whole: the
 //!   argument's width is not kept.
 //! - A conversion of a variable stored once with constants and no
@@ -131,6 +131,15 @@ pub(super) fn local_base(s: ScalarType) -> BaseType {
     }
 }
 
+/// The base type of the value `v`: an int's, a bool's or else a float's.
+pub(super) fn base_of(m: &Module<'_>, v: ValueId) -> BaseType {
+    match kind(m, v, 0) {
+        Some(ValueKind::Int) => BaseType::Int,
+        Some(ValueKind::Bool) => BaseType::Bool,
+        _ => BaseType::Float,
+    }
+}
+
 /// The value `v` is an int or a bool (no float), from its operation alone.
 pub(in super::super) fn int_or_bool(m: &Module<'_>, v: ValueId) -> bool {
     matches!(kind(m, v, 0), Some(ValueKind::Int | ValueKind::Bool))
@@ -185,6 +194,8 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
             continue;
         }
         match *op {
+            /* a `?:`: an if (cf.rs) */
+            Op::Alu(Bcsel, _) if origin == Some(Origin::Select) => {}
             Op::Alu(Bcsel, _) => {
                 return Err(shape(
                     "a select (?: is an if in GLSL IR, ast_to_hir.cpp:1985-2010, M4; a matrix or struct == is a \
@@ -206,12 +217,9 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
                 }
                 absorbed[c.0 as usize] = true;
             }
-            Op::Alu(Iand | Ior, s) if kind(m, v, 0) == Some(ValueKind::Bool) && needs_statements(m, s[1].val, 0) => {
-                return Err(shape(
-                    "an && or || whose right operand GLSL evaluates in statements (a call or a constructor): an if \
-                     (ast_to_hir.cpp:1664-1730), M4",
-                ))
-            }
+            /* `&&` or `||` whose right operand GLSL evaluates in
+             * statements: an if (cf.rs) */
+            Op::Alu(Iand | Ior, _) if statement_logic(m, v) => {}
             /* glsl_const::fold makes a conversion of constants its value
              * (ast_function.cpp:2421-2445) */
             Op::Alu(I2f | F2i | B2f | B2i | F2b | I2b, s) if constant_tree(m, s[0].val, 0) => {
@@ -269,6 +277,20 @@ pub(super) fn constant_tree(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
     match m.def(v) {
         Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)) => true,
         Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().all(|x| constant_tree(m, x.val, depth + 1)),
+        _ => false,
+    }
+}
+
+/// The value `v` is an `&&` or `||` whose right operand ast_to_hir
+/// evaluates in statements (ast_to_hir.cpp:1664-1730): an `if` into
+/// `and_tmp` or `or_tmp` (cf.rs).
+pub(super) fn statement_logic(m: &Module<'_>, v: ValueId) -> bool {
+    match m.def(v) {
+        Some(&Op::Alu(AluOp::Iand | AluOp::Ior, s)) => {
+            kind(m, v, 0) == Some(ValueKind::Bool)
+                && !matches!(m.origin_of(v), Some(Origin::Step | Origin::Builtin { .. }))
+                && needs_statements(m, s[1].val, 0)
+        }
         _ => false,
     }
 }
