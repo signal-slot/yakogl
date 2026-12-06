@@ -62,7 +62,8 @@
 # everything) and skips the rows of the other
 # parts, printing `skip` for each so the log says what was not run. A path
 # the map does not know, and every shared layer (src/gl, src/shaderc, the
-# OSALs, capi, Cargo.toml, this script), selects every row -- and --local then
+# OSALs, capi, Cargo.toml), selects every row (this script selects the rows
+# whose definition it changed: rows_changed_by_script) -- and --local then
 # runs the rows marked `local` only: fmt, clippy and the suite in the three
 # GPUs' compiler configurations, the gl_test.c arms and this script's own
 # self-test. Every other row (the report-es2 and tier pairs, the archive
@@ -116,7 +117,9 @@
 # stays warm.
 set -u
 
-cd "$(dirname "$0")/.." || exit 2
+# YAKOGL_CHECK_ROOT: the checkout, for a copy of this script kept elsewhere
+# (the merge base's, which --changed runs to list its rows: row_defs below).
+cd "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
 
 # The external inputs (ZEPHYR_WS, HAL_NXP_DIR, PCO_SHC, GLMARK2_SRC,
 # DEQP_GLES3_TEST_DIR, DEQP_GLES2_TEST_DIR, DEQP_ES2_PROGRAMS, ...) are the
@@ -496,6 +499,100 @@ config_scopes() {
   case "$1" in *precompiled-shaders*) out="$out precompile" ;; esac
   echo "$out"
 }
+# What a change of this script reaches (issue #25313: 36 of 53 slow every-row
+# pull request runs had tools/check.sh among their reasons, 27 as the only
+# one). The script is two parts:
+#
+#   the set-up    everything above the line "# ==== the rows ====" except its
+#                 functions: the options, the environment, the pool, the
+#                 jobserver, the selection. A change there can reach any row.
+#   the rows      every `step`, with what defines it (row_def): its label,
+#                 its command as `step` gets it, its scope, uses, rowkey,
+#                 needs and tests lines, the environment it is started in,
+#                 every function its command or rowkey names and, through
+#                 their bodies, every function those name (the closure), and
+#                 the value of every variable those functions name.
+#
+# A function no row's closure holds (step, run_row, report_row, wanted, ...)
+# is the gate's machinery, and so are the set-up's statements outside its
+# functions and the statements below the line that change the shell itself
+# (cd, exec, trap, umask, ulimit, set, shopt, source). The merge base's
+# script and this one each list their rows' definitions and the machinery
+# (YAKOGL_CHECK_ROW_DEFS=1: row_def, row_defs_end); when the machinery is the
+# same, the rows to run are the new ones and those whose definition differs,
+# with the rows whose program reads this script (the gate's self-tests:
+# check_scope_selftest.sh, check_pool_selftest.sh, check_testcache_selftest.sh,
+# check_selftests_selftest.sh, check_live_tests_selftest.py, and any other
+# program that names check.sh). Every row runs when the machinery differs,
+# when the merge base's script cannot list its rows (from before this rule),
+# or when a label is not unique. The nightly run on main runs every row: the
+# backstop for what this misses (a script a row runs that reads check.sh
+# through another script). tools/check_scope_selftest.sh pins each rule.
+#
+# YAKOGL_CHECK_BASE_SCRIPT=<file> stands in for the merge base's script (the
+# self-test).
+SCRIPT_ROWS=
+rows_changed_by_script() {
+  local d base_sh head_sh base_defs head_defs quick=() why
+  d=$(mktemp -d "$PWD/build/check/rowdefs.XXXXXX") || return 1
+  base_sh=$d/base-check.sh
+  if [ -n "${YAKOGL_CHECK_BASE_SCRIPT-}" ]; then
+    cp "$YAKOGL_CHECK_BASE_SCRIPT" "$base_sh" || return 1
+  else
+    git show "$CHANGED_BASE:tools/check.sh" > "$base_sh" 2>/dev/null || { echo "      every row: tools/check.sh (the merge base has none)"; return 1; }
+  fi
+  if ! grep -q 'YAKOGL_CHECK_ROW_DEFS' "$base_sh"; then
+    echo "      every row: tools/check.sh (the merge base's script cannot list its row definitions)"
+    return 1
+  fi
+  [ "$QUICK" -eq 0 ] || quick=(--quick)
+  row_defs_of() {
+    env -u MAKEFLAGS -u CARGO_MAKEFLAGS YAKOGL_CHECK_ROW_DEFS=1 YAKOGL_CHECK_ROOT="$PWD" bash "$1" ${quick[@]+"${quick[@]}"} 2>/dev/null |
+      grep -E $'^(rowdef|machinery)\t'
+  }
+  # the two at once: each takes about 20 s
+  row_defs_of "$base_sh" > "$d/base" &
+  row_defs_of "$PWD/tools/check.sh" > "$d/head" || { wait; rm -rf "$d"; echo "      every row: tools/check.sh (this script did not list its row definitions)"; return 1; }
+  wait $! || { rm -rf "$d"; echo "      every row: tools/check.sh (the merge base's script did not list its row definitions)"; return 1; }
+  base_defs=$(cat "$d/base") head_defs=$(cat "$d/head")
+  rm -rf "$d"
+  if ! printf '%s\n' "$head_defs" | grep -q $'^machinery\tsetup\t' || ! printf '%s\n' "$base_defs" | grep -q $'^machinery\tsetup\t'; then
+    echo "      every row: tools/check.sh (a script's list of row definitions is incomplete)"
+    return 1
+  fi
+  why=$(diff <(printf '%s\n' "$base_defs" | grep $'^machinery\t' | sort) <(printf '%s\n' "$head_defs" | grep $'^machinery\t' | sort) |
+    sed -n 's/^[<>] machinery\t\([^\t]*\)\t.*/\1/p' | sort -u | tr '\n' ' ')
+  if [ -n "$why" ]; then
+    echo "      every row: tools/check.sh (outside the row definitions: ${why% })"
+    return 1
+  fi
+  if [ -n "$(printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2 | sort | uniq -d)" ]; then
+    echo "      every row: tools/check.sh (a row label is not unique)"
+    return 1
+  fi
+  SCRIPT_ROWS=$PWD/build/check/script-rows.$$
+  join -t $'\t' -v 1 <(printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2,3 | sort -t $'\t' -k1,1) \
+    <(printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort -t $'\t' -k1,1) | cut -f1 > "$SCRIPT_ROWS.new"
+  printf '%s\n' "$head_defs" | grep $'^rowdef\t' | cut -f2,3 | sort > "$SCRIPT_ROWS.h"
+  printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort > "$SCRIPT_ROWS.b"
+  comm -23 "$SCRIPT_ROWS.h" "$SCRIPT_ROWS.b" | cut -f1 | sort -u > "$SCRIPT_ROWS"
+  rm -f "$SCRIPT_ROWS.new" "$SCRIPT_ROWS.h" "$SCRIPT_ROWS.b"
+  return 0
+}
+# 0 when the row with this label and command runs for a change of this
+# script: its definition changed, or its program reads tools/check.sh (a
+# file its command names that names check.sh on a line that is not a
+# comment).
+script_row_wanted() {
+  local label=$1 w
+  shift
+  [ -n "$SCRIPT_ROWS" ] || return 1
+  grep -qxF -- "$label" "$SCRIPT_ROWS" && return 0
+  for w in "$@"; do
+    case "$w" in */* | *.sh | *.py) [ -f "$w" ] && grep -qE '^[[:space:]]*[^#[:space:]].*(^|[^A-Za-z0-9_.-])check\.sh' -- "$w" && return 0 ;; esac
+  done
+  return 1
+}
 SCOPES=all
 TEST_TARGETS=
 TESTS_NARROW=0
@@ -507,7 +604,14 @@ if [ -n "$CHANGED_BASE" ]; then
     changed_paths=$( { git diff --name-only "$CHANGED_BASE" HEAD
       git status --porcelain | cut -c4- | sed 's/^.* -> //'; } | sort -u | grep . )
   fi
-  SCOPES=$(for cp in $changed_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
+  # A change of this script runs the rows whose definition it changed, not
+  # every row (rows_changed_by_script below); when it cannot tell, or the
+  # change is outside the row definitions, every row.
+  scope_paths=$changed_paths
+  if printf '%s\n' "$changed_paths" | grep -qx tools/check.sh && rows_changed_by_script; then
+    scope_paths=$(printf '%s\n' "$changed_paths" | grep -vx tools/check.sh)
+  fi
+  SCOPES=$(for cp in $scope_paths; do scope_of_path "$cp"; done | sort -u | tr '\n' ' ')
   case " $SCOPES " in *" all "*) SCOPES=all ;; esac
   # `tests`: which integration test targets the paths confined to tests/ reach.
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
@@ -525,11 +629,15 @@ if [ -n "$CHANGED_BASE" ]; then
   esac
   echo "check.sh: --changed $CHANGED_BASE: $(printf '%s\n' "$changed_paths" | grep -c .) path(s), scopes: ${SCOPES:-none}"
   if [ "$SCOPES" = all ]; then
-    for cp in $changed_paths; do
+    for cp in $scope_paths; do
       case " $(scope_of_path "$cp") " in *" all "*) echo "      every row: $cp" ;; *" tests "*) echo "      every row: $cp (read outside tests/)" ;; esac
     done
   fi
   [ -n "$TEST_TARGETS" ] && echo "check.sh: tests scope: targets ${TEST_TARGETS% }"
+  if [ -n "$SCRIPT_ROWS" ]; then
+    echo "check.sh: tools/check.sh changed the definition of $(grep -c . "$SCRIPT_ROWS") row(s); they run, with the rows whose program reads tools/check.sh:"
+    sed 's/^/      changed: /' "$SCRIPT_ROWS"
+  fi
 fi
 ROW_SCOPES=all
 ROW_TESTS=
@@ -722,7 +830,7 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
   export MAKEFLAGS="-j$SLOTS --jobserver-auth=fifo:$JS_FIFO" CARGO_MAKEFLAGS="-j$SLOTS --jobserver-auth=fifo:$JS_FIFO"
   JS_OWN=1
   echo "check.sh: $SLOTS compiler slot(s) ($avail MB available, $per MB each, $(nproc) cores)"
-  purge_cached_jobserver_warnings
+  [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] || purge_cached_jobserver_warnings
   ;;
 esac
 # js_take / js_give: one token of this run's jobserver (nothing when the
@@ -780,7 +888,15 @@ step() {
     [ "$pt" = --test ] && ROW_TESTS="$ROW_TESTS $ta"
     pt=$ta
   done
-  if ! wanted; then ROW_TESTS=; skip "$label"; return 0; fi
+  if [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ]; then
+    local -a kw=()
+    read -r -a kw <<< "$row_key"
+    row_def_closure "$@" ${kw[@]+"${kw[@]}"}
+    printf 'rowdef\t%s\t%s\n' "$label" "$(row_def "$label" "$row_uses" "$row_key" "$row_needs" "$@" | sha256sum | cut -c1-64)"
+    ROW_TESTS=
+    return 0
+  fi
+  if ! wanted && ! script_row_wanted "$label" "$@"; then ROW_TESTS=; skip "$label"; return 0; fi
   ROW_TESTS=
   if is_clippy_row "$label"; then clippy_left "$label"; return 0; fi
   if [ -n "${YAKOGL_CHECK_PLAN-}" ]; then queue_line "plan  $label"; oks=$((oks + 1)); return 0; fi
@@ -974,6 +1090,111 @@ row_key() {
   done
   echo "inputs ${fn[*]}"
   "${fn[@]}"
+}
+
+# The definition of a row, for a change of this script (rows_changed_by_script):
+# row_def <label> <uses> <key spec> <needs> <command...> prints it. The
+# functions are those defined when the row's step runs (a row's process
+# cannot call one defined after it); the values are those of that moment.
+# The run's own paths (its pid, its jobserver directory) are written as
+# <pid> and <js>, so two runs of one script list the same text.
+declare -A ROW_DEF_FNS=() FN_TOKENS=() FN_LOCALS=()
+ROW_DEF_CLOSURE=()
+# fn_tokens <function>: the words of its body, and the names it declares
+# local (kept: a body does not change).
+fn_tokens() {
+  [ -n "${FN_TOKENS[$1]+x}" ] && return
+  FN_TOKENS[$1]=" $(declare -f -- "$1" | grep -oE '[A-Za-z_][A-Za-z0-9_]*' | sort -u | tr '\n' ' ')"
+  FN_LOCALS[$1]=" $(declare -f -- "$1" | sed -nE 's/^[[:space:]]*(local|declare)( -[A-Za-z]+)* (.*)$/\3/p' |
+    grep -oE '(^| )[A-Za-z_][A-Za-z0-9_]*' | tr -d ' ' | sort -u | tr '\n' ' ') "
+}
+# row_def_closure <word>...: ROW_DEF_CLOSURE, the functions the words name
+# and those their bodies name, to the end; each is noted in ROW_DEF_FNS.
+row_def_closure() {
+  local -A seen=() all=()
+  local f g queue=()
+  for f in $(compgen -A function); do all[$f]=1; done
+  for f in "$@"; do [ -n "${all[$f]-}" ] && [ -z "${seen[$f]-}" ] && seen[$f]=1 && queue+=("$f"); done
+  while [ "${#queue[@]}" -gt 0 ]; do
+    f=${queue[0]}
+    queue=("${queue[@]:1}")
+    fn_tokens "$f"
+    for g in ${FN_TOKENS[$f]}; do
+      [ -n "${all[$g]-}" ] && [ -z "${seen[$g]-}" ] && seen[$g]=1 && queue+=("$g")
+    done
+  done
+  ROW_DEF_CLOSURE=()
+  for f in "${!seen[@]}"; do ROW_DEF_CLOSURE+=("$f"); ROW_DEF_FNS[$f]=1; done
+}
+# The variables the gate changes as it plans, those of the host's free
+# memory at the start (the slots), the set-up's loop over old jobserver
+# directories, and bash's own: never part of a definition, and neither is a
+# name the function declares local.
+ROW_DEF_VOLATILE=" SLOTS avail per d d_pid entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+row_def_normal() {
+  local js=${JS_DIR-/nonexistent-js}
+  sed -E "s#$js#<js>#g; s/(^|[^0-9])$$([^0-9]|\$)/\1<pid>\2/g"
+}
+# row_def <label> <uses> <key spec> <needs> <command...>: the text, with
+# ROW_DEF_CLOSURE made for this row.
+row_def() {
+  local label=$1 uses=$2 key=$3 needs=$4 f v
+  shift 4
+  {
+    echo "label $label"
+    printf 'command'; printf ' %q' "$@"; echo
+    echo "scope $ROW_SCOPES"
+    echo "tests $ROW_TESTS"
+    echo "uses $uses"
+    echo "rowkey $key"
+    echo "needs $needs"
+    export -p | grep -vE '^declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_SLOTS_UNITS_TOTAL)(=|$)'
+    for f in $(printf '%s\n' "${ROW_DEF_CLOSURE[@]}" | sort); do
+      declare -f -- "$f"
+      for v in ${FN_TOKENS[$f]}; do
+        case "$ROW_DEF_VOLATILE${FN_LOCALS[$f]}" in *" $v "*) continue ;; esac
+        declare -F -- "$v" > /dev/null && continue
+        declare -p -- "$v" 2>/dev/null
+      done
+    done
+  } | row_def_normal
+}
+# row_defs_end: the machinery, one line per part: `setup` (the set-up's
+# statements outside its functions), `shell` (the statements below the
+# rows line that change the shell itself) and `fn:<name>` for each function
+# no row's closure holds.
+row_defs_end() {
+  local f src=${BASH_SOURCE[0]} line st
+  line=$(grep -n '^# ==== the rows ====$' "$src" | cut -d: -f1)
+  [ "$(printf '%s\n' "$line" | grep -c .)" = 1 ] || { echo "row_defs_end: no single rows line in $src" >&2; exit 1; }
+  st=$(head -n "$line" "$src" | setup_statements) || exit 1
+  printf 'machinery\tsetup\t%s\n' "$(printf '%s\n' "$st" | sha256sum | cut -c1-64)"
+  printf 'machinery\tshell\t%s\n' "$(tail -n +"$line" "$src" | grep -E '^(cd|exec|trap|umask|ulimit|set|shopt|source|\.) ' | sha256sum | cut -c1-64)"
+  for f in $(compgen -A function | sort); do
+    [ -n "${ROW_DEF_FNS[$f]-}" ] && continue
+    printf 'machinery\tfn:%s\t%s\n' "$f" "$(declare -f -- "$f" | row_def_normal | sha256sum | cut -c1-64)"
+  done
+  exit 0
+}
+# setup_statements: stdin without its functions, its comment lines and its
+# blank lines (kept when it holds a here-document, whose lines are data). A function starts at a
+# line `name() {` or `name() (` in column 0 and ends at the next line that is
+# `}` or `)` alone (or on its own line, a one-line function); a function whose end is not found, or a function line
+# inside another, fails it (and so selects every row).
+setup_statements() {
+  local text
+  text=$(awk '
+    !inf && /^[A-Za-z_][A-Za-z0-9_]*\(\) *[({].*[})]$/ { next }
+    !inf && /^[A-Za-z_][A-Za-z0-9_]*\(\) *[({]/ { inf = 1; next }
+    inf && /^[A-Za-z_][A-Za-z0-9_]*\(\) *[({]/ { bad = 1 }
+    inf && /^[})]$/ { inf = 0; next }
+    !inf { print }
+    END { if (inf || bad) { print "setup_statements: a function without its end" > "/dev/stderr"; exit 1 } }') || return 1
+  if printf '%s\n' "$text" | grep -qE '(^|[^<])<<-?[^<]'; then
+    printf '%s\n' "$text"
+  else
+    printf '%s\n' "$text" | grep -vE '^[[:space:]]*(#|$)'
+  fi
 }
 
 # row_cached <n> <key spec> <command...>: 0 when the row passed on main with
@@ -1665,6 +1886,7 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
 
 # The summary line and the verdict; the end of every run.
 summary() {
+  [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ] || row_defs_end
   drain_entries
   echo
   mode="every row"
@@ -1775,6 +1997,8 @@ if [ "${1-}" = "--pool-demo" ]; then
   summary
 fi
 
+# ==== the rows ====
+# Above: the gate's set-up; below: the rows (rows_changed_by_script).
 scope all local
 step "cargo fmt --check" cargo fmt --check
 

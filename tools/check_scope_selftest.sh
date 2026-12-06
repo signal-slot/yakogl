@@ -955,5 +955,80 @@ out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
 expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its gc7000ul row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
 out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
 expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its report-es2 row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
+# A change of tools/check.sh runs the rows whose definition it changed
+# (rows_changed_by_script). YAKOGL_CHECK_BASE_SCRIPT stands in for the merge
+# base's script: this script with one edit, so each case below is the change
+# from that edit back to this script.
+base_sh=build/check/scope-base.sh
+script_plan() {
+  YAKOGL_CHECK_BASE_SCRIPT=$base_sh ZEPHYR_WS=$PWD/build/check/plan-ws GLMARK2_SRC=$PWD/build/check/plan-gm2 \
+    MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 YAKOGL_CHECK_PATHS="${1:-tools/check.sh}" tools/check.sh --changed HEAD 2>&1 |
+    sed 's/\x1b\[[0-9;]*m//g'
+}
+# base_edit <python expression of s>: the base is this script, edited
+base_edit() {
+  python3 -c 'import re, sys; s = open("tools/check.sh").read(); t = eval(sys.argv[1]); assert t != s or sys.argv[1] == "s", "the edit changed nothing"; open(sys.argv[2], "w").write(t)' "$1" "$base_sh"
+}
+heavy='^plan  test    host-test,gpu-powervr$'
+# the same script: no row changed; the gate's own self-tests still run
+base_edit 's'
+out=$(script_plan)
+expect "script, same: no row changed" '^check.sh: tools/check.sh changed the definition of 0 row\(s\)' "$out"
+expect "script, same: the --jobs self-test runs (it reads check.sh)" '^plan  tools   check.sh --jobs: ' "$out"
+expect "script, same: the scope self-test runs" '^plan  tools   check.sh --changed: ' "$out"
+expect "script, same: the test cache self-test runs" '^plan  tools   check.sh test cache: ' "$out"
+expect "script, same: a test row does not run" "^skip  test    host-test,gpu-powervr$" "$out"
+# a function rows call (knobs_file_tests): those rows, and no other
+base_edit 's.replace("""  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs"\n""", """  printf \x27%s\\n\x27 "$out" | tests_as_declared "tests/$1.rs" || return 1\n""")'
+out=$(script_plan)
+expect "script, wrapper: its rows run" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/gc_kick_diff.rs, every declared test\)$' "$out"
+expect "script, wrapper: a row that does not call it does not" "^skip  test    host-test,gpu-powervr$" "$out"
+# a function a function of the rows calls (nextest_verdict, through cargo_test)
+base_edit 's.replace("""    echo "no tests selected in $2"\n""", """    echo "no test selected in $2"\n""")'
+out=$(script_plan)
+expect "script, called by a wrapper: a row of cargo_test runs" "$heavy" "$out"
+expect "script, called by a wrapper: a row outside cargo_test does not" '^skip  tools   check-gles3-failures-doc-selftest.sh ' "$out"
+# a row's command
+base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo build -p yakogl-capi""", """step "build   yakogl-capi (no_std)" cargo build -q -p yakogl-capi""")'
+out=$(script_plan)
+expect "script, command: the row runs" '^plan  build   yakogl-capi \(no_std\)$' "$out"
+expect "script, command: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
+# a row the base did not have
+base_edit 're.sub(r"\nstep \"clippy  yakogl-tools\" [^\n]*\n", "\n", s, count=1)'
+out=$(script_plan)
+expect "script, new row: it runs" '^plan  clippy  yakogl-tools$' "$out"
+expect "script, new row: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
+# a variable only a function of the row reads
+base_edit 's.replace("KNOB_VIVANTE_SYMBOLS=\"gc_debug_chain_open_kick ", "KNOB_VIVANTE_SYMBOLS=\"gc_debug_x gc_debug_chain_open_kick ", 1)'
+out=$(script_plan)
+expect "script, variable: the row whose function reads it runs" '^plan  no test knob in the artefact$' "$out"
+expect "script, variable: another does not" "^skip  test    host-test,gpu-powervr$" "$out"
+# the machinery: a function no row calls (run_row), a statement of the
+# set-up, a statement below the rows line that changes the shell
+for edit in 's.replace("  export ROW_SEQ=$n", "  export ROW_SEQ=$n ROW_X=1", 1)|fn:run_row' \
+  's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "JOBS=${YAKOGL_CHECK_JOBS:-1}\nJOBS_X=1\n", 1)|setup' \
+  's.replace("# ==== the rows ====\n", "# ==== the rows ====\numask 0022\n", 1)|shell'; do
+  base_edit "${edit%|*}"
+  out=$(script_plan)
+  expect "script, machinery ${edit#*|}: every row" "^      every row: tools/check.sh \(outside the row definitions: ${edit#*|}\)$" "$out"
+  expect "script, machinery ${edit#*|}: the test row runs" "$heavy" "$out"
+done
+# a comment of the set-up changes no row
+base_edit 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)'
+out=$(script_plan)
+expect "script, comment: no row changed" '^check.sh: tools/check.sh changed the definition of 0 row\(s\)' "$out"
+# a merge base from before the rule: every row
+printf '#!/bin/bash\necho an old gate\n' > "$base_sh"
+out=$(script_plan)
+expect "script, old base: every row" "^      every row: tools/check.sh \(the merge base's script cannot list its row definitions\)$" "$out"
+expect "script, old base: the test row runs" "$heavy" "$out"
+# with another path: its scope's rows and the changed rows
+base_edit 's.replace("""step "build   yakogl-capi (no_std)" cargo build -p yakogl-capi""", """step "build   yakogl-capi (no_std)" cargo build -q -p yakogl-capi""")'
+out=$(script_plan "tools/check.sh src/mali/x.rs")
+expect "script and a path: the path's scopes" '^check.sh: --changed HEAD: 2 path\(s\), scopes: mali treekey $' "$out"
+expect "script and a path: the changed row" '^plan  build   yakogl-capi \(no_std\)$' "$out"
+expect "script and a path: a row of the scope" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
+expect "script and a path: a row of neither" "^skip  test    host-test,gpu-powervr$" "$out"
+rm -f "$base_sh"
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
