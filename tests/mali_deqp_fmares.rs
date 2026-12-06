@@ -56,15 +56,18 @@ const TEXT_FMA: &str =
 
 /// The words of each reference's `vs.varying` and `fs.fragment` regions
 /// (Mesa's varying program and fragment program, the tail and the blend
-/// branch included).
+/// branch included). `k6_dyn_lowp_mat2_vec2` and `k6_dyn_mediump_mat4_vec4`
+/// were 23 and 39 in a draw that gave the matrix one location and so read
+/// its second column for `a_coords`; drawn again with a location per column
+/// (#25295, tools/mali/gl_ref.py).
 const WORDS: &[(&str, usize, usize)] = &[
     ("k6_const_highp_mat4_vec4", 15, 8),
     ("k6_const_lowp_mat4_vec4", 29, 7),
     ("k6_const_mediump_mat2_vec2", 21, 7),
     ("k6_dyn_highp_mat2_mat2", 20, 8),
     ("k6_dyn_highp_mat3_mat3", 46, 8),
-    ("k6_dyn_lowp_mat2_vec2", 23, 7),
-    ("k6_dyn_mediump_mat4_vec4", 39, 7),
+    ("k6_dyn_lowp_mat2_vec2", 25, 7),
+    ("k6_dyn_mediump_mat4_vec4", 42, 7),
     ("k6_mulassign_highp_mat4", 73, 8),
     ("k7_inv_highp_lowp", 69, 15),
     ("k7_inv_lowp_lowp", 66, 15),

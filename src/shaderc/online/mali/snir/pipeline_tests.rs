@@ -415,15 +415,18 @@ struct PairLink {
 /// and the precisions each stage's print declares. `Err`: the refusal of
 /// both stages.
 fn pair_link(vs: &str, fs: &str, vs_ssa: String, fs_ssa: &str) -> Result<PairLink, String> {
-    /* An attribute the print reads but does not declare is at location
-     * -1 there: the link's assign_attribute_or_color_locations
-     * (gl_nir_link_varyings.c:1073) places it
-     * after that print, by the program's bindings, which the tests do not
-     * model. */
+    /* An attribute the print reads but does not declare: the link has
+     * placed it before the print (gl_assign_attribute_or_color_locations,
+     * gl_nir_linker.c:4108, before gl_nir_link_varyings' gl_nir_opts,
+     * gl_nir_link_varyings.c:4175), but at the location of another one
+     * (aliased glBindAttribLocation calls, the `.bind` files), and the
+     * print declares one variable for each location and component
+     * (nir_print.c:3140-3150), so the text cannot be read back as the
+     * shader Mesa has. */
     if !undeclared(&vs_ssa, "shader_in").is_empty() {
-        return Err(
-            "the reference: a vertex input the print has not placed (the link's attribute locations)".to_string()
-        );
+        return Err("the reference: a vertex input the print does not declare (two aliased attributes, one \
+                    declared; nir_print.c:3140-3150)"
+            .to_string());
     }
     let (named, vs_loops, fs_loops) = link_places(vs, fs)?;
     let vs_ssa = at_temporary_places(&vs_ssa, "shader_out", &named)?;
@@ -1390,23 +1393,93 @@ fn the_flag_is_not_guessed() {
 /// `nir_remove_dead_variables` of the function and shader temporaries, as
 /// [`pipeline`]'s `gl_nir_opts` runs them). `Err`: the front end's or the
 /// translation's refusal, named.
-fn translated_at_ssa<'r, 'a>(
-    arena: &'r Arena<'a>,
+fn translated_at_ssa<'a>(
+    arena: &'a Arena<'a>,
     stage: u32,
     src: &str,
     other: &str,
     fp16: &[String],
-) -> Result<super::Shader<'r, 'a>, String> {
-    let me = codegen::lower_source_nir(stage, src.as_bytes(), &[], arena)
-        .map_err(|_| "the front end refuses the stage".to_string())?;
+    binds: &[(String, u8)],
+) -> Result<super::Shader<'a, 'a>, String> {
+    let front = |stage, src: &str| {
+        let l = codegen::lower_source_nir(stage, src.as_bytes(), &[], arena).ok()?;
+        Some(if stage == SHC_STAGE_VERTEX { at_bindings(arena, l, binds) } else { Ok(l.module) })
+    };
+    let me = front(stage, src).ok_or_else(|| "the front end refuses the stage".to_string())??;
     let other_stage = if stage == SHC_STAGE_VERTEX { SHC_STAGE_FRAGMENT } else { SHC_STAGE_VERTEX };
-    let p = codegen::lower_source_nir(other_stage, other.as_bytes(), &[], arena).ok();
+    let p = front(other_stage, other).and_then(Result::ok);
     let fp16 = |n: &str| fp16.iter().any(|x| x == n);
-    let mut sh = super::from_ir::shader_of(&me.module, p.as_ref().map(|p| &p.module), &fp16, arena).map_err(refusal)?;
+    let mut sh = super::from_ir::shader_of(&me, p.as_ref(), &fp16, arena).map_err(refusal)?;
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh).map_err(refusal)?;
     super::remove_dead_variables::remove_dead_variables(&mut sh, super::mode::FUNCTION_TEMP | super::mode::SHADER_TEMP)
         .map_err(refusal)?;
     Ok(sh)
+}
+
+/// The glBindAttribLocation calls of a reference's draw: its `.bind` file
+/// (`NAME LOC` lines, `#` comments; tools/mali/nir_refs.py `bindings`,
+/// passed to gl_ref.py as `--attrib-bindings`), none without one. Without
+/// calls gl_ref.py binds the locations the product gives the program
+/// (declaration order, a matrix one location per column), which are the
+/// front end's own.
+fn bindings_of(name: &str) -> Vec<(String, u8)> {
+    let path = format!("{}/tools/mali/testdata/{name}.bind", env!("CARGO_MANIFEST_DIR"));
+    let Ok(text) = std::fs::read_to_string(&path) else { return Vec::new() };
+    text.lines()
+        .filter_map(|l| {
+            let mut w = l.split('#').next().unwrap_or("").split_whitespace();
+            let n = w.next()?;
+            let loc = w.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("{path}: {l}"));
+            Some((n.to_string(), loc))
+        })
+        .collect()
+}
+
+/// A vertex module at the attribute locations of the program's
+/// glBindAttribLocation calls, as the product links it: the bindings alias
+/// (every `.bind` file binds two names to one location), so
+/// src/gl/program.rs `link_attrib_layout` has the back end compile the
+/// shader again with the link's map (`mali::compile_vs_mapped_blocks`,
+/// which moves the module with `powervr::abi::with_attrib_map`). The map is
+/// the one `attrib_layout` builds when every declared attribute is bound,
+/// as each `.bind` file binds them (tests/mali_deqp_misc3.rs `attrib_map`).
+/// No bindings: the module as it is. `Err`: an attribute the bindings do
+/// not name, which `attrib_layout` would place by its free-run rule, or one
+/// no load reads, which it leaves without a location (ES 2.0 2.10.4: not
+/// active); neither is modelled here.
+fn at_bindings<'a>(
+    arena: &'a Arena<'a>,
+    l: crate::shaderc::online::lower::Lowered<'a>,
+    binds: &[(String, u8)],
+) -> Result<ir::Module<'a>, String> {
+    use crate::shaderc::online::powervr::abi::{attribs_read, matrix_columns, with_attrib_map};
+    use crate::shaderc::{ShcAttribBinding, ShcAttribMap};
+    if binds.is_empty() {
+        return Ok(l.module);
+    }
+    let attribs = l.reflection.attribs;
+    let read = attribs_read(&l.module).map_err(|e| format!("the bindings: {e:?}"))?;
+    let mut map = ShcAttribMap::ZERO;
+    if attribs.len() > map.b.len() {
+        return Err("the reference: more attributes than an attribute map holds".to_string());
+    }
+    for (d, r) in map.b.iter_mut().zip(attribs) {
+        let Some(&(_, location)) = binds.iter().rfind(|b| b.0 == r.name) else {
+            return Err(format!("the reference: a .bind file that does not bind attribute {}", r.name));
+        };
+        let columns = matrix_columns(r.gl_type).unwrap_or(1);
+        if !(0..columns).any(|c| read & 1u32.checked_shl(u32::from(r.location) + u32::from(c)).unwrap_or(0) != 0) {
+            return Err(format!("the reference: a bound attribute no load reads ({})", r.name));
+        }
+        let mut name = [0 as core::ffi::c_char; 32];
+        for (c, b) in name.iter_mut().zip(r.name.bytes()) {
+            *c = b as core::ffi::c_char;
+        }
+        *d = ShcAttribBinding { name, location, columns, gl_type: r.gl_type, active: 1 };
+    }
+    map.count = attribs.len() as u8;
+    let module = arena.alloc_copy(core::slice::from_ref(&l.module)).map_err(|_| "out of scratch".to_string())?;
+    with_attrib_map(arena, &module[0], attribs, &map).map(|(m, _)| *m).map_err(|e| format!("the bindings: {e:?}"))
 }
 
 /// The varying precisions a translated shader declares, as [`io_precisions`]
@@ -1681,6 +1754,8 @@ struct PairInputs<'p> {
     json: &'p str,
     fp16: [Vec<String>; 2],
     places: Result<Vec<Place>, String>,
+    /// The draw's glBindAttribLocation calls ([`bindings_of`]).
+    binds: Vec<(String, u8)>,
     /// Mesa's `ssa` prints of both stages at the temporary places
     /// ([`pair_link`]), for a vertex shader whose fragment shader does not
     /// translate.
@@ -1704,8 +1779,8 @@ fn end_to_end(
 ) -> Result<Result<Option<super::select_tests::Program>, Option<super::select_tests::FsProgram>>, Verdict> {
     let arena = Arena::new(buf);
     let (vi, fi) = (0, 1);
-    let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.fp16[vi]);
-    let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.fp16[fi]);
+    let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.fp16[vi], &p.binds);
+    let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.fp16[fi], &p.binds);
     let vs_prec = vsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_OUT));
     let fs_prec: Option<Vec<(u8, u8)>> =
         fsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_IN).iter().map(|x| (x.0, x.2)).collect());
@@ -1746,9 +1821,9 @@ fn end_to_end(
         pipeline::vertex(vsh, fs, variant.expect("a variant"), &opts, None)
             .map_err(|e| Verdict::Refused(refusal(e)))?;
         compare(vsh)?;
-        let m = super::super::lower_source(stage, src.as_bytes(), &[], &arena)
-            .map_err(|e| Verdict::Refused(format!("{e:?}")))?
-            .module;
+        let l = super::super::lower_source(stage, src.as_bytes(), &[], &arena)
+            .map_err(|e| Verdict::Refused(format!("{e:?}")))?;
+        let m = at_bindings(&arena, l, &p.binds).map_err(Verdict::Refused)?;
         let prog = super::select_tests::variant_of(&m, vsh, layout, &arena).map_err(Verdict::Refused)?;
         Ok(Ok(Some(prog)))
     } else {
@@ -1795,32 +1870,6 @@ fn from_select(v: super::select_tests::Verdict) -> Verdict {
     }
 }
 
-/// Whether each attribute Mesa's `ssa` print declares is at the location
-/// the front end gives it (declaration order, a matrix over one location
-/// per column). The references bind every attribute before the link
-/// (tools/mali/gl_ref.py `--attrib-bindings`): in that order, a matrix
-/// over its columns (`--mat-columns`) or over one location (without it,
-/// GLSL ES 1.00 lets attributes alias), whichever draw gave the board's
-/// words (tools/mali/nir_refs.py). The location of an attribute is the
-/// program's binding, which the translation of the stage alone does not
-/// know.
-fn attributes_at_front_end_locations(vs: &str, raw: &str, buf: &mut [u8]) -> bool {
-    let arena = Arena::new(buf);
-    {
-        let Ok(l) = codegen::lower_source_nir(SHC_STAGE_VERTEX, vs.as_bytes(), &[], &arena) else { return true };
-        l.module.inputs.iter().filter(|d| d.kind == ir::IoKind::Attribute).all(|d| {
-            let Some(line) = decl_line(raw, "shader_in", d.name) else { return true };
-            let Some(at) = line.find("(VERT_ATTRIB_GENERIC") else { return true };
-            let n: String =
-                line[at + "(VERT_ATTRIB_GENERIC".len()..].chars().take_while(|c| c.is_ascii_digit()).collect();
-            /* a matrix's columns are declarations of their own, the first
-             * at the matrix's location */
-            let first = l.module.inputs.iter().filter(|e| e.name == d.name).map(|e| e.location).min();
-            n.parse::<u8>().ok() == first
-        })
-    }
-}
-
 /// One stage of one pair through the three checkpoints.
 fn stage_checkpoints(
     p: &PairInputs,
@@ -1835,15 +1884,9 @@ fn stage_checkpoints(
     let ssa_raw = texts(ssa_file);
     let ssa = if ssa_raw.is_empty() {
         Verdict::Refused("the reference: no ssa print".into())
-    } else if stage == SHC_STAGE_VERTEX && !attributes_at_front_end_locations(src, &ssa_raw, buf) {
-        Verdict::Refused(
-            "the reference: attribute locations other than the front end's (the draw's glBindAttribLocation, one \
-             location for each attribute; the tests do not model the program's bindings)"
-                .into(),
-        )
     } else {
         let arena = Arena::new(buf);
-        match translated_at_ssa(&arena, stage, src, other, fp16) {
+        match translated_at_ssa(&arena, stage, src, other, fp16, &p.binds) {
             Err(r) => Verdict::Refused(r),
             Ok(mut sh) => {
                 let got = normalise(&parse::printed(&mut sh));
@@ -1954,6 +1997,57 @@ impl Tally {
     }
 }
 
+/// Every reference of a directory of Mesa's texts (`nir_refs.sh --texts`,
+/// when `SNIR_XLATE_TEXTS` names it) is drawn at the attribute locations
+/// the product links its program at: each attribute Mesa's vertex `ssa`
+/// print declares at `VERT_ATTRIB_GENERIC<n>` is at our front end's
+/// location for it, the draw's glBindAttribLocation calls applied
+/// ([`at_bindings`]). gl_ref.py binds those locations itself (#25295: a
+/// draw that gave a matrix one location aliased the next attribute with
+/// the matrix's second column, a program the product never links for
+/// those calls). Fails with the list of the pairs that are not.
+#[test]
+fn the_references_have_the_products_attribute_locations() {
+    let Ok(dir) = std::env::var("SNIR_XLATE_TEXTS") else { return };
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the texts directory")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    let mut buf = std::vec![0u8; 32 << 20];
+    let mut other = Vec::new();
+    let mut checked = 0u32;
+    for n in &names {
+        let Ok(vs) = std::fs::read_to_string(format!("{src}/{n}.vert")) else { continue };
+        let raw = std::fs::read_to_string(format!("{dir}/{n}/vs.ssa.raw")).unwrap_or_default();
+        let arena = Arena::new(&mut buf);
+        let _k = store::test_keep();
+        let Ok(l) = codegen::lower_source_nir(SHC_STAGE_VERTEX, vs.as_bytes(), &[], &arena) else { continue };
+        let m = match at_bindings(&arena, l, &bindings_of(n)) {
+            Ok(m) => m,
+            Err(e) => {
+                other.push(format!("{n}: {e}"));
+                continue;
+            }
+        };
+        for d in m.inputs.iter().filter(|d| d.kind == ir::IoKind::Attribute) {
+            let Some(line) = decl_line(&raw, "shader_in", d.name) else { continue };
+            let Some(at) = line.split(" (VERT_ATTRIB_GENERIC").nth(1) else { continue };
+            let mesa = at[..at.find(|c: char| !c.is_ascii_digit()).unwrap_or(at.len())].parse::<u8>().ok();
+            /* a matrix's columns are declarations of their own, the first
+             * at the matrix's location */
+            let ours = m.inputs.iter().filter(|e| e.name == d.name).map(|e| e.location).min();
+            checked += 1;
+            if mesa != ours {
+                other.push(format!("{n}: {} at {mesa:?} in Mesa's print, {ours:?} ours", d.name));
+            }
+        }
+    }
+    std::println!("attribute locations: {checked} checked, {} other", other.len());
+    assert!(other.is_empty(), "references drawn at other attribute locations:\n{}", other.join("\n"));
+}
+
 /// The translation over all pairs of a directory of Mesa's texts
 /// (`nir_refs.sh --texts`, as [`the_pipeline_on_mesa_texts`]), when
 /// `SNIR_XLATE_TEXTS` names it: for each stage, the note's early number
@@ -1994,6 +2088,7 @@ fn the_translation_on_mesa_texts() {
                 super::from_ir_tests::fp16_names(SHC_STAGE_FRAGMENT, &fs),
             ],
             places: link_places(&vs, &fs).map(|(named, _, _)| named.iter().map(|x| x.1).collect()),
+            binds: bindings_of(n),
             mesa: pair_link(
                 &vs,
                 &fs,

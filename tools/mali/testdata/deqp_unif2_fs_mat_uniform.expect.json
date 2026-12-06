@@ -199,28 +199,28 @@
    "frequency": "Vertex"
   },
   {
-   "format": "R32F RGB1",
+   "format": "RGBA32F RGBA",
    "buffer": 2,
    "offset": 0,
-   "stride": 0,
+   "stride": 16,
    "frequency": "Vertex"
   }
  ],
  "attribute_buffers": [
   {
-   "size": 1048560,
+   "size": 1048576,
    "stride": 0,
    "address_offset": 0
   },
   {
-   "size": 1048464,
+   "size": 1048480,
    "stride": 0,
    "address_offset": 96
   },
   {
-   "size": 1048576,
+   "size": 1048384,
    "stride": 0,
-   "address_offset": -16
+   "address_offset": 192
   }
  ]
 }

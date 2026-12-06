@@ -42,9 +42,6 @@ OPTION_SETS = [
     [],
     ["--prim", "points", "--uniform-values"],
     ["--prim", "points"],
-    # added for the references drawn with matN attributes (fclane mat_*)
-    ["--uniform-values", "--mat-columns"],
-    ["--mat-columns"],
     # struct-member samplers (intvalvs tex_*): gl_ref.py --struct-samplers
     ["--uniform-values", "--struct-samplers"],
     ["--struct-samplers"],
