@@ -72,8 +72,6 @@
 //!   declaration's mark (an assignment): GLSL folds a `const`'s where it
 //!   is read, and the IR does not say the variable is no `const`. A
 //!   global's initializer is marked (statements.rs).
-//! - A constructor whose value nothing reads (an expression statement):
-//!   GLSL discards it.
 //! - The ES 3.00 integer operations (`%`, shifts, the bitwise operators
 //!   on ints, `uint`): not built.
 
@@ -229,15 +227,6 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
                 ))
             }
             _ => {}
-        }
-    }
-    /* a constructor whose value nothing reads (an expression statement):
-     * GLSL discards it, the IR keeps its temporary's stores */
-    for (l, d) in m.locals.iter().enumerate() {
-        let of = |op: &Op| matches!(*op, Op::LoadLocal { local, .. } | Op::StoreLocal { local, .. } if local.0 as usize == l);
-        let read = m.instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if local.0 as usize == l));
-        if d.name.is_empty() && !read && m.instrs.iter().any(of) {
-            return Err(shape("a constructor whose value nothing reads (an expression statement GLSL discards)"));
         }
     }
     Ok(())

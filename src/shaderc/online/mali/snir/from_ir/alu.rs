@@ -32,7 +32,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             | Chain::DeferGraft { .. }
             | Chain::DeferVec(_)
             | Chain::Step
-            | Chain::Arg { .. } => return Ok(()),
+            | Chain::Arg { .. }
+            | Chain::Dead => return Ok(()),
             Chain::CtorFirst(l) => {
                 self.ctor_constants(l as usize)?;
                 if matches!(self.m.def(v), Some(Op::StoreLocal { src, .. }) if int_bool::is_konst(self.m, src.val)) {
@@ -149,6 +150,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 self.first[i] = self.made_since(mark);
             }
+            /* the initializer of a local nothing reads (statements.rs) */
+            Op::StoreLocal { .. } if self.chain[i] == Chain::InitTmp => self.init_tmp(v)?,
             Op::StoreLocal { local, index: None, src, write_mask } => {
                 let var = self.local_var(local.0 as usize)?;
                 let comps = self.b.sh.var(var).ty.vec;

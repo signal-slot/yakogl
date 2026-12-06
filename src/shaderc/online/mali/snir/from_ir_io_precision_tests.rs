@@ -153,14 +153,6 @@ fn a_compare_of_a_mediump_attribute_is_refused() {
     assert!(refusal(vs).starts_with("a compare or bool() of a mediump or lowp input"));
 }
 
-/// The left side of a comma makes no GLSL IR (pair `vsattr_comma`).
-#[test]
-fn a_value_nothing_reads_is_refused() {
-    let vs = "attribute highp vec4 p; attribute highp vec4 a; attribute highp vec4 b; varying mediump vec4 v;
-              void main() { gl_Position = p; v = b * (a.x, 2.0); }";
-    assert!(refusal(vs).starts_with("a value nothing reads"));
-}
-
 /// `mat2 * vec2` is a vec2 product (do_mul_mat_vec), also where the
 /// front end fills four lanes of it (pair
 /// `deqp_fcr4_vdup_mat2_vec2_uni_hp`, Mesa's `32x2 %14 = fmul %10, %13.xx`).

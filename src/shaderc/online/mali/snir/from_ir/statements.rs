@@ -62,6 +62,152 @@ pub(super) fn global_initializers<'a>(m: &Module<'_>, arena: &Arena<'a>) -> Resu
     Ok(out.into_slice())
 }
 
+/// What GLSL drops, marked [`Chain::Dead`] (never made), with `uses`
+/// counting only what remains: a value nothing reads, and the values only
+/// it reads. ast_to_hir makes no instruction of an expression whose value
+/// is not used and that has no effect (the left operands of a comma,
+/// ast_to_hir.cpp:2206-2242; an expression statement, :2357-2358): only
+/// its assignments and calls are instructions, and do_dead_code
+/// (opt_dead_code.cpp, in `do_common_optimization`) removes the
+/// assignments to a variable nothing reads, as a constructor's or a call's
+/// temporary. So a compiler temporary nothing else reads is dropped with
+/// its stores. A constant is made where it is read ([`Tx::value`]): one
+/// nothing reads makes nothing already. A local of the source nothing
+/// reads then loses its assignments, and its initializer's leaves an
+/// `assignment_tmp` ([`Tx::init_tmp`]).
+pub(super) fn dropped(
+    m: &Module<'_>,
+    uses: &mut [u16],
+    chain: &mut [Chain],
+    arena: &Arena<'_>,
+) -> Result<(), PassError> {
+    let n = m.instrs.len().min(uses.len()).min(chain.len());
+    let oom = |_| PassError::Mali(MaliError::OutOfScratch);
+    let cond = arena.alloc_filled(n, false).map_err(oom)?;
+    for x in m.nodes {
+        if let Node::If { cond: c, .. } = x {
+            if let Some(f) = cond.get_mut(c.val.0 as usize) {
+                *f = true;
+            }
+        }
+    }
+    /* each local's reads that remain */
+    let reads = arena.alloc_filled(m.locals.len(), 0u32).map_err(oom)?;
+    for op in &m.instrs[..n] {
+        if let Op::LoadLocal { local, .. } = *op {
+            if let Some(r) = reads.get_mut(local.0 as usize) {
+                *r += 1;
+            }
+        }
+    }
+    /* readers come after their operands but where GLSL's passes moved
+     * one: again until nothing changes. An r-value is no instruction:
+     * its reads never were */
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in (0..n).rev() {
+            let op = m.instrs[i];
+            let value = !matches!(
+                op,
+                Op::StoreOutput { .. }
+                    | Op::StoreLocal { .. }
+                    | Op::Discard
+                    | Op::ConstF32(_)
+                    | Op::ConstI32(_)
+                    | Op::ConstBool(_)
+            );
+            if chain[i] == Chain::Dead || !value || uses[i] != 0 || cond[i] {
+                continue;
+            }
+            chain[i] = Chain::Dead;
+            op.for_each_src(|s| {
+                if let Some(u) = uses.get_mut(s.val.0 as usize) {
+                    *u = u.saturating_sub(1);
+                }
+            });
+            if let Op::LoadLocal { local, .. } = op {
+                if let Some(r) = reads.get_mut(local.0 as usize) {
+                    *r = r.saturating_sub(1);
+                }
+            }
+            changed = true;
+        }
+    }
+    /* a variable nothing reads now, a compiler temporary or a local of
+     * the source: GLSL's dead code removes its assignments and its
+     * declaration; it counts the references once, before it removes any,
+     * so what those assignments read stays (opt_dead_code.cpp:46-120). A
+     * declaration's initializer is `assignment_tmp = e; x =
+     * assignment_tmp;` (ast_to_hir.cpp:1083-1092): the first stays
+     * ([`Chain::InitTmp`]). A global's instructions are not in a
+     * function: kept. */
+    for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
+        /* a matrix's column is no variable of its own (locals.rs) */
+        if reads.get(l) != Some(&0)
+            || super::locals::shadowed_output(m, l).is_some()
+            || super::locals::matrix_local(m, l).is_some()
+        {
+            continue;
+        }
+        for i in 0..n {
+            let Op::StoreLocal { local, index, src, .. } = m.instrs[i] else { continue };
+            if local.0 as usize != l {
+                continue;
+            }
+            if index.is_some() {
+                return Err(shape("a local of several slots nothing reads (GLSL's dead code removes it)"));
+            }
+            if !d.name.is_empty() && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. })) {
+                chain[i] = Chain::InitTmp;
+                continue;
+            }
+            if !rvalue(m, src.val, 0) {
+                return Err(shape(
+                    "an assignment to a variable nothing reads, of a call (GLSL keeps its instructions)",
+                ));
+            }
+            chain[i] = Chain::Dead;
+            drop_tree(m, uses, chain, &cond[..], src.val);
+        }
+    }
+    Ok(())
+}
+
+/// The value `v` is a GLSL r-value of no instruction of its own: no call
+/// (an `ir_call`, a built-in's too). A constructor's temporary it reads
+/// is a variable of its own, which stays.
+fn rvalue(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+    if depth > 64 || matches!(m.origin_of(v), Some(Origin::Builtin { .. } | Origin::Step)) {
+        return false;
+    }
+    match m.def(v) {
+        Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) | Op::LoadInput { .. } | Op::LoadUniform { .. }) => {
+            true
+        }
+        Some(Op::LoadLocal { .. }) => true,
+        Some(&Op::Alu(a, s)) => s[..a.arity()].iter().all(|x| rvalue(m, x.val, depth + 1)),
+        _ => false,
+    }
+}
+
+/// The right-hand side `v` of an assignment GLSL removes: each value only
+/// it reads is [`Chain::Dead`] too.
+fn drop_tree(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain], cond: &[bool], v: ValueId) {
+    let i = v.0 as usize;
+    let Some(u) = uses.get_mut(i) else { return };
+    *u = u.saturating_sub(1);
+    if *u != 0 || cond.get(i) == Some(&true) || chain.get(i) == Some(&Chain::Dead) || int_bool::is_konst(m, v) {
+        return;
+    }
+    chain[i] = Chain::Dead;
+    if let Some(&Op::Alu(a, s)) = m.def(v) {
+        for x in &s[..a.arity()] {
+            drop_tree(m, uses, chain, cond, x.val);
+        }
+    }
+}
+
 /// A value read through a swizzle of a swizzle (`Splat::Chain`) is
 /// refused by name: GLSL's two `ir_swizzle`s are two `mov`s
 /// (glsl_to_nir.cpp:2623-2628), which the IR composes into one. A value
@@ -183,6 +329,38 @@ pub(super) fn half_const(m: &Module<'_>, l: LocalId) -> bool {
     })
 }
 
+/// The value `v` reads a float variable declared mediump or lowp: an
+/// input, an output (the front end reads it through a local of its name),
+/// a uniform or a local.
+fn mediump_var(m: &Module<'_>, v: ValueId) -> bool {
+    let word = match m.def(v) {
+        Some(&Op::LoadInput { slot, .. }) => m
+            .inputs
+            .iter()
+            .find(|d| d.slot() == slot)
+            .filter(|d| vars::float_type(d.gl_type).is_some())
+            .map(|d| d.precision),
+        Some(&Op::LoadUniform { dword_off, .. }) => vars::uniform_at(m, dword_off)
+            .filter(|&(u, _)| vars::float_type(m.uniforms[u].gl_type).is_some())
+            .and_then(|(u, _)| m.uniform_word_of(u)),
+        Some(&Op::LoadLocal { local, index: None, .. }) => match super::locals::shadowed_output(m, local.0 as usize) {
+            Some(slot) => m
+                .outputs
+                .iter()
+                .find(|d| d.slot() == slot)
+                .filter(|d| vars::float_type(d.gl_type).is_some())
+                .map(|d| d.precision),
+            None => m
+                .locals
+                .get(local.0 as usize)
+                .filter(|d| d.ty.scalar == ScalarType::F32 && !d.name.is_empty())
+                .and_then(|_| m.local_word_of(local)),
+        },
+        _ => None,
+    };
+    matches!(word, Some(GlslPrecision::Medium | GlslPrecision::Low))
+}
+
 /// The value `v` reads a float variable declared mediump or lowp that is
 /// stored at 32 bits (an input, or a local `lower_precision` keeps).
 fn medium_read(m: &Module<'_>, v: ValueId) -> bool {
@@ -206,6 +384,43 @@ fn medium_read(m: &Module<'_>, v: ValueId) -> bool {
 }
 
 impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The initializer's store `v` of a local nothing reads: GLSL removes
+    /// the local and `x = assignment_tmp`, and `assignment_tmp = e`
+    /// remains (ast_to_hir.cpp:1083-1092, opt_dead_code.cpp:46-120). The
+    /// temporary's type is the right-hand side's, its precision as
+    /// `find_lowerable_rvalues_visitor::visit_leave(ir_assignment)` gives a
+    /// compiler temporary (lower_precision.cpp:593-606): none for a
+    /// constant, mediump (and 16 bits, the store converting) for a lowered
+    /// tree or a read of a mediump variable (`find_lowerable_rvalues`
+    /// takes a lone dereference too, :349-371), else highp.
+    pub(super) fn init_tmp(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let Some(&Op::StoreLocal { local, src, .. }) = m.def(v) else {
+            return Err(shape("a local's initializer that is no store"));
+        };
+        let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
+        let base = int_bool::local_base(d.ty.scalar);
+        let (base, precision) = if int_bool::is_konst(m, src.val) {
+            (base, 0)
+        } else if base == BaseType::Float && (m.prec_of(src.val) == Prec::Medium || mediump_var(m, src.val)) {
+            (BaseType::Float16, GlslPrecision::Medium as u8)
+        } else {
+            (base, GlslPrecision::High as u8)
+        };
+        let comps = d.ty.comps.clamp(1, 4);
+        let tmp = self.b.sh.var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: Type::vec(base, comps),
+            precision,
+            location: -1,
+            location_frac: 0,
+            driver_location: 0,
+            interpolation: 0,
+            name: "assignment_tmp",
+        })?;
+        self.store(tmp, comps, src, (1 << comps) - 1, false)
+    }
+
     /// The global instruction of a global's initializer, the store `v`:
     /// `do_assignment` with an r-value (ast_to_hir.cpp:1083-1092), the
     /// folded constant assigned to an `assignment_tmp` of the constant's

@@ -117,7 +117,8 @@ pub(super) fn calls<'a>(
     for i in 0..m.instrs.len() {
         let Some(Origin::Builtin { id, args }) = m.origin_of(ValueId(i as u32)) else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
-        if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) {
+        /* a call nothing reads is dropped (statements.rs) */
+        if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) || chain[i] == Chain::Dead {
             continue;
         }
         let srcs = m.origin_args_of(args);
