@@ -51,8 +51,9 @@ Already out of the tree (nothing to exclude):
   they are in no tree. Likewise `build/`, `/target`, `/work/`, `.claude/`,
   `driver/src/fw/pvr_fw_blob.h` (never committed, not redistributable,
   `building.md` section 6) and the other `.gitignore` entries.
-- `docs/farm/`, `.ccfarm/`, `.ccfarm-workspace.md`, `.ccfarm-scripts/`
-  (dropped 2026-10-20) and `docs/handoff/` are not tracked.
+- `docs/farm/`, `docs/handoff/` and the farm tool's own files at the top of
+  the tree (its settings directory, workspace notes and scripts; dropped
+  2026-10-20) are not tracked.
 
 Kept, on purpose:
 
@@ -105,7 +106,7 @@ leaves the public tree. Each is a question for the owner. Counts are at
 5. **`CLAUDE.md`** (tracked). Part 1 M2 lists it as "keep it, if the owner
    agrees" (for the ref; the filter-repo option that drops it was not chosen,
    decision 1 chose a fresh history). Its text names the farm tooling
-   (`ccfarm`, `ask_farm`); `building.md` and `CONTRIBUTING.md` cite it.
+   (`ask_farm`); `building.md` and `CONTRIBUTING.md` cite it.
 6. **`fresh/yakogl`**: settled. The gitlink is no longer in the tree
    (`git ls-files -s` lists no mode 160000 entry); `a59c5c87` removed it.
    The number stays so that the Rehearsal's reference to it holds.
@@ -144,13 +145,14 @@ leaves the public tree. Each is a question for the owner. Counts are at
     `SECURITY.md` says nothing of the private history. What does the
     `[0.1.0]` section say and date, what is the tag's name, and when is it
     made, and do `ROADMAP.md` and `SECURITY.md` mention the private history?
-13. **Lab tooling names.** `git grep -il -e <VM-lab tool> -e ccfarm -e ask_farm`
-    outside `third_party/` finds 56 files (4 name the VM-lab tool, 53 `ccfarm` or
-    `ask_farm`): 22 in `docs/notes/`, 7 in `tools/cts/`, 5 each in
-    `docs/release/` and `docs/es3/`, the rest elsewhere. `CLAUDE.md`
-    (item 5) is one of them. Is the VM-lab tool (name withheld; the owner knows it) public? If it is,
-    the names stay, with an allow rule for the scan; if not, the text is
-    reworded.
+13. **Lab tooling names.** `git grep -il -e <VM-lab tool> -e <the farm
+    tool's old name> -e ask_farm` outside `third_party/` finds 56 files (4
+    name the VM-lab tool, 53 the farm tool's old name or `ask_farm`): 22 in
+    `docs/notes/`, 7 in `tools/cts/`, 5 each in `docs/release/` and
+    `docs/es3/`, the rest elsewhere. `CLAUDE.md` (item 5) is one of them.
+    Is the VM-lab tool (name withheld; the owner knows it) public? If it
+    is, the names stay, with an allow rule for the scan; if not, the text
+    is reworded. The farm tool's old name left the tree in #25361.
 
 For each: keep, or exclude (the path then goes into
 `tools/release/snapshot-exclude` with the decision cited), or keep and

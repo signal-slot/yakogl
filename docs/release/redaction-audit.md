@@ -285,7 +285,7 @@ Not counted as findings, as in part 2 T4: the product default host names
 fixtures and one display dump), `armadillo.local` (the vendor's mDNS
 default, `docs/notes/x2-direct-boot.md:218`), `git@github.com` (the
 project's own clone URL), the gate's runner label `yakogl-gate`, and
-`ccfarm` (the name of the farm tool).
+the farm tool's name of that time.
 
 Left, not a redaction class (no user name, address or host name), but a
 lab layout that a public reader cannot use:
@@ -317,7 +317,7 @@ repository nor `main` alone.
 - **`main` alone:** it carries a tailnet address of the Pi 4 serial bridge
   and the Pi 4's lab login (H2, H3), both still in the tree. It also carries
   a farm node's tailnet address in an old file (H4), home paths, and 47
-  versions of a ccfarm workspace file (M1, M2).
+  versions of a farm workspace file (M1, M2).
 - **The tree at `5f8fff01`** needs edits before publication: H2, H3, M1,
   M3 and M4.
 
@@ -365,7 +365,7 @@ owner may accept it.
 
 | Where | Detail | Action |
 |---|---|---|
-| commit `2584915e` (2026-10-08, ccfarm worker, "AM62P board session: per-case dEQP-GLES3 failure list … (turn 2)"), path `rgx.fw.36.53.104.796` at the repository root, blob `c9561b04`, 229376 bytes | The blob is a 32-bit ELF for machine 0xF3 (RISC-V), the BXS-4-64 firmware processor. Its name is the DDK's `RGX_FW_FILENAME "rgx.fw"` plus the BVNC. It is the Imagination firmware that the project rule says is never committed, and it is not covered by `LicenseRef-Imagination-DDK-MIT` | **History rewrite / ref removal.** Only one ref holds it: `origin/ccfarm/01a11ab1-df5e-7058-9bec-0b619ff3a607`. It is not on `main` or `ccfarm/integration`. Delete that branch on GitHub. Before any visibility change, also ask GitHub Support to purge the cached objects, or publish in a new repository (recommended). Check that no pull request references `2584915e` |
+| commit `2584915e` (2026-10-08, farm worker, "AM62P board session: per-case dEQP-GLES3 failure list … (turn 2)"), path `rgx.fw.36.53.104.796` at the repository root, blob `c9561b04`, 229376 bytes | The blob is a 32-bit ELF for machine 0xF3 (RISC-V), the BXS-4-64 firmware processor. Its name is the DDK's `RGX_FW_FILENAME "rgx.fw"` plus the BVNC. It is the Imagination firmware that the project rule says is never committed, and it is not covered by `LicenseRef-Imagination-DDK-MIT` | **History rewrite / ref removal.** Only one ref holds it: `origin/ccfarm/01a11ab1-df5e-7058-9bec-0b619ff3a607`. It is not on `main` or `ccfarm/integration`. Delete that branch on GitHub. Before any visibility change, also ask GitHub Support to purge the cached objects, or publish in a new repository (recommended). Check that no pull request references `2584915e` |
 
 `driver/src/fw/pvr_fw_blob.h` was **never committed** in any ref: there is
 no path matching `*pvr_fw_blob*` and no `driver/src/fw/` directory in any
@@ -416,14 +416,14 @@ commit. No hex array over 2000 bytes exists outside
 | history: 226 blob versions in all refs (`tools/cts/RESULTS.md`, `.ccfarm-workspace.md`, `.ccfarm-scripts/*.py`, board-session docs, `docs/farm/…`, `tools/hostharness/glmark2/FINDINGS-*.md` and others). Also commit message `0f1bad11` (main) | same | **History rewrite** (`--replace-text`), or a fresh history |
 | history, other refs only: `docs/farm/investigations/n***[3]-health-and-quota.md` (commits `f9e0264b` … `b1fdae97`, one remote branch `origin/ccfarm/01a11bcb-5310-…`) | `/home/s***[4]` (a second person's login) and a worker host name | **Delete the ref** |
 
-### M2. Committed ccfarm worker files (class: home path, host name)
+### M2. Committed farm worker files (class: home path, host name)
 
 | Where | Detail | Action |
 |---|---|---|
-| history on main: `.ccfarm-workspace.md`, 47 commits (`1e0087f5` … `5abb436d`), 79 blob versions in all refs | ccfarm's workspace notes: `/home/t***[6]` paths, the node name `n***[3]`, the origin URL | **History rewrite:** `--path .ccfarm-workspace.md --invert-paths`, or a fresh history |
+| history on main: `.ccfarm-workspace.md`, 47 commits (`1e0087f5` … `5abb436d`), 79 blob versions in all refs | the farm's workspace notes: `/home/t***[6]` paths, the node name `n***[3]`, the origin URL | **History rewrite:** `--path .ccfarm-workspace.md --invert-paths`, or a fresh history |
 | history, other refs only: `.ccfarm-scripts/{extract2,extract_all,fetch2,fetch_all,fix_zephyr_git,rowD,setup_ws,stage1}.py` | `/home/t***[6]` paths | delete the refs or rewrite |
 | history, other refs only: `CLAUDE.md` (`2f1ddf47`) | agent instructions; no address, path or credential found in it | delete the ref, or keep it if the owner agrees |
-| tree: `.ccfarm/project.toml` (worker names at :170,:179; it also documents the board-address rule), history `.ccfarm/CYCLE.md` | farm configuration, no address | Dropped from the tree on 2026-10-20 (the settings live in ccfarm); history as below |
+| tree: `.ccfarm/project.toml` (worker names at :170,:179; it also documents the board-address rule), history `.ccfarm/CYCLE.md` | farm configuration, no address | Dropped from the tree on 2026-10-20 (the settings live in the farm tool); history as below |
 
 ### M3. Module serial in a board host name (class: host name)
 
@@ -557,7 +557,7 @@ refs of the clone (part 1 covers those and the binary blobs). Worker names were 
 | tailnet IPv4 + bridge host/port | still in `pi4-common-int.md` after the merge (part 1 H2) | 1 commit | fix tree doc, history owner decision |
 | lab names (lease id, bridge host, ports, SoM host names) | 21 files | n/a | owner decision |
 | worker host names (4 nodes) | 12 files, 86 lines (T5); 4 doc files cleaned by this item | 38 / 34 / 6 commits (H table) | owner decision |
-| committed ccfarm worker files | none (`.ccfarm/project.toml` dropped 2026-10-20) | `.ccfarm-workspace.md`, `.ccfarm-scripts/*` | owner decision |
+| committed farm worker files | none (`.ccfarm/project.toml` dropped 2026-10-20) | `.ccfarm-workspace.md`, `.ccfarm-scripts/*` | owner decision |
 
 ## Tree findings
 
@@ -611,7 +611,7 @@ Proposed fix for the whole class: replace with `$BOARD_HOST`, `$BOARD_UART`,
 `-<serial>`). `tools/cts/RESULTS.md` and `tools/cts/log/**` are another
 item's files, so no edit was made here.
 
-### T5 Worker host names (ccfarm nodes) still in the tree
+### T5 Worker host names (farm nodes) still in the tree
 
 Four worker nodes appear: `l***[6]` (also `L***[11]`, its local-model twin),
 `s***[8]`, `h***[4]`, `n***[3]` (the owner's checkout machine), and one
@@ -685,12 +685,12 @@ and `git log --all -- <path>` is empty.
 
 Nothing was rewritten. A rewrite changes every commit id since the first
 touched commit (the repository has 1257 reachable commits and many branch and
-ccfarm references to them), so it needs the owner. Options, cheapest first:
+farm references to them), so it needs the owner. Options, cheapest first:
 
 1. **Do not rewrite; publish a squashed tree.** Publish `HEAD`'s tree as a
    single initial commit (or a fresh history from the release point) and keep
    the current repository private. Removes every history finding at once.
-   Recommended: the history contains 43 versions of ccfarm snapshot files
+   Recommended: the history contains 43 versions of farm snapshot files
    and many lab-specific session logs that have no value publicly.
 2. **Rewrite with `git filter-repo`** (not run here):
    - drop paths `.ccfarm-workspace.md`, `.ccfarm-scripts/`;
