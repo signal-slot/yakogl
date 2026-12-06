@@ -957,7 +957,9 @@ pub enum Origin {
     /// either operand. GLSL makes it an `if` that stores the chosen operand
     /// in `conditional_tmp` (Mesa 26.2.1 ast_to_hir.cpp:1985-2010), each
     /// operand evaluated in its branch; the IR evaluates both and selects.
-    Select,
+    /// `lanes` is its type's width, which `comps` and `lanes` of the
+    /// value do not record.
+    Select { lanes: u8 },
     /// This store is of a `for` loop's step or a `do`-`while` loop's test
     /// (`++i < n`), or of the copy of either the front end makes before a
     /// `continue`. GLSL keeps both in the loop's continue instructions
@@ -1106,6 +1108,12 @@ pub struct Module<'a> {
     /// keeps the `return` until `nir_lower_returns`, which makes its own
     /// flag. Only the Mali shader NIR reads it, to refuse such a stage.
     pub returns_early: bool,
+    /// The body reads a built-in constant (`gl_MaxTextureImageUnits`),
+    /// which the IR has as the front end's integer. Mesa reads a `const`
+    /// variable of its own driver's limit (builtin_variables.cpp
+    /// `add_const`). Only the Mali shader NIR reads it, to refuse such a
+    /// stage.
+    pub reads_builtin_constant: bool,
     /// The [`Prec`] of each instruction, by the same `ValueId` as
     /// [`Module::comps`]; for a `StoreOutput`, the output's declared
     /// precision. Read it through [`Module::prec_of`].
@@ -1190,6 +1198,7 @@ impl<'a> Module<'a> {
             uses_front_facing: false,
             inlined_calls: false,
             returns_early: false,
+            reads_builtin_constant: false,
             prec: &[],
             local_prec: &[],
             origin: &[],

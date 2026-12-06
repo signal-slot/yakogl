@@ -1020,6 +1020,7 @@ fn lower_ordered<'a>(
         inlined_calls: false,
         global_locals: 0,
         returns_early: false,
+        reads_builtin_constant: false,
         uses_discard: false,
         uses_front_facing: false,
         loop_steps: AVec::new(),
@@ -1096,6 +1097,7 @@ fn lower_ordered<'a>(
         inlined_calls: l.inlined_calls,
         global_locals: l.global_locals,
         returns_early: l.returns_early,
+        reads_builtin_constant: l.reads_builtin_constant,
     })
 }
 
@@ -1219,6 +1221,8 @@ struct Lower<'x, 'a> {
     global_locals: u16,
     /// `main` returns before its end ([`ir::Module::returns_early`]).
     returns_early: bool,
+    /// A built-in constant was read ([`ir::Module::reads_builtin_constant`]).
+    reads_builtin_constant: bool,
     uses_discard: bool,
     /// The fragment shader reads `gl_FrontFacing`, which the back end has to
     /// arrange for rather than infer from the instructions.
@@ -3501,6 +3505,7 @@ impl<'a> Lower<'_, 'a> {
             /* A section 7.4 built-in constant: the integer itself. */
             Expr::Ident(name) if reflect::builtin_constant(name, self.ast.es3).is_some() => {
                 let v = reflect::builtin_constant(name, self.ast.es3).unwrap_or(0);
+                self.reads_builtin_constant = true;
                 self.int_const([v as i32; 4], out)
             }
             Expr::Ident(name) => {
@@ -3696,11 +3701,12 @@ impl<'a> Lower<'_, 'a> {
                 }
                 let a = self.operand_at(t, w, out)?;
                 let b = self.operand_at(f, w, out)?;
-                /* its width to `lanes` alone, for the Mali shader NIR's
-                 * temporary of it (`comps` stays what the back ends read) */
-                let v = self.alu_l(ir::AluOp::Bcsel, [c, a, b], w, out)?;
+                let v = self.alu(ir::AluOp::Bcsel, [c, a, b], out)?;
+                /* its width in the origin table, for the Mali shader
+                 * NIR's temporary of it (the tables the back ends read do
+                 * not move) */
                 if matches!(self.instrs.as_slice().get(v.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _))) {
-                    self.set_origin(v.val, ir::Origin::Select);
+                    self.set_origin(v.val, ir::Origin::Select { lanes: w });
                 }
                 Ok(v)
             }
