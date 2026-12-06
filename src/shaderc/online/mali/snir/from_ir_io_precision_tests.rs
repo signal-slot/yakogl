@@ -138,14 +138,15 @@ fn pow_of_a_mediump_attribute_is_refused() {
 /// A compare or `bool()` of a mediump attribute is 16-bit in Mesa's print
 /// (lower_precision lowers bool expressions: `f2fmp` of the operand, pair
 /// `deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs`). As a declaration's
-/// initializer the front end records the bool Medium ("a mediump value");
+/// initializer the front end records the bool Medium (a 16-bit compare,
+/// not built);
 /// as a constructor's argument it records High, which the classifier's
 /// own guard keeps out.
 #[test]
 fn a_compare_of_a_mediump_attribute_is_refused() {
     let vs = "precision mediump float; attribute highp vec4 p; attribute vec2 a; varying highp vec4 v;
               void main() { bvec2 b = bvec2(a); gl_Position = p; v = vec4(b, b); }";
-    assert_eq!(refusal(vs), "a mediump value");
+    assert_eq!(refusal(vs), "a mediump compare or bool conversion (16-bit compares, f162b, b2f16: not built)");
     let vs =
         "precision mediump float; attribute highp vec4 p; attribute vec2 a; attribute highp vec2 h; varying vec4 v;
               void main() { bvec2 b = bvec2(h); bvec4 o = bvec4(a, b); gl_Position = p; v = vec4(o); }";

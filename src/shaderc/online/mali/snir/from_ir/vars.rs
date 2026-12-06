@@ -131,8 +131,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         for &k in order.as_slice() {
             let c = self.consts[k as usize];
             let deref = self.b.deref_var(c.var)?;
-            /* ES 2's int and float are both 32-bit, a bool 1-bit */
-            let bits = super::int_bool::bits_of(self.b.sh.var(c.var).ty.base);
+            /* ES 2's int and float are both 32-bit, a bool 1-bit, a
+             * lowered tree's float 16-bit (precision.rs) */
+            let bits = self.var_bits(c.var);
             let value = self.b.load_const(bits, &c.values[..c.n as usize])?;
             self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
         }
