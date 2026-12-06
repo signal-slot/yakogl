@@ -238,7 +238,6 @@ mod alu;
 mod assign;
 mod call;
 mod cf;
-mod global_init;
 mod glsl_ir;
 mod int_bool;
 mod io_precision;
@@ -307,7 +306,7 @@ pub fn shader_of<'r, 'a>(
     let m = folded.as_ref().unwrap_or(m);
     /* before the GLSL passes, which read the table too */
     origins(m)?;
-    glsl_const::reassociation(m, glsl_const::evaluate(m, arena)?)?;
+    glsl_const::reassociation(m, glsl_const::evaluate_grafted(m, arena)?)?;
     /* in the class every float is highp: a fragment shader is a highp one */
     let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, arena)?;
     /* passes_nir renumbers nothing and keeps each value's width (a
@@ -344,11 +343,12 @@ pub fn translate<'r, 'a>(
     count_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
     aggregates::holders(m)?;
-    statements::chains(m)?;
     statements::lone_medium_reads(m)?;
     cf::count_cond_uses(m, uses);
     statements::dropped(m, uses, chain, arena)?;
+    statements::chains(m, uses)?;
     statements::post_copies(m, chain)?;
+    statements::narrow_swizzled_stores(m)?;
     vars::aliased_attributes(m)?;
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
@@ -360,7 +360,6 @@ pub fn translate<'r, 'a>(
     int_bool::int_bool(m, uses, absorbed)?;
     cf::steps_by_one(m, uses, absorbed)?;
     named_locals(m, chain)?;
-    global_init::global_initializers(m, chain)?;
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
