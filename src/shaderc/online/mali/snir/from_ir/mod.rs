@@ -498,6 +498,11 @@ enum Chain {
     /// A constant argument's store to a constructor's temporary: stored with
     /// the other constant lanes, by [`Chain::CtorFirst`].
     CtorConst,
+    /// A store to a constructor's temporary that GLSL makes after the
+    /// statements of the constructor's later arguments ([`ctors`]): made
+    /// with the constructor's last store `last`, in order; `first`: it is
+    /// the [`Chain::CtorFirst`] of its local too.
+    CtorLater { last: u32, first: bool },
     /// A value of an assignment's right-hand side that the IR computes
     /// ahead of an earlier assignment, or of one that holds a matrix
     /// product: made at its own store (the value id of that store),
