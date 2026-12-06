@@ -366,7 +366,7 @@ pub fn translate<'r, 'a>(
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
-    let tree = cf::structure(m, k, uses, arena)?;
+    let tree = cf::structure(m, k, uses, chain, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
