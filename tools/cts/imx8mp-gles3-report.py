@@ -504,7 +504,7 @@ def main():
     if mixed:
         bullets.append('Boards: %s.' % '; '.join('`%s/`: %s' % (rel(d), X2_LONG if boards[d] == 'x2' else 'Verdin iMX8M Plus')
                                                for d in shown))
-    bullets.append('Every case that is not Pass: `docs/es3/imx8mp-gles3-notpass.tsv`.')
+    bullets.append('Every case the records name as not Pass: `tools/cts/slices.py state --board imx8mp,x2 --set gles3 --cases`.')
     bullets += ['PARTIAL, not final: %s.' % p for p in problems]
     results_txt += '\n' + '\n'.join(wrap('- ' + b, indent='  ') for b in bullets)
     print(results_txt)
@@ -547,7 +547,7 @@ def main():
     if refused:
         left.append('refused kexec jump%s, with its cause for the close: %s' % (
             '' if len(refused) == 1 else 's', ', '.join('e%d' % e for e in sorted(refused))))
-    left.append('triage of the not-pass groups into issues (`docs/es3/imx8mp-gles3-notpass.tsv`)')
+    left.append('triage of the not-pass groups into issues (`tools/cts/slices.py state --board imx8mp,x2 --set gles3 --cases`)')
     print('- Remains: %s.' % '; '.join(left))
 
     repl = [roadmap_txt]

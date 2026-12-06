@@ -9,7 +9,7 @@
 # (tools/cts/testdata/imx8mp-gles3-e2e/: mustpass list gzipped, tree tables, ROADMAP.md,
 # docs/es3-cts-failures.md, the i.MX8MP docs and the three real 9bc82915 slices; no live document is read)
 # into a git-free scratch tree under $TMPDIR, adds the 12 synthetic slices and the synthetic ES 2.0 record
-# (imx8mp-gles3-synth.py), then runs merge.py --check, regenerates the not-pass list in the scratch docs,
+# (imx8mp-gles3-synth.py), then runs merge.py --check,
 # report.py --date 2026-11-14, redact.py --check, es2-regress.py and acceptance.sh --date 2026-11-14.
 # Nothing is written into the repository. Needs TMPDIR (never /tmp), python3, git only if acceptance needs a root.
 set -u
@@ -40,9 +40,6 @@ out=$(py $C/imx8mp-gles3-merge.py --check $D 2>&1); rc=$?
 echo "$out" | tail -1
 [ $rc -eq 0 ] && echo "$out" | grep -q '133 entries with a record: OK' || fail "merge --check rc=$rc"
 
-{ head -n 2 docs/es3/imx8mp-gles3-notpass.tsv; py $C/imx8mp-gles3-merge.py --notpass $D 2>/dev/null; } >np.tsv &&
-	mv np.tsv docs/es3/imx8mp-gles3-notpass.tsv || fail "notpass"
-
 out=$(py $C/imx8mp-gles3-report.py --date 2026-11-14 $D 2>&1); rc=$?
 echo "report: rc=$rc"
 [ $rc -eq 0 ] && ! echo "$out" | grep -q PARTIAL || fail "report rc=$rc"
@@ -61,6 +58,6 @@ git init -q "$T" >/dev/null 2>&1
 git -C "$T" add -A >/dev/null 2>&1
 git -C "$T" -c user.name=t -c user.email=t@t.invalid commit -q -m base >/dev/null 2>&1
 acc=$(bash $C/imx8mp-gles3-acceptance.sh --date 2026-11-14 --since HEAD "$T" 2>&1); echo "$acc"
-echo "$acc" | grep -q '^summary: 9 ok, 0 FAIL of 9$' || fail "acceptance"
+echo "$acc" | grep -q '^summary: 8 ok, 0 FAIL of 8$' || fail "acceptance"
 [ $fails -eq 0 ] && echo "e2e selftest: ok" || echo "e2e selftest: $fails FAIL"
 [ $fails -eq 0 ]

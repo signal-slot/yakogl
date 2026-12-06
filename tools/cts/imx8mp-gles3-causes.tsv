@@ -77,7 +77,7 @@ rc17-fbo-completeness	dEQP-GLES3.functional.fbo.completeness.*	RC17 framebuffer 
 # agree with the host. A: four targets, GL_INVALID_ENUM at setup (26); B1: an RGBA32I/UI target, refused by the GL core (13, also
 # when a 64-bit one is beside it); B2: a 64-bit integer target (RGBA16I/UI, RG32I/UI) beside another draw buffer, refused by the
 # back end (15, and the three-target array cases of those formats). These are entry 20's cases: they move 76 board rows of
-# docs/es3/imx8mp-gles3-compare-9bc82915.tsv (28 random seeds off rc14, 48 array rows off rc1), regenerated with the cause map.
+# the comparison (compare.tsv of tools/cts/imx8mp-gles3-finish.sh) (28 random seeds off rc14, 48 array rows off rc1), regenerated with the cause map.
 # fragment_ops has no host gl-error Fail (its 3,079 host Fails are black read-backs).
 rc14-mrt-draw-buffers	dEQP-GLES3.functional.fragment_out.random.0	RC14 four draw buffers (05769bf2, host-traced): four targets (R32UI RGBA32I RGBA8I RGB10_A2); glFramebufferRenderbuffer(GL_COLOR_ATTACHMENT3) is GL_INVALID_ENUM, 'After framebuffer setup' (es3fFragmentOutputTests.cpp:286): GL_MAX_COLOR_ATTACHMENTS is 3 (src/gl/framebuffer.rs:283-285, :2021-2023; src/backend.rs:811-815 at 05769bf2)
 rc14-mrt-draw-buffers	dEQP-GLES3.functional.fragment_out.random.8	RC14 four draw buffers (05769bf2, host-traced): four targets (RGBA16UI R32I RGB10_A2UI R8UI); glFramebufferRenderbuffer(GL_COLOR_ATTACHMENT3) is GL_INVALID_ENUM, 'After framebuffer setup' (es3fFragmentOutputTests.cpp:286): GL_MAX_COLOR_ATTACHMENTS is 3 (src/gl/framebuffer.rs:283-285, :2021-2023; src/backend.rs:811-815 at 05769bf2)

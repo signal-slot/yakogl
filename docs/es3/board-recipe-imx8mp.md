@@ -1007,9 +1007,9 @@ Rules that hold for every step:
       `--check` summary counts only real rows — a placeholder is never one of its "entries with a record"
       (since "cts: merge --check counts only real records", 2026-11-17); the `no record:` line is what
       names the unrun entries.
-    - **The acceptance globs.** c1-c3 run merge `--check`, merge `--notpass` (its output must equal
-      `docs/es3/imx8mp-gles3-notpass.tsv` without that file's `# SPDX` lines) and the report over
-      `tools/cts/log/*-imx8mp-gles3-*-rows*`; c3 takes the campaign day from a `*-imx8mp-gles3-*-rows01-13`
+    - **The acceptance globs.** c1 and c3 run merge `--check` and the report over
+      `tools/cts/log/*-imx8mp-gles3-*-rows*` (c2, which compared a copy of the not-pass list in `docs/es3/`,
+      is gone: the slices are the record); c3 takes the campaign day from a `*-imx8mp-gles3-*-rows01-13`
       directory named `<YYYY-MM-DD>-...` (else give `--date`). c5 reads this recipe: it must name
       `rows01-13` and must not carry the script's not-yet-run phrase. c8 scans every text file under
       `tools/cts/log/*-imx8mp-gles3-*` and `tools/cts/log/*-imx8mp-es2-*` for a `/dev/tty(USB|ACM)` path, a
@@ -1052,13 +1052,12 @@ Rules that hold for every step:
     ```sh
     D=$(ls -d tools/cts/log/*-imx8mp-gles3-<hash8>-rows*)
     python3 -I tools/cts/imx8mp-gles3-merge.py --totals $D
-    (printf '# SPDX-License-Identifier: Apache-2.0\n# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.\n'
-     python3 -I tools/cts/imx8mp-gles3-merge.py --notpass $D) > docs/es3/imx8mp-gles3-notpass.tsv
+    python3 -I tools/cts/imx8mp-gles3-merge.py --notpass $D > notpass.tsv
     # Neither the triage nor the comparison treats NoResult specially: it rides into their counts as just
     # another outcome. Filter it out first — NoResult rows are written for exactly the entries with no
     # usable record, so this is also the filter to the entries that have one (the '#' header and comment
     # lines may stay; the readers ignore them).
-    grep -v ':NoResult ' docs/es3/imx8mp-gles3-notpass.tsv > notpass-run.tsv
+    grep -v ':NoResult ' notpass.tsv > notpass-run.tsv
     python3 -I tools/cts/gles3-triage.py notpass-run.tsv \
       --host docs/es3/host-gles3-tip.tsv --table tools/cts/imx8mp-gles3-tree.txt > issue-drafts.md
     python3 -I tools/cts/imx8mp-gles3-compare.py notpass-run.tsv \
@@ -1088,9 +1087,12 @@ Rules that hold for every step:
     `NoResult` as an outcome like any other, so
     unfiltered the unrun entries' `NoResult` rows ride into the `board-only` and `host-other` counts on top
     of the board's real cases (the `grep` in the block above is the filter). Agents never run `gh`: the
-    drafts go into the report. Keep `issue-drafts.md`, `notpass-run.tsv` and `board-vs-host.md` out of the
-    commit; the results item places the final comparison table in `docs/es3/` (the earlier campaign's is
-    `docs/es3/imx8mp-gles3-compare-9bc82915.tsv`).
+    drafts go into the report. Keep `notpass.tsv`, `issue-drafts.md`, `notpass-run.tsv` and `board-vs-host.md`
+    out of the commit: no copy of the result goes into a document. What is committed is each slice with its
+    `cases.tsv` (`python3 -I tools/cts/slices.py cases <slice dir>`; `slice.txt` says `result=cases` and
+    `listed=notpass`, since the count table names only the failing cases), and
+    `python3 -I tools/cts/slices.py state --board imx8mp,x2 --set gles3 --cases` prints the not-pass cases
+    from them. `tools/cts/imx8mp-gles3-finish.sh <outdir>` runs this step's chain into `<outdir>`.
 
     Two things measured on the campaign (`9bc82915`, three slices):
 

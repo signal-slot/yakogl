@@ -168,7 +168,7 @@ CPU-uploaded cube tests pin.
 (`driver/samples/zephyr/deqp/Kconfig:92`). If the 20 lines pass with the stacked
 cube, the fault is in the native path (suspects 1-3). If they still fail, it is
 in the render-to-face storage, which the GC7000UL shares (compare its
-`fbo.color.texcube` in `docs/es3/imx8mp-gles3-notpass.tsv`).
+`fbo.color.texcube` in `tools/cts/slices.py state --board imx8mp,x2 --set gles3 --cases`).
 
 Owner: src/pvr (refusal, descriptor). The src/gl change at `draw.rs:4944`, if
 the test points there, goes in the report of the item that makes it.
