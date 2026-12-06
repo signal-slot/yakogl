@@ -145,9 +145,13 @@
 //!   [`defer_rhs`], [`saturates`].
 //! - matrix.rs: a matrix times a vector ([`mat_vec_chains`],
 //!   [`Tx::mat_vec`]).
+//! - int_bool.rs: int and bool values (#11251 item D): their constants,
+//!   uniforms and locals, conversions, compares, logic and integer
+//!   arithmetic ([`int_bool::int_bool`], [`Tx::int_bool_op`],
+//!   [`Tx::int_bool_whole`]).
 //!
-//! New work (control flow, precision, int and bool, user calls, texture
-//! look-ups, ...) goes into a file of its own, with its own test file,
+//! New work (control flow, precision, user calls, texture look-ups, ...)
+//! goes into a file of its own, with its own test file,
 //! and adds one `mod` line here.
 //!
 //! The varyings at this point. Mesa's GLSL linker has paired them but not
@@ -192,7 +196,7 @@
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::builtin_call;
 use crate::shaderc::online::ir::{
-    AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Origin, Splat, Src, ValueId,
+    AluOp, InstrId as IrInstr, IoKind, IoSlot, Module, Node, Op, Origin, ScalarType, Splat, Src, ValueId,
 };
 use crate::shaderc::SHC_STAGE_FRAGMENT;
 
@@ -211,6 +215,7 @@ mod alu;
 mod assign;
 mod call;
 mod glsl_ir;
+mod int_bool;
 mod matrix;
 mod uniforms;
 mod vars;
@@ -218,6 +223,7 @@ mod vars;
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
+pub(super) use int_bool::{const_op, constant_value, int_or_bool, is_konst};
 use matrix::mat_vec_chains;
 
 /// The NIR of the stage `m` (the front end's module) at the point before
@@ -293,6 +299,7 @@ pub fn translate<'r, 'a>(
     calls(m, uses, chain, arena, &mut call_list)?;
     let call_list: &'a [Call] = call_list.into_slice();
     operators(m, uses, absorbed)?;
+    int_bool::int_bool(m, uses, absorbed)?;
     named_locals(m)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
@@ -534,7 +541,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let (def, swz) = self.lanes(s, width, (1 << width) - 1)?;
         let comps = self.b.sh.def(def).comps;
         let broadcast = width > 1 && (comps == 1 || swz[..width as usize].iter().all(|&l| l == swz[0]));
-        if broadcast && !matches!(self.m.def(s.val), Some(Op::ConstF32(_))) {
+        if broadcast && !int_bool::is_konst(self.m, s.val) {
             match self.m.splat_of(s.val) {
                 Some(Splat::Scalar) => {}
                 Some(Splat::Ctor | Splat::Swizzle) => {
@@ -568,7 +575,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// one operand's subtree, ending at its def; a value read more than
     /// once is swizzled where it is read.
     fn operand_swizzle(&mut self, v: ValueId, s: AluSrc, comps: u8) -> Result<DefId, PassError> {
-        if self.uses.get(v.0 as usize) != Some(&1) || matches!(self.m.def(v), Some(Op::ConstF32(_))) {
+        if self.uses.get(v.0 as usize) != Some(&1) || int_bool::is_konst(self.m, v) {
             return self.swizzle(s, comps);
         }
         let at = Cursor::AfterInstr(self.b.sh.def_instr(s.def));
@@ -589,13 +596,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if !have.def.is_none() {
             return Ok(have);
         }
-        let Some(&Op::ConstF32(bits)) = self.m.def(v) else { return Err(shape("a source not made before its user")) };
+        /* a float, an int or a bool constant (int_bool.rs) */
+        let Some((base, _, values)) = int_bool::konst(self.m, v) else {
+            return Err(shape("a source not made before its user"));
+        };
         let n = n.clamp(1, 4);
-        let mut values = [0u64; 4];
-        for (k, x) in values.iter_mut().enumerate().take(n as usize) {
-            *x = u64::from(bits[k]);
-        }
-        let var = self.const_temp(BaseType::Float, &values[..n as usize])?;
+        let var = self.const_temp(base, &values[..n as usize])?;
         let deref = self.b.deref_var(var)?;
         let def = self.load_deref(deref, n)?;
         Ok(Val { def, swz: [0, 1, 2, 3] })
@@ -652,7 +658,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let n = lanes.len() as u8;
         let comps = self.b.sh.def(def).comps;
         let one = n > 1 && lanes.iter().all(|&l| l == lanes[0]);
-        if one && !matches!(self.m.def(v), Some(Op::ConstF32(_))) {
+        if one && !int_bool::is_konst(self.m, v) {
             match self.m.splat_of(v) {
                 Some(Splat::Swizzle) => {}
                 Some(Splat::Ctor) => {
@@ -685,6 +691,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     fn load_deref(&mut self, deref: DefId, comps: u8) -> Result<DefId, PassError> {
-        Ok(self.b.intrinsic(NirIntrinsic::LoadDeref, comps, 32, &[deref], &[Ix::Set(NirIndex::Access, 0)])?)
+        /* the deref's type's bit size: a bool is 1 bit (int_bool.rs) */
+        let bits = match self.b.sh.instr(self.b.sh.def_instr(deref)).kind {
+            Kind::Deref(d) => int_bool::bits_of(d.ty.base),
+            _ => 32,
+        };
+        Ok(self.b.intrinsic(NirIntrinsic::LoadDeref, comps, bits, &[deref], &[Ix::Set(NirIndex::Access, 0)])?)
     }
 }

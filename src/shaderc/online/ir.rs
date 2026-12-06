@@ -871,8 +871,9 @@ pub enum Origin {
     /// no other meaning.
     #[default]
     Plain,
-    /// This `Fadd` is `a - b` (GLSL's `ir_binop_sub`): `srcs[0]` is `a`,
-    /// `srcs[1]` the `Fneg` of `b` the front end made for it.
+    /// This `Fadd` (an int's: `Iadd`) is `a - b` (GLSL's `ir_binop_sub`):
+    /// `srcs[0]` is `a`, `srcs[1]` the `Fneg` (`Ineg`) of `b` the front
+    /// end made for it.
     Sub,
     /// This `Fmul` is `a / b` (GLSL's `ir_binop_div`): `srcs[0]` is `a`,
     /// `srcs[1]` the `Frcp` of `b`, or, where `b` was a constant, its

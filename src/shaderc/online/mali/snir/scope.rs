@@ -4,8 +4,10 @@
 //! docs/notes/mali-shader-nir.md, section 1.
 //!
 //! A stage is in the class when its body is one block of float values, all
-//! at full precision, with no look-up, no discard, no system value, no
-//! invariant output. Every other stage is a
+//! at full precision, and of the int and bool values of GLSL ES 1.00
+//! (from_ir/int_bool.rs: an int or a bool has no 16-bit form on panfrost),
+//! with no look-up, no discard, no system value, no invariant output. Every
+//! other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
@@ -31,9 +33,10 @@
 //! itself (pipeline.rs `link_stages`), so the link's motion and constants
 //! are its own, not facts taken from the old path.
 
-use crate::shaderc::online::ir::{AluOp, IoKind, IoSlot, Module, Node, Op, Prec, ValueId, ValueKind};
+use crate::shaderc::online::ir::{AluOp, IoKind, IoSlot, Module, Node, Op, Prec, ScalarType, ValueId, ValueKind};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
+use super::from_ir::int_or_bool;
 use super::PassError;
 
 /// The pass name of the classifier's refusals.
@@ -63,8 +66,10 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     }
     for (i, op) in m.instrs.iter().enumerate() {
         owns_op(m, op)?;
-        /* what owns_op lets through makes a float value or none */
-        if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. }) {
+        /* what owns_op lets through makes a float, an int or a bool value
+         * or none; an int or a bool has no 16-bit form on panfrost
+         * (from_ir/int_bool.rs) */
+        if !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. }) && !int_or_bool(m, ValueId(i as u32)) {
             match m.prec_of(ValueId(i as u32)) {
                 Prec::High => {}
                 Prec::Unknown => return out("a value of unknown precision (Prec::Unknown)"),
@@ -74,13 +79,16 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         }
     }
     for (l, d) in m.locals.iter().enumerate() {
-        if d.ty.scalar != crate::shaderc::online::ir::ScalarType::F32 {
-            return out("an int or bool local");
-        }
+        let int_bool = match d.ty.scalar {
+            ScalarType::F32 => false,
+            ScalarType::I32 | ScalarType::Bool => true,
+            ScalarType::U32 => return out("a uint local (ES 3.00)"),
+        };
         if d.array_len > 1 {
             return out("a local array");
         }
         match m.local_prec.get(l) {
+            _ if int_bool => {}
             Some(Prec::High) => {}
             Some(Prec::Unknown) => return out("a local of unknown precision (Prec::Unknown)"),
             _ => return out("a mediump local"),
@@ -134,10 +142,12 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
             };
             match m.uniforms.iter().find(at) {
                 Some(u) if ValueKind::of_block_gl_type(u.gl_type) == ValueKind::Float => {}
-                _ => return out("an int or bool uniform"),
+                /* int, ivecN, bool, bvecN (from_ir/int_bool.rs) */
+                Some(u) if matches!(u.gl_type, 0x1404 | 0x8B53..=0x8B59) => {}
+                _ => return out("a uint uniform (ES 3.00)"),
             }
         }
-        Op::ConstI32(_) | Op::ConstBool(_) => return out("an int or bool constant"),
+        Op::ConstI32(_) | Op::ConstBool(_) => {}
         Op::LoadUniformIdx { .. } => return out("a uniform read at a run-time index"),
         Op::LoadLocal { index: Some(_), .. } | Op::StoreLocal { index: Some(_), .. } => {
             return out("a local read or written at an index")
@@ -164,8 +174,11 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
                 Fadd | Fmul | Ffma | Fmin | Fmax | Fneg | Fabs | Fsign | Frcp | Frsq | Fsqrt | Fexp2 | Flog2 | Fsin
                 | Fcos | Ffloor | Fceil | Ftrunc | Ffract | Fdot2 | Fdot3 | Fdot4 => {}
                 Fddx | Fddy => return out("a derivative"),
-                Flt | Fle | Feq | Fne => return out("a float compare"),
-                _ => return out("an int or bool operation"),
+                /* the int and bool operations of GLSL ES 1.00
+                 * (from_ir/int_bool.rs) */
+                Flt | Fle | Feq | Fne | Iadd | Imul | Idiv | Ineg | Ilt | Ile | Ieq | Ine | B2f | B2i | F2i | I2f
+                | F2b | I2b | Bnot | Bany | Ball | Bcsel | Iand | Ior | Ixor => {}
+                _ => return out("an ES 3.00 integer operation"),
             }
         }
     }
