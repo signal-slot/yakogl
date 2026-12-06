@@ -38,13 +38,13 @@
 //! `nir_lower_mediump_io` (bifrost_nir.c:914-916).
 //!
 //! A mediump or lowp value is in the class (M3b): `lower_precision`'s
-//! 16-bit trees and their conversions, its lowered built-in calls and
-//! look-ups, and its locals and uniforms stored at 16 bits
-//! (from_ir/precision.rs). Out still: a 16-bit compare or bool
-//! conversion, and a mediump matrix local.
+//! 16-bit trees and their conversions, its 16-bit compares and bool
+//! conversions, its lowered built-in calls and look-ups, and its locals
+//! and uniforms stored at 16 bits (from_ir/precision.rs), by Mesa's own
+//! classes (`Module::mesa_prec`). Out still: a mediump matrix local.
 
 use crate::shaderc::online::ir::{
-    AluOp, GlslPrecision, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
+    AluOp, GlslPrecision, IoSlot, Module, Node, Op, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
 };
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -129,12 +129,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             return out("a local of several slots (an array, a struct, or a matrix written by column)");
         }
     }
-    if mediump_full_width_call(m) {
-        return out("a pow, asin or acos call of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
-    }
-    if mediump_compare(m) {
-        return out("a compare or bool() of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
-    }
     /* `fp16` is what GLSL's passes read a uniform's storage by
      * (glsl.rs `Tree::leaf`), the uniforms' words what the translation
      * declares it by (from_ir/precision.rs `half_uniform`): one answer */
@@ -163,57 +157,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         return out("an invariant output");
     }
     Ok(())
-}
-
-/// Whether a call to `pow`, `asin` or `acos` reads a mediump or lowp input.
-///
-/// Mesa's `lower_precision` makes a built-in call mediump when each
-/// argument is a constant or mediump (`handle_call`, lower_precision.cpp
-/// :527-541), so at the `ssa` point such a call works on 16-bit values
-/// (`f2fmp` of its arguments). The front end's precision table records
-/// these three at 32 bits (lower.rs, the full-width `fpow`, `asin`, `acos`
-/// that Mesa runs later), so "a mediump value" does not see them. In a
-/// stage that passes the other guards, an argument can be mediump only
-/// through a mediump or lowp input; the guard takes any such read, also
-/// beside a highp argument (a call Mesa keeps at 32 bits), as it cannot
-/// tell a constant Mesa folds from a highp value. M3b's work (item C).
-pub(super) fn mediump_full_width_call(m: &Module<'_>) -> bool {
-    (0..m.instrs.len()).any(|i| match m.origin_of(ValueId(i as u32)) {
-        Some(Origin::Builtin { id, args }) => {
-            matches!(crate::shaderc::online::builtin_call::builtin_name(id), Some("pow" | "asin" | "acos"))
-                && m.origin_args_of(args).iter().any(|a| mediump_input(m, a.val))
-        }
-        _ => false,
-    })
-}
-
-/// Whether a float compare or a float's `bool()` reads a mediump or lowp
-/// input.
-///
-/// `lower_precision` lowers a bool expression whose sources are mediump
-/// ("so that it will do comparisons as 16-bit", lower_precision.cpp
-/// :156-169): its float sources become `f2fmp` at the `ssa` point
-/// (:728-733; `f2b` is `f162b`, :797-806). The front end records such a
-/// bool with its tree's class, and "a mediump value" refuses a Medium one;
-/// but an argument of a bool constructor records High (`bvec4(in0, b)`
-/// with a mediump `in0`, pair `deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs`,
-/// where Mesa lowers `f2b(in0)`). As [`mediump_full_width_call`], the
-/// guard takes any such read, also beside a highp operand.
-pub(super) fn mediump_compare(m: &Module<'_>) -> bool {
-    m.instrs.iter().any(|op| match *op {
-        Op::Alu(a @ (AluOp::F2b | AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne), s) => {
-            s[..a.arity()].iter().any(|x| mediump_input(m, x.val))
-        }
-        _ => false,
-    })
-}
-
-/// The value `v` is a read of an input declared mediump or lowp.
-fn mediump_input(m: &Module<'_>, v: ValueId) -> bool {
-    match m.def(v) {
-        Some(&Op::LoadInput { slot, .. }) => m.inputs.iter().any(|d| d.slot() == slot && d.prec != Prec::High),
-        _ => false,
-    }
 }
 
 /// The conditions of section 1 on one instruction.

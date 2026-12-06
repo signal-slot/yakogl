@@ -710,6 +710,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.varying_use);
     blk!(m.local_word);
     blk!(m.uniform_word);
+    blk!(m.mesa_prec);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -851,6 +852,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         varying_use: moved_slice(m.varying_use, &map),
         local_word: moved_slice(m.local_word, &map),
         uniform_word: moved_slice(m.uniform_word, &map),
+        mesa_prec: moved_slice(m.mesa_prec, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -987,6 +989,8 @@ fn lower_ordered<'a>(
         local_prec: AVec::new(),
         local_word: AVec::new(),
         slot_word: ir::GlslPrecision::None,
+        mesa_prec: AVec::new(),
+        wide_outer: None,
         origins,
         origin: AVec::new(),
         origin_args: AVec::new(),
@@ -1042,7 +1046,10 @@ fn lower_ordered<'a>(
         return Err(Error::new(l.line, "precision", "the precision tables are out of step with the IR"));
     }
     if origins
-        && (l.origin.len() != l.instrs.len() || l.splat.len() != l.instrs.len() || l.local_word.len() != l.locals.len())
+        && (l.origin.len() != l.instrs.len()
+            || l.splat.len() != l.instrs.len()
+            || l.local_word.len() != l.locals.len()
+            || l.mesa_prec.len() != l.instrs.len())
     {
         return Err(Error::new(l.line, "origin", "the origin table is out of step with the IR"));
     }
@@ -1068,6 +1075,7 @@ fn lower_ordered<'a>(
         varying_use,
         local_word: l.local_word.into_slice(),
         uniform_word,
+        mesa_prec: l.mesa_prec.into_slice(),
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1126,6 +1134,14 @@ struct Lower<'x, 'a> {
     /// The qualifier of the declaration whose slots are being allocated
     /// ([`Lower::push_local`]); None for any other local.
     slot_word: ir::GlslPrecision,
+    /// The [`Prec`] of each instruction as Mesa gives it, in step with
+    /// [`Lower::instrs`] when [`Lower::origins`], else empty. See
+    /// [`ir::Module::mesa_prec`].
+    mesa_prec: AVec<'a, Prec>,
+    /// The expression's [`Prec`] ([`Lower::cur`]) before a lowered `pow`,
+    /// `asin` or `acos` set it High for its expansion: what Mesa's
+    /// lowered call is ([`ir::Module::mesa_prec`]).
+    wide_outer: Option<Prec>,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
     origins: bool,
     /// The [`ir::Origin`] of each instruction, in step with
@@ -4516,8 +4532,10 @@ impl<'a> Lower<'_, 'a> {
         /* pow, asin and acos are each one NIR op that Mesa builds at 32 bits
          * from its 16-bit operands (bi_lower_bit_size for fpow;
          * nir_builtin_builder.c:232-233, :243-244 for asin and acos). */
+        let wide_was = self.wide_outer;
         if matches!(name, "pow" | "asin" | "acos") && self.cur == Prec::Medium {
             self.full_width_args(ids, &ops[..n], start)?;
+            self.wide_outer = Some(self.cur);
             self.cur = Prec::High;
         }
         /* The pack built-ins take a highp argument: Mesa widens it and
@@ -4545,6 +4563,7 @@ impl<'a> Lower<'_, 'a> {
             r => r,
         };
         self.cur = outer;
+        self.wide_outer = wide_was;
         if let Some(&Ok(r)) = lowered.as_ref() {
             let mut vals = [Src::id(ValueId(0)); MAX_BUILTIN_OPERANDS];
             let mut k = 0;
@@ -6038,7 +6057,11 @@ impl<'a> Lower<'_, 'a> {
             (ir::ScalarType::F32, ir::ScalarType::I32) => self.alu_l(ir::AluOp::F2i, [v, v, v], want, out),
             (ir::ScalarType::Bool, ir::ScalarType::F32) => self.alu_l(ir::AluOp::B2f, [v, v, v], want, out),
             (ir::ScalarType::Bool, ir::ScalarType::I32) => self.alu_l(ir::AluOp::B2i, [v, v, v], want, out),
-            (ir::ScalarType::F32, ir::ScalarType::Bool) => self.alu_l(ir::AluOp::F2b, [v, v, v], want, out),
+            (ir::ScalarType::F32, ir::ScalarType::Bool) => {
+                let b = self.alu_l(ir::AluOp::F2b, [v, v, v], want, out)?;
+                self.join_read_to_f2b(e, b, v);
+                Ok(b)
+            }
             (ir::ScalarType::I32, ir::ScalarType::Bool) => self.alu_l(ir::AluOp::I2b, [v, v, v], want, out),
             /* ES 3.00 section 5.4.1: between `int` and `uint` "the bit
              * pattern ... is preserved" -- the same value, no instruction
@@ -6120,6 +6143,33 @@ impl<'a> Lower<'_, 'a> {
         self.alu_w(ir::AluOp::Frcp, [v, v, v], want, out)
     }
 
+    /// Mesa's classes of a constructor's conversion `b` of its argument
+    /// `e` (made as `v`) to bool ([`ir::Module::mesa_prec`]):
+    /// ast_function's conversion is an `ir_unop_f2b` over the argument
+    /// (ast_function.cpp `convert_component`), a tree of the argument's
+    /// class, lowered when that is mediump (`f162b`, lower_precision.cpp
+    /// :804-806), and a read below it is then lowered too (`f2fmp` of it,
+    /// :728-733). The expression table classes the argument alone (a bare
+    /// read is no root) and the conversion by the constructor. Only the
+    /// new Mali path reads this table.
+    fn join_read_to_f2b(&mut self, e: ExprId, b: Src, v: Src) {
+        if !self.origins || self.precs.class(e) != Prec::Medium {
+            return;
+        }
+        if let Some(p) = self.mesa_prec.as_mut_slice().get_mut(b.val.0 as usize) {
+            *p = Prec::Medium;
+        }
+        let read = matches!(
+            self.instrs.as_slice().get(v.val.0 as usize),
+            Some(Op::LoadInput { .. } | Op::LoadUniform { .. } | Op::LoadLocal { index: None, .. })
+        );
+        if let (true, Some(p)) = (read, self.mesa_prec.as_mut_slice().get_mut(v.val.0 as usize)) {
+            if *p == Prec::High {
+                *p = Prec::Medium;
+            }
+        }
+    }
+
     /// The four lanes a `Src` names when it reads a float CONSTANT, with
     /// its swizzle applied; `None` when it reads anything else.
     ///
@@ -6151,6 +6201,11 @@ impl<'a> Lower<'_, 'a> {
                      * read at each user's width, High (Medium on a constant
                      * says every reader is 16-bit). */
                     let pinned = self.pinned.as_slice().contains(&i);
+                    if let Some(p) = self.mesa_prec.as_mut_slice().get_mut(i as usize) {
+                        if *p == Prec::Medium && self.cur != Prec::Medium {
+                            *p = Prec::High;
+                        }
+                    }
                     if let Some(p) = self.prec.as_mut_slice().get_mut(i as usize) {
                         if *p == Prec::Medium && self.cur != Prec::Medium {
                             /* a constant pinned to its fp16 value
@@ -9288,6 +9343,17 @@ impl<'a> Lower<'_, 'a> {
         let id = ValueId(self.instrs.len() as u32);
         let kind = self.value_kind(&op);
         let p = self.instr_prec(&op, kind);
+        /* Mesa's class: the lowered call's own, inside a full-width
+         * expansion ([`Lower::wide_outer`]) */
+        let mesa = match self.wide_outer {
+            Some(o) if self.origins && self.cur == Prec::High => {
+                let cur = core::mem::replace(&mut self.cur, o);
+                let q = self.instr_prec(&op, kind);
+                self.cur = cur;
+                q
+            }
+            _ => p,
+        };
         self.instrs.push(self.a, op)?;
         self.comps.push(self.a, comps)?;
         self.lanes.push(self.a, lanes)?;
@@ -9296,6 +9362,7 @@ impl<'a> Lower<'_, 'a> {
         if self.origins {
             self.origin.push(self.a, ir::Origin::Plain)?;
             self.splat.push(self.a, ir::Splat::None)?;
+            self.mesa_prec.push(self.a, mesa)?;
         }
         Ok(id)
     }
@@ -17442,6 +17509,7 @@ mod origin_tests {
                     let uses: Vec<ir::VaryingUse> = l.module.varying_use.to_vec();
                     let words: Vec<ir::GlslPrecision> = l.module.local_word.to_vec();
                     let uwords: Vec<ir::GlslPrecision> = l.module.uniform_word.to_vec();
+                    let mesa: Vec<ir::Prec> = l.module.mesa_prec.to_vec();
                     let args = l.module.origin_args.len();
                     let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
                     assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
@@ -17449,6 +17517,7 @@ mod origin_tests {
                     assert_eq!(l.module.varying_use, &uses[..], "{n}.{ext}: relocate keeps the varyings' use");
                     assert_eq!(l.module.local_word, &words[..], "{n}.{ext}: relocate keeps the locals' words");
                     assert_eq!(l.module.uniform_word, &uwords[..], "{n}.{ext}: relocate keeps the uniforms' words");
+                    assert_eq!(l.module.mesa_prec, &mesa[..], "{n}.{ext}: relocate keeps Mesa's classes");
                     assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
                     let rest = ir::Module {
                         origin: &[],
@@ -17457,6 +17526,7 @@ mod origin_tests {
                         varying_use: &[],
                         local_word: &[],
                         uniform_word: &[],
+                        mesa_prec: &[],
                         ..l.module
                     };
                     Ok((format!("{rest:?}"), before, args))

@@ -1145,6 +1145,16 @@ pub struct Module<'a> {
     /// [`Module::origin`] only, empty otherwise; read it through
     /// [`Module::uniform_word_of`].
     pub uniform_word: &'a [GlslPrecision],
+    /// The [`Prec`] of each instruction as Mesa's `lower_precision` gives
+    /// it, by the same `ValueId` as [`Module::prec`], for the reader that
+    /// builds Mesa's own NIR (the Mali shader NIR). It differs from
+    /// [`Module::prec`] where that table records what the old Mali walk
+    /// builds instead: the expansion of a lowered `pow`, `asin` or `acos`
+    /// (one 32-bit NIR op there, a lowered built-in call in GLSL IR,
+    /// lower_precision.cpp:527-541) and the arguments it marks for that.
+    /// Recorded with [`Module::origin`] only, empty otherwise; the rule
+    /// for a pass that rebuilds the instructions is [`Module::prec`]'s.
+    pub mesa_prec: &'a [Prec],
 }
 
 impl<'a> Module<'a> {
@@ -1174,6 +1184,7 @@ impl<'a> Module<'a> {
             varying_use: &[],
             local_word: &[],
             uniform_word: &[],
+            mesa_prec: &[],
         }
     }
 
