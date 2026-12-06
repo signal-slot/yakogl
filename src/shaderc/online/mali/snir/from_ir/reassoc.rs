@@ -186,26 +186,53 @@ impl Walk<'_, '_> {
 /// when there is none; `chain` gives the operand each swap moves up its
 /// own place ([`Chain::No`]).
 /// An integer sum or product GLSL's `reassociate_constant` changes
-/// (opt_algebraic.cpp:175-216, :265-284 take any type): a constant
-/// operand and the other operand a tree of the same operation, read once
-/// or a grafted local's right-hand side, with a constant in it
-/// (`(int(l) * 1) * k` is `(k * 1) * int(l)`). The port of GLSL's passes
-/// (`glsl::passes_nir`, this file) moves float trees only: refused by
-/// name.
-pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[K]) -> Result<(), PassError> {
+/// (opt_algebraic.cpp:175-216, :265-284 take any type) across a grafted
+/// local: a constant operand, and the other operand a tree of the same
+/// operation in which a grafted local's right-hand side holds a constant
+/// (`int t = int(l) * 1; .. t * k`). `glsl::passes_nir` swaps in the IR's
+/// own integer trees as in its float ones; the walk across a grafted local
+/// ([`across_grafts`]) moves float trees only: refused by name.
+///
+/// Refused by name too: a sum or product of three or more integer
+/// operations a function returns. GLSL's `return e` is an `ir_return`, no
+/// assignment, so `do_rebalance_tree` handles `e` (opt_rebalance_tree.cpp
+/// :151-163 leaves a whole assignment's right-hand side alone); the
+/// expanded module stores it in `return_tmp` (user_calls.rs), which
+/// `glsl::passes_nir` takes for an assignment.
+pub(super) fn integer_trees(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &[Chain],
+    k: &[K],
+    roles: &[super::user_calls::Role],
+) -> Result<(), PassError> {
+    for op in m.instrs {
+        let Op::StoreLocal { local, src, .. } = *op else { continue };
+        if roles.get(local.0 as usize) != Some(&super::user_calls::Role::Return) {
+            continue;
+        }
+        let Some(&Op::Alu(a @ (AluOp::Iadd | AluOp::Imul), _)) = m.def(src.val) else { continue };
+        if int_chain(m, uses, src.val, a, 0) >= 3 {
+            return Err(shape(
+                "a sum or product of three or more integer operations a function returns (GLSL rebalances an \
+                 ir_return's value; the expanded module's store to return_tmp is no such value: not built)",
+            ));
+        }
+    }
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
-    /* the node of the same operation `a` at the operand `x` */
-    let node = |x: ValueId, a: AluOp| -> Option<ValueId> {
-        let v = match chain.get(x.0 as usize) {
+    /* the node of the same operation `a` at the operand `x`, and whether
+     * it is a grafted local's right-hand side */
+    let node = |x: ValueId, a: AluOp| -> Option<(ValueId, bool)> {
+        let (v, grafted) = match chain.get(x.0 as usize) {
             Some(&Chain::GraftRead(st)) => match m.instr(IrInstr(st)) {
-                Some(&Op::StoreLocal { src, .. }) => src.val,
+                Some(&Op::StoreLocal { src, .. }) => (src.val, true),
                 _ => return None,
             },
-            _ if uses.get(x.0 as usize) == Some(&1) => x,
+            _ if uses.get(x.0 as usize) == Some(&1) => (x, false),
             _ => return None,
         };
         match m.def(v) {
-            Some(&Op::Alu(b, _)) if b == a && m.origin_of(v) == Some(Origin::Plain) => Some(v),
+            Some(&Op::Alu(b, _)) if b == a && m.origin_of(v) == Some(Origin::Plain) => Some((v, grafted)),
             _ => None,
         }
     };
@@ -218,8 +245,9 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
             if !konst(s[at].val) || konst(s[1 - at].val) {
                 continue;
             }
-            /* a constant down the other operand's tree of `a` */
-            let mut stack = [ValueId(0); 16];
+            /* a constant down the other operand's tree of `a`, past a
+             * grafted local's read */
+            let mut stack = [(ValueId(0), false); 16];
             let mut sp = 0;
             if let Some(n) = node(s[1 - at].val, a) {
                 stack[0] = n;
@@ -227,17 +255,18 @@ pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[
             }
             while sp > 0 {
                 sp -= 1;
-                let Some(&Op::Alu(_, t)) = m.def(stack[sp]) else { continue };
+                let (v, crossed) = stack[sp];
+                let Some(&Op::Alu(_, t)) = m.def(v) else { continue };
                 for x in &t[..2] {
-                    if konst(x.val) {
+                    if konst(x.val) && crossed {
                         return Err(shape(
-                            "an integer sum or product GLSL's reassociate_constant reorders (the port moves float \
-                             trees only)",
+                            "an integer sum or product GLSL's reassociate_constant reorders across a grafted \
+                             local (the walk across a graft moves float trees only)",
                         ));
                     }
-                    if let Some(n) = node(x.val, a) {
+                    if let Some((n, g)) = node(x.val, a) {
                         if sp < stack.len() {
-                            stack[sp] = n;
+                            stack[sp] = (n, crossed || g);
                             sp += 1;
                         }
                     }
@@ -344,4 +373,19 @@ pub(super) fn across_grafts<'a>(
         changed = true;
     }
     Ok(changed.then_some(&*instrs))
+}
+
+/// The operations of `a` (an `iadd` or `imul` GLSL's `ir_binop_add` or
+/// `ir_binop_mul`) in the tree at `v`: `v` and its operands of `a` read
+/// once.
+fn int_chain(m: &Module<'_>, uses: &[u16], v: ValueId, a: AluOp, depth: u32) -> usize {
+    let Some(&Op::Alu(b, s)) = m.def(v) else { return 0 };
+    if b != a || m.origin_of(v) != Some(Origin::Plain) || depth > 64 {
+        return 0;
+    }
+    1 + s[..2]
+        .iter()
+        .filter(|c| uses.get(c.val.0 as usize) == Some(&1))
+        .map(|c| int_chain(m, uses, c.val, a, depth + 1))
+        .sum::<usize>()
 }

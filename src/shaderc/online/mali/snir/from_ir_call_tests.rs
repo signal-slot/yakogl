@@ -1307,10 +1307,10 @@ fn call_shapes_outside_the_rules_are_refused_by_name() {
             fs("float f(float x) { gl_FragColor = vec4(x); }", "f(u.x);"),
             "a function that ends without returning a value",
         ),
-        /* do_rebalance_tree of an integer sum */
+        /* do_rebalance_tree of an integer sum a function returns */
         (
             fs("int s(ivec4 a) { return a.x + a.y + a.z + a.w; }", "gl_FragColor = vec4(float(s(ivec4(v))));"),
-            "three or more additions or multiplications in a chain",
+            "a sum or product of three or more integer operations a function returns",
         ),
         /* a vec_ctor in a condition stays a variable */
         (

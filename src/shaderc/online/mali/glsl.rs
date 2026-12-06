@@ -29,6 +29,12 @@
 //!    NIR folds them (`nir_opt_constant_folding`); this pass folds them in
 //!    place, the value fp32 as NIR computes it.
 //!
+//! Both take an expression of any type. The walks' entry takes float
+//! trees only; the shader NIR's entry takes integer ones too, each of one
+//! class (`lower_precision` lowers no integer on panfrost, no `int16`,
+//! lower_precision.cpp:172-176; [`Tree::tree_class`]), and swaps their
+//! constants without folding them.
+//!
 //! Both run after `lower_precision` (glsl_parser_extras.cpp:2491), on a
 //! tree that holds its conversions (`f2fmp`, `f2f32`): a conversion is an
 //! expression of another operation, so a tree with one inside is no
@@ -65,7 +71,7 @@
 use super::{Defect, MaliError};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::ir::{
-    AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, Src, ValueId, VarDecl,
+    AluOp, IoKind, IoSlot, Module, Node as IrNode, Op as IrOp, Origin, Prec, Range, ScalarType, Src, ValueId, VarDecl,
     SWIZZLE_IDENTITY,
 };
 use crate::shaderc::online::mesa_fold;
@@ -1117,6 +1123,11 @@ impl Renumber<'_> {
     }
 }
 
+/// `GL_INT` and `GL_INT_VEC2` .. `GL_INT_VEC4`.
+const GL_INT: u16 = 0x1404;
+const GL_INT_VEC2: u16 = 0x8B53;
+const GL_INT_VEC4: u16 = 0x8B55;
+
 fn is_const(op: &IrOp) -> bool {
     matches!(op, IrOp::ConstF32(_))
 }
@@ -1211,6 +1222,24 @@ impl Tree<'_, '_, '_> {
         self.prec.get(v.0 as usize).copied().unwrap_or(Prec::Unknown)
     }
 
+    /// The class of the tree node `v` ([`Tree::tree_op`]): its own, and
+    /// for an integer one of the shader NIR's entry `High`:
+    /// `lower_precision` lowers no integer on panfrost (no `int16`,
+    /// lower_precision.cpp:172-176), so every integer expression is of one
+    /// class, at full width, where the front end records none.
+    fn tree_class(&self, v: ValueId) -> Prec {
+        match self.op(v) {
+            Some(IrOp::Alu(AluOp::Iadd | AluOp::Imul, _)) if !self.fold => Prec::High,
+            _ => self.class(v),
+        }
+    }
+
+    /// `op` is a constant operand of a tree node: a float one, and for the
+    /// shader NIR's entry an int one too ([`Tree::tree_op`]).
+    fn tree_const(&self, op: &IrOp) -> bool {
+        is_const(op) || (!self.fold && matches!(op, IrOp::ConstI32(_)))
+    }
+
     /// `v` is an expression in GLSL's tree: an ALU value whose one use is
     /// an ALU operation's operand.
     fn inline(&self, v: ValueId) -> bool {
@@ -1224,11 +1253,16 @@ impl Tree<'_, '_, '_> {
     /// addition or product, not a subtraction, a division (`fmul(a,
     /// frcp(b))`), a matrix product's term or a built-in's result; and
     /// `a + (-b)` is an addition. The walks' entry keeps its reading.
+    /// For the shader NIR's entry an `iadd` or `imul` is one too: both
+    /// passes take an expression of any type (opt_rebalance_tree.cpp
+    /// :166-183, opt_algebraic.cpp:175-216, :265-284).
     fn tree_op(&self, v: ValueId) -> Option<AluOp> {
         if !self.fold {
             if let Some(o) = self.m.origin_of(v) {
                 return match self.op(v)? {
-                    IrOp::Alu(a @ (AluOp::Fadd | AluOp::Fmul), _) if o == Origin::Plain => Some(a),
+                    IrOp::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Iadd | AluOp::Imul), _) if o == Origin::Plain => {
+                        Some(a)
+                    }
                     _ => None,
                 };
             }
@@ -1303,6 +1337,8 @@ impl Tree<'_, '_, '_> {
         let m = self.m;
         match self.op(s.val).ok_or(Reduction::Unknown)? {
             IrOp::ConstF32(_) => Ok(true),
+            /* an integer tree's (the shader NIR's entry, [`Tree::tree_op`]) */
+            IrOp::ConstI32(_) if !self.fold => Ok(true),
             IrOp::LoadUniform { dword_off, .. } => {
                 let u = m
                     .uniforms
@@ -1317,6 +1353,10 @@ impl Tree<'_, '_, '_> {
                  * an `ir_dereference_array`/`_record` (:219-226) */
                 if u.array_len > 1 || u.inner > 1 || is_matrix(u.gl_type) || u.name.contains(['.', '[']) {
                     return Err(Reduction::Not);
+                }
+                /* an int uniform is 32-bit storage (no `int16`) */
+                if !self.fold && matches!(u.gl_type, GL_INT | GL_INT_VEC2..=GL_INT_VEC4) {
+                    return Self::read_at(Prec::High, class);
                 }
                 /* a mediump or lowp float uniform is fp16 storage
                  * (`fp16_const_buffers`, lower_precision.cpp:1026-1031) */
@@ -1347,8 +1387,13 @@ impl Tree<'_, '_, '_> {
                     return Err(Reduction::Not);
                 }
                 /* a graft keeps the read's conversion (on the grafted
-                 * value), so a converted read ends it either way */
-                Self::read_at(m.local_prec_of(local), class)?;
+                 * value), so a converted read ends it either way; an int
+                 * local is 32-bit storage (no `int16`) */
+                let storage = match m.locals.get(l) {
+                    Some(d) if !self.fold && d.ty.scalar == ScalarType::I32 => Prec::High,
+                    _ => m.local_prec_of(local),
+                };
+                Self::read_at(storage, class)?;
                 if self.graftable(l) {
                     return Err(Reduction::Unknown);
                 }
@@ -1367,7 +1412,7 @@ impl Tree<'_, '_, '_> {
     fn reduction(&self, root: ValueId) -> Reduction {
         let Some(op) = self.tree_op(root) else { return Reduction::Not };
         let w = self.width(root);
-        let class = self.class(root);
+        let class = self.tree_class(root);
         let known = |p: Prec| matches!(p, Prec::High | Prec::Medium);
         let mut n = 0usize;
         let mut konst = false;
@@ -1383,8 +1428,8 @@ impl Tree<'_, '_, '_> {
             if self.tree_op(v) != Some(op) || self.width(v) != w {
                 return Reduction::Not;
             }
-            if self.class(v) != class {
-                if known(self.class(v)) && known(class) {
+            if self.tree_class(v) != class {
+                if known(self.tree_class(v)) && known(class) {
                     return Reduction::Not;
                 }
                 unknown = true;
@@ -1462,53 +1507,9 @@ impl Tree<'_, '_, '_> {
         }
     }
 
-    /// The operations of an integer reduction at `v` (`iadd` or `imul` of
-    /// GLSL's `ir_binop_add` or `ir_binop_mul`, opt_rebalance_tree.cpp
-    /// :166-183): `v` and its single-use operands of the same operation
-    /// and width, as [`Tree::chain`] counts a float one.
-    fn int_chain(&self, v: ValueId, op: AluOp, depth: usize) -> usize {
-        let Some(IrOp::Alu(a, s)) = self.op(v) else { return 0 };
-        if a != op || self.m.origin_of(v) != Some(Origin::Plain) || depth > MAX_TREE {
-            return 0;
-        }
-        1 + s[..2]
-            .iter()
-            .filter(|c| self.inline(c.val) && self.width(c.val) == self.width(v))
-            .map(|c| self.int_chain(c.val, op, depth + 1))
-            .sum::<usize>()
-    }
-
-    /// The tree `v` is in has a root nothing reads: an expression GLSL
-    /// makes no instruction of (an expression statement), which no pass
-    /// sees (from_ir/statements.rs `dropped`).
-    fn unread_tree(&self, v: ValueId) -> bool {
-        let mut x = v;
-        for _ in 0..self.instrs.len() {
-            match self.uses(x) {
-                Use::Alu(p) => x = ValueId(p),
-                Use::None => return true,
-                _ => return false,
-            }
-        }
-        false
-    }
-
     /// `do_rebalance_tree` over the stage.
     fn rebalance(&mut self) -> Result<(), MaliError> {
         let n = self.instrs.len();
-        /* the shader NIR's entry: GLSL rebalances an integer reduction as
-         * a float one (opt_rebalance_tree.cpp:166-183), which [`Tree::dsw`]
-         * does not build: three or more operations of one are refused */
-        if !self.fold {
-            for i in 0..n {
-                let v = ValueId(i as u32);
-                if let Some(IrOp::Alu(op @ (AluOp::Iadd | AluOp::Imul), _)) = self.op(v) {
-                    if self.int_chain(v, op, 0) >= 3 && !self.unread_tree(v) {
-                        return Err(MaliError::Rebalance);
-                    }
-                }
-            }
-        }
         for i in 0..n {
             let v = ValueId(i as u32);
             if !matches!(self.op(v), Some(IrOp::Alu(..))) || self.inline(v) || self.invariant(v) {
@@ -1632,6 +1633,7 @@ impl Tree<'_, '_, '_> {
                     self.op(s.val),
                     Some(
                         IrOp::ConstF32(_)
+                            | IrOp::ConstI32(_)
                             | IrOp::LoadUniform { .. }
                             | IrOp::LoadInput { .. }
                             | IrOp::LoadLocal { index: None, .. }
@@ -1709,7 +1711,7 @@ impl Tree<'_, '_, '_> {
             if self.invariant(v) {
                 continue;
             }
-            let c = [0, 1].map(|k| self.op(s[k].val).as_ref().is_some_and(is_const));
+            let c = [0, 1].map(|k| self.op(s[k].val).as_ref().is_some_and(|o| self.tree_const(o)));
             let at = match c {
                 [true, false] => 0,
                 [false, true] => 1,
@@ -1746,7 +1748,7 @@ impl Tree<'_, '_, '_> {
          * than `ir1`, Mesa's tree holds a conversion between them, an
          * expression of another operation, and the walk stops there
          * (:179-180); a class not known: refused */
-        match (self.class(ir1), self.class(ir2)) {
+        match (self.tree_class(ir1), self.tree_class(ir2)) {
             (Prec::High, Prec::High) | (Prec::Medium, Prec::Medium) => {}
             (Prec::High | Prec::Medium, Prec::High | Prec::Medium) => return Ok(false),
             _ => return Err(MaliError::ArithConstant),
@@ -1765,7 +1767,7 @@ impl Tree<'_, '_, '_> {
             }
             mixed = true;
         }
-        let c2 = [0, 1].map(|k| self.op(s2[k].val).as_ref().is_some_and(is_const));
+        let c2 = [0, 1].map(|k| self.op(s2[k].val).as_ref().is_some_and(|o| self.tree_const(o)));
         let swap = match c2 {
             [true, true] => return Ok(false),
             [true, false] => Some(1),

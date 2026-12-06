@@ -1004,48 +1004,98 @@ pub(super) fn initializer(m: &Module<'_>, k: &[K], v: ValueId) -> Result<Option<
 /// of each operand, :256-262); `glsl::passes_nir` takes a literal only. A
 /// sum or product with one constant operand and a sum or product of the
 /// same kind for the other, where a constant expression that is no literal
-/// is that operand or stands in the other's chain, is refused by name.
+/// is that operand or stands in the other's chain, is refused by name. A
+/// sum or product of ints is one too (both take any type, and so does
+/// `glsl::passes_nir` for the shader NIR, glsl.rs `Tree::tree_op`).
 pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
     let tree = |v: ValueId| match m.def(v) {
-        Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul), s)) if m.origin_of(v) == Some(Origin::Plain) => Some((a, s)),
+        Some(&Op::Alu(a @ (AluOp::Fadd | AluOp::Fmul | AluOp::Iadd | AluOp::Imul), s))
+            if m.origin_of(v) == Some(Origin::Plain) =>
+        {
+            Some((a, s))
+        }
         _ => None,
     };
     let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
-    let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_)));
-    /* a literal operand in the chain of `a` from `v` down */
-    let chain_literal = |a: AluOp, v: ValueId| {
-        let mut stack = [ValueId(0); 64];
-        stack[0] = v;
-        let mut sp = 1;
-        while sp > 0 {
-            sp -= 1;
-            let Some((b, t)) = tree(stack[sp]) else { continue };
-            if b != a {
-                continue;
+    let literal = |v: ValueId| matches!(m.def(v), Some(Op::ConstF32(_) | Op::ConstI32(_)));
+    /* where `reassociate_constant` swaps in the chain of `a` from `v`
+     * down (opt_algebraic.cpp:175-216), the constants being what `is_c`
+     * says: the first node in its order (the node, then its first
+     * operand's chain, then its second's) with one constant operand, and
+     * that operand's index; a node of two constants ends its branch.
+     * GLSL's constants are the constant expressions, glsl::passes_nir's
+     * the literals (glsl.rs `Tree::reassociate_constant`) */
+    fn swap_at(
+        tree: &dyn Fn(ValueId) -> Option<(AluOp, [Src; 3])>,
+        a: AluOp,
+        v: ValueId,
+        is_c: &dyn Fn(ValueId) -> bool,
+        depth: u32,
+    ) -> Option<(ValueId, usize)> {
+        let (b, t) = tree(v)?;
+        if b != a || depth > 64 {
+            return None;
+        }
+        match [is_c(t[0].val), is_c(t[1].val)] {
+            [true, true] => None,
+            [true, false] => Some((v, 0)),
+            [false, true] => Some((v, 1)),
+            [false, false] => {
+                swap_at(tree, a, t[0].val, is_c, depth + 1).or_else(|| swap_at(tree, a, t[1].val, is_c, depth + 1))
             }
-            for x in &t[..2] {
-                if literal(x.val) {
-                    return true;
+        }
+    }
+    /* the one reader of `v`, if it has exactly one */
+    let reader = |v: ValueId| {
+        let mut r = None;
+        for (j, op) in m.instrs.iter().enumerate() {
+            let mut reads = false;
+            op.for_each_src(|x| reads |= x.val == v);
+            if reads {
+                if r.is_some() {
+                    return Err(());
                 }
-                if sp < stack.len() {
-                    stack[sp] = x.val;
-                    sp += 1;
-                }
+                r = Some(ValueId(j as u32));
+            }
+        }
+        Ok(r)
+    };
+    /* `v` is in an expression nothing reads (an expression statement),
+     * or in the right-hand side of an assignment to a local nothing reads:
+     * GLSL's dead code removal drops it, as the translation does
+     * (statements.rs `dropped`), and no other pass sees it */
+    let read_local = |l: crate::shaderc::online::ir::LocalId| {
+        m.instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if local == l))
+    };
+    let unread = |v: ValueId| {
+        let mut x = v;
+        for _ in 0..64 {
+            match reader(x) {
+                Ok(None) => return true,
+                Ok(Some(r)) => match m.def(r) {
+                    Some(Op::Alu(..)) => x = r,
+                    Some(&Op::StoreLocal { local, .. }) => return !read_local(local),
+                    _ => return false,
+                },
+                Err(()) => return false,
             }
         }
         false
     };
     for i in 0..m.instrs.len() {
         let Some((a, s)) = tree(ValueId(i as u32)) else { continue };
+        if unread(ValueId(i as u32)) {
+            continue;
+        }
         let c = [konst(s[0].val), konst(s[1].val)];
         /* the other way: GLSL sees both operands constant and moves
          * nothing, where glsl::passes_nir sees a literal and a tree of the
-         * same operation with a literal in it, which it moves
+         * same operation with a node to swap at, which it moves
          * (`(c1 * k) * c2`, `k` a `const` variable's read) */
         if c == [true, true] {
             for at in 0..2 {
                 let other = s[1 - at].val;
-                if !literal(s[at].val) || literal(other) || !chain_literal(a, other) {
+                if !literal(s[at].val) || literal(other) || swap_at(&tree, a, other, &literal, 0).is_none() {
                     continue;
                 }
                 return Err(shape(
@@ -1060,31 +1110,13 @@ pub(super) fn reassociation(m: &Module<'_>, k: &[K]) -> Result<(), PassError> {
             [false, true] => 1,
             _ => continue,
         };
-        /* the chain of `a` below the other operand, a constant expression
-         * that is no literal in it */
-        let mut hidden = !literal(s[at].val);
-        if !tree(s[1 - at].val).is_some_and(|(b, _)| b == a) {
-            continue;
-        }
-        let mut stack = [ValueId(0); 64];
-        stack[0] = s[1 - at].val;
-        let mut sp = 1;
-        while sp > 0 && !hidden {
-            sp -= 1;
-            let Some((b, t)) = tree(stack[sp]) else { continue };
-            if b != a {
-                continue;
-            }
-            for x in &t[..2] {
-                if konst(x.val) {
-                    hidden |= !literal(x.val);
-                } else if sp < stack.len() {
-                    stack[sp] = x.val;
-                    sp += 1;
-                }
-            }
-        }
-        if hidden {
+        /* GLSL swaps where a constant expression is; glsl::passes_nir,
+         * only from a literal and at a literal: a constant expression that
+         * is no literal makes them swap apart */
+        let other = s[1 - at].val;
+        let glsl = swap_at(&tree, a, other, &konst, 0);
+        let ours = if literal(s[at].val) { swap_at(&tree, a, other, &literal, 0) } else { None };
+        if glsl != ours {
             return Err(shape(
                 "a constant expression that is no literal in a sum or product with a constant (GLSL's \
                  reassociate_constant moves it; glsl::passes_nir moves literals only)",

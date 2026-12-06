@@ -5,7 +5,9 @@
 //! run-time index (from_ir/indirect.rs), the samplers
 //! declared among the uniforms of the block (uniforms.rs) and a lowered
 //! look-up's 32-bit argument (from_ir/tex_args.rs), the `lowerp` read in
-//! an if's condition (precision.rs).
+//! an if's condition (precision.rs), and the integer sums and products
+//! of GLSL's do_rebalance_tree and reassociate_constant (glsl.rs,
+//! from_ir/reassoc.rs).
 //!
 //! Each case's `mesa` text is Mesa 26.2.1's print of the stage, drawn on
 //! the drm-shim with the case's `partner` as the program's other stage:
@@ -645,6 +647,71 @@ impl main {
 }
 ",
     },
+    Case {
+        /* An integer sum of four: do_rebalance_tree balances it as a float one */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a_pos; uniform int a; uniform int b; uniform int c; uniform int d; varying vec4 v_c; void main() { v_c = vec4(float(a + b + c + d)); gl_Position = a_pos; }",
+        partner: "precision highp float; varying vec4 v_c; void main() { gl_FragColor = v_c; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &v_c (shader_out highp vec4)
+    32     %1 = deref_var &a (uniform highp int)
+    32     %2 = @load_deref (%1) (access=none)
+    32     %3 = deref_var &b (uniform highp int)
+    32     %4 = @load_deref (%3) (access=none)
+    32     %5 = iadd %2, %4
+    32     %6 = deref_var &c (uniform highp int)
+    32     %7 = @load_deref (%6) (access=none)
+    32     %8 = deref_var &d (uniform highp int)
+    32     %9 = @load_deref (%8) (access=none)
+    32    %10 = iadd %7, %9
+    32    %11 = iadd %5, %10
+    32    %12 = i2f32 %11
+    32x4  %13 = mov %12.xxxx
+                @store_deref (%0, %13) (wrmask=xyzw, access=none)
+    32    %14 = deref_var &gl_Position (shader_out highp vec4)
+    32    %15 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %16 = @load_deref (%15) (access=none)
+                @store_deref (%14, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* An integer product with two literals: reassociate_constant swaps the outer literal with the inner product's variable */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; uniform int u; void main(){ gl_FragColor = vec4(u * 2 * 3); }",
+        partner: "attribute vec4 a_pos; void main() { gl_Position = a_pos; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none int const_temp#0
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp int)
+    32     %1 = load_const (0x00000003)
+                @store_deref (%0, %1 (0x3)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp int)
+    32     %3 = load_const (0x00000002)
+                @store_deref (%2, %3 (0x2)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %5 = deref_var &const_temp (function_temp int)
+    32     %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &const_temp#0 (function_temp int)
+    32     %8 = @load_deref (%7) (access=none)
+    32     %9 = imul %6, %8
+    32    %10 = deref_var &u (uniform mediump int)
+    32    %11 = @load_deref (%10) (access=none)
+    32    %12 = imul %9, %11
+    32    %13 = i2f32 %12
+    32x4  %14 = mov %13.xxxx
+                @store_deref (%4, %14) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 #[test]
@@ -709,5 +776,30 @@ fn a_uniform_read_at_a_run_time_index_of_ints_is_refused_by_name() {
     match nir_text(SHC_STAGE_VERTEX, src, Some(partner)) {
         Err(PassError::Refused { shape, .. }) if shape.contains("a uniform read at a run-time index of other") => {}
         other => panic!("want the run-time index's refusal, got {other:?}"),
+    }
+}
+
+/// The integer shapes the port does not build are refused by name: a
+/// constant moved across a grafted local, and a long sum a function
+/// returns.
+#[test]
+fn integer_reassociation_outside_the_port_is_refused_by_name() {
+    let partner = "attribute vec4 a_pos; void main() { gl_Position = a_pos; }";
+    let cases: &[(&str, &str)] = &[
+        (
+            "precision mediump float; uniform int u; void main() { int t = u * 2; gl_FragColor = vec4(t * 3); }",
+            "an integer sum or product GLSL's reassociate_constant reorders across a grafted local",
+        ),
+        (
+            "precision mediump float; uniform ivec4 u; int sum(ivec4 v) { return v.x + v.y + v.z + v.w; } \
+             void main() { gl_FragColor = vec4(sum(u)); }",
+            "a sum or product of three or more integer operations a function returns",
+        ),
+    ];
+    for (src, want) in cases {
+        match nir_text(SHC_STAGE_FRAGMENT, src, Some(partner)) {
+            Err(PassError::Refused { shape, .. }) if shape.contains(want) => {}
+            other => panic!("{src}: want a refusal naming `{want}`, got {other:?}"),
+        }
     }
 }

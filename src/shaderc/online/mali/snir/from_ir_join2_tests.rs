@@ -1499,7 +1499,7 @@ fn shapes_met_on_the_line_are_refused_by_name() {
             SHC_STAGE_FRAGMENT,
             "precision mediump float; uniform int l; const int k = 1; void main() { int j = l * int(1) * k; \
              gl_FragColor = vec4(float(j)); }",
-            "an integer sum or product GLSL's reassociate_constant reorders",
+            "a constant expression that is no literal in a sum or product with a constant",
         ),
         (
             SHC_STAGE_FRAGMENT,
