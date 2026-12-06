@@ -1596,6 +1596,126 @@ const CASES: &[Case] = &[
 }
 "#,
     },
+    /* glmark2's shadow fragment shader: a look-up's result grafted, its coordinate
+     * a local's read */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: Some("const vec4 MaterialDiffuse = vec4(0.300000, 0.300000, 0.300000, 1.000000); attribute vec2 position; uniform mat4 LightMatrix; uniform mat4 ModelViewProjectionMatrix; varying vec4 ShadowCoord; varying vec4 Color; void main() { Color = MaterialDiffuse; vec4 pos4 = vec4(position, 0.0, 1.0); ShadowCoord = LightMatrix * pos4; gl_Position = ModelViewProjectionMatrix * pos4; }"),
+        src: "precision mediump float; uniform sampler2D ShadowMap; varying vec4 Color; varying vec4 ShadowCoord; void main() { vec4 sc_perspective = ShadowCoord / ShadowCoord.w; sc_perspective.z += 0.1505; vec4 shadow_value = texture2D(ShadowMap, sc_perspective.st); float light_distance = shadow_value.x; float shadow = 1.0; if (ShadowCoord.w > 0.0 && light_distance < sc_perspective.z) { shadow = 0.5; } gl_FragColor = vec4(shadow * Color.rgb, 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    16     %1 = load_const (0x3c00 = 1.000000 = 15360)
+    16     %2 = load_const (0x30d1 = 0.150513)
+    32     %3 = load_const (0x3f800000 = 1.000000)
+    16     %4 = load_const (0x0000 = 0.000000)
+    32     %5 = load_const (0x3f000000 = 0.500000)
+    32     %6 = load_const (0x3f800000 = 1.000000)
+    32     %7 = deref_var &ShadowCoord (shader_in mediump vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    16x4   %9 = f2fmp %8
+    32    %10 = deref_var &ShadowCoord (shader_in mediump vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    16x4  %12 = f2fmp %11
+    16    %13 = mov %12.w
+    16x4  %14 = fdiv %9, %13.xxxx
+    16x4  %15 = mov %14
+    16    %16 = mov %15.z
+    16    %17 = mov %2 (0x30d1)
+    16    %18 = fadd %16, %17
+    16x4  %19 = mov %18.xxxx
+    16    %20 = mov %19.z
+    16x4  %21 = mov %20.xxxx
+    16x4  %22 = vec4 %14.x, %14.y, %21.z, %14.w
+    32    %23 = deref_var &ShadowMap (uniform lowp sampler2D)
+    16x4  %24 = mov %22
+    16x2  %25 = mov %24.xy
+    32x2  %26 = f2f32 %25
+    16x4  %27 = (float16)tex %23 (texture_deref), %23 (sampler_deref), %26 (coord), 2D
+    16    %28 = mov %27.x
+    32    %29 = mov %3 (0x3f800000)
+    16    %30 = f2fmp %29
+    16    %31 = mov %4 (0x0)
+    32    %32 = deref_var &ShadowCoord (shader_in mediump vec4)
+    32x4  %33 = @load_deref (%32) (access=none)
+    16x4  %34 = f2fmp %33
+    16    %35 = mov %34.w
+    1     %36 = flt %31, %35 // preserve:inf
+    16    %37 = mov %28
+    16x4  %38 = mov %22
+    16    %39 = mov %38.z
+    1     %40 = flt %37, %39 // preserve:inf
+    1     %41 = iand %36, %40
+                // succs: b1 b2
+    if %41 {
+        block b1:   // preds: b0
+        32    %42 = mov %5 (0x3f000000)
+        16    %43 = f2fmp %42
+                    // succs: b3
+    } else {
+        block b2:  // preds: b0, succs: b3
+    }
+    block b3:   // preds: b1 b2
+    16    %44 = phi b1: %43, b2: %30
+    32    %45 = mov %6 (0x3f800000)
+    16    %46 = f2fmp %45
+    16x4  %47 = mov %46.xxxx
+    16x4  %48 = vec4 %0.x, %0.y, %0.z, %47.w
+    16    %49 = mov %44
+    32    %50 = deref_var &Color (shader_in mediump vec4)
+    32x4  %51 = @load_deref (%50) (access=none)
+    16x4  %52 = f2fmp %51
+    16x3  %53 = mov %52.xyz
+    16x3  %54 = fmul %49.xxx, %53
+    16x4  %55 = mov %54.xyzx
+    16x4  %56 = vec4 %55.x, %55.y, %55.z, %48.w
+    32    %57 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %58 = mov %56
+    32x4  %59 = f2f32 %58
+                @store_deref (%57, %59) (wrmask=xyzw, access=none)
+                // succs: b4
+    block b4:
+}
+"#,
+    },
+    /* a store to the look-up's local between the graft's store and its read: no
+     * graft (the kill check walks into the look-up's arguments) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision mediump float; uniform sampler2D s; varying vec4 v; void main() { vec2 c = v.xy * 0.5; vec4 t = texture2D(s, c); c.x = 1.0; gl_FragColor = t * c.x; }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16     %0 = load_const (0x3800 = 0.500000)
+    32     %1 = load_const (0x3f800000 = 1.000000)
+    32     %2 = deref_var &v (shader_in mediump vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    16x4   %4 = f2fmp %3
+    16x2   %5 = mov %4.xy
+    16     %6 = mov %0 (0x3800)
+    16x2   %7 = fmul %5, %6.xx
+    32     %8 = deref_var &s (uniform lowp sampler2D)
+    16x2   %9 = mov %7
+    32x2  %10 = f2f32 %9
+    16x4  %11 = (float16)tex %8 (texture_deref), %8 (sampler_deref), %10 (coord), 2D
+    32    %12 = mov %1 (0x3f800000)
+    32x2  %13 = mov %12.xx
+    32    %14 = mov %13.x
+    16    %15 = f2fmp %14
+    16x2  %16 = mov %15.xx
+    16x2  %17 = vec2 %16.x, %7.y
+    32    %18 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %19 = mov %11
+    16x2  %20 = mov %17
+    16    %21 = mov %20.x
+    16x4  %22 = fmul %19, %21.xxxx
+    32x4  %23 = f2f32 %22
+                @store_deref (%18, %23) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
 ];
 
 /// Each case's translation is Mesa's at the `ssa` point.

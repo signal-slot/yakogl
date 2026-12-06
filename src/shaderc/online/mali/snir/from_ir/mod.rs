@@ -422,7 +422,6 @@ fn translate<'r, 'a>(
         }
         None => m,
     };
-    tex::grafted(m, chain, looks)?;
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder, steps, selects)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;

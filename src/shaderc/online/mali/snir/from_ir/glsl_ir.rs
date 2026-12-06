@@ -238,7 +238,7 @@ pub(super) fn grafts(
         let Op::StoreLocal { src, .. } = m.instrs[s] else { continue };
         /* the right-hand side: the stored value and what it is made of,
          * down to the reads; the locals it reads */
-        let mut tree = [ValueId(0); 64];
+        let mut tree = [ValueId(0); 256];
         let mut n = 1;
         tree[0] = src.val;
         let mut k = 0;
@@ -249,17 +249,33 @@ pub(super) fn grafts(
             if selects.contains(&v.0) {
                 continue;
             }
-            if let Some(&Op::Alu(a, srcs)) = m.def(v) {
-                for x in &srcs[..a.arity()] {
-                    if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
-                        continue;
-                    }
-                    if n == tree.len() {
-                        return Err(shape("a grafted right-hand side of more than 64 values"));
-                    }
-                    tree[n] = x.val;
-                    n += 1;
+            /* an operation's operands; a look-up's arguments too (made
+             * inside the look-up, tex.rs), which the kill check below must
+             * see (opt_tree_grafting.cpp:154-186 walks the whole tree) */
+            let mut srcs = [Src::id(ValueId(0)); 8];
+            let mut ns = 0;
+            match m.def(v) {
+                Some(&Op::Alu(a, s)) => {
+                    srcs[..a.arity()].copy_from_slice(&s[..a.arity()]);
+                    ns = a.arity();
                 }
+                Some(op @ Op::Tex { .. }) => op.for_each_src(|x| {
+                    if ns < srcs.len() {
+                        srcs[ns] = x;
+                        ns += 1;
+                    }
+                }),
+                _ => {}
+            }
+            for x in &srcs[..ns] {
+                if super::int_bool::is_konst(m, x.val) || tree[..n].contains(&x.val) {
+                    continue;
+                }
+                if n == tree.len() {
+                    return Err(shape("a grafted right-hand side of more than 256 values"));
+                }
+                tree[n] = x.val;
+                n += 1;
             }
         }
         /* another basic block (opt_tree_grafting.cpp:384-398) */
