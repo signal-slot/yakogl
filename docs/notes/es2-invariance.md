@@ -29,7 +29,7 @@ fix: make the fusion decision a function of the sum's own expression, not of the
 ## 1. What the cases check [read]
 
 VK-GL-CTS `93bca0186`, `modules/gles2/functional/es2fShaderInvarianceTests.cpp` (checkout under
-`$CCFARM_DEPS_DIR/VK-GL-CTS`):
+`$CONNECTED_DEPS_DIR/VK-GL-CTS`):
 
 - **Harness** (`InvarianceTest`, :112-409). `init` (:165-240) builds two programs from a pair of vertex
   shaders and one fragment shader. It uploads 72 narrow triangles (vertex 3 = vertex 2 + 0.01 × random) and
@@ -148,7 +148,7 @@ shader's varyings. **`18972dc` is the commit that turned the regression on.**
 **Why the hardware sees it [inferred].** If the USC `fmad` rounded twice, the two forms would be equal bits
 and the cases would pass. pco tells NIR that the hardware has `ffma`
 (`nir_float_muladd_support_has_ffma | _fuse`, `src/imagination/pco/pco_nir.c:42-43` of the Mesa 26.2.1
-PowerVR tree under `$CCFARM_DEPS_DIR/mesa-26.2.1-pvr` **[read]**), and
+PowerVR tree under `$CONNECTED_DEPS_DIR/mesa-26.2.1-pvr` **[read]**), and
 the board fails exactly the 9 cases this predicts. A board-side `fmad` rounding probe would turn this into a
 measurement. It is not needed for the fix, because removing the context dependence makes the result equal
 whichever way `fmad` rounds.

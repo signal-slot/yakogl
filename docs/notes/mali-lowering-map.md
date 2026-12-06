@@ -10,7 +10,7 @@ Date 2026-10-20, tip `db5701fb1`. Plan #152 item `notes-lowering`, for issue
 Host research only: no file under `src/` or `tools/` changed, no board run.
 
 Citations are Mesa 26.2.1 (`MESA_PAN_TREE`, here
-`$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`). `B/` is
+`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`). `B/` is
 `src/panfrost/compiler/bifrost/`, `N/` is `src/compiler/nir/`. Our files are
 under `src/shaderc/online/mali/` as on main at `db5701fb1`; S1c
 (`work/mali-lower-s1c`) moved the fragment side into `nir_fs.rs` (S1c landed;
@@ -529,7 +529,7 @@ Common to every row: highp = yes. Columns: `frag[]` words read; `if` live
    not the NIR `instr_cost` (which counts `mov`s and fused `fmul`s as 0), so
    it does not bound it; I did not compute `instr_cost` itself, the decision
    rests on the bytes. `pan_shc` confirms it. Run with
-   `PAN_SHC=$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1/build-pan/src/panfrost/pan_shc/pan_shc
+   `PAN_SHC=$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1/build-pan/src/panfrost/pan_shc/pan_shc
    tools/mali/glsl2pan.py fvg_filter_image.vert fvg_filter_image.frag`
    (and the `_nodiscard` pair), the stderr disassembly has 49 `TEX_SINGLE`,
    48 `BRANCHZ.eq.reconverge` plus the blend `BRANCHZI` (49 matches of

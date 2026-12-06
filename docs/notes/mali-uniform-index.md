@@ -25,7 +25,7 @@ general lowering (approved 2026-10-19)".
 ## Citations
 
 - Mesa: `M:<path>:<line>`, `<path>` under `src/` of the Mesa 26.2.1 tree
-  (`MESA_PAN_TREE`, `$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`, `VERSION`
+  (`MESA_PAN_TREE`, `$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`, `VERSION`
   26.2.1). `M:panfrost/pan_shc/` is the repository's oracle copy of the GL
   driver's compile path, `M:gallium/drivers/panfrost/` the driver itself; where
   both hold the line, the driver's is cited.

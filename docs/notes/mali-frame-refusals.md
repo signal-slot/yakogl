@@ -22,7 +22,7 @@ and registers pinned to its dump, the prediction written before the runs).
 ## Citations
 
 Every Mesa citation is `file:line` in the Mesa 26.2.1 tree (`MESA_PAN_TREE`,
-`$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`). Short names for the directories:
+`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`). Short names for the directories:
 
 | Short | Directory |
 | --- | --- |

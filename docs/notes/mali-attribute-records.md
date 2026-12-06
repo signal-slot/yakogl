@@ -13,7 +13,7 @@ fragment_ops.interaction and default_vertex_attrib (mat2, mat3).
 ## Citations
 
 Mesa: `M:<path>:<line>`, `<path>` under `src/` of the Mesa 26.2.1 tree
-(`$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`). Ours: paths from the repository
+(`$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`). Ours: paths from the repository
 root.
 
 ## Mesa's numbering
