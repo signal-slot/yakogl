@@ -71,7 +71,7 @@ depth-texture fix of #40 (`tools/cts/RESULTS.md`):
 | --- | --- |
 | AM62P | 489 (main `61b58efb`, 2026-12-03; 467 at `86d0b482`) |
 | Raspberry Pi 4 | 193 (`445c5653`, 2026-10-20) |
-| i.MX8MP | 42 (`445c5653`, 2026-10-20) |
+| i.MX8MP | 47 (main `61b58efb`, 2026-12-03, measured on the Armadillo-X2; 42 at `445c5653`) |
 
 The Verdin iMX95 (Mali-G310, under Zephyr, 800x600 on its X12 LVDS panel)
 has a score (46) over 32 of the 33 scenes: terrain is left out, because its
