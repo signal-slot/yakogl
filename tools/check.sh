@@ -765,9 +765,19 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
   export MAKEFLAGS="-j$CORES --jobserver-auth=fifo:$JS_FIFO" CARGO_MAKEFLAGS="-j$CORES --jobserver-auth=fifo:$JS_FIFO"
   # The slots: SLOT_UNITS lock files each (tools/check_rustc_slot.py). A
   # RUSTC_WRAPPER the caller set is kept, run by the slots' wrapper.
+  # A check.sh started inside a row of another one (a self-test's, with the
+  # jobserver variables removed) finds the outer run's slots' wrapper in
+  # RUSTC_WRAPPER. That one is not kept: its inner wrapper is the outer run's.
+  # Kept, each compiler went through the wrapper twice, on the same slots
+  # (the outer YAKOGL_CHECK_* variables are replaced below), and the second
+  # waited for the units the first held for it: with one slot, for ever (PR
+  # #25319's gate, run 47630483538: the pool self-test's one-slot demo, 3 h
+  # 56 min without a line until the job's limit).
+  inner=${RUSTC_WRAPPER-}
+  [ "${inner##*/}" != check_rustc_slot.py ] || inner=${YAKOGL_CHECK_INNER_WRAPPER-}
   SLOT_UNITS=6
   mkdir "$JS_DIR/slots" || { echo "check.sh: cannot make $JS_DIR/slots"; exit 2; }
-  export YAKOGL_CHECK_INNER_WRAPPER=${RUSTC_WRAPPER-} YAKOGL_CHECK_JS_FIFO=$JS_FIFO \
+  export YAKOGL_CHECK_INNER_WRAPPER=$inner YAKOGL_CHECK_JS_FIFO=$JS_FIFO \
     YAKOGL_CHECK_SLOTS_DIR=$JS_DIR/slots YAKOGL_CHECK_SLOT_UNITS=$SLOT_UNITS \
     YAKOGL_CHECK_SLOTS_UNITS_TOTAL=$((SLOTS * SLOT_UNITS)) RUSTC_WRAPPER=$PWD/tools/check_rustc_slot.py
   JS_OWN=1
