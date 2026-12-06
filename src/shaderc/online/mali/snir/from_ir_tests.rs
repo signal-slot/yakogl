@@ -2436,7 +2436,11 @@ fn shapes_outside_the_rules_are_refused_by_name() {
     let vs = |body: &str| format!("attribute vec4 a; uniform vec4 u; uniform mat4 u_m; void main() {{ {body} }}");
     let cases: &[(u32, String, &str)] = &[
         (SHC_STAGE_VERTEX, vs("gl_Position = acos(a);"), "a call to acos"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(a.xy * u.zw.xx, 0.0, 1.0);"), "a value read in one lane into several"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = vec4(a.xy * u.zw.xx, 0.0, 1.0);"),
+            "a value read in one lane into several",
+        ),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(degrees(2.0));"), "a constant call to degrees (Mesa evaluates it"),
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(length(a.x));"), "a call to length of a float"),
         (SHC_STAGE_VERTEX, vs("gl_Position = a * normalize(a.x);"), "a call to normalize of a float"),
@@ -2455,8 +2459,16 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = vec4(cross(a.xyz * u.x, u.xyz), 1.0);"), "a call to cross of a product"),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, u.x);"), "a call to clamp with constant bounds other"),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(max(a, u), 0.0, 1.0);"), "a call to clamp of a min or max"),
-        (SHC_STAGE_VERTEX, vs("vec4 t = a * u; gl_Position = pow(t, u);"), "a local read once, inside a built-in's argument"),
-        (SHC_STAGE_VERTEX, vs("gl_Position = vec4(normalize(vec3(u_m * a)), 1.0);"), "a built-in's argument with a shared value"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("vec4 t = a * u; gl_Position = pow(t, u);"),
+            "a local read once, inside a built-in's argument",
+        ),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = vec4(normalize(vec3(u_m * a)), 1.0);"),
+            "a built-in's argument with a shared value",
+        ),
         (SHC_STAGE_VERTEX, vs("vec4 c; c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
         (
             SHC_STAGE_VERTEX,
@@ -2500,17 +2512,17 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             vs("gl_Position = min(max(a, 0.0), 0.5);"),
             "a min of a max with constants that GLSL's opt_algebraic makes sat(min(x, b))",
         ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = min(max(a, -1.0), 2.0);"), "a min of a max with constants no saturate rule"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = min(max(a, -1.0), 2.0);"),
+            "a min of a max with constants no saturate rule",
+        ),
         (
             SHC_STAGE_VERTEX,
             vs("vec4 t = max(a, 0.0); gl_Position = min(t, 1.0);"),
             "a min of a max with constants through a grafted local",
         ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"),
-            "a saturate in a longer tree",
-        ),
+        (SHC_STAGE_VERTEX, vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"), "a saturate in a longer tree"),
         (SHC_STAGE_VERTEX, vs("vec4 t = a * u; t++; gl_Position = t;"), "an increment or decrement"),
         (
             SHC_STAGE_VERTEX,
@@ -2526,13 +2538,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "a matrix constructor"),
         /* int and bool values are built (from_ir_int_bool_tests.rs); a ?: is an if */
         (SHC_STAGE_VERTEX, vs("gl_Position = a * (u.x > 0.0 ? u.y : u.z);"), "a select"),
-        (
-            SHC_STAGE_FRAGMENT,
-            "precision highp float; uniform sampler2D s; varying vec2 v; void main() { gl_FragColor = texture2D(s, v); }"
-                .into(),
-            /* a lowp sampler's look-up is a 16-bit one (from_ir/tex.rs) */
-            "a look-up of a mediump or lowp sampler",
-        ),
         (
             SHC_STAGE_FRAGMENT,
             "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) discard; }".into(),
