@@ -118,9 +118,13 @@ gpu-v3d71 = ["gpu-v3d"]
 # build without the compiler or with a table).
 gpu-mali = []
 # The Mali's second compile path, the shader NIR (src/shaderc/online/mali/
-# snir/, docs/notes/mali-shader-nir.md section 7.4), built into a product:
-# without it the path is in the host tests only. It implies `gpu-mali`. Off
-# by default.
+# snir/, docs/notes/mali-shader-nir.md sections 7.3 and 7.4): Mesa's NIR
+# passes and selection, transcribed. With it the link compiles a program
+# through that path when the path takes both of its stages, and through the
+# old walks otherwise; a program the path refuses at any step is compiled
+# by the old walks as before. Without it the path is in the host tests only.
+# It implies `gpu-mali`. Off by default; Kconfig YAKOGL_MALI_SHADER_NIR
+# (default n) turns it on in a Zephyr image.
 mali-shader-nir = ["gpu-mali"]
 # The Vivante depth canary (the C's CONFIG_YAKOGL_VIVANTE_DEPTH_GUARD): a
 # guard either side of the depth surface, filled with a pattern, so what the
