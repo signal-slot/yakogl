@@ -1002,6 +1002,7 @@ fn lower_ordered<'a>(
         uniform_params: AVec::new(),
         inline_depth: 0,
         inlined_calls: false,
+        global_locals: 0,
         uses_discard: false,
         uses_front_facing: false,
         loop_steps: AVec::new(),
@@ -1062,6 +1063,7 @@ fn lower_ordered<'a>(
         uses_discard: l.uses_discard,
         uses_front_facing: l.uses_front_facing,
         inlined_calls: l.inlined_calls,
+        global_locals: l.global_locals,
     })
 }
 
@@ -1174,6 +1176,8 @@ struct Lower<'x, 'a> {
     inline_depth: u32,
     /// A user-defined call was inlined ([`ir::Module::inlined_calls`]).
     inlined_calls: bool,
+    /// [`ir::Module::global_locals`]: the locals `declare_globals` made.
+    global_locals: u16,
     uses_discard: bool,
     /// The fragment shader reads `gl_FrontFacing`, which the back end has to
     /// arrange for rather than infer from the instructions.
@@ -8867,6 +8871,10 @@ impl<'a> Lower<'_, 'a> {
             }
             self.declare_var(id, true, out)?;
         }
+        /* the locals so far are the globals' (`main_body` calls this
+         * before it allocates any other) */
+        self.global_locals =
+            u16::try_from(self.locals.len()).map_err(|_| Error::new(self.line, "globals", "too many global slots"))?;
         Ok(())
     }
 
