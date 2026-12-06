@@ -134,10 +134,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if self.uses[i] > 1 {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
-                if m.origin_of(v) == Some(Origin::AssignValue) {
-                    return Err(shape("an assignment used as a value (ast_to_hir's assignment_tmp, not built)"));
-                }
-                let mut val = self.load(op)?;
+                /* an assignment's value: its temporary (statements.rs) */
+                let mut val = if m.origin_of(v) == Some(Origin::AssignValue) {
+                    self.assign_value_read(v)?
+                } else {
+                    self.load(op)?
+                };
                 val.def = self.narrow_read(v, val.def)?;
                 /* a mediump read alone in a constructor (statements.rs) */
                 if super::statements::lone_ctor_read(m, v) {
@@ -152,6 +154,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             /* the initializer of a local nothing reads (statements.rs) */
             Op::StoreLocal { .. } if self.chain[i] == Chain::InitTmp => self.init_tmp(v)?,
+            Op::StoreLocal { .. } if self.chain[i] == Chain::AssignTmp => self.assign_tmp(v)?,
             Op::StoreLocal { local, index: None, src, write_mask } => {
                 let var = self.local_var(local.0 as usize)?;
                 let comps = self.b.sh.var(var).ty.vec;

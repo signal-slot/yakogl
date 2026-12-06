@@ -346,6 +346,85 @@ impl main {
 }
 ",
     },
+    Case {
+        /* A compound assignment used as a value (`r = a += u`): `assignment_tmp = a + u` (mediump, 16 bits), `a = assignment_tmp`, and the value is the temporary. */
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying mediump vec4 v; uniform mediump vec4 u; void main() { vec4 a = v; vec4 r = a += u; gl_FragColor = r * a; }",
+        partner: "attribute vec4 a_pos; varying mediump vec4 v; void main() { gl_Position = a_pos; v = a_pos; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &a (function_temp mediump f16vec4)
+    32     %1 = deref_var &v (shader_in mediump vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    16x4   %3 = f2fmp %2
+                @store_deref (%0, %3) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &assignment_tmp#0 (function_temp mediump f16vec4)
+    32     %5 = deref_var &a (function_temp mediump f16vec4)
+    16x4   %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &u (uniform mediump f16vec4)
+    16x4   %8 = @load_deref (%7) (access=none)
+    16x4   %9 = fadd %6, %8
+                @store_deref (%4, %9) (wrmask=xyzw, access=none)
+    32    %10 = deref_var &a (function_temp mediump f16vec4)
+    32    %11 = deref_var &assignment_tmp#0 (function_temp mediump f16vec4)
+    16x4  %12 = @load_deref (%11) (access=none)
+                @store_deref (%10, %12) (wrmask=xyzw, access=none)
+    32    %13 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %14 = deref_var &assignment_tmp#0 (function_temp mediump f16vec4)
+    16x4  %15 = @load_deref (%14) (access=none)
+    32    %16 = deref_var &a (function_temp mediump f16vec4)
+    16x4  %17 = @load_deref (%16) (access=none)
+    16x4  %18 = fmul %15, %17
+    32x4  %19 = f2f32 %18
+                @store_deref (%13, %19) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    Case {
+        /* An assignment used as an operand (`(x = a * u) + u`): the sum reads the highp `assignment_tmp`. */
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; uniform vec4 u; varying vec4 w; void main() { vec4 x = a; vec4 y = (x = a * u) + u; gl_Position = a; w = x * y; }",
+        partner: "precision highp float; varying vec4 w; void main() { gl_FragColor = w; }",
+        mesa: "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &x (function_temp highp vec4)
+    32     %1 = deref_var &a (shader_in highp vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+                @store_deref (%0, %2) (wrmask=xyzw, access=none)
+    32     %3 = deref_var &assignment_tmp#0 (function_temp highp vec4)
+    32     %4 = deref_var &a (shader_in highp vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    32     %6 = deref_var &u (uniform highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32x4   %8 = fmul %5, %7
+                @store_deref (%3, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &x (function_temp highp vec4)
+    32    %10 = deref_var &assignment_tmp#0 (function_temp highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+                @store_deref (%9, %11) (wrmask=xyzw, access=none)
+    32    %12 = deref_var &gl_Position (shader_out highp vec4)
+    32    %13 = deref_var &a (shader_in highp vec4)
+    32x4  %14 = @load_deref (%13) (access=none)
+                @store_deref (%12, %14) (wrmask=xyzw, access=none)
+    32    %15 = deref_var &w (shader_out highp vec4)
+    32    %16 = deref_var &x (function_temp highp vec4)
+    32x4  %17 = @load_deref (%16) (access=none)
+    32    %18 = deref_var &assignment_tmp#0 (function_temp highp vec4)
+    32x4  %19 = @load_deref (%18) (access=none)
+    32    %20 = deref_var &u (uniform highp vec4)
+    32x4  %21 = @load_deref (%20) (access=none)
+    32x4  %22 = fadd %19, %21
+    32x4  %23 = fmul %17, %22
+                @store_deref (%15, %23) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 #[test]
@@ -378,6 +457,11 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
             "precision mediump float; varying mediump float b; const vec4 p = vec4(0.5, 1.5, 2.0, 3.0); void main() \
              { vec4 f = vec4(4.0, -3.0, 1.0, 2.0) * p * vec4(0.5, -1.5, 2.0, 1.0); gl_FragColor = f + vec4(b); }",
             "a literal times or plus a constant expression of the same operation",
+        ),
+        (
+            "precision highp float; varying vec4 v; void main() { vec4 t = v; float r = (t.x = v.y) * 2.0; gl_FragColor \
+             = t * r; }",
+            "an assignment used as a value, of some lanes",
         ),
         (
             "precision highp float; varying vec4 v; void main() { float h = 1.0; h = sin(v.x); gl_FragColor = v; }",

@@ -208,6 +208,39 @@ fn drop_tree(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain], cond: &[bool
     }
 }
 
+/// The assignments whose value the source reads (`a = b *= c`, `(x = y)
+/// + z`; `Origin::AssignValue` on the read): the store before such a read
+/// is [`Chain::AssignTmp`]. A read GLSL drops (a comma's left side) is
+/// none: GLSL grafts the temporary read once into the assignment. Only a
+/// whole store to a local of one slot is built; any other is refused.
+pub(super) fn assign_values(m: &Module<'_>, chain: &mut [Chain]) -> Result<(), PassError> {
+    for (i, op) in m.instrs.iter().enumerate() {
+        if m.origin_of(ValueId(i as u32)) != Some(Origin::AssignValue) || chain.get(i) == Some(&Chain::Dead) {
+            continue;
+        }
+        let Op::LoadLocal { local, index: None, .. } = *op else {
+            return Err(shape("an assignment used as a value of an element or another variable (not built)"));
+        };
+        let Some(s) = (0..i).rev().find(|&j| matches!(m.instrs[j], Op::StoreLocal { local: l, .. } if l == local))
+        else {
+            return Err(shape("an assignment used as a value with no store"));
+        };
+        let Op::StoreLocal { index: None, write_mask, .. } = m.instrs[s] else {
+            return Err(shape("an assignment used as a value of an element (not built)"));
+        };
+        let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
+        let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
+        if write_mask & full != full || super::locals::matrix_local(m, local.0 as usize).is_some() {
+            return Err(shape("an assignment used as a value, of some lanes or a matrix (not built)"));
+        }
+        match chain[s] {
+            Chain::No | Chain::AssignTmp => chain[s] = Chain::AssignTmp,
+            _ => return Err(shape("an assignment used as a value whose store is made elsewhere")),
+        }
+    }
+    Ok(())
+}
+
 /// A value read through a swizzle of a swizzle (`Splat::Chain`) is
 /// refused by name: GLSL's two `ir_swizzle`s are two `mov`s
 /// (glsl_to_nir.cpp:2623-2628), which the IR composes into one. A value
@@ -399,16 +432,28 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             return Err(shape("a local's initializer that is no store"));
         };
         let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
-        let base = int_bool::local_base(d.ty.scalar);
-        let (base, precision) = if int_bool::is_konst(m, src.val) {
+        let comps = d.ty.comps.clamp(1, 4);
+        let tmp = self.assignment_tmp(int_bool::local_base(d.ty.scalar), comps, src.val)?;
+        self.store(tmp, comps, src, (1 << comps) - 1, false)
+    }
+
+    /// An `assignment_tmp` of `comps` lanes of `base` for the right-hand
+    /// side `rhs`, its precision as `find_lowerable_rvalues_visitor::
+    /// visit_leave(ir_assignment)` gives a compiler temporary
+    /// (lower_precision.cpp:593-606): none for a constant, mediump (and 16
+    /// bits, the store converting) for a lowered tree or a read of a
+    /// mediump variable (`find_lowerable_rvalues` takes a lone dereference
+    /// too, :349-371), else highp.
+    fn assignment_tmp(&mut self, base: BaseType, comps: u8, rhs: ValueId) -> Result<VarId, PassError> {
+        let m = self.m;
+        let (base, precision) = if int_bool::is_konst(m, rhs) {
             (base, 0)
-        } else if base == BaseType::Float && (m.prec_of(src.val) == Prec::Medium || mediump_var(m, src.val)) {
+        } else if base == BaseType::Float && (m.prec_of(rhs) == Prec::Medium || mediump_var(m, rhs)) {
             (BaseType::Float16, GlslPrecision::Medium as u8)
         } else {
             (base, GlslPrecision::High as u8)
         };
-        let comps = d.ty.comps.clamp(1, 4);
-        let tmp = self.b.sh.var_create(Var {
+        Ok(self.b.sh.var_create(Var {
             mode: mode::FUNCTION_TEMP,
             ty: Type::vec(base, comps),
             precision,
@@ -417,8 +462,54 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             driver_location: 0,
             interpolation: 0,
             name: "assignment_tmp",
-        })?;
-        self.store(tmp, comps, src, (1 << comps) - 1, false)
+        })?)
+    }
+
+    /// The store `v` of an assignment whose value is read
+    /// ([`assign_values`]): `do_assignment` with an r-value
+    /// (ast_to_hir.cpp:1083-1092), `assignment_tmp = e; x =
+    /// assignment_tmp;`, the temporary kept for the read
+    /// ([`Tx::assign_value_read`]). GLSL grafts no temporary read twice.
+    pub(super) fn assign_tmp(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let Some(&Op::StoreLocal { local, src, .. }) = m.def(v) else {
+            return Err(shape("an assignment used as a value that is no store"));
+        };
+        let var = self.local_var(local.0 as usize)?;
+        let d = m.locals.get(local.0 as usize).ok_or(shape("a local with no declaration"))?;
+        let comps = self.b.sh.var(var).ty.vec;
+        let full = (1u8 << comps) - 1;
+        let tmp = self.assignment_tmp(int_bool::local_base(d.ty.scalar), comps, src.val)?;
+        self.store(tmp, comps, src, full, false)?;
+        let deref = self.lhs(var)?;
+        let d = self.b.deref_var(tmp)?;
+        let value = self.load_deref(d, comps)?;
+        let value = self.convert_rhs(value, self.var_bits(var))?;
+        self.store_deref(deref, value, comps, full)?;
+        self.end_statement()?;
+        self.flat[v.0 as usize] = tmp;
+        Ok(())
+    }
+
+    /// The read `v` of an assignment's value: the assignment's
+    /// `assignment_tmp` ([`Tx::assign_tmp`]), the latest store to the
+    /// local before it.
+    pub(super) fn assign_value_read(&mut self, v: ValueId) -> Result<Val, PassError> {
+        let m = self.m;
+        let Some(&Op::LoadLocal { local, index: None, .. }) = m.def(v) else {
+            return Err(shape("an assignment used as a value that is no local's read"));
+        };
+        let store = (0..v.0 as usize)
+            .rev()
+            .find(|&i| matches!(m.instrs[i], Op::StoreLocal { local: l, .. } if l == local))
+            .ok_or(shape("an assignment used as a value with no store"))?;
+        let tmp = self.flat[store];
+        if tmp.is_none() {
+            return Err(shape("an assignment used as a value whose store is not made first"));
+        }
+        let comps = self.b.sh.var(tmp).ty.vec;
+        let d = self.b.deref_var(tmp)?;
+        Ok(Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] })
     }
 
     /// The global instruction of a global's initializer, the store `v`:

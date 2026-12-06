@@ -334,6 +334,7 @@ pub fn translate<'r, 'a>(
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder)?;
     saturates(m, uses, chain, call_list, sat)?;
+    statements::assign_values(m, chain)?;
     /* the constant initializers of the source's locals, last declared
      * first ([`Tx::initializers`]) */
     let k = glsl_const::evaluate(m, arena)?;
@@ -468,6 +469,9 @@ enum Chain {
     /// The initializer's store of a local nothing reads: GLSL's
     /// `assignment_tmp` of it alone remains ([`Tx::init_tmp`]).
     InitTmp,
+    /// The store of an assignment whose value is read: through an
+    /// `assignment_tmp` ([`Tx::assign_tmp`]).
+    AssignTmp,
 }
 
 /// [`Tx::holder`] of a value that is no matrix product's root.
@@ -497,7 +501,9 @@ struct Tx<'m, 's, 'r, 'a> {
     absorbed: &'a [bool],
     /// The saturates GLSL makes ([`saturates`]).
     sat: &'a [Sat],
-    /// The `flattening_tmp` of each matrix product ([`Tx::mat_vec`]).
+    /// The `flattening_tmp` of each matrix product ([`Tx::mat_vec`]), and
+    /// the `assignment_tmp` of each assignment whose value is read
+    /// ([`Tx::assign_tmp`]).
     flat: &'a mut [VarId],
     /// The first NIR instruction of each IR value's own tree, once made:
     /// where an operand's instructions start ([`Tx::alu`]).
