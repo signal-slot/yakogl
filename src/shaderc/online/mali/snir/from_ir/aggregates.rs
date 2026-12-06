@@ -1,44 +1,56 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! Arrays and structures of the source (#25304, after item G of the plan
-//! in #11251): the locals of several slots, the array varyings, and the
-//! run-time index into them.
+//! Arrays, structures and matrices of the source (#25304, after item G
+//! of the plan in #11251): the locals of several slots, the array
+//! varyings, the run-time index into them, and the assignments of a whole
+//! structure.
 //!
-//! The front end gives each element and leaf of a local array or
-//! structure a local of its own under the declaration's name (lower.rs
-//! `alloc_var`), and records the declaration's type
+//! The front end gives each element, leaf and column of a local array,
+//! structure or matrix a local of its own under the declaration's name
+//! (lower.rs `alloc_var`), and records the declaration's type
 //! ([`ir::Module::aggregates`]). An array varying is one declaration per
 //! element (`v`, `v[1]`, ...), which a vertex shader writes through such
 //! locals too (lower.rs `shadow_outputs`). GLSL keeps one variable of the
-//! array or structure type, and so does glsl_to_nir: an element is
-//! `deref_array` of it, a member `deref_struct` ([`Holder`], [`Slot`]).
+//! array, structure or matrix type, and so does glsl_to_nir: an element or
+//! a column is `deref_array` of it, a member `deref_struct` ([`Holder`],
+//! [`Slot`]). A matrix written whole only is locals.rs's.
 //!
 //! - A read or a write of a slot at constant indices (`a[1]`, `s.f`,
-//!   `s[1].b[2]`) is GLSL's dereference chain: glsl_to_nir evaluates an
-//!   `ir_dereference_array`'s index before its array (glsl_to_nir.cpp
-//!   :2916-2929), so the indices' `const_temp`s are read from the last one
-//!   to the first, then come `deref_var` and the chain, member by member
-//!   (:2878-2913 for a member). A write is an assignment: its left-hand
-//!   side's chain made first (:1918-1919), as for any variable
-//!   ([`Tx::slot_store`]).
+//!   `s[1].b[2]`, `m[1]`) is GLSL's dereference chain: glsl_to_nir
+//!   evaluates an `ir_dereference_array`'s index before its array
+//!   (glsl_to_nir.cpp:2916-2929), so the indices' `const_temp`s are read
+//!   from the last one to the first, then come `deref_var` and the chain,
+//!   member by member (:2878-2913 for a member). A write is an assignment:
+//!   its left-hand side's chain made first (:1918-1919), as for any
+//!   variable ([`Tx::slot_store`]).
 //! - A read at a run-time index (`a[i]`, `s[i].f`), which the front end
 //!   makes a read of every element and a select among them (lower.rs
 //!   `select_among`, [`ir::Origin::Index`]), is the one dereference at
 //!   that index: the index evaluated where glsl_to_nir evaluates it, its
-//!   read made there ([`index_reads`], [`Tx::index_read`]).
+//!   read made there ([`index_reads`], [`Tx::index_read`]). A write at a
+//!   run-time index (`store_among`, `chain_write`,
+//!   [`ir::Origin::IndexStore`]) is one store: its left-hand side with the
+//!   index's read first, then the value.
 //! - The index's read is no graft site: GLSL's tree grafting moves a
 //!   right-hand side into an expression's operand, a swizzle's, a call's
 //!   argument, an if's condition or an assignment's right-hand side, never
 //!   into an array's index (opt_tree_grafting.cpp:178-300), and it grafts
 //!   no array or structure variable written in part (`whole_variable_
 //!   written`, :348-350).
+//! - An assignment to a whole structure ([`ir::Origin::Whole`]) is a copy
+//!   of the right-hand side's dereference, or of a constructor's
+//!   `record_ctor` filled field by field before, split and lowered as
+//!   `nir_split_var_copies` and `nir_lower_var_copies` do
+//!   ([`Tx::whole_store`], [`Tx::split_copy`]).
 //!
-//! What the IR does not say is refused by name: an index that is no
-//! variable's read, a select among values that are not the elements of
-//! one array at one place of the chain, a write at a run-time index
-//! (the front end's `store_among`; GLSL's left-hand side comes before its
-//! right-hand side, which the IR computes first), a structure (built in
-//! the next step), a 16-bit local other than an array of floats.
+//! What the IR does not say, or what is not built, is refused by name: an
+//! index that is no variable's read, a select among values that are not
+//! the elements of one array at one place of the chain, an array assigned
+//! whole (ES 3.00), a structure with a mediump or lowp float member (the
+//! conversions of its reads are not in the front end's record), a
+//! constructor of constants or of a nested structure, a structure GLSL
+//! grafts, a 16-bit local other than an array of floats (a mediump matrix
+//! is the precision work's).
 
 use super::vars::float_type;
 /* the parent's imports and items, as the other files of the translation */
@@ -507,6 +519,7 @@ fn index_writes(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result
 /// or that something else reads too.
 pub(super) fn index_reads(m: &Module<'_>, uses: &mut [u16], chain: &mut [Chain]) -> Result<(), PassError> {
     index_writes(m, uses, chain)?;
+    whole_copies(m, uses, chain)?;
     /* the spare element reads ([`spare_element_read`]): not made */
     for i in 0..m.instrs.len() {
         if uses[i] == 0 && spare_element_read(m, i) {
@@ -615,6 +628,143 @@ pub(super) fn half_input_swizzle(m: &Module<'_>) -> Result<(), PassError> {
     Ok(())
 }
 
+/// An assignment to a whole structure ([`Origin::Whole`]): the form of its
+/// right-hand side, and its stores in the order stored.
+struct Whole {
+    rhs: ir::MatRhs,
+    n: usize,
+    stores: [ValueId; MAX_ELEMENTS],
+}
+
+/// The assignment to a whole structure that the store `v` is of: the
+/// stores marked from slot 0 up, in instruction order.
+fn whole(m: &Module<'_>, v: ValueId) -> Result<Whole, PassError> {
+    let bad = || shape("an assignment to a whole structure whose stores the IR does not keep together");
+    let mut cur: Option<Whole> = None;
+    for i in 0..m.instrs.len() {
+        let Op::StoreLocal { .. } = m.instrs[i] else { continue };
+        let Some(Origin::Whole { slot, rhs }) = m.origin_of(ValueId(i as u32)) else { continue };
+        if slot == 0 {
+            if let Some(w) = cur.take().filter(|w| w.stores[..w.n].contains(&v)) {
+                return Ok(w);
+            }
+            let mut w = Whole { rhs, n: 1, stores: [ValueId(i as u32); MAX_ELEMENTS] };
+            w.stores[0] = ValueId(i as u32);
+            cur = Some(w);
+        } else if let Some(w) = cur.as_mut().filter(|w| usize::from(slot) == w.n && w.rhs == rhs && w.n < MAX_ELEMENTS)
+        {
+            w.stores[w.n] = ValueId(i as u32);
+            w.n += 1;
+        } else {
+            return Err(bad());
+        }
+    }
+    cur.filter(|w| w.stores[..w.n].contains(&v)).ok_or_else(bad)
+}
+
+/// The type entry at the first `len` steps of the chain `p` of a local
+/// of type `ty`.
+fn type_at(m: &Module<'_>, ty: u16, p: &Path, len: usize) -> Option<u16> {
+    let mut t = ty;
+    for step in &p.steps[..len] {
+        t = match (*m.aggregates.get(usize::from(t))?, *step) {
+            (Aggregate::Array { elem, .. }, Step::Elem(_)) => elem,
+            (Aggregate::Struct { .. }, Step::Field(f)) => {
+                let Aggregate::Field { ty: ft, .. } = *m.aggregates.get(usize::from(t) + 1 + usize::from(f))? else {
+                    return None;
+                };
+                ft
+            }
+            _ => return None,
+        };
+    }
+    Some(t)
+}
+
+/// The structure the slots `slots` (of a local, in order) are all of:
+/// the slot of its first leaf, the length of its chain and its type. The
+/// IR keeps the slots only, so the structure is the outermost one of as
+/// many slots that holds them all.
+fn structure_of(m: &Module<'_>, slots_: &[Slot]) -> Result<(Slot, usize, u16), PassError> {
+    let bad = || shape("an assignment to a whole structure whose slots are not one structure's");
+    let s0 = *slots_.first().ok_or_else(bad)?;
+    let Holder::Local { ty, .. } = s0.holder else { return Err(bad()) };
+    let p0 = slot_path(m, s0).ok_or_else(bad)?;
+    for (k, s) in slots_.iter().enumerate() {
+        if s.holder != s0.holder || usize::from(s.k) != usize::from(s0.k) + k {
+            return Err(bad());
+        }
+    }
+    let last = slot_path(m, slots_[slots_.len() - 1]).ok_or_else(bad)?;
+    for len in 0..=p0.n {
+        if p0.steps[..len] != last.steps[..len.min(last.n)] || len > last.n {
+            break;
+        }
+        let t = type_at(m, ty, &p0, len).ok_or_else(bad)?;
+        let first_leaf = p0.steps[len..p0.n].iter().all(|s| matches!(s, Step::Elem(0) | Step::Field(0)));
+        if matches!(m.aggregates.get(usize::from(t)), Some(Aggregate::Struct { .. }))
+            && first_leaf
+            && slots(m, t, 0) == Some(slots_.len() as u32)
+        {
+            return Ok((s0, len, t));
+        }
+    }
+    Err(bad())
+}
+
+/// The slots the stores of `w` write.
+fn whole_slots(m: &Module<'_>, w: &Whole) -> Result<[Slot; MAX_ELEMENTS], PassError> {
+    let bad = || shape("an assignment to a whole structure whose slots are not one structure's");
+    let mut out = [Slot { holder: Holder::Local { first: 0, ty: 0 }, k: 0 }; MAX_ELEMENTS];
+    for (k, s) in w.stores[..w.n].iter().enumerate() {
+        let Some(&Op::StoreLocal { local, write_mask, .. }) = m.def(*s) else { return Err(bad()) };
+        let full = (1u8 << m.locals.get(local.0 as usize).map_or(4, |d| d.ty.comps)) - 1;
+        if write_mask & full != full {
+            return Err(bad());
+        }
+        out[k] = local_slot(m, local.0 as usize).ok_or_else(bad)?;
+    }
+    Ok(out)
+}
+
+/// The slots a whole copy's stores read, each a whole read of a slot of
+/// a local.
+fn copied_slots(m: &Module<'_>, w: &Whole) -> Result<[Slot; MAX_ELEMENTS], PassError> {
+    let bad = || shape("a copy of a whole structure that is no local's (a uniform's: not built)");
+    let mut out = [Slot { holder: Holder::Local { first: 0, ty: 0 }, k: 0 }; MAX_ELEMENTS];
+    for (k, s) in w.stores[..w.n].iter().enumerate() {
+        let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return Err(bad()) };
+        let Some(&op @ Op::LoadLocal { comps, .. }) = m.def(src.val) else { return Err(bad()) };
+        let whole = (0..usize::from(comps)).all(|c| usize::from(src.swizzle[c]) == c);
+        out[k] = load_slot(m, op).filter(|_| whole).ok_or_else(bad)?;
+    }
+    Ok(out)
+}
+
+/// Whether the type entries `a` and `b` are one GLSL type.
+fn same_type(m: &Module<'_>, a: u16, b: u16) -> bool {
+    a == b
+        || matches!(
+            (m.aggregates.get(usize::from(a)), m.aggregates.get(usize::from(b))),
+            (Some(Aggregate::Struct { name: x, .. }), Some(Aggregate::Struct { name: y, .. })) if x == y
+        )
+}
+
+/// The copies of a whole structure (`t = s`, [`Origin::Whole`] of a
+/// variable): their reads are [`Chain::Inner`], made by the copy at its
+/// last store ([`Tx::whole_store`]).
+fn whole_copies(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
+    for i in 0..m.instrs.len() {
+        let Op::StoreLocal { src, .. } = m.instrs[i] else { continue };
+        let Some(Origin::Whole { rhs: ir::MatRhs::Variable, .. }) = m.origin_of(ValueId(i as u32)) else { continue };
+        if !matches!(m.def(src.val), Some(Op::LoadLocal { .. })) || uses.get(src.val.0 as usize) != Some(&1) {
+            return Err(shape("a copy of a whole structure that is no local's, or whose reads are read again"));
+        }
+        chain[src.val.0 as usize] = Chain::Inner;
+    }
+    Ok(())
+}
+
 /// The locals of several slots that GLSL removes or keeps otherwise than
 /// the IR: a holder no instruction reads is dead code
 /// (`do_dead_code_unlinked`, opt_dead_code.cpp:167), and a structure is
@@ -622,23 +772,105 @@ pub(super) fn half_input_swizzle(m: &Module<'_>) -> Result<(), PassError> {
 pub(super) fn holders(m: &Module<'_>) -> Result<(), PassError> {
     for x in m.aggregates {
         let Aggregate::Decl { first, ty } = *x else { continue };
-        if holds_struct(m, ty) {
-            return Err(shape("a structure local (not built yet)"));
+        /* a matrix written whole only is locals.rs's */
+        if super::locals::is_matrix_local(m, first.0 as usize) {
+            continue;
         }
         let n = slots(m, ty, 0).ok_or(shape("a local of several slots of a type the record does not describe"))?;
         let of = |l: LocalId| (first.0..first.0 + n).contains(&l.0);
-        /* `a = b`, `float a[2] = float[2](..)` (ES 3.00): GLSL's copy of
-         * the whole array */
-        let whole = m.instrs.iter().enumerate().any(|(i, op)| {
-            matches!(*op, Op::StoreLocal { local, .. } if of(local))
-                && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Whole { .. }))
-        });
-        if whole {
-            return Err(shape("an array assigned whole (ES 3.00: not built)"));
-        }
         if !m.instrs.iter().any(|op| matches!(*op, Op::LoadLocal { local, .. } if of(local))) {
-            return Err(shape("an array local never read (GLSL's dead code removes its assignments)"));
+            return Err(shape("an array or structure local never read (GLSL's dead code removes its assignments)"));
         }
+        if !holds_struct(m, ty) {
+            continue;
+        }
+        /* a structure is never stored at 16 bits (`can_lower_type`,
+         * lower_precision.cpp:153-182); a read of a mediump or lowp member
+         * is converted where it is read (`f2fmp`, :729-731), which the
+         * front end does not record */
+        if (first.0..first.0 + n).any(|l| m.local_prec_of(LocalId(l)) == crate::shaderc::online::ir::Prec::Medium)
+            || half_member(m, ty, 0)
+        {
+            return Err(shape(
+                "a structure with a mediump or lowp float member (lower_precision converts its reads: not built)",
+            ));
+        }
+        grafted_structure(m, first.0, n)?;
+    }
+    Ok(())
+}
+
+/// Whether the type `ty` has a float leaf of a mediump or lowp word.
+fn half_member(m: &Module<'_>, ty: u16, depth: u32) -> bool {
+    if depth > MAX_DEPTH {
+        return true;
+    }
+    match m.aggregates.get(usize::from(ty)) {
+        Some(&Aggregate::Leaf { ty: t, word, .. }) => {
+            t.scalar == ScalarType::F32 && matches!(word, ir::GlslPrecision::Medium | ir::GlslPrecision::Low)
+        }
+        Some(&Aggregate::Array { elem, .. }) => half_member(m, elem, depth + 1),
+        Some(&Aggregate::Struct { fields, .. }) => (0..usize::from(fields)).any(|f| {
+            matches!(m.aggregates.get(usize::from(ty) + 1 + f), Some(&Aggregate::Field { ty: t, .. }) if half_member(m, t, depth + 1))
+        }),
+        _ => true,
+    }
+}
+
+/// GLSL's tree grafting moves the right-hand side of a variable assigned
+/// whole once and dereferenced once more to that dereference when it is a
+/// graft site (opt_tree_grafting.cpp:348-367, `assigned_count` 1 and
+/// `referenced_count` 2): a structure copied whole is then copied from
+/// its own right-hand side (`t = s` of `S s = S(..)` copies the
+/// `record_ctor`). Refused: a structure local (not a global, :366) whose
+/// one assignment is whole and whose one other dereference is a whole
+/// copy.
+fn grafted_structure(m: &Module<'_>, first: u32, n: u32) -> Result<(), PassError> {
+    if first < u32::from(m.global_locals) {
+        return Ok(());
+    }
+    let of = |l: LocalId| (first..first + n).contains(&l.0);
+    let (mut assigned, mut whole_stores, mut reads, mut copies) = (0u32, 0u32, 0u32, 0u32);
+    for (i, op) in m.instrs.iter().enumerate() {
+        match *op {
+            Op::StoreLocal { local, .. } if of(local) => match m.origin_of(ValueId(i as u32)) {
+                Some(Origin::Whole { slot: 0, .. }) => {
+                    assigned += 1;
+                    whole_stores += 1;
+                }
+                Some(Origin::Whole { .. }) => {}
+                _ => assigned += 1,
+            },
+            Op::StoreLocal { src, .. }
+                if matches!(
+                    m.origin_of(ValueId(i as u32)),
+                    Some(Origin::Whole { slot: 0, rhs: ir::MatRhs::Variable })
+                ) =>
+            {
+                if matches!(m.def(src.val), Some(&Op::LoadLocal { local, .. }) if of(local)) {
+                    copies += 1;
+                    reads += 1;
+                }
+            }
+            Op::LoadLocal { local, .. } if of(local) => {
+                /* a whole copy's read of a slot other than its first is
+                 * the same dereference */
+                let in_copy = m.instrs.iter().enumerate().any(|(k, x)| {
+                    matches!(*x, Op::StoreLocal { src, .. } if src.val.0 as usize == i)
+                        && matches!(
+                            m.origin_of(ValueId(k as u32)),
+                            Some(Origin::Whole { rhs: ir::MatRhs::Variable, .. })
+                        )
+                });
+                if !in_copy {
+                    reads += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    if assigned == 1 && whole_stores == 1 && reads == 1 && copies == 1 {
+        return Err(shape("a structure assigned whole once and copied whole once (GLSL grafts it: not built)"));
     }
     Ok(())
 }
@@ -674,9 +906,38 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 Ok(Type { array: u32::from(len), ..e })
             }
-            Aggregate::Struct { .. } | Aggregate::Decl { .. } | Aggregate::Field { .. } => {
-                Err(shape("a structure local (not built yet)"))
+            Aggregate::Struct { name, fields } => {
+                if half {
+                    return Err(shape("a 16-bit local of several slots other than an array of floats (not built)"));
+                }
+                if let Some(id) = self.b.sh.struct_by_name(name) {
+                    return Ok(Type::structure(id));
+                }
+                /* the fields' types first, a structure among them made */
+                let mut tys = [Type::vec(BaseType::Float, 1); 64];
+                let n = usize::from(fields);
+                if n > tys.len() {
+                    return Err(bad());
+                }
+                for (f, t) in tys.iter_mut().enumerate().take(n) {
+                    let Aggregate::Field { ty: ft, .. } = *m.aggregates.get(usize::from(ty) + 1 + f).ok_or_else(bad)?
+                    else {
+                        return Err(bad());
+                    };
+                    *t = self.aggregate_type(ft, false, depth + 1)?;
+                }
+                let id = self.b.sh.struct_create(name)?;
+                for (f, &t) in tys.iter().enumerate().take(n) {
+                    let Aggregate::Field { name: fname, .. } =
+                        *m.aggregates.get(usize::from(ty) + 1 + f).ok_or_else(bad)?
+                    else {
+                        return Err(bad());
+                    };
+                    self.b.sh.struct_field_add(id, fname, t)?;
+                }
+                Ok(Type::structure(id))
             }
+            Aggregate::Decl { .. } | Aggregate::Field { .. } => Err(bad()),
         }
     }
 
@@ -696,8 +957,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let half = self.local_bits(id) == 16;
                 let nty = self.aggregate_type(ty, half, 0)?;
                 let word = m.local_word_of(id).ok_or(shape("no record of the locals' precision qualifiers"))?;
-                /* a bool has no precision (ast_to_hir.cpp `select_gles_precision`) */
-                let precision = if nty.base == BaseType::Bool { 0 } else { word as u8 };
+                /* a bool and a structure have no precision (ast_to_hir.cpp
+                 * `select_gles_precision`) */
+                let precision = if matches!(nty.base, BaseType::Bool | BaseType::Struct(_)) { 0 } else { word as u8 };
                 if half && !matches!(word, ir::GlslPrecision::Medium | ir::GlslPrecision::Low) {
                     return Err(shape("a 16-bit local of no mediump or lowp qualifier"));
                 }
@@ -749,6 +1011,13 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// chain.
     fn slot_deref(&mut self, s: Slot, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
         let p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
+        self.chain_deref(s, p.n, dynamic)
+    }
+
+    /// [`Tx::slot_deref`] of the first `len` steps of slot `s`'s chain.
+    fn chain_deref(&mut self, s: Slot, len: usize, dynamic: Option<(usize, ValueId, Src)>) -> Result<DefId, PassError> {
+        let mut p = slot_path(self.m, s).ok_or(shape(DYN_SHAPE))?;
+        p.n = len.min(p.n);
         let mut index = [DefId::NONE; 8];
         for i in (0..p.n).rev() {
             let Step::Elem(e) = p.steps[i] else { continue };
@@ -811,6 +1080,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let Some(&Op::StoreLocal { local, index: None, src, write_mask }) = m.def(v) else { return Ok(false) };
         let Some(s) = local_slot(m, local.0 as usize) else { return Ok(false) };
+        /* an assignment to a whole structure */
+        if matches!(m.origin_of(v), Some(Origin::Whole { .. })) {
+            self.whole_store(v)?;
+            return Ok(true);
+        }
         /* a write at a run-time index, made whole by its first store */
         if m.origin_of(src.val) == Some(Origin::IndexStore) {
             if self.chain[v.0 as usize] == Chain::Inner {
@@ -833,6 +1107,190 @@ impl<'a> Tx<'_, '_, '_, 'a> {
          * through a swizzled left-hand side */
         self.store_to(Some(v), deref, want, comps, src, write_mask & ((1 << comps) - 1), true)?;
         Ok(true)
+    }
+
+    /// A store of an assignment to a whole structure ([`whole`]). A copy
+    /// (`t = s`) is made at its last store: `nir_copy_deref` of the
+    /// left-hand side's chain and the right-hand side's, made in that order
+    /// (glsl_to_nir.cpp:1903-1913), as `nir_split_var_copies` and
+    /// `nir_lower_var_copies` lower it ([`Tx::split_copy`]). A
+    /// constructor (`s = S(a, b)`) is GLSL's `record_ctor`: an assignment
+    /// to each of its fields in turn (ast_function.cpp:1965-1992), each at
+    /// its store, then at the last the copy of the temporary.
+    fn whole_store(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let w = whole(m, v)?;
+        let k = w.stores[..w.n].iter().position(|&s| s == v).ok_or(shape("an assignment to a whole structure"))?;
+        let dst = whole_slots(m, &w)?;
+        let (d0, dlen, dty) = structure_of(m, &dst[..w.n])?;
+        match w.rhs {
+            ir::MatRhs::Variable => {
+                if k + 1 != w.n {
+                    return Ok(());
+                }
+                let src = copied_slots(m, &w)?;
+                let (s0, slen, sty) = structure_of(m, &src[..w.n])?;
+                if !same_type(m, dty, sty) {
+                    return Err(shape("a copy of a whole structure of another type"));
+                }
+                if self.b.sh.block_last_instr(self.start) != self.last_store {
+                    return Err(shape("a structure copy after a value of a later statement"));
+                }
+                let dd = self.chain_deref(d0, dlen, None)?;
+                let sd = self.chain_deref(s0, slen, None)?;
+                self.split_copy(dd, sd, dty, 0)?;
+                self.end_statement()
+            }
+            ir::MatRhs::Constructor => self.record_ctor_store(&w, k, d0, dlen, dty),
+            ir::MatRhs::Expression => {
+                Err(shape("a structure assigned the value of an expression (a call or a select: not built)"))
+            }
+        }
+    }
+
+    /// Field `k`'s assignment of the structure constructor `w`, to its
+    /// `record_ctor` (highp: an argument that is no constant and no
+    /// mediump value makes the temporary highp, lower_precision.cpp
+    /// :584-606), and after the last the copy of the temporary to the
+    /// destination (the structure at the first `dlen` steps of `d0`'s
+    /// chain, of type `dty`).
+    fn record_ctor_store(&mut self, w: &Whole, k: usize, d0: Slot, dlen: usize, dty: u16) -> Result<(), PassError> {
+        let m = self.m;
+        let Some(&Aggregate::Struct { name, fields }) = m.aggregates.get(usize::from(dty)) else {
+            return Err(shape("a structure constructor"));
+        };
+        let leaves = (0..usize::from(fields)).all(|f| {
+            matches!(m.aggregates.get(usize::from(dty) + 1 + f), Some(&Aggregate::Field { ty, .. })
+                if matches!(m.aggregates.get(usize::from(ty)), Some(Aggregate::Leaf { cols: 1, .. })))
+        });
+        if !leaves || usize::from(fields) != w.n {
+            return Err(shape(
+                "a constructor of a structure with a structure, array or matrix member (nested record_ctor: not built)",
+            ));
+        }
+        let mut constant = true;
+        for s in &w.stores[..w.n] {
+            let Some(&Op::StoreLocal { src, .. }) = m.def(*s) else { return Err(shape("a structure constructor")) };
+            if int_bool::is_konst(m, src.val) {
+                continue;
+            }
+            constant = false;
+            if m.prec_of(src.val) == crate::shaderc::online::ir::Prec::Medium {
+                return Err(shape(
+                    "a structure constructor of a mediump value (its record_ctor's precision: not built)",
+                ));
+            }
+        }
+        if constant {
+            return Err(shape(
+                "a structure constructor of constants (GLSL's constant of the structure type and its const_temp: not built)",
+            ));
+        }
+        let first = w.stores[0].0;
+        let rc = match self.record_ctors.as_slice().iter().find(|x| x.0 == first) {
+            Some(&(_, var)) => var,
+            None => {
+                let ty = self.aggregate_type(dty, false, 0)?;
+                let var = self.b.sh.var_create(Var {
+                    mode: mode::FUNCTION_TEMP,
+                    ty,
+                    precision: super::vars::HIGHP,
+                    location: -1,
+                    location_frac: 0,
+                    interpolation: 0,
+                    driver_location: 0,
+                    name: "record_ctor",
+                })?;
+                self.record_ctors
+                    .push(self.arena, (first, var))
+                    .map_err(|_| PassError::Mali(MaliError::OutOfScratch))?;
+                var
+            }
+        };
+        let _ = name;
+        let Some(&Op::StoreLocal { src, write_mask, .. }) = m.def(w.stores[k]) else {
+            return Err(shape("a structure constructor"));
+        };
+        let at = self.statement_start();
+        let (lhs, _) = self.at(at, |t| {
+            let d = t.b.deref_var(rc)?;
+            let x = t.b.sh.deref_struct_create(d, k as u32)?;
+            t.b.insert(x)?;
+            Ok(t.b.sh.instr(x).def)
+        })?;
+        let comps = self.deref_comps(lhs);
+        let want = self.deref_bits(lhs);
+        self.store_to(None, lhs, want, comps, src, write_mask & ((1 << comps) - 1), false)?;
+        if k + 1 < w.n {
+            return Ok(());
+        }
+        let dd = self.chain_deref(d0, dlen, None)?;
+        let sd = self.b.deref_var(rc)?;
+        self.split_copy(dd, sd, dty, 0)?;
+        self.end_statement()
+    }
+
+    /// The copy of a value of type `ty` from `src` to `dst`, as
+    /// `nir_split_var_copies` splits it (nir_split_var_copies.c:61-82: a
+    /// structure field by field, the source's `deref_struct` and then the
+    /// destination's, as GCC evaluates the call's arguments) and
+    /// `nir_lower_var_copies` lowers each part (nir_lower_var_copies.c
+    /// :51-91: an array or matrix element by element, the source's
+    /// element first, then the load and the store). An array of
+    /// structures, whose elements' chains lower_var_copies builds again,
+    /// is refused.
+    fn split_copy(&mut self, dst: DefId, src: DefId, ty: u16, depth: u32) -> Result<(), PassError> {
+        let m = self.m;
+        let bad = || shape("a copy of a structure the record does not describe");
+        if depth > MAX_DEPTH {
+            return Err(bad());
+        }
+        match *m.aggregates.get(usize::from(ty)).ok_or_else(bad)? {
+            Aggregate::Leaf { cols, .. } if cols > 1 => {
+                for j in 0..cols {
+                    let s = self.array_imm(src, j)?;
+                    let d = self.array_imm(dst, j)?;
+                    self.copy_leaf(d, s)?;
+                }
+                Ok(())
+            }
+            Aggregate::Leaf { .. } => self.copy_leaf(dst, src),
+            Aggregate::Array { len, elem } => {
+                if !matches!(m.aggregates.get(usize::from(elem)), Some(Aggregate::Leaf { cols: 1, .. })) {
+                    return Err(shape("a copy of an array of structures or matrices (not built)"));
+                }
+                let len = u8::try_from(len).map_err(|_| bad())?;
+                for j in 0..len {
+                    let s = self.array_imm(src, j)?;
+                    let d = self.array_imm(dst, j)?;
+                    self.copy_leaf(d, s)?;
+                }
+                Ok(())
+            }
+            Aggregate::Struct { fields, .. } => {
+                for f in 0..usize::from(fields) {
+                    let Aggregate::Field { ty: ft, .. } = *m.aggregates.get(usize::from(ty) + 1 + f).ok_or_else(bad)?
+                    else {
+                        return Err(bad());
+                    };
+                    let s = self.b.sh.deref_struct_create(src, f as u32)?;
+                    self.b.insert(s)?;
+                    let d = self.b.sh.deref_struct_create(dst, f as u32)?;
+                    self.b.insert(d)?;
+                    let (s, d) = (self.b.sh.instr(s).def, self.b.sh.instr(d).def);
+                    self.split_copy(d, s, ft, depth + 1)?;
+                }
+                Ok(())
+            }
+            Aggregate::Decl { .. } | Aggregate::Field { .. } => Err(bad()),
+        }
+    }
+
+    /// The load of `src` and its store to `dst`, whole.
+    fn copy_leaf(&mut self, dst: DefId, src: DefId) -> Result<(), PassError> {
+        let comps = self.deref_comps(src);
+        let v = self.load_deref(src, comps)?;
+        self.store_deref(dst, v, comps, (1 << comps) - 1)
     }
 
     /// The read at a run-time index whose select's last `Bcsel` is `root`
