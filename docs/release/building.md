@@ -166,7 +166,7 @@ repository at the commit that added this file.
 - **Needed by:** every **AM62P** image (the scripts stop without it:
   `tools/cts/common-images.sh:141`, `tools/cts/am62p-deqp-images.sh:119`).
   The i.MX8MP and the Pi 4 do not need it. The full gate also needs it
-  (ccfarm copies it into a gate checkout: `copy_from_origin`).
+  (connected copies it into a farm task's checkout: `copy_from_origin`).
 
 ### 7. The no_std Slint workspace
 
