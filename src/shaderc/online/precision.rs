@@ -193,6 +193,22 @@ impl<'a> Precs<'a> {
         }
     }
 
+    /// The precision qualifier Mesa gives the member `member` of the
+    /// struct `sname` (`glsl_struct_field::precision`, which
+    /// `select_gles_precision` gives a member, ast_to_hir.cpp
+    /// `ast_process_struct_or_iface_block_members`): the qualifier
+    /// written, else the default in force where the struct was declared,
+    /// else none.
+    pub fn member_word(&self, ast: &Ast<'a>, sname: &str, member: &str) -> GlslPrecision {
+        let Some((m, d)) = self.member(ast, sname, member) else { return GlslPrecision::None };
+        match resolved(m.ty.precision, m.ty.base, &d) {
+            Precision::Default => GlslPrecision::None,
+            Precision::High => GlslPrecision::High,
+            Precision::Medium => GlslPrecision::Medium,
+            Precision::Low => GlslPrecision::Low,
+        }
+    }
+
     /// A struct's member and the defaults in force where the struct was
     /// declared (the struct found by name, as `lower.rs` finds it).
     fn member(&self, ast: &Ast<'a>, sname: &str, member: &str) -> Option<(super::ast::Member<'a>, Defaults)> {

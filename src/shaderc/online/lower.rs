@@ -721,6 +721,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.local_word);
     blk!(m.uniform_word);
     blk!(m.mesa_prec);
+    blk!(m.aggregates);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -746,6 +747,10 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         .chain(r.blocks.iter().map(|x| x.name))
         .chain(r.block_members.iter().map(|x| x.name))
         .chain(r.block_members.iter().map(|x| x.row_name))
+        .chain(m.aggregates.iter().filter_map(|x| match *x {
+            ir::Aggregate::Struct { name, .. } | ir::Aggregate::Field { name, .. } => Some(name),
+            _ => None,
+        }))
     {
         blk!(s.as_bytes());
     }
@@ -813,6 +818,12 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     for v in locals.iter_mut() {
         v.name = moved_str(v.name, &map);
     }
+    let aggregates: &'a mut [ir::Aggregate<'a>] = moved_slice(m.aggregates, &map);
+    for x in aggregates.iter_mut() {
+        if let ir::Aggregate::Struct { name, .. } | ir::Aggregate::Field { name, .. } = x {
+            *name = moved_str(name, &map);
+        }
+    }
     let inputs: &'a mut [IoDecl<'a>] = moved_slice(m.inputs, &map);
     for d in inputs.iter_mut() {
         d.name = moved_str(d.name, &map);
@@ -863,6 +874,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         local_word: moved_slice(m.local_word, &map),
         uniform_word: moved_slice(m.uniform_word, &map),
         mesa_prec: moved_slice(m.mesa_prec, &map),
+        aggregates,
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -1002,6 +1014,7 @@ fn lower_ordered<'a>(
         mesa_prec: AVec::new(),
         wide_outer: None,
         origins,
+        aggregates: AVec::new(),
         origin: AVec::new(),
         origin_args: AVec::new(),
         splat: AVec::new(),
@@ -1088,6 +1101,7 @@ fn lower_ordered<'a>(
         local_word: l.local_word.into_slice(),
         uniform_word,
         mesa_prec: l.mesa_prec.into_slice(),
+        aggregates: l.aggregates.into_slice(),
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1158,6 +1172,9 @@ struct Lower<'x, 'a> {
     wide_outer: Option<Prec>,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
     origins: bool,
+    /// The types of the locals of several slots when [`Lower::origins`],
+    /// else empty. See [`ir::Module::aggregates`].
+    aggregates: AVec<'a, ir::Aggregate<'a>>,
     /// The [`ir::Origin`] of each instruction, in step with
     /// [`Lower::instrs`] when [`Lower::origins`], else empty.
     origin: AVec<'a, ir::Origin>,
@@ -5645,6 +5662,10 @@ impl<'a> Lower<'_, 'a> {
             let eq = self.alu_w(ir::AluOp::Ieq, [i, kc, kc], 1, out)?;
             let eq = Src { val: eq.val, swizzle: [eq.swizzle[0]; 4] };
             acc = self.alu_w(ir::AluOp::Bcsel, [eq, els[k], acc], w, out)?;
+            /* GLSL dereferences the element ([`ir::Origin::Index`]) */
+            if matches!(self.instrs.as_slice().get(acc.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _))) {
+                self.set_origin(acc.val, ir::Origin::Index);
+            }
         }
         Ok(acc)
     }
@@ -5659,6 +5680,10 @@ impl<'a> Lower<'_, 'a> {
             let eq = self.alu_w(ir::AluOp::Ieq, [i, kc, kc], 1, out)?;
             let eq = Src { val: eq.val, swizzle: [eq.swizzle[0]; 4] };
             let new = self.alu_w(ir::AluOp::Bcsel, [eq, v, Src::id(old)], w, out)?;
+            /* GLSL stores to the element ([`ir::Origin::IndexStore`]) */
+            if matches!(self.instrs.as_slice().get(new.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _))) {
+                self.set_origin(new.val, ir::Origin::IndexStore);
+            }
             self.store_local(slot, new, out)?;
         }
         Ok(())
@@ -8311,7 +8336,81 @@ impl<'a> Lower<'_, 'a> {
                 }
             }
         }
+        if self.origins
+            && matches!(run, Run::Array(_) | Run::Struct(_) | Run::StructArray { .. } | Run::MatrixArray { .. })
+        {
+            let ty = self.aggregate_type(base, len, self.slot_word, line, 0)?;
+            self.aggregates.push(self.a, ir::Aggregate::Decl { first: id, ty })?;
+        }
         Ok(Local { name, id, comps, run, value: None })
+    }
+
+    /// The entry of [`ir::Module::aggregates`] that describes `len`
+    /// elements of `base` (0: not an array), recorded for the Mali shader
+    /// NIR: GLSL keeps a local of several slots one variable of this type.
+    /// A leaf's qualifier is `word` (the declaration's), a structure
+    /// field's its own ([`Precs::member_word`]). A structure is recorded
+    /// once, by name.
+    fn aggregate_type(
+        &mut self,
+        base: BaseType<'a>,
+        len: u32,
+        word: ir::GlslPrecision,
+        line: u32,
+        depth: u32,
+    ) -> R<'a, u16> {
+        if depth >= Self::MAX_STRUCT_DEPTH {
+            return Err(Error::new(line, "struct", "this struct nests too deeply to give each member a slot"));
+        }
+        if len > 0 {
+            let elem = self.aggregate_type(base, 0, word, line, depth + 1)?;
+            return self.push_aggregate(ir::Aggregate::Array { len: len as u16, elem }, line);
+        }
+        if let BaseType::Struct(sname) = base {
+            let known = self
+                .aggregates
+                .as_slice()
+                .iter()
+                .position(|x| matches!(*x, ir::Aggregate::Struct { name, .. } if name == sname));
+            if let Some(k) = known {
+                return Ok(k as u16);
+            }
+            let ms = self.struct_members(base).unwrap_or(&[]);
+            let mut tys: AVec<u16> = AVec::new();
+            for m in ms {
+                let n = match m.ty.array_len {
+                    Some(e) => match reflect::const_int_expr(self.ast, e) {
+                        Some(n) if n > 0 => n as u32,
+                        _ => {
+                            return Err(Error::new(line, m.name, "a struct member that is an array is not lowered yet"))
+                        }
+                    },
+                    None => 0,
+                };
+                let w = self.precs.member_word(self.ast, sname, m.name);
+                let t = self.aggregate_type(m.ty.base, n, w, line, depth + 1)?;
+                tys.push(self.a, t)?;
+            }
+            let at = self.push_aggregate(ir::Aggregate::Struct { name: sname, fields: ms.len() as u8 }, line)?;
+            for (m, &t) in ms.iter().zip(tys.as_slice()) {
+                self.push_aggregate(ir::Aggregate::Field { name: m.name, ty: t }, line)?;
+            }
+            return Ok(at);
+        }
+        let (scalar, comps, cols) = match (base, scalar_of(base)) {
+            (BaseType::Mat(c, r), _) => (ir::ScalarType::F32, r, c),
+            (_, Some(sc)) => (sc, base.slot_width(), 1),
+            _ => return Err(Error::new(line, "struct", "a local of this type is not lowered yet")),
+        };
+        self.push_aggregate(ir::Aggregate::Leaf { ty: ir::Type::new(scalar, comps), cols, word }, line)
+    }
+
+    /// Push `x` to [`ir::Module::aggregates`]; its index.
+    fn push_aggregate(&mut self, x: ir::Aggregate<'a>, line: u32) -> R<'a, u16> {
+        let k = u16::try_from(self.aggregates.len())
+            .map_err(|_| Error::new(line, "struct", "too many types of locals of several slots"))?;
+        self.aggregates.push(self.a, x)?;
+        Ok(k)
     }
 
     /// The run a variable of `base`, `len` elements of it (0: not an
@@ -8372,7 +8471,10 @@ impl<'a> Lower<'_, 'a> {
     /// An array has no single value, so it is always MOVED into a run --
     /// the move `struct_fill` makes for a struct, element by element here.
     fn array_fill(&mut self, e: ExprId, dst: Local<'a>, out: &mut AVec<'a, Node>) -> R<'a, ()> {
-        self.at(e, |s| s.array_fill_at(e, dst, out))
+        let start = self.instrs.len();
+        self.at(e, |s| s.array_fill_at(e, dst, out))?;
+        self.mark_whole(start, dst, e);
+        Ok(())
     }
 
     /// [`Lower::array_fill`] under `e`'s [`Prec`].
@@ -8771,7 +8873,10 @@ impl<'a> Lower<'_, 'a> {
         name: &'a str,
         out: &mut AVec<'a, Node>,
     ) -> R<'a, ()> {
-        self.at(e, |s| s.struct_fill_at(e, l, base, name, out))
+        let start = self.instrs.len();
+        self.at(e, |s| s.struct_fill_at(e, l, base, name, out))?;
+        self.mark_whole(start, l, e);
+        Ok(())
     }
 
     /// [`Lower::struct_fill`] under `e`'s [`Prec`].
@@ -9430,6 +9535,38 @@ impl<'a> Lower<'_, 'a> {
     /// assignment to a whole matrix variable, as [`ir::Origin::Column`];
     /// `rhs` is the source's right-hand side, `None` for a compound
     /// assignment. Nothing when the caller did not ask for the table.
+    /// Record the stores to the run of `dst` made since instruction
+    /// `start`, an assignment to the whole array or structure `dst` from
+    /// `rhs`, as [`ir::Origin::Whole`], numbered in the order stored (an
+    /// inner assignment's own marks are overwritten). Nothing when the
+    /// caller did not ask for the table.
+    fn mark_whole(&mut self, start: usize, dst: Local<'a>, rhs: ExprId) {
+        if !self.origins {
+            return;
+        }
+        let kind = match *self.ast.expr(rhs) {
+            Expr::Ident(_) => ir::MatRhs::Variable,
+            Expr::ArrayCtor { .. } => ir::MatRhs::Constructor,
+            Expr::Call { name, .. }
+                if super::sema::constructor_type(name, self.ast.es3).is_some()
+                    || self.struct_members(BaseType::Struct(name)).is_some() =>
+            {
+                ir::MatRhs::Constructor
+            }
+            _ => ir::MatRhs::Expression,
+        };
+        let run = dst.id.0..dst.id.0 + u32::from(dst.run.slots());
+        let mut k = 0u8;
+        for i in start..self.instrs.len() {
+            if let Some(&Op::StoreLocal { local, .. }) = self.instrs.as_slice().get(i) {
+                if run.contains(&local.0) {
+                    self.set_origin(ValueId(i as u32), ir::Origin::Whole { slot: k, rhs: kind });
+                    k = k.saturating_add(1);
+                }
+            }
+        }
+    }
+
     fn mark_columns(&mut self, n: u8, rhs: Option<ExprId>) {
         let kind = match rhs.map(|e| *self.ast.expr(e)) {
             Some(Expr::Ident(_)) => ir::MatRhs::Variable,
@@ -17566,6 +17703,7 @@ mod origin_tests {
                     let words: Vec<ir::GlslPrecision> = l.module.local_word.to_vec();
                     let uwords: Vec<ir::GlslPrecision> = l.module.uniform_word.to_vec();
                     let mesa: Vec<ir::Prec> = l.module.mesa_prec.to_vec();
+                    let aggs = format!("{:?}", l.module.aggregates);
                     let args = l.module.origin_args.len();
                     let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
                     assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
@@ -17574,6 +17712,7 @@ mod origin_tests {
                     assert_eq!(l.module.local_word, &words[..], "{n}.{ext}: relocate keeps the locals' words");
                     assert_eq!(l.module.uniform_word, &uwords[..], "{n}.{ext}: relocate keeps the uniforms' words");
                     assert_eq!(l.module.mesa_prec, &mesa[..], "{n}.{ext}: relocate keeps Mesa's classes");
+                    assert_eq!(format!("{:?}", l.module.aggregates), aggs, "{n}.{ext}: relocate keeps the aggregates");
                     assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
                     let rest = ir::Module {
                         origin: &[],
@@ -17583,6 +17722,7 @@ mod origin_tests {
                         local_word: &[],
                         uniform_word: &[],
                         mesa_prec: &[],
+                        aggregates: &[],
                         ..l.module
                     };
                     Ok((format!("{rest:?}"), before, args))

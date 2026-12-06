@@ -708,6 +708,10 @@ pub(super) fn shadowed_output(m: &Module<'_>, l: usize) -> Option<IoSlot> {
     if d.name.is_empty() {
         return None;
     }
+    /* an element of an array output (aggregates.rs) */
+    if let Some(s) = super::aggregates::local_slot(m, l) {
+        return super::aggregates::output_element(m, s);
+    }
     let o = m.outputs.iter().find(|o| o.name == d.name)?;
     Some(o.slot())
 }
@@ -722,7 +726,7 @@ pub(super) fn copy_outs(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Re
     if matches!(nodes.last(), Some(Node::Return)) {
         end -= 1;
     }
-    let mut copied = [usize::MAX; 8];
+    let mut copied = [usize::MAX; 32];
     let mut n = 0;
     while end >= 2 {
         let (Node::Instr(a), Node::Instr(b)) = (nodes[end - 2], nodes[end - 1]) else { break };

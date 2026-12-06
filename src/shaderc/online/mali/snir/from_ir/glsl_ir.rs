@@ -58,8 +58,12 @@ pub(super) fn through(m: &Module<'_>, s: Src) -> Src {
 ///   `do_dead_code` :46); the IR keeps the stores.
 pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
     for (l, d) in m.locals.iter().enumerate() {
-        /* a matrix's column: the matrix is one variable (locals.rs) */
-        if d.name.is_empty() || super::locals::matrix_local(m, l).is_some() {
+        /* a matrix's column: the matrix is one variable (locals.rs); an
+         * array's slot, of one variable too (aggregates.rs `holders`) */
+        if d.name.is_empty()
+            || super::locals::matrix_local(m, l).is_some()
+            || super::aggregates::local_slot(m, l).is_some()
+        {
             continue;
         }
         let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
@@ -118,8 +122,9 @@ pub(super) fn grafts(
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
     for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
         /* a matrix's column is no variable of its own (locals.rs refuses
-         * a matrix GLSL grafts) */
-        if super::locals::matrix_local(m, l).is_some() {
+         * a matrix GLSL grafts); nor is an array's slot, written in part
+         * (`whole_variable_written`, opt_tree_grafting.cpp:348-350) */
+        if super::locals::matrix_local(m, l).is_some() || super::aggregates::local_slot(m, l).is_some() {
             continue;
         }
         let mut store = None;
@@ -145,6 +150,11 @@ pub(super) fn grafts(
         /* a read inside an if's condition, not the condition itself
          * (cf.rs `cond_marks`) */
         if conds.get(r) == Some(&cf::IN_COND) {
+            continue;
+        }
+        /* an array's index is no graft site (opt_tree_grafting.cpp
+         * :178-300; aggregates.rs) */
+        if matches!(chain[r], Chain::Index(_)) {
             continue;
         }
         if matches!(chain[r], Chain::Arg { .. }) {

@@ -29,6 +29,11 @@ pub(super) fn unread(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
         if no_value || constant || uses[i] != 0 {
             continue;
         }
+        /* the front end's read of each element of an array input at a
+         * constant index, of which the reader reads one (aggregates.rs) */
+        if super::aggregates::spare_element_read(m, i) {
+            continue;
+        }
         if !m.nodes.iter().any(|n| matches!(n, Node::If { cond, .. } if cond.val.0 as usize == i)) {
             return Err(shape(
                 "a value nothing reads (GLSL drops an expression with no effect, as a comma's left side)",
