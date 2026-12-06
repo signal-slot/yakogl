@@ -932,6 +932,28 @@ pub enum Origin {
     /// before NIR), and a `const` variable's is the folded constant itself
     /// (:4841-4873). Recorded for a local declared in a function body only.
     Init { konst: bool },
+    /// This `StoreLocal` or `StoreOutput` writes column `col` of an
+    /// assignment to a whole matrix variable (`m = e`, `m += e`, the
+    /// initializer of `mat3 m = e`). GLSL keeps it as one `ir_assignment`
+    /// of the matrix (Mesa 26.2.1 ast_to_hir.cpp `do_assignment`), which
+    /// the IR stores column by column; `rhs` is the form the source gave
+    /// its right-hand side. Not recorded for a column, element or member
+    /// written alone (`m[1] = v`, `s.m = a`).
+    Column { col: u8, rhs: MatRhs },
+}
+
+/// The right-hand side of a matrix assignment ([`Origin::Column`]), as the
+/// source wrote it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MatRhs {
+    /// A variable's name (`m = a`): GLSL copies the variable
+    /// (glsl_to_nir.cpp:1903-1913), or its value for a `const` one.
+    Variable,
+    /// A matrix constructor (`m = mat3(a, b, c)`).
+    Constructor,
+    /// Any other expression, or a compound assignment (`m += a` is
+    /// `m = m + a`).
+    Expression,
 }
 
 /// How the source read a value that an operation reads in one lane into
