@@ -328,7 +328,15 @@ pub fn shader_of<'r, 'a>(
     origins(m)?;
     glsl_const::reassociation(m, glsl_const::evaluate_grafted(m, arena)?)?;
     /* in the class every float is highp: a fragment shader is a highp one */
-    let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, arena)?;
+    let rw = glsl::passes_nir(m, m.stage == SHC_STAGE_FRAGMENT, fp16, arena).map_err(|e| match e {
+        /* the chains passes_nir does not rebalance (glsl.rs `rebalance`):
+         * a shape this path does not build, no defect */
+        MaliError::Rebalance => shape(
+            "three or more additions or multiplications in a chain that GLSL's do_rebalance_tree reassociates \
+             and glsl::passes_nir does not build (an integer one, or one of several readers)",
+        ),
+        e => PassError::Mali(e),
+    })?;
     /* passes_nir renumbers nothing and keeps each value's width (a
      * rebalanced tree is of one type, a swapped constant moves only
      * within one width), so the exact widths still hold */
