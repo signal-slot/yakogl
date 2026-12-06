@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The Pi 4's `functional.state_query` rows (26 Fail at b1b5b845, image SQ of
-//! `docs/es3/pi4-gles3-fails.tsv`), pinned on the host on the V3D build.
+//! the Pi 4 slices, `slices.py state --board pi4 --set gles3`), pinned on the host on the V3D build.
 //! HOST-ONLY: these are API verdicts, no device was involved.
 //!
 //! The 26 rows split as follows (host dEQP `MODULE=gles3 GPU=v3d

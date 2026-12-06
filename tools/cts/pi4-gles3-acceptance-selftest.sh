@@ -3,18 +3,16 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 # Hermetic self-test of tools/cts/pi4-gles3-acceptance.sh (plan #320's
-# acceptance checks c1-c4): --root points at a scratch git tree holding a
+# acceptance checks c1-c3): --root points at a scratch git tree holding a
 # synthetic two-image record - a table with its own mustpass, one session
-# directory with a README commit line and two complete tallies, a one-commit
-# docs/es3/pi4-gles3-fails.tsv.
+# directory with a README commit line and two complete tallies.
 #
 #   tools/cts/pi4-gles3-acceptance-selftest.sh
 #
 # One passing set, plus single-defect variants each failing exactly one
 # criterion: a missing tally and a README naming another commit (c1), a table
 # that leaves a case unmatched (c2), a pi4-gles3 file the redaction scan
-# flags and a --root that is no git repository (c3), the old two-commit
-# fails.tsv header (c4). Two cut cases on top: an aborted
+# flags and a --root that is no git repository (c3). Two cut cases on top: an aborted
 # image X cut after its trigger, the rest in a new label Xb (c1 passes), and
 # the same record with the tree still giving X those cases (c1 fails); their
 # tallies are pi4-session-tally.sh's over synthetic consoles. Five reterminal
@@ -41,7 +39,7 @@ gitc() { # gitc <dir> <git args...>: fixed identity, no user or system config
 }
 
 base="$W/base"
-mkdir -p "$base/tools/cts/log/2026-11-pi4-gles3-$SHA8-rows1-2" "$base/docs/es3"
+mkdir -p "$base/tools/cts/log/2026-11-pi4-gles3-$SHA8-rows1-2"
 
 cat > "$base/tools/cts/pi4-gles3-tree.txt" <<EOF
 # Fixture table of two images over the four mustpass cases.
@@ -60,13 +58,6 @@ for lab in A1 B2; do
 	printf 'deqp: complete=1\ndeqp: summary: 2 cases begun, 2 with a result, 0 without\n' \
 		> "$base/tools/cts/log/2026-11-pi4-gles3-$SHA8-rows1-2/$lab.tally.txt"
 done
-
-{
-	printf '# Pi 4 dEQP-GLES3 at %s: every case that is not Pass, per image of tools/cts/pi4-gles3-tree.txt\n' "$SHA"
-	printf '# rows: <record>:<status> <case>, sorted by case name (the records of tools/cts/log/2026-11-pi4-gles3-%s-rows1-2/)\n' "$SHA8"
-	printf '# images run (2 of 2): A1 B2\n'
-	printf 'build/f-A1.txt:Fail dEQP-GLES3.functional.a.x\n'
-} > "$base/docs/es3/pi4-gles3-fails.tsv"
 
 gitc "$base" init -q
 gitc "$base" add -A
@@ -104,18 +95,9 @@ m3() {
 m4() { printf 'run from %s once\n' "/ho""me/fixtureuser/work" > "$1/pi4-gles3-secret-note.txt"; }
 # m5: no git repository, so the redaction scan cannot run (c3)
 m5() { rm -rf "$1/.git"; }
-# m6: the fails.tsv header of the two replaced commits (c4)
-m6() {
-	{
-		printf '# Pi 4 dEQP-GLES3 at 925dbca95380484c42c5ba33be6892e8adc02fa7 and 0ff583297427e87d37ae34e1858a868b849213e9: every case that is not Pass\n'
-		printf '# rows: <record>:<status> <case>, sorted by case name\n'
-		printf '# images run (1 of 2): A1\n'
-		printf 'build/f-A1.txt:Fail dEQP-GLES3.functional.a.x\n'
-	} > "$1/docs/es3/pi4-gles3-fails.tsv"
-}
-check() { # check <name> <want rc> <want PASS/FAIL of c1..c4> <substring of stdout or stderr>
+check() { # check <name> <want rc> <want PASS/FAIL of c1..c3> <substring of stdout or stderr>
 	local v=$1 grc=$2 gstat=$3 sub=$4
-	[ "$(awk 'END { print NR }' "$W/$v.out")" -eq 4 ] || { echo "  FAIL $v: not four stdout lines"; fails=$((fails + 1)); return; }
+	[ "$(awk 'END { print NR }' "$W/$v.out")" -eq 3 ] || { echo "  FAIL $v: not three stdout lines"; fails=$((fails + 1)); return; }
 	awk '$1 != "c" NR || NF < 3 { exit 1 }' "$W/$v.out" || { echo "  FAIL $v: a line is not 'c<N> <status> <reason>'"; fails=$((fails + 1)); return; }
 	local stat rc
 	stat=$(awk '{ printf "%s ", $2 }' "$W/$v.out")
@@ -132,31 +114,28 @@ check() { # check <name> <want rc> <want PASS/FAIL of c1..c4> <substring of stdo
 
 cp -a "$base" "$W/pass"
 run_acc pass
-check pass 0 "PASS PASS PASS PASS" "4 matched once"
+check pass 0 "PASS PASS PASS" "4 matched once"
 
 variant c1-missing-tally m1
 run_acc c1-missing-tally
-check c1-missing-tally 1 "FAIL PASS PASS PASS" "missing (1): B2"
+check c1-missing-tally 1 "FAIL PASS PASS" "missing (1): B2"
 
 variant c1-other-commit m2
 run_acc c1-other-commit
-check c1-other-commit 1 "FAIL PASS PASS PASS" "names commit $OTHER"
+check c1-other-commit 1 "FAIL PASS PASS" "names commit $OTHER"
 
 variant c2-case-unmatched m3
 run_acc c2-case-unmatched
-check c2-case-unmatched 1 "PASS FAIL PASS PASS" "1 not matched"
+check c2-case-unmatched 1 "PASS FAIL PASS" "1 not matched"
 
 variant c3-scan-hit m4
 run_acc c3-scan-hit
-check c3-scan-hit 1 "PASS PASS FAIL PASS" "pi4-gles3-secret-note.txt"
+check c3-scan-hit 1 "PASS PASS FAIL" "pi4-gles3-secret-note.txt"
 
 variant c3-not-a-repo m5
 run_acc c3-not-a-repo
-check c3-not-a-repo 1 "PASS PASS FAIL PASS" "did not run"
+check c3-not-a-repo 1 "PASS PASS FAIL" "did not run"
 
-variant c4-old-header m6
-run_acc c4-old-header
-check c4-old-header 1 "PASS PASS PASS FAIL" "925dbca9"
 
 
 # c1-cut: image X aborted at its third case (ResourceError, dEQP ended the
@@ -219,14 +198,14 @@ if [ "$(cat "$W/cut-tally.out")" != "$(printf 'X: aborted\nXb: 1 pass, 1 fail, 0
 	fails=$((fails + 1))
 fi
 run_acc c1-cut
-check c1-cut 0 "PASS PASS PASS PASS" "4 images, 4 with a tally, 0 missing"
+check c1-cut 0 "PASS PASS PASS" "4 images, 4 with a tally, 0 missing"
 
 cp -a "$W/c1-cut" "$W/c1-uncut"
 muncut "$W/c1-uncut"
 gitc "$W/c1-uncut" add -A
 gitc "$W/c1-uncut" commit -q -m variant
 run_acc c1-uncut
-check c1-uncut 1 "FAIL PASS PASS PASS" "aborted, no complete deqp summary (1): X"
+check c1-uncut 1 "FAIL PASS PASS" "aborted, no complete deqp summary (1): X"
 
 # reterminal: the session directories of a reTerminal (CM4) run are named
 # <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB and the c1 glob must take them
@@ -256,19 +235,19 @@ mrt_other() { mrt_only "$1"; printf 'commit: %s\n' "$OTHER" > "$1/$LOG/2026-12-r
 
 variant rt-only mrt_only
 run_acc rt-only
-check rt-only 0 "PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
+check rt-only 0 "PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
 variant rt-mixed mrt_mixed
 run_acc rt-mixed
-check rt-mixed 0 "PASS PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
+check rt-mixed 0 "PASS PASS PASS" "2 images, 2 with a tally, 0 missing"
 variant rt-missing mrt_missing
 run_acc rt-missing
-check rt-missing 1 "FAIL PASS PASS PASS" "missing (1): B2"
+check rt-missing 1 "FAIL PASS PASS" "missing (1): B2"
 variant rt-mixed-missing mrt_mixed_missing
 run_acc rt-mixed-missing
-check rt-mixed-missing 1 "FAIL PASS PASS PASS" "missing (1): B2"
+check rt-mixed-missing 1 "FAIL PASS PASS" "missing (1): B2"
 variant rt-other-commit mrt_other
 run_acc rt-other-commit
-check rt-other-commit 1 "FAIL PASS PASS PASS" "names commit $OTHER"
+check rt-other-commit 1 "FAIL PASS PASS" "names commit $OTHER"
 
 if [ $fails -eq 0 ]; then
 	echo "pi4-gles3-acceptance-selftest: all checks passed"
