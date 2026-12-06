@@ -39,6 +39,8 @@
 //!
 //! Run: `cargo test --no-default-features --features host-test,gpu-vivante
 //! --test gc_tex_layout_etnaviv`.
+//!
+//! gate: test host-test,gpu-vivante every-declared
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante"))]
 

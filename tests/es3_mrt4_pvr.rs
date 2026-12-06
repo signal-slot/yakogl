@@ -30,7 +30,7 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_mrt4_pvr
 //! ```
 //!
-//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs every-declared
 
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", feature = "test-knobs"))]
 /* the stand-ins take the C generators' parameter lists as they are */

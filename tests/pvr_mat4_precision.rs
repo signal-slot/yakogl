@@ -40,6 +40,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test pvr_mat4_precision
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs every-declared
 #![cfg(all(feature = "shaderc-online", feature = "test-knobs", feature = "gpu-powervr", not(feature = "report-es2")))]
 use core::ffi::{c_char, c_void, CStr};
 use std::ffi::CString;

@@ -39,6 +39,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_divisor_split
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,pvr-instance-divisor
 
 #![cfg(all(
     feature = "host-test",

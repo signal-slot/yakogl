@@ -30,6 +30,8 @@
 //! The harness is that of tests/es3_pvr_divisor_split.rs (the real PowerVR
 //! table with its `draw` recorded, stand-ins for the C command generators).
 //! What the GPU draws is the AM62P board check.
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,pvr-instance-divisor
 
 #![cfg(all(
     feature = "host-test",

@@ -24,6 +24,8 @@
 //! here the job target (`rts`, `rt[2]`, `rt_format`) and clear
 //! (`load_rt[2]`, `rgba8_rt[2]`, `clear_rt[3]`) the back end hands the frame
 //! builder are what "RT 3 configured, cleared and stored" means.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,test-knobs every-declared
 #![cfg(all(
     feature = "host-test",
     feature = "gpu-v3d",

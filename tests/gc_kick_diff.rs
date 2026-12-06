@@ -4,6 +4,8 @@
 //! render target after a kick, to tell a late write from a wrong one.
 //!
 //!   cargo test --no-default-features --features host-test,gpu-vivante,test-knobs --test gc_kick_diff
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs every-declared
 
 #![cfg(all(feature = "gpu-vivante", feature = "test-knobs"))]
 

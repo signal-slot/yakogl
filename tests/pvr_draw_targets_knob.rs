@@ -10,6 +10,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,test-knobs --test pvr_draw_targets_knob
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs every-declared
 
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "test-knobs"))]
 
