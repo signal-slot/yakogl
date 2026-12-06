@@ -680,3 +680,127 @@ impl main {
 }",
     );
 }
+
+/// A look-up of a lowp sampler (the default of both stages) is 16-bit
+/// (lower_precision.cpp:384-394): `float16` its `dest_type`, read in a
+/// tree as it is, through a swizzle at 16 bits; each argument a tree of
+/// its own read at 32 bits (`f2f32` of a lowered root); a highp sampler's
+/// look-up stays `float32`. The print's `deref_texture_src` is removed
+/// and the look-up's first two sources rewritten as
+/// `gl_nir_inline_functions` does (from_ir_tex_tests.rs's head).
+#[test]
+fn a_look_up_of_a_lowp_sampler_is_16_bit() {
+    check_fs(
+        "precision mediump float; varying vec4 v; varying vec4 w; uniform sampler2D s; uniform highp sampler2D hs;
+         void main() { gl_FragColor = texture2D(s, v.xy) * w + texture2D(s, w.zw * 2.0).x * v + texture2D(hs, v.xy); }",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %3 = deref_var &s (uniform lowp sampler2D)
+    32     %5 = deref_var &v (shader_in mediump vec4)
+    32x4   %6 = @load_deref (%5) (access=none)
+    16x4   %7 = f2fmp %6
+    16x2   %8 = mov %7.xy
+    32x2   %9 = f2f32 %8
+    16x4  %10 = (float16)tex %3 (texture_deref), %3 (sampler_deref), %9 (coord), 2D
+    32    %11 = deref_var &w (shader_in mediump vec4)
+    32x4  %12 = @load_deref (%11) (access=none)
+    16x4  %13 = f2fmp %12
+    16x4  %14 = fmul %10, %13
+    32    %15 = deref_var &s (uniform lowp sampler2D)
+    32    %17 = deref_var &w (shader_in mediump vec4)
+    32x4  %18 = @load_deref (%17) (access=none)
+    16x4  %19 = f2fmp %18
+    16x2  %20 = mov %19.zw
+    32    %21 = deref_var &const_temp (function_temp float16_t)
+    16    %22 = @load_deref (%21) (access=none)
+    16x2  %23 = fmul %20, %22.xx
+    32x2  %24 = f2f32 %23
+    16x4  %25 = (float16)tex %15 (texture_deref), %15 (sampler_deref), %24 (coord), 2D
+    16    %26 = mov %25.x
+    32    %27 = deref_var &v (shader_in mediump vec4)
+    32x4  %28 = @load_deref (%27) (access=none)
+    16x4  %29 = f2fmp %28
+    16x4  %30 = fmul %26.xxxx, %29
+    16x4  %31 = fadd %14, %30
+    32x4  %32 = f2f32 %31
+    32    %33 = deref_var &hs (uniform highp sampler2D)
+    32    %35 = deref_var &v (shader_in mediump vec4)
+    32x4  %36 = @load_deref (%35) (access=none)
+    16x4  %37 = f2fmp %36
+    16x2  %38 = mov %37.xy
+    32x2  %39 = f2f32 %38
+    32x4  %40 = (float32)tex %33 (texture_deref), %33 (sampler_deref), %39 (coord), 2D
+    32x4  %41 = fadd %32, %40
+                @store_deref (%2, %41) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// A lowered projective look-up reads `P` through its parameter, mediump
+/// in the lowered body: `P.xy` and `P`'s last lane are trees of their own
+/// (`f2fmp` of a 32-bit argument, or `f2f32` then `f2fmp` of a lowered
+/// one, the swizzle at 16 bits, then `f2f32`), each of its own copy of P.
+#[test]
+fn a_lowered_projective_look_up_reads_p_through_its_parameter() {
+    check_fs(
+        "precision mediump float; varying vec4 v; varying vec4 w; uniform sampler2D s;
+         void main() { gl_FragColor = texture2DProj(s, v) + texture2DProj(s, w * 2.0); }",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#1 (function_temp float16_t)
+    16     %3 = load_const (0x4000 = 2.000000)
+                @store_deref (%2, %3 (2.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %5 = deref_var &s (uniform lowp sampler2D)
+    32     %7 = deref_var &v (shader_in mediump vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+    16x4   %9 = f2fmp %8
+    16x2  %10 = mov %9.xy
+    32x2  %11 = f2f32 %10
+    32    %12 = deref_var &v (shader_in mediump vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+    16x4  %14 = f2fmp %13
+    16    %15 = mov %14.w
+    32    %16 = f2f32 %15
+    16x4  %17 = (float16)tex %5 (texture_deref), %5 (sampler_deref), %11 (coord), %16 (projector), 2D
+    32    %18 = deref_var &s (uniform lowp sampler2D)
+    32    %20 = deref_var &w (shader_in mediump vec4)
+    32x4  %21 = @load_deref (%20) (access=none)
+    16x4  %22 = f2fmp %21
+    32    %23 = deref_var &const_temp (function_temp float16_t)
+    16    %24 = @load_deref (%23) (access=none)
+    16x4  %25 = fmul %22, %24.xxxx
+    32x4  %26 = f2f32 %25
+    16x4  %27 = f2fmp %26
+    16x2  %28 = mov %27.xy
+    32x2  %29 = f2f32 %28
+    32    %30 = deref_var &w (shader_in mediump vec4)
+    32x4  %31 = @load_deref (%30) (access=none)
+    16x4  %32 = f2fmp %31
+    32    %33 = deref_var &const_temp#1 (function_temp float16_t)
+    16    %34 = @load_deref (%33) (access=none)
+    16x4  %35 = fmul %32, %34.xxxx
+    32x4  %36 = f2f32 %35
+    16x4  %37 = f2fmp %36
+    16    %38 = mov %37.w
+    32    %39 = f2f32 %38
+    16x4  %40 = (float16)tex %18 (texture_deref), %18 (sampler_deref), %29 (coord), %39 (projector), 2D
+    16x4  %41 = fadd %17, %40
+    32x4  %42 = f2f32 %41
+                @store_deref (%4, %42) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
