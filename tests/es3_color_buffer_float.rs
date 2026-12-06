@@ -49,6 +49,10 @@
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,color-buffer-float
+//! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,gpu-powervr,shaderc-online,color-buffer-float
+//! gate: test host-test,gpu-vivante,shaderc-online,color-buffer-float
 
 #![cfg(all(feature = "host-test", not(feature = "report-es2")))]
 

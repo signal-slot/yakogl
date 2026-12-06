@@ -73,6 +73,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr --test pvr_mip_ties
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "gpu-powervr"))]
 

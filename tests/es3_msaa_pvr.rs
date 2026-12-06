@@ -39,6 +39,9 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_msaa_pvr
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test es3_msaa_pvr
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs
+//! gate: test host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",

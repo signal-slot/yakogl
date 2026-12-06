@@ -42,6 +42,9 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_msaa_gc
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", not(feature = "report-es2")))]
 /* the GPU model and the pixel helpers serve the `msaa-fbo` tests */

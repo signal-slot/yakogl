@@ -52,6 +52,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test shaderc71_prims -- --nocapture
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table also v3d71
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 
 use std::collections::BTreeMap;

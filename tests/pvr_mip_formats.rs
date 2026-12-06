@@ -45,6 +45,8 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_formats
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test pvr_mip_formats
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(
     feature = "host-test",

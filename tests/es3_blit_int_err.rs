@@ -19,6 +19,8 @@
 //! there (gl/framebuffer.rs `blit_framebuffer_is_es3_only`).
 //!
 //! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-powervr,shaderc-online
+//! gate: test host-test,gpu-vivante,shaderc-online
 
 #![cfg(all(feature = "host-test", not(feature = "report-es2")))]
 

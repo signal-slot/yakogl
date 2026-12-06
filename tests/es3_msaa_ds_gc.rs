@@ -32,6 +32,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_msaa_ds_gc
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante"))]
 

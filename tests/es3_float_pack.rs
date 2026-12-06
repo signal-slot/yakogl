@@ -10,6 +10,8 @@
 //! `cargo test --no-default-features --features host-test,gpu-powervr --test es3_float_pack`.
 //! The file is included by path, so the test needs nothing else of the crate
 //! (it is `yakogl::gl::float_pack` in the module tree, used by glReadPixels).
+//!
+//! gate: test host-test,gpu-powervr
 
 #[path = "../src/gl/float_pack.rs"]
 mod float_pack;

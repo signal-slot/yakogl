@@ -60,6 +60,8 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_refract_lod
 //! cargo test --no-default-features --features host-test,gpu-powervr --test pvr_refract_lod   (1 and 3 only)
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "gpu-powervr"))]
 
