@@ -1109,8 +1109,13 @@ pub unsafe extern "C" fn glGetString(name: GLenum) -> *const GLubyte {
         GL_RENDERER => b"PowerVR BXS-4-64 (YakoGL)\0",
         #[cfg(feature = "gpu-vivante")]
         GL_RENDERER => b"Vivante GC7000UL (YakoGL)\0",
-        #[cfg(feature = "gpu-v3d")]
+        /* gpu-v3d71 implies gpu-v3d (Cargo.toml), so the 7.1 arm is the one
+         * that has to match first there; the Pi 4's 4.2 string is byte for
+         * byte what it was (board scripts and record files match it). */
+        #[cfg(all(feature = "gpu-v3d", not(feature = "gpu-v3d71")))]
         GL_RENDERER => b"Broadcom V3D 4.2 (YakoGL)\0",
+        #[cfg(feature = "gpu-v3d71")]
+        GL_RENDERER => b"Broadcom V3D 7.1 (YakoGL)\0",
         /* the model the backend found at init: "Arm Mali-G610 (YakoGL)" on
          * the NanoPC-T6, "Arm Mali-G310v1 (YakoGL)" .. on a G310 */
         #[cfg(feature = "gpu-mali")]
