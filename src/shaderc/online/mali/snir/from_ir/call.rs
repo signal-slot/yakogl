@@ -358,8 +358,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// statement of its own, smoothstep's, goes before the caller's).
     pub(super) fn call(&mut self, c: Call) -> Result<DefId, PassError> {
         let mark = self.mark(self.b.cursor);
+        /* a lowered call's clamp reads its bounds through `f2fmp`, which
+         * GLSL's saturate rule does not see (precision.rs) */
+        let body = match c.body {
+            Body::ClampSat if self.medium(ValueId(c.r)) => Body::ClampMinMax,
+            b => b,
+        };
         let mut site = CallSite { t: self, c, mark };
-        let v = builtins::build(&mut site, c.body, c.width)?;
+        let v = builtins::build(&mut site, body, c.width)?;
         let mark = site.mark;
         if v.width != c.width {
             return Err(shape("a built-in's body of another width than its result"));
@@ -441,12 +447,22 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         if !matches!(t.m.def(a.val), Some(Op::ConstF32(_))) {
             t.remake(a.val)?;
         }
-        Ok(builtins::Val { src: t.src(a, width)?, width })
+        let src = t.src(a, width)?;
+        let src = t.param_src(ValueId(self.c.r), a.val, src)?;
+        Ok(builtins::Val { src, width })
     }
 
     fn imm(&mut self, x: f32) -> Result<builtins::Val, PassError> {
         let t = &mut *self.t;
-        let var = t.const_temp(BaseType::Float, &[u64::from(x.to_bits())])?;
+        /* a lowered body's constant is fp16 (precision.rs) */
+        let mut value = [u64::from(x.to_bits())];
+        let base = if t.medium(ValueId(self.c.r)) {
+            Tx::half_constant(&mut value);
+            BaseType::Float16
+        } else {
+            BaseType::Float
+        };
+        let var = t.const_temp(base, &value)?;
         let d = t.b.deref_var(var)?;
         Ok(builtins::Val { src: AluSrc::from(t.load_deref(d, 1)?), width: 1 })
     }
@@ -479,7 +495,11 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
         let at = self.t.statement_start();
         let was = self.t.b.cursor;
         self.t.b.cursor = at;
-        let var = self.t.temp("compiler_temp", comps, 0)?;
+        let var = if self.t.medium(ValueId(self.c.r)) {
+            self.t.half_temp("compiler_temp", comps)?
+        } else {
+            self.t.temp("compiler_temp", comps, 0)?
+        };
         let deref = self.t.b.deref_var(var)?;
         let v = rhs(self)?;
         if v.width != comps {
@@ -504,5 +524,9 @@ impl Site for CallSite<'_, '_, '_, '_, '_> {
 
     fn expression(&mut self) {
         self.mark = self.t.mark(self.t.b.cursor);
+    }
+
+    fn lowered(&self) -> bool {
+        self.t.medium(ValueId(self.c.r))
     }
 }

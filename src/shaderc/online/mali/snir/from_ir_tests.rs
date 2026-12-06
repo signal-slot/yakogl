@@ -2540,8 +2540,8 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         ),
         (
             SHC_STAGE_FRAGMENT,
-            "precision mediump float; varying vec4 v; void main() { gl_FragColor = sqrt(v); }".into(),
-            "a mediump built-in call",
+            "precision mediump float; varying vec4 v; void main() { vec4 t = v * 2.0; gl_FragColor = t; }".into(),
+            "a mediump local",
         ),
         (
             SHC_STAGE_FRAGMENT,

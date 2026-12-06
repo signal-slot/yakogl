@@ -36,6 +36,11 @@
 //! converts in the reader's source ([`Tx::widen_src`]) or in the store
 //! ([`Tx::convert_rhs`]).
 //!
+//! A built-in call whose result is Medium is lowered (`handle_call`,
+//! :419-541, and `find_precision_visitor::visit_enter(ir_call)`,
+//! :859-893): its body works on 16-bit parameters, each argument
+//! converted to them ([`Tx::param_src`]).
+//!
 //! The variables (`lower_variables_visitor`, :958-1352) are the next
 //! commits' work: a mediump local or compiler temporary stored at 16 bits
 //! (C3), a mediump uniform (C4). Until then the classifier keeps them out
@@ -111,10 +116,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// Where a conversion of `def`, the value (or the swizzle) of the IR
     /// value `x` a reader reads, goes: right after it when it is one
-    /// operand's subtree ([`Tx::operand_swizzle`]'s rule), else at the
-    /// builder's place.
+    /// operand's subtree ([`Tx::operand_swizzle`]'s rule) or a constant
+    /// (read where it is made, [`Tx::value`]), else at the builder's place.
     fn after_operand(&self, x: ValueId, def: DefId) -> Cursor {
-        if self.uses.get(x.0 as usize) == Some(&1) && !matches!(self.m.def(x), Some(Op::ConstF32(_))) {
+        if self.uses.get(x.0 as usize) == Some(&1) || matches!(self.m.def(x), Some(Op::ConstF32(_))) {
             Cursor::AfterInstr(self.b.sh.def_instr(def))
         } else {
             self.b.cursor
@@ -190,4 +195,65 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         Err(shape("a swizzle of a constant in a 16-bit tree (the constant's GLSL form, item J2)"))
     }
+
+    /// The argument `x` (its source `s`, made by [`Tx::src`]) of a call to
+    /// a built-in, read where the body reads the parameter. A lowered
+    /// call (its result [`Prec::Medium`]: `handle_call`, lower_precision
+    /// .cpp:419-541) is inlined with a copy of the body whose unqualified
+    /// parameters are mediump (`map_builtin`, :896-930), so 16-bit
+    /// variables: the inlined assignment of each argument converts it
+    /// (`lower_variables_visitor::visit_enter(ir_assignment)`,
+    /// :1160-1191) and GLSL's tree grafting moves the converted argument
+    /// to the read. An argument that is a 32-bit value (a variable's read,
+    /// a constant) is `f2fmp` of it; one that is a lowered tree's root is
+    /// already `f2f32` of the tree (:853-856), then `f2fmp`; one that is a
+    /// 16-bit variable's read (another lowered call's return value, a
+    /// 16-bit variable read bare) is read as it is. A call kept at 32 bits
+    /// takes a lowered tree's root through `f2f32` alone.
+    pub(super) fn param_src(&mut self, call: ValueId, x: ValueId, s: AluSrc) -> Result<AluSrc, PassError> {
+        if !self.medium(call) {
+            return self.widen_src(call, x, s);
+        }
+        let have = bits(self, s.def);
+        let root = have == 16 && self.lowered_root(x);
+        if have == 16 && !root {
+            return Ok(s);
+        }
+        let at = self.after_operand(x, s.def);
+        let (def, _) = self.at(at, |t| {
+            let d = if root { t.b.alu(NirOp::F2f32, &[AluSrc::from(s.def)])? } else { s.def };
+            Ok(t.b.alu(NirOp::F2fmp, &[AluSrc::from(d)])?)
+        })?;
+        Ok(AluSrc { def, swizzle: s.swizzle })
+    }
+
+    /// The 16-bit value `x` is the root of a lowered tree (an `f2f32` of
+    /// it in Mesa's IR): not a lowered call's result, which is its return
+    /// variable's read, nor a 16-bit variable's read that is no tree.
+    fn lowered_root(&self, x: ValueId) -> bool {
+        match self.m.def(x) {
+            Some(Op::LoadInput { .. } | Op::LoadUniform { .. } | Op::LoadLocal { .. }) => self.medium(x),
+            _ => !matches!(self.m.origin_of(x), Some(Origin::Builtin { .. })),
+        }
+    }
+
+    /// A compiler temporary of a lowered built-in's body (smoothstep's
+    /// `t`): `find_lowerable_rvalues` makes a temporary assigned a lowered
+    /// value mediump (:595-603) and `lower_variables_visitor` stores it at
+    /// 16 bits (:1023-1060), an `f16vecN` of the word mediump.
+    pub(super) fn half_temp(&mut self, name: &'a str, comps: u8) -> Result<VarId, PassError> {
+        Ok(self.b.sh.var_create(Var {
+            mode: mode::FUNCTION_TEMP,
+            ty: Type::vec(BaseType::Float16, comps),
+            precision: MEDIUMP,
+            location: -1,
+            location_frac: 0,
+            interpolation: 0,
+            driver_location: 0,
+            name,
+        })?)
+    }
 }
+
+/// `GLSL_PRECISION_MEDIUM`.
+const MEDIUMP: u8 = 2;

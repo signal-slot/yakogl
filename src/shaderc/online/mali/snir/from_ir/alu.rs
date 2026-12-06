@@ -251,7 +251,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let n = if sat { 1 } else { usize::from(op.info().num_inputs) };
         let mark = self.mark(self.b.cursor);
         let mut first = InstrId::NONE;
-        self.half = self.medium(v);
+        /* a built-in's operation reads its parameters (precision.rs
+         * `param_src`); a constant argument is no constant of a tree */
+        let call = matches!(m.origin_of(v), Some(Origin::Builtin { .. }));
+        self.half = self.medium(v) && !call;
         for k in 0..n {
             let is_const = int_bool::is_konst(m, s[k].val);
             if is_const && self.half {
@@ -289,7 +292,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             };
             /* a lowered tree's root read by a 32-bit operation
              * (precision.rs) */
-            srcs[k] = self.widen_src(v, s[k].val, srcs[k])?;
+            srcs[k] = if call { self.param_src(v, s[k].val, srcs[k])? } else { self.widen_src(v, s[k].val, srcs[k])? };
             if first.is_none() {
                 first = made;
             }
