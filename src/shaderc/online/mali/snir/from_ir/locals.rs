@@ -802,7 +802,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if self.m.outputs.iter().any(|o| o.name == d.name) {
             return Err(shape("a matrix output read back (a local stands for it)"));
         }
-        let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, x.cols, 0, HIGHP, -1, d.name)?;
+        /* a mediump or lowp matrix local is stored at 16 bits
+         * (precision.rs) */
+        let var = match self.half_local_cols(x.base, d.name, x.cols)? {
+            Some(v) => v,
+            None => self.var(mode::FUNCTION_TEMP, d.ty.comps, x.cols, 0, HIGHP, -1, d.name)?,
+        };
         for j in 0..usize::from(x.cols) {
             if let Some(slot) = self.locals.get_mut(x.base + j) {
                 *slot = var;
@@ -877,7 +882,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `m[j]` of the matrix variable `var`: the index's `const_temp` read,
     /// then `deref_var` and `deref_array` (glsl_to_nir.cpp:2916-2929),
     /// then `load_deref` of the column.
-    fn column(&mut self, var: VarId, j: u8) -> Result<DefId, PassError> {
+    pub(super) fn column(&mut self, var: VarId, j: u8) -> Result<DefId, PassError> {
         let index = self.index(u32::from(j))?;
         let d = self.b.deref_var(var)?;
         let i = self.b.sh.deref_array_create(d, index)?;
@@ -947,15 +952,28 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             }
             Lhs::Output(k) => self.matrix_output_var(k)?,
         };
+        let want = self.var_bits(dst);
         match rhs {
             MatRhs::Variable => {
                 let (x, _) = variable_of(m, first, n)?;
                 let src = self.matrix_var(x)?;
+                /* a 32-bit matrix stored to a 16-bit one is `f2fmp` of
+                 * it, an expression GLSL flattens (precision.rs) */
+                let src =
+                    match (self.var_bits(src), want) {
+                        (16, 32) => return Err(shape(
+                            "a 16-bit matrix copied to a 32-bit one (lower_precision's lowerp temporary, not built)",
+                        )),
+                        (32, 16) => self.convert_matrix(src, n, 16)?,
+                        _ => src,
+                    };
                 self.copy(dst, src, n)?;
             }
             MatRhs::Expression => {
                 let roots = roots_of(m, first, n)?;
                 let t = self.flatten(&roots[..usize::from(n)])?;
+                /* the expression's root conversion, flattened (precision.rs) */
+                let t = if self.var_bits(t) == want { t } else { self.convert_matrix(t, n, want)? };
                 self.copy(dst, t, n)?;
             }
             MatRhs::Constructor => return Err(constructor(m, first, n)),
@@ -978,22 +996,58 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let n = roots.len() as u8;
         let e = expression(m, self.uses, roots)?;
         let rows = e.rows;
+        /* a lowered matrix expression is 16-bit, its operands read at 16
+         * bits (precision.rs) */
+        let half = self.medium(roots[0]);
+        let bits = if half { 16 } else { 32 };
         let mut temps = [VarId::NONE; 2];
         for k in 0..e.arity {
-            if let Operand::Expr(sub) = e.ops[k] {
-                temps[k] = self.flatten(&sub[..roots.len()])?;
+            match e.ops[k] {
+                Operand::Expr(sub) => {
+                    temps[k] = self.flatten(&sub[..roots.len()])?;
+                    /* a lowered root under a 32-bit expression, or the
+                     * reverse: the conversion, flattened next */
+                    if self.var_bits(temps[k]) != bits {
+                        temps[k] = self.convert_matrix(temps[k], n, bits)?;
+                    }
+                }
+                /* a matrix variable of the other width is the operand's
+                 * conversion, an expression flattened first */
+                Operand::Matrix(x) => {
+                    let var = self.matrix_var(x)?;
+                    match (self.var_bits(var), bits) {
+                        (from, to) if from != to => temps[k] = self.convert_matrix(var, n, to)?,
+                        _ => {}
+                    }
+                }
+                _ => {}
             }
         }
         for k in 0..e.arity {
-            if let Operand::Literal(c) = e.ops[k] {
-                /* a temporary of the literal's type (a float), as
-                 * `ir_variable(orig_expr->operands[i]->type, ..)` */
-                let t = self.temp("mat_op_to_vec", 1, 0)?;
-                self.store(t, 1, Src { val: c, swizzle: [0; 4] }, 1, false)?;
-                temps[k] = t;
+            match e.ops[k] {
+                Operand::Literal(c) => {
+                    /* a temporary of the literal's type (a float, fp16 in a
+                     * lowered tree), as `ir_variable(orig_expr->operands[i]
+                     * ->type, ..)` */
+                    let t = if half {
+                        self.plain_half_temp("mat_op_to_vec", 1)?
+                    } else {
+                        self.temp("mat_op_to_vec", 1, 0)?
+                    };
+                    self.half = half;
+                    let r = self.store(t, 1, Src { val: c, swizzle: [0; 4] }, 1, false);
+                    self.half = false;
+                    r?;
+                    temps[k] = t;
+                }
+                Operand::Scalar(s) if half => temps[k] = self.half_scalar_operand(s)?,
+                _ => {}
             }
         }
         let t = self.var(mode::FUNCTION_TEMP, rows, n, 0, 0, -1, "flattening_tmp")?;
+        if half {
+            self.b.sh.var_mut(t).ty.base = BaseType::Float16;
+        }
         for j in 0..n {
             let index = self.index(u32::from(j))?;
             let d = self.b.deref_var(t)?;
@@ -1006,8 +1060,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                  * its column read (get_element, :104-110) */
                 let mut acc = DefId::NONE;
                 for k in 0..e.product {
-                    let col = self.matrix_column(a, k)?;
-                    let bj = self.matrix_column(b, j)?;
+                    let col = if temps[0].is_none() { self.matrix_column(a, k)? } else { self.column(temps[0], k)? };
+                    let bj = if temps[1].is_none() { self.matrix_column(b, j)? } else { self.column(temps[1], j)? };
                     let x = self.swizzle(AluSrc::swz(bj, &[k]), 1)?;
                     let term =
                         self.b.alu_comps(NirOp::Fmul, rows, &[col.into(), AluSrc::swz(x, &[0; 4][..rows as usize])])?;
@@ -1020,11 +1074,25 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let mut srcs = [AluSrc::from(DefId::NONE); 2];
             for k in 0..e.arity {
                 srcs[k] = match e.ops[k] {
-                    Operand::Matrix(x) => AluSrc::from(self.matrix_column(x, j)?),
-                    Operand::Expr(_) => AluSrc::from(self.column(temps[k], j)?),
+                    Operand::Matrix(x) if temps[k].is_none() => AluSrc::from(self.matrix_column(x, j)?),
+                    Operand::Matrix(_) | Operand::Expr(_) => AluSrc::from(self.column(temps[k], j)?),
+                    Operand::Scalar(_) if !temps[k].is_none() => {
+                        let d = self.b.deref_var(temps[k])?;
+                        let x = self.load_deref(d, 1)?;
+                        AluSrc::swz(x, &[0; 4][..rows as usize])
+                    }
                     Operand::Scalar(s) => {
                         let op = *m.def(s).ok_or(shape("a matrix operand"))?;
                         let x = self.load(op)?;
+                        /* a 16-bit scalar read whole by a lowered matrix
+                         * expression is read as it is; by a 32-bit one it
+                         * would be lowerp's (precision.rs) */
+                        if !half && self.b.sh.def(x.def).bits == 16 {
+                            return Err(shape(
+                                "a 16-bit scalar read by a 32-bit matrix expression (lower_precision's lowerp \
+                                 temporary, not built)",
+                            ));
+                        }
                         AluSrc::swz(x.def, &[x.swz[0]; 4][..rows as usize])
                     }
                     Operand::Literal(_) => {

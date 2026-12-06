@@ -191,11 +191,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.store(t, comps, Src::id(vec.val), (1 << comps) - 1, false)?;
             t
         };
+        /* a 16-bit matrix read by the 32-bit product: `f162f` of it, an
+         * expression flattened first (precision.rs `convert_matrix`) */
+        let (_, rows, mcols) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
+        let mvar = self.uniform_var(u, rows, mcols, BaseType::Float)?;
+        let wide = match (self.var_bits(mvar), m.uniforms[u].array_len > 1) {
+            (16, true) => return Err(shape("a matrix product of an element of a 16-bit matrix array (not built)")),
+            (16, false) => Some(self.convert_matrix(mvar, mcols, 32)?),
+            _ => None,
+        };
         let result = self.temp("flattening_tmp", width, 0)?;
         let deref = self.lhs(result)?;
         let mut acc = DefId::NONE;
         for (j, &c) in cols.iter().enumerate().take(n as usize) {
-            let col = self.load(*m.def(c).ok_or(shape("a matrix product"))?)?;
+            let col = match wide {
+                Some(t) => Val { def: self.column(t, j as u8)?, swz: [0, 1, 2, 3] },
+                None => self.load(*m.def(c).ok_or(shape("a matrix product"))?)?,
+            };
             let v = if reread {
                 self.load(vec_op)?
             } else {
@@ -203,10 +215,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let comps = self.b.sh.var(vec_var).ty.vec;
                 Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] }
             };
-            /* a 16-bit matrix or vector variable's conversions in the
-             * flattened product are not built (precision.rs) */
+            /* a 16-bit vector variable's conversion in the flattened
+             * product is not built (a 16-bit matrix is widened first,
+             * above) */
             if self.b.sh.def(col.def).bits == 16 || self.b.sh.def(v.def).bits == 16 {
-                return Err(shape("a matrix product of a 16-bit matrix or vector variable"));
+                return Err(shape("a matrix product of a 16-bit vector variable"));
             }
             let lane = v.swz[j];
             let x = self.swizzle(AluSrc::swz(v.def, &[lane]), 1)?;

@@ -41,7 +41,8 @@
 //! 16-bit trees and their conversions, its 16-bit compares and bool
 //! conversions, its lowered built-in calls and look-ups, and its locals
 //! and uniforms stored at 16 bits (from_ir/precision.rs), by Mesa's own
-//! classes (`Module::mesa_prec`). Out still: a mediump matrix local.
+//! classes (`Module::mesa_prec`), mediump matrix locals among them
+//! (from_ir/locals.rs).
 
 use crate::shaderc::online::ir::{
     AluOp, GlslPrecision, IoSlot, Module, Node, Op, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
@@ -112,12 +113,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         }
         match m.local_prec.get(l) {
             _ if int_bool => {}
-            /* a mediump local is stored at 16 bits (from_ir/precision.rs);
-             * a matrix one of a whole variable (from_ir/locals.rs) is not
-             * built */
-            Some(Prec::Medium) if super::from_ir::is_matrix_local(m, l) => {
-                return out("a mediump or lowp matrix local (16-bit, not built)")
-            }
+            /* a mediump local is stored at 16 bits (from_ir/precision.rs) */
             Some(Prec::High | Prec::Medium) => {}
             Some(Prec::Unknown) => return out("a local of unknown precision (Prec::Unknown)"),
             _ => return out("a local of no precision class"),
