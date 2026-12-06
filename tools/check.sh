@@ -2376,6 +2376,13 @@ step "test    host-test,gpu-vivante (tests/gc_depth_format_ts_props.rs, every de
 # it. Every #[test] must pass.
 tests_row gc_tiled_chain_wire
 step "test    $KNOBS_CONFIG (tests/gc_tiled_chain_wire.rs, every declared test)" knobs_file_tests gc_tiled_chain_wire
+# gc_tiled_rt switched at run time, between scenes of one context, records the
+# knob-on stream (tests/gc_tiled_rt_runtime_switch.rs; the glmark2 image's
+# CONFIG_GLMARK2_GC_TILED_RT_AB relies on it). Needs test-knobs, so no other
+# row compiles it. Every #[test] must pass.
+tests_row gc_tiled_rt_runtime_switch
+step "test    $KNOBS_CONFIG (tests/gc_tiled_rt_runtime_switch.rs, every declared test)" \
+  knobs_file_tests gc_tiled_rt_runtime_switch
 # Plan #355's pure-module host tests (TS sizes, layout, PE/early-z rules,
 # register words, tiled chain), no knob: every #[test] of each must pass.
 # gc_pe_zs_rules and gc_pe_overwrite_rules keep #[ignore]d cases (documented

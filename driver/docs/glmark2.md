@@ -285,9 +285,10 @@ driver/samples/zephyr/glmark2/
                      links the 134 data files with .incbin (glmark2_assets.S,
                      generated in the build directory)
   Kconfig            GLMARK2_SIZE (default 800x600), GLMARK2_ARGS (default empty:
-                     the default list), GLMARK2_FRAME_DUMP (below) and two
-                     measurement knobs, GLMARK2_PVR_ONE_KICK_IN_FLIGHT and
-                     GLMARK2_GC_TILED_RT, off for a score
+                     the default list), GLMARK2_FRAME_DUMP (below) and three
+                     measurement knobs, GLMARK2_PVR_ONE_KICK_IN_FLIGHT,
+                     GLMARK2_GC_TILED_RT and GLMARK2_GC_TILED_RT_AB (one boot,
+                     gc_tiled_rt off then on, arm-tagged lines), off for a score
   prj.conf           C++ runtime, POSIX getopt, online shader compiler, 1 MiB stack,
                      96 MiB heap, board lifetime 900 s (CONFIG_YAKOGL_BOARD_LIFETIME_S)
   boards/            a .conf (and, where the board needs one, an .overlay) per
