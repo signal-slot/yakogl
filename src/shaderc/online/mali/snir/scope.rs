@@ -22,7 +22,9 @@
 //!   `nir_lower_vars_to_ssa` treats the access as indirect and keeps the
 //!   variable (pair `algfold_189_half`); copy propagation comes later. A
 //!   matrix local, written whole only (`Origin::Column`), is the
-//!   translation's (from_ir/locals.rs).
+//!   translation's (from_ir/locals.rs), and so is a local the front end
+//!   records an array or structure of (`Module::aggregates`) and an array
+//!   output it holds in locals (from_ir/aggregates.rs).
 //! - A `return` is allowed as the last node of `main` only: the front end
 //!   ends every `main` with one, and `nir_lower_returns` removes it.
 //!
@@ -129,7 +131,11 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         /* an array or a struct: several locals of one name; a matrix
          * written whole is one variable (from_ir/locals.rs) */
         let several = m.locals.iter().enumerate().any(|(k, e)| k != l && core::ptr::eq(e.name, d.name));
-        if !d.name.is_empty() && several && !super::from_ir::is_matrix_local(m, l) {
+        if !d.name.is_empty()
+            && several
+            && !super::from_ir::is_matrix_local(m, l)
+            && !super::from_ir::is_aggregate_slot(m, l)
+        {
             return out("a local of several slots (an array, a struct, or a matrix written by column)");
         }
     }

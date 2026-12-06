@@ -54,6 +54,9 @@ pub(super) fn io_decls(sh: &Shader) -> String {
                 _ if n == cols => format!("mat{n}"),
                 _ => format!("mat{cols}x{n}"),
             };
+            /* an array varying: `glsl_print_type`'s `[len]`; the lanes are
+             * its element's (nir_print.c:1014-1028 reads `glsl_without_array`) */
+            let ty = if v.ty.array > 0 { format!("{ty}[{}]", v.ty.array) } else { ty };
             let prec = ["", "highp ", "mediump ", "lowp "][usize::from(v.precision)];
             let f = usize::from(v.location_frac);
             /* the components (nir_print.c:1014-1028): `xyzw` up to four,

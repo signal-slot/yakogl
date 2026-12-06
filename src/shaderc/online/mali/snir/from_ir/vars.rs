@@ -156,6 +156,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(v) = self.matrix_column_read(op)? {
             return Ok(v);
         }
+        /* a slot of an array (aggregates.rs) */
+        if let Some(v) = self.slot_load(op)? {
+            return Ok(v);
+        }
         match op {
             Op::LoadUniform { dword_off, comps } => {
                 let (u, at) =
@@ -309,6 +313,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     pub(super) fn local_var(&mut self, l: usize) -> Result<VarId, PassError> {
         if let Some(x) = super::locals::matrix_local(self.m, l) {
             return self.matrix_local_var(x);
+        }
+        /* a slot of an array is read and written through its chain
+         * (aggregates.rs) */
+        if super::aggregates::local_slot(self.m, l).is_some() {
+            return Err(shape("a slot of an array read or written as a variable of its own"));
         }
         if self.locals.get(l).is_some_and(|v| v.is_none()) {
             let d = self.m.locals[l];

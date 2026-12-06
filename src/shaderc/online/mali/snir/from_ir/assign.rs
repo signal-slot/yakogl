@@ -14,9 +14,23 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// `store_deref`.
     pub(super) fn store(&mut self, var: VarId, comps: u8, src: Src, mask: u8, swizzled: bool) -> Result<(), PassError> {
         let deref = self.lhs(var)?;
+        let want = self.var_bits(var);
+        self.store_to(deref, want, comps, src, mask, swizzled)
+    }
+
+    /// [`Tx::store`] to the left-hand side `deref`, made already, of a
+    /// value of `want` bits.
+    pub(super) fn store_to(
+        &mut self,
+        deref: DefId,
+        want: u8,
+        comps: u8,
+        src: Src,
+        mask: u8,
+        swizzled: bool,
+    ) -> Result<(), PassError> {
         let full = (1u8 << comps) - 1;
         let (def, swz) = self.lanes(src, comps, mask)?;
-        let want = self.var_bits(var);
         let value = if mask == full {
             let rhs = self.rhs(src.val, def, &swz[..comps as usize])?;
             self.convert_rhs(rhs, want)?

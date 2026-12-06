@@ -953,6 +953,54 @@ pub enum Origin {
     /// reads the temporary (`do_assignment`, Mesa 26.2.1 ast_to_hir.cpp
     /// :1074-1093); the IR reads the variable again.
     AssignValue,
+    /// This `Bcsel` is one of the selects the front end makes of a
+    /// run-time index (`a[i]`, `s[i].f`, `m[i]`): each element read, then
+    /// `ieq(i, k)` and a `Bcsel` per element but the last (lower.rs
+    /// `select_among`). GLSL dereferences the one element instead
+    /// (`ir_dereference_array` of a variable index, Mesa 26.2.1
+    /// glsl_to_nir.cpp:2916-2929).
+    Index,
+    /// This `Bcsel` is one of the front end's per-element selects of a
+    /// write at a run-time index (`a[i] = v`): each element read, then
+    /// `ieq(i, k)`, `bcsel(eq, v, old)` and its store (lower.rs
+    /// `store_among`). GLSL stores `v` to the one element instead, its
+    /// left-hand side (the index's read first) before `v`
+    /// (glsl_to_nir.cpp:1918-1919, :2916-2929).
+    IndexStore,
+    /// This `StoreLocal` writes slot `slot` (counted from 0 in the order
+    /// stored) of an assignment to a whole structure (`s = t`, `s =
+    /// S(a, b)`, the initializer of `S s = ...`, `t.s = ...`). GLSL keeps
+    /// it as one `ir_assignment` of the structure (a copy, or the copy of
+    /// a constructor's `record_ctor`, ast_function.cpp:1965-1992), which
+    /// the IR stores slot by slot; `rhs` is the form the source gave its
+    /// right-hand side.
+    Whole { slot: u8, rhs: MatRhs },
+}
+
+/// One entry of [`Module::aggregates`]: the GLSL type of a local of
+/// several slots of the source, which the IR keeps as one local per slot
+/// under the declaration's name (lower.rs `alloc_var`): an array (each
+/// element's slots in turn), a structure (each field's slots in
+/// declaration order), or an array of either. GLSL keeps one variable of
+/// that type, and so does glsl_to_nir.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Aggregate<'a> {
+    /// A declaration: its first slot, and its type (the index of the entry
+    /// that describes it).
+    Decl { first: LocalId, ty: u16 },
+    /// `len` elements of the type at entry `elem`.
+    Array { len: u16, elem: u16 },
+    /// A structure named `name`; its fields are the `fields` entries right
+    /// after this one, in declaration order.
+    Struct { name: &'a str, fields: u8 },
+    /// A field of the structure before it: its name and type (an entry).
+    Field { name: &'a str, ty: u16 },
+    /// A scalar or vector of the slot type `ty`, or a matrix of `cols`
+    /// columns of it (one slot per column); `word` is the precision
+    /// qualifier Mesa gives it: a field's own, or the default in force
+    /// where its structure was declared (ast_to_hir.cpp
+    /// `select_gles_precision`), else the declaration's.
+    Leaf { ty: Type, cols: u8, word: GlslPrecision },
 }
 
 /// The right-hand side of a matrix assignment ([`Origin::Column`]), as the
@@ -1145,6 +1193,12 @@ pub struct Module<'a> {
     /// [`Module::origin`] only, empty otherwise; read it through
     /// [`Module::uniform_word_of`].
     pub uniform_word: &'a [GlslPrecision],
+    /// The GLSL types of the locals of several slots of the source (the
+    /// arrays and structures; a matrix alone is [`Origin::Column`]'s),
+    /// [`Aggregate`]. Recorded with [`Module::origin`] only, empty
+    /// otherwise; it describes the locals, so a pass that rebuilds the
+    /// locals gives its module the rule of [`Module::prec`].
+    pub aggregates: &'a [Aggregate<'a>],
 }
 
 impl<'a> Module<'a> {
@@ -1174,6 +1228,7 @@ impl<'a> Module<'a> {
             varying_use: &[],
             local_word: &[],
             uniform_word: &[],
+            aggregates: &[],
         }
     }
 

@@ -2620,14 +2620,18 @@ fn the_classifier_counts_the_committed_pairs() {
                     let k = match o {
                         /* a built-in's step is no GLSL operation, an
                          * initializer, a matrix's column store, an
-                         * indexed read or an assignment's value no
-                         * operation at all */
+                         * indexed read, an assignment's value, a
+                         * run-time index's select or a structure's slot
+                         * store no operation at all */
                         Origin::Plain
                         | Origin::Step
                         | Origin::Init { .. }
                         | Origin::Column { .. }
                         | Origin::Element
-                        | Origin::AssignValue => continue,
+                        | Origin::AssignValue
+                        | Origin::Index
+                        | Origin::IndexStore
+                        | Origin::Whole { .. } => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,
