@@ -32,11 +32,25 @@ target_include_directories(yakogl_c PRIVATE
 target_compile_definitions(yakogl_c PRIVATE YAKOGL_OSAL_LINUX YAKOGL_GPU_MALI
     "GL_MAX_CONTEXTS=${YAKOGL_MAX_CONTEXTS}")
 
-yakogl_add_rust_archive(
-  CRATE yakogl-capi
-  MANIFEST "${YAKOGL_DIR}/capi/Cargo.toml"
-  LIB_NAME yakogl_capi
-  FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2
-  OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libyakogl.a"
-  TARGET_NAME yakogl_archive
-  C_OBJECT_LIBRARY yakogl_c)
+# With the shader NIR compile path (the crate's `mali-shader-nir`) when
+# run.sh is asked for it (GM2_MALI_SHADER_NIR=1). Each FEATURES list is
+# literal: tests/capi_feature_forward.rs reads them.
+if(YAKOGL_MALI_SHADER_NIR)
+  yakogl_add_rust_archive(
+    CRATE yakogl-capi
+    MANIFEST "${YAKOGL_DIR}/capi/Cargo.toml"
+    LIB_NAME yakogl_capi
+    FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2 mali-shader-nir
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libyakogl.a"
+    TARGET_NAME yakogl_archive
+    C_OBJECT_LIBRARY yakogl_c)
+else()
+  yakogl_add_rust_archive(
+    CRATE yakogl-capi
+    MANIFEST "${YAKOGL_DIR}/capi/Cargo.toml"
+    LIB_NAME yakogl_capi
+    FEATURES osal-linux gpu-mali shaderc-online no-shader-table report-es2
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/libyakogl.a"
+    TARGET_NAME yakogl_archive
+    C_OBJECT_LIBRARY yakogl_c)
+endif()
