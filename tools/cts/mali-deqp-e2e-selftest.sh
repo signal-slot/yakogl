@@ -28,7 +28,8 @@ RUNFIX=$HERE/testdata/mali-deqp-run
 FIX=$HERE/testdata/mali-deqp-e2e
 RUN=$HERE/mali-deqp-run.sh
 TALLY=$HERE/mali-deqp-tally.py
-EXPECT=27
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 base=${TMPDIR:-$REPO/build}
 mkdir -p "$base"
 tmp=$(mktemp -d "$base/mali-deqp-e2e-selftest-XXXXXX")
@@ -39,6 +40,7 @@ cleanup() {
 trap cleanup EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -201,8 +203,9 @@ check "the hand-written section is byte for byte the tally's own --markdown" \
   bash -c "sed -n '/mali-deqp-tally begin/,/mali-deqp-tally end/p' '$tmp/doc-right.md' | cmp - '$tmp/md.out'"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "mali-deqp-e2e-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "mali-deqp-e2e-selftest: $failed of $total checks failed" >&2
   for n in clean hang crash; do echo "--- $n"; tail -12 "$tmp/$n/out.txt"; done >&2
   exit 1
 fi
