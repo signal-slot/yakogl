@@ -23,7 +23,7 @@
 # mismatch classes: a new file needs an SPDX line or an allowlist row,
 # docs/release/license-audit.md).
 # Checks 40, 43 and 44 gate the NanoPC-T6 dEQP-GLES2 tools: 40 the tally
-# self-test (mali-deqp-tally-selftest.sh, its own pinned count), 43 the e2e
+# self-test (mali-deqp-tally-selftest.sh: every check line of it runs), 43 the e2e
 # self-test (mali-deqp-e2e-selftest.sh, count floor, no FAIL or XFAIL), 44
 # the mali-gles2-tree.txt coverage of gles2-mustpass.txt (each case once).
 # Checks 46-52 run the rest of its self-tests, each with a count floor and
