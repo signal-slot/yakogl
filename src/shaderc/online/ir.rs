@@ -1072,6 +1072,9 @@ pub struct UserCall<'a> {
     pub ret_ty: Type,
     /// The class of the function's return type ([`Prec`]).
     pub ret_prec: Prec,
+    /// The class of the call's expression where the caller reads it
+    /// ([`Prec`], as an instruction of it records).
+    pub prec: Prec,
     /// A shape the record does not describe, by name: the IR has it in
     /// another form (a result slot, a copy back through an element).
     pub refused: Option<&'static str>,
@@ -1100,6 +1103,9 @@ pub struct CallRead {
     pub seq: u32,
     /// The parameter, by its place in [`UserCall::params`].
     pub param: u8,
+    /// The read's [`Prec`]: its expression's, as an instruction that
+    /// read the variable would record.
+    pub prec: Prec,
 }
 
 /// One parameter of a [`UserCall`].

@@ -1117,7 +1117,7 @@ fn lower_ordered<'a>(
             let calls = a.alloc_copy(l.user_calls.as_slice())?;
             for (k, c) in calls.iter_mut().enumerate() {
                 let n = l.call_reads.as_slice().iter().filter(|r| r.0 == k as u32).count();
-                let reads = a.alloc_filled(n, ir::CallRead { at: 0, seq: 0, param: 0 })?;
+                let reads = a.alloc_filled(n, ir::CallRead { at: 0, seq: 0, param: 0, prec: Prec::Unknown })?;
                 for (r, x) in reads.iter_mut().zip(l.call_reads.as_slice().iter().filter(|r| r.0 == k as u32)) {
                     *r = x.1;
                 }
@@ -4885,6 +4885,7 @@ impl<'a> Lower<'_, 'a> {
                         _ => ir::Type::F32X4,
                     },
                     ret_prec: self.precs.decl(decl),
+                    prec: self.cur,
                     refused: None,
                     seq: [0; 3],
                     reads: &[],
@@ -5283,7 +5284,8 @@ impl<'a> Lower<'_, 'a> {
             if let Some(j) = j {
                 let at = self.instrs.len() as u32;
                 let seq = self.call_step();
-                self.call_reads.push(self.a, (k, ir::CallRead { at, seq, param: j as u8 }))?;
+                let prec = self.cur;
+                self.call_reads.push(self.a, (k, ir::CallRead { at, seq, param: j as u8, prec }))?;
                 return Ok(());
             }
         }
