@@ -1626,7 +1626,8 @@ fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
         if matches!(m.local_prec.get(l), Some(Prec::Medium | Prec::Unknown)) {
             on[0] = true;
         }
-        if !d.name.is_empty() && m.locals[l + 1..].iter().any(|e| core::ptr::eq(e.name, d.name)) {
+        let several = m.locals.iter().enumerate().any(|(k, e)| k != l && core::ptr::eq(e.name, d.name));
+        if !d.name.is_empty() && several && !super::from_ir::is_matrix_local(m, l) {
             on[4] = true;
         }
     }

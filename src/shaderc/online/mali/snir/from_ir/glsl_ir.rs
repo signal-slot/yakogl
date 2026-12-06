@@ -55,7 +55,8 @@ pub(super) fn through(m: &Module<'_>, s: Src) -> Src {
 ///   `do_dead_code` :46); the IR keeps the stores.
 pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
     for (l, d) in m.locals.iter().enumerate() {
-        if d.name.is_empty() {
+        /* a matrix's column: the matrix is one variable (locals.rs) */
+        if d.name.is_empty() || super::locals::matrix_local(m, l).is_some() {
             continue;
         }
         let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
@@ -99,6 +100,11 @@ pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &
     let nodes = m.nodes_of(m.body);
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 as usize == id));
     for (l, d) in m.locals.iter().enumerate() {
+        /* a matrix's column is no variable of its own (locals.rs refuses
+         * a matrix GLSL grafts) */
+        if super::locals::matrix_local(m, l).is_some() {
+            continue;
+        }
         let mut store = None;
         let mut stores = 0;
         let mut read = None;

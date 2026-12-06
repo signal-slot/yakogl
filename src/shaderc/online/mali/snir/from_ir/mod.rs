@@ -211,6 +211,7 @@ mod alu;
 mod assign;
 mod call;
 mod glsl_ir;
+mod locals;
 mod matrix;
 mod uniforms;
 mod vars;
@@ -218,6 +219,7 @@ mod vars;
 pub(super) use call::ONE_OPCODE;
 use call::{calls, origins, Call};
 use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
+pub(super) use locals::is_matrix_local;
 use matrix::mat_vec_chains;
 
 /// The NIR of the stage `m` (the front end's module) at the point before
@@ -294,6 +296,7 @@ pub fn translate<'r, 'a>(
     let call_list: &'a [Call] = call_list.into_slice();
     operators(m, uses, absorbed)?;
     named_locals(m)?;
+    locals::matrices(m, uses, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
     ctors(m, chain);

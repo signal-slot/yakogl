@@ -64,6 +64,8 @@ pub mod from_ir;
 #[cfg(test)]
 mod from_ir_link_tests;
 #[cfg(test)]
+mod from_ir_locals_tests;
+#[cfg(test)]
 mod from_ir_tests;
 #[cfg(test)]
 mod from_ir_uniforms_tests;

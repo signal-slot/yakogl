@@ -3363,7 +3363,9 @@ impl<'a> Lower<'_, 'a> {
                     None => self.matrix_value(rhs, n, out)?,
                     Some(bop) => self.matrix_binary(bop, lhs, rhs, n, out)?,
                 };
-                return self.store_columns(l, &cols, out);
+                self.store_columns(l, &cols, out)?;
+                self.mark_columns(n, op.is_none().then_some(rhs));
+                return Ok(());
             }
             let src = value_of(self, l.comps, out)?;
             return self.store_local(l, src, out);
@@ -3392,6 +3394,7 @@ impl<'a> Lower<'_, 'a> {
                     self.push_instr(Op::StoreOutput { slot: ir::IoSlot::Varying(base + j), src: cols[j as usize] })?;
                 out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
             }
+            self.mark_columns(n, Some(rhs));
             return Ok(());
         }
         let (slot, comps) = self.output_slot(name)?;
@@ -8094,7 +8097,9 @@ impl<'a> Lower<'_, 'a> {
             if let Some(n) = run.columns() {
                 let cols = self.matrix_value(e, n, out)?;
                 self.bind(l, global)?;
-                return self.store_columns(l, &cols, out);
+                self.store_columns(l, &cols, out)?;
+                self.mark_columns(n, Some(e));
+                return Ok(());
             }
             let src = self.value(e, comps, out)?;
             self.bind(l, global)?;
@@ -9237,6 +9242,24 @@ impl<'a> Lower<'_, 'a> {
     fn set_origin(&mut self, v: ValueId, o: ir::Origin) {
         if let Some(x) = self.origin.as_mut_slice().get_mut(v.0 as usize) {
             *x = o;
+        }
+    }
+
+    /// Record the last `n` instructions, the column stores of an
+    /// assignment to a whole matrix variable, as [`ir::Origin::Column`];
+    /// `rhs` is the source's right-hand side, `None` for a compound
+    /// assignment. Nothing when the caller did not ask for the table.
+    fn mark_columns(&mut self, n: u8, rhs: Option<ExprId>) {
+        let kind = match rhs.map(|e| *self.ast.expr(e)) {
+            Some(Expr::Ident(_)) => ir::MatRhs::Variable,
+            Some(Expr::Call { name, .. }) if super::sema::constructor_type(name, self.ast.es3).is_some() => {
+                ir::MatRhs::Constructor
+            }
+            _ => ir::MatRhs::Expression,
+        };
+        let end = self.instrs.len() as u32;
+        for j in 0..n {
+            self.set_origin(ValueId(end - u32::from(n) + u32::from(j)), ir::Origin::Column { col: j, rhs: kind });
         }
     }
 
@@ -17054,12 +17077,17 @@ mod origin_tests {
     }
 
     /// Each origin of an operation but `Plain` and a built-in's `Step`, as
-    /// (value, origin), in value order (a store's `Init` is no
-    /// operation's: [`initializers`]).
+    /// (value, origin), in value order (a store's `Init` and `Column` are
+    /// no operation's: [`initializers`]).
     fn marked(m: &ir::Module<'_>) -> Vec<(u32, ir::Origin)> {
         (0..m.instrs.len() as u32)
             .filter_map(|i| Some((i, m.origin_of(ValueId(i))?)))
-            .filter(|(_, o)| !matches!(*o, ir::Origin::Plain | ir::Origin::Step | ir::Origin::Init { .. }))
+            .filter(|(_, o)| {
+                !matches!(
+                    *o,
+                    ir::Origin::Plain | ir::Origin::Step | ir::Origin::Init { .. } | ir::Origin::Column { .. }
+                )
+            })
             .collect()
     }
 

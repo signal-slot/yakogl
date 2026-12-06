@@ -49,12 +49,12 @@ pub(super) fn float_type(gl_type: u16) -> Option<(u8, u8, u8)> {
 }
 
 /// `glsl_precision` of a declaration: 1 highp, 2 mediump.
-const HIGHP: u8 = 1;
+pub(super) const HIGHP: u8 = 1;
 const MEDIUMP: u8 = 2;
 
 /// `gl_vert_attrib` and `gl_varying_slot` / `gl_frag_result` numbers
 /// (shader_enums.h) the variables carry; nothing here prints them.
-const VERT_ATTRIB_GENERIC0: i32 = 15;
+pub(super) const VERT_ATTRIB_GENERIC0: i32 = 15;
 const VARYING_SLOT_POS: i32 = 0;
 const VARYING_SLOT_PSIZ: i32 = 12;
 const FRAG_RESULT_COLOR: i32 = 2;
@@ -135,6 +135,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// element), then `load_deref` of the whole variable or column.
     pub(super) fn load(&mut self, op: Op) -> Result<Val, PassError> {
         let m = self.m;
+        /* a column of a matrix local or input (locals.rs) */
+        if let Some(v) = self.matrix_column_read(op)? {
+            return Ok(v);
+        }
         match op {
             Op::LoadUniform { dword_off, comps } => {
                 let (u, at) = uniform_at(m, dword_off).ok_or(shape("a uniform of a type other than float"))?;
@@ -230,7 +234,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// The location of the stage's varying declaration `k` at this point:
     /// the link's temporary one, -1 for a varying the other stage does not
     /// use ([`Placement::location`]).
-    fn varying_location(&self, k: usize) -> Result<i32, PassError> {
+    pub(super) fn varying_location(&self, k: usize) -> Result<i32, PassError> {
         match self.place {
             Some(p) => Ok(p.location(self.m.stage, k)),
             /* shader_of refused such a stage (link_varyings::alone) */
@@ -249,7 +253,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// constant). glsl_to_nir evaluates an `ir_dereference_array`'s index
     /// before its array (:2916-2929), so the index is read before the
     /// parent deref.
-    fn index(&mut self, index: u32) -> Result<DefId, PassError> {
+    pub(super) fn index(&mut self, index: u32) -> Result<DefId, PassError> {
         let var = self.const_temp(BaseType::Int, &[u64::from(index)])?;
         let d = self.b.deref_var(var)?;
         self.load_deref(d, 1)
@@ -271,6 +275,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// A local's function temporary. A compiler temporary (no name) is
     /// `tmp<n>`: the reference's normaliser renames every temporary.
     pub(super) fn local_var(&mut self, l: usize) -> Result<VarId, PassError> {
+        if let Some(x) = super::locals::matrix_local(self.m, l) {
+            return self.matrix_local_var(x);
+        }
         if self.locals.get(l).is_some_and(|v| v.is_none()) {
             let d = self.m.locals[l];
             let name = if d.name.is_empty() { "tmp" } else { d.name };
@@ -285,7 +292,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn var(
+    pub(super) fn var(
         &mut self,
         mode: u32,
         vec: u8,

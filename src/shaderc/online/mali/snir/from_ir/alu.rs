@@ -65,6 +65,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let Some(&op) = m.def(v) else {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         };
+        /* an assignment to a whole matrix (locals.rs) */
+        if let Some(Origin::Column { .. }) = m.origin_of(v) {
+            return self.matrix_store(v);
+        }
         if matches!(op, Op::StoreLocal { .. } | Op::StoreOutput { .. }) {
             self.held_products(v)?;
             /* the right-hand side deferred to this store ([`defer_rhs`]),

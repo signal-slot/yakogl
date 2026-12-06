@@ -1,0 +1,772 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+//! Variables of several slots: matrix locals, matrix attributes and
+//! varyings, and the assignments that write a matrix whole (item G of the
+//! plan in #11251).
+//!
+//! The front end gives a matrix one slot per column: a local one `VarDecl`
+//! per column under the declaration's name (lower.rs `alloc_var`), an
+//! attribute one declaration over consecutive locations, a varying one
+//! declaration per column (`m`, `m[1]`, ...). GLSL IR keeps the matrix one
+//! variable, and so does glsl_to_nir: a column is `deref_array` of it.
+//!
+//! - A column read `m[j]` is GLSL's `ir_dereference_array` of an
+//!   `ir_constant` index: the index's `const_temp` read first, then the
+//!   variable's `deref_var` and the `deref_array` (glsl_to_nir.cpp
+//!   :2916-2929), then `load_deref` of the column ([`Tx::column`]).
+//! - An assignment to a whole matrix (the front end's
+//!   [`Origin::Column`]) is one GLSL `ir_assignment`. Of a variable's
+//!   name it is a copy (glsl_to_nir.cpp:1903-1913), which
+//!   `nir_lower_var_copies` makes a load and a store per column
+//!   ([`Tx::copy`]). Of an expression, `do_mat_op_to_vec`
+//!   (lower_mat_op_to_vec.cpp:88-98) first moves the expression into its
+//!   own assignment to `flattening_tmp` (`do_expression_flattening`,
+//!   ir_expression_flattening.cpp:62-79) and the assignment copies that
+//!   temporary; the temporary's assignment is then one assignment per
+//!   column (`visit_leave(ir_assignment)`, :373-459), of the operation on
+//!   the operands' columns, every operand read again for each column
+//!   (`get_column`, :104-115), an operand that is no variable's name
+//!   first stored in a temporary `mat_op_to_vec` (:385-412)
+//!   ([`Tx::flatten`]).
+//!
+//! What the IR does not say is refused by name, never guessed:
+//!
+//! - A column read in one lane (`m[j][k]` is GLSL's `vector_extract`,
+//!   glsl_to_nir's `ilt`/`bcsel` tree, where `m[j].x` is a swizzle; the IR
+//!   has the same read for both).
+//! - A constructor, a constant, a product of two matrices, an operand
+//!   that is neither a matrix variable's column, nor a scalar variable,
+//!   nor a literal; a matrix local read once (GLSL grafts it,
+//!   opt_tree_grafting.cpp:389-395) or never (dead code removes it).
+//!
+//! Not checked: a column of a matrix expression (`(a + b)[1]`) reads
+//! through `flattening_tmp` in GLSL, where the IR has the sum of the two
+//! columns, which is also what `a[1] + b[1]` gives. No stage of the
+//! committed pairs writes it.
+
+use super::glsl_ir::through;
+use super::vars::{float_type, uniform_at, HIGHP, VERT_ATTRIB_GENERIC0};
+/* the parent's imports and items, as the other files of the translation */
+use super::*;
+use crate::shaderc::online::ir::{self, MatRhs};
+
+/// A local that is column `col` of a matrix local of `cols` columns whose
+/// column 0 is local `base`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct MatLocal {
+    pub(super) base: usize,
+    pub(super) col: u8,
+    pub(super) cols: u8,
+}
+
+/// The assignment whose column store is instruction `i`: its first store
+/// and its count of columns (the front end stores the columns one after
+/// another, lower.rs `mark_columns`).
+fn assignment_of(m: &Module<'_>, i: usize) -> Option<(usize, u8)> {
+    let Some(Origin::Column { col, .. }) = m.origin_of(ValueId(i as u32)) else { return None };
+    let first = i.checked_sub(usize::from(col))?;
+    let mut n = 0u8;
+    while n < 4 {
+        match m.origin_of(ValueId((first + usize::from(n)) as u32)) {
+            Some(Origin::Column { col: c, .. }) if c == n => n += 1,
+            _ => break,
+        }
+    }
+    (n > col).then_some((first, n))
+}
+
+/// The matrix local `l` is a column of: every store to it is that column
+/// of an assignment to the whole matrix ([`Origin::Column`]), and the
+/// matrix's columns are locals of one declaration, one after another.
+/// `None` for any other local (a struct's or an array's slot, a vector).
+pub(super) fn matrix_local(m: &Module<'_>, l: usize) -> Option<MatLocal> {
+    let d = m.locals.get(l)?;
+    if d.name.is_empty() {
+        return None;
+    }
+    let mut found = None;
+    for (i, op) in m.instrs.iter().enumerate() {
+        let Op::StoreLocal { local, .. } = *op else { continue };
+        if local.0 as usize != l {
+            continue;
+        }
+        let Some(Origin::Column { col, .. }) = m.origin_of(ValueId(i as u32)) else { return None };
+        let (_, cols) = assignment_of(m, i)?;
+        let x = MatLocal { base: l.checked_sub(usize::from(col))?, col, cols };
+        if found.is_some_and(|f| f != x) {
+            return None;
+        }
+        found = Some(x);
+    }
+    let x = found?;
+    let group = m.locals.get(x.base..x.base + usize::from(x.cols))?;
+    if group.iter().any(|e| !core::ptr::eq(e.name, d.name) || e.ty != d.ty || e.array_len != 1) {
+        return None;
+    }
+    Some(x)
+}
+
+/// Whether the locals named as local `l` is are one matrix local
+/// ([`matrix_local`] of each column): the classifier's test for a local
+/// of several slots ([`scope::owns`]).
+pub fn is_matrix_local(m: &Module<'_>, l: usize) -> bool {
+    let Some(x) = matrix_local(m, l) else { return false };
+    (0..x.cols).all(|j| matrix_local(m, x.base + usize::from(j)) == Some(MatLocal { col: j, ..x }))
+}
+
+/// The matrix declaration among `decls` (a stage's inputs or outputs) that
+/// `slot` is a column of: (the declaration of column 0, the column, the
+/// columns, the rows). An attribute is one declaration over consecutive
+/// locations; a varying one declaration per column, `m[j]` after the
+/// first (link_varyings.rs `varying_type`), and an array of matrices is
+/// not taken.
+fn matrix_io(decls: &[ir::IoDecl<'_>], slot: IoSlot) -> Option<(usize, u8, u8, u8)> {
+    let shape = |d: &ir::IoDecl<'_>| float_type(d.gl_type).filter(|t| t.2 > 1);
+    match slot {
+        IoSlot::Attrib(l) => decls.iter().enumerate().find_map(|(k, d)| {
+            let (_, rows, cols) = shape(d)?;
+            let at = l.checked_sub(d.location)?;
+            (d.kind == IoKind::Attribute && at < cols).then_some((k, at, cols, rows))
+        }),
+        IoSlot::Varying(_) => {
+            let d = decls.iter().find(|d| d.slot() == slot)?;
+            let (_, rows, cols) = shape(d)?;
+            let name = d.name.split('[').next()?;
+            let first = decls.iter().position(|e| e.kind == IoKind::Varying && e.name == name)?;
+            let of = |e: &&ir::IoDecl<'_>| {
+                e.kind == IoKind::Varying
+                    && (e.name == name || e.name.strip_prefix(name).is_some_and(|r| r.starts_with('[')))
+            };
+            let at = d.location.checked_sub(decls[first].location)?;
+            (decls.iter().filter(of).count() == usize::from(cols) && at < cols).then_some((first, at, cols, rows))
+        }
+        _ => None,
+    }
+}
+
+/// A matrix variable whose column a load reads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Matrix {
+    /// The matrix local whose column 0 is this local.
+    Local(usize),
+    /// The input whose column 0 is this declaration.
+    Input(usize),
+    /// This uniform (no array).
+    Uniform(usize),
+}
+
+/// The matrix and the column the load `v` reads whole: `None` for any
+/// other value.
+fn column_load(m: &Module<'_>, v: ValueId) -> Option<(Matrix, u8, u8)> {
+    column_read(m, *m.def(v)?)
+}
+
+/// [`column_load`] of the operation `op`.
+fn column_read(m: &Module<'_>, op: Op) -> Option<(Matrix, u8, u8)> {
+    match op {
+        Op::LoadLocal { local, index: None, .. } => {
+            let x = matrix_local(m, local.0 as usize)?;
+            Some((Matrix::Local(x.base), x.col, x.cols))
+        }
+        Op::LoadInput { slot, comps } => {
+            let (k, col, cols, rows) = matrix_io(m.inputs, slot)?;
+            (comps == rows).then_some((Matrix::Input(k), col, cols))
+        }
+        Op::LoadUniform { dword_off, comps } => {
+            let (u, at) = uniform_at(m, dword_off)?;
+            let d = m.uniforms[u];
+            let (_, rows, cols) = float_type(d.gl_type)?;
+            (cols > 1 && d.array_len <= 1 && at.lane == 0 && comps == rows).then_some((
+                Matrix::Uniform(u),
+                at.col,
+                cols,
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// One column's operation of a matrix expression as `visit_leave`
+/// (lower_mat_op_to_vec.cpp:432-447, :329-339 `do_mul_mat_scalar`) makes
+/// it: the opcode, its `fp_math_ctrl` (glsl_to_nir.cpp:2152-2160 for
+/// `fneg`, fast math for the rest) and the operands, the matrix first for
+/// a product with a scalar.
+fn column_op(m: &Module<'_>, v: ValueId) -> Result<(NirOp, u8, [Src; 2], usize), PassError> {
+    let Some(&Op::Alu(a, s)) = m.def(v) else { return Err(shape(NOT_BUILT)) };
+    let (op, ctrl, mut srcs, n) = match (a, m.origin_of(v)) {
+        (AluOp::Fadd, Some(Origin::Plain)) => (NirOp::Fadd, 0, [s[0], s[1]], 2),
+        (AluOp::Fadd, Some(Origin::Sub)) => (NirOp::Fsub, 0, [s[0], through(m, s[1])], 2),
+        (AluOp::Fmul, Some(Origin::Div { literal: None })) => (NirOp::Fdiv, 0, [s[0], through(m, s[1])], 2),
+        (AluOp::Fmul, Some(Origin::Div { literal: Some(k) })) => {
+            let d = *m.origin_args.get(k as usize).ok_or(shape("a division whose literal is not kept"))?;
+            (NirOp::Fdiv, 0, [s[0], Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) }], 2)
+        }
+        (AluOp::Fmul, Some(Origin::Plain)) => (NirOp::Fmul, 0, [s[0], s[1]], 2),
+        (AluOp::Fneg, Some(Origin::Plain)) => (NirOp::Fneg, fp::PRESERVE_INF, [s[0], s[0]], 1),
+        (_, Some(Origin::MatVec)) => {
+            return Err(shape("a matrix times a matrix (lower_mat_op_to_vec's do_mul_mat_mat, not built yet)"))
+        }
+        _ => return Err(shape(NOT_BUILT)),
+    };
+    /* do_mul_mat_scalar takes the matrix first (:427-431) */
+    if op == NirOp::Fmul && width(m, srcs[0].val) == 1 && width(m, srcs[1].val) > 1 {
+        srcs.swap(0, 1);
+    }
+    Ok((op, ctrl, srcs, n))
+}
+
+const NOT_BUILT: &str =
+    "a matrix operation other than +, -, / and * by a scalar, or a negation (lower_mat_op_to_vec, not built yet)";
+
+/// An operand of a matrix expression.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Operand {
+    /// A matrix variable, its column `j` read for column `j`.
+    Matrix(Matrix),
+    /// A scalar variable (its load), read again for each column.
+    Scalar(ValueId),
+    /// A literal: a `mat_op_to_vec` temporary (:385-412).
+    Literal(ValueId),
+    /// A matrix expression, its columns' values: flattened into a
+    /// `flattening_tmp` of its own first, whose column `j` is read.
+    Expr([ValueId; 4]),
+}
+
+/// A matrix expression: one operation on the operands' columns, the
+/// same for each column.
+#[derive(Clone, Copy, Debug)]
+struct MatExpr {
+    op: NirOp,
+    ctrl: u8,
+    ops: [Operand; 2],
+    arity: usize,
+}
+
+/// The matrix expression whose columns are the values `roots` (one per
+/// column): each column the same operation ([`column_op`]), each operand
+/// a matrix variable's column of the same column, a matrix expression of
+/// as many columns, or one scalar variable or literal read by every
+/// column.
+fn expression(m: &Module<'_>, uses: &[u16], roots: &[ValueId]) -> Result<MatExpr, PassError> {
+    let n = roots.len();
+    let (op, ctrl, _, arity) = column_op(m, roots[0])?;
+    let mut srcs = [[Src::id(ValueId(0)); 2]; 4];
+    for (j, &r) in roots.iter().enumerate() {
+        let (o, c, x, a) = column_op(m, r)?;
+        if (o, c, a) != (op, ctrl, arity) {
+            return Err(shape("a matrix expression whose columns are not one operation"));
+        }
+        srcs[j] = x;
+    }
+    let rows = width(m, roots[0]);
+    let mut ops = [Operand::Literal(ValueId(0)); 2];
+    for (k, o) in ops.iter_mut().enumerate().take(arity) {
+        let s0 = srcs[0][k];
+        let shared = srcs[..n].iter().all(|x| x[k].val == s0.val);
+        *o = if shared {
+            let one = s0.swizzle.iter().all(|&c| c == 0);
+            match m.def(s0.val) {
+                Some(Op::ConstF32(_)) if one => Operand::Literal(s0.val),
+                Some(
+                    &Op::LoadUniform { comps: 1, .. }
+                    | &Op::LoadInput { comps: 1, .. }
+                    | &Op::LoadLocal { index: None, comps: 1, .. },
+                ) if one && column_load(m, s0.val).is_none() && uses.get(s0.val.0 as usize) == Some(&(n as u16)) => {
+                    Operand::Scalar(s0.val)
+                }
+                _ => {
+                    return Err(shape(
+                        "a matrix operation of a scalar that is no variable's name or literal (a mat_op_to_vec \
+                         temporary of an expression, not built yet)",
+                    ))
+                }
+            }
+        } else if let Some((x, _, _)) = column_load(m, s0.val) {
+            for (j, c) in srcs[..n].iter().enumerate() {
+                let s = c[k];
+                if column_load(m, s.val) != Some((x, j as u8, n as u8)) || s.swizzle != [0, 1, 2, 3] {
+                    return Err(shape("a matrix operand read at another column or through a swizzle"));
+                }
+            }
+            Operand::Matrix(x)
+        } else {
+            let mut sub = [ValueId(0); 4];
+            for (j, c) in srcs[..n].iter().enumerate() {
+                let s = c[k];
+                let alu = matches!(m.def(s.val), Some(Op::Alu(..)));
+                if !alu
+                    || s.swizzle != [0, 1, 2, 3]
+                    || width(m, s.val) != rows
+                    || uses.get(s.val.0 as usize) != Some(&1)
+                {
+                    return Err(shape("a matrix operand that is no matrix variable or expression of its columns"));
+                }
+                sub[j] = s.val;
+            }
+            Operand::Expr(sub)
+        };
+    }
+    Ok(MatExpr { op, ctrl, ops, arity })
+}
+
+/// Mark the values of the matrix expression whose columns are `roots`
+/// [`Chain::Inner`]: made by its assignment ([`Tx::flatten`]).
+fn mark_expression(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], roots: &[ValueId]) -> Result<(), PassError> {
+    let e = expression(m, uses, roots)?;
+    for &r in roots {
+        if uses.get(r.0 as usize) != Some(&1) || chain[r.0 as usize] != Chain::No {
+            return Err(shape("a matrix expression's column read for something else too"));
+        }
+        chain[r.0 as usize] = Chain::Inner;
+    }
+    for k in 0..e.arity {
+        match e.ops[k] {
+            Operand::Matrix(_) => {
+                for &r in roots {
+                    let s = column_op(m, r)?.2[k];
+                    if uses.get(s.val.0 as usize) != Some(&1) {
+                        return Err(shape("a matrix's column read for something else too"));
+                    }
+                    chain[s.val.0 as usize] = Chain::Inner;
+                }
+            }
+            Operand::Scalar(v) => chain[v.0 as usize] = Chain::Inner,
+            Operand::Literal(_) => {}
+            Operand::Expr(sub) => mark_expression(m, uses, chain, &sub[..roots.len()])?,
+        }
+    }
+    Ok(())
+}
+
+/// The roots of the matrix expression the assignment's stores `first`..
+/// (`n` of them) store.
+fn roots_of(m: &Module<'_>, first: usize, n: u8) -> Result<[ValueId; 4], PassError> {
+    let mut roots = [ValueId(0); 4];
+    for (j, r) in roots.iter_mut().enumerate().take(usize::from(n)) {
+        let s = store_src(m, first + j)?;
+        if s.swizzle != [0, 1, 2, 3] {
+            return Err(shape("a matrix expression stored through a swizzle"));
+        }
+        *r = s.val;
+    }
+    Ok(roots)
+}
+
+/// The value the column store `i` stores.
+fn store_src(m: &Module<'_>, i: usize) -> Result<Src, PassError> {
+    match m.instrs.get(i) {
+        Some(&Op::StoreLocal { src, index: None, .. } | &Op::StoreOutput { src, .. }) => Ok(src),
+        _ => Err(shape("a matrix assignment the IR does not store whole")),
+    }
+}
+
+/// The values of the matrix assignments, made by the assignment's first
+/// column store ([`Tx::matrix_store`]): marked [`Chain::Inner`], so the
+/// walk does not make them at their place. Refused: what the module says
+/// is not one of the forms built (the file's head).
+pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Result<(), PassError> {
+    for i in 0..m.instrs.len() {
+        let Some(Origin::Column { col: 0, rhs }) = m.origin_of(ValueId(i as u32)) else { continue };
+        let (first, n) = assignment_of(m, i).ok_or(shape("a matrix assignment the IR does not store whole"))?;
+        lhs_of(m, first, n)?;
+        match rhs {
+            MatRhs::Constructor => {
+                return Err(shape("a matrix constructor (GLSL's mat_ctor temporary, not built yet)"));
+            }
+            MatRhs::Variable => {
+                variable_of(m, first, n)?;
+                for j in 0..usize::from(n) {
+                    let v = store_src(m, first + j)?.val;
+                    if uses.get(v.0 as usize) != Some(&1) {
+                        return Err(shape("a matrix's column read for something else too"));
+                    }
+                    chain[v.0 as usize] = Chain::Inner;
+                }
+            }
+            MatRhs::Expression => {
+                let roots = roots_of(m, first, n)?;
+                mark_expression(m, uses, chain, &roots[..usize::from(n)])?;
+            }
+        }
+    }
+    /* each matrix local: read (GLSL's dead code removes a local never
+     * read, opt_dead_code.cpp:167), not grafted (a local written once and
+     * read once, opt_tree_grafting.cpp:389-395), its columns read whole or
+     * in two lanes or more */
+    for l in 0..m.locals.len() {
+        let Some(x) = matrix_local(m, l) else { continue };
+        if x.col != 0 {
+            continue;
+        }
+        let of = |local: ir::LocalId| (x.base..x.base + usize::from(x.cols)).contains(&(local.0 as usize));
+        let (mut reads, mut stores) = (0, 0);
+        for (i, op) in m.instrs.iter().enumerate() {
+            match *op {
+                Op::LoadLocal { local, .. } if of(local) => reads += 1,
+                Op::StoreLocal { local, .. }
+                    if of(local) && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Column { col: 0, .. })) =>
+                {
+                    stores += 1
+                }
+                _ => {}
+            }
+        }
+        if reads == 0 {
+            return Err(shape("a matrix local never read (GLSL's dead code removes its assignments)"));
+        }
+        if reads == 1 && stores == 1 {
+            return Err(shape("a matrix local written once and read once (GLSL grafts it, not built)"));
+        }
+    }
+    for (i, op) in m.instrs.iter().enumerate() {
+        let v = ValueId(i as u32);
+        if !matches!(op, Op::LoadLocal { .. } | Op::LoadInput { .. }) || chain[i] != Chain::No {
+            continue;
+        }
+        if column_load(m, v).is_none() {
+            continue;
+        }
+        let rows = width(m, v);
+        if lanes_read(m, v, rows) < 2 {
+            return Err(shape(
+                "a matrix column read in one lane (m[j][k] is GLSL's vector_extract, m[j].x a swizzle: the IR does \
+                 not tell them apart)",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// How many lanes of the value `v` (of `rows` lanes) its readers read, the
+/// most of any reader.
+fn lanes_read(m: &Module<'_>, v: ValueId, rows: u8) -> u32 {
+    let mut most = 0;
+    for (i, op) in m.instrs.iter().enumerate() {
+        let w = match *op {
+            Op::StoreLocal { write_mask, .. } => write_mask,
+            Op::StoreOutput { .. } => 0xf,
+            Op::Alu(a, _) => {
+                let n = match a {
+                    AluOp::Fdot2 => 2,
+                    AluOp::Fdot3 => 3,
+                    AluOp::Fdot4 => 4,
+                    _ => width(m, ValueId(i as u32)),
+                };
+                ((1u16 << n) - 1) as u8
+            }
+            _ => 0xf,
+        };
+        op.for_each_src(|s| {
+            if s.val == v {
+                let mut seen = 0u8;
+                for c in 0..4 {
+                    if w >> c & 1 != 0 {
+                        seen |= 1 << (s.swizzle[c] & 3);
+                    }
+                }
+                most = most.max((seen & ((1u16 << rows) - 1) as u8).count_ones());
+            }
+        });
+    }
+    most
+}
+
+/// The left-hand side of the assignment whose column stores start at
+/// `first`: every store writes its column of one matrix local or output.
+fn lhs_of(m: &Module<'_>, first: usize, n: u8) -> Result<Lhs, PassError> {
+    let bad = || shape("a matrix assignment the IR does not store whole");
+    let mut lhs = None;
+    for j in 0..n {
+        let x = match m.instrs.get(first + usize::from(j)) {
+            Some(&Op::StoreLocal { local, index: None, write_mask, .. }) => {
+                let x = matrix_local(m, local.0 as usize).ok_or_else(bad)?;
+                let full = (1u8 << m.locals[local.0 as usize].ty.comps) - 1;
+                if x.col != j || x.cols != n || write_mask & full != full {
+                    return Err(bad());
+                }
+                Lhs::Local(x.base)
+            }
+            Some(&Op::StoreOutput { slot, .. }) => {
+                let (k, col, cols, _) = matrix_io(m.outputs, slot).ok_or_else(bad)?;
+                if col != j || cols != n {
+                    return Err(bad());
+                }
+                Lhs::Output(k)
+            }
+            _ => return Err(bad()),
+        };
+        if lhs.is_some_and(|l| l != x) {
+            return Err(bad());
+        }
+        lhs = Some(x);
+    }
+    lhs.ok_or_else(bad)
+}
+
+/// The left-hand side of a matrix assignment.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Lhs {
+    /// The matrix local whose column 0 is this local.
+    Local(usize),
+    /// The output whose column 0 is this declaration.
+    Output(usize),
+}
+
+/// The matrix variable a copy's columns (the stores `first`..) read, each
+/// its own column, whole; and its columns.
+fn variable_of(m: &Module<'_>, first: usize, n: u8) -> Result<(Matrix, u8), PassError> {
+    let mut src = None;
+    for j in 0..n {
+        let s = store_src(m, first + usize::from(j))?;
+        if matches!(m.def(s.val), Some(Op::ConstF32(_))) {
+            return Err(shape(
+                "a matrix assigned a constant (GLSL's constant initializer and copy of a constant, not built yet)",
+            ));
+        }
+        let Some((x, col, cols)) = column_load(m, s.val) else {
+            return Err(shape("a matrix copy whose column is not read from a matrix variable"));
+        };
+        if col != j || cols != n || s.swizzle != [0, 1, 2, 3] || src.is_some_and(|y| y != x) {
+            return Err(shape("a matrix copy whose column is not read from a matrix variable"));
+        }
+        src = Some(x);
+    }
+    Ok((src.ok_or(shape("a matrix copy"))?, n))
+}
+
+impl<'a> Tx<'_, '_, '_, 'a> {
+    /// The function temporary of the matrix local whose column 0 is local
+    /// `base` (the declaration's name and precision).
+    pub(super) fn matrix_local_var(&mut self, x: MatLocal) -> Result<VarId, PassError> {
+        if let Some(&v) = self.locals.get(x.base).filter(|v| !v.is_none()) {
+            return Ok(v);
+        }
+        let d = self.m.locals[x.base];
+        if self.m.outputs.iter().any(|o| o.name == d.name) {
+            return Err(shape("an output read back (a local stands for it)"));
+        }
+        let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, x.cols, 0, HIGHP, -1, d.name)?;
+        for j in 0..usize::from(x.cols) {
+            if let Some(slot) = self.locals.get_mut(x.base + j) {
+                *slot = var;
+            }
+        }
+        Ok(var)
+    }
+
+    /// The variable of the matrix input whose column 0 is declaration `k`.
+    fn matrix_input_var(&mut self, k: usize) -> Result<VarId, PassError> {
+        if !self.inputs[k].is_none() {
+            return Ok(self.inputs[k]);
+        }
+        let d = self.m.inputs[k];
+        let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("an input of a type other than float"))?;
+        let location = match d.kind {
+            IoKind::Attribute => VERT_ATTRIB_GENERIC0 + i32::from(d.location),
+            _ => self.varying_location(k)?,
+        };
+        self.inputs[k] = self.var(mode::SHADER_IN, rows, cols, 0, HIGHP, location, d.name)?;
+        Ok(self.inputs[k])
+    }
+
+    /// The variable of the matrix output whose column 0 is declaration `k`
+    /// (a varying).
+    fn matrix_output_var(&mut self, k: usize) -> Result<VarId, PassError> {
+        if !self.outputs[k].is_none() {
+            return Ok(self.outputs[k]);
+        }
+        let d = self.m.outputs[k];
+        let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("an output of a type other than float"))?;
+        if d.kind != IoKind::Varying {
+            return Err(shape("a matrix output other than a varying"));
+        }
+        let location = self.varying_location(k)?;
+        self.outputs[k] = self.var(mode::SHADER_OUT, rows, cols, 0, HIGHP, location, d.name)?;
+        Ok(self.outputs[k])
+    }
+
+    /// The variable of a matrix.
+    fn matrix_var(&mut self, x: Matrix) -> Result<VarId, PassError> {
+        match x {
+            Matrix::Local(base) => {
+                let l = matrix_local(self.m, base).ok_or(shape("a matrix local"))?;
+                self.matrix_local_var(l)
+            }
+            Matrix::Input(k) => self.matrix_input_var(k),
+            Matrix::Uniform(u) => {
+                let d = self.m.uniforms[u];
+                let (_, rows, cols) = float_type(d.gl_type).ok_or(shape("a uniform of a type other than float"))?;
+                if d.inner > 1 || d.name.contains('.') || d.name.starts_with("gl_") {
+                    return Err(shape("a struct or built-in uniform"));
+                }
+                self.uniform_var(u, rows, cols)
+            }
+        }
+    }
+
+    /// A read of a matrix column outside a matrix assignment (`m[j]`): the
+    /// load `op` of a matrix local's or input's column, or `None` for any
+    /// other read (a uniform's column is [`Tx::load`]'s own).
+    pub(super) fn matrix_column_read(&mut self, op: Op) -> Result<Option<Val>, PassError> {
+        let Some((x, j, _)) = column_read(self.m, op) else { return Ok(None) };
+        if let Matrix::Uniform(_) = x {
+            return Ok(None);
+        }
+        let var = self.matrix_var(x)?;
+        let def = self.column(var, j)?;
+        Ok(Some(Val { def, swz: [0, 1, 2, 3] }))
+    }
+
+    /// `m[j]` of the matrix variable `var`: the index's `const_temp` read,
+    /// then `deref_var` and `deref_array` (glsl_to_nir.cpp:2916-2929),
+    /// then `load_deref` of the column.
+    fn column(&mut self, var: VarId, j: u8) -> Result<DefId, PassError> {
+        let index = self.index(u32::from(j))?;
+        let d = self.b.deref_var(var)?;
+        let i = self.b.sh.deref_array_create(d, index)?;
+        self.b.insert(i)?;
+        let rows = self.b.sh.var(var).ty.vec;
+        let deref = self.b.sh.instr(i).def;
+        self.load_deref(deref, rows)
+    }
+
+    /// Column `j` of `x`, read: a uniform's through the uniforms' own read
+    /// ([`Tx::load`]), which is the same deref chain.
+    fn matrix_column(&mut self, x: Matrix, j: u8) -> Result<DefId, PassError> {
+        let var = self.matrix_var(x)?;
+        self.column(var, j)
+    }
+
+    /// `nir_build_deref_array_imm` (nir_builder.h): the index a
+    /// `load_const` of the deref's bit size, then the `deref_array`.
+    fn array_imm(&mut self, parent: DefId, j: u8) -> Result<DefId, PassError> {
+        let k = self.b.load_const(32, &[u64::from(j)])?;
+        let i = self.b.sh.deref_array_create(parent, k)?;
+        self.b.insert(i)?;
+        Ok(self.b.sh.instr(i).def)
+    }
+
+    /// `dst = src` of two whole matrices of `cols` columns: glsl_to_nir's
+    /// `nir_copy_deref` of the left-hand side's deref and the right-hand
+    /// side's, made in that order (glsl_to_nir.cpp:1903-1913), as
+    /// `nir_lower_var_copies` lowers it (nir_lower_var_copies.c:51-91, at
+    /// gl_nir_linker.c:1360): for each column the source's element and the
+    /// destination's (the call's arguments, which GCC evaluates last to
+    /// first: the drm-shim prints have the source's first), the load and
+    /// the store. The last store.
+    fn copy(&mut self, dst: VarId, src: VarId, cols: u8) -> Result<(), PassError> {
+        let dd = self.b.deref_var(dst)?;
+        let sd = self.b.deref_var(src)?;
+        let rows = self.b.sh.var(dst).ty.vec;
+        for j in 0..cols {
+            let s = self.array_imm(sd, j)?;
+            let d = self.array_imm(dd, j)?;
+            let v = self.load_deref(s, rows)?;
+            self.store_deref(d, v, rows, (1 << rows) - 1)?;
+        }
+        Ok(())
+    }
+
+    /// A store of an assignment to a whole matrix ([`Origin::Column`]): the
+    /// whole assignment, at its first column's store; nothing at the
+    /// others'.
+    pub(super) fn matrix_store(&mut self, v: ValueId) -> Result<(), PassError> {
+        let m = self.m;
+        let Some(Origin::Column { col, rhs }) = m.origin_of(v) else { return Err(shape("a matrix assignment")) };
+        if col != 0 {
+            return Ok(());
+        }
+        let (first, n) = assignment_of(m, v.0 as usize).ok_or(shape("a matrix assignment"))?;
+        /* the values of the assignment were not made at their place
+         * ([`matrices`]); anything made since the previous assignment
+         * belongs to a later one, which GLSL makes after this one */
+        if self.b.sh.block_last_instr(self.start) != self.last_store {
+            return Err(shape("a matrix assignment after a value of a later statement"));
+        }
+        let dst = match lhs_of(m, first, n)? {
+            Lhs::Local(base) => {
+                let x = matrix_local(m, base).ok_or(shape("a matrix local"))?;
+                self.matrix_local_var(x)?
+            }
+            Lhs::Output(k) => self.matrix_output_var(k)?,
+        };
+        match rhs {
+            MatRhs::Variable => {
+                let (x, _) = variable_of(m, first, n)?;
+                let src = self.matrix_var(x)?;
+                self.copy(dst, src, n)?;
+            }
+            MatRhs::Expression => {
+                let roots = roots_of(m, first, n)?;
+                let t = self.flatten(&roots[..usize::from(n)])?;
+                self.copy(dst, t, n)?;
+            }
+            MatRhs::Constructor => {
+                return Err(shape("a matrix constructor (GLSL's mat_ctor temporary, not built yet)"))
+            }
+        }
+        self.end_statement()
+    }
+
+    /// `flattening_tmp = e` of the matrix expression whose columns are
+    /// `roots`, as `do_mat_op_to_vec` leaves it: an operand that is a
+    /// matrix expression flattened first (`do_expression_flattening` moves
+    /// the inner expressions out before the outer one, operand by
+    /// operand), each operand that is a literal stored in a
+    /// `mat_op_to_vec` temporary, in operand order
+    /// (lower_mat_op_to_vec.cpp:385-412), then one assignment per column,
+    /// `flattening_tmp[j] = op(a[j], b[j])` (a scalar operand read whole for
+    /// each column), its left-hand side made first (glsl_to_nir.cpp
+    /// :1918-1919). The temporary.
+    fn flatten(&mut self, roots: &[ValueId]) -> Result<VarId, PassError> {
+        let m = self.m;
+        let n = roots.len() as u8;
+        let e = expression(m, self.uses, roots)?;
+        let rows = width(m, roots[0]);
+        let mut temps = [VarId::NONE; 2];
+        for k in 0..e.arity {
+            if let Operand::Expr(sub) = e.ops[k] {
+                temps[k] = self.flatten(&sub[..roots.len()])?;
+            }
+        }
+        for k in 0..e.arity {
+            if let Operand::Literal(c) = e.ops[k] {
+                /* a temporary of the literal's type (a float), as
+                 * `ir_variable(orig_expr->operands[i]->type, ..)` */
+                let t = self.temp("mat_op_to_vec", 1, 0)?;
+                self.store(t, 1, Src { val: c, swizzle: [0; 4] }, 1, false)?;
+                temps[k] = t;
+            }
+        }
+        let t = self.var(mode::FUNCTION_TEMP, rows, n, 0, 0, -1, "flattening_tmp")?;
+        for j in 0..n {
+            let index = self.index(u32::from(j))?;
+            let d = self.b.deref_var(t)?;
+            let i = self.b.sh.deref_array_create(d, index)?;
+            self.b.insert(i)?;
+            let lhs = self.b.sh.instr(i).def;
+            let mut srcs = [AluSrc::from(DefId::NONE); 2];
+            for k in 0..e.arity {
+                srcs[k] = match e.ops[k] {
+                    Operand::Matrix(x) => AluSrc::from(self.matrix_column(x, j)?),
+                    Operand::Expr(_) => AluSrc::from(self.column(temps[k], j)?),
+                    Operand::Scalar(s) => {
+                        let op = *m.def(s).ok_or(shape("a matrix operand"))?;
+                        let x = self.load(op)?;
+                        AluSrc::swz(x.def, &[x.swz[0]; 4][..rows as usize])
+                    }
+                    Operand::Literal(_) => {
+                        let d = self.b.deref_var(temps[k])?;
+                        let x = self.load_deref(d, 1)?;
+                        AluSrc::swz(x, &[0; 4][..rows as usize])
+                    }
+                };
+            }
+            self.b.fp_math_ctrl = e.ctrl;
+            let value = self.b.alu_comps(e.op, rows, &srcs[..e.arity]);
+            self.b.fp_math_ctrl = fp::FAST_MATH;
+            self.store_deref(lhs, value?, rows, (1 << rows) - 1)?;
+        }
+        Ok(t)
+    }
+}
