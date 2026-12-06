@@ -238,8 +238,8 @@ pub(super) fn post_copies(m: &Module<'_>, chain: &mut [Chain]) -> Result<(), Pas
     Ok(())
 }
 
-/// The assignments whose value the source reads (`a = b *= c`, `(x = y)
-/// + z`; `Origin::AssignValue` on the read): the store before such a read
+/// The assignments whose value the source reads (`a = b *= c`,
+/// `(x = y) + z`; `Origin::AssignValue` on the read): the store before such a read
 /// is [`Chain::AssignTmp`]. A read GLSL drops (a comma's left side) is
 /// none: GLSL grafts the temporary read once into the assignment. Only a
 /// whole store to a local of one slot is built; any other is refused.
