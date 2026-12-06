@@ -32,6 +32,10 @@
 #                    shim.c), to read a scene's pass order in logs/powervr/
 #   GM2_ENTRIES=RE   run only the list entries matching the extended regex RE
 #                    (e.g. '^(terrain|shadow|refract)$'); needs GM2_WRITE=0
+#   GM2_MALI_SHADER_NIR=1  the Mali's archive with the crate feature
+#                    mali-shader-nir (the shader NIR compile path,
+#                    docs/notes/mali-shader-nir.md section 7.4); mali only,
+#                    in a work directory of its own (the feature set differs)
 #   GM2_PROFILE=1    time every GL and EGL call per entry point and phase
 #                    (shim.c "gm2: gl-time" lines) and write
 #                    <out>/profile-<gpu>.md (report.py --profile)
@@ -68,7 +72,7 @@ VERSION=2023.01 # meson.build's project version at that commit
 
 die() { echo "glmark2/run.sh: $*" >&2; exit 1; }
 
-[ $# -ge 1 ] || { sed -n '3,54p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '3,58p' "$0"; exit 2; }
 # The physical path: the tree is often reached through a symlink (the
 # dependency layout's glmark2-src, tools/cts/deps-env.sh --layout, is one), and git reports its top level resolved, so the comparison below
 # must see the same spelling on both sides.
@@ -284,7 +288,8 @@ for g in "${GPUS[@]}"; do
   src="$ROOT" shim="$GMO/shim.o"
   [ "$g" = mali ] && src="$HERE/mali" shim="$GMO/shim-mali.o"
   cmake -S "$src" -B "$B" -DYAKOGL_OSAL=linux -DYAKOGL_GPU="$g" -DYAKOGL_SHADERC=online \
-    -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS="$TEST_KNOBS" -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" > "$B.cmake.log" 2>&1 ||
+    -DYAKOGL_REPORT_ES2=ON -DYAKOGL_TEST_KNOBS="$TEST_KNOBS" -DYAKOGL_CARGO_PROFILE=release -DYAKOGL_CARGO="$CARGO_BIN" \
+    -DYAKOGL_MALI_SHADER_NIR="$([ "${GM2_MALI_SHADER_NIR:-0}" = 1 ] && echo ON || echo OFF)" > "$B.cmake.log" 2>&1 ||
     { tail -20 "$B.cmake.log"; die "cmake ($g) failed"; }
   cmake --build "$B" --target yakogl_archive -j "$(nproc)" >> "$B.cmake.log" 2>&1 ||
     { tail -30 "$B.cmake.log"; die "building libyakogl.a ($g) failed"; }
