@@ -15,7 +15,7 @@
 # The AM62P has its own builder (am62p-deqp-images.sh): its filter files may
 # have rows without a label, and it reports on stdout (build.out).
 #
-#   tools/cts/deqp-tree-images.sh <board> [--dry-run] <table> <img-dir> [LABEL...]
+#   tools/cts/deqp-tree-images.sh <board> [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 #
 # <board>    rpi_4b, rpi_5, nanopc_t6 or verdin_imx95/mimx9596/a55, the Zephyr
 #            board (the arms below)
@@ -35,6 +35,8 @@
 #            waits for (TREE_IMAGE_DIR=<img-dir>), so a tree can start while
 #            later images still build.
 # LABEL...   build only these images (all when none).
+# --keep-going  build every selected image even after one failed. Without it
+#            the build stops at the first image that failed (below).
 # --dry-run  print "<LABEL> <filter>" per selected image, followed by
 #            " [<the cmake arguments this image gets beyond the common ones>]"
 #            when there are any (texture-2048.conf's, DEQP_MODULE=gles3's), and
@@ -57,6 +59,33 @@
 #   ZEPHYR_SDK_INSTALL_DIR as for any Zephyr sample; RUSTUP_TOOLCHAIN as for
 #               any V3D sample (rpi_4b, rpi_5)
 #   WEST_VENV   optional: a venv whose bin/ holds west (zephyr-modules.sh)
+#
+# Python: the images are built with cmake and ninja, not `west build`, so
+# this script does what `west build` does: it gives cmake the interpreter
+# west runs with as WEST_PYTHON (zephyr/scripts/west_commands/build.py passes
+# its sys.executable; zephyr/cmake/modules/python.cmake takes it). That is the
+# interpreter of the `west` found on PATH after WEST_VENV/bin, read from the
+# script's first lines: the venv of tools/cts/deps.toml (WEST_VENV, with
+# Zephyr's scripts/requirements-base.txt) when that is set. Without
+# WEST_PYTHON cmake takes the first "python" on PATH, which can be another
+# interpreter: on 2026-12-06 it had no jsonschema and all 76 images failed
+# (#25311). Before the first image the script checks that this interpreter
+# imports what the Zephyr build imports (west, yaml, jsonschema, elftools);
+# if not, it stops (exit 2) and names the interpreter and the missing modules.
+#
+# Exit status: 0 when every selected image was built (rc=0); 2 when the build
+# was refused before the first image (usage, the environment, the python
+# above); 1 when an image was not built. An image is not built when its
+# .built line says anything but rc=0: cmake or ninja failed (rc=<their
+# code>), the conformance check failed (rc=not-conformance), no zephyr.bin
+# came out (rc=no_image), its directory existed (rc=exists), its .built file
+# could not be written (rc=no_record), or an earlier image failed and
+# --keep-going was not given (rc=stopped: each selected image after the failed
+# one gets this line, so a tree that waits for its .built file goes on). At
+# the end the script prints on stderr "<name>: <n> of <m> image(s) not built:"
+# and one line per such image, "<LABEL> rc=<rc> log <img-dir>/<LABEL>.log"
+# ("<LABEL> rc=stopped (not tried)" for an image after the failed one).
+# --keep-going changes only how far the build goes, never the exit status.
 # The Mali boards (nanopc_t6, verdin_imx95/mimx9596/a55) also need
 # driver/src/fw/mali_csffw_blob.h in this checkout (made from the board's CSF
 # firmware by driver/tools/mkmalifw.sh, never committed; the G310's is the
@@ -88,9 +117,16 @@ verdin_imx95/mimx9596/a55) NAME=imx95-deqp-images BOARD_ARGS=(-DYAKOGL_WERROR=ON
 esac
 shift
 die() { echo "$NAME: $*" >&2; exit 2; }
-DRY=0
-[ "${1:-}" = --dry-run ] && { DRY=1; shift; }
-[ $# -ge 2 ] || die "usage: $0 $ZBOARD [--dry-run] <table> <img-dir> [LABEL...]"
+DRY=0 KEEP=0
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--dry-run) DRY=1; shift ;;
+	--keep-going) KEEP=1; shift ;;
+	--*) die "unknown option $1" ;;
+	*) break ;;
+	esac
+done
+[ $# -ge 2 ] || die "usage: $0 $ZBOARD [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]"
 TREE=$1 OUT=$2
 shift 2
 [ -f "$TREE" ] || die "no table $TREE"
@@ -131,6 +167,40 @@ if [ "$DRY" = 1 ]; then
 	exit 0
 fi
 
+# west_python: the interpreter the `west` on PATH runs with (the header's
+# Python paragraph), from its first line: "#!/abs/python", "#!/usr/bin/env
+# python3", or the "#!/bin/sh" trampoline pip writes for a long or spaced
+# path, whose second line is: '''exec' "/abs/python" "$0" "$@"
+west_python() {
+	local w l1='' l2='' py=''
+	w=$(command -v west) || die "west not on PATH (set WEST_VENV to the venv that holds west: tools/cts/deps.toml WEST_VENV)"
+	{ IFS= read -r l1; IFS= read -r l2; } < "$w"
+	case "$l1" in
+	'#!/bin/sh'*) [[ $l2 =~ ^\'\'\'exec\'\ \"([^\"]+)\" ]] && py=${BASH_REMATCH[1]} ;;
+	'#!'*)
+		read -r py l2 <<< "${l1#\#!}"
+		if [[ $py == */env ]]; then read -r py _ <<< "$l2"; py=$(command -v -- "$py"); fi ;;
+	esac
+	[ -n "$py" ] && [ -x "$py" ] ||
+		die "cannot tell which python $w runs with (its first line: '$l1'); cmake must get the interpreter west runs with"
+	echo "$py"
+}
+# The modules the Zephyr build imports from the interpreter cmake is given:
+# west (cmake/modules/west.cmake), yaml and jsonschema (scripts/
+# zephyr_module.py, list_boards.py, the devicetree scripts) and elftools
+# (scripts/build/gen_offset_header.py, elf_parser.py). All of them come with
+# zephyr/scripts/requirements-base.txt.
+PY_MODULES=(west yaml jsonschema elftools)
+# check_python PY: PY imports each of PY_MODULES, or exit 2 naming the missing ones
+check_python() {
+	local missing
+	missing=$(cd / && "$1" -c 'import importlib.util, sys
+print(" ".join(m for m in sys.argv[1:] if importlib.util.find_spec(m) is None))' "${PY_MODULES[@]}") ||
+		die "the python west runs with ($1) does not run"
+	[ -z "$missing" ] ||
+		die "the python west runs with ($1) cannot import: $missing. Install zephyr/scripts/requirements-base.txt into it, or set WEST_VENV to the venv of tools/cts/deps.toml (WEST_VENV). Nothing was built."
+}
+
 cmd_build() {
 	[ $# -ge 1 ] || die "usage: <img-dir> [LABEL...]"
 	local OUT=$1; shift
@@ -143,37 +213,72 @@ cmd_build() {
 		die "driver/src/fw/mali_csffw_blob.h missing: make it from the board's CSF firmware with driver/tools/mkmalifw.sh <mali_csffw.bin> (never commit it)"
 	fi
 	[ -n "${WEST_VENV:-}" ] && PATH=$WEST_VENV/bin:$PATH
+	local PY
+	PY=$(west_python) || exit 2
+	check_python "$PY"
 	export ZEPHYR_BASE=$ZEPHYR_WS/zephyr
 	unset DEQP_GL_CONFIG_NAME   # the shared deqp Kconfig default reads it: no multisample config in a sweep image
-	local MODS chk=()
+	local MODS chk=() rows l c f B rc sha build line stop='' n=0 failed=()
 	MODS=$("$HERE/zephyr-modules.sh" "$ZEPHYR_WS") || die "zephyr-modules.sh failed"
 	[ "$DEQP_MODULE" = gles3 ] && chk=(--gles3)
-	mkdir -p "$OUT"
+	rows=$(selected "$@") || die "the rows of $TREE did not resolve"
+	mkdir -p "$OUT" || die "cannot create $OUT"
 	echo "$NAME: build from $(git -C "$REPO" describe --always --dirty) ($(git -C "$REPO" rev-parse HEAD))"
+	echo "$NAME: python $PY (WEST_PYTHON: the interpreter of $(command -v west))"
 	[ "$DEQP_MODULE" = gles2 ] || echo "$NAME: DEQP_MODULE=$DEQP_MODULE (${MODARGS[*]})"
-	selected "$@" | while IFS=$'\t' read -r l c f; do
-		local B=$OUT/$l
-		if [ -e "$B" ]; then
+	# fed from a here-string, not a pipeline: the loop runs in this shell, so
+	# the images it counts as failed reach the exit status
+	while IFS=$'\t' read -r l c f; do
+		[ -n "$l" ] || continue
+		n=$((n + 1))
+		B=$OUT/$l sha=none build=none
+		if [ -n "$stop" ]; then
+			rc=stopped
+		elif [ -e "$B" ]; then
 			echo "$l: $B exists, not reused" >&2
-			echo "$l rc=exists sha256=none build=none" > "$OUT/$l.built"
-			continue
+			rc=exists
+		else
+			row_args "$c"
+			{ cmake -GNinja -S "$REPO/driver/samples/zephyr/deqp" -B "$B" "-DBOARD=$ZBOARD" "${BOARD_ARGS[@]}" \
+				"-DWEST_PYTHON=$PY" "-DZEPHYR_MODULES=$MODS" "-DDEQP_SRC=$DEQP_WORK/cts" "-DDEQP_BUILD=$DEQP_WORK/build" \
+				"${EXTRA[@]}" "-DCONFIG_DEQP_CASE=\"$f\"" && ninja -C "$B"; } > "$B.log" 2>&1 < /dev/null
+			rc=$?
+			# the resolved Kconfig must still be a conformance image (compiler, the
+			# module's REPORT_ES2 answer, no table)
+			if [ "$rc" = 0 ]; then
+				python3 "$HERE/check-deqp-images.py" --config "$B/zephyr/.config" "${chk[@]}" >> "$B.log" 2>&1 || rc=not-conformance
+			fi
+			if [ -s "$B/zephyr/zephyr.bin" ]; then
+				sha=$(sha256sum "$B/zephyr/zephyr.bin" | cut -d' ' -f1)
+				build=$(grep -o "$BUILD_DEF=\\\\\"[^\\\\]*" "$B/build.ninja" | head -1 | sed 's/.*"//')
+			elif [ "$rc" = 0 ]; then
+				rc=no_image
+			fi
 		fi
-		row_args "$c"
-		{ cmake -GNinja -S "$REPO/driver/samples/zephyr/deqp" -B "$B" "-DBOARD=$ZBOARD" "${BOARD_ARGS[@]}" \
-			"-DZEPHYR_MODULES=$MODS" "-DDEQP_SRC=$DEQP_WORK/cts" "-DDEQP_BUILD=$DEQP_WORK/build" \
-			"${EXTRA[@]}" "-DCONFIG_DEQP_CASE=\"$f\"" && ninja -C "$B"; } > "$B.log" 2>&1 < /dev/null
-		local rc=$? sha=none build=none
-		# the resolved Kconfig must still be a conformance image (compiler, the
-		# module's REPORT_ES2 answer, no table)
-		if [ "$rc" = 0 ]; then
-			python3 "$HERE/check-deqp-images.py" --config "$B/zephyr/.config" "${chk[@]}" >> "$B.log" 2>&1 || rc=not-conformance
+		line="$l rc=$rc sha256=$sha build=${build:-none}"
+		# the .built line is the record a tree waits for: one that cannot be
+		# written is a failed image
+		if ! printf '%s\n' "$line" > "$OUT/$l.built"; then
+			rc=no_record line="$l rc=$rc sha256=$sha build=${build:-none}"
+			echo "$NAME: cannot write $OUT/$l.built" >&2
 		fi
-		if [ -s "$B/zephyr/zephyr.bin" ]; then
-			sha=$(sha256sum "$B/zephyr/zephyr.bin" | cut -d' ' -f1)
-			build=$(grep -o "$BUILD_DEF=\\\\\"[^\\\\]*" "$B/build.ninja" | head -1 | sed 's/.*"//')
+		echo "$line"
+		if [ "$rc" = stopped ]; then
+			failed+=("$l rc=stopped (not tried)")
+		elif [ "$rc" != 0 ]; then
+			failed+=("$l rc=$rc log $B.log")
+			# without --keep-going the first failure stops the build; the
+			# images after it are recorded rc=stopped
+			[ "$KEEP" = 1 ] || [ -n "$stop" ] || stop=$l
 		fi
-		echo "$l rc=$rc sha256=$sha build=${build:-none}" | tee "$OUT/$l.built"
-	done
+	done <<< "$rows"
+	[ ${#failed[@]} -eq 0 ] && return 0
+	{
+		echo "$NAME: ${#failed[@]} of $n image(s) not built:"
+		printf '  %s\n' "${failed[@]}"
+		[ -z "$stop" ] || echo "$NAME: stopped at $stop (--keep-going builds the images after a failed one)"
+	} >&2
+	return 1
 }
 
 cmd_build "$OUT" "$@"

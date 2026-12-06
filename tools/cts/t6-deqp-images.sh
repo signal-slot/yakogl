@@ -7,7 +7,7 @@
 # tools/cts/deqp-tree-images.sh (its header says the arguments and the
 # environment); this name gives it the board nanopc_t6.
 #
-#   tools/cts/t6-deqp-images.sh [--dry-run] <table> <img-dir> [LABEL...]
+#   tools/cts/t6-deqp-images.sh [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
 #   tools/cts/t6-deqp-images.sh --run [--dry-run] [--rows FILE | --rerun-lost-of DIR] <table> <img-dir> [<out-dir>]
 #   tools/cts/t6-deqp-images.sh --merge <out.tsv> <records-dir>...
 #   tools/cts/t6-deqp-images.sh --help
@@ -36,7 +36,10 @@
 # ZEPHYR_WS, driver/src/fw/mali_csffw_blob.h) is refused at build time, as
 # before. Self-test without toolchain or board: tools/cts/t6-deqp-images-selftest.sh.
 #
-# A build whose builder exited 0 (a refused build keeps its code and leaves
+# The exit status of a build is the builder's: 0 every selected image built,
+# 1 an image was not built (the builder names it; --keep-going goes on past
+# it, the builder's header), 2 refused before the first image. A build that
+# was not refused (exit 0 or 1; a refused one keeps its code and leaves
 # nothing) additionally leaves two files at the top of <img-dir>, for
 # driver/tools/uboot-t6/preflight.sh:
 #
@@ -530,28 +533,35 @@ if [ "${1:-}" = --merge ]; then
 	[ $# -ge 2 ] || { echo "usage: $0 --merge <out.tsv> <earlier-records-dir> [<rerun-dir>...]" >&2; exit 2; }
 	exec python3 -I "$HERE/t6-console-row.py" --merge "$@"
 fi
-if [ "${1:-}" = --dry-run ]; then
+if [ "${1:-}" = --dry-run ] || { [ "${1:-}" = --keep-going ] && [ "${2:-}" = --dry-run ]; }; then
 	exec "$BUILDER" nanopc_t6 "$@"
 fi
 if [ "${1:-}" != --plan ]; then
 	# images of two commits never mix: an <img-dir> whose COMMIT names
 	# another commit than this checkout's HEAD is refused before building.
+	OPTS=()
+	while [ "${1:-}" = --keep-going ]; do OPTS+=("$1"); shift; done
 	HEADSHA=$(git -C "$HERE/../.." rev-parse HEAD 2>/dev/null)
 	if [ $# -ge 2 ] && [ -n "$HEADSHA" ] && [ -s "$2/COMMIT" ] &&
 		[ "$(head -n1 "$2/COMMIT")" != "$HEADSHA" ]; then
 		echo "t6-deqp-images: $2/COMMIT is $(head -n1 "$2/COMMIT" | cut -c1-8), this checkout is ${HEADSHA:0:8}: use a fresh directory, images of two commits must not mix" >&2
 		exit 2
 	fi
-	"$BUILDER" nanopc_t6 "$@" || exit $?
-	# the builder exited 0 (a row may still have failed: its .built says
-	# so): resolve this call's labels through the builder's own --dry-run,
-	# one resolver as for --plan, and write the two files.
-	[ $# -ge 2 ] || exit 0
+	"$BUILDER" nanopc_t6 "${OPTS[@]+"${OPTS[@]}"}" "$@"
+	brc=$?
+	# 0: every image built; 1: an image was not built (the builder named
+	# it), the two files still list the images that were; any other code:
+	# refused before building, the code stands and nothing is written.
+	case $brc in 0 | 1) ;; *) exit $brc ;; esac
+	# resolve this call's labels through the builder's own --dry-run, one
+	# resolver as for --plan, and write the two files; the exit status
+	# stays the builder's.
+	[ $# -ge 2 ] || exit $brc
 	TABLE=$1 OUT=$2
 	shift 2
 	if [ ! -d "$OUT" ]; then
 		echo "t6-deqp-images: no directory $OUT: the builder wrote no image, no SHA256SUMS and no COMMIT" >&2
-		exit 0
+		exit $brc
 	fi
 	if ! SEL=$("$BUILDER" nanopc_t6 --dry-run "$TABLE" "$OUT" "$@"); then
 		echo "t6-deqp-images: the rows of $TABLE did not resolve after the build" >&2
@@ -586,7 +596,7 @@ if [ "${1:-}" != --plan ]; then
 	else
 		echo "t6-deqp-images: wrote $OUT/SHA256SUMS ($(wc -l < "$OUT/SHA256SUMS") image(s)); no COMMIT: $(cd "$HERE/../.." && pwd) has no git HEAD (preflight names the missing file)" >&2
 	fi
-	exit 0
+	exit $brc
 fi
 shift
 die() { echo "t6-deqp-images: --plan: $*" >&2; exit 2; }
@@ -629,7 +639,7 @@ printf '%s\n' "$ROWS" | while IFS= read -r line; do
 		rest=${rest% [*}
 	fi
 	echo "$l: filter $rest"
-	echo "  cmake -GNinja -S $REPO/driver/samples/zephyr/deqp -B $OUT/$l -DBOARD=nanopc_t6 -DYAKOGL_WERROR=ON -DZEPHYR_MODULES=\"\$($HERE/zephyr-modules.sh \"\$ZEPHYR_WS\")\" -DDEQP_SRC=\$DEQP_WORK/cts -DDEQP_BUILD=\$DEQP_WORK/build${extra:+ $extra} \"-DCONFIG_DEQP_CASE=\\\"$rest\\\"\""
+	echo "  cmake -GNinja -S $REPO/driver/samples/zephyr/deqp -B $OUT/$l -DBOARD=nanopc_t6 -DYAKOGL_WERROR=ON -DWEST_PYTHON=<the python west runs with> -DZEPHYR_MODULES=\"\$($HERE/zephyr-modules.sh \"\$ZEPHYR_WS\")\" -DDEQP_SRC=\$DEQP_WORK/cts -DDEQP_BUILD=\$DEQP_WORK/build${extra:+ $extra} \"-DCONFIG_DEQP_CASE=\\\"$rest\\\"\""
 	echo "  ninja -C $OUT/$l"
 	echo "  image: $OUT/$l/zephyr/zephyr.bin  .built: $OUT/$l.built  log: $OUT/$l.log"
 done

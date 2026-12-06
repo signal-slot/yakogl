@@ -12,7 +12,9 @@
 # `west` that writes a zephyr.bin and a .config (it fails for a filter that
 # contains "FAILME", and writes no image for one that contains "NOIMAGE"), and
 # a fake `cmake` / `ninja` pair for the Pi 4 builder that records the cmake
-# arguments it was given.
+# arguments it was given. The fake west runs under a fake python (its "#!"
+# line): the interpreter deqp-tree-images.sh hands cmake as WEST_PYTHON. The
+# fake python reports the modules named in FAKE_PY_MISSING as missing.
 set -u
 
 # Hermetic: nothing the host exports reaches the scripts under test. Each
@@ -26,7 +28,8 @@ unset BOARD BOARD_UART DEQP_MODULE DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_WORK \
     PCO_SHC PVR_FW_BLOB STAGE_FAKE TREE_IMAGE TREE_ROWS WDOG_SELF_ARM \
     WEST_LOG WEST_VENV YAKOGL_DIR ZEPHYR_BASE ZEPHYR_EXTRA_MODULES \
     ZEPHYR_MODULES ZEPHYR_SDK ZEPHYR_SDK_INSTALL_DIR ZEPHYR_TOOLCHAIN_VARIANT \
-    ZEPHYR_VENV ZEPHYR_WORKSPACE ZEPHYR_WS LANGUAGE LC_CTYPE LC_MESSAGES GIT_DIR GIT_WORK_TREE GIT_TEMPLATE_DIR
+    ZEPHYR_VENV ZEPHYR_WORKSPACE ZEPHYR_WS LANGUAGE LC_CTYPE LC_MESSAGES GIT_DIR GIT_WORK_TREE GIT_TEMPLATE_DIR \
+    FAKE_PY_MISSING
 # what board-stage.sh and the Pi 4 builder read besides the above
 unset BOARD_BOOT BOARD_HDMI_TIMINGS BOARD_HOST CTS CCFARM_DEPS_DIR CONNECTED_DEPS_DIR DEQP_WORK_GLES3 \
     DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR YAKOGL_MSAA_FBO GLES3_WORK RUSTUP_TOOLCHAIN BOARD_STAGE_SOURCE_ONLY
@@ -79,6 +82,22 @@ case "$msaa:$args" in
 *) : > "$d/zephyr/.config" ;;
 esac
 EOF
+# west's interpreter: a fake python (deqp-tree-images.sh reads it from the
+# first line and checks its modules with -c)
+mkdir -p "$T/fakepy"
+cat > "$T/fakepy/python" <<'EOF'
+#!/bin/bash
+# fake python: -c CODE MOD... prints the MODs named in FAKE_PY_MISSING (the
+# builder's module check); anything else runs the script with bash (west)
+if [ "${1:-}" = -c ]; then
+    shift 2; m=
+    for x in "$@"; do case " ${FAKE_PY_MISSING:-} " in *" $x "*) m="$m $x" ;; esac; done
+    echo "${m# }"; exit 0
+fi
+exec bash "$@"
+EOF
+chmod +x "$T/fakepy/python"
+sed -i "1s|.*|#!$T/fakepy/python|" "$T/bin/west"
 chmod +x "$T/bin/west"
 cp "$T/bin/west" "$T/west.fake"   # section 6 removes it; section 7 puts it back
 printf 'export PATH=%s:$PATH\n' "$T/bin" > "$T/venv/bin/activate"
@@ -110,15 +129,35 @@ out=$(TREE_ROWS=0,x "$S" "$T/plain.txt" "$T/o0" t 2>&1); rc=$?
 [ "$rc" = 2 ] && [ ! -e "$T/o0/img1-t" ] && ok "bad spec refused before image 1 is built" || bad "TREE_ROWS=0,x: rc=$rc: $out"
 
 echo
-echo "== 2. a failed build does not end the sweep; the script reaches BUILD-EXIT with rc 0"
-# defect: bin=$(sha256sum missing | cut) under set -e -o pipefail killed the loop on the first
-# failed build; and an unlabelled last row left the loop with the status of a false test
-out=$("$S" "$T/plain.txt" "$T/o1" t 2>/dev/null); rc=$?
-[ "$rc" = 0 ] && ok "rc 0" || bad "rc=$rc: $out"
+echo "== 2. a failed image: exit 1 and the image named; the sweep stops there unless --keep-going"
+# defects: bin=$(sha256sum missing | cut) under set -e -o pipefail killed the loop on the first
+# failed build; an unlabelled last row left the loop with the status of a false test; and the
+# script then exited 0 with images not built (#25311: 76 of 76 images failed, exit 0)
+out=$("$S" "$T/plain.txt" "$T/o1" t 2>"$T/o1.err"); rc=$?
+err=$(cat "$T/o1.err")
+[ "$rc" = 1 ] && ok "rc 1" || bad "rc=$rc: $out"
 check "image 1 built" "img1 rc=0 bin=" "$out"
 check "image 2 failed, still reported" "img2 rc=1 bin=none" "$out"
-check "image 3 built after the failure" "img3 rc=0 bin=" "$out"
+check "image 3 after the failure: stopped" "img3 rc=stopped bin=none" "$out"
+[ ! -e "$T/o1/img3-t" ] && ok "image 3 not built" || bad "image 3 built after the failure"
 check "BUILD-EXIT printed" "BUILD-EXIT" "$out"
+check "stderr counts the images not built" "am62p-deqp-images: 2 image(s) not built:" "$err"
+check "stderr names the failed image and its log" "img2 img2-t rc=1 log $T/o1/img2-t.log" "$err"
+check "stderr says where it stopped" "stopped at img2" "$err"
+out=$("$S" --keep-going "$T/plain.txt" "$T/o1k" t 2>"$T/o1k.err"); rc=$?
+err=$(cat "$T/o1k.err")
+[ "$rc" = 1 ] && ok "--keep-going: rc 1 still" || bad "--keep-going: rc=$rc: $out"
+check "--keep-going: image 3 built after the failure" "img3 rc=0 bin=" "$out"
+check "--keep-going: stderr names image 2 only" "am62p-deqp-images: 1 image(s) not built:" "$err"
+check "--keep-going: BUILD-EXIT printed" "BUILD-EXIT" "$out"
+# every image failing (the shape of 2026-12-06: all 76 failed): rc 1, each named
+printf 'dEQP-GLES2.FAILME.a\ndEQP-GLES2.FAILME.b\n' > "$T/allfail.txt"
+out=$("$S" --keep-going "$T/allfail.txt" "$T/o1a" t 2>"$T/o1a.err"); rc=$?
+[ "$rc" = 1 ] && check "every image failing: rc 1, both named" "2 image(s) not built" "$(cat "$T/o1a.err")" || bad "every image failing: rc=$rc: $out"
+# west exits 0 without an image: not a built image
+printf 'dEQP-GLES2.NOIMAGE.*\n' > "$T/noimg.txt"
+out=$("$S" "$T/noimg.txt" "$T/o1n" t 2>/dev/null); rc=$?
+[ "$rc" = 1 ] && check "west rc 0 without zephyr.bin: rc=no_image, exit 1" "img1 rc=no_image bin=none" "$out" || bad "no image: rc=$rc: $out"
 
 echo
 echo "== 3. TREE_ROWS builds only the named rows (resume)"
@@ -129,12 +168,13 @@ absent "row 0 not built" "img1" "$out"
 [ ! -e "$T/o2/img1-t" ] && [ -d "$T/o2/img3-t" ] && ok "only img3-t exists" || bad "directories: $(ls "$T/o2")"
 
 echo
-echo "== 4. a labelled table writes <LABEL>.built, also for a failed image, and still ends well"
-printf '# image A1: x\ndEQP-GLES2.a.*\n# image B2: y (with DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4)\ndEQP-GLES2.FAILME.*\n' > "$T/lab.txt"
+echo "== 4. a labelled table writes <LABEL>.built, also for a failed or stopped image; exit 1"
+printf '# image A1: x\ndEQP-GLES2.a.*\n# image B2: y (with DEQP_GL_CONFIG_NAME=rgba8888d24s8ms4)\ndEQP-GLES2.FAILME.*\n# image C3: z\ndEQP-GLES2.c.*\n' > "$T/lab.txt"
 out=$("$S" "$T/lab.txt" "$T/o3" t 2>/dev/null); rc=$?
-[ "$rc" = 0 ] && ok "rc 0" || bad "rc=$rc: $out"
+[ "$rc" = 1 ] && ok "rc 1" || bad "rc=$rc: $out"
 check "A1.built" "A1 rc=0 sha256=" "$(cat "$T/o3/A1.built" 2>&1)"
 check "B2.built" "B2 rc=1 sha256=none" "$(cat "$T/o3/B2.built" 2>&1)"
+check "C3.built: stopped after B2 (a tree waiting for it goes on)" "C3 rc=stopped sha256=none" "$(cat "$T/o3/C3.built" 2>&1)"
 # the MRT4 marker: -DCONFIG_PVR_DEQP_MRT4=y for the row that carries it, not for the others
 printf '# image M1: x (with CONFIG_PVR_DEQP_MRT4=y)\ndEQP-GLES2.a.*\n# image M2: y\ndEQP-GLES2.c.*\n' > "$T/mrt4.txt"
 out=$("$S" --dry-run "$T/mrt4.txt" "$T/o3m" t 2>&1)
@@ -325,6 +365,7 @@ check "A1.built carries the image's V3D_BUILD" "build=fake-1" "$(cat "$T/p2/A1.b
 a=$(cat "$T/p2/A1/cmake.args" 2>&1)
 check "gles2 cmake: -DBOARD=rpi_4b" "-DBOARD=rpi_4b" "$a"
 check "gles2 cmake: the filter" '-DCONFIG_DEQP_CASE="dEQP-GLES2.a.*"' "$a"
+check "gles2 cmake: WEST_PYTHON is the interpreter west runs with" "-DWEST_PYTHON=$T/fakepy/python" "$a"
 absent "gles2 cmake: no DEQP_MODULE" "DEQP_MODULE" "$a"
 absent "gles2 cmake: no REPORT_ES2" "REPORT_ES2" "$a"
 check "gles2 cmake, T5: texture-2048.conf" "-DEXTRA_CONF_FILE=texture-2048.conf" "$(cat "$T/p2/T5/cmake.args" 2>&1)"
@@ -352,9 +393,10 @@ out=$(DEQP_MODULE=gles3 "$P" "$T/pi4-es3.txt" "$T/p4" 2>&1); rc=$?
 check "the refusal names the stage 1 command" "cts-build-zephyr.sh MODULE=gles3 BOARD=rpi_4b" "$out"
 out=$(DEQP_WORK=$T/work3 "$P" "$T/pi4-es2.txt" "$T/p5" 2>&1); rc=$?
 [ "$rc" = 2 ] && ok "gles2 against the gles3 stage 1: rc 2" || bad "gles2 on gles3 stage 1: rc=$rc: $out"
-out=$("$P" "$T/pi4-es2.txt" "$T/p2" A1 2>/dev/null); rc=$?
-[ "$rc" = 0 ] && ok "an existing image directory: rc 0" || bad "existing directory: rc=$rc: $out"
+out=$("$P" "$T/pi4-es2.txt" "$T/p2" A1 2>"$T/p2.err"); rc=$?
+[ "$rc" = 1 ] && ok "an existing image directory: rc 1 (this call built no image for it)" || bad "existing directory: rc=$rc: $out"
 check "an existing image directory is reported, not reused" "A1 rc=exists sha256=none" "$(cat "$T/p2/A1.built" 2>&1)"
+check "an existing image directory is named on stderr" "A1 rc=exists log $T/p2/A1.log" "$(cat "$T/p2.err")"
 
 # 7f. t6-deqp-images.sh: the same builder (deqp-tree-images.sh) with the board
 # nanopc_t6. The dry run over the repository's own Mali table names every
@@ -841,7 +883,7 @@ out=$(DEQP_MODULE=gles3 DEQP_WORK=$T/work3m "$S" "$T/msaa3n.txt" "$T/msaa3n" t 2
 unset MUSTPASS
 printf 'dEQP-GLES2.NOMSAA.*\n' > "$T/msaad.txt"
 out=$(YAKOGL_MSAA_FBO=1 "$S" "$T/msaad.txt" "$T/msaad" t 2>&1); rc=$?
-[ "$rc" = 0 ] && check "arm 1, symbol dropped by Kconfig: rc=not-msaa-config" "img1 rc=not-msaa-config" "$out" || bad "arm 1 dropped: rc=$rc: $out"
+[ "$rc" = 1 ] && check "arm 1, symbol dropped by Kconfig: rc=not-msaa-config, exit 1" "img1 rc=not-msaa-config" "$out" || bad "arm 1 dropped: rc=$rc: $out"
 out=$(YAKOGL_MSAA_FBO=2 "$S" "$T/msaa.txt" "$T/msaax" t 2>&1); rc=$?
 [ "$rc" = 2 ] && [ ! -e "$T/msaax/img1-t" ] && ok "arm 2: rc 2 before image 1 is built" || bad "arm 2: rc=$rc: $out"
 check "arm 2 names the variable" "YAKOGL_MSAA_FBO must be 0 or 1" "$out"

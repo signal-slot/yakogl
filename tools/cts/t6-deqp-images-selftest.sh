@@ -118,24 +118,28 @@ else bad "--dry-run: rc $rc: $(cat "$W/err")"; fi
 # that came out empty. The two files are written by the script under test.
 cat > "$W/fake-builder.sh" <<'EOF'
 #!/bin/bash
-# fake deqp-tree-images.sh: nanopc_t6 [--dry-run] <table> <img-dir> [LABEL...]
+# fake deqp-tree-images.sh: nanopc_t6 [--dry-run] [--keep-going] <table> <img-dir> [LABEL...]
+# as the builder: exit 1 when a row was not built (its .built says rc=1)
 shift
 dry=; [ "${1:-}" = --dry-run ] && { dry=1; shift; }
+[ "${1:-}" = --keep-going ] && { echo "--keep-going" >> "${FAKE_BUILDER_OPTS:-/dev/null}"; shift; }
 tab=$1 out=$2; shift 2
 [ -n "${FAKE_BUILDER_RC:-}" ] && { echo "fake builder: refused (rc $FAKE_BUILDER_RC)" >&2; exit "$FAKE_BUILDER_RC"; }
 sel=$(awk '/^# image [A-Za-z0-9]+:/ { l = $3; sub(/:$/, "", l); print l }' "$tab")
 [ $# -gt 0 ] && sel=$(printf '%s\n' "$@")
+brc=0
 for l in $sel; do
 	if [ -n "$dry" ]; then echo "$l dEQP-GLES2.x.*"; continue; fi
 	mkdir -p "$out/$l/zephyr"
 	case $l in
-	FAILROW) echo "$l rc=1 sha256=none build=none" > "$out/$l.built"; continue ;;
+	FAILROW) echo "$l rc=1 sha256=none build=none" > "$out/$l.built"; brc=1; continue ;;
 	EMPTYROW) : > "$out/$l/zephyr/zephyr.bin"
 		echo "$l rc=0 sha256=none build=none" > "$out/$l.built"; continue ;;
 	esac
 	echo "image of $l" > "$out/$l/zephyr/zephyr.bin"
 	echo "$l rc=0 sha256=x build=y" > "$out/$l.built"
 done
+exit $brc
 EOF
 chmod +x "$W/fake-builder.sh"
 printf '# image A1: x\ndEQP-GLES2.a.*\n# image B2: y\ndEQP-GLES2.b.*\n' > "$W/fake.txt"
@@ -186,12 +190,17 @@ if [ $rc = 0 ] && grep -q "would be refused" <<<"$out"; then ok "--plan says the
 else bad "plan mismatch: rc $rc: $out"; fi
 
 # a row whose build failed (FAILROW) or whose image is empty (EMPTYROW) is
-# left out and named; a real re-run would also find its .built rc=0 gone
-out=$("$S" "$W/fake.txt" "$W/img4" A1 FAILROW EMPTYROW 2>"$W/err"); rc=$?
-if [ $rc = 0 ] && [ "$(cat "$W/img4/SHA256SUMS")" = "$(cd "$W/img4" && sha256sum A1/zephyr/zephyr.bin)" ] &&
+# left out and named; a real re-run would also find its .built rc=0 gone.
+# The builder's exit 1 (an image not built) is the script's exit status: the
+# two files are still written for the images that were built (#25311: the
+# script used to exit 0 here).
+out=$(FAKE_BUILDER_OPTS=$W/opts "$S" --keep-going "$W/fake.txt" "$W/img4" A1 FAILROW EMPTYROW 2>"$W/err"); rc=$?
+if [ $rc = 1 ] && [ "$(cat "$W/img4/SHA256SUMS")" = "$(cd "$W/img4" && sha256sum A1/zephyr/zephyr.bin)" ] &&
+	[ "$(cat "$W/img4/COMMIT")" = "$HEAD_SHA" ] &&
 	grep -q "FAILROW is not listed" "$W/err" && grep -q "EMPTYROW is not listed" "$W/err"; then
-	ok "a failed build and an empty image are left out of SHA256SUMS and named"
+	ok "an image not built: exit 1; the failed and the empty image are left out of SHA256SUMS and named"
 else bad "failed rows: rc $rc: $(cat "$W/img4/SHA256SUMS" 2>&1) $(cat "$W/err")"; fi
+[ "$(cat "$W/opts" 2>/dev/null)" = --keep-going ] && ok "--keep-going reaches the builder" || bad "--keep-going: $(cat "$W/opts" 2>&1)"
 
 # a builder that refuses: its exit code, nothing written
 out=$(FAKE_BUILDER_RC=3 "$S" "$W/fake.txt" "$W/img5" A1 2>"$W/err"); rc=$?
