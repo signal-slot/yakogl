@@ -17,8 +17,9 @@ No document holds a copy of a slice's numbers (#25294).
 
 - `date`: the run day `YYYY-MM-DD` (board clock). Slices of 2026-11 whose day
   was not kept carry `YYYY-MM` alone;
-- `board`: `am62p`, `imx8mp`, `pi4` (`tools/board.sh`'s names), or `t6`,
-  `imx95`, `mp2` for the boards the slice was run on by ssh or by hand;
+- `board`: `am62p`, `imx8mp`, `x2`, `pi4` (`tools/board.sh`'s names), or
+  `t6`, `imx95`, `mp2`, `pi5` for the boards the slice was run on by ssh or
+  by hand; `host` for the host harness;
 - `set`: what ran, the tree file's stem (`gles3` for
   `tools/cts/am62p-gles3-tree.txt`), `gles2`, `es2`, `gltest`, `glmark2`,
   `sweep`, `uboot`; for `t6-gles2` and `imx95-gles2` the session
@@ -35,66 +36,97 @@ records (`<date>-<set>`, described by `tools/mali/sweep_passsets.py`), the
 Pi 4 slices `2026-10-31-pi4-gles3-a`, `2026-11-pi4-gles3-b` and
 `2026-11-pi4-gles3-c` (`<date>-<board>-<set>-<letter>`, the plan item's
 letter), and the MP2 slices `2026-11-mp2-gles2-p9` and `2026-11-mp2-gltest-p9`
-(`<set>-<phase>`, no commit in the name).
+(`<set>-<phase>`, no commit in the name). From 2026-12-07
+`slices.py check` holds a new slice's name to its `slice.txt` (below).
 
-## Slices in this directory
+## The slice format
 
-Every directory below holds a slice; each is named here and no other exists.
+Every slice holds `slice.txt`, and a slice with a per-case result holds
+`cases.tsv`. These two files are all that `tools/cts/slices.py` reads, so
+every view of the results is built from them alone: the current state per
+board and set, and the failure families. The other files of a slice are the
+record they were read from. `python3 -I tools/cts/slices.py check <dir>`
+checks one slice by itself (it reads no other slice and no document); the
+gate runs it on every slice (`tools/cts/slices-selftest.sh`).
 
-- Mali session records (`<date>-<set>`):
-  `2026-10-27-frameboard`, `2026-10-28-boardref`, `2026-10-28-final`,
-  `2026-10-28-mid`, `2026-10-28-splitref`, `2026-10-28-tip`,
-  `2026-11-01-final3`, `2026-11-02-pr-217probe`, `2026-11-07-t6-step4a`.
-- AM62P gl_test ES 3.0: `2026-12-am62p-gles3-5b557b96`,
-  `2026-12-am62p-gles3-78a736df`.
-- AM62P partial-render negatives and the main-tip probes of cases 217 and
-  175: `2026-10-31-pr-negative`, `2026-10-31-pr-neg175`, `2026-11-pr-217`,
-  `2026-11-pr-regress`.
-- Pi 4 dEQP-GLES3: `2026-10-31-pi4-gles3-a`, `2026-11-pi4-gles3-02a2ed23-aborts-b`,
-  `2026-11-pi4-gles3-b`,
-  `2026-11-pi4-gles3-c`, `2026-11-17-pi4-gles3-351fb70d-rerun`,
-  `2026-11-18-pi4-gles3-ac2fe51f-map`, `2026-11-20-pi4-gles3-21730230-S03-S08`,
-  `2026-11-pi4-gles3-625b9f5c-aborts2`, `2026-11-pi4-gles3-87881c78-aborts-a`,
-  `2026-11-pi4-gles3-87881c78-es2`, `2026-11-pi4-gles3-87881c78-fbo`,
-  `2026-11-pi4-gles3-87881c78-tex1`, `2026-11-pi4-gles3-87881c78-tex2`,
-  `2026-11-pi4-gles3-a1b8a613-map`, `2026-11-pi4-gles3-b1b5b845-aborts`,
-  `2026-11-pi4-gles3-b1b5b845-aborts2`, `2026-11-pi4-gles3-b1b5b845-aborts3`,
-  `2026-11-pi4-gles3-b1b5b845-rows00-15`, `2026-11-pi4-gles3-b1b5b845-rows16-30`, `2026-11-pi4-gles3-b1b5b845-rows31-45`, `2026-11-pi4-gles3-b1b5b845-rows46-60`, `2026-11-pi4-gles3-b1b5b845-rows61-75`, `2026-11-pi4-gles3-b1b5b845-rows76-90`,
-  `2026-11-pi4-gles3-b1b5b845-s32c`,
-  `2026-11-pi4-gles3-fad0558a-rerun`, `2026-11-pi4-gles3-fad0558a-rerun-s4`.
-- Pi 4 ES 2.0 and gl_test: `2026-11-pi4-es2-b1b5b845`,
-  `2026-11-pi4-es2-fad0558a`, `2026-11-pi4-gltest`,
-  `2026-11-pi4-gltest-87881c78`.
-- i.MX8MP dEQP-GLES3: `2026-11-16-imx8mp-gles3-05769bf2-rows35-51`,
-  `2026-11-imx8mp-gles3-9bc82915-rows01-13`,
-  `2026-11-imx8mp-gles3-9bc82915-rows14-16`,
-  `2026-11-imx8mp-gles3-9bc82915-rows17-34`,
-  `2026-11-imx8mp-gles3-9bc82915-rows35-51`,
-  `2026-11-imx8mp-gles3-9bc82915-rows129-133`,
-  `2026-11-imx8mp-gles3-x2-05769bf2-rows01-13`,
-  `2026-11-imx8mp-gles3-x2-05769bf2-rows35-51` (the two `x2` slices were
-  measured on the Armadillo-X2).
-- Host harness, V3D: `2026-12-host-v3d-fbo-int-rg`.
-- MP2: `2026-11-mp2-gles2-p9`, `2026-11-mp2-gltest-p9`.
-- NanoPC-T6 (`t6-gles2` slices are described in their own section below):
-  `2026-11-12-t6-gles2-S1-a50d87b5`, `2026-11-12-t6-gles2-S1b-a50d87b5`,
-  `2026-11-13-t6-gles2-S2-1bd2074f`, `2026-11-13-t6-gles2-S2b-1bd2074f`,
-  `2026-11-13-t6-gles2-S3-4ecefc7b`, `2026-11-13-t6-gles2-S3b-4ecefc7b`,
-  `2026-11-13-t6-gles2-S4-9b5daae8`, `2026-11-15-t6-gles2-S1-37305608`,
-  `2026-11-15-t6-gles2-S2-37305608`, `2026-11-15-t6-gles2-S3-37305608`,
-  `2026-11-15-t6-gles2-S4-37305608`, `2026-11-21-t6-gles2-R373-a2482523`,
-  `2026-11-24-t6-gles2-S1-8ff01055`, `2026-11-24-t6-gles2-S2-8ff01055`,
-  `2026-11-24-t6-gles2-S3-8ff01055`, `2026-11-24-t6-gles2-S4-8ff01055`,
-  `2026-11-26-t6-gles2-R406-c8fbf34e`, `2026-11-25-t6-glmark2-038b7d7d`,
-  `2026-11-25-t6-glmark2-22c5fc5f`, `2026-11-25-t6-uboot-65af54b5`,
-  `2026-11-26-t6-sweep-d9efa418`, `2026-11-t6-sweep-1a22bd38`,
-  `2026-11-t6-sweep336`, `2026-11-t6-uboot-s1-cbb55860`,
-  `2026-11-30-t6-uboot-s1d-7f8ef00e`, `2026-12-01-t6-uboot-s1e-95f312f6`.
-- i.MX95 (`imx95-gles2`, same files as the `t6-gles2` slices):
-  `2026-11-24-imx95-gles2-S1a-e63ab28e`, `2026-11-24-imx95-gles2-S1b-e63ab28e`,
-  `2026-11-24-imx95-gles2-S2-e63ab28e`, `2026-11-24-imx95-gles2-S3a-e63ab28e`,
-  `2026-11-24-imx95-gles2-S3b-e63ab28e`, `2026-11-25-imx95-gles2-S4-e63ab28e`.
-- i.MX95 glmark2: `2026-12-06-imx95-glmark2-5fc1c03a`.
+There is no list of slices in this file and no total in any document: the
+directory is the list, and `slices.py state` prints the totals when someone
+reads them.
+
+### slice.txt
+
+Three `#` lines (the two SPDX lines, then a title), then one `key=value` per
+line:
+
+- `board` (required): `am62p`, `imx8mp`, `x2` (the Armadillo-X2, an i.MX 8M
+  Plus board), `pi4`, `pi5`, `t6`, `imx95`, `mp2`, or `host` (the host
+  harness, not a board).
+- `set` (required): what ran, one word: `gles2`, `gles3`, `es2` (the dEQP-GLES2
+  regression rows of a GLES3 session), `gltest`, `glmark2`, `sweep`
+  (`panthor-gltest --sweep`), `uboot`, `ref` (reference programs).
+- `commit` (required): the full 40-hex sha of the commit the images were
+  built from. `unknown` only with `result=none`.
+- `date` (required): the run day `YYYY-MM-DD`; `YYYY-MM` only for a slice
+  whose day was not kept. The directory name starts with it.
+- `result` (required): `cases` (the slice has `cases.tsv`) or `none` (the
+  record is prose, a probe or a comparison; it has no per-case result).
+- `listed` (optional, `result=cases` only): `all` (the default: every case
+  the run gave a result is listed) or `notpass` (the record names only the
+  cases that did not pass; the views never merge such a slice with others).
+- `value` (optional): the unit of `cases.tsv`'s value column, for example
+  `ms` (glmark2: milliseconds a frame).
+- `variant` (optional): a word for a run that is not the default build (a
+  knob on, a prediction commit on top of main). The views show a variant
+  apart, never mixed into the default state.
+- `replaces` (optional): slice directory names, comma-separated, that this
+  slice reruns at the same commit. It orders the slice after them.
+- `scope` (optional): free text, the rows of the tree file the slice ran.
+
+From 2026-12-07 the directory name is
+`<date>-<board>-<set>-[<session>-]<commit, 8 hex>[-<suffix>]`, built from
+these keys; `check` refuses another name. Slices made before keep their
+names.
+
+### cases.tsv
+
+Three `#` lines, the header `case	status	value	detail`, then one line per
+case, sorted by case name, each case once, four tab-separated columns:
+
+- `case`: the dEQP case name; `gl_test.<number>.<name>` for a gl_test case;
+  `glmark2 <scene string>` for a glmark2 scene, and `glmark2 score` for the
+  score.
+- `status`: dEQP's own word: `Pass`, `Fail`, `NotSupported`,
+  `QualityWarning`, `CompatibilityWarning`, `ResourceError`, `InternalError`,
+  `Crash`, `Timeout`, or `NoResult` (the case was selected and never gave a
+  result). A gl_test `SKIP` is `NotSupported`.
+- `value`: a number in the unit of `slice.txt`'s `value=`, or `-`.
+- `detail`: the case's first message (dEQP's `  <Status> (<message>)` line,
+  the runner's reason for a `NoResult`), one line; empty for a `Pass`. The
+  cause-family rules match it.
+
+A case that no row of the slice selected is absent. `slices.py cases <dir>`
+writes the file from the run files a session commits: the Mali runner's
+`results.tsv`, dEQP consoles, gl_test consoles, `panthor-gltest --sweep`
+verdict files, the Mali glmark2 runner's `run/scenes.tsv` and a Zephyr
+glmark2 console. A session writes it before the commit, then runs `check`.
+
+### Reading the results
+
+- `python3 -I tools/cts/slices.py state [--board B] [--set S] [--mustpass
+  FILE] [--cases [STATUS,...]]`: the current result per board, set and
+  variant. Each case takes its status from the newest slice that has it:
+  the later commit (its commit time), then the later date, then the name,
+  with `replaces=` first. A whole tree run in several slices, and a rerun of
+  some of its rows at a later commit, read as one state; the output names
+  the commits and slices each case came from.
+- `python3 -I tools/cts/slices.py families --board B --set S --rules
+  tools/cts/<board>-<set>-families.txt [--cases]`: the not-pass cases of the
+  current state grouped by cause family. The rules file is triage (causes,
+  by case glob and message), never counts.
+
+The `slice.txt` and `cases.tsv` of the slices made before 2026-12-07 were
+added to them on that day from their own files (`slices.py cases`); nothing
+else in those slices changed.
 
 ## README.md: the record itself
 
@@ -123,25 +155,6 @@ Every directory below holds a slice; each is named here and no other exists.
 - **Span**: the session window (board clock, timezone) and each row's time
   (`back_after`; for dEQP also the span from the
   first to the last `Test case` line, `tools/cts/README.md` section 2e).
-
-## cases.tsv — per-case status
-
-One line per mustpass case the slice's rows selected:
-`<case name><TAB><Status>`. The Status is dEQP's own word — `Pass`, `Fail`,
-`NotSupported`, `QualityWarning`, `CompatibilityWarning`, `ResourceError`,
-`InternalError`, `Crash`, `Timeout` — and `NoResult` for a case of an
-aborted image that never began (`tools/cts/README.md` section 3). It is read
-off the rows' consoles: dEQP prints `deqp: <Status> <case name>` per case
-(`tools/cts/deqp-uart-tally.py` keeps each case's last status; its
-`--statuses` view gives the same pairs space-separated). A case no row's filter selects is
-absent from the file: not run is not NoResult.
-
-## totals.txt
-
-The slice's own numbers: mustpass cases in the slice's scope,
-begun, with a result, then the per-status totals (pass / fail / n.s. /
-QualityWarning / CompatibilityWarning / other / none), GPU recoveries, and
-the per-row begun / span / verdict lines measured.
 
 ## Other files a slice holds
 

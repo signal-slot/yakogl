@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-13-t6-gles2-S4-9b5daae8: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=gles2
+commit=9b5daae825317ada04689a54f534ef88a3fabf58
+date=2026-11-13
+result=cases
