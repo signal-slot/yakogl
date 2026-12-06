@@ -32,6 +32,9 @@
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_depth_in_place
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --test mali_depth_in_place
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
 

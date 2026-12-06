@@ -59,6 +59,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table --test mali_rebind_stencil_gl
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali"))]
 

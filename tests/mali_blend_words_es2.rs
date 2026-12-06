@@ -48,6 +48,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-mali,shaderc-online,no-shader-table,report-es2 --test mali_blend_words_es2
 //! ```
+//!
+//! gate: test host-test,gpu-mali,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-mali", feature = "report-es2"))]
 
