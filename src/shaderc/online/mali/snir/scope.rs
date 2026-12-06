@@ -6,9 +6,9 @@
 //! A stage is in the class when its values are floats, and the int and
 //! bool values of GLSL ES 1.00 (from_ir/int_bool.rs: an int or a bool has
 //! no 16-bit form on panfrost), with no look-up other than the ones the
-//! translation builds ([`look_up_shape`]), in `if`s (from_ir/cf.rs), with
-//! no loop, no discard, no system value, no invariant output. Every other
-//! stage is a
+//! translation builds ([`look_up_shape`]), in `if`s and loops with `break`
+//! and `continue` (from_ir/cf.rs), with no discard, no system value, no
+//! invariant output. Every other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
@@ -70,9 +70,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             Node::Return if k + 1 == nodes.len() => {}
             Node::Return => return out("control flow: a return before the end of main"),
             /* from_ir/cf.rs, which refuses what it does not build by name */
-            Node::If { .. } => {}
-            Node::Loop { .. } => return out("control flow: a loop"),
-            Node::Break | Node::Continue => return out("control flow: a break or continue"),
+            Node::If { .. } | Node::Loop { .. } | Node::Break | Node::Continue => {}
         }
     }
     if !m.has_prec() {

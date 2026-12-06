@@ -2522,8 +2522,13 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             vs("vec4 t = max(a, 0.0); gl_Position = min(t, 1.0);"),
             "a min of a max with constants through a grafted local",
         ),
-        (SHC_STAGE_VERTEX, vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"), "a saturate in a longer tree"),
-        (SHC_STAGE_VERTEX, vs("vec4 t = a * u; t++; gl_Position = t;"), "an increment or decrement"),
+        (
+            SHC_STAGE_VERTEX,
+            vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"),
+            "a saturate in a longer tree",
+        ),
+        /* a lane's post-increment read as a value (from_ir/cf.rs) */
+        (SHC_STAGE_VERTEX, vs("vec4 t = a * u; gl_Position = vec4(t.x++);"), "an increment or decrement"),
         (
             SHC_STAGE_VERTEX,
             vs("vec4 t = a * u; float x = t.x; gl_Position = vec4(x, (t = u).y, 0.0, 1.0);"),
@@ -2534,10 +2539,11 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             vs("gl_Position = vec4(mat3(vec3(u.x, a.y, 0.0), u.xyz, a.xyz) * vec3(0.5), 1.0);"),
             "a matrix product the translation does not build",
         ),
+        /* a loop whose body ends in a break (from_ir/cf.rs) */
         (
             SHC_STAGE_VERTEX,
-            vs("gl_Position = a; for (int i = 0; i < 2; i++) { gl_Position += u; }"),
-            "control flow: a loop",
+            vs("gl_Position = a; for (int i = 0; i < 2; i++) { gl_Position += u; break; }"),
+            "a loop whose body ends in a break",
         ),
         (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "a matrix constructor"),
         /* int and bool values and ?: are built (from_ir_int_bool_tests.rs,
@@ -2625,15 +2631,17 @@ fn the_classifier_counts_the_committed_pairs() {
                     let k = match o {
                         /* a built-in's step is no GLSL operation, an
                          * initializer, a matrix's column store, an
-                         * indexed read or an assignment's value no
-                         * operation at all */
+                         * indexed read, an assignment's or a step's value
+                         * no operation at all */
                         Origin::Plain
                         | Origin::Step
                         | Origin::Init { .. }
                         | Origin::Column { .. }
                         | Origin::Element
                         | Origin::AssignValue
-                        | Origin::Select => continue,
+                        | Origin::StepValue
+                        | Origin::Select
+                        | Origin::LoopStep => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,
