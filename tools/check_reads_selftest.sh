@@ -58,6 +58,12 @@ printf 'P 60.5\ne /usr/bin/cargo\ns %s/docs/b.md\nd %s/docs\n' "$root" "$root" >
 printf 'P 1.1\ng /elsewhere\x1fdiff\n' > "$tr/70.5"                                 # row G: another repository
 printf 'P 1.1\n' > "$tr/90.5"                                                     # row I: cargo, no dep-info
 printf 'P 90.5\ne /usr/bin/cargo\n' > "$tr/91.6"
+# row J: cargo found a unit fresh; its fingerprint names the unit's dep-info
+h=0123456789abcdef
+mkdir -p "$tmp/target/debug/.fingerprint/pkg-$h" "$tmp/target/debug/deps" || exit 1
+printf 'x: docs/b.md\n' > "$tmp/target/debug/deps/pkg-$h.d"
+printf 'P 1.1\n' > "$tr/95.5"
+printf 'P 95.5\ne /usr/bin/cargo\no %s/target/debug/.fingerprint/pkg-%s/dep-lib-pkg\n' "$tmp" "$h" > "$tr/96.6"
 mkdir "$tmp/deps" || exit 1
 printf 'target/x.d: tools/c.py\n\ntools/c.py:\n' > "$tmp/x.d"
 printf 'cargo:rerun-if-changed=%s/docs\n' "$root" > "$tmp/output"
@@ -72,6 +78,7 @@ printf 'd %s\nb %s\n' "$tmp/x.d" "$tmp/output" > "$tmp/deps/F"
   printf 'G\tok\t70.5\t-\tother_repo\n'
   printf 'H\tok\t80.5\t-\tnothing_traced\n'
   printf 'I\tok\t90.5\t%s\tcargo_test\n' "$tmp/deps/I"
+  printf 'J\tok\t95.5\t%s\tcargo_build\n' "$tmp/deps/J"
   printf '#tree data\n'
 } > "$tmp/rows.tsv"
 (cd "$tree" && python3 -I "$top/tools/check_reads.py" reduce "$tr" "$tmp/rows.tsv" "$commit" "$tmp/record.json")
@@ -95,6 +102,7 @@ has "reduce: git ls-files reads the names" "F git names" "$rec"
 has "reduce: cargo's own looks are not reads; its units' dep-info, the build scripts' inputs and the test tree paths are" \
   "F files data/one.txt data/two.txt docs/a.md docs/b.md tools/c.py" "$rec"
 hasnt "reduce: a row that ran cargo with no dep-info has no record" "I files " "$rec"
+has "reduce: a unit cargo found fresh is known by its fingerprint, and the test tree paths only come with cargo_test" "J files docs/b.md" "$rec"
 has "reduce: git in another repository reads nothing of the tree" "G git " "$rec"
 hasnt "reduce: a row the trace never saw has no record" "H files " "$rec"
 
