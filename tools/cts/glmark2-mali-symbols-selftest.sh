@@ -18,12 +18,14 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 FIX=$HERE/testdata/glmark2-mali-symbols
 SYM=$HERE/glmark2-mali-symbols.sh
-EXPECT=36
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/glmark2-mali-symbols-selftest-XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 passed=0 failed=0
 # <what> <want rc> <pattern or -> <command...>: the command's rc, and its output matches the pattern
 check() {
+  checks_ran
   local what=$1 want=$2 pat=$3 out rc
   shift 3
   out=$("$@" 2>&1)
@@ -174,17 +176,17 @@ if command -v cc > /dev/null && command -v readelf > /dev/null && command -v nm 
     real_ok=1
   fi
 fi
+# check_if: these three need a C compiler that links shared objects
 if [ $real_ok = 1 ]; then
-  check "real ELF: the pair's own link passes" 0 'glmark2-mali-symbols: ok' sym "$tmp/elf/glmark2-es2" "$tmp/elf/libGLESv2.so.2" "$tmp/elf/libEGL.so.1"
-  check "real ELF: the program as the GLES library fails" 1 'FAIL' sym "$tmp/elf/glmark2-es2" "$tmp/elf/glmark2-es2" "$tmp/elf/libEGL.so.1"
-  check "a missing file exits 2" 2 'is not a file' sym "$tmp/elf/nothing" "$tmp/elf/libGLESv2.so.2" "$tmp/elf/libEGL.so.1"
+  check_if "real ELF: the pair's own link passes" 0 'glmark2-mali-symbols: ok' sym "$tmp/elf/glmark2-es2" "$tmp/elf/libGLESv2.so.2" "$tmp/elf/libEGL.so.1"
+  check_if "real ELF: the program as the GLES library fails" 1 'FAIL' sym "$tmp/elf/glmark2-es2" "$tmp/elf/glmark2-es2" "$tmp/elf/libEGL.so.1"
+  check_if "a missing file exits 2" 2 'is not a file' sym "$tmp/elf/nothing" "$tmp/elf/libGLESv2.so.2" "$tmp/elf/libEGL.so.1"
 else
   echo "  skip  (no C compiler could link shared objects here): the three real-ELF checks"
-  passed=$((passed + 3))
 fi
 
 echo "glmark2-mali-symbols-selftest: $passed checks passed, $failed failed"
-if [ "$failed" -ne 0 ] || [ "$passed" -ne "$EXPECT" ]; then
-  [ "$passed" -eq "$EXPECT" ] || echo "glmark2-mali-symbols-selftest: expected $EXPECT checks, ran $passed" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
   exit 1
 fi
