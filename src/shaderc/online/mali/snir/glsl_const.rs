@@ -658,6 +658,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
             }
         }
     }
+    ctor_arg_lanes(m, to, instrs);
     swizzled_reads(m, to, instrs)?;
     let mut changed = false;
     /* a folded value is read as its constant, not through the swizzles
@@ -686,7 +687,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
             changed = true;
         }
     }
-    changed |= constructors(m, instrs, origin);
+    changed |= constructors(m, instrs, origin, splat);
     if !changed {
         return Ok(None);
     }
@@ -777,12 +778,74 @@ fn swizzled_reads(m: &Module<'_>, to: &mut [Option<[u32; 4]>], instrs: &mut [Op]
     Ok(())
 }
 
+/// A constructor of one argument GLSL evaluates (`Origin::CtorArg`,
+/// ast_function.cpp:2442-2453) is a constant of the constructor's lanes:
+/// `float(b.z)` of a `const vec4 b` is the scalar `b.z`, where the IR
+/// reads the folded `b` through the swizzle. The value of one reader
+/// becomes the lanes it reads, in order, and the reader reads it whole.
+fn ctor_arg_lanes(m: &Module<'_>, to: &mut [Option<[u32; 4]>], instrs: &mut [Op]) {
+    for v in 0..to.len() {
+        let (Some(b), Some(Origin::CtorArg { .. })) = (to[v], m.origin_of(ValueId(v as u32))) else { continue };
+        if let Some(lanes) = reader_lanes(m, instrs, v, b) {
+            to[v] = Some(lanes);
+        }
+    }
+}
+
+/// The lanes of the constant `b` (the value `v`) its one reader reads, in
+/// order, the reader's swizzle made the identity; None when it has more
+/// readers, reads it in order already, or is no operation or whole store.
+fn reader_lanes(m: &Module<'_>, instrs: &mut [Op], v: usize, b: [u32; 4]) -> Option<[u32; 4]> {
+    let mut readers = (0..instrs.len()).filter(|&r| {
+        let mut reads = false;
+        instrs[r].for_each_src(|s| reads |= s.val.0 as usize == v);
+        reads
+    });
+    let (Some(r), None) = (readers.next(), readers.next()) else { return None };
+    let n = match instrs[r] {
+        Op::Alu(a, _) => match a {
+            AluOp::Fdot2 => 2,
+            AluOp::Fdot3 => 3,
+            AluOp::Fdot4 => 4,
+            _ => width(m, ValueId(r as u32)),
+        },
+        Op::StoreLocal { local, write_mask, .. } => {
+            let comps = m.locals.get(local.0 as usize).map_or(4, |d| usize::from(d.ty.comps.clamp(1, 4)));
+            if write_mask & ((1 << comps) - 1) != (1 << comps) - 1 {
+                return None;
+            }
+            comps
+        }
+        _ => return None,
+    };
+    let mut lanes = b;
+    let mut moved = false;
+    let mut narrow = |x: &mut Src| {
+        if x.val.0 as usize == v && x.swizzle[..n].iter().enumerate().any(|(c, &l)| usize::from(l) != c) {
+            for c in 0..n {
+                lanes[c] = b[usize::from(x.swizzle[c] & 3)];
+            }
+            x.swizzle = [0, 1, 2, 3];
+            moved = true;
+        }
+    };
+    match &mut instrs[r] {
+        Op::Alu(a, srcs) => {
+            let k = a.arity();
+            srcs[..k].iter_mut().for_each(&mut narrow);
+        }
+        Op::StoreLocal { src, .. } => narrow(src),
+        _ => {}
+    }
+    moved.then_some(lanes)
+}
+
 /// A constructor whose arguments are all constants now is one constant
 /// (ast_function.cpp:2452-2453): its compiler temporary's one read is it,
 /// and a temporary whose reads are all folded (a constructor that is a
 /// call's argument, [`fold`]) has its stores made by nobody. Whether any
 /// changed.
-fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin]) -> bool {
+fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin], splat: &mut [Splat]) -> bool {
     let mut changed = false;
     for (l, d) in m.locals.iter().enumerate() {
         if !d.name.is_empty() {
@@ -828,9 +891,25 @@ fn constructors(m: &Module<'_>, instrs: &mut [Op], origin: &mut [Origin]) -> boo
         if !ok || reads != 1 {
             continue;
         }
-        instrs[r] = super::from_ir::const_op(m, ValueId(r as u32), lanes.map(|x| x.unwrap_or(0)));
+        let mut b = lanes.map(|x| x.unwrap_or(0));
+        /* a constructor GLSL evaluates as another's argument (`float(
+         * vec4(..).z)`, `Origin::CtorArg`): the lanes its reader takes */
+        let ctor_arg = matches!(m.origin_of(ValueId(r as u32)), Some(Origin::CtorArg { .. }));
+        if ctor_arg {
+            if let Some(x) = reader_lanes(m, instrs, r, b) {
+                b = x;
+            }
+        }
+        instrs[r] = super::from_ir::const_op(m, ValueId(r as u32), b);
         if let Some(o) = origin.get_mut(r) {
             *o = Origin::Plain;
+        }
+        /* else a vector `ir_constant` of the constructor's width, read
+         * whole and swizzled (from_ir/statements.rs `whole_constant`) */
+        let n = d.ty.comps.clamp(1, 4);
+        if let Some(x) = splat.get_mut(r).filter(|_| n > 1 && !ctor_arg) {
+            let lanes = (0..n).fold(0u8, |a, k| a | k << (2 * k));
+            *x = Splat::Chain { lanes, n };
         }
         kill_stores(instrs, l);
         changed = true;

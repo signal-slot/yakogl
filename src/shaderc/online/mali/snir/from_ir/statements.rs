@@ -319,6 +319,11 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
         if int_bool::is_konst(m, v) && !used {
             continue;
         }
+        /* a folded constructor's constant read through a swizzle: made
+         * whole ([`Tx::value`]) */
+        if int_bool::is_konst(m, v) && whole_constant(m, v).is_some() {
+            continue;
+        }
         let read = matches!(
             m.def(v),
             Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
@@ -335,6 +340,14 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
         }
     }
     Ok(())
+}
+
+/// The width of the vector `ir_constant` the constant `v` is, when the
+/// front end recorded it ([`Splat::Chain`] of its own lanes in order: a
+/// constructor of constants read through a swizzle).
+pub(super) fn whole_constant(m: &Module<'_>, v: ValueId) -> Option<u8> {
+    let (lanes, n) = m.splat_of(v)?.chain_lanes()?;
+    lanes[..usize::from(n)].iter().enumerate().all(|(k, &c)| usize::from(c) == k).then_some(n)
 }
 
 /// A read of a one-lane mediump or lowp float variable stored at 32 bits
