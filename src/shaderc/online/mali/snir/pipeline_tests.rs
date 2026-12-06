@@ -1792,6 +1792,32 @@ fn from_select(v: super::select_tests::Verdict) -> Verdict {
     }
 }
 
+/// Whether each attribute Mesa's `ssa` print declares is at the location
+/// the front end gives it (declaration order, a matrix over one location
+/// per column). The references bind every attribute before the link
+/// (tools/mali/gl_ref.py `--attrib-bindings`): in that order, a matrix
+/// over its columns (`--mat-columns`) or over one location (without it,
+/// GLSL ES 1.00 lets attributes alias), whichever draw gave the board's
+/// words (tools/mali/nir_refs.py). The location of an attribute is the
+/// program's binding, which the translation of the stage alone does not
+/// know.
+fn attributes_at_front_end_locations(vs: &str, raw: &str, buf: &mut [u8]) -> bool {
+    let arena = Arena::new(buf);
+    {
+        let Ok(l) = codegen::lower_source_nir(SHC_STAGE_VERTEX, vs.as_bytes(), &[], &arena) else { return true };
+        l.module.inputs.iter().filter(|d| d.kind == ir::IoKind::Attribute).all(|d| {
+            let Some(line) = decl_line(raw, "shader_in", d.name) else { return true };
+            let Some(at) = line.find("(VERT_ATTRIB_GENERIC") else { return true };
+            let n: String =
+                line[at + "(VERT_ATTRIB_GENERIC".len()..].chars().take_while(|c| c.is_ascii_digit()).collect();
+            /* a matrix's columns are declarations of their own, the first
+             * at the matrix's location */
+            let first = l.module.inputs.iter().filter(|e| e.name == d.name).map(|e| e.location).min();
+            n.parse::<u8>().ok() == first
+        })
+    }
+}
+
 /// One stage of one pair through the three checkpoints.
 fn stage_checkpoints(
     p: &PairInputs,
@@ -1806,6 +1832,12 @@ fn stage_checkpoints(
     let ssa_raw = texts(ssa_file);
     let ssa = if ssa_raw.is_empty() {
         Verdict::Refused("the reference: no ssa print".into())
+    } else if stage == SHC_STAGE_VERTEX && !attributes_at_front_end_locations(src, &ssa_raw, buf) {
+        Verdict::Refused(
+            "the reference: attribute locations other than the front end's (the draw's glBindAttribLocation, one \
+             location for each attribute; the tests do not model the program's bindings)"
+                .into(),
+        )
     } else {
         let arena = Arena::new(buf);
         match translated_at_ssa(&arena, stage, src, other, fp16) {
