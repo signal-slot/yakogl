@@ -31,16 +31,9 @@
 #     S1a R01-R12, S1b R13-R24, S2 R01-R14, S3a R01-R15, S3b R16-R30: 76),
 #     with an integer seconds and lifetime_s and a bbm value. When
 #     imx95-rows-tsv.py is beside this script, its --check runs too.
-# c2  docs/es2-cts-failures.md has a part whose heading names
-#     `Verdin iMX95`, and that part's totals equal the tally of the slices.
-#     With a mali-deqp-tally block in the part: the part alone, as a
-#     document, passes `mali-deqp-tally.py --check-doc PART <the six>` (or
-#     the block equals `--tally --per-case --markdown`). Without a block:
-#     the part's `| <Status> | <N> |` rows equal `--tally`'s counts.
-#     mali-deqp-tally.py has no option that names a part: --check-doc reads
-#     the first block of the file, the T6's. So --check-doc on the whole
-#     document (the gate's form, with --log) cannot check the iMX95 block;
-#     this script never passes c2 on that run.
+# c2  mali-deqp-tally.py --tally over the six slices exits 0 (the totals
+#     are read from the slices when someone needs them; no document keeps
+#     a copy, #25294).
 # c5  `tools/redact-diff-scan.py <base>..HEAD` reports nothing, and
 #     `git diff <base>..HEAD` changes no file under third_party/,
 #     driver/src/*/generated/, no driver/src/fw/*blob*, and none of
@@ -253,68 +246,14 @@ fi
 verdict c1 "six session directories of $sha8, --check-cover of $mustpass exits 0, every rows.tsv has its rows with seconds, lifetime_s and bbm"
 
 # ---- c2 ------------------------------------------------------------------
-doc=docs/es2-cts-failures.md
-BEGIN='<!-- mali-deqp-tally begin imx95 -->'
-END='<!-- mali-deqp-tally end imx95 -->'
 how=
-if [ ! -f "$doc" ]; then
-	add "$doc is not a file"
+if [ "$slices_ok" -ne 1 ]; then
+	add "not yet: the six session slices to tally are not all there (see c1)"
+elif ! python3 -I "$TALLY" --tally "$@" >"$tmp/tally.txt" 2>"$tmp/tally.err"; then
+	cat "$tmp/tally.err" >&2
+	add "mali-deqp-tally.py --tally over the six slices fails: $(sed -n '1p' "$tmp/tally.err" | cut -c1-160)"
 else
-	# The part: from the first heading naming Verdin iMX95 to the next
-	# heading of its level or above.
-	awk '
-		/^#+ / {
-			lvl = length($1)
-			if (inpart && lvl <= plvl) exit
-			if (!inpart && index($0, "Verdin iMX95")) { inpart = 1; plvl = lvl }
-		}
-		inpart { print }' "$doc" >"$tmp/part.md"
-	if [ ! -s "$tmp/part.md" ]; then
-		add "not yet: $doc has no part with a heading naming Verdin iMX95 (the analysis part, written by vi95-analysis)"
-	elif [ "$slices_ok" -ne 1 ]; then
-		add "not yet: $doc has a Verdin iMX95 part, but the six session slices to tally are not all there (see c1), so its totals cannot be checked"
-	elif ! python3 -I "$TALLY" --tally "$@" >"$tmp/tally.txt" 2>"$tmp/tally.err"; then
-		cat "$tmp/tally.err" >&2
-		add "mali-deqp-tally.py --tally over the six slices fails: $(sed -n '1p' "$tmp/tally.err" | cut -c1-160)"
-	elif grep -qF -e "$BEGIN" "$tmp/part.md"; then
-		python3 -I "$TALLY" --check-doc "$tmp/part.md" "$@" >"$tmp/doc.out" 2>&1
-		r=$?
-		if [ "$r" -eq 0 ]; then
-			how="the part's mali-deqp-tally block passes --check-doc (run on the part alone)"
-		else
-			awk -v b="$BEGIN" -v e="$END" '
-				index($0, b) { on = 1 }
-				on { print }
-				on && index($0, e) { exit }' "$tmp/part.md" >"$tmp/block.md"
-			python3 -I "$TALLY" --tally --per-case --markdown "$@" >"$tmp/percase.md" 2>/dev/null
-			if cmp -s "$tmp/block.md" "$tmp/percase.md"; then
-				how="the part's mali-deqp-tally block equals --tally --per-case --markdown (--check-doc has no --per-case form)"
-			else
-				cat "$tmp/doc.out" >&2
-				# The tool's own line names the scratch copy of the
-				# part: it goes to stderr, not into the verdict.
-				add "the Verdin iMX95 part's mali-deqp-tally block differs from --tally --markdown of the six slices (--check-doc on the part alone exits $r)"
-			fi
-		fi
-	else
-		# No block: the part's two-cell status rows against --tally.
-		awk '$1 != "slices:" && $1 != "cause" && NF == 2 { print ($1 == "TOTAL" ? "Total" : $1) "\t" $2 }' \
-			"$tmp/tally.txt" | sort >"$tmp/want.tsv"
-		awk -F '|' '
-			NF == 4 {
-				a = $2; b = $3
-				gsub(/[ *`,]/, "", a); gsub(/[ *`,]/, "", b)
-				if (a ~ /^(Pass|Fail|NotSupported|QualityWarning|CompatibilityWarning|InternalError|ResourceError|Crash|Timeout|Lost|Total|TOTAL)$/ && b ~ /^[0-9]+$/)
-					print (a == "TOTAL" ? "Total" : a) "\t" b
-			}' "$tmp/part.md" | sort -u >"$tmp/got.tsv"
-		if [ ! -s "$tmp/got.tsv" ]; then
-			add "the Verdin iMX95 part has neither a mali-deqp-tally block nor '| <Status> | <N> |' rows to compare with --tally"
-		elif cmp -s "$tmp/want.tsv" "$tmp/got.tsv"; then
-			how="the part's status rows equal --tally ($(tr '\t\n' '  ' <"$tmp/want.tsv" | sed 's/ $//')); it has no mali-deqp-tally block, so --check-doc does not apply"
-		else
-			add "the Verdin iMX95 part's totals ($(tr '\t\n' '  ' <"$tmp/got.tsv" | sed 's/ $//')) differ from --tally ($(tr '\t\n' '  ' <"$tmp/want.tsv" | sed 's/ $//'))"
-		fi
-	fi
+	how="mali-deqp-tally.py --tally over the six slices exits 0 ($(awk '$1 == "TOTAL" { print $2 }' "$tmp/tally.txt") cases)"
 fi
 verdict c2 "$how"
 

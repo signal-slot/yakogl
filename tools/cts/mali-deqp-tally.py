@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""Cover, tally and doc checks over NanoPC-T6 dEQP-GLES2 slices.
+"""Cover check and tally over NanoPC-T6 and Verdin iMX95 dEQP-GLES2 slices.
 
   python3 -I tools/cts/mali-deqp-tally.py --check-cover MUSTPASS SLICE...
   python3 -I tools/cts/mali-deqp-tally.py --tally [--markdown] SLICE...
-  python3 -I tools/cts/mali-deqp-tally.py --check-doc DOC SLICE...
-  python3 -I tools/cts/mali-deqp-tally.py --check-doc DOC --log LOGDIR
   python3 -I tools/cts/mali-deqp-tally.py --self-test
 
 --per-case (with --tally, text or --markdown) takes the cause of a non-Pass
@@ -26,7 +24,7 @@ errno. The "yakogl: a draw was refused:" line (first refusal of the whole
 process only) is ignored. A case's refusals.tsv text, if its slice has one,
 still comes first; a case without a line, and a slice or chunk without the
 file, keep the default cause. Without --per-case nothing reads those
-files, so --tally, --check-doc and --check-cover are unchanged.
+files, so --tally and --check-cover are unchanged.
 dEQP stdout buffering into a file can reorder lines: check the raw order.
 
 A slice is tools/cts/log/<YYYY-MM-DD>-t6-gles2-<session>-<sha8>/ with
@@ -49,7 +47,7 @@ A slice is tools/cts/log/<YYYY-MM-DD>-t6-gles2-<session>-<sha8>/ with
   shaders.tsv  case stage source   (optional; the runner writes it since
                2026-11-26: the GLSL of each refused case, newlines escaped.
                Only for a reader of the refusals: this tool never opens it,
-               so --tally, --check-cover and --check-doc ignore it)
+               so --tally and --check-cover ignore it)
   kmsg/<label>.txt   the redacted kernel lines of the chunk
 
 A session the runner ends on board-lost or a wedged process marks the rest
@@ -64,7 +62,7 @@ board=<MALI_BOARD> (tools/mali/panthor/board-profile.sh): nanopc-t6 (the
 default) or verdin-imx95. A slice without the key takes its board from the
 directory name's tag (-t6- or -imx95-). The key and the tag must agree
 (RULE board-name), an unknown board is RULE board-unknown, and slices of two
-boards in one --tally, --check-cover or --check-doc are refused with
+boards in one --tally or --check-cover are refused with
 RULE board-mix (exit 1): one tally is one board.
 
 A Verdin iMX95 slice (tools/cts/log/<date>-imx95-gles2-<session>-<sha8>/,
@@ -81,13 +79,6 @@ one of chunk-crash, chunk-hang, board-lost, not-run in an iMX95 slice:
   lost      the board did not return (board-lost) or the row was never
             started (not-run); the rows after a lost board are not-run
 No new reason is needed. Reruns= and replaces= work as for the T6.
-
-The doc's Verdin iMX95 part is a block of its own, with the markers
-<!-- mali-deqp-tally begin imx95 --> ... <!-- mali-deqp-tally end imx95 -->
-and the same content form as the T6 block. --check-doc DOC --log LOGDIR
-checks the T6 block as before and, when the doc has an iMX95 block, that one
-against the slices its own "Slices:" line names; --check-doc DOC SLICE...
-with iMX95 slices checks the iMX95 block (RULE doc-block when absent).
 
 A case may then appear in the rerunning slice and in an earlier slice, and
 only so: that earlier slice is one of the names in reruns and has the case as
@@ -113,8 +104,9 @@ replaces nothing; the chunks' `cases` counts must add up to the results (they
 map chunks to cases). A replaces naming a slice not given, or the slice
 itself, is RULE replace-target. The key combines with reruns= in one slice
 (replaced rows first, then the Lost rows of the reruns); a case in a chunk
-neither key reaches is still RULE cover-duplicate. The markdown block's
-commit list holds the commit of every slice given, replaced or not.
+neither key reaches is still RULE cover-duplicate. The --markdown output's
+commit list holds the commit of every slice given, replaced or not. It is
+printed for a reader; no document keeps a copy of it (#25294).
 
 The cause of a non-Pass case, in a slice with refusals.tsv: its own refusal
 when the file names the case ("refused, <vertex|fragment> shader: <why>"),
@@ -123,10 +115,6 @@ the file the tally can only guess: results.tsv lists the cases in mustpass
 order, chunk after chunk, so the chunks' `cases` counts split it, and a chunk
 whose exit line names a refusal gives that refusal as the cause of all its
 non-Pass cases.
-
---check-doc DOC --log LOGDIR checks the doc's block against the slices the
-block itself names (its "Slices:" line), read from LOGDIR: the form the gate
-runs on docs/es2-cts-failures.md and tools/cts/log/.
 
 Every rule failure prints "RULE <name>: ..." and the mode exits 1; a slice
 that cannot be read exits 2. --no-git skips the ancestor rule (fixtures);
@@ -650,67 +638,6 @@ def render_markdown(slices, per_case=False):
     return "\n".join(out) + "\n"
 
 
-def doc_block(text, begin=BEGIN, end=END):
-    a = text.find(begin)
-    b = text.find(end)
-    if a < 0 or b < a:
-        return None
-    return text[a:b + len(end)] + "\n"
-
-
-def block_slices(blk):
-    """The slice names of a block's "Slices:" line, or None without one."""
-    m = re.search(r"^Slices: (.+)$", blk, re.M)
-    if not m:
-        return None
-    names = re.findall(r"`([^`]*)`", m.group(1))
-    if not names or any(not re.fullmatch(r"[A-Za-z0-9._-]+", n) or
-                        n in (".", "..") for n in names):
-        return None
-    return names
-
-
-def check_doc(doc, slices, log=None):
-    try:
-        with open(doc, encoding="utf-8") as f:
-            text = f.read()
-    except OSError as e:
-        raise Fatal("%s: %s" % (doc, e.strerror))
-    errs = board_mix(slices)
-    if errs:
-        return errs
-    imx = log is None and is_imx95(slices)
-    begin, end = (BEGIN_IMX95, END_IMX95) if imx else (BEGIN, END)
-    blk = doc_block(text, begin, end)
-    if blk is None:
-        return ["RULE doc-block: %s has no %s ... %s block"
-                % (doc, begin, end)]
-    # With --log the T6 block is checked as before, and the doc's Verdin
-    # iMX95 block too when it has one.
-    parts = [(blk, begin, end)]
-    if log is not None:
-        blk2 = doc_block(text, BEGIN_IMX95, END_IMX95)
-        if blk2 is not None:
-            parts.append((blk2, BEGIN_IMX95, END_IMX95))
-    for blk, begin, end in parts:
-        if log is not None:
-            names = block_slices(blk)
-            if names is None:
-                return ["RULE doc-slices: %s: the block's \"Slices:\" line "
-                        "names no slice directory" % doc]
-            slices = [load_slice(os.path.join(log, n)) for n in names]
-            errs = board_mix(slices)
-            if errs:
-                return errs
-            if is_imx95(slices) != (begin == BEGIN_IMX95):
-                return ["RULE doc-slices: %s: the %s block names slices of "
-                        "the other board" % (doc, begin)]
-        if blk != render_markdown(slices):
-            return ["RULE doc-stale: %s: the mali-deqp-tally block differs "
-                    "from --markdown of the slices" % doc]
-    return []
-
-
 def report(errs):
     for e in errs:
         print(e, file=sys.stderr)
@@ -815,8 +742,6 @@ def self_test():
     chk("markdown: marked block", o.startswith(BEGIN) and o.endswith(END + "\n"))
     chk("markdown: matches the pinned fixture",
         o == open(os.path.join(FIXTURES, "tally.md"), encoding="utf-8").read())
-    chk("check-doc: current block", run("--check-doc",
-        os.path.join(FIXTURES, "doc-current.md"), *good)[0] == 0)
     must("duplicate case", "cover-duplicate", "--check-cover", "--no-git", mp,
          *good, b("dup"))
     must("missing case", "cover-missing", "--check-cover", "--no-git", mp,
@@ -838,21 +763,6 @@ def self_test():
          good[0], b("badstatus"))
     must("meta key missing", "meta-field", "--check-cover", "--no-git", mp,
          *good, b("nometa"))
-    must("stale doc block", "doc-stale", "--check-doc",
-         os.path.join(FIXTURES, "doc-stale.md"), *good)
-    must("doc without block", "doc-block", "--check-doc",
-         os.path.join(FIXTURES, "doc-noblock.md"), *good)
-    chk("check-doc --log: the block's own slices, read from the directory",
-        run("--check-doc", os.path.join(FIXTURES, "doc-current.md"),
-            "--log", g)[0] == 0)
-    must("check-doc --log: stale doc block", "doc-stale", "--check-doc",
-         os.path.join(FIXTURES, "doc-stale.md"), "--log", g)
-    must("check-doc --log: a block without a Slices line", "doc-slices",
-         "--check-doc", os.path.join(FIXTURES, "doc-noslices.md"), "--log", g)
-    rc, _o, e = run("--check-doc", os.path.join(FIXTURES, "doc-current.md"),
-                    "--log", bad)
-    chk("check-doc --log: a named slice the directory lacks exits 2",
-        rc == 2 and "meta.txt" in e)
     # reruns: a later slice replaces the Lost rows of the one it names
     rr = os.path.join(FIXTURES, "rerun", "2026-11-08-t6-gles2-S5-00000000")
     lostd = os.path.join(FIXTURES, "lost")
@@ -950,8 +860,6 @@ def self_test():
         is not None)
     rc, o, _e = run("--tally", "--per-case", "--markdown", "--no-git", pc)
     chk("per-case: --markdown takes it too", rc == 0 and "errno:-12" in o)
-    chk("per-case: --check-doc is unchanged", run("--check-doc",
-        os.path.join(FIXTURES, "doc-current.md"), *good)[0] == 0)
     # lines made from the back end's format string, "yakogl-mali-refusal:
     # {errno} {why}" (src/mali/backend.rs refusal_line): a refusal, the OSAL's
     # own "yakogl: " in front, a -EINVAL non-refusal named by its message, a
@@ -1036,38 +944,6 @@ def self_test():
              "--check-cover", "--no-git", mp,
              cp(good[0], "x4", [("chunks.tsv", "\t0\t0\tyes\tyes\t-",
                                  "\t-\t-\t-\t-\t-")]), good[1])
-        # --check-doc: a T6 block and an iMX95 block in one doc
-        log = os.path.join(t, "log")
-        os.makedirs(log)
-        for src in good + [ia, ib]:
-            shutil.copytree(src, os.path.join(log, os.path.basename(src)))
-        with open(os.path.join(FIXTURES, "doc-current.md"),
-                  encoding="utf-8") as f:
-            t6doc = f.read()
-        with open(os.path.join(im, "tally.md"), encoding="utf-8") as f:
-            imdoc = f.read()
-        both = os.path.join(t, "doc-both.md")
-        with open(both, "w", encoding="utf-8") as f:
-            f.write(t6doc + "\nVerdin iMX95\n\n" + imdoc)
-        stale = os.path.join(t, "doc-stale.md")
-        with open(stale, "w", encoding="utf-8") as f:
-            f.write(t6doc + "\nVerdin iMX95\n\n" +
-                    imdoc.replace("| Pass | 3 |", "| Pass | 4 |"))
-        chk("imx95 check-doc --log: both parts current",
-            run("--check-doc", both, "--log", log)[0] == 0)
-        chk("imx95 check-doc: the iMX95 part against its slices",
-            run("--check-doc", both, ia, ib)[0] == 0)
-        chk("check-doc: T6 slices still check the T6 part of a two-part doc",
-            run("--check-doc", both, *good)[0] == 0)
-        must("imx95 check-doc --log: a stale iMX95 part", "doc-stale",
-             "--check-doc", stale, "--log", log)
-        must("imx95 check-doc: a stale iMX95 part against its slices",
-             "doc-stale", "--check-doc", stale, ia, ib)
-        must("imx95 check-doc: a doc without the iMX95 part", "doc-block",
-             "--check-doc", os.path.join(FIXTURES, "doc-current.md"), ia, ib)
-        chk("check-doc --log: a doc without the iMX95 part is as before",
-            run("--check-doc", os.path.join(FIXTURES, "doc-current.md"),
-                "--log", log)[0] == 0)
     # ancestor rule, in a throwaway repository
     with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as t:
         def git(*a):
@@ -1122,7 +998,6 @@ def main(argv):
     markdown = False
     per_case = False
     main_ref = "origin/main"
-    log = None
     args = []
     mode = None
     i = 0
@@ -1140,13 +1015,7 @@ def main(argv):
                 print("--main-ref needs a ref", file=sys.stderr)
                 return 2
             main_ref = argv[i]
-        elif a == "--log":
-            i += 1
-            if i >= len(argv):
-                print("--log needs a directory", file=sys.stderr)
-                return 2
-            log = argv[i]
-        elif a in ("--check-cover", "--tally", "--check-doc", "--self-test"):
+        elif a in ("--check-cover", "--tally", "--self-test"):
             mode = a
         elif a.startswith("--"):
             print("unknown option " + a, file=sys.stderr)
@@ -1174,10 +1043,6 @@ def main(argv):
             sys.stdout.write(render_markdown(s, per_case) if markdown
                              else render_text(s, per_case))
             return 0
-        if mode == "--check-doc" and log is not None and len(args) == 1:
-            return report(check_doc(args[0], [], log))
-        if mode == "--check-doc" and log is None and len(args) >= 2:
-            return report(check_doc(args[0], [load_slice(p) for p in args[1:]]))
     except Fatal as e:
         print("mali-deqp-tally: %s" % e, file=sys.stderr)
         return 2

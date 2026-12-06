@@ -10,8 +10,7 @@
 # (Lost chunk-crash). The slices then go through --check-cover (passes; fails
 # with a case removed from results.tsv, with a chunk row cut short and with
 # kmsg/resets/ssh_after emptied), --tally (its counts against awk's over
-# results.tsv) and --check-doc (a hand-written fixture section passes, a wrong
-# count fails).
+# results.tsv) and --markdown (byte for byte a pinned fixture).
 #
 # chunks.tsv's ssh_after is yes|no on every chunk the runner ran, '-' on a row
 # it never ran (status lost), as the runner's header and the tally's agree.
@@ -186,20 +185,10 @@ chunk_sums() {
 }
 check "chunks.tsv: per slice, the chunks' cases add up to its results rows (the tally splits by it)" chunk_sums
 
-echo "mali-deqp-e2e-selftest: --check-doc"
+echo "mali-deqp-e2e-selftest: --markdown"
 sed "s/@SHA8@/${c1:0:8}/" "$FIX/doc.md.in" > "$tmp/doc-right.md"
-sed 's/^| Pass | 4 |$/| Pass | 5 |/' "$tmp/doc-right.md" > "$tmp/doc-wrong.md"
-sed 's/^| Lost | chunk-hang | 1 |$/| Lost | chunk-hang | 2 |/' "$tmp/doc-right.md" > "$tmp/doc-wrong-cause.md"
-check "the wrong-count fixtures differ from the right one" \
-  bash -c "! cmp -s '$tmp/doc-right.md' '$tmp/doc-wrong.md' && ! cmp -s '$tmp/doc-right.md' '$tmp/doc-wrong-cause.md'"
-check "--check-doc passes on the hand-written section for these counts" \
-  tally --check-doc "$tmp/doc-right.md" "${SL[@]}"
-check "--check-doc fails on a wrong status count (RULE doc-stale)" \
-  rule_fail doc-stale tally --check-doc "$tmp/doc-wrong.md" "${SL[@]}"
-check "--check-doc fails on a wrong cause count (RULE doc-stale)" \
-  rule_fail doc-stale tally --check-doc "$tmp/doc-wrong-cause.md" "${SL[@]}"
 tally --tally --markdown "${SL[@]}" > "$tmp/md.out"
-check "the hand-written section is byte for byte the tally's own --markdown" \
+check "--markdown is byte for byte the pinned fixture for these counts" \
   bash -c "sed -n '/mali-deqp-tally begin/,/mali-deqp-tally end/p' '$tmp/doc-right.md' | cmp - '$tmp/md.out'"
 
 total=$((passed + failed))
