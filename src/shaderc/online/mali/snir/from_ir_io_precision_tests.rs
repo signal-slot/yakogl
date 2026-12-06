@@ -125,32 +125,134 @@ fn refusal(src: &str) -> &'static str {
     }
 }
 
-/// `pow` of a mediump attribute is a 16-bit call in Mesa's print (an
-/// `f2fmp` of the argument, pair `gm2_pow2_4`), which the precision table
-/// records at 32 bits: the classifier keeps it out.
-#[test]
-fn pow_of_a_mediump_attribute_is_refused() {
-    let vs = "attribute vec4 p; attribute mediump float w; uniform vec3 c; varying vec3 vd;
-              void main() { vd = c * pow(w, 2.0); gl_Position = p; }";
-    assert!(refusal(vs).starts_with("a pow, asin or acos call"));
+/// A vertex shader's translation (drawn with a mediump `gl_FragColor =
+/// vec4(1.0)`) against Mesa's print.
+fn check_vs(src: &str, mesa: &str) {
+    let fs = "precision mediump float; void main() { gl_FragColor = vec4(1.0); }";
+    match nir_texts(SHC_STAGE_VERTEX, src, Some(fs)) {
+        Ok((_, ours)) => assert_eq!(normalise(&ours), normalise(mesa), "{ours}"),
+        Err(e) => panic!("{src}: refused: {e:?}"),
+    }
 }
 
-/// A compare or `bool()` of a mediump attribute is 16-bit in Mesa's print
-/// (lower_precision lowers bool expressions: `f2fmp` of the operand, pair
-/// `deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs`). As a declaration's
-/// initializer the front end records the bool Medium (a 16-bit compare,
-/// not built);
-/// as a constructor's argument it records High, which the classifier's
-/// own guard keeps out.
+/// `pow` of a mediump attribute is a lowered call in Mesa (`handle_call`,
+/// lower_precision.cpp:527-541; pair `gm2_pow2_4`): `fpow` at 16 bits of
+/// `f2fmp`s, where the front end's table records the one 32-bit `fpow`
+/// the old walk builds; the translation reads Mesa's own classes
+/// (`Module::mesa_prec`, from_ir/precision.rs `mesa_classes`).
 #[test]
-fn a_compare_of_a_mediump_attribute_is_refused() {
-    let vs = "precision mediump float; attribute highp vec4 p; attribute vec2 a; varying highp vec4 v;
-              void main() { bvec2 b = bvec2(a); gl_Position = p; v = vec4(b, b); }";
-    assert_eq!(refusal(vs), "a compare or bool() of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
-    let vs =
+fn pow_of_a_mediump_attribute_is_a_lowered_call() {
+    check_vs(
+        "attribute vec4 p; attribute mediump float w; uniform vec3 c; varying vec3 vd;
+         void main() { vd = c * pow(w, 2.0); gl_Position = p; }",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x40000000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &vd (shader_out highp vec3)
+    32     %3 = deref_var &c (uniform highp vec3)
+    32x3   %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &w (shader_in mediump float)
+    32     %6 = @load_deref (%5) (access=none)
+    16     %7 = f2fmp %6
+    32     %8 = deref_var &const_temp (function_temp float)
+    32     %9 = @load_deref (%8) (access=none)
+    16    %10 = f2fmp %9
+    16    %11 = fpow %7, %10
+    32    %12 = f2f32 %11
+    32x3  %13 = fmul %4, %12.xxx
+                @store_deref (%2, %13) (wrmask=xyz, access=none)
+    32    %14 = deref_var &gl_Position (shader_out highp vec4)
+    32    %15 = deref_var &p (shader_in highp vec4)
+    32x4  %16 = @load_deref (%15) (access=none)
+                @store_deref (%14, %16) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// A `bool()` of a mediump attribute is lowered (lower_precision.cpp
+/// :156-169, :804-806): `fneu` of `f2fmp` of it and a 16-bit zero, as a
+/// declaration's initializer and as a constructor's argument (pair
+/// `deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs`), where the expression
+/// table classes the constructor's argument alone (lower.rs
+/// `join_read_to_f2b`).
+#[test]
+fn bool_of_a_mediump_attribute_is_lowered() {
+    check_vs(
+        "precision mediump float; attribute highp vec4 p; attribute vec2 a; varying highp vec4 v;
+         void main() { bvec2 b = bvec2(a); gl_Position = p; v = vec4(b, b); }",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &b (function_temp bvec2)
+    32     %1 = deref_var &a (shader_in mediump vec2)
+    32x2   %2 = @load_deref (%1) (access=none)
+    16x2   %3 = f2fmp %2
+    16x2   %4 = load_const (0x0000, 0x0000) = (0.000000, 0.000000)
+    1x2    %5 = fneu %3, %4 (0.000000, 0.000000)
+                @store_deref (%0, %5) (wrmask=xy, access=none)
+    32     %6 = deref_var &gl_Position (shader_out highp vec4)
+    32     %7 = deref_var &p (shader_in highp vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32    %10 = deref_var &b (function_temp bvec2)
+    1x2   %11 = @load_deref (%10) (access=none)
+    32x2  %12 = b2f32 %11
+    32x4  %13 = mov %12.xyxx
+                @store_deref (%9, %13) (wrmask=xy, access=none)
+    32    %14 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32    %15 = deref_var &b (function_temp bvec2)
+    1x2   %16 = @load_deref (%15) (access=none)
+    32x2  %17 = b2f32 %16
+    32x4  %18 = mov %17.xxxy
+                @store_deref (%14, %18) (wrmask=zw, access=none)
+    32    %19 = deref_var &v (shader_out highp vec4)
+    32    %20 = deref_var &vec_ctor#0 (function_temp highp vec4)
+    32x4  %21 = @load_deref (%20) (access=none)
+                @store_deref (%19, %21) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+    check_vs(
         "precision mediump float; attribute highp vec4 p; attribute vec2 a; attribute highp vec2 h; varying vec4 v;
-              void main() { bvec2 b = bvec2(h); bvec4 o = bvec4(a, b); gl_Position = p; v = vec4(o); }";
-    assert!(refusal(vs).starts_with("a compare or bool() of a mediump or lowp input"));
+         void main() { bvec2 b = bvec2(h); bvec4 o = bvec4(a, b); gl_Position = p; v = vec4(o); }",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &vec_ctor#0 (function_temp highp bvec4)
+    32     %1 = deref_var &a (shader_in mediump vec2)
+    32x2   %2 = @load_deref (%1) (access=none)
+    16x2   %3 = f2fmp %2
+    16x2   %4 = load_const (0x0000, 0x0000) = (0.000000, 0.000000)
+    1x2    %5 = fneu %3, %4 (0.000000, 0.000000)
+    1x4    %6 = mov %5.xyxx
+                @store_deref (%0, %6) (wrmask=xy, access=none)
+    32     %7 = deref_var &vec_ctor#0 (function_temp highp bvec4)
+    32     %8 = deref_var &h (shader_in highp vec2)
+    32x2   %9 = @load_deref (%8) (access=none)
+    32x2  %10 = load_const (0x00000000, 0x00000000) = (0.000000, 0.000000)
+    1x2   %11 = fneu %9, %10 (0.000000, 0.000000)
+    1x4   %12 = mov %11.xxxy
+                @store_deref (%7, %12) (wrmask=zw, access=none)
+    32    %13 = deref_var &gl_Position (shader_out highp vec4)
+    32    %14 = deref_var &p (shader_in highp vec4)
+    32x4  %15 = @load_deref (%14) (access=none)
+                @store_deref (%13, %15) (wrmask=xyzw, access=none)
+    32    %16 = deref_var &v (shader_out mediump vec4)
+    32    %17 = deref_var &vec_ctor#0 (function_temp highp bvec4)
+    1x4   %18 = @load_deref (%17) (access=none)
+    32x4  %19 = b2f32 %18
+                @store_deref (%16, %19) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
 }
 
 /// The left side of a comma makes no GLSL IR (pair `vsattr_comma`).
