@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# Link refusals the slicer does not record (no word 'refused'): case, status, row, the console line verbatim
+dEQP-GLES2.functional.shaders.random.conditionals.fragment.2	Fail	T6S3R17	glLinkProgram(2): online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('k')
+dEQP-GLES2.functional.shaders.random.conditionals.fragment.37	Fail	T6S3R17	glLinkProgram(2): online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('c')
+dEQP-GLES2.functional.shaders.random.conditionals.fragment.75	Fail	T6S3R17	glLinkProgram(2): online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('a')

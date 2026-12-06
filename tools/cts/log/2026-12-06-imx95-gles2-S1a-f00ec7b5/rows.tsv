@@ -1,0 +1,13 @@
+row	label	cases	status	seconds	lifetime_s	bbm	exit_line
+1	T6S1R01	224	done	13	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 12520 ms
+2	T6S1R02	264	done	14	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 13841 ms
+3	T6S1R03	349	done	24	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 24371 ms
+4	T6S1R04	101	done	7	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 6558 ms
+5	T6S1R05	392	done	8	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 7540 ms
+6	T6S1R06	319	done	23	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 23200 ms
+7	T6S1R07	89	done	3	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 2846 ms
+8	T6S1R08	1	done	0	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 363 ms
+9	T6S1R09	361	done	13	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 13063 ms
+10	T6S1R10	396	done	8	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 7808 ms
+11	T6S1R11	40	done	3	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 3098 ms
+12	T6S1R12	248	done	42	600	not-read	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 42472 ms

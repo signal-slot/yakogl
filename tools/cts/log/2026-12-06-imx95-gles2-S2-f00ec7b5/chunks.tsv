@@ -1,0 +1,15 @@
+row	label	cases	status	seconds	kmsg	resets	ssh_after	boot_same	exit_line
+25	T6S2R01	400	done	29	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 29057 ms first_refused=-
+26	T6S2R02	239	done	17	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 16783 ms first_refused=-
+27	T6S2R03	196	done	22	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 21699 ms first_refused=-
+28	T6S2R04	400	done	48	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 48124 ms first_refused=-
+29	T6S2R05	400	done	47	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 47006 ms first_refused=-
+30	T6S2R06	288	done	66	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 66374 ms first_refused=online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader:
+31	T6S2R07	372	done	21	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 21267 ms first_refused=online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader:
+32	T6S2R08	372	done	23	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 23124 ms first_refused=online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowere
+33	T6S2R09	398	done	23	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 22758 ms first_refused=online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +,
+34	T6S2R10	374	done	21	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 21405 ms first_refused=online shaderc: the code generator refused this vertex shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +,
+35	T6S2R11	400	done	23	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 22526 ms first_refused=online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowere
+36	T6S2R12	336	done	19	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 19114 ms first_refused=online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader:
+37	T6S2R13	361	done	21	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 20552 ms first_refused=online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader:
+38	T6S2R14	336	done	20	-	-	-	-	verdin_imx95: board: run over: PSCI SYSTEM_RESET at 19527 ms first_refused=online shaderc: the code generator refused this fragment shader: Mali(Valhall: a gl_FragColor lane other than the varying's own lane or a constant is not lowere
