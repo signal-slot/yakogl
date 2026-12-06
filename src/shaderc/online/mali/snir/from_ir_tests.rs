@@ -26,7 +26,7 @@ use std::string::{String, ToString};
 use std::vec::Vec;
 
 use super::from_ir;
-use super::scope::{self, Link};
+use super::scope;
 use super::PassError;
 use crate::shaderc::online::codegen;
 use crate::shaderc::online::ir::Origin;
@@ -53,18 +53,13 @@ pub(super) fn fp16_names(stage: u32, src: &str) -> Vec<String> {
 /// The translation of one stage, printed as `nir_print_shader` prints it
 /// (the defs numbered first), or its refusal. `partner` is the source of
 /// the program's other stage.
-pub(super) fn nir_text(stage: u32, src: &str, partner: Option<&str>, link: &Link) -> Result<String, PassError> {
-    nir_texts(stage, src, partner, link).map(|t| t.1)
+pub(super) fn nir_text(stage: u32, src: &str, partner: Option<&str>) -> Result<String, PassError> {
+    nir_texts(stage, src, partner).map(|t| t.1)
 }
 
 /// [`nir_text`] with the IO `decl_var` lines before it
 /// (link_varyings_tests.rs `io_decls`).
-pub(super) fn nir_texts(
-    stage: u32,
-    src: &str,
-    partner: Option<&str>,
-    link: &Link,
-) -> Result<(String, String), PassError> {
+pub(super) fn nir_texts(stage: u32, src: &str, partner: Option<&str>) -> Result<(String, String), PassError> {
     let fp16 = fp16_names(stage, src);
     let _k = store::test_keep();
     store::with_scratch(|s| {
@@ -73,7 +68,7 @@ pub(super) fn nir_texts(
         let p =
             partner.map(|p| codegen::lower_source_nir(other, p.as_bytes(), &[], s).expect("the front end takes it"));
         let fp16 = |n: &str| fp16.iter().any(|x| x == n);
-        let mut sh = from_ir::shader_of(&l.module, p.as_ref().map(|p| &p.module), link, &fp16, s)?;
+        let mut sh = from_ir::shader_of(&l.module, p.as_ref().map(|p| &p.module), &fp16, s)?;
         Ok((super::link_varyings_tests::io_decls(&sh), super::parse::printed(&mut sh)))
     })
     .expect("the scratch arena is free")
@@ -2349,7 +2344,7 @@ impl main {
 #[test]
 fn the_translation_is_mesa_s_nir_before_lower_vars_to_ssa() {
     for c in CASES {
-        let ours = match nir_text(c.stage, c.src, Some(&hand_partner(c.stage, c.src)), &Link::default()) {
+        let ours = match nir_text(c.stage, c.src, Some(&hand_partner(c.stage, c.src))) {
             Ok(t) => t,
             Err(e) => panic!("{}: refused: {e:?}", c.src),
         };
@@ -2363,7 +2358,7 @@ fn the_translation_is_mesa_s_nir_before_lower_vars_to_ssa() {
 fn the_translation_declares_the_locals_as_mesa_does() {
     let src = CASES[10].src;
     assert!(src.contains("vec4 r = t;"));
-    let ours = nir_text(SHC_STAGE_VERTEX, src, None, &Link::default()).expect("translated");
+    let ours = nir_text(SHC_STAGE_VERTEX, src, None).expect("translated");
     for want in
         ["    decl_var  INTERP_MODE_NONE none highp vec4 r\n", "    decl_var  INTERP_MODE_NONE none highp vec4 t\n"]
     {
@@ -2521,29 +2516,19 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         ),
     ];
     for (stage, src, want) in cases {
-        match nir_text(*stage, src, None, &Link::default()) {
+        match nir_text(*stage, src, None) {
             Err(PassError::Refused { shape: what, .. }) => {
                 assert!(what.contains(want), "{src}: refused for {what:?}, not {want:?}")
             }
             other => panic!("{src}: {other:?}, not a refusal for {want:?}"),
         }
     }
-    /* the link facts */
-    let src = "attribute vec4 a; void main() { gl_Position = a; }";
-    for (link, want) in [
-        (Link { moved: 1, vs_constants: false }, "moves an expression"),
-        (Link { moved: 0, vs_constants: true }, "vertex constant"),
-    ] {
-        match nir_text(SHC_STAGE_VERTEX, src, None, &link) {
-            Err(PassError::Refused { shape: what, .. }) => assert!(what.contains(want), "{what}"),
-            other => panic!("{other:?}"),
-        }
-    }
     /* a module without the origin table: the product's front end */
+    let src = "attribute vec4 a; void main() { gl_Position = a; }";
     let _k = store::test_keep();
     let refused = store::with_scratch(|s| {
         let l = codegen::lower_source(SHC_STAGE_VERTEX, src.as_bytes(), &[], s).expect("the front end takes it");
-        match from_ir::shader_of(&l.module, None, &Link::default(), &|_: &str| false, s) {
+        match from_ir::shader_of(&l.module, None, &|_: &str| false, s) {
             Err(PassError::Refused { shape: what, .. }) => what,
             Ok(_) => "translated",
             Err(PassError::Mali(_)) => "the translation's own error",
@@ -2554,15 +2539,11 @@ fn shapes_outside_the_rules_are_refused_by_name() {
 }
 
 /// The committed reference pairs through the classifier (section 1 of the
-/// note), with the link facts the old path takes, and every stage in the
-/// class through the translation: the counts are printed, none is pinned
-/// (a pinned count is a line every branch edits). A stage in the class
-/// translates or is refused by name; the compiler's own error is a defect.
-///
-/// The link facts come from the old path (its fragment record's moved
-/// expressions, its `fs_constants`), so a pair the old path refuses has
-/// none: its stages are classified without them and counted apart, as an
-/// upper bound.
+/// note), and every stage in the class through the translation: the
+/// counts are printed, none is pinned (a pinned count is a line every
+/// branch edits). A stage in the class translates or is refused by name;
+/// the compiler's own error is a defect. The link of the two stages is no
+/// condition of the class (scope.rs): the pipeline makes it.
 #[test]
 fn the_classifier_counts_the_committed_pairs() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
@@ -2582,22 +2563,17 @@ fn the_classifier_counts_the_committed_pairs() {
         Some(e) => e.1 += 1,
         None => out.push((what, 1)),
     };
-    /* [link facts known, unknown]: stages in the class, pairs with both,
-     * stages translated */
-    let (mut pairs, mut unknown) = (0, 0);
+    /* stages in the class, pairs with both, stages translated */
+    let mut pairs = 0;
     /* risk R2 of the note (section 9): the values of the in-class stages
      * whose origin is not Plain, by kind (Sub, Div, Div by a literal,
      * MatVec, IncDec, Builtin), and of how many values */
     let (mut origins, mut values) = ([0u32; 6], 0u32);
-    let (mut vs_in, mut fs_in, mut both, mut vs_ok, mut fs_ok) = ([0; 2], [0; 2], [0; 2], [0; 2], [0; 2]);
+    let (mut vs_in, mut fs_in, mut both, mut vs_ok, mut fs_ok) = (0u32, 0u32, 0u32, 0u32, 0u32);
     for n in &names {
         let vs = std::fs::read_to_string(format!("{dir}/{n}.vert")).expect("the vertex shader");
         let fs = std::fs::read_to_string(format!("{dir}/{n}.frag")).expect("the fragment shader");
         pairs += 1;
-        let facts = link_facts(&vs, &fs);
-        let u = facts.is_none() as usize;
-        unknown += u;
-        let link = facts.unwrap_or_default();
         let mut ins = [false; 2];
         for (k, (stage, src)) in [(SHC_STAGE_VERTEX, &vs), (SHC_STAGE_FRAGMENT, &fs)].into_iter().enumerate() {
             let fp16 = fp16_names(stage, src);
@@ -2606,7 +2582,7 @@ fn the_classifier_counts_the_committed_pairs() {
                 let Ok(l) = codegen::lower_source_nir(stage, src.as_bytes(), &[], s) else {
                     return Err("the front end refuses");
                 };
-                scope::owns(&l.module, &link, &|x: &str| fp16.iter().any(|y| y == x)).map_err(|e| match e {
+                scope::owns(&l.module, &|x: &str| fp16.iter().any(|y| y == x)).map_err(|e| match e {
                     PassError::Refused { shape: w, .. } => w,
                     PassError::Mali(_) => "the classifier's own error",
                 })?;
@@ -2636,19 +2612,18 @@ fn the_classifier_counts_the_committed_pairs() {
                     }
                     values += n;
                 }
-                Err(w) if u == 0 => count(w),
-                Err(_) => {}
+                Err(w) => count(w),
             }
         }
-        vs_in[u] += ins[0] as u32;
-        fs_in[u] += ins[1] as u32;
-        both[u] += (ins[0] && ins[1]) as u32;
+        vs_in += ins[0] as u32;
+        fs_in += ins[1] as u32;
+        both += (ins[0] && ins[1]) as u32;
         for (k, (stage, src)) in [(SHC_STAGE_VERTEX, &vs), (SHC_STAGE_FRAGMENT, &fs)].into_iter().enumerate() {
             if !ins[k] {
                 continue;
             }
             let other = if k == 0 { &fs } else { &vs };
-            let texts = nir_texts(stage, src, Some(other), &link);
+            let texts = nir_texts(stage, src, Some(other));
             if let Some(dir) = &dump {
                 let (io, ours) = match &texts {
                     Ok((io, t)) => (io.clone(), t.clone()),
@@ -2666,31 +2641,21 @@ fn the_classifier_counts_the_committed_pairs() {
             match text {
                 Ok(_) => {
                     if k == 0 {
-                        vs_ok[u] += 1
+                        vs_ok += 1
                     } else {
-                        fs_ok[u] += 1
+                        fs_ok += 1
                     }
                 }
-                Err(PassError::Refused { shape: w, .. }) if u == 0 => count(w),
-                Err(PassError::Refused { .. }) => {}
+                Err(PassError::Refused { shape: w, .. }) => count(w),
                 Err(PassError::Mali(e)) => panic!("{n}: the translation's own error {e:?}"),
             }
         }
     }
     out.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
-    std::println!("committed pairs: {pairs}, of which {unknown} the old path refuses (no link facts)");
-    for (u, which) in
-        [(0, "pairs with link facts"), (1, "pairs without link facts, classified as if the link moved nothing")]
-    {
-        std::println!(
-            "{which}: in class vertex {}, fragment {}, both stages {}; translated vertex {}, fragment {}",
-            vs_in[u],
-            fs_in[u],
-            both[u],
-            vs_ok[u],
-            fs_ok[u]
-        );
-    }
+    std::println!(
+        "committed pairs: {pairs}; in class vertex {vs_in}, fragment {fs_in}, both stages {both}; translated vertex \
+         {vs_ok}, fragment {fs_ok}"
+    );
     std::println!(
         "origin table of the in-class stages: {} of {values} values not Plain: Sub {}, Div {} (by a literal {}), \
          MatVec {}, IncDec {}, Builtin {}",
@@ -2702,26 +2667,9 @@ fn the_classifier_counts_the_committed_pairs() {
         origins[4],
         origins[5]
     );
-    std::println!("refusals of the pairs with link facts (classifier, then translation), by name:");
+    std::println!("refusals (classifier, then translation), by name:");
     for (what, k) in &out {
         std::println!("{k:6}  {what}");
     }
-    assert!(vs_in[0] > 0 && fs_in[0] > 0, "the class is not empty");
-}
-
-/// The link facts of a pair as the old path finds them: the fragment
-/// shader's moved expressions (its record) and whether the vertex shader
-/// gives it constant lanes (mod.rs `fs_constants`). None when the old path
-/// refuses either.
-pub(super) fn link_facts(vs: &str, fs: &str) -> Option<Link> {
-    let _k = store::test_keep();
-    store::with_scratch(|s| {
-        let consts = super::super::fs_constants(vs.as_bytes(), fs.as_bytes(), s).ok()?;
-        let (sh, _) =
-            codegen::compile_linked_blocks(SHC_STAGE_FRAGMENT, fs.as_bytes(), 0, &[], s, store::keep()).ok()?;
-        let moved = super::super::MaliShader::of(&sh)?.moved.len();
-        crate::shaderc::online::backend::release(&sh);
-        Some(Link { moved, vs_constants: consts.is_some() })
-    })
-    .expect("the scratch arena is free")
+    assert!(vs_in > 0 && fs_in > 0, "the class is not empty");
 }

@@ -1384,7 +1384,7 @@ fn the_flag_is_not_guessed() {
 /// One stage of a pair through the translation, as the product would take
 /// it: our front end's module (`codegen::lower_source_nir`), translated
 /// ([`from_ir::shader_of`], with the pair's other stage for the varyings'
-/// places and the old path's link facts, from_ir_tests.rs `link_facts`),
+/// places),
 /// then the first round of `gl_nir_opts` up to the `ssa` point
 /// (gl_nir_linker.c:55-66: `nir_lower_vars_to_ssa`, then
 /// `nir_remove_dead_variables` of the function and shader temporaries, as
@@ -1395,7 +1395,6 @@ fn translated_at_ssa<'r, 'a>(
     stage: u32,
     src: &str,
     other: &str,
-    link: &super::scope::Link,
     fp16: &[String],
 ) -> Result<super::Shader<'r, 'a>, String> {
     let me = codegen::lower_source_nir(stage, src.as_bytes(), &[], arena)
@@ -1403,8 +1402,7 @@ fn translated_at_ssa<'r, 'a>(
     let other_stage = if stage == SHC_STAGE_VERTEX { SHC_STAGE_FRAGMENT } else { SHC_STAGE_VERTEX };
     let p = codegen::lower_source_nir(other_stage, other.as_bytes(), &[], arena).ok();
     let fp16 = |n: &str| fp16.iter().any(|x| x == n);
-    let mut sh =
-        super::from_ir::shader_of(&me.module, p.as_ref().map(|p| &p.module), link, &fp16, arena).map_err(refusal)?;
+    let mut sh = super::from_ir::shader_of(&me.module, p.as_ref().map(|p| &p.module), &fp16, arena).map_err(refusal)?;
     super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh).map_err(refusal)?;
     super::remove_dead_variables::remove_dead_variables(&mut sh, super::mode::FUNCTION_TEMP | super::mode::SHADER_TEMP)
         .map_err(refusal)?;
@@ -1523,7 +1521,7 @@ fn declarations_differ(sh: &mut super::Shader, raw: &str) -> Result<bool, (Strin
 /// `scope::owns` the stage breaks, not only the first, grouped. The
 /// conditions are `scope::owns`'s, read again here (test side) so that a
 /// stage counts under each class it waits for.
-const BLOCKER_CLASSES: [&str; 12] = [
+const BLOCKER_CLASSES: [&str; 11] = [
     "M3 precision",
     "M4 control flow",
     "M2 int and bool",
@@ -1533,12 +1531,11 @@ const BLOCKER_CLASSES: [&str; 12] = [
     "derivatives",
     "system values",
     "invariance",
-    "link motion (nir_opt_varyings)",
     "function calls",
     "no precision tables",
 ];
 
-fn blocker_classes(m: &ir::Module<'_>, link: &super::scope::Link, fp16: &[String]) -> String {
+fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     use ir::{AluOp::*, IoKind, IoSlot, Node, Op, Prec, ValueId, ValueKind};
     let mut on = [false; BLOCKER_CLASSES.len()];
     let nodes = m.nodes_of(m.body);
@@ -1550,7 +1547,7 @@ fn blocker_classes(m: &ir::Module<'_>, link: &super::scope::Link, fp16: &[String
         }
     }
     if !m.has_prec() {
-        on[11] = true;
+        on[10] = true;
     }
     for (i, op) in m.instrs.iter().enumerate() {
         match *op {
@@ -1618,7 +1615,7 @@ fn blocker_classes(m: &ir::Module<'_>, link: &super::scope::Link, fp16: &[String
         on[7] = true;
     }
     if m.inlined_calls {
-        on[10] = true;
+        on[9] = true;
     }
     if m.inputs
         .iter()
@@ -1629,9 +1626,6 @@ fn blocker_classes(m: &ir::Module<'_>, link: &super::scope::Link, fp16: &[String
     }
     if m.outputs.iter().any(|o| o.is_invariant()) {
         on[8] = true;
-    }
-    if link.moved != 0 || link.vs_constants {
-        on[9] = true;
     }
     BLOCKER_CLASSES.iter().zip(on).filter(|x| x.1).map(|x| *x.0).collect::<Vec<_>>().join(" + ")
 }
@@ -1656,7 +1650,6 @@ struct PairInputs<'p> {
     vs: &'p str,
     fs: &'p str,
     json: &'p str,
-    link: super::scope::Link,
     fp16: [Vec<String>; 2],
     places: Result<Vec<Place>, String>,
     /// Mesa's `ssa` prints of both stages at the temporary places
@@ -1682,8 +1675,8 @@ fn end_to_end(
 ) -> Result<Result<Option<super::select_tests::Program>, Option<super::select_tests::FsProgram>>, Verdict> {
     let arena = Arena::new(buf);
     let (vi, fi) = (0, 1);
-    let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.link, &p.fp16[vi]);
-    let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.link, &p.fp16[fi]);
+    let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.fp16[vi]);
+    let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.fp16[fi]);
     let vs_prec = vsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_OUT));
     let fs_prec: Option<Vec<(u8, u8)>> =
         fsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_IN).iter().map(|x| (x.0, x.2)).collect());
@@ -1789,7 +1782,7 @@ fn stage_checkpoints(
         Verdict::Refused("the reference: no ssa print".into())
     } else {
         let arena = Arena::new(buf);
-        match translated_at_ssa(&arena, stage, src, other, &p.link, fp16) {
+        match translated_at_ssa(&arena, stage, src, other, fp16) {
             Err(r) => Verdict::Refused(r),
             Ok(mut sh) => {
                 let got = normalise(&parse::printed(&mut sh));
@@ -1926,19 +1919,15 @@ fn the_translation_on_mesa_texts() {
     /* per stage: ssa, NIR at selection, words; the vertex shader's
      * last two again for the runs with Mesa's fragment print */
     let mut tallies: [[Tally; 5]; 2] = Default::default();
-    let mut no_link_facts = 0u32;
     let mut dead_uniforms = [0u32; 2];
     let mut blockers: [Vec<(String, u32, String)>; 2] = Default::default();
     for n in &names {
         let read = |ext: &str| std::fs::read_to_string(format!("{src}/{n}.{ext}")).unwrap_or_default();
         let (vs, fs, json) = (read("vert"), read("frag"), read("expect.json"));
-        let facts = super::from_ir_tests::link_facts(&vs, &fs);
-        no_link_facts += facts.is_none() as u32;
         let p = PairInputs {
             vs: &vs,
             fs: &fs,
             json: &json,
-            link: facts.unwrap_or_default(),
             fp16: [
                 super::from_ir_tests::fp16_names(SHC_STAGE_VERTEX, &vs),
                 super::from_ir_tests::fp16_names(SHC_STAGE_FRAGMENT, &fs),
@@ -1958,7 +1947,7 @@ fn the_translation_on_mesa_texts() {
                 let arena = Arena::new(&mut buf);
                 let src = if k == 0 { &vs } else { &fs };
                 match codegen::lower_source_nir(stage, src.as_bytes(), &[], &arena) {
-                    Ok(l) => blocker_classes(&l.module, &p.link, &p.fp16[k]),
+                    Ok(l) => blocker_classes(&l.module, &p.fp16[k]),
                     Err(_) => "the front end refuses".to_string(),
                 }
             };
@@ -1996,7 +1985,7 @@ fn the_translation_on_mesa_texts() {
             }
         }
     }
-    std::println!("pairs: {}, of which {no_link_facts} without the old path's link facts", names.len());
+    std::println!("pairs: {}", names.len());
     for (k, stage) in ["vertex", "fragment"].into_iter().enumerate() {
         tallies[k][0].print(&format!("{stage} translation at the ssa point"));
         std::println!(
