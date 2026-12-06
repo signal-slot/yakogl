@@ -27,12 +27,20 @@
 //! them: three runs, each in an arena of its own over the same part of the
 //! scratch, which only the words and the records leave.
 //!
+//! A look-up reads descriptor `texture_index` of its stage's texture and
+//! sampler tables, Mesa's index of the sampler uniform in the stage
+//! (`gl_nir_link_uniforms`, [`super::lower_samplers::opaque_indices`]). The record
+//! maps each index to the sampler binding the GL core binds a unit to, in
+//! the form the old path publishes ([`Samplers`]).
+//!
 //! What the record needs and this path does not give yet is refused here by
-//! name, never guessed: a look-up (the sampler units of Mesa's sampler
-//! indices are not mapped to the program's bindings yet), a flat varying,
-//! a uniform block read from memory, a varying layout of a size that is not
-//! whole words.
+//! name, never guessed: a look-up whose level a sampler-state variant
+//! remaps, a vertex shader's cube look-up read as six layers, a descriptor
+//! index no look-up reads below one that is read, a flat varying, a uniform
+//! block read from memory, a varying layout of a size that is not whole
+//! words.
 
+use super::super::nir_fs::MAX_LOOK_UPS;
 use super::super::{
     fau, finish_passes_nir, no_psiz_copy, prog, select as old_select, MaliError, MaliShader, Marks, Secondary, Section,
     StageCode, VaryingSlot, MAX_CODE_WORDS,
@@ -40,12 +48,13 @@ use super::super::{
 use super::io_link::{VaryingLink, VARYING_SLOT_VAR0};
 use super::io_vs::{self, VaryingSection};
 use super::link_varyings::{Place, Placement};
+use super::lower_samplers::Bindings;
 use super::pipeline::{self, FragmentOptions, Options, Variant};
 use super::select::{self, FsRecord, VsRecord};
 use super::{mode, PassError, Shader, VarId};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::{codegen, ir, reflect, sema};
-use crate::shaderc::{ShcAttribMap, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
+use crate::shaderc::{ShcAttribMap, SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX, SHC_UNIFORM_NO_BLOCK};
 
 type R<T> = Result<T, PassError>;
 
@@ -162,6 +171,103 @@ struct Run {
     /// The generic slots of the vertex varying layout, which the fragment
     /// shader's run finds (none in a vertex variant's run).
     generic: Generic,
+    /// The stage's sampler bindings by descriptor index.
+    samplers: Samplers,
+}
+
+/// The sampler bindings of a stage by descriptor index, the form the old
+/// path publishes and the draw reads (`MaliShader::samplers`,
+/// `cube_samplers`; src/mali/backend.rs `stage_textures`): index i of the
+/// stage's texture and sampler tables holds the texture of sampler binding
+/// `binding[i]`, which the GL core binds to the unit of that sampler
+/// uniform (the front end's reflection numbers the samplers in declaration
+/// order, an array's element k at its binding + k: reflect.rs
+/// `sampler_row`).
+///
+/// Mesa's index i is the `texture_index` gl_nir_lower_samplers gave the
+/// look-up: the sampler uniform's `opaque[stage].index` plus the element
+/// (lower_samplers.rs). The state tracker binds the texture of unit
+/// `SamplerUnits[i]` at index i of the stage (st_atom_texture.c:114-155,
+/// st_atom_sampler.c:243), and glUniform1i on the uniform sets
+/// `SamplerUnits[opaque[stage].index + element]` (uniform_query.cpp:
+/// 1557-1588): so index i reads the unit of that uniform's element, which
+/// is binding `binding[i]` here.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Samplers {
+    binding: [u8; MAX_LOOK_UPS],
+    n: usize,
+    /// Bit i: the look-ups at index i read a cube map.
+    cube: u64,
+}
+
+impl Samplers {
+    const NONE: Samplers = Samplers { binding: [0; MAX_LOOK_UPS], n: 0, cube: 0 };
+
+    /// The bindings of the descriptor indices `textures` (bit i: a look-up
+    /// reads index i), of which `cube` are read as cube maps, in stage
+    /// `sh` whose sampler uniforms the link indexed as `b`; `m` is the
+    /// stage's front-end module, which `sh` was translated from.
+    fn of(sh: &Shader, b: &Bindings, m: &ir::Module<'_>, textures: u64, cube: u64) -> R<Samplers> {
+        let mut out = Samplers { cube, ..Samplers::NONE };
+        out.n = (u64::BITS - textures.leading_zeros()) as usize;
+        if out.n > MAX_LOOK_UPS {
+            return refuse("a descriptor index past the record's sampler bindings");
+        }
+        /* Mesa binds no texture at an index nothing reads
+         * (st_atom_texture.c:118-120); the draw binds one at every index of
+         * the list, which may not be one it can sample */
+        if textures != (1u64 << out.n).wrapping_sub(1) {
+            return refuse("a descriptor index no look-up reads below one that is read");
+        }
+        for (i, slot) in out.binding[..out.n].iter_mut().enumerate() {
+            /* the uniform whose indices hold i: the last one starting at
+             * or below it (opaque_indices numbers them in order) */
+            let k = (0..b.n)
+                .rev()
+                .find(|&k| b.index[k] as usize <= i)
+                .map_or(refuse("a descriptor index of no sampler uniform"), Ok)?;
+            let var = sh.var(b.vars[k]);
+            let element = i - b.index[k] as usize;
+            if element >= var.ty.array.max(1) as usize {
+                return refuse("a descriptor index of no sampler uniform");
+            }
+            /* the translation names the variable after the module's row
+             * (from_ir/tex.rs `sampler_var`: an array's row is `a[0]`) */
+            let row = m
+                .uniforms
+                .iter()
+                .find(|u| {
+                    u.dword_off == SHC_UNIFORM_NO_BLOCK && u.name.strip_suffix("[0]").unwrap_or(u.name) == var.name
+                })
+                .map_or(refuse("a sampler uniform the front end's reflection does not name"), Ok)?;
+            if element >= usize::from(row.array_len.max(1)) {
+                return refuse("a sampler array element past the reflection's row");
+            }
+            *slot =
+                u8::try_from(usize::from(row.binding) + element).map_or(refuse("a sampler binding past 255"), Ok)?;
+        }
+        Ok(out)
+    }
+
+    /// The bindings of both vertex variants (both read the vertex
+    /// shader's tables): one list, the longer, which must agree with the
+    /// other where both have an index.
+    fn union(a: &Samplers, b: &Samplers) -> R<Samplers> {
+        let (long, short) = if a.n >= b.n { (a, b) } else { (b, a) };
+        if long.binding[..short.n] != short.binding[..short.n] {
+            return refuse("the vertex variants' look-ups at one index of two bindings");
+        }
+        Ok(Samplers { cube: a.cube | b.cube, ..*long })
+    }
+
+    /// Into the stage code: `MaliShader::samplers`, `sampler` (the first),
+    /// `cube_samplers`.
+    fn publish(&self, sc: &mut StageCode<'_>) {
+        sc.samplers[..self.n].copy_from_slice(&self.binding[..self.n]);
+        sc.nsamplers = self.n;
+        sc.info.sampler = self.binding[..self.n].first().copied();
+        sc.info.cube_samplers = self.cube;
+    }
 }
 
 /// The generic slots of the vertex shader's varying layout, as the
@@ -261,10 +367,7 @@ fn run<'a>(
 ) -> R<Run> {
     let vm = front(SHC_STAGE_VERTEX, src.vs, src.map, a)?;
     let fm = front(SHC_STAGE_FRAGMENT, src.fs, None, a)?;
-    /* a look-up in either stage: its sampler is not mapped to a binding */
-    if [&vm, &fm].iter().any(|m| m.instrs.iter().any(|op| matches!(op, ir::Op::Tex { .. } | ir::Op::TexSize { .. }))) {
-        return refuse("a look-up (Mesa's sampler indices are not mapped to the program's bindings yet)");
-    }
+    look_ups_without_variants(&vm, &fm)?;
     let fp16v = Fp16::of(SHC_STAGE_VERTEX, src.vs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let fp16f = Fp16::of(SHC_STAGE_FRAGMENT, src.fs, a).ok_or(PassError::Mali(MaliError::OutOfScratch))?;
     let placement = Placement::of(&vm, &fm, a)?;
@@ -280,7 +383,8 @@ fn run<'a>(
     let link = VaryingLink { fs_precision: Some(fs_prec), vs_precision: Some(vs_prec), places: Some(places) };
     match which {
         Which::Vertex(variant) => {
-            pipeline::vertex(&mut vsh, Some(&mut fsh), variant, &Options { arch: 10, link }, None)?;
+            let bindings =
+                pipeline::vertex_and_samplers(&mut vsh, Some(&mut fsh), variant, &Options { arch: 10, link }, None)?;
             /* the uniform block's words by the old front end's module, as
              * the measures map them (select_tests.rs `variant_of`) */
             let m = super::super::lower_source(SHC_STAGE_VERTEX, src.vs, &[], a)
@@ -288,6 +392,13 @@ fn run<'a>(
             let ubo = select::ubo_layout(&m.module, &vsh)?;
             let mut p = prog(a)?;
             let rec = select::vs_variant(&mut p, &mut vsh, a)?;
+            let samplers = stage_samplers(&vsh, &bindings, &vm, rec.textures, rec.samplers, rec.cube_textures)?;
+            /* a build that reports ES 2.0 reads a vertex shader's cube as
+             * the 2D array of its faces (mod.rs `vertex_cubes_as_layers`,
+             * `MaliShader::cube_layers`); Mesa's look-up is the cube's */
+            if samplers.cube != 0 && super::super::vertex_cubes_as_layers() {
+                return refuse("a vertex shader's cube look-up in a build that reports ES 2.0 (read as six layers)");
+            }
             let c = finish_passes_nir(&mut p, layout, false, &ubo, a, out, marks)?;
             memory_loads(&p)?;
             let no_psiz = match variant {
@@ -302,17 +413,19 @@ fn run<'a>(
                 vs: rec,
                 fs: FsRecord::NONE,
                 generic: Generic::NONE,
+                samplers,
             })
         }
         Which::Fragment => {
             let opts = FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
-            let (info, vlayout) = pipeline::fragment_and_layout(&mut fsh, Some(&mut vsh), &opts, None)?;
-            let generic = generic_slots(vlayout.as_ref().map(|l| &l[..]).unwrap_or(&[]))?;
+            let linked = pipeline::fragment_and_layout(&mut fsh, Some(&mut vsh), &opts, None)?;
+            let generic = generic_slots(linked.layout.as_ref().map(|l| &l[..]).unwrap_or(&[]))?;
             let m = super::super::lower_source(SHC_STAGE_FRAGMENT, src.fs, &[], a)
                 .map_err(|_| PassError::Refused { pass: PASS, shape: "the front end refuses the fragment shader" })?;
             let ubo = select::ubo_layout(&m.module, &fsh)?;
             let mut p = prog(a)?;
-            let rec = select::fs_variant(&mut p, &mut fsh, &info, a)?;
+            let rec = select::fs_variant(&mut p, &mut fsh, &linked.info, a)?;
+            let samplers = stage_samplers(&fsh, &linked.samplers, &fm, rec.textures, rec.samplers, rec.cube_textures)?;
             let c = finish_passes_nir(&mut p, layout, true, &ubo, a, out, marks)?;
             memory_loads(&p)?;
             Ok(Run {
@@ -323,6 +436,7 @@ fn run<'a>(
                 vs: VsRecord::NONE,
                 fs: rec,
                 generic,
+                samplers,
             })
         }
     }
@@ -336,6 +450,39 @@ fn memory_loads(p: &crate::shaderc::online::mali::bir::Prog<'_>) -> R<()> {
         return refuse("a uniform load from memory (the record's block layout is not made)");
     }
     Ok(())
+}
+
+/// A look-up in either stage whose explicit level the old path remaps in
+/// a sampler-state variant (lodkey.rs `remap_mag_switch`: the ES 2.0
+/// magnification switch, in a build that reports ES 2.0 only). The draw
+/// asks for that variant of a sensitive stage (backend.rs `sensitivity_of`),
+/// which this path does not compile (`MaliError::ProgramVariant`): such a
+/// program is the old path's.
+fn look_ups_without_variants(vm: &ir::Module<'_>, fm: &ir::Module<'_>) -> R<()> {
+    let switch = crate::REPORT_ES2 && crate::shaderc::lod_variants_enabled().1;
+    if switch && [vm, fm].iter().any(|m| crate::shaderc::online::lodkey::mag_switch_sensitivity(m) != 0) {
+        return refuse("a look-up whose level a sampler-state variant remaps (the ES 2.0 magnification switch)");
+    }
+    Ok(())
+}
+
+/// The sampler bindings of a stage's look-ups ([`Samplers::of`]): the
+/// texture descriptors the selection found read (`textures`, of which
+/// `cube` as cube maps) and the sampler descriptors (`samplers`), which the
+/// GLSL look-up takes at the texture's index (gl_nir_lower_samplers gives
+/// `sampler_index` the same value).
+fn stage_samplers(
+    sh: &Shader,
+    b: &Bindings,
+    m: &ir::Module<'_>,
+    textures: u64,
+    samplers: u64,
+    cube: u64,
+) -> R<Samplers> {
+    if samplers & !textures != 0 || cube & !textures != 0 {
+        return Err(PassError::Mali(MaliError::Defect(super::super::Defect::IrIndex)));
+    }
+    Samplers::of(sh, b, m, textures, cube)
 }
 
 /// The generic slots of `layout` (the vertex shader's varying layout) as
@@ -459,15 +606,13 @@ fn vertex_code<'s>(code: &'s [u64], pos: &Run, var: &Run, generic: &Generic, fau
         return refuse("generic varyings and no varying program");
     }
     sc.rows = vp.rows | vv.rows;
+    Samplers::union(&pos.samplers, &var.samplers)?.publish(&mut sc);
     Ok(sc)
 }
 
 /// The fragment shader's stage code.
 fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCode<'s>> {
     let (fr, generic) = (&frag.fs, &frag.generic);
-    if fr.textures != 0 || fr.samplers != 0 || fr.cube_textures != 0 {
-        return refuse("a look-up (Mesa's sampler indices are not mapped to the program's bindings yet)");
-    }
     /* Mesa then allows no rotating primitives (pan_cmdstream.h:311-317),
      * which the frame does not know of */
     if fr.uses_flat_shading {
@@ -488,5 +633,6 @@ fn fragment_code<'s>(code: &'s [u64], frag: &Run, fau: fau::Layout) -> R<StageCo
         sc.nvar = generic.n;
     }
     sc.rows = fr.rows;
+    frag.samplers.publish(&mut sc);
     Ok(sc)
 }
