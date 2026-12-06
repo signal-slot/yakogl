@@ -126,6 +126,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
             }
         }
+        /* a built-in's call in a condition, a statement of its own
+         * (builtin_retvals.rs) */
+        if self.conds.get(i) == Some(&super::builtin_retvals::CALL) {
+            return self.cond_call(v);
+        }
         match op {
             /* at its first use */
             Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_) => {}
@@ -222,7 +227,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(())
     }
 
-    fn alu(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
+    pub(super) fn alu(&mut self, v: ValueId, a: AluOp, s: [Src; 3]) -> Result<DefId, PassError> {
         let m = self.m;
         /* a `?:`, `&&` or `||` GLSL makes an if of: its temporary (cf.rs) */
         if let Some(d) = self.select_read(v)? {

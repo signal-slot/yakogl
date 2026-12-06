@@ -796,7 +796,7 @@ fn steps_of<'a>(m: &Module<'_>, list: &[L<'_>], out: &mut AVec<'a, Step>, arena:
 /// (opt_tree_grafting.cpp:262-273, `do_graft` of the condition, then no
 /// visit of its operands), so a local read inside a condition keeps its
 /// variable, and so does a built-in's call, whose `<name>_retval` its
-/// inlining made ([`grafts`]'s caller refuses those).
+/// inlining made (builtin_retvals.rs `cond_calls` marks those).
 pub(super) fn cond_marks<'a>(m: &Module<'_>, tree: &[L<'_>], arena: &Arena<'a>) -> Result<&'a [u8], PassError> {
     let marks = arena.alloc_filled(m.instrs.len(), 0u8).map_err(oom)?;
     mark_list(m, tree, marks, 0)?;
@@ -881,21 +881,6 @@ fn mark_operands(m: &Module<'_>, v: ValueId, marks: &mut [u8], depth: u32) {
         }
         mark_operands(m, x.val, marks, depth + 1);
     }
-}
-
-/// The built-in calls inside a condition's expression: GLSL's inlining
-/// (lower_builtins.cpp) leaves `<name>_retval = <body>` before the `if`,
-/// which tree grafting does not move into the condition ([`cond_marks`]).
-pub(super) fn calls_in_conds(m: &Module<'_>, marks: &[u8]) -> Result<(), PassError> {
-    for (i, &k) in marks.iter().enumerate() {
-        if k == IN_COND && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Builtin { .. })) {
-            return Err(shape(
-                "a built-in's call inside an if's condition (GLSL keeps its _retval variable: no graft into the \
-                 condition's expression; not built)",
-            ));
-        }
-    }
-    Ok(())
 }
 
 /// The IR values a condition reads (its `Cond::Ir` leaves), at most 8.
@@ -1496,13 +1481,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let mut roots = [u32::MAX; 8];
         let mut n = 0;
         cond_roots(cond, &mut roots, &mut n);
-        for k in 0..self.chain.len() {
-            match self.chain[k] {
-                Chain::Defer(x) if roots[..n].contains(&x) => {
-                    self.chain[k] = Chain::No;
-                    self.instr(ValueId(k as u32))?;
+        /* the statements of its built-in calls first, then the condition
+         * (builtin_retvals.rs: their values are no condition's) */
+        for calls in [true, false] {
+            for k in 0..self.chain.len() {
+                let call = !matches!(self.conds.get(k), Some(&IN_COND | &COND));
+                match self.chain[k] {
+                    Chain::Defer(x) if roots[..n].contains(&x) && call == calls => {
+                        self.chain[k] = Chain::No;
+                        self.instr(ValueId(k as u32))?;
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
         Ok(())

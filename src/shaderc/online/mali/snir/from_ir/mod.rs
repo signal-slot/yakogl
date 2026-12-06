@@ -173,7 +173,7 @@
 //!   `--`), and the shapes the IR does not keep that they meet.
 //!
 //! - builtin_retvals.rs: the built-in calls whose `<name>_retval` GLSL
-//!   keeps (a function's bare return of one).
+//!   keeps (a function's bare return of one, a call inside a condition).
 //! - user_calls.rs: calls to the shader's own functions (#11251 item F):
 //!   Mesa's `param`, `return_tmp` and `<name>_retval` variables made from
 //!   the front end's record of each inlined call ([`user_calls::expand`],
@@ -390,7 +390,7 @@ fn translate<'r, 'a>(
     let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
-    cf::calls_in_conds(m, conds)?;
+    let conds = builtin_retvals::cond_calls(m, conds, uses, chain, arena)?;
     int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
     mat_ctor::global_constants(m, chain)?;
@@ -414,6 +414,7 @@ fn translate<'r, 'a>(
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder, steps, selects)?;
     cf::defer_conds(m, uses, chain, steps, tree, selects)?;
+    builtin_retvals::defer_around_calls(m, uses, chain, conds, tree, 0)?;
     let tree = cf::lower_jumps(tree, arena)?;
     saturates(m, uses, chain, call_list, sat)?;
     statements::assign_values(m, chain)?;
@@ -471,6 +472,7 @@ fn translate<'r, 'a>(
             block: start,
             decls: AVec::new(),
             selected: AVec::new(),
+            retvals: AVec::new(),
             flags: AVec::new(),
             last_store: InstrId::NONE,
             half: false,
@@ -663,6 +665,9 @@ struct Tx<'m, 's, 'r, 'a> {
     decls: AVec<'a, (u32, BlockId, InstrId, u32)>,
     /// Each select made (cf.rs `Tx::select_if`) and its temporary.
     selected: AVec<'a, (u32, VarId)>,
+    /// Each built-in call of a condition made and its `<name>_retval`
+    /// (builtin_retvals.rs `Tx::cond_call`).
+    retvals: AVec<'a, (u32, VarId)>,
     /// The `execute_flag` of each loop the walk is in that has one.
     flags: AVec<'a, VarId>,
     /// The last `store_deref` of an assignment: the next assignment's
@@ -808,6 +813,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let have = *self.vals.get(i).ok_or(shape("a source after its user"))?;
         if !have.def.is_none() {
             return Ok(have);
+        }
+        /* a condition's call: its `<name>_retval` read here
+         * (builtin_retvals.rs) */
+        if let Some(r) = self.retval_read(v)? {
+            return Ok(r);
         }
         /* `x++`'s value: a read of its copy where it is read (statements.rs) */
         if self.chain[i] == Chain::PostCopy {
