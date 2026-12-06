@@ -6163,7 +6163,11 @@ impl<'a> Lower<'_, 'a> {
         match (from, to) {
             (ir::ScalarType::I32, ir::ScalarType::F32) => self.alu_l(ir::AluOp::I2f, [v, v, v], want, out),
             (ir::ScalarType::F32, ir::ScalarType::I32) => self.alu_l(ir::AluOp::F2i, [v, v, v], want, out),
-            (ir::ScalarType::Bool, ir::ScalarType::F32) => self.alu_l(ir::AluOp::B2f, [v, v, v], want, out),
+            (ir::ScalarType::Bool, ir::ScalarType::F32) => {
+                let f = self.alu_l(ir::AluOp::B2f, [v, v, v], want, out)?;
+                self.join_b2f_to_operand(f, v);
+                Ok(f)
+            }
             (ir::ScalarType::Bool, ir::ScalarType::I32) => self.alu_l(ir::AluOp::B2i, [v, v, v], want, out),
             (ir::ScalarType::F32, ir::ScalarType::Bool) => {
                 let b = self.alu_l(ir::AluOp::F2b, [v, v, v], want, out)?;
@@ -6275,6 +6279,28 @@ impl<'a> Lower<'_, 'a> {
             if *p == Prec::High {
                 *p = Prec::Medium;
             }
+        }
+    }
+
+    /// Mesa's class of a constructor's conversion `f` of a bool `b` to
+    /// float ([`ir::Module::mesa_prec`]): ast_function converts each
+    /// argument on its own (`convert_component`) and assigns it to the
+    /// constructor's lanes in an assignment of its own (ast_function.cpp
+    /// :1621-1626), so `b2f` is the root of a tree of its operand's class
+    /// (lower_precision.cpp:225-280): a bool of a mediump tree (`bool(c)`,
+    /// [`Lower::join_read_to_f2b`]) makes it `b2f16`, whatever the
+    /// constructor's other arguments. Only the new Mali path reads this
+    /// table.
+    fn join_b2f_to_operand(&mut self, f: Src, b: Src) {
+        if !self.origins {
+            return;
+        }
+        let mesa = self.mesa_prec.as_slice();
+        if mesa.get(b.val.0 as usize) != Some(&Prec::Medium) {
+            return;
+        }
+        if let Some(p) = self.mesa_prec.as_mut_slice().get_mut(f.val.0 as usize) {
+            *p = Prec::Medium;
         }
     }
 
