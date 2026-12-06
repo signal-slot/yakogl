@@ -20,7 +20,7 @@ paths are relative to `src/imagination/`. `csbgen/rogue/texstate.xml` there is
 byte-identical to `third_party/mesa-26.2.1/src/imagination/csbgen/rogue/texstate.xml`
 (checked with `cmp`), so those line numbers hold in both.
 
-Parked work: `refs/ccfarm/origin/` has no branch for 2D arrays or shadows.
+Parked work: the farm clone's copy of origin had no branch for 2D arrays or shadows.
 `am62p/array2d` (step 1, `80daed91`) and `am62p/array2d-s3-parked`
 (step 2, `0fb9a36f`) are named in `381b0f09e:tools/cts/RESULTS.md:995` but are not in this
 clone (neither object exists). What is known of them is that one row. Its
