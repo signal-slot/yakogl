@@ -159,6 +159,8 @@
 //!   `break`, `continue`, `discard` and the step of a loop, as GLSL IR's
 //!   passes leave them ([`cf::structure`], [`cf::lower_jumps`],
 //!   [`Tx::walk`]).
+//! - mat_ctor.rs: matrix constructors: a global matrix initialized by a
+//!   constructor of constants.
 //! - aggregates.rs: arrays, structures and matrices of the source (locals
 //!   and array varyings), their slots read and written through a
 //!   dereference chain at constant and run-time indices, structures
@@ -235,6 +237,7 @@ mod glsl_ir;
 mod int_bool;
 mod io_precision;
 mod locals;
+mod mat_ctor;
 mod matrix;
 mod precision;
 mod reassoc;
@@ -358,6 +361,7 @@ pub fn translate<'r, 'a>(
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
+    mat_ctor::global_constants(m, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list, steps, conds, selects)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
