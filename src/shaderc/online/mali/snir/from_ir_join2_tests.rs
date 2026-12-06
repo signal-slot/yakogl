@@ -1222,6 +1222,66 @@ impl main {
 }
 ",
     },
+    /* if (c) if (false) discard;: the inner if is its else, empty; the outer has two empty branches and goes with its condition (opt_if_simplification.cpp:75-80) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; varying mediump vec4 v_color; uniform mediump int ui_two; void main (void) { gl_FragColor = v_color; for (int i = 0; i < ui_two; i++) { if (i > 0) if (false) discard; } }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump int i
+    decl_var  INTERP_MODE_NONE none int assignment_tmp
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none int const_temp#0
+    block b0:   // preds:
+    32     %0 = deref_var &i (function_temp mediump int)
+    32     %1 = load_const (0x00000000)
+                @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp (function_temp int)
+    32     %3 = load_const (0x00000000)
+                @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#0 (function_temp int)
+    32     %5 = load_const (0x00000001)
+                @store_deref (%4, %5 (0x1)) (wrmask=x, access=none)
+    32     %6 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %7 = deref_var &v_color (shader_in mediump vec4)
+    32x4   %8 = @load_deref (%7) (access=none)
+                @store_deref (%6, %8) (wrmask=xyzw, access=none)
+    32     %9 = deref_var &i (function_temp mediump int)
+    32    %10 = deref_var &const_temp (function_temp int)
+    32    %11 = @load_deref (%10) (access=none)
+                @store_deref (%9, %11) (wrmask=x, access=none)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32    %12 = deref_var &i (function_temp mediump int)
+        32    %13 = @load_deref (%12) (access=none)
+        32    %14 = deref_var &ui_two (uniform mediump int)
+        32    %15 = @load_deref (%14) (access=none)
+        1     %16 = ilt %13, %15
+        1     %17 = inot %16
+                    // succs: b2 b3
+        if %17 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %18 = deref_var &i (function_temp mediump int)
+        32    %19 = deref_var &i (function_temp mediump int)
+        32    %20 = @load_deref (%19) (access=none)
+        32    %21 = deref_var &const_temp#0 (function_temp int)
+        32    %22 = @load_deref (%21) (access=none)
+        32    %23 = iadd %20, %22
+                    @store_deref (%18, %23) (wrmask=x, access=none)
+                    // succs: b1
+    }
+    block b5:  // preds: b2, succs: b6
+    block b6:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
