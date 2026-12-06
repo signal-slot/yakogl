@@ -382,6 +382,10 @@ expect "mali: every tests/ target, report-es2" "$mali_all_es2" "$out"
 expect "mali: the generated packers" '^plan  gen     src/mali/genxml == tools/mali/gen_pack_rs.py' "$out"
 expect "mali: the generated ISA table" '^plan  gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py' "$out"
 expect "mali: no V3D row" '^skip  clippy  host-test,gpu-v3d,shaderc-online,no-shader-table$' "$out"
+# the shader NIR path's product test: its feature's rows
+out=$(plan tests/mali_shader_nir.rs)
+expect "mali: the shader NIR path's test row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir \(tests/mali_shader_nir.rs, mali_locals.rs\)$' "$out"
+expect "mali: the shader NIR path's clippy row" '^plan  clippy  host-test,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir$' "$out"
 # a dEQP byte-compare test: its row (and the rest of the mali scope), nothing else
 out=$(plan tests/mali_deqp_intval.rs)
 expect "mali: the deqp byte-compare row" '^plan  test    host-test,gpu-mali,shaderc-online,no-shader-table \(tests/mali_deqp_' "$out"

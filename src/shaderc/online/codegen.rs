@@ -279,8 +279,9 @@ pub(super) fn lower_source<'a>(
 }
 
 /// [`lower_source`] with the origin table the Mali shader NIR reads
-/// (`ir::Module::origin`); its tests are the one reader yet.
-#[cfg(all(feature = "gpu-mali", test))]
+/// (`ir::Module::origin`): its tests, and the product's program compile
+/// with `mali-shader-nir` (mali/snir/product.rs).
+#[cfg(all(feature = "gpu-mali", any(test, feature = "mali-shader-nir")))]
 pub(super) fn lower_source_nir<'a>(
     stage: u32,
     glsl: &[u8],

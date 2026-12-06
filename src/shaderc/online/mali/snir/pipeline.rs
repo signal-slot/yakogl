@@ -888,6 +888,20 @@ pub struct FragmentOptions<'o> {
 /// is what the fragment shader loads from. `None`: not known, and a
 /// varying is refused. Both are consumed.
 pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions, trace: Trace) -> R<io_fs::FsInfo> {
+    fragment_and_layout(sh, vs, opts, trace).map(|(info, _)| info)
+}
+
+/// [`fragment`], and the vertex shader's varying layout the fragment shader
+/// loads from (`pan_build_varying_layout_compact`, as [`vertex`] builds it
+/// for its stores), `None` without a vertex shader: the frame's varying
+/// size is the layout's (`generic_size_B`, pan_csf.c:1506-1507), which
+/// the product's record carries (snir/product.rs).
+pub fn fragment_and_layout(
+    sh: &mut Shader,
+    vs: Option<&mut Shader>,
+    opts: &FragmentOptions,
+    trace: Trace,
+) -> R<(io_fs::FsInfo, Option<[Option<VaryingSlot>; io_vs::PAN_MAX_VARYINGS]>)> {
     let mut trace = trace;
     let mut run = Run { trace: &mut trace, counts: io_link::IoCounts::default(), samplers: Bindings::NONE };
     if sh.stage != Stage::Fragment {
@@ -934,7 +948,7 @@ pub fn fragment(sh: &mut Shader, vs: Option<&mut Shader>, opts: &FragmentOptions
     let fragcolor_lowered = outputs_written(sh) & (1 << io_fs::FRAG_RESULT_COLOR) != 0;
     let info = fs_driver_create(&mut run, sh)?;
     fs_compile(&mut run, sh, opts, fragcolor_lowered, layout.as_ref().map(|l| &l[..]))?;
-    Ok(info)
+    Ok((info, layout))
 }
 
 /// The link on the fragment shader up to `nir_opt_varyings`:

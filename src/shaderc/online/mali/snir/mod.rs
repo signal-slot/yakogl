@@ -165,6 +165,8 @@ pub mod pipeline;
 #[cfg(test)]
 mod pipeline_tests;
 pub mod print;
+#[cfg(feature = "mali-shader-nir")]
+pub mod product;
 pub mod range_analysis;
 pub mod regs;
 pub mod remove_dead_variables;

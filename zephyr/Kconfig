@@ -203,6 +203,20 @@ config YAKOGL_PVR_INSTANCE_DIVISOR
 	  lifts that. A dEQP-GLES3 or gl_test image that wants the hardware
 	  path selects it; a product image leaves it off.
 
+config YAKOGL_MALI_SHADER_NIR
+	bool "Mali: the shader NIR compile path (the crate's mali-shader-nir feature)"
+	depends on YAKOGL_GPU_MALI
+	default n
+	help
+	  The crate's `mali-shader-nir` feature (docs/notes/mali-shader-nir.md,
+	  sections 7.3 and 7.4): at glLinkProgram the Mali back end compiles a
+	  program through the shader NIR path (Mesa's NIR passes and
+	  selection, transcribed) when that path takes both of its stages, and
+	  through the old walks otherwise; a program the path refuses at any
+	  step is compiled by the old walks as before. A stage the old walks
+	  refuse alone, in the path's class, compiles with no code and waits
+	  for its program. Off by default; a measurement image selects it.
+
 config YAKOGL_VIVANTE_ST
 	bool "Vivante: the STM32MP257F's GCNANOULTRA31_VIP2 profile (the crate's vivante-st feature)"
 	depends on YAKOGL_GPU_VIVANTE
