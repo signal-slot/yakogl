@@ -345,7 +345,16 @@ exec 6>&-
 out=$(TMPDIR="$abs/tmp" probe 'true')
 checks=$((checks + 1))
 [ ! -d "$dir/tmp/yakogl-check-js.999999999.held" ] || { echo "FAIL sweep: a directory with a free lock was not removed"; fails=$((fails + 1)); }
-PLANNED=59
+# A directory not yet named (yakogl-check-jsnew.*: made, its lock not yet
+# held) is left while its run lives and swept when the run is gone.
+mkdir -p "$dir/tmp/yakogl-check-jsnew.$$.live" "$dir/tmp/yakogl-check-jsnew.999999999.dead"
+out=$(TMPDIR="$abs/tmp" probe 'true')
+checks=$((checks + 1))
+[ -d "$dir/tmp/yakogl-check-jsnew.$$.live" ] || { echo "FAIL sweep: an unnamed directory of a live run was removed"; fails=$((fails + 1)); }
+checks=$((checks + 1))
+[ ! -d "$dir/tmp/yakogl-check-jsnew.999999999.dead" ] || { echo "FAIL sweep: an unnamed directory of a gone run was not removed"; fails=$((fails + 1)); }
+rm -rf "$dir/tmp/yakogl-check-jsnew.$$.live"
+PLANNED=61
 echo "check_pool_selftest: $checks checks run (planned $PLANNED), $fails failed"
 [ "$checks" -eq "$PLANNED" ] || { echo "FAIL the planned count $PLANNED is not the count run $checks"; fails=$((fails + 1)); }
 [ "$fails" -eq 0 ]
