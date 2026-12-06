@@ -952,6 +952,27 @@ def pi4_self_test(check):
     check("pi4: after a cut the images-run header counts both labels and marks none",
           crun == ["A1", "B1", "B1x"] and cstopped == [] and "# images run (3 of 3): A1 B1 B1x\n" in ctext,
           "(%s, %s)" % (crun, cstopped))
+    # reTerminal (CM4) session directories: <date>-reterminal-pi4-gles3-<sha8>-rowsAA-BB,
+    # <date> = YYYY-MM or YYYY-MM-DD; the same rows, the header names the basenames.
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        for date in ("2026-12", "2026-12-03"):
+            rl = os.path.join(td, "%s-reterminal-pi4-gles3-abcdef12-rows0-1" % date)
+            rh = os.path.join(td, "%s-reterminal-pi4-gles3-abcdef12-rows2-3" % date)
+            shutil.copytree(lo, rl)
+            shutil.copytree(hi, rh)
+            rtext, rrun, rstopped = pi4_rows([rl, rh], must, tree)
+            check("pi4: reterminal dirs (%s) give the Pi 4 rows and name their basenames" % date,
+                  rtext.splitlines()[3:] == want.splitlines()[3:] and rrun == run and rstopped == stopped
+                  and "the records of %s-reterminal-pi4-gles3-abcdef12-rows0-1, %s-reterminal-pi4-gles3-abcdef12-rows2-3;"
+                  % (date, date) in rtext and td not in rtext, "(%s)" % rtext.splitlines()[:3])
+        try:
+            pi4_rows([rl, os.path.join(bad("commit"))], must, tree)
+            check("pi4: reterminal dir beside another commit is refused", False, "(no error)")
+        except NotpassError as e:
+            check("pi4: reterminal dir beside another commit is refused",
+                  "different commits" in str(e) and os.path.basename(rl) in str(e), "(%s)" % e)
     sd = os.path.join(d, "superseded")
     sdirs = [os.path.join(sd, "s1"), os.path.join(sd, "s2")]
     r = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "--pi4", "--tree",

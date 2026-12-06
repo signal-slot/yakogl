@@ -10,7 +10,8 @@ Usage:
 
 The session directories (default: the glob
 tools/cts/log/*-pi4-gles3-<sha8>-*) are what the board sessions write,
-tools/cts/log/<YYYY-MM>-pi4-gles3-<sha8>-rowsAA-BB/. Exit 1 when:
+tools/cts/log/<YYYY-MM>-pi4-gles3-<sha8>-rowsAA-BB/ (the reTerminal runs:
+<YYYY-MM[-DD]>-reterminal-pi4-gles3-<sha8>-rowsAA-BB/). Exit 1 when:
   a) an image label of the tree ('# image <LABEL>:' lines) has no
      <LABEL>.tally.txt in any directory (missing);
   b) a label has tallies in more than one directory (duplicated);
@@ -297,6 +298,13 @@ def check(sha, tree, dirs, mustpass=None):
     return 0
 
 
+def default_dirs(sha, logdir):
+    """The session directories of one commit: <date>-pi4-gles3-<sha8>-* and
+    <date>-reterminal-pi4-gles3-<sha8>-* (the Pi 4 tree run on the reTerminal,
+    a CM4); <date> is YYYY-MM or YYYY-MM-DD."""
+    return sorted(glob.glob(os.path.join(logdir, "*-pi4-gles3-%s-*" % sha[:8])))
+
+
 def self_test():
     """A synthetic record: a complete one passes, a missing tally and a
     mixed commit fail."""
@@ -459,6 +467,25 @@ def self_test():
                     "both", "fixed in commit %s\ncommit: %s\n" % (other, good),
                     True)
 
+        # reTerminal (CM4) session directories, month-only and day dates
+        logdir = os.path.join(td, "log")
+        names = ["2026-12-reterminal-pi4-gles3-%s-rows0-15" % good[:8],
+                 "2026-12-03-reterminal-pi4-gles3-%s-rows16-31" % good[:8],
+                 "2026-11-pi4-gles3-%s-rows0-15" % good[:8],
+                 "2026-12-reterminal-pi4-gles3-%s-rows0-15" % other[:8]]
+        for n in names:
+            os.makedirs(os.path.join(logdir, n))
+        got = [os.path.basename(x) for x in default_dirs(good, logdir)]
+        expect("default glob finds reterminal dirs (month and day dates) and Pi 4 dirs of the commit",
+               got == sorted(names[:3]))
+        r1 = session("2026-12-reterminal-pi4-gles3-%s-rows0-1" % good[:8], good, ["A1", "B2"])
+        r2 = session("2026-12-03-reterminal-pi4-gles3-%s-rows2-2" % good[:8], good, ["C3"])
+        rc, out = run(tree, [r1, r2])
+        expect("reterminal session dirs pass", rc == 0 and "3 images, 3 with a tally" in out)
+        os.remove(os.path.join(r2, "C3.tally.txt"))
+        rc, out = run(tree, [r1, r2])
+        expect("reterminal session dir with a missing tally fails", rc == 1 and "C3" in out)
+
     print("check-pi4-gles3-log self-test: %d of %d cases ok"
           % (len(cases) - len(fails), len(cases)))
     return 1 if fails else 0
@@ -481,8 +508,7 @@ def main():
     sha = a.commit.lower()
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         ap.error("--commit needs a full 40-digit sha")
-    dirs = a.dirs or sorted(
-        glob.glob(os.path.join(HERE, "log", "*-pi4-gles3-%s-*" % sha[:8])))
+    dirs = a.dirs or default_dirs(sha, os.path.join(HERE, "log"))
     return check(sha, a.tree, dirs, a.mustpass)
 
 
