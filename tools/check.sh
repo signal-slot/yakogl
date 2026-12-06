@@ -448,7 +448,12 @@ gap() {
     return
   fi
   if ! wanted; then skip "$*"; return; fi
-  queue_line "$(printf '\033[33mgap   %s\033[0m' "$*")"
+  if [ "${YAKOGL_CHECK_PLAN-}" = reach ]; then
+    # what reaches the row, as a plan row says it (step below)
+    queue_line "$(printf '\033[33mgap   %s\033[0m\treach %s; tests%s' "$*" "$ROW_SCOPES" "${ROW_TESTS:+ $ROW_TESTS}")"
+  else
+    queue_line "$(printf '\033[33mgap   %s\033[0m' "$*")"
+  fi
   gaps=$((gaps + 1))
   rc=1
 }
