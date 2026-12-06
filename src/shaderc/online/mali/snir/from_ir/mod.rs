@@ -155,9 +155,10 @@
 //!   the front end holds in a local.
 //! - precision.rs: the 16-bit values of mediump and lowp
 //!   (`lower_precision`'s trees and conversions).
-//! - aggregates.rs: arrays of the source (locals and varyings), their
-//!   slots read and written through a dereference chain, at constant and
-//!   run-time indices.
+//! - aggregates.rs: arrays, structures and matrices of the source (locals
+//!   and array varyings), their slots read and written through a
+//!   dereference chain at constant and run-time indices, structures
+//!   assigned whole.
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -376,6 +377,7 @@ pub fn translate<'r, 'a>(
             inputs,
             outputs,
             consts: AVec::new(),
+            record_ctors: AVec::new(),
             inits,
             calls: call_list,
             looks,
@@ -512,6 +514,9 @@ struct Tx<'m, 's, 'r, 'a> {
     /// Each `const_temp` and its value, in the order made: their
     /// initializers are stored at the end ([`Tx::initializers`]).
     consts: AVec<'a, Const>,
+    /// The `record_ctor` temporary of each structure constructor, by the
+    /// value id of its assignment's first store (aggregates.rs).
+    record_ctors: AVec<'a, (u32, VarId)>,
     /// The source's locals that have a constant initializer, and its value
     /// ([`glsl_const::initializer`]), last declared first.
     inits: &'a [(u32, [u32; 4])],

@@ -3986,6 +3986,13 @@ impl<'a> Lower<'_, 'a> {
             let old = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: l.comps })?;
             out.push(self.a, Node::Instr(ir::InstrId(old.0)))?;
             let new = self.alu_w(ir::AluOp::Bcsel, [c, v, Src::id(old)], l.comps, out)?;
+            /* one run-time index: GLSL stores to the element
+             * ([`ir::Origin::IndexStore`]) */
+            if dyns.len() == 1
+                && matches!(self.instrs.as_slice().get(new.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _)))
+            {
+                self.set_origin(new.val, ir::Origin::IndexStore);
+            }
             self.store_local(l, new, out)?;
             return Ok(true);
         }
@@ -8231,7 +8238,10 @@ impl<'a> Lower<'_, 'a> {
             }
         }
         if self.origins
-            && matches!(run, Run::Array(_) | Run::Struct(_) | Run::StructArray { .. } | Run::MatrixArray { .. })
+            && matches!(
+                run,
+                Run::Matrix(_) | Run::Array(_) | Run::Struct(_) | Run::StructArray { .. } | Run::MatrixArray { .. }
+            )
         {
             let ty = self.aggregate_type(base, len, self.slot_word, line, 0)?;
             self.aggregates.push(self.a, ir::Aggregate::Decl { first: id, ty })?;
@@ -9426,8 +9436,15 @@ impl<'a> Lower<'_, 'a> {
         if !self.origins {
             return;
         }
+        /* a variable, an element or a member of one: GLSL's dereference,
+         * which an assignment copies (glsl_to_nir.cpp:1903-1913) */
+        let mut e = rhs;
+        while let Expr::Index(b, _) | Expr::Field(b, _) = *self.ast.expr(e) {
+            e = b;
+        }
+        let deref = matches!(*self.ast.expr(e), Expr::Ident(_));
         let kind = match *self.ast.expr(rhs) {
-            Expr::Ident(_) => ir::MatRhs::Variable,
+            _ if deref => ir::MatRhs::Variable,
             Expr::ArrayCtor { .. } => ir::MatRhs::Constructor,
             Expr::Call { name, .. }
                 if super::sema::constructor_type(name, self.ast.es3).is_some()
