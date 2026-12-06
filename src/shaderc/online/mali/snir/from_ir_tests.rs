@@ -2540,8 +2540,9 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "control flow: a loop",
         ),
         (SHC_STAGE_VERTEX, vs("mat2 m = mat2(a.xy, a.zw); gl_Position = vec4(m[0], m[1]);"), "a matrix constructor"),
-        /* int and bool values are built (from_ir_int_bool_tests.rs); a ?: is an if */
-        (SHC_STAGE_VERTEX, vs("gl_Position = a * (u.x > 0.0 ? u.y : u.z);"), "a select"),
+        /* int and bool values and ?: are built (from_ir_int_bool_tests.rs,
+         * from_ir_cf_tests.rs); a ?: of a constant condition is not */
+        (SHC_STAGE_VERTEX, vs("gl_Position = a * (true ? u.y : u.z);"), "a ?: of a constant condition"),
         (
             SHC_STAGE_FRAGMENT,
             "precision highp float; varying vec4 v; void main() { gl_FragColor = v; if (v.x > 0.5) return; }".into(),
@@ -2631,7 +2632,8 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::Init { .. }
                         | Origin::Column { .. }
                         | Origin::Element
-                        | Origin::AssignValue => continue,
+                        | Origin::AssignValue
+                        | Origin::Select => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,

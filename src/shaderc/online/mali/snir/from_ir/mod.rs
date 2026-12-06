@@ -155,8 +155,9 @@
 //!   the front end holds in a local.
 //! - precision.rs: the 16-bit values of mediump and lowp
 //!   (`lower_precision`'s trees and conversions).
-//! - cf.rs: control flow (#11251 item E): `if`, as GLSL IR's passes
-//!   leave it ([`cf::structure`], [`Tx::walk`]).
+//! - cf.rs: control flow (#11251 item E): `if`, `?:` and the `&&` and
+//!   `||` that need statements, as GLSL IR's passes leave them
+//!   ([`cf::structure`], [`Tx::walk`]).
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -327,15 +328,17 @@ pub fn translate<'r, 'a>(
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
-    let tree = cf::structure(m, arena)?;
+    let tree = cf::structure(m, uses, arena)?;
     let steps = cf::steps(tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
+    let selects = cf::selects(m, arena)?;
     mat_vec_chains(m, uses, chain);
-    grafts(m, uses, chain, call_list, steps, conds)?;
+    grafts(m, uses, chain, call_list, steps, conds, selects)?;
     tex::grafted(m, chain, looks)?;
     ctors(m, chain);
-    defer_rhs(m, uses, chain, holder, steps)?;
+    defer_rhs(m, uses, chain, holder, steps, selects)?;
+    cf::defer_conds(m, uses, chain, steps, tree, selects)?;
     saturates(m, uses, chain, call_list, sat)?;
     /* the constant initializers of the source's locals, last declared
      * first ([`Tx::initializers`]) */
@@ -378,6 +381,7 @@ pub fn translate<'r, 'a>(
             start,
             block: start,
             decls: AVec::new(),
+            selected: AVec::new(),
             last_store: InstrId::NONE,
             half: false,
         };
@@ -515,6 +519,8 @@ struct Tx<'m, 's, 'r, 'a> {
     /// declared after there (none: at the block's start), for
     /// [`Tx::initializers`].
     decls: AVec<'a, (u32, BlockId, InstrId)>,
+    /// Each select made (cf.rs `Tx::select_if`) and its temporary.
+    selected: AVec<'a, (u32, VarId)>,
     /// The last `store_deref` of an assignment: the next assignment's
     /// left-hand side goes after it.
     last_store: InstrId,

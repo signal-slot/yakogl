@@ -256,7 +256,8 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
                     s[1] = Src { val: d.val, swizzle: s[1].swizzle.map(|c| d.swizzle[c as usize & 3]) };
                     Glsl::Div
                 }
-                (Origin::Plain, _) => Glsl::Op(a),
+                /* a `?:`: GLSL's value of it (from_ir/cf.rs builds the if) */
+                (Origin::Plain | Origin::Select, _) => Glsl::Op(a),
                 _ => Glsl::Lost,
             };
             let mut x = [[0f32; 4]; 3];
