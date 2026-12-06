@@ -87,7 +87,8 @@ pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
 }
 
 /// GLSL's `do_tree_grafting` (opt_tree_grafting.cpp), which runs before
-/// glsl_to_nir: a local written whole once and read once (:389-395) has
+/// glsl_to_nir: a local (not a global, :394, [`Module::global_locals`])
+/// written whole once and read once (:389-395) has
 /// its right-hand side moved to the read (:117-141) unless an assignment
 /// between them writes a variable that right-hand side reads (:154-186).
 /// Mark the store, the read and the values of the right-hand side, each of
@@ -100,7 +101,7 @@ pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
 pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &[Call]) -> Result<(), PassError> {
     let nodes = m.nodes_of(m.body);
     let at = |id: usize| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 as usize == id));
-    for (l, d) in m.locals.iter().enumerate() {
+    for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
         let mut store = None;
         let mut stores = 0;
         let mut read = None;

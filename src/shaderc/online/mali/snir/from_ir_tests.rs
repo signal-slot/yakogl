@@ -2337,6 +2337,39 @@ impl main {
 }
 ",
     },
+    /* a global written once and read once is not grafted (opt_tree_grafting.cpp:394): its store stays ahead of the
+     * gl_Position store; Mesa's last dump: after nir_inline_functions */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute highp vec4 a_pos; attribute highp vec4 a_v; varying highp vec4 v; highp vec4 g; void main() { g = a_v * 2.0; gl_Position = a_pos; v = g; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none float const_temp
+    decl_var  INTERP_MODE_NONE none highp vec4 g
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x40000000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &g (function_temp highp vec4)
+    32     %3 = deref_var &a_v (shader_in highp vec4)
+    32x4   %4 = @load_deref (%3) (access=none)
+    32     %5 = deref_var &const_temp (function_temp float)
+    32     %6 = @load_deref (%5) (access=none)
+    32x4   %7 = fmul %4, %6.xxxx
+                @store_deref (%2, %7) (wrmask=xyzw, access=none)
+    32     %8 = deref_var &gl_Position (shader_out highp vec4)
+    32     %9 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %10 = @load_deref (%9) (access=none)
+                @store_deref (%8, %10) (wrmask=xyzw, access=none)
+    32    %11 = deref_var &v (shader_out highp vec4)
+    32    %12 = deref_var &g (function_temp highp vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+                @store_deref (%11, %13) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The hand cases: the translation is Mesa's NIR before

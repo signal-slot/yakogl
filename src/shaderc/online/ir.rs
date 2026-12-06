@@ -1024,6 +1024,13 @@ pub struct Module<'a> {
     /// `main`'s body.
     pub body: Range,
     pub locals: &'a [VarDecl<'a>],
+    /// How many of the first [`Module::locals`] are the shader's globals
+    /// (a variable declared outside `main`) and their initializers'
+    /// temporaries: the front end allocates them before `main`'s body
+    /// (lower.rs `declare_globals`). GLSL's passes treat a global apart
+    /// from a local (`do_tree_grafting` grafts no global,
+    /// opt_tree_grafting.cpp:391-395); only the Mali shader NIR reads it.
+    pub global_locals: u16,
     /// Vertex attributes, or fragment inputs, in ascending location.
     pub inputs: &'a [IoDecl<'a>],
     /// Vertex outputs, or the fragment colour.
@@ -1101,6 +1108,7 @@ impl<'a> Module<'a> {
             nodes: &[],
             body: Range::EMPTY,
             locals: &[],
+            global_locals: 0,
             inputs: &[],
             outputs: &[],
             uniforms: &[],
