@@ -472,6 +472,10 @@ fn translate<'r, 'a>(
             half: false,
             region: 0,
             roles: user.roles,
+            bodies: user.bodies,
+            flag_stores: user.flags,
+            ret_flags: AVec::new(),
+            early: &[],
         };
         t.declare_uniforms()?;
         /* the body, its control flow as cf.rs says; the return that ends
@@ -665,6 +669,13 @@ struct Tx<'m, 's, 'r, 'a> {
     region: u32,
     /// Each local's part in a call (user_calls.rs).
     roles: &'a [user_calls::Role],
+    /// The calls' bodies and the early returns' stores (user_calls.rs).
+    bodies: &'a [user_calls::Body],
+    flag_stores: &'a [u32],
+    /// `nir_lower_returns`' flag of each call's body the walk is in.
+    ret_flags: AVec<'a, VarId>,
+    /// The early returns' stores of the innermost body that set it.
+    early: &'a [u32],
 }
 
 /// A `const_temp` and the constant it is initialised with, and the
@@ -730,12 +741,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if broadcast && !int_bool::is_konst(self.m, s.val) {
             match self.m.splat_of(s.val) {
                 Some(Splat::Scalar) => {}
+                /* a chain's lane read as a scalar operand: its own mov,
+                 * then nir_build_alu's broadcast (below) */
+                Some(x @ Splat::Chain { .. }) if x.chain_form() == Splat::Scalar => {}
                 Some(Splat::Ctor | Splat::Swizzle) => {
                     return Ok(AluSrc::from(self.rhs(s.val, def, &swz[..width as usize])?))
                 }
                 Some(Splat::Chain { .. }) => {
                     return Err(shape(
-                        "a swizzle of a swizzle read in one lane into several (the chain's record keeps no other                          form: not built)",
+                        "a swizzle of a swizzle read in one lane into several (the chain's record keeps no other \
+                         form: not built)",
                     ))
                 }
                 _ => {

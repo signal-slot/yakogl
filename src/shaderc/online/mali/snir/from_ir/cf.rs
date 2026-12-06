@@ -1424,7 +1424,14 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
         for l in list {
             match *l {
-                L::Instr(i) => self.instr(ValueId(i))?,
+                L::Instr(i) => {
+                    self.instr(ValueId(i))?;
+                    /* a return before its function's end sets
+                     * nir_lower_returns' flag (user_calls.rs) */
+                    if self.early.contains(&i) {
+                        self.return_flag(true)?;
+                    }
+                }
                 /* visit(ir_if) (glsl_to_nir.cpp:801-808) */
                 L::If { cond, then_, else_ } => {
                     self.conds_deferred(cond)?;
