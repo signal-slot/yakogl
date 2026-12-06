@@ -1378,3 +1378,661 @@ fn the_flag_is_not_guessed() {
     assert!(mark_do_while(&mut sh, &[(1, true)]).is_err());
     assert!(mark_do_while(&mut sh, &[]).is_ok());
 }
+
+// ---- the translation over all pairs (docs/notes/mali-shader-nir.md 7.2) ----
+
+/// One stage of a pair through the translation, as the product would take
+/// it: our front end's module (`codegen::lower_source_nir`), translated
+/// ([`from_ir::shader_of`], with the pair's other stage for the varyings'
+/// places and the old path's link facts, from_ir_tests.rs `link_facts`),
+/// then the first round of `gl_nir_opts` up to the `ssa` point
+/// (gl_nir_linker.c:55-66: `nir_lower_vars_to_ssa`, then
+/// `nir_remove_dead_variables` of the function and shader temporaries, as
+/// [`pipeline`]'s `gl_nir_opts` runs them). `Err`: the front end's or the
+/// translation's refusal, named.
+fn translated_at_ssa<'r, 'a>(
+    arena: &'r Arena<'a>,
+    stage: u32,
+    src: &str,
+    other: &str,
+    link: &super::scope::Link,
+    fp16: &[String],
+) -> Result<super::Shader<'r, 'a>, String> {
+    let me = codegen::lower_source_nir(stage, src.as_bytes(), &[], arena)
+        .map_err(|_| "the front end refuses the stage".to_string())?;
+    let other_stage = if stage == SHC_STAGE_VERTEX { SHC_STAGE_FRAGMENT } else { SHC_STAGE_VERTEX };
+    let p = codegen::lower_source_nir(other_stage, other.as_bytes(), &[], arena).ok();
+    let fp16 = |n: &str| fp16.iter().any(|x| x == n);
+    let mut sh =
+        super::from_ir::shader_of(&me.module, p.as_ref().map(|p| &p.module), link, &fp16, arena).map_err(refusal)?;
+    super::lower_vars_to_ssa::lower_vars_to_ssa(&mut sh).map_err(refusal)?;
+    super::remove_dead_variables::remove_dead_variables(&mut sh, super::mode::FUNCTION_TEMP | super::mode::SHADER_TEMP)
+        .map_err(refusal)?;
+    Ok(sh)
+}
+
+/// The varying precisions a translated shader declares, as [`io_precisions`]
+/// reads them from a print: the vertex shader's outputs (location, first
+/// component, precision) and the fragment shader's inputs (location,
+/// precision), at the temporary places.
+fn shader_precisions(sh: &super::Shader, m: u32) -> Vec<(u8, u8, u8)> {
+    (0..sh.num_vars())
+        .map(|v| sh.var(super::VarId(v)))
+        .filter(|v| v.mode == m && v.location >= i32::from(VARYING_SLOT_VAR0))
+        .map(|v| (v.location as u8, v.location_frac, v.precision))
+        .collect()
+}
+
+/// How a print differs from Mesa's, for the histogram: the instruction of
+/// the first line that differs on each side (the word after `= `, or the
+/// line's first word), and the whole lines for the example.
+fn first_difference(got: &str, want: &str) -> (String, String) {
+    let at = got.lines().zip(want.lines()).position(|(g, w)| g != w);
+    let at = at.unwrap_or(got.lines().count().min(want.lines().count()));
+    let (g, w) = (got.lines().nth(at).unwrap_or("(end)"), want.lines().nth(at).unwrap_or("(end)"));
+    let op = |l: &str| {
+        let r = l.split_once("= ").map_or(l, |x| x.1);
+        r.split_whitespace().next().unwrap_or("(empty)").to_string()
+    };
+    (format!("ours `{}`, Mesa `{}`", op(g), op(w)), format!("line {at}: ours `{g}`, Mesa `{w}`"))
+}
+
+/// How the translation's variables differ from those Mesa's `ssa` print
+/// declares (the normalisation drops the `decl_var` lines, and the passes
+/// read them). `Err`: how they differ. `Ok(true)`: the same, except that
+/// Mesa still declares uniforms the shader does not read, which the
+/// translation does not make (the link removes them before it gives the
+/// uniforms their places).
+///
+/// - The IO variables as `nir_print_shader` writes them
+///   (link_varyings_tests.rs `io_decls`), against the print's own lines.
+///   A varying the print reads but does not declare is at location -1
+///   there (the print is older than the link's temporary places,
+///   [`at_temporary_places`]); its line is not compared.
+/// - The uniforms the shader reads: their names and precisions in the
+///   order of the shader's variable list, which the print keeps
+///   (nir_print.c:3134-3153) and the link's uniform places follow.
+fn declarations_differ(sh: &mut super::Shader, raw: &str) -> Result<bool, (String, String)> {
+    let squash = |l: &str| l.split_whitespace().collect::<Vec<_>>().join(" ");
+    let modes = ["shader_in", "shader_out"];
+    let unplaced: Vec<String> = modes.iter().flat_map(|m| undeclared(raw, m)).map(|u| u.0).collect();
+    let ours_io: Vec<String> = super::link_varyings_tests::io_decls(sh)
+        .lines()
+        .filter(|l| !unplaced.iter().any(|u| l.contains(&format!(" {u} ("))))
+        .map(squash)
+        .collect();
+    let mesa_io: Vec<String> = raw.lines().filter(|l| modes.iter().any(|m| decl_mode_is(l, m))).map(squash).collect();
+    if ours_io != mesa_io {
+        let at = ours_io.iter().zip(&mesa_io).position(|(a, b)| a != b).unwrap_or(ours_io.len().min(mesa_io.len()));
+        return Err((
+            "an IO variable's declaration".to_string(),
+            format!(
+                "ours `{}`, Mesa `{}`",
+                ours_io.get(at).map_or("(none)", |s| s),
+                mesa_io.get(at).map_or("(none)", |s| s)
+            ),
+        ));
+    }
+    /* the uniforms each impl reads, by `deref_var &<name> (uniform` */
+    let read = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter_map(|l| {
+                let r = &l[l.find("= deref_var &")? + "= deref_var &".len()..];
+                let (name, ty) = r.split_once(' ')?;
+                ty.starts_with("(uniform").then(|| name.to_string())
+            })
+            .collect()
+    };
+    let ours_text = parse::printed(sh);
+    let (ours_read, mesa_read) = (read(&ours_text), read(&parse::impl_of(raw)));
+    let prec = |p: u8| ["", "highp ", "mediump ", "lowp "][usize::from(p)];
+    let ours_all: Vec<(String, String)> = (0..sh.num_vars())
+        .map(|v| sh.var(super::VarId(v)))
+        .filter(|v| v.mode == super::mode::UNIFORM)
+        .map(|v| (v.name.to_string(), format!("{}{}", prec(v.precision), v.name)))
+        .collect();
+    let mesa_all: Vec<(String, String)> = raw
+        .lines()
+        .filter(|l| decl_mode_is(l, "uniform"))
+        .filter_map(|l| {
+            let head = &l[..l.rfind(" (")?];
+            let words: Vec<&str> = head.split_whitespace().collect();
+            let name = words.last()?.to_string();
+            let p = words.iter().find(|w| matches!(**w, "highp" | "mediump" | "lowp"));
+            let shown = p.map_or(name.clone(), |p| format!("{p} {name}"));
+            Some((name, shown))
+        })
+        .collect();
+    let used = |all: &[(String, String)], read: &[String]| -> Vec<String> {
+        all.iter().filter(|u| read.contains(&u.0)).map(|u| u.1.clone()).collect()
+    };
+    let (ours, mesa) = (used(&ours_all, &ours_read), used(&mesa_all, &mesa_read));
+    if ours != mesa {
+        let key = if ours.len() == mesa.len() && ours.iter().all(|u| mesa.contains(u)) {
+            "the order of the uniforms read"
+        } else {
+            "the uniforms read, or their precisions"
+        };
+        return Err((key.to_string(), format!("ours {ours:?}, Mesa {mesa:?}")));
+    }
+    Ok(mesa_all.len() > ours.len())
+}
+
+/// The classes of work that keep a stage out of step 1's class
+/// (scope.rs), named by the note's milestones: every condition of
+/// `scope::owns` the stage breaks, not only the first, grouped. The
+/// conditions are `scope::owns`'s, read again here (test side) so that a
+/// stage counts under each class it waits for.
+const BLOCKER_CLASSES: [&str; 12] = [
+    "M3 precision",
+    "M4 control flow",
+    "M2 int and bool",
+    "indirect access",
+    "a local of several slots",
+    "S14 texture",
+    "derivatives",
+    "system values",
+    "invariance",
+    "link motion (nir_opt_varyings)",
+    "function calls",
+    "no precision tables",
+];
+
+fn blocker_classes(m: &ir::Module<'_>, link: &super::scope::Link, fp16: &[String]) -> String {
+    use ir::{AluOp::*, IoKind, IoSlot, Node, Op, Prec, ValueId, ValueKind};
+    let mut on = [false; BLOCKER_CLASSES.len()];
+    let nodes = m.nodes_of(m.body);
+    for (k, n) in nodes.iter().enumerate() {
+        match n {
+            Node::Instr(_) => {}
+            Node::Return if k + 1 == nodes.len() => {}
+            _ => on[1] = true,
+        }
+    }
+    if !m.has_prec() {
+        on[11] = true;
+    }
+    for (i, op) in m.instrs.iter().enumerate() {
+        match *op {
+            Op::ConstI32(_) | Op::ConstBool(_) => on[2] = true,
+            Op::LoadUniform { dword_off, .. } => {
+                let at = |u: &&ir::UniformDecl<'_>| {
+                    (u32::from(u.dword_off)..u32::from(u.dword_off) + u32::from(u.dwords.max(1)))
+                        .contains(&u32::from(dword_off))
+                };
+                if !matches!(m.uniforms.iter().find(at), Some(u) if ValueKind::of_block_gl_type(u.gl_type) == ValueKind::Float)
+                {
+                    on[2] = true;
+                }
+            }
+            Op::LoadUniformIdx { .. }
+            | Op::LoadLocal { index: Some(_), .. }
+            | Op::StoreLocal { index: Some(_), .. } => on[3] = true,
+            Op::LoadInput { slot, .. } => match slot {
+                IoSlot::Attrib(_) | IoSlot::Varying(_)
+                    if ValueKind::of_input(slot, m.inputs.iter().find(|d| d.slot() == slot)) != ValueKind::Float =>
+                {
+                    on[2] = true
+                }
+                IoSlot::Attrib(_) | IoSlot::Varying(_) => {}
+                _ => on[7] = true,
+            },
+            Op::Tex { .. } | Op::TexSize { .. } => on[5] = true,
+            Op::Discard => on[1] = true,
+            Op::Alu(a, _) => match a {
+                Fadd | Fmul | Ffma | Fmin | Fmax | Fneg | Fabs | Fsign | Frcp | Frsq | Fsqrt | Fexp2 | Flog2 | Fsin
+                | Fcos | Ffloor | Fceil | Ftrunc | Ffract | Fdot2 | Fdot3 | Fdot4 => {}
+                Fddx | Fddy => on[6] = true,
+                _ => on[2] = true,
+            },
+            _ => {}
+        }
+        /* a store makes no value (gl_FragColor's own class is mediump);
+         * an int or bool value has no class (Prec::None): that is M2's */
+        let value = !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. });
+        if value && m.has_prec() && matches!(m.prec_of(ValueId(i as u32)), Prec::Medium | Prec::Unknown) {
+            on[0] = true;
+        }
+    }
+    for (l, d) in m.locals.iter().enumerate() {
+        if d.ty.scalar != ir::ScalarType::F32 {
+            on[2] = true;
+        }
+        if d.array_len > 1 {
+            on[3] = true;
+        }
+        if matches!(m.local_prec.get(l), Some(Prec::Medium | Prec::Unknown)) {
+            on[0] = true;
+        }
+        if !d.name.is_empty() && m.locals[l + 1..].iter().any(|e| core::ptr::eq(e.name, d.name)) {
+            on[4] = true;
+        }
+    }
+    if m.uniforms.iter().any(|u| fp16.iter().any(|f| f == u.name)) {
+        on[0] = true;
+    }
+    if m.uses_discard {
+        on[1] = true;
+    }
+    if m.uses_front_facing {
+        on[7] = true;
+    }
+    if m.inlined_calls {
+        on[10] = true;
+    }
+    if m.inputs
+        .iter()
+        .chain(m.outputs)
+        .any(|d| matches!(d.kind, IoKind::Attribute | IoKind::Varying) && d.prec != Prec::High)
+    {
+        on[0] = true;
+    }
+    if m.outputs.iter().any(|o| o.is_invariant()) {
+        on[8] = true;
+    }
+    if link.moved != 0 || link.vs_constants {
+        on[9] = true;
+    }
+    BLOCKER_CLASSES.iter().zip(on).filter(|x| x.1).map(|x| *x.0).collect::<Vec<_>>().join(" + ")
+}
+
+/// The three checkpoints of one stage.
+struct Checkpoints {
+    /// The translation at the `ssa` point against Mesa's `ssa` print.
+    ssa: Verdict,
+    /// Then the pipeline and Mesa's print at selection (both IDVS
+    /// variants of a vertex shader); `None`: not run (ssa not equal).
+    nir: Option<Verdict>,
+    /// Then the selection's words against the pair's expect.json; `None`:
+    /// not run (NIR not equal).
+    words: Option<Verdict>,
+    /// A vertex shader linked with Mesa's fragment print: its fragment
+    /// shader does not translate.
+    mesa_partner: bool,
+}
+
+/// A pair's inputs for [`stage_checkpoints`].
+struct PairInputs<'p> {
+    vs: &'p str,
+    fs: &'p str,
+    json: &'p str,
+    link: super::scope::Link,
+    fp16: [Vec<String>; 2],
+    places: Result<Vec<Place>, String>,
+    /// Mesa's `ssa` prints of both stages at the temporary places
+    /// ([`pair_link`]), for a vertex shader whose fragment shader does not
+    /// translate.
+    mesa: Result<PairLink, String>,
+}
+
+/// The NIR at selection of a stage, from the translation of both stages
+/// (`stage`'s at the `ssa` point must be Mesa's; the other one is the
+/// pipeline's partner when it translates, else none, as a product
+/// without it would have), and its words.
+fn end_to_end(
+    p: &PairInputs,
+    stage: u32,
+    variant: Option<Variant>,
+    want: &str,
+    raw: &str,
+    buf: &mut [u8],
+    layout: &mut super::super::fau::Layout,
+    use_mesa: bool,
+    missing: &mut bool,
+) -> Result<Result<Option<super::select_tests::Program>, Option<super::select_tests::FsProgram>>, Verdict> {
+    let arena = Arena::new(buf);
+    let (vi, fi) = (0, 1);
+    let mut vsh = translated_at_ssa(&arena, SHC_STAGE_VERTEX, p.vs, p.fs, &p.link, &p.fp16[vi]);
+    let mut fsh = translated_at_ssa(&arena, SHC_STAGE_FRAGMENT, p.fs, p.vs, &p.link, &p.fp16[fi]);
+    let vs_prec = vsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_OUT));
+    let fs_prec: Option<Vec<(u8, u8)>> =
+        fsh.as_ref().ok().map(|s| shader_precisions(s, super::mode::SHADER_IN).iter().map(|x| (x.0, x.2)).collect());
+    let places = p.places.as_ref().map_err(|r| Verdict::Refused(r.clone()))?;
+    let link = VaryingLink { fs_precision: fs_prec.as_deref(), vs_precision: vs_prec.as_deref(), places: Some(places) };
+    let compare = |sh: &mut super::Shader| {
+        let got = normalise(&parse::printed(sh));
+        let want = normalise(&parse::impl_of(want));
+        if got == want {
+            Ok(())
+        } else {
+            Err(Verdict::Differ(first_difference(&got, &want).1))
+        }
+    };
+    let src = if stage == SHC_STAGE_VERTEX { p.vs } else { p.fs };
+    if stage == SHC_STAGE_VERTEX {
+        let Ok(vsh) = vsh.as_mut() else { return Err(Verdict::Refused("the stage does not translate".into())) };
+        /* the fragment shader the link reads: ours, else Mesa's print */
+        let mut mesa_fs = None;
+        let mut link = link;
+        if fsh.is_err() {
+            *missing = true;
+        }
+        if fsh.is_err() && use_mesa {
+            let m = p.mesa.as_ref().map_err(|r| Verdict::Refused(r.clone()))?;
+            let f = read_back(&arena, Stage::Fragment, leak(m.fs_ssa.clone())).map_err(Verdict::Refused)?;
+            mesa_fs = Some(f);
+            link.fs_precision = Some(&m.link.fs_precision);
+        }
+        let fs = match mesa_fs.as_mut() {
+            Some(f) => {
+                mark_do_while(f, &p.mesa.as_ref().expect("read above").fs_loops).map_err(Verdict::Refused)?;
+                Some(f)
+            }
+            None => fsh.as_mut().ok(),
+        };
+        let opts = Options { arch: 10, link };
+        pipeline::vertex(vsh, fs, variant.expect("a variant"), &opts, None)
+            .map_err(|e| Verdict::Refused(refusal(e)))?;
+        compare(vsh)?;
+        let m = super::super::lower_source(stage, src.as_bytes(), &[], &arena)
+            .map_err(|e| Verdict::Refused(format!("{e:?}")))?
+            .module;
+        let prog = super::select_tests::variant_of(&m, vsh, layout, &arena).map_err(Verdict::Refused)?;
+        Ok(Ok(Some(prog)))
+    } else {
+        let Ok(fsh) = fsh.as_mut() else { return Err(Verdict::Refused("the stage does not translate".into())) };
+        /* the vertex shader the link reads: ours, else Mesa's print */
+        let mut mesa_vs = None;
+        let mut link = link;
+        if vsh.is_err() {
+            *missing = true;
+        }
+        if vsh.is_err() && use_mesa {
+            let m = p.mesa.as_ref().map_err(|r| Verdict::Refused(r.clone()))?;
+            let mut v = read_back(&arena, Stage::Vertex, leak(m.vs_ssa.clone())).map_err(Verdict::Refused)?;
+            mark_do_while(&mut v, &m.vs_loops).map_err(Verdict::Refused)?;
+            mesa_vs = Some(v);
+            link.vs_precision = Some(&m.link.vs_precision);
+        }
+        let vs = match mesa_vs.as_mut() {
+            Some(v) => Some(v),
+            None => vsh.as_mut().ok(),
+        };
+        let opts = pipeline::FragmentOptions { arch: 10, link, nr_cbufs_for_fragcolor: 1 };
+        let info = pipeline::fragment(fsh, vs, &opts, None).map_err(|e| Verdict::Refused(refusal(e)))?;
+        compare(fsh)?;
+        if let Some(w) = header_outputs_written(raw) {
+            if w != info.outputs_written {
+                return Err(Verdict::Differ(format!("outputs_written {:#x} ours, {w:#x} Mesa", info.outputs_written)));
+            }
+        }
+        let m = super::super::lower_source(stage, src.as_bytes(), &[], &arena)
+            .map_err(|e| Verdict::Refused(format!("{e:?}")))?
+            .module;
+        let prog = super::select_tests::fs_program_of(&m, fsh, &info, &arena).map_err(Verdict::Refused)?;
+        Ok(Err(Some(prog)))
+    }
+}
+
+/// The selection's verdict from [`select_tests::Verdict`].
+fn from_select(v: super::select_tests::Verdict) -> Verdict {
+    match v {
+        super::select_tests::Verdict::Equal => Verdict::Equal,
+        super::select_tests::Verdict::Refused(r) => Verdict::Refused(r),
+        super::select_tests::Verdict::Differ(d) => Verdict::Differ(d),
+    }
+}
+
+/// One stage of one pair through the three checkpoints.
+fn stage_checkpoints(
+    p: &PairInputs,
+    stage: u32,
+    texts: &dyn Fn(&str) -> String,
+    buf: &mut [u8],
+    dead_uniforms: &mut bool,
+) -> Checkpoints {
+    let (src, other, ssa_file) =
+        if stage == SHC_STAGE_VERTEX { (p.vs, p.fs, "vs.ssa.raw") } else { (p.fs, p.vs, "fs.ssa.raw") };
+    let fp16 = &p.fp16[(stage == SHC_STAGE_FRAGMENT) as usize];
+    let ssa_raw = texts(ssa_file);
+    let ssa = if ssa_raw.is_empty() {
+        Verdict::Refused("the reference: no ssa print".into())
+    } else {
+        let arena = Arena::new(buf);
+        match translated_at_ssa(&arena, stage, src, other, &p.link, fp16) {
+            Err(r) => Verdict::Refused(r),
+            Ok(mut sh) => {
+                let got = normalise(&parse::printed(&mut sh));
+                let want = normalise(&parse::impl_of(&ssa_raw));
+                if got != want {
+                    let (key, example) = first_difference(&got, &want);
+                    Verdict::Differ(format!("{key}\u{0}{example}"))
+                } else {
+                    match declarations_differ(&mut sh, &ssa_raw) {
+                        Err((key, example)) => Verdict::Differ(format!("{key}\u{0}{example}")),
+                        Ok(dead) => {
+                            *dead_uniforms = dead;
+                            Verdict::Equal
+                        }
+                    }
+                }
+            }
+        }
+    };
+    if ssa != Verdict::Equal {
+        return Checkpoints { ssa, nir: None, words: None, mesa_partner: false };
+    }
+    /* the other stage as ours (or none, when it does not translate);
+     * refused so, and its translation missing, again with Mesa's print of
+     * it */
+    let mut missing = false;
+    let (mut nir, mut words) = at_selection(p, stage, texts, buf, false, &mut missing);
+    let mesa_partner = missing && matches!(nir, Verdict::Refused(_));
+    if mesa_partner {
+        (nir, words) = at_selection(p, stage, texts, buf, true, &mut missing);
+    }
+    Checkpoints { ssa, nir: Some(nir), words, mesa_partner }
+}
+
+/// A stage equal at the `ssa` point through the pipeline ([`end_to_end`]):
+/// its verdict at selection, and the words' when that is equal.
+fn at_selection(
+    p: &PairInputs,
+    stage: u32,
+    texts: &dyn Fn(&str) -> String,
+    buf: &mut [u8],
+    use_mesa: bool,
+    missing: &mut bool,
+) -> (Verdict, Option<Verdict>) {
+    let mut layout = super::super::fau::Layout::EMPTY;
+    if stage == SHC_STAGE_VERTEX {
+        let mut progs = Vec::new();
+        for (variant, file) in [(Variant::Position, "vs.position.select"), (Variant::Varying, "vs.varying.select")] {
+            let want = texts(&format!("{file}.nir"));
+            match end_to_end(p, stage, Some(variant), &want, "", buf, &mut layout, use_mesa, missing) {
+                Ok(Ok(Some(prog))) => progs.push(prog),
+                Ok(_) => unreachable!("a vertex run gives a vertex program"),
+                Err(v) => return (v, None),
+            }
+        }
+        (Verdict::Equal, Some(from_select(super::select_tests::vertex_verdict(&progs, p.json))))
+    } else {
+        let raw = texts("fs.select.raw");
+        match end_to_end(p, stage, None, &texts("fs.select.nir"), &raw, buf, &mut layout, use_mesa, missing) {
+            Ok(Err(Some(prog))) => {
+                (Verdict::Equal, Some(from_select(super::select_tests::fragment_verdict(&prog, p.json))))
+            }
+            Ok(_) => unreachable!("a fragment run gives a fragment program"),
+            Err(v) => (v, None),
+        }
+    }
+}
+
+/// Counts of verdicts with a histogram of the refusals and of the
+/// differences, by reason, each with its count and one example pair.
+#[derive(Default)]
+struct Tally {
+    equal: u32,
+    differ: Vec<(String, u32, String)>,
+    refused: Vec<(String, u32, String)>,
+}
+
+impl Tally {
+    fn add(&mut self, pair: &str, v: &Verdict) {
+        let bump = |list: &mut Vec<(String, u32, String)>, key: &str, example: String| match list
+            .iter_mut()
+            .find(|x| x.0 == key)
+        {
+            Some(x) => x.1 += 1,
+            None => list.push((key.to_string(), 1, example)),
+        };
+        match v {
+            Verdict::Equal => self.equal += 1,
+            Verdict::Refused(r) => bump(&mut self.refused, r, pair.to_string()),
+            /* a difference at the ssa point carries its key and its line */
+            Verdict::Differ(d) => {
+                let (key, line) = d.split_once('\u{0}').unwrap_or((d, ""));
+                let key = if line.is_empty() { "differs" } else { key };
+                bump(&mut self.differ, key, format!("{pair}: {}", if line.is_empty() { d } else { line }))
+            }
+        }
+    }
+
+    fn print(&mut self, what: &str) {
+        let n = |l: &[(String, u32, String)]| l.iter().map(|x| x.1).sum::<u32>();
+        std::println!("{what}: {} equal, {} differ, {} refused", self.equal, n(&self.differ), n(&self.refused));
+        for (name, list) in [("differ", &mut self.differ), ("refused", &mut self.refused)] {
+            list.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            for (key, k, example) in list.iter() {
+                std::println!("  {name} {k:5}  {key}  (e.g. {example})");
+            }
+        }
+    }
+}
+
+/// The translation over all pairs of a directory of Mesa's texts
+/// (`nir_refs.sh --texts`, as [`the_pipeline_on_mesa_texts`]), when
+/// `SNIR_XLATE_TEXTS` names it: for each stage, the note's early number
+/// (section 7.2: the translation at the `ssa` point equal to Mesa's `ssa`
+/// print, else differ or refused by name), then for the stages equal
+/// there the pipeline's NIR at selection from the translation of both
+/// stages against Mesa's, then the selection's words against the pair's
+/// expect.json. Prints the counts with each reason's count and one
+/// example; `SNIR_XLATE_VERBOSE` prints each stage's verdicts. A tool for
+/// planning the translation work: it pins no count and fails on nothing.
+#[test]
+fn the_translation_on_mesa_texts() {
+    let Ok(dir) = std::env::var("SNIR_XLATE_TEXTS") else { return };
+    let src = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/mali/testdata");
+    let filter = std::env::var("SNIR_PIPELINE_PAIRS").ok();
+    let verbose = std::env::var("SNIR_XLATE_VERBOSE").is_ok();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("the texts directory")
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| filter.as_ref().is_none_or(|f| f.split(',').any(|x| n.starts_with(x))))
+        .collect();
+    names.sort();
+    let mut buf = std::vec![0u8; 32 << 20];
+    /* per stage: ssa, NIR at selection, words; the vertex shader's
+     * last two again for the runs with Mesa's fragment print */
+    let mut tallies: [[Tally; 5]; 2] = Default::default();
+    let mut no_link_facts = 0u32;
+    let mut dead_uniforms = [0u32; 2];
+    let mut blockers: [Vec<(String, u32, String)>; 2] = Default::default();
+    for n in &names {
+        let read = |ext: &str| std::fs::read_to_string(format!("{src}/{n}.{ext}")).unwrap_or_default();
+        let (vs, fs, json) = (read("vert"), read("frag"), read("expect.json"));
+        let facts = super::from_ir_tests::link_facts(&vs, &fs);
+        no_link_facts += facts.is_none() as u32;
+        let p = PairInputs {
+            vs: &vs,
+            fs: &fs,
+            json: &json,
+            link: facts.unwrap_or_default(),
+            fp16: [
+                super::from_ir_tests::fp16_names(SHC_STAGE_VERTEX, &vs),
+                super::from_ir_tests::fp16_names(SHC_STAGE_FRAGMENT, &fs),
+            ],
+            places: link_places(&vs, &fs).map(|(named, _, _)| named.iter().map(|x| x.1).collect()),
+            mesa: pair_link(
+                &vs,
+                &fs,
+                std::fs::read_to_string(format!("{dir}/{n}/vs.ssa.raw")).unwrap_or_default(),
+                &std::fs::read_to_string(format!("{dir}/{n}/fs.ssa.raw")).unwrap_or_default(),
+            ),
+        };
+        let texts = |f: &str| std::fs::read_to_string(format!("{dir}/{n}/{f}")).unwrap_or_default();
+        let _k = store::test_keep();
+        for (k, stage) in [SHC_STAGE_VERTEX, SHC_STAGE_FRAGMENT].into_iter().enumerate() {
+            let set = {
+                let arena = Arena::new(&mut buf);
+                let src = if k == 0 { &vs } else { &fs };
+                match codegen::lower_source_nir(stage, src.as_bytes(), &[], &arena) {
+                    Ok(l) => blocker_classes(&l.module, &p.link, &p.fp16[k]),
+                    Err(_) => "the front end refuses".to_string(),
+                }
+            };
+            if verbose {
+                std::println!("BLOCKERS {n} {} {set}", ["vs", "fs"][k]);
+            }
+            if !set.is_empty() {
+                match blockers[k].iter_mut().find(|b| b.0 == set) {
+                    Some(b) => b.1 += 1,
+                    None => blockers[k].push((set, 1, n.clone())),
+                }
+            }
+            let mut dead = false;
+            let c = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                stage_checkpoints(&p, stage, &texts, &mut buf, &mut dead)
+            }))
+            .unwrap_or_else(|_| Checkpoints {
+                ssa: Verdict::Differ("a panic in the translation or a pass".into()),
+                nir: None,
+                words: None,
+                mesa_partner: false,
+            });
+            if verbose {
+                let partner = if c.mesa_partner { " (Mesa's other stage)" } else { "" };
+                std::println!("XLATE {n} {}{partner} {:?} | {:?} | {:?}", ["vs", "fs"][k], c.ssa, c.nir, c.words);
+            }
+            tallies[k][0].add(n, &c.ssa);
+            dead_uniforms[k] += (c.ssa == Verdict::Equal && dead) as u32;
+            let at = if c.mesa_partner { 3 } else { 1 };
+            if let Some(v) = &c.nir {
+                tallies[k][at].add(n, v);
+            }
+            if let Some(v) = &c.words {
+                tallies[k][at + 1].add(n, v);
+            }
+        }
+    }
+    std::println!("pairs: {}, of which {no_link_facts} without the old path's link facts", names.len());
+    for (k, stage) in ["vertex", "fragment"].into_iter().enumerate() {
+        tallies[k][0].print(&format!("{stage} translation at the ssa point"));
+        std::println!(
+            "  ({} of the equal ones: Mesa also declares uniforms the shader does not read, which the translation \
+             does not make)",
+            dead_uniforms[k]
+        );
+        tallies[k][1].print(&format!("{stage} NIR at selection, of those equal at ssa, the other stage ours or none"));
+        tallies[k][2].print(&format!("{stage} words, of those equal at selection"));
+    }
+    tallies[0][3].print("vertex NIR at selection with Mesa's fragment print (refused without, and the fragment shader does not translate)");
+    tallies[0][4].print("vertex words, of those");
+    tallies[1][3].print("fragment NIR at selection with Mesa's vertex print (refused without, and the vertex shader does not translate)");
+    tallies[1][4].print("fragment words, of those");
+    /* what keeps the stages out of the class, all conditions at once */
+    for (k, stage) in ["vertex", "fragment"].into_iter().enumerate() {
+        blockers[k].sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        std::println!("{stage} stages out of the class, by the set of classes that keep them out:");
+        for (set, n, example) in &blockers[k] {
+            std::println!("  {n:5}  {set}  (e.g. {example})");
+        }
+        let mut alone: Vec<(&str, u32, u32)> = BLOCKER_CLASSES.iter().map(|c| (*c, 0, 0)).collect();
+        for (set, n, _) in &blockers[k] {
+            let parts: Vec<&str> = set.split(" + ").collect();
+            for a in alone.iter_mut() {
+                if parts.contains(&a.0) {
+                    a.2 += n;
+                    if parts.len() == 1 {
+                        a.1 += n;
+                    }
+                }
+            }
+        }
+        std::println!("{stage}: per class, stages it alone keeps out / stages it is among the reasons for:");
+        for (c, a, any) in alone.iter().filter(|a| a.2 > 0) {
+            std::println!("  {a:5} / {any:5}  {c}");
+        }
+    }
+}

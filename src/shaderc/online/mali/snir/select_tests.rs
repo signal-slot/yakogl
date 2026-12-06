@@ -65,7 +65,7 @@ fn trim(w: &[u64]) -> Vec<u64> {
 /// One variant selected and finished: its words (trimmed of the padding),
 /// the words of its copy without the point size store (empty when it has
 /// none, mod.rs `no_psiz_copy`), its work registers, preload and record.
-struct Program {
+pub(super) struct Program {
     words: Vec<u64>,
     no_psiz: Vec<u64>,
     work_reg_count: u8,
@@ -88,9 +88,21 @@ fn variant(
     scratch: &Arena<'_>,
 ) -> Result<Program, String> {
     let mut sh = parse::try_shader(scratch, Stage::Vertex, dump).map_err(|f| format!("the test reader: {f}"))?;
-    let ubo = ubo_layout(m, &sh).map_err(refusal)?;
+    variant_of(m, &mut sh, layout, scratch)
+}
+
+/// Select and finish the vertex variant `sh` (read from a print, or made
+/// by the pipeline from the translation, pipeline_tests.rs
+/// `the_translation_on_mesa_texts`).
+pub(super) fn variant_of(
+    m: &crate::shaderc::online::ir::Module<'_>,
+    sh: &mut super::Shader,
+    layout: &mut fau::Layout,
+    scratch: &Arena<'_>,
+) -> Result<Program, String> {
+    let ubo = ubo_layout(m, sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
-    let rec = vs_variant(&mut p, &mut sh, scratch).map_err(refusal)?;
+    let rec = vs_variant(&mut p, sh, scratch).map_err(refusal)?;
     let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
     let mut marks = Marks::default();
     let c = finish_passes_nir(&mut p, layout, false, &ubo, scratch, out, &mut marks).map_err(|e| format!("{e:?}"))?;
@@ -172,24 +184,30 @@ pub(super) fn reference(vert: &str, stderr: &str, json: &str) -> Verdict {
                 Err(e) => return Verdict::Refused(e),
             }
         }
-        let Some(rp) = region(json, "vs.position") else { return Verdict::Refused("no vs.position".into()) };
-        if let Some(e) = differ("vs.position", &progs[0], &rp) {
-            return Verdict::Differ(e);
-        }
-        match (progs.get(1).filter(|p| !p.words.is_empty()), region(json, "vs.varying")) {
-            (None, None) => {}
-            (Some(p), Some(rv)) => {
-                if let Some(e) = differ("vs.varying", p, &rv) {
-                    return Verdict::Differ(e);
-                }
-            }
-            (p, _) => {
-                return Verdict::Differ(format!("a varying program ours: {}, reference: {}", p.is_some(), !p.is_some()))
-            }
-        }
-        Verdict::Equal
+        vertex_verdict(&progs, json)
     })
     .expect("the scratch arena is free")
+}
+
+/// The verdict of a pair's vertex variants (position first, then the
+/// varying one when there is one) against its expect.json.
+pub(super) fn vertex_verdict(progs: &[Program], json: &str) -> Verdict {
+    let Some(rp) = region(json, "vs.position") else { return Verdict::Refused("no vs.position".into()) };
+    if let Some(e) = differ("vs.position", &progs[0], &rp) {
+        return Verdict::Differ(e);
+    }
+    match (progs.get(1).filter(|p| !p.words.is_empty()), region(json, "vs.varying")) {
+        (None, None) => {}
+        (Some(p), Some(rv)) => {
+            if let Some(e) = differ("vs.varying", p, &rv) {
+                return Verdict::Differ(e);
+            }
+        }
+        (p, _) => {
+            return Verdict::Differ(format!("a varying program ours: {}, reference: {}", p.is_some(), !p.is_some()))
+        }
+    }
+    Verdict::Equal
 }
 
 /// The record of fbload_fbload's position variant: attribute 0 from
@@ -468,9 +486,20 @@ pub(super) fn fs_program(
     scratch: &Arena<'_>,
 ) -> Result<FsProgram, String> {
     let mut sh = parse::try_shader(scratch, Stage::Fragment, dump).map_err(|f| format!("the test reader: {f}"))?;
-    let ubo = ubo_layout(m, &sh).map_err(refusal)?;
+    fs_program_of(m, &mut sh, &fs_info(dump), scratch)
+}
+
+/// Select and finish the fragment shader `sh` with the shader info `info`
+/// (read from a print's header, or given by the pipeline).
+pub(super) fn fs_program_of(
+    m: &crate::shaderc::online::ir::Module<'_>,
+    sh: &mut super::Shader,
+    info: &FsInfo,
+    scratch: &Arena<'_>,
+) -> Result<FsProgram, String> {
+    let ubo = ubo_layout(m, sh).map_err(refusal)?;
     let mut p = prog(scratch).map_err(|e| format!("{e:?}"))?;
-    let rec = fs_variant(&mut p, &mut sh, &fs_info(dump), scratch).map_err(refusal)?;
+    let rec = fs_variant(&mut p, sh, info, scratch).map_err(refusal)?;
     let out = scratch.alloc_filled(MAX_CODE_WORDS, 0u64).map_err(|e| format!("{e:?}"))?;
     let mut marks = Marks::default();
     let mut layout = fau::Layout::EMPTY;
@@ -498,27 +527,29 @@ pub(super) fn fs_reference(frag: &str, stderr: &str, json: &str) -> Verdict {
             Ok(p) => p,
             Err(e) => return Verdict::Refused(e),
         };
-        let Some(r) = region(json, "fs.fragment") else { return Verdict::Refused("no fs.fragment".into()) };
-        if ours.words != r.words {
-            let first = ours.words.iter().zip(&r.words).position(|(a, b)| a != b).unwrap_or(ours.words.len());
-            return Verdict::Differ(format!(
-                "words differ from word {first} ({} ours, {} reference)",
-                ours.words.len(),
-                r.words.len()
-            ));
-        }
-        if ours.work_reg_count != r.work_reg_count {
-            return Verdict::Differ(format!(
-                "work_reg_count {} ours, {} reference",
-                ours.work_reg_count, r.work_reg_count
-            ));
-        }
-        if ours.preload != r.preload {
-            return Verdict::Differ(format!("preload {:#x} ours, {:#x} reference", ours.preload, r.preload));
-        }
-        Verdict::Equal
+        fragment_verdict(&ours, json)
     })
     .expect("the scratch arena is free")
+}
+
+/// The verdict of a fragment program against its expect.json.
+pub(super) fn fragment_verdict(ours: &FsProgram, json: &str) -> Verdict {
+    let Some(r) = region(json, "fs.fragment") else { return Verdict::Refused("no fs.fragment".into()) };
+    if ours.words != r.words {
+        let first = ours.words.iter().zip(&r.words).position(|(a, b)| a != b).unwrap_or(ours.words.len());
+        return Verdict::Differ(format!(
+            "words differ from word {first} ({} ours, {} reference)",
+            ours.words.len(),
+            r.words.len()
+        ));
+    }
+    if ours.work_reg_count != r.work_reg_count {
+        return Verdict::Differ(format!("work_reg_count {} ours, {} reference", ours.work_reg_count, r.work_reg_count));
+    }
+    if ours.preload != r.preload {
+        return Verdict::Differ(format!("preload {:#x} ours, {:#x} reference", ours.preload, r.preload));
+    }
+    Verdict::Equal
 }
 
 /// Every committed reference with a shim stderr: its fragment shader
