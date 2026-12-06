@@ -6,7 +6,7 @@
 # image per line of a filter file, from this checkout as it is.
 #
 #   ZEPHYR_WS=... DEQP_WORK=... \
-#       tools/cts/am62p-deqp-images.sh [--dry-run] <filters.txt> <out-dir> [tag]
+#       tools/cts/am62p-deqp-images.sh [--dry-run|--cases] [--keep-going] <filters.txt> <out-dir> [tag]
 #
 # <filters.txt>  one image per line: the value of CONFIG_DEQP_CASE, i.e. dEQP's
 #                --deqp-case, comma-separated patterns, for example
@@ -65,10 +65,23 @@
 #                (">>") so the finished rows stay in it. A finished image
 #                directory is rebuilt, never reused (west build -p always).
 #
+# --keep-going   build every selected image even after one failed. Without it
+#                the build stops at the first image that failed: each selected
+#                image after it is reported "img<N> rc=stopped bin=none" (and
+#                <LABEL>.built), so a tree waiting for its line goes on.
+#
 # Prints "img<N> rc=<rc> bin=<sha256 prefix>" per image (redirect stdout to
 # <out-dir>/build.out), the line
 # tools/board.sh am62p tree waits for (TREE_IMAGE_DIR), so a tree can start on image 1 while the
 # later ones build. The build log of image N is <out-dir>/<dir name>.log.
+# An image is built when its line says rc=0; any other rc is an image that is
+# not there: west's code, not-conformance, not-msaa-config, no_image (west
+# exited 0 without a zephyr.bin) or stopped (above). The last line is
+# BUILD-EXIT. Exit status: 0 when every selected image was built; 1 when one
+# was not (before BUILD-EXIT, stderr names each: "img<N> <dir name> rc=<rc>
+# log <out-dir>/<dir name>.log", or "img<N> <dir name> rc=stopped (not
+# tried)"); 2 refused before the first image.
+# --keep-going changes only how far the build goes, never the exit status.
 #
 # Needs (all from the environment; nothing is defaulted to a path on one
 # machine):
@@ -117,9 +130,17 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 die() { echo "am62p-deqp-images: $*" >&2; exit 2; }
-DRY=0
-case "${1:-}" in --dry-run) DRY=1; shift ;; --cases) DRY=2; shift ;; esac
-[ $# -ge 2 ] || die "usage: $0 [--dry-run|--cases] <filters.txt> <out-dir> [tag]"
+DRY=0 KEEP=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --dry-run) DRY=1; shift ;;
+    --cases) DRY=2; shift ;;
+    --keep-going) KEEP=1; shift ;;
+    --*) die "unknown option $1" ;;
+    *) break ;;
+    esac
+done
+[ $# -ge 2 ] || die "usage: $0 [--dry-run|--cases] [--keep-going] <filters.txt> <out-dir> [tag]"
 FILTERS=$1; OUT=$2; TAG=${3:-$(git -C "$REPO" rev-parse --short=8 HEAD)}
 [ -f "$FILTERS" ] || die "no filter file $FILTERS"
 # in_rows INDEX SPEC: SPEC like 3,5-9 (empty: every row); tools/board.sh's rule
@@ -267,9 +288,20 @@ esac
 case "$MSAA_KCONFIG" in y) MSAA=1 ;; *) MSAA=0 ;; esac
 echo "am62p-deqp-images: YAKOGL_MSAA_FBO=$MSAA ($MSAA_HOW)"
 unset DEQP_GL_CONFIG_NAME
-scoped | while IFS=$'\t' read -r n lab labelled conf mrt4 filt cases; do
+# the images not built ("img<N> <dir name> rc=<rc> log <log>"), and the
+# image that stopped the build (empty: none, or --keep-going)
+FAILED=() STOP=
+# fed by a process substitution, not a pipeline: the loop runs in this shell,
+# so what it records reaches the exit status
+while IFS=$'\t' read -r n lab labelled conf mrt4 filt cases; do
     in_rows $((n - 1)) "${TREE_ROWS:-}" || continue
     B=$OUT/$lab
+    if [ -n "$STOP" ]; then
+        echo "img$n rc=stopped bin=none"
+        if [ "$labelled" = 1 ]; then echo "$lab rc=stopped sha256=none" > "$OUT/$lab.built"; fi
+        FAILED+=("img$n $lab rc=stopped (not tried)")
+        continue
+    fi
     [ "$conf" = - ] && conf=
     ROWARGS=
     [ "${PVR_DEQP_MRT4:-0}" != 1 ] || mrt4=y
@@ -301,9 +333,22 @@ scoped | while IFS=$'\t' read -r n lab labelled conf mrt4 filt cases; do
     fi
     # no zephyr.bin (a failed build) makes sha256sum fail; pipefail with set -e would end the sweep
     bin=$(sha256sum "$B/zephyr/zephyr.bin" 2>/dev/null | cut -c1-16) || bin=
+    # west exited 0 without an image: nothing to run, not a built image
+    if [ "$rc" = 0 ] && [ -z "$bin" ]; then rc=no_image; fi
     echo "img$n rc=$rc bin=${bin:-none}"
     # an if, not "[ ] &&": as the loop's last command a false test gave the script exit 1
     # before BUILD-EXIT after the last unlabelled row
     if [ "$labelled" = 1 ]; then echo "$lab rc=$rc sha256=${bin:-none}" > "$OUT/$lab.built"; fi
-done
+    if [ "$rc" != 0 ]; then
+        FAILED+=("img$n $lab rc=$rc log $B.log")
+        if [ "$KEEP" = 0 ]; then STOP=img$n; fi
+    fi
+done < <(scoped)
+if [ ${#FAILED[@]} -gt 0 ]; then
+    echo "am62p-deqp-images: ${#FAILED[@]} image(s) not built:" >&2
+    printf '  %s\n' "${FAILED[@]}" >&2
+    if [ -n "$STOP" ]; then echo "am62p-deqp-images: stopped at $STOP (--keep-going builds the images after a failed one)" >&2; fi
+    echo "BUILD-EXIT"
+    exit 1
+fi
 echo "BUILD-EXIT"
