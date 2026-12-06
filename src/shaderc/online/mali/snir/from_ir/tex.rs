@@ -30,9 +30,11 @@
 //!   both the deref itself, and `can_speculate` is set.
 //!
 //! The sampler is a uniform variable of its sampler type, declared at its
-//! first look-up, `highp`: a look-up of a mediump or lowp sampler is a
-//! 16-bit one (lower_precision.cpp:384-394), whose value the front end's
-//! precision table calls mediump, which [`scope::owns`] keeps out. An
+//! first look-up, of its declared word: a look-up of a mediump or lowp
+//! sampler is a 16-bit one (lower_precision.cpp:384-394, `float16` its
+//! `dest_type`), whose value the front end's precision table calls
+//! mediump; each argument is a tree of its own, read at 32 bits (a
+//! lowered root through `f2f32`, from_ir/precision.rs). An
 //! element of an array of samplers is a `deref_array` whose index, an int
 //! `const_temp`, is read before the array's deref (glsl_to_nir.cpp
 //! :2916-2929; [`Tx::index`]).
@@ -394,15 +396,18 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         srcs[0] = (TexSrcType::TextureDeref, deref);
         srcs[1] = (TexSrcType::SamplerDeref, deref);
         let mut n = 2;
-        let p = self.argument(args[0], l.width)?;
+        /* a lowered look-up's body reads P's lanes in a tree of its own
+         * (precision.rs `proj_lanes`) */
+        let lowered = if l.proj && self.medium(v) { Some(v) } else { None };
+        let p = self.argument(args[0], l.width, lowered)?;
         /* swizzle_for_size(P, 2) (builtin_functions.cpp:7845) */
-        let coord = if l.proj { self.swizzle(AluSrc::swz(p, &[0, 1]), 2)? } else { p };
+        let coord = if l.proj { self.proj_lanes(p, &[0, 1])? } else { p };
         srcs[n] = (TexSrcType::Coord, coord);
         n += 1;
         if l.proj {
             /* swizzle(P, last, 1) (:7849-7850), of a copy of P */
-            let p = self.argument(args[0], l.width)?;
-            srcs[n] = (TexSrcType::Projector, self.swizzle(AluSrc::swz(p, &[l.width - 1]), 1)?);
+            let p = self.argument(args[0], l.width, lowered)?;
+            srcs[n] = (TexSrcType::Projector, self.proj_lanes(p, &[l.width - 1])?);
             n += 1;
         }
         let lod = match l.op {
@@ -412,13 +417,15 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         };
         if let Some(t) = lod {
             let a = *args.get(1).ok_or(shape("a look-up's level"))?;
-            srcs[n] = (t, self.argument(a, 1)?);
+            srcs[n] = (t, self.argument(a, 1, None)?);
             n += 1;
         }
-        let mut tex = Tex::new(l.op, l.dim, AluType::FLOAT32);
+        /* a look-up of a mediump or lowp sampler is 16-bit (precision.rs) */
+        let (ty, bits) = if self.medium(v) { (AluType::FLOAT16, 16) } else { (AluType::FLOAT32, 32) };
+        let mut tex = Tex::new(l.op, l.dim, ty);
         tex.coord_components = self.b.sh.def(coord).comps;
         tex.can_speculate = true;
-        let i = self.b.sh.tex_create(tex, &srcs[..n], 4, 32)?;
+        let i = self.b.sh.tex_create(tex, &srcs[..n], 4, bits)?;
         self.b.insert(i)?;
         self.first[v.0 as usize] = self.made_since(mark);
         Ok(self.b.sh.instr(i).def)
@@ -426,19 +433,26 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The value of the argument `a` over `width` lanes, made where the
     /// look-up reads it: a copy of its expression ([`Tx::remake`]), and
-    /// its `ir_swizzle`'s `mov` (glsl_to_nir.cpp:2623-2628).
-    fn argument(&mut self, a: Src, width: u8) -> Result<DefId, PassError> {
+    /// its `ir_swizzle`'s `mov` (glsl_to_nir.cpp:2623-2628). An argument
+    /// is a tree of its own, read at 32 bits (a lowered root through
+    /// `f2f32`); `lowered`: the projective coordinate of the lowered
+    /// look-up there, read through its parameter in the body's tree
+    /// ([`Tx::param_src`], precision.rs).
+    fn argument(&mut self, a: Src, width: u8, lowered: Option<ValueId>) -> Result<DefId, PassError> {
         if !matches!(self.m.def(a.val), Some(Op::ConstF32(_))) {
             self.remake(a.val)?;
         }
-        let s = self.src(a, width)?;
+        let mut s = self.src(a, width)?;
+        if let Some(v) = lowered {
+            s = self.param_src(v, a, width, s)?;
+        }
         let whole = self.b.sh.def(s.def).comps == width
             && s.swizzle[..usize::from(width)].iter().enumerate().all(|(i, &l)| l as usize == i);
-        if whole {
-            Ok(s.def)
-        } else {
-            self.swizzle(s, width)
+        let def = if whole { s.def } else { self.swizzle(s, width)? };
+        if lowered.is_some() {
+            return Ok(def);
         }
+        self.convert_rhs(def, 32)
     }
 
     /// The sampler's deref (`evaluate_deref` of `ir->sampler`,
@@ -480,8 +494,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.uniforms[u] = self.b.sh.var_create(Var {
                 mode: mode::UNIFORM,
                 ty,
-                /* highp (the module doc) */
-                precision: 1,
+                /* its declared word (precision.rs) */
+                precision: self.uniform_precision(u)?,
                 location: -1,
                 location_frac: 0,
                 interpolation: 0,

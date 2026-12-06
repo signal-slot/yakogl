@@ -38,8 +38,10 @@
 //! `nir_lower_mediump_io` (bifrost_nir.c:914-916).
 //!
 //! A mediump or lowp value is in the class (M3b): `lower_precision`'s
-//! 16-bit trees and their conversions, and its lowered built-in calls
-//! and its locals and uniforms stored at 16 bits (from_ir/precision.rs).
+//! 16-bit trees and their conversions, its lowered built-in calls and
+//! look-ups, and its locals and uniforms stored at 16 bits
+//! (from_ir/precision.rs). Out still: a 16-bit compare or bool
+//! conversion, and a mediump matrix local.
 
 use crate::shaderc::online::ir::{
     AluOp, GlslPrecision, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
@@ -91,14 +93,10 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             match m.prec_of(ValueId(i as u32)) {
                 Prec::High => {}
                 Prec::Unknown => return out("a value of unknown precision (Prec::Unknown)"),
-                /* a value of a lowered tree or a lowered built-in call
-                 * (from_ir/precision.rs); a look-up of a mediump or lowp
-                 * sampler is 16-bit (lower_precision.cpp:384-394), not built */
-                Prec::Medium if matches!(op, Op::Tex { .. } | Op::TexSize { .. }) => {
-                    return out("a look-up of a mediump or lowp sampler (16-bit, not built)")
-                }
-                /* a 16-bit compare, `f162b` and `b2f16` (:797-806) are not
-                 * built */
+                /* a value of a lowered tree, a lowered built-in call or a
+                 * look-up of a mediump or lowp sampler (from_ir/precision.rs) */
+                /* a 16-bit compare, `f162b` and `b2f16` (lower_precision.cpp
+                 * :797-806) are not built */
                 Prec::Medium if of_floats || matches!(op, Op::Alu(AluOp::B2f, _)) => {
                     return out("a mediump compare or bool conversion (16-bit compares, f162b, b2f16: not built)")
                 }
