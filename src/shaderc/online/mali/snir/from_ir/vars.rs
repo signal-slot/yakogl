@@ -34,6 +34,24 @@ pub(super) fn uniform_at(m: &Module<'_>, dword_off: u16) -> Option<(usize, At)> 
     Some((u, At { elem: rel / elem_dw, col: (within / col_dw) as u8, lane: (within % col_dw) as u8 }))
 }
 
+/// Two attributes at one location (a matrix over one location per
+/// column): aliased by the program's glBindAttribLocation, which the
+/// IR, reading an attribute by its location, cannot tell apart.
+pub(super) fn aliased_attributes(m: &Module<'_>) -> Result<(), PassError> {
+    let attribs = || m.inputs.iter().filter(|d| d.kind == IoKind::Attribute);
+    /* the locations a declaration takes: a matrix's columns */
+    let at = |d: &crate::shaderc::online::ir::IoDecl<'_>| {
+        let cols = float_type(d.gl_type).map_or(1, |t| t.2);
+        u32::from(d.location)..u32::from(d.location) + u32::from(cols)
+    };
+    for (k, d) in attribs().enumerate() {
+        if attribs().skip(k + 1).any(|e| e.name != d.name && at(e).start < at(d).end && at(d).start < at(e).end) {
+            return Err(shape("an attribute aliased with another (bound to one location)"));
+        }
+    }
+    Ok(())
+}
+
 /// (components, rows, columns) of a float GL type.
 pub(super) fn float_type(gl_type: u16) -> Option<(u8, u8, u8)> {
     Some(match gl_type {

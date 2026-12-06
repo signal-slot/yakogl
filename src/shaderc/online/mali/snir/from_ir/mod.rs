@@ -316,6 +316,7 @@ pub fn translate<'r, 'a>(
     count_uses(m, uses);
     unread::unread(m, uses)?;
     cf::count_cond_uses(m, uses);
+    vars::aliased_attributes(m)?;
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
     let call_list: &'a [Call] = call_list.into_slice();

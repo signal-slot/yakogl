@@ -136,6 +136,9 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     if mediump_full_width_call(m) {
         return out("a pow, asin or acos call of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
     }
+    if mediump_input_to_highp_local(m) {
+        return out("a mediump or lowp input stored to a highp local (f2fmp then f2f32 in Mesa, not built)");
+    }
     if mediump_compare(m) {
         return out("a compare or bool() of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
     }
@@ -210,6 +213,25 @@ pub(super) fn mediump_compare(m: &Module<'_>) -> bool {
     m.instrs.iter().any(|op| match *op {
         Op::Alu(a @ (AluOp::F2b | AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne), s) => {
             s[..a.arity()].iter().any(|x| mediump_input(m, x.val))
+        }
+        _ => false,
+    })
+}
+
+/// A store of a read of an input declared mediump or lowp into a highp
+/// local (`highp vec4 c = v;` of a mediump varying): Mesa's
+/// lower_precision lowers the read and converts it back (`f2fmp`, then
+/// `f2f32`), which from_ir/precision.rs does not build yet. Loops show it
+/// most (dEQP's `highp float ndx`, `highp vec4 color = v_coord`).
+pub(super) fn mediump_input_to_highp_local(m: &Module<'_>) -> bool {
+    m.instrs.iter().any(|op| match *op {
+        Op::StoreLocal { local, src, .. } => {
+            /* a variable of the source: not a constructor's temporary, nor
+             * the front end's local of an output */
+            let named = m.locals.get(local.0 as usize).is_some_and(|d| {
+                d.ty.scalar == ScalarType::F32 && !d.name.is_empty() && !m.outputs.iter().any(|o| o.name == d.name)
+            });
+            named && m.local_prec_of(local) == Prec::High && mediump_input(m, src.val)
         }
         _ => false,
     })
