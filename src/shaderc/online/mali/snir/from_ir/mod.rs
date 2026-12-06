@@ -232,6 +232,7 @@ mod io_precision;
 mod locals;
 mod matrix;
 mod precision;
+mod reassoc;
 mod tex;
 mod uniforms;
 mod unread;
@@ -344,6 +345,16 @@ pub fn translate<'r, 'a>(
     let selects = cf::selects(m, arena)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list, steps, conds, selects)?;
+    /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
+     * instructions as do_algebraic leaves them */
+    let swapped;
+    let m = match reassoc::across_grafts(m, uses, chain, arena)? {
+        Some(instrs) => {
+            swapped = Module { instrs, ..*m };
+            &swapped
+        }
+        None => m,
+    };
     tex::grafted(m, chain, looks)?;
     ctors(m, chain);
     defer_rhs(m, uses, chain, holder, steps, selects)?;

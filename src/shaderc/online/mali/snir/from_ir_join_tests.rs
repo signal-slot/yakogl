@@ -166,6 +166,134 @@ impl main {
 }
 ",
     },
+    /* `(x * 2.0) * 0.5` through a grafted local: reassociate_constant makes it `(0.5 * 2.0) * x` (opt_algebraic.cpp:175-216), not folded before glsl_to_nir */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        src: "attribute vec4 a; void main() { float t = a.x * 2.0; gl_Position = vec4(t * 0.5); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none highp float t
+    decl_var  INTERP_MODE_NONE none highp float assignment_tmp
+    decl_var  INTERP_MODE_NONE none float const_temp
+    decl_var  INTERP_MODE_NONE none float const_temp#0
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float)
+    32     %1 = load_const (0x3f000000 = 0.500000)
+                @store_deref (%0, %1 (0.500000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp float)
+    32     %3 = load_const (0x40000000 = 2.000000)
+                @store_deref (%2, %3 (2.000000)) (wrmask=x, access=none)
+    32     %4 = deref_var &gl_Position (shader_out highp vec4)
+    32     %5 = deref_var &const_temp (function_temp float)
+    32     %6 = @load_deref (%5) (access=none)
+    32     %7 = deref_var &const_temp#0 (function_temp float)
+    32     %8 = @load_deref (%7) (access=none)
+    32     %9 = fmul %6, %8
+    32    %10 = deref_var &a (shader_in highp vec4)
+    32x4  %11 = @load_deref (%10) (access=none)
+    32    %12 = mov %11.x
+    32    %13 = fmul %9, %12
+    32x4  %14 = mov %13.xxxx
+                @store_deref (%4, %14) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
+    /* the same at 16 bits in a loop's body; the loop's int counter has the fragment shader's default word, mediump */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; uniform vec4 u; void main() { float acc = u.y; for (int i = 0; i < 2; i++) { float t = acc * 2.0; acc = t * 0.5; } gl_FragColor = vec4(acc); }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump int i
+    decl_var  INTERP_MODE_NONE none mediump float16_t acc
+    decl_var  INTERP_MODE_NONE none mediump float16_t assignment_tmp
+    decl_var  INTERP_MODE_NONE none int assignment_tmp#0
+    decl_var  INTERP_MODE_NONE none int const_temp
+    decl_var  INTERP_MODE_NONE none mediump float16_t t
+    decl_var  INTERP_MODE_NONE none int const_temp#1
+    decl_var  INTERP_MODE_NONE none mediump float16_t assignment_tmp#2
+    decl_var  INTERP_MODE_NONE none float16_t const_temp#3
+    decl_var  INTERP_MODE_NONE none float16_t const_temp#4
+    decl_var  INTERP_MODE_NONE none int const_temp#5
+    block b0:   // preds:
+    32     %0 = deref_var &i (function_temp mediump int)
+    32     %1 = load_const (0x00000000)
+                @store_deref (%0, %1 (0x0)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp (function_temp int)
+    32     %3 = load_const (0x00000000)
+                @store_deref (%2, %3 (0x0)) (wrmask=x, access=none)
+    32     %4 = deref_var &const_temp#1 (function_temp int)
+    32     %5 = load_const (0x00000002)
+                @store_deref (%4, %5 (0x2)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#3 (function_temp float16_t)
+    16     %7 = load_const (0x3800 = 0.500000)
+                @store_deref (%6, %7 (0.500000)) (wrmask=x, access=none)
+    32     %8 = deref_var &const_temp#4 (function_temp float16_t)
+    16     %9 = load_const (0x4000 = 2.000000)
+                @store_deref (%8, %9 (2.000000)) (wrmask=x, access=none)
+    32    %10 = deref_var &const_temp#5 (function_temp int)
+    32    %11 = load_const (0x00000001)
+                @store_deref (%10, %11 (0x1)) (wrmask=x, access=none)
+    32    %12 = deref_var &acc (function_temp mediump float16_t)
+    32    %13 = deref_var &u (uniform mediump f16vec4)
+    16x4  %14 = @load_deref (%13) (access=none)
+    16    %15 = mov %14.y
+                @store_deref (%12, %15) (wrmask=x, access=none)
+    32    %16 = deref_var &i (function_temp mediump int)
+    32    %17 = deref_var &const_temp (function_temp int)
+    32    %18 = @load_deref (%17) (access=none)
+                @store_deref (%16, %18) (wrmask=x, access=none)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        32    %19 = deref_var &i (function_temp mediump int)
+        32    %20 = @load_deref (%19) (access=none)
+        32    %21 = deref_var &const_temp#1 (function_temp int)
+        32    %22 = @load_deref (%21) (access=none)
+        1     %23 = ilt %20, %22
+        1     %24 = inot %23
+                    // succs: b2 b3
+        if %24 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        32    %25 = deref_var &acc (function_temp mediump float16_t)
+        32    %26 = deref_var &const_temp#3 (function_temp float16_t)
+        16    %27 = @load_deref (%26) (access=none)
+        32    %28 = deref_var &const_temp#4 (function_temp float16_t)
+        16    %29 = @load_deref (%28) (access=none)
+        16    %30 = fmul %27, %29
+        32    %31 = deref_var &acc (function_temp mediump float16_t)
+        16    %32 = @load_deref (%31) (access=none)
+        16    %33 = fmul %30, %32
+                    @store_deref (%25, %33) (wrmask=x, access=none)
+        32    %34 = deref_var &i (function_temp mediump int)
+        32    %35 = deref_var &i (function_temp mediump int)
+        32    %36 = @load_deref (%35) (access=none)
+        32    %37 = deref_var &const_temp#5 (function_temp int)
+        32    %38 = @load_deref (%37) (access=none)
+        32    %39 = iadd %36, %38
+                    @store_deref (%34, %39) (wrmask=x, access=none)
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    32    %40 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %41 = deref_var &acc (function_temp mediump float16_t)
+    16    %42 = @load_deref (%41) (access=none)
+    16x4  %43 = mov %42.xxxx
+    32x4  %44 = f2f32 %43
+                @store_deref (%40, %44) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
@@ -177,5 +305,36 @@ fn joined_shapes_are_mesa_s_nir() {
             Err(e) => panic!("{}: refused: {e:?}", c.src),
         };
         assert_eq!(normalise(&ours), normalise(c.mesa), "{}\n{ours}", c.src);
+    }
+}
+
+/// What the translation does not build of GLSL's `reassociate_constant`
+/// is refused by name.
+#[test]
+fn reassociations_outside_the_rules_are_refused_by_name() {
+    let cases: &[(u32, &str, &str)] = &[
+        /* Mesa: `(0.5 * 2.0) * a` with a float product (update_type) */
+        (
+            SHC_STAGE_VERTEX,
+            "attribute vec4 a; void main() { vec4 t = a * 2.0; gl_Position = t * 0.5; }",
+            "into a vector operation that becomes a scalar",
+        ),
+        /* the same inside one tree (glsl.rs, MaliError::ArithConstant) */
+        (
+            SHC_STAGE_VERTEX,
+            "attribute vec4 a; void main() { gl_Position = (a * 2.0) * 0.5; }",
+            "a constant product in a shape",
+        ),
+        /* Mesa: `(0.5 * 2.0) * (a.x + u.x)`, the sum read after the constants */
+        (
+            SHC_STAGE_VERTEX,
+            "attribute vec4 a; uniform vec4 u; void main() { float t = (a.x + u.x) * 2.0; gl_Position = vec4(t * 0.5); }",
+            "past an operand that is no variable's read",
+        ),
+    ];
+    for &(stage, src, why) in cases {
+        let e = nir_text(stage, src, Some(&hand_partner(stage, src))).expect_err(src);
+        let text = std::format!("{e:?}");
+        assert!(text.contains(why), "{src}: {text}");
     }
 }

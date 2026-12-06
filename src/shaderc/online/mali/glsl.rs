@@ -1838,6 +1838,18 @@ impl Tree<'_, '_, '_> {
             let Some(IrOp::Alu(a1, mut s1)) = self.op(ir1) else { return Err(MaliError::Defect(Defect::IrIndex)) };
             let mut s2 = s2;
             core::mem::swap(&mut s1[at], &mut s2[k2]);
+            if !self.fold {
+                /* `update_type(ir2)` (opt_algebraic.cpp:140-147): the two
+                 * constants' operation takes a vector operand's type, a
+                 * scalar's when both are scalars (each read in one lane);
+                 * a vector `ir2` made a scalar is not built (its width and
+                 * its reader's broadcast) */
+                let w2 = self.width(ir2);
+                let scalar = |s: Src| (0..w2 as usize).all(|i| s.swizzle[i] == s.swizzle[0]);
+                if w2 > 1 && scalar(s2[0]) && scalar(s2[1]) {
+                    return Err(MaliError::ArithConstant);
+                }
+            }
             s1[2] = s1[1];
             self.instrs[ir1.0 as usize] = IrOp::Alu(a1, s1);
             if !self.fold {
