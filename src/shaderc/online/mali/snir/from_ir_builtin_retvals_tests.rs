@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 //! The built-in calls whose `<name>_retval` GLSL keeps
 //! (from_ir/builtin_retvals.rs), the locals grafted into a built-in's
-//! body, and atan's bodies (builtins/atan.rs) against Mesa's own NIR, and
-//! the shapes refused by name.
+//! body, atan's bodies (builtins/atan.rs) and a vector's lane at a
+//! run-time index (from_ir/lanes.rs) against Mesa's own NIR, and the
+//! shapes refused by name.
 //!
 //! Each case's `mesa` text is what Mesa 26.2.1 printed for the case's
 //! stage at the translation's checkpoint, drawn on the drm-shim with
@@ -60,7 +61,8 @@ fn print_one_stage() {
 }
 
 const CASES: &[Case] = &[
-    /* a bare `return all(...)` of mediump operands: `all_retval` stored, read by the return (one mov more than a grafted call) */
+    /* a bare `return all(...)` of mediump operands: `all_retval` stored, read by
+     * the return (one mov more than a grafted call) */
     Case {
         stage: SHC_STAGE_FRAGMENT,
         other: None,
@@ -284,7 +286,9 @@ const CASES: &[Case] = &[
 }
 "#,
     },
-    /* `?:` of a mediump `abs` in its condition (dEQP's compare_float): `abs_retval`, a 16-bit temporary, stored before the `if`, read by the condition */
+    /* `?:` of a mediump `abs` in its condition (dEQP's compare_float):
+     * `abs_retval`, a 16-bit temporary, stored before the `if`, read by the
+     * condition */
     Case {
         stage: SHC_STAGE_FRAGMENT,
         other: None,
@@ -338,7 +342,8 @@ const CASES: &[Case] = &[
 }
 "#,
     },
-    /* the condition's other operand made after the call's statement: `u.x * u.y` follows `abs_retval` in Mesa, though the source has it first */
+    /* the condition's other operand made after the call's statement: `u.x * u.y`
+     * follows `abs_retval` in Mesa, though the source has it first */
     Case {
         stage: SHC_STAGE_FRAGMENT,
         other: None,
@@ -383,7 +388,8 @@ const CASES: &[Case] = &[
 }
 "#,
     },
-    /* `!any(...)`: a call under `logic_not` keeps its `_retval`; a call in another's argument (`length` in `abs`) is grafted into that call's statement */
+    /* `!any(...)`: a call under `logic_not` keeps its `_retval`; a call in
+     * another's argument (`length` in `abs`) is grafted into that call's statement */
     Case {
         stage: SHC_STAGE_FRAGMENT,
         other: None,
@@ -539,7 +545,8 @@ const CASES: &[Case] = &[
 }
 "#,
     },
-    /* vertex `?:`s: a call of a local's value (the local is grafted into the call's statement), a dot product's */
+    /* vertex `?:`s: a call of a local's value (the local is grafted into the
+     * call's statement), a dot product's */
     Case {
         stage: SHC_STAGE_VERTEX,
         other: Some("precision mediump float; varying vec4 v; void main() { gl_FragColor = v; }"),
@@ -672,7 +679,8 @@ const CASES: &[Case] = &[
 }
 "#,
     },
-    /* smoothstep reads `x` once (grafted) and `e0` twice (two loads of the variable); normalize reads `n` three times */
+    /* smoothstep reads `x` once (grafted) and `e0` twice (two loads of the
+     * variable); normalize reads `n` three times */
     Case {
         stage: SHC_STAGE_FRAGMENT,
         other: None,
@@ -824,7 +832,8 @@ const CASES: &[Case] = &[
 }
 "#,
     },
-    /* atan of a float and atan(y, x) of vectors at 32 bits: nir_atan and nir_atan2's instructions (builtins/atan.rs) */
+    /* atan of a float and atan(y, x) of vectors at 32 bits: nir_atan and
+     * nir_atan2's instructions (builtins/atan.rs) */
     Case {
         stage: SHC_STAGE_FRAGMENT,
         other: None,
@@ -1062,6 +1071,220 @@ const CASES: &[Case] = &[
                  @store_deref (%109, %111) (wrmask=xyzw, access=none)
                  // succs: b1
     block b1:
+}
+"#,
+    },
+    /* a lane of a vector at a run-time index, written (nir_vector_insert) and read
+     * (nir_vector_extract's mov per lane and bcsel tree), mediump (lanes.rs) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: None,
+        src: "precision mediump float; varying vec4 v; uniform int i; uniform int j; void main() { vec3 t = v.xyz; t[i] = v.w; gl_FragColor = vec4(t, v[j]); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    32     %1 = deref_var &v (shader_in mediump vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    16x4   %3 = f2fmp %2
+    16x3   %4 = mov %3.xyz
+    16x3   %5 = mov %4
+    32     %6 = deref_var &v (shader_in mediump vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    16x4   %8 = f2fmp %7
+    16     %9 = mov %8.w
+    32    %10 = deref_var &i (uniform mediump int)
+    32    %11 = @load_deref (%10) (access=none)
+    32x3  %12 = load_const (0x00000000, 0x00000001, 0x00000002)
+    1x3   %13 = ieq %11.xxx, %12 (0x0, 0x1, 0x2)
+    16x3  %14 = bcsel %13, %9.xxx, %5
+    16x3  %15 = mov %14
+    16x4  %16 = mov %15.xyzx
+    16x4  %17 = vec4 %16.x, %16.y, %16.z, %0.w
+    32    %18 = deref_var &v (shader_in mediump vec4)
+    32x4  %19 = @load_deref (%18) (access=none)
+    32    %20 = deref_var &j (uniform mediump int)
+    32    %21 = @load_deref (%20) (access=none)
+    32    %22 = mov %19.x
+    32    %23 = mov %19.y
+    32    %24 = mov %19.z
+    32    %25 = mov %19.w
+    32    %26 = load_const (0x00000003)
+    1     %27 = ilt %21, %26 (0x3)
+    32    %28 = bcsel %27, %24, %25
+    32    %29 = load_const (0x00000001)
+    1     %30 = ilt %21, %29 (0x1)
+    32    %31 = bcsel %30, %22, %23
+    32    %32 = load_const (0x00000002)
+    1     %33 = ilt %21, %32 (0x2)
+    32    %34 = bcsel %33, %31, %28
+    16    %35 = f2fmp %34
+    16x4  %36 = mov %35.xxxx
+    16x4  %37 = vec4 %17.x, %17.y, %17.z, %36.w
+    32    %38 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %39 = mov %37
+    32x4  %40 = f2f32 %39
+                @store_deref (%38, %40) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* the same of a vec2 in a vertex shader at 32 bits */
+    Case {
+        stage: SHC_STAGE_VERTEX,
+        other: Some("precision mediump float; varying vec4 v; void main() { gl_FragColor = v; }"),
+        src: "attribute vec4 a_pos; uniform int k; varying vec4 v; void main() { vec2 t = a_pos.xy; t[k] = a_pos.z * 2.0; v = vec4(t, t[k], a_pos.w); gl_Position = a_pos; }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    32x4   %0 = undefined
+    32     %1 = load_const (0x40000000 = 2.000000)
+    32     %2 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %3 = @load_deref (%2) (access=none)
+    32x2   %4 = mov %3.xy
+    32x2   %5 = mov %4
+    32     %6 = deref_var &a_pos (shader_in highp vec4)
+    32x4   %7 = @load_deref (%6) (access=none)
+    32     %8 = mov %7.z
+    32     %9 = mov %1 (0x40000000)
+    32    %10 = fmul %8, %9
+    32    %11 = deref_var &k (uniform highp int)
+    32    %12 = @load_deref (%11) (access=none)
+    32x2  %13 = load_const (0x00000000, 0x00000001)
+    1x2   %14 = ieq %12.xx, %13 (0x0, 0x1)
+    32x2  %15 = bcsel %14, %10.xx, %5
+    32x2  %16 = mov %15
+    32x4  %17 = mov %16.xyxx
+    32x4  %18 = vec4 %17.x, %17.y, %0.z, %0.w
+    32x2  %19 = mov %15
+    32    %20 = deref_var &k (uniform highp int)
+    32    %21 = @load_deref (%20) (access=none)
+    32    %22 = mov %19.x
+    32    %23 = mov %19.y
+    32    %24 = load_const (0x00000001)
+    1     %25 = ilt %21, %24 (0x1)
+    32    %26 = bcsel %25, %22, %23
+    32x4  %27 = mov %26.xxxx
+    32x4  %28 = vec4 %18.x, %18.y, %27.z, %18.w
+    32    %29 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %30 = @load_deref (%29) (access=none)
+    32    %31 = mov %30.w
+    32x4  %32 = mov %31.xxxx
+    32x4  %33 = vec4 %28.x, %28.y, %28.z, %32.w
+    32    %34 = deref_var &v (shader_out highp vec4)
+    32x4  %35 = mov %33
+                @store_deref (%34, %35) (wrmask=xyzw, access=none)
+    32    %36 = deref_var &gl_Position (shader_out highp vec4)
+    32    %37 = deref_var &a_pos (shader_in highp vec4)
+    32x4  %38 = @load_deref (%37) (access=none)
+                @store_deref (%36, %38) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+"#,
+    },
+    /* `tmp[k] = x` at constant indices: a write mask alone, no swizzle of the
+     * left-hand side; `tmp[i]` read in a loop (dEQP) */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        other: Some("attribute highp vec4 a_position; attribute highp vec4 a_coords; varying mediump vec4 v_coords; void main() { gl_Position = a_position; v_coords = a_coords; }"),
+        src: "varying mediump vec4 v_coords; void main() { mediump vec4 coords = vec4(v_coords); mediump vec4 tmp; tmp[0] = coords.x; tmp[1] = coords.y * 0.5; tmp[2] = coords.z * 0.25; tmp[3] = coords.w * 0.125; mediump float res = 0.0; for (int i = 0; i < 4; i++) res += tmp[i]; gl_FragColor = vec4(vec3(res), 1.0); }",
+        mesa: r#"impl main {
+    block b0:   // preds:
+    16x4   %0 = undefined
+    16x4   %1 = undefined
+    32     %2 = load_const (0x00000000 = 0.000000)
+    16     %3 = load_const (0x0000 = 0.000000)
+    16     %4 = load_const (0x3800 = 0.500000)
+    16     %5 = load_const (0x3400 = 0.250000)
+    16     %6 = load_const (0x3000 = 0.125000)
+    32     %7 = load_const (0x00000000 = 0.000000)
+    32     %8 = load_const (0x00000000)
+    32     %9 = load_const (0x00000004)
+    32    %10 = load_const (0x00000001)
+    32    %11 = load_const (0x3f800000 = 1.000000)
+    32    %12 = deref_var &v_coords (shader_in mediump vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+    16x4  %14 = f2fmp %13
+    16x4  %15 = mov %14
+    16    %16 = mov %15.x
+    16x4  %17 = mov %16.xxxx
+    16x4  %18 = vec4 %17.x, %1.y, %1.z, %1.w
+    16x4  %19 = mov %14
+    16    %20 = mov %19.y
+    16    %21 = mov %4 (0x3800)
+    16    %22 = fmul %20, %21
+    16x4  %23 = mov %22.xxxx
+    16x4  %24 = vec4 %18.x, %23.y, %18.z, %18.w
+    16x4  %25 = mov %14
+    16    %26 = mov %25.z
+    16    %27 = mov %5 (0x3400)
+    16    %28 = fmul %26, %27
+    16x4  %29 = mov %28.xxxx
+    16x4  %30 = vec4 %24.x, %24.y, %29.z, %24.w
+    16x4  %31 = mov %14
+    16    %32 = mov %31.w
+    16    %33 = mov %6 (0x3000)
+    16    %34 = fmul %32, %33
+    16x4  %35 = mov %34.xxxx
+    16x4  %36 = vec4 %30.x, %30.y, %30.z, %35.w
+    32    %37 = mov %7 (0x0)
+    16    %38 = f2fmp %37
+    32    %39 = mov %8 (0x0)
+                // succs: b1
+    loop {
+        block b1:   // preds: b0 b4
+        16    %40 = phi b0: %38, b4: %62
+        32    %41 = phi b0: %39, b4: %65
+        32    %42 = mov %41
+        32    %43 = mov %9 (0x4)
+        1     %44 = ilt %42, %43
+        1     %45 = inot %44
+                    // succs: b2 b3
+        if %45 {
+            block b2:// preds: b1
+            break
+            // succs: b5
+        } else {
+            block b3:  // preds: b1, succs: b4
+        }
+        block b4:   // preds: b3
+        16    %46 = mov %40
+        16x4  %47 = mov %36
+        32    %48 = mov %41
+        16    %49 = mov %47.x
+        16    %50 = mov %47.y
+        16    %51 = mov %47.z
+        16    %52 = mov %47.w
+        32    %53 = load_const (0x00000003)
+        1     %54 = ilt %48, %53 (0x3)
+        16    %55 = bcsel %54, %51, %52
+        32    %56 = load_const (0x00000001)
+        1     %57 = ilt %48, %56 (0x1)
+        16    %58 = bcsel %57, %49, %50
+        32    %59 = load_const (0x00000002)
+        1     %60 = ilt %48, %59 (0x2)
+        16    %61 = bcsel %60, %58, %55
+        16    %62 = fadd %46, %61
+        32    %63 = mov %41
+        32    %64 = mov %10 (0x1)
+        32    %65 = iadd %63, %64
+                    // succs: b1
+    }
+    block b5:   // preds: b2
+    32    %66 = mov %11 (0x3f800000)
+    16    %67 = f2fmp %66
+    16x4  %68 = mov %67.xxxx
+    16x4  %69 = vec4 %0.x, %0.y, %0.z, %68.w
+    16    %70 = mov %40
+    16x3  %71 = mov %70.xxx
+    16x4  %72 = mov %71.xyzx
+    16x4  %73 = vec4 %72.x, %72.y, %72.z, %69.w
+    32    %74 = deref_var &gl_FragColor (shader_out mediump vec4)
+    16x4  %75 = mov %73
+    32x4  %76 = f2f32 %75
+                @store_deref (%74, %76) (wrmask=xyzw, access=none)
+                // succs: b6
+    block b6:
 }
 "#,
     },

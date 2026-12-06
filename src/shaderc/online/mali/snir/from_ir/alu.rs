@@ -234,6 +234,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if let Some(d) = self.select_read(v)? {
             return Ok(d);
         }
+        /* a vector's lane at a run-time index (lanes.rs) */
+        if let Some(d) = self.lane_select(v)? {
+            return Ok(d);
+        }
         /* the operation GLSL had (the origin table): `a - b` and `a / b`
          * read `b` itself, not the front end's `fneg` or `frcp` of it */
         let mut s = s;

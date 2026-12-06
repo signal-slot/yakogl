@@ -3441,6 +3441,12 @@ impl<'a> Lower<'_, 'a> {
                     let old = self.push_instr(Op::LoadLocal { local: l.id, index: None, comps: l.comps })?;
                     out.push(self.a, Node::Instr(ir::InstrId(old.0)))?;
                     let new = self.alu_w(ir::AluOp::Bcsel, [mask, x, Src::id(old)], l.comps, out)?;
+                    /* GLSL's vector_insert ([`ir::Origin::LaneInsert`]) */
+                    if op.is_none()
+                        && matches!(self.instrs.as_slice().get(new.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _)))
+                    {
+                        self.set_origin(new.val, ir::Origin::LaneInsert);
+                    }
                     return self.store_local(l, new, out);
                 };
                 if k < 0 || k as u32 >= u32::from(l.comps) {
@@ -5992,6 +5998,10 @@ impl<'a> Lower<'_, 'a> {
             out.push(self.a, Node::Instr(ir::InstrId(kc.0)))?;
             let eq = self.alu(ir::AluOp::Ieq, [i, Src::id(kc), Src::id(kc)], out)?;
             acc = self.alu(ir::AluOp::Bcsel, [eq, lane(k), acc], out)?;
+            /* GLSL's vector_extract ([`ir::Origin::LaneExtract`]) */
+            if matches!(self.instrs.as_slice().get(acc.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _))) {
+                self.set_origin(acc.val, ir::Origin::LaneExtract);
+            }
         }
         Ok(acc)
     }
@@ -9702,6 +9712,13 @@ impl<'a> Lower<'_, 'a> {
             Some(c) => self.alu_w(ir::AluOp::Bcsel, [c, value, old], l.comps, out)?,
             None => value,
         };
+        /* one vector's lane at a run-time index: GLSL's vector_insert
+         * ([`ir::Origin::LaneInsert`]) */
+        if matches!((lane, only), (LaneSel::Dyn(_), None))
+            && matches!(self.instrs.as_slice().get(new.val.0 as usize), Some(Op::Alu(ir::AluOp::Bcsel, _)))
+        {
+            self.set_origin(new.val, ir::Origin::LaneInsert);
+        }
         self.store_local(l, new, out)
     }
 

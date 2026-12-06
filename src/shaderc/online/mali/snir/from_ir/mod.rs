@@ -153,6 +153,8 @@
 //!   uniforms and locals, conversions, compares, logic and integer
 //!   arithmetic ([`int_bool::int_bool`], [`Tx::int_bool_op`],
 //!   [`Tx::int_bool_whole`]).
+//! - lanes.rs: a lane of a vector at a run-time index (`v[i]`, `v[i] =
+//!   x`: GLSL's vector_extract and vector_insert).
 //! - locals.rs: variables of several slots (matrix locals, attributes and
 //!   varyings), assignments of a whole matrix, `v[k]`, and the outputs
 //!   the front end holds in a local.
@@ -251,6 +253,7 @@ mod cf;
 mod glsl_ir;
 mod int_bool;
 mod io_precision;
+mod lanes;
 mod locals;
 mod mat_ctor;
 mod matrix;
@@ -371,6 +374,7 @@ fn translate<'r, 'a>(
     origins(m)?;
     count_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
+    lanes::lanes(m, uses, chain)?;
     aggregates::holders(m)?;
     statements::lone_medium_reads(m)?;
     /* GLSL's constant expressions of the source's values (glsl_const.rs):

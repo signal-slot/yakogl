@@ -2624,6 +2624,8 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::LoopStep
                         | Origin::Index
                         | Origin::IndexStore
+                        | Origin::LaneExtract
+                        | Origin::LaneInsert
                         | Origin::Whole { .. } => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,

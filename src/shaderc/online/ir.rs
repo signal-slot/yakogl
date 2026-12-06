@@ -1017,6 +1017,20 @@ pub enum Origin {
     /// variable before its store. (`++x` read as a value is
     /// [`Origin::AssignValue`] on the read after the store.)
     PostCopy,
+    /// This `Bcsel` is one of the selects the front end makes of a lane of
+    /// a vector at a run-time index read as a value (`v[i]`, lower.rs
+    /// `vector_lane_select`): each lane, then `ieq(i, k)` and a `Bcsel` per
+    /// lane but the last. GLSL has `vector_extract(v, i)` (Mesa 26.2.1
+    /// lower_vector_derefs.cpp:160-193), which glsl_to_nir builds with
+    /// `nir_vector_extract` (glsl_to_nir.cpp:2561-2562).
+    LaneExtract,
+    /// This `Bcsel` is the front end's write of a lane of a vector local at
+    /// a run-time index (`v[i] = x`, lower.rs `store_into_slot`):
+    /// `bcsel(ieq(i, (0, 1, ..)), x, v)`, stored to `v`. GLSL assigns
+    /// `vector_insert(v, x, i)` to `v` (lower_vector_derefs.cpp:80-140),
+    /// which glsl_to_nir builds with `nir_vector_insert`
+    /// (glsl_to_nir.cpp:2564-2565).
+    LaneInsert,
 }
 
 /// One entry of [`Module::aggregates`]: the GLSL type of a local of

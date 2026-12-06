@@ -211,7 +211,17 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
         let origin = m.origin_of(v);
         /* a built-in's expansion is its body's (call.rs); a run-time
          * index's select is the dereference (aggregates.rs) */
-        if matches!(origin, Some(Origin::Step | Origin::Builtin { .. } | Origin::Index | Origin::IndexStore)) {
+        if matches!(
+            origin,
+            Some(
+                Origin::Step
+                    | Origin::Builtin { .. }
+                    | Origin::Index
+                    | Origin::IndexStore
+                    | Origin::LaneExtract
+                    | Origin::LaneInsert
+            )
+        ) {
             continue;
         }
         match *op {
