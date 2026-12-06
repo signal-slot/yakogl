@@ -296,6 +296,59 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         }
     }
 
+    /// A read `v` (made as `val`, its instructions from after `mark`) of a
+    /// 16-bit variable by a 32-bit reader inside an `if`'s condition:
+    /// `lower_variables_visitor` assigns `lowerp = f2f32(var)` ahead of
+    /// the statement, an `ir_var_temporary` of no precision, and reads it
+    /// (lower_precision.cpp:1257-1290); do_tree_grafting moves that
+    /// assignment into its reader, but not into a condition's expression
+    /// (cf.rs [`cf::cond_marks`]), so there it stays: the statement goes
+    /// where the `if`'s statement starts, the variable's read moved into
+    /// it, and the read is the temporary's. None for any other read
+    /// ([`Tx::narrow_read`] converts it in place).
+    pub(super) fn lowerp_read(&mut self, v: ValueId, val: Val, mark: InstrId) -> Result<Option<Val>, PassError> {
+        if self.conds.get(v.0 as usize) != Some(&cf::IN_COND)
+            || self.medium(v)
+            || self.swizzled_rhs_read(v)
+            || bits(self, val.def) != 16
+            || self.read_bits(v)? != 32
+        {
+            return Ok(None);
+        }
+        let comps = self.b.sh.def(val.def).comps;
+        let tmp = self.var(mode::FUNCTION_TEMP, comps, 1, 0, 0, -1, "lowerp")?;
+        let first = self.made_since(mark);
+        let last = self.b.sh.def_instr(val.def);
+        let at = self.statement_start();
+        let ((), store) = self.at(at, |t| {
+            let deref = t.b.deref_var(tmp)?;
+            let mut cur = t.b.cursor;
+            let mut x = first;
+            loop {
+                let next = t.b.sh.instr_next(x);
+                t.b.sh.instr_move(cur, x)?;
+                cur = Cursor::AfterInstr(x);
+                if x == last || next.is_none() {
+                    break;
+                }
+                x = next;
+            }
+            t.b.cursor = cur;
+            let wide = t.b.alu(NirOp::F2f32, &[AluSrc::from(val.def)])?;
+            t.store_deref(deref, wide, comps, (1 << comps) - 1)
+        })?;
+        /* the read goes where the variable's read was: after what the
+         * statement made before it, or after the new statement */
+        self.b.cursor = match at {
+            Cursor::AfterInstr(x) if x != mark => Cursor::AfterInstr(mark),
+            Cursor::BeforeBlock(_) if !mark.is_none() => Cursor::AfterInstr(mark),
+            _ => Cursor::AfterInstr(store),
+        };
+        self.last_store = store;
+        let d = self.b.deref_var(tmp)?;
+        Ok(Some(Val { def: self.load_deref(d, comps)?, swz: val.swz }))
+    }
+
     /// The read `v` of a local `l` (of `comps` lanes) whose store
     /// `do_tree_grafting` moves to it (glsl_ir.rs `grafts`): the store's
     /// right-hand side `rhs`. GLSL grafts after `lower_precision`, so the
