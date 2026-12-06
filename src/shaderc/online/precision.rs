@@ -85,11 +85,29 @@ pub struct Precs<'a> {
     /// default float (bits 0-1) and int (bits 2-3) precision at its
     /// declaration, as [`Precision`] numbers.
     decls: &'a [u8],
+    /// Per parameter of a function definition (an index of
+    /// [`Ast::params`]): its precision qualifier as written or defaulted
+    /// where the function is declared, a [`Precision`] number.
+    params: &'a [u8],
 }
 
 impl<'a> Precs<'a> {
     /// No table: every answer is [`Prec::None`].
-    pub const EMPTY: Precs<'static> = Precs { exprs: &[], decls: &[] };
+    pub const EMPTY: Precs<'static> = Precs { exprs: &[], decls: &[], params: &[] };
+
+    /// The precision qualifier the parameter `k` (an index of
+    /// [`Ast::params`]) of a function definition has, written or the
+    /// default in force where the function is declared
+    /// (`select_gles_precision`, Mesa 26.2.1 ast_to_hir.cpp:2764-2800):
+    /// glsl_to_nir's `param` variable keeps it.
+    pub fn param_word(&self, k: usize) -> GlslPrecision {
+        match precision_of(self.params.get(k).copied().unwrap_or(0) & 3) {
+            Precision::Default => GlslPrecision::None,
+            Precision::High => GlslPrecision::High,
+            Precision::Medium => GlslPrecision::Medium,
+            Precision::Low => GlslPrecision::Low,
+        }
+    }
 
     /// The [`Prec`] the instructions that compute `e` record: Medium when
     /// `e` is inside a tree Mesa computes at 16 bits (a lowered tree, or a
@@ -229,6 +247,7 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
     let exprs = a.alloc_filled(ast.exprs.len(), 0u8)?;
     let decls = a.alloc_filled(ast.decls.len(), 0u8)?;
     let info = a.alloc_filled(ast.exprs.len(), 0u8)?;
+    let params = a.alloc_filled(ast.params.len(), 0u8)?;
     let mut s = Scan {
         a,
         ast,
@@ -236,6 +255,7 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
         stage,
         exprs,
         decls,
+        params,
         info,
         vars: AVec::new(),
         defaults: Defaults::of(stage),
@@ -247,7 +267,7 @@ pub fn classify<'a>(a: &Arena<'a>, ast: &Ast<'a>, types: &ExprTypes<'a>, stage: 
     /* The scan's own tables are garbage now; the two answers stay. */
     s.vars.release(a);
     s.structs.release(a);
-    Ok(Precs { exprs: s.exprs, decls: s.decls })
+    Ok(Precs { exprs: s.exprs, decls: s.decls, params: s.params })
 }
 
 fn prec_of(b: u8) -> Prec {
@@ -487,6 +507,7 @@ struct Scan<'x, 'a> {
     stage: Stage,
     exprs: &'a mut [u8],
     decls: &'a mut [u8],
+    params: &'a mut [u8],
     info: &'a mut [u8],
     /// The variables in scope, innermost last.
     vars: AVec<'a, Var<'a>>,
@@ -596,9 +617,13 @@ impl<'x, 'a> Scan<'x, 'a> {
                 }
                 if let Some(b) = body {
                     let (mark, saved) = (self.vars.len(), self.defaults);
-                    for p in &self.ast.params[params.indices()] {
+                    for k in params.indices() {
+                        let p = &self.ast.params[k];
+                        let pp = resolved(p.ty.precision, p.ty.base, &self.defaults);
+                        if let Some(w) = self.params.get_mut(k) {
+                            *w = precision_bits(pp);
+                        }
                         if let Some(name) = p.name {
-                            let pp = resolved(p.ty.precision, p.ty.base, &self.defaults);
                             let medium_sampler =
                                 p.ty.base.is_sampler() && matches!(pp, Precision::Low | Precision::Medium);
                             let class = handle(p.ty.base, pp);
