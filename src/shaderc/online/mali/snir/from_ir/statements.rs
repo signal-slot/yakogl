@@ -633,6 +633,27 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] })
     }
 
+    /// The read of a grafted local of `comps` lanes whose right-hand side
+    /// is `rhs` (of the IR value `x`), [`Tx::graft_read`] having made
+    /// `read` of it: GLSL grafts the right-hand side's tree whole
+    /// (opt_tree_grafting.cpp:117-141), so a swizzle of it (`c = u.zw`,
+    /// `c = vec2(u.x)`) stays a `mov` under the read's own swizzle
+    /// (`c.y`): made as the store would make it ([`Tx::rhs`]), then read
+    /// whole. A read `graft_read` converted has its swizzle made already.
+    pub(super) fn grafted_rhs(&mut self, x: ValueId, rhs: Val, read: Val, comps: u8) -> Result<Val, PassError> {
+        if read.def != rhs.def || read.swz != rhs.swz {
+            return Ok(read);
+        }
+        let lanes = &rhs.swz[..usize::from(comps)];
+        let whole =
+            self.b.sh.def(rhs.def).comps == comps && lanes.iter().enumerate().all(|(i, &c)| usize::from(c) == i);
+        if whole {
+            return Ok(read);
+        }
+        let def = self.rhs(x, rhs.def, lanes)?;
+        Ok(Val { def, swz: [0, 1, 2, 3] })
+    }
+
     /// The global instruction of a global's initializer, the store `v`:
     /// `do_assignment` with an r-value (ast_to_hir.cpp:1083-1092), the
     /// folded constant assigned to an `assignment_tmp` of the constant's
