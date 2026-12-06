@@ -523,6 +523,8 @@ pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Res
         let (first, n) = assignment_of(m, i).ok_or(shape("a matrix assignment the IR does not store whole"))?;
         lhs_of(m, first, n)?;
         match rhs {
+            /* a global's initializer of constants (mat_ctor.rs) */
+            MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => {}
             MatRhs::Constructor => return Err(constructor(m, first, n)),
             MatRhs::Variable => {
                 variable_of(m, first, n)?;
@@ -564,7 +566,8 @@ pub(super) fn matrices(m: &Module<'_>, uses: &[u16], chain: &mut [Chain]) -> Res
         if reads == 0 {
             return Err(shape("a matrix local never read (GLSL's dead code removes its assignments)"));
         }
-        if reads == 1 && stores == 1 {
+        /* GLSL grafts no global (opt_tree_grafting.cpp:366) */
+        if reads == 1 && stores == 1 && x.base >= usize::from(m.global_locals) {
             return Err(shape("a matrix local written once and read once (GLSL grafts it, not built)"));
         }
     }
@@ -915,7 +918,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// destination's (the call's arguments, which GCC evaluates last to
     /// first: the drm-shim prints have the source's first), the load and
     /// the store. The last store.
-    fn copy(&mut self, dst: VarId, src: VarId, cols: u8) -> Result<(), PassError> {
+    pub(super) fn copy(&mut self, dst: VarId, src: VarId, cols: u8) -> Result<(), PassError> {
         let dd = self.b.deref_var(dst)?;
         let sd = self.b.deref_var(src)?;
         let rows = self.b.sh.var(dst).ty.vec;
@@ -962,6 +965,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let t = self.flatten(&roots[..usize::from(n)])?;
                 self.copy(dst, t, n)?;
             }
+            /* stored with the initializers (mat_ctor.rs) */
+            MatRhs::Constructor if super::mat_ctor::global_constant(m, first, n).is_some() => return Ok(()),
             MatRhs::Constructor => return Err(constructor(m, first, n)),
         }
         self.end_statement()

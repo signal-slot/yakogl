@@ -145,7 +145,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         if order.len() != self.consts.len() {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
-        Ok(())
+        /* the global matrices of constants (mat_ctor.rs) */
+        self.global_matrix_initializers()
     }
 
     /// A read of a variable: `deref_var` (and the derefs of a column or an

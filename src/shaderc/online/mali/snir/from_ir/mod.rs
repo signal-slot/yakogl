@@ -155,6 +155,8 @@
 //!   the front end holds in a local.
 //! - precision.rs: the 16-bit values of mediump and lowp
 //!   (`lower_precision`'s trees and conversions).
+//! - mat_ctor.rs: matrix constructors: a global matrix initialized by a
+//!   constructor of constants.
 //! - aggregates.rs: arrays, structures and matrices of the source (locals
 //!   and array varyings), their slots read and written through a
 //!   dereference chain at constant and run-time indices, structures
@@ -230,6 +232,7 @@ mod glsl_ir;
 mod int_bool;
 mod io_precision;
 mod locals;
+mod mat_ctor;
 mod matrix;
 mod precision;
 mod tex;
@@ -337,6 +340,7 @@ pub fn translate<'r, 'a>(
     global_init::global_initializers(m)?;
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
+    mat_ctor::global_constants(m, chain)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
     tex::grafted(m, chain, looks)?;
