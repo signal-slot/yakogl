@@ -7,6 +7,7 @@
 //! store ([`defer_rhs`]) and saturates ([`saturates`]).
 
 /* the scope this code had in the one file: the parent's imports and items */
+use super::cf::{self, Step};
 use super::*;
 
 /// The operations the origin table says the front end lowered: the `fneg`
@@ -99,9 +100,21 @@ pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
 /// do_common_optimization): a read inside a built-in's argument counts
 /// once for each copy the body makes ([`reads_of`]), and a call's
 /// expansion and arguments are made inside the call, not marked.
-pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &[Call]) -> Result<(), PassError> {
-    let nodes = m.nodes_of(m.body);
-    let at = |id: usize| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 as usize == id));
+///
+/// `steps` is the walk with the basic blocks' edges (cf.rs `cf::steps`):
+/// the store and the read must be in one block, the read possibly the
+/// condition of the `if` that ends it, read whole (`conds`, cf.rs
+/// `cond_marks`).
+pub(super) fn grafts(
+    m: &Module<'_>,
+    uses: &[u16],
+    chain: &mut [Chain],
+    calls: &[Call],
+    steps: &[Step],
+    conds: &[u8],
+) -> Result<(), PassError> {
+    let nodes = steps;
+    let at = |id: usize| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x as usize == id));
     for (l, d) in m.locals.iter().enumerate().skip(usize::from(m.global_locals)) {
         /* a matrix's column is no variable of its own (locals.rs refuses
          * a matrix GLSL grafts) */
@@ -128,6 +141,11 @@ pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &
             }
         }
         let (Some(s), Some(r), 1, 1) = (store, read, stores, reads) else { continue };
+        /* a read inside an if's condition, not the condition itself
+         * (cf.rs `cond_marks`) */
+        if conds.get(r) == Some(&cf::IN_COND) {
+            continue;
+        }
         if matches!(chain[r], Chain::Arg { .. }) {
             return Err(shape("a local read once, inside a built-in's argument (GLSL grafts it into the body)"));
         }
@@ -158,9 +176,13 @@ pub(super) fn grafts(m: &Module<'_>, uses: &[u16], chain: &mut [Chain], calls: &
                 }
             }
         }
+        /* another basic block (opt_tree_grafting.cpp:384-398) */
+        if nodes[ps + 1..pr].contains(&Step::Edge) {
+            continue;
+        }
         let killed = nodes[ps + 1..pr].iter().any(|node| {
-            let Node::Instr(id) = *node else { return false };
-            let Some(&Op::StoreLocal { local, .. }) = m.instr(id) else { return false };
+            let Step::Instr(id) = *node else { return false };
+            let Some(&Op::StoreLocal { local, .. }) = m.instr(IrInstr(id)) else { return false };
             tree[..n].iter().any(|&v| matches!(m.def(v), Some(&Op::LoadLocal { local: x, .. }) if x == local))
         });
         if killed {
@@ -280,14 +302,19 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
 /// operand), the parent being the operation that reads the product or the
 /// assignment. A product's vector that is not a variable's read is made in
 /// the product's own `mat_op_to_vec` assignment ([`Chain::DeferVec`]).
+///
+/// `steps` is the walk in glsl_to_nir's order (cf.rs `cf::steps`); an
+/// edge of a basic block counts as a statement: a value of a store's tree
+/// made before an `if` or a loop the store follows is made at the store.
 pub(super) fn defer_rhs(
     m: &Module<'_>,
     uses: &[u16],
     chain: &mut [Chain],
     holder: &mut [(u32, u32)],
+    steps: &[Step],
 ) -> Result<(), PassError> {
-    let nodes = m.nodes_of(m.body);
-    let at = |id: u32| nodes.iter().position(|n| matches!(*n, Node::Instr(x) if x.0 == id)).unwrap_or(usize::MAX);
+    let nodes = steps;
+    let at = |id: u32| nodes.iter().position(|n| matches!(*n, Step::Instr(x) if x == id)).unwrap_or(usize::MAX);
     let own = |chain: &[Chain], v: ValueId| {
         uses.get(v.0 as usize) == Some(&1)
             && chain[v.0 as usize] == Chain::No
@@ -301,7 +328,11 @@ pub(super) fn defer_rhs(
     };
     let mut prev = None;
     for (p, node) in nodes.iter().enumerate() {
-        let Node::Instr(id) = *node else { continue };
+        let Step::Instr(id) = *node else {
+            prev = Some(p);
+            continue;
+        };
+        let id = IrInstr(id);
         let src = match m.instrs.get(id.0 as usize) {
             Some(&Op::StoreLocal { src, index: None, .. }) | Some(&Op::StoreOutput { src, .. }) => src,
             _ => continue,
@@ -363,8 +394,11 @@ pub(super) fn defer_rhs(
             let stored_between = |v: ValueId| {
                 let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return false };
                 let between = nodes.get(at(v.0).saturating_add(1)..p).unwrap_or(&[]);
-                between.iter().any(|node| {
-                    matches!(*node, Node::Instr(x) if matches!(m.instr(x), Some(&Op::StoreLocal { local: l, .. }) if l == local))
+                between.iter().any(|node| match *node {
+                    Step::Instr(x) => {
+                        matches!(m.instr(IrInstr(x)), Some(&Op::StoreLocal { local: l, .. }) if l == local)
+                    }
+                    Step::Edge => false,
                 })
             };
             let graft_stored = reads[..nr]

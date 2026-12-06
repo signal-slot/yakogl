@@ -91,15 +91,17 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// `nir_lower_variable_initializers` (nir_lower_variable_initializers
     /// .c:68-96): the initializers stored at the top of main in the order of
-    /// the variables. The source's locals come first: ast_to_hir puts each
-    /// declaration at the head of the body (ast_to_hir.cpp:6090-6096), so
-    /// glsl_to_nir declares them first, the last declared first
-    /// (glsl_to_nir.cpp:676-679 keeps each one's constant initializer).
-    /// Then the `const_temp`s: glsl_to_nir makes one where it visits the
-    /// `ir_constant` and reads it there (glsl_to_nir.cpp:2833-2847), each
-    /// read of its own, so their order is the order of their reads in the
-    /// body.
+    /// the variables, which is the order glsl_to_nir visits them. A source's
+    /// local is declared at the head of the list of statements it is
+    /// declared in (ast_to_hir.cpp:6090-6096, `push_head`: the last
+    /// declared first), so it is visited where that list starts: the body,
+    /// a branch, a loop's body ([`Tx::decls`], cf.rs); glsl_to_nir.cpp
+    /// :676-679 keeps its constant initializer. A `const_temp` is made
+    /// where glsl_to_nir visits the `ir_constant` and reads it there
+    /// (glsl_to_nir.cpp:2833-2847), each read of its own, so in the order
+    /// of the reads.
     pub(super) fn initializers(&mut self) -> Result<(), PassError> {
+        const LOCAL: u32 = 1 << 31;
         let n = self.b.sh.num_vars() as usize;
         let oom = |_| PassError::Mali(MaliError::OutOfScratch);
         let slot = self.arena.alloc_filled(n, u32::MAX).map_err(oom)?;
@@ -107,42 +109,65 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             slot[c.var.0 as usize] = k as u32;
         }
         let mut order = AVec::<'a, u32>::new();
-        let mut i = self.b.sh.block_first_instr(self.start);
-        while !i.is_none() {
-            if let Kind::Deref(d) = self.b.sh.instr(i).kind {
-                let k = slot[d.var.0 as usize];
-                if d.deref_type == DerefType::Var && k != u32::MAX {
-                    order.push(self.arena, k).map_err(oom)?;
-                    slot[d.var.0 as usize] = u32::MAX;
+        /* every block, in program order (cf.rs) */
+        let mut b = self.start;
+        /* the locals declared at block `b` after the instruction `after` */
+        let declared = |order: &mut AVec<'a, u32>, b: BlockId, after: InstrId| -> Result<(), PassError> {
+            for &(l, _) in self.inits {
+                let at =
+                    self.decls.as_slice().iter().find(|d| d.0 == l).map_or((self.start, InstrId::NONE), |d| (d.1, d.2));
+                if at == (b, after) {
+                    order.push(self.arena, LOCAL | l).map_err(oom)?;
                 }
             }
-            i = self.b.sh.instr_next(i);
+            Ok(())
+        };
+        while !b.is_none() {
+            declared(&mut order, b, InstrId::NONE)?;
+            let mut i = self.b.sh.block_first_instr(b);
+            while !i.is_none() {
+                if let Kind::Deref(d) = self.b.sh.instr(i).kind {
+                    let k = slot[d.var.0 as usize];
+                    if d.deref_type == DerefType::Var && k != u32::MAX {
+                        order.push(self.arena, k).map_err(oom)?;
+                        slot[d.var.0 as usize] = u32::MAX;
+                    }
+                }
+                declared(&mut order, b, i)?;
+                i = self.b.sh.instr_next(i);
+            }
+            b = self.b.sh.block_cf_tree_next(b);
         }
         self.b.cursor = Cursor::BeforeBlock(self.start);
-        for &(l, b) in self.inits {
-            let var = self.local_var(l as usize)?;
-            let comps = self.b.sh.var(var).ty.vec;
-            let deref = self.b.deref_var(var)?;
-            /* a bool's is 1-bit (int_bool.rs), a 16-bit local's its fp16
-             * value (precision.rs) */
-            let mut values = b.map(u64::from);
-            let bits = self.var_bits(var);
-            if bits == 16 {
-                Self::half_constant(&mut values[..comps as usize]);
+        let mut consts = 0;
+        for &e in order.as_slice() {
+            if e & LOCAL != 0 {
+                let l = e & !LOCAL;
+                let Some(&(_, b)) = self.inits.iter().find(|x| x.0 == l) else { continue };
+                let var = self.local_var(l as usize)?;
+                let comps = self.b.sh.var(var).ty.vec;
+                let deref = self.b.deref_var(var)?;
+                /* a bool's is 1-bit (int_bool.rs), a 16-bit local's its fp16
+                 * value (precision.rs) */
+                let mut values = b.map(u64::from);
+                let bits = self.var_bits(var);
+                if bits == 16 {
+                    Self::half_constant(&mut values[..comps as usize]);
+                }
+                let value = self.b.load_const(bits, &values[..comps as usize])?;
+                self.store_deref(deref, value, comps, (1 << comps) - 1)?;
+                continue;
             }
-            let value = self.b.load_const(bits, &values[..comps as usize])?;
-            self.store_deref(deref, value, comps, (1 << comps) - 1)?;
-        }
-        for &k in order.as_slice() {
-            let c = self.consts[k as usize];
+            let c = self.consts[e as usize];
             let deref = self.b.deref_var(c.var)?;
             /* ES 2's int and float are both 32-bit, a bool 1-bit, a
              * lowered tree's float 16-bit (precision.rs) */
             let bits = self.var_bits(c.var);
             let value = self.b.load_const(bits, &c.values[..c.n as usize])?;
             self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
+            consts += 1;
         }
-        if order.len() != self.consts.len() {
+        if consts != self.consts.len() {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
         Ok(())
@@ -202,6 +227,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
                 if self.inputs[k].is_none() {
                     let location = match slot {
+                        /* VERT_ATTRIB_GENERIC0..15 (shader_enums.h): more
+                         * attributes alias by glBindAttribLocation, which
+                         * the source does not say */
+                        IoSlot::Attrib(l) if l >= 16 => {
+                            return Err(shape("an attribute past the 16 generic slots (aliased by its binding)"))
+                        }
                         IoSlot::Attrib(l) => VERT_ATTRIB_GENERIC0 + i32::from(l),
                         _ => self.varying_location(k)?,
                     };

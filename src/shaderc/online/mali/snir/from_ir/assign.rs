@@ -77,11 +77,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         Ok(deref)
     }
 
-    /// Where the current assignment starts: after the previous one, or
-    /// after the initializers.
+    /// Where the current assignment starts: after the previous one, or at
+    /// the start of the block (cf.rs `Tx::enter`).
     pub(super) fn statement_start(&self) -> Cursor {
         if self.last_store.is_none() {
-            Cursor::BeforeBlock(self.start)
+            Cursor::BeforeBlock(self.block)
         } else {
             Cursor::AfterInstr(self.last_store)
         }
