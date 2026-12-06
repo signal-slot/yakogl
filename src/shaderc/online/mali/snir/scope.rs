@@ -4,8 +4,9 @@
 //! docs/notes/mali-shader-nir.md, section 1.
 //!
 //! A stage is in the class when its body is one block of float values, all
-//! at full precision, with no look-up, no discard, no system value, no
-//! invariant output. Every other stage is a
+//! at full precision, with no look-up other than the ones the translation
+//! builds ([`look_up_shape`]), no discard, no system value, no invariant
+//! output. Every other stage is a
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
@@ -31,7 +32,9 @@
 //! itself (pipeline.rs `link_stages`), so the link's motion and constants
 //! are its own, not facts taken from the old path.
 
-use crate::shaderc::online::ir::{AluOp, IoKind, IoSlot, Module, Node, Op, Prec, ValueId, ValueKind};
+use crate::shaderc::online::ir::{
+    AluOp, IoKind, IoSlot, Module, Node, Op, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
+};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 use super::PassError;
@@ -156,7 +159,11 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
             IoSlot::PointCoord => return out("gl_PointCoord"),
             _ => return out("a system value input"),
         },
-        Op::Tex { .. } | Op::TexSize { .. } => return out("a texture look-up"),
+        Op::Tex { .. } | Op::TexSize { .. } => {
+            if let Some(what) = look_up_shape(op) {
+                return out(what);
+            }
+        }
         Op::Discard => return out("discard"),
         Op::Alu(a, _) => {
             use AluOp::*;
@@ -170,4 +177,21 @@ fn owns_op(m: &Module<'_>, op: &Op) -> Result<(), PassError> {
         }
     }
     Ok(())
+}
+
+/// Why the look-up `op` is out of the class, or `None` for one the
+/// translation builds (from_ir/tex.rs): a float `sampler2D` or
+/// `samplerCube` look-up, implicit, biased or at a level, projective or
+/// not, with no offset.
+pub fn look_up_shape(op: &Op) -> Option<&'static str> {
+    match *op {
+        Op::TexSize { .. } => Some("textureSize"),
+        Op::Tex { shadow: true, .. } => Some("a shadow look-up"),
+        Op::Tex { ret: ScalarType::I32 | ScalarType::U32, .. } => Some("a look-up of an integer texture"),
+        Op::Tex { dim: TexDim::D3 | TexDim::D2Array, .. } => Some("a look-up of a 3D or 2D array texture"),
+        Op::Tex { offset: Some(_), .. } => Some("a look-up with a texel offset"),
+        Op::Tex { lod: TexLod::Grad { .. }, .. } => Some("a look-up with gradients"),
+        Op::Tex { lod: TexLod::Fetch(_), .. } => Some("texelFetch"),
+        _ => None,
+    }
 }

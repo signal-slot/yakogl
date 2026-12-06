@@ -43,7 +43,9 @@ pub(super) fn origins(m: &Module<'_>) -> Result<(), PassError> {
     for o in m.origin {
         let Origin::Builtin { id, args } = *o else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
-        if ONE_OPCODE.contains(&name) {
+        /* a look-up's sampler is an argument too: GLSL does not evaluate
+         * it (tex.rs) */
+        if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) {
             continue;
         }
         /* ast_function.cpp:656-665: GLSL evaluates the call, whatever its
@@ -77,7 +79,7 @@ pub(super) struct Call {
 }
 
 /// The value `v` and what it is made of is constants alone.
-fn constant_expr(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+pub(super) fn constant_expr(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
     match m.def(v) {
         Some(Op::ConstF32(_)) => true,
         Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().all(|x| constant_expr(m, x.val, depth + 1)),
@@ -102,7 +104,7 @@ pub(super) fn calls<'a>(
     for i in 0..m.instrs.len() {
         let Some(Origin::Builtin { id, args }) = m.origin_of(ValueId(i as u32)) else { continue };
         let name = builtin_call::builtin_name(id).unwrap_or("");
-        if ONE_OPCODE.contains(&name) {
+        if ONE_OPCODE.contains(&name) || tex::LOOK_UPS.contains(&name) {
             continue;
         }
         let srcs = m.origin_args_of(args);
@@ -364,7 +366,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// order (GLSL reads a copy of the argument where the body reads the
     /// parameter, opt_function_inlining.cpp:229-247): each value of it
     /// through [`Tx::instr`], a call inside it with its own body.
-    fn remake(&mut self, v: ValueId) -> Result<(), PassError> {
+    pub(super) fn remake(&mut self, v: ValueId) -> Result<(), PassError> {
         let m = self.m;
         let mut tree = [0u32; 64];
         let mut n = 0;
