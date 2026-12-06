@@ -4,6 +4,15 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a917d123`, `22c527cb0556f3a1ac4445aaa52cc532760928d5`, `0d21ab47`, `b6a25bc9`, `f1eb2730`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+GC7000: the host breakdown of one glmark2 `shadow` and `refract` frame (GL
+calls, CPU passes over GPU memory, waits, kicks), the ranked causes of the 2
+FPS on the i.MX8MP (measured on the Armadillo-X2 in place of the Verdin
+iMX8MP) with a fix for each, and the PERF values that confirm them and the
+Armadillo-X2 before/after table: with the depth view as the default, page 4
+v3 is 0 KiB for shadow, refract and terrain and refract falls from 117.69 to
+46.083 ms a frame, all console figures; shadow and refract are now bound by
+swap.
+
 The i.MX8MP record at main `a917d123` reads glmark2 `shadow` and `refract` at
 2 FPS each, written down as "500 ms a frame" (`9d9d8b677:tools/cts/RESULTS.md`, i.MX8MP
 row). On the host their GL calls take about 0.3 ms a frame. This note is the

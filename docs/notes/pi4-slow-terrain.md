@@ -4,6 +4,10 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `c4af4917`, `22c527cb`, `33a0f264`, `9b6b99d1`, `6c5b8a70`, `fc6f17b0`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+glmark2 terrain on the Pi 4 (V3D 4.2): where the frame's time went (host
+breakdown, board runs), the ranked list of what is left with the measured
+scheduler result, and rows 2 and 3, which wait on `src/gl`.
+
 ## Current state (2026-11-27)
 
 Terrain is no longer a slow scene on the Pi 4: it runs at **31.899 ms a

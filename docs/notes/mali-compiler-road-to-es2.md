@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The Mali online compiler's road to zero ES 2 refusals: its stages (general
+or shape-matched), the measured tail at `48f6017cb` (refusals by reason
+class, distinct shaders behind them, what a lowered family exposes next),
+Mesa's passes against ours, and the options (per family, general mechanisms,
+a mix) with cost, order and the three hardest problems.
+
 **Status: study, no code.** This note reads and measures; it changes nothing
 under `src/`, `tests/` or `tools/`. It answers the owner's question for the
 `gpu-mali` online compiler (`src/shaderc/online/mali/`, NanoPC-T6 Mali-G610;

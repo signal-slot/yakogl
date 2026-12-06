@@ -4,6 +4,13 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `d06ce6f1eb5eeffd4ebcfde345dc34a98131d106`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The LattePanda pre-study (Intel integrated graphics; the Mu Kit with
+DFR1146: the N100 module, Alder Lake-N, Gen 12, on the Lite Carrier Board):
+the licences of Mesa's Intel compiler and `iris` and of Linux `i915` counted
+per file, submission without GuC firmware, the firmware licence, Zephyr's
+Alder Lake-N boards and UEFI boot, what is new for this project (x86-64,
+PCI), the questions for the board and an item list. Not scheduled.
+
 Date 2026-12-03, main `f47c42e559`. Host research only: no file under `src/`
 or `tools/` changed, no board run, no board yet.
 

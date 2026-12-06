@@ -4,6 +4,14 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `texture.mipmap` fails (T-MIPMAP): the 85 lines by target,
+sub-group and NPOT/POT in eight sub-causes M1-M8; 20 (2D/cube BASE_LEVEL,
+MIN_LOD, MAX_LOD) fixed at the tip by `4c0bcd77` and `349f989f5`, one cube
+MAX_LEVEL cell that needs a `src/gl/native_cube.rs` change, 52 3D cases
+fixed only on the native-3D arm (`PVR_NATIVE_3D_DEFAULT` 0), and 12
+`3d.projected` that also need plane gradients for 3D; fix designs and host
+tests. Design only, nothing run.
+
 Roadmap stage 4 (ES 3.0), plan #400. This note splits cause T-MIPMAP of
 `docs/es3/am62p-gles3-notpass.tsv` into sub-causes. For each one it says
 whether origin/main fixes it, and gives a fix design with a host test for

@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `81fca643`, `b7c747d8`, `7e374c5f`, `b0b9f0fd`, `44fb1b89`, `3aa8a77a`, `450ef665`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The Verdin iMX95 direct boot (pre-study H5, B7): the boot chain and its
+containers as Toradex's imx-boot has them, what checks what on an open part,
+where our image can replace U-Boot proper (the recommended BL33 slot), the
+boot partition fallback and the way back, `tools/imx95-mkboot.py`, and the
+board steps.
+
 Goal: the Verdin iMX95 on the Mallow powers on into our Zephyr image from
 the eMMC, with no U-Boot proper and no Linux, and a lab board can always be
 brought back to Toradex's boot. This is item H5 and board step B7 of

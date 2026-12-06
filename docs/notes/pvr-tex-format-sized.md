@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `texture.format` fails (T-FORMAT): the 158 lines at `ad2b5ed` by
+format and target (150 integer cube/array/3D compile refusals, Pass on the
+board at `b25997e4`; 8 RGBA32F stored as halves, fixed at `ecd9743e`), and
+the open `etc2_eac_srgb8_alpha8` group (4 format + 36 wrap lines): its
+hypotheses, a gl_test board check, and fix designs.
+
 Cause row T-FORMAT of `tools/cts/am62p-notpass-causes.py` takes every `Fail`
 line of `docs/es3/am62p-gles3-notpass.tsv` under `texture.format.` (`python3
 -I tools/cts/am62p-notpass-causes.py --list docs/es3/am62p-gles3-notpass.tsv`).

@@ -4,6 +4,11 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca018`, `e9901869a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+Why the 16 `multisample.default_framebuffer` cases are NotSupported (the
+image does not choose the 4x EGL config), the design, the relation to
+`YAKOGL_MSAA_FBO`, the host test `tests/pvr_msaa_default_fb.rs` and notes
+for the planner. Design only, no code.
+
 Design, no code. The 16 cases of `dEQP-GLES3.functional.multisample.default_framebuffer.*`
 (`tools/cts/gles3-mustpass.txt:8398-8413`: common_edge_{big_quad,small_quads,
 viewport_quad}, constancy_{alpha_to_coverage,both,both_inverted,

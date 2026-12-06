@@ -4,6 +4,9 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `ad2b5ed`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `texture.swizzle` fails (T-SWIZZLE): the 80 lines of `ad2b5ed` are
+fixed at the tip; 83 of 83 cases are expected to pass.
+
 Plan #400, item `cause-swizzle`. Investigation only: no file under `src/`,
 `tests/` or `tools/` changed, and nothing ran on a board. Checked at
 origin/main `e382b06b35cc` (2026-11-29); the 83-case host run of section 4.1
