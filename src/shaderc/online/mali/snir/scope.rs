@@ -157,6 +157,9 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     /* glsl_to_nir makes a call's parameters and return value variables,
      * which nir_inline_functions (gl_nir_linker.c:142-151) keeps until
      * nir_lower_vars_to_ssa; the inlined IR has no trace of them */
+    if m.reads_builtin_constant {
+        return out("a built-in constant (Mesa reads a const variable of its driver's limit)");
+    }
     if m.returns_early {
         return out("control flow: a return before the end of main");
     }

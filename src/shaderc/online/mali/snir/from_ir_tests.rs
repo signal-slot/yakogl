@@ -2640,7 +2640,7 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::Element
                         | Origin::AssignValue
                         | Origin::StepValue
-                        | Origin::Select
+                        | Origin::Select { .. }
                         | Origin::LoopStep => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
