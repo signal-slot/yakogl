@@ -2502,7 +2502,8 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             SHC_STAGE_FRAGMENT,
             "precision highp float; uniform sampler2D s; varying vec2 v; void main() { gl_FragColor = texture2D(s, v); }"
                 .into(),
-            "a texture look-up",
+            /* a lowp sampler's look-up is a 16-bit one (from_ir/tex.rs) */
+            "a mediump value",
         ),
         (
             SHC_STAGE_FRAGMENT,
