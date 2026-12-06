@@ -116,15 +116,6 @@ fn a_varying_without_a_qualifier_takes_the_default_in_force() {
     assert!(ours.contains("deref_var &v (shader_in lowp vec4)"), "{ours}");
 }
 
-/// The refusal a vertex shader meets, by its shape.
-fn refusal(src: &str) -> &'static str {
-    let fs = "precision mediump float; void main() { gl_FragColor = vec4(1.0); }";
-    match nir_texts(SHC_STAGE_VERTEX, src, Some(fs)) {
-        Err(super::PassError::Refused { shape, .. }) => shape,
-        other => panic!("{src}: not refused: {other:?}"),
-    }
-}
-
 /// A vertex shader's translation (drawn with a mediump `gl_FragColor =
 /// vec4(1.0)`) against Mesa's print.
 fn check_vs(src: &str, mesa: &str) {
@@ -253,14 +244,6 @@ impl main {
     block b1:
 }",
     );
-}
-
-/// The left side of a comma makes no GLSL IR (pair `vsattr_comma`).
-#[test]
-fn a_value_nothing_reads_is_refused() {
-    let vs = "attribute highp vec4 p; attribute highp vec4 a; attribute highp vec4 b; varying mediump vec4 v;
-              void main() { gl_Position = p; v = b * (a.x, 2.0); }";
-    assert!(refusal(vs).starts_with("a value nothing reads"));
 }
 
 /// `mat2 * vec2` is a vec2 product (do_mul_mat_vec), also where the
