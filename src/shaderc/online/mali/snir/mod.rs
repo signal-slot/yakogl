@@ -66,6 +66,8 @@ mod from_ir_link_tests;
 #[cfg(test)]
 mod from_ir_tests;
 #[cfg(test)]
+mod from_ir_tex_tests;
+#[cfg(test)]
 mod from_ir_uniforms_tests;
 pub mod glsl_const;
 pub mod intrinsics;

@@ -249,7 +249,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// constant). glsl_to_nir evaluates an `ir_dereference_array`'s index
     /// before its array (:2916-2929), so the index is read before the
     /// parent deref.
-    fn index(&mut self, index: u32) -> Result<DefId, PassError> {
+    pub(super) fn index(&mut self, index: u32) -> Result<DefId, PassError> {
         let var = self.const_temp(BaseType::Int, &[u64::from(index)])?;
         let d = self.b.deref_var(var)?;
         self.load_deref(d, 1)
