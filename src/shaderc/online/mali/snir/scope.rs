@@ -125,9 +125,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             return out("a local of several slots (an array, a struct, or a matrix written by column)");
         }
     }
-    if mediump_input_to_highp_local(m) {
-        return out("a mediump or lowp input stored to a highp local (f2fmp then f2f32 in Mesa, not built)");
-    }
     /* `fp16` is what GLSL's passes read a uniform's storage by
      * (glsl.rs `Tree::leaf`), the uniforms' words what the translation
      * declares it by (from_ir/precision.rs `half_uniform`): one answer */
@@ -159,33 +156,6 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         return out("an invariant output");
     }
     Ok(())
-}
-
-/// A store of a read of an input declared mediump or lowp into a highp
-/// local (`highp vec4 c = v;` of a mediump varying): Mesa's
-/// lower_precision lowers the read and converts it back (`f2fmp`, then
-/// `f2f32`), which from_ir/precision.rs does not build yet. Loops show it
-/// most (dEQP's `highp float ndx`, `highp vec4 color = v_coord`).
-pub(super) fn mediump_input_to_highp_local(m: &Module<'_>) -> bool {
-    m.instrs.iter().any(|op| match *op {
-        Op::StoreLocal { local, src, .. } => {
-            /* a variable of the source: not a constructor's temporary, nor
-             * the front end's local of an output */
-            let named = m.locals.get(local.0 as usize).is_some_and(|d| {
-                d.ty.scalar == ScalarType::F32 && !d.name.is_empty() && !m.outputs.iter().any(|o| o.name == d.name)
-            });
-            named && m.local_prec_of(local) == Prec::High && mediump_input(m, src.val)
-        }
-        _ => false,
-    })
-}
-
-/// The value `v` is a read of an input declared mediump or lowp.
-fn mediump_input(m: &Module<'_>, v: ValueId) -> bool {
-    match m.def(v) {
-        Some(&Op::LoadInput { slot, .. }) => m.inputs.iter().any(|d| d.slot() == slot && d.prec != Prec::High),
-        _ => false,
-    }
 }
 
 /// The conditions of section 1 on one instruction.
