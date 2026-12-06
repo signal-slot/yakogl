@@ -18,6 +18,14 @@
 //! A [`Pool`] chains arenas over several memories, so a frame's data grows
 //! past its first chunk without moving a block.
 //!
+//! An arena may keep a CPU-side copy of what it wrote ([`Arena::with_copy`]):
+//! [`Arena::bytes`] then reads the copy, not the GPU memory. On the Zephyr
+//! boards the GPU memory is mapped Normal non-cacheable for the CPU
+//! (src/osal/zephyr_mali.c, `mem_uncache`), where every load goes to DRAM;
+//! the open frame's program table reads its code and descriptors back on
+//! every draw (`frame::upload_program_cached`), so those two arenas keep a
+//! copy (`backend.rs`, `slot_arenas`; issue #25325).
+//!
 //! [`Arena::reset`] gives the whole arena back. It is safe only when the GPU
 //! no longer reads anything in it: today no frame is ever submitted
 //! (`backend.rs`, "no submit path yet"); the submit path must reset only
@@ -79,6 +87,8 @@ pub struct Arena<'m> {
     label: &'static str,
     base: u64,
     mem: &'m mut [u8],
+    /// The CPU-side copy of `mem` ([`Arena::with_copy`]), as long as `mem`.
+    copy: Option<&'m mut [u8]>,
     top: usize,
     high_water: usize,
 }
@@ -90,12 +100,24 @@ impl<'m> Arena<'m> {
         if (len as u64).checked_add(base).is_none() {
             return Err(ArenaError::BadBase { label, base, len });
         }
-        Ok(Arena { label, base, mem, top: 0, high_water: 0 })
+        Ok(Arena { label, base, mem, copy: None, top: 0, high_water: 0 })
     }
 
     /// A zero-filled block of `len` bytes whose GPU address is a multiple of
     /// `align`.
     pub fn alloc(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
+        let b = self.reserve(len, align)?;
+        let (start, end) = (b.offset, b.offset + b.len);
+        self.mem[start..end].fill(0);
+        if let Some(c) = self.copy.as_deref_mut() {
+            c[start..end].fill(0);
+        }
+        Ok(b)
+    }
+
+    /// A block of `len` bytes as [`Arena::alloc`] places it, not filled:
+    /// the caller writes every byte of it ([`Arena::upload`]).
+    fn reserve(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
         let label = self.label;
         if !align.is_power_of_two() {
             return Err(ArenaError::BadAlign { label, align });
@@ -109,15 +131,17 @@ impl<'m> Arena<'m> {
         if end > self.mem.len() {
             return Err(full);
         }
-        self.mem[start..end].fill(0);
         self.top = end;
         self.high_water = self.high_water.max(end);
         Ok(Block { offset: start, gpu: self.base + start as u64, len })
     }
 
-    /// A block holding `bytes`.
+    /// A block holding `bytes`. Each byte of the block is written once:
+    /// the block is `bytes` exactly, so [`Arena::alloc`]'s zero fill would
+    /// only be written over (on the boards, a second pass of uncached
+    /// writes).
     pub fn upload(&mut self, bytes: &[u8], align: u64) -> Result<Block, ArenaError> {
-        let b = self.alloc(bytes.len(), align)?;
+        let b = self.reserve(bytes.len(), align)?;
         self.write(b, 0, bytes)?;
         Ok(b)
     }
@@ -146,18 +170,43 @@ impl<'m> Arena<'m> {
         }
         let start = block.offset + at;
         self.mem[start..start + bytes.len()].copy_from_slice(bytes);
+        if let Some(c) = self.copy.as_deref_mut() {
+            c[start..start + bytes.len()].copy_from_slice(bytes);
+        }
         Ok(())
     }
 
-    /// The bytes of a block, as written.
+    /// The bytes of a block, as written: from the CPU-side copy when the
+    /// arena keeps one, never read back from the GPU memory then.
     pub fn bytes(&self, block: Block) -> Result<&[u8], ArenaError> {
         self.own(block)?;
-        Ok(&self.mem[block.offset..block.offset + block.len])
+        Ok(&self.held()[block.offset..block.offset + block.len])
     }
 
-    /// Everything allocated so far, from the first byte.
+    /// Everything allocated so far, from the first byte (from the copy, as
+    /// [`Arena::bytes`]).
     pub fn used(&self) -> &[u8] {
-        &self.mem[..self.top]
+        &self.held()[..self.top]
+    }
+
+    /// What the arena holds, read where it is cheapest: the copy, else the
+    /// GPU memory.
+    fn held(&self) -> &[u8] {
+        self.copy.as_deref().unwrap_or(&*self.mem)
+    }
+
+    /// The arena with a CPU-side copy of its memory in `copy`, which reads
+    /// then come from ([`Arena::bytes`]). `copy` must hold what the memory
+    /// holds below [`Arena::top`]: an arena at top 0, or one resumed over a
+    /// copy that every write since that top 0 also went into. A copy shorter
+    /// than the memory is refused.
+    pub fn with_copy(mut self, copy: &'m mut [u8]) -> Result<Self, ArenaError> {
+        if copy.len() < self.mem.len() {
+            return Err(ArenaError::Full { label: self.label, need: self.mem.len(), align: 1, free: copy.len() });
+        }
+        let n = self.mem.len();
+        self.copy = Some(&mut copy[..n]);
+        Ok(self)
     }
 
     /// The GPU address of the first byte.
@@ -279,11 +328,22 @@ impl<'m> Pool<'m> {
     /// A zero-filled block of `len` bytes whose GPU address is a multiple of
     /// `align` (see the type's documentation for where).
     pub fn alloc(&mut self, len: usize, align: u64) -> Result<Block, ArenaError> {
+        self.place(len, align, Arena::alloc)
+    }
+
+    /// [`Arena::alloc`] or [`Arena::reserve`] in the chunk the block goes
+    /// to (see the type's documentation).
+    fn place(
+        &mut self,
+        len: usize,
+        align: u64,
+        how: fn(&mut Arena<'m>, usize, u64) -> Result<Block, ArenaError>,
+    ) -> Result<Block, ArenaError> {
         let label = self.label;
         let mut free = 0;
         for k in self.cur..POOL_CHUNKS {
             let Some(c) = self.chunks[k].as_mut() else { continue };
-            match c.alloc(len, align) {
+            match how(c, len, align) {
                 Ok(b) => {
                     self.cur = k;
                     return Ok(b);
@@ -296,9 +356,9 @@ impl<'m> Pool<'m> {
         Err(ArenaError::Full { label, need: len, align, free })
     }
 
-    /// A block holding `bytes`.
+    /// A block holding `bytes`, each byte written once ([`Arena::upload`]).
     pub fn upload(&mut self, bytes: &[u8], align: u64) -> Result<Block, ArenaError> {
-        let b = self.alloc(bytes.len(), align)?;
+        let b = self.place(bytes.len(), align, Arena::reserve)?;
         self.write(b, 0, bytes)?;
         Ok(b)
     }
@@ -504,5 +564,49 @@ mod tests {
         let mut c = none();
         c[0] = Some((b0, &mut m0[..]));
         assert!(Pool::resume("d", c, PoolTop { chunk: 2, ..PoolTop::ZERO }).is_err());
+    }
+
+    /// An arena with a CPU-side copy writes both and reads the copy only
+    /// (issue #25325): what `bytes` and `used` give is the copy's, even where
+    /// the memory differs, and an upload or an alloc puts the same bytes in
+    /// both blocks (an alignment gap is written in neither). A copy shorter than the memory is refused.
+    #[test]
+    fn an_arena_with_a_copy_reads_the_copy() {
+        let (mut mem, mut copy) = ([0xaau8; 64], [0x55u8; 64]);
+        let mut a = Arena::new("code", 0x1000, &mut mem).unwrap().with_copy(&mut copy).unwrap();
+        let x = a.upload(&[1, 2, 3], 16).unwrap();
+        let z = a.alloc(4, 16).unwrap();
+        a.write(z, 1, &[9]).unwrap();
+        assert_eq!(a.bytes(x).unwrap(), [1, 2, 3]);
+        assert_eq!(a.bytes(z).unwrap(), [0, 9, 0, 0]);
+        let top = a.top();
+        for b in [x, z] {
+            let r = b.offset..b.offset + b.len;
+            assert_eq!(mem[r.clone()], copy[r], "both hold what was written");
+        }
+        /* a copy that says otherwise is what is read */
+        copy[0] = 7;
+        let a = Arena::resume("code", 0x1000, &mut mem, top).unwrap().with_copy(&mut copy).unwrap();
+        assert_eq!(a.bytes(x).unwrap(), [7, 2, 3]);
+        assert_eq!(a.used()[..3], [7, 2, 3]);
+        let (mut mem, mut short) = ([0u8; 64], [0u8; 32]);
+        assert!(Arena::new("code", 0x1000, &mut mem).unwrap().with_copy(&mut short).is_err());
+    }
+
+    /// An upload is its bytes and nothing else, in an arena and in a pool,
+    /// with the alignment's gap before it left as the memory held it (no
+    /// zero fill is written over by the upload, issue #25325).
+    #[test]
+    fn an_upload_writes_its_bytes_only() {
+        let mut mem = [0xeeu8; 64];
+        let mut a = Arena::new("desc", 0x1001, &mut mem).unwrap();
+        let b = a.upload(&[4, 5], 16).unwrap();
+        assert_eq!((b.offset, b.len), (15, 2));
+        assert_eq!(&mem[..17], &[[0xee; 15].as_slice(), &[4, 5]].concat()[..]);
+        let mut m0 = [0xeeu8; 64];
+        let mut p = Pool::new("data", 0x1001, &mut m0).unwrap();
+        let b = p.upload(&[6], 16).unwrap();
+        assert_eq!(p.bytes(b).unwrap(), [6]);
+        assert_eq!(&m0[..16], &[[0xee; 15].as_slice(), &[6]].concat()[..]);
     }
 }
