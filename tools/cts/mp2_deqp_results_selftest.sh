@@ -51,7 +51,7 @@ run "$T/clean.log" "$T/s2.log" > "$T/out3.tsv" 2>/dev/null
 cmp -s "$T/out.tsv" "$T/out3.tsv" && ok "CR/NUL/time-stamp noise dropped" || bad "noise changed the output"
 
 # the output feeds mp2-p9-diff.py
-python3 -I "$HERE/mp2-p9-diff.py" --report-only --baseline "$HERE/imx8mp-full-tree-29460f96.results.tsv" \
+python3 -I "$HERE/mp2-p9-diff.py" --report-only --baseline "$HERE/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv" \
     --exclude "$HERE/mp2-deqp-gles2-exclude.txt" "$T/out.tsv" > "$T/diff.out" 2>&1
 rc=$?
 if [ $rc -eq 0 ] && grep -q '^mp2-p9-diff: ' "$T/diff.out"; then ok "mp2-p9-diff.py reads the output"; else bad "mp2-p9-diff rc=$rc: $(tail -2 "$T/diff.out")"; fi

@@ -33,7 +33,7 @@
 #      baseline diff; one of them as a bridge's console.ts, whose derived
 #      console.txt must equal it), and row E of the a27d69c0 tree as the
 #      bridge captured it (tools/testdata/pi4-tryboot-E-a27d69c0.uart.ts);
-#    - i.MX8MP tree: tools/cts/imx8mp-full-tree-29460f96.results.tsv turned
+#    - i.MX8MP tree: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv turned
 #      back into records and tallied: results.tsv against the committed one,
 #      rows.md, the TALLY line and the diff against the old tree runner's.
 #      And a dEQP-GLES3 table image: records built from the known CRCs of
@@ -1993,7 +1993,7 @@ check "the diff counts over the scope: 1 of 29 (the old runner said 1 of 17165)"
     grep -qx "== per-case diff: 1 of 29 mustpass cases differ" "$S/b"
 check "the diff names the changed case" grep -q "Fail -> Pass" "$S/b"
 
-echo "== 3e. i.MX8MP tree: imx8mp-full-tree-29460f96.results.tsv as records, board.sh against the old tree runner (old-runner-outputs.txt)"
+echo "== 3e. i.MX8MP tree: tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv as records, board.sh against the old tree runner (old-runner-outputs.txt)"
 T="$S/imxtree"
 mkdir -p "$T"
 cp "$S/img/imx8mp.bin" "$S/one.bin"
@@ -2029,12 +2029,12 @@ while IFS=$'\t' read -r idx filt begun pass fail ns other nr names; do
         : > "$p/INDEX.txt"
         page=$((page + 1))
     done
-done < "$HERE/cts/imx8mp-full-tree-29460f96.results.tsv"
+done < "$HERE/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv"
 "$B" imx8mp tally "$T" > "$S/new-imx.txt" 2>&1
-same "board.sh results.tsv equals the committed imx8mp-full-tree-29460f96.results.tsv" \
-    "$HERE/cts/imx8mp-full-tree-29460f96.results.tsv" "$T/results.tsv"
+same "board.sh results.tsv equals the committed tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv" \
+    "$HERE/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv" "$T/results.tsv"
 mkdir -p "$S/prevdir"
-awk -F'\t' 'BEGIN { OFS = FS } !/^#/ && $1 == 1 { $4 = 18 } { print }' "$HERE/cts/imx8mp-full-tree-29460f96.results.tsv" > "$S/prevdir/results.tsv"
+awk -F'\t' 'BEGIN { OFS = FS } !/^#/ && $1 == 1 { $4 = 18 } { print }' "$HERE/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv" > "$S/prevdir/results.tsv"
 gold "imx8mp tree runner: rows.md" > "$S/a"
 check "old-runner-outputs.txt has the old tree runner's rows.md (29 rows)" [ "$(grep -c '^| [0-9]' "$S/a")" = 29 ]
 same "rows.md: board.sh equals the old tree runner's" "$S/a" "$T/rows.md"
