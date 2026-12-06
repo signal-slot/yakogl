@@ -4,7 +4,7 @@
 """Draft the Pi 4 dEQP-GLES3 result from the session directories.
 
   pi4-gles3-report.py [--table T] [--mustpass M] [--date YYYY-MM-DD] [--commit SHA]
-                      [--root R] [--apply R] <session dir>...
+                      <session dir>...
   pi4-gles3-report.py --fold-sublabels [--mustpass M] <session dir>...
   pi4-gles3-report.py --self-test
 
@@ -13,16 +13,11 @@ tools/cts/log/<date>-pi4-gles3-<sha8>-rowsAA-BB/ (README.md with a 'commit' line
 <LABEL>.console.txt and <LABEL>.tally.txt per image). Runs check-pi4-gles3-log.py
 (completeness, one commit) and gles3-notpass.py --pi4 (the not-pass rows) as
 subprocesses, reads the per-image totals from the tally files and prints, to stdout,
-three headed blocks: the result (one paragraph, for the commit message that adds the
-sessions), the ROADMAP stage 4 Pi 4 line and the text of the status comment for
-GitHub issue #2. It edits no file unless --apply is given. When the completeness check fails the drafts are still printed, marked
+two headed blocks: the result (one paragraph, for the commit message that adds the
+sessions) and the text of the status comment for GitHub issue #2. It edits no file:
+no document keeps a copy of the result (the slices are the record; tools/cts/slices.py
+prints it). When the completeness check fails the drafts are still printed, marked
 PARTIAL, the problems are named and the exit status is 1.
-
-After the drafts a block "anchors" names, for ROADMAP.md of the tree R (default:
-this checkout), the current Pi 4 ES 3.0 text the draft replaces, found by matching
-in the file, with its line number. --apply R rewrites exactly that text in R. It
-writes nothing and exits 1 when the anchor is missing or
-matches more than once, or when the drafts are PARTIAL.
 
 Mixed-commit tree. Without --mixed-commit all sessions must name one commit (the
 behaviour above, unchanged). A tree whose labels are recorded at two or more commits
@@ -240,34 +235,6 @@ def recoveries(dirs):
     return tot if seen else None
 
 
-# (file under the repo root, regex of the current Pi 4 text, what it is). Matched in the file, not by line number.
-ANCHORS = [
-    # ROADMAP.md: the stage 4 bullet and its indented continuation lines
-    ('ROADMAP.md',
-     re.compile(r'^- Raspberry Pi 4: (?:the whole tree|9 of its 91 images|(?:PARTIAL: )?\d+ of \d+ images)'
-                r'[^\n]*(?:\n  [^\n]*)*', re.M),
-     'ROADMAP.md stage 4 Pi 4 bullet'),
-]
-
-
-def find_anchors(root, repl):
-    """[(label, path, text, match-or-None, problem-or-None, replacement)] for the docs under root."""
-    res = []
-    for (rel_path, rx, label), new in zip(ANCHORS, repl):
-        try:
-            text = open(os.path.join(root, rel_path), encoding='utf-8', newline='').read()
-        except OSError as e:
-            res.append((label, rel_path, None, None, 'cannot read %s: %s' % (rel_path, e.strerror), new))
-            continue
-        ms = list(rx.finditer(text))
-        if len(ms) != 1:
-            res.append((label, rel_path, text, None, 'anchor %s in %s: %s' % (
-                'missing' if not ms else 'matches %d times' % len(ms), rel_path, rx.pattern), new))
-        else:
-            res.append((label, rel_path, text, ms[0], None, new))
-    return res
-
-
 def load(name):
     """A sibling tool as a module (not modified, imported for its helpers)."""
     spec = importlib.util.spec_from_file_location(name.replace('-', '_'), os.path.join(HERE, name + '.py'))
@@ -397,7 +364,7 @@ def replaced_txt(mixed):
 
 
 def mixed_texts(mixed):
-    """(on_full, short for ROADMAP, issue commit line) naming every commit and its labels."""
+    """(on_full, the short form, issue commit line) naming every commit and its labels."""
     gs = groups_of(mixed)
     most = max(range(len(gs)), key=lambda i: len(gs[i][1])) if gs else 0
 
@@ -508,16 +475,15 @@ def report(args, out):
     if figs and figs['skipped']:
         fig_en += '; superseded by a re-split and not counted: %s' % ' '.join(figs['skipped'])
     full = sha or 'an unnamed commit'
-    short = full[:8]
     dirs_txt = ', '.join('`%s/`' % rel(d) for d in dirs)
     partial = '' if ok else 'PARTIAL: '
     five = tuple(n(x) for x in (npass, nfail, nns, nother, nnone))
     ab_txt = ('%d aborted (%s)' % (len(aborted), ' '.join(aborted))) if aborted else 'none aborted'
     imgs = '%d of %d images' % (img_run, img_all)
 
-    on_full, short_md, commit_line = '`%s`' % full, '`%s`' % short, 'Commit: `%s`.' % full
+    on_full, commit_line = '`%s`' % full, 'Commit: `%s`.' % full
     if mixed:
-        on_full, short_md, commit_line = mixed_texts(mixed)
+        on_full, _, commit_line = mixed_texts(mixed)
     P = lambda s='': print(scrub(s, dirs), file=out)
     P('=== pi4-gles3-report: Pi 4 dEQP-GLES3 drafts (%s) ===' % args.date)
     if not ok:
@@ -541,12 +507,6 @@ def report(args, out):
         results_txt += '\n- PARTIAL, not final: %s.' % p
     P(results_txt)
     P()
-    P('--- ROADMAP.md (stage 4, Raspberry Pi 4 line) ---')
-    roadmap_txt = ('- Raspberry Pi 4: %s%s of the dEQP-GLES3 tree at %s (%s): %s mustpass cases, %s Pass / %s Fail / '
-                   '%s NotSupported / %s other / %s without a result, %s (#2).' % (
-                       partial, imgs, short_md, args.date, n(in_run), *five, ab_txt))
-    P(roadmap_txt)
-    P()
     P('--- GitHub issue #2 comment ---')
     P('%s**Pi 4 dEQP-GLES3, %s**' % (partial, args.date))
     P()
@@ -563,31 +523,6 @@ def report(args, out):
     left.append('triage of the not-pass groups into issues (`tools/cts/slices.py families --board pi4 --set gles3 --rules tools/cts/pi4-gles3-families.txt`)')
     P('- Remains: %s.' % '; '.join(left))
 
-    repl = [roadmap_txt]
-    root = args.apply or args.root
-    anchors = find_anchors(root, repl)
-    P()
-    P('--- anchors (the current text each draft replaces, matched in the file; tree %s) ---'
-      % ('given by --apply' if args.apply else 'this checkout' if root == ROOT else 'given by --root'))
-    for label, path, text, m, prob, new in anchors:
-        if prob:
-            P('%s: %s' % (label, prob))
-            continue
-        P('%s: %s line %d, replaces' % (label, path, text.count('\n', 0, m.start()) + 1))
-        for l in m.group(0).split('\n'):
-            P('  - %s' % l)
-        P('  with the %s draft above' % path.rsplit('/', 1)[-1])
-    if args.apply:
-        bad = [a[4] for a in anchors if a[4]]
-        if not ok:
-            bad.append('the drafts are PARTIAL')
-        if bad:
-            P('--apply: refused, nothing written: %s' % '; '.join(bad))
-            return 1
-        for label, path, text, m, prob, new in anchors:
-            with open(os.path.join(args.apply, path), 'w', encoding='utf-8', newline='') as f:
-                f.write(text[:m.start()] + new + text[m.end():])
-        P('--apply: rewrote %s' % ', '.join(a[1] for a in anchors))
     return 0 if ok else 1
 
 
@@ -689,8 +624,7 @@ def self_test():
 
     def rep(td, *extra):
         p = subprocess.run([sys.executable, '-I', me, '--table', os.path.join(td, 'tree.txt'),
-                            '--mustpass', os.path.join(td, 'mustpass.txt'), '--date', '2026-11-08',
-                            '--root', os.path.join(td, 'docs')] + list(extra),
+                            '--mustpass', os.path.join(td, 'mustpass.txt'), '--date', '2026-11-08'] + list(extra),
                            capture_output=True, text=True)
         return p.returncode, p.stdout + p.stderr
 
@@ -736,28 +670,16 @@ def self_test():
         s1 = session('s1-rows0-1', ['A1', 'B1'], con, '2 GPU recoveries\n')
         s2 = session('s2-rows2-2', ['C1'], con)
 
-        docs = os.path.join(td, 'docs')
-        os.makedirs(docs)
-        pi4_road = '- Raspberry Pi 4: 9 of its 91 images at `925dbca9`: 4,917\n  cases.\n  more.\n- i.MX8MP: next'
-        files = {
-            'ROADMAP.md': '## stage 4\n%s\n' % pi4_road,
-        }
-
-        def write_docs(over=None):
-            for p, t in files.items():
-                with open(os.path.join(docs, p), 'w', encoding='utf-8', newline='') as f:
-                    f.write((over or {}).get(p, t))
-
-        write_docs()
         rc, out = rep(td, s1, s2)
         expect('complete record: exit 0', rc == 0, out)
         expect('totals: 6 mustpass, 2 pass / 2 fail / 1 NotSupported / 1 other / 0 without',
                'mustpass 6' in out and '2 Pass / 2 Fail / 1 NotSupported / 1 other / 0 without a result' in out, out)
         expect('commit, images run, recoveries and the three blocks named',
                sha in out and '3 of 3 images' in out and 'GPU recoveries: 2' in out and 'PARTIAL' not in out
-               and all(h in out for h in ('--- result (', '--- ROADMAP.md', '--- GitHub issue #2', '--- anchors')), out)
-        expect('anchor found with its line number',
-               'ROADMAP.md stage 4 Pi 4 bullet: ROADMAP.md line 2' in out, out)
+               and all(h in out for h in ('--- result (', '--- GitHub issue #2')), out)
+        expect('no ROADMAP.md draft and no anchors block', '--- ROADMAP' not in out and '--- anchors' not in out, out)
+        rc2, out2 = rep(td, '--apply', td, s1, s2)
+        expect('--apply is gone: a usage error', rc2 == 2, out2)
         figs, prob = console_figures([s1, s2], set())
         expect('scan figures: three images, 135 s, one recovery in A1',
                figs is not None and figs['images'] == 3 and figs['unfinished'] == 0 and figs['hang'] == 0
@@ -773,7 +695,7 @@ def self_test():
         fx = os.path.join(HERE, 'testdata', 'pi4-gles3-report')
         p = subprocess.run([sys.executable, '-I', me, '--table', os.path.join(fx, 'tree.txt'),
                             '--mustpass', os.path.join(fx, 'mustpass.txt'), '--date', '2026-11-08',
-                            '--root', os.path.join(td, 'docs'), os.path.join(fx, 's1'), os.path.join(fx, 's2')],
+                            os.path.join(fx, 's1'), os.path.join(fx, 's2')],
                            capture_output=True, text=True)
         out = p.stdout + p.stderr
         expect('superseded tally: each mustpass case counted once, 4 of 4, the old B1 record not added',
@@ -785,44 +707,6 @@ def self_test():
         rc, out = rep(td, s1, s2)
         expect('missing tally: PARTIAL, exit 1, names the label',
                rc == 1 and 'PARTIAL' in out and 'missing (1): C1' in out and '--- GitHub issue #2' in out, out)
-        rc, out = rep(td, '--apply', docs, s1, s2)
-        expect('--apply on PARTIAL drafts is refused', rc == 1 and 'refused' in out, out)
-        with open(os.path.join(s2, 'C1.tally.txt'), 'w') as f:
-            f.write('C1.console.txt: deqp: done: complete=1 | deqp: summary: 2 cases begun, 2 with a result, 0 without\n'
-                    'TOTAL 1 0 1 0\n')
-
-        rc, out = rep(td, '--apply', docs, s1, s2)
-        new = {p: open(os.path.join(docs, p), encoding='utf-8').read() for p in files}
-        expect('--apply: exit 0, one replacement in ROADMAP.md',
-               rc == 0 and all('925dbca9' not in t for t in new.values())
-               and new['ROADMAP.md'].count('- Raspberry Pi 4: 3 of 3 images') == 1
-               and new['ROADMAP.md'].endswith('(#2).\n- i.MX8MP: next\n'), out + repr(new))
-
-        # the current form (pi4-results2): anchors found once, --apply replaces, a second --apply changes nothing
-        cur = {
-            'ROADMAP.md': '## stage 4\n- Raspberry Pi 4: the whole tree (114 rows, the 91 images re-split where dEQP\n'
-                          '  aborted) at `b1b5b845` (2026-11-23): 42,810 cases\n  (#1261).\n- i.MX8MP: next\n',
-        }
-        write_docs(cur)
-        rc, out = rep(td, s1, s2)
-        expect('current-form anchor: found once',
-               rc == 0 and 'ROADMAP.md stage 4 Pi 4 bullet: ROADMAP.md line 2' in out, out)
-        rc, out = rep(td, '--apply', docs, s1, s2)
-        once = {p: open(os.path.join(docs, p), encoding='utf-8').read() for p in cur}
-        expect('current-form --apply replaces exactly the ROADMAP.md entry',
-               rc == 0 and all('b1b5b845' not in t for t in once.values())
-               and once['ROADMAP.md'].endswith('(#2).\n- i.MX8MP: next\n'), out + repr(once))
-        rc, out = rep(td, '--apply', docs, s1, s2)
-        twice = {p: open(os.path.join(docs, p), encoding='utf-8').read() for p in cur}
-        expect('a second --apply changes nothing', rc == 0 and twice == once, out)
-
-        doubled = dict(files)
-        doubled['ROADMAP.md'] = files['ROADMAP.md'] + pi4_road + '\n'
-        write_docs(doubled)
-        rc, out = rep(td, '--apply', docs, s1, s2)
-        same = all(open(os.path.join(docs, p), encoding='utf-8').read() == doubled[p] for p in files)
-        expect('--apply: a doubled anchor is refused and nothing is written',
-               rc == 1 and 'matches 2 times' in out and same, out)
 
     # mixed-commit tree: two commits, two rounds at the newer one (--mixed-commit)
     sha_b = 'b' * 40
@@ -867,8 +751,6 @@ def self_test():
                sha in out and sha_b in out and '2 labels: A1 B1' in out and 'the other 3 labels' in out, out)
         expect('mixed: superseded records listed',
                'C1 (aaaaaaaa -> bbbbbbbb)' in out and 'D1b (bbbbbbbb)' in out and 'D1 (re-split)' in out, out)
-        expect('mixed: the ROADMAP draft names both commits',
-               '`aaaaaaaa` (2 labels: A1 B1) and `bbbbbbbb` (the other 3 labels)' in out, out)
         expect('mixed: no absolute path in the output', td not in out and '/home/' not in out, out)
         rc, out = rep(td, *(mx + [old, r2, r1]))
         expect('mixed: the order of the arguments decides: round 1 last leaves D1b aborted, PARTIAL, exit 1',
@@ -944,8 +826,6 @@ def main():
     ap.add_argument('--mixed-commit', action='append', default=[], metavar='SHA',
                     help='accept a tree recorded at several commits: give each full sha once; the sessions are in '
                          'argument order, a later one supersedes an earlier record of a label (see the module doc)')
-    ap.add_argument('--root', default=ROOT, help='tree whose docs the anchors are read from')
-    ap.add_argument('--apply', metavar='ROOT', help='rewrite the anchored texts in the tree ROOT (all or nothing)')
     ap.add_argument('--fold-sublabels', action='store_true',
                     help='count every mustpass case once over the console records of all the sessions, the newest '
                          'record holding it deciding (re-split sub-labels under their parent; see the module doc)')

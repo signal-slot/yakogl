@@ -827,11 +827,12 @@ gl3check 36 gles3-triage-selftest.sh "real and synthetic not-pass lists grouped 
 gl3check 37 imx8mp-gles3-preflight-selftest.sh "the session preflight on a fake layout, refusals named, read-only"
 
 # 38: imx8mp-gles3-report.py on synthetic slice records in the pipeline
-# selftest's layout: a complete 133-entry run drafts the result, ROADMAP.md
-# (Japanese), ROADMAP.md and issue comment blocks, with the totals row equal to
-# merge --totals; an incomplete run exits 1, prints PARTIAL and names the
-# missing entries while still drafting; a reset verdict reads as incomplete.
-gl3check 38 imx8mp-gles3-report-selftest.sh "slice records drafted into the RESULTS, STATUS and ROADMAP lines"
+# selftest's layout: a complete 133-entry run drafts the result and the issue
+# comment blocks, with the totals row equal to merge --totals; an incomplete
+# run exits 1, prints PARTIAL and names the missing entries while still
+# drafting; a reset verdict reads as incomplete. It drafts no ROADMAP.md line
+# and writes no file.
+gl3check 38 imx8mp-gles3-report-selftest.sh "slice records drafted into the result and issue comment"
 
 # 39: imx8mp-gles3-sessions.py on a synthetic 5-row table, a 15-case mustpass
 # list and a synthetic Pi 4 record: the per-row case counts, the board-second
@@ -996,8 +997,8 @@ pi4py() { # number, script, ok text
 }
 pi4py 53 pi4-console-scan.py "recoveries, hangs, resets and run times read from fixture consoles"
 pi4py 54 pi4-session-readme.py "a session README with its commit line, counts and verdicts"
-# 59: pi4-gles3-report.py on its hermetic fixtures (the RESULTS/STATUS/ROADMAP
-# and issue drafts drawn from session directories).
+# 59: pi4-gles3-report.py on its hermetic fixtures (the result and issue
+# drafts drawn from session directories).
 pi4py 59 pi4-gles3-report.py "the report drafts built from synthetic session directories"
 
 # 55: pi4-gles3-preflight.sh on a fake layout (stage 1, images named after a
