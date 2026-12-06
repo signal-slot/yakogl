@@ -222,7 +222,7 @@ jobs:
         # build tools their entries name (setup-gate-host.sh: the packages
         # first, then deps-env.sh's builds).
         run: tools/setup-gate-host.sh --install-packages
-      - name: the project environment (ccfarm's dependency layout, tools/cts/deps-env.sh)
+      - name: the project environment (the dependency layout, tools/cts/deps-env.sh)
         if: steps.seen.outputs.run == 'true'
         # The Mali CSF firmware is one file pinned by sha256 in deps.toml
         # (linux-firmware's, never committed), and the dEQP GLES3 shader
