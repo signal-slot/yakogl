@@ -4,6 +4,11 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `65e4fd942f72`, `eec232878ab7`, `3aa8a77a15d6`, `857b380b0e29`, `3aa8a77a`, `af17c0c8aa2a`, `857b380b`, `eec23287`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The i.MX 95 GPU power over SCMI (Verdin iMX95): the System Manager's ids,
+Linux's path reduced to messages, the A55 agent's permissions in Toradex's
+SM configuration, what Zephyr's SCMI drivers lack, and what day one on the
+board confirms.
+
 On the i.MX 95 the Mali-G310's power domain, clock root and clock gate
 belong to the System Manager (SM), NXP's firmware on the Cortex-M33. The
 Cortex-A55 asks for them over SCMI. This note holds the facts the sequence

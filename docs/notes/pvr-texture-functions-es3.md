@@ -4,6 +4,11 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `shaders.texture_functions` fails (SH-TEXFN): the 188 lines at
+`ad2b5ed` in sub-causes (base-level, texturesize and 3D fetch clusters),
+which the native array and native 3D paths fix, the `src/gl` change for the
+rest, and the host tests. Design only, nothing run.
+
 Plan #400, item design-texfn. This is host-only reading at the integration tip
 `5f781c49` (2026-11-28). There was no board run and no source change. Every
 `file:line` below refers to that tree unless another commit is named.

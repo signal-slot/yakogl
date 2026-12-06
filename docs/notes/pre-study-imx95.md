@@ -4,6 +4,11 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `a27847ea`, `65e4fd942f72a9dba0e4e257290c4fa1aa756854`, `f9919c7a5892be53a36100fa18d8620b5fe7d6c4`, `3aa8a77a15d66701df5962e883b77ddd1db8c215`, `cc7a8d2d5c925dce3f1369e70d0d5dd63bb2449e`, `cc7a8d2`, `3aa8a77`, `eec232878ab7dd460f5a8f3767d39dc7e9412efa`, `b0b9f0fd9d3e4854e3d764bcd2b383b337318f3a`, `b7c747d8c084504a4096f9eeea9191e9acd6c5e2`, `e9a3ca6fbd6bd5fab7f00cdb87360be44373cf69`, `aa87f343`, `1b577853ae1afe1f26cdef27548da52fb424af48`, `af17c0c8aa2a82a0b714a423915ad3610063ee68`, `4f2d5263e21e731928ffe14ca1e8b366fdaeece8`, `1e91007b164c52b74d58d4e75a856efbc5d4de05`, `ece349ade297`, `4dd10fbb`, `cc7a8d2d`, `851ac0f9`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The Toradex Verdin iMX95 on Mallow pre-study (NXP i.MX 95, Mali-G310): the
+module's variants, the boot chain and the U-Boot sign-off route, the System
+Manager's rights for our agent, the firmware, and the host and board items
+in order.
+
 Date 2026-11-20, main `1d9022e7`. Host research only: no board was touched.
 The owner fixed the board on 2026-11-20: a Toradex Verdin iMX95 on a Mallow
 carrier; its display on 2026-11-24 (the 10.1" LVDS panel on X12). The

@@ -4,6 +4,10 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `6c9606f6`, `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `vertex_arrays.single_attribute` fails (VA): the 41 lines are
+GL-core conversion defects of packed and half-float attributes, fixed by
+`6c9606f6`; nothing is left in `src/pvr`.
+
 This note gives the cause of the 41 `Fail` lines under
 `dEQP-GLES3.functional.vertex_arrays.*` in `docs/es3/am62p-gles3-notpass.tsv`.
 `tools/cts/am62p-notpass-causes.py` files them under rule `VA`, status `open`.

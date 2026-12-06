@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `16f46a4d`, `8e5a5ff4`, `4f069ab1`, `add26c03`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The Toradex Luna SL1680 pre-study (Synaptics SL1680, PowerVR Series9XE
+GE9920, BVNC 29.14.108.208): looked into and dropped on 2026-11-29. What is
+public (the DDK 25.1 kernel side, the firmware), the differences from the
+BXS-4-64, and what stands in the way (a GPU started through the TEE, a MIPS
+firmware processor, no Zephyr SoC, no open compiler reference).
+
 Date 2026-11-29, main `d207ede5`. Host research only: no file under `src/`
 or `tools/` changed, no board run, no board in the lab.
 

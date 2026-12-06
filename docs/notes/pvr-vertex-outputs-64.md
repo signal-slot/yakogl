@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # The src/gl change that lets the PowerVR answer GL_MAX_VERTEX_OUTPUT_COMPONENTS 64
 
+The src/gl change that lets the PowerVR answer
+GL_MAX_VERTEX_OUTPUT_COMPONENTS 64 (now 60): the patch for `context.rs` and
+`state.rs`, why 64 is safe (`tests/pvr_vertex_outputs_64.rs`), what moves on
+the other GPUs and in dEQP, and the tests that pin it.
+
 Plan #400, item vout-gl-design. This note named the change; plan #388 (item
 knob-native-array) applied it: `src/gl/context.rs`'s 64 arm covers
 `gpu-powervr`, pinned by `tests/es3_pvr_vout64.rs`. Section 1 is the state

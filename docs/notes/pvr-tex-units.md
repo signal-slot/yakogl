@@ -4,6 +4,11 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `ad2b5ed`, `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P `texture.units` fails (T-UNITS): the 120 lines have no cause of
+their own; each row fails by a 3D, 2D-array or integer cube texture, or an
+RGBA32F one, that another family records. Per-case rule, host check and
+forecast for the board rerun.
+
 Plan #400, item `cause-units`. Investigation only: no file under `src/`,
 `tests/` or `tools/` changes. Everything here is **HOST-ONLY**: no board
 was touched, and the host library renders nothing (the Linux OSAL keeps the

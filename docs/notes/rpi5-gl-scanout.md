@@ -2,6 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Raspberry Pi 5: rpi5_gl_scanout, a V3D 7.1 frame in our own HVS6 plane (P11 after P9)
 
+The plan for `rpi5_gl_scanout` (after P9): a 1920x1080 V3D 7.1 frame
+rendered into our own XBGR8888 HVS6 plane, with the memory layout, the cache
+rules, the Y flip, the vblank swap and restore, what the 2026-11-25
+`rpi5_scanout32` run does and does not answer, the verdict lines, and the
+order of items G1-G5.
+
 Status: plan, 2026-11-25, current at the tip. Nothing of `rpi5_gl_scanout`
 is built or run: it is the row `rpi5_gl_scanout (after the GL probes)` in the
 probe table of `docs/notes/rpi5-display.md:153`, part of P11 Display (U3) of

@@ -2,6 +2,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Raspberry Pi 5: the display design for the GL image (P11, U3)
 
+The Pi 5 display design (P11, U3): which Pi 4 pieces carry over, what the
+HVS 6.x and pixel valves make new, one implementation order for a Zephyr
+image that draws GL on the board, and what only the board can still answer.
+
 Status: design, 2026-11-20. Nothing here was run; the board evidence it uses
 is the 2026-11-19 `rpi5_display` session already recorded in
 `driver/docs/rpi5-display.md`. This note is item P11 of

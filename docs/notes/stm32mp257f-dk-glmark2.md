@@ -2,6 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK: glmark2-es2 on the HDMI panel (layout, build and run length)
 
+The STM32MP257F-DK's glmark2-es2 at 800x600 on HDMI: the memory map above
+0xa0000000, the image and its build, the run length, and the first board run
+(all 33 scenes, score 18 from origin/main 77956ef0d): the per-scene table
+against the interim am62p reference, lane-z exposure marks, the 50 ms
+display ceiling and the findings by cause; the by-eye column is pending.
+
 Status: **the first board runs are in section 6.** All 33 default scenes ran
 at 800x600 on the HDMI output in one boot, from origin/main image 77956ef0d:
 score 18, no failed or refused scene, no GL error, no GPU reset or fault, GPU

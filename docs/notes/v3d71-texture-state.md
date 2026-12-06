@@ -2,6 +2,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1 texture state (P10): what the 7.1 table reaches
 
+The V3D 7.1 texture state P10 reached in the table: the texture and sampler
+records and how the GL core fills them, the transfer function and R/B swap
+per format and revision, TMU config parameter 2, `srgb_decode`,
+`glGenerateMipmap` through the TFU with `IOC`, the seamless cube map (U8),
+and what is refused by name.
+
 What roadmap step P10 of `docs/notes/pre-study-rpi5.md` (section 8) reached
 in the 7.1 GL table (`src/v3d/table71.rs`): the texture shader state record
 and the sampler record, how the GL core's texture state fills them, the
