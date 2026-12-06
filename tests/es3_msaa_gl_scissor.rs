@@ -28,6 +28,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_msaa_gl_scissor
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_msaa_gl_state

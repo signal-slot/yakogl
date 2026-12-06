@@ -16,6 +16,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test es3_msaa_pvr_switch
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,msaa-fbo
 
 #![cfg(all(
     feature = "host-test",

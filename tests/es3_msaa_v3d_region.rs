@@ -32,6 +32,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo --test es3_msaa_v3d_region
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,msaa-fbo
 
 //! What a host test cannot see: the shader's pixels, the control list, the 4x
 //! averaging (the stand-in tile buffer holds one colour per target).

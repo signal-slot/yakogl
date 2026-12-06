@@ -39,6 +39,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test es3_msaa_pvr_clear
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online,msaa-fbo
 
 #![cfg(feature = "msaa-fbo")]
 #![cfg(all(

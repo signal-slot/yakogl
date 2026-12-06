@@ -2818,51 +2818,6 @@ msaa_fbo_builds() {
   done
 }
 step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
-# GC7000UL 4x FBOs at the dEQP sizes (119x131, 40x40) and corner sizes,
-# resolved into a guarded single-sample FBO (gc-msaa-pad's padded RS window).
-# The file has only an msaa-fbo variant (without it, it compiles to nothing).
-# A change of the GC's 4x FBO code (src/vivante/msaa_fbo.rs, vivante scope)
-# reaches it as well; src/msaa_hw/gc.rs reaches every row.
-scope v3d
-# The multisample test files that had no row of their own, one row per feature
-# set (each file's header names it). es3_msaa_gl_off and es3_msaa_ds_resolve
-# run both ways, as their headers say.
-step "test    $V3D_CONFIG (tests/es3_msaa_{gl_blit_errors,gl_counts,gl_counts2,gl_counts8,gl_ds_formats,gl_ds_only,gl_invalidate,gl_layer,gl_mixed_size,gl_off,gl_order,gl_rbsamples,gl_readbuf,gl_restore,gl_scissor,gl_shared,gl_switch}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" \
-    --test es3_msaa_gl_blit_errors --test es3_msaa_gl_counts --test es3_msaa_gl_counts2 --test es3_msaa_gl_counts8 --test es3_msaa_gl_ds_formats --test es3_msaa_gl_ds_only --test es3_msaa_gl_invalidate --test es3_msaa_gl_layer --test es3_msaa_gl_mixed_size --test es3_msaa_gl_off --test es3_msaa_gl_order --test es3_msaa_gl_rbsamples --test es3_msaa_gl_readbuf --test es3_msaa_gl_restore --test es3_msaa_gl_scissor --test es3_msaa_gl_shared --test es3_msaa_gl_switch
-step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_{gl_off,v3d_clear,v3d_formats,v3d_invalidate,v3d_life,v3d_mrt,v3d_order,v3d_region,v3d_sizes,v3d_switch,v3d_window,ds_v3d_sizes}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" \
-    --test es3_msaa_gl_off --test es3_msaa_v3d_clear --test es3_msaa_v3d_formats --test es3_msaa_v3d_invalidate --test es3_msaa_v3d_life --test es3_msaa_v3d_mrt --test es3_msaa_v3d_order --test es3_msaa_v3d_region --test es3_msaa_v3d_sizes --test es3_msaa_v3d_switch --test es3_msaa_v3d_window --test es3_msaa_ds_v3d_sizes
-step "test    host-test,gpu-powervr,shaderc-online,msaa-fbo (tests/es3_msaa_{ds_pvr_sizes,ds_resolve,pvr_clear,pvr_formats,pvr_invalidate,pvr_life,pvr_mrt,pvr_order,pvr_region,pvr_scissor,pvr_sizes,pvr_switch,pvr_window}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-powervr,shaderc-online,msaa-fbo" \
-    --test es3_msaa_ds_pvr_sizes --test es3_msaa_ds_resolve --test es3_msaa_pvr_clear --test es3_msaa_pvr_formats --test es3_msaa_pvr_invalidate --test es3_msaa_pvr_life --test es3_msaa_pvr_mrt --test es3_msaa_pvr_order --test es3_msaa_pvr_region --test es3_msaa_pvr_scissor --test es3_msaa_pvr_sizes --test es3_msaa_pvr_switch --test es3_msaa_pvr_window
-step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_{ds_gc_sizes,gc_clear,gc_formats,gc_invalidate,gc_life,gc_mrt,gc_order,gc_pad,gc_region,gc_switch,gc_window}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-vivante,shaderc-online,msaa-fbo" \
-    --test es3_msaa_ds_gc_sizes --test es3_msaa_gc_clear --test es3_msaa_gc_formats --test es3_msaa_gc_invalidate --test es3_msaa_gc_life --test es3_msaa_gc_mrt --test es3_msaa_gc_order --test es3_msaa_gc_pad --test es3_msaa_gc_region --test es3_msaa_gc_switch --test es3_msaa_gc_window
-step "test    host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo (tests/es3_msaa_{mali_formats,mali_invalidate,mali_invalidate_ds,mali_life,mali_region,mali_switch}.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-mali,shaderc-online,no-shader-table,msaa-fbo" \
-    --test es3_msaa_mali_formats --test es3_msaa_mali_invalidate --test es3_msaa_mali_invalidate_ds --test es3_msaa_mali_life --test es3_msaa_mali_region --test es3_msaa_mali_switch
-# The multisample test files no row above names, each in the feature sets of
-# its header. The suite rows build some of them too; a row of its own says
-# which file failed and is what a change of the file alone reaches.
-# tests/depth_resolve_pvr_{edges,rows}.rs name three sets (plain, `report-es2`
-# for the separate stencil, `msaa-fbo` for the 4x layout);
-# tests/pvr_msaa_ds_blit.rs runs only with `msaa-fbo`;
-# tests/es3_rgb10a2_packmsaa_fallback.rs is compiled only where the RGB10_A2
-# class falls back (the GC7000UL with the knobs, the V3D under `report-es2`).
-scope pvr
-for t in depth_resolve_pvr_edges depth_resolve_pvr_rows; do
-  for pk in host-test,gpu-powervr,shaderc-online host-test,gpu-powervr,shaderc-online,report-es2 \
-    host-test,gpu-powervr,shaderc-online,msaa-fbo; do
-    step "test    $pk (tests/$t.rs)" \
-      cargo_test --no-fail-fast --no-default-features --features "$pk" --test "$t"
-  done
-done
-scope v3d
-for t in es3_rgb10a2_msaa_v3d es3_v3d_int_rg_msaa; do
-  step "test    $V3D_CONFIG (tests/$t.rs)" \
-    cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test "$t"
-done
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs

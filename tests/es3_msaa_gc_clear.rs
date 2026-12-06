@@ -19,6 +19,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc_clear
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,msaa-fbo
 
 //! ```
 
