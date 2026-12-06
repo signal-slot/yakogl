@@ -709,6 +709,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.splat);
     blk!(m.varying_use);
     blk!(m.local_word);
+    blk!(m.uniform_word);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -849,6 +850,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         splat: moved_slice(m.splat, &map),
         varying_use: moved_slice(m.varying_use, &map),
         local_word: moved_slice(m.local_word, &map),
+        uniform_word: moved_slice(m.uniform_word, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -1022,6 +1024,16 @@ fn lower_ordered<'a>(
     l.declare_io()?;
     let body = l.main_body()?;
     let uniforms = l.uniform_decls()?;
+    /* each uniform's word, for the Mali shader NIR ([`ir::Module::uniform_word`]) */
+    let uniform_word: &[ir::GlslPrecision] = if origins {
+        let t = a.alloc_filled(uniforms.len(), ir::GlslPrecision::None)?;
+        for (w, u) in t.iter_mut().zip(uniforms) {
+            *w = l.precs.global_word(l.ast, u.name);
+        }
+        t
+    } else {
+        &[]
+    };
     /* The precision tables are property maps of `instrs` and `locals`
      * (ir.rs `Module::prec`): a slot or an instruction pushed beside
      * `push_local` or `push_sized` would shift every entry after it onto
@@ -1055,6 +1067,7 @@ fn lower_ordered<'a>(
         splat: l.splat.into_slice(),
         varying_use,
         local_word: l.local_word.into_slice(),
+        uniform_word,
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -17427,12 +17440,14 @@ mod origin_tests {
                     let splat: Vec<ir::Splat> = l.module.splat.to_vec();
                     let uses: Vec<ir::VaryingUse> = l.module.varying_use.to_vec();
                     let words: Vec<ir::GlslPrecision> = l.module.local_word.to_vec();
+                    let uwords: Vec<ir::GlslPrecision> = l.module.uniform_word.to_vec();
                     let args = l.module.origin_args.len();
                     let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
                     assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
                     assert_eq!(l.module.splat, &splat[..], "{n}.{ext}: relocate keeps the splat table");
                     assert_eq!(l.module.varying_use, &uses[..], "{n}.{ext}: relocate keeps the varyings' use");
                     assert_eq!(l.module.local_word, &words[..], "{n}.{ext}: relocate keeps the locals' words");
+                    assert_eq!(l.module.uniform_word, &uwords[..], "{n}.{ext}: relocate keeps the uniforms' words");
                     assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
                     let rest = ir::Module {
                         origin: &[],
@@ -17440,6 +17455,7 @@ mod origin_tests {
                         splat: &[],
                         varying_use: &[],
                         local_word: &[],
+                        uniform_word: &[],
                         ..l.module
                     };
                     Ok((format!("{rest:?}"), before, args))

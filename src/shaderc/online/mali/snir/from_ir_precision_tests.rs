@@ -375,10 +375,18 @@ impl main {
 /// The translation of the fragment shader `main() { <body> }` of the
 /// C3 cases (drawn with [`VS2`]) against Mesa's print.
 fn check3(body: &str, mesa: &str) {
-    let fs = std::format!(
-        "precision mediump float; varying vec4 v; varying vec4 w; uniform highp vec4 h;\n         void main() {{ {body} }}"
+    check_fs(
+        &std::format!(
+            "precision mediump float; varying vec4 v; varying vec4 w; uniform highp vec4 h;\n             void main() {{ {body} }}"
+        ),
+        mesa,
     );
-    match nir_texts(SHC_STAGE_FRAGMENT, &fs, Some(VS2)) {
+}
+
+/// The translation of the fragment shader `fs` (drawn with [`VS2`])
+/// against Mesa's print.
+fn check_fs(fs: &str, mesa: &str) {
+    match nir_texts(SHC_STAGE_FRAGMENT, fs, Some(VS2)) {
         Ok((_, ours)) => assert_eq!(normalise(&ours), normalise(mesa), "{ours}"),
         Err(e) => panic!("{fs}: refused: {e:?}"),
     }
@@ -546,6 +554,127 @@ impl main {
     32    %21 = mov %20.x
     32x4  %22 = fmul %18, %21.xxxx
                 @store_deref (%15, %22) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C4: a mediump and a lowp uniform are 16-bit variables of their word
+/// (`fp16_const_buffers`, lower_precision.cpp:1022-1031): read in a tree
+/// as they are, read whole by a 32-bit reader through `f2f32` of the load,
+/// read through a swizzle by one the swizzle at 16 bits then `f2f32`.
+#[test]
+fn mediump_and_lowp_uniforms_are_16_bit_variables_of_their_word() {
+    check_fs(
+        "precision mediump float; varying vec4 v; varying vec4 w; uniform highp vec4 h;
+         uniform vec4 u; uniform lowp vec2 k; uniform float f;
+         void main() { gl_FragColor = (v * u + k.xyxy) * h + h * u.x + h * f; }",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %1 = deref_var &v (shader_in mediump vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    16x4   %3 = f2fmp %2
+    32     %4 = deref_var &u (uniform mediump f16vec4)
+    16x4   %5 = @load_deref (%4) (access=none)
+    16x4   %6 = fmul %3, %5
+    32     %7 = deref_var &k (uniform lowp f16vec2)
+    16x2   %8 = @load_deref (%7) (access=none)
+    16x4   %9 = mov %8.xyxy
+    16x4  %10 = fadd %6, %9
+    32x4  %11 = f2f32 %10
+    32    %12 = deref_var &h (uniform highp vec4)
+    32x4  %13 = @load_deref (%12) (access=none)
+    32x4  %14 = fmul %11, %13
+    32    %15 = deref_var &h (uniform highp vec4)
+    32x4  %16 = @load_deref (%15) (access=none)
+    32    %17 = deref_var &u (uniform mediump f16vec4)
+    16x4  %18 = @load_deref (%17) (access=none)
+    16    %19 = mov %18.x
+    32    %20 = f2f32 %19
+    32x4  %21 = fmul %16, %20.xxxx
+    32x4  %22 = fadd %14, %21
+    32    %23 = deref_var &h (uniform highp vec4)
+    32x4  %24 = @load_deref (%23) (access=none)
+    32    %25 = deref_var &f (uniform mediump float16_t)
+    16    %26 = @load_deref (%25) (access=none)
+    32    %27 = f2f32 %26
+    32x4  %28 = fmul %24, %27.xxxx
+    32x4  %29 = fadd %22, %28
+                @store_deref (%0, %29) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}",
+    );
+}
+
+/// C4: a mediump uniform in a vertex shader (drawn with a highp
+/// `gl_FragColor = vec4(1.0)` fragment shader).
+#[test]
+fn a_mediump_uniform_of_a_vertex_shader_is_16_bit() {
+    let vs = "attribute vec4 a; uniform mediump vec4 u; void main() { gl_Position = a * u; }";
+    let fs = "precision highp float; void main() { gl_FragColor = vec4(1.0); }";
+    match nir_texts(crate::shaderc::SHC_STAGE_VERTEX, vs, Some(fs)) {
+        Ok((_, ours)) => assert_eq!(
+            normalise(&ours),
+            normalise(
+                "\
+impl main {
+    block b0:  // preds:
+    32    %0 = deref_var &gl_Position (shader_out highp vec4)
+    32    %1 = deref_var &a (shader_in highp vec4)
+    32x4  %2 = @load_deref (%1) (access=none)
+    32    %3 = deref_var &u (uniform mediump f16vec4)
+    16x4  %4 = @load_deref (%3) (access=none)
+    32x4  %5 = f2f32 %4
+    32x4  %6 = fmul %2, %5
+               @store_deref (%0, %6) (wrmask=xyzw, access=none)
+               // succs: b1
+    block b1:
+}"
+            ),
+            "{ours}"
+        ),
+        Err(e) => panic!("{vs}: refused: {e:?}"),
+    }
+}
+
+/// A lowered call reads a 16-bit variable read whole as it is (a bare
+/// dereference is no tree, lower_precision.cpp:835-843), and one read
+/// through a swizzle as a tree's root: the swizzle at 16 bits, `f2f32`,
+/// then the parameter's `f2fmp`.
+#[test]
+fn a_lowered_call_reads_a_16_bit_variable_whole_as_it_is() {
+    check3(
+        "vec4 t = v * w; gl_FragColor = sqrt(t) + cos(t.yx).xyxy;",
+        "\
+impl main {
+    block b0:   // preds:
+    32     %0 = deref_var &t (function_temp mediump f16vec4)
+    32     %1 = deref_var &v (shader_in mediump vec4)
+    32x4   %2 = @load_deref (%1) (access=none)
+    16x4   %3 = f2fmp %2
+    32     %4 = deref_var &w (shader_in mediump vec4)
+    32x4   %5 = @load_deref (%4) (access=none)
+    16x4   %6 = f2fmp %5
+    16x4   %7 = fmul %3, %6
+                @store_deref (%0, %7) (wrmask=xyzw, access=none)
+    32     %8 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32     %9 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %10 = @load_deref (%9) (access=none)
+    16x4  %11 = fsqrt %10
+    32    %12 = deref_var &t (function_temp mediump f16vec4)
+    16x4  %13 = @load_deref (%12) (access=none)
+    16x2  %14 = mov %13.yx
+    32x2  %15 = f2f32 %14
+    16x2  %16 = f2fmp %15
+    16x2  %17 = fcos %16
+    16x4  %18 = mov %17.xyxy
+    16x4  %19 = fadd %11, %18
+    32x4  %20 = f2f32 %19
+                @store_deref (%8, %20) (wrmask=xyzw, access=none)
                 // succs: b1
     block b1:
 }",

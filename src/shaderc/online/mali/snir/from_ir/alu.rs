@@ -294,7 +294,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             };
             /* a lowered tree's root read by a 32-bit operation
              * (precision.rs) */
-            srcs[k] = if call { self.param_src(v, s[k].val, srcs[k])? } else { self.widen_src(v, s[k].val, srcs[k])? };
+            srcs[k] =
+                if call { self.param_src(v, s[k], width, srcs[k])? } else { self.widen_src(v, s[k].val, srcs[k])? };
             if first.is_none() {
                 first = made;
             }
