@@ -65,7 +65,8 @@
 # (tools/imx95_bbm_record.sh, piped to the board's sh; docs/standalone-boot.md,
 # "The record without a console"). A kernel without that interface leaves
 # the console (BOARD_UART) as the only record: a run refuses without one of
-# the two. board.sh's own imx95 runs are not on a board yet (the hand
+# the two. The typed route has run on the board (gl_test at f00ec7b5,
+# rc 0, 2026-12-06: tools/cts/log/2026-12-06-imx95-gltest-f00ec7b5; the hand
 # sessions of docs/notes/pre-study-imx95.md typed the same one-shot).
 # stm32mp257f-dk is the STM32MP257F-DK (ST's U-Boot 2023.10, booted after
 # TF-A v2.10 BL2/BL31 and OP-TEE 4.0): its run belongs to its own runner,
