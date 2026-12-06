@@ -49,6 +49,11 @@
 //! local GLSL grafts keeps both conversions ([`Tx::graft_read`]). A
 //! mediump or lowp uniform is stored at 16 bits too (`fp16_const_buffers`,
 //! [`Tx::half_uniform`]) and read as a 16-bit local is.
+//!
+//! A look-up of a mediump or lowp sampler is 16-bit (lower_precision.cpp
+//! :384-394, tex.rs): `float16` its `dest_type`; each argument a tree of
+//! its own read at 32 bits, a projective `P` through the lowered body's
+//! mediump parameter ([`Tx::proj_lanes`]).
 
 use super::*;
 use crate::shaderc::online::ir::{GlslPrecision, LocalId, ScalarType};
@@ -298,6 +303,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             Some(GlslPrecision::None) => Err(shape("a uniform of no precision qualifier")),
             Some(w) => Ok(w as u8),
         }
+    }
+
+    /// The lanes `lanes` of the projective coordinate `p` of a look-up
+    /// (`P.xy`, `P`'s last lane: builtin_functions.cpp:7845-7850), a
+    /// tree of its own: the swizzle, then a 16-bit `P` (a lowered
+    /// look-up's parameter, mediump in `map_builtin`'s copy of the body,
+    /// lower_precision.cpp:910-921) through `f2f32` (:853-856).
+    pub(super) fn proj_lanes(&mut self, p: DefId, lanes: &[u8]) -> Result<DefId, PassError> {
+        let x = self.swizzle(AluSrc::swz(p, lanes), lanes.len() as u8)?;
+        self.convert_rhs(x, 32)
     }
 
     /// A constant of a lowered tree read through `s` over `width` lanes:
