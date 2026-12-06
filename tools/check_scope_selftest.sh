@@ -325,6 +325,22 @@ for row in "cargo fmt --check" \
   checks=$((checks + 1))
 done
 expect "docs: no Mali row" '^skip  clippy  host-test,gpu-mali,shaderc-online,no-shader-table$' "$out"
+# c35b3702 (2026-11-30) changed docs/es3-cts-failures.md and
+# docs/es3/am62p-gles3-notpass.tsv alone; its gate passed with the docs scope
+# and main stayed red for 15.5 h on the self-test that pinned the document. Its
+# paths must plan the row that checks the live document (and the checker's
+# fixture self-test), so that pull request's own gate would have failed.
+want docs/es3-cts-failures.md "docs tools"
+want docs/es3/am62p-gles3-notpass.tsv "docs tools"
+out=$(plan "docs/es3-cts-failures.md docs/es3/am62p-gles3-notpass.tsv")
+expect "c35b3702: its diff plans the live es3-cts-failures.md check" \
+  "^plan  tools   es3-cts-failures.md's family tables agree with the not-pass triage\$" "$out"
+expect "c35b3702: its diff plans the checker's self-test" \
+  "^plan  tools   check-gles3-failures-doc-selftest.sh " "$out"
+# the checker changed alone reaches its live row too
+out=$(plan tools/cts/check-gles3-failures-doc.py)
+expect "check-gles3-failures-doc.py: plans the live check" \
+  "^plan  tools   es3-cts-failures.md's family tables agree with the not-pass triage\$" "$out"
 # the document a tools row reads, changed alone, plans what any document plans
 out=$(plan tools/cts/RESULTS.md)
 same "RESULTS.md: the rows of a docs change" "$(rows 'plan|gap' "$docs_plan")" "$(rows 'plan|gap' "$out")"
