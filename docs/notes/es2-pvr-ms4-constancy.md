@@ -5,7 +5,7 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `cdb28c04c`, `d60b9d76`, `f013dbbb`, `116aca6`, `2a75787`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 **Status (2026-10-12): superseded; the root cause was found on main.**
-Re-landed from integration (`cdb28c04c`, ccfarm
+Re-landed from integration (`cdb28c04c`, farm task
 `01a12a25-0edc-7124-8113-2885a46b96a4`) as the host record that ruled the
 program out. The cause is the frame: each of the case's 1,024 draws
 uploaded 768 bytes of PDS blocks, the 768 KiB PDS arena held 1,014 draws,

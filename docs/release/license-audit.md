@@ -74,7 +74,7 @@ sets, which added about 2400 files.
 
 | Group | Files | Treatment |
 |---|---|---|
-| Own source and prose | 14 | SPDX header added (`Apache-2.0`, `Signal Slot, Inc.`): 10 READMEs and docs (`docs/es3/*.md`, `driver/samples/zephyr/*/replay/README.md`, `tools/mali/board-ref/*/README.md`), `tools/docs/check-refs.py`, `tri.c` and `tri_varying.c` (probes of `tools/mali/board-ref/2026-10-18/shaders/`), `.ccfarm/project.toml` |
+| Own source and prose | 14 | SPDX header added (`Apache-2.0`, `Signal Slot, Inc.`): 10 READMEs and docs (`docs/es3/*.md`, `driver/samples/zephyr/*/replay/README.md`, `tools/mali/board-ref/*/README.md`), `tools/docs/check-refs.py`, `tri.c` and `tri_varying.c` (probes of `tools/mali/board-ref/2026-10-18/shaders/`), the farm's project file of that time (no longer in the tree) |
 | Board captures (`tools/mali/board-ref/`): `*.dmesg`, `*.log`, `*.stdout`, `*.stderr`, `*.txt`, `*.pandecode*`, `*.jpg` | 2189 | allowlist by kind, `Apache-2.0` (output of our runs). The directory left the tree on 2026-10-26 (#1606 step 5) and its 16 allowlist rows with it; the six excerpts the tests read moved to `tools/mali/board-dump/` (row `tools/mali/board-dump/*.txt`) |
 | `tools/mali/testdata/` (probe shaders, disassembly, traces compared byte for byte), `panthor/uapi_pins.expected`, `isa-ref/board-2026-10-18.txt` | 217 | allowlist, `Apache-2.0` |
 | `tools/cts/testdata/` (self-test inputs and expected output), `driver/rust/tests/gm-record/`, `tools/shaders/known-uncompilable-v3d.txt` | 64 | allowlist, `Apache-2.0` |

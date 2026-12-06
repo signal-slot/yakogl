@@ -5,7 +5,7 @@
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `af9767d5b`, `01a12497`, `ab43a20c5`, `e40e3835`, `aed962e2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 **Status (2026-10-12): wired into gl_test, not yet run on a board.**
-The instrument was re-landed from integration (`af9767d5b`, ccfarm
+The instrument was re-landed from integration (`af9767d5b`, farm task
 `01a12497-6bbf-7511-9885-19689ca6bd93`). gl_test cases 2 and 10 now call it
 when the gc_gl_test selector asks for its page, and a PERF record page
 carries the result ("How to run it on the board" below). No board has run
@@ -295,7 +295,7 @@ Code the GC7000 build shares with the other GPUs also changed (`git diff
 | `ccc410e`, `b528cd4` | clippy allow-lists | No code. |
 
 Everything else in the range is documentation, tests, CTS scripts (the board
-run's tooling) or ccfarm files. One remark on the tooling: the image builder
+run's tooling) or the farm's files of that time. One remark on the tooling: the image builder
 (`tools/cts/imx8mp-deqp-build.sh`) changed no line in the range
 (`git diff --stat` shows no `tools/cts/*.sh`), so the two board sessions used
 the same build recipe.

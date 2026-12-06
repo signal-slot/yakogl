@@ -7,7 +7,7 @@
 Date: 2026-10-10. Host and cross-build work only; no board run was made.
 
 **Status (2026-10-12): built, not run on a board.** Re-landed on main from
-integration (`2e96561bd`, ccfarm `01a125bb-a6db-72c4-9778-3da9418c9e98`).
+integration (`2e96561bd`, farm task `01a125bb-a6db-72c4-9778-3da9418c9e98`).
 On main the C side was compiled at last: the i.MX8MP `gc_gl_test` image
 (default; with `CONFIG_GC_GL_TEST_MSAA=y` as the sweep image
 `imx8mp-gltest-build.sh` makes, and as case 16 alone),
