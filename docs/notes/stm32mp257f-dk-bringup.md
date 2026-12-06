@@ -4,6 +4,12 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `dc6c9b99`, `a2d1b144`, `979256b1`, `f807c680`, `f807c840`, `a8cfe406`, `af17c0c8aa2a`, `6c5b8a70`, `d1fa271c`, `2a5b1d12`, `eb893db3`, `e0ee66cb`, `9e520020`, `3a1fe755`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The STM32MP257F-DK's board runs in order (return trial, GPU power and
+identity, `gc_fence`, `gc_clear`, `gc_triangle`, `gl_test` case 1): each
+step's expected lines, the board verdicts with their records, and the
+findings (the watchdog catch, GPU 0x8000/0x6205 customer 0x15, the
+supply-fault guide keyed on BL2's reset reason).
+
 Opened 2026-11-12 from the host-side studies, main `fb51ce43` (plan #349,
 roadmap stage 5, issues #7 and #1281; the pre-study's rows P6 and P7,
 `docs/notes/pre-study-stm32mp257f-dk.md:902-903`). **All eight steps have

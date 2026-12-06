@@ -2,6 +2,13 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # STM32MP257F-DK P10: direct boot from the bootloader, and the `tools/board.sh` sign-off
 
+The STM32MP257F-DK's P10: what direct boot from ST's own U-Boot means here
+(the env-armed one-shot as the sign-off row, the counted default as the
+product proof, the FIP never written), the board constraints, what
+`tools/board.sh` needs for a DK row (steps, verdict line, record layout,
+reset by resource), the gap list with the file each gap lives in, the
+board-session order and what is not verified.
+
 Roadmap item P10 (`docs/notes/pre-study-stm32mp257f-dk.md`, the P10 row after
 P9): boot the DK's images straight from its own bootloader and sign the board
 off through the common runner `tools/board.sh`, as the other boards are. This

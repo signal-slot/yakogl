@@ -4,6 +4,10 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The AM62P non-matrix `builtin_functions.precision` lines (SH-PREC): 20
+QualityWarnings (sign, tanh) and why they are not Fail; the sign and tanh
+causes and their fixes.
+
 Plan #400, item `cause-prec`. This is an investigation only. No file under
 `src/`, `tests/` or `tools/` changed, and nothing ran on a board. It was
 read at integration tip `c28470db`, 2026-11-28, against VK-GL-CTS `93bca01`

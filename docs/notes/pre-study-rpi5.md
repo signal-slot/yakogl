@@ -4,6 +4,9 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `af17c0c8aa2a`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+The Pi 5 pre-study (BCM2712, VideoCore VII, V3D 7.1): the host reading of
+Mesa, Linux and the firmware, and the P and U steps stage 5 cites from it.
+
 Date 2026-10-28, main `90b53ca2`. Host reading only: no board, no file under
 `src/`, `driver/` or `tools/` changed, nothing built or run. The Pi 5 has not
 arrived.

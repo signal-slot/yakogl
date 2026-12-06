@@ -2,6 +2,14 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # PowerVR BXS-4-64: what it takes to claim GL_EXT_color_buffer_float (NS-FLOAT-RT, NS-PBO-FLOAT)
 
+PowerVR: what it takes to claim GL_EXT_color_buffer_float (334 AM62P
+NotSupported, NS-FLOAT-RT and NS-PBO-FLOAT): the per-format state of R16F to
+R11F_G11F_B10F (pack mode, PBE source format, output dwords, frame load,
+clear, blend, read-back), where the claim is decided (`FLOAT_RT_FORMATS`),
+the PowerVR design, the `src/gl`, `src/backend.rs`, `src/target_key.rs` and
+Zephyr changes it needs, the host tests and the expected effect per dEQP
+group. Design only, nothing run.
+
 This is item `design-cbfloat` of plan #400. It is a design note: nothing in it
 is implemented, and nothing was run on the board. Line numbers are at
 `df6240d0`; `src/` outside the Mali, V3D and Vivante trees is the same as at

@@ -4,6 +4,9 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `0b11111`, `c999f2f7`, `6a7021ec`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+PowerVR: the TPU samples the ZLS depth buffer as an X8U24 stride image, no
+CPU resolve, with its TPU state words.
+
 What the code relies on when a draw samples a depth texture a kick rendered
 into: the TPU reads the ISP's depth/stencil buffer itself, and the CPU
 resolve of that buffer into the texture's R32F texels (`src/gl/texture.rs`

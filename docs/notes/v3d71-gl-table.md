@@ -2,6 +2,10 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # V3D 7.1 GL table: the P9 figures and how a build selects it
 
+The P9 figures for the 7.1 `src/v3d` back-end table (the 7.1 shader record
+and draw index, the limits, `Clear Render Targets`, TFU `IOC`) and how a
+build selects 7.1.
+
 Design note of ROADMAP stage 5, step P9 (`docs/notes/pre-study-rpi5.md`,
 section 8, the P9 row at line 612): the `src/v3d` back-end table for the
 Raspberry Pi 5 (BCM2712 D0, V3D 7.1.10), done when the first six gl_test

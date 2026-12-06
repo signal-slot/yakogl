@@ -2,6 +2,11 @@
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
 # Wiring per-draw-buffer blend state (DrawBuffersIndexed) into V3D and PowerVR
 
+Wiring the per-draw-buffer blend state (`GL_EXT/OES_draw_buffers_indexed`)
+into the V3D and PowerVR back ends: what `GlesDraw` carries per slot, V3D
+per-RT `BLEND_CFG` and colour masks, the PowerVR key, which plan owns each
+file, the item order and when the extensions may be listed.
+
 Plan #368, item `dbi-wire-doc`. Design only: nothing here was built or run,
 and nothing was measured on a board. It states how the merged state model
 `src/gl/draw_buffers_indexed.rs` (`DrawBufferState`, `DrawBuffersIndexed`)

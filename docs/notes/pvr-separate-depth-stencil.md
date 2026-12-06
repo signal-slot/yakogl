@@ -4,6 +4,10 @@
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `93bca01`, `5ba5cc97`, `0b17df0d`, `a60104c2`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
+Separate depth and stencil attachments in ES 3.0 (NS-DEPTH-STENCIL): the 12
+AM62P NotSupported cases are allowed by the specification; what supporting
+`GL_EXT_separate_depth_stencil` would take.
+
 Status: decision, host-read only. Written 2026-11-28 for plan #400 from the
 tree at `7183f671`. Nothing was built, run or measured for this note; the
 board results it cites are the ones already recorded in the code comments
