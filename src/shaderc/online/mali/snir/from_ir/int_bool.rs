@@ -195,7 +195,7 @@ pub(super) fn int_bool(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> R
         }
         match *op {
             /* a `?:`: an if (cf.rs) */
-            Op::Alu(Bcsel, _) if origin == Some(Origin::Select) => {}
+            Op::Alu(Bcsel, _) if matches!(origin, Some(Origin::Select { .. })) => {}
             Op::Alu(Bcsel, _) => {
                 return Err(shape(
                     "a select (?: is an if in GLSL IR, ast_to_hir.cpp:1985-2010, M4; a matrix or struct == is a \

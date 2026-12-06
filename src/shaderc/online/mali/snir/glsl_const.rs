@@ -263,7 +263,7 @@ fn value(m: &Module<'_>, k: &[K], v: ValueId) -> K {
                     Glsl::Div
                 }
                 /* a `?:`: GLSL's value of it (from_ir/cf.rs builds the if) */
-                (Origin::Plain | Origin::Select, _) => Glsl::Op(a),
+                (Origin::Plain | Origin::Select { .. }, _) => Glsl::Op(a),
                 _ => Glsl::Lost,
             };
             let mut x = [[0f32; 4]; 3];

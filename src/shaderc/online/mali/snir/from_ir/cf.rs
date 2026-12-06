@@ -156,7 +156,7 @@ pub(super) struct Sel {
 pub(super) fn select(m: &Module<'_>, v: ValueId) -> Option<Sel> {
     let Some(&Op::Alu(a, s)) = m.def(v) else { return None };
     match a {
-        AluOp::Bcsel if m.origin_of(v) == Some(Origin::Select) => {
+        AluOp::Bcsel if matches!(m.origin_of(v), Some(Origin::Select { .. })) => {
             Some(Sel { cond: s[0], picks: [Pick::Src(s[1]), Pick::Src(s[2])], name: "conditional_tmp" })
         }
         AluOp::Iand if super::int_bool::statement_logic(m, v) => {
@@ -1335,9 +1335,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             ));
         }
         /* `&&` and `||` are one bool; a `?:` has its operands' type,
-         * recorded in the lanes table (lower.rs) */
+         * recorded in the origin table (lower.rs) */
         let comps = match sel.picks {
-            [Pick::Src(_), Pick::Src(_)] => m.lanes_of(ValueId(v)).ok_or(shape("a ?: of no recorded width"))?,
+            [Pick::Src(_), Pick::Src(_)] => match m.origin_of(ValueId(v)) {
+                Some(Origin::Select { lanes }) => lanes,
+                _ => return Err(shape("a ?: of no recorded width")),
+            },
             _ => 1,
         };
         let comps = comps.clamp(1, 4);
