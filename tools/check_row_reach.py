@@ -5,6 +5,7 @@
 
 usage: tools/check_row_reach.py --own-files    < <listing>
        tools/check_row_reach.py --plan <path>... < <listing>
+       tools/check_row_reach.py --plans <dir> <paths>... < <listing>
 
 <listing> is `YAKOGL_CHECK_PLAN=reach tools/check.sh`: every row (and every
 gap) of the full plan, each with the scopes and test targets that reach it.
@@ -26,6 +27,11 @@ rows are the runner's own and depend on the other rows chosen, not on a
 scope, so they are left out: the tier tables (planned before their first
 chosen reader) and the library's test_rules row (added to a narrowed tests
 run). The summary counts are those of the rows printed.
+
+--plans <dir> <paths>...: the --plan answer for each argument, a change of
+the paths it names (separated by spaces), into <dir>/<n> for the n-th
+argument (from 1). One --scope-of serves them all: the self-test asks for
+many plans, and each start of check.sh costs time.
 """
 import importlib.util
 import os
@@ -135,35 +141,49 @@ def main(argv):
         return 1 if bad else 0
     if argv[:1] == ["--plan"] and len(argv) > 1:
         rows = read_listing(sys.stdin)
-        change = Change(argv[1:], scopes_of(set(argv[1:])), tests_reach)
-        n_ok = n_gap = n_skip = 0
-        for kind, label, s, t in rows:
-            if RUNNER_ROWS.match(label):
-                continue
-            if not change.wanted(s, t):
-                print("skip  %s" % label)
-                n_skip += 1
-            elif kind == "gap":
-                print("gap   %s" % label)
-                n_gap += 1
-            else:
-                print("plan  %s" % label)
-                n_ok += 1
-        scopes = " ".join(change.scopes)
-        print("check.sh: --changed HEAD: %d path(s), scopes: %s%s" % (len(change.paths), scopes,
-                                                                    "" if scopes == "all" else " "))
-        if scopes == "all":
-            for p in change.paths:
-                if "all" in change.path_scopes[p]:
-                    print("      every row: %s" % p)
-                elif "tests" in change.path_scopes[p]:
-                    print("      every row: %s (read outside tests/)" % p)
-        if isinstance(change.targets, list):
-            print("check.sh: tests scope: targets %s" % " ".join(change.targets))
-        print("check.sh: %d ok, 0 failed, %d gap(s) (from tools/check_row_reach.py), %d skipped (--changed HEAD, scopes: %s%s)"
-              % (n_ok, n_gap, n_skip, scopes, "" if scopes == "all" else " "))
+        sys.stdout.write(plan_text(rows, Change(argv[1:], scopes_of(set(argv[1:])), tests_reach)))
+        return 0
+    if argv[:1] == ["--plans"] and len(argv) > 2:
+        rows = read_listing(sys.stdin)
+        sets = [a.split() for a in argv[2:]]
+        scopes = scopes_of({p for paths in sets for p in paths})
+        for n, paths in enumerate(sets, 1):
+            with open(os.path.join(argv[1], str(n)), "w") as f:
+                f.write(plan_text(rows, Change(paths, scopes, tests_reach)))
         return 0
     sys.exit(__doc__)
+
+
+def plan_text(rows, change):
+    """check.sh's plan of the change, as --plan prints it."""
+    out = []
+    n_ok = n_gap = n_skip = 0
+    for kind, label, s, t in rows:
+        if RUNNER_ROWS.match(label):
+            continue
+        if not change.wanted(s, t):
+            out.append("skip  %s" % label)
+            n_skip += 1
+        elif kind == "gap":
+            out.append("gap   %s" % label)
+            n_gap += 1
+        else:
+            out.append("plan  %s" % label)
+            n_ok += 1
+    scopes = " ".join(change.scopes)
+    out.append("check.sh: --changed HEAD: %d path(s), scopes: %s%s" % (len(change.paths), scopes,
+                                                                     "" if scopes == "all" else " "))
+    if scopes == "all":
+        for p in change.paths:
+            if "all" in change.path_scopes[p]:
+                out.append("      every row: %s" % p)
+            elif "tests" in change.path_scopes[p]:
+                out.append("      every row: %s (read outside tests/)" % p)
+    if isinstance(change.targets, list):
+        out.append("check.sh: tests scope: targets %s" % " ".join(change.targets))
+    out.append("check.sh: %d ok, 0 failed, %d gap(s) (from tools/check_row_reach.py), %d skipped (--changed HEAD, scopes: %s%s)"
+               % (n_ok, n_gap, n_skip, scopes, "" if scopes == "all" else " "))
+    return "".join(line + "\n" for line in out)
 
 
 if __name__ == "__main__":
