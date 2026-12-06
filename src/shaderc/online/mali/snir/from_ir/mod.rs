@@ -545,6 +545,10 @@ enum Chain {
     /// The read before `x++` or `x--` of its value: `_post_incdec_tmp =
     /// x` here, and each reader reads the temporary ([`Tx::post_copy`]).
     PostCopy,
+    /// A read of a 16-bit variable by a 32-bit operation in an assignment
+    /// GLSL's dead code removes: its `lowerp` statement alone is made
+    /// ([`Tx::dead_lowerp`]).
+    DeadLowerp,
 }
 
 /// [`Tx::holder`] of a value that is no matrix product's root.
