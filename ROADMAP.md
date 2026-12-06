@@ -111,8 +111,8 @@ out of the tree (`da11eb6b`). The state of each checklist line is in
 `docs/release/checklist.md`. Still open:
 
 - The licence audit is clean with 0 findings (checklist line 7), and
-  `undecided` is now a `--fail-on` class of check 25 of
-  `tools/cts/cts-selftest.sh`; the rehearsal's audit on the snapshot of
+  `undecided` is now a `--fail-on` class of the `tools   licence audit`
+  row of `tools/check.sh`; the rehearsal's audit on the snapshot of
   `da11eb6b` exits 0 with it: 15250 files, 5867 with an SPDX line, 7830
   allowlisted, 0 in every fail-on class, findings 0
   (`docs/release/snapshot.md`, 2026-11-23).
