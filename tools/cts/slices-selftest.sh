@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 # tools/cts/slices.py on slices made here: check (a good slice and the
 # malformed ones), cases (a dEQP console, a gl_test console, the Mali
-# runner's results.tsv), state (newest commit wins, replaces= orders slices of
+# runner's results.tsv, the i.MX8MP count table), state (newest commit wins, replaces= orders slices of
 # one commit, a variant stays apart) and families (first rule wins, the
 # message regex, unclassified, --mustpass). Host only, a second or two.
 set -u
@@ -85,6 +85,16 @@ printf 'case\tstatus\tdetail\ndEQP-GLES2.a\tPass\tPass\ndEQP-GLES2.b\tLost\tchun
 python3 -I "$tool" cases "$m" >/dev/null
 if diff <(tail -n +5 "$m/cases.tsv") <(printf 'dEQP-GLES2.a\tPass\t-\t\ndEQP-GLES2.b\tNoResult\t-\tchunk-crash\n') >/dev/null; then
   ok "cases from the Mali runner's results.tsv (Lost is NoResult)"; else bad "cases from results.tsv: $(cat "$m/cases.tsv")"; fi
+
+x="$t/cases/x"; mkdir -p "$x"
+printf '# index\tfilter\tbegun\tpassed\tfailed\tnotsup\tother\tnoresult\tfailing names (%s)\n' "';'-separated" > "$x/results.tsv"
+printf '1\tdEQP-GLES2.functional.color_clear.*\t19\t17\t2\t0\t0\t0\tdEQP-GLES2.functional.color_clear.complex_rgba;dEQP-GLES2.functional.color_clear.complex_rgb\n' >> "$x/results.tsv"
+printf 'deqp: QualityWarning dEQP-GLES2.functional.color_clear.complex_rgb\n' > "$x/e01.console.txt"
+out=$(python3 -I "$tool" cases "$x")
+if diff <(tail -n +5 "$x/cases.tsv") <(printf 'dEQP-GLES2.functional.color_clear.complex_rgb\tQualityWarning\t-\t\ndEQP-GLES2.functional.color_clear.complex_rgba\tFail\t-\t\n') >/dev/null &&
+   case "$out" in *"needs listed=notpass"*) true;; *) false;; esac; then
+  ok "cases from the i.MX8MP count table: named Fail, a console's status first, listed=notpass"
+else bad "cases from the count table: $out $(cat "$x/cases.tsv")"; fi
 
 # --- state -----------------------------------------------------------------
 # B is newer than A: its b wins; c stays from A. A rerun of A's commit named

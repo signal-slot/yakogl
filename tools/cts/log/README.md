@@ -107,8 +107,9 @@ case, sorted by case name, each case once, four tab-separated columns:
 A case that no row of the slice selected is absent. `slices.py cases <dir>`
 writes the file from the run files a session commits: the Mali runner's
 `results.tsv`, dEQP consoles, gl_test consoles, `panthor-gltest --sweep`
-verdict files, the Mali glmark2 runner's `run/scenes.tsv` and a Zephyr
-glmark2 console. A session writes it before the commit, then runs `check`.
+verdict files, the Mali glmark2 runner's `run/scenes.tsv`, a Zephyr
+glmark2 console, and the i.MX8MP tree's count table (`results.tsv`: counts
+per entry and the failing names only, so the slice is `listed=notpass`). A session writes it before the commit, then runs `check`.
 
 ### Reading the results
 
