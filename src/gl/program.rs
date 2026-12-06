@@ -2126,6 +2126,9 @@ pub unsafe extern "C" fn glLinkProgram(program: GLuint) {
      * in its own line. */
     // SAFETY: single-threaded by contract; the link holds no reference.
     let log = log_text(&STATE.get().log[c.group as usize][obj_index(program)]);
+    if linked.is_err() {
+        refusal::announce_form();
+    }
     match linked {
         Ok(()) => {}
         Err(LinkFailure::Refused(errno)) => refusal::log_refusal(Refused::Link { program }, errno, log),
@@ -6753,7 +6756,7 @@ mod tests {
                 SRC.len(),
                 FAKE_COMPILE_REFUSAL.replace('\n', "\\n")
             );
-            assert_eq!(gl.logs(), std::vec![want.clone()]);
+            assert_eq!(gl.logs(), std::vec![refusal::FORM_LINE.to_string(), want.clone()], "the form line first");
             // SAFETY: plain GL call.
             unsafe { glCompileShader(s) };
             assert_eq!(gl.logs(), std::vec![want], "the remembered failure is told the same way");
@@ -6785,16 +6788,19 @@ mod tests {
             for (rc, want) in [
                 (
                     -util::ENOTSUP,
-                    std::format!("yakogl-refusal: link errno=-{} program={p}: {FAKE_LINK_REFUSAL}", util::ENOTSUP),
+                    std::vec![
+                        refusal::FORM_LINE.to_string(),
+                        std::format!("yakogl-refusal: link errno=-{} program={p}: {FAKE_LINK_REFUSAL}", util::ENOTSUP),
+                    ],
                 ),
-                (-util::EINVAL, std::format!("glLinkProgram({p}): {FAKE_LINK_ERROR}")),
+                (-util::EINVAL, std::vec![std::format!("glLinkProgram({p}): {FAKE_LINK_ERROR}")]),
             ] {
                 FAKE_LINK_RC.store(rc, Ordering::Relaxed);
                 let _ = gl.logs();
                 // SAFETY: plain GL call.
                 unsafe { glLinkProgram(p) };
                 assert_eq!(get_iv(p, GL_LINK_STATUS), 0);
-                assert_eq!(gl.logs(), std::vec![want]);
+                assert_eq!(gl.logs(), want);
             }
             FAKE_LINK_RC.store(0, Ordering::Relaxed);
             let _ = gl.logs();
@@ -6820,11 +6826,16 @@ mod tests {
         let (unpaired, _, _) = attached(&gl, "passthrough.vert", "texture.frag");
         let (good, _, _) = attached(&gl, "passthrough.vert", "uniform_color.frag");
         let _ = gl.logs();
-        for p in [empty, unpaired] {
+        for (i, p) in [empty, unpaired].into_iter().enumerate() {
             // SAFETY: plain GL call.
             unsafe { glLinkProgram(p) };
             assert_eq!(get_iv(p, GL_LINK_STATUS), 0);
-            let lines = gl.logs();
+            let mut lines = gl.logs();
+            /* the run's first link line comes after the refusal form line */
+            if i == 0 {
+                assert_eq!(lines.first().map(String::as_str), Some(refusal::FORM_LINE), "{lines:?}");
+                lines.remove(0);
+            }
             let [line] = lines.as_slice() else {
                 panic!("one line for program {p}: {lines:?}");
             };

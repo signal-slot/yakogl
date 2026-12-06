@@ -235,6 +235,7 @@ LINKREF="online shaderc: a Mali link whose stages place a varying at different o
 {
 	boot
 	echo "deqp: case filter '$P.a.*'"
+	echo "yakogl-refusal: form=1"
 	echo "yakogl-refusal: compile errno=-134 shader=3 stage=fragment bytes=120: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a widget operand is not lowered yet)"
 	echo "deqp: Fail $P.a.one"
 	echo "glCompileShader(4): 0:1: 'refused' : syntax error [fragment stage, 9 bytes]"
@@ -256,6 +257,32 @@ has "the refusal form: first_refused= is the row's first refusal" "$N/chunks.tsv
 python3 -I "$T" --tally --per-case "$N" > "$t/tallyn" 2>&1 || bad "the refusal form: the tally runs"
 has "the refusal form: the tally names the link refusal as the Fail's cause" "$t/tallyn" \
 	"refused, link: a Mali link whose stages place a varying at different offsets"
+# an image with the form whose row refused nothing: its compile error, whose
+# text holds the word, is still no refusal (the form line says which rule)
+M=$t/log/2026-11-25-imx95-gles2-S2-00000000
+cp -R "$t/pristine" "$M"
+{
+	boot
+	echo "deqp: case filter '$P.a.*'"
+	echo "yakogl-refusal: form=1"
+	echo "glCompileShader(4): 0:1: 'refused' : syntax error [fragment stage, 9 bytes]"
+	echo "deqp: Pass $P.a.one"
+	echo "deqp: Pass $P.a.two"
+	echo "deqp: Pass $P.a.three"
+	echo "deqp: done: 3 passed, 0 failed, 0 not supported, 0 warnings, complete=1"
+	echo "deqp: summary: 3 cases begun, 3 with a result, 0 without"
+	echo "verdin_imx95: board: run over: PSCI SYSTEM_RESET at 5123 ms"
+} > "$M/console/VS9R01.log"
+run --commit $Z "$M" > /dev/null 2> "$t/err" || { bad "the form, nothing refused: converts"; cat "$t/err"; }
+hasnt "the form, nothing refused: a compile error that says 'refused' is no refusal" "$M/refusals.tsv" "$P.a."
+has "the form, nothing refused: first_refused=-" "$M/chunks.tsv" "5123 ms first_refused=-"
+# a form this slicer does not know: exit 1, nothing written
+U=$t/xu/2026-11-25-imx95-gles2-S2-00000000
+mkdir -p "$t/xu" && cp -R "$t/pristine" "$U"
+sed 's/yakogl-refusal: form=1/yakogl-refusal: form=2/' "$M/console/VS9R01.log" > "$U/console/VS9R01.log"
+run --commit $Z "$U" > /dev/null 2> "$t/err"
+rc=$?
+if [ "$rc" -eq 1 ] && [ ! -e "$U/results.tsv" ]; then ok "an unknown refusal form: exit 1, nothing written"; else bad "an unknown refusal form: exit $rc"; cat "$t/err"; fi
 # the same link refusal in the form before: not seen (what the committed
 # slices of 2026-12-06 kept by hand in link-refusals.txt)
 O=$t/log/2026-11-25-imx95-gles2-S4-00000000

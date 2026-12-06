@@ -241,6 +241,7 @@ fn log_missing_source(st: &mut ShaderState, ctx: usize, shader: GLuint, src: &[u
             return;
         };
         sha.copy_from_slice(s);
+        refusal::announce_form();
         glog!(
             "glCompileShader({}): {} [{} stage, {} bytes]",
             shader,
@@ -365,6 +366,7 @@ pub unsafe extern "C" fn glCompileShader(shader: GLuint) {
 /// compile error's own `glCompileShader(<name>): <log> [<stage> stage, <n>
 /// bytes]`.
 fn log_compile_failure(shader: GLuint, stage: u32, bytes: usize, rc: i32, text: &[u8]) {
+    refusal::announce_form();
     if refusal::is_refusal(rc) {
         refusal::log_refusal(Refused::Compile { shader, stage, bytes }, rc, text);
     } else if osal::ops().and_then(|o| o.log).is_some() {
@@ -1670,7 +1672,11 @@ mod tests {
         let logs = gl.logs();
         assert_eq!(
             logs,
-            std::vec![format!("glCompileShader({s}): 0:3: '}}' : expected ';' [fragment stage, {} bytes]", src.len())]
+            std::vec![
+                refusal::FORM_LINE.to_string(),
+                format!("glCompileShader({s}): 0:3: '}}' : expected ';' [fragment stage, {} bytes]", src.len())
+            ],
+            "the first compile line of a run comes after the form line"
         );
         /* the same text again logs again: nothing is remembered as "seen" */
         online_compile(s);
@@ -1742,7 +1748,8 @@ mod tests {
             glCompileShader(s);
             assert_eq!(gl.error(), GL_NO_ERROR);
             assert_eq!(get_iv(s, GL_COMPILE_STATUS), 1, "the application goes on to its other stage");
-            let logs = gl.logs();
+            let mut logs = gl.logs();
+            assert_eq!(logs.remove(0), refusal::FORM_LINE, "the first compile line of a run comes after the form line");
             assert_eq!(logs.len(), 7, "{logs:?}");
             assert!(logs[0].starts_with(&format!("glCompileShader({s}): offline shaderc: fragment shader not in")));
             let sha = sha16_of(&logs[0]);
