@@ -793,12 +793,12 @@ as it prints them), each through `gate_st_tree.sh hwdb|golden|table`:
 
 and the scripts' own checks without a tree:
 
-- `tools   tools/vivante/gate_st_selftest.sh (no Mesa tree)`: `gate_st.sh`.
+- `tools   tools/vivante/gate_st_selftest.sh` (no Mesa tree): `gate_st.sh`.
 - `tools   tools/vivante/gate_st_table_selftest.sh`: `gate_st_table.sh`.
 - `tools   tools/vivante/gate_st_tree_selftest.sh`: `gate_st_tree.sh` and the
   three rows above, with stand-in tools.
 
-The three tree rows are the gate's rows for self-tests no row names
+All six are the gate's rows for self-tests no row names
 (`tools/check_selftests.py`): they scope as Vivante by their path, so a pull
 request pays for them only when its diff reaches that scope, and adding them
 did not change `tools/check.sh` (a change there plans every row of the gate,

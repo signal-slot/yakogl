@@ -338,7 +338,7 @@ out=$(plan tools/vivante/gate_st.sh)
 checks=$((checks + 1))
 ! printf '%s\n' "$out" | grep -qE 'gate_st\.sh (hwdb|golden)' ||
   { echo "FAIL gate_st: a row runs a check that needs MESA_ETNA_TREE"; fails=$((fails + 1)); }
-expect "gate_st: the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh \(no Mesa tree\)$' "$out"
+expect "gate_st: the self-test row" '^plan  tools   tools/vivante/gate_st_selftest.sh$' "$out"
 expect "gate_st: the Vivante scope only" '^check.sh: .*\(--changed HEAD, scopes: vivante \)' "$out"
 out=$(plan tools/probes/rpi_5/rpi5_hello/src/main.c)
 expect "rpi_5 probe: the probe images row" '^plan  zephyr  rpi_5 probe images' "$out"
