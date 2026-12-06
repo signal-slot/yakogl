@@ -463,16 +463,9 @@ slices of section 4:
   <why>`), else the detail with numbers and case names stripped. In an older
   slice without the file the tally can only take the refusal of the chunk's
   exit line (`refused:<name>`) for all non-Pass cases of the chunk.
-  `--markdown` prints the table that goes into
-  `docs/es2-cts-failures.md` between `<!-- mali-deqp-tally begin -->` and
-  `<!-- mali-deqp-tally end -->`.
-- `--check-doc DOC SLICE...` exits 0 only when that block equals the
-  `--markdown` output. `--check-doc DOC --log LOGDIR` takes the slices from
-  the block's own `Slices:` line, as directories of `LOGDIR`; a block
-  without that line fails (`RULE doc-slices`). The gate runs this form on
-  the real document: the `tools/check.sh` row `es2-cts-failures.md's Mali
-  block equals the tally of its slices`, reached by a change to the
-  document, the slices or the tally.
+  `--markdown` prints the same as a Markdown table, for a reader (an issue
+  comment, a review). No document keeps a copy of it: the result is the
+  slices (#25294).
 
 Commands and expected output, run on a host with no board, on the synthetic
 slices of `tools/cts/testdata/mali-deqp/good/` (two slices, eight cases, a toy
@@ -501,9 +494,6 @@ cause Lost                1  chunk-crash
 cause NotSupported        1  not supported
 ```
 
-`--check-doc` prints nothing and exits 0 on `doc-current.md` of that
-directory; on `doc-stale.md` it prints `RULE doc-stale: <doc>: the
-mali-deqp-tally block differs from --markdown of the slices` and exits 1.
 Every failed rule prints `RULE <name>: ...`: `--check-cover` with the real
 mustpass list over these slices prints `RULE cover-unknown: <slice>
 results.tsv:<n>: <case> is not in the mustpass list` and `RULE cover-missing:
@@ -516,13 +506,12 @@ After the four sessions, from the repository root and without `--no-git`
 ```sh
 python3 -I tools/cts/mali-deqp-tally.py --check-cover tools/cts/gles2-mustpass.txt S1 S2 S3 S4
 python3 -I tools/cts/mali-deqp-tally.py --tally S1 S2 S3 S4
-python3 -I tools/cts/mali-deqp-tally.py --tally --markdown S1 S2 S3 S4   # the block for the doc
-python3 -I tools/cts/mali-deqp-tally.py --check-doc docs/es2-cts-failures.md S1 S2 S3 S4
+python3 -I tools/cts/slices.py state --board t6 --set gles2   # the same totals, from slice.txt and cases.tsv
 ```
 
-The first must print nothing. A new whole tree replaces the block of
-`docs/es2-cts-failures.md` section M with the third command's output, and
-the text around it; the last command, or the gate row, then exits 0.
+The first must print nothing. The slices are the result: the session adds
+their directories (with `slice.txt` and `cases.tsv`,
+`tools/cts/log/README.md`) and copies no count into a document.
 
 `tools/cts/mali-deqp-tally-selftest.sh` runs `--self-test` on the synthetic
 slices of `tools/cts/testdata/mali-deqp/` and pins its count of passed checks;
