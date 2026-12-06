@@ -288,6 +288,7 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
         if !d.name.is_empty() {
             continue;
         }
+        later_lanes(m, chain, l);
         let (mut first, mut consts, mut others) = (None, 0, 0);
         for (i, op) in m.instrs.iter().enumerate() {
             match *op {
@@ -304,7 +305,8 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
             }
         }
         let Some(first) = first else { continue };
-        if consts == 0 || others == 0 || chain[first] != Chain::No {
+        let later = matches!(chain[first], Chain::CtorLater { .. });
+        if consts == 0 || others == 0 || (chain[first] != Chain::No && !later) {
             continue;
         }
         for (i, op) in m.instrs.iter().enumerate() {
@@ -318,7 +320,55 @@ pub(super) fn ctors(m: &Module<'_>, chain: &mut [Chain]) {
                 _ => {}
             }
         }
-        chain[first] = Chain::CtorFirst(l as u32);
+        chain[first] = match chain[first] {
+            Chain::CtorLater { last, .. } => Chain::CtorLater { last, first: true },
+            _ => Chain::CtorFirst(l as u32),
+        };
+    }
+}
+
+/// The lane stores of the constructor temporary `l` that GLSL makes after
+/// the statements of the constructor's later arguments: ast_function hirs
+/// every argument first (a constructor among them assigns its own
+/// temporary, a `?:` its `conditional_tmp`) and assigns the lanes after
+/// (ast_function.cpp:1534-1626); the front end stores each lane once its
+/// argument is made. When another variable's store stands between the
+/// temporary's first and last lane that is no constant, each such lane
+/// before the last is [`Chain::CtorLater`]. Out of line: [`ctors`] marks `CtorFirst` after
+/// it, which this keeps.
+fn later_lanes(m: &Module<'_>, chain: &mut [Chain], l: usize) {
+    let mut last = None;
+    for (i, op) in m.instrs.iter().enumerate() {
+        match *op {
+            Op::LoadLocal { local, .. } if local.0 as usize == l => break,
+            Op::StoreLocal { local, src, index: None, .. }
+                if local.0 as usize == l && !super::int_bool::is_konst(m, src.val) =>
+            {
+                last = Some(i)
+            }
+            _ => {}
+        }
+    }
+    let Some(last) = last else { return };
+    let lane = |i: usize| {
+        matches!(m.instrs[i], Op::StoreLocal { local, src, index: None, .. }
+            if local.0 as usize == l && !super::int_bool::is_konst(m, src.val))
+    };
+    let Some(first) = (0..last).find(|&i| lane(i)) else { return };
+    let other = m.instrs[first + 1..last].iter().any(|op| match *op {
+        Op::StoreLocal { local: x, .. } => x.0 as usize != l,
+        Op::StoreOutput { .. } => true,
+        _ => false,
+    });
+    if !other {
+        return;
+    }
+    /* every lane in order at the last one (GLSL assigns them in order
+     * after all the arguments) */
+    for i in first..last {
+        if lane(i) && chain[i] == Chain::No {
+            chain[i] = Chain::CtorLater { last: last as u32, first: false };
+        }
     }
 }
 
@@ -435,7 +485,13 @@ pub(super) fn defer_rhs(
             k += 1;
         }
         let ahead = prev.is_some_and(|prev| tree[..n].iter().chain(&reads[..nr]).any(|v| at(v.0) < prev));
-        if ahead || roots > 0 {
+        /* a constructor's lane made with its last store ([`ctors`]): its
+         * right-hand side goes with it, past the statements in between */
+        let (later, upto) = match chain[id.0 as usize] {
+            Chain::CtorLater { last, .. } => (true, at(last)),
+            _ => (false, p),
+        };
+        if ahead || later || roots > 0 {
             /* a local the moved tree reads (a grafted right-hand side's
              * included) that a store between the read and this store
              * writes: GLSL reads it after that store, where the IR has
@@ -443,7 +499,7 @@ pub(super) fn defer_rhs(
              * across it (`float x = t.x; vec4(x, (t = u).y, ..)`) */
             let stored_between = |v: ValueId| {
                 let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return false };
-                let between = nodes.get(at(v.0).saturating_add(1)..p).unwrap_or(&[]);
+                let between = nodes.get(at(v.0).saturating_add(1)..upto).unwrap_or(&[]);
                 between.iter().any(|node| match *node {
                     Step::Instr(x) => {
                         matches!(m.instr(IrInstr(x)), Some(&Op::StoreLocal { local: l, .. }) if l == local)
