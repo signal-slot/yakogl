@@ -8238,7 +8238,80 @@ fn rotated_loop(f: &Fs<'_>, m: &Module<'_>, body: ir::Range, locals: &[[Val; 4];
     };
     let entries = crate::shaderc::online::loop_count::constant_loop_entries(m, body, &init)?;
     /* the passes are the entries but the last, whose test fails */
-    (entries as usize - 1 > MAX_UNROLL_ITERATIONS).then_some(k)
+    if entries as usize - 1 <= MAX_UNROLL_ITERATIONS {
+        return None;
+    }
+    /* Mesa peels the first test only where [`peels_initial_break`] says
+     * so; a loop it leaves with its test at the top, or one whose steps
+     * before the test store a local, is not this route's */
+    (peels_initial_break(m, &nodes[..k], &nodes[k + 1..]) == Some(true)).then_some(k)
+}
+
+/// Whether Mesa's `opt_loop_peel_initial_break` (nir_opt_loop.c:413-490)
+/// makes a do-while of a counted loop past [`MAX_UNROLL_ITERATIONS`], whose
+/// first test folds: `pre` the loop's instructions before its head test,
+/// `post` its nodes after it. `should_peel_initial_break` (:353-379) peels
+/// when a header phi's value from the latch is a constant, or when the
+/// block after the test holds work (`nir_block_contains_work`, nir.c:
+/// 4013-4027: an instruction other than a `vec` or a `mov`, or more
+/// control flow after that block). Here a local's load or store is a
+/// `vec` or a `mov` (`nir_lower_vars_to_ssa`) and a constant only feeds
+/// them; any other instruction is work.
+///
+/// Some(true): Mesa peels, and the walks' rotation is its do-while: the
+/// body after the test first, then `pre` and the test on the stepped
+/// counter (`for (i = 0; i < 101; i++)`, `pre` only the compare).
+/// Some(false): Mesa keeps the test at the top of the loop
+/// (`while (i++ < 101) res = res.yzwx;`: the body moves lanes only, so
+/// `ICMP_OR.s32.ge.m1 r1, r2, u5.w1, 0x0` before the body and the exit
+/// takes the header's values). None: Mesa peels, but `pre` stores a local;
+/// it runs `pre` once before the loop (`do_work_1`), which the rotation
+/// does not (it drops `pre`'s first pass, the body would run once more):
+/// no reference.
+pub(super) fn peels_initial_break(m: &Module<'_>, pre: &[Node], post: &[Node]) -> Option<bool> {
+    let op = |n: &Node| match *n {
+        Node::Instr(id) => m.instr(id),
+        _ => None,
+    };
+    let is_const =
+        |v: ir::ValueId| matches!(m.def(v), Some(ir::Op::ConstF32(_) | ir::Op::ConstI32(_) | ir::Op::ConstBool(_)));
+    let mut const_latch = false;
+    let mut work = false;
+    for n in pre.iter().chain(post) {
+        if let Some(&ir::Op::StoreLocal { src, .. }) = op(n) {
+            const_latch |= is_const(src.val);
+        }
+    }
+    for n in post {
+        work |= !matches!(
+            op(n),
+            Some(
+                ir::Op::LoadLocal { index: None, .. }
+                    | ir::Op::StoreLocal { index: None, .. }
+                    | ir::Op::ConstF32(_)
+                    | ir::Op::ConstI32(_)
+                    | ir::Op::ConstBool(_)
+            )
+        );
+    }
+    if !const_latch && !work {
+        return Some(false);
+    }
+    /* `pre` computes the test and nothing else: dropping its first pass
+     * changes no value */
+    let pure = pre.iter().all(|n| {
+        matches!(
+            op(n),
+            Some(
+                ir::Op::Alu(..)
+                    | ir::Op::LoadLocal { .. }
+                    | ir::Op::ConstF32(_)
+                    | ir::Op::ConstI32(_)
+                    | ir::Op::ConstBool(_)
+            )
+        )
+    });
+    pure.then_some(true)
 }
 
 /// IR value `v` folds to a constant from the constants and the locals'

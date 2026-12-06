@@ -97,6 +97,10 @@ const REFUSALS: &[(&str, &str)] = &[
     ("fs_ret_dyn", LOOP_FORM),
     ("fs_ret_dynamic_loop_never", LOOP_FORM),
     ("fs_struct_local", LOOP_MEDIUMP),
+    /* `while (i++ < 101)`: Mesa keeps the counted loop with its test at the
+     * top (nir_fs.rs `peels_initial_break`), which the fragment walk has no
+     * route for; its rotation dropped the first pass's `i++` (issue #25309) */
+    ("fs_wh_con_101_iterations", LOOP_FORM),
     ("fs_wh_dyn_basic_highp_float", MIXED),
     ("fs_wh_dyn_nested", LOOP_MEDIUMP),
     ("fs_wh_uni_nested", LOOP_MEDIUMP),
@@ -137,9 +141,11 @@ const REFUSALS: &[(&str, &str)] = &[
 /// the pre-RA scheduler schedules a capped block as Mesa's without the cap
 /// (sched.rs `schedule_capped`, spike-loops-rest3): the counter Mesa carries
 /// as `i + 1` leaves our step before the test and a phi copy, which the cap's
-/// pressure used to hide. `fs_wh_con_101_iterations` compiles since the
-/// counted loop past 32 passes is kept (nir_fs.rs `rotated_loop`), in the
-/// same `while (i++ < 101)` form. `fs_do_uni_select_iteration_count`
+/// pressure used to hide. `fs_wh_con_101_iterations` compiled as the counted
+/// loop past 32 passes rotated into a do-while (nir_fs.rs `rotated_loop`),
+/// which dropped the first pass's `i++`: Mesa does not peel that loop
+/// (nir_fs.rs `peels_initial_break`), and it is in [`REFUSALS`] since issue
+/// #25309. `fs_do_uni_select_iteration_count`
 /// compiles since the `ub_true ? ui_three : 0` bound is a `CSEL.u32` on the
 /// bool's word (as loops' `fs_select`); it is `false`: our counter's step
 /// stands before the bound's `MOV`/`CSEL`, Mesa's after.
@@ -158,8 +164,9 @@ const REFUSALS: &[(&str, &str)] = &[
 /// 101-pass constant loops compile since a counted vertex loop past the
 /// unroll limit is kept: `vs_do_con_101_iterations` is Mesa's words with the
 /// cap's; `vs_wh_con_101_iterations` (`while (i++ < 101)`) is `false`, its
-/// `i + 1` before the compare of the old `i` (Mesa's after), as the fragment
-/// twin `fs_wh_con_101_iterations`. The three vertex `function_call_inout`
+/// `i + 1` before the compare of the old `i` (Mesa's after), as
+/// `vs_wh_uni_unconditional_continue`'s
+/// ([`vs_wh_con_101_iterations_is_its_uniform_twin`]). The three vertex `function_call_inout`
 /// loops (LP6) compile since plan #402 `lower-vsloop3`: the inlined `inout`
 /// parameter gives the carried pair back unchanged (nir.rs `vs_kept_end`)
 /// and `while (i++ < n)`'s counter is split as Mesa's
@@ -184,7 +191,6 @@ const COMPILED: &[(&str, bool)] = &[
     ("fs_for_uni_function_call_inout", true),
     ("fs_for_uni_single_iteration", true),
     ("fs_idx_mat4_sd", false),
-    ("fs_wh_con_101_iterations", false),
     ("fs_wh_dyn_101_iterations", false),
     ("fs_wh_dyn_conditional_body", false),
     ("fs_wh_dyn_conditional_break", false),
@@ -318,6 +324,59 @@ fn compiled_pinned() {
             panic!("{name}: refused again: {e}");
         }
     }
+}
+
+/// Every word list of an expect.json, in order (the regions' `words`).
+fn reference_words(json: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = json;
+    while let Some(at) = rest.find("\"words\": [") {
+        rest = &rest[at + "\"words\": [".len()..];
+        let end = rest.find(']').unwrap_or(rest.len());
+        out.push(&rest[..end]);
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// `vs_wh_con_101_iterations` (`while (i++ < 101) res = res.yzwx;`, the
+/// vertex shader of `loops.while_constant_iterations.101_iterations_vertex`;
+/// issue #25309) is the program of `vs_wh_uni_unconditional_continue`
+/// (`while (i++ < ui_three) { res = res.yzwx; continue; }`) with the bound
+/// 101 in place of the uniform: Mesa compiles both to the same words, the
+/// bound one pushed word either way (`ICMP_OR.s32.ge.m1 r1, r2, u5.w1, 0x0`
+/// before the body). Mesa does not peel the counted loop's first test,
+/// since the body only moves lanes (`should_peel_initial_break`,
+/// nir_opt_loop.c:353-379; nir_fs.rs `peels_initial_break`), so the test
+/// stays at the top and the exit takes the header's values. Ours must be
+/// the same words for both too, but for the loop cap's start (the counted
+/// loop's 102 head entries, `#0x66`, in place of `LOOP_CAP`'s `#0x1000`).
+/// The walk used to rotate the loop as if peeled, dropping the first
+/// pass's `i++`: the body ran 102 times and `v_color` was `res.yzw` of the
+/// right value (the board's Fail at f00ec7b5).
+#[test]
+fn vs_wh_con_101_iterations_is_its_uniform_twin() {
+    let con = mali_ref::Reference::load("deqp_loops2_vs_wh_con_101_iterations");
+    let uni = mali_ref::Reference::load("deqp_loops2_vs_wh_uni_unconditional_continue");
+    assert_eq!(reference_words(&con.json), reference_words(&uni.json), "Mesa's words of the two");
+    assert_eq!(con.fs, uni.fs);
+    let c = mali_ref::compile_pair(&con.vs, &con.fs).expect("vs_wh_con_101_iterations compiles");
+    let u = mali_ref::compile_pair(&uni.vs, &uni.fs).expect("vs_wh_uni_unconditional_continue compiles");
+    assert_eq!(c.fs.code, u.fs.code);
+    assert_eq!(
+        c.vs.code.len(),
+        u.vs.code.len(),
+        "{}",
+        mali_ref::word_diff("vs", &c.vs.code, &u.vs.code).unwrap_or_default()
+    );
+    let apart: Vec<(u64, u64)> =
+        c.vs.code.iter().zip(&u.vs.code).filter(|(x, y)| x != y).map(|(&x, &y)| (x, y)).collect();
+    assert_eq!(
+        apart,
+        [(0x5110_c300_0000_66c0, 0x5110_c300_0010_00c0)],
+        "only the cap's start differs (IADD_IMM.i32.reconverge r3, 0x0, #0x66 against #0x1000):\n{}",
+        mali_ref::word_diff("vs", &c.vs.code, &u.vs.code).unwrap_or_default()
+    );
 }
 
 /// The fragment walk's control-flow refusal (`MaliError::ControlFlow`).

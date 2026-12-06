@@ -9671,13 +9671,29 @@ fn walk<'s>(
                          * (deqp_shapes loops_vs_for_constant, `for (i = 0;
                          * i < 101; i++)`: Mesa's words those of
                          * deqp_loops2_vs_do_con_101_iterations). Taken for
-                         * a body of instructions alone */
+                         * a body of instructions alone, where Mesa peels
+                         * the first test ([`super::nir_fs::peels_initial_break`]):
+                         * a body that only moves lanes keeps its test at
+                         * the top (`while (i++ < 101) res = res.yzwx;`,
+                         * the exit taking the header's values), and one
+                         * whose steps before the test store a local (that
+                         * `i++`) and is peeled has no reference: the
+                         * rotation drops those steps' first pass */
                         let end = end as usize;
+                        let nodes = m.nodes_of(body);
+                        let at = nodes.iter().position(|n| matches!(n, IrNode::If { .. }));
                         let h = (k..end).find(|&j| matches!(steps[j], Step::Head(_)));
-                        if let Some(h) =
-                            h.filter(|&h| (k..end).all(|j| j == h || matches!(steps[j], Step::Instr(_))) && h + 1 < end)
-                        {
-                            steps[k..end].rotate_left(h - k + 1);
+                        if let (Some(h), Some(at)) = (
+                            h.filter(|&h| {
+                                (k..end).all(|j| j == h || matches!(steps[j], Step::Instr(_))) && h + 1 < end
+                            }),
+                            at,
+                        ) {
+                            match super::nir_fs::peels_initial_break(m, &nodes[..at], &nodes[at + 1..]) {
+                                Some(true) => steps[k..end].rotate_left(h - k + 1),
+                                Some(false) => {}
+                                None => return Err(MaliError::LoopVertex),
+                            }
                         }
                     }
                 }
