@@ -111,18 +111,17 @@
 //! (`v * u.zzzz`) is one `mov`. A read the table does not name is refused
 //! ([`Tx::src`], [`Tx::rhs`]).
 //!
-//! Not modelled: the order of the variables' declarations (Mesa declares
-//! the source's locals first, last to first, ast_to_hir.cpp:6090-6096).
-//! It shows only in the `decl_var` lines, which the comparison with Mesa
-//! drops (the note's section 7.2), and no pass of section 5 reads it.
+//! The uniforms are declared first, every one in the order of the source,
+//! read or not, as glsl_to_nir declares them (`visit_exec_list`,
+//! glsl_to_nir.cpp:186, `nir_visitor::visit(ir_variable *)`, :442): the
+//! link places the uniforms in the order of their variables
+//! ([`Tx::declare_uniforms`], uniforms.rs).
 //!
-//! Known defect (#11251, item J1 of the plan): for the uniforms the last
-//! claim is wrong. The order of the uniforms matters: the link places
-//! them in the order of their variables. glsl_to_nir declares them in
-//! GLSL IR's order, which is the source's (`visit_exec_list`,
-//! glsl_to_nir.cpp:185, `nir_visitor::visit(ir_variable *)`, :441); the
-//! translation declares a uniform at its first read ([`Tx::uniform_var`]).
-//! Not fixed here.
+//! Not modelled: the order of the other variables' declarations (Mesa
+//! declares the source's locals first, last to first, ast_to_hir.cpp
+//! :6090-6096). It shows only in the `decl_var` lines, which the
+//! comparison with Mesa drops (the note's section 7.2), and no pass of
+//! section 5 reads it.
 //!
 //! The files of the translation:
 //!
@@ -137,6 +136,8 @@
 //!   first, and a constructor's constant lanes ([`Tx::ctor_constants`]).
 //! - vars.rs: the variables: inputs, outputs, uniforms, locals,
 //!   `const_temp`s and their initializers, deref indices.
+//! - uniforms.rs: the uniforms declared in the order of the source
+//!   ([`Tx::declare_uniforms`]).
 //! - call.rs: the built-in calls: which ones are built ([`ONE_OPCODE`],
 //!   [`origins`]), their plan ([`calls`]) and their bodies ([`Tx::call`]).
 //! - glsl_ir.rs: what GLSL IR does before glsl_to_nir and the IR does not
@@ -211,6 +212,7 @@ mod assign;
 mod call;
 mod glsl_ir;
 mod matrix;
+mod uniforms;
 mod vars;
 
 pub(super) use call::ONE_OPCODE;
@@ -337,6 +339,7 @@ pub fn translate<'r, 'a>(
             start,
             last_store: InstrId::NONE,
         };
+        t.declare_uniforms()?;
         for node in m.nodes_of(m.body) {
             match *node {
                 Node::Instr(id) => t.instr(ValueId(id.0))?,
