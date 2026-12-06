@@ -1,0 +1,207 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-26-t6-sweep-d9efa418: one line per case, read from panthor-gltest sweep verdicts (2 runs) by tools/cts/slices.py cases
+case	status	value	detail
+gl_test.0.triangle	Pass	-	
+gl_test.1.uniform	Pass	-	
+gl_test.10.prims	Pass	-	
+gl_test.100.idxtex	Pass	-	
+gl_test.101.cubebias	Pass	-	
+gl_test.102.maskclear	Pass	-	
+gl_test.103.maskdepth	Pass	-	
+gl_test.104.divloop	Pass	-	
+gl_test.105.pointcoordvary	Pass	-	
+gl_test.106.mrt3	Fail	-	REFUSED draw: mali: several colour targets in a frame that does not start from a whole colour clear are not built yet
+gl_test.107.clearload	Pass	-	
+gl_test.108.uniidx	Pass	-	
+gl_test.11.persist	Pass	-	
+gl_test.112.affectand	Pass	-	
+gl_test.113.cubemap	Pass	-	
+gl_test.114.cubelod	Pass	-	
+gl_test.116.uniidxe	Pass	-	
+gl_test.117.uniidxf	Pass	-	
+gl_test.119.pbufup	Pass	-	
+gl_test.12.stencil2	Pass	-	
+gl_test.120.uniidxg	Pass	-	
+gl_test.121.uniidxh	Pass	-	
+gl_test.122.uniidxi	Pass	-	
+gl_test.126.etcmip	Pass	-	
+gl_test.127.lines	Pass	-	
+gl_test.128.uniidxj	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment varying load or conversion of a form no reference draws (a colour lane of unmeasured precision beside a mediump varying, an aligned pair converted apart, lanes converted out of Mesa's order) is not lowered yet)
+gl_test.13.zls	Pass	-	
+gl_test.132.narrowla	Pass	-	
+gl_test.138.deriv	Pass	-	
+gl_test.14.api	Pass	-	
+gl_test.141.es3instdiv	Pass	-	
+gl_test.142.unibranch	Pass	-	
+gl_test.145.samplecov	Pass	-	
+gl_test.148.texbranch	Pass	-	
+gl_test.149.vsunits	Pass	-	
+gl_test.15.egl	Pass	-	
+gl_test.150.shprobe	Pass	-	
+gl_test.16.msaa	Pass	-	
+gl_test.162.dskeep	Pass	-	
+gl_test.163.drawbuf0	Fail	-	REFUSED draw: mali: a draw whose first draw buffer is GL_NONE is not built yet
+gl_test.164.bufdel	Pass	-	
+gl_test.165.ctxclear	Pass	-	
+gl_test.166.fshprobe	Pass	-	
+gl_test.167.stcycle	Pass	-	
+gl_test.168.stlayers	Pass	-	
+gl_test.169.dstex	Pass	-	
+gl_test.17.ctx2	Pass	-	
+gl_test.171.viewwin	Pass	-	
+gl_test.172.swapzs	Pass	-	
+gl_test.173.splitzs	Pass	-	
+gl_test.176.mapbuf	Pass	-	
+gl_test.177.zonly	Pass	-	
+gl_test.178.heldfree	Pass	-	
+gl_test.179.retile	Pass	-	
+gl_test.18.image	Pass	-	
+gl_test.180.teardown	Pass	-	
+gl_test.181.fusemad	Pass	-	
+gl_test.182.fsat	Pass	-	
+gl_test.183.unipad	Pass	-	
+gl_test.184.depchain	Pass	-	
+gl_test.185.kindcost	Pass	-	
+gl_test.186.fcsplit	Pass	-	
+gl_test.187.predarm	Pass	-	
+gl_test.188.predif	Pass	-	
+gl_test.189.mulone	Pass	-	
+gl_test.19.es100	Pass	-	
+gl_test.190.blendonce	Pass	-	
+gl_test.191.varyfma	Pass	-	
+gl_test.192.predlive	Pass	-	
+gl_test.193.offarm	Pass	-	
+gl_test.194.offarmn	Pass	-	
+gl_test.195.ifbranch	Pass	-	
+gl_test.196.occl	Pass	-	
+gl_test.197.vtxgrid	Pass	-	
+gl_test.198.a2cconst	Pass	-	
+gl_test.199.es3trunc	Pass	-	
+gl_test.2.texture	Pass	-	
+gl_test.20.etc	Pass	-	
+gl_test.200.intrt	NotSupported	-	SKIP
+gl_test.201.usamp	NotSupported	-	SKIP
+gl_test.202.blitconv	Pass	-	
+gl_test.203.tfcap	Pass	-	
+gl_test.204.srgb	Pass	-	
+gl_test.205.mappbo	Pass	-	
+gl_test.206.es3levels	Pass	-	
+gl_test.207.msaazs	Pass	-	
+gl_test.208.msaapre	Pass	-	
+gl_test.209.varyorder	Pass	-	
+gl_test.21.rgb565	Pass	-	
+gl_test.210.occlacc	Pass	-	
+gl_test.211.msaablend	Pass	-	
+gl_test.212.ifsel	Pass	-	
+gl_test.213.discloop	Pass	-	
+gl_test.214.splitkick	Pass	-	
+gl_test.215.shadowmap	Pass	-	
+gl_test.216.mipchains	Pass	-	
+gl_test.218.shadowcmp	Pass	-	
+gl_test.22.vao	Pass	-	
+gl_test.220.lodtime	Pass	-	
+gl_test.221.instmix	Pass	-	
+gl_test.222.dtpu	NotSupported	-	SKIP
+gl_test.223.msaarbo	NotSupported	-	SKIP
+gl_test.224.negapi_texsubimage2d	Pass	-	
+gl_test.225.negapi_texsubimage3d	Pass	-	
+gl_test.226.negapi_uniformui	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet)
+gl_test.227.negapi_uniformuiv	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet)
+gl_test.228.negapi_readpix_fmt	Fail	-	FAIL rc -1, first bad check -1 got 0x00000000 want 0x00000000
+gl_test.229.tf_deleted_output	Pass	-	
+gl_test.23.winding	Pass	-	
+gl_test.230.flat_lines	Pass	-	
+gl_test.231.flat_lines_wide	Pass	-	
+gl_test.232.flat_line_strip	Pass	-	
+gl_test.233.flat_line_strip_wide	Pass	-	
+gl_test.234.flat_line_loop	Pass	-	
+gl_test.235.flat_line_loop_wide	Pass	-	
+gl_test.236.flat_tri_strip	Pass	-	
+gl_test.237.flat_tri_fan	Pass	-	
+gl_test.238.drawrandom_packed	Pass	-	
+gl_test.239.drawrandom_intfloat	Pass	-	
+gl_test.24.compact	Pass	-	
+gl_test.240.drawrandom_intw	Pass	-	
+gl_test.241.es3_precision_int	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: an integer colour output other than one declared `highp uvec4` (an ivec4, int or uint, fewer lanes, or a uvec4 mediump or highp only by `precision highp int`) is not lowered yet)
+gl_test.242.es3_precision_uint	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: an integer colour output other than one declared `highp uvec4` (an ivec4, int or uint, fewer lanes, or a uvec4 mediump or highp only by `precision highp int`) is not lowered yet)
+gl_test.243.divmix	Pass	-	
+gl_test.244.w128tex	NotSupported	-	SKIP
+gl_test.245.mrt4	Fail	-	REFUSED draw: mali: a colour clear of several targets other than one whole clear of every target before any draw is not built yet
+gl_test.246.tsprobe	NotSupported	-	SKIP
+gl_test.247.dlayout	NotSupported	-	SKIP
+gl_test.248.tearbars	Pass	-	
+gl_test.249.linewidth	Pass	-	
+gl_test.25.stress	Pass	-	
+gl_test.26.heavy	Pass	-	
+gl_test.27.fvgrepro	Pass	-	
+gl_test.28.fvgvs	Pass	-	
+gl_test.29.fvgft	Pass	-	
+gl_test.3.depth	Pass	-	
+gl_test.30.fvgin	Pass	-	
+gl_test.31.fvgcov	Pass	-	
+gl_test.32.fvgdis	Pass	-	
+gl_test.33.fvgdis2	Pass	-	
+gl_test.34.unishare	Pass	-	
+gl_test.35.tex1d	Pass	-	
+gl_test.36.fvgconic	Pass	-	
+gl_test.37.fvgstroke	Pass	-	
+gl_test.38.fvgstencil	Pass	-	
+gl_test.39.perf	Pass	-	
+gl_test.4.cull	Pass	-	
+gl_test.40.qtstrip	Pass	-	
+gl_test.41.es3cube	Pass	-	
+gl_test.42.es3array	Pass	-	
+gl_test.43.es3vid	Pass	-	
+gl_test.44.es3hdr	Pass	-	
+gl_test.45.es3dyn	Pass	-	
+gl_test.46.es3size	Pass	-	
+gl_test.47.es3inst	Pass	-	
+gl_test.48.es3vol	Pass	-	
+gl_test.49.es3facing	Pass	-	
+gl_test.5.scissor	Pass	-	
+gl_test.51.es3heavy	Pass	-	
+gl_test.52.es3split	Pass	-	
+gl_test.53.zprobe	Pass	-	
+gl_test.54.es3chain	Pass	-	
+gl_test.55.es3mrt	Pass	-	
+gl_test.56.manylines	Pass	-	
+gl_test.57.es3vid_indexed	Pass	-	
+gl_test.58.clearscis	Pass	-	
+gl_test.59.clearmask	Pass	-	
+gl_test.6.fbo	Pass	-	
+gl_test.60.wrapmode	Pass	-	
+gl_test.61.texincomp	Pass	-	
+gl_test.62.clipz	Pass	-	
+gl_test.63.matattr	Pass	-	
+gl_test.64.bgra	Pass	-	
+gl_test.65.polyunit	Pass	-	
+gl_test.66.clearvp	Pass	-	
+gl_test.67.fbods	Pass	-	
+gl_test.68.armselect	Pass	-	
+gl_test.69.ioswap	Pass	-	
+gl_test.70.loopcarry	Pass	-	
+gl_test.71.deadloop	Pass	-	
+gl_test.72.intlit	Pass	-	
+gl_test.73.branchlane	Pass	-	
+gl_test.74.ifoutput	Pass	-	
+gl_test.75.immneg	Pass	-	
+gl_test.76.boolany	Pass	-	
+gl_test.77.transc	Fail	-	REFUSED compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet)
+gl_test.78.matvary	Pass	-	
+gl_test.79.idiv	Pass	-	
+gl_test.8.blend	Pass	-	
+gl_test.80.matdyn	Pass	-	
+gl_test.81.branchquad	Pass	-	
+gl_test.82.fragcentre	Pass	-	
+gl_test.83.pointcoord	Pass	-	
+gl_test.84.fragcoord	Pass	-	
+gl_test.85.cubetail	Pass	-	
+gl_test.86.anyall	Pass	-	
+gl_test.87.databreak	Pass	-	
+gl_test.89.flatlast	Pass	-	
+gl_test.9.stencil	Pass	-	
+gl_test.90.churn	Pass	-	
+gl_test.91.hdrblend	Pass	-	
+gl_test.97.varyings15	NotSupported	-	SKIP
+gl_test.98.uniloop	Pass	-	

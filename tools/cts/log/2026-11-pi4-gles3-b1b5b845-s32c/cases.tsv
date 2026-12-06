@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-pi4-gles3-b1b5b845-s32c: one line per case, read from dEQP consoles (4) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2dshadow_fragment	ResourceError	-	Failed to allocate texture, got GL_OUT_OF_MEMORY.: 'TexStorageXD' at es3fShaderTextureFunctionTests.cpp:1594
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.sampler2dshadow_vertex	ResourceError	-	Failed to allocate texture, got GL_OUT_OF_MEMORY.: 'TexStorageXD' at es3fShaderTextureFunctionTests.cpp:1594
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercubeshadow_fragment	ResourceError	-	Failed to allocate texture, got GL_OUT_OF_MEMORY.: 'TexStorageXD' at es3fShaderTextureFunctionTests.cpp:1594
+dEQP-GLES3.functional.shaders.texture_functions.texturesize.samplercubeshadow_vertex	ResourceError	-	Failed to allocate texture, got GL_OUT_OF_MEMORY.: 'TexStorageXD' at es3fShaderTextureFunctionTests.cpp:1594

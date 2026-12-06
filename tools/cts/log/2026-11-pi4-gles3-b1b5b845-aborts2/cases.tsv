@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-pi4-gles3-b1b5b845-aborts2: one line per case, read from dEQP consoles (17) by tools/cts/slices.py cases
+case	status	value	detail
+dEQP-GLES3.functional.texture.units.8_units.only_cube.3	ResourceError	-	Draw: glGetError() returned GL_OUT_OF_MEMORY at es3fTextureUnitTests.cpp:1184
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_clamp_nearest_npot	ResourceError	-	Set texturing state: glGetError() returned GL_OUT_OF_MEMORY at es3fTextureWrapTests.cpp:371
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_clamp_nearest_pot	ResourceError	-	Set texturing state: glGetError() returned GL_OUT_OF_MEMORY at es3fTextureWrapTests.cpp:371
+dEQP-GLES3.functional.texture.wrap.etc2_eac_rgba8.clamp_mirror_linear_npot	ResourceError	-	Set texturing state: glGetError() returned GL_OUT_OF_MEMORY at es3fTextureWrapTests.cpp:371
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat3x4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.interleaved.lines.highp_mat4x3	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat3x4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.array.separate.lines.highp_mat4x3	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.lowp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.lines.mediump_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.highp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.interleaved.points.lowp_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.highp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat4x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_mat4x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_uint	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_uvec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_uvec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_uvec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_vec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_vec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.lowp_vec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_float	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_int	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_ivec2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_ivec3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_ivec4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_mat2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_mat2x3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_mat2x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_mat3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_mat3x2	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_mat3x4	Pass	-	
+dEQP-GLES3.functional.transform_feedback.basic_types.separate.lines.mediump_mat4	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.10	Pass	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.2	NotSupported	-	Capturing arrays is not supported (undefined in specification): '' at es3fTransformFeedbackTests.cpp:1038
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.3	Pass	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.4	NotSupported	-	Capturing arrays is not supported (undefined in specification): '' at es3fTransformFeedbackTests.cpp:1038
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.5	Pass	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.6	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.7	Pass	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.8	Pass	-	
+dEQP-GLES3.functional.transform_feedback.random_full_array_capture.interleaved.lines.9	ResourceError	-	render: glGetError() returned GL_OUT_OF_MEMORY at es3fTransformFeedbackTests.cpp:1290

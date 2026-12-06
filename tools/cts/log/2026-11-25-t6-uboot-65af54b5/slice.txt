@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-25-t6-uboot-65af54b5: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=uboot
+commit=65af54b50fba4b3d1c069b291cd2e4459c884e25
+date=2026-11-25
+result=none

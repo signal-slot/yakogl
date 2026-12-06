@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-11-25-t6-glmark2-22c5fc5f: one line per case, read from run/scenes.tsv by tools/cts/slices.py cases
+case	status	value	detail
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=false	Pass	2.078	
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=map:interleave=true	Pass	2.087	
+glmark2 buffer:update-fraction=0.5:update-dispersion=0.9:columns=200:update-method=subdata:interleave=false	Pass	1.331	
+glmark2 build:use-vbo=false	Pass	0.787	
+glmark2 build:use-vbo=true	Pass	0.288	
+glmark2 bump:bump-render=height	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 bump:bump-render=high-poly	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 bump:bump-render=normals	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 conditionals:vertex-steps=0:fragment-steps=0	Pass	0.245	
+glmark2 conditionals:vertex-steps=0:fragment-steps=5	Pass	0.253	
+glmark2 conditionals:vertex-steps=5:fragment-steps=0	Pass	0.245	
+glmark2 desktop:windows=4:effect=blur:blur-radius=5:passes=1:separable=true	Pass	1.396	
+glmark2 desktop:windows=4:effect=shadow	Pass	1.001	
+glmark2 effect2d:kernel=0,1,0;1,-4,1;0,1,0;	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader texture look-up beside another in a form only a lone look-up takes (a mediump computed coordinate, a cube map), or more than 64 look-ups, is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 effect2d:kernel=1,1,1,1,1;1,1,1,1,1;1,1,1,1,1;	Pass	0.380	
+glmark2 function:fragment-steps=5:fragment-complexity=low	Pass	0.243	
+glmark2 function:fragment-steps=5:fragment-complexity=medium	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: fp16 arithmetic on gl_FragCoord other than on x and y as a pair, a compare of one lane, or floor and fract of x and y is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 ideas:speed=duration	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: an integer or boolean value is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 jellyfish	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-loop=false	Pass	0.257	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=false	Pass	0.248	
+glmark2 loop:vertex-steps=5:fragment-steps=5:fragment-uniform=true	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a loop Mesa keeps (a run-time bound) in a mediump fragment shader (its fp16 vectors carried across the back edge) is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 pulsar:quads=5:texture=false:light=false	Pass	0.234	
+glmark2 refract	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 shading:shading=blinn-phong-inf	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 shading:shading=cel	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant operation on or to a value that is not a finite normal float is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 shading:shading=gouraud	Pass	0.337	
+glmark2 shading:shading=phong	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a constant product in a shape Mesa's algebraic rules move or fold (a constant times a product with a constant, a negation of a negation, a constant in a fused multiply-add) is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 shadow	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=compile: online shaderc: the code generator refused this fragment shader: Mali(Valhall: arithmetic other than +, -, * and a dot or matrix product (in a fragment shader: +, -, * and abs) is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 terrain	Crash	-	crash: -
+glmark2 texture:texture-filter=linear	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=link: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 texture:texture-filter=mipmap	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=link: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet) gpu_faults=0 job_timeouts=0
+glmark2 texture:texture-filter=nearest	Fail	-	refused-draw: yakogl-mali-exit: draws=0 refused=1 first_refused=link: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a texture coordinate other than a vec2 varying read whole or two constants is not lowered yet) gpu_faults=0 job_timeouts=0

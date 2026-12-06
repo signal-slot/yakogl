@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# 2026-10-28-tip: what ran, against which commit, when (tools/cts/log/README.md, "The slice format")
+board=t6
+set=sweep
+commit=8c40d5140e76fa3802ddfa7e0633184aa58e4a1c
+date=2026-10-28
+result=cases
+variant=prediction
