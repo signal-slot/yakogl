@@ -116,6 +116,20 @@ pub fn level_texel_off(pw: u32, ph: u32, l: u32) -> u32 {
     (0..l).map(|k| (pw >> k).max(1) * (ph >> k).max(1)).sum()
 }
 
+/// The extent level `l` of a `w x h` layer is twiddled over: the level's
+/// own API extent, `max(1, side >> l)` per axis, each rounded up to a power
+/// of two -- not the physical level `max(1, physical >> l)`, which is wider
+/// when halving the NPOT side lost a bit. The level still takes its
+/// physical size in the chain ([`level_texel_off`]). Mesa writes a twiddled
+/// level so (the TPU twiddles each level over its own rounded-up size, as
+/// `gl::native_vol::twiddle_extent` for 3D): 57x44's level 4 is 3x2,
+/// twiddled over 4x2 in a 4x4 level; over 4x4 its texels (2, 0) and (2, 1)
+/// land at 8 and 9 instead of 4 and 5 (dEQP-GLES3 texture.filtering.
+/// 2d_array.sizes.3x7x5_*_mipmap_linear on the AM62P).
+pub fn level_twiddle_extent(w: u32, h: u32, l: u32) -> (u32, u32) {
+    physical_extent((w >> l).max(1), (h >> l).max(1))
+}
+
 /// One layer's bytes in the twiddled layout, 4 KiB aligned: its whole
 /// chain, or with `single` its level 0 alone -- the TPU's layer stride for a
 /// one-level image (Mesa adds the rest of the chain only when mip_levels >
@@ -271,10 +285,14 @@ pub fn copy_from(t: &GlTexture, target_kick: u32, single: bool, base: u32) -> Op
                 core::ptr::copy_nonoverlapping(src.add(s), dst.add(d), n);
             }
         }
+        /* an uncompressed level: at its offset in the layer's physical
+         * chain (u_minify of the power-of-two extent), its texels twiddled
+         * over the level's OWN extent rounded up to a power of two per axis
+         * ([`level_twiddle_extent`]), not over level 0's halved */
         for k in (0..layers).filter(|_| t.block_bytes == 0) {
             for l in 0..have {
                 let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
-                let (pwl, phl) = ((pw >> l).max(1), (ph >> l).max(1));
+                let (pwl, phl) = level_twiddle_extent(w, h, l);
                 let pitch = level_row_pitch(t, base + l, lw);
                 let lvl = k * layer + level_texel_off(pw, ph, l) * bpp;
                 for y in 0..lh {
@@ -394,8 +412,8 @@ mod tests {
     }
 
     /// Every texel of every (layer, level) lands at layer k's base, level
-    /// l's texel offset and its twiddled index in the level's power-of-two
-    /// extent, for a non-square array with a chain.
+    /// l's texel offset and its twiddled index in the level's own extent
+    /// rounded up to a power of two, for a non-square array with a chain.
     #[test]
     fn the_copy_is_layer_major_full_chains_in_twiddled_order() {
         let gl = TestGl::new(4, 4);
@@ -409,7 +427,7 @@ mod tests {
         for k in 0..layers {
             for l in 0..levels {
                 let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
-                let (pwl, phl) = ((pw >> l).max(1), (ph >> l).max(1));
+                let (pwl, phl) = level_twiddle_extent(w, h, l);
                 for y in 0..lh {
                     for x in 0..lw {
                         let d = (k * LAYER_ALIGN + (level_texel_off(pw, ph, l) + twiddle_index(x, y, pwl, phl)) * 4)
