@@ -16,6 +16,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(HERE)
+from selftest_checks import Sites  # noqa: E402
 TOOL = os.path.join(HERE, "mp2s_bootfs_check.py")
 LABELS = ["fsbla1", "fsbla2", "metadata1", "metadata2", "fip-a", "fip-b",
           "u-boot-env", "bootfs", "vendorfs", "rootfs", "userfs"]
@@ -87,52 +89,46 @@ CASES = [
 
 
 def main():
-    ok = fail = 0
+    # every line below that calls check must run (tools/selftest_checks.py):
+    # no count is pinned
+    sites = Sites("check")
+    n = {"ok": 0, "fail": 0}
+
+    def check(cond, what):
+        sites.ran()
+        if cond:
+            n["ok"] += 1
+        else:
+            print("FAIL " + what)
+            n["fail"] += 1
+
     with tempfile.TemporaryDirectory(prefix="mp2s-bootfs-") as tmp:
         rc, out, err = run(good(), tmp)
-        if rc == 0 and out.startswith("ok: /boot is /dev/mmcblk1p8") and not err:
-            ok += 1
-        else:
-            print("FAIL accepted case", rc, err)
-            fail += 1
+        check(rc == 0 and out.startswith("ok: /boot is /dev/mmcblk1p8") and not err,
+              "accepted case %s %s" % (rc, err))
         # the card as mmcblk0 (the DK's Linux numbered it so on 2026-11-22):
         # the index decides nothing, the type SD does
         rc, out, err = run(mut(findmnt="/dev/mmcblk0p8\n",
                                lsblk=lsblk_disk("mmcblk0") + lsblk_disk("mmcblk1"),
                                blkid=blkid_disk("mmcblk0") + blkid_disk("mmcblk1")), tmp)
-        if rc == 0 and out.startswith("ok: /boot is /dev/mmcblk0p8") and not err:
-            ok += 1
-        else:
-            print("FAIL accepted case: the SD card as mmcblk0", rc, err)
-            fail += 1
+        check(rc == 0 and out.startswith("ok: /boot is /dev/mmcblk0p8") and not err,
+              "accepted case: the SD card as mmcblk0 %s %s" % (rc, err))
         for needle, files in CASES:
             rc, out, err = run(files, tmp)
-            if (rc == 2 and err.count("refused: ") == 1 and needle in err
-                    and not out):
-                ok += 1
-            else:
-                print("FAIL want refusal %r: exit %d: %s" % (needle, rc, err))
-                fail += 1
+            check(rc == 2 and err.count("refused: ") == 1 and needle in err and not out,
+                  "want refusal %r: exit %d: %s" % (needle, rc, err))
         none = os.path.join(tmp, "none")
         args = [sys.executable, "-I", TOOL]
         for o in ("--findmnt", "--lsblk", "--blkid", "--disk-type"):
             args += [o, none]
         r = subprocess.run(args, capture_output=True, text=True)
-        if r.returncode == 2 and "refused: cannot read" in r.stderr and not r.stdout:
-            ok += 1
-        else:
-            print("FAIL unreadable input")
-            fail += 1
+        check(r.returncode == 2 and "refused: cannot read" in r.stderr and not r.stdout,
+              "unreadable input")
         r = subprocess.run([sys.executable, "-I", TOOL],
                            capture_output=True, text=True)
-        if r.returncode == 2 and not r.stdout:
-            ok += 1
-        else:
-            print("FAIL usage")
-            fail += 1
-    print("%d ok, %d failed" % (ok, fail))
-    return 0 if fail == 0 and ok == 17 else 1
-
+        check(r.returncode == 2 and not r.stdout, "usage")
+    print("%d ok, %d failed" % (n["ok"], n["fail"]))
+    return 0 if sites.end() and n["fail"] == 0 else 1
 
 if __name__ == "__main__":
     sys.exit(main())
