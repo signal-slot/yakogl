@@ -708,6 +708,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
     blk!(m.origin_args);
     blk!(m.splat);
     blk!(m.varying_use);
+    blk!(m.local_word);
     blk!(m.nodes);
     blk!(m.locals);
     blk!(m.inputs);
@@ -847,6 +848,7 @@ pub fn relocate<'a>(a: &Arena<'a>, l: Lowered<'a>, text: &'a str, mark: usize) -
         origin_args: moved_slice(m.origin_args, &map),
         splat: moved_slice(m.splat, &map),
         varying_use: moved_slice(m.varying_use, &map),
+        local_word: moved_slice(m.local_word, &map),
         nodes: moved_slice(m.nodes, &map),
         locals,
         inputs,
@@ -981,6 +983,8 @@ fn lower_ordered<'a>(
         prec: AVec::new(),
         kinds: AVec::new(),
         local_prec: AVec::new(),
+        local_word: AVec::new(),
+        slot_word: ir::GlslPrecision::None,
         origins,
         origin: AVec::new(),
         origin_args: AVec::new(),
@@ -1025,7 +1029,9 @@ fn lower_ordered<'a>(
     if l.prec.len() != l.instrs.len() || l.lanes.len() != l.instrs.len() || l.local_prec.len() != l.locals.len() {
         return Err(Error::new(l.line, "precision", "the precision tables are out of step with the IR"));
     }
-    if origins && (l.origin.len() != l.instrs.len() || l.splat.len() != l.instrs.len()) {
+    if origins
+        && (l.origin.len() != l.instrs.len() || l.splat.len() != l.instrs.len() || l.local_word.len() != l.locals.len())
+    {
         return Err(Error::new(l.line, "origin", "the origin table is out of step with the IR"));
     }
     let varying_use: &[ir::VaryingUse] = match uses {
@@ -1048,6 +1054,7 @@ fn lower_ordered<'a>(
         origin_args: l.origin_args.into_slice(),
         splat: l.splat.into_slice(),
         varying_use,
+        local_word: l.local_word.into_slice(),
         stage: match stage {
             Stage::Vertex => SHC_STAGE_VERTEX,
             Stage::Fragment => SHC_STAGE_FRAGMENT,
@@ -1099,6 +1106,13 @@ struct Lower<'x, 'a> {
     /// The [`Prec`] of each local's storage, in step with
     /// [`Lower::locals`]. See [`ir::Module::local_prec`].
     local_prec: AVec<'a, Prec>,
+    /// The declared precision qualifier of each local, in step with
+    /// [`Lower::locals`] when [`Lower::origins`], else empty. See
+    /// [`ir::Module::local_word`].
+    local_word: AVec<'a, ir::GlslPrecision>,
+    /// The qualifier of the declaration whose slots are being allocated
+    /// ([`Lower::push_local`]); None for any other local.
+    slot_word: ir::GlslPrecision,
     /// The caller asked for the origin table ([`ir::Module::origin`]).
     origins: bool,
     /// The [`ir::Origin`] of each instruction, in step with
@@ -2872,7 +2886,14 @@ impl<'a> Lower<'_, 'a> {
             return Err(self.err("=", "an assignment to this used as a value is not lowered yet"));
         }
         self.expr_statement(e, out)?;
-        self.value(lhs, want, out)
+        let first = self.instrs.len();
+        let v = self.value(lhs, want, out)?;
+        /* the IR reads the variable again where GLSL reads its
+         * `assignment_tmp` ([`ir::Origin::AssignValue`]) */
+        if v.val.0 as usize >= first {
+            self.set_origin(v.val, ir::Origin::AssignValue);
+        }
+        Ok(v)
     }
 
     /// Can this l-value expression be evaluated a second time with no
@@ -8089,8 +8110,10 @@ impl<'a> Lower<'_, 'a> {
             && matches!(ty.base, BaseType::Float | BaseType::Vec(_) | BaseType::Mat(..))
             && !folded_const;
         self.slot_prec = Some(if medium { Prec::Medium } else { Prec::High });
+        self.slot_word = self.precs.word(id);
         let l = self.alloc_var(name, ty.base, len, line);
         self.slot_prec = None;
+        self.slot_word = ir::GlslPrecision::None;
         let l = l?;
         let run = l.run;
         /* Declared before the initialiser is lowered would let `float x = x;`
@@ -9486,6 +9509,9 @@ impl<'a> Lower<'_, 'a> {
         };
         self.locals.push(self.a, d)?;
         self.local_prec.push(self.a, p)?;
+        if self.origins {
+            self.local_word.push(self.a, self.slot_word)?;
+        }
         Ok(())
     }
 
@@ -17400,13 +17426,22 @@ mod origin_tests {
                     let before: Vec<ir::Origin> = l.module.origin.to_vec();
                     let splat: Vec<ir::Splat> = l.module.splat.to_vec();
                     let uses: Vec<ir::VaryingUse> = l.module.varying_use.to_vec();
+                    let words: Vec<ir::GlslPrecision> = l.module.local_word.to_vec();
                     let args = l.module.origin_args.len();
                     let l = relocate(&a, l, text, mark).map_err(|e| String::from(e.msg))?;
                     assert_eq!(l.module.origin, &before[..], "{n}.{ext}: relocate keeps the table");
                     assert_eq!(l.module.splat, &splat[..], "{n}.{ext}: relocate keeps the splat table");
                     assert_eq!(l.module.varying_use, &uses[..], "{n}.{ext}: relocate keeps the varyings' use");
+                    assert_eq!(l.module.local_word, &words[..], "{n}.{ext}: relocate keeps the locals' words");
                     assert_eq!(l.module.origin_args.len(), args, "{n}.{ext}");
-                    let rest = ir::Module { origin: &[], origin_args: &[], splat: &[], varying_use: &[], ..l.module };
+                    let rest = ir::Module {
+                        origin: &[],
+                        origin_args: &[],
+                        splat: &[],
+                        varying_use: &[],
+                        local_word: &[],
+                        ..l.module
+                    };
                     Ok((format!("{rest:?}"), before, args))
                 };
                 let without = lower(&mut buf, false);

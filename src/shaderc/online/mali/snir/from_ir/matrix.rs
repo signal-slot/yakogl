@@ -138,6 +138,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// flattened.
     fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, PassError> {
         let m = self.m;
+        /* lower_precision's 16-bit matrix product (its flattening_tmp, the
+         * columns' reads) is not built (precision.rs) */
+        if self.medium(root) {
+            return Err(shape("a mediump matrix product"));
+        }
         /* the columns, by walking the chain again (mat_vec_chains checked it) */
         let mut cols = [ValueId(0); 4];
         let mut vec = Src::id(ValueId(0));
