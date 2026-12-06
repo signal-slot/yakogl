@@ -4390,6 +4390,7 @@ TARGET_CONFIGS=(
   "osal-zephyr,gpu-powervr,shaderc-online,no-shader-table"
   "osal-zephyr,gpu-v3d,shaderc-online,no-shader-table"
   "osal-zephyr,gpu-mali,shaderc-online,no-shader-table"
+  "osal-zephyr,gpu-mali,shaderc-online,no-shader-table,mali-shader-nir"
 )
 # The compiler-less image (`precompiled-shaders` alone), with the PowerVR
 # gl_test_es100 table the tier rows use.

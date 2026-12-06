@@ -184,8 +184,15 @@ pub fn sort_variables_by_location(sh: &mut Shader, modes: u32) -> R<bool> {
     if order.windows(2).all(|w| key(sh, w[0]) <= key(sh, w[1])) {
         return Ok(false);
     }
-    /* insert_sorted keeps the list order among equal keys: a stable sort */
-    order.sort_by_key(|&v| key(sh, v));
+    /* insert_sorted keeps the list order among equal keys: a stable sort
+     * (an insertion sort, as Mesa's insert_sorted; no allocation) */
+    for i in 1..order.len() {
+        let mut j = i;
+        while j > 0 && key(sh, order[j - 1]) > key(sh, order[j]) {
+            order.swap(j - 1, j);
+            j -= 1;
+        }
+    }
     let new = sh.arena.alloc_filled(n, VarId::NONE).map_err(oom)?;
     for &v in order.iter() {
         let var = *sh.var(v);
@@ -833,7 +840,9 @@ fn vectorize_batch(sh: &mut Shader, io: &mut [InstrId]) -> R<bool> {
     if io.len() <= 1 {
         return Ok(false);
     }
-    io.sort_by(|&a, &b| not_vectorizable(sh, a, b).then(sh.instr(a).index.cmp(&sh.instr(b).index)));
+    /* the instruction index breaks every tie: a total order, which any
+     * sort gives alike */
+    io.sort_unstable_by(|&a, &b| not_vectorizable(sh, a, b).then(sh.instr(a).index.cmp(&sh.instr(b).index)));
     let mut chan = [InstrId::NONE; 4];
     let mut mask = 0u32;
     let mut prev = InstrId::NONE;

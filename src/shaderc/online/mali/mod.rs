@@ -68,8 +68,8 @@ pub mod ra;
 pub mod sched;
 pub mod select;
 /// The shader NIR (docs/notes/mali-shader-nir.md): built for tests and
-/// `host-test` only until a stage class moves to it (its section 7.4).
-#[cfg(any(test, feature = "host-test"))]
+/// `host-test`, and in a product with `mali-shader-nir` (its section 7.4).
+#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 pub mod snir;
 pub mod vec16;
 
@@ -981,7 +981,7 @@ fn finish_passes(
 /// [`finish_passes`] for the shader NIR path (docs/notes/mali-shader-nir.md,
 /// section 6.2 item 4): first [`early_passes_nir`], then the same tail
 /// with `bi_iterator_schedule` ([`finish_tail`]'s `iterators`).
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 #[cfg_attr(not(test), expect(dead_code, reason = "the shader NIR selector (snir/select.rs) calls it"))]
 fn finish_passes_nir(
     p: &mut Prog<'_>,
@@ -1002,7 +1002,7 @@ fn finish_passes_nir(
 /// the propagation, and its first `bi_opt_cse` with a DCE on each side.
 /// Mesa's `optimize` is on, its `pushable_ubos` set, and the arch-7
 /// preload block does not run (arch 10).
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 fn early_passes_nir(
     p: &mut Prog<'_>,
     fau_layout: &mut fau::Layout,

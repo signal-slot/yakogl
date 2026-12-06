@@ -375,7 +375,9 @@ fn new_bit_size(sh: &Shader, low: &Entry, high: &Entry) -> Option<u32> {
 /// (`vectorize_sorted_entries`), then `update_align` of what is left.
 /// Returns (progress, whether a pair was combined).
 fn vectorize_group(sh: &mut Shader, group: &mut [Entry]) -> R<(bool, bool)> {
-    group.sort_by(|a, b| a.offset.cmp(&b.offset).then(a.index.cmp(&b.index)));
+    /* the index breaks every tie: a total order, which any sort gives
+     * alike */
+    group.sort_unstable_by(|a, b| a.offset.cmp(&b.offset).then(a.index.cmp(&b.index)));
     let mut slots = [None::<Entry>; MAX_ENTRIES];
     for (k, e) in group.iter().enumerate() {
         slots[k] = Some(*e);
