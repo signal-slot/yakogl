@@ -297,17 +297,36 @@ pub(super) fn narrow_swizzled_stores(m: &Module<'_>) -> Result<(), PassError> {
     Ok(())
 }
 
-/// A value read through a swizzle of a swizzle (`Splat::Chain`) is
-/// refused by name: GLSL's two `ir_swizzle`s are two `mov`s
-/// (glsl_to_nir.cpp:2623-2628), which the IR composes into one. A value
-/// [`glsl_const::fold`] folded is its constant (the fold drops the mark),
-/// and a literal nothing reads any more (an argument of a folded
-/// constructor) is made by nobody.
+/// A value read through a swizzle of a swizzle (`Splat::Chain`): GLSL's
+/// two `ir_swizzle`s are two `mov`s (glsl_to_nir.cpp:2623-2628), which
+/// the IR composes into one; the front end records the inner one. Built
+/// for a variable's read of one reader ([`Tx::inner_swizzle`]); refused
+/// by name: another value, a read through two different inner swizzles,
+/// and an inner swizzle that names a lane twice (the reader's lanes of it
+/// are not known). A value [`glsl_const::fold`] folded is its constant
+/// (the fold drops the mark), and a literal nothing reads any more (an
+/// argument of a folded constructor) is made by nobody.
 pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
     for i in 0..m.instrs.len() {
         let v = ValueId(i as u32);
-        if m.splat_of(v) == Some(Splat::Chain) && (!int_bool::is_konst(m, v) || uses.get(i).is_some_and(|&u| u > 0)) {
+        let Some(Splat::Chain { .. }) = m.splat_of(v) else { continue };
+        let used = uses.get(i).is_some_and(|&u| u > 0);
+        if int_bool::is_konst(m, v) && !used {
+            continue;
+        }
+        let read = matches!(
+            m.def(v),
+            Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
+        ) && matches!(m.origin_of(v), Some(Origin::Plain) | None);
+        if !read || uses.get(i) != Some(&1) {
             return Err(shape("a swizzle of a swizzle (GLSL's two ir_swizzles; the IR composes them)"));
+        }
+        let Some((lanes, n)) = m.splat_of(v).and_then(Splat::chain_lanes) else {
+            return Err(shape("a value read through two different swizzles of swizzles (not built)"));
+        };
+        let lanes = &lanes[..usize::from(n)];
+        if lanes.iter().enumerate().any(|(k, c)| lanes[..k].contains(c)) {
+            return Err(shape("a swizzle of a swizzle that names a lane twice (the reader's lanes are not known)"));
         }
     }
     Ok(())
@@ -620,6 +639,22 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         self.end_statement()?;
         self.flat[v.0 as usize] = tmp;
         Ok(())
+    }
+
+    /// The inner `ir_swizzle` of a read `v` through a swizzle of a swizzle
+    /// ([`chains`]), of its value `val`: a `mov` of the inner lanes at the
+    /// inner width, which the reader's own swizzle then reads
+    /// (glsl_to_nir.cpp:2623-2628, one `mov` each). The value's lanes map
+    /// to their places in the inner `mov`.
+    pub(super) fn inner_swizzle(&mut self, v: ValueId, val: Val) -> Result<Val, PassError> {
+        let Some((lanes, n)) = self.m.splat_of(v).and_then(Splat::chain_lanes) else { return Ok(val) };
+        let inner = lanes.map(|c| val.swz[usize::from(c)]);
+        let def = self.swizzle(AluSrc::swz(val.def, &inner[..usize::from(n)]), n)?;
+        let mut swz = [0u8; 4];
+        for (k, &c) in lanes[..usize::from(n)].iter().enumerate() {
+            swz[usize::from(c)] = k as u8;
+        }
+        Ok(Val { def, swz })
     }
 
     /// A read of `x++`'s value `v`: `_post_incdec_tmp`, where it is read.

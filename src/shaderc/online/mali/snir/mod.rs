@@ -87,6 +87,8 @@ mod from_ir_int_bool_tests;
 #[cfg(test)]
 mod from_ir_io_precision_tests;
 #[cfg(test)]
+mod from_ir_join2_tests;
+#[cfg(test)]
 mod from_ir_join_tests;
 #[cfg(test)]
 mod from_ir_link_tests;
