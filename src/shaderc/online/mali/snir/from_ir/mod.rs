@@ -172,6 +172,13 @@
 //!   initializer, what GLSL drops, an assignment used as a value, `++` and
 //!   `--`), and the shapes the IR does not keep that they meet.
 //!
+//! - user_calls.rs: calls to the shader's own functions (#11251 item F):
+//!   Mesa's `param`, `return_tmp` and `<name>_retval` variables made from
+//!   the front end's record of each inlined call ([`user_calls::expand`],
+//!   before the GLSL passes), each body a function of its own in the walk
+//!   (cf.rs `L::Call`) with its initializers at its top
+//!   ([`Tx::call_body`]).
+//!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
 //! and adds one `mod` line here.
@@ -249,6 +256,7 @@ mod reassoc;
 mod statements;
 mod tex;
 mod uniforms;
+mod user_calls;
 mod vars;
 
 pub(super) use call::ONE_OPCODE;
@@ -267,6 +275,7 @@ use matrix::mat_vec_chains;
 #[cfg(test)]
 pub(super) use precision::mesa_classes;
 use tex::LookUp;
+pub(super) use user_calls::{is_param_slot, same_body};
 
 /// The NIR of the stage `m` (the front end's module) at the point before
 /// `nir_lower_vars_to_ssa`: the classifier ([`scope::owns`]), the GLSL
@@ -301,6 +310,13 @@ pub fn shader_of<'r, 'a>(
         Some(p) if m.stage == SHC_STAGE_FRAGMENT => Some(Placement::of(p, m, arena)?),
         Some(p) => Some(Placement::of(m, p, arena)?),
     };
+    /* the calls' variables, before anything reads the module as GLSL IR
+     * (user_calls.rs) */
+    let expanded = user_calls::expand(m, arena)?;
+    let (m, user) = match &expanded {
+        Some((x, c)) => (x, *c),
+        None => (m, user_calls::Calls::NONE),
+    };
     /* what ast_to_hir evaluates, before the GLSL passes as in Mesa */
     let folded = glsl_const::fold(m, arena)?;
     let m = folded.as_ref().unwrap_or(m);
@@ -313,14 +329,15 @@ pub fn shader_of<'r, 'a>(
      * rebalanced tree is of one type, a swapped constant moves only
      * within one width), so the exact widths still hold */
     let rewritten = rw.map(|(instrs, shape)| Module { lanes: m.lanes, ..shape.module(instrs, m) });
-    translate(rewritten.as_ref().unwrap_or(m), place, arena)
+    translate(rewritten.as_ref().unwrap_or(m), place, user, arena)
 }
 
 /// The translation alone, of a module in the class; `place` the program's
 /// varyings ([`Placement::of`]), None for a stage that uses none.
-pub fn translate<'r, 'a>(
+fn translate<'r, 'a>(
     m: &Module<'a>,
     place: Option<Placement<'a>>,
+    user: user_calls::Calls<'a>,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
     let stage = if m.stage == SHC_STAGE_FRAGMENT { Stage::Fragment } else { Stage::Vertex };
@@ -348,7 +365,7 @@ pub fn translate<'r, 'a>(
      * a constant `if` condition, the constant initializers */
     let k = glsl_const::evaluate(m, arena)?;
     cf::count_cond_uses(m, k, uses)?;
-    statements::dropped(m, k, uses, chain, arena)?;
+    statements::dropped(m, k, user.roles, uses, chain, arena)?;
     statements::chains(m, uses)?;
     statements::post_copies(m, chain)?;
     statements::narrow_swizzled_stores(m)?;
@@ -362,11 +379,11 @@ pub fn translate<'r, 'a>(
     operators(m, uses, absorbed)?;
     int_bool::int_bool(m, uses, absorbed)?;
     cf::steps_by_one(m, uses, absorbed)?;
-    named_locals(m, chain)?;
+    named_locals(m, chain, user.roles)?;
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
-    let tree = cf::structure(m, k, uses, chain, arena)?;
+    let tree = cf::structure(m, k, uses, chain, user.bodies, arena)?;
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
@@ -374,7 +391,7 @@ pub fn translate<'r, 'a>(
     let selects = cf::selects(m, arena)?;
     mat_ctor::global_constants(m, chain)?;
     mat_vec_chains(m, uses, chain);
-    grafts(m, uses, chain, call_list, steps, conds, selects)?;
+    grafts(m, uses, chain, call_list, steps, conds, selects, user.roles)?;
     reassoc::integer_trees(m, uses, chain, k)?;
     /* GLSL's reassociate_constant in a grafted tree (reassoc.rs): the
      * instructions as do_algebraic leaves them */
@@ -453,6 +470,8 @@ pub fn translate<'r, 'a>(
             flags: AVec::new(),
             last_store: InstrId::NONE,
             half: false,
+            region: 0,
+            roles: user.roles,
         };
         t.declare_uniforms()?;
         /* the body, its control flow as cf.rs says; the return that ends
@@ -630,7 +649,7 @@ struct Tx<'m, 's, 'r, 'a> {
     /// list of statements each is declared in and the instruction it is
     /// declared after there (none: at the block's start), for
     /// [`Tx::initializers`].
-    decls: AVec<'a, (u32, BlockId, InstrId)>,
+    decls: AVec<'a, (u32, BlockId, InstrId, u32)>,
     /// Each select made (cf.rs `Tx::select_if`) and its temporary.
     selected: AVec<'a, (u32, VarId)>,
     /// The `execute_flag` of each loop the walk is in that has one.
@@ -641,14 +660,21 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The operands being made are a 16-bit operation's: a constant is
     /// made at 16 bits (precision.rs).
     half: bool,
+    /// The function being made: 0 `main`, else a call's body plus one
+    /// (user_calls.rs `Tx::call_body`).
+    region: u32,
+    /// Each local's part in a call (user_calls.rs).
+    roles: &'a [user_calls::Role],
 }
 
-/// A `const_temp` and the constant it is initialised with.
+/// A `const_temp` and the constant it is initialised with, and the
+/// function it is made in (user_calls.rs `Tx::call_body`).
 #[derive(Clone, Copy)]
 struct Const {
     var: VarId,
     values: [u64; 4],
     n: u8,
+    region: u32,
 }
 
 /// The lanes of value `v`: the exact width where the front end recorded
