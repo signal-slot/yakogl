@@ -419,10 +419,9 @@ pub(super) fn chains(m: &Module<'_>, uses: &[u16]) -> Result<(), PassError> {
         if int_bool::is_konst(m, v) && whole_constant(m, v).is_some() {
             continue;
         }
-        let read = matches!(
-            m.def(v),
-            Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
-        ) && matches!(m.origin_of(v), Some(Origin::Plain) | None);
+        let read =
+            matches!(m.def(v), Some(Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. }))
+                && matches!(m.origin_of(v), Some(Origin::Plain) | None);
         if !read || uses.get(i) != Some(&1) {
             return Err(shape("a swizzle of a swizzle (GLSL's two ir_swizzles; the IR composes them)"));
         }
