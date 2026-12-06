@@ -393,12 +393,21 @@ jobs:
         run: |
           mkdir -p build
           tools/env/gate-probe.sh start build/gate-probe
+      # The rows a pull request reaches are those that read what it changed,
+      # by the record of the newest nightly on main (tools/check_reads.py,
+      # issue #25328): a row the record does not answer for (new, changed,
+      # failed in that run) and a path new since it reach by their scopes,
+      # as without a record. No record found: every row by its scopes.
       - name: tools/check.sh --no-clippy --changed <merge base> (a pull request, the rows its diff reaches, clippy left to the nightly)
         if: steps.seen.outputs.run == 'true' && github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p build
+          mkdir -p build/reads-main
+          if python3 -I tools/ci/fetch_reads_record.py build/reads-main/record.json; then
+            export YAKOGL_CHECK_READS=$PWD/build/reads-main/record.json
+          fi
           base=$(git merge-base "origin/$BASE_REF" HEAD) || { echo "no merge base with origin/$BASE_REF"; exit 1; }
           echo "merge base with origin/$BASE_REF: $base"
           "$RUNNER_TEMP/gate-run.sh" "$RUNNER_TEMP/gate.pgid" tools/check.sh --no-clippy --changed "$base" 2>&1 | tee build/gate-ci.log
@@ -418,8 +427,11 @@ jobs:
         # requires each one tools/check_live_tests.py calls empty to run no
         # test: the proof of that reading on the real tree (docs/ci.md,
         # section 6).
+        # On main it also records the files each row reads
+        # (YAKOGL_CHECK_READS_RECORD), the record a pull request's run reads.
         env:
           YAKOGL_CHECK_RECORD: ${{ github.ref == 'refs/heads/main' && github.sha || '' }}
+          YAKOGL_CHECK_READS_RECORD: ${{ github.ref == 'refs/heads/main' && 'build/reads' || '' }}
           YAKOGL_CHECK_EMPTY_TARGETS: prove
         run: |
           mkdir -p build
@@ -471,6 +483,16 @@ jobs:
             build/check-fail/
             build/check-times/
             build/gate-probe/
+          if-no-files-found: ignore
+      # The reads record of a run on main (record.json, about 1-2 MB): what a
+      # pull request's run reads to choose its rows. Never committed.
+      - name: the reads record (main)
+        if: always() && steps.seen.outputs.run == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-reads
+          path: build/reads/record.json
+          retention-days: 30
           if-no-files-found: ignore
   # A red run on main is a fix task (docs/ci.md, "The nightly: a red one is a
   # fix task"): tools/ci/red_main_issue.py reads the failed rows from the
