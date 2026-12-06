@@ -137,11 +137,14 @@ pub(super) fn global_constants(m: &Module<'_>, chain: &[Chain]) -> Result<(), Pa
     Ok(())
 }
 
+/// A global matrix of constants and its columns ([`Tx::global_matrices`]).
+pub(super) type GlobalMatrix = (MatLocal, [[u32; 4]; 4]);
+
 impl<'a> Tx<'_, '_, '_, 'a> {
     /// The global matrices initialized by a constructor of constants
     /// ([`globals`]), in the order of their declarations: the matrix and
     /// its columns.
-    pub(super) fn global_matrices(&self) -> Result<&'a [(MatLocal, [[u32; 4]; 4])], PassError> {
+    pub(super) fn global_matrices(&self) -> Result<&'a [GlobalMatrix], PassError> {
         let m = self.m;
         let mut out = AVec::new();
         for (x, first) in globals(m) {
