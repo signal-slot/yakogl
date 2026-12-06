@@ -1111,6 +1111,11 @@ pub(super) fn steps_by_one(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) 
         let as_value =
             shape("an increment or decrement read as a value (GLSL's _post_incdec_tmp or assignment_tmp; not built)");
         let Op::Alu(AluOp::Fadd | AluOp::Iadd, s) = *op else { return Err(as_value) };
+        /* lower_precision makes a mediump step 16-bit, its one an fp16
+         * constant (precision.rs builds trees, not this one) */
+        if m.prec_of(v) == Prec::Medium {
+            return Err(shape("an increment or decrement of a mediump or lowp value (16-bit; not built)"));
+        }
         let stored = m.instrs.iter().find_map(|o| match *o {
             Op::StoreLocal { local, index: None, src, .. } if src.val == v => Some(local),
             _ => None,
