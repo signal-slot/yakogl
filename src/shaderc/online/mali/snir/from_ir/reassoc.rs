@@ -26,6 +26,7 @@
 //!
 //! [`grafts`]: super::glsl_ir::grafts
 
+use super::super::glsl_const::K;
 use super::*;
 
 /// A tree node's operation as GLSL's: an `fadd` or `fmul` the front end
@@ -184,6 +185,69 @@ impl Walk<'_, '_> {
 /// The instructions with GLSL's swaps across grafted locals made, or None
 /// when there is none; `chain` gives the operand each swap moves up its
 /// own place ([`Chain::No`]).
+/// An integer sum or product GLSL's `reassociate_constant` changes
+/// (opt_algebraic.cpp:175-216, :265-284 take any type): a constant
+/// operand and the other operand a tree of the same operation, read once
+/// or a grafted local's right-hand side, with a constant in it
+/// (`(int(l) * 1) * k` is `(k * 1) * int(l)`). The port of GLSL's passes
+/// (`glsl::passes_nir`, this file) moves float trees only: refused by
+/// name.
+pub(super) fn integer_trees(m: &Module<'_>, uses: &[u16], chain: &[Chain], k: &[K]) -> Result<(), PassError> {
+    let konst = |v: ValueId| k.get(v.0 as usize).is_some_and(|x| x.is_const());
+    /* the node of the same operation `a` at the operand `x` */
+    let node = |x: ValueId, a: AluOp| -> Option<ValueId> {
+        let v = match chain.get(x.0 as usize) {
+            Some(&Chain::GraftRead(st)) => match m.instr(IrInstr(st)) {
+                Some(&Op::StoreLocal { src, .. }) => src.val,
+                _ => return None,
+            },
+            _ if uses.get(x.0 as usize) == Some(&1) => x,
+            _ => return None,
+        };
+        match m.def(v) {
+            Some(&Op::Alu(b, _)) if b == a && m.origin_of(v) == Some(Origin::Plain) => Some(v),
+            _ => None,
+        }
+    };
+    for (i, op) in m.instrs.iter().enumerate() {
+        let Op::Alu(a @ (AluOp::Iadd | AluOp::Imul), s) = *op else { continue };
+        if m.origin_of(ValueId(i as u32)) != Some(Origin::Plain) {
+            continue;
+        }
+        for at in 0..2 {
+            if !konst(s[at].val) || konst(s[1 - at].val) {
+                continue;
+            }
+            /* a constant down the other operand's tree of `a` */
+            let mut stack = [ValueId(0); 16];
+            let mut sp = 0;
+            if let Some(n) = node(s[1 - at].val, a) {
+                stack[0] = n;
+                sp = 1;
+            }
+            while sp > 0 {
+                sp -= 1;
+                let Some(&Op::Alu(_, t)) = m.def(stack[sp]) else { continue };
+                for x in &t[..2] {
+                    if konst(x.val) {
+                        return Err(shape(
+                            "an integer sum or product GLSL's reassociate_constant reorders (the port moves float \
+                             trees only)",
+                        ));
+                    }
+                    if let Some(n) = node(x.val, a) {
+                        if sp < stack.len() {
+                            stack[sp] = n;
+                            sp += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn across_grafts<'a>(
     m: &Module<'a>,
     uses: &[u16],
