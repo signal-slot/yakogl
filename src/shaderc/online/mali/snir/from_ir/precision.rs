@@ -193,9 +193,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
 
     /// The value bits of the local `l`'s variable: 16 for one
     /// `lower_variables_visitor` lowers (lower_precision.cpp:1023-1060), a
-    /// local the precision table stores at 16 bits.
+    /// local the precision table stores at 16 bits, or a mediump or lowp
+    /// `const` it keeps at 32 bits ([`statements::half_const`]).
     pub(super) fn local_bits(&self, l: LocalId) -> u8 {
-        if self.m.local_prec_of(l) == Prec::Medium {
+        if self.m.local_prec_of(l) == Prec::Medium || super::statements::half_const(self.m, l) {
             16
         } else {
             32

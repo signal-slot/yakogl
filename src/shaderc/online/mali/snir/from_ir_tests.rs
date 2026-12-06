@@ -2470,11 +2470,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a built-in's argument with a shared value",
         ),
         (SHC_STAGE_VERTEX, vs("vec4 c; c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
-        (
-            SHC_STAGE_VERTEX,
-            "attribute vec4 a; float g = 1.0; void main() { gl_Position = a * g; }".into(),
-            "a local stored whole with a constant other than its declaration's initializer",
-        ),
         (SHC_STAGE_VERTEX, vs("vec4 t = a + u; gl_Position = a;"), "a local never read"),
         (
             SHC_STAGE_VERTEX,
@@ -2625,8 +2620,10 @@ fn the_classifier_counts_the_committed_pairs() {
                         Origin::Plain
                         | Origin::Step
                         | Origin::Init { .. }
+                        | Origin::GlobalInit { .. }
                         | Origin::Column { .. }
                         | Origin::Element
+                        | Origin::CtorArg { .. }
                         | Origin::AssignValue => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,

@@ -1,22 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-//! A global variable's initializer: not built.
+//! An assignment in `main` of operations of constants to a whole named
+//! variable: not built.
 //!
-//! A global's initializer in ES is a constant expression, which ast_to_hir
-//! makes the variable's `constant_initializer`, folded
-//! (ast_to_hir.cpp:4841-4873 for a `const`, :4904 for any other), and
-//! nir_lower_variable_initializers stores that constant at the top of
-//! `main`; a constructor argument that reads a `const` global is folded
-//! into the constructor's constant (ast_function.cpp:2442-2453). The front
-//! end stores the global from its initializer's operations, as an
-//! assignment, with no [`Origin::Init`] (lower.rs `declare_var`), and reads
-//! the variable. `named_locals` (glsl_ir.rs) refuses such a store of one
-//! constant; this refuses one of a tree of constants (pair
-//! `deqp_colourpair_rnd_vs_vecop_fs_uniform`, whose
-//! `const float h = (float(4.0) - 0.5);` Mesa stores as 3.5). It also
-//! takes an assignment in `main` of a constant expression to a whole named
-//! variable, which Mesa keeps as operations: the IR does not tell the two
-//! apart.
+//! A global's initializer is recorded (`Origin::GlobalInit`) and built
+//! (statements.rs); a local's declaration (`Origin::Init`) too. Any other
+//! whole store of a named local from operations of constants alone is
+//! refused: the IR does not say whether the source wrote the operations
+//! or a folded constant.
 
 use crate::shaderc::online::ir::{Module, Op, Origin, ValueId};
 
@@ -32,7 +23,7 @@ pub(super) fn global_initializers(m: &Module<'_>) -> Result<(), PassError> {
         let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
         if d.name.is_empty()
             || write_mask & full != full
-            || matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. }))
+            || matches!(m.origin_of(ValueId(i as u32)), Some(Origin::Init { .. } | Origin::GlobalInit { .. }))
         {
             continue;
         }

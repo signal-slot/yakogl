@@ -3621,9 +3621,14 @@ impl<'a> Lower<'_, 'a> {
                  * through a swizzle already (`v.xy.yy`) GLSL has two
                  * `ir_swizzle`s, which the composed swizzle hides. */
                 let n = field.len().min(4);
-                if n > 1 && s.swizzle[..n].iter().all(|&c| c == s.swizzle[0]) {
+                let one = n > 1 && s.swizzle[..n].iter().all(|&c| c == s.swizzle[0]);
+                if one {
                     let k = if inner.swizzle == [0, 1, 2, 3] { ir::Splat::Swizzle } else { ir::Splat::Mixed };
                     self.set_splat(s.val, k);
+                }
+                /* (one lane into several of it is `Mixed` above) */
+                if !one && self.origins {
+                    self.mark_chain(base, inner, s.val);
                 }
                 Ok(s)
             }
@@ -6031,6 +6036,7 @@ impl<'a> Lower<'_, 'a> {
          * float. */
         let to = self.scalar_of_type(to);
         if from == to {
+            self.mark_ctor_arg(e, v.val);
             return Ok(v);
         }
         match (from, to) {
@@ -8165,10 +8171,9 @@ impl<'a> Lower<'_, 'a> {
             self.store_local(l, src, out)?;
             /* the store is a declaration's initializer, which GLSL keeps
              * apart from an assignment ([`ir::Origin::Init`]) */
-            if !global {
-                let v = ValueId(self.instrs.len() as u32 - 1);
-                self.set_origin(v, ir::Origin::Init { konst: storage == StorageQualifier::Const });
-            }
+            let v = ValueId(self.instrs.len() as u32 - 1);
+            let konst = storage == StorageQualifier::Const;
+            self.set_origin(v, if global { ir::Origin::GlobalInit { konst } } else { ir::Origin::Init { konst } });
             return Ok(());
         }
         self.bind(l, global)?;
@@ -9328,15 +9333,80 @@ impl<'a> Lower<'_, 'a> {
 
     /// Record that the source reads `v` in one lane into several in the
     /// form `k` ([`ir::Module::splat`]); a second form makes it
-    /// [`ir::Splat::Mixed`]. A constant is not recorded: the reader makes
-    /// each read of one as wide as the read, which tells the forms apart
+    /// [`ir::Splat::Mixed`], and [`ir::Splat::Chain`] absorbs any other. A
+    /// constant is not recorded, but for a `Chain`: the reader makes each
+    /// read of one as wide as the read, which tells the other forms apart
     /// already.
     fn set_splat(&mut self, v: ValueId, k: ir::Splat) {
-        if matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_))) {
+        if k != ir::Splat::Chain && matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_))) {
             return;
         }
         if let Some(x) = self.splat.as_mut_slice().get_mut(v.0 as usize) {
-            *x = if *x == ir::Splat::None || *x == k { k } else { ir::Splat::Mixed };
+            *x = match (*x, k) {
+                (ir::Splat::Chain, _) | (_, ir::Splat::Chain) => ir::Splat::Chain,
+                (ir::Splat::None, _) => k,
+                (a, b) if a == b => k,
+                _ => ir::Splat::Mixed,
+            };
+        }
+    }
+
+    /// Record that `v`, the value of `e`, is the argument of a constructor
+    /// of one argument that makes no instruction ([`ir::Origin::CtorArg`]),
+    /// when `e` is a constant expression that is no literal: GLSL evaluates
+    /// the constructor. A built-in's result keeps its origin (a call of
+    /// constants is evaluated by its own record); an origin that says how
+    /// to evaluate the value (`Div`, `MatVec`) is lost, and so marked.
+    fn mark_ctor_arg(&mut self, e: ExprId, v: ValueId) {
+        if !self.origins || !self.precs.folds(e) {
+            return;
+        }
+        if matches!(
+            self.instrs.as_slice().get(v.0 as usize),
+            Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_))
+        ) {
+            return;
+        }
+        let Some(o) = self.origin.as_mut_slice().get_mut(v.0 as usize) else { return };
+        *o = match *o {
+            ir::Origin::Builtin { .. } | ir::Origin::Step => return,
+            /* `a - b` is `a + -b` to the bit, and an element's or a
+             * constructor's read is the variable's value */
+            ir::Origin::Plain | ir::Origin::Sub | ir::Origin::Element | ir::Origin::CtorArg { lost: false } => {
+                ir::Origin::CtorArg { lost: false }
+            }
+            _ => ir::Origin::CtorArg { lost: true },
+        };
+    }
+
+    /// Record that `v` is read through a swizzle of `base`, which the
+    /// lowering read as `inner`, when GLSL has a `mov` for `base` already
+    /// ([`ir::Splat::Chain`]): `base` is an `ir_swizzle` that is not all
+    /// the lanes of its own base in order, or another read through a
+    /// swizzle (`vec4(s).x`). Out of line: the recursive lowering must not
+    /// carry its frame.
+    #[inline(never)]
+    fn mark_chain(&mut self, base: ExprId, inner: Src, v: ValueId) {
+        let width = |s: &Self, e: ExprId| usize::from(s.width(e).unwrap_or(4).clamp(1, 4));
+        let moved = match *self.ast.expr(base) {
+            Expr::Field(bb, f)
+                if matches!(
+                    self.types.of(bb).base,
+                    BaseType::Vec(_) | BaseType::IVec(_) | BaseType::UVec(_) | BaseType::BVec(_)
+                ) && !self.types.of(bb).is_array() =>
+            {
+                let lane = |c: u8| match c {
+                    b'x' | b'r' | b's' => 0,
+                    b'y' | b'g' | b't' => 1,
+                    b'z' | b'b' | b'p' => 2,
+                    _ => 3,
+                };
+                f.len() != width(self, bb) || f.bytes().enumerate().any(|(i, c)| lane(c) != i)
+            }
+            _ => inner.swizzle[..width(self, base)].iter().enumerate().any(|(i, &c)| usize::from(c) != i),
+        };
+        if moved {
+            self.set_splat(v, ir::Splat::Chain);
         }
     }
 
@@ -17168,6 +17238,8 @@ mod origin_tests {
                     ir::Origin::Plain
                         | ir::Origin::Step
                         | ir::Origin::Init { .. }
+                        | ir::Origin::GlobalInit { .. }
+                        | ir::Origin::CtorArg { .. }
                         | ir::Origin::Column { .. }
                         | ir::Origin::Element
                 )

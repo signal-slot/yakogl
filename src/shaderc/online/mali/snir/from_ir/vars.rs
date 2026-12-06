@@ -7,6 +7,7 @@
 
 /* the scope this code had in the one file: the parent's imports and items */
 use super::*;
+use crate::shaderc::online::ir::{GlslPrecision, LocalId};
 
 /// Where a uniform dword is: element, column and lane of its declaration.
 #[derive(Clone, Copy, Debug)]
@@ -133,19 +134,43 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             let value = self.b.load_const(bits, &values[..comps as usize])?;
             self.store_deref(deref, value, comps, (1 << comps) - 1)?;
         }
-        for &k in order.as_slice() {
-            let c = self.consts[k as usize];
-            let deref = self.b.deref_var(c.var)?;
-            /* ES 2's int and float are both 32-bit, a bool 1-bit, a
-             * lowered tree's float 16-bit (precision.rs) */
-            let bits = self.var_bits(c.var);
-            let value = self.b.load_const(bits, &c.values[..c.n as usize])?;
-            self.store_deref(deref, value, c.n, (1 << c.n) - 1)?;
+        /* main's, then the globals' and the global instructions'
+         * (statements.rs) */
+        let wrapper = self.wrapper_consts as u32;
+        for &k in order.as_slice().iter().filter(|&&k| k >= wrapper) {
+            self.const_initializer(k)?;
+        }
+        for &(l, b) in self.globals {
+            let var = self.local_var(l as usize)?;
+            let comps = self.b.sh.var(var).ty.vec;
+            let deref = self.b.deref_var(var)?;
+            /* a 16-bit global's is its fp16 value (precision.rs) */
+            let mut values = b.map(u64::from);
+            let bits = self.var_bits(var);
+            if bits == 16 {
+                Self::half_constant(&mut values[..comps as usize]);
+            }
+            let value = self.b.load_const(bits, &values[..comps as usize])?;
+            self.store_deref(deref, value, comps, (1 << comps) - 1)?;
+        }
+        for &k in order.as_slice().iter().filter(|&&k| k < wrapper) {
+            self.const_initializer(k)?;
         }
         if order.len() != self.consts.len() {
             return Err(PassError::Mali(MaliError::Defect(super::super::super::Defect::IrIndex)));
         }
         Ok(())
+    }
+
+    /// The initializer of the `const_temp` `k` of [`Tx::consts`].
+    fn const_initializer(&mut self, k: u32) -> Result<(), PassError> {
+        let c = self.consts[k as usize];
+        let deref = self.b.deref_var(c.var)?;
+        /* ES 2's int and float are both 32-bit, a bool 1-bit, a lowered
+         * tree's float 16-bit (precision.rs) */
+        let bits = self.var_bits(c.var);
+        let value = self.b.load_const(bits, &c.values[..c.n as usize])?;
+        self.store_deref(deref, value, c.n, (1 << c.n) - 1)
     }
 
     /// A read of a variable: `deref_var` (and the derefs of a column or an
@@ -324,9 +349,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.locals[l] = v;
             } else {
                 /* an int or a bool local of its type (int_bool.rs); a bool
-                 * has no precision */
+                 * has no precision, a variable of the source its word
+                 * (`select_gles_precision`: an int's default is mediump in
+                 * a fragment shader) */
                 let base = super::int_bool::local_base(d.ty.scalar);
-                let precision = if base == BaseType::Bool { 0 } else { HIGHP };
+                let word = self.m.local_word_of(LocalId(l as u32)).filter(|&w| w != GlslPrecision::None);
+                let precision = match (base, word) {
+                    (BaseType::Bool, _) => 0,
+                    (_, Some(w)) => w as u8,
+                    _ => HIGHP,
+                };
                 let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, precision, -1, name)?;
                 self.b.sh.var_mut(var).ty.base = base;
                 self.locals[l] = var;

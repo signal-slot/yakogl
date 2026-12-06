@@ -49,9 +49,11 @@ pub(super) fn through(m: &Module<'_>, s: Src) -> Src {
 ///   variable's constant initializer (ast_to_hir.cpp:4904), stored at the
 ///   top of main by nir_lower_variable_initializers, beside the
 ///   assignment ([`Tx::initializers`]); `x = 1.0;` is the assignment
-///   alone. The origin table tells the initializer (`Origin::Init`); a
-///   store of a constant it does not call one (an assignment, a global's
-///   initializer) is refused.
+///   alone. The origin table tells the initializer (`Origin::Init`, a
+///   global's `Origin::GlobalInit`, statements.rs); a store of a constant
+///   it does not call one (an assignment) is refused. A global's
+///   initializer is a global instruction, which GLSL's dead code removal
+///   does not reach: a global so stored counts as read.
 /// - A local that is never read loses its assignments and its declaration
 ///   (`do_dead_code_unlinked`, opt_dead_code.cpp:167, through
 ///   `do_dead_code` :46); the IR keeps the stores.
@@ -66,6 +68,14 @@ pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
         for (i, op) in m.instrs.iter().enumerate() {
             match *op {
                 Op::LoadLocal { local, .. } if local.0 as usize == l => read = true,
+                /* a global's initializer is a global instruction, which
+                 * GLSL's dead code removal does not reach (statements.rs) */
+                Op::StoreLocal { local, .. }
+                    if local.0 as usize == l
+                        && matches!(m.origin_of(ValueId(i as u32)), Some(Origin::GlobalInit { .. })) =>
+                {
+                    read = true
+                }
                 Op::StoreLocal { local, src, write_mask, .. }
                     if local.0 as usize == l
                         && write_mask & full == full
