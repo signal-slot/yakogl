@@ -443,7 +443,8 @@ fn pair(vs: &ShcShader, fs: &ShcShader, log: &mut CStrWriter, who: &str) -> Pair
     use crate::shaderc::online::mali::{MaliShader, Section};
     let (Some(vr), Some(fr)) = (MaliShader::of(vs), MaliShader::of(fs)) else {
         let _ = write!(log, "{who}: a shader of this program was not compiled by the in-process compiler");
-        return Pairing::Refused(-EINVAL);
+        /* a valid program this back end cannot pair: a refusal */
+        return Pairing::Refused(-crate::util::ENOTSUP);
     };
     if vr.moved != fr.moved {
         let _ = write!(log, "{who}: {MALI_NOT_BUILT_FOR_MOTION}");

@@ -223,6 +223,48 @@ has "its console lines stay, under an extra-case line" "$E/refusals/VS9R01.txt" 
 if [ ! -e "$S/extra.tsv" ]; then ok "no extra.tsv without an extra case"; else bad "no extra.tsv without an extra case"; fi
 if python3 -I "$here/mali-deqp-tally.py" --tally --per-case "$E" > "$t/outx" 2> "$t/err"; then ok "tally reads the slice with extra.tsv"; else bad "tally reads the slice with extra.tsv"; cat "$t/err"; fi
 
+# the refusal form (src/gl/refusal.rs, #25312): an image that prints every
+# refused compile and link as a "yakogl-refusal:" line. The link refusal has
+# no word "refused" and is read; a compile error keeps its glCompileShader
+# line and is not a refusal, even when its text holds the word (the form
+# decides, not the word). The session above (the form before it) still reads
+# as it did.
+N=$t/log/2026-11-25-imx95-gles2-S3b-00000000
+cp -R "$t/pristine" "$N"
+LINKREF="online shaderc: a Mali link whose stages place a varying at different offsets is not lowered yet ('f')"
+{
+	boot
+	echo "deqp: case filter '$P.a.*'"
+	echo "yakogl-refusal: compile errno=-134 shader=3 stage=fragment bytes=120: online shaderc: the code generator refused this fragment shader: Mali(Valhall: a widget operand is not lowered yet)"
+	echo "deqp: Fail $P.a.one"
+	echo "glCompileShader(4): 0:1: 'refused' : syntax error [fragment stage, 9 bytes]"
+	echo "deqp: Pass $P.a.two"
+	echo "yakogl-refusal: link errno=-134 program=2: $LINKREF"
+	echo "deqp: Fail $P.a.three"
+	echo "deqp: done: 1 passed, 2 failed, 0 not supported, 0 warnings, complete=1"
+	echo "deqp: summary: 3 cases begun, 3 with a result, 0 without"
+	echo "verdin_imx95: board: run over: PSCI SYSTEM_RESET at 5123 ms"
+} > "$N/console/VS9R01.log"
+if run --commit $Z "$N" > "$t/outn" 2> "$t/err"; then ok "the refusal form: converts"; else bad "the refusal form: converts"; cat "$t/err"; fi
+has "the refusal form: the compile refusal's info log" "$N/refusals.tsv" \
+	"$(printf '%s.a.one\tonline shaderc: the code generator refused this fragment shader: Mali(Valhall: a widget operand is not lowered yet)' $P)"
+has "the refusal form: the link refusal without the word 'refused'" "$N/refusals.tsv" "$(printf '%s.a.three\t%s' $P "$LINKREF")"
+hasnt "the refusal form: a compile error is not a refusal, whatever its words" "$N/refusals.tsv" "$P.a.two"
+hasnt "the refusal form: no prefix or field in the text" "$N/refusals.tsv" "errno="
+has "the refusal form: first_refused= is the row's first refusal" "$N/chunks.tsv" \
+	"5123 ms first_refused=online shaderc: the code generator refused this fragment shader"
+python3 -I "$T" --tally --per-case "$N" > "$t/tallyn" 2>&1 || bad "the refusal form: the tally runs"
+has "the refusal form: the tally names the link refusal as the Fail's cause" "$t/tallyn" \
+	"refused, link: a Mali link whose stages place a varying at different offsets"
+# the same link refusal in the form before: not seen (what the committed
+# slices of 2026-12-06 kept by hand in link-refusals.txt)
+O=$t/log/2026-11-25-imx95-gles2-S4-00000000
+cp -R "$t/pristine" "$O"
+sed "s|^deqp: Fail $P.a.three|glLinkProgram(2): $LINKREF\n&|" "$t/pristine/console/VS9R01.log" > "$O/console/VS9R01.log"
+run --commit $Z "$O" > /dev/null 2> "$t/err" || { bad "the form before: converts"; cat "$t/err"; }
+has "the form before: its compile refusal is read as before" "$O/refusals.tsv" "$(printf '%s.a.one\tonline shaderc: the code generator refused' $P)"
+hasnt "the form before: a line without 'refused' is not read (as the committed slices were made)" "$O/refusals.tsv" "$P.a.three"
+
 # inconsistent sessions: exit 1, nothing written
 inconsistent() { # label dir
 	run --commit $Z "$2" > /dev/null 2> "$t/err"

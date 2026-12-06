@@ -43,6 +43,8 @@ pub mod program;
 #[cfg(not(feature = "report-es2"))]
 pub(crate) mod program_binary;
 pub mod program_binary_format;
+/// The one console line of a refused compile or link (`yakogl-refusal:`).
+pub mod refusal;
 pub mod shader;
 pub mod srgb;
 pub mod state;
