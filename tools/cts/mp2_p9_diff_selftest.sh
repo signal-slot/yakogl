@@ -124,10 +124,10 @@ run "$D/nonexistent" >/dev/null; chk "missing input exits 2" test $? -eq 2
 run "$D/dk.tsv" "$D/dk.log" >/dev/null; chk "mixed forms exit 2" test $? -eq 2
 
 # the real baseline against itself: 19 shared, none new
-out=$(python3 -I "$TOOL" --report-only "$HERE/imx8mp-full-tree-29460f96.results.tsv"); rc=$?
+out=$(python3 -I "$TOOL" --report-only "$HERE/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv"); rc=$?
 chk "i.MX8MP baseline: 19 shared, 0 new" grep -qx 'mp2-p9-diff: shared 19, new 0, fixed 0, missing 0' <<<"$out"
 chk "i.MX8MP baseline: --report-only exit 0" test $rc -eq 0
-python3 -I "$TOOL" "$HERE/imx8mp-full-tree-29460f96.results.tsv" >/dev/null
+python3 -I "$TOOL" "$HERE/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv" >/dev/null
 chk "i.MX8MP baseline: exit 0 without --report-only" test $? -eq 0
 
 echo "mp2_p9_diff selftest: $pass ok, $fail failed"

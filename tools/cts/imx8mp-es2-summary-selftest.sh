@@ -15,7 +15,7 @@ case $(cd "$TMPDIR" && pwd -P) in /tmp|/tmp/*|/var/tmp|/var/tmp/*) echo "TMPDIR 
 T=$(mktemp -d "$TMPDIR/es2-summary.XXXXXX") || exit 2
 trap 'rm -rf "$T"' EXIT
 TOOL="$HERE/imx8mp-es2-summary.py"
-BASE="$HERE/imx8mp-full-tree-29460f96.results.tsv"
+BASE="$HERE/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv"
 fails=0
 
 # gen OUT FIRST LAST BOARD: the baseline's entries FIRST..LAST as clean verdict lines of board.sh BOARD

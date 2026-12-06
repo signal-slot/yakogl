@@ -30,7 +30,7 @@ DK_RESULT (one or more) is read in any of these forms:
 Several files are united; a later file's status for a case replaces an
 earlier one's.
 
---imx8mp FILE (default tools/cts/imx8mp-full-tree-29460f96.results.tsv, the
+--imx8mp FILE (default tools/cts/log/2026-10-03-imx8mp-gles2-29460f96/results.tsv, the
 i.MX8MP full-tree run) is read in the same forms;
 its failing set is the i.MX8MP failure list.
 """
@@ -84,7 +84,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("result", nargs="+", metavar="DK_RESULT")
     ap.add_argument("--imx8mp", default=os.path.join(
-        HERE, "imx8mp-full-tree-29460f96.results.tsv"))
+        HERE, "log", "2026-10-03-imx8mp-gles2-29460f96", "results.tsv"))
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 when a case fails on the DK only")
     ap.add_argument("--quiet", action="store_true", help="counts only")
