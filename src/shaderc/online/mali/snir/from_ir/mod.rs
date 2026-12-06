@@ -74,7 +74,9 @@
 //! - Refused: a variable read once for
 //!   several users (a built-in's expansion, which Mesa inlines with a read
 //!   per use), a local stored whole with a constant other than by its
-//!   declaration, or never read ([`named_locals`]).
+//!   declaration, or a global never read ([`named_locals`]).
+//! - What GLSL drops (a value nothing reads, the assignments to a variable
+//!   nothing reads) is not made ([`statements::dropped`]).
 //!
 //! The front end has lowered some operations early (the note's section
 //! 4.2); its origin table (`ir::Module::origin`, section 4.4) says where,
@@ -246,7 +248,6 @@ mod reassoc;
 mod statements;
 mod tex;
 mod uniforms;
-mod unread;
 mod vars;
 
 pub(super) use call::ONE_OPCODE;
@@ -343,8 +344,8 @@ pub fn translate<'r, 'a>(
     aggregates::holders(m)?;
     statements::chains(m)?;
     statements::lone_medium_reads(m)?;
-    unread::unread(m, uses)?;
     cf::count_cond_uses(m, uses);
+    statements::dropped(m, uses, chain, arena)?;
     vars::aliased_attributes(m)?;
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
@@ -355,8 +356,8 @@ pub fn translate<'r, 'a>(
     operators(m, uses, absorbed)?;
     int_bool::int_bool(m, uses, absorbed)?;
     cf::steps_by_one(m, uses, absorbed)?;
-    named_locals(m)?;
-    global_init::global_initializers(m)?;
+    named_locals(m, chain)?;
+    global_init::global_initializers(m, chain)?;
     locals::matrices(m, uses, chain)?;
     locals::copy_outs(m, uses, chain)?;
     /* the control flow as GLSL IR has it (cf.rs) */
@@ -397,6 +398,10 @@ pub fn translate<'r, 'a>(
     for i in (0..n).rev() {
         let v = ValueId(i as u32);
         let (Some(Origin::Init { .. }), Op::StoreLocal { local, .. }) = (m.origin_of(v), m.instrs[i]) else { continue };
+        /* a local nothing reads has no declaration left (statements.rs) */
+        if chain[i] == Chain::InitTmp {
+            continue;
+        }
         if let Some(b) = glsl_const::initializer(source, k, v)? {
             inits.push(arena, (local.0, b)).map_err(oom)?;
         }
@@ -516,6 +521,12 @@ enum Chain {
     /// is dereferenced, by the select whose last `Bcsel` is this value id
     /// (aggregates.rs [`aggregates::index_reads`]).
     Index(u32),
+    /// A value nothing reads, or a store to a compiler temporary nothing
+    /// reads: GLSL drops it ([`statements::dropped`]); never made.
+    Dead,
+    /// The initializer's store of a local nothing reads: GLSL's
+    /// `assignment_tmp` of it alone remains ([`Tx::init_tmp`]).
+    InitTmp,
 }
 
 /// [`Tx::holder`] of a value that is no matrix product's root.

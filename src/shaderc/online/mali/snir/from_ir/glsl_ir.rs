@@ -58,7 +58,7 @@ pub(super) fn through(m: &Module<'_>, s: Src) -> Src {
 /// - A local that is never read loses its assignments and its declaration
 ///   (`do_dead_code_unlinked`, opt_dead_code.cpp:167, through
 ///   `do_dead_code` :46); the IR keeps the stores.
-pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
+pub(super) fn named_locals(m: &Module<'_>, chain: &[Chain]) -> Result<(), PassError> {
     for (l, d) in m.locals.iter().enumerate() {
         /* a matrix's column: the matrix is one variable (locals.rs); an
          * array's slot, of one variable too (aggregates.rs `holders`) */
@@ -66,6 +66,14 @@ pub(super) fn named_locals(m: &Module<'_>) -> Result<(), PassError> {
             || super::locals::matrix_local(m, l).is_some()
             || super::aggregates::local_slot(m, l).is_some()
         {
+            continue;
+        }
+        /* a local nothing reads, which GLSL removes (statements.rs) */
+        let removed = m.instrs.iter().enumerate().any(|(i, op)| {
+            matches!(*op, Op::StoreLocal { local, .. } if local.0 as usize == l)
+                && matches!(chain.get(i), Some(Chain::Dead | Chain::InitTmp))
+        });
+        if removed {
             continue;
         }
         let full = (1u8 << d.ty.comps.clamp(1, 4)) - 1;
@@ -149,7 +157,8 @@ pub(super) fn grafts(
                         store = Some(i);
                     }
                 }
-                Op::LoadLocal { local, .. } if local.0 as usize == l => {
+                /* a read GLSL drops (statements.rs) is none */
+                Op::LoadLocal { local, .. } if local.0 as usize == l && chain[i] != Chain::Dead => {
                     reads += reads_of(chain, calls, i);
                     read = Some(i);
                 }

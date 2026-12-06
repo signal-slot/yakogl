@@ -2470,7 +2470,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             "a built-in's argument with a shared value",
         ),
         (SHC_STAGE_VERTEX, vs("vec4 c; c = vec4(1.0); gl_Position = a + c;"), "a local stored whole with a constant"),
-        (SHC_STAGE_VERTEX, vs("vec4 t = a + u; gl_Position = a;"), "a local never read"),
         (
             SHC_STAGE_VERTEX,
             "attribute vec4 a; uniform vec4 u; vec4 f(vec4 x) { return x + u; } void main() { gl_Position = f(a); }"
@@ -2500,7 +2499,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             vs("const float k = 2.0; gl_Position = (a * 2.0) * k;"),
             "a constant expression that is no literal in a sum or product with a constant",
         ),
-        (SHC_STAGE_VERTEX, vs("const float k = 2.0; gl_Position = min(a, k);"), "a local never read"),
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(a, 0.0, 2.0);"), "a call to clamp with constant bounds other"),
         (
             SHC_STAGE_VERTEX,
