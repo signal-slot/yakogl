@@ -158,6 +158,18 @@ impl<'a> Precs<'a> {
         class
     }
 
+    /// The precision qualifier the variable `d` was declared with (as
+    /// [`Precs::global_word`] gives a global's): the qualifier written,
+    /// else the default in force, else none.
+    pub fn word(&self, d: DeclId) -> GlslPrecision {
+        match precision_of((self.decls.get(d.0 as usize).copied().unwrap_or(0) >> 2) & 3) {
+            Precision::Default => GlslPrecision::None,
+            Precision::High => GlslPrecision::High,
+            Precision::Medium => GlslPrecision::Medium,
+            Precision::Low => GlslPrecision::Low,
+        }
+    }
+
     /// The precision qualifier of the top-level variable `path` names
     /// (the reflection's spelling, as [`Precs::global_path`] reads it):
     /// Mesa's `ir_variable::data.precision`, which `select_gles_precision`

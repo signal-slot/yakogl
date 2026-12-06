@@ -39,8 +39,8 @@
 //!
 //! A mediump or lowp value is in the class (M3b): `lower_precision`'s
 //! 16-bit trees and their conversions, and its lowered built-in calls
-//! (from_ir/precision.rs). Out still: a local or a uniform stored at 16
-//! bits.
+//! and its locals stored at 16 bits (from_ir/precision.rs). Out still: a
+//! uniform stored at 16 bits.
 
 use crate::shaderc::online::ir::{
     AluOp, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
@@ -119,9 +119,15 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
         }
         match m.local_prec.get(l) {
             _ if int_bool => {}
-            Some(Prec::High) => {}
+            /* a mediump local is stored at 16 bits (from_ir/precision.rs);
+             * a matrix one of a whole variable (from_ir/locals.rs) is not
+             * built */
+            Some(Prec::Medium) if super::from_ir::is_matrix_local(m, l) => {
+                return out("a mediump or lowp matrix local (16-bit, not built)")
+            }
+            Some(Prec::High | Prec::Medium) => {}
             Some(Prec::Unknown) => return out("a local of unknown precision (Prec::Unknown)"),
-            _ => return out("a mediump local"),
+            _ => return out("a local of no precision class"),
         }
         /* an array or a struct: several locals of one name; a matrix
          * written whole is one variable (from_ir/locals.rs) */
