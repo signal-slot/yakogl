@@ -75,7 +75,6 @@
 
 use super::super::{CfKind, JumpKind};
 use super::*;
-use crate::shaderc::online::ir::Prec;
 
 /// The depth the shape of the control flow is followed to.
 const MAX_DEPTH: u32 = 64;
@@ -1111,11 +1110,6 @@ pub(super) fn steps_by_one(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) 
         let as_value =
             shape("an increment or decrement read as a value (GLSL's _post_incdec_tmp or assignment_tmp; not built)");
         let Op::Alu(AluOp::Fadd | AluOp::Iadd, s) = *op else { return Err(as_value) };
-        /* lower_precision makes a mediump step 16-bit, its one an fp16
-         * constant (precision.rs builds trees, not this one) */
-        if m.prec_of(v) == Prec::Medium {
-            return Err(shape("an increment or decrement of a mediump or lowp value (16-bit; not built)"));
-        }
         let stored = m.instrs.iter().find_map(|o| match *o {
             Op::StoreLocal { local, index: None, src, .. } if src.val == v => Some(local),
             _ => None,
@@ -1271,15 +1265,16 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let m = self.m;
         let v = ValueId(i);
         /* a temporary's precision as lower_precision gives it
-         * (lower_precision.cpp:585-605): highp but for a lowerable float */
-        let precision = |x: ValueId| if m.prec_of(x) == Prec::Medium { 2 } else { 1 };
+         * (lower_precision.cpp:585-605): highp but for a lowerable float
+         * (precision.rs) */
+        let precision = |t: &Self, x: ValueId| if t.lowerable_rvalue(x) { 2 } else { 1 };
         if m.origin_of(v) == Some(Origin::StepValue) {
             let Some(StepRead::Post { .. }) = step_value(m, v) else { return Ok(false) };
             let Some(&Op::LoadLocal { local, .. }) = m.def(v) else { return Ok(false) };
             let var = self.local_var(local.0 as usize)?;
             let comps = self.b.sh.var(var).ty.vec;
             let base = self.b.sh.var(var).ty.base;
-            let p = if base == BaseType::Float { precision(v) } else { 1 };
+            let p = if matches!(base, BaseType::Float | BaseType::Float16) { precision(self, v) } else { 1 };
             let tmp = self.temp("_post_incdec_tmp", comps, p)?;
             self.b.sh.var_mut(tmp).ty.base = base;
             let deref = self.lhs(tmp)?;
@@ -1300,7 +1295,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let var = self.local_var(local.0 as usize)?;
         let comps = self.b.sh.var(var).ty.vec;
         let base = self.b.sh.var(var).ty.base;
-        let p = if base == BaseType::Float { precision(src.val) } else { 1 };
+        let p = if matches!(base, BaseType::Float | BaseType::Float16) { precision(self, src.val) } else { 1 };
         let tmp = self.temp("assignment_tmp", comps, p)?;
         self.b.sh.var_mut(tmp).ty.base = base;
         self.store(tmp, comps, src, (1 << comps) - 1, false)?;
@@ -1490,7 +1485,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let comps = width(m, v);
         let mark = self.mark(self.b.cursor);
         let x = self.src(s[0], comps)?;
-        let y = self.src(Src { val: one.val, swizzle: [one.swizzle[0]; 4] }, comps)?;
+        /* a mediump step is lowered (lower_precision.cpp:156-169): its one,
+         * a constant of the lowered tree, is the fp16 1.0 (:743-747) */
+        self.half = a == AluOp::Fadd && self.medium(v);
+        let y = self.src(Src { val: one.val, swizzle: [one.swizzle[0]; 4] }, comps);
+        self.half = false;
+        let y = y?;
         self.b.fp_math_ctrl = 0;
         let out = self.b.alu_comps(op, comps, &[x, y]);
         self.b.fp_math_ctrl = fp::FAST_MATH;
