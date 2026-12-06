@@ -20,7 +20,6 @@ use super::from_ir;
 use super::from_ir_tests::normalise;
 use super::link_varyings::{self, Placement, VARYING_SLOT_VAR0};
 use super::print::{FRAG_RESULT_NAMES, VARYING_SLOT_NAMES, VERT_ATTRIB_NAMES};
-use super::scope::Link;
 use super::{mode, PassError, Shader, Stage, VarId};
 use crate::shaderc::online::codegen;
 use crate::shaderc::online::store;
@@ -72,8 +71,7 @@ fn translated(stage: u32, src: &str, partner: Option<&str>) -> Result<(String, S
         let other = if stage == SHC_STAGE_FRAGMENT { SHC_STAGE_VERTEX } else { SHC_STAGE_FRAGMENT };
         let p =
             partner.map(|p| codegen::lower_source_nir(other, p.as_bytes(), &[], s).expect("the front end takes it"));
-        let mut sh =
-            from_ir::shader_of(&l.module, p.as_ref().map(|p| &p.module), &Link::default(), &|_: &str| false, s)?;
+        let mut sh = from_ir::shader_of(&l.module, p.as_ref().map(|p| &p.module), &|_: &str| false, s)?;
         let io = io_decls(&sh);
         Ok((io, super::parse::printed(&mut sh)))
     })
