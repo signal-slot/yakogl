@@ -203,6 +203,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 let comps = self.b.sh.var(vec_var).ty.vec;
                 Val { def: self.load_deref(d, comps)?, swz: [0, 1, 2, 3] }
             };
+            /* a 16-bit matrix or vector variable's conversions in the
+             * flattened product are not built (precision.rs) */
+            if self.b.sh.def(col.def).bits == 16 || self.b.sh.def(v.def).bits == 16 {
+                return Err(shape("a matrix product of a 16-bit matrix or vector variable"));
+            }
             let lane = v.swz[j];
             let x = self.swizzle(AluSrc::swz(v.def, &[lane]), 1)?;
             let t =
