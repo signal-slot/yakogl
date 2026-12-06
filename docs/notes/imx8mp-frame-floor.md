@@ -847,7 +847,7 @@ images are the opt-in arms. The environment is as in
 `NOSTD_PATCH_DIR`, `AGL_SLINT_CLUSTER_DIR`, `NOTO_SANS_DIR`,
 `RUSTUP_TOOLCHAIN=nightly`; `tools/cts/deps-env.sh imx8mp` prints them for
 the deps cache's layout (`export $(tools/cts/deps-env.sh imx8mp)`).
-`BOARD_HOST` is the leased board's ssh login (ccfarm's `ask_farm`; never in
+`BOARD_HOST` is the leased board's ssh login (connected's `ask_farm`; never in
 a file). `BOARD_BOOT=uboot-mmc` as in the earlier i.MX8MP sessions. Run from
 the checkout's top with a tree that has this change
 (`driver/zephyr/lib/board/imx8mp/board_imx8mp.c` has `latch_thread`).
@@ -905,7 +905,7 @@ Expected:
 | SV | the same PROBES record as SO | Scanned in place, paced by the show's latch wait as before. |
 | CL | `verdict=done result=record:PROBES record=594b0601,10c410c4,1905f7bf,b1076d5f` | Probes as before; two halves in place, paced as before. |
 
-The picture, which no record shows: a person at the panel (or ccfarm's
+The picture, which no record shows: a person at the panel (or the farm's
 camera, as the Pi 4 sessions used) watches GM-clear-3buf and GM-3buf for a
 few scenes, and GM for comparison. Expected: each scene whole, as at
 `b421b447`, no bands of another frame, no pieces of a clear. This is the
@@ -982,7 +982,7 @@ session needs eyes on the panel, or a frame-count line in the Slint record.
 
 The `view` image of step 1 (one scene, `clear`, the window a view into the
 screen), four runs, one page each. The environment is step 2's
-(`export $(tools/cts/deps-env.sh imx8mp)`; `BOARD_HOST` from ccfarm's
+(`export $(tools/cts/deps-env.sh imx8mp)`; `BOARD_HOST` from connected's
 `ask_farm`, never in a file; `BOARD_BOOT=uboot-mmc`). From the checkout's
 top:
 
