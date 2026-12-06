@@ -91,6 +91,9 @@ want some/new/place.rs all
 want tools/check_rows.py all
 # a claim decides what the paths under it reach
 want tests/check.rows all
+# they decide which rows a change reaches by what the rows read
+want tools/check_reads.py all
+want tools/reads/rowtrace.c all
 want check.rows all
 # a document reaches the tools rows, which read the documents (issue #25243):
 # no list says which row reads which, so none is left out

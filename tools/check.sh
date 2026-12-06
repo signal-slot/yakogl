@@ -122,7 +122,35 @@ set -u
 
 # YAKOGL_CHECK_ROOT: the checkout, for a copy of this script kept elsewhere
 # (the merge base's, which --changed runs to list its rows: row_defs below).
+SELF=$(realpath -- "$0")
 cd "${YAKOGL_CHECK_ROOT:-$(dirname "$0")/..}" || exit 2
+
+# YAKOGL_CHECK_READS_RECORD=<dir>: a recording run (the nightly on main,
+# issue #25328). Every process of the run, this script's own shells
+# included, runs under tools/reads/rowtrace.so, which writes the paths of
+# this tree each process opens, looks at, lists and runs into <dir>/trace;
+# at the end tools/check_reads.py makes <dir>/record.json, the files each
+# row that passed read. A pull request's --changed run reads such a record
+# (YAKOGL_CHECK_READS) to reach the rows that read what it changed. The
+# script starts itself again once, with the preload in its environment, so
+# that the reads of bash builtins in the rows' own shells are seen as well.
+if [ -n "${YAKOGL_CHECK_READS_RECORD-}" ] && [ -z "${YAKOGL_CHECK_READS_PRELOADED-}" ]; then
+  READS_DIR=$(realpath -m "$YAKOGL_CHECK_READS_RECORD")
+  rm -rf "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" "$READS_DIR/record.json" &&
+    mkdir -p "$READS_DIR/trace" "$READS_DIR/rows" "$READS_DIR/deps" ||
+    { echo "check.sh: cannot make the reads record's directory $READS_DIR"; exit 2; }
+  cc -O2 -shared -fPIC -o "$READS_DIR/rowtrace.so" tools/reads/rowtrace.c -ldl ||
+    { echo "check.sh: cannot build tools/reads/rowtrace.c for the reads record"; exit 2; }
+  # ASan refuses a library loaded before its own unless told not to check.
+  exec env LD_PRELOAD="$READS_DIR/rowtrace.so${LD_PRELOAD:+ $LD_PRELOAD}" ROWTRACE_DIR="$READS_DIR/trace" \
+    ROWTRACE_ROOT="$(pwd -P)" ASAN_OPTIONS="${ASAN_OPTIONS:+$ASAN_OPTIONS:}verify_asan_link_order=0" \
+    YAKOGL_CHECK_READS_PRELOADED="$READS_DIR" YAKOGL_CHECK_READS_OWNER=$$ bash "$SELF" "$@"
+fi
+# The run that records is the one exec'ed above (the same pid). A check.sh
+# that one of its rows starts (a self-test's plans) inherits the preload, so
+# its reads count for that row, but it records nothing itself.
+READS_DIR=
+[ -n "${YAKOGL_CHECK_READS_PRELOADED-}" ] && [ "${YAKOGL_CHECK_READS_OWNER-}" = "$$" ] && READS_DIR=$YAKOGL_CHECK_READS_PRELOADED
 
 # The external inputs (ZEPHYR_WS, HAL_NXP_DIR, PCO_SHC, GLMARK2_SRC,
 # DEQP_GLES3_TEST_DIR, DEQP_GLES2_TEST_DIR, DEQP_ES2_PROGRAMS, ...) are the
@@ -564,6 +592,51 @@ script_rows_changed() {
     <(printf '%s\n' "$base_defs" | grep $'^rowdef\t' | cut -f2,3 | sort) | cut -f1 | sort -u > "$out"
   return 0
 }
+# YAKOGL_CHECK_READS=<record.json> (a pull request's --changed run, with the
+# record of the last recording run on main, tools/check_reads.py): a row
+# the record answers for (READ_VALID) is reached by what it read
+# (READ_WANT), not by its scopes; any other row by its scopes, as before.
+# A row's record does not answer when the row is not in it (new, failed,
+# a gap, or its reads were not all seen) or when its definition differs
+# from the record's commit's script (script_rows_changed; when the
+# machinery differs, no record answers). A changed path that is not in the
+# tree at the record's commit (new) reaches by its scopes every row,
+# recorded or not (SCOPES_WIDE): no record knows who reads it.
+declare -A READ_VALID=() READ_WANT=()
+SCOPES_WIDE=
+reads_plan() {
+  local commit base_sh stale line wide=() why
+  commit=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["commit"])' "$YAKOGL_CHECK_READS" 2>/dev/null)
+  if [ -z "$commit" ] || ! git cat-file -e "$commit^{commit}" 2>/dev/null; then
+    echo "check.sh: reads record $YAKOGL_CHECK_READS: unreadable, or its commit is not here: every row by its scopes"
+    return 0
+  fi
+  base_sh=$(mktemp "$PWD/build/check/reads-check.XXXXXX") || return 0
+  stale=$base_sh.stale
+  # YAKOGL_CHECK_READS_SCRIPT=<file> stands in for the record's script (the
+  # self-test, which records on a tree that is not committed)
+  if ! { if [ -n "${YAKOGL_CHECK_READS_SCRIPT-}" ]; then cat "$YAKOGL_CHECK_READS_SCRIPT"; else git show "$commit:tools/check.sh"; fi; } > "$base_sh" 2>/dev/null ||
+    ! why=$(script_rows_changed "$base_sh" "$stale"); then
+    echo "check.sh: reads record of ${commit:0:10}: not used, every row by its scopes: ${why#*every row: }"
+    rm -f "$base_sh" "$stale"
+    return 0
+  fi
+  # shellcheck disable=SC2086  # the paths are words
+  while IFS= read -r line; do
+    case "$line" in
+    "valid "*) READ_VALID[${line#valid }]=1 ;;
+    "want "*) READ_WANT[${line#want }]=1 ;;
+    "wide "*) wide+=("${line#wide }") ;;
+    esac
+  done < <(python3 -I tools/check_reads.py plan "$YAKOGL_CHECK_READS" "$stale" $changed_paths)
+  rm -f "$base_sh" "$stale"
+  if [ "${#wide[@]}" -gt 0 ]; then
+    owned_scopes_load "${wide[@]}"
+    SCOPES_WIDE=$(for line in "${wide[@]}"; do scope_of_path "$line"; done | sort -u | tr '\n' ' ')
+    case " $SCOPES_WIDE " in *" all "*) SCOPES_WIDE=all ;; esac
+  fi
+  echo "check.sh: reads record of ${commit:0:10}: ${#READ_VALID[@]} row(s) answer by what they read, ${#READ_WANT[@]} of them reached; ${#wide[@]} path(s) new since it, by their scopes: ${SCOPES_WIDE:-none}"
+}
 # 0 when the row with this label and command runs for a change of this
 # script: its definition changed, or its program reads tools/check.sh (a
 # file its command names that names check.sh on a line that is not a
@@ -625,6 +698,7 @@ if [ -n "$CHANGED_BASE" ]; then
     echo "check.sh: tools/check.sh changed the definition of $(grep -c . "$SCRIPT_ROWS") row(s); they run, with the rows whose program reads tools/check.sh:"
     sed 's/^/      changed: /' "$SCRIPT_ROWS"
   fi
+  [ -n "${YAKOGL_CHECK_READS-}" ] && [ "$LOCAL" -eq 0 ] && reads_plan
 fi
 ROW_SCOPES=all
 ROW_TESTS=
@@ -648,6 +722,17 @@ tests_narrow_row() {
 # 0 when the rows under the current `scope` line are selected.
 wanted() {
   local s
+  # a row the reads record answers for: what it read, and the new paths
+  if [ -n "${label-}" ] && [ -n "${READ_VALID[$label]+x}" ]; then
+    [ -n "${READ_WANT[$label]+x}" ] && return 0
+    [ "$SCOPES_WIDE" = all ] && return 0
+    for s in $ROW_SCOPES; do
+      # `all` and `licence` rows are reached by any new path, as before
+      [ "$s" = all ] || [ "$s" = licence ] && [ -n "$SCOPES_WIDE" ] && return 0
+      case " $SCOPES_WIDE " in *" $s "*) return 0 ;; esac
+    done
+    return 1
+  fi
   if [ "$SCOPES" = all ]; then
     [ "$LOCAL" -eq 0 ] && return 0
     for s in $ROW_SCOPES; do [ "$s" = local ] && return 0; done
@@ -1103,6 +1188,15 @@ run_row() (
     echo gap > "$ROWS/$n.verdict"
   else
     echo fail > "$ROWS/$n.verdict"
+  fi
+  # a recording run: the row's label, verdict, process and program
+  # (tools/check_reads.py reduce)
+  if [ -n "$READS_DIR" ]; then
+    local st=()
+    read -r -a st < "/proc/$BASHPID/stat"
+    { printf '%s\t%s\t%s.%s\t%s' "$(cat "$ROWS/$n.label")" "$(cat "$ROWS/$n.verdict")" "$BASHPID" "${st[21]}" \
+        "$READS_DIR/deps/$n"
+      printf '\t%s' "$@"; echo; } > "$READS_DIR/rows/$n"
   fi
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"
   [ "$PRUNE" -eq 1 ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_prune "$n"
@@ -2025,6 +2119,32 @@ for line in sys.stdin:
     t = m["target"]
     print("\t".join([m["executable"], os.path.dirname(m["manifest_path"]), t["name"], "/".join(t["kind"]), t["src_path"]]))
 ') || return 1
+  # A recording run: the dep-info of every unit of this tree the build made
+  # or found fresh, and the build scripts' outputs (their rerun-if-changed
+  # inputs). A fresh unit runs no compiler, so the trace alone would not see
+  # its sources (tools/check_reads.py).
+  if [ -n "$READS_DIR" ] && [ -n "${ROW_SEQ-}" ]; then
+    printf '%s\n' "$listing" | env -u LD_PRELOAD python3 -I -c '
+import json, os, sys
+for line in sys.stdin:
+    try:
+        m = json.loads(line)
+    except ValueError:
+        continue
+    if not m.get("package_id", "").startswith("path+"):
+        continue
+    if m.get("reason") == "compiler-artifact":
+        for f in m["filenames"]:
+            stem = os.path.splitext(os.path.basename(f))[0]
+            if stem.startswith("lib") and f.endswith((".rlib", ".rmeta", ".so", ".a")):
+                stem = stem[3:]
+            d = os.path.join(os.path.dirname(f), stem + ".d")
+            if os.path.exists(d):
+                print("d " + d)
+    elif m.get("reason") == "build-script-executed" and m.get("out_dir"):
+        print("b " + os.path.join(os.path.dirname(m["out_dir"]), "output"))
+' >> "$READS_DIR/deps/$ROW_SEQ"
+  fi
   if [ -z "$bins" ]; then
     echo "cargo_test: cargo listed no test binary for: cargo test ${cargo_args[*]}"
     echo "0 0" >> "$TEST_STATE/counts"
@@ -2312,11 +2432,29 @@ for k, v in json.load(sys.stdin)["rust-suites"].items():
   return 0
 }
 
+# reads_reduce: a recording run's record.json, from its trace and the rows'
+# lines. A record that cannot be made is said and fails no row: a pull
+# request without a record reaches its rows by their scopes, as before.
+reads_reduce() {
+  {
+    cat "$READS_DIR"/rows/* 2>/dev/null
+    printf '#tree %s\n' "${TEST_TREE_PATHS[@]}"
+  } > "$READS_DIR/rows.tsv"
+  if env -u LD_PRELOAD python3 -I tools/check_reads.py reduce "$READS_DIR/trace" "$READS_DIR/rows.tsv" \
+    "$(git rev-parse HEAD)" "$READS_DIR/record.json"; then
+    echo "check.sh: the reads record: $READS_DIR/record.json ($(du -h "$READS_DIR/record.json" | cut -f1))"
+    rm -rf "$READS_DIR/trace"
+  else
+    echo "check.sh: the reads record was NOT made (tools/check_reads.py reduce failed); the trace is kept in $READS_DIR/trace"
+  fi
+}
+
 # The summary line and the verdict; the end of every run.
 summary() {
   [ -z "${YAKOGL_CHECK_ROW_DEFS-}" ] || row_defs_end
   drain_entries
   stop_watch
+  [ -z "$READS_DIR" ] || reads_reduce
   echo
   mode="every row"
   [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE, scopes: $SCOPES"
