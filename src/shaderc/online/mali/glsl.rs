@@ -288,6 +288,9 @@ fn run<'s>(
         fold: walks,
     };
     t.count();
+    if t.struct_array_reads() {
+        t.count();
+    }
     t.rebalance()?;
     t.reassociate()?;
     if walks {
@@ -1191,6 +1194,101 @@ impl Tree<'_, '_, '_> {
                 _ => {}
             }
         }
+    }
+
+    /// A vertex shader's member of a uniform struct array at a run-time
+    /// index (`s[ui_two].a` of `uniform S s[3]`): the front end's select
+    /// tree over every element's member (lower.rs `uniform_leaf`,
+    /// `select_among`: `Bcsel(Ieq(i, 0), s[0].a, Bcsel(Ieq(i, 1), s[1].a,
+    /// s[2].a))`) becomes the one `LoadUniformIdx` it stands for, the
+    /// elements `stride_dw` front-end dwords apart. Mesa never selects: GLSL
+    /// IR keeps the deref, `nir_lower_uniforms_to_ubo` makes it a
+    /// `load_ubo` at `base + index * stride` and the read is `LD_PKA.i32`
+    /// at that byte offset (deqp_vsunif_struct_dynidx). The tree's own
+    /// loads and compares are left without a use. A fragment shader keeps
+    /// its tree (no reference). `true`: a tree was rewritten.
+    fn struct_array_reads(&mut self) -> bool {
+        if self.m.stage != crate::shaderc::SHC_STAGE_VERTEX {
+            return false;
+        }
+        let ident = |s: Src, comps: u8| s.swizzle[..usize::from(comps)] == SWIZZLE_IDENTITY[..usize::from(comps)];
+        let mut any = false;
+        for root in 0..self.instrs.len() {
+            let mut cur = ValueId(root as u32);
+            let mut index: Option<Src> = None;
+            let mut loads = [0u16; 16];
+            let mut n = 0usize;
+            let mut comps = 0u8;
+            let ok = loop {
+                let Some(op) = self.op(cur) else { break false };
+                match op {
+                    IrOp::Alu(AluOp::Bcsel, [c, x, rest]) => {
+                        /* `Ieq(i, k)` for the element this arm takes, the
+                         * elements in order from 0 */
+                        let Some(IrOp::Alu(AluOp::Ieq, [i, kc, _])) = self.op(c.val) else { break false };
+                        let Some(IrOp::ConstI32(k)) = self.op(kc.val) else { break false };
+                        if k[usize::from(kc.swizzle[0] & 3)] != n as i32 || index.is_some_and(|j| j != i) {
+                            break false;
+                        }
+                        index = Some(i);
+                        let Some(IrOp::LoadUniform { dword_off, comps: w }) = self.op(x.val) else { break false };
+                        if n >= loads.len() || (n > 0 && w != comps) || !ident(x, w) || !ident(rest, w) {
+                            break false;
+                        }
+                        (loads[n], comps) = (dword_off, w);
+                        n += 1;
+                        cur = rest.val;
+                    }
+                    IrOp::LoadUniform { dword_off, comps: w } if n > 0 && w == comps && n < loads.len() => {
+                        loads[n] = dword_off;
+                        n += 1;
+                        break true;
+                    }
+                    _ => break false,
+                }
+            };
+            let Some(index) = index else { continue };
+            if !ok || n < 2 || loads[1] <= loads[0] {
+                continue;
+            }
+            /* indexed by an int uniform itself, the one index the walk
+             * addresses (nir.rs `uniform_idx_at`); a computed index
+             * (`s[ui_two - 1]`) keeps its tree (no reference: Mesa's
+             * `nir_opt_algebraic` shapes the offset arithmetic,
+             * deqp_vsunif3_struct_arr_dynidx) */
+            let int_uniform = match self.op(index.val) {
+                Some(IrOp::LoadUniform { dword_off, .. }) => self.m.uniforms.iter().any(|u| {
+                    u.dword_off == dword_off && u32::from(u.gl_type) == crate::gl::consts::GL_INT && u.array_len <= 1
+                }),
+                _ => false,
+            };
+            if !int_uniform {
+                continue;
+            }
+            let stride = loads[1] - loads[0];
+            if (0..n).any(|k| loads[k] != loads[0] + k as u16 * stride) {
+                continue;
+            }
+            /* each element's member a row of its own named `v[k].member`:
+             * a struct array's, not a plain array's element */
+            let row = |d: u16| self.m.uniforms.iter().find(|u| u.dword_off == d && u.array_len <= 1);
+            let element = |k: usize| {
+                row(loads[k]).is_some_and(|u| {
+                    u.name.split_once('.').is_some_and(|(b, _)| {
+                        b.strip_suffix(']').and_then(|b| b.rsplit_once('[')).and_then(|(_, j)| j.parse::<usize>().ok())
+                            == Some(k)
+                    })
+                })
+            };
+            if !(0..n).all(element) {
+                continue;
+            }
+            self.instrs[root] =
+                IrOp::LoadUniformIdx { base_dw: loads[0], stride_dw: stride, len: n as u16, index, comps };
+            self.changed = true;
+            any = true;
+        }
+        any
     }
 
     fn op(&self, v: ValueId) -> Option<IrOp> {

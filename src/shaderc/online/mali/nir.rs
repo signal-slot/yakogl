@@ -178,6 +178,10 @@ pub enum Kind {
     UniformIdx {
         dword: u16,
         comps: u8,
+        /// A uniform struct array's member (glsl.rs `struct_array_reads`):
+        /// the front-end dwords from one element's member to the next; 0
+        /// for an array's own element.
+        stride: u16,
     },
     /// A vertex shader's 2D or cube look-up (`txl`; a `tex` is one at 0
     /// there, `lower_invalid_implicit_lod`, pan_compiler.c:118-129):
@@ -1103,6 +1107,40 @@ pub(super) fn uniform_idx(
     comps: u8,
     idx: Val,
 ) -> Result<u16, MaliError> {
+    uniform_idx_at(g, m, base_dw, 0, comps, idx)
+}
+
+/// [`uniform_idx`], or with `stride` > 0 a vertex shader's float or int
+/// member of a uniform struct array at an int uniform's index (glsl.rs
+/// `struct_array_reads`, `base_dw` element 0's member, `stride` the
+/// front-end dwords to the next element's): Mesa's `load_ubo(0, base +
+/// index * stride)`, `LSHIFT_OR.i32` of the index, `IADD_IMM.i32` of the
+/// member's byte offset, `LD_PKA.i32` (deqp_vsunif_struct_dynidx).
+pub(super) fn uniform_idx_at(
+    g: &mut Nir<'_>,
+    m: &Module<'_>,
+    base_dw: u16,
+    stride: u16,
+    comps: u8,
+    idx: Val,
+) -> Result<u16, MaliError> {
+    if stride > 0 {
+        let (u, _) = uniform_of(m, base_dw)?;
+        let int_word = matches!(idx, Val::Lane(n, 0) if matches!(g.nodes[n as usize],
+            NirNode { kind: Kind::Uniform { dword, .. }, bits: 32, .. }
+                if uniform_of(m, dword).is_ok_and(|(i, _)| i.gl_type as u32 == GL_INT)));
+        let shape = comps == 1 && matches!(u.gl_type as u32, GL_FLOAT | GL_INT);
+        if !shape || u.array_len > 1 || u.dword_off != base_dw || !int_word {
+            return Err(MaliError::UniformIndexed);
+        }
+        let src = [idx, Val::Undef, Val::Undef];
+        return g.push_node(NirNode {
+            kind: Kind::UniformIdx { dword: base_dw, comps, stride },
+            src,
+            bits: 32,
+            width: 1,
+        });
+    }
     let (u, _) = super::nir_fs::uniform_extent(m, base_dw)?;
     let int_word = match idx {
         Val::Lane(n, 0) => match g.nodes[n as usize].kind {
@@ -1127,7 +1165,7 @@ pub(super) fn uniform_idx(
         return Err(MaliError::UniformIndexed);
     }
     let src = [idx, Val::Undef, Val::Undef];
-    g.push_node(NirNode { kind: Kind::UniformIdx { dword: base_dw, comps }, src, bits: 32, width: 1 })
+    g.push_node(NirNode { kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 }, src, bits: 32, width: 1 })
 }
 
 /// The uniform at front-end dword `dword` is read by graph `g` only as the
@@ -1183,7 +1221,7 @@ pub(super) fn uniform_idx16(
         return Err(MaliError::UniformIndexed);
     }
     let src = [idx, Val::Undef, Val::Undef];
-    g.push_node(NirNode { kind: Kind::UniformIdx { dword: base_dw, comps }, src, bits: 16, width: 1 })
+    g.push_node(NirNode { kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 }, src, bits: 16, width: 1 })
 }
 
 impl<'s> Nir<'s> {
@@ -9899,8 +9937,14 @@ fn walk<'s>(
                     *o = vs.alu(Alu::F2f32, Val::Lane(n, c as u8), Val::Undef, Val::Undef)?;
                 }
             }
-            IrOp::LoadUniformIdx { base_dw, index, comps, .. } => {
-                let n = uniform_idx(&mut vs, m, base_dw, comps, lane(w, index, 0))?;
+            IrOp::LoadUniformIdx { base_dw, stride_dw, index, comps, .. } => {
+                /* a struct array's member: its element's stride (glsl.rs
+                 * `struct_array_reads`); an array's own element, none */
+                let stride = match uniform_of(m, base_dw) {
+                    Ok((u, _)) if u.array_len <= 1 && u.dword_off == base_dw && u.name.contains("].") => stride_dw,
+                    _ => 0,
+                };
+                let n = uniform_idx_at(&mut vs, m, base_dw, stride, comps, lane(w, index, 0))?;
                 for (c, o) in out.iter_mut().enumerate().take(comps as usize) {
                     *o = Val::Lane(n, c as u8);
                 }

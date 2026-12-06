@@ -10971,8 +10971,12 @@ fn walk_nodes(
                 if f.nubo >= MAX_UBO_READS || u.dword_off != base_dw || !shape || !int_word {
                     return Err(MaliError::UniformIndexed);
                 }
-                let nd =
-                    NirNode { kind: Kind::UniformIdx { dword: base_dw, comps }, src: [idx; 3], bits: 16, width: 1 };
+                let nd = NirNode {
+                    kind: Kind::UniformIdx { dword: base_dw, comps, stride: 0 },
+                    src: [idx; 3],
+                    bits: 16,
+                    width: 1,
+                };
                 let n = f.nir.push_node(nd)?;
                 f.origin[n as usize] = at as u16;
                 f.ubo_idx[f.nubo] = n;
@@ -21807,7 +21811,7 @@ pub fn select_highp(p: &mut Prog<'_>, f: &mut Fs<'_>, ubo: &UboLayout, scratch: 
              * its load ([`select::ubo_offset`], [`select::ubo_fetch`]) */
             OFFSET => {
                 let id = f.nir.order[x as usize] as usize;
-                let Kind::UniformIdx { dword, comps } = f.nir.nodes[id].kind else { return Err(defect) };
+                let Kind::UniformIdx { dword, comps, .. } = f.nir.nodes[id].kind else { return Err(defect) };
                 let idx = src32(f, &lv, val, f.nir.nodes[id].src[0])?;
                 let off = if comps == 4 {
                     super::select::vec4_offset(p, ubo, dword, idx, &mut rows)?
@@ -22578,7 +22582,7 @@ fn ubo_load(p: &mut Prog<'_>, f: &Fs<'_>, lv: &mut Leaves, rows: &mut u128, high
         return Err(MaliError::Defect(Defect::IrIndex));
     }
     let nd = f.nir.nodes[f.ubo_idx[0] as usize];
-    let Kind::UniformIdx { dword, comps } = nd.kind else { return Err(MaliError::Defect(Defect::IrIndex)) };
+    let Kind::UniformIdx { dword, comps, .. } = nd.kind else { return Err(MaliError::Defect(Defect::IrIndex)) };
     if lv.ubo.word(dword) != Some(0) {
         return Err(MaliError::UniformIndexed);
     }
@@ -22623,7 +22627,7 @@ fn ubo_offset(p: &mut Prog<'_>, f: &Fs<'_>, k: usize, lv: &mut Leaves, rows: &mu
     let defect = MaliError::Defect(Defect::IrIndex);
     let n = *f.ubo_idx.get(k).ok_or(defect)?;
     let nd = f.nir.nodes[n as usize];
-    let Kind::UniformIdx { dword, comps } = nd.kind else { return Err(defect) };
+    let Kind::UniformIdx { dword, comps, .. } = nd.kind else { return Err(defect) };
     let base = lv.ubo.word(dword).ok_or(defect)?;
     /* an fp16 element of one or two lanes is a word, of three or four two
      * (`LSHIFT_OR.i32 r1, u2.w0, r0.b33, 0x0`, deqp_uniarray_dyn_vec4_fs) */
