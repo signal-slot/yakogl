@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
+# grep -nE 'HWR|fence.*timeout|watchdog' over each image's console (rows 28-35 at 637c0dd5)
+== img28-637c0dd5: 6 line(s)
+1:23:02:46 [26091.094283] watchdog: watchdog0: watchdog did not stop!
+2:23:02:46 [26093.226756] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+3:23:02:46 [26093.236259] watchdog: watchdog0: watchdog did not stop!
+60:23:02:46 board: watchdog armed
+128:23:02:46 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+140:23:02:46 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+== img29-637c0dd5: 6 line(s)
+2:23:04:40 [  105.743901] watchdog: watchdog0: watchdog did not stop!
+3:23:04:40 [  107.673698] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+4:23:04:40 [  107.683274] watchdog: watchdog0: watchdog did not stop!
+61:23:04:40 board: watchdog armed
+129:23:04:40 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+141:23:04:40 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+== img30-637c0dd5: 6 line(s)
+2:23:06:21 [   80.262226] watchdog: watchdog0: watchdog did not stop!
+3:23:06:21 [   82.064268] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+4:23:06:21 [   82.074051] watchdog: watchdog0: watchdog did not stop!
+61:23:06:21 board: watchdog armed
+129:23:06:21 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+141:23:06:21 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+== img31-637c0dd5: 6 line(s)
+1:23:08:13 [   68.023957] watchdog: watchdog0: watchdog did not stop!
+2:23:08:13 [   70.284742] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+3:23:08:13 [   70.294286] watchdog: watchdog0: watchdog did not stop!
+60:23:08:13 board: watchdog armed
+128:23:08:13 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+140:23:08:13 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+== img32-637c0dd5: 6 line(s)
+2:23:09:56 [   83.430978] watchdog: watchdog0: watchdog did not stop!
+3:23:09:56 [   85.266104] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+4:23:09:56 [   85.275606] watchdog: watchdog0: watchdog did not stop!
+61:23:09:56 board: watchdog armed
+129:23:09:56 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+141:23:09:56 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+== img33-637c0dd5: 4 line(s)
+2:23:11:41 [   74.728743] watchdog: watchdog0: watchdog did not stop!
+3:23:11:41 [   76.669689] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+4:23:11:41 [   76.679295] watchdog: watchdog0: watchdog did not stop!
+61:23:11:41 board: watchdog armed
+== img34-637c0dd5: 4 line(s)
+2:23:13:22 [   75.588968] watchdog: watchdog0: watchdog did not stop!
+3:23:13:22 [   77.672178] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+4:23:13:22 [   77.681643] watchdog: watchdog0: watchdog did not stop!
+61:23:13:22 board: watchdog armed
+== img35-637c0dd5: 6 line(s)
+1:23:15:20 [   68.927466] watchdog: watchdog0: watchdog did not stop!
+2:23:15:20 [   71.000680] systemd-shutdown[1]: Failed to disable hardware watchdog, ignoring: Device or resource busy
+3:23:15:20 [   71.010143] watchdog: watchdog0: watchdog did not stop!
+60:23:15:20 board: watchdog armed
+128:23:15:20 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
+140:23:15:20 I: render: HWRT 256x256 x1 te_screen=0x0000f00f mtile1=0x00100000 mtile2=0x00100000 isp_mtile=0x00040004 stride=16 rgn=64 tpc=512 teaa=0
