@@ -776,10 +776,6 @@ fn statement_shapes_outside_the_rules_are_refused_by_name() {
               gl_Position = a_pos; b = a_pos.x; d = a_pos.xyz; v = a_pos; }";
     let cases: &[(&str, &str)] = &[
         (
-            "precision highp float; varying vec4 v; void main() { gl_FragColor = vec4(v.wzyx.xy, 0.0, 1.0); }",
-            "a swizzle of a swizzle",
-        ),
-        (
             "precision mediump float; varying mediump float b; varying mediump vec3 d; uniform samplerCube a; void \
              main() { gl_FragColor = textureCube(a, d, float(b)); }",
             "a mediump variable of one lane read alone at 32 bits",

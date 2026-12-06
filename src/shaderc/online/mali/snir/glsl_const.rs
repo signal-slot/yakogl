@@ -668,7 +668,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
         if let (&Op::StoreLocal { src, .. }, Some(Origin::Init { konst: true } | Origin::GlobalInit { .. })) =
             (op, m.origin_of(ValueId(i as u32)))
         {
-            if let Some(x) = splat.get_mut(src.val.0 as usize).filter(|x| **x == Splat::Chain) {
+            if let Some(x) = splat.get_mut(src.val.0 as usize).filter(|x| matches!(**x, Splat::Chain { .. })) {
                 *x = Splat::None;
             }
         }
@@ -680,7 +680,7 @@ pub(super) fn fold<'a>(m: &Module<'a>, arena: &Arena<'a>) -> Result<Option<Modul
             if let Some(o) = origin.get_mut(i) {
                 *o = Origin::Plain;
             }
-            if let Some(x) = splat.get_mut(i).filter(|x| **x == Splat::Chain) {
+            if let Some(x) = splat.get_mut(i).filter(|x| matches!(**x, Splat::Chain { .. })) {
                 *x = Splat::None;
             }
             changed = true;

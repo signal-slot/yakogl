@@ -6140,6 +6140,11 @@ impl<'a> Lower<'_, 'a> {
             self.set_splat(v.val, ir::Splat::Ctor);
             Src { val: v.val, swizzle: [v.swizzle[0]; 4] }
         } else if have >= want {
+            /* `vec2(v.yzwx)`: GLSL's `ir_swizzle` of the argument's
+             * (ast_function.cpp:1621-1626), two `mov`s */
+            if have > want && self.origins {
+                self.mark_chain(e, v, v.val);
+            }
             v
         } else {
             /* `vec4(v2)` is not legal in ES 1.00 on its own, and `vec4(v2,
@@ -9619,17 +9624,22 @@ impl<'a> Lower<'_, 'a> {
 
     /// Record that the source reads `v` in one lane into several in the
     /// form `k` ([`ir::Module::splat`]); a second form makes it
-    /// [`ir::Splat::Mixed`], and [`ir::Splat::Chain`] absorbs any other. A
+    /// [`ir::Splat::Mixed`], and [`ir::Splat::Chain`] absorbs any other (two
+    /// different inner swizzles make its inner swizzle unknown). A
     /// constant is not recorded, but for a `Chain`: the reader makes each
     /// read of one as wide as the read, which tells the other forms apart
     /// already.
     fn set_splat(&mut self, v: ValueId, k: ir::Splat) {
-        if k != ir::Splat::Chain && matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_))) {
+        let chain = |x: ir::Splat| matches!(x, ir::Splat::Chain { .. });
+        if !chain(k) && matches!(self.instrs.as_slice().get(v.0 as usize), Some(Op::ConstF32(_))) {
             return;
         }
         if let Some(x) = self.splat.as_mut_slice().get_mut(v.0 as usize) {
             *x = match (*x, k) {
-                (ir::Splat::Chain, _) | (_, ir::Splat::Chain) => ir::Splat::Chain,
+                /* two inner swizzles: which read is which is not known */
+                (a, b) if chain(a) && chain(b) && a != b => ir::Splat::Chain { lanes: 0, n: 0 },
+                (a, _) if chain(a) => a,
+                (_, b) if chain(b) => b,
                 (ir::Splat::None, _) => k,
                 (a, b) if a == b => k,
                 _ => ir::Splat::Mixed,
@@ -9692,7 +9702,10 @@ impl<'a> Lower<'_, 'a> {
             _ => inner.swizzle[..width(self, base)].iter().enumerate().any(|(i, &c)| usize::from(c) != i),
         };
         if moved {
-            self.set_splat(v, ir::Splat::Chain);
+            /* the inner swizzle, of the inner value's width */
+            let n = width(self, base);
+            let lanes = (0..n).fold(0u8, |a, k| a | (inner.swizzle[k] & 3) << (2 * k));
+            self.set_splat(v, ir::Splat::Chain { lanes, n: n as u8 });
         }
     }
 

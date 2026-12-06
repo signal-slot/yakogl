@@ -42,6 +42,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
             }
             Chain::GraftRead(s) => {
+                if matches!(self.m.splat_of(v), Some(Splat::Chain { .. })) {
+                    return Err(shape("a grafted local read through a swizzle of a swizzle (not built)"));
+                }
                 if self.m.origin_of(v) == Some(Origin::Element) {
                     return Err(shape("a grafted local read at an index (GLSL's vector_extract of the grafted value)"));
                 }
@@ -158,6 +161,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 if super::statements::lone_ctor_read(m, v) {
                     val.def = self.b.alu(NirOp::F2fmp, &[AluSrc::from(val.def)])?;
                 }
+                /* a swizzle of a swizzle: the inner one (statements.rs) */
+                let val = self.inner_swizzle(v, val)?;
                 self.vals[i] = val;
                 /* `v[k]`, GLSL's vector_extract (locals.rs) */
                 if m.origin_of(v) == Some(Origin::Element) {
