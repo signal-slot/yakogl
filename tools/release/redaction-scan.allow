@@ -29,7 +29,7 @@ drop | som-serial | * | verdin-(am62p|imx8mp)-00000000 | zeroed serial: the prod
 drop | password | * | NOPASSWD: | sudoers keyword, not a password
 drop | lab-host | * | \barmadillo\.local\b | the vendor's mDNS default host name
 drop | lab-host | * | \byakogl-gate\b | the gate's public runner label
-drop | lab-host | * | \bccfarm\b | the name of the farm tool
+drop | lab-host | tools/cts/log/* | \bccfarm\b | the farm tool's old name in a committed board record (records are not edited)
 # The generated i.MX8MP register header (tools/hal-nxp/gen_regs.py, NXP's
 # names): a lab host's name is also the prefix of some PHY power-domain
 # identifiers.  Only the uppercase prefix with its `_PHY` suffix in that one

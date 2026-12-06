@@ -29,12 +29,9 @@ export CONNECTED_DEPS_DIR=$L   # the test layout (connected's own value would wi
 
 # --- which directory is the layout -----------------------------------------
 H=$T/home
-mkdir -p "$H/.local/share/ccfarm/deps/yakogl"
+mkdir -p "$H"
 out=$(env -u CONNECTED_DEPS_DIR HOME=$H "$ENV_SH" --layout 2>&1)
-check "--layout: the old directory on a machine with only it" "$H/.local/share/ccfarm/deps/yakogl" "$out"
-mkdir -p "$H/.local/share/connected/deps/yakogl"
-out=$(env -u CONNECTED_DEPS_DIR HOME=$H "$ENV_SH" --layout 2>&1)
-check "--layout: connected's directory once it exists" "$H/.local/share/connected/deps/yakogl" "$out"
+check "--layout: connected's directory without CONNECTED_DEPS_DIR" "$H/.local/share/connected/deps/yakogl" "$out"
 out=$(HOME=$H "$ENV_SH" --layout 2>&1)
 check "--layout: CONNECTED_DEPS_DIR first" "$L" "$out"
 

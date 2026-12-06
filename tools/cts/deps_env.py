@@ -85,13 +85,6 @@ def load():
 
 # connected's dependency layout for this project (`<data_dir>/deps/yakogl`).
 HOME_LAYOUT = ".local/share/connected/deps/yakogl"
-# The directory the layout had before the farm tool was renamed connected.
-# Temporary: the CI machines still hold their trees there, because each
-# generation of their image is made from the one before it, back to an image
-# built before 2026-10-26. Read only on a machine without HOME_LAYOUT. It goes
-# when an image built fresh by tools/env/gate-image.sh is live and a gate log
-# shows "layout   .../.local/share/connected/deps/yakogl" (issue #25361).
-OLD_HOME_LAYOUT = ".local/share/ccfarm/deps/yakogl"
 
 
 def layout():
@@ -99,9 +92,7 @@ def layout():
     (CONNECTED_DEPS_DIR), else ~/HOME_LAYOUT."""
     if os.environ.get("CONNECTED_DEPS_DIR"):
         return Path(os.environ["CONNECTED_DEPS_DIR"])
-    home = Path.home() / HOME_LAYOUT
-    old = Path.home() / OLD_HOME_LAYOUT
-    return old if not home.is_dir() and old.is_dir() else home
+    return Path.home() / HOME_LAYOUT
 
 
 def in_set(d, board):

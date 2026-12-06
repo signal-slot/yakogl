@@ -787,8 +787,12 @@ def self_test():
         tool = j(["tool", "x"])
         # The lab names of the rules below, and a near miss of each (the same
         # word with one more letter), as private values; and a login `user`.
+        # The farm tool's old name is assembled from parts: written whole, the
+        # line would be a finding of a scan whose private values hold it, as
+        # the rule drops it only in board records.
+        old_farm = j(["cc", "farm"])
         lab = [tool, "armadillo.local", "armadillo.localx", "yakogl-gate",
-               "yakogl-gate2", "ccfarm", "ccfarm2", "lab7"]
+               "yakogl-gate2", old_farm, old_farm + "2", "lab7"]
         rxs = {c[0]: c[3] for c in build_classes({"lab-host": lab,
                                                   "login": ["user"]})}
 
@@ -815,6 +819,8 @@ def self_test():
                            ("tools/y.sh", "`%s image build`" % tool)):
             check("allow: %s in %s stays a finding" % (line, path),
                   kept("lab-host", path, line))
+        check("allow: the farm tool's old name outside board records stays a finding",
+              kept("lab-host", "tools/y.sh", j(["cc", "farm"])))
         check("allow: a regex named SECRET is a look-alike",
               dropped("password", "tools/x.py",
                       j(["SEC", "RET = re.compile("]) + "r\"/home/\")"))
@@ -919,7 +925,8 @@ def self_test():
             ("lab-host", pad, "drop", ["armadillo", ".local"],
              ["armadillo", ".localx"]),
             ("lab-host", pad, "drop", ["yakogl", "-gate"], ["yakogl", "-gate2"]),
-            ("lab-host", pad, "drop", ["cc", "farm"], ["cc", "farm2"]),
+            ("lab-host", "tools/cts/log/x/run/log/1.err", "drop", ["cc", "farm"],
+             ["cc", "farm2"]),
             # A fake lab host `lab7` as the PHY prefix of a register name,
             # as a field and in a field's doc line; the bare name stays.
             ("lab-host", regs, "drop", ["pub const A53_LAB7", "_PHY_PDN_STATUS_MASK"],

@@ -7,10 +7,8 @@
 # Everything the gate and the board tools need that is not in the repository
 # lives in one directory per host, in connected's layout for this project:
 # $CONNECTED_DEPS_DIR when connected set it (a farm agent's turn), else
-# ~/.local/share/connected/deps/yakogl (for now, the old directory on a
-# machine without it: the CI machines' image, until it is built fresh;
-# deps_env.py OLD_HOME_LAYOUT, issue #25361). A host that keeps a tree
-# elsewhere links it into that directory under the entry's path. The entries (names, paths,
+# ~/.local/share/connected/deps/yakogl. A host that keeps a tree elsewhere
+# links it into that directory under the entry's path. The entries (names, paths,
 # markers, how to build each, its downloads and packages) are in
 # tools/cts/deps.toml, the one place; a change that adds a gate row needing an
 # external tree adds its entry there in the same commit.
