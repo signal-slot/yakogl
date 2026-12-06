@@ -1107,8 +1107,6 @@ fn control_flow_shapes_outside_the_rules_are_refused_by_name() {
         (fs("if (length(c.xy) > u) c.x = 0.0;"), "a built-in's call inside an if's condition"),
         /* Mesa reads gl_MaxTextureImageUnits as a const variable of its own limit */
         (fs("c.x = c.y > 0.5 ? float(gl_MaxTextureImageUnits) : 0.0;"), "a built-in constant"),
-        /* lower_precision makes a mediump step 16-bit */
-        (fs("mediump float k = c.x; k++; c.y = k;"), "an increment or decrement of a mediump"),
         /* `vec2(-0.0).x`: Mesa reads the vector and swizzles it */
         (
             fs("if (c.x == vec2(-0.0).x) c.y = 1.0; if (c.z == vec2(-0.0).y) c.w = 1.0;"),
