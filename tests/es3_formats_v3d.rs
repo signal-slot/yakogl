@@ -44,6 +44,8 @@
 //!
 //! tools/check.sh runs this file in the V3D_CONFIG row. Compiles to nothing
 //! under report-es2 (no ES 3.0 storage class is used there).
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(
     feature = "host-test",

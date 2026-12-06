@@ -46,6 +46,8 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_ubo_v3d
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_ubo_v3d -- --ignored
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "gpu-v3d", feature = "shaderc-online", not(feature = "report-es2")))]
 

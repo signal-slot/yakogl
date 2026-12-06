@@ -53,6 +53,9 @@
 //! `report-es2` stores the class and runs zero tests of this file (its pack
 //! and multisample answers are tests/es3_rgb10a2_pack_v3d.rs and
 //! tests/es3_rgb10a2_msaa_v3d.rs).
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,test-knobs
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", any(feature = "gpu-vivante", feature = "report-es2")))]
 // the ES 2.0 report runs a few pins only; the helpers of the rest are idle there

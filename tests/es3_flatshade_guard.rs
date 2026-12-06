@@ -38,6 +38,8 @@
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_flatshade_guard
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_flatshade_guard
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(
     feature = "host-test",
     feature = "shaderc-online",

@@ -31,6 +31,9 @@
 //! (RECIP, RSQRT, EXP, LOG, SIN), whose precision only the hardware knows:
 //! then floats are compared to a relative 1e-5, f16 words to one ulp, and the
 //! scaled coordinates to one unit.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 // The V3D compiler exists only in a gpu-v3d build (tools/check.sh runs this
 // file in the gpu-v3d rows).

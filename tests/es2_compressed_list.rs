@@ -23,6 +23,8 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online --test es2_compressed_list
 //! (no Mali build: it samples no ETC2 class and keeps its three names)
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "gpu-mali")))]
 

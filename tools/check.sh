@@ -2754,10 +2754,6 @@ step "test    $VIVANTE_ST_CONFIG (tests/vivante_st_profile.rs)" \
 # fragdepth shapes (tests/es3_fragdepth_cases.rs; its V3D half runs in the
 # V3D rows below). Compiles to nothing under report-es2.
 scope vivante
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_fragdepth_gc.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_fragdepth_gc
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_fragdepth_cases.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_fragdepth_cases
 
 # The Raspberry Pi 4's V3D (`gpu-v3d`). Its only shader back end is the
 # in-process compiler and it has no offline table, so its one host
@@ -2837,201 +2833,12 @@ step "test    $V3D71_CONFIG (tests/v3d71_gl_table.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_gl_table
 step "test    $V3D71_CONFIG (tests/v3d71_table_tex.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D71_CONFIG" --test v3d71_table_tex
-scope v3d
-# The V3D compiler (src/shaderc/online/v3d) and the Mesa QPU packer build.rs
-# compiles for it exist only in `gpu-v3d` builds (docs/source-form.md, F1),
-# so the rows that ran its tests without the feature -- `host-test,shaderc-online`
-# and its report-es2 twin, until 2026-10-01 -- no longer can. They run here:
-# the QPU interpreter validated on Mesa's code (tests/v3d_sim_mesa.rs), and the
-# compiler's own tests (roundtrip, mesa_ref, golden, qpu_ffi, chain, ...) and
-# v3d_sim_mesa again in a report-es2 build, whose pins differ (GLSL ES 3.00
-# refused). The ES 2.0 build's GL suite is not in that row: it never ran with
-# gpu-v3d before either. tests/v3d_cube_noseamless.rs (the Pi 4's
-# non-seamless cube defect, docs/v3d-noseamless-cube.md) runs in both builds
-# too: the keyed (cube_noseam) programs against a non-seamless reference
-# computed in the test, and the unkeyed ones as golden hashes.
-step "test    $V3D_CONFIG (tests/v3d_sim_mesa.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_sim_mesa
-step "test    $V3D_CONFIG (tests/v3d_cube_noseamless.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_cube_noseamless
-# glClear on the V3D (tests/v3d_clear.rs, from the investigation
-# es2-v3d-clear.md section 5.1, removed by 358ca5324): the TLB/quad
-# decision, the clear quad's state and the scissor geometry, and dEQP's 19
-# color_clear cases on a model of the two clear paths. Both builds:
-# dEQP-GLES2 runs on the report-es2 one.
-step "test    $V3D_CONFIG (tests/v3d_clear.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_clear
-# glmark2's V3D allocations replayed through the OSAL's carve-out allocator
-# (src/osal/v3d_granules.h) and Mesa's layout (driver/src/v3d/v3d_tex.c), both
-# built from C by the test with `cc`: every large request fits the Pi 4's
-# 96 MiB, and 48 MiB reproduces the refusals the board records showed
-# (tools/cts/RESULTS.md at 275bb1519).
-step "test    $V3D_CONFIG (tests/v3d_glmark2_mem.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_glmark2_mem
-# The render image a sampled render target is stored into and its TFU-made
-# mip chain (src/v3d/backend.rs RtImage): refract's one-level and 11-level
-# layouts and the chain's TFU job against Mesa's rules, and the TLB's and
-# the TMU's words of one image agreeing, on the real driver/src/v3d/v3d_tex.c
-# (built with cc, as the replay above).
-step "test    $V3D_CONFIG (tests/v3d_rt_sample.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_rt_sample
-# glmark2 shadow's depth texture sampled from its D24S8 buffer (src/v3d/
-# backend.rs depth_sample, GlesTextureBind::depth_id): the GL core's frame
-# on the real backend with the real driver/src/v3d/v3d_tex.c (built with
-# cc, as the two rows above), no CPU resolve and no tiled copy a frame, the
-# texture unit's words equal to the resolve's.
-step "test    $V3D_CONFIG (tests/depth_resolve_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test depth_resolve_v3d
-# glGenerateMipmap on glmark2's rendered-into RGBA8 chains (terrain, refract)
-# on the real V3D backend: the CPU filter with the TFU off, the chain made
-# from the render image with it on. Its PowerVR half runs in the PowerVR rows.
-step "test    $V3D_CONFIG (tests/mipmap_offer_guard.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test mipmap_offer_guard
-# The host OSAL's model of the V3D's TFU (src/osal/linux.c "the TFU", built
-# with cc with v3d_tex.c): its mip chains equal the GL core's glGenerateMipmap
-# tiled as the backend's CPU copy, for POT and NPOT sizes and RGBA8, R8 and
-# RG8; its raster tilings equal the CPU tiling; and the jobs it refuses.
-step "test    $V3D_CONFIG (tests/v3d_tfu_host.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_tfu_host
-# glGenerateMipmap's TFU job queued behind the render job that stores its
-# level 0 (OSAL_QUERY_V3D_TFU_QUEUE), with no CPU wait inside the call: the
-# GL core's refract-shaped frame on the real backend and v3d_tex.c (built
-# with cc), on an OSAL of the board's order (one job in flight, the queued
-# TFU run when that job is finished, before the job sampling the chain).
-step "test    $V3D_CONFIG (tests/v3d_tfu_mipmap_nowait.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_tfu_mipmap_nowait
-# The CPU time inside the backend's waits for the GPU (v3d_wait_time, beside
-# v3d_counters): a known number of waits shows the count and a time that
-# adds up, on an OSAL with a stepping clock and on one with none.
-step "test    $V3D_CONFIG (tests/v3d_wait_time.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_wait_time
-# A CPU mipmap filter of a just-rendered target sees the render, no glFinish
-# before it (the order settle_texture's drain guarantees; its PowerVR half
-# runs in the PowerVR rows).
-step "test    $V3D_CONFIG (tests/gl_settle_order_pin.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test gl_settle_order_pin
-# Every CPU reader of a sampled render target's level 0 (the lazy raster
-# storage: a reader sees what the last job rendered), on the real backend.
-step "test    $V3D_CONFIG (tests/v3d_lazy_raster_readers.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_lazy_raster_readers
-# A sampled depth texture's R32F storage: allocated and written only when
-# something reads it.
-step "test    $V3D_CONFIG (tests/v3d_depth_storage.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_depth_storage
-# The uniform values each draw reads (the host arrays against the NC
-# uniform block), the guard of the host-only uniform path.
-step "test    $V3D_CONFIG (tests/v3d_uniform_host.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_uniform_host
-# ES 3.0's integer colour render targets through the GL API (the stand-in
-# back end of the test draws nothing); the ES 2.0 report below must refuse
-# every one of the formats.
-step "test    $V3D_CONFIG (tests/es3_int_rt.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_int_rt
-# The V3D's own half of the integer and ES 3.0 colour render targets
-# (int-rt-v3d): the TLB render-target rows of src/v3d/state.rs against
-# Mesa's table, the clear words, and the compiler's 32-bit TLB writes of an
-# integer output on the QPU interpreter. Compiles to nothing under
-# report-es2 (no row below).
-step "test    $V3D_CONFIG (tests/es3_int_rt_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_int_rt_v3d
-# The V3D's 16F and R32F colour render targets as they are today (test-v3d-half):
-# the render target words, the clear words and the compiler's TLB writes of a
-# float, vec2 and vec4 output. Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_half_float_rt_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_half_float_rt_v3d
-# The V3D compiler's f32 render-target key (v3d-f32-key): the key of a float
-# output and the 32-bit TLB write it selects, against the integer keys. And
-# the clear-colour words of the float, 128-bpp and R11F_G11F_B10F render
-# targets (v3d-clear-words), in clear_mrt.rs against Mesa's. Compiles to
-# nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_v3d_f32_rt_key.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_v3d_f32_rt_key
-step "test    $V3D_CONFIG (tests/es3_v3d_clear_float_words.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_v3d_clear_float_words
 # The same float render targets on the GC7000UL and the PowerVR as they are
 # today (test-gc-half, gc-mrt16f-test, test-pvr-half): the render-target
 # state, the RGBA16F-beside-another-draw-buffer path, and the PowerVR's 16F
 # and R32F target words. The GC7000UL's RG16F row is #[ignore]d with its
 # reason (the GC arm). Compiles to nothing under report-es2.
-scope vivante
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_rt_gc.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_rt_gc
-step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_mrt_gc.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_mrt_gc
-scope pvr
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_half_float_rt_pvr.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_half_float_rt_pvr
-step "test    host-test,gpu-powervr,shaderc-online (tests/es3_rgba32f_pvr.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_rgba32f_pvr
-# The PowerVR's R, RG and RGB colour targets kept in a four-lane store (#313,
-# dEQP-GLES3 fbo family F5): the PBE swizzle writes 0, 0, 1 into the lanes
-# of the channels the format lacks. Compiles to nothing under report-es2.
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_fbo_channels.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_fbo_channels
 scope v3d
-# The V3D samples the ES 3.0 storage classes (formats-v3d): each class's
-# texture shader state record (packed by the real driver/src/v3d/v3d_tex.c)
-# and C table row against Mesa's format table, the 32-bit return classes,
-# and the compiler's integer-sampler reads on the QPU interpreter. Compiles
-# to nothing under report-es2 (no row below).
-step "test    $V3D_CONFIG (tests/es3_formats_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_formats_v3d
-# ETC2/EAC on the V3D (plan #354, docs/notes/etc2-eac.md): the four block
-# classes in V3D_SAMPLED_TEXFMTS with Mesa's ETC2/EAC texture record, the six
-# names the GL core decodes at upload sampled in the class each lands in, and
-# the draw's sampler carrying its compare (tests/es3_etc2_v3d.rs); the store
-# of those classes and the TMU's read of them on the QPU interpreter, within
-# dEQP's ETC2/EAC thresholds (tests/es3_decoded_class_v3d.rs). Every 11-bit
-# EAC value survives the half-float store of that decode within them
-# (tests/eac_half_precision.rs; the PowerVR and GC7000 rows run it with the
-# rest of tests/). Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_etc2_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_etc2_v3d
-step "test    $V3D_CONFIG (tests/es3_decoded_class_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_decoded_class_v3d
-step "test    $V3D_CONFIG (tests/eac_half_precision.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test eac_half_precision
-# The V3D's float colour targets (v3d-cbf-test-draft, v3d-arm): what the 16F
-# targets clear, draw and read back today; with `color-buffer-float` on the
-# same file runs the claimed GL_EXT_color_buffer_float path (the V3D's alone
-# today, docs/notes/es3-float-targets.md).
-step "test    $V3D_CONFIG (tests/es3_color_buffer_float_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_color_buffer_float_v3d
-step "test    $V3D_CONFIG,color-buffer-float (tests/es3_color_buffer_float_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,color-buffer-float" --test es3_color_buffer_float_v3d
-# The V3D shader back end's GLSL ES 3.00 gaps the dEQP corpus found
-# (matrix vertex attributes, integer shifts, trunc), built and run on the
-# interpreter. Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_shaderc_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_shaderc_v3d
-# ES 3.0 transform feedback objects, varyings, queries and rasterizer
-# discard through the GL API (the capture itself is item tf-capture); the ES
-# 2.0 report below pins the old answers.
-step "test    $V3D_CONFIG (tests/es3_tf_api.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_tf_api
-# ES 3.0's sRGB colour buffers and textures through the GL API (the stand-in
-# back end stores a clear as one that encodes must); the V3D samples the
-# class and refuses a draw into it by name. The ES 2.0 report below must
-# have no sRGB format.
-step "test    $V3D_CONFIG (tests/es3_srgb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_srgb
-# ES 3.0 occlusion queries through the GL API against a sample-counting
-# fake back end (results across kicks, the waits before a counter is reset
-# or read, the errors); the ES 2.0 report below must refuse them.
-step "test    $V3D_CONFIG (tests/es3_occlusion_gl.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_occlusion_gl
-# glDrawBuffers, glReadBuffer and four colour attachments through the GL API;
-# the ES 2.0 report below runs the file's one test.
-step "test    $V3D_CONFIG (tests/es3_mrt_gl.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_mrt_gl
-# The float colour target decision of docs/notes/es3-float-targets.md on the V3D build (the PowerVR and GC7000 rows run it with the rest of tests/). Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_float_target.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_float_target
-# RG32F, RGBA32F and R11F_G11F_B10F are not colour-renderable without GL_EXT_color_buffer_float, on the V3D build (the PowerVR and GC7000 rows run it with the rest of tests/). Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_float32_rt_off.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_float32_rt_off
-step "test    $V3D_CONFIG (tests/es3_color_buffer_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_color_buffer_float
 # The same default-off contract in the PowerVR and the GC7000UL build
 # (cbf-test-draft), and with `color-buffer-float` on in all three host
 # configurations (core-claim, cbf-feature, v3d-arm): the extension is listed
@@ -3043,8 +2850,6 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/es3_color_buffer_float
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_color_buffer_float
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_color_buffer_float.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_color_buffer_float
-step "test    $V3D_CONFIG,color-buffer-float (tests/es3_color_buffer_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,color-buffer-float" --test es3_color_buffer_float
 step "test    host-test,gpu-powervr,shaderc-online,color-buffer-float (tests/es3_color_buffer_float.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "host-test,gpu-powervr,shaderc-online,color-buffer-float" --test es3_color_buffer_float
 step "test    host-test,gpu-vivante,shaderc-online,color-buffer-float (tests/es3_color_buffer_float.rs)" \
@@ -3055,20 +2860,14 @@ step "test    host-test,gpu-vivante,shaderc-online,color-buffer-float (tests/es3
 # #[ignore]d with its reason), and glBlendFunc on the 16F targets, accepted
 # today with no GL_EXT_float_blend claim (blend16f-test). Each runs in the
 # three GPUs' host build. Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_readpixels_half_float.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_readpixels_half_float
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_readpixels_half_float.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_readpixels_half_float
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_readpixels_half_float.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_readpixels_half_float
-step "test    $V3D_CONFIG (tests/es3_half_float_getters.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_half_float_getters
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_half_float_getters.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_half_float_getters
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_getters.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_half_float_getters
-step "test    $V3D_CONFIG (tests/es3_half_float_blend.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_half_float_blend
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_half_float_blend.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_half_float_blend
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_blend.rs)" \
@@ -3077,8 +2876,6 @@ step "test    host-test,gpu-vivante,shaderc-online (tests/es3_half_float_blend.r
 # GLES_SURF_RG32F, GLES_SURF_RGBA32F and GLES_SURF_R11F_G11F_B10F as
 # constants, undrawable on a back end that has not claimed the formats. In
 # every GPU host build.
-step "test    $V3D_CONFIG (tests/es3_float_surf_abi.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_float_surf_abi
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_float_surf_abi.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_float_surf_abi
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_float_surf_abi.rs)" \
@@ -3093,19 +2890,10 @@ step "test    host-test,gpu-powervr (tests/es3_float_pack.rs)" \
 # those blits valid-by-format-change that the integer rules refuse. The three
 # GPU host configurations; no GPU draws (the stand-in back end draws
 # nothing), and not in a report-es2 build.
-step "test    $V3D_CONFIG (tests/es3_blit_int_err.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_blit_int_err
 step "test    host-test,gpu-powervr,shaderc-online (tests/es3_blit_int_err.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_blit_int_err
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_blit_int_err.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_blit_int_err
-# glClear and glClearBuffer on the 16F colour targets (the PowerVR and GC7000 rows run it with the rest of tests/). Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_half_float_clearbuffer.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_half_float_clearbuffer
-# The EGL attribute lists of glmark2 and Slint on the Pi 4's
-# windows (the PowerVR and GC7000 rows above run it with the rest of tests/).
-step "test    $V3D_CONFIG (tests/egl_bench_configs.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test egl_bench_configs
 # ES 3.0 vertex arrays in buffer objects (packed 2_10_10_10 and half-float
 # converted to float32 rows, the integer w of a narrow ivec4/uvec4 array)
 # through the GL API against a recording stand-in back end. Not an ES 2.0
@@ -3212,86 +3000,15 @@ step "test    host-test,gpu-vivante (tests/es3_etc2_eac.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante --test es3_etc2_eac
 step "test    host-test,gpu-powervr (tests/es3_etc2_negative.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr --test es3_etc2_negative
-# gl_FragDepth on the V3D (plan #340, docs/notes/gl-fragdepth.md): the TLB Z
-# write per pixel in place of the pass-through Z from the FEP, the
-# `writes_z`/`disable_ez` program data and the value each writer computes, run
-# on the 4.2 and 7.1 interpreters (tests/es3_fragdepth_v3d.rs); the shader
-# record's "fragment shader does Z writes" bit and the binner's early Z bits
-# of such a program, packed by the real job builder
-# (tests/es3_fragdepth_v3d_state.rs); the written values, lane by lane, on the
-# interpreter (tests/es3_fragdepth_v3d_sim.rs); and the V3D half of the nine
-# dEQP fragdepth shapes (tests/es3_fragdepth_cases.rs; its GC7000UL half runs
-# in the vivante rows above). Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_fragdepth_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_fragdepth_v3d
-step "test    $V3D_CONFIG (tests/es3_fragdepth_v3d_state.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_fragdepth_v3d_state
-step "test    $V3D_CONFIG (tests/es3_fragdepth_v3d_sim.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_fragdepth_v3d_sim
-step "test    $V3D_CONFIG (tests/es3_fragdepth_cases.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_fragdepth_cases
-# Shadow samplers on the V3D (docs/notes/v3d-shadow.md): every shadow look-up
-# form of GLSL ES 3.00 compiles through SHC_ONLINE and its compare (TMUDREF)
-# runs on the QPU interpreter against values computed from ES 3.0.6
-# 3.8.15.1 (tests/es3_shadow_v3d.rs); a draw's sampler record carries the
-# texture's GL_TEXTURE_COMPARE_FUNC, read back and run on the interpreter
-# (tests/es3_shadow_v3d_draw.rs; four forms also ride the ETC2 draw row
-# above). Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_shadow_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_shadow_v3d
-step "test    $V3D_CONFIG (tests/es3_shadow_v3d_draw.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_shadow_v3d_draw
 # ES 3.0 multisample renderbuffers, the pin files of docs/notes/es3-msaa-renderbuffers.md:
 # today's one-sample behaviour of the GL core and of each back end, and the
 # ignored tests of the expected result (not run). Compile to nothing under
 # report-es2.
-step "test    $V3D_CONFIG (tests/es3_msaa_gl.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl
 step "test    host-test,gpu-powervr,shaderc-online,test-knobs (tests/es3_msaa_pvr.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs --test es3_msaa_pvr
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_msaa_gc.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_msaa_gc
 # The remaining multisample test files (stand-in GL core, store, hw words, read errors):
-step "test    $V3D_CONFIG (tests/es3_msaa_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_v3d
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_blitmask.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_blitmask
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_clear.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_clear
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_complete.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_complete
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_copy.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_copy
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_coverage.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_coverage
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_draws.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_draws
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_ds.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_ds
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_es31_absent.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_es31_absent
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_formats.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_formats
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_iformat.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_iformat
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_life.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_life
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_mrt.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_mrt
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_query.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_query
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_rect.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_rect
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_srgb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_srgb
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_state.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_state
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_texdst.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_texdst
-step "test    $V3D_CONFIG (tests/es3_msaa_gl_window.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_gl_window
-step "test    $V3D_CONFIG (tests/es3_msaa_read_errors.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_msaa_read_errors
 step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es3_msaa_gl_es2ctx.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test es3_msaa_gl_es2ctx
 step "test    host-test,gpu-powervr (tests/msaa_store_api.rs)" \
@@ -3338,26 +3055,8 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_rgba32f_rt.rs)" \
 # Flat shading on the V3D and the GC7000UL (docs/notes/es3-flatshading.md): a
 # regression guard that pins the provoking vertex (the last), the flat flags
 # and the native primitive of every mode. Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_flatshade_guard.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_flatshade_guard
 step "test    host-test,gpu-vivante,shaderc-online (tests/es3_flatshade_guard.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online --test es3_flatshade_guard
-# The V3D's 15 varying vectors and 64 vertex output components: the record's
-# input count and the flag words of inputs 24..63 (v3d_job.c), drawn through
-# the GL core and the real job builder. Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_v3d_varyings.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_v3d_varyings
-# The V3D compiler at the hardware's limits: 64 fragment inputs and their
-# flag words, 69 VPM output rows, 65 inputs refused by name, on SHC_ONLINE and
-# the QPU interpreter. Compiles to nothing under report-es2.
-step "test    $V3D_CONFIG (tests/v3d_varyings_compile.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test v3d_varyings_compile
-# Uniform blocks of the size MAX_UNIFORM_BLOCK_SIZE reports, drawn through the
-# GL core and read by the V3D's compiled code (the 16384-byte cases are
-# ignored until the block moves out of the default-block budget). Compiles to
-# nothing under report-es2.
-step "test    $V3D_CONFIG (tests/es3_ubo_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test es3_ubo_v3d
 # The `msaa-fbo` feature (no effect yet) builds with each GPU's host
 # configuration, so a later item that reads it starts from a tree that
 # compiles.
@@ -3373,8 +3072,6 @@ step "check   msaa-fbo on the four GPUs' host configurations" msaa_fbo_builds
 # in the plain build above, where it pins today's one-sample behaviour).
 step "test    host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo (tests/es3_msaa_pvr.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,test-knobs,msaa-fbo --test es3_msaa_pvr
-step "test    $V3D_CONFIG,msaa-fbo (tests/es3_msaa_v3d.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,msaa-fbo" --test es3_msaa_v3d
 step "test    host-test,gpu-vivante,shaderc-online,msaa-fbo (tests/es3_msaa_gc.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,msaa-fbo --test es3_msaa_gc
 # GC7000UL 4x FBOs at the dEQP sizes (119x131, 40x40) and corner sizes,
@@ -3428,20 +3125,11 @@ for t in depth_resolve_pvr_edges depth_resolve_pvr_rows; do
       cargo_test --no-fail-fast --no-default-features --features "$pk" --test "$t"
   done
 done
-step "test    host-test,gpu-powervr,shaderc-online,msaa-fbo (tests/pvr_msaa_ds_blit.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,msaa-fbo --test pvr_msaa_ds_blit
-step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_invalidate_unbind_blit_msaa.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_invalidate_unbind_blit_msaa
-scope vivante
-step "test    host-test,gpu-vivante,shaderc-online,test-knobs (tests/es3_rgb10a2_packmsaa_fallback.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,shaderc-online,test-knobs --test es3_rgb10a2_packmsaa_fallback
 scope v3d
 for t in es3_rgb10a2_msaa_v3d es3_v3d_int_rg_msaa; do
   step "test    $V3D_CONFIG (tests/$t.rs)" \
     cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG" --test "$t"
 done
-step "test    $V3D_CONFIG,report-es2 (tests/es3_rgb10a2_packmsaa_fallback.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_CONFIG,report-es2" --test es3_rgb10a2_packmsaa_fallback
 # The `color-buffer-float` feature builds with each GPU's host
 # configuration. Its test rows are the `color-buffer-float` rows above
 # (tests/es3_color_buffer_float.rs and tests/es3_color_buffer_float_v3d.rs
@@ -3486,45 +3174,6 @@ step "test    $V3D_ES2_CONFIG (--lib shaderc::online::v3d)" \
 step "test    $V3D_ES2_CONFIG (--lib v3d::backend_tests, separate depth/stencil)" \
   cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --lib \
   fbos_sharing_a_depth_renderbuffer_with_their_own_stencil a_recreated_stencil_renderbuffer_keeps_the_fbos_depth
-step "test    $V3D_ES2_CONFIG (tests/v3d_sim_mesa.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_sim_mesa
-step "test    $V3D_ES2_CONFIG (tests/v3d_cube_noseamless.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_cube_noseamless
-step "test    $V3D_ES2_CONFIG (tests/v3d_clear.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_clear
-step "test    $V3D_ES2_CONFIG (tests/es3_int_rt.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_int_rt
-step "test    $V3D_ES2_CONFIG (tests/es3_tf_api.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_tf_api
-step "test    $V3D_ES2_CONFIG (tests/es3_srgb.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_srgb
-step "test    $V3D_ES2_CONFIG (tests/es3_occlusion_gl.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_occlusion_gl
-step "test    $V3D_ES2_CONFIG (tests/es3_mrt_gl.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_mrt_gl
-# The ES 2.0 state next to each refusal b7c1484e moved to -ENOTSUP is
-# accepted (GL_NO_ERROR, no refused draw), through the report-es2 GL core.
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_refusals.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_refusals
-# 4a7b5174: gl_FragData[0] read back is held in a slot; same compile/link answers.
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_fragdata.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_fragdata
-# glCopyTex* answers (0658692a) in the ES 2.0 context, every source x destination.
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_copytex.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_copytex
-# The uniform answers (3cbecbb9: past 255 active uniforms, the location pool)
-# in the ES 2.0 context: names, sizes, types, locations, values, errors.
-step "test    $V3D_ES2_CONFIG (tests/v3d_es2ctx_drift_uniforms.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test v3d_es2ctx_drift_uniforms
-# The ES 2.0 varying and uniform limits keep their answers (the ES 3.0 raises
-# of plan #359 do not show under report-es2); the PowerVR and GC7000
-# report-es2 rows run it with the rest of tests/.
-step "test    $V3D_ES2_CONFIG (tests/es2_report_limits.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_report_limits
-# The report-es2 compressed format list stays the three extension names
-# (the ES 3.0 ten of plan #354 do not show under it).
-step "test    $V3D_ES2_CONFIG (tests/es2_compressed_list.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_compressed_list
 # Plan #360's ES 2.0 answers of the float colour targets (cbf-es2-test): the
 # extensions and the storage refusals a report-es2 build must keep. Two of
 # its tests are #[ignore]d with their reason: GL_EXT_color_buffer_half_float
@@ -3533,28 +3182,14 @@ step "test    $V3D_ES2_CONFIG (tests/es2_compressed_list.rs)" \
 # configurations and the GC7000UL's online one run the file in their bulk
 # test rows (CONFIGS); a GC7000UL build without the compiler and the V3D
 # build (V3D_ES2_CONFIG) have no bulk row, so they run here.
-scope vivante
-step "test    host-test,gpu-vivante,report-es2 (tests/es3_cbf_report_es2.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-vivante,report-es2 --test es3_cbf_report_es2
 scope v3d
-step "test    $V3D_ES2_CONFIG (tests/es3_cbf_report_es2.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es3_cbf_report_es2
 # The ES 2.0 answers of a report-es2 build, pinned against the specification
 # (item es2-guard-redo); the PowerVR report-es2 rows run it with the rest of
 # tests/. Named here for the compiler rows, which need the online compiler
 # (the offline table "compiles" any source and refuses it at link time).
 step "test    host-test,gpu-powervr,shaderc-online,report-es2 (tests/es2_report_guard.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online,report-es2 --test es2_report_guard
-# The report-es2 program binary answers the ES 3.0 program binary
-# (docs/notes/es3-program-binary.md, (f)) must keep; the file needs the
-# online compiler without the table, so only this row runs it.
-step "test    $V3D_ES2_CONFIG (tests/es2_program_binary_report.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$V3D_ES2_CONFIG" --test es2_program_binary_report
 scope pvr
-# GL_TEXTURE_SRGB_DECODE_EXT in the core's texture and sampler state (the
-# sampler overrides the texture; no back end reads it yet).
-step "test    host-test,gpu-powervr,shaderc-online (tests/gl_srgb_decode_state.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test gl_srgb_decode_state
 # The rows the test files declare in their headers, one line per feature set
 # (`//! gate: test <features>`, tools/check_rows.py, issue #25328): each runs
 # its file in that feature set, under the scopes of the set (config_scopes)
@@ -3942,11 +3577,6 @@ step "test    $MALI_CONFIG,report-es2 (tests/mali_{depth_in_place,depth_texture,
 step "test    $MALI_CONFIG,msaa-fbo (tests/es3_msaa_mali_{clear,order,sizes,window,zs}.rs)" \
   cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG,msaa-fbo" \
     --test es3_msaa_mali_clear --test es3_msaa_mali_order --test es3_msaa_mali_sizes --test es3_msaa_mali_window --test es3_msaa_mali_zs
-# tests/mali_glmark2_program_switch.rs, left out above for its unused-import
-# warning (a test row fails on a warning); the import is gone now.
-step "test    $MALI_CONFIG (tests/mali_glmark2_program_switch.rs)" \
-  cargo_test --no-fail-fast --no-default-features --features "$MALI_CONFIG" \
-    --test mali_glmark2_program_switch
 # Plan #367's glmark2 pins that no row above named: the compiler pins of the
 # glmark2 shader shapes (mali_locals among them; its refusal pin passes again),
 # the constant fold of built-ins, the sweep-shrink regression, and the GL-level

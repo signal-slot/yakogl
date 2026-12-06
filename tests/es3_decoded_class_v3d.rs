@@ -31,6 +31,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_decoded_class_v3d -- --nocapture
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d", not(feature = "report-es2")))]
 use std::sync::Mutex;
 use yakogl::gl::es3_formats::{f32_to_half, half_to_f32};

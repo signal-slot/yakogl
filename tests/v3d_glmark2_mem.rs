@@ -51,6 +51,8 @@
 //! Not modelled: the job arenas and programs a scene adds to the permanent
 //! set (RESULTS: +16,384 bytes in terrain), the copies' eviction budget
 //! (`tiled_budget`), and the time a free is held inside a frame.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 

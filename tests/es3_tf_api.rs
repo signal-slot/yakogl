@@ -19,6 +19,9 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_tf_api
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(feature = "host-test")]
 // the ES 2.0 report runs one test of the file; the helpers of the rest are idle there
