@@ -93,13 +93,9 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
             match m.prec_of(ValueId(i as u32)) {
                 Prec::High => {}
                 Prec::Unknown => return out("a value of unknown precision (Prec::Unknown)"),
-                /* a value of a lowered tree, a lowered built-in call or a
-                 * look-up of a mediump or lowp sampler (from_ir/precision.rs) */
-                /* a 16-bit compare, `f162b` and `b2f16` (lower_precision.cpp
-                 * :797-806) are not built */
-                Prec::Medium if of_floats || matches!(op, Op::Alu(AluOp::B2f, _)) => {
-                    return out("a mediump compare or bool conversion (16-bit compares, f162b, b2f16: not built)")
-                }
+                /* a value of a lowered tree, a lowered built-in call, a
+                 * look-up of a mediump or lowp sampler, a 16-bit compare,
+                 * `f162b` or `b2f16` (from_ir/precision.rs) */
                 Prec::Medium => {}
                 Prec::None => return out("a float value with no precision class"),
             }
