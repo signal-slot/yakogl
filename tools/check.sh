@@ -2588,6 +2588,13 @@ step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_sglr_shaders.rs)" 
 # report-es2.
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_cube_rt.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_cube_rt
+# Two cells of one frame sample one native cube, the first with the whole
+# chain and the second at GL_TEXTURE_MAX_LEVEL 0 (dEQP-GLES3
+# texture.mipmap.cube.max_level.linear_linear): the one-level cell gets its
+# own copy and the first cell's chain copy is not rewritten. Compiles to
+# nothing under report-es2.
+step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_cube_max_level.rs)" \
+  cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_cube_max_level
 # pvr_mip_three_levels: three mip levels a render: store words of terrain's chains (docs/notes/pvr-mip-three-levels.md).
 step "test    host-test,gpu-powervr,shaderc-online (tests/pvr_mip_three_levels.rs)" \
   cargo_test --no-fail-fast --no-default-features --features host-test,gpu-powervr,shaderc-online --test pvr_mip_three_levels
