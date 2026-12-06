@@ -19,6 +19,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test es3_msaa_gl_blitmask
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 #![allow(dead_code)]

@@ -43,6 +43,8 @@
 //! rows name their test files one by one, so a V3D run is the command
 //! above. Not in a `report-es2` build: ES 2.0 has none of the sized float
 //! names.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", not(feature = "report-es2")))]
 

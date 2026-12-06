@@ -22,6 +22,9 @@
 //! The GL core's `plan_clear` is private, so the clears here are built the
 //! way it builds them (`src/gl/draw.rs` plan_clear / apply_clear_plan); its
 //! own tests are in that file.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 // The V3D back end exists only in a gpu-v3d build; `host-test` is the
 // configuration tools/check.sh runs the V3D rows in.

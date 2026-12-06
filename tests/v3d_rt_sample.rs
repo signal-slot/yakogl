@@ -27,6 +27,8 @@
 //! * Dropping the XOR (`texture::rt_layout`'s rule, as the depth/stencil
 //!   buffers drop it) changes the tiling word alone: every offset, stride and
 //!   padded height is Mesa's.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(feature = "shaderc-online", feature = "gpu-v3d"))]
 

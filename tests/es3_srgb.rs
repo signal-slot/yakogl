@@ -21,6 +21,9 @@
 //! names: `es2_build_has_no_srgb_format` is the only test it runs.
 //! tools/check.sh runs this file in the gpu-powervr, gpu-vivante and V3D
 //! rows, with and without report-es2.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 #![cfg(feature = "host-test")]
 // the ES 2.0 report runs one test of the file; the helpers of the rest are idle there

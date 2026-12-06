@@ -19,6 +19,8 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_rgba32f_pvr
 //! ```
 //! Under `report-es2`, or without `shaderc-online`, the file is empty.
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 

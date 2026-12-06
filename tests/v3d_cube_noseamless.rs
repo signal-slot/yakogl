@@ -24,6 +24,9 @@
 //! the direction (FDX / FDY) and retires with TMUSLOD, so the fragment
 //! cases run on a full mip chain; the interpreter's derivatives need its
 //! assumed quad layout (`Env::quads`), which the tests' inputs follow.
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 
 // The V3D compiler exists only in a gpu-v3d build (tools/check.sh runs the
 // gpu-v3d rows with and without report-es2).

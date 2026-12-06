@@ -39,6 +39,8 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr --test gl_settle_order_pin
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table --test gl_settle_order_pin
 //! ```
+//!
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table
 
 #![cfg(all(
     feature = "host-test",
