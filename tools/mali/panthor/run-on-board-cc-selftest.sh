@@ -18,10 +18,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/run-on-board-cc.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT
-EXPECT=13
+# shellcheck source=tools/selftest_checks.sh
+. "$here/../../selftest_checks.sh"
 n=0
 fail=0
 check() { # <description> <command...>
+  checks_ran
   local d=$1
   shift
   n=$((n + 1))
@@ -92,8 +94,9 @@ check "neither: no ssh, scp or cargo call" test ! -s "$tmp/calls.log"
 check "neither: the board lock is not taken" \
   eval '[ ! -e "$tmp/board.lock" ] && ! grep -q "holding the board lock" "$tmp/run.out" "$tmp/run.err"'
 
-if [ "$fail" -ne 0 ] || [ "$n" -ne "$EXPECT" ]; then
-  echo "run-on-board-cc-selftest: $fail of $n checks failed (expected $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$fail" -ne 0 ]; then
+  echo "run-on-board-cc-selftest: $fail of $n checks failed" >&2
   for f in err run.out run.err calls.log; do [ -s "$tmp/$f" ] && { echo "--- $f" >&2; cat "$tmp/$f" >&2; }; done
   exit 1
 fi
