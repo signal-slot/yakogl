@@ -2630,8 +2630,8 @@ fn the_classifier_counts_the_committed_pairs() {
                         | Origin::Column { .. }
                         | Origin::Element
                         | Origin::CtorArg { .. }
+                        | Origin::PostCopy
                         | Origin::AssignValue
-                        | Origin::StepValue
                         | Origin::Select { .. }
                         | Origin::LoopStep
                         | Origin::Index
