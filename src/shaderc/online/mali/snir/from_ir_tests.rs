@@ -30,7 +30,7 @@ use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// The uniforms of `src` declared mediump or lowp (mod.rs
 /// `lowered_vs_constants`'s test).
-fn fp16_names(stage: u32, src: &str) -> Vec<String> {
+pub(super) fn fp16_names(stage: u32, src: &str) -> Vec<String> {
     use crate::shaderc::online::{ast::Precision, reflect, sema};
     let st = if stage == SHC_STAGE_FRAGMENT { sema::Stage::Fragment } else { sema::Stage::Vertex };
     store::with_scratch(|s| {
@@ -2703,7 +2703,7 @@ fn the_classifier_counts_the_committed_pairs() {
 /// shader's moved expressions (its record) and whether the vertex shader
 /// gives it constant lanes (mod.rs `fs_constants`). None when the old path
 /// refuses either.
-fn link_facts(vs: &str, fs: &str) -> Option<Link> {
+pub(super) fn link_facts(vs: &str, fs: &str) -> Option<Link> {
     let _k = store::test_keep();
     store::with_scratch(|s| {
         let consts = super::super::fs_constants(vs.as_bytes(), fs.as_bytes(), s).ok()?;
