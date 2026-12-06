@@ -38,6 +38,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-powervr,shaderc-online --test es3_pvr_vout64
 //! ```
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(all(feature = "host-test", feature = "gpu-powervr", feature = "shaderc-online", not(feature = "report-es2")))]
 
 mod usc_exec;

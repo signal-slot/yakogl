@@ -62,6 +62,8 @@
 //! (`tests/pvr_npot_cube.rs`) and in the test rows of the
 //! host-test,gpu-powervr,shaderc-online configurations (with and without
 //! precompiled-shaders), which run every target of tests/.
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(feature = "host-test", feature = "shaderc-online", feature = "gpu-powervr", not(feature = "report-es2")))]
 

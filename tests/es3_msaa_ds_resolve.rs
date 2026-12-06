@@ -48,6 +48,8 @@
 //! ```
 //!
 //! Not built with `report-es2`.
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 
 #![cfg(all(
     feature = "host-test",

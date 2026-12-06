@@ -28,6 +28,8 @@
 //! It runs in every PowerVR configuration of tools/check.sh's CONFIGS (the
 //! ES 2.0 ones too: their default words are pinned, with the cube's
 //! SAMPLER_WORD1.cemedge_dontfilter that an ES 2.0 build sets).
+//!
+//! gate: test host-test,gpu-powervr,shaderc-online
 #![cfg(feature = "gpu-powervr")]
 use yakogl::backend::{
     GlesTextureBind, GLES_TEXFMT_ETC2_RGB, GLES_TEXFMT_RGBA8, GLES_TEXTYPE_2D, GLES_TEXTYPE_CUBE,

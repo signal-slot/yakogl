@@ -29,6 +29,9 @@
 //! cargo test --no-default-features --features host-test,gpu-powervr --test es3_etc2_eac
 //! cargo test --no-default-features --features host-test,gpu-vivante --test es3_etc2_eac
 //! ```
+//!
+//! gate: test host-test,gpu-powervr
+//! gate: test host-test,gpu-vivante
 #![cfg(all(feature = "host-test", any(feature = "gpu-powervr", feature = "gpu-vivante"), not(feature = "report-es2")))]
 use core::ffi::{c_char, c_void};
 use std::sync::{Mutex, MutexGuard, Once};
