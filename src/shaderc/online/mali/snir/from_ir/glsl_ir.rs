@@ -16,6 +16,10 @@ use super::*;
 /// [`through`]).
 pub(super) fn operators(m: &Module<'_>, uses: &[u16], absorbed: &mut [bool]) -> Result<(), PassError> {
     for (i, op) in m.instrs.iter().enumerate() {
+        /* a value GLSL drops (statements.rs `dropped`) is made by nobody */
+        if uses.get(i) == Some(&0) {
+            continue;
+        }
         let inner = match (m.origin_of(ValueId(i as u32)), *op) {
             (Some(Origin::Sub), Op::Alu(AluOp::Fadd, s)) => (s[1], AluOp::Fneg),
             /* an int `a - b` (int_bool.rs: `isub`) */

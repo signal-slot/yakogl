@@ -1084,6 +1084,56 @@ impl main {
 }
 ",
     },
+    /* a local read only in the branch an if of a constant condition does not take: do_if_simplification removes the branch before dead code, which then removes the local's assignments */
+    Case {
+        stage: SHC_STAGE_FRAGMENT,
+        src: "precision mediump float; const bool j = true; varying vec4 v; void main() { vec4 a = v * 2.0; if (j) { a = v * 3.0; gl_FragColor = vec4(1.0); } else gl_FragColor = a - v; }",
+        mesa: "\
+impl main {
+    decl_var  INTERP_MODE_NONE none mediump f16vec4 assignment_tmp
+    decl_var  INTERP_MODE_NONE none float16_t const_temp
+    decl_var  INTERP_MODE_NONE none vec4 const_temp#0
+    decl_var  INTERP_MODE_NONE none bool assignment_tmp#1
+    decl_var  INTERP_MODE_NONE none bool const_temp#2
+    decl_var  INTERP_MODE_NONE none bool j
+    block b0:   // preds:
+    32     %0 = deref_var &const_temp (function_temp float16_t)
+    16     %1 = load_const (0x4000 = 2.000000)
+                @store_deref (%0, %1 (2.000000)) (wrmask=x, access=none)
+    32     %2 = deref_var &const_temp#0 (function_temp vec4)
+    32x4   %3 = load_const (0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000) = (1.000000, 1.000000, 1.000000, 1.000000)
+                @store_deref (%2, %3 (1.000000, 1.000000, 1.000000, 1.000000)) (wrmask=xyzw, access=none)
+    32     %4 = deref_var &j (function_temp bool)
+    1      %5 = load_const (true)
+                @store_deref (%4, %5 (true)) (wrmask=x, access=none)
+    32     %6 = deref_var &const_temp#2 (function_temp bool)
+    1      %7 = load_const (true)
+                @store_deref (%6, %7 (true)) (wrmask=x, access=none)
+    32     %8 = deref_var &assignment_tmp#1 (function_temp bool)
+    32     %9 = deref_var &const_temp#2 (function_temp bool)
+    1     %10 = @load_deref (%9) (access=none)
+                @store_deref (%8, %10) (wrmask=x, access=none)
+    32    %11 = deref_var &j (function_temp bool)
+    32    %12 = deref_var &assignment_tmp#1 (function_temp bool)
+    1     %13 = @load_deref (%12) (access=none)
+                @store_deref (%11, %13) (wrmask=x, access=none)
+    32    %14 = deref_var &assignment_tmp (function_temp mediump f16vec4)
+    32    %15 = deref_var &v (shader_in mediump vec4)
+    32x4  %16 = @load_deref (%15) (access=none)
+    16x4  %17 = f2fmp %16
+    32    %18 = deref_var &const_temp (function_temp float16_t)
+    16    %19 = @load_deref (%18) (access=none)
+    16x4  %20 = fmul %17, %19.xxxx
+                @store_deref (%14, %20) (wrmask=xyzw, access=none)
+    32    %21 = deref_var &gl_FragColor (shader_out mediump vec4)
+    32    %22 = deref_var &const_temp#0 (function_temp vec4)
+    32x4  %23 = @load_deref (%22) (access=none)
+                @store_deref (%21, %23) (wrmask=xyzw, access=none)
+                // succs: b1
+    block b1:
+}
+",
+    },
 ];
 
 /// The translation of each case gives Mesa's NIR, after the normalisation.
