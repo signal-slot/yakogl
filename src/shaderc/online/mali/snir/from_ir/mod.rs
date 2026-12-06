@@ -759,7 +759,12 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let Some((base, _, mut values)) = int_bool::konst(self.m, v) else {
             return Err(shape("a source not made before its user"));
         };
-        let n = n.clamp(1, 4);
+        /* a folded constructor's vector `ir_constant`, read whole and
+         * swizzled (statements.rs `whole_constant`) */
+        let n = match statements::whole_constant(self.m, v) {
+            Some(w) => w.max(n).clamp(1, 4),
+            None => n.clamp(1, 4),
+        };
         if n == 1 && cf::vector_constant(self.m, v) {
             return Err(shape(
                 "a vector constant read in one lane (Mesa reads a constructor of constants whole and swizzles it; \
