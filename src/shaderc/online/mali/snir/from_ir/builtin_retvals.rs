@@ -94,7 +94,7 @@ pub(super) fn retval_name<'a>(arena: &Arena<'a>, name: &str) -> Result<&'a str, 
 /// [`CALL`], and the values of its arguments are no condition's (the
 /// statement is an assignment: a local read there is grafted, glsl_ir.rs
 /// `grafts`). A call that is the condition itself is grafted into it
-/// (cf.rs `COND`).
+/// (cf.rs `COND`); the values of its arguments are no condition's either.
 pub(super) fn cond_calls<'a>(
     m: &Module<'_>,
     conds: &[u8],
@@ -117,6 +117,17 @@ pub(super) fn cond_calls<'a>(
         })?;
     }
     for i in 0..n {
+        /* a call that is the condition itself: its statement is grafted
+         * into the condition whole, its arguments are its statement's */
+        if conds.get(i) == Some(&cf::COND) && builtin(i) && !inner[i] {
+            below(m, ValueId(i as u32), &mut |x| {
+                if matches!(out[x], cf::IN_COND | cf::COND) {
+                    out[x] = 0;
+                }
+                true
+            })?;
+            continue;
+        }
         if conds.get(i) != Some(&cf::IN_COND) || !builtin(i) || inner[i] {
             continue;
         }

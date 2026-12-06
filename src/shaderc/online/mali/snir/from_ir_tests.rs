@@ -2461,11 +2461,6 @@ fn shapes_outside_the_rules_are_refused_by_name() {
         (SHC_STAGE_VERTEX, vs("gl_Position = clamp(max(a, u), 0.0, 1.0);"), "a call to clamp of a min or max"),
         (
             SHC_STAGE_VERTEX,
-            vs("gl_Position = vec4(normalize(vec3(u_m * a)), 1.0);"),
-            "a built-in's argument with a shared value",
-        ),
-        (
-            SHC_STAGE_VERTEX,
             "attribute vec4 a; uniform mat2 u_n; void main() { gl_Position = vec4(a.xy * u_n, 0.0, 1.0); }".into(),
             "a variable read once for several users",
         ),

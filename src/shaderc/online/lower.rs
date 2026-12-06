@@ -4668,6 +4668,11 @@ impl<'a> Lower<'_, 'a> {
                 return Err(self.err(name, "this function call is not lowered yet"));
             }
             ops[n] = self.operand(e, want, out)?;
+            /* the shader NIR's lowering: a constructor of fewer lanes is
+             * ast_to_hir's `vec_ctor`, assigned and read */
+            if self.origins {
+                ops[n] = self.narrowing_ctor_arg(e, ops[n], out)?;
+            }
             n += 1;
         }
         let ops = &ops[..n];
@@ -6159,6 +6164,41 @@ impl<'a> Lower<'_, 'a> {
         let v = self.alu_l(add, [Src::id(old), one, one], l.comps, out)?;
         self.set_origin(v.val, ir::Origin::IncDec);
         self.store_local(l, v, out)
+    }
+
+    /// A built-in's argument `e` (made as `op`) that is a vector
+    /// constructor of fewer lanes than its one vector argument
+    /// (`vec3(m * v)`): ast_to_hir assigns it to a temporary `vec_ctor`
+    /// and the call reads that (Mesa 26.2.1 ast_function.cpp:1503-1625),
+    /// which do_tree_grafting moves back into the call's body only when the
+    /// body reads the parameter once. The shader NIR's lowering makes the
+    /// temporary (a local of that name, of the expression's class) so that
+    /// its translation sees GLSL's variable; any other argument is `op`.
+    fn narrowing_ctor_arg(&mut self, e: ExprId, op: Operand<'a>, out: &mut AVec<'a, Node>) -> R<'a, Operand<'a>> {
+        let Operand::Value { src, comps, ty } = op else { return Ok(op) };
+        let Expr::Call { args, .. } = *self.ast.expr(e) else { return Ok(op) };
+        let vector = |t: BaseType<'a>| matches!(t, BaseType::Vec(_) | BaseType::IVec(_) | BaseType::BVec(_));
+        if args.len != 1 || !vector(ty) || comps < 2 {
+            return Ok(op);
+        }
+        let a = self.ast.expr_ids[args.indices().next().unwrap_or(0)];
+        let at = self.types.of(a);
+        if at.is_array() || !vector(at.base) || at.base.components() <= comps {
+            return Ok(op);
+        }
+        let Some(scalar) = scalar_of(ty) else { return Ok(op) };
+        let id = ir::LocalId(self.locals.len() as u32);
+        let saved = (self.slot_prec, self.slot_word);
+        self.slot_prec = Some(if scalar == ir::ScalarType::F32 { self.precs.class(e) } else { Prec::None });
+        self.slot_word = ir::GlslPrecision::None;
+        let pushed = self.push_local(ir::VarDecl { name: "vec_ctor", ty: ir::Type::new(scalar, comps), array_len: 1 });
+        (self.slot_prec, self.slot_word) = saved;
+        pushed?;
+        let l = Local { name: "vec_ctor", id, comps, run: Run::Single, value: None };
+        self.store_local(l, src, out)?;
+        let v = self.push_instr(Op::LoadLocal { local: id, index: None, comps })?;
+        out.push(self.a, Node::Instr(ir::InstrId(v.0)))?;
+        Ok(Operand::Value { src: Src::id(v), comps, ty })
     }
 
     /// One argument of a call.
