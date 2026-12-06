@@ -1869,6 +1869,24 @@ fn stage_metas(d: &GlesDraw) -> Result<(StageMeta, StageMeta), FrameError> {
     Ok((StageMeta::of(vs)?, StageMeta::of(fs)?))
 }
 
+/// CPU-side copies of the open frame's code and descriptor arenas
+/// ([`Arena::with_copy`]). The open frame's program table
+/// (`frame::upload_program_cached`) compares each draw's program with the
+/// ones the frame uploaded, binary and descriptors byte for byte; read from
+/// the slot's memory that is uncached loads on the boards, about 230 KB a
+/// frame for the Slint rich UI of issue #25325 (host replay: 202 draws, 400
+/// table hits a frame). The copies hold the open frame's bytes only: every
+/// frame's arenas start at top 0 (`open_frame`) and every write to them goes
+/// through its `Arena`, which writes the copy too, so below the top a copy
+/// is what the slot's memory holds. One pair serves every slot, as only the
+/// open frame's arenas are ever resumed.
+struct ArenaCopies {
+    code: [u8; CODE_BYTES],
+    spds: [u8; SPD_BYTES],
+}
+
+static ARENA_COPIES: Global<ArenaCopies> = Global::zeroed();
+
 /// The arenas of one slot, each at its buffer's GPU VA; the data pool
 /// over the slot's data buffer and the chunks grown after it.
 struct Arenas<'m> {
@@ -1919,6 +1937,18 @@ unsafe fn slot_arenas<'m>(
         // SAFETY: the caller's contract.
         Arena::resume(REGIONS[r].0, m.gpu, unsafe { bytes_of(m) }, top)
     };
+    /* the code and the descriptor arenas keep their CPU-side copies: the
+     * program table reads them back on every draw (`ArenaCopies`) */
+    let copied = |r: usize, top: usize, copy: &'m mut [u8]| {
+        let m = &slot.mem[r];
+        // SAFETY: the caller's contract.
+        let mem = unsafe { bytes_of(m) };
+        let n = mem.len().min(copy.len());
+        Arena::resume(REGIONS[r].0, m.gpu, &mut mem[..n], top)?.with_copy(copy)
+    };
+    // SAFETY: the caller's contract: no other reference to the copies is
+    // live while the open frame's arenas are.
+    let copies = unsafe { ARENA_COPIES.get() };
     let chunks = core::array::from_fn(|k| {
         let m = if k == 0 { &slot.mem[1] } else { &slot.data_chunks[k - 1] };
         // SAFETY: the caller's contract; a chunk not grown has no memory.
@@ -1927,8 +1957,8 @@ unsafe fn slot_arenas<'m>(
     let a = Arenas {
         desc: mk(0, tops.desc)?,
         data: Pool::resume(REGIONS[1].0, chunks, tops.data)?,
-        code: mk(2, tops.code)?,
-        spds: mk(3, tops.spds)?,
+        code: copied(2, tops.code, &mut copies.code)?,
+        spds: copied(3, tops.spds, &mut copies.spds)?,
     };
     // SAFETY: the caller's contract.
     let cs = Stream::resume(unsafe { words_of(&slot.mem[4]) }, cs_len, user_regs)
