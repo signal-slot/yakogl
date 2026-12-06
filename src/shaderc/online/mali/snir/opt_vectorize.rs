@@ -413,7 +413,7 @@ fn instr_try_combine_phi(sh: &mut Shader, phi1: InstrId, phi2: InstrId) -> R<Opt
         for i in 0..c2 {
             comp[(c1 + i) as usize] = scalar_chase_movs(b.sh, b.sh.src_def(s2), i).1;
         }
-        dest_swizzle[..total as usize].sort_by_key(|&k| (comp[k as usize], k));
+        dest_swizzle[..total as usize].sort_unstable_by_key(|&k| (comp[k as usize], k));
     }
 
     let mut s = b.sh.instr_srcs(phi1).next();

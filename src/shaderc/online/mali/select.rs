@@ -639,7 +639,7 @@ impl UboLayout {
     ///   `bi_pick_ubo`), and the NIR's loads are already joined
     ///   (`nir_opt_load_store_vectorize`) and shrunk
     ///   (`nir_opt_shrink_vectors`).
-    #[cfg(any(test, feature = "host-test"))]
+    #[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
     pub fn from_loads(
         m: &Module<'_>,
         uniforms: &[(&str, u16, bool)],
@@ -923,7 +923,7 @@ impl UboLayout {
 /// The name of the state uniform of gl_FragCoord's y transform
 /// (`STATE_FB_WPOS_Y_TRANSFORM`, st_glsl_to_nir.cpp:395-435), as the
 /// shader NIR's `decl_var` names it ([`UboLayout::from_loads`]).
-#[cfg(any(test, feature = "host-test"))]
+#[cfg(any(test, feature = "host-test", feature = "mali-shader-nir"))]
 pub const FB_WPOS_Y_TRANSFORM_NAME: &str = "gl_FbWposYTransform";
 
 /// A GL matrix type: st loads it a column at a time ([`UboLayout::load_of`]).

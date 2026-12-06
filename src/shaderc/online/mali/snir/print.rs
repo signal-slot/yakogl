@@ -812,7 +812,8 @@ fn half_to_f64(h: u16) -> f64 {
         0 => m * (1.0 / 16777216.0),
         31 if m == 0.0 => f64::INFINITY,
         31 => f64::NAN,
-        _ => (1.0 + m / 1024.0) * f64::powi(2.0, e as i32 - 15),
+        /* 2^(e - 15), a normal f64 built from its exponent field */
+        _ => (1.0 + m / 1024.0) * f64::from_bits(((i64::from(e) - 15 + 1023) as u64) << 52),
     };
     sign * mag
 }
