@@ -243,6 +243,8 @@ use glsl_ir::{ctors, defer_rhs, grafts, named_locals, operators, saturates};
 pub(super) use int_bool::{const_op, constant_value, int_or_bool, is_konst};
 pub(super) use locals::is_matrix_local;
 use matrix::mat_vec_chains;
+#[cfg(test)]
+pub(super) use precision::mesa_classes;
 use tex::LookUp;
 
 /// The NIR of the stage `m` (the front end's module) at the point before
@@ -263,6 +265,10 @@ pub fn shader_of<'r, 'a>(
     fp16: &dyn Fn(&str) -> bool,
     arena: &'r Arena<'a>,
 ) -> Result<Shader<'r, 'a>, PassError> {
+    /* the classes as Mesa's lower_precision gives them, which this path
+     * builds (precision.rs `mesa_classes`) */
+    let mesa = precision::mesa_classes(m)?;
+    let m = &mesa;
     scope::owns(m, fp16)?;
     /* the varyings' places, from the front end's modules as Mesa's link
      * sees the stages after glsl_to_nir */

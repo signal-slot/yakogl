@@ -373,9 +373,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 self.locals[l] = v;
             } else {
                 /* an int or a bool local of its type (int_bool.rs); a bool
-                 * has no precision */
+                 * has no precision, a compiler temporary's the one its
+                 * assignments give it (precision.rs) */
                 let base = super::int_bool::local_base(d.ty.scalar);
-                let precision = if base == BaseType::Bool { 0 } else { HIGHP };
+                let precision = if base == BaseType::Bool { self.bool_temp_word(l) } else { HIGHP };
                 let var = self.var(mode::FUNCTION_TEMP, d.ty.comps, 1, 0, precision, -1, name)?;
                 self.b.sh.var_mut(var).ty.base = base;
                 self.locals[l] = var;

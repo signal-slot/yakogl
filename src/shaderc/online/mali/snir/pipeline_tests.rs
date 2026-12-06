@@ -1635,6 +1635,9 @@ const BLOCKER_CLASSES: [&str; 11] = [
 
 pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
     use ir::{AluOp::*, IoSlot, Node, Op, Prec, ScalarType, ValueId, ValueKind};
+    /* the classes the new path reads (from_ir/precision.rs) */
+    let mesa = super::from_ir::mesa_classes(m);
+    let m = mesa.as_ref().unwrap_or(m);
     let mut on = [false; BLOCKER_CLASSES.len()];
     let nodes = m.nodes_of(m.body);
     for (k, n) in nodes.iter().enumerate() {
@@ -1689,7 +1692,9 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
         let of_floats = matches!(op, Op::Alu(F2b | Flt | Fle | Feq | Fne, _));
         let value = !matches!(op, Op::StoreOutput { .. } | Op::StoreLocal { .. })
             && (of_floats || !super::from_ir::int_or_bool(m, ValueId(i as u32)));
-        if value && m.has_prec() && m.prec_of(ValueId(i as u32)) != Prec::High {
+        /* a mediump value is in the class (from_ir/precision.rs); one of
+         * no known class is not */
+        if value && m.has_prec() && matches!(m.prec_of(ValueId(i as u32)), Prec::Unknown | Prec::None) {
             on[0] = true;
         }
     }
@@ -1700,7 +1705,12 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
         if d.array_len > 1 {
             on[3] = true;
         }
-        if d.ty.scalar == ScalarType::F32 && m.local_prec.get(l) != Some(&Prec::High) {
+        /* a mediump local is in the class, a mediump matrix local not */
+        let lp = m.local_prec.get(l);
+        if d.ty.scalar == ScalarType::F32
+            && (!matches!(lp, Some(Prec::High | Prec::Medium))
+                || (lp == Some(&Prec::Medium) && super::from_ir::is_matrix_local(m, l)))
+        {
             on[0] = true;
         }
         let several = m.locals.iter().enumerate().any(|(k, e)| k != l && core::ptr::eq(e.name, d.name));
@@ -1708,13 +1718,14 @@ pub(super) fn blocker_classes(m: &ir::Module<'_>, fp16: &[String]) -> String {
             on[4] = true;
         }
     }
-    /* a mediump or lowp attribute or varying is in the class (scope.rs,
-     * M3a); a mediump uniform and the 16-bit calls and compares Mesa
-     * makes of a mediump input are not */
-    if m.uniforms.iter().any(|u| fp16.iter().any(|f| f == u.name))
-        || super::scope::mediump_full_width_call(m)
-        || super::scope::mediump_compare(m)
-    {
+    /* a mediump or lowp IO variable, uniform, call or compare is in the
+     * class; a uniform whose word and fp16 name disagree is not (scope.rs) */
+    if m.uniforms.iter().enumerate().any(|(u, d)| {
+        ValueKind::of_block_gl_type(d.gl_type) == ValueKind::Float
+            && !d.name.contains('.')
+            && matches!(m.uniform_word_of(u), Some(ir::GlslPrecision::Medium | ir::GlslPrecision::Low))
+                != fp16.iter().any(|f| f == d.name)
+    }) {
         on[0] = true;
     }
     if m.uses_discard {
