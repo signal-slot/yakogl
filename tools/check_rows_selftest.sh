@@ -124,7 +124,7 @@ refused "the same row twice in a file" tests/a_one.rs '//! gate: test host-test,
 # This tree. The plans are made as tools/check_scope_selftest.sh makes them:
 # no dependency layout and no narrowed configuration, so the rows are the
 # script's own.
-unset YAKOGL_CHECK_CONFIGS YAKOGL_CHECK_NO_CLIPPY CCFARM_DEPS_DIR
+unset YAKOGL_CHECK_CONFIGS YAKOGL_CHECK_NO_CLIPPY
 export CONNECTED_DEPS_DIR=$top/build/check/no-layout
 if ! rows=$(python3 -I "$tool" 2> "$tmp/err"); then
   bad "this tree's gate lines are refused"

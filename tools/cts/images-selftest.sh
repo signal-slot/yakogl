@@ -31,7 +31,7 @@ unset BOARD BOARD_UART DEQP_MODULE DEQP_STAGE1 DEQP_STAGE1_GLES3 DEQP_WORK \
     ZEPHYR_VENV ZEPHYR_WORKSPACE ZEPHYR_WS LANGUAGE LC_CTYPE LC_MESSAGES GIT_DIR GIT_WORK_TREE GIT_TEMPLATE_DIR \
     FAKE_PY_MISSING
 # what board-stage.sh and the Pi 4 builder read besides the above
-unset BOARD_BOOT BOARD_HDMI_TIMINGS BOARD_HOST CTS CCFARM_DEPS_DIR CONNECTED_DEPS_DIR DEQP_WORK_GLES3 \
+unset BOARD_BOOT BOARD_HDMI_TIMINGS BOARD_HOST CTS CONNECTED_DEPS_DIR DEQP_WORK_GLES3 \
     DEQP_PVR_NATIVE_3D DEQP_PVR_INSTANCE_DIVISOR YAKOGL_MSAA_FBO GLES3_WORK RUSTUP_TOOLCHAIN BOARD_STAGE_SOURCE_ONLY
 export LANG=C LC_ALL=C
 # git: the host's ~/.gitconfig (commit.gpgsign, hooks, templates, safe.directory) must not reach the
@@ -573,15 +573,15 @@ out=$(stage)
 # the ones a case removes.
 REPO_ROOT=$(cd "$HERE/../.." && pwd)
 L=$T/deps-layout; mkdir -p "$L"
-CONNECTED_DEPS_DIR=$L CCFARM_DEPS_DIR=$L "$REPO_ROOT/tools/cts/deps-env.sh" --check am62p > /dev/null 2>&1
+CONNECTED_DEPS_DIR=$L "$REPO_ROOT/tools/cts/deps-env.sh" --check am62p > /dev/null 2>&1
 for lay in am62p imx8mp rpi_4b; do
     # touch every marker the layout names under $L (a command entry is outside it)
     while read -r mark; do
         case "$mark" in "$L"/*) mkdir -p "$(dirname "$mark")"; [ -e "$mark" ] || : > "$mark" ;; esac
-    done < <(CONNECTED_DEPS_DIR=$L CCFARM_DEPS_DIR=$L "$REPO_ROOT/tools/cts/deps-env.sh" --check "$lay" 2> /dev/null | awk '$1 == "missing" { print $3 }')
+    done < <(CONNECTED_DEPS_DIR=$L "$REPO_ROOT/tools/cts/deps-env.sh" --check "$lay" 2> /dev/null | awk '$1 == "missing" { print $3 }')
 done
 deps_check() { # deps_check LAYOUT WHAT: output and rc of board-stage.sh's check_deps
-    (cd "$REPO_ROOT" && CONNECTED_DEPS_DIR=$L CCFARM_DEPS_DIR=$L BOARD_STAGE_SOURCE_ONLY=1 bash -c ". tools/cts/board-stage.sh; check_deps $1 $2" 2>&1)
+    (cd "$REPO_ROOT" && CONNECTED_DEPS_DIR=$L BOARD_STAGE_SOURCE_ONLY=1 bash -c ". tools/cts/board-stage.sh; check_deps $1 $2" 2>&1)
 }
 for t in "am62p common" "imx8mp common" "rpi_4b common"; do
     # the trees only the gate reads are absent: the check passes

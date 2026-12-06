@@ -140,12 +140,12 @@ if [ "$rc" -eq 64 ] && grep -q -- '--check' "$TMP/err"; then pass; else fail "an
 
 # 4. deps-env.sh: MESA_ETNA_TREE only for a complete tree of the layout.
 mkdir -p "$TMP/layout"
-run env CONNECTED_DEPS_DIR="$TMP/layout" CCFARM_DEPS_DIR="$TMP/layout" "$DEPS_ENV" --present
+run env CONNECTED_DEPS_DIR="$TMP/layout" "$DEPS_ENV" --present
 if [ "$rc" -eq 0 ] && ! grep -q '^MESA_ETNA_TREE=' "$TMP/out"; then pass; else fail "deps-env.sh --present, no tree (rc=$rc)"; fi
 stand_in "$TMP/layout/mesa-etna-26.2.1"
 for form in --present ""; do
 	# shellcheck disable=SC2086  # the empty form is no argument
-	run env CONNECTED_DEPS_DIR="$TMP/layout" CCFARM_DEPS_DIR="$TMP/layout" "$DEPS_ENV" $form
+	run env CONNECTED_DEPS_DIR="$TMP/layout" "$DEPS_ENV" $form
 	if [ "$rc" -eq 0 ] && [ "$(grep -c '^MESA_ETNA_TREE=' "$TMP/out")" -eq 1 ] &&
 		grep -qx "MESA_ETNA_TREE=$TMP/layout/mesa-etna-26.2.1/mesa-26.2.1" "$TMP/out"; then
 		pass
@@ -153,7 +153,7 @@ for form in --present ""; do
 		fail "deps-env.sh ${form:-(no option)}, a complete tree (rc=$rc)"
 	fi
 done
-run env CONNECTED_DEPS_DIR="$TMP/layout" CCFARM_DEPS_DIR="$TMP/layout" "$DEPS_ENV" --layout
+run env CONNECTED_DEPS_DIR="$TMP/layout" "$DEPS_ENV" --layout
 if [ "$rc" -eq 0 ] && [ "$(cat "$TMP/out")" = "$TMP/layout" ]; then pass; else fail "deps-env.sh --layout prints the layout only (rc=$rc)"; fi
 
 echo "mesa-etna-build_selftest: $ok ok, $failed failed"

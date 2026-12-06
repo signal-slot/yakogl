@@ -21,7 +21,7 @@ nothing here was run on the board. A fact only the board can settle is marked
 ## Citations
 
 - Mesa: `M:<path>:<line>`, `<path>` under `src/` of the Mesa 26.2.1 tree
-  (`MESA_PAN_TREE`, `$CCFARM_DEPS_DIR/mesa-pan/mesa-26.2.1`, `VERSION`
+  (`MESA_PAN_TREE`, `$CONNECTED_DEPS_DIR/mesa-pan/mesa-26.2.1`, `VERSION`
   26.2.1). `third_party/mesa-26.2.1/` holds no gallium panfrost files, so it
   is not the tree cited.
 - Ours: `<path>:<line>` from the repository root, at `main` 445c5653.

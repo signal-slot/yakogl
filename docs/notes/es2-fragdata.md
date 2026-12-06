@@ -28,7 +28,7 @@ nothing goes to `es2-error-rules`.
 
 ## CTS source
 
-VK-GL-CTS checkout in the machine's dependency cache (`$CCFARM_DEPS_DIR/VK-GL-CTS`, the tree the board
+VK-GL-CTS checkout in the machine's dependency cache (`$CONNECTED_DEPS_DIR/VK-GL-CTS`, the tree the board
 images build). Line numbers are that tree's **[read]**. The same code in upstream `main` sits a few
 lines lower; see "Line numbers in upstream `main`" below.
 

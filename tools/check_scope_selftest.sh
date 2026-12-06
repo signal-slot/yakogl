@@ -39,7 +39,6 @@ unset DEQP_GLES3_TEST_DIR
 # which would bring every variable above back on a host that has one: the plans
 # are made with no layout (a directory that does not exist).
 export CONNECTED_DEPS_DIR=$PWD/build/check/no-layout
-unset CCFARM_DEPS_DIR
 fails=0
 checks=0
 # want <path> <scopes>: a rule of the map, by one path it covers. The paths

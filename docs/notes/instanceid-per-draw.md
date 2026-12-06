@@ -256,7 +256,7 @@ Related sites:
   index only, not to `gl_InstanceID`. This is Vulkan's firstInstance. It is
   not what we need.
 
-### GC7000UL (Mesa etnaviv, `$CCFARM_DEPS_DIR/mesa`, Mesa 26.3.0-devel)
+### GC7000UL (Mesa etnaviv, `$CONNECTED_DEPS_DIR/mesa`, Mesa 26.3.0-devel)
 
 - Per-stream divisor in hardware on HALTI2+:
   `src/gallium/drivers/etnaviv/etnaviv_screen.c:310`
