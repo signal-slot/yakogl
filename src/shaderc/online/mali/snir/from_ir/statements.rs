@@ -460,13 +460,17 @@ pub(super) fn lone_medium_reads(m: &Module<'_>) -> Result<(), PassError> {
             }
             _ => false,
         };
-        if !one || m.prec_of(v) != Prec::Medium {
+        /* a constructor of one scalar is an `ir_swizzle` of it, which is
+         * lowered (`Splat::Ctor`, ast_function.cpp:1526-1530) */
+        if !one || m.prec_of(v) != Prec::Medium || m.splat_of(v) == Some(Splat::Ctor) {
             continue;
         }
         let mut sixteen = false;
+        let mut read = false;
         for (r, op) in m.instrs.iter().enumerate() {
             let mut reads = false;
             op.for_each_src(|s| reads |= s.val == v);
+            read |= reads;
             sixteen |= reads
                 && match *op {
                     Op::Alu(..) => m.prec_of(ValueId(r as u32)) == Prec::Medium,
@@ -484,7 +488,9 @@ pub(super) fn lone_medium_reads(m: &Module<'_>) -> Result<(), PassError> {
                     _ => false,
                 };
         }
-        if !sixteen {
+        /* a read nothing reads is made by nobody (an array varying's
+         * element the front end reads beside the one read) */
+        if read && !sixteen {
             return Err(shape(
                 "a mediump variable of one lane read alone at 32 bits (float(b): GLSL's lone dereference, which \
                  lower_precision does not lower; the precision table has it in a tree)",
