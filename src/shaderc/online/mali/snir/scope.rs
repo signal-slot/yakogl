@@ -155,7 +155,7 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
 /// through a mediump or lowp input; the guard takes any such read, also
 /// beside a highp argument (a call Mesa keeps at 32 bits), as it cannot
 /// tell a constant Mesa folds from a highp value. M3b's work (item C).
-fn mediump_full_width_call(m: &Module<'_>) -> bool {
+pub(super) fn mediump_full_width_call(m: &Module<'_>) -> bool {
     (0..m.instrs.len()).any(|i| match m.origin_of(ValueId(i as u32)) {
         Some(Origin::Builtin { id, args }) => {
             matches!(crate::shaderc::online::builtin_call::builtin_name(id), Some("pow" | "asin" | "acos"))
@@ -177,7 +177,7 @@ fn mediump_full_width_call(m: &Module<'_>) -> bool {
 /// with a mediump `in0`, pair `deqp_boolpix_bw_conv_vec2_bvec2_to_bvec4_vs`,
 /// where Mesa lowers `f2b(in0)`). As [`mediump_full_width_call`], the
 /// guard takes any such read, also beside a highp operand.
-fn mediump_compare(m: &Module<'_>) -> bool {
+pub(super) fn mediump_compare(m: &Module<'_>) -> bool {
     m.instrs.iter().any(|op| match *op {
         Op::Alu(a @ (AluOp::F2b | AluOp::Flt | AluOp::Fle | AluOp::Feq | AluOp::Fne), s) => {
             s[..a.arity()].iter().any(|x| mediump_input(m, x.val))
