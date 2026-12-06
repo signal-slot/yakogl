@@ -226,7 +226,7 @@ path_scopes() {
   # alone, passed with `docs`, and left cts-selftest.sh check 38 red on main
   # for 30 hours (issue #25243). So a change of any document runs every
   # tools row.
-  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore | .ccfarm/*) echo "docs tools" ;;
+  docs/* | */*.md | *.md | website/* | NOTICE | LICENSE* | .github/* | records/* | .gitignore) echo "docs tools" ;;
   tools/precompile/* | tools/shaders/*) echo precompile ;;
   # a precompile fixture is read by the tables' rows and by the tests that name it
   tests/fixtures/precompile*) echo "precompile tests" ;;
