@@ -211,10 +211,13 @@ use crate::shaderc::online::arena::AVec;
 mod alu;
 mod assign;
 mod call;
+mod global_init;
 mod glsl_ir;
+mod io_precision;
 mod matrix;
 mod tex;
 mod uniforms;
+mod unread;
 mod vars;
 
 pub(super) use call::ONE_OPCODE;
@@ -292,6 +295,7 @@ pub fn translate<'r, 'a>(
     let sat = arena.alloc_filled(n, Sat::No).map_err(oom)?;
     origins(m)?;
     count_uses(m, uses);
+    unread::unread(m, uses)?;
     let mut call_list = AVec::new();
     calls(m, uses, chain, arena, &mut call_list)?;
     let call_list: &'a [Call] = call_list.into_slice();
@@ -300,6 +304,7 @@ pub fn translate<'r, 'a>(
     let looks: &'a [LookUp] = looks.into_slice();
     operators(m, uses, absorbed)?;
     named_locals(m)?;
+    global_init::global_initializers(m)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list)?;
     tex::grafted(m, chain, looks)?;
