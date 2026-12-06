@@ -26,7 +26,8 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 MEASURE=$HERE/deqp-host-measure.sh
-EXPECT=13
+# shellcheck source=tools/selftest_checks.sh
+. "$HERE/../selftest_checks.sh"
 # real case names of tools/cts/gles2-mustpass.txt (--cases reads the list as
 # it is; the --slice side checks them against the board's texts)
 LINKC=dEQP-GLES2.functional.attribute_location.bind.float
@@ -44,6 +45,7 @@ tmp=$(mktemp -d "$base/deqp-host-measure-selftest-XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 passed=0 failed=0
 check() { # <what> <command...>
+  checks_ran
   local what=$1
   shift
   if "$@" > /dev/null 2>&1; then
@@ -130,8 +132,9 @@ check "summary.md counts three refusals of the four cases" \
   grep -q '4 cases asked, 4 began on the host, 3 with a refusal on the host' "$out/summary.md"
 
 total=$((passed + failed))
-if [ "$failed" -ne 0 ] || [ "$total" -ne "$EXPECT" ]; then
-  echo "deqp-host-measure-selftest: $failed of $total checks failed (the self-test pins $EXPECT checks)" >&2
+# checks_end names each check line that did not run
+if ! checks_end || [ "$failed" -ne 0 ]; then
+  echo "deqp-host-measure-selftest: $failed of $total checks failed" >&2
   exit 1
 fi
 echo "deqp-host-measure-selftest: $total checks passed"
