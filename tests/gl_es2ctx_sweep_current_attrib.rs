@@ -27,6 +27,9 @@
 //!
 //! Compiled only with `report-es2`: an ES 3.0 build is not the context this
 //! guards.
+//!
+//! gate: test host-test,gpu-vivante,report-es2
+//! gate: test host-test,gpu-powervr,report-es2
 
 #![cfg(all(feature = "host-test", feature = "report-es2"))]
 

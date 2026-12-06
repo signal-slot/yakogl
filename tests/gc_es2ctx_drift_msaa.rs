@@ -37,6 +37,8 @@
 //! ```text
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_msaa
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,report-es2
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "report-es2"))]
 
 use core::ffi::{c_char, c_void};

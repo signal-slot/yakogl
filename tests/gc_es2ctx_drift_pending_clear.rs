@@ -30,6 +30,8 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_pending_clear
 //! cargo clippy --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gc_es2ctx_drift_pending_clear -- -D warnings
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,report-es2
 
 #![cfg(all(feature = "host-test", feature = "gpu-vivante", feature = "shaderc-online", feature = "report-es2"))]
 // the plumbing is shared with gc_es2ctx_rt_switch.rs; not every helper is used here

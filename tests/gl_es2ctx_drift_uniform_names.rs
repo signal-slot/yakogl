@@ -20,6 +20,9 @@
 //! cargo test --no-default-features --features host-test,gpu-vivante,shaderc-online,report-es2 --test gl_es2ctx_drift_uniform_names
 //! cargo test --no-default-features --features host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 --test gl_es2ctx_drift_uniform_names
 //! ```
+//!
+//! gate: test host-test,gpu-vivante,shaderc-online,report-es2
+//! gate: test host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2
 #![cfg(all(
     feature = "host-test",
     feature = "shaderc-online",
