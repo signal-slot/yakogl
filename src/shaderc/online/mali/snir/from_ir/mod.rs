@@ -165,6 +165,8 @@
 //!   and array varyings), their slots read and written through a
 //!   dereference chain at constant and run-time indices, structures
 //!   assigned whole.
+//! - statements.rs: statement forms ast_to_hir rewrites (a global's
+//!   initializer), and the shapes the IR does not keep that they meet.
 //!
 //! New work (control flow, precision, user calls, texture look-ups, ...)
 //! goes into a file of its own, with its own test file,
@@ -241,6 +243,7 @@ mod mat_ctor;
 mod matrix;
 mod precision;
 mod reassoc;
+mod statements;
 mod tex;
 mod uniforms;
 mod unread;
@@ -338,6 +341,8 @@ pub fn translate<'r, 'a>(
     count_uses(m, uses);
     aggregates::index_reads(m, uses, chain)?;
     aggregates::holders(m)?;
+    statements::chains(m)?;
+    statements::lone_medium_reads(m)?;
     unread::unread(m, uses)?;
     cf::count_cond_uses(m, uses);
     vars::aliased_attributes(m)?;
@@ -392,6 +397,7 @@ pub fn translate<'r, 'a>(
     }
     inits.as_mut_slice().sort_unstable_by_key(|x: &(u32, [u32; 4])| core::cmp::Reverse(x.0));
     let inits: &'a [(u32, [u32; 4])] = inits.into_slice();
+    let globals = statements::global_initializers(m, arena)?;
     let at = sh.after_impl();
     {
         let start = sh.start_block();
@@ -415,6 +421,8 @@ pub fn translate<'r, 'a>(
             consts: AVec::new(),
             record_ctors: AVec::new(),
             inits,
+            globals,
+            wrapper_consts: 0,
             calls: call_list,
             looks,
             place,
@@ -553,6 +561,13 @@ struct Tx<'m, 's, 'r, 'a> {
     /// The source's locals that have a constant initializer, and its value
     /// ([`glsl_const::initializer`]), last declared first.
     inits: &'a [(u32, [u32; 4])],
+    /// The globals' constant initializers, in declaration order
+    /// ([`statements::global_initializers`]).
+    globals: &'a [(u32, [u32; 4])],
+    /// How many of [`Tx::consts`] the global instructions read (made
+    /// first): they are the inlined globals function's, stored after the
+    /// globals' initializers (statements.rs).
+    wrapper_consts: usize,
     /// The calls whose body is built ([`calls`]).
     calls: &'a [Call],
     /// The texture look-ups ([`tex::look_ups`]).
