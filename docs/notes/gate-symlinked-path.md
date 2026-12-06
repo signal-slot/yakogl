@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Signal Slot, Inc. -->
-# `tools/check.sh` from a symlinked path: the release-key rows fail, and the `cd -P` fix (not applied)
+# `tools/check.sh` from a symlinked path: the release-key rows fail, and the `cd -P` fix (applied)
 
 > Citation check, 2026-12-04: these commit hashes cited in this note do not resolve in the clone (a branch that was rebased or squashed away, or a commit that never reached origin/main); no replacement commit was found: `5d8fec066`. Other bare hex tokens in the note are data (checksums, record words, register values), not commits.
 
 Run from a path whose `pwd` differs from `pwd -P`, `tools/check.sh` fails the
 rows that compare cargo's dep-info with the repository root. The fix is one
-word. It is **not applied**: `tools/check.sh` belongs to plan #193, which
-applies it. Until then, run the gate from a canonical path.
+word. It is **applied**: commit "check.sh: resolves its root with cd -P,
+exports LC_ALL=C, header points at the plan listing" (`cd -P` at the top of
+`tools/check.sh`; `tools/check_scope_selftest.sh` pins that the `--quick`
+plan is the same from a symlink). The text below is the record of the
+finding.
 
 ## 1. What was measured
 
@@ -57,7 +60,7 @@ The six unpatched failures are two causes:
   and the row fails. `RELEASE_KEY_PATHS` (line 2802) is relative to the same
   root, so the keyed comparison is the one that breaks.
 
-## 3. Proposed patch (not applied; for plan #193)
+## 3. The patch (applied)
 
 ```diff
 --- a/tools/check.sh
@@ -71,7 +74,7 @@ Tested only in the scratch clone (the second row of the table). A
 belt-and-braces alternative inside `dep_info_within` is to pass
 `$(pwd -P)` instead of `$PWD` at line 2824.
 
-## 4. Workaround
+## 4. Workaround (before the fix)
 
 Run the gate from a canonical path (`pwd` equal to `pwd -P`), or
 `cd -P` into the clone before calling `tools/check.sh`. Also unset a stale
