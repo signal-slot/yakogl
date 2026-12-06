@@ -264,8 +264,8 @@ fn reads_constant_store(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
     }
 }
 
-/// The value `v` is made of constants alone.
-fn constant_tree(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
+/// The value `v` is made of constants alone (floats, ints or bools).
+pub(super) fn constant_tree(m: &Module<'_>, v: ValueId, depth: u32) -> bool {
     match m.def(v) {
         Some(Op::ConstF32(_) | Op::ConstI32(_) | Op::ConstBool(_)) => true,
         Some(&Op::Alu(a, s)) if depth < 16 => s[..a.arity()].iter().all(|x| constant_tree(m, x.val, depth + 1)),
@@ -459,6 +459,8 @@ impl<'a> Tx<'_, '_, '_, 'a> {
         let w = if ctor { 1 } else { comps };
         let mark = self.mark(self.b.cursor);
         let src = self.src(x, w)?;
+        /* a lowered tree's root read by the 32-bit conversion (precision.rs) */
+        let src = self.widen_src(v, x.val, src)?;
         let d = if a == I2b && bool_uniform(m, x) {
             let whole = self.b.sh.def(src.def).comps == w
                 && src.swizzle[..usize::from(w)].iter().enumerate().all(|(i, &c)| usize::from(c) == i);
@@ -497,7 +499,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.m.def(s[k].val),
             Some(Op::Alu(..) | Op::LoadUniform { .. } | Op::LoadInput { .. } | Op::LoadLocal { index: None, .. })
         );
-        if !own || self.uses[i] != 1 || self.chain[i] != Chain::No || self.first[i].is_none() {
+        /* a grafted local's read is its right-hand side, made at the read
+         * (glsl_ir.rs `grafts`) */
+        let made_here = matches!(self.chain[i], Chain::No | Chain::GraftRead(_));
+        if !own || self.uses[i] != 1 || !made_here || self.first[i].is_none() {
             return Ok(());
         }
         let last = self.b.sh.def_instr(self.vals[i].def);

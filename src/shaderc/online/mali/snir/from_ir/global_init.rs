@@ -20,7 +20,7 @@
 
 use crate::shaderc::online::ir::{Module, Op, Origin, ValueId};
 
-use super::call::constant_expr;
+use super::int_bool::constant_tree;
 use super::{shape, PassError};
 
 /// Refuses a whole store of a named local from operations of constants
@@ -36,7 +36,8 @@ pub(super) fn global_initializers(m: &Module<'_>) -> Result<(), PassError> {
         {
             continue;
         }
-        if matches!(m.def(src.val), Some(Op::Alu(..))) && constant_expr(m, src.val, 0) {
+        /* of float, int or bool constants (an `ivec3` global's too) */
+        if matches!(m.def(src.val), Some(Op::Alu(..))) && constant_tree(m, src.val, 0) {
             return Err(shape("a named local stored whole from operations of constants (a global's initializer, which GLSL folds: not built)"));
         }
     }
