@@ -335,6 +335,7 @@ pub fn translate<'r, 'a>(
     let steps = cf::steps(m, tree, arena)?;
     let conds = cf::cond_marks(m, tree, arena)?;
     cf::calls_in_conds(m, conds)?;
+    int_bool::narrow_in_conds(m, conds)?;
     let selects = cf::selects(m, arena)?;
     mat_vec_chains(m, uses, chain);
     grafts(m, uses, chain, call_list, steps, conds, selects)?;

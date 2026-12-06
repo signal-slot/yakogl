@@ -121,6 +121,27 @@ pub(super) fn int_bool_type(gl_type: u16) -> Option<(u8, u8, u8, BaseType)> {
     })
 }
 
+/// A vector constructor of fewer lanes than the value it converts
+/// ([`Tx::convert`]) inside an `if`'s condition: GLSL's `vec_ctor` is not
+/// grafted there (cf.rs `cond_marks`), and the translation makes no such
+/// variable.
+pub(super) fn narrow_in_conds(m: &Module<'_>, conds: &[u8]) -> Result<(), PassError> {
+    for (i, op) in m.instrs.iter().enumerate() {
+        let Op::Alu(AluOp::I2f | AluOp::F2i | AluOp::B2f | AluOp::B2i | AluOp::F2b | AluOp::I2b, s) = *op else {
+            continue;
+        };
+        if m.splat_of(s[0].val) == Some(Splat::Narrow)
+            && width(m, ValueId(i as u32)) > 1
+            && conds.get(i) == Some(&super::cf::IN_COND)
+        {
+            return Err(shape(
+                "a vector constructor of a converted wider vector in a condition (GLSL's vec_ctor; not built)",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The base type of a local of scalar type `s`.
 pub(super) fn local_base(s: ScalarType) -> BaseType {
     match s {
@@ -478,7 +499,24 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             && lanes.iter().all(|&l| l == lanes[0])
             && !is_konst(m, x.val)
             && m.splat_of(x.val) == Some(Splat::Ctor);
-        let w = if ctor { 1 } else { comps };
+        /* a constructor of fewer lanes than its argument converts the
+         * whole argument, then takes the lanes (ast_function.cpp
+         * :2410-2470): a scalar's `dereference_component` (:1216-1230), a
+         * vector's `vec_ctor` assigned the lanes
+         * (`emit_inline_vector_constructor`, :1503-1625), which
+         * do_tree_grafting moves into its one read ([`narrow_in_conds`]) */
+        let narrow = m.splat_of(x.val) == Some(Splat::Narrow);
+        if narrow && a == I2b && bool_uniform(m, x) {
+            return Err(shape("a constructor of a bool uniform's fewer lanes (not built)"));
+        }
+        let (x, whole) = if narrow { (Src::id(x.val), width(m, x.val)) } else { (x, 0) };
+        let w = if ctor {
+            1
+        } else if narrow {
+            whole
+        } else {
+            comps
+        };
         let mark = self.mark(self.b.cursor);
         let src = self.src(x, w)?;
         /* a lowered tree's root read by the 32-bit conversion (precision.rs) */
@@ -503,6 +541,7 @@ impl<'a> Tx<'_, '_, '_, 'a> {
             self.b.alu_comps(op, w, &[src])?
         };
         let d = if ctor { self.swizzle(AluSrc::swz(d, &[0; 4][..usize::from(comps)]), comps)? } else { d };
+        let d = if narrow { self.swizzle(AluSrc::swz(d, &s[0].swizzle[..usize::from(comps)]), comps)? } else { d };
         let f = if self.uses.get(x.val.0 as usize) == Some(&1) { self.first[x.val.0 as usize] } else { InstrId::NONE };
         self.first[v.0 as usize] = if f.is_none() { self.made_since(mark) } else { f };
         Ok(Some(d))

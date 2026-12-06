@@ -1012,6 +1012,12 @@ pub enum Splat {
     Ctor,
     /// A swizzle that names one lane more than once: `u.zz`, `u.zzzz`.
     Swizzle,
+    /// Read in fewer lanes by a constructor that converts it (`int(v2)`,
+    /// `bool(v3)`): GLSL converts the whole value at its own width, then
+    /// takes the lanes (Mesa 26.2.1 ast_function.cpp:2410-2470,
+    /// `dereference_component`); the IR takes the lanes first, as it does
+    /// for `int(v2.x)`.
+    Narrow,
     /// Read in two of these forms, or through a swizzle of a swizzle: the
     /// reader cannot tell which read is which.
     Mixed,

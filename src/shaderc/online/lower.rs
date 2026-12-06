@@ -6070,6 +6070,9 @@ impl<'a> Lower<'_, 'a> {
             self.set_splat(v.val, ir::Splat::Ctor);
             Src { val: v.val, swizzle: [v.swizzle[0]; 4] }
         } else if have >= want {
+            if have > want && from != self.scalar_of_type(to) {
+                self.set_splat(v.val, ir::Splat::Narrow);
+            }
             v
         } else {
             /* `vec4(v2)` is not legal in ES 1.00 on its own, and `vec4(v2,
