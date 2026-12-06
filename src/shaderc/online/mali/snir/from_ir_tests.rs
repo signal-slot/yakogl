@@ -2522,11 +2522,7 @@ fn shapes_outside_the_rules_are_refused_by_name() {
             vs("vec4 t = max(a, 0.0); gl_Position = min(t, 1.0);"),
             "a min of a max with constants through a grafted local",
         ),
-        (
-            SHC_STAGE_VERTEX,
-            vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"),
-            "a saturate in a longer tree",
-        ),
+        (SHC_STAGE_VERTEX, vs("gl_Position = max(min(max(a, 0.0), 1.0), u);"), "a saturate in a longer tree"),
         /* a lane's post-increment read as a value (from_ir/cf.rs) */
         (SHC_STAGE_VERTEX, vs("vec4 t = a * u; gl_Position = vec4(t.x++);"), "an increment or decrement"),
         (
