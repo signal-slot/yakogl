@@ -94,7 +94,7 @@ for lp in control:217-on:0 bgnd0-on:217-bgnd0-on:0 bgndA-on:217-bgndA-on:1 bgndB
     fi
 done
 [ -f "$HERE/pr-verdict.py" ] || fail "pr-verdict.py not found"
-real t --leg 217-control | diff -q <(real t --leg 217-on | grep -v 'command:\|session t\|^results') <(real t --leg 217-control | grep -v 'command:\|session t\|^results') > /dev/null || fail "217-control differs from 217-on"
+diff -q <(real t --leg 217-on | grep -v 'command:\|session t\|^results') <(real t --leg 217-control | grep -v 'command:\|session t\|^results') > /dev/null || fail "217-control differs from 217-on"
 # a missing fragment: a clear refusal in a real run, a warning in a dry run
 miss=$(env -i PATH="$PATH" PR_CONFIGS_DIR="$FD/none" "$S" t --leg 217-on --allow-local 2>&1) && fail "a missing fragment was accepted"
 has "$miss" 'gl_test-217-on.conf is missing' "missing fragment"
