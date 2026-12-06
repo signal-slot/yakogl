@@ -10,13 +10,10 @@
 //! [`PassError::Refused`] that names the first condition it breaks, so a count over
 //! the references says why each stage is out.
 //!
-//! Three conditions are not in the note's table; they come from Mesa's NIR
+//! Two conditions are not in the note's table; they come from Mesa's NIR
 //! at the `ssa` point (the note's section 7.2), read on the drm-shim dumps
 //! of the committed pairs, and from the note's own guard list (section 5):
 //!
-//! - A varying or an attribute declared mediump or lowp is out (row L4's
-//!   guard, M3): `nir_lower_mediump_io` makes its read or store 16-bit,
-//!   and the IR does not tell lowp from mediump, which Mesa prints.
 //! - A local of more than one slot (a matrix, an array or a struct; the
 //!   front end gives each column, element and leaf a local of its own under
 //!   the declaration's name, lower.rs `alloc_var`) is out: Mesa indexes such
@@ -31,9 +28,15 @@
 //! stage before the link, and the pipeline links the two translated stages
 //! itself (pipeline.rs `link_stages`), so the link's motion and constants
 //! are its own, not facts taken from the old path.
+//!
+//! A varying or an attribute declared mediump or lowp is in the class (M3a):
+//! at the `ssa` point only its variable's precision qualifier shows it
+//! (from_ir/io_precision.rs); its read or store becomes 16-bit later, in
+//! `nir_lower_mediump_io` (bifrost_nir.c:914-916). A value that is 16-bit
+//! at that point is still out ("a mediump value" and the guards after it).
 
 use crate::shaderc::online::ir::{
-    AluOp, IoKind, IoSlot, Module, Node, Op, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
+    AluOp, IoSlot, Module, Node, Op, Origin, Prec, ScalarType, TexDim, TexLod, ValueId, ValueKind,
 };
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -96,6 +99,9 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     if m.uniforms.iter().any(|u| fp16(u.name)) {
         return out("a mediump or lowp uniform");
     }
+    if mediump_full_width_call(m) {
+        return out("a pow, asin or acos call of a mediump or lowp input (16-bit in Mesa, recorded 32-bit)");
+    }
     if m.uses_discard {
         return out("discard");
     }
@@ -108,21 +114,36 @@ pub fn owns(m: &Module<'_>, fp16: &dyn Fn(&str) -> bool) -> Result<(), PassError
     if m.inlined_calls {
         return out("a user-defined function call (Mesa's parameter and return variables)");
     }
-    /* a varying or an attribute declared mediump or lowp: its store or
-     * read becomes 16-bit in nir_lower_mediump_io (bifrost_nir.c:914-916),
-     * which is M3 (the note's section 5, row L4); the built-ins keep
-     * their own precision (gl_FragColor is mediump, builtin_variables.cpp
-     * :1371) */
-    let io = |d: &crate::shaderc::online::ir::IoDecl<'_>| {
-        matches!(d.kind, IoKind::Attribute | IoKind::Varying) && d.prec != Prec::High
-    };
-    if m.inputs.iter().chain(m.outputs).any(io) {
-        return out("a mediump or lowp varying or attribute (nir_lower_mediump_io, M3)");
-    }
     if m.outputs.iter().any(|o| o.is_invariant()) {
         return out("an invariant output");
     }
     Ok(())
+}
+
+/// Whether a call to `pow`, `asin` or `acos` reads a mediump or lowp input.
+///
+/// Mesa's `lower_precision` makes a built-in call mediump when each
+/// argument is a constant or mediump (`handle_call`, lower_precision.cpp
+/// :527-541), so at the `ssa` point such a call works on 16-bit values
+/// (`f2fmp` of its arguments). The front end's precision table records
+/// these three at 32 bits (lower.rs, the full-width `fpow`, `asin`, `acos`
+/// that Mesa runs later), so "a mediump value" does not see them. In a
+/// stage that passes the other guards, an argument can be mediump only
+/// through a mediump or lowp input; the guard takes any such read, also
+/// beside a highp argument (a call Mesa keeps at 32 bits), as it cannot
+/// tell a constant Mesa folds from a highp value. M3b's work (item C).
+fn mediump_full_width_call(m: &Module<'_>) -> bool {
+    let mediump_input = |v: ValueId| match m.def(v) {
+        Some(&Op::LoadInput { slot, .. }) => m.inputs.iter().any(|d| d.slot() == slot && d.prec != Prec::High),
+        _ => false,
+    };
+    (0..m.instrs.len()).any(|i| match m.origin_of(ValueId(i as u32)) {
+        Some(Origin::Builtin { id, args }) => {
+            matches!(crate::shaderc::online::builtin_call::builtin_name(id), Some("pow" | "asin" | "acos"))
+                && m.origin_args_of(args).iter().any(|a| mediump_input(a.val))
+        }
+        _ => false,
+    })
 }
 
 /// The conditions of section 1 on one instruction.

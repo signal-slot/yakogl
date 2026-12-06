@@ -138,7 +138,6 @@ impl<'a> Tx<'_, '_, '_, 'a> {
     /// flattened.
     fn mat_vec(&mut self, root: ValueId, n: u8) -> Result<VarId, PassError> {
         let m = self.m;
-        let width = width(m, root);
         /* the columns, by walking the chain again (mat_vec_chains checked it) */
         let mut cols = [ValueId(0); 4];
         let mut vec = Src::id(ValueId(0));
@@ -161,6 +160,11 @@ impl<'a> Tx<'_, '_, '_, 'a> {
              * one reads its temporary, a form not built here yet */
             return Err(shape("a matrix product of a matrix product"));
         }
+        /* the product is a column's type, vecN of the matrix's rows
+         * (do_mul_mat_vec, lower_mat_op_to_vec.cpp:163-176), whatever
+         * lanes the IR's terms fill */
+        let (u, _, _) = column_of(m, cols[0]).ok_or(shape("a matrix product"))?;
+        let (_, width, _) = float_type(m.uniforms[u].gl_type).ok_or(shape("a matrix product"))?;
         let vec_op = *m.def(vec.val).ok_or(shape("a matrix product"))?;
         let reread = self.chain[vec.val.0 as usize] == Chain::Inner;
         let vec_var = if reread {
