@@ -104,8 +104,6 @@ Three fixes in a row added gate machinery around it before it was removed
 - `driver/src/fw/pvr_fw_blob.h` (gitignored, never committed).
 - Board addresses, IPs, ports, UART paths, credentials: environment only
   (ccfarm env `BOARD_UART`, `ask_farm`), never in a file or a commit.
-- `ccfarm/integration`: abandoned since 2026-10-12 (results land as pull
-  requests to main, `0838de80`). Do not merge it into main or base work on it.
 - Do not push main by hand, force-push or rewrite main or someone else's
   branch, or delete branches. Your own topic branch is rebased onto
   origin/main and pushed with `--force-with-lease` (CONTRIBUTING.md).

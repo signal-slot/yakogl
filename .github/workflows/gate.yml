@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
-# The gate: tools/check.sh on every pull request (to main or
-# ccfarm/integration), nightly and by hand. main is not run on every merge:
-# a full run takes over an hour and main moves faster, so a run for each
+# The gate: tools/check.sh on every pull request to main, nightly and by
+# hand. main is not run on every merge: a full run takes over an hour and
+# main moves faster, so a run for each
 # merge was cancelled by the next one before it ended and only held a
 # runner the pull requests needed (the owner, 2026-10-25: main once a day).
 #
@@ -61,9 +61,7 @@ name: gate
 
 on:
   pull_request:
-    # ccfarm's result pull requests target ccfarm/integration; they get the
-    # same gate, so the review there is reading, not checking.
-    branches: [main, ccfarm/integration]
+    branches: [main]
   schedule:
     - cron: "0 17 * * *" # 02:00 JST
   workflow_dispatch:
