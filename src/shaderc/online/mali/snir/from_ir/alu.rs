@@ -40,6 +40,9 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                 }
             }
             Chain::GraftRead(s) => {
+                if self.m.origin_of(v) == Some(Origin::Element) {
+                    return Err(shape("a grafted local read at an index (GLSL's vector_extract of the grafted value)"));
+                }
                 /* the right-hand side, in its order, then the read is it */
                 for k in 0..i {
                     if self.chain[k] == Chain::Graft(v.0) {
@@ -121,6 +124,10 @@ impl<'a> Tx<'_, '_, '_, 'a> {
                     return Err(shape("a variable read once for several users (v * m, or a built-in's expansion)"));
                 }
                 self.vals[i] = self.load(op)?;
+                /* `v[k]`, GLSL's vector_extract (locals.rs) */
+                if m.origin_of(v) == Some(Origin::Element) {
+                    self.vals[i] = self.vector_extract(v, self.vals[i])?;
+                }
                 self.first[i] = self.made_since(mark);
             }
             Op::StoreLocal { local, index: None, src, write_mask } => {

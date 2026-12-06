@@ -2589,9 +2589,13 @@ fn the_classifier_counts_the_committed_pairs() {
                 for o in l.module.origin {
                     let k = match o {
                         /* a built-in's step is no GLSL operation, an
-                         * initializer or a matrix's column store no
-                         * operation at all */
-                        Origin::Plain | Origin::Step | Origin::Init { .. } | Origin::Column { .. } => continue,
+                         * initializer, a matrix's column store or an
+                         * indexed read no operation at all */
+                        Origin::Plain
+                        | Origin::Step
+                        | Origin::Init { .. }
+                        | Origin::Column { .. }
+                        | Origin::Element => continue,
                         Origin::Sub => 0,
                         Origin::Div { literal: None } => 1,
                         Origin::Div { literal: Some(_) } => 2,

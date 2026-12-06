@@ -918,6 +918,13 @@ pub enum Origin {
     /// its right-hand side. Not recorded for a column, element or member
     /// written alone (`m[1] = v`, `s.m = a`).
     Column { col: u8, rhs: MatRhs },
+    /// This read of a variable (`LoadUniform`, `LoadInput`, `LoadLocal`)
+    /// is the vector of `v[k]`, `k` a constant: GLSL's `vector_extract`
+    /// (Mesa 26.2.1 lower_vector_derefs.cpp), which glsl_to_nir builds
+    /// apart from the swizzle `v.x` the IR also reads it as. The reader's
+    /// swizzle names the lane. Not recorded for an index into a value
+    /// that is no variable's read (`(a + b)[1]`).
+    Element,
 }
 
 /// The right-hand side of a matrix assignment ([`Origin::Column`]), as the
