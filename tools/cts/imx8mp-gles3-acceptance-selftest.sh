@@ -6,7 +6,10 @@
 # $TMPDIR with stub python tools, one all-pass case and one case per check
 # that must turn only that check to FAIL; Armadillo-X2 slices (alone, mixed with
 # a Verdin slice, without their measured-on line) and, with the real merge
-# tool, a mixed Verdin + X2 tree of 133 entries.
+# tool, a mixed Verdin + X2 tree of 133 entries. Every run_case case also
+# asserts the exact final line 'summary: <ok> ok, <fail> FAIL of 8' (issue
+# #24's c2); the all-pass fixture and a fixture with one failing check pin
+# that line as literals.
 #
 #   sh tools/cts/imx8mp-gles3-acceptance-selftest.sh
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
@@ -60,17 +63,22 @@ OK"
 		git -C "$R" tag base
 }
 # expect <case> <expected exit> <expected FAIL list, space separated or ''>
+# Every case asserts the exact final line 'summary: <ok> ok, <fail> FAIL of
+# 8': of the eight checks (c1, c3-c8 and p1) the FAIL list names <fail> are
+# not ok and <ok> = 8 - <fail> are.
 run_case() {
-	local name=$1 want_rc=$2 want_fail=$3 out rc got
+	local name=$1 want_rc=$2 want_fail=$3 out rc got want_sum nf
+	nf=$(printf '%s\n' "$want_fail" | wc -w | tr -d '[:space:]')
+	want_sum="summary: $((8 - nf)) ok, $nf FAIL of 8"
 	out=$(sh "$ACC" --since base ${ARGS:-} "$R" 2>"$WORK/stderr")
 	rc=$?
 	got=$(printf '%s\n' "$out" | sed -n 's/^\([cp][0-9]\) FAIL.*/\1/p' | tr '\n' ' ' | sed 's/ $//')
 	lines=$(printf '%s\n' "$out" | grep -Ec '^[cp][0-9] (ok|FAIL) ')
 	if [ "$rc" = "$want_rc" ] && [ "$got" = "$want_fail" ] && [ "$lines" = 8 ] &&
-		printf '%s\n' "$out" | grep -q '^summary: ' && ! grep -Eiq 'not found|syntax|unbound|: line [0-9]|Traceback' "$WORK/stderr"; then
+		[ "$(printf '%s\n' "$out" | tail -1)" = "$want_sum" ] && ! grep -Eiq 'not found|syntax|unbound|: line [0-9]|Traceback' "$WORK/stderr"; then
 		echo "ok   $name"
 	else
-		echo "FAIL $name: rc=$rc (want $want_rc), failing '$got' (want '$want_fail'), $lines lines"
+		echo "FAIL $name: rc=$rc (want $want_rc), failing '$got' (want '$want_fail'), $lines lines, last line '$(printf '%s\n' "$out" | tail -1)' (want '$want_sum')"
 		printf '%s\n' "$out"
 		cat "$WORK/stderr"
 		BAD=$((BAD + 1))
@@ -83,6 +91,26 @@ fresh() { # fresh <case>
 
 fresh all
 run_case "all pass" 0 ""
+
+# issue #24's c2 criterion, as literals: the all-ok fixture's final line is
+# exactly 'summary: 8 ok, 0 FAIL of 8' with exit 0; one failing check gives a
+# non-zero FAIL count and a non-zero exit.
+out=$(sh "$ACC" --since base "$R" 2>/dev/null); rc=$?
+if [ $rc -eq 0 ] && [ "$(printf '%s\n' "$out" | tail -1)" = "summary: 8 ok, 0 FAIL of 8" ]; then
+	echo "ok   all-ok fixture: exactly 'summary: 8 ok, 0 FAIL of 8', exit 0"
+else
+	echo "FAIL all-ok exact summary line: rc=$rc, last line '$(printf '%s\n' "$out" | tail -1)'"
+	BAD=$((BAD + 1))
+fi
+fresh c1only
+touch "$R/fail-imx8mp-gles3-merge.py"
+out=$(sh "$ACC" --since base "$R" 2>/dev/null); rc=$?
+if [ $rc -ne 0 ] && [ "$(printf '%s\n' "$out" | tail -1)" = "summary: 7 ok, 1 FAIL of 8" ]; then
+	echo "ok   one failing check: exactly 'summary: 7 ok, 1 FAIL of 8', exit non-zero"
+else
+	echo "FAIL one-failing-check exact summary line: rc=$rc, last line '$(printf '%s\n' "$out" | tail -1)'"
+	BAD=$((BAD + 1))
+fi
 
 fresh c1
 touch "$R/fail-imx8mp-gles3-merge.py"

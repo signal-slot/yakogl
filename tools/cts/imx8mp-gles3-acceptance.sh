@@ -49,8 +49,11 @@
 #       driver/src/pvr/generated, driver/src/fw/pvr_fw_blob.h. FAIL when any
 #       is touched, or when git cannot tell.
 #
-# One line per check on stdout, 'c<N> ok|FAIL <detail>', then a summary.
-# Exit 0 only when all pass, 1 otherwise, 2 on a usage error.
+# One line per check on stdout, 'c<N> ok|FAIL <detail>', then the final line
+# 'summary: <ok> ok, <fail> FAIL of 8': issue #24's c2 expects exactly that
+# form for the eight checks c1, c3-c8 and p1, and every check that is not ok
+# counts as FAIL.
+# Exit 0 only when all 8 are ok, 1 otherwise, 2 on a usage error.
 # Self-test: tools/cts/imx8mp-gles3-acceptance-selftest.sh.
 [ -n "${BASH_VERSION:-}" ] || exec bash "$0" "$@"
 set -u
@@ -300,5 +303,12 @@ else
 	pres ok "protected paths untouched since $SINCE"
 fi
 
-echo "summary: $((TOTAL - FAILS)) ok, $FAILS FAIL of $TOTAL"
-[ $FAILS -eq 0 ]
+# 'summary: <ok> ok, <fail> FAIL of 8': the exact final line issue #24's c2
+# criterion expects. The 8 is the campaign's eight checks (c1, c3-c8 and
+# p1), not the number of lines this run printed: a check that is not ok
+# (FAIL, gap, or one that did not run at all) counts as FAIL, so a campaign
+# that is not finished can never print 0 FAIL. Exit 0 only when all 8 are ok.
+OKS=$((TOTAL - FAILS))
+[ $TOTAL -lt 8 ] && FAILS=$((FAILS + 8 - TOTAL))
+echo "summary: $OKS ok, $FAILS FAIL of 8"
+[ $FAILS -eq 0 ] && [ $TOTAL -eq 8 ]
