@@ -54,15 +54,15 @@ const REFUSED: &[(&str, &str)] = &[
     ("fs_ivec_uniform_eq", CONTROL_FLOW),
     ("fs_struct_nested_select", CONTROL_FLOW),
     ("vs_nested_bool", CONTROL_FLOW),
-    ("vs_nested_int_bool", NEG_ZERO),
+    /* past the -0.0 since plan #377 lower-negzero-r (exact_lane folds
+     * the int and bool constants): at its `if` */
+    ("vs_nested_int_bool", CONTROL_FLOW),
     ("vs_one_side_lane", OPERAND),
     ("vs_side_over_limit", CONTROL_FLOW),
 ];
 
 /// `MaliError::FsOperandForm`: the fragment shader past its dead `if`s (cfdead.rs).
 const OPERAND: &str = "Valhall: a fragment shader operand of a form or in a place no reference draws (a lane alone first in a sum, a uniform first) is not lowered yet";
-/// `MaliError::NegZeroShared`: the vertex shader past its dead `if`s.
-const NEG_ZERO: &str = "Valhall: a -0.0 that a comparison reads through a variable, or that another value reads too (Mesa's rules make it 0.0 there), is not lowered yet";
 /// `MaliError::ControlFlow`.
 const CONTROL_FLOW: &str = "Valhall: control flow (if, a loop, a return before the end) is not lowered yet";
 
