@@ -955,5 +955,9 @@ out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
 expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its gc7000ul row" '^plan  test    host-test,gpu-vivante,shaderc-online,test-knobs \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
 out=$(plan tests/es3_rgb10a2_packmsaa_fallback.rs)
 expect "msaa: es3_rgb10a2_packmsaa_fallback reaches its report-es2 row" '^plan  test    host-test,gpu-v3d,shaderc-online,no-shader-table,report-es2 \(tests/es3_rgb10a2_packmsaa_fallback.rs\)$' "$out"
+out=$(plan tests/es3_pvr_modf.rs)
+expect "pvr: es3_pvr_modf reaches its row" '^plan  test    host-test,gpu-powervr,shaderc-online \(tests/es3_pvr_modf.rs\)$' "$out"
+out=$(plan tests/es3_srgb.rs)
+expect "pvr: es3_srgb reaches its PowerVR row" '^plan  test    host-test,gpu-powervr \(tests/es3_srgb.rs\)$' "$out"
 echo "check_scope_selftest: $checks checks run (planned $checks), $fails failed"
 [ "$fails" -eq 0 ]
