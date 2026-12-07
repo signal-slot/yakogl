@@ -335,6 +335,11 @@ pub fn live_allocs() -> Vec<(u32, usize)> {
     world(|w| w.allocs.iter().filter(|a| !a.2).map(|a| (a.0, a.1)).collect())
 }
 
+/// Every allocation made, freed or not: (GPU address, bytes, freed).
+pub fn all_allocs() -> Vec<(u32, usize, bool)> {
+    world(|w| w.allocs.clone())
+}
+
 /// The TFU jobs `osal_v3d71_tfu` was given, in order.
 pub fn tfu_jobs() -> Vec<V3dTfu71Job> {
     world(|w| w.tfu.clone())

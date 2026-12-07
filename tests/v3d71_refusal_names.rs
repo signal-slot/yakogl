@@ -218,14 +218,14 @@ fn a_2d_array_texture_is_refused_by_name() {
 #[test]
 fn arrays_above_the_data_arena_are_refused_by_name() {
     // 70000 vertices of 16 bytes: 1.12 MB, above DATA_BYTES (1 MiB)
-    assert!(70_000 * 16 > table71::DATA_BYTES);
+    const { assert!(70_000 * 16 > table71::DATA_BYTES) };
     refused_with(|| unsafe { big_client_array(70_000) }, "the draw's arrays do not fit the job's data arena");
 }
 
 #[test]
 fn uniform_blocks_above_the_pools_are_refused_by_name() {
     // 24 blocks of 4080 words: 97920 words, above WORD_POOL (65536)
-    assert!(24 * 4080 > table71::WORD_POOL);
+    const { assert!(24 * 4080 > table71::WORD_POOL) };
     refused_with(|| unsafe { big_blocks(12, 12) }, table71::REF_POOLS);
 }
 

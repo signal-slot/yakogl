@@ -51,6 +51,9 @@
         all(feature = "gpu-v3d", feature = "shaderc-online")
     )
 ))]
+// The 4.2 table these tests drive (yakogl_backend_v3d) is not in a gpu-v3d71
+// build, which has the 7.1 table instead (src/v3d/backend.rs).
+#![cfg(not(feature = "gpu-v3d71"))]
 /* the stand-ins take the C functions' parameter lists as they are */
 #![allow(clippy::too_many_arguments)]
 

@@ -31,7 +31,7 @@ mod v3d71_table_rig;
 
 use std::ffi::c_void;
 
-use v3d71_table_rig::{kicks, live_allocs, log_lines, logs_with, osal_counts, rig, Kick, Rig, GPU_BASE, GPU_BYTES};
+use v3d71_table_rig::{all_allocs, kicks, log_lines, logs_with, osal_counts, rig, Kick, Rig, GPU_BASE, GPU_BYTES};
 use yakogl::backend;
 use yakogl::gl::buffer::*;
 use yakogl::gl::consts::*;
@@ -436,11 +436,14 @@ impl Drop for Gl {
     }
 }
 
-/// The kept 64x64 D24S8 buffer's image: a live allocation of its 16 KiB
-/// and 4 KiB of alignment, the image at its first 4 KiB boundary.
-fn kept_images() -> Vec<u32> {
+/// The kept 64x64 D24S8 buffers' images: each allocation of their 16 KiB
+/// and 4 KiB of alignment, the image at its first 4 KiB boundary, and
+/// whether it is freed. Freed ones count: since bbe78e6a46 the table frees a
+/// kept buffer when the case deletes its renderbuffers (`attachment_gone`),
+/// which case 67 does before it returns.
+fn kept_images() -> Vec<(u32, bool)> {
     let bytes = (TW * TH * 4) as usize + 4096;
-    live_allocs().into_iter().filter(|a| a.1 == bytes).map(|a| a.0.next_multiple_of(4096)).collect()
+    all_allocs().into_iter().filter(|a| a.1 == bytes).map(|a| (a.0.next_multiple_of(4096), a.2)).collect()
 }
 
 /// `Start Address of Generic Tile List` (code 20: start, end).
@@ -474,8 +477,9 @@ fn moves(list: &[u8], code: u8, address: u32) -> bool {
 
 /// Run `case`: PASS (no GL error, no refusal), `jobs` jobs submitted, and
 /// the last job loads the stencil the job before it stored in a kept
-/// buffer.
-fn passes(case: CaseFn, jobs: usize) {
+/// buffer. The buffer is freed at the case's end when `freed` (the case
+/// deleted its depth/stencil objects), and still held when not.
+fn passes(case: CaseFn, jobs: usize, freed: bool) {
     let _g = Gl::new();
     // SAFETY: the context is current.
     let r = unsafe { case() };
@@ -488,18 +492,18 @@ fn passes(case: CaseFn, jobs: usize) {
     let (store, load) = (&k[k.len() - 2], &k[k.len() - 1]);
     let (stored, loaded) = (generic_tile_list(store), generic_tile_list(load));
     let kept = kept_images();
-    assert!(
-        kept.iter().any(|&a| moves(&stored, STORE, a) && moves(&loaded, LOAD, a)),
-        "the job before the last stores no kept depth/stencil buffer {kept:#x?} that the last one loads"
-    );
+    let Some(&(_, gone)) = kept.iter().find(|&&(a, _)| moves(&stored, STORE, a) && moves(&loaded, LOAD, a)) else {
+        panic!("the job before the last stores no kept depth/stencil buffer {kept:#x?} that the last one loads");
+    };
+    assert_eq!(gone, freed, "the kept buffer is freed at the case's end");
 }
 
 #[test]
 fn case_59_passes() {
-    passes(gl::case_clearmask, JOBS_59);
+    passes(gl::case_clearmask, JOBS_59, false);
 }
 
 #[test]
 fn case_67_passes() {
-    passes(gl::case_fbods, JOBS_67);
+    passes(gl::case_fbods, JOBS_67, true);
 }
