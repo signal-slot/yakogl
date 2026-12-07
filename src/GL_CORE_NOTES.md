@@ -363,10 +363,12 @@ answer moves with it:
 EGL images, the ETC1/ETC2 formats the texture path decodes, vertex array
 objects, `GL_OES_fbo_render_mipmap`, a level attachment rendering into that
 level, which is how Qt prefilters a light probe, and
-`GL_EXT_texture_format_BGRA8888`). Its last three names,
-`GL_OES_texture_npot`, `GL_OES_depth_texture` and
-`GL_OES_packed_depth_stencil`, are listed on the ES 2.0 surface only: ES 3.0
-has them in core. NPOT textures therefore follow the same rules in both
+`GL_EXT_texture_format_BGRA8888`). Its last four names,
+`GL_OES_texture_npot`, `GL_OES_depth_texture`,
+`GL_OES_packed_depth_stencil` and `GL_OES_depth24`, are listed on the ES 2.0
+surface only: ES 3.0 has them in core. `GL_OES_depth24` adds
+`GL_DEPTH_COMPONENT24` as a renderbuffer format (every back end stores it as
+D24S8); glmark2's off-screen canvas needs it. NPOT textures therefore follow the same rules in both
 builds.
 
 BGRA is a format at the API surface only. `glTexImage2D`, `glTexSubImage2D`

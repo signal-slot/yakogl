@@ -630,7 +630,7 @@ GL_OES_compressed_ETC2_RGB8_texture GL_OES_compressed_ETC2_RGBA8_texture GL_OES_
 GL_OES_mapbuffer GL_OES_fbo_render_mipmap GL_EXT_texture_format_BGRA8888 GL_OES_rgb8_rgba8 \
 GL_OES_required_internalformat GL_EXT_texture_rg GL_OES_texture_half_float GL_EXT_color_buffer_half_float \
 GL_NV_fbo_color_attachments GL_EXT_debug_marker GL_OES_texture_npot GL_OES_depth_texture \
-GL_OES_packed_depth_stencil";
+GL_OES_packed_depth_stencil GL_OES_depth24";
     let got = extensions();
     assert_eq!(got, want);
     for absent in ["GL_EXT_color_buffer_float", "GL_OES_texture_float", "GL_OES_texture_float_linear"] {

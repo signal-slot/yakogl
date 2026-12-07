@@ -453,7 +453,7 @@ pi5_gm_gap() {
     if [ "${PI5_COMMON_GM:-0}" = 1 ]; then
         echo "board-stage.sh: pi5 common: GM (glmark2) is built and run (PI5_COMMON_GM=1)"
     else
-        echo "board-stage.sh: pi5 common: gap: GM (glmark2) is not built or run: its rpi_5 image links -Werror, but its --off-screen canvas cannot start on a report-es2 build (no GL_OES_depth24: DepthFormat GL_NONE) and the 7.1 table samples no texture yet (P10); docs/notes/rpi5-deqp-glmark2.md section 7, item 5. PI5_COMMON_GM=1 builds and runs it"
+        echo "board-stage.sh: pi5 common: gap: GM (glmark2) is not built or run: its rpi_5 image links -Werror, but the 7.1 table samples no texture yet (P10); docs/notes/rpi5-deqp-glmark2.md section 7, item 5. PI5_COMMON_GM=1 builds and runs it"
     fi
 }
 
