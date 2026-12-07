@@ -9880,11 +9880,16 @@ fn record_draw(b: &mut Backend, s: &mut Scratch, d: &GlesDraw, first: u32, count
             log_tex_desc("vstex", i, t);
         }
     }
-    if b.num_targets > 1 && (fs.num_outputs as u32) < b.num_targets as u32 && b.warned_mrt_outputs < 4 {
+    /* The draw's own attachment list, not the frame's: a frame-load or
+     * clear quad (`load_draw`, no list) writes the one attachment it
+     * restores by design, so three RGBA16F attachments' loads of 0 and 1
+     * (two registers each) are no missing output, and the line was read as
+     * one on the AM62P (docs/notes/pvr-fragout-array-float.md section 3). */
+    if d.num_targets > 1 && u32::from(fs.num_outputs) < u32::from(d.num_targets) && b.warned_mrt_outputs < 4 {
         b.warned_mrt_outputs += 1;
         glog!(
             "pvr_backend: {} colour attachments but the fragment shader writes {} output(s)",
-            b.num_targets,
+            d.num_targets,
             fs.num_outputs
         );
     }
