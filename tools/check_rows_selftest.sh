@@ -205,6 +205,7 @@ run: t/x/check.sh 'two words'
 uses: w:lane r:other
 rowkey: key_tree t/x
 needs: build/x/in.bin tools/make-in.sh makes it
+weight: 3
 EOF2
 cat > "$blk/t/y/check.rows" <<'EOF2'
 # rows only: the scope is the claim above (two)
@@ -220,10 +221,10 @@ EOF2
 : > "$blk/t/y/gen.sh"
 git -C "$blk" init -q && git -C "$blk" add t || exit 1
 us=$'\x1f'
-want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
-row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}${us}${us}t/x/check.sh${us}two words${us}--flag
-row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check
-zephyr${us}t/y/check.rows${us}zephyr  y image, -Werror on our C files${us}two${us}${us}${us}${us}${us}${us}${us}zephyr_werror_image${us}some_board${us}t/y${us}y-image${us}-DCONFIG_Y=y"
+want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
+row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}${us}${us}3${us}t/x/check.sh${us}two words${us}--flag
+row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check
+zephyr${us}t/y/check.rows${us}zephyr  y image, -Werror on our C files${us}two${us}${us}${us}${us}${us}${us}${us}${us}zephyr_werror_image${us}some_board${us}t/y${us}y-image${us}-DCONFIG_Y=y"
 got=$(cd "$blk" && python3 -I "$tool" --blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
   ok "--blocks: the rows by file and in the file's order, a continued line, the directory's claim as the default scope, the words as the shell splits them, a zephyr-kind row marked zephyr (check.sh's ZEPHYR_WS branch)"
@@ -354,6 +355,7 @@ block_refused "gap-unless in a check.rows file" 'row: tools   z\nrun: true\ngap-
   "t/z/check.rows:3: 'gap-unless:' is a key of a script's header row"
 block_refused "quick in a check.rows file" 'row: tools   z\nrun: true\nquick: no\n' \
   "t/z/check.rows:3: 'quick:' is a key of a script's header row"
+block_refused "a weight that is not a count" 'row: tools   z\nrun: true\nweight: 0\n' "t/z/check.rows:3: a weight is a count of cores"
 block_refused "paths in a row" 'row: tools   z\nrun: true\npaths: z\n' "t/z/check.rows:1: 'paths:' in a row"
 block_refused "a row key in a claim" 'scope: one\nrun: true\n' "t/z/check.rows:2: 'run:' in a claim"
 block_refused "a continued line first in a block" '  run: true\nrow: tools   z\n' 't/z/check.rows:1: a continued line with no line above it'
@@ -376,12 +378,12 @@ hdr_write "$hdr/t/y/b.py" '#!/usr/bin/env python3\nGR: row: gen     b == its tab
 hdr_write "$hdr/t/y/c.sh" '#!/bin/sh\nGR:row: tools   no blank after the prefix, still a line\nGR:run: t/y/c.sh\n#\n#   # gate-row: row: tools   not at the start of the line, no row\n'
 hdr_write "$hdr/t/y/d.sh" '#!/bin/sh\nGR: row: gen     d, a gap unless its probe passes, not in --quick\nGR: run: t/y/d.sh\nGR: gap-unless: t/y/d.sh --probe\nGR: quick: no\n'
 git -C "$hdr" init -q && git -C "$hdr" add t || exit 1
-want="row${us}t/a.sh${us}tools   a self-test${us}one${us}w:lane${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/a.sh${us}--self-test
-row${us}t/a.sh${us}tools   a second row${us}one two${us}${us}${us}${us}${us}${us}${us}t/a.sh${us}--check
-row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}true
-row${us}t/y/b.py${us}gen     b == its table${us}two${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/y/b.py${us}--check
-row${us}t/y/c.sh${us}tools   no blank after the prefix, still a line${us}two${us}${us}${us}${us}${us}${us}${us}t/y/c.sh
-row${us}t/y/d.sh${us}gen     d, a gap unless its probe passes, not in --quick${us}two${us}${us}${us}${us}${us}t/y/d.sh --probe${us}no${us}t/y/d.sh"
+want="row${us}t/a.sh${us}tools   a self-test${us}one${us}w:lane${us}${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/a.sh${us}--self-test
+row${us}t/a.sh${us}tools   a second row${us}one two${us}${us}${us}${us}${us}${us}${us}${us}t/a.sh${us}--check
+row${us}t/check.rows${us}tools   c row${us}one${us}${us}${us}${us}${us}${us}${us}${us}true
+row${us}t/y/b.py${us}gen     b == its table${us}two${us}${us}${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/y/b.py${us}--check
+row${us}t/y/c.sh${us}tools   no blank after the prefix, still a line${us}two${us}${us}${us}${us}${us}${us}${us}${us}t/y/c.sh
+row${us}t/y/d.sh${us}gen     d, a gap unless its probe passes, not in --quick${us}two${us}${us}${us}${us}${us}t/y/d.sh --probe${us}no${us}${us}t/y/d.sh"
 got=$(cd "$hdr" && python3 -I "$tool" --blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
   ok "--blocks: the rows of the scripts' headers, read as check.rows blocks, the script's claim as the default scope"
