@@ -1617,6 +1617,26 @@ fn highp_tree32(m: &Module<'_>, s: ir::Src, i: usize, depth: u8) -> Option<(f32,
             (highp_tree32(m, x[0], c, depth + 1)?.0 + highp_tree32(m, x[1], c, depth + 1)?.0, true)
         }
         ir::Op::Alu(AluOp::Fneg, x) => (-highp_tree32(m, x[0], c, depth + 1)?.0, true),
+        /* a column of a constant matrix product, `result += a * b`: the
+         * front end's multiply-add, rounded twice as GLSL folds it */
+        ir::Op::Alu(AluOp::Ffma, x) => {
+            let p = highp_tree32(m, x[0], c, depth + 1)?.0 * highp_tree32(m, x[1], c, depth + 1)?.0;
+            (p + highp_tree32(m, x[2], c, depth + 1)?.0, true)
+        }
+        /* the dot of a constant matrix product: `result += a[k] * b[k]`
+         * from lane 0 at fp32 (dot_f, as [`const_tree32`]) */
+        ir::Op::Alu(a @ (AluOp::Fdot2 | AluOp::Fdot3 | AluOp::Fdot4), x) => {
+            let n = match a {
+                AluOp::Fdot2 => 2,
+                AluOp::Fdot3 => 3,
+                _ => 4,
+            };
+            let mut sum = 0.0f32;
+            for k in 0..n {
+                sum += highp_tree32(m, x[0], k, depth + 1)?.0 * highp_tree32(m, x[1], k, depth + 1)?.0;
+            }
+            (sum, true)
+        }
         ir::Op::LoadLocal { local, index: None, .. } => {
             if m.local_prec_of(local) != ir::Prec::High
                 || m.instrs
@@ -1642,12 +1662,33 @@ fn highp_tree32(m: &Module<'_>, s: ir::Src, i: usize, depth: u8) -> Option<(f32,
     nir::plain(r.0.to_bits()).then_some(r)
 }
 
+/// The lanes a value of [`highp_tree32`]'s tree really has: the module's
+/// width table over-estimates an operation of a vec3's column (4), so an
+/// operation is as wide as its widest source that is not a splat of one
+/// lane, a load as many as it reads.
+fn tree_width(m: &Module<'_>, id: ir::ValueId, depth: u8) -> usize {
+    let w = width_of(m, id);
+    if depth > 8 || m.lanes_of(id).is_some() {
+        return w;
+    }
+    match m.def(id) {
+        Some(ir::Op::LoadLocal { comps, .. }) => usize::from(*comps).min(w),
+        Some(ir::Op::Alu(_, x)) => x
+            .iter()
+            .map(|s| if s.swizzle.iter().all(|&l| l == s.swizzle[0]) { 1 } else { tree_width(m, s.val, depth + 1) })
+            .max()
+            .unwrap_or(w)
+            .min(w),
+        _ => w,
+    }
+}
+
 /// IR value `id` of a mediump shader as [`highp_tree32`] folds it, each
 /// lane rounded once to fp16 ([`round16`]): Some when every lane folds,
 /// an operation is in the tree and every lane rounds to a normal half or
 /// zero.
 fn highp_const16(m: &Module<'_>, id: u32) -> Option<[Val; 4]> {
-    let w = width_of(m, ir::ValueId(id));
+    let w = tree_width(m, ir::ValueId(id), 0);
     let s = ir::Src::id(ir::ValueId(id));
     let mut out = [Val::Undef; 4];
     let mut any = false;
@@ -1668,7 +1709,7 @@ pub(super) fn highp_consts_fold(m: &Module<'_>) -> bool {
         let v = ir::ValueId(id as u32);
         !matches!(op, ir::Op::Alu(..))
             || m.prec_of(v) != ir::Prec::High
-            || (0..width_of(m, v)).all(|i| highp_tree32(m, ir::Src::id(v), i, 0).is_some())
+            || (0..tree_width(m, v, 0)).all(|i| highp_tree32(m, ir::Src::id(v), i, 0).is_some())
     })
 }
 
@@ -9353,9 +9394,17 @@ fn walk_instr(
          * front end's expansion of a built-in on them (`atan`) is
          * not what GLSL folds (libm, step B of
          * docs/notes/mali-deqp-cfold2.md) */
-        ir::Op::Alu(AluOp::Frcp | AluOp::Fmul | AluOp::Fadd | AluOp::Fneg, _)
-            if !prec.highp && prec.highp_consts && highp_const16(m, id.0).is_some() =>
-        {
+        ir::Op::Alu(
+            AluOp::Frcp
+            | AluOp::Fmul
+            | AluOp::Fadd
+            | AluOp::Fneg
+            | AluOp::Ffma
+            | AluOp::Fdot2
+            | AluOp::Fdot3
+            | AluOp::Fdot4,
+            _,
+        ) if !prec.highp && prec.highp_consts && highp_const16(m, id.0).is_some() => {
             out = highp_const16(m, id.0).ok_or(MaliError::Defect(Defect::IrIndex))?;
         }
         /* a built-in call on constants in a mediump shader (`normalize`,

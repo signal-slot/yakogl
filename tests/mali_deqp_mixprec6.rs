@@ -27,7 +27,7 @@
 //! rnd_tex137     random.texture.fragment.137                        no highp text; mediump uniform vec4 times varyings, int uniform lane
 //! ```
 //!
-//! Every reference is refused at the tip (MIX), so its test is `#[ignore]`d
+//! Every reference but `mat3_mat3` is refused at the tip (MIX), so its test is `#[ignore]`d
 //! and [`refusals_pinned`] (running) holds its refusal and checks that every
 //! `deqp_mixprec6_*` reference on disk is listed. The lowering that lifts one
 //! removes its `ignore` and moves it from [`REFUSED`] to [`MATCHED`] in the
@@ -44,12 +44,13 @@ mod mali_ref;
 const MIX: &str =
     "Valhall: a fragment shader that mixes highp and mediump or lowp float values (Mesa's fp32 and fp16) is not lowered yet";
 
-/// The references byte-equal now: none yet.
-const MATCHED: &[&str] = &[];
+/// The references byte-equal now: `mat3_mat3` (G8, the constant fold: the
+/// dot and multiply-add of a `const highp` matrix product at fp32, one
+/// rounding to fp16, `highp_tree32`).
+const MATCHED: &[&str] = &["mat3_mat3"];
 
 /// Every refused reference with its whole refusal text.
 const REFUSED: &[(&str, &str)] = &[
-    ("mat3_mat3", MIX),
     ("mat4_vec4", MIX),
     ("mix_float", MIX),
     ("mix_vec2", MIX),
@@ -82,7 +83,6 @@ fn refusals_pinned() {
 }
 
 #[test]
-#[ignore = "refused: a fragment shader that mixes highp and mediump or lowp float values; pinned by refusals_pinned"]
 fn mat3_mat3() {
     mali_ref::assert_matches("deqp_mixprec6_mat3_mat3");
 }
