@@ -2018,6 +2018,7 @@ fn alloc_context(w: u32, h: u32, group: u8) -> Option<&'static mut GlContext> {
     super::state::reset_context_hints(c.index);
     super::framebuffer::reset_loss_seen(c.index);
     super::framebuffer::reset_default_draw_buffer(c.index);
+    super::framebuffer::reset_target_marks(c.index);
     super::draw::reset_pending_clear(c.index);
     Some(c)
 }
