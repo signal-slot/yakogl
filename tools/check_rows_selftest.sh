@@ -205,6 +205,7 @@ run: t/x/check.sh 'two words'
 uses: w:lane r:other
 rowkey: key_tree t/x
 needs: build/x/in.bin tools/make-in.sh makes it
+weight: 3
 EOF2
 cat > "$blk/t/y/check.rows" <<'EOF2'
 # rows only: the scope is the claim above (two)
@@ -216,9 +217,9 @@ EOF2
 : > "$blk/t/y/gen.sh"
 git -C "$blk" init -q && git -C "$blk" add t || exit 1
 us=$'\x1f'
-want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
-row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}t/x/check.sh${us}two words${us}--flag
-row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check"
+want="row${us}t/check.rows${us}tools   a tool's self-test${us}tools local${us}${us}${us}${us}${us}${us}python3${us}-I${us}t/tool.py${us}--self-test
+row${us}t/x/check.rows${us}run     x check (its result line)${us}one${us}w:lane r:other${us}key_tree t/x${us}build/x/in.bin${us}tools/make-in.sh makes it${us}3${us}t/x/check.sh${us}two words${us}--flag
+row${us}t/y/check.rows${us}gen     y == its generator${us}two${us}${us}${us}${us}${us}${us}no_board_env${us}bash${us}t/y/gen.sh${us}--check"
 got=$(cd "$blk" && python3 -I "$tool" --blocks 2> "$tmp/err")
 if [ "$got" = "$want" ]; then
   ok "--blocks: the rows by file and in the file's order, a continued line, the directory's claim as the default scope, the words as the shell splits them"
@@ -344,6 +345,7 @@ block_refused "a program path that is not tracked" 'row: tools   z\nrun: t/z/mis
 block_refused "a lane that is not w:NAME or r:NAME" 'row: tools   z\nrun: true\nuses: lane\n' 't/z/check.rows:3: a lane is w:NAME or r:NAME'
 block_refused "a rowkey without its key function" 'row: tools   z\nrun: true\nrowkey: t/z\n' 't/z/check.rows:3: a rowkey starts with a key_* function'
 block_refused "needs without how" 'row: tools   z\nrun: true\nneeds: build/z\n' "t/z/check.rows:3: 'needs:' is a file and how to make it"
+block_refused "a weight that is not a count" 'row: tools   z\nrun: true\nweight: 0\n' "t/z/check.rows:3: a weight is a count of cores"
 block_refused "paths in a row" 'row: tools   z\nrun: true\npaths: z\n' "t/z/check.rows:1: 'paths:' in a row"
 block_refused "a row key in a claim" 'scope: one\nrun: true\n' "t/z/check.rows:2: 'run:' in a claim"
 block_refused "a continued line first in a block" '  run: true\nrow: tools   z\n' 't/z/check.rows:1: a continued line with no line above it'
