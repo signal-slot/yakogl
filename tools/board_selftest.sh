@@ -974,6 +974,7 @@ check "pi4 default forever: rc 0, the SD-card undo printed first, config.txt kep
 # the default's config.txt and a tryboot's tryboot.txt are the same lines (pi4_config), past the comment
 BO=1 # the checks from here load board.sh functions: bash only
 evalb "$(sed -n '/^pi4_config() {/,/^}/p' "$B")"
+evalb "$(sed -n '/^pi5_config() {/,/^}/p' "$HERE/rpi5/pi5-config.sh")"
 BOARD=pi4
 BOARD_HDMI_TIMINGS="1920 1 50 44 50 720 1 10 20 50 0 0 0 60 0 99070000 1"
 check "pi4_config: [all], the kernel, arm_64bit, the UART, and the panel's hdmi lines when set" \
