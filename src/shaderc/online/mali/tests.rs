@@ -1616,7 +1616,7 @@ const UNDEF_SELECT_FS: &str = "varying mediump float var; uniform bool u_false; 
 /// which refuses it beside a vertex shader that writes `var`.
 fn an_undef_control_flow_link_is_refused_gap() -> MaliError {
     let writes = "attribute highp vec4 p; varying mediump float var; void main(){ gl_Position = p; var = p.x; }";
-    let r = link_records(writes, UNDEF_SELECT_FS).err().expect("the link is refused");
+    let r = linked(writes, UNDEF_SELECT_FS).err().expect("the link is refused");
     assert_eq!(r.step, RouteStep::VsLinked, "{}", r.log);
     let e = MaliError::GAPS.iter().copied().find(|e| r.is(*e)).unwrap_or_else(|| panic!("not a Mali gap: {}", r.log));
     assert_ne!(e, MaliError::ControlFlow, "the fragment shader's own refusal waited for the link");
@@ -1639,12 +1639,10 @@ fn an_undef_control_flow_fragment_shader_links_with_an_unwritten_varying() {
     let plain = compile_alone(SHC_STAGE_FRAGMENT, plain).expect("compiles alone");
     assert!(!plain.info.undef_inputs, "a shader that compiles keeps its code");
     let unwritten = "attribute highp vec4 p; varying mediump float var; void main(){ gl_Position = p; }";
-    let [v, f, object] = link_records(unwritten, UNDEF_SELECT_FS).unwrap_or_else(|r| panic!("{}", r.log));
-    let linked = MaliShader::of(&f).map(|r| r.undef_inputs);
-    for sh in [&v, &f, &object] {
-        crate::shaderc::online::backend::release(sh);
-    }
-    assert_eq!(linked, Some(false), "the program's fragment shader is compiled again with the undef");
+    let l = linked(unwritten, UNDEF_SELECT_FS).unwrap_or_else(|r| panic!("{}", r.log));
+    let undef = MaliShader::of(&l.records[1]).map(|r| r.undef_inputs);
+    drop(l);
+    assert_eq!(undef, Some(false), "the program's fragment shader is compiled again with the undef");
 }
 
 /* ---- the frame builder's side (src/mali/frame.rs) ------------------- */
@@ -11573,8 +11571,13 @@ impl Refused {
 /// returns is what the product draws.
 ///
 /// Ok: the program's vertex record, its fragment record, and the fragment
-/// shader object's own record (the link may have replaced it); the caller
-/// releases all three (`backend::release`).
+/// shader object's own record (the link may have replaced it). The three
+/// live in the keep region until the caller releases them
+/// (`backend::release`), and the caller holds `store::test_lock` from
+/// before this call until then: a test that wants the region at rest takes
+/// that lock (store.rs `femtovgs_thirty_programs_fit_when_each_lifetime_has_its_end`).
+/// [`linked`] does both; src/shaderc/online/backend.rs's Mali tests hold
+/// the lock for the whole test.
 pub(crate) fn link_records(vs: &str, fs: &str) -> Result<[crate::shaderc::ShcShader; 3], Refused> {
     use crate::shaderc::online::backend::{release, retain, SHC_ONLINE};
     use crate::shaderc::ShcShader;
@@ -11636,15 +11639,38 @@ pub(crate) fn link_records(vs: &str, fs: &str) -> Result<[crate::shaderc::ShcSha
     Ok([v, f, object])
 }
 
-/// [`link_records`] as the tests read it: the program's vertex and
-/// fragment stages, copied out, every record released.
-fn link_stages(vs: &str, fs: &str) -> Result<(Stage, Stage), Refused> {
-    let [v, f, object] = link_records(vs, fs)?;
-    let out = (stage_of(&v), stage_of(&f));
-    for sh in [&v, &f, &object] {
-        crate::shaderc::online::backend::release(sh);
+/// The records of [`link_records`] and `store::test_lock`, held together:
+/// dropped, the records are released, then the lock. So no record is in
+/// the keep region outside the lock, and none is left there.
+pub(crate) struct Linked {
+    /// The program's vertex record, its fragment record and the fragment
+    /// shader object's own record, as [`link_records`] returns them.
+    pub(crate) records: [crate::shaderc::ShcShader; 3],
+    _serial: store::Serial,
+}
+
+impl Drop for Linked {
+    fn drop(&mut self) {
+        /* before the lock: the fields drop after this body */
+        for sh in &self.records {
+            crate::shaderc::online::backend::release(sh);
+        }
     }
-    Ok(out)
+}
+
+/// [`link_records`] under `store::test_lock`, the records released with
+/// the lock when the result is dropped ([`Linked`]).
+pub(crate) fn linked(vs: &str, fs: &str) -> Result<Linked, Refused> {
+    let _serial = store::test_lock();
+    link_records(vs, fs).map(|records| Linked { records, _serial })
+}
+
+/// [`linked`] as the tests read it: the program's vertex and fragment
+/// stages, copied out, every record released.
+fn link_stages(vs: &str, fs: &str) -> Result<(Stage, Stage), Refused> {
+    let l = linked(vs, fs)?;
+    let [v, f, _] = &l.records;
+    Ok((stage_of(v), stage_of(f)))
 }
 
 /* ---- the product route, measured (tools/mali/route.sh) ---------------- */
@@ -11937,7 +11963,7 @@ fn a_vertex_shader_refused_without_its_equal_lanes_reports_that_refusal() {
              varying mediump vec4 d; void main() {{ gl_Position = p; {body} }}"
         );
         assert!(compile_alone(SHC_STAGE_VERTEX, &vs).is_ok(), "{body}: the code generator");
-        match (link_records(&vs, fs), want) {
+        match (linked(&vs, fs), want) {
             (Err(r), Some(want)) => assert!(r.step == RouteStep::VsLinked && r.is(want), "{body}: {r:?}"),
             (Err(r), None) => panic!("{body}: {r:?}"),
             (Ok(_), Some(_)) => panic!("{body}: the program links"),
@@ -11972,7 +11998,7 @@ fn a_fragment_varying_the_vertex_shader_does_not_declare_is_the_link_s_refusal()
     ] {
         let vs = format!("attribute vec4 p; attribute vec4 b; attribute vec4 d; {vs}");
         let fs = format!("precision mediump float; {fs}");
-        match link_records(&vs, &fs) {
+        match linked(&vs, &fs) {
             Err(r) => assert!(
                 r.step == RouteStep::Link
                     && r.log.contains("fragment varying 'u' is not declared in the vertex shader"),
@@ -12091,12 +12117,9 @@ fn each_live_program_has_its_own_vertex_shader(vs: &str, programs: &[(&str, &str
         }
     }
     for (held_name, held) in programs {
-        let records = link_records(vs, held).unwrap_or_else(|r| panic!("{held_name}: refused: {r:?}"));
+        let _held = linked(vs, held).unwrap_or_else(|r| panic!("{held_name}: refused: {r:?}"));
         for ((name, fs), want) in programs.iter().zip(&alone) {
             assert_eq!(&vertex(fs), want, "{name}, linked while {held_name} is held");
-        }
-        for sh in &records {
-            crate::shaderc::online::backend::release(sh);
         }
     }
 }

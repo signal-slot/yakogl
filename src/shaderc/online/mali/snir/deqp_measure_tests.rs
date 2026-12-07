@@ -11,7 +11,7 @@
 //! `tools/mali/corpus_diff.py --stage ref`):
 //!
 //! - the old path (the product): the program through the back end's entry
-//!   points in the GL core's order (`mali::tests::link_records`): compiles,
+//!   points in the GL core's order (`mali::tests::linked`): compiles,
 //!   or refused at a step with its return code and log;
 //! - per stage, the new path: the front end; `scope::owns`, and every class
 //!   of `blocker_classes` the stage is in (all of them, not only the first);
@@ -42,7 +42,7 @@ use super::pipeline::{self, Options, Variant};
 use super::pipeline_tests::{blocker_classes, link_places, refusal, shader_precisions, translated_at_ssa};
 use super::select_tests::{self, Verdict};
 use crate::shaderc::online::arena::Arena;
-use crate::shaderc::online::mali::tests::{link_records, RouteStep};
+use crate::shaderc::online::mali::tests::{linked, RouteStep};
 use crate::shaderc::online::{codegen, ir, store};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
@@ -117,13 +117,8 @@ struct Program<'p> {
 /// The old path's verdict of a program: `compiles`, or the step that
 /// refused it, its return code and its log.
 fn old_path(vs: &str, fs: &str) -> String {
-    match link_records(vs, fs) {
-        Ok(records) => {
-            for sh in &records {
-                crate::shaderc::online::backend::release(sh);
-            }
-            "compiles".to_string()
-        }
+    match linked(vs, fs) {
+        Ok(_) => "compiles".to_string(),
         Err(r) => {
             let step = match r.step {
                 RouteStep::Vertex => "vs",
