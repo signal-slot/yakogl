@@ -18,7 +18,9 @@
 # - that the answer of tools/check_row_reach.py is check.sh's own plan for a
 #   few paths of each kind;
 # - how the plan of a change is made: --no-clippy, --local, gaps, narrowed
-#   configurations, the tier tables, the images of a board's files.
+#   configurations, the tier tables, the images of a board's files;
+# - that a row that reads a lane comes after the lane's writer, in every
+#   plan made here, the reads record's among them.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 # The plans below pin the default CONFIGS. The gate runs this selftest with
@@ -187,6 +189,9 @@ script_case command 's.replace("""step "build   yakogl-capi (no_std)" cargo "${C
 # (issue #25422)
 script_case pr25403 's.replace("JOBS=${YAKOGL_CHECK_JOBS:-1}\n", "# a comment\nJOBS=${YAKOGL_CHECK_JOBS:-1}\n", 1)' \
   "tools/check.sh src/v3d/check.rows src/v3d/backend_tests.rs"
+# a function only the rows that read the V3D Mesa reference call: those rows
+# run, and they read lane v3d-mesa, which the reference row writes
+script_case v3d_mesa_run 's.replace("local name=$1 what=$2 out status\n", "local name=$1 what=$2 out status x\n", 1)'
 # A change of a check.rows file (rows_changed_by_script, claim_changes): the
 # merge base is this work tree with one check.rows file edited, made as a
 # commit in an object directory of its own (the repository's objects are
@@ -235,6 +240,31 @@ ROWS_LABEL=${first_block[2]} rows_case row_changed "${first_block[1]}" \
   's.replace("\nrow: %s\nrun: " % __import__("os").environ["ROWS_LABEL"], "\nrow: %s\nrun: true || " % __import__("os").environ["ROWS_LABEL"], 1)'
 wait
 for f in "$pl"/*; do [ -f "$f" ] && sed -i 's/\x1b\[[0-9;]*m//g' "$f"; done
+# A pull request's run plans by the reads record of main (YAKOGL_CHECK_READS,
+# tools/check_reads.py): a recorded row runs when it read a changed path,
+# whatever its scopes. A record of every listed row in which only one row of
+# lane v3d-mesa's readers read the changed path: its plan has that row, and
+# the lane's writer before it (the reference row reads no such file).
+# record_case <case> <path> <label pattern of the reader>
+record_case() {
+  python3 -I -c '
+import json, re, sys
+labels = [l.split("\t")[0][6:] for l in open(sys.argv[1]) if l.startswith("plan  ")]
+reader = [l for l in labels if re.search(sys.argv[4], l)]
+assert len(reader) == 1, reader
+json.dump({"commit": sys.argv[2], "rows": {l: {"files": [sys.argv[3]] if l in reader else [], "dirs": [], "git": []}
+                                           for l in labels}}, open(sys.argv[5], "w"))' \
+    "$pl/listing" "$(git rev-parse HEAD)" "$2" "$3" "$pl/record.$1.json" || {
+    echo "FAIL record, $1: the record was not made"
+    fails=$((fails + 1))
+    return
+  }
+  YAKOGL_CHECK_READS=$pl/record.$1.json YAKOGL_CHECK_READS_SCRIPT=tools/check.sh MESA_V3D_TREE= YAKOGL_CHECK_PLAN=1 \
+    YAKOGL_CHECK_PATHS="$2" tools/check.sh --no-clippy --changed HEAD 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$pl/record.$1" &
+}
+record_case cl_golden tools/v3d/cl_golden.c '^run +v3d cl_golden '
+record_case job_check tools/v3d/job_check.c '^run +v3d job_check '
+wait
 # The path sets of the plans below that come from the listing. They are
 # made in one run of tools/check_row_reach.py (each of its runs starts
 # check.sh once, for the paths' scopes); a plan of a set not listed here is
@@ -711,6 +741,23 @@ capi='plan  build   yakogl-capi (no_std)'
 order "script, PR #25403's paths: the capi build before the api coverage that reads its archive" "$capi" \
   'plan  tools   api coverage: gl2.h + egl.h vs exported vs eglGetProcAddress' "$out"
 expect "script, PR #25403's paths: not every row" "^skip  test    host-test,gpu-powervr$" "$out"
+# the V3D Mesa reference before the rows that read it, however they were
+# chosen: a changed function of theirs, or the reads record
+mesa_ref='plan  build   v3d mesa reference (tools/v3d/mesa_ref.sh)'
+cl_golden='plan  run     v3d cl_golden (against Mesa 26.2.1)'
+job_check='plan  run     v3d job_check (against Mesa 26.2.1)'
+out=$(cat "$pl/script.v3d_mesa_run")
+order "script, v3d_mesa_run: the Mesa reference before cl_golden" "$mesa_ref" "$cl_golden" "$out"
+order "script, v3d_mesa_run: the Mesa reference before job_check" "$mesa_ref" "$job_check" "$out"
+expect "script, v3d_mesa_run: not every row" "^skip  run     v3d71 host checks" "$out"
+for c in cl_golden job_check; do
+  out=$(cat "$pl/record.$c")
+  expect "record, $c: the record answers" "^check\.sh: reads record of [0-9a-f]{10}: [0-9]+ row\(s\) answer by what they read, 1 of them reached" "$out"
+  r=$cl_golden
+  [ "$c" = job_check ] && r=$job_check
+  order "record, $c: the Mesa reference before the row that read the path" "$mesa_ref" "$r" "$out"
+  expect "record, $c: not every row" "^skip  run     v3d71 host checks" "$out"
+done
 # and in every plan check.sh made here: each planned row that reads a lane
 # (r:NAME) comes after a planned row that writes it (the plans from the
 # listing leave the tier tables' writer out, as the runner's own row)

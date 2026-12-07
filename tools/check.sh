@@ -930,7 +930,9 @@ stop_watch() {
 #   release         <target>/release/libyakogl.rlib and libyakogl_capi.a
 #                   (the no-table and no-knob rows)
 #   rgx-target      build/pvr-check/rgx-target
-#   v3d-mesa        build/v3d-check/mesa and build/v3d-check/tmp
+#   v3d-mesa        build/v3d-check/mesa: tools/v3d/mesa_ref.sh rewrites it in
+#                   place (the reference row; tex_check.sh and the v3d71
+#                   scripts run it too); cl_golden and job_check read it
 JOBS=${YAKOGL_CHECK_JOBS:-1}
 [[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: --jobs/YAKOGL_CHECK_JOBS '$JOBS' is not a count"; exit 2; }
 
@@ -3529,19 +3531,20 @@ if command -v cc >/dev/null 2>&1; then
   # build, which cl_golden_mesa.c compiles apart) and job_check
   # (the job builder through Mesa's CLE decoder) against the same tree, each
   # built with the command in its own header comment, into build/v3d-check/.
-  # job_check writes a Mesa log file into TMPDIR, so TMPDIR is under build/.
+  # job_check writes a Mesa log file into TMPDIR, so TMPDIR is under build/,
+  # one directory per program: the two rows share no scratch directory.
   # The row requires the program's own "N <what> run (planned N), 0 failed".
   # v3d_mesa_run <name> <what> <cc arguments, without -o>
   v3d_mesa_run() {
     local name=$1 what=$2 out status
     shift 2
     local dir=build/v3d-check
-    mkdir -p "$dir/tmp" || return 1
+    mkdir -p "$dir/tmp/$name" || return 1
     if ! "$@" -o "$dir/$name" >"$dir/$name.build.log" 2>&1; then
       tail -20 "$dir/$name.build.log"
       return 1
     fi
-    out=$(TMPDIR="$PWD/$dir/tmp" "$dir/$name" 2>&1)
+    out=$(TMPDIR="$PWD/$dir/tmp/$name" "$dir/$name" 2>&1)
     status=$?
     printf '%s\n' "$out" | grep -E "FAIL|$what run" | head -20
     [ "$status" -eq 0 ] || return 1
@@ -3553,34 +3556,41 @@ if command -v cc >/dev/null 2>&1; then
   }
   scope v3d
   if [ -z "$v3d_mesa_tree" ]; then
+    # Lane v3d-mesa is build/v3d-check/mesa. The reference row makes it.
+    # cl_golden and job_check only read it (its gen/ headers and
+    # libmesa_ref.a), so a plan that runs one of them runs the reference row
+    # before it, however the reader was chosen (lane_writers). tex_check.sh
+    # (and the v3d71 scripts below) run mesa_ref.sh themselves, which
+    # rewrites the directory in place: they write the lane, and so never run
+    # beside a reader. tex_check comes after the readers, so the readers'
+    # writer is the reference row, not a row that also checks textures.
     v3d_ref=build/v3d-check/mesa
     uses w:v3d-mesa
     step "build   v3d mesa reference (tools/v3d/mesa_ref.sh)" tools/v3d/mesa_ref.sh
-    uses w:v3d-mesa
-    step "run     v3d tex_check (against Mesa 26.2.1)" v3d_tex_check
     v3d_mt=third_party/mesa-26.2.1
-    uses w:v3d-mesa
+    uses r:v3d-mesa
     step "run     v3d cl_golden (against Mesa 26.2.1)" v3d_mesa_run cl_golden cases \
       cc -O1 -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mt/src" -I"$v3d_mt/include" \
       -I"$v3d_mt/src/broadcom" -I"$v3d_ref/gen" "${v3d_inc[@]}" \
       tools/v3d/cl_golden.c tools/v3d/cl_golden_mesa.c -lm
-    uses w:v3d-mesa
+    uses r:v3d-mesa
     step "run     v3d job_check (against Mesa 26.2.1)" v3d_mesa_run job_check checks \
       cc -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mt/src" -I"$v3d_mt/include" \
       -I"$v3d_mt/src/broadcom" -I"$v3d_ref/gen" "${v3d_inc[@]}" \
       tools/v3d/job_check.c \
       driver/src/v3d/v3d_job.c driver/src/v3d/v3d_frame.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c \
       "$v3d_ref/libmesa_ref.a" -lexpat -lz -lm -lpthread
-  elif [ -d "$v3d_mesa_tree/build-v3d" ]; then
     uses w:v3d-mesa
     step "run     v3d tex_check (against Mesa 26.2.1)" v3d_tex_check
+  elif [ -d "$v3d_mesa_tree/build-v3d" ]; then
+    # With a built Mesa tree nothing writes build/v3d-check/mesa: each row
+    # reads the tree and writes only its own files under build/v3d-check/.
+    step "run     v3d tex_check (against Mesa 26.2.1)" v3d_tex_check
     v3d_mb=$v3d_mesa_tree/build-v3d
-    uses w:v3d-mesa
     step "run     v3d cl_golden (against Mesa 26.2.1)" v3d_mesa_run cl_golden cases \
       cc -O1 -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mesa_tree/src" -I"$v3d_mesa_tree/include" \
       -I"$v3d_mesa_tree/src/broadcom" -I"$v3d_mb/src/broadcom" -I"$v3d_mb/src" "${v3d_inc[@]}" \
       tools/v3d/cl_golden.c tools/v3d/cl_golden_mesa.c -lm
-    uses w:v3d-mesa
     step "run     v3d job_check (against Mesa 26.2.1)" v3d_mesa_run job_check checks \
       cc -std=c11 -D_GNU_SOURCE -DHAVE_ENDIAN_H -I"$v3d_mesa_tree/src" -I"$v3d_mesa_tree/include" \
       -I"$v3d_mesa_tree/src/broadcom" -I"$v3d_mb/src/broadcom" -I"$v3d_mb/src" "${v3d_inc[@]}" \
@@ -3603,10 +3613,12 @@ if command -v cc >/dev/null 2>&1; then
     [ "$status" -eq 77 ] && : > "$ROWS/$ROW_SEQ.gap"
     return "$status"
   }
-  # The scripts build the same reference (tools/v3d/mesa_ref.sh rewrites
-  # build/v3d-check/mesa in place), so the row is in the v3d rows' lane.
+  # Without MESA_V3D_TREE the scripts build the same reference
+  # (tools/v3d/mesa_ref.sh rewrites build/v3d-check/mesa in place), so the
+  # row writes lane v3d-mesa; with it they read that tree and write only
+  # build/v3d71/.
   scope v3d71
-  uses w:v3d-mesa
+  [ -n "$v3d_mesa_tree" ] || uses w:v3d-mesa
   step "run     v3d71 host checks (tools/v3d/check71.sh)" v3d71_checks
   # pan_shc, the Mali-G610 reference shader tool (tools/mali/README-pan_shc.md),
   # built from this checkout inside MESA_PAN_TREE (a Mesa 26.2.1 tree made by
