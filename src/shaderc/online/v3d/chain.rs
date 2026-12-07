@@ -2081,11 +2081,17 @@ mod tests {
          * `shortest_before`): the shorter of the packing before and the
          * ones allocated on a list order made before allocation, 288 words
          * fewer (20_312 to 20_024; report-es2 17_811 to 17_557), no stage
-         * of any program longer and none at another thread count. */
+         * of any program longer and none at another thread count.
+         * 2026-12-07 (#7104): a counted loop makes a phi only of the lanes
+         * live at its head or after it, not of every lane its body writes;
+         * the fragment programs with a kept loop lose the copies of the
+         * others, 29 words fewer (20_024 to 19_995; the report-es2 build,
+         * without the ES 3.00 sources, 17_557 to 17_550), the vertex and
+         * coordinate totals as before (tests/v3d_sim_mesa.rs OURS_TOTALS). */
         let want: (usize, u64) = if cfg!(feature = "report-es2") {
-            (17_557, 0xdb3d_1b94_a2e4_cea2)
+            (17_550, 0x6141_c5a5_b95b_f96a)
         } else {
-            (20_024, 0x1212_bb62_bc75_6a0b)
+            (19_995, 0xbba4_13f4_1079_03ed)
         };
         assert_eq!((words, h), want, "the words the compiler emits changed");
     }
