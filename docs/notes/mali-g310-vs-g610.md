@@ -687,6 +687,8 @@ Data: `tools/mali/g310_equiv5a/` and `tools/mali/g310_equiv5/` (`run.sh` and
 `verdicts.txt` each; needs `CONNECTED_DEPS_DIR`; `g310_equiv5` takes about 3
 minutes with the shim built).
 
+Sixth extension (`g310_equiv6`, plan #336): 70 of 70 equal, 0 differ, 0 skipped over the merged `deqp_fsopform_*`, `deqp_fmares2_*` and `deqp_fsarx_*` (68) and `deqp_intval_uniapi_mixm16` and `mixm16odd` (2; the stock option sets of `g310_check.py` draw both, no scratch `gl_ref.py` call was needed). Data: `tools/mali/g310_equiv6/` (`run.sh`, `verdicts.txt`, `counts.tsv`).
+
 ## Sample
 
 `tools/mali/testdata/g310v2-frames/` (its `README.md` says how each was
