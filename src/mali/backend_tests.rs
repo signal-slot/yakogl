@@ -1521,6 +1521,7 @@ fn mesa_s_blend_shader_words_are_uploaded_where_the_descriptor_points() {
 /// shader is Mesa's for an fp32 colour (`pan_shc --blend` with `f32`,
 /// tools/mali/testdata/blend_min_f32.words), not the mediump colour's.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn a_highp_colour_s_blend_shader_reads_it_as_fp32() {
     const HIGHP_FS: &str =
         "#version 300 es\nprecision highp float;\nout vec4 c;\nvoid main() { c = vec4(0.25, 0.5, 0.75, 1.0); }\n";
@@ -3034,6 +3035,7 @@ fn a_draw_into_another_target_ends_the_open_frame() {
 /// where Mesa's is AFBC). A draw after it without a clear goes into the
 /// same frame.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn case_55s_draw_into_two_targets_is_mesa_s_frame() {
     use crate::mali::frame_mrt_tests::{block, cs_word, mesa_blend, mesa_rt, num, take, MRT2};
     use crate::mali::genxml::v10::{Blend, DcdFlags1, FramebufferParameters, FramebufferPointer, RtBuffer};
@@ -3262,7 +3264,11 @@ mod gl {
     /// and 1 of one FBO before any draw. With `DRAW_TARGETS` at 1 the GL core
     /// answered GL_INVALID_ENUM for the second (issue #32); now both attach
     /// with no GL error, the framebuffer is complete and the queries say four
-    /// (docs/notes/mali-mrt-attachments.md).
+    /// (docs/notes/mali-mrt-attachments.md). A `report-es2` build attaches
+    /// them the same way (GL_NV_fbo_color_attachments) and answers four to
+    /// GL_MAX_COLOR_ATTACHMENTS, but refuses GL_MAX_DRAW_BUFFERS
+    /// (GL_INVALID_ENUM, gl/state.rs): ES 2.0 has it only with
+    /// GL_EXT_draw_buffers, which that build does not claim.
     #[test]
     fn case_55s_second_colour_attachment_raises_no_gl_error() {
         use crate::gl::state::glGetIntegerv;
@@ -3297,7 +3303,11 @@ mod gl {
             for q in [GL_MAX_COLOR_ATTACHMENTS, GL_MAX_DRAW_BUFFERS] {
                 let mut n: GLint = 0;
                 glGetIntegerv(q, &mut n);
-                assert_eq!(n, DRAW_TARGETS as GLint);
+                if crate::REPORT_ES2 && q == GL_MAX_DRAW_BUFFERS {
+                    assert_eq!((n, glGetError()), (0, GL_INVALID_ENUM), "GL_MAX_DRAW_BUFFERS in ES 2.0");
+                } else {
+                    assert_eq!(n, DRAW_TARGETS as GLint);
+                }
             }
             assert_eq!(DRAW_TARGETS, 4);
             /* the last point is an attachment too, the one past it is not */
@@ -3316,6 +3326,7 @@ mod gl {
     /// texture's memory, every draw's DCD1 naming both (the descriptors
     /// themselves are Mesa's, `case_55s_draw_into_two_targets_is_mesa_s_frame`).
     #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     fn case_55s_draw_writes_both_attachments() {
         use crate::gl::framebuffer::glDrawBuffers;
         use crate::gl::program::{glGetUniformLocation, glUniform4f};
@@ -4089,6 +4100,7 @@ mod gl {
     /// 64-byte rows, and every row is the texels glTexImage3D wrote for it.
     /// So [`grid_level_at`] finds each level where the GL core put it.
     #[test]
+    #[cfg(not(feature = "report-es2"))] // GL_TEXTURE_3D is ES 3.0: refused in report-es2 (tests/es2_error_rules_texture.rs)
     fn a_gl_volume_chain_is_copied_level_by_level() {
         use crate::gl::names::{self, Kind};
         use crate::gl::texture::glTexImage3D;
@@ -4279,6 +4291,11 @@ mod gl {
     /// into 64-byte rows), a 16x16 GL_COMPRESSED_RGBA8_ETC2_EAC one (clump
     /// ETC2 RGBA8, rows of 64 bytes: in place) and a 16x16 GL_SRGB8_ALPHA8
     /// one (the sRGB bit, RAW32). Each plane's rows are the uploaded bytes.
+    /// A `report-es2` build takes the two ETC formats
+    /// (GL_OES_compressed_ETC1_RGB8_texture,
+    /// GL_OES_compressed_ETC2_RGBA8_texture) the same way, and refuses
+    /// GL_SRGB8_ALPHA8, an ES 3.0 internal format (GL_EXT_sRGB is not
+    /// claimed, gl/state.rs): GL_INVALID_VALUE, ES 2.0 3.7.1.
     #[test]
     fn gl_block_and_srgb_storage_reach_the_descriptors() {
         use crate::mali::genxml::v10::{ClumpFormat, Format, RgbComponentOrder};
@@ -4316,7 +4333,11 @@ mod gl {
             },
         ];
         for c in &cases {
-            gl_storage_case(c);
+            if crate::REPORT_ES2 && c.fmt == 0x8C43 {
+                es2_refuses_the_upload(c);
+            } else {
+                gl_storage_case(c);
+            }
         }
     }
 
@@ -4331,6 +4352,28 @@ mod gl {
         clump: crate::mali::genxml::v10::ClumpFormat,
         swizzle: u32,
         rows: (usize, usize),
+    }
+
+    /// The upload of `c` (glTexImage2D) in a `report-es2` build: refused
+    /// with GL_INVALID_VALUE, an internal format ES 2.0 does not have.
+    fn es2_refuses_the_upload(c: &StorageCase) {
+        let _rig = Rig::new(true);
+        assert_eq!(backend::init(), 0);
+        let (w, h) = (c.size.0 as GLsizei, c.size.1 as GLsizei);
+        // SAFETY: the rig serialises the library; plain GL calls, the bytes
+        // live past the call.
+        unsafe {
+            let ctx = context::gl_context_create(64, 64);
+            assert!(!ctx.is_null());
+            let mut t = 0;
+            glGenTextures(1, &mut t);
+            glBindTexture(GL_TEXTURE_2D, t);
+            let (f, p) = (c.fmt as GLint, c.bytes.as_ptr().cast());
+            glTexImage2D(GL_TEXTURE_2D, 0, f, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, p);
+            assert_eq!(crate::gl::state::glGetError(), GL_INVALID_VALUE, "{:#x} in ES 2.0", c.fmt);
+            glDeleteTextures(1, &t);
+            context::gl_context_destroy(ctx);
+        }
     }
 
     fn gl_storage_case(c: &StorageCase) {
@@ -4648,6 +4691,7 @@ mod gl {
 
     /// Every 32-byte aligned block of the mock's buffers that `keep`
     /// returns a value for.
+    #[cfg(not(feature = "report-es2"))]
     fn scan<T>(keep: impl Fn(&[u8; 32]) -> Option<T>) -> Vec<T> {
         with(|m| {
             let mut out = Vec::new();
@@ -4671,6 +4715,7 @@ mod gl {
     /// against Mesa's); before the fix both were `Never`, which the board
     /// read as 0 at every lit texel (tools/cts/log/2026-11-t6-sweep336).
     #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     fn case_218_s_samplers_compare_as_mesa_s() {
         use crate::gl::es3::{glBindSampler, glGenSamplers, glSamplerParameteri};
         use crate::gl::program::{glGetAttribLocation, glGetUniformLocation, glUniform1i};
@@ -4846,6 +4891,7 @@ mod gl {
     /// Mesa's `1D NPOT Divisor` (frame_instance_tests.rs
     /// `every_divisor_is_mesa_s`).
     #[test]
+    #[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     fn case_221_s_draws_are_one_instanced_draw_each() {
         use crate::gl::buffer::{glBindBuffer, glBufferData, glGenBuffers};
         use crate::gl::draw::{glDrawArraysInstanced, glDrawElementsInstanced};

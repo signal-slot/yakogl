@@ -18,10 +18,13 @@
 extern crate std;
 use std::format;
 
-use super::from_ir_tests::{nir_text, normalise, Case as HandCase};
+use super::from_ir_tests::nir_text;
+#[cfg(not(feature = "report-es2"))]
+use super::from_ir_tests::{normalise, Case as HandCase};
 use crate::shaderc::{SHC_STAGE_FRAGMENT, SHC_STAGE_VERTEX};
 
 /// A hand case with the other stage it was drawn with.
+#[cfg(not(feature = "report-es2"))]
 struct Case {
     stage: u32,
     src: &'static str,
@@ -29,6 +32,7 @@ struct Case {
     mesa: &'static str,
 }
 
+#[cfg(not(feature = "report-es2"))]
 const CASES: &[Case] = &[
     /* texture2D of a varying; Mesa's last dump: after nir_inline_functions (deref_texture_src removed as gl_nir_inline_functions does) */
     Case {
@@ -510,6 +514,7 @@ impl main {
 /// The look-ups are Mesa's NIR before `nir_lower_vars_to_ssa`, line for
 /// line after the normalisation.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_look_ups_are_mesa_s_nir_before_lower_vars_to_ssa() {
     for c in CASES {
         let h = HandCase { stage: c.stage, src: c.src, mesa: c.mesa };
@@ -535,6 +540,7 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
             "attribute vec4 a; uniform highp sampler2D s; uniform float u; varying vec4 v; void main() {{ {body} }}"
         )
     };
+    #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
     let es3 = "#version 300 es\nprecision highp float; uniform highp sampler2DShadow s; in vec2 v; out vec4 o; \
                void main() { o = vec4(texture(s, vec3(v, 0.5))); }";
     let cases: &[(u32, String, &str)] = &[
@@ -568,6 +574,7 @@ fn look_ups_outside_the_rules_are_refused_by_name() {
             fs("", "gl_FragColor = texture2D(s, vec2(0.5) * 2.0);"),
             "a look-up's argument of constants other than a literal",
         ),
+        #[cfg(not(feature = "report-es2"))] // GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
         (SHC_STAGE_FRAGMENT, es3.into(), "a shadow look-up"),
     ];
     for (stage, src, want) in cases {

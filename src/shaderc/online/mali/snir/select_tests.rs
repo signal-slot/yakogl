@@ -26,7 +26,9 @@ use std::vec::Vec;
 use super::super::tests::{region, Region};
 use super::super::{fau, finish_passes_nir, no_psiz_copy, prog, remove_psiz_write, Marks, MAX_CODE_WORDS};
 use super::io_fs::FsInfo;
-use super::select::{fs_variant, ubo_layout, vs_variant, FsLoad, FsRecord, VsRecord};
+#[cfg(not(feature = "report-es2"))]
+use super::select::FsLoad;
+use super::select::{fs_variant, ubo_layout, vs_variant, FsRecord, VsRecord};
 use super::{parse, PassError, Stage};
 use crate::shaderc::online::arena::Arena;
 use crate::shaderc::online::store;
@@ -70,6 +72,7 @@ pub(super) struct Program {
     no_psiz: Vec<u64>,
     work_reg_count: u8,
     preload: u64,
+    #[cfg_attr(feature = "report-es2", allow(dead_code))] // read by GLSL ES 3.00 tests only
     rec: VsRecord,
 }
 
@@ -213,6 +216,7 @@ pub(super) fn vertex_verdict(progs: &[Program], json: &str) -> Verdict {
 /// The record of fbload_fbload's position variant: attribute 0 from
 /// record 0, the four position words, no point size, no varying.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_record_of_fbload_is_its_nir() {
     let dumps = vertex_dumps(include_str!("../../../../../tools/mali/testdata/fbload_fbload.stderr"));
     let vert = include_str!("../../../../../tools/mali/testdata/fbload_fbload.vert");
@@ -666,6 +670,7 @@ fn explore_the_fragment_shaders_of_all_pairs() {
 /// all read) and its fp16 colour to target 0; fsarith_layersunused's fp32
 /// colour; deqp_audit_o_fragdata_valid_dynamic_index's eight targets.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_record_of_a_fragment_shader_is_its_nir() {
     const F32: u8 = super::AluType::FLOAT32.0;
     let read = |name: &str| {
@@ -711,6 +716,7 @@ fn the_record_of_a_fragment_shader_is_its_nir() {
 /// rotating primitives" false (pan_cmdstream.h:311-317). Each selects to
 /// Mesa's words.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_fragment_intrinsics_select_as_mesa() {
     /* (name, what it covers, can_discard, helper_threads, uses_flat_shading) */
     const REFS: [(&str, &str, bool, bool, bool); 13] = [
@@ -753,6 +759,7 @@ fn the_fragment_intrinsics_select_as_mesa() {
 /// offset and components, and its `src_type` (`uint32`: the vertex
 /// shader's flat output, pan_varying_collect_formats).
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_record_of_a_flat_varying_is_its_load() {
     const F32: u8 = super::AluType::FLOAT32.0;
     const U32: u8 = super::AluType::UINT32.0;
@@ -1062,6 +1069,7 @@ fn the_frag_coord_state_uniform_is_in_the_block() {
 /// the select print of tools/mali/nir_refs.sh: (name, what it covers, the
 /// texture descriptors, the sampler descriptors and the cube maps its
 /// record names).
+#[cfg(not(feature = "report-es2"))]
 const TEX_REFS: [(&str, &str, u64, u64, u64); 11] = [
     ("texmore_2", "two 2D look-ups (texture and sampler 0 and 1) into fp16", 0b11, 0b11, 0),
     ("fbload_mipgen", "a 2D look-up into fp32 at a computed coordinate", 1, 1, 0),
@@ -1079,6 +1087,7 @@ const TEX_REFS: [(&str, &str, u64, u64, u64); 11] = [
 /// Each of [`TEX_REFS`] selects to Mesa's words, and its record names the
 /// descriptors it reads.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn the_texture_look_ups_select_as_mesa() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/mali/testdata");
     for (name, what, textures, samplers, cube) in TEX_REFS {

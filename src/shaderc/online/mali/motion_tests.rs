@@ -6,11 +6,16 @@
 //! section 4.2, steps 1-3).
 
 use super::*;
-use crate::shaderc::online::codegen::lower_source;
-use crate::shaderc::online::mali::link::VaryingConsts;
-use crate::shaderc::online::mali::{nir_fs, FsPrecision};
-use crate::shaderc::online::store;
-use crate::shaderc::SHC_STAGE_FRAGMENT;
+/* the lane classes' test reads a GLSL ES 3.00 shader (LANES_FS), which a
+ * report-es2 build refuses (pp.rs out_of_scope) */
+#[cfg(not(feature = "report-es2"))]
+use crate::shaderc::{
+    online::codegen::lower_source,
+    online::mali::link::VaryingConsts,
+    online::mali::{nir_fs, FsPrecision},
+    online::store,
+    SHC_STAGE_FRAGMENT,
+};
 
 fn op(op: Alu, src: [u8; 3]) -> Node {
     Node::Op { op, src }
@@ -116,12 +121,14 @@ fn case_199_s_ten_node_lane_encodes_and_decodes() {
 }
 
 /// A varying's name, a component and its [`flag`].
+#[cfg(not(feature = "report-es2"))]
 type LaneFlag = (String, u8, Flag);
 
 /// [`flag`] of every lane of the fragment shader `src`'s varyings, after
 /// the front end and the fragment graph (nir_fs.rs `walk`), with the link's
 /// uniform-only lanes `consts`, given at `src`'s own varying locations; and
 /// of the first node of each listed operation.
+#[cfg(not(feature = "report-es2"))]
 fn flags_of(src: &str, consts: VaryingConsts, ops: &[Alu]) -> (Vec<LaneFlag>, Vec<(Alu, Flag)>) {
     let consts = consts.at_fragment(Some);
     store::with_scratch(|s| {
@@ -150,6 +157,7 @@ fn flags_of(src: &str, consts: VaryingConsts, ops: &[Alu]) -> (Vec<LaneFlag>, Ve
     .expect("the scratch arena is free")
 }
 
+#[cfg(not(feature = "report-es2"))]
 const LANES_FS: &str = "#version 300 es
 precision highp float;
 in vec4 v;
@@ -160,6 +168,7 @@ void main() {
 }
 ";
 
+#[cfg(not(feature = "report-es2"))]
 fn lane(lanes: &[LaneFlag], name: &str, c: u8) -> Flag {
     lanes.iter().find(|l| l.0 == name && l.1 == c).unwrap_or_else(|| panic!("{name}.{c} is not read")).2
 }
@@ -172,6 +181,7 @@ fn lane(lanes: &[LaneFlag], name: &str, c: u8) -> Flag {
 /// attribute-fed one interpolated, and the same integer operations over it
 /// unmovable.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn input_lanes_are_flat_convergent_or_interpolated() {
     let mut consts = VaryingConsts::NONE;
     consts.push_flat(location_of(LANES_FS, "v"), 1);
@@ -198,6 +208,7 @@ fn input_lanes_are_flat_convergent_or_interpolated() {
 }
 
 /// The location the front end gives the fragment input `name` of `src`.
+#[cfg(not(feature = "report-es2"))]
 fn location_of(src: &str, name: &str) -> u8 {
     store::with_scratch(|s| {
         let l = lower_source(SHC_STAGE_FRAGMENT, src.as_bytes(), &[], s).expect("lowers");
