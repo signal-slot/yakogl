@@ -15,8 +15,10 @@
 #
 # Options (see also capi/yakogl_capi.cmake for the cargo ones):
 #   -DYAKOGL_OSAL=zephyr|baremetal|linux  (default: linux)
-#   -DYAKOGL_GPU=powervr|vivante|v3d       (default: powervr; v3d: OSAL linux
-#                                          only, the host model of the Pi 4)
+#   -DYAKOGL_GPU=powervr|vivante|v3d|v3d71 (default: powervr; v3d: OSAL linux
+#                                          only, the host model of the Pi 4;
+#                                          v3d71: the same model with the Pi 5's
+#                                          7.1 table, cargo gpu-v3d71)
 #   -DYAKOGL_SHADERC=offline|online|precompiled (default: online; precompiled:
 #                                          no compiler, needs YAKOGL_PRECOMPILED_SHADERS)
 #   -DYAKOGL_PRECOMPILED_SHADERS=ON|OFF    the precompiled tier in front of the
@@ -51,8 +53,8 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 set(YAKOGL_OSAL "linux" CACHE STRING "OSAL backend: zephyr|baremetal|linux")
 set_property(CACHE YAKOGL_OSAL PROPERTY STRINGS zephyr baremetal linux)
-set(YAKOGL_GPU "powervr" CACHE STRING "GPU backend: powervr|vivante|v3d (v3d: OSAL linux only)")
-set_property(CACHE YAKOGL_GPU PROPERTY STRINGS powervr vivante v3d)
+set(YAKOGL_GPU "powervr" CACHE STRING "GPU backend: powervr|vivante|v3d|v3d71 (v3d, v3d71: OSAL linux only)")
+set_property(CACHE YAKOGL_GPU PROPERTY STRINGS powervr vivante v3d v3d71)
 # The shader back end. `online` (the default) compiles src/shaderc/online/
 # in: the in-process compiler, which compiles the shaders an application
 # writes as it runs. `offline` links the Mesa reference as the table
@@ -86,13 +88,14 @@ if(YAKOGL_PRECOMPILED_SHADERS)
 elseif(YAKOGL_SHADERC STREQUAL "precompiled")
   message(FATAL_ERROR "YAKOGL_SHADERC=precompiled needs YAKOGL_PRECOMPILED_SHADERS=ON")
 endif()
-if(NOT YAKOGL_GPU MATCHES "^(powervr|vivante|v3d)$")
-  message(FATAL_ERROR "YAKOGL_GPU must be powervr|vivante|v3d (got '${YAKOGL_GPU}')")
+if(NOT YAKOGL_GPU MATCHES "^(powervr|vivante|v3d|v3d71)$")
+  message(FATAL_ERROR "YAKOGL_GPU must be powervr|vivante|v3d|v3d71 (got '${YAKOGL_GPU}')")
 endif()
 # The Pi 4's V3D outside Zephyr: only the Linux OSAL's host model of it
 # (src/osal/linux.c, "the V3D"); the bare-metal OSAL does not drive one.
-if(YAKOGL_GPU STREQUAL "v3d" AND NOT YAKOGL_OSAL STREQUAL "linux")
-  message(FATAL_ERROR "YAKOGL_GPU=v3d needs YAKOGL_OSAL=linux here (the board build is zephyr/)")
+# v3d71 (the Pi 5's 7.1 table) is the same host model.
+if(YAKOGL_GPU MATCHES "^v3d(71)?$" AND NOT YAKOGL_OSAL STREQUAL "linux")
+  message(FATAL_ERROR "YAKOGL_GPU=${YAKOGL_GPU} needs YAKOGL_OSAL=linux here (the board build is zephyr/)")
 endif()
 set(YAKOGL_RUST_TARGET "" CACHE STRING "Rust target triple (empty: host, or derived from the cross C toolchain)")
 set(YAKOGL_RUST_TARGET_CPU "" CACHE STRING "Rust -C target-cpu (empty: the target's default)")
@@ -206,6 +209,30 @@ elseif(YAKOGL_GPU STREQUAL "v3d")
       "${PVR_DRIVER_SRC}/v3d/v3d_frame.c"
       "${YAKOGL_SRC}/v3d/ffi_layout_check.c")
   set(YAKOGL_GPU_DEF "YAKOGL_GPU_V3D")
+elseif(YAKOGL_GPU STREQUAL "v3d71")
+  # The V3D 7.1 (the Pi 5's table, the crate's gpu-v3d71, which implies
+  # gpu-v3d) on the Linux OSAL's host model. The 7.1 job builder and the
+  # pins of its structs, as zephyr/CMakeLists.txt's CONFIG_YAKOGL_GPU_V3D71
+  # arm lists them, at V3D_CL_VER 71 with the frame builder whose tiling and
+  # allocation sizes the builder takes (v3d_frame.c, one generation per
+  # build: 71 here). The 4.2 builder, the texture layout and Mesa's tiling
+  # stay at 42 for what the host OSAL and the crate's 4.2 code reference
+  # (linux.c's v3d_job_pack_skip and its TFU model); the 7.1 table does not
+  # call the 4.2 builder. No v3d_hw.c: the host model drives no GPU.
+  # YAKOGL_GPU_V3D71 tells linux.c to answer the 7.1 queries (the hub
+  # identity).
+  set(_v3d71_c
+      "${PVR_DRIVER_SRC}/v3d/v3d_frame.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_job71.c"
+      "${YAKOGL_SRC}/v3d/ffi71_layout_check.c")
+  list(APPEND _c_sources
+      "${PVR_DRIVER_SRC}/v3d/v3d_job.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_tex.c"
+      "${PVR_DRIVER_SRC}/v3d/v3d_tiling_mesa.c"
+      "${YAKOGL_SRC}/v3d/ffi_layout_check.c"
+      ${_v3d71_c})
+  set_source_files_properties(${_v3d71_c} PROPERTIES COMPILE_DEFINITIONS "V3D_CL_VER=71")
+  set(YAKOGL_GPU_DEF "YAKOGL_GPU_V3D" "YAKOGL_GPU_V3D71")
 else()
   set(YAKOGL_GPU_DEF "YAKOGL_GPU_VIVANTE")
 endif()
@@ -275,7 +302,7 @@ target_include_directories(yakogl_c PRIVATE
     "${PVR_DRIVER_SRC}")
 if(YAKOGL_GPU STREQUAL "powervr")
   target_include_directories(yakogl_c PRIVATE ${PVR_MESA_INCLUDE_DIRS})
-elseif(YAKOGL_GPU STREQUAL "v3d")
+elseif(YAKOGL_GPU MATCHES "^v3d(71)?$")
   # v3d_kick.h, the job builder's headers, and the Mesa packers they use
   # (vendored unmodified, as zephyr/CMakeLists.txt includes them)
   target_include_directories(yakogl_c PRIVATE

@@ -15,10 +15,15 @@
 #   out          work directory (default: build/glmark2-host)
 #   gpu          powervr vivante v3d (default: those three), mali (opt-in:
 #                its archive is built by mali/CMakeLists.txt, and shim.c
-#                answers its OSAL contract, README.md "GPUs")
+#                answers its OSAL contract, README.md "GPUs"), v3d71 (opt-in:
+#                the Pi 5's 7.1 table, cmake -DYAKOGL_GPU=v3d71, cargo
+#                gpu-v3d71, on the same host model of the V3D; README.md
+#                "The V3D 7.1")
 #
 # environment:
 #   GM2_FRAMES=3     frames per scene (glmark2's nframes option)
+#   GM2_OFFSCREEN=1  run every entry with glmark2's --off-screen (the Pi 5
+#                    image's CONFIG_GLMARK2_ARGS); unset or 0: windowed
 #   GM2_SIZE=800x600 window size (glmark2's default, and the boards')
 #   GM2_WRITE=1      write FINDINGS.md (powervr, vivante), FINDINGS-v3d.md
 #                    (v3d) and FINDINGS-mali-allscenes.md (mali) from the run
@@ -60,7 +65,8 @@
 #   YAKOGL_V3D_*     the V3D's settings (src/osal/linux.c, "the V3D"); each
 #                    one not set is taken from the Pi 4's glmark2 image,
 #                    driver/samples/zephyr/glmark2/boards/rpi_4b.conf (its
-#                    CONFIG_YAKOGL_V3D_* lines: the 96 MiB carve-out)
+#                    CONFIG_YAKOGL_V3D_* lines: the 96 MiB carve-out);
+#                    for v3d71 from the Pi 5's, boards/rpi_5.conf
 #   YAKOGL_GC_CARVEOUT_BYTES  the GC7000's GPU memory (src/osal/linux.c);
 #                    unset, the i.MX8MP glmark2 image's carve-out less the
 #                    board's window and screen (below; gc-settings.txt)
@@ -72,7 +78,7 @@ VERSION=2023.01 # meson.build's project version at that commit
 
 die() { echo "glmark2/run.sh: $*" >&2; exit 1; }
 
-[ $# -ge 1 ] || { sed -n '3,58p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '3,72p' "$0"; exit 2; }
 # The physical path: the tree is often reached through a symlink (the
 # dependency layout's glmark2-src, tools/cts/deps-env.sh --layout, is one), and git reports its top level resolved, so the comparison below
 # must see the same spelling on both sides.
@@ -83,6 +89,11 @@ GPUS=("$@")
 [ ${#GPUS[@]} -gt 0 ] || GPUS=(powervr vivante v3d)
 FRAMES="${GM2_FRAMES:-3}"
 SIZE="${GM2_SIZE:-800x600}"
+case "${GM2_OFFSCREEN:-0}" in
+  0) OFFSCREEN="" ;;
+  1) OFFSCREEN="--off-screen" ;;
+  *) die "GM2_OFFSCREEN must be 0 or 1, not '${GM2_OFFSCREEN}'" ;;
+esac
 [ "${GM2_PERF:-0}" = 1 ] && GM2_PROFILE=1
 PROFILE="${GM2_PROFILE:-0}"
 # one run at a time when timing, so the runs do not share the CPU
@@ -120,8 +131,8 @@ if [ "${YAKOGL_GC_TILED_RT:-0}" = 1 ] || [ -n "${YAKOGL_GC_DEPTH_TPU-}" ]; then
 fi
 for g in "${GPUS[@]}"; do
   case "$g" in
-    powervr | vivante | v3d | mali) ;;
-    *) die "unknown gpu '$g' (powervr, vivante, v3d, mali)" ;;
+    powervr | vivante | v3d | v3d71 | mali) ;;
+    *) die "unknown gpu '$g' (powervr, vivante, v3d, v3d71, mali)" ;;
   esac
 done
 
@@ -131,6 +142,26 @@ done
 # The values are listed in v3d-settings.txt.
 PI4_CONF="$ROOT/driver/samples/zephyr/glmark2/boards/rpi_4b.conf"
 [ -f "$PI4_CONF" ] || die "no $PI4_CONF"
+# v3d71 (the Pi 5's 7.1 table) takes the Pi 5 image's lines instead, read
+# here before the Pi 4's are exported: one NAME=value per line, the
+# environment's value where it sets one. run_entry runs the v3d71 entries
+# with exactly these (the Pi 4 values of names the file lacks unset).
+PI5_CONF="$ROOT/driver/samples/zephyr/glmark2/boards/rpi_5.conf"
+V3D71_SETTINGS=()
+for g in "${GPUS[@]}"; do
+  [ "$g" = v3d71 ] || continue
+  [ -f "$PI5_CONF" ] || die "no $PI5_CONF"
+  for name in $(env | sed -n 's/^\(YAKOGL_V3D_[A-Z0-9_]*\)=.*/\1/p'); do
+    V3D71_SETTINGS+=("$name=${!name}")
+  done
+  while IFS='=' read -r name value; do
+    name="${name#CONFIG_}"
+    case "$value" in y) value=1 ;; n) value=0 ;; esac
+    [ -n "${!name+x}" ] || V3D71_SETTINGS+=("$name=$value")
+  done < <(grep -E '^CONFIG_YAKOGL_V3D_[A-Z0-9_]+=' "$PI5_CONF")
+  printf '%s\n' "${V3D71_SETTINGS[@]}" | grep -q '^YAKOGL_V3D_CARVEOUT_BYTES=' ||
+    die "$PI5_CONF sets no CONFIG_YAKOGL_V3D_CARVEOUT_BYTES"
+done
 while IFS='=' read -r name value; do
   name="${name#CONFIG_}"
   case "$value" in y) value=1 ;; n) value=0 ;; esac
@@ -178,6 +209,9 @@ OUT="$(cd "$OUT" && pwd)"
 GM="$GM_ROOT/src"
 echo "glmark2: $provenance" | tee "$OUT/provenance.txt"
 env | grep -E '^YAKOGL_V3D_' | sort > "$OUT/v3d-settings.txt" || true
+if [ ${#V3D71_SETTINGS[@]} -gt 0 ]; then
+  printf '%s\n' "${V3D71_SETTINGS[@]}" | sort > "$OUT/v3d71-settings.txt"
+fi
 echo "YAKOGL_GC_CARVEOUT_BYTES=$YAKOGL_GC_CARVEOUT_BYTES ($gc_note)" | tee "$OUT/gc-settings.txt"
 
 # ---------------------------------------------------------------------------
@@ -282,7 +316,7 @@ done
 for g in "${GPUS[@]}"; do
   B="$OUT/lib-$g"
   echo "glmark2: libyakogl.a for $g ($CARGO_BIN)"
-  # the Mali: the top-level CMake takes powervr|vivante|v3d only, so its
+  # the Mali: the top-level CMake takes powervr|vivante|v3d|v3d71 only, so its
   # archive comes from mali/CMakeLists.txt (the same crate and assembly,
   # MALI_CONFIG's features of tools/check.sh on the Linux OSAL)
   src="$ROOT" shim="$GMO/shim.o"
@@ -315,7 +349,7 @@ done
 # counted one, through the control fifos; cpu-clock, a software event, so it
 # samples where the hardware counters are not open to the user
 run_entry() {
-  local g="$1" i="$2" entry rc=0 perf=()
+  local g="$1" i="$2" entry rc=0 perf=() settings=()
   local base="$OUT/logs/$g/$i"
   entry=$(sed -n "$((i + 1))p" "$OUT/entries.txt")
   if [ "${GM2_PERF:-0}" = 1 ]; then
@@ -324,11 +358,16 @@ run_entry() {
     perf=(perf record -q -o "$base.perf.data" -e cpu-clock -F "${GM2_PERF_FREQ:-2000}" --call-graph dwarf
       --control "fifo:$base.perf-ctl,$base.perf-ack" -D -1 --)
   fi
+  # v3d71: the Pi 5's settings only (v3d71-settings.txt), none of the Pi 4's
+  if [ "$g" = v3d71 ]; then
+    mapfile -t settings < "$OUT/v3d71-settings.txt"
+    settings=(env $(env | sed -n 's/^\(YAKOGL_V3D_[A-Z0-9_]*\)=.*/-u \1/p') "${settings[@]}")
+  fi
   ( cd "$OUT/logs/$g"
     YAKOGL_ERROR_LOG=1000000 GM2_CAPTURE="$OUT/capture/$g" GM2_PROFILE="$PROFILE" GM2_FRAMES="$FRAMES" \
       GM2_PERF_CTL="${perf:+$base.perf-ctl}" GM2_PERF_ACK="${perf:+$base.perf-ack}" \
-      timeout "${GM2_TIMEOUT:-600}" "${perf[@]}" \
-      "$OUT/glmark2-host-$g" --size "$SIZE" -b ":nframes=$FRAMES" -b "$entry" \
+      "${settings[@]}" timeout "${GM2_TIMEOUT:-600}" "${perf[@]}" \
+      "$OUT/glmark2-host-$g" $OFFSCREEN --size "$SIZE" -b ":nframes=$FRAMES" -b "$entry" \
       > "$base.log" 2>&1 ) || rc=$?
   echo "$rc" > "$base.rc"
   if [ ${#perf[@]} -gt 0 ]; then
@@ -341,7 +380,7 @@ run_entry() {
   fi
 }
 export -f run_entry
-export OUT SIZE FRAMES PROFILE
+export OUT SIZE FRAMES PROFILE OFFSCREEN
 printf '%s\n' "${jobs[@]}" | xargs -P "$JOBS" -L1 bash -c 'run_entry $0 $1'
 echo "glmark2: runs done in $OUT/logs"
 # the entries whose GC7000 allocations the carve-out refused (linux.c's
@@ -355,11 +394,13 @@ fi
 # Three reports: the PowerVR and the GC7000 in FINDINGS.md (with the shader
 # corpus), the V3D in FINDINGS-v3d.md (its run models the Pi 4's carve-out,
 # which the other two do not model for their boards), the Mali in
-# FINDINGS-mali-allscenes.md.
-pvr_gc=() v3d=() mali=()
+# FINDINGS-mali-allscenes.md. The V3D 7.1's is printed only: it has no
+# findings file (its results go to docs/notes/rpi5-deqp-glmark2.md).
+pvr_gc=() v3d=() mali=() v3d71=()
 for g in "${GPUS[@]}"; do
   case "$g" in
     v3d) v3d=(v3d) ;;
+    v3d71) v3d71=(v3d71) ;;
     mali) mali=(mali) ;;
     *) pvr_gc+=("$g") ;;
   esac
@@ -382,6 +423,9 @@ if [ ${#v3d[@]} -gt 0 ]; then
   else
     report --settings "$OUT/v3d-settings.txt" v3d
   fi
+fi
+if [ ${#v3d71[@]} -gt 0 ]; then
+  report --settings "$OUT/v3d71-settings.txt" v3d71
 fi
 if [ ${#mali[@]} -gt 0 ]; then
   if [ "${GM2_WRITE:-1}" = 1 ]; then
