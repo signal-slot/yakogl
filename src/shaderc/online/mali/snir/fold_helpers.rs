@@ -1,10 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-//
-// The functions of Mesa 26.2.1 (MIT; LICENSES/MIT.txt) that the generated
-// constant folds (fold.rs) call, each with the Mesa file it transcribes.
-//
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_constant_expressions.py (the helpers of its template)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.h (nir_const_value_for_raw_uint)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (nir_const_value_as_float)
+// Upstream: Mesa 26.2.1 src/util/rounding.h
+// Upstream: Mesa 26.2.1 src/util/u_math.h
+// Upstream: Mesa 26.2.1 src/util/macros.h
+// Upstream: Mesa 26.2.1 src/util/half_float.h
+// Upstream: Mesa 26.2.1 src/util/half_float.c
+// Upstream: Mesa 26.2.1 src/util/format/format_utils.h
+// Upstream: Mesa 26.2.1 src/util/bfloat.h
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir_constant_expressions.py)
+// Upstream-Copyright: Copyright (C) 2014 Connor Abbott (nir.h)
+// Upstream-Copyright: Copyright 2008 VMware, Inc. (u_math.h)
+// Upstream-Copyright: Copyright (C) 1999-2007 Brian Paul All Rights Reserved. (half_float.h)
+// Upstream-Copyright: Copyright 2015 Philip Taylor (half_float.c)
+// Upstream-Copyright: Copyright 2018 Advanced Micro Devices, Inc. (half_float.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The functions fold.rs calls, by the C name's Rust form: the arithmetic,
 //! conversions and C library calls of the const expressions, and the helpers
 //! of `nir_constant_expressions.py`'s template and of Mesa's `util/`.

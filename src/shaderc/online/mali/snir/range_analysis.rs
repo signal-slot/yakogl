@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2018 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_range_analysis.c (MIT;
-// holder from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_range_analysis.c
+// Upstream-Copyright: Copyright (C) 2018 Intel Corporation (nir_range_analysis.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_unsigned_upper_bound` (nir_range_analysis.c:2159-2180): the
 //! largest value a 32-bit (or narrower) scalar can have, from constants,
 //! the integer ALU ops Mesa follows and phis, with Mesa's walk without

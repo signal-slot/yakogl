@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2015 Connor Abbott
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_vectorize.c (MIT;
-// holders from that file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_vectorize.c
+// Upstream-Copyright: Copyright (C) 2015 Connor Abbott (nir_opt_vectorize.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_vectorize` with panfrost's `bi_vectorize_filter`: two ALU
 //! operations that do the same thing to lanes of the same group of a
 //! value (or to constants) become one operation over both, and two phis

@@ -210,6 +210,12 @@ pinned in `tools/cts/deps.toml`. Without it the firmware row is a gap.
 - Code derived from Mesa or other outside sources names the upstream file,
   version and copyright holder in its header, with the combined identifier
   (for example `Apache-2.0 AND MIT`). Add the origin to `NOTICE`.
+- A file of `src/shaderc/online/mali/` with upstream text states it in its
+  header as `Upstream:`, `Upstream-Copyright:` and `Upstream-License:`
+  lines (`tools/notice.py` says how), and `NOTICE`'s per-file part is made
+  from them: run `tools/notice.py --write` and commit `NOTICE` with the
+  file. Do not edit that part by hand. `tools/notice_selftest.py` (a gate
+  row every change reaches) fails when a header and `NOTICE` disagree.
 - Each licence used has its text in `LICENSES/`. Add a text when you add a
   new licence.
 - Do not copy from GPL-only drivers (see `docs/source-form.md`). By

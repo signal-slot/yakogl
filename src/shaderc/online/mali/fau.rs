@@ -2,11 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2021-2025 Collabora Ltd.
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_push_ubo.c,
-// valhall/va_lower_constants.c, valhall/va_validate.c and the constant
-// histogram of bifrost_compile.c:4480-4529 (MIT). The upstream part stays
-// under its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See
-// NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_push_ubo.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_lower_constants.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_validate.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c (the constant histogram,
+//    :4480-4529)
+// Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2025-2026 Arm Ltd.
+// Upstream-Copyright: Copyright (C) 2022 Alyssa Rosenzweig (bifrost_compile.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The push constants (FAU) and the immediates: which 32-bit word of the
 //! FAU each sysval, blend constant and promoted constant takes, and what
 //! every constant source becomes (a table entry, a FAU word or a move).

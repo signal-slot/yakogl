@@ -2,9 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2020-2025 Collabora Ltd.
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_ra.c and
-// valhall/va_lower_split_64bit.c (MIT). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_ra.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_lower_split_64bit.c
+// Upstream-Copyright: Copyright (C) 2020-2025 Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2025-2026 Arm Ltd.
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Register allocation: `bi_register_allocate` (bi_ra.c:1218-1326) on a
 //! program of blocks, no spilling.
 //!

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_constant_folding.c and
-// nir.c (nir_function_impl_lower_instructions) (MIT; holder from those
-// files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_constant_folding.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (nir_function_impl_lower_instructions)
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir_opt_copy_propagate.c,
+//    nir_opt_dce.c, nir_opt_cse.c, nir_opt_constant_folding.c, nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_constant_folding`: an ALU operation of constants becomes the
 //! constant it computes, and an IO intrinsic's constant offset moves into
 //! its base and location.

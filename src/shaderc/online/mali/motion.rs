@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2023-2025 Advanced Micro Devices, Inc.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_varyings.c (the
-// backward inter-shader code motion) and nir_use_dominance.c (MIT). The
-// upstream part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_varyings.c (the backward inter-shader code motion)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_use_dominance.c
+// Upstream-Copyright: Copyright (C) 2023 Advanced Micro Devices, Inc. (nir_opt_varyings.c)
+// Upstream-Copyright: Copyright 2014 Intel Corporation (nir_use_dominance.c)
+// Upstream-Copyright: Copyright 2023 Advanced Micro Devices, Inc. (nir_use_dominance.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_varyings`' backward inter-shader code motion
 //! (nir_opt_varyings.c:4497-4807), which the GL linker runs on every
 //! program (`gl_nir_lower_optimize_varyings`, gl_nir_linker.c:1477-1525):

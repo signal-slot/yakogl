@@ -4,11 +4,17 @@
 // SPDX-FileCopyrightText: 2016 Intel Corporation
 // SPDX-FileCopyrightText: 2018 Intel Corporation
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_vars_to_ssa.c,
-// nir_phi_builder.c, nir_deref.c (nir_deref_instr_has_complex_use) and
-// nir_builder.h (nir_vector_extract, nir_vector_insert_imm) (MIT; holders
-// from those files' headers). The upstream part stays under
-// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_vars_to_ssa.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_phi_builder.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_deref.c (nir_deref_instr_has_complex_use)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.h (nir_vector_extract, nir_vector_insert_imm)
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_lower_flrp.c,
+//    nir_lower_vars_to_ssa.c, nir_phi_builder.c, nir_deref.c, nir_opt_move.c,
+//    nir_remove_dead_variables.c, nir.c)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.h)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_vars_to_ssa`: loads and stores of function temporaries
 //! become SSA values.
 //!

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014-2025 Intel Corporation, Valve Corporation, Collabora Ltd.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_move.c,
-// nir_lower_viewport_transform.c and the fusion rules of
-// nir_opt_algebraic.py (MIT). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_move.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_viewport_transform.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_algebraic.py (the fusion rules)
+// Upstream-Copyright: Copyright (C) 2014-2025 Intel Corporation, Valve Corporation, Collabora Ltd.
+// Upstream-Copyright: Copyright (C) 2019 Valve Corporation (nir_opt_move.c)
+// Upstream-Copyright: Copyright (C) 2019 Alyssa Rosenzweig (nir_lower_viewport_transform.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! A vertex shader as Mesa's NIR has it when instruction selection starts
 //! (the program `BIFROST_MESA_DEBUG=shaders` prints first), for the shapes
 //! this back end takes: scalar float arithmetic over attributes, uniforms

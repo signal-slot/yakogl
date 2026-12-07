@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2025-2026 Collabora Ltd.
-// Derived from Mesa 26.2.1 src/gallium/drivers/panfrost/pan_fb_preload.c
-// (MIT). The upstream part stays under its licence (LICENSES/MIT.txt); our
-// changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_fb_preload.c
+// Upstream-Copyright: Copyright (C) 2020-2021 Collabora, Ltd. (pan_fb_preload.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The colour preload program: the fragment shader of a frame's pre-frame
 //! draw, which draws the old image back into the tile buffer before the
 //! frame's own draws (`pan_preload_get_shader`, pan_fb_preload.c:376-575,

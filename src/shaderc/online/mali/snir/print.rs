@@ -3,14 +3,21 @@
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // SPDX-FileCopyrightText: 2019 Intel Corporation
 // SPDX-FileCopyrightText: 2015 Red Hat
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_print.c, nir_gather_types.c,
-// nir.c (nir_intrinsic_instr_src_type, nir_intrinsic_instr_dest_type,
-// nir_tex_instr_src_type, nir_tex_instr_need_sampler,
-// nir_tex_instr_has_explicit_tg4_offsets),
-// nir_lower_io.c (nir_get_io_offset_src_number) and src/compiler/
-// shader_enums.c (the location names) (MIT; holders from those files'
-// headers). The upstream part stays under its licence (LICENSES/MIT.txt);
-// our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_print.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_gather_types.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (nir_intrinsic_instr_src_type,
+//    nir_intrinsic_instr_dest_type, nir_tex_instr_src_type, nir_tex_instr_need_sampler,
+//    nir_tex_instr_has_explicit_tg4_offsets)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_io.c (nir_get_io_offset_src_number)
+// Upstream: Mesa 26.2.1 src/compiler/shader_enums.c (the location names)
+// Upstream-Copyright: Copyright (C) 2014, 2019 Intel Corporation (nir.c, nir_print.c,
+//    nir_control_flow.c, nir_dominance.c, nir_lower_io.c, nir_gather_types.c, nir_search.c,
+//    nir_intrinsics.py)
+// Upstream-Copyright: Copyright (C) 2015, 2018 Red Hat (shader_enums.c, nir_intrinsics.py,
+//    nir_clone.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_print_shader`'s lines for the function body: what Mesa prints under
 //! `BIFROST_MESA_DEBUG=shaders` between `impl main {` and its `}`, byte
 //! for byte (tools/mali/testdata/fbload_fbload.stderr:20-57 is one).

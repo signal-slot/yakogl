@@ -4,13 +4,15 @@
 // SPDX-FileCopyrightText: 2023 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2025 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2026 Collabora, Ltd.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_fragcolor.c,
-// src/gallium/drivers/panfrost/pan_nir_remove_fragcolor_stores.c,
-// src/panfrost/compiler/pan_nir_lower_fs_inputs.c and
-// pan_nir_lower_fs_outputs.c
-// (MIT; holders from those files' headers). The upstream
-// part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_fragcolor.c
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_nir_remove_fragcolor_stores.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_fs_inputs.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_fs_outputs.c
+// Upstream-Copyright: Copyright (C) 2020 Mike Blumenkrantz (nir_lower_fragcolor.c)
+// Upstream-Copyright: Copyright (C) 2023, 2025, 2026 Collabora, Ltd. (the Panfrost files)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The fragment shader's IO lowering on the shader NIR: step S9b of
 //! docs/notes/mali-shader-nir.md (its section 5, rows D1, C1, C9 and C10).
 //!

@@ -2,10 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // SPDX-FileCopyrightText: 2014 Connor Abbott
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_cse.c and
-// nir_instr_set.c (MIT; holders from those files' headers). The upstream
-// part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_cse.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_instr_set.c
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir_opt_copy_propagate.c,
+//    nir_opt_dce.c, nir_opt_cse.c, nir_opt_constant_folding.c, nir.c)
+// Upstream-Copyright: Copyright (C) 2014 Connor Abbott (nir_instr_set.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_cse`: an instruction equal to one met before takes its uses
 //! and goes.
 //!

@@ -2,9 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2020 Google, Inc.
 // SPDX-FileCopyrightText: 2021 Advanced Micro Devices, Inc.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_mediump.c (MIT;
-// holders from the file's header). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_mediump.c (nir_lower_mediump_io)
+// Upstream-Copyright: Copyright (C) 2020 Google, Inc.
+// Upstream-Copyright: Copyright (C) 2021 Advanced Micro Devices, Inc.
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_mediump_io` (nir_lower_mediump.c:36-151): mediump inputs and
 //! outputs become 16-bit, as panfrost calls it on a fragment shader
 //! (bifrost_nir.c:914-916: inputs and outputs, the varying mask

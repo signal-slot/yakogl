@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2015 Red Hat
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_wpos_ytransform.c and
-// src/mesa/state_tracker/st_glsl_to_nir.cpp (st_nir_lower_wpos_ytransform)
-// (MIT; holders from those files' headers). The upstream part stays under
-// its licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_wpos_ytransform.c
+// Upstream: Mesa 26.2.1 src/mesa/state_tracker/st_glsl_to_nir.cpp (st_nir_lower_wpos_ytransform)
+// Upstream-Copyright: Copyright (C) 2015 Red Hat (nir_lower_wpos_ytransform.c)
+// Upstream-Copyright: Copyright (C) 2015 Red Hat (st_glsl_to_nir.cpp)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `st_nir_lower_wpos_ytransform` (st_glsl_to_nir.cpp:391-436), called by
 //! `st_link_glsl_to_nir` (:554) before `nir_lower_system_values`: on a
 //! fragment shader, `nir_lower_wpos_ytransform` (nir_lower_wpos_ytransform.c)

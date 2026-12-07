@@ -9,17 +9,48 @@
 // SPDX-FileCopyrightText: 2019-2026 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2020, 2021, 2025 Google LLC
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
-// Derived from Mesa 26.2.1 src/compiler/nir/ (nir_search.c, nir_opt_vectorize.c,
-// nir_opt_copy_propagate.c, nir_opt_dce.c, nir_opt_cse.c, nir_instr_set.c,
-// nir_lower_alu_width.c, nir_opt_constant_folding.c, nir_opt_move.c,
-// nir_opt_shrink_vectors.c, nir_lower_load_const_to_scalar.c,
-// nir_range_analysis.c, nir_range_analysis.h, nir_search_helpers.h, nir.c,
-// nir_builder.c, nir_algebraic.py's automaton, nir_lower_blend.c),
-// src/panfrost/lib/pan_blend.c, src/gallium/drivers/panfrost/
-// pan_blend_cso.c, src/panfrost/compiler/pan_nir.h and
-// src/panfrost/compiler/bifrost/bifrost_nir.c (MIT; each holder above from
-// those files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_search.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_vectorize.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_copy_propagate.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_dce.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_cse.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_instr_set.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_alu_width.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_constant_folding.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_move.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_shrink_vectors.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_load_const_to_scalar.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_range_analysis.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_range_analysis.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_search_helpers.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.c (nir_def_rewrite_uses_with_alu_src)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_algebraic.py (the automaton)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_blend.c
+// Upstream: Mesa 26.2.1 src/panfrost/lib/pan_blend.c
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_blend_cso.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir.h
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_search.c,
+//    nir_opt_copy_propagate.c, nir_opt_dce.c, nir_opt_cse.c, nir_opt_constant_folding.c, nir.c,
+//    nir_opt_move.c, nir_range_analysis.c, nir_range_analysis.h, nir_algebraic.py,
+//    nir_opt_algebraic.py, bifrost_nir_algebraic.py)
+// Upstream-Copyright: Copyright (C) 2014-2015 Connor Abbott (nir_instr_set.c, nir_opt_vectorize.c)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_lower_alu_width.c,
+//    nir_lower_load_const_to_scalar.c, nir_builder.c)
+// Upstream-Copyright: Copyright (C) 2016 Red Hat (nir_search_helpers.h)
+// Upstream-Copyright: Copyright (C) 2019 Valve Corporation (nir_opt_move.c)
+// Upstream-Copyright: Copyright (C) 2020, 2021, 2025 Google LLC (nir_opt_shrink_vectors.c,
+//    nir_builder.c, nir_lower_blend.c)
+// Upstream-Copyright: Copyright (C) 2018, 2019, 2022 Alyssa Rosenzweig (pan_blend.c,
+//    pan_blend_cso.c, nir_lower_blend.c, bifrost_nir.c, bifrost_compile.c)
+// Upstream-Copyright: Copyright (C) 2019-2026 Collabora, Ltd. (nir_lower_blend.c, pan_blend.c,
+//    pan_blend_cso.c, pan_nir.h, bifrost_nir.c, bifrost_compile.c, bi_lower_swizzle.c,
+//    bi_lower_mkvec_swz.c, bifrost_nir_algebraic.py)
+// Upstream-Copyright: Copyright (C) 2025 Arm Ltd. (bifrost_nir.c, bifrost_compile.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The NIR of a blend shader, through Mesa's passes.
 //!
 //! Mesa builds a blend shader as NIR (`GENX(pan_blend_create_shader)`,

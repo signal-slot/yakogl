@@ -3,15 +3,20 @@
 // SPDX-FileCopyrightText: 2018, 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2019-2026 Collabora, Ltd.
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c
-// (bi_emit_alu, bi_alu_src_index, bi_make_vec_to, bi_emit_ld_tile,
-// bi_emit_intrinsic; Collabora 2020, 2026, Alyssa Rosenzweig 2022, Arm
-// 2025), bi_lower_swizzle.c (Collabora 2020), bi_lower_mkvec_swz.c (Collabora
-// 2026) and
-// src/gallium/drivers/panfrost/pan_blend_cso.c (Alyssa Rosenzweig 2018,
-// Collabora 2019-2025) (MIT).
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c (the selection:
+//    bi_emit_alu, bi_alu_src_index, bi_make_vec_to, bi_emit_ld_tile, bi_emit_intrinsic)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_lower_swizzle.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_lower_mkvec_swz.c
+// Upstream: Mesa 26.2.1 src/gallium/drivers/panfrost/pan_blend_cso.c
+// Upstream-Copyright: Copyright (C) 2018, 2019, 2022 Alyssa Rosenzweig (pan_blend.c,
+//    pan_blend_cso.c, nir_lower_blend.c, bifrost_nir.c, bifrost_compile.c)
+// Upstream-Copyright: Copyright (C) 2019-2026 Collabora, Ltd. (nir_lower_blend.c, pan_blend.c,
+//    pan_blend_cso.c, pan_nir.h, bifrost_nir.c, bifrost_compile.c, bi_lower_swizzle.c,
+//    bi_lower_mkvec_swz.c, bifrost_nir_algebraic.py)
+// Upstream-Copyright: Copyright (C) 2025 Arm Ltd. (bifrost_nir.c, bifrost_compile.c)
+// Upstream-License: MIT
 // The upstream part stays under its licence (LICENSES/MIT.txt); our changes
-// are Apache-2.0. See NOTICE.
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The blend shader: the program the fragment shader's `BRANCHZI` calls
 //! when the draw's blend descriptor is in Shader mode (Mesa's
 //! `panfrost_get_blend`, pan_context.c:163-229): a blend the fixed-function

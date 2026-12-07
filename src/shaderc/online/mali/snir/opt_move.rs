@@ -2,9 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2016 Intel Corporation
 // SPDX-FileCopyrightText: 2019 Valve Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_move.c (MIT; holders
-// from that file's header). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_move.c
+// Upstream-Copyright: Copyright (C) 2014, 2016, 2018 Intel Corporation (nir_lower_flrp.c,
+//    nir_lower_vars_to_ssa.c, nir_phi_builder.c, nir_deref.c, nir_opt_move.c,
+//    nir_remove_dead_variables.c, nir.c)
+// Upstream-Copyright: Copyright (C) 2019 Valve Corporation (nir_opt_move.c, nir_opt_sink.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_move`: within a block, each instruction of the kinds the
 //! options name moves to just before its first user, or to the end of the
 //! block when it has none there.

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2010-2015 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/glsl/ir_expression_operation.py
-// (the C expressions of the float operations), ir_constant_expression.cpp
-// (dot_f) and builtin_functions.cpp (the bodies the evaluation runs).
+// Upstream: Mesa 26.2.1 src/compiler/glsl/ir_expression_operation.py (the C expressions of the
+//    float operations)
+// Upstream: Mesa 26.2.1 src/compiler/glsl/ir_constant_expression.cpp (dot_f)
+// Upstream: Mesa 26.2.1 src/compiler/glsl/builtin_functions.cpp (the bodies of mod, clamp, dot,
+//    length, normalize and reflect)
+// Upstream-Copyright: Copyright (C) 2010-2015 Intel Corporation
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The constants Mesa's GLSL front end evaluates before NIR, on the front
 //! end's module (docs/notes/mali-shader-nir.md, section 4.2 and question
 //! Q1; step S10d).

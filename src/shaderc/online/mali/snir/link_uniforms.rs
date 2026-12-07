@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2018 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/glsl/gl_nir_link_uniforms.c (the
-// uniform references of `add_var_use_shader` and `add_var_use_deref`, and
-// `update_array_sizes`). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/glsl/gl_nir_link_uniforms.c (the references of
+//    add_var_use_shader and add_var_use_deref, update_array_sizes)
+// Upstream-Copyright: Copyright (C) 2018 Intel Corporation
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The uniform arrays' sizes of `gl_nir_link_uniforms`
 //! (gl_nir_link_uniforms.c:1623-1662), which `gl_nir_link_glsl` calls after
 //! the varyings and the removal of the unused uniforms

@@ -5,11 +5,16 @@
 // SPDX-FileCopyrightText: 2020, 2026 Collabora Ltd.
 // SPDX-FileCopyrightText: 2022 Alyssa Rosenzweig
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_load_store_vectorize.c,
-// nir_range_analysis.c (`nir_def_num_lsb_zero`) and
-// src/panfrost/compiler/bifrost/bifrost_nir.c (`mem_vectorize_cb`) (MIT;
-// holders from those files' headers). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_load_store_vectorize.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_range_analysis.c (nir_def_num_lsb_zero)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_nir.c (mem_vectorize_cb)
+// Upstream-Copyright: Copyright (C) 2019 Valve Corporation (nir_opt_load_store_vectorize.c)
+// Upstream-Copyright: Copyright (C) 2018 Intel Corporation (nir_range_analysis.c)
+// Upstream-Copyright: Copyright (C) 2020, 2026 Collabora Ltd., Copyright (C) 2022 Alyssa Rosenzweig
+//    and Copyright (C) 2025 Arm Ltd. (bifrost_nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_load_store_vectorize` with panfrost's options
 //! (bifrost_nir.c:298-310: modes global, shared, UBO and SSBO, the
 //! callback `mem_vectorize_cb`, no robust mode) on the accesses a vertex

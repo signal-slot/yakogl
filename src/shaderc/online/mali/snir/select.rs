@@ -5,12 +5,25 @@
 // SPDX-FileCopyrightText: 2025 Arm Ltd.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
 // SPDX-FileCopyrightText: 2014 Connor Abbott
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c
-// and compiler.h, src/panfrost/compiler/pan_nir.h and pan_nir_lower_tex.c,
-// and src/compiler/nir/nir.c and nir_instr_set.c (MIT;
-// holders from those files' headers). The upstream
-// part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bifrost_compile.c (bi_emit_instr, the vertex
+//    and fragment cases of bi_emit_intrinsic with bi_emit_load_var_buf,
+//    bi_emit_load_var_special_pan and bi_emit_derivative, bi_emit_alu's moves, packs and source
+//    handling, bi_emit_tex_valhall and valhall_tex_dimension)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/compiler.h (bi_src_index, bi_def_index)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir.h (struct pan_va_tex_flags)
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/pan_nir_lower_tex.c (va_tex_handle's packing)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (nir_def_all_uses_ignore_sign_bit)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_instr_set.c (nir_alu_srcs_equal)
+// Upstream-Copyright: Copyright (C) 2020, 2026 Collabora Ltd., Copyright (C) 2022 Alyssa Rosenzweig
+//    and Copyright (C) 2025 Arm Ltd. (bifrost_compile.c)
+// Upstream-Copyright: Copyright (C) 2020 Collabora Ltd. (compiler.h)
+// Upstream-Copyright: Copyright (C) 2025 Collabora Ltd. (pan_nir.h)
+// Upstream-Copyright: Copyright (C) 2026 Collabora Ltd. (pan_nir_lower_tex.c)
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir.c)
+// Upstream-Copyright: Copyright (C) 2014 Connor Abbott (nir_instr_set.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! Instruction selection from the shader NIR: `bi_emit_instr`
 //! (bifrost_compile.c:3626-3659) over a vertex variant's or a fragment
 //! shader's NIR as Mesa has it at selection: its blocks (`emit_block`,

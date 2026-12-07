@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_peephole_select.c and
-// nir_search_helpers.h (is_only_used_by_fadd) (MIT; holder from those
-// files' headers). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_peephole_select.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_search_helpers.h (is_only_used_by_fadd)
+// Upstream-Copyright: Copyright (C) 2014, 2016 Intel Corporation (nir_opt_peephole_select.c,
+//    nir_opt_if.c)
+// Upstream-Copyright: Copyright (C) 2016 Red Hat (nir_search_helpers.h)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_peephole_select`: an `if` whose two sides are one block each
 //! of few, cheap instructions becomes those instructions before it and a
 //! `bcsel` for each phi after it; an `if` alone in the then side of

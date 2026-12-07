@@ -5,6 +5,14 @@
 # (tools/check.sh itself, a new script); the directories with their own
 # check.rows claim theirs first.
 
+# NOTICE's per-file provenance (tools/notice.py) is made from the headers of
+# files anywhere in the tree, so its self-test, which ends with the check of
+# this tree's NOTICE, is in the `licence` scope that every change reaches
+# (as the licence audit row is): a new file with upstream text and no
+# Upstream: lines fails the pull request that adds it.
+paths: notice.py notice_selftest.py
+scope: licence
+
 # check_live_tests.py decides which test targets the whole-suite rows build
 # (cargo_test), check_rows.py which rows the test files declare and what a
 # path reaches, check_reads.py which rows a change reaches by what they read;

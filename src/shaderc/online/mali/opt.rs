@@ -2,12 +2,21 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2018-2022 Alyssa Rosenzweig, Collabora Ltd.
 // SPDX-FileCopyrightText: 2026 Collabora Ltd.
-// Derived from Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_mod_props.c,
-// bi_opt_dce.c, bi_opt_cse.c, bi_lower_swizzle.c, bi_opt_copy_prop.c,
-// bi_opt_constant_fold.c, bi_lower_mkvec_swz.c, compiler.h and
-// valhall/va_optimize.c (MIT). The
-// upstream part stays under its licence (LICENSES/MIT.txt); our changes
-// are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_mod_props.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_dce.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_cse.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_lower_swizzle.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_copy_prop.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_opt_constant_fold.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/bi_lower_mkvec_swz.c
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/compiler.h
+// Upstream: Mesa 26.2.1 src/panfrost/compiler/bifrost/valhall/va_optimize.c
+// Upstream-Copyright: Copyright (C) 2018-2022 Alyssa Rosenzweig, Collabora Ltd., Copyright (C) 2026
+//    Collabora Ltd. (bi_lower_mkvec_swz.c)
+// Upstream-Copyright: Copyright (C) 2014 Valve Corporation (bi_opt_cse.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! The BIR passes Mesa runs between selection and the Valhall lowering
 //! (bifrost_compile.c `bi_compile_variant_nir`), in its order:
 //!

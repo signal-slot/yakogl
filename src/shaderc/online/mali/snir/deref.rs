@@ -2,11 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2009, 2018 Intel Corporation
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_deref.c, nir_deref.h,
-// nir_builder.h (the deref builders) and glsl_types.h (MIT; holders from
-// those files' headers). The upstream part
-// stays under its licence (LICENSES/MIT.txt); our changes are Apache-2.0.
-// See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_deref.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_deref.h
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.h (the deref builders)
+// Upstream: Mesa 26.2.1 src/compiler/glsl_types.h
+// Upstream-Copyright: Copyright (C) 2009, 2014, 2016, 2018 Intel Corporation
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom (nir_builder.h, nir_builder.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! What the variable passes ask of a deref chain (nir_deref.c): its path
 //! from the variable, whether it has an indirect index or an index known
 //! out of bounds, how two chains compare (`nir_compare_derefs`), and the

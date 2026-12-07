@@ -3,12 +3,19 @@
 // SPDX-FileCopyrightText: 2014, 2018 Intel Corporation
 // SPDX-FileCopyrightText: 2014-2015 Broadcom
 // SPDX-FileCopyrightText: 2021 Google
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_system_values.c,
-// nir.c (nir_intrinsic_from_system_value, nir_function_impl_lower_instructions),
-// nir_builder.c (nir_build_frag_coord, nir_load_system_value) and nir_deref.c
-// (nir_remove_dead_derefs) (MIT; holders from those files' headers). The
-// upstream part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_system_values.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (nir_intrinsic_from_system_value,
+//    nir_function_impl_lower_instructions)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_builder.c (nir_build_frag_coord,
+//    nir_load_system_value)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_deref.c (nir_remove_dead_derefs)
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir_lower_system_values.c, nir.c)
+// Upstream-Copyright: Copyright (C) 2014-2015 Broadcom and Copyright (C) 2021 Google
+//    (nir_builder.c)
+// Upstream-Copyright: Copyright (C) 2018 Intel Corporation (nir_deref.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_system_values`: a `load_deref` of a system value variable
 //! (`gl_VertexID`, `gl_InstanceID`, `gl_FragCoord`, `gl_FrontFacing`, ...)
 //! becomes the intrinsic that loads it (`load_vertex_id`, ...), and the

@@ -2,10 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2023 Valve Corporation
 // SPDX-FileCopyrightText: 2016 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_loop.c and
-// nir_loop_analyze.h (MIT; holders from those files' headers). The
-// upstream part stays under its licence (LICENSES/MIT.txt); our changes are
-// Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_loop.c
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_loop_analyze.h (contains_other_jump,
+//    nir_is_trivial_loop_if)
+// Upstream-Copyright: Copyright 2023 Valve Corporation (nir_opt_loop.c)
+// Upstream-Copyright: Copyright (C) 2016 Intel Corporation (nir_loop_analyze.h)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_loop`: fewer `break`s and `continue`s in loops. Two equal
 //! jumps that end both sides of an `if` become one after it
 //! (`opt_loop_merge_break_continue`); the code of the side of an `if`

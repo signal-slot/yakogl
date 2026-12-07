@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0 AND MIT
 // SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 // SPDX-FileCopyrightText: 2014 Connor Abbott
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_opt_dead_cf.c (MIT; holder
-// from that file's header). The upstream part stays under its licence
-// (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_opt_dead_cf.c
+// Upstream-Copyright: Copyright (C) 2014 Connor Abbott (nir_opt_dead_cf.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_opt_dead_cf`: an `if` of a constant (or undefined) condition
 //! becomes the side it takes, and an `if` or loop that has no effect and
 //! whose values nothing after it reads goes.

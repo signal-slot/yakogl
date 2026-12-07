@@ -3,12 +3,18 @@
 // SPDX-FileCopyrightText: 2015 Broadcom
 // SPDX-FileCopyrightText: 2023 Valve Corporation
 // SPDX-FileCopyrightText: 2014 Intel Corporation
-// Derived from Mesa 26.2.1 src/compiler/nir/nir_lower_tex.c and nir.c
-// (nir_tex_instr_is_query, nir_tex_instr_need_sampler,
-// nir_tex_instr_has_implicit_derivative, nir_shader_supports_implicit_lod,
-// nir_tex_instr_has_explicit_tg4_offsets)
-// (MIT; holders from those files' headers). The upstream part stays under its
-// licence (LICENSES/MIT.txt); our changes are Apache-2.0. See NOTICE.
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir_lower_tex.c (nir_lower_tex with the options of
+//    st_finalize_nir and pan_preprocess_nir: project_src, the zero LOD, lower_zero_lod,
+//    nir_lower_txs_lod)
+// Upstream: Mesa 26.2.1 src/compiler/nir/nir.c (the texture instruction's predicates:
+//    nir_tex_instr_is_query, nir_tex_instr_need_sampler, nir_tex_instr_has_implicit_derivative,
+//    nir_shader_supports_implicit_lod, nir_tex_instr_has_explicit_tg4_offsets)
+// Upstream-Copyright: Copyright (C) 2015 Broadcom, Copyright (C) 2023 Valve Corporation
+//    (nir_lower_tex.c)
+// Upstream-Copyright: Copyright (C) 2014 Intel Corporation (nir.c)
+// Upstream-License: MIT
+// The upstream part stays under its licence (LICENSES/MIT.txt); our changes
+// are Apache-2.0. NOTICE lists this file from the Upstream lines above.
 //! `nir_lower_tex` with the options its two callers on an ES program for
 //! panfrost give it:
 //!
