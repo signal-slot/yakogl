@@ -13,3 +13,50 @@ scope: gltest
 row: gen     gl_test_shaders{,_es100}.h == gen_gl_test_shaders.py on tools/shaders
 run: python3 driver/tools/pvrlab/gen_gl_test_shaders.py --check
 scope: gltest precompile
+
+# The GL suite every board runs, compiled on the host for the PowerVR arm
+# (GL_TEST_HOST) and the GC7000 arm (GL_TEST_USER); the V3D arm is
+# Zephyr-only. gl_internal.h's assertion that the Khronos tokens keep their
+# values is checked here, where a header that shadowed GL_MAX_VERTEX_ATTRIBS
+# once went unseen (the query asked for pname 16 on every board).
+# The PowerVR (host) and GC7000 arms twice each: without the test knobs,
+# as a product library has none, and with them (YAKOGL_TEST_KNOBS, the
+# AM62P and i.MX8MP gl_test images' arm).
+row: cc      gl_test.c -DGL_TEST_HOST=1
+run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
+  -DGL_TEST_HOST=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
+scope: gltest local
+
+row: cc      gl_test.c -DGL_TEST_HOST=1 -DYAKOGL_TEST_KNOBS=1
+run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
+  -DGL_TEST_HOST=1 -DYAKOGL_TEST_KNOBS=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
+scope: gltest local
+
+row: cc      gl_test.c -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1
+run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
+  -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
+scope: gltest local
+
+row: cc      gl_test.c -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -DYAKOGL_TEST_KNOBS=1
+run: cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror
+  -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -DYAKOGL_TEST_KNOBS=1 -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
+scope: gltest local
+
+# Case 44's GC7000 layout probe, RUN (tests/gltest_hdr_probe.c includes
+# gl_test.c as the GC7000 arm): the slot codes the i.MX8MP's CASE record
+# carries, worked on the layouts the board's one datum allows.
+row: run     gl_test case 44 probe decode
+run: tools/host_c_check.sh --drop ' ok$' build/gltest_hdr_probe
+  cc -std=gnu11 -Wall -Wextra -Werror -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal
+  -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante tests/gltest_hdr_probe.c
+  -no-pie -Wl,--unresolved-symbols=ignore-all
+scope: gltest local
+
+# backend.h's yakogl_heap_base() on a table without heap_base, RUN
+# (tests/backend_h_heap_base.c): 0, as backend::heap_base reads it. The
+# inline called the pointer unchecked and gl_test jumped to address 0 on
+# the Mali (five cases on the NanoPC-T6); only C reaches the inline.
+row: run     backend.h yakogl_heap_base without a heap_base (0, as the Rust side)
+run: tools/host_c_check.sh --drop ' ok$' build/backend_h_heap_base
+  cc -std=gnu11 -Wall -Wextra -Werror -Iinclude -Isrc -Isrc/osal tests/backend_h_heap_base.c
+scope: gltest local

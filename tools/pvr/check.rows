@@ -7,3 +7,41 @@ scope: pvr
 # the vendored DDK's rgx_bvnc_defs_km.h for the rgxlayer pins; generated.
 row: gen     driver/compat/pvr_rgx_core.h == gen_rgx_core.py
 run: python3 tools/pvr/gen_rgx_core.py --check
+
+# The PowerVR host C checks (tools/host_c_check.sh). The PowerVR VDM state
+# emitters and the PPP state block (driver/src/pvr_vdm_ppp_gen.c): every
+# field (sizes, enums, indices, clip tiles, address alignment) at its bound
+# is accepted and one past it refused, by name, with nothing written; the
+# vertex PDS program's temps give VDM_STATE5.vs_pds_temp_size 1. No Mesa
+# needed. driver/compat/pvr_mesa.h: Mesa's PDS generators and csbgen
+# packers, which the generators call (driver/compat/pvr_mesa.cmake lists
+# the same include paths).
+row: run     pvr vdm_field_check (VDM/PPP fields refuse, never mask)
+run: tools/host_c_check.sh build/pvr-check/vdm_field_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Idriver/src -Idriver/compat -Idriver/src/pvr/generated -Ithird_party/mesa-26.2.1/include
+  -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/src/imagination
+  -Ithird_party/mesa-26.2.1/src/imagination/include -Ithird_party/mesa-26.2.1/src/imagination/common
+  -Ithird_party/mesa-26.2.1/src/imagination/vulkan -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds
+  -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds/pvr_pds_programs
+  tools/pvr/vdm_field_check.c driver/src/pvr_vdm_ppp_gen.c
+  driver/src/pvr_pds_render_gen.c driver/compat/pvr_mesa_pds.c
+
+# The render register words the C side packs with Mesa's csbgen
+# (driver/src/pvr_render_regs.c) against the literals the driver carried
+# before (render_regs_check.c).
+row: run     pvr render_regs_check (csbgen register words = the former literals)
+run: tools/host_c_check.sh build/pvr-check/render_regs_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Idriver/src -Idriver/compat -Idriver/src/pvr/generated -Ithird_party/mesa-26.2.1/include
+  -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/src/imagination
+  -Ithird_party/mesa-26.2.1/src/imagination/include -Ithird_party/mesa-26.2.1/src/imagination/common
+  -Ithird_party/mesa-26.2.1/src/imagination/vulkan -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds
+  -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds/pvr_pds_programs
+  tools/pvr/render_regs_check.c driver/src/pvr_render_regs.c driver/compat/pvr_mesa_pds.c
+
+# The AM62P RTI arming arithmetic (driver/zephyr/lib/board/am62p/rti_arm.h):
+# the preload for 60 s at each clock rate the board reported, and the
+# refusal of the MHz parents.
+row: run     am62p rti_arm_check (60 s preload per reported RTI clock rate)
+run: tools/host_c_check.sh build/pvr-check/rti_arm_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror tools/pvr/rti_arm_check.c
+scope: pvr tools

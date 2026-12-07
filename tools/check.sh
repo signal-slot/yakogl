@@ -659,15 +659,17 @@ reads_plan() {
 }
 # 0 when the row with this label and command runs for a change of this
 # script: its definition changed, or its program reads tools/check.sh (a
-# file its command names that names check.sh on a line that is not a
-# comment).
+# script its command names, a .sh or .py file or an executable one, that
+# names check.sh on a line that is not a comment). A C source the command
+# compiles names check.sh in its comments only, and reads nothing.
 script_row_wanted() {
   local label=$1 w
   shift
   [ -n "$SCRIPT_ROWS" ] || return 1
   grep -qxF -- "$label" "$SCRIPT_ROWS" && return 0
   for w in "$@"; do
-    case "$w" in */* | *.sh | *.py) [ -f "$w" ] && grep -qE '^[[:space:]]*[^#[:space:]].*(^|[^A-Za-z0-9_.-])check\.sh' -- "$w" && return 0 ;; esac
+    case "$w" in *.sh | *.py) ;; */*) [ -x "$w" ] || continue ;; *) continue ;; esac
+    [ -f "$w" ] && grep -qE '^[[:space:]]*[^#[:space:]].*(^|[^A-Za-z0-9_.-])check\.sh' -- "$w" && return 0
   done
   return 1
 }
@@ -3252,13 +3254,12 @@ mali_isa_regenerate() {
 scope mali
 step "gen     src/shaderc/online/mali/isa/v10.rs == tools/mali/gen_isa_rs.py on third_party" mali_isa_regenerate
 
-# The FFI pins of src/v3d/ffi.rs, asserted against the real headers, and the
-# job builder the image links, both with the host C compiler: a header that
-# moved, or a warning in the builder, fails here rather than in an image.
-# Their byte-for-byte checks against Mesa (tools/v3d/cl_golden.c,
-# job_check.c) and the textures' (tex_check) run below against the Mesa
+# The V3D job builder's and textures' byte-for-byte checks against Mesa
+# (tools/v3d/cl_golden.c, job_check.c, tex_check) run below against the Mesa
 # sources vendored in third_party/mesa-26.2.1 (built by tools/v3d/mesa_ref.sh);
 # MESA_V3D_TREE optionally names a built Mesa tree to compare against instead.
+# The host C checks that need no Mesa build are rows of the check.rows files
+# beside them (tools/host_c_check.sh).
 #
 # driver/src/v3d includes Mesa's generated packers and Mesa's texture tiling
 # (driver/src/v3d/generated/, what Mesa's generators make), which include the
@@ -3331,149 +3332,6 @@ if command -v cc >/dev/null 2>&1; then
   scope drivers
   step "sha256  driver/ Zephyr files for rpi_zero_2w are upstream's plus the recorded patches" \
     carried_zephyr_files_upstream
-  scope v3d
-  step "cc      v3d FFI layout pins" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
-    "${v3d_inc[@]}" src/v3d/ffi_layout_check.c
-  step "cc      v3d job builder" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
-    "${v3d_inc[@]}" driver/src/v3d/v3d_job.c
-  step "cc      v3d textures" cc -std=c11 -fsyntax-only -Wall -Wextra -Werror \
-    "${v3d_inc[@]}" driver/src/v3d/v3d_tex.c
-  # The CPU reference the LINEAR board test compares with (dEQP's filters,
-  # tools/v3d/tex_filter_ref.h): hand-computed pixels and the test's controls.
-  # No Mesa needed. The row requires its "run (planned N), 0 failed" line.
-  v3d_filter_ref_check() {
-    local out
-    mkdir -p build/v3d-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror -Itools/v3d tools/v3d/tex_filter_ref_check.c \
-      -o build/v3d-check/tex_filter_ref_check || return 1
-    out=$(build/v3d-check/tex_filter_ref_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^tex_filter_ref_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "tex_filter_ref_check exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     v3d tex_filter_ref_check (dEQP's filters, the LINEAR plan)" v3d_filter_ref_check
-  # The board harness that times v3d_tex_store_level (tools/v3d/tex_tiling_bench.h):
-  # every size runs and every tiled texel is checked; its refusals; its check
-  # can fail. The host's timings are printed but judge nothing.
-  v3d_tiling_bench_check() {
-    local out
-    mkdir -p build/v3d-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror "${v3d_inc[@]}" -Itools/v3d \
-      tools/v3d/tex_tiling_bench_check.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c \
-      -lm -o build/v3d-check/tex_tiling_bench_check || return 1
-    out=$(build/v3d-check/tex_tiling_bench_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^tex_tiling_bench_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "tex_tiling_bench_check exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     v3d tex_tiling_bench_check (the tiling-time harness)" v3d_tiling_bench_check
-  # The TFU probe of gl_test case 140 (tools/v3d/tfu_case.h): its sizes
-  # reach every tiling, every packed field against its source, one job as
-  # Mesa's literals, the refusals, and a compare that can fail.
-  v3d_tfu_case_check() {
-    local out
-    mkdir -p build/v3d-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror "${v3d_inc[@]}" -Itools/v3d \
-      tools/v3d/tfu_case_check.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c \
-      -lm -o build/v3d-check/tfu_case_check || return 1
-    out=$(build/v3d-check/tfu_case_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^tfu_case_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "tfu_case_check exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     v3d tfu_case_check (the TFU probe, case 140)" v3d_tfu_case_check
-  # The PowerVR VDM state emitters and the PPP state block
-  # (driver/src/pvr_vdm_ppp_gen.c): every field (sizes, enums, indices, clip
-  # tiles, address alignment) at its bound is accepted and one past it
-  # refused, by name, with nothing written; the vertex PDS
-  # program's temps give VDM_STATE5.vs_pds_temp_size 1
-  # (tools/pvr/vdm_field_check.c). No Mesa needed.
-  # driver/compat/pvr_mesa.h: Mesa's PDS generators and csbgen packers, which
-  # the generators call (driver/compat/pvr_mesa.cmake lists the same).
-  pvr_mesa_inc=(-Idriver/compat -Idriver/src/pvr/generated -Ithird_party/mesa-26.2.1/include
-    -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/src/imagination
-    -Ithird_party/mesa-26.2.1/src/imagination/include -Ithird_party/mesa-26.2.1/src/imagination/common
-    -Ithird_party/mesa-26.2.1/src/imagination/vulkan -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds
-    -Ithird_party/mesa-26.2.1/src/imagination/vulkan/pds/pvr_pds_programs)
-  pvr_vdm_field_check() {
-    local out
-    mkdir -p build/pvr-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror -Idriver/src "${pvr_mesa_inc[@]}" \
-      tools/pvr/vdm_field_check.c driver/src/pvr_vdm_ppp_gen.c \
-      driver/src/pvr_pds_render_gen.c driver/compat/pvr_mesa_pds.c \
-      -o build/pvr-check/vdm_field_check || return 1
-    out=$(build/pvr-check/vdm_field_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^vdm_field_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "vdm_field_check exited 0 without its result line"
-      return 1
-    }
-  }
-  scope pvr
-  step "run     pvr vdm_field_check (VDM/PPP fields refuse, never mask)" pvr_vdm_field_check
-  # The render register words the C side packs with Mesa's csbgen
-  # (driver/src/pvr_render_regs.c) against the literals the driver carried
-  # before (tools/pvr/render_regs_check.c). The row requires its line.
-  pvr_render_regs_check() {
-    local out
-    mkdir -p build/pvr-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror -Idriver/src "${pvr_mesa_inc[@]}" \
-      tools/pvr/render_regs_check.c driver/src/pvr_render_regs.c driver/compat/pvr_mesa_pds.c \
-      -o build/pvr-check/render_regs_check || return 1
-    out=$(build/pvr-check/render_regs_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^render_regs_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "render_regs_check exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     pvr render_regs_check (csbgen register words = the former literals)" pvr_render_regs_check
-  # Every firmware-interface number the PowerVR driver uses (sizes, offsets,
-  # command numbers, flags, registers, MMU bits, heaps, the MH tags, the boot
-  # alignment-check table), pinned to the board's value and proved against
-  # the vendored TI/Img DDK 25.2 headers with the AM62P build configuration
-  # (driver/tools/offsetof/ddk_abi_pins.h, one _Static_assert each, through
-  # the driver's own include, driver/compat/pvr_ddk.h). The board's build
-  # asserts the same list (driver/compat/pvr_ddk_check.c). No DDK checkout
-  # needed: third_party/ holds it.
-  pvr_ddk_abi_check() {
-    local out
-    mkdir -p build/pvr-check || return 1
-    # shellcheck disable=SC2046  # the flags are one word each
-    cc -std=gnu11 -Wall -Wextra -Werror $(driver/tools/offsetof/ddk-cflags.sh) \
-      driver/tools/offsetof/ddk_abi_check.c -o build/pvr-check/ddk_abi_check || return 1
-    out=$(build/pvr-check/ddk_abi_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^ddk_abi_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "ddk_abi_check exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     pvr ddk_abi_check (FWIF numbers = the vendored DDK 25.2 headers)" pvr_ddk_abi_check
-  # driver/src/v3d/v3d_hw.c against the register model (tools/v3d/hw_mock_test.c):
-  # the power, MMU, job, overflow, reset and TFU sequences in their Linux order.
-  # It was never a gate row before the TFU was added to it.
-  v3d_hw_mock_test() {
-    local out
-    mkdir -p build/v3d-check || return 1
-    cc -std=c11 -Wall -Wextra -Werror -Itools/v3d/hostshim -Idriver/src/v3d \
-      tools/v3d/hw_mock_test.c driver/src/v3d/v3d_hw.c \
-      -o build/v3d-check/hw_mock_test || return 1
-    out=$(build/v3d-check/hw_mock_test) || { printf '%s\n' "$out" | grep -v '^  ' | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^hw_mock_test: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "hw_mock_test exited 0 without its result line"
-      return 1
-    }
-  }
-  scope v3d
-  step "run     v3d hw_mock_test (v3d_hw.c against the register model)" v3d_hw_mock_test
   # The TI/Img DDK's RGXStart / RGXStop and firmware image loader
   # (rgxstartstop.c, rgxfwimageutils.c, compiled through driver/compat exactly
   # as the board's build does) on our rgxlayer (driver/rust, feature pvr, built
@@ -3574,139 +3432,6 @@ if command -v cc >/dev/null 2>&1; then
   }
   uses w:rgx-target
   step "run     pvr km_check (the Rust kernel side = the C it replaced; layouts = the DDK headers)" pvr_km_check
-  # Tile at upload: the copy made from the caller's rows (v3d_tex_store_box at
-  # the unpack stride) and the copy made at a draw from the GL core's storage
-  # (v3d_tex_store_level at tex_pitch) must be the same bytes, for every
-  # unpack state (tools/v3d/tex_upload_check.c). No Mesa needed. The row
-  # requires its "run (planned N), 0 failed" line.
-  v3d_upload_check() {
-    local out
-    mkdir -p build/v3d-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror "${v3d_inc[@]}" \
-      tools/v3d/tex_upload_check.c driver/src/v3d/v3d_tex.c driver/src/v3d/v3d_tiling_mesa.c \
-      -lm -o build/v3d-check/tex_upload_check || return 1
-    out=$(build/v3d-check/tex_upload_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^tex_upload_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "tex_upload_check exited 0 without its result line"
-      return 1
-    }
-  }
-  scope v3d
-  step "run     v3d tex_upload_check (eager copy = lazy copy)" v3d_upload_check
-  # The V3D OSAL's rule for giving freed GPU memory back
-  # (src/osal/v3d_frees.h, which zephyr_v3d.c uses and no host build
-  # reaches): tools/v3d/osal_frees_check.c. The row requires its line.
-  v3d_frees_check() {
-    local out
-    mkdir -p build/v3d-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/v3d/osal_frees_check.c \
-      -o build/v3d-check/osal_frees_check || return 1
-    out=$(build/v3d-check/osal_frees_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^osal_frees_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "osal_frees_check exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     v3d osal_frees_check (frees back at once with no job open)" v3d_frees_check
-  # The V3D OSAL's carve-out allocator (src/osal/v3d_granules.h, which
-  # zephyr_v3d.c uses and no host build reaches): tools/v3d/osal_granules_check.c
-  # (first fit and last fit against one-granule-at-a-time models, and the
-  # STRESS1D replay, tools/v3d/stress1d_replay.h). The row requires its line.
-  v3d_granules_check() {
-    local out
-    mkdir -p build/v3d-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/v3d/osal_granules_check.c \
-      -o build/v3d-check/osal_granules_check || return 1
-    out=$(build/v3d-check/osal_granules_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^osal_granules_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "osal_granules_check exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     v3d osal_granules_check (the carve-out's first fit, small blocks from the top, the STRESS1D replay)" v3d_granules_check
-  # The pending-free queue every deferring OSAL shares (src/osal/pending_frees.h:
-  # zephyr.c and zephyr_gc.c / zephyr_v3d.c through
-  # gc_frees.h / v3d_frees.h): tools/osal/pending_frees_check.c. A full queue
-  # waits for its oldest fence, a failed wait refuses and counts, never a
-  # silent leak (a code review finding). The row requires its line.
-  osal_pending_frees_check() {
-    local out
-    mkdir -p build/osal-check || return 1
-    cc -std=gnu11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/osal/pending_frees_check.c \
-      -o build/osal-check/pending_frees_check || return 1
-    out=$(build/osal-check/pending_frees_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^pending_frees_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "pending_frees_check exited 0 without its result line"
-      return 1
-    }
-  }
-  scope osal
-  step "run     osal pending_frees_check (a full queue waits, never leaks silently)" osal_pending_frees_check
-  # The GC7000 Zephyr OSAL's rule for the same (src/osal/gc_frees.h, which
-  # zephyr_gc.c uses and no host build reaches): tools/gc/osal_frees_check.c.
-  gc_frees_check() {
-    local out
-    mkdir -p build/gc-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/gc/osal_frees_check.c \
-      -o build/gc-check/osal_frees_check || return 1
-    out=$(build/gc-check/osal_frees_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^osal_frees_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "gc osal_frees_check exited 0 without its result line"
-      return 1
-    }
-  }
-  scope vivante
-  step "run     gc7000 osal_frees_check (frees back at once with no frame open)" gc_frees_check
-  # GPU-neutral OSAL checks (tools/osal/): each program is built from its own
-  # .c plus the cc arguments given, and the row requires its
-  # "<name>: N checks run (planned N), 0 failed" line.
-  # osal_host_check <name> [extra cc arguments]
-  osal_host_check() {
-    local name=$1 out
-    shift
-    mkdir -p build/osal-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror -Iinclude -Isrc/osal "$@" "tools/osal/$name.c" \
-      -o "build/osal-check/$name" || return 1
-    out=$("build/osal-check/$name") || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE "^$name: ([0-9]+) checks run \\(planned \\1\\), 0 failed\$" || {
-      echo "$name exited 0 without its result line"
-      return 1
-    }
-  }
-  # The one gpu_write / gpu_read argument check all seven OSALs make
-  # (src/osal/osal_bounds.h): off + n wrapping, the edges, NULL buffers.
-  scope osal
-  # And the carve-out range test that lets zephyr_gc.c skip data-cache
-  # maintenance on the non-cacheable GPU memory (src/osal/gc_cache_range.h).
-  osal_range_checks() {
-    osal_host_check osal_bounds_check && osal_host_check gc_cache_range_check
-  }
-  step "run     osal_bounds_check + gc_cache_range_check (wrapped ranges refused; cache skipped only inside the carve-out)" \
-    osal_range_checks
-  # The line buffer of the Zephyr OSALs' log() (src/osal/osal_log.h): a line
-  # of OSAL_LOG_LINE_MAX - 1 bytes, glog!'s longest, comes out whole.
-  step "run     osal_log_check (a 255-byte log line survives the Zephyr OSAL buffer)" \
-    osal_host_check osal_log_check
-  # The bare-metal OSAL fails closed (src/osal/baremetal.c, linked unchanged;
-  # no board build compiles it on this host): init refuses a missing or
-  # incomplete board registration and touches no address.
-  step "run     baremetal_config_check (init refuses without a complete board)" \
-    osal_host_check baremetal_config_check -DYAKOGL_OSAL_BAREMETAL src/osal/baremetal.c
-  # The Linux host OSAL's fake device-VA allocator (src/osal/linux_heap.h,
-  # which src/osal/linux.c uses and no cargo test reaches -- the Rust host
-  # tests run against src/testutil.rs's mock OSAL; linux.c itself is linked
-  # by tools/hostharness and a `cmake -DYAKOGL_OSAL=linux` build, neither run
-  # by this gate): tools/osal/linux_heap_check.c (a finite range, exhaustion,
-  # reuse, coalescing incl. into the bump, and a random sequence against a
-  # brute-force first-fit model), from a code review finding.
-  step "run     linux osal linux_heap_check (finite range, reuse, no overlap)" \
-    osal_host_check linux_heap_check
   # The textures are RUN against Mesa 26.2.1, not only compiled: layout,
   # tiling, glTexSubImage2D boxes, the format table, every GL ES 2.0 sampler
   # and the P0/P1 words (tools/v3d/tex_check.c; tools/v3d/tex_check.sh builds
@@ -4019,55 +3744,6 @@ if command -v cc >/dev/null 2>&1; then
   else
     gap "mali snir fold vectors == nir_fold_vectors.sh: no MESA_PAN_TREE (tools/mali/build_pan_shc.sh makes one)"
   fi
-  # The GL suite every board runs, compiled on the host for the PowerVR arm
-  # (GL_TEST_HOST) and the GC7000 arm (GL_TEST_USER); the V3D arm is
-  # Zephyr-only. gl_internal.h's assertion that the Khronos tokens keep their
-  # values is checked here, where a header that shadowed GL_MAX_VERTEX_ATTRIBS
-  # once went unseen (the query asked for pname 16 on every board).
-  # The PowerVR (host) and GC7000 arms twice each: without the test knobs,
-  # as a product library has none, and with them (YAKOGL_TEST_KNOBS, the
-  # AM62P and i.MX8MP gl_test images' arm).
-  scope gltest local
-  for arm in "-DGL_TEST_HOST=1" "-DGL_TEST_HOST=1 -DYAKOGL_TEST_KNOBS=1" "-DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1" \
-    "-DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -DYAKOGL_TEST_KNOBS=1"; do
-    step "cc      gl_test.c $arm" cc -std=gnu11 -fsyntax-only -Wall -Wextra -Werror \
-      $arm -Iinclude -Isrc -Isrc/osal -Idriver/tools/pvrlab -Idriver/src \
-      -Idriver/src/vivante driver/tools/pvrlab/gl_test.c
-  done
-  # Case 44's GC7000 layout probe, RUN (tests/gltest_hdr_probe.c includes
-  # gl_test.c as the GC7000 arm): the slot codes the i.MX8MP's CASE record
-  # carries, worked on the layouts the board's one datum allows.
-  gltest_hdr_probe() {
-    local out
-    mkdir -p build || return 1
-    cc -std=gnu11 -Wall -Wextra -Werror -DGL_TEST_USER=1 -DYAKOGL_GPU_VIVANTE=1 -Iinclude -Isrc -Isrc/osal \
-      -Idriver/tools/pvrlab -Idriver/src -Idriver/src/vivante tests/gltest_hdr_probe.c -o build/gltest_hdr_probe \
-      -no-pie -Wl,--unresolved-symbols=ignore-all || return 1
-    out=$(build/gltest_hdr_probe) || { printf '%s\n' "$out" | grep -v ' ok$' | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^gltest_hdr_probe: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "gltest_hdr_probe exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     gl_test case 44 probe decode" gltest_hdr_probe
-  # backend.h's yakogl_heap_base() on a table without heap_base, RUN
-  # (tests/backend_h_heap_base.c): 0, as backend::heap_base reads it. The
-  # inline called the pointer unchecked and gl_test jumped to address 0 on
-  # the Mali (five cases on the NanoPC-T6); only C reaches the inline.
-  backend_h_heap_base() {
-    local out
-    mkdir -p build || return 1
-    cc -std=gnu11 -Wall -Wextra -Werror -Iinclude -Isrc -Isrc/osal tests/backend_h_heap_base.c \
-      -o build/backend_h_heap_base || return 1
-    out=$(build/backend_h_heap_base) || { printf '%s\n' "$out" | grep -v ' ok$' | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^backend_h_heap_base: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "backend_h_heap_base exited 0 without its result line"
-      return 1
-    }
-  }
-  step "run     backend.h yakogl_heap_base without a heap_base (0, as the Rust side)" backend_h_heap_base
   # The PowerVR render pool's free lists (driver/rust/src/gpu/pvr/pool.rs, the
   # Rust port of the former driver/src/pvr_render_pool.h, which pvr_render.c
   # calls in the Zephyr build): its host tests, the
@@ -4099,25 +3775,8 @@ if command -v cc >/dev/null 2>&1; then
   }
   scope pvr drivers
   step "test    pvr render pool (Rust; the C pool's golden trace replayed, 38 tests)" pvr_pool_tests
-  # The AM62P RTI arming arithmetic (driver/zephyr/lib/board/am62p/rti_arm.h):
-  # the preload for 60 s at each clock rate the board reported, and the
-  # refusal of the MHz parents. The row requires its line.
-  pvr_rti_arm_check() {
-    local out
-    mkdir -p build/pvr-check || return 1
-    cc -std=c11 -O1 -Wall -Wextra -Werror tools/pvr/rti_arm_check.c \
-      -o build/pvr-check/rti_arm_check || return 1
-    out=$(build/pvr-check/rti_arm_check) || { printf '%s\n' "$out" | tail -20; return 1; }
-    printf '%s\n' "$out" |
-      grep -qE '^rti_arm_check: ([0-9]+) checks run \(planned \1\), 0 failed$' || {
-      echo "rti_arm_check exited 0 without its result line"
-      return 1
-    }
-  }
-  scope pvr tools
-  step "run     am62p rti_arm_check (60 s preload per reported RTI clock rate)" pvr_rti_arm_check
 else
-  queue_line "$(red "check.sh: no C compiler: the v3d FFI pins were NOT checked; this is a gap, not a pass")"
+  queue_line "$(red "check.sh: no C compiler: the generated-file, Mesa and pool rows above were NOT run; this is a gap, not a pass")"
   rc=1
 fi
 

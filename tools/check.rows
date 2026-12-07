@@ -21,6 +21,11 @@ scope: pvr
 paths: *selftest.sh
 scope: tools
 
+# the host C checks' runner (build, run, require the result line): its users
+# are rows of the V3D, PowerVR, OSAL, GC7000, gl_test and tools scopes
+paths: host_c_check.sh
+scope: v3d pvr osal vivante gltest tools
+
 # the check helper the self-tests source (issue #25329): its users are the
 # self-tests of the tools rows and of tools/mali
 paths: selftest_checks.sh

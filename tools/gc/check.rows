@@ -2,3 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
 #
 scope: vivante
+
+# The GC7000 Zephyr OSAL's rule for giving freed GPU memory back
+# (src/osal/gc_frees.h, which zephyr_gc.c uses and no host build reaches),
+# a host C check (tools/host_c_check.sh).
+row: run     gc7000 osal_frees_check (frees back at once with no frame open)
+run: tools/host_c_check.sh build/gc-check/osal_frees_check
+  cc -std=c11 -O1 -Wall -Wextra -Werror -Isrc/osal tools/gc/osal_frees_check.c

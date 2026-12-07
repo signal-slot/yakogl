@@ -3,3 +3,19 @@
 #
 # The V3D job and packet code, shared by 4.2 and 7.1.
 scope: v3d v3d71
+
+# The job builder and the textures the image links, with the host C
+# compiler: a warning in them fails here rather than in an image. Their
+# byte-for-byte checks against Mesa are rows of tools/check.sh (v3d
+# tex_check, cl_golden, job_check). Their scope is v3d.
+row: cc      v3d job builder
+run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
+  -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
+  driver/src/v3d/v3d_job.c
+scope: v3d
+
+row: cc      v3d textures
+run: cc -std=c11 -fsyntax-only -Wall -Wextra -Werror -Idriver/src/v3d -Idriver/src/v3d/generated -Ithird_party/mesa-26.2.1/src/broadcom
+  -Ithird_party/mesa-26.2.1/src -Ithird_party/mesa-26.2.1/include
+  driver/src/v3d/v3d_tex.c
+scope: v3d
