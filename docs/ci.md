@@ -447,15 +447,22 @@ took half the time of 1 (section 1); more was not measured.
 
 **Compiler slots.** Every compiler cargo starts (rustc, clippy-driver)
 goes through `tools/check_rustc_slot.py` (check.sh sets it as
-`RUSTC_WRAPPER`), which waits until the host's memory has room for it: one
-slot per 3072 MB of `MemAvailable` (`YAKOGL_CHECK_MEM_PER_COMPILER_MB`),
-never more than the cores. A compiler of a test crate or a build script
-takes a sixth of a slot, any other a whole slot. The slots are flock(2)
-locks, so a killed compiler frees its slot. Without the bound each cargo
-starts one compiler per core: on 2026-10-13 runner C (16 threads, 16 GB, no
-swap) ran about ten clippy-drivers of 1 to 1.6 GB under four rows, ran out
-of memory and hung for two hours. One clippy-driver on the yakogl crate
-peaks at 2.9 GB (2026-10-14). The run prints its slots on its first line.
+`RUSTC_WRAPPER`), which waits until the compilers' memory budget has room
+for it. The budget is `MemAvailable` at the start less 2048 MB kept back
+for the test binaries, cargo and the shells (`YAKOGL_CHECK_MEM_BUDGET_MB`
+sets it). A compiler books what its class needs: the classes are a table
+of measured peaks in the wrapper, with a quarter on top (the library's
+unit-test binary, the library, the archive, a test crate, a build script, a
+registry dependency, any other crate), in 128 MB units, each a flock(2)
+lock, so a killed compiler frees its units. The wrapper measures each
+compiler with its children (the linker); a compiler above its class fails
+its row, which says to measure the class again, so the table cannot rot.
+Every compiler's line (wait, time, peak, class) is in
+`build/check-times/<pid>.compilers.tsv` (the CI artifact). Without the
+bound each cargo starts one compiler per core: on 2026-10-13 runner C (16
+threads, 16 GB, no swap) ran about ten clippy-drivers of 1 to 1.6 GB under
+four rows, ran out of memory and hung for two hours. The run prints its
+budget on its first line.
 
 The compilers hold the slots, never the rows (issue #25313). Until then a
 pool row held a jobserver token for its whole life: 4 rows, 3 tokens, and
@@ -485,9 +492,9 @@ processes when none of the row's files changed for
 `YAKOGL_CHECK_STALL_S` seconds (default 900), and again each time that
 long passes. It only reports.
 
-The CI machine is 8 vCPU / 12 GB (`tools/env/yakogl-gate.yaml`), so a run
-gets 3 compiler slots (run 43372841985 printed "3 compiler slot(s) (11247 MB
-available, 3072 MB each, 8 cores)"). The size stays 12 GB because the hosts'
+The CI machine is 8 vCPU / 12 GB (`tools/env/yakogl-gate.yaml`), about
+11,100 MB available at the start, so the compilers' budget is about
+9,000 MB. The size stays 12 GB because the hosts'
 real memory is the limit: on 2026-11-14, 39 CI machines filled every host
 (the four hosts had 0, 3, 7 and 14 GB free). A bigger machine adds no cores
 to the farm, it only lowers how many run at once; the two 15 GB hosts cannot

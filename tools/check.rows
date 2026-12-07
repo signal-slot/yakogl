@@ -179,3 +179,9 @@ scope: tools treekey mali pvr v3d v3d71 vivante
 row: tools   x2-image-preflight.py (synthetic ELFs)
 run: python3 -I tools/x2-image-preflight.py --self-test
 scope: tools
+
+# The compilers' memory classes: the table is whole, a compiler is measured
+# with its linker, and one above its class fails its row.
+row: tools   check_rustc_slot.py: the memory classes hold their compilers
+run: tools/check_rustc_slot_selftest.sh
+scope: tools local

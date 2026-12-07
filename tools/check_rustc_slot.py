@@ -1,43 +1,53 @@
 #!/usr/bin/env -S python3 -I -S
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Signal Slot, Inc.
-"""tools/check.sh's RUSTC_WRAPPER: the compiler slots, held by compilers.
+"""tools/check.sh's RUSTC_WRAPPER: the compilers' memory, booked by compilers.
 
     check_rustc_slot.py <rustc> <rustc arguments...>
+    check_rustc_slot.py --fit <class>     how many compilers of <class> fit
+                                          YAKOGL_CHECK_MEM_BUDGET_MB at once
 
 cargo starts every compiler through this program (rustc, and clippy-driver
-under `cargo clippy`). It waits until the host's memory has room for the
+under `cargo clippy`). It waits until the memory budget has room for the
 compiler, then runs it and waits for it. So the bound on compilers at once
 is held by the compilers themselves: a row that waits for cargo's build
 lock, for another row or for its test binaries holds nothing (issue #25313:
 rows held the slots for their whole life, and the one cargo that compiled
 got none to spare, so the gate compiled on one core of eight).
 
-The memory: tools/check.sh sizes SLOTS by MemAvailable (one slot per
-YAKOGL_CHECK_MEM_PER_COMPILER_MB, default 3072: one rustc of the library
-peaks at 2.3 to 2.7 GB, a clippy-driver of it at 2.9 GB). A slot is
-YAKOGL_CHECK_SLOT_UNITS units, one lock file each, in YAKOGL_CHECK_SLOTS_DIR.
-A compiler of an integration test crate (`--test` on a file under a tests/
-directory) or of a build script takes one unit (512 MB of a 3072 MB slot:
-1,135 test crates of four whole-suite rows peaked at 170 MB on average and
-500 MB at most, issue #25313); every other compiler takes a whole slot. A probe
-(`rustc -vV`, cargo's `--crate-name ___ --print=...`) takes none. The units are
-flock(2) locks: the kernel lets go of them when the compiler ends, however
-it ends, so a killed compiler never keeps its memory booked.
+The budget: tools/check.sh sets YAKOGL_CHECK_MEM_BUDGET_MB, MemAvailable at
+its start less a part kept back for everything that is not a compiler (the
+test binaries, cargo, the shells). The budget is UNIT_MB units, one lock
+file each, in YAKOGL_CHECK_SLOTS_DIR. A compiler books the units of its
+class (CLASSES below: the measured peak of that kind of compile, with room
+on top); a probe (`rustc -vV`, cargo's `--crate-name ___ --print=...`)
+books none. So the compilers at once never book more than the budget. The
+units are flock(2) locks: the kernel lets go of them when the compiler ends,
+however it ends, so a killed compiler never keeps its memory booked.
+
+A compiler that uses more than its class books does not stop: the part kept
+back from the budget holds it. It is named instead, so the table cannot rot
+silently: the wrapper prints the compiler, its peak and its class on its
+standard error, and its line in the compilers' log (below) carries both
+figures; check.sh fails the row that ran it and says to measure the class
+again (check.sh, `over_class`).
 
 Taking units: a compiler that finds them free at once takes them; any other
 first takes the queue lock (`queue`), so the compilers that wait are served
-one at a time and a whole slot is not starved by test crates that keep
-taking single units. While it waits it lends its jobserver token back:
-cargo took one from check.sh's jobserver (YAKOGL_CHECK_JS_FIFO) to start
-it, and a waiting compiler would otherwise keep a CPU token from the
-compilers that run (their code generation threads take tokens). It takes a
-token again before it starts the compiler, so the count stays cargo's.
+one at a time. While it waits it lends its jobserver token back: cargo took
+one from check.sh's jobserver (YAKOGL_CHECK_JS_FIFO) to start it, and a
+waiting compiler would otherwise keep a CPU token from the compilers that
+run (their code generation threads take tokens). It takes a token again
+before it starts the compiler, so the count stays cargo's.
 
 Each compiler leaves a line in YAKOGL_CHECK_RUSTC_LOG (check.sh's row file),
 tab separated: start time, seconds waiting for memory, seconds compiling,
-peak memory in kB, units, crate, kind, exit status. check.sh sums them per
-row (report_row), so a slow row says whether it compiled, waited or ran.
+peak memory in kB, units, crate, kind, exit status, class, MB the class
+books, CPU seconds. The peak is the largest sum of the resident memory of
+the compiler and its children (the linker) seen every 0.1 s, or the largest
+single process's when that is larger. check.sh sums the lines per row
+(report_row) and keeps every line in build/check-times/ (the CI artifact),
+so the classes can be measured again from any gate run.
 
 YAKOGL_CHECK_INNER_WRAPPER is a RUSTC_WRAPPER the caller had set before
 check.sh: it is run in place of <rustc>, with <rustc> as its first argument.
@@ -49,13 +59,63 @@ import resource
 import signal
 import subprocess
 import sys
+import threading
 import time
+
+# The size of one unit of the budget.
+UNIT_MB = 128
+
+# The classes: what each kind of compile books, first match wins. `kind` is
+# units_of's kind, `crate` the crate name, `feature` a cargo feature the
+# compile has ("*": any). `measured` is the largest peak seen (compiler and
+# linker together); `books` is that with a quarter on top, rounded up to a
+# unit. A compile above `books` fails its row (see the docstring), so a
+# class that grows by more than a quarter is measured again.
+#
+# Measured 2026-12-07 on origin/main 6c9cd743c4, rustc 1.99.1, `-j8` (the CI
+# runner's 8 tokens), CARGO_INCREMENTAL=0, cold target directories, every
+# compile's process tree sampled every 0.1 s: `cargo test --no-run` of
+# host-test with shaderc-online and gpu-vivante, gpu-powervr, gpu-v3d
+# (no-shader-table) and gpu-mali (no-shader-table, with and without
+# report-es2), and of host-test,gpu-powervr; `cargo clippy --all-targets` of
+# the powervr and the Mali set; the release archives for aarch64-unknown-none
+# (gpu-powervr, gpu-vivante, gpu-mali) and for the host (gpu-mali with
+# mali-shader-nir), the debug archive; yakogl-drivers (default, and mali
+# --lib), yakogl-tools, yakogl-precompile, yakogl-mali-panthor,
+# yakogl-femtovg-check. And the largest compiler of each row in the CI gate
+# runs 47677217403 (nightly, 2026-12-06), 47785156758, 47798208534,
+# 47800847922, 47804393504, 47804438550 and 47806067916 (2026-12-07): the
+# Mali library's unit-test binary peaked at 4,491 MB (47804438550), any
+# other library's unit-test binary at 3,067 MB, an archive row's library at
+# 1,729 MB. The largest of each class: the Mali library's release build for
+# the host (3,349 MB), the Mali archive (1,876 MB), yakogl-drivers' unit-test
+# binary (1,817 MB), a test crate usc_limits (460 MB), a dependency bindgen
+# (496 MB), any other crate yakogl-tools' unit-test binary (491 MB).
+CLASSES = (
+    # name                 kind            crate             feature     measured  books
+    ("lib-unit-test-mali", "unit-test", "yakogl", "gpu-mali", 4491, 5632),
+    ("lib-unit-test", "unit-test", "yakogl", "*", 3067, 3840),
+    ("lib-mali", "crate", "yakogl", "gpu-mali", 3349, 4224),
+    ("lib", "crate", "yakogl", "*", 1729, 2176),
+    ("archive", "crate", "yakogl_capi", "*", 1876, 2432),
+    ("drivers", "*", "yakogl_drivers", "*", 1817, 2304),
+    ("test-crate", "test-crate", "*", "*", 460, 640),
+    ("build-script", "build-script", "*", "*", 167, 256),
+    ("dependency", "dependency", "*", "*", 496, 640),
+    ("other", "*", "*", "*", 491, 640),
+)
+
+
+def class_named(name):
+    for c in CLASSES:
+        if c[0] == name:
+            return c
+    raise KeyError(name)
 
 
 def units_of(args):
-    """The units a compiler with these arguments takes: 0 for a probe, 1 for a
-    test crate or a build script, the whole slot for anything else."""
-    slot = int(os.environ.get("YAKOGL_CHECK_SLOT_UNITS", "1"))
+    """(units, crate, kind, class) of a compiler with these arguments: no
+    units for a probe, else its class's."""
     crate = None
     for i, a in enumerate(args[:-1]):
         if a == "--crate-name":
@@ -63,15 +123,25 @@ def units_of(args):
             break
     # `___` is cargo's own probe of the target (--print=file-names)
     if crate is None or crate == "___":
-        return 0, crate, "probe"
+        return 0, crate, "probe", None
     if crate.startswith("build_script_"):
-        return 1, crate, "build-script"
-    if "--test" in args:
+        kind = "build-script"
+    elif "--test" in args:
+        kind = "unit-test"
         for a in args:
             if a.endswith(".rs") and "/tests/" in "/" + a.replace(os.sep, "/"):
-                return 1, crate, "test-crate"
-        return slot, crate, "unit-test"
-    return slot, crate, "crate"
+                kind = "test-crate"
+                break
+    elif "--cap-lints" in args:
+        # cargo caps the lints of a package that is not a path in the
+        # workspace (libc, cc): a dependency from the registry
+        kind = "dependency"
+    else:
+        kind = "crate"
+    for c in CLASSES:
+        if c[1] in ("*", kind) and c[2] in ("*", crate) and (c[3] == "*" or 'feature="%s"' % c[3] in args):
+            return -(-c[5] // UNIT_MB), crate, kind, c
+    raise AssertionError("CLASSES has no class for any kind and crate")
 
 
 def try_units(slots_dir, total, need):
@@ -130,13 +200,40 @@ def take_units(slots_dir, total, need):
     return got
 
 
+def tree_rss_kb(pid):
+    """The resident memory of pid and its descendants, in kB."""
+    total, todo = 0, [pid]
+    while todo:
+        p = todo.pop()
+        try:
+            with open("/proc/%d/status" % p) as f:
+                for line in f:
+                    if line.startswith("VmRSS:"):
+                        total += int(line.split()[1])
+                        break
+            for t in os.listdir("/proc/%d/task" % p):
+                with open("/proc/%d/task/%s/children" % (p, t)) as f:
+                    todo += [int(x) for x in f.read().split()]
+        except (OSError, ValueError):
+            pass  # the process ended meanwhile
+    return total
+
+
+def budget_units():
+    return max(1, int(os.environ["YAKOGL_CHECK_MEM_BUDGET_MB"]) // UNIT_MB)
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--fit":
+        c = class_named(sys.argv[2])
+        print(max(1, budget_units() // -(-c[5] // UNIT_MB)))
+        return
     if len(sys.argv) < 2:
-        sys.exit("usage: check_rustc_slot.py <rustc> <rustc arguments...>")
+        sys.exit("usage: check_rustc_slot.py <rustc> <rustc arguments...> | --fit <class>")
     inner = os.environ.get("YAKOGL_CHECK_INNER_WRAPPER", "")
     cmd = ([inner] if inner else []) + sys.argv[1:]
     slots_dir = os.environ.get("YAKOGL_CHECK_SLOTS_DIR", "")
-    need, crate, kind = units_of(sys.argv[2:])
+    need, crate, kind, cls = units_of(sys.argv[2:])
     if not slots_dir or need == 0:
         os.execvp(cmd[0], cmd)
     # Started by a wrapper that holds units of these slots for this same
@@ -148,7 +245,8 @@ def main():
         sys.exit("check_rustc_slot.py: started by a check_rustc_slot.py that holds units of %s for this "
                  "compiler (YAKOGL_CHECK_INNER_WRAPPER=%s is the slots' wrapper itself): it would wait for "
                  "its own units for ever" % (slots_dir, inner))
-    total = int(os.environ["YAKOGL_CHECK_SLOTS_UNITS_TOTAL"])
+    total = budget_units()
+    # A class larger than the whole budget runs alone.
     need = min(need, total)
     t0 = time.time()
     held = take_units(slots_dir, total, need)
@@ -165,19 +263,36 @@ def main():
 
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(s, forward)
+    peak = [0]
+    done = threading.Event()
+
+    def sample():
+        while not done.wait(0.1):
+            peak[0] = max(peak[0], tree_rss_kb(child.pid))
+
+    sampler = threading.Thread(target=sample, daemon=True)
+    sampler.start()
     while True:
         try:
             rc = child.wait()
             break
         except InterruptedError:
             continue
+    done.set()
+    sampler.join()
     t2 = time.time()
     for fd in held:
         os.close(fd)
+    ru = resource.getrusage(resource.RUSAGE_CHILDREN)
+    peak_kb = max(peak[0], ru.ru_maxrss)
+    if peak_kb > cls[5] * 1024:
+        sys.stderr.write("check_rustc_slot.py: %s (%s) peaked at %d MB, above the %d MB its class %s books "
+                         "(tools/check_rustc_slot.py, CLASSES): measure the class again\n"
+                         % (crate, kind, peak_kb // 1024, cls[5], cls[0]))
     log = os.environ.get("YAKOGL_CHECK_RUSTC_LOG", "")
     if log:
-        rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
-        line = "%.3f\t%.3f\t%.3f\t%d\t%d\t%s\t%s\t%d\n" % (t0, t1 - t0, t2 - t1, rss, need, crate, kind, rc)
+        line = "%.3f\t%.3f\t%.3f\t%d\t%d\t%s\t%s\t%d\t%s\t%d\t%.2f\n" % (
+            t0, t1 - t0, t2 - t1, peak_kb, need, crate, kind, rc, cls[0], cls[5], ru.ru_utime + ru.ru_stime)
         try:
             fd = os.open(log, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
             os.write(fd, line.encode())

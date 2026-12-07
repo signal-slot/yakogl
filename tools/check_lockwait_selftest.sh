@@ -56,7 +56,7 @@ expect "two slots" "$p a compiler slot was free and no row could start for 1.5 m
 
 # An outer run's jobserver: no slot count, only the busy time.
 out=$(summ "$dir" 0)
-expect "outer slots" "$p the compiler slots are an outer run's; 5.0 min with rows running or waiting" "$out"
+expect "outer slots" "$p no compiler slot count (the compilers book memory); 5.0 min with rows running or waiting" "$out"
 
 # A serial run: no pool, no lane, nothing waited, no cargo lock.
 rm -f "$dir"/*

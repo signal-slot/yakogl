@@ -42,9 +42,9 @@
 #   tools/check.sh --jobs N ...      up to N rows at once (YAKOGL_CHECK_JOBS);
 #                                    the log stays in the script's order
 #
-# However many rows run at once, the compilers they start share one set of
-# slots sized by the host's free memory (the compiler slots below,
-# YAKOGL_CHECK_MEM_PER_COMPILER_MB).
+# However many rows run at once, the compilers they start share one memory
+# budget sized by the host's free memory (the compilers' memory below,
+# YAKOGL_CHECK_MEM_BUDGET_MB).
 #
 # A test row builds its binaries and runs them concurrently, and skips a
 # binary that passed on main with the same key (cargo_test below:
@@ -873,9 +873,15 @@ GATE_EPOCH0=${EPOCHREALTIME/,/.}
 # build/check-times" is another run's).
 TIMES=${YAKOGL_CHECK_TIMES:-build/check-times/$$.tsv}
 unset YAKOGL_CHECK_TIMES # this run's file only: a check.sh a row starts has its own
+# Every compiler's line (tools/check_rustc_slot.py: its wait, time, peak
+# memory, class), after its row's number, so the classes can be measured
+# again from any run's artifact.
+COMPILERS=${TIMES%.tsv}.compilers.tsv
 mkdir -p build/check-times "$(dirname "$TIMES")" && for d in build/check-times/*.tsv; do
-  [ -e "$d" ] && [ "$d" != "$TIMES" ] && ! kill -0 "$(basename "$d" .tsv)" 2>/dev/null && rm -f "$d"
+  b=${d##*/}
+  [ -e "$d" ] && [ "$d" != "$TIMES" ] && [ "$d" != "$COMPILERS" ] && ! kill -0 "${b%%.*}" 2>/dev/null && rm -f "$d"
 done
+: > "$COMPILERS"
 printf 'row\tlabel\treached\tstarted\tended\twaited_pool\twaited_rows\tran\tverdict\tcompilers\tcompiler_s\tcompiler_s_waiting_for_memory\tmax_rss_mb\tbuild_s\ttests_s\ttarget_dirs\n' > "$TIMES"
 
 # A row with no progress is named while it waits. The log prints the rows in
@@ -966,21 +972,24 @@ stop_watch() {
 JOBS=${YAKOGL_CHECK_JOBS:-1}
 [[ $JOBS =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: --jobs/YAKOGL_CHECK_JOBS '$JOBS' is not a count"; exit 2; }
 
-# The compiler slots. Every compiler cargo starts (rustc, and clippy-driver
+# The compilers' memory. Every compiler cargo starts (rustc, and clippy-driver
 # under `cargo clippy`) goes through tools/check_rustc_slot.py (RUSTC_WRAPPER),
-# which waits until the host's memory has room for it: the compilers at once
-# can never need more memory than the host had free. Without a bound each
-# cargo starts one compiler per core: on 2026-10-13 runner C (16 threads, 16
-# GB, no swap) ran about ten clippy-drivers of 1 to 1.6 GB under four rows,
-# ran out of memory and hung for two hours (its kernel log: "Out of memory:
-# Killed process ... (clippy-driver)"). One clippy-driver on the yakogl crate
-# peaks at 2.9 GB (measured 2026-10-14 on a developer laptop,
-# host-test,gpu-powervr), so a slot is 3072 MB of MemAvailable at the start
-# (YAKOGL_CHECK_MEM_PER_COMPILER_MB), and never more slots than cores. A
-# compiler of a test crate or a build script takes a sixth of a slot (512 MB:
-# 1,135 test crates of four whole-suite rows peaked at 170 MB on average and
-# 500 MB at most, issue #25313), any other a whole slot; the wrapper's
-# docstring says how.
+# which waits until the memory budget has room for it: the compilers at once
+# never book more than the budget. Without a bound each cargo starts one
+# compiler per core: on 2026-10-13 runner C (16 threads, 16 GB, no swap) ran
+# about ten clippy-drivers of 1 to 1.6 GB under four rows, ran out of memory
+# and hung for two hours (its kernel log: "Out of memory: Killed process ...
+# (clippy-driver)"). The budget is MemAvailable at the start less MEM_KEEP_MB
+# (2048) for everything that is not a compiler: the test binaries, cargo,
+# nextest, the shells (YAKOGL_CHECK_MEM_BUDGET_MB sets it instead; the
+# self-tests do). A compiler books what its class needs: the classes are a
+# table of measured peaks in the wrapper (the library's unit-test binary
+# about 3.3 GB, a test crate under 0.4 GB), and a compile above its class
+# fails its row (over_class), so the table is measured again when it grows.
+# Until issue #25313's measurement every compiler but a test crate or a build
+# script booked a whole 3072 MB slot: the library's unit-test binary less than
+# it uses (3,329 MB in run 47677217403), the library and the small crates far
+# more.
 #
 # The slots are held by the compilers, never by the rows. Until issue #25313
 # a pool row held a jobserver token for its whole life, also while it waited
@@ -1024,13 +1033,11 @@ JS_OWN=0
 case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
 *--jobserver-auth=*) ;;
 *)
-  per=${YAKOGL_CHECK_MEM_PER_COMPILER_MB:-3072}
-  [[ $per =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: YAKOGL_CHECK_MEM_PER_COMPILER_MB '$per' is not a count"; exit 2; }
   avail=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo)
   [[ $avail =~ ^[0-9]+$ ]] || { echo "check.sh: no MemAvailable in /proc/meminfo"; exit 2; }
-  SLOTS=$((avail / per))
-  [ "$SLOTS" -le "$(nproc)" ] || SLOTS=$(nproc)
-  [ "$SLOTS" -ge 1 ] || SLOTS=1
+  MEM_KEEP_MB=2048
+  budget=${YAKOGL_CHECK_MEM_BUDGET_MB:-$((avail > MEM_KEEP_MB ? avail - MEM_KEEP_MB : 1))}
+  [[ $budget =~ ^[1-9][0-9]*$ ]] || { echo "check.sh: YAKOGL_CHECK_MEM_BUDGET_MB '$budget' is not a count of MB"; exit 2; }
   # The FIFO is outside the checkout. Under build/ it went when the next job's
   # actions/checkout ran `git clean -ffdx` beside a gate that an earlier
   # cancel had orphaned (ps: tools/check.sh alive, its build/check/tests-<pid>
@@ -1098,25 +1105,24 @@ case " ${CARGO_MAKEFLAGS-} ${MAKEFLAGS-} " in
   # GNU make convention for -jN).
   [ "$CORES" -le 1 ] || printf '%*s' "$((CORES - 1))" '' | tr ' ' + >&9
   export MAKEFLAGS="-j$CORES --jobserver-auth=fifo:$JS_FIFO" CARGO_MAKEFLAGS="-j$CORES --jobserver-auth=fifo:$JS_FIFO"
-  # The slots: SLOT_UNITS lock files each (tools/check_rustc_slot.py). A
-  # RUSTC_WRAPPER the caller set is kept, run by the slots' wrapper.
+  # The budget's units: a lock file each, in $JS_DIR/slots
+  # (tools/check_rustc_slot.py). A RUSTC_WRAPPER the caller set is kept,
+  # run by the slots' wrapper.
   # A check.sh started inside a row of another one (a self-test's, with the
   # jobserver variables removed) finds the outer run's slots' wrapper in
   # RUSTC_WRAPPER. That one is not kept: its inner wrapper is the outer run's.
   # Kept, each compiler went through the wrapper twice, on the same slots
   # (the outer YAKOGL_CHECK_* variables are replaced below), and the second
-  # waited for the units the first held for it: with one slot, for ever (PR
+  # waited for the units the first held for it: with room for one, for ever (PR
   # #25319's gate, run 47630483538: the pool self-test's one-slot demo, 3 h
   # 56 min without a line until the job's limit).
   inner=${RUSTC_WRAPPER-}
   [ "${inner##*/}" != check_rustc_slot.py ] || inner=${YAKOGL_CHECK_INNER_WRAPPER-}
-  SLOT_UNITS=6
   mkdir "$JS_DIR/slots" || { echo "check.sh: cannot make $JS_DIR/slots"; exit 2; }
   export YAKOGL_CHECK_INNER_WRAPPER=$inner YAKOGL_CHECK_JS_FIFO=$JS_FIFO \
-    YAKOGL_CHECK_SLOTS_DIR=$JS_DIR/slots YAKOGL_CHECK_SLOT_UNITS=$SLOT_UNITS \
-    YAKOGL_CHECK_SLOTS_UNITS_TOTAL=$((SLOTS * SLOT_UNITS)) RUSTC_WRAPPER=$PWD/tools/check_rustc_slot.py
+    YAKOGL_CHECK_SLOTS_DIR=$JS_DIR/slots YAKOGL_CHECK_MEM_BUDGET_MB=$budget RUSTC_WRAPPER=$PWD/tools/check_rustc_slot.py
   JS_OWN=1
-  echo "check.sh: $SLOTS compiler slot(s) ($avail MB available, $per MB each, $CORES cores); $CORES jobserver tokens for the compilers' threads"
+  echo "check.sh: compilers book at most $budget MB ($avail MB available, $MEM_KEEP_MB MB kept back; classes in tools/check_rustc_slot.py), $CORES cores; $CORES jobserver tokens for the compilers' threads"
   [ -n "${YAKOGL_CHECK_ROW_DEFS-}" ] || purge_cached_jobserver_warnings
   ;;
 esac
@@ -1381,14 +1387,34 @@ run_row() (
       echo "$(cat "$ROWS/$n.label"): reduce-row failed" >> "$READS_DIR/reduce.log"
     env -u LD_PRELOAD -u ROWTRACE_DIR rm -rf "$READS_DIR/trace/$n"
   fi
+  over_class "$n"
   [ -n "$key" ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_record "$n"
   [ "$PRUNE" -eq 1 ] && [ "$(cat "$ROWS/$n.verdict")" = ok ] && row_prune "$n"
   [ "$PRUNE" -eq 1 ] && [ "$JOBS" -eq 1 ] && prune_target "$n"
   echo $((SECONDS - t0)) > "$ROWS/$n.time"
   echo "${EPOCHREALTIME/,/.}" > "$ROWS/$n.ended"
   row_times "$n" | tee "$ROWS/$n.times" | sed -n 2p >> "$TIMES"
+  [ ! -e "$ROWS/$n.rustc" ] || flock "$COMPILERS" awk -v n="$n" '{ print n "\t" $0 }' "$ROWS/$n.rustc" >> "$COMPILERS"
   : > "$ROWS/$n.done"
 )
+
+# over_class <n>: row <n> fails when one of its compilers used more memory
+# than its class books (tools/check_rustc_slot.py, CLASSES: the 10th field
+# of its line, in MB). Nothing broke, the part of MemAvailable the budget
+# keeps back held it, but the bound on the compilers at once rests on the
+# classes, so a class that no longer holds its compiler is measured again
+# before it can rot (issue #25313). The row's output names each compiler.
+over_class() {
+  local n=$1 over
+  [ -e "$ROWS/$n.rustc" ] || return 0
+  over=$(awk -F'\t' 'NF >= 10 && $4 > $10 * 1024 {
+      printf "  %s (%s, class %s) peaked at %d MB, above the %d MB its class books\n", $6, $7, $9, $4 / 1024, $10 }' \
+    "$ROWS/$n.rustc")
+  [ -n "$over" ] || return 0
+  { echo "check.sh: a compiler used more memory than its class books; measure the class again (tools/check_rustc_slot.py, CLASSES):"
+    printf '%s\n' "$over"; } >> "$ROWS/$n.out"
+  [ "$(cat "$ROWS/$n.verdict")" = gap ] || echo fail > "$ROWS/$n.verdict"
+}
 
 # row_times <n>: row <n>'s times, two lines: the one report_row prints under
 # the row's line, and the row's line of $TIMES.
@@ -1550,7 +1576,7 @@ row_defs_hash() {
   python3 -I -c '
 import hashlib, re, sys
 pid = re.compile(r"(^|[^0-9])" + re.escape(sys.argv[1]) + r"([^0-9]|$)")
-skip_env = re.compile(r"declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_SLOTS_UNITS_TOTAL|YAKOGL_CHECK_ROWS_AT)(=|$)")
+skip_env = re.compile(r"declare -x (OLDPWD|_|MAKEFLAGS|CARGO_MAKEFLAGS|YAKOGL_CHECK_MEM_BUDGET_MB|YAKOGL_CHECK_ROWS_AT)(=|$)")
 out = sys.stdout
 def done(t):
     if t is None:
@@ -1665,10 +1691,10 @@ closure_vars() {
 }
 # The variables the gate changes as it plans, its start time (gate_t0, a
 # second more or less as the host is busy), those of the host's free memory
-# at the start (the slots), the set-up's loop over old jobserver
+# at the start (the compilers' budget), the set-up's loop over old jobserver
 # directories, and bash's own: never part of a definition, and neither is a
 # name the function declares local.
-ROW_DEF_VOLATILE=" SLOTS avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_PULL ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
+ROW_DEF_VOLATILE=" budget avail per d d_pid gate_t0 ROW_DEFS_FD ROW_DEFS_PID entries shown oks fails gaps skips rows_cached clippy_left_n rc ROW_SCOPES ROW_TESTS ROW_USES ROW_KEY ROW_NEEDS ROW_NEEDS_HOW LANE_W LANE_R LANE_SKIPPED LANE_SEEN LANE_PULL ROW_DEF_FNS ROW_DEF_CLOSURE FN_TOKENS ROW_DEPS BASH BASHOPTS BASHPID BASH_ARGC BASH_ARGV BASH_COMMAND BASH_LINENO BASH_SOURCE BASH_SUBSHELL EPOCHREALTIME EPOCHSECONDS FUNCNAME LINENO PIPESTATUS RANDOM SRANDOM SECONDS _ "
 # row_def <label> <uses> <key spec> <needs> <command...>: the text, with
 # ROW_DEF_CLOSURE made for this row, to row_defs_hash.
 row_def() {
@@ -2639,7 +2665,7 @@ reads_reduce() {
   env -u LD_PRELOAD rm -rf "$READS_DIR/trace"
 }
 
-# lockwait_summary <rows dir> <compiler slots, 0 for an outer run's>: what
+# lockwait_summary <rows dir> <compiler slots, 0: none counted>: what
 # the rows waited for, from their n.sched (run_row) and n.out. Row-minutes
 # per wait: `pool` (--jobs rows were running), `lane NAME` (a `uses` lane: an
 # earlier row on NAME had not ended), `compiler slot` (the jobserver had no
@@ -2695,7 +2721,7 @@ lockwait_summary() {
         if (slots > 0)
           printf "%s a compiler slot was free and no row could start for %.1f min (%.1f slot-min, %d slot(s)) of %.1f min with rows running or waiting\n", p, idle / 60, free / 60, slots, busy / 60
         else
-          printf "%s the compiler slots are an outer run'"'"'s; %.1f min with rows running or waiting\n", p, busy / 60
+          printf "%s no compiler slot count (the compilers book memory); %.1f min with rows running or waiting\n", p, busy / 60
       }'
   fi
   # cargo's own lock waits, from the output of the rows that ran (a row that
@@ -2720,7 +2746,7 @@ summary() {
   drain_entries
   stop_watch
   [ -z "$READS_DIR" ] || reads_reduce
-  lockwait_summary "$ROWS" "$([ "$JS_OWN" -eq 1 ] && echo "$SLOTS" || echo 0)"
+  lockwait_summary "$ROWS" 0
   echo
   mode="every row"
   [ -n "$CHANGED_BASE" ] && mode="--changed $CHANGED_BASE, scopes: $SCOPES"
@@ -4500,9 +4526,12 @@ check_no_mesa_reference() {
     python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')/check-artefact || return 1
   row_private "$dir"
   out=$(mktemp "${TMPDIR:-/tmp}/check-artefact.XXXXXX") || return 1
-  # No more workers than compiler slots: each worker's compiler takes a slot
-  # (an archive is one release unit of the library), so more would wait.
-  [ "$JS_OWN" -eq 0 ] || [ "$jobs" -le "$SLOTS" ] || jobs=$SLOTS
+  # No more workers than the compilers' memory holds of their largest
+  # compiler, the library's release build (tools/check_rustc_slot.py, class
+  # `lib`), so more would wait.
+  local fit
+  [ "$JS_OWN" -eq 0 ] || fit=$(tools/check_rustc_slot.py --fit lib) || return 1
+  [ "$JS_OWN" -eq 0 ] || [ "$jobs" -le "$fit" ] || jobs=$fit
   for ((k = 0; k < jobs; k++)); do
     artefact_worker "$k" "$jobs" "$dir" "$out" "${entries[@]}" &
   done
