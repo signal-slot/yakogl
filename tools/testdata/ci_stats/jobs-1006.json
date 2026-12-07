@@ -1,0 +1,39 @@
+{
+ "total_count": 2,
+ "jobs": [
+  {
+   "id": 1,
+   "name": "outside",
+   "conclusion": "skipped",
+   "started_at": null,
+   "completed_at": null
+  },
+  {
+   "id": 2006,
+   "run_id": 1006,
+   "name": "check",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "started_at": "2026-12-01T10:00:00Z",
+   "completed_at": "2026-12-01T10:30:00Z",
+   "runner_name": "ci-vm-02",
+   "steps": [
+    {
+     "name": "Set up job"
+    },
+    {
+     "name": "the project environment (the dependency layout, tools/cts/deps-env.sh)",
+     "started_at": "2026-12-01T10:01:00Z",
+     "completed_at": "2026-12-01T10:02:00Z",
+     "conclusion": "success"
+    },
+    {
+     "name": "tools/check.sh --no-clippy --changed <merge base>",
+     "started_at": "2026-12-01T10:02:00Z",
+     "completed_at": "2026-12-01T10:30:00Z",
+     "conclusion": "cancelled"
+    }
+   ]
+  }
+ ]
+}

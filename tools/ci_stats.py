@@ -7,8 +7,9 @@ Run it with `python3 -I tools/ci_stats.py` (standard library only).
 
 Given a window it reads the runs of the workflow, their jobs, the job logs and
 the pull requests merged into main, all read-only through the GitHub REST API
-(token from GH_TOKEN or GITHUB_TOKEN), and prints first the plan's three
-measures, in this order:
+(token from GH_TOKEN or GITHUB_TOKEN; without one, the unauthenticated API
+for runs, jobs, steps and pulls, and the report names what it left out), and
+prints first the plan's measures, in this order:
 
   1. time to verdict: the check job's started_at to its completed_at (not the
      time in the queue), median and p90, split by conclusion;
@@ -17,7 +18,19 @@ measures, in this order:
      into main in the window, and the pull requests merged per day;
   3. virtual machines held at once: maximum, time-weighted mean and p90 of
      the number of gate jobs running at the same time, over the window, also
-     for pull-request runs and for nightly/by-hand runs apart.
+     for pull-request runs and for nightly/by-hand runs apart;
+  4. timeout: the cancelled runs the job's own timeout-minutes (TIMEOUT_MIN)
+     ended, told apart from other cancellations by the job's or a step's
+     duration reaching the limit (or the log saying so);
+  5. full scope: the share of runs whose check.sh scope line says "scopes:
+     all", of the runs with a scope line; a run without a log or without the
+     line is counted as unknown, never guessed;
+  6. the environment step's duration, and the runs where it took more than
+     ENV_SLOW_MIN minutes;
+  7. pull requests merged into main per day (pulls API, state closed,
+     merged_at in the window).
+Each measure carries the run IDs (or pull request numbers) it counted.
+--before FROM..TO --after FROM..TO prints two windows side by side.
 
 Then: runs and machine-hours by conclusion and per day; the runs the job's own
 timeout cancelled; the scope line of tools/check.sh and how often "scopes: all"
@@ -42,7 +55,8 @@ import urllib.request
 import hashlib
 
 API = "https://api.github.com"
-TIMEOUT_MIN = 300
+TIMEOUT_MIN = 300      # the check job's timeout-minutes in .github/workflows/gate.yml
+ENV_SLOW_MIN = 10      # an environment step longer than this built something
 DEFAULT_ROWS = ["host-test,gpu-powervr", "host-test,gpu-vivante"]
 
 
@@ -84,6 +98,10 @@ class NoRequest(Exception):
     pass
 
 
+class Unavailable(NoRequest):
+    """The API refused (rate limit, 403/429): what needed it is left out."""
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None
@@ -102,10 +120,10 @@ class Api:
         return os.path.join(self.cache, f"{kind}-{h}.{ext}")
 
     def _open(self, url, auth=True):
-        if auth and not self.token:
-            raise NoRequest("not cached and no GH_TOKEN/GITHUB_TOKEN to fetch " + url)
+        """GET url; with auth and a token the token goes along, without a token
+        the request is the unauthenticated REST API (runs, jobs, steps, pulls)."""
         hdr = {"Accept": "application/vnd.github+json", "User-Agent": "ci-stats"}
-        if auth:
+        if auth and self.token:
             hdr["Authorization"] = "Bearer " + self.token
         self.requests += 1
         op = urllib.request.build_opener(_NoRedirect)
@@ -123,17 +141,24 @@ class Api:
             with self._open(url) as r:
                 data = json.load(r)
         except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 429):
+                how = "with the token" if self.token else "without a token"
+                raise Unavailable(f"{url}: HTTP {e.code} {how}")
             raise SystemExit(f"ci_stats: {url}: HTTP {e.code}")
         with open(f, "w") as fh:
             json.dump(data, fh)
         return data
 
     def get_log(self, job_id):
+        """The job's log text ("" for an expired one), or None when it is not
+        cached and there is no token: the logs endpoint needs one."""
         url = f"{API}/repos/{self.repo}/actions/jobs/{job_id}/logs"
         f = self._path("log", url, "txt")
         if os.path.exists(f):
             with open(f, errors="replace") as fh:
                 return fh.read()
+        if not self.token:
+            return None
         text = ""
         try:
             with self._open(url) as r:
@@ -146,6 +171,8 @@ class Api:
                         text = r.read().decode("utf-8", "replace")
                 except urllib.error.HTTPError:
                     text = ""
+            elif e.code in (403, 429):
+                return None                  # rate limit: not cached, unknown
             elif e.code not in (404, 410):   # an expired log stays empty
                 raise SystemExit(f"ci_stats: {url}: HTTP {e.code}")
         with open(f, "w") as fh:
@@ -153,10 +180,35 @@ class Api:
         return text
 
 
-def fetch_all(api, since, until, slice_h=6):
-    """(runs, jobs_by_run, pulls) of the window, from the API object."""
+def fetch_all(api, since, until, slice_h=6, gaps=None):
+    """(runs, jobs_by_run, pulls) of the window, from the API object.
+
+    A request the API refuses (Unavailable: rate limit without a token) does
+    not end the run: what it would have brought is left out and named in
+    `gaps` (a list, appended to), and pulls is None when they are unknown."""
+    gaps = [] if gaps is None else gaps
     repo = api.repo
     runs, seen = [], set()
+    try:
+        _fetch_runs(api, repo, since, until, slice_h, runs, seen)
+    except Unavailable as e:
+        gaps.append(f"runs: the listing stopped after {len(runs)} run(s) ({e})")
+    jobs = {}
+    for r in runs:
+        try:
+            jobs[r["id"]] = _fetch_jobs(api, repo, r["id"])
+        except Unavailable as e:
+            gaps.append(f"jobs of {len(runs) - len(jobs)} run(s) from run {r['id']} on ({e})")
+            break
+    try:
+        pulls = _fetch_pulls(api, repo, since)
+    except Unavailable as e:
+        gaps.append(f"merged pull requests ({e})")
+        pulls = None
+    return runs, jobs, pulls
+
+
+def _fetch_runs(api, repo, since, until, slice_h, runs, seen):
     t = since
     while t < until:
         e = min(t + slice_h * 3600, until)
@@ -174,18 +226,21 @@ def fetch_all(api, since, until, slice_h=6):
                 break
             page += 1
         t = e
-    jobs = {}
-    for r in runs:
-        page, js = 1, []
-        while True:
-            d = api.get_json(f"/repos/{repo}/actions/runs/{r['id']}/jobs",
-                             {"filter": "latest", "per_page": 100, "page": page})
-            got = d.get("jobs", [])
-            js += got
-            if len(got) < 100:
-                break
-            page += 1
-        jobs[r["id"]] = js
+
+
+def _fetch_jobs(api, repo, run_id):
+    page, js = 1, []
+    while True:
+        d = api.get_json(f"/repos/{repo}/actions/runs/{run_id}/jobs",
+                         {"filter": "latest", "per_page": 100, "page": page})
+        got = d.get("jobs", [])
+        js += got
+        if len(got) < 100:
+            return js
+        page += 1
+
+
+def _fetch_pulls(api, repo, since):
     pulls, page = [], 1
     while True:
         got = api.get_json(f"/repos/{repo}/pulls",
@@ -195,7 +250,7 @@ def fetch_all(api, since, until, slice_h=6):
         if len(got) < 100 or parse_ts(got[-1].get("updated_at")) < since:
             break
         page += 1
-    return runs, jobs, pulls
+    return pulls
 
 
 # ---------------------------------------------------------------- log parser
@@ -267,12 +322,27 @@ def check_job(jobs):
     return None
 
 
+def step_secs(s):
+    a, b = parse_ts(s.get("started_at")), parse_ts(s.get("completed_at"))
+    return (b - a) if a and b else None
+
+
 def env_step(job):
     for s in job.get("steps") or []:
         if s.get("name", "").startswith("the project environment"):
-            a, b = parse_ts(s.get("started_at")), parse_ts(s.get("completed_at"))
-            return (b - a) if a and b else None
+            return step_secs(s)
     return None
+
+
+def hit_timeout(job, secs, log):
+    """A cancelled job the job's timeout-minutes ended: the job or one of its
+    steps lasted (within a minute) TIMEOUT_MIN, or the log says so. Other
+    cancellations (a newer push, by hand) are shorter and say nothing."""
+    if (job.get("conclusion") or "") not in ("cancelled", "timed_out"):
+        return False
+    lim = (TIMEOUT_MIN - 1) * 60
+    steps = [step_secs(s) or 0 for s in job.get("steps") or []]
+    return secs >= lim or max(steps, default=0) >= lim or log["timeout_text"]
 
 
 def concurrency(intervals, lo, hi):
@@ -304,9 +374,22 @@ def concurrency(intervals, lo, hi):
     return {"max": mx, "mean": mean, "p90": p90}
 
 
+def _days(since, until):
+    """The UTC days the window touches, in order."""
+    d, out = dt.datetime.fromtimestamp(since, dt.timezone.utc).date(), []
+    last = dt.datetime.fromtimestamp(max(until - 1, since), dt.timezone.utc).date()
+    while d <= last:
+        out.append(d.isoformat())
+        d += dt.timedelta(days=1)
+    return out
+
+
 def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
-            same_main_hours=6.0):
-    """logs: job id -> log text. Returns the report as plain data."""
+            same_main_hours=6.0, left_out=None):
+    """logs: job id -> log text (a job missing from it, or None, has no log
+    to read: its scope is unknown, never guessed). pulls None: the merged
+    pull requests are unknown. left_out: the measures the caller could not
+    fetch, kept in the report. Returns the report as plain data."""
     rows_wanted = DEFAULT_ROWS if rows_wanted is None else rows_wanted
     recs = []
     for r in runs:
@@ -315,10 +398,11 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
             continue
         a, b = parse_ts(j["started_at"]), parse_ts(j["completed_at"])
         dur = max(b - a, 0)
-        log = parse_log(logs.get(j["id"], ""))
+        text = logs.get(j["id"])
+        log = parse_log(text or "")
+        log["fetched"] = text is not None
         concl = j.get("conclusion") or "unknown"
-        timeout = concl == "cancelled" and (dur >= (TIMEOUT_MIN - 1) * 60
-                                            or log["timeout_text"])
+        timeout = hit_timeout(j, dur, log)
         evt = r.get("event", "")
         recs.append({
             "run": r["id"], "job": j["id"], "branch": r.get("head_branch"),
@@ -341,8 +425,9 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
     def secs(rs):
         return [x["secs"] for x in rs]
 
-    merged = [p for p in pulls if p.get("merged_at")
+    merged = [p for p in pulls or [] if p.get("merged_at")
               and since <= parse_ts(p["merged_at"]) < until]
+    known_pulls = pulls is not None
     days = max((until - since) / 86400.0, 1e-9)
     total_h = sum(secs(recs)) / 3600.0
     by_conc = {}
@@ -357,8 +442,8 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         "time_to_verdict_min": {c: {"n": by_conc[c]["runs"], **by_conc[c]["verdict_min"]}
                                 for c in by_conc},
         "machine_hours": total_h,
-        "merged_prs": len(merged),
-        "merged_prs_per_day": len(merged) / days,
+        "merged_prs": len(merged) if known_pulls else None,
+        "merged_prs_per_day": len(merged) / days if known_pulls else None,
         "machine_hours_per_merged_pr": total_h / len(merged) if merged else None,
         "machine_hours_per_day": total_h / days,
         "vms_at_once": {
@@ -379,6 +464,7 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         d["merged"] += 1
     scoped = [x for x in recs if x["log"]["scopes"] is not None]
     allr = [x for x in scoped if re.search(r"\ball\b", x["log"]["scopes"])]
+    unknown = [x for x in recs if x["log"]["scopes"] is None]
     every = {}
     for x in scoped:
         for p in dict.fromkeys(x["log"]["every_row"]):
@@ -388,6 +474,33 @@ def analyze(runs, jobs_by_run, pulls, logs, since, until, rows_wanted=None,
         v = [s for x in recs for lbl, s in x["log"]["rows"].items() if name in lbl]
         rowstats[name] = {k: v2 for k, v2 in dist(v).items()}
     envs = [x for x in recs if x["env_secs"] is not None]
+    slow_env = [x for x in envs if x["env_secs"] > ENV_SLOW_MIN * 60]
+    cancelled = [x for x in recs if x["conclusion"] in ("cancelled", "timed_out")]
+    tmo = [x for x in cancelled if x["timeout"]]
+    # the acceptance measures, each with the run IDs it counted
+    m["timeout"] = {"limit_min": TIMEOUT_MIN, "cancelled": len(cancelled),
+                    "by_timeout": len(tmo), "other_cancelled": len(cancelled) - len(tmo),
+                    "runs": [x["run"] for x in tmo]}
+    m["full_scope"] = {
+        "runs": len(recs), "known": len(scoped), "scopes_all": len(allr),
+        "share_of_known": len(allr) / len(scoped) if scoped else None,
+        "unknown": len(unknown),
+        "unknown_no_log": len([x for x in unknown if not x["log"]["fetched"]]),
+        "unknown_no_scope_line": len([x for x in unknown if x["log"]["fetched"]]),
+        "runs_all": [x["run"] for x in allr],
+        "runs_unknown": [x["run"] for x in unknown]}
+    m["environment_step"] = {
+        "runs": len(envs), "no_step": len(recs) - len(envs),
+        "min": {k: (v / 60 if v is not None and k != "n" else v)
+                for k, v in dist([x["env_secs"] for x in envs]).items()},
+        "over_min": ENV_SLOW_MIN, "over": len(slow_env),
+        "runs_over": [{"run": x["run"], "min": x["env_secs"] / 60} for x in slow_env]}
+    m["merged_per_day"] = (
+        {d: sum(1 for p in merged if day_of(parse_ts(p["merged_at"])) == d)
+         for d in _days(since, until)} if known_pulls else None)
+    m["merged_pr_numbers"] = sorted(p.get("number") for p in merged) if known_pulls else None
+    m["run_ids"] = [x["run"] for x in sorted(recs, key=lambda x: x["run"])]
+    m["left_out"] = list(left_out or [])
     return {
         "measures": m,
         "by_conclusion": by_conc,
@@ -429,14 +542,56 @@ def measures_text(m):
     for c, d in m["time_to_verdict_min"].items():
         o.append(f"    {c:<10} n={d['n']:<4} median {f1(d['median']):>7}  p90 {f1(d['p90']):>7}"
                  f"  max {f1(d['max']):>7}")
+    merged = "unknown" if m["merged_prs"] is None else m["merged_prs"]
     o += ["", "(2) gate machine-hours per merged pull request",
-          f"    {f1(m['machine_hours'])} machine-hours / {m['merged_prs']} merged = "
+          f"    {f1(m['machine_hours'])} machine-hours / {merged} merged = "
           f"{f1(m['machine_hours_per_merged_pr'])}   ({f1(m['machine_hours_per_day'])} h a day)",
-          f"    pull requests merged per day: {m['merged_prs_per_day']:.1f}",
+          f"    pull requests merged per day: {f1(m['merged_prs_per_day'])}",
           "", "(3) gate jobs (VMs) running at once"]
     for k, d in m["vms_at_once"].items():
         o.append(f"    {k:<13} max {d['max']:<3} mean {d['mean']:.1f}  p90 {d['p90']}")
+    t = m.get("timeout")
+    if t:
+        o += ["", f"(4) runs cancelled by the job's {t['limit_min']}-minute timeout: "
+                  f"{t['by_timeout']} of {t['cancelled']} cancelled "
+                  f"({t['other_cancelled']} cancelled otherwise)",
+              "    runs: " + ids(t["runs"])]
+    fs = m.get("full_scope")
+    if fs:
+        o += ["", f"(5) full scope ('scopes: all'): {fs['scopes_all']} of {fs['known']} runs with "
+                  f"a scope line = {share(fs['share_of_known'])}; unknown {fs['unknown']} "
+                  f"({fs['unknown_no_log']} without a log, "
+                  f"{fs['unknown_no_scope_line']} whose log has no scope line)",
+              "    full-scope runs: " + ids(fs["runs_all"]),
+              "    unknown runs: " + ids(fs["runs_unknown"])]
+    e = m.get("environment_step")
+    if e:
+        d = e["min"]
+        o += ["", f"(6) environment step, minutes: n={d['n']} median {f1(d['median'])} "
+                  f"p90 {f1(d['p90'])} max {f1(d['max'])}; over {e['over_min']} min: "
+                  f"{e['over']} run(s); no step: {e['no_step']}",
+              "    over: " + (" ".join(f"{r['run']} ({r['min']:.0f} min)" for r in e["runs_over"])
+                             or "-")]
+    if "merged_per_day" in m:
+        o += ["", "(7) pull requests merged into main per day (UTC, by merged_at)"]
+        if m["merged_per_day"] is None:
+            o.append("    unknown (the pulls API was not reachable)")
+        else:
+            for d, n in m["merged_per_day"].items():
+                o.append(f"    {d}  {n}")
+            o.append("    merged: " + ids(m["merged_pr_numbers"], "#"))
+    if m.get("left_out"):
+        o += ["", "left out (could not be fetched; not guessed):"]
+        o += ["    " + x for x in m["left_out"]]
     return o
+
+
+def ids(xs, prefix=""):
+    return " ".join(f"{prefix}{x}" for x in xs) if xs else "-"
+
+
+def share(v):
+    return "-" if v is None else f"{100 * v:.0f} %"
 
 
 def report_text(rep):
@@ -447,7 +602,7 @@ def report_text(rep):
     o += ["", "per day (UTC, by job start; merged by merge time)"]
     for d, v in rep["per_day"].items():
         o.append(f"    {d}  {v['runs']:>4} runs {v['hours']:>8.1f} h  {v['merged']:>3} merged")
-    o += ["", f"runs cancelled by the job's {TIMEOUT_MIN}-minute timeout: {len(rep['timeout_runs'])}"]
+    o += ["", "timeout runs in detail"]
     for t in rep["timeout_runs"]:
         o.append(f"    run {t['run']} {t['branch']} {t['hours']:.1f} h  scopes: {t['scopes']}")
     s = rep["scope"]
@@ -483,11 +638,19 @@ def compare_text(a, b):
     ma, mb = a["measures"], b["measures"]
     o = [f"before: {ma['window']['since']} .. {ma['window']['until']}",
          f"after:  {mb['window']['since']} .. {mb['window']['until']}", "",
-         f"{'measure':<40}{'before':>10}{'after':>10}{'change':>10}"]
+         f"{'measure':<48}{'before':>10}{'after':>10}{'change':>10}"]
 
-    def line(name, x, y):
+    def line(name, x, y, fmt=f1):
         ch = "" if x in (None, 0) or y is None else f"{100 * (y - x) / x:+.0f} %"
-        o.append(f"{name:<40}{f1(x):>10}{f1(y):>10}{ch:>10}")
+        o.append(f"{name:<48}{fmt(x):>10}{fmt(y):>10}{ch:>10}")
+
+    def g(mm, *path):
+        for k in path:
+            mm = mm.get(k) if isinstance(mm, dict) else None
+        return mm
+
+    def n(v):
+        return "-" if v is None else str(v)
 
     for c in sorted(set(ma["time_to_verdict_min"]) | set(mb["time_to_verdict_min"])):
         da = ma["time_to_verdict_min"].get(c, {})
@@ -501,25 +664,126 @@ def compare_text(a, b):
     line("PRs merged per day", ma["merged_prs_per_day"], mb["merged_prs_per_day"])
     for k in ("max", "mean", "p90"):
         line(f"VMs at once, {k}", ma["vms_at_once"]["all"][k], mb["vms_at_once"]["all"][k])
+    line("runs", len(ma.get("run_ids") or []) or None, len(mb.get("run_ids") or []) or None, n)
+    line(f"runs cancelled by the {TIMEOUT_MIN}-min timeout", g(ma, "timeout", "by_timeout"),
+         g(mb, "timeout", "by_timeout"), n)
+    line("runs cancelled otherwise", g(ma, "timeout", "other_cancelled"),
+         g(mb, "timeout", "other_cancelled"), n)
+    line("full-scope share of runs with a scope line, %",
+         *(None if v is None else 100 * v for v in (g(ma, "full_scope", "share_of_known"),
+                                                    g(mb, "full_scope", "share_of_known"))))
+    line("runs with the scope unknown", g(ma, "full_scope", "unknown"),
+         g(mb, "full_scope", "unknown"), n)
+    line("environment step min, median", g(ma, "environment_step", "min", "median"),
+         g(mb, "environment_step", "min", "median"))
+    line("environment step min, p90", g(ma, "environment_step", "min", "p90"),
+         g(mb, "environment_step", "min", "p90"))
+    line(f"environment step over {ENV_SLOW_MIN} min, runs", g(ma, "environment_step", "over"),
+         g(mb, "environment_step", "over"), n)
+    for side, mm in (("before", ma), ("after", mb)):
+        o.append("")
+        o.append(f"{side} runs ({len(mm.get('run_ids') or [])}): " + ids(mm.get("run_ids")))
+        if mm.get("timeout"):
+            o.append(f"{side} timeout runs: " + ids(mm["timeout"]["runs"]))
+        if mm.get("full_scope"):
+            o.append(f"{side} full-scope runs: " + ids(mm["full_scope"]["runs_all"]))
+        if mm.get("merged_pr_numbers") is not None:
+            o.append(f"{side} merged: " + ids(mm["merged_pr_numbers"], "#"))
+        for x in mm.get("left_out") or []:
+            o.append(f"{side} left out: {x}")
     return "\n".join(o)
 
 
 # ---------------------------------------------------------------- main
 
+LOG_MEASURES = ("the full-scope share counts them as unknown; their failing rows, "
+                "named rows and built entries are left out, and a timeout is told "
+                "by the job's and steps' durations only")
+
+
+def window(text):
+    """'FROM..TO' (UTC ISO times) -> (since, until) as timestamps."""
+    a, sep, b = text.partition("..")
+    try:
+        since, until = parse_ts(a), parse_ts(b)
+    except ValueError:
+        since = until = None
+    if not sep or since is None or until is None or until <= since:
+        raise argparse.ArgumentTypeError(
+            f"{text!r}: want FROM..TO, e.g. 2026-11-30T17:09:00Z..2026-12-01T17:45:00Z")
+    return since, until
+
+
+def measure(api, since, until, a):
+    """Fetch and analyze one window; what could not be fetched is named in
+    the report's measures.left_out instead of failing."""
+    gaps = []
+    runs, jobs, pulls = fetch_all(api, since, until, gaps=gaps)
+    logs, no_log = {}, 0
+    if a.no_logs:
+        gaps.append("job logs (--no-logs): " + LOG_MEASURES)
+    else:
+        for r in runs:
+            j = check_job(jobs.get(r["id"], []))
+            if j:
+                text = api.get_log(j["id"])
+                if text is None:
+                    no_log += 1
+                else:
+                    logs[j["id"]] = text
+        if no_log:
+            why = "no GH_TOKEN/GITHUB_TOKEN (the logs endpoint needs one)" \
+                if not api.token else "the API refused"
+            gaps.append(f"job logs of {no_log} run(s): {why}: " + LOG_MEASURES)
+    if pulls is None:
+        gaps.append("merged pull requests per day and machine-hours per merged pull "
+                    "request: unknown")
+    return analyze(runs, jobs, pulls, logs, since, until, a.row, a.same_main_hours,
+                   left_out=gaps)
+
+
+EPILOG = """measures (each with the run IDs it counted):
+  (1) time to verdict, median and p90, split into success and failure
+  (2) machine-hours per merged pull request
+  (3) VMs (gate jobs) at once
+  (4) timeout: runs cancelled by the job's 300-minute timeout-minutes, told
+      apart from other cancellations by the job's or a step's duration
+  (5) full scope: share of runs whose check.sh log printed 'scopes: all';
+      a run without a log or scope line is counted as unknown, never guessed
+  (6) environment step: its duration, and the runs where it took over 10 min
+  (7) merged per day: pull requests merged into main per day (pulls API,
+      state closed, merged_at in the window)
+
+Token from GH_TOKEN or GITHUB_TOKEN. Without one the unauthenticated REST API
+is used for runs, jobs, steps and pulls; job logs need a token, and the
+report names every measure it had to leave out.
+
+  --since A --until B          one window
+  --before A..B --after C..D   both windows side by side, with their run IDs
+  --compare X.json Y.json      the same from two saved --json reports"""
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Measure the gate: time to verdict, machine-hours per merged pull "
-                    "request, VMs at once, and the row/scope/environment details "
-                    "(read-only against the GitHub API; see the module's header).")
+                    "request, VMs at once, the timeout, full-scope, environment-step and "
+                    "merged-per-day measures, and the row/scope/environment details "
+                    "(read-only against the GitHub API; see the module's header).",
+        epilog=EPILOG, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--since", help="window start, UTC, e.g. 2026-11-30T17:09:00Z")
     ap.add_argument("--until", help="window end, UTC, e.g. 2026-12-01T17:45:00Z")
+    ap.add_argument("--before", type=window, metavar="FROM..TO",
+                    help="the 'before' window; with --after prints both windows' measures "
+                         "side by side with their run IDs")
+    ap.add_argument("--after", type=window, metavar="FROM..TO", help="the 'after' window")
     ap.add_argument("--cache", default=os.path.join(os.environ.get("TMPDIR", "."), "ci_stats_cache"),
                     help="directory for the raw JSON and logs; a rerun makes no request "
                          "(default $TMPDIR/ci_stats_cache)")
     ap.add_argument("--repo", default="signal-slot/yakogl")
-    ap.add_argument("--json", action="store_true", help="print the report as JSON")
+    ap.add_argument("--json", action="store_true", help="print the report as JSON "
+                    "(with --before/--after: {\"before\": ..., \"after\": ...})")
     ap.add_argument("--compare", nargs=2, metavar=("BEFORE.json", "AFTER.json"),
-                    help="print the three measures of two --json reports side by side")
+                    help="print the measures of two --json reports side by side")
     ap.add_argument("--row", action="append", metavar="SUBSTR",
                     help="a row label (substring) whose durations to report; repeatable "
                          "(default: the host-test powervr and vivante rows)")
@@ -532,24 +796,28 @@ def main(argv=None):
         ra, rb = (json.load(open(p)) for p in a.compare)
         print(compare_text(ra, rb))
         return 0
-    if not (a.since and a.until):
-        ap.error("--since and --until are required (or --compare)")
-    since, until = parse_ts(a.since), parse_ts(a.until)
+    if bool(a.before) != bool(a.after):
+        ap.error("--before and --after go together")
+    if a.before and (a.since or a.until):
+        ap.error("--before/--after or --since/--until, not both")
+    if not a.before and not (a.since and a.until):
+        ap.error("--since and --until are required (or --before/--after, or --compare)")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     api = Api(a.cache, token, a.repo)
     try:
-        runs, jobs, pulls = fetch_all(api, since, until)
-        logs = {}
-        if not a.no_logs:
-            for r in runs:
-                j = check_job(jobs.get(r["id"], []))
-                if j:
-                    logs[j["id"]] = api.get_log(j["id"])
+        if a.before:
+            ra, rb = (measure(api, s, u, a) for s, u in (a.before, a.after))
+            print(json.dumps({"before": ra, "after": rb}, indent=1, sort_keys=True)
+                  if a.json else compare_text(ra, rb))
+            return 0
+        rep = measure(api, parse_ts(a.since), parse_ts(a.until), a)
     except NoRequest as e:
         print("ci_stats:", e, file=sys.stderr)
         return 2
-    rep = analyze(runs, jobs, pulls, logs, since, until, a.row, a.same_main_hours)
     print(json.dumps(rep, indent=1, sort_keys=True) if a.json else report_text(rep))
+    if not token:
+        print("ci_stats: no GH_TOKEN/GITHUB_TOKEN: unauthenticated API; "
+              "see 'left out' above", file=sys.stderr)
     return 0
 
 
