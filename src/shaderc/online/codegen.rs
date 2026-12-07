@@ -410,7 +410,7 @@ pub fn assemble_from_ir_blocks(
     front_flipped: bool,
     members: &[(u16, u16)],
 ) -> Result<ShcShader, CompileError> {
-    assemble_from_ir_with(m, scratch, uniforms, front_flipped, members, select::SelectOptions::BUILT)
+    assemble_from_ir_with(m, scratch, uniforms, front_flipped, members, select::SelectOptions::now())
 }
 
 /// [`assemble_from_ir_blocks`] for the core `opts` describes rather than the
