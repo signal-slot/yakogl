@@ -2644,17 +2644,47 @@ if [ "${1-}" = "--pool-demo" ]; then
   step "demo    fails" sh -c 'echo "demo output"; exit 3'
   gap "demo    was not run"
   # Two compilers (each a row whose command the compiler slots' wrapper runs
-  # as cargo would run rustc) and two rows that run no compiler. Each counts
-  # its kind inside the same second as itself and fails above
-  # YAKOGL_DEMO_AT_ONCE (default no limit). With one compiler slot the two
-  # compilers cannot overlap; the two other rows can, because a row holds
-  # no slot. A row waits up to 3 s for the other of its kind, so two that
-  # can run at once are seen at once.
+  # as cargo would run rustc) and two rows that run no compiler. Each prints
+  # how many of its kind ran at once and fails above YAKOGL_DEMO_AT_ONCE
+  # (default no limit). With one compiler slot the two compilers cannot
+  # overlap; the two other rows can, because a row holds no slot.
+  #
+  # A hand-shake, not a time window, decides the count (issue #25438: a
+  # 1 s window was missed on a loaded host, where the two rows started
+  # 3 s apart). Each leaves <kind>.in.<me> when it starts, then waits for
+  # one of: its pair's <kind>.done.<pair> (the pair ended first: its count
+  # is the count), its pair's <kind>.in.<pair> (both are inside: 2), or a
+  # proof that the pair cannot start while this one runs (one row at a
+  # time, or, for a compiler, a compiler waiting in the slots' queue for
+  # the units this one holds: 1). Then it leaves its count in
+  # <kind>.done.<me>. The wait has no time limit that decides: only a pair
+  # that neither starts nor ends in 600 s, a broken pool, fails the row.
+  rm -f "$demo"/compiler.* "$demo"/row.*
+  # shellcheck disable=SC2016 # expanded by the row's sh
+  pair='d=$0 k=$1 me=$2 other=$3 jobs=$4 most=$5 i=0
+    touch "$d/$k.in.$me"
+    while :; do
+      if [ -e "$d/$k.done.$other" ]; then n=$(cat "$d/$k.done.$other"); break; fi
+      if [ -e "$d/$k.in.$other" ]; then n=2; break; fi
+      [ "$jobs" -eq 1 ] && { n=1; break; }
+      if [ "$k" = compiler ] && [ -n "${YAKOGL_CHECK_SLOTS_DIR-}" ]; then
+        flock -n -E 75 "$YAKOGL_CHECK_SLOTS_DIR/queue" true
+        [ $? -eq 75 ] && { n=1; break; }
+      fi
+      i=$((i + 1))
+      [ $i -lt 6000 ] || { echo "$k $me: its pair neither started beside it nor ended in 600 s"; exit 1; }
+      sleep 0.1
+    done
+    echo "$n" > "$d/$k.done.$me.new" && mv "$d/$k.done.$me.new" "$d/$k.done.$me"
+    echo "${k}s: $n at once"
+    test "$n" -le "$most"'
   for x in a b; do
-    step "demo    compiler $x" "${RUSTC_WRAPPER:-env}" sh -c "touch '$demo/compiler.$x'; sleep 1; n=\$(ls '$demo'/compiler.* | wc -l); rm -f '$demo/compiler.$x'; echo \"compilers: \$n at once\"; test \$n -le ${YAKOGL_DEMO_AT_ONCE:-99}" --crate-name "demo_$x" src/lib.rs
+    y=$([ $x = a ] && echo b || echo a)
+    step "demo    compiler $x" "${RUSTC_WRAPPER:-env}" sh -c "$pair" "$demo" compiler $x $y "$JOBS" "${YAKOGL_DEMO_AT_ONCE:-99}" --crate-name "demo_$x" src/lib.rs
   done
   for x in a b; do
-    step "demo    row $x" sh -c "touch '$demo/row.$x'; i=0; while [ \$i -lt 30 ] && [ \$(ls '$demo'/row.* | wc -l) -lt 2 ]; do sleep 0.1; i=\$((i + 1)); done; n=\$(ls '$demo'/row.* | wc -l); sleep 0.5; rm -f '$demo/row.$x'; echo \"rows: \$n at once\"; test \$n -le ${YAKOGL_DEMO_AT_ONCE:-99}"
+    y=$([ $x = a ] && echo b || echo a)
+    step "demo    row $x" sh -c "$pair" "$demo" row $x $y "$JOBS" "${YAKOGL_DEMO_AT_ONCE:-99}"
   done
   [ "${3-}" = nolanes ] || uses w:demo
   step "demo    writes the lane's file" sh -c "sleep 1 && echo written > '$demo/lane'"
