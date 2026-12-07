@@ -250,6 +250,52 @@ impl<'a> Arena<'a> {
         self.head.set(mark);
     }
 
+    /// [`Arena::reset_to`] `mark`, keeping one slice: `s`, when it was
+    /// allocated after `mark`, is moved down to the first place at or above
+    /// `mark` aligned for `T`, and everything else allocated after `mark`
+    /// is given back. A pass whose only result is `s` leaves just `s`
+    /// behind, not its working tables (the V3D's register allocation and
+    /// list orders, `v3d::chain::walk`). `s` itself when it lies below
+    /// `mark` (a remembered free block), after the reset; when it is not
+    /// this arena's, nothing is changed.
+    ///
+    /// # Safety
+    /// As [`Arena::reset_to`]: nothing allocated after `mark` may be read
+    /// or written again, `s` included (the returned slice replaces it).
+    pub unsafe fn keep_only<T: Copy>(&self, mark: usize, s: &'a [T]) -> &'a [T] {
+        let head = self.head.get();
+        let bytes = core::mem::size_of_val(s);
+        let start = (s.as_ptr() as usize).wrapping_sub(self.base as usize);
+        if self.top_down || mark > head {
+            return s;
+        }
+        if bytes == 0 || start.checked_add(bytes).is_some_and(|e| e <= mark) {
+            // SAFETY: the caller's contract; `s` is not above `mark`.
+            unsafe { self.reset_to(mark) };
+            return s;
+        }
+        if start < mark || start.checked_add(bytes).is_none_or(|e| e > head) {
+            return s;
+        }
+        let addr = self.base as usize;
+        let pad = (align_of::<T>() - (addr.wrapping_add(mark) % align_of::<T>())) % align_of::<T>();
+        /* `s` is aligned and starts at or above `mark`, so the first aligned
+         * place at or above `mark` is at or below it */
+        let dst = mark + pad;
+        debug_assert!(dst <= start);
+        // SAFETY: the caller's contract makes `[mark, head)` dead but for
+        // `s`, which the reset below does not touch (it moves the pointer
+        // and forgets free blocks, nothing else).
+        unsafe { self.reset_to(mark) };
+        // SAFETY: both ranges are inside the buffer (`dst + bytes <=
+        // start + bytes <= head`); `copy` allows them to overlap.
+        unsafe { core::ptr::copy(self.base.add(start), self.base.add(dst), bytes) };
+        self.head.set(dst + bytes);
+        // SAFETY: `[dst, dst + bytes)` now holds `s`'s elements, aligned for
+        // `T`, and is handed out (below the bump pointer) to no one else.
+        unsafe { slice::from_raw_parts(self.base.add(dst) as *const T, s.len()) }
+    }
+
     /// Fill `[from, used())` with `byte`: a test's way of making a stale
     /// reference into memory given back by [`Arena::reset_to`] read
     /// garbage instead of the value it used to hold.
@@ -526,6 +572,32 @@ mod tests {
         assert_eq!(y, [1, 2]);
         let xr = x.as_ptr() as usize..x.as_ptr() as usize + 12;
         assert!(!xr.contains(&(y.as_ptr() as usize)), "the two allocations do not overlap");
+    }
+
+    /// `keep_only` leaves the kept slice, moved down to the mark, and gives
+    /// back the rest; a slice from below the mark stays where it is.
+    #[test]
+    fn keep_only_moves_the_kept_slice_down_and_gives_back_the_rest() {
+        let mut buf = std::vec![0u8; 4096];
+        let a = Arena::new(&mut buf[1..]);
+        let before = a.alloc_filled::<u8>(3, 1).expect("bytes");
+        let mark = a.used();
+        let _work = a.alloc_filled::<u64>(40, 5).expect("tables");
+        let out = a.alloc_copy::<u32>(&[10, 11, 12, 13]).expect("result");
+        let _more = a.alloc_filled::<u8>(100, 6).expect("more");
+        // SAFETY: nothing allocated after `mark` but `out` is read again.
+        let kept = unsafe { a.keep_only(mark, out) };
+        assert_eq!(kept, [10, 11, 12, 13]);
+        assert_eq!(kept.as_ptr() as usize % align_of::<u32>(), 0, "aligned");
+        assert!(kept.as_ptr() as usize - a.base_addr() < mark + 4, "at the first aligned place above the mark");
+        assert_eq!(a.used(), kept.as_ptr() as usize - a.base_addr() + 16, "the rest given back");
+        assert_eq!(before, [1, 1, 1]);
+        /* an empty result: everything after the mark given back */
+        let mark2 = a.used();
+        let _w = a.alloc_filled::<u64>(8, 0).expect("tables");
+        // SAFETY: as above.
+        assert!(unsafe { a.keep_only::<u32>(mark2, &[]) }.is_empty());
+        assert_eq!(a.used(), mark2);
     }
 
     /// A top-down arena hands out the END of its buffer: what it has handed

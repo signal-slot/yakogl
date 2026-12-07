@@ -2103,6 +2103,19 @@ impl<'m, 'a> Walk<'m, 'a> {
         let ops = self.ops.as_slice();
         let seen = a.alloc_filled(ops.len(), false)?;
         let mut stack: AVec<'a, S> = AVec::new();
+        let r = self.uniform_from(a, c, seen, &mut stack);
+        /* Both tables go back: this is asked at every `if` and loop exit of
+         * the walk, and kept they were a table per operation per question
+         * (dEQP-GLES3 metamorphic.synthetic.variant_3: about 960 KB). */
+        stack.release(a);
+        // SAFETY: `seen` is read by no one after `uniform_from` returned.
+        unsafe { a.give_back(seen) };
+        r
+    }
+
+    /// [`Walk::is_uniform`]'s walk, with its two tables.
+    fn uniform_from(&self, a: &Arena<'a>, c: S, seen: &mut [bool], stack: &mut AVec<'a, S>) -> Result<bool, PrepError> {
+        let ops = self.ops.as_slice();
         stack.push(a, c)?;
         while let Some(x) = stack.pop() {
             let i = x.0 as usize;
