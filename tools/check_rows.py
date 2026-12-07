@@ -81,6 +81,7 @@ row of the gate, not a claim; it lives in the directory of what it checks:
     uses: w:rgx-target
     rowkey: key_python_row tools/pvr/km
     needs: build/x/y.bin (how to make it)
+    weight: 2
 
 - `row:` is the label: the kind padded to eight columns (tools, run,
   gen, cc, sha256, host, test, clippy, check, build) and the text, as
@@ -95,7 +96,10 @@ row of the gate, not a claim; it lives in the directory of what it checks:
 - `uses:` the lanes (check.sh's `uses`: w:NAME or r:NAME), `rowkey:` the
   input key (a key_* function of check.sh and its arguments), `needs:` a
   file the checkout does not carry and how to make it (without the file the
-  row is a gap naming it).
+  row is a gap naming it), `weight:` the cores the row keeps busy, for a
+  row that starts several processes itself (check.sh's `weight`; without
+  it, check.sh gives the row the weight of its runner: the pool in
+  check.sh).
 - A line that starts with a blank continues the line above it.
 
 Prints one line per row, sorted by the path of the check.rows file and then
@@ -103,14 +107,14 @@ in the order of the file, the fields separated by the unit separator (0x1f,
 not a blank to the shell's `read`, so an empty field stays a field):
 
     row US <check.rows path> US <label> US <scopes> US <uses> US <rowkey> US
-    <needs file> US <needs how> US <command word> US ...
+    <needs file> US <needs how> US <weight> US <command word> US ...
 
 Refused (exit 1, every reason on stderr, nothing on stdout): a key other
 than those, a row without `run:`, a label that is not a kind and a text, a
 label declared twice, a command the shell cannot split, a first word with a
 `/` that is not a tracked file, a lane that is not w:NAME or r:NAME, a
 rowkey that does not start with a key_* function, a `needs:` without its
-how, and every reason --scopes refuses the claims for.
+how, a weight that is not a count, and every reason --scopes refuses the claims for.
 
 --claims: the claims, one line per block in the order --scopes reads them
 (`<directory> TAB <globs, or *> TAB <scopes>`).
@@ -145,7 +149,7 @@ LABEL = re.compile(r"^(tools|run|gen|cc|sha256|host|test|clippy|check|build) +\S
 LANE = re.compile(r"[rw]:[A-Za-z0-9_-]+")
 KEY_FN = re.compile(r"key_[a-z0-9_]+")
 CLAIM_KEYS = ("scope", "paths")
-ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs")
+ROW_KEYS = ("row", "run", "scope", "uses", "rowkey", "needs", "weight")
 US = "\x1f"
 # YAKOGL_CHECK_ROWS_AT: the commit whose tree is read (None: the work tree)
 AT = os.environ.get("YAKOGL_CHECK_ROWS_AT") or None
@@ -407,7 +411,11 @@ def row_blocks(files, claims, bad):
                 if not needs or not how:
                     bad.append("%s:%d: 'needs:' is a file and how to make it" % (path, b["needs"][0]))
                     continue
-            got.append(US.join(["row", path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how]
+            weight = b["weight"][1].strip() if "weight" in b else ""
+            if "weight" in b and not re.fullmatch(r"[1-9][0-9]*", weight):
+                bad.append("%s:%d: a weight is a count of cores" % (path, b["weight"][0]))
+                continue
+            got.append(US.join(["row", path, label, " ".join(scopes), " ".join(uses), " ".join(key), needs, how, weight]
                                + words))
     return got
 
