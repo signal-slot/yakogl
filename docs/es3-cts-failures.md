@@ -190,7 +190,8 @@ not-pass list, per case: `tools/cts/imx8mp-gles3-compare.py --tsv`.
 | multisample .. pbo (23) | RC1, RC8, RC10 (n-negapi: `negative_api`, `pbo.renderbuffer`, `multisample`). Fixed on main after `9bc82915`: `clear_bufferiv`/`uiv` by `8f019dae`, `program_parameteri` by `ab8b7cbf`, `uniformui{,v}` by `bc200f21`, `texsubimage2d`/`3d` by `bece11ec`. Open behind GC multisample (`max_samples` 0: `blit_framebuffer_multisample`, the 4x step of `read_pixels_fbo_format_mismatch`, `fbo_max_samples`) and the 128-bit render target (`pbo.renderbuffer.rgba32{i,ui}_*`, the RGBA32I/UI step of `read_pixels_fbo_format_mismatch`) |
 | draw, draw_buffers_indexed (3) | `gc-draw-int-byte-short-attrib`: integer byte/short buffer arrays fetched in place (the in-place cases fail, the converted ones pass); `draw_buffers_indexed` is NotSupported (RC14, host-predicted) |
 | instanced (21) | `appendix-a-t6-instanced`: the campaign image predates V1 (`6c4759ea`); the divisor-2 draw was split per instance and V0 refused instances 1.. reading `gl_InstanceID`; fixed on main, the divisor above 1 is unmeasured on the board |
-| fragment_ops (10-12, 16, 17) | RC7 (`blend.fbo_srgb` `max`/`min` on an sRGB target); entries 13-15 (the rest of `fbo_srgb`) not run |
+| fragment_ops (10-17) | RC7 (`blend.fbo_srgb` `max`/`min` on an sRGB target, e12). Entries 13-15 (the rest of `fbo_srgb`, `depth`, `depth_stencil.random`) were measured on the Armadillo-X2 (same SoC and GPU; `-rows14-16/`): counts only, no names, so no cause in the map; the console showed `Image compare failed` on `fbo_srgb` cases, as the recipe's host reading predicts (`pe_logic_op_srgb` writes the sRGB bit with its mask bit set, `src/vivante/backend.rs`); no hang and no reset, contrary to the map's predicted `gc-gpu-hang-fbo-srgb-blend` |
+| uniform_api, vertex_array_objects, vertex_arrays, info (128-132) | measured on the Armadillo-X2 (`-rows129-133/`). RC13 (`uniform_api.random.83`: the compiler refuses it on the host too; `random.21`: refused on the host at `26d1c4a2`, not from `5454be1b` on); entries 131 and 132 have no fail |
 | lifetime (22) | RC3 (`attach.deleted_output.buffer_transform_feedback`, its known case) |
 | implementation_limits (in 20) | RC10, RC14 (the limits moved after the campaign commit, plan #359) |
 
@@ -740,11 +741,12 @@ refuses `GL_HALF_FLOAT` and the packed types, and the getters refuse
   AM62P run (`docs/notes/instanceid-per-draw.md` section 5).
   The V3D takes any divisor and is expected to pass.
 - **T7, the i.MX8MP and Pi 4 columns**: their first whole dEQP-GLES3 trees.
-  The i.MX8MP's is 48 of 133 entries at `9bc82915` ("GC7000UL (i.MX8MP)
-  failures by group"): `attribute_location` 298 / 298 pass (T4 closed on
-  the board), `default_vertex_attrib` fails the 24 non-square matrix cases,
-  `instanced.*.mixed.*` fails all 6 (the image predates V1, `6c4759ea`; not a measurement of the divisor), `vertex_arrays` not
-  run yet (entry 132).
+  The i.MX8MP's is the slices of `9bc82915` ("GC7000UL (i.MX8MP)
+  failures by group"; entries 13-15 and 128-132 measured on the
+  Armadillo-X2): `attribute_location` passes in full (T4 closed on
+  the board), `default_vertex_attrib` fails its non-square matrix cases,
+  `instanced.*.mixed.*` fails (the image predates V1, `6c4759ea`; not a measurement of the divisor), `vertex_arrays`
+  (entries 131-132, Armadillo-X2) has no fail.
 
 These verdicts are API-level for `attribute_location` and reproduce on the
 host (`tools/cts/host-deqp-run.sh`, `tools/cts/README.md` section 2b);
