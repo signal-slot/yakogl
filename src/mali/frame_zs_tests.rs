@@ -582,8 +582,20 @@ mod rebind {
                 glGenRenderbuffers(1, &mut r);
                 glBindRenderbuffer(GL_RENDERBUFFER, r);
                 glRenderbufferStorage(GL_RENDERBUFFER, format, SIZE, SIZE);
-                glFramebufferRenderbuffer(GL_FRAMEBUFFER, attach, GL_RENDERBUFFER, r);
+                /* GL_DEPTH_STENCIL_ATTACHMENT is ES 3.0: an ES 2.0 context
+                 * (GL_OES_packed_depth_stencil) attaches the packed
+                 * renderbuffer to both points, and a `report-es2` build
+                 * refuses the ES 3.0 point (tests/es2_error_rules_fbo.rs) */
+                let points: &[GLenum] = if crate::REPORT_ES2 && attach == GL_DEPTH_STENCIL_ATTACHMENT {
+                    &[GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT]
+                } else {
+                    &[attach]
+                };
+                for &point in points {
+                    glFramebufferRenderbuffer(GL_FRAMEBUFFER, point, GL_RENDERBUFFER, r);
+                }
             }
+            assert_eq!(glGetError(), GL_NO_ERROR, "the attachments");
             assert_eq!(glCheckFramebufferStatus(GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE, "0x{colour:x}");
             glViewport(0, 0, SIZE, SIZE);
             /* RecreateBuffersTest::render: the first frame */

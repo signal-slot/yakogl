@@ -5207,6 +5207,8 @@ void main (void)
         fn a_vertex_shaders_constant_lane_is_folded_into_the_fragment_shader_at_link() {
             let _serial = test_lock();
             for (vs, fs, json) in [
+                /* GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope) */
+                #[cfg(not(feature = "report-es2"))]
                 (
                     include_str!("../../../tools/mali/testdata/case114_f.vert"),
                     include_str!("../../../tools/mali/testdata/case114_f.frag"),

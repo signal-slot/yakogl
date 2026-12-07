@@ -133,6 +133,7 @@ fn the_16bit_fclamp_pos_of_a_pair_selects_as_mesa() {
 /// names (bifrost_compile.c:3216-3226): intuni_intrt's `uint` of
 /// `gl_FragCoord.x`'s pixel coordinate.
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn u2u32_of_a_16bit_lane_selects_as_mesa() {
     rows_select_as_mesa(&[("intuni_intrt", row(Alu::U2u32, 32, 1))]);
 }
@@ -154,6 +155,7 @@ fn umax_selects_as_mesa() {
 const UADD_SAT: [(&str, Row); 1] = [("fsarith_int_div_es300", row(Alu::UaddSat, 32, 1))];
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn uadd_sat_selects_as_mesa() {
     rows_select_as_mesa(&UADD_SAT);
 }
@@ -166,6 +168,7 @@ const ULT: [(&str, Row); 2] =
     [("intuni_ifelse_uint", row(Alu::Ucmp(Cmpf::Lt), 32, 1)), ("intuni_ifelse_uint", row(Alu::UaddSat, 32, 1))];
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn ult_pan_selects_as_mesa() {
     rows_select_as_mesa(&ULT);
 }
@@ -182,6 +185,7 @@ const EXTRACT_U8: [(&str, Row); 3] = [
 ];
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn extract_u8_selects_as_mesa() {
     rows_select_as_mesa(&EXTRACT_U8);
 }
@@ -197,6 +201,7 @@ const UOPS: [(&str, Row); 4] = [
 ];
 
 #[test]
+#[cfg(not(feature = "report-es2"))] // compiles GLSL ES 3.00, which a report-es2 build refuses (pp.rs out_of_scope)
 fn umin_and_insert_u16_select_as_mesa() {
     rows_select_as_mesa(&UOPS);
 }
