@@ -743,7 +743,8 @@ if [ -n "$CHANGED_BASE" ]; then
   # ALL: cannot tell, every target of the test rows; WIDEN: a reader outside
   # tests/ (a tool, a table proof) reads a changed file, so every row; else
   # the targets, plus redaction_scan (it scans the whole tree, new test file
-  # included) and the library's test_rules (it reads tests/*.rs).
+  # included). The rules about the text of tests/ are the row `tools   source
+  # rules` (tools/source_rules.py, scope treekey), not a test target.
   case " $SCOPES " in *" tests "*)
     tests_paths=$(for cp in $changed_paths; do case " $(scope_of_path "$cp") " in *" tests "*) echo "$cp" ;; esac; done
       # a path whose claim changed, as a changed path
@@ -2035,7 +2036,7 @@ TEST_TREE_PATHS=(
   tools/v3d/tri-shaders     # the V3D chain tests (library)
   driver/src/v3d src/osal third_party/mesa-26.2.1 # tests/v3d_glmark2_mem.rs compiles C with cc
   tools/mali                                     # src/mali/genxml/mesa_tests.rs: gen_pack_rs.py, pack_ref.c
-  src/gl                                         # tests/es3_mrt4_indexed.rs reads the GL core's sources
+  src/gl/state.rs                                # tests/v3d71_limits.rs reads the GL core's limits
   # tests/v3d71_verify_corpus.rs runs glsl2v3d.py when V3D_SHC is set; the
   # script imports the two Vivante modules and reads gen_gl_test_shaders.py
   tools/v3d/glsl2v3d.py tools/vivante/glsl2vivante.py tools/vivante/es100.py
@@ -2057,22 +2058,18 @@ tree_key_scan() {
   python3 -I tools/check_tree_key_scan.py --keyed "${TEST_TREE_PATHS[@]}" --scan "${TREE_KEY_SCAN_DIRS[@]}"
 }
 # The hash of those files (their blob ids; a file changed or added in the
-# working tree by its content). The library's own unit tests (src/lib.rs)
-# also read src/ and tests/ (src/test_rules.rs). Outside git, the glmark2
-# corpus tests/glmark2_corpus.rs reads when an earlier glmark2 row generated
-# it (build/glmark2-host/shaders), by content. Left out: the commit and
+# working tree by its content). Outside git, the glmark2 corpus
+# tests/glmark2_corpus.rs reads when an earlier glmark2 row generated it
+# (build/glmark2-host/shaders), by content. Left out: the commit and
 # `git status`, which yakogl-precompile's tests ask git for; they become the
 # mark in a generated table's header, and no test compares a mark with
 # anything but another table made from the same tree.
-# $1: lib or other.
 test_tree_key() {
-  local f="$TEST_STATE/tree-key-$1" tmp g=build/glmark2-host/shaders
-  local -a paths=("${TEST_TREE_PATHS[@]}")
-  [ "$1" = lib ] && paths+=(src tests)
+  local f="$TEST_STATE/tree-key" tmp g=build/glmark2-host/shaders
   if [ ! -s "$f" ]; then
     tmp="$f.tmp.$BASHPID"
     {
-      tree_listing "${paths[@]}" || return 1
+      tree_listing "${TEST_TREE_PATHS[@]}" || return 1
       if [ -d "$g" ]; then
         find "$g" -type f -print0 | sort -z | xargs -0 -r sha256sum || return 1
       fi
@@ -2221,7 +2218,7 @@ for line in sys.stdin:
         continue
     seen.add(m["executable"])
     t = m["target"]
-    print("\t".join([m["executable"], os.path.dirname(m["manifest_path"]), t["name"], "/".join(t["kind"]), t["src_path"]]))
+    print("\t".join([m["executable"], os.path.dirname(m["manifest_path"]), t["name"], "/".join(t["kind"])]))
 ') || return 1
   # A recording run: the dep-info of every unit of this tree the build made
   # or found fresh, and the build scripts' outputs (their rerun-if-changed
@@ -2254,7 +2251,7 @@ for line in sys.stdin:
     echo "0 0" >> "$TEST_STATE/counts"
     return 1
   fi
-  local envk treek_lib treek_other
+  local envk treek
   # A key that could not be made is a red row, never an empty key.
   #
   # In a recording run the keys are made outside the trace: what they read
@@ -2262,21 +2259,18 @@ for line in sys.stdin:
   # variable names) decides only whether a binary that passed on main runs
   # again, never what the row's binaries do. The record then names what the
   # binaries themselves read (tools/check_reads.py).
-  envk=$(untraced test_env_key) && treek_lib=$(untraced test_tree_key lib) && treek_other=$(untraced test_tree_key other) &&
-    [ ${#envk} -eq 64 ] && [ ${#treek_lib} -eq 64 ] && [ ${#treek_other} -eq 64 ] || {
-    echo "cargo_test: the cache key could not be made (env '${envk-}', tree '${treek_other-}', lib tree '${treek_lib-}')"
+  envk=$(untraced test_env_key) && treek=$(untraced test_tree_key) && [ ${#envk} -eq 64 ] && [ ${#treek} -eq 64 ] || {
+    echo "cargo_test: the cache key could not be made (env '${envk-}', tree '${treek-}')"
     echo "0 0" >> "$TEST_STATE/counts"
     return 1
   }
   [ "${YAKOGL_CHECK_VERBOSE-}" = 1 ] &&
-    echo "key    row $row: env $envk ($TEST_STATE/env-key), tree $treek_other, lib tree $treek_lib" >&3
-  local i=0 ran=0 cached=0 exe dir name kind src label h treek entry
+    echo "key    row $row: env $envk ($TEST_STATE/env-key), tree $treek" >&3
+  local i=0 ran=0 cached=0 exe dir name kind label h entry
   local -a labels=() hashes=() states=() exes=()
-  while IFS=$'\t' read -r exe dir name kind src; do
+  while IFS=$'\t' read -r exe dir name kind; do
     i=$((i + 1))
     label="$name ($kind)"
-    treek=$treek_other
-    [ "$src" = "$PWD/src/lib.rs" ] && treek=$treek_lib
     h=$( {
       echo "binary $(sha256sum < "$exe" | cut -c1-64)"
       echo "dir ${dir#"$PWD"}"
@@ -2679,8 +2673,7 @@ summary() {
 # environment key reads, and exit (the self-test).
 if [ "${1-}" = "--test-keys" ]; then
   echo "env $(test_env_key)"
-  echo "tree $(test_tree_key other)"
-  echo "lib-tree $(test_tree_key lib)"
+  echo "tree $(test_tree_key)"
   echo "names $(test_env_names | tr '\n' ' ')"
   exit 0
 fi
@@ -2869,7 +2862,6 @@ fi
 CORPUS71_ES2_DIR=${DEQP_GLES2_TEST_DIR-}
 CORPUS71_PROGRAMS=${DEQP_ES2_PROGRAMS-}
 unset DEQP_GLES2_TEST_DIR DEQP_ES2_PROGRAMS
-tests_lib_done=0
 for f in "${CONFIGS[@]}"; do
   tier=()
   scope "$(config_scopes "$f") tests"
@@ -2880,8 +2872,7 @@ for f in "${CONFIGS[@]}"; do
   *precompiled-shaders*) tier=(env "YAKOGL_PRECOMPILED_TABLE=$PWD/build/precompiled/check-powervr.rs") ;;
   esac
   # A change confined to tests/ builds and runs the targets it reaches only
-  # (TEST_TARGETS, tools/check_tests_reach.py), and the library's test_rules
-  # once: they read tests/*.rs, which no other library test does.
+  # (TEST_TARGETS, tools/check_tests_reach.py).
   pick=() clip=(--all-targets)
   if tests_narrow_row; then
     for t in $TEST_TARGETS; do pick+=(--test "$t"); done
@@ -2895,12 +2886,6 @@ for f in "${CONFIGS[@]}"; do
   # ran encoding_vocabulary, whose own failure surfaced a push later.
   [ "${#tier[@]}" -eq 0 ] || uses_tier_tables
   step "test    $f" cargo_test "${tier[@]}" --no-fail-fast --no-default-features --features "$f" ${pick[@]+"${pick[@]}"}
-  if [ "${#pick[@]}" -gt 0 ] && [ "$tests_lib_done" -eq 0 ]; then
-    tests_lib_done=1
-    [ "${#tier[@]}" -eq 0 ] || uses_tier_tables
-    step "test    $f (--lib test_rules::, reads tests/*.rs)" \
-      cargo_test "${tier[@]}" --no-fail-fast --no-default-features --features "$f" --lib test_rules::
-  fi
 done
 
 # An image without the compiler: the precompiled shaders the whole back end

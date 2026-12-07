@@ -9,7 +9,7 @@
 /// Cases 69, 70, 71, 74, 75, 77, 78, 79, 81, 84 and 86 draw these through the whole chain on the board, so
 /// the whole chain -- selection, the passes, allocation, encoding and the ABI
 /// -- has to take them here first. One test in this binary, because it resets
-/// the keep arena (`test_rules`).
+/// the keep arena (`tools/source_rules.py`).
 #[test]
 fn the_gl_test_shapes_compile_through_the_product_chain() {
     use core::ffi::c_char;

@@ -267,13 +267,12 @@ else
 fi
 
 # The run-time inputs: the tree key moves with a file the tests read
-# (tools/shaders), never with a document; an integration test source moves
-# the library's key only. Untracked probes, removed on exit.
+# (tools/shaders), never with a document or a source the binaries are
+# built from. Untracked probes, removed on exit.
 env0=$(key env)
 tree0=$(key tree)
-lib0=$(key lib-tree)
 names=$(key names)
-for k in "$env0" "$tree0" "$lib0"; do
+for k in "$env0" "$tree0"; do
   checks=$((checks + 1))
   [[ $k =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL --test-keys printed '$k', not a sha256"; fails=$((fails + 1)); }
 done
@@ -283,40 +282,35 @@ done
 probes+=(docs/.testcache-selftest-probe)
 echo probe > docs/.testcache-selftest-probe
 same "a document: the tree key" "$tree0" "$(key tree)" same
-same "a document: the library's tree key" "$lib0" "$(key lib-tree)" same
 probes+=(tests/testcache_selftest_probe.rs)
 echo '// probe' > tests/testcache_selftest_probe.rs
 same "an integration test source: the tree key" "$tree0" "$(key tree)" same
-same "an integration test source: the library's tree key" "$lib0" "$(key lib-tree)" differ
 rm -f tests/testcache_selftest_probe.rs
 probes+=(tools/shaders/.testcache-selftest-probe)
 echo probe > tools/shaders/.testcache-selftest-probe
 same "a shader the tests read: the tree key" "$tree0" "$(key tree)" differ
-same "a shader the tests read: the library's tree key" "$lib0" "$(key lib-tree)" differ
 same "the environment key does not read the tree" "$env0" "$(key env)" same
 rm -f tools/shaders/.testcache-selftest-probe
 # The tree key holds what the tests read (TEST_TREE_PATHS), not the whole
-# checkout: a file outside it moves neither key, one inside moves both, a
-# library source the library's key only (src/test_rules.rs reads src/).
+# checkout: a file outside it does not move it, one inside does.
 tprobe() {
   probes+=("$1")
   mkdir -p "$(dirname "$1")"
   echo probe > "$1"
   same "$2: the tree key" "$tree0" "$(key tree)" "$3"
-  same "$2: the library's tree key" "$lib0" "$(key lib-tree)" "$4"
   rm -f "$1"
 }
-tprobe driver/zephyr/.testcache-selftest-probe "a driver file no test reads" same same
-tprobe tools/cts/.testcache-selftest-probe "a tool no test reads" same same
-tprobe src/shaderc/.testcache-selftest-probe "a library source" same differ
-tprobe src/gl/.testcache-selftest-probe "the GL core's sources a test reads" differ differ
-tprobe src/osal/.testcache-selftest-probe "an OSAL header a test compiles" differ differ
-tprobe driver/src/v3d/.testcache-selftest-probe "a V3D source a test compiles" differ differ
-tprobe tests/fixtures/.testcache-selftest-probe "a fixture" differ differ
-tprobe tools/cts/wedge_probe/.testcache-selftest-probe "a wedge probe source" differ differ
+tprobe driver/zephyr/.testcache-selftest-probe "a driver file no test reads" same
+tprobe tools/cts/.testcache-selftest-probe "a tool no test reads" same
+tprobe src/shaderc/.testcache-selftest-probe "a library source" same
+tprobe src/gl/.testcache-selftest-probe "a GL core source no test reads at run time" same
+tprobe src/osal/.testcache-selftest-probe "an OSAL header a test compiles" differ
+tprobe driver/src/v3d/.testcache-selftest-probe "a V3D source a test compiles" differ
+tprobe tests/fixtures/.testcache-selftest-probe "a fixture" differ
+tprobe tools/cts/wedge_probe/.testcache-selftest-probe "a wedge probe source" differ
 had_corpus=0
 [ -e build/glmark2-host/shaders ] && had_corpus=1
-tprobe build/glmark2-host/shaders/.testcache-selftest-probe "the generated glmark2 corpus (outside git)" differ differ
+tprobe build/glmark2-host/shaders/.testcache-selftest-probe "the generated glmark2 corpus (outside git)" differ
 [ "$had_corpus" = 1 ] || rmdir build/glmark2-host/shaders build/glmark2-host 2>/dev/null
 # Every path a literal in the test code names at run time is under the tree
 # key: the tree key row (tools/check.sh --tree-key-scan runs it alone, with

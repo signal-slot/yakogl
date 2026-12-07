@@ -121,11 +121,6 @@ pub mod vivante;
 #[cfg(test)]
 pub mod testutil;
 
-/// What the test suite has to keep about itself, checked by reading the
-/// crate's own source (`testutil` holds the guard those rules are about).
-#[cfg(test)]
-mod test_rules;
-
 /* `no-shader-table` removes the fallback, so a build that takes it must have a
  * back end needing none. Saying so here turns a confusing pile of missing-item
  * errors into one sentence. */
